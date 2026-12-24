@@ -4,8 +4,6 @@
 //! What the wave's programs with double-dash options share (larmorx's own code): an option's
 //! numbers as `sscanf` reads them, and the run's description that opens their `dump_options`.
 
-use std::io::Write;
-
 use larmorx_freesurfer_core::cscan::{Bytes, Scanf};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::system;

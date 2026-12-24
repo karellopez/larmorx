@@ -7,8 +7,6 @@
 //! arguments is `(null)` in the option's message and the run ends with the help, for want of
 //! arguments; a missing number crashes (FS-1635).
 
-use std::io::Write;
-
 use larmorx_core::cfmt;
 use larmorx_core::defects::{FS_1635, FS_1640};
 use larmorx_freesurfer_core::cstd::{atof, atoi};

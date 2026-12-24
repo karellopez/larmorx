@@ -287,4 +287,44 @@ impl VertexGrid {
         });
         (best.vno, best.distance)
     }
+
+    /// [`VertexGrid::closest_in_table`]'s vertex (-1: none) among those `seen` tells, for a table
+    /// whose search leaves some of its vertices out (those ripped since it was made; relay 81 of
+    /// track D, `mris_place_surface --mm-refine`): `None` where the table itself must be asked.
+    pub fn closest_seen(&self, res: f64, p: [f32; 3], seen: impl Fn(i32) -> bool) -> Option<i32> {
+        let probe = p.map(f64::from);
+        let margin = MARGIN.max(1e-3 * res);
+        let inside = |x: f64| x.abs() < 900.0 * res;
+        if !(self.finite && inside(self.reach) && probe.iter().all(|&x| inside(x))) {
+            return None;
+        }
+        if self.places.is_empty() || self.beyond(probe) > res + margin {
+            return Some(-1);
+        }
+        let mut square = f64::INFINITY;
+        let mut best = Best {
+            distance: res + margin,
+            vno: -1,
+            tie: false,
+        };
+        self.search(probe, &mut best, |v, best| {
+            let d: [f64; 3] = std::array::from_fn(|k| f64::from(v.p[k]) - probe[k]);
+            let sq = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+            if sq > square || !seen(v.vno) {
+                return;
+            }
+            best.tie = sq == square;
+            if !best.tie {
+                square = sq;
+                best.vno = v.vno;
+                best.distance = sqrt64(sq).min(res + margin);
+            }
+        });
+        let distance = sqrt64(square);
+        if best.vno < 0 || distance > res + margin {
+            return Some(-1);
+        }
+        let near = |x: f64| (distance - x).abs() <= margin;
+        (!best.tie && !near(0.5 * res) && !near(res)).then_some(best.vno)
+    }
 }

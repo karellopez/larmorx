@@ -667,6 +667,13 @@ def test_glibc_source_dates_and_the_rules_table():
         ),
         (f"{WT}/crates-gpl/larmorx-gpl-tedana/src/decay.rs", "read", "restricted", "R10"),
         (f"{WT}/docs/findings/tedana-t2smap.md", "read", "restricted", "R11"),
+        # Workbench (2026-12-23): the replica, its findings, the source, the build's object files, Qt's XML reader
+        (f"{WT}/crates-gpl/larmorx-gpl-workbench/src/lib.rs", "read", "restricted", "R10"),
+        (f"{WT}/docs/findings/workbench.md", "read", "restricted", "R11"),
+        (f"{WS}/tags/workbench-2.2.1/src/Files/A.cxx", "read", "restricted", "R04"),
+        (f"{WS}/tags/qt5compat-6.9.1/src/core5/sax/qxml.cpp", "read", "restricted", "R04"),
+        (f"{WS}/oracles/workbench-2.2.1/build/a.o", "read", "restricted", "R04"),
+        (f"{WT}/docs/api/workbench.md", "read", "repo", None),
         ("/usr/include/c++/11/bits/stl_algo.h", "read", "restricted", "R06"),
         (f"{WT}/validation/probes/fsl-miscmaths/a.cc", "read", "restricted", "R14"),
         (f"{WT}/validation/probes/ants-ai-blobs/a.py", "read", "probe-permissive", None),

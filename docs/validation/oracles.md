@@ -167,3 +167,16 @@ note: built with the build script of that day: -DSUPERBUILD_ANTS=OFF was not an 
 | `bin/antsAI` | `8a04fb457d7448f2ca54d11fff4be5fe5074cbe338171ce7dae8770066de1d38` |
 | `bin/antsApplyTransforms` | `e534605a00243dde76410e6feb13d16f840e0da8c4800a76c9dede6920b6d651` |
 | `bin/antsRegistration` | `7629796b5bb3758514d0775fe42597964b24cc79348170ac7952454cb78e07ff` |
+
+## Connectome Workbench 2.2.1
+
+Two programs under `oracles/workbench-2.2.1/`, both from `scripts/build_workbench_oracle.sh` (2026-12-23; no
+administrator rights):
+
+- **the official Linux build** (`official/`, `--fetch-official`: `workbench-linux64-v2.2.1.zip`, SHA-256
+  `4a4cf2b8ae79…`; GCC 9.4, Qt 6.9.1, OpenMP): the reference of the suites `workbench-*`, byte for byte;
+- **a build with GCC 14.3** (`bin/wb_command`, about 10 minutes at 3 jobs; Qt 6.12.1 and the other libraries from
+  conda-forge in `oracles/toolchains/workbench-qt6`, `--make-env`), which stands in for the official one's compiler:
+  the same values on 542 of the suites' 547 chosen lines (`LARMORX_WORKBENCH_ORACLE=gcc14` compares with it by value:
+  its zlib is another one). The five: `Commit Date: unknown` in its help (4), and a cut `.gz` volume whose end its zlib
+  1.3.2 does not report (1). Record of the build: `BUILD_INFO.txt`.

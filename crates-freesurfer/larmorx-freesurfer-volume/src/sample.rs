@@ -1459,7 +1459,7 @@ fn sinc(
         )?;
         return Ok(ERROR_BADPARM);
     }
-    let libm = Libm::quiet(g.mode());
+    let libm = g.libm_quiet();
     let fw = f64::from(hw.wrapping_mul(2));
     // each axis's weights normalised by their sum once (FreeSurfer divides at every use: the same
     // quotients), kept for the next point with the same coordinate and window (relay 62 of track

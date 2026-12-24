@@ -189,13 +189,7 @@ impl Process {
     }
 
     /// A float function of the C library (`expf`, `sinf`, `cosf`) as [`Process::libm`].
-    pub(crate) fn libmf(
-        &mut self,
-        name: &str,
-        x: f32,
-        cr: fn(f32) -> f32,
-        glibc: fn(f32) -> f32,
-    ) -> f32 {
+    pub fn libmf(&mut self, name: &str, x: f32, cr: fn(f32) -> f32, glibc: fn(f32) -> f32) -> f32 {
         let (a, b) = (cr(x), glibc(x));
         let differ = a.to_bits() != b.to_bits() && !(a.is_nan() && b.is_nan());
         if differ {

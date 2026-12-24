@@ -14,8 +14,10 @@ cd "$W" || exit 1
 if [ "$2" != "--no-build" ]; then maturin develop --release || { echo "MATURIN FAILED"; exit 1; }; fi
 python -m pytest -q tests/python tests/golden validation/tests || { echo "PYTEST FAILED"; status=1; }
 # CI's environment: no FSL and no larmorx-nc on the runners (2026-11-03: a golden case passed here only because
-# FSLDIR was set, and failed on all six platforms)
-env -u FSLDIR -u LARMORX_NC_BIN python -m pytest -q -p no:cacheprovider tests/python tests/golden \
+# FSLDIR was set, and failed on all six platforms), and four processors (2026-12-23: a golden case held this
+# machine's 32, which a program prints when a call names no thread count)
+CPUS=$(python -c 'import os; print(",".join(map(str, sorted(os.sched_getaffinity(0))[-4:])))')
+env -u FSLDIR -u LARMORX_NC_BIN taskset -c "$CPUS" python -m pytest -q -p no:cacheprovider tests/python tests/golden \
   || { echo "PYTEST WITHOUT FSLDIR AND LARMORX_NC_BIN FAILED (CI's environment)"; status=1; }
 # CI's view (`python -m pytest`, the wheel without larmorx_validation): every test file must collect
 # (a parity file imports larmorx_validation only through pytest.importorskip; 2026-11-02: a top-level

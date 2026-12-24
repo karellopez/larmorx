@@ -429,7 +429,7 @@ pub fn gca_smooth(
     sigma: f64,
 ) -> Result<Gca, Fatal> {
     let sigma = sigma as f32;
-    let libm = Libm::quiet(g.mode());
+    let libm = g.libm_quiet();
     // GCAcopy: GCAalloc with the source's spacings, flags and node grid's extent
     let ext = |g: &mut Globals, n: i32| {
         float_to_int(

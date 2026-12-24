@@ -16,7 +16,7 @@ The default differs through `mris_register` alone: the last bits of its correctl
 
 ## Golden cases
 
-`crates-freesurfer/larmorx-freesurfer-cortex/tests/rca_surfreg_golden.rs`: 46 cases on a small subject (`mris_register`'s spheres of 482 vertices), one registered already, one whose folder is elsewhere: every option with the registrations not run (`-dontrun`), the failures; the default's cases run them with a quick schedule, which FreeSurfer's script cannot take (FS-2138); on every platform: `reproduce` `0a69f4f664d3cbf4613d24da161812709c5dd88f9f89c27584b5ccb37b252cad`; the official program's value on the same inputs (one thread): `0a69f4f664d3cbf4613d24da161812709c5dd88f9f89c27584b5ccb37b252cad` (the same); case by case: 46 of 46 the same. The default (with the cases FreeSurfer cannot be compared on) `798114981b35434c6f68b19b975d3d0845441b8d13bcefef7a71b7286fe6174b`.
+`crates-freesurfer/larmorx-freesurfer-cortex/tests/rca_surfreg_golden.rs`: 46 cases on a small subject (`mris_register`'s spheres of 482 vertices), one registered already, one whose folder is elsewhere: every option with the registrations not run (`-dontrun`), the failures; the default's cases run them with a quick schedule, which FreeSurfer's script cannot take (FS-2138); on every platform: `reproduce` `0a69f4f664d3cbf4613d24da161812709c5dd88f9f89c27584b5ccb37b252cad`; the official program's value on the same inputs (one thread): `0a69f4f664d3cbf4613d24da161812709c5dd88f9f89c27584b5ccb37b252cad` (the same); case by case: 46 of 46 the same. The default (with the cases FreeSurfer cannot be compared on) `d4aada9330ba040ce687b6d69d0b7194f07cbb36cc95fdcc5a9302c178805208`.
 
 ## Linux-only cases
 

@@ -1261,10 +1261,11 @@ class OwnOption:
 def own_options(repo: Path) -> list[OwnOption]:
     """``larmorx [--n-threads N] [--implementation ...] [--upstream-defects ...]``, from
     ``larmorx_core::cli::OPTIONS``, the variables each one replaces and the values the Python
-    API takes."""
+    API takes. Not ``--rounding``: it is a choice of FreeSurfer's exact replicas alone
+    (``larmorx-freesurfer``), which have no page yet."""
     cli = (repo / "crates/larmorx-core/src/cli.rs").read_text(encoding="utf-8")
     m = re.search(r"pub const OPTIONS: \[&str; \d+\] = \[([^\]]*)\]", cli)
-    names = re.findall(r'"([^"]+)"', m.group(1)) if m else []
+    names = [n for n in re.findall(r'"([^"]+)"', m.group(1)) if n != "--rounding"] if m else []
     threads = re.search(r'env\.push\(\("(\w+)"', cli)
     replica = (repo / "crates/larmorx-cli/src/replica.rs").read_text(encoding="utf-8")
     impl_env = rust_string(replica, "IMPLEMENTATION_ENV")

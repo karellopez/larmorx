@@ -152,8 +152,7 @@ def main(argv: list[str] | None = None) -> int:
         "conformed to 256^3): status, both streams, the log and every file written. "
         f"{len(rows)} cases: `reproduce` {dict(v)}; the default {dict(fv)}. Not reproduced: "
         "FreeSurfer's N4 on several threads (its result depends on the thread count, FS-1332), "
-        "`--debug`'s trace, and N4's two streams' order in the log for an input holding NaNs (the "
-        "port writes N4's standard output at its end).",
+        "and `--debug`'s trace.",
         "",
         "Recorded: `tests/fs_nucorrect_official.rs` (every case but the heavy ones "
         f"`{str(payload['official_sha256_all'])[:8]}...`, a debug build's quick set with recon-all's "

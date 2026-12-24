@@ -27,7 +27,7 @@ rule 3: each ported file is audited for third-party code first). None of the fil
 | `scripts/csvprint` | the whole script; the behaviour of Python's `csv` module that it uses, written from its documentation and from runs of the script (FS-1830) | `src/csvprint.rs` |
 | `mri_seg_diff/mri_seg_diff.cpp`; `utils/mri2.cpp` 2994-3066 | `main`, `parse_commandline`, `check_options`, `dump_options`, the usage and help texts; `MRIsegDiff`, `MRIsegMergeDiff` (FS-1807, FS-1808) | `src/mri_seg_diff/` |
 
-### `recon-all` (queue items 3.7-01 to 3.7-05, track A's relays 81 and 82)
+### `recon-all` (queue items 3.7-01 to 3.7-06, track A's relays 81 to 83)
 
 | FreeSurfer 8.2.0 `scripts/recon-all` | What | Module |
 |---|---|---|
@@ -49,8 +49,22 @@ rule 3: each ported file is audited for third-party code first). None of the fil
 | 4820-5382 | `-curvstats` to `-aparc+aseg-stats` (FS-1836) | `src/recon_all/statistics.rs` |
 | 5384-5915 | `-balabels`, `-label-v1`, `-label-exvivo-ec-avg`, `-lgi`, `-qcache`, `-vno-check`, `-subfields`, `-termscript` | `src/recon_all/last_steps.rs` |
 | 5897-6028 | the end, the error exit | `src/recon_all/finish.rs` |
+| 916-920, 1190-1233, 1335-1356, 3042-3064 | `-restart`; `-long`, `-long-samseg`, `-addtp`; `-base` | `src/recon_all/longitudinal.rs` |
 | 8810-10128 | the usage and the help, copied unchanged | `src/recon_all/recon-all.usage.txt`, `recon-all.help.txt` |
 | `distribution/etc/recon-config.yaml`, `global-expert-options.v8.txt` | copied unchanged, for an installation without them | `src/recon_all/` |
+
+### The longitudinal stream's scripts (queue item 3.7-06, relay 83)
+
+| FreeSurfer 8.2.0 `scripts/` | Lines | Module |
+|---|---|---|
+| `rca-long-tp-init` | 521 (its help copied unchanged) | `src/longitudinal/rca_long_tp_init.rs`, `rca-long-tp-init.help.txt` |
+| `rca-base-init` | 472 (the same) | `src/longitudinal/rca_base_init.rs`, `rca-base-init.help.txt` |
+| `longmc` | 414 (the same) | `src/longitudinal/longmc.rs`, `longmc.help.txt` |
+| `mri_add_new_tp` | 261 (its usage as the official script prints it) | `src/longitudinal/mri_add_new_tp.rs`, `mri_add_new_tp.usage.txt` |
+| `make_upright` | 78 | `src/longitudinal/make_upright.rs` |
+| `fname2stem` | 60 | `src/longitudinal/fname2stem.rs` |
+
+What they share (a log's head, `|& tee -a a |& tee -a b`, `eval $cmd`) is in `src/longitudinal/mod.rs`.
 
 | `scripts/reconbatchjobs` | the commands of several files side by side | `Recon::batch` (`src/recon_all/engine.rs`), `side_by_side` (`src/runner.rs`) |
 

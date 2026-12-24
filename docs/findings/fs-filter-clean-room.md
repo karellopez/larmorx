@@ -40,3 +40,22 @@ each one now:
   floats, costs its first touch);
 - **one thread**: the distance maps (the queue's order decides the distances), the segments' scan, the strands (one after another in the same volume), the
   histograms of the normalisation.
+
+## Memory in pages of 2 MiB (2026-12-23)
+
+A result's memory is given by the system when it is first written, 4 KiB at a time; the short filters and the readers spent more time there than computing.
+`larmorx_core::pages` asks Linux for pieces of 2 MiB for every whole-volume list (one audited system call; the user's decision of 2026-12-23); elsewhere, and
+where the system refuses, nothing changes. The same program before and after, one head of 256 x 256 x 256 voxels, 1 / 4 threads, ms (first estimates, a load
+of about 25 beside them); the peak memory of a read is the same (71.9 against 71.7 MB, 21.5 against 21.2 MB):
+
+| | before | after |
+|---|---|---|
+| `aseg.mgz` read (64 MiB of integers) | 45 / 18 | 18 / 13 |
+| Sobel derivatives | 211 / 79 | 80 / 34 |
+| Gaussian smoothing of floats | 95 / 36 | 56 / 19 |
+| smoothing of `MRIgaussianSmooth` | 284 / 142 | 233 / 87 |
+| window means (5) | 448 / 134 | 398 / 101 |
+| soap bubble, 30 passes | 1103 / 472 | 817 / 374 |
+| distance map | 710 / 616 | 529 / 439 |
+| thin strands | 718 / 584 | 522 / 525 |
+| Voronoi diagram | 1723 / 622 | 1570 / 490 |

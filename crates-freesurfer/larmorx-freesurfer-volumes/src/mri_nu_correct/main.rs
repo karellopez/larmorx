@@ -201,16 +201,14 @@ fn asks_version(sh: &mut Sh, args: &[String]) -> bool {
 
 /// `$cmd |& tee -a $LF`: the pipeline's status (the last command that failed, else 0).
 fn piped_both(sh: &mut Sh, lf: &Log, cmd: &[String]) -> u8 {
-    let (st, bytes) = sh.run_merged(&cmd[0], &cmd[1..]);
-    let t = sh.tee(lf, &bytes);
+    let (st, t) = sh.tee_merged(lf, &[crate::PROGRAMS], &cmd[0], &cmd[1..], false);
     sh.signal_line(st);
     if t != 0 { t } else { st }
 }
 
 /// `$cmd | tee -a $LF` (the program's standard error on the script's).
 fn piped_out(sh: &mut Sh, lf: &Log, cmd: &[String]) -> u8 {
-    let (st, bytes) = sh.run(&cmd[0], &cmd[1..]);
-    let t = sh.tee(lf, &bytes);
+    let (st, t) = sh.tee_program(lf, &cmd[0], &cmd[1..], false);
     sh.signal_line(st);
     if t != 0 { t } else { st }
 }

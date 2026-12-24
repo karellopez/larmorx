@@ -1,0 +1,334 @@
+# `wb_command` (Connectome Workbench 2.2.1): the command line, the files and the messages
+
+Status: complete for metric and surface files, NIfTI headers and volume outputs; the values of a volume
+come with the first command that reads them. Written by the replica's author (track W, relays 1 and 2)
+as the spec writer: behaviour, formats, conventions and messages. Each command has a file of its own
+(`specs/wb-metric-mask.md`, ...) that rests on this one.
+
+A clean room works from these files, the GIFTI format's description (version 1.0), the NIfTI-1 and
+NIfTI-2 headers, Workbench's own documentation and runs of the official program
+(`oracles/workbench-2.2.1/official`, `scripts/build_workbench_oracle.sh --fetch-official`). It never
+opens Workbench's or Qt's source, `crates-gpl/` or `docs/findings/workbench.md`.
+
+Conventions: *status* is the exit status; 255 is every failure's. `float` is IEEE single precision,
+`double` double precision, and every rounding is to nearest. A *vertex* and a *column* count from 0
+here and from 1 on the command line.
+
+## 1. A run
+
+`wb_command [global options] -<command> <arguments>`; global options may stand anywhere.
+
+1. The global options are looked for in the whole list, in the order of §2's table, and taken out
+   with their arguments. So an argument of a command that is spelled like one is taken too.
+2. The next argument is the command. No argument at all: the program's help, status 0.
+3. A command without any argument prints its own help on standard output, status 0.
+4. Otherwise: the arguments are parsed (§3), every input file is read, in the order the command
+   declares them (parameters first, then those of the options that are given), the command runs, and
+   the outputs are written in the order the command line names them. So a wrong argument is found
+   before any file is opened, a missing third input after the first two were read, and an output that
+   cannot be written after everything was computed.
+5. A failure prints on standard error, and nothing else follows:
+
+   ```
+   <empty line>
+   While running:
+   <the command line, §5>
+   <empty line>
+   ERROR: <the text>
+   <empty line>
+   ```
+
+   Files written before the failure stay.
+
+A clean room's own help says the same things in its own words; the help texts are not compared.
+
+## 2. Global options
+
+| Option | Arguments | Meaning |
+|---|---|---|
+| `-disable-provenance` | | the outputs do not say how they were made (§5) |
+| `-logging` | level | which messages are printed (§4) |
+| `-simd` | `NAIVE`, `SSE2`, `AVX`, `AVXFMA`, `AVX512`, `AVX512FMA`, `AUTO` | how `-*-correlation` multiplies; checked, without effect on these commands; unknown: `unrecognized SIMD type: '<x>'` |
+| `-nifti-output-datatype` | `INT8` ... `FLOAT128` | the type volumes are written in; unknown: `Unrecognized nifti datatype: '<x>'` |
+| `-nifti-output-range` | two numbers | the range volumes are scaled to hold; not a number: `non-numeric option to -nifti-output-range: '<x>'` |
+| `-cifti-output-datatype`, `-cifti-output-range`, `-cifti-read-memory` | as above | for CIFTI files; checked |
+
+Given twice, the last one counts and a message of the level INFO says so. Without its arguments:
+`missing argument #<n> to global option ` (the text ends there).
+
+Instead of a command: `-help`, `-arguments-help`, `-global-options`, `-gifti-help`, `-volume-help`,
+`-cifti-help`, `-parallel-help`, `-version`, `-list-commands`, `-all-commands-help`,
+`-list-deprecated-commands` print a text, status 0. `-completion [-noextglob] <arguments so far>`
+prints on one line what a shell may offer next, status 0: `wordlist` and the global options that are
+not yet given (a backslash and a blank between two words), then `fileglob` and the pattern of the file
+due (`*.surf.gii`; `*` for a text), then `wordlist` and the options that may stand here. A switch
+that is no command: alone, the commands that begin with it are listed (status 0), or `the switch
+'<x>' does not match any processing commands`; with arguments, `Command "<x>" not found.`
+
+## 3. The arguments of a command
+
+A command has parameters in a fixed order, inputs before outputs, and options, each with parameters
+(and options) of its own.
+
+- An option may stand before, between or after its level's parameters. Its own parameters follow it
+  at once. The same option twice: `Option "<x>" specified more than once`.
+- An argument that begins with `-` where a parameter is due is looked up among the level's options.
+  When it is none, a text or a number takes it as its value (a negative number); a file does not:
+  `Invalid option "<x>" while next required argument is <<name>>, option is either incorrect, or
+  incorrectly placed`.
+- A parameter that is not there: `<name> is missing (No more parameters).`
+- After the last parameter only options may follow: anything else is `Unexpected parameter: <x>`.
+- A number: C's syntax for a decimal number without blanks around it, `nan` and `inf` included; else
+  `<name> needs a floating point, got "<x>".` or `<name> needs an integer, got "<x>".` A boolean:
+  `true`, `t`, `false`, `f` in any case.
+- Dashes: every dash of Unicode (U+2010 to U+2015, U+2212, U+2E3A, U+2E3B, U+FE63, U+FF0D) counts as
+  `-` in a switch or an option, with the message `replaced non-ascii hyphen/dash characters in
+  argument '<x>' with ascii '-'` (WARNING). **WB-01**: Workbench does the same to file names and
+  texts, and brings them to Unicode's form C, so a file with a long dash in its name is not found;
+  corrected, they stay as given.
+
+## 4. Messages
+
+Standard error gets `<empty line><Level>: <text><empty line><empty line>`, that is a line feed, the
+level's word, the text, two line feeds. Levels, from the most to the least serious: `SEVERE`,
+`WARNING`, `INFO`, `CONFIG`, `FINE`, `FINER`, `FINEST`; the default prints the first three. The words
+printed are `SEVERE`, `WARNING`, `Info`, `Config`, `Fine`, `Finer`, `Finest`. `-logging <level>` prints that level and the ones before it;
+`OFF` prints none, `ALL` all; another word: `unrecognized logging level: '<x>'`. Errors are always
+printed.
+
+## 5. Provenance
+
+Unless `-disable-provenance` is given, each output's file metadata gets:
+
+- `Provenance`: the command line: `wb_command` and the arguments as they were given, one blank
+  between them. An argument that holds a blank or one of ``$();&<>"`*?{|`` stands in single quotes
+  (a single quote inside as `'\''`); in any other, a single quote becomes `\'`.
+- `ProgramProvenance`: six lines about the program. larmorx's name larmorx.
+- `WorkingDirectory`: the working folder.
+- `ParentProvenance`, when an input has a `Provenance`: for each such input, in the order of
+  reading, `<its name as given>:` and its `Provenance`, each with a line feed, and an empty line.
+
+## 6. File names
+
+Checked before reading: an empty name (`Name of file for reading is empty.`), one that does not
+exist, a folder, one without permission. Before writing: a folder, an existing file without
+permission. Errors about a file have this form (`PATH TO FILE` only when the name has a folder):
+
+```
+NAME OF FILE: <the name without its folder>
+PATH TO FILE: <the folder as given>
+   <text>
+```
+
+with the texts `File does not exist.`, `Filename is a directory, not a file.`, `File is not readable
+due its permissions.`, `File is not writable due its permissions.` and `Unable to open <name> for
+writing.` Workbench also reads `http://` and `https://` addresses; larmorx refuses them.
+
+A name that does not end as its kind should gets a WARNING before it is written and is written all
+the same: `volume file '<name>' should be saved ending in .nii.gz or .nii, other formats are not
+supported`; `metric file '<name>' should be saved ending in .func.gii or .shape.gii, see wb_command
+-gifti-help`; `surface file '<name>' should be saved ending in .surf.gii, see wb_command
+-gifti-help`.
+
+**WB-07**: a GIFTI output whose name has characters that are not ASCII is written under another
+name, with `_` for each of their bytes in UTF-8 and nothing after the last ASCII character; a file of
+the given name is deleted. Corrected: the given name.
+
+## 7. Reading a GIFTI file
+
+Any well-formed XML file with the root `GIFTI`, in UTF-8, UTF-16, UTF-32, ISO-8859-1 or ISO-8859-15.
+An error in the file is `File is not a valid GIFTI file: <text>` in §6's form. The texts of errors in
+the XML itself (a missing end tag, an unknown entity, ...) are the parser's own and are not compared:
+only that the file is refused.
+
+- `Version` must be 1.
+- Children of `GIFTI`: `MetaData`, `LabelTable`, `DataArray`; of `DataArray`: `MetaData`,
+  `CoordinateSystemTransformMatrix` (read and forgotten), `Data`. Another element is an error.
+  `NumberOfDataArrays` is not looked at: the arrays that are there count.
+- `MetaData`: entries of `Name` and `Value`. One with an empty name or value is left out; of two with
+  one name the last counts. Entries are kept, and written, in the order of their names (by UTF-16
+  code). Blanks count.
+- `LabelTable`: `Label` with `Key` (or `Index`), `Red`, `Green`, `Blue`, `Alpha` (each 1 when it is
+  not there). It starts with key 0, `???`, all four 0. A name `unknown` or `Unknown` with `Alpha` 0
+  becomes `???` (the first of them). A name that another key has already keeps that key, with a
+  WARNING.
+- `DataArray` attributes, each required and checked in this order: `Intent`, `DataType`, `Encoding`,
+  `Endian`, `Dimensionality` and `Dim0`..., `ArrayIndexingOrder`. An array without a `Name` in its
+  metadata gets `#<its number, from 1>`.
+- `DataType`: `NIFTI_TYPE_FLOAT32`, `NIFTI_TYPE_INT32`, `NIFTI_TYPE_UINT8`; another one is refused:
+  `DataType <x> not supported in GIFTI`. One dimension of n counts as n rows of 1.
+- `Encoding`:
+  - `ASCII`: numbers separated by white space, as C++'s streams read them (`1e2`, `.5`; not `nan`,
+    not `0x10`); too few: `premature end of ascii-encoded gifti array`. More are ignored.
+  - `Base64Binary`: exactly the array's bytes. **WB-05**: white space inside or around the text is
+    refused (corrected: ignored). **WB-09**: Workbench decodes past the end of its memory when the
+    size is no multiple of 3 or the text holds more; the result is the same when it survives.
+  - `GZipBase64Binary`: a zlib stream of exactly the array's bytes, in base64.
+  - `ExternalFileBinary`: the bytes at `ExternalFileOffset` of `ExternalFileName`, from the GIFTI
+    file's folder.
+  - `Endian` says the byte order of the three binary forms.
+- `ColumnMajorOrder` with two dimensions is brought to row order; with more it is refused.
+- Values change type by intent: `NIFTI_INTENT_LABEL` and `NIFTI_INTENT_TRIANGLE` become 32-bit
+  integers (a fraction is cut; **WB-06**: a number no 32-bit integer holds, NaN included, becomes
+  -2147483648; corrected: the nearest one, NaN 0), `NIFTI_INTENT_POINTSET` stays, everything else
+  becomes `float`.
+
+### 7.1 Metric files
+
+Either any number of arrays with one value a row, each a column, or a single array of two dimensions,
+whose columns are then the metric's columns, named `#1`, `#2`, ...; its own metadata, its label table
+and its palette are lost. All columns have the same number of rows, the vertices:
+
+- `All data arrays (columns) in the file must have the same number of rows.  The first array (column)
+  contains <n> rows.  Array <k> contains <m> rows.`
+- `Data array <k> second dimension is <the number of dimensions>.  Minimum allowed is 0.  Maximum
+  allowed is 0`: two or more arrays, one of them with several values a row.
+- A negative number of rows: **WB-10**, `vector::_M_default_append`; corrected: `A data array has <n>
+  rows.` in §6's form.
+- An array of labels: read, with the WARNING `Metric File: <name> contains data array with
+  NIFTI_INTENT_LABEL !!!`.
+
+The structure is the file's metadata `AnatomicalStructurePrimary` (`CortexLeft`, `CortexRight`,
+`Cerebellum`, ...; any other text, or none, is `Invalid`).
+
+### 7.2 Surface files
+
+Exactly two arrays (`Number of data arrays MUST be two in a SurfaceFile.`), in any order: `float`
+coordinates with the intent `NIFTI_INTENT_POINTSET` and integer triangles with
+`NIFTI_INTENT_TRIANGLE`, both n x 3 with n at least 1. Each triangle's vertices must exist (`Invalid
+vertex in triangle array: triangle <t>, vertex <v>`) and differ (`Vertex used twice in one triangle:
+triangle <t>, vertex <v>`). The structure is the coordinates' metadata `AnatomicalStructurePrimary`.
+A surface that is copied keeps all its metadata, the triangles' and the file's too, and its label
+table.
+
+### 7.3 Palettes
+
+Each metric column has colour settings, `PaletteColorMapping` in its metadata: an XML text. They are
+read, and written again with every setting, those that were missing with their default. A text that
+cannot be read is SEVERE (`Failed to parse Palette XML: ...` with a `Method:` and a `Location:` line,
+not compared) and gives the defaults. Written, one element a line, indented by 3 blanks, in this
+order (default in brackets; four numbers are the most and least negative, the least and most
+positive):
+
+`ScaleMode` (`MODE_AUTO_SCALE_ABSOLUTE_PERCENTAGE`; `MODE_AUTO_SCALE`, `MODE_AUTO_SCALE_PERCENTAGE`,
+`MODE_USER_SCALE`), `AutoScalePercentageValues` (98 2 2 98), `AutoScaleAbsolutePercentageValues` (2
+98), `UserScaleValues` (-100 0 0 100), `PaletteName` (`ROY-BIG-BL`), `InterpolatePalette` (true),
+`InvertPalette` (`OFF`; `POSITIVE_WITH_NEGATIVE`, `POSITIVE_NEGATIVE_SEPARATE`),
+`DisplayPositiveData` (true), `DisplayZeroData` (false), `DisplayNegativeData` (true),
+`ThresholdTest` (`THRESHOLD_TEST_SHOW_INSIDE`; `..._OUTSIDE`), `ThresholdType` (`THRESHOLD_TYPE_OFF`;
+`..._NORMAL`, `..._FILE`), `ThresholdFailureInGreen` (false, whatever the file says),
+`ThresholdNormalValues`, `ThresholdMappedValues`, `ThresholdMappedAvgAreaValues` (-1 1 each),
+`ThresholdDataName` (empty), `ThresholdRangeMode` (`PALETTE_THRESHOLD_RANGE_MODE_MAP`; `..._FILE`,
+`..._UNLIMITED`; always `..._FILE` for a palette that was read with `ThresholdType` off),
+`ThresholdLowHighLinked` (false), `ThresholdOutlineDrawingMode` (`OFF`; `OUTLINE`,
+`OUTLINE_AND_DATA`), `ThresholdOutlineDrawingColor` (`WHITE`), `HistogramRangeMode`
+(`PALETTE_HISTOGRAM_RANGE_ALL`; `..._MATCH_PALETTE`), `HistogramBarsVisible` (true),
+`HistogramEnvelopeVisible` (false), `HistogramBarsColor` (`CUSTOM`), `HistogramEnvelopeColor`
+(`RED`), `HistogramEnvelopeLineWidthPercentage` (0.5), `HistogramNumberOfBuckets` (100),
+`NumericFormatMode` (`AUTO`; `DECIMAL`, `SCIENTIFIC`), `PrecisionDigits` (2), `NumericSubivisions`
+(0; so spelled), `ColorBarValuesMode` (`DATA`; `NONE`, `PERCENTILE`, `SIGN_ONLY`),
+`ShowTickMarksSelected` (false).
+
+A column that came without a palette has its map's least and greatest finite value (0 0 without one)
+as `ThresholdNormalValues`. Older spellings are understood: `THRESHOLD_TEST_SHOW_ABOVE` and
+`..._BELOW` (outside, inside), `InvertPalette` `true` and `false`, `HistogramColor`. Another word where
+one of a list is due is an error of the palette (for `InvertPalette` and the outline's two a WARNING).
+An element of another name is ignored. Numbers in the four- and two-number lists have 6 decimals
+(`98.000000`); the line width has 6 significant digits.
+
+## 8. Writing a GIFTI file
+
+UTF-8, line feeds, each element on a line of its own indented by 3 blanks a level, attributes one a
+line below the first one. The root has `Version="1"`, `NumberOfDataArrays`, and the attributes
+`xmlns:xsi` and `xsi:noNamespaceSchemaLocation`; then the file's metadata (nothing when there is
+none), the label table (always), and the arrays (§7's order). An array:
+
+- attributes `Intent`, `DataType`, `ArrayIndexingOrder` (`RowMajorOrder`), `Dimensionality` and the
+  dimensions (trailing ones of 1 left out), `Encoding` (`GZipBase64Binary`), `Endian`
+  (`LittleEndian`), `ExternalFileName` (empty), `ExternalFileOffset` (0). **WB-04**: a surface's array
+  that was read as `ASCII` with `Endian="BigEndian"` is written with that word and little-endian
+  bytes, so every reader misreads it; corrected.
+- its metadata; for coordinates, a `CoordinateSystemTransformMatrix` with the identity and
+  `NIFTI_XFORM_TALAIRACH` twice, whatever the file had; `Data`: the zlib stream of the values (level
+  6) in base64 without line breaks. The compressed bytes of a clean room may differ: the values are
+  compared.
+
+Texts stand in CDATA. **WB-03**: a text that holds `]]>` ends its CDATA early, and the file is no XML
+any more; corrected: split between two sections. **WB-02**: characters that are not ASCII are left
+out, each of their bytes with the WARNING `Unicode value of character not written: <the byte as a
+signed number>`; corrected: written. Other control characters than tab, line feed and carriage return
+are left out with that message by both. A label's colours have 6 significant digits.
+
+An array without rows is counted in `NumberOfDataArrays` and not written.
+
+## 9. NIfTI headers
+
+A volume is a NIfTI-1 (`n+1`) or NIfTI-2 (`n+2`) single file of either byte order; `.gz` in its name:
+through zlib, which reads uncompressed files too. Errors have the texts of the replica's suite; what
+is refused: another size or magic, `dim[0]` outside 1 to 7, a dimension below 1, an unknown data
+type, the binary one, `vox_offset` below 348 (NIfTI-2: 544), a file shorter than its data say (known
+only without compression). Extensions are read over; one with an impossible size ends them.
+
+**The matrix from indices to millimetres** (`float`): the sform's rows when its code is not 0; else the
+qform (NIfTI's quaternion with a, b, c, d in `float`; a = 0 when b² + c² + d² is between 1 and 1.01,
+and no qform with a WARNING above; each row times the three voxel sizes, the third column's sign
+turned when `pixdim[0]` is negative); else the voxel sizes on the diagonal, with a WARNING. Then by
+the spatial unit: metres times 1000, micrometres times 0.001 (every element but the last one),
+millimetres or none as they are, another one with a WARNING.
+
+WARNINGs about headers that contradict themselves, in this order: `sform and qform are flipped in file
+'<x>'` (a qform is there, and the sign of the determinant's handedness is not `pixdim[0]`'s);
+for each axis, `nontrivial mismatch between qform and sform voxel sizes in '<x>', recommend examining
+and copying the valid spacing info to the other` (a ratio above 1.0001 either way), or, for a matrix
+along the axes, `recomputed pixdim doesn't exactly match the original header in file '<x>', FSL may
+complain about output file(s)` (then no further axis is looked at).
+
+**FLIRT's coordinates**: the voxel sizes on the diagonal; when the determinant of the matrix above is
+positive, the first one negative with the offset (n - 1) times the size, n the first dimension; brought
+to millimetres in the same way. Fewer than 3 dimensions: `NiftiHeaderIO has less than 3 dimensions,
+can't generate the FSL space for it`.
+
+### 9.1 Writing a volume
+
+NIfTI-1, or NIfTI-2 when a dimension is above 32,767; compressed when the name ends in `.gz` (another
+ending than `.nii.gz` or `.nii`: §6's WARNING). A new header: little-endian, `dim` and `pixdim` 1
+beyond the volume's own, `xyzt_units` 10 (millimetres, seconds), `descrip` `Connectome Workbench, version
+2.2.1`, everything else 0 but:
+
+- the sform is the volume's matrix, code 4; the qform with code 4 its rotation, when the three columns,
+  divided by their lengths, are at right angles (each product at most 1e-4), and `pixdim[0]` is -1 when
+  they are left-handed (the third one is then turned); else the qform's code is 0. The offsets are
+  written either way. **WB-13**: only a product above 1e-4 is seen, not one below -1e-4, so a sheared
+  volume with an obtuse angle gets a qform that contradicts its sform; corrected: no qform.
+- `-nifti-output-datatype` is the type (`FLOAT32` without it). `FLOAT128` is x86's 80-bit number in 16
+  bytes. Without a range the values are stored as they are, for a whole-number type as the nearest one
+  (halves up), cut to its range.
+- `-nifti-output-range <low> <high>` (as `float`): `scl_slope` and `scl_inter` map the type's whole range,
+  least to greatest, to low to high, and the values are stored so (computed in 80 bits, rounded to
+  `double` before the nearest whole number is taken). When slope or intercept are no numbers in `float`,
+  as for `FLOAT128`, none (nor for `FLOAT64`, whose slope is 0: its intercept, *low*, is then in the header
+  without effect); for a floating point type a WARNING: `writing nifti file with scaling factor and
+  floating point datatype`.
+- **WB-12**: NaN as a whole number is 0 for the types up to 16 bits and `UINT32`, and the type's -2^31,
+  -2^63 or, for `UINT64`, 2^63. A value of exactly 2^63 in `INT64` gives -2^63, 2^64 in `UINT64` 0.
+  Corrected: NaN is 0, the others the greatest number.
+
+One extension of code 30, Caret's: an XML text in the style of §8, a zero byte, zeros up to a multiple of
+16. `CaretExtension` holds `Date` (the local time as `2026-12-23T20:31:59`), the file's metadata (§5's
+provenance; nothing when there is none), and for each map `VolumeInformation` with the attribute
+`Index`: an empty `StudyMetaDataLinkSet`, the palette (§7.3's elements, `PaletteName`
+`Gray_Interp_Positive` for a single anatomical map), `VolumeType` (`Anatomy`).
+
+What cannot be made: `failed to open file '<name>', unable to create file` (`compressed file` for `.gz`).
+
+## 10. Validation
+
+The suites `workbench-*` (`larmorx_validation.parity.workbench*`, open to the implementer) run about
+1,900 chosen lines, lines drawn with files made for them, and recorded heads, and compare exit
+status, both streams and every file (a volume decompressed, without its date). They judge the replica
+byte for byte. A clean room is judged on: the exit status; the first line of an error, but for the XML
+parser's own texts; which messages are printed; the files' metadata, label table and palettes as XML
+content; the arrays' values, by the thresholds in each command's file.
+
+Speed: Workbench's compute one file at a time and compress on one core: a file with many columns
+leaves much to gain (decompression, base64 and compression are most of the time).

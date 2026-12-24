@@ -646,7 +646,7 @@ pub fn gca_map_renormalize_by_class(
     transform: &mut Transform,
 ) -> Result<(), Fatal> {
     use larmorx_freesurfer_volume::cma::*;
-    let libm = larmorx_core::math::Libm::quiet(g.mode());
+    let libm = g.libm_quiet();
     let tal = crate::samples::template_to_prior_matrix(gca);
     let max_label = crate::gca_smooth::gca_max_label(gca);
     let n = MAX_CMA_LABELS as usize;

@@ -23,8 +23,6 @@
 //!   strip fails either way, and brings its brain no nearer (findings, section 5), so both modes
 //!   keep FreeSurfer's behaviour. The unit checks still run the other one ([`Run::corrected`]).
 
-use std::io::Write;
-
 use larmorx_core::cfmt;
 use larmorx_core::defects::FS_1664;
 use larmorx_core::math::Libm;
@@ -355,7 +353,7 @@ pub fn validation_surface_shape(
     drop(dcog);
     let corr = Correlation {
         template: &template,
-        libm: Libm::quiet(g.mode()),
+        libm: g.libm_quiet(),
         use_atan2f: fast_approx_atan2f_choice(g, r.env, r.out),
         threads: g.threads,
     };
@@ -728,7 +726,7 @@ pub fn correct_surface(
     mp_slow::compute_normals(g, sg, io!(r), &mut mris);
     let nb = Nbrs::new(&mris);
     let n = nverts(&mris);
-    let libm = Libm::quiet(g.mode());
+    let libm = g.libm_quiet();
     let mut m = Motion::new(n);
     let mut iter = 0;
     loop {

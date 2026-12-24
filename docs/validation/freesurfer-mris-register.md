@@ -1,13 +1,13 @@
 # Validation: FreeSurfer's `mris_register` (replica)
 
-Status `experimental`. Generated 2026-12-23 on Linux x86_64 from commit `ddfe1940075a` with `validation/probes/fs-register/record.py` (queue items 3.5-13 and 3.5-14).
+Status `experimental`. Generated 2026-12-23 on Linux x86_64 from commit `75921b450fdb` with `validation/probes/fs-register/record.py` (queue items 3.5-13 and 3.5-14).
 
 - **Replica:** crates-freesurfer/larmorx-freesurfer-cortex (src/mris_register/: the program) on larmorx-freesurfer-deform (register, rigid, corr, fields, integrate, trial, averages, overlap) and larmorx-freesurfer-surf (mrisp, mrisp_make, mrisp_fields); every option (`larmorx-freesurfer [--upstream-defects reproduce|fix] freesurfer mris_register ...`).
 - **Reference:** FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mris_register), its library, and its recon-all runs' recorded calls (oracles/freesurfer-8.2.0/runs/).
 
 ## recon-all's calls
 
-`mris_register -curv -threads N ?h.sphere ?h.folding.atlas.acfb40.noaparc.i12.2016-08-02.tif ?h.sphere.reg` with `reproduce` at one thread on each recorded hemisphere (`replay.py`), the registered sphere compared byte for byte (the line of the user and the date and the command lines aside): **24 of 24 reproduced** (12 runs, both streams), the messages the same in 24. The 6 recordings made at one thread have the same inputs and results as the ones at four.
+`mris_register -curv -threads N ?h.sphere ?h.folding.atlas.acfb40.noaparc.i12.2016-08-02.tif ?h.sphere.reg` on each recorded hemisphere (`replay.py`), the registered sphere compared byte for byte (the line of the user and the date and the command lines aside), 12 runs, both streams: with `reproduce` **24 of 24 reproduced**, the messages the same in 24; by default (`fix`: no defect is corrected on this call) **24 of 24 reproduced**, the messages the same in 24. The 6 recordings made at one thread have the same inputs and results as the ones at four.
 
 FreeSurfer's library called function by function (`pieces.py`: the map of a surface, its blurs, the way back, the correlation's error and gradient, the best rotation): `PIECES 22 of 22 SAME`.
 
@@ -15,16 +15,16 @@ FreeSurfer's library called function by function (`pieces.py`: the map of a surf
 
 On a subject of 162 vertices made with plain arithmetic, the official program against the port (status, messages, files; `prog.py --compare`):
 
-- the golden cases, which every platform runs: 8 of 8 the same; `reproduce` `62a3dc8e8e698a098ea12157e02d1dd30f828c05b2cd0332a973f4cbcdf94d82`, the official program `62a3dc8e8e698a098ea12157e02d1dd30f828c05b2cd0332a973f4cbcdf94d82` (the same); the default `b1b686aa553e3b3936ce0158b588465fc0302a644257153cb767e95f4e3a3537`;
+- the golden cases, which every platform runs: 8 of 8 the same; `reproduce` `62a3dc8e8e698a098ea12157e02d1dd30f828c05b2cd0332a973f4cbcdf94d82`, the official program `62a3dc8e8e698a098ea12157e02d1dd30f828c05b2cd0332a973f4cbcdf94d82` (the same); the default `3bbe0d6f69076544b22c53560ab948b6256b53e3ce227f90e3e46f7961faf9fd`;
 - every option, the several fields' registrations, FreeSurfer's variables and the failures (`--extra`): 111 of 115; the others are FreeSurfer's own crashes from memory it does not own (long-range distances, FS-1760; `-vsmooth`'s end, FS-1761, after the same surface);
 - a label held in place by a classifier (`-L`, `--held`): 15 of 15;
 - `-w`, every file left compared (`--writes`): 5 of 5 (214 files).
 
-## The default's distance
+## With the exactly rounded functions (`--rounding exact`)
 
-The default differs from FreeSurfer's result on recon-all's call only in the last bit of some values of the C library's functions (no defect is corrected there). The registration is an optimization with many turns: one last bit anywhere moves its end. Each row: the default's distance from FreeSurfer's `?h.sphere.reg`, vertex by vertex, beside FreeSurfer's own when ONE vertex of the input, or 1 % of them, moves by one last bit (three draws each), and the share of vertices whose `aparc` label (the official `mris_ca_label` on each sphere) changes (`default_distance.py`):
+By default mris_register computes with the C library's own functions, as FreeSurfer's build does (the user's decision of 2026-12-23). `--rounding exact` takes the exactly rounded ones, which differ from them in the last bit of some values. The registration is an optimization with many turns: one last bit anywhere moves its end. Each row: that result's distance (the default's until 2026-12-23) from FreeSurfer's `?h.sphere.reg`, vertex by vertex, beside FreeSurfer's own when ONE vertex of the input, or 1 % of them, moves by one last bit (three draws each), and the share of vertices whose `aparc` label (the official `mris_ca_label` on each sphere) changes (`default_distance.py`):
 
-| Head | | Default: mean (largest), mm | labels, % | One vertex: mean, mm | labels, % | 1 % of the vertices: mean, mm | labels, % |
+| Head | | Exactly rounded: mean (largest), mm | labels, % | One vertex: mean, mm | labels, % | 1 % of the vertices: mean, mm | labels, % |
 |---|---|---|---|---|---|---|---|
 | ds000005 | lh | 0.198 (1.2) | 1.01 | 0.0341, 0.134, 0.217 | 0.27, 0.88, 1.07 | 0.0484, 0.0814, 0.11 | 0.40, 0.59, 0.75 |
 | ds000005 | rh | 0.276 (1) | 0.99 | 0.0479, 0.117, 0.367 | 0.36, 0.76, 1.19 | 0.0535, 0.215, 0.247 | 0.32, 0.93, 1.01 |
@@ -39,7 +39,7 @@ The default differs from FreeSurfer's result on recon-all's call only in the las
 | ds005454 | lh | 0.674 (2.7) | 2.18 | 0, 0.333, 0.852 | 0.00, 1.43, 2.43 | 0.79, 0.864, 0.929 | 2.34, 2.44, 2.57 |
 | ds005454 | rh | 0.357 (1.5) | 1.69 | 0.654, 1.24, 1.66 | 2.41, 3.43, 4.11 | 0.231, 0.279, 0.612 | 0.96, 1.18, 1.93 |
 
-- the default: 12 results, mean distance median 0.202, largest 0.786 mm; labels median 0.96, largest 2.18 %
+- the exactly rounded functions: 12 results, mean distance median 0.202, largest 0.786 mm; labels median 0.96, largest 2.18 %
 - one vertex moved by a last bit: 36 results, mean distance median 0.203, largest 1.66 mm; labels median 0.98, largest 4.11 %
 - 1 % of the vertices moved by a last bit: 36 results, mean distance median 0.223, largest 0.929 mm; labels median 0.97, largest 2.57 %
 

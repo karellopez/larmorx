@@ -326,11 +326,26 @@ struct Script {
     args: Vec<String>,
 }
 
+/// A command's end: its line when a signal ended it, the script's end when it (or `tee`) failed.
+fn ended(sh: &mut Sh, status: u8, tee: u8) -> Flow {
+    if status >= 128 {
+        sh.signal_line(status);
+    }
+    if status != 0 || tee != 0 {
+        return Err(1);
+    }
+    Ok(())
+}
+
 impl Script {
     /// `echo $cmd | tee -a $LF; $cmd |& tee -a $LF; if($status) exit 1;` (`merged`; else `$cmd | tee`).
     fn run(&self, sh: &mut Sh, cmd: &Cmd, merged: bool) -> Flow {
         sh.tee_echo(&self.lf, &cmd.0);
         let (prog, args) = (cmd.0[0].clone(), &cmd.0[1..]);
+        if merged && is_ported(&prog) && prog != "mri_robust_register" {
+            let (status, t) = sh.tee_merged(&self.lf, &tables(), &prog, args, false);
+            return ended(sh, status, t);
+        }
         let (status, text) = if !is_ported(&prog) {
             outside(sh, &prog, args, merged)
         } else if merged && prog == "mri_robust_register" {
@@ -340,8 +355,6 @@ impl Script {
             let (notes, text) = without_notices(&pipe.into_inner());
             let _ = sh.err.write_all(&notes);
             (status, text)
-        } else if merged {
-            sh.run_merged_in(&tables(), &prog, args)
         } else {
             let (mut out, mut err) = (Vec::new(), Vec::new());
             let status = with(sh, &prog, args, &mut out, &mut err);
@@ -349,13 +362,7 @@ impl Script {
             (status, out)
         };
         let t = sh.tee(&self.lf, &text);
-        if status >= 128 {
-            sh.signal_line(status);
-        }
-        if status != 0 || t != 0 {
-            return Err(1);
-        }
-        Ok(())
+        ended(sh, status, t)
     }
 
     fn tee(&self, sh: &mut Sh, line: &str) {

@@ -1,0 +1,113 @@
+{
+ "about": "[ms by the clock, ms of the processor]; FreeSurfer: one run, larmorx: the median of three",
+ "calls": {
+  "mri_normalize T1": {
+   "call": "mri_normalize -g 1 -seed 1234 -mprage nu.mgz T1.mgz",
+   "load": 28.9,
+   "threads": {
+    "1": {
+     "freesurfer": [
+      77505,
+      76939
+     ],
+     "larmorx": [
+      2713,
+      2693
+     ]
+    },
+    "4": {
+     "freesurfer": [
+      66877,
+      79016
+     ],
+     "larmorx": [
+      1273,
+      3429
+     ]
+    },
+    "8": {
+     "freesurfer": [
+      71650,
+      86084
+     ],
+     "larmorx": [
+      1202,
+      4515
+     ]
+    }
+   }
+  },
+  "mri_normalize brain": {
+   "call": "mri_normalize -seed 1234 -mprage -aseg aseg.presurf.mgz -mask brainmask.mgz norm.mgz brain.mgz",
+   "load": 45.9,
+   "threads": {
+    "1": {
+     "freesurfer": [
+      128906,
+      127988
+     ],
+     "larmorx": [
+      3710,
+      3590
+     ]
+    },
+    "4": {
+     "freesurfer": [
+      105120,
+      121495
+     ],
+     "larmorx": [
+      2481,
+      4075
+     ]
+    },
+    "8": {
+     "freesurfer": [
+      98953,
+      116291
+     ],
+     "larmorx": [
+      2064,
+      4354
+     ]
+    }
+   }
+  },
+  "mri_segment": {
+   "call": "mri_segment -wsizemm 13 -mprage -dat segment.dat antsdn.brain.mgz wm.seg.mgz",
+   "load": 31.2,
+   "threads": {
+    "1": {
+     "freesurfer": [
+      45277,
+      44613
+     ],
+     "larmorx": [
+      3802,
+      3635
+     ]
+    },
+    "4": {
+     "freesurfer": [
+      41713,
+      41900
+     ],
+     "larmorx": [
+      1968,
+      4103
+     ]
+    },
+    "8": {
+     "freesurfer": [
+      43729,
+      43973
+     ],
+     "larmorx": [
+      1956,
+      4302
+     ]
+    }
+   }
+  }
+ }
+}

@@ -21,7 +21,6 @@ use std::io::Write;
 use larmorx_core::defects::{
     FS_545, FS_546, FS_547, FS_548, FS_549, FS_550, FS_551, FS_552, FS_553,
 };
-use larmorx_core::math::Libm;
 use larmorx_core::x87::F80;
 use larmorx_freesurfer_core::cstd::note_glibc07;
 use larmorx_freesurfer_core::globals::Globals;
@@ -110,7 +109,7 @@ pub fn mri_gaussian1d(
         set(&mut m, 0, 1.0);
         return Ok(m);
     }
-    let libm = Libm::new(g.mode());
+    let libm = g.libm();
     let two_sigma = mul(2.0, sigma);
     // 1.0f / (16.0f * (float)(M_E * M_E)), folded by the compiler
     let e2 = (std::f64::consts::E * std::f64::consts::E) as f32;

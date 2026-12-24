@@ -50,10 +50,12 @@ folders. The inputs were:
 | `mris_calc` (`mris_calc/`; its help) | `specs/mris_calc.md` | 8 |
 | `mri_segstats` (`mri_segstats/`; its help), but `--annot`, `--slabel`, `--ctab-gca` and the brain's volumes without the subject's cache | `specs/mri_segstats.md`; for its library functions `specs/freesurfer-volume.md` §37, §39, §41, §48, §50, §56 | 9 |
 | `mri_concat` (`mri_concat/`; its usage and help) | `specs/mri_concat.md`; for its library functions `specs/freesurfer-filter.md` §17, `specs/freesurfer-volume.md` §38, §39 | 9 |
+| `mri_normalize` (`mri_normalize/`; its help), but `-surface`, `-interior` and `-atlas` | `specs/mri_normalize.md`; for its passes `specs/freesurfer-filter.md` §2 to §5, §9, §24, §26, §28, §30, `specs/freesurfer-volume.md` §18, §28, §52, and `larmorx_core::cubic_spline` | 10 |
+| `mri_segment` (`mri_segment/`; its help) | `specs/mri_segment.md`; for its library functions `specs/freesurfer-volume.md` §44, §48, §50, §52, §59 | 10 |
 | work on each voxel's frames in blocks (`series.rs`) | larmorx's own | 9 |
 | a segmentation's labels as small codes, FreeSurfer's order of a volume's voxels (`segmentation.rs`) | larmorx's own | 9 |
 | a surface file's vertices, faces and edges (`surface.rs`) | `specs/freesurfer-surfio.md` §60, §73 to §75, §85, §86, §92 (at 36b186863) | 9 |
-| sets of voxels, a bit each (`bits.rs`) | larmorx's own | 7, 8 |
+| sets of voxels, a bit each (`bits.rs`) | larmorx's own | 7, 8, 10 |
 | the parser's numbers and lists (`argparse.rs`) | `specs/freesurfer-argparse.md` §2, §3 | 7 |
 
 The commands (`crates/larmorx-cli/src/freesurfer.rs`), their binding (`crates/larmorx-py/src/freesurfer.rs`) and the

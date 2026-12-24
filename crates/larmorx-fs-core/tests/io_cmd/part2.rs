@@ -122,7 +122,7 @@ pub(super) fn getvg(p: &mut Process, t: &str) -> Result<StoredGeom, Stop> {
     })
 }
 
-fn putvg(l: &mut Line, g: &StoredGeom) {
+pub(super) fn putvg(l: &mut Line, g: &StoredGeom) {
     for v in [g.valid, g.width, g.height, g.depth] {
         l.puti(i64::from(v));
     }

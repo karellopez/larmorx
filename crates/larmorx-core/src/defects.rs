@@ -557,6 +557,46 @@ defects! {
         "t2smap fails with IndexError: index 0 is out of bounds for axis 1 with size 0 when the adaptive mask removes every voxel of the mask (no voxel left for the fit), with both fit types and both fit modes, after writing the adaptive mask image";
     TED_46 = "TED-46", "tedana", true,
         "t2smap's log-linear fit (also the start of curvefit) solves each echo-count group as one batched least-squares problem, so a voxel whose observations have no slope (all equal: no decay, e.g. saturated samples) gets the batch's rounding noise as its slope instead of 0: T2* 1 ms where the noise is negative, 1e16 ms and more where it is positive (the cap can move with them), decided by the voxel's place in the batch and the LAPACK and BLAS builds, never the 500 ms an exact zero slope gives";
+    WB_01 = "WB-01", "wb_command", true,
+        "every argument is rewritten before it is read, in Unicode's composed form and with every dash as '-', file names included: a file whose name is written otherwise is not found, and an output gets another name";
+    WB_02 = "WB-02", "wb_command", true,
+        "GIFTI outputs lose every character that is not ASCII from their metadata, column names and label names, each of its bytes with a warning";
+    WB_03 = "WB-03", "wb_command", true,
+        "a metadata text, column name or label name that holds ']]>' ends its CDATA section early in a GIFTI output, which is then no XML and cannot be read again";
+    WB_04 = "WB-04", "wb_command", true,
+        "a surface whose arrays are ASCII text and say BigEndian is written with little-endian bytes that still say BigEndian: every program that reads it, Workbench too, swaps them into wrong numbers";
+    WB_05 = "WB-05", "wb_command", true,
+        "a GIFTI array in base64 with blanks or line breaks inside its text is refused: the decoder stops at the first one";
+    WB_06 = "WB-06", "wb_command", true,
+        "a GIFTI array of triangles or labels stored as floating point numbers is converted without a check: NaN and numbers outside the 32-bit range give -2147483648 on x86-64";
+    WB_07 = "WB-07", "wb_command", true,
+        "a GIFTI output whose name has characters that are not ASCII is written under another name, with '_' for each of their bytes and none after the last ASCII character, and an existing file of the given name is deleted";
+    WB_08 = "WB-08", "wb_command", true,
+        "-metric-mask crashes (a segmentation fault) when neither metric file has a column";
+    WB_09 = "WB-09", "wb_command", true,
+        "a GIFTI array in base64 without compression is decoded past the end of its memory, by one or two bytes when its size is no multiple of three, by all that is left when its text holds more than its dimensions say: the program aborts or not by what lies there";
+    WB_10 = "WB-10", "wb_command", true,
+        "a metric file whose array says it has a negative number of rows is refused with the C++ library's words alone (vector::_M_default_append)";
+    WB_11 = "WB-11", "wb_command", true,
+        "a triangle whose first two vertices are at one place counts as the whole half-line through its third vertex when the nearest point of a surface is looked for, so -surface-sphere-project-unproject moves a vertex to a far place or to NaN, -create-signed-distance-volume gives wrong distances and the resampling commands wrong weights";
+    WB_12 = "WB-12", "wb_command", true,
+        "NaN in a volume written as INT32, INT64 or UINT64 (-nifti-output-datatype) is converted without a check and gives -2^31, -2^63 or 2^63 on x86-64; 2^63 in INT64 gives -2^63, 2^64 in UINT64 gives 0";
+    WB_13 = "WB-13", "wb_command", true,
+        "a volume whose axes are not at right angles gets a qform that says they are (with the sform's code) when two of them are more than 90 degrees apart: only angles below 90 degrees are looked for";
+    WB_14 = "WB-14", "wb_command", true,
+        "-create-signed-distance-volume -winding NORMALS gives a voxel the distance 0 when the nearest vertex belongs to triangles without area alone and no other triangle stands in the way";
+    WB_15 = "WB-15", "wb_command", true,
+        "-create-signed-distance-volume -winding NORMALS reads memory that was never written for a voxel nearest to an edge of a single triangle (the border of an open surface): it crashes, or adds the normal of another triangle, by what lies there";
+    WB_16 = "WB-16", "wb_command", true,
+        "a command that writes an affine deletes an empty folder that has the output's name and writes the file in its place";
+    WB_17 = "WB-17", "wb_command", true,
+        "-surface-affine-regression with a source surface that lies in a plane, or with vertices that are no numbers, writes an affine of unrelated numbers or NaN and succeeds";
+    WB_18 = "WB-18", "wb_command", true,
+        "the ADAP_BARY_AREA method divides by 0 where a vertex goes only to new vertices whose area is 0: every new vertex that gets a part of it is NaN";
+    WB_19 = "WB-19", "wb_command", true,
+        "a surface with 50 or more triangles at one place crashes every command that looks for the nearest point of it (a segmentation fault: its search tree divides that place without end)";
+    WB_20 = "WB-20", "wb_command", true,
+        "-metric-fill-holes and -metric-remove-islands cut every area but the first one's down to whole square millimetres before they look for the largest: a smaller one that comes first is taken when the two differ by less than that, always when all are below 1 mm2";
     SDC_12 = "SDC-12", "sdcflows", true,
         "ReorientImageAndMetadata checks the upper-cased orientation code but reorients to the code as given, so a lower-case one fails in nibabel";
     SDC_14 = "SDC-14", "sdcflows", true,
@@ -1077,6 +1117,56 @@ defects! {
         "Gaussian interpolation given fewer sigmas than dimensions reads the missing sigmas past the end of their list: the result depends on memory the program never wrote";
     ANTS_162 = "ANTS-162", "ANTs", true,
         "N4BiasFieldCorrection's B-spline lattice and padding, and ResampleImage's and ResampleImageBySpacing's output grids, are sized from the image's physical extent with no check: a header in metres or micrometres, or a 4D image's time axis, can make a tiny input need more memory than any machine has, which fills the machine until the process is stopped";
+    ANTS_164 = "ANTS-164", "ImageMath", true,
+        "MinMaxMean, Where, nvols and SetOrGetPixel's Get compute their answer and print nothing (their output lines are commented out), and exit 0";
+    ANTS_165 = "ANTS-165", "ImageMath", true,
+        "SetOrGetPixel with a position outside the image writes nothing, silently, and exits 0";
+    ANTS_166 = "ANTS-166", "ImageMath", true,
+        "Finite reads its replacement value from the image's name (0 unless the name begins with a number) and ignores the value given";
+    ANTS_167 = "ANTS-167", "ImageMath", true,
+        "PValueImage gives a t value between 0 and 1 one minus its p-value (0.5 to 0.84): it takes the upper tail only from t = 1 on";
+    ANTS_168 = "ANTS-168", "ImageMath", true,
+        "MajorityVoting with a fraction names its second image by counting back from the last '.', 'n' or 'i' of the output's name: right for .nii.gz only (out.nii gives ou_Maskt.nii), and it aborts for short names of other formats";
+    ANTS_169 = "ANTS-169", "ImageMath", true,
+        "AverageLabels crashes at the first label above 0: it never stores the images it averages into";
+    ANTS_170 = "ANTS-170", "ImageMath", true,
+        "the numbered outputs of AverageLabels, STAPLE, TimeSeriesSubset and SplitAlternatingTimeSeries are named by splitting the whole path at its first dot, so a dot in a folder's name puts them elsewhere";
+    ANTS_171 = "ANTS-171", "ImageMath", true,
+        "PValueImage takes 0 or a negative number of degrees of freedom (which wraps around to about 4.3 billion) and writes a step or the normal distribution's values";
+    ANTS_172 = "ANTS-172", "ImageMath", true,
+        "PearsonCorrelation and CountVoxelDifference sum in single precision, so on a whole-head image the third digit of what they print is wrong";
+    ANTS_173 = "ANTS-173", "ImageMath", true,
+        "WindowImage with a window whose minimum is not below its maximum writes NaN or the output's ends the wrong way round, and exits 0";
+    ANTS_174 = "ANTS-174", "ImageMath", true,
+        "ClosestSimplifiedHeaderMatrix rounds a negative origin towards zero at the second decimal (adds 0.5 and truncates), up to 0.01 mm off";
+    ANTS_175 = "ANTS-175", "ImageMath", true,
+        "ShiftImageSlicesInTime reads a negative shift as an unsigned number (-1 is 4294967295), so it shifts by that number modulo the axis' length instead of backwards";
+    ANTS_176 = "ANTS-176", "ImageMath", true,
+        "mresample with a number in place of its second image writes an image of zeros, and exits 0";
+    ANTS_177 = "ANTS-177", "ImageMath", true,
+        "ConvertImageToFile crashes without its mask, which its help calls optional";
+    ANTS_178 = "ANTS-178", "ImageMath", true,
+        "TileImages places every tile by the size of the last image instead of the largest, so tiles of different sizes overlap or leave gaps at the wrong places";
+    ANTS_179 = "ANTS-179", "ImageMath", true,
+        "Project with a projection other than 0 (sum), 1 (maximum) and 2 (minimum) writes nothing, silently, and exits 0";
+    ANTS_180 = "ANTS-180", "ImageMath", true,
+        "the mean along an axis (AverageOverDimension, the mean of TimeSeriesSimpleSubtraction) divides the sum of n values by n + 1";
+    ANTS_181 = "ANTS-181", "ImageMath", true,
+        "TimeSeriesAssemble copies every volume by its voxels' indices without comparing sizes: a smaller one leaves zeros, a larger one lands in other voxels or outside the memory";
+    ANTS_182 = "ANTS-182", "ImageMath", true,
+        "PCASLQuantifyCBF does nothing and exits 0: its call is commented out";
+    ANTS_183 = "ANTS-183", "ImageMath", true,
+        "TimeSeriesSubset asked for 0 volumes writes nothing, silently, and exits 0";
+    ANTS_184 = "ANTS-184", "ImageMath", true,
+        "SplitAlternatingTimeSeries aborts for every series: its filter has no method for ITK 5's threading (and, as written, would give each half the series' repetition time, though its volumes are two apart)";
+    ANTS_185 = "ANTS-185", "ImageMath", true,
+        "ClosestSimplifiedHeaderMatrix rounds each element of the direction by itself: turned by 30 to 60 degrees about an axis, two elements of a row become 1 and the header holds no direction (ITK then refuses to read the image)";
+    ANTS_186 = "ANTS-186", "ImageMath", true,
+        "MajorityVoting counts the votes for a negative label outside its array, in memory it does not own: a crash, or a result that depends on it";
+    ITK_118 = "ITK-118", "ImageMath", true,
+        "ITK's projection filters move the origin along the projected axis by half a voxel times the axis' number minus one (billions of mm for the first axis, an unsigned integer that wraps) instead of to the middle of the projected range";
+    ITK_119 = "ITK-119", "ImageMath", true,
+        "ITK's tile filter writes the identity direction instead of its first input's (ImageMath stack2)";
     FS_01 = "FS-01", "FreeSurfer", true,
         "the error messages most of FreeSurfer's library prints (its C-style errors: ErrorPrintf, ErrorExit, ErrorReturn) end with a NUL byte before their newline, on standard error and in the error log, so recon-all.log and other logs that capture them read as binary files to grep and text tools";
     FS_02 = "FS-02", "FreeSurfer", true,
@@ -3899,6 +3989,16 @@ defects! {
         "mris_place_surface --mmvol does not check that it was given a segmentation (--seg), that the volumes are of the same size and that the T2 or FLAIR volume is of bytes, shorts or floats: it crashes (status 139) or reads outside them; larmorx ends with an error by default (status 1)";
     FS_1876 = "FS-1876", "FreeSurfer", true,
         "mris_place_surface --mmvol with a FLAIR volume fits a Gaussian to the intensities around each vertex that nothing reads; where the histogram ends before the fit's search does, it reads memory past the lists and, by what that memory holds, may crash or never end (seen on a small synthetic head: 13 of 20 identical runs); larmorx does not make that fit, in both modes";
+    FS_1877 = "FS-1877", "FreeSurfer", true,
+        "mris_place_surface --mm-refine does not check that it was given a segmentation (--seg), that every volume was read and that they are of the input volume's size: it crashes (status 139) or reads outside them; larmorx ends with an error by default (status 1)";
+    FS_1878 = "FS-1878", "FreeSurfer", true,
+        "mris_place_surface --mm-refine keeps the labels, the white matter and the vessels along each vertex's normal in lists it does not clear: a vertex's search that looks past what was read for it finds there what the vertices before it left; larmorx finds nothing there by default (reproduce: FreeSurfer's), noted";
+    FS_1879 = "FS-1879", "FreeSurfer", true,
+        "mris_place_surface --mm-refine freezes a vertex when another fold lies just ahead of it, looking only at the vertices not frozen so far: of two folds that touch, the one whose vertices come first in the surface is frozen and the other moves; kept in both modes, noted";
+    FS_1880 = "FS-1880", "FreeSurfer", true,
+        "mris_place_surface --mm-refine prints, for each volume, the two numbers before a list (the line ` ah <x> 0`): what the memory there holds, a number next to 0 that changes with what the program did before; larmorx prints the one the list's size gives, in both modes";
+    FS_1881 = "FS-1881", "FreeSurfer", true,
+        "mris_place_surface --mm-refine compares an intensity with the cortex around a vertex by exp(-d^2 / (2 s)), s the standard deviation where the variance belongs, so the likeness falls off much faster than the intensities' spread says; kept in both modes (its threshold, --mm-min-p-grey, was chosen with it)";
     FS_1395 = "FS-1395", "FreeSurfer", true,
         "mri_tessellate copies the output's file name into a 1,024-byte buffer that the official build checks: a name of 1,024 bytes or more aborts it (*** buffer overflow detected ***, exit status 134); larmorx takes the name whole by default (reproduce: FreeSurfer's abort), noted";
     FS_1396 = "FS-1396", "FreeSurfer", true,
@@ -4119,6 +4219,24 @@ defects! {
         "recon-all loses the expert options of a program when they are -n alone (mri_tessellate -n, mri_watershed -n): the program runs without them; corrected: it gets -n";
     FS_1836 = "FS-1836", "FreeSurfer", true,
         "recon-all -wmparc gives mri_segstats (stats/wmparc.stats) the expert options meant for mri_surf2volseg-wmparc, not its own, and prints the command without them; corrected: its own, printed";
+    FS_1837 = "FS-1837", "FreeSurfer", true,
+        "rca-long-tp-init, rca-base-init and longmc end at their option -sd with 'setenv: Too many arguments.' and status 0, nothing done: the subjects folder can only be given by SUBJECTS_DIR; corrected: -sd sets it";
+    FS_1838 = "FS-1838", "FreeSurfer", true,
+        "recon-all accepts -base-affine and -base-invol with -base, and -conf2hires with -long, and gives none of them to the script that makes the base or starts the time point: the base is made with rigid registrations from orig.mgz, and the time point's rawavg.mgz is resampled where -conf2hires needs its own voxels; corrected: they are given on";
+    FS_1839 = "FS-1839", "FreeSurfer", true,
+        "recon-all -long gives rca-long-tp-init the expert options written for rca-base-init, and neither its own nor the expert-options file, so the options for longmc are lost; corrected: its own, and the file when it has options for longmc";
+    FS_2080 = "FS-2080", "FreeSurfer", true,
+        "rca-long-tp-init and rca-base-init without a subject (rca-base-init also with -tp before -base) end with the shell's 'subjid: Undefined variable.' and never reach their own message; corrected: the message, and -tp and -base in any order";
+    FS_2081 = "FS-2081", "FreeSurfer", true,
+        "longmc takes the several runs of a time point in the order in which its folder lists them, which depends on the file system and on when they were written: the first one's grid and the order of the average change with it; corrected: the names' order (001, 002, ...)";
+    FS_2082 = "FS-2082", "FreeSurfer", true,
+        "make_upright does not notice when mri_convert or mri_robust_register fails: it prints 'make_upright done' and ends with status 0, so recon-all -base goes on without the transform; corrected: the failed program's status";
+    FS_2083 = "FS-2083", "FreeSurfer", true,
+        "mri_add_new_tp looks for the new time point's norm.mgz twice and never for the base's: without it the first registration fails instead; corrected: ERROR: cannot find <base>/mri/norm.mgz";
+    FS_2084 = "FS-2084", "FreeSurfer", true,
+        "fname2stem stops with 'Division by 0.' for a file in the root folder, and knows its extensions in small letters only: longmc with several runs, which takes 001.MGZ for a run, stops there with a message of the shell's; corrected: both are taken";
+    FS_2085 = "FS-2085", "FreeSurfer", true,
+        "recon-all -long -normalization writes the output of mri_nu_correct.mni into mri/orig_nu.log and then the run's times over it: the log of the correction is lost; -dontrun empties the file; corrected: the program's lines, then the times, and nothing written with -dontrun";
     FS_1578 = "FS-1578", "FreeSurfer", true,
         "mris_fix_topology -save builds each file name (the folder, a slash and the file's own name) in a 500-byte buffer: a folder name long enough to make a name of 500 bytes or more overflows it (undefined behaviour); larmorx writes the whole name in both modes, noted";
     FS_1579 = "FS-1579", "FreeSurfer", true,

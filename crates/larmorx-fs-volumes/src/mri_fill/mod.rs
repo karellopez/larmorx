@@ -735,6 +735,9 @@ impl Job {
                     );
                     p.put_out(&doubles(&line, &[world, at].concat()));
                     let at = nearest(p, at);
+                    if side == 1 && self.o.only[0] {
+                        continue;
+                    }
                     self.within(p, m, at, short)?;
                     fills::seed_near(p, m, at, reach, short)?
                 }

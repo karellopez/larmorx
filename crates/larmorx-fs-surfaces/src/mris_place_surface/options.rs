@@ -31,8 +31,18 @@ pub(crate) struct Weights {
     pub other_repulsion: Option<f32>,
 }
 
+/// The maps of finished surfaces, each a call of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Map {
+    Curvature,
+    Area,
+    Thickness,
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct Options {
+    /// A map asked for, and the arguments after it.
+    pub map: Option<(Map, Vec<Vec<u8>>)>,
     pub kind: Option<Kind>,
     /// 0 left, 1 right.
     pub side: Option<i32>,
@@ -70,6 +80,7 @@ pub(crate) struct Options {
 impl Default for Options {
     fn default() -> Options {
         Options {
+            map: None,
             kind: None,
             side: None,
             stats: None,
@@ -187,9 +198,6 @@ const LATER: &[&str] = &[
     "--shrink",
     "--tps",
     "--fit",
-    "--thickness",
-    "--curv-map",
-    "--area-map",
     "--adgws-out",
     "--s",
     "--segvolname",
@@ -245,6 +253,15 @@ pub(crate) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> 
             "--checkopts" => o.check_only = true,
             "--nocheckopts" => o.check_only = false,
             "--debug" => {}
+            "--curv-map" | "--area-map" | "--thickness" => {
+                let map = match name.as_str() {
+                    "--curv-map" => Map::Curvature,
+                    "--area-map" => Map::Area,
+                    _ => Map::Thickness,
+                };
+                o.map = Some((map, rest.to_vec()));
+                return Ok(o);
+            }
             "--white" => o.kind = Some(Kind::White),
             "--pial" => o.kind = Some(Kind::Pial),
             "--lh" => o.side = Some(0),

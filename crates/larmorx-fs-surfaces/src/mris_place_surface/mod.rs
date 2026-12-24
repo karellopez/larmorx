@@ -20,6 +20,7 @@ use larmorx_fs_surf::{Columns, positions, read, values, write};
 mod annotation;
 mod buckets;
 mod grid;
+mod maps;
 mod moves;
 mod options;
 mod packs;
@@ -34,7 +35,7 @@ mod targets;
 
 use annotation::Annotation;
 use grid::{Grid, Voxel, Way};
-use options::{Kind, Options, parse};
+use options::{Kind, Map, Options, parse};
 use position::Scale;
 use prepare::Prepared;
 use pull::{Field, Other, Terms};
@@ -102,6 +103,14 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     // (the program shows its library's lines whatever the environment says: observed)
     p.gdiag |= larmorx_fs_core::mri::geom::DIAG_SHOW;
     let o = parse(p, &left[1..])?;
+    if let Some((map, args)) = &o.map {
+        let threads = o.threads.max(1) as usize;
+        return match map {
+            Map::Curvature => maps::curvature(p, args, threads),
+            Map::Area => maps::area(p, args, threads),
+            Map::Thickness => maps::thickness(p, args, threads),
+        };
+    }
     let Some(kind) = o.kind else {
         return Err(refuse(p, "must specify surface type --white or --pial"));
     };

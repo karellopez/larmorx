@@ -2,7 +2,7 @@
 """``specs/freesurfer-mris-place-surface.md`` §9 to §12 and §14, the calls recon-all's three placements do not make: the model beside FreeSurfer
 8.2.0's own program (closed: README.md).
 
-    more.py --model <binary> --work <folder> [recorded limits flair edges points fit longitudinal sick peaks peak myelin spring values]
+    more.py --model <binary> --work <folder> [recorded limits flair edges points fit longitudinal sick peaks peak myelin spring values shrink zero cover sign refine]
 
 ``recorded``: the surfaces recon-all ``-T2pial`` left of ds000256-sub-CTS203, both hemispheres (the recordings are only read, a copy is
 worked on). The others run the official program through the oracle cache, on one hemisphere of that copy (``FLAIR.mgz`` and the points
@@ -37,7 +37,7 @@ HEAD = IN / "head"
 SICK = (
     IN / "sick"
 )  # the same with lesions and hypointensities in its segmentation, a label and a mask
-LINES = re.compile(r"^\d{3}: |^rms = |RMS incr|^mean border|maximum number|^#SI|intersect|^#@%|^#@#|surface locations|^\((?:box|region)|^Changed|^edge len")  # fmt: skip
+LINES = re.compile(r"^\d{3}: |^rms = |RMS incr|^mean border|maximum number|^#SI|intersect|^#@%|^#@#|surface locations|^\((?:box|region)|^Changed|^edge len|^Shrink |^MRISshrinkF|^iter = |^CBVplaceC")  # fmt: skip
 VOLATILE = (
     *careg.VOLATILE,
     r"\bt ?= ?[0-9.e+-]+",
@@ -160,7 +160,7 @@ def recorded_lines(hemi: str) -> str:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)  # fmt: skip
-    ap.add_argument("cases", nargs="*", default=["recorded", "limits", "flair", "edges", "points", "fit", "longitudinal", "sick", "peaks", "peak", "myelin", "spring", "values"])  # fmt: skip
+    ap.add_argument("cases", nargs="*", default=["recorded", "limits", "flair", "edges", "points", "fit", "longitudinal", "sick", "peaks", "peak", "myelin", "spring", "values", "shrink", "zero", "cover", "sign", "refine"])  # fmt: skip
     ap.add_argument("--model", required=True)
     ap.add_argument("--work", required=True)
     args = ap.parse_args()
@@ -183,11 +183,18 @@ def main() -> int:
         "peaks": ("rh", "white", ["first_peak=3"], ["--first-peak-d1", "--first-peak-d2"]),
         "peak": ("rh", "pial.T1", ["first_peak=1"], ["--first-peak-d1"]),
         "spring": ("rh", "white", ["spring=0.3"], ["--spring", "0.3"]),
+        "shrink": ("rh", "white", ["shrink=0.7"], ["--shrink", "0.7"]),
+        "zero": ("rh", "white", ["cbv_zero=1"], ["--cbv-zero"]),
+        "cover": ("rh", "pial.T1", ["cover=1"], ["--cover-seg", str(m / "aseg.presurf.mgz")]),
+        "refine": ("rh", "pial.T2", ["refine=1"], ["--mm-refine", "2", "T1", str(m / "brain.finalsurfs.mgz"), "T2", str(m / "T2.mgz")]),
+        "sign": ("rh", "white", ["neg=1"], ["--neg-sign", "--rip-projection", "-1", "3", "0.4"]),
         "values": ("rh", "pial.T2", ["intensity=0.1"], ["--mmvol", str(m / "T2.mgz"), "T2", "--intensity", "0.1"]),
         "myelin": ("rh", "white", [], ["--alt-border-low", str(SICK / "label" / "rh.myelin.label"), "0.6", "--stopmask", str(SICK / "mri" / "stop.mgz")]),
     }  # fmt: skip
     extra = {
         "longitudinal": {"blend": (0.25, s / "rh.pial.T2")},
+        "zero": {"raw": True},
+        "sign": {"along": (-1, 3, 0.4)},
         "sick": {"numbers": (247, 77, 78, 79, 25, 57)},
         "myelin": {"low": (SICK / "label" / "rh.myelin.label", 0.6), "stop": SICK / "mri" / "stop.mgz"},
     }  # fmt: skip
@@ -213,6 +220,13 @@ def main() -> int:
         a, b = lines(text), lines(run.stdout)
         wrong = sum(x != y for x, y in zip(a, b, strict=False)) + abs(len(a) - len(b))
         moved = int((p != q).any(1).sum())
+        if (
+            name == "refine"
+        ):  # the targets of the last scale, which FreeSurfer writes beside the surface
+            r = np.fromfile(out / "targ.f32", "<f4").reshape(-1, 3)
+            aims = int((place.surface(Path(f"{theirs}.target"))[0] != r).any(1).sum())
+            print(f"refine: {aims} targets differ")
+            moved += aims
         bad += bool(wrong or moved)
         print(f"{name} {hemi}: {len(p)} vertices, {moved} differ; {len(a)} lines, {wrong} differ", flush=True)  # fmt: skip
     print("ALL THE SAME" if not bad else f"{bad} CASES DIFFER")

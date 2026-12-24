@@ -402,7 +402,7 @@ For the label's vertices `border_low` is `f × gray_mean + (1 - f) × white_mean
    counts as a local maximum.
 4. Otherwise, with `--first-peak-d2`: the same on `b_i = a_{i+1} ⊖ a_{i-1}` (0 at both ends), over the `i` with `b_i < 0`, whose `s_i` lies in [`border_low`, `border_hi`], `s_{i-1}` in [`border_low`, `inside_hi`], `s_{i+1}` in [`outside_low`, `outside_hi`] (and `s_{i+8}`, where the search has it, is not 0; where it has not, what stands there is what the last vertex whose search went that far left, in the scales before too, and only a 0 or memory never written if there was none: FS-1552). When found: from that `i`, going out, while no `a_j` (`j > i`) is below `a_i`; the place before the first that is (all of them passed: `i` itself) is taken.
 
-## 14. The check of §9 to §13
+## 14. The check of §9 to §13, §15 and §16
 
 **The model** (`validation/investigations/freesurfer-mris-place-surface-spec-check/`, closed; `more.py`, and `check.py --v8` for the first row; relay 50, 2026-12-24) beside FreeSurfer's program, every coordinate and every line with numbers; vertices and lines that differ:
 
@@ -420,7 +420,56 @@ For the label's vertices `border_low` is `f × gray_mean + (1 - f) × white_mean
 | `--alt-border-low` on 52,860 vertices and `--stopmask`, white (right) | 102,366 | 0 | 51 | 0 |
 | `--first-peak-d1 --first-peak-d2`, white (right) | 102,366 | 0 | 46 | 0 |
 | `--first-peak-d1`, pial (right) | 102,366 | 0 | 82 | 0 |
+| `--spring 0.3`, white (right) (§8.5, §8.7; this row and the next: relay 51) | 102,366 | 0 | 52 | 0 |
+| `--shrink 0.7`, white (right) (§15.2) | 102,366 | 0 | 65 | 0 |
+| `--cover-seg` with the segmentation itself, pial (right) (§15.3) | 102,366 | 0 | 133 | 0 |
+| `--cbv-zero`, white (right) (§15.4) | 102,366 | 0 | 91 | 0 |
+| `--neg-sign --rip-projection -1 3 0.4`, white (right) (§15.5) | 102,366 | 0 | 45 | 0 |
 
 The volumes version 8's stream leaves (`mrisps.wpa.mgz`, `mrisps.white.mgz`, six heads): 0 voxels differ. The five white surfaces of the made calls are not recon-all's own (8,732 to 94,649 vertices lie elsewhere): the options were at work.
 
 Not met: a point set in scanner coordinates, a vertex whose white place is its own, a cube without cortex, voxels of another size than 1 mm, `--first-peak-d2`'s second difference at an end of the search.
+
+## 15. The options no pipeline gives: exact (MUST)
+
+What each is for: the options spec. §8 holds but for what is said here.
+
+### 15.1 `--fill-lat-vents <mm> <neighbourhood> <count>`
+
+After the masks (§8.1, 3), before `--outvol`'s volume is written. `steps = round(mm / z)` (half away from zero), `z = ((s_x ⊕ s_y) ⊕ s_z) ⊘ 3`, the intensity volume's voxel sizes. The voxels whose number in the segmentation (cut to a whole one) is 4 or 43 become 110, and 1 in a mask. With `steps` above 0 the mask grows that many times (`specs/freesurfer-volume.md` §60, `DEMorphBinVol`'s `morph`, a dilation): a
+voxel, not one of the outermost, joins when more than `<count>` of its neighbours are in the mask, among the faces' (1), the edges' too (2) or the corners' too (3) of `<neighbourhood>` (`reproduce`: the faces' always, FS-1464); then the voxels of the mask that are 2 or 41 become 110 too. Lines: `Filling lateral ventricles`, `FillLatVents: dilmm=%g, vosize=%g, ndil=%d, val=110`, the growing's own,
+`   nvents=<n>  nwm=<n>`.
+
+### 15.2 `--shrink <z>` (0 or more; below 0 as not given)
+
+Once, at the start of the second scale, before its midline: `Shrinking big triangles <z>`. The metric properties; over the faces without a still corner: their count, the mean `a`, the deviation `s` (§8.9's sums), the smallest and the largest area: `Shrink Pre:  %d %g %g %g %g`; `θ = a + z × s`; `MRISshrinkFaces(): <a> <s> <z> <θ> <largest>` (`%g`). When the largest is below `θ` that is all. Else, again and again:
+
+1. the face of the largest area of **all** faces, still corners or not, the first of equals (none above 0: face 0); `g` its area;
+2. `k = 1 - sqrt(a / g)` (double). Each corner `p`, with the two others `p'`, `p''` in the face's order after it, all three where they lay before: `c = ((p ⊕ p') ⊕ p'') / 3` per axis, `w = c - p`, `m = sqrt((w_x² + w_y²) + w_z²)`, and it moves to `(float)(p + (k × m) × (w / m))` (double but for `⊕`). Still corners move too;
+3. the area of every face of the three corners made anew: `u = p_0 ⊖ p_2`, `v = p_1 ⊖ p_0`, the cross product's three numbers `(-v_y ⊗ u_z) ⊕ (u_y ⊗ v_z)`, `(v_x ⊗ u_z) ⊖ (u_x ⊗ v_z)`, `(-v_x ⊗ u_y) ⊕ (u_x ⊗ v_y)`, half its length (float). `b` the largest of them. (At an open edge: FS-1860.)
+
+until neither `g` nor `b` is above `θ`: **the last face shrunk is then one that was not above it.** `iter = <the times>`, the metric properties, `Shrink Post: ` and the five numbers again. The *white*, *other* and *pial* positions stay.
+
+### 15.3 `--cover-seg <segmentation>`
+
+Read among the checks (`Reading in <file>`, no new line after it). At the first scale only, after the midline: a mask of 1 where the segmentation holds 2, 10, 11, 12, 13, 28, 4, 25, 26, 78, 81, 30 (left), 41, 49, 50, 51, 52, 60, 43, 57, 58, 79, 82, 62 (right), 16, 14 or 77 (both), and for a pial surface this hemisphere's cortex (3 or 42); its signed distances (`specs/freesurfer-filter.md` §6, limit 20, negative
+inside), times `(float)(100 / s_x)` for a white surface, `(float)(5 / s_x)` for a pial one. **This volume is `VT` in §8.3 from then on, at every scale**; `VT0` is the same volume (nothing stands for 255, no line about it). A place beyond it: 20 in `VT`, 0 in `VT0`. The limits stay those of the statistics. Every vertex not still has the target value 0 "from before" instead of -1. The movement's volume `VM` stays. Lines:
+`MRIScoverSeg(): hemi=<0 left, 1 right>, surftype=<1 white, 2 pial>`, `  Creating distance transform volume from segmentation`. FS-1865: but for a pial surface with `--wm` FreeSurfer crashes at the first positioning.
+
+### 15.4 `--cbv-zero`
+
+`--wm` then counts for nothing (the volume as it was read). At each scale, in place of §8.3 (no averages, no expansion regions): `Forcing CBV to be 0`; **every vertex is free again**, whatever froze it, its target value 0; its place: over `d = -2`, then `d + s_x / 2` while `d <= 5` (double), the first of the smallest `|(float)V(Q(p + d n))|`; the target's place `p + d n`. Lines: `CBVplaceConst(): dmin -2 dmax 5 dstep <%g>`,
+`MRISsampleProfile(): -2 5 <%g> -1 1 <count of places>`. The smoothing of §8.5's 1 is then the scale's.
+
+### 15.5 The smaller ones
+
+- **`--neg-sign`**: prints `Settting MRIsampleVolumeDerivativeSign to -1` where it stands; every `S` of §8.3 times -1. The sign of §8.5's 1 is not touched.
+- **`--rip-projection <first> <last> <step>`**: the distances of §8.2 for the numbers and the basal ganglia are `first`, then `d + step` (double, added up) while `d <= last`; the midline's stay. The lines show the three (`%g`). A step of 0 or less: FS-1235.
+- **`--smooth-after-rip`** with `--nsmooth <n>`: after the first ripping (`Smoothing surface after ripping with <n> iterations`) `n` averages of surfio §18, in which still vertices stay and are left out of the means; the metric properties are not made anew (§10, 2 for the exception).
+- **`--location-mov-len <mm>`** (`Setting LOCATION_MOVE_LEN to <%g>`): the 0.25 of §9.1's 3 by default; `reproduce`: 0.25 all the same (FS-1863).
+- **`--subiters <n>`**: §8.4 `n` times at each scale with the same targets, `dt` 0.5 again and the momentum cleared each time, the steps' numbers going on.
+
+### 15.6 The statistics without `--adgws-in`
+
+Made after all the options and the checks, from `<SUBJECTS_DIR>/<subject>/mri/brain.finalsurfs.mgz`, `mri/wm.mgz` and `surf/<hemi>.orig`, by `specs/mris_autodet_gwstats.md` §5 and §6 with its starting values, its lines from `Auto detecting stats` on. A file that does not read ends the program with status 1 after the reader's lines (without `--s` the subject's name is `(null)`, so it always does). The limits given one by one are
+replaced, and nothing is rounded: a file's numbers have six decimals, these are the ones computed (the ten limits double, the means single). The white surface's `border_low`: FS-1555.

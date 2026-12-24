@@ -20,8 +20,8 @@ static MRIS *surface = nullptr;
 static MRI *second = nullptr;
 static void read(const std::string &surf, const std::string &volume) { surface = MRISread(surf.c_str()); if (!volume.empty()) second = MRIread(volume.c_str()); if (!surface || (!second && !volume.empty())) exit(3); }
 static std::vector<float> values(MRI *m) { std::vector<float> v; v.reserve((size_t)m->width * m->height * m->depth); for (int z = 0; z < m->depth; z++) for (int y = 0; y < m->height; y++) for (int x = 0; x < m->width; x++) v.push_back(MRIgetVoxVal(m, x, y, z, 0)); return v; }
-static Volume distances(MRI *mask, int label) {
-  MRI *map = MRIcloneDifferentType(mask, MRI_FLOAT); MRIdistanceTransform(mask, map, label, 100, DTRANS_MODE_SIGNED, NULL);
+static Volume distances(MRI *mask, int label, float limit = 100) {
+  MRI *map = MRIcloneDifferentType(mask, MRI_FLOAT); MRIdistanceTransform(mask, map, label, limit, DTRANS_MODE_SIGNED, NULL);
   Volume r{map->width, map->height, map->depth, (float)map->xsize, {}, values(map)};
   MRIS_SurfRAS2VoxelMap *to = MRIS_makeRAS2VoxelMap(map, surface); for (int i = 0; i < 12; i++) r.m[i] = *MATRIX_RELT(to->sras2vox, i / 4 + 1, i % 4 + 1);
   MRIS_freeRAS2VoxelMap(&to); MRIfree(&map); return r;
@@ -49,6 +49,12 @@ static std::vector<int> nearest(const std::vector<double> &q) {  // the vertex n
   for (size_t i = 0; i < q.size(); i += 3) { float d; int v = MHTfindClosestVertexNoXYZ(t, surface, q[i], q[i + 1], q[i + 2], &d); if (v < 0) v = MRISfindClosestVertex(surface, q[i], q[i + 1], q[i + 2], &d, CURRENT_VERTICES); r.push_back(v); }
   MHTfree(&t); return r;
 }
+static MHT *around = nullptr;  // --mm-refine: the vertices not still, in cubes of 10 mm
+static void around_begin(const float *xyz, const char *still) { place(xyz, still); around = MHTcreateVertexTable_Resolution(surface, CURRENT_VERTICES, 10); }
+static void hold(int v, bool still) { surface->vertices[v].ripflag = still; }
+static int close_to(float x, float y, float z) { float d; return MHTfindClosestVertexNoXYZ(around, surface, x, y, z, &d); }
+static void around_end() { MHTfree(&around); }
+static void place_of(double x, double y, double z, double *r) { MRIvoxelToSurfaceRAS(second, x, y, z, &r[0], &r[1], &r[2]); }
 static std::vector<int> groups(const std::vector<float> &val, int &n) {  // the connected groups above a half, 1 the largest
   std::vector<int> r; for (int v = 0; v < surface->nvertices; v++) surface->vertices[v].val = val[v]; MRIScomputeMetricProperties(surface); free(sclustMapSurfClusters(surface, 0.5, -1, 0, 0, &n, NULL, NULL)); for (int v = 0; v < surface->nvertices; v++) r.push_back(surface->vertices[v].undefval); return r;
 }

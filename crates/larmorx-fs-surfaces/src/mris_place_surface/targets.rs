@@ -659,6 +659,11 @@ fn one<T: Voxel>(
     search
 }
 
+/// A share in percent, in single precision (observed: 129,974 of 172,151 are printed as 76).
+fn percent(part: usize, whole: usize) -> f64 {
+    f64::from(100.0 * part as f32 / whole as f32)
+}
+
 /// The lines about the targets found.
 fn tell(
     p: &mut Process,
@@ -705,12 +710,12 @@ fn tell(
     let one = |v: f64| text("%2.1f", v);
     // (the mean of none is printed as 0: observed)
     let mean = |(sum, n): (f64, usize)| {
-        let share = one(100.0 * n as f64 / taken as f64);
+        let share = one(percent(n, taken));
         (one(sum / n.max(1) as f64), share)
     };
     let ((inner, inner_share), (outer, outer_share)) = (mean(inwards), mean(outwards));
     let ignored = found.iter().filter(|f| f.ignored).count();
-    let share = |n: usize| text("%2.0f", 100.0 * n as f64 / s.vertices() as f64);
+    let share = |n: usize| text("%2.0f", percent(n, s.vertices()));
     p.put_out(
         format!(
             "mean border={}, {missing} ({never}) missing vertices, mean dist {} [{inner} (%{inner_share})->{outer} (%{outer_share}))]\n%{} local maxima, %{} large gradients and %{} min vals, {ignored} gradients ignored\nnFirstPeakD1 0\n",

@@ -146,6 +146,46 @@ fn way(p: &Four, o: &Four) -> Bounds {
     }
 }
 
+/// The vertices that may find a neighbour closer than [`TOUCHING`] when their turn comes. A neighbour is then where it was or where its step
+/// ends, unless it is such a vertex itself, whose step may be turned aside.
+fn tight(s: &Shape, step: &[Four]) -> Vec<bool> {
+    let far = |v: usize, q: [f32; 3]| {
+        let p = &s.at[v];
+        let e = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
+        (e[0] * e[0] + e[1] * e[1] + e[2] * e[2]).sqrt()
+    };
+    const NEAR: f32 = TOUCHING + 1e-3;
+    let mut tight = vec![false; step.len()];
+    each(s.threads, pieces(&mut tight, 4096), |(first, tight)| {
+        for (i, tight) in tight.iter_mut().enumerate() {
+            let v = first + i;
+            *tight = !s.is_ripped(v)
+                && s.rings.within(v, 1).iter().any(|&w| {
+                    let (q, o) = (&s.at[w as usize], &step[w as usize]);
+                    far(v, [q[0], q[1], q[2]]) <= NEAR
+                        || far(v, [q[0] + o[0], q[1] + o[1], q[2] + o[2]]) <= NEAR
+                });
+        }
+    });
+    let mut open: Vec<u32> = (0..step.len() as u32)
+        .filter(|&v| tight[v as usize])
+        .collect();
+    while let Some(w) = open.pop() {
+        let q = s.at[w as usize];
+        for &v in s.rings.within(w as usize, 1) {
+            let u = v as usize;
+            if !tight[u]
+                && !s.is_ripped(u)
+                && far(u, [q[0], q[1], q[2]]) <= NEAR + step[w as usize][3]
+            {
+                tight[u] = true;
+                open.push(v);
+            }
+        }
+    }
+    tight
+}
+
 /// The order of the moves: part by part the vertices that see none of another part's, then the others, each list by number.
 fn order(s: &Shape, ways: &[Bounds]) -> Vec<Vec<u32>> {
     let all = ways.iter().fold(Bounds::NONE, |a, b| a.and(b));
@@ -412,21 +452,71 @@ struct Turn<'a> {
     open: &'a [bool],
     /// Longer than any side of a face in this step, mm.
     reach: f32,
+    /// Each face's box for the whole step.
+    boxes: &'a [Bounds],
 }
 
-/// A face that lost its area in this step, and the box around it outside which no vertex has a face that can come into its voxels.
-type Shrunk = (u32, Bounds);
+/// The faces that lost their area in this step, each with the whole voxels it can come into.
+#[derive(Default)]
+struct Shrunk {
+    faces: Vec<(u32, Bounds)>,
+    /// The blocks of space from where a vertex has a face that may come into one of them, a bit each.
+    blocks: Vec<u64>,
+}
+
+/// Blocks of 4 mm, 128 to an axis, the origin in the middle; what is further out counts to the last.
+fn block(c: f32) -> usize {
+    (c * 0.25 + 64.0).clamp(0.0, 127.0) as usize
+}
+
+impl Shrunk {
+    /// One more; `reach`: no side of a face is longer in this step.
+    fn add(&mut self, f: u32, b: Bounds, reach: f32) {
+        self.blocks.resize(128 * 128 * 2, 0);
+        self.faces.push((f, b));
+        let b = b.grown(reach);
+        for x in block(b.low[0])..=block(b.high[0]) {
+            for y in block(b.low[1])..=block(b.high[1]) {
+                for z in block(b.low[2])..=block(b.high[2]) {
+                    self.blocks[(x * 128 + y) * 2 + z / 64] |= 1 << (z % 64);
+                }
+            }
+        }
+    }
+
+    /// Whether a vertex may have a face that comes into one's voxels.
+    #[inline(always)]
+    fn may_reach(&self, p: &[f32; 3]) -> bool {
+        if self.faces.is_empty() {
+            return false;
+        }
+        let [x, y, z] = p.map(block);
+        self.blocks[(x * 128 + y) * 2 + z / 64] >> (z % 64) & 1 != 0
+    }
+
+    fn meet<'a>(&'a self, b: &'a Bounds) -> impl Iterator<Item = u32> + 'a {
+        let near = self.faces.iter().filter(move |(_, c)| c.meets(b));
+        near.map(|(f, _)| *f)
+    }
+}
 
 /// What a turn did: the step made, and whether a face was in the way.
 type Made = ([f32; 3], bool);
 
 impl Turn<'_> {
     /// Moves vertex `v`; `shrunk`: the faces that lost their area in this step.
-    fn take(&self, v: u32, shrunk: &mut Vec<Shrunk>) -> Made {
+    fn take(&self, v: u32, shrunk: &mut Shrunk) -> Made {
         let p = self.places.get(v);
         let o = &self.step[v as usize];
         let mut d = [o[0], o[1], o[2]];
-        if self.open[v as usize] && !shrunk.iter().any(|(_, b)| b.holds(&p)) {
+        let star = self.s.mesh.corners().of(v as usize);
+        let alone = !shrunk.may_reach(&p) || {
+            let all = star
+                .iter()
+                .fold(Bounds::NONE, |b, c| b.and(&self.boxes[c.face()]));
+            shrunk.meet(&all).next().is_none()
+        };
+        if self.open[v as usize] && alone {
             self.places.set(v, [p[0] + d[0], p[1] + d[1], p[2] + d[2]]);
             return (d, false);
         }
@@ -448,14 +538,13 @@ impl Turn<'_> {
             }
         }
         let q = [p[0] + d[0], p[1] + d[1], p[2] + d[2]];
-        let star = self.s.mesh.corners().of(v as usize);
         let moved = |f: usize, to: [f32; 3]| {
             faces[f].map(|w| if w == v { to } else { self.places.get(w) }.map(f64::from))
         };
         let blocked = star.iter().any(|c| {
             let f = c.face();
             let t = moved(f, q);
-            self.meets(f, &t, v, shrunk)
+            self.meets(f, &t, v, if alone { None } else { Some(&*shrunk) })
         });
         if blocked {
             return ([0.0; 3], true);
@@ -464,9 +553,10 @@ impl Turn<'_> {
         for c in star {
             let f = c.face();
             let t = moved(f, q);
-            if !self.tiny[f] && is_tiny(&t) && !shrunk.iter().any(|(g, _)| *g == f as u32) {
-                // (whoever has a face that can come into its voxels)
-                shrunk.push((f as u32, whole(around(&t)).grown(self.reach)));
+            let known = |f: u32| shrunk.faces.iter().any(|(g, _)| *g == f);
+            if !self.tiny[f] && is_tiny(&t) && !known(f as u32) {
+                let b = self.tries.whole_voxels(&faces[f], self.boxes[f]);
+                shrunk.add(f as u32, b, self.reach);
             }
         }
         (d, false)
@@ -474,7 +564,7 @@ impl Turn<'_> {
 
     /// Whether face `f`, with vertex `v` moved at `t`, meets one it shares no corner with.
     #[inline(always)]
-    fn meets(&self, f: usize, t: &Triangle, v: u32, shrunk: &[Shrunk]) -> bool {
+    fn meets(&self, f: usize, t: &Triangle, v: u32, shrunk: Option<&Shrunk>) -> bool {
         let faces = self.s.mesh.faces();
         let test = |g: u32| {
             let other = &faces[g as usize];
@@ -486,7 +576,9 @@ impl Turn<'_> {
             return true;
         }
         let new = |g: u32| !ahead.contains(&g) && !share_a_corner(&faces[f], &faces[g as usize]);
-        if shrunk.iter().any(|&(g, _)| new(g) && test(g)) {
+        if let Some(shrunk) = shrunk
+            && shrunk.meet(&around(t)).any(|g| new(g) && test(g))
+        {
             return true;
         }
         if self.tiny[f] || !is_tiny(t) {
@@ -525,27 +617,11 @@ pub(crate) fn step(
         tries.turn[v as usize] = turn as u32;
     }
     // a step turned aside by a vertex too near ends elsewhere, no further away
-    let mut tight = vec![false; step.len()];
-    let jobs = pieces(&mut tight, 4096)
-        .into_iter()
-        .zip(pieces(&mut ways, 4096));
-    each(threads, jobs.collect(), |((first, tight), (_, ways))| {
-        for (i, (tight, way)) in tight.iter_mut().zip(ways).enumerate() {
-            let v = first + i;
-            let (p, r) = (s.at[v], step[v][3] + TOUCHING + 1e-3);
-            *tight = !s.is_ripped(v)
-                && s.rings.within(v, 1).iter().any(|&w| {
-                    let q = s.at[w as usize];
-                    let e = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
-                    let reach = r + step[w as usize][3];
-                    e[0] * e[0] + e[1] * e[1] + e[2] * e[2] <= reach * reach
-                });
-            if *tight {
-                let p = [p[0], p[1], p[2]];
-                *way = Bounds { low: p, high: p }.grown(step[v][3] + 1e-3);
-            }
-        }
-    });
+    let tight = tight(s, &step);
+    for (v, _) in tight.iter().enumerate().filter(|(_, t)| **t) {
+        let p = [s.at[v][0], s.at[v][1], s.at[v][2]];
+        ways[v] = Bounds { low: p, high: p }.grown(step[v][3] + 1e-3);
+    }
     // T:mv-tight
     let paths: Vec<Way> = (s.at.iter().zip(&step).zip(&tight))
         .map(|((p, o), tight)| {
@@ -616,7 +692,7 @@ pub(crate) fn step(
         let side = |k: usize| b.high[k] - b.low[k];
         l.max(side(0)).max(side(1)).max(side(2))
     });
-    let reach = 2.0 * longest + 2.0 * LONGEST + 1.0;
+    let reach = longest + 1.0;
     let turn = Turn {
         s,
         places: &places,
@@ -628,10 +704,10 @@ pub(crate) fn step(
         tight: &tight,
         open: &open,
         reach,
+        boxes: &boxes,
     };
-    let mut made: Vec<(Vec<Made>, Vec<Shrunk>)> =
-        lists.iter().map(|_| Default::default()).collect();
-    let run = |list: &[u32], (made, shrunk): &mut (Vec<Made>, Vec<Shrunk>)| {
+    let mut made: Vec<(Vec<Made>, Shrunk)> = lists.iter().map(|_| Default::default()).collect();
+    let run = |list: &[u32], (made, shrunk): &mut (Vec<Made>, Shrunk)| {
         made.reserve(list.len());
         for &v in list {
             made.push(turn.take(v, shrunk));
@@ -645,7 +721,9 @@ pub(crate) fn step(
         |(list, made)| run(list, made),
     );
     for (_, shrunk) in made_parts.iter() {
-        made_border[0].1.extend(shrunk);
+        for &(f, b) in &shrunk.faces {
+            made_border[0].1.add(f, b, reach);
+        }
     }
     run(&border[0], &mut made_border[0]);
     // T:mv-turns

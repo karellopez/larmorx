@@ -319,54 +319,60 @@ impl Kernel for Mean<'_> {
     #[inline(always)]
     fn run<const BYTES: usize>(self) {
         type Doubles = [f64; LANES];
-        #[inline(always)]
-        fn doubles(m: &Many) -> Doubles {
-            let mut d = [0f64; LANES];
-            for l in 0..LANES {
-                d[l] = f64::from(m.0[l]);
-            }
-            d
-        }
-        #[inline(always)]
-        fn add(sum: &mut Doubles, m: &Many, on: &Many) {
-            for l in 0..LANES {
-                sum[l] += f64::from(m.0[l] * on.0[l]);
-            }
-        }
-        #[inline(always)]
-        fn over(sum: &Doubles, n: &Many) -> Many {
-            let mut r = ZERO;
-            for l in 0..LANES {
-                r.0[l] = (sum[l] / f64::from(n.0[l])) as f32;
-            }
-            r
-        }
+        // (each loop one operation of sixteen, written out: in functions of their own the compiler made some of them one by one)
         let packs = &self.packs.packs[self.first / LANES..];
         for ((b, to), pack) in self.to.chunks_mut(LANES).enumerate().zip(packs) {
             if pack.rows == 0 {
                 continue;
             }
             let [x, y, z, _] = fetch_own(self.pulls, self.first + b * LANES);
-            let own = [x, y, z];
-            let (mut sx, mut sy, mut sz) = (doubles(&x), doubles(&y), doubles(&z));
-            let mut n = Many([1.0; LANES]);
-            for (r, places) in (self.packs.places(pack, pack.near_rows).iter()).enumerate() {
-                let [x, y, z, free] = fetch(self.pulls, places);
-                let against = dots(&own, &[x, y, z]);
-                let on = many(|l| {
-                    let there = (r as f32) < pack.near[l];
-                    let on = there & !(against.0[l] < 0.0);
-                    if on { free.0[l] } else { 0.0 }
-                });
-                add(&mut sx, &x, &on);
-                add(&mut sy, &y, &on);
-                add(&mut sz, &z, &on);
-                n = n.add(on);
+            let (x, y, z) = (x.0, y.0, z.0);
+            let (mut sx, mut sy, mut sz): (Doubles, Doubles, Doubles) =
+                ([0.0; LANES], [0.0; LANES], [0.0; LANES]);
+            for l in 0..LANES {
+                sx[l] = f64::from(x[l]);
             }
-            let (x, y, z) = (over(&sx, &n), over(&sy, &n), over(&sz, &n));
+            for l in 0..LANES {
+                sy[l] = f64::from(y[l]);
+            }
+            for l in 0..LANES {
+                sz[l] = f64::from(z[l]);
+            }
+            let mut n = [1f32; LANES];
+            for (r, places) in (self.packs.places(pack, pack.near_rows).iter()).enumerate() {
+                let r = r as f32;
+                let [a, b, c, free] = fetch(self.pulls, places);
+                let (a, b, c, free) = (a.0, b.0, c.0, free.0);
+                let mut on = [0f32; LANES];
+                for l in 0..LANES {
+                    let along = (x[l] * a[l] + y[l] * b[l]) + z[l] * c[l];
+                    on[l] = if along < 0.0 { 0.0 } else { free[l] };
+                }
+                for l in 0..LANES {
+                    on[l] = if r < pack.near[l] { on[l] } else { 0.0 };
+                }
+                for l in 0..LANES {
+                    sx[l] += f64::from(a[l] * on[l]);
+                }
+                for l in 0..LANES {
+                    sy[l] += f64::from(b[l] * on[l]);
+                }
+                for l in 0..LANES {
+                    sz[l] += f64::from(c[l] * on[l]);
+                }
+                for l in 0..LANES {
+                    n[l] += on[l];
+                }
+            }
             for (l, to) in to.iter_mut().enumerate() {
                 if pack.near[l] > 0.0 {
-                    *to = [x.0[l], y.0[l], z.0[l], to[3]];
+                    let n = f64::from(n[l]);
+                    *to = [
+                        (sx[l] / n) as f32,
+                        (sy[l] / n) as f32,
+                        (sz[l] / n) as f32,
+                        to[3],
+                    ];
                 }
             }
         }

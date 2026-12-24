@@ -24,12 +24,13 @@ fn line(p: &mut Process, text: &str) {
 }
 
 /// The input's scale (§4.3 items 1 to 6), one for each of its frames, its lines printed; the exit
-/// status when there is no white matter peak.
+/// status when there is no white matter peak. (`masked`: `mri_em_register` says so of the mask it makes.)
 pub fn scale(
     p: &mut Process,
     atlas: &Atlas,
     likely: &[u32],
     input: &Mri,
+    masked: bool,
 ) -> Result<Result<Vec<f32>, i32>, Stop> {
     let mut marks = super::program::Marks::new();
     // 1. the atlas's modes (the right hemisphere's labels for an atlas without the left)
@@ -172,7 +173,9 @@ pub fn scale(
     // 4. the white matter's peak in the box, where the smoothed input reaches the threshold
     let mut scales = Vec::with_capacity(n);
     for (r, &w) in whites.iter().enumerate() {
-        line(p, "MRImask(): AllowDiffGeom = 1");
+        if masked {
+            line(p, "MRImask(): AllowDiffGeom = 1");
+        }
         line(
             p,
             &format!(

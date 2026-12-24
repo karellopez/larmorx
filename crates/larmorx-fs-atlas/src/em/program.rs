@@ -468,7 +468,7 @@ fn register(
             let scales = if s.no_intensity_scale {
                 vec![s.intensity_scale as f32; atlas.ninputs]
             } else {
-                scale_of(p, &atlas, &likely, &input)?
+                scale_of(p, &atlas, &likely, &input, true)?
             };
             intensity::multiply(&mut input, &scales);
             if let Some(w) = shown {
@@ -772,14 +772,28 @@ fn read_inputs(
 }
 
 /// The input's scales on the atlas (§4.3), or the end of the program.
-fn scale_of(p: &mut Process, atlas: &Atlas, likely: &[u32], input: &Mri) -> Result<Vec<f32>, End> {
-    match intensity::scale(p, atlas, likely, input)? {
+fn scale_of(
+    p: &mut Process,
+    atlas: &Atlas,
+    likely: &[u32],
+    input: &Mri,
+    masked: bool,
+) -> Result<Vec<f32>, End> {
+    match intensity::scale(p, atlas, likely, input, masked)? {
         Ok(v) => Ok(v),
         Err(status) => {
             p.flush();
             Err(End::Status(status))
         }
     }
+}
+
+/// The input multiplied by its scales on the atlas.
+pub fn scaled_to(p: &mut Process, atlas: &Atlas, input: &mut Mri, masked: bool) -> Result<(), End> {
+    let likely = model::most_likely(atlas);
+    let scales = scale_of(p, atlas, &likely, input, masked)?;
+    intensity::multiply(input, &scales);
+    Ok(())
 }
 
 /// An atlas of tissue parameters or of FLASH images brought to the inputs' sequences (the options
@@ -796,6 +810,11 @@ fn to_the_inputs(
         return Ok(atlas);
     }
     if parameters {
+        let n = sequences.len();
+        line(
+            p,
+            format!("mapping GCA into {n}-dimensional FLASH space..."),
+        );
         atlas = flash::from_parameters(p, &atlas, sequences, s.shown)?;
         let text = model::add_to_variances(&mut atlas, 1.0);
         line(p, text);
@@ -820,9 +839,7 @@ fn to_the_inputs(
         flash::unit_means(&mut atlas);
         p.mri_normalize_sequence(input, 100.0)?;
     } else {
-        let likely = model::most_likely(&atlas);
-        let scales = scale_of(p, &atlas, &likely, input)?;
-        intensity::multiply(input, &scales);
+        scaled_to(p, &atlas, input, true)?;
     }
     if s.novar {
         for t in crate::model::regularize_covariances(&mut atlas, 1.0) {

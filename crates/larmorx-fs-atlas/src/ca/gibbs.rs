@@ -132,7 +132,8 @@ impl<'a> Gibbs<'a> {
 
     /// The place in the last pass's order of a voxel it looked at.
     pub fn rank_of(&self, o: usize) -> Option<u64> {
-        self.marked[o].then(|| match &self.ranks {
+        let looked = self.marked[o] && self.choice.binary_search(&(o as u32)).is_ok();
+        looked.then(|| match &self.ranks {
             Some(ranks) => u64::from(ranks[o]),
             None => first_rank(self.field, self.field.dims, o),
         })

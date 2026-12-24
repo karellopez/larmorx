@@ -19,13 +19,16 @@ pub fn likelihood(f: &Field<'_>, labels: &[u16]) -> Vec<f32> {
         .par_iter()
         .enumerate()
         .map(|(o, &l)| {
-            let class = f.own(o, l).class;
-            let density = if class == NO_CLASS {
-                0.0
-            } else {
-                f.forms[class as usize].density(f64::from(f.image[o]))
+            let p = f.point[o];
+            if p == NONE {
+                return 0.0;
+            }
+            // (nothing where the voxel's own node has no such class)
+            let Some(class) = f.atlas.class_of(f.table.node[p as usize] as usize, l) else {
+                return 0.0;
             };
-            let density = if density < 1e-10 { 1e-10 } else { density };
+            let density = f.forms[class].density(f64::from(f.image[o]));
+            let density = if density < 1e-15 { 1e-10 } else { density };
             -larmorx_core::math::log10_glibc(density) as f32
         })
         .collect()
@@ -84,11 +87,15 @@ pub fn shares(f: &Field<'_>, labels: &[u16]) -> Vec<Vec<f32>> {
                     (l, v as f32)
                 })
                 .collect();
-            let sum: f32 = found.iter().fold(0.0, |s, v| s + v.1);
+            let sum: f64 = found.iter().map(|v| f64::from(v.1)).sum();
             found.sort_by(|a, b| b.1.total_cmp(&a.1));
             for (k, (l, v)) in found.into_iter().take(3).enumerate() {
                 out[2 * k] = f32::from(l);
-                out[2 * k + 1] = if sum > 0.0 { v / sum } else { 0.0 };
+                out[2 * k + 1] = if sum > 0.0 {
+                    (f64::from(v) / sum) as f32
+                } else {
+                    0.0
+                };
             }
             out
         })

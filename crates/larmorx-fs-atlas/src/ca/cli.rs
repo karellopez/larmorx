@@ -74,6 +74,10 @@ pub struct Settings {
     pub renormalize: Option<Vec<u8>>,
     pub tissue_file: Option<Vec<u8>>,
     pub flash: bool,
+    /// `-h`; `-heq` (the template); `-mri` (the image to write).
+    pub scale_input: bool,
+    pub equalize: Option<Vec<u8>>,
+    pub likeliest: Option<Vec<u8>>,
     /// `-conform`.
     pub conform: bool,
     /// `-expand`; `-wm`, `-fwm` (the voxels stay).
@@ -130,6 +134,9 @@ impl Default for Settings {
             renormalize: None,
             tissue_file: None,
             flash: false,
+            scale_input: false,
+            equalize: None,
+            likeliest: None,
             conform: false,
             expand: false,
             white: None,
@@ -673,11 +680,11 @@ fn option(
             )
         }
         "MRI" => {
-            later = true;
+            s.likeliest = Some(values[0].clone());
             format!("building most likely MR volume and writing to {}", text(0))
         }
         "HEQ" => {
-            later = true;
+            s.equalize = Some(values[0].clone());
             format!(
                 "reading template for histogram equalization from {}",
                 text(0)
@@ -702,7 +709,7 @@ fn option(
             )
         }
         "H" => {
-            later = true;
+            s.scale_input = true;
             "using GCA to histogram normalize input image...".into()
         }
         _ => {

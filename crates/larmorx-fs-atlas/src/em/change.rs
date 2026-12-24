@@ -248,7 +248,7 @@ fn renormalize(p: &mut Process, atlas: &mut Atlas, wanted: &[(i32, f32)]) -> Res
                         "rescaling {} from {} --> {}",
                         label_name(label),
                         f("%2.0f", f64::from(now)),
-                        f("%2.0f", f64::from(value))
+                        f("%2.0f", f64::from(value / now * now))
                     ),
                 );
                 scale = value / now;

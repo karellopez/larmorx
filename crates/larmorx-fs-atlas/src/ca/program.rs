@@ -9,6 +9,7 @@ use larmorx_core::defects::{FS_332, UpstreamDefects};
 use larmorx_fs_core::mri::types;
 use larmorx_fs_core::mri::volume::Mri;
 use larmorx_fs_core::process::codes;
+use larmorx_fs_core::volume::{Dst, VolOut};
 use larmorx_fs_core::{Environment, Process, system};
 use rayon::prelude::*;
 
@@ -23,8 +24,9 @@ use super::{edits, insert, map, model, pieces};
 use crate::cli::From;
 use crate::diag::Marks;
 use crate::em::cli::f;
-use crate::em::program::End;
-use crate::em::{change, flash, intensity};
+use crate::em::model::{add_to_variances, repair_variances};
+use crate::em::program::{End, scaled_to};
+use crate::em::{change, files, flash, intensity};
 use crate::gca::Atlas;
 use crate::image::Image;
 use crate::mgh::Place;
@@ -395,6 +397,24 @@ fn place_in_atlas(
         line(p, t);
     }
     named(p, "Atlas used for the 3D morph was ", &morph.atlas.1);
+    let own = [
+        morph.image.0.width,
+        morph.image.0.height,
+        morph.image.0.depth,
+    ];
+    if dims.map(|v| v as i32) != own {
+        let [a, b, c] = dims;
+        let [d, e, f] = own;
+        let text = format!(
+            "mri passed volume size ( {a} {b} {c} ) is different from the one used to create M3D data ( {d} {e} {f} )\n"
+        );
+        p.errno = 0;
+        p.error_printf(codes::BAD_PARM, text.as_bytes());
+        p.flush();
+        return Err(End::Status(larmorx_fs_core::messages::exit_status(
+            codes::BAD_PARM,
+        )));
+    }
     Ok((
         map::prior_points(&(&morph).into(), dims, atlas.prior_dims),
         true,
@@ -419,6 +439,29 @@ fn atlas_from(p: &mut Process, name: &[u8], place: &Place) -> Result<Atlas, End>
     })
 }
 
+/// An atlas of tissue parameters or of FLASH images brought to the input's sequence, and the input scaled
+/// to it.
+fn to_the_input(
+    p: &mut Process,
+    mut atlas: Atlas,
+    input: &mut Mri,
+    asked: bool,
+) -> Result<Atlas, End> {
+    let sequence = [[input.tr, input.flip_angle as f32, input.te]];
+    if asked || atlas.kind == flash::KIND_PARAMETERS {
+        atlas = flash::from_parameters(p, &atlas, &sequence, flash::Shown::default())?;
+        let text = add_to_variances(&mut atlas, 1.0);
+        line(p, text);
+    } else if !flash::same(&atlas, &sequence) {
+        atlas = flash::from_flash(p, &atlas, &sequence)?;
+    }
+    for t in repair_variances(&mut atlas) {
+        line(p, t);
+    }
+    scaled_to(p, &atlas, input, false)?;
+    Ok(atlas)
+}
+
 /// Everything after the command line.
 fn label(
     p: &mut Process,
@@ -435,7 +478,8 @@ fn label(
     named(p, "reading classifier array from ", atlas_name);
     let mut atlas = atlas_from(p, atlas_name, place)?;
     marks.mark("the atlas read");
-    if atlas.ninputs != inputs.len() {
+    let sequenced = [flash::KIND_PARAMETERS, flash::KIND_FLASH].contains(&atlas.kind);
+    if atlas.ninputs != inputs.len() && !sequenced {
         p.errno = 0;
         let text = format!(
             "gca requires {} inputs, {} specified on command line",
@@ -444,8 +488,8 @@ fn label(
         );
         return Err(fatal(p, codes::BAD_PARM, &text, b""));
     }
-    if atlas.ninputs != 1 {
-        return Ok(unsupported(p, "an atlas of more than one input"));
+    if inputs.len() != 1 {
+        return Ok(unsupported(p, "more than one input"));
     }
     named(p, "reading input volume from ", &inputs[0]);
     let mut input = volume(p, &inputs[0], place, "could not read input MR volume from ")?;
@@ -455,16 +499,21 @@ fn label(
         }
     }
     marks.mark("the input read");
+    if let Some(name) = &s.likeliest {
+        let mut m = files::likeliest_volume(p, &atlas, &input)?;
+        p.mri_add_command_line(&mut m, command);
+        files::write(p, m, name, place)?;
+        return Ok(0);
+    }
     let dims = [input.geom.width, input.geom.height, input.geom.depth].map(|v| v as usize);
     let sizes = [input.geom.xsize, input.geom.ysize, input.geom.zsize];
     let stores = Stores::of(input.kind);
-    let image = Image::new(dims, sizes.map(f64::from), intensity::values(&input));
     let mut like = input;
     let [tr, te, alpha] = s.sequence;
     like.tr = tr.map_or(like.tr, |v| v as f32);
     like.te = te.map_or(like.te, |v| v as f32);
     like.flip_angle = alpha.map_or(like.flip_angle, f64::to_radians);
-    let output = Output {
+    let mut output = Output {
         like,
         command: Some(command),
         place,
@@ -503,10 +552,10 @@ fn label(
         let scales = renorm::Scales::of_labels(&s.label_scales);
         renorm::apply_scales(&mut atlas, &scales);
     }
-    if s.flash {
-        let of = &output.like;
-        let sequence = [of.tr, of.flip_angle as f32, of.te];
-        atlas = flash::from_parameters(p, &atlas, &[sequence], flash::Shown::default())?;
+    if s.flash || sequenced {
+        atlas = to_the_input(p, atlas, &mut output.like, s.flash)?;
+    } else if s.scale_input {
+        scaled_to(p, &atlas, &mut output.like, false)?;
     }
     if s.one_variance {
         for t in crate::model::regularize_covariances(&mut atlas, 1.0) {
@@ -538,7 +587,19 @@ fn label(
             crate::options::read_intensities(p, &s.intensities, place).map_err(End::Status)?;
         renorm::apply_scales(&mut atlas, &scales);
     }
-    for t in crate::em::model::repair_variances(&mut atlas) {
+    if let Some(name) = &s.equalize {
+        let mut other = volume(
+            p,
+            name,
+            place,
+            "could not read histogram equalization volume ",
+        )?;
+        let v = p.mri_histo_equalize(&mut output.like, &mut other, Dst::Src, 30, 170)?;
+        if let VolOut::New(m) = v {
+            output.like = m;
+        }
+    }
+    for t in repair_variances(&mut atlas) {
         line(p, t);
     }
     if s.linear_labels {
@@ -548,6 +609,8 @@ fn label(
         p.flush();
         return Ok(larmorx_fs_core::messages::exit_status(codes::BAD_PARM));
     }
+    let values = intensity::values(&output.like);
+    let image = Image::new(dims, sizes.map(f64::from), values);
     let table = Table::new(&atlas);
     marks.mark("the table");
     label_with(
@@ -676,19 +739,20 @@ fn label_with(
         independent =
             field_of(&of.atlas, &of.table, &densities, &of.image, &of.point).first_labels();
         marks.mark("the first labels");
+        labels = independent.clone();
         if let Some((name, stay)) = &s.white {
             let other = volume(p, name, place, "could not read wm segmentation from ")?;
             let field = field_of(&of.atlas, &of.table, &densities, &of.image, &of.point);
             let other = intensity::values(&other);
-            let (taken, changed) = more::white_matter(&field, &mut independent, &other);
+            let (taken, changed) = more::white_matter(&field, &mut labels, &other);
             line(p, format!("{changed} labels changed to wm"));
             if *stay {
-                let mut all = vec![false; independent.len()];
+                let mut all = vec![false; labels.len()];
                 taken.iter().for_each(|&o| all[o] = true);
                 fixed = Some(all);
             }
         }
-        of.output.snapshot(p, s, &independent, "_pre.mgz")?;
+        of.output.snapshot(p, s, &labels, "_pre.mgz")?;
         let renormalized = s.align || s.read_renormalized.is_some();
         if let Some(name) = &s.read_renormalized {
             of.atlas = atlas_from(p, name, place)?;
@@ -743,7 +807,6 @@ fn label_with(
         if let Some(name) = s.save_atlas.as_ref().filter(|_| s.align) {
             crate::options::write_atlas(p, &of.atlas, name, place);
         }
-        labels = independent.clone();
         if renormalized || s.regularize_mean > 0.0 {
             densities = forms(&of.atlas);
         }

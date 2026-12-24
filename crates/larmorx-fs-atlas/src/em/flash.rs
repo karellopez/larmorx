@@ -138,10 +138,6 @@ pub fn from_parameters(
     shown: Shown,
 ) -> Result<Atlas, End> {
     let n = to.len();
-    line(
-        p,
-        format!("mapping GCA into {n}-dimensional FLASH space..."),
-    );
     if from.ninputs != 2 {
         p.errno = 0;
         let text = format!(

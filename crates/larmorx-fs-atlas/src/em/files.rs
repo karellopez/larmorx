@@ -186,6 +186,20 @@ pub fn mean_image(
 
 /// The atlas's mean image on the input's grid and in its type.
 pub fn mean_volume(p: &mut Process, atlas: &Atlas, input: &Mri) -> Result<Mri, Stop> {
+    image_of(p, atlas, input, model::mean_at)
+}
+
+/// The image of the likeliest labels' means on the input's grid and in its type.
+pub fn likeliest_volume(p: &mut Process, atlas: &Atlas, input: &Mri) -> Result<Mri, Stop> {
+    image_of(p, atlas, input, model::likeliest_mean_at)
+}
+
+fn image_of(
+    p: &mut Process,
+    atlas: &Atlas,
+    input: &Mri,
+    value: fn(&Atlas, [usize; 3], usize) -> f32,
+) -> Result<Mri, Stop> {
     let g = &input.geom;
     let extent = [g.width, g.height, g.depth].map(|v| v as usize);
     let points = model::nearest_points(atlas, extent, [g.xsize, g.ysize, g.zsize]);
@@ -206,7 +220,7 @@ pub fn mean_volume(p: &mut Process, atlas: &Atlas, input: &Mri) -> Result<Mri, S
         for z in 0..extent[2] {
             for y in 0..extent[1] {
                 for x in 0..extent[0] {
-                    let v = model::mean_at(atlas, [points[0][x], points[1][y], points[2][z]], k);
+                    let v = value(atlas, [points[0][x], points[1][y], points[2][z]], k);
                     intensity::store(&mut bytes, v, input.kind);
                 }
             }

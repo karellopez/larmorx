@@ -841,11 +841,11 @@ pub fn align(
         let k = if l == 13 || l == 52 { 0.97 } else { 0.9 };
         let pl = sc.peak[l];
         if pl >= k * sc.peak[2] || pl >= k * sc.peak[41] {
-            // (the sum, the new peak and the new scale in single precision, the ratio in double: the
+            // (the peaks, the sum and the new scale in single precision, the ratio in double: the
             // written atlas shows it)
             let both = sc.peak[2] as f32 + sc.peak[41] as f32;
             let new = f64::from((k * f64::from(both) / 2.0) as f32);
-            let by = new / pl;
+            let by = new / f64::from(pl as f32);
             line(
                 p,
                 format!(

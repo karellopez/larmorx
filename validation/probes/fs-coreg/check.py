@@ -47,6 +47,7 @@ sys.path.insert(0, str(REPO / "validation" / "src"))
 
 from larmorx_validation import oracle_cache  # noqa: E402
 from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env  # noqa: E402
+from larmorx_validation.licence_words import refused  # noqa: E402
 from larmorx_validation.oracle_cache.store import workspace  # noqa: E402
 
 # FreeSurfer's result is undefined (memory contents, a crash's output, a run that never ends):
@@ -202,7 +203,7 @@ def official_line(exe: Path, line: str, root: Path, k: int) -> str:
     i += 1 + ndirs
     nargs = int(t[i])
     args = [bytes.fromhex(h).decode().replace("@DIR@", str(d)) for h in t[i + 1 : i + 1 + nargs]]
-    if any("diag" in a.lower() for a in args):
+    if refused(args, env):
         raise SystemExit(f"case {k}: a diagnostic option would print the licence file")
     done = oracle_cache.run(
         [exe.name, *args],

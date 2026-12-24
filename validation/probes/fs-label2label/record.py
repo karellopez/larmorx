@@ -103,6 +103,7 @@ def main(argv: list[str] | None = None) -> int:
     official = m[1] if m else ""
     c = re.search(r"COMPARE (\d+) cases differ", gl)
     ncases = len(re.findall(r"^case \d+: exit", gl, re.M))
+    not_run = len(re.findall(r"^case \d+: NOT RUN", gl, re.M))
     memory = [
         {"case": mm[1], "mode": mm[2], "larmorx_mib": float(mm[3]), "freesurfer_mib": float(mm[4])}
         for mm in re.finditer(
@@ -133,7 +134,8 @@ def main(argv: list[str] | None = None) -> int:
         "its recon-all runs' recorded mri_label2label steps (oracles/freesurfer-8.2.0/runs/)",
         "replay": rep,
         "golden": {
-            "cases": ncases,
+            "cases": ncases + not_run,
+            "not_run": not_run,
             "reproduce": a.golden,
             "fix": a.golden_fix,
             "official": official,
@@ -175,15 +177,23 @@ def main(argv: list[str] | None = None) -> int:
         "",
         "## Golden cases",
         "",
-        f"`crates-freesurfer/larmorx-freesurfer-topology/tests/mri_label2label_golden.rs`: {ncases} "
+        f"`crates-freesurfer/larmorx-freesurfer-topology/tests/mri_label2label_golden.rs`: {ncases + not_run} "
         "cases on two tessellated balls as subjects (`fs_label2label_golden`: labels with vertices, "
         "without, at the vertex count, far, in scanner RAS; transforms, a registration, an LTA, a "
         "segmentation with ventricle, putamen, thalamus and lesion; path files, masks of each kind, "
         "an annotation and its volume, an octahedron as the icosahedron of order 0), every option "
         "and the errors, on every platform: `reproduce` "
-        f"`{a.golden}`; the official program's value on the same inputs (`prog.py --golden`): "
-        f"`{official}` ({'the same' if official == a.golden else 'DIFFERENT'}; case by case "
-        f"`--compare`: {payload['golden']['cases_differ']} differ); the default `{a.golden_fix}` "
+        + (
+            f"`{a.golden}`, the official program's value on the same inputs as recorded on 2026-12-20; "
+            f"case by case again (`prog.py --golden --compare`) {payload['golden']['cases_differ']} of "
+            f"{ncases} differ, and {not_run} with `--debug` is not run any more: with a debug option the "
+            "official program would print the licence file (`larmorx_validation.licence_words`)"
+            if not_run
+            else f"`{a.golden}`; the official program's value on the same inputs (`prog.py --golden`): "
+            f"`{official}` ({'the same' if official == a.golden else 'DIFFERENT'}; case by case "
+            f"`--compare`: {payload['golden']['cases_differ']} differ)"
+        )
+        + f"; the default `{a.golden_fix}` "
         "(FS-1453, FS-1454, FS-1456, FS-1458, FS-1491, FS-1495 to FS-1502 corrected).",
         "",
     ]

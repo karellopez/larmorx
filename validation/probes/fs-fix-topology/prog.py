@@ -44,6 +44,7 @@ sys.path.insert(0, str(REPO / "validation" / "src"))
 
 from larmorx_validation import oracle_cache  # noqa: E402
 from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env  # noqa: E402
+from larmorx_validation.licence_words import REFUSED, refused  # noqa: E402
 from larmorx_validation.oracle_cache.store import workspace  # noqa: E402
 
 PROGRAM = "mris_fix_topology"
@@ -99,6 +100,8 @@ def safe(args: list[str]) -> None:
 
 
 def official(args: list[str], env: dict[str, str], d: Path, runner: str):
+    if refused(args, env):
+        raise SystemExit(f"{refused(args, env)}: {REFUSED}")
     safe(args)
     return oracle_cache.run(
         [PROGRAM, *args],

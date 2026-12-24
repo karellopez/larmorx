@@ -55,8 +55,11 @@ MODES = ("use", "refresh", "off")
 _OPEN, _CLOSE = b"\x00LX:", b"\x00"
 #: The rules an entry is stored by (``rules`` in the entry, not in its key): 2 since
 #: 2026-10-28 (a path's text, a path with a blank, files named by a pattern; machine-move-
-#: proof.md). ``verify`` knows an older entry the corrections re-keyed (``rerun.stale``).
-RULES = 2
+#: proof.md). ``verify`` knows an older entry the corrections re-keyed (``rerun.stale``). 3 since
+#: 2026-12-24: the entry says where its folders stood, which were empty, and where an input lies
+#: that no argument names; a FreeSurfer run of an older entry that differs when it is laid out
+#: again is not held against the original (``rerun``: "unsure").
+RULES = 3
 
 
 def mode() -> str:
@@ -510,9 +513,17 @@ def _replay(store: Store, entry: dict, prep: Prepared, argv: Sequence[str]) -> C
 
 
 def _capture(
-    store: Store, prep: Prepared, done: Completed, before: dict[Path, tuple], policy: Policy
+    store: Store,
+    prep: Prepared,
+    done: Completed,
+    before: dict[Path, tuple],
+    policy: Policy,
+    *,
+    judged: bool = False,
 ) -> tuple[dict, list[tuple[dict, Path]]]:
-    """The run's result for an entry (its blobs stored), and its output files."""
+    """The run's result for an entry (its blobs stored), and its output files. ``judged``: only to
+    be compared (``verify``), by a comparison that leaves out the directories FreeSurfer writes
+    into its files."""
     written, deleted = _changes(prep, before)
     fragments = _fragments(prep)
     out = _to_placeholders(done.stdout_bytes, prep)
@@ -526,7 +537,8 @@ def _capture(
     for path in written:
         place, rest = _place_of(prep, path)
         nifti = path.name.endswith((".nii", ".nii.gz"))
-        if not (policy.nifti_extensions and nifti) and (f := _holds(path, fragments)) is not None:
+        apart = (policy.nifti_extensions and nifti) or (judged and policy.comparison)
+        if not apart and (f := _holds(path, fragments)) is not None:
             raise Uncacheable(f"its output {path.name} holds a temporary path ({f.decode()})")
         sha = store.put_file(path)
         outputs.append(
@@ -550,17 +562,20 @@ def differences(
     volatile: Sequence[str] = (),
     nifti_extensions: bool = True,
     formats: str = "",
+    inputs: Sequence[dict] | None = None,
 ) -> list[str]:
-    """How a fresh run's result (its files at ``fresh_files``) differs from a stored one."""
+    """How a fresh run's result (its files at ``fresh_files``) differs from a stored one.
+    ``inputs``: the entry's inputs, for the names several of them share."""
     out = []
     volatile = (*volatile, *compare.run_lines(formats))
+    alike = same_names(inputs or [])
     if stored["returncode"] != fresh["returncode"]:
         out.append(f"exit status {stored['returncode']} stored, {fresh['returncode']} now")
     for stream in ("stdout", "stderr"):
         if stored[stream] == fresh[stream]:
             continue
-        a = compare.mask(store.get_bytes(stored[stream]), volatile)
-        b = compare.mask(store.get_bytes(fresh[stream]), volatile)
+        a = compare.mask(alike(store.get_bytes(stored[stream])), volatile)
+        b = compare.mask(alike(store.get_bytes(fresh[stream])), volatile)
         if a != b:
             out.append(f"{stream}: {compare.first_line_difference(a, b)}")
     sa = {(o["place"], o["path"]): o for o in stored["outputs"]}
@@ -579,6 +594,21 @@ def differences(
         if not same:
             out.append(f"{k[1] or k[0]}: {why}")
     return out
+
+
+def same_names(inputs: Sequence[dict]):
+    """A function that names inputs of one file name (a subject's ``orig.mgz`` beside another's)
+    alike in a stored stream: which of them stands for the name has changed over time."""
+    first: dict[str, int] = {}
+    to: dict[bytes, bytes] = {}
+    for i, item in enumerate(inputs):
+        name = (item.get("at") or item.get("relative") or "").rsplit("/", 1)[-1]
+        if name and (k := first.setdefault(name, i)) != i:
+            to[f"in{i}name".encode()] = f"in{k}name".encode()
+    if not to:
+        return lambda data: data
+    pattern = re.compile(re.escape(_OPEN) + rb"(in\d+name)" + re.escape(_CLOSE))
+    return lambda data: pattern.sub(lambda m: _OPEN + to.get(m.group(1), m.group(1)) + _CLOSE, data)
 
 
 def _new_entry(
@@ -605,9 +635,16 @@ def _new_entry(
                 "at": prep.role_of(i.path),
                 "relative": i.relative,
                 "written": i.written,
+                **({"name": i.path.name} if prep.role_of(i.path) is None else {}),
+                **(
+                    {"elsewhere": str(i.path)}
+                    if prep.role_of(i.path) is None and not _named(prep, k)
+                    else {}
+                ),
             }
-            for i in prep.inputs
+            for k, i in enumerate(prep.inputs)
         ],
+        "empty": prep.empty,
         "places": [
             {
                 "name": n,
@@ -639,6 +676,11 @@ def _new_entry(
         "larmorx_commit": provenance.commit(),
         "history": [],
     }
+
+
+def _named(prep: Prepared, index: int) -> bool:
+    """Whether an argument names input ``index`` (``verify`` may then lay it where it likes)."""
+    return any(f"{{in{index}}}" in w for w in prep.template)
 
 
 def _inside(prep: Prepared, name: str, path: Path) -> str:
@@ -723,7 +765,8 @@ def _settle(
             fresh_files,
             policy.volatile,
             nifti_extensions=not policy.nifti_extensions,
-            formats=policy.formats,
+            formats=policy.comparison,
+            inputs=entry["inputs"],
         )
         event = {"date": now(), "seconds": round(done.seconds, 3), "case": _case.name}
         if diff:

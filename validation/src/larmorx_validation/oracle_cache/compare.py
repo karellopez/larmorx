@@ -50,9 +50,9 @@ def run_lines(formats: str) -> tuple[str | tuple[str, str], ...]:
     """What the programs of a family print about their run (the clock, their memory's peak), masked
     in every comparison: an entry stored before its suite named such a line is no dispute."""
     if formats == "freesurfer":
-        from larmorx_validation.freesurfer.files import RUN_LINES
+        from larmorx_validation.freesurfer.files import DATES, RUN_LINES
 
-        return RUN_LINES
+        return (*DATES, *RUN_LINES)
     return ()
 
 

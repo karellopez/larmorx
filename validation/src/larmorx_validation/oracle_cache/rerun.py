@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from larmorx_validation.oracle_cache import core
+from larmorx_validation.oracle_cache.hashing import sha256_file
 from larmorx_validation.oracle_cache.key import (
     Input,
     Prepared,
@@ -40,7 +41,7 @@ _PLACEHOLDER = re.compile(r"\{(in\d+|cwd|out\d+p?|d\d+|home)\}")
 @dataclass
 class Outcome:
     key: str
-    status: str  # "same", "differs", "skipped"
+    status: str  # "same", "differs", "unsure", "skipped"
     detail: str = ""
     seconds: float = 0.0
 
@@ -51,6 +52,7 @@ def _relative_places(entry: dict) -> dict[str, str]:
     text they were named by and the place that held them. A directory without inputs is found by
     its name, when an argument begins with it."""
     out: dict[str, str] = {}
+    own = {p["name"]: p.get("basename", "") for p in entry["places"]}.get("cwd", "")
     for item in entry.get("inputs", []):
         name, at = item.get("relative"), item.get("at") or ""
         m = re.fullmatch(r"\{(\w+)\}/(.*)", at)
@@ -59,10 +61,20 @@ def _relative_places(entry: dict) -> dict[str, str]:
         name = posixpath.normpath(name)
         if name.endswith("/" + m[2]):
             out.setdefault(m[1], name[: -len(m[2]) - 1])
+        elif name.startswith("../") and "cwd" not in out:
+            # ../surf/lh.white is {out0}/subj/surf/lh.white: the working directory stood in out0
+            # (its own name is known, the names between are not and do not matter)
+            tail = name.lstrip("./")
+            up = name.count("../")
+            if ("/" + m[2]).endswith("/" + tail):
+                head = m[2][: -len(tail)].strip("/")
+                parts = [head] if head else []
+                parts += [f"lx{k}" for k in range(up - 1)] + [own or "cwd"]
+                out["cwd"] = "{" + m[1] + "}/" + "/".join(parts)
     words = entry.get("template", [])
     for p in entry["places"]:
         base = p.get("basename", "")
-        if p["kind"] != "directory" or p["name"] in (*out, "cwd") or not base:
+        if p["kind"] != "directory" or p["name"] in out or p["name"] == "cwd" or not base:
             continue
         if any("{" + p["name"] + "}" in w for w in words):
             continue  # given by its whole path
@@ -77,6 +89,7 @@ def _directories(entry: dict, root: Path) -> dict[str, Path]:
     ``w`` in its working directory); the others get a directory of their own."""
     places = {p["name"]: p for p in entry["places"] if p["kind"] == "directory"}
     beside = _relative_places(entry) if "cwd" in places else {}
+    cwd = beside.pop("cwd", "")
     up = max((Path(r).parts.count("..") for r in beside.values()), default=0)
     out: dict[str, Path] = {}
 
@@ -84,7 +97,8 @@ def _directories(entry: dict, root: Path) -> dict[str, Path]:
         if name in out:
             return out[name]
         p = places[name]
-        m = re.fullmatch(r"\{(\w+)\}(?:/(.*))?", p.get("inside") or "")
+        inside = p.get("inside") or (cwd if name == "cwd" else "")
+        m = re.fullmatch(r"\{(\w+)\}(?:/(.*))?", inside)
         if m and m[1] in places:
             out[name] = where(m[1]) / (m[2] or "")
         elif name in beside:
@@ -93,12 +107,8 @@ def _directories(entry: dict, root: Path) -> dict[str, Path]:
             d = root / name
             for k in range(up):  # room for the ``..`` of the names
                 d = d / f"up{k}"
-            if up:
-                d = d / name
-            if any(c.isspace() for c in p.get("basename", "")):
-                # a folder with a blank in its name, made so again (the program may read it)
-                d = d / p["basename"]
-            out[name] = d
+            # by its own name (blanks and all): a program may print it, or write it into a file
+            out[name] = d / (p.get("basename") or name)
         return out[name]
 
     for name in places:
@@ -133,10 +143,17 @@ def _layout(store: Store, entry: dict, root: Path) -> tuple[Prepared, dict[str, 
         # name it relative to its working directory); else a directory of its own
         if item.get("at"):
             path = Path(_fill(item["at"], values))
+        elif (away := Path(item.get("elsewhere") or "")).is_file():
+            # outside the run's folders and named by no argument: where it was, if it still is
+            if sha256_file(away) != item["sha256"]:
+                raise ValueError(f"{away}, which the program reads, has changed")
+            inputs.append(Input(away, item["sha256"], item["suffix"], (), ""))
+            values[f"in{i}"] = str(away)
+            continue
         elif item.get("relative") and "cwd" in values:  # named from the working directory
             path = Path(values["cwd"]) / item["relative"]
         else:
-            path = root / f"in{i}" / f"input{item['suffix']}"
+            path = root / f"in{i}" / (item.get("name") or f"input{item['suffix']}")
         path.parent.mkdir(parents=True, exist_ok=True)
         store.copy_blob(item["sha256"], path)
         stem = path.name[: len(path.name) - len(item["suffix"])] if item["suffix"] else path.name
@@ -154,6 +171,8 @@ def _layout(store: Store, entry: dict, root: Path) -> tuple[Prepared, dict[str, 
                 if prefix and ".." not in parts[:k] and "." not in parts[:k]:
                     Path(prefix).mkdir(parents=True, exist_ok=True)
             values[f"in{i}"] = _fill(written, values)
+    for d in entry.get("empty", []):
+        Path(_fill(d, values)).mkdir(parents=True, exist_ok=True)
     home = root / "home"
     home.mkdir()
     values["home"] = str(home)
@@ -211,8 +230,8 @@ def stale(entry: dict) -> str:
     anew and stores a new entry; this one stays (nothing is deleted) and is never reached."""
     if why := SUPERSEDED.get(entry.get("key", "")):
         return why
-    if entry.get("rules", 1) >= core.RULES:
-        return ""  # stored by the current rules
+    if entry.get("rules", 1) >= 2:
+        return ""  # stored since those corrections
     args = entry.get("template", [])
     parts = entry.get("parts", {})
     if _read_patterns(entry) and not any("series" in i for i in parts.get("inputs", [])):
@@ -292,6 +311,8 @@ def rerun(store: Store, entry: dict, *, timeout: float | None = 4 * 3600) -> Out
         env = {k: v for k, v in os.environ.items() if not env_matters(k, family, os.environ)}
         for k, v in entry.get("rerun_env", {}).items():
             env[k] = _fill(v, values)
+        if family == "freesurfer" and "HOME" not in entry.get("rerun_env", {}):
+            env["HOME"] = values["home"]  # its csh scripts would read this account's ~/.cshrc
         if why := never_now(entry, args, env):
             return Outcome(key, "skipped", f"never cached under the current rules: {why}")
         cwd = Path(values["cwd"]) if entry["parts"].get("cwd") else None
@@ -316,7 +337,14 @@ def rerun(store: Store, entry: dict, *, timeout: float | None = 4 * 3600) -> Out
             if name in env and not all(Path(p).is_file() for p in env[name].split()):
                 return Outcome(key, "skipped", f"{name} names a file that is not here")
         before = core._snapshot(prep)
-        done = core._execute(argv, run_env, cwd, timeout)
+        closed = [Path(_fill(d, values)) for d in entry["parts"].get("closed", [])]
+        for d in closed:
+            d.chmod(0o555)
+        try:
+            done = core._execute(argv, run_env, cwd, timeout)
+        finally:
+            for d in closed:
+                d.chmod(0o755)
         if done.timed_out:
             return Outcome(key, "differs", "timed out", done.seconds)
         policy = Policy(
@@ -330,8 +358,10 @@ def rerun(store: Store, entry: dict, *, timeout: float | None = 4 * 3600) -> Out
             family=family,
             formats=entry.get("policy", {}).get("formats", ""),
         )
+        if done.returncode in core.LAUNCH_FAILURES:
+            return Outcome(key, "skipped", "a command it starts is not here any more", done.seconds)
         try:
-            result, files = core._capture(store, prep, done, before, policy)
+            result, files = core._capture(store, prep, done, before, policy, judged=True)
         except core.Uncacheable as e:
             return Outcome(key, "differs", f"its result cannot be compared: {e}", done.seconds)
         fresh_files = {(o["place"], o["path"]): p for o, p in files}
@@ -342,8 +372,13 @@ def rerun(store: Store, entry: dict, *, timeout: float | None = 4 * 3600) -> Out
             fresh_files,
             policy.volatile,
             nifti_extensions=not policy.nifti_extensions,
-            formats=policy.formats,
+            formats=policy.comparison,
+            inputs=entry["inputs"],
         )
+        if diff and family == "freesurfer" and entry.get("rules", 1) < 3:
+            # FreeSurfer's programs find files by themselves (a subject's folders); an entry of
+            # before does not say enough of its own to blame the program: said, not disputed
+            return Outcome(key, "unsure", "; ".join(diff), done.seconds)
         with store.lock(key):
             current = store.read(key) or entry
             event = {"date": now(), "seconds": round(done.seconds, 3), "event": "verified"}
@@ -393,7 +428,10 @@ def recorded_differences(store: Store, entry: dict) -> list[str] | None:
             files,
             tuple(tuple(v) if isinstance(v, list) else v for v in policy.get("volatile", ())),
             nifti_extensions=not policy.get("nifti_extensions", ""),
-            formats=policy.get("formats", ""),
+            formats=Policy(
+                family=policy.get("family"), formats=policy.get("formats", "")
+            ).comparison,
+            inputs=entry["inputs"],
         )
 
 

@@ -865,6 +865,48 @@ def test_verify_starts_a_program_by_the_name_the_suite_used(cache, tmp_path, wor
     assert rerun.rerun(cache, e).status == "differs"
 
 
+def test_folders_closed_or_empty_count_and_are_made_again(cache, tmp_path, workdir):
+    """A folder the run may not write into is in the key (until 2026-12-24 the run that fails
+    there shared the key of the one that does not); an empty folder no input names is made again;
+    ``/dev/stdout`` is no input, whatever the harness's own output goes to."""
+    from larmorx_validation.oracle_cache import rerun
+
+    prog = make_program(
+        tmp_path / "bin",
+        """\
+        import sys
+        try:
+            open("sub/made/out.txt", "w").write("x")
+        except OSError as e:
+            print(e.strerror)
+            sys.exit(3)
+        """,
+        "writes",
+    )
+
+    def go(mode: int):
+        d, _src, _dst = workdir()
+        (d / "sub" / "made").mkdir(parents=True)
+        (d / "sub" / "made").chmod(mode)
+        try:
+            return oc.run([prog, "sub", "/dev/stdout"], env=env_for(), cwd=d, policy=ONE)
+        finally:
+            (d / "sub" / "made").chmod(0o755)
+
+    assert go(0o755).returncode == 0
+    if os.geteuid() == 0:
+        pytest.skip("root writes into any folder")
+    closed = go(0o555)
+    assert closed.returncode == 3 and not closed.cached
+    stored = entries(cache)
+    assert len(stored) == 2
+    assert sorted(e["parts"].get("closed", []) for e in stored) == [[], ["{cwd}/sub/made"]]
+    for e in stored:
+        assert e["empty"] == ["{cwd}/out", "{cwd}/sub/made"]
+        assert e["template"] == ["sub", "/dev/stdout"]
+        assert rerun.rerun(cache, e).status == "same"
+
+
 #: An original that prints FreeSurfer's lines about its run, and a result.
 RUN_REPORT = """\
     import os, sys
@@ -1332,7 +1374,8 @@ def test_a_path_with_a_blank_is_one_input_and_verify_replays_it(cache, fake, tmp
     # verify makes the folder with its blank again
     with tempfile.TemporaryDirectory() as t:
         _prep, values = rerun._layout(cache, e, Path(t))
-        assert values["d0"].endswith("/d1/with blank") and " " in values["in0"]
+        assert values["d0"].endswith("/with blank") and "/d1/" in values["d0"]
+        assert " " in values["in0"]
     for p in e["places"]:  # an entry of before 2026-12-24 does not say where its folder stood
         p.pop("inside", None)
     with tempfile.TemporaryDirectory() as t:

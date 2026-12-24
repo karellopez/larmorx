@@ -41,7 +41,7 @@ def _complete(store: Store) -> list[dict]:
 
 
 def _print(o: Outcome) -> None:
-    mark = {"same": "same", "differs": "DIFFERS", "skipped": "skipped"}[o.status]
+    mark = {"differs": "DIFFERS"}.get(o.status, o.status)
     text = f"{mark:8s} {o.key[:16]} {o.seconds:8.1f} s"
     print(text + (f"  {o.detail}" if o.detail else ""), flush=True)
 
@@ -89,6 +89,12 @@ def cmd_verify(args: argparse.Namespace) -> int:
     )
     counts = Counter(o.status for o in outcomes)
     print(", ".join(f"{v} {k}" for k, v in sorted(counts.items())) or "nothing to verify")
+    if counts["unsure"]:
+        print(
+            f"{counts['unsure']} unsure: stored before 2026-12-24, laid out again from what their "
+            "entries say, not disputed; their suite with `refresh` decides",
+            file=sys.stderr,
+        )
     if counts["differs"]:
         print(
             f"VERIFY FOUND {counts['differs']} DIFFERENCE(S): the entries are disputed (never "

@@ -114,6 +114,11 @@ class Policy:
     family: str | None = None
     formats: str = ""
 
+    @property
+    def comparison(self) -> str:
+        """The comparison of files in force: ``formats``, or FreeSurfer's for its programs."""
+        return self.formats or ("freesurfer" if self.family == "freesurfer" else "")
+
     def but_never(self, reason: str) -> Policy:
         """This policy, never cached for ``reason`` (the first reason given is kept)."""
         if self.never or not reason:

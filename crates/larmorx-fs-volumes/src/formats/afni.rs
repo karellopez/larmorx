@@ -678,7 +678,12 @@ pub(super) fn read(p: &mut Process, name: &[u8], volume: bool) -> Result<Option<
         }
         return Ok(Some(m));
     }
-    let Ok(data) = std::fs::read(path_of(name)) else {
+    let file = std::fs::File::open(path_of(name)).ok();
+    let sized = file.and_then(|file| {
+        let about = file.metadata().ok().filter(|about| !about.is_dir())?;
+        Some((file, usize::try_from(about.len()).ok()?))
+    });
+    let Some(data) = sized else {
         return cannot(p, name);
     };
     let own = Bricks {
@@ -687,7 +692,7 @@ pub(super) fn read(p: &mut Process, name: &[u8], volume: bool) -> Result<Option<
         big,
         bytes: bytes as usize,
     };
-    Ok(own.fill(p, &mut m, &data, name)?.then_some(m))
+    Ok(own.fill(p, &mut m, data, name)?.then_some(m))
 }
 
 /// The voxels' file.
@@ -700,7 +705,15 @@ struct Bricks<'a> {
 
 impl Bricks<'_> {
     /// Every frame's voxels, scaled, and what is told of them; false after an error.
-    fn fill(&self, p: &mut Process, m: &mut Mri, data: &[u8], name: &[u8]) -> Result<bool, Stop> {
+    fn fill(
+        &self,
+        p: &mut Process,
+        m: &mut Mri,
+        (mut data, length): (std::fs::File, usize),
+        name: &[u8],
+    ) -> Result<bool, Stop> {
+        /// The voxels read at once.
+        const PIECE: usize = 1 << 18;
         let per_frame = m.vox_per_vol as usize;
         let reproduce = p.mode().reproduce();
         let mut out = m.voxels.take().unwrap_or_default();
@@ -711,21 +724,20 @@ impl Bricks<'_> {
                 return Err(Stop::Exit(139));
             }
         }
+        let mut piece = Vec::new();
         for f in 0..m.nframes.max(0) as usize {
-            let frame = data.get(f * per_frame * self.bytes..).unwrap_or_default();
-            if frame.len() < per_frame * self.bytes {
+            if length < (f + 1) * per_frame * self.bytes {
                 let text = [b"afniRead(): error reading from file ", name].concat();
                 refuse::<()>(p, codes::BAD_FILE, &text);
                 return Ok(false);
             }
-            let frame = &frame[..per_frame * self.bytes];
             let scale = match at_scale(p, self.scales, self.h.scales.is_some(), f) {
                 0.0 => 1.0,
                 v => v,
             };
-            let value = |k: usize| {
+            let value = |piece: &[u8], k: usize| {
                 let mut b = [0u8; 4];
-                let from = &frame[k * self.bytes..][..self.bytes];
+                let from = &piece[k * self.bytes..][..self.bytes];
                 for (i, v) in from.iter().enumerate() {
                     b[if self.big { self.bytes - 1 - i } else { i }] = *v;
                 }
@@ -741,45 +753,63 @@ impl Bricks<'_> {
             if store != to_bytes {
                 p.note(&FS_706, "each frame by its own scale");
             }
-            if store != to_bytes && reproduce {
+            let other_rows = store != to_bytes && reproduce;
+            if other_rows {
                 // (into rows of the volume's own type)
                 p.note(&FS_712, "the voxels past the volume's end left out");
-                let row = m.vox_per_row as usize;
-                let at = f * per_frame * to_bytes;
-                for k in 0..per_frame {
-                    let v = value(k);
-                    let b = match store {
-                        1 => [v as u8, 0, 0, 0],
-                        2 => {
-                            let [a, b] = (v as i16).to_le_bytes();
-                            [a, b, 0, 0]
-                        }
-                        _ => mul32(v, scale).to_le_bytes(),
-                    };
-                    let from = at + k / row * row * to_bytes + k % row * store;
-                    let to = out.iter_mut().skip(from).zip(&b[..store]);
-                    to.for_each(|(to, b)| *to = *b);
-                }
-            } else if whole && to_bytes == self.bytes {
-                let to = &mut out[f * per_frame * to_bytes..][..per_frame * to_bytes];
-                to.copy_from_slice(frame);
-                if self.big {
-                    to.chunks_exact_mut(self.bytes).for_each(<[u8]>::reverse);
-                }
-            } else {
-                let to = &mut out[f * per_frame * to_bytes..][..per_frame * to_bytes];
-                for (k, to) in to.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-                    *to = mul32(value(k), scale).to_le_bytes();
-                }
             }
-            let (mut low, mut high) = (value(0), value(0));
-            for k in 0..per_frame {
-                let v = value(k);
-                if v < low {
-                    low = v;
+            let row = m.vox_per_row as usize;
+            let place = f * per_frame * to_bytes;
+            let (mut low, mut high) = (f32::NAN, f32::NAN);
+            for start in (0..per_frame).step_by(PIECE) {
+                let count = PIECE.min(per_frame - start);
+                piece.resize(count * self.bytes, 0);
+                if std::io::Read::read_exact(&mut data, &mut piece).is_err() {
+                    let text = [b"afniRead(): error reading from file ", name].concat();
+                    refuse::<()>(p, codes::BAD_FILE, &text);
+                    return Ok(false);
                 }
-                if v > high {
-                    high = v;
+                if start == 0 && count > 0 {
+                    low = value(&piece, 0);
+                    high = low;
+                }
+                for k in 0..count {
+                    let v = value(&piece, k);
+                    if v < low {
+                        low = v;
+                    }
+                    if v > high {
+                        high = v;
+                    }
+                }
+                if other_rows {
+                    for k in 0..count {
+                        let v = value(&piece, k);
+                        let b = match store {
+                            1 => [v as u8, 0, 0, 0],
+                            2 => {
+                                let [a, b] = (v as i16).to_le_bytes();
+                                [a, b, 0, 0]
+                            }
+                            _ => mul32(v, scale).to_le_bytes(),
+                        };
+                        let k = start + k;
+                        let from = place + k / row * row * to_bytes + k % row * store;
+                        let to = out.iter_mut().skip(from).zip(&b[..store]);
+                        to.for_each(|(to, b)| *to = *b);
+                    }
+                    continue;
+                }
+                let to = &mut out[place + start * to_bytes..][..count * to_bytes];
+                if whole && to_bytes == self.bytes {
+                    to.copy_from_slice(&piece);
+                    if self.big {
+                        to.chunks_exact_mut(self.bytes).for_each(<[u8]>::reverse);
+                    }
+                } else {
+                    for (k, to) in to.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                        *to = mul32(value(&piece, k), scale).to_le_bytes();
+                    }
                 }
             }
             let Some(stats) = &self.h.stats else {

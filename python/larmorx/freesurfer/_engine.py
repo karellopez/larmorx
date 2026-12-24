@@ -385,8 +385,9 @@ def call[R: ProgramResult](program: Program, result: type[R], given: dict[str, A
         }
         for also in program.also:
             # (in the temporary folder: beside a main output in memory, or beside such an input)
-            path = _place(also.path, given, known)
-            outputs[also.name] = (also.kind, path, path.startswith(folder + os.sep))
+            path = os.path.normpath(_place(also.path, given, known))
+            memory = path.startswith(os.path.join(os.path.normpath(folder), ""))
+            outputs[also.name] = (also.kind, path, memory)
         out, err, implementation = _run.run_chosen(
             program.tool,
             words,
@@ -402,7 +403,7 @@ def call[R: ProgramResult](program: Program, result: type[R], given: dict[str, A
         if said is None and unnamed:
             # (a surface whose name says no hemisphere: the program names the one it takes it for)
             for also in program.also:
-                other = _place(also.path, given, {**known, "hemi": "rh"})
+                other = os.path.normpath(_place(also.path, given, {**known, "hemi": "rh"}))
                 if os.path.exists(other):
                     outputs[also.name] = (also.kind, other, True)
         named = {a.name for a in program.arguments if a.main and not instead}

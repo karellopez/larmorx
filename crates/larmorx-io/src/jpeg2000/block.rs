@@ -11,19 +11,113 @@ pub(super) const TERMINATE: u8 = 4;
 pub(super) const CAUSAL: u8 = 8;
 pub(super) const SEGMENTATION: u8 = 32;
 
-/// What is known of a coefficient.
-const SIGNIFICANT: u8 = 1;
-const NEGATIVE: u8 = 2;
-const VISITED: u8 = 4;
-const REFINED: u8 = 8;
+/// What is known of a coefficient: the significant neighbours (above, below, right, left, then the diagonal ones), the signs
+/// of the first four, and its own state.
+const ABOVE: u16 = 1;
+const BELOW: u16 = 2;
+const RIGHT: u16 = 4;
+const LEFT: u16 = 8;
+const ABOVE_RIGHT: u16 = 16;
+const ABOVE_LEFT: u16 = 32;
+const BELOW_RIGHT: u16 = 64;
+const BELOW_LEFT: u16 = 128;
+const AROUND: u16 = 255;
+/// From a neighbour's bit to that of its sign.
+const SIGN: u32 = 8;
+const SIGNIFICANT: u16 = 1 << 12;
+const VISITED: u16 = 1 << 13;
+const REFINED: u16 = 1 << 14;
+
+/// Table D.1: the context of a coefficient that may become significant, by its neighbours.
+const fn zero_context(band: u8, around: u16) -> u8 {
+    let (mut h, mut v, mut d) = (0, 0, 0);
+    let mut k = 0;
+    while k < 8 {
+        let one = (around >> k & 1) as u8;
+        match k {
+            0 | 1 => v += one,
+            2 | 3 => h += one,
+            _ => d += one,
+        }
+        k += 1;
+    }
+    if band == 1 {
+        (h, v) = (v, h);
+    }
+    if band == 3 {
+        let n = if h + v > 2 { 2 } else { h + v };
+        return match d {
+            0 => n,
+            1 => 3 + n,
+            2 => 6 + if n > 1 { 1 } else { n },
+            _ => 8,
+        };
+    }
+    match (h, v, d) {
+        (2, _, _) => 8,
+        (1, 0, 0) => 5,
+        (1, 0, _) => 6,
+        (1, _, _) => 7,
+        (_, 2, _) => 4,
+        (_, 1, _) => 3,
+        (_, _, 0 | 1) => d,
+        _ => 2,
+    }
+}
+
+const ZERO: [[u8; 256]; 4] = {
+    let mut t = [[0; 256]; 4];
+    let mut band = 0;
+    while band < 4 {
+        let mut k = 0;
+        while k < 256 {
+            t[band][k] = zero_context(band as u8, k as u16);
+            k += 1;
+        }
+        band += 1;
+    }
+    t
+};
+
+/// Tables D.2 and D.3: the context of a sign and whether the bit is turned over (16), by the first four neighbours and
+/// their signs.
+const SIGNS: [u8; 256] = {
+    let mut t = [0; 256];
+    let mut k = 0;
+    while k < 256 {
+        let mut sum = [0i8; 2];
+        let mut n = 0;
+        while n < 4 {
+            if k >> n & 1 == 1 {
+                // Above and below, then right and left.
+                sum[n / 2] += if k >> (n + 4) & 1 == 1 { -1 } else { 1 };
+            }
+            n += 1;
+        }
+        let (v, h) = (sum[0].signum(), sum[1].signum());
+        t[k] = match (h, v) {
+            (1, 1) => 13,
+            (1, 0) => 12,
+            (1, _) => 11,
+            (0, 1) => 10,
+            (0, 0) => 9,
+            (0, _) => 10 | 16,
+            (_, 1) => 11 | 16,
+            (_, 0) => 12 | 16,
+            _ => 13 | 16,
+        };
+        k += 1;
+    }
+    t
+};
 
 /// The state of a block being coded or decoded, with a border of one coefficient around it.
 pub(super) struct State {
     pub w: usize,
     pub h: usize,
     stride: usize,
-    flags: Vec<u8>,
-    band: u8,
+    flags: Vec<u16>,
+    zero: &'static [u8; 256],
     causal: bool,
 }
 
@@ -34,7 +128,7 @@ impl State {
             h,
             stride: w + 2,
             flags: vec![0; (w + 2) * (h + 2)],
-            band,
+            zero: &ZERO[usize::from(band & 3)],
             causal: style & CAUSAL != 0,
         }
     }
@@ -44,98 +138,50 @@ impl State {
         (y + 1) * self.stride + x + 1
     }
 
-    /// The row below a stripe, which the causal mode does not look at.
     #[inline]
-    fn below(&self, y: usize) -> u8 {
-        if self.causal && y % 4 == 3 {
-            0
-        } else {
-            u8::MAX
-        }
+    fn zero_context(&self, p: usize) -> usize {
+        usize::from(self.zero[usize::from(self.flags[p] & AROUND)])
     }
 
-    /// The number of significant neighbours: beside, above and below, diagonal.
     #[inline]
-    fn neighbours(&self, p: usize, y: usize) -> (u8, u8, u8) {
-        let f = &self.flags;
-        let (up, down, below) = (p - self.stride, p + self.stride, self.below(y));
-        let one = |i: usize| f[i] & SIGNIFICANT;
-        (
-            one(p - 1) + one(p + 1),
-            one(up) + (one(down) & below),
-            one(up - 1) + one(up + 1) + ((one(down - 1) + one(down + 1)) & below),
-        )
-    }
-
-    /// Table D.1: the context of a coefficient that may become significant.
-    #[inline]
-    fn zero_context(&self, p: usize, y: usize) -> usize {
-        let (mut h, mut v, d) = self.neighbours(p, y);
-        if self.band == 3 {
-            return match (d, h + v) {
-                (0, n) => usize::from(n.min(2)),
-                (1, n) => 3 + usize::from(n.min(2)),
-                (2, 0) => 6,
-                (2, _) => 7,
-                _ => 8,
-            };
-        }
-        if self.band == 1 {
-            std::mem::swap(&mut h, &mut v);
-        }
-        match (h, v, d) {
-            (2, _, _) => 8,
-            (1, 1.., _) => 7,
-            (1, 0, 1..) => 6,
-            (1, 0, 0) => 5,
-            (0, 2, _) => 4,
-            (0, 1, _) => 3,
-            (0, 0, n) => usize::from(n.min(2)),
-            _ => 8,
-        }
-    }
-
-    /// Tables D.2 and D.3: the context of a sign, and whether the bit is turned over.
-    #[inline]
-    fn sign_context(&self, p: usize, y: usize) -> (usize, bool) {
-        let sign = |i: usize, seen: u8| match self.flags[i] & seen & (SIGNIFICANT | NEGATIVE) {
-            SIGNIFICANT => 1i8,
-            0 | NEGATIVE => 0,
-            _ => -1,
-        };
-        let all = u8::MAX;
-        let h = (sign(p - 1, all) + sign(p + 1, all)).clamp(-1, 1);
-        let v = (sign(p - self.stride, all) + sign(p + self.stride, self.below(y))).clamp(-1, 1);
-        match (h, v) {
-            (1, 1) => (13, false),
-            (1, 0) => (12, false),
-            (1, _) => (11, false),
-            (0, 1) => (10, false),
-            (0, 0) => (9, false),
-            (0, _) => (10, true),
-            (_, 1) => (11, true),
-            (_, 0) => (12, true),
-            _ => (13, true),
-        }
+    fn sign_context(&self, p: usize) -> (usize, bool) {
+        let f = self.flags[p];
+        let v = SIGNS[usize::from(f & 15 | f >> (SIGN - 4) & 0xf0)];
+        (usize::from(v & 15), v & 16 != 0)
     }
 
     /// Table D.4: the context of one more bit of a significant coefficient.
     #[inline]
-    fn refinement_context(&self, p: usize, y: usize) -> usize {
-        if self.flags[p] & REFINED != 0 {
-            return 16;
+    fn refinement_context(&self, p: usize) -> usize {
+        match self.flags[p] {
+            f if f & REFINED != 0 => 16,
+            f if f & AROUND != 0 => 15,
+            _ => 14,
         }
-        let (h, v, d) = self.neighbours(p, y);
-        if h + v + d > 0 { 15 } else { 14 }
     }
 
-    /// The column of four from `y` holds nothing and has no significant neighbour: one bit may stand for all of it.
+    /// The column of four at `p` holds nothing and has no significant neighbour: one bit may stand for all of it.
     #[inline]
-    fn untouched(&self, x: usize, y: usize) -> bool {
-        (y..y + 4).all(|j| {
-            let p = self.at(x, j);
-            self.flags[p] == 0 && self.neighbours(p, j) == (0, 0, 0)
-        })
+    fn untouched(&self, p: usize) -> bool {
+        let s = self.stride;
+        self.flags[p] | self.flags[p + s] | self.flags[p + 2 * s] | self.flags[p + 3 * s] == 0
+    }
+
+    /// Tells the neighbours; in the causal mode not those of the stripe above.
+    fn become_significant(&mut self, p: usize, y: usize, negative: bool) {
+        let (s, f) = (self.stride, &mut self.flags);
+        let beside = |bit: u16| bit | if negative { bit << SIGN } else { 0 };
+        f[p] |= SIGNIFICANT;
+        f[p - 1] |= beside(RIGHT);
+        f[p + 1] |= beside(LEFT);
+        f[p + s] |= beside(ABOVE);
+        f[p + s - 1] |= ABOVE_RIGHT;
+        f[p + s + 1] |= ABOVE_LEFT;
+        if !(self.causal && y.is_multiple_of(4)) {
+            f[p - s] |= beside(BELOW);
+            f[p - s - 1] |= BELOW_RIGHT;
+            f[p - s + 1] |= BELOW_LEFT;
+        }
     }
 }
 
@@ -164,61 +210,56 @@ pub(super) struct Decoding {
 }
 
 impl Decoding {
-    fn become_significant(&mut self, p: usize, at: usize, negative: bool, value: i32) {
-        self.values[at] = if negative { -value } else { value };
-        self.state.flags[p] |= SIGNIFICANT | if negative { NEGATIVE } else { 0 };
+    fn become_significant(&mut self, p: usize, (x, y): (usize, usize), negative: bool, value: i32) {
+        self.values[y * self.state.w + x] = if negative { -value } else { value };
+        self.state.become_significant(p, y, negative);
     }
 
-    fn sign(&mut self, d: &mut Decoder<'_>, p: usize, y: usize) -> bool {
-        let (k, turned) = self.state.sign_context(p, y);
+    fn sign(&mut self, d: &mut Decoder<'_>, p: usize) -> bool {
+        let (k, turned) = self.state.sign_context(p);
         d.bit(&mut self.contexts, k) ^ turned
     }
 
     fn significance(&mut self, source: &mut Source<'_>, value: i32) {
         stripes!(self.state, x, top, {
+            let mut p = self.state.at(x, top);
             for y in top..(top + 4).min(self.state.h) {
-                let p = self.state.at(x, y);
-                let k = self.state.zero_context(p, y);
-                if self.state.flags[p] & SIGNIFICANT != 0 || k == 0 {
-                    continue;
-                }
-                let at = y * self.state.w + x;
-                match source {
-                    Source::Coded(d) => {
-                        if d.bit(&mut self.contexts, k) {
-                            let negative = self.sign(d, p, y);
-                            self.become_significant(p, at, negative, value);
+                let f = self.state.flags[p];
+                if f & SIGNIFICANT == 0 && f & AROUND != 0 {
+                    let negative = match source {
+                        Source::Coded(d) => {
+                            let k = self.state.zero_context(p);
+                            d.bit(&mut self.contexts, k).then(|| self.sign(d, p))
                         }
+                        Source::Raw(r) => r.bit().then(|| r.bit()),
+                    };
+                    if let Some(negative) = negative {
+                        self.become_significant(p, (x, y), negative, value);
                     }
-                    Source::Raw(r) => {
-                        if r.bit() {
-                            let negative = r.bit();
-                            self.become_significant(p, at, negative, value);
-                        }
-                    }
+                    self.state.flags[p] |= VISITED;
                 }
-                self.state.flags[p] |= VISITED;
+                p += self.state.stride;
             }
         });
     }
 
     fn refinement(&mut self, source: &mut Source<'_>, half: i32) {
         stripes!(self.state, x, top, {
+            let mut p = self.state.at(x, top);
             for y in top..(top + 4).min(self.state.h) {
-                let p = self.state.at(x, y);
-                if self.state.flags[p] & (SIGNIFICANT | VISITED) != SIGNIFICANT {
-                    continue;
+                if self.state.flags[p] & (SIGNIFICANT | VISITED) == SIGNIFICANT {
+                    let bit = match source {
+                        Source::Coded(d) => {
+                            let k = self.state.refinement_context(p);
+                            d.bit(&mut self.contexts, k)
+                        }
+                        Source::Raw(r) => r.bit(),
+                    };
+                    let v = &mut self.values[y * self.state.w + x];
+                    *v += if bit ^ (*v < 0) { half } else { -half };
+                    self.state.flags[p] |= REFINED;
                 }
-                let bit = match source {
-                    Source::Coded(d) => {
-                        let k = self.state.refinement_context(p, y);
-                        d.bit(&mut self.contexts, k)
-                    }
-                    Source::Raw(r) => r.bit(),
-                };
-                let v = &mut self.values[y * self.state.w + x];
-                *v += if bit ^ (*v < 0) { half } else { -half };
-                self.state.flags[p] |= REFINED;
+                p += self.state.stride;
             }
         });
     }
@@ -227,7 +268,7 @@ impl Decoding {
         stripes!(self.state, x, top, {
             let mut from = top;
             let mut first = false;
-            if top + 4 <= self.state.h && self.state.untouched(x, top) {
+            if top + 4 <= self.state.h && self.state.untouched(self.state.at(x, top)) {
                 if !d.bit(&mut self.contexts, RUN) {
                     continue;
                 }
@@ -240,10 +281,10 @@ impl Decoding {
                 let p = self.state.at(x, y);
                 if self.state.flags[p] & (SIGNIFICANT | VISITED) == 0 {
                     let known = std::mem::take(&mut first);
-                    let k = self.state.zero_context(p, y);
+                    let k = self.state.zero_context(p);
                     if known || d.bit(&mut self.contexts, k) {
-                        let negative = self.sign(d, p, y);
-                        self.become_significant(p, y * self.state.w + x, negative, value);
+                        let negative = self.sign(d, p);
+                        self.become_significant(p, (x, y), negative, value);
                     }
                 }
                 self.state.flags[p] &= !VISITED;
@@ -360,7 +401,7 @@ pub(super) fn encode(values: &[i32], (w, h): (usize, usize), band: u8, whole: bo
                 let bit = |y: usize| values[y * w + x].unsigned_abs() >> plane & 1 == 1;
                 let mut from = top;
                 let mut first = false;
-                if pass == 2 && top + 4 <= h && s.untouched(x, top) {
+                if pass == 2 && top + 4 <= h && s.untouched(s.at(x, top)) {
                     let one = (top..top + 4).position(bit);
                     out.bit(&mut contexts, RUN, one.is_some());
                     let Some(k) = one else {
@@ -376,14 +417,14 @@ pub(super) fn encode(values: &[i32], (w, h): (usize, usize), band: u8, whole: bo
                     let known = s.flags[p] & (SIGNIFICANT | VISITED);
                     if pass == 1 {
                         if known == SIGNIFICANT {
-                            let k = s.refinement_context(p, y);
+                            let k = s.refinement_context(p);
                             out.bit(&mut contexts, k, bit(y));
                             s.flags[p] |= REFINED;
                             brought |= refines(values[y * w + x].unsigned_abs(), plane);
                         }
                         continue;
                     }
-                    let k = s.zero_context(p, y);
+                    let k = s.zero_context(p);
                     let coded = if pass == 0 {
                         known & SIGNIFICANT == 0 && k > 0
                     } else {
@@ -395,9 +436,9 @@ pub(super) fn encode(values: &[i32], (w, h): (usize, usize), band: u8, whole: bo
                         }
                         if bit(y) {
                             let negative = values[y * w + x] < 0;
-                            let (k, turned) = s.sign_context(p, y);
+                            let (k, turned) = s.sign_context(p);
                             out.bit(&mut contexts, k, negative ^ turned);
-                            s.flags[p] |= SIGNIFICANT | if negative { NEGATIVE } else { 0 };
+                            s.become_significant(p, y, negative);
                             brought = true;
                         }
                         if pass == 0 {

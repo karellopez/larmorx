@@ -75,6 +75,13 @@ class Call:
             return name
         return self.path(image)
 
+    def volume(self, image: PathLike | Image, name: str) -> str:
+        """An input volume with its values as a file's name."""
+        if isinstance(image, Image):
+            image.save(os.path.join(self._folder, name))
+            return name
+        return self.path(image)
+
     def text(self, content: str, name: str) -> str:
         """A text as a file's name."""
         with open(os.path.join(self._folder, name), "w", encoding="utf-8", newline="\n") as f:

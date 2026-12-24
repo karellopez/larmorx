@@ -7152,8 +7152,13 @@ def test_tkregister2_replica_needs_no_more_memory_than_freesurfer(tmp_path, name
 
 
 #: The real calls of ``wb_command`` on the left hemisphere of a recorded head (2026-12-23, 1 thread:
-#: Workbench 33, 55 and 180 MiB, larmorx-gpl 6, 20 and 45).
+#: Workbench 33, 55 and 180 MiB, larmorx-gpl 6, 20 and 45); those on ``bold.nii.gz`` on six volumes of a
+#: functional series (all 240: 502 and 232 MiB, and the dilation 569 and 264).
 WORKBENCH_CALLS = [
+    "-volume-to-surface-mapping bold.nii.gz L.midthickness.surf.gii -ribbon-constrained L.white.surf.gii L.pial.surf.gii -volume-roi good.nii.gz out.func.gii",
+    "-volume-to-surface-mapping bold.nii.gz L.midthickness.surf.gii -cubic out.func.gii",
+    "-metric-dilate L.maps.shape.gii L.white.surf.gii 10 -nearest out.shape.gii",
+    "-surface-apply-warpfield L.white.surf.gii warp.nii.gz out.surf.gii",
     "-create-signed-distance-volume L.white.surf.gii t1w.nii.gz out.nii.gz",
     "-metric-fill-holes L.white.surf.gii L.roi.shape.gii out.shape.gii",
     "-metric-mask L.maps.shape.gii L.roi.shape.gii out.shape.gii",
@@ -7167,19 +7172,37 @@ WORKBENCH_CALLS = [
 ]
 
 
-@pytest.mark.parametrize("line", WORKBENCH_CALLS, ids=[c.split()[0][1:] for c in WORKBENCH_CALLS])
+def _workbench_files(line, where):
+    """The files of a call: the head's, or a functional series and its surfaces."""
+    from larmorx_validation.parity import workbench_real
+
+    if "bold.nii.gz" in line:
+        shutil.copytree(workbench_real.series("adult", 6), where)
+        return
+    workbench_real.fill("adult", where)
+    if "warp.nii.gz" in line:
+        import numpy as np
+
+        import larmorx as lx
+
+        affine = np.diag([2.0, 2, 2, 1])
+        affine[:3, 3] = -110
+        lx.Image(np.ones((110, 110, 110, 3), np.float32), affine).save(where / "warp.nii.gz")
+
+
+@pytest.mark.parametrize("line", WORKBENCH_CALLS, ids=[" ".join(c.split()[0:1] + [w for w in c.split() if w in ("-cubic",)])[1:] for c in WORKBENCH_CALLS])  # fmt: skip
 def test_wb_command_needs_no_more_memory_than_workbench(tmp_path, line):
     """``wb_command``'s replica through the Python entry point, on one thread and eight."""
     workbench = pytest.importorskip("larmorx_validation.parity.workbench")
     from larmorx_validation.parity import workbench_real
 
-    if why := workbench.available() or workbench_real.unavailable("adult"):
+    if why := workbench.available() or workbench_real.unavailable("adult") or workbench_real.series_unavailable("adult"):  # fmt: skip
         pytest.skip(why)
     if not Path("/usr/bin/time").is_file():
         pytest.skip("/usr/bin/time was not found")
     folders = [tmp_path / "workbench", tmp_path / "larmorx"]
     for d in folders:
-        workbench_real.fill("adult", d)
+        _workbench_files(line, d)
     program, env = workbench.official()
     out = line.split()[-1]
     code, wb_mib = _original_peak([str(program), *line.split()], env, "workbench", (folders[0] / out).unlink, folders[0])  # fmt: skip

@@ -20,9 +20,11 @@
 
 pub mod closest;
 pub mod commands;
+mod dilation;
 pub mod error;
 pub mod fileinfo;
 pub mod files;
+mod geodesic;
 pub mod heap;
 pub mod log;
 pub mod manager;
@@ -31,7 +33,9 @@ pub mod params;
 pub mod qt;
 mod quick;
 mod resampling;
+mod ribbon;
 mod space;
+mod spline;
 pub mod topology;
 mod winding;
 

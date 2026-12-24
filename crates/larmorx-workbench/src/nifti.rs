@@ -43,6 +43,10 @@ pub struct Header {
     pub offset: u64,
     pub slope: f64,
     pub intercept: f64,
+    /// Caret's extension: the content of the first one with its code.
+    pub caret: Option<Vec<u8>>,
+    /// There is an extension that says it is a CIFTI file.
+    pub cifti: bool,
     /// Its compressed stream ends inside its extensions.
     cut: bool,
     pixdim: [f32; 4],
@@ -93,6 +97,36 @@ struct Counted<R> {
     done: u64,
 }
 
+/// What follows a header in its file.
+pub struct Body {
+    from: Counted<Box<dyn Read + Send>>,
+    /// The file ended, or could not be unpacked, inside the extensions.
+    broken: bool,
+}
+
+impl Body {
+    /// Fills `to` with the values' next bytes; `false`: the file does not have them.
+    pub fn next(&mut self, mut to: &mut [u8]) -> bool {
+        while !to.is_empty() && !self.broken {
+            match self.from.read(to) {
+                Ok(0) => return false,
+                Ok(n) => to = &mut to[n..],
+                Err(e) if e.kind() == ErrorKind::Interrupted => {}
+                Err(_) => self.broken = true,
+            }
+        }
+        !self.broken
+    }
+
+    /// Goes on to the values, which begin at `offset`.
+    pub fn values(&mut self, offset: u64) -> bool {
+        let left = offset.saturating_sub(self.from.done);
+        let done = std::io::copy(&mut (&mut self.from).take(left), &mut std::io::sink());
+        self.broken = self.broken || done.is_err();
+        !self.broken
+    }
+}
+
 impl<R: Read> Read for Counted<R> {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         let n = self.from.read(buf)?;
@@ -121,6 +155,24 @@ impl Header {
         path: &std::path::Path,
         report: &mut Report,
     ) -> Result<Header, Failure> {
+        let (mut h, body) = Header::open(name, path, report)?;
+        h.leave(body);
+        Ok(h)
+    }
+
+    /// Leaves the file where its reader stands.
+    pub fn leave(&mut self, mut body: Body) {
+        // (zlib unpacks 16 KiB at a time, and knows by then that a file is cut)
+        let whole = !body.broken && body.from.finish(1 << 14);
+        self.cut = !whole && compressed(&self.name);
+    }
+
+    /// Reads the header of the file `name` and its extensions, and gives what follows them.
+    pub fn open(
+        name: &str,
+        path: &std::path::Path,
+        report: &mut Report,
+    ) -> Result<(Header, Body), Failure> {
         let zipped = compressed(name);
         let kind = if zipped { "compressed file" } else { "file" };
         let file = match File::open(path) {
@@ -151,7 +203,7 @@ impl Header {
                 start == [0x1f, 0x8b]
             })
         };
-        let mut from: Box<dyn Read> = if unzip {
+        let mut from: Box<dyn Read + Send> = if unzip {
             Box::new(MultiGzDecoder::new(plain))
         } else {
             Box::new(plain)
@@ -225,14 +277,12 @@ impl Header {
             from,
             done: size as u64,
         };
-        // (zlib unpacks 16 KiB at a time, and knows by then that a file is cut)
-        let whole = h.extensions(&mut from, size as u64) && from.finish(1 << 14);
-        h.cut = !whole && zipped;
-        Ok(h)
+        let broken = !h.extensions(&mut from, size as u64);
+        Ok((h, Body { from, broken }))
     }
 
-    /// Passes over the extensions; `false`: the file ends inside them.
-    fn extensions(&self, from: &mut dyn Read, size: u64) -> bool {
+    /// Reads over the extensions; `false`: the file ends inside them.
+    fn extensions(&mut self, from: &mut dyn Read, size: u64) -> bool {
         let mut some = Vec::new();
         let mut at = size + 4;
         if at > self.offset {
@@ -259,8 +309,18 @@ impl Header {
                 return false;
             }
             at += n as u64;
+            match f.i32(4) {
+                30 if self.caret.is_none() => self.caret = Some(content),
+                32 => self.cifti = true,
+                _ => {}
+            }
         }
         true
+    }
+
+    /// How many voxels there are along the three axes: 1 along those the header does not have.
+    pub fn grid_dims(&self) -> [usize; 3] {
+        std::array::from_fn(|i| self.dims.get(i).map_or(1, |&d| d as usize))
     }
 
     /// Says what closing the file shows.
@@ -309,6 +369,8 @@ impl Header {
             offset: offset as u64,
             slope: f64::from(f.f32(112)),
             intercept: f64::from(f.f32(116)),
+            caret: None,
+            cifti: false,
             cut: false,
             pixdim: std::array::from_fn(|i| f.f32(76 + 4 * i)),
             sizes: std::array::from_fn(|i| f64::from(f.f32(80 + 4 * i))),
@@ -338,6 +400,8 @@ impl Header {
             offset: offset as u64,
             slope: f.f64(176),
             intercept: f.f64(184),
+            caret: None,
+            cifti: false,
             cut: false,
             pixdim: std::array::from_fn(|i| f.f64(104 + 8 * i) as f32),
             sizes: std::array::from_fn(|i| f.f64(112 + 8 * i)),
@@ -361,15 +425,12 @@ impl Header {
     /// The qform's rotation, its columns as long as the voxels, and its offsets; `None`: there is no
     /// quaternion.
     fn rotation(&self, report: &mut Report) -> Option<[[f32; 4]; 3]> {
-        let [mut b, mut c, mut d, x, y, z] = self.qform?;
+        let [b, c, d, x, y, z] = self.qform?;
         let square = b * b + c * c + d * d;
         let rest = 1.0 - square;
         let a = if rest >= 0.0 {
             rest.sqrt()
         } else if square <= 1.01 {
-            // (a little too long: made a rotation's again, observed)
-            let length = square.sqrt();
-            [b, c, d] = [b / length, c / length, d / length];
             0.0
         } else {
             report.warn(format!(
@@ -378,31 +439,37 @@ impl Header {
             ));
             return None;
         };
+        // (double precision, but for the square of the quaternion's length: Workbench's numbers bit for bit)
+        let two = 2.0 / f64::from(a * a + b * b + c * c + d * d);
+        let [a, b, c, d] = [a, b, c, d].map(f64::from);
         let sign = if self.pixdim[0] < 0.0 { -1.0 } else { 1.0 };
         let [_, i, j, k] = self.pixdim;
-        let row = |r: [f32; 3], at: f32| [r[0] * i, r[1] * j, r[2] * k * sign, at];
+        let row = |r: [f64; 3], at: f32| {
+            let r = r.map(|v| v as f32);
+            [r[0] * i, r[1] * j, r[2] * k * sign, at]
+        };
         Some([
             row(
                 [
-                    a * a + b * b - c * c - d * d,
-                    2.0 * b * c - 2.0 * a * d,
-                    2.0 * b * d + 2.0 * a * c,
+                    1.0 - two * (c * c + d * d),
+                    two * (b * c - a * d),
+                    two * (b * d + a * c),
                 ],
                 x,
             ),
             row(
                 [
-                    2.0 * b * c + 2.0 * a * d,
-                    a * a + c * c - b * b - d * d,
-                    2.0 * c * d - 2.0 * a * b,
+                    two * (b * c + a * d),
+                    1.0 - two * (b * b + d * d),
+                    two * (c * d - a * b),
                 ],
                 y,
             ),
             row(
                 [
-                    2.0 * b * d - 2.0 * a * c,
-                    2.0 * c * d + 2.0 * a * b,
-                    a * a + d * d - c * c - b * b,
+                    two * (b * d - a * c),
+                    two * (c * d + a * b),
+                    1.0 - two * (b * b + c * c),
                 ],
                 z,
             ),

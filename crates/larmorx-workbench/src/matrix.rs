@@ -18,29 +18,50 @@ pub fn product(a: &Matrix, b: &Matrix) -> Matrix {
     })
 }
 
-/// The inverse, by elimination with the largest of each column as the pivot (Gauss and Jordan). A
-/// singular matrix gives numbers that are none.
+/// The inverse, by elimination with the largest of each column as the pivot: downwards first, each row
+/// divided by its pivot, then upwards from the last one. In single precision this order gives Workbench's
+/// numbers bit for bit (`validation/investigations/workbench-cleanroom/places.py`).
+///
+/// A singular matrix has none. Workbench reduces the matrix with the identity beside it as eight columns:
+/// one without a pivot is passed over, and the next one's pivot takes the row (observed; numbers without a
+/// meaning, but always the same).
 pub fn inverse(m: &Matrix) -> Matrix {
-    let (mut a, mut b) = (*m, IDENTITY);
-    for c in 0..4 {
-        let mut p = c;
-        for r in c + 1..4 {
+    let mut a: [[f32; 8]; 4] = std::array::from_fn(|r| {
+        std::array::from_fn(|c| if c < 4 { m[r][c] } else { IDENTITY[r][c - 4] })
+    });
+    let clear = |a: &mut [[f32; 8]; 4], r: usize, pivot: &[f32; 8], c: usize| {
+        let f = a[r][c];
+        a[r].iter_mut().zip(pivot).for_each(|(x, y)| *x -= f * y);
+    };
+    // the column of each row's pivot
+    let mut pivots = [0; 4];
+    let mut row = 0;
+    for c in 0..8 {
+        if row == 4 {
+            break;
+        }
+        let mut p = row;
+        for r in row + 1..4 {
             if a[r][c].abs() > a[p][c].abs() {
                 p = r;
             }
         }
-        a.swap(c, p);
-        b.swap(c, p);
-        let d = a[c][c];
-        a[c].iter_mut().chain(&mut b[c]).for_each(|x| *x /= d);
-        let (row, other) = (a[c], b[c]);
-        for r in (0..4).filter(|&r| r != c) {
-            let f = a[r][c];
-            a[r].iter_mut().zip(row).for_each(|(x, y)| *x -= f * y);
-            b[r].iter_mut().zip(other).for_each(|(x, y)| *x -= f * y);
+        if a[p][c] == 0.0 {
+            continue;
         }
+        a.swap(row, p);
+        let d = a[row][c];
+        a[row].iter_mut().for_each(|x| *x /= d);
+        let pivot = a[row];
+        (row + 1..4).for_each(|r| clear(&mut a, r, &pivot, c));
+        pivots[row] = c;
+        row += 1;
     }
-    b
+    for low in (1..row).rev() {
+        let pivot = a[low];
+        (0..low).for_each(|r| clear(&mut a, r, &pivot, pivots[low]));
+    }
+    a.map(|r| [r[4], r[5], r[6], r[7]])
 }
 
 /// Three rows as a matrix whose fourth is 0 0 0 1.
@@ -74,6 +95,16 @@ mod tests {
             }
         }
         assert!(handedness(&m) > 0.0);
-        assert!(!inverse(&of_rows([[0.0; 4]; 3]))[0][0].is_finite());
+        // (what the official program makes of one without a third axis)
+        let flat = of_rows([[-2.0, 0.0, 0.0, 16.0], [0.0, 2.0, 0.0, 0.0], [0.0; 4]]);
+        assert_eq!(
+            inverse(&flat),
+            [
+                [-0.5, 0.0, 0.0, 8.0],
+                [0.0, 0.5, 0.0, 0.0],
+                [0.0, 0.0, 0.0, 1.0],
+                [0.0, 0.0, 1.0, 0.0]
+            ]
+        );
     }
 }

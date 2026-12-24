@@ -57,6 +57,42 @@ impl Neighbours {
         }
     }
 
+    /// How many pairs of a vertex and a neighbour there are.
+    pub fn count(&self) -> usize {
+        self.vertices.len()
+    }
+
+    /// The same in Workbench's order (observed: it decides where no length is known): first the neighbours
+    /// with lower numbers, then the others as the triangles' edges name them.
+    pub fn as_named(&self, triangles: &[[i32; 3]]) -> Neighbours {
+        let mut out = self.clone();
+        let mut next: Vec<u32> = (0..self.start.len() - 1)
+            .map(|v| self.start[v] + self.of(v).partition_point(|&w| (w as usize) < v) as u32)
+            .collect();
+        let first = next.clone();
+        for t in triangles {
+            for k in 0..3 {
+                let (a, b) = (t[k] as u32, t[(k + 1) % 3] as u32);
+                let (v, w) = (a.min(b) as usize, a.max(b));
+                let named = &mut out.vertices[first[v] as usize..=next[v] as usize];
+                if let Some((here, before)) = named.split_last_mut()
+                    && !before.contains(&w)
+                {
+                    *here = w;
+                    next[v] += 1;
+                }
+            }
+        }
+        out
+    }
+
+    /// The place of the pair of `v` and its neighbour `w` among all pairs.
+    pub fn place(&self, v: u32, w: u32) -> usize {
+        let mine = self.of(v as usize);
+        let i = mine.iter().position(|&n| n == w);
+        self.start[v as usize] as usize + i.expect("a neighbour")
+    }
+
     /// The neighbours of a vertex.
     pub fn of(&self, v: usize) -> &[u32] {
         &self.vertices[self.start[v] as usize..self.start[v + 1] as usize]

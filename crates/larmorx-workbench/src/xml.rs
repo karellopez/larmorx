@@ -163,6 +163,7 @@ pub struct Reader<'a> {
     place: Place,
     /// The element just begun was an empty one.
     ends: bool,
+    began: usize,
 }
 
 impl<'a> Reader<'a> {
@@ -174,11 +175,27 @@ impl<'a> Reader<'a> {
             open: Vec::new(),
             place: Place::Before,
             ends: false,
+            began: 0,
         }
     }
 
     fn rest(&self) -> &'a str {
         &self.text[self.at..]
+    }
+
+    /// How far it is: behind the part it gave last.
+    pub fn at(&self) -> usize {
+        self.at
+    }
+
+    /// Where the element begins whose start it gave last.
+    pub fn began(&self) -> usize {
+        self.began
+    }
+
+    /// The document from `from` to where it is.
+    pub fn since(&self, from: usize) -> &'a str {
+        &self.text[from..self.at]
     }
 
     /// The next part. After [`Event::Done`] only it comes.
@@ -307,6 +324,7 @@ impl<'a> Reader<'a> {
 
     /// An element's start tag; `rest` from its `<` on.
     fn start(&mut self, rest: &'a str) -> Result<Event<'a>, XmlError> {
+        self.began = self.at;
         let Some(n) = name(&rest[1..]) else {
             return if rest.len() == 1 {
                 Err(XmlError::Ended)

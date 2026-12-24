@@ -630,6 +630,20 @@ def read(
     return got
 
 
+def differences(a: dict[str, str], b: dict[str, str], corrected: bool = False) -> list[str]:
+    """What of FreeSurfer's run ``a`` and larmorx's ``b`` differs (``read``'s parts). A crash loses what the C
+    library had not written yet: what there is must begin larmorx's output. ``corrected``: larmorx's default,
+    without the byte after an error's text (FS-01)."""
+    a, b = dict(a), dict(b)
+    if a["status"] in ("134", "139"):
+        told = a["output"][: a["output"].rfind("\n") + 1]
+        if b["output"].startswith(told):
+            b["output"] = a["output"]
+    if corrected:
+        a["errors"] = a["errors"].replace("\0", "")
+    return [k for k in sorted(a.keys() | b.keys()) if a.get(k) != b.get(k)]
+
+
 def case(name: str, root: Path, candidate: str, threads: int, show: int) -> tuple[bool, str]:
     """One case: whether the two programs agree, and what is printed."""
     env, argv = arguments(name)
@@ -654,11 +668,7 @@ def case(name: str, root: Path, candidate: str, threads: int, show: int) -> tupl
             )
         got[who] = read(d, p, given, argv[-1])
     a, b = got["fs"], got["candidate"]
-    if a["status"] in ("134", "139"):
-        # a crash loses what the C library had not written yet: what there is must begin the candidate's
-        told = a["output"][: a["output"].rfind("\n") + 1]
-        b["output"] = a["output"] if b["output"].startswith(told) else b["output"]
-    off = [k for k in sorted(a.keys() | b.keys()) if a.get(k) != b.get(k)]
+    off = differences(a, b, corrected="fix" in shlex.split(candidate))
     text = [
         f"{name}: status {a['status']}, {'same' if not off else 'DIFFERENT: ' + ', '.join(off)}"
     ]

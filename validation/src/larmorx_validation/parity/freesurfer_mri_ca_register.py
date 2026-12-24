@@ -16,7 +16,10 @@ The cases:
     ``mri_ca_label`` on both morphs (§6.3); and the rule over the six heads together. A trial is 42
     registrations and 42 labellings of several minutes each: it is made beforehand
     (``validation/investigations/freesurfer-cleanroom-careg/tools/trial_chain.sh``, the runs tagged
-    :data:`TRIAL`) and judged here;
+    :data:`TRIAL`) and judged here. Since trial r44 larmorx's own ``mri_ca_label`` makes the candidate's
+    labels, in seconds instead of half an hour (it gives FreeSurfer's labels voxel for voxel:
+    ``docs/validation/freesurfer-mri-ca-label-clean-room.md``), but for two runs chosen before the trial that
+    FreeSurfer's program labels; ``trial-labels`` compares the two programs there;
 ``program``
     recon-all's call on one head through larmorx itself: the trial's morph, so the trial speaks for
     the program installed;
@@ -68,7 +71,7 @@ INVESTIGATIONS = Path(__file__).resolve().parents[3] / "investigations"
 RESULTS = INVESTIGATIONS / "freesurfer-cleanroom-careg" / "results"
 
 #: The trial judged: the tag of its runs, and the last commit that changed what the program computes.
-TRIAL, TRIAL_COMMIT = "r40", "f3ba1291e"
+TRIAL, TRIAL_COMMIT = "r44", "78790a93c"
 SMOKE_HEAD = "ds000005-sub-01"
 
 #: The ``path`` cases on one head: the tag of FreeSurfer's run (``compare.py experiment``), the options before
@@ -190,7 +193,39 @@ def judged(head: str) -> dict | None:
     }
 
 
+def run_labels(case: Case, checks: CheckList) -> None:
+    """Which program labelled the trial's runs, and larmorx's labels where FreeSurfer's program did."""
+    from larmorx_validation.parity import freesurfer_mri_ca_label as labels
+
+    tool = _compare()
+    again = labels._module("again", "freesurfer-cleanroom-calabel", "again.py")
+    ours = re.compile(rf"/cand-{TRIAL}(-p\d)?$")
+    controls = [(run, name) for run, name in again.kept(f"cand-{TRIAL}") if ours.search(name)]
+    if not controls:
+        raise Outcome(SKIPPED, f"the runs of trial {TRIAL} are not here")
+    runs = len(tool.TRIAL_HEADS) * len(tool.REALISATIONS)
+    names = ", ".join(
+        name.replace(f"cand-{TRIAL}", "").replace("/-", " ").rstrip("/") for _, name in controls
+    )
+    checks(f"runs of the trial labelled by FreeSurfer's mri_ca_label (of {runs}; the others by larmorx's)", True,
+           metric="runs", value=float(len(controls)), threshold="reported", detail=names)  # fmt: skip
+
+    def label(argv: list[str], folder: Path) -> tuple[int, str]:
+        code, out, err = labels.larmorx(argv, folder)
+        return code, out + err
+
+    for run, name in controls:
+        text = again.apart(run, work() / "labels" / name.replace("/", "-"), label)
+        checks(
+            f"{name}: larmorx's labels are FreeSurfer's, every voxel, number and line",
+            not text,
+            detail=text,
+        )
+
+
 def run_trial(case: Case, checks: CheckList) -> None:
+    if case.payload == "labels":
+        return run_labels(case, checks)
     tool = _compare()
     heads = [case.payload] if case.payload else list(tool.TRIAL_HEADS)
     results = {h: judged(h) for h in heads}
@@ -460,6 +495,7 @@ def cases(tier: str) -> list[Case]:
     for head in tool.TRIAL_HEADS:
         add(f"trial-{head}", "trial", "recon-all's call on seven inputs, the labels made from its morphs", head, False)  # fmt: skip
     add("trial-whole", "trial", "the rule over the six heads (specs/freesurfer-mri-ca-register.md §6.3)", None, False)  # fmt: skip
+    add("trial-labels", "trial", "the labels of the trial's runs: which program made them, and the two compared", "labels", False)  # fmt: skip
     add(f"program-{SMOKE_HEAD}", "program", "recon-all's call through larmorx: the trial's morph", SMOKE_HEAD, False)  # fmt: skip
     for head in tool.TRIAL_HEADS:
         add(f"steps-{head}", "steps", "one step per registration, recon-all's other settings", head, head == SMOKE_HEAD)  # fmt: skip

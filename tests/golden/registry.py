@@ -10758,6 +10758,88 @@ def _(ctx: Context) -> dict[str, Any]:
     return out
 
 
+def _emr_atlas(kind: int) -> bytes:
+    """The atlas of ``_emr_files`` with two numbers a class: two images' (``kind`` 0), or T1 and PD (2)."""
+    out = struct.pack(">3f8i", 5, 2, 4, 16, 16, 16, 8, 8, 8, 2, 1)
+    for x, y, z in np.ndindex(8, 8, 8):
+        out += struct.pack(">2i", len(_EMR_MEANS), 60 + (x * 5 + y * 3 + z) % 17)
+        for label, mean in _EMR_MEANS.items():
+            by = (x + 2 * y + 3 * z) % 5
+            if kind == 2:
+                values = (2600 - 17 * mean + 9 * by, 900 + mean + 5 * by, 8000, 500, 3600)
+            else:
+                values = (mean + by, 130 - mean + by, 40 + (x + y * z) % 7, 3, 35)
+            out += struct.pack(">i5f", label, *values)
+    grid = np.stack(np.indices((16, 16, 16)), axis=-1) * 2
+    for i, label in enumerate(_emr_label(grid).ravel()):
+        out += struct.pack(">2iif", 1, 20 + i % 11, label, 1.0)
+    out += struct.pack(">5i", 0xAB2C, 2, 1, kind, 3)
+    out += struct.pack(">12f", -1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0)
+    return out + struct.pack(">3i3f", 32, 32, 32, 1, 1, 1)
+
+
+@case("cli.freesurfer.mri_em_register.options", covers=("cli:freesurfer mri_em_register",))
+def _(ctx: Context) -> dict[str, Any]:
+    """The options recon-all does not use: another criterion with the input moved and every extra file; the
+    atlas changed by hand, a MINC transform; two inputs; an atlas of T1 and PD brought to a FLASH image; the
+    ex vivo criterion with a T2 mask; the snapshots and their TIFF views."""
+    _emr_files(ctx.dir)
+    (ctx.dir / "two.gca").write_bytes(_emr_atlas(0))
+    (ctx.dir / "tissue.gca").write_bytes(_emr_atlas(2))
+    (ctx.dir / "flash.mgh").write_bytes(
+        (ctx.dir / "head.mgh").read_bytes() + struct.pack(">4f", 18, 0.5, 4, 0)
+    )
+    x, y, z = np.indices((32, 32, 32))
+    label = _emr_label(np.stack([x + 2, y - 1, z + 1], axis=-1))
+    _car_mgh(ctx.dir / "seg.mgh", label.astype(np.uint8))
+    t2 = np.where(label == 0, 5 + 180 * ((x * 5 + y * 3 + z) % 17 == 0), 130)
+    _car_mgh(ctx.dir / "t2.mgh", t2.astype(np.uint8))
+    (ctx.dir / "r.txt").write_text("# label, intensity\n2 112\n3 60\n24 40\n")
+    small = ["-steps", "2", "-nscales", "2", "-spacing", "4"]
+    moved = ["-d", "1", "0.5", "-1", "-r", "3", "0", "-2"]
+    files = ["-fsamples", "f.mgh", "-samples", "s.mgh", "-nsamples", "ns.mgh", "-norm", "n.mgh", "-write_mean", "m.mgh"]  # fmt: skip
+    changed = ["-baby", "-renorm", "r.txt", "-example", "head.mgh", "seg.mgh", "-lh", "-insert", "77", "140", "16", "16", "16", "1"]  # fmt: skip
+    saved_dir, saved_env = os.getcwd(), dict(os.environ)
+    os.environ.pop("OMP_NUM_THREADS", None)
+    os.environ["IMAGE_SIZE"] = "48"
+    os.chdir(ctx.dir)
+    folders = {str(ctx.dir), os.getcwd()}
+    given = {f.name for f in ctx.dir.iterdir()}
+    out: dict[str, Any] = {}
+    try:
+        for name, argv in (
+            ("files", ["-robust", "-vent_spacing", "3", *moved, *files, *small, "head.mgh", "atlas.gca", "files.lta"]),
+            ("atlas", [*changed, "-debug_voxel", "3", "4", "3", *small, "head.mgh", "atlas.gca", "atlas.xfm"]),
+            ("two", ["-rigid", "-clamp", "9", *small, "head.mgh", "mask.mgh", "two.gca", "two.lta"]),
+            ("variance", ["-var", *small, "head.mgh", "atlas.gca", "variance.lta"]),
+            ("tissue", [*small, "flash.mgh", "tissue.gca", "tissue.lta"]),
+            ("exvivo", ["-exvivo", "-amask", "seg.mgh", "t2.mgh", "100", *small, "head.mgh", "atlas.gca", "exvivo.lta"]),
+            ("snapshots", ["-w", "1", "-steps", "2", "-nscales", "1", "-spacing", "4", "head.mgh", "atlas.gca", "shots.lta"]),
+        ):  # fmt: skip
+            code, *streams = _core.cli_main(["larmorx", "--n-threads", "2", "freesurfer", "mri_em_register", *argv], [], None)  # fmt: skip
+            texts = (_car_text(t, *folders) for t in streams)
+            out.update(_status_outputs(name, (code, *texts)))
+    finally:
+        os.chdir(saved_dir)
+        os.environ.clear()
+        os.environ.update(saved_env)
+    snapshots = hashlib.sha256()
+    for f in sorted(ctx.dir.iterdir()):
+        if f.name in given:
+            continue
+        data = f.read_bytes()
+        if f.suffix == ".mgz":
+            data = gzip.decompress(data)
+        elif f.suffix in (".lta", ".xfm"):
+            data = b"\n".join(s for s in data.split(b"\n") if b"reated by" not in s)
+        if "shots" in f.name:  # (some fifty files: one sum)
+            snapshots.update(f.name.encode() + b"\0" + data)
+        else:
+            out[f.name] = hashlib.sha256(data).hexdigest()
+    out["snapshots"] = snapshots.hexdigest()
+    return out
+
+
 @case("py.freesurfer.mri_em_register", covers=("lx.freesurfer.mri_em_register",))
 def _(ctx: Context) -> dict[str, Any]:
     """``lx.freesurfer.mri_em_register`` of a head of real numbers and its mask in memory, on three

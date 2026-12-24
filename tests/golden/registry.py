@@ -11213,7 +11213,7 @@ def _(ctx: Context) -> dict[str, Any]:
     head, _ = _cal_files(ctx.dir)
     # the affine: the head's voxels to the atlas's, moved by whole voxels
     lta = "type = 0\nnxforms = 1\nmean = 0 0 0\nsigma = 1\n1 4 4\n1 0 0 1\n0 1 0 -1\n0 0 1 0\n0 0 0 1\n"
-    (ctx.dir / "head.lta").write_text(lta)
+    (ctx.dir / "head.lta").write_bytes(lta.encode())
     # the atlas with the hypointensities by their side and a caudate (its classes by their place, x first)
     atlas = bytearray((ctx.dir / "atlas.gca").read_bytes())
     o = 44
@@ -11241,7 +11241,7 @@ def _(ctx: Context) -> dict[str, Any]:
         for name, middle in ((2, 104), (3, 60), (42, 63)):
             hill = np.maximum(0, 400 - (bins - middle - 3 * k) ** 2)
             rows += [f"label = {name}", " ".join(map(str, hill))]
-    (ctx.dir / "label_scales.dat").write_text("\n".join(rows) + "\n")
+    (ctx.dir / "label_scales.dat").write_bytes(("\n".join(rows) + "\n").encode())
     # a brain stem, the fourth ventricle behind it with a canal through it, the third above
     stem = np.where((x - 16) ** 2 + (y - 18) ** 2 // 4 + (z - 14) ** 2 < 26, 16, 0)
     stem = np.where((x - 16) ** 2 + (y - 23) ** 2 + (z - 9) ** 2 < 14, 15, stem)

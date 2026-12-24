@@ -8,6 +8,7 @@
 pub mod arithmetic;
 pub mod components;
 pub mod confounds;
+pub mod fronts;
 pub mod gaussian;
 pub mod grids;
 pub mod intensity;

@@ -32,6 +32,7 @@ pub mod components;
 pub mod discrete_gaussian;
 pub mod distance;
 mod error;
+pub mod fast_marching;
 pub mod gaussian;
 pub mod grid;
 pub mod intensity;

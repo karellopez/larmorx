@@ -43,7 +43,7 @@ fn read_again(image: &AntsImage<f32>, data: Vec<f32>) -> AntsImage<f32> {
 
 /// Images an operation compares voxel by voxel: ANTs reads the others at the first one's indices,
 /// so another size is a shifted reading or one outside the image (ANTS-07): an error in both modes.
-fn same_size(
+pub(super) fn same_size(
     ctx: &mut Context<'_>,
     name: &str,
     size: &[usize],

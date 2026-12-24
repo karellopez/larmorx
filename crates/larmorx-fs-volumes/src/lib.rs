@@ -27,6 +27,7 @@
 //! | `mri_pretess` | `specs/mri_pretess.md` | [`mri_pretess`] |
 //! | `mri_segment` | `specs/mri_segment.md` | [`mri_segment`] |
 //! | `mri_segstats` | `specs/mri_segstats.md` | [`mri_segstats`] |
+//! | `mri_vol2vol` | `specs/mri_vol2vol.md` | [`mri_vol2vol`] |
 //! | `mris_calc` | `specs/mris_calc.md` | [`mris_calc`] |
 #![forbid(unsafe_code)]
 
@@ -59,6 +60,7 @@ pub mod mri_normalize;
 pub mod mri_pretess;
 pub mod mri_segment;
 pub mod mri_segstats;
+pub mod mri_vol2vol;
 pub mod mris_calc;
 pub mod regrid;
 pub mod segmentation;
@@ -102,6 +104,7 @@ pub const PROGRAMS: &[(&str, Body)] = &[
     ("mri_pretess", mri_pretess::program),
     ("mri_segment", mri_segment::program),
     ("mri_segstats", mri_segstats::program),
+    ("mri_vol2vol", mri_vol2vol::program),
     ("mris_calc", mris_calc::program),
 ];
 

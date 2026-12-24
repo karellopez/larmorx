@@ -18,7 +18,7 @@ run it. Its replica belongs to a package of its own, `larmorx-freesurfer`, which
 With `upstream_defects="reproduce"` it gives FreeSurfer's exit status, output, messages and files on every case compared
 ([the record](../validation/freesurfer-binarize.md)). By default it differs only where a defect below is corrected.
 
-Every option is there; `--surf` does not write icosahedron (`.ico`, `.tri`) files yet (a line says so). `--fix-vol-topo` counts the surface's parts 64 voxels at
+Every option is there; `--surf` writes FreeSurfer's own surfaces, `.asc`, `.geo`, `.tri` and `.ico`, `.vtk` and `.stl` (not GIFTI yet: a line says so). `--fix-vol-topo` counts the surface's parts 64 voxels at
 a time where FreeSurfer makes a surface at each of its steps. **Speed.** recon-all's call takes some fifteen times less of the processor's time
 than FreeSurfer's, reading and writing included. **Formats.** `.mgz`, `.mgh` and NIfTI files, ANALYZE pairs, COR folders, bshort and bfloat slices ([the
 comparison](../validation/freesurfer-formats.md)).

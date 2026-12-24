@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The programs that write volumes and transforms on small files made here. The whole comparison with FreeSurfer's programs is the parity suites'
 //! (`freesurfer-lta-convert`, `freesurfer-add-xform`, `freesurfer-make-uchar`, `freesurfer-mask`,
-//! `freesurfer-pretess`, `freesurfer-edit-wm`, `freesurfer-calc`, `freesurfer-binarize`, `freesurfer-ants-n4`, `freesurfer-ants-denoise`); these are their rules in short, for every
+//! `freesurfer-pretess`, `freesurfer-edit-wm`, `freesurfer-calc`, `freesurfer-binarize`, `freesurfer-ants-n4`, `freesurfer-ants-denoise`,
+//! `freesurfer-vol2vol`, `freesurfer-rare-formats`); these are their rules in short, for every
 //! platform.
 
 use std::io::Write;
@@ -114,7 +115,10 @@ impl Folder {
         let (out, err) = (Sink::default(), Sink::default());
         let streams = (Box::new(out.clone()), Box::new(err.clone()));
         let threads = threads.to_string();
-        let variables = [("FSLOUTPUTTYPE", "NIFTI_GZ"), ("OMP_NUM_THREADS", &threads)];
+        let mut variables = vec![("FSLOUTPUTTYPE", "NIFTI_GZ"), ("OMP_NUM_THREADS", &threads)];
+        if program == "mri_vol2vol" {
+            variables.extend([("FREESURFER_HOME", "."), ("SUBJECTS_DIR", ".")]);
+        }
         let env = Environment::from_pairs(variables);
         let status = larmorx_fs_volumes::run(program, &args, env, mode, streams.0, streams.1);
         let text = |s: Sink| String::from_utf8_lossy(&s.0.lock().unwrap()).replace('\0', "");
@@ -1155,4 +1159,99 @@ fn hemispheres_that_touch_themselves() {
     let (status, _, err) = f.run("mri_fill", line, Fix);
     assert!(status == 0 && err.contains("FS-1297"), "{err}");
     assert_eq!(corner(&f.voxels("o.mgh", 32_768)), 4);
+}
+
+#[test]
+fn a_volume_on_another_grid() {
+    let f = Folder::new();
+    let size = [18, 7, 6];
+    let count = size.iter().product::<usize>();
+    f.volume("a.mgh", size, |[x, y, z]| (10 * x + 3 * y + z + 1) as u8);
+    let onto = |line: &str, threads: usize, mode| {
+        let line = format!("--mov @a.mgh {line} --o @x.mgh");
+        let (status, out, err) = f.run_on(threads, "mri_vol2vol", &line, mode);
+        assert_eq!(status, 0, "{line}: {out}{err}");
+        f.read("x.mgh")
+    };
+    let itself = "--targ @a.mgh --regheader --precision uchar";
+    let voxels = f.voxels("a.mgh", count);
+    let same = [
+        "--nearest",
+        "",
+        "--cubic",
+        "--fill-average --fill-upsample 1",
+        "--inv",
+    ];
+    for how in same {
+        for threads in [1, 3] {
+            let x = onto(&format!("{itself} {how}"), threads, Fix);
+            assert_eq!(x[284..284 + count], voxels, "{how}");
+        }
+    }
+    // (tkregister's first axis runs against the columns)
+    let at = |x: &[u8], [i, j, k]: [usize; 3]| x[284 + (k * 7 + j) * 18 + i];
+    let x = onto(&format!("{itself} --nearest --trans 2 0 0"), 1, Reproduce);
+    assert_eq!([0, 1, 2, 17].map(|i| at(&x, [i, 4, 3])), [0, 0, 16, 166]);
+    let x = onto(&format!("{itself} --trans -0.5 0 0"), 1, Reproduce);
+    assert_eq!([0, 5, 16].map(|i| at(&x, [i, 0, 0])), [6, 56, 166]);
+    // the header alone: the voxels stay, the place moves
+    let x = onto(
+        "--targ @a.mgh --regheader --trans 2 0 0 --no-resample",
+        1,
+        Fix,
+    );
+    assert_eq!(x[284..284 + count], voxels);
+    let centre = |x: &[u8]| f32::from_be_bytes([x[78], x[79], x[80], x[81]]);
+    assert_eq!(centre(&x).abs(), 2.0);
+    // the box of the voxels above 0, which FreeSurfer cuts one voxel larger (FS-1181)
+    let within = |[x, y, z]: [usize; 3]| (2..5).contains(&x) && (1..3).contains(&y) && z == 2;
+    f.volume("a.mgh", size, |p| if within(p) { 9 } else { 0 });
+    let columns = |x: &[u8]| [7, 11, 15].map(|k| x[k]);
+    f.text("s.lta", "");
+    let line = "--crop 1 --downsample 1 1 1";
+    assert_eq!(columns(&onto(line, 1, Fix)), [3, 2, 1]);
+    assert_eq!(columns(&onto(line, 1, Reproduce)), [4, 3, 2]);
+    // what cannot be done
+    let run = |line: &str, mode| f.run("mri_vol2vol", line, mode);
+    let (status, out, _) = run("--mov @a.mgh --regheader --o @x.mgh", Fix);
+    assert_eq!(status, 1);
+    assert!(
+        out.ends_with("ERROR: No target volume supplied.\n"),
+        "{out}"
+    );
+    let (status, _, err) = run("--mov @a.mgh --foo", Fix);
+    assert_eq!((status, &err[..]), (255, "ERROR: Option --foo unknown\n"));
+    let alone = "--mov @a.mgh --crop 1 --disp @x.mgh";
+    assert_eq!(run(alone, Reproduce).0, 139);
+    assert_eq!(run(alone, Fix).0, 1);
+}
+
+#[test]
+fn a_volume_in_the_rare_formats() {
+    let f = Folder::new();
+    let size = [7, 6, 4];
+    let count = size.iter().product::<usize>();
+    f.volume("a.mgh", size, |[x, y, z]| (x * 31 + y * 7 + z * 3) as u8);
+    let voxels = f.voxels("a.mgh", count);
+    let convert = |line: &str| {
+        let (status, out, err) = f.run("mri_convert", line, Fix);
+        assert_eq!(status, 0, "{line}: {out}{err}");
+    };
+    for (made, more) in [("m.gii", ""), ("m.mnc", ""), ("m.gdf", "-gis @m")] {
+        convert(&format!("@a.mgh @{made} {more}"));
+        convert(&format!("@{made} @x.mgh -odt uchar --no_scale 1"));
+        assert_eq!(f.voxels("x.mgh", count), voxels, "{made}");
+    }
+    let nrrd = "NRRD0004\ntype: uint8\ndimension: 3\nspace: left-posterior-superior\n\
+                sizes: 7 6 4\nspace directions: (1,0,0) (0,1,0) (0,0,1)\n\
+                space origin: (0,0,0)\nencoding: raw\n\n";
+    std::fs::write(f.path("m.nrrd"), [nrrd.as_bytes(), &voxels].concat()).unwrap();
+    convert("@m.nrrd @x.mgh -odt uchar --no_scale 1");
+    assert_eq!(f.voxels("x.mgh", count), voxels);
+    // a surface as text: the corners' count first in a list of triangles
+    let line = "--noverbose --i @a.mgh --min 100 --surf @s.tri";
+    assert_eq!(f.run("mri_binarize", line, Fix).0, 0);
+    let text = String::from_utf8(f.read("s.tri")).unwrap();
+    let corners: usize = text.lines().next().unwrap().trim().parse().unwrap();
+    assert!(corners > 20 && text.lines().count() > corners);
 }

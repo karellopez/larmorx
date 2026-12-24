@@ -50,19 +50,23 @@ folders. The inputs were:
 | `mris_calc` (`mris_calc/`; its help) | `specs/mris_calc.md` | 8 |
 | `mri_segstats` (`mri_segstats/`; its help), but `--annot`, `--slabel` and the brain's volumes without the subject's cache | `specs/mri_segstats.md`; for its library functions `specs/freesurfer-volume.md` §37, §39, §41, §48, §50, §56 | 9 |
 | `mri_concat` (`mri_concat/`; its usage and help) | `specs/mri_concat.md`; for its library functions `specs/freesurfer-filter.md` §17, `specs/freesurfer-volume.md` §38, §39 | 9 |
-| `mri_normalize` (`mri_normalize/`; its help), but `-surface` and `-interior` | `specs/mri_normalize.md`; for its passes `specs/freesurfer-filter.md` §2 to §5, §9, §24, §26, §28, §30, `specs/freesurfer-volume.md` §18, §28, §52, and `larmorx_core::cubic_spline` | 10 |
+| `mri_normalize` (`mri_normalize/`; its help) | `specs/mri_normalize.md`; for its passes `specs/freesurfer-filter.md` §2 to §5, §9, §24, §26, §28, §30, `specs/freesurfer-volume.md` §18, §28, §52, and `larmorx_core::cubic_spline`; the way inwards from a T2-weighted edge from runs of FreeSurfer's program | 10, 13 |
+| the inside of a surface and the distance from it (`interior.rs`), a surface moved by a transform (`surface_move.rs`) | `specs/freesurfer-surfio.md`, `specs/mri_normalize.md` §2.4, §2.7, with larmorx-fs-surf | 13 |
 | `mri_segment` (`mri_segment/`; its help) | `specs/mri_segment.md`; for its library functions `specs/freesurfer-volume.md` §44, §48, §50, §52, §59 | 10 |
 | `mri_fill` (`mri_fill/`; its help), but `-topofix` and `-atlas`'s ventricles | `specs/mri_fill.md`; for its library functions `specs/freesurfer-volume.md` §25, §50, §59, `specs/freesurfer-filter.md` §1; the pons' outline, the voxels that join a side to itself and the turn between the sides from runs of FreeSurfer's program on volumes made for them (`validation/investigations/freesurfer-cleanroom-volumes/planes.py`) | 11, 12 |
 | `mri_cc` (`mri_cc/`; its help), but the volumes its diagnostic variables write | `specs/mri_cc.md`; for its library functions `specs/freesurfer-volume.md` §25, §48, §50, `specs/freesurfer-filter.md` §22 | 11 |
-| `mri_convert` (`mri_convert/`; its help), but DICOM, Siemens', GE's, MINC, GIFTI, AFNI, NRRD and GDF volumes, `--roi`, `--first-dicom` and a morph made coarser (`--downsample2`) | `specs/mri_convert.md`; for its library functions `specs/freesurfer-volume.md` §9, §15, §18, §25, §29, §31, §39, §41, §49, §50, §63, `specs/freesurfer-filter.md` §9, §10, §12, §17, `specs/freesurfer-io.md` | 12 |
-| a volume resampled onto a grid or through an array of transforms, sixteen voxels at a time (`regrid.rs`) | `specs/freesurfer-volume.md` §9, §15, §31; the loops larmorx's own, on `larmorx_core::wide` | 12 |
+| `mri_convert` (`mri_convert/`; its help), but DICOM, Siemens' and GE's volumes and `--first-dicom` | `specs/mri_convert.md`; for its library functions `specs/freesurfer-volume.md` §9, §15, §18, §25, §29, §31, §39, §41, §49, §50, §63, `specs/freesurfer-filter.md` §9, §10, §12, §17, `specs/freesurfer-io.md` | 12 |
+| the formats that larmorx's FreeSurfer library does not read (`formats/`): GIFTI, MINC 1, AFNI, NRRD and GDF volumes, GE's ROI series | `specs/freesurfer-io.md` §83, §107, §118, §126, §128, §130, §164; `larmorx-io`'s NetCDF and GIFTI readers and writers | 13 |
+| surfaces as text and STL (`surface_text.rs`) | `specs/freesurfer-surfio.md` | 13 |
+| `mri_vol2vol` (`mri_vol2vol/`; its usage and help) | `specs/mri_vol2vol.md`; for its library functions `specs/freesurfer-volume.md` §41, §55, §59, §63, `specs/freesurfer-io.md` §46, §157 | 13 |
+| a volume resampled onto a grid, through an array of transforms or at any points, sixteen voxels at a time (`regrid.rs`) | `specs/freesurfer-volume.md` §9, §15, §18, §27, §31, §41; the loops larmorx's own, on `larmorx_core::wide` | 12, 13 |
 | a volume resampled through a morph for `mri_mask` (`mri_mask/moved.rs`), a morph's report (`mri_info/`) | `specs/mri_mask.md`, `specs/mri_info.md` §3.6, `specs/freesurfer-io.md` §150 to §158, with larmorx-fs-core's morphs | 11 |
 | the surface of a set of voxels: its corners, edges and faces counted, its triangles (`tessellation.rs`) | `specs/mri_binarize.md` §4, §5 | 11 |
 | an atlas' labels (`atlas.rs`), with larmorx-fs-atlas | `specs/mri_segstats.md` §3.6, `specs/mri_normalize.md` §2.6 | 11 |
 | work on each voxel's frames in blocks (`series.rs`) | larmorx's own | 9 |
 | a segmentation's labels as small codes, FreeSurfer's order of a volume's voxels (`segmentation.rs`) | larmorx's own | 9 |
 | a surface file's vertices, faces and edges (`surface.rs`) | `specs/freesurfer-surfio.md` §60, §73 to §75, §85, §86, §92 (at 36b186863) | 9 |
-| sets of voxels, a bit each (`bits.rs`) | larmorx's own | 7, 8, 10 |
+| sets of voxels, a bit each (`bits.rs`), and the fill of `mri_fill` on them (`mri_fill/flood.rs`) | larmorx's own | 7, 8, 10, 13 |
 | the parser's numbers and lists (`argparse.rs`) | `specs/freesurfer-argparse.md` §2, §3 | 7 |
 
 The commands (`crates/larmorx-cli/src/freesurfer.rs`), their binding (`crates/larmorx-py/src/freesurfer.rs`) and the

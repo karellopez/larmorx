@@ -211,7 +211,7 @@ LINES |= {
         (f"{e}--gcam0 {m} {s} {g} {d} {v} 1 x.mgz" for e in ("", "MY_MORPHS_DO_NOT_CONFORM_DEAL_WITH_IT=1 ") for m, s, g, d, v in GCAM), "MY_MORPHS_DO_NOT_CONFORM_DEAL_WITH_IT=1 --gcam a.mgz t.lta 0 t.lta 0 0 x.mgz",
         )),
     "warp": ("SPM's warp", lines(
-        (f"--spm-warp {m} {l} {w} {i} x.mgz" for m, l in (("a.mgz", "0"), ("a.mgz", "t.lta"), ("t.mgz", "t.lta"), ("four.mgz", "0"), ("a.mgz", "missing.lta"), ("missing.mgz", "0")) for w in ("four.mgz", "a.mgz", "missing.mgz") for i in ("0", "1", "2", "x")), "--spm-warp a.mgz 0 four.mgz 1 no/x.mgz",
+        (f"--spm-warp {m} {t} {w} {i} x.mgz" for m, t in (("a.mgz", "0"), ("a.mgz", "t.lta"), ("t.mgz", "t.lta"), ("four.mgz", "0"), ("a.mgz", "missing.lta"), ("missing.mgz", "0")) for w in ("four.mgz", "a.mgz", "missing.mgz") for i in ("0", "1", "2", "x")), "--spm-warp a.mgz 0 four.mgz 1 no/x.mgz",
         )),
     "points": ("one point through a transform", lines(
         (f"--{o} 1 2.5 -3 {a} {t} {b} nofile" for o in ("map-point", "map-point-inv-lta") for t in ("t.lta", "v.lta") for a in range(5) for b in range(5)), (f"--map-point 1 2 3 {a} {t} {b} p.txt" for t in ("nosrc.lta", "nodst.lta", "sing.lta", "r.dat", "t.fsl", "t.xfm", "missing.lta", "bad.lta", "g-two.lta", "identity.nofile") for a, b in ((1, 1), (2, 2), (3, 3), (2, 3))), (f"--map-point {v} 1 1 1 t.lta 1 nofile" for v in NUMBERS), "--map-point 1 2 3 x t.lta 1 nofile", "--map-point 1 2 3 1 t.lta x nofile", "--map-point 1 2 3 1 t.lta 1 no/p.txt", "--map-point 1 2 3 1 t.lta 1 dir/p.txt",

@@ -309,7 +309,7 @@ WAITS = re.compile(r"FStagsIO::skip_tag\(\): tag=.*failed to calloc")
 def compare(line: str, where: Path) -> tuple[str, str]:
     """:func:`compare_once`; a difference where FreeSurfer's own runs differ, or that waits for the
     library, is counted by that name."""
-    if word := watching(shlex.split(line), {}):
+    if word := watching("mri_info", shlex.split(line), {}):
         return "", f"not asked of FreeSurfer ({word.lower()})"
     got = runs(line, where)
     problem, how = compare_once(got)

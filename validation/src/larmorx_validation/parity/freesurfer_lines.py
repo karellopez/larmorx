@@ -238,7 +238,7 @@ def compare(
     aborts is compared too. ``near``: how the default's files may differ from FreeSurfer's without a
     defect named (the words for it, or an empty text when they differ by more)."""
     words, env = words_of(line)
-    if word := watching(words, env):
+    if word := watching(program, words, env):
         # (FreeSurfer's program is not started: larmorx's answer has nothing to be compared with)
         for mode in ("reproduce", "fix"):
             larmorx(program, words, at.where, env, mode)

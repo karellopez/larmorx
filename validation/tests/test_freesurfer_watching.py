@@ -33,7 +33,18 @@ def test_a_watching_variable_is_refused(monkeypatch, tmp_path, name):
 
 def test_other_words_are_not_watching():
     words = ["--vox", "-vol", "--version", "a.mgz", "3", "--dof", "--d", "-vg-thresh", "", "-"]
-    assert names.watching(words, {"OMP_NUM_THREADS": "1"}) == ""
+    assert names.watching("mri_vol2vol", words, {"OMP_NUM_THREADS": "1"}) == ""
+
+
+def test_v_where_it_is_another_option():
+    assert names.watching("mri_make_uchar", ["-v", "ball.mgz", "-V"], {}) == ""
+    assert names.watching("mris_calc", ["-v"], {}) == ""
+    assert names.watching("mri_make_uchar", ["-debug"], {}) == "-debug"
+    assert names.watching("mris_calc", ["--v"], {}) == "--v"
+    assert names.watching("mri_normalize", ["-v", "3", "3", "3"], {}) == "-v"
+    # (its words are names of files)
+    assert names.watching("getfullpath", ["--v", "-debug"], {}) == ""
+    assert names.watching("getfullpath", ["a"], {"DIAG": "1"}) == "DIAG"
 
 
 def test_such_a_line_is_compared_with_nothing(monkeypatch, tmp_path):

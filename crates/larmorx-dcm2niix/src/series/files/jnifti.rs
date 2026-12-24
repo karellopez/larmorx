@@ -34,7 +34,7 @@ const ORDERS: [&str; 7] = ["", "seq+", "seq-", "alt+", "alt-", "alt2+", "alt2-"]
 
 /// What both forms say, by their own words.
 struct Told {
-    comment: String,
+    comment: &'static str,
     /// NIfTI's name of a voxel's type.
     datatype: &'static str,
     /// JData's name of a number's type and its mark in the binary form.
@@ -59,11 +59,14 @@ fn told(field: &[u8]) -> Vec<u8> {
 }
 
 /// A text as UTF-8: JSON knows no other. One that is not is taken for ISO 8859-1; a character cut in two
-/// at the end is left out.
+/// at the end, where the field is full or others are UTF-8, is left out.
 fn as_utf8(bytes: Vec<u8>) -> Vec<u8> {
+    let cut = |valid: usize| bytes.len() >= 23 || !bytes[..valid].is_ascii();
     match std::str::from_utf8(&bytes) {
         Ok(_) => bytes,
-        Err(e) if e.error_len().is_none() => bytes[..e.valid_up_to()].to_vec(),
+        Err(e) if e.error_len().is_none() && cut(e.valid_up_to()) => {
+            bytes[..e.valid_up_to()].to_vec()
+        }
         Err(_) => bytes
             .iter()
             .map(|&b| char::from(b))
@@ -100,14 +103,11 @@ impl Told {
             }
         };
         Told {
-            comment: format!(
-                "Created by {} and NeuroJSON (http://neurojson.org)",
-                if fix {
-                    format!("larmorx {} (dcm2niix)", env!("CARGO_PKG_VERSION"))
-                } else {
-                    "dcm2niix".to_owned()
-                }
-            ),
+            comment: if fix {
+                "Created by larmorx (dcm2niix) and NeuroJSON (http://neurojson.org)"
+            } else {
+                "Created by dcm2niix and NeuroJSON (http://neurojson.org)"
+            },
             datatype,
             number,
             each,
@@ -317,7 +317,7 @@ pub(super) fn write_text(path: &Path, image: &Picture) -> io::Result<()> {
     let level = image.options.gzip;
     let info = vec![
         ("JNIFTIVersion", word(VERSION)),
-        ("Comment", word(&told.comment)),
+        ("Comment", word(told.comment)),
         ("AnnotationFormat", word(NOTATION)),
         ("SerialFormat", word(TEXT_FORM)),
         (
@@ -615,7 +615,7 @@ mod tests {
         quoted(b"a\"\\\t\x01", &mut out);
         assert_eq!(out, b"\"a\\\"\\\\\\t\\u0001\"");
         assert_eq!(as_utf8(b"Caf\xe9".to_vec()), "Café".as_bytes());
-        assert_eq!(as_utf8("Café".as_bytes()[..4].to_vec()), b"Caf");
+        assert_eq!(as_utf8("éCafé".as_bytes()[..6].to_vec()), "éCaf".as_bytes());
     }
 
     #[test]

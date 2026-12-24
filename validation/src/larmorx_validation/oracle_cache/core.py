@@ -553,6 +553,7 @@ def differences(
 ) -> list[str]:
     """How a fresh run's result (its files at ``fresh_files``) differs from a stored one."""
     out = []
+    volatile = (*volatile, *compare.run_lines(formats))
     if stored["returncode"] != fresh["returncode"]:
         out.append(f"exit status {stored['returncode']} stored, {fresh['returncode']} now")
     for stream in ("stdout", "stderr"):
@@ -608,7 +609,12 @@ def _new_entry(
             for i in prep.inputs
         ],
         "places": [
-            {"name": n, "kind": "file" if n in prep.files else "directory", "basename": p.name}
+            {
+                "name": n,
+                "kind": "file" if n in prep.files else "directory",
+                "basename": p.name,
+                **({"inside": i} if n not in prep.files and (i := _inside(prep, n, p)) else {}),
+            }
             for n, p in prep.places
         ],
         "rerun_env": prep.rerun_env,
@@ -633,6 +639,18 @@ def _new_entry(
         "larmorx_commit": provenance.commit(),
         "history": [],
     }
+
+
+def _inside(prep: Prepared, name: str, path: Path) -> str:
+    """``{place}/rest`` of the closest other directory that holds the place ``name``, or
+    ``""``: ``verify`` puts it there again."""
+    best = None
+    for n, p in prep.places:
+        if n == name or n in prep.files or path == p or not under(path, p):
+            continue
+        if best is None or len(str(p)) > len(str(best[1])):
+            best = (n, p)
+    return "" if best is None else "{" + best[0] + "}/" + path.relative_to(best[1]).as_posix()
 
 
 def _launcher_roles(prep: Prepared, launcher: dict) -> dict:

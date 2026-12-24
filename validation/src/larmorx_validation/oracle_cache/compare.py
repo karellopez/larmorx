@@ -46,6 +46,16 @@ VOLATILE = (
 )
 
 
+def run_lines(formats: str) -> tuple[str | tuple[str, str], ...]:
+    """What the programs of a family print about their run (the clock, their memory's peak), masked
+    in every comparison: an entry stored before its suite named such a line is no dispute."""
+    if formats == "freesurfer":
+        from larmorx_validation.freesurfer.files import RUN_LINES
+
+        return RUN_LINES
+    return ()
+
+
 def mask(text: bytes, volatile: Sequence[str] = ()) -> bytes:
     """``text`` with what changes from run to run replaced by ``…``."""
     s = text.decode("utf-8", "replace")
@@ -160,4 +170,11 @@ def _bytes_detail(a: bytes, b: bytes) -> str:
     return f"{where.size} of {len(a)} bytes differ, the first at offset {int(where[0])}"
 
 
-__all__ = ["VOLATILE", "first_line_difference", "mask", "same_file", "without_extensions"]
+__all__ = [
+    "VOLATILE",
+    "first_line_difference",
+    "mask",
+    "run_lines",
+    "same_file",
+    "without_extensions",
+]

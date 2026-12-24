@@ -103,6 +103,22 @@ LOG_MASKS: tuple[str | tuple[str, str], ...] = (
     # uname -a: the kernel of the day
     (r"(?m)^(Linux \S+) \d\S* #.*$", r"\1 …"),
 )
+#: The lines FreeSurfer's programs print about their run, not its result: the clock, the peak of
+#: their memory, a noise seed drawn from the clock. Masked whenever the oracle cache compares two
+#: runs of a FreeSurfer program (``formats="freesurfer"``), whichever suite stored the first.
+RUN_LINES: tuple[str | tuple[str, str], ...] = (
+    # getrusage's report: "mri_ca_label utimesec    88.493709", "ru_maxrss ..."
+    (r"(?m)^((?:\S+ )?(?:utimesec|stimesec|ru_\w+) +)\S+$", r"\1…"),
+    (r"(?m)^(FSRUNTIME@ .*?) +[0-9.]+ hours", r"\1 … hours"),
+    (r"(VmPeak +)-?\d+", r"\1…"),
+    (r"(?m)^(Calls to \w+ \d+ tmin = )\S+$", r"\1…"),
+    (r"(\btsec )[0-9.e+-]+", r"\1…"),
+    (r"(\btook )[0-9.]+( minutes)", r"\1…\2"),
+    (r"(\btook )\d+ minutes and \d+ seconds", r"\1…"),
+    (r"(?m)^(Time )[0-9.]+$", r"\1…"),
+    (r"(\bdone t = )[0-9.e+-]+", r"\1…"),
+    (r"(?m)^(SynthSeed +)-?\d+$", r"\1…"),
+)
 
 
 @dataclass(frozen=True)
@@ -570,6 +586,7 @@ __all__ = [
     "LOG_MASKS",
     "MISSING",
     "PROVENANCE",
+    "RUN_LINES",
     "VARIES",
     "Comparison",
     "Context",

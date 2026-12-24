@@ -823,6 +823,95 @@ def test_verify_names_an_input_as_it_was_written(cache, fake, workdir):
     assert prepared(fake, src2, dst2).key != e["key"]
 
 
+def test_verify_lays_the_folders_of_a_run_as_they_stood(cache, fake, workdir):
+    """Inputs in a folder of the working directory, or beside it, named from there (``w/a.ae``,
+    ``../batch/x``): each folder is a place of its own, and ``verify`` puts it where the name
+    leads (until 2026-12-24 it stood elsewhere: a good entry was disputed)."""
+    from larmorx_validation.oracle_cache import rerun
+
+    d, _src, _dst = workdir()
+    for folder, name in (("w", "w/in.nii"), ("sub/deep", "sub/deep/in.nii"), ("../beside", None)):
+        (d / folder).mkdir(parents=True)
+        (d / folder / "in.nii").write_bytes(folder.encode())
+        name = name or f"{folder}/in.nii"
+        r = oc.run([fake, name, "out.nii"], env=env_for(), cwd=d, policy=ONE)
+        assert r.returncode == 0 and r.stdout == f"read {name} wrote out.nii\n"
+    (d / "made").mkdir()  # a folder without inputs: found by its name
+    oc.run(
+        [fake, "w/in.nii", "made/out.nii"], env=env_for(), cwd=d, outputs=[d / "made"], policy=ONE
+    )
+    stored = entries(cache)
+    assert len(stored) == 4
+    for e in stored:
+        assert rerun.rerun(cache, e).status == "same", e["command"]
+        for p in e["places"]:  # as an entry of before: without the places' own word for it
+            p.pop("inside", None)
+        assert rerun.rerun(cache, e).status == "same", e["command"]
+
+
+def test_verify_starts_a_program_by_the_name_the_suite_used(cache, tmp_path, workdir, monkeypatch):
+    """An original that prints its command line prints the name it was started by."""
+    from larmorx_validation.oracle_cache import rerun
+
+    name = Path(sys.executable).name
+    monkeypatch.setenv("PATH", f"{Path(sys.executable).parent}:{os.environ['PATH']}")
+    d, _src, _dst = workdir()
+    words = ["-c", "import sys; print(sys.orig_argv[0]); open(sys.argv[1], 'w')", "out.txt"]
+    r = oc.run([name, *words], env=env_for(), cwd=d, policy=ONE)
+    assert r.stdout == f"{name}\n"
+    (e,) = entries(cache)
+    assert rerun.rerun(cache, e).status == "same"
+    e["command"] = e["command"].replace(name, "another", 1)  # not its name: by its path
+    assert rerun.rerun(cache, e).status == "differs"
+
+
+#: An original that prints FreeSurfer's lines about its run, and a result.
+RUN_REPORT = """\
+    import os, sys
+    n = os.environ["FAKE_N"]
+    print("result", os.environ.get("FAKE_RESULT", "1"))
+    print(f"mri_x utimesec    {n}.5\\nru_maxrss {n}\\n#VMPC# mri_x VmPeak  {n}")
+    print(f"FSRUNTIME@ mri_x  0.0{n} hours 1 threads\\nx took 1.{n} minutes")
+"""
+
+
+def test_a_freesurfer_runs_clock_and_memory_are_no_dispute(cache, tmp_path, workdir):
+    """The lines about the run are masked for every FreeSurfer entry, whether or not the suite
+    that stored it named them; a result is not. A dispute can be judged again from its two kept
+    results, and one that stands is explained: it stays unserved."""
+    from larmorx_validation.__main__ import main
+    from larmorx_validation.oracle_cache import compare, rerun
+
+    prog = make_program(tmp_path / "bin", RUN_REPORT, "mri_x")
+    policy = oc.Policy(threads=1, family="itk", formats="freesurfer")
+
+    def go(**extra):
+        return oc.run([prog, workdir()[1]], env=env_for(**extra), policy=policy)
+
+    oc.begin_case("a")
+    go(FAKE_N="1")
+    go(FAKE_N="2")  # the case asks again: run and compared
+    (e,) = entries(cache)
+    assert not e.get("disputed") and e["history"][-1]["event"] == "same"
+    go(FAKE_N="3", FAKE_RESULT="2")
+    (e,) = entries(cache)
+    assert e["disputed"]["differences"] == ["stdout: line 1: stored 'result 1', now 'result 2'"]
+    assert rerun.recorded_differences(cache, e) == e["disputed"]["differences"]
+    key12 = e["key"][:12]
+    assert main(["oracle-cache", "resolve", key12, "--recorded", "--reason", "no"]) == 1
+    assert main(["oracle-cache", "explain", key12, "--reason", "it varies"]) == 0
+    e = cache.read(e["key"])
+    assert e["disputed"]["reason"] == "it varies" and e["history"][-1]["event"] == "explained"
+    assert main(["oracle-cache", "explain", "ffff", "--reason", "none"]) == 1
+    # a difference the comparison leaves out since: judged from the record, nothing run
+    e["policy"]["volatile"] = ["(?<=result )\\d"]
+    cache.write(e)
+    assert rerun.recorded_differences(cache, e) == []
+    assert main(["oracle-cache", "resolve", key12, "--recorded", "--reason", "masked"]) == 0
+    assert "disputed" not in cache.read(e["key"])
+    assert compare.run_lines("") == ()
+
+
 def test_verify_skips_an_entry_whose_program_changed(cache, fake, workdir):
     from larmorx_validation.oracle_cache import rerun
 
@@ -1237,9 +1326,15 @@ def test_a_path_with_a_blank_is_one_input_and_verify_replays_it(cache, fake, tmp
     (e,) = entries(cache)
     assert e["template"][0] == "{in0}" and e["parts"]["text"] == {"0": [" "]}
     assert e["inputs"][0]["at"] == "{d0}/in.nii" and e["rules"] == core.RULES
-    assert {"name": "d0", "kind": "directory", "basename": "with blank"} in e["places"]
+    place = {"name": "d0", "kind": "directory", "basename": "with blank"}
+    assert place | {"inside": "{d1}/with blank"} in e["places"]
     assert rerun.rerun(cache, e).status == "same"
     # verify makes the folder with its blank again
+    with tempfile.TemporaryDirectory() as t:
+        _prep, values = rerun._layout(cache, e, Path(t))
+        assert values["d0"].endswith("/d1/with blank") and " " in values["in0"]
+    for p in e["places"]:  # an entry of before 2026-12-24 does not say where its folder stood
+        p.pop("inside", None)
     with tempfile.TemporaryDirectory() as t:
         _prep, values = rerun._layout(cache, e, Path(t))
         assert values["d0"].endswith("/d0/with blank") and " " in values["in0"]

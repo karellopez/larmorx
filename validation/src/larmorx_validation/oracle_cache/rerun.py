@@ -13,9 +13,12 @@ else the entry is skipped: a changed oracle has a new key, so its old entries ar
 from __future__ import annotations
 
 import hashlib
+import json
 import os
+import posixpath
 import re
 import shlex
+import shutil
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -42,6 +45,67 @@ class Outcome:
     seconds: float = 0.0
 
 
+def _relative_places(entry: dict) -> dict[str, str]:
+    """Where a run's directories stood seen from its working directory (``{"d0": "w"}`` for
+    ``w/a.ae``, ``"../batch"`` for ``../batch/x``), from what the entry says of its inputs: the
+    text they were named by and the place that held them. A directory without inputs is found by
+    its name, when an argument begins with it."""
+    out: dict[str, str] = {}
+    for item in entry.get("inputs", []):
+        name, at = item.get("relative"), item.get("at") or ""
+        m = re.fullmatch(r"\{(\w+)\}/(.*)", at)
+        if not name or not m or m[1] == "cwd":
+            continue
+        name = posixpath.normpath(name)
+        if name.endswith("/" + m[2]):
+            out.setdefault(m[1], name[: -len(m[2]) - 1])
+    words = entry.get("template", [])
+    for p in entry["places"]:
+        base = p.get("basename", "")
+        if p["kind"] != "directory" or p["name"] in (*out, "cwd") or not base:
+            continue
+        if any("{" + p["name"] + "}" in w for w in words):
+            continue  # given by its whole path
+        if any(w == base or w.startswith(base + "/") for w in words):
+            out[p["name"]] = base
+    return out
+
+
+def _directories(entry: dict, root: Path) -> dict[str, Path]:
+    """Where each directory of ``entry`` goes under ``root``: a directory inside another place, or
+    beside the working directory, stands there again (``mri_convert w/a.ae out.mgz`` finds its
+    ``w`` in its working directory); the others get a directory of their own."""
+    places = {p["name"]: p for p in entry["places"] if p["kind"] == "directory"}
+    beside = _relative_places(entry) if "cwd" in places else {}
+    up = max((Path(r).parts.count("..") for r in beside.values()), default=0)
+    out: dict[str, Path] = {}
+
+    def where(name: str) -> Path:
+        if name in out:
+            return out[name]
+        p = places[name]
+        m = re.fullmatch(r"\{(\w+)\}(?:/(.*))?", p.get("inside") or "")
+        if m and m[1] in places:
+            out[name] = where(m[1]) / (m[2] or "")
+        elif name in beside:
+            out[name] = Path(os.path.normpath(where("cwd") / beside[name]))
+        else:
+            d = root / name
+            for k in range(up):  # room for the ``..`` of the names
+                d = d / f"up{k}"
+            if up:
+                d = d / name
+            if any(c.isspace() for c in p.get("basename", "")):
+                # a folder with a blank in its name, made so again (the program may read it)
+                d = d / p["basename"]
+            out[name] = d
+        return out[name]
+
+    for name in places:
+        where(name)
+    return out
+
+
 def _layout(store: Store, entry: dict, root: Path) -> tuple[Prepared, dict[str, str]]:
     """Fresh places and inputs under ``root`` for ``entry``: the run's ``Prepared`` and the
     placeholders' values."""
@@ -49,15 +113,10 @@ def _layout(store: Store, entry: dict, root: Path) -> tuple[Prepared, dict[str, 
     places: list[tuple[str, Path]] = []
     files: set[str] = set()
     kinds = {p["name"]: p for p in entry["places"]}
-    for p in entry["places"]:
-        if p["kind"] == "directory":
-            d = root / p["name"]
-            if any(c.isspace() for c in p.get("basename", "")):
-                # a folder with a blank in its name, made so again (the program may read it)
-                d = d / p["basename"]
-            d.mkdir(parents=True, exist_ok=True)
-            places.append((p["name"], d))
-            values[p["name"]] = str(d)
+    for name, d in _directories(entry, root).items():
+        d.mkdir(parents=True, exist_ok=True)
+        places.append((name, d))
+        values[name] = str(d)
     for p in entry["places"]:
         if p["kind"] == "file":
             parent = kinds.get(p["name"] + "p")
@@ -74,6 +133,8 @@ def _layout(store: Store, entry: dict, root: Path) -> tuple[Prepared, dict[str, 
         # name it relative to its working directory); else a directory of its own
         if item.get("at"):
             path = Path(_fill(item["at"], values))
+        elif item.get("relative") and "cwd" in values:  # named from the working directory
+            path = Path(values["cwd"]) / item["relative"]
         else:
             path = root / f"in{i}" / f"input{item['suffix']}"
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -179,6 +240,15 @@ def never_now(entry: dict, args: list[str], env: dict[str, str]) -> str:
     return ants_never(Path(program).name, args, env)
 
 
+def _called(entry: dict, program: Path, env: dict[str, str]) -> str:
+    """The program as the suite named it: many originals print their command line, so a program
+    started by its name (found on ``PATH``) is started so again."""
+    name = entry.get("command", "").split(" ", 1)[0]
+    if name == program.name and shutil.which(name, path=env.get("PATH")) == str(program):
+        return name
+    return str(program)
+
+
 def _container_env(entry: dict) -> dict[str, str]:
     """The variables the suite set inside the container (``--env``), as placeholders: from the
     launcher (entries since 2026-10-28), else from the command as it ran (``--env K=V``: ``HOME``
@@ -231,7 +301,7 @@ def rerun(store: Store, entry: dict, *, timeout: float | None = 4 * 3600) -> Out
                 return Outcome(key, "skipped", f"{program} is not here any more")
             if program_identity(program, env) != oracle:
                 return Outcome(key, "skipped", "the program or its libraries changed (a new key)")
-            argv = [str(program), *args]
+            argv = [_called(entry, program, env), *args]
             run_env = env
         elif launcher.get("kind") == "apptainer":
             image = Path(launcher["image"])
@@ -300,6 +370,33 @@ def rerun(store: Store, entry: dict, *, timeout: float | None = 4 * 3600) -> Out
         return Outcome(key, "same", "", done.seconds)
 
 
+def recorded_differences(store: Store, entry: dict) -> list[str] | None:
+    """The two results of ``entry``'s dispute (both are kept) compared again by today's rules,
+    nothing run: what still differs (``[]``: nothing), or ``None`` when the record is gone."""
+    record = Path(entry.get("disputed", {}).get("record", ""))
+    record = store.root / "disputes" / entry["key"] / record.name
+    if not record.is_file():
+        return None
+    record = json.loads(record.read_text(encoding="utf-8"))
+    policy = entry.get("policy", {})
+    with tempfile.TemporaryDirectory(prefix="lx-oracle-dispute_") as t:
+        files = {}
+        for i, o in enumerate(record["fresh"]["outputs"]):
+            # by its own name: its kind may be told from it
+            path = Path(t) / str(i) / (Path(o["path"]).name or "input")
+            store.copy_blob(o["sha256"], path)
+            files[(o["place"], o["path"])] = path
+        return core.differences(
+            store,
+            record["stored"],
+            record["fresh"],
+            files,
+            tuple(tuple(v) if isinstance(v, list) else v for v in policy.get("volatile", ())),
+            nifti_extensions=not policy.get("nifti_extensions", ""),
+            formats=policy.get("formats", ""),
+        )
+
+
 def _apptainer(
     image: Path, program: str, args: list[str], inner: dict[str, str], cwd: Path | None, root: Path
 ) -> list[str]:
@@ -347,4 +444,4 @@ def rerun_many(
         return out
 
 
-__all__ = ["Outcome", "never_now", "rerun", "rerun_many", "stale"]
+__all__ = ["Outcome", "never_now", "recorded_differences", "rerun", "rerun_many", "stale"]

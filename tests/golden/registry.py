@@ -11842,14 +11842,16 @@ def _place_head(where: Path) -> None:
     seg = np.select([x > 9, (x > 6) & (y > 0), (far <= 9) & (y > 5), (far <= 9) & (z < -7), z > 9, far <= 9, far <= 12], [42, 4, 12, 77, 247, 2, 3], default=0)  # fmt: skip
     head = np.array([1, n, n, n, 1], ">i4").tobytes()
     geometry = np.array([0], ">i4").tobytes() + b"\0\1" + np.array([1, 1, 1, -1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0], ">f4").tobytes()  # fmt: skip
-    for name, data, kind, stored in (("brain", brain, 0, ">u1"), ("wm", np.where(far < 10, 110, 0), 0, ">u1"), ("aseg", seg, 1, ">i4")):  # fmt: skip
+    for name, data, kind, stored in (("brain", brain, 0, ">u1"), ("wm", np.where(far < 10, 110, 0), 0, ">u1"), ("aseg", seg, 1, ">i4"), ("t2", np.where(far > 0, 250 - 2 * brain.clip(20, 110), 0), 4, ">i2")):  # fmt: skip
         voxels = data.astype(stored).tobytes(order="F")
         (where / f"{name}.mgh").write_bytes((head + np.array([kind], ">i4").tobytes() + geometry).ljust(284, b"\0") + voxels)  # fmt: skip
     at, faces = _fs_octahedron(9, 3)
+    volume = ["valid = 1", "filename = brain.mgh", "volume = 32 32 32", "voxelsize = 1 1 1", "xras   = -1 0 0", "yras   = 0 0 -1", "zras   = 0 1 0", "cras   = 0 0 0", ""]  # fmt: skip
+    tag = np.array([2, 0, 20], ">i4").tobytes() + "\n".join(volume).encode()
     for name, scale in (("lh.orig", 1.03125), ("lh.outer", 1.1875)):
         moved = (at * scale).astype(">f4")
         counts = np.array([len(at), len(faces)], ">i4").tobytes()
-        (where / name).write_bytes(b"\xff\xff\xfecreated by larmorx\n\n" + counts + moved.tobytes() + faces.astype(">i4").tobytes())  # fmt: skip
+        (where / name).write_bytes(b"\xff\xff\xfecreated by larmorx\n\n" + counts + moved.tobytes() + faces.astype(">i4").tobytes() + tag)  # fmt: skip
     inside = np.flatnonzero(at[:, 0] < 6)
     (where / "lh.cortex.label").write_bytes("\n".join(["#!ascii label", str(len(inside)), *(f"{v}  0.0  0.0  0.0 0.0" for v in inside), ""]).encode())  # fmt: skip
     (where / "stats.dat").write_bytes("".join(f"{a} {b}\n" for a, b in _PLACE_STATS).encode())
@@ -11858,17 +11860,20 @@ def _place_head(where: Path) -> None:
 @case("cli.freesurfer.mris_place_surface", covers=("cli:freesurfer mris_place_surface",))
 def _(ctx: Context) -> dict[str, Any]:
     """``larmorx freesurfer mris_place_surface``: the white surface, the pial one, their vertices that stay and
-    their targets, on one patch of vertices; the maps; messages."""
+    their targets, the pial one on a T2 volume, the first fall of the intensities, the edges' forces; the maps; messages."""
     out: dict[str, Any] = {}
     same = "--adgws-in stats.dat --lh --invol brain.mgh --wm wm.mgh --seg aseg.mgh --o lh.out"
     pial = f"{same} --i lh.outer --pial --repulse-surf lh.outer --white-surf lh.outer --rip-label lh.cortex.label --pin-medial-wall lh.cortex.label"
     lines = [
         f"{same} --i lh.orig --white --nsmooth 5 --ripflag-out out.mgh", f"{pial} --local-max out.mgh", f"{same} --i lh.orig --white --no-rip --n_averages 1 --curv 0.5 --outvol out.mgh",
         "--curv-map lh.orig 2 3 lh.out", "--area-map lh.orig lh.out", "--thickness lh.orig lh.outer 4 2 lh.out", "--zzz", "--white --i lh.orig", "--nsmooth",
+        f"{pial} --mmvol t2.mgh T2 --mm_max_inside 130 --local-max out.mgh", f"{same} --i lh.orig --white --n_averages 1 --first-peak-d1 --first-peak-d2 --hinge 50 --spring_nzr 20 --stopmask wm.mgh --local-max out.mgh",
+        "--fit lh.orig brain.mgh lh.outer 0.3 100 50 1 1 lh.out",
     ]  # fmt: skip
-    own = r"(?m)^(cd |setenv |mris_place_surface --).*\n|(VMPeak|VmPeak|host=|finished in|positioning took|#ET#|vno start).*"
+    own = r"(?m)^(cd |setenv |mris_place_surface --).*\n|(VMPeak|VmPeak|host=|finished in|positioning took|#ET#|vno start| t=|\bt = ).*"
     with _fs_files(ctx):
         _place_head(ctx.dir)
+        os.environ["SUBJECTS_DIR"] = "."
         for k, line in enumerate(lines):
             code, *streams = _core.cli_main(["larmorx", "--n-threads", "2", "freesurfer", "mris_place_surface", *line.split()], [], None)  # fmt: skip
             out.update(_status_outputs(f"{k}", (code, *(re.sub(own, r"\2", s) for s in streams))))
@@ -11877,7 +11882,7 @@ def _(ctx: Context) -> dict[str, Any]:
                 if path.is_file():
                     b = path.read_bytes()
                     # (a surface's first line names the user and the hour, its tags the machine; a volume's tags the call)
-                    if b[:3] == b"\xff\xff\xfe" and k < 3:
+                    if b[:3] == b"\xff\xff\xfe" and (k < 3 or k > 8):
                         at = b.index(b"\n\n") + 2
                         b = b[at : at + 8 + 12 * int(np.frombuffer(b, ">i4", 2, at).sum())]
                     out[f"{k}:{f}"] = np.frombuffer(b, np.uint8)

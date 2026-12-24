@@ -21,6 +21,9 @@ const LEAST: f64 = 2e-10;
 const ENOUGH: f64 = 4e-9;
 /// A layout whose least face is as good as 0: a pocket (see [`remove`]).
 const FLAT: f64 = 1e-13;
+/// The steps of smoothing at the most, and those without a face fewer.
+const STEPS: usize = 1000;
+const PATIENCE: usize = 100;
 /// The most rings taken around the folds, the layouts tried for each, and the sweeps that settle one.
 const RINGS: usize = 16;
 const LAYOUTS: usize = 24;
@@ -88,6 +91,56 @@ impl Folds<'_> {
         list.sort_unstable();
         list.dedup();
         list
+    }
+
+    /// The corners of the faces turned over moved 0.99 of the way to the middle of their neighbours, all at once, again and again: a fold
+    /// spreads until it is gone. Every ten steps without fewer of them the part of the way is made a twentieth smaller; after fifty the
+    /// corners' neighbours move too. FreeSurfer does this with the whole surface; here only the faces around what moved are looked at.
+    /// What is left after [`STEPS`], or [`PATIENCE`] without fewer, is given back; each step's count goes into `told`.
+    fn smooth(&mut self, mut bad: Vec<u32>, told: &mut Vec<usize>) -> Vec<u32> {
+        let (mut part, mut wide, mut fewest, mut since) = (0.99, 0, bad.len(), 0);
+        for _ in 0..STEPS {
+            if bad.is_empty() || since > PATIENCE {
+                break;
+            }
+            told.push(bad.len());
+            let moving = self.around(&bad, wide);
+            let to: Vec<Point> = moving
+                .iter()
+                .map(|&v| {
+                    let near = self.mesh.neighbours().of(v as usize);
+                    let q = self.at[v as usize];
+                    let mut s = [0.0; 3];
+                    for &w in near {
+                        let r = self.at[w as usize];
+                        s = std::array::from_fn(|k| s[k] + (r[k] - q[k]));
+                    }
+                    let by = part / near.len() as f64;
+                    unit(std::array::from_fn(|k| q[k] + by * s[k]))
+                })
+                .collect();
+            for (&v, q) in moving.iter().zip(to) {
+                self.at[v as usize] = q;
+            }
+            let mut look = self.faces_of(&moving);
+            look.extend(bad);
+            look.sort_unstable();
+            look.dedup();
+            look.retain(|&f| self.turn(f as usize) <= LEAST);
+            bad = look;
+            if bad.len() < fewest {
+                (fewest, since) = (bad.len(), 0);
+                continue;
+            }
+            since += 1;
+            if since % 10 == 0 && part > 0.01 {
+                part *= 0.95;
+            }
+            if since == 50 && wide == 0 {
+                (wide, part, since) = (1, 0.99, 0);
+            }
+        }
+        bad
     }
 
     /// The folds in groups whose surroundings do not touch.
@@ -257,6 +310,18 @@ pub(super) fn remove(p: &mut Process, mesh: &Mesh, at: &mut [Four], step: usize)
     let peak = p.vm_peak();
     p.put_out(format!("-01: dt=0.0000, {count:3} negative triangles  VmPeak {peak}\n").as_bytes());
     let mut k = step;
+    let mut told = Vec::new();
+    bad = s.smooth(bad, &mut told);
+    for n in &told {
+        p.put_out(format!("{k:03}: dt=0.9900, {n:3} negative triangles\n").as_bytes());
+        k += 1;
+    }
+    for (q, s) in at.iter_mut().zip(&s.at) {
+        *q = [s[0] as f32, s[1] as f32, s[2] as f32, 0.0];
+    }
+    if !told.is_empty() {
+        count = turned_over(mesh, at);
+    }
     for _ in 0..4 {
         if bad.is_empty() {
             break;

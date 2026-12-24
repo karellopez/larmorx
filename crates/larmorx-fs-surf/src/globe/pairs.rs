@@ -149,7 +149,7 @@ fn one(q: &[Vec<f32>; 3], wanted: &[[f32; LANES]], i: usize) -> [f64; 5] {
     s
 }
 
-/// The sums over a patch's pairs, and the pull times `by` (without its part along the radius) added to `to`.
+/// The sums over a patch's pairs, and the pull times `by`, without its part along the vertex's normal, in place of the normals in `to`.
 #[inline(always)]
 pub(super) fn look<const PULL: bool>(
     pairs: &Pairs,
@@ -196,13 +196,19 @@ pub(super) fn look<const PULL: bool>(
             sizes[i] += f64::from(s.sizes.0[i]);
         }
         if PULL {
-            let along = dot(s.pull, p);
-            let g = [0, 1, 2].map(|k| s.pull[k].sub(p[k].mul(along)).times(by));
             for (l, &i) in pack.own.iter().enumerate().take(count) {
                 let to = &mut to[usize::from(i)];
-                for k in 0..3 {
-                    to[k] += g[k].0[l];
-                }
+                let n = *to;
+                let square = n[0] * n[0] + n[1] * n[1] + n[2] * n[2];
+                let g = [s.pull[0].0[l], s.pull[1].0[l], s.pull[2].0[l]];
+                let along = (g[0] * n[0] + g[1] * n[1] + g[2] * n[2])
+                    / if square > 0.0 { square } else { 1.0 };
+                *to = [
+                    (g[0] - along * n[0]) * by,
+                    (g[1] - along * n[1]) * by,
+                    (g[2] - along * n[2]) * by,
+                    0.0,
+                ];
             }
         }
     }

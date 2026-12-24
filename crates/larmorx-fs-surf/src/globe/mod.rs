@@ -219,6 +219,7 @@ impl Kernel for Look<'_> {
             Some(to) => {
                 to.fill([0.0; 4]);
                 if distances {
+                    faces::normals(&patch.faces, &patch.at, to);
                     let by = (weights.distance * f64::from(share)) as f32;
                     pairs::look::<true>(&patch.pairs, &patch.at, by, to, &mut e);
                 }

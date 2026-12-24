@@ -105,6 +105,42 @@ fn sixteen(p: [Triple<Many>; 3]) -> Sixteen {
     }
 }
 
+/// The directions the vertices' faces point in, added up: each face's unit normal as its corners run, whichever way it is turned.
+#[inline(always)]
+pub(super) fn normals(faces: &Faces, at: &Near, to: &mut [Four]) {
+    let mut fours = [[0f32; 4]; AHEAD * LANES];
+    let mut from = [(); 3].map(|()| lists(AHEAD));
+    for corners in faces.corners.chunks(AHEAD) {
+        for (k, from) in from.iter_mut().enumerate() {
+            for (c, to) in corners.iter().zip(fours.as_chunks_mut::<LANES>().0) {
+                fetch(at, std::slice::from_ref(&c[k]), to);
+            }
+            turn(
+                &fours[..corners.len() * LANES],
+                from.each_mut().map(|l| &mut l[..]),
+            );
+        }
+        for (r, corners) in corners.iter().enumerate() {
+            let f = sixteen([row(&from[0], r), row(&from[1], r), row(&from[2], r)]);
+            let mut over = [0f32; LANES];
+            for i in 0..LANES {
+                let l = f.length.0[i];
+                over[i] = 1.0 / if l > 1e-30 { l } else { 1e-30 };
+            }
+            let n = f.n.map(|c| c.mul(Many(over)));
+            for i in 0..LANES {
+                for c in corners {
+                    if let Some(to) = to.get_mut(usize::from(c[i])) {
+                        for k in 0..3 {
+                            to[k] += n[k].0[i];
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// The sums over a patch's faces, and the moves of their corners added to `to`.
 #[inline(always)]
 pub(super) fn look<const PULL: bool>(

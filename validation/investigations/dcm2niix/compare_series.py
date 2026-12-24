@@ -44,8 +44,8 @@ WORKTREE = Path(__file__).resolve().parents[3]
 WORKSPACE = Path(os.environ.get("LARMORX_WORKSPACE", WORKTREE.parent))
 # What a run prints of itself.
 OWN = re.compile(
-    rb"(Conversion required [\d.]+ seconds|Chris Rorden's dcm2niiX|Advanced feature: |undocumented )"
-    rb"[^\n]*\n"
+    rb"(Conversion required) [\d.]+ seconds \([\d.]+ (for core code\)\.\n)"
+    rb"|(Stage \d [^\n]* required) [\d.]+ (seconds\.\n)"
 )
 
 
@@ -73,7 +73,8 @@ class Room:
 
 def run(command: list[str], folder: Path, out: Path, perturb: int = 0) -> tuple:
     """The exit status and what was printed, the output's folder masked."""
-    env = dict(os.environ)
+    # (Nobody's own settings file.)
+    env = dict(os.environ) | {"HOME": str(out.parent)}
     if perturb:
         env |= {"MALLOC_PERTURB_": str(perturb), "GLIBC_TUNABLES": "glibc.malloc.tcache_count=0"}
     out.mkdir(parents=True)
@@ -84,7 +85,7 @@ def run(command: list[str], folder: Path, out: Path, perturb: int = 0) -> tuple:
         return "no end", [], [], []
 
     def lines(text: bytes) -> list[bytes]:
-        its = OWN.sub(b"", whole(text.replace(bytes(out), b"OUT"))).splitlines()
+        its = OWN.sub(rb"\1\2\3\4", whole(text.replace(bytes(out), b"OUT"))).splitlines()
         return [named(line) for line in its]
 
     # (Larmorx's notices follow the last error, which may have no end of line.)

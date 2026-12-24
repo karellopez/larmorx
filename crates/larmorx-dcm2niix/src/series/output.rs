@@ -4,16 +4,16 @@
 use std::borrow::Cow;
 use std::ffi::OsString;
 use std::fs::File;
-use std::io::{self, Write};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use larmorx_core::miniz::deflate::Deflater;
-use larmorx_core::zlib::crc32;
+use larmorx_core::defects::Notices;
 
+use super::files::{self, Picture};
 use super::image::VolumeTimes;
 use super::name::{file_free, make_folders, path_in};
-use super::{Conflict, Gradients};
+use super::{Conflict, Gradients, Options};
 use crate::message::{Messages, text};
 use crate::{DicomHeader, Image, NiftiHeader};
 
@@ -62,9 +62,27 @@ pub trait Output: Send {
     /// The path (without extension) of the image named `name`; `None`: it is not to be written.
     fn place(&mut self, name: &str, conflict: Conflict, log: &mut Messages) -> Option<PathBuf>;
 
+    /// The same for an output that keeps files in the form asked for, whose endings make a name taken.
+    fn reserve(
+        &mut self,
+        name: &str,
+        conflict: Conflict,
+        _options: &Options,
+        log: &mut Messages,
+        _notices: &mut Notices,
+    ) -> Option<PathBuf> {
+        self.place(name, conflict, log)
+    }
+
     /// An image, its voxels in the order NIfTI wants.
     fn image(&mut self, path: &Path, header: &NiftiHeader, voxels: Cow<'_, [u8]>)
     -> io::Result<()>;
+
+    /// An image with what a file of it tells besides, for an output that keeps files in the form asked
+    /// for ([`Options::format`], [`Options::gzip`]).
+    fn picture(&mut self, path: &Path, picture: Picture<'_>) -> io::Result<()> {
+        self.image(path, picture.header, picture.voxels)
+    }
 
     /// The gradients of the image at `path`.
     fn gradients(&mut self, path: &Path, gradients: &Gradients, separator: char) -> io::Result<()>;
@@ -85,6 +103,10 @@ pub trait Output: Send {
         Ok(())
     }
 
+    /// What was printed since: an output that shows it while the conversion runs takes it out of `log`; the
+    /// rest comes with [`super::Converted`].
+    fn told(&mut self, _log: &mut Messages) {}
+
     /// The series is done; `image`: as it is at the end, for FreeSurfer.
     fn series(&mut self, series: Series, image: Option<Image>);
 }
@@ -96,12 +118,11 @@ pub(super) fn with(path: &Path, more: &str) -> PathBuf {
     name.into()
 }
 
-/// NIfTI files (`.nii`, `.nii.gz`) with their gradient tables and sidecars, in a folder.
+/// Image files (`.nii`, `.nii.gz`, ... as the options ask) with their gradient tables and sidecars, in a
+/// folder.
 #[derive(Clone, Debug, Default)]
 pub struct Folder {
     pub folder: PathBuf,
-    /// Images compressed at this level, 1 (fast) to 9 (small; `-z i`, `-6`); `None`: as they are.
-    pub gzip: Option<u32>,
     /// Every image written, in order.
     pub written: Vec<PathBuf>,
 }
@@ -113,28 +134,6 @@ impl Folder {
             ..Folder::default()
         }
     }
-}
-
-/// A gzip file (RFC 1952) as the original's own compressor writes it (`writeNiiGz`): miniz's bytes, no
-/// name, no time. The compressed bytes go to the file as they are made, not into memory first.
-fn gzip(file: &mut impl Write, parts: &[&[u8]], level: u32) -> io::Result<()> {
-    const PIECE: usize = 1 << 20;
-    let mut out = vec![0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0xff];
-    let mut deflater = Deflater::new(level.min(9));
-    let (mut sum, mut size) = (0, 0u64);
-    for piece in parts.iter().flat_map(|part| part.chunks(PIECE)) {
-        sum = crc32(sum, Some(piece));
-        size += piece.len() as u64;
-        deflater.compress(piece, &mut out);
-        file.write_all(&out)?;
-        out.clear();
-    }
-    deflater.finish(&mut out);
-    // (The size modulo 2^32, as gzip wants it.)
-    for tail in [sum as u32, size as u32] {
-        out.extend(tail.to_le_bytes());
-    }
-    file.write_all(&out)
 }
 
 /// Whether files can be made in a folder: one is, and goes again.
@@ -173,7 +172,19 @@ impl Output for Folder {
     }
 
     fn place(&mut self, name: &str, conflict: Conflict, log: &mut Messages) -> Option<PathBuf> {
-        path_in(&self.folder, name, conflict, log)
+        let mut notices = Notices::default();
+        self.reserve(name, conflict, &Options::default(), log, &mut notices)
+    }
+
+    fn reserve(
+        &mut self,
+        name: &str,
+        conflict: Conflict,
+        options: &Options,
+        log: &mut Messages,
+        notices: &mut Notices,
+    ) -> Option<PathBuf> {
+        path_in(&self.folder, name, (conflict, options.format), log, notices)
     }
 
     fn image(
@@ -182,18 +193,18 @@ impl Output for Folder {
         header: &NiftiHeader,
         voxels: Cow<'_, [u8]>,
     ) -> io::Result<()> {
-        let parts = [&header.to_bytes()[..], &[0; 4], &voxels];
-        let path = if let Some(level) = self.gzip {
-            let path = with(path, ".nii.gz");
-            gzip(&mut File::create(&path)?, &parts, level)?;
-            path
-        } else {
-            let path = with(path, ".nii");
-            let mut file = File::create(&path)?;
-            parts.iter().try_for_each(|part| file.write_all(part))?;
-            path
+        let picture = Picture {
+            header,
+            voxels,
+            dicom: &DicomHeader::default(),
+            directions: &[],
+            options: &Options::default(),
         };
-        self.written.push(path);
+        self.picture(path, picture)
+    }
+
+    fn picture(&mut self, path: &Path, picture: Picture<'_>) -> io::Result<()> {
+        self.written.push(files::write(path, &picture)?);
         Ok(())
     }
 

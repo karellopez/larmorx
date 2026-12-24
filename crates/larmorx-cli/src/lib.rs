@@ -189,6 +189,13 @@ pub const FAMILIES: &[(&str, &[&str])] = &[
     ("workbench", WORKBENCH_TOOLS),
 ];
 
+/// The programs that stand where a family does, `larmorx <program> <the original's arguments>`, with what
+/// they do: a program that is a package of its own has no family to stand in.
+pub const PROGRAMS: &[(&str, &str)] = &[(
+    "dcm2niix",
+    "DICOM files to NIfTI images with BIDS sidecars, by dcm2niix's own arguments",
+)];
+
 /// sdcflows' BIDS app (`larmorx.sdcflows.run_app`), a Python program.
 const SDCFLOWS_TOOLS: &[&str] = &["sdcflows"];
 
@@ -338,6 +345,14 @@ where
         (Some("fetch"), None) => {
             let rest: Vec<String> = args.collect();
             (fetch(&prog, &rest, out, err), Ok(()))
+        }
+        (Some("dcm2niix"), None) => {
+            let rest: Vec<String> = args.collect();
+            let given = globals.overrides();
+            (
+                larmorx_dcm2niix::cli::run_given(&rest, &given, out, err),
+                Ok(()),
+            )
         }
         (None, _) => (EXIT_USAGE, err.write_all(usage(&prog).as_bytes())),
         (Some(_), Some((family, tools))) => {
@@ -608,6 +623,10 @@ fn usage(prog: &str) -> String {
         .iter()
         .map(|(family, tools)| format!("  {family:<6} {}\n", tools.join(", ")))
         .collect();
+    let programs_here: String = PROGRAMS
+        .iter()
+        .map(|(name, what)| format!("  {name:<8} {what}\n"))
+        .collect();
     let replicas: String = replica::REPLICAS
         .iter()
         .map(|r| match r.package() {
@@ -635,10 +654,13 @@ fn usage(prog: &str) -> String {
         "larmorx {version}: neuroimaging tools in Rust with original-compatible command lines
 
 Usage: {prog} [options] <family> <tool> [original arguments]
+       {prog} [options] <program> [original arguments]
        {prog} --version | --help
 
 Tools:
 {tools}
+Programs:
+{programs_here}
 Options (before the family; each one given wins over the environment variable it replaces):
   --n-threads N            threads, 0 = every logical CPU (default); replaces OMP_NUM_THREADS, NSLOTS
   --implementation NAME    auto (default), replica or clean-room; replaces LARMORX_IMPLEMENTATION

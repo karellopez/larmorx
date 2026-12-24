@@ -30,6 +30,66 @@ pub(super) fn twelve_bits(h: &NiftiHeader, voxels: &mut [u8], signed: bool) {
     }
 }
 
+/// Voxels as floats, their scale applied.
+pub(super) fn to_floats(h: &mut NiftiHeader, voxels: &mut Vec<u8>) {
+    let scale = [h.scl_slope, h.scl_inter];
+    if h.datatype == nifti::FLOAT32 {
+        for v in voxels.as_chunks_mut::<4>().0 {
+            *v = (f32::from_le_bytes(*v) * scale[0] + scale[1]).to_le_bytes();
+        }
+    } else {
+        let mut out = vec![0; voxels.len() / h.voxel_bytes().max(1) * 4];
+        crate::voxels::scaled(voxels, h.datatype, scale, &mut out);
+        *voxels = out;
+    }
+    (h.datatype, h.bitpix) = (nifti::FLOAT32, 32);
+    (h.scl_slope, h.scl_inter) = (1.0, 0.0);
+}
+
+/// A scale of whole numbers is applied to 16-bit values where they stay within their type
+/// (`removeSclSlopeInter`).
+pub(super) fn whole_scale(h: &mut NiftiHeader, voxels: &mut [u8]) {
+    let (slope, inter) = (h.scl_slope, h.scl_inter);
+    let whole = |v: f32| same(v % 1.0, 0.0);
+    let signed = h.datatype == nifti::INT16;
+    if (same(inter, 0.0) && same(slope, 1.0))
+        || !(whole(inter) && whole(slope))
+        || !(signed || h.datatype == nifti::UINT16)
+    {
+        return;
+    }
+    let all = voxels.as_chunks_mut::<2>().0;
+    let value = |v: &[u8; 2]| {
+        if signed {
+            f32::from(i16::from_le_bytes(*v))
+        } else {
+            f32::from(u16::from_le_bytes(*v))
+        }
+    };
+    let ends = all.iter().map(value);
+    let (least, most) = ends.fold((f32::MAX, f32::MIN), |(a, b), v| (a.min(v), b.max(v)));
+    let room = if signed {
+        -32768.0..=32767.0
+    } else {
+        0.0..=65535.0
+    };
+    if [least, most]
+        .iter()
+        .any(|v| !room.contains(&(v * slope + inter)))
+    {
+        return;
+    }
+    for v in all {
+        let new = (value(v) * slope + inter).round();
+        *v = if signed {
+            (new as i16).to_le_bytes()
+        } else {
+            (new as u16).to_le_bytes()
+        };
+    }
+    (h.scl_slope, h.scl_inter) = (1.0, 0.0);
+}
+
 /// `-l`: 16-bit values stretched over their range, or, where they fit, told as signed.
 pub(super) fn range(
     h: &mut NiftiHeader,

@@ -5087,6 +5087,44 @@ defects! {
         "dcm2niix writes the sidecars of two images of one name into the same file when it makes no images (-b o); larmorx keeps them apart as it does with images, by a letter";
     DCM_80 = "DCM-80", "dcm2niix", true,
         "dcm2niix never clears the number of GE's diffusion volumes without weighting (0019,10df): a file that does not tell it gets the one of a file read before; larmorx takes it as not told, in both modes, noted";
+    DCM_81 = "DCM-81", "dcm2niix", true,
+        "dcm2niix writes .mgz files that are damaged: the scan's times that end an MGH file are missing, and the check sum counts them, so gzip and every reader that checks refuses the file; larmorx writes them whole";
+    DCM_82 = "DCM-82", "dcm2niix", true,
+        "dcm2niix writes the flip angle of an MGH file in degrees, where FreeSurfer keeps radians (9 degrees read as 516); larmorx writes radians";
+    DCM_83 = "DCM-83", "dcm2niix", true,
+        "dcm2niix leaves the voxels of an MGH file without their slope and intercept when those are no whole numbers or the values do not fit (Philips' scales, -l y), and the file has no place for them; larmorx writes the scaled values as floats";
+    DCM_84 = "DCM-84", "dcm2niix", true,
+        "dcm2niix writes no gradients at all for a diffusion series in MGH or JNIfTI files, which cannot hold them, without a word; larmorx writes the .bval and .bvec files as beside NIfTI";
+    DCM_85 = "DCM-85", "dcm2niix", true,
+        "dcm2niix does not see MGH and JNIfTI files when it looks whether an image's name is taken, so the second of two images of one name replaces the first; larmorx gives it a letter as it does for NIfTI (-w)";
+    DCM_86 = "DCM-86", "dcm2niix", true,
+        "dcm2niix gives an NRRD file of a colour image one thickness less than it has axes, and readers refuse the file (ITK: \"parsed 3 values, but dimension is 4\"); larmorx writes one for each axis";
+    DCM_87 = "DCM-87", "dcm2niix", true,
+        "dcm2niix divides the rows of an NRRD file's measurement frame by the voxel's size, not its columns, so the gradients of an oblique image whose voxels are no cubes point elsewhere; and it leaves the handedness of FSL's gradients out (-y n: the first axis turned round); larmorx's frame gives the scanner's directions";
+    DCM_88 = "DCM-88", "dcm2niix", true,
+        "dcm2niix calls a series that tells one b-value for all its volumes a diffusion image in its NRRD file, with the gradients of the file read last; larmorx tells no gradients where there are none";
+    DCM_89 = "DCM-89", "dcm2niix", true,
+        "dcm2niix writes the voxels of a colour image into JNIfTI files as triplets, where the sizes it writes with them say planes, counts a third of the numbers, and its binary file (.bnii) ends in the middle for a reader; larmorx writes the planes and their number";
+    DCM_90 = "DCM-90", "dcm2niix", true,
+        "dcm2niix tells the place of the voxels in the DICOM file as the NIfTI file's in JNIfTI files (NIIByteOffset), names NIfTI's unused field 'regular' as another one (A75DataTypeName) and copies a comment that is no UTF-8 into the JSON text; larmorx leaves the place out, names the field A75Regular and writes UTF-8";
+    DCM_91 = "DCM-91", "dcm2niix", true,
+        "dcm2niix leaves NIfTI images of 4 GB and more uncompressed when compression is asked for, compresses a part of them only in JNIfTI files, and turns the bytes of none of more than 2,147,483,647 voxels (--big-endian); larmorx does what is asked";
+    DCM_92 = "DCM-92", "dcm2niix", true,
+        "dcm2niix forgets where its settings file is when it is asked to set the settings back and keep them (-g o), and writes none, without a word; larmorx writes it";
+    DCM_93 = "DCM-93", "dcm2niix", true,
+        "dcm2niix counts a file that it did not copy because one of that name is there, or that it could not read, among the converted ones (-r y, 'Converted 200 DICOMs'); larmorx counts what it copied";
+    DCM_94 = "DCM-94", "dcm2niix", true,
+        "dcm2niix stops copying files under new names (-r y) at the first link that leads nowhere, with no word unless -v is given; larmorx goes on without the link";
+    DCM_95 = "DCM-95", "dcm2niix", true,
+        "dcm2niix does not say in uncompressed binary JNIfTI files (.bnii) that the first axis runs fastest, and readers of the format, which take the last, mix the image's axes; larmorx says it";
+    DCM_96 = "DCM-96", "dcm2niix", true,
+        "dcm2niix ends with status 0 when an option's value is none it knows, goes on without an option it does not know or whose value is missing, and takes '-n name' for series 0, and may take a folder that is not there for a file of the current one (a memory never set decides); larmorx says what is wrong and ends with status 1";
+    DCM_97 = "DCM-97", "dcm2niix", true,
+        "dcm2niix makes the folders of a name, and with %h and %v a data set's files, in the current folder when it only shows an example of the names; larmorx makes none";
+    DCM_98 = "DCM-98", "dcm2niix", true,
+        "dcm2niix leaves the quotes out of the first line of --xml, which is no XML then; larmorx writes them";
+    DCM_99 = "DCM-99", "dcm2niix", true,
+        "dcm2niix built with GCC, as it is for Linux, writes MGH files with the lowest byte of every number first, where the format wants the highest: FreeSurfer cannot read them; larmorx writes the format's order on every platform";
 }
 
 /// The register entry with ID `id`.

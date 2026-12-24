@@ -2,6 +2,7 @@
 //! An image's name from the pattern asked for and what differs between the images of a series
 //! (`nii_createFilename`, `nii_dicom_batch.cpp`).
 
+use std::cell::Cell;
 use std::ffi::OsString;
 use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 
@@ -9,7 +10,8 @@ use larmorx_core::cfmt;
 use larmorx_core::defects::{self, Notices};
 
 use super::output::with;
-use super::{Conflict, Options};
+use super::sidecar::dataset;
+use super::{Conflict, Format, Options};
 use crate::code::Manufacturer;
 use crate::message::{Messages, text};
 use crate::{DicomHeader, Text};
@@ -189,6 +191,7 @@ impl Namer<'_> {
                 self.put(number.to_string());
             }
             b'T' => self.put(cfmt::f(d.date_time, 0)),
+            b'U' if self.options.rename => self.put(d.acquisition_num.to_string()),
             b'U' => {
                 self.put(d.acquisition_num.to_string());
                 log.warning(text![
@@ -349,11 +352,13 @@ fn plain(b: u8) -> u8 {
 }
 
 /// The name a series' image is written under, without folder and extension: what the pattern and the
-/// header give, with characters no system refuses.
+/// header give, with characters no system refuses. `ending`: whether the pattern's own `.dcm` stays (the
+/// original takes it out for the files of a folder only).
 pub(super) fn file_name(
     d: &DicomHeader,
     options: &Options,
     parent: &[u8],
+    ending: bool,
     log: &mut Messages,
     notices: &mut Notices,
 ) -> Named {
@@ -368,11 +373,8 @@ pub(super) fn file_name(
     };
     let pattern = options.name.as_bytes();
     let cut = pattern.len().saturating_sub(4);
-    let pattern = if pattern[cut..].eq_ignore_ascii_case(b".dcm") {
-        &pattern[..cut]
-    } else {
-        pattern
-    };
+    let dcm = pattern[cut..].eq_ignore_ascii_case(b".dcm");
+    let pattern = if dcm { &pattern[..cut] } else { pattern };
     let pattern = if pattern.is_empty() {
         b"T%t_N%n_S%s"
     } else {
@@ -382,6 +384,9 @@ pub(super) fn file_name(
     let endings = endings(d, options, &namer.given);
     for (ending, _) in &endings {
         namer.put(ending);
+    }
+    if dcm && ending {
+        namer.put(".dcm");
     }
     let mut name = namer.out;
     if name.is_empty() {
@@ -410,6 +415,47 @@ pub(super) fn file_name(
         name,
         endings: String::from_utf8_lossy(&told.collect::<Vec<_>>().concat()).into_owned(),
         dataset,
+    }
+}
+
+/// The path the images of a made-up scan would have (`nii_createDummyFilename`).
+pub fn example(options: &Options, log: &mut Messages, notices: &mut Notices) -> String {
+    let text = Text::from;
+    let d = DicomHeader {
+        patient_name: text("John_Doe"),
+        patient_id: text("ID123"),
+        accession_number: text("ID123"),
+        image_comments: text("imgComments"),
+        study_date: text("1/1/1977"),
+        study_time: text("11:11:11"),
+        protocol_name: text("MPRAGE"),
+        series_description: text("T1_mprage"),
+        sequence_name: text("T1"),
+        scanning_sequence: text("tfl3d1_ns"),
+        ..DicomHeader::default()
+    };
+    let name = file_name(&d, options, b"myFolder", true, log, notices);
+    // The original makes the folders of the name, and a data set's files, where it is run, and looks there
+    // for files of that name.
+    if name.name.contains(MAIN_SEPARATOR) || name.dataset.is_some() {
+        notices.add(&defects::DCM_97, "an example of the names");
+    }
+    if notices.fix() {
+        return name.name;
+    }
+    if let Some((folder, functional)) = &name.dataset {
+        let folder = Path::new(folder);
+        make_folders(folder);
+        for (file, text) in dataset(*functional, false) {
+            if !folder.join(file).is_file() {
+                let _ = std::fs::write(folder.join(file), text);
+            }
+        }
+    }
+    let kinds = (options.conflict, options.format);
+    match path_in(Path::new(""), &name.name, kinds, log, notices) {
+        Some(path) => path.to_string_lossy().into_owned(),
+        None => "/usr/myFolder/dicom.dcm".into(),
     }
 }
 
@@ -474,11 +520,12 @@ pub(super) struct Named {
     pub dataset: Option<(String, bool)>,
 }
 
-fn taken(path: &Path) -> bool {
-    let kinds = [".nii", ".nii.gz", ".nrrd", ".nhdr"];
-    kinds
-        .iter()
-        .any(|kind| std::fs::File::open(with(path, kind)).is_ok())
+/// The endings the original looks for before it writes an image.
+const SEEN: [&str; 4] = [".nii", ".nii.gz", ".nrrd", ".nhdr"];
+
+fn there(path: &Path, kinds: &[&str]) -> bool {
+    let mut paths = kinds.iter().map(|kind| with(path, kind));
+    paths.any(|path| std::fs::File::open(path).is_ok())
 }
 
 /// The path of an image named `name` in `folder`, whose own folders are made; what is there
@@ -486,8 +533,9 @@ fn taken(path: &Path) -> bool {
 pub(super) fn path_in(
     folder: &Path,
     name: &str,
-    conflict: Conflict,
+    (conflict, format): (Conflict, Format),
     log: &mut Messages,
+    notices: &mut Notices,
 ) -> Option<PathBuf> {
     let mut path = OsString::from(folder);
     let ends = folder.as_os_str().as_encoded_bytes().last() == Some(&(MAIN_SEPARATOR as u8));
@@ -501,7 +549,24 @@ pub(super) fn path_in(
     {
         make_folders(parent);
     }
-    file_free(&path, conflict, &taken, log)
+    // MGH and JNIfTI files of the same name: the original writes over them.
+    let own = format.endings();
+    let unseen = Cell::new(false);
+    let taken = |path: &Path| {
+        let other = !SEEN.contains(&own[0]) && there(path, &own);
+        unseen.set(unseen.get() || other);
+        there(path, &SEEN) || (other && notices.fix())
+    };
+    let free = file_free(&path, conflict, &taken, log);
+    if unseen.get() {
+        notices.add(&defects::DCM_85, "an image whose name another one has");
+    }
+    if conflict == Conflict::Overwrite && notices.fix() {
+        for kind in own {
+            let _ = std::fs::remove_file(with(&path, kind));
+        }
+    }
+    free
 }
 
 /// A path that is not taken: `path` or one with a letter behind it.

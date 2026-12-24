@@ -29,7 +29,7 @@ use crate::read::{atof, atoi};
 use crate::{DicomHeader, NiftiHeader, Prefs, Text, read_header};
 
 /// The version ported, as it names itself.
-const VERSION: &str = "v1.0.20241211";
+pub(crate) const VERSION: &str = "v1.0.20241211";
 
 /// The files every BIDS dataset has, with little in them (`createDummyBidsBoilerplate`).
 pub(super) fn dataset(functional: bool, ours: bool) -> Vec<(&'static str, String)> {

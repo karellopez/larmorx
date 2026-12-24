@@ -433,14 +433,14 @@ fn compressed_images() {
     for z in 0..5 {
         write(&folder.join(format!("{z}.dcm")), slice("SIEMENS", z), &[]);
     }
-    let options = Options {
-        name: "%s".into(),
-        ..Options::default()
-    };
     let mut made = Vec::new();
     for gzip in [None, Some(1), Some(6), Some(9)] {
+        let options = Options {
+            name: "%s".into(),
+            gzip,
+            ..Options::default()
+        };
         let mut out = Folder::new(scratch.path());
-        out.gzip = gzip;
         assert_eq!(convert(&folder, &options, &mut out).status, 0);
         let path = out.written[0].clone();
         let ends = if gzip.is_some() { "7.nii.gz" } else { "7.nii" };

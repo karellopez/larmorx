@@ -22,6 +22,7 @@
 //! ```
 
 mod arrange;
+mod files;
 mod finish;
 mod folder;
 mod gradients;
@@ -33,15 +34,20 @@ mod order;
 mod ortho;
 mod output;
 mod place;
+mod progress;
 mod protocol;
+mod rename;
 mod reshape;
 mod sidecar;
 mod times;
 
+pub use files::{Format, Picture};
 pub use folder::{Converted, FileOrder, convert};
 pub use gradients::Gradients;
 pub use image::VolumeTimes;
-pub use output::{Folder, Memory, Output, Saved, Series};
+pub use name::example;
+pub use output::{Folder, Memory, Output, Refused, Saved, Series};
+pub(crate) use sidecar::VERSION;
 
 use crate::{DicomHeader, Prefs};
 
@@ -174,12 +180,23 @@ pub struct Options {
     pub bids_subject: String,
     pub bids_session: String,
     pub sidecar: Sidecar,
+    /// The kind of the image files (`-e`).
+    pub format: Format,
+    /// Images compressed at this level, 1 (fast) to 9 (small; `-z y`, `-6`); `None`: as they are.
+    pub gzip: Option<u32>,
+    /// NIfTI files with the highest byte of a number first (`--big-endian y`).
+    pub big_endian: bool,
     /// Sidecars without the person's name, number, dates, size (`-ba`).
     pub anonymous: bool,
     /// A text file with the person's name beside every image (`-t y`).
     pub text: bool,
     /// What FreeSurfer's build prints as its own place in the source.
     pub source_place: String,
+    /// The files are copied under names of their own, none is converted (`-r y`).
+    pub rename: bool,
+    /// How far the conversion is, told in steps of 5 % (`--progress`: 1), with the time of each of its
+    /// three stages (2).
+    pub progress: u8,
     /// The threads that read files; 0: one for each processor.
     pub n_threads: usize,
 }
@@ -212,9 +229,14 @@ impl Default for Options {
             bids_subject: String::new(),
             bids_session: String::new(),
             sidecar: Sidecar::None,
+            format: Format::Nifti,
+            gzip: None,
+            big_endian: false,
             anonymous: true,
             text: false,
             source_place: String::new(),
+            rename: false,
+            progress: 0,
             n_threads: 1,
         }
     }

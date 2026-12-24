@@ -389,6 +389,7 @@ impl Reader<'_, '_> {
         };
         let alone = read_header(&path, &quiet);
         self.niix_messages(&alone.messages, None, &shown);
+        self.g.notices.extend(alone.notices);
         wanted.options.which = Which::These(vec![alone.header.series_num as f64]);
         let input = if set.single_file {
             wanted.options.single_file = true;

@@ -83,6 +83,7 @@ SETS: dict[str, list[str]] = {
         "mri_convert --dcm2niix-opts f=a/%d,b=y,o=. @ o.mgz",
         "mri_convert -dicomread0 @ o.img",
         "mri_convert @ o.mnc",
+        "DCM2NIIXFSWRAPPER_DEBUG=yes mri_convert --dcm2niix-opts v=1 @ o.mgz",
         "mri_convert -f 0 @ o.mgz",
         "mri_convert --mid-frame @ o.mgz",
         "mri_convert -vs 2 2 2 @ o.mgz",

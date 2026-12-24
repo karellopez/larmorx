@@ -22,7 +22,9 @@ seconds or more has an `n` more, and the digest changes. 2f30c7401 masks the who
 
 **What it does not show.** That the failing run had a `longmc` of ten seconds: nothing of that run was kept, and no run
 here without the fast clock reproduced the failure. It is the only cause found, not a proven one. 2f30c7401 also took away the cases where one
-of several programs side by side fails, which could be another. If the test fails again: `FS_RECON_TEXTS=<folder>` keeps the texts.
+of several programs side by side fails, which could be another. If a test of `recon_official.rs` fails again, it keeps the set's texts itself
+(`crates-freesurfer/target/tmp/recon-texts/`), runs the set up to three times more, and its failure names the first case and line in which two runs
+differ. (`random_last_streams` failed once more on 2026-12-24, on a busy machine, in a build without the clock's repair below: again without its text.)
 
 Found on the way: the port's `touch` took the time from the clock, which can be later than the time the system gives a
 file written just after it (Linux's clock for files moves in steps); it now asks the system for "now", as `touch` does.

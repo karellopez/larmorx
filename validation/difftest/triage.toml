@@ -4628,4 +4628,12 @@ tool = "freesurfer-mri-convert-dicom"
 implementation = "replica"
 signature = ["fix, without a notice: stdout", "reproduce: stdout"]
 status = "explained"
-explanation = "First trial: the messages of `--no-dcm2niix` where two files are equal in everything FreeSurfer compares: it reads a time from memory it never set (FS-2125, found here, named since), and dcm2niix's print of GE's protocol block (`v=1` and more), a text without an end, runs into the memory behind it (reported to track F)."
+explanation = "First trial: the messages of `--no-dcm2niix` where two files are equal in everything FreeSurfer compares: it reads a time from memory it never set (FS-2125, found here, named since), and dcm2niix's print of GE's protocol block (`v=1` and more), a text without an end, runs into the memory behind it (masked by the probe since; reported to track F). The half-hour trial: a warning about slice times read from memory by the first look at a file, whose notice was lost where the series then gives no image (DCM-21; kept since), and a line of larmorx's own with `reproduce` where a damaged tilt would make too many rows (DCM-36; for track F, seed 1025156814 of the probe)."
+
+[[difference]]
+tool = "freesurfer-mri-convert-dicom"
+implementation = "replica"
+signature = ["reproduce: file o", "reproduce: file o.nii.gz"]
+status = "fixed"
+explanation = "The half-hour trial: a NIfTI header's quaternion of directions that are no numbers (all files at one place, `--slice-reverse`): which of two such values a sum keeps, and so its sign, follows the order in FreeSurfer's official build now."
+link = "validation/difftest/cases/freesurfer-mri-convert-dicom/directions-that-are-no-numbers.json"

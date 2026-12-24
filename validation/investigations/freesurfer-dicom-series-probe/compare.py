@@ -18,7 +18,7 @@ series of any maker in one folder, in any order, some with contradictions or a f
         --candidate '<program> --n-threads 1 --upstream-defects {mode} freesurfer mri_convert' \\
         [--modes reproduce,fix] [--only <case,...>] [--random <n>] [--seed <s>]
 
-Masked: the memory a run took, a field that is never set, the converter's own name and version in the
+Masked: the memory a run took, a field that is never set, what memory holds behind GE's protocol text, the converter's own name and version in the
 sidecars. The official programs are never given a diagnostic setting (their licence check would print
 the licence file). Run it boxed.
 """
@@ -207,6 +207,8 @@ def cases_of(program: str) -> Callable[[int, int], list[Case]]:
 
 def mask(text: str) -> str:
     text = re.sub(r"^(#VMPC# \S+ VmPeak|valid   :) .*", r"\1 <M>", text, flags=re.M)
+    # (GE's protocol, printed with `v=1` and more, has no end of its own: what memory held follows it)
+    text = re.sub(r'^(set IOPT "[^"\n]*"\n)[^\n]*$', r"\1<M>", text, flags=re.M)
     return mask_files(text)
 
 

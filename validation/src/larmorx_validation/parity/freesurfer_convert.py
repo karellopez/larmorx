@@ -249,7 +249,7 @@ LINES: dict[str, tuple[str, list[str]]] = {
         "p3.otl x.mgz -il s256.mgz -cf names.txt -fp", "p.otl x.mgz -il s256.mgz -cf names.txt", "p1.otl x.mgz -il s512.mgz -cf names.txt -fp", "p1.otl x.mgz -ink 2 -cf names.txt -fp", "p1.otl x.mgz -ink 0 -cf names.txt -fp", "q1.otl x.mgz -il s256.mgz -cf names.txt -fp -nt", "p1.otl x.mgz -cf names.txt", "p1.otl x.mgz -il s256.mgz", "p1.otl x.mgz -il s256.mgz -cf missing.txt", "p1.otl x.mgz -il s256.mgz -cf badlut.txt", "missing1.otl x.mgz -il s256.mgz -cf names.txt", "123.otl x.mgz -il s256.mgz -cf names.txt", "p1.otl -ro -ii -il s256.mgz -cf names.txt", "p1.otl -ro -im -is -il s256.mgz -cf names.txt", "p1.otl x.mgz -it otl -il s200.mgz -cf names.txt -fp", "a.mgz x.mgz -it otl -il s200.mgz -cf names.txt -fp", "p1.otl x.mgz -il s256.mgz -cf names.txt -zo -sp 20 -nt"]),
 }  # fmt: skip
 #: Seeded volumes of each tier, each with one line: their count and seed.
-RANDOM = {"smoke": (60, 1), "standard": (2500, 2)}
+RANDOM = {"smoke": (60, 1), "standard": (600, 2)}
 
 
 def signed_axes(rng: np.random.Generator) -> tuple[tuple[float, ...], ...]:

@@ -102,6 +102,8 @@ impl Sampling {
         })
     }
 
+    // (lane by lane along each axis: the compiler makes vectors of these loops)
+    #[allow(clippy::needless_range_loop)]
     #[inline(always)]
     fn around(&self, at: &[Lanes<f32>; 3]) -> Around {
         let mut a = Around {
@@ -182,8 +184,8 @@ impl Sampling {
                         Take::Nearest => {
                             for (i, out) in out.iter_mut().enumerate() {
                                 *out = one([0, 1, 2].map(|k| {
-                                    let up = !(a.part[k][i] < 0.5);
-                                    a.low[k][i] + i32::from(up)
+                                    let part = a.part[k][i];
+                                    a.low[k][i] + i32::from(part >= 0.5 || part.is_nan())
                                 }));
                             }
                         }

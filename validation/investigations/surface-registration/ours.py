@@ -88,7 +88,8 @@ def main() -> None:
     a = p.parse_args(argv[:cut])
     with ThreadPoolExecutor(a.jobs) as pool:
         heads = named(a.heads)
-        jobs = [pool.submit(one, h, x, a, argv[cut + 1 :]) for h in heads for x in HEMIS]
+        whom = [(h, x) for h in heads for x in HEMIS if (folder(h, x) / "sphere.surf.gii").exists()]
+        jobs = [pool.submit(one, h, x, a, argv[cut + 1 :]) for h, x in whom]
         print(a.name, "; ".join(j.result() for j in jobs))
 
 

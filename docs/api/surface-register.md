@@ -133,7 +133,7 @@ belong.
   half its distortion.
 - `gentle`: about the distortion of MSM with fMRIPrep's settings.
 
-By the parcels drawn by hand *moderate* is ahead by a hair (0.4 % of the cortex), by the signals of people who saw one film
+By the parcels drawn by hand *moderate* is ahead by a hair (0.5 % of the cortex), by the signals of people who saw one film
 *gentle* is; both are ahead of MSM by both ([the record](../validation/surface-register.md)).
 Less distortion keeps each person's cortex closer to its own size; more of it lays folds on each other
 that need not be the same place in two people. [The bench](../../validation/investigations/surface-registration/README.md)
@@ -151,5 +151,8 @@ shows what prices from 0.1 to 3 do.
   (`rotation=False`) nothing is compared, and nothing is said.
 - **A surface that is no sphere.** When FreeSurfer could not correct a surface's topology it has handles,
   and no drawing on a sphere shows them without folds. The registration still runs, and warns.
-- **Lesions.** `weight` 0 tells the method that the maps say nothing there; the price on distortion
-  alone then moves that part. This was not measured yet.
+- **Lesions.** Without a weight the wrong folds of a lesion pull the cortex around it out of place. With `lesion_weight` (or `--lesion`) the maps
+  say nothing there, and the price on distortion is a fifth of what it is elsewhere: the cortex around a hole can go back to its place. Where the
+  map alone is wrong this takes a third to a half of the error away; what FreeSurfer's sphere
+  does to the cortex around a lesion it undoes only in part ([the record](../validation/surface-register.md)). Give the mask as it was drawn: a
+  wider one takes sound folds away too.

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""``python -P lesions.py make|surfaces|patches|measure``: lesions of our own making laid over healthy heads, where the
+"""``python -P lesions.py make|surfaces|mixed|patches|measure``: lesions of our own making laid over healthy heads, where the
 right answer is known: the place each vertex outside of the lesion goes to without it.
 
 ``make`` takes four of the recorded heads (complete surfaces, no tumour) and gives each hemisphere one lesion; which
@@ -16,6 +16,9 @@ writes the sulcal depth), ``mris_sphere``, ``mris_register``. So the lesion also
 a real one does (``spheres``: without the last program). The results are heads of the bench (``<head>-lesion``) that ``originals.py`` and ``ours.py``
 take like any other, with two weights: ``outside`` (0 in the lesion, 1 elsewhere) and, for a border drawn
 too wide or too narrow, ``outside+5`` and ``outside-5`` (mm).
+
+``mixed`` asks which of the two does the harm: heads ``<head>-lesionmap`` (the healthy head's sphere with the lesioned
+one's sulcal depth) and ``<head>-lesionsphere`` (the other way round), for ``ours.py``; ``measure --how lesionmap``.
 
 ``patches`` changes the map alone, on many more hemispheres (``--heads``, default the fifty with hand-drawn parcels): the sphere
 stays, and in a patch of 20, 30 or 40 mm the sulcal depth becomes, five millimetres within the rim, *flat* (the mean), *deep* (0.8 of
@@ -275,6 +278,18 @@ def surfaces(head: str, hemi: str, threads: int, register: bool = True) -> None:
         print("done", head, hemi, seconds, flush=True)
 
 
+def mixed(head: str, hemi: str) -> None:
+    whole, hurt = folder(head, hemi), folder(name(head), hemi)
+    for how, sphere, sulc in (("lesionmap", whole, hurt), ("lesionsphere", hurt, whole)):
+        out = folder(f"{head}-{how}", hemi)
+        out.mkdir(parents=True, exist_ok=True)
+        links = {"sphere.surf.gii": sphere, "sulc.shape.gii": sulc}
+        links |= {f: hurt for f in ("outside.shape.gii", "lesion.npz", "lesion.json")}
+        for file, of in links.items():
+            if not (out / file).is_symlink():
+                (out / file).symlink_to(of / file)
+
+
 def errors(head: str, hemi: str, method: str, healthy: str, how: str) -> dict:
     """How far ``method`` on the lesioned head puts each vertex from ``healthy`` on the healthy one."""
     whole, hurt = folder(head, hemi), folder(f"{head}-{how}", hemi)
@@ -299,10 +314,9 @@ def errors(head: str, hemi: str, method: str, healthy: str, how: str) -> dict:
     return out
 
 
-def measure(methods: list[str], heads: list[str] | None) -> None:
+def measure(methods: list[str], heads: list[str] | None, how: str) -> None:
     keys = [f"{a}-{b}" for a, b in RINGS] + ["p95", "outside"]
     print("| method | " + " | ".join(keys) + " |\n|" + "---|" * (len(keys) + 1))
-    how = "patch" if heads else "lesion"
     whom = [(h, x) for h in named(heads) for x in HEMIS] if heads else list(LESIONS)
     for text in methods:
         method, _, healthy = text.partition("=")
@@ -319,9 +333,10 @@ def measure(methods: list[str], heads: list[str] | None) -> None:
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("step", choices=("make", "spheres", "surfaces", "patches", "measure"))
+    p.add_argument("step", choices=("make", "spheres", "surfaces", "mixed", "patches", "measure"))
     p.add_argument("methods", nargs="*")
     p.add_argument("--heads", nargs="*", help="of patches: heads or groups of them (common.named)")
+    p.add_argument("--how", help="of measure: lesionmap, lesionsphere (mixed)")
     p.add_argument("--threads", type=int, default=2)
     p.add_argument("--jobs", type=int, default=2)
     a = p.parse_args()
@@ -341,8 +356,12 @@ def main() -> None:
         with ProcessPoolExecutor(a.jobs) as pool:
             for job in [pool.submit(patches, h, x, i) for i, (h, x) in enumerate(whom)]:
                 job.result()
+    elif a.step == "mixed":
+        for head, hemi in LESIONS:
+            if (folder(name(head), hemi) / "sulc.shape.gii").is_file():
+                mixed(head, hemi)
     else:
-        measure(a.methods, a.heads)
+        measure(a.methods, a.heads, a.how or ("patch" if a.heads else "lesion"))
 
 
 if __name__ == "__main__":

@@ -48,8 +48,9 @@ pub struct Options {
     /// The coarsest mesh each map counts on (from the first one where the list ends before the maps do):
     /// a map of small folds may wait until the large ones lie on each other. The first map always counts.
     pub from: Vec<usize>,
-    /// How much of its price a change of shape or area costs where the person's weight is 0 (a lesion),
-    /// more than 0 to 1 (as much as elsewhere).
+    /// How much of its price a change of shape or area costs where the person's weight is 0, more than 0 to 1 (as much as
+    /// elsewhere). A lesion's cortex is gone, and the sphere draws what is left of it too small: a soft
+    /// patch lets the cortex around it go back to its place.
     pub slack: f64,
     /// Where both sides give a measure: how much the price begins from the cortex's own measure and
     /// not from the sphere's (0 to 1), and the mesh the measure is averaged on.
@@ -86,7 +87,7 @@ impl Options {
             narrow: 4,
             importance: Vec::new(),
             from: Vec::new(),
-            slack: 1.0,
+            slack: 0.2,
             cortex: (1.0, 4),
             flatten: None,
             n_threads: 0,
@@ -338,6 +339,8 @@ fn run(person: &Input, reference: &Input, options: &Options) -> Result<Registrat
                 (weighted.get(m).unwrap_or(&maps[m][stage.level]), f, much)
             })
             .collect();
+        let known = &maps[0][stage.level].weight;
+        let slack = person.weight.map(|_| (&known[..], options.slack));
         let sides = match &measures {
             (Some(own), Some(theirs)) if options.cortex.0 > 0.0 => {
                 let much = options.cortex.0;
@@ -350,7 +353,7 @@ fn run(person: &Input, reference: &Input, options: &Options) -> Result<Registrat
             stage.level,
             &pairs,
             stage.price,
-            options.slack,
+            slack,
             sides.as_deref(),
         );
         let report = descend(&energy, stage, options, &ico, &mut way.y);

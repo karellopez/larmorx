@@ -265,7 +265,8 @@ def register(
         turned without being asked.
     weight
         How much each of the person's vertices counts, 0 to 1 (a path or one number a vertex): 0
-        where the maps say nothing. Beside a lesion: :func:`lesion_weight`.
+        where the maps say nothing; a change of shape or area costs a fifth there, so that the cortex
+        around it can go to its place. Beside a lesion: :func:`lesion_weight`.
     importance
         How much each map counts (default 1 each).
     rotation

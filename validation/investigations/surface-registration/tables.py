@@ -399,7 +399,10 @@ HURT = {
     "gentle-w": "larmorx, gentle, with the lesion's weight",
     "ours": "larmorx",
     "ours-w": "larmorx with the lesion's weight",
+    "ours-stiff": "the same, the hole as stiff as elsewhere",
+    "cortex-w": "an experiment: the price from the cortex's own measure, with the weight",
 }
+ENDS = ("-w", "-stiff", "-wide", "-narrow")
 #: What ``lesions.py measure`` gives: up to 10 mm from the lesion's rim, and so on.
 FAR = {
     "0-10": "0 to 10 mm from it",
@@ -417,12 +420,17 @@ def lesion_table(shared: bool) -> str:
     keep = set.intersection(*(set(r) for r in runs.values()))
     rows = []
     for m, r in runs.items():
-        if not shared and len(r) == len(keep):
-            continue
         v = [x for k, x in r.items() if not shared or k in keep]
         rows.append([HURT[m], str(len(v))])
         rows[-1] += [f"{statistics.mean(x[k] for x in v):.2f}" for k in FAR]
     return table(["mm on the sphere", "lesions", *FAR.values()], rows)
+
+
+def lesion_tables() -> list[str]:
+    """Those every program ran on, and all of them where some ran on more."""
+    size = {len(load(f"lesion-{m}")["rows"]) for m in HURT if have(f"lesion-{m}")}
+    more = ["All of them, whichever program ran on them:", lesion_table(False)]
+    return [lesion_table(True), *(more if len(size) > 1 else [])]
 
 
 def lesion_each() -> str:
@@ -435,15 +443,32 @@ def lesion_each() -> str:
     return table(["head", "lesion", *(HURT[m] for m in runs)], rows)
 
 
+def mixed_table() -> str:
+    """Which does the harm around a lesion, the map or the sphere (``lesions.py mixed``)."""
+    rows = []
+    for how, text in (
+        ("lesionmap", "the healthy head's sphere, the lesioned one's folds"),
+        ("lesionsphere", "the lesioned head's sphere, the healthy one's folds"),
+        ("lesion", "both of the lesioned head"),
+    ):
+        for m in ("ours", "ours-w"):
+            v = load(f"{how}-{m}")["rows"].values()
+            cells = [f"{statistics.mean(x[k] for x in v):.2f}" for k in FAR]
+            rows.append([text, HURT[m], str(len(v)), *cells])
+    return table(["mm on the sphere", "", "lesions", *FAR.values()], rows)
+
+
 def patch_table() -> str:
     """A patch of the map changed, by what it holds and how far it reaches."""
     rows = []
     texts = {"flat": "folds gone", "deep": "one deep sulcus", "wrong": "wrong folds"}
-    names = dict(HURT) | {"ours-wide": "the same, the mask 5 mm too wide"}
-    names |= {"ours-narrow": "the same, 5 mm too narrow"}
-    for m in ("gentle", "gentle-w", "ours", "ours-w", "ours-wide", "ours-narrow"):
+    names = dict(HURT) | {"ours-wide": "larmorx, the mask 5 mm too wide"}
+    names |= {"ours-narrow": "larmorx, the mask 5 mm too narrow"}
+    for m in ("gentle", "gentle-w", "ours", *(f"ours{e}" for e in ENDS)):
         r = load(f"patch-{m}")["rows"].values()
-        sizes = {} if m[5:] in ("wide", "narrow") else {20: "20 mm", 30: "30 mm", 40: "40 mm"}
+        sizes = (
+            {} if m[5:] in ("stiff", "wide", "narrow") else {20: "20 mm", 30: "30 mm", 40: "40 mm"}
+        )
         for key, values_ in (("kind", texts), ("reach", sizes)):
             for value, text in values_.items():
                 v = [x for x in r if x[key] == value]
@@ -501,7 +526,7 @@ FINE = {
 
 def tumour_table() -> str:
     """Real tumours (``tumours.py``): the cortex up to 40 mm around them, laid on healthy partners'."""
-    names = {
+    judged = {
         "curv": ("curvature, agreement with a partner's (higher is better)", "{:.4f}"),
         "thickness": ("thickness, the same (higher is better)", "{:.4f}"),
         "apart": ("distance of the same point in the two heads (mm; lower is better)", "{:.3f}"),
@@ -510,8 +535,9 @@ def tumour_table() -> str:
         "shape_mean": ("shape changed, mean", "{:.3f}"),
     }
     runs = {m: load(f"tumour-{m}")["rows"] for m in HURT if have(f"tumour-{m}")}
+    runs.pop("ours-stiff", None)
     rows = []
-    for k, (text, form) in names.items():
+    for k, (text, form) in judged.items():
         cells = [form.format(statistics.mean(x[k] for x in r.values())) for r in runs.values()]
         for one, other in (("gentle", "gentle-w"), ("ours", "ours-w")):
             d = {h: runs[other][h][k] - v[k] for h, v in runs[one].items()}
@@ -519,7 +545,8 @@ def tumour_table() -> str:
             good = sum(v > 0 if k in ("curv", "thickness") else v < 0 for v in d.values())
             cells.append(f"{mean_:+.4f} ± {error:.4f}, better in {good} of {len(d)}")
         rows.append([text, *cells])
-    head = ["", *(HURT[m] for m in runs), "the weight's gain, gentle", "the weight's gain"]
+    names = HURT | {"freesurfer": OWN_FREESURFER}
+    head = ["", *(names[m] for m in runs), "the weight's gain, gentle", "the weight's gain"]
     return table(head, rows)
 
 
@@ -767,9 +794,11 @@ def record() -> str:
     if have("lesion-ours"):
         parts += [
             "### A lesion: the surface changed, and FreeSurfer 8.2.0's own programs run on it",
-            lesion_table(True),
+            *lesion_tables(),
             "Lesion by lesion, the first 10 mm around it:",
             lesion_each(),
+            "Which of the two does the harm:",
+            mixed_table(),
         ]
     if have("tumour-ours"):
         parts += ["### Real tumours: 15 patients, 17 hemispheres, on 11 partners", tumour_table()]
@@ -903,10 +932,8 @@ def main() -> None:
             *(f"shift-ours-{m}" for m in ("std", "own", "gentle")),
             *(f"function-{f}-{n}" for f in ("film", "follow") for n in ("fine", "own")),
             *(f"lesion-{m}" for m in HURT),
-            *(
-                f"patch-{m}"
-                for m in ("gentle", "gentle-w", "ours", "ours-w", "ours-wide", "ours-narrow")
-            ),
+            *(f"patch-{m}" for m in ("gentle", "gentle-w", "ours", *(f"ours{e}" for e in ENDS))),
+            *(f"{how}-ours{e}" for how in ("lesionmap", "lesionsphere") for e in ("", "-w")),
             *(f"tumour-{m}" for m in HURT),
             "arriving-turned",
             "arriving-wrong",

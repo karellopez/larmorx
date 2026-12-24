@@ -27,6 +27,7 @@ use larmorx_freesurfer_core::matrix::{MATRIX_REAL, Matrix, dot_float, matrix_all
 use larmorx_freesurfer_core::matrix_ops::matrix_print;
 use larmorx_freesurfer_core::numerics::open_dfp_min;
 use larmorx_freesurfer_core::sse;
+use larmorx_freesurfer_core::team;
 use larmorx_freesurfer_gca::covar::load_inverse_covariance_matrix;
 use larmorx_freesurfer_gca::gca::{Gc1d, Gca};
 use larmorx_freesurfer_gca::samples::{
@@ -238,6 +239,76 @@ pub fn orthonormalize(m: &mut Matrix) {
 /// determinant when the class exists (`None` for the whole term: outside the volume).
 type Term = Option<([f32; 16], Option<f64>)>;
 
+/// One sample's gradient term of a volume of one input, before its product: the image's gradient and
+/// `inv(C) * (A - I) * r'`, whose products are the 4 x 4 one's first three rows (its fourth is not read,
+/// and `r`'s fourth coordinate is 0). A sample outside the volume has none.
+#[derive(Clone, Copy)]
+struct Pair {
+    del: [f32; 3],
+    t2: [f32; 3],
+    /// The inverse covariance's determinant, when the class exists.
+    det: Option<f32>,
+}
+
+/// The sums of the samples' terms in their order: `m_dL` (row by row) and the determinants with their
+/// count.
+#[derive(Clone, Copy, Default)]
+struct Sums {
+    d_l: [f32; 16],
+    det_total: f64,
+    ndets: i32,
+}
+
+impl Sums {
+    fn det(&mut self, det: f64) {
+        self.det_total = sse::add64(self.det_total, det);
+        self.ndets += 1;
+    }
+
+    /// The terms of [`Em::terms_serial`].
+    fn of_terms(terms: &[Term]) -> Sums {
+        let mut s = Sums::default();
+        for (tmp2, det) in terms.iter().flatten() {
+            if let Some(det) = det {
+                s.det(*det);
+            }
+            for k in 0..16 {
+                // MatrixAdd(m_tmp2, m_dL, m_dL): m_tmp2's element + m_dL's
+                s.d_l[k] = sse::add(tmp2[k], s.d_l[k]);
+            }
+        }
+        s
+    }
+
+    /// The terms of [`Em::pairs`], each product `MatrixMultiply`'s `float` one and the sum `MatrixAdd`'s:
+    /// plain arithmetic, which gives the same bits where every number is finite (a sum that began at 0 is
+    /// never -0, so the products' zeros need no sign). `None` otherwise: a number that is not finite stays
+    /// in its sum to the end.
+    fn of_pairs(parts: &[Vec<Pair>]) -> Option<Sums> {
+        let mut s = Sums::default();
+        // (three sums side by side for each row, so that a row is one vector)
+        let mut rows = [[0f32; 4]; 3];
+        for p in parts.iter().flatten() {
+            if let Some(det) = p.det {
+                s.det(f64::from(det));
+            }
+            let t = [p.t2[0], p.t2[1], p.t2[2], 0.0];
+            for (row, d) in rows.iter_mut().zip(p.del) {
+                for (x, t) in row.iter_mut().zip(t) {
+                    *x += t * d;
+                }
+            }
+        }
+        for (k, x) in rows.iter().flat_map(|r| &r[..3]).enumerate() {
+            if !x.is_finite() {
+                return None;
+            }
+            s.d_l[k / 3 * 4 + k % 3] = *x;
+        }
+        Some(s)
+    }
+}
+
 /// What the functional, its gradient and the step function share (FreeSurfer's file statics
 /// `g_gca`, `g_mri_in`, `g_parms`, `g_clamp`). The callbacks run inside `OpenDFPMin`, which holds
 /// the run's state: they keep their own copy of it (`eg`, its notices merged back after) and
@@ -298,27 +369,21 @@ impl Em<'_, '_, '_, '_> {
         )?;
         let rows = rows4x4(&m).expect("a 4 x 4 real matrix");
         let ni = self.gca.ninputs;
-        let terms = match VoxelReader::new(self.mri) {
-            Some(reader) if ni == 1 => self.terms_threaded(&rows, &m_l, &reader),
+        let sums = match VoxelReader::new(self.mri) {
+            Some(reader) if ni == 1 => self
+                .pairs(&rows, &m_l, &reader)
+                .and_then(|parts| Sums::of_pairs(&parts)),
             _ => None,
         };
-        let terms = match terms {
-            Some(t) => t,
-            None => self.terms_serial(&rows, &m_l)?,
+        let sums = match sums {
+            Some(s) => s,
+            None => Sums::of_terms(&self.terms_serial(&rows, &m_l)?),
         };
-        let mut d_l = [0f32; 16];
-        let mut det_total = 0.0f64;
-        let mut ndets = 0i32;
-        for (tmp2, det) in terms.iter().flatten() {
-            if let Some(det) = det {
-                det_total = sse::add64(det_total, *det);
-                ndets += 1;
-            }
-            for k in 0..16 {
-                // MatrixAdd(m_tmp2, m_dL, m_dL): m_tmp2's element + m_dL's
-                d_l[k] = sse::add(tmp2[k], d_l[k]);
-            }
-        }
+        let Sums {
+            d_l,
+            mut det_total,
+            ndets,
+        } = sums;
         if ndets > 0 {
             det_total = sse::div64(det_total, f64::from(ndets));
         } else {
@@ -439,58 +504,30 @@ impl Em<'_, '_, '_, '_> {
         Ok(out)
     }
 
-    /// [`Em::terms_serial`] on the run's threads (one input, a volume read straight): `None`
-    /// when a sample needs FreeSurfer's own functions (a coordinate past `int`, a variance whose
-    /// inverse `MatrixInverse` refuses), the caller then taking the serial path.
-    fn terms_threaded(
+    /// [`Em::terms_serial`]'s terms before their last product, on the run's threads (one input, a
+    /// volume read straight), in parts that hold the samples in their order: `None` when a sample needs
+    /// FreeSurfer's own functions (a coordinate past `int`, a variance whose inverse `MatrixInverse`
+    /// refuses), the caller then taking the serial path.
+    fn pairs(
         &self,
         rows: &[[f32; 4]; 4],
         m_l: &Matrix,
         reader: &VoxelReader,
-    ) -> Option<Vec<Term>> {
+    ) -> Option<Vec<Vec<Pair>>> {
         let n = (self.parms.nsamples.max(0) as usize).min(self.gcas.len());
         let gcas = &self.gcas[..n];
         let (gca, mri, tal) = (self.gca, self.mri, self.tal);
         let threads = self.lp.threads.max(1);
         let chunk = n.div_ceil(threads * 8).max(1024);
         let parts: Vec<&[GcaSample]> = gcas.chunks(chunk).collect();
-        let one = |s: &GcaSample| term_pure(gca, mri, tal, m_l, rows, reader, s);
-        let run = |part: &[GcaSample]| -> Option<Vec<Term>> { part.iter().map(one).collect() };
-        if threads <= 1 || parts.len() <= 1 {
-            return run(gcas);
-        }
-        let next = std::sync::atomic::AtomicUsize::new(0);
-        let results: Vec<Vec<(usize, Option<Vec<Term>>)>> = std::thread::scope(|sc| {
-            let hs: Vec<_> = (0..threads.min(parts.len()))
-                .map(|_| {
-                    sc.spawn(|| {
-                        let mut mine = Vec::new();
-                        loop {
-                            let k = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                            if k >= parts.len() {
-                                break;
-                            }
-                            mine.push((k, run(parts[k])));
-                        }
-                        mine
-                    })
-                })
-                .collect();
-            hs.into_iter()
-                .map(|h| h.join().expect("a worker"))
-                .collect()
-        });
-        let mut slots: Vec<Option<Vec<Term>>> = (0..parts.len()).map(|_| None).collect();
-        for r in results {
-            for (k, v) in r {
-                slots[k] = Some(v?);
+        let run = |part: &[GcaSample]| -> Option<Vec<Pair>> {
+            let mut out = Vec::with_capacity(part.len());
+            for s in part {
+                out.extend(pair(gca, mri, tal, m_l, rows, reader, s)?);
             }
-        }
-        let mut out = Vec::with_capacity(n);
-        for s in slots {
-            out.extend(s?);
-        }
-        Some(out)
+            Some(out)
+        };
+        team::map(threads, parts, run).into_iter().collect()
     }
 }
 
@@ -537,8 +574,10 @@ fn find_source_gc_pure<'g>(
     ))
 }
 
-/// One sample's term without the run's state (one input).
-fn term_pure(
+/// One sample's term without the run's state (one input), before its last product (`Some(None)`: outside
+/// the volume).
+#[inline]
+fn pair(
     gca: &Gca,
     mri: &Mri,
     tal: &AffineMatrix,
@@ -546,7 +585,7 @@ fn term_pure(
     rows: &[[f32; 4]; 4],
     reader: &VoxelReader,
     s: &GcaSample,
-) -> Option<Term> {
+) -> Option<Option<Pair>> {
     let (code, f) = prior_to_source_voxel_float(rows, mri, [s.xp, s.yp, s.zp]);
     if code != 0 {
         return Some(None);
@@ -567,7 +606,7 @@ fn term_pure(
             if !inv.is_finite() {
                 return None;
             }
-            (gc.means[0], inv, Some(f64::from(inv)))
+            (gc.means[0], inv, Some(inv))
         }
         None => (0.0f32, 1.0f32, None),
     };
@@ -588,15 +627,12 @@ fn term_pure(
     let dy = grad(at(xv, yv + 1, zv), at(xv, yv - 1, zv), mri.vg.ysize);
     let dz = grad(at(xv, yv, zv + 1), at(xv, yv, zv - 1), mri.vg.zsize);
     mean = sse::sub(mean, val);
-    Some(Some((
-        term(
-            &[mean],
-            &[inv],
-            &[[dx, dy, dz, 1.0]],
-            [xv as f32, yv as f32, zv as f32],
-        ),
+    let t2 = [xv, yv, zv].map(|x| x as f32 * mean * inv);
+    Some(Some(Pair {
+        del: [dx, dy, dz],
+        t2,
         det,
-    )))
+    }))
 }
 
 /// One sample's `m_tmp2` (row by row): `m_tmp1 = v_means * v_X_T` (`ninputs` x 4), then

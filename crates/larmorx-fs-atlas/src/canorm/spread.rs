@@ -6,7 +6,8 @@
 //! FreeSurfer's steps are volumes of 16-bit numbers, each of them rounded, and every rounding is kept here. What
 //! is not made is what no one asks for. The way out from the points goes by rows of bits, a layer at a time, and
 //! a layer's voxels take the sum and the count of their neighbours together, sixteen voxels at once: a voxel
-//! holds `32 value + 1`, or 0 before its turn. The second smoothing is made for the box of the head's voxels
+//! holds `32 value + 1`, or 0 before its turn. Where the layers follow one another along a row, a layer has one
+//! voxel of it: there the sixteen are taken along the columns, from the same slices turned over. The second smoothing is made for the box of the head's voxels
 //! alone, and since its input repeats each of its voxels twice on every axis, a row is made once for the two
 //! that are the same.
 
@@ -27,6 +28,10 @@ pub struct Control {
     has: Vec<u64>,
     /// Each voxel's `32 value + 1` (0: none), the row's ends repeated beside it.
     held: Vec<i32>,
+    /// The same, each slice with its columns as rows.
+    turned: Vec<i32>,
+    /// Numbers in a row of those.
+    turned_stride: usize,
 }
 
 /// A box of voxels, its end not included.
@@ -64,19 +69,24 @@ impl Control {
     pub fn new(dims: [usize; 3]) -> Control {
         let [w, h, d] = dims;
         let (words, stride) = (w.div_ceil(64), w.next_multiple_of(LANES) + 2);
+        let turned_stride = h.next_multiple_of(LANES) + 2;
         Control {
             dims,
             words,
             stride,
             has: vec![0; words * h * d],
             held: larmorx_core::pages::zeros(stride * h * d),
+            turned: larmorx_core::pages::zeros(turned_stride * w * d),
+            turned_stride,
         }
     }
 
     /// As new.
     pub fn clear(&mut self) {
         self.has.fill(0);
-        self.held.par_chunks_mut(1 << 16).for_each(|c| c.fill(0));
+        for v in [&mut self.held, &mut self.turned] {
+            v.par_chunks_mut(1 << 16).for_each(|c| c.fill(0));
+        }
     }
 
     pub fn is_marked(&self, o: usize) -> bool {
@@ -124,6 +134,14 @@ impl Control {
             .par_chunks_mut(stride)
             .with_min_len(1024)
             .for_each(ends);
+        let turned_stride = self.turned_stride;
+        let turned_ends = |row: &mut [i32]| (row[0], row[h + 1]) = (row[1], row[h]);
+        for (o, v) in self.marked() {
+            let [x, y, z] = [o % w, o / w % h, o / w / h];
+            let row = &mut self.turned[(z * w + x) * turned_stride..][..turned_stride];
+            row[y + 1] = i32::from(v) * 32 + 1;
+            turned_ends(row);
+        }
         let mut last_word = u64::MAX;
         if w % 64 != 0 {
             last_word = (1 << (w % 64)) - 1;
@@ -135,11 +153,12 @@ impl Control {
             .with_min_len(1024)
             .map(|row| row.iter().any(|&v| v != 0))
             .collect();
-        let mut news: Vec<Vec<Block>> = vec![Vec::new(); d];
+        let mut news: Vec<News> = vec![News::new(w, h); d];
         loop {
-            let (has, held, before) = (&self.has, &self.held, &changed);
+            let (has, held, turned, before) = (&self.has, &self.held, &self.turned, &changed);
             news.par_iter_mut().enumerate().for_each(|(z, new)| {
-                new.clear();
+                new.along.clear();
+                new.across.clear();
                 let near = z.saturating_sub(1)..(z + 2).min(d);
                 if !before[near.start * h..near.end * h].contains(&true) {
                     return;
@@ -151,22 +170,28 @@ impl Control {
                     last_word,
                     has,
                     held,
+                    turned,
+                    turned_stride,
                     before,
                     z,
                     new,
                 });
             });
-            if news.iter().all(Vec::is_empty) {
+            if news
+                .iter()
+                .all(|n| n.along.is_empty() && n.across.is_empty())
+            {
                 return;
             }
             self.has
                 .par_chunks_mut(words * h)
                 .zip(self.held.par_chunks_mut(stride * h))
+                .zip(self.turned.par_chunks_mut(turned_stride * w))
                 .zip(changed.par_chunks_mut(h))
                 .zip(&news)
-                .for_each(|(((has, held), changed), new)| {
+                .for_each(|((((has, held), turned), changed), new)| {
                     changed.fill(false);
-                    for one in new {
+                    for one in &new.along {
                         let (y, x) = (one.y as usize, one.x as usize);
                         changed[y] = true;
                         has[y * words + x / 64] |= u64::from(one.mask) << (x % 64);
@@ -176,6 +201,32 @@ impl Control {
                             *to = *to & !on | one.held[i] & on;
                         }
                         ends(row);
+                        each(one.mask, |i| {
+                            let row = &mut turned[(x + i) * turned_stride..][..turned_stride];
+                            row[y + 1] = one.held[i];
+                            if y == 0 || y + 1 == h {
+                                turned_ends(row);
+                            }
+                        });
+                    }
+                    for one in &new.across {
+                        let (x, y) = (one.y as usize, one.x as usize);
+                        let row = &mut turned[x * turned_stride..][..turned_stride];
+                        for (i, to) in row[y + 1..][..LANES].iter_mut().enumerate() {
+                            let on = -i32::from(one.mask >> i & 1);
+                            *to = *to & !on | one.held[i] & on;
+                        }
+                        turned_ends(row);
+                        each(one.mask, |i| {
+                            let y = y + i;
+                            changed[y] = true;
+                            has[y * words + x / 64] |= 1 << (x % 64);
+                            let row = &mut held[y * stride..][..stride];
+                            row[x + 1] = one.held[i];
+                            if x == 0 || x + 1 == w {
+                                ends(row);
+                            }
+                        });
                     }
                 });
         }
@@ -215,8 +266,11 @@ impl Control {
         (wide, narrow): (&[f32], &[f32]),
         (dims, past): ([usize; 3], Past),
     ) -> Smooth {
+        let mut marks = crate::diag::Marks::new("LARMORX_CANORM_TIMES");
         self.fill();
+        marks.mark("    filled");
         let small = self.halved();
+        marks.mark("    halved");
         // the voxels of the half grid under the box and what is around it
         let mut under = Region {
             from: [0; 3],
@@ -236,10 +290,49 @@ impl Control {
             };
         }
         let small = small.convolved(wide, under);
+        marks.mark("    the wide Gaussian");
         let v = small.doubled(narrow, at, dims, past);
+        marks.mark("    the narrow Gaussian");
         Smooth { at, v }
     }
 }
+
+/// Calls `f` with the place of every bit of a mask.
+#[inline(always)]
+fn each(mut mask: u16, mut f: impl FnMut(usize)) {
+    while mask != 0 {
+        f(mask.trailing_zeros() as usize);
+        mask &= mask - 1;
+    }
+}
+
+/// A slice's voxels of a layer.
+#[derive(Clone)]
+struct News {
+    /// Sixteen of a row each.
+    along: Vec<Block>,
+    /// Sixteen of a column each (`y` is the column, `x` the first row).
+    across: Vec<Block>,
+    /// The voxels still to come, a column at a time: a mask for each sixteen rows.
+    left: Vec<u16>,
+    /// Rows' masks in a column.
+    parts: usize,
+}
+
+impl News {
+    fn new(w: usize, h: usize) -> News {
+        let parts = h.div_ceil(LANES);
+        News {
+            along: Vec::new(),
+            across: Vec::new(),
+            left: vec![0; w * parts],
+            parts,
+        }
+    }
+}
+
+/// The fewest voxels of a row's sixteen that are taken along it.
+const FEW: u32 = 3;
 
 /// Sixteen voxels of a row in a layer: which of them are in it, and what they hold.
 #[derive(Clone)]
@@ -258,9 +351,11 @@ struct Layer<'a> {
     last_word: u64,
     has: &'a [u64],
     held: &'a [i32],
+    turned: &'a [i32],
+    turned_stride: usize,
     before: &'a [bool],
     z: usize,
-    new: &'a mut Vec<Block>,
+    new: &'a mut News,
 }
 
 impl Kernel for Layer<'_> {
@@ -268,7 +363,10 @@ impl Kernel for Layer<'_> {
 
     #[inline(always)]
     fn run<const BYTES: usize>(self) {
-        let ([_, h, d], words) = (self.dims, self.words);
+        let ([w, h, d], words) = (self.dims, self.words);
+        let new_ones = self.new;
+        // (the first voxel of each sixteen of a column)
+        let mut columns: Vec<(u32, u32)> = Vec::new();
         let slices = [self.z.saturating_sub(1), self.z, (self.z + 1).min(d - 1)];
         for y in 0..h {
             let lines = [y.saturating_sub(1), y, (y + 1).min(h - 1)];
@@ -296,7 +394,17 @@ impl Kernel for Layer<'_> {
                     let mask = (new >> (part * LANES)) as u16;
                     new &= !(0xffff << (part * LANES));
                     let x = k * 64 + part * LANES;
-                    self.new.push(Block {
+                    if mask.count_ones() < FEW {
+                        each(mask, |i| {
+                            let at = (x + i) * new_ones.parts + y / LANES;
+                            if new_ones.left[at] == 0 {
+                                columns.push(((x + i) as u32, (y / LANES) as u32));
+                            }
+                            new_ones.left[at] |= 1 << (y % LANES);
+                        });
+                        continue;
+                    }
+                    new_ones.along.push(Block {
                         y: y as u32,
                         x: x as u32,
                         mask,
@@ -304,6 +412,21 @@ impl Kernel for Layer<'_> {
                     });
                 }
             }
+        }
+        for (x, part) in columns {
+            let (x, y) = (x as usize, part as usize * LANES);
+            let mask = std::mem::take(&mut new_ones.left[x * new_ones.parts + part as usize]);
+            let near = [x.saturating_sub(1), x, (x + 1).min(w - 1)];
+            let mut rows = [0; 9];
+            for (k, r) in rows.iter_mut().enumerate() {
+                *r = (slices[k / 3] * w + near[k % 3]) * self.turned_stride + y;
+            }
+            new_ones.across.push(Block {
+                y: x as u32,
+                x: y as u32,
+                mask,
+                held: means(self.turned, rows),
+            });
         }
     }
 }

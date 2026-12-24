@@ -81,7 +81,7 @@ inputs (the programs' own validation records and the random testing hold those).
 | [mri_relabel_hypointensities](freesurfer/mri_relabel_hypointensities.md) | yes | 10 of 10 | nothing | no clean room |  |
 | [mri_surf2volseg](freesurfer/mri_surf2volseg.md) | yes | 35 of 35 | nothing | no clean room |  |
 | [mri_brainvol_stats](freesurfer/mri_brainvol_stats.md) | yes | 4 of 4 | nothing | no clean room |  |
-| [mri_segstats](freesurfer/mri_segstats.md) | yes | 96 of 96 | nothing | 83 of 95 | it says no to: `--ctab-gca`, `--sum`, `--o`, `--annot`, `--surf`, `--slabel`, `--label-thresh`, `--segbase` and 3 more; it fails at: `--mul` |
+| [mri_segstats](freesurfer/mri_segstats.md) | yes | 96 of 96 | nothing | 85 of 95 | it says no to: `--ctab-gca`, `--o`, `--annot`, `--surf`, `--slabel`, `--label-thresh`, `--segbase`, `--annot aparc` and 2 more |
 | [mri_seg_diff](freesurfer/mri_seg_diff.md) | yes | 13 of 13 | nothing | no clean room |  |
 | [mergeseg](freesurfer/mergeseg.md) | **no** | 16 of 17 | another result: `--debug` | no clean room |  |
 | [vertexvol](freesurfer/vertexvol.md) | **no** | 14 of 15 | another result: `--debug` | no clean room |  |

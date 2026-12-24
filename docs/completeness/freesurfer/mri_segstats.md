@@ -47,7 +47,7 @@ edited by hand.
 | `--no-segborder` | mri_segstats.cpp:1628 | same | `mri_segstats --no-segborder --xfm2etiv talairach.xfm etiv.txt` | same |  |
 | `--acc` | mri_segstats.cpp:1629 | same | `mri_segstats --seg seg_32.mgz --sum out.stats --in t1_u8_32.mgz --acc` | same |  |
 | `--accumulate` | mri_segstats.cpp:1629 | same | `mri_segstats --seg seg_32.mgz --sum out.stats --in t1_u8_32.mgz --accumulate` | same |  |
-| `--mul` (float) | mri_segstats.cpp:1634 | same | `mri_segstats --seg seg_32.mgz --sum out.stats --in t1_u8_32.mgz --mul x` | fails | mri_segstats: --mul: x is not a number (FreeSurfer takes memory contents here) |
+| `--mul` (float) | mri_segstats.cpp:1634 | same | `mri_segstats --seg seg_32.mgz --sum out.stats --in t1_u8_32.mgz --mul 2 --div 8` | same |  |
 | `--div` (float) | mri_segstats.cpp:1643 | same | `mri_segstats --seg seg_32.mgz --sum out.stats --in t1_u8_32.mgz --mul 2 --div 8` | same |  |
 | `--robust` (float) | mri_segstats.cpp:1652 | same | `mri_segstats --seg seg_32.mgz --sum out.stats --in t1_u8_32.mgz --robust 10` | same |  |
 | `--talxfm` (word) | mri_segstats.cpp:1659 | same | `mri_segstats --etiv-only --talxfm talairach.xfm` | same |  |
@@ -77,7 +77,7 @@ edited by hand.
 | `--maskframe` (int) | mri_segstats.cpp:1901 | same | `mri_segstats --seg seg_32.mgz --sum out.stats --mask mask_f32_32x2.mgz --maskframe 1 --maskinvert` | same |  |
 | `--maskerode` (int) | mri_segstats.cpp:1910 | same | `mri_segstats --seg seg_32.mgz --sum out.stats --mask mask_f32_32.mgz --maskinvert --maskerode 1` | same |  |
 | `--maskinvert` | mri_segstats.cpp:1919 | same | `mri_segstats --seg seg_32.mgz --sum out.stats --mask mask_f32_32.mgz --maskinvert --maskerode 1` | same |  |
-| `--sum` (word) | mri_segstats.cpp:1929 | same | `mri_segstats --slabel subj lh lh.cortex.label --sum out.stats` | refused | larmorx does not compute the areas of FreeSurfer's surfaces (mri_segstats --annot, --slabel) yet |
+| `--sum` (word) | mri_segstats.cpp:1929 | same | `mri_segstats --seg seg_u8_32.mgz --sum out.stats` | same |  |
 | `--o` (word) | mri_segstats.cpp:1929 | same | `mri_segstats --slabel subj lh lh.cortex.label --o out.stats` | refused | larmorx does not compute the areas of FreeSurfer's surfaces (mri_segstats --annot, --slabel) yet |
 | `--sum-in` (word) | mri_segstats.cpp:1935 | same | `mri_segstats --sum-in ./in.stats --xfm2etiv talairach.xfm etiv.txt` (it prints the table it read and ends with status 1) | - |  |
 | `--avgwf` (word) | mri_segstats.cpp:1948 | same | `mri_segstats --seg seg_32.mgz --in t1_f32_32x3.mgz --avgwf wf.dat` | same |  |

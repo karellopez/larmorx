@@ -47,6 +47,8 @@ OUT = Path("docs/completeness")
 #: Names that only print something and stop: asked alone, their text is the result (FreeSurfer ends with 1 after its help).
 PRINTS = {"help", "usage", "?", "h", "u", "version", "all-info", "v"}
 TRIES = 10
+#: How many more a clean room is asked that took none of those.
+WIDER = 60
 
 
 def source_of(tree: Path, program: str) -> Path:
@@ -275,6 +277,8 @@ class Judge:
                 return row("refused", f"{m[0].strip(chr(0) + ' ')} ({shown(text)})", nobody)
         if best is not None and has_clean and not page.CLEAN[best.clean][0] and not last:
             return None  # (the clean room is asked a plain call with this option alone too)
+        if best is not None and has_clean and not page.CLEAN[best.clean][0]:
+            best = self.wider(i, best)
         if best is not None:
             if worst:
                 self.suspects.append(f"{i.program} {name}: {worst[0]}")
@@ -311,6 +315,22 @@ class Judge:
         # (the last calls tried are those made for the row)
         said = refusals[-1][:300] if refusals else varies or "no call tried"
         return row("not shown", f"{why} ({said})" if why else said, nobody)
+
+    def wider(self, i: Item, best: page.Row) -> page.Row:
+        """For a clean room that took none of the plain calls: any other accepted call that shows the row, if it takes it and
+        the replica agrees with FreeSurfer there."""
+        mine = [
+            c
+            for c in self.index.get(i.program, [])
+            if c.code == 0 and c.seconds < 5 and i.proves(c.words)
+        ]
+        for c in sorted(mine, key=plain)[TRIES : TRIES + WIDER]:
+            state, detail = clean_state(self.cached(c, i.program, None, "clean"))
+            if page.CLEAN[state][0] and self.cached(c, i.program, None)[:3] == [0, [], []]:
+                return dataclasses.replace(
+                    best, detail=shown(c.command), clean=state, clean_detail=detail
+                )
+        return best
 
     def pool(self, i: Item, last: bool):
         """The calls to ask, the plainest first: (its text, how to ask it, whether it only prints)."""

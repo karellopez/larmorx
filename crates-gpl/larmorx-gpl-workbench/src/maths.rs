@@ -56,6 +56,88 @@ pub fn as_x86(result: f32, operands: [f32; 2]) -> f32 {
     }
 }
 
+/// `std::min`, which keeps the first of the two when they cannot be compared.
+#[inline]
+pub(crate) fn least(a: f32, b: f32) -> f32 {
+    if b < a { b } else { a }
+}
+
+/// `std::max`, which keeps the first of the two when they cannot be compared.
+#[inline]
+pub(crate) fn most(a: f32, b: f32) -> f32 {
+    if a < b { b } else { a }
+}
+
+/// What a formula needs of a number: a processor's own (`f32`, `f64`), or [`X86`].
+pub(crate) trait Number:
+    Copy
+    + std::ops::Add<Output = Self>
+    + std::ops::Sub<Output = Self>
+    + std::ops::Mul<Output = Self>
+    + std::ops::Div<Output = Self>
+{
+    fn of(v: f32) -> Self;
+    fn of_double(v: f64) -> Self;
+    fn single(self) -> f32;
+}
+
+/// A number whose operations give x86-64's NaN: the first operand's that is one, or the negative
+/// one where neither is (Arm's processors make the positive one). A formula is worked out in these
+/// again when its result is NaN.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct X86<T>(T);
+
+macro_rules! number {
+    ($t:ty, $none:expr) => {
+        impl Number for $t {
+            #[inline(always)]
+            fn of(v: f32) -> $t {
+                <$t>::from(v)
+            }
+            #[inline(always)]
+            fn of_double(v: f64) -> $t {
+                v as $t
+            }
+            #[inline(always)]
+            fn single(self) -> f32 {
+                self as f32
+            }
+        }
+        impl Number for X86<$t> {
+            fn of(v: f32) -> Self {
+                X86(<$t>::from(v))
+            }
+            fn of_double(v: f64) -> Self {
+                X86(v as $t)
+            }
+            fn single(self) -> f32 {
+                self.0 as f32
+            }
+        }
+        number!($t, $none, Add, add);
+        number!($t, $none, Sub, sub);
+        number!($t, $none, Mul, mul);
+        number!($t, $none, Div, div);
+    };
+    ($t:ty, $none:expr, $of:ident, $name:ident) => {
+        impl std::ops::$of for X86<$t> {
+            type Output = Self;
+            fn $name(self, other: Self) -> Self {
+                X86(if self.0.is_nan() {
+                    self.0
+                } else if other.0.is_nan() {
+                    other.0
+                } else {
+                    let v = std::ops::$of::$name(self.0, other.0);
+                    if v.is_nan() { $none } else { v }
+                })
+            }
+        }
+    };
+}
+number!(f32, NO_ANSWER);
+number!(f64, f64::from_bits(0xfff8_0000_0000_0000));
+
 /// Whether `a` is not below `b`, or one of the two is NaN.
 #[inline(always)]
 pub fn not_below(a: f32, b: f32) -> bool {
@@ -83,6 +165,23 @@ pub fn normalize(a: Vec3) -> (Vec3, f32) {
     ([a[0] / len, a[1] / len, a[2] / len], len)
 }
 
+/// The length of the way from a point to the nearest one of a line segment
+/// (`distToLineSegment`).
+pub(crate) fn distance_to_segment(p: Vec3, from: Vec3, to: Vec3) -> f32 {
+    let (direction, whole) = normalize(sub(to, from));
+    if whole == 0.0 {
+        return length(sub(p, from));
+    }
+    let mut along = dot(direction, sub(p, from));
+    if along < 0.0 {
+        along = 0.0;
+    }
+    if along > whole {
+        along = whole;
+    }
+    length(sub(p, add(from, scale(direction, along))))
+}
+
 /// The direction at right angles to a triangle, from the double precision that a sliver needs
 /// (`normalVector`); `None` when the triangle has no area.
 pub fn triangle_normal(v1: Vec3, v2: Vec3, v3: Vec3) -> Option<Vec3> {
@@ -95,6 +194,20 @@ pub fn triangle_normal(v1: Vec3, v2: Vec3, v3: Vec3) -> Option<Vec3> {
     ];
     let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
     (len != 0.0).then(|| n.map(|v| (v / len) as f32))
+}
+
+/// The direction each vertex faces: the sum of its triangles' normals, brought to length 1
+/// (`SurfaceFile::computeNormals`).
+pub(crate) fn vertex_normals(points: &[Vec3], triangles: &[[i32; 3]]) -> Vec<Vec3> {
+    let mut sums = vec![[0.0f32; 3]; points.len()];
+    for t in triangles {
+        let [a, b, c] = t.map(|v| points[v as usize]);
+        let normal = triangle_normal(a, b, c).unwrap_or_default();
+        for &v in t {
+            sums[v as usize] = add(sums[v as usize], normal);
+        }
+    }
+    sums.into_iter().map(|n| normalize(n).0).collect()
 }
 
 /// The reduced row echelon form of a small matrix, with row pivots (`MatrixFunctions::rref`).

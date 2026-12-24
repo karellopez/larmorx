@@ -597,6 +597,14 @@ defects! {
         "a surface with 50 or more triangles at one place crashes every command that looks for the nearest point of it (a segmentation fault: its search tree divides that place without end)";
     WB_20 = "WB-20", "wb_command", true,
         "-metric-fill-holes and -metric-remove-islands cut every area but the first one's down to whole square millimetres before they look for the largest: a smaller one that comes first is taken when the two differ by less than that, always when all are below 1 mm2";
+    WB_21 = "WB-21", "wb_command", true,
+        "-metric-dilate -bad-vertex-roi ... -match-maps without -column takes the region's map number -1: it crashes, or reads memory that is no map";
+    WB_22 = "WB-22", "wb_command", true,
+        "-metric-dilate -match-maps never compares the region's number of maps with the data's: its check stands behind the statement that ends the command; a map the region does not have is read all the same";
+    WB_23 = "WB-23", "wb_command", true,
+        "-volume-to-surface-mapping converts the ends of the box of voxels around a vertex to 32-bit integers without a check: beyond 2147483647 voxels the box is empty and the vertex gets 0";
+    WB_24 = "WB-24", "wb_command", true,
+        "-volume-to-surface-mapping -myelin-style does not compare the thickness metric's number of vertices with the surface's: missing ones are read from the memory behind it";
     SDC_12 = "SDC-12", "sdcflows", true,
         "ReorientImageAndMetadata checks the upper-cased orientation code but reorients to the code as given, so a lower-case one fails in nibabel";
     SDC_14 = "SDC-14", "sdcflows", true,
@@ -1163,10 +1171,78 @@ defects! {
         "ClosestSimplifiedHeaderMatrix rounds each element of the direction by itself: turned by 30 to 60 degrees about an axis, two elements of a row become 1 and the header holds no direction (ITK then refuses to read the image)";
     ANTS_186 = "ANTS-186", "ImageMath", true,
         "MajorityVoting counts the votes for a negative label outside its array, in memory it does not own: a crash, or a result that depends on it";
+    ANTS_187 = "ANTS-187", "antsApplyTransforms", true,
+        "antsApplyTransforms turns the vectors of a vector image (-e vector, physical-vector) by the rotations of a chain of transforms in the opposite order of the mapping: wrong directions wherever the rotations do not commute";
+    ANTS_188 = "ANTS-188", "antsApplyTransforms", true,
+        "antsApplyTransforms -e five-dimensional keeps only the last volume along the fourth axis when it has more than one, and crashes with -d 2 and -d 4 (it writes a fourth index into three-dimensional indices, and leaves the fifth unset)";
+    ANTS_189 = "ANTS-189", "antsApplyTransforms", true,
+        "antsApplyTransforms ignores the output type (-u) of a tensor image";
+    ANTS_190 = "ANTS-190", "antsApplyTransforms", true,
+        "antsApplyTransforms checks the file's dimensions and components for scalar images only: with another -e, a file of another kind has its first block read and the rest dropped, or its components mixed into the ones expected, without a word";
+    ANTS_191 = "ANTS-191", "antsApplyTransforms", true,
+        "antsApplyTransforms -d 4 with a tensor image or a time series writes nothing and ends with exit status 0 (it says why only with --verbose 1)";
+    ANTS_192 = "ANTS-192", "antsApplyTransforms", true,
+        "antsApplyTransforms -d 2 checks --time-index against memory after the image's size (it reads the size of a fourth axis from a three-dimensional image)";
+    ANTS_193 = "ANTS-193", "antsApplyTransforms", true,
+        "antsApplyTransforms without -o does all its work, writes nothing and ends with exit status 0";
+    ANTS_194 = "ANTS-194", "ImageMath", true,
+        "TimeSeriesToMatrix takes its output's extension from the first dot of the name: a name with another dot (run-1.bold.csv) writes nothing, without a word";
+    ANTS_195 = "ANTS-195", "ImageMath", true,
+        "STAPLE makes NaN of the whole image for a label nobody drew (one skipped between 1 and the largest), or that everybody drew everywhere";
+    ANTS_196 = "ANTS-196", "ImageMath", true,
+        "ComputeTimeSeriesLeverage leaves out the last of the k neighbours of each volume, and gives NaN for a volume left without any";
+    ANTS_197 = "ANTS-197", "ImageMath", true,
+        "TimeSeriesInterpolationSubtraction places the label volumes one repetition time too late, so it subtracts label values of another time than the control's";
+    ANTS_198 = "ANTS-198", "ImageMath", true,
+        "TimeSeriesInterpolationSubtraction writes the last volume of an odd number outside its memory (a crash), and aborts when the control series is asked for without the label's";
+    ANTS_199 = "ANTS-199", "ImageMath", true,
+        "SliceTimingCorrection writes nothing for any series and exits 0 (its filter has no method for ITK 5's threading)";
+    ANTS_200 = "ANTS-200", "ImageMath", true,
+        "PASL and pCASL do not use the values of the M0 image they are given: 2800 stands for every voxel that is not 0";
+    ANTS_201 = "ANTS-201", "ImageMath", true,
+        "PASL takes a slice's delay from the number of the volume, so the decay grows along the series; pCASL computes another formula than the model it states, and its sign does not follow which volume is the control";
+    ANTS_202 = "ANTS-202", "ImageMath", true,
+        "PASL and pCASL write NaN where nothing is computed (M0 is 0), MTR where both images are 0";
+    ANTS_203 = "ANTS-203", "ImageMath", true,
+        "PASLQuantifyCBF aborts for every image (its filter has no method for ITK 5's threading); as written it would also take the bolus' time from the inversion time, give the first slice a negative delay and count lambda twice";
+    ANTS_204 = "ANTS-204", "ImageMath", true,
+        "CompCorrAuto writes the voxels of other labels than 1 outside its memory, and fills the voxels that never change with random numbers seeded by the clock";
+    ANTS_205 = "ANTS-205", "ImageMath", true,
+        "SliceTimingCorrection, TimeSeriesInterpolationSubtraction, PASLQuantifyCBF, PASL and pCASL ignore words they do not know (an interpolation, a parameter), without a word";
+    ANTS_206 = "ANTS-206", "ImageMath", true,
+        "LabelStats and DiceAndMinDistSum count voxels in single precision, up to 2^24, and LabelStats sums the values in it: a large label's mass loses digits";
+    ANTS_207 = "ANTS-207", "ImageMath", true,
+        "LabelThickness counts a border voxel for the difference of its label and its smallest neighbour's, so for another label where two touch at the border, and takes the voxel's size as its volume to the power 0.3333 in every dimension";
+    ANTS_208 = "ANTS-208", "ImageMath", true,
+        "RemoveLabelInterfaces changes the image while it reads it: only the side of an interface it meets first is removed";
+    ANTS_209 = "ANTS-209", "ImageMath", true,
+        "CorrelationVoting leaves the product of the neighbourhood's first voxel out of its correlations, which can decide the wrong label, and divides by 0 where an image is constant, so that its label wins";
+    ANTS_210 = "ANTS-210", "ImageMath", true,
+        "ClusterThresholdVariate also removes the clusters of exactly the smallest size asked for";
+    ANTS_211 = "ANTS-211", "ImageMath", true,
+        "EnumerateLabelInterfaces puts 'face' before the whole path of its output, so it aborts for an output in another folder";
+    ANTS_212 = "ANTS-212", "ImageMath", true,
+        "Check3TissueLabeling writes one posterior in the place of another when all three labels change, and does not rename the labels when the first one stays";
+    ANTS_213 = "ANTS-213", "ImageMath", true,
+        "ROIStatistics reads the values at positions in single precision: each takes about a millionth of its neighbours', so voxels of value 0 are counted among the region's voxels with a value";
+    ANTS_214 = "ANTS-214", "MultiplyImages", true,
+        "MultiplyImages with a vector or tensor image and a scalar one: of four components the last is multiplied by ITK's default alpha, and of six or seven all are multiplied by 0 (the image's name taken for a number)";
     ITK_118 = "ITK-118", "ImageMath", true,
         "ITK's projection filters move the origin along the projected axis by half a voxel times the axis' number minus one (billions of mm for the first axis, an unsigned integer that wraps) instead of to the middle of the projected range";
     ITK_119 = "ITK-119", "ImageMath", true,
         "ITK's tile filter writes the identity direction instead of its first input's (ImageMath stack2)";
+    ITK_120 = "ITK-120", "antsApplyTransforms", true,
+        "ITK's composite transform turns a diffusion tensor by its transforms' rotations in the opposite order of the mapping: wrong directions wherever the rotations do not commute";
+    ITK_121 = "ITK-121", "ITK", true,
+        "ITK applies the scale of a NIfTI file (scl_slope, scl_inter) with several components per voxel to the first part of its values only";
+    ITK_122 = "ITK-122", "ITK", true,
+        "the inverse ITK makes of a ScaleTransform has the inverse scales but the identity matrix: right for points, wrong for everything that uses its matrix (a collapsed affine, tensors, vectors in a chain)";
+    ITK_123 = "ITK-123", "ITK", true,
+        "ITK cannot read a Rigid3DTransform file, which it writes: the class is missing from its list of transforms";
+    ITK_124 = "ITK-124", "ITK", true,
+        "an image of several values per voxel (vectors, tensors) read where a scalar image is expected gives, without a word, one gray value of the first three or four of them";
+    ITK_125 = "ITK-125", "ITK", true,
+        "an AzimuthElevationToCartesianTransform read from a file maps through a default spherical grid: its geometry is not among the parameters a file holds";
     FS_01 = "FS-01", "FreeSurfer", true,
         "the error messages most of FreeSurfer's library prints (its C-style errors: ErrorPrintf, ErrorExit, ErrorReturn) end with a NUL byte before their newline, on standard error and in the error log, so recon-all.log and other logs that capture them read as binary files to grep and text tools";
     FS_02 = "FS-02", "FreeSurfer", true,
@@ -1944,7 +2020,7 @@ defects! {
     FS_626 = "FS-626", "FreeSurfer", true,
         "the normal-dot and principal-curvature distributions mris_fix_topology learns its retessellation from (mrisComputeNormalDotDistribution, mrisComputePrincipalCurvatureDistributions) accept histograms of too few bins: the normal-dot one divides its bin size by the bin count minus 2 (zero or negative below 3 bins; with one bin its largest dots are counted one past the last bin, outside its counts), a curvature histogram without bins counts every vertex one before its first bin (memory corrupted); every caller passes 100 bins";
     FS_627 = "FS-627", "FreeSurfer", false,
-        "the normal-dot distribution of mris_fix_topology (mrisComputeNormalDotDistribution) takes each edge's dot product with the vertex normal as dx nx + dy ny dz nz, a product where the sum dx nx + dy ny + dz nz is meant, so the histogram is not that of the edges' normal components";
+        "the normal-dot distribution of mris_fix_topology (mrisComputeNormalDotDistribution) takes each edge's dot product with the vertex normal as dx nx + dy ny dz nz, a product where the sum dx nx + dy ny + dz nz is meant, so the histogram is not that of the edges' normal components; kept in both modes (measured on 345 defects of 16 recorded hemispheres: the sum finds other patches, not better ones), noted";
     FS_628 = "FS-628", "FreeSurfer", true,
         "the principal-curvature distribution of mris_fix_topology (mrisComputePrincipalCurvatureDistributions) floors and normalises the first 100 x 100 voxels of its k1-k2 volume whatever the volume's size: a larger volume keeps its other voxels as raw counts outside the normalisation, and a smaller one, or one not of floats, is read and written outside its voxels (every caller passes 100 x 100 floats)";
     FS_629 = "FS-629", "FreeSurfer", true,
@@ -2277,8 +2353,8 @@ defects! {
         "mri_fill -D (the cutting planes' statistics appended to cc.log and pons.log in the working folder) crashes when such a file cannot be opened: larmorx ends with an error, exit status 1";
     FS_1296 = "FS-1296", "FreeSurfer", true,
         "mri_fill never ends on some settings: -T 27 or more (the hole filling fills holes with 0 again and again), equal fill values for the two hemispheres when they overlap, or a fill value that does not change a voxel stored as a byte (256, or below 5) where degenerate locations are filled: larmorx ends with an error in both modes";
-    FS_1297 = "FS-1297", "FreeSurfer", false,
-        "mri_fill without a segmentation fills degenerate locations (voxels joined diagonally) found along x and y only: its test along z compares each voxel with itself: kept (to be measured on the surfaces of that fill)";
+    FS_1297 = "FS-1297", "FreeSurfer", true,
+        "mri_fill without a segmentation looks for voxels joined diagonally along x and y only: its test along z compares each voxel with itself; larmorx tests along z too by default (measured on five heads: 3 of 237 holes fewer in the surfaces made of the fill, none more; reproduce: FreeSurfer's fill), noted";
     FS_1298 = "FS-1298", "FreeSurfer", true,
         "mri_fill goes on without a volume where a step gives none (a white matter of a type that cannot be made bytes; -auto-man's two volumes of different extents) and crashes: larmorx ends with an error, exit status 1";
     FS_1299 = "FS-1299", "FreeSurfer", true,
@@ -4245,6 +4321,36 @@ defects! {
         "fname2stem stops with 'Division by 0.' for a file in the root folder, and knows its extensions in small letters only: longmc with several runs, which takes 001.MGZ for a run, stops there with a message of the shell's; corrected: both are taken";
     FS_2085 = "FS-2085", "FreeSurfer", true,
         "recon-all -long -normalization writes the output of mri_nu_correct.mni into mri/orig_nu.log and then the run's times over it: the log of the correction is lost; -dontrun empties the file; corrected: the program's lines, then the times, and nothing written with -dontrun";
+    FS_1823 = "FS-1823", "FreeSurfer", true,
+        "recon-all -show-edits does not count the edits of the volumes when one of the volumes it looks at is not there: the message of the missing one makes grep take the log for a binary file; larmorx counts them by default (reproduce: grep's message and the smaller number), noted";
+    FS_2086 = "FS-2086", "FreeSurfer", true,
+        "mri_concatenate_lta of a transform file that cannot be read crashes (status 139) after the reader's message; larmorx says that the file cannot be read, status 1 (reproduce: status 139), noted";
+    FS_2087 = "FS-2087", "FreeSurfer", true,
+        "mri_concatenate_lta takes a morph (.m3z, .mgz, .nii) for a linear transform: memory contents or a crash; larmorx says that it is not a linear transform (reproduce: status 139), noted";
+    FS_2088 = "FS-2088", "FreeSurfer", true,
+        "mri_concatenate_lta (a .xfm output), mri_map_cpdat, mri_fuse_segmentations, mri_compile_edits and mri_diff end as if an output had been written that could not be (status 0, or a crash for some of their text files); larmorx ends with status 1 (reproduce: FreeSurfer's end), noted";
+    FS_2089 = "FS-2089", "FreeSurfer", true,
+        "mri_concatenate_lta -rmsdiff crashes (status 139) with identity.nofile as the second transform or a file that cannot be written; larmorx ends with a clear error, status 1 (reproduce: status 139), noted";
+    FS_2090 = "FS-2090", "FreeSurfer", true,
+        "an option of mri_concatenate_lta or mri_compile_edits without its value at the end of the arguments crashes the program (status 139); larmorx says what the option needs, status 1 (reproduce: status 139), noted";
+    FS_2091 = "FS-2091", "FreeSurfer", true,
+        "names longer than the room for them: mri_compile_edits cuts a file name at 1,023 bytes and goes on with it, mri_map_cpdat -slf writes past its 2,000 bytes (memory corruption); larmorx keeps the name whole (reproduce: the cut one in mri_compile_edits), noted";
+    FS_2092 = "FS-2092", "FreeSurfer", true,
+        "mri_map_cpdat -slf takes control points in scanner coordinates (useRealRAS 1 in the file) for the surfaces' coordinates, so they land away from their place; corrected by default (reproduce: FreeSurfer's places), noted";
+    FS_2093 = "FS-2093", "FreeSurfer", true,
+        "mri_fuse_segmentations of time points whose volumes have another size than the input (no transform given) takes other voxels, or memory outside the volume; larmorx ends with a clear error, status 1 (reproduce: FreeSurfer's voxels where they are inside the volume), noted";
+    FS_2094 = "FS-2094", "FreeSurfer", true,
+        "mri_fuse_segmentations of labels below 0 or above 5307 (the cortical labels of aparc.a2009s+aseg among them) writes past its table (memory corruption); larmorx ends with a clear error in both modes, noted";
+    FS_2095 = "FS-2095", "FreeSurfer", true,
+        "mri_fuse_segmentations writes its labels in the input volume's type: with bytes (recon-all's norm.mgz) a label above 255 becomes 255, a part of the corpus callosum, and then white matter; larmorx writes integers there by default (reproduce: bytes), noted";
+    FS_2098 = "FS-2098", "FreeSurfer", true,
+        "mri_diff decides by the largest signed difference with --no-absdiff and --diffpct, and always starts from the first voxel's plain one: a volume that is smaller everywhere counts as the same (status 0); larmorx decides by the largest without the sign by default (reproduce: FreeSurfer's), noted";
+    FS_2100 = "FS-2100", "FreeSurfer", true,
+        "mri_diff --avg-diff counts the values in 32 bits: a wrong mean (even of the wrong sign) for more than 2,147,483,647 values; larmorx counts them whole by default (reproduce: FreeSurfer's), noted";
+    FS_2101 = "FS-2101", "FreeSurfer", true,
+        "mri_diff of two morphs (.m3z) of which one cannot be read crashes (status 139) after the reader's message; larmorx ends with status 1 (reproduce: status 139), noted";
+    FS_2102 = "FS-2102", "FreeSurfer", true,
+        "mri_diff --merge-edits of volumes of different sizes takes other voxels, or memory outside the smaller one; larmorx ends with a clear error, status 1 (reproduce: FreeSurfer's voxels where they are inside the volume), noted";
     FS_1578 = "FS-1578", "FreeSurfer", true,
         "mris_fix_topology -save builds each file name (the folder, a slash and the file's own name) in a 500-byte buffer: a folder name long enough to make a name of 500 bytes or more overflows it (undefined behaviour); larmorx writes the whole name in both modes, noted";
     FS_1579 = "FS-1579", "FreeSurfer", true,
@@ -4727,6 +4833,32 @@ defects! {
         "mris_expand -thickness replaces the pial position of each vertex in turn while the later ones still read their neighbours': a few vertices' targets are made from positions already replaced; kept in both modes (on a whole head 125 of 123,004 vertices, 0.00001 mm on average), noted";
     FS_2068 = "FS-2068", "FreeSurfer", true,
         "mris_expand -n (several surfaces) with -a and a distance in mm starts from positions it never read, all 0: the surface is lost and the program does not end; larmorx smooths the surface given by default, noted";
+    FS_2070 = "FS-2070", "FreeSurfer", true,
+        "mri_fill -atlas goes on with memory it never read when its 3D morph file ends before its last node, and crashes when the morph has no nodes; larmorx says so and ends as for a morph it cannot read, status 255 (reproduce: FreeSurfer's messages, the missing numbers the last one with its bytes reversed in turn, or the crash), noted";
+    FS_2071 = "FS-2071", "FreeSurfer", true,
+        "mri_fill -atlas with a T1 or an atlas volume of another extent than the white matter, or not of bytes, reads its bytes as if it were one, or crashes; larmorx ends with a message and status 1 by default (reproduce: FreeSurfer's result, or status 139), noted";
+    FS_2072 = "FS-2072", "FreeSurfer", true,
+        "mri_fill -atlas aborts (checked buffers) when a folder, the subject and the atlas's name make a file name of 1,024 bytes or more; larmorx takes the whole name by default (reproduce: the abort, or the name cut short), noted";
+    FS_2073 = "FS-2073", "FreeSurfer", true,
+        "mri_fill -atlas with -lhonly or -rhonly crashes: the side left out has no seed, and its seed is marked outside the volume; larmorx leaves that side out by default (reproduce: status 139), noted";
+    FS_2074 = "FS-2074", "FreeSurfer", true,
+        "mri_fwhm --synth draws the same noise whatever --seed says: the seed is printed and never used; larmorx draws from the seed given by default (reproduce: FreeSurfer's one sequence, which larmorx also takes without --seed), noted";
+    FS_2075 = "FS-2075", "FreeSurfer", true,
+        "mri_fwhm --mb-rad and --mb-tan blur nothing unless --smooth-only is given: the blur's centre and step are set only there; larmorx blurs by default (reproduce: FreeSurfer's, the volume as it was but for --mb-tan's first column of the first row, lost), noted";
+    FS_2076 = "FS-2076", "FreeSurfer", true,
+        "a median filter of an even width (mri_fwhm --median) takes a window one voxel wider and writes past its list of values; larmorx asks for an odd width by default (reproduce: the median of the values its list holds), noted";
+    FS_2077 = "FS-2077", "FreeSurfer", true,
+        "mri_fwhm --smooth-only without --o smooths and then crashes; larmorx says that --o is missing by default, status 1 (reproduce: status 139), noted";
+    FS_2078 = "FS-2078", "FreeSurfer", true,
+        "mri_fwhm ends with status 0 when a volume it was asked for could not be written, and crashes when the file of --fwhmdat or --fwhmvolmn does not open; larmorx ends with status 1 by default (reproduce: FreeSurfer's end), noted";
+    FS_2079 = "FS-2079", "FreeSurfer", true,
+        "mri_fwhm --inorm does nothing unless --smooth-only is given with a smoothing, and --smooth-only without a smoothing measures the smoothness as if it were not given; kept in both modes, noted";
+    FS_2230 = "FS-2230", "FreeSurfer", true,
+        "mri_fwhm --soap with a volume it cannot read goes on without it and crashes; larmorx ends after the reader's message by default, status 1 (reproduce: status 139), noted";
+    FS_2231 = "FS-2231", "FreeSurfer", true,
+        "mri_fwhm --median of a series that is not of floats takes, for the last slices of a frame, the first slices of the next frame into its window (after the last frame, memory outside the volume); larmorx repeats the frame's last slice, as for every other face, by default (reproduce: FreeSurfer's window; after the last frame the last slice), noted";
+    FS_2232 = "FS-2232", "FreeSurfer", true,
+        "mri_fwhm --ar2 of a volume of one frame has no variance, goes on without it and crashes; larmorx ends after the message by default, status 1 (reproduce: status 139), noted";
     FS_1737 = "FS-1737", "FreeSurfer", true,
         "talairach_avi given a volume of 32-bit integers or of unsigned 16-bit integers ends with ERROR: mpr2mni305 failed and exit status 1 (its Analyze reader: unrecognized data type), although the volume is a head like any other; corrected: the volume is registered";
     FS_1738 = "FS-1738", "FreeSurfer", true,
@@ -4983,6 +5115,82 @@ defects! {
         "dcm2niix reads a number of a list as 0 when a blank stands before the separator in front of it (a pixel spacing of 0.5 \\0.5, a position of -10 \\-20 \\30: DICOM allows the blanks); corrected: the number";
     DCM_24 = "DCM-24", "dcm2niix", true,
         "dcm2niix loses the in-plane acceleration of a Siemens image accelerated in the plane and between slices (0021,1009 or 0051,1011 = p2s4): it takes a factor only with nothing after it; corrected: both factors";
+    DCM_25 = "DCM-25", "dcm2niix", true,
+        "dcm2niix joins GE's internal sequence name (0019,109e) to itself when a file tells it more than once (EPIEPI), past 65 characters into the text after it; corrected: the name once";
+    DCM_26 = "DCM-26", "dcm2niix", true,
+        "dcm2niix decodes only a part of a compressed file of several frames: the first frame of a lossy JPEG file, the first volume of a lossless one, and run lengths on through the bytes of the next frames; the rest of the image is memory never set, or the program crashes; corrected: every frame";
+    DCM_27 = "DCM-27", "dcm2niix", true,
+        "dcm2niix takes an image in Philips' run lengths (PMSCT_RLE1) for an uncompressed one when its compressed bytes happen to be as many as the image's: noise; corrected: decoded, where the bytes hold exactly the image";
+    DCM_28 = "DCM-28", "dcm2niix", true,
+        "dcm2niix takes uncompressed, run-length and lossless JPEG colours stored as luminance and chrominance (0028,0004: YBR_FULL) for red, green and blue, and refuses uncompressed ones of which two pixels share a chrominance (YBR_FULL_422); corrected: red, green and blue";
+    DCM_29 = "DCM-29", "dcm2niix", true,
+        "dcm2niix leaves the colours of a run-length or lossy JPEG image as triplets when the file calls them planar (0028,0006: 1), and then takes them for planes: the colours are mixed up; corrected: planes";
+    DCM_30 = "DCM-30", "dcm2niix", true,
+        "dcm2niix does not look whether a JPEG image has the size, colours and bits its file tells: another size gives a garbled image and memory past its end, 8 bits in a file of 16 half an image; corrected: 8 bits made 16, an error for the rest";
+    DCM_31 = "DCM-31", "dcm2niix", true,
+        "dcm2niix reads a damaged lossless JPEG image (no end mark, data that end too soon, more than four Huffman tables, a negative length) past its memory: garbage, a crash or no end; larmorx stops at the data's end in both modes, noted";
+    DCM_32 = "DCM-32", "dcm2niix", true,
+        "dcm2niix ignores the point transform of a lossless JPEG image (its lowest bits left out): the values are too small and begin at a wrong level; corrected: shifted back";
+    DCM_33 = "DCM-33", "dcm2niix", true,
+        "dcm2niix takes the Huffman tables of a lossless JPEG image in the order they come, not as its scan says, and colours stored one after the other for interleaved ones: garbage; corrected: the scan's tables, an error for separate colours";
+    DCM_34 = "DCM-34", "dcm2niix", true,
+        "dcm2niix reads run lengths that end too soon past their memory, and writes Philips' own that decode to more than the image past its image; larmorx stops at the data's end in both modes and leaves 0, noted";
+    DCM_35 = "DCM-35", "dcm2niix", true,
+        "dcm2niix makes the voxels of an image of twelve bits a voxel (0028,0100: 12) sixteen times too large, with four bits of the voxel beside them, and of every first of two only the lowest eight bits; corrected: as DICOM lays the bits out";
+    DCM_36 = "DCM-36", "dcm2niix", true,
+        "dcm2niix keeps an image of more than 32767 voxels in a direction with a negative size and a garbled matrix; corrected: an error, as NIfTI cannot hold it";
+    DCM_37 = "DCM-37", "dcm2niix", true,
+        "dcm2niix does not turn voxels of one byte stored as big-endian words (OW in an explicit big-endian file): each two neighbours are exchanged; corrected";
+    DCM_38 = "DCM-38", "dcm2niix", true,
+        "dcm2niix makes floats of memory never set of a colour image whose series' scales differ; corrected: the colours stay";
+    DCM_39 = "DCM-39", "dcm2niix", true,
+        "dcm2niix puts only the first of a file's several mosaics into an image that has room for all (the rest is memory never set), and makes an image without voxels of a mosaic too small for its slices; corrected: every mosaic, an error for the second";
+    DCM_40 = "DCM-40", "dcm2niix", true,
+        "dcm2niix takes the colours of every lossy JPEG image for luminance and chrominance, also where the image says they are red, green and blue (its components' names, Adobe's mark): wrong colours; corrected";
+    DCM_41 = "DCM-41", "dcm2niix", true,
+        "dcm2niix takes the missing number of a pixel spacing (0028,0030) of one number, or none, from memory never set; larmorx takes it as not told (0, which the program then calls a voxel size to check) in both modes, noted";
+    DCM_42 = "DCM-42", "dcm2niix", true,
+        "dcm2niix takes a file into an image although another image has it already, when the first file of the second image is like it; larmorx leaves it in the first";
+    DCM_43 = "DCM-43", "dcm2niix", true,
+        "dcm2niix sorts more slices than there are files by their place, when each file of a series holds one slice at several times; larmorx keeps the files' order, in both modes, noted";
+    DCM_44 = "DCM-44", "dcm2niix", true,
+        "dcm2niix takes a folder's files as the disk lists them: which of two files with the same numbers is used, which series comes first and which image's name gets a letter change from disk to disk; larmorx takes them by name";
+    DCM_45 = "DCM-45", "dcm2niix", true,
+        "dcm2niix sorts and scales the slices of every series by the frames of the folder's last file, when that is a multi-frame file; larmorx uses each file's own";
+    DCM_46 = "DCM-46", "dcm2niix", true,
+        "dcm2niix ends (a division by 0) when it stretches the values of an image that has none above 0 (-l y); larmorx leaves the image as it is, in both modes, noted";
+    DCM_47 = "DCM-47", "dcm2niix", true,
+        "dcm2niix sets the slices of a tilted gantry straight by a rule of signs that fails for descending and feet-first series, and puts an image tilted the other way some millimetres off; larmorx moves each slice by what its position says";
+    DCM_48 = "DCM-48", "dcm2niix", true,
+        "dcm2niix rounds the values of an image of floats to whole numbers when it straightens its slices or makes them even; larmorx keeps them";
+    DCM_49 = "DCM-49", "dcm2niix", true,
+        "dcm2niix writes the new distance of slices it made even into the matrix's third row where its third column is meant, so sagittal and coronal images keep the old distance; larmorx writes the column";
+    DCM_50 = "DCM-50", "dcm2niix", true,
+        "dcm2niix applies the scales of one part of a multi-frame file (an echo, a phase) to the file's first slices, which may be other parts', where every slice has a scale of its own; larmorx applies each slice's";
+    DCM_51 = "DCM-51", "dcm2niix", true,
+        "dcm2niix copies as many bytes from every file of a series as the first one has, past the end of a file with fewer volumes; larmorx says that the dimensions differ";
+    DCM_52 = "DCM-52", "dcm2niix", true,
+        "dcm2niix deletes the images of the series that are not converted when it is told to convert some or to list them (-n) and to overwrite (-w 1); larmorx deletes only what it replaces";
+    DCM_53 = "DCM-53", "dcm2niix", true,
+        "dcm2niix converts the multi-frame files of a folder it is only to search (-q); larmorx converts none";
+    DCM_54 = "DCM-54", "dcm2niix", true,
+        "dcm2niix does not say when an image cannot be written (its name is too long, the disk is full); larmorx says it and ends with an error";
+    DCM_55 = "DCM-55", "dcm2niix", true,
+        "dcm2niix gives the image of a tilted gantry a matrix whose slices follow one another at the distance between their planes, which is shorter than the bed's step, so only the first slice lies in its place; larmorx writes the step the slices' positions tell";
+    DCM_56 = "DCM-56", "dcm2niix", true,
+        "dcm2niix leaves the image of regions drawn on a series (_ROI) empty when the series has several volumes; larmorx fills it, one volume each";
+    DCM_57 = "DCM-57", "dcm2niix", true,
+        "dcm2niix scales a Philips series twice when its files have scales of their own: each file by its shown scale, then all by the precise scale of the first; larmorx applies each file's precise scale";
+    DCM_58 = "DCM-58", "dcm2niix", true,
+        "dcm2niix gives the gantry tilt it finds from the slices' positions to the first file only, so the distances of a series whose files do not tell their tilt seem uneven and its slices are sorted anew and misplaced; larmorx gives it to every file";
+    DCM_59 = "DCM-59", "dcm2niix", true,
+        "dcm2niix writes a 4D image with the slices of its volumes mixed when a series' numbers run by slice or in no order (it puts them right for GE and Philips when they run by slice); larmorx puts each file at its place, its volume by its time";
+    DCM_60 = "DCM-60", "dcm2niix", true,
+        "dcm2niix drops the rest of a Siemens CT series from the first slice that lies nearer than the one before it (a rule for slices with drawings, which the scanner appends), also where the slices are in another order; larmorx drops only slices whose place is taken";
+    DCM_61 = "DCM-61", "dcm2niix", true,
+        "dcm2niix, as FreeSurfer builds it, adds the name endings of all images of one file together (the second echo is _e1_e2) and hands the first image's gradients on to the others; larmorx gives each image its own";
+    DCM_62 = "DCM-62", "dcm2niix", true,
+        "dcm2niix crashes on a series whose study date or time is \"nan\": such a file is not even like itself, and an image is made of an empty list; larmorx converts each of these files alone, in both modes, noted";
 }
 
 /// The register entry with ID `id`.

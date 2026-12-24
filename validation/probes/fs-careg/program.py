@@ -256,6 +256,23 @@ SMALL: dict[str, list[str]] = {
     "twmcorners": ["-twm", "twm_corners.dat", "-levels", "1", "-n", "1", *S],
 }
 
+#: relay 84: the energies and terms an option weighs (fs.gca's gcam_option_terms.rs), each alone, with -W (the terms'
+#: line of each step), at a node of its own (-debug_node: each term's lines) and all together
+OPTION = ["-levels", "2", "-n", "2", *S]
+SMALL |= {
+    "dist": ["-dist", "0.5", *OPTION],
+    "area": ["-area", "0.5", *OPTION],
+    "map": ["-map", "0.2", *OPTION],
+    "likelihood": ["-likelihood", "0.1", *OPTION],
+    "likelihood-only": ["-likelihood", "0.1", "-ll", "0", *OPTION],
+    "terms": ["-dist", "0.3", "-area", "0.2", "-map", "0.1", "-likelihood", "0.05", *OPTION],
+    "terms-node": ["-dist", "0.3", "-area", "0.2", "-map", "0.1", "-likelihood", "0.05",
+                   "-debug_node", "5", "5", "5", "-levels", "1", "-n", "1", *S],
+    "terms-W": ["-dist", "0.3", "-area", "0.2", "-map", "0.1", "-W", "1", "-debug_node", "5", "5", "5",
+                "-levels", "1", "-n", "1", *S],
+    "terms-blur": ["-dist", "2", "-area", "3", "-S", "1.5", "-likelihood", "1", "-levels", "1", "-n", "2", *S],
+}  # fmt: skip
+
 #: -twm's control point files (relay 74)
 TWM_FILES = {
     "twm.dat": "0 0 0\n5 3 -2\n-4 -2 1\n0 0 0\ninfo\nnumpoints 4\nuseRealRAS 0\n",
@@ -520,6 +537,9 @@ RENORM2: dict[str, tuple[list[str], dict[str, str]]] = {
     # relay 75: -W with two inputs (the target volume has one frame; FreeSurfer writes the second
     # input's means past it)
     "W": (["-W", "2", "-levels", "1", "-n", "1", *R2], {}),
+    # relay 84: -map with two inputs; -likelihood, which FreeSurfer has for one input only
+    "term-map": (["-map", "0.2", "-dist", "0.5", "-levels", "1", "-n", "2", *R2], {}),
+    "term-likelihood": (["-likelihood", "0.1", "-levels", "1", "-n", "1", *R2], {}),
 }
 
 #: the small case's atlas flagged GCA_NO_GCS (0x10, beside GCA_NO_MRF) with -gsmooth (relay 72, FS-1350:
@@ -675,6 +695,8 @@ def pins(ws: Path) -> None:
         ("mapren-bigvent", MAPREN["bigvent"], mapren_case(ws)[1]),
         # relay 77: -align (the linear branch, the morph reinitialised with the array)
         ("renorm-lin-reinit", RENORM["lin-reinit"], rfiles),
+        # relay 84: the terms an option weighs, all four, with a node's own lines
+        ("small-terms-node", (SMALL["terms-node"], {}), files),
     ]:
         tag = (
             name if name.startswith(("small", "renorm-", "mapren", "histo")) else f"renorm2 {name}"

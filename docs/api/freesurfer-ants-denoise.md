@@ -12,9 +12,10 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 It has **a clean room** (`crates/larmorx-fs-volumes`, Apache-2.0) in `pip install larmorx`, written from
 [`specs/AntsDenoiseImageFs.md`](../../specs/AntsDenoiseImageFs.md) and runs of FreeSurfer's program only
 ([PROVENANCE](../../crates/larmorx-fs-volumes/PROVENANCE.md)), around larmorx's own filter, the one of
-[`lx.ants.denoise_image`](ants-denoise.md) (a port of the ITK module's, Apache-2.0). `implementation="auto"` (the
-default) and `"clean-room"` run it. Its replica belongs to a package of its own, `larmorx-freesurfer`, which is not
-released yet: until then `"replica"` raises `NotImplementedError` in Python and ends the command with exit status 127.
+[`lx.ants.denoise_image`](ants-denoise.md) (a port of the ITK module's, Apache-2.0). `implementation="clean-room"` runs it. `"replica"` runs FreeSurfer's exact replica, the program of a package of its own,
+`larmorx-freesurfer` (built from `crates-freesurfer/` until its first release), and `"auto"` (the default) takes the
+replica where that program is found. Without it `"replica"` raises `larmorx.ReplicaNotFoundError` in Python and ends the
+command with exit status 127.
 
 With `upstream_defects="reproduce"` it gives FreeSurfer's exit status, output, messages and files byte for byte on every
 case compared ([the record](../validation/freesurfer-ants-denoise.md)), and by default too on recon-all's call on six
@@ -27,7 +28,7 @@ comparison](../validation/freesurfer-formats.md)).
 
 ## Python
 
-`lx.freesurfer.ants_denoise_image_fs(image, output=None, *, rician=False, n_threads=1, implementation="auto", upstream_defects="fix")`
+`lx.freesurfer.ants_denoise_image_fs(image, output=None, *, rician=False, n_threads=1, implementation="auto", rounding="auto", upstream_defects="fix")`
 
 ```python
 import larmorx as lx
@@ -48,7 +49,8 @@ out = lx.freesurfer.ants_denoise_image_fs("mri/brain.mgz", "antsdn.brain.mgz", n
 | `OMP_NUM_THREADS`, `--n-threads` | `n_threads` | threads (1); the result does not depend on them |
 | `-h`, `--help`; `--version`, `--all-info` | | FreeSurfer's texts |
 | `LARMORX_UPSTREAM_DEFECTS`, `--upstream-defects` | `upstream_defects` | `fix` (default) or `reproduce` |
-| `LARMORX_IMPLEMENTATION`, `--implementation` | `implementation` | `auto` or `clean-room` |
+| `LARMORX_IMPLEMENTATION`, `--implementation` | `implementation` | `auto`, `replica` or `clean-room` |
+| `LARMORX_ROUNDING`, `--rounding` | `rounding` | the replica's alone: `auto` (default), `exact` or `original` ([architecture](../architecture.md)) |
 
 ## Defects of FreeSurfer's `AntsDenoiseImageFs`
 

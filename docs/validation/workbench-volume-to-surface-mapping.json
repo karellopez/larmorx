@@ -1,0 +1,389 @@
+{
+ "environment": {
+  "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
+  "larmorx": "0.1.0rc1",
+  "larmorx_commit": "217e53b9eb08",
+  "larmorx_testdata_commit": "52e371aab0ac",
+  "logical_cpus": 32,
+  "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
+  "packages": {
+   "numpy": "2.3.5"
+  },
+  "platform": "Linux x86_64",
+  "python": "3.12.16"
+ },
+ "oracle_cache": {
+  "differences": 0,
+  "fresh": {
+   "ended by a signal, SIGSEGV (never stored)": 2,
+   "never cached: a line drawn with its own files": 420,
+   "not in the cache yet": 152,
+   "not storable: its output a.nii holds a temporary path (lx-workbench_3e0dx3p1)": 1,
+   "not storable: its output bad.func.gii holds a temporary path (lx-workbench_1ypjmgbk)": 2,
+   "not storable: its output bad.func.gii holds a temporary path (lx-workbench_6_qjlu7v)": 66,
+   "not storable: its output bad.func.gii holds a temporary path (lx-workbench_dqbzjyny)": 25,
+   "not storable: its output bad.func.gii holds a temporary path (lx-workbench_fhan6kth)": 103,
+   "not storable: its output bad.func.gii holds a temporary path (lx-workbench_hdpwzzjr)": 2,
+   "not storable: its output bad.func.gii holds a temporary path (lx-workbench_khgatc01)": 2,
+   "not storable: its output bad.func.gii holds a temporary path (lx-workbench_m9yyul3f)": 20,
+   "not storable: its output coarse.mid.surf.gii holds a temporary path (lx-workbench_3e0dx3p1)": 1,
+   "not storable: its output out.func.gii holds a temporary path (lx-workbench_1ypjmgbk)": 10,
+   "not storable: its output out.func.gii holds a temporary path (lx-workbench_3e0dx3p1)": 2,
+   "not storable: its output out.func.gii holds a temporary path (lx-workbench_6_qjlu7v)": 23,
+   "not storable: its output out.func.gii holds a temporary path (lx-workbench_6im7jakw)": 13,
+   "not storable: its output out.func.gii holds a temporary path (lx-workbench_7o16e6jn)": 42,
+   "not storable: its output out.func.gii holds a temporary path (lx-workbench_85mw4ean)": 10,
+   "not storable: its output out.func.gii holds a temporary path (lx-workbench_8q5c9_wy)": 6,
+   "not storable: its output out.func.gii holds a temporary path (lx-workbench_a0u8osat)": 60,
+   "not storable: its output out.func.gii holds a temporary path (lx-workbench_dqbzjyny)": 2,
+   "not storable: its output out.func.gii holds a temporary path (lx-workbench_fhan6kth)": 2,
+   "not storable: its output out.func.gii holds a temporary path (lx-workbench_gswlnv8e)": 243,
+   "not storable: its output out.func.gii holds a temporary path (lx-workbench_hdpwzzjr)": 10,
+   "not storable: its output out.func.gii holds a temporary path (lx-workbench_khgatc01)": 10,
+   "not storable: its output out.func.gii holds a temporary path (lx-workbench_q4oknkvg)": 2,
+   "not storable: its output out.func.gii holds a temporary path (lx-workbench_r8c43164)": 153,
+   "not storable: its output out.func.gii holds a temporary path (lx-workbench_rsu5_wgl)": 61,
+   "not storable: its output out.func.gii holds a temporary path (lx-workbench_vpn3otoh)": 19,
+   "not storable: its output out.gii holds a temporary path (lx-workbench_3e0dx3p1)": 1,
+   "not storable: its output out.shape.gii holds a temporary path (lx-workbench_3e0dx3p1)": 1,
+   "the case runs it again (served once 3 runs agree)": 1
+  },
+  "location": "<workspace>/oracles/cache",
+  "mode": "use",
+  "ran": 1467,
+  "saved_seconds": 0.0,
+  "served": 0
+ },
+ "reference": "Connectome Workbench 2.2.1, the official Linux build (GCC 9.4), one thread, in a folder made for the case",
+ "results": [
+  {
+   "case": "calls",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "7 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 7
+   },
+   "seconds": 3.276,
+   "status": "pass"
+  },
+  {
+   "case": "methods",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "153 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 153
+   },
+   "seconds": 48.431,
+   "status": "pass"
+  },
+  {
+   "case": "types",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "243 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 242
+   },
+   "seconds": 76.717,
+   "status": "pass"
+  },
+  {
+   "case": "headers",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "58 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 58
+   },
+   "seconds": 20.15,
+   "status": "pass"
+  },
+  {
+   "case": "extensions",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "62 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 60
+   },
+   "seconds": 21.698,
+   "status": "pass"
+  },
+  {
+   "case": "select",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "37 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 37
+   },
+   "seconds": 14.508,
+   "status": "pass"
+  },
+  {
+   "case": "ribbon",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "93 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 93
+   },
+   "seconds": 67.355,
+   "status": "pass"
+  },
+  {
+   "case": "surfaces",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "24 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 22
+   },
+   "seconds": 27.847,
+   "status": "pass"
+  },
+  {
+   "case": "gaussian",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "46 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 42
+   },
+   "seconds": 35.288,
+   "status": "pass"
+  },
+  {
+   "case": "interpolate",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "116 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 110
+   },
+   "seconds": 71.191,
+   "status": "pass"
+  },
+  {
+   "case": "dilate",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "30 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 30
+   },
+   "seconds": 13.584,
+   "status": "pass"
+  },
+  {
+   "case": "weights",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "21 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 21
+   },
+   "seconds": 10.48,
+   "status": "pass"
+  },
+  {
+   "case": "myelin",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "69 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 52
+   },
+   "seconds": 21.054,
+   "status": "pass"
+  },
+  {
+   "case": "outputs",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "11 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 11
+   },
+   "seconds": 4.186,
+   "status": "pass"
+  },
+  {
+   "case": "arguments",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "41 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 41
+   },
+   "seconds": 13.988,
+   "status": "pass"
+  },
+  {
+   "case": "random-smoke",
+   "category": "random",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "20 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 20
+   },
+   "seconds": 1.409,
+   "status": "pass"
+  },
+  {
+   "case": "random-standard",
+   "category": "random",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "400 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 393
+   },
+   "seconds": 37.703,
+   "status": "pass"
+  },
+  {
+   "case": "real-adult",
+   "category": "real",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "12 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 8
+   },
+   "seconds": 127.935,
+   "status": "pass"
+  },
+  {
+   "case": "real-child",
+   "category": "real",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "12 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 8
+   },
+   "seconds": 173.942,
+   "status": "pass"
+  },
+  {
+   "case": "real-multiband",
+   "category": "real",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "12 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 8
+   },
+   "seconds": 394.05,
+   "status": "pass"
+  }
+ ],
+ "suite": "workbench-volume-to-surface-mapping",
+ "summary": {
+  "both-error": 0,
+  "expected-divergence": 0,
+  "fail": 0,
+  "pass": 20,
+  "skipped": 0
+ },
+ "tier": "standard"
+}

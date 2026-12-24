@@ -55,7 +55,9 @@ classic recordings, one thread), ``mris_fix_topology`` (``MRIS_FIX_TOPOLOGY_CASE
 recon-all's call on ds000005's right hemisphere, one thread), ``mri_ca_label`` (``MRI_CA_LABEL_CASES``,
 2026-12-22: recon-all's call with small windows and one Gibbs pass, 4 threads), ``mris_register``
 (2026-12-22: recon-all's call on ds000005's left hemisphere with one step a round, one thread),
-``mri_seg_diff`` (``MRI_SEG_DIFF_CASES``, 2026-12-23: recon-all's two calls after an edit, one thread).
+``mri_seg_diff`` (``MRI_SEG_DIFF_CASES``, 2026-12-23: recon-all's two calls after an edit, one thread),
+``mri_diff``, ``mri_fuse_segmentations`` and ``mri_compile_edits`` (``LONGITUDINAL_CASES``, 2026-12-23: on
+ds000005's own volumes, one thread).
 
 The allowance is the user's rule of 2026-10-27, "similar" memory: at most ``RATIO`` times the
 original's peak plus a fixed cost (a 16-voxel call needs 20 MiB in larmorx, 18 in ANTs;
@@ -154,12 +156,19 @@ def _peak_run(
     cmd: list[str], env: dict[str, str], cwd: Path | None = None
 ) -> tuple[int, float, str]:
     """``cmd``'s exit status, peak (MiB) and standard output."""
+    return _peak_streams(cmd, env, cwd)[:3]
+
+
+def _peak_streams(
+    cmd: list[str], env: dict[str, str], cwd: Path | None = None
+) -> tuple[int, float, str, str]:
+    """:func:`_peak_run` and the standard error (``/usr/bin/time``'s report at its end)."""
     p = subprocess.run(
         ["/usr/bin/time", "-v", *cmd], capture_output=True, text=True, env=env, cwd=cwd, check=False
     )
     m = re.search(r"Maximum resident set size \(kbytes\): (\d+)", p.stderr)
     assert m, p.stderr[-400:]
-    return p.returncode, int(m.group(1)) / 1024, p.stdout
+    return p.returncode, int(m.group(1)) / 1024, p.stdout, p.stderr
 
 
 def _emptier(d: Path):
@@ -1399,6 +1408,15 @@ MORE_CASES = [
         "-d 3 -o [{out}/b] -t BSpline[0.1,4x4x4] -m MeanSquares[{fixed},{moving},1] "
         "-c [3x2,1e-6,10] -f 2x1 -s 1x0vox",
     ),
+    # Vectors and tensors, and ImageMath's tables, perfusion and labels (2026-12-24).
+    ("antsApplyTransforms", "-d 3 -e 6 -i {warp} -r {fixed} -t {warp} -o {out}/o.nii.gz"),
+    ("antsApplyTransforms", "-d 3 -e 2 -i {tensors} -r {fixed} -t {warp} -o {out}/o.nii.gz"),
+    ("ImageMath", "3 {out}/o.txt LabelStats {mask} {fixed}"),
+    ("ImageMath", "3 {out}/o.nii.gz LabelThickness {mask}"),
+    ("ImageMath", "3 {out}/o.nii.gz STAPLE 0.5 {mask} {mask} {mask}"),
+    ("ImageMath", "4 {out}/o.nii.gz PASL {series} 1"),
+    ("ImageMath", "4 {out}/o.nii.gz TimeSeriesInterpolationSubtraction {series} linear"),
+    ("ImageMath", "4 {out}/o.nii.gz CompCorrAuto {series} {mask} 3"),
 ]
 
 
@@ -1430,6 +1448,10 @@ def _more_inputs(d: Path) -> dict[str, str]:
     field[..., 0, 0] = 1.5 * (i / shape[0]) - 0.75
     field[..., 0, 1] = 0.75 * (k / shape[2])
     save("warp.nii.gz", field, intent="vector")
+    tensors = np.zeros((64, 64, 48, 1, 6), np.float32)
+    tensors[..., (0, 2, 5)] = (1.2e-3, 7e-4, 5e-4)
+    tensors[..., 1] = 1e-4 * (np.indices((64, 64, 48, 1))[0] / 64)
+    save("tensors.nii.gz", tensors, intent="symmetric matrix")
     return out
 
 
@@ -4316,14 +4338,17 @@ def test_mri_fill_replica_needs_no_more_memory_than_freesurfer(tmp_path, name, r
         r_dir = tmp_path / f"larmorx-{mode}"
         fresh(r_dir)
         cmd = [str(lx), "--upstream-defects", mode, "freesurfer", "mri_fill", *words]
-        code, mib = _peak(cmd, env, r_dir)
+        code, mib, _, said = _peak_streams(cmd, env, r_dir)
         assert code == 0
         print(f"mri_fill {name} ({mode}): larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f}")
         assert mib <= allowance(fs_mib), (
             f"mri_fill {name} ({mode}): larmorx {mib:.0f} MiB, FreeSurfer {fs_mib:.0f} MiB"
         )
         c = fsfiles.compare(o_dir / out, r_dir / out, fsfiles.Context(any_directory=True), name=out)
-        assert c.same, f"mri_fill {name} ({mode}): {c.verdict} {c.detail}"
+        # FS-1297 is corrected by default (the diagonals along z count too): the file may differ
+        # where the program says so, and only there
+        named = mode == "fix" and "FS-1297 (FreeSurfer) corrected" in said
+        assert c.same or named, f"mri_fill {name} ({mode}): {c.verdict} {c.detail}"
 
 
 #: ``mri_coreg``'s calls (track C relay 52): fMRIPrep's ``MRICoreg`` on ds000228's BOLD reference
@@ -6749,6 +6774,11 @@ FS_WRITERS_CASES = [
     ("mri_normalize", "-seed 1 -no1d -mprage bytes.mgz out.mgz"),
     ("mri_segment", "-noauto -thicken 0 few.mgz out.mgz"),
     ("mri_edit_wm_with_aseg", "-keep-in bytes.mgz bytes.mgz bytes.mgz out.mgz"),
+    ("mri_fill", "-segmentation sides.mgz bytes.mgz out.mgz"),
+    (
+        "mri_cc",
+        "-m 1 -aseg ../../meets.mgz -norm ../../bytes.mgz -o ../../out.mgz -sdir . s",
+    ),
     ("mris_calc", "-o out.mgz bytes.mgz mul float.mgh"),
     ("mris_calc", "float.mgh stats"),
     ("mri_concat", "bytes.mgz bytes.mgz --std --o out.mgh"),
@@ -6778,6 +6808,13 @@ def test_freesurfer_writers_clean_rooms_need_no_more_memory_than_freesurfer(
     mgh.write(tmp_path / "bytes.mgz", mgh.mgh(np.where(data > 60, data, 0), kind=mgh.UCHAR))
     mgh.write(tmp_path / "few.mgz", mgh.mgh(np.where(data > 98, data, 0), kind=mgh.UCHAR))
     mgh.write(tmp_path / "float.mgh", mgh.mgh(data * 0.75))
+    sides = np.where(np.arange(256)[:, None, None] < 128, 41, 2)
+    sides = np.where(abs(np.arange(256) - 128)[:, None, None] < 3, 251, sides)
+    mgh.write(tmp_path / "sides.mgz", mgh.mgh(np.where(data > 60, sides, 0), kind=mgh.INT))
+    columns = np.arange(256)[:, None, None] + np.arange(256)[None, :, None] % 3
+    meets = np.where(columns > 128, 2, 41)
+    mgh.write(tmp_path / "meets.mgz", mgh.mgh(np.where(data > 60, meets, 0), kind=mgh.INT))
+    (tmp_path / "s" / "mri").mkdir(parents=True)
     (tmp_path / "t.xfm").write_text(suite.transforms()["tal.xfm"])
     call = [program, *line.split()]
     code, theirs, _ = _original_peak_of(call, tmp_path)
@@ -6995,6 +7032,20 @@ FREESURFER_CORTEX_CASES = {
         ("surf/lh.white", "surf/lh.pial", "surf/lh.sphere", "surf/lh.thickness"),
         ("s/surf/lh.midthickness",),
         _EXPAND_TIMES,
+    ),
+    "mri_fwhm": (
+        "mri_fwhm",
+        "--so --fwhm 5 --i s/mri/brainmask.mgz --o out.mgz",
+        ("mri/brainmask.mgz",),
+        ("out.mgz",),
+        (),
+    ),
+    "mri_fwhm-measured": (
+        "mri_fwhm",
+        "--i s/mri/brainmask.mgz --nframesmin 1 --auto-mask .1 --fwhm 3 --o out.mgz --ar1red r.mgz --dat d.txt",
+        ("mri/brainmask.mgz",),
+        ("out.mgz", "r.mgz", "d.txt"),
+        (),
     ),
     "mris_expand-distance": (
         "mris_expand",
@@ -7215,8 +7266,13 @@ def test_tkregister2_replica_needs_no_more_memory_than_freesurfer(tmp_path, name
 
 
 #: The real calls of ``wb_command`` on the left hemisphere of a recorded head (2026-12-23, 1 thread:
-#: Workbench 33, 55 and 180 MiB, larmorx-gpl 6, 20 and 45).
+#: Workbench 33, 55 and 180 MiB, larmorx-gpl 6, 20 and 45); those on ``bold.nii.gz`` on six volumes of a
+#: functional series (all 240: 502 and 232 MiB, and the dilation 569 and 264).
 WORKBENCH_CALLS = [
+    "-volume-to-surface-mapping bold.nii.gz L.midthickness.surf.gii -ribbon-constrained L.white.surf.gii L.pial.surf.gii -volume-roi good.nii.gz out.func.gii",
+    "-volume-to-surface-mapping bold.nii.gz L.midthickness.surf.gii -cubic out.func.gii",
+    "-metric-dilate L.maps.shape.gii L.white.surf.gii 10 -nearest out.shape.gii",
+    "-surface-apply-warpfield L.white.surf.gii warp.nii.gz out.surf.gii",
     "-create-signed-distance-volume L.white.surf.gii t1w.nii.gz out.nii.gz",
     "-metric-fill-holes L.white.surf.gii L.roi.shape.gii out.shape.gii",
     "-metric-mask L.maps.shape.gii L.roi.shape.gii out.shape.gii",
@@ -7230,19 +7286,37 @@ WORKBENCH_CALLS = [
 ]
 
 
-@pytest.mark.parametrize("line", WORKBENCH_CALLS, ids=[c.split()[0][1:] for c in WORKBENCH_CALLS])
+def _workbench_files(line, where):
+    """The files of a call: the head's, or a functional series and its surfaces."""
+    from larmorx_validation.parity import workbench_real
+
+    if "bold.nii.gz" in line:
+        shutil.copytree(workbench_real.series("adult", 6), where)
+        return
+    workbench_real.fill("adult", where)
+    if "warp.nii.gz" in line:
+        import numpy as np
+
+        import larmorx as lx
+
+        affine = np.diag([2.0, 2, 2, 1])
+        affine[:3, 3] = -110
+        lx.Image(np.ones((110, 110, 110, 3), np.float32), affine).save(where / "warp.nii.gz")
+
+
+@pytest.mark.parametrize("line", WORKBENCH_CALLS, ids=[" ".join(c.split()[0:1] + [w for w in c.split() if w in ("-cubic",)])[1:] for c in WORKBENCH_CALLS])  # fmt: skip
 def test_wb_command_needs_no_more_memory_than_workbench(tmp_path, line):
     """``wb_command``'s replica through the Python entry point, on one thread and eight."""
     workbench = pytest.importorskip("larmorx_validation.parity.workbench")
     from larmorx_validation.parity import workbench_real
 
-    if why := workbench.available() or workbench_real.unavailable("adult"):
+    if why := workbench.available() or workbench_real.unavailable("adult") or workbench_real.series_unavailable("adult"):  # fmt: skip
         pytest.skip(why)
     if not Path("/usr/bin/time").is_file():
         pytest.skip("/usr/bin/time was not found")
     folders = [tmp_path / "workbench", tmp_path / "larmorx"]
     for d in folders:
-        workbench_real.fill("adult", d)
+        _workbench_files(line, d)
     program, env = workbench.official()
     out = line.split()[-1]
     code, wb_mib = _original_peak([str(program), *line.split()], env, "workbench", (folders[0] / out).unlink, folders[0])  # fmt: skip
@@ -7257,3 +7331,111 @@ def test_wb_command_needs_no_more_memory_than_workbench(tmp_path, line):
             f"{line.split()[0]} ({threads} threads): larmorx {mib:.1f} MiB, Workbench {wb_mib:.1f}"
         )
         assert mib <= allowance(wb_mib, entry), line
+
+
+#: the longitudinal stream's last programs that read whole volumes (track A's relay 84), on ds000005's own:
+#: each file's name in the call's folder and in the recorded subject's ``mri``, and the exit status
+_LONG_SUBJECT = (
+    "brain",
+    "wm",
+    "brainmask",
+    "brainmask.auto",
+    "brain.finalsurfs",
+    "aseg",
+    "aseg.auto",
+)
+
+
+LONGITUDINAL_CASES = [
+    (
+        "diff-ssd",
+        "mri_diff --pix-only --ssd norm.mgz nu.mgz",
+        {"norm.mgz": "norm", "nu.mgz": "nu"},
+        106,
+    ),
+    (
+        "diff-volume",
+        "mri_diff norm.mgz nu.mgz --diff out.mgz",
+        {"norm.mgz": "norm", "nu.mgz": "nu"},
+        106,
+    ),
+    (
+        "fuse",
+        "mri_fuse_segmentations -a a.mgz b.mgz -c c.mgz c.mgz -n norm.mgz nu.mgz norm.mgz out.mgz",
+        {
+            "a.mgz": "aseg",
+            "b.mgz": "aseg.auto",
+            "c.mgz": "aseg.auto_noCCseg",
+            "norm.mgz": "norm",
+            "nu.mgz": "nu",
+        },
+        0,
+    ),
+    (
+        "edits",
+        "mri_compile_edits -sdir . sub out.mgz",
+        {f"sub/mri/{n}.mgz": n for n in _LONG_SUBJECT},
+        0,
+    ),
+]
+
+
+@pytest.mark.parametrize(("name", "call", "files", "status"), LONGITUDINAL_CASES)
+def test_longitudinal_replicas_need_no_more_memory_than_freesurfer(
+    tmp_path, name, call, files, status
+):
+    from larmorx_validation.freesurfer import files as fsfiles
+    from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env
+    from larmorx_validation.oracle_cache.store import workspace
+
+    lx = _freesurfer_replica()
+    if lx is None:
+        pytest.skip("the larmorx-freesurfer program is not built (crates-freesurfer)")
+    ws = workspace()
+    exe = ws / FS_HOME / "bin" / call.split()[0] if ws else None
+    runs = ws / "oracles" / "freesurfer-8.2.0" / "runs" if ws else None
+    mri = runs / "ds000005-sub-01-classic" / "subjects" / "sub-01" / "mri" if runs else None
+    if exe is None or not exe.is_file() or mri is None or not (mri / "norm.mgz").is_file():
+        pytest.skip("FreeSurfer 8.2.0 or the ds000005 classic recording was not found")
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    env = {
+        "PATH": f"{exe.parent}:/usr/bin:/bin",
+        "LC_ALL": "C",
+        "LANG": "C",
+        "OMP_NUM_THREADS": "1",
+        "USER": "memory",
+        "FS_DISABLE_LANG": "1",
+        **freesurfer_env(),
+    }
+
+    def fresh(d: Path):
+        def reset() -> None:
+            shutil.rmtree(d, ignore_errors=True)
+            for to, name in files.items():
+                (d / to).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(mri / f"{name}.mgz", d / to)
+
+        reset()
+        return reset
+
+    o_dir = tmp_path / "freesurfer"
+    # (the time and the memory that the fusion prints)
+    own = (r"Fusing took .*", r"#VMPC# .*")
+    code, fs_mib = _original_peak(
+        call.split(), env, "freesurfer", fresh(o_dir), o_dir, own, "freesurfer"
+    )
+    assert code == status
+    for mode in ("reproduce", "fix"):
+        r_dir = tmp_path / f"larmorx-{mode}"
+        fresh(r_dir)()
+        cmd = [str(lx), "--n-threads", "1", "--upstream-defects", mode, "freesurfer"]
+        code, mib = _peak([*cmd, *call.split()], env, r_dir)
+        assert code == status
+        print(f"{name} ({mode}): larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f}")
+        assert mib <= allowance(fs_mib), (
+            f"{name} ({mode}): larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f} MiB"
+        )
+        if (o_dir / "out.mgz").exists():
+            c = fsfiles.compare(o_dir / "out.mgz", r_dir / "out.mgz")
+            assert c.same, f"{name} ({mode}): {c.verdict} {c.detail}"

@@ -1,0 +1,5 @@
+-d 3 -e 6 -i vs3.nii.gz -r vs3.nii.gz -v 1 -o {o}
+-d 3 -e 6 -i vi3.nii.gz -r r3.nii.gz -v 1 -o {o}
+-d 3 -e 6 -i vis3.nii.gz -r r3.nii.gz -v 1 -o {o}
+-d 3 -e 4 -i vis3.nii.gz -r r3.nii.gz -v 1 -o {o}
+-d 3 -e 2 -i ts3.nii.gz -r r3.nii.gz -v 1 -o {o}

@@ -741,7 +741,28 @@ pub fn write<T: Element>(
     data: ArrayViewD<'_, T>,
     options: &WriteOptions,
 ) -> Result<()> {
-    let path = path.as_ref();
+    write_files(path.as_ref(), header, data, options, false)
+}
+
+/// [`write`] as nifti_clib (and so ITK) writes a `.hdr`/`.img` pair: without extensions its
+/// header file still ends with the four zero bytes of an empty extender (352 bytes, where
+/// nibabel writes the 348 of the header alone).
+pub fn write_with_extender<T: Element>(
+    path: impl AsRef<Path>,
+    header: &NiftiHeader,
+    data: ArrayViewD<'_, T>,
+    options: &WriteOptions,
+) -> Result<()> {
+    write_files(path.as_ref(), header, data, options, true)
+}
+
+fn write_files<T: Element>(
+    path: &Path,
+    header: &NiftiHeader,
+    data: ArrayViewD<'_, T>,
+    options: &WriteOptions,
+    pair_extender: bool,
+) -> Result<()> {
     let paths = checked_paths(path)?;
     let mut hdr = header.clone();
     hdr.set_data_type(T::DATA_TYPE);
@@ -756,7 +777,10 @@ pub fn write<T: Element>(
     } else {
         0.0
     };
-    let head = header_bytes(&hdr).map_err(io_err(path))?;
+    let mut head = header_bytes(&hdr).map_err(io_err(path))?;
+    if pair_extender && !paths.is_single() && hdr.extensions.is_empty() {
+        head.extend_from_slice(&[0; 4]);
+    }
     let level = options.compression_level;
     let order = hdr.byte_order;
     parallel::with_threads(options.n_threads, || match &paths {

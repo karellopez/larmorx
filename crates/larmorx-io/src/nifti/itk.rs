@@ -12,6 +12,7 @@
 use std::path::Path;
 
 use larmorx_core::array::DynArray;
+use larmorx_core::defects::{self, Notices, UpstreamDefects};
 use larmorx_core::element::DataType;
 use larmorx_core::element::RealElement;
 use larmorx_core::{dispatch_real_dyn_array, vnl_svd, vnl_svd_f32};
@@ -22,8 +23,8 @@ use super::{Error, ReadOptions, Scaling};
 
 mod write;
 pub use write::{
-    ItkMeta, ItkWriteError, is_itk_nifti_name, itk_header, itk_vector_header, write_itk_image,
-    write_itk_vector_image,
+    ItkComponents, ItkMeta, ItkWriteError, is_itk_nifti_name, itk_header, itk_vector_header,
+    upper_to_lower_order, write_itk_components, write_itk_image, write_itk_vector_image,
 };
 
 /// The geometry ITK gives an image read from a NIfTI file.
@@ -595,8 +596,30 @@ pub struct ItkImage {
 /// `nifti_read_buffer` sets them. Displacement vectors with intent `NIFTI_INTENT_DISPVECT` are converted from RAS to
 /// LPS (x and y negated); other vector intents are taken as LPS already (ANTs writes
 /// `NIFTI_INTENT_VECTOR`). Complex and RGB data are not supported.
+///
+/// A file with several components per voxel and a scale has every value scaled; ITK scales the
+/// first part of them only (ITK-121, [`read_itk_image_notices`]).
 pub fn read_itk_image(path: impl AsRef<Path>, n_threads: usize) -> Result<ItkImage, Error> {
-    read_itk_image_from(path.as_ref(), None, n_threads)
+    let mut notices = Notices::new(UpstreamDefects::Fix);
+    read_itk_image_from(path.as_ref(), None, n_threads, &mut notices)
+}
+
+/// [`read_itk_image`], the voxels from `data` if it is given ([`read_itk_image_with_data_from`]),
+/// with D13's mode and notices in `notices`.
+///
+/// **ITK-121.** `NiftiImageIO::Read` scales `n` values of its buffer, `n` the number of voxels,
+/// where an image of `c` components holds `n·c`: the first `n/c` voxels are scaled, the rest is
+/// not. For integer data it also converts `n` values to float and copies `n·c` of them, which
+/// ends in a crash. With [`UpstreamDefects::Fix`] every value is scaled; with
+/// [`UpstreamDefects::Reproduce`] float data are scaled as ITK scales them, and integer data are
+/// an error.
+pub fn read_itk_image_notices(
+    path: impl AsRef<Path>,
+    data: Option<&Path>,
+    n_threads: usize,
+    notices: &mut Notices,
+) -> Result<ItkImage, Error> {
+    read_itk_image_from(path.as_ref(), data, n_threads, notices)
 }
 
 /// [`read_itk_image`] with the voxels read from `data` (at the header's `vox_offset`) instead
@@ -607,13 +630,15 @@ pub fn read_itk_image_with_data_from(
     data: &Path,
     n_threads: usize,
 ) -> Result<ItkImage, Error> {
-    read_itk_image_from(path.as_ref(), Some(data), n_threads)
+    let mut notices = Notices::new(UpstreamDefects::Fix);
+    read_itk_image_from(path.as_ref(), Some(data), n_threads, &mut notices)
 }
 
 fn read_itk_image_from(
     path: &Path,
     data: Option<&Path>,
     n_threads: usize,
+    notices: &mut Notices,
 ) -> Result<ItkImage, Error> {
     let stored = super::read_header(path)?;
     let geometry = itk_geometry(&stored).map_err(|e| super::format_err(path, e.to_string()))?;
@@ -634,9 +659,48 @@ fn read_itk_image_from(
             "ITK converts NIFTI_INTENT_DISPVECT vectors only for float data",
         ));
     }
+    // ITK-121: how many of ITK's interleaved values are scaled.
+    let n: usize = geometry.size.iter().product();
+    let components = image.data.len().checked_div(n).unwrap_or(1);
+    let vectors = matches!(
+        stored.intent_code,
+        INTENT_DISPVECT | INTENT_VECTOR | INTENT_SYMMATRIX
+    );
+    let partial = rescale && vectors && components > 1;
+    if partial {
+        let name = path.display();
+        if notices.reproduce() && !is_float {
+            return Err(super::format_err(
+                path,
+                "a scaled image of several components per voxel in an integer type: ITK writes \
+                 outside its memory (ITK-121)",
+            ));
+        }
+        notices.add(
+            &defects::ITK_121,
+            if notices.fix() {
+                format!(
+                    "every value of '{name}' ({components} per voxel) is scaled; ITK scales the \
+                     first 1/{components} of them only"
+                )
+            } else {
+                format!(
+                    "the scale of '{name}' is applied to the first 1/{components} of its values \
+                     only, as in ITK"
+                )
+            },
+        );
+    }
+    let as_itk = partial && notices.reproduce();
     let voxels = larmorx_core::parallel::with_threads(n_threads, || {
         dispatch_real_dyn_array!(&image.data, a => {
-            Ok(itk_values(a.as_slice_memory_order().expect("contiguous"), slope, inter, rescale))
+            let stored = a.as_slice_memory_order().expect("contiguous");
+            let mut values = itk_values(stored, slope, inter, rescale);
+            if as_itk {
+                let plain = itk_values(stored, slope, inter, false);
+                keep_unscaled(&mut values, &plain, n, components);
+            }
+            Ok(values)
         }, complex => Err(super::format_err(
             path,
             "complex images are not supported by the ITK reader port",
@@ -653,6 +717,25 @@ fn read_itk_image_from(
         intent_code: stored.intent_code,
         meta: ItkMeta::from_header(&stored),
     })
+}
+
+/// Puts back the unscaled values of a planar image of `components` per voxel where ITK's scaling
+/// does not reach (ITK-121): value `v·components + c` of its interleaved buffer from the `n`-th on.
+fn keep_unscaled(values: &mut ItkVoxels, plain: &ItkVoxels, n: usize, components: usize) {
+    fn put<T: Copy>(values: &mut [T], plain: &[T], n: usize, components: usize) {
+        for c in 0..components {
+            for v in 0..n {
+                if v * components + c >= n {
+                    values[c * n + v] = plain[c * n + v];
+                }
+            }
+        }
+    }
+    match (values, plain) {
+        (ItkVoxels::F32(a), ItkVoxels::F32(b)) => put(a, b, n, components),
+        (ItkVoxels::F64(a), ItkVoxels::F64(b)) => put(a, b, n, components),
+        _ => unreachable!("float data keep their type"),
+    }
 }
 
 /// ITK's `m_RescaleSlope`/`m_RescaleIntercept`: nifti_clib zeroes non-finite values, ITK
@@ -732,6 +815,18 @@ mod tests {
         h.set_qform(affine, qcode).unwrap();
         h.set_sform(affine, scode);
         h
+    }
+
+    /// ITK-121: `n` of the `n·c` interleaved values scaled.
+    #[test]
+    fn itk_scales_the_first_values_of_a_vector_image_only() {
+        let plain = ItkVoxels::F32((0..12).map(|i| i as f32).collect());
+        let mut v = ItkVoxels::F32((0..12).map(|i| 100.0 + i as f32).collect());
+        keep_unscaled(&mut v, &plain, 4, 3);
+        // Voxel 0's three components and voxel 1's first: planar positions 0, 4, 8 and 1.
+        let ItkVoxels::F32(v) = v else { panic!() };
+        let scaled: Vec<usize> = (0..12).filter(|&i| v[i] >= 100.0).collect();
+        assert_eq!(scaled, vec![0, 1, 4, 8]);
     }
 
     #[test]

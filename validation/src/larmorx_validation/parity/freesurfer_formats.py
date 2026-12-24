@@ -18,6 +18,7 @@ from pathlib import Path
 import numpy as np
 
 from larmorx_validation.parity import freesurfer_ants_n4 as n4
+from larmorx_validation.parity import freesurfer_calc as calc
 from larmorx_validation.parity import freesurfer_edit_wm as edit
 from larmorx_validation.parity import freesurfer_make_uchar as uchar
 from larmorx_validation.parity import freesurfer_mgh as mgh
@@ -44,6 +45,16 @@ PROGRAMS: dict[str, list[str]] = {
     "AntsN4BiasFieldCorrectionFs": ["-i {i} -o {o} -t 2 -d uchar", "-i brain.mgz -m {i} -o {o} -t 2"],
 }  # fmt: skip
 INPUTS = ("cor", "cor/COR-001", "cor/COR-.info", "a.img", "a.hdr", "s.img", "b_000.bshort", "b_", "b.bhdr", "f_000.bfloat", "a.nii", "a.nii.gz", "wm.mgz")  # fmt: skip
+#: The values of a surface's vertices (``lh.thickness``, ``lh.area``, ...) as volumes of one row: each program's lines.
+VALUES: dict[str, list[str]] = {
+    "mri_concat": ["{a} {b} --o {o}", "{a} {b} {a} --mean --o {o}", "--i {a} --i {b} --paired-diff-norm --mul 100 --o {o}", "{a} m.mgz --o {o}", "{a} short.mgz --o {o}", "{a} {b} --mask {b} --max --o {o}"],
+    "mri_info": ["{a}", "--stats {a}", "--dim {a} {b}"],
+    "mri_binarize": ["--i {a} --min 0.5 --o {o}", "--i m.mgz --mask {a} --min 1 --o {o}", "--i {a} --match 1 2 --o {o}"],
+    "mri_mask": ["{a} {b} {o}", "-T 0.5 {a} {b} {o}", "m.mgz {a} {o}"],
+    "mri_segstats": ["--seg seg.mgz --i {a} --sum {o}.txt", "--seg {b} --i {a} --id 1 2 --sum {o}.txt"],
+    "mris_calc": ["-o {o} {a} mul {b}", "{a} mean", "-o {o} m.mgz add {a}"],
+}  # fmt: skip
+VALUE_FILES = ("lh.thickness", "lh.area", "surf/rh.curv", "./lh.sulc", "lh.old.curv", "lh.cut.area", "lh.nan.thickness", "lh.empty.curv", "lh.white", "lh.none.area", "lh.many.curv")  # fmt: skip
 OUTPUTS = ("out", "empty", "out.img", "out.hdr", "out_000.bshort", "out.bfloat", "out.bhdr", "out.nii", "no/out.img", "no/out.bshort")  # fmt: skip
 
 
@@ -102,8 +113,46 @@ def fill(where: Path) -> None:
         nib.Nifti1Image(labels.astype(np.uint8), affine).to_filename(where / name)
 
 
+def values(v: np.ndarray, count: int | None = None, each: int = 1) -> bytes:
+    """A file of one number a vertex, as FreeSurfer writes ``lh.thickness``."""
+    head = b"\xff\xff\xff" + struct.pack(
+        ">3i", len(v) if count is None else count, 2 * len(v), each
+    )
+    return head + np.asarray(v, ">f4").tobytes()
+
+
+def fill_values(where: Path) -> None:
+    rng = np.random.default_rng(78)
+    v = np.round(rng.normal(size=60) * 2, 3)
+    w = rng.integers(0, 4, 60)
+    (where / "surf").mkdir()
+    holes = v.copy()
+    holes[7] = np.nan
+    old = struct.pack(">I", 60)[1:] + struct.pack(">I", 116)[1:]
+    files = {
+        "lh.thickness": values(v), "lh.area": values(w), "surf/rh.curv": values(v[::-1]), "lh.sulc": values(-v), "lh.old.curv": old + (v * 100).astype(">i2").tobytes(), "lh.cut.area": values(v)[:120],
+        "lh.nan.thickness": values(holes), "lh.empty.curv": b"", "lh.white": values(v), "lh.many.curv": values(np.concatenate([v, w]), 60, 2),
+    }  # fmt: skip
+    for name, b in files.items():
+        (where / name).write_bytes(b)
+    for name, data, kind in (("m", v, mgh.FLOAT), ("seg", w, mgh.INT), ("short", v[:50], mgh.FLOAT)):  # fmt: skip
+        mgh.write(where / f"{name}.mgz", mgh.mgh(data.reshape(-1, 1, 1), kind=kind))
+
+
+def value_lines(program: str) -> list[str]:
+    out = []
+    for t in VALUES[program]:
+        out += [t.format(a=a, b="lh.area", o="out.mgz") for a in VALUE_FILES]
+        out += [t.format(a="lh.thickness", b=b, o="out.mgz") for b in VALUE_FILES if "{b}" in t]
+        if "{o}" in t and "{o}.txt" not in t:
+            out += [t.format(a="lh.thickness", b="lh.area", o=o) for o in ("lh.out", "lh.out.curv", "surf/lh.thickness", "out.nii")]  # fmt: skip
+    return [f"OMP_NUM_THREADS=1 {line}" for line in dict.fromkeys(out)]
+
+
 def lines(program: str) -> list[str]:
     """Every input in every format, and every output from one input."""
+    if program.startswith("values: "):
+        return value_lines(program.removeprefix("values: "))
     out = []
     for t in PROGRAMS[program]:
         end = "" if program == "lta_convert" else ".mgz"
@@ -127,11 +176,13 @@ MEMORY = ("FS-52", "FS-53", "FS-58", "FS-167", "FS-504", "FS-597", "FS-600", "FS
 def run_case(case: Case, checks: CheckList) -> None:
     if why := available():
         raise Outcome(SKIPPED, why)
-    program = case.payload
     how: Counter[str] = Counter()
-    of = lines(program)
-    more = {**n4.MORE, "mask": lambda t: mask(n4.MORE["mask"](t))} if "Ants" in program else {"mask": mask}  # fmt: skip
-    with folder(fill) as at:
+    of = lines(case.payload)
+    program = case.payload.removeprefix("values: ")
+    more = {"mask": calc.mask if program == calc.PROGRAM else mask}
+    if "Ants" in program:
+        more = {**n4.MORE, "mask": lambda t: mask(n4.MORE["mask"](t))}
+    with folder(fill if program == case.payload else fill_values) as at:
         wrong = compare_lines(program, of, at, how, memory=MEMORY, **more)
     checks(f"{len(of)} lines", not wrong, metric="count", value=len(wrong), threshold=0,
            detail="; ".join(wrong[:5])[:2000])  # fmt: skip
@@ -144,7 +195,10 @@ def cases(tier: str) -> list[Case]:
     if available():
         return []
     what = "every input and output in the formats other than MGH"
-    return [Case(p, "program", what, p) for p in PROGRAMS]
+    values = "every input as a surface's file of one number a vertex"
+    return [Case(p, "program", what, p) for p in PROGRAMS] + [
+        Case(f"values-{p}", "program", values, f"values: {p}") for p in VALUES
+    ]
 
 
 def suite() -> Suite:
@@ -167,6 +221,7 @@ def suite() -> Suite:
         run_case=run_case,
         notes="Each program's own suite compares its options on MGH volumes; the library's own comparisons hold every form of these formats.",
         highlights=lambda results: [
-            f"**Compared:** {sum(len(lines(p)) for p in PROGRAMS)} lines: {len(PROGRAMS)} programs, each of their inputs in {len(INPUTS)} forms, their output in {len(OUTPUTS)}.",
+            f"**Compared:** {sum(len(lines(p)) for p in PROGRAMS)} lines: {len(PROGRAMS)} programs, each of their inputs in {len(INPUTS)} forms, their output in {len(OUTPUTS)}; "
+            f"and {sum(len(value_lines(p)) for p in VALUES)} lines: {len(VALUES)} programs on a surface's files of one number a vertex (`lh.thickness`, ...) in {len(VALUE_FILES)} forms.",
         ],
     )

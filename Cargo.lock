@@ -258,6 +258,7 @@ dependencies = [
  "larmorx-fsl",
  "larmorx-io",
  "larmorx-mri",
+ "larmorx-surface-registration",
  "larmorx-tedana",
  "sha2",
  "tempfile",
@@ -290,6 +291,7 @@ name = "larmorx-dcm2niix"
 version = "0.1.0-rc.1"
 dependencies = [
  "larmorx-core",
+ "rayon",
  "sha2",
  "tempfile",
 ]
@@ -355,7 +357,9 @@ name = "larmorx-fs-volumes"
 version = "0.1.0-rc.1"
 dependencies = [
  "larmorx-core",
+ "larmorx-fs-atlas",
  "larmorx-fs-core",
+ "larmorx-fs-surf",
  "larmorx-image",
  "rayon",
  "tempfile",
@@ -476,6 +480,7 @@ dependencies = [
  "larmorx-mri",
  "larmorx-ndimage",
  "larmorx-sdcflows",
+ "larmorx-surface-registration",
  "larmorx-tedana",
  "larmorx-transform",
  "numpy",

@@ -30,6 +30,7 @@ use crate::arith::{
     Pair, Tri, Vols, check_dims, clone_into, fequal, getv, mri_clone, mri_clone_by_space,
     mri_replace_values_uchar, setv,
 };
+use crate::bytes;
 use crate::combine::mri_dim_mismatch;
 use crate::deriv::{Axis, index};
 use crate::frames::compare_doubles;
@@ -1460,7 +1461,16 @@ fn label_box(g: &mut Globals, what: &str, m: &Mri, label: i32) -> [i32; 6] {
     let (w, h, d) = (m.vg.width, m.vg.height, m.vg.depth);
     let (mut xmin, mut xmax, mut ymin, mut ymax, mut zmin, mut zmax) =
         (w - 1, 0, h - 1, 0, d - 1, 0);
-    for z in 0..d {
+    let dense = bytes::dense(m, 1);
+    if let Some(v) = dense {
+        // (the same box from the bytes themselves)
+        if let Some(b) = bytes::extent(v, w as usize, h as usize, label) {
+            (xmin, xmax) = (b[0] - 1, b[1] + 1);
+            (ymin, ymax) = (b[2] - 1, b[3] + 1);
+            (zmin, zmax) = (b[4] - 1, b[5] + 1);
+        }
+    }
+    for z in 0..if dense.is_some() { 0 } else { d } {
         for y in 0..h {
             for x in 0..w {
                 if i32::from(byte(g, what, m, x, y, z)) == label {
@@ -2746,6 +2756,9 @@ pub fn mri_voxels_in_label(
     mri: &Mri,
     label: i32,
 ) -> Result<i32, Fatal> {
+    if let Some(v) = bytes::dense(mri, 1) {
+        return Ok(bytes::count(v, label));
+    }
     let mut n = 0;
     for z in 0..mri.vg.depth {
         for y in 0..mri.vg.height {

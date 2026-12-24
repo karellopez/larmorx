@@ -302,6 +302,33 @@ fn numbers(text: &str) -> Vec<f32> {
     }
 }
 
+/// The reader of a `PaletteColorMapping` element inside another document.
+#[derive(Debug, Default)]
+pub(crate) struct PaletteReader(Reader);
+
+impl PaletteReader {
+    /// A start tag inside the element (its own first).
+    pub fn start(&mut self, name: &str, attributes: &Attributes) -> Result<(), String> {
+        self.0.start_element(name, attributes)
+    }
+
+    /// An end tag inside the element.
+    pub fn end(&mut self, name: &str) -> Result<(), String> {
+        self.0.end_element(name)
+    }
+
+    /// Character data inside the element.
+    pub fn characters(&mut self, text: &str) {
+        self.0.text.push_str(text);
+    }
+
+    /// The warnings since the last call.
+    pub fn warnings(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.0.warnings)
+    }
+}
+
+#[derive(Debug, Default)]
 struct Reader {
     palette: Palette,
     /// Whether the outermost element was seen.

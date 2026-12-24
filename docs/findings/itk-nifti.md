@@ -71,6 +71,21 @@ implemented for float data: unscaled integer vectors throw. *Read.*
 *larmorx:* reproduced in `read_itk_image`. ANTsPy 0.6.3 carries 7 commits after ANTs v2.6.5
 that touch vector I/O, which the parity runs must keep in mind.
 
+**The scale of an image of several components is applied to its first part (ITK-121).**
+`NiftiImageIO::Read` counts the values as the voxels of the region, without the components
+(`numElts`, `itkNiftiImageIO.cxx:541-552`). It first puts the components of each voxel side by side,
+then scales the first `numElts` values of that buffer (lines 752-800): in a three-component image
+the first third of the *voxels* is scaled and the rest is not. An integer file is turned to float
+before that with the same count (lines 620-672) and then read as if every component had been: ITK
+reads and writes outside its memory and aborts. *Read; verified* (`kinds/vectors/scaled*`).
+*larmorx:* every value by default; `reproduce` gives ITK's for float files and refuses integer ones.
+
+**A vector or tensor image read as a scalar image becomes gray (ITK-124).** `ImageFileReader`
+converts any number of components to one with `ConvertPixelBuffer` (`itkConvertPixelBuffer.hxx`):
+three as RGB (0.2125 R + 0.7154 G + 0.0721 B), four or more as RGBA (the same times the fourth), two
+as value times alpha. No message. *Read; verified.* *larmorx:* refused by default (every ANTs program), ITK's gray
+with `reproduce`.
+
 ## Writing
 
 **ITK writes** both qform and sform with code `SCANNER_ANAT` (1), and `xyzt_units` mm + s.
@@ -105,6 +120,12 @@ current ones (`itkImageBase.hxx:149-160`), and a new image starts with the ident
 if it differs. The sign survives into the written header (a `−0.0` in an srow), so it decides
 whether the header bytes match. *Read; verified* (a header byte differed until this was
 modelled). *larmorx:* `ItkGeometry::stored_in_new_image`, applied to every geometry read.
+
+**A pair's header has the extender too.** ITK writes `.hdr` files of 352 bytes: nifti_clib writes
+the four bytes after the header (`nifti_write_extensions`, `nifti1_io.c:5223`) for a pair as for a
+single file, all 0. nibabel
+writes 348. *Read; verified* (`.hdr` + `.img`, `.img.gz`, and ANALYZE's name with NIfTI's content).
+*larmorx:* `write_itk_image` and its relatives write ITK's 352 bytes; `lx.save` keeps nibabel's 348.
 
 ## nifti_clib file naming
 

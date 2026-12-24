@@ -2,7 +2,8 @@
 //! ANTs tools for larmorx (PLAN.md §5), ported from ANTs v2.6.5 and the ITK v5.4.5 filters
 //! they run on. See `PROVENANCE.md`.
 //!
-//! - `antsApplyTransforms` is [`apply_transforms`] (ITK's `ResampleImageFilter`).
+//! - `antsApplyTransforms` is [`apply_transforms`] (ITK's `ResampleImageFilter`), in 2D and 4D
+//!   [`apply_transforms_nd`]; its vector and tensor images are turned by [`reorient`].
 //! - `antsAI` is [`ai`] and `antsAffineInitializer` is [`affine_initializer`] (multi-start
 //!   searches for an initial linear transform).
 //! - `antsApplyTransformsToPoints` is [`transform_points`]; `antsApplyTransforms`' transform
@@ -23,6 +24,7 @@ pub mod affine_initializer;
 pub mod ai;
 pub mod ai_blobs;
 pub mod apply_transforms;
+pub mod apply_transforms_nd;
 pub mod atropos;
 pub mod cli;
 pub mod denoise_image;
@@ -31,6 +33,7 @@ pub mod image_math;
 pub mod multiply_images;
 pub mod n4_bias_field_correction;
 pub mod registration;
+pub mod reorient;
 pub mod resample;
 pub mod resample_image;
 pub mod resample_image_by_spacing;

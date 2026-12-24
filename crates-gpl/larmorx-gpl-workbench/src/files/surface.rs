@@ -53,7 +53,7 @@ impl SurfaceFile {
     }
 
     /// `validateDataArraysAfterReading`.
-    fn from_gifti(gifti: GiftiFile, name: &str) -> Result<SurfaceFile, Error> {
+    pub(crate) fn from_gifti(gifti: GiftiFile, name: &str) -> Result<SurfaceFile, Error> {
         if gifti.arrays.len() != 2 {
             return Err(Error::data_file(
                 name,

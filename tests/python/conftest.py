@@ -17,10 +17,10 @@ def no_replica(monkeypatch, tmp_path_factory):
     """No separate replica program can be found: neither through its environment variable, nor
     in the Python environment's scripts directory, nor on ``PATH``. So ``implementation="auto"``
     and the command line run the clean-room original of a tool whose replica is a separate
-    program (FSL's), whatever this machine has installed. The AFNI tools' replicas are built in
+    program (FSL's, FreeSurfer's), whatever this machine has installed. The AFNI tools' replicas are built in
     (``clean_room`` chooses their originals)."""
-    monkeypatch.delenv("LARMORX_GPL_BIN", raising=False)
-    monkeypatch.delenv("LARMORX_NC_BIN", raising=False)
+    for name in ("FREESURFER", "GPL", "NC", "NC_TKREGISTER2"):
+        monkeypatch.delenv(f"LARMORX_{name}_BIN", raising=False)
     monkeypatch.delenv("LARMORX_IMPLEMENTATION", raising=False)
     monkeypatch.setattr(_replica, "search_dirs", list)
     monkeypatch.setenv("PATH", str(tmp_path_factory.mktemp("empty-path")))

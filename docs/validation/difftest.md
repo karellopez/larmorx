@@ -218,6 +218,9 @@ difference: 17,114 agree, 632 name a correction that changed nothing on that cal
 | `mris_expand` | 64 | 52 | 12 | |
 | `mri_watershed` (`reproduce` only) | 60 | 60 | | |
 
+`mri_fwhm` since 2026-12-24 (seed 20261224, 18 minutes, two cases at a time): 17,547 calls, 15,187 agree, 2,357 name a correction that changed
+nothing, and three found one mistake of larmorx's (`--ar2` of one frame in a volume of one slice), corrected and kept as a permanent case.
+
 ## Memory and time limits; heavy cases
 
 On 2026-10-25 one random N4BiasFieldCorrection case of the first night (a 4D image whose header

@@ -10,9 +10,10 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 
 It has **a clean room** (`crates/larmorx-fs-volumes`, Apache-2.0) in `pip install larmorx`, written from
 [`specs/lta_convert.md`](../../specs/lta_convert.md) and runs of FreeSurfer's program only
-([PROVENANCE](../../crates/larmorx-fs-volumes/PROVENANCE.md)). `implementation="auto"` (the default) and `"clean-room"`
-run it. Its replica belongs to a package of its own, `larmorx-freesurfer`, which is not released yet: until then
-`"replica"` raises `NotImplementedError` in Python and ends the command with exit status 127.
+([PROVENANCE](../../crates/larmorx-fs-volumes/PROVENANCE.md)). `implementation="clean-room"` runs it. `"replica"` runs
+FreeSurfer's exact replica, the program of a package of its own, `larmorx-freesurfer` (built from `crates-freesurfer/`
+until its first release), and `"auto"` (the default) takes the replica where that program is found. Without it
+`"replica"` raises `larmorx.ReplicaNotFoundError` in Python and ends the command with exit status 127.
 
 With `upstream_defects="reproduce"` it gives FreeSurfer's exit status, output, messages and files on every case compared
 ([the record](../validation/freesurfer-lta-convert.md)). By default it differs only where a defect below is corrected.
@@ -22,7 +23,7 @@ comparison](../validation/freesurfer-formats.md)). For a name of another format 
 
 ## Python
 
-`lx.freesurfer.lta_convert(transform, outputs=None, *, kind="lta", src=None, trg=None, invert=False, lta_type="ras2ras", subject=None, src_grid=None, trg_grid=None, fsl_output_type="NIFTI_GZ", implementation="auto", upstream_defects="fix")`
+`lx.freesurfer.lta_convert(transform, outputs=None, *, kind="lta", src=None, trg=None, invert=False, lta_type="ras2ras", subject=None, src_grid=None, trg_grid=None, fsl_output_type="NIFTI_GZ", implementation="auto", rounding="auto", upstream_defects="fix")`
 
 ```python
 import larmorx as lx
@@ -63,7 +64,8 @@ It returns a `LinearTransform`. Failures raise `RuntimeError` with FreeSurfer's 
 | `--help`, `--version`, `--all-info` | | FreeSurfer's texts |
 | `FSLOUTPUTTYPE` | `fsl_output_type` | FSL's variable, needed with FSL's matrices |
 | `LARMORX_UPSTREAM_DEFECTS`, `--upstream-defects` | `upstream_defects` | `fix` (default) or `reproduce` |
-| `LARMORX_IMPLEMENTATION`, `--implementation` | `implementation` | `auto` or `clean-room` |
+| `LARMORX_IMPLEMENTATION`, `--implementation` | `implementation` | `auto`, `replica` or `clean-room` |
+| `LARMORX_ROUNDING`, `--rounding` | `rounding` | the replica's alone: `auto` (default), `exact` or `original` ([architecture](../architecture.md)) |
 
 Options are taken in upper or lower case, with one dash or two.
 

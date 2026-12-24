@@ -980,3 +980,119 @@ fn the_callosum_between_two_hemispheres() {
     assert!(status == 1 && err.contains("FS-1203"), "{err}");
     assert_eq!(f.run("mri_cc", "-d 51", Reproduce).0, 139);
 }
+
+#[test]
+fn a_volume_converted() {
+    let f = Folder::new();
+    let ramp = |[x, y, z]: [usize; 3]| (x + 10 * y + 50 * z) as u8;
+    f.volume("a.mgh", [5, 4, 3], ramp);
+    f.volume("b.mgh", [5, 4, 3], |v| ramp(v) + 100);
+    let run = |line: &str, mode| f.run("mri_convert", line, mode);
+    let done = |line: &str| {
+        let (status, out, err) = run(line, Fix);
+        assert_eq!((status, err.as_str()), (0, ""), "{line}: {out}");
+        out
+    };
+    let sizes = |name: &str| {
+        let b = f.read(name);
+        [1, 2, 3, 4].map(|k| i32::from_be_bytes(b[4 * k..4 * k + 4].try_into().unwrap()))
+    };
+    // the same bytes, whatever the order of the arguments; the image's text as the program writes it
+    let out = done("-i @a.mgh -o @o.mgh");
+    assert!(out.contains("i_ras = (-1, 0, 0)\n"), "{out}");
+    assert_eq!(f.voxels("o.mgh", 60), f.voxels("a.mgh", 60));
+    // cut, and every second voxel
+    done("@a.mgh @o.mgh --crop 2 2 1 --cropsize 3 2 1");
+    assert_eq!(sizes("o.mgh"), [3, 2, 1, 1]);
+    done("@a.mgh @o.mgh --slice-reverse");
+    assert_eq!(f.voxels("o.mgh", 1), [100]);
+    // two files of one frame, then the second alone, on the grid of another volume
+    assert_eq!(f.run("mri_concat", "@a.mgh @b.mgh --o @two.mgh", Fix).0, 0);
+    done("@two.mgh @o.mgh -f 1 -odt uchar --no_scale 1");
+    assert_eq!(f.voxels("o.mgh", 60), f.voxels("b.mgh", 60));
+    // several frames onto another grid: FreeSurfer's program crashes
+    let line = "@two.mgh @o.mgh --like @b.mgh";
+    let (status, _, err) = run(line, Fix);
+    assert!(status == 0 && err.contains("FS-1743"), "{err}");
+    assert_eq!(sizes("o.mgh"), [5, 4, 3, 2]);
+    assert_eq!(run(line, Reproduce).0, 139);
+    // moved by whole voxels: scanner x is -x of the voxels, y is z, z is -y
+    f.text(
+        "t.xfm",
+        &XFM.replace("0 0 2\n", "0 0 -1\n")
+            .replace("0 3\n", "0 1\n")
+            .replace("1 4;", "1 0;"),
+    );
+    assert_eq!(run("@a.mgh @o.mgh -at @t.xfm -rt nearest", Fix).0, 0);
+    let moved = f.voxels("o.mgh", 60);
+    assert_eq!((moved[0], moved[20 + 6]), (0, ramp([0, 1, 0])));
+    // one line a voxel
+    done("@a.mgh @o.txt --ascii+crsf");
+    let text = String::from_utf8(f.read("o.txt")).unwrap();
+    assert_eq!(text.lines().count(), 60);
+    let (status, _, err) = run("@a.mgh @o.mgh -rt foo", Fix);
+    assert!(
+        status == 1 && err.contains("unknown resample type \"foo\""),
+        "{err}"
+    );
+}
+
+#[test]
+fn a_head_converted_at_every_width() {
+    let f = Folder::new();
+    f.volume("h.mgh", [40, 40, 40], head);
+    f.text(
+        "t.xfm",
+        "MNI Transform File\n\nTransform_Type = Linear;\nLinear_Transform =\n\
+                     1 0.125 0 2\n-0.125 1 0.0625 3\n0 -0.0625 1 4;\n",
+    );
+    let ways = ["", "-rt nearest", "-rt weighted"];
+    for way in ways {
+        same_at_every_width(
+            &f,
+            "mri_convert",
+            &format!("@h.mgh @o.mgh -at @t.xfm {way}"),
+        );
+    }
+    for line in [
+        "-rl @h.mgh -oni 40",
+        "--fwhm 3",
+        "-odt uchar -sc 0.7",
+        "--erode-seg 1",
+        "--dil-seg 1",
+    ] {
+        same_at_every_width(&f, "mri_convert", &format!("@h.mgh @o.mgh {line}"));
+        let one = f.voxels("o.mgh", 64_000);
+        let line = format!("@h.mgh @o.mgh {line}");
+        assert_eq!(f.run_on(3, "mri_convert", &line, Fix).0, 0);
+        assert_eq!(f.voxels("o.mgh", 64_000), one, "{line}");
+    }
+}
+
+/// Two halves on a stem, cut by the planes given.
+#[test]
+fn hemispheres_that_touch_themselves() {
+    let f = Folder::new();
+    // (a strand that hangs on one half meets it by an edge alone; a voxel beside both is filled)
+    let white = |[x, y, z]: [usize; 3]| {
+        let half = (4..15).contains(&x) || (17..28).contains(&x);
+        let body = half && (6..16).contains(&y) && (6..26).contains(&z);
+        let bridge = (13..19).contains(&x) && (9..12).contains(&y) && (8..24).contains(&z);
+        let stem = (12..20).contains(&x) && (14..28).contains(&y) && (12..20).contains(&z);
+        let strand = (x, y) == (28, 16) && (10..15).contains(&z) || (x, y, z) == (28, 15, 14);
+        if body || bridge || stem || strand {
+            110
+        } else {
+            0
+        }
+    };
+    f.volume("w.mgh", [32, 32, 32], white);
+    f.sized("w.mgh", 2.0);
+    let line = "-C 0 0 11 -P 0 0 -20 @w.mgh @o.mgh";
+    let (status, _, err) = f.run("mri_fill", line, Reproduce);
+    assert_eq!(status, 0, "{err}");
+    let side = f.voxels("o.mgh", 32_768);
+    let at = |x: usize, y: usize, z: usize| side[(z * 32 + y) * 32 + x];
+    assert!(at(28, 16, 11) == at(27, 15, 11) && at(28, 16, 11) != 0);
+    assert!(at(27, 16, 11) != 0 || at(28, 15, 11) != 0, "{err}");
+}

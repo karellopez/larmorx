@@ -298,7 +298,9 @@ def draw(rng: np.random.Generator, where: Path) -> str:
     return " ".join([*threads, "i.mgz", name, *options])
 
 
-LINES_OF = Lines(PROGRAM, fill, LINES, RANDOM, draw, {"mask": mask, "memory": MEMORY, "crashes": CRASHES})
+LINES_OF = Lines(
+    PROGRAM, fill, LINES, RANDOM, draw, {"mask": mask, "memory": MEMORY, "crashes": CRASHES}
+)
 
 
 def run_case(case: Case, checks: CheckList) -> None:
@@ -408,4 +410,3 @@ def suite() -> Suite:
             *times(PROGRAM),
         ],
     )
-

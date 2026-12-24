@@ -57,8 +57,9 @@ pub fn scaled(points: &[[f32; 3]]) -> Vec<[f32; 3]> {
         .par_iter()
         .with_min_len(STRETCH)
         .map(|p| {
-            let l = length(p);
-            p.map(|v| v / l * RADIUS)
+            // (one factor for all three: the last bits decide which vertices count as standing on another)
+            let factor = RADIUS / length(p);
+            p.map(|v| v * factor)
         })
         .collect()
 }

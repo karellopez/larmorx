@@ -63,6 +63,15 @@ impl Metric {
                 ));
             }
         } else {
+            let rows = |a: &Array| a.dims.first().copied().unwrap_or(0);
+            if let Some(i) = arrays.iter().position(|a| rows(a) != rows(&arrays[0])) {
+                return refused(format!(
+                    "All data arrays (columns) in the file must have the same number of rows.  The first array (column) contains {} rows.  Array {} contains {} rows.",
+                    rows(&arrays[0]),
+                    i + 1,
+                    rows(&arrays[i])
+                ));
+            }
             for (i, a) in arrays.iter().enumerate() {
                 let (k, n) = (i + 1, a.dims.len());
                 if n > 2 {
@@ -73,14 +82,6 @@ impl Metric {
                 if n == 2 && a.dims[1] > 1 {
                     return refused(format!(
                         "Data array {k} second dimension is {n}.  Minimum allowed is 0.  Maximum allowed is 0"
-                    ));
-                }
-                let rows = |a: &Array| a.dims.first().copied().unwrap_or(0);
-                if rows(a) != rows(&arrays[0]) {
-                    return refused(format!(
-                        "All data arrays (columns) in the file must have the same number of rows.  The first array (column) contains {} rows.  Array {k} contains {} rows.",
-                        rows(&arrays[0]),
-                        rows(a)
                     ));
                 }
             }

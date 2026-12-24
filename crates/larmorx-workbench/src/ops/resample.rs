@@ -2,13 +2,14 @@
 //! `-metric-resample` and `-surface-resample`: values, or a surface, taken from one mesh to another
 //! (`specs/wb-metric-resample.md`, `specs/wb-surface-resample.md`).
 
-use larmorx_core::defects;
+use larmorx_core::defects::{self, Defect};
 use rayon::prelude::*;
 
 use crate::mesh::{areas, mean_edge};
 use crate::metadata::{Metadata, STRUCTURE};
 use crate::metric::{Column, Metric};
 use crate::nearest::{Flat, Nearest, Spot};
+use crate::palette::range;
 use crate::report::{Failure, Report};
 use crate::spheres::{NoSphere, check, scaled};
 use crate::surface::Surface;
@@ -128,6 +129,46 @@ impl Weights {
     }
 }
 
+/// The weights between two meshes.
+pub struct Made {
+    pub weights: Weights,
+    /// Workbench's own where its defects may change them, and which ones.
+    as_found: Option<(Weights, Vec<(&'static Defect, String)>)>,
+}
+
+impl Made {
+    /// What the weights give; where Workbench's own give something else, that is said, and is the answer
+    /// when its defects are reproduced.
+    fn result<T>(
+        &self,
+        report: &mut Report,
+        make: impl Fn(&Weights) -> T,
+        same: impl Fn(&T, &T) -> bool,
+    ) -> T {
+        let out = make(&self.weights);
+        let Some((weights, causes)) = &self.as_found else {
+            return out;
+        };
+        let other = make(weights);
+        if same(&out, &other) {
+            return out;
+        }
+        for (defect, detail) in causes {
+            report.defect(defect, detail.as_str());
+        }
+        if report.fix() { out } else { other }
+    }
+}
+
+/// Whether values are the same, but for last bits.
+fn alike(a: &[f32], b: &[f32]) -> bool {
+    let (low, high) = range(b);
+    let limit = 1e-6 * (high - low);
+    a.iter()
+        .zip(b)
+        .all(|(a, b)| a == b || (a - b).abs() <= limit || (a.is_nan() && b.is_nan()))
+}
+
 /// The two meshes and what the options say of them.
 pub struct Meshes<'a> {
     pub current: &'a Surface,
@@ -143,7 +184,7 @@ pub struct Meshes<'a> {
 
 impl Meshes<'_> {
     /// Checks the meshes, and their weights.
-    pub fn weights(&self, report: &mut Report) -> Result<Weights, Failure> {
+    pub fn weights(&self, report: &mut Report) -> Result<Made, Failure> {
         let mut shares = None;
         if self.method == Method::AdaptiveArea {
             let Some((current, new)) = &self.areas else {
@@ -182,59 +223,57 @@ impl Meshes<'_> {
         }
         let current = current.as_deref().unwrap_or(&self.current.points);
         let new = new.as_deref().unwrap_or(&self.new.points);
-        let halved = |points: &[[f32; 3]], triangles: &[[i32; 3]]| {
-            triangles
-                .iter()
-                .any(|t| points[t[0] as usize] == points[t[1] as usize])
-        };
-        // WB-11: triangles that Workbench takes for half-lines
         let back = self.method == Method::AdaptiveArea;
-        let different =
-            halved(current, &self.current.triangles) || (back && halved(new, &self.new.triangles));
-        let fix = report.fix();
-        let made = |flat: Flat| {
+        let trees = |flat: Flat| {
             let forward = Nearest::new(current, &self.current.triangles, flat);
-            let back = back.then(|| Nearest::new(new, &self.new.triangles, flat));
-            let crowded = forward.crowded() || back.as_ref().is_some_and(Nearest::crowded);
-            let (forward, back) = (forward.all(new), back.map(|b| b.all(current)));
-            let made = self.gathered(&forward, back.as_deref(), shares.as_ref(), fix);
-            (made, crowded)
+            (
+                forward,
+                back.then(|| Nearest::new(new, &self.new.triangles, flat)),
+            )
         };
-        let (mut out, crowded) = made(Flat::Edges);
-        if crowded {
+        let gathered = |(forward, back): &(Nearest, Option<Nearest>), fix: bool| {
+            let places = (forward.all(new), back.as_ref().map(|b| b.all(current)));
+            let out = self.gathered(&places.0, places.1.as_deref(), shares.as_ref(), fix);
+            (places, out)
+        };
+        let both = trees(Flat::Edges);
+        let any = |of: &dyn Fn(&Nearest) -> bool| of(&both.0) || both.1.as_ref().is_some_and(of);
+        if any(&|t| t.crowded()) {
             report.defect(
                 &defects::WB_19,
                 "a surface has 50 or more triangles at one place",
             );
         }
-        if different {
-            let (other, _) = made(Flat::AsFound);
-            let same = |v: &usize| {
-                let (a, b) = (out.weights.of(*v), other.weights.of(*v));
-                a.len() == b.len()
-                    && a.iter()
-                        .zip(b)
-                        .all(|(a, b)| a.0 == b.0 && (a.1 - b.1).abs() <= 1e-5)
-            };
-            let changed = (0..out.weights.rows()).filter(|v| !same(v)).count();
-            if changed > 0 {
-                report.defect(
-                    &defects::WB_11,
-                    format!("{changed} new vertices get other weights"),
-                );
-                if !report.fix() {
-                    out = other;
+        let odd = any(&|t| t.odd());
+        let (_, out) = gathered(&both, true);
+        let mut as_found = None;
+        if odd || out.empty > 0 {
+            let both = trees(Flat::AsFound);
+            let ((forward, back), other) = gathered(&both, false);
+            let mut causes = Vec::new();
+            let mut beyond = both.0.beyond(&forward);
+            if let (Some(tree), Some(spots)) = (&both.1, &back) {
+                let more = tree.beyond(spots);
+                beyond = [beyond[0] + more[0], beyond[1] + more[1]];
+            }
+            for (defect, n) in [&defects::WB_11, &defects::WB_25].into_iter().zip(beyond) {
+                if n > 0 {
+                    causes.push((
+                        defect,
+                        format!("{n} vertices are taken for near to a triangle without an inside"),
+                    ));
                 }
             }
-        }
-        if out.empty > 0 {
-            report.defect(
-                &defects::WB_18,
-                format!(
-                    "{} current vertices go only to new ones without an area",
-                    out.empty
-                ),
-            );
+            if other.empty > 0 {
+                causes.push((
+                    &defects::WB_18,
+                    format!(
+                        "{} current vertices go only to new ones without an area",
+                        other.empty
+                    ),
+                ));
+            }
+            as_found = Some((other.weights, causes));
         }
         let limit = 3.0
             * mean_edge(current, &self.current.triangles).max(mean_edge(new, &self.new.triangles));
@@ -247,7 +286,10 @@ impl Meshes<'_> {
                 });
             }
         }
-        Ok(out.weights)
+        Ok(Made {
+            weights: out.weights,
+            as_found,
+        })
     }
 
     /// The weights that the places of each mesh's vertices on the other one give.
@@ -331,7 +373,7 @@ impl Meshes<'_> {
             used
         };
         let empty = (0..back.len())
-            .filter(|&i| used[i] && sums[i] == 0.0)
+            .filter(|&i| used[i] && sums[i] == 0.0 && keeps(i as u32))
             .count();
         let start = &weights.start;
         let mut rows: Vec<&mut [(u32, f32)]> = Vec::with_capacity(forward.len());
@@ -401,25 +443,48 @@ fn farthest(spots: &[Spot], counts: impl Fn(usize) -> bool) -> f32 {
 }
 
 /// A metric on the new mesh, and where it has data (1, elsewhere 0).
-pub fn metric(input: Metric, weights: &Weights, largest: bool) -> (Metric, Metric) {
-    let mut out = Metric::new(input.structure, weights.rows());
-    let columns = input.columns.into_par_iter().map(|c| {
-        let values = weights.values(&c.values, largest);
-        Column {
+pub fn metric(
+    input: Metric,
+    weights: &Made,
+    largest: bool,
+    report: &mut Report,
+) -> (Metric, Metric) {
+    let structure = input.structure;
+    let n = weights.weights.rows();
+    let make = |w: &Weights| -> (Vec<Vec<f32>>, Vec<f32>) {
+        let values = input
+            .columns
+            .par_iter()
+            .map(|c| w.values(&c.values, largest))
+            .collect();
+        (
+            values,
+            (0..n)
+                .map(|v| f32::from(u8::from(!w.of(v).is_empty())))
+                .collect(),
+        )
+    };
+    let same = |a: &(Vec<Vec<f32>>, Vec<f32>), b: &(Vec<Vec<f32>>, Vec<f32>)| {
+        a.1 == b.1 && a.0.par_iter().zip(&b.0).all(|(a, b)| alike(a, b))
+    };
+    let (values, region) = weights.result(report, make, same);
+    let mut out = Metric::new(structure, n);
+    out.columns = input
+        .columns
+        .into_par_iter()
+        .zip(values)
+        .map(|(c, values)| Column {
             palette: Some(c.settings()),
             name: c.name,
             values,
-        }
-    });
-    out.columns = columns.collect();
-    let mut region = Metric::new(input.structure, weights.rows());
-    region.columns.push(Column {
-        values: (0..weights.rows())
-            .map(|v| f32::from(u8::from(!weights.of(v).is_empty())))
-            .collect(),
+        })
+        .collect();
+    let mut valid = Metric::new(structure, n);
+    valid.columns.push(Column {
+        values: region,
         ..Column::default()
     });
-    (out, region)
+    (out, valid)
 }
 
 /// The kinds of a surface that Workbench knows, by the two entries that say them.
@@ -437,12 +502,15 @@ const GEOMETRY: &[&str] = &[
 const SECONDARY: &[&str] = &["GrayWhite", "MidThickness", "Pial", "Inner", "Outer"];
 
 /// A surface on the new sphere's mesh.
-pub fn surface(input: &Surface, mut new: Surface, weights: &Weights) -> Surface {
-    let axis = |k: usize| -> Vec<f32> {
-        let from: Vec<f32> = input.points.iter().map(|p| p[k]).collect();
-        weights.values(&from, false)
+pub fn surface(input: &Surface, mut new: Surface, weights: &Made, report: &mut Report) -> Surface {
+    let make = |w: &Weights| -> [Vec<f32>; 3] {
+        std::array::from_fn(|k| {
+            let from: Vec<f32> = input.points.iter().map(|p| p[k]).collect();
+            w.values(&from, false)
+        })
     };
-    let (x, y, z) = (axis(0), axis(1), axis(2));
+    let same = |a: &[Vec<f32>; 3], b: &[Vec<f32>; 3]| a.iter().zip(b).all(|(a, b)| alike(a, b));
+    let [x, y, z] = weights.result(report, make, same);
     new.points = x
         .into_iter()
         .zip(y)

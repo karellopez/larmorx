@@ -414,7 +414,7 @@ fn metric_resample(run: &mut Run) -> Result<(), Failure> {
     };
     let (out, valid) = run.work(|report| {
         let weights = meshes.weights(report)?;
-        Ok(ops::resample::metric(metric, &weights, largest))
+        Ok(ops::resample::metric(metric, &weights, largest, report))
     })??;
     run.write_metric(run.given.text(4).to_owned(), &out)?;
     match run
@@ -449,7 +449,7 @@ fn surface_resample(run: &mut Run) -> Result<(), Failure> {
             any_surfaces,
         }
         .weights(report)?;
-        Ok(ops::resample::surface(&surface, new, &weights))
+        Ok(ops::resample::surface(&surface, new, &weights, report))
     })??;
     run.write_surface(run.given.text(4).to_owned(), &out)
 }

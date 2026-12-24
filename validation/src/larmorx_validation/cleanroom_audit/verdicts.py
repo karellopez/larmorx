@@ -351,11 +351,26 @@ def merge_edits(repo: Path, paths=CLEANROOM_PATHS) -> list[dict]:
 # --- the transcripts' git commands -----------------------------------------------------------
 
 GIT_MAKE = re.compile(r"\bgit\b[^|;&\n]*\b(commit|merge|cherry-pick|am|rebase)\b")
+#: A shell script called with a commit's title: it may make the commit (``wip.sh "mris_sphere: ..."``,
+#: batch 174), which its own output has to show.
+SCRIPT_CALL = re.compile(r"""[^\s"']+\.sh\s+(["'])(.{20,300}?)\1""")
+
+
+def script_commit(command: str, output: str) -> str | None:
+    """The line ``<hash> <title>`` in the output of a script that was called with that whole title:
+    the script made the commit and listed it. ``None``: no such call, or its output shows no commit
+    of that title (a title alone proves nothing, nor does a hash alone)."""
+    for m in SCRIPT_CALL.finditer(command):
+        made = re.search(rf"(?m)^[0-9a-f]{{7,12}} {re.escape(m[2])}$", output)
+        if made:
+            return made[0]
+    return None
 
 
 def git_commands(manifest: list[dict]) -> list[dict]:
-    """Every Bash call that commits, merges, cherry-picks or rebases (largest copy of each
-    transcript): key, line, time, command and the head of its output."""
+    """Every Bash call that commits, merges, cherry-picks or rebases, by itself or by a script of its
+    own (:func:`script_commit`), from the largest copy of each transcript: key, line, time, command
+    and the head of its output."""
     best: dict[str, dict] = {}
     for m in manifest:
         if m["key"] not in best or m["bytes"] > best[m["key"]]["bytes"]:
@@ -365,7 +380,7 @@ def git_commands(manifest: list[dict]) -> list[dict]:
         pending: dict[str, dict] = {}
         with open(m["path"], encoding="utf-8", errors="replace") as fh:
             for n, raw in enumerate(fh, 1):
-                if '"tool_use"' in raw and "git" in raw:
+                if '"tool_use"' in raw and ("git" in raw or ".sh " in raw):
                     kind = "use"
                 elif pending and '"tool_result"' in raw:
                     kind = "result"
@@ -385,7 +400,13 @@ def git_commands(manifest: list[dict]) -> list[dict]:
                         t = b.get("content")
                         if isinstance(t, list):
                             t = "\n".join(x.get("text", "") for x in t if isinstance(x, dict))
-                        pending.pop(b["tool_use_id"])["result"] = (t or "")[:4000]
+                        rec = pending.pop(b["tool_use_id"])
+                        rec["result"] = (t or "")[:4000]
+                        if rec.pop("script", False) and (
+                            made := script_commit(rec["command"], t or "")
+                        ):
+                            rec["result"] = f"{made}\n{rec['result']}"
+                            out.append(rec)
                         continue
                     if b.get("type") != "tool_use" or b.get("name") != "Bash":
                         continue
@@ -396,6 +417,12 @@ def git_commands(manifest: list[dict]) -> list[dict]:
                         rec["result"] = ""
                         out.append(rec)
                         pending[b.get("id", "")] = rec
+                    elif SCRIPT_CALL.search(cmd) and r.get("timestamp"):
+                        # counted only when its output shows the commit
+                        pending[b.get("id", "")] = {
+                            "key": key, "line": n, "ts": r["timestamp"], "command": cmd,
+                            "result": "", "script": True,
+                        }  # fmt: skip
     return out
 
 

@@ -383,9 +383,9 @@ def compare_recorded(
     count = int(np.prod(np.frombuffer(kept, ">i4", 7)[1:5]))
     end = 284 + count * {0: 1, 1: 4, 3: 4, 4: 2}[int(np.frombuffer(kept, ">i4", 7)[5])] + 20
     # (files are named without this machine's folders)
-    plain = [w.replace(f"{head}/mri/", "") for w in words]
+    plain = [w.replace(f"{head}/mri/", "").replace(f"{head}/", "") for w in words]
     call = " ".join(re.sub(r"^/.*/freesurfer/8\.2\.0/", "$FREESURFER_HOME/", w) for w in plain)
-    log = [mask(line) for line in said_in_log(head, program, Path(words[-1]).name)]
+    log = [mask(line.replace(f"{head}/mri/", "")) for line in said_in_log(head, program, Path(words[-1]).name)]  # fmt: skip
     for mode, threads in (("reproduce", 1), ("fix", 4)):
         with folder(lambda where: None) as at:
             env = {"OMP_NUM_THREADS": str(threads)}
@@ -405,7 +405,9 @@ def compare_recorded(
                detail=f"status {code}{notes}")  # fmt: skip
         out = out.replace(f"{head}/mri/", "")
         lines = [
-            mask(line) for line in out.splitlines() if not line.startswith("writing output to")
+            mask(line.replace("out.mgz", Path(words[-1]).name))
+            for line in out.splitlines()
+            if not line.startswith("writing output to")
         ]
         rest = iter(log)
         missing = next((line for line in lines if line and not any(line == s for s in rest)), "")

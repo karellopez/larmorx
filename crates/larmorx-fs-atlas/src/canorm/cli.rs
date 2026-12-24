@@ -209,8 +209,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Result<Parsed,
         let found = named(NAMES, &upper[1..])
             .or_else(|| upper.get(1..2).and_then(|first| named(LETTERS, first)));
         let Some((name, count)) = found else {
-            p.flush();
-            p.put_err(&[b"unknown option ".as_slice(), &upper, b"\n"].concat());
+            p.put_out(&[b"unknown option ".as_slice(), &upper, b"\n"].concat());
             return Err(End::Status(1));
         };
         if matches!(name, "-HELP" | "-USAGE" | "?" | "H" | "U") {

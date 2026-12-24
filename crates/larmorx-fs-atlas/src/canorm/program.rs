@@ -8,6 +8,7 @@ use std::time::Instant;
 
 use larmorx_core::defects::{FS_1467, FS_1468, FS_1470, FS_1473, UpstreamDefects};
 use larmorx_core::math::Libm;
+use larmorx_fs_core::maths::histo::DIAG_WRITE;
 use larmorx_fs_core::mri::types;
 use larmorx_fs_core::mri::volume::Mri;
 use larmorx_fs_core::process::codes;
@@ -140,6 +141,8 @@ pub fn run(
         buffer.lose();
     }
     p.flush();
+    let notices = p.take_notices();
+    notices.print(p.err());
     status
 }
 
@@ -167,6 +170,10 @@ struct Inputs {
 /// Everything after the options.
 fn normalize(p: &mut Process, mut s: Settings, place: &Place, command: &[u8]) -> Result<i32, End> {
     let mut marks = Marks::new("LARMORX_CANORM_TIMES");
+    if s.write_passes {
+        // (every mask then says so)
+        p.gdiag |= DIAG_WRITE;
+    }
     let given = s.names.len();
     if given < 4 {
         let text = [
@@ -505,7 +512,8 @@ fn masked(p: &mut Process, s: &Settings, mut m: Mri, place: &Place) -> Result<Mr
             ),
             None => None,
         };
-        if let Some(status) = crate::t2mask::mask(p, &mut m, &t2, aparc.as_ref(), *least)? {
+        let told = p.gdiag != 0;
+        if let Some(status) = crate::t2mask::mask(p, &mut m, &t2, aparc.as_ref(), *least, told)? {
             return Err(End::Status(status));
         }
     }
@@ -548,7 +556,8 @@ fn to_the_inputs(
             model::no_variances(atlas);
         }
     }
-    scaled_to(p, atlas, head, false)?;
+    let told = p.gdiag != 0;
+    scaled_to(p, atlas, head, told)?;
     if let Some([t1, seg]) = &s.example {
         let (Some(t1), Some(seg)) = (t1, seg) else {
             return Err(crash());
@@ -617,9 +626,9 @@ fn by_atlas(
     let near = likely::Near::new(atlas, &most, 1);
     let (samples, without) = samples::every(atlas, &most, &near);
     if without > 0 {
-        line(p, "*".repeat(48));
+        line(p, "*".repeat(38));
         line(p, format!("those with gc cannot be found = {without}"));
-        line(p, "*".repeat(48));
+        line(p, "*".repeat(38));
     }
     line(p, format!("using {} sample points...", samples.len()));
     let Some(mut transform) = transform else {
@@ -633,13 +642,8 @@ fn by_atlas(
         line(p, "INFO: compute sample coordinates transform");
         let m = a.xforms.first().and_then(|x| x.m_l.clone());
         p.matrix_print(Some(false), m.as_ref(), 5);
-        line(p, "INFO: transform used");
-    } else if matches!(
-        &transform.map,
-        larmorx_fs_core::io::transform::Map::Morph(_)
-    ) {
-        line(p, "INFO: transform used");
     }
+    line(p, "INFO: transform used");
     let space = Space::new(p, atlas, volume, transform)?;
     marks.mark("the samples and the transform");
     let mut voxel = first_voxels(atlas, &samples);

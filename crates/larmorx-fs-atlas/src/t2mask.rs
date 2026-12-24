@@ -3,7 +3,7 @@
 //! voxels that a T2 image shows to be outside the brain set to 0. The volumes are kept as bytes, 0 or
 //! 1, whatever the T2's type; a change of a neighbourhood is three passes over rows.
 
-use larmorx_core::defects::{FS_334, FS_615};
+use larmorx_core::defects::{FS_334, FS_338, FS_615};
 use larmorx_fs_core::mri::types;
 use larmorx_fs_core::mri::volume::Mri;
 use larmorx_fs_core::process::codes;
@@ -116,16 +116,63 @@ fn along(slice: &mut [u8], w: usize, h: usize, pick: &impl Fn(u8, u8) -> u8) {
     }
 }
 
+/// `mask` opened: `n` times the smallest value around each voxel, then `n` times the largest.
+fn open(p: &mut Process, mask: &mut Bits, n: usize) {
+    let before = mask.v.clone();
+    for _ in 0..n {
+        mask.neighbourhood(false);
+    }
+    // the box the first dilation writes, a voxel wider than what is left of the mask
+    let [w, h, _] = mask.dims;
+    let (mut lo, mut hi) = ([usize::MAX; 3], [0; 3]);
+    for (r, row) in mask.v.chunks(w.max(1)).enumerate() {
+        let Some(first) = row.iter().position(|&v| v != 0) else {
+            continue;
+        };
+        let last = row.iter().rposition(|&v| v != 0).unwrap_or(first);
+        for (a, (from, to)) in [(first, last), (r % h, r % h), (r / h, r / h)]
+            .into_iter()
+            .enumerate()
+        {
+            lo[a] = lo[a].min(from.saturating_sub(1));
+            hi[a] = hi[a].max(to + 1);
+        }
+    }
+    mask.neighbourhood(true);
+    let outside = |o: usize| {
+        let at = [o % w, o / w % h, o / w / h];
+        (0..3).any(|a| at[a] < lo[a] || at[a] > hi[a])
+    };
+    let left: Vec<usize> = (0..before.len())
+        .filter(|&o| before[o] != 0 && outside(o))
+        .collect();
+    if !left.is_empty() {
+        p.note(
+            &FS_338,
+            "the T2 mask's dark voxels opened (FreeSurfer keeps those outside the eroded ones' box)",
+        );
+        if p.mode().reproduce() {
+            for o in left {
+                mask.v[o] = before[o];
+            }
+        }
+    }
+    for _ in 1..n {
+        mask.neighbourhood(true);
+    }
+}
+
 /// The voxels of `input` outside the brain set to 0: where the T2 is dark (below `thresh`) outside the
 /// brain (`aparc`: a segmentation), and the bright voxels beside such, five times. Without a
 /// segmentation the largest dark region alone counts, and FreeSurfer crashes (FS-615): the exit status
-/// then.
+/// then. `tells`: the mask says that it was used.
 pub fn mask(
     p: &mut Process,
     input: &mut Mri,
     t2: &Mri,
     aparc: Option<&Mri>,
     thresh: f64,
+    tells: bool,
 ) -> Result<Option<i32>, Stop> {
     let mut dark = Bits::of(t2, |v| f64::from(v) < thresh);
     let far = match aparc {
@@ -145,9 +192,7 @@ pub fn mask(
                 .iter_mut()
                 .zip(&outside.v)
                 .for_each(|(a, &b)| *a &= b);
-            for grow in [false, false, false, true, true, true] {
-                dark.neighbourhood(grow);
-            }
+            open(p, &mut dark, 3);
             Some(outside)
         }
         None => {
@@ -218,7 +263,9 @@ pub fn mask(
             .sum::<usize>();
         p.put_out(format!("{removed} T2-bright exterior voxels removed\n").as_bytes());
     }
-    p.put_out(b"MRImask(): AllowDiffGeom = 1\n");
+    if tells {
+        p.put_out(b"MRImask(): AllowDiffGeom = 1\n");
+    }
     let size = input.bytes_per_vox as usize;
     if let Some(v) = input.voxels.as_deref_mut() {
         for (v, &k) in v.chunks_mut(size.max(1)).zip(&kept.v) {

@@ -506,6 +506,7 @@ fn to_the_input(
         let text = add_to_variances(&mut atlas, 1.0);
         line(p, text);
     } else if !flash::same(&atlas, &sequence) {
+        line(p, "GCAcreateFLASHGCAfromFlashGCA...");
         atlas = flash::from_flash(p, &atlas, &sequence)?;
     }
     for t in repair_variances(&mut atlas) {

@@ -354,7 +354,6 @@ impl Fit {
 
 /// An atlas of FLASH images brought to other sequences.
 pub fn from_flash(p: &mut Process, from: &Atlas, to: &[Sequence]) -> Result<Atlas, End> {
-    line(p, "GCAcreateFLASHGCAfromFlashGCA...");
     no_neighbours(p, from)?;
     let source_sequences = recorded(from);
     let fit = Fit::new(&source_sequences);

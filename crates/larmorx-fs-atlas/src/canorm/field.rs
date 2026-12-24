@@ -3,7 +3,7 @@
 //! segmentation's white matter (`specs/mri_ca_normalize.md` §5) and from the atlas's control points
 //! (§10). The field is of whole thousandths, as FreeSurfer keeps it, so its steps are in 16-bit numbers.
 
-use larmorx_core::defects::{FS_1466, FS_1475, FS_1476};
+use larmorx_core::defects::{FS_338, FS_1466, FS_1475, FS_1476};
 use larmorx_fs_core::Process;
 use larmorx_fs_core::mri::types;
 use larmorx_fs_core::mri::volume::Mri;
@@ -61,6 +61,7 @@ impl Control {
             .filter(|&o| self.marked[o] != 0)
             .collect();
         if at.is_empty() {
+            line(p, "0 of 0 control points discarded");
             return;
         }
         let n = at.len() as f64;
@@ -241,7 +242,18 @@ pub fn from_segmentation(p: &mut Process, head: &Mri, seg: &Mri) -> Result<Mri, 
     p.mri_copy_header(seg, Some(&mut mask))?;
     mask.voxels = Some(both);
     let opened = p.mri_open(&mut mask, Dst::New)?;
-    let mut mask = whole(opened, mask);
+    let mut opened = whole(opened, mask.clone());
+    p.mri_open(&mut mask, Dst::Src)?;
+    if opened.voxels != mask.voxels {
+        p.note(
+            &FS_338,
+            "the segmentation's white matter opened (FreeSurfer keeps what lies outside the eroded voxels' box)",
+        );
+        if !p.mode().reproduce() {
+            std::mem::swap(&mut opened, &mut mask);
+        }
+    }
+    drop(opened);
     let frames = intensity::frames(head);
     let marked =
         |m: &Mri| -> Vec<bool> { intensity::values(m).iter().map(|&v| v >= 1.0).collect() };
@@ -311,9 +323,11 @@ pub fn from_points(
             let Some(name) = name else {
                 return Err(crash());
             };
-            p.mri_3d_use_file_points(volume, &file_name(name, how.place))?;
             let g = &volume.geom;
             let mut marks = p.mri_alloc(g.width, g.height, g.depth, types::UCHAR, 1, true)?;
+            p.mri_copy_header(volume, Some(&mut marks))?;
+            // (their values are asked of the empty control volume)
+            p.mri_3d_use_file_points(&mut marks, &file_name(name, how.place))?;
             by_hand = p.mri_norm_add_file_points(&mut marks, 1, None)?;
             control.marked = marks.voxels.unwrap_or_default();
             for o in (0..frame.len()).filter(|&o| control.marked[o] != 0) {

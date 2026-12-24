@@ -737,7 +737,9 @@ fn read_inputs(
                 }
                 None => None,
             };
-            if let Some(status) = crate::t2mask::mask(p, &mut v, &t2, aparc.as_ref(), *threshold)? {
+            if let Some(status) =
+                crate::t2mask::mask(p, &mut v, &t2, aparc.as_ref(), *threshold, true)?
+            {
                 return Err(End::Status(status));
             }
         }
@@ -822,6 +824,7 @@ fn to_the_inputs(
             line(p, t);
         }
     } else if !s.nomap && !flash::same(&atlas, sequences) {
+        line(p, "GCAcreateFLASHGCAfromFlashGCA...");
         atlas = flash::from_flash(p, &atlas, sequences)?;
         for t in model::repair_variances(&mut atlas) {
             line(p, t);

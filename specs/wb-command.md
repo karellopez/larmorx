@@ -1,8 +1,8 @@
 # `wb_command` (Connectome Workbench 2.2.1): the command line, the files and the messages
 
-Status: complete for metric and surface files, NIfTI headers and volume outputs; the values of a volume
-come with the first command that reads them. Written by the replica's author (track W, relays 1 and 2)
-as the spec writer: behaviour, formats, conventions and messages. Each command has a file of its own
+Status: complete for the commands of `specs/wb-*.md`: metric and surface files, NIfTI headers, volumes
+read with their values and written. Written by the replica's author (track W, relays 1 to 3) as the spec
+writer: behaviour, formats, conventions and messages. Each command has a file of its own
 (`specs/wb-metric-mask.md`, ...) that rests on this one.
 
 A clean room works from these files, the GIFTI format's description (version 1.0), the NIfTI-1 and
@@ -173,6 +173,18 @@ only that the file is refused.
   -2147483648; corrected: the nearest one, NaN 0), `NIFTI_INTENT_POINTSET` stays, everything else
   becomes `float`.
 
+- **A hierarchy of the labels.** The file's metadata entry `CaretHierarchy` holds, as XML text, a tree of
+  label names: the root `CaretHierarchy` with `Version="1"`, in it `Item`s with a `Name` (each name once,
+  none empty) that may hold `Item`s and one `Info` with `InfoItem`s (`Key`, `Value`; of two with one key
+  the last value, at the first one's place). It is read after the file. One that is wrong gives a WARNING,
+  `error parsing hierarchy metadata: Hierarchy XML error: <text>` (`Premature end of document.`, `Opening
+  and ending tag mismatch.`, `unknown hierarchy version '2'`, `no Version attribute in hierarch XML`,
+  `hierarchy XML is missing root element`, `failed to add item '<x>' to hierarchy, check for a duplicate,
+  empty, or missing Name attribute`, `unexpected element '<x>' in hierarchy XML`, ...), and counts as none.
+  A copied file without one loses the entry when it is written; with one, the label table is written before
+  the metadata, and the entry as XML again: `<?xml version="1.0"?>`, elements indented by 4 blanks, empty
+  ones as one tag, a line feed at the end.
+
 ### 7.1 Metric files
 
 Either any number of arrays with one value a row, each a column, or a single array of two dimensions,
@@ -288,7 +300,64 @@ positive, the first one negative with the offset (n - 1) times the size, n the f
 to millimetres in the same way. Fewer than 3 dimensions: `NiftiHeaderIO has less than 3 dimensions,
 can't generate the FSL space for it`.
 
-### 9.1 Writing a volume
+An empty name where a volume is due: `QFSFileEngine::open: No file name specified` alone on the first line
+of standard error (Qt's own), then `failed to open file '', file does not exist, or folder permissions
+prevent seeing it`.
+
+### 9.1 A volume read with its values
+
+Its name is checked as §6 says, then the header is read as above. Then, in this order: an extension of
+code 32 is refused (`Cifti files cannot be used as volume files`, §6's form); more than 10,000 maps of 1 x 1
+x 1 voxel too (`volume FOV is 1x1x1 voxel, with over 10,000 frames, which suggests a broken cifti file (no
+header extension)`); the matrix with its WARNINGs; the values (`error while reading from nifti file '<x>'`
+when they end early); Caret's extension.
+
+- Fewer than three dimensions: the others are 1. All dimensions beyond the third count as one, the *maps*
+  (their product, the fourth fastest).
+- A voxel of `RGB24` has 3 *components*, one of the complex types 2; each is a value of its own.
+- Every value becomes a `float`. With a slope and an intercept (none when the slope is 0, when they are 1 and
+  0, when either is no number in `float`, or for `RGB24`): intercept + slope * value in 80 bits, rounded
+  once to `float`. Without: the nearest `float`.
+
+**Caret's extension**, the first one of code 30, is XML up to its first zero byte: `CaretExtension` with
+`Comment`, `Date`, `MetaData` (the file's: its `Provenance` counts for §5) and `VolumeInformation` with the
+attribute `Index` (0 without it), one for each map: `GuiLabel` (the map's name; empty without it),
+`VolumeType`, `LabelTable`, `PaletteColorMapping`, `MetaData`, `StudyMetaDataLinkSet` (its content is
+skipped), `Comment`. A map given twice: the second counts. The *type* of map 0 is every map's; `Label` makes a
+volume of labels, whose value for "nothing here" is, for each map, the key of its label `???` (key 0 in a
+table without a label; when the file gives key 0 another name and no `???`, the smallest free key above 0, but
+one more than the greatest key when that is below the number of labels).
+
+An error in it (a wrong tag, a palette that cannot be read, a negative `Index`) is a WARNING, `Failed to parse
+caret volume extension: <text>`; what was read before it counts. Another element than these is a WARNING,
+`encountered XML warning in CaretVolumeExtension: Unexpected XML ignored:` and the element as XML from the
+next line on, and is skipped. A volume of labels whose map has a `CaretHierarchy` (§7) that is wrong: `failed to
+parse hierarchy XML, discarding hierarchy: Hierarchy XML error: <text>`.
+
+**A map by its number or name** (`-subvol-select`): a text that is a whole number is one, from 1; any other
+text is the first map of that name.
+
+**Whether two volumes have one grid**: the same three dimensions, and each of the twelve numbers of the
+matrix equal, or neither 0 and their ratio at least 0.999 both ways.
+
+### 9.2 The value at a place
+
+A place in millimetres goes to voxels by the inverse of the matrix, in `float`. A volume with one voxel along
+any axis has the enclosing voxel's value whatever the method.
+
+- *enclosing*: the voxel whose number along each axis is the place's plus 0.5, rounded down.
+- *trilinear*: between the eight voxels around the place, along x, then y, then z.
+- *cubic*: uniform cubic B-splines through the voxels. Along each axis the coefficients c solve
+  (c[i-1] + 4 c[i] + c[i+1]) / 6 = v[i] with c[-1] = c[0] and c[n] = c[n-1]; the value is the sum over the 4
+  x 4 x 4 coefficients around the place, those outside again the nearest one's. NaN and infinite voxels count
+  as 0 with a WARNING for each map (or component) that has one: `ignored non-numeric input value when
+  calculating cubic splines in volume '<file>', frame #<map, from 1>`.
+
+Outside: an *enclosing* voxel that is not there; for the other two a place more than 0.01 voxels beyond the
+first or last voxel's centre along any axis (up to there the nearest cell's formula goes on). The value there is
+0, for a volume of labels its key for "nothing here".
+
+### 9.3 Writing a volume
 
 NIfTI-1, or NIfTI-2 when a dimension is above 32,767; compressed when the name ends in `.gz` (another
 ending than `.nii.gz` or `.nii`: §6's WARNING). A new header: little-endian, `dim` and `pixdim` 1
@@ -324,9 +393,10 @@ What cannot be made: `failed to open file '<name>', unable to create file` (`com
 ## 10. Validation
 
 The suites `workbench-*` (`larmorx_validation.parity.workbench*`, open to the implementer) run about
-1,900 chosen lines, lines drawn with files made for them, and recorded heads, and compare exit
+3,900 chosen lines, lines drawn with files made for them, and recorded heads, and compare exit
 status, both streams and every file (a volume decompressed, without its date). They judge the replica
-byte for byte. A clean room is judged on: the exit status; the first line of an error, but for the XML
+byte for byte (the default of a command that uses `exp` or `pow` may differ from Workbench in their last
+bit, GLIBC-07). A clean room is judged on: the exit status; the first line of an error, but for the XML
 parser's own texts; which messages are printed; the files' metadata, label table and palettes as XML
 content; the arrays' values, by the thresholds in each command's file.
 

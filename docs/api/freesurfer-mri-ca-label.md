@@ -20,11 +20,12 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 `mri_ca_label` has one port in `pip install larmorx`, **the clean room** (`crates/larmorx-fs-atlas`,
 Apache-2.0). It was written from [`specs/mri_ca_label.md`](../../specs/mri_ca_label.md), a description
 of what the whole program does, by an author who never read FreeSurfer's source
-([PROVENANCE](../../crates/larmorx-fs-atlas/PROVENANCE.md)), and is built for speed. A replica will be in
-its own package, `larmorx-freesurfer`, which is not released yet.
+([PROVENANCE](../../crates/larmorx-fs-atlas/PROVENANCE.md)), and is built for speed.
 
-`implementation="auto"` (the default) and `"clean-room"` run it. `"replica"` raises
-`NotImplementedError` in Python and ends the command with exit status 127, both saying why.
+`implementation="clean-room"` runs it. `"replica"` runs FreeSurfer's exact replica, the program of a
+package of its own, `larmorx-freesurfer` (built from `crates-freesurfer/` until its first release),
+and `"auto"` (the default) takes the replica where that program is found. Without it `"replica"`
+raises `larmorx.ReplicaNotFoundError` in Python and ends the command with exit status 127.
 
 Its labels are FreeSurfer's, voxel for voxel: on six heads with four versions of each, after every step
 of the method, with thirteen other morphs of each head, and with the options below on a small atlas
@@ -36,7 +37,7 @@ same orders. The result is the same at any thread count and on every processor.
 
 ### Python (`mri_ca_label`)
 
-`lx.freesurfer.mri_ca_label(image, transform, atlas, output=None, *, align=False, prior=None, relabel_unlikely=None, neighbours=True, hippocampus=True, hypointensities=True, hemisphere=None, cerebellum=True, max_passes=None, label_intensities=(), mask=None, implementation="auto", upstream_defects="fix", n_threads=1)`
+`lx.freesurfer.mri_ca_label(image, transform, atlas, output=None, *, align=False, prior=None, relabel_unlikely=None, neighbours=True, hippocampus=True, hypointensities=True, hemisphere=None, cerebellum=True, max_passes=None, label_intensities=(), mask=None, implementation="auto", rounding="auto", upstream_defects="fix", n_threads=1)`
 
 ```python
 import larmorx as lx
@@ -116,7 +117,8 @@ A run that fails raises `RuntimeError` with the program's messages, and a missin
 | `--help`, `--usage`, `-u`, `-?`, fewer than four names | (command line only) | FreeSurfer's help |
 | `--version`, `--all-info` | (command line only) | FreeSurfer's version lines |
 | `LARMORX_UPSTREAM_DEFECTS`, `--upstream-defects` | `upstream_defects` | `fix` (default) or `reproduce` |
-| `LARMORX_IMPLEMENTATION`, `--implementation` | `implementation` | `auto` or `clean-room` |
+| `LARMORX_IMPLEMENTATION`, `--implementation` | `implementation` | `auto`, `replica` or `clean-room` |
+| `LARMORX_ROUNDING`, `--rounding` | `rounding` | the replica's alone: `auto` (default), `exact` or `original` ([architecture](../architecture.md)) |
 
 Options without an effect in FreeSurfer 8.2.0 (`-pthresh`, `-niter`, `-no_old_renormalize`,
 `-nobigventricles`, `-debug_voxel`, `-debug_node`, `-debug_prior`, `-debug_label`, `-v`) are accepted with

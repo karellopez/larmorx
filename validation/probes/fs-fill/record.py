@@ -88,6 +88,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--replay-fix", type=Path, required=True)
     ap.add_argument("--probe", type=Path, nargs="+", required=True)
     ap.add_argument("--memory", type=Path)
+    ap.add_argument("--atlas", type=Path, help="time_atlas.py's --json")
     ap.add_argument("--golden", required=True)
     ap.add_argument("--golden-fix", required=True)
     ap.add_argument("--out", type=Path, default=REPO / "docs" / "validation")
@@ -107,6 +108,7 @@ def main(argv: list[str] | None = None) -> int:
                     "freesurfer_mib": float(m[4]),
                 }
             )
+    atlas = json.loads(a.atlas.read_text(encoding="utf-8")) if a.atlas else []
     payload = {
         "name": NAME,
         "tool": "mri_fill (FreeSurfer 8.2.0)",
@@ -124,6 +126,7 @@ def main(argv: list[str] | None = None) -> int:
         "program": probes,
         "golden_sha256": {"reproduce": a.golden, "fix": a.golden_fix},
         "memory": memory,
+        "atlas_times": atlas,
     }
     a.out.mkdir(parents=True, exist_ok=True)
     (a.out / f"{NAME}.json").write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8")
@@ -132,7 +135,7 @@ def main(argv: list[str] | None = None) -> int:
         "",
         f"Status `experimental`. Generated {payload['generated']} on {payload['platform']} from "
         f"commit `{stamp}` with `validation/probes/fs-fill/record.py` (queue items 3.2-34 to "
-        "3.2-37; the whole program but `-atlas`'s ventricle filling).",
+        "3.2-37; the whole program).",
         "",
         f"- **Replica:** {payload['replica']} (`larmorx-freesurfer [--upstream-defects "
         "reproduce|fix] freesurfer mri_fill ...`).",
@@ -163,7 +166,9 @@ def main(argv: list[str] | None = None) -> int:
         "voxels (two hemispheres, a bridge, a brainstem), seeds inside and outside, `-lhonly`, "
         "`-rhonly`, `-topofix`, `-auto-man`, `-fillonly`, `-pointset`, `float` white matter "
         "(NaNs and infinities by their bits, kept with `FS_LEAVE_NANS`), two frames, 1 mm, 2^3 "
-        "and one-slice volumes, unreadable inputs and unwritable outputs; exit status, standard "
+        "and one-slice volumes, unreadable inputs and unwritable outputs; `-atlas` (the ventricles "
+        "filled from an atlas; FreeSurfer ships none: made atlases and morphs, near the identity, "
+        "coarse, with NaNs and infinities, cut short, volumes that do not fit); exit status, standard "
         "output and error and every file written compared:",
         "",
     ]
@@ -183,7 +188,8 @@ def main(argv: list[str] | None = None) -> int:
                 f"- With `--heads`, options recon-all does not give (the fill without a "
                 f"segmentation, `-ccmask -T 3`, `-topofix`, `-lhonly`, `-rhonly -rval 120`, `-C`/"
                 f"`-P` seeds with the logs and `-D`, `-CV`, `-fillonly -rhv`, `-auto-man` with "
-                f"`-ctab`) on two recorded heads ({p['heads']} "
+                f"`-ctab`, `-atlas` with an atlas made from the head's own segmentation, with and "
+                f"without `-segmentation`) on two recorded heads ({p['heads']} "
                 f"calls): `reproduce` {h.get('identical', 0)} identical, "
                 f"{h.get('different', 0)} different; `fix` {h.get('fix-identical', 0)} "
                 f"identical, {h.get('fix-explained', 0)} with a notice, "
@@ -193,12 +199,13 @@ def main(argv: list[str] | None = None) -> int:
         "",
         "## Golden cases",
         "",
-        "`crates-freesurfer/larmorx-freesurfer-volumes/tests/mri_fill_golden.rs`: eight "
+        "`crates-freesurfer/larmorx-freesurfer-volumes/tests/mri_fill_golden.rs`: ten "
         "cases on 32^3 volumes of 2 mm made with integer arithmetic (recon-all's call with the "
         "log and a colour table, the fill without a segmentation with `-L`, `-topofix`, "
         "`-fillonly -rhv`, a `float` white matter with NaNs by their bits, `-lhonly` without a "
         "segmentation (FS-1301), `-rval` without its value (FS-1292), an output into a missing "
-        "folder (FS-1299)), on every "
+        "folder (FS-1299); `-atlas` on 56 x 24 x 24 volumes of 4 mm, with its morph and with one "
+        "cut short (FS-2070)), on every "
         f"platform: `reproduce` `{a.golden}`, the official program's value on the same inputs "
         f"(`prog.py --golden`); the default `{a.golden_fix}`.",
         "",
@@ -214,6 +221,23 @@ def main(argv: list[str] | None = None) -> int:
             f"- {m['case']} ({m['mode']}): {m['larmorx_mib']:.0f} MiB, FreeSurfer "
             f"{m['freesurfer_mib']:.0f} MiB."
         )
+    if atlas:
+        lines += [
+            "",
+            "## `-atlas` on a head",
+            "",
+            "`validation/probes/fs-fill/time_atlas.py`: the head with an atlas of its own ventricles, "
+            "recon-all's segmentation, both programs in the same loop (a first estimate: other jobs "
+            "ran beside it):",
+            "",
+        ]
+        for t in atlas:
+            f, x = t["freesurfer"], t["larmorx"]
+            lines.append(
+                f"- {t['threads']} thread(s), {t['rounds']} round(s), load {t['load']:.0f}: "
+                f"FreeSurfer {f['seconds']:.0f} s and {f['peak_mib']:.0f} MiB, larmorx "
+                f"{x['seconds']:.0f} s and {x['peak_mib']:.0f} MiB."
+            )
     (a.out / f"{NAME}.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"wrote {a.out / NAME}.json and .md from {stamp}")
     return 1 if stamp.endswith("-dirty") else 0

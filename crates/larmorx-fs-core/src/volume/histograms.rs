@@ -106,6 +106,32 @@ pub(crate) fn labelled<'a>(m: &Mri, labeled: &'a Mri, label: i32) -> Option<&'a 
     on.iter().all(|&b| b <= 1).then_some(on)
 }
 
+/// The counts of a cumulative histogram behind its last bin, `first` to `last`: one number,
+/// since no voxel is counted there any more (FS-499).
+#[derive(Clone, Copy, Debug, Default)]
+struct Behind {
+    bins: Option<(i64, i64)>,
+    count: f32,
+}
+
+impl Behind {
+    fn add(&mut self, b: i64, count: f32) {
+        if b >= 0 {
+            let first = self.bins.map_or(b, |(first, _)| first);
+            *self = Self {
+                bins: Some((first, b)),
+                count,
+            };
+        }
+    }
+
+    fn count(&self, b: i64) -> Option<f32> {
+        self.bins
+            .filter(|&(first, last)| first <= b && b <= last)
+            .map(|_| self.count)
+    }
+}
+
 impl Process {
     /// "The bin count of a range": `nint((max - min) + 1.0)`, the difference in `float`, the sum
     /// in `double`; beyond the `int` range or NaN -2147483648 in both modes (FS-12 noted); above
@@ -449,6 +475,14 @@ impl Process {
         }
     }
 
+    /// A bin's count, or the one written behind the histogram's last bin.
+    fn eq_count_behind(&mut self, h: &Histogram, behind: &Behind, b: i64) -> f32 {
+        match behind.count(b) {
+            Some(v) => v,
+            None => self.eq_count(h, b),
+        }
+    }
+
     /// A bin's count written for the equalisation (FS-499: outside the allocation dropped).
     fn eq_set_count(&mut self, h: &mut Histogram, b: i64, v: f32) {
         match i32::try_from(b) {
@@ -482,6 +516,22 @@ impl Process {
         high: i32,
         norm: bool,
     ) -> Result<HistOut, Stop> {
+        Ok(self.equalize_histo(m, given, low, high, norm)?.0)
+    }
+
+    /// The cumulative histogram, with the counts of the bins after its last one up to `high`:
+    /// the bins are the volume's intensities, so a volume whose smallest value is above 0 has
+    /// its largest ones there. FreeSurfer writes them behind the histogram's memory and reads
+    /// them there again (**(observed)**, `heq` with a seed of the orchestrator's: a volume of 1,
+    /// 38, 41 and 38 with 41 bins).
+    fn equalize_histo(
+        &mut self,
+        m: &Mri,
+        given: Option<&mut Histogram>,
+        low: i32,
+        high: i32,
+        norm: bool,
+    ) -> Result<(HistOut, Behind), Stop> {
         let h = self.mri_histogram(m, 0)?;
         let mut fresh = None;
         let is_given = given.is_some();
@@ -505,6 +555,7 @@ impl Process {
             self.eq_set_bin(res, i, i as f32);
         }
         let reproduce = self.mode().reproduce();
+        let mut behind = Behind::default();
         total = 0;
         for i in lo64..=hi64 {
             let c = self.eq_count(&h, i);
@@ -541,20 +592,22 @@ impl Process {
                     &FS_499,
                     format!("a write to a histogram's bin {i} outside its allocation dropped"),
                 );
+                behind.add(i, v);
             }
         }
-        let at_high = self.eq_count(res, hi64);
+        let at_high = self.eq_count_behind(res, &behind, hi64);
         for i in hi64 + 1..i64::from(h.nbins) {
             let v = sse::add32(at_high, i as f32);
             self.eq_set_count(res, i, v);
             self.eq_set_bin(res, i, i as f32);
         }
         res.nbins = h.nbins;
-        Ok(match fresh {
+        let out = match fresh {
             Some(f) => Returned::New(f),
             None if is_given => Returned::Output,
             None => Returned::Nothing,
-        })
+        };
+        Ok((out, behind))
     }
 
     /// `MRIhistoEqualize(src, template, dst, low, high)` (§52): both normalised cumulative
@@ -569,13 +622,12 @@ impl Process {
         low: i32,
         high: i32,
     ) -> Result<VolOut, Stop> {
-        let hs = match self.mri_get_equalize_histo(src, None, low, high, true)? {
-            Returned::New(h) => h,
-            _ => unreachable!("a new histogram"),
+        let (Returned::New(hs), behind) = self.equalize_histo(src, None, low, high, true)? else {
+            unreachable!("a new histogram")
         };
-        let ht = match self.mri_get_equalize_histo(template, None, low, high, true)? {
-            Returned::New(h) => h,
-            _ => unreachable!("a new histogram"),
+        let Returned::New(ht) = self.mri_get_equalize_histo(template, None, low, high, true)?
+        else {
+            unreachable!("a new histogram")
         };
         if self.gdiag & DIAG_WRITE != 0 && self.gdiag & DIAG_VERBOSE != 0 {
             self.histo_plot(&hs, b"cum_src.plt");
@@ -593,7 +645,7 @@ impl Process {
                     // bin count whose count reaches the source's; none (no index there, or no
                     // count high enough): the voxel's own `sval`, as outside the limits.
                     let out = if low <= sval && sval <= high {
-                        let sc = self.eq_count(&hs, i64::from(sval));
+                        let sc = self.eq_count_behind(&hs, &behind, i64::from(sval));
                         let mut j = i64::from(low);
                         let mut found = None;
                         while j < i64::from(ht.nbins) {

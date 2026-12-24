@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """The validation records of AntsN4BiasFieldCorrectionFs and AntsDenoiseImageFs from the replica's
-runs: ``docs/validation/freesurfer-ants-n4.{json,md}`` and ``freesurfer-ants-denoise.{json,md}``.
+runs: ``docs/validation/freesurfer-ants-n4-replica.{json,md}`` and ``freesurfer-ants-denoise-replica.{json,md}``.
 
 CLOSED TO FREESURFER CLEAN-ROOM IMPLEMENTERS (it reads the replica's probe results).
 
@@ -108,8 +108,8 @@ def main(argv: list[str] | None = None) -> int:
     threads = json.loads(a.threads.read_text(encoding="utf-8"))
     head = f"Generated {today} on {platform.system()} {platform.machine()} from commit `{made}`"
     for program, name, recipes, item in (
-        (N4, "freesurfer-ants-n4", ("n4-uchar", "n4-float"), "3.2-18"),
-        (DN, "freesurfer-ants-denoise", ("denoise",), "3.2-30"),
+        (N4, "freesurfer-ants-n4-replica", ("n4-uchar", "n4-float"), "3.2-18"),
+        (DN, "freesurfer-ants-denoise-replica", ("denoise",), "3.2-30"),
     ):
         steps = [r for r in replay["rows"] if r["program"] in
                  ((DN,) if program == DN else ("mri_nu_correct.mni",))]  # fmt: skip

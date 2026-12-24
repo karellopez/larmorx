@@ -20,8 +20,9 @@ specs for the clean rooms are `specs/wb-*.md`; their implementers never open thi
 
 ## PNPOLY
 
-`SignedDistanceHelper::pointInTri` (here `in_triangle`, `src/winding.rs`) comes from PNPOLY
-(http://www.ecse.rpi.edu/Homepages/wrf/Research/Short_Notes/pnpoly.html), whose notice stays with it:
+`SignedDistanceHelper::pointInTri` (here `in_triangle`, `src/winding.rs`) and `RibbonMappingHelper`'s
+`TriInfo::vertRayHit` (here `Eight`, `src/ribbon.rs`) come from PNPOLY
+(http://www.ecse.rpi.edu/Homepages/wrf/Research/Short_Notes/pnpoly.html), whose notice stays with them:
 
 > Copyright (c) 1970-2003, Wm. Randolph Franklin
 >
@@ -55,11 +56,17 @@ specs for the clean rooms are `specs/wb-*.md`; their implementers never open thi
 | `heap.rs`, `closest.rs`, `winding.rs`, `topology.rs` | `Common/CaretHeap.h`, `Common/OctTree.h`, `Files/SignedDistanceHelper.cxx`, `Files/TopologyHelper.cxx`, `Common/BoundingBox.cxx`; the test of a point in a triangle after PNPOLY (below) |
 | `quick.rs` | not translated: larmorx's own index, whose answers are `SignedDistanceHelper`'s to the last bit (the reasoning stands at its head) |
 | `resampling.rs` | `Files/SurfaceResamplingHelper.cxx`, `SurfaceResamplingMethodEnum.cxx`, `SurfaceFile.cxx` (`computeNodeAreas`, `getNodesSpacingStatistics`), `Common/FastStatistics.cxx` |
+| `ribbon.rs` | `Files/RibbonMappingHelper.cxx`; the crossing of a ray and a triangle after PNPOLY (above) |
+| `spline.rs` | `Files/VolumeSpline.cxx`, `Common/CubicSpline.cxx` |
+| `geodesic.rs` | `Files/GeodesicHelper.cxx` |
+| `dilation.rs`, `commands/metric_dilate.rs` | `Algorithms/AlgorithmMetricDilate.cxx` |
 | `files/gifti.rs`, `array.rs`, `metadata.rs`, `labels.rs`, `structure.rs`, `base64.rs`, `istream.rs` | `Gifti/GiftiFile.cxx`, `GiftiFileSaxReader.cxx`, `GiftiFileWriter.cxx`, `GiftiDataArray.cxx`, `GiftiMetaDataSaxReader.cxx`, `GiftiLabelTableSaxReader.cxx`, `Xml/GiftiMetaData.cxx`, `FilesBase/GiftiLabelTable.cxx`, `Common/StructureEnum.cxx`, `Common/Base64.cxx` (after VTK's `vtkBase64Utilities`) |
 | `files/metric.rs`, `surface.rs` | `Files/GiftiTypeFile.cxx`, `MetricFile.cxx`, `SurfaceFile.cxx` |
 | `files/palette.rs` | `Palette/PaletteColorMapping.cxx`, `PaletteColorMappingSaxReader.cxx` and their enumerations |
 | `files/xml_writer.rs`, `output.rs` | `Xml/XmlWriter.cxx`, `XmlUtilities.cxx` |
+| `files/hierarchy.rs` | `Common/CaretHierarchy.cxx`; its form as XML after the output of Qt's `QXmlStreamWriter`, its reader written here |
 | `files/volume.rs` | `Files/VolumeFile.cxx` (writing), `Files/CaretVolumeExtension.cxx`, `Nifti/NiftiIO.h` |
+| `files/source.rs`, `extension.rs` | `Files/VolumeFile.cxx` (reading, `interpolateValue`), `FilesBase/VolumeBase.cxx`, `Nifti/NiftiIO.h`, `Files/CaretVolumeExtension.cxx`, `Xml/XmlUnexpectedElementSaxParser.cxx` |
 | `files/affine.rs`, `nifti.rs`, `binary.rs` | `Files/AffineFile.cxx`, `Nifti/NiftiHeader.cxx`, `NiftiIO.cxx`, `Common/CaretBinaryFile.cxx` |
 | `commands/create_signed_distance_volume.rs` | `Algorithms/AlgorithmCreateSignedDistanceVolume.cxx` |
 | `commands/metric_regions.rs` | `Algorithms/AlgorithmMetricFillHoles.cxx`, `AlgorithmMetricRemoveIslands.cxx` |
@@ -67,6 +74,8 @@ specs for the clean rooms are `specs/wb-*.md`; their implementers never open thi
 | `commands/surface_affine_regression.rs`, `surface_modify_sphere.rs` | `Algorithms/AlgorithmSurfaceAffineRegression.cxx`, `AlgorithmSurfaceModifySphere.cxx` |
 | `commands/metric_mask.rs` | `Operations/OperationMetricMask.cxx` |
 | `commands/surface_apply_affine.rs` | `Algorithms/AlgorithmSurfaceApplyAffine.cxx` |
+| `commands/surface_apply_warpfield.rs` | `Algorithms/AlgorithmSurfaceApplyWarpfield.cxx`, `Files/WarpfieldFile.cxx` |
+| `commands/volume_to_surface_mapping.rs` | `Algorithms/AlgorithmVolumeToSurfaceMapping.cxx`, `AlgorithmSurfaceToSurface3dDistance.cxx` |
 | `commands/surface_sphere_project_unproject.rs` | `Algorithms/AlgorithmSurfaceSphereProjectUnproject.cxx` |
 | `text/*.txt` | the help texts of the files above, as the program prints them |
 
@@ -81,8 +90,11 @@ specs for the clean rooms are `specs/wb-*.md`; their implementers never open thi
 - Written in Rust, without Workbench's class hierarchy; files read side by side, columns compressed and
   vertices looked up on several threads, the same result for any number. The octree is grown level by
   level, not one triangle after the other (the same tree), and most searches go through `quick.rs`; the
-  crossings of a ray are counted by column or by cell, not through the octree.
-- WB-01 to WB-20 are corrected by default (D13); `reproduce` gives Workbench's results.
+  crossings of a ray are counted by column or by cell, not through the octree. Points of a voxel above each
+  other share the faces a ray meets; the weights of points serve every map; columns whose bad vertices are the
+  same share a dilation's search.
+- `exp` and `pow` are correctly rounded by default and glibc's with `reproduce` (GLIBC-07).
+- WB-01 to WB-24 are corrected by default (D13); `reproduce` gives Workbench's results.
 - The outputs' `ProgramProvenance` and `-version` name larmorx.
 - Left out: network addresses, wb_view's preferences, encodings other than UTF-8, UTF-16, UTF-32,
   ISO-8859-1 and -15, the traces of the levels below INFO, everything of the graphical program.

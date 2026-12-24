@@ -9,7 +9,7 @@
 
 use rayon::prelude::*;
 
-use super::{BSplineMirror, SINC_RADIUS, Window, bspline, erf_weights, sinc, window};
+use super::{BSplineMirror, SINC_RADIUS, Window, bspline, erf_weights, sinc, window_of};
 use larmorx_core::{IndexFloor, ItkReal, Precision, RealElement};
 
 /// The Gaussian interpolators' per-axis factors (`ComputeBoundingBox`): the scaling
@@ -51,6 +51,9 @@ pub enum InterpolationNd<const D: usize> {
     WindowedSincEdge(Window),
 }
 
+/// The largest radius of the windowed sinc ([`InterpolatorNd::with_sinc_radius`]).
+pub const MAX_SINC_RADIUS: usize = 16;
+
 enum Kind<const D: usize> {
     BSpline { order: u32, coefficients: Vec<f64> },
     Gaussian(GaussianWeightsNd<D>),
@@ -67,12 +70,24 @@ pub struct InterpolatorNd<'a, T, const D: usize> {
     precision: Precision,
     /// The B-spline's mirror boundary (the exact one by default; defect ITK-98).
     mirror: BSplineMirror,
+    /// The windowed sinc's radius: ITK's `VRadius`, 3 where ANTs' programs resample.
+    radius: i64,
 }
 
 impl<'a, T: RealElement, const D: usize> InterpolatorNd<'a, T, D> {
     /// The B-spline's mirror boundary: the repeated one (the default) or ITK's (ITK-98).
     pub fn with_bspline_mirror(mut self, mirror: BSplineMirror) -> Self {
         self.mirror = mirror;
+        self
+    }
+
+    /// The windowed sinc's radius (1 to [`MAX_SINC_RADIUS`]; 3 by default).
+    pub fn with_sinc_radius(mut self, radius: usize) -> Self {
+        assert!(
+            (1..=MAX_SINC_RADIUS).contains(&radius),
+            "a radius of 1 to {MAX_SINC_RADIUS}"
+        );
+        self.radius = radius as i64;
         self
     }
 
@@ -135,6 +150,7 @@ impl<'a, T: RealElement, const D: usize> InterpolatorNd<'a, T, D> {
             kind,
             precision,
             mirror: BSplineMirror::full(),
+            radius: SINC_RADIUS,
         })
     }
 
@@ -230,7 +246,7 @@ impl<'a, T: RealElement, const D: usize> InterpolatorNd<'a, T, D> {
         vmax
     }
 
-    /// ITK's windowed sinc of radius 3 (see the 3D version): 6 taps per axis around
+    /// ITK's windowed sinc (see the 3D version): twice the radius of taps per axis around
     /// `Math::Floor(index)`, a delta on a voxel, each neighbour's value multiplied by the
     /// axes' weights in order and summed with x fastest.
     fn windowed_sinc<R: ItkReal>(
@@ -240,38 +256,42 @@ impl<'a, T: RealElement, const D: usize> InterpolatorNd<'a, T, D> {
         cidx: [f64; D],
         floor: &IndexFloor,
     ) -> f64 {
-        let taps = (2 * SINC_RADIUS) as usize;
+        let radius = self.radius;
+        let taps = (2 * radius) as usize;
         let mut base = [0i64; D];
-        let mut weights = [[0.0f64; 6]; D];
+        let mut weights = [[0.0f64; 2 * MAX_SINC_RADIUS]; D];
+        // An axis on a voxel has one tap: the others only add zeros (with ITK's image, whose
+        // values are finite), so they are left out except for the radius of 3 of ANTs' resampling,
+        // which takes images from memory too.
+        let mut first = [0usize; D];
+        let mut lens = [taps; D];
         for d in 0..D {
             let c = R::from_f64(cidx[d]);
             base[d] = floor.pick(c.itk_floor(), c.to_f64());
             let dist = cidx[d] - base[d] as f64;
             if dist == 0.0 {
-                for (i, wt) in weights[d].iter_mut().enumerate() {
-                    *wt = if i as i64 == SINC_RADIUS - 1 {
-                        1.0
-                    } else {
-                        0.0
-                    };
+                weights[d][radius as usize - 1] = 1.0;
+                if radius != SINC_RADIUS {
+                    first[d] = radius as usize - 1;
+                    lens[d] = 1;
                 }
             } else {
-                let mut x = dist + SINC_RADIUS as f64;
+                let mut x = dist + radius as f64;
                 for wt in weights[d].iter_mut().take(taps) {
                     x -= 1.0;
-                    let windowed = R::from_f64(window(w, R::from_f64(x).to_f64())).to_f64();
+                    let windowed =
+                        R::from_f64(window_of(w, R::from_f64(x).to_f64(), radius)).to_f64();
                     *wt = windowed * sinc(x);
                 }
             }
         }
-        let lens = [taps; D];
         let mut k = [0usize; D];
         let mut sum = 0.0f64;
         loop {
             let mut inside = true;
             let mut offset = 0usize;
             for d in 0..D {
-                let mut i = base[d] + k[d] as i64 - (SINC_RADIUS - 1);
+                let mut i = base[d] + (first[d] + k[d]) as i64 - (radius - 1);
                 if edge {
                     i = i.clamp(0, self.size[d] as i64 - 1);
                 }
@@ -287,7 +307,7 @@ impl<'a, T: RealElement, const D: usize> InterpolatorNd<'a, T, D> {
                 0.0
             };
             for d in 0..D {
-                value *= weights[d][k[d]];
+                value *= weights[d][first[d] + k[d]];
             }
             sum += value;
             if !advance(&mut k, &lens) {

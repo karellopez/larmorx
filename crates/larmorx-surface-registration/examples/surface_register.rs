@@ -90,7 +90,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (person, reference) = (read(sphere)?, read(to)?);
     let (a, b) = (read_map(Path::new(map))?, read_map(Path::new(to_map))?);
     let clock = std::time::Instant::now();
-    let done = register(
+    let mut done = register(
         &Input {
             sphere: &person,
             maps: std::iter::once(&a[..])
@@ -126,8 +126,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             r.seconds
         );
     }
-    println!("vertices moved to unfold {}", done.unfolded);
+    let u = done.untangled;
+    println!("turned over {} moved {} left {}", u.found, u.moved, u.left);
     println!("seconds {seconds:.3}");
-    done.sphere.write_sphere(Path::new(out), &structure)?;
+    done.sphere.structure = structure;
+    done.sphere.write_sphere(Path::new(out))?;
     Ok(())
 }

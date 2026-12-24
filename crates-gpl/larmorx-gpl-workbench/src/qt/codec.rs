@@ -230,6 +230,16 @@ pub fn detect(data: &[u8]) -> Decoder {
     }
 }
 
+/// A whole text in UTF-8 (`QString::fromUtf8`).
+pub(crate) fn from_utf8(data: &[u8]) -> Vec<u16> {
+    let mut out = Vec::with_capacity(data.len());
+    let mut decoder = Decoder::new(Encoding::Utf8);
+    decoder.decode(data, &mut out);
+    // the bytes of a last character that is not whole
+    out.extend(decoder.rest.iter().map(|_| 0xfffd));
+    out
+}
+
 impl Decoder {
     fn new(encoding: Encoding) -> Decoder {
         Decoder {

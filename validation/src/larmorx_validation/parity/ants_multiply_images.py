@@ -31,7 +31,7 @@ def multiply(cid, category, description, first, second, dim="3", **kw) -> AntsCa
 
 
 def all_cases() -> list[AntsCase]:
-    P, E = "product", "errors"
+    P, V, E = "product", "components", "errors"
     return [
         multiply(
             "image-image", P, "the phantom x an operand with zeros and negatives", HEAD, OPERAND
@@ -68,6 +68,59 @@ def all_cases() -> list[AntsCase]:
             tier="standard",
         ),
         multiply("real-GM-scalar", P, "a GM probability map x 0.5", GM, "0.5", tier="standard"),
+        # Vectors and tensors, component by component (2026-12-24).
+        multiply("vectors-number", V, "3D vectors x 2.5", "{gen:at-vectors}", "2.5"),
+        multiply(
+            "vectors-vectors", V, "3D vectors x themselves", "{gen:at-vectors}", "{gen:at-vectors}"
+        ),
+        multiply(
+            "vectors-scalar",
+            V,
+            "3D vectors x a scalar image",
+            "{gen:at-vectors}",
+            "{gen:at-scalar}",
+        ),
+        multiply("tensors-number", V, "tensors x 1000", "{gen:at-tensors}", "1000"),
+        multiply(
+            "tensors-tensors", V, "tensors x themselves", "{gen:at-tensors}", "{gen:at-tensors}"
+        ),
+        multiply(
+            "tensors-scalar",
+            V,
+            "tensors x a scalar image: all 0 in ANTs (ANTS-214)",
+            "{gen:at-tensors}",
+            "{gen:at-scalar}",
+        ),
+        multiply(
+            "vectors-2d",
+            V,
+            "2D vectors x themselves",
+            "{gen:at-2d-vectors}",
+            "{gen:at-2d-vectors}",
+            dim="2",
+        ),
+        multiply(
+            "vectors-4d",
+            V,
+            "4D vectors of four components x a scalar series (ANTS-214)",
+            "{gen:at-4d-vectors}",
+            "{gen:at-4d-labels}",
+            dim="4",
+        ),
+        multiply(
+            "channels",
+            V,
+            "five components, which ANTs reads as one gray value (ITK-124)",
+            "{gen:at-channels}",
+            "2",
+        ),
+        multiply(
+            "scalar-vectors",
+            V,
+            "a scalar image x vectors, read as gray values (ITK-124)",
+            "{gen:at-scalar}",
+            "{gen:at-vectors}",
+        ),
         AntsCase(
             f"{E}/no-output-name",
             E,

@@ -34,6 +34,19 @@ source; this file is open to everyone. The comparison's table, the timings and h
 - **Two recorded heads:** `orig`, `smoothwm`, `inflated`, `sphere` and `white` of both hemispheres with the first steps of `mris_inflate`, `mris_sphere` and `mris_register`: every
   list of numbers bit for bit, on 1, 3 and 4 threads and with the vertices in another order.
 
+## `mris_inflate`: what black-box runs showed beyond the specs' text
+
+The program's clean room (`crates/larmorx-fs-surfaces`, 2026-12-23) from [`specs/freesurfer-mris-inflate.md`](../../specs/freesurfer-mris-inflate.md) and
+[`specs/mris_inflate.md`](../../specs/mris_inflate.md); the comparison: [`validation/investigations/freesurfer-cleanroom-surfaces/`](../../validation/investigations/freesurfer-cleanroom-surfaces/README.md).
+
+- **The weights of the options are single-precision numbers:** with `-spring 0.3` or `-nspring 0.4` as doubles, 9 of 10 vertices of `fsaverage5` move by some 1e-5 mm; as `float`s
+  widened every vertex is FreeSurfer's. The target height (`-f`) is a double: it is printed as given (`0.120000000`).
+- **`-sulc` as the last word is no crash:** `sulc name = (null)`, then the help, exit status 1.
+- **The file of `-rusage`** holds the sixteen lines without the program's name before them.
+- **A valid licence leaves `errno` at 0:** a surface with a coordinate that is no number ends the program with `error: <program>: vertex <v> ... coordinate nan!` alone, where the open
+  probe, which skips the licence check, says `error: No such file or directory` first (the GIFTI rule had looked for `<name>.gii`).
+- **The exploding form's lines** (`-explode` 1, 2, 3, -1 on `fsaverage5`; six stresses on a sphere of 162 vertices) follow from the specification to the last count.
+
 ## What makes it fast
 
 A surface file is one read; its numbers are turned from big-endian in one pass each, and the 10,000 mm limit and the vertex numbers' range are checked a block at a

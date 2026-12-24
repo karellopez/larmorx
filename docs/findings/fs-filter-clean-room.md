@@ -59,3 +59,29 @@ of about 25 beside them); the peak memory of a read is the same (71.9 against 71
 | distance map | 710 / 616 | 529 / 439 |
 | thin strands | 718 / 584 | 522 / 525 |
 | Voronoi diagram | 1723 / 622 | 1570 / 490 |
+
+## The soap bubble, several passes together (2026-12-23)
+
+A pass gives every voxel the mean of the 27 around it, added up in one order in single precision; fifty of them went over 64 MiB fifty times.
+
+- **Several passes a slice:** a slice goes through up to six passes while it and the slices beside it are in the processor's own memory; each thread takes a slab and makes the few slices
+  around it again. Two passes together at first where a small change ends the passes, since a head's index volumes end after 4 to 8 of them.
+- **Blocks of 64 and 16 voxels** whose loops have a length the compiler knows; a row's two ends by themselves (before, one voxel at the volume's edge sent the whole row through copies).
+- **The change** decides only when the passes end, so it is measured in single precision, with FreeSurfer's own arithmetic where a rounding could decide.
+- **The means of the control points within two voxels** (125 terms): the points' values, +0 elsewhere, once a slice; how many there are, from sums of five along each axis.
+
+A head's `GCAMinvert` (three diagrams and three bubbles), first estimates beside other jobs, seconds on 1 / 4 / 8 threads: 12.8 / 4.8 / 3.3 before, 4.8 / 2.2 / 1.7 now (FreeSurfer's
+`mri_convert -ait`, nearly all of it this, 46 s of processor time). The rows of the open comparison are shorter than a block, so
+[`wide_rows.py`](../../validation/investigations/freesurfer-cleanroom-filter/wide_rows.py) runs 300 volumes with rows of up to 200 voxels, NaNs and infinities among them, beside the
+probe: all the same, on 1 and 3 threads.
+
+## From the volume programs' clean room and the orchestrator's seeds (2026-12-23)
+
+- **0.7 is a double** (`MRIreclassify`): a probability of exactly the single-precision 0.7 lies below it, and the voxel is searched at more scales (*validated*: four volumes made for it,
+  `rcl`; a seeded brain where one voxel of 1,086 was missing).
+- **The middle of a window of an odd number of rows** (`MRInormFindPeaks`) is half a row lower: `y + 3.5` for seven rows.
+- **`thresholding control points at 60.0`:** no brackets.
+- **The lines about a diagnostic voxel:** the gentle search ends with `(x, y, z) is [NOT ]a control point (T1=<value>)`; the window search says `val <v> - setting (x, y, z) as a control point`
+  when it takes it, and `<v>` is not the voxel's value but the last one of its window (*validated*: `gcp`, `fcp`, `n3d`, `n3g` with a voxel drawn for each line, four seeds).
+- **A limit that is no number** (`mri_segment -wlo nan`): no plane is at or below it (*validated*: 144 lines of `pcs`).
+- **A vanishing exponential** in the border's classification leaves `errno` at `ERANGE`.

@@ -165,6 +165,8 @@ pub fn is_dicom(
     if d {
         s.out(&format!("Entering IsDICOM ({fname})\n"));
     }
+    // (`fflush(stdout)`: a crash later on keeps what was printed until here)
+    let _ = s.out.flush();
     match CFile::open(dir, fname, "r") {
         Ok(f) => {
             f.close();
@@ -425,6 +427,7 @@ pub fn is_siemens_dicom(
     err: &mut dyn Write,
     dcmfile: &str,
 ) -> Result<i32, Fatal> {
+    let _ = out.flush();
     if is_dicom(g, dir, env, out, err, dcmfile) == 0 {
         return Ok(0);
     }

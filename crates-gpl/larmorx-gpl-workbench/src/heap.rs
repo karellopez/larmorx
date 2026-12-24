@@ -69,6 +69,13 @@ pub struct TicketHeap {
 }
 
 impl TicketHeap {
+    /// Empties the heap and keeps its memory.
+    pub fn clear(&mut self) {
+        self.heap.clear();
+        self.items.clear();
+        self.free.clear();
+    }
+
     #[inline(always)]
     fn put(&mut self, at: usize, entry: (f32, u32)) {
         self.heap[at] = entry;

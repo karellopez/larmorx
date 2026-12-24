@@ -2,8 +2,8 @@
 """``mri_info``: what a volume's header says (FreeSurfer 8.2.0).
 
 A clean room (``crates/larmorx-fs-volumes``, Apache-2.0, written from ``specs/mri_info.md``);
-``implementation="replica"`` raises ``NotImplementedError`` until the package of FreeSurfer's
-replicas is released.
+``implementation="replica"`` gives the report of FreeSurfer's exact replica, the program
+``larmorx-freesurfer``.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ import numpy as np
 
 from larmorx import _core, _defects
 from larmorx._defects import UpstreamDefectsName
-from larmorx._replica import ImplementationName
+from larmorx._replica import ImplementationName, RoundingName
 from larmorx.freesurfer import _run
 
 __all__ = ["MriInfo", "mri_info"]
@@ -98,6 +98,7 @@ def mri_info(
     image: Any,
     *,
     implementation: ImplementationName = "auto",
+    rounding: RoundingName = "auto",
     upstream_defects: UpstreamDefectsName = "fix",
 ) -> MriInfo:
     """FreeSurfer's ``mri_info``: the header of ``image`` as FreeSurfer reads it.
@@ -107,15 +108,22 @@ def mri_info(
     :class:`~larmorx.image.Image`, a nibabel image, ``(array, affine)``) is first written as an
     ``.mgh`` file, its first volume.
 
+    The header's values are read by larmorx in every case, with all their digits; ``report`` is the
+    text of the implementation chosen, and ``rounding`` the replica's option.
+
     The command ``larmorx freesurfer mri_info`` takes every option of FreeSurfer's program. A file
     that cannot be read raises :class:`RuntimeError` with FreeSurfer's message.
     """
     _defects.check(upstream_defects)
-    _run.check_implementation("mri_info", implementation)
+    chosen = _run.choose("mri_info", implementation)
     with tempfile.TemporaryDirectory(prefix="larmorx-") as folder:
         name = _run.volume(image, folder, nifti=True)
         env = _run.environment(upstream_defects)
         facts, code, out, err = _core.freesurfer_header(name, env)
+        if chosen is not None:
+            # (its messages and notices stand for those of the reader above)
+            out, _, _ = _run.run_chosen("mri_info", [name], chosen, upstream_defects=upstream_defects, rounding=rounding)  # fmt: skip
+            err = ""
     _run.messages("mri_info", code, out, err)
     assert facts is not None
     for key in ("shape", "voxel_size", "command_lines"):

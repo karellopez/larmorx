@@ -11,9 +11,10 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 
 It has **a clean room** (`crates/larmorx-fs-volumes`, Apache-2.0) in `pip install larmorx`, written from
 [`specs/mri_make_uchar.md`](../../specs/mri_make_uchar.md) and runs of FreeSurfer's program only
-([PROVENANCE](../../crates/larmorx-fs-volumes/PROVENANCE.md)). `implementation="auto"` (the default) and `"clean-room"`
-run it. Its replica belongs to a package of its own, `larmorx-freesurfer`, which is not released yet: until then
-`"replica"` raises `NotImplementedError` in Python and ends the command with exit status 127.
+([PROVENANCE](../../crates/larmorx-fs-volumes/PROVENANCE.md)). `implementation="clean-room"` runs it. `"replica"` runs
+FreeSurfer's exact replica, the program of a package of its own, `larmorx-freesurfer` (built from `crates-freesurfer/`
+until its first release), and `"auto"` (the default) takes the replica where that program is found. Without it
+`"replica"` raises `larmorx.ReplicaNotFoundError` in Python and ends the command with exit status 127.
 
 With `upstream_defects="reproduce"` it gives FreeSurfer's exit status, output, messages and files on every case compared
 ([the record](../validation/freesurfer-make-uchar.md)). By default it differs only where a defect below is corrected.
@@ -23,7 +24,7 @@ With `upstream_defects="reproduce"` it gives FreeSurfer's exit status, output, m
 
 ## Python
 
-`lx.freesurfer.mri_make_uchar(image, talairach, output=None, *, first_percentile=0.01, wm_percentile=0.9, radius=50.0, implementation="auto", upstream_defects="fix")`
+`lx.freesurfer.mri_make_uchar(image, talairach, output=None, *, first_percentile=0.01, wm_percentile=0.9, radius=50.0, implementation="auto", rounding="auto", upstream_defects="fix")`
 
 ```python
 import larmorx as lx
@@ -47,7 +48,8 @@ out.data.dtype        # uint8
 | `-v <volume>` | | writes the ball: the volume's voxels in it, 0 elsewhere |
 | `-n`; `-u`, `-?`; `--version`, `--all-info` | | nothing; the usage; FreeSurfer's texts |
 | `LARMORX_UPSTREAM_DEFECTS`, `--upstream-defects` | `upstream_defects` | `fix` (default) or `reproduce` |
-| `LARMORX_IMPLEMENTATION`, `--implementation` | `implementation` | `auto` or `clean-room` |
+| `LARMORX_IMPLEMENTATION`, `--implementation` | `implementation` | `auto`, `replica` or `clean-room` |
+| `LARMORX_ROUNDING`, `--rounding` | `rounding` | the replica's alone: `auto` (default), `exact` or `original` ([architecture](../architecture.md)) |
 
 A series is mapped by its first volume; the others are 0, as FreeSurfer's.
 

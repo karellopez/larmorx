@@ -5,6 +5,7 @@
 //! written from one specification of the whole program with its own design built for speed.
 //!
 //! - [`cli`], [`help`]: the command line (§1);
+//! - [`mask`]: the head without what lies outside the brain (§3);
 //! - [`space`]: where a voxel falls in the atlas and an atlas's point in the head (§6.1, §6.3);
 //! - [`points`]: the control points of a structure, and which of them stay (§8, §9);
 //! - [`field`], [`spread`]: the field through the control points, and the head times it (§5, §10);
@@ -13,6 +14,7 @@
 pub mod cli;
 pub mod field;
 pub mod help;
+pub mod mask;
 pub mod points;
 pub mod program;
 pub mod space;

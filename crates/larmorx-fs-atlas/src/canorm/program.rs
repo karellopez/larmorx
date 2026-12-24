@@ -21,6 +21,7 @@ use rayon::prelude::*;
 use super::cli::{self, CRASHED, Name, Parsed, Settings, crash, read_volume, stop, with_name};
 use super::field::{self, How};
 use super::help::HELP;
+use super::mask::Mask;
 use super::points::{Finder, Head, Points, STRUCTURES, discard_unlikely};
 use super::space::Space;
 use super::spread::Control;
@@ -315,6 +316,7 @@ fn normalize(p: &mut Process, mut s: Settings, place: &Place, command: &[u8]) ->
             return Err(stop(p, codes::BAD_FILE, &text));
         }
     }
+    marks.mark("  the volumes written");
     if let Some(name) = &s.write_control {
         line(p, with_name("writing control points to ", name, ""));
         if let Some(control) = &mut control {
@@ -438,6 +440,7 @@ fn read_inputs(
     control: &mut Option<Mri>,
     place: &Place,
 ) -> Result<Inputs, End> {
+    let mut marks = Marks::new("LARMORX_CANORM_TIMES");
     let mut all: Option<Mri> = None;
     let mut sequences = Vec::with_capacity(names.len());
     for (i, name) in names.iter().enumerate() {
@@ -445,8 +448,11 @@ fn read_inputs(
         let name = Some(name.clone());
         let mut m = read_volume(p, &name, place)?
             .ok_or_else(|| cannot_read(p, "read input MR volume from", &name, ""))?;
-        let v = p.mri_make_positive(&mut m, Dst::Src)?;
-        m = whole(v, m);
+        marks.mark("  an input read");
+        if !matches!(m.kind, types::UCHAR | types::USHRT) {
+            let v = p.mri_make_positive(&mut m, Dst::Src)?;
+            m = whole(v, m);
+        }
         if let Some(first) = &all
             && first.kind == types::UCHAR
             && m.kind != types::UCHAR
@@ -480,7 +486,12 @@ fn read_inputs(
             all = Some(one);
         }
         m = masked(p, s, m, place)?;
+        marks.mark("  masked");
         if let Some(all) = &mut all {
+            if names.len() == 1 && m.nframes == 1 {
+                all.voxels = m.voxels.take();
+                continue;
+            }
             p.mri_copy_frame(&mut m, Dst::Given(all), 0, i as i32)?;
         }
     }
@@ -493,23 +504,13 @@ fn read_inputs(
 /// An input without what its masks leave out.
 fn masked(p: &mut Process, s: &Settings, mut m: Mri, place: &Place) -> Result<Mri, End> {
     if let Some(name) = &s.mask {
-        let mut mask = read_volume(p, name, place)?
+        let mask = read_volume(p, name, place)?
             .ok_or_else(|| cannot_read(p, "open mask volume", name, ".\n"))?;
-        if !s.keep_edits {
-            let v = p.mri_replace_values(&mut mask, Dst::Src, 1.0, 0.0)?;
-            mask = whole(v, mask);
-        }
-        let v = p.mri_close(&mut mask, Dst::New)?;
-        mask = whole(v, mask);
-        if s.dilations > 0 {
-            line(p, format!("dilating mask {} times", s.dilations));
-            for _ in 0..s.dilations {
-                let v = p.mri_dilate(&mut mask, Dst::New)?;
-                mask = whole(v, mask);
-            }
-        }
-        let v = p.mri_mask(&mut m, &mut mask, Dst::Src, 0, 0.0)?;
-        m = whole(v, m);
+        let how = Mask {
+            keep_edits: s.keep_edits,
+            dilations: s.dilations,
+        };
+        m = how.applied(p, m, mask)?;
     }
     if let Some((name, aparc, least)) = &s.t2 {
         let Some(t2) = read_volume(p, name, place)? else {

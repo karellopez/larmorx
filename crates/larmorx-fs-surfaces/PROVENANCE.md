@@ -23,6 +23,9 @@ were:
 | Piece | Spec | Relay |
 |---|---|---|
 | `mris_inflate` (`mris_inflate/`; its help as the program prints it, `help.txt`): the inflation term by term (`inflation.rs`), the line minimization (`line.rs`), the sphere (`sphere.rs`), the exploding form (`explode.rs`); recon-all's calls made fast, larmorx's own design (`fast.rs`, on `larmorx_fs_surf::patches` and `around`) | `specs/freesurfer-mris-inflate.md`, `specs/mris_inflate.md`; `specs/mris_smooth.md` §5; `specs/freesurfer-surfio.md` §18 to §28, §38 to §45, §82, §104.1, §122.1, §144 | 10 |
+| `mris_place_surface` (`mris_place_surface/`; its help as the program prints it, `help.txt`), by the fifth FreeSurfer clean-room chain: recon-all's three placements and three maps; every loop is larmorx's own design, the arithmetic the specification's, operation by operation | `specs/freesurfer-mris-place-surface.md` (§8 above all), `specs/mris_place_surface.md`; `specs/freesurfer-surfio.md` §18, §40, §41, §88, §94, §97, §103, §115, §116, §118, §124.8, §136, §146.1, §154.6; `specs/freesurfer-volume.md` §15, §18, §28, §35, §59; `specs/freesurfer-maths.md` §8.8, §17; `specs/mris_autodet_gwstats.md` §7; black-box runs through `validation/investigations/freesurfer-mris-place-surface-compare/` and `freesurfer-cleanroom-place/` | 1 (of that chain) |
 
 `-w` (snapshots and a log) and the lines about `-v`'s vertex are not written yet: FreeSurfer's program is never run with them here, since
 its licence check then prints the licence file, and their text is not in the specs in full.
+
+`mris_place_surface`'s options that recon-all does not give are refused by name (status 1) until they are written: `options.rs`, `LATER`.

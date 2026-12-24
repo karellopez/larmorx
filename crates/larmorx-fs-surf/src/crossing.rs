@@ -410,3 +410,119 @@ impl Shape {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::*;
+
+    /// A sheet of `n` by `n` squares, each cut in two, folded back over itself and shaken; a few vertices on top of each other.
+    fn sheet(n: u32, draw: &mut impl FnMut() -> f32) -> (Mesh, Vec<Four>) {
+        let mut faces = Vec::new();
+        for i in 0..n - 1 {
+            for j in 0..n - 1 {
+                let v = i * n + j;
+                faces.push([v, v + 1, v + n]);
+                faces.push([v + 1, v + n + 1, v + n]);
+            }
+        }
+        let mut at: Vec<Four> = (0..n * n)
+            .map(|v| {
+                let (i, j) = ((v / n) as f32, (v % n) as f32);
+                let fold = (i - n as f32 / 2.0).abs();
+                let shaken = [0; 3].map(|_| 0.5 * (draw() - 0.5));
+                [
+                    0.8 * fold + shaken[0],
+                    0.8 * j + shaken[1],
+                    0.06 * i + shaken[2],
+                    0.0,
+                ]
+            })
+            .collect();
+        for v in (7..at.len()).step_by(41) {
+            at[v] = at[v - 1];
+            at[v][0] += 1e-4 * draw();
+        }
+        (Mesh::new(at.len(), faces), at)
+    }
+
+    /// The faces that cross others beside a look at every pair, on one thread and on three.
+    #[test]
+    fn crossings_beside_every_pair() {
+        let mut state = 9u32;
+        let mut draw = || {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (state >> 8) as f32 / (1 << 24) as f32
+        };
+        for n in [5, 14, 25] {
+            let (mesh, at) = sheet(n, &mut draw);
+            let faces = mesh.faces();
+            let triangles: Vec<Triangle> = faces.iter().map(|f| corners(&at, f)).collect();
+            let listed: Vec<Vec<Voxel>> = triangles
+                .iter()
+                .map(|t| {
+                    let mut list = Vec::new();
+                    voxels_of(t, &mut list);
+                    list
+                })
+                .collect();
+            let want: Vec<bool> = (0..faces.len())
+                .map(|f| {
+                    (0..faces.len()).any(|g| {
+                        !share_a_corner(&faces[f], &faces[g])
+                            && listed[f].iter().any(|v| listed[g].contains(v))
+                            && triangles_meet(&triangles[f], &triangles[g])
+                    })
+                })
+                .collect();
+            for threads in [1, 3] {
+                assert!(crossing_faces(&mesh, &at, threads) == want, "{n}");
+            }
+            assert!(n < 14 || want.iter().filter(|c| **c).count() > 20);
+        }
+    }
+
+    /// Triangles that cross, that only touch, side by side in one plane, one in another.
+    #[test]
+    fn pairs_of_triangles() {
+        let t = |p: [[i32; 3]; 3]| p.map(|c| c.map(f64::from));
+        let flat = t([[0, 0, 0], [4, 0, 0], [0, 4, 0]]);
+        for (other, meet) in [
+            ([[1, 1, -1], [1, 1, 1], [2, 1, 1]], true),
+            ([[1, 1, 0], [1, 1, 2], [2, 1, 2]], true),
+            ([[1, 1, 1], [1, 1, 2], [2, 1, 2]], false),
+            ([[5, 5, 0], [9, 5, 0], [5, 9, 0]], false),
+            ([[1, 1, 0], [2, 1, 0], [1, 2, 0]], true),
+            ([[-1, 1, 0], [6, 1, 0], [-1, 2, 0]], true),
+            ([[5, 1, -1], [5, 1, 1], [6, 1, 1]], false),
+        ] {
+            assert_eq!(triangles_meet(&flat, &t(other)), meet, "{other:?}");
+            assert_eq!(triangles_meet(&t(other), &flat), meet, "{other:?}");
+        }
+    }
+
+    /// A sheet folded through itself drawn apart; a vertex that was taken out stays.
+    #[test]
+    fn crossings_removed() {
+        let mut state = 4u32;
+        let mut draw = || {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (state >> 8) as f32 / (1 << 24) as f32
+        };
+        let (mesh, mut at) = sheet(9, &mut draw);
+        at[40][2] -= 3.0;
+        let mut s = Shape::new(Arc::new(mesh), at.clone(), 1);
+        s.rip(3);
+        let mut p = Process::silent(
+            larmorx_fs_core::Environment::default(),
+            larmorx_core::defects::UpstreamDefects::Reproduce,
+        );
+        s.remove_crossings(&mut p);
+        assert_eq!(s.at[3], at[3]);
+        let left = crossing_faces(&s.mesh, &s.at, 1);
+        let before = crossing_faces(&s.mesh, &at, 1);
+        let count = |c: &[bool]| c.iter().filter(|c| **c).count();
+        assert!(count(&left) < count(&before));
+    }
+}

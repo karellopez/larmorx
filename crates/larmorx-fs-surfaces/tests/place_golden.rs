@@ -316,7 +316,8 @@ fn run(dir: &Path, words: &str, mode: UpstreamDefects) -> (i32, String, Option<V
         plain(&String::from_utf8_lossy(&bytes), name)
     };
     let told = format!("{}=====\n{}", text(&o), text(&e));
-    (status, told, std::fs::read(out).ok())
+    // (a surface's file holds the second it was written in)
+    (status, told, std::fs::read(out).ok().map(|f| numbers(&f)))
 }
 
 const WHITE: &str = "--adgws-in @stats.dat --lh --invol @brain.mgh --wm @wm.mgh --seg @aseg.mgh --o @lh.out --i @lh.orig --white";
@@ -364,7 +365,7 @@ fn golden() {
     let mut wrong = Vec::new();
     for (name, words, want) in cases() {
         let (status, told, file) = run(dir.path(), &words, Reproduce);
-        let file = file.map(|f| numbers(&f)).unwrap_or_default();
+        let file = file.unwrap_or_default();
         let mut h = Sha256::new();
         h.update(status.to_be_bytes());
         h.update(&told);
@@ -391,6 +392,13 @@ fn golden() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
+/// Both runs gave the same status, lines and numbers.
+fn same(a: &(i32, String, Option<Vec<u8>>), b: &(i32, String, Option<Vec<u8>>), how: &str) {
+    let other = a.1.lines().zip(b.1.lines()).find(|(x, y)| x != y);
+    assert_eq!(other, None, "{how}: lines");
+    assert!(a == b, "{how}: numbers");
+}
+
 /// One answer for every number of threads, and at every width of the processor's vectors.
 #[test]
 fn threads_and_widths() {
@@ -401,11 +409,11 @@ fn threads_and_widths() {
         assert_eq!(one.0, 0, "{name}: {}", one.1);
         // (a map's option takes everything after it for its own)
         let three = run(dir.path(), &format!("--threads 3 {words}"), Fix);
-        assert!(one == three, "{name} on three threads");
+        same(&one, &three, &format!("{name} on three threads"));
         for width in wide::widths() {
             wide::limit(width);
             let other = run(dir.path(), &words, Fix);
-            assert!(one == other, "{name} at {width:?}");
+            same(&one, &other, &format!("{name} at {width:?}"));
         }
     }
 }

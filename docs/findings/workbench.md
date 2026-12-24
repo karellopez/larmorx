@@ -8,10 +8,11 @@ here with GCC 14.3 (`scripts/build_workbench_oracle.sh`).
 ## Versions
 
 - 2.2.1 (July 2026) is the newest release. fMRIPrep 25.2.6's image has 2.0.1 (conda-forge, GCC 13.3, Qt 6.8.3).
-  Between the two, of the thirteen commands fMRIPrep runs, eight files are unchanged; changed:
-  `-surface-sphere-project-unproject` (17 lines), `-metric-resample` and `-surface-resample` (6 each),
-  `-volume-to-surface-mapping` (135), `-metric-dilate` (943). The final comparisons with fMRIPrep need 2.0.1's paths for
-  these, or an explained difference.
+  Between the two, of the thirteen commands' own files, eight are unchanged; changed:
+  `-surface-sphere-project-unproject` (17 lines, all of them help texts), `-metric-resample` and `-surface-resample` (6 each,
+  help texts), `-volume-to-surface-mapping` (135), `-metric-dilate` (943: the options about maps, and one loop for all three
+  methods in the place of three). The geodesic distances got new entry points and the same searches. **The numbers are the same**:
+  [workbench-versions.md](workbench-versions.md).
 - The workspace's clone of the development branch has the same thirteen files as 2.2.1.
 - 2.2.1 reads GIFTI and palettes with Qt's `QXmlSimpleReader` (qt5compat), not with a parser of its own: the encoding,
   the entities, the messages and their line and column numbers are Qt's. The replica translates that parser
@@ -49,11 +50,19 @@ here with GCC 14.3 (`scripts/build_workbench_oracle.sh`).
 | WB-22 | a | `AlgorithmMetricDilate` | the comparison of the numbers of maps stands in the block that has just thrown for the number of vertices |
 | WB-23 | a | `RibbonMappingHelper`, `precomputeWeightsMyelin` | `(int)ceil(...)`, `(int)floor(...) + 1` of any `float`: 0x80000000 on x86-64 |
 | WB-24 | a | `precomputeWeightsMyelin` | `thickness->getValuePointerForColumn(0)[node]` for every vertex of the surface |
+| WB-25 | c | `SignedDistanceHelper::unsignedDistToTri` | the y axis is what is left of the second side without its part along x, normalized: for corners on one line it is the rounding of that subtraction. `sanity == 0` or `abs(xhat.dot(yhat)) > 0.01` send most such triangles to their edges; the rest have an axis nearly at right angles by chance, all three "inside" tests compare with 0, and the point counts as over the face |
+| WB-26 | c | `GeodesicHelperBase` | the unfolding turns the far vertex about the edge along the direction from the edge to the base vertex; that direction is 0 when the base vertex is on the edge's line, so the far vertex's height is lost |
+
+**WB-25 was found by random testing** (2026-12-24, 3 of 41,688 calls): measured on 20,000 drawn triangles of each kind, 0.2 % of those
+with their last two corners at one place and 0.9 % of those with three corners in a row (drawn, so not exactly in a row) pass the two
+tests. The replica had it wrong in one way (its fast index left such a triangle out when it was far, with `reproduce`) and did
+not name it by default. **WB-26 was found by the checker by value** (`parity/workbench_ties.py`), whose ways along the surface are
+worked out from the specification: at one of 1,490 vertices looked at Workbench's distance was shorter than any way there is.
 
 WB-11 cannot come from the spheres fMRIPrep uses, which have no such triangle; a registration that collapses an edge
 gives one.
 
-fMRIPrep's own calls meet none of WB-12 to WB-24, but for WB-20, whose condition (two parts of a region whose areas differ by
+fMRIPrep's own calls meet none of WB-12 to WB-26, but for WB-20, whose condition (two parts of a region whose areas differ by
 less than 1 mm² around the largest) a real cortex does not have, and WB-17, which needs a flat surface.
 
 ## Kept as it is
@@ -125,6 +134,12 @@ thread:
 | `-metric-dilate`, fMRIPrep's, 240 columns | 142115 / 5863 | 44742 / 3314 | 25847 / 3909 | 569 / 264 |
 | the same, a mean, 1 column | 5185 / 2790 | 3984 / 1692 | 4126 / 1632 | |
 | `-surface-apply-warpfield` | 739 / 558 | 742 / 725 | 1088 / 666 | 70 / 36 |
+
+**A call that waits.** In the child's chain of 2026-12-24 (load 60) larmorx's `-metric-mask` of 60 columns took 24 and 27 s, once. Looked
+at the same day: the program's processor time is 1.4 to 1.5 s in every one of 29 runs and its wall time 0.8 to 1.4 s at a load of 45, also
+beside 6 GB of other writing (Workbench 1.9 to 2.5 s); traced, its longest single wait in the system is 15 ms. In a memory box that is full
+of written files that are not yet on the disk it takes 1.8 to 2.3 s: the system holds back whoever writes there. So it was the box and
+the disk: the program writes its 33 MB in one go.
 
 Workbench uses its threads in the signed distance, the resamplers' searches, the ribbon, the means of each map and the
 dilation, and runs everything else on one. Most of

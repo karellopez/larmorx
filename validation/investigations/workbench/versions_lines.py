@@ -76,7 +76,11 @@ def differs(old: workbench.Answer, new: workbench.Answer, program: str, official
             why = unlike(plain(p).root, plain(q).root, (program, official))
             x, y = p.arrays, q.arrays
         elif (u := Volume.of(a.raw)) is not None and (v := Volume.of(b.raw)) is not None:
-            u.header.pop("descrip"), v.header.pop("descrip")
+            for w in (u, v):
+                w.header.pop("descrip")
+                for node in list(w.extension.iter()) if w.extension is not None else []:
+                    for x in [x for x in node if x.tag.startswith("Threshold")]:
+                        node.remove(x)
             why = unlike_volumes(u, v, (program, official))
             x, y = [u.raw], [v.raw]
         else:

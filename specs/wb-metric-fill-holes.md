@@ -18,9 +18,9 @@ A region of a surface with its holes filled in. sMRIPrep makes the cortex's regi
 - The output has 0 outside and 1 inside, whatever the input's values, *metric-in*'s structure and the
   columns' names; no palettes.
 - **WB-20**: Workbench cuts the area of every part but the first (the one with the lowest vertex) down to
-  whole square millimetres (2^31 and more count as -2^31) before it compares: a first part that is less than 1 mm² smaller than the
-  largest wins, and always when no part has 1 mm² (areas given in cm², a surface in metres). Corrected:
-  the areas as they are. The notice gives the number of columns whose answer changes.
+  whole square millimetres (2^31 and more count as -2^31) before it compares: a first part that is less than
+  1 mm² smaller than the largest wins, and always when no part has 1 mm² (areas given in cm², a surface in
+  metres). Corrected: the areas as they are. The notice gives the number of columns whose answer changes.
 
-Judging a clean room. Decided 2026-12-24 (`specs/wb-command.md` §10): the same values, without any threshold (parts of exactly equal areas are decided above).
-Speed: the files are nearly all of its time.
+Judging a clean room. Decided 2026-12-24 (`specs/wb-command.md` §10): the same values, without any
+threshold (parts of equal areas are decided above). Speed: the files are nearly all of its time.

@@ -356,3 +356,7 @@ Corrected by default, each named by a line on standard error and by a `larmorx.U
 - **WB-23**: `-volume-to-surface-mapping` gives 0 to a vertex with a neighbour, or a thickness, billions of voxels away: the
   value from the voxels there are.
 - **WB-24**: `-myelin-style` takes a thickness metric of another surface and reads memory for missing vertices: an error.
+- **WB-25**: where the nearest point of a surface is looked for, a triangle whose corners lie on one line can count as a
+  half-plane (a few in a thousand of such triangles do), and points far from it are taken for near: its edges.
+- **WB-26**: `-metric-dilate` counts the way across an edge from a vertex that lies on the edge's own line only along the
+  edge, so the vertex behind it seems nearer than it is: the whole way.

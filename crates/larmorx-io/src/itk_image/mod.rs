@@ -23,7 +23,7 @@ use larmorx_core::personal::PersonalDetails;
 use rayon::prelude::*;
 
 use crate::dicom::cond::{errno_of, os_text};
-use crate::nifti::itk::{GeometrySource, ItkGeometry, ItkImage, ItkMeta, ItkVoxels};
+use crate::nifti::itk::{Frames, GeometrySource, ItkGeometry, ItkImage, ItkMeta, ItkVoxels};
 
 mod biorad;
 mod bmp;
@@ -34,6 +34,7 @@ mod hdf5;
 mod jpeg;
 mod meta;
 mod mgh;
+mod minc;
 mod mrc;
 mod nrrd;
 mod png;
@@ -312,16 +313,28 @@ impl Header {
         }
     }
 
-    /// For the frames of an MGH file: the seconds between them (its `TR`, or 1).
-    pub fn series(&self) -> Option<f64> {
-        if self.format != Format::Mgh || self.components < 2 {
+    /// For the volumes ITK gives as an image's components: the frames of an MGH file, `TR` (or 1) seconds apart, and
+    /// the time points of a MINC file.
+    pub fn series(&self) -> Option<Frames> {
+        if self.components < 2 {
+            return None;
+        }
+        if self.format == Format::Minc {
+            return minc::frames(self);
+        }
+        if self.format != Format::Mgh {
             return None;
         }
         let tr = match self.dictionary.get("TR") {
             Some(Value::Float(tr)) if *tr > 0.0 && tr.is_finite() => f64::from(*tr) / 1000.0,
             _ => 1.0,
         };
-        Some(tr)
+        Some(Frames {
+            step: tr,
+            start: 0.0,
+            defect: &defects::ITK_132,
+            what: "frames",
+        })
     }
 
     /// The dictionary, with the two entries the NIfTI writer reads apart.
@@ -600,7 +613,7 @@ fn can_read(format: Format, path: &Path, name: &str, head: &[u8]) -> bool {
         }
         Format::Ge5 => head.starts_with(b"IMGF"),
         Format::Jpeg2000 => has_extension(name, &[".j2k", ".jp2", ".jpt"], true),
-        Format::Minc => has_extension(name, &[".mnc", ".mnc2"], true),
+        Format::Minc => minc::can_read(name),
         Format::Ge4 => false,
     }
 }
@@ -655,6 +668,7 @@ pub fn read_header(path: &Path, format: Format, notices: &mut Notices) -> Result
         Format::Png => png::read_header(path),
         Format::Meta => meta::read_header(path),
         Format::Mgh => mgh::read_header(path),
+        Format::Minc => minc::read_header(path, notices),
         Format::Mrc => mrc::read_header(path),
         Format::Nrrd => nrrd::read_header(path),
         Format::Stimulate => stimulate::read_header(path, notices),
@@ -676,6 +690,7 @@ pub fn read(path: &Path, format: Format, notices: &mut Notices) -> Result<(Heade
         Format::Png => png::read(path),
         Format::Meta => meta::read(path, notices),
         Format::Mgh => mgh::read(path, notices),
+        Format::Minc => minc::read(path, notices),
         Format::Mrc => mrc::read(path, notices),
         Format::Nrrd => nrrd::read(path),
         Format::Stimulate => stimulate::read(path, notices),
@@ -725,6 +740,7 @@ pub fn write(name: &str, format: Format, image: &Image<'_>, notices: &mut Notice
         Format::Png => png::write(name, image, notices),
         Format::Meta => meta::write(name, image),
         Format::Mgh => mgh::write(name, image, notices),
+        Format::Minc => minc::write(name, image),
         Format::Mrc => mrc::write(name, image),
         Format::Nrrd => nrrd::write(name, image),
         Format::Stimulate => stimulate::write(name, image, notices),

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BSD-3-Clause
+// SPDX-License-Identifier: Apache-2.0 AND BSD-3-Clause
 //! The image of a DICOM file: what GDCM makes of its elements before its pixels are read, and the
 //! pixels themselves.
 //!

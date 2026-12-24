@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BSD-3-Clause
+// SPDX-License-Identifier: Apache-2.0 AND BSD-3-Clause
 //! GDCM's data elements and how it reads them: explicit and implicit ones, and the four kinds of
 //! broken files it knows. What it does with a stream that ends, a wrong length or a missing end is
 //! part of the behaviour: it decides which files are read.

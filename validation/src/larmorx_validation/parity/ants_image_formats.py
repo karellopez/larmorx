@@ -17,6 +17,8 @@ PNG, JPEG, TIFF, LSM, BioRad and NIfTI's text header.
 
 from __future__ import annotations
 
+from larmorx_validation.parity import ants_dicom_files as dicom_files
+from larmorx_validation.parity import ants_minc_files as minc_files
 from larmorx_validation.parity.ants_programs import AntsCase, make_suite
 
 F3, F2, F4 = "{gen:tiny-4}", "{gen:slice-2d-small}", "{gen:series-4d-short}"
@@ -45,6 +47,8 @@ WRITTEN = {
     ".bmp": "",
     ".lsm": "",
     ".pic": "",
+    ".mnc": "23",
+    ".mnc2": "3",
 }
 #: Formats of one 2D picture (PNG, TIFF and LSM take a stack).
 PICTURES = (".jpg", ".bmp")
@@ -141,7 +145,7 @@ def pixel_types() -> list[AntsCase]:
         ".mrc": ("char", "int", "double"),
         ".tif": ("int", "double"),
     }
-    for ending in (".mha", ".nrrd", ".vtk", ".gipl", ".mgz", ".mrc", ".spr", ".h5", ".nia", ".tif"):
+    for ending in (".mha", ".nrrd", ".vtk", ".gipl", ".mgz", ".mrc", ".spr", ".h5", ".nia", ".tif", ".mnc"):  # fmt: skip
         for pixel in ("char", "uchar", "short", "int", "double"):
             name = f"{{out:o{ending}}}"
             args = ("-d", "3", "-i", F3, "-r", F3, "-n", "NearestNeighbor", "-t", "identity")
@@ -164,9 +168,9 @@ def pixel_types() -> list[AntsCase]:
 def vectors() -> list[AntsCase]:
     out = []
     for kind, code, image, endings in (
-        ("vectors", "1", "{gen:at-vectors}", (".mha", ".nrrd", ".vtk", ".h5", ".nia")),
-        ("tensors", "2", "{gen:at-tensors}", (".mha", ".nrrd", ".vtk", ".h5", ".nia")),
-        ("channels", "4", "{gen:at-channels}", (".mha", ".nrrd", ".h5")),
+        ("vectors", "1", "{gen:at-vectors}", (".mha", ".nrrd", ".vtk", ".h5", ".nia", ".mnc")),
+        ("tensors", "2", "{gen:at-tensors}", (".mha", ".nrrd", ".vtk", ".h5", ".nia", ".mnc")),
+        ("channels", "4", "{gen:at-channels}", (".mha", ".nrrd", ".h5", ".mnc")),
     ):
         for ending in endings:
             name = f"{{out:o{ending}}}"
@@ -238,6 +242,125 @@ def read() -> list[AntsCase]:
             what = f"{name}, normalized in place into an NRRD file with ITK's dictionary"
             kept = f"{cid}-kept"
             out.append(math("read", kept, what, dim, ".nrrd", "Normalize", image, **kw))
+    return out
+
+
+#: The DICOM files whose values ANTs takes from memory it never wrote, and why.
+DICOM_MEMORY = {
+    "bits_rest": "ITK-152: the bits after the last whole byte",
+    "dark_u32": "ITK-150: GDCM inverts 32-bit values in a buffer it never filled",
+    "too_few": "ITK-148: the voxels past the file's end",
+}
+#: The files of the quick tier: one of each kind of thing GDCM does.
+DICOM_QUICK = (
+    "implicit",
+    "big",
+    "deflated",
+    "i12",
+    "rgb",
+    "palette",
+    "rle16",
+    "jpeg_16",
+    "jpeg_lossy_rgb1",
+    "too_few",
+    "cut",
+    "ct_positive",
+)
+
+
+def dicom() -> list[AntsCase]:
+    """Every made DICOM file (:mod:`~larmorx_validation.parity.ants_dicom_files`): its values and geometry in a NIfTI
+    file, its elements in an NRRD file's dictionary, the colours as channels; and the elements about a person, which
+    stay as in ANTs or, asked for, go."""
+    out = []
+    for name in (*dicom_files.GREY, *dicom_files.COLOURS, *dicom_files.REFUSED):
+        image = f"{{gen:fmt/d_{name}.dcm}}"
+        kw = {"tier": "smoke" if name in DICOM_QUICK else "standard"}
+        if why := DICOM_MEMORY.get(name):
+            kw["undefined_values"] = why
+        if name in dicom_files.REFUSED:
+            kw["expect"] = "error"
+        what = f"DICOM file {name}"
+        out.append(math("dicom", name, f"{what}, doubled", "3", ".nii.gz", "m", image, "2", **kw))
+        if name in dicom_files.REFUSED:
+            continue
+        if name not in DICOM_MEMORY:
+            kept = f"{what}, normalized in place into an NRRD file with its elements"
+            out.append(math("dicom", f"{name}-kept", kept, "3", ".nrrd", "Normalize", image, **kw))
+        if name in dicom_files.COLOURS:
+            args = ("-d", "3", "-e", "4", "-i", image, "-r", image, "-u", "float", "-o", "{out}")
+            out.append(
+                AntsCase(
+                    f"dicom/{name}-channels",
+                    "dicom",
+                    f"{what}, its colours as channels",
+                    "antsApplyTransforms",
+                    args,
+                    **kw,
+                )
+            )
+    return out
+
+
+#: The MINC files of the quick tier.
+MINC_QUICK = (
+    "i2",
+    "slices",
+    "rows",
+    "yxz_back",
+    "time",
+    "notes",
+    "vector",
+    "label",
+    "notes_new",
+    "time_one",
+    "longer",
+)
+
+
+def minc() -> list[AntsCase]:
+    """Every made MINC file (:mod:`~larmorx_validation.parity.ants_minc_files`): doubled, normalized in place into an NRRD
+    file and, with its order, directions, stored type and variables, into another MINC file."""
+    out = []
+    for name in (*minc_files.GREY.split(), *minc_files.SERIES.split(), *minc_files.COMPONENTS.split(), *minc_files.REFUSED.split()):  # fmt: skip
+        image = f"{{gen:fmt/x_{name if '.' in name else name + '.mnc'}}}"
+        kw = {"tier": "smoke" if name in MINC_QUICK else "standard"}
+        refused = name in minc_files.REFUSED.split()
+        if refused:
+            kw["expect"] = "error"
+        cid = name.replace(".", "-")
+        what = f"MINC file {name}"
+        out.append(math("minc", cid, f"{what}, doubled", "3", ".nii.gz", "m", image, "2", **kw))
+        if refused:
+            continue
+        for ending in (".nrrd", ".mnc"):
+            kept = f"{what}, normalized in place into {ending} with its dictionary"
+            out.append(
+                math(
+                    "minc",
+                    f"{cid}-kept{ending.replace('.', '-')}",
+                    kept,
+                    "3",
+                    ending,
+                    "Normalize",
+                    image,
+                    **kw,
+                )
+            )
+        if name in minc_files.COMPONENTS.split():
+            name_out = "{out:o.mnc}"
+            args = ("-d", "3", "-e", "4", "-i", image, "-r", image, "-u", "float", "-o", name_out)
+            out.append(
+                AntsCase(
+                    f"minc/{cid}-channels",
+                    "minc",
+                    f"{what}, its components as channels",
+                    "antsApplyTransforms",
+                    args,
+                    outputs=(name_out,),
+                    **kw,
+                )
+            )
     return out
 
 
@@ -365,6 +488,8 @@ def all_cases() -> list[AntsCase]:
         *pixel_types(),
         *vectors(),
         *read(),
+        *dicom(),
+        *minc(),
         *programs(),
         *fields(),
     ]

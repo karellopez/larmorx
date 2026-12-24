@@ -9,6 +9,7 @@ element its value representation and how many values it holds. The repeating gro
 import re
 import sys
 from collections import defaultdict
+from pathlib import Path
 
 SOURCE = "Modules/ThirdParty/GDCM/src/gdcm/Source/DataDictionary/gdcmDefaultDicts.cxx"
 ROW = re.compile(
@@ -18,7 +19,7 @@ VR = {"OB_OW": "bw", "US_SS": "us", "US_SS_OW": "uw", "US_OW": "uo", "INVALID": 
 VM = {"VM1": "1", "VM2": "2", "VM3": "3", "VM4": "4", "VM6": "6", "VM9": "9", "VM16": "g"}
 
 groups = defaultdict(dict)
-for line in open(f"{sys.argv[1]}/{SOURCE}", encoding="utf8"):
+for line in (Path(sys.argv[1]) / SOURCE).read_text(encoding="utf8").splitlines():
     m = None if line.lstrip().startswith("//") else ROW.match(line)
     if m:
         groups[int(m[1], 16)].setdefault(int(m[2], 16), VR.get(m[3], m[3]) + VM.get(m[4], "n"))
@@ -40,7 +41,7 @@ for w in words:
         line = f"{line} {w}" if line else w
 lines.append(line)
 print(
-    """// SPDX-License-Identifier: BSD-3-Clause
+    """// SPDX-License-Identifier: Apache-2.0 AND BSD-3-Clause
 //! GDCM's public dictionary: a group (four digits), then its elements, each with its value
 //! representation and the number of its values (`n`: several, `g`: 16). Groups 5000 and 6000 stand
 //! for 50xx and 60xx.

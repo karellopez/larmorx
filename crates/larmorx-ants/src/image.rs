@@ -735,34 +735,35 @@ pub fn from_itk<T: Pixel>(
 }
 
 /// The image in the file `name` as larmorx's default reads it, in any of ITK's formats: the frames
-/// of an MGH file are the volumes of a series (ITK-132).
+/// of an MGH file and the time points of a MINC file are the volumes of a series (ITK-132, ITK-156).
 pub fn read_file(name: &str, n_threads: usize) -> Result<ItkImage, ReadError> {
     let notices = &mut Notices::new(UpstreamDefects::Fix);
     let image = FileStore::default().load(name, n_threads, notices)?;
     Ok(series_of_frames(image, name, notices))
 }
 
-/// ITK-132: the frames of an MGH file read where scalar voxels are expected. With `fix` they are the
-/// volumes of a 4D image, as in every other format; with `reproduce` they stay channels, of which
-/// ITK makes a gray value ([`gray`]).
+/// ITK-132, ITK-156: the frames of an MGH file and the time points of a MINC file read where scalar voxels are
+/// expected. With `fix` they are the volumes of a 4D image, as in every other format; with `reproduce` they stay
+/// channels, of which ITK makes a gray value ([`gray`]).
 pub(crate) fn series_of_frames(image: ItkImage, name: &str, notices: &mut Notices) -> ItkImage {
-    let Some(step) = image.series else {
+    let Some(series) = image.series else {
         return image;
     };
+    let (defect, what) = (series.defect, series.what);
     let frames = components(&image);
     if notices.reproduce() {
         notices.add(
-            &defects::ITK_132,
-            format!("the {frames} frames of '{name}' are read as channels, as in ITK"),
+            defect,
+            format!("the {frames} {what} of '{name}' are read as channels, as in ITK"),
         );
         return image;
     }
     notices.add(
-        &defects::ITK_132,
-        format!("the {frames} frames of '{name}' are the volumes of a series; ITK reads channels"),
+        defect,
+        format!("the {frames} {what} of '{name}' are the volumes of a series; ITK reads channels"),
     );
     ItkImage {
-        geometry: image.geometry.with_axis(frames, step, 0.0),
+        geometry: image.geometry.with_axis(frames, series.step, series.start),
         series: None,
         intent_code: 0,
         ..image

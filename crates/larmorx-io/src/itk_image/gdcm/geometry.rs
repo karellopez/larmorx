@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BSD-3-Clause
+// SPDX-License-Identifier: Apache-2.0 AND BSD-3-Clause
 //! Where a DICOM image lies and what its values mean: spacing, position, directions, slope and
 //! intercept, by the storage class of the file (`gdcm::ImageHelper`).
 //!

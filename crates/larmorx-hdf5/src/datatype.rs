@@ -185,8 +185,12 @@ pub enum Datatype {
         charset: Charset,
         base: Box<Datatype>,
     },
+    /// An enumeration: its values are stored in the type `base`.
+    Enum {
+        base: Box<Datatype>,
+    },
     /// Any other class (`H5T_class_t`): time 2, bitfield 4, opaque 5, compound 6,
-    /// reference 7, enum 8, array 10.
+    /// reference 7, array 10.
     Other {
         class: u8,
         size: usize,
@@ -200,6 +204,7 @@ impl Datatype {
             Datatype::Integer { .. } => 0,
             Datatype::Float(_) => 1,
             Datatype::String { .. } => 3,
+            Datatype::Enum { .. } => 8,
             Datatype::VarLen { .. } => 9,
             Datatype::Other { class, .. } => *class,
         }
@@ -213,6 +218,7 @@ impl Datatype {
             | Datatype::VarLen { size, .. }
             | Datatype::Other { size, .. } => *size,
             Datatype::Float(f) => f.size,
+            Datatype::Enum { base } => base.size(),
         }
     }
 
@@ -324,7 +330,10 @@ pub(crate) fn decode(c: &mut Cursor) -> Result<Datatype> {
                 base: Box::new(base),
             }
         }
-        2 | 4..=8 | 10 => Datatype::Other { class, size },
+        8 => Datatype::Enum {
+            base: Box::new(decode(c)?),
+        },
+        2 | 4..=7 | 10 => Datatype::Other { class, size },
         _ => return Err(corrupt("unknown datatype class found")),
     })
 }

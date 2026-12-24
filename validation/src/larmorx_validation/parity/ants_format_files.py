@@ -32,6 +32,8 @@ from pathlib import Path
 
 import numpy as np
 
+from larmorx_validation.parity import ants_dicom_files, ants_minc_files
+
 SIZE = (5, 4, 3)
 SHAPE = SIZE[::-1]
 
@@ -369,8 +371,8 @@ def _tiff(d: _Folder) -> None:
 
 
 def _not_yet(d: _Folder) -> None:
-    """Files of formats ANTs reads and larmorx does not yet, for the completeness table: JPEG 2000
-    (``k_``) and DICOM (``d_``, one MR slice of 16 bits, explicit little endian)."""
+    """JPEG 2000 (``k_``) and one DICOM slice under both of its endings (``d_mr``: MR, 16 bits, explicit little
+    endian); the other DICOM files are :mod:`~larmorx_validation.parity.ants_dicom_files`'."""
     from PIL import Image
 
     rng = np.random.default_rng(17)
@@ -487,6 +489,8 @@ def folder() -> Path:
     d = _Folder(Path(tempfile.mkdtemp(prefix="lx-itk-formats-")))
     for build in (_meta, _nrrd, _vtk, _mgh_mrc, _pictures, _tiff, _others, _not_yet):
         build(d)
+    ants_dicom_files.build(d.folder)
+    ants_minc_files.build(d.folder)
     return d.folder
 
 
@@ -517,11 +521,14 @@ def _hdf5(data: bytes) -> bytes:
     out: list[str] = []
 
     def visit(name: str, o) -> None:
-        what: tuple = (name, sorted((k, repr(v)) for k, v in o.attrs.items()))
+        # (A MINC file's ``ident`` names the person, the machine, the time and the process.)
+        named = [(k, o.attrs.get_id(k), repr(v)) for k, v in o.attrs.items() if k != "ident"]
+        what: tuple = (name, sorted((k, str(i.dtype), i.shape, v) for k, i, v in named))
         if isinstance(o, h5py.Dataset):
             v = o[()]
             stored = v.tobytes() if o.dtype.kind != "O" else repr(np.asarray(v).tolist())
             what += (str(o.dtype), o.shape, o.chunks, o.compression, o.compression_opts, stored)
+            what += (repr(o.fillvalue),)
         out.append(repr(what))
 
     with h5py.File(io.BytesIO(data), "r") as f:

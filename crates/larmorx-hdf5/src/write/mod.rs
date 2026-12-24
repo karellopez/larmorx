@@ -43,6 +43,39 @@ const SUPERBLOCK: u64 = 48;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GroupId(usize);
 
+/// An object of the file being written that can hold attributes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ObjectId(usize);
+
+impl From<GroupId> for ObjectId {
+    fn from(g: GroupId) -> Self {
+        ObjectId(g.0)
+    }
+}
+
+/// An attribute's value ([`Writer::attribute`]): text in a string of its own size, or numbers, one of them as a scalar.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum AttributeValue<'a> {
+    Text(&'a [u8]),
+    F64(&'a [f64]),
+    F32(&'a [f32]),
+    I32(&'a [i32]),
+}
+
+/// A dataset to write ([`Writer::dataset`]).
+#[derive(Clone, Copy, Debug)]
+pub struct Dataset<'a> {
+    pub element: Element,
+    /// The slowest dimension first; none for a scalar.
+    pub dims: &'a [u64],
+    /// The chunks' dimensions and the deflate level (`H5Pset_chunk`, `H5Pset_deflate`), or one contiguous block.
+    pub chunks: Option<(&'a [u64], u32)>,
+    /// The fill value of one element (`H5Pset_fill_value`), little-endian.
+    pub fill: Option<&'a [u8]>,
+    /// The elements, little-endian, or nothing for a dataset created and never written.
+    pub data: Option<&'a [u8]>,
+}
+
 /// Floating-point values to store, in the precision to store them in.
 #[derive(Clone, Copy, Debug)]
 pub enum Floats<'a> {
@@ -88,6 +121,38 @@ fn write_at(file: &mut std::fs::File, addr: u64, bytes: &[u8]) -> std::io::Resul
     use std::io::{Seek, SeekFrom, Write};
     file.seek(SeekFrom::Start(addr))?;
     file.write_all(bytes)
+}
+
+/// Copies the chunk at `scaled` (in chunks) of an array of `shape` into `block`, of the chunk's shape `edge`; what lies
+/// beyond the array stays as it was.
+fn copy_block(
+    data: &[u8],
+    shape: &[usize],
+    edge: &[usize],
+    scaled: &[usize],
+    esize: usize,
+    block: &mut [u8],
+) {
+    let rank = shape.len();
+    let from: Vec<usize> = (0..rank).map(|a| scaled[a] * edge[a]).collect();
+    let count: Vec<usize> = (0..rank).map(|a| edge[a].min(shape[a] - from[a])).collect();
+    let run = count[rank - 1] * esize;
+    let rows: usize = count[..rank - 1].iter().product();
+    for row in 0..rows {
+        let (mut rest, mut source, mut target) = (row, 0, 0);
+        let (mut step, mut wide) = (shape[rank - 1], edge[rank - 1]);
+        for a in (0..rank - 1).rev() {
+            let k = rest % count[a];
+            rest /= count[a];
+            source += (from[a] + k) * step;
+            target += k * wide;
+            step *= shape[a];
+            wide *= edge[a];
+        }
+        let source = (source + from[rank - 1]) * esize;
+        let target = target * esize;
+        block[target..target + run].copy_from_slice(&data[source..source + run]);
+    }
 }
 
 /// What [`Writer::emit`] gives: the file's size, then its pieces.
@@ -358,7 +423,7 @@ impl Writer {
             Storage::Contiguous => None,
             Storage::Chunked { chunk, level } => Some((vec![chunk as u32], level)),
         };
-        self.new_array(parent, name, wtype, vec![n], chunks)
+        self.new_array(parent, name, wtype, vec![n], chunks, None)
     }
 
     /// [`Writer::new_dataset`] of any number of dimensions (`dims`, the slowest first), in chunks of
@@ -370,6 +435,7 @@ impl Writer {
         wtype: WType,
         dims: Vec<u64>,
         chunks: Option<(Vec<u32>, u32)>,
+        fill: Option<&[u8]>,
     ) -> Result<(usize, usize)> {
         let n: u64 = dims.iter().product();
         let mut oh = ObjHeader::create(&mut self.space, DATASET_HEADER, self.time);
@@ -381,14 +447,18 @@ impl Writer {
             (_, None) => (2, 2),
             (_, Some(_)) => (3, 2),
         };
-        oh.append(
-            &mut self.space,
-            Native::Fill {
+        let fill = match fill {
+            None => Native::Fill {
                 alloc_time,
                 fill_time,
             },
-            CONSTANT,
-        );
+            Some(value) => Native::FillWith {
+                alloc_time,
+                fill_time,
+                value: value.to_vec(),
+            },
+        };
+        oh.append(&mut self.space, fill, CONSTANT);
         let layout = match chunks {
             None => WLayout::Contiguous {
                 addr: UNDEF,
@@ -516,7 +586,7 @@ impl Writer {
             )));
         }
         let Some(level) = level else {
-            let (d, li) = self.new_array(parent, name, wtype, dims.to_vec(), None)?;
+            let (d, li) = self.new_array(parent, name, wtype, dims.to_vec(), None, None)?;
             if n > 0 {
                 let size = bytes.len() as u64;
                 let addr = self.space.alloc(Mem::Draw, size);
@@ -539,6 +609,7 @@ impl Writer {
             wtype,
             dims.to_vec(),
             Some((chunk.clone(), level)),
+            None,
         )?;
         chunk.push(wtype.size() as u32);
         let tree = ChunkBTree::create(&mut self.space, chunk.clone());
@@ -553,6 +624,128 @@ impl Writer {
             scaled[0] = k as u64;
             self.flush_chunk_at(t, scaled, data, level);
         }
+        Ok(())
+    }
+
+    /// `H5Dcreate2` and `H5Dwrite`: a dataset of any shape, chunks and fill value.
+    pub fn dataset(&mut self, parent: GroupId, name: &str, d: &Dataset<'_>) -> Result<ObjectId> {
+        let wtype = d.element.wtype();
+        let esize = wtype.size();
+        let n: u64 = d.dims.iter().product();
+        if d.data.is_some_and(|b| b.len() as u64 != n * esize as u64) {
+            return Err(Error::Write(format!(
+                "{name}: other bytes than {n} elements"
+            )));
+        }
+        let chunks = match d.chunks {
+            None => None,
+            Some((c, level)) => {
+                let small = c.iter().all(|&c| c > 0 && c <= u64::from(u32::MAX));
+                if c.len() != d.dims.len() || c.is_empty() || !small {
+                    return Err(Error::Write("all chunk dimensions must be positive".into()));
+                }
+                Some((c.iter().map(|&c| c as u32).collect::<Vec<_>>(), level))
+            }
+        };
+        let (id, li) =
+            self.new_array(parent, name, wtype, d.dims.to_vec(), chunks.clone(), d.fill)?;
+        let Some(data) = d.data.filter(|b| !b.is_empty()) else {
+            return Ok(ObjectId(id));
+        };
+        let Some((mut chunk, level)) = chunks else {
+            let size = data.len() as u64;
+            let addr = self.space.alloc(Mem::Draw, size);
+            self.put_raw(addr, data.to_vec());
+            self.objs[id]
+                .oh
+                .rewrite(li, Native::Layout(WLayout::Contiguous { addr, size }));
+            return Ok(ObjectId(id));
+        };
+        let shape: Vec<usize> = d.dims.iter().map(|&n| n as usize).collect();
+        let edge: Vec<usize> = chunk.iter().map(|&n| n as usize).collect();
+        chunk.push(esize as u32);
+        let tree = ChunkBTree::create(&mut self.space, chunk.clone());
+        let addr = tree.root;
+        self.btrees.push(tree);
+        let t = self.btrees.len() - 1;
+        self.objs[id]
+            .oh
+            .rewrite(li, Native::Layout(WLayout::Chunked { addr, dims: chunk }));
+        let rank = shape.len();
+        let zeros = vec![0; esize];
+        let empty = d.fill.unwrap_or(&zeros);
+        let cells: usize = edge.iter().product();
+        let mut scaled = vec![0usize; rank];
+        loop {
+            let mut block = empty.repeat(cells);
+            copy_block(data, &shape, &edge, &scaled, esize, &mut block);
+            let mut place: Vec<u64> = scaled.iter().map(|&k| k as u64).collect();
+            place.push(0);
+            self.flush_chunk_at(t, place, &block, level);
+            // The next chunk, the fastest dimension first.
+            let Some(axis) = (0..rank)
+                .rev()
+                .find(|&a| (scaled[a] + 1) * edge[a] < shape[a])
+            else {
+                return Ok(ObjectId(id));
+            };
+            scaled[axis] += 1;
+            scaled[axis + 1..].fill(0);
+        }
+    }
+
+    /// `H5Acreate2` and `H5Awrite`: an attribute of an object, a message of its header.
+    pub fn attribute(
+        &mut self,
+        object: impl Into<ObjectId>,
+        name: &str,
+        value: AttributeValue<'_>,
+    ) -> Result<()> {
+        let list = |n: usize| if n == 1 { Vec::new() } else { vec![n as u64] };
+        let (dtype, dims, data) = match value {
+            AttributeValue::Text(b) => (WType::FixedString(b.len() as u32), Vec::new(), b.to_vec()),
+            AttributeValue::F64(v) => {
+                let b = v.iter().flat_map(|x| x.to_le_bytes()).collect();
+                (WType::F64, list(v.len()), b)
+            }
+            AttributeValue::F32(v) => {
+                let b = v.iter().flat_map(|x| x.to_le_bytes()).collect();
+                (WType::F32, list(v.len()), b)
+            }
+            AttributeValue::I32(v) => {
+                let b = v.iter().flat_map(|x| x.to_le_bytes()).collect();
+                let int = WType::Int {
+                    size: 4,
+                    signed: true,
+                };
+                (int, list(v.len()), b)
+            }
+        };
+        let message = Native::Attribute {
+            name: name.as_bytes().to_vec(),
+            dtype,
+            dims,
+            data,
+        };
+        if dtype.size() == 0 {
+            return Err(Error::Write(format!(
+                "{name}: an attribute's string of size 0"
+            )));
+        }
+        if message.raw_size() > usize::from(u16::MAX) {
+            return Err(Error::Unsupported(format!(
+                "{name}: an attribute of more than 65535 bytes"
+            )));
+        }
+        let oh = &mut self.objs[object.into().0].oh;
+        if !oh
+            .mesgs
+            .iter()
+            .any(|m| matches!(m.native, Native::AttributeInfo))
+        {
+            oh.append(&mut self.space, Native::AttributeInfo, 0);
+        }
+        oh.append(&mut self.space, message, 0);
         Ok(())
     }
 

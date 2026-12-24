@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BSD-3-Clause
+// SPDX-License-Identifier: Apache-2.0 AND BSD-3-Clause
 //! The words of GDCM's parser: tags, value representations, transfer syntaxes and storage
 //! classes, with the public dictionary's lookup.
 //!

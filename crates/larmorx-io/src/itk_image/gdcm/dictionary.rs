@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BSD-3-Clause
+// SPDX-License-Identifier: Apache-2.0 AND BSD-3-Clause
 //! GDCM's public dictionary: a group (four digits), then its elements, each with its value
 //! representation and the number of its values (`n`: several, `g`: 16). Groups 5000 and 6000 stand
 //! for 50xx and 60xx.

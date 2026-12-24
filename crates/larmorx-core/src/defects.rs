@@ -1301,6 +1301,12 @@ defects! {
         "the colours of a DICOM file written as run lengths in two bytes a sample are other colours: their bytes are mixed";
     ITK_155 = "ITK-155", "ITK", true,
         "a DICOM file whose JPEG frames stand in several fragments, as the standard allows, is refused: 'Failed to change to Implicit Transfer Syntax'";
+    ITK_156 = "ITK-156", "ITK", true,
+        "the time points of a MINC file are read as channels of one 3D image: a scalar program gets one gray value of the first three or four volumes";
+    ITK_157 = "ITK-157", "ITK", true,
+        "a MINC file in the format of HDF5 1.10 or later is refused: 'Could not open file'";
+    ITK_158 = "ITK-158", "ITK", true,
+        "a MINC file with a time or vector dimension of one step is refused, after a read past the end of an array: 'Can not get real value hyperslab!!'";
     FS_01 = "FS-01", "FreeSurfer", true,
         "the error messages most of FreeSurfer's library prints (its C-style errors: ErrorPrintf, ErrorExit, ErrorReturn) end with a NUL byte before their newline, on standard error and in the error log, so recon-all.log and other logs that capture them read as binary files to grep and text tools";
     FS_02 = "FS-02", "FreeSurfer", true,

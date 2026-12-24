@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BSD-3-Clause
+// SPDX-License-Identifier: Apache-2.0 AND BSD-3-Clause
 //! Compressed pixels of a DICOM file: the fragments of an image, one frame each or all together,
 //! and what their own headers say.
 //!

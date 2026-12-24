@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BSD-3-Clause
+// SPDX-License-Identifier: Apache-2.0 AND BSD-3-Clause
 //! GDCM's storage classes (`gdcm::MediaStorage`): identifier, modality, dimensions, retired or not,
 //! and whether GDCM takes a file of the class for an image.
 //!

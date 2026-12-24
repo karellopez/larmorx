@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BSD-3-Clause
+// SPDX-License-Identifier: Apache-2.0 AND BSD-3-Clause
 //! A DICOM file as GDCM reads it: the preamble, the file's own information (group 0002), which
 //! may be missing or implicit, and the data set, tried again as each kind of broken file that a
 //! failure points to.

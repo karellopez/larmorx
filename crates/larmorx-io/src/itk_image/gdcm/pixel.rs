@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BSD-3-Clause
+// SPDX-License-Identifier: Apache-2.0 AND BSD-3-Clause
 //! GDCM's description of a pixel, its colours, its look-up tables and the slope and intercept of
 //! its values, with the arithmetic that uses them.
 //!

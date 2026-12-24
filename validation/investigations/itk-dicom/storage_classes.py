@@ -8,10 +8,11 @@ whether GDCM takes it for an image.
 
 import re
 import sys
+from pathlib import Path
 
 D = f"{sys.argv[1]}/Modules/ThirdParty/GDCM/src/gdcm/Source/DataStructureAndEncodingDefinition/gdcmMediaStorage"
-header = re.sub(r"//.*", "", open(f"{D}.h").read())
-source = re.sub(r"//.*", "", open(f"{D}.cxx").read())
+header = re.sub(r"//.*", "", Path(f"{D}.h").read_text())
+source = re.sub(r"//.*", "", Path(f"{D}.cxx").read_text())
 names = re.findall(
     r"\w+", re.search(r"typedef enum \{(.*?)\} MSType", header, re.S)[1].replace("= 0", "")
 )[:-1]
@@ -25,7 +26,7 @@ others = set(
 assert len(names) == len(uids) == len(kinds) and others <= set(names)
 
 print(
-    """// SPDX-License-Identifier: BSD-3-Clause
+    """// SPDX-License-Identifier: Apache-2.0 AND BSD-3-Clause
 //! GDCM's storage classes (`gdcm::MediaStorage`): identifier, modality, dimensions, retired or not,
 //! and whether GDCM takes a file of the class for an image.
 //!
@@ -54,6 +55,6 @@ print(
     "    image: bool) -> Class {\n    Class { storage, uid, modality, dimensions, retired, image }\n}\n"
 )
 print(f"pub(super) const CLASSES: [Class; {len(names)}] = [")
-for n, u, (m, d, r) in zip(names, uids, kinds):
+for n, u, (m, d, r) in zip(names, uids, kinds, strict=True):
     print(f'    class(Storage::{n}, "{u}", "{m}", {d}, {r}, {str(n not in others).lower()}),')
 print("];")

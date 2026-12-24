@@ -3,7 +3,8 @@
 of writing elements GDCM reads, every pixel type, the storage classes whose geometry it looks for in other places, and the
 broken files it knows.
 
-:func:`build` writes them into a folder; :data:`REFUSED` names those ANTs does not read.
+:func:`build` writes them into a folder; :data:`GREY`, :data:`COLOURS` and :data:`REFUSED` name them by what ANTs
+makes of them.
 """
 
 from __future__ import annotations
@@ -36,6 +37,50 @@ LONG = ("OB", "OW", "OF", "OD", "OL", "SQ", "UN", "UT", "UC", "UR")
 NUMBERS = {"US": "H", "SS": "h", "UL": "I", "SL": "i", "FL": "f", "FD": "d", "OF": "f"}
 UNDEFINED = 0xFFFFFFFF
 SIZE = (7, 5)  # columns, rows
+
+
+def _names(text: str) -> list[str]:
+    return text.split()
+
+
+#: The files of one value a voxel that ANTs reads.
+GREY = _names("""
+at_cr at_dx at_ge3d at_hardcopy at_none at_none_ot at_pet at_photo at_rtimage at_sc
+at_sc_scanned at_two at_us at_us_regions at_us_retired at_xa axes_long axes_none axes_oblique
+axes_rounded axes_skew axes_zero bare_explicit bare_implicit big bits bits_rest ct ct_signed cut
+dark_i16 dark_i8 dark_u12 dark_u32 dark_u8 deflated enhanced_bare enhanced_lost_explicit
+enhanced_lost_implicit enhanced_one enhanced_own_explicit enhanced_own_implicit
+enhanced_shared_explicit enhanced_shared_implicit enhanced_still_explicit
+enhanced_still_implicit enhanced_uneven_explicit enhanced_uneven_implicit explicit frames_dose
+frames_mr frames_nm frames_nm_plain frames_one frames_planes frames_time ge i12 i16 i16s i32 i8
+idirty implicit implicit_info intercept_only ishifted jpeg_12in16 jpeg_16 jpeg_16in12 jpeg_16in8
+jpeg_8 jpeg_8in16 jpeg_ct jpeg_dark jpeg_early_end jpeg_frames jpeg_lossy jpeg_lossy12
+jpeg_lossy12in12 jpeg_lossy_in16 jpeg_no_size jpeg_other_size jpeg_predictor1 jpeg_predictor2
+jpeg_predictor3 jpeg_predictor4 jpeg_predictor5 jpeg_predictor6 jpeg_predictor7 jpeg_progressive
+jpeg_restarts jpeg_shifted jpeg_signed12 jpeg_signed16 masks no_colour no_item_end
+noinfo_explicit noinfo_implicit nopreamble_short odd_length overlay_apart overlay_inside philips
+private_implicit rle16 rle32 rle8 rle_frames rle_raw rle_split sequences sequences_defined slope
+slope2 slope_huge slope_i32 slope_negative slope_u8 slope_wide slope_zero spacing_none
+spacing_one spacing_slices_empty spacing_space spacing_zero strange_colour texts texts_big
+texts_implicit texts_unknown too_few too_many trailing twice u12 u16 u32 u8 udirty un16
+unknown_explicit unknown_sequence ushifted vr16 wrong_group_length
+""")
+
+#: The files of three or four values a voxel.
+COLOURS = _names("""
+argb ict ict_planar jpeg_lossy_rgb0 jpeg_lossy_rgb1 jpeg_lossy_rgb2 jpeg_lossy_ybr0
+jpeg_lossy_ybr1 jpeg_lossy_ybr2 jpeg_lossy_ybr4220 jpeg_lossy_ybr4221 jpeg_lossy_ybr4222
+jpeg_rgb jpeg_rgb_ids jpeg_rgb_scans jpeg_ybr no_colour_rgb palette palette16 palette8
+palette_segments rgb rgb16 rgb_frames rgb_lower rgb_planar rle_rgb rle_rgb16 rle_ybr ybr ybr422
+ybr_planar
+""")
+
+#: The files ANTs refuses, or crashes on.
+REFUSED = _names("""
+at_unknown at_waveform ct_positive cut_header i12_padded i24in32 jpeg_cut jpeg_frames_split
+jpeg_missing jpeg_split no_bits no_syntax nopreamble_explicit nopreamble_implicit rle_broken
+rle_missing u12_padded u24in32 u64
+""")
 
 
 class Writer:

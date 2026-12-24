@@ -231,6 +231,11 @@ impl File {
             .any(|l| l.name == last.as_bytes()))
     }
 
+    /// The attributes of the object at `addr`, in the order they are stored.
+    pub fn attributes(&self, addr: u64) -> Result<Vec<crate::Attribute>> {
+        crate::attribute::attributes(self, &self.object_header(addr)?)
+    }
+
     /// A dataset's datatype, dataspace, layout, filters and fill value.
     pub fn dataset(&self, addr: u64) -> Result<DatasetInfo> {
         let oh = self.object_header(addr)?;
@@ -256,6 +261,16 @@ impl File {
     /// Every element of a dataset as stored (row-major, the datatype's size each).
     pub fn read_raw(&self, info: &DatasetInfo, n_threads: usize) -> Result<Vec<u8>> {
         dataset::read_raw(self, info, n_threads)
+    }
+
+    /// Every element of a dataset as stored, block by block, a few of them held at a time.
+    pub fn read_blocks(
+        &self,
+        info: &DatasetInfo,
+        n_threads: usize,
+        mut take: impl FnMut(dataset::Block<'_>),
+    ) -> Result<()> {
+        dataset::read_blocks(self, info, n_threads, &mut take)
     }
 
     /// A floating-point dataset's values as `H5Dread` converts them to x86-64's native

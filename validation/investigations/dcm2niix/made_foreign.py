@@ -295,6 +295,8 @@ def par(at: Path, name: str, r: random.Random, clean: bool) -> str:
     dtype = "<u1" if s.bits == 8 else "<i2"
     least, most = (0, 256) if s.bits == 8 else (0, 4096)
     voxels = picture.integers(least, most, (len(stored), s.y, s.x)).astype(dtype)
+    if clean and s.scales == "volume" and len(keys) > 20:
+        s.scales = "kind"  # (dcm2niix makes an image of each, and has letters for 26 of one name)
     scales: dict = {}
     for n, (k, key) in enumerate(stored):
         of = {"one": 0, "volume": key, "slice": (k, key), "kind": key[0]}[s.scales]
@@ -347,21 +349,18 @@ def ecat(at: Path, name: str, r: random.Random, clean: bool) -> str:
     names = TEXTS if not clean else ["phantom", "PET study"]
     tilt = r.choice([0.0, 0.0, 12.5]) if not clean else 0.0
     main = struct.pack(
-        f"{big}14s32sHHH10sI8sf32s4f2h2f3Hf3H12s16s16s32s2s3fI32s32s32s2H20s4Hf15ff3H10sH2fI2f32sH12s",
+        f"{big}14s32sHHH10sI8sf32s4f2h2f3Hf3H12s16s32s2s3fI32s32s32s2H20s4Hf15ff3H10sH2fI2f32sH12s",
         r.choice([b"MATRIX72v", b"MATRIX70v"]) if clean or r.random() < 0.95 else b"MATRXI72v",
         text(name, 32), 72, r.choice([962, 951, 1080]), kind, b"serial", 1_400_000_000,
         text(r.choice(["F-18", "C-11", "O-15\r"]), 8), r.choice([6586.2, 1223.0]), text(r.choice(["FDG", "[11C]raclopride", "H2O 15"]), 32),
         tilt, 0.0, 10.0, 0.0, 0, 3, 100.0, 60.0, 0, 0, 0, r.choice([1.0, 20.5, 0.0033]), 1, 1, 0,
-        text(r.choice(names), 12), text(r.choice(names), 16), text("A1", 16), text(r.choice(names), 32), b"M0", 40.0, 170.0, 70.0,
+        text(r.choice(names), 12), text(r.choice(names), 16), text(r.choice(names), 32), b"M0", 40.0, 170.0, 70.0,
         0, text("doctor", 32), text("operator", 32), text(r.choice(names), 32), 4, 3, text("site", 20), z, frames, 1, 1, 5.0,
         *([0.0] * 15), 0.2, 0, 350, 650, b"user", 0, 0.1, 0.97, 1_400_000_100, 370.5, 1.0, text("Bq/cc", 32), 1, b"",
     )  # fmt: skip
     size = {1: 1, 5: 4, 7: 4}.get(data, 2)
     picture = np.random.default_rng(r.randrange(2**32))
-    if size == 1:
-        kinds = "u1"
-    else:
-        kinds = {5: f"{big}f4", 7: f"{big}i4"}.get(data, f"{big}i2")
+    kinds = "u1" if size == 1 else {5: f"{big}f4", 7: f"{big}i4"}.get(data, f"{big}i2")
     volume = (x * y * z * size + 511) // 512
     blocks: dict[int, bytes] = {}
     # The lists: 31 frames in each, at block 2 and then behind the frames before.
@@ -411,7 +410,7 @@ def ecat(at: Path, name: str, r: random.Random, clean: bool) -> str:
         out[(where - 1) * 512 : (where - 1) * 512 + len(data_)] = data_
     if not clean and r.random() < 0.08:
         out = out[: r.choice([400, 700, 1100, 1600, 2000, len(out) - 700])]
-    (at / f"{name}.{'v' if r.random() < 0.8 else 'ecat'}").write_bytes(bytes(out))
+    (at / f"{name}.{'v' if clean or r.random() < 0.8 else 'ecat'}").write_bytes(bytes(out))
     return f"ECAT type {kind} data {data} {big} {x}x{y}x{z} frames {frames} scaled {scaled} deleted {sorted(deleted)}"
 
 

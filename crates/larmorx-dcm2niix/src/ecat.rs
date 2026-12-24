@@ -18,8 +18,9 @@ use crate::orient::{file_header, set_matrix};
 use crate::{DicomHeader, Image, Prefs, Text};
 
 const BLOCK: i64 = 512;
-/// The file's own header as the original reads it.
-const MAIN: usize = 528;
+/// The file's own header, and what the original adds to it: a number no ECAT file has.
+const MAIN: usize = 512;
+const ADDED: usize = 16;
 /// Frames a file may have.
 const MOST: usize = 16000;
 /// Frames of a list.
@@ -170,7 +171,8 @@ impl Reader<'_> {
     }
 
     fn read(&mut self, out: &mut EcatRead, prefs: &Prefs) -> Option<(DicomHeader, Image)> {
-        let Some(head) = self.block(0, MAIN) else {
+        let more = if self.fix { 0 } else { ADDED };
+        let Some(head) = self.block(0, MAIN + more) else {
             self.say("Problem reading ECAT7 file!");
             return None;
         };
@@ -414,15 +416,23 @@ impl Reader<'_> {
             step = last.begins.wrapping_sub(first.begins) as f32 / (n - 1) as f32;
         }
         let part = |from: usize, n: usize| words(&main.data[from..from + n]);
+        // What stands behind the patient's number.
+        let put = if self.fix { 0 } else { ADDED };
+        if (182..MAIN).any(|i| main.data[i] != 0) {
+            self.notices.add(
+                &defects::DCM_123,
+                "the patient's name, the study's description and the dose of an ECAT file",
+            );
+        }
         let mut d = DicomHeader {
-            patient_name: part(198, 32),
+            patient_name: part(182 + put, 32),
             patient_id: part(166, 16),
-            accession_number: part(182, 16),
-            series_description: part(312, 32),
+            accession_number: part(182, put),
+            series_description: part(296 + put, 32),
             protocol_name: part(154, 12),
             image_comments: part(66, 8),
             procedure_step_description: part(78, 32),
-            ecat_dosage: main.float(474),
+            ecat_dosage: main.float(458 + put),
             ecat_isotope_halflife: main.float(74),
             ..DicomHeader::default()
         };

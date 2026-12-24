@@ -11,16 +11,27 @@ licence file.
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
 import numpy as np
 
+from larmorx_validation import oracle_cache
+from larmorx_validation.freesurfer_unit import freesurfer_env
+from larmorx_validation.oracle_cache.store import workspace
 from larmorx_validation.parity import freesurfer_mgh as mgh
 from larmorx_validation.parity.freesurfer_calc import odd_values
 from larmorx_validation.parity.freesurfer_convert import geometry, lta, turned
-from larmorx_validation.parity.freesurfer_file_names import available
-from larmorx_validation.parity.freesurfer_lines import Lines
+from larmorx_validation.parity.freesurfer_file_names import available, larmorx
+from larmorx_validation.parity.freesurfer_lines import (
+    Lines,
+    folder,
+    ids,
+    recon_all_log,
+    times_of_calls,
+    undated,
+)
 from larmorx_validation.parity.harness import SKIPPED, Case, CheckList, Outcome, Suite
 
 SUITE = "freesurfer-coreg"
@@ -72,10 +83,11 @@ def fill(where: Path) -> None:
     import nibabel as nib
 
     rng = np.random.default_rng(41)
-    mri = where / "sub" / "mri"
     for d in ("home", "sub/mri", "bare/mri", "dir"):
         (where / d).mkdir(parents=True)
-    (where / "home" / "FreeSurferColorLUT.txt").write_text("0 Unknown 0 0 0 0\n2 WM 245 245 245 0\n")
+    (where / "home" / "FreeSurferColorLUT.txt").write_text(
+        "0 Unknown 0 0 0 0\n2 WM 245 245 245 0\n"
+    )
     (shape, voxel, centre), (size, small, middle) = FROM, TO
     here, like = {"voxel": voxel, "centre": centre}, {"voxel": small, "centre": middle}
     there = points(shape, voxel, centre)
@@ -106,7 +118,9 @@ def fill(where: Path) -> None:
     singular[2] = 0
     flat = geometry(FROM[0], (2.4, 2.4, 2.4), (1, 2, 3), axes=((0, 1, 0), (0, -1, 0), (0, 0, 1)))
     # (three axes of their own, none of them nearest to left and right)
-    no_left = geometry(FROM[0], (2.4, 2.4, 2.4), (1, 2, 3), axes=((0, 1, 0), (0, 0, 1), (0.48, 0.6, 0.64)))
+    no_left = geometry(
+        FROM[0], (2.4, 2.4, 2.4), (1, 2, 3), axes=((0, 1, 0), (0, 0, 1), (0.48, 0.6, 0.64))
+    )
     texts = {
         "t.lta": lta(MOVED, 1, good, to), "v.lta": lta(MOVED, 0, good, to), "turn.lta": lta(turn, 1, good, to), "sing.lta": lta(singular, 1, good, to), "none.lta": lta(MOVED, 1, none, to), "bad.lta": "hello\n", "noleft.lta": lta(MOVED, 1, no_left, to), "flat.lta": lta(MOVED, 1, flat, to),
         "named.lta": lta(MOVED, 1, good, to) + "subject someone\nfscale 0.15\n",
@@ -121,13 +135,12 @@ def fill(where: Path) -> None:
     }  # fmt: skip
     for name, text in texts.items():
         (where / name).write_text(text)
-    _ = mri
 
 
 def points_text(rows: np.ndarray) -> str:
     """A set of points as FreeSurfer's viewer saves it."""
-    all_of = ",\n".join('{"coordinates": {"x": %s, "y": %s, "z": %s}, "legacy_stat": 1}' % tuple(r) for r in rows)  # fmt: skip
-    return '{"data_type": "fs_pointset", "points": [\n%s\n], "vox2ras": "scanner_ras"}\n' % all_of
+    of = [{"coordinates": dict(zip("xyz", map(float, r), strict=True)), "legacy_stat": 1} for r in rows]  # fmt: skip
+    return json.dumps({"data_type": "fs_pointset", "points": of, "vox2ras": "scanner_ras"}, indent=1)  # fmt: skip
 
 
 BASE = "--mov m.mgz --ref r.mgz --reg o.lta"
@@ -228,4 +241,152 @@ def draw(rng: np.random.Generator, where: Path) -> str:
 
 
 RANDOM = {"smoke": (12, 1), "standard": (250, 2)}
-LINES_OF = Lines(PROGRAM, fill, LINES, RANDOM, draw, {"mask": mask, "memory": MEMORY, "crashes": CRASHES})
+LINES_OF = Lines(
+    PROGRAM, fill, LINES, RANDOM, draw, {"mask": mask, "memory": MEMORY, "crashes": CRASHES}
+)
+#: The recorded heads whose functional run fMRIPrep processed: the recording and fMRIPrep's run.
+HEADS = {
+    "ds000005-sub-01-classic": "ds000005-sub-01-noreconall",
+    "ds005003-sub-RS001-classic": "ds005003-sub-RS001-noreconall",
+    "ds002422-sub-02-classic": "ds002422-sub-02-noreconall",
+}
+#: The head with a T2-weighted image, which recon-all registered by `bbregister --init-coreg`.
+WITH_T2 = "ds000256-sub-CTS203-classic-t2pial"
+#: What the calls write.
+OUTPUTS = ("o.lta", "o.dat", "p.txt", "c.txt")
+
+
+def subject_of(recording: str) -> Path | None:
+    """The recorded head's folder."""
+    where = workspace()
+    runs = (
+        where / "oracles" / "freesurfer-8.2.0" / "runs" / recording / "subjects" if where else None
+    )
+    found = sorted(runs.glob("sub-*")) if runs and runs.is_dir() else []
+    return found[0] if found else None
+
+
+def functional(run: str) -> Path | None:
+    """The functional reference that fMRIPrep registered."""
+    where = workspace()
+    out = where / "oracles" / "fmriprep-25.2.6" / run / "out" if where else None
+    found = sorted(out.rglob("*desc-coreg_boldref.nii.gz")) if out and out.is_dir() else []
+    return found[0] if found else None
+
+
+def hidden(text: str) -> str:
+    """The seconds, the folder and the count of threads hidden."""
+    return re.sub(r"(?m)^(cwd|nthreads|cmdline) .*$", r"\1 *", mask(text))
+
+
+def run_fmriprep(recording: str, checks: CheckList) -> None:
+    """fMRIPrep's call (nipype's `MRICoreg`, the start of its boundary-based registration) of a functional
+    reference to a recorded head, FreeSurfer's program beside: every line and every file, with `reproduce`
+    on one thread and by default on four."""
+    head, moving = subject_of(recording), functional(HEADS[recording])
+    if head is None or moving is None:
+        raise Outcome(SKIPPED, "the recorded head or fMRIPrep's run was not found")
+    line = f"--dof 6 --ftol 1.000000e-04 --linmintol 1.000000e-02 --lta o.lta --regdat o.dat --params p.txt --final-cost c.txt --mov {moving} --s {head.name} --sep 4"  # fmt: skip
+    home = freesurfer_env()
+    env = {"PATH": f"{home['FREESURFER_HOME']}/bin:/usr/bin:/bin", "LC_ALL": "C", "FS_DISABLE_LANG": "1", "OMP_NUM_THREADS": "1", "SUBJECTS_DIR": str(head.parent), **home}  # fmt: skip
+    policy = oracle_cache.Policy(threads=1, family="freesurfer", formats="freesurfer", volatile=(r"(OptTimeSec|OptTimeMin|RunTimeSec) +[\d.]+", r"(?m)^cwd .*$"))  # fmt: skip
+    inputs = [head / "mri" / name for name in ("brainmask.mgz", "aparc+aseg.mgz")]
+    with folder(lambda where: None) as at:
+        done = oracle_cache.run([PROGRAM, *line.split()], env=env, cwd=at.where, outputs=list(OUTPUTS), policy=policy, timeout=1800, runner=SUITE, inputs=inputs)  # fmt: skip
+        theirs = hidden(done.stdout_bytes.decode("utf-8", "replace"))
+        files = at.written()
+        checks("FreeSurfer's exit status", done.returncode == 0, value=done.returncode)
+        for mode, threads in (("reproduce", 1), ("fix", 4)):
+            mine = {"OMP_NUM_THREADS": str(threads), "SUBJECTS_DIR": str(head.parent)}
+            mine["FREESURFER_HOME"] = home["FREESURFER_HOME"]
+            (code, out, _), named = larmorx(PROGRAM, line.split(), at.where, mine, mode)
+            ours = at.written()
+            named_ids = ", ".join(sorted(set(ids(named))))
+            pairs = zip(hidden(out).splitlines(), theirs.splitlines(), strict=False)
+            part = next((f"{a!r} / {b!r}" for a, b in pairs if a != b), "")
+            same = code == 0 and hidden(out) == theirs
+            checks(f"{mode}, {threads} threads: every line", same, detail=part or named_ids)
+            for name in OUTPUTS:
+                # (the file's own name stands in an .lta)
+                a, b = (undated(v.get(name, b"")) for v in (ours, files))
+                checks(f"{mode}, {threads} threads: {name}, every byte", bool(b) and a == b)
+
+
+def run_recorded(checks: CheckList) -> None:
+    """`bbregister --init-coreg`'s call on the head with a T2-weighted image against the log that recon-all
+    kept of it: every line, the matrices and the cost of every step of the search among them."""
+    head = subject_of(WITH_T2)
+    if head is None:
+        raise Outcome(SKIPPED, "the recorded head was not found")
+    log = recon_all_log(head)
+    call = re.search(rf"(?m)^cmdline {PROGRAM} (.*)$", log)
+    if call is None:
+        raise Outcome(SKIPPED, "the log holds no call")
+    theirs = log[log.rindex("\n$Id: mri_coreg.c", 0, call.start()) : log.index("mri_coreg done", call.end())]  # fmt: skip
+    words = call[1].split()
+    first, output = words[words.index("--mov") + 1], words[words.index("--reg") + 1]
+    env = {"SUBJECTS_DIR": str(head.parent), "FREESURFER_HOME": freesurfer_env()["FREESURFER_HOME"]}
+    with folder(lambda where: None) as at:
+        # (the moving volume is the image as `mri_convert` writes it)
+        larmorx("mri_convert", [str(head / "mri" / "orig" / "T2raw.mgz"), "moving.mgh"], at.where, env, "fix")  # fmt: skip
+        words[words.index("--mov") + 1] = "moving.mgh"
+        words[words.index("--reg") + 1] = "o.lta"
+        words[words.index("--regdat") + 1] = "o.dat"
+        for mode, threads in (("reproduce", 1), ("fix", 4)):
+            (code, out, _), _ = larmorx(PROGRAM, words, at.where, env | {"OMP_NUM_THREADS": str(threads)}, mode)  # fmt: skip
+            out = hidden(out.replace("moving.mgh", first).replace("o.lta", output))
+            a, b = out.split("mri_coreg done")[0].splitlines(), hidden(theirs).splitlines()
+            b = [line for line in b if not line.startswith(("sysname", "hostname", "machine", "user"))]  # fmt: skip
+            a = [line for line in a if not line.startswith(("sysname", "hostname", "machine", "user"))]  # fmt: skip
+            part = next((f"{x!r} / {y!r}" for x, y in zip(a, b, strict=False) if x != y), "")
+            checks(f"{mode}: the recorded log's {len(b)} lines", code == 0 and a == b, metric="lines", value=len(b), threshold="all", detail=part)  # fmt: skip
+
+
+def run_case(case: Case, checks: CheckList) -> None:
+    if why := available():
+        raise Outcome(SKIPPED, why)
+    if case.payload[0] == "fmriprep":
+        run_fmriprep(case.payload[1], checks)
+    elif case.payload[0] == "recorded":
+        run_recorded(checks)
+    else:
+        LINES_OF.run(case, checks)
+
+
+def cases(tier: str) -> list[Case]:
+    if available():
+        return []
+    heads = list(HEADS)[:1] if tier == "smoke" else list(HEADS)
+    out = [Case(f"fmriprep-{h}", "recorded", "fMRIPrep's call on a recorded head", ("fmriprep", h)) for h in heads]  # fmt: skip
+    if tier != "smoke":
+        out.append(Case(f"bbregister-{WITH_T2}", "recorded", "bbregister's call on a recorded head", ("recorded", "")))  # fmt: skip
+    return LINES_OF.cases(tier) + out
+
+
+def suite() -> Suite:
+    return Suite(
+        name=SUITE,
+        title="FreeSurfer mri_coreg: the clean room",
+        tool="larmorx freesurfer mri_coreg (the clean room, crates/larmorx-fs-volumes)",
+        reference="FreeSurfer 8.2.0's mri_coreg, run beside larmorx in a folder made for the case",
+        thresholds=[
+            (
+                "exit status, standard output, standard error, the files written",
+                "identical with `reproduce`",
+            ),
+            (
+                "the default",
+                "identical but for FS-01's byte 0, or the spec's answer with the defect named",
+            ),
+        ],
+        cases=cases,
+        run_case=run_case,
+        notes="The clean room was written from `specs/mri_coreg.md` and runs of FreeSurfer's program. No line raises "
+        "FreeSurfer's diagnostic level (`--diag`), which makes the program print its licence file.",
+        highlights=lambda results: [
+            f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines (every option, schema of parameters, mask, dither, separation and output, with values that are no numbers, missing ones and names of nothing), "
+            "seeded pairs of volumes of a made-up head with options drawn in twos and threes, fMRIPrep's call on three recorded heads with their functional runs, and recon-all's on a head with a T2-weighted image: exit status, "
+            "both streams (every step of the search with its cost) and every file written.",
+            *times_of_calls("coreg-time.json"),
+        ],
+    )

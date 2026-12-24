@@ -4165,6 +4165,16 @@ defects! {
         "mris_place_surface --mm-refine prints, for each volume, the two numbers before a list (the line ` ah <x> 0`): what the memory there holds, a number next to 0 that changes with what the program did before; larmorx prints the one the list's size gives, in both modes";
     FS_1881 = "FS-1881", "FreeSurfer", true,
         "mris_place_surface --mm-refine compares an intensity with the cortex around a vertex by exp(-d^2 / (2 s)), s the standard deviation where the variance belongs, so the likeness falls off much faster than the intensities' spread says; kept in both modes (its threshold, --mm-min-p-grey, was chosen with it)";
+    FS_2250 = "FS-2250", "FreeSurfer", true,
+        "mris_place_surface --area-map ends with status 0 when its map cannot be written (--curv-map and --thickness end with 1); larmorx ends with status 1 by default (reproduce: 0)";
+    FS_2251 = "FS-2251", "FreeSurfer", true,
+        "mris_place_surface --rip-overlay does not check that the overlay holds a value for every vertex: a smaller one is read past its end (memory); larmorx ends with an error, in both modes, noted";
+    FS_2252 = "FS-2252", "FreeSurfer", true,
+        "mris_place_surface --spring_nzr crashes (status 139) before the first scale when no edge has all four corners free (every vertex frozen, on a small surface); larmorx takes the mean length of all edges for the resting one by default (reproduce: status 139)";
+    FS_2253 = "FS-2253", "FreeSurfer", true,
+        "mris_place_surface --rip-label takes the vertices of faces that still cross for vertices of the label when the input surface's crossings could not all be removed: outside the label they stay free (for the first scale with --rip-midline of a white surface, for all of them otherwise); larmorx freezes them by default";
+    FS_2254 = "FS-2254", "FreeSurfer", true,
+        "mris_place_surface --mmvol: where the search from a vertex passes the end of the volume, FreeSurfer's answer hangs on what lies in memory there (on a made head it changes with the length of an output file's name); larmorx takes the intensity 0 and the label of the volume's last voxel, in both modes, noted";
     FS_1395 = "FS-1395", "FreeSurfer", true,
         "mri_tessellate copies the output's file name into a 1,024-byte buffer that the official build checks: a name of 1,024 bytes or more aborts it (*** buffer overflow detected ***, exit status 134); larmorx takes the name whole by default (reproduce: FreeSurfer's abort), noted";
     FS_1396 = "FS-1396", "FreeSurfer", true,

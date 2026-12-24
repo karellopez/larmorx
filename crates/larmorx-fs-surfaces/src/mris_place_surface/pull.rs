@@ -9,10 +9,12 @@ use larmorx_fs_core::maths::Returned;
 use larmorx_fs_core::maths::matrix::{MATRIX_REAL, Matrix};
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::lanes::{self, LANES, Many, Number};
+use larmorx_fs_surf::mesh::Order;
 use larmorx_fs_surf::shape::{Four, Shape};
 use larmorx_fs_surf::threads::{each, pieces};
 
 use super::buckets::Buckets;
+use super::edges::{self, Edges};
 use super::grid::{Grid, Voxel, Way, eight, gauss};
 use super::packs::{MOST, Packs, ZERO, dots, fetch, fetch_own, many};
 use super::targets::Target;
@@ -21,7 +23,13 @@ use super::targets::Target;
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Terms {
     pub intensity: f32,
+    /// Towards the targets' places.
+    pub location: f32,
     pub curvature: f32,
+    /// Towards the neighbours' mean, the springs with a resting length, the hinges between faces.
+    pub spring: f32,
+    pub stretch: f32,
+    pub hinge: f32,
     pub tangential_spring: f32,
     pub normal_spring: f32,
     pub repulsion: f32,
@@ -40,6 +48,10 @@ pub(crate) struct Field<'a, T> {
     pub way: &'a Way,
     /// The volume's smallest voxel size, mm.
     pub voxel: f64,
+    /// The three voxel sizes of the volume the surface's file names, together.
+    pub across: f64,
+    /// Whether the errors find a vertex's neighbours only as far as FreeSurfer's table reaches (FS-910).
+    pub bounded: bool,
 }
 
 #[inline(always)]
@@ -82,16 +94,23 @@ struct Feel {
 pub(crate) struct Sources<'a, T> {
     pub field: &'a Field<'a, T>,
     pub packs: &'a Packs,
+    /// The first rings in an order that keeps neighbours together, for the averages.
+    pub rings: Option<&'a (Order, Packs)>,
     /// Where the surface is now, as [`errors`] left it.
     pub stand: &'a Stand,
     pub terms: &'a Terms,
     pub targets: &'a [Target],
     /// The scale's smoothing, for a target that has none of its own.
     pub sigma: f64,
+    /// The surface's area when the scale began.
+    pub first_area: f32,
     pub other: Option<&'a Other>,
     /// The vertices a face held back at their last step.
     pub refused: &'a [bool],
     pub averages: i32,
+    /// The surface's edges and their mean length, when a force of theirs is asked for; the step's number.
+    pub edges: Option<&'a (Edges, f32)>,
+    pub step: i32,
 }
 
 /// Every free vertex's pull; 0 for the still ones.
@@ -103,7 +122,12 @@ pub(crate) fn pull<T: Voxel>(
     let terms = of.terms;
     // the smoothings the targets were found with: a handful
     let mut feels: Vec<Feel> = Vec::new();
-    for (v, t) in of.targets.iter().enumerate() {
+    let pulled = if terms.intensity == 0.0 {
+        &[]
+    } else {
+        of.targets
+    };
+    for (v, t) in pulled.iter().enumerate() {
         if !s.is_ripped(v) && !feels.iter().any(|f| f.sigma == t.sigma) {
             let q = if t.sigma == 0.0 {
                 of.sigma
@@ -138,13 +162,22 @@ pub(crate) fn pull<T: Voxel>(
         .map(|o| (o, Buckets::new(&o.at, 1.0, |v| !s.is_ripped(v))));
     let mut to = vec![[0f32; 4]; s.vertices()];
     each(s.threads, pieces(&mut to, PIECE), |(first, to)| {
-        wide::run(ToImage {
-            s,
-            of,
-            feels: &feels,
-            first,
-            to,
-        });
+        if terms.location != 0.0 {
+            for (i, d) in to.iter_mut().enumerate() {
+                if !s.is_ripped(first + i) {
+                    *d = towards(&s.at[first + i], &of.targets[first + i].at, terms.location);
+                }
+            }
+        }
+        if !feels.is_empty() {
+            wide::run(ToImage {
+                s,
+                of,
+                feels: &feels,
+                first,
+                to,
+            });
+        }
         let Some((o, near)) = &away else {
             return;
         };
@@ -173,9 +206,52 @@ pub(crate) fn pull<T: Voxel>(
         }
     });
     // T:pull-image
-    average(s, of.packs, &mut to, of.averages);
+    match of.rings {
+        Some((order, packs)) if of.averages > 0 => {
+            let mut near = order.arranged(&to);
+            for (d, &v) in near.iter_mut().zip(order.old_of()) {
+                d[3] = f32::from(u8::from(!s.is_ripped(v as usize)));
+            }
+            average(s, packs, &mut near, of.averages);
+            to = order.restored(&near);
+        }
+        _ => {
+            for (v, d) in to.iter_mut().enumerate() {
+                d[3] = f32::from(u8::from(!s.is_ripped(v)));
+            }
+            average(s, of.packs, &mut to, of.averages);
+        }
+    }
+    if terms.spring != 0.0 {
+        draw_together(
+            s,
+            terms.spring,
+            (of.first_area / s.totals.area).sqrt(),
+            &mut to,
+        );
+    }
+    if let Some((edges, resting)) = of.edges {
+        if terms.stretch > 0.0 {
+            let cost = edges.stretch(p, s, *resting, terms.stretch, &mut to);
+            let what = format!(
+                "spring_nzr cost L0={}, ",
+                super::text("%g", (*resting).into())
+            );
+            edges::tell(p, of.step, &what, terms.stretch, cost);
+        }
+        if terms.hinge > 0.0 {
+            let cost = edges.open(p, s, terms.hinge, &mut to);
+            edges::tell(p, of.step, "hinge cost ", terms.hinge, cost);
+        }
+    }
     // T:pull-average
     let near = (terms.repulsion > 0.0).then(|| Buckets::new(&s.at, 1.0, |v| !s.is_ripped(v)));
+    let sheet_weights = [
+        terms.curvature,
+        terms.normal_spring,
+        terms.tangential_spring,
+    ];
+    let is_sheet = sheet_weights.iter().any(|w| *w != 0.0);
     let mut odd: Vec<Vec<u32>> = vec![Vec::new(); s.vertices().div_ceil(PIECE)];
     let jobs = pieces(&mut to, PIECE).into_iter().zip(&mut odd);
     each(s.threads, jobs.collect(), |((first, to), odd)| {
@@ -187,6 +263,9 @@ pub(crate) fn pull<T: Voxel>(
             }
         }
         // T:pull-repel
+        if !is_sheet {
+            return;
+        }
         wide::run(ToSheet {
             s,
             packs: of.packs,
@@ -197,6 +276,9 @@ pub(crate) fn pull<T: Voxel>(
             odd,
         });
     });
+    if !is_sheet {
+        return Ok(to);
+    }
     for v in odd
         .into_iter()
         .flatten()
@@ -207,6 +289,45 @@ pub(crate) fn pull<T: Voxel>(
         sheet(s, v, terms, e, &mut to[v]);
     }
     Ok(to)
+}
+
+/// The pull of every free vertex towards the middle of its free neighbours.
+fn draw_together(s: &Shape, weight: f32, scale: f32, pulls: &mut [Four]) {
+    for (v, d) in pulls.iter_mut().enumerate() {
+        if s.is_ripped(v) {
+            continue;
+        }
+        let (mut sum, mut n) = ([0f32; 3], 0f32);
+        for &w in s.rings.within(v, 1) {
+            if !s.is_ripped(w as usize) {
+                let e = less(&s.at[w as usize], &s.at[v]);
+                for k in 0..3 {
+                    sum[k] += e[k];
+                }
+                n += 1.0;
+            }
+        }
+        if n > 0.0 {
+            for k in 0..3 {
+                d[k] += weight * (scale * sum[k] / n);
+            }
+        }
+    }
+}
+
+/// The longest way towards a target's place, mm.
+const LONGEST: f64 = 0.25;
+
+/// The pull towards a target's place, the whole way when it is short.
+fn towards(from: &Four, to: &[f32; 3], weight: f32) -> Four {
+    let d: [f32; 3] = std::array::from_fn(|k| to[k] - from[k]);
+    let mut d = d.map(f64::from);
+    let long = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+    if long > LONGEST {
+        d = d.map(|c| c / long * LONGEST);
+    }
+    let [x, y, z] = d.map(|c| (f64::from(weight) * c) as f32);
+    [x, y, z, 0.0]
 }
 
 /// The pull towards the targets' intensities, of some vertices.
@@ -268,10 +389,6 @@ impl<T: Voxel> Kernel for ToImage<'_, T> {
 fn average(s: &Shape, packs: &Packs, pulls: &mut Vec<Four>, passes: i32) {
     if passes <= 0 {
         return;
-    }
-    // (the fourth number: 1 for a free vertex)
-    for (v, d) in pulls.iter_mut().enumerate() {
-        d[3] = f32::from(u8::from(!s.is_ripped(v)));
     }
     let mut next = pulls.clone();
     for _ in 0..passes {
@@ -409,12 +526,17 @@ fn repel(s: &Shape, v: usize, near: &Buckets, weight: f32, d: &mut Four) {
     }
 }
 
-/// Whether vertex `w` is in the first two rings of `v`.
+/// How many rings of neighbours are in use: two, or one (`--fit`).
+fn in_use(s: &Shape) -> u8 {
+    if s.hops < 2 { 1 } else { 2 }
+}
+
+/// Whether vertex `w` is among the neighbours of `v` in use.
 #[inline(always)]
 fn is_known(s: &Shape, v: usize, w: u32) -> bool {
     // (without a way out: a list of a dozen is one or two operations)
     s.rings
-        .within(v, 2)
+        .within(v, in_use(s))
         .iter()
         .fold(false, |a, &k| a | (k == w))
 }
@@ -720,6 +842,8 @@ pub(crate) struct Errors {
 pub(crate) struct Stand {
     pub places: Vec<Four>,
     pub values: Vec<f64>,
+    /// FreeSurfer's table did not reach to a free vertex (FS-910).
+    pub beyond: bool,
 }
 
 /// The errors where the surface is now, and what the next pull takes from there.
@@ -733,7 +857,11 @@ pub(crate) fn errors<T: Voxel>(
     stand: &mut Stand,
 ) -> Errors {
     let n = s.vertices();
-    let Stand { places, values } = stand;
+    let Stand {
+        places,
+        values,
+        beyond,
+    } = stand;
     places.resize(n, [0.0; 4]);
     values.resize(n, 0.0);
     let scale = f64::from(first_area / s.totals.area);
@@ -774,7 +902,7 @@ pub(crate) fn errors<T: Voxel>(
     for &v in &packs.apart {
         let v = v as usize;
         let (mut sum, mut far) = (0f64, 0f64);
-        for (i, &w) in s.rings.within(v, 2).iter().enumerate() {
+        for (i, &w) in s.rings.within(v, in_use(s)).iter().enumerate() {
             let e = less(&s.at[w as usize], &s.at[v]);
             far += f64::from(length(e));
             if i < s.rings.within(v, 1).len() {
@@ -791,17 +919,23 @@ pub(crate) fn errors<T: Voxel>(
         let mut sum: f64 = reaches.iter().map(|r| r.0).sum();
         let least = reaches.iter().fold(f32::INFINITY, |a, r| a.min(r.1));
         let free = || (0..n).filter(|&v| !s.is_ripped(v));
-        let count: usize = free().map(|v| s.rings.within(v, 2).len()).sum();
+        let count: usize = free().map(|v| s.rings.within(v, in_use(s)).len()).sum();
         // (numbers of 24 bits: when the smallest is large enough no sum of 53 bits is ever rounded, and every order gives the same)
         if f64::from(least) < sum * 2f64.powi(-28) {
             sum = free()
-                .flat_map(|v| s.rings.within(v, 2).iter().map(move |&w| (v, w)))
+                .flat_map(|v| s.rings.within(v, in_use(s)).iter().map(move |&w| (v, w)))
                 .fold(0.0, |sum, (v, w)| {
                     sum + f64::from(length(less(&s.at[w as usize], &s.at[v])))
                 });
         }
         // cubes as wide as the neighbours in use are far, on average
-        let near = Buckets::new(&s.at, (sum / count as f64) as f32, |v| !s.is_ripped(v));
+        let make = if field.bounded {
+            Buckets::bounded
+        } else {
+            Buckets::new
+        };
+        let near = make(&s.at, (sum / count as f64) as f32, |v| !s.is_ripped(v));
+        *beyond |= free().any(|v| near.is_beyond(&s.at[v]));
         // T:er-buckets
         each(s.threads, pieces(&mut parts, PIECE), |(first, parts)| {
             for (i, part) in parts.iter_mut().enumerate() {
@@ -828,14 +962,42 @@ pub(crate) fn errors<T: Voxel>(
             sums[k] += part[k];
         }
     }
+    let [r, spring, missed] = sums;
+    let mut drawn = 0f64;
+    if terms.spring != 0.0 {
+        for v in (0..n).filter(|&v| !s.is_ripped(v)) {
+            let square = |&w: &u32| {
+                let l = length(less(&s.at[w as usize], &s.at[v]));
+                f64::from(l * l)
+            };
+            drawn += scale * s.rings.within(v, 1).iter().map(square).sum::<f64>();
+        }
+    }
+    let mut sum = f64::from(terms.repulsion) * r;
+    if terms.spring != 0.0 {
+        sum += f64::from(terms.spring) * drawn;
+    }
+    sum = (sum + f64::from(terms.tangential_spring) * spring) + f64::from(terms.intensity) * missed;
+    // (how far from the targets' places counts in place of the intensities missed, when it has a weight)
+    if terms.location != 0.0 {
+        let (mut far, mut count) = (0f64, 0usize);
+        for (v, t) in targets.iter().enumerate().filter(|(v, _)| !s.is_ripped(*v)) {
+            let d: [f64; 3] = std::array::from_fn(|k| f64::from(s.at[v][k] - t.at[k]));
+            far += (d[0] * d[0] + d[1] * d[1]) + d[2] * d[2];
+            count += 1;
+        }
+        sum += f64::from(terms.location) * far;
+        return Errors {
+            rms: (far / count as f64).sqrt(),
+            sum,
+        };
+    }
     let n = (0..n)
         .filter(|&v| !s.is_ripped(v) && targets[v].value >= 0.0)
         .count();
-    let [r, spring, missed] = sums;
     Errors {
         rms: (missed / n as f64).sqrt(),
-        sum: (f64::from(terms.repulsion) * r + f64::from(terms.tangential_spring) * spring)
-            + f64::from(terms.intensity) * missed,
+        sum,
     }
 }
 

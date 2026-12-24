@@ -166,8 +166,9 @@ impl Track {
         let mut last = LANES as f32;
         for k in 0..3 {
             let x = ray.from[k] + ray.along[k] * t;
-            // (cut towards 0, which is downwards for a number above it)
+            // (cut towards 0, which is downwards for a number above it; one just below a whole number is rounded up to it by the sum)
             let whole = (x + 64.0) as i32 - 64;
+            let whole = whole - i32::from(x < whole as f32);
             f[k] = x - whole as f32;
             cell[k] = ray.base[k] + whole;
             u[k] = ray.along[k] * step;
@@ -202,7 +203,8 @@ impl Track {
             let s = l as f32;
             *v = ((c3 * s + c2) * s + c1) * s + c0;
         }
-        let count = (last as i32 + 1).min(LANES as i32);
+        // (one place at least, or the walk would never end)
+        let count = (last as i32 + 1).clamp(1, LANES as i32);
         let n = LANES;
         if UP {
             let at = (first + SPARE) as usize;
@@ -495,5 +497,55 @@ impl Kernel for Slopes<'_> {
             *s *= self.over;
         }
         sum
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Lines along the planes between the voxels, a little below, on and above them: every walk ends, with the volume's own values.
+    #[test]
+    fn along_the_planes() {
+        let size = [24usize; 3];
+        let voxels = (0..size.iter().product::<usize>())
+            .map(|i| (i * 7919 % 251) as u8)
+            .collect();
+        let g = Grid { size, voxels };
+        let offs = [-3e-6f32, -1e-9, 0.0, 1e-9, 3e-6];
+        let slants = [-1e-4f32, -1e-6, -1e-9, 0.0, 1e-9, 1e-6, 1e-4];
+        let mut walks = 0;
+        for axis in 0..3 {
+            for way in [-1.0f32, 1.0] {
+                for (a, b) in offs.iter().flat_map(|a| offs.iter().map(move |b| (*a, *b))) {
+                    for slant in slants {
+                        let (mut from, mut along) = ([a, a, a], [slant; 3]);
+                        from[(axis + 1) % 3] = b;
+                        along[axis] = way;
+                        let ray = Ray {
+                            base: [12; 3],
+                            from,
+                            along,
+                        };
+                        let mut track = Track::new();
+                        track.begin();
+                        let reach = 6 * 20;
+                        assert!(track.need(&g, &ray, MIDDLE - reach, MIDDLE + reach));
+                        for i in -reach..=reach {
+                            let t = f64::from(i) * STEP;
+                            let q = [0, 1, 2]
+                                .map(|k| 12.0 + f64::from(from[k]) + f64::from(along[k]) * t);
+                            let (is, want) = (f64::from(track.at(MIDDLE + i)), g.at(q));
+                            assert!(
+                                (is - want).abs() < 0.02,
+                                "{from:?} {along:?} {i}: {is} {want}"
+                            );
+                        }
+                        walks += 1;
+                    }
+                }
+            }
+        }
+        assert_eq!(walks, 3 * 2 * 25 * 7);
     }
 }

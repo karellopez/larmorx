@@ -8,6 +8,7 @@
 #![allow(clippy::needless_range_loop)]
 
 use larmorx_fs_surf::lanes::{LANES, Many, Number, Triple};
+use larmorx_fs_surf::mesh::Order;
 use larmorx_fs_surf::shape::{Four, Shape};
 
 /// The most neighbours a vertex of a pack may have; the few with more are worked on one by one.
@@ -57,6 +58,7 @@ impl Packs {
                     continue;
                 }
                 let [near, both, _] = s.rings.counts(v).map(usize::from);
+                let both = if s.hops < 2 { near } else { both };
                 if both > MOST {
                     packs.apart.push(v as u32);
                     continue;
@@ -80,6 +82,44 @@ impl Packs {
             packs.packs.push(pack);
         }
         packs
+    }
+
+    /// The free vertices with their first ring only, numbered by `order`: a vertex's neighbours then stand close to it in memory. `None`
+    /// when one has more than [`MOST`].
+    pub fn first_rings(s: &Shape, order: &Order) -> Option<Packs> {
+        let n = s.vertices();
+        let mut packs = Packs {
+            packs: Vec::with_capacity(n.div_ceil(LANES)),
+            places: Vec::with_capacity(n.div_ceil(LANES) * 8),
+            apart: Vec::new(),
+        };
+        for (b, own) in order.old_of().chunks(LANES).enumerate() {
+            let mut rings: [&[u32]; LANES] = [&[]; LANES];
+            for (ring, &v) in rings.iter_mut().zip(own) {
+                if !s.is_ripped(v as usize) {
+                    *ring = s.rings.within(v as usize, 1);
+                }
+            }
+            let rows = rings.iter().map(|r| r.len()).max().unwrap_or(0);
+            if rows > MOST {
+                return None;
+            }
+            let near = std::array::from_fn(|l| rings[l].len() as f32);
+            packs.packs.push(Pack {
+                near_rows: rows as u8,
+                rows: rows as u8,
+                start: packs.places.len() as u32,
+                near,
+                both: near,
+            });
+            for r in 0..rows {
+                packs.places.push(std::array::from_fn(|l| {
+                    let own = (b * LANES + l).min(n - 1) as u32;
+                    rings[l].get(r).map_or(own, |&w| order.new_of()[w as usize])
+                }));
+            }
+        }
+        Some(packs)
     }
 
     /// The places of a pack's first `rows` rows.

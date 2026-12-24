@@ -13273,6 +13273,82 @@ def _(ctx: Context) -> dict[str, Any]:
                     path.unlink()
     return out
 
+    return out
+
+
+#: The intensities' statistics as FreeSurfer's file names them (40 lines, read by their place).
+_PLACE_STATS = [
+    ("hemicode", 1), ("white_border_hi", 114.446144), ("white_border_low", 62), ("white_outside_low", 50.176704), ("white_inside_hi", 120), ("white_outside_hi", 114.446144),
+    ("pial_border_hi", 50.176704), ("pial_border_low", 26.530113), ("pial_outside_low", 10), ("pial_inside_hi", 95.553856), ("pial_outside_hi", 44.265057), ("use_mode", 1),
+    ("variablesigma", 3), ("std_scale", 1), ("adWHITE_MATTER_MEAN", 110), ("MAX_WHITE", 120), ("MIN_BORDER_WHITE", 85), ("MAX_BORDER_WHITE", 105), ("MAX_GRAY", 95), ("MID_GRAY", 61.5),
+    ("MIN_GRAY_AT_CSF_BORDER", 40), ("MAX_GRAY_AT_CSF_BORDER", 75), ("MIN_CSF", 10), ("adMAX_CSF", 40), ("white_mean", 105), ("white_mode", 105), ("white_std", 9.446143), ("gray_mean", 62),
+    ("gray_mode", 62), ("gray_std", 11.823296), ("min_border_white", 62), ("max_border_white", 114.446144), ("min_gray_at_white_border", 50.176704), ("max_gray", 95.553856),
+    ("min_gray_at_csf_border", 26.530113), ("max_gray_at_csf_border", 50.176704), ("min_csf", 10), ("max_csf", 38.353409), ("max_gray_scale", 0), ("max_scale_down", 0.2),
+]  # fmt: skip
+
+
+def _place_head(where: Path) -> None:
+    """A head of 32 voxels a side in whole numbers for ``mris_place_surface``: white matter where the
+    coordinates' sizes add up to less than 10 mm, gray to 13, fluid to 15; labels; two surfaces."""
+    n = 32
+    half = n // 2
+    x, z, y = np.meshgrid(*[np.arange(n)] * 3, indexing="ij")
+    x, y, z = half - x, y - half, half - z
+    far = abs(x) + abs(y) + abs(z)
+    noise = np.random.default_rng(5).integers(-4, 5, far.shape)
+    levels = [(far <= 9, 106), (far <= 10, 90), (far <= 12, 66), (far <= 13, 45), (far <= 15, 22)]
+    brain = np.select(*zip(*levels, strict=True), default=3)
+    brain[(z == 12) & (abs(x) < 2) & (abs(y) < 3)] = 190
+    brain = np.clip(brain + noise, 0, 255)
+    seg = np.select([x > 9, (x > 6) & (y > 0), (far <= 9) & (y > 5), (far <= 9) & (z < -7), z > 9, far <= 9, far <= 12], [42, 4, 12, 77, 247, 2, 3], default=0)  # fmt: skip
+    head = np.array([1, n, n, n, 1], ">i4").tobytes()
+    geometry = np.array([0], ">i4").tobytes() + b"\0\1" + np.array([1, 1, 1, -1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0], ">f4").tobytes()  # fmt: skip
+    for name, data, kind, stored in (("brain", brain, 0, ">u1"), ("wm", np.where(far < 10, 110, 0), 0, ">u1"), ("aseg", seg, 1, ">i4"), ("t2", np.where(far > 0, 250 - 2 * brain.clip(20, 110), 0), 4, ">i2")):  # fmt: skip
+        voxels = data.astype(stored).tobytes(order="F")
+        (where / f"{name}.mgh").write_bytes((head + np.array([kind], ">i4").tobytes() + geometry).ljust(284, b"\0") + voxels)  # fmt: skip
+    at, faces = _fs_octahedron(9, 3)
+    volume = ["valid = 1", "filename = brain.mgh", "volume = 32 32 32", "voxelsize = 1 1 1", "xras   = -1 0 0", "yras   = 0 0 -1", "zras   = 0 1 0", "cras   = 0 0 0", ""]  # fmt: skip
+    tag = np.array([2, 0, 20], ">i4").tobytes() + "\n".join(volume).encode()
+    for name, scale in (("lh.orig", 1.03125), ("lh.outer", 1.1875)):
+        moved = (at * scale).astype(">f4")
+        counts = np.array([len(at), len(faces)], ">i4").tobytes()
+        (where / name).write_bytes(b"\xff\xff\xfecreated by larmorx\n\n" + counts + moved.tobytes() + faces.astype(">i4").tobytes() + tag)  # fmt: skip
+    inside = np.flatnonzero(at[:, 0] < 6)
+    (where / "lh.cortex.label").write_bytes("\n".join(["#!ascii label", str(len(inside)), *(f"{v}  0.0  0.0  0.0 0.0" for v in inside), ""]).encode())  # fmt: skip
+    (where / "stats.dat").write_bytes("".join(f"{a} {b}\n" for a, b in _PLACE_STATS).encode())
+
+
+@case("cli.freesurfer.mris_place_surface", covers=("cli:freesurfer mris_place_surface",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mris_place_surface``: the white surface, the pial one, their vertices that stay and
+    their targets, the pial one on a T2 volume, the first fall of the intensities, the edges' forces; the maps; messages."""
+    out: dict[str, Any] = {}
+    same = "--adgws-in stats.dat --lh --invol brain.mgh --wm wm.mgh --seg aseg.mgh --o lh.out"
+    pial = f"{same} --i lh.outer --pial --repulse-surf lh.outer --white-surf lh.outer --rip-label lh.cortex.label --pin-medial-wall lh.cortex.label"
+    lines = [
+        f"{same} --i lh.orig --white --nsmooth 5 --ripflag-out out.mgh", f"{pial} --local-max out.mgh", f"{same} --i lh.orig --white --no-rip --n_averages 1 --curv 0.5 --outvol out.mgh",
+        "--curv-map lh.orig 2 3 lh.out", "--area-map lh.orig lh.out", "--thickness lh.orig lh.outer 4 2 lh.out", "--zzz", "--white --i lh.orig", "--nsmooth",
+        f"{pial} --mmvol t2.mgh T2 --mm_max_inside 130 --local-max out.mgh", f"{same} --i lh.orig --white --n_averages 1 --first-peak-d1 --first-peak-d2 --hinge 50 --spring_nzr 20 --stopmask wm.mgh --local-max out.mgh",
+        "--fit lh.orig brain.mgh lh.outer 0.3 100 50 1 1 lh.out",
+    ]  # fmt: skip
+    own = r"(?m)^(cd |setenv |mris_place_surface --).*\n|(VMPeak|VmPeak|host=|finished in|positioning took|#ET#|vno start| t=|\bt = ).*"
+    with _fs_files(ctx):
+        _place_head(ctx.dir)
+        os.environ["SUBJECTS_DIR"] = "."
+        for k, line in enumerate(lines):
+            code, *streams = _core.cli_main(["larmorx", "--n-threads", "2", "freesurfer", "mris_place_surface", *line.split()], [], None)  # fmt: skip
+            out.update(_status_outputs(f"{k}", (code, *(re.sub(own, r"\2", s) for s in streams))))
+            for f in ("lh.out", "out.mgh"):
+                path = ctx.dir / f
+                if path.is_file():
+                    b = path.read_bytes()
+                    # (a surface's first line names the user and the hour, its tags the machine; a volume's tags the call)
+                    if b[:3] == b"\xff\xff\xfe" and (k < 3 or k > 8):
+                        at = b.index(b"\n\n") + 2
+                        b = b[at : at + 8 + 12 * int(np.frombuffer(b, ">i4", 2, at).sum())]
+                    out[f"{k}:{f}"] = np.frombuffer(b, np.uint8)
+                    path.unlink()
+
 
 @case("cli.freesurfer.mris_sphere", covers=("cli:freesurfer mris_sphere",))
 def _(ctx: Context) -> dict[str, Any]:

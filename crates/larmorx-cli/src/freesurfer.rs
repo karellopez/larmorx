@@ -109,6 +109,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     volumes("mri_vol2vol"),
     volumes("mris_calc"),
     surfaces("mris_inflate"),
+    surfaces("mris_place_surface"),
     surfaces("mris_sphere"),
     CleanRoom {
         tool: "talairach_avi",
@@ -174,6 +175,7 @@ pub const TOOLS: &[&str] = &[
     "mris_calc",
     "mris_convert",
     "mris_inflate",
+    "mris_place_surface",
     "mris_sphere",
     "recon-all",
     "talairach_avi",

@@ -4,10 +4,12 @@
 
 use std::time::Instant;
 
+use larmorx_core::defects::{FS_910, FS_1861, FS_1862};
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::patches::Patches;
-use larmorx_fs_surf::shape::Shape;
+use larmorx_fs_surf::shape::{Four, Shape};
 
+use super::edges::Edges;
 use super::grid::Voxel;
 use super::moves::{self, Tries};
 use super::packs::Packs;
@@ -15,18 +17,20 @@ use super::pull::{Errors, Field, Other, Sources, Stand, Terms, errors, pull};
 use super::targets::Target;
 use super::text;
 
-/// The most steps at one scale, the first step's length, how often it is halved before the scale is done.
-const STEPS: i32 = 100;
+/// The first step's length, and how often it is halved before the scale is done.
 const FIRST: f64 = 0.5;
 const HALVINGS: i32 = 3;
 /// A step that brings the root mean square error down by less than this is followed by shorter ones.
 const GAIN: f64 = 0.05;
+/// The share by which a step towards places must bring them nearer.
+const PLACES: f64 = 1e-4;
 /// The same for the sum of the errors, percent.
 const TOLERANCE: f64 = 1e-4;
 
 /// The settings FreeSurfer prints which no option of this program changes, after the first line about the weights.
-fn settings(side: i32) -> String {
+fn settings(side: i32, hops: i32, steps: i32) -> String {
     let mut t = String::new();
+    let steps = steps.to_string();
     for (name, value) in [
         ("complete_dist_mat", "0"),
         ("rms", "0"),
@@ -41,26 +45,45 @@ fn settings(side: i32) -> String {
         ("momentum", "0.000000"),
         ("nbhd_size", "0"),
         ("max_nbrs", "0"),
-        ("niterations", "100"),
+        ("niterations", &steps),
         ("nsurfaces", "0"),
         ("SURFACES", "3"),
         ("flags", "0 (0)"),
         ("use curv", "0"),
         ("no sulc", "0"),
         ("no rigid align", "0"),
-        ("mris->nsize", "2"),
     ] {
         t += &format!("{name} {value}\n");
     }
-    t + &format!("mris->hemisphere {side}\nrandomSeed 0\n\n")
+    t + &format!("mris->nsize {hops}\nmris->hemisphere {side}\nrandomSeed 0\n\n")
 }
 
 /// The scale: its number, its smoothing, how often a pull is averaged.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Scale {
-    pub number: usize,
     pub sigma: f64,
     pub averages: i32,
+    /// The most steps.
+    pub steps: i32,
+    /// The first positioning of all, which tells its settings.
+    pub first: bool,
+    /// Whether steps towards the targets' places are made shorter when they stop helping.
+    pub shorten: bool,
+}
+
+/// The line of a step made shorter.
+fn tell_halving(p: &mut Process, (now, last): (&Errors, &Errors), times: i32, dt: f64, why: &str) {
+    p.put_out(
+        format!(
+            "rms = {}/{}, sse={}/{}, time step reduction {times} of {HALVINGS} to {}  {why}\n",
+            text("%5.4f", now.rms),
+            text("%5.4f", last.rms),
+            text("%2.1f", now.sum),
+            text("%2.1f", last.sum),
+            text("%2.3f", dt),
+        )
+        .as_bytes(),
+    );
 }
 
 /// The free vertices' normals and the surface's area where it is now: all that a step needs of FreeSurfer's metric properties.
@@ -82,7 +105,7 @@ fn measure(p: &mut Process, s: &mut Shape, skin: &mut Option<Patches>) -> Result
     s.measure(p)
 }
 
-/// Moves the surface at one scale; `count`: the steps made at the scales before, and with these.
+/// Moves the surface at one scale; `count`: the steps made at the scales before, and with these. Gives the vertices' places at the last pull.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn position<T: Voxel>(
     p: &mut Process,
@@ -92,11 +115,13 @@ pub(crate) fn position<T: Voxel>(
     targets: &[Target],
     scale: Scale,
     other: Option<&Other>,
+    edges: Option<&(Edges, f32)>,
     refused: &mut [bool],
+    made: &mut [Four],
     side: i32,
     count: &mut i32,
     skin: &mut Option<Patches>,
-) -> Result<(), Stop> {
+) -> Result<Vec<Four>, Stop> {
     let started = Instant::now();
     let host = larmorx_fs_core::system::host_name().unwrap_or_default();
     let weight = |name: &str, w: f32| {
@@ -106,29 +131,40 @@ pub(crate) fn position<T: Voxel>(
             format!(", l_{name}={}", text("%2.3f", w.into()))
         }
     };
-    p.put_out(b"Entering MRISpositionSurface()\n  max_mm = 0.3\n  MAX_REDUCTIONS = 2, REDUCTION_PCT = 0.5\n  parms->check_tol = 0, niterations = 100\n");
+    let (shorten, steps) = (i32::from(scale.shorten), scale.steps);
+    p.put_out(format!("Entering MRISpositionSurface()\n  max_mm = 0.3\n  MAX_REDUCTIONS = 2, REDUCTION_PCT = 0.5\n  parms->check_tol = {shorten}, niterations = {steps}\n").as_bytes());
     p.put_out(
         format!(
-            "tol={}, sigma={}, host={}, nav={}, nbrs=2{}{}{}{}{}{}\nmom=0.00, dt=0.50\n",
+            "tol={}, sigma={}, host={}, nav={}, nbrs={}{}{}{}{}{}{}{}{}\nmom=0.00, dt=0.50\n",
             text("%2.1e", TOLERANCE),
             text("%2.1f", scale.sigma),
             String::from_utf8_lossy(&host[..host.len().min(5)]),
             scale.averages,
+            s.hops,
             weight("repulse", terms.repulsion),
             weight("surf_repulse", terms.other_repulsion),
+            weight("spring", terms.spring),
             weight("tspring", terms.tangential_spring),
             weight("nspring", terms.normal_spring),
             weight("intensity", terms.intensity),
+            weight("location", terms.location),
             weight("curv", terms.curvature),
         )
         .as_bytes(),
     );
-    if scale.number == 0 {
-        p.put_out(settings(side).as_bytes());
+    if scale.first {
+        p.put_out(settings(side, s.hops, scale.steps).as_bytes());
     }
     s.measure(p)?;
     let first_area = s.totals.area;
     let packs = Packs::new(s);
+    let rings = skin
+        .as_ref()
+        .filter(|_| scale.averages > 0)
+        .and_then(|skin| {
+            let order = skin.arrangement.order.clone();
+            Packs::first_rings(s, &order).map(|packs| (order, packs))
+        });
     let mut stand = Stand::default();
     let mut last = errors(s, &packs, field, terms, targets, first_area, &mut stand);
     let numbers = |e: &Errors| {
@@ -141,8 +177,8 @@ pub(crate) fn position<T: Voxel>(
     p.put_out(format!("000: dt: 0.0000, sse={sse}, rms={rms}\n").as_bytes());
     let mut dt = FIRST;
     let mut halvings = 0;
-    let mut tries = Tries::default();
-    for _ in 0..STEPS {
+    let mut tries = Tries::new(field.across, p.mode().reproduce());
+    for _ in 0..scale.steps {
         *count += 1;
         // T:other
         let mut pulls = pull(
@@ -151,16 +187,27 @@ pub(crate) fn position<T: Voxel>(
             &Sources {
                 field,
                 packs: &packs,
+                rings: rings.as_ref(),
                 stand: &stand,
                 terms,
                 targets,
                 sigma: scale.sigma,
+                first_area,
                 other,
                 refused,
                 averages: scale.averages,
+                edges,
+                step: *count - 1,
             },
         )?;
         // T:pull
+        // (a vertex that has become still keeps the last step it made, and its box in the step's order with it: observed on surfaces
+        // whose vertices stand close together)
+        for (v, (d, made)) in pulls.iter_mut().zip(&*made).enumerate() {
+            if s.is_ripped(v) {
+                *d = *made;
+            }
+        }
         tries.begin(s);
         // T:begin
         let (now, used) = loop {
@@ -172,27 +219,37 @@ pub(crate) fn position<T: Voxel>(
             let now = errors(s, &packs, field, terms, targets, first_area, &mut stand);
             // T:errors
             let used = dt;
-            let by_rms = now.rms > last.rms - GAIN;
+            if terms.location != 0.0 {
+                // (a step towards places is never taken back)
+                p.put_out(
+                    format!(
+                        "#@% {:2} loc cost weight={}, cost = {}\n",
+                        *count - 1,
+                        text("%g", terms.location.into()),
+                        text("%14.12f", now.rms)
+                    )
+                    .as_bytes(),
+                );
+                if scale.shorten && (last.rms - now.rms) / last.rms < PLACES {
+                    dt *= 0.5;
+                    halvings += 1;
+                    tell_halving(p, (&now, &last), halvings, dt, "1 0 0");
+                }
+                break (now, used);
+            }
+            // (beside a second volume by its share, else by itself)
+            let by_share = scale.shorten && (last.rms - now.rms) / last.rms < PLACES;
+            let by_rms = !scale.shorten && now.rms > last.rms - GAIN;
             let by_sum = 100.0 * (last.sum - now.sum) / last.sum < TOLERANCE;
-            if !by_rms && !by_sum {
+            if !by_share && !by_rms && !by_sum {
                 break (now, used);
             }
             dt *= 0.5;
             halvings += 1;
-            p.put_out(
-                format!(
-                    "rms = {}/{}, sse={}/{}, time step reduction {halvings} of {HALVINGS} to {}  0 {} {}\n",
-                    text("%2.4f", now.rms),
-                    text("%2.4f", last.rms),
-                    text("%2.1f", now.sum),
-                    text("%2.1f", last.sum),
-                    text("%2.3f", dt),
-                    i32::from(by_sum),
-                    i32::from(by_rms),
-                )
-                .as_bytes(),
-            );
-            if now.rms <= last.rms {
+            let why = [by_share, by_sum, by_rms].map(i32::from);
+            let why = format!("{} {} {}", why[0], why[1], why[2]);
+            tell_halving(p, (&now, &last), halvings, dt, &why);
+            if now.rms.partial_cmp(&last.rms) != Some(std::cmp::Ordering::Greater) {
                 break (now, used);
             }
             p.put_out(b"   RMS increased, rejecting step\n");
@@ -202,9 +259,10 @@ pub(crate) fn position<T: Voxel>(
                 break (now, used);
             }
         };
+        made.copy_from_slice(&pulls);
         let (sse, rms) = numbers(&now);
-        // (no share of an error that is none, or no number: observed on a surface whose vertices all stay)
-        let gain = if last.rms > 0.0 {
+        // (no share of an error that is no number: observed on a surface whose vertices all stay)
+        let gain = if !last.rms.is_nan() {
             let share = 100.0 * (last.rms - now.rms) / last.rms;
             format!(" ({}%)", text("%2.3f", share))
         } else {
@@ -233,5 +291,27 @@ pub(crate) fn position<T: Voxel>(
         )
         .as_bytes(),
     );
-    Ok(())
+    if stand.beyond {
+        let how = if p.mode().reproduce() {
+            "nothing found around a vertex farther out than the table of the vertices reaches"
+        } else {
+            "every vertex's neighbours found"
+        };
+        p.note(&FS_910, how);
+    }
+    if tries.is_away() {
+        let how = if p.mode().reproduce() {
+            "the turns that FreeSurfer loses or gives twice"
+        } else {
+            "its turn before those of the vertices of no part"
+        };
+        p.note(&FS_1861, how);
+    }
+    if tries.is_blind() {
+        p.note(
+            &FS_1862,
+            "a face passed through another that lay where a rejected try had not put it: kept in both modes",
+        );
+    }
+    Ok(tries.into_start())
 }

@@ -82,6 +82,12 @@ fn surface_file(at: &[[f32; 3]], faces: &[[u32; 3]]) -> Vec<u8> {
     b.extend((faces.len() as i32).to_be_bytes());
     b.extend(at.iter().flatten().flat_map(|v| v.to_be_bytes()));
     b.extend(faces.iter().flatten().flat_map(|v| v.to_be_bytes()));
+    // the geometry of the volume it was made from
+    b.extend([2, 0, 20].into_iter().flat_map(i32::to_be_bytes));
+    b.extend(
+        format!("valid = 1\nfilename = brain.mgh\nvolume = {SIZE} {SIZE} {SIZE}\nvoxelsize = 1 1 1\nxras   = -1 0 0\nyras   = 0 0 -1\nzras   = 0 1 0\ncras   = 0 0 0\n")
+            .bytes(),
+    );
     b
 }
 
@@ -181,6 +187,16 @@ fn make(dir: &Path) {
         };
         (v + noise[at(p)]).clamp(0, 255)
     });
+    // (a T2's order of the tissues: fluid, gray matter, white matter)
+    let second = volume_file(1, |p| {
+        let v = match far(p) {
+            ..=11 => 125,
+            12..=14 => 190,
+            15..=17 => 330,
+            _ => 20,
+        };
+        v + 3 * noise[at(p)]
+    });
     let wm = volume_file(0, |p| if far(p) < 12 { 110 } else { 0 });
     let labels = volume_file(1, |p| {
         let [x, y, z] = p;
@@ -230,6 +246,7 @@ fn make(dir: &Path) {
     for (name, bytes) in [
         ("brain.mgh", brain),
         ("wm.mgh", wm),
+        ("t2.mgh", second),
         ("aseg.mgh", labels),
         ("lh.orig", surface_file(&rough, &faces)),
         ("lh.outer", surface_file(&outer, &faces)),
@@ -261,6 +278,13 @@ fn plain(text: &str, dir: &str) -> String {
             "#ET#",
             "vno start",
         ];
+        // (the minutes of a second volume's search)
+        let timed = ["Creating ", "t = ", "   vno = ", "CPTL: "];
+        if timed.iter().any(|m| line.starts_with(m)) {
+            told += line.split([',', '=']).next().unwrap_or_default();
+            told.push('\n');
+            continue;
+        }
         told += &marks
             .iter()
             .find(|m| line.contains(**m))
@@ -306,7 +330,11 @@ fn run(dir: &Path, words: &str, mode: UpstreamDefects) -> (i32, String, Option<V
     let status = larmorx_fs_surfaces::run(
         "mris_place_surface",
         &args,
-        Environment::from_pairs([("OMP_NUM_THREADS", "1"), ("USER", "someone")]),
+        Environment::from_pairs([
+            ("OMP_NUM_THREADS", "1"),
+            ("USER", "someone"),
+            ("SUBJECTS_DIR", "none"),
+        ]),
         mode,
         Box::new(o.clone()),
         Box::new(e.clone()),
@@ -405,7 +433,43 @@ fn same(a: &(i32, String, Option<Vec<u8>>), b: &(i32, String, Option<Vec<u8>>), 
 fn threads_and_widths() {
     let dir = tempfile::tempdir().expect("a folder");
     make(dir.path());
-    for (name, words, _) in cases() {
+    // (a volume of whole numbers of 4 bytes is no kind that a second contrast may have: as short ones)
+    let t2 = dir.path().join("t2.mgh");
+    let whole = std::fs::read(&t2).expect("the volume");
+    let mut short = whole[..284].to_vec();
+    short[20..24].copy_from_slice(&4i32.to_be_bytes());
+    short.extend(whole[284..].chunks(4).flat_map(|v| [v[2], v[3]]));
+    std::fs::write(&t2, short).expect("the volume");
+    let more = [
+        (
+            "forces",
+            format!("{WHITE} --hinge 50 --spring_nzr 20 --n_averages 1"),
+        ),
+        (
+            "first fall",
+            format!("{WHITE} --first-peak-d1 --first-peak-d2 --stopmask @wm.mgh"),
+        ),
+        (
+            "regions",
+            format!(
+                "{WHITE} --aparc @lh.regions.annot --rip-bg --rip-lesion --restore-255 --smooth-after-rip --nsmooth 2"
+            ),
+        ),
+        ("second volume", format!("{PIAL} --mmvol @t2.mgh T2")),
+        (
+            "another contrast",
+            format!("{PIAL} --mmvol @brain.mgh FLAIR"),
+        ),
+        (
+            "fit",
+            "--fit @lh.orig @brain.mgh @lh.outer 0.3 100 50 1 1 @lh.out".to_owned(),
+        ),
+    ];
+    let all = cases()
+        .into_iter()
+        .map(|(name, words, _)| (name, words))
+        .chain(more);
+    for (name, words) in all {
         let one = run(dir.path(), &words, Fix);
         assert_eq!(one.0, 0, "{name}: {}", one.1);
         // (a map's option takes everything after it for its own)

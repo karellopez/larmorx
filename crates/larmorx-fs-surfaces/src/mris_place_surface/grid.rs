@@ -226,6 +226,13 @@ impl<T: Voxel> Grid<T> {
         })
     }
 
+    /// Whether a point lies between the centres of the volume's first and last voxels (where a segmentation is asked: observed at both
+    /// ends).
+    #[inline(always)]
+    pub fn spans(&self, q: [f64; 3]) -> bool {
+        (0..3).all(|k| q[k] >= 0.0 && q[k] <= self.size[k] as f64 - 1.0)
+    }
+
     /// The voxel nearest to a point that need not lie in the volume.
     #[inline(always)]
     pub fn nearest(&self, q: [f64; 3]) -> T {
@@ -451,12 +458,17 @@ pub(crate) struct Way([[f32; 4]; 3]);
 impl Way {
     /// For a surface made from a volume of geometry `surface`, and the volume `m`.
     pub fn new(p: &mut Process, surface: &VolGeom, m: &Mri) -> Result<Way, Stop> {
+        Way::to(p, surface, &m.geom)
+    }
+
+    /// For a volume of geometry `volume`.
+    pub fn to(p: &mut Process, surface: &VolGeom, volume: &VolGeom) -> Result<Way, Stop> {
         let to_scanner = if surface.valid != 0 {
             p.vg_tkreg_to_ras(surface)?
         } else {
-            p.vg_tkreg_to_ras(&m.geom)?
+            p.vg_tkreg_to_ras(volume)?
         };
-        let to_voxels = p.extract_r_to_i(&m.geom)?;
+        let to_voxels = p.extract_r_to_i(volume)?;
         let mut whole = Matrix::zeros(4, 4, larmorx_fs_core::maths::matrix::MATRIX_REAL);
         p.matrix_multiply(to_voxels.as_ref(), to_scanner.as_ref(), Some(&mut whole))?;
         Ok(Way(std::array::from_fn(|r| {

@@ -127,9 +127,7 @@ pub fn signed_distances(
                 *v = fill;
             }
         });
-        if limits.approximate > limits.exact
-            && !passes(&shape, limits, &mut values, &mut state)
-        {
+        if limits.approximate > limits.exact && !passes(&shape, limits, &mut values, &mut state) {
             ways(&shape, limits, &list, &mut values, &mut state);
         }
         if let Some(normals) = &asked.normals {
@@ -657,7 +655,7 @@ fn passes(shape: &Shape, limits: &Limits, values: &mut [f32], state: &mut [u8]) 
         let (a, b) = (k, (k + 1) % 3);
         dot(shape.steps[a], shape.steps[b]).abs() <= 1e-6 * shape.lengths[a] * shape.lengths[b]
     });
-        let widest = values
+    let widest = values
         .par_iter()
         .zip(&*state)
         .map(|(v, &s)| if s == EXACT { v.abs() } else { 0.0 })
@@ -696,7 +694,11 @@ fn passes(shape: &Shape, limits: &Limits, values: &mut [f32], state: &mut [u8]) 
             let rows: Vec<(usize, usize)> = (0..nz)
                 .filter_map(|k| {
                     let j = wave.checked_sub(apart * k).filter(|&j| j < ny)?;
-                    Some(if back { (ny - 1 - j, nz - 1 - k) } else { (j, k) })
+                    Some(if back {
+                        (ny - 1 - j, nz - 1 - k)
+                    } else {
+                        (j, k)
+                    })
                 })
                 .collect();
             let all = &found;
@@ -737,15 +739,20 @@ fn passes(shape: &Shape, limits: &Limits, values: &mut [f32], state: &mut [u8]) 
     // an outside that touches an inside: what comes first decides
     let mixed = (0..found.len()).into_par_iter().any(|i| {
         there(i)
-            && [1, nx, nx * ny].iter().zip([i % nx + 1 < nx, i / nx % ny + 1 < ny, i / (nx * ny) + 1 < nz]).any(
-                |(step, holds)| {
+            && [1, nx, nx * ny]
+                .iter()
+                .zip([
+                    i % nx + 1 < nx,
+                    i / nx % ny + 1 < ny,
+                    i / (nx * ny) + 1 < nz,
+                ])
+                .any(|(step, holds)| {
                     let j = i + step;
                     holds
                         && there(j)
                         && (state[i] != EXACT || state[j] != EXACT)
                         && (found[i] < 0.0) != (found[j] < 0.0)
-                },
-            )
+                })
     });
     if mixed {
         return false;
@@ -789,7 +796,11 @@ impl Kernel for Row<'_> {
         let n = self.old.len();
         let mut new = self.old.to_vec();
         for &(row, by, step) in self.from {
-            let (to, from) = if by >= 0 { (by as usize, 0) } else { (0, -by as usize) };
+            let (to, from) = if by >= 0 {
+                (by as usize, 0)
+            } else {
+                (0, -by as usize)
+            };
             let count = n.saturating_sub(to + from);
             for (a, &b) in new[to..][..count].iter_mut().zip(&row[from..][..count]) {
                 *a = closer(*a, b, step);
@@ -937,7 +948,15 @@ mod tests {
             assert!(passes(&shape, &limits, &mut b, &mut t), "case {case}");
             for i in 0..a.len() {
                 let same = (a[i] - b[i]).abs() < 1e-4 && (s[i] >= EXACT) == (t[i] >= EXACT);
-                assert!(same, "case {case}, {:?}: {} {}, {} {}", shape.of(i), a[i], s[i], b[i], t[i]);
+                assert!(
+                    same,
+                    "case {case}, {:?}: {} {}, {} {}",
+                    shape.of(i),
+                    a[i],
+                    s[i],
+                    b[i],
+                    t[i]
+                );
             }
         }
     }

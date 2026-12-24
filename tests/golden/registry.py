@@ -1150,14 +1150,7 @@ def image_math_operations() -> list[str]:
 #: FreeSurfer's programs that have no clean room yet, whose functions are written from their
 #: descriptions (``validation/wrappers/``); their golden cases are in ``crates-freesurfer``. Since
 #: 2026-12-23 ``lx.workbench``'s functions whose commands of Connectome Workbench have no clean room yet.
-REPLICA_ONLY_FUNCTIONS: dict[str, str] = {
-    "lx.workbench.create_signed_distance_volume": "workbench wb_command -create-signed-distance-volume",
-    "lx.workbench.metric_dilate": "workbench wb_command -metric-dilate",
-    "lx.workbench.metric_fill_holes": "workbench wb_command -metric-fill-holes",
-    "lx.workbench.metric_remove_islands": "workbench wb_command -metric-remove-islands",
-    "lx.workbench.surface_apply_warpfield": "workbench wb_command -surface-apply-warpfield",
-    "lx.workbench.volume_to_surface_mapping": "workbench wb_command -volume-to-surface-mapping",
-} | {
+REPLICA_ONLY_FUNCTIONS: dict[str, str] = {} | {
     f"lx.freesurfer.{name}": f"freesurfer {tool}"
     for name, tool in (
         (n, sys.modules[getattr(_freesurfer_programs, n).__module__].PROGRAM.tool)
@@ -12863,6 +12856,93 @@ def _(ctx: Context) -> dict[str, Any]:
 def _(ctx: Context) -> dict[str, Any]:
     """The same with Workbench's half-line in such a triangle's place (WB-11)."""
     return _workbench_meshes(REPRODUCE)
+
+
+def _workbench_columns(mode: str) -> dict[str, Any]:
+    """Regions without holes and islands, and the three ways of the dilation."""
+    rng, wb = np.random.default_rng(35), lx.workbench
+    ball = _workbench_ball(8, rng, 0.25)
+    n = len(ball.coordinates)
+    how = {**_WORKBENCH_CLEAN, "upstream_defects": mode}
+    region = (rng.integers(0, 5, (n, 2)) > [1, 2]).astype(np.float32)
+    areas = rng.integers(1, 9, n).astype(np.float32) / 4
+    values = rng.integers(-900, 900, (n, 3)).astype(np.float32) / 8
+    values[rng.integers(0, 3, n) == 0] = 0
+    bad = rng.integers(0, 2, n).astype(np.float32)
+    out = {
+        "filled": wb.metric_fill_holes(ball, region, **how),
+        "alone": wb.metric_remove_islands(ball, region, corrected_areas=areas, **how),
+        "mean": wb.metric_dilate(values, ball, 30, corrected_areas=areas, **how),
+        "legacy": wb.metric_dilate(values, ball, 30, exponent=2, legacy_cutoff=True, **how),
+        "nearest": wb.metric_dilate(values, ball, 25, "nearest", bad_vertices=bad, **how),
+        "linear": wb.metric_dilate(values, ball, 40, "linear", data_roi=1 - bad, **how),
+    }
+    return {name: metric.data for name, metric in out.items()}
+
+
+@case("py.workbench.columns", covers=("lx.workbench.metric_dilate", "lx.workbench.metric_fill_holes", "lx.workbench.metric_remove_islands"))  # fmt: skip
+def _(ctx: Context) -> dict[str, Any]:
+    """The clean room of Workbench's commands on regions and on values without data."""
+    return _workbench_columns("fix")
+
+
+@case("py.workbench.columns.reproduce")
+def _(ctx: Context) -> dict[str, Any]:
+    """The same with Workbench's defects."""
+    return _workbench_columns(REPRODUCE)
+
+
+def _workbench_volumes(mode: str) -> dict[str, Any]:
+    """A surface moved by a field, volumes of signed distances, and a volume's values on a surface by each
+    method."""
+    rng, wb = np.random.default_rng(36), lx.workbench
+    ball = _workbench_ball(5, rng, 0.25)
+    n = len(ball.coordinates)
+    inner, middle, outer = (
+        wb.Surface(ball.coordinates * np.float32(r / 100), ball.triangles, "CortexLeft")
+        for r in (5.25, 6.5, 7.75)
+    )
+    affine = np.array([[-1.5, 0.125, 0, 11], [0.125, 1.5, 0.25, -12], [0, -0.25, 1.75, -11], [0, 0, 0, 1]])  # fmt: skip
+    how = {**_WORKBENCH_CLEAN, "upstream_defects": mode}
+    field = lx.Image(rng.integers(-64, 65, (16, 16, 14, 3)).astype(np.float32) / 32, affine)
+    volume = lx.Image(rng.integers(0, 4000, (16, 16, 14, 2)).astype(np.int16), affine)
+    region = lx.Image((rng.integers(0, 6, (16, 16, 14)) > 0).astype(np.uint8), affine)
+    out: dict[str, Any] = {"warped": wb.surface_apply_warpfield(middle, field, **how).coordinates}
+    for winding in ("EVEN_ODD", "NORMALS"):
+        d = wb.create_signed_distance_volume(middle, region, exact_limit=2, approx_limit=5, fill_value=-1, winding=winding, roi=True, **how)  # fmt: skip
+        assert d.roi is not None
+        out |= {f"{winding}.distance": d.distance.data, f"{winding}.roi": d.roi.data}
+    ribbon, thickness = functools.partial(wb.RibbonConstrained, inner, outer), np.full(n, 2.5)
+    methods = {
+        "trilinear": "trilinear",
+        "cubic": "cubic",
+        "enclosing": "enclosing",
+        "ribbon": ribbon(volume_roi=region, dilate_missing=4.0),
+        "thin": ribbon(volume_roi=region, weighted=True, thin_columns=True, gaussian=1.5),
+        "points": ribbon(voxel_subdiv=2, interpolate="trilinear"),
+        "myelin": wb.MyelinStyle(region, thickness, 1.5),
+    }
+    for name, method in methods.items():
+        some = {"bad_vertices": True, "voxel_weights": True} if name in ("ribbon", "thin") else {}
+        mapped = wb.volume_to_surface_mapping(volume, middle, method, **some, **how)
+        out[name] = np.nan_to_num(mapped.data, nan=1e9)
+        if some:
+            assert mapped.bad_vertices is not None and mapped.voxel_weights is not None
+            out[f"{name}.bad"] = mapped.bad_vertices.data
+            out[f"{name}.weights"] = np.concatenate([np.c_[w.indices, w.weights] for w in mapped.voxel_weights])  # fmt: skip
+    return out
+
+
+@case("py.workbench.volumes", covers=("lx.workbench.create_signed_distance_volume", "lx.workbench.surface_apply_warpfield", "lx.workbench.volume_to_surface_mapping"))  # fmt: skip
+def _(ctx: Context) -> dict[str, Any]:
+    """The clean room of Workbench's commands with volumes."""
+    return _workbench_volumes("fix")
+
+
+@case("py.workbench.volumes.reproduce")
+def _(ctx: Context) -> dict[str, Any]:
+    """The same with Workbench's defects."""
+    return _workbench_volumes(REPRODUCE)
 
 
 @case("cli.workbench.wb_command", covers=("cli:workbench wb_command",))

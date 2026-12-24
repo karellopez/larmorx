@@ -324,7 +324,7 @@ def split(t: Table, rng: np.random.Generator, take: int) -> dict[str, np.ndarray
 
 
 #: what the clean room's patches may be coarser by (their mesh is made even afterwards: the white surfaces decide)
-COARSER = {"inner": 0.95, "largest": 1.10}
+COARSER = {"inner": 0.90, "largest": 1.10}
 #: how much farther than FreeSurfer's own patches lie from each other: a guard only, the white surfaces decide
 FARTHER = 1.25
 
@@ -388,9 +388,12 @@ def limits(args: argparse.Namespace) -> int:
 
 
 def trial(args: argparse.Namespace) -> int:
-    got = json.loads(SPREAD_FILE.read_text())
-    lim = limits_of(Table(got), min(len([k for k in it["runs"]]) for it in got.values()), args.runs, np.random.default_rng(1))  # fmt: skip
     mine = json.loads(Path(args.file).read_text())
+    got = json.loads(SPREAD_FILE.read_text())
+    if len(mine) < len(got):  # a look on the way: the limits of the same hemispheres
+        print(f"NOT A TRIAL: {len(mine)} of {len(got)} hemispheres; the limits are made for these")
+        got = {k: v for k, v in got.items() if k in mine}
+    lim = limits_of(Table(got), min(len(it["runs"]) for it in got.values()), args.runs, np.random.default_rng(1))  # fmt: skip
     for key, it in mine.items():  # FreeSurfer's own runs and pairs beside the candidate's
         it["runs"] |= got[key]["runs"]
         it["pairs"] |= got[key]["pairs"]

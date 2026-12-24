@@ -64,7 +64,11 @@ def read_mgh(path: PathLike) -> Image:
         numbers = _UNKNOWN
     affine = np.eye(4)
     affine[:3, :3] = np.array(numbers[3:12]).reshape(3, 3).T * numbers[:3]
-    affine[:3, 3] = numbers[12:] - affine[:3, :3] @ (np.array(shape[:3]) / 2)
+    # (written out: a matrix product of numpy's may round otherwise on another processor)
+    x, y, z = (n / 2 for n in shape[:3])
+    affine[:3, 3] = [
+        c - (m[0] * x + m[1] * y + m[2] * z) for c, m in zip(numbers[12:], affine[:3], strict=True)
+    ]
     return Image(data[..., 0] if shape[3] == 1 else data, affine)
 
 

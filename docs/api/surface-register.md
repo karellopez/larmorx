@@ -117,6 +117,8 @@ belong.
   half its distortion.
 - `gentle`: about the distortion of MSM with fMRIPrep's settings.
 
+By the parcels drawn by hand *moderate* is ahead by a hair (0.4 % of the cortex), by the signals of people who saw one film
+*gentle* is; both are ahead of MSM by both ([the record](../validation/surface-register.md)).
 Less distortion keeps each person's cortex closer to its own size; more of it lays folds on each other
 that need not be the same place in two people. [The bench](../../validation/investigations/surface-registration/README.md)
 shows what prices from 0.1 to 3 do.

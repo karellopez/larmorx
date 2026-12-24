@@ -29,7 +29,7 @@ title = "Surface registration (in MSM's place)"
 eco = "larmorx"
 use = ["larmorx surface register", "lx.surface.register"]
 how = "LARMORX's own"
-validation = "[measured beside FreeSurfer's registration and MSM](record:surface-register) on forty people never used to choose its prices; `experimental`"
+validation = "[measured beside FreeSurfer's registration and MSM](record:surface-register) on ninety people never used to choose its prices, fifty of them with parcels drawn by hand; `experimental`"
 
 [[tool]]
 id = "ants-apply-transforms"

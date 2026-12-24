@@ -667,12 +667,11 @@ fn usage(prog: &str) -> String {
         replica::LARMORX_FREESURFER.licence,
         many.join(", ")
     );
-    let replicas: String = few
     let programs_here: String = PROGRAMS
         .iter()
         .map(|(name, what)| format!("  {name:<8} {what}\n"))
         .collect();
-    let replicas: String = replica::REPLICAS
+    let replicas: String = few
         .iter()
         .map(|r| match r.package() {
             None => format!("  {} {}: built in ({})\n", r.family, r.tool, r.licence()),

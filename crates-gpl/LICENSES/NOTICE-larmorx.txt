@@ -1198,6 +1198,7 @@ comes from where: crates/larmorx-io/PROVENANCE.md):
 
   libtiff 4.0.3 (tiff.rs): Copyright (c) 1988-1997 Sam Leffler, Copyright (c) 1991-1997 Silicon
   Graphics, Inc., under the notice given above for libtiff (LICENSES/libtiff.txt).
+
 cJSON (inside dcm2niix v1.0.20241211: console/cJSON.cpp; how the numbers and texts of JNIfTI files are
 written by crates/larmorx-dcm2niix, since 2026-12-24) - MIT License
   Copyright (c) 2009-2017 Dave Gamble and cJSON contributors

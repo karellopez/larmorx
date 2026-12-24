@@ -1116,8 +1116,9 @@ fdlibm 5.3, as netlib distributes it (s_tanh.c, s_expm1.c: the double-precision 
   Translated into Rust in crates/larmorx-core/src/math/tanh_glibc.rs (the clean-room originals'
   reproduce mode), modified from the originals. The notice is in LICENSES/LicenseRef-fdlibm.txt.
 
-dcm2niix v1.0.20241211 (console/nii_dicom.cpp, nii_dicom.h, jpg_0XC3.cpp: the DICOM header reader and
-the voxels of one file, in crates/larmorx-dcm2niix, since 2026-12-23) - BSD-3-Clause
+dcm2niix v1.0.20241211 (console/nii_dicom.cpp, nii_dicom_batch.cpp, nii_ortho.cpp, jpg_0XC3.cpp,
+main_console.cpp and their headers: the whole program but Philips PAR and ECAT files, in
+crates/larmorx-dcm2niix, since 2026-12-23) - BSD-3-Clause
   Copyright (c) 2014-2021 Chris Rorden. All rights reserved.
   The Software has been developed for research purposes only and is not a clinical tool.
   Redistribution and use in source and binary forms, with or without modification, are permitted
@@ -1197,3 +1198,21 @@ comes from where: crates/larmorx-io/PROVENANCE.md):
 
   libtiff 4.0.3 (tiff.rs): Copyright (c) 1988-1997 Sam Leffler, Copyright (c) 1991-1997 Silicon
   Graphics, Inc., under the notice given above for libtiff (LICENSES/libtiff.txt).
+
+cJSON (inside dcm2niix v1.0.20241211: console/cJSON.cpp; how the numbers and texts of JNIfTI files are
+written by crates/larmorx-dcm2niix, since 2026-12-24) - MIT License
+  Copyright (c) 2009-2017 Dave Gamble and cJSON contributors
+  Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+  associated documentation files (the "Software"), to deal in the Software without restriction,
+  including without limitation the rights to use, copy, modify, merge, publish, distribute,
+  sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+  The above copyright notice and this permission notice shall be included in all copies or
+  substantial portions of the Software.
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT
+  NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+  NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+  DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT
+  OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+  Translated into Rust, modified from the original
+  (crates/larmorx-dcm2niix/src/series/files/jnifti.rs).

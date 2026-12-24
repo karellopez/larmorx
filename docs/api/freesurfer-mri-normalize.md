@@ -19,8 +19,7 @@ run it. Its replica belongs to a package of its own, `larmorx-freesurfer`, which
 With `upstream_defects="reproduce"` it gives FreeSurfer's exit status, output, messages and files on every case compared
 ([the record](../validation/freesurfer-normalize.md)). By default it differs only where a defect below is corrected.
 
-**Not yet:** `-surface` and `-interior` (they need larmorx's surfaces): one line says so, exit status 1; with `-d`, some of
-the lines about the voxel within the passes.
+**Not yet:** `-surface` and `-interior` (they need larmorx's surfaces): one line says so, exit status 1.
 recon-all and fMRIPrep use none of them.
 
 **Speed.** recon-all's two calls take some 3 seconds each on one thread, FreeSurfer's a minute or more. The field of the
@@ -73,7 +72,7 @@ Volumes are files or images in memory. It returns the head as an `Image` of byte
 | `-renorm <v>`, with `-erode <n>` | | the field of the voxels that are 110 in another volume |
 | `-conform`, `-noconform` | | conform the input first |
 | `-seed <n>`, `-noskull`, `-T1`, `-T2`, `-PD`, `-nonmax_suppress`, `-min_dist`, `-mask_sigma`, `-mask_orig`, `-checknorm`, `-v` | | read; they change nothing without `-surface` |
-| `-d <c> <r> <s>` | | tells of a voxel; what FreeSurfer tells of it within the passes is not complete yet |
+| `-d <c> <r> <s>` | | tells of a voxel in every pass |
 | `--help`, `--usage`, `-u`, `-?`; `--version`, `--all-info` | | FreeSurfer's texts |
 | `LARMORX_UPSTREAM_DEFECTS`, `--upstream-defects` | `upstream_defects` | `fix` (default) or `reproduce` |
 | `LARMORX_IMPLEMENTATION`, `--implementation` | `implementation` | `auto` or `clean-room` |

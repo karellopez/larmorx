@@ -17,13 +17,17 @@ It has **a clean room** (`crates/larmorx-fs-volumes`, Apache-2.0) in `pip instal
 run it. Its replica belongs to a package of its own, `larmorx-freesurfer`, which is not released yet: until then
 `"replica"` raises `NotImplementedError` in Python and ends the command with exit status 127.
 
-With a segmentation and `upstream_defects="reproduce"` it gives FreeSurfer's exit status, output, messages and files on
-every case compared ([the record](../validation/freesurfer-fill.md)). By default it differs only where a defect below is
+With `upstream_defects="reproduce"` it gives FreeSurfer's exit status, output, messages and files on every case compared ([the record](../validation/freesurfer-fill.md)). By default it differs only where a defect below is
 corrected.
 
 **Not there yet** (a line says so, exit status 1): `-topofix`, and `-atlas`'s filling of the ventricles. **Without a
-segmentation** (no call of recon-all or fMRIPrep) about two seeded volumes in a hundred get another fill than FreeSurfer's,
-by some voxels: where the surface touches itself, the voxel that joins it is not always the one FreeSurfer chooses.
+segmentation** (no call of recon-all or fMRIPrep) one seeded volume in about two thousand is cut through the pons elsewhere
+than FreeSurfer cuts it; with one, a voxel of the corpus callosum that lies as far from both sides, but for the last bit, went
+to the other side once in two thousand volumes.
+
+**A `wm.mgz` that other software wrote** (nibabel, for example, after an edit by hand) no longer names the transform to
+Talairach space, as `aseg.presurf.mgz` does. FreeSurfer's program then ends with `free(): double free detected`, exit status
+134, in recon-all's own call. Here the fill goes on, and a notice names FS-60.
 
 **Speed.** recon-all's call takes some 2 seconds on one thread, FreeSurfer's 35 to 50. FreeSurfer makes the whole volume in
 Talairach space, two distances and a diagram over the whole head; here only what the steps ask for is made: the voxels between
@@ -89,5 +93,6 @@ left = filled.data == 255
 - **FS-1301**: `-lhonly` and `-rhonly` without a segmentation always crash. The other side is filled.
 - **FS-1302**: a fill from a seed outside the volume: another voxel's, or a crash. An error, exit status 1.
 - **FS-53**: a volume of several frames crashes it. The first frame.
+- **FS-60**: a segmentation that names a transform crashes it when the white matter names none. The fill goes on.
 - Kept: the pons searched again in the input's own space (FS-1294); surfaces that touch along the slices' direction are not
   looked for (FS-1297).

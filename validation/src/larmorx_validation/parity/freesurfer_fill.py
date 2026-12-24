@@ -212,18 +212,20 @@ def run_head(head: Path, checks: CheckList) -> None:
 
 
 def run_planes(count: int, seed: int, checks: CheckList) -> None:
-    """Seeded volumes filled without a segmentation: how many give FreeSurfer's fill. Some do not yet: the
-    voxels that join surfaces touching each other are not always the ones FreeSurfer chooses."""
+    """Seeded volumes filled without a segmentation."""
     rng = np.random.default_rng(seed)
     how: Counter[str] = Counter()
+    wrong: list[str] = []
     with folder(lambda where: None) as at:
         for _ in range(count):
             line = draw(rng, at.where).replace("-segmentation rseg.mgz ", "")
             at.freeze()
-            compare_lines(PROGRAM, [line], at, how, mask=mask, memory=MEMORY)
-    detail = ", ".join(f"{k or 'another fill'} {v}" for k, v in sorted(how.items()))
-    checks(f"{count} seeded volumes without a segmentation", True, metric="lines", value=count - how[""],
-           threshold="reported", detail=detail)  # fmt: skip
+            wrong += compare_lines(PROGRAM, [line], at, how, mask=mask, memory=MEMORY)
+    checks(f"{count} seeded volumes without a segmentation", not wrong, metric="count", value=len(wrong),
+           threshold=0, detail="; ".join(wrong[:5])[:2000])  # fmt: skip
+    detail = ", ".join(f"{k} {v}" for k, v in sorted(how.items()) if k)
+    checks("how they compare", True, metric="lines", value=how["the same"], threshold="reported",
+           detail=detail)  # fmt: skip
 
 
 LINES_OF = Lines(PROGRAM, fill, LINES, RANDOM, draw, {"mask": mask, "memory": MEMORY})
@@ -276,7 +278,7 @@ def suite() -> Suite:
         ],
         cases=cases,
         run_case=run_case,
-        notes="The clean room was written from `specs/mri_fill.md` and runs of FreeSurfer's program. Not there yet: `-topofix`, and `-atlas`'s filling of the ventricles (FreeSurfer's own needs a morph of a format it no longer writes). Without a segmentation (no call of recon-all or fMRIPrep) the fill of about two seeded volumes in a hundred differs by some voxels: `random-planes` counts them.",
+        notes="The clean room was written from `specs/mri_fill.md` and runs of FreeSurfer's program. Not there yet: `-topofix`, and `-atlas`'s filling of the ventricles (FreeSurfer's own needs a morph of a format it no longer writes). Without a segmentation (no call of recon-all or fMRIPrep) one volume in about two thousand is cut elsewhere through the pons.",
         highlights=lambda results: [
             f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines (every option, kind of volume, segmentation, transform and seed, and the failures), seeded volumes with seeded options: exit status, both streams and every file written.",
             "Recon-all's call on 12 recordings, against what the recordings kept: every byte of the volumes, in both modes, on one thread and on four, and the log.",

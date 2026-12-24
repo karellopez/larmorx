@@ -18,9 +18,7 @@ run it. Its replica belongs to a package of its own, `larmorx-freesurfer`, which
 With `upstream_defects="reproduce"` it gives FreeSurfer's exit status, output, messages and files on every case compared
 ([the record](../validation/freesurfer-binarize.md)). By default it differs only where a defect below is corrected.
 
-**Not there yet** (a line says so, exit status 1): `--dilate-vertex` and `--dilate-vertex-sum`, `--surf-smooth`, and `--surf`
-where the mask touches itself by an edge or a corner alone (FreeSurfer moves the surface's vertices there):
-`--fix-vol-topo` first, most of the time, gives a mask that does not. `--fix-vol-topo` counts the surface's parts 64 voxels at
+Every option is there. `--fix-vol-topo` counts the surface's parts 64 voxels at
 a time where FreeSurfer makes a surface at each of its steps. **Speed.** recon-all's call takes some fifteen times less of the processor's time
 than FreeSurfer's, reading and writing included. **Formats.** `.mgz`, `.mgh` and NIfTI files, ANALYZE pairs, COR folders, bshort and bfloat slices ([the
 comparison](../validation/freesurfer-formats.md)).
@@ -60,7 +58,7 @@ of bytes with `uint8=True`; with `replace` alone, of the image's type.
 | `--dilate`; `--erode-face`, `--erode-edge`, `--erode-corner`, `--erode2d`, `--erode-edges` | `dilate`; `erode`, `erode_neighbours` | the mask grown, shrunk |
 | `--remove-islands`, `--fill-holes` | `remove_islands`, `fill_holes` | the largest island only; its holes filled |
 | `--fix-vol-topo` | `fix_topology` | voxels added until the mask's surface is one sphere |
-| `--surf <s>`, `--reverse` | | the mask's surface, its faces turned over |
+| `--surf <s>`, `--surf-smooth <n>`, `--reverse` | | the mask's surface, its vertices averaged over their neighbours, its faces turned over |
 | `--bb`, `--crop` | `bounding_box` | cropped to the mask with a pad |
 | `--replace`, `--replaceonly`, `--no-transitive-replace`; `--replace-nn`, `--replaceonly-nn` | `replace` | labels replaced, one after the other or at once; by the nearest other label |
 | `--bincol`; `--uchar` | `uint8` | the columns' numbers in the mask; bytes |
@@ -68,6 +66,7 @@ of bytes with `uint8=True`; with `replace` alone, of the image's type.
 | `--count <file>`, `--no-count`, `--noverbose`, `--debug`, `--checkopts` | | the counts in a file; less or more said |
 | `--threads`, `--nthreads` | `n_threads` | threads; without it `OMP_NUM_THREADS`, else 1 |
 | `--ohe`, `--crop-around-ras` | | labels as frames of 0 and 1; a box around a point: programs of their own |
+| `--dilate-vertex`, `--dilate-vertex-sum` | | the disk around a vertex of a surface, so many edges wide or with so much area (or of another measure): programs of their own |
 | `--help`; `--version`, `--all-info` | | FreeSurfer's texts |
 | `LARMORX_UPSTREAM_DEFECTS`, `--upstream-defects` | `upstream_defects` | `fix` (default) or `reproduce` |
 | `LARMORX_IMPLEMENTATION`, `--implementation` | `implementation` | `auto` or `clean-room` |
@@ -83,6 +82,8 @@ of bytes with `uint8=True`; with `replace` alone, of the image's type.
   contents. An error, exit status 1.
 - **FS-1023**: more than 1,000 labels write over other settings. All are kept.
 - **FS-1024**: `--dilate-vertex` with too few values prints another option's usage. Its own.
+- **FS-982**, **FS-983**: `--dilate-vertex-sum` counts the vertices of all its passes, so that it gives up too early on a small
+  surface, and a sum of 0 or below crashes it. The last disk's vertices alone; an error, exit status 1.
 - **FS-1025**: a step that gives no volume (`--remove-islands` with `--binval 0`) crashes it. An error, exit status 1.
 - **FS-1021**: `--fix-vol-topo` crashes on a mask that is one sphere already. It stays as it is.
 - **FS-1022**: `--fix-vol-topo` can lose the mask's first voxel. It is kept as the others.

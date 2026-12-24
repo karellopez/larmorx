@@ -23,7 +23,7 @@
 //! (another extension's data read as the next extension's size and code), FS-641 (the extender
 //! read past the file's end: memory contents), FS-642 (the header's texts printed past the
 //! header), FS-643 (`glmin` not swapped in a big-endian header), FS-644 (the ico7 reshape of a
-//! volume without frames: a crash).
+//! volume without frames: a crash), FS-2124 (an sform whose voxel sizes are not `pixdim`'s).
 
 use std::io::Write;
 use std::path::Path;
@@ -31,6 +31,7 @@ use std::path::Path;
 use larmorx_core::cfmt;
 use larmorx_core::defects::{
     FS_453, FS_454, FS_455, FS_456, FS_457, FS_458, FS_459, FS_460, FS_641, FS_642, FS_643, FS_644,
+    FS_2124,
 };
 use larmorx_freesurfer_core::diag::DIAG_INFO;
 use larmorx_freesurfer_core::globals::Globals;
@@ -371,7 +372,8 @@ pub(crate) fn nifti_qform_to_mri(m: &mut Mri, h: &NiftiHdr) -> i32 {
 
 /// `niftiSformToMri(mri, hdr, nii_sform)`: the sform's rows as a 4 x 4 matrix (the last row 0),
 /// printed with `DIAG_INFO`, given to `MRIsetVox2RASFromMatrix`; copied into `nii_sform` with
-/// its last element 1.
+/// its last element 1. FreeSurfer keeps `pixdim`'s voxel sizes beside the matrix's directions, so a
+/// sheared or scaled sform puts the voxels elsewhere (FS-2124); NIfTI gives the sform alone the say.
 pub(crate) fn nifti_sform_to_mri(
     g: &mut Globals,
     out: &mut dyn Write,
@@ -393,6 +395,23 @@ pub(crate) fn nifti_sform_to_mri(
         let mut buf = Vec::new();
         matrix_print(g, Some(&mut buf), out, err, Some(&sform), 10);
         let _ = out.write_all(&buf);
+    }
+    // FS-2124: the voxel sizes the matrix has, where the header's own (pixdim) are others
+    let size = |c: i32| {
+        let [a, b, c] = [1, 2, 3].map(|r| f64::from(sform.relt(r, c)));
+        (a * a + b * b + c * c).sqrt()
+    };
+    let sizes = [1, 2, 3].map(size);
+    let told = [m.vg.xsize, m.vg.ysize, m.vg.zsize].map(f64::from);
+    let other = |(a, b): (f64, f64)| (a - b).abs() > 0.001;
+    if sizes.iter().all(|s| s.is_finite() && *s > 0.0) && sizes.into_iter().zip(told).any(other) {
+        g.notices.add(
+            &FS_2124,
+            "a NIfTI header whose sform has other voxel sizes than its pixdim",
+        );
+        if g.notices.fix() {
+            [m.vg.xsize, m.vg.ysize, m.vg.zsize] = sizes.map(|s| s as f32);
+        }
     }
     let e = vol_geom::set_vox2ras_from_matrix(g, out, err, &mut m.vg, &sform)?;
     if let Some(s) = nii_sform {

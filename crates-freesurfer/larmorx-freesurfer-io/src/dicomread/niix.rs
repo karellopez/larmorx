@@ -12,7 +12,7 @@
 //! header, its gradients in the voxels' axes and the scale factors MGH's scanners put in each
 //! file's comment. [`crate::mriio_series`] makes volumes of them.
 //!
-//! Defects (`docs/findings/freesurfer-dicom.md`): FS-2106 (a second series in one run), FS-2107
+//! Defects (`docs/findings/freesurfer-dicom-series.md`): FS-2106 (a second series in one run), FS-2107
 //! and FS-2123 (the scale factors), FS-2108 (options without a value), FS-2109 (options beside a single file),
 //! FS-2110 (nothing converted), FS-2111 (its information asked for), FS-2113 (the older loaders'
 //! options), FS-2114 (the list's name),

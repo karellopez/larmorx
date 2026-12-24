@@ -143,6 +143,8 @@ class Side:
     """One program's run: its status, its lines, its files."""
 
     def __init__(self, status: int | None, out: bytes, err: bytes, folder: Path) -> None:
+        # (the oracle's runner gives text: bytes that are none are replaced)
+        out, err = (b.decode("utf-8", "replace").encode() for b in (out, err))
         errors, sep, notes = err.partition(b"larmorx: upstream defect ")
         self.status = status
         self.noted = re.findall(rb"(?:FS|DCM)-\d+(?= \()", sep + notes)

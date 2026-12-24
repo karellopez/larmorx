@@ -8,7 +8,7 @@
 //! that `m=n` keeps apart): a program that reads "the" volume gets the last one; `mri_convert`
 //! alone takes them all ([`crate::mriio::mri_read_several`]).
 //!
-//! Defects (`docs/findings/freesurfer-dicom.md`): FS-2105 (the last of several images), FS-2116 (an
+//! Defects (`docs/findings/freesurfer-dicom-series.md`): FS-2105 (the last of several images), FS-2116 (an
 //! image FreeSurfer cannot hold among several), FS-2118 (an inversion time of -1), FS-2119 (the
 //! axes of Philips' gradients), FS-2120 (`--no-rescale-dicom`), FS-2121 (`--bvec-scanner`).
 

@@ -323,7 +323,9 @@ def case(call: str, file: Path, args: argparse.Namespace) -> tuple[str, list[str
         if crash:
             known = (MEMORY | CONTENTS).intersection(ours.noted)
             return ("crash_known" if known else "crash_not_here"), other, ours.noted
-        if CONTENTS.intersection(ours.noted):
+        freed = ours.status == 139 and "FS-2103" in ours.noted
+        if CONTENTS.intersection(ours.noted) or freed:
+            # (mri_convert writes an image it has freed: by luck another volume that lies there now)
             return "never_set", other, ours.noted
         again = official(words, at / "c", 165)
         steady = theirs.differs(again)

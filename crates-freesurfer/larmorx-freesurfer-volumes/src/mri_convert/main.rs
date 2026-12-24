@@ -623,8 +623,6 @@ pub(super) fn process(
         no_scale_flag,
         as_read,
     } = input;
-    let voxels = |m: &Mri| m.chunk.as_ref().map(|c| c.as_ptr());
-    let memory = voxels(&mri);
     let in_name = o.in_name.clone();
     let out_name = o.out_name.clone();
     let in_like_name = o.in_like_name.clone().unwrap_or_default();
@@ -1965,7 +1963,8 @@ pub(super) fn process(
                         MGZ_INTENT_UNKNOWN,
                     )?
                 } else {
-                    let kept = voxels(&mri) == memory;
+                    // (a volume made since has no ending: the image itself was freed)
+                    let kept = mri.len_fname_post_fixes != 0;
                     let last = kept.then_some(&mut mri);
                     super::several::write_as_read(g, r, &out_name, earlier, last)?
                 };

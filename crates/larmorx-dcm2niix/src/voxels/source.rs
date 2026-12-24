@@ -627,7 +627,8 @@ impl Load<'_> {
             ]);
             return None;
         };
-        let Ok(p) = jpeg2000::decode(stream) else {
+        // (A codestream without its end was cut.)
+        let Some(p) = jpeg2000::decode(stream).ok().filter(|p| p.ended) else {
             self.log.error(text![
                 "OpenJPEG j2k_to_image failed to decode ",
                 self.name,

@@ -151,9 +151,9 @@ def damage(at: Path, r: random.Random) -> None:
     for path in at.glob("*.dcm"):
         data = bytearray(path.read_bytes())
         for _ in range(r.choice([0, 1, 1, 4])):
-            data[r.randrange(700, len(data))] = r.randrange(256)
+            data[r.randrange(min(700, len(data) - 1), len(data))] = r.randrange(256)
         if r.random() < 0.2:
-            data = data[: r.randrange(800, len(data))]
+            data = data[: r.randrange(700, len(data) + 1)]
         path.write_bytes(bytes(data))
 
 

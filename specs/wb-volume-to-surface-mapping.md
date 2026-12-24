@@ -158,7 +158,8 @@ point of a voxel that stands on a face of the polyhedron may fall either way (wi
 and, seen from above, in its outline, both within half a last place of single precision, 2^-24 times the numbers that
 the point's coordinates are added up from: so also a point above or below a face that is vertical, or that has no
 area, but for rounding, as those of `-thin-columns` often are where vertices stand at whole numbers; and at a vertex of a
-mesh's border a point as exactly under an edge where its solid is open). A weight is then one of those that these
+mesh's border a point as exactly under an edge where its solid is open, or a voxel that the box of §4.2 reaches as
+exactly, since an open solid counts points below it). A weight is then one of those that these
 points can give, from none to all of them by halves, and the value one of the means that such weights give; a place
 exactly at the end of the volume (0.01 voxels beyond the outermost centre) has a value or 0; for `-myelin-style` a
 voxel exactly at one of the two limits; after `-dilate-missing` those of `-metric-dilate`. At most 1 vertex, and 1

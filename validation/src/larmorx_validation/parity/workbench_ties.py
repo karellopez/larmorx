@@ -774,8 +774,11 @@ class Ribbon:
         places = np.concatenate([[self.inner[v], self.outer[v]], self.inner[around], self.outer[around]]).astype(float)  # fmt: skip
         back = np.linalg.inv(self.form)
         index = places @ back[:3, :3].T + back[:3, 3]
-        low = np.maximum(np.ceil(index.min(0) - 0.5 - 1e-4), 0).astype(int)
-        high = np.minimum(np.floor(index.max(0) + 0.5 + 1e-4), np.array(self.values.shape[:3]) - 1).astype(int)  # fmt: skip
+        # (whether a voxel that the box just reaches is in it, single precision decides; it shows where the solid is open)
+        eps = 8 * UNIT * (np.abs(places) @ np.abs(back[:3, :3]).T + np.abs(back[:3, 3])).max(0)
+        first, last = index.min(0) - 0.5, index.max(0) + 0.5
+        low = np.maximum(np.ceil(first - eps), 0).astype(int)
+        high = np.minimum(np.floor(last + eps), np.array(self.values.shape[:3]) - 1).astype(int)
         voxels = np.stack(np.meshgrid(*[np.arange(a, b + 1) for a, b in zip(low, high, strict=True)], indexing="ij"), -1).reshape(-1, 3)  # fmt: skip
         if self.roi is not None and len(voxels):
             voxels = voxels[self.roi[tuple(voxels.T)] > 0]
@@ -809,7 +812,9 @@ class Ribbon:
         for one, other in _alone([*caps, *(t for cuts in sides for t in cuts[0])]):
             on |= _over(points, one, other, sizes)
         inside = np.where(on, 0, np.where(between, 0.5, count)).reshape(len(voxels), -1).sum(1)
-        return Column(voxels, inside, on.reshape(len(voxels), -1).sum(1))
+        on_face = on.reshape(len(voxels), -1).sum(1)
+        certain = ((voxels >= first + eps) & (voxels <= last - eps)).all(1)
+        return Column(voxels, np.where(certain, inside, 0), np.where(certain, on_face, on_face + np.ceil(inside)))  # fmt: skip
 
     def share(self, v: int, voxels: np.ndarray) -> np.ndarray:
         """What multiplies the voxels' weights: the region's values, a bell around the surface."""
@@ -1024,7 +1029,11 @@ def mapped(line: Line) -> Choices:
     back = np.linalg.inv(form)
     if "-myelin-style" in line.options:
         region, thick, sigma = line.options["-myelin-style"]
-        voxels = np.argwhere(line.volume(region).values()[:, :, :, 0, 0] > 0)
+        # (the voxels' places are the region's, whose header may be a thousandth off the volume's)
+        ribbon_roi = line.volume(region)
+        form = ribbon_roi.matrix()
+        back = np.linalg.inv(form)
+        voxels = np.argwhere(ribbon_roi.values()[:, :, :, 0, 0] > 0)
         centres = voxels @ form[:3, :3].T + form[:3, 3]
         thickness = line.gifti(thick).columns()[:, 0].astype(float)
         t = corners(points, triangles)

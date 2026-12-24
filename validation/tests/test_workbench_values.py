@@ -391,6 +391,21 @@ def test_a_point_under_an_edge():
     assert over([65, 0, 5]) and not over([65, 0, 5.1])
 
 
+def test_a_voxel_that_the_box_just_reaches(tmp_path):
+    # one triangle: around its corners the solid is open, and points below it count; the box ends them. Its lowest index
+    # is a voxel's border: that voxel may count or not, one a little farther away does not
+    x, y, z = np.eye(3) * 6
+    for off, reached in ((0.0, True), (1e-6, True), (1e-2, False)):
+        inner = np.array([x + y, x * 2 + y, x + y * 2]) + z / 6 * (2 * 2.5 + off)
+        write(tmp_path, {"v.nii": volume(np.ones((8, 8, 8)), form=FORM), "i.gii": surface(inner, np.array([[0, 1, 2]])), "o.gii": surface(inner + z / 2 + x / 4, np.array([[0, 1, 2]]))})  # fmt: skip
+        line = workbench_ties.Line.of(["-volume-to-surface-mapping", "v.nii", "i.gii", "out.gii", "-ribbon-constrained", "i.gii", "o.gii"], tmp_path)  # fmt: skip
+        column = workbench_ties.Ribbon(line).column(0)
+        lowest = column.voxels[:, 2] == 2
+        assert lowest.any() == reached and not column.inside[lowest].any()
+        assert column.on_face[lowest].any() == reached
+        assert column.inside[~lowest].any()
+
+
 def test_the_means_of_some_points():
     x, share = np.array([1.0, 2, 10]), np.ones(3)
 

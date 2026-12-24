@@ -634,7 +634,8 @@ pub(crate) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> 
                         b"flair" => 2,
                         _ => return Err(refuse(p, "mmvol must be either t2 or flair weighted")),
                     };
-                    p.put_out(&[format!("{kind} ").as_bytes(), &v[0], b" ", &v[1], b"\n"].concat());
+                    let shown = ["T1", "T2", "FLAIR"][kind];
+                    p.put_out(&[format!("{kind} {shown} ").as_bytes(), &v[1], b"\n"].concat());
                     let read = p.mri_read_whole(&v[1])?;
                     if read.is_none() && !p.mode().reproduce() {
                         p.note(&FS_1877, "refused");

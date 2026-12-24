@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import difflib
+import json
 import re
 import shlex
 import shutil
@@ -47,12 +48,34 @@ CALLS = {
     "spring": ("white", "--spring 0.3 --n_averages 2"),
     "both": ("pial.T1", "--mmvol t2.mgz T2 --mm_min_inside 90 --mm_max_inside 220 --mm_min_outside 100 --mm_max_outside 180 --intensity 0.1"),
     "midline": ("pial.T1", "--rip-midline --n_averages 4"),
+    "points": ("white", "--tps 0.5 points.json 3 1 1 60 1 0.3 --tps-targetpointset ../surf/x.json --tps-vertexpointset ../surf/x.v.json --tps-mask ../surf/x.mgz --tps-vector ../surf/x.trk --tps-patch ../surf/x.patch"),
+    "refine": ("pial.T1", "--mm-refine 2 T1 brain.finalsurfs.mgz T2 t2.mgz"),
+    "shrink": ("white", "--shrink 0.7"),
+    "cover": ("pial.T1", "--cover-seg aseg.presurf.mgz"),
+    "darkest": ("white", "--cbv-zero --n_averages 2"),
+    "weights": ("pial.T1", "--mm-weights --n_averages 2"),
+    "subject": ("", "--s {subject} {h} orig x --white --nsmooth 5 --adgws-out ../surf/x.dat"),
     "turned": ("white", "--neg-sign --no-intensity-proc --n_averages 1"),
 }  # fmt: skip
 
 
 #: What the program prints that is the run's own: its hour, memory and threads.
 OWN = (r"VMPeak = \d+", r"VmPeak +\d+", r"finished in \S+ min", r"took \S+ minutes", r"#ET# mris_place_surface +\S+", r"vno start=\d+, stop=\d+", r"thread:\d+", r"\bt ?= ?[-+.e\d]+")  # fmt: skip
+
+
+def points(surface: Path, out: Path) -> None:
+    """Places 1 to 2.5 mm outside a surface around three spots, in scanner coordinates."""
+    at, _, meta = nf.read_geometry(surface, read_metadata=True)
+    rng = np.random.default_rng(3)
+    near = [np.argsort(((at - at[v]) ** 2).sum(1))[:400] for v in rng.choice(len(at), 3)]
+    middle = at.mean(0)
+    places = []
+    for spot in near:
+        for v in rng.choice(spot, 40, replace=False):
+            way = (at[v] - middle) / np.linalg.norm(at[v] - middle)
+            places.append(at[v] + way * rng.uniform(1.0, 2.5) + meta["cras"])
+    listed = [{"coordinates": dict(zip("xyz", map(float, q), strict=True))} for q in places]
+    out.write_text(json.dumps({"points": listed, "vox2ras": "scanner_ras"}))
 
 
 def policy(threads: int) -> oracle_cache.Policy:
@@ -90,6 +113,7 @@ def subject(args: argparse.Namespace, name: str, call: str) -> Path:
         image = nib.MGHImage(np.asarray(data).astype(kind), brain.affine, brain.header)
         image.set_data_dtype(kind)
         nib.save(image, sub / "mri" / f"{file}.mgz")
+    points(sub / "surf" / f"{h}.white.preaparc", sub / "mri" / "points.json")
     return sub
 
 
@@ -97,7 +121,7 @@ def run(name: str, args: argparse.Namespace) -> bool:
     call, more = CALLS[name]
     argv = list(pl.recording(args.head, args.hemi, call)[0]) if call else ["--threads", "1"]
     argv[argv.index("--threads") + 1] = str(args.threads)
-    argv += more.replace("{h}", args.hemi).split()
+    argv += more.replace("{h}", args.hemi).replace("{subject}", pl.HEADS[args.head]).split()
     fs = subject(args, f"{name}-fs", call)
     given = [p for p in sorted(fs.rglob("*")) if p.is_file()]
     env = {**official_env(args.threads, fs.parent), "SUBJECTS_DIR": str(fs.parent)}

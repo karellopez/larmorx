@@ -154,6 +154,8 @@ pub(crate) struct Drawn {
     pub vertex: u32,
     pub to: [f64; 3],
     count: u32,
+    /// How far it was when it was given the place, mm.
+    far: f64,
 }
 
 /// The points of a placement.
@@ -319,6 +321,9 @@ impl Points {
                 !(long < least)
             });
         }
+        for d in &mut list {
+            d.far = way(&s.at[d.vertex as usize], &d.to).1;
+        }
         if self.told {
             p.put_out(
                 format!(
@@ -396,8 +401,7 @@ impl Points {
         if let Some(name) = &files.vertices {
             let one = |d: &Drawn| {
                 let at = &s.at[d.vertex as usize];
-                let long = way(at, &d.to).1;
-                ([at[0], at[1], at[2]].map(f64::from), long, d.count)
+                ([at[0], at[1], at[2]].map(f64::from), d.far, d.count)
             };
             save(name, &set(&one).json());
         }
@@ -462,7 +466,9 @@ impl Points {
                 for k in 0..3 {
                     let a = f64::from(from[k]);
                     let x = a + f64::from(i) * (d.to[k] - a) / f64::from(PLACES - 1);
-                    let q = (x + f64::from(centre[k]) + 0.5) * f64::from(sizes[k]);
+                    // (the places as voxels' numbers although they are millimetres: FreeSurfer's, to the last digit)
+                    let q = f64::from((x + f64::from(centre[k])) as f32) + 0.5;
+                    let q = q * f64::from(sizes[k]);
                     b.extend_from_slice(&(q as f32).to_le_bytes());
                 }
                 b.extend_from_slice(&0f32.to_le_bytes());
@@ -512,6 +518,7 @@ fn add(list: &mut Vec<Drawn>, place: &mut [u32], v: u32, to: [f64; 3]) {
                 vertex: v,
                 to,
                 count: 1,
+                far: 0.0,
             });
         }
         i => {
@@ -625,6 +632,7 @@ fn fill_holes(s: &Shape, list: &mut Vec<Drawn>, place: &[u32]) {
                 vertex: v as u32,
                 to,
                 count: 1,
+                far: 0.0,
             });
         }
     }

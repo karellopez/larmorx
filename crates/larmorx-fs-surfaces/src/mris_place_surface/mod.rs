@@ -408,10 +408,12 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     }
     if let (Some(given), Some(brain)) = (&o.refine, &refined) {
         let labels = labels.as_ref();
+        let second = o.second.as_ref().map(|(_, c)| *c as i32);
         run.refine = Some(Refine::new(
             p,
             given,
             o.least_gray,
+            second,
             brain,
             labels,
             &surface,

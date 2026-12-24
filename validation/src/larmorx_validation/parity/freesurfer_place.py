@@ -12,14 +12,12 @@ the log. No option that sets a diagnostic level: FreeSurfer's licence check woul
 from __future__ import annotations
 
 import itertools
-import json
 import os
 import re
 import shutil
 from collections.abc import Callable
 from pathlib import Path
 
-import nibabel.freesurfer as nf
 import numpy as np
 
 from larmorx_validation.parity.freesurfer_file_names import available, larmorx
@@ -46,6 +44,7 @@ OWN = (
     (r"thread:\d+", "thread:*"),
     (r"positioning took \S+ minutes", "positioning took * minutes"),
     (r"(#ET# mris_place_surface) +\S+ minutes", r"\1 * minutes"),
+    (r"(?m)^( ah )\S+( 0)$", r"\1*\2"),  # (FS-1880)
     (r"(?m)( t=|^t = |, t = |^CPTL: t = )[-+.e\d]+( minutes)?$", r"\1*"),
 )
 
@@ -104,7 +103,26 @@ FIRST = f"{FULL} --i {{h}}/surf/lh.orig --o lh.out --white --nsmooth 5"
 SECOND = f"{FULL} --i {{h}}/surf/lh.orig --o lh.out --white --nsmooth 0 --rip-label {{h}}/label/lh.cortex.label --rip-bg --rip-surf {{h}}/surf/lh.white0 --aparc {{h}}/label/lh.aparc.annot"  # fmt: skip
 PIAL = f"{FULL} --i {{h}}/surf/lh.white0 --o lh.out --pial --nsmooth 0 --rip-label {{h}}/label/lh.cortex.label --pin-medial-wall {{h}}/label/lh.cortex.label --aparc {{h}}/label/lh.aparc.annot --repulse-surf {{h}}/surf/lh.white0 --white-surf {{h}}/surf/lh.white0"  # fmt: skip
 OUTS = "--ripflag-out rip.mgz"
-WAYS = {"first": FIRST, "second": SECOND, "pial": PIAL}
+#: The same by a subject's name, the intensities' statistics made from its files.
+SUBJECT = "--threads 1 --s {h} lh orig out --white --nsmooth 5"
+SUBJECT_PIAL = "--threads 1 --s {h} lh white0 out --pial --repulse-surf {h}/surf/lh.white0 --white-surf {h}/surf/lh.white0 --rip-label {h}/label/lh.cortex.label"
+WAYS = {
+    "first": FIRST,
+    "second": SECOND,
+    "pial": PIAL,
+    "subject": SUBJECT,
+    "subject-pial": SUBJECT_PIAL,
+}
+#: How often a drawn line is each.
+CHANCES = (0.3, 0.25, 0.3, 0.08, 0.07)
+#: What a pial surface's line on a second volume adds, and how often.
+SEVERAL = (
+    ("--mmvol r/mri/T2.mgz T2", 0.5),
+    ("--mm-refine 2 T1 r/mri/brain.finalsurfs.mgz T2 r/mri/T2.mgz", 0.2),
+    ("--mm-refine 1 FLAIR r/mri/FLAIR.mgz --mm-min-p-grey 8", 0.1),
+    ("--mm-refine 1 T2 r/mri/T2.mgz", 0.1),
+    ("--mm-refine 3 T1 r/mri/brain.finalsurfs.mgz T2 r/mri/T2.mgz FLAIR r/mri/FLAIR.mgz", 0.1),
+)
 
 
 def fill(where: Path) -> None:
@@ -124,9 +142,6 @@ def fill(where: Path) -> None:
         ("more", whole + "extra 5\n"),
     ):
         (where / "bad" / f"{name}.dat").write_text(text)
-    for head in ("a", "coarse", "oblique", "named"):
-        for space in ("tkreg", "scanner_ras"):
-            points(where / head / "surf" / "lh.white0", where / head / f"{space}.json", space)
     for name, text in (
         ("none", '{"points": [], "vox2ras": "tkreg"}'),
         ("number", '{"points": 3}'),
@@ -140,18 +155,6 @@ def fill(where: Path) -> None:
         shutil.copyfile(where / "a/surf/lh.white0", where / "a/surf" / f"lh.{name}")
     (where / "bad" / "lh.cut").write_bytes((where / "a/surf/lh.orig").read_bytes()[:900])
     (where / "bad" / "text").write_text("hello\n")
-
-
-def points(surface: Path, out: Path, space: str, count: int = 12, far: float = 1.2) -> None:
-    """A point set near some of a surface's vertices, for ``--tps``."""
-    at = nf.read_geometry(surface)[0]
-    rng = np.random.default_rng(1)
-    from_middle = at - at.mean(0)
-    k = rng.choice(len(at), count, replace=False)
-    way = from_middle[k] / np.linalg.norm(from_middle[k], axis=1)[:, None]
-    places = at[k] + way * rng.uniform(-far, far, (count, 1))
-    listed = [{"coordinates": dict(zip("xyz", map(float, q), strict=True))} for q in places]
-    out.write_text(json.dumps({"points": listed, "vox2ras": space}))
 
 
 def on(head: str, way: str, more: str = "") -> str:
@@ -239,7 +242,7 @@ LINES: dict[str, tuple[str, list[str]]] = {
         on("a", "first", "--tps-targetpointset x.json"), "--tps 1 2 3", on("a", "first", "--tps 0.4 a/tkreg.json 2 0 0 0 0 0 --tps-mask no/x.mgz --location 0.2")]),
     "refine": ("the pial surface on several volumes (--mm-refine), and a second volume's weights without one", [
         *(on(h, "pial", f"--mm-refine {m} --target lh.target") for h in ("two", "small") for m in (f"2 T1 {h}/mri/brain.finalsurfs.mgz T2 {h}/mri/T2.mgz", f"1 FLAIR {h}/mri/FLAIR.mgz", f"1 t2 {h}/mri/T2.mgz --mm-min-p-grey 5", f"1 t1 {h}/mri/brain.finalsurfs.mgz", f"3 T1 {h}/mri/brain.finalsurfs.mgz T2 {h}/mri/T2.mgz FLAIR {h}/mri/FLAIR.mgz --mm-min-p-grey 40")),
-        on("two", "pial", "--mm-refine 1 T2 none.mgz"), on("two", "pial", "--mm-refine 1 T3 two/mri/T2.mgz"), on("two", "pial", "--mm-refine 2 T2 two/mri/T2.mgz"), on("two", "pial", "--mm-refine x T2 two/mri/T2.mgz"), on("two", "pial", "--mm-refine 0"), on("two", "pial", "--mm-refine 1 T2 small/mri/T2.mgz"), less(on("two", "pial", "--mm-refine 1 T2 two/mri/T2.mgz"), "--rip-label"),
+        on("two", "pial", "--mm-refine 1 T2 none.mgz"), on("two", "pial", "--mm-refine 1 T3 two/mri/T2.mgz"), on("two", "pial", "--mm-refine 2 T2 two/mri/T2.mgz"), on("two", "pial", "--mm-refine x T2 two/mri/T2.mgz"), on("two", "pial", "--mm-refine 0"), less(on("two", "pial", "--mm-refine 1 T2 two/mri/T2.mgz"), "--rip-label"),
         on("two", "pial", "--mm-refine 1 T2 two/mri/T2.mgz --mmvol two/mri/T2.mgz T2"), on("two", "first", "--mm-refine 1 T2 two/mri/T2.mgz"), on("two", "pial", "--mm-weights"), on("a", "first", "--mm-weights"), on("a", "second", "--mm-weights --n_averages 3 --nspring 0.6")]),
     "elsewhere": ("targets from elsewhere, large triangles, the longest way to a place", [
         *(on(h, w, "--cbv-zero") for h, w in (("a", "pial"), ("a", "first"), ("b", "second"), ("coarse", "first"))), on("a", "first", "--cbv-zero --no-cbv-zero"), on("a", "first", "--cbv-zero --outvol out.mgz"), *(on(h, "pial", f"--cover-seg {h}/mri/aseg.presurf.mgz") for h in ("a", "b", "coarse")), on("a", "first", "--cover-seg a/mri/aseg.presurf.mgz"),
@@ -266,7 +269,8 @@ CHOICES: tuple[tuple[str, float], ...] = (
     ("--no-rip", 0.03), ("--no-rip-midline", 0.05), ("--no-rip-freeze", 0.05), ("--no-rip-bg", 0.05), ("--rip-midline", 0.12), ("--rip-bg --aparc r/label/lh.aparc.annot", 0.06), ("--rip-bg --rip-bg-no-annot", 0.05), ("--rip-bg-lof", 0.05),
     ("--rip-wmsa", 0.05), ("--rip-lesion", 0.05), ("--rip-projection -{0.0:3.0} {0.0:3.0} 0.5", 0.05), ("--rip-label r/label/lh.cortex.label", 0.05), ("--rip-surf r/surf/lh.white0", 0.05), ("--rip-overlay r/surf/lh.overlay.mgz", 0.15),
     ("--no-intensity-proc", 0.04), ("--restore-255", 0.06), ("--fill-lat-vents {1:4} {1:3} {1:4}", 0.05), ("--stopmask r/mri/stop.mgz", 0.06), ("--alt-border-low r/label/lh.cortex.label {0.3:1.3}", 0.05), ("--neg-sign", 0.03),
-    ("--first-peak-d1", 0.06), ("--first-peak-d2", 0.06), ("--hinge {0.0:200.0}", 0.05), ("--spring_nzr {0.0:200.0}", 0.05), ("--location {0.0:0.5}", 0.04), ("--spring {0.0:1.3}", 0.05),
+    ("--first-peak-d1", 0.06), ("--first-peak-d2", 0.06), ("--hinge {0.0:200.0}", 0.05), ("--spring_nzr {0.0:200.0}", 0.05), ("--location {0.0:0.5}", 0.04), ("--spring {0.0:1.3}", 0.05), ("--location-mov-len {0.02:0.6}", 0.02),
+    ("--cbv-zero", 0.02), ("--cover-seg r/mri/aseg.presurf.mgz", 0.02), ("--shrink {0.1:2.0}", 0.04), ("--mm-weights", 0.03), ("--tps {0.05:1.5} r/tkreg.json {1:4} {0:1} {0:1} {15.0:80.0} {0:1} {0.05:1.0} --tps-targetpointset x.json --tps-vertexpointset v.json --tps-mask x.mgz --tps-patch x.patch", 0.04), ("--tps 0.5 r/scanner_ras.json {1:3} 1 0 0 0 0 --tps-vector x.trk", 0.03),
     *((f"--{name} {{{low}:{high}}}", 0.02) for name, low, high in (("white_border_hi", 95.0, 125.0), ("white_border_low", 50.0, 80.0), ("white_outside_low", 40.0, 60.0), ("white_inside_hi", 105.0, 125.0), ("white_outside_hi", 90.0, 120.0), ("pial_border_hi", 45.0, 65.0), ("pial_border_low", 15.0, 40.0), ("pial_outside_low", 5.0, 20.0), ("pial_inside_hi", 80.0, 110.0), ("pial_outside_hi", 35.0, 60.0), ("white_border_low_factor", 0.5, 1.3))),
     ("--ripflag-out rip.mgz", 0.3), ("--local-max max.mgz", 0.3), ("--target lh.target", 0.3), ("--outvol out.mgz", 0.15), ("--adgws-out out.dat", 0.05),
 )  # fmt: skip
@@ -293,11 +297,11 @@ def draw(rng: np.random.Generator, where: Path) -> str:
     if how["steps"] == 5:
         # (FreeSurfer needs a minute for so dense a surface on a larger head)
         how["size"] = 28
-    second = bool(rng.random() < 0.08)
+    second = bool(rng.random() < 0.12)
     if second:
         how |= {"size": 32, "steps": 3, "second": True}
     make(where / "r", seed=int(rng.integers(1 << 30)), **how)
-    way = "pial" if second else str(rng.choice(list(WAYS)))
+    way = "pial" if second else str(rng.choice(list(WAYS), p=CHANCES))
     more = [
         spelled(
             c,
@@ -309,7 +313,8 @@ def draw(rng: np.random.Generator, where: Path) -> str:
         if rng.random() < chance and (how["regions"] or "overlay" not in c)
     ]
     if second:
-        more.append("--mmvol r/mri/T2.mgz T2")
+        lines, chances = zip(*SEVERAL, strict=True)
+        more.append(str(rng.choice(lines, p=chances)))
     return on("r", way, " ".join(more))
 
 

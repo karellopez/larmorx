@@ -63,6 +63,8 @@ pub(crate) struct Refine {
     /// How unlikely cortex may be at a place, and at one its end is looked for from.
     least: [f64; 2],
     power: f64,
+    /// The number of the contrast `--mmvol` named beside this, which a line shows.
+    second: i32,
     /// The surface as it is written with the targets for places, and where to.
     surface: Surface,
     out: Vec<u8>,
@@ -104,6 +106,7 @@ impl Refine {
         p: &mut Process,
         given: &[Option<Mri>; 3],
         power: f64,
+        second: Option<i32>,
         brain: &Mri,
         labels: Option<&Mri>,
         surface: &Surface,
@@ -184,8 +187,10 @@ impl Refine {
             back: std::array::from_fn(|r| {
                 std::array::from_fn(|c| back.at(r as i32 + 1, c as i32 + 1))
             }),
-            least: [ten(p, power), ten(p, power / 3.0)],
+            // (the power's third in single precision: observed)
+            least: [ten(p, power), ten(p, (power as f32 / 3.0).into())],
             power,
+            second: second.unwrap_or(-1),
             surface: surface.clone(),
             out: [out, b".target"].concat(),
             failed: false,
@@ -208,10 +213,12 @@ impl Refine {
             .map(|v| format!("{}\n", v.kind))
             .collect();
         // (the number before a list, by which FreeSurfer's lists are as long as their size says: FS-1880)
-        let each = " hi \n ah 0 0\n".repeat(n);
+        let room = (4 * self.surface.mesh.vertices() as u32 + 23) & !15 | 1;
+        let each = format!(" hi \n ah {} 0\n", text("%g", f32::from_bits(room).into())).repeat(n);
         p.put_out(
             format!(
-                "Computing pial target locations using multimodal (-1)\nUseMMRefine, num vols{n}\n{which} 2 flair\n{kinds} getTarget \n number of steps {STEPS}\n step 0.4\n gradient sigma 0.3\n Min P Grey  {}\n min p {} {}\n ps size {ROOM} images size {n}\n holi \n{each}",
+                "Computing pial target locations using multimodal ({})\nUseMMRefine, num vols{n}\n{which} 2 flair\n{kinds} getTarget \n number of steps {STEPS}\n step 0.4\n gradient sigma 0.3\n Min P Grey  {}\n min p {} {}\n ps size {ROOM} images size {n}\n holi \n{each}",
+                self.second,
                 text("%g", self.power),
                 text("%g", self.least[0]),
                 text("%g", self.least[1]),

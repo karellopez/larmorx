@@ -36,18 +36,17 @@ def draw(d: gen.Draw) -> dict:
         "oblique": d.chance("oblique", 0.25),
         "crush": d.chance("crush", 0.3),
         "regions": d.chance("regions", 0.3),
-        "second": d.chance("second", 0.08),
+        "second": d.chance("second", 0.12),
         "seed": d.seed(),
     }
-    way = d.choice("way", ("first", "second", "pial"))
     if head["second"]:
         head |= {"size": 32, "steps": 3}
-        way = "pial"
     if head["steps"] == 5:
         # (FreeSurfer needs a minute for so dense a surface on a larger head)
         head["size"] = 28
     from larmorx_validation.parity import freesurfer_place as suite
 
+    way = "pial" if head["second"] else d.choice("way", tuple(suite.WAYS), suite.CHANCES)
     groups = []
     for choice, chance in suite.CHOICES:
         name = choice.split(" {")[0]
@@ -62,7 +61,8 @@ def draw(d: gen.Draw) -> dict:
         words = suite.spelled(choice, number).split()
         groups.append(group(words[0], *words))
     if head["second"]:
-        groups.append(group("--mmvol", "--mmvol", "r/mri/T2.mgz", "T2"))
+        words = d.choice("volumes", *zip(*suite.SEVERAL, strict=True)).split()
+        groups.append(group(words[0], *words))
     options = [way, *(g["args"][0] for g in groups)]
     return {"groups": groups, "inputs": {}, "options": options, "extra": {"head": head, "way": way}}
 

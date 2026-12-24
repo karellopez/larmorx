@@ -38,6 +38,7 @@ use std::io::Write;
 
 use larmorx_core::defects::{FS_1203, FS_1204, FS_1211, FS_1212, FS_1213, FS_1214, FS_1215};
 use larmorx_freesurfer_core::cstd::{atof, atoi, fmt_f};
+use larmorx_freesurfer_core::cstdout;
 use larmorx_freesurfer_core::diag::{DIAG_VERBOSE, DIAG_WRITE, diag_init};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::help_xml::output_help_xml;
@@ -61,7 +62,6 @@ use larmorx_freesurfer_volume::mriset::mri_voxels_in_label;
 use larmorx_freesurfer_volume::xform::mri_linear_transform_interp;
 
 use super::aseg::{FORNIX, find_cc_with_aseg, print_matrix, radians, write_volume};
-use crate::mri_mask::main::Cout;
 
 /// The program's name as `argv[0]` gives it (`seg2cc` runs it by name).
 pub const NAME: &str = "mri_cc";
@@ -134,7 +134,7 @@ impl Default for Options {
 /// The program's streams, environment and working directory. Standard output is kept until the
 /// end (FreeSurfer's buffer: a crash in `reproduce` loses what it would).
 pub struct Run<'a, 'b> {
-    pub out: &'a mut Cout,
+    pub out: &'a mut dyn Write,
     pub err: &'a mut dyn Write,
     pub env: &'b Environment,
     pub dir: Option<&'b std::path::Path>,
@@ -146,12 +146,14 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
     let mut g = Globals::of(settings);
     g.threads = larmorx_freesurfer_core::romp::run_threads(settings.threads);
     g.stderr.read_write = system::stderr_read_write();
-    let mut cout = Cout::new(&g);
+    let streams = cstdout::streams(&g, out);
     let status = {
         let mut terr = log::TrackedErr::new(&g, &mut *err);
+        let mut cerr = streams.err(&mut terr);
+        let mut cout = streams.out();
         let mut r = Run {
             out: &mut cout,
-            err: &mut terr,
+            err: &mut cerr,
             env: &settings.env,
             dir: settings.dir.as_deref(),
         };
@@ -160,13 +162,7 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
             Err(f) => f.status(),
         }
     };
-    let keep = if matches!(i32::from(status), SEGFAULT | ABORT) && g.notices.reproduce() {
-        cout.kept_by_crash()
-    } else {
-        cout.buf.len()
-    };
-    let _ = out.write_all(&cout.buf[..keep]);
-    let _ = out.flush();
+    streams.finish(matches!(i32::from(status), SEGFAULT | ABORT) && g.notices.reproduce());
     g.notices.print(err);
     status
 }

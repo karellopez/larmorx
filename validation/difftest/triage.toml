@@ -121,7 +121,7 @@ implementation = "port"
 signature = ["values (bit-identical)"]
 status = "register"
 defect = "ITK-95"
-explanation = "ITK's moving-histogram morphology on an image whose first axis has one voxel: GO, GC, GD or GE with a radius of 0 leaves voxels at ±FLT_MAX, and with a larger radius (a 4D image, GD radius 3) gives values from outside the structuring element (99 where the ball's maximum is 97, `ants-image-math:20261025:1541`); larmorx gives the true result in both modes (rule A); the reproduce switch is a follow-up"
+explanation = "(since 2026-12-23 also NeighborhoodStats, on the same histogram, and an axis of two voxels: GO radius 0 on 14x2x25, GD radius 2 on 7x17x2x6) ITK's moving-histogram morphology on an image whose first axis has one voxel: GO, GC, GD or GE with a radius of 0 leaves voxels at ±FLT_MAX, and with a larger radius (a 4D image, GD radius 3) gives values from outside the structuring element (99 where the ball's maximum is 97, `ants-image-math:20261025:1541`); larmorx gives the true result in both modes (rule A); the reproduce switch is a follow-up"
 
 [[difference]]
 tool = "afni-tshift"
@@ -181,7 +181,7 @@ tool = "ants-image-math"
 implementation = "port"
 signature = ["header (every field)"]
 status = "fixed"
-explanation = "ImageFileWriter writes the physical point of the first voxel (origin + Σ M·0), which turns an origin component of −0.0 into +0.0; larmorx wrote the origin as stored, so a RAS x of exactly 0 got the other sign (`larmorx-io`, `itk/write.rs`)"
+explanation = "ImageFileWriter writes the physical point of the first voxel (origin + Σ M·0), which turns an origin component of −0.0 into +0.0; larmorx wrote the origin as stored, so a RAS x of exactly 0 got the other sign (`larmorx-io`, `itk/write.rs`); and (2026-12-23, `ants-image-math:20261223:5612`) the unused direction elements of a 1D image are +0 in ITK's header, -0 in larmorx's (the parity cases `extract-slice/row-reversed`, `row-reversed-x`)"
 link = "validation/investigations/difftest/signed_zero_origin.py"
 
 [[difference]]
@@ -320,7 +320,7 @@ implementation = "port"
 signature = ["both succeed"]
 status = "register"
 defect = "ANTS-163"
-explanation = "Normalize or TruncateImageIntensity with a mask of another size (a 3D mask for a 4D image): ANTs reads the mask outside its buffer and exits 0; larmorx refuses in both modes, now naming ANTS-163 (class (a))"
+explanation = "Normalize or TruncateImageIntensity with a mask of another size (a 3D mask for a 4D image): ANTs reads the mask outside its buffer and exits 0; larmorx refuses in both modes, now naming ANTS-163 (class (a)). Since 2026-12-23 the same signature also for: NeighborhoodStats on an axis of one voxel (ITK-95: ITK's moving histogram crashes at radius 0, larmorx gives the true statistic); MajorityVoting, + and the like with a smaller second image (ANTS-07: ANTs reads outside it and may crash)"
 
 [[difference]]
 tool = "ants-denoise"

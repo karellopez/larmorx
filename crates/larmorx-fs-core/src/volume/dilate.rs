@@ -107,7 +107,7 @@ impl Process {
                 }
             }
             if lo[0] != usize::MAX {
-                let mut out = vec![0u8; v.len()];
+                let mut out = larmorx_core::pages::zeros::<u8>(v.len());
                 box_extreme_into(v, n, true, &mut out, 1);
                 let to = frame_mut(dst, 0);
                 let range = |k: usize| lo[k].saturating_sub(1)..(hi[k] + 2).min(n[k]);
@@ -122,7 +122,7 @@ impl Process {
             }
         }
         // the source's bytes of frame 0, row by row (each row read as bytes at its own place)
-        let mut b = vec![0u8; wu * hu * du];
+        let mut b = larmorx_core::pages::zeros::<u8>(wu * hu * du);
         for z in 0..d {
             for y in 0..h {
                 for x in 0..w {

@@ -1,0 +1,250 @@
+{
+ "tool": "mris_place_surface",
+ "upstream": "FreeSurfer 8.2.0",
+ "status": "experimental",
+ "queue": "3.5-07 to 3.5-11 (mris_place_surface: complete)",
+ "commit": "a10d6df98050",
+ "date": "2026-12-23",
+ "platform": "Linux x86_64",
+ "compared": 638,
+ "pass": 638,
+ "summary": {
+  "pass": 638,
+  "fail": 0
+ },
+ "recorded_calls": [
+  {
+   "passed": true,
+   "differ": [],
+   "placement": {
+    "calls": 72,
+    "same": 72
+   },
+   "map": {
+    "calls": 120,
+    "same": 120
+   },
+   "mode": "reproduce",
+   "threads": 1
+  },
+  {
+   "passed": true,
+   "differ": [],
+   "placement": {
+    "calls": 72,
+    "same": 72
+   },
+   "map": {
+    "calls": 120,
+    "same": 120
+   },
+   "mode": "fix",
+   "threads": 4
+  }
+ ],
+ "synthetic": {
+  "golden": {
+   "same": 76,
+   "differ": [],
+   "passed": true
+  },
+  "placed": {
+   "same": 79,
+   "differ": [],
+   "passed": true
+  },
+  "unit": {
+   "same": 36,
+   "differ": [],
+   "passed": true
+  },
+  "step": {
+   "same": 20,
+   "differ": [],
+   "passed": true
+  },
+  "defects": {
+   "same": 35,
+   "differ": [],
+   "passed": true
+  }
+ },
+ "other_options_on_a_head": [
+  {
+   "call": "hinge",
+   "options": "--hinge 5",
+   "same": true,
+   "freesurfer": "927c5a2d369fddb2",
+   "larmorx": [
+    "927c5a2d369fddb2",
+    "fe3792947ba75bda"
+   ],
+   "official_s": 439.2,
+   "port_s": 17.5,
+   "load": 27
+  },
+  {
+   "call": "nzr",
+   "options": "--spring_nzr 1",
+   "same": true,
+   "freesurfer": "8fd1268d343859c0",
+   "larmorx": [
+    "8fd1268d343859c0",
+    "adefe6a305867256"
+   ],
+   "official_s": 329.8,
+   "port_s": 14.2,
+   "load": 29
+  },
+  {
+   "call": "rh46",
+   "options": "--tps 1 real.json 3 1 1 60 1 1",
+   "same": true,
+   "freesurfer": "59e729791aab63b2",
+   "larmorx": [
+    "95cf808519bbab96",
+    "59e729791aab63b2"
+   ],
+   "official_s": 287.9,
+   "port_s": 20.1,
+   "load": 32
+  },
+  {
+   "call": "hingepial",
+   "options": "--hinge 2 --spring_nzr .5",
+   "same": true,
+   "freesurfer": "3bd141cfc0529127",
+   "larmorx": [
+    "3bd141cfc0529127",
+    "6f45e6576a65c7a1"
+   ],
+   "official_s": 435.2,
+   "port_s": 22.8,
+   "load": 30
+  },
+  {
+   "call": "t2pial",
+   "options": "--i lh.pialT1in --mmvol T2syn.mgz T2",
+   "same": true,
+   "freesurfer": "5e793518f459e6ee",
+   "larmorx": [
+    "5e793518f459e6ee",
+    "1343e29f1dbc8d7a"
+   ],
+   "official_s": 2224.0,
+   "port_s": 34.0,
+   "load": 27
+  },
+  {
+   "call": "flairpial",
+   "options": "--i lh.pialT1in --mmvol FLsyn.mgz FLAIR",
+   "same": true,
+   "freesurfer": "1e7bb571e281c7f9",
+   "larmorx": [
+    "1e7bb571e281c7f9",
+    "fe18597356e084af"
+   ],
+   "official_s": 2112.8,
+   "port_s": 28.0,
+   "load": 27
+  },
+  {
+   "call": "head-t2t1",
+   "options": "--i lh.pialT1in --mm-refine 2 t2 T2syn.mgz t1 brain.finalsurfs.mgz --seg aparc+aseg.mgz",
+   "same": true,
+   "freesurfer": "f117d4ada9a24ac1",
+   "larmorx": [
+    "efed5e62941f8338",
+    "f117d4ada9a24ac1"
+   ],
+   "official_s": 236.2,
+   "port_s": 17.2,
+   "load": 25
+  },
+  {
+   "call": "head-flair",
+   "options": "--i lh.pialT1in --mm-refine 1 flair FLsyn.mgz --mm-min-p-grey 6",
+   "same": true,
+   "freesurfer": "483ae6a7f131f686",
+   "larmorx": [
+    "5e945cde8fc85ebb",
+    "483ae6a7f131f686"
+   ],
+   "official_s": 216.0,
+   "port_s": 18.7,
+   "load": 26
+  }
+ ],
+ "golden_sums": {
+  "OFFICIAL": "22ceba9a60781fdf7ca286591c82ed33155653e0a262f2b3774b0daf95388617",
+  "UNIT": "8be4de925cff4e5a1a708a8388b01d7f0145a557a5450eff23f024f31957dcbc",
+  "FIX": "a4685f2a2f1b8b55cc4a0fe8a30ef05d1743fe193d43ed1aee23eedfda1c757e",
+  "UNIT_FIX": "da2453c93ad6de0f403c512aaa82bc1d7556104addc5e6dc39627e63276d20cf",
+  "PLACED": "1dbb4fb85abc8f603b8e18746116fe91f3adf45196de7ae4bf176321bd19df3c",
+  "STEP": "49d56b724ea6f405983e44d8b295e853fec02d700ca13898ad3f355ae16dd0ba",
+  "FEW": "9b7fcba61de921f305b5ed2a50e3709a29245e023a17d645d1280c9d69b4d439",
+  "PLACED_FIX": "7331921e75b92100ca9ec8b9dac0ccc7f5293692f44c00c9ba9a06517753ac69",
+  "STEP_FIX": "bd1b780a9ce0a9b1265fc9445d7aaaa05db6fde60df6c472ddae5af3e4528708",
+  "STEP_SEEING": "2734b4bdf3d19583cf277b02dd6895f916cd753dc1fedc3ab058c55a4648242c"
+ },
+ "memory": [
+  {
+   "case": "ds000005-lh-pial",
+   "mode": "reproduce",
+   "larmorx_mib": 666.6,
+   "freesurfer_mib": 821.4
+  },
+  {
+   "case": "ds000005-lh-pial",
+   "mode": "fix",
+   "larmorx_mib": 669.4,
+   "freesurfer_mib": 821.4
+  }
+ ],
+ "speed": [
+  {
+   "step": 46,
+   "call": "white.preaparc",
+   "threads": 1,
+   "official_s": 340.1,
+   "port_s": 41.7
+  },
+  {
+   "step": 46,
+   "call": "white.preaparc",
+   "threads": 4,
+   "official_s": 207.5,
+   "port_s": 15.7
+  },
+  {
+   "step": 46,
+   "call": "white.preaparc",
+   "threads": 8,
+   "official_s": 203.9,
+   "port_s": 9.7
+  },
+  {
+   "step": 71,
+   "call": "pial",
+   "threads": 1,
+   "official_s": 251.6,
+   "port_s": 42.6
+  },
+  {
+   "step": 71,
+   "call": "pial",
+   "threads": 4,
+   "official_s": 165.3,
+   "port_s": 19.3
+  },
+  {
+   "step": 71,
+   "call": "pial",
+   "threads": 8,
+   "official_s": 144.5,
+   "port_s": 12.6
+  }
+ ],
+ "speed_same_surfaces": true,
+ "speed_measured": "1 round, the machine's load 30 to 64: first estimates"
+}

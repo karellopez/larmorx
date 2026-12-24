@@ -5,8 +5,6 @@
 //! extremes, its four surface integrals, its histogram; `mris_curvature_stats.cpp` 108-150,
 //! 752-1495, 1590-1760, 1955-2432).
 
-use std::io::Write;
-
 use larmorx_core::cfmt;
 use larmorx_core::defects::{FS_1624, FS_1628, FS_1629, FS_1631, FS_1634};
 use larmorx_core::math::{self, Libm};

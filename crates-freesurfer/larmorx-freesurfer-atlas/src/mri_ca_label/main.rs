@@ -34,6 +34,7 @@ use std::path::Path;
 use larmorx_core::defects::{FS_271, FS_1425, FS_1434, FS_1803};
 use larmorx_freesurfer_core::affine::float_to_int;
 use larmorx_freesurfer_core::cstd::{atof, atoi};
+use larmorx_freesurfer_core::cstdout;
 use larmorx_freesurfer_core::diag::{DIAG_VERBOSE, DIAG_WRITE, diag_init};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::help_xml::output_help_xml;
@@ -108,7 +109,6 @@ use larmorx_freesurfer_volume::ltaread::transform_file_name_type;
 use larmorx_freesurfer_volume::mrihisto::mri_histo_equalize;
 use larmorx_freesurfer_volume::mriset::mri_threshold_mask;
 use larmorx_freesurfer_volume::mrivoxel::mri_voxel_gradient_dir_2nd_derivative;
-use larmorx_freesurfer_volumes::mri_mask::main::Cout;
 
 use super::aqueduct::mri_aqueduct_seg;
 use super::bigvent::mri_expand_ventricles;
@@ -363,12 +363,14 @@ pub fn run_with(
 ) -> u8 {
     larmorx_freesurfer_gca::register_io();
     g.threads = larmorx_freesurfer_core::romp::run_threads(threads);
-    let mut cout = Cout::new(g);
+    let streams = cstdout::streams(g, out);
     let status = {
         let mut terr = log::TrackedErr::new(g, &mut *err);
+        let mut cerr = streams.err(&mut terr);
+        let mut cout = streams.out();
         let mut r = Run {
             out: &mut cout,
-            err: &mut terr,
+            err: &mut cerr,
             env,
             dir,
             threads,
@@ -378,13 +380,7 @@ pub fn run_with(
             Err(f) => f.status(),
         }
     };
-    let keep = if matches!(status, 134 | 136 | 139) && g.notices.reproduce() {
-        cout.kept_by_crash()
-    } else {
-        cout.buf.len()
-    };
-    let _ = out.write_all(&cout.buf[..keep]);
-    let _ = out.flush();
+    streams.finish(matches!(status, 134 | 136 | 139) && g.notices.reproduce());
     status
 }
 

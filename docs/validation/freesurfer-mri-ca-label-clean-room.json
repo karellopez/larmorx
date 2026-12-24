@@ -1,0 +1,1146 @@
+{
+ "environment": {
+  "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
+  "larmorx": "0.1.0rc1",
+  "larmorx_commit": "87ead399b9e0",
+  "larmorx_testdata_commit": "52e371aab0ac",
+  "logical_cpus": 32,
+  "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
+  "packages": {
+   "nibabel": "5.4.2",
+   "numpy": "2.3.5"
+  },
+  "platform": "Linux x86_64",
+  "python": "3.12.16"
+ },
+ "oracle_cache": {
+  "differences": 0,
+  "fresh": {
+   "ended by a signal, SIGSEGV (never stored)": 1
+  },
+  "location": "<workspace>/oracles/cache",
+  "mode": "use",
+  "ran": 1,
+  "saved_seconds": 1050.7,
+  "served": 67
+ },
+ "reference": "FreeSurfer 8.2.0's mri_ca_label, on the same input (oracle cache)",
+ "results": [
+  {
+   "case": "ds000005-sub-01-steps",
+   "category": "head",
+   "checks_passed": 6,
+   "checks_total": 6,
+   "failed_checks": [],
+   "measured": {
+    "the labels after each step (13 volumes): voxels that differ": 0.0
+   },
+   "reason": "",
+   "seconds": 26.114,
+   "status": "pass"
+  },
+  {
+   "case": "ds000005-sub-01-n1",
+   "category": "head",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "the labels": 0.0
+   },
+   "reason": "",
+   "seconds": 13.613,
+   "status": "pass"
+  },
+  {
+   "case": "ds000005-sub-01-n2",
+   "category": "head",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "the labels": 0.0
+   },
+   "reason": "",
+   "seconds": 12.656,
+   "status": "pass"
+  },
+  {
+   "case": "ds000005-sub-01-b1",
+   "category": "head",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "the labels": 0.0
+   },
+   "reason": "",
+   "seconds": 12.57,
+   "status": "pass"
+  },
+  {
+   "case": "ds000228-sub-pixar008-steps",
+   "category": "head",
+   "checks_passed": 6,
+   "checks_total": 6,
+   "failed_checks": [],
+   "measured": {
+    "the labels after each step (13 volumes): voxels that differ": 0.0
+   },
+   "reason": "",
+   "seconds": 34.053,
+   "status": "pass"
+  },
+  {
+   "case": "ds000228-sub-pixar008-n1",
+   "category": "head",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "the labels": 0.0
+   },
+   "reason": "",
+   "seconds": 21.54,
+   "status": "pass"
+  },
+  {
+   "case": "ds000228-sub-pixar008-n2",
+   "category": "head",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "the labels": 0.0
+   },
+   "reason": "",
+   "seconds": 21.888,
+   "status": "pass"
+  },
+  {
+   "case": "ds000228-sub-pixar008-b1",
+   "category": "head",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "the labels": 0.0
+   },
+   "reason": "",
+   "seconds": 23.234,
+   "status": "pass"
+  },
+  {
+   "case": "ds002422-sub-02-steps",
+   "category": "head",
+   "checks_passed": 6,
+   "checks_total": 6,
+   "failed_checks": [],
+   "measured": {
+    "the labels after each step (14 volumes): voxels that differ": 0.0
+   },
+   "reason": "",
+   "seconds": 39.481,
+   "status": "pass"
+  },
+  {
+   "case": "ds002422-sub-02-n1",
+   "category": "head",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "the labels": 0.0
+   },
+   "reason": "",
+   "seconds": 25.31,
+   "status": "pass"
+  },
+  {
+   "case": "ds002422-sub-02-n2",
+   "category": "head",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "the labels": 0.0
+   },
+   "reason": "",
+   "seconds": 25.72,
+   "status": "pass"
+  },
+  {
+   "case": "ds002422-sub-02-b1",
+   "category": "head",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "the labels": 0.0
+   },
+   "reason": "",
+   "seconds": 25.284,
+   "status": "pass"
+  },
+  {
+   "case": "ds004173-sub-603309-steps",
+   "category": "head",
+   "checks_passed": 6,
+   "checks_total": 6,
+   "failed_checks": [],
+   "measured": {
+    "the labels after each step (14 volumes): voxels that differ": 0.0
+   },
+   "reason": "",
+   "seconds": 31.098,
+   "status": "pass"
+  },
+  {
+   "case": "ds004173-sub-603309-n1",
+   "category": "head",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "the labels": 0.0
+   },
+   "reason": "",
+   "seconds": 16.363,
+   "status": "pass"
+  },
+  {
+   "case": "ds004173-sub-603309-n2",
+   "category": "head",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "the labels": 0.0
+   },
+   "reason": "",
+   "seconds": 15.796,
+   "status": "pass"
+  },
+  {
+   "case": "ds004173-sub-603309-b1",
+   "category": "head",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "the labels": 0.0
+   },
+   "reason": "",
+   "seconds": 15.821,
+   "status": "pass"
+  },
+  {
+   "case": "ds005003-sub-RS001-steps",
+   "category": "head",
+   "checks_passed": 6,
+   "checks_total": 6,
+   "failed_checks": [],
+   "measured": {
+    "the labels after each step (14 volumes): voxels that differ": 0.0
+   },
+   "reason": "",
+   "seconds": 31.96,
+   "status": "pass"
+  },
+  {
+   "case": "ds005003-sub-RS001-n1",
+   "category": "head",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "the labels": 0.0
+   },
+   "reason": "",
+   "seconds": 18.638,
+   "status": "pass"
+  },
+  {
+   "case": "ds005003-sub-RS001-n2",
+   "category": "head",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "the labels": 0.0
+   },
+   "reason": "",
+   "seconds": 18.241,
+   "status": "pass"
+  },
+  {
+   "case": "ds005003-sub-RS001-b1",
+   "category": "head",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "the labels": 0.0
+   },
+   "reason": "",
+   "seconds": 18.303,
+   "status": "pass"
+  },
+  {
+   "case": "ds005454-sub-16-steps",
+   "category": "head",
+   "checks_passed": 6,
+   "checks_total": 6,
+   "failed_checks": [],
+   "measured": {
+    "the labels after each step (13 volumes): voxels that differ": 0.0
+   },
+   "reason": "",
+   "seconds": 25.108,
+   "status": "pass"
+  },
+  {
+   "case": "ds005454-sub-16-n1",
+   "category": "head",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "the labels": 0.0
+   },
+   "reason": "",
+   "seconds": 12.961,
+   "status": "pass"
+  },
+  {
+   "case": "ds005454-sub-16-n2",
+   "category": "head",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "the labels": 0.0
+   },
+   "reason": "",
+   "seconds": 13.419,
+   "status": "pass"
+  },
+  {
+   "case": "ds005454-sub-16-b1",
+   "category": "head",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "measured": {
+    "the labels": 0.0
+   },
+   "reason": "",
+   "seconds": 13.099,
+   "status": "pass"
+  },
+  {
+   "case": "ds000005-sub-01-morphs",
+   "category": "morphs",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "measured": {
+    "the labels, their intensities and the output of 13 runs: runs that differ": 0.0
+   },
+   "reason": "",
+   "seconds": 176.966,
+   "status": "pass"
+  },
+  {
+   "case": "ds000228-sub-pixar008-morphs",
+   "category": "morphs",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "measured": {
+    "the labels, their intensities and the output of 13 runs: runs that differ": 0.0
+   },
+   "reason": "",
+   "seconds": 320.97,
+   "status": "pass"
+  },
+  {
+   "case": "ds002422-sub-02-morphs",
+   "category": "morphs",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "measured": {
+    "the labels, their intensities and the output of 13 runs: runs that differ": 0.0
+   },
+   "reason": "",
+   "seconds": 353.738,
+   "status": "pass"
+  },
+  {
+   "case": "ds004173-sub-603309-morphs",
+   "category": "morphs",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "measured": {
+    "the labels, their intensities and the output of 13 runs: runs that differ": 0.0
+   },
+   "reason": "",
+   "seconds": 234.191,
+   "status": "pass"
+  },
+  {
+   "case": "ds005003-sub-RS001-morphs",
+   "category": "morphs",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "measured": {
+    "the labels, their intensities and the output of 13 runs: runs that differ": 0.0
+   },
+   "reason": "",
+   "seconds": 317.1,
+   "status": "pass"
+  },
+  {
+   "case": "ds005454-sub-16-morphs",
+   "category": "morphs",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "measured": {
+    "the labels, their intensities and the output of 13 runs: runs that differ": 0.0
+   },
+   "reason": "",
+   "seconds": 224.863,
+   "status": "pass"
+  },
+  {
+   "case": "options-recon-all",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 4.956,
+   "status": "pass"
+  },
+  {
+   "case": "options-other-head",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.467,
+   "status": "pass"
+  },
+  {
+   "case": "options-plain",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.292,
+   "status": "pass"
+  },
+  {
+   "case": "options-short",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.495,
+   "status": "pass"
+  },
+  {
+   "case": "options-float",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.618,
+   "status": "pass"
+  },
+  {
+   "case": "options-past-the-faces",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 1.21,
+   "status": "pass"
+  },
+  {
+   "case": "options-steps",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.697,
+   "status": "pass"
+  },
+  {
+   "case": "options-nogibbs",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.317,
+   "status": "pass"
+  },
+  {
+   "case": "options-pregibbs",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.524,
+   "status": "pass"
+  },
+  {
+   "case": "options-lh",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.456,
+   "status": "pass"
+  },
+  {
+   "case": "options-rh",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.368,
+   "status": "pass"
+  },
+  {
+   "case": "options-nocerebellum",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.448,
+   "status": "pass"
+  },
+  {
+   "case": "options-nowmsa",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.512,
+   "status": "pass"
+  },
+  {
+   "case": "options-lh-atlas",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.457,
+   "status": "pass"
+  },
+  {
+   "case": "options-rh-atlas",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.47,
+   "status": "pass"
+  },
+  {
+   "case": "options-lh-steps",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.618,
+   "status": "pass"
+  },
+  {
+   "case": "options-rh-steps",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.701,
+   "status": "pass"
+  },
+  {
+   "case": "options-nocerebellum-atlas",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.284,
+   "status": "pass"
+  },
+  {
+   "case": "options-nowmsa-atlas",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.525,
+   "status": "pass"
+  },
+  {
+   "case": "options-topology",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.609,
+   "status": "pass"
+  },
+  {
+   "case": "options-prior",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.356,
+   "status": "pass"
+  },
+  {
+   "case": "options-window-5",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.345,
+   "status": "pass"
+  },
+  {
+   "case": "options-insert",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.676,
+   "status": "pass"
+  },
+  {
+   "case": "options-cerebellum-from",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.505,
+   "status": "pass"
+  },
+  {
+   "case": "options-putamen",
+   "category": "options",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "FS-332: the output keeps its colour table and command lines; FreeSurfer loses them with an error",
+   "seconds": 0.441,
+   "status": "expected-divergence"
+  },
+  {
+   "case": "options-putamen-3",
+   "category": "options",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "FS-332: the output keeps its colour table and command lines; FreeSurfer loses them with an error",
+   "seconds": 0.269,
+   "status": "expected-divergence"
+  },
+  {
+   "case": "options-putamen-lines",
+   "category": "options",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "FS-332: the output keeps its colour table and command lines; FreeSurfer loses them with an error",
+   "seconds": 0.265,
+   "status": "expected-divergence"
+  },
+  {
+   "case": "options-lines",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.256,
+   "status": "pass"
+  },
+  {
+   "case": "options-previous-lines",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.251,
+   "status": "pass"
+  },
+  {
+   "case": "options-intensities",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.282,
+   "status": "pass"
+  },
+  {
+   "case": "options-intensities-2",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.305,
+   "status": "pass"
+  },
+  {
+   "case": "options-novar",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.275,
+   "status": "pass"
+  },
+  {
+   "case": "options-lscale",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.221,
+   "status": "pass"
+  },
+  {
+   "case": "options-lscale-align",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.528,
+   "status": "pass"
+  },
+  {
+   "case": "options-lscale-2",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.232,
+   "status": "pass"
+  },
+  {
+   "case": "options-regularize",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.303,
+   "status": "pass"
+  },
+  {
+   "case": "options-smooth",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.377,
+   "status": "pass"
+  },
+  {
+   "case": "options-nohippo",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.478,
+   "status": "pass"
+  },
+  {
+   "case": "options-previous",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.218,
+   "status": "pass"
+  },
+  {
+   "case": "options-previous-align",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.273,
+   "status": "pass"
+  },
+  {
+   "case": "options-mask",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.56,
+   "status": "pass"
+  },
+  {
+   "case": "options-passes",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.565,
+   "status": "pass"
+  },
+  {
+   "case": "options-snapshots",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.463,
+   "status": "pass"
+  },
+  {
+   "case": "options-affine",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.199,
+   "status": "pass"
+  },
+  {
+   "case": "options-affine-align",
+   "category": "options",
+   "checks_passed": 0,
+   "checks_total": 0,
+   "failed_checks": [],
+   "reason": "-align with a linear transform is not supported yet",
+   "seconds": 0.0,
+   "status": "skipped"
+  },
+  {
+   "case": "options-identity",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.277,
+   "status": "pass"
+  },
+  {
+   "case": "options-threads",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.317,
+   "status": "pass"
+  },
+  {
+   "case": "options-nothing",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.324,
+   "status": "pass"
+  },
+  {
+   "case": "options-alone-insert",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.108,
+   "status": "pass"
+  },
+  {
+   "case": "options-alone-cerebellum",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.066,
+   "status": "pass"
+  },
+  {
+   "case": "options-alone-putamen",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.08,
+   "status": "pass"
+  },
+  {
+   "case": "options-no-arguments",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.056,
+   "status": "pass"
+  },
+  {
+   "case": "options-three-names",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.056,
+   "status": "pass"
+  },
+  {
+   "case": "options-help",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.044,
+   "status": "pass"
+  },
+  {
+   "case": "options-question",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.048,
+   "status": "pass"
+  },
+  {
+   "case": "options-version",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.05,
+   "status": "pass"
+  },
+  {
+   "case": "options-unknown",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.055,
+   "status": "pass"
+  },
+  {
+   "case": "options-letter-l",
+   "category": "options",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "FS-01: no NUL byte after an error's text",
+   "seconds": 0.142,
+   "status": "expected-divergence"
+  },
+  {
+   "case": "options-no-atlas",
+   "category": "options",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "FS-01: no NUL byte after an error's text",
+   "seconds": 0.061,
+   "status": "expected-divergence"
+  },
+  {
+   "case": "options-not-an-atlas",
+   "category": "options",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "a file that is no atlas ends the program with a message; FreeSurfer crashes",
+   "seconds": 0.1,
+   "status": "expected-divergence"
+  },
+  {
+   "case": "options-no-input",
+   "category": "options",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "FS-01: no NUL byte after an error's text",
+   "seconds": 0.064,
+   "status": "expected-divergence"
+  },
+  {
+   "case": "options-no-transform",
+   "category": "options",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "FS-01: no NUL byte after an error's text",
+   "seconds": 0.078,
+   "status": "expected-divergence"
+  },
+  {
+   "case": "options-no-lta",
+   "category": "options",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "FS-01: no NUL byte after an error's text",
+   "seconds": 0.08,
+   "status": "expected-divergence"
+  },
+  {
+   "case": "options-two-inputs",
+   "category": "options",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "FS-01: no NUL byte after an error's text",
+   "seconds": 0.065,
+   "status": "expected-divergence"
+  },
+  {
+   "case": "options-no-previous",
+   "category": "options",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "FS-01: no NUL byte after an error's text",
+   "seconds": 0.144,
+   "status": "expected-divergence"
+  },
+  {
+   "case": "options-no-mask",
+   "category": "options",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "FS-01: no NUL byte after an error's text",
+   "seconds": 0.245,
+   "status": "expected-divergence"
+  },
+  {
+   "case": "options-no-intensities",
+   "category": "options",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "FS-01: no NUL byte after an error's text",
+   "seconds": 0.159,
+   "status": "expected-divergence"
+  },
+  {
+   "case": "options-no-insert",
+   "category": "options",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "FS-01: no NUL byte after an error's text",
+   "seconds": 0.053,
+   "status": "expected-divergence"
+  },
+  {
+   "case": "options-no-folder",
+   "category": "options",
+   "checks_passed": 1,
+   "checks_total": 3,
+   "failed_checks": [
+    {
+     "detail": "errors:       @@ -1 +1 @@\n      -error: mghWrite(nowhere/o.mgh, -1): could not open file\n      +error: mghWrite(<folder>/nowhere/o.mgh, -1): could not open file",
+     "metric": "exact",
+     "name": "reproduce: exit status, both streams and 0 files",
+     "passed": false,
+     "threshold": null,
+     "value": null
+    },
+    {
+     "detail": "errors:       @@ -1 +1 @@\n      -error: mghWrite(nowhere/o.mgh, -1): could not open file\n      +error: mghWrite(<folder>/nowhere/o.mgh, -1): could not open file",
+     "metric": "exact",
+     "name": "fix: exit status, both streams and 0 files",
+     "passed": false,
+     "threshold": null,
+     "value": null
+    }
+   ],
+   "reason": "FS-01: no NUL byte after an error's text",
+   "seconds": 0.252,
+   "status": "expected-divergence"
+  },
+  {
+   "case": "threads",
+   "category": "threads",
+   "checks_passed": 5,
+   "checks_total": 5,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 1.557,
+   "status": "pass"
+  }
+ ],
+ "suite": "freesurfer-mri-ca-label-clean-room",
+ "summary": {
+  "both-error": 0,
+  "expected-divergence": 15,
+  "fail": 0,
+  "pass": 84,
+  "skipped": 1
+ },
+ "tier": "standard"
+}

@@ -4,8 +4,6 @@
 //! `mri_cor2label`'s command line (`parse_commandline`, `check_options`, `print_usage`,
 //! `print_help`, `print_version`, `argnerr`).
 
-use std::io::Write;
-
 use larmorx_core::defects::{FS_1955, FS_1956, FS_1957, FS_1961};
 use larmorx_freesurfer_core::cmdargs::{cmd_arg_n_err, cmd_is_flag};
 use larmorx_freesurfer_core::globals::Globals;

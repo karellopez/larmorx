@@ -37,6 +37,7 @@ use std::io::Write;
 use larmorx_core::defects::{FS_1605, FS_1606, FS_1607, FS_1608, FS_1609, FS_1610, FS_1622};
 use larmorx_freesurfer_core::cscan::{Bytes, Scanf};
 use larmorx_freesurfer_core::cstd::{atof, atoi, strtol10};
+use larmorx_freesurfer_core::cstdout;
 use larmorx_freesurfer_core::diag::{DIAG_SHOW, diag_init};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::help_xml::output_help_xml;
@@ -81,7 +82,6 @@ use larmorx_freesurfer_surf::views::{CANONICAL_VERTICES, ORIGINAL_VERTICES};
 use larmorx_freesurfer_surf::vpos::{read_canonical_coordinates, read_original_properties};
 
 use super::neighbors::compute_neighbors;
-use crate::stdout::Stdout;
 
 /// The program's name as `argv[0]` gives it (recon-all runs it by name).
 pub const NAME: &str = "mris_curvature";
@@ -100,7 +100,7 @@ const ABORT: i32 = 134;
 
 /// The streams and the environment of a run.
 pub struct Run<'a, 'b> {
-    pub out: &'a mut Stdout,
+    pub out: &'a mut dyn Write,
     pub err: &'a mut dyn Write,
     pub env: &'b Environment,
     pub dir: Option<&'b std::path::Path>,
@@ -110,19 +110,21 @@ pub struct Run<'a, 'b> {
 
 /// `mris_curvature`'s entry point: its original arguments (without the program's name), the
 /// settings, the two streams; the exit status. The notices of the run follow on standard error.
-/// Standard output is written when the run ends; a crash or an abort (`reproduce`) loses what
+/// Standard output is passed on as the C library would write it; a crash or an abort (`reproduce`) loses what
 /// FreeSurfer had not written out (all but its full 4,096-byte buffers).
 pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let mut g = Globals::of(settings);
     g.threads = larmorx_freesurfer_core::romp::run_threads(settings.threads);
     g.stderr.read_write = system::stderr_read_write();
     g.comm = larmorx_freesurfer_core::random::comm_of(NAME);
-    let mut cout = Stdout::default();
+    let streams = cstdout::streams(&g, out);
     let (status, lost) = {
         let mut terr = log::TrackedErr::new(&g, &mut *err);
+        let mut cerr = streams.err(&mut terr);
+        let mut cout = streams.out();
         let mut r = Run {
             out: &mut cout,
-            err: &mut terr,
+            err: &mut cerr,
             env: &settings.env,
             dir: settings.dir.as_deref(),
             lost: false,
@@ -136,13 +138,7 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
             r.lost || i32::from(status) == SEGFAULT || i32::from(status) == ABORT,
         )
     };
-    let text = if lost && g.notices.reproduce() {
-        cout.before_a_crash()
-    } else {
-        cout.whole()
-    };
-    let _ = out.write_all(text);
-    let _ = out.flush();
+    streams.finish(lost && g.notices.reproduce());
     g.notices.print(err);
     status
 }

@@ -2947,3 +2947,29 @@ The part's decisions, from its notes ("FROM THE ORCHESTRATOR", 2026-11-11 to 13;
 - **Before a push: the Rust tests on a system without `/tmp`** (the orchestrator, 2026-12-23): `validation/investigations/no-tmp-folder/run.sh`, beside macOS's path limit and the Windows laptop. Batch 171's test of
   `pctsurfcon` gave the program no temporary folder; the laptop has a `C:\tmp`, GitHub's Windows machines have none (users are not affected: Windows sets `TMP`). And CI's cargo tests run with `--no-fail-fast`: one run
   shows every failure.
+
+## 2026-12-23: every program complete, a clean room of every program, reports of our own
+
+The user, asked what follows FreeSurfer's replicas on the way to fMRIPrep:
+
+- **Every program larmorx has becomes complete, replica and clean room**, with every option, not only what a pipeline calls: "larmorx goes beyond preprocessing pipelines, it will become a tool that a lot of people use for building
+  other things." It confirms the full completeness of every tool (2026-10-12) and the completeness parts of the plan (row 7). The known gaps of the published programs: ImageMath's missing operations, ThresholdImage's `Kmeans`,
+  antsApplyTransforms' vector, tensor, multichannel and 5D images, ResampleImage's interpolations in 2D and 4D, MINC and a few old transform classes; 3dTshift's `-voxshift`, AFNI's sub-brick selectors and own format; mcflirt's `-gdt` in the
+  clean room, FLIRT's pieces that wait for FNIRT, `epi_reg`, `flirt_average`; BRIK, PAR/REC and RGB images; nipype's and niworkflows' parts that no fMRIPrep path calls.
+- **The gaps checked against the originals' sources** (the user: "are you sure that is all?"; the orchestrator, 2026-12-23): every option name of the ported ANTs, AFNI and FSL programs looked up in both ports' code. Beyond the list above:
+  **the ANTs programs read and write NIfTI only** (ANTs reads NRRD, MetaImage, MGH, MINC and others through ITK: `larmorx-io` has readers for NRRD, MINC, TIFF and JPEG already), displacement fields and some transform classes as initial
+  transforms of antsRegistration outside 3D, MultiplyImages in one dimension, complex images in the FSL-like clean rooms, 3dTshift's undocumented `-BAD` in the clean room, 1D files' selectors and transposition. No other option is missing:
+  `--collapse-linear-transforms-to-fixed-image-header`, `--use-estimate-learning-rate-once` (antsRegistration), `-fillin` (3dAutomask) and `--pvestep` (fast) stand in the sources but the originals refuse them too. The names were compared, not
+  every value an option takes, nor the Python functions of sdcflows, niworkflows and nipype: the completeness part begins with that full audit, one table per program.
+- **"Complete" is said of one program** (the user, the same day): "If we make a replica or a clean room from an original program, those copies should have all the functionalities of that original." *Family completeness*, "to have the same
+  programs as AFNI, FSL, etc.", "is not our goal yet. programs are replicated to reach different purposes, but we will eventually replicate all." The completeness parts are therefore about the programs larmorx has.
+- **A clean room of the programs that have none yet** (ANTs and ITK, sdcflows, the resampler and nitransforms, the confounds, fMRIPrep's Python steps): confirmed again (2026-11-06, 2026-11-30; row 6).
+- **larmorprepx's reports go beyond fMRIPrep's**: "Once we have the same outputs, the way we report should be better, more dynamic and comprehensive. Because larmorprepx will be a competitor to fmriprep." First the same outputs, compared
+  with fMRIPrep's; then the report. Its design comes to the user as a pilot page before it is built for every step.
+- **THE PLAN, decided by the user the same evening** ("Perfect. that sounds well to me, please save this plan to keep track"): docs/next-steps.md, "The order from here". New in it: DICOM reading (dcm2niix) and the programs' completeness
+  now, not after FreeSurfer; Workbench before larmorprepx (the user: how could the pipeline be built without it?), MSM's patent check beside it; larmorprepx's volume part first, compared with the 23 recorded runs, its surface part before it
+  counts as finished; version 8's networks after fMRIPrep is matched, then the clean rooms of the permissive ports and FNIRT's family.
+- **Agents: Opus 5.6 at extra high effort** (the user: "remember that agents should be opus 5.6 extra high").
+- **A surface registration of our own, and a paper** (the user, the same evening: "I like the idea, that new better method can be a scientifc paper. So, yes we have to see what methods we can use and improve and what new methods we can develop to achieve same or better results."): step 3b of the plan,
+  docs/msm-patents.md. The review comes first; what "better" means is fixed before the method is written.
+  **Practical first** (the user, minutes later: "before making it so formal, we should just develop and test against MSM and other tools. The idea is to be practical regarding our software, scientific papers can come afterwards."): no formal review before the method; a test bench, a first method, numbers.

@@ -46,8 +46,16 @@ fn texts(cases: &[Case], mode: UpstreamDefects, run: Run) -> Vec<(String, Vec<St
 
 /// The digest of the cases' texts, a case with a form the port does not reproduce as `UNMODELLED`.
 fn digest(cases: &[Case], mode: UpstreamDefects, run: Run) -> String {
+    let texts = texts(cases, mode, run);
+    // (`FS_RECON_TEXTS=<folder>`: the texts themselves, to see which case changed)
+    if let Some(d) = std::env::var_os("FS_RECON_TEXTS") {
+        let first = cases.first().map_or(String::new(), |c| c.args.join("_"));
+        let name = format!("{}-{mode:?}-{}", cases.len(), first.replace('/', "+"));
+        let all: Vec<&str> = texts.iter().map(|t| t.0.as_str()).collect();
+        let _ = std::fs::write(std::path::Path::new(&d).join(name), all.join("\n=====\n"));
+    }
     let mut h = Sha256::new();
-    for (t, ids) in texts(cases, mode, run) {
+    for (t, ids) in texts {
         if mode == Reproduce && ids.iter().any(|i| i == "UNMODELLED") {
             h.update(b"UNMODELLED\n");
         } else {
@@ -110,15 +118,15 @@ const STEPS: Digests = Digests {
     fix_quick: "509d0ec7d0be9a6ee335613c511be071417a9bbac24588fbea9d0ccbecafa932",
 };
 const VOLUMES: Digests = Digests {
-    official: "700739491c81fd7f9b3a0ff8e686d2e3c2dfdb6cac2a0e0db6711e175c69276e",
+    official: "207dd4418552a2954ed6611e072210feaa36b5efb0a2a35dd8f312614686ac72",
     official_quick: "3afa8c804d3cd58b4725116eb0a9618420500a8934a2e90bf6d70c6985b946ea",
-    fix: "848382fc7f29a5346ca4f478bba252a0362b3f111404c6524fd75d5e2dce8904",
+    fix: "e32ff8758d4063d80730fd757da334aadadaa098767b40901c3034ac4df779e5",
     fix_quick: "ab20d5a4a0f21e5a100667f270fbe8bdcbe32768e4511ccf3cdee210cd23ee17",
 };
 const RUNS: Digests = Digests {
-    official: "d51f3d77ba14cb99cab41b0000e0fe5769e588e3c1ab2317d51bfadb822ef99f",
+    official: "81a082a045786a0bb469f167189ce1bb10156a1145e95304ff9b9aa1a425a584",
     official_quick: "fe66e588bfadb7d479882cc0bc4fbbb312d856d9401399dbe0405da5624315d6",
-    fix: "1416467179a8b78b765cc458a8d284c3445e7fa6ac0adec45d51ab2192dc9420",
+    fix: "4c5bd7362757422e67b918250b2a27efd5d87e5b271ea06cf565fe8b009de70a",
     fix_quick: "fe66e588bfadb7d479882cc0bc4fbbb312d856d9401399dbe0405da5624315d6",
 };
 const RANDOM_RUNS: Digests = Digests {
@@ -162,6 +170,24 @@ const RANDOM_LAST: Digests = Digests {
     official_quick: "9e716f8c65d8b59019d9e687f1b69d028bd57d06b2d60e4e64102e82dec16944",
     fix: "15f245cad21b9ad8812e605aeb7394aebecffd89fa7116d40bbb4fa008962997",
     fix_quick: "9e716f8c65d8b59019d9e687f1b69d028bd57d06b2d60e4e64102e82dec16944",
+};
+const LONG: Digests = Digests {
+    official: "8dc882509137b61dcecd8d44f1a17dcc529180a7783870429eb24f0b84e6b95d",
+    official_quick: "6f84f96c6070872d968bf8dab043c02243e6eb5cad28c869100ccf33a272cbb2",
+    fix: "a6e22e623ac33c50a1fa727ce25a3b5a8b9c55d242647a3b070ae9f417d41df7",
+    fix_quick: "bcb968ea65b3bef0b47f2db5e1b1b26fa880de3ca73b2946b6a4fad35df0f0ce",
+};
+const LONG_RUNS: Digests = Digests {
+    official: "083919270940709432c5de3de42292535ed6b9d6a83e16330297e43cac2ee324",
+    official_quick: "6f3f88292673f4ae472b254f2ba7a1164b050d3f505ef47b89bf629e1b0d5d71",
+    fix: "a472b9dc5e822230233574a76ac4a69a163a4bcfc432c50d0eb21033460a9b4d",
+    fix_quick: "a3b09803c66279ba250791ea41bc4de5ee103783721ee7fe1d0249971843c571",
+};
+const RANDOM_LONG: Digests = Digests {
+    official: "251902362ff28812e4b2d8eb127d1294496340f25713873bfd051acc4c2bd16f",
+    official_quick: "c0fa141e8b789339dbf9ddab5102642127d48166976f67cbb7c1010052b125ca",
+    fix: "ddd815ba9ba534c6d6ddaf74145973c96d2c78d06d34d7e92eb2836214f45d7b",
+    fix_quick: "cdd02980b5ba8e329c1289daf758486dfd6e986accdcd729b0adb7fc381da2db",
 };
 const CALLS: Digests = Digests {
     official: "4205f614df620b1a6c2392a83d437ea21c82a1d764f8c7967de86a852db7840f",
@@ -245,6 +271,21 @@ fn last_streams() {
 #[test]
 fn random_last_streams() {
     check(cases::random_last_cases(84), cases::run_case, &RANDOM_LAST);
+}
+
+#[test]
+fn longitudinal_scripts() {
+    check(cases::long_cases(), cases::run_case, &LONG);
+}
+
+#[test]
+fn longitudinal_streams() {
+    check(cases::long_run_cases(), cases::run_case, &LONG_RUNS);
+}
+
+#[test]
+fn random_longitudinal_streams() {
+    check(cases::random_long_cases(85), cases::run_case, &RANDOM_LONG);
 }
 
 #[test]

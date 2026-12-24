@@ -496,3 +496,28 @@ def test_denoise_image_command_line(tmp_path):
     assert code == 1
     code, _, _ = run(["DenoiseImage", "-d", "3", "-i", str(src), "-p", "1x1", "-o", str(out)])
     assert code == 1
+
+
+def test_image_math_outputs():
+    """The operations that write several images or text, or print (lx.ants.image_math_outputs)."""
+    rng = np.random.default_rng(5)
+    series = lx.Image(rng.uniform(0, 9, (6, 5, 4, 4)).astype(np.float32), np.eye(4))
+    with pytest.warns(lx.UpstreamDefectWarning, match="ANTS-184"):
+        halves = lx.ants.image_math_outputs("SplitAlternatingTimeSeries", series, dimension=4)
+    assert sorted(halves.images) == ["0", "1"]
+    np.testing.assert_array_equal(halves.images["1"].data, series.data[..., 1::2])
+    volume = lx.Image(series.data[..., 0], np.eye(4))
+    axes = lx.ants.image_math_outputs("CoordinateComponentImages", volume)
+    # LPS: the world's x and y turned round.
+    np.testing.assert_array_equal(axes.images["1"].data[0, :, 0], -np.arange(5.0))
+    same = lx.ants.image_math_outputs("PearsonCorrelation", volume, volume)
+    assert (same.printed, same.images, same.text) == ("1\n", {}, "")
+    ones = lx.Image(np.ones((2, 2), np.float32), np.eye(4))
+    values = lx.ants.image_math_outputs("ConvertImageToFile", ones, ones, dimension=2)
+    assert values.text == " 1 1 1 1\n"
+    with pytest.raises(lx.ants.ImageMathError, match="image_math_outputs"):
+        lx.ants.image_math("PearsonCorrelation", volume, volume)
+    labels = [lx.Image(np.full((2, 2, 2), k, np.int16), np.eye(4)) for k in (1, 1, 2)]
+    with pytest.warns(lx.UpstreamDefectWarning, match="ANTS-169"):
+        shares = lx.ants.image_math_outputs("AverageLabels", *labels).images
+    np.testing.assert_allclose(shares["0001"].data, 2 / 3, rtol=1e-6)

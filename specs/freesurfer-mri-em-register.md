@@ -469,9 +469,9 @@ and §21), `MRIhistogram` and `MRIhistogramRegion` `specs/freesurfer-volume.md` 
    highest peak from bin 1.)
 5. **The fit's check.** `HISTOrobustGaussianFit(smoothed, 0.3)`: `robust fit to distribution - %2.0f +- %2.1f`. When
    its standard deviation is above `10 x mean / W` (`FS_HISTO_STD_THRESH` in the environment replaces the 10 and is
-   printed; voxels below 0.9 mm double it): `distribution too broad for accurate scaling - disabling`, and the peak is
+   printed, `FS_HISTO_STD_THRESH found in the environment resetting from 10 to %2.1f`, before the fit's line; voxels below 0.9 mm double it): `distribution too broad for accurate scaling - disabling`, and the peak is
    the bin of `W` itself: a scale of 1 **(observed**: ds004173-sub-603309, both calls**)**.
-6. **The scale** `s = W / peak` (`float`): `after smoothing, mri peak at %d, scaling input intensities by %2.3f`,
+6. **The scale** `s = W / peak` (`float`; the peak a whole number, cut: a `float` input's bin of 98.6 gives 98): `after smoothing, mri peak at %d, scaling input intensities by %2.3f`,
    `scaling channel 0 by %g`. A peak of 0 ends the program (§2.4); a peak outside the histogram prints
    `WARNING: gca.c::GCAhistoScaleImageIntensities: h_mri->nbins=%d, mri_peak=%d` (`WARNING2: ...` for the second peak)
    and counts as 0.
@@ -506,8 +506,8 @@ half, truncated (2). The grid points `g` are the multiples of the stride on each
 4. Without a candidate the point is passed over. Otherwise the sample is the window's prior point with the **largest
    stored prior** of the candidate label among those with a class of it at their node (`x` outermost, `z` innermost;
    the first of equal ones); it takes that prior and that class's mean and (repaired) variance, and the counts grow.
-   (An unknown sample is also refused where an earlier one lies within 2 atlas voxels: never at a stride above 2
-   points. FS-1373: the intensity test FreeSurfer means to make on unknown samples always passes.)
+   (An unknown sample is also refused where the grid point of an earlier one lies within 2 atlas voxels on every axis: only at a stride of 1 point,
+   spacing 2; at a stride of 2, spacing 4, none is refused, not even a prior point taken twice. FS-1373: the intensity test FreeSurfer means to make on unknown samples always passes.)
 
 **The random numbers** (MUST): `specs/freesurfer-core.md` §9's stream seeded with **-1** when the program starts (the
 generator is the main package's `larmorx_core::vnl_random`; not the C library's `rand`), its number between 0 and 1.
@@ -622,10 +622,32 @@ FREE: a clean room may leave the last alignment out, or polish `L` by its own me
 of those distances from FreeSurfer's transform in §6.3; it must **not** polish to convergence over all samples, whose
 maximum lies 2 to 7 mm away (§4.1). The lines it prints stay (§5).
 
-### 4.8 The other options
+### 4.8 FreeSurfer's arithmetic, for its transform to the last digit
+
+FREE like the rest of how it is computed, but known: a clean room that follows these gives FreeSurfer's transform bit for bit (**observed** by the
+clean room's relay 40, 2026-12-23: 84 of 84 runs of §6.3's trial; each rule confirmed from the source).
+
+- **The criterion** (§4.5) compared and printed is `(float)sum / (float)n`, the sum in `double` in the samples' order. A sample's place is the `float` matrix product of VNL's
+  `float` inverse of `L` (with the prior spacing) and the point, then `nint`.
+- **The candidates** (§4.6): every product of matrices in `float`, a sum's terms in the inner index's order. `S = O (S O⁻¹)`, `R = O ((R_z (R_y R_x)) O⁻¹)`, the candidate and
+  the transform kept `T ((S R) L)`; the rotations' `cosf` and `sinf` of the `float` angle. A grid's ends and step are made in `float`; its values are the start and `v += step` in `double` while `v <= end`, so an even
+  number of steps can lose its last value; the translation search alike with the step `(max - min) / 19`. One step of angles is the angle 0, one step of scales the lower end alone.
+- **The origin** `O`: the mean image has the input's extents **and voxel sizes**, its middle on the atlas's middle: voxel `v` lies at the atlas voxel `(float)((v - W/2) size + W_atlas/2)`, its prior point `nint` of that over `s_p`,
+  when that lies within the grid (recon-all's 256³ of 1 mm: `v` itself). Its voxels have the **input's** type: rounded for bytes, not for a `float` input.
+- **The last alignment** (§4.7; the options spec's §4a): the class a sample's term uses is the one at the node of the voxel's **nearest prior point** (`nint(v / s_p)`, then that point's node), not at the node nearest to the voxel.
+  A sample whose own (`float`) place lies outside `[0, extent - 1]` on an axis has no term, although the criterion scores it at the nearest voxel. The whole gradient is multiplied by `dt x l_intensity / (d x n)`, `d` the mean
+  of the inverse variances over the samples that had a term, `n` **all** samples: so `-intensity`'s weight does change the result. With `-rigid` the three rows are made orthonormal between the rounds and once at the end, not twice after the last.
+
+### 4.9 The other options
 
 As the options spec says (§2.3's table names the sections). With `-exvivo`, `-var` and `-robust` the search maximises
-another criterion; `-exvivo` has no alignments inside the passes.
+another criterion; `-exvivo` has no alignments inside the passes. Beside it **(observed)**:
+
+- `-novar`: the average variance over the classes with enough data becomes **every** class's variance before §4.2's repair, with its own line `average std[0] = %2.1f`.
+- `-iscale x` replaces the histogram scaling of §4.3 altogether (as `-noiscale` leaves it out).
+- `-t` and `-l` (a transform read): no `initial log_p` line, no translation search, and the first call's `C_old` is the criterion **before** the intensity scaling. The output keeps the array read: its
+  `mean`, its `sigma` and a line `fscale 0.150000`.
+- `-dist`, `-area`, `-nlarea` add their lines (`l_dist = %2.4f` and so on) to the alignments' (on standard output also `l_compression = 0.0000` before the distance's).
 
 ## 5. Standard output and the log (MUST: the forms)
 
@@ -658,7 +680,9 @@ own steps, or leaves out the lines marked (search).
    steps and rounds: `dfp_em_step_func: %03d: -log(p) = %2.1f`, `after pass:transform: ( %2.2f, %2.2f, %2.2f, %2.2f)`
    and two more rows, `pass %d through quasi-newton minimization...`, the line-search library's own message
    (` IFLAG= -1  LINE SEARCH FAILED. ...`, without a newline: the next line follows on it);
-   `outof QuasiNewtonEMA: %03d: -log(p) = %6.1f tol %f`.
+   `outof QuasiNewtonEMA: %03d: -log(p) = %6.1f  tol %f` (two blanks before `tol`). **The steps' numbers**: 0 at the start, 1 more for the translation search, 1 for
+   each call, an alignment's steps, 2 before the last alignment; an alignment that starts at `k` prints `k`, `k + 1`, ... for its steps (the log `k + 1`, ...) and `k` plus its steps plus 1 in
+   its last line. Without a sample of a known label: `total sample mean = -nan`.
 7. `transform before final EM align:`, the matrix, an empty line; 50 stars, ` EM alignment process ...`,
    ` Computing final MAP estimate using %d samples. `, 50 stars; the last alignment (6); `final transform:`, the
    matrix, an empty line; `writing output transformation to <name>...`.

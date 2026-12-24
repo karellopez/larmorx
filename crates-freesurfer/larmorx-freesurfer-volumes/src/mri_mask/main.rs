@@ -47,6 +47,7 @@ use larmorx_core::defects::{FS_1132, FS_1133, FS_1134, FS_1135};
 use larmorx_freesurfer_core::affine::float_to_int;
 use larmorx_freesurfer_core::cscan;
 use larmorx_freesurfer_core::cstd::{atof, atoi};
+use larmorx_freesurfer_core::cstdout;
 use larmorx_freesurfer_core::diag::diag_init;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::help_xml::output_help_xml;
@@ -90,8 +91,6 @@ pub const NAME: &str = "mri_mask";
 /// `mri_mask.help.xml`, the text `usage` renders (`outputHelpXml`).
 pub const HELP_XML: &[u8] = include_bytes!("mri_mask.help.xml");
 
-/// glibc's buffer of a standard output that is a pipe or a file: what a crash loses.
-const STDOUT_BUFFER: usize = 4096;
 /// The status of a process ended by `SIGSEGV`, as a shell reports it.
 const SEGFAULT: i32 = 139;
 
@@ -134,63 +133,10 @@ impl Options {
     }
 }
 
-/// Standard output as the C library buffers it: kept until the end, with what a crash would keep.
-/// The buffer is written out when it fills and at each flush: an explicit one (`fflush(stdout)`:
-/// [`Write::flush`]) and each message of the C++ error stream (`std::cerr` is tied to
-/// `std::cout`, which writes through the C library's buffer: `ErrorPrintf`, `ErrorExit`).
-pub struct Cout {
-    pub buf: Vec<u8>,
-    /// What was flushed (written out) at the last flush.
-    flushed: usize,
-    /// The C++ error stream's message count at the last look.
-    seen: usize,
-    cxx: std::sync::Arc<std::sync::atomic::AtomicUsize>,
-}
-
-impl Cout {
-    /// An empty standard output for `g`'s streams.
-    pub fn new(g: &Globals) -> Cout {
-        Cout {
-            buf: Vec::new(),
-            flushed: 0,
-            seen: g.stderr.cxx_messages(),
-            cxx: g.stderr.cxx_messages.clone(),
-        }
-    }
-
-    /// A message on the C++ error stream since the last look flushed what was written before it.
-    fn sync(&mut self) {
-        let n = self.cxx.load(std::sync::atomic::Ordering::Relaxed);
-        if n != self.seen {
-            self.seen = n;
-            self.flushed = self.buf.len();
-        }
-    }
-
-    /// What a crash now keeps: the flushed part and the full buffers written after it.
-    pub fn kept_by_crash(&mut self) -> usize {
-        self.sync();
-        self.flushed + (self.buf.len() - self.flushed) / STDOUT_BUFFER * STDOUT_BUFFER
-    }
-}
-
-impl Write for Cout {
-    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
-        self.sync();
-        self.buf.extend_from_slice(b);
-        Ok(b.len())
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        self.flushed = self.buf.len();
-        Ok(())
-    }
-}
-
-/// The program's streams, environment and working directory. Standard output is kept in `out`
-/// until the end (FreeSurfer's buffer: a crash in `reproduce` loses what it would).
+/// The program's streams, environment and working directory. Standard output is passed on as the C library
+/// would write it (a crash in `reproduce` loses what it would).
 pub struct Run<'a, 'b> {
-    pub out: &'a mut Cout,
+    pub out: &'a mut dyn Write,
     pub err: &'a mut dyn Write,
     /// The environment, changed by `-no-allow-diff-geom` (`setenv`).
     pub env: Environment,
@@ -203,12 +149,14 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
     let mut g = Globals::of(settings);
     g.threads = larmorx_freesurfer_core::romp::run_threads(settings.threads);
     g.stderr.read_write = system::stderr_read_write();
-    let mut cout = Cout::new(&g);
+    let streams = cstdout::streams(&g, out);
     let status = {
         let mut terr = log::TrackedErr::new(&g, &mut *err);
+        let mut cerr = streams.err(&mut terr);
+        let mut cout = streams.out();
         let mut r = Run {
             out: &mut cout,
-            err: &mut terr,
+            err: &mut cerr,
             env: settings.env.clone(),
             dir: settings.dir.as_deref(),
         };
@@ -217,13 +165,7 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
             Err(f) => f.status(),
         }
     };
-    let keep = if i32::from(status) == SEGFAULT && g.notices.reproduce() {
-        cout.kept_by_crash()
-    } else {
-        cout.buf.len()
-    };
-    let _ = out.write_all(&cout.buf[..keep]);
-    let _ = out.flush();
+    streams.finish(i32::from(status) == SEGFAULT && g.notices.reproduce());
     g.notices.print(err);
     status
 }

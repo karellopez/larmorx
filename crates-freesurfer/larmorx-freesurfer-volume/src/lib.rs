@@ -14,6 +14,7 @@
 
 pub mod arith;
 pub mod aseg2vol;
+pub mod brightwm;
 pub mod bspline;
 mod bytes;
 pub mod cma;

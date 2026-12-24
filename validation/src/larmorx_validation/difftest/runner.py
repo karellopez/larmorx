@@ -64,6 +64,10 @@ SHRINKS_PER_SIGNATURE = 2
 SHRINKS_PER_IMPLEMENTATION = 8
 
 
+#: The share of a tool's time limit counted for a case until it reports.
+RESERVED = 0.05
+
+
 class CaseTimeout(BaseException):
     """A case ran past its time (raised by an alarm; not an ``Exception``, so the parity
     harness does not turn it into a failed check)."""
@@ -124,6 +128,8 @@ UNDEFINED_DEFECTS: dict[str, str] = {
     "FSL-55": "the 98th percentile's selection over NaNs runs outside its vector (memory)",
     "FSL-268": "prelude's percentile sort over NaN magnitudes runs outside its values (memory)",
     "FSL-269": "prelude's sort of slice differences over NaN phases runs outside them (memory)",
+    # FreeSurfer's programs (difftest/probes.py): a line for each defect whose original output is memory's
+    "FS-1676": "a matrix that cannot be inverted: the file's name in the message is what memory held",
 }
 
 #: A refusal that names its defect (``... an error (ANTS-160)``): larmorx refuses a class (a)
@@ -957,7 +963,7 @@ def night(
                 n = next_n[t.name]
                 next_n[t.name] += 1
                 counts[t.name] += 1
-                spent[t.name] += t.timeout * 0.05  # a reservation until the case reports
+                spent[t.name] += t.timeout * RESERVED
                 task = {
                     "tool_name": t.name,
                     "seed": seed,
@@ -987,9 +993,10 @@ def night(
                 break
             for task, line in pool.collect():
                 line = {"tool": task["tool_name"], "seed": task["seed"], "n": task["n"], **line}
-                spent[line["tool"]] += float(
-                    line.get("seconds") or (time.monotonic() - started) * 0
-                )
+                if task.get("kind") != CRASH:
+                    # (the case reports: its reservation back)
+                    spent[line["tool"]] -= tools.get(line["tool"]).timeout * RESERVED
+                spent[line["tool"]] += float(line.get("seconds") or 0.0)
                 if line.get("verdict") == TIMEOUT and "seconds" not in line:
                     spent[line["tool"]] += tools.get(line["tool"]).timeout
                 if line.pop("isolate", False) and task.get("kind") != CRASH:

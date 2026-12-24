@@ -62,9 +62,10 @@ use crate::inflate::{bounded, write_snapshot};
 use crate::integrate::{log_parms_fp, log_status};
 use crate::layout::Layout;
 use crate::parms::{IntegrationParms, log_integration_parms};
-use crate::placeterms::{Cols, location, mean_spacing, offsets};
+use crate::placeterms::{Cols, location, offsets};
 use crate::position::LOCATION_MOVE_LEN;
 use crate::shape::{normals, total_area};
+use crate::spacing;
 use crate::thickness::minimize_thickness_functional;
 
 /// `MAX_EXP_MM`: the longest step.
@@ -946,7 +947,7 @@ pub fn grow_surface(
                 let _ = io.out.flush();
                 let whole = s.whole || (last_round && n + 1 == end);
                 s.metric(g, sg, io, mris, (area, whole))?;
-                let spacing = mean_spacing(&s.cols(), &s.lay, g.threads) as f32;
+                let spacing = spacing::mean(&s.cols(), &s.lay, g.threads) as f32;
                 stepper.set_resolution(spacing);
                 stepper.begin();
                 if let Some(mri) = hold {

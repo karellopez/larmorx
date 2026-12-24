@@ -9,8 +9,6 @@
 //! than 100 segmentation numbers), FS-1549 (an annotation without one of the regions beside the
 //! basal ganglia).
 
-use std::io::Write;
-
 use larmorx_core::cfmt;
 use larmorx_core::defects::{FS_1235, FS_1480, FS_1549, FS_1559};
 use larmorx_freesurfer_core::globals::Globals;

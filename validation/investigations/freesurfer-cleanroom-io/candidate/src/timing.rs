@@ -8,13 +8,16 @@
 //! read once, then written `n` times under that extension beside the working folder (on `THREADS` threads, 1 by
 //! default; `KEEP`: the last file stays); `label`: `LabelRead`,
 //! `LabelWrite` and `LabelRemoveDuplicates` of a label file; `crop`: `MRIcropToFoV` and `MRIextractInto`; `same`: whether the volume read on 1 thread and
-//! on 2, 3 and `THREADS` is the same (voxels, header, messages and notices) and, with `n` above 1, the files written from it.
+//! on 2, 3 and `THREADS` is the same (voxels, header, messages and notices) and, with `n` above 1, the files written from it;
+//! `morph` (the files a GCA morph and a volume): the morph read, the volume taken onto the atlas (`mri_convert -at`), the
+//! inverse made, the volume taken back (`-ait`), the density map, the morph written; `KEEP`: the volumes and the morph stay.
 
 use std::process::ExitCode;
 use std::time::Instant;
 
 use larmorx_core::defects::UpstreamDefects;
 use larmorx_fs_core::io::ftype;
+use larmorx_fs_core::volume::VolOut;
 use larmorx_fs_core::{Environment, Process};
 
 pub fn run(args: &[String]) -> ExitCode {
@@ -29,6 +32,9 @@ pub fn run(args: &[String]) -> ExitCode {
         .unwrap_or(1);
     let mode = UpstreamDefects::from_env().unwrap_or_default();
     let process = || Process::silent(Environment::from_process(), mode);
+    if what == "morph" {
+        return morph(n, files, mode, threads);
+    }
     for file in files {
         let mut p = process();
         if what == "label" {
@@ -96,6 +102,70 @@ pub fn run(args: &[String]) -> ExitCode {
         for n in p.take_notices().as_slice() {
             println!("  {}", n.line());
         }
+    }
+    ExitCode::SUCCESS
+}
+
+/// A morph's calls, each one's best time of `n`.
+fn morph(n: usize, files: &[String], mode: UpstreamDefects, threads: usize) -> ExitCode {
+    let [morph, volume] = files else {
+        eprintln!("usage: fs-io-candidate time morph <n> <morph> <volume>");
+        return ExitCode::from(2);
+    };
+    let mut p = Process::silent(Environment::from_process(), mode);
+    p.set_io_threads(threads);
+    let Ok(Some(mut src)) = p.mri_read(volume.as_bytes(), ftype::UNKNOWN, true) else {
+        return ExitCode::from(1);
+    };
+    let keep = std::env::var_os("KEEP").is_some();
+    let mut best = [f64::INFINITY; 6];
+    for round in 0..n {
+        let mut clock = Instant::now();
+        let mut lap = |k: usize| {
+            best[k] = best[k].min(clock.elapsed().as_secs_f64() * 1e3);
+            clock = Instant::now();
+        };
+        let Ok(Some(mut t)) = p.transform_read(morph.as_bytes()) else {
+            return ExitCode::from(1);
+        };
+        lap(0);
+        let Ok(at) = p.transform_apply(&mut t, &mut src) else {
+            return ExitCode::from(1);
+        };
+        lap(1);
+        let like = p.transform_src_geometry(&t).ok().and_then(|g| {
+            let mut m = p.mri_alloc_header(g.width, g.height, g.depth, 0, 1).ok()?;
+            p.copy_vol_geom_to_mri(&mut m, &g);
+            Some(m)
+        });
+        let _ = p.transform_invert(&mut t, like.as_ref());
+        lap(2);
+        let Ok(back) = p.transform_apply_inverse_type(&mut t, &mut src, None, 1) else {
+            return ExitCode::from(1);
+        };
+        lap(3);
+        let _ = p.transform_density_map(&mut t, &mut src);
+        lap(4);
+        let _ = p.transform_write(&mut t, b"time-morph.m3z");
+        lap(5);
+        if round > 0 || !keep {
+            continue;
+        }
+        for (name, v) in [("at", at), ("ait", back)] {
+            if let VolOut::New(mut m) = v {
+                let _ = p.mri_write(&mut m, format!("time-{name}.mgz").as_bytes(), -1);
+            }
+        }
+    }
+    if !keep {
+        let _ = std::fs::remove_file("time-morph.m3z");
+    }
+    let names = ["read", "onto the atlas", "inverse", "back", "density", "write"];
+    for (name, t) in names.iter().zip(best) {
+        println!("{name:<16} {t:9.1} ms");
+    }
+    for n in p.take_notices().as_slice() {
+        println!("  {}", n.line());
     }
     ExitCode::SUCCESS
 }

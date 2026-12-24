@@ -35,6 +35,7 @@ use larmorx_core::defects::{
 use larmorx_freesurfer_core::affine::float_to_int;
 use larmorx_freesurfer_core::cscan::{self, Bytes, ERANGE, Scan, Scanf};
 use larmorx_freesurfer_core::cstd::note_glibc07;
+use larmorx_freesurfer_core::cstdout;
 use larmorx_freesurfer_core::diag::diag_init;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::help_xml::output_help_xml;
@@ -76,9 +77,6 @@ pub const HELP_XML: &[u8] = include_bytes!("mris_calc.help.xml");
 const STRBUF: usize = 65536;
 /// The curvature files' new-version number.
 const NEW_VERSION_MAGIC_NUMBER: i32 = 16_777_215;
-/// glibc's buffer of a standard output that is a pipe or a file (`st_blksize`): what an abort
-/// loses of what was printed since the last flush.
-const STDOUT_BUFFER: usize = 4096;
 
 /// `e_FILETYPE`, with `Gppch_filetype`, `Gppch_fileExt` and `Gppch_fileDotExt` (`e_SurfaceFile`
 /// is never found: `fileType_find`'s last branch cannot be reached).
@@ -133,8 +131,7 @@ struct Input {
 /// here until the C program would have flushed it ([`Calc::flush`]), so that a crash or an abort
 /// in `reproduce` loses what FreeSurfer's would.
 struct Calc<'a> {
-    out: Vec<u8>,
-    flushed: usize,
+    out: &'a mut dyn Write,
     err: &'a mut dyn Write,
     env: &'a Environment,
     dir: Option<&'a Path>,
@@ -186,24 +183,20 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
     let mut g = Globals::of(settings);
     g.threads = larmorx_freesurfer_core::romp::run_threads(settings.threads);
     g.stderr.read_write = system::stderr_read_write();
+    let streams = cstdout::streams(&g, out);
     let status = {
         let mut terr = log::TrackedErr::new(&g, &mut *err);
-        let mut c = Calc::new(&mut terr, &settings.env, settings.dir.as_deref(), &g);
-        let res = c.main(&mut g, args);
-        let status = match res {
+        let mut cerr = streams.err(&mut terr);
+        let mut cout = streams.out();
+        let env = &settings.env;
+        let mut c = Calc::new(&mut cout, &mut cerr, env, settings.dir.as_deref(), &g);
+        match c.main(&mut g, args) {
             Ok(()) => 0,
             Err(f) => f.status(),
-        };
-        // a crash or an abort loses what the C library had not written yet
-        let keep = if g.notices.reproduce() && (status == 139 || status == 134) {
-            c.flushed + (c.out.len() - c.flushed) / STDOUT_BUFFER * STDOUT_BUFFER
-        } else {
-            c.out.len()
-        };
-        let _ = out.write_all(&c.out[..keep]);
-        status
+        }
     };
-    let _ = out.flush();
+    // a crash or an abort loses what the C library had not written yet
+    streams.finish(g.notices.reproduce() && (status == 139 || status == 134));
     g.notices.print(err);
     status
 }
@@ -271,14 +264,14 @@ fn pad(width: usize, s: &str) -> String {
 
 impl<'a> Calc<'a> {
     fn new(
+        out: &'a mut dyn Write,
         err: &'a mut dyn Write,
         env: &'a Environment,
         dir: Option<&'a Path>,
         g: &Globals,
     ) -> Self {
         Calc {
-            out: Vec::new(),
-            flushed: 0,
+            out,
             err,
             env,
             dir,
@@ -324,13 +317,13 @@ impl<'a> Calc<'a> {
 
     /// `fflush(stdout)`.
     fn flush(&mut self) {
-        self.flushed = self.out.len();
+        let _ = self.out.flush();
     }
 
     /// A write to `G_FP`: standard output with `--verbosity`, else `/dev/null`.
     fn gfp(&mut self, s: &str) {
         if self.verbosity != 0 {
-            self.out.extend_from_slice(s.as_bytes());
+            let _ = self.out.write_all(s.as_bytes());
         }
     }
 

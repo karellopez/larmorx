@@ -16,7 +16,7 @@
 //! Tools with a bit-exact replica run it by default: built in (AFNI's programs, in this
 //! process), or as the program of its own package when that is found (`larmorx-nc`,
 //! `larmorx-gpl`), else the clean-room original ([`replica`], `docs/licensing.md`); a tool with a
-//! replica only (none since tedana's t2smap got its clean-room original) says how to install it.
+//! replica only (Workbench's wb_command, 2026-12-23) says how to install it.
 #![forbid(unsafe_code)]
 
 pub mod freesurfer;
@@ -191,10 +191,15 @@ pub const FAMILIES: &[(&str, &[&str])] = &[
     ("tedana", larmorx_tedana::cli::TOOLS),
     ("sdcflows", SDCFLOWS_TOOLS),
     ("nipype", NIPYPE_TOOLS),
+    ("workbench", WORKBENCH_TOOLS),
 ];
 
 /// sdcflows' BIDS app (`larmorx.sdcflows.run_app`), a Python program.
 const SDCFLOWS_TOOLS: &[&str] = &["sdcflows"];
+
+/// Connectome Workbench's program, whose commands are its first argument: a replica only so far
+/// (`larmorx-gpl`'s program; no clean room yet).
+const WORKBENCH_TOOLS: &[&str] = &["wb_command"];
 
 /// nipype's interface runner, `nipypecli run` (`larmorx.nipype.run`), a Python program.
 const NIPYPE_TOOLS: &[&str] = &["run"];
@@ -598,7 +603,8 @@ pub fn main() -> ExitCode {
         args,
         &options,
         &mut io::stdout().lock(),
-        &mut io::stderr().lock(),
+        // (not locked: a panic in one of a tool's threads must be able to say so)
+        &mut io::stderr(),
     ))
 }
 

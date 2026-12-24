@@ -63,7 +63,8 @@ fn main() -> ExitCode {
         .skip(1)
         .map(|a| a.to_string_lossy().into_owned())
         .collect();
-    let (mut out, mut err) = (io::stdout().lock(), io::stderr().lock());
+    // (not locked: a panic in one of a tool's threads must be able to say so)
+    let (mut out, mut err) = (io::stdout().lock(), io::stderr());
     ExitCode::from(run(&args, &mut out, &mut err))
 }
 

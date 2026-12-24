@@ -34,8 +34,6 @@
 //!   leaves the seed in Talairach millimetres where its voxel is used: by default the seed's voxel,
 //!   noted; `reproduce` FreeSurfer's.
 
-use std::io::Write;
-
 use larmorx_core::defects::{FS_1205, FS_1206, FS_1207, FS_1208, FS_1209, FS_1210};
 use larmorx_freesurfer_core::affine::float_to_int;
 use larmorx_freesurfer_core::cstd::fmt_f;

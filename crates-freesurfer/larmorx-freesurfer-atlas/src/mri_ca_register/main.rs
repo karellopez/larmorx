@@ -41,6 +41,7 @@ use larmorx_core::defects::{
     FS_1411, FS_1419, FS_1420, FS_1421, FS_1423, FS_1471, FS_1477, FS_1483,
 };
 use larmorx_freesurfer_core::cstd::{atof, atoi, fmt_f, note_glibc07};
+use larmorx_freesurfer_core::cstdout;
 use larmorx_freesurfer_core::diag::{DIAG_WRITE, diag_init, verbose_on};
 use larmorx_freesurfer_core::globals::{Globals, gcam_call};
 use larmorx_freesurfer_core::help_xml::output_help_xml;
@@ -140,7 +141,6 @@ use larmorx_freesurfer_volume::ltawrite::{lta_read, lta_write};
 use larmorx_freesurfer_volume::mrihisto::mri_histogram;
 use larmorx_freesurfer_volume::mriset::{mri_dilate, mri_mask};
 use larmorx_freesurfer_volume::sample::{SAMPLE_TRILINEAR, sample_volume};
-use larmorx_freesurfer_volumes::mri_mask::main::Cout;
 
 /// The program's name as `argv[0]` gives it (recon-all runs it by name).
 pub const NAME: &str = "mri_ca_register";
@@ -373,7 +373,7 @@ pub fn default_parms() -> GcamParms {
 
 /// The streams and the environment of a run.
 pub struct Run<'a, 'b> {
-    pub out: &'a mut Cout,
+    pub out: &'a mut dyn Write,
     pub err: &'a mut dyn Write,
     pub env: &'b Environment,
     pub dir: Option<&'b Path>,
@@ -412,12 +412,14 @@ pub fn run_with(
 ) -> u8 {
     larmorx_freesurfer_gca::register_io();
     g.threads = larmorx_freesurfer_core::romp::run_threads(threads);
-    let mut cout = Cout::new(g);
+    let streams = cstdout::streams(g, out);
     let status = {
         let mut terr = log::TrackedErr::new(g, &mut *err);
+        let mut cerr = streams.err(&mut terr);
+        let mut cout = streams.out();
         let mut r = Run {
             out: &mut cout,
-            err: &mut terr,
+            err: &mut cerr,
             env,
             dir,
             threads,
@@ -427,13 +429,7 @@ pub fn run_with(
             Err(f) => f.status(),
         }
     };
-    let keep = if matches!(status, 134 | 136 | 139) && g.notices.reproduce() {
-        cout.kept_by_crash()
-    } else {
-        cout.buf.len()
-    };
-    let _ = out.write_all(&cout.buf[..keep]);
-    let _ = out.flush();
+    streams.finish(matches!(status, 134 | 136 | 139) && g.notices.reproduce());
     status
 }
 

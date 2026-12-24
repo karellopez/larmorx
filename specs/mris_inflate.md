@@ -57,7 +57,7 @@ after its first `-`, in this order (a value is the next argument):
 | `tol` | atof | the tolerance (default 1e-4; only the inflation to a sphere reads it, §3b) | reports `tol = %2.2e` |
 | `hvariable` | | a flag (no effect) | reports `variable Hdesired to drive integration` |
 | `lm` | | the steps by line minimization (§4b) instead of momentum | reports `integrating with line minimization` |
-| `dt` | atof | the time step (default 0.9); the momentum integration (undoes an earlier `-lm`) | reports `momentum with dt = %2.2f` |
+| `dt` | atof | the time step (default 0.9; the momentum steps take it as a `float`); the momentum integration (undoes an earlier `-lm`) | reports `momentum with dt = %2.2f` |
 | `avgs` | atoi | positions averaged that many times before the inflation (default 0) | reports `smoothing surface for <n> iterations before inflating` |
 | `nbrs` | atoi | the neighbourhood size (default 2) | reports `setting neighborhood size to <n>` |
 | `error_ratio`, `dt_inc`, `dt_dec` | atof | kept, unused by the momentum steps | reports `error_ratio=%2.3f`, `dt_increase=%2.3f`, `dt_decrease=%2.3f` |
@@ -123,7 +123,7 @@ When the sphere weight is 0, or with `-explode`: the inflation below; otherwise 
    5. the normal spring and tangential spring terms (§4), the curvature term (§4), the spring term (§4), each only
       when its weight is not 0;
    6. the normalized spring term (§4) with its weight (when not 0);
-   7. the integration step: a momentum time step (`specs/mris_smooth.md` §5 with `dt` 0.9, the momentum 0.9,
+   7. the integration step: a momentum time step (`specs/mris_smooth.md` §5 with `dt` 0.9 **as a `float`, widened to double: 0.89999997615814208984375** (**(observed)**: with a double 0.9 no file is FreeSurfer's), the momentum 0.9,
       averages 0: `Δ = dt`; the step's length is `sqrtf` of the float dot product, widened to double before the 1 mm
       limit: §4), or with `-lm` the line minimization (§4b, which does not touch the momentum `o`);
    8. each unripped vertex's curvature `c ⊕ (o · n)` (the momentum step `o` dotted with its normal in float, added in
@@ -148,7 +148,7 @@ When the sphere weight is 0, or with `-explode`: the inflation below; otherwise 
 3. When the step count is 0: prints `000: dt: 0.0000, rms radial error=%2.3f, avgs=<a>` (E as a float; in the log
    with E as a double) and every unripped vertex's curvature set to 0.
 4. Passes: `a` from the starting averages (16) down by integer quarters (16, 4, 1, 0; no pass when it starts below 0).
-   For each: the time step `dt = (float)(sqrtf((float)a) ⊕ 1) × dt0` (double; `dt0` the given time step, 0.9: 4.5,
+   For each: the time step `dt = (float)(sqrtf((float)a) ⊕ 1) × dt0` (double; `dt0` the given time step, 0.9, a double here; the step itself then takes `dt` as a `float`: 4.5,
    2.7, 1.8, 0.9). Up to `N` steps (numbered on from the steps so far; `last` = the steps so far + `N`), each: the
    gradient cleared; the distance term (§4, the weight not changed by the pass); the sphere term (§4, radius `a`);
    the tangential spring term; the gradient averaged `a` times (§104.1); the spring term; the normalized spring term;
@@ -408,6 +408,8 @@ distance logs (and with `-curv` `qcurv.dat`); with `-w n` the log and the snapsh
 snapshot's `.patch` and `.curv` files). `-explode` with steps leaves nothing (§9).
 
 ## 12. Validation plan (for the clean room)
+
+**The program-level spec, the open tool and the judging rule are in `specs/freesurfer-mris-inflate.md` (2026-12-23)**; what follows is the replica's plan.
 
 Black-box, against the official program (never with an option starting with `-v` or `-w`, and never with `DIAG` in the
 environment: its licence check prints the licence file from a diagnostic level of 1):

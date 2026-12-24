@@ -64,7 +64,7 @@ fn join(a: &mut [u8], b: &[u8]) {
 
 /// Each voxel's bits joined with those of its 3 x 3 x 3 neighbourhood (inside the volume).
 pub(crate) fn join_neighbours(bits: &[u8], [w, h, d]: [usize; 3], threads: usize) -> Vec<u8> {
-    let mut out = vec![0u8; bits.len()];
+    let mut out = larmorx_core::pages::zeros::<u8>(bits.len());
     let n = w * h;
     each(
         threads,
@@ -551,7 +551,7 @@ impl Process {
             let (a, d) = v.a_and_d();
             self.border_labels(a, frame_mut(d, 0), threads)?
         } else {
-            let mut labels = vec![0u8; s[0] * s[1] * s[2]];
+            let mut labels = larmorx_core::pages::zeros::<u8>(s[0] * s[1] * s[2]);
             let counts = self.border_labels(v.a(), &mut labels, threads)?;
             for (i, &label) in labels.iter().enumerate() {
                 let (x, y, z) = (i % s[0], i / s[0] % s[1], i / s[0] / s[1]);

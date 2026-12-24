@@ -6,16 +6,27 @@ use larmorx_fs_core::clib::printf::sprintf_f64;
 use larmorx_fs_core::maths::matrix::Matrix;
 use larmorx_fs_core::sse::widen;
 
-/// `printf(format, values...)` of a format whose every conversion takes a floating-point number.
+/// `printf(format, values...)` of a format whose every conversion takes a floating-point number (`%%`
+/// writes one `%`).
 pub fn doubles(format: &str, values: &[f64]) -> Vec<u8> {
     let mut out = Vec::with_capacity(format.len() + 8 * values.len());
     let mut rest = format.as_bytes();
-    for &v in values {
-        let start = rest.iter().position(|&c| c == b'%').unwrap_or(rest.len());
-        let letter = rest[start..].iter().position(u8::is_ascii_alphabetic);
-        let (this, after) = rest.split_at(letter.map_or(rest.len(), |l| start + l + 1));
-        out.extend_from_slice(&sprintf_f64(this, v));
-        rest = after;
+    let mut values = values.iter();
+    while let Some(start) = rest.iter().position(|&c| c == b'%') {
+        let (text, conversion) = rest.split_at(start);
+        out.extend_from_slice(text);
+        if conversion.get(1) == Some(&b'%') {
+            out.push(b'%');
+            rest = &conversion[2..];
+            continue;
+        }
+        let letter = conversion.iter().position(u8::is_ascii_alphabetic);
+        let (Some(end), Some(&v)) = (letter, values.next()) else {
+            rest = conversion;
+            break;
+        };
+        out.extend_from_slice(&sprintf_f64(&conversion[..=end], v));
+        rest = &conversion[end + 1..];
     }
     out.extend_from_slice(rest);
     out

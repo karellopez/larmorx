@@ -71,16 +71,16 @@ samples' sum FreeSurfer's reproducible reduction), the best then picked in FreeS
 evaluations leave in the samples (each sample's last voxel inside the volume) applied in that order; the EM
 gradient's sample terms are computed on the run's threads and added in the samples' order on one thread
 (FreeSurfer computes them on one thread): the same bits for any thread count. Standard output is kept as the C
-library buffers it (`Cout`). Every option is ported (relay 59). `-exvivo`'s criterion is evaluated in FreeSurfer's order on one thread (as
+library buffers it (fs.core's `cstdout`). Every option is ported (relay 59). `-exvivo`'s criterion is evaluated in FreeSurfer's order on one thread (as
 FreeSurfer's); `GCAupdateDistributions` groups the nodes by label once (fs.gca's PROVENANCE).
 
 `mri_ca_normalize`: its samples own their means (FreeSurfer's struct copies share the atlas samples' arrays; the
 values read are the same on every path: docs/findings/freesurfer-mri-ca-normalize.md §1); `MRIvalRange` and
 `MRIvalRangeFrame` are computed once per pass instead of once per structure (the same volume); standard output is
-kept as the C library buffers it (`Cout`). Every option is ported; a morph transform is not ported yet (the atlas
+kept as the C library buffers it (fs.core's `cstdout`). Every option is ported; a morph transform is not ported yet (the atlas
 normalization's morph paths, with `mri_ca_register`'s).
 
-`mri_ca_register`: standard output is kept as the C library buffers it (`Cout`); the call counters are atomic (a
+`mri_ca_register`: standard output is kept as the C library buffers it (fs.core's `cstdout`); the call counters are atomic (a
 function that reads the globals without changing them counts too), their times in microseconds (FreeSurfer's
 `Timer` milliseconds; the program prints minutes with `%g`). Paths not ported yet end with FreeSurfer's context
 and "is not ported yet" (`ERROR_BADPARM`); as of relay 72: `-align`'s and `-secondpassrenorm`'s renormalization by

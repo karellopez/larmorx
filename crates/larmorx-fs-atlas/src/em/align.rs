@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 use larmorx_core::wide::{self, Kernel};
 use rayon::prelude::*;
 
+use larmorx_core::defects::UpstreamDefects;
 use larmorx_fs_core::{Process, Stop};
 
 use super::affine::single;
@@ -460,9 +461,12 @@ impl Alignment<'_> {
             // one place in their order
             let text = Shared::default();
             let lost: Cell<Option<usize>> = Cell::new(None);
+            // in both modes: FreeSurfer's rounds end with the best point and the best value, as the
+            // default's do (every line and transform of its runs on 53 option sets; with FS-37's
+            // other reading, the last value, a round more would follow)
             let mut inner = Process::new(
                 p.env.clone(),
-                p.mode(),
+                UpstreamDefects::Fix,
                 Box::new(text.clone()),
                 Box::new(std::io::sink()),
             );

@@ -16,14 +16,16 @@ from typing import Any
 
 __all__ = ["short", "write"]
 
-ALONE, THEIRS, DEFAULT, OWN = (
+ALONE, ALONE_DEFAULT, THEIRS, DEFAULT, OWN = (
     "alone",
+    "alone clean-room fix",
     "chain replica reproduce",
     "chain clean-room fix",
     "between",
 )
 HEADERS = {
     ALONE: "Each step on fMRIPrep's input",
+    ALONE_DEFAULT: "The same, larmorprepx's defaults",
     THEIRS: "The chain, as fMRIPrep does it",
     DEFAULT: "The chain, larmorprepx's defaults",
     OWN: "fMRIPrep against itself",
@@ -81,6 +83,32 @@ def _name(row: Mapping[str, Any]) -> str:
     return NAMES.get(f"{step} {result}", result)
 
 
+def _worse(row: Mapping[str, Any]) -> float:
+    from larmorx_validation.prep import _gap
+
+    return 0.0 if row["verdict"] == "exact" else _gap(row["numbers"]) if row["numbers"] else 9.0
+
+
+def _summary(rows: Sequence[Mapping[str, Any]]) -> list[str]:
+    """One table over every run: each step on fMRIPrep's input, how many are exact, the furthest."""
+    found: dict[str, dict[str, Mapping[str, Any]]] = {}
+    for row in rows:
+        if _column(row) == ALONE and row["step"] != "brain":
+            name = _name(row)
+            name = name.rstrip("0123456789") if row["step"] in ("conform", "average") else name
+            at = found.setdefault(name, {})
+            key = f"{row['run']} {row['result']}"
+            at[key] = row
+    lines = ["### Every recorded run, each step on fMRIPrep's input", ""]
+    lines += ["| Result | Compared | Exact | The furthest |", "|---|---:|---:|---|"]
+    for name, at in found.items():
+        exact = sum(r["verdict"] == "exact" for r in at.values())
+        worst = max(at.values(), key=_worse)
+        text = "" if exact == len(at) else f"{short(worst)} ({worst['run']})"
+        lines.append(f"| {name} | {len(at)} | {exact} | {text} |")
+    return [*lines, ""]
+
+
 def write(files: Sequence[Path], folder: Path) -> Path:
     """``comparison.md`` and its numbers (``.json``) in ``folder``."""
     rows = [json.loads(line) for f in files for line in Path(f).read_text("utf-8").splitlines()]
@@ -91,8 +119,10 @@ def write(files: Sequence[Path], folder: Path) -> Path:
         if column == ALONE and row["step"] == "brain":
             continue
         cells.setdefault(row["run"], {}).setdefault(_name(row), {})[column] = short(row)
-    lines = []
+    lines = _summary(rows)
     for run in sorted(cells):
+        if not {THEIRS, DEFAULT, OWN} & {c for v in cells[run].values() for c in v}:
+            continue
         used = [c for c in HEADERS if any(c in v for v in cells[run].values())]
         lines += [f"### {run}", "", "| Result | " + " | ".join(HEADERS[c] for c in used) + " |"]
         lines.append("|---" * (len(used) + 1) + "|")

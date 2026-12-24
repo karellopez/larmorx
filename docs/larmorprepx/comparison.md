@@ -18,3 +18,139 @@ python -m larmorx_validation prep --list                                      # 
 ```
 
 <!-- tables -->
+
+larmorx 4fb272464d30, 84a451c585f5, 9346c96772a4; fMRIPrep 25.2.6's recorded runs.
+
+### ds000005-sub-01
+
+| Result | Each step on fMRIPrep's input | The same, larmorprepx's defaults | The chain, as fMRIPrep does it | The chain, larmorprepx's defaults |
+|---|---|---|---|---|
+| voxel size | exact |  |  |  |
+| matrix | exact |  |  |  |
+| images | exact |  |  |  |
+| conformed | exact |  |  |  |
+| T1w reference | r = 1 - 0.0001 |  | r = 1 - 0.0001 | r = 1 - 0.0001 |
+| first bias field | r = 1 - 2e-11 |  |  |  |
+| head to OASIS30ANTs | 0.01 mm (95 %: 0.03) |  |  |  |
+| t1w | r = 1 - 1e-11 |  | r = 1 - 0.0002 | r = 1 - 0.0002 |
+| mask | exact |  | Dice 0.9990 | Dice 0.9991 |
+| brain | r = 1 - 5e-12 |  | r = 1 - 0.0006 | r = 1 - 0.0006 |
+| bias | r = 1 - 1e-11 |  | r = 1 - 0.0001 | r = 1 - 0.0002 |
+| labels | exact |  | Dice 0.9961, 0.9978 | Dice 0.9959, 0.9973 |
+| segmentation | exact | Dice 0.9999, 1.0000, 0.9999 | Dice 0.9888, 0.9943, 0.9852 | Dice 0.9869, 0.9934, 0.9837 |
+| gm | exact | r = 1 - 3e-05 | r = 0.9951 | r = 0.9945 |
+| wm | exact | r = 1 - 1e-05 | r = 0.9978 | r = 0.9974 |
+| csf | exact | r = 1 - 2e-05 | r = 0.9908 | r = 0.9909 |
+| to_template | 0.03 mm (95 %: 0.08) |  | 0.09 mm (95 %: 0.25) | 0.09 mm (95 %: 0.23) |
+| from_template | 0.03 mm (95 %: 0.09) |  | 0.10 mm (95 %: 0.27) | 0.10 mm (95 %: 0.27) |
+| standard t1w | exact |  | r = 1 - 0.0004 | r = 1 - 0.0004 |
+| standard mask | exact |  | Dice 0.9992 | Dice 0.9993 |
+| standard segmentation | exact |  | Dice 0.9834, 0.9909, 0.9747 | Dice 0.9820, 0.9904, 0.9725 |
+| standard gm | exact |  | r = 0.9980 | r = 0.9980 |
+| standard wm | exact |  | r = 0.9988 | r = 0.9988 |
+| standard csf | exact |  | r = 0.9964 | r = 0.9965 |
+
+### ds000228-sub-pixar008
+
+| Result | fMRIPrep against itself |
+|---|---|
+| denoised | r = 1 - 2e-05 |
+| first bias field | r = 1 - 2e-05 |
+| head to OASIS30ANTs | 0.14 mm (95 %: 0.34) |
+| t1w | r = 1 - 5e-05 |
+| mask | Dice 0.9991 |
+| brain | r = 1 - 0.0004 |
+| bias | r = 1 - 0.0005 |
+| labels | Dice 0.9980, 0.9986 |
+| segmentation | Dice 0.9981, 0.9978, 0.9901 |
+| gm | r = 1 - 0.0009 |
+| wm | r = 1 - 0.0008 |
+| csf | r = 0.9918 |
+| to_template | 0.06 mm (95 %: 0.19) |
+| from_template | 0.07 mm (95 %: 0.23) |
+| standard t1w | r = 1 - 0.0002 |
+| standard mask | Dice 0.9993 |
+| standard segmentation | Dice 0.9953, 0.9936, 0.9795 |
+| standard gm | r = 1 - 0.0007 |
+| standard wm | r = 1 - 0.0008 |
+| standard csf | r = 0.9970 |
+
+### ds004884-sub-M2079
+
+| Result | fMRIPrep against itself |
+|---|---|
+| denoised | r = 1 - 4e-05 |
+| first bias field | r = 1 - 4e-05 |
+| head to OASIS30ANTs | 0.03 mm (95 %: 0.07) |
+| t1w | r = 1 - 0.0001 |
+| mask | Dice 0.9994 |
+| brain | r = 1 - 0.0002 |
+| bias | r = 1 - 0.0002 |
+| labels | Dice 0.9938, 0.9973 |
+| segmentation | Dice 0.9924, 0.9954, 0.9938 |
+| gm | r = 0.9968 |
+| wm | r = 0.9983 |
+| csf | r = 0.9956 |
+| to_template | 0.18 mm (95 %: 0.39) |
+| from_template | 0.19 mm (95 %: 0.42) |
+| standard t1w | r = 1 - 0.0006 |
+| standard mask | Dice 0.9985 |
+| standard segmentation | Dice 0.9669, 0.9828, 0.9709 |
+| standard gm | r = 0.9954 |
+| standard wm | r = 0.9975 |
+| standard csf | r = 0.9959 |
+
+### ds005003-sub-RS001
+
+| Result | Each step on fMRIPrep's input | The same, larmorprepx's defaults | The chain, as fMRIPrep does it | The chain, larmorprepx's defaults | fMRIPrep against itself |
+|---|---|---|---|---|---|
+| voxel size | exact |  |  |  |  |
+| matrix | exact |  |  |  |  |
+| images | exact |  |  |  |  |
+| conformed | exact |  |  |  |  |
+| T1w reference | r = 1 - 2e-05 |  | r = 1 - 2e-05 [r = 1 - 8e-06] | r = 1 - 2e-05 [r = 1 - 1e-05] |  |
+| first bias field | r = 1 - 2e-12 |  |  |  | r = 1 - 3e-05 |
+| head to OASIS30ANTs | 0.15 mm (95 %: 0.44) |  |  |  | 0.14 mm (95 %: 0.42) |
+| t1w | r = 1 - 3e-13 |  | r = 1 - 8e-05 [r = 1 - 6e-05] | r = 1 - 0.0002 [r = 1 - 0.0003] | r = 1 - 0.0001 |
+| mask | exact |  | Dice 0.9995 [Dice 0.9996] | Dice 0.9995 [Dice 0.9994] | Dice 0.9995 |
+| brain | r = 1 - 3e-14 |  | r = 1 - 0.0003 [r = 1 - 0.0003] | r = 1 - 0.0003 [r = 1 - 0.0004] | r = 1 - 0.0003 |
+| bias | r = 1 - 2e-12 |  | r = 1 - 3e-05 [r = 1 - 3e-05] | r = 1 - 0.0001 [r = 1 - 0.0002] | r = 1 - 5e-05 |
+| labels | exact |  | Dice 0.9970, 0.9982 [Dice 0.9976, 0.9987] | Dice 0.9958, 0.9972 [Dice 0.9958, 0.9977] | Dice 0.9966, 0.9982 |
+| segmentation | exact | Dice 0.9999, 0.9999, 0.9998 | Dice 0.9960, 0.9979, 0.9932 [Dice 0.9961, 0.9979, 0.9941] | Dice 0.9933, 0.9961, 0.9911 [Dice 0.9918, 0.9953, 0.9897] | Dice 0.9950, 0.9973, 0.9921 |
+| gm | exact | r = 1 - 6e-05 | r = 0.9982 [r = 0.9983] | r = 0.9973 [r = 0.9966] | r = 0.9977 |
+| wm | exact | r = 1 - 6e-05 | r = 1 - 0.0009 [r = 1 - 0.0008] | r = 0.9985 [r = 0.9981] | r = 0.9989 |
+| csf | exact | r = 1 - 0.0002 | r = 0.9949 [r = 0.9958] | r = 0.9939 [r = 0.9931] | r = 0.9941 |
+| to_template | 0.04 mm (95 %: 0.12) |  | 0.25 mm (95 %: 0.78) [0.12 mm (95 %: 0.37)] | 0.11 mm (95 %: 0.33) [0.09 mm (95 %: 0.25)] | 0.17 mm (95 %: 0.50) |
+| from_template | 0.05 mm (95 %: 0.13) |  | 0.27 mm (95 %: 0.79) [0.12 mm (95 %: 0.38)] | 0.12 mm (95 %: 0.34) [0.10 mm (95 %: 0.27)] | 0.18 mm (95 %: 0.53) |
+| standard t1w | exact |  | r = 1 - 0.0009 [r = 1 - 0.0004] | r = 1 - 0.0003 [r = 1 - 0.0003] | r = 1 - 0.0005 |
+| standard mask | exact |  | Dice 0.9987 [Dice 0.9993] | Dice 0.9992 [Dice 0.9993] | Dice 0.9990 |
+| standard segmentation | exact |  | Dice 0.9671, 0.9829, 0.9572 [Dice 0.9825, 0.9913, 0.9749] | Dice 0.9811, 0.9904, 0.9728 [Dice 0.9828, 0.9913, 0.9750] | Dice 0.9764, 0.9880, 0.9674 |
+| standard gm | exact |  | r = 0.9929 [r = 0.9972] | r = 0.9972 [r = 0.9978] | r = 0.9959 |
+| standard wm | exact |  | r = 0.9961 [r = 0.9985] | r = 0.9985 [r = 0.9989] | r = 0.9978 |
+| standard csf | exact |  | r = 0.9911 [r = 0.9958] | r = 0.9955 [r = 0.9964] | r = 0.9939 |
+| denoised |  |  |  |  | r = 1 - 2e-05 |
+
+### ds005752-sub-ON01016
+
+| Result | fMRIPrep against itself |
+|---|---|
+| denoised | r = 1 - 2e-05 |
+| first bias field | r = 1 - 2e-05 |
+| head to OASIS30ANTs | 0.97 mm (95 %: 3.20) |
+| t1w | r = 1 - 0.0002 |
+| mask | Dice 0.9952 |
+| brain | r = 0.9970 |
+| bias | r = 1 - 0.0003 |
+| labels | Dice 0.9975, 0.9310 |
+| segmentation | Dice 0.9871, 0.9941, 0.9755 |
+| gm | r = 0.9918 |
+| wm | r = 0.9975 |
+| csf | r = 0.9807 |
+| to_template | 0.13 mm (95 %: 0.45) |
+| from_template | 0.14 mm (95 %: 0.50) |
+| standard t1w | r = 0.9983 |
+| standard mask | Dice 0.9985 |
+| standard segmentation | Dice 0.9783, 0.9868, 0.9599 |
+| standard gm | r = 0.9962 |
+| standard wm | r = 0.9974 |
+| standard csf | r = 0.9916 |

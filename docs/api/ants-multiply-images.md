@@ -49,7 +49,7 @@ half = lx.ants.multiply_images(gm_probseg, 0.5)
 |---|---|---|
 | 1 `ImageDimension` | – | 2, 3, 4 (ANTs also accepts 1); Python takes any array shape |
 | 2 `img1` | `image` | the product is at its voxel indices |
-| 3 `img2` or a number | `other` | an image (its geometry is ignored: it may be larger; smaller is ANTS-07 in [Upstream defects](#upstream-defects-d13)) or a number. On the command line images of vectors or tensors (2 or 3 components in 2D, 3, 6 or 7 in 3D, 2, 3, 4, 6 or 7 in 4D) are multiplied component by component, by an image of as many, a scalar image or a number; in Python by arrays that broadcast |
+| 3 `img2` or a number | `other` | an image (its geometry is ignored: it may be larger; smaller is ANTS-07 in [Upstream defects](#upstream-defects-d13)) or a number. On the command line images of vectors or tensors (2 or 3 components in 2D, 3, 6 or 7 in 3D, 2, 3, 4, 6 or 7 in 4D) are multiplied component by component, by an image of as many, a scalar image or a number; in Python by an array of the same shape or a number |
 | 4 `product` | the result | without an output name ANTs prints "missing output filename" and aborts; larmorx exits 1 |
 | `ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS` | `n_threads` | the result does not depend on it |
 | `LARMORX_UPSTREAM_DEFECTS` | `upstream_defects` | `fix` (default) or `reproduce` ([Upstream defects](#upstream-defects-d13)) |

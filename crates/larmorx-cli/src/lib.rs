@@ -144,11 +144,28 @@ pub fn python_program(args: &[String]) -> Option<PythonProgram> {
 
 /// The data that the command `args` (program name first) needs and does not find, which the Python
 /// package's console script fetches before it runs the command (`python/larmorx/cli`): FreeSurfer's
-/// atlases. The standalone program fetches nothing: the tool says what is missing.
+/// atlases, the surface registration's named standards. The standalone program fetches nothing: the
+/// tool says what is missing.
 pub fn data_needed(args: &[String]) -> Option<freesurfer::Data> {
     let rest = args.get(1..)?;
     let (globals, k) = parse_globals(rest).ok()?;
     let (family, tool) = (rest.get(k)?, rest.get(k + 1)?);
+    if family == "surface" {
+        let (folder, files) = larmorx_surface_registration::cli::to_fetch(&rest[k + 2..])?;
+        let files = files.into_iter();
+        return Some(freesurfer::Data {
+            what: "the fsLR standard sphere and its sulcal depth",
+            folder,
+            files: files
+                .map(|f| larmorx_fs_classic::talairach::atlas::ToFetch {
+                    name: f.name,
+                    url: f.url,
+                    bytes: f.bytes,
+                    sha256: f.sha256,
+                })
+                .collect(),
+        });
+    }
     if family != "freesurfer" || globals.implementation == Some(Implementation::Replica) {
         return None;
     }
@@ -1057,9 +1074,19 @@ mod tests {
             err.starts_with("error: unknown freesurfer tool 'recon-all' (available: "),
             "{err}"
         );
-        // only a freesurfer command asks for data
+        // only a freesurfer command and the surface registration's named standard ask for data
         let args = ["lx", "fsl", "bet", "in", "out"].map(str::to_owned);
         assert!(data_needed(&args).is_none());
+        let line = "lx surface register --sphere lh.sphere --map lh.sulc --out o --reference";
+        let args: Vec<String> = line.split(' ').map(str::to_owned).collect();
+        assert!(
+            data_needed(&args).is_none(),
+            "a wrong command line needs nothing"
+        );
+        let args = [&args[..], &["fsLR".to_owned()]].concat();
+        if let Some(d) = data_needed(&args) {
+            assert!(d.folder.ends_with("fsLR-164k") && !d.files.is_empty());
+        }
     }
 
     #[test]

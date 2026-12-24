@@ -1101,6 +1101,14 @@ def surface_read_map(path: Path) -> np.ndarray:
 def surface_write_sphere(path: Path, points: np.ndarray, faces: np.ndarray, structure: str) -> None:
     """Writes a sphere's GIFTI file (:meth:`larmorx.surface.Surface.save_sphere`)."""
 
+def surface_standard_files(name: str) -> tuple[Path, list[tuple[str, str, int, str]]]:
+    """The folder of a named standard's files in larmorx's data cache, and those still missing."""
+
+def surface_standard(
+    name: str, hemisphere: str | None, structure: str, path: str | Path | None
+) -> tuple[tuple[np.ndarray, np.ndarray], str, np.ndarray]:
+    """A named standard's sphere (positions, triangles; the part of the brain) and its map."""
+
 def surface_register(
     person: tuple[np.ndarray, np.ndarray],
     maps: list[np.ndarray],

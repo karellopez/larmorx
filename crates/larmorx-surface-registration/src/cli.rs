@@ -9,6 +9,7 @@ use larmorx_core::cli::{Overrides, omp_num_threads};
 
 use crate::energy::Price;
 use crate::register::{AMBIGUOUS, Input, Options, Registration, register};
+use crate::standard::{self, Hemisphere, NAMES, ToFetch};
 use crate::surface::{Surface, change, read_map};
 
 /// The tools on the command line.
@@ -17,7 +18,8 @@ pub const TOOLS: &[&str] = &["register"];
 /// Exit status of a wrong command line.
 const USAGE: u8 = 2;
 
-const HELP: &str = "Usage: larmorx surface register --sphere FILE --map FILE --reference-sphere FILE
+const HELP: &str = "Usage: larmorx surface register --sphere FILE --map FILE --reference fsLR --out FILE
+       larmorx surface register --sphere FILE --map FILE --reference-sphere FILE
                                 --reference-map FILE --out FILE [options]
 
 Lays a person's cortex, drawn on a sphere, over a standard one until the folds of both agree:
@@ -25,7 +27,9 @@ larmorx's own method, used where fMRIPrep runs MSM. Files are GIFTI.
 
   --sphere FILE            the person's sphere before any registration
   --map FILE               a map on it, the sulcal depth first; once more for each further map
-  --reference-sphere FILE  the standard's sphere
+  --reference NAME         the standard by its name: fsLR, the one of fMRIPrep's CIFTI files, with the
+                           sulcal depth as its map (9 MB, fetched once by larmorx's Python package)
+  --reference-sphere FILE  another standard's sphere
   --reference-map FILE     the same map of the standard, one for each --map, in the same order
   --out FILE               the person's sphere, moved onto the standard's (radius 100)
 
@@ -33,6 +37,7 @@ Options:
   --distortion NAME        moderate (default): the folds agree better than with FreeSurfer's
                            registration, at about half its distortion; gentle: about the distortion of
                            MSM with fMRIPrep's settings
+  --hemisphere L|R         which half --reference is for, when the sphere's file does not say it
   --invert                 turn the sign of the person's maps: FreeSurfer's sulcal depth and curvature
                            grow into the sulci, fsLR's average maps onto the gyri
   --weight FILE            how much each of the person's vertices counts, 0 to 1 (0: a lesion)
@@ -94,6 +99,8 @@ pub fn run_given(
 struct Request {
     sphere: PathBuf,
     maps: Vec<PathBuf>,
+    reference: Option<String>,
+    hemisphere: Option<Hemisphere>,
     reference_sphere: PathBuf,
     reference_maps: Vec<PathBuf>,
     out: PathBuf,
@@ -151,8 +158,9 @@ fn parse(args: &[String]) -> Result<Option<Request>, String> {
                 }
                 continue;
             }
-            "--sphere" | "--map" | "--reference-sphere" | "--reference-map" | "--out"
-            | "--distortion" | "--weight" | "--importance" | "--prices" | "--finest" => {}
+            "--sphere" | "--map" | "--reference" | "--hemisphere" | "--reference-sphere"
+            | "--reference-map" | "--out" | "--distortion" | "--weight" | "--importance"
+            | "--prices" | "--finest" => {}
             _ if name.starts_with('-') => return Err(format!("unknown option {name}")),
             _ => return Err(format!("'{arg}' belongs to no option")),
         }
@@ -171,6 +179,20 @@ fn parse(args: &[String]) -> Result<Option<Request>, String> {
         match name {
             "--sphere" => r.sphere = value.into(),
             "--map" => r.maps.push(value.into()),
+            "--reference" => {
+                if !NAMES.contains(&value) {
+                    return Err(format!(
+                        "{name} must be {}, not '{value}'",
+                        NAMES.join(", ")
+                    ));
+                }
+                r.reference = Some(value.to_owned());
+            }
+            "--hemisphere" => {
+                let half = Hemisphere::from_word(value);
+                r.hemisphere =
+                    Some(half.ok_or_else(|| format!("{name} is L or R, not '{value}'"))?);
+            }
             "--reference-sphere" => r.reference_sphere = value.into(),
             "--reference-map" => r.reference_maps.push(value.into()),
             "--out" => r.out = value.into(),
@@ -195,18 +217,26 @@ fn parse(args: &[String]) -> Result<Option<Request>, String> {
             }
         }
     }
-    for name in [
-        "--sphere",
-        "--map",
-        "--reference-sphere",
-        "--reference-map",
-        "--out",
-    ] {
-        if !seen.contains(&name) {
+    let files = ["--reference-sphere", "--reference-map"];
+    if r.reference.is_some() {
+        if let Some(name) = files.iter().find(|n| seen.contains(*n)) {
+            return Err(format!("--reference and {name} exclude each other"));
+        }
+    } else if !files.iter().any(|n| seen.contains(n)) {
+        return Err(
+            "--reference (or --reference-sphere and --reference-map) is missing".to_owned(),
+        );
+    }
+    for name in ["--sphere", "--map", "--out", files[0], files[1]] {
+        let named = r.reference.is_some() && files.contains(&name);
+        if !named && !seen.contains(&name) {
             return Err(format!("{name} is missing"));
         }
     }
-    if r.maps.len() != r.reference_maps.len() {
+    if r.reference.is_some() && r.maps.len() > 1 {
+        return Err("--reference has one map, the sulcal depth: give one --map".to_owned());
+    }
+    if r.reference.is_none() && r.maps.len() != r.reference_maps.len() {
         return Err(format!(
             "{} --map and {} --reference-map: each map needs its own",
             r.maps.len(),
@@ -228,10 +258,40 @@ fn parse(args: &[String]) -> Result<Option<Request>, String> {
     Ok(Some(r))
 }
 
+/// Which half of the brain a named standard is taken for: what the user says and what the sphere's
+/// file says.
+pub fn half(
+    given: Option<Hemisphere>,
+    said: Option<Hemisphere>,
+) -> Result<Hemisphere, crate::Error> {
+    match (given, said) {
+        (Some(a), Some(b)) if a != b => Err(crate::Error::Input(format!(
+            "the person's sphere says it is {}, not {}",
+            b.structure(),
+            a.structure()
+        ))),
+        (a, b) => a.or(b).ok_or_else(|| {
+            crate::Error::Input(
+                "the person's sphere does not say which half of the brain it is: give it \
+                 (--hemisphere, hemisphere=)"
+                    .to_owned(),
+            )
+        }),
+    }
+}
+
+/// The files that the command line `args` (after the tool's name) needs and does not find in
+/// larmorx's data cache: the folder and the files.
+pub fn to_fetch(args: &[String]) -> Option<(PathBuf, Vec<ToFetch>)> {
+    parse(args).ok()??.reference?;
+    let folder = standard::folder(&|n| std::env::var_os(n))?;
+    let files = standard::missing(&folder);
+    (!files.is_empty()).then_some((folder, files))
+}
+
 /// The registration of a command line: what it prints and what it warns of.
 fn work(r: &Request, threads: usize) -> Result<(String, String), crate::Error> {
     let person = Surface::read(&r.sphere)?;
-    let reference = Surface::read(&r.reference_sphere)?;
     let maps = |paths: &[PathBuf], sign: f64| {
         let map = |p: &PathBuf| -> Result<Vec<f64>, crate::Error> {
             Ok(read_map(p)?.into_iter().map(|v| v * sign).collect())
@@ -239,7 +299,18 @@ fn work(r: &Request, threads: usize) -> Result<(String, String), crate::Error> {
         paths.iter().map(map).collect::<Result<Vec<_>, _>>()
     };
     let own = maps(&r.maps, if r.invert { -1.0 } else { 1.0 })?;
-    let theirs = maps(&r.reference_maps, 1.0)?;
+    let (reference, theirs) = match &r.reference {
+        Some(name) => {
+            let half = half(r.hemisphere, Hemisphere::of(&person, Some(&r.sphere)))?;
+            let folder = standard::folder(&|n| std::env::var_os(n));
+            let (sphere, map) = standard::read(name, half, folder.as_deref())?;
+            (sphere, vec![map])
+        }
+        None => (
+            Surface::read(&r.reference_sphere)?,
+            maps(&r.reference_maps, 1.0)?,
+        ),
+    };
     let weight = r.weight.as_ref().map(|p| read_map(p)).transpose()?;
     let options = Options {
         n_threads: threads,
@@ -387,6 +458,39 @@ mod tests {
         );
         assert_eq!(with(&["--sphere", "x"]), "error: --sphere is given twice");
         assert_eq!(
+            with(&["--reference", "fsLR"]),
+            "error: --reference and --reference-sphere exclude each other"
+        );
+        let named = |more: &[&str]| {
+            let (code, _, err) = call(&[&full[..4], more].concat());
+            (code, err.lines().next().unwrap().to_owned())
+        };
+        let usage = |text: &str| (2, text.to_owned());
+        assert_eq!(
+            named(&["--out", "e"]),
+            usage("error: --reference (or --reference-sphere and --reference-map) is missing")
+        );
+        assert_eq!(
+            named(&["--out", "e", "--reference-sphere", "s"]),
+            usage("error: --reference-map is missing")
+        );
+        assert_eq!(
+            named(&["--out", "e", "--reference", "fsaverage"]),
+            usage("error: --reference must be fsLR, not 'fsaverage'")
+        );
+        assert_eq!(
+            named(&["--reference", "fsLR"]),
+            usage("error: --out is missing")
+        );
+        assert_eq!(
+            named(&["--out", "e", "--reference", "fsLR", "--map", "f"]),
+            usage("error: --reference has one map, the sulcal depth: give one --map")
+        );
+        assert_eq!(
+            named(&["--out", "e", "--reference", "fsLR", "--hemisphere", "both"]),
+            usage("error: --hemisphere is L or R, not 'both'")
+        );
+        assert_eq!(
             with(&["--map=x"]),
             "error: 2 --map and 1 --reference-map: each map needs its own"
         );
@@ -497,6 +601,31 @@ mod tests {
         assert!(code == 1 && none.is_empty() && strict.ends_with(&err));
         assert!(strict.starts_with("error: no file is written (--strict):\nwarning: "));
         assert!(!file.exists());
+        // a named standard needs to know the half of the brain, and says when it hears two
+        assert!(half(None, None).is_err());
+        assert_eq!(
+            half(None, Some(Hemisphere::Left)).unwrap(),
+            Hemisphere::Left
+        );
+        let (s, m, o) = (path("s.surf.gii"), path("m.shape.gii"), path("o.surf.gii"));
+        let args = [
+            "--sphere",
+            &s,
+            "--map",
+            &m,
+            "--reference",
+            "fsLR",
+            "--out",
+            &o,
+        ];
+        let (code, _, err) = call(&[&args[..], &["--hemisphere", "L"]].concat());
+        assert_eq!(
+            (code, err.as_str()),
+            (
+                1,
+                "error: the person's sphere says it is CortexRight, not CortexLeft\n"
+            )
+        );
         // a map that is no map of this standard
         let mut z = 5u64;
         let odd: Vec<f64> = (0..ico.points.len())

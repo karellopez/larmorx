@@ -160,12 +160,28 @@ def _as_maps(value: Any, invert: bool) -> list[np.ndarray]:
     return [np.ascontiguousarray(-m if invert else m) for m in maps]
 
 
+def _standard(name: str, hemisphere: str | None, person: Surface, path: Any):
+    """A named standard's sphere and sulcal map, fetched at the first use."""
+    from larmorx import _fetch
+
+    folder, files = _core.surface_standard_files(name)
+    if files:
+        _fetch.fetch(f"the {name} standard sphere and its sulcal depth", folder, files)
+    path = path if isinstance(path, (str, os.PathLike)) else None
+    (points, faces), structure, values = _core.surface_standard(
+        name, hemisphere, person.structure, path
+    )
+    return Surface(points, faces, structure), [values]
+
+
 def register(
     sphere: Any,
     maps: Any,
-    reference_sphere: Any,
-    reference_maps: Any,
+    reference_sphere: Any = None,
+    reference_maps: Any = None,
     *,
+    reference: str | None = None,
+    hemisphere: str | None = None,
     distortion: Distortion = "moderate",
     prices: Sequence[float] | None = None,
     invert: bool = False,
@@ -187,9 +203,14 @@ def register(
         The person's map, or a list of maps with the most telling one first: the path of a GIFTI
         file or one number a vertex. The sulcal depth is what the method was measured with.
     reference_sphere, reference_maps
-        The standard's sphere and the same maps of it, in the same order. For fsLR:
-        ``fsaverage.L_LR.spherical_std.164k_fs_LR.surf.gii`` and
-        ``L.refsulc.164k_fs_LR.shape.gii`` (sMRIPrep's data).
+        The standard's sphere and the same maps of it, in the same order.
+    reference
+        In their place, a standard by its name: ``"fsLR"``, the one fMRIPrep's CIFTI files use, with
+        the sulcal depth as its map. Its files (9 MB, the HCP pipelines') are fetched into larmorx's
+        data cache at the first use and checked.
+    hemisphere
+        ``"L"`` or ``"R"``: which half ``reference`` is for, when neither the sphere's file nor its
+        name (``lh.sphere``) says it.
     distortion
         ``"moderate"`` (default): the folds agree better than after FreeSurfer's registration, at
         about half its distortion. ``"gentle"``: about the distortion of MSM with fMRIPrep's settings.
@@ -233,8 +254,13 @@ def register(
         prices = tuple(float(p) for p in prices)
         if len(prices) != 3 or not all(0 <= p < np.inf for p in prices):
             raise ValueError("prices are three numbers of 0 or more: shape, area, steep")
-    person, reference = _as_surface(sphere), _as_surface(reference_sphere)
-    own, theirs = _as_maps(maps, invert), _as_maps(reference_maps, False)
+    if (reference is None) != (reference_sphere is not None and reference_maps is not None):
+        raise ValueError("give reference, or reference_sphere and reference_maps")
+    person, own = _as_surface(sphere), _as_maps(maps, invert)
+    if reference is None:
+        target, theirs = _as_surface(reference_sphere), _as_maps(reference_maps, False)
+    else:
+        target, theirs = _standard(reference, hemisphere, person, sphere)
     if weight is not None:
         (weight,) = _as_maps(weight, False)
     importance = [float(v) for v in importance]
@@ -243,7 +269,7 @@ def register(
     out = _core.surface_register(
         _arrays(person),
         own,
-        _arrays(reference),
+        _arrays(target),
         theirs,
         weight,
         importance,
@@ -258,7 +284,7 @@ def register(
         raise ValueError("\n".join(line.removeprefix("warning: ") for line in lines))
     for line in lines:
         warnings.warn(line.removeprefix("warning: "), UserWarning, stacklevel=2)
-    structure = person.structure or reference.structure
+    structure = person.structure or target.structure
     moved = Surface(out.pop("points"), person.faces, structure)
     rotated = out.pop("rotated")
     return SurfaceRegistration(

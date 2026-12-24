@@ -9,6 +9,7 @@ use std::path::PathBuf;
 
 use larmorx_surface_registration::energy::Price;
 use larmorx_surface_registration::register::{Input, Options, register as run};
+use larmorx_surface_registration::standard::{self, Hemisphere};
 use larmorx_surface_registration::surface::{self, Surface};
 use larmorx_surface_registration::{Error, cli};
 use numpy::ndarray::{Array1, Array2};
@@ -89,6 +90,64 @@ fn surface_write_sphere(
     let s = surface_from(&points, &faces, structure, "the surface")?;
     py.detach(|| s.check("the surface").and_then(|()| s.write_sphere(&path)))
         .map_err(to_err)
+}
+
+/// A folder and the files to fetch into it: each one's name, URL, size and SHA-256.
+type Missing = (PathBuf, Vec<(String, String, u64, &'static str)>);
+
+/// What a named standard's files need: `(folder, [(name, url, bytes, sha256), ...] still missing)`.
+#[pyfunction]
+fn surface_standard_files(
+    name: &str,
+) -> PyResult<Missing> {
+    if !standard::NAMES.contains(&name) {
+        return Err(PyValueError::new_err(format!(
+            "no standard is named {name:?}: {}",
+            standard::NAMES.join(", ")
+        )));
+    }
+    let folder = standard::folder(&|n| std::env::var_os(n)).ok_or_else(|| {
+        PyOSError::new_err(format!(
+            "no folder for larmorx's data cache: set {}",
+            standard::CACHE_ENV
+        ))
+    })?;
+    let files = standard::missing(&folder).into_iter();
+    let files = files.map(|f| (f.name, f.url, f.bytes, f.sha256)).collect();
+    Ok((folder, files))
+}
+
+/// A named standard's sphere and its map for a half of the brain: `hemisphere` as the user gives it
+/// (or none), `structure` and `path` as the person's sphere says it.
+#[pyfunction]
+fn surface_standard<'py>(
+    py: Python<'py>,
+    name: &str,
+    hemisphere: Option<&str>,
+    structure: &str,
+    path: Option<PathBuf>,
+) -> PyResult<(Arrays<'py>, String, Bound<'py, PyArray1<f64>>)> {
+    let given = hemisphere
+        .map(|h| {
+            Hemisphere::from_word(h).ok_or_else(|| {
+                PyValueError::new_err(format!("hemisphere is \"L\" or \"R\", not {h:?}"))
+            })
+        })
+        .transpose()?;
+    let person = Surface {
+        structure: structure.to_owned(),
+        ..Surface::default()
+    };
+    let said = Hemisphere::of(&person, path.as_deref());
+    let (sphere, map) = py
+        .detach(|| {
+            let half = cli::half(given, said)?;
+            let folder = standard::folder(&|n| std::env::var_os(n));
+            standard::read(name, half, folder.as_deref())
+        })
+        .map_err(to_err)?;
+    let map = PyArray1::from_owned_array(py, Array1::from(map));
+    Ok((surface_to(py, &sphere), sphere.structure, map))
 }
 
 /// The registration (`larmorx_surface_registration::register`): a dict of its results.
@@ -184,6 +243,8 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(surface_read, m)?)?;
     m.add_function(wrap_pyfunction!(surface_read_map, m)?)?;
     m.add_function(wrap_pyfunction!(surface_write_sphere, m)?)?;
+    m.add_function(wrap_pyfunction!(surface_standard_files, m)?)?;
+    m.add_function(wrap_pyfunction!(surface_standard, m)?)?;
     m.add_function(wrap_pyfunction!(surface_register, m)?)?;
     Ok(())
 }

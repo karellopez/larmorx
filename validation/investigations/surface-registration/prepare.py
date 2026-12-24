@@ -144,13 +144,23 @@ def head(name: str) -> None:
         sulc = -nb.freesurfer.read_morph_data(surf / f"{h}.sulc")
         write_map(out / "sulc.shape.gii", sulc, hemi, f"{name}_{hemi}_sulc")
         cortex = np.zeros(len(xyz), bool)
-        cortex[nb.freesurfer.read_label(label / f"{h}.cortex.label")] = True
+        inside = nb.freesurfer.read_label(label / f"{h}.cortex.label")
+        if inside.max() < len(xyz):
+            cortex[inside] = True
+        else:
+            # HLN-12-2's left label (and its aparc.a2009s) are of an earlier surface; its aparc fits
+            region, _, names = nb.freesurfer.read_annot(label / f"{h}.aparc.annot")
+            wall = [i for i, n in enumerate(names) if n in (b"unknown", b"corpuscallosum")]
+            cortex = (region >= 0) & ~np.isin(region, wall)
+            print(name, hemi, "the cortex from aparc: cortex.label is of another surface")
         more = {}
         if (surf / f"{h}.w-g.pct.mgh").exists():
             contrast = np.asarray(nb.load(surf / f"{h}.w-g.pct.mgh").dataobj).ravel()
             more["contrast"] = contrast.astype(np.float64)
         if (label / f"{h}.aparc.a2009s.annot").exists():
-            more["a2009s"] = parcels(label / f"{h}.aparc.a2009s.annot")
+            region = parcels(label / f"{h}.aparc.a2009s.annot")
+            if len(region) == len(xyz):
+                more["a2009s"] = region
         if name in DRAWN:
             more["drawn"] = drawn(label / f"{h}.labels.DKT31.manual.annot")
         np.savez_compressed(

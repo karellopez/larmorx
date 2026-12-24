@@ -483,6 +483,7 @@ dependencies = [
  "larmorx-core",
  "larmorx-io",
  "rayon",
+ "sha2",
  "tempfile",
  "thiserror",
 ]

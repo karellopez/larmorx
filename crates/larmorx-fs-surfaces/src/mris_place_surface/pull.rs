@@ -115,7 +115,12 @@ pub(crate) fn pull<T: Voxel>(
     let terms = of.terms;
     // the smoothings the targets were found with: a handful
     let mut feels: Vec<Feel> = Vec::new();
-    for (v, t) in of.targets.iter().enumerate() {
+    let pulled = if terms.intensity == 0.0 {
+        &[]
+    } else {
+        of.targets
+    };
+    for (v, t) in pulled.iter().enumerate() {
         if !s.is_ripped(v) && !feels.iter().any(|f| f.sigma == t.sigma) {
             let q = if t.sigma == 0.0 {
                 of.sigma
@@ -157,13 +162,15 @@ pub(crate) fn pull<T: Voxel>(
                 }
             }
         }
-        wide::run(ToImage {
-            s,
-            of,
-            feels: &feels,
-            first,
-            to,
-        });
+        if !feels.is_empty() {
+            wide::run(ToImage {
+                s,
+                of,
+                feels: &feels,
+                first,
+                to,
+            });
+        }
         let Some((o, near)) = &away else {
             return;
         };
@@ -212,6 +219,12 @@ pub(crate) fn pull<T: Voxel>(
     }
     // T:pull-average
     let near = (terms.repulsion > 0.0).then(|| Buckets::new(&s.at, 1.0, |v| !s.is_ripped(v)));
+    let sheet_weights = [
+        terms.curvature,
+        terms.normal_spring,
+        terms.tangential_spring,
+    ];
+    let is_sheet = sheet_weights.iter().any(|w| *w != 0.0);
     let mut odd: Vec<Vec<u32>> = vec![Vec::new(); s.vertices().div_ceil(PIECE)];
     let jobs = pieces(&mut to, PIECE).into_iter().zip(&mut odd);
     each(s.threads, jobs.collect(), |((first, to), odd)| {
@@ -223,6 +236,9 @@ pub(crate) fn pull<T: Voxel>(
             }
         }
         // T:pull-repel
+        if !is_sheet {
+            return;
+        }
         wide::run(ToSheet {
             s,
             packs: of.packs,
@@ -233,6 +249,9 @@ pub(crate) fn pull<T: Voxel>(
             odd,
         });
     });
+    if !is_sheet {
+        return Ok(to);
+    }
     for v in odd
         .into_iter()
         .flatten()
@@ -484,12 +503,17 @@ fn repel(s: &Shape, v: usize, near: &Buckets, weight: f32, d: &mut Four) {
     }
 }
 
-/// Whether vertex `w` is in the first two rings of `v`.
+/// How many rings of neighbours are in use: two, or one (`--fit`).
+fn in_use(s: &Shape) -> u8 {
+    if s.hops < 2 { 1 } else { 2 }
+}
+
+/// Whether vertex `w` is among the neighbours of `v` in use.
 #[inline(always)]
 fn is_known(s: &Shape, v: usize, w: u32) -> bool {
     // (without a way out: a list of a dozen is one or two operations)
     s.rings
-        .within(v, 2)
+        .within(v, in_use(s))
         .iter()
         .fold(false, |a, &k| a | (k == w))
 }
@@ -849,7 +873,7 @@ pub(crate) fn errors<T: Voxel>(
     for &v in &packs.apart {
         let v = v as usize;
         let (mut sum, mut far) = (0f64, 0f64);
-        for (i, &w) in s.rings.within(v, 2).iter().enumerate() {
+        for (i, &w) in s.rings.within(v, in_use(s)).iter().enumerate() {
             let e = less(&s.at[w as usize], &s.at[v]);
             far += f64::from(length(e));
             if i < s.rings.within(v, 1).len() {
@@ -866,11 +890,11 @@ pub(crate) fn errors<T: Voxel>(
         let mut sum: f64 = reaches.iter().map(|r| r.0).sum();
         let least = reaches.iter().fold(f32::INFINITY, |a, r| a.min(r.1));
         let free = || (0..n).filter(|&v| !s.is_ripped(v));
-        let count: usize = free().map(|v| s.rings.within(v, 2).len()).sum();
+        let count: usize = free().map(|v| s.rings.within(v, in_use(s)).len()).sum();
         // (numbers of 24 bits: when the smallest is large enough no sum of 53 bits is ever rounded, and every order gives the same)
         if f64::from(least) < sum * 2f64.powi(-28) {
             sum = free()
-                .flat_map(|v| s.rings.within(v, 2).iter().map(move |&w| (v, w)))
+                .flat_map(|v| s.rings.within(v, in_use(s)).iter().map(move |&w| (v, w)))
                 .fold(0.0, |sum, (v, w)| {
                     sum + f64::from(length(less(&s.at[w as usize], &s.at[v])))
                 });

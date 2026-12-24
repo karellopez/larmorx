@@ -62,6 +62,11 @@ impl Tries {
         }
     }
 
+    /// Where the vertices were when the last step began.
+    pub fn into_start(self) -> Vec<Four> {
+        self.start
+    }
+
     /// A new step from where the surface is.
     pub fn begin(&mut self, s: &Shape) {
         self.start.clone_from(&s.at);

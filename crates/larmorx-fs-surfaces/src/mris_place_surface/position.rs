@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::patches::Patches;
-use larmorx_fs_surf::shape::Shape;
+use larmorx_fs_surf::shape::{Four, Shape};
 
 use super::edges::Edges;
 use super::grid::Voxel;
@@ -16,8 +16,7 @@ use super::pull::{Errors, Field, Other, Sources, Stand, Terms, errors, pull};
 use super::targets::Target;
 use super::text;
 
-/// The most steps at one scale, the first step's length, how often it is halved before the scale is done.
-const STEPS: i32 = 100;
+/// The first step's length, and how often it is halved before the scale is done.
 const FIRST: f64 = 0.5;
 const HALVINGS: i32 = 3;
 /// A step that brings the root mean square error down by less than this is followed by shorter ones.
@@ -28,8 +27,9 @@ const PLACES: f64 = 1e-4;
 const TOLERANCE: f64 = 1e-4;
 
 /// The settings FreeSurfer prints which no option of this program changes, after the first line about the weights.
-fn settings(side: i32) -> String {
+fn settings(side: i32, hops: i32, steps: i32) -> String {
     let mut t = String::new();
+    let steps = steps.to_string();
     for (name, value) in [
         ("complete_dist_mat", "0"),
         ("rms", "0"),
@@ -44,18 +44,17 @@ fn settings(side: i32) -> String {
         ("momentum", "0.000000"),
         ("nbhd_size", "0"),
         ("max_nbrs", "0"),
-        ("niterations", "100"),
+        ("niterations", &steps),
         ("nsurfaces", "0"),
         ("SURFACES", "3"),
         ("flags", "0 (0)"),
         ("use curv", "0"),
         ("no sulc", "0"),
         ("no rigid align", "0"),
-        ("mris->nsize", "2"),
     ] {
         t += &format!("{name} {value}\n");
     }
-    t + &format!("mris->hemisphere {side}\nrandomSeed 0\n\n")
+    t + &format!("mris->nsize {hops}\nmris->hemisphere {side}\nrandomSeed 0\n\n")
 }
 
 /// The scale: its number, its smoothing, how often a pull is averaged.
@@ -63,6 +62,8 @@ fn settings(side: i32) -> String {
 pub(crate) struct Scale {
     pub sigma: f64,
     pub averages: i32,
+    /// The most steps.
+    pub steps: i32,
     /// The first positioning of all, which tells its settings.
     pub first: bool,
     /// Whether steps towards the targets' places are made shorter when they stop helping.
@@ -103,7 +104,7 @@ fn measure(p: &mut Process, s: &mut Shape, skin: &mut Option<Patches>) -> Result
     s.measure(p)
 }
 
-/// Moves the surface at one scale; `count`: the steps made at the scales before, and with these.
+/// Moves the surface at one scale; `count`: the steps made at the scales before, and with these. Gives the vertices' places at the last pull.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn position<T: Voxel>(
     p: &mut Process,
@@ -118,7 +119,7 @@ pub(crate) fn position<T: Voxel>(
     side: i32,
     count: &mut i32,
     skin: &mut Option<Patches>,
-) -> Result<(), Stop> {
+) -> Result<Vec<Four>, Stop> {
     let started = Instant::now();
     let host = larmorx_fs_core::system::host_name().unwrap_or_default();
     let weight = |name: &str, w: f32| {
@@ -128,15 +129,16 @@ pub(crate) fn position<T: Voxel>(
             format!(", l_{name}={}", text("%2.3f", w.into()))
         }
     };
-    let shorten = i32::from(scale.shorten);
-    p.put_out(format!("Entering MRISpositionSurface()\n  max_mm = 0.3\n  MAX_REDUCTIONS = 2, REDUCTION_PCT = 0.5\n  parms->check_tol = {shorten}, niterations = 100\n").as_bytes());
+    let (shorten, steps) = (i32::from(scale.shorten), scale.steps);
+    p.put_out(format!("Entering MRISpositionSurface()\n  max_mm = 0.3\n  MAX_REDUCTIONS = 2, REDUCTION_PCT = 0.5\n  parms->check_tol = {shorten}, niterations = {steps}\n").as_bytes());
     p.put_out(
         format!(
-            "tol={}, sigma={}, host={}, nav={}, nbrs=2{}{}{}{}{}{}{}{}\nmom=0.00, dt=0.50\n",
+            "tol={}, sigma={}, host={}, nav={}, nbrs={}{}{}{}{}{}{}{}{}\nmom=0.00, dt=0.50\n",
             text("%2.1e", TOLERANCE),
             text("%2.1f", scale.sigma),
             String::from_utf8_lossy(&host[..host.len().min(5)]),
             scale.averages,
+            s.hops,
             weight("repulse", terms.repulsion),
             weight("surf_repulse", terms.other_repulsion),
             weight("spring", terms.spring),
@@ -149,7 +151,7 @@ pub(crate) fn position<T: Voxel>(
         .as_bytes(),
     );
     if scale.first {
-        p.put_out(settings(side).as_bytes());
+        p.put_out(settings(side, s.hops, scale.steps).as_bytes());
     }
     s.measure(p)?;
     let first_area = s.totals.area;
@@ -167,7 +169,7 @@ pub(crate) fn position<T: Voxel>(
     let mut dt = FIRST;
     let mut halvings = 0;
     let mut tries = Tries::new(field.mean);
-    for _ in 0..STEPS {
+    for _ in 0..scale.steps {
         *count += 1;
         // T:other
         let mut pulls = pull(
@@ -267,5 +269,5 @@ pub(crate) fn position<T: Voxel>(
         )
         .as_bytes(),
     );
-    Ok(())
+    Ok(tries.into_start())
 }

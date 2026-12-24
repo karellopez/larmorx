@@ -39,12 +39,14 @@ pub(crate) struct Weights {
     pub other_repulsion: Option<f32>,
 }
 
-/// The maps of finished surfaces, each a call of its own.
+/// What is a call of its own: the maps of finished surfaces.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Map {
     Curvature,
     Area,
     Thickness,
+    /// Not a map: a surface moved by its edges' forces alone.
+    Fit,
 }
 
 #[derive(Clone, Debug)]
@@ -244,7 +246,6 @@ const LATER: &[&str] = &[
     "--tps-mask",
     "--tps-vector",
     "--tps-patch",
-    "--fit",
     "--s",
     "--segvolname",
     "--involname",
@@ -307,10 +308,11 @@ pub(crate) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> 
             "--checkopts" => o.check_only = true,
             "--nocheckopts" => o.check_only = false,
             "--debug" => {}
-            "--curv-map" | "--area-map" | "--thickness" => {
+            "--curv-map" | "--area-map" | "--thickness" | "--fit" => {
                 let map = match name.as_str() {
                     "--curv-map" => Map::Curvature,
                     "--area-map" => Map::Area,
+                    "--fit" => Map::Fit,
                     _ => Map::Thickness,
                 };
                 o.map = Some((map, rest.to_vec()));

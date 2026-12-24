@@ -26,6 +26,7 @@ mod annotation;
 mod buckets;
 mod contrast;
 mod edges;
+mod fit;
 mod freeze;
 mod grid;
 mod inside;
@@ -61,6 +62,8 @@ const HELP: &[u8] = include_bytes!("help.txt");
 
 /// The exit status of a program the system stopped for reading memory that is not its own.
 const SEGMENTATION_FAULT: i32 = 139;
+/// The most steps of a positioning.
+const STEPS: i32 = 100;
 /// The first scale's smoothing, mm.
 const FIRST_SIGMA: f64 = 2.0;
 
@@ -121,6 +124,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
             Map::Curvature => maps::curvature(p, args, threads),
             Map::Area => maps::area(p, args, threads),
             Map::Thickness => maps::thickness(p, args, threads),
+            Map::Fit => fit::program(p, args, threads),
         };
     }
     let Some(kind) = o.kind else {
@@ -758,6 +762,7 @@ impl Placement<'_> {
                     Scale {
                         sigma,
                         averages,
+                        steps: STEPS,
                         first: number == 0 && time == 0,
                         shorten: self.second.is_some(),
                     },

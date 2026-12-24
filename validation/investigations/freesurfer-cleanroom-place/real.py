@@ -42,6 +42,8 @@ CALLS = {
     "places": ("pial.T1", "--location 0.3 --n_averages 3 --curv 0.7"),
     "flair": ("pial.T1", "--mmvol flair.mgz FLAIR --target ../surf/{h}.x.target"),
     "t2": ("pial.T1", "--mmvol t2.mgz T2 --mm_min_inside 90 --mm_max_inside 220 --mm_min_outside 100 --mm_max_outside 180"),
+    "fit": ("", "--fit ../surf/{h}.orig brain.finalsurfs.mgz ../surf/{h}.white 0.3 1000 5000 0.5 1 ../surf/{h}.x.fit"),
+    "forces": ("white", "--hinge 100000 --spring_nzr 200000 --n_averages 2"),
     "turned": ("white", "--neg-sign --no-intensity-proc --n_averages 1"),
 }  # fmt: skip
 
@@ -68,7 +70,8 @@ def subject(args: argparse.Namespace, name: str, call: str) -> Path:
         for n in names:
             f = n.replace("{h}", h)
             shutil.copyfile(pl.sp.recorded(head) / kind / f, sub / kind / f)
-    (sub / "surf" / f"{h}.{call}").unlink(missing_ok=True)
+    if call:
+        (sub / "surf" / f"{h}.{call}").unlink(missing_ok=True)
     sulc = nf.read_morph_data(sub / "surf" / f"{h}.sulc")
     overlay = (sulc > np.percentile(sulc, 97)).astype(np.float32).reshape(-1, 1, 1)
     nib.save(nib.MGHImage(overlay, np.eye(4)), sub / "surf" / f"{h}.overlay.mgz")
@@ -86,8 +89,7 @@ def subject(args: argparse.Namespace, name: str, call: str) -> Path:
 
 def run(name: str, args: argparse.Namespace) -> bool:
     call, more = CALLS[name]
-    argv, _ = pl.recording(args.head, args.hemi, call)
-    argv = list(argv)
+    argv = list(pl.recording(args.head, args.hemi, call)[0]) if call else ["--threads", "1"]
     argv[argv.index("--threads") + 1] = str(args.threads)
     argv += more.replace("{h}", args.hemi).split()
     fs = subject(args, f"{name}-fs", call)

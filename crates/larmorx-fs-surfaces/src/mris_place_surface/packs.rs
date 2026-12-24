@@ -57,6 +57,7 @@ impl Packs {
                     continue;
                 }
                 let [near, both, _] = s.rings.counts(v).map(usize::from);
+                let both = if s.hops < 2 { near } else { both };
                 if both > MOST {
                     packs.apart.push(v as u32);
                     continue;

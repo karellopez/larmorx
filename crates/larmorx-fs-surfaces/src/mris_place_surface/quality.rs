@@ -28,6 +28,11 @@ fn degrees(dot: f64) -> f64 {
 
 /// The lines, for a surface whose faces are measured.
 pub(crate) fn tell(p: &mut Process, s: &Shape) {
+    tell_after(p, s, Some(&s.at));
+}
+
+/// The same with the corners between the sides as they ran when the vertices were at `before`; without that they had no direction yet.
+pub(crate) fn tell_after(p: &mut Process, s: &Shape, before: Option<&[Four]>) {
     let faces = s.mesh.faces();
     let at = |v: u32| &s.at[v as usize];
     let areas: Vec<f64> = s.face.iter().map(|f| f64::from(f[3])).collect();
@@ -49,7 +54,8 @@ pub(crate) fn tell(p: &mut Process, s: &Shape) {
         // each side from its lower vertex to its higher one
         let sides: [([f64; 3], bool); 3] = std::array::from_fn(|k| {
             let (a, b) = (f[k], f[(k + 1) % 3]);
-            (unit(less(at(a.max(b)), at(a.min(b)))).0, a < b)
+            let was = |v: u32| before.map_or(&[0.0; 4], |b| &b[v as usize]);
+            (unit(less(was(a.max(b)), was(a.min(b)))).0, a < b)
         });
         for k in 0..3 {
             let ((u1, up1), (u2, up2)) = (sides[k], sides[(k + 2) % 3]);

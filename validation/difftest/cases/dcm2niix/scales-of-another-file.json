@@ -1,0 +1,97 @@
+{
+ "defect": "DCM-45",
+ "description": "the scales of the folder's last file, a multi-frame one, are not a series' own: noted (DCM-45)",
+ "expect": "pass",
+ "found": {
+  "detail": "a corrected image without a notice",
+  "n": 412,
+  "seed": "trial1",
+  "shrink_moves": [],
+  "signature": [
+   "fix, without a notice"
+  ]
+ },
+ "id": "scales-of-another-file",
+ "implementations": [
+  "replica"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "kind": "told",
+   "seed": 634437829,
+   "what": "conversion"
+  },
+  "features": {
+   "data": "told",
+   "extreme": false,
+   "what": "conversion"
+  },
+  "groups": [
+   {
+    "args": [
+     "-p",
+     "n"
+    ],
+    "name": "-p",
+    "optional": true
+   },
+   {
+    "args": [
+     "-ba",
+     "n"
+    ],
+    "name": "-ba",
+    "optional": true
+   },
+   {
+    "args": [
+     "--big-endian",
+     "y"
+    ],
+    "name": "--big-endian",
+    "optional": true
+   },
+   {
+    "args": [
+     "-z",
+     "y"
+    ],
+    "name": "-z",
+    "optional": true
+   },
+   {
+    "args": [
+     "-l",
+     "y"
+    ],
+    "name": "-l",
+    "optional": true
+   },
+   {
+    "args": [
+     "-9"
+    ],
+    "name": "-9",
+    "optional": true
+   }
+  ],
+  "inputs": {},
+  "n": 412,
+  "options": [
+   "--big-endian",
+   "-9",
+   "-ba",
+   "-l",
+   "-p",
+   "-z"
+  ],
+  "seed": "trial1",
+  "tool": "dcm2niix"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "dcm2niix",
+ "tier": "smoke",
+ "tool": "dcm2niix"
+}

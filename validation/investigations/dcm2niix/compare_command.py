@@ -29,7 +29,7 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from compare_series import ascii_only, larmorx, never_set
+from compare_series import ascii_only, larmorx, never_set, whole
 
 WORKTREE = Path(__file__).resolve().parents[3]
 WORKSPACE = Path(os.environ.get("LARMORX_WORKSPACE", WORKTREE.parent))
@@ -128,12 +128,14 @@ def run(
             env |= {"MALLOC_PERTURB_": "165", "GLIBC_TUNABLES": "glibc.malloc.tcache_count=0"}
         done = START(command, capture_output=True, env=env, cwd=at / "work", timeout=300)
         streams = [
-            TIMES.sub(rb"\1 # \2 \3", USAGE.sub(rb"\1", s.replace(os.fsencode(at), b"AT")))
+            TIMES.sub(rb"\1 # \2 \3", USAGE.sub(rb"\1", whole(s.replace(os.fsencode(at), b"AT"))))
             for s in (done.stdout, done.stderr)
         ]
         errors, notice, notes = streams[1].partition(b"larmorx: upstream defect ")
         left = {
-            os.fsencode(p.relative_to(at)): p.read_bytes().replace(os.fsencode(at), b"AT")
+            whole(os.fsencode(p.relative_to(at))): whole(
+                p.read_bytes().replace(os.fsencode(at), b"AT")
+            )
             if p.is_file()
             else None
             for p in sorted(at.rglob("*"))
@@ -178,12 +180,11 @@ def judge(
     what = difference(theirs, ours, text)
     kind = "same"
     if what:
-        again = run([program, *given], settings, args.scratch, data, True)
-        kind = "different"
-        if theirs[0] < 0:
-            kind = "crashed"
-        elif difference(theirs, again, text):
-            kind = "never set"
+        kind = "crashed" if theirs[0] < 0 else "different"
+        for perturb in (True, False, False):
+            if kind == "different":
+                again = run([program, *given], settings, args.scratch, data, perturb)
+                kind = "never set" if difference(theirs, again, text) else kind
     return kind, what, theirs[0], ours[4]
 
 

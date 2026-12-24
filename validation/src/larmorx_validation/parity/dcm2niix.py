@@ -187,6 +187,12 @@ def report(checks: CheckList, name: str, wrong: list[str], count: Counter) -> No
 def run_case(case: Case, checks: CheckList) -> None:
     if why := available():
         raise Outcome(SKIPPED, why)
+    if isinstance(
+        case.payload, dict
+    ):  # one of random testing's (validation/difftest/cases/dcm2niix/)
+        from larmorx_validation.difftest.tools import dcm2niix as drawn
+
+        return drawn.run(case, checks)
     kind, *what = case.payload
     count: Counter = Counter()
     with tempfile.TemporaryDirectory(prefix="lx-dcm2niix-") as name:

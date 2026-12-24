@@ -400,18 +400,24 @@ pub(super) fn straighten(
     log.out(text![
         "Gantry Tilt Correction is new: please validate conversions\n"
     ]);
-    let more = (rows_per_mm * highest).abs().ceil() as i32;
-    let rows = y + usize::try_from(more).unwrap_or(0);
+    let more = (rows_per_mm * highest).abs().ceil();
+    let mut rows = y.saturating_add(more as usize);
+    let more = crate::csa::whole(f64::from(more));
     if i16::try_from(rows).is_err() {
         notices.add(&defects::DCM_36, format!("a tilted image of {rows} rows"));
-        log.out(text![
-            "Gantry tilt of ",
-            G(f64::from(tilt)),
-            " degrees: an image of ",
-            rows,
-            " rows cannot be kept\n"
-        ]);
-        return None;
+        // (What stays of the number in the header's 16 bits.)
+        let kept = (y as i32).wrapping_add(more) as i16;
+        if notices.fix() || kept < 1 {
+            log.out(text![
+                "Gantry tilt of ",
+                G(f64::from(tilt)),
+                " degrees: an image of ",
+                rows,
+                " rows cannot be kept\n"
+            ]);
+            return None;
+        }
+        rows = kept as usize;
     }
     h.dim[2] = rows as i16;
     if notices.fix() {
@@ -526,7 +532,7 @@ pub(super) fn equal_slices(
     }
     let (last, before) = (places[z - 1], places[z - 2]);
     let whole = f64::from(last) - 0.5 * f64::from(last - before);
-    let mut slices = (whole / f64::from(step)).ceil() as i32;
+    let mut slices = crate::csa::whole((whole / f64::from(step)).ceil());
     if slices > 2 * z as i32 {
         slices = 2 * z as i32;
         step = last / (slices - 1) as f32;

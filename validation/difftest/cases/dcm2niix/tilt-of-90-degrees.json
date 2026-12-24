@@ -1,0 +1,75 @@
+{
+ "defect": "DCM-36",
+ "description": "a damaged tilt of 90 degrees: the rows it asks for overflow the header (DCM-36)",
+ "expect": "pass",
+ "found": {
+  "detail": "no _Tilt image",
+  "n": 2581,
+  "seed": "trial2",
+  "shrink_moves": [],
+  "signature": [
+   "reproduce: the call"
+  ]
+ },
+ "id": "tilt-of-90-degrees",
+ "implementations": [
+  "replica"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "input": "folder",
+   "kind": "damaged",
+   "output": "none",
+   "seed": 1326647556,
+   "settings": null,
+   "what": "call"
+  },
+  "features": {
+   "data": "damaged",
+   "extreme": false,
+   "input": "folder",
+   "output": "none",
+   "what": "call"
+  },
+  "groups": [
+   {
+    "args": [
+     "-bi",
+     "M2"
+    ],
+    "name": "-bi",
+    "optional": true
+   },
+   {
+    "args": [
+     "-f",
+     "%s_%r"
+    ],
+    "name": "-f",
+    "optional": true
+   },
+   {
+    "args": [
+     "-f",
+     "%s"
+    ],
+    "name": "-f",
+    "optional": true
+   }
+  ],
+  "inputs": {},
+  "n": 2581,
+  "options": [
+   "-bi",
+   "-f"
+  ],
+  "seed": "trial2",
+  "tool": "dcm2niix"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "dcm2niix",
+ "tier": "smoke",
+ "tool": "dcm2niix"
+}

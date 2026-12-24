@@ -127,12 +127,16 @@ def files(folder: Path) -> dict[str, Path]:
 
 
 def alike(a: Path, b: Path) -> bool:
+    if a.name in ("README.md", "dataset_description.json") and b"larmorx" in b.read_bytes():
+        return True  # (larmorx's own words, by default)
     if a.suffix == ".json":
         return whole(a.read_bytes()) == said(whole(b.read_bytes()))
     if a.suffix == ".txt":  # its line begins with its own path
-        own = [re.sub(rb"^.*?/tmp\w+/[abc]/", b"OUT/", whole(p.read_bytes())) for p in (a, b)]
-        return own[0] == own[1]
-    if a.suffix == ".nhdr":  # it names the file with the voxels
+        own = [
+            re.sub(rb"^.*?/tmp\w+/(?:c\d/)?[abc]/", b"OUT/", whole(p.read_bytes())) for p in (a, b)
+        ]
+        return own[0] == own[1] or own[0].replace(b"  GCC14.3.0 x86-64", b"") == said(own[1])
+    if a.suffix in (".nhdr", ".nrrd"):  # the first names the file with the voxels
         return whole(a.read_bytes()) == said(whole(b.read_bytes()))
     return filecmp.cmp(a, b, False) or (a.suffix == ".nii" and header(a) == header(b))
 
@@ -240,10 +244,16 @@ def compare(folder: Path, options: str, args: argparse.Namespace) -> tuple:
             return len(made), [], [f"the program crashed ({theirs[0]})"], ours[3]
         other = [n for n in made if n in found and not alike(made[n], found[n])]
         if set(made) != set(found) or other or theirs[:3] != ours[:3]:
-            again = run(program, folder, at / "c", 165)
-            if getattr(args, "command", None):
-                again = again[0], *([ascii_only(t) for t in x] for x in again[1:3]), again[3]
-            filled = files(at / "c")
+            # (What stands in memory never set is not the same every time: up to three more runs.)
+            for k, perturb in enumerate((165, 0, 90)):
+                again = run(program, folder, at / f"c{k}" / "c", perturb)
+                if getattr(args, "command", None):
+                    again = again[0], *([ascii_only(t) for t in x] for x in again[1:3]), again[3]
+                filled = files(at / f"c{k}" / "c")
+                if again[:3] != theirs[:3] or set(filled) != set(made):
+                    break
+                if not all(alike(made[n], filled[n]) for n in made):
+                    break
             steady = set(made) == set(filled)  # or which images there are hangs on memory never set
             for name in sorted(set(made) ^ set(found)):
                 what = f"{name} only {'the program' if name in made else 'larmorx'}"

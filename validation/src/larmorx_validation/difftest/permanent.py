@@ -87,6 +87,7 @@ def payloads(tool_name: str, tier: str = "full", implementation: str | None = No
 
 #: parity suite -> (difftest tool, implementation): where each tool's permanent cases run.
 SUITES: dict[str, tuple[str, str]] = {
+    "dcm2niix": ("dcm2niix", "replica"),
     **{
         name: (name, "port")
         for name in (

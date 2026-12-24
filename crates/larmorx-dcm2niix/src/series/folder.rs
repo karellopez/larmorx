@@ -15,7 +15,7 @@ use rayon::prelude::*;
 
 use super::group::Grouping;
 use super::image::{DONE, FAILED, Work};
-use super::order::by_number;
+use super::order::{by_number, scales_vary};
 use super::output::Output;
 use super::progress::Progress;
 use super::rename::{Rename, Stopped};
@@ -618,9 +618,11 @@ impl Work<'_> {
             }
             for files in images {
                 let first = &self.headers[files[0]];
-                if !last.slice_order.is_empty()
-                    && (first.xyz_dim[3] > 1 || first.csa.mosaic_slices > 1)
-                {
+                let slices = first.xyz_dim[3] > 1 || first.csa.mosaic_slices > 1;
+                // Its slices' scales too, where the files' own differ.
+                let scales = last.inten_scale.first().is_some_and(|&s| s != 0.0)
+                    && scales_vary(&files, &self.headers);
+                if (!last.slice_order.is_empty() && slices) || scales {
                     self.notices.add(
                         &defects::DCM_45,
                         "a series beside a multi-frame file that comes last",

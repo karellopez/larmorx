@@ -14,6 +14,7 @@ use super::output::with;
 use super::sidecar::dataset;
 use super::{Conflict, Format, Options};
 use crate::code::Manufacturer;
+use crate::csa::whole;
 use crate::message::{Messages, text};
 use crate::{DicomHeader, Text};
 
@@ -220,7 +221,7 @@ impl Namer<'_> {
                 self.put("dob");
                 self.told(&d.patient_birth_date);
                 self.put([b'g', d.patient_sex]);
-                self.put(format!("wt{}", d.patient_weight.round() as i32));
+                self.put(format!("wt{}", whole(f64::from(d.patient_weight).round())));
                 if d.institution_name.contains("Richland") {
                     self.put("R");
                 }
@@ -333,7 +334,7 @@ fn endings(d: &DicomHeader, options: &Options, given: &Given) -> Vec<(Vec<u8>, b
     let mut tell = |s: Vec<u8>| out.push((s, true));
     if add && d.asl_flags == 0 && d.trigger_delay_time >= 1.0 && d.manufacturer != Manufacturer::Ge
     {
-        let delay = (d.trigger_delay_time as f32).round() as i32;
+        let delay = whole(f64::from((d.trigger_delay_time as f32).round()));
         tell(format!("_t{delay}").into());
     }
     if d.is_raw_data_storage {

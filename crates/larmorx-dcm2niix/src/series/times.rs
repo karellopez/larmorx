@@ -140,6 +140,8 @@ pub(super) struct Timing<'a> {
     pub options: &'a Options,
     pub log: &'a mut Messages,
     pub notices: &'a mut Notices,
+    /// Times that are told but of no use were taken away.
+    pub emptied: bool,
 }
 
 impl Timing<'_> {
@@ -491,6 +493,7 @@ impl Timing<'_> {
             );
         }
         if self.notices.fix() {
+            self.emptied = d.csa.slice_timing[0] >= 0.0;
             d.csa.slice_timing[0] = -1.0;
         }
     }
@@ -530,6 +533,12 @@ impl Timing<'_> {
         };
         for (i, t) in times.iter_mut().enumerate().take(n) {
             *t = time(place(i));
+        }
+        if self.emptied {
+            self.notices.add(
+                &defects::DCM_77,
+                "slice times of no use in the place of those the protocol's order tells",
+            );
         }
     }
 

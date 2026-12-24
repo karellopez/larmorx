@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# ruff: noqa: E401, E701, E702, I001, SIM115
+# ruff: noqa: E401, I001, SIM115
 """The images the calls name, written into the working folder."""
 
 import numpy as np, nibabel as nib

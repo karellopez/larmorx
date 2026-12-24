@@ -427,9 +427,8 @@ implementers) compares the replica with FreeSurfer's code case by case: 1,000 ca
    only (of the forced format, or found from the name); else the volume (of the forced format;
    `--nth_frame <n>`: frame n only; `--in_stats_table`: `Loading in stat table <name>`, the table
    of §1 and its volume, a failure `ERROR: loading y <name> as a stat table`, status 1). A DICOM
-   input: with `--no-dcm2niix`, FreeSurfer's own loaders (`specs/freesurfer-dicomread.md`); without it dcm2niix,
-   whose text is not written yet: until then a clear error, status 1, and the program is not called complete. No
-   volume: status 1.
+   file stands for its series, which can give several volumes: `specs/freesurfer-dicom-series.md`
+   (`--no-dcm2niix`: `specs/freesurfer-dicomread.md`). No volume: status 1.
 
 ### 4.2 The outline reader (part 3, 3.2-06)
 

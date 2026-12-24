@@ -42,6 +42,10 @@ How the code is organised and the conventions every tool follows. The plan behin
                      (mcflirt-compatible `hmc`)
    larmorx-optim     SciPy's optimizers: curve_fit with bounds (least_squares' trust-region
                      reflective method, approx_derivative, the covariance)
+   larmorx-workbench Connectome Workbench's surface commands (`wb_command`), clean-room: GIFTI as Workbench
+                     reads and writes it, metrics, surfaces, the nearest triangle of a surface (a tree of
+                     boxes, single-precision arithmetic with Workbench's bits), a compressor for arrays
+                     of numbers
    larmorx-surface-registration  larmorx's own registration of cortical surfaces on the sphere, in
                      MSM's place: nested icosahedral meshes, a continuous energy that cannot fold,
                      Gauss-Newton steps; `larmorx surface register`, `lx.surface.register`

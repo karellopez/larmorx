@@ -101,7 +101,8 @@ error `, `Killed `; a blank at the end) on standard error (observed).
 
 1. **Mask** (`--mask <m>`): the physical current folder through `tee`; through the pipe
    `mri_binarize --i <m> --min 1 --o <tmp>/mask.mgz [--dilate <n>]`; failed: `ERROR: binarizing
-   mask vol` through `tee`, status 1. N4 then gets `<tmp>/mask.mgz`.
+   mask vol` through `tee`, status 1. N4 then gets `<tmp>/mask.mgz`: with `-x`, an option it does not know, so that the
+   script ends there with status 1 (`error: unexpected argument '-x'`; FS-2233: by default `-m`, N4's own option).
 2. `cd <the physical current folder>` through `tee`.
 3. Through `tee`, then run through the pipe: `AntsN4BiasFieldCorrectionFs -i <in> -o <tmp>/nu0.mgz
    [-x <tmp>/mask.mgz] [--dtype uchar] [--replace-zeros 0 1 1] [--threads-nondetermistic <n>]`:

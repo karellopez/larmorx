@@ -14,9 +14,26 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 ## Ports
 
 It has **a replica**, FreeSurfer's program translated to Rust, in the package `larmorx-freesurfer` (FreeSurfer's licence: research
-use only; [licensing](../licensing.md)), which larmorx runs as a program of its own. Without that package the function raises
-`larmorx.ReplicaNotFoundError` and the command ends with status 127; both say how to install it. A clean room is to be written from
-[`specs/mri_convert.md`](../../specs/mri_convert.md). How the replica was compared with FreeSurfer's program: [the record](../validation/freesurfer-mri-convert.md).
+use only; [licensing](../licensing.md)), which larmorx runs as a program of its own.
+How it was compared with FreeSurfer's program: [the record](../validation/freesurfer-mri-convert.md).
+
+It has **a clean room** too (`crates/larmorx-fs-volumes`, Apache-2.0), in `pip install larmorx`, written from
+[`specs/mri_convert.md`](../../specs/mri_convert.md) and runs of FreeSurfer's program only
+([PROVENANCE](../../crates/larmorx-fs-volumes/PROVENANCE.md); [the record](../validation/freesurfer-convert.md)).
+`implementation="auto"` (the default) takes the replica where its package is installed, and the clean room everywhere else.
+
+Its files are FreeSurfer's byte for byte, on every case compared: recon-all's `orig/001.mgz` and `orig.mgz` of thirteen recorded heads, fMRIPrep's
+conversions of their volumes, and every option of `specs/mri_convert.md` for the formats below. By default it differs only where a defect below is
+corrected. The files are the same for any number of threads.
+
+**Speed.** A volume is read, changed and written in one piece: its type changes in place, a new grid's voxels are made sixteen at a time, and only
+where they are asked for. First estimates on a busy machine, whole program, for a head of 256 voxels a side: recon-all's `orig.mgz` 0.5 s on one
+thread and 0.2 on four (FreeSurfer: 2.0 on one; it uses no more), a volume in Talairach space 0.5 and 0.2 s (1.9), labels on another grid 0.35 and
+0.24 s (2.7), smoothing by 3 mm 0.5 and 0.3 s (11), text 0.4 of the processor's time instead of 2.8. The cubic B-spline gains least: 3.8 s instead of 5.2.
+
+**Formats.** Read and written: `.mgz`, `.mgh`, NIfTI-1 (`.nii`, `.nii.gz`, pairs), ANALYZE and SPM pairs, COR folders, bshort and bfloat slices; read:
+outlines (`.otl`) and tables of numbers. Not in the clean room yet (one line says so, exit status 1): DICOM, Siemens' and GE's own files, MINC, GIFTI,
+AFNI, NRRD and GDF volumes, `--roi`, `--first-dicom`, and `--downsample2` of a morph.
 
 ## Python
 
@@ -169,7 +186,7 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `-version2`, `-u`, `--usage`, `--help`, `-h` | | FreeSurfer's texts. |
 | `SUBJECTS_DIR` | `subjects_dir` | The folder of the subjects. |
 | `--n-threads`, `OMP_NUM_THREADS` | `n_threads` | The threads, 0 every processor; the result does not depend on it. |
-| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto` or `replica`. |
+| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto`, `replica` or `clean-room`. |
 | `--rounding`, `LARMORX_ROUNDING` | `rounding` | `auto`, `exact` or `original`: whose last bits the exponentials, sines and the like have ([architecture](../architecture.md)). |
 | `--upstream-defects`, `LARMORX_UPSTREAM_DEFECTS` | `upstream_defects` | `fix` (default) or `reproduce`. |
 
@@ -218,6 +235,23 @@ What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects=
 - **FS-1145**: mri_convert reading an outline (.otl) series into a volume whose outline field (twice its width by twice its height, 75 bytes a place) passes the machine's memory: FreeSurfer's outcome depends on the machine (an error, or the program killed); refused in larmorx as by a machine without that memory (error allocating claim field).
 - **FS-1829**: recon-all's error file names another command than the one that failed: mri_watershed for the mri_em_register before it (-skullstrip), the command before for bbregister, mri_convert, mri_normalize and mri_mask on a second image (-T2pial, -FLAIRpial); corrected: the command that failed.
 - **FS-2082**: make_upright does not notice when mri_convert or mri_robust_register fails: it prints 'make_upright done' and ends with status 0, so recon-all -base goes on without the transform; corrected: the failed program's status.
+- **FS-2103**: mri_convert of a DICOM series that gives several images (the echoes, phases or scales of one enhanced file, or --dcm2niix-no-ForceStackSameSeries) writes the images as they were read: the options that change an image reach the last one only, and one that makes a new volume (-c, --out_orientation, -odt, ...) ends in memory contents or a crash; larmorx applies the options to every image by default (reproduce: the images as read, and status 139 where FreeSurfer writes freed memory), noted.
+- **FS-2104**: the names mri_convert gives the several images of a DICOM series: two images with the same ending are written into one file, the second over the first; a folder's name with .gz or a name without an extension gives a wrong name; larmorx numbers equal names and looks at the file's own name only (reproduce: FreeSurfer's names), noted.
+- **FS-2105**: every program but mri_convert that reads a DICOM file whose series gives several images takes the last one without a word (of an enhanced file with magnitude and phase images, the phase); kept in both modes, noted: convert the series with mri_convert and choose the file.
+- **FS-2108**: an option in mri_convert's --dcm2niix-opts without '=', or a comma in the folder of --dcm2niix-outdir, crashes the program (status 139); larmorx says which option has no value, status 1, and takes the folder's name whole (reproduce: status 139), noted.
+- **FS-2109**: mri_convert --dcm2niix-singlefile ignores every other option of dcm2niix without a word (--dcm2niix-opts, --dcm2niix-outdir, -dcm2niix-createBIDS, --dcm2niix-no-ForceStackSameSeries, --dcm2niix-info-dump); larmorx follows them by default (reproduce: ignored), noted.
+- **FS-2111**: mri_convert --dcm2niix-info-dump of a DICOM series that gives no image crashes (status 139) and leaves an empty file; larmorx ends with an error, status 1 (reproduce: status 139), noted.
+- **FS-2112**: mri_convert --first-dicom ends with 'ERROR: there is no first dicom file', status 1, for every DICOM file: the default reader never tells the first file; larmorx writes it by default (reproduce: the error), noted.
+- **FS-2113**: mri_convert's options for FreeSurfer's older DICOM loaders (-dicomread0, -dicomread2, --sdcmlist, --auto-slice-res, --swap-slice-res, ...) do nothing without --no-dcm2niix, and nothing says so; kept in both modes, noted.
+- **FS-2114**: mri_convert --dcm2niix-dicom-flist with a list whose name does not end in .txt ends with 'Unable to find any DICOM images in <list>'; larmorx says that the name must end in .txt (reproduce: FreeSurfer's message), noted.
+- **FS-2116**: one of several images of a DICOM series that no FreeSurfer volume can hold (colour): mri_convert crashes (status 139) when it writes them, or writes none at all when it is the last; larmorx leaves that image out, with the reader's message (reproduce: FreeSurfer's end), noted.
+- **FS-2117**: mri_convert --dcm2niix-info-dump says 'AcquisitionType unknown' for a series that tells it is 2D; larmorx says 2D by default (reproduce: unknown), noted.
+- **FS-2120**: mri_convert --no-rescale-dicom (or FS_RESCALE_DICOM=0) does nothing for the default DICOM reader: the values come out scaled all the same, and only NII_RESCALE_OFF, which no text names, turns it off; larmorx leaves the values as they are by default (reproduce: scaled), noted.
+- **FS-2121**: mri_convert --bvec-scanner (or FS_DESIRED_BVEC_SPACE=1) does nothing for the default DICOM reader: the gradient directions stay along the image's axes; larmorx gives scanner directions by default (reproduce: the image's), noted.
+- **FS-2122**: mri_convert --dcm2niix-opts f=<pattern>: %f, the name of the folder of the files, gives nothing; larmorx gives the folder's name by default (reproduce: nothing), noted.
+- **FS-1743**: mri_convert --like of a volume of several frames makes a volume of one frame on the other's grid and writes the later frames past its end (a crash); larmorx gives every frame.
+- **FS-1744**: mri_convert --downsample with a factor that does not divide the volume's extent reads voxels past the volume's end (a crash, or nothing seen: the values are not used); larmorx does not read them.
+- **FS-1745**: mri_convert --like without a transform puts the input where its file says it lies: what the command line says of the input's voxel sizes, directions and centre (-iis, -iid, -io, -ic, -dic, --left-right-reverse, ...) is not seen; larmorx uses it.
 - **FS-2015**: FreeSurfer's own reading of a Siemens DICOM series (mri_convert --no-dcm2niix) with a file whose header does not read (its diffusion direction missing): FreeSurfer goes on without the list and crashes (status 139); by default an error, no volume.
 - **FS-2016**: FreeSurfer's own reading of one frame (mri_convert -nth) of a Siemens DICOM series with fewer files than that number: FreeSurfer reads past its list and crashes; by default the error of a frame that is not there, no volume.
 - **FS-2017**: FreeSurfer's own reading of one frame (mri_convert -nth) of a Siemens mosaic series: every frame is written, into a volume of one frame (memory it does not own from the second on); by default the frame asked for.

@@ -141,3 +141,20 @@ output = { is = "volume: The volume that is written.", out = true, main = true }
 "--bfile-little-endian, --nspmzeropad, --out_nspmzeropad, --in_nspmzeropad, --no-strip-pound" = "settings of formats and names of their own: use the command line"
 "--debug, --diag, --diag-debug" = "what the program says while it runs"
 "-version2, -u, --usage, --help, -h" = "FreeSurfer's texts"
+
+[clean_room]
+crate = "larmorx-fs-volumes"
+record = "freesurfer-convert"
+about = """
+Its files are FreeSurfer's byte for byte, on every case compared: recon-all's `orig/001.mgz` and `orig.mgz` of thirteen recorded heads, fMRIPrep's
+conversions of their volumes, and every option of `specs/mri_convert.md` for the formats below. By default it differs only where a defect below is
+corrected. The files are the same for any number of threads.
+
+**Speed.** A volume is read, changed and written in one piece: its type changes in place, a new grid's voxels are made sixteen at a time, and only
+where they are asked for. First estimates on a busy machine, whole program, for a head of 256 voxels a side: recon-all's `orig.mgz` 0.5 s on one
+thread and 0.2 on four (FreeSurfer: 2.0 on one; it uses no more), a volume in Talairach space 0.5 and 0.2 s (1.9), labels on another grid 0.35 and
+0.24 s (2.7), smoothing by 3 mm 0.5 and 0.3 s (11), text 0.4 of the processor's time instead of 2.8. The cubic B-spline gains least: 3.8 s instead of 5.2.
+
+**Formats.** Read and written: `.mgz`, `.mgh`, NIfTI-1 (`.nii`, `.nii.gz`, pairs), ANALYZE and SPM pairs, COR folders, bshort and bfloat slices; read:
+outlines (`.otl`) and tables of numbers. Not in the clean room yet (one line says so, exit status 1): DICOM, Siemens' and GE's own files, MINC, GIFTI,
+AFNI, NRRD and GDF volumes, `--roi`, `--first-dicom`, and `--downsample2` of a morph."""

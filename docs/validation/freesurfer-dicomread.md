@@ -1,6 +1,6 @@
 # Validation: FreeSurfer's `mri_convert` (replica)
 
-Status `experimental`. Generated 2026-12-23 on Linux x86_64 from commit `f2b7b33b5437` with `validation/probes/fs-cortex/record.py` (queue item 3.7-14 and 3.7-15; FreeSurfer's own DICOM loaders, `--no-dcm2niix`; FreeSurfer reads DICOM with dcm2niix otherwise, which is not ported).
+Status `experimental`. Generated 2026-12-23 on Linux x86_64 from commit `f2b7b33b5437` with `validation/probes/fs-cortex/record.py` (queue item 3.7-14 and 3.7-15; FreeSurfer's own DICOM loaders, `--no-dcm2niix`; FreeSurfer reads DICOM with dcm2niix otherwise: docs/validation/freesurfer-dicom-series.md).
 
 - **Replica:** crates-freesurfer/larmorx-freesurfer-io (src/dicomread/: the elements, the Siemens protocol, the Siemens loader, the general one, the oldest one) on larmorx_io::dicom, the larmorx-freesurfer program (`larmorx-freesurfer [--upstream-defects reproduce|fix] freesurfer mri_convert ...`).
 - **Reference:** FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mri_convert) and the files its recon-all runs wrote (oracles/freesurfer-8.2.0/runs/).

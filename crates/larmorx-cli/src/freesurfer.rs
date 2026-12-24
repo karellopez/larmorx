@@ -82,6 +82,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     },
     volumes("mri_cc"),
     volumes("mri_concat"),
+    volumes("mri_convert"),
     volumes("mri_edit_wm_with_aseg"),
     CleanRoom {
         tool: "mri_em_register",

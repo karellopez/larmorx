@@ -29,8 +29,8 @@ const OFFICIAL_SHA256_QUICK: &str =
 const N_QUICK: usize = 48;
 const UNMODELLED_QUICK: usize = 0;
 /// The default's values on Linux x64 (`print_digests`).
-const FIX_SHA256: &str = "587b2efbb46e677a40a1d02702eb889e17c601a09062b3ec9103999700354e44";
-const FIX_SHA256_QUICK: &str = "3e2f949bf79bee3c375c3c043c02ea2ad2a8d8f68bd95da201f2293355d1c22b";
+const FIX_SHA256: &str = "55b9889de07450b6963160a8e0df18fecb61385f8e847918c8525e2739df4aa2";
+const FIX_SHA256_QUICK: &str = "df2f316702f547b83320a9603098d0793fe8576575075335c6f8dc259908a677";
 
 fn hex(h: Sha256) -> String {
     h.finalize().iter().map(|b| format!("{b:02x}")).collect()

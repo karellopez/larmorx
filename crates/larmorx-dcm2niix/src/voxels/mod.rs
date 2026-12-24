@@ -19,6 +19,7 @@ use std::path::Path;
 use larmorx_core::defects::{self, Notice, Notices};
 
 pub use arrange::{flip_image_rows, flip_rows, flip_slices, to_triplets};
+pub(crate) use arrange::{scaled, swap};
 
 use crate::code::{Compression, Manufacturer};
 use crate::header::MAX_FRAMES;

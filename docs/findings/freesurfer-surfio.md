@@ -2468,3 +2468,36 @@ surface loop (relay 67's measurement, `docs/findings/freesurfer-mris-smooth.md` 
   time): their values are computed on the threads but stored on one thread in order (`par::map_store`), and
   the face loop's store makes each face's normal matrix; storing each block's disjoint vertices or faces on
   its own thread (from read-only columns of the positions) is the next step.
+
+## 46. The read, the metric properties and the sampled distances without FreeSurfer's passes (relay 82 of track D, 2026-12-24)
+
+Every surface program begins with `MRISread`, most compute `MRIScomputeMetricProperties` at every step, and
+`mris_curvature`, `mris_sphere` and `mris_register` sample long distances. All three are now larmorx's own code for ordinary
+surfaces, the bits the same; every other surface, and every one of FreeSurfer's switches, takes the translated functions.
+
+- **The read** (`src/readfast.rs`). FreeSurfer makes the records (464 bytes a vertex, 80 a face) and goes over them some twenty
+  times; the normals, the distances and the areas are computed twice from the same positions, and the faces' angles computed and dropped
+  (FS-120). Here the file's positions and faces stay in two arrays until everything is known, and each record is written once. At a
+  face's three corners `mrisNormalFace` takes the same three edges, so each edge is made unit length once; a vertex sums over its
+  faces in increasing order, which is the order of a loop over the faces that adds to their vertices.
+- **The rings** (`src/rings.rs`): the 1-hop lists in rows of 8 (the mean is 6), padded with the vertex itself, which its neighbours'
+  searches have always seen: how many neighbours a vertex has cannot be guessed, how many a row has can.
+- **The metric properties** (`src/metricfast.rs`): computed from two columns, without `MRISMP_load` and `MRISMP_unload`; every status but
+  a plane's.
+- **`MRISsampleDistances`** (`src/sampfast.rs`). A walk to 10 rings meets some 330 vertices. It now runs on the 1-hop lists and the
+  edges' lengths, each vertex's edges in one line of memory, its distances kept by the order in which the walk met them; the walks run on the
+  threads, ahead of the draws, which must follow each other. `mris_curvature`'s recorded call draws 158,667,262 random numbers
+  for 123,004 vertices (a ring hardly larger than the 10 samples asked for is drawn from until its last ones are met): a vertex too close to one
+  taken stays so until the smallest angle shrinks, so it is tested once; the numbers are made 4,096 at a time
+  (`VnlRandom::fill_drand32_unit`, the subtraction's own borrow instead of two comparisons). The mean of each pair's two distances: only the
+  places of one pair depend on each other, so the pairs are done in parts of the vertices, on threads.
+- **What shows that nothing changed.** `tests/read_fast.rs`, `tests/metric_fast.rs`, `tests/samp_fast.rs`: whole structures, messages,
+  notices, `errno`, the random numbers' state, against the translated functions, on closed, open, torn, joined and crumpled surfaces, on
+  every kind of surface that must take those functions, at one and several threads. The example `fs_read_same`: 498 recorded
+  surfaces at 1 and 4 threads, whole structures equal. The digests of FreeSurfer's own `read_bench` (positions, normals, areas,
+  lists, distances) equal the port's.
+- **Speed**, first estimates (load 38 to 62), `read_stages.py`, 3 runs of 5 rounds, FreeSurfer's library and the port in turns, ds000005's
+  `lh.white`, at 1 / 4 / 8 threads: `MRISread` 0.84 / 0.75 / 0.75 s against 0.22 / 0.18 / 0.12; `MRIScomputeMetricProperties` 0.21 / 0.11 / 0.12
+  against 0.07 / 0.05 / 0.04. The sampling of `mris_curvature`'s call (the example `fs_curvature_stages`, the port before and
+  after): 31.3 s at 1 thread before; 7.4 / 3.7 / 3.8 after. Most of what is left of the read is the memory itself: four lists a vertex
+  and the records, some 130 MB touched for the first time.

@@ -57,6 +57,7 @@ use crate::names::{
 };
 use crate::nbhd;
 use crate::positions;
+use crate::readfast;
 use crate::sfile::{self, c_str, nonneg, open, open_failed, strcpy_checked};
 use crate::stl;
 use crate::surfread::{self, read_triangle_file_vertex_positions_only, verbose_show};
@@ -544,7 +545,7 @@ pub fn read_transform(
 
 /// The hemisphere a surface name gives (`MRISreadOverAlloc_new`): from the first byte of its last
 /// part (after its last `/`), in upper case: `R` right, `L` left, `B` both, else none.
-fn hemisphere_from_name(fname: &str) -> i32 {
+pub(crate) fn hemisphere_from_name(fname: &str) -> i32 {
     let last = match pathsep::rfind_sep_str(fname) {
         Some(i) => &fname[i + 1..],
         None => fname,
@@ -696,17 +697,46 @@ pub fn read_over_alloc(
     fname: &str,
     nvf_multiplier: f64,
 ) -> Result<Option<Mris>, Fatal> {
+    Ok(read_over_alloc_hops(g, sg, io, dir, fname, nvf_multiplier, None)?.map(|(m, _)| m))
+}
+
+/// Whether [`read_by_type`] chooses the reader by the file's first three bytes.
+fn by_magic(ty: i32) -> bool {
+    !named_type(ty) && ty != MRI_MGH_FILE && ty != NII_FILE
+}
+
+/// [`read_over_alloc`]; with `hops3`, an ordinary triangle file also gets the rings of 3 hops with
+/// their distances that `MRISread` finds next (`hops3` holds its `dotkr_ras_convert`), and `true`
+/// says so ([`readfast`]).
+fn read_over_alloc_hops(
+    g: &mut Globals,
+    sg: &mut SurfGlobals,
+    io: &mut Io,
+    dir: Option<&Path>,
+    fname: &str,
+    nvf_multiplier: f64,
+    hops3: Option<bool>,
+) -> Result<Option<(Mris, bool)>, Fatal> {
     let fname = c_str(fname);
     let ty = mris_file_name_type(g, fname);
     // the program's first licence check leaves errno at 0 (relay 64 of track C: an error after
     // `__MRISapplyFSGIIread`'s look for a `.gii` file prints no `strerror` line)
     chklc_env(g, io.env);
+    if by_magic(ty) {
+        match readfast::read(g, sg, io, dir, fname, nvf_multiplier, hops3)? {
+            readfast::Read::NotHere => {}
+            readfast::Read::Done(None) => return Ok(None),
+            readfast::Read::Done(Some((mris, hops))) => {
+                return Ok(average_area(g, io, dir, *mris, fname)?.map(|m| (m, hops)));
+            }
+        }
+    }
     let Some((mut mris, version, done)) = read_by_type(g, sg, io, dir, fname, nvf_multiplier, ty)?
     else {
         return Ok(None);
     };
     if done {
-        return Ok(Some(mris));
+        return Ok(Some((mris, false)));
     }
     mris.fname = fname.to_owned();
     mris.hemisphere = hemisphere_from_name(fname);
@@ -814,6 +844,18 @@ pub fn read_over_alloc(
     mris.radius = metric::average_radius(&mris);
     mp::compute_metric_properties(g, sg, io, &mut mris)?;
     metric::store_current_positions(g, io, &mut mris)?;
+    Ok(average_area(g, io, dir, mris, fname)?.map(|m| (m, false)))
+}
+
+/// The end of `MRISreadOverAlloc_new`: `<file>.avg.area.mgh`, when readable, into the vertices'
+/// `group_avg_area` ([`read_over_alloc`]).
+fn average_area(
+    g: &mut Globals,
+    io: &mut Io,
+    dir: Option<&Path>,
+    mut mris: Mris,
+    fname: &str,
+) -> Result<Option<Mris>, Fatal> {
     let tmpstr = format!("{fname}.avg.area.mgh");
     if g.gdiag_no >= 0 && verbose_on(g) {
         let _ = writeln!(io.out, "Trying to read average area {tmpstr}");
@@ -876,7 +918,9 @@ pub fn read(
     if !named_type(ty) {
         apply_fsgii_read(g, io, dir, &mut surf_to_read, fname, &mut ty)?;
     }
-    let Some(mut mris) = read_over_alloc(g, sg, io, dir, &surf_to_read, 1.0)? else {
+    let hops3 = Some(dotkr_ras_convert);
+    let Some((mut mris, known)) = read_over_alloc_hops(g, sg, io, dir, &surf_to_read, 1.0, hops3)?
+    else {
         return Ok(None);
     };
     mris.orig_xyzspace = mris.useRealRAS;
@@ -892,8 +936,10 @@ pub fn read(
         }
         coords::scanner2tkr(g, io, &mut mris)?;
     }
-    nbhd::set_neighborhood_size_and_dist(g, sg, io, &mut mris, 3)?;
-    nbhd::reset_neighborhood_size(g, io, &mut mris, 1)?;
+    if !known {
+        nbhd::set_neighborhood_size_and_dist(g, sg, io, &mut mris, 3)?;
+        nbhd::reset_neighborhood_size(g, io, &mut mris, 1)?;
+    }
     Ok(Some(mris))
 }
 

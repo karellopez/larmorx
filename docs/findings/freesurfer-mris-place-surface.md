@@ -248,7 +248,7 @@ What is left at 8 threads is mostly serial: the volume's preprocessing (about 3 
   | white.preaparc `--hinge 5` | 439 s | 30 s | 14 |
   | white.preaparc `--spring_nzr 1` | 330 s | 32 s | 10 |
   | pial `--hinge 2 --spring_nzr .5` | 435 s | 45 s | 10 |
-  | pial `--mmvol` T2 (a T2 made from the T1: no recorded head has one) | 2,224 s | 47 s | 47 |
+  | pial `--mmvol` T2 (a T2 made from the T1; a real one: §17) | 2,224 s | 47 s | 47 |
   | pial `--mmvol` FLAIR (made the same way) | 2,113 s | 64 s | 33 |
   | white.preaparc `--tps` with seven points | 288 s | 40 s | 7 |
 
@@ -291,3 +291,19 @@ What is left at 8 threads is mostly serial: the volume's preprocessing (about 3 
   faces' normals and the edges' unit vectors in pairs of `double`s and on threads, the edge and corner tables without a copy of each vertex's lists (1 s
   less), and in the time step's second pass the faces near a vertex looked up and set in columns once instead of once for each of its faces
   (`Ctx::now_meet`; the batch tests in the processor's widest vectors, `larmorx_core::wide`).
+
+## 17. A head with its own T2w image (relay 82, 2026-12-24)
+
+recon-all was run and recorded on ds000256's sub-CTS203 (a child) with `-T2 <T2w> -T2pial`, FreeSurfer's own programs, 4 threads
+(`oracles/freesurfer-8.2.0/runs/ds000256-sub-CTS203-classic-t2pial`, 200 steps). What the T2w adds: `mri_convert` (`T2raw.mgz`), `bbregister --T2`,
+`mri_convert` onto the T1w's grid (`T2.prenorm.mgz`), `mri_normalize`, `mri_mask`, and for each hemisphere `mris_place_surface ... --i ?h.pial.T1 --o
+?h.pial.T2 --mmvol T2.mgz T2 --nsmooth 0`; `?h.pial` is then a link to `?h.pial.T2`.
+
+- **Every one of these steps gives FreeSurfer's files** in `reproduce` (4 threads), and so do the other steps of the run replayed, 194 of 200:
+  `cp` is no port, `talairach_avi` is the main package's clean room; `mri_ca_register`, `mri_ca_label` and the two `mris_fix_topology`, the longest four, were not replayed in this relay.
+- **The two placements on the T2 took FreeSurfer 3,539 and 4,463 s** (beside other work; its pial placements on the T1, a few minutes: 419 and 378 s), the
+  port 50 and 53 s at 4 threads. On the T2 made from ds000005's T1 (§14) FreeSurfer took 2,224 s: a real T2w takes longer still (where the time goes: §13).
+- **What the T2 changes here**: the pial surface moves by 0.37 mm on average in both hemispheres (95th percentile 0.84 and 0.86 mm, largest 2.0 and 5.3), 92 % of the vertices by more than 0.01 mm; the mean
+  distance between the white surface and the pial one stays (2.949 to 2.954 mm, 3.227 to 3.230).
+- `bbregister`'s summary (`.dat.sum`) holds a seed taken from the clock and the seconds it took: `freesurfer-replay` takes the two lines as provenance now
+  (with another seed the matrix, its costs and its parameters are the same bytes).

@@ -7,11 +7,11 @@
 //! Two triangles are often equally near (a point nearest to an edge or a vertex), and the first one
 //! visited wins, so the octree's splits, the order of its children and the heap are the original's.
 
-use larmorx_core::defects::UpstreamDefects;
+use larmorx_core::defects::{Defect, UpstreamDefects, WB_11, WB_25};
 use rayon::prelude::*;
 
 use crate::heap::MinHeap;
-use crate::maths::{Vec3, add, cross, dot, length, normalize, not_below, scale, sub};
+use crate::maths::{Vec3, add, cross, dot, is_thin, length, normalize, not_below, scale, sub};
 
 /// A leaf is looked at for splitting whenever its count of triangles reaches a multiple of this.
 const SPLIT_AT: usize = 50;
@@ -419,16 +419,20 @@ impl<'a> Closest<'a> {
         }
     }
 
-    /// Whether a triangle has its first two vertices at one place (WB-11).
-    pub fn has_first_edge_without_length(&self) -> bool {
-        self.collapsed().next().is_some()
-    }
-
-    /// The triangles whose first two vertices are at one place (WB-11).
-    pub(crate) fn collapsed(&self) -> impl Iterator<Item = u32> {
-        (0..self.count()).filter(|&t| {
-            let [a, b, _] = self.corners(t);
-            length(sub(b, a)) == 0.0
+    /// The triangles without an inside to which the original gives one, by the defect: WB-11 (the first
+    /// two vertices at one place) and WB-25 (by rounding).
+    pub(crate) fn collapsed(&self) -> impl Iterator<Item = (u32, &'static Defect)> {
+        (0..self.count()).filter_map(|t| {
+            let corners = self.corners(t);
+            if !is_thin(corners)
+                || Frame::new(corners, UpstreamDefects::Reproduce)
+                    .axes
+                    .is_none()
+            {
+                return None;
+            }
+            let first = corners[0] == corners[1];
+            Some((t, if first { &WB_11 } else { &WB_25 }))
         })
     }
 
@@ -500,13 +504,15 @@ impl Frame {
     /// The frame of a triangle.
     #[inline]
     pub fn new(v: [Vec3; 3], mode: UpstreamDefects) -> Frame {
-        let (x_axis, first_edge) = normalize(sub(v[1], v[0]));
+        let (x_axis, _) = normalize(sub(v[1], v[0]));
         let third = sub(v[2], v[0]);
         let (y_axis, height) = normalize(sub(third, scale(x_axis, dot(x_axis, third))));
         let flat = height == 0.0 || dot(x_axis, y_axis).abs() > 0.01;
         // WB-11: a first edge without length leaves no x axis, and the triangle's inside is then
-        // the whole half-line through its third vertex
-        if flat || (first_edge == 0.0 && mode == UpstreamDefects::Fix) {
+        // the whole half-line through its third vertex. WB-25: the height of three corners in a row
+        // is what rounding leaves, seldom 0, and its direction seldom so far from a right angle that
+        // it is noticed: the inside is then a half-plane, or nothing
+        if flat || (mode == UpstreamDefects::Fix && is_thin(v)) {
             return Frame {
                 axes: None,
                 corners: [[0.0; 2]; 3],

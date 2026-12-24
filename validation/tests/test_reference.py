@@ -453,8 +453,8 @@ def _cl(rel: str, program: str, command: str, parser: str | None = None):
 
 
 def test_ants_table_of_options_denoise_image():
-    """ANTs' `opt("long", Some('s'))` table: both spellings, the values of the usage text (its
-    lines under an option give its other forms), the module's synopsis; the replica's words."""
+    """DenoiseImage's options, since 2026-12-24 ANTs' own menu: both spellings, the usages, ANTs'
+    descriptions, the module's synopsis; the replica's words."""
     cl, by = _cl(
         "crates/larmorx-ants/src/cli/denoise_image.rs", "DenoiseImage", "larmorx ants DenoiseImage"
     )
@@ -465,7 +465,7 @@ def test_ants_table_of_options_denoise_image():
     assert by["-h"].spellings == ["-h"] and by["--help"].spellings == ["--help"]
     assert len(cl.options) == 12
     assert cl.synopsis[0].startswith("larmorx ants DenoiseImage [-d 2/3/4] -i input")
-    assert cl.usage and cl.usage.startswith("COMMAND:")
+    assert by["-n"].help.startswith("Employ a Rician or Gaussian noise model.")
 
 
 def test_ants_help_menu_registration():

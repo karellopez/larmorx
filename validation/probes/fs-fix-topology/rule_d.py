@@ -14,6 +14,10 @@ line of JSON per run in ``--out``; a run found there is not made again, so the m
         --port <measuring build> --work <folder> --out rule_d.jsonl --jobs 3
     python -P validation/probes/fs-fix-topology/rule_d.py --out rule_d.jsonl --report
 
+FS-627 changes the fitness itself (the distribution the patch's normals are compared with), so two fitnesses do not
+compare: ``--terms`` keeps each term of the kept patches (the image at the faces, at the vertices and in the volume, the
+curvatures, the normals) and reports them one by one, the normals' own left out of the ``rest``.
+
 The report: for every variant, over the defects both it and the base (seed 1234) corrected, how many patches are better,
 worse and the same, ``p`` (the sign test: how likely so uneven a split is by chance), the median and mean difference of the
 fitness (a log-likelihood: higher is better), the median size of the differences, the time beside the base's, and the
@@ -45,9 +49,14 @@ ALL = "1563,1564,1567,1568"
 #: (the corrections, the seed)
 VARIANTS = [
     ("", 1234), (ALL, 1234), ("1563", 1234), ("1564", 1234), ("1567", 1234), ("1568", 1234),
-    ("", 1235), (ALL, 1235), ("", 1236), (ALL, 1236), ("627", 1234), ("627", 1235), ("627", 1236),
+    ("", 1235), (ALL, 1235), ("", 1236), (ALL, 1236),
 ]  # fmt: skip
+#: ``--terms``: FS-627 changes one term of the fitness itself, so its patches are compared with the uncorrected
+#: search's term by term, but for that one (and the spread is two other seeds').
+TERMS_VARIANTS = [("", 1234), ("627", 1234), ("", 1235)]
 RULED = re.compile(r"^RULED defect (\d+) fitness (\S+) vertices (-?\d+)$", re.M)
+TERMS = re.compile(r"^TERMS defect (\d+) rest (\S+) face (\S+) vertex (\S+) volume (\S+) curvature (\S+) normals (\S+)$", re.M)  # fmt: skip
+NAMES = ("rest", "face", "vertex", "volume", "curvature", "normals")
 #: below it a fitness holds the search's penalty (1e7) for a patch it would refuse
 REFUSED = -1e6
 LOCK = threading.Lock()
@@ -101,6 +110,7 @@ def one(a: argparse.Namespace, env: dict, run: str, step: str, rules: str, seed:
         "run": run, "step": step, "hemi": hemi, "rules": rules, "seed": seed,
         "status": r.returncode, "seconds": round(time.monotonic() - t0, 1),
         "defects": {n: [float(f), int(v)] for n, f, v in RULED.findall(r.stderr + r.stdout)},
+        "terms": {n: [float(v) for v in t] for n, *t in TERMS.findall(r.stderr + r.stdout)},
         "surface": hashlib.sha256(out.read_bytes()).hexdigest() if out.is_file() else "",
     }  # fmt: skip
     shutil.rmtree(d)
@@ -136,14 +146,43 @@ def report(rows: list[dict]) -> None:
                 worse += e < 0
                 same += e == 0
         if diffs:
-            n = better + worse
-            # how likely a split at least this uneven is when neither side is better
-            p = min(1.0, 2 * sum(math.comb(n, k) for k in range(min(better, worse) + 1)) / 2**n)
+            p = sign_test(better, worse)
             error = statistics.stdev(diffs) / math.sqrt(len(diffs)) if len(diffs) > 1 else 0.0
             print(f"| {rules or 'FreeSurfer'} | {seed} | {hemis} | {len(diffs)} | {better} | {worse} | {same} | {p:.2f} | "
                   f"{statistics.median(diffs):+.3f} | {statistics.fmean(diffs):+.3f} ({error:.3f}) | "
                   f"{statistics.median(map(abs, diffs)):.3f} | {statistics.median(ratio):.2f} | "
                   f"{refused[0]}, {refused[1]} |")  # fmt: skip
+
+
+def sign_test(better: int, worse: int) -> float:
+    """How likely a split at least this uneven is when neither side is better."""
+    n = better + worse
+    return min(1.0, 2 * sum(math.comb(n, k) for k in range(min(better, worse) + 1)) / 2**n) if n else 1.0  # fmt: skip
+
+
+def report_terms(rows: list[dict]) -> None:
+    """Each term of the kept patches' fitness, beside the uncorrected search's (seed 1234)."""
+    held = {(r["run"], r["step"], r["rules"], r["seed"]): r for r in rows if r["status"] == 0}
+    print("| Corrected | Seed | Hemispheres | Defects | Term | Better | Worse | Same | p | Mean difference (its error) |")  # fmt: skip
+    print("|---" * 10 + "|")
+    for rules, seed in TERMS_VARIANTS[1:]:
+        pairs, hemis = [], 0
+        for (run, step, x, s), r in held.items():
+            base = held.get((run, step, "", 1234))
+            if (x, s) != (rules, seed) or base is None:
+                continue
+            hemis += 1
+            pairs += [
+                (r["terms"][n], base["terms"][n])
+                for n in base["terms"].keys() & r["terms"].keys()
+                if min(r["defects"][n][0], base["defects"][n][0]) >= REFUSED
+            ]
+        for k, name in enumerate(NAMES if pairs else ()):
+            e = [a[k] - b[k] for a, b in pairs]
+            better, worse = sum(v > 0 for v in e), sum(v < 0 for v in e)
+            error = statistics.stdev(e) / math.sqrt(len(e)) if len(e) > 1 else 0.0
+            print(f"| {rules or 'FreeSurfer'} | {seed} | {hemis} | {len(e)} | {name} | {better} | {worse} | "
+                  f"{len(e) - better - worse} | {sign_test(better, worse):.2f} | {statistics.fmean(e):+.3f} ({error:.3f}) |")  # fmt: skip
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -153,12 +192,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--jobs", type=int, default=3)
     ap.add_argument("--report", action="store_true")
+    ap.add_argument("--terms", action="store_true", help="FS-627: the kept patches' terms")
+    ap.add_argument("--runs", nargs="+", default=[], help="these recordings only")
     a = ap.parse_args(argv)
     rows = []
     if a.out.is_file():
         rows = [json.loads(x) for x in a.out.read_text(encoding="utf-8").splitlines()]
     if a.report:
-        report(rows)
+        (report_terms if a.terms else report)(rows)
         return 0
     ws = prog.workspace()
     if ws is None or a.port is None or a.work is None:
@@ -168,8 +209,9 @@ def main(argv: list[str] | None = None) -> int:
     env = {"PATH": "/usr/bin:/bin", "LC_ALL": "C", "LANG": "C", "USER": "measure"}
     env.update(prog.freesurfer_env())
     done = {(r["run"], r["step"], r["rules"], r["seed"]) for r in rows}
-    todo = [(run, step, x, s) for x, s in VARIANTS for run, step in steps(ws)
-            if (run, step, x, s) not in done]  # fmt: skip
+    known = [(run, step) for run, step in steps(ws) if not a.runs or run in a.runs]
+    todo = [(run, step, x, s) for x, s in (TERMS_VARIANTS if a.terms else VARIANTS)
+            for run, step in known if (run, step, x, s) not in done]  # fmt: skip
     print(f"{len(todo)} runs to make", flush=True)
     with ThreadPoolExecutor(a.jobs) as pool:
         for f in [pool.submit(one, a, env, *t) for t in todo]:

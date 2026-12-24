@@ -21,6 +21,7 @@ FreeSurfer's own recorded run of the same head
 | `whole_stream.py finished` | a finished subject against the recording's, file by file, however it was made (larmorx's own `recon-all`: `run --recon-all "<larmorx-freesurfer> freesurfer recon-all"` starts it in the same place) |
 | `whole_stream.py messages` | what every program printed, against the recording's `recon-all.out` |
 | `nudge.py` | the head's T1w with 1 % of its voxels one intensity unit up or down: a whole run of it, compared with the unchanged one's, is FreeSurfer's own spread (the programs with `reproduce` stand for FreeSurfer's: they give its files) |
+| `corrections.py` | every recorded step made again from the recording's own inputs, with larmorx's corrections alone and with its default: which corrections move which files |
 | `distance.py` | two finished subjects of one head: the volumes of `aseg.stats`, the parcels' thickness and area, the surfaces' distance in mm, the labels' overlap |
 
 ## Running one head
@@ -149,21 +150,36 @@ the exactly rounded ones (`--rounding`, docs/architecture.md).
 | aparc.a2009s+aseg.mgz: overlap (Dice) of all labels, median, lowest | 0.9506, 0.9063, 0.667 (label 72) | 0.9467, 0.8994, 0.000 (label 72) | 0.9418, 0.9091, 0.672 (label 12152) | 0.9394, 0.9089, 0.731 (label 12163) |
 | wmparc.mgz: overlap (Dice) of all labels, median, lowest | 0.9512, 0.9405, 0.667 (label 72) | 0.9470, 0.9371, 0.000 (label 72) | 0.9488, 0.9411, 0.689 (label 2006) | 0.9489, 0.9444, 0.631 (label 2006) |
 
-- **On ds000005 the default is about as far from FreeSurfer as FreeSurfer is from itself** when the image changes by far less than
-  its noise. The surfaces are nearer (0.08 to 0.11 mm on average against 0.09 to 0.13), so are the labels of all six volumes, and
-  the median structure (0.9 % against 1.6 %). Larger than the nudge's: the left hemisphere's holes before the topology's correction,
-  the subcortical grey matter (-0.66 % against -0.20 %), the left white surface's area, and the largest changes of the small parcels
-  (up to 33 % in volume against 24 %).
-- **On ds000228 the two are of one size**: the white and pial surfaces 0.066 to 0.106 mm on average against 0.068 to 0.109, the six volumes'
-  labels within 0.002 of each other in Dice, the median structure 0.9 % against 1.5 %. Larger than the nudge's: the brain's and the white
-  matter's volume (+0.27 and +0.61 % against +0.14 and +0.22 %), the white surfaces' areas (+0.56 and +1.01 % against +0.24 and +0.44 %) and the right
-  hemisphere's holes before the topology's correction (+28 % against none).
+**In plain words.** Run a head through FreeSurfer twice, the second time with one voxel in a hundred one intensity unit brighter or darker (far
+less than the scanner's noise), and the two results differ: a surface by 0.07 to 0.13 mm on average, a middling structure by 1.5 %. larmorx's default
+differs from FreeSurfer by about as much, no more: 0.07 to 0.11 mm and 1.0 to 1.4 %. recon-all is a chain of 193 steps, each of which reads what the
+one before wrote, and several of them search for the best of many near-equal answers; any difference at the start, however small, grows along the
+chain to this size and then stays there.
+
+- **On both heads the two distances are of one size.** ds000005: the white and pial surfaces 0.081 to 0.106 mm on average against FreeSurfer's own 0.090
+  to 0.134, the labels nearer in all six volumes (their overlap), the median structure 1.4 % against 1.6. ds000228: 0.069 to 0.107 mm against
+  0.068 to 0.109, the overlap of all labels within 0.0025 in each volume, the median structure 1.0 % against 1.5. Larger than the nudge's are the white matter's volume and the
+  white surfaces' areas of ds000228 (+0.8 %, +0.9 and +1.1 % against +0.2, +0.2 and +0.4) and the holes before the topology's correction on both.
 - Each head has one draw of the spread, so the columns show the size of the two, not that they are equal.
-- The two streams part at step 5, the bias correction for the Talairach registration, on both heads: 103 and 100 of 16,777,216
-  voxels of `nu.mgz` differ. By the program's notice its default there rounds `exp` correctly where FreeSurfer uses the C library's. Every
-  later step starts from other files, so the table is the whole stream's distance, not one correction's (the steps:
-  [ds000005](results/ds000005-fix.md), [ds000228](results/ds000228-fix.md)). The other corrections the notices name: FS-37 (`fs_lbfgs`
-  keeps its best point), FS-1461 (`mri_ca_normalize`'s control points) and more functions rounded correctly; how much each one moves
-  alone is in its own program's findings.
+- The default of before 2026-12-23, with the exactly rounded functions in every program, was as far away (0.077 to 0.105 mm on ds000005): which functions
+  three later programs take does not shorten a distance that is made before them.
+- **Nothing of FreeSurfer's programs** (ds000005: larmorx's own `recon-all`, every program larmorx's, its clean room of `talairach_avi`; FreeSurfer's atlases
+  its only files): status 0, and the finished subject is the default's of the table in 161 of the 164 numbers compared; the other three are the
+  head's estimated size (eTIV, 0.00015 % apart) and its two ratios, from the clean room's Talairach matrix.
+
+**Which corrections move a head** (`corrections.py`; ds000005). Each of the 190 steps made again from FreeSurfer's own inputs:
+
+- With larmorx's corrections alone (`--rounding original`: the C library's functions everywhere) **187 of 190 steps give FreeSurfer's files**. Two corrections
+  move the other three: **FS-1461**, `mri_ca_normalize`'s control points (164 of them; `norm.mgz` differs in 0.36 % of the voxels, by at most 2 units of
+  255), and **FS-1685**, `mris_ca_label`'s small islands (4 of 121,436 vertices of two of the six parcellations). Everything after step 14 reads
+  `norm.mgz` or what was made of it, so FS-1461 alone moves the whole head.
+- The exact rounding, which most programs have by default, moves six more: `mri_nu_correct.mni` twice (103 of 16,777,216 voxels, by 1 or 2 units of 255, `exp` in
+  its bias correction), `mrisp_paint` and `mris_curvature_stats` on both hemispheres (the last digits of their values). In a whole run the first of them comes
+  before FS-1461, at step 5.
+- `mri_ca_register`, left out here for its 40 minutes, gives FreeSurfer's files with the default on all six heads
+  ([its record](../../../docs/validation/freesurfer-mri-ca-register.md)). The other corrections that the notices name change no file of this head.
+- [The nine steps](results/ds000005-corrections.md). The steps of the two whole runs: [ds000005](results/ds000005-fix.md),
+  [ds000228](results/ds000228-fix.md).
+
 - Two earlier nudged runs were void, by mistakes of `nudge.py`: the first image had come out unchanged, the second had lost the scale its
   numbers are stored with. It now reads its file again and compares the values a program gets with the given image's.

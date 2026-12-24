@@ -50,7 +50,7 @@ labels 200, 210, 220, 230, 240; the default fill values 255 (left) and 127 (righ
    - `-findrhv`, `-findlhv`: the seed of the right (left) hemisphere is the first voxel (x
      outermost, then y, then z) whose 26 neighbours (through the index tables) are all above
      `WM_MIN_VAL`: `seed point found at (<x>, <y>, <z>)` on standard output; none: the error `could
-     not find rh seed point` (`ERROR_BADPARM`). Messages: `finding any rh seed point that has all
+     not find rh seed point` (`ERROR_BADPARM`; `rh` for either). One search is made: the right's when both are given. **Only `-fillonly` uses the seed**; the search and its failure happen without it too. Messages, on standard error: `finding any rh seed point that has all
      27 nbrs on` (`lh`).
    - `-debug_voxel <x> <y> <z>`: `debugging voxel (<x>,  <y>,  <z>)` on standard output (nothing
      else).
@@ -69,14 +69,14 @@ labels 200, 210, 220, 230, 240; the default fill values 255 (left) and 127 (righ
    - `-atlas <atlas> <subject>`: `using atlas <atlas> for auto filling...` on standard error.
    - `-xform <transform>`: the transform must exist (`ERROR: cound not stat xform:<name>.  Does it
      exist?` with an empty line after it, `ERROR_BADPARM`) and read (`LTAreadEx`: `ERROR: cound not
-     load lta from <name>.`, `ERROR_BADPARM`); then `INFO: Using <name> and its offset for
+     load lta from <name>.`, `ERROR_BADPARM`; `No such file or directory` stands before it, though the file exists **(observed)**); then `INFO: Using <name> and its offset for
      Talairach volume ...` on standard error. A second `-xform` replaces the first.
    - `-PV <c> <r> <s>`, `-CV <c> <r> <s>`: the pons' and the callosum's seed as a voxel (`atof`):
      `using voxel position (<%2.0f>, ...) as pons seed point` (`corpus callosum seed point`).
    - `-ctab <file>`: the colour table embedded in the output (§5); one that does not read (its
      reader's messages) ends with status 1.
    - `-auto-man <auto> <manual> <edits>`: both volumes read (one that does not read: status 1), `Using
-     auto-man <auto> <manual> <edits>` on standard output, the voxels where they differ (above
+     auto-man <auto> <manual> <edits>` on standard output (with two names as the last arguments it goes on with `(null)` for the third **(observed)**; FS-1292), the voxels where they differ (above
      `FLT_MIN`) listed (`MRIdiff2Vect`), `ndiff <n>`; the edits are applied to the output (§5).
    - `-no-auto-man`: the edits are not applied (but listed and reported).
    - `-pointset <in> <out> <points...>`: alone: fewer than two names after it: `-pointset invol
@@ -111,10 +111,10 @@ standard output.
 2. `-findrhv`/`-findlhv` (§1). `-fillonly`: the right hemisphere's fill (§4.2) of the input from
    the `-rhv` seed (or `-findrhv`'s; else the left's from `-lhv` or `-findlhv`'s, or voxel (0, 0, 0))
    with its fill value, written to the output, status 0.
-3. The fill labels (200 to 240) of the input are saved and erased (set to 0).
+3. The fill labels of the input, **the five values 200, 210, 220, 230 and 240 exactly** (215 stays **(observed)**), are saved and erased (set to 0).
 4. `done.` and `searching for cutting planes...` (no new line) on standard error.
 5. The Talairach header: the input's header, whose centre is changed:
-   - with `-xform`: the transform made RAS to RAS (`LTAchangeType` when both its geometries are
+   - with `-xform`: a transform that is RAS to RAS is left as it is, another is made so (`LTAchangeType` when both its geometries are
      valid, else `LTAvoxelTransformToCoronalRasTransform`), then `ModifyTalairachCRAS`;
    - else a transform is made: the identity, or, when the input carries a linear transform (a COR
      volume's), that matrix (`talairach transform` and the matrix on standard error) with the
@@ -143,8 +143,8 @@ a tie; else the smaller of x and z, x on a tie):
 
 1. The seed's voxel (`nint` of the world-to-voxel point); when that voxel is below `WM_MIN_VAL`:
    `find_cutting_plane:seed point not in structure! Searching neighborhood...` on standard output
-   and the seed moved to the nearest voxel above 0 in its 9-voxel window (`MRIfindNearestNonzero
-   Location`; none: unchanged).
+   and the seed moved to the nearest voxel above 0 in its 9-voxel window **around the rounded voxel** (`MRIfindNearestNonzero
+   Location`; none: unchanged). This moved voxel's plane and in-plane point are the ones cut and filled below.
 2. Bounds: the callosum's areas 350 to 1400 mm², aspect 0.1 to 0.75; the pons' 350 to 790,
    aspect 0.6 to 1.2; in voxels: `min_area = floor(MIN/v²)` (at least 1), `max_area =
    ceil(MAX/v²)`, `max_slices = ceil(15/v)`, `half = (max_slices - 1)/2`, `step = ceil(3/v)`,
@@ -157,29 +157,28 @@ a tie; else the smaller of x and z, x on a tie):
    <%.2f>)` and `no need to search` or `need search nearby` on standard error.
 4. **With a seed given** (the callosum's from `-C`, `-CV` or the segmentation; the pons' from `-P`
    or `-PV`): the plane is cut there: `using seed (<x>, <y>, <z>), TAL = (<%2.1f>, ...)` on
-   standard error (the seed's voxel), and the cut is the filled blob with each of the box's columns
+   standard error (**the voxel of the seed as it was given**, also the place where the cut goes in step 7: only the section is the moved voxel's **(observed)**), and the cut is the filled blob with each of the box's columns
    set to 1 from its first voxel on down to the box's end (for the callosum the box extended to the
    plane's bottom). Then §3.1.7.
 5. **Without a seed**: when the first plane qualified, the seed moves to the plane's centre
-   (`find_slice_center`: of the plane's voxels at or above `WM_MIN_VAL`, the first, rows outermost,
+   (`find_slice_center`, **on the filled blob**: of its voxels, the first, rows outermost,
    with the smallest sum of squared distances to all of them, 32-bit sums; then in its 3 x 3
-   neighbourhood, rows outermost, the last on voxel whose 8 neighbours are all not 0, the search
-   stopping at the first such) and to its world point. When it did not: searches at offsets of
+   neighbourhood, rows outermost, the first on voxel whose 8 neighbours are all not 0 takes its place; none: it stays) and to its world point. When it did not: searches at offsets of
    `step`, `2 step`, ... (stopping with no plane at `max_offset`): `using +/- offset search region
    where offset is <n>.....` on standard error, then the 27 seeds `(x0, y0, z0)` at
    `-offset, 0, +offset` around the seed (z outermost; index tables), each one's plane filled from
    its in-plane point; the first that qualifies prints its `area[0] = ...` line and gives the new
    seed (its plane's centre).
-6. Then `max_slices` planes at world offsets of `-half` to `max_slices - 1 - half` millimetres along
-   the plane's normal, each filled from the **original** in-plane point of step 1, each one's area
+6. Then `max_slices` planes at world offsets of `-half` to `max_slices - 1 - half` millimetres **in world x for the callosum, in world z (S) for the pons** (each plane the one that holds the seed's world point so moved: `nint` of its voxel; the world point is the
+   given one while the first plane's qualifying has not replaced it by a voxel's centre), each filled from the **original** in-plane point of step 1, each one's area
    and aspect kept and its cut made as in 4 (for the callosum the box extended to the plane's
    bottom, by the plane's width). The pons: of the planes 1 to `max_slices - 2`, `area[<k>]=<a>,
    min_area0 = <m>, max_area = <max>` for each on standard error, the plane of smallest area within
    the bounds (below `floor(10000/v²)` to start). The callosum: of those within the area and aspect
-   bounds, the one with the fewest voxels at or above `WM_MIN_VAL` in the whole plane
+   bounds, again only the planes 1 to `max_slices - 2`, the one with the fewest voxels at or above `WM_MIN_VAL` in the whole plane
    (`MRItotalVoxelsOn`, below the plane's voxel count to start): `slice=<k>, slice_area=<%.1f>,
    min_area0 = <m>, max_area = <max>` for each. `min_slice = <k>, min_area = <m>` on standard error;
-   none: no plane. `-D`: `area <a>, aspect <%2.2f>` appended to `cc.log` (`pons.log`). The cut is
+   none: no plane. `-D`: `area <a>, aspect <%2.2f>` appended to `cc.log` (`pons.log`; the file is made, empty, with a given seed too). The cut is
    that plane's; the plane's voxel is the chosen offset's.
 7. The cutting volume: a volume like the searched one, 0 but the plane's voxels where the cut is
    not 0, which are 200.
@@ -199,20 +198,20 @@ In this order, the first that gives a plane:
    calculate the cutting plane`; the plane (with a seed).
 3. With a segmentation: the segmentation resampled into the Talairach header (nearest neighbour);
    the seed (`find_cc_seed_with_segmentation`): of its white-matter voxels (`IS_WM`, x outermost,
-   then y, z) whose left and right neighbours (index tables) are white matter of which one differs
-   from it, the first with the most such midline voxels in its 11 x 11 sagittal window (among the
-   Talairach volume's voxels at or above `WM_MIN_VAL`); none: the error `mri_fill: could not find any
+   then y, z; **whether the Talairach volume is on there is not asked**) whose left and right neighbours (index tables) are white matter of which one differs
+   from it, the first with the most such midline voxels in its 11 x 11 sagittal window (these counted only where the
+   Talairach volume is at or above `WM_MIN_VAL`); none: the error `mri_fill: could not find any
    points where lh and rh wm  are nbrs` (`ERROR_BADFILE`); `segmentation indicates cc at (<x>,
    <y>,  <z>) --> (<%2.1f> x3)` on standard output (two spaces after each comma but the last);
-   the plane at it (with a seed), from which every voxel that is not such a midline voxel of the
-   resampled segmentation is erased.
+   the plane at it (with a seed), from which every voxel is erased whose left and right neighbours in the
+   resampled segmentation are not both white matter, or are both of the voxel's own label (the voxel itself may be anything).
 4. `find_corpus_callosum`: in the Talairach volume's coronal slice of Talairach (0, 0, 0)'s z, the
    columns within `ceil(17/v)` of the bounding box's centre x: each column's first voxel at or above
    `WM_MIN_VAL` from the top, starting lower than the best so far, beginning a run (of voxels not
-   0) longer than `ceil(3/v)` and shorter than `ceil(20/v)`: the best (its middle row). None: no
+   0) longer than `ceil(3/v)` and shorter than `ceil(20/v)`: the best (its row `start + length / 2`, whole numbers). None: no
    seed. The seed's world point, then refined by the sagittal slices at `x - half` to `x + max - 1 -
    half` mm (`half = floor(7/v)`, at least 1; the planes filled from the seed's voxel; areas of
-   planes touching the border count 0): the one of smallest area within `floor(350/v²)` to
+   planes touching the border count 0): of all but the first and the last, the one of smallest area within `floor(350/v²)` to
    `ceil(1400/v²)` (below 10000 to start) moves the seed's x (none: the error `mri_fill: could not
    find valid seed for the cc`, the seed unchanged). The plane at it (without a seed).
 5. Talairach (0, 0, 27) (without a seed, unless 3 set one); none: the error `mri_fill: could not
@@ -238,23 +237,24 @@ gets `CC:   <x>, <y>, <z> (TAL: <%2.1f> x3)`, `-A`'s `CC-CRS <x> <y> <z>` and `C
    volume; the pons (`find_pons`, method 0): its five sizes on standard error (`brainstem (min,
    max) thickness = (<floor(15/v)>,<ceil(35/v)>)`, `brainstem min height = <floor(25/v)>`,
    `min_delta_thickness = <floor(6/v)>`, `min_cont_brainstem_thickness = <floor(8/v)>`,
-   `min_cont_brainstem_height = <floor(3/v)>`); in the sagittal slice of the callosum's column, from
-   the bottom row up and from the front column back, the first run of voxels not 0 between the
-   brainstem's thicknesses; then up the blob filled from the run's middle, each row's front-most
-   voxel, until it moves forward by `min_delta_thickness` or more after more than `min height`
-   rows (one row less), or back from the front-most by `min_delta_thickness`, or a row has none
-   (the row before); there the middle of the run (at most the maximum thickness) gives the pons'
-   (z, y) at the callosum's x, in world millimetres. The contour reaching the top: the error `could
+   `min_cont_brainstem_height = <floor(3/v)>`); in the sagittal slice of the callosum's column (`u` the slice's across, `y` down):
+   - **the start**: from the bottom row up, in each row from the front (the largest `u`) back, the first run of voxels not 0 whose length `n` is from the smallest to the largest brainstem's thickness; its front-most voxel `u0`, its row `y`;
+   - **the blob** filled in the slice from `(u0 - (n - 1) / 2, y)` (`MRIfillFG`, threshold `WM_MIN_VAL`);
+   - **the contour**: `f = m = u0`, `h = 0`; then, repeated: one row up, `h` one more; `f` the blob's front-most voxel there. A row without any: back to the row before and its front-most voxel, end. `f > m`: when `h` exceeds the minimum height and `f - m` is at least `min_delta_thickness`, **one row further up** (with `f` as it is), end; otherwise `m = f`. It ends too when `m - f`
+     is at least `min_delta_thickness` (at that row), or at row 0;
+   - **the point**: in the slice (not the blob), the run of voxels not 0 from `f` back, at most the maximum thickness long, `n'` of them: `u = f - (n' - 1) / 2` (`f` itself when the voxel is 0), at the contour's row; with the callosum's column, as world millimetres: the pons.
+   The contour reaching the top: the error `could
    not find bottom of brainstem` and the pons unchanged.
 3. The horizontal plane at the pons (with a seed when `-P` or `-PV` gave one). Without a seed and no
    plane: `initial attempt at finding brainstem failed - initiating backup plan A....` on standard
-   error, the masked input again, the Talairach volume again, and the pons searched (method 1: in
-   the slice closed by `MRIclose`, the first `floor(3/v)` consecutive rows with a run of at least
-   `floor(8/v)`) **in the masked input's own space** (FS-1294), then the plane. Still none: the plane
-   at Talairach (-2, -15, -17) searched **in the input** (FS-1294); none: the error `mri_fill: could
+   error, the masked input again, the Talairach volume again, and the pons searched (method 1: **the start** is looked for in
+   the slice closed by `MRIclose`: from the bottom up, the first `floor(3/v)` consecutive rows that each have a run of at least
+   `floor(8/v)` and at most the maximum thickness; the **last, uppermost** of these rows and its run give `y`, `u0` and `n`; the blob, the contour and the point are then made as before in the slice that is **not** closed) **in the masked input's own space** (FS-1294: the slice is the input's
+   column of the callosum's Talairach column number, and the point the input's world point), then the plane in the Talairach volume. Still none: the plane
+   at Talairach (-2, -15, -17) searched **in the input** (FS-1294; the one of step 2.3, not masked); none: the error `mri_fill: could
    not find pons` (`ERROR_BADPARM`).
 4. `-L`'s file gets `PONS: <x>, <y>, <z> (TAL: <%2.1f> x3)` and is closed; `-A`'s `PONS-CRS ...`
-   and `PONS-TAL ...` and is closed. The plane brought back to the input's space as the callosum's,
+   and `PONS-TAL ...` and is closed (the voxel is the plane's, the Talairach point the one the search **started** from). The plane brought back to the input's space as the callosum's,
    then dilated.
 
 With a segmentation: `Erasing brainstem...` (standard output), the input's brainstem voxels (label
@@ -265,7 +265,7 @@ With a segmentation: `Erasing brainstem...` (standard output), the input's brain
 Without a segmentation the input's voxels of the callosum's plane (and the pons') become the `-F`
 value (0 by default). The saved labels' voxels of the planes become 0. With `-F` not 0: `writing out
 image with cutting planes to 'planes.mgz'.`, the input written to `planes.mgz` in the working
-folder, `done.`, status 0. The saved labels are restored into the input; `done.` on standard error.
+folder, `done.` (both lines on standard error), status 0. The saved labels are restored into the input; `done.` on standard error.
 
 ## 4. The fills
 
@@ -300,7 +300,7 @@ each seed must lie in the volume (the same error) unless its side was left out.
 4. Each voxel of the input: 1 (edited off): no side; 255 (edited on): the side with more cerebral
    white matter and cortex (2 + 3 against 41 + 42) in the window of half width `ceil(5/x size)` (1
    with `-lhonly`/`-rhonly`), widened by 1 while both are 0, up to 21 (a tie: right; the side left
-   out not set); below `WM_MIN_VAL`: no side unless the segmentation is a lesion (25, 57) or a
+   out not set: the voxel then goes by its own fill value, as below); below `WM_MIN_VAL`: no side unless the segmentation is a lesion (25, 57) or a
    white-matter hypointensity (77, 78, 79, 87, 88, 89); else (and for those) its fill value's side
    (the right's fill value: right, anything else: left; the side left out not set).
 5. `Find the largest connected component for each hemisphere ...`: each side's largest
@@ -330,20 +330,17 @@ each followed by `total of <n> voxels filled...`, and `done.` and a new line at 
   and last slices cleared.
 
 Then the degenerate locations of each side (`filling degenerate left hemisphere surface
-locations...`; each pass `<n> voxels filled` until a pass fills none): every 2 x 2 x 2 block with 2
-to 6 voxels not 0 whose voxels below `WM_MIN_VAL` have differences across the block of opposite
-signs along x or along y (along z the difference is always 0: FS-1297) gets, while it stays so, one
-of those voxels (difference not 0) set to the fill value: the last, z outermost, with the fewest
-such sign changes counted over the eight blocks holding it when it is set (each tried and reset to
-0). Each side refilled from its seed (`refilling left hemisphere...`), then `combining
+locations...`; each pass `<n> voxels filled` until a pass fills none). A pass goes over the blocks of 2 x 2 x 2 voxels whose first corner is at 1 to extent - 2 on each axis (z outermost, then y, then x). A block with 2 to 6 voxels not 0 is **degenerate** when
+the following finds a change of sign: its voxels below `WM_MIN_VAL` in turn (z outermost, then y, then x), for each the difference `d` across the block along x (the voxel at the larger x less that at the smaller, in the same row); the difference before, `d'` (0 at first); a change when `d d' < 0`, otherwise `d' = d` (**so a 0 in between breaks it**).
+None along x: the same along y; along z the difference is always 0 (FS-1297). While a block stays degenerate, one of its voxels below `WM_MIN_VAL` with a difference not 0 (along the axis that showed it) is set to the fill value: each is tried, the changes of sign (all of them, along x and y, `d'` kept over a change) counted over the eight blocks that
+hold it (those with 2 to 6 voxels not 0), and set back to 0; the **last** in the order above with the fewest is taken. Each side refilled from its seed (`refilling left hemisphere...`; the source is the side's own fill as the last step left it, not the input), then `combining
 hemispheres...`: the larger of the two fills at each voxel; when both are at or above `WM_MIN_VAL`
 somewhere, the first such voxel's two values and their mean (`ambiguous`) decide: every voxel on in
 either is ambiguous, `using variable coefficient diffusion to correct hemispheric overlap...`, the
 7 x 7 x 7 windows of the seeds take their side's value, and passes give each ambiguous voxel the
 value of most of its 26 neighbours (needing `min_on` of them, 26 at first, then the largest count
-seen, at most the previous; equal counts at or above `min_on` alternate, the right first; the
-voxel given to a side cleared in the other's fill; `<min_on>:  <n> ambiguous voxels remaining` when
-the needed count changes) until a pass fills none and the count reaches 0.
+seen, at most the previous; equal counts at or above `min_on` alternate, **the left first**, from the start in every pass; every voxel of a pass looks at
+the state before the pass) until a pass fills none and the count reaches 0. `<min_on>:  <n> ambiguous voxels remaining` follows a pass whose largest count was not `min_on`, that is one that filled none, and gives the count it had needed.
 
 ### 4.4 After the fill
 
@@ -409,7 +406,7 @@ outside; then `V` is turned on where `on` is, off where `off` is, and the voxels
 output to <output>...` on standard output and the fill written (bytes, the input's header and
 command lines); `filling took <%2.1f> minutes` on standard error. Unless `-lhonly` or `-rhonly`: the
 check of the split: the voxels of the right's value whose Talairach x (`MRIvoxelToTalairachEx`) is
-below the callosum's (`badRH`) and of the left's above it (`badLH`); when either times the voxel's
+below the callosum's (`badRH`) and of the left's above it (`badLH`), in the fill as it is written (where the left won over the right in §4.2 step 6 a voxel is the left's; the values compared as whole numbers: a fill value above 255 is never found); when either times the voxel's
 volume (the three sizes' product in `float`) exceeds 10000: `badRH = <n>/<total>, badLH=<n>/<total>`
 on standard error and the error `Please check filled volume.  Cerebellum may be included.` with an
 empty line (no `errno` text). Status 0, also when the output was not written (FS-1299). The log

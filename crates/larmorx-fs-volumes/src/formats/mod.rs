@@ -5,6 +5,8 @@
 
 mod afni;
 mod gdf;
+mod gifti;
+mod minc;
 mod nrrd;
 
 use larmorx_fs_core::io::ftype;
@@ -68,7 +70,12 @@ impl AnyFormat for Process {
         crop: bool,
     ) -> Result<Option<Mri>, Stop> {
         let asked = parts(name);
-        let ours = |kind: i32| matches!(kind, ftype::BRIK | ftype::GDF | ftype::NRRD);
+        let ours = |kind: i32| {
+            matches!(
+                kind,
+                ftype::BRIK | ftype::GDF | ftype::NRRD | ftype::GIFTI | ftype::MINC
+            )
+        };
         let mut kind_of = kind;
         if let Some(format) = asked.format {
             kind_of = self.string_to_type(format);
@@ -93,6 +100,8 @@ impl AnyFormat for Process {
         let read = match kind_of {
             ftype::BRIK => afni::read(self, &file, volume)?,
             ftype::GDF => gdf::read(self, &file, volume, crop)?,
+            ftype::GIFTI => gifti::read(self, &file, volume)?,
+            ftype::MINC => minc::read(self, &file, volume)?,
             _ => nrrd::read(self, &file)?,
         };
         let Some(mut m) = read else {
@@ -112,7 +121,7 @@ impl AnyFormat for Process {
             _ => kind,
         };
         match kind_of {
-            ftype::BRIK | ftype::GDF | ftype::NRRD => {
+            ftype::BRIK | ftype::GDF | ftype::NRRD | ftype::GIFTI | ftype::MINC => {
                 self.read_volume(&whole_name(name), kind_of, false)
             }
             _ => self.mri_read_header(name, kind),
@@ -128,6 +137,8 @@ impl AnyFormat for Process {
         }
         match kind {
             ftype::GDF if !folder => Ok(gdf::write(self, m, name)),
+            ftype::GIFTI if !folder => gifti::write(self, m, name),
+            ftype::MINC if !folder => minc::write(self, m, &whole_name(name)),
             ftype::BRIK if !folder => {
                 refuse::<()>(self, codes::UNSUPPORTED, b"AFNI BRIK write unsupported");
                 Ok(codes::UNSUPPORTED)
@@ -147,7 +158,10 @@ impl AnyFormat for Process {
     fn write_named(&mut self, m: &mut Mri, name: &[u8]) -> Result<i32, Stop> {
         if looks_like(name) {
             let kind = self.mri_identify(name);
-            if matches!(kind, ftype::BRIK | ftype::GDF | ftype::NRRD) {
+            if matches!(
+                kind,
+                ftype::BRIK | ftype::GDF | ftype::NRRD | ftype::GIFTI | ftype::MINC
+            ) {
                 return self.write_volume(m, name, kind);
             }
         }
@@ -159,14 +173,14 @@ impl AnyFormat for Process {
 fn looks_like(name: &[u8]) -> bool {
     let end = name.rsplit(|&b| b == b'.').next().unwrap_or_default();
     let end = end.to_ascii_lowercase();
-    let known: [&[u8]; 6] = [b"brik", b"head", b"gdf", b"nrrd", b"nhdr", b"mnc"];
+    let known: [&[u8]; 7] = [b"brik", b"head", b"gdf", b"nrrd", b"nhdr", b"mnc", b"gii"];
     if known.contains(&&end[..]) {
         return true;
     }
     let mut first = [0; 4];
     let read = std::fs::File::open(larmorx_fs_core::files::path_of(name));
     let read = read.and_then(|mut f| std::io::Read::read_exact(&mut f, &mut first));
-    read.is_ok() && (&first == b"NRRD" || &first == b"GDF ")
+    read.is_ok() && (&first == b"NRRD" || &first == b"GDF " || first.starts_with(b"CDF"))
 }
 
 /// A name with the working folder before it when it holds no `/` (§41).

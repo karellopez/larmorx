@@ -8,9 +8,12 @@ Each line runs in a folder of small files made for it (:mod:`~larmorx_validation
 
 from __future__ import annotations
 
+import base64
 import re
+import zlib
 from collections import Counter
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -24,7 +27,7 @@ SUITE = "freesurfer-rare-formats"
 SHAPE = (7, 6, 5)
 #: The defects by which FreeSurfer answers from memory that is not the file's (or crashes on it).
 MEMORY = ("FS-49", "FS-53", "FS-58", "FS-676", "FS-677", "FS-693", "FS-695", "FS-696", "FS-697", "FS-698",
-          "FS-699", "FS-701", "FS-707", "FS-709", "FS-710", "FS-713", "FS-714", "FS-717", "FS-737", "FS-738")  # fmt: skip
+          "FS-699", "FS-701", "FS-707", "FS-709", "FS-710", "FS-713", "FS-714", "FS-717", "FS-521", "FS-745", "FS-737", "FS-738")  # fmt: skip
 
 
 def mask(text: str) -> str:
@@ -232,7 +235,169 @@ NRRD_LINES = [
 ]  # fmt: skip
 
 
+# ---------------------------------------------------------------- GIFTI
+
+
+def gii(where: Path, name: str, arrays: list[tuple[str, np.ndarray, str]], **more: Any) -> None:
+    """A file of data arrays: each its intent, values and encoding. ``more``: ``version`` (none: left out),
+    ``labels`` (key, name, colours or none), ``meta`` of the first array, ``order``."""
+    codes = {"u1": "UINT8", "i4": "INT32", "f4": "FLOAT32", "i2": "INT16", "f8": "FLOAT64"}
+    version = more.get("version", "1.0")
+    text = '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE GIFTI SYSTEM "http://www.nitrc.org/frs/download.php/115/gifti.dtd">\n<GIFTI'
+    text += (
+        f' Version="{version}"' if version else ""
+    ) + f' NumberOfDataArrays="{more.get("count", len(arrays))}">\n<MetaData/>\n'
+    text += "<LabelTable>\n"
+    for key, label, colour in more.get("labels", []):
+        shade = " ".join(f'{c}="{v}"' for c, v in zip(("Red", "Green", "Blue", "Alpha"), colour or (), strict=False))  # fmt: skip
+        text += f'<Label Key="{key}" {shade}><![CDATA[{label}]]></Label>\n'
+    text += "</LabelTable>\n"
+    for k, (intent, v, encoding) in enumerate(arrays):
+        dims = " ".join(f'Dim{i}="{n}"' for i, n in enumerate(v.shape))
+        row = more.get("order", "RowMajorOrder")
+        b = v.astype(v.dtype.newbyteorder("<")).tobytes(order="C" if row == "RowMajorOrder" else "F")  # fmt: skip
+        data = {"ASCII": lambda v=v: " ".join(f"{x:g}" for x in v.reshape(-1)), "Base64Binary": lambda b=b: base64.b64encode(b).decode(), "GZipBase64Binary": lambda b=b: base64.b64encode(zlib.compress(b)).decode()}[encoding]()  # fmt: skip
+        text += f'<DataArray Intent="NIFTI_INTENT_{intent}" DataType="NIFTI_TYPE_{codes[v.dtype.str[1:]]}" ArrayIndexingOrder="{row}" Dimensionality="{v.ndim}" {dims} Encoding="{encoding}" Endian="LittleEndian" ExternalFileName="" ExternalFileOffset="">\n'
+        meta = more.get("meta", {}) if k == 0 else {}
+        text += "<MetaData>" + "".join(f"<MD><Name><![CDATA[{a}]]></Name><Value><![CDATA[{c}]]></Value></MD>" for a, c in meta.items()) + "</MetaData>\n"  # fmt: skip
+        text += f"<Data>{data}</Data>\n</DataArray>\n"
+    (where / f"{name}.gii").write_text(text + "</GIFTI>\n")
+
+
+def fill_gifti(where: Path) -> None:
+    rng = np.random.default_rng(9)
+    n = 40
+    f, g = samples(rng, "f4", (n,)), samples(rng, "f4", (n,))
+    keys = rng.integers(-1, 4, n).astype("<i4")
+    ascii_, plain, packed = "ASCII", "Base64Binary", "GZipBase64Binary"
+    colours = [(0, "nothing", (0, 0, 0, 0)), (1, "one", (1, 0.5, 0.25, 1)), (3, "three", (0.1, 0.999, 1.5, 0.5))]  # fmt: skip
+    gii(where, "shape", [("SHAPE", f, packed)])
+    gii(where, "shapes", [("SHAPE", f, packed), ("SHAPE", g, plain), ("SHAPE", f + g, ascii_)])
+    gii(
+        where,
+        "series",
+        [("TIME_SERIES", f, packed), ("TIME_SERIES", g, packed)],
+        meta={"TimeStep": "2.5"},
+    )
+    gii(where, "step", [("NONE", f, packed)], meta={"TimeStep": "x"})
+    gii(where, "normal", [("NORMAL", f.astype("f8"), plain)])
+    gii(where, "bytes", [("NONE", samples(rng, "u1", (n,)), plain)])
+    gii(where, "label", [("LABEL", keys, packed)], labels=colours)
+    gii(where, "nolabels", [("LABEL", keys, packed)])
+    gii(where, "bare", [("LABEL", keys, packed)], labels=[(k, m, None) for k, m, _ in colours])
+    gii(where, "twice", [("LABEL", keys, packed)], labels=[*colours, (1, "again", (0, 0, 0, 1)), (2, "one", (0, 0, 1, 1))])  # fmt: skip
+    gii(where, "minus", [("LABEL", keys, packed)], labels=[*colours, (-1, "below", (0, 0, 0, 1))])
+    gii(where, "mixed", [("SHAPE", f, packed), ("TIME_SERIES", g, packed)])
+    gii(where, "surface", [("POINTSET", samples(rng, "f4", (n, 3)), packed), ("TRIANGLE", rng.integers(0, n, (70, 3)).astype("<i4"), packed)])  # fmt: skip
+    gii(where, "ttest", [("TTEST", f, packed)])
+    gii(where, "two", [("NONE", samples(rng, "f4", (n, 2)), packed)])
+    gii(where, "one", [("NONE", f[:, None], packed)])
+    gii(where, "column", [("NONE", samples(rng, "f4", (1, n)), packed)], order="ColumnMajorOrder")
+    gii(where, "sizes", [("NONE", f, packed), ("NONE", g[:20], packed)])
+    gii(where, "v1", [("SHAPE", f, packed)], version="1")
+    gii(where, "v2", [("SHAPE", f, packed)], version="2.0")
+    gii(where, "nov", [("SHAPE", f, packed)], version=None)
+    gii(where, "count", [("SHAPE", f, packed)], count=2)
+    gii(where, "none", [])
+    b = (where / "shape.gii").read_bytes()
+    (where / "cut.gii").write_bytes(b[:-60])
+    (where / "text.gii").write_bytes(b"hello\n")
+    (where / "empty.gii").write_bytes(b"")
+    (where / "folder.gii").mkdir()
+    for name, data, kind in (("m", f.reshape(-1, 1, 1), mgh.FLOAT), ("many", samples(rng, "f4", (n, 1, 1, 3)), mgh.FLOAT), ("box", samples(rng, "i2", SHAPE), mgh.SHORT)):  # fmt: skip
+        mgh.write(where / f"{name}.mgz", mgh.mgh(data, kind=kind))
+
+
+GIFTI = ("shape", "shapes", "series", "step", "normal", "bytes", "label", "nolabels", "bare", "twice", "minus", "mixed", "surface", "ttest", "two", "one", "column", "sizes", "v1", "v2", "nov", "count", "none", "cut", "text", "empty", "folder", "missing")  # fmt: skip
+GIFTI_LINES = [
+    *(f"{g}.gii out.mgz" for g in GIFTI), "shapes.gii#1 out.mgz", "shapes.gii#1:2 out.mgz", "shapes.gii#3 out.mgz", "-ro -iis 1 series.gii out.mgz", "series.gii out.gii", "shape.gii out.nii", "-it gii shape.gii out.mgz", "label.gii out.gii", "m.mgz out.gii", "many.mgz out.gii", "box.mgz out.gii", "-ot gii m.mgz out.x", "m.mgz no/out.gii", "m.mgz folder.gii", "-f 1 many.mgz out.gii",
+]  # fmt: skip
+
+
+# ---------------------------------------------------------------- MINC
+
+
+def minc(where: Path, name: str, data: np.ndarray, **more: Any) -> None:
+    """A netCDF file of an image (columns, rows, slices, times). ``more``: ``order`` of the file's dimensions,
+    ``steps``, ``starts``, ``cosines``, ``range``, ``real`` (the image's), ``leave`` (variables left out)."""
+    from scipy.io import netcdf_file
+
+    kind = data.dtype.str[1:]
+    stored = {"u1": "b", "i1": "b", "u2": "h", "i2": "h", "i4": "i", "u4": "i", "f4": "f", "f8": "d"}[kind]  # fmt: skip
+    own = ["xspace", "yspace", "zspace", "time"][: data.ndim]
+    order = more.get("order") or own[::-1]
+    steps = more.get("steps", (1.5, 1.25, 2.0, 3.0))
+    with netcdf_file(where / f"{name}.mnc", "w", version=1) as f:
+        for d in order:
+            f.createDimension(d, data.shape[own.index(d)])
+        for k, d in enumerate(own):
+            if d in more.get("leave", ()):
+                continue
+            v = f.createVariable(d, "i", ())
+            v.varid, v.vartype, v.spacing = b"MINC standard variable", b"dimension____", more.get("spacing", b"regular__")  # fmt: skip
+            v.step, v.start = float(steps[k]), float(more.get("starts", (-4.0, 3.5, -6.25, 0.0))[k])
+            if d != "time" and more.get("cosines"):
+                v.direction_cosines = np.array(more["cosines"][k], float)
+        low, high = more.get("real", (0.0, 100.0))
+        for var, value in (("image-max", high), ("image-min", low)):
+            if var not in more.get("leave", ()):
+                f.createVariable(var, "d", ())[...] = value
+        if "image" in more.get("leave", ()):
+            return
+        image = f.createVariable("image", stored, tuple(order))
+        image.signtype = b"signed__" if data.dtype.kind in "if" else b"unsigned"
+        if data.dtype.kind in "iu":
+            info = np.iinfo(data.dtype)
+            image.valid_range = np.array(more.get("range", (info.min, info.max)), float)
+        image.complete = b"true_"
+        turned = np.transpose(data, [own.index(d) for d in order])
+        image[:] = turned.astype(turned.dtype.str.replace("u", "i") if kind != "u1" else "i1", copy=False)  # fmt: skip
+
+
+def fill_minc(where: Path) -> None:
+    rng = np.random.default_rng(10)
+    for kind in ("u1", "i1", "u2", "i2", "i4", "u4", "f4", "f8"):
+        minc(where, kind, samples(rng, kind, SHAPE))
+    small = (np.abs(samples(rng, "i2", SHAPE)) % 100).astype("i2")
+    minc(where, "small", small.astype("i1"))
+    minc(where, "smallu", small.astype("u2"))
+    v = samples(rng, "i2", SHAPE)
+    minc(where, "times", samples(rng, "i2", (*SHAPE, 3)))
+    minc(where, "first", v, order=["xspace", "zspace", "yspace"])
+    minc(where, "minus", v, steps=(-1.5, 1.25, -2.0))
+    minc(where, "turned", v, cosines=((0.8, 0.6, 0), (-0.6, 0.8, 0), (0, 0, 1)))
+    minc(where, "long", v, cosines=((2, 0, 0), (0, 1, 0), (0, 0, 1)))
+    minc(where, "zero", v, cosines=((0, 0, 0), (0, 1, 0), (0, 0, 1)))
+    minc(where, "range", v, range=(-100, 500), real=(-3.5, 12.25))
+    minc(where, "irregular", v, spacing=b"irregular")
+    minc(where, "noaxes", v, leave=("xspace", "yspace", "zspace"))
+    minc(where, "nomax", v, leave=("image-max", "image-min"))
+    minc(where, "noimage", v, leave=("image",))
+    minc(where, "flat", v[:, :, 0])
+    b = (where / "i2.mnc").read_bytes()
+    (where / "cut.mnc").write_bytes(b[:-50])
+    (where / "text.mnc").write_bytes(b"hello\n")
+    (where / "named").write_bytes(b)
+    (where / "folder.mnc").mkdir()
+    turned = {"axes": ((0.8, 0.6, 0.0), (-0.6, 0.8, 0.0), (0.0, 0.0, 1.0)), "voxel": (1.5, 2.0, 0.75), "centre": (3, -4.5, 7)}  # fmt: skip
+    holes = samples(rng, "f4", SHAPE)
+    holes[2, 3, 1], first = np.nan, holes.copy()
+    first[0, 0, 0] = np.nan
+    for name, data, kind in (("mu", samples(rng, "u1", SHAPE), mgh.UCHAR), ("ms", v, mgh.SHORT), ("mi", samples(rng, "i4", SHAPE), mgh.INT), ("mf", samples(rng, "f4", SHAPE), mgh.FLOAT), ("mh", holes, mgh.FLOAT), ("mn", first, mgh.FLOAT),
+                             ("big", samples(rng, "i4", SHAPE) + 2**25, mgh.INT), ("large", samples(rng, "i4", SHAPE).clip(0) + (2**31 - 2 - 10**6), mgh.INT), ("many", samples(rng, "i2", (*SHAPE, 3)), mgh.SHORT), ("even", v[:6, :, :4], mgh.SHORT)):  # fmt: skip
+        mgh.write(where / f"{name}.mgz", mgh.mgh(data, kind=kind, **turned))
+
+
+MINC = ("u1", "i1", "u2", "i2", "i4", "u4", "f4", "f8", "small", "smallu", "times", "first", "minus", "turned", "long", "zero", "range", "irregular", "noaxes", "nomax", "noimage", "flat", "cut", "text", "folder", "missing")  # fmt: skip
+MINC_LINES = [
+    *(f"{m}.mnc out.mgz" for m in MINC), "named out.mgz", "times.mnc#1 out.mgz", "-ro -iis 1 i4.mnc out.mgz", "-it minc i2.mnc out.mgz", "-c f4.mnc out.mgz", "i2.mnc out.mnc", "turned.mnc out.mnc",
+    *(f"{m}.mgz out.mnc" for m in ("mu", "ms", "mi", "mf", "mh", "mn", "big", "large", "many", "even")), "-ot minc ms.mgz out.x", "ms.mgz no/out.mnc", "ms.mgz folder.mnc", "ms.mgz i2.mnc",
+]  # fmt: skip
+
+
 FORMATS = {
+    "minc": ("MINC 1 files", fill_minc, MINC_LINES, ["i2.mnc", "u2.mnc", "times.mnc", "minus.mnc", "text.mnc"]),
+    "gifti": ("GIFTI files as volumes", fill_gifti, GIFTI_LINES, ["shapes.gii", "label.gii", "series.gii", "v2.gii"]),
     "afni": ("AFNI datasets", fill_afni, [line.replace("{} ", "") for line in AFNI_LINES], [f"{a}.BRIK" for a in ("i2", "f4b", "scaled", "dims", "nobrik")]),
     "gdf": ("GDF volumes", fill_gdf, gdf_lines(), ["s.gdf", "ubare.gdf", "ssagittal.gdf", "faxial.gdf", "ucor.gdf", "fnone.gdf"]),
     "nrrd": ("NRRD files", fill_nrrd, NRRD_LINES, ["i2.nrrd", "u2.nrrd", "four.nrrd", "bare.nrrd", "named"]),
@@ -284,7 +449,7 @@ def suite() -> Suite:
                 "the default",
                 "identical but for FS-01's byte 0, or the spec's answer with the defect named",
             ),
-        ],  # fmt: skip
+        ],
         cases=cases,
         run_case=run_case,
         notes="The readers were written from `specs/freesurfer-io.md` and runs of FreeSurfer's programs.",

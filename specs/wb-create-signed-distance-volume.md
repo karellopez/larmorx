@@ -41,13 +41,13 @@ The distance of a point to the surface is the one to the nearest point of any tr
   (`specs/wb-surface-sphere-project-unproject.md` §5.3) that the ray meets: with x and y within its borders or on them
   and its upper z not below the point's. (Which matters only where rounding says "crossed" for a triangle that is
   elsewhere. For a z of 2^24 or more, (z + 1) - z in `float` is 0, and a cell must hold z too.)
-- `NORMALS`: the sign of the vector from the nearest point to the point along the nearest triangle's
-  normal; on an edge, along the sum of the normals of its two triangles (of the first two, where it has
-  more). At a vertex: of its triangles, the one whose normal is most nearly parallel to the line from
-  the triangle's centre to the point gives the sign (the first of its triangles that has an area counts until one is more nearly
-  parallel, even when its own product is no number); then the triangle that this line crosses first,
-  coming from the point, replaces it. A product that is no number, or 0, there says inside; on a face or an edge it says
-  outside, and so does the half-line of WB-11, whose triangle has no normal.
+- `NORMALS`: the sign of the vector from the nearest point to the point along the nearest triangle's normal; on an
+  edge, along the sum of the normals of its two triangles (of the first two, where it has more). At a vertex: of its
+  triangles, the one whose normal is most nearly parallel to the line from the triangle's centre to the point gives
+  the sign (the first of its triangles that has an area counts until one is more nearly parallel, even when its own
+  product is no number); then the triangle that this line crosses first, coming from the point, replaces it. A product
+  that is no number, or 0, there says inside; on a face or an edge it says outside, and so does the half-line of
+  WB-11, whose triangle has no normal.
 
 A distance counts when it is below the limit in use (not equal). A triangle with a coordinate that is no number has none
 and is never the nearest. Which triangles are asked, and so whether a half-line (WB-11) or a half-plane (WB-25) is met:
@@ -96,26 +96,27 @@ Outwards first:
 1. Every voxel of the list, in its order, that has a value (an exact one, positive or negative, or one that a voxel
    before it offered it in this pass) offers its value plus a step to each voxel around it that has no exact distance.
    A voxel takes an offer when the sum's size does not exceed the approximate limit and it is less than what the voxel
-   has from this pass. When its own value is positive and a neighbour (by a face) was not looked at, the voxel also stands on the way, at
-   its turn, with the value it has then.
-2. The way goes on from the voxel on it with the least value: that value is final, and the voxel offers it plus
-   a step to every voxel around that is neither exact nor final. A step no longer than 1.01 times the longest of the
-   three voxel steps also puts the voxel it leads to on the way, with the least value offered to it by then, even when
-   this very step's offer was not the least. A voxel put there by a step moves up when it is offered less; one that stands there from
-   the list keeps the value of its turn (what it is offered later is its result, but it offers on what it had), unless a
-   short step puts it there a second time.
+   has from this pass. When its own value is positive and a neighbour (by a face) was not looked at, the voxel also
+   stands on the way, at its turn, with the value it has then.
+2. The way goes on from the voxel on it with the least value: that value is final, and the voxel offers it plus a step
+   to every voxel around that is neither exact nor final. A step no longer than 1.01 times the longest of the three
+   voxel steps also puts the voxel it leads to on the way, with the least value offered to it by then, even when this
+   very step's offer was not the least. A voxel put there by a step moves up when it is offered less; one that stands
+   there from the list keeps the value of its turn (what it is offered later is its result, but it offers on what it
+   had), unless a short step puts it there a second time.
 
 Then inwards, the same with every value's sign turned (so from the negative exact values, with the greatest sum), over
 voxels that the way outwards did not make final; what the first pass offered them does not count. A voxel of the list that
 the way outwards made final, without an exact distance, offers nothing now; it still counts as "not looked at" where it
 was not.
 
-Voxels that no way passes through have the fill value. **WB-40**: Workbench leaves in them what a step offered them last, in either
-pass: a voxel some way outside keeps an exact distance of the surface's other side less a long step, a number of either
-sign that means nothing (the program itself counts these voxels as not computed: 0 in `-roi-out`). None where the
-approximate limit is far above the exact one, as by default with voxels up to 2 mm; one voxel in six of a volume when the two are
-close (a ball of 10 mm in voxels of 1 mm, limits 1 and 3). Corrected: the fill value. The notice gives the number of voxels.
-`-volume-to-surface-mapping -gaussian` takes its distances from here, with the fill value it names.
+Voxels that no way passes through have the fill value. **WB-40**: Workbench leaves in them what a step offered them
+last, in either pass: a voxel some way outside keeps an exact distance of the surface's other side less a long step, a
+number of either sign that means nothing (the program itself counts these voxels as not computed: 0 in `-roi-out`).
+None where the approximate limit is far above the exact one, as by default with voxels up to 2 mm; one voxel in six of
+a volume when the two are close (a ball of 10 mm in voxels of 1 mm, limits 1 and 3). Corrected: the fill value. The
+notice gives the number of voxels. `-volume-to-surface-mapping -gaussian` takes its distances from here, with the fill
+value it names.
 
 ## 4. The outputs
 

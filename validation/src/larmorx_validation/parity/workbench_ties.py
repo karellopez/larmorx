@@ -509,9 +509,10 @@ class Ways:
             return open_, open_.copy()
         two, sizes, is_edge = self._all
         two, sizes, p = two[is_edge], sizes[is_edge], self.points.astype(float)
-        mean = float(sizes.mean())
+        # (an infinite one leaves only the lengths)
+        mean = float(self._lengths[: len(self.edges[0])].mean())
         # (a way that costs no more than the direct ones stays near: these vertices are enough)
-        near = np.isfinite(self.distances(v, 3 * reach + 2 * mean))
+        near = np.isfinite(self.distances(v, 3 * reach + 2 * float(sizes.mean())))
         kept = near[two].all(1)
         number = np.cumsum(near) - 1
         two, sizes, p, inside = number[two[kept]], sizes[kept], p[near], good[near]
@@ -569,24 +570,23 @@ class Dilation:
         x = self.values[:, c].astype(float)
         if not bad[v]:
             return [Choice(x[v : v + 1])]
-        far = max(2 * self.distance, 2 * self.ways.mean_edge) + 1 if np.isfinite(self.distance) else 0  # fmt: skip
-        d = self.ways.distances(v, np.inf if far == 0 else far)
+        d = self.ways.distances(v, self._most + 1 if np.isfinite(self.distance) else np.inf)
         d = np.where(good, d, np.inf)
         found: list[Choice] = []
         if d.min(initial=np.inf) <= self.distance + EQUAL:
-            found += self._by_method(v, d, x, theirs)
+            found += self._by_method(v, d, x, float(d.min()))
         if not d.min(initial=np.inf) <= self.distance - EQUAL:
             near = [w for w in self.ways.neighbours(v) if good[w]]
-            far = self.ways.edge_distances(v)
+            beside = self.ways.edge_distances(v)
             if not near:
                 found.append(Choice(np.zeros(1)))
-            elif np.isnan(far[near[0]]):
+            elif np.isnan(beside[near[0]]):
                 found += self._without_a_distance(near[0], d, x)
             else:
                 around = np.full(len(d), np.inf)
-                around[near] = np.where(np.isnan(far[near]), np.inf, far[near])
+                around[near] = np.where(np.isnan(beside[near]), np.inf, beside[near])
                 near_only = np.where(np.isfinite(d), d, around)
-                found += self._by_method(v, near_only, x, theirs, float(around.min()))
+                found += self._by_method(v, near_only, x, float(around.min()))
         return found
 
     def _without_a_distance(self, w: int, d: np.ndarray, x: np.ndarray) -> list[Choice]:
@@ -600,8 +600,8 @@ class Dilation:
         total = area[inside].sum()
         return [Choice(np.array([float((area * x)[inside].sum() / total) if total else 0.0]))]
 
-    def _by_method(self, v: int, d: np.ndarray, x: np.ndarray, theirs: np.ndarray, least: float | None = None) -> list[Choice]:  # fmt: skip
-        least = float(d.min()) if least is None else least
+    def _by_method(self, v: int, d: np.ndarray, x: np.ndarray, least: float) -> list[Choice]:
+        """The answers when the nearest good vertex is ``least`` away."""
         first = [Choice(x[k : k + 1]) for k in np.flatnonzero(d <= least + EQUAL)]
         if self.method == "-nearest":
             return first
@@ -610,7 +610,8 @@ class Dilation:
         reach = self._reach(least)
         area = self.ways.areas if self.ways.given is None else self.ways.given.astype(float)
         inside, border = d <= reach + EQUAL, np.abs(d - reach) <= EQUAL
-        x, area, ratio = x[inside], area[inside], d[inside] / least if least > 0 else np.zeros(inside.sum())
+        ratio = d[inside] / least if least > 0 else np.zeros(inside.sum())
+        x, area = x[inside], area[inside]
         with np.errstate(all="ignore"):
             # (a ratio of distances is known to a few last places of single precision, which a large exponent shows; none
             # is below the nearest one's)
@@ -640,7 +641,7 @@ class Dilation:
         # (a way over steps without a length is 0)
         far = np.where(d[some] < 1e-20, 0, d[some]).astype(np.float32)
         with np.errstate(all="ignore"):
-            slope = np.abs(value[:, None].astype(float) - value) / (far[:, None].astype(float) + far)
+            slope = np.abs(value[:, None].astype(float) - value) / (far[:, None].astype(float) + far)  # fmt: skip
             # (from the vertex of the row, to that of the column)
             between = value[:, None] + (value - value[:, None]) * far[:, None] / (far[:, None] + far)  # fmt: skip
         # a pair counts when it can be the steepest: steeper than those of the vertices that are there for certain, and
@@ -815,14 +816,32 @@ class Ribbon:
         if "-weighted" in o and self.roi is not None:
             found *= self.roi[tuple(voxels.T)]
         if "-gaussian" in o:
-            points, triangles = self.line.gifti(self.line.params[1]).surface()
-            t = corners(points, triangles)
-            wide = np.sqrt(((self.inner[v].astype(float) - self.outer[v]) ** 2).sum()) * float(o["-gaussian"][0])  # fmt: skip
-            centres = voxels @ self.form[:3, :3].T + self.form[:3, 3]
-            d = np.array([nearest(p, t)[0].min() for p in centres])
-            found *= np.exp(-((d / wide) ** 2) / 2)
+            wide = float(self._thickness[v]) * float(o["-gaussian"][0])
+            with np.errstate(all="ignore"):
+                found *= np.exp(-((self._away(voxels) / wide) ** 2) / 2)
         # (a share that single precision does not hold is none)
         return found.astype(np.float32).astype(float)
+
+    @cached_property
+    def _thickness(self) -> np.ndarray:
+        return np.sqrt(((self.inner.astype(float) - self.outer) ** 2).sum(1))
+
+    @cached_property
+    def _distances(self) -> np.ndarray:
+        """The distances that ``-gaussian`` takes, beyond three of the largest width approximate ones: Workbench's own."""
+        o, p = self.line.options, self.line.params
+        limit = repr(float(np.float32(3 * np.nanmax(self._thickness) * float(o["-gaussian"][0]))))
+        answer = self.line.ask(["-create-signed-distance-volume", p[1], p[0], "asked.nii", "-exact-limit", limit, "-fill-value", limit])  # fmt: skip
+        found = Volume.of(answer["asked.nii"])
+        assert found is not None
+        return found.values()[..., 0, 0].astype(float)
+
+    def _away(self, voxels: np.ndarray) -> np.ndarray:
+        """How far voxels' middles are from the surface."""
+        if "-interpolate" not in self.line.options:
+            return self._distances[tuple(voxels.T)]
+        t = corners(*self.line.gifti(self.line.params[1]).surface())
+        return np.array([nearest(p, t)[0].min() for p in voxels @ self.form[:3, :3].T + self.form[:3, 3]])  # fmt: skip
 
     def choices(self, v: int, c: int, theirs: np.ndarray) -> list[Choice]:
         """The answer where points on faces fall either way."""
@@ -873,8 +892,10 @@ def means(x: np.ndarray, share: np.ndarray, sure: np.ndarray, on: np.ndarray) ->
         counts = np.repeat(sure[None].astype(float), len(grid), 0)
         counts[:, free] += grid
         return [Choice(np.array([v])) for v in np.unique(mean(counts), equal_nan=True)]
+    if not share.any():
+        return [Choice(np.zeros(1))]
     low, high = span(x, sure * share, (sure + on) * share)
-    if not sure.any():
+    if not (sure * share).any():
         low, high = min(low, 0.0), max(high, 0.0)
     return [Choice(np.array([(low + high) / 2]), (high - low) / 2)]
 

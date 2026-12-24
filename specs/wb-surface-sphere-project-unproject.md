@@ -62,11 +62,11 @@ but for the structure, which is *unproject-from*'s (`AnatomicalStructurePrimary`
 Decided 2026-12-24 (`specs/wb-command.md` §10): every coordinate within 1e-3 mm, on the suite's lines and on
 fMRIPrep's call with three recorded heads, both hemispheres. A tie: two triangles of *project-to* equally near that
 are no neighbours there (a fold); the answer must then be that of one of them. The replica gives Workbench's files
-byte for byte. With `reproduce` also a vertex as near, within 1e-5 mm, to the half-line of WB-11 as to the triangle beside
-it, as those between the half-line's two places are: which one counts hangs on the order of the search (§5.3), and
-either one's answer is accepted; beyond its second place only the half-line's is. Workbench's own spread is 0: it computes this on one thread. Speed: 123,004 vertices against 327,680
-triangles take it 2.7 s on any number of threads (busy machine); the nearest triangle of neighbouring vertices is the
-same or a neighbour, which a clean room can use.
+byte for byte. With `reproduce` also a vertex as near, within 1e-5 mm, to the half-line of WB-11 as to the triangle
+beside it, as those between the half-line's two places are: which one counts hangs on the order of the search (§5.3),
+and either one's answer is accepted; beyond its second place only the half-line's is. Workbench's own spread is 0: it
+computes this on one thread. Speed: 123,004 vertices against 327,680 triangles take it 2.7 s on any number of threads
+(busy machine); the nearest triangle of neighbouring vertices is the same or a neighbour, which a clean room can use.
 
 ## 5. The nearest triangle, bit for bit
 
@@ -128,11 +128,14 @@ its corners) reaches: in the lower half of an axis unless its least coordinate i
 its greatest one is below it; so a triangle that touches the middle is in both. (Its box begins with its first corner: a
 coordinate that is no number there stays, and reaches both halves; at another corner it is passed over.)
 
-A cell with fewer than 50 triangles stays whole. Else its triangles are counted in the order of their numbers, and at 50,
-100, 150, ... the count so far decides: a triangle *takes* 2 halves of an axis when its least coordinate is below the
-middle and its greatest one is not, else 1, and 1 to 8 parts of the cell by the product over the axes. The cell is divided
-as soon as, at one of these counts n, not every one of the n triangles takes 8 parts and all together take fewer than 3 n.
-Its parts are looked at in the same way. (WB-19: a cell that a division leaves as it was is divided without end.)
+A cell with fewer than 50 triangles stays whole. Else its triangles are counted in the order of their numbers, and at
+50, 100, 150, ... the count so far decides: a triangle *takes* 2 halves of an axis when its least coordinate is below
+the middle and its greatest one is not, else 1, and 1 to 8 parts of the cell by the product over the axes. The cell is
+divided as soon as, at one of these counts n, not every one of the n triangles takes 8 parts and all together take
+fewer than 3 n. Its parts are looked at in the same way. (WB-19: around a place that many triangles share the cells
+get smaller until the middle of an axis is one of its ends; the division then leaves a cell as it was, with the same
+triangles, and goes on without end. A triangle that is nothing but that place takes 1 part, one that only touches it
+up to 8: so 50 of the first kind do it, or 45 with 5 of the second, but not 30 with 20.)
 
 *The search.* A cell's distance is the length of the vector whose coordinates are, by axis, low - p below the cell, high - p
 above it, 0 within. The best distance begins at the limit of the command, or at none. The cells wait in a heap, first
@@ -146,7 +149,7 @@ the whole box; the nearest is taken out:
   nearer than the best (not equally near) is the best from then on. Without a limit the first one asked is the best
   whatever its distance; when that is no number, no other one is nearer, and the search ends without an answer.
 
-*Equally near cells*, as those a point lies in, come in the order of a binary heap: a cell that is added stands at the end, at
-place n (from 0), and changes places with the one at (n - 1) / 2, rounded down, as long as it is nearer than that one. When the
-first is taken, the last one takes its place and goes down: at place n it changes places with the nearer of those at 2 n + 1 and 2 n + 2 (the
-former when they are equal), as long as that one is nearer than itself.
+*Equally near cells*, as those a point lies in, come in the order of a binary heap: a cell that is added stands at the
+end, at place n (from 0), and changes places with the one at (n - 1) / 2, rounded down, as long as it is nearer than
+that one. When the first is taken, the last one takes its place and goes down: at place n it changes places with the
+nearer of those at 2 n + 1 and 2 n + 2 (the former when they are equal), as long as that one is nearer than itself.

@@ -25,18 +25,18 @@ After every file is read:
    nodes than input sphere`; for `ADAP_BARY_AREA`: `specified method does area correction, but no vertex
    area data given`, `current vertex area data has different number of nodes than current sphere`, `new
    vertex area data has different number of nodes than new sphere`.
-4. Unless `-bypass-sphere-check`: both, *current-sphere* first, are spheres around the origin (to a
-   thousandth, `specs/wb-surface-sphere-project-unproject.md` §1); else `input surfaces to
-   SurfaceResamplingHelper must be spheres`, or `found NaN coordinate in an input sphere`. They are then
-   brought to a radius of 100, each vertex by one factor, 100 divided by its length (`float`), not as
-   `-surface-sphere-project-unproject` does: the last bits decide which vertices stand exactly on another one. With the option the two may be any surfaces that follow one another, and
-   stay as they are.
+4. Unless `-bypass-sphere-check`: both, *current-sphere* first, are spheres around the origin (to a thousandth,
+   `specs/wb-surface-sphere-project-unproject.md` §1); else `input surfaces to SurfaceResamplingHelper must be
+   spheres`, or `found NaN coordinate in an input sphere`. They are then brought to a radius of 100, each vertex by
+   one factor, 100 divided by its length (`float`), not as `-surface-sphere-project-unproject` does: the last bits
+   decide which vertices stand exactly on another one. With the option the two may be any surfaces that follow one
+   another, and stay as they are.
 
 ## 2. The weights
 
-*Nearest-triangle weights* of a point in a surface: those of the triangle's three vertices for the point of
-the surface nearest to it (`specs/wb-surface-sphere-project-unproject.md` §2 and, bit for bit, §5; WB-11, WB-25 and, for a surface
-with 50 or more triangles at one place, WB-19 included). Weights of 0 count as none.
+*Nearest-triangle weights* of a point in a surface: those of the triangle's three vertices for the point of the
+surface nearest to it (`specs/wb-surface-sphere-project-unproject.md` §2 and, bit for bit, §5; WB-11, WB-25 and, for a
+surface with 50 or more triangles at one place, WB-19 included). Weights of 0 count as none.
 
 - **`BARYCENTRIC`**: each new vertex's nearest-triangle weights in the current sphere. With
   `-current-roi`: only those of vertices whose ROI value is above 0, divided by their sum.
@@ -65,9 +65,9 @@ artifacts.  please check whether you used the appropriate current and new surfac
 
 ## 3. The values
 
-The sum of weight times value; with `-largest`, the value of the vertex with the largest weight, of
-equal ones the one with the lowest number, a weight that is no number (WB-18) never. A new vertex without weights is 0. NaN and infinite values
-spread as in any sum (a region keeps them out).
+The sum of weight times value; with `-largest`, the value of the vertex with the largest weight, of equal ones the one
+with the lowest number, a weight that is no number (WB-18) never. A new vertex without weights is 0. NaN and infinite
+values spread as in any sum (a region keeps them out).
 
 ## 4. The outputs
 

@@ -324,7 +324,8 @@ def test_a_half_line():
     # corners 1 and 2 of the first triangle at one place: with `reproduce` it is the half-line from there through corner 3
     # (WB-11). The second one lies beside it
     along, aside = np.array([0.8, 0.48, 0.36]), np.array([0.6, -0.64, -0.48])
-    points = np.array([along * 0, along * 0, along * 10, along * 5 + aside * 8]) + [1.3, -2.1, 0.7]
+    points = np.array([along * 0, along * 0, along * 10, along * 5 + aside * 8])
+    points += np.array([1.3, -2.1, 0.7])
     mesh = workbench_ties.Mesh(points, np.array([[0, 1, 2], [0, 3, 2]]))
     line, beside = {0: 0.5, 1: 0.5}, {0: 0.5, 2: 0.5}
 
@@ -368,7 +369,7 @@ def test_a_point_that_rounding_puts_on_a_side(size, unit):
     assert not touches([size + 1.1 * step, 5, 100], wall)
     assert not touches([size, 20, 100], wall)
     # one that leans by more than that has two sides
-    assert not touches([size, 5, 100], wall + [[0, 0, 0], [0, 0, 0], [0.01, 0, 0]])
+    assert not touches([size, 5, 100], wall + np.array([[0, 0, 0], [0, 0, 0], [0.01, 0, 0]]))
 
 
 def test_the_means_of_some_points():

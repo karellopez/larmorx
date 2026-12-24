@@ -66,29 +66,30 @@ ribbon`). Everything is `float`, sums are added from left to right.
 
 - *The triangles*, by their corners in this order, which decides between equal pivots below. For each triangle of the
   vertex, turned so that it begins at the vertex p, with a and b its next corners; ' marks the outer surface: the caps
-  (p, b, a) and (p', a', b'); the side face a, b, b', a', cut one way into (a, b, b') and (a, b', a'), the other way into (a, b, a')
-  and (b, b', a'). With `-thin-columns`, h = (p + a) / 2, k = (b + p) / 2 and the centre m = (u + v + w) / 3 with u, v, w the
-  corners as the file has them: the caps (p, k, m), (p, m, h), (p', h', m'), (p', m', k'), and two side faces: h, m, m',
-  h' and m, k, k', m', each cut as above.
+  (p, b, a) and (p', a', b'); the side face a, b, b', a', cut one way into (a, b, b') and (a, b', a'), the other way
+  into (a, b, a') and (b, b', a'). With `-thin-columns`, h = (p + a) / 2, k = (b + p) / 2 and the centre m = (u + v +
+  w) / 3 with u, v, w the corners as the file has them: the caps (p, k, m), (p, m, h), (p', h', m'), (p', m', k'), and
+  two side faces: h, m, m', h' and m, k, k', m', each cut as above.
 - *The plane* z = A x + B y + C of a triangle: the three equations A x + B y + C = z, one a corner, are solved by
   elimination over the whole system. Column by column (x, y, 1, and z where one of these has no pivot): among the rows
   without a pivot yet, the element of the largest size, the first of equal ones, is the pivot; its row changes places
-  with the first of the rows without one. A column whose elements there are all 0 is passed over. The row is
-  divided by the pivot; then from every other row, those with a pivot too, this row times the row's element in
-  the column is subtracted, element by element. A, B and C are the last elements of the first, second and third row. When their
-  sum is no finite number the triangle is never hit.
+  with the first of the rows without one. A column whose elements there are all 0 is passed over. The row is divided
+  by the pivot; then from every other row, those with a pivot too, this row times the row's element in the column is
+  subtracted, element by element. A, B and C are the last elements of the first, second and third row. When their sum
+  is no finite number the triangle is never hit.
 - *A point (x, y, z) is under a triangle* when z is not at or above x A + y B + C, and an odd number of its edges pass
-  above it in y. An edge does when one of its ends has a first coordinate below x and the other has not, and (y1 - y2) / (x1 -
-  x2) * (x - x2) + y2 is above y, with 1 the end of the lower x and 2 the other one.
-- *A point of the solid*: when for any side face the numbers of triangles it is under differ, by being even or odd, between the two
-  cuts, it is half inside, whatever the other faces are. Else it is inside when the triangles of the caps and of one cut
-  of each side face that it is under are odd in number.
-- *The points of a voxel* (i, j, k): s1, s2, s3 are the matrix's three columns, each divided by n. The voxel's corner is the matrix's
-  place of (i - 1/2, j - 1/2, k - 1/2), each coordinate the three products and the offset added from left to right; to it
-  is added (s1 / 2 + s2 / 2) + s3 / 2. The point (a, b, c), each from 0 to n - 1, is ((corner + s1 a) + s2 b) + s3 c.
-- *The box of voxels* (§4.2): the vertices' indices are the products of the inverse matrix (`wb-command.md` §9) and the place, added
-  from left to right with the offset last; the first voxel is the least one - 0.5 rounded up, the last one the greatest + 0.5
-  rounded down.
+  above it in y. An edge does when one of its ends has a first coordinate below x and the other has not, and (y1 - y2)
+  / (x1 - x2) * (x - x2) + y2 is above y, with 1 the end of the lower x and 2 the other one.
+- *A point of the solid*: when for any side face the numbers of triangles it is under differ, by being even or odd,
+  between the two cuts, it is half inside, whatever the other faces are. Else it is inside when the triangles of the
+  caps and of one cut of each side face that it is under are odd in number.
+- *The points of a voxel* (i, j, k): s1, s2, s3 are the matrix's three columns, each divided by n. The voxel's corner
+  is the matrix's place of (i - 1/2, j - 1/2, k - 1/2), each coordinate the three products and the offset added from
+  left to right; to it is added (s1 / 2 + s2 / 2) + s3 / 2. The point (a, b, c), each from 0 to n - 1, is ((corner +
+  s1 a) + s2 b) + s3 c.
+- *The box of voxels* (§4.2): the vertices' indices are the products of the inverse matrix (`wb-command.md` §9) and
+  the place, added from left to right with the offset last; the first voxel is the least one - 0.5 rounded up, the
+  last one the greatest + 0.5 rounded down.
 
 ### 4.2 The weights
 
@@ -151,14 +152,16 @@ that holds a ball of the thickness's radius around the vertex.
 
 Decided 2026-12-24 (`specs/wb-command.md` §10), on the suite's lines and three functional series: `-enclosing` the
 same; `-trilinear`, `-cubic` and `-myelin-style` within 1e-5 of the column's range; `-ribbon-constrained` within 1e-4
-of it; the same vertices without data. In the files of §4.4 the same voxels and weights (to their six digits). Ties: a point of a voxel that stands on a face of the polyhedron may fall either way (within 1e-5 mm; or in the face's plane
+of it; the same vertices without data. In the files of §4.4 the same voxels and weights (to their six digits). Ties: a
+point of a voxel that stands on a face of the polyhedron may fall either way (within 1e-5 mm; or in the face's plane
 and, seen from above, in its outline, both within half a last place of single precision, 2^-24 times the numbers that
 the point's coordinates are added up from: so also a point above or below a face that is vertical but for rounding, as
 those of `-thin-columns` often are where vertices stand at whole numbers). A weight is then one of those that these
-points can give, from none to all of them by halves, and the value one of the means that such weights give; a place exactly at the end of the volume
-(0.01 voxels beyond the outermost centre) has a value or 0; for `-myelin-style` a voxel exactly at one of the two
-limits; after `-dilate-missing` those of `-metric-dilate`. At most 1 vertex, and 1 voxel in a table of weights, in
-1,000. The replica gives Workbench's files byte for byte, whatever the number of threads.
+points can give, from none to all of them by halves, and the value one of the means that such weights give; a place
+exactly at the end of the volume (0.01 voxels beyond the outermost centre) has a value or 0; for `-myelin-style` a
+voxel exactly at one of the two limits; after `-dilate-missing` those of `-metric-dilate`. At most 1 vertex, and 1
+voxel in a table of weights, in 1,000. The replica gives Workbench's files byte for byte, whatever the number of
+threads.
 
 Speed (first estimates, busy machine; 123,004 vertices, 240 volumes of 50 x 54 x 39 voxels): fMRIPrep's call: Workbench
 21.4 s on one thread, 10.8 s on eight; most of it is the polyhedra (12 s on one thread, asked point by point), then

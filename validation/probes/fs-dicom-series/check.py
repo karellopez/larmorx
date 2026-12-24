@@ -43,7 +43,7 @@ from larmorx_validation.oracle_cache.store import workspace  # noqa: E402
 
 PORT = REPO / "crates-freesurfer" / "target" / "release" / "larmorx-freesurfer"
 
-#: The calls: ``@`` is the DICOM file, ``@/`` its folder; ``NAME=value`` before the program sets a variable.
+#: The calls: ``@`` is the DICOM file, ``@/`` its folder, ``@@`` the file and an ``@``; ``NAME=value`` before the program sets a variable.
 SETS: dict[str, list[str]] = {
     "plain": ["mri_convert @ o.mgz"],
     "info": ["mri_info @"],
@@ -66,6 +66,26 @@ SETS: dict[str, list[str]] = {
         "mri_convert --first-dicom f.txt @ o.mgz",
         "mri_convert --split @ o.mgz",
         "mri_convert -ro @ --in_info",
+    ],
+    # other names for it, and what mri_convert does after it read a volume
+    "more": [
+        "mri_convert @/ o.mgz",
+        "mri_info @/",
+        "mri_convert @#0 o.mgz",
+        "mri_convert @#0:1 o.mgz",
+        "mri_convert @@dicom o.mgz",
+        "mri_convert -it cor @ o.mgz",
+        "mri_convert --in_info @ o.mgz",
+        "mri_convert --in_stats @ o.mgz",
+        "mri_convert --dcm2niix-dicom-flist @/ @ o.mgz",
+        "mri_convert -zgez @ o.mgz",
+        "mri_convert -oi -oc 1 2 3 @ o.mgz",
+        "mri_convert --dcm2niix-opts f=a/%d,b=y,o=. @ o.mgz",
+        "mri_convert -dicomread0 @ o.img",
+        "mri_convert @ o.mnc",
+        "mri_convert -f 0 @ o.mgz",
+        "mri_convert --mid-frame @ o.mgz",
+        "mri_convert -vs 2 2 2 @ o.mgz",
     ],
     # other programs that read volumes, each through MRIread and its kin
     "programs": [
@@ -116,6 +136,8 @@ def volume(data: bytes) -> tuple:
     """An MGH volume: its bytes without the command lines it keeps."""
     if data[:2] == b"\x1f\x8b":
         data = gzip.decompress(data)
+    if len(data) < 284:
+        return data, []
     _, w, h, d, n, kind = struct.unpack(">6i", data[:24])
     voxels = w * h * d * n * {0: 1, 1: 4, 3: 4, 4: 2, 10: 2}.get(kind, 0)
     at = 284 + voxels + 20
@@ -276,7 +298,10 @@ def larmorx(call: list[str], folder: Path, mode: str, args: argparse.Namespace) 
 
 def case(call: str, file: Path, args: argparse.Namespace) -> tuple[str, list[str], list[str]]:
     home = str(workspace() / FS_HOME)
-    words = [w.replace("@", str(file)) for w in shlex.split(call)]
+    words = [
+        w.replace("@/", f"{file.parent}/").replace("@@", f"{file}\0") for w in shlex.split(call)
+    ]
+    words = [w.replace("@", str(file)).replace("\0", "@") for w in words]
     words = [w.replace("$FREESURFER_HOME", home) for w in words]
     with tempfile.TemporaryDirectory(dir=args.scratch) as scratch:
         at = Path(scratch)

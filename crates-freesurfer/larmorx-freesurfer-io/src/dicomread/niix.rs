@@ -136,10 +136,15 @@ impl Shown {
     fn line<'a>(&self, line: &'a [u8]) -> Cow<'a, [u8]> {
         let mut line = Cow::Borrowed(line);
         for (real, given) in &self.0 {
-            while let Some(at) = line.windows(real.len()).position(|w| w == real) {
-                line = [&line[..at], given, &line[at + real.len()..]]
-                    .concat()
-                    .into();
+            let (mut rest, mut out) = (&line[..], Vec::new());
+            while let Some(at) = rest.windows(real.len()).position(|w| w == real) {
+                out.extend_from_slice(&rest[..at]);
+                out.extend_from_slice(given);
+                rest = &rest[at + real.len()..];
+            }
+            if !out.is_empty() || rest.len() < line.len() {
+                out.extend_from_slice(rest);
+                line = out.into();
             }
         }
         line
@@ -372,6 +377,15 @@ impl Reader<'_, '_> {
             // (a list names its files itself)
             shown = Shown::default();
             shown.add(&input, &from);
+            if self.g.notices.reproduce()
+                && from.len() > 1
+                && let Some(plain) = from.strip_suffix('/')
+            {
+                // (FreeSurfer puts its own separator behind the one that is there)
+                shown
+                    .0
+                    .push((format!("{plain}/").into(), format!("{from}/").into()));
+            }
             let list = input.is_file();
             wanted.options.single_file = list;
             let named = input

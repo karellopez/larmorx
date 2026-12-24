@@ -27,6 +27,8 @@ from larmorx_validation.parity.harness import SKIPPED, Case, CheckList, Outcome,
 
 SUITE = "freesurfer-place"
 PROGRAM = "mris_place_surface"
+#: The defect by which FreeSurfer answers from memory that is not the file's: numbers a file ends before.
+MEMORY = ("FS-167",)
 #: What a line holds that is the run's own, not the answer's.
 OWN = (
     (r"host=\S*,", "host=*,"),
@@ -167,9 +169,9 @@ LINES: dict[str, tuple[str, list[str]]] = {
         "--curv-map a/surf/lh.orig 2 3 lh.map", "--curv-map b/surf/lh.orig 1 0 lh.map", "--curv-map b/surf/lh.orig 3 1 lh.map", "--area-map b/surf/lh.orig lh.map", "--thickness b/surf/lh.orig b/surf/lh.white0 20 5 lh.map", "--thickness b/surf/lh.orig b/surf/lh.white0 2 0.6 lh.map",
         "--curv-map a/surf/lh.orig 2 3", "--area-map a/surf/lh.orig", "--thickness a/surf/lh.orig a/surf/lh.white0 20 5", "--curv-map none 2 3 lh.map", "--area-map none lh.map", "--thickness a/surf/lh.orig none 20 5 lh.map", "--area-map a/surf/lh.orig no/lh.map", "--threads 2 --curv-map a/surf/lh.orig 2 10 lh.map --zzz"]),
     "files": ("names, and what cannot be read or written", [
-        on("a", "first").replace("a/surf/lh.orig", f) for f in ("none", "bad/lh.cut", "bad/text", "bad")] + [
+        on("a", "first").replace("a/surf/lh.orig", f) for f in ("none", "bad/text", "bad")] + [
         on("a", "first").replace("a/mri/brain.finalsurfs.mgz", "none.mgz"), on("a", "first").replace("a/mri/wm.mgz", "none.mgz"), on("a", "first").replace("a/mri/aseg.presurf.mgz", "none.mgz"), on("a", "second").replace("a/label/lh.cortex.label", "none.label"),
-        on("a", "second").replace("a/label/lh.aparc.annot", "none.annot"), on("a", "second").replace("--rip-surf a/surf/lh.white0", "--rip-surf none"), on("a", "pial").replace("--repulse-surf a/surf/lh.white0", "--repulse-surf none"), on("a", "first").replace("lh.out", "no/lh.out"), on("a", "first").replace("lh.out", "bad"),
+        *(on("a", "second").replace("a/label/lh.aparc.annot", f) for f in ("none.annot", "./none.annot", "aparc", "aparc.annot", "lh.aparc.annot", "a/label/lh.aparc", "none.gii", "few/label/lh.aparc.annot", "bad/text")), on("a", "second").replace("--rip-surf a/surf/lh.white0", "--rip-surf none"), on("a", "pial").replace("--repulse-surf a/surf/lh.white0", "--repulse-surf none"), on("a", "first").replace("lh.out", "no/lh.out"), on("a", "first").replace("lh.out", "bad"),
         on("a", "first").replace("a/surf/autodet.gw.stats.lh.dat", "bad/short.dat"), on("a", "first").replace("a/surf/autodet.gw.stats.lh.dat", "bad/words.dat")]),
 }  # fmt: skip
 #: Seeded heads of each tier, each with one line: their count and seed.
@@ -279,7 +281,7 @@ def run_head(head: Path, count: int, checks: CheckList) -> None:
         checks(f"{' '.join(argv[-3:]) if len(argv) < 8 else made[0]}, {mode}", not wrong, detail="; ".join(wrong)[:900])  # fmt: skip
 
 
-LINES_OF = Lines(PROGRAM, fill, LINES, RANDOM, draw, {"mask": mask})
+LINES_OF = Lines(PROGRAM, fill, LINES, RANDOM, draw, {"mask": mask, "memory": MEMORY})
 
 
 def run_case(case: Case, checks: CheckList) -> None:

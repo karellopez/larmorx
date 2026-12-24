@@ -232,7 +232,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     let mut regions = None;
     if let Some(name) = &o.parcellation {
         say(p, &[b"Reading in aparc ", name]);
-        regions = Some(needed(Annotation::read(p, name, s.vertices()))?);
+        regions = Some(Annotation::read(p, name, &surface)?);
     } else {
         p.put_out(b"Not reading in aparc\n");
     }

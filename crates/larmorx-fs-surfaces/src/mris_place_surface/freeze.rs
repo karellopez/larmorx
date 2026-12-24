@@ -152,7 +152,7 @@ impl<'a> Freeze<'a> {
             let mut regions = None;
             if let Some(name) = &o.parcellation {
                 say(p, &[b"Reading in aparc ", name, b" for ripsurf"]);
-                regions = Some(needed(Annotation::read(p, name, n))?);
+                regions = Some(Annotation::read(p, name, &surface)?);
             }
             other = Some((shape, regions));
         } else {

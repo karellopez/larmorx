@@ -6788,6 +6788,40 @@ def test_freesurfer_writers_clean_rooms_need_no_more_memory_than_freesurfer(
     assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
 
 
+#: ``mris_inflate``'s clean room (2026-12-23), the calls of recon-all with a step a pass: the numbers it keeps are the same for sixty.
+MRIS_INFLATE_CASES = [
+    ("-n 1 lh.big lh.out", 1),
+    ("-n 1 lh.big lh.out", 8),
+    ("-n 1 -no-save-sulc -spring 0.1 lh.big lh.out", 1),
+]
+
+
+@pytest.mark.parametrize(("line", "threads"), MRIS_INFLATE_CASES)
+def test_mris_inflate_clean_room_needs_no_more_memory_than_freesurfer(tmp_path, line, threads):
+    """FreeSurfer's ``mris_inflate`` against its clean room through the Python entry point, on a closed
+    surface of 120,000 vertices (a ring), about a hemisphere's."""
+    suite = pytest.importorskip("larmorx_validation.parity.freesurfer_inflate")
+    if why := suite.available():
+        pytest.skip(why)
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    n, m = 400, 300
+    i, j = (a.ravel() for a in np.meshgrid(np.arange(n), np.arange(m), indexing="ij"))
+    a, b = 2 * np.pi * i / n, 2 * np.pi * j / m
+    r = 45 + (18 + np.sin(9 * a)) * np.cos(b)
+    at = np.stack([r * np.cos(a), r * np.sin(a), 18 * np.sin(b)], 1)
+    p, q, s, t = (((i + x) % n) * m + (j + y) % m for x, y in ((0, 0), (1, 0), (1, 1), (0, 1)))
+    faces = np.concatenate([np.stack([p, q, s], 1), np.stack([p, s, t], 1)])
+    (tmp_path / "lh.big").write_bytes(suite.surface(at, faces, 1.0))
+    call = ["mris_inflate", "-threads", str(threads), *line.split()]
+    code, theirs, _ = _original_peak_of(call, tmp_path)
+    cmd = [sys.executable, "-m", "larmorx", "freesurfer", *call]
+    mine_code, mib, entry, _ = larmorx_peak(cmd, dict(os.environ), tmp_path, theirs, lambda: None)
+    assert code == mine_code == 0
+    print(f"mris_inflate {line} ({threads}): larmorx {mib:.1f} MiB, FreeSurfer {theirs:.1f}")
+    assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
+
+
 #: ``mris_ca_label`` (queue item 3.5-17, track G's relay 3): recon-all's cortical parcellation (Desikan-Killiany,
 #: left hemisphere) on ds000005 sub-01 (classic), one thread; the annotation compared with FreeSurfer's
 #: (``reproduce``).

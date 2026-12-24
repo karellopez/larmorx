@@ -34,6 +34,7 @@ import functools
 import gzip
 import hashlib
 import inspect
+import itertools
 import json
 import math
 import os
@@ -11758,6 +11759,70 @@ def _(ctx: Context) -> dict[str, Any]:
     files = lx.freesurfer.mri_pretess(ctx.dir / "seg.mgh", "wm", ctx.dir / "float.mgh")
     memory = lx.freesurfer.mri_pretess((seg, affine), 110, (norm, affine), corners=False)
     return {"files": files.data, "memory": memory.data, "affine": memory.affine}
+
+
+def _fs_octahedron(n: int, seed: int) -> tuple[np.ndarray, np.ndarray]:
+    """A closed surface of whole numbers and eighths: an octahedron of side ``n`` cut into triangles,
+    ``4 n n + 2`` vertices, each moved a little."""
+    number: dict[tuple[int, int, int], int] = {}
+    faces = []
+    for side in itertools.product((1, -1), repeat=3):
+
+        def of(i: int, j: int, s: tuple[int, ...] = side) -> int:
+            p = (s[0] * i, s[1] * j, s[2] * (n - i - j))
+            return number.setdefault(p, len(number))
+
+        turned = side[0] * side[1] * side[2] < 0
+        for i, j in itertools.product(range(n), repeat=2):
+            if i + j < n:
+                new = [(of(i, j), of(i + 1, j), of(i, j + 1))]
+                if i + j < n - 1:
+                    new.append((of(i + 1, j), of(i + 1, j + 1), of(i, j + 1)))
+                faces += [(a, c, b) if turned else (a, b, c) for a, b, c in new]
+    moved = np.random.default_rng(seed).integers(-3, 4, (len(number), 3))
+    return ((8 * np.array(list(number)) + moved) / 8).astype(np.float32), np.array(faces, np.int32)
+
+
+@case("cli.freesurfer.mris_inflate", covers=("cli:freesurfer mris_inflate",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mris_inflate``: recon-all's calls on one patch of vertices and on two, the
+    springs, the curvature and the sphere, line minimization, the tear (FS-1307, FS-1308), messages."""
+    out: dict[str, Any] = {}
+    lines = [
+        "lh.a lh.out", "-no-save-sulc -n 1 lh.b lh.out", "-n 2 -a 3 -spring 0.2 -nspring 0.1 -tspring 0.3 -curv 0.2 -nbrs 3 -avgs 1 -mm lh.a lh.out", "-n 1 -a 2 -lm lh.a lh.out",
+        "-n 2 -a 2 -sphere 0.3 -scale 0 lh.a lh.out", "-explode 9 lh.a lh.out", "!-explode 9 lh.a lh.out", "", "-zzz", "-n", "lh.none lh.out",
+    ]  # fmt: skip
+    with _fs_files(ctx):
+        for name, n in (("lh.a", 6), ("lh.b", 33)):
+            at, faces = _fs_octahedron(n, n)
+            head = b"\xff\xff\xfecreated by larmorx\n\n" + np.array([len(at), len(faces)], ">i4").tobytes()  # fmt: skip
+            (ctx.dir / name).write_bytes(head + at.astype(">f4").tobytes() + faces.astype(">i4").tobytes())  # fmt: skip
+        for k, line in enumerate(lines):
+            globals_ = ["--n-threads", "2", *(["--upstream-defects", "reproduce"] if line[:1] == "!" else [])]  # fmt: skip
+            words = line.lstrip("!").split()
+            code, *streams = _core.cli_main(["larmorx", *globals_, "freesurfer", "mris_inflate", *words], [], None)  # fmt: skip
+            streams = [re.sub(r"(?m)^mris_inflate \w+ .*\n|took .*", "", s) for s in streams]
+            out.update(_status_outputs(f"{k}", (code, *streams)))
+            for f in ("lh.out", "lh.sulc"):
+                path = ctx.dir / f
+                if path.is_file():
+                    b = path.read_bytes()
+                    # (the creator's line names the user and the hour, the last tag the machine)
+                    at = b.index(b"\n\n") + 2 if f == "lh.out" else 0
+                    many = 8 + 12 * sum(np.frombuffer(b, ">i4", 2, at)) if at else len(b)
+                    out[f"{k}:{f}"] = np.frombuffer(b[at : at + int(many)], np.uint8)
+                    path.unlink()
+    return out
+
+
+@case("py.freesurfer.mris_inflate", covers=("lx.freesurfer.mris_inflate",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mris_inflate`` of a surface in memory, and of a file to files."""
+    at, faces = _fs_octahedron(6, 1)
+    memory = lx.freesurfer.mris_inflate((at, faces), steps=2, hemisphere="lh", n_threads=2)
+    again = lx.freesurfer.mris_inflate(memory, ctx.dir / "rh.out", hemisphere="rh", steps=1, averages=2, distance=0.2, sulc="depth", rescale=False, n_threads=3)  # fmt: skip
+    kept = np.fromfile(ctx.dir / "rh.depth", ">f4", offset=15).astype(np.float32)
+    return {"coordinates": memory.coordinates, "faces": memory.faces, "sulc": memory.sulc, "again": again.coordinates, "depth": again.sulc, "kept": kept}  # fmt: skip
 
 
 @case("cli.freesurfer.mri_binarize", covers=("cli:freesurfer mri_binarize",))

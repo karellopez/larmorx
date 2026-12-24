@@ -253,6 +253,7 @@ dependencies = [
  "larmorx-fs-atlas",
  "larmorx-fs-classic",
  "larmorx-fs-core",
+ "larmorx-fs-surfaces",
  "larmorx-fs-volumes",
  "larmorx-fsl",
  "larmorx-io",
@@ -333,6 +334,18 @@ version = "0.1.0-rc.1"
 dependencies = [
  "larmorx-core",
  "larmorx-fs-core",
+ "rayon",
+ "sha2",
+ "tempfile",
+]
+
+[[package]]
+name = "larmorx-fs-surfaces"
+version = "0.1.0-rc.1"
+dependencies = [
+ "larmorx-core",
+ "larmorx-fs-core",
+ "larmorx-fs-surf",
  "sha2",
  "tempfile",
 ]

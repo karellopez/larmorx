@@ -786,6 +786,18 @@ next_release = ["clean-room"]
 
 [[program]]
 group = "freesurfer"
+name = "mris_inflate"
+command = "larmorx freesurfer mris_inflate"
+python = "lx.freesurfer.mris_inflate"
+does = "Inflates a cortical surface and gives its sulcal depth."
+api = "docs/api/freesurfer-mris-inflate.md"
+records = { clean-room = ["freesurfer-inflate"] }
+ports = ["clean-room"]
+next_release = ["clean-room"]
+
+
+[[program]]
+group = "freesurfer"
 name = "mri_edit_wm_with_aseg"
 command = "larmorx freesurfer mri_edit_wm_with_aseg"
 python = "lx.freesurfer.mri_edit_wm_with_aseg"

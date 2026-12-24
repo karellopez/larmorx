@@ -68,6 +68,7 @@ CLEANROOM_PATHS = (
     "crates/larmorx-fs-atlas",
     "crates/larmorx-fs-classic",
     "crates/larmorx-fs-surf",
+    "crates/larmorx-fs-surfaces",
     "crates/larmorx-fs-volumes",
     *CORE_FILES,
     *(d.rstrip("/") for d in CORE_DIRS),
@@ -124,6 +125,7 @@ TOOL_NAMES = {
     ): "FreeSurfer's talairach_avi and the 4dfp programs it runs (larmorx-fs-classic)",
     ("FreeSurfer", "fs-volumes"): "FreeSurfer's volume programs (larmorx-fs-volumes)",
     ("FreeSurfer", "fs-surf"): "FreeSurfer's surfaces and their files (larmorx-fs-surf)",
+    ("FreeSurfer", "fs-surfaces"): "FreeSurfer's surface programs (larmorx-fs-surfaces)",
     ("GNU", "cbrtf_glibc"): "cbrtf with glibc 2.35's bits (larmorx-core)",
     ("GNU", "sincos_glibc"): "sin, cos, sincos with glibc 2.35's bits (larmorx-core)",
     ("GNU", "tanh_glibc"): "tanh with glibc 2.35's bits (larmorx-core, from fdlibm)",
@@ -165,6 +167,8 @@ def tool_of(rel: str) -> tuple[str, str] | None:
         return ("FreeSurfer", "fs-talairach")
     if rel == "crates/larmorx-fs-surf" or rel.startswith("crates/larmorx-fs-surf/"):
         return ("FreeSurfer", "fs-surf")
+    if rel == "crates/larmorx-fs-surfaces" or rel.startswith("crates/larmorx-fs-surfaces/"):
+        return ("FreeSurfer", "fs-surfaces")
     if rel == "crates/larmorx-fs-volumes" or rel.startswith("crates/larmorx-fs-volumes/"):
         return ("FreeSurfer", "fs-volumes")
     m = re.match(r"^crates/larmorx-(afni|mri|fsl|tedana)(?:/(.*))?$", rel)

@@ -397,10 +397,10 @@ def test_a_gifti_surface(tmp_path: Path, encoding: str, endian: str) -> None:
     assert np.array_equal(r.vertices, s.vertices) and np.array_equal(r.faces, s.faces)
     assert (r.vertices.dtype, r.faces.dtype, r.hemisphere) == (np.float32, np.int32, "rh")
     path.write_text(GIFTI.format(arrays=""), encoding="utf-8")
-    with pytest.raises(ValueError, match="0 arrays of the intent POINTSET"):
+    with pytest.raises(OSError, match="no positions"):
         fs.read_surface(path)
     path.write_text("no xml", encoding="utf-8")
-    with pytest.raises(ValueError, match="is not a GIFTI file"):
+    with pytest.raises(OSError, match=r"s\.surf\.gii"):
         fs.read_surface(path)
 
 

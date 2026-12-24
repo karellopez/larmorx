@@ -11,17 +11,15 @@ recon-all's ``stats`` folder, which say themselves what they hold. Surfaces are 
 
 from __future__ import annotations
 
-import base64
 import os
 import struct
-import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NamedTuple
-from xml.etree import ElementTree
 
 import numpy as np
 
+from larmorx import _core
 from larmorx.io import mgh
 
 __all__ = [
@@ -86,59 +84,13 @@ def is_of_triangles(path: str | os.PathLike[str]) -> bool:
         return f.read(len(_TRIANGLES)) == _TRIANGLES
 
 
-#: The types and the encodings of a GIFTI file's arrays.
-_GIFTI_TYPES = {"NIFTI_TYPE_FLOAT32": "f4", "NIFTI_TYPE_INT32": "i4", "NIFTI_TYPE_UINT8": "u1"}
-
-
-def _gifti_array(element: ElementTree.Element, where: str) -> np.ndarray:
-    """A ``DataArray`` of a GIFTI file (www.nitrc.org/projects/gifti, version 1.0)."""
-    said = element.attrib
-    kind = _GIFTI_TYPES.get(said.get("DataType", ""))
-    encoding = said.get("Encoding", "")
-    text = element.findtext("Data") or ""
-    shape = [int(said[f"Dim{i}"]) for i in range(int(said.get("Dimensionality", "1")))]
-    if kind is None or encoding not in ("ASCII", "Base64Binary", "GZipBase64Binary"):
-        raise ValueError(f"{where}: an array of {said.get('DataType')}, {encoding}, is not read")
-    if encoding == "ASCII":
-        flat = np.array(text.split(), dtype=kind)
-    else:
-        content = base64.b64decode(text)
-        if encoding == "GZipBase64Binary":
-            content = zlib.decompress(content)
-        order = "<" if said.get("Endian") == "LittleEndian" else ">"
-        flat = np.frombuffer(content, order + kind).astype(kind)
-    if flat.size != np.prod(shape):
-        raise ValueError(f"{where}: an array of {flat.size} values where {shape} are named")
-    rows = said.get("ArrayIndexingOrder") != "ColumnMajorOrder"
-    return flat.reshape(shape, order="C" if rows else "F")
-
-
-def _read_gifti(path: str | os.PathLike[str]) -> Surface:
-    """A surface of a GIFTI file: its points and triangles as they stand there."""
-    where = os.fspath(path)
-    try:
-        root = ElementTree.parse(where).getroot()
-    except ElementTree.ParseError as e:
-        raise ValueError(f"{where} is not a GIFTI file: {e}") from None
-    found = {}
-    for name in ("POINTSET", "TRIANGLE"):
-        arrays = [a for a in root.iter("DataArray") if a.get("Intent") == f"NIFTI_INTENT_{name}"]
-        if len(arrays) != 1:
-            raise ValueError(f"{where}: {len(arrays)} arrays of the intent {name}, not one")
-        found[name] = arrays[0]
-    said = {md.findtext("Name"): md.findtext("Value") for md in root.iter("MD")}
-    side = {"CortexLeft": "lh", "CortexRight": "rh"}.get(
-        (said.get("AnatomicalStructurePrimary") or "").strip()
-    )
-    vertices, faces = (_gifti_array(a, where) for a in found.values())
-    return Surface(vertices.astype(np.float32), faces.astype(np.int32), side or hemisphere_of(path))
-
-
 def read_surface(path: str | os.PathLike[str]) -> Surface:
     """Reads a surface of triangles: FreeSurfer's own format, or GIFTI (``.gii``), whose coordinates are
     given as they stand in the file."""
     if os.fspath(path).lower().endswith(".gii"):
-        return _read_gifti(path)
+        (points, faces), structure = _core.surface_read(Path(path))
+        side = {"CortexLeft": "lh", "CortexRight": "rh"}.get(structure) or hemisphere_of(path)
+        return Surface(points.astype(np.float32), faces.astype(np.int32), side)
     content = Path(path).read_bytes()
     if not content.startswith(_TRIANGLES):
         raise ValueError(

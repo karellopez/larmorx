@@ -92,7 +92,7 @@ Other options than recon-all's: the options spec. A first clean room may answer 
 
 ### 4.1 Overview (MUST, in this order)
 
-1. The start: the sphere projected onto the 100 mm sphere; the distances and areas to keep, from the smoothed white surface (§4.2).
+1. The start: the sphere centred (the middle of its bounding box moved to 0: at most 0.004 mm on the recorded spheres) and projected onto the 100 mm sphere; the distances and areas to keep, from the smoothed white surface (§4.2).
 2. For the **sulcal depth**, then for the **mean curvature** of the smoothed white surface: at four widths of blurring, 4, 2, 1 and 0.5 (in
    pixels of the atlas's map), the subject's feature and the atlas's are blurred on the sphere and normalized (§4.3), and the surface moves along the
    sphere down an energy (§4.4) that asks for the same feature as the atlas's and for as little distortion as possible (§4.5).
@@ -194,7 +194,7 @@ last digits fall (§6.4; `docs/findings/fs-mris-register-another-minimum.md`). A
 ### 4.7 The last folds
 
 When faces are folded after the last width: one more epoch from 64 averages with §4.4's third line of weights, the last width's `c`, `T` and `σ`. Then `specs/freesurfer-mris-sphere.md` §4.6: the
-corners of folded faces moved to their neighbours' mean, at most 1,000 times.
+corners of folded faces moved to their neighbours' mean, at most 1,000 times (FreeSurfer's steps are numbered on from the registration's 100 to 145, so its first one that does not lower the count takes the neighbours in at once).
 
 **MUST**: the vertices that move here are those of folded faces and their near surroundings; no more folded faces are left than FreeSurfer leaves (§6.3). **FREE**: how. FreeSurfer has 6 to 159 folded faces before the smoothing and 1 to 71 after it
 **(observed)**; a clean room is expected to leave none, but where the input sphere is folded already (`mris_sphere` leaves 7 to 74 on five of the twelve recorded surfaces).

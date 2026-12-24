@@ -67,7 +67,7 @@ surface though fewer than a few hundred of its 160,000 to 344,000 faces are fold
 standard output); 1 for the help, an unknown option and an original surface that cannot be read
 (`MRISreadOriginalProperties: could not read surface file <name>`); 255 for an input that is not there (`mris_sphere:
 could not read surface file <name>`), 251 for one that is no surface; 252 for a number that cannot be read after
-`-tol`; 139 for a missing value, where the default gives a clear error and status 1 (the options spec's §13). **An
+`-tol`; 139 for a missing value, where the default gives a clear error and status 1 (the options spec's §13; `-T` and `-O` alone: the help, status 1, in both modes). **An
 output that cannot be written** (FS-1751): the writer's messages, then the usual last lines and status **0** in
 FreeSurfer; status 1 by default (rule A), 0 with `reproduce`.
 
@@ -131,7 +131,7 @@ the recorded heads **(observed)**), and the sphere's own area, not the sum of it
 
 ### 4.2 The start (MUST)
 
-1. The input's largest extent along x, y or z; above 75 mm the surface is scaled about 0 by 75 over it (prints
+1. The input's largest extent along x, y or z; above 75 mm the surface is scaled by 75 over it, around the middle of its bounding box (prints
    `scaling brain by %2.3f...`).
 2. The centre of its bounding box moved to 0.
 3. Each vertex moved along its ray from 0 to 100 mm. No rotation is applied (but §4.3's last item).
@@ -209,8 +209,8 @@ from coarse to fine), each of at most 25 steps with `τ = 0.5`.
 **The full call's descent (MUST, but for the numbers of steps):**
 
 1. **Folds first**: nothing when the folded area is at most 0.005 % of the whole. Else `w_a = 1` and `w_d` = 1e-6,
-   1e-5, 1e-3, 1e-2, 1e-1 in turn, each with integrations at 1024, 256, ..., 0 averages of at most 30 steps, `τ =
-   0.5`, no momentum steps.
+   1e-5, 1e-3, 1e-2, 1e-1 in turn, each with integrations at 1024, 256, ..., 0 averages of at most 25 steps (FreeSurfer: the smaller of 30 and the `-n` in
+   force; the number is FREE, and a trial that took 30 was judged as good), `τ = 0.5`, no momentum steps.
 2. An epoch with `(0.1, 1)`, then one with `(1, 1)`.
 3. **Small folds**: the neighbours cut to the immediate ones with their straight distances (`q` kept); step 1 again
    with the sharp penalty (`w_n = 1`, `K = 10`, `w_a = 0`) in place of `w_a`, from 32 averages (32, 8, 2, 0), at most
@@ -220,7 +220,8 @@ from coarse to fine), each of at most 25 steps with `τ = 0.5`.
 
 What FreeSurfer does: while folded faces remain, at most 1,000 times: every corner of a folded face moves 0.99 of its
 way to the mean of its immediate neighbours and back onto the sphere; the factor falls by 5 % after every ten steps
-without a new lowest count; after 50 such steps the corners' neighbours move too (once: the factor 0.99 again).
+without a new lowest count; after 50 such steps the corners' neighbours move too (once: the factor 0.99 again). The steps are numbered on from the descent's, and
+the lowest count's step starts at 0, not at the first of these: a run whose first step does not lower the count widens at once (the options spec's §10).
 
 **MUST**: the vertices that move are those of folded faces and their near surroundings, so that the rest of the sphere
 stays the descent's; no more folded faces are left than FreeSurfer leaves (§6.3). **FREE**: how. A clean room is

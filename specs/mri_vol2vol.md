@@ -87,7 +87,7 @@ C prints for a missing string.
   in `.lta` in any case prints `regio_read_register: loading lta` and takes the array's subject,
   sizes and tkregister matrix; any other name is a tkregister `register.dat`), then an empty line,
   `Matrix from regfile:`, the matrix (a missing one: `MatrixPrint`'s error), an empty line; a
-  read that failed: status 1. Then the same file read again as a transform array
+  read that failed: status 1 **after these lines** (with what was read before the failure: no matrix: `MatrixPrint`'s error). Then the same file read again as a transform array
   (`specs/freesurfer-volume.md` §21; a register.dat gives an array without geometry); one that
   does not read: `ERROR reading LTA <f> !`, status 1.
 - `--lta <f>`, `--lta-inv <f>`: the name must end in `.lta` (any case; the text after the last dot):
@@ -163,8 +163,8 @@ an `errno` set after it does.
 9. `--tal` with `--regheader`: `ERROR: cannot use --tal and --regheader`, status 1.
 10. `--keep-precision`: the moving volume's header read (a failure: status 1; FS-1180 without
     `--mov`), its type is the output's.
-11. `--mni152reg`: without `--reg`, the registration `$FREESURFER_HOME/average/
-    mni152.register.dat` (read as §1.1's `--reg`, without its prints; a failure: status 1); with it,
+11. `--mni152reg`: without `--reg`, `--lta` or `--lta-inv`, the registration `$FREESURFER_HOME/average/
+    mni152.register.dat` (read as §1.1's `--reg`, without its prints; a failure: status 1; it takes the place of `--s`'s identity, **and counts as a registration file from here on**: `regfile <name>` in the settings, item 13's refusals); with one of them,
     the registration composed with the inverse of `$SUBJECTS_DIR/<subject>/mri/transforms/
     reg.mni152.2mm.dat` (`R inv(Q)`; one that does not read: `Run mni152reg --s <subject> to create
     reg.mni152.2mm.dat`, status 1), printed after `New MNI152 R`.
@@ -184,9 +184,9 @@ an `errno` set after it does.
 
 Then the noise seed: `--seed`'s, else the clock's (`specs/freesurfer-core.md`'s `PDFtodSeed`, as an
 `int`; FS-29: by default 1), given to C's `srand48`. Then the settings: `movvol <f>`, `targvol <f>`
-(when there is one), `outvol <f>`, `regfile <f>` and `xfmfile <f>` (when given), `invert <0|1>`,
-`tal    <0|1>`, `talres <n>`, `regheader <0|1>`, `noresample <0|1>`, `interp  <name> (<code>)`,
-`sinc hw  <n>` (for sinc), `precision  <name> (<code>)`, `Gdiag_no  <n>`, with the morph
+(when there is one), `outvol <f>` (`(null)` for none), `regfile <f>` (the name after `--reg`, `--lta` or `--lta-inv`, or `--mni152reg`'s) and `xfmfile <f>` (when given), `invert <0|1>`,
+`tal    <0|1>`, `talres <n>`, `regheader <0|1>`, `noresample <0|1>`, `interp  <name> (<code>)` (the name as it was typed; `trilinear`, `nearest`, `cubic` for those options),
+`sinc hw  <n>` (for sinc), `precision  <name> (<code>)` (as it was typed; with `--keep-precision` the type's own name), `Gdiag_no  <n>`, with the morph
 `Morphing` and `InvertMorph <0|1>`, `Synth      <0|1>`, `SynthSeed  <seed>`.
 
 ## 4. The registration
@@ -204,9 +204,10 @@ Then the noise seed: `--seed`'s, else the clock's (`specs/freesurfer-core.md`'s 
    geometry; or with `--downsample` §5's grid); with `--inv` an empty line, `Invert!`, the target
    read whole and the moving volume's header (or the target's header on the array's source
    geometry); a volume that does not read: status 1.
-3. `--soap`: the control volume binarised (1 and above: marked), the moving volume smoothed
-   (`specs/freesurfer-filter.md`'s soap bubble, the iterations given), written to `--o`,
-   `#VMPC# mri_vol2vol VmPeak <kB>`, status 0.
+3. `--soap`: the control volume binarised (1 and above: marked; its type kept), the moving volume smoothed
+   (`specs/freesurfer-filter.md` §24's soap bubble, the iterations given, a least change of 0), written to `--o` (FS-1747 without one),
+   `#VMPC# mri_vol2vol VmPeak <kB>`, status 0. **A count below 0** is neither an error nor 0: the bubble's first phase is still made (a `float` input: the voxels within 2 of the control points' box take the mean of the control points in their 5 x 5 x 5 neighbourhood; a `short` one: 3 x 3 x 3) and
+   no pass follows; another type stays as it is; a count of 0 copies the input of any type **(observed)**. A `float` input with a control volume that is not of bytes: `mriSoapBubbleFloat: ctrl must be UCHAR`, status 253 (but for a count of 0). With `--inv` the moving volume has no voxels (item 2): FS-2194.
 4. `--synth`: an empty line, `Replacing input data with synthetic white noise`: every voxel of the
    input `drand48`'s Gaussian (mean 0, deviation 1; a volume that is not `float` keeps its voxels).
 5. `--regheader` (and `--xfm`, `--downsample`): an empty line, `Computing registration based on
@@ -233,9 +234,9 @@ Then the noise seed: `--seed`'s, else the clock's (`specs/freesurfer-core.md`'s 
 
 `--crop <s>`: `Crop <s>` (`%lf`); the moving volume read; the box of its voxels above 0 (frame
 0); the volume cut from the box's first corner to the corner one voxel past its last on each axis
-(FS-1181; past the volume, FreeSurfer crashes); a grid of the cut's size times `s` on each axis
-(rounded half away from 0), its direction cosines and centre the cut's, its voxel sizes the cut's
-divided by `s` (`float`); `vol2vol`; the cut resampled onto it by nearest neighbour with the matrix
+(FS-1181; where the box ends at the volume's end FreeSurfer crashes); a grid of the cut's size times `s` on each axis
+(rounded half away from 0) and the moving volume's type, its direction cosines and centre the cut's, its voxel sizes the cut's
+divided by `s` (in `double`, stored as `float`); it is a new volume: its scan parameters (TR, TE, TI, flip angle) are a new volume's, not the input's; `vol2vol`; the cut resampled onto it by nearest neighbour with the matrix
 of their scanner coordinates (`specs/freesurfer-volume.md` §41); `Saving`; written; `#VMPC#
 mri_vol2vol VmPeak <kB>`; `mri_vol2vol done`; the status of the write. A box of no voxel cuts from
 the last voxel to a point before it: the allocation's messages and status 1. FS-1182.
@@ -243,7 +244,7 @@ the last voxel to a point before it: the allocation's messages and status 1. FS-
 `--downsample <n1> <n2> <n3>`: the template is the moving volume's header (`float`, its frames and
 pulse parameters) with its extent the integer quotients of the moving volume's by the factors, its
 voxel sizes multiplied by them (`float`), and its start and end at minus and plus half the voxel
-size times the extent (`float`). FS-1179.
+size times the extent (`float`). FS-1179. **A first factor of 0 means no `--downsample`** in the checks of §3: without a target, `ERROR: No target volume supplied.`, status 1.
 
 ## 6. Writing the result
 
@@ -254,8 +255,8 @@ warnings); `--slice-crop`: `Cropping slices from <s1> to <s2>`, the slices `s1` 
 (`specs/freesurfer-volume.md` §39's crop; out of range: its message and status 1); `--slice-reverse`:
 `Reversing slices, updating vox2ras`; `--slice-bias`: `Applying Half-Cosine Slice Bias, Alpha =
 <a>` (`%g`); written (a failure: `ERROR: writing <f>`, status 1); `To check registration, run:`, an
-empty line, `  tkregister2 --mov <out> --targ <targ> --regheader --reg /tmp/reg ` (`(null)` for no
-target name), an empty line, `mri_vol2vol done`, status 0.
+empty line, `  tkregister2 --mov <out> --targ <targ> --regheader --reg /tmp/reg ` (`<targ>` here and below is the name of the volume the **template** comes from: the target's, with `--inv` the moving volume's; `(null)` for
+none), an empty line, `mri_vol2vol done`, status 0.
 
 Otherwise the voxel-to-voxel matrix `inv(Tin) R Ttemp` (`float` products, left to right): an empty
 line, `Vox2Vox Matrix is:`, the matrix, an empty line. The template takes the output's type and,
@@ -277,7 +278,7 @@ target's) copied when it has one; written (`ERROR: writing <f>`, status 1). The 
 output: with `--tal` the subfov registration and the subject `fsaverage`; else the identity, the
 subject (or `subject-unknown`) and `Output registration matrix is identity`. `--save-reg`: `INFO:
 writing registration to <out>.lta` and the array (one transform, the registration as tkregister's
-from the input to the template, changed to voxel-to-voxel, `fscale` 1, the subject) written;
+from the input to the template, their two geometries **both marked valid** whatever their files say and with their files' names (a template taken from an LTA or made by `--downsample` carries the input's name), changed to voxel-to-voxel, `fscale` 1, the subject) written;
 `INFO: writing registration matrix to <out>.reg` and the register.dat (the output's x and z voxel
 sizes); then without `--tal` and when the target was not taken from an LTA: `To check registration,
 run:`, an empty line, `  tkregister2 --mov <out> --targ <targ> --reg <out>.reg `; with `--tal`:
@@ -352,6 +353,8 @@ FS-1189, FS-1190 and FS-1193 139; FS-1192 may abort, 134).
 - **FS-1193**: `--cost` without a segmentation `$SUBJECTS_DIR/<subject>/mri/regseg` of any of the
   names §10.4 tries: FreeSurfer crashes (139); by default `ERROR: --cost: cannot find the
   segmentation <stem> (.nii, .nii.gz, .mgh, .mgz, ...)`, status 1.
+- **FS-1747**: `--crop` or `--soap` with `--disp` and no `--o`: the work done, then a crash (139) at the write of an output without a name. By default `ERROR: --crop and --soap need --o`, status 1, before the work.
+- **FS-2194**: `--soap` with `--inv`: the moving volume is read as a header only and has no voxels: FreeSurfer crashes (139) **(observed)**. By default `ERROR: --soap smooths the moving volume and cannot go with --inv`, status 1; `reproduce`: 139.
 - **FS-482**, **FS-930**, **FS-931** (`specs/freesurfer-volume.md`, `specs/freesurfer-io.md` §157):
   in `--gcam`'s resampling the voxel shift a refused map type never wrote, and a sample that failed
   (sinc) keeping the previous voxel's value (the first: memory contents; observed non-zero for the
@@ -471,8 +474,8 @@ Run when the option is read (the options before it apply: `--vsm-pedir`, `--vg-t
 those after it are not read); `0` for `srclta`, `gcam`, `dstlta` or `vsm`: none. `Loading mov <mov>`
 and the volume (status 1 when it does not read), `Loading source LTA <srclta>` (status 1), `Loading
 GCAM <gcam>` and the morph (§142; status 1), `Loading destination LTA <dstlta>` (one that does not
-read is taken as none), the voxel shift map (no message; status 1), the interpolation (`%d`, kept
-when the word is not a number), then `--gcam0` or `MY_MORPHS_DO_NOT_CONFORM_DEAL_WITH_IT` set: the
+read is taken as none), the voxel shift map (no message; status 1), the interpolation (`%d`; 0 when the word is
+not a number, whatever `--interp` said), then `--gcam0` or `MY_MORPHS_DO_NOT_CONFORM_DEAL_WITH_IT` set: the
 older form, else:
 1. `MRIvol2volGCAM(): ---------+++++++++++++++++++----------------------`; `MRIvol2volGCAM(): VSM not
    used`, `... GCAM not used`, `... Source LTA not used` for each missing; `MRIvol2volGCAM():
@@ -485,7 +488,7 @@ older form, else:
 3. The source LTA (a copy): when the volume is its source (`specs/freesurfer-volume.md` §54's
    geometry match) `MRIvol2volGCAM(): Inverting Source LTA` and inverted; else when the volume is not
    its destination: `ERROR: MRIvol2volGCAM(): neither src nor dst of Source LTA matches the mov vol
-   geom`, `mov vol geom ======================`, the volume's geometry (`volume geometry:` block),
+   geom`, `mov vol geom ======================`, the volume's geometry, which for a volume just read is the one line `volume geometry: info is either not contained or not valid.` (a morph's or an LTA's valid geometry: the `volume geometry:` block),
    `Source LTA ======================`, the LTA printed (§54's `LTAprint`), the error line again,
    status 1. With a morph whose image geometry differs from the LTA's source (`vg_isEqual` with the
    program's tolerance): `ERROR: MRIvol2volGCAM(): gcam image vol geom does not match Source LTA src
@@ -517,7 +520,7 @@ older form, else:
 
 The older form (`MRIvol2volGCAM0`): `MRIvol2volGCAM0(): ===========================================================`,
 `MY_MORPHS_DO_NOT_CONFORM_DEAL_WITH_IT is set` or `... is NOT set`, the three `not used` lines and the
-interpolation line as above, the map's extent check; the source LTA changed to voxel-to-voxel in
+interpolation line as above (**every line after the first begins `MRIvol2volGCAM():`**, without the 0), the map's extent check; the source LTA changed to voxel-to-voxel in
 place (`MRIvol2volGCAM(): Chaning Source LTA type to vox2vox`) and its matrix inverted when the
 volume is its source (`MRIvol2volGCAM(): Inverting Source LTA`); no destination LTA: FS-1190; the
 destination LTA: its source conformed (256^3 voxels of 1 mm): `MRIvol2volGCAM(): NOT inverting
@@ -530,7 +533,7 @@ the loop as in 5, the map's shift always along the rows.
 ### 10.6 `--spm-warp mov movlta warp interp out`
 
 Run when the option is read: the volume (status 1), `Loading source LTA <movlta>` and the LTA unless
-`0` (status 1), the warp volume (status 1), the interpolation (`%d`, kept otherwise), `Running
+`0` (status 1), the warp volume (status 1), the interpolation (`%d`; 0 otherwise), `Running
 MRIapplySpmVbmWarp() interp = <n>`, the resampling of `specs/freesurfer-volume.md`'s `MRIapplySpmWarp`
 (no left-right reversal; its refusal: status 1), `Writing to <out>` and the write (status 1), `mri_vol2vol
 spm-vbm done`, `#VMPC# mri_vol2vol VmPeak <kB>`, status 0.

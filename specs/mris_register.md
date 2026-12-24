@@ -87,6 +87,9 @@ Anything else reports `unknown option <arg>`, status 1. Then prints the curvatur
 smoothwm (computed)`: a surface's name where there is no file). Fewer than three arguments left: the help, status 1. Prints
 the version, then two blanks and the version.
 
+**Single and double.** As `specs/mris_sphere.md` §1 says: `-dt`, `-dt_inc`, `-dt_dec`, `-error_ratio`, `-m`, `-tol` are doubles, a momentum step takes its momentum, step and tolerance as floats; the
+weights, `-rotate`'s, `-min_degrees` and `-max_degrees`' angles and `-s` are floats.
+
 ## 2. The read and the preparation
 
 1. The base name: the output's last name part after its first `.` (`sphere` without one) (FS-1585). Reports `reading surface
@@ -121,8 +124,9 @@ the version, then two blanks and the version.
    (%d x %d) = %d`, an error); **with `-1`** its frames come from the template surface's own files `<folder>/../label/<hemi>.<name>`
    (none: `mris_register: could not read overlay from <file>`, an error) instead of its three curvatures: normalized, reports `computing
    parameterization for overlay <file>...`, the mean's frame the map, the variance's 1, the count's 0.
-5. The weights' defaults (§1). `-nbrs` above 1 sets the neighbourhood. The surface projected onto the sphere of 100 mm (a
-   parameterized sphere from now on), its metric properties; more negative faces than `nint(0.8 faces)`: prints `!!!!!!!!!
+5. The weights' defaults (§1). `-nbrs` above 1 sets the neighbourhood. The surface **centred first** (the middle of its bounding box, that of the positions as they are now, moved to 0: a surface just
+   read never has a sphere's kind, whatever its name, so `specs/freesurfer-surfio.md` §152.2 centres it; the recorded spheres' boxes lie within 0.004 mm of 0), then projected onto the sphere of 100 mm (a
+   parameterized sphere from now on: no later projection centres it), its metric properties; more negative faces than `nint(0.8 faces)`: prints `!!!!!!!!!
    everted surface detected - correcting !!!!!!!!!!!!!!` (two blanks before `everted`) and everted back.
 6. The original positions `<hemi>.smoothwm` beside the surface (their distances, areas and angles are what the
    registration keeps; a failure: prints `ERROR <n> from MRISreadOriginalProperties().`, status 1). **`orig_area` of every scale below is the sphere's own total area** at this
@@ -321,7 +325,8 @@ curvature registration ***************` and registers once more with only the sm
 
 ## 6. The end
 
-Unless `-remove_negative 0`, the negative faces smoothed away (at most 1,000 steps). Reports `writing registered surface to
+Unless `-remove_negative 0`, the negative faces smoothed away (`specs/mris_sphere.md` §10; at most 1,000 steps, numbered on from the registration's; the lowest count's step starts at 0, so after more than 50 steps of
+registration, recon-all's always, a first smoothing step that does not lower the count widens at once). Reports `writing registered surface to
 <output>...`, writes it. `-jacobian`: each unripped vertex's area over its original area times (total area over original total
 area), float, as a curvature file. Prints `registration took %2.2f hours`, `#VMPC# mris_register VmPeak  <kB>`, `FSRUNTIME@ mris_register
 %7.4f hours <n> threads`, status 0.

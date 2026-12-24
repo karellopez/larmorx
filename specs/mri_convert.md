@@ -193,6 +193,7 @@ then status 1):
   <option> flag is null\n`; each must be read whole by `strtol` in base 10 (white space before it
   and a sign allowed), else `\n<prog>: error converting "<arg>" to an integer for <option> flag,
   incorrect # of args (need <k>)?\n`; the `long` value cut to its low 32 bits.
+  `--slice-crop` and `--fsubsample` read each of their integers as if it were an option's only one: the messages say `expects 1 integers` and `need 1`, and name as `<option>` **the argument before** the one that fails (`--slice-crop 1 x`: `error converting "x" to an integer for 1 flag, incorrect # of args (need 1)?`) **(observed)**.
 - **numbers** (`<f>`): the same with `floats` for `integers` in the first message, the same null
   message, and `\n<prog>: error converting "<arg>" to a float for <option> flag: incorrect # of
   args? Need <k>\n`; read whole by `strtod`, the value as a `float`.
@@ -224,7 +225,7 @@ Names separated by `,` are the same option. "Sets" names what the conversion lat
 | `--debug` | | debugging on | |
 | `--left-right-reverse`, `--left-right-reverse-pix`, `--left-right-swap-label`, `--flip-cols`, `--slice-reverse` | | those flips | |
 | `--left-right-mirror`, `--left-right-keep` | `<name>` | mirror or keep a half; the name must be `lh` or `rh` | else `ERROR: pass either 'lh' or 'rh' with <option>!` (standard output), status 1 |
-| `--left-right-swap-label-table` | `<name> <name>` | two text matrices (read at once, `specs/freesurfer-core.md`'s text matrix reader, with its messages), the label swap on | |
+| `--left-right-swap-label-table` | `<name> <name>` | two text matrices (read at once, `specs/freesurfer-core.md`'s text matrix reader, with its messages; one that cannot be read: FS-2193), the label swap on | |
 | `--ascii`, `--ascii+crsf`, `--ascii-fcol` | | ASCII output 1, 2, 3; the output's format counts as forced | |
 | `--in_stats_table`, `--out_stats_table` | | the input, the output is a stats table (§1) | |
 | `--invert_contrast` | `<f>` | the contrast inversion value (default -1: none) | |
@@ -252,7 +253,7 @@ Names separated by `,` are the same option. "Sets" names what the conversion lat
 | `-ait`, `--apply_inverse_transform` | `<name>` | a transform, inverted; the file must open for reading (a folder does) | else `ERROR: cannot find transform file <name>` (standard error), status 1 |
 | `--like` | `<name>` | the template volume (and the stats table's template) | |
 | `--crop`, `--cropsize` | 3 `<n>` | crop on, its centre (default 128 128 128), its size (256 256 256) | |
-| `--slice-crop` | `<n> <n>` | crop slices; start above stop | `ERROR: s_start > s_end` (standard error), status 1 |
+| `--slice-crop` | `<n> <n>`, **read one by one** (below) | crop slices; start above stop | `ERROR: s_start > s_end` (standard error), status 1 |
 | `--devolvexfm` | `<name>` | the subject for devolving | |
 | `--upsample` | `<n>` | upsample by that factor | |
 | `-iis`, `-ijs`, `-iks`, `-ois`, `-ojs`, `-oks` (`--in_i_size`, `--in_j_size`, `--in_k_size`, `--out_i_size`, `--out_j_size`, `--out_k_size`) | `<f>` | an input or output voxel size | |
@@ -291,7 +292,7 @@ Names separated by `,` are the same option. "Sets" names what the conversion lat
 | `--dil-seg-mask` | `<name>` | the dilation's mask | |
 | `--cutends` | `<n>` | cut slices at both ends | |
 | `--slice-bias` | `<f>` | the slice bias' alpha (default 1) | |
-| `--fsubsample` | 3 `<n>` | frame subsampling: start, delta, end; delta 0: `ERROR: don't use subsample delta = 0` (standard output), status 1 | |
+| `--fsubsample` | 3 `<n>`, **read one by one** (below) | frame subsampling: start, delta, end; delta 0: `ERROR: don't use subsample delta = 0` (standard output), status 1 | |
 | `-il`, `--in_like` | `<name>` | the input's template | |
 | `--first-dicom` | `<name>` | the file the first DICOM's name is written to | |
 | `-roi`, `--roi`, `-fp`, `--fill_parcellation`, `-zo`, `--zero_outlines` | | those | |
@@ -299,7 +300,7 @@ Names separated by `,` are the same option. "Sets" names what the conversion lat
 | `-cf`, `--color_file` | `<name>` | the colour file | |
 | `-nt`, `--no_translate` | | no translation of outline labels | |
 | `-ns`, `--no_scale` | `<n>` | no scaling (the number itself) | |
-| `-nth`, `--nth_frame` | `<n>` | read only that frame | |
+| `-nth`, `--nth_frame` | `<n>` | read only that frame; below 0 (the default -1): every frame. The frames a name asks for with `#` win over it | |
 | `-cg`, `--crop_gdf` | | crop GDF images | |
 | `-u`, `--usage`, `--help`, `-h` | | the help, status 0 | |
 | `--status`, `--statusfile` | name | the Siemens DICOM status file, written `0` and a newline at once; none after it: `ERROR: option --statusfile requires one argument` (standard error), status 1; can't create: `ERROR: could not open <name> for writing` (standard error), status 1 | |
@@ -409,7 +410,8 @@ implementers) compares the replica with FreeSurfer's code case by case: 1,000 ca
    (2x, 2y, 2z)'s positions, original and saved positions, the two sums of positions, the nearest
    voxel, prior, area, area1, area2, orig_area1, orig_area2, invalid flag, status and label (every
    other node field as a new morph has it); the image and atlas geometries, type, status, input count,
-   affine matrix and determinant copied, the spacing doubled.
+   affine matrix and determinant copied, the spacing doubled; the morph's elasticity (`exp_k`) 0, as a new morph has it (**observed** in the file). The two geometries' names are copied over a new morph's `unknown`
+   (512 bytes each in the file): a name shorter than that word leaves the word's end after its NUL byte **(observed)**.
 6. An outline input (`.otl`): needs `--in_like` or `--in_k_count` (else the error line
    `parcellation read: must specifya volume depth with either in_like or in_k_count`, status 1:
    the words run together as printed) and `--color_file` (else `parcellation read: must specify
@@ -424,7 +426,7 @@ implementers) compares the replica with FreeSurfer's code case by case: 1,000 ca
    `--in_k_count`, else the error line `roi read: must specify a volumedepth with either in_like or
    in_k_count`, status 1); sampled nearest, no scaling.
 8. Otherwise: with `--read_only` and `--in_info` or `--in_matrix` and no `--in_stats`, the header
-   only (of the forced format, or found from the name); else the volume (of the forced format;
+   only (of the forced format, or found from the name); else the volume, **its voxels that are not finite made 0** (`specs/freesurfer-io.md` §134, with its lines; not for a forced format, whose voxels stay as read) (of the forced format;
    `--nth_frame <n>`: frame n only; `--in_stats_table`: `Loading in stat table <name>`, the table
    of §1 and its volume, a failure `ERROR: loading y <name> as a stat table`, status 1). A DICOM
    file stands for its series, which can give several volumes: `specs/freesurfer-dicom-series.md`
@@ -588,7 +590,7 @@ line sets it while it gives that line). The messages of errors are FreeSurfer's 
 ### 4.3 The steps on the input, in order
 
 1. The input's embedded colour table is kept aside (a deep copy).
-2. `--upper_thresh <t>`: every voxel above t (any frame) set to t (`specs/freesurfer-volume.md`).
+2. `--upper_thresh <t>`: a voxel whose value is above t in **any** frame becomes **0 in every frame**, the others stay (`specs/freesurfer-volume.md`; not t, whatever the option's name says).
 3. `--outside_val <v>` with v > 0: the volume's outside value.
 4. `--upsample <n>`: `UpsampleFactor = <n>`, each voxel repeated n times per axis
    (`specs/freesurfer-volume.md`), then the new geometry printed with its `valid` line (§4.6).
@@ -604,7 +606,7 @@ line sets it while it gives that line). The messages of errors are FreeSurfer's 
    in `float`), and the axis's direction cosines negated (the sign bit flipped, a NaN's too). The
    centre becomes the last such product: `  CRAS After %g %g %g`. No axis L or R: FS-1043 (below).
 7. `--left-right-swap-label`: `Performing left-right swap of labels`, the left/right labels swapped
-   (`specs/freesurfer-volume.md`; with `--left-right-swap-label-table` the two tables).
+   (`specs/freesurfer-volume.md`; with `--left-right-swap-label-table` the two tables; FS-2193).
 8. `--left-right-reverse-pix`: the warning `WARNING: applying left-right reversal to the input
    pixels` / `without changing geometry. This will likely make ` / `the volume geometry WRONG, so
    make sure you know what you  ` / `are doing.`; a copy of the volume; for each axis whose letter
@@ -616,15 +618,16 @@ line sets it while it gives that line). The messages of errors are FreeSurfer's 
    centerd, see make_upright.`, `  Orientation string: <ostr>`; on a copy, for each L/R axis
    (`  Mirror or keep pixels for the columns`, ...): for i below n/2 (integer), i1 = i, or n-1-i when
    the axis's letter equals the hemisphere's first letter in upper case; the copy's voxel at n-1-i1
-   becomes the input's at i1 (mirror) or 0 (keep: the value stays 0 from its start).
+   becomes the input's at i1 (mirror) or 0 (keep: the value stays 0 from its start). Both options: **one** step, `<h>` the last one named in the
+   command line, and the mirror's rule.
 10. `--flip-cols`: `WARNING: flipping cols without changing geometry`, `type <t> <t>` (the input's
     and the copy's type codes), the columns reversed into a copy, `type <t> <t>` again.
 11. `--slice-reverse`: `Reversing slices, updating vox2ras`, the slices reversed with the geometry
     (`specs/freesurfer-volume.md`; a failure: status 1).
 12. `--slice-bias <a>`: `Applying Half-Cosine Slice Bias, Alpha = %g`, each voxel of slice s times
     `(a cos(pi s / (depth - 1)) + (2 - a)) / 2` (double, the C library's `cos`), in place.
-13. `--reduce <n>`: n times the 2:1 reduction (`specs/freesurfer-filter.md`; a volume of one slice:
-    the 2-D one).
+13. `--reduce <n>`: n times the 2:1 reduction (`specs/freesurfer-filter.md`; an **input** of one slice:
+    the 2-D one each time; the choice is made once, so a volume that comes down to one slice on the way stays with the other).
 14. `--antialias` (with `--voxsize v`): `Applying Gaussian Filter ...`; for each axis whose output
     size is larger than its input voxel size: `sigma = (float)((v * logf(5)) / pi)` (the product in
     `float`, `logf(5)` the correctly rounded `0x3fce0210`, the division in `double`), `fwhm =
@@ -639,7 +642,7 @@ line sets it while it gives that line). The messages of errors are FreeSurfer's 
 16. `--store_orig_ras2vox`: `copying original vox2ras`, the RAS-to-voxel matrix kept for the
     output.
 17. The command line added to the volume's history (`specs/freesurfer-io.md`).
-18. `--scale <s>` (not 1): `scaling input volume by %2.3f`, the volume times s.
+18. `--scale <s>` (not 1): `scaling input volume by %2.3f`, the volume times s (the scale, `--out-scale` and `--rescale` are `float`s).
 19. `--zero_ge_z_offset` (a DICOM input only): the centre's S set to 0.
 20. `TR=%2.2f, TE=%2.2f, TI=%2.2f, flip angle=%2.2f` (the flip angle in degrees: radians * 180 /
     pi in `double`). Not an outline input: `fill_parcellation flag ignored on a non-parcellation
@@ -693,7 +696,7 @@ is above 0.005 (FS-1045: or of j·k), `warning: input volume axes are not orthog
    valid.`; then the source and destination geometries swapped. A morph (`.m3z`) is read when
    applied.
 2. The template: `--reslice_like <v>` (`reading template info from (type <t>) volume <v>...` with
-   `--template_type`, its header of that format; else `reading template info from volume
+   `--template_type`, `<t>` as it was typed, its header of that format; else `reading template info from volume
    <v>...`, the header found from the name; none: `error reading from volume <v>` on standard
    error, status 1; without a forced type and with a linear transform: the transform made
    RAS-to-RAS with the template as its destination). Otherwise the input's header (the transform's
@@ -702,7 +705,7 @@ is above 0.005 (FS-1045: or of j·k), `warning: input volume axes are not orthog
    conformed template, `specs/freesurfer-volume.md`, printed with its `valid` line); `--voxsize v`
    (the input's header, extents `(int)ceil(size * n / v)` per axis in `float`, voxel sizes v,
    starts `-(n/2)` and ends `n/2` in integers); `--downsample f` (`DownsampleFactor = %f, %f, %f`,
-   the downsampled template, printed) or `--downsampleold f` (the input's header, extents
+   the downsampled template, printed; **its voxels are of the input's type**; an extent below 1: the allocation's messages and status 1, `error: could not allocate memory for <n> slices` **(observed)**; FS-1744) or `--downsampleold f` (the input's header, extents
    `(int)ceil(n / f)`, sizes times f, starts `-size * n / 2` and ends `size * n / 2` in `float`,
    printed).
 3. On the template: `-ois` etc. (the scale `old size / new size`, the extent `nint(n * scale)`),
@@ -720,7 +723,7 @@ is above 0.005 (FS-1045: or of j·k), `warning: input volume axes are not orthog
    `linear_cor_to_cor`, `register.dat`, `FSL`, else `unknown`), the matrix, the dashes. With
    `--like`: `INFO: transform dst into the like-volume (resample_type <n>)`, the input resampled
    through the transform into a one-frame volume of the like volume's header and the input's type
-   (FS-1047 when it cannot be read). Otherwise with `-oc`: the transform made voxel-to-voxel as
+   (FS-1047 when it cannot be read; FS-1743 for several frames). Otherwise with `-oc`: the transform made voxel-to-voxel as
    the template-to-input resampling matrix times the input's RAS-to-voxel form of the matrix;
    `Applying LTAtransformInterp (resample_type <n>)`; with `--diag n` (n > 0) the transform dumped
    between `Dumping LTA ---------++++++++++++-----------------------` and
@@ -730,22 +733,23 @@ is above 0.005 (FS-1045: or of j·k), `warning: input volume axes are not orthog
    21 dashes, `Source Geometry ----------` and `Destination Geometry ----------` with their
    geometry dumps); the resampling (`specs/freesurfer-volume.md`); none: `ERROR: applying transform
    to volume` (standard error), status 1; with `-oc` the result's centre the template's.
-2. A morph: `Applying morph_3d ...`, read (none: the fatal error `<prog>: could not read xform from
-   <file>`); `morphing to atlas with resample type <n>` and the morph applied, the template taking
+2. A morph: `INFO: Applying transformation from file <file>...` first here too, then `Applying morph_3d ...`, read (none: the fatal error `<prog>: could not read xform from
+   <file>` with a line end of its own in the message, so an empty line follows); `morphing to atlas with resample type <n>` and the morph applied, the template taking
    the atlas geometry; with `-ait`: `morphing from atlas with resample type <n>`, the inverse
    applied (FS-1048: FreeSurfer also writes it to `t.mgz`). Any other transform name: `unknown
    transform type in file <file>` (standard error), status 1.
 3. `--like` without a transform (not with `--out_stats_table`): `INFO: transform src into the
    like-volume: <name>`, the input resampled into a one-frame volume of the like volume's header
-   (the like volume's RAS-to-voxel times the input's voxel-to-RAS, `-rt`'s interpolation).
+   (the like volume's RAS-to-voxel times the input's voxel-to-RAS, `-rt`'s interpolation; FS-1743, FS-1745). A matrix with no inverse: the volume stays 0 and the program goes on, status 0 (with a transform: item 1's
+   `ERROR: applying transform to volume`, status 1).
 4. The type: when the volume's differs from the template's and not `--nochange`: `changing data
    type from <a> to <b> (noscale = <0|1>)...` (`uchar`, `short`, `int`, `long`, `float`, ...), the
    frames changed with the 0 to 0.999 range (`specs/freesurfer-volume.md`; none: `ERROR:
    MRISeqchangeType`, status 1), then every voxel that was 0 set to 0.
 5. The reslice, without `--like` and a morph: when any voxel size, extent, direction cosine or
    centre coordinate differs from the template's (by more than 1e-5 for the numbers): `Reslicing
-   using ` and `trilinear interpolation `, `nearest `, `cubic `, `weighted ` or `voting ` with a new
-   line (nothing more for sinc and the B-spline), the volume resampled onto the template (a
+   using ` and `trilinear interpolation `, `nearest `, `weighted ` or `voting ` with a new
+   line; **`-rt cubic` is the cubic B-spline and adds nothing, not even the line end**, so the library's `MRItoBSpline degree 3` stands on the same line **(observed)**; the volume resampled onto the template (a
    failure: status 1).
 6. The orientation string of a geometry: for each axis (column, row, slice) the letter of its
    direction cosine's largest component (`specs/freesurfer-volume.md`).
@@ -753,18 +757,19 @@ is above 0.005 (FS-1045: or of j·k), `warning: input volume axes are not orthog
 ### 4.7 After the reslice
 
 In this order: `--invert_contrast t` (`inverting contrast...`); `--shift d n w` (`shifting dim
-...`); `-r` (`reordering axes...`; a failure `error reordering axes`, standard error, status 1);
+...`; a failure: status 1 after the library's own line, `MRIshiftDim() dim out of range`, no word of the program's); `-r` (`reordering axes...`; a failure `error reordering axes`, standard error, status 1);
 `-r4` (`reordering all axes...`, `reordering, values are a b c d`; a failure `error reordering all
 axes`); the GDF image stem stored; `--out_info` (`output structure:`), `--out_matrix` (`output ijk
 -> ras:`), `--out_stats`; `--erode-seg n` (`Eroding segmentation n`), `--dil-seg n` (`Dilating
 segmentation n`, or `Dilating segmentation, mask <m>` with the mask read, else `ERROR: could not
-read <m>`, status 1); `-f` frames (`keeping frame <n>` or `keeping frames <a> <b> ...`; `--mid-frame`:
+read <m>` on standard output, status 1); `-f` frames (`keeping frame <n>` or `keeping frames <a> <b> ...`; `--mid-frame`:
 the frame `nint(nframes / 2)` with integer division; a frame outside the volume: `   ERROR: valid
 frame numbers are between 0 and <n-1>`, status 1; the kept frames in the order given with the
 volume's header and pulse parameters); `--ndrop n` (`Dropping last n frames`; n not below the frame
 count: `   ERROR: can't drop, volume only has <k> frames`, status 1), `--nskip n` (`Skipping n
 frames`, `   ERROR: can't skip, ...`); `--fsubsample a d b` (`SubSample: Start = a  Delta = d, End =
-b`); `--cutends n` (`Cutting ends: n = <n>`); `--crop c` with `--cropsize s` (default 128 and 256):
+b`; the frames a, a + d, ... **below** b, which is left out; a b below 0: the frame count; the result a `float` volume; a above b: `ERROR: fMRIsubSample(): Start > Stop`, status 1); `--cutends n` (`Cutting ends: n = <n>`; none left: `ERROR:
+MRIcutEndSlices(): ncut = <n>, input only has <depth> `, status 1); `--crop c` with `--cropsize s` (default 128 and 256):
 the region of size s starting at `c - s/2` (integers); `--rescale-voxel c r s`: `rescale voxel c r
 s`, the voxel's value v (frame 0; 0: `Rescale voxel has a value of 0`, status 1), the output scale
 divided by v (`Voxel val = %g, scaling by %g`); an output scale not 1: `scaling output intensities
@@ -785,10 +790,10 @@ back.
 3. Unless `--no_write`: the stored RAS-to-voxel matrix as the volume's original one (`orig
    ras2vox:` and the matrix when stored; otherwise the volume has none); without `--split`:
    `writing to <out>...` and the volume written in the forced format (`ERROR: failure writing
-   <out> as volume type <t>`, status 1) or the one its name gives (`ERROR: failure writing <out>`,
+   <out> as volume type <t>` on standard output, status 1) or the one its name gives (`ERROR: failure writing <out>`,
    status 1); with `--split`: `Splitting frames, stem = <stem>, ext = <ext>` (the name's stem and
    extension, `specs/freesurfer-io.md`; `(null)` when there is none), each frame `%2d <name>` with
-   `<name> = <stem>%04d.<ext>`, written alone.
+   `<name> = <stem>%04d.<ext>`, written as a volume of one frame; the first that fails ends the program: `ERROR: failure writing <name>` on standard output, status 1.
 4. `--first-dicom <f>`: the first DICOM file's name (a DICOM input only; none: `ERROR: there is no
    first dicom file`, status 1) written to f with a new line (`Writing FirstDicomFile <d> to <f>`;
    `ERROR: opening <f>`, status 1).
@@ -812,6 +817,11 @@ back.
 - FS-1051: `--split` names of 1,024 bytes or more: whole.
 - FS-1052: a step that gives no volume where the program goes on: `mri_convert: <step> gave no volume
   (FreeSurfer crashes here)` (standard error), status 1.
+- FS-1743: `--like` of a volume of several frames, with a transform or without: FreeSurfer writes the later frames outside its volume and crashes (status 139, nothing printed kept) **(observed)**. Default: every frame resampled.
+- FS-1744: `--downsample` by a factor that does not divide an extent: the last blocks reach past the volume's end, where FreeSurfer reads the voxels that lie there in memory. Those places are left out of the block's mean, both modes.
+- FS-1745: `--like` without a transform takes the input's place from its **file**: what the command line says of it (`-iis`, `-iid`, `-ic`, `-io`, `--left-right-reverse`, ...) is not seen. Default: it is used; `reproduce`: as FreeSurfer.
+- FS-2193: `--left-right-swap-label-table`: a second table that cannot be read crashes FreeSurfer at step 7 (status 139); a first one that cannot be read leaves the option as `--left-right-swap-label`, the second not looked at, status 0 **(observed)**.
+  Default (rule B): the reader's message, `mri_convert: could not read the label table <name>`, status 1; `reproduce`: as FreeSurfer.
 - FS-1053: the geometry printed after `--upsample`, `--conform` and `--downsample` has a `valid` line
   whose value FreeSurfer never sets (memory contents): the replica prints 0.
 

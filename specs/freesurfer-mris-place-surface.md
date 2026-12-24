@@ -128,8 +128,7 @@ In `reproduce`; in the default mode a difference only where a corrected defect s
 
 ## 7. What is left to do
 
-1. The options recon-all gives only with a T2 or FLAIR volume or never (options spec §4's lesions, §5's last paragraph, §10): their texts are the options spec's, not yet checked by a model. **The program is complete with all of them**; a clean room that has only recon-all's calls answers the others with a clear error and status 1, and is not called finished.
-2. `--mm-refine` (options spec §10.6).
+The options recon-all does not give in these calls (a T2 or FLAIR volume, `--mm-refine`, `--fit`, the point sets, lesions, `--first-peak-d1`, the edges' forces: options spec §4, §5 and §10): their texts are the options spec's, not yet checked by a model. **The program is complete only with all of them**; a clean room that has recon-all's calls alone answers the others with a clear error and status 1, and is not called finished.
 
 ## 8. The exact arithmetic of recon-all's three placements (MUST)
 

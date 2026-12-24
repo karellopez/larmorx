@@ -592,14 +592,16 @@ impl Several<'_> {
     }
 }
 
+/// The gradient at a transform, given with its inverse.
+type Gradient<'a> = dyn Fn((&Rows, &Rows), &mut [f32]) + 'a;
+
 /// L-BFGS in rounds over a transform's twelve numbers.
 struct Minimiser<'a> {
     tolerance: f64,
     rigid: bool,
     /// What is minimised, by the transform's inverse.
     cost: &'a dyn Fn(&Rows) -> f32,
-    /// The gradient at a transform, given with an inverse.
-    gradient: &'a dyn Fn((&Rows, &Rows), &mut [f32]),
+    gradient: &'a Gradient<'a>,
 }
 
 impl Minimiser<'_> {

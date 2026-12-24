@@ -312,7 +312,7 @@ fn labels_of(file: &Path) -> Vec<i32> {
 
 /// One run in `dir`: the status and the hashes of the labels, the label intensities and the output.
 fn once(dir: &Path, args: &str, threads: usize) -> (i32, String) {
-    for n in ["o.mgh", "o.label_intensities.txt"] {
+    for n in ["o.mgh", "o.label_intensities.txt", "l.mgh"] {
         let _ = std::fs::remove_file(dir.join(n));
     }
     let argv: Vec<Vec<u8>> = std::iter::once("mri_ca_label")
@@ -344,7 +344,11 @@ fn once(dir: &Path, args: &str, threads: usize) -> (i32, String) {
         .into_iter()
         .map(|l| l as u8)
         .collect();
-    let hash = [&labels, &intensities, kept.as_bytes()].map(sha).join(" ");
+    let mut hash = [&labels, &intensities, kept.as_bytes()].map(sha).join(" ");
+    // the image of -write_likelihood
+    if let Ok(b) = std::fs::read(dir.join("l.mgh")) {
+        hash = format!("{hash} {}", sha(&b[..284 + 4 * VOXELS]));
+    }
     (status, hash)
 }
 
@@ -362,6 +366,14 @@ fn the_program_golden_and_threads() {
             "b75b597cc1a7b80ab655cab914c3afb8 e3b0c44298fc1c149afbf4c8996fb924 c55057e13020fc6e111378ed47ff51ef",
         ),
         (
+            "-h -fwm h.mgh -expand -write_likelihood l.mgh h.mgh h.m3d a.gca o.mgh",
+            "c4fac5726623963e2486581191357851 e3b0c44298fc1c149afbf4c8996fb924 2f570df542c4d4fc24ff5692b89a7988 90acb10522559906d4f10dbd74f83f81",
+        ),
+        (
+            "-example h.mgh h.mgh -heq h.mgh -a 1 -relabel_unlikely 5 .2 h.mgh h.m3d a.gca o.mgh",
+            "720f0130366ad6e22892f3d9db53ed79 e3b0c44298fc1c149afbf4c8996fb924 706ce4d918930c54b06e2bf713510bc2",
+        ),
+        (
             "-nogibbs -nohippo -a 1 -nowmsa -lh h.mgh none a.gca o.mgh",
             "e5fb403f703f5fa6bac9bd2fb10cd25c e3b0c44298fc1c149afbf4c8996fb924 26d1c6143b883c1506bbdb1d89015bae",
         ),
@@ -373,7 +385,7 @@ fn the_program_golden_and_threads() {
         if *want != first.1 {
             wrong.push(format!("{args}: {}", first.1));
         }
-        for threads in [&[2, 8][..], &[3], &[]][k] {
+        for threads in [&[2, 8][..], &[3], &[3], &[], &[]][k] {
             assert_eq!(
                 once(&d.0, args, *threads),
                 first,

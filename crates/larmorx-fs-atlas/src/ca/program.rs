@@ -493,10 +493,10 @@ fn label(
     }
     named(p, "reading input volume from ", &inputs[0]);
     let mut input = volume(p, &inputs[0], place, "could not read input MR volume from ")?;
-    if s.conform {
-        if let Some(m) = p.mri_conform(&input)? {
-            input = m;
-        }
+    if s.conform
+        && let Some(m) = p.mri_conform(&input)?
+    {
+        input = m;
     }
     marks.mark("the input read");
     if let Some(name) = &s.likeliest {
@@ -857,11 +857,10 @@ fn label_with(
         among_neighbours(
             p,
             s,
-            &field,
+            (&field, fixed),
             &mut labels,
             &mut orders,
             &of.output,
-            fixed,
             &mut marks,
         )?;
         if let Some(half) = half.filter(|_| s.previous.is_none()) {
@@ -970,15 +969,14 @@ fn label_with(
     Ok(0)
 }
 
-/// The passes of §4.10 with their lines and snapshots.
+/// The passes of §4.10 with their lines and snapshots; `fixed`: the voxels that keep their labels.
 fn among_neighbours(
     p: &mut Process,
     s: &Settings,
-    field: &Field<'_>,
+    (field, fixed): (&Field<'_>, Option<Vec<bool>>),
     labels: &mut Vec<u16>,
     orders: &mut Orders,
     output: &Output<'_>,
-    fixed: Option<Vec<bool>>,
     marks: &mut Marks,
 ) -> Result<(), End> {
     if s.previous.is_none() {

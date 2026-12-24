@@ -4183,7 +4183,13 @@ def _(ctx: Context) -> dict[str, Any]:
     out = {
         "sphere": done.sphere.points,
         "numbers": np.array(
-            [done.agreement_rotated, *done.agreement, done.area_95, done.shape_mean]
+            [
+                done.agreement_rotated,
+                *done.agreement,
+                done.ambiguity,
+                done.area_95,
+                done.shape_mean,
+            ]
         ),
         "turned": np.array([done.turned_over_found, done.laid_out_anew, done.turned_over_left]),
     }

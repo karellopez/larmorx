@@ -9,6 +9,9 @@
 //!
 //! Nothing is missed: [`VERGE`] and [`is_tiny`] say why.
 
+// (the lanes' loops go by the lanes' numbers: that is what the compiler makes one operation of)
+#![allow(clippy::needless_range_loop)]
+
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
 use larmorx_core::wide::{self, Kernel};
@@ -402,7 +405,8 @@ impl Kernel for NotApart<'_> {
                 for l in 0..LANES {
                     let room = VERGE * long.0[l];
                     // (a direction that is none separates nothing)
-                    open[l] &= !(low[1][l] - high[0][l] > room) & !(low[0][l] - high[1][l] > room);
+                    let apart = (low[1][l] - high[0][l] > room) | (low[0][l] - high[1][l] > room);
+                    open[l] &= !apart;
                 }
             }
             for (l, p) in pairs.iter().enumerate() {

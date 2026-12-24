@@ -291,10 +291,9 @@ impl<'a, T: Voxel> Profile<'a, T> {
     #[inline(always)]
     pub fn value(&mut self, t: f64) -> Option<About> {
         let (i, bound) = self.place(t)?;
-        if i < self.value.low || i > self.value.high {
-            if !self.value.need(self.volume, &self.ray, i, i) {
-                return None;
-            }
+        let known = (self.value.low..=self.value.high).contains(&i);
+        if !known && !self.value.need(self.volume, &self.ray, i, i) {
+            return None;
         }
         Some((f64::from(self.value.at(i)), bound))
     }

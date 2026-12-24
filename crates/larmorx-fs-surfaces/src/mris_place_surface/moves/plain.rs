@@ -2,6 +2,9 @@
 //! The step as the specification words it (`specs/freesurfer-mris-place-surface.md` §8.6), with a table of the faces that is taken apart and
 //! put together vertex by vertex: what [`super::step`] is tested beside.
 
+// (the lanes' loops go by the lanes' numbers: that is what the compiler makes one operation of)
+#![allow(clippy::needless_range_loop)]
+
 use larmorx_fs_surf::crossing::{
     Triangle, Voxel, corners, share_a_corner, triangles_meet, voxels_of,
 };

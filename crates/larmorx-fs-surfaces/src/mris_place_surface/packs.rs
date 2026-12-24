@@ -4,6 +4,9 @@
 //! The `k`-th neighbour of each of the sixteen stands in row `k`; a vertex with fewer has itself in the rows left, whose offset is 0, and a
 //! number per vertex says how many rows are its own. The lists of places are read straight through, so the processor fetches ahead.
 
+// (the lanes' loops go by the lanes' numbers: that is what the compiler makes one operation of)
+#![allow(clippy::needless_range_loop)]
+
 use larmorx_fs_surf::lanes::{LANES, Many, Number, Triple};
 use larmorx_fs_surf::shape::{Four, Shape};
 

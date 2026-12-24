@@ -30,6 +30,40 @@ pub(crate) struct Prepared<T> {
     pub second: Option<Grid<T>>,
 }
 
+/// The same, by what the voxels are held in: bytes, as recon-all's are, or numbers.
+pub(crate) enum Volumes {
+    Bytes(Prepared<u8>),
+    Numbers(Prepared<f32>),
+}
+
+impl Volumes {
+    /// The movement's volume, and the targets' own if there is one.
+    pub fn new(p: &mut Process, movement: &Mri, targets: Option<&Mri>) -> Result<Volumes, Stop> {
+        fn both<T: Voxel>(
+            p: &mut Process,
+            movement: &Mri,
+            targets: Option<&Mri>,
+        ) -> Result<Prepared<T>, Stop> {
+            let second = Grid::new(p, movement, T::of)?;
+            Ok(match targets {
+                None => Prepared {
+                    first: second,
+                    second: None,
+                },
+                Some(t) => Prepared {
+                    first: Grid::new(p, t, T::of)?,
+                    second: Some(second),
+                },
+            })
+        }
+        Ok(if movement.kind == types::UCHAR {
+            Volumes::Bytes(both(p, movement, targets)?)
+        } else {
+            Volumes::Numbers(both(p, movement, targets)?)
+        })
+    }
+}
+
 /// The lines about it, and its volumes.
 pub(crate) fn prepare(
     p: &mut Process,
@@ -37,7 +71,7 @@ pub(crate) fn prepare(
     wm: &mut Mri,
     kind: Kind,
     stats: &Stats,
-) -> Result<Prepared<u8>, Stop> {
+) -> Result<Volumes, Stop> {
     let size = [brain.geom.width, brain.geom.height, brain.geom.depth].map(|e| e.max(0) as usize);
     let same = size == [wm.geom.width, wm.geom.height, wm.geom.depth].map(|e| e.max(0) as usize);
     let n = size.iter().product::<usize>();
@@ -46,18 +80,8 @@ pub(crate) fn prepare(
     };
     if !same || n == 0 || !bytes(brain) || !bytes(wm) || p.env.is_set("FS_MRIMASK_ALLOW_DIFF_GEOM")
     {
-        let targets = by_steps(p, brain, wm, kind, stats)?;
-        let movement = Grid::new(p, brain, u8::of)?;
-        return Ok(match targets {
-            None => Prepared {
-                first: movement,
-                second: None,
-            },
-            Some(t) => Prepared {
-                first: Grid::new(p, &t, u8::of)?,
-                second: Some(movement),
-            },
-        });
+        let targets = by_steps(p, brain, wm, kind, stats, None)?;
+        return Volumes::new(p, brain, targets.as_ref());
     }
     let (Some(voxels), Some(white)) = (brain.voxels.take(), wm.voxels.take()) else {
         return Err(Stop::Exit(1));
@@ -93,7 +117,7 @@ pub(crate) fn prepare(
             g.voxels[i as usize] = to;
         }
     };
-    Ok(match kind {
+    Ok(Volumes::Bytes(match kind {
         Kind::White => {
             p.put_out(b"Masking bright non-wm for white surface\n");
             told(p, 2);
@@ -117,7 +141,7 @@ pub(crate) fn prepare(
                 second: Some(image),
             }
         }
-    })
+    }))
 }
 
 fn tell_gray(p: &mut Process, stats: &Stats) {
@@ -125,13 +149,15 @@ fn tell_gray(p: &mut Process, stats: &Stats) {
     p.put_out(format!("Masking bright non-wm for pial surface mid_gray = {gray}\n").as_bytes());
 }
 
-/// The same step by step on the volumes as they are: the movement's is `brain`, the pial surface's targets have their own.
+/// The same step by step on the volumes as they are: the movement's is `brain`, the pial surface's targets have their own; `out`: where
+/// the volume is written before the two are parted.
 pub(crate) fn by_steps(
     p: &mut Process,
     brain: &mut Mri,
     wm: &mut Mri,
     kind: Kind,
     stats: &Stats,
+    out: Option<&[u8]>,
 ) -> Result<Option<Mri>, Stop> {
     p.mri_clip_bright_wm(brain, wm)?;
     let mut bright = p.mri_find_bright_non_wm(brain, wm)?;
@@ -140,15 +166,22 @@ pub(crate) fn by_steps(
             p.put_out(b"Masking bright non-wm for white surface\n");
             p.mri_mask(brain, &mut bright, Dst::Src, BRIGHT, 0.0)?;
             p.mri_mask(brain, &mut bright, Dst::Src, BORDER, 0.0)?;
+            if let Some(name) = out {
+                p.mri_write(brain, name, 0)?;
+            }
             Ok(None)
         }
         Kind::Pial => {
             tell_gray(p, stats);
             let gray = stats.middle_gray as f32;
             p.mri_mask(brain, &mut bright, Dst::Src, BORDER, gray)?;
+            let mut whole = brain.clone();
             let mut targets = brain.clone();
             p.mri_mask(&mut targets, &mut bright, Dst::Src, BRIGHT, 255.0)?;
             p.mri_mask(brain, &mut bright, Dst::Src, BRIGHT, 0.0)?;
+            if let Some(name) = out {
+                p.mri_write(&mut whole, name, 0)?;
+            }
             Ok(Some(targets))
         }
     }
@@ -323,9 +356,12 @@ mod tests {
             }
             for kind in [Kind::White, Kind::Pial] {
                 let (mut a, mut b) = (brain.clone(), wm.clone());
-                let targets = by_steps(&mut p, &mut a, &mut b, kind, &stats).unwrap();
+                let targets = by_steps(&mut p, &mut a, &mut b, kind, &stats, None).unwrap();
                 let (mut c, mut d) = (brain.clone(), wm.clone());
-                let got = prepare(&mut p, &mut c, &mut d, kind, &stats).unwrap();
+                let Volumes::Bytes(got) = prepare(&mut p, &mut c, &mut d, kind, &stats).unwrap()
+                else {
+                    panic!("bytes");
+                };
                 let moved = got.second.as_ref().unwrap_or(&got.first);
                 assert_eq!(a.voxels.as_ref().unwrap(), &moved.voxels, "{case} {kind:?}");
                 if let Some(t) = targets {

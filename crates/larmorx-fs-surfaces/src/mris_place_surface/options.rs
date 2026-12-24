@@ -231,7 +231,7 @@ pub(crate) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> 
             _ => {
                 p.put_err(b"ERROR: ");
                 p.put_err(arg);
-                p.put_err(b" flag needs 1 argument(s)\n");
+                p.put_err(b" flag needs 1 argument\n");
                 Err(REFUSED)
             }
         };

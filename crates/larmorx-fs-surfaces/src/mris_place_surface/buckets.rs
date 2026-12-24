@@ -43,7 +43,7 @@ impl Kernel for Cubes<'_> {
             let mut c = [0i32; 4];
             for k in 0..4 {
                 let x = p[k] / self.width + 1000.0;
-                far |= !((x >= 0.0) & (x < TOP));
+                far |= !(0.0..TOP).contains(&x);
                 let sum = x + TWO_23;
                 let above = i32::from(sum - TWO_23 > x);
                 c[k] = sum.to_bits() as i32 - TWO_23.to_bits() as i32 - above;
@@ -118,7 +118,21 @@ impl Buckets {
     /// The vertices in the cube of a point.
     #[inline(always)]
     pub fn around(&self, p: &Four) -> impl Iterator<Item = u32> + '_ {
-        let c = cube(p, self.width);
+        self.cube(cube(p, self.width))
+    }
+
+    /// The vertices in the cube of a point and in those up to `by` cubes away on each axis.
+    pub fn about(&self, p: &Four, by: i32) -> impl Iterator<Item = u32> + '_ {
+        let [x, y, z] = cube(p, self.width);
+        let side = move || -by..=by;
+        side()
+            .flat_map(move |i| side().map(move |j| (i, j)))
+            .flat_map(move |(i, j)| side().map(move |k| [x + i, y + j, z + k]))
+            .flat_map(|c| self.cube(c))
+    }
+
+    #[inline(always)]
+    fn cube(&self, c: [i32; 3]) -> impl Iterator<Item = u32> + '_ {
         let [i, j] = [0, 1].map(|k| usize::try_from(i64::from(c[k]) - i64::from(self.low[k])));
         let column = match (i, j) {
             (Ok(i), Ok(j)) if i < self.size[0] && j < self.size[1] => {
@@ -161,6 +175,17 @@ mod tests {
                 let want = (0..at.len() as u32)
                     .filter(|&w| w % 7 != 0 && cube(&at[w as usize], width) == cube(p, width));
                 assert!(near.around(p).eq(want));
+                let c = cube(p, width);
+                let mut want: Vec<u32> = (0..at.len() as u32)
+                    .filter(|&w| {
+                        let q = cube(&at[w as usize], width);
+                        w % 7 != 0 && (0..3).all(|k| (q[k] - c[k]).abs() <= 1)
+                    })
+                    .collect();
+                let mut got: Vec<u32> = near.about(p, 1).collect();
+                want.sort_unstable();
+                got.sort_unstable();
+                assert_eq!(got, want);
             }
             assert_eq!(near.around(&[1e9, 0.0, 0.0, 0.0]).count(), 0);
         }

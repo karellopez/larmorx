@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What moves a vertex (`specs/freesurfer-mris-place-surface.md` §8.5) and how far the surface is from where it shall be (§8.7).
 
+// (the lanes' loops go by the lanes' numbers: that is what the compiler makes one operation of)
+#![allow(clippy::needless_range_loop)]
+
 use larmorx_core::wide::{self, Kernel};
 use larmorx_fs_core::maths::Returned;
 use larmorx_fs_core::maths::matrix::{MATRIX_REAL, Matrix};
@@ -223,7 +226,7 @@ impl<T: Voxel> Kernel for ToImage<'_, T> {
         for (i, to) in self.to.iter_mut().enumerate() {
             let v = self.first + i;
             let t = &self.of.targets[v];
-            if self.s.is_ripped(v) || !(t.value >= 0.0) {
+            if self.s.is_ripped(v) || t.value < 0.0 {
                 continue;
             }
             let Some(feel) = self.feels.iter().find(|f| f.sigma == t.sigma) else {

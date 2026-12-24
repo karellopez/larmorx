@@ -88,8 +88,8 @@ fn mean_curvature(p: &mut Process, s: &Shape) -> Result<Vec<f32>, Stop> {
         *spoke |= !own.take_notices().is_empty();
     });
     for (k, _) in spoke.iter().enumerate().filter(|(_, s)| **s) {
-        for v in k * 1024..((k + 1) * 1024).min(s.vertices()) {
-            map[v] = bent(p, s, v)?;
+        for (v, to) in map.iter_mut().enumerate().skip(k * 1024).take(1024) {
+            *to = bent(p, s, v)?;
         }
     }
     Ok(map)
@@ -249,6 +249,11 @@ struct Nearest<'a> {
     near: Buckets,
 }
 
+/// Whether a product of two directions says that they point against each other (one that is no number does not).
+fn is_against(d: f32) -> bool {
+    d < 0.0
+}
+
 /// The cubes' width, mm.
 const CUBE: f32 = 2.0;
 
@@ -324,24 +329,16 @@ impl<'a> Nearest<'a> {
         // all that are nearer, in no order
         let mut nearer: Vec<(f32, u32)> = Vec::new();
         let cubes = (own / CUBE).ceil() as i32;
-        let step = |c: f32, k: i32| c + k as f32 * CUBE;
-        for i in -cubes..=cubes {
-            for j in -cubes..=cubes {
-                for k in -cubes..=cubes {
-                    let q = [step(p[0], i), step(p[1], j), step(p[2], k), 0.0];
-                    for w in self.near.around(&q) {
-                        let d = offset(w as usize);
-                        let far = ((d[0] * d[0] + d[1] * d[1]) + d[2] * d[2]).sqrt();
-                        let m = self.s.normal[w as usize];
-                        if far < own
-                            && !(dot(d, &n) < 0.0)
-                            && !(dot([m[0], m[1], m[2]], &n) < 0.0)
-                            && w as usize != v
-                        {
-                            nearer.push((far, w));
-                        }
-                    }
-                }
+        for w in self.near.about(p, cubes) {
+            let d = offset(w as usize);
+            let far = ((d[0] * d[0] + d[1] * d[1]) + d[2] * d[2]).sqrt();
+            let m = self.s.normal[w as usize];
+            if far < own
+                && !is_against(dot(d, &n))
+                && !is_against(dot([m[0], m[1], m[2]], &n))
+                && w as usize != v
+            {
+                nearer.push((far, w));
             }
         }
         // the nearest that can be reached; of several as near the one FreeSurfer meets first

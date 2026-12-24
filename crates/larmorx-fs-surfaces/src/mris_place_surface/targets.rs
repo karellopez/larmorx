@@ -115,7 +115,7 @@ pub(crate) fn find<T: Voxel>(
     );
     p.put_out(
         format!(
-            "  sigma = {sigma};\n  max_thickness = {};\n  step_size={};\n  STEP_SIZE=0.1;\n  which = {which}\n  thresh = 0.5\n  flags = 0\n  CBVfindFirstPeakD1=0\n  CBVfindFirstPeakD2=0\n  nvertices={}\n  Gdiag_no={}\n  VMPeak = {peak}\n  vno start=0, stop={}\nReplacing 255s with 0s\n",
+            "  sigma = {sigma};\n  max_thickness = {};\n  step_size={};\n  STEP_SIZE=0.1;\n  which = {which}\n  thresh = 0.5\n  flags = 0\n  CBVfindFirstPeakD1=0\n  CBVfindFirstPeakD2=0\n  nvertices={}\n  Gdiag_no={}\n  VMPeak = {peak}\n  vno start=0, stop={}\n",
             text("%g", rules.farthest),
             text("%g", (image.voxel / 2.0).into()),
             s.vertices(),
@@ -124,6 +124,9 @@ pub(crate) fn find<T: Voxel>(
         )
         .as_bytes(),
     );
+    if T::BYTES {
+        p.put_out(b"Replacing 255s with 0s\n");
+    }
     // the smoothings tried for the way in, the scale's own first
     let mut wider = Vec::new();
     let mut now = rules.sigma;
@@ -551,11 +554,10 @@ fn one<T: Voxel>(
     // FreeSurfer goes outwards and keeps the last thing taken: the first peak whatever it found before, then every steeper one. So it ends
     // with the first of the steepest peaks, and without a peak with the first of the steepest places.
     let mut best: Option<(Ask, f32)> = None;
-    for k in 0..count {
+    for (k, &here) in places.iter().enumerate() {
         if !wants(k, glance::PAST | glance::NO_BORDER | glance::NO_PEAK) {
             continue;
         }
-        let here = places[k];
         let own = Ask::Steep(here);
         if best.is_some_and(|b| !ask.less(b.0, own))
             || !inside(&mut ask, k)

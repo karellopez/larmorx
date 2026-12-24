@@ -2,6 +2,9 @@
 //! A volume as the placement reads it: one frame of voxels, sampled between them, and the way from a surface's millimetres to
 //! its voxels (`specs/freesurfer-mris-place-surface.md` §8, `specs/freesurfer-volume.md` §15, §18, §28).
 
+// (the lanes' loops go by the lanes' numbers: that is what the compiler makes one operation of)
+#![allow(clippy::needless_range_loop)]
+
 use larmorx_core::math;
 use larmorx_fs_core::maths::matrix::Matrix;
 use larmorx_fs_core::mri::{Mri, VolGeom, types};
@@ -12,6 +15,8 @@ const EPSILON: f64 = f32::EPSILON as f64;
 
 /// A voxel's number.
 pub(crate) trait Voxel: Copy + Send + Sync + PartialEq {
+    /// Whether the volume is one of bytes.
+    const BYTES: bool;
     fn number(self) -> f64;
     /// The nearest number a voxel can hold.
     fn of(v: f32) -> Self;
@@ -24,6 +29,7 @@ pub(crate) trait Voxel: Copy + Send + Sync + PartialEq {
 pub(crate) type Eight = [f64; 8];
 
 impl Voxel for u8 {
+    const BYTES: bool = true;
     #[inline(always)]
     fn number(self) -> f64 {
         f64::from(self)
@@ -69,6 +75,7 @@ impl Voxel for u8 {
 }
 
 impl Voxel for f32 {
+    const BYTES: bool = false;
     #[inline(always)]
     fn number(self) -> f64 {
         f64::from(self)

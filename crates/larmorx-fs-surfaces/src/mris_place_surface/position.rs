@@ -203,12 +203,18 @@ pub(crate) fn position<T: Voxel>(
             }
         };
         let (sse, rms) = numbers(&now);
+        // (no share of an error that is none, or no number: observed on a surface whose vertices all stay)
+        let gain = if last.rms > 0.0 {
+            let share = 100.0 * (last.rms - now.rms) / last.rms;
+            format!(" ({}%)", text("%2.3f", share))
+        } else {
+            String::new()
+        };
         p.put_out(
             format!(
-                "{:03}: dt: {}, sse={sse}, rms={rms} ({}%)\n",
+                "{:03}: dt: {}, sse={sse}, rms={rms}{gain}\n",
                 *count,
-                text("%2.4f", used),
-                text("%2.3f", 100.0 * (last.rms - now.rms) / last.rms)
+                text("%2.4f", used)
             )
             .as_bytes(),
         );

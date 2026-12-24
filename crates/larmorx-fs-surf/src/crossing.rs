@@ -256,8 +256,9 @@ pub const TINY: f64 = 2e-2;
 #[inline(always)]
 pub fn is_tiny(t: &Triangle) -> bool {
     let n = cross(less(t[1], t[0]), less(t[2], t[0]));
+    let square = dot(n, n);
     // (a number that is none counts as tiny)
-    !(dot(n, n) >= TINY * TINY)
+    square < TINY * TINY || square.is_nan()
 }
 
 /// The box around a triangle.

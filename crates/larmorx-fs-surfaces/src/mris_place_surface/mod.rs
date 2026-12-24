@@ -9,13 +9,15 @@
 
 use std::time::Instant;
 
+use larmorx_core::defects::FS_1866;
 use larmorx_fs_core::labels::Label;
+use larmorx_fs_core::mri::types;
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::patches::Patches;
 use larmorx_fs_surf::shape::{Four, Shape, columns, fours};
 use larmorx_fs_surf::threads::team;
-use larmorx_fs_surf::{Columns, positions, read, values, write};
+use larmorx_fs_surf::{Columns, positions, read, write};
 
 mod annotation;
 mod buckets;
@@ -37,7 +39,7 @@ use annotation::Annotation;
 use grid::{Grid, Voxel, Way};
 use options::{Kind, Map, Options, parse};
 use position::Scale;
-use prepare::Prepared;
+use prepare::{Prepared, Volumes};
 use pull::{Field, Other, Terms};
 use stats::Stats;
 use still::{Midline, Segmentation};
@@ -48,8 +50,7 @@ const HELP: &[u8] = include_bytes!("help.txt");
 
 /// The voxels frozen by hand.
 const FROZEN: i32 = 247;
-/// The scales: how often the targets and the movement are repeated, and the first smoothing, mm.
-const SCALES: usize = 4;
+/// The first scale's smoothing, mm.
 const FIRST_SIGMA: f64 = 2.0;
 
 fn text(format: &str, v: f64) -> String {
@@ -231,32 +232,18 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         say(p, &[b"Reading in wm volume ", name]);
         wm = Some(needed(p.mri_read_whole(name)?)?);
     }
+    // (without a volume of the white matter nothing is prepared, and nothing written: observed)
     let volumes = match (&mut wm, &o.volume_out) {
         (Some(wm), None) => prepare::prepare(p, &mut brain, wm, kind, &stats)?,
-        (wm, out) => {
-            // (the volume is wanted as FreeSurfer writes it)
-            let targets = match wm {
-                Some(wm) => prepare::by_steps(p, &mut brain, wm, kind, &stats)?,
-                None => None,
-            };
-            if let Some(name) = out {
-                p.mri_write(&mut brain, name, 0)?;
-                if o.volume_only {
-                    return Ok(0);
-                }
+        (Some(wm), Some(out)) => {
+            let targets = prepare::by_steps(p, &mut brain, wm, kind, &stats, Some(out))?;
+            if o.volume_only {
+                p.put_out(b"output volume only requested so exiting now\n");
+                return Ok(0);
             }
-            let movement = Grid::new(p, &brain, u8::of)?;
-            match targets {
-                None => Prepared {
-                    first: movement,
-                    second: None,
-                },
-                Some(t) => Prepared {
-                    first: Grid::new(p, &t, u8::of)?,
-                    second: Some(movement),
-                },
-            }
+            Volumes::new(p, &brain, targets.as_ref())?
         }
+        (None, _) => Volumes::new(p, &brain, None)?,
     };
     drop((brain, wm));
 
@@ -281,14 +268,16 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         voxel,
         smallest: smallest.into(),
     };
-    p.put_out(b"Ripping frozen voxels\n");
+    if o.still {
+        p.put_out(b"Ripping frozen voxels\n");
+    }
     if let Some(name) = o.movable.as_ref().filter(|_| o.still) {
         say(p, &[b"Ripping vertices not in label ", name]);
         let label = needed(p.label_read(None, name)?)?;
         let inside = within(&label, s.vertices());
         let mut n = 0;
-        for v in 0..s.vertices() {
-            if !inside[v] && !s.is_ripped(v) {
+        for (v, inside) in inside.iter().enumerate() {
+            if !inside && !s.is_ripped(v) {
                 s.rip(v);
                 n += 1;
             }
@@ -302,9 +291,12 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
             .as_bytes(),
         );
     }
+    if o.still && run.segmentation.is_none() && (midline || o.basal_ganglia || o.frozen) {
+        return Err(refuse(p, "need seg for ripping"));
+    }
     let held;
     let mut held_regions = None;
-    if let Some(name) = &o.still_surface {
+    if let Some(name) = o.still_surface.as_ref().filter(|_| o.still) {
         say(p, &[b"Reading in ripping surface ", name]);
         let surface = needed(read::mris_read(p, name, true)?)?;
         let mut shape = Shape::measured(p, &surface, threads)?;
@@ -320,19 +312,19 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
             held_regions = Some(needed(Annotation::read(p, name, s.vertices()))?);
         }
     } else {
-        p.put_out(b"INFO: rip surface needed but not specified, so using input surface\n");
+        if o.still {
+            p.put_out(b"INFO: rip surface needed but not specified, so using input surface\n");
+        }
         held = None;
     }
-    run.hold(
-        p,
-        &mut s,
-        held,
-        held_regions.as_ref().or(regions.as_ref()),
-        &volumes.first,
-    )?;
+    let regions = held_regions.as_ref().or(regions.as_ref());
+    match &volumes {
+        Volumes::Bytes(v) => run.hold(p, &mut s, held, regions, &v.first)?,
+        Volumes::Numbers(v) => run.hold(p, &mut s, held, regions, &v.first)?,
+    }
 
     // T:still
-    let terms = run.terms();
+    let terms = run.terms(p);
     p.put_out(
         format!(
             "opt weights int={} loc=0 rep={} nspr={} curv={}\n",
@@ -344,7 +336,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         .as_bytes(),
     );
     // (half the count, rounded: observed on an odd one)
-    let middle = (s.vertices() + 1) / 2;
+    let middle = s.vertices().div_ceil(2);
     let of = |at: Option<&[Four]>| {
         let q = at.map_or([0.0; 4], |a| a[middle]);
         let [x, y, z] = [q[0], q[1], q[2]].map(|c| text("%g", c.into()));
@@ -361,13 +353,16 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         )
         .as_bytes(),
     );
-    team(threads, || run.place(p, &mut s, &volumes, &terms))?;
+    team(threads, || match &volumes {
+        Volumes::Bytes(v) => run.place(p, &mut s, v, &terms),
+        Volumes::Numbers(v) => run.place(p, &mut s, v, &terms),
+    })?;
 
     if let Some(label) = &o.pinned {
         p.put_out(b"Pinning medial wall to white surface\n");
         let inside = within(label, s.vertices());
-        for v in 0..s.vertices() {
-            if !inside[v] {
+        for (v, inside) in inside.iter().enumerate() {
+            if !inside {
                 s.at[v] = run.white[v];
             }
         }
@@ -397,11 +392,11 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     };
     if let Some(name) = &o.still_out {
         say(p, &[b"Writing ripflagout to ", name]);
-        values::write_values(p, &surface, &flags(&|v| s.is_ripped(v)), name)?;
+        write_flags(p, &flags(&|v| s.is_ripped(v)), name)?;
     }
     if let Some(name) = &o.peaks_out {
         say(p, &[b"Writing LocalMaxFoundFlag to ", name]);
-        values::write_values(p, &surface, &flags(&|v| run.targets[v].peak), name)?;
+        write_flags(p, &flags(&|v| run.targets[v].peak), name)?;
     }
     if let Some(name) = &o.targets_out {
         say(p, &[b"writing surface targets to ", name]);
@@ -413,6 +408,14 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         format!("#VMPC# mris_place_surfaces VmPeak  {peak}\nmris_place_surface done\n").as_bytes(),
     );
     Ok(0)
+}
+
+/// A number per vertex as a volume of one row, by the volumes' own writer.
+fn write_flags(p: &mut Process, flags: &[f32], name: &[u8]) -> Result<(), Stop> {
+    let mut m = p.mri_alloc(flags.len() as i32, 1, 1, types::FLOAT, 1, true)?;
+    m.voxels = Some(flags.iter().flat_map(|f| f.to_le_bytes()).collect());
+    p.mri_write(&mut m, name, 0)?;
+    Ok(())
 }
 
 /// Which of `n` vertices a label holds.
@@ -452,16 +455,35 @@ struct Placement<'a> {
 }
 
 impl Placement<'_> {
-    fn terms(&self) -> Terms {
+    /// The weights: a surface's kind decides the repulsions that were not given (FS-1866: FreeSurfer's some of those that were).
+    fn terms(&self, p: &mut Process) -> Terms {
         let w = &self.o.weights;
         let white = self.kind == Kind::White;
+        let own = if white { (5.0, 0.0) } else { (0.0, 5.0) };
+        let mut given = (
+            w.repulsion.unwrap_or(own.0),
+            w.other_repulsion.unwrap_or(own.1),
+        );
+        let theirs = match self.kind {
+            Kind::White => own,
+            Kind::Pial if given.1 == 0.0 => (given.0, own.1),
+            Kind::Pial => given,
+        };
+        if theirs != given {
+            if p.mode().reproduce() {
+                p.note(&FS_1866, "FreeSurfer's own weights in place of those given");
+                given = theirs;
+            } else {
+                p.note(&FS_1866, "the weights given are used");
+            }
+        }
         Terms {
             intensity: w.intensity,
             curvature: w.curvature,
             tangential_spring: w.tangential_spring,
             normal_spring: w.normal_spring,
-            repulsion: w.repulsion.unwrap_or(if white { 5.0 } else { 0.0 }),
-            other_repulsion: w.other_repulsion.unwrap_or(if white { 0.0 } else { 5.0 }),
+            repulsion: given.0,
+            other_repulsion: given.1,
         }
     }
 
@@ -477,8 +499,11 @@ impl Placement<'_> {
         if !self.o.still {
             return Ok(());
         }
-        let Some(seg) = &self.segmentation else {
+        if !(self.search_midline || self.o.basal_ganglia || self.o.frozen) {
             return Ok(());
+        }
+        let Some(seg) = &self.segmentation else {
+            return Err(refuse(p, "need seg for ripping"));
         };
         let mut held = held;
         let keep = |s: &mut Shape, held: &mut Option<Shape>, found: Vec<usize>| {
@@ -534,9 +559,9 @@ impl Placement<'_> {
             Kind::Pial => 16,
         });
         p.put_out(format!("n_averages {averages}\n").as_bytes());
-        // (the slopes are taken of the volume with 0 for 255: the same one where there is none)
+        // (the slopes are taken of the volume with 0 for 255, when it is one of bytes: the same one where there is none)
         let first = &volumes.first;
-        let bright = |v: T| v.number() == 255.0;
+        let bright = |v: T| T::BYTES && v.number() == 255.0;
         let without = first.voxels.iter().any(|&v| bright(v)).then(|| Grid {
             size: first.size,
             voxels: (first.voxels.iter())
@@ -557,7 +582,13 @@ impl Placement<'_> {
         let mut skin = Patches::new(&s.mesh, &s.at, s.threads);
         let mut sigma = FIRST_SIGMA;
         let mut steps = 0;
-        for number in 0..SCALES {
+        // (the pial surface's targets are never without an average)
+        let least = match self.kind {
+            Kind::White => 0,
+            Kind::Pial => 2,
+        };
+        let mut number = 0;
+        while averages >= least {
             p.put_out(
                 format!(
                     "Iteration {number} =========================================\nn_averages={averages}, current_sigma={}\n",
@@ -634,6 +665,10 @@ impl Placement<'_> {
             )?;
             p.put_out(b"  done positioning surface\n");
             sigma /= 2.0;
+            number += 1;
+            if averages == 0 {
+                break;
+            }
             averages /= 2;
         }
         Ok(())

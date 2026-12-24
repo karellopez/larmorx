@@ -209,7 +209,8 @@ pub(crate) fn beside_basal_ganglia(
         b"rostralanteriorcingulate",
         b"insula",
     ]);
-    let found: Vec<usize> = free(s)
+    // (those that stay already are counted too: observed)
+    let found: Vec<usize> = (0..s.vertices())
         .filter(|&v| near.contains(&regions.of[v]))
         .filter(|&v| {
             let along = line(s, v);

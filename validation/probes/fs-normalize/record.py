@@ -94,6 +94,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--modes", default="reproduce,fix")
     ap.add_argument("--prog", type=Path, nargs="+", required=True)
     ap.add_argument("--memory", type=Path)
+    ap.add_argument("--replay-threads", type=int, default=1)
     ap.add_argument("--golden", required=True)
     ap.add_argument(
         "--speed",

@@ -359,6 +359,19 @@ def test_image_without_its_skull(tmp_path):
     np.testing.assert_array_equal(np.asarray(lx.load(made.mask).data) > 0, inside)
 
 
+def test_a_registration_that_went_astray(tmp_path):
+    head, _, _ = _head(seed=1)
+    moved, _, _ = _head(shift=(2, 0, 0), seed=2)
+    images = [_save(tmp_path / f"{i}.nii.gz", v, HEAD_AFFINE) for i, v in enumerate((head, moved))]
+    text = "#Insight Transform File V1.0\n#Transform 0\nTransform: AffineTransform_double_3_3\n"
+    text += "Parameters: 1 0 0 0 1 0 0 0 1 {} 0 0\nFixedParameters: 0 0 0\n"
+    # the second head lies 2 voxels to the right: 5 mm, -5 in ITK's coordinates
+    for shift, wrong in ((-ZOOM * 2, []), (ZOOM * 2, [1])):
+        path = tmp_path / "xfm.txt"
+        path.write_text(text.format(shift))
+        assert anatomy.astray(images, [path, path], FIX) == wrong
+
+
 def test_lesion_marked_with_255(tmp_path):
     """PIPE-91: 1 - 255 wraps to 2 in unsigned bytes, and the registration uses the lesion."""
     lesion = np.zeros((4, 4, 4), np.uint8)

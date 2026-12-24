@@ -29,6 +29,7 @@ Corrected by default (``upstream_defects="reproduce"`` gives fMRIPrep's result):
 from __future__ import annotations
 
 import os
+import warnings
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -59,6 +60,7 @@ __all__ = [
     "StandardVolumes",
     "Tissues",
     "anatomical_reference",
+    "astray",
     "fit_anatomy",
     "normalize",
     "segment_tissues",
@@ -170,9 +172,35 @@ def _average(
         path = out / f"to_reference{i}.txt"
         path.write_text(_itk_linear_text(inv(matrix)), encoding="utf-8", newline="\n")
         transforms.append(path)
+    for i in astray(corrected, transforms, settings):
+        warnings.warn(
+            f"{Path(images[i]).name}: mri_robust_template moved it away from the first image (they "
+            "agree better where the scanner put them): the T1w reference is an average of heads "
+            "that do not lie on each other. Give one of the images alone",
+            stacklevel=2,
+        )
     for f in (robust, *corrected):
         f.unlink()
     return average, tuple(transforms), tool
+
+
+def astray(images: Sequence[Path], transforms: Sequence[Path], settings: Settings) -> list[int]:
+    """The images that agree less with the first one after their registration to it than before:
+    by the correlation of the voxels where the first is above its mean. fMRIPrep does not look
+    (ds005454-sub-16: two versions of one MP2RAGE scan, r = 0.92 in place, turned by 29 degrees to
+    r = 0.06)."""
+    first = np.asarray(read(images[0]).data, dtype=np.float64)
+    head = first > first.mean()
+
+    def agreement(data: np.ndarray) -> float:
+        return float(np.corrcoef(np.asarray(data, dtype=np.float64)[head], first[head])[0, 1])
+
+    out = []
+    for i in range(1, len(images)):
+        moved = ants.apply_transforms(images[i], images[0], [transforms[i]], **settings.tool)
+        if agreement(moved.data) < agreement(read(images[i]).data):
+            out.append(i)
+    return out
 
 
 # ------------------------------------------------------------------------------------------------

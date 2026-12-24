@@ -3,7 +3,7 @@
 //! interpolate a series in time, on the command line (`ImageMath_Templates.hxx`, ANTs v2.6.5);
 //! the computations are in [`crate::image_math::perfusion`] and [`crate::image_math::timing`].
 
-use larmorx_core::defects;
+use larmorx_core::defects::{self, UpstreamDefects};
 
 use super::grids::collapsed;
 use super::{Context, OpError, Operation};
@@ -86,11 +86,24 @@ fn run_subtraction(ctx: &mut Context<'_>) -> Result<(), OpError> {
         );
     }
     let mode = ctx.notices.mode();
-    let (out, notices) = timing::interpolated_subtraction(&image, method, ctx.n_threads, mode)?;
+    let run = |mode| timing::interpolated_subtraction(&image, method, ctx.n_threads, mode);
+    let (out, notices) = run(mode)?;
     // Where it matters: label volumes that change in time.
     let volume: usize = image.size()[..3].iter().product();
     let labels: Vec<&[f32]> = image.data.chunks_exact(volume).skip(1).step_by(2).collect();
-    if labels.windows(2).any(|w| w[0] != w[1]) {
+    let varies = labels.windows(2).any(|w| w[0] != w[1]);
+    // (The interpolation's rounding can still tell the two places of a constant apart.)
+    let differs = |mode| -> Result<bool, OpError> {
+        let (other, _) = run(mode)?;
+        Ok(other.label.data != out.label.data)
+    };
+    if varies
+        || differs(if mode.fix() {
+            UpstreamDefects::Reproduce
+        } else {
+            UpstreamDefects::Fix
+        })?
+    {
         ctx.notices.add(
             &defects::ANTS_197,
             if mode.fix() {
@@ -268,17 +281,29 @@ fn run_flow(ctx: &mut Context<'_>, labelling: Labelling) -> Result<(), OpError> 
     let fix = mode.fix();
     let volume: usize = volume_size.iter().product();
     let slice: usize = volume_size[..2].iter().product();
-    let data = perfusion::blood_flow(
-        &image.data,
-        volume,
-        slice,
-        first,
-        m0.as_deref(),
-        labelling,
-        mode,
-        ctx.n_threads,
-    )?;
-    let computed = data.iter().any(|v| *v != 0.0 && !v.is_nan());
+    let run = |mode| {
+        perfusion::blood_flow(
+            &image.data,
+            volume,
+            slice,
+            first,
+            m0.as_deref(),
+            labelling,
+            mode,
+            ctx.n_threads,
+        )
+    };
+    let data = run(mode)?;
+    let other = run(if fix {
+        UpstreamDefects::Reproduce
+    } else {
+        UpstreamDefects::Fix
+    })?;
+    // Whether the models give different values somewhere (NaN has its own entry).
+    let computed = data
+        .iter()
+        .zip(&other)
+        .any(|(a, b)| a != b && !a.is_nan() && !b.is_nan());
     if computed && m0.as_ref().is_some_and(|m| m.iter().any(|&v| v != 0.0)) {
         ctx.notices.add(
             &defects::ANTS_200,

@@ -158,6 +158,9 @@ pub(crate) struct Drawn {
     far: f64,
 }
 
+/// How a vertex and its place are shown in a set of points: where, a value, a count.
+type Shown<'a> = &'a dyn Fn(&Drawn) -> ([f64; 3], f64, u32);
+
 /// The points of a placement.
 pub(crate) struct Points {
     wanted: Wanted,
@@ -315,10 +318,11 @@ impl Points {
                 !((angle < 90.0 && angle > most) || (angle > 90.0 && 180.0 - angle > most))
             });
         }
-        if let Some(least) = self.wanted.least_distance {
+        if let Some(least) = &self.wanted.least_distance {
             list.retain(|d| {
                 let (_, long) = way(&s.at[d.vertex as usize], &d.to);
-                !(long < least)
+                // (a way of no number stays)
+                long.partial_cmp(least) != Some(std::cmp::Ordering::Less)
             });
         }
         for d in &mut list {
@@ -379,7 +383,7 @@ impl Points {
             p.note(&FS_1871, how);
         }
         let mut good = true;
-        let set = |point: &dyn Fn(&Drawn) -> ([f64; 3], f64, u32)| PointSet {
+        let set = |point: Shown| PointSet {
             points: (self.last.iter().zip(1..))
                 .map(|(d, i)| {
                     let (at, value, count) = point(d);
@@ -523,8 +527,8 @@ fn add(list: &mut Vec<Drawn>, place: &mut [u32], v: u32, to: [f64; 3]) {
         }
         i => {
             let d = &mut list[i as usize];
-            for k in 0..3 {
-                d.to[k] += to[k];
+            for (sum, c) in d.to.iter_mut().zip(to) {
+                *sum += c;
             }
             d.count += 1;
         }

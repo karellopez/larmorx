@@ -406,9 +406,21 @@ fn cases() -> Vec<(&'static str, String, &'static str)> {
             format!("{PIAL} --mm-refine 2 T1 @brain.mgh T2 @t2.mgh"),
             "b1333eeaa3d81db8",
         ),
-        ("cover", format!("{PIAL} --cover-seg @aseg.mgh"), "97bb7a4cd64fde10"),
-        ("darkest", format!("{WHITE} --cbv-zero --n_averages 1"), "702cfc4fa662f138"),
-        ("shrink", format!("{WHITE} --shrink 0.4 --n_averages 1"), "9233c35531d4b57c"),
+        (
+            "cover",
+            format!("{PIAL} --cover-seg @aseg.mgh"),
+            "97bb7a4cd64fde10",
+        ),
+        (
+            "darkest",
+            format!("{WHITE} --cbv-zero --n_averages 1"),
+            "702cfc4fa662f138",
+        ),
+        (
+            "shrink",
+            format!("{WHITE} --shrink 0.4 --n_averages 1"),
+            "9233c35531d4b57c",
+        ),
         (
             "statistics",
             format!("{STATISTICS} --o @lh.out --i @brain.mgh --wm @wm.mgh --surf @lh.orig"),

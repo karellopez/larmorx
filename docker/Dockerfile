@@ -7,12 +7,14 @@
 #   --target larmorx      -> ghcr.io/karellopez/larmorx:<version>
 #       larmorx with its [prep] dependencies, without the replica packages: commercial use allowed.
 #   --target larmorx-all  -> ghcr.io/karellopez/larmorx:<version>-all
-#       also larmorx-gpl (the GNU GPL version 3) and larmorx-nc (the FSL Licence: NON-COMMERCIAL
-#       USE ONLY), with their source distributions in /opt/larmorx/source/. With larmorx-nc
-#       installed, implementation="auto" runs the FSL replicas: FSL's terms then cover the results
+#       also larmorx-gpl (the GNU GPL version 3), larmorx-nc (the FSL Licence: NON-COMMERCIAL
+#       USE ONLY) and larmorx-nc-tkregister2 (the FreeSurfer/CorTechs agreement: non-commercial
+#       research and education by not-for-profit entities only), with their source distributions in
+#       /opt/larmorx/source/. With
+#       larmorx-nc installed, implementation="auto" runs the FSL replicas: FSL's terms then cover the results
 #       of the default calls. That is why the two images are separate.
 #
-# The build context (container.py stages it): wheels/ (this architecture's wheels of the three
+# The build context (container.py stages it): wheels/ (this architecture's wheels of the four
 # packages), source/ (the companions' sdists), README.txt (docker/README.txt). Build arguments:
 # VERSION (PEP 440), REVISION (the commit), CREATED (the commit's time, RFC 3339).
 #
@@ -71,13 +73,15 @@ RUN --mount=type=bind,source=wheels,target=/wheels \
     set -eu; \
     nc=$(echo /wheels/larmorx_nc-"$VERSION"-*.whl); \
     gpl=$(echo /wheels/larmorx_gpl-"$VERSION"-*.whl); \
-    test -f "$nc" && test -f "$gpl"; \
-    python -m pip install --no-index --no-deps "$nc" "$gpl"; \
+    tkregister2=$(echo /wheels/larmorx_nc_tkregister2-"$VERSION"-*.whl); \
+    test -f "$nc" && test -f "$gpl" && test -f "$tkregister2"; \
+    python -m pip install --no-index --no-deps "$nc" "$gpl" "$tkregister2"; \
     python -m pip check; \
     python -m pip list --format=freeze > /opt/larmorx/pip-freeze.txt; \
     larmorx-nc --version; \
-    larmorx-gpl --version
+    larmorx-gpl --version; \
+    larmorx-nc-tkregister2 --version
 COPY source/ /opt/larmorx/source/
 LABEL org.opencontainers.image.title="larmorx-all" \
-      org.opencontainers.image.description="larmorx with larmorx-gpl (GNU GPL v3) and larmorx-nc (the FSL Licence: NON-COMMERCIAL USE ONLY; with it implementation=\"auto\" runs the FSL replicas)" \
-      org.opencontainers.image.licenses="Apache-2.0 AND GPL-3.0-only AND LicenseRef-FSL"
+      org.opencontainers.image.description="larmorx with larmorx-gpl (GNU GPL v3) and larmorx-nc (the FSL Licence: NON-COMMERCIAL USE ONLY; with it implementation=\"auto\" runs the FSL replicas) and larmorx-nc-tkregister2 (FreeSurfer's tkregister2_cmdl, the FreeSurfer/CorTechs agreement: non-commercial research and education by not-for-profit entities only)" \
+      org.opencontainers.image.licenses="Apache-2.0 AND GPL-3.0-only AND LicenseRef-FSL AND LicenseRef-FreeSurfer-CorTechs"

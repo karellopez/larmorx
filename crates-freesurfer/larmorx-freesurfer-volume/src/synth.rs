@@ -27,6 +27,7 @@ use larmorx_freesurfer_mri::voxel::{mri_get_vox_val, mri_set_vox_val};
 
 use crate::arith::mri_clone_by_space;
 use crate::combine::mri_dim_mismatch;
+use crate::frames::mri_const;
 use crate::rows::{self, Num};
 
 /// Every voxel of a new `float` volume `m` as `value(c, r, s, f)`.
@@ -47,6 +48,30 @@ pub fn fill_float(m: &mut Mri, value: impl Fn(i32, i32, i32, i32) -> f32) {
             }
         }
     }
+}
+
+/// `MRIconst(ncols, nrows, nslices, nframes, value, NULL)` ([`mri_const`]), the voxels written as a
+/// block (track F relay 6: 16 million of them one by one took two thirds of `mri_volsynth --pdf
+/// const`).
+pub fn constant(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    dims: [i32; 4],
+    value: f32,
+) -> Result<Mri, Fatal> {
+    if dims.iter().any(|&n| n <= 0) {
+        return Ok(mri_const(g, out, err, dims, value, None)?.unwrap_new());
+    }
+    let [w, h, d, nf] = dims;
+    let mut m = mri_alloc_sequence(g, out, err, w, h, d, MRI_FLOAT, nf)?;
+    // (a new volume's voxels are zeros)
+    if value.to_bits() != 0
+        && let Some(chunk) = m.chunk.as_mut()
+    {
+        chunk.as_chunks_mut::<4>().0.fill(value.to_le_bytes());
+    }
+    Ok(m)
 }
 
 /// `MRIdrand48(ncols, nrows, nslices, nframes, min, max, NULL)`: a new `float` volume of

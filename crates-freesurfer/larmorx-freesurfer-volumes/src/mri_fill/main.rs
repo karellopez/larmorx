@@ -31,6 +31,7 @@ use std::time::Instant;
 
 use larmorx_core::defects::{FS_1292, FS_1298, FS_1299, FS_1301};
 use larmorx_freesurfer_core::cstd::{atof, atoi, fmt_f, format_double};
+use larmorx_freesurfer_core::cstdout;
 use larmorx_freesurfer_core::diag::{DIAG_SHOW, DIAG_VERBOSE, DIAG_WRITE, diag_init};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::help_xml::output_help_xml;
@@ -83,7 +84,6 @@ use super::planes::{
     mri_replace_cc_with_wm, neighbors_on, note_backup_space, write_diag,
 };
 use super::topofix::{Counters, find_min_size, mri_topofix, verify_lr_split};
-use crate::mri_mask::main::Cout;
 
 /// The program's name as `argv[0]` gives it (recon-all runs it by name).
 pub const NAME: &str = "mri_fill";
@@ -225,7 +225,7 @@ impl Options {
 
 /// The streams and the environment of a run.
 pub struct Run<'a, 'b> {
-    pub out: &'a mut Cout,
+    pub out: &'a mut dyn Write,
     pub err: &'a mut dyn Write,
     pub env: &'b Environment,
     pub dir: Option<&'b std::path::Path>,
@@ -234,16 +234,18 @@ pub struct Run<'a, 'b> {
 /// `mri_fill`'s entry point: its original arguments (without the program's name), the settings,
 /// the two streams; the exit status. The notices of the run follow on standard error.
 pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    let mut g = Globals::new(settings.mode);
+    let mut g = Globals::of(settings);
     g.threads = larmorx_freesurfer_core::romp::run_threads(settings.threads);
     g.stderr.read_write = system::stderr_read_write();
-    let mut cout = Cout::new(&g);
+    let streams = cstdout::streams(&g, out);
     let mut o = Options::default();
     let status = {
         let mut terr = log::TrackedErr::new(&g, &mut *err);
+        let mut cerr = streams.err(&mut terr);
+        let mut cout = streams.out();
         let mut r = Run {
             out: &mut cout,
-            err: &mut terr,
+            err: &mut cerr,
             env: &settings.env,
             dir: settings.dir.as_deref(),
         };
@@ -253,16 +255,10 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
         }
     };
     let crashed = matches!(i32::from(status), SEGFAULT | ABORT) && g.notices.reproduce();
-    let keep = if crashed {
-        cout.kept_by_crash()
-    } else {
-        cout.buf.len()
-    };
     if !crashed {
         o.flush_logs();
     }
-    let _ = out.write_all(&cout.buf[..keep]);
-    let _ = out.flush();
+    streams.finish(crashed);
     g.notices.print(err);
     status
 }

@@ -7,7 +7,8 @@
 //! digest, `mask <stdout> <stderr>` the streams as the golden hash takes them (`unit-mask`: up to
 //! the last positioning), `run <dir> <k> <mode>`, `place <dir> <k> <mode>` and `unit <dir> <k> <mode>`
 //! run the port's case; `step-cases` lists the time step's cases and `step <mode> <threads> <slow|fast>
-//! <case>` runs one in the current folder.
+//! <case>` runs one in the current folder; `sees-all <mode> <threads> <arguments...>` runs the program there
+//! with FS-1879 corrected (to measure it).
 
 #[path = "../tests/mris_place_surface_golden/common.rs"]
 mod common;
@@ -15,7 +16,10 @@ mod common;
 use std::path::Path;
 
 use larmorx_core::defects::UpstreamDefects;
+use larmorx_freesurfer_core::run::{Environment, Settings};
+use larmorx_freesurfer_cortex::mris_place_surface::main::run_probed;
 use larmorx_freesurfer_deform::asynch::Stepper;
+use larmorx_freesurfer_deform::position::Trace;
 
 fn mode(s: &str) -> UpstreamDefects {
     match s {
@@ -90,6 +94,23 @@ fn main() {
             );
             print!("{text}");
             eprintln!("{counts:?}");
+        }
+        // sees-all <mode> <threads> <arguments...>
+        (Some("sees-all"), 5..) => {
+            let pairs: Vec<(String, String)> = std::env::vars().collect();
+            let settings = Settings {
+                threads: a[3].parse().expect("a thread count"),
+                mode: mode(&a[2]),
+                env: Environment::from_pairs(pairs),
+                dir: None,
+            };
+            let trace = Trace {
+                refine_sees_all: true,
+                ..Trace::default()
+            };
+            let (mut out, mut err) = (std::io::stdout(), std::io::stderr());
+            let status = run_probed(&a[4..], &settings, &mut out, &mut err, None, trace);
+            std::process::exit(i32::from(status));
         }
         _ => {
             eprintln!("usage: see the file");

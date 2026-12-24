@@ -931,7 +931,7 @@ pub fn sample_ashburner_triangle_energy(
     cy: f32,
     cz: f32,
 ) -> Result<f32, Fatal> {
-    let libm = Libm::quiet(g.mode());
+    let libm = g.libm_quiet();
     let (cx, cy, cz) = project_point_onto_sphere(cx, cy, cz, mris.radius as f32);
     let saved = {
         let v = mris.vertex(vno);

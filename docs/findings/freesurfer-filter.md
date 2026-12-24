@@ -605,3 +605,29 @@ NaN emulation, and on Windows x64).
   `cget`/`cset` would read or write: no notice is possible there), the "not control" volume through
   its frame reader; the fill's per-voxel test reads the source's value first and the control byte
   only for a voxel in range (the reads have no side effects, so their order cannot show).
+
+## 21. The smoothings' speed (track F, relays 5 and 6)
+
+- **`MRIgaussianSmoothNI`** multiplies every line of `n` voxels by an `n` x `n` matrix: 256 products a
+  voxel and axis on a 256^3 volume, though a Gaussian's weights are exactly 0 (they pass `float`'s
+  smallest number) beyond about 14 standard deviations. A product with a weight of 0 adds +0 or -0 to
+  a sum that began at +0 and changes nothing while the voxel is finite, so `gauss.rs` leaves those
+  weights out, and adds the others in FreeSurfer's order for many sums at once. A voxel that is no
+  number, infinite or beyond 1e25 and a weight that is no number go line by line, as do the
+  diagnostic lines and the types beyond `float`, `uchar`, `short` and `ushort`. An integer volume is
+  rounded after every axis, as `MRIsetVoxVal` does.
+- **`MRIconvolve1d`** (`taps.rs`): each sum's products still one after the other, a row's sums side by
+  side in the processor's widest vectors, four weights at a time; along the slices, for more than 16
+  weights, the rows of all slices are brought together first, so that each is read once instead of
+  once a weight (on a 256^3 volume every slice's row falls into the same few places of the
+  processor's cache). A voxel whose taps lie within the axis no longer goes through the voxel reader
+  when FS-545 is reproduced.
+- Measured with `examples/fs_smooth_timing.rs` (256^3, one thread / four, seconds; before -> after, the
+  same SHA-256; the machine busy, a first estimate): `MRIgaussianSmooth` `float` 21.0 -> 0.4 / 6.0 ->
+  0.1, `uchar` 20.6 -> 0.5 / 6.3 -> 0.1, `short` 19.1 -> 0.4 / 6.8 -> 0.1; `MRIconvolveGaussian` with 65
+  weights `float` 0.8 to 1.8 -> 0.4 / 0.3 to 0.4 -> 0.2, `uchar` 0.8 -> 0.4 / 0.8 -> 0.1, `short` 2.5 ->
+  0.3 / 2.6 -> 0.2; with 9 weights as before for `float`, a third to a quarter for the integers.
+- Checked: `tests/gauss_in_place.rs` (against the lines one by one: types, axes, mixtures, extents,
+  threads, vector widths), `tests/conv_threads.rs` (every type of voxels and result against the sums
+  written out), the 1,880 recorded cases of the official build, every program's hash suite, and the
+  recorded steps of two heads that smooth, byte for byte between the build before and the build after.

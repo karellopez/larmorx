@@ -2,8 +2,8 @@
  "name": "freesurfer-mris-fix-topology",
  "tool": "mris_fix_topology (FreeSurfer 8.2.0)",
  "status": "experimental",
- "larmorx_commit": "6857267c22d9",
- "generated": "2026-12-22",
+ "larmorx_commit": "058c717c3422",
+ "generated": "2026-12-23",
  "platform": "Linux x86_64",
  "replica": "crates-freesurfer/larmorx-freesurfer-topology (src/mris_fix_topology/: the program) on larmorx-freesurfer-defect (utils/mrisurf_defect.cpp: the defects, the corrected surface, the statistics, the genetic, random and greedy searches, -save's files, the end of MRIScorrectTopology), larmorx-freesurfer-surf and larmorx-freesurfer-deform (MRISsmoothOnSphere, mrisAddFace, MRISremoveRippedSurfaceElements, MRISremoveIntersections), the larmorx-freesurfer program; the whole program: every option (-mappings, which always crashes in FreeSurfer 8.2.0, is an error by default: FS-1579)",
  "reference": "FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mris_fix_topology) and its recon-all runs' recorded mris_fix_topology steps (oracles/freesurfer-8.2.0/runs/)",
@@ -35,11 +35,41 @@
    },
    "seconds": {
     "recorded": 12836.7,
-    "replayed": 10474.3
+    "replayed": 12896.6
+   }
+  },
+  "fix": {
+   "runs": [
+    "ds000005-sub-01-classic",
+    "ds000005-sub-01-classic-1thread",
+    "ds000005-sub-01-v8",
+    "ds000228-sub-pixar008-classic",
+    "ds000228-sub-pixar008-classic-1thread",
+    "ds000228-sub-pixar008-v8",
+    "ds002422-sub-02-classic",
+    "ds002422-sub-02-classic-1thread",
+    "ds002422-sub-02-v8",
+    "ds004173-sub-603309-classic",
+    "ds004173-sub-603309-classic-1thread",
+    "ds004173-sub-603309-v8",
+    "ds005003-sub-RS001-classic",
+    "ds005003-sub-RS001-classic-1thread",
+    "ds005003-sub-RS001-v8",
+    "ds005454-sub-16-classic",
+    "ds005454-sub-16-classic-1thread",
+    "ds005454-sub-16-v8"
+   ],
+   "steps": 36,
+   "verdicts": {
+    "REPRODUCED": 36
+   },
+   "seconds": {
+    "recorded": 12836.7,
+    "replayed": 10710.5
    }
   }
  },
- "fix_surfaces": {
+ "exact_rounding_surfaces": {
   "steps": 36,
   "same_as_reproduce": 24,
   "same_faces_moved": 0,
@@ -516,14 +546,14 @@
   {
    "case": "mris_fix_topology ds000005-rh",
    "mode": "reproduce",
-   "larmorx_mib": 429.2,
-   "freesurfer_mib": 697.5
+   "larmorx_mib": 431.2,
+   "freesurfer_mib": 697.1
   },
   {
    "case": "mris_fix_topology ds000005-rh",
    "mode": "fix",
-   "larmorx_mib": 428.5,
-   "freesurfer_mib": 697.5
+   "larmorx_mib": 431.2,
+   "freesurfer_mib": 697.1
   }
  ],
  "speed": {

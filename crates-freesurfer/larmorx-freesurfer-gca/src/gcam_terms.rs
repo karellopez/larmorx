@@ -569,7 +569,7 @@ fn gcam_jacobian_term_work(
             gcam.width
         );
     }
-    let libm = Libm::quiet(g.mode());
+    let libm = g.libm_quiet();
     let (gx, gy, gz) = (g.gx, g.gy, g.gz);
     let uflow = AtomicBool::new(false);
     per_node(g.threads, out, gcam, |view, i, j, k, t| {

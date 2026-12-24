@@ -1,14 +1,14 @@
 # Parity: FreeSurfer's volume programs on COR, ANALYZE, bshort, bfloat and NIfTI volumes: the clean rooms
 
-**All cases agree.** 10 cases on the `standard` tier: 10 pass, 0 rejected by both, 0 expected divergences, 0 failures.
+**All cases agree.** 12 cases on the `standard` tier: 12 pass, 0 rejected by both, 0 expected divergences, 0 failures.
 
 - **Validated:** larmorx freesurfer <program> (the clean rooms, crates/larmorx-fs-volumes)
 - **Reference:** FreeSurfer 8.2.0's programs, run beside larmorx in a folder made for the case
 - **Test data:** larmorx-testdata `52e371aab0ac`, tier `standard`
 - **Generated:** 2026-12-23 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-formats --tier standard`
-- **Original programs:** 550 runs: 0 from the oracle cache, 550 run (550 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
+- **Original programs:** 619 runs: 0 from the oracle cache, 619 run (619 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
-**Compared:** 550 lines: 10 programs, each of their inputs in 13 forms, their output in 10.
+**Compared:** 619 lines: 12 programs, each of their inputs in 13 forms, their output in 10.
 
 ## Thresholds
 
@@ -21,13 +21,13 @@
 
 | Category | Cases | Pass | Both reject | Expected divergence | Fail |
 |---|---|---|---|---|---|
-| program | 10 | 10 | 0 | 0 | 0 |
+| program | 12 | 12 | 0 | 0 | 0 |
 
 ## Environment
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (5c316f9a42e9) |
+| larmorx | 0.1.0rc1 (89af6b8c9d06) |
 | larmorx-testdata | 52e371aab0ac |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -50,5 +50,7 @@ Each program's own suite compares its options on MGH volumes; the library's own 
 | `mri_make_uchar` | pass | 2/2 | every input and output in the formats other than MGH |
 | `mri_mask` | pass | 2/2 | every input and output in the formats other than MGH |
 | `mri_pretess` | pass | 2/2 | every input and output in the formats other than MGH |
+| `mri_normalize` | pass | 2/2 | every input and output in the formats other than MGH |
+| `mri_segment` | pass | 2/2 | every input and output in the formats other than MGH |
 | `AntsDenoiseImageFs` | pass | 2/2 | every input and output in the formats other than MGH |
 | `AntsN4BiasFieldCorrectionFs` | pass | 2/2 | every input and output in the formats other than MGH |

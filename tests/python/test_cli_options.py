@@ -167,6 +167,14 @@ def test_wrong_options_are_usage_errors(clean_env):
             "--implementation must be auto, replica or clean-room, not 'fast'",
         ),
         (["--upstream-defects"], "--upstream-defects needs a value: fix or reproduce"),
+        (
+            ["--rounding", "glibc", "ants"],
+            "--rounding must be auto, exact or original, not 'glibc'",
+        ),
+        (
+            ["--rounding", "exact", "ants"],
+            "--rounding exact: only FreeSurfer's exact replicas have this choice",
+        ),
         (["ants", "--n-threads", "2", "SmoothImage"], "--n-threads after the family"),
     ):
         code, out, err = cli(argv)

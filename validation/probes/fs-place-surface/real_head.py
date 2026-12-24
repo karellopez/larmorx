@@ -3,7 +3,7 @@
 copy of the head, with the same thread count; the surfaces' coordinates and the streams compared.
 
     scripts/orchestration/boxed.sh 12 python -P validation/probes/fs-place-surface/real_head.py \
-        <larmorx-freesurfer> <run> <step> <threads> <folder> [--second T2|FLAIR] -- <options...>
+        <larmorx-freesurfer> <run> <step> <threads> <folder> [--second T2|FLAIR] [--finished aparc+aseg.mgz] -- <options...>
 
 <step>: a recorded white.preaparc, white or pial placement (`freesurfer-replay steps <run>`); its own
 options come first, then <options>, then `--o`. <folder>: the copy's (made when missing).
@@ -12,6 +12,8 @@ options come first, then <options>, then `--o`. <folder>: the copy's (made when 
 T1's contrast turned round in the brain (T2 = 245 - 1.25 T1; FLAIR = 30 + 1.9 T1 - 0.0135 T1^2), fluid 5 mm
 around it (225 and 18), seeded noise of 4; the placement then starts from the recorded pial.T1, as
 recon-all's -T2pial and -FLAIRpial do: `--mmvol T2syn.mgz T2`.
+--finished: a file of the finished subject's mri/ the step comes before (`--mm-refine`'s segmentation with the
+cortex's regions), copied into the head.
 """
 
 from __future__ import annotations
@@ -85,6 +87,10 @@ def main(argv: list[str]) -> int:
         pial = ws / "oracles/freesurfer-8.2.0/runs" / run / "subjects" / subject.name / "surf"
         shutil.copy(pial / f"{hemi}.pial.T1", subject / "surf" / f"{hemi}.pialT1in")
         args += ["--i", f"../surf/{hemi}.pialT1in"]
+    if "--finished" in more:
+        name = more[more.index("--finished") + 1]
+        done = ws / "oracles/freesurfer-8.2.0/runs" / run / "subjects" / mri.parent.name / "mri"
+        shutil.copy(done / name, mri / name)
     env = prog.environment(ws)
     env["SUBJECTS_DIR"] = str(mri.parents[1])
     env["OMP_NUM_THREADS"] = threads

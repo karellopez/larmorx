@@ -3,7 +3,9 @@
 //! out, into flat arrays (structure of arrays): the node grid's classes and the prior grid's
 //! labels and priors, each grid point's entries contiguous and indexed by a start table.
 //!
-//! The six-neighbour label statistics are skipped unread (spec §3.3: freed unread; FREE).
+//! The six-neighbour label statistics are skipped unread unless they are asked for
+//! ([`Atlas::read_with_neighbours`]: `mri_ca_label`'s Markov field needs them, the registrations do
+//! not).
 
 use std::io::Read;
 
@@ -43,6 +45,17 @@ pub struct Atlas {
     pub prior_label: Vec<u16>,
     pub prior_value: Vec<f32>,
     pub prior_total: Vec<i32>,
+    /// The labels seen beside each class, where they were asked for and the atlas has them.
+    pub neighbours: Option<Neighbours>,
+}
+
+/// The labels seen beside each class with their priors: class `c`'s on side `s` (x + 1, x - 1,
+/// y + 1, y - 1, z + 1, z - 1) are `start[6 c + s]..start[6 c + s + 1]`.
+#[derive(Clone, Debug, Default)]
+pub struct Neighbours {
+    pub start: Vec<u32>,
+    pub label: Vec<u16>,
+    pub prior: Vec<f32>,
 }
 
 /// Why the atlas did not read: the reader's message and whether `errno` (ENOENT) is set with it.
@@ -166,8 +179,17 @@ impl Atlas {
         self.ninputs * (self.ninputs + 1) / 2
     }
 
-    /// Reads the atlas `name` (`.gcz` names through zlib).
+    /// Reads the atlas `name` (`.gcz` names through zlib) without the labels beside each class.
     pub fn read(name: &[u8], place: &Place) -> Result<Atlas, ReadError> {
+        Atlas::read_parts(name, place, false)
+    }
+
+    /// Reads the atlas `name` with the labels beside each class ([`Atlas::neighbours`]).
+    pub fn read_with_neighbours(name: &[u8], place: &Place) -> Result<Atlas, ReadError> {
+        Atlas::read_parts(name, place, true)
+    }
+
+    fn read_parts(name: &[u8], place: &Place, beside: bool) -> Result<Atlas, ReadError> {
         let msg = |tail: &str, errno: i32| {
             let mut m = b"GCAread(".to_vec();
             m.extend_from_slice(name);
@@ -244,6 +266,10 @@ impl Atlas {
         let mut class_mean = Vec::new();
         let mut class_cov = Vec::new();
         let mut node_total = Vec::with_capacity(nnodes);
+        let mut neighbours = (beside && flags & 1 == 0).then(|| Neighbours {
+            start: vec![0],
+            ..Default::default()
+        });
         class_start.push(0u32);
         for _ in 0..nnodes {
             let nlabels = c.i32().ok_or_else(|| ends("nodes"))?;
@@ -285,10 +311,30 @@ impl Atlas {
                             ));
                         }
                         let skip = 8 * n as usize;
-                        if c.pos + skip > bytes.len() {
+                        let Some(pairs) = bytes.get(c.pos..c.pos + skip) else {
                             return Err(ends("nodes"));
-                        }
+                        };
                         c.pos += skip;
+                        let Some(nb) = &mut neighbours else {
+                            continue;
+                        };
+                        for pair in pairs.as_chunks::<8>().0 {
+                            let v = |o: usize| {
+                                u32::from_be_bytes([pair[o], pair[o + 1], pair[o + 2], pair[o + 3]])
+                            };
+                            let Ok(l) = u16::try_from(v(0)) else {
+                                return Err(msg(
+                                    &format!(
+                                        "): a neighbour label of {} does not fit 16 bits",
+                                        v(0) as i32
+                                    ),
+                                    0,
+                                ));
+                            };
+                            nb.label.push(l);
+                            nb.prior.push(f32::from_bits(v(4)));
+                        }
+                        nb.start.push(nb.label.len() as u32);
                     }
                 }
             }
@@ -356,6 +402,7 @@ impl Atlas {
             prior_label,
             prior_value,
             prior_total,
+            neighbours,
         };
         // the tagged section (item 7)
         let mut tagged = false;

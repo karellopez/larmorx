@@ -14,7 +14,7 @@ use std::io::Write;
 use larmorx_core::cfmt;
 use larmorx_core::defects::{FS_2076, FS_2231};
 use larmorx_core::glibc_qsort::qsort;
-use larmorx_core::math::{self, Libm};
+use larmorx_core::math;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::Fatal;
 use larmorx_freesurfer_core::matrix_ops::gaussian_matrix;
@@ -321,7 +321,7 @@ pub fn motion_blur(
     let mut dst = mri_clone_by_space(g, out, err, src, MRI_FLOAT, -1)?;
     let v = floats(src);
     let (xs, ys) = (f64::from(src.vg.xsize), f64::from(src.vg.ysize));
-    let libm = Libm::quiet(g.mode());
+    let libm = g.libm_quiet();
     let to_std = libm.log(256.0).sqrt();
     // `(int) x` as the processor converts (`cvttsd2si`)
     let int = |x: f64| {

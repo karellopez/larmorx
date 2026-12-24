@@ -8,8 +8,11 @@
 pub mod arithmetic;
 pub mod components;
 pub mod gaussian;
+pub mod grids;
 pub mod intensity;
 pub mod morphology;
+pub mod series;
+pub mod values;
 
 pub use arithmetic::{Arithmetic, ArithmeticOutput, Operand, arithmetic, negative};
 pub use components::{

@@ -7,15 +7,14 @@
 //! curvature log-likelihoods (1502-1623) and `mrisComputeGrayWhiteBorderDistributions`
 //! (15211-15368).
 //!
-//! The C library's `log` of a `double` and the C++ `float` overload (`logf`) of a `float`: the
-//! correctly rounded functions by default, glibc's in `reproduce` (`docs/findings/freesurfer-libm.md`
-//! measured that the correctly rounded ones give `mris_fix_topology`'s recorded results).
+//! The C library's `log` of a `double` and the C++ `float` overload (`logf`) of a `float` are the
+//! run's ([`Globals::libm`]): glibc's for `mris_fix_topology`, whose search follows a fitness's last
+//! bit, unless `--rounding exact` is asked for.
 
 use std::io::Write;
 use std::path::Path;
 
 use larmorx_core::defects::FS_1528;
-use larmorx_core::math;
 use larmorx_freesurfer_core::diag::{DIAG_VERBOSE, DIAG_WRITE};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::histo::{
@@ -41,22 +40,14 @@ fn nverts(mris: &Mris) -> usize {
     usize::try_from(mris.nvertices).unwrap_or(0)
 }
 
-/// The C library's `log(x)` of a `double`.
+/// The C library's `log(x)` of a `double` (the run's: [`Globals::libm`]).
 pub fn log_d(g: &Globals, x: f64) -> f64 {
-    if g.notices.reproduce() {
-        math::log_glibc(x)
-    } else {
-        math::log(x)
-    }
+    g.libm_quiet().log(x)
 }
 
 /// C++'s `log(x)` of a `float` (`logf`).
 pub fn log_f(g: &Globals, x: f32) -> f32 {
-    if g.notices.reproduce() {
-        math::logf_glibc(x)
-    } else {
-        math::logf(x)
-    }
+    g.libm_quiet().logf(x)
 }
 
 /// x86-64's `cvttss2si`: a `float` to `int` toward zero; NaN and values outside the range give

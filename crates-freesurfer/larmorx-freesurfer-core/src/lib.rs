@@ -42,6 +42,7 @@ pub mod cmdargs;
 pub mod cname;
 pub mod cscan;
 pub mod cstd;
+pub mod cstdout;
 pub mod ctime;
 pub mod diag;
 pub mod dmatrix;

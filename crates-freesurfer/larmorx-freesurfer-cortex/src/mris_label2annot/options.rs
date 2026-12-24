@@ -5,8 +5,6 @@
 //! `print_help`, `print_version`): its options in order, the checks of what was given, the colour
 //! table read and, without `--l`, the label files found by the table's names.
 
-use std::io::Write;
-
 use larmorx_core::defects::{FS_1649, FS_1940, FS_1941, FS_1942, FS_1943, FS_1946};
 use larmorx_freesurfer_core::cmdargs::{cmd_arg_n_err, cmd_single_dash};
 use larmorx_freesurfer_core::globals::Globals;

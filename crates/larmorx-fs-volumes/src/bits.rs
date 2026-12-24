@@ -2,11 +2,17 @@
 //! Sets of a volume's voxels, a bit each: a question about a voxel's neighbours is asked of 64
 //! voxels at a time.
 
+use std::sync::Mutex;
+
+use larmorx_core::parallel::with_threads;
+use rayon::prelude::*;
+
 /// A step from a voxel to another: columns, rows, slices.
 pub type Step = [i32; 3];
 
 /// A voxel set of a volume, a bit each; every row starts a word, so that a row's 64 voxels and any
 /// neighbours of theirs are two words each.
+#[derive(Clone)]
 pub struct Bits {
     pub size: [i32; 3],
     /// Words of a row.
@@ -107,6 +113,111 @@ impl Bits {
             plane.fill(0);
         }
         out
+    }
+
+    /// The voxels whose neighbours within `reach` columns, rows and slices are all in the set (those
+    /// outside the volume are not asked).
+    pub fn inner(&self, reach: usize, threads: usize) -> Bits {
+        let (h, row) = (self.size[1].max(0) as usize, self.row);
+        let slice = row * h;
+        if reach == 0 || slice == 0 {
+            return self.clone();
+        }
+        let last = u64::MAX >> ((64 - self.size[0] % 64) % 64);
+        // along the rows, then from row to row: in one slice
+        let mut flat = Bits::none(self.size);
+        let slices = flat.words.chunks_mut(slice).zip(self.words.chunks(slice));
+        share(
+            threads,
+            slices.collect(),
+            |(to, from): (&mut [u64], &[u64])| {
+                let mut lines = from.to_vec();
+                let mut before = vec![0u64; row];
+                for line in lines.chunks_mut(row) {
+                    for _ in 0..reach {
+                        if line.iter().all(|&w| w == 0) {
+                            break;
+                        }
+                        before.copy_from_slice(line);
+                        // (beyond the row's end every voxel is in the set)
+                        before[row - 1] |= !last;
+                        for k in 0..row {
+                            let down = if k > 0 { before[k - 1] >> 63 } else { 1 };
+                            let up = before.get(k + 1).map_or(1, |w| w & 1) << 63;
+                            line[k] &= (before[k] << 1 | down) & (before[k] >> 1 | up);
+                        }
+                    }
+                }
+                common(to, &lines, row, reach);
+            },
+        );
+        let mut out = Bits::none(self.size);
+        let slices: Vec<_> = out.words.chunks_mut(slice).enumerate().collect();
+        share(threads, slices, |(z, to)| {
+            to.copy_from_slice(&flat.words[slice * z..][..slice]);
+            let near = z.saturating_sub(reach)..(z + reach + 1).min(self.size[2] as usize);
+            for from in near
+                .filter(|&n| n != z)
+                .map(|n| &flat.words[slice * n..][..slice])
+            {
+                to.iter_mut().zip(from).for_each(|(a, b)| *a &= b);
+            }
+        });
+        out
+    }
+
+    /// The voxels whose six neighbours by a face are in the set too (those outside the volume are
+    /// not asked).
+    pub fn with_faces(&self) -> Bits {
+        let [_, h, d] = self.size;
+        let last = u64::MAX >> ((64 - self.size[0] % 64) % 64);
+        let mut out = self.clone();
+        for (r, to) in out.words.chunks_mut(self.row).enumerate() {
+            let (y, z) = (r as i32 % h, r as i32 / h);
+            for (k, to) in to.iter_mut().enumerate().filter(|(_, w)| **w != 0) {
+                let (mut down, mut up) = (self.word(k, [-1, y, z]), self.word(k, [1, y, z]));
+                if k == 0 {
+                    down |= 1;
+                }
+                if k + 1 == self.row {
+                    up |= !(last >> 1);
+                }
+                *to &= down & up;
+                for (y, z) in [(y - 1, z), (y + 1, z), (y, z - 1), (y, z + 1)] {
+                    if (0..h).contains(&y) && (0..d).contains(&z) {
+                        *to &= self.word(k, [0, y, z]);
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// The voxels of the other set too.
+    pub fn join(&mut self, other: &Bits) {
+        let words = self.words.iter_mut().zip(&other.words);
+        words.for_each(|(a, b)| *a |= b);
+    }
+
+    /// The voxels of both sets.
+    pub fn meet(&mut self, other: &Bits) {
+        let words = self.words.iter_mut().zip(&other.words);
+        words.for_each(|(a, b)| *a &= b);
+    }
+
+    /// The voxel, the one before it and the one after it in its row (three bits, the one before
+    /// first); past the row's ends the nearest one in it.
+    #[inline]
+    pub fn three(&self, x: i32, y: i32, z: i32) -> u32 {
+        let at = |x: i32| {
+            let x = x.clamp(0, self.size[0] - 1);
+            (self.words[self.row_at(y, z) + (x / 64) as usize] >> (x % 64)) as u32 & 1
+        };
+        let b = x % 64;
+        if b == 0 || b == 63 || x + 1 == self.size[0] {
+            return at(x - 1) | at(x) << 1 | at(x + 1) << 2;
+        }
+        (self.words[self.row_at(y, z) + (x / 64) as usize] >> (b - 1)) as u32 & 7
     }
 
     /// The first and last voxel of the set in a row.
@@ -304,6 +415,39 @@ impl Bits {
                 return;
             }
         }
+    }
+}
+
+/// `to` the rows of a slice that are in every one of the rows within `reach` of them.
+fn common(to: &mut [u64], rows: &[u64], row: usize, reach: usize) {
+    let h = rows.len() / row;
+    to.copy_from_slice(rows);
+    for y in 0..h {
+        let line = &mut to[row * y..][..row];
+        for from in y.saturating_sub(reach)..(y + reach + 1).min(h) {
+            if line.iter().all(|&w| w == 0) {
+                break;
+            }
+            let from = &rows[row * from..][..row];
+            line.iter_mut().zip(from).for_each(|(a, b)| *a &= b);
+        }
+    }
+}
+
+/// Runs `each` on every item, on `threads` threads.
+pub fn share<T: Send>(threads: usize, items: Vec<T>, each: impl Fn(T) + Sync + Send) {
+    if threads <= 1 {
+        return items.into_iter().for_each(each);
+    }
+    // (taken inside the pool; left here when there are no threads to be had)
+    let left = Mutex::new(items);
+    let take = || std::mem::take(&mut *left.lock().unwrap_or_else(|e| e.into_inner()));
+    let shared = || {
+        let items = take().into_par_iter().with_max_len(1);
+        items.for_each(&each);
+    };
+    if with_threads(threads, shared).is_err() {
+        take().into_iter().for_each(each);
     }
 }
 

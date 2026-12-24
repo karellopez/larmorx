@@ -230,13 +230,14 @@ def footer(version: str) -> str:
         "---\n\n"
         f"**Install:** `pip install larmorx=={version}` (Apache-2.0); with the pipeline's "
         "dependencies and the replica packages (`larmorx-nc`: the FSL Licence, non-commercial use "
-        "only; `larmorx-gpl`: the GNU GPL version 3): "
+        "only; `larmorx-gpl`: the GNU GPL version 3; `larmorx-nc-tkregister2`: the "
+        "FreeSurfer/CorTechs agreement, non-commercial research and education only): "
         f'`pip install "larmorx[all]=={version}"`. The standalone programs below '
-        "(`larmorx`, `larmorx-nc`, `larmorx-gpl`) need no Python.\n\n"
+        "(`larmorx`, `larmorx-nc`, `larmorx-gpl`, `larmorx-nc-tkregister2`) need no Python.\n\n"
         "**Container** (linux/amd64, linux/arm64): "
         f"`apptainer pull docker://{IMAGE}:{version}` or `docker run --rm {IMAGE}:{version} "
         f"larmorx --version` (without the replica packages: commercial use allowed); `{IMAGE}:{version}-all` "
-        "adds larmorx-gpl and larmorx-nc (non-commercial use only).\n\n"
+        "adds larmorx-gpl, larmorx-nc and larmorx-nc-tkregister2 (non-commercial use only).\n\n"
         "**Checks:** `SHA256SUMS` holds every file's SHA-256 (`sha256sum -c SHA256SUMS`); each "
         f"file's build provenance: `gh attestation verify <file> --repo {REPO}`."
     )

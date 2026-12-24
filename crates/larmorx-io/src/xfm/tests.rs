@@ -176,7 +176,6 @@ fn expansion_of_names() {
     let w = br"C:\Users\RUNNER~1\AppData\Local\Temp\.tmp x\t1".to_vec();
     let mut n = Notices::default();
     assert_eq!(expand_with(&w, &Mni, &mut n, true), w);
-    assert!(n.contains(&FS_79));
     assert_eq!(
         expand_with(br"C:\a\$LARMORX_SURELY_UNSET_9\b", &Mni, &mut n, true),
         br"C:\a\$LARMORX_SURELY_UNSET_9\b".to_vec()
@@ -194,7 +193,9 @@ fn expansion_of_names() {
     );
     assert!(c.is_absolute(&w) && c.is_absolute(br"\\server\share\f") && c.is_absolute(b"/x"));
     assert!(!c.is_absolute(br"rel\f") && !c.is_absolute(b"1:x"));
-    // `reproduce` keeps volume_io's escape on Windows
+    // an ordinary Windows path gives no notice
+    assert!(!n.contains(&FS_79));
+    // `reproduce` keeps volume_io's escape on Windows, and says so
     let mut r = Notices::new(UpstreamDefects::Reproduce);
     assert_eq!(
         expand_with(&w, &Mni, &mut r, true),

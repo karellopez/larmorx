@@ -7,6 +7,7 @@ on the shell model of `larmorx-freesurfer-volumes` (`script.rs`, `csh.rs`). Meas
 
 - **FS-1995**: tcsh reads every variable of a one-line `if` before it looks at the condition: `if($UseV8) set V8XoptsFile = $FREESURFER/...`
   ends the script when `FREESURFER` is not set, v8 or not. recon-all sets it.
+- **FS-1835** (named by track A in recon-all): `echo "$optslist"` with the list `-n`: tcsh's `echo` takes a first word that is `-n` whole for its own option. `label-cortex` and `rca-surfreg` take their options from the script's output, so their replicas pass the words through the same `echo` (relay 6: before, they gave `-n` and backslash sequences as written with `reproduce` too; `rca_surfreg.py --extra`: `lone-option`, `backslash-option`).
 - **FS-1996**: `` set xopts = `fsr-getxopts ...` `` keeps the error message, which is on standard output; the status is not read.
 - **FS-1972**: `` set PWDCMD = `getpwdcmd` ``: the program is not in the 8.2.0 distribution; every v8 `label-cortex.log` holds the message.
 - **FS-1973** to **FS-1975**: `tail -n +3 $inlabel >> $outlabel`, `echo "$nlabelsum + $nlabel" | bc -l`, `echo "$firstline" > $outlabel` before the

@@ -5,8 +5,6 @@
 //! extremes, its four surface integrals, its histogram; `mris_curvature_stats.cpp` 108-150,
 //! 752-1495, 1590-1760, 1955-2432).
 
-use std::io::Write;
-
 use larmorx_core::cfmt;
 use larmorx_core::defects::{FS_1624, FS_1628, FS_1629, FS_1631, FS_1634};
 use larmorx_core::math::{self, Libm};
@@ -113,7 +111,7 @@ pub fn prepare(g: &mut Globals, mris: &mut Mris, o: &Options, kind: MapKind) {
         MapKind::C => use_principal_curvature_function(g, mris, &curvedness),
         MapKind::BE => use_principal_curvature_function(g, mris, &bending_energy),
         MapKind::SI => {
-            let libm = Libm::new(g.notices.mode());
+            let libm = g.libm();
             let e = use_principal_curvature_function(g, mris, &|k1, k2| shape_index(&libm, k1, k2));
             note_glibc07(g, &libm, "atanf");
             e

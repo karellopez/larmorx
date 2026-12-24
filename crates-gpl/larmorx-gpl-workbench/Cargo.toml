@@ -1,0 +1,21 @@
+[package]
+name = "larmorx-gpl-workbench"
+description = "Connectome Workbench's wb_command surface commands translated exactly to Rust, bit for bit with Workbench 2.2.1 (GPL-2.0-or-later, used under version 3; its reading of XML follows Qt's parser, GPL-3.0-only)"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-only"
+repository.workspace = true
+
+[dependencies]
+larmorx-core.workspace = true
+larmorx-io.workspace = true
+# inflating GIFTI's compressed arrays (any correct decoder gives zlib's bytes; what is written is
+# compressed by larmorx_core::zlib, zlib 1.2.11's own bytes)
+flate2.workspace = true
+rayon.workspace = true
+jiff.workspace = true
+# Unicode's normalization form C, which Workbench applies to every argument
+unicode-normalization.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

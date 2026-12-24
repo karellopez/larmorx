@@ -881,7 +881,7 @@ pub fn grow_surface(
             || w(a.l_max_spring)
             || w(parms.l_tspring)
             || w(parms.l_angle),
-        libm: Libm::quiet(g.mode()),
+        libm: g.libm_quiet(),
         m,
         lay,
     };

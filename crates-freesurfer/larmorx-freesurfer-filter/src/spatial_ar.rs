@@ -433,7 +433,7 @@ pub fn ar_to_fwhm(
     let mut fwhm = mri_alloc_sequence(g, out, err, w, h, d, MRI_FLOAT, ar.nframes)?;
     mri_copy_header(g, out, err, ar, Some(&mut fwhm))?;
     mri_copy_pulse_parameters(ar, &mut fwhm);
-    let libm = Libm::quiet(g.mode());
+    let libm = g.libm_quiet();
     let a = floats(ar);
     for s in 0..d {
         for r in 0..h {

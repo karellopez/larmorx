@@ -14,7 +14,7 @@
 use std::io::{self, Write};
 use std::process::ExitCode;
 
-use larmorx_core::cli::{self, ReplicaOnly};
+use larmorx_core::cli::{self, FreesurferReplicas};
 use larmorx_core::defects::EXIT_BAD_MODE;
 use larmorx_freesurfer_core::run::Settings;
 use larmorx_nc_tkregister2::{LICENSE, PROGRAMS};
@@ -46,6 +46,9 @@ Usage: {NAME} [options] {FAMILY} tkregister2_cmdl [original arguments]
 Options (before the family; each one given wins over the environment variable it replaces):
   --n-threads N            accepted, changes nothing: the program runs on one thread
   --upstream-defects MODE  fix (default) or reproduce; replaces LARMORX_UPSTREAM_DEFECTS
+  --rounding MODE          the last bits of the C library's functions: exact, original
+                           (FreeSurfer's own) or auto (default: exact with fix, original with
+                           reproduce); replaces LARMORX_ROUNDING
   --implementation replica changes nothing: this program runs the replica only
   --license                Print the licence agreement
   -h, --help               Print this help
@@ -60,12 +63,13 @@ fn main() -> ExitCode {
         .skip(1)
         .map(|a| a.to_string_lossy().into_owned())
         .collect();
-    let (mut out, mut err) = (io::stdout().lock(), io::stderr().lock());
+    // (not locked: a panic in one of a tool's threads must be able to say so)
+    let (mut out, mut err) = (io::stdout().lock(), io::stderr());
     ExitCode::from(run(&args, &mut out, &mut err))
 }
 
 fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    let (given, k) = match cli::parse::<ReplicaOnly>(args) {
+    let (given, k) = match cli::parse::<FreesurferReplicas>(args) {
         Ok(parsed) => parsed,
         Err(message) => return usage_error(&message, err),
     };
@@ -89,8 +93,8 @@ fn run(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> u8 {
                     err,
                 );
             };
-            return match given.upstream_defects() {
-                Ok(mode) => (p.run)(&args[2..], &Settings::of_process(1, mode), out, err),
+            return match Settings::given(1, &given) {
+                Ok(settings) => (p.run)(&args[2..], &settings, out, err),
                 Err(e) => {
                     let _ = writeln!(err, "Error: {e}");
                     EXIT_BAD_MODE

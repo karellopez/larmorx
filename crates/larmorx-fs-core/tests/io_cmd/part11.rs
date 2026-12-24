@@ -47,7 +47,7 @@ fn bvalues(p: &mut Process, m: &mut Mri, t: &str, seed: i32) -> Result<(), Stop>
 }
 
 /// A volume given (part 11): `V<w>/<h>/<d>/<frames>/<type>/<seed>/<suffix>/<b-values>`.
-fn getvol11(p: &mut Process, t: &str) -> Result<Mri, Stop> {
+pub(super) fn getvol11(p: &mut Process, t: &str) -> Result<Mri, Stop> {
     let q = splitc(t.strip_prefix('V').unwrap_or_default(), '/');
     if q.len() != 8 {
         return Err(bad(p, "a volume has 8 fields"));

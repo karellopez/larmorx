@@ -5,6 +5,7 @@
 
 use larmorx_core::defects::FS_269;
 
+use crate::filter::get_row;
 use crate::mri::{Mri, Region};
 use crate::process::{Process, Stop};
 
@@ -44,18 +45,20 @@ impl Process {
         let mut lo = [1_000_000i32; 3];
         let mut hi = [0i32; 3];
         let mut any = false;
-        for c in 0..w {
+        let mut row = vec![0f32; w.max(0) as usize];
+        for s in 0..d {
             for r in 0..h {
-                for s in 0..d {
-                    let v = self.vf(m, (c, r, s), 0)?;
-                    if f64::from(v.abs()) < 1e-5 {
-                        continue;
-                    }
-                    any = true;
-                    for (k, x) in [c, r, s].into_iter().enumerate() {
-                        lo[k] = lo[k].min(x);
-                        hi[k] = hi[k].max(x);
-                    }
+                get_row(self, m, 0, r as usize, s as usize, &mut row)?;
+                let counts = |v: &f32| f64::from(v.abs()) >= 1e-5 || v.is_nan();
+                let (Some(first), Some(last)) =
+                    (row.iter().position(counts), row.iter().rposition(counts))
+                else {
+                    continue;
+                };
+                any = true;
+                for (k, a, b) in [(0, first as i32, last as i32), (1, r, r), (2, s, s)] {
+                    lo[k] = lo[k].min(a);
+                    hi[k] = hi[k].max(b);
                 }
             }
         }

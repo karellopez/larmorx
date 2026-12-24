@@ -7,7 +7,8 @@ confirmed is marked **(observed)**.
 
 **Read as its implementer would by the spec writer's relay 44 (2026-12-23)**: a model written from §4 alone was compared with FreeSurfer's own volumes of
 every step (§6.3), five places of the text corrected by what differed (§4.2 item 4, §4.3's nearest class, §4.5's unknown labels, §4.10's marks,
-§4.11's order), and the corrected text gives FreeSurfer's labels **bit for bit** (§7.4). §7 has the plan, FreeSurfer's spread and the judging rule.
+§4.11's order), and the corrected text gives FreeSurfer's labels **bit for bit** on all six recorded heads (§7.4). §7 has the plan, FreeSurfer's spread and the judging rule, decided
+and with its final numbers (relay 45): **a clean room is asked for FreeSurfer's labels voxel for voxel**.
 
 It is a **program-level** spec, for a program-level clean room (`docs/porting-guide.md`, "Program-level clean rooms for
 the heavy programs"): the clean room is judged on the program's outputs. Each rule of the method is marked:
@@ -423,53 +424,125 @@ FreeSurfer's program as a black box through the oracle-output cache on the six r
 
 ### 7.2 FreeSurfer's spread, measured
 
-FreeSurfer 8.2.0, relay 44, 2026-12-23 (`calabel.py job` and `band --write`; log `<workspace>/oracles/logs/fs-ca-label-band-2026-12-23.log`). **(observed)**. *Voxels that agree*:
+FreeSurfer 8.2.0, relays 44 to 46, 2026-12-23 (`calabel.py job` and `band --write`; log `<workspace>/oracles/logs/fs-ca-label-band-2026-12-23.log`). **(observed)**. *Voxels that agree*:
 of those labelled in either volume; *mean Dice* and *volume change* (without its sign, per cent of the volume): over the structures of 100 voxels or more in
 FreeSurfer's recorded labels (35 or 36 a head). Each line averages the runs against the recorded one and against each other.
 
 <!-- table: calabel.py tables -->
 | head | changed input | runs, pairs | voxels that agree | mean Dice | least Dice | volume change, % |
 |---|---|---|---|---|---|---|
-| ds000005-sub-01 | one unit of noise in the image | 1, 1 | 0.9913 | 0.9818 | 0.900 | 1.47 |
+| ds000005-sub-01 | none: other orders of the visits | 3, 6 | 0.9931 | 0.9854 | 0.837 | 0.75 |
+| ds000005-sub-01 | one last bit in the morph | 1, 1 | 1.0000 | 1.0000 | 1.000 | 0.00 |
+| ds000005-sub-01 | one unit of noise in the image | 2, 3 | 0.9902 | 0.9814 | 0.896 | 1.23 |
 | ds000005-sub-01 | FreeSurfer's morph for that noise | 6, 21 | 0.9648 | 0.9463 | 0.674 | 2.41 |
+| ds000228-sub-pixar008 | none: other orders of the visits | 3, 6 | 0.9915 | 0.9838 | 0.869 | 1.11 |
+| ds000228-sub-pixar008 | one last bit in the morph | 1, 1 | 1.0000 | 1.0000 | 1.000 | 0.00 |
+| ds000228-sub-pixar008 | one unit of noise in the image | 2, 3 | 0.9902 | 0.9874 | 0.936 | 0.54 |
 | ds000228-sub-pixar008 | FreeSurfer's morph for that noise | 6, 21 | 0.9663 | 0.9587 | 0.762 | 1.74 |
+| ds002422-sub-02 | none: other orders of the visits | 3, 6 | 0.9879 | 0.9830 | 0.851 | 0.84 |
+| ds002422-sub-02 | one last bit in the morph | 1, 1 | 1.0000 | 1.0000 | 1.000 | 0.00 |
+| ds002422-sub-02 | one unit of noise in the image | 2, 3 | 0.9885 | 0.9789 | 0.897 | 1.11 |
 | ds002422-sub-02 | FreeSurfer's morph for that noise | 6, 21 | 0.9436 | 0.9305 | 0.729 | 2.76 |
+| ds004173-sub-603309 | none: other orders of the visits | 3, 6 | 0.9889 | 0.9866 | 0.926 | 0.79 |
+| ds004173-sub-603309 | one last bit in the morph | 1, 1 | 1.0000 | 1.0000 | 1.000 | 0.00 |
+| ds004173-sub-603309 | one unit of noise in the image | 2, 3 | 0.9751 | 0.9750 | 0.890 | 1.99 |
 | ds004173-sub-603309 | FreeSurfer's morph for that noise | 6, 21 | 0.9357 | 0.9405 | 0.794 | 2.43 |
+| ds005003-sub-RS001 | none: other orders of the visits | 3, 6 | 0.9891 | 0.9829 | 0.829 | 1.13 |
+| ds005003-sub-RS001 | one last bit in the morph | 1, 1 | 1.0000 | 1.0000 | 1.000 | 0.00 |
+| ds005003-sub-RS001 | one unit of noise in the image | 2, 3 | 0.9839 | 0.9754 | 0.862 | 1.67 |
 | ds005003-sub-RS001 | FreeSurfer's morph for that noise | 6, 21 | 0.9515 | 0.9382 | 0.571 | 2.67 |
 | ds005454-sub-16 | none: other orders of the visits | 3, 6 | 0.9900 | 0.9854 | 0.874 | 0.81 |
+| ds005454-sub-16 | one last bit in the morph | 1, 1 | 1.0000 | 1.0000 | 1.000 | 0.00 |
+| ds005454-sub-16 | one unit of noise in the image | 2, 3 | 0.9830 | 0.9777 | 0.858 | 1.21 |
 | ds005454-sub-16 | FreeSurfer's morph for that noise | 6, 21 | 0.9536 | 0.9454 | 0.739 | 2.53 |
 <!-- end of table -->
 
 What it shows:
 
-- **The same input, other orders of the visits** (§4.6's rounds and §4.10's later passes): one labelled voxel in a hundred changes, the mean Dice is 0.985.
+- **A last bit of the morph** (1 % of its nodes): nothing. Not one voxel changes on any of the six heads.
+- **The same input, other orders of the visits** (§4.6's rounds and §4.10's later passes): one labelled voxel in a hundred changes (0.7 to 1.3 in a hundred by head), the mean Dice is 0.985.
   FreeSurfer draws its orders from a fixed seed that no option changes, so these runs come from the model of §7.4, which gives FreeSurfer's labels voxel for
   voxel with FreeSurfer's own orders. Which order is drawn is arbitrary: this is the program's own variability on one input.
-- **One unit of noise in the image, the same morph**: as much (0.991 and 0.982), not more.
-- **The morph that noise gives** (`mri_ca_register`'s spread, `specs/freesurfer-mri-ca-register.md` §6.4): four times as much. That is the registration's
+- **One unit of noise in the image, the same morph**: 0.9 to 2.2 times as much by head, two noises each
+  (0.985 and 0.979 on average).
+- **The morph that noise gives** (`mri_ca_register`'s spread, `specs/freesurfer-mri-ca-register.md` §6.4): nearly five times as much. That is the registration's
   variability, not this program's, and no yardstick for it: a labelling with a wrong rule can hide in it (§4.5's unknown label's means, treated as the others',
   change 3 % of the labelled voxels before §4.10).
 
-### 7.3 The judging rule: PROPOSED (2026-12-23; the orchestrator decides it before any candidate exists)
+### 7.3 The judging rule: DECIDED (2026-12-23, the orchestrator, before any candidate existed)
 
-**A candidate that gives FreeSurfer's labels voxel for voxel passes**, on every run below; nothing else is asked of it but item 1.
+Proposed by relay 44, accepted in its form with one addition (equality first); the numbers by relay 45 from FreeSurfer's runs alone. **No part of it changes after a result.**
 
-**Otherwise** it runs 18 times, at one thread count that the report names: on each of the six heads the recorded input, the image with one unit of noise (`n1`) and the
-morph with a last bit changed (`b1`). Each run is measured against **FreeSurfer's run on the same input**. The trial is judged once, as a whole; every figure is shown
-(`calabel.py trial`). It passes when all of these hold:
+**Equality comes first.** These labels decide the volumes every study reports, and FreeSurfer's orders are known (§4.12: a seeded generator, already a clean room of `larmorx_core`), so a clean room
+is asked for **FreeSurfer's labels voxel for voxel**, in both modes, on the six heads' recorded inputs, and their images with one unit of noise, twice (`n1`, `n2`): such a
+candidate passes, and nothing else is asked of it but item 1. It may turn to the statistical way below only with **a measurement in its notes that the exact order costs it more than a third of its speed, and
+with the orchestrator's word**.
+
+**The statistical way**: 18 runs, at one thread count that the report names: on each of the six heads the recorded input, `n1` and `n2`. Each run is measured against **FreeSurfer's run on the same input**.
+The trial is judged once, as a whole; every figure is shown (`calabel.py trial`). It passes when all of these hold:
 
 1. **Each run** ends with status 0; the output's header and geometry are FreeSurfer's; it prints §6.1's forms; the label intensities' file holds the same labels.
 2. **Agreement, averaged** over the heads' means of three runs: the voxels that agree, the mean Dice and the volume change are no further from agreement
    than **FreeSurfer's own average with other orders plus a one-sided 99 % margin**, `2.3263 x sqrt(Σ sd² (1/c + 1/3)) / 6`; `sd` is a head's standard deviation over the six pairs of its
    four runs (the recorded one and three other orders), and `c` what the six pairs count for: the largest of 6, 4, 3, 2, 1.5, 1 and 0.5 that keeps a program exactly as good as FreeSurfer
-   within each limit in at least 98 % of simulated trials (`calabel.py chance`; the same way of sizing as `specs/freesurfer-mris-sphere.md` §6.3).
+   within each limit in at least 98 % of simulated trials (`calabel.py chance`; the same way of sizing as `specs/freesurfer-mris-sphere.md` §6.3): **0.5**.
 3. **No structure off**, for each structure of 100 voxels or more, averaged the same way over the heads that have it: `1 - Dice` at most FreeSurfer's own average with other orders plus
-   `K_D` of its deviations, and the **signed** volume change within `K_V` deviations of 0 (`sqrt(Σ sd²) / heads`, `sd` over a head's pairs for the Dice, over its three signed changes for the volume). `K_V` = 4.0 and `K_D` are the smallest quarters
-   that keep every structure of a program exactly as good as FreeSurfer within in at least 98 % of simulated trials. A bias that the averages hide (a structure always a little larger) fails here.
+   `K_D` of its deviations, and the **signed** volume change within `K_V` deviations of 0 (`sqrt(Σ sd²) / heads`, `sd` over a head's pairs for the Dice, over its three signed changes for the volume). `K_V` and `K_D` are the smallest quarters
+   that keep every structure of a program exactly as good as FreeSurfer within in at least 98 % of simulated trials: **4.0 and 7.0**. A bias that the averages hide (a structure always a little larger) fails here.
+
+| measure | FreeSurfer with other orders: average (least to largest) | limit |
+|---|---|---|
+| voxels that agree | 0.99008 (0.98735 to 0.99354) | >= 0.98966 |
+| mean Dice | 0.98451 (0.97984 to 0.98751) | >= 0.98266 |
+| volume change, without its sign | 0.905 % (0.481 to 1.721) | <= 1.222 % |
+
+| label | structure | heads | FreeSurfer's Dice with other orders | limit: at least | volume within, % |
+|---|---|---|---|---|---|
+| 2 | left cerebral white matter | 6 | 0.9927 | 0.9918 | 0.12 |
+| 3 | left cerebral cortex | 6 | 0.9908 | 0.9896 | 0.09 |
+| 4 | left lateral ventricle | 6 | 0.9937 | 0.9898 | 0.31 |
+| 5 | left inferior lateral ventricle | 5 | 0.9625 | 0.9163 | 4.14 |
+| 7 | left cerebellum white matter | 6 | 0.9948 | 0.9922 | 0.21 |
+| 8 | left cerebellum cortex | 6 | 0.9946 | 0.9931 | 0.12 |
+| 10 | left thalamus | 6 | 0.9928 | 0.9891 | 0.47 |
+| 11 | left caudate | 6 | 0.9945 | 0.9894 | 0.42 |
+| 12 | left putamen | 6 | 0.9950 | 0.9916 | 0.48 |
+| 13 | left pallidum | 6 | 0.9942 | 0.9894 | 0.46 |
+| 14 | third ventricle | 6 | 0.9871 | 0.9673 | 1.14 |
+| 15 | fourth ventricle | 6 | 0.9886 | 0.9812 | 1.15 |
+| 16 | brain stem | 6 | 0.9967 | 0.9955 | 0.14 |
+| 17 | left hippocampus | 6 | 0.9830 | 0.9755 | 1.35 |
+| 18 | left amygdala | 6 | 0.9863 | 0.9791 | 0.82 |
+| 24 | CSF | 6 | 0.9815 | 0.9628 | 2.20 |
+| 26 | left accumbens | 6 | 0.9797 | 0.9537 | 2.05 |
+| 28 | left ventral DC | 6 | 0.9932 | 0.9890 | 0.50 |
+| 31 | left choroid plexus | 6 | 0.9021 | 0.8337 | 13.18 |
+| 41 | right cerebral white matter | 6 | 0.9931 | 0.9920 | 0.11 |
+| 42 | right cerebral cortex | 6 | 0.9910 | 0.9899 | 0.13 |
+| 43 | right lateral ventricle | 6 | 0.9929 | 0.9889 | 0.41 |
+| 44 | right inferior lateral ventricle | 6 | 0.9590 | 0.9095 | 3.72 |
+| 46 | right cerebellum white matter | 6 | 0.9950 | 0.9931 | 0.24 |
+| 47 | right cerebellum cortex | 6 | 0.9948 | 0.9937 | 0.17 |
+| 49 | right thalamus | 6 | 0.9930 | 0.9896 | 0.49 |
+| 50 | right caudate | 6 | 0.9924 | 0.9861 | 0.93 |
+| 51 | right putamen | 6 | 0.9957 | 0.9931 | 0.48 |
+| 52 | right pallidum | 6 | 0.9937 | 0.9898 | 0.88 |
+| 53 | right hippocampus | 6 | 0.9849 | 0.9707 | 0.72 |
+| 54 | right amygdala | 6 | 0.9910 | 0.9835 | 0.88 |
+| 58 | right accumbens | 6 | 0.9793 | 0.9601 | 2.74 |
+| 60 | right ventral DC | 6 | 0.9920 | 0.9888 | 0.38 |
+| 63 | right choroid plexus | 6 | 0.9100 | 0.8651 | 6.59 |
+| 77 | white matter hypointensities | 6 | 0.9897 | 0.9841 | 0.59 |
+| 85 | optic chiasm | 6 | 0.9872 | 0.9676 | 2.36 |
+
+**What the limits let through** (`calabel.py chance`): a program as far from FreeSurfer as FreeSurfer's other orders are passes; one 1.1 times as far fails (on the voxels that agree). The limits are narrow because
+FreeSurfer's orders differ from each other by nearly the same amount every time.
+
+**The three inputs count as three** (the orchestrator, 2026-12-23): until relay 46 the third was `b1`, a last bit of the morph. That changes none of FreeSurfer's labels (§7.2), so its run repeats the recorded input's, and a program exactly as good
+as FreeSurfer would have kept every structure's volume within the limits in 91 % of trials only. A run that repeats another is no evidence, and wider limits would have been the wrong cure: a second noise (`n2`) took its place, `c`, `K_V` and `K_D` stay. FreeSurfer's two noises change 0.8 to 3.0 % of the labelled voxels against its recorded labels and 1.2 to 2.1 % against each other (§7.2), so the simulation, which takes three independent runs a head, describes the trial as it now is.
 
 **Why other orders are the yardstick** and not noise in the morph: this is what a clean room with its own orders cannot avoid, it is the smallest honest measure of the program's own variability, and a bit-equal
-answer is possible (§7.4), so nothing wider is needed. **The form is set, the numbers are not**: they need the other orders of five more heads (runs under way on 2026-12-23); `calabel.py limits` and `chance`
-print them once `band.json` holds `o1` to `o3` for the six heads. On ds005454-sub-16 alone: 0.9900, 0.9854 and 0.81 %.
+answer is possible (§7.4), so nothing wider is needed.
 
 ### 7.4 The check of this text
 
@@ -477,6 +550,8 @@ A model of §4.2 to §4.11 written from this text (`validation/investigations/fr
 renormalised atlas taken from FreeSurfer (`-write_renorm`; the renormalisation is `specs/freesurfer-mri-ca-register.md` §4.9's), on ds005454-sub-16 **(observed)**: compared with FreeSurfer's volume after
 every step (`-w 1 step`), the text as it stood before relay 44 gave 11,447 other labels after the first labelling and 27,653 after §4.7; as it stands now **0 after every step**: the first labelling (806,536 labelled voxels), §4.7, §4.8 and §4.9, each of
 the three passes of §4.10, the four windows of §4.6 and the last labels (819,285), the counts printed equal too.
+
+**The other five recorded heads (relay 45): 0 voxels of difference in the last labels of each.** So with §4.12's orders the text gives FreeSurfer's labels on all six.
 
 What it does not cover: the options of §5, `-align` with a linear transform, atlases of several inputs, images of other sizes.
 

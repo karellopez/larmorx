@@ -207,7 +207,7 @@ impl VoxelMap {
                 }
             }
         }
-        let flat = Flat::new(gca, &Libm::quiet(io.g.mode()));
+        let flat = Flat::new(gca, &io.g.libm_quiet());
         let plane = ext.w as usize * ext.h as usize;
         let mut prior = vec![0i32; ext.n()];
         if plane == 0 {
@@ -523,7 +523,7 @@ impl<'a> Labeler<'a> {
         map: &'a VoxelMap,
         vals: &'a Values,
     ) -> Result<Labeler<'a>, Fatal> {
-        let libm = Libm::quiet(io.g.mode());
+        let libm = io.g.libm_quiet();
         let mut first = Vec::with_capacity(gca.nodes.len());
         let mut nl = Vec::new();
         for n in &gca.nodes {

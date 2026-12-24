@@ -773,8 +773,8 @@ into a given matrix, 20 determinants, 22 QR factorizations) holds the ports' bit
   - Real: of one element `(float)(1.0 / a)` (double division), nothing returned when a = 0; of 2 to 4
     rows VNL's closed-form inverse, nothing returned when the closed-form determinant is 0; of more,
     `vnl_qr<float>`'s inverse (each column solved with the identity's column; a column that meets a
-    zero diagonal prints `Modules/ThirdParty/VNL/src/vxl/core/vnl/algo/vnl_qr.hxx: vnl_qr<T>::solve()
-    : matrix is rank-deficient by <k>` + `\n` on standard error), nothing returned when the QR
+    zero diagonal prints `<ITK root>/Modules/ThirdParty/VNL/src/vxl/core/vnl/algo/vnl_qr.hxx: vnl_qr<T>::solve()
+    : matrix is rank-deficient by <k>` + `\n` on standard error, `<ITK root>` as in §17.4; **(observed)** only where the determinant is a NaN), nothing returned when the QR
     determinant is 0.
   - Complex `A + iC` (n x n): the real 2n x 2n matrix `[[A, -C], [C, A]]`, its inverse as above, and
     the result's real part its upper-left n x n block, its imaginary part the lower-left block.

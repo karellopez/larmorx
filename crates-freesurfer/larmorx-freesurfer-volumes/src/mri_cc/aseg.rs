@@ -25,10 +25,8 @@
 //!   and the shaving's first row a 32-bit overflow; by default nothing is shaved there, noted
 //!   where FreeSurfer's would erase voxels; `reproduce` FreeSurfer's.
 
-use std::io::Write;
-
 use larmorx_core::defects::{FS_1201, FS_1202};
-use larmorx_core::math::{self, Libm};
+use larmorx_core::math::{self};
 use larmorx_freesurfer_core::affine::float_to_int;
 use larmorx_freesurfer_core::cstd::{double_to_int_x86, fmt_f};
 use larmorx_freesurfer_core::diag::{DIAG_VERBOSE, DIAG_WRITE};
@@ -611,7 +609,7 @@ pub fn find_cc_with_aseg(
     let mut max_correct = correct;
     let mut x0_best = x0;
     let (y0_best, z0_best) = (y0, z0);
-    let libm = Libm::quiet(g.notices.mode());
+    let libm = g.libm_quiet();
     let mut zrot_best = -nan_of(math::asin(dy), dy);
     let c = nan_of(libm.cos(zrot_best), zrot_best);
     let a = sse::div64(dz, c);

@@ -261,12 +261,17 @@ impl Recon<'_, '_> {
     /// A time point starts from its base's filled hemispheres, and a person's edits of them.
     fn filled_of_base(&mut self) -> Flow {
         let own = format!("{}/filled.mgz", self.v.text("mdir"));
-        if self.sh.exists(&own) || !self.v.on("RunIt") {
+        if self.sh.exists(&own) {
             return Ok(());
         }
         let subjects = self.sh.var("SUBJECTS_DIR").unwrap_or_default();
         let base = format!("{subjects}/{}/mri/filled.mgz", self.v.text("longbaseid"));
-        self.plain_command("LF", words(&format!("cp -p {base} {own}")));
+        let cmd = words(&format!("cp -p {base} {own}"));
+        if !self.v.on("RunIt") {
+            self.v.put("cmd", cmd);
+            return Ok(());
+        }
+        self.plain_command("LF", cmd);
         self.go(Timed::No)
     }
 }

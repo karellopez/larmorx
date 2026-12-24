@@ -13,6 +13,7 @@ import io
 import os
 import sys
 from pathlib import Path
+from typing import get_args
 
 import nibabel as nib
 import numpy as np
@@ -201,6 +202,20 @@ def test_the_replica_receives_the_upstream_defects_choice(builtin_stub, tmp_path
     assert (w.entry, w.tool, w.mode) == ("AFNI-01", "3dTshift", "reproduce")
     assert w.detail.endswith("is applied on output only")
     assert builtin_stub.calls[-1]["defects"] == "reproduce"
+
+
+def test_the_replica_receives_the_rounding(builtin_stub, monkeypatch, tmp_path):
+    """``rounding`` (FreeSurfer's exact replicas have the choice) reaches a replica as
+    ``LARMORX_ROUNDING``; without it the caller's variable stays."""
+    monkeypatch.delenv(_replica.ROUNDING_ENV, raising=False)
+    selected = _replica.select("afni", "3dTshift", "replica")
+    assert selected is not None
+    for given, received in ((None, None), ("exact", "exact"), ("original", "original")):
+        _replica.run(selected, ["in.nii"], cwd=tmp_path, rounding=given)
+        assert builtin_stub.calls[-1]["rounding"] == received
+    with pytest.raises(ValueError, match="rounding must be 'auto', 'exact' or 'original'"):
+        _replica.run(selected, ["in.nii"], cwd=tmp_path, rounding="glibc")
+    assert get_args(_replica.RoundingName) == _replica.ROUNDINGS
 
 
 def test_afni_global_options_and_variables_reach_the_replica(no_replica, monkeypatch, tmp_path):

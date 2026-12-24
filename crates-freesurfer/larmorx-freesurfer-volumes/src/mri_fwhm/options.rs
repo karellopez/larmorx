@@ -10,8 +10,6 @@
 //! Gaussians on the three axes, `--g2c`, `--g2r`, `--g2s` on one. `--soap <in> <mask> <n> <out>` runs
 //! the soap bubble at once and ends the program (FS-2230: a volume that does not read).
 
-use std::io::Write;
-
 use larmorx_core::cfmt;
 use larmorx_core::defects::FS_2230;
 use larmorx_freesurfer_core::cmdargs::{cmd_arg_n_err, cmd_single_dash};

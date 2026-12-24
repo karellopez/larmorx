@@ -64,7 +64,7 @@ and the paragraph on conjunctions (black box: `mri_concat --help`).
   (the same, each weight divided by their sum, `double`, stored as `float`; `Normalizing frame
   weights to sum to 1` printed when read).
 - Matrices of frames: `--mtx <file>` (a text matrix, `specs/freesurfer-maths.md`), `--gmean <g>`
-  (read with `sscanf`; 0: none; else the grouped mean matrix of §4), `--asl` (the ASL matrix of
+  (read with `sscanf`; 0: none; else the grouped mean matrix of §3 item 6), `--asl` (the ASL matrix of
   `freesurfer-filter.md`).
 - The switches: `--combine`, `--prune`, `--no-prune`, `--norm-mean`, `--norm1`, `--paired-avg`,
   `--paired-sum`, `--paired-diff`, `--paired-diff-norm`, `--paired-diff-norm1`,
@@ -81,7 +81,9 @@ and the paragraph on conjunctions (black box: `mri_concat --help`).
   `--div`'s also `.`): otherwise, status 1, `ERROR: value passed to the --max-index-add flag must
   be a number` (or `--add flag`), then `       If you want to add two images, use --sum or fscalc`;
   for `--mul`/`--div`: `ERROR: value passed to the --mul or or --div option must be a number` and
-  `       If you want to multiply two images, use fscalc`. An empty value fails the check.
+  `       If you want to multiply two images, use fscalc`. An empty value fails the check. A sign alone passes it and is read as no
+  number: the value stays what it was (0, or an earlier option's), so `--div -` multiplies by `1 / 0`; a word after `--tar1` leaves its adjustment
+  at 1.
 - `--mtx`, `--w`, `--wn`: the file is read at once; a file that gives no matrix (the reader's
   messages first): `ERROR: reading <file>`, status 1.
 - `--chunk`, `--no-chunk`: no effect (they set and clear an environment variable no code of
@@ -123,7 +125,9 @@ slots of 2,000 bytes each (FS-1194, FS-1198) and the name in a buffer of 2,000 b
 5. `--rms` with more than one input: `ERROR: --rms supports only single input w/ multiple frames`;
    with one frame: `ERROR: --rms input must have multiple frames` (status 1).
 6. `--gmean` not 0: `Creating grouped mean matrix ngroups=<g>, nper=<n/g>` (`int` division) and
-   the matrix of §4 (`--debug`: printed as `MatrixPrint` prints, `% 2.5f`); its failure, status 1.
+   the grouped mean matrix: `n / g` rows (a frame of a group each) and `n` columns, `n` the frames in all, `1 / g` (`float`) at row `r`
+   and the columns `r`, `r + n/g`, `r + 2 n/g`, ..., 0 elsewhere (`--debug`: printed as `MatrixPrint` prints, `% 2.5f`). A `g` that does not divide
+   `n`: `ERROR: --gmean, Ng must be integer divisor of Ntotal`, status 1.
 7. A matrix (`--mtx` or `--gmean`'s) whose columns are not the frame count: `ERROR: dimension
    mismatch between inputs (<n>) and matrix (<rows>)` — the matrix's row count (FS-1246) — status 1.
 8. Any `--paired-*` with an odd frame count: `ERROR: --paired-xxx specified but there are an odd
@@ -165,23 +169,24 @@ the first input's width, height and depth.
    `--paired-diff` `v1 - v2`; `--paired-diff-norm` `v1 - v2` divided by `(v1 + v2) / 2` where that
    is not 0, else 0; `--paired-diff-norm1` `(v1 - v2) / v1` where `v1` is not 0, else 0;
    `--paired-diff-norm2` `(v1 - v2) / v2` where `v2` is not 0, else 0. (`--paired-sum` with a
-   `--paired-diff*` gives the difference.)
+   `--paired-diff*` gives the difference.) An odd number of frames left by an earlier step: a crash (FS-1742).
 8. `nframes = <frames>`.
 9. `--max-bonfcor`: the constant `-log10(frames)` added at step 17 (glibc's `log10`; correctly
    rounded by default, GLIBC-07).
 10. `--mean` (`Computing mean across frames`, `MRIframeMean`), `--median` (`Computing median
     across frames`, `MRIframeMedian`), `--mean-div-n` (`Computing mean2 = sum/(nframes^2)`:
-    `MRIframeSum`, then each voxel times `1 / (nframes * nframes)` as step 16 multiplies, the
+    `MRIframeSum`, then at once each voxel times `1 / (nframes * nframes)`, without step 16's line, whatever `--mul` says, the
     product in `int`: FS-1242), `--sum` (`Computing sum across frames`, `MRIframeSum`), `--fnorm`
     (`Normalizing across frames`, `MRIframeNorm` without a mask), `--tar1` (`Computing temoral AR1
     <frames - dof>`, `fMRItemporalAR1` with that adjustment), in this order.
 11. `--std` or `--var`: `Computing std/var across frames`; fewer than 2 frames, `ERROR: cannot
     compute std from one frame`, status 1; the covariance at lag 0 with adjustment -1
     (`fMRIcovariance`); `--std`: each voxel `sqrt(fabs(v))` (`double`).
-12. `--max` (`Computing max across all frames `, `MRIvolMax`).
+12. `--max` (`Computing max across all frames `, `MRIvolMax`). A NaN that is the answer comes out quieted (its first payload bit set), here and
+    with `--min`; the inputs' copy (§3 item 11) and `--first-non-zero` keep a NaN's bits (**observed**).
 13. `--max-index` (`Computing max index across all frames `, `MRIvolMaxIndex` from 1); with
     `--max-index-prune` (`Pruning max index`) 0 at each voxel whose frames (of the volume before
-    this step) are all 0; with `--max-index-add <k>` (`Adding <k> to index`) each voxel not 0 gets
+    this step) are all 0 (a NaN counts as no value: `fabs(v) > 0` is what keeps the index); with `--max-index-add <k>` (`Adding <k> to index`) each voxel not 0 gets
     its value (truncated to an `int` as x86-64 does: `INT_MIN` for NaN and values outside the
     range) plus `k` (in `int`, wrapping), as a `float`.
 14. `--conjunct` (`Computing conjunction across all frames `, `MRIconjunct`), `--min`

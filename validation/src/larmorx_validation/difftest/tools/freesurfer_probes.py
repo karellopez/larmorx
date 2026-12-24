@@ -15,13 +15,10 @@ from larmorx_validation.difftest.probes import probe_tool
 HEAD = "oracles/freesurfer-8.2.0/runs/ds000005-sub-01-classic"
 SMALL = "freesurfer-classic-small-probe"
 
-#: (Its default takes the exactly rounded functions of the C library until track C's option makes FreeSurfer's the
-#: default: then both modes, as the others.)
 MRI_WATERSHED = probe_tool(
     "mri_watershed",
     "freesurfer-mri-watershed-probe",
     needs=(HEAD,),
-    modes=("reproduce",),
     timeout=1200,
 )
 MRIS_CA_LABEL = probe_tool("mris_ca_label", "freesurfer-mris-ca-label-probe", timeout=300)

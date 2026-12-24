@@ -14,7 +14,8 @@ names its licence on one of its first lines (after a shebang):
   allowed nowhere else.
 - `crates-gpl/`: the expression must start with `GPL-3.0-or-later`; in tedana's replica
   (`crates-gpl/larmorx-gpl-tedana/`, translated from tedana's LGPL-2.1-only code under its
-  section 3) it is `GPL-3.0-only`.
+  section 3) it is `GPL-3.0-only`, and in Workbench's (`crates-gpl/larmorx-gpl-workbench/`, since
+  2026-12-23) either: its translation of Qt's XML parser is `GPL-3.0-only`.
 - `crates-nc/`: the expression must contain `LicenseRef-FSL`; in CorTechs' program
   (`crates-nc/larmorx-nc-tkregister2/`, a program of its own that holds no FSL code: P-11) it is
   `LicenseRef-FreeSurfer-CorTechs`, allowed nowhere else.
@@ -128,6 +129,8 @@ MCW = "Medical College of Wisconsin"
 
 #: tedana's replica: GPL version 3 only (tedana names no later LGPL version; docs/licensing.md).
 TEDANA_REPLICA = "crates-gpl/larmorx-gpl-tedana/"
+#: Workbench's replica: Workbench is GPL-2.0-or-later, Qt's XML parser in it GPL-3.0-only.
+WORKBENCH_REPLICA = "crates-gpl/larmorx-gpl-workbench/"
 
 
 #: FreeSurfer's tkregister2_cmdl, under the FreeSurfer/CorTechs agreement: never with FSL's licence.
@@ -228,6 +231,8 @@ def main() -> int:
             expr = header(path)
         if fam == "gpl" and rel.as_posix().startswith(TEDANA_REPLICA):
             msg = None if expr == "GPL-3.0-only" else f"'{expr}' is not GPL-3.0-only"
+        elif rel.as_posix().startswith(WORKBENCH_REPLICA) and expr == "GPL-3.0-only":
+            msg = None
         elif fam == "nc" and expr is not None and rel.as_posix().startswith(CORTECHS_REPLICA):
             msg = None  # cortechs_problem below
         else:

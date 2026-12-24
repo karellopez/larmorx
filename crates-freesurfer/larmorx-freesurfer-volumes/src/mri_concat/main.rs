@@ -35,7 +35,6 @@ use std::io::Write;
 use larmorx_core::defects::{
     FS_1200, FS_1241, FS_1242, FS_1243, FS_1244, FS_1245, FS_1246, FS_1248,
 };
-use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::cstd::{fmt_f, note_glibc07};
 use larmorx_freesurfer_core::diag::diag_init;
 use larmorx_freesurfer_core::globals::Globals;
@@ -89,7 +88,7 @@ pub struct Run<'a, 'b> {
 /// settings, the two streams; the exit status. The notices of the run follow on standard error
 /// (`larmorx: ...`).
 pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    let mut g = Globals::new(settings.mode);
+    let mut g = Globals::of(settings);
     // the threads of the loops FreeSurfer runs on OpenMP's (the reader's MRIremoveNaNs, ...;
     // relay 61 of track A): the results never depend on them
     g.threads = larmorx_freesurfer_core::romp::run_threads(settings.threads);
@@ -751,7 +750,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
 
     if o.do_bonf_cor {
         o.do_add = true;
-        let libm = Libm::new(g.mode());
+        let libm = g.libm();
         o.add_val = -libm.log10(f64::from(mriout.nframes));
         note_glibc07(g, &libm, "log10");
     }

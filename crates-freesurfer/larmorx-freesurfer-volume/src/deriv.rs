@@ -26,7 +26,6 @@
 use std::io::Write;
 
 use larmorx_core::defects::{FS_322, FS_323, FS_324};
-use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, Fatal, NO_ERROR};
 use larmorx_freesurfer_core::ret::Ret;
@@ -146,7 +145,7 @@ pub fn sample_volume_derivative_scale(
             &format!("{WHAT}: the scale {sigma} is too large (FreeSurfer never returns)\n"),
         )?;
     }
-    let libm = Libm::quiet(g.mode());
+    let libm = g.libm_quiet();
     let (mut ktotal, mut len, mut vp, mut vm) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
     let mut slot = Slot::new();
     let mut dist = step;

@@ -29,7 +29,7 @@ voxels it changes on every recorded run, their distance to the white surface, th
 cortex and hypointensities, the ribbon's label and the final segmentation's.
 
 Relay 5's modules: `mri_segstats.py` (the brain volume statistics without their cache; the record `mri_segstats-brainvol`), `mri_volsynth.py`, `dicomread.py` (`mri_convert
---no-dcm2niix`: made-up series, and nibabel's public samples with `--extra`), `rca_surfreg.py` (its golden cases are its own test), and `fft_gain.py <larmorx-freesurfer>` (FS-2006: what the
+--no-dcm2niix`: made-up series, and nibabel's public samples with `--extra`), `register_order.py` (`mris_register`'s two streams in one pipe, line by line), `rca_surfreg.py` (its golden cases are its own test), and `fft_gain.py <larmorx-freesurfer>` (FS-2006: what the
 Fourier smoothing does to a volume of ones, official and port, and how the default compares with the smoothing in space).
 
 A script's streams hold the date, process numbers and the machine: its calls on the recorded runs are compared by status and files, its golden and extra cases with those

@@ -1,0 +1,257 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Parity of ``mri_normalize`` (the clean room of crate larmorx-fs-volumes, written from
+``specs/mri_normalize.md``) with FreeSurfer 8.2.0's program, which is run, never opened.
+
+Each line runs in a folder of small volumes made for it (:mod:`~larmorx_validation.parity.freesurfer_lines`):
+heads of white matter, grey matter and fluid under a slow change of brightness, of every type and several
+voxel sizes, tall enough for the one-dimensional normalisation or not, with segmentations, masks and
+control points. The minutes of ``3D bias adjustment took`` and the time stamps are masked, and so is the
+number that FreeSurfer reads from outside its histogram (FS-597: a negative bin). No run is stored in the
+oracle-output cache: the key does not hold the folder's files.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import numpy as np
+
+from larmorx_validation.parity import freesurfer_mgh as mgh
+from larmorx_validation.parity.freesurfer_file_names import available
+from larmorx_validation.parity.freesurfer_lines import (
+    Lines,
+    compare_recorded,
+    logged_calls,
+    times_on_threads,
+)
+from larmorx_validation.parity.freesurfer_mri_info import recorded
+from larmorx_validation.parity.harness import SKIPPED, Case, CheckList, Outcome, Suite
+
+SUITE = "freesurfer-normalize"
+PROGRAM = "mri_normalize"
+#: The defects by which FreeSurfer answers from memory that is not the file's (or crashes on it).
+MEMORY = ("FS-52", "FS-53", "FS-54", "FS-540", "FS-588", "FS-589", "FS-591", "FS-593", "FS-597", "FS-600",
+          "FS-601", "FS-1014", "FS-1016", "FS-1017")  # fmt: skip
+
+
+def mask(text: str) -> str:
+    """The time taken, the time stamp of ``--all-info``, the count of FS-595's message and the value of a
+    bin before the histogram's first (FS-597) hidden."""
+    text = re.sub(r"adjustment took \d+ minutes and \d+ seconds", "adjustment took *", text)
+    text = re.sub(r"!!!!! -?\d+ control points rejected", "!!!!! * control points rejected", text)
+    text = re.sub(r"(peak|valley) at +[^ ]+ \((-\d+)\)", r"\1 at * (\2)", text)
+    return re.sub(r"TimeStamp: [\d/:-]+-GMT", "TimeStamp: *", text)
+
+
+def radius(shape: tuple[int, ...], rng: np.random.Generator) -> np.ndarray:
+    """How far each voxel lies from the head's middle (1: the volume's sides), with bumps."""
+    at = [np.linspace(-1, 1, n) if n > 1 else np.zeros(1) for n in shape]
+    x, y, z = np.meshgrid(*at, indexing="ij")
+    bumps = sum(
+        rng.uniform(0, 0.08) * np.sin(rng.uniform(2, 9) * a + rng.uniform(0, 6)) for a in (x, y, z)
+    )
+    return np.sqrt(x * x + y * y + z * z) + bumps
+
+
+def head(rng: np.random.Generator, shape: tuple[int, ...]) -> tuple[np.ndarray, np.ndarray]:
+    """A head's intensities and its labels: white matter (2 and 41) inside grey matter (3, 42) inside
+    fluid (24), a dark rim, brighter or darker towards one side, noise, some blocks of other brightness."""
+    r = radius(shape, rng)
+    white, grey = rng.uniform(0.35, 0.62), rng.uniform(0.62, 0.8)
+    labels = np.where(r < white, 2, np.where(r < grey, 3, np.where(r < 0.92, 24, 0)))
+    right = np.zeros(shape, bool)
+    right[: shape[0] // 2] = True
+    labels = np.where(right & (labels == 2), 41, np.where(right & (labels == 3), 42, labels))
+    level = rng.choice([110, 110, 95, 125, 60])
+    v = np.select([r < white, r < grey, r < 0.92], [level, 0.65 * level, 0.3 * level], 3.0)
+    for a, n in enumerate(shape):
+        slope = np.linspace(-1, 1, n) if n > 1 else np.zeros(1)
+        v = v * (
+            1 + rng.uniform(-0.25, 0.25) * slope.reshape([-1 if k == a else 1 for k in range(3)])
+        )
+    v = v + rng.normal(size=shape) * rng.choice([1, 3, 6, 10])
+    for _ in range(int(rng.integers(0, 4))):  # (vessels, lesions)
+        size = [int(rng.integers(1, max(2, n // 5))) for n in shape]
+        at = [int(rng.integers(0, n - s + 1)) for n, s in zip(shape, size, strict=True)]
+        v[tuple(slice(a, a + s) for a, s in zip(at, size, strict=True))] = rng.uniform(0, 255)
+    return np.clip(v, 0, None), labels
+
+
+def points(rng: np.random.Generator, n: int, spread: float, real: int = 0) -> str:
+    rows = "".join(f"{x:.2f} {y:.2f} {z:.2f}\n" for x, y, z in rng.uniform(-spread, spread, (n, 3)))
+    return f"{rows}info\nnumpoints {n}\nuseRealRAS {real}\n"
+
+
+def label(rng: np.random.Generator, n: int, spread: float) -> str:
+    rows = "".join(f"{k} {x:.3f} {y:.3f} {z:.3f} 0.0\n" for k, (x, y, z) in enumerate(rng.uniform(-spread, spread, (n, 3))))  # fmt: skip
+    return f"#!ascii label  , from subject  vox2ras=TkReg\n{n}\n{rows}"
+
+
+BYTE, SHORT, WHOLE = {"kind": mgh.UCHAR}, {"kind": mgh.SHORT}, {"kind": mgh.INT}
+SHAPE = (40, 44, 36)
+
+
+def fill(where: Path) -> None:
+    rng = np.random.default_rng(5)
+    (where / "dir").mkdir()
+    v, labels = head(rng, SHAPE)
+    v = np.where(labels == 0, v, v * 110 / max(np.median(v[np.isin(labels, (2, 41))]), 1))
+    b = np.clip(np.round(v), 0, 255)
+    tall, tall_labels = head(np.random.default_rng(8), (44, 170, 48))
+    mm, _ = head(rng, (30, 36, 28))
+    big, _ = head(rng, (52, 40, 44))
+    brain = np.where(np.isin(labels, (0, 24)), 0, 1)
+    control = np.where(np.isin(labels, (2, 41)) & (rng.random(SHAPE) < 0.2), 1, 0)
+    bias = 1 + 0.2 * np.linspace(-1, 1, SHAPE[1])[None, :, None] * np.ones(SHAPE)
+    renorm = np.where((labels == 2) & (rng.random(SHAPE) < 0.4), 110, b)
+    odd = v.copy()
+    odd[rng.random(SHAPE) < 0.02] = np.nan
+    sizes = {"voxel": (1.2, 0.9, 1.1)}
+    files = {
+        "u8.mgz": mgh.mgh(b, **BYTE), "f32.mgz": mgh.mgh(v), "s16.mgz": mgh.mgh(np.round(v * 4), **SHORT), "i32.mgz": mgh.mgh(np.round(v), **WHOLE), "neg.mgz": mgh.mgh(v - 40), "dim.mgz": mgh.mgh(v * 0.3), "odd.mgz": mgh.mgh(odd),
+        "tall.mgz": mgh.mgh(np.clip(np.round(tall), 0, 255), **BYTE), "tallf.mgz": mgh.mgh(tall), "tallseg.mgz": mgh.mgh(tall_labels, **WHOLE), "mm.mgz": mgh.mgh(np.clip(np.round(mm), 0, 255), **sizes, **BYTE), "half.mgz": mgh.mgh(big, voxel=(0.5, 0.5, 0.5)),
+        "thick.mgz": mgh.mgh(v[:, :, ::4], voxel=(1, 1, 4)), "seg.mgz": mgh.mgh(labels, **WHOLE), "seg8.mgz": mgh.mgh(labels, **BYTE), "segf.mgz": mgh.mgh(labels), "segs.mgz": mgh.mgh(labels, **SHORT), "small.mgz": mgh.mgh(labels[::2, ::2, ::2], voxel=(2, 2, 2), **WHOLE),
+        "moved.mgz": mgh.mgh(labels, centre=(1.0, 0.0, 0.5), **WHOLE), "mask.mgz": mgh.mgh(brain, **BYTE), "maskf.mgz": mgh.mgh(brain * 0.6), "ctrl.mgz": mgh.mgh(control, **BYTE), "ctrlf.mgz": mgh.mgh(control * 3.0), "bias.mgz": mgh.mgh(bias),
+        "renorm.mgz": mgh.mgh(renorm, **BYTE), "renormf.mgz": mgh.mgh(renorm), "renorms.mgz": mgh.mgh(renorm[::2, ::2, ::2], voxel=(2, 2, 2), **BYTE), "none.mgz": mgh.mgh(b * 0, **BYTE), "noseg.mgz": mgh.mgh(labels * 0, **WHOLE), "flat.mgz": mgh.mgh(b[:, :, :1], **BYTE),
+        "thin.mgz": mgh.mgh(b[12:14], **BYTE), "frames.mgz": mgh.mgh(np.stack([b, 255 - b], -1), **BYTE), "even.mgz": mgh.mgh(b * 0 + 110, **BYTE), "cut.mgz": mgh.mgh(v)[:900], "text.mgz": b"hello\n",
+    }  # fmt: skip
+    for name, content in files.items():
+        mgh.write(where / name, content)
+    texts = {
+        "cp.dat": points(rng, 5, 7), "real.dat": points(rng, 6, 7, 1), "out.dat": points(rng, 9, 40), "far.dat": points(rng, 3, 400), "one.dat": points(rng, 1, 1), "bad.dat": "a b c\n", "zero.dat": "info\nnumpoints 0\nuseRealRAS 0\n",
+        "wm.label": label(rng, 6, 7), "out.label": label(rng, 8, 40), "bad.label": "hello\n",
+    }  # fmt: skip
+    for name, text in texts.items():
+        (where / name).write_text(text, encoding="utf-8")
+
+
+ONE = "OMP_NUM_THREADS=1"
+LINES: dict[str, tuple[str, list[str]]] = {
+    "messages": ("the command line: the help, versions, unknown options and missing names", [
+        "", "u8.mgz", "--help", "-help", "--usage", "-u", "-U", "-usage", "-h", "-Hello", "-?", "-", "--", "-zzz", "--x", "-cfoo", "-t2x", "-mx", "-1", "-xyz u8.mgz out.mgz", "--version", "-version", "--all-info", "--version u8.mgz out.mgz", "u8.mgz --version",
+        "--all-info -n 0 u8.mgz out.mgz", "-n 0 -no1d u8.mgz out.mgz more", "-noskull -T1 -PD -T2", "-seed 12abc", "-seed abc", "-g 2 -a 3 -b 4.55 -sigma 3 -n 7", "-erode 2 -erode x", "-nonmax_suppress 0 -min_dist 1 -nonmax_suppress 1 -min_dist 3",
+        "-mask_sigma 1 2 -mask_orig q 3 -grad 3 -checknorm f 1 2", "-w a b -l a b -r a b -c q -f z -fonly z -file_only y -fileonly x", "-snr -nosnr -SNR -NoSnr", "-gentle -no-gentle-cp -gentle-cp", "-p 3 -p 0 -p -2 -prune 1", "-monkey -mprage -mgh_mprage -washu_mprage",
+        "-aseg a -segmentation b -mask c -renorm d", "-conform -noconform", "-d 1 2 3 -v 4 5 6 -debug 7 8 9", "-foo x -Dx 1 2 3 -nx 4", "-label missing.label", "-lonly missing.label u8.mgz out.mgz", "-label_only bad.label u8.mgz out.mgz", "-labelonly dir u8.mgz out.mgz"]),
+    "values": ("options without all their values", [
+        "-n", "-a", "-b", "-g", "-p", "-d", "-d 1 2", "-v 1", "-sigma", "-seed", "-erode", "-grad", "-label", "-lonly", "-mask_sigma", "-mask_sigma 1", "-min_dist", "-nonmax_suppress", "-c", "-mask", "-aseg", "-renorm", "-f", "-fonly", "-mask_orig a", "-checknorm a 1",
+        "-n x -n 1.9 -a x -b '' -sigma nan -g inf", "-no1d -n", "-w a", "-r a", "-l a"]),
+    "volumes": ("every kind of volume", [
+        *(f"{ONE if v == 'odd' else ''} {o} {v}.mgz out.mgz" for v in ("u8", "f32", "s16", "i32", "neg", "dim", "odd", "mm", "half", "thick", "flat", "thin", "frames", "even") for o in ("", "-no1d", "-mprage -no1d -n 1")),
+        "tall.mgz out.mgz", "-g 1 -seed 1234 -mprage tall.mgz out.mgz", "-g 3 tallf.mgz out.mgz", "-g 0.05 tall.mgz out.mgz", "-washu_mprage tall.mgz out.mgz", "RAN=3 -seed 4 tall.mgz out.mgz", "FREESURFER_SEED=7 -f cp.dat tall.mgz out.mgz", "FREESURFER_SEED=x -f cp.dat tall.mgz out.mgz", "-seed 3 -f cp.dat tallf.mgz out.mgz", "FS_LEAVE_NANS=1 OMP_NUM_THREADS=1 -no1d odd.mgz out.mgz", "none.mgz out.mgz",
+        "-no1d none.mgz out.mgz", "OMP_NUM_THREADS=4 -g 1 -mprage tall.mgz out.mgz"]),
+    "passes": ("the passes and the limits of their searches", [
+        *(f"-no1d {o} {v}.mgz out.mgz" for v in ("u8", "f32") for o in ("-n 0", "-n 1", "-n 3", "-n -1", "-gentle", "-gentle -n 1 -b 4", "-a 15 -b 5", "-a 40 -b 60", "-a 2 -b 1", "-a 0 -b 0", "-a 200 -b 90", "-a 25.7 -b 10.3", "-b -5", "-sigma 0", "-sigma 1", "-sigma 4.3", "-sigma 20",
+          "-sigma -1", "-T2", "-noskull", "-monkey", "-prune 1", "-p 1 -n 1 -b 20", "-p 1 -gentle", "-grad 4", "-grad 25", "-grad 0", "-snr", "-snr -n 1 -gentle", "-snr -gentle -mprage", "-conform -noconform", "-d 20 22 18 -n 0", "-d 5 6 7 -gentle", "-d 100 0 0")),
+        *(f"{o} tall.mgz out.mgz" for o in ("-n 1 -sigma 3", "-gentle", "-snr", "-p 1 -n 1", "-grad 10 -n 1", "-monkey", "-n 1 -w c.mgz b.mgz", "-d 22 80 20 -n 0")), "-conform -n 1 -no1d u8.mgz out.mgz"]),
+    "points": ("control points from files and labels", [
+        *(f"{o} {f} {v}.mgz out.mgz" for v in ("u8", "f32") for o in ("-f", "-fonly", "-no1d -f", "-no1d -gentle -f", "-no-gentle-cp -f", "-no1d -no-gentle-cp -n 1 -f") for f in ("cp.dat", "real.dat", "out.dat")),
+        *(f"-no1d -n 1 {o} {f} u8.mgz out.mgz" for o in ("-f", "-fonly") for f in ("far.dat", "one.dat", "bad.dat", "zero.dat", "missing.dat", "dir", "nofile")), *(f"{o} {f} u8.mgz out.mgz" for o in ("-label", "-lonly", "-no1d -label", "-no-gentle-cp -no1d -label") for f in ("wm.label", "out.label")),
+        *(f"{o} -no1d -n 1 u8.mgz out.mgz" for o in ("-f cp.dat -label wm.label", "-label wm.label -f cp.dat", "-snr -f cp.dat", "-snr -fonly cp.dat", "-snr -gentle -f cp.dat", "-p 1 -f cp.dat", "-w c.mgz b.mgz -f cp.dat", "-w c.mgz b.mgz -fonly cp.dat", "-grad 5 -f cp.dat")),
+        "FS_THRESH_CTRL=60 -no1d -n 1 -f cp.dat u8.mgz out.mgz", "FS_THRESH_CTRL=90 -no1d -n 1 -f out.dat u8.mgz out.mgz", "-f cp.dat tall.mgz out.mgz", "-n 1 -f cp.dat -no1d half.mgz out.mgz", "-n 1 -f real.dat -no1d mm.mgz out.mgz",
+        "-no1d -n 1 -f cp.dat dim.mgz out.mgz"]),
+    "segmentations": ("the first normalisation from a segmentation", [
+        *(f"-seed 1234 -mprage -aseg {a}.mgz -mask mask.mgz {v}.mgz out.mgz" for a in ("seg", "seg8", "segf", "segs", "small", "moved", "noseg", "mask") for v in ("u8", "f32")), *(f"-aseg seg.mgz {o} {v}.mgz out.mgz" for v in ("u8", "f32") for o in ("", "-b 3", "-b 1.7 -a 9", "-b 40", "-sigma 0", "-sigma 3", "-n 0",
+          "-gentle", "-c c.mgz -n 0", "-c c.mgz -f cp.dat -n 0", "-f cp.dat -n 1", "-label out.label -n 1", "-fonly cp.dat", "-lonly wm.label", "-w c.mgz b.mgz -n 1", "-p 1 -n 1", "-no1d -snr -n 1", "-grad 5 -n 1", "-d 20 22 18 -n 0")),
+        "-aseg tallseg.mgz tall.mgz out.mgz", "-aseg seg.mgz -f out.dat -mask mask.mgz -n 1 u8.mgz out.mgz", "-aseg seg.mgz -f out.dat -mask mask.mgz -n 0 -c c.mgz u8.mgz out.mgz", "-n 1 -aseg seg.mgz neg.mgz out.mgz", "-n 1 -aseg seg.mgz s16.mgz out.mgz", "-n 1 -aseg seg.mgz dim.mgz out.mgz", "-n 1 -aseg seg.mgz mm.mgz out.mgz", "-n 1 -aseg small.mgz half.mgz out.mgz", "-n 1 -aseg flat.mgz flat.mgz out.mgz",
+        "-mask maskf.mgz -n 1 -no1d f32.mgz out.mgz", "-mask small.mgz -n 1 -no1d f32.mgz out.mgz", "-conform -aseg seg.mgz u8.mgz out.mgz"]),
+    "alone": ("the options that are programs of their own", [
+        *(f"-r {c}.mgz bias.mgz {o} {v}.mgz out.mgz" for c in ("ctrl", "ctrlf", "none") for v in ("u8", "f32", "s16") for o in ("", "-mask mask.mgz")), *(f"-l {c}.mgz bias.mgz {o} {v}.mgz out.mgz" for c in ("ctrl", "ctrlf") for v in ("u8", "f32") for o in ("", "-n 1 -b 40", "-n 0 -snr", "-aseg seg.mgz -n 0", "-n 0 -f cp.dat")),
+        *(f"-renorm {n}.mgz {o} {v}.mgz out.mgz" for n in ("renorm", "renormf", "renorms") for v in ("u8", "f32", "s16") for o in ("", "-erode 1 -sigma 2")), "-renorm renorm.mgz -f cp.dat u8.mgz out.mgz", "-renorm renorm.mgz -label wm.label f32.mgz out.mgz", "-renorm none.mgz u8.mgz out.mgz", "-renorm renorm.mgz -label wm.label none.mgz out.mgz", "-renorm renorm.mgz -label out.label u8.mgz out.mgz",
+        "-renorm renorm.mgz -sigma 0 u8.mgz out.mgz", "-renorm moved.mgz u8.mgz out.mgz", "-r missing.mgz bias.mgz u8.mgz out.mgz", "-r ctrl.mgz missing.mgz u8.mgz out.mgz", "-l missing.mgz bias.mgz u8.mgz out.mgz", "-renorm missing.mgz u8.mgz out.mgz"]),
+    "files": ("what cannot be read or written, and in place", [
+        *(f"-no1d -n 0 {v} out.mgz" for v in ("missing.mgz", "cut.mgz", "text.mgz", "dir", "u8.nosuch", "''")), *(f"-no1d -n 0 -mask {v} u8.mgz out.mgz" for v in ("missing.mgz", "text.mgz")), *(f"-no1d -n 0 -aseg {v} u8.mgz out.mgz" for v in ("missing.mgz", "text.mgz", "dir")),
+        *(f"-no1d -n 0 u8.mgz {o}" for o in ("u8.mgz", "out.mgh", "out.nii", "out.nii.gz", "no/out.mgz", "dir", "out.foo", "''")), "-n 0 -aseg seg.mgz -c no/c.mgz u8.mgz out.mgz", "-n 1 -no1d -w no/c.mgz no/b.mgz u8.mgz out.mgz", "-n 1 -no1d -w c.nii b.mgh u8.mgz out.mgz"]),
+}  # fmt: skip
+#: Seeded volumes of each tier, each with one line: their count and seed.
+RANDOM = {"smoke": (24, 1), "standard": (600, 2)}
+
+
+def draw(rng: np.random.Generator, where: Path) -> str:
+    """A head with its segmentation and mask in the folder, and a line with them."""
+    if rng.random() < 0.15:
+        shape = (int(rng.integers(20, 70)), int(rng.integers(130, 200)), int(rng.integers(20, 60)))
+    else:
+        shape = tuple(int(n) for n in rng.integers(10, [90 if rng.random() < 0.3 else 48, 60, 50]))
+    v, labels = head(rng, shape)
+    if rng.random() < 0.5:
+        v = v * 110 / max(np.median(v[np.isin(labels, (2, 41))]) if np.isin(labels, (2, 41)).any() else 110, 1)  # fmt: skip
+    if rng.random() < 0.5:
+        v = np.where(np.isin(labels, (0, 24)), 0, v)
+    kind = int(rng.choice([mgh.UCHAR, mgh.FLOAT, mgh.SHORT], p=[0.55, 0.35, 0.1]))
+    v = v if kind == mgh.FLOAT else np.clip(np.round(v), 0, 255 if kind == mgh.UCHAR else 3000)
+    size = {"voxel": (1.0, 1.0, 1.0) if rng.random() < 0.7 else tuple(float(s) for s in np.round(rng.uniform(0.6, 1.6, 3), 2))}  # fmt: skip
+    mgh.write(where / "r.mgz", mgh.mgh(v, kind=kind, **size))
+    wrong = np.where(rng.random(shape) < 0.05, rng.choice([2, 41, 3, 0], shape), labels)
+    mgh.write(
+        where / "rseg.mgz", mgh.mgh(wrong, kind=int(rng.choice([mgh.UCHAR, mgh.INT])), **size)
+    )
+    mgh.write(where / "rmask.mgz", mgh.mgh(np.where(labels == 0, 0, 1), kind=mgh.UCHAR, **size))
+    (where / "r.dat").write_text(
+        points(rng, int(rng.integers(1, 6)), min(shape) / 5), encoding="utf-8"
+    )
+    options = {
+        "-aseg rseg.mgz": 0.4, "-mask rmask.mgz": 0.4, "-no1d": 0.6, "-mprage": 0.5, "-n 1": 0.3, "-n 3": 0.1, "-gentle": 0.1, "-snr": 0.08, "-f r.dat": 0.15, "-fonly r.dat": 0.04, "-no-gentle-cp": 0.05, "-p 1": 0.05,
+        f"-sigma {rng.uniform(0.5, 12):.2f}": 0.2, f"-a {rng.uniform(5, 40):.1f}": 0.15, f"-b {rng.uniform(3, 40):.1f}": 0.2, f"-g {rng.uniform(0.1, 3):.2f}": 0.1, "-w c.mgz b.mgz": 0.06, "-grad 12": 0.05,
+    }  # fmt: skip
+    env = f"OMP_NUM_THREADS={rng.choice([1, 1, 2, 4])}"
+    return " ".join([env, "-seed 1234", *(o for o, q in options.items() if rng.random() < q), "r.mgz rout.mgz"])  # fmt: skip
+
+
+def run_head(head: Path, checks: CheckList) -> None:
+    """recon-all's own two calls on a head, against what the recording kept."""
+    for words in logged_calls(head, PROGRAM):
+        compare_recorded(PROGRAM, words, head, checks, mask=mask)
+
+
+LINES_OF = Lines(PROGRAM, fill, LINES, RANDOM, draw, {"mask": mask, "memory": MEMORY})
+
+
+def run_case(case: Case, checks: CheckList) -> None:
+    if why := available():
+        raise Outcome(SKIPPED, why)
+    if case.payload[0] == "recorded":
+        run_head(Path(case.payload[1]), checks)
+    else:
+        LINES_OF.run(case, checks)
+
+
+def cases(tier: str) -> list[Case]:
+    if available():
+        return []
+    heads = [h for h in recorded() if "1thread" not in str(h)]
+    heads = heads[:1] if tier == "smoke" else heads
+    what = "recon-all's two calls on a recorded head"
+    return LINES_OF.cases(tier) + [
+        Case(f"calls-{h.parent.parent.name}", "recorded", what, ("recorded", str(h))) for h in heads
+    ]
+
+
+def suite() -> Suite:
+    return Suite(
+        name=SUITE,
+        title="FreeSurfer mri_normalize: the clean room",
+        tool="larmorx freesurfer mri_normalize (the clean room, crates/larmorx-fs-volumes)",
+        reference="FreeSurfer 8.2.0's mri_normalize, run beside larmorx in a folder made for the case",
+        thresholds=[
+            (
+                "exit status, standard output, standard error, the files written",
+                "identical with `reproduce`",
+            ),
+            (
+                "the default",
+                "identical but for FS-01's byte 0, or the spec's answer with the defect named",
+            ),
+        ],
+        cases=cases,
+        run_case=run_case,
+        notes="The clean room was written from `specs/mri_normalize.md` and runs of FreeSurfer's program.",
+        highlights=lambda results: [
+            f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines (every option but those below, kind of volume, segmentation, control points, and the failures), seeded heads with seeded options: exit status, both streams and every file written.",
+            "Recon-all's two calls on 12 recordings, against what the recordings kept: every byte of the volumes, in both modes, on one thread and on four.",
+            "",
+            "**Not yet:** `-surface` and `-interior` (they need surfaces), `-atlas`: one line says so, status 1.",
+            *times_on_threads("mri_normalize T1", "white-time.json"),
+            *times_on_threads("mri_normalize brain", "white-time.json"),
+        ],
+    )

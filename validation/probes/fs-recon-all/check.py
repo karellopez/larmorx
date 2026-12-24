@@ -134,6 +134,8 @@ def side(
         rc, out, err = r.returncode, r.stdout_bytes, r.stderr_bytes
     else:
         cmd = [str(PORT), "--upstream-defects", mode, "freesurfer", case["prog"], *args]
+        # (recon-all asks whether there is a program for talairach_avi)
+        env["LARMORX_BIN"] = str(d / "fsh" / "build-stamp.txt")
         if case["stand_in"]:
             cmd = [str(EXAMPLE), "run", name, str(case["k"]), str(d), mode]
         tmp = ["bwrap", "--dev-bind", "/", "/", "--bind", str(top / "tmp"), "/tmp"]

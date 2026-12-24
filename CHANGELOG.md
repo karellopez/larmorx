@@ -1,7 +1,7 @@
 # Changelog
 
-The changes of each release of larmorx, larmorx-nc and larmorx-gpl (one version for the three
-packages). Versions are written as PyPI writes them ([PEP 440](https://peps.python.org/pep-0440/):
+The changes of each release of larmorx, larmorx-nc, larmorx-gpl and, from the next release,
+larmorx-nc-tkregister2 (one version for all the packages). Versions are written as PyPI writes them ([PEP 440](https://peps.python.org/pep-0440/):
 `0.1.0rc1`, `0.1.0`); each release's tag adds a `v` (`v0.1.0rc1`). The form follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). How a release is made:
 [RELEASING.md](RELEASING.md).
@@ -12,6 +12,17 @@ The changes on `main` since 0.1.0rc1, for the next release.
 
 ### Added
 
+- **`larmorx-nc-tkregister2`, a fourth package**: FreeSurfer 8.2.0's `tkregister2_cmdl` ported exactly, one program
+  under the FreeSurfer/CorTechs Software License Agreement (non-commercial internal research and education by
+  not-for-profit entities only), apart from every other package because of that licence; `larmorx[all]`, the
+  standalone archives and the `-all` container image include it.
+- **Connectome Workbench's `wb_command`** (2.2.1; `larmorx workbench wb_command`, `lx.workbench`), a
+  replica in `larmorx-gpl`: its command line, messages, GIFTI files and volumes, and ten of the thirteen
+  commands fMRIPrep runs, byte for byte: `-create-signed-distance-volume`, `-metric-fill-holes`,
+  `-metric-mask`, `-metric-remove-islands`, `-metric-resample`, `-surface-affine-regression`,
+  `-surface-apply-affine`, `-surface-modify-sphere`, `-surface-resample` and
+  `-surface-sphere-project-unproject`
+  ([docs/api/workbench.md](docs/api/workbench.md)).
 - **larmorx's own command-line options**, between `larmorx` (or `lx`) and the family, so that
   they never clash with the original programs' options:
   `larmorx [--n-threads N] [--implementation auto|replica|clean-room] [--upstream-defects fix|reproduce] <family> <tool> ...`
@@ -86,6 +97,11 @@ The changes on `main` since 0.1.0rc1, for the next release.
   takes minutes. Its transforms are FreeSurfer's to the last digit of the file: on six heads with seven versions of each,
   for both of recon-all's calls, and on 46 sets of options (`docs/validation/freesurfer-mri-em-register-clean-room.md`).
   The atlas is FreeSurfer's file, which larmorx does not ship.
+- **FreeSurfer's labels of the brain's structures** (`larmorx freesurfer mri_ca_label`, `lx.freesurfer.mri_ca_label`):
+  every voxel of a head given its structure, recon-all's subcortical labels. A clean room of the whole program
+  (`crates/larmorx-fs-atlas`, Apache-2.0), experimental, that takes seconds where FreeSurfer's takes half an hour. Its
+  labels are FreeSurfer's voxel for voxel: on six heads with four versions of each, after every step of the method, and
+  with its options on a small atlas (`docs/validation/freesurfer-mri-ca-label-clean-room.md`).
 - **Wide vectors chosen at run time** (`larmorx_core::wide`): a loop can run in a copy compiled for AVX2 or AVX-512 when
   the processor has them, with the same bits as the ordinary one. `mri_ca_register` uses it; the exponentials of
   `larmorx_core::math::exp_in_place` (FAST's too) run eight at a time with AVX-512.
@@ -116,6 +132,9 @@ The changes on `main` since 0.1.0rc1, for the next release.
   of the program that measures a segmentation (`aseg.stats`, `wmparc.stats`) and of the one that stacks volumes and
   reduces their frames, with FreeSurfer's results, every digit. recon-all's `wmparc.stats` takes a third of a second
   instead of minutes. Surfaces (`--annot`, `--slabel`) are not there yet.
+- **FreeSurfer's `mri_normalize` and `mri_segment`** (`larmorx freesurfer <program>`, `lx.freesurfer.<program>`): clean
+  rooms of the programs that make a head's white matter even (`T1.mgz`, `brain.mgz`) and find it (`wm.seg.mgz`), with
+  FreeSurfer's results, every byte. recon-all's calls take some three seconds each instead of 40 to 80, on one thread.
 
 ### Changed
 

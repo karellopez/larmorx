@@ -10,7 +10,6 @@
 
 use std::io::Write;
 
-use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::Fatal;
 use larmorx_freesurfer_core::utils::nint;
@@ -57,7 +56,7 @@ pub fn compute_conditional_probabilities(
 ) -> Result<Mri, Fatal> {
     let (w, h, d) = (t1.vg.width, t1.vg.height, t1.vg.depth);
     let mut dst = mri_alloc(g, out, err, w, h, d, MRI_FLOAT)?;
-    let libm = Libm::quiet(g.mode());
+    let libm = g.libm_quiet();
     let table: Vec<f32> = (0..=255u16)
         .flat_map(|s| {
             let std = if s == 0 { 1.0f32 } else { f32::from(s) };

@@ -12,7 +12,9 @@
 #![allow(dead_code)]
 
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::OnceLock;
 
 use larmorx_core::defects::UpstreamDefects;
 use larmorx_freesurfer_core::globals::Globals;
@@ -781,6 +783,73 @@ fn collect(dir: &Path, prefix: &str, out: &mut Vec<(String, Option<Vec<u8>>)>) {
     }
 }
 
+/// The program `LARMORX_GOLDEN_PROGRAM` names (a path), e.g. the one the wheel installs: the cases
+/// then run it instead of this build's code. Its `--version` must be this crate's.
+fn installed() -> Option<&'static Path> {
+    static PROGRAM: OnceLock<Option<PathBuf>> = OnceLock::new();
+    PROGRAM
+        .get_or_init(|| {
+            let given = std::env::var_os("LARMORX_GOLDEN_PROGRAM").filter(|v| !v.is_empty())?;
+            let path = std::path::absolute(Path::new(&given)).expect("a path");
+            let out = Command::new(&path)
+                .arg("--version")
+                .output()
+                .unwrap_or_else(|e| panic!("LARMORX_GOLDEN_PROGRAM={}: {e}", path.display()));
+            let said = String::from_utf8_lossy(&out.stdout).trim_end().to_owned();
+            let own = format!(
+                "larmorx-nc-tkregister2 {}",
+                env!("LARMORX_NC_TKREGISTER2_PEP440_VERSION")
+            );
+            assert_eq!(said, own, "LARMORX_GOLDEN_PROGRAM={}", path.display());
+            eprintln!(
+                "golden: running {} ({said}), not cargo's build",
+                path.display()
+            );
+            Some(path)
+        })
+        .as_deref()
+}
+
+/// One run of an installed program: the case's environment alone (with what Windows needs to start
+/// a process), its streams (larmorx's notices left out, as [`run_with`] leaves them to its caller)
+/// and its exit status.
+fn run_program(
+    program: &Path,
+    args: &[String],
+    mode: UpstreamDefects,
+    environment: &Environment,
+    dir: &Path,
+    out: &mut Vec<u8>,
+    err: &mut Vec<u8>,
+) -> u8 {
+    let mut command = Command::new(program);
+    command
+        .args([
+            "--upstream-defects",
+            mode.name(),
+            "freesurfer",
+            "tkregister2_cmdl",
+        ])
+        .args(args)
+        .current_dir(dir)
+        .env_clear()
+        .envs(environment.iter())
+        .stdin(Stdio::null());
+    for name in ["SystemRoot", "SystemDrive"] {
+        if let Some(v) = std::env::var_os(name) {
+            command.env(name, v);
+        }
+    }
+    let r = command.output().expect("the installed program runs");
+    out.extend(r.stdout);
+    for line in r.stderr.split_inclusive(|&b| b == b'\n') {
+        if !line.starts_with(b"larmorx: ") {
+            err.extend(line);
+        }
+    }
+    u8::try_from(r.status.code().expect("an exit status")).unwrap_or(1)
+}
+
 /// The port's line for a case line and the defects it noted (`dir`: an empty folder).
 pub fn run_line_in(line: &str, mode: UpstreamDefects, dir: &Path) -> (String, Vec<&'static str>) {
     let t: Vec<&str> = line.split(' ').collect();
@@ -827,16 +896,19 @@ pub fn run_line_in(line: &str, mode: UpstreamDefects, dir: &Path) -> (String, Ve
     let args: Vec<String> = t[i + 1..i + 1 + nargs].iter().map(|h| text(h)).collect();
     let mut g = Globals::new(mode);
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let status = run_with(
-        &mut g,
-        "tkregister2_cmdl",
-        &args,
-        &environment,
-        Some(dir),
-        false,
-        &mut out,
-        &mut err,
-    );
+    let status = match installed() {
+        Some(program) => run_program(program, &args, mode, &environment, dir, &mut out, &mut err),
+        None => run_with(
+            &mut g,
+            "tkregister2_cmdl",
+            &args,
+            &environment,
+            Some(dir),
+            false,
+            &mut out,
+            &mut err,
+        ),
+    };
     let mask = |b: &[u8]| mask_temporary(&escape(b).replace(&escape(d.as_bytes()), "<DIR>"));
     let mut files = Vec::new();
     collect(dir, "", &mut files);

@@ -364,7 +364,9 @@ pub fn itk_header(
             0.0
         }
     };
-    let mut dirx = [-dir(0, 0), -dir(0, 1), -dir(0, 2)];
+    // (ITK's vectors start as +0 and only the image's own axes are negated into them: the
+    // second element of a 1D image's axis stays +0.)
+    let mut dirx = [-dir(0, 0), if n > 1 { -dir(0, 1) } else { 0.0 }, -dir(0, 2)];
     if n < 3 {
         dirx[2] = 0.0;
     }
@@ -608,6 +610,24 @@ mod tests {
         let w = crate::itk_output::take();
         assert_eq!(w.len(), 1);
         assert!(w[0].contains("Non-orthogonal direction matrix coerced to orthogonal"));
+    }
+
+    /// A 1D image (ImageMath's `ExtractSlice` of a 2D one): the directions of the axes it does
+    /// not have are +0 off the diagonal, never −0 (random testing, 2026-12-23).
+    #[test]
+    fn a_1d_image_has_no_negative_zero_in_its_directions() {
+        for d in [1.0, -1.0] {
+            let identity = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+            let mut g = geometry(identity, [2.0; 3], [0.0; 3]);
+            g.ndim = 1;
+            g.size.truncate(1);
+            g.spacing.truncate(1);
+            g.origin.truncate(1);
+            g.direction = vec![vec![d]];
+            let h = itk_header(&g, DataType::F32, &ItkMeta::default()).unwrap();
+            assert_eq!(h.srow_x[0], -2.0 * d);
+            assert_eq!(h.srow_y[0].to_bits(), 0, "{d}: {:?}", h.srow_y);
+        }
     }
 
     #[test]

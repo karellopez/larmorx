@@ -217,7 +217,7 @@ fn eval_fwhm(
     let ar = spatial_ar1(g, r.out, r.err, vol, mask.map(|m| &m.vol), ar1.take())?;
     let mean = spatial_ar_mean(&ar, mask.map(|m| m.inside.as_slice()));
     *ar1 = Some(ar);
-    Ok(widths(&Libm::quiet(g.mode()), vol, mean).1)
+    Ok(widths(&g.libm_quiet(), vol, mean).1)
 }
 
 /// `getybest`: of the three points, the one whose width is nearest to `targ` (the later of equal
@@ -255,7 +255,7 @@ fn smooth_to(
     tol: f64,
     nmax: i32,
 ) -> Result<Option<Found>, Fatal> {
-    let libm = Libm::quiet(g.mode());
+    let libm = g.libm_quiet();
     let golden = (3.0 - 5.0f64.sqrt()) / 2.0;
     let rest = 1.0 - golden;
     let mut ar1 = None;
@@ -846,7 +846,7 @@ fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> {
     say(r, "Computing spatial AR1 in volume.");
     let mut ar1 = spatial_ar1(g, r.out, r.err, &vol, mask.map(|m| &m.vol), None)?;
     let ar = spatial_ar_mean(&ar1, inside);
-    let (w, fwhm) = widths(&Libm::quiet(g.mode()), &vol, ar);
+    let (w, fwhm) = widths(&g.libm_quiet(), &vol, ar);
     say(r, &format!("ar1mn = ({})", ar.map(lf).join(",")));
     say(r, &format!("colfwhm   = {}", lf(w[0])));
     say(r, &format!("rowfwhm   = {}", lf(w[1])));

@@ -16,6 +16,13 @@ The changes on `main` since 0.1.0rc1, for the next release.
   under the FreeSurfer/CorTechs Software License Agreement (non-commercial internal research and education by
   not-for-profit entities only), apart from every other package because of that licence; `larmorx[all]`, the
   standalone archives and the `-all` container image include it.
+- **FreeSurfer's exact replicas from `larmorx` and Python**: `larmorx freesurfer <program>` runs the program of the package
+  `larmorx-freesurfer` (not released yet: built from `crates-freesurfer/`) where it is found, `recon-all` included, with
+  larmorx's own options (`--rounding` too), and `lx.freesurfer`'s functions run it with `implementation="replica"`, or by
+  default where it is found. The functions of its programs are written from one description a program, with their
+  types, docstrings, results and pages; the first five: `mri_watershed`, `mri_nu_correct_mni`, `mris_inflate`, `mri_coreg` and
+  `mris_anatomical_stats`. Surfaces, values of vertices and tables of statistics are Python objects
+  (`lx.freesurfer.Surface`, `read_surface`, `read_values`, `read_stats`).
 - **Connectome Workbench's `wb_command`** (2.2.1; `larmorx workbench wb_command`, `lx.workbench`), a
   replica in `larmorx-gpl`: its command line, messages, GIFTI files and volumes, and ten of the thirteen
   commands fMRIPrep runs, byte for byte: `-create-signed-distance-volume`, `-metric-fill-holes`,

@@ -67,6 +67,38 @@ pub const LARMORX_GPL: Package = Package {
     install: "pip install larmorx-gpl (GNU GPL version 3)",
 };
 
+/// The replicas of FreeSurfer 8.2.0's programs (`crates-freesurfer/`), under the FreeSurfer
+/// Software License. Its installation says what it is until its first release.
+pub const LARMORX_FREESURFER: Package = Package {
+    name: "larmorx-freesurfer",
+    program: "larmorx-freesurfer",
+    env: "LARMORX_FREESURFER_BIN",
+    licence: "LicenseRef-FreeSurfer",
+    install: "pip install larmorx-freesurfer (FreeSurfer Software License: research use only); \
+              until its first release, build it from larmorx's repository (crates-freesurfer/)",
+};
+
+/// The replica of CorTechs Labs' `tkregister2_cmdl`, which FreeSurfer's scripts run, under its
+/// authors' non-commercial terms: a program of its own (`crates-nc/larmorx-nc-tkregister2`).
+pub const LARMORX_NC_TKREGISTER2: Package = Package {
+    name: "larmorx-nc-tkregister2",
+    program: "larmorx-nc-tkregister2",
+    env: "LARMORX_NC_TKREGISTER2_BIN",
+    licence: "LicenseRef-FreeSurfer-CorTechs",
+    install: "pip install larmorx-nc-tkregister2 (CorTechs' terms: non-commercial use only); until \
+              its first release, build it from larmorx's repository (crates-nc/)",
+};
+
+/// A replica in larmorx-freesurfer; `original` is what this program's clean rooms say.
+const fn freesurfer(tool: &'static str) -> Replica {
+    Replica {
+        family: "freesurfer",
+        tool,
+        location: Location::Program(&LARMORX_FREESURFER),
+        original: crate::freesurfer::has_clean_room(tool),
+    }
+}
+
 /// The licence of the AFNI replicas' code (`crates/larmorx-afni-replica`): Apache-2.0, with CC
 /// BY 4.0's attribution for the Medical College of Wisconsin's code (`NOTICE`).
 pub const AFNI_REPLICA_LICENCE: &str = "Apache-2.0 AND CC-BY-4.0";
@@ -331,6 +363,110 @@ pub const REPLICAS: &[Replica] = &[
         location: Location::Program(&LARMORX_GPL),
         original: true,
     },
+    // FreeSurfer 8.2.0's programs, in the order larmorx-freesurfer lists them; a program that
+    // joins `crates-freesurfer/` gets its line here (validation/tests/test_wrappers.py says so).
+    freesurfer("AntsDenoiseImageFs"),
+    freesurfer("AntsN4BiasFieldCorrectionFs"),
+    freesurfer("fs_temp_file"),
+    freesurfer("fscalc"),
+    freesurfer("getfullpath"),
+    freesurfer("lta_convert"),
+    freesurfer("mergeseg"),
+    freesurfer("mri_add_xform_to_header"),
+    freesurfer("mri_binarize"),
+    freesurfer("mri_cc"),
+    freesurfer("mri_concat"),
+    freesurfer("mri_convert"),
+    freesurfer("mri_coreg"),
+    freesurfer("mri_edit_wm_with_aseg"),
+    freesurfer("mri_info"),
+    freesurfer("mri_label2vol"),
+    freesurfer("mri_make_uchar"),
+    freesurfer("mri_mask"),
+    freesurfer("mri_normalize"),
+    freesurfer("mri_fill"),
+    freesurfer("mri_pretess"),
+    freesurfer("mri_nu_correct.mni"),
+    freesurfer("mri_robust_register"),
+    freesurfer("mri_robust_template"),
+    freesurfer("mri_segment"),
+    freesurfer("mri_segstats"),
+    freesurfer("mri_vol2vol"),
+    freesurfer("mri_volsynth"),
+    freesurfer("mris_calc"),
+    freesurfer("seg2cc"),
+    freesurfer("mri_em_register"),
+    freesurfer("mri_ca_normalize"),
+    freesurfer("mri_ca_register"),
+    freesurfer("mri_ca_label"),
+    freesurfer("mri_tessellate"),
+    freesurfer("mris_extract_main_component"),
+    freesurfer("mris_smooth"),
+    freesurfer("mris_defects_pointset"),
+    freesurfer("mri_label2label"),
+    freesurfer("defect2seg"),
+    freesurfer("mris_inflate"),
+    freesurfer("mris_remove_intersection"),
+    freesurfer("mris_euler_number"),
+    freesurfer("mris_sphere"),
+    freesurfer("mris_remesh"),
+    freesurfer("mris_fix_topology"),
+    freesurfer("mris_topo_fixer"),
+    freesurfer("mris_autodet_gwstats"),
+    freesurfer("mris_curvature"),
+    freesurfer("mris_jacobian"),
+    freesurfer("mris_place_surface"),
+    freesurfer("mris_register"),
+    freesurfer("mrisp_paint"),
+    freesurfer("mris_ca_label"),
+    freesurfer("mris_volmask"),
+    freesurfer("mri_surf2surf"),
+    freesurfer("mri_segreg"),
+    freesurfer("bbregister"),
+    freesurfer("mris_expand"),
+    freesurfer("mris_curvature_stats"),
+    freesurfer("mris_anatomical_stats"),
+    freesurfer("mri_brainvol_stats"),
+    freesurfer("mri_relabel_hypointensities"),
+    freesurfer("mris_label2annot"),
+    freesurfer("mri_surf2volseg"),
+    freesurfer("mri_cor2label"),
+    freesurfer("mris_convert"),
+    freesurfer("fsr-getxopts"),
+    freesurfer("mri_mergelabels"),
+    freesurfer("vertexvol"),
+    freesurfer("mri_vol2surf"),
+    freesurfer("rca-surfreg"),
+    freesurfer("label-cortex"),
+    freesurfer("pctsurfcon"),
+    freesurfer("mri_watershed"),
+    freesurfer("talairach_afd"),
+    freesurfer("mri_matrix_multiply"),
+    freesurfer("fs_temp_dir"),
+    freesurfer("avi2talxfm"),
+    freesurfer("extract_talairach_avi_QA.awk"),
+    freesurfer("mri_seg_diff"),
+    freesurfer("rca-config"),
+    freesurfer("rca-config2csh"),
+    freesurfer("fsr-checkxopts"),
+    freesurfer("UpdateNeeded"),
+    freesurfer("fs-check-version"),
+    freesurfer("fs-check-os"),
+    freesurfer("csvprint"),
+    freesurfer("rca-long-tp-init"),
+    freesurfer("rca-base-init"),
+    freesurfer("longmc"),
+    freesurfer("mri_add_new_tp"),
+    freesurfer("make_upright"),
+    freesurfer("fname2stem"),
+    freesurfer("recon-all"),
+    // tkregister2_cmdl is not FreeSurfer's own: CorTechs Labs' terms, its own package.
+    Replica {
+        family: "freesurfer",
+        tool: "tkregister2_cmdl",
+        location: Location::Program(&LARMORX_NC_TKREGISTER2),
+        original: false,
+    },
     // Connectome Workbench 2.2.1's wb_command (2026-12-23, in larmorx-gpl): the commands it has
     // are listed by `-list-commands`; no clean room yet.
     Replica {
@@ -398,6 +534,9 @@ impl Implementation {
 /// `larmorx --implementation NAME` ([`larmorx_core::cli::parse`]).
 impl larmorx_core::cli::ImplementationOption for Implementation {
     const VALUES: &'static str = "auto, replica or clean-room";
+    // (for FreeSurfer's exact replicas, which this program runs through larmorx-freesurfer; it
+    // refuses `exact` and `original` for anything else)
+    const TAKES_ROUNDING: bool = true;
 
     fn from_option(value: &str) -> Result<Self, String> {
         Implementation::parse(value)

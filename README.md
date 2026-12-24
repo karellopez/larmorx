@@ -191,8 +191,10 @@ is given, otherwise `--n-threads`: tedana's `t2smap --n-threads`, sdcflows' `--n
 `--omp-nthreads`, FSL's `topup --nthr`. The replica programs `larmorx-nc` and `larmorx-gpl` take
 `--n-threads` and `--upstream-defects` in the same place; their `--implementation` takes only
 `replica`, the one implementation they hold. `larmorx --help` lists the options.
-FreeSurfer's exact replicas (`larmorx-freesurfer`, not released yet) take one more, `--rounding
-auto|exact|original` (`LARMORX_ROUNDING`): whose last bits the exponentials, sines and the like have
+FreeSurfer's exact replicas (`larmorx-freesurfer`, not released yet: built from `crates-freesurfer/`) are run by
+`larmorx freesurfer <program>` where that program is found (`LARMORX_FREESURFER_BIN`, beside `larmorx`, the `PATH`), and
+from Python by `lx.freesurfer`'s functions with `implementation="replica"`. They take one more option, `--rounding
+auto|exact|original` (`rounding=`, `LARMORX_ROUNDING`): whose last bits the exponentials, sines and the like have
 ([architecture](docs/architecture.md)).
 
 **An example, start to end**, on one participant of the public OpenNeuro dataset

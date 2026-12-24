@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mris_inflate and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mris_inflate"
+title = "a surface of the cortex inflated, and how deep each vertex lay"
+does = "Inflates a surface of the cortex: the folds open, and each vertex says how deep it lay in them."
+about = """
+The vertices move under springs that make the surface smooth and a term that keeps the distances between neighbours.
+How far each vertex moves along the surface's normal is its sulcal depth, `?h.sulc`. recon-all runs it on
+`?h.smoothwm.nofix`, for the topology's correction, and on `?h.smoothwm`, which gives `?h.inflated` and `?h.sulc`."""
+spec = "specs/mris_inflate.md"
+records = ["freesurfer-mris-inflate"]
+returns = "The inflated surface (`output`) and the sulcal depth of its vertices (`sulcal_depth`)."
+example = """
+r = lx.freesurfer.mris_inflate("surf/lh.smoothwm", "surf/lh.inflated")      # recon-all's call: also surf/lh.sulc
+r = lx.freesurfer.mris_inflate("surf/lh.smoothwm")                          # both in memory
+r.output.vertices.shape, r.sulcal_depth.shape
+"""
+
+[arguments]
+surface = "surface: The surface; its name says the hemisphere (`lh.smoothwm`)."
+output = { is = "surface: The inflated surface. The sulcal depth is written beside it, as `<hemisphere>.<sulc>`.", out = true, main = true }
+
+[options]
+"-n" = { is = "int: The steps of each pass (10).", name = "steps" }
+"-a" = { is = "int: How many times the first pass averages the gradient over neighbours (16); each pass halves it.", name = "averages" }
+"-f" = { is = "float: The height above its neighbours, relative to their distance, at which a surface counts as smooth and the run ends (0.015).", name = "target_height" }
+"-dist" = "float: The weight of the distances between neighbours (0.1)."
+"-spring_norm" = "float: The weight of the springs, relative to the surface's size (1)."
+"-spring, -s" = "float: The weight of plain springs (0)."
+"-nspring" = "float: The weight of the springs' part along the normal (0)."
+"-tspring" = "float: The weight of the springs' part along the surface (0)."
+"-curv" = "float: The weight of a term that makes the curvature even (0)."
+"-angle" = "float: The weight of the triangles' angles in the reported error (0)."
+"-area" = "float: The weight of the triangles' areas in the reported error (0)."
+"-sphere" = "float: Inflates to a sphere with this weight."
+"-explode" = "float: Lets the surface tear where the stress passes this threshold."
+"-dt" = "float: The size of a step (0.9)."
+"-m" = { is = "float: The momentum, how much of a step the next one keeps (0.9).", name = "momentum" }
+"-lm" = "flag: Each step's length is searched for instead."
+"-tol" = "float: The tolerance of the inflation to a sphere (0.0001)."
+"-avgs" = "int: How many times the vertices are averaged over their neighbours before the inflation (0)."
+"-nbrs" = "int: How many rings of neighbours the distances are kept to (2)."
+"-sulc" = "str: The sulcal depth's name (`sulc`)."
+"-save-sulc" = { is = "flag: The sulcal depth is written (it is).", off = "-no-save-sulc" }
+"-mm" = "flag: The sulcal depth without the subtraction of its mean."
+"-scale, -scale_brain" = "int: The surface is brought back to its first area at the end (1), or not (0)."
+"-lh" = "flag: The surface is of the left hemisphere, whatever its name says."
+"-rh" = "flag: The surface is of the right hemisphere, whatever its name says."
+"-T" = { is = "flag: First moves the surface to Talairach space, where it knows its transform.", name = "talairach" }
+"-rusage" = "file: A file for what the run used of the machine."
+
+[also]
+sulcal_depth = { is = "values: The sulcal depth of each vertex; `None` when it is not written.", path = "{folder}/{hemi}.{sulc|sulc}" }
+
+[left_out]
+"-threads" = "`n_threads`"
+"-seed, -error_ratio, -dt_inc, -dt_dec, -hvariable, -b, -e" = "read, and without an effect on anything"
+"-v, -w, -name" = "a vertex to report on, and snapshots and their name, while the program runs"
+"--help, --usage, -h, -u, -?, --version" = "FreeSurfer's texts"

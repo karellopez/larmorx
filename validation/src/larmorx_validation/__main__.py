@@ -387,6 +387,12 @@ def cmd_difftest(args: argparse.Namespace) -> int:
     return cli.main(args)
 
 
+def cmd_wrappers(args: argparse.Namespace) -> int:
+    from larmorx_validation.wrappers import main as wrappers_main
+
+    return wrappers_main(args)
+
+
 def cmd_tables(args: argparse.Namespace) -> int:
     from larmorx_validation import tables
 
@@ -525,6 +531,14 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     tables_arguments(tb)
     tb.set_defaults(func=cmd_tables)
+    wr = sub.add_parser(
+        "wrappers",
+        help="write the Python functions of FreeSurfer's programs and their pages from "
+        "validation/wrappers/; --check fails on a difference (larmorx_validation.wrappers)",
+    )
+    wr.add_argument("--check", action="store_true", help="write nothing; fail on a difference")
+    wr.add_argument("--draft", metavar="PROGRAM", help="begin a program's description from its specification")  # fmt: skip
+    wr.set_defaults(func=cmd_wrappers)
     rf = sub.add_parser(
         "reference",
         help="write the programs' reference pages of the documentation site from docs/api/ and "

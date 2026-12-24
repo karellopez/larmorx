@@ -13,6 +13,9 @@ import pytest
 
 import larmorx as lx
 
+#: the clean rooms, whatever replicas this machine has installed
+pytestmark = pytest.mark.usefixtures("no_replica")
+
 AFFINE = np.array([[-1.0, 0, 0, 8], [0, 0, 2.0, -9], [0, -1.5, 0, 7], [0, 0, 0, 1]])
 XFM = "MNI Transform File\n\nTransform_Type = Linear;\nLinear_Transform =\n1 0 0 0\n0 1 0 0\n0 0 1 0;\n"
 
@@ -66,7 +69,7 @@ def test_mask_of_files(tmp_path: Path) -> None:
     np.testing.assert_array_equal(out.data, data * mask)
     with pytest.raises(FileNotFoundError):
         lx.freesurfer.mri_mask(tmp_path / "none.nii", tmp_path / "mask.nii.gz")
-    with pytest.raises(NotImplementedError, match="larmorx-freesurfer"):
+    with pytest.raises(lx.ReplicaNotFoundError, match="larmorx-freesurfer"):
         lx.freesurfer.mri_mask((data, AFFINE), (mask, AFFINE), implementation="replica")
 
 

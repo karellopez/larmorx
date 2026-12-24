@@ -41,6 +41,7 @@ import re
 import shlex
 import shutil
 import struct
+import sys
 import warnings
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
@@ -53,7 +54,8 @@ import larmorx as lx
 import larmorx.pipelines.larmorprepx.confounds  # lx.pipelines, for NAMESPACES
 import larmorx.pipelines.larmorprepx.estimators  # lx.pipelines, for NAMESPACES
 import larmorx.pipelines.larmorprepx.fieldmaps  # lx.pipelines, for NAMESPACES
-from larmorx import _core
+from larmorx import _core, _replica
+from larmorx.freesurfer import _programs as _freesurfer_programs
 from larmorx.io import NiftiHeader
 from larmorx.transforms import ItkTransform
 
@@ -957,11 +959,32 @@ class Case:
 CASES: dict[str, Case] = {}
 
 
+def _without_replicas(fn: Callable[[Context], dict[str, Any]]) -> Callable:
+    """``fn`` where no program of FreeSurfer's replicas can be found: these cases are the clean
+    rooms', whatever this machine has installed."""
+
+    @functools.wraps(fn)
+    def run(ctx: Context) -> dict[str, Any]:
+        saved_env, saved_dirs = dict(os.environ), _replica.search_dirs
+        os.environ.pop("LARMORX_FREESURFER_BIN", None)
+        os.environ["PATH"] = ""
+        _replica.search_dirs = list
+        try:
+            return fn(ctx)
+        finally:
+            _replica.search_dirs = saved_dirs
+            os.environ.clear()
+            os.environ.update(saved_env)
+
+    return run
+
+
 def case(case_id: str, covers: tuple[str, ...] | list[str] = ()) -> Callable:
     def register(fn: Callable[[Context], dict[str, Any]]) -> Callable:
         if case_id in CASES:
             raise ValueError(f"duplicate golden case {case_id!r}")
-        CASES[case_id] = Case(case_id, fn, tuple(covers))
+        run = _without_replicas(fn) if ".freesurfer." in case_id else fn
+        CASES[case_id] = Case(case_id, run, tuple(covers))
         return fn
 
     return register
@@ -1120,8 +1143,10 @@ def image_math_operations() -> list[str]:
 #: ``lx.afni.volreg`` ran a tool with only its replica (AFNI's 3dvolreg) from 2026-11-06 until its
 #: clean-room original came on 2026-11-08 (its cases below). ``lx.tedana.t2smap`` ran tedana's
 #: t2smap with only its replica (``larmorx-gpl``, since 2026-11-08, its cases in ``crates-gpl``)
-#: until its clean-room original was wired in on 2026-11-12 (its cases below). Since 2026-12-23
-#: ``lx.workbench``'s functions run Connectome Workbench's commands with only their replicas.
+#: until its clean-room original was wired in on 2026-11-12 (its cases below). Since 2026-12-24:
+#: FreeSurfer's programs that have no clean room yet, whose functions are written from their
+#: descriptions (``validation/wrappers/``); their golden cases are in ``crates-freesurfer``. Since
+#: 2026-12-23 ``lx.workbench``'s functions run Connectome Workbench's commands with only their replicas.
 REPLICA_ONLY_FUNCTIONS: dict[str, str] = {
     "lx.workbench.create_signed_distance_volume": "workbench wb_command -create-signed-distance-volume",
     "lx.workbench.metric_fill_holes": "workbench wb_command -metric-fill-holes",
@@ -1133,6 +1158,14 @@ REPLICA_ONLY_FUNCTIONS: dict[str, str] = {
     "lx.workbench.surface_modify_sphere": "workbench wb_command -surface-modify-sphere",
     "lx.workbench.surface_resample": "workbench wb_command -surface-resample",
     "lx.workbench.surface_sphere_project_unproject": "workbench wb_command -surface-sphere-project-unproject",
+} | {
+    f"lx.freesurfer.{name}": f"freesurfer {tool}"
+    for name, tool in (
+        (n, sys.modules[getattr(_freesurfer_programs, n).__module__].PROGRAM.tool)
+        for n in _freesurfer_programs.__all__
+        if n.islower()
+    )
+    if not _replica.registry()[("freesurfer", tool)].original
 }
 
 #: The replicas' golden cases: the AFNI replicas' (built into larmorx since 2026-10-29, cases
@@ -1145,6 +1178,8 @@ NC_GOLDEN = Path(__file__).resolve().parents[2] / "crates-nc/larmorx-nc-cli/test
 GPL_GOLDEN = Path(__file__).resolve().parents[2] / "crates-gpl/larmorx-gpl-cli/tests/golden.rs"
 WORKBENCH_GOLDEN = GPL_GOLDEN.with_name("workbench_golden.rs")
 REPLICA_GOLDEN = (AFNI_REPLICA_GOLDEN, NC_GOLDEN, GPL_GOLDEN, WORKBENCH_GOLDEN)
+#: The tests of FreeSurfer's replicas, which name the program they run (CorTechs' beside FSL's).
+FREESURFER_TESTS = ("crates-freesurfer", "crates-nc/larmorx-nc-tkregister2")
 
 
 def replica_only() -> dict[str, str]:
@@ -11169,6 +11204,43 @@ def _(ctx: Context) -> dict[str, Any]:
         os.environ["FS_TMPDIR"] = "tmp"
         names = (lx.freesurfer.fs_temp_file(".lta", base="one"), lx.freesurfer.fs_temp_file(scratch=True))  # fmt: skip
         return {"names": "\n".join(f"{masked(n)} {os.path.getsize(n)}" for n in names)}
+
+
+@case(
+    "py.freesurfer.formats",
+    covers=(
+        "lx.freesurfer.read_stats",
+        "lx.freesurfer.read_surface",
+        "lx.freesurfer.read_values",
+        "lx.freesurfer.write_surface",
+        "lx.freesurfer.write_values",
+    ),
+)
+def _(ctx: Context) -> dict[str, Any]:
+    """A surface and one value a vertex written and read again, and a table of statistics."""
+    fs = lx.freesurfer
+    rng = np.random.default_rng(83)
+    vertices = (rng.integers(-720, 720, (40, 3)) / 8).astype(np.float32)
+    faces = rng.integers(0, 40, (76, 3)).astype(np.int32)
+    fs.write_surface(
+        fs.Surface(vertices, faces, None, "created by a test", b"\0\1\2"), ctx.dir / "rh.s"
+    )
+    fs.write_values(vertices[:, 0], ctx.dir / "rh.v", faces=76)
+    again = fs.read_surface(ctx.dir / "rh.s")
+    (ctx.dir / "t.stats").write_text(
+        "# Measure Cortex, NumVert, Number of Vertices, 40, unitless\n"
+        "# ColHeaders StructName NumVert ThickAvg\nbankssts 10 2.500\ncuneus 30 1.750\n",
+        encoding="utf-8",
+    )
+    table = fs.read_stats(ctx.dir / "t.stats")
+    return {
+        "surface": np.frombuffer((ctx.dir / "rh.s").read_bytes(), np.uint8),
+        "values": np.frombuffer((ctx.dir / "rh.v").read_bytes(), np.uint8),
+        "vertices": again.vertices,
+        "faces": again.faces,
+        "read values": fs.read_values(ctx.dir / "rh.v"),
+        "text": f"{again.hemisphere} {again.created} {again.tags!r} {table.rows} {table.measures}",
+    }
 
 
 # ---- ``mri_info``'s clean room (``specs/mri_info.md``)

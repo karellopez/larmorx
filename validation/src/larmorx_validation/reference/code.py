@@ -1306,6 +1306,18 @@ def ports(repo: Path, group: str, program: str) -> list[Port] | None:
     consts = {
         m.group(1): m.group(2) for m in re.finditer(r'pub const (\w+): &str = "([^"]*)";', text)
     }
+    if group == "freesurfer" and re.search(
+        rf'^    freesurfer\("{re.escape(program)}"\),', text, re.M
+    ):
+        # (FreeSurfer's: a line each; their clean rooms are what larmorx_cli::freesurfer runs)
+        pk = packages["LARMORX_FREESURFER"]
+        note = re.search(r"\(([^)]*)\)", pk["install"])
+        out = [Port("replica", pk["name"], note.group(1) if note else pk["licence"])]
+        rooms = (repo / "crates/larmorx-cli/src/freesurfer.rs").read_text(encoding="utf-8")
+        table = rooms[rooms.index("const CLEAN_ROOMS") : rooms.index("pub const TOOLS")]
+        if re.search(rf'(?:volumes\(|tool: )"{re.escape(program)}"', table):
+            out.append(Port("clean-room", "larmorx", "Apache-2.0"))
+        return out
     for m in re.finditer(r"Replica \{(.*?)\n    \}", text, re.S):
         body = m.group(1)
         fam = re.search(r'family: "([^"]+)"', body)

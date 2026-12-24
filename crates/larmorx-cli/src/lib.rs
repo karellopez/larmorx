@@ -47,9 +47,9 @@ pub struct Globals {
     pub implementation: Option<Implementation>,
     /// `--upstream-defects fix|reproduce` (D13); replaces `LARMORX_UPSTREAM_DEFECTS`.
     pub upstream_defects: Option<UpstreamDefects>,
-    /// `--rounding auto` ([`larmorx_core::math::Rounding`]); replaces `LARMORX_ROUNDING`.
-    /// FreeSurfer's exact replicas, which larmorx-freesurfer runs, take `exact` and `original`
-    /// too; here the parser refuses them.
+    /// `--rounding auto|exact|original` ([`larmorx_core::math::Rounding`]); replaces
+    /// `LARMORX_ROUNDING`. FreeSurfer's exact replicas, which larmorx-freesurfer runs, take
+    /// `exact` and `original`; a run of anything else refuses them.
     pub rounding: Option<Rounding>,
 }
 
@@ -57,6 +57,11 @@ pub struct Globals {
 pub const GLOBAL_OPTIONS: [&str; 4] = larmorx_core::cli::OPTIONS;
 
 impl Globals {
+    /// `--rounding exact` or `original`, which only FreeSurfer's exact replicas take.
+    fn exact_replicas_rounding(&self) -> Option<Rounding> {
+        self.rounding.filter(|r| *r != Rounding::Auto)
+    }
+
     /// What the tools' command lines receive: the thread count and D13's mode.
     pub fn overrides(&self) -> Overrides {
         Overrides {
@@ -332,6 +337,11 @@ where
     let family = first
         .as_deref()
         .and_then(|f| FAMILIES.iter().find(|(name, _)| *name == f));
+    if let (Some(r), Some((name, _))) = (globals.exact_replicas_rounding(), family)
+        && *name != "freesurfer"
+    {
+        return usage_error(&prog, &larmorx_core::cli::rounding_refused(r), err);
+    }
     let (code, written) = match (first.as_deref(), family) {
         (Some("-V" | "--version"), _) => (0, writeln!(out, "larmorx {}", larmorx_core::VERSION)),
         (Some("-h" | "--help"), _) => (0, out.write_all(usage(&prog).as_bytes())),
@@ -457,6 +467,11 @@ fn run_tool(
                 });
             }
         }
+    }
+    // (a clean room of FreeSurfer's: the other families' refused before)
+    if let Some(r) = globals.exact_replicas_rounding() {
+        let message = larmorx_core::cli::rounding_refused(r);
+        return Some(usage_error("larmorx", &message, err));
     }
     match family {
         "afni" => larmorx_afni::cli::run_given(tool, args, &given, out, err),
@@ -608,7 +623,18 @@ fn usage(prog: &str) -> String {
         .iter()
         .map(|(family, tools)| format!("  {family:<6} {}\n", tools.join(", ")))
         .collect();
-    let replicas: String = replica::REPLICAS
+    // (FreeSurfer's programs are many: one line, by their package)
+    let (many, few): (Vec<_>, Vec<_>) = replica::REPLICAS
+        .iter()
+        .partition(|r| r.package() == Some(&replica::LARMORX_FREESURFER));
+    let many: Vec<&str> = many.iter().map(|r| r.tool).collect();
+    let many = format!(
+        "  freesurfer: {} ({}), a separate program: {}\n",
+        replica::LARMORX_FREESURFER.name,
+        replica::LARMORX_FREESURFER.licence,
+        many.join(", ")
+    );
+    let replicas: String = few
         .iter()
         .map(|r| match r.package() {
             None => format!("  {} {}: built in ({})\n", r.family, r.tool, r.licence()),
@@ -617,6 +643,7 @@ fn usage(prog: &str) -> String {
                 r.family, r.tool, p.name, p.licence
             ),
         })
+        .chain([many])
         .collect();
     let mut packages: Vec<&replica::Package> = Vec::new();
     for p in replica::REPLICAS
@@ -643,8 +670,8 @@ Options (before the family; each one given wins over the environment variable it
   --n-threads N            threads, 0 = every logical CPU (default); replaces OMP_NUM_THREADS, NSLOTS
   --implementation NAME    auto (default), replica or clean-room; replaces LARMORX_IMPLEMENTATION
   --upstream-defects MODE  fix (default) or reproduce; replaces LARMORX_UPSTREAM_DEFECTS
-  --rounding auto          changes nothing here: exact and original are options of FreeSurfer's exact
-                           replicas (larmorx-freesurfer --help)
+  --rounding MODE          auto (default), exact or original: FreeSurfer's exact replicas only
+                           (larmorx-freesurfer --help); replaces LARMORX_ROUNDING
   -h, --help               Print this help
   -V, --version            Print the version
   The ANTs programs' thread variables are NSLOTS and ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS. A tool
@@ -1063,10 +1090,18 @@ mod tests {
             err.starts_with("error: freesurfer talairach_avi has no replica: "),
             "{err}"
         );
-        let (code, _, err) = run_capture(&["lx", "freesurfer", "recon-all"]);
+        let (code, _, err) = run_capture(&["lx", "freesurfer", "no-such-program"]);
         assert_eq!(code, EXIT_USAGE);
         assert!(
-            err.starts_with("error: unknown freesurfer tool 'recon-all' (available: "),
+            err.starts_with("error: unknown freesurfer tool 'no-such-program' (available: "),
+            "{err}"
+        );
+        // a program with a replica only: its clean room asked for, or no program of its package
+        let (code, _, err) = run_capture(&["lx", "freesurfer", "recon-all"]);
+        assert_eq!(code, replica::EXIT_NOT_FOUND);
+        assert!(
+            err.contains("larmorx has no clean-room original of freesurfer recon-all yet")
+                && err.contains("larmorx-freesurfer"),
             "{err}"
         );
         // only a freesurfer command asks for data
@@ -1114,8 +1149,12 @@ mod tests {
                 assert!(!err.contains("unknown"), "{family} {tool}: {err}");
             }
         }
-        // Every replica belongs to a listed tool.
-        for r in replica::REPLICAS {
+        // Every replica belongs to a listed tool, but FreeSurfer's programs that have no page
+        // yet (`larmorx freesurfer <program>` runs them; `freesurfer::TOOLS` lists the others).
+        for r in replica::REPLICAS
+            .iter()
+            .filter(|r| r.family != "freesurfer")
+        {
             assert!(
                 FAMILIES
                     .iter()

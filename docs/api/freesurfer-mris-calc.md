@@ -11,9 +11,10 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 
 It has **a clean room** (`crates/larmorx-fs-volumes`, Apache-2.0) in `pip install larmorx`, written from
 [`specs/mris_calc.md`](../../specs/mris_calc.md) and runs of FreeSurfer's program only
-([PROVENANCE](../../crates/larmorx-fs-volumes/PROVENANCE.md)). `implementation="auto"` (the default) and `"clean-room"`
-run it. Its replica belongs to a package of its own, `larmorx-freesurfer`, which is not released yet: until then
-`"replica"` raises `NotImplementedError` in Python and ends the command with exit status 127.
+([PROVENANCE](../../crates/larmorx-fs-volumes/PROVENANCE.md)). `implementation="clean-room"` runs it. `"replica"` runs
+FreeSurfer's exact replica, the program of a package of its own, `larmorx-freesurfer` (built from `crates-freesurfer/`
+until its first release), and `"auto"` (the default) takes the replica where that program is found. Without it
+`"replica"` raises `larmorx.ReplicaNotFoundError` in Python and ends the command with exit status 127.
 
 With `upstream_defects="reproduce"` it gives FreeSurfer's exit status, output, messages and files on every case compared
 ([the record](../validation/freesurfer-calc.md)), what is no number and infinite values included. By default it differs
@@ -26,9 +27,9 @@ volume scaled takes about an eighth of FreeSurfer's processor time, reading and 
 
 ## Python
 
-`lx.freesurfer.mris_calc(image, action, other=None, output=None, *, label=None, n_threads=1, implementation="auto", upstream_defects="fix")`
+`lx.freesurfer.mris_calc(image, action, other=None, output=None, *, label=None, n_threads=1, implementation="auto", rounding="auto", upstream_defects="fix")`
 
-`lx.freesurfer.mris_calc_stats(image, *, label=None, implementation="auto", upstream_defects="fix")`
+`lx.freesurfer.mris_calc_stats(image, *, label=None, implementation="auto", rounding="auto", upstream_defects="fix")`
 
 ```python
 import larmorx as lx
@@ -65,7 +66,8 @@ per vertex; `other` may be a number. It returns an `Image` of `float32`, or an a
 | `-threads <n>` | | nothing (`--n-threads` gives larmorx its threads: `n_threads`) |
 | `-u`, `--help`; `-v`, `--version`, `--all-info` | | FreeSurfer's texts |
 | `LARMORX_UPSTREAM_DEFECTS`, `--upstream-defects` | `upstream_defects` | `fix` (default) or `reproduce` |
-| `LARMORX_IMPLEMENTATION`, `--implementation` | `implementation` | `auto` or `clean-room` |
+| `LARMORX_IMPLEMENTATION`, `--implementation` | `implementation` | `auto`, `replica` or `clean-room` |
+| `LARMORX_ROUNDING`, `--rounding` | `rounding` | the replica's alone: `auto` (default), `exact` or `original` ([architecture](../architecture.md)) |
 
 ## Defects of FreeSurfer's `mris_calc`
 

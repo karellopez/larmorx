@@ -3,8 +3,7 @@
 labels.
 
 A clean room (``crates/larmorx-fs-volumes``, Apache-2.0, written from ``specs/mri_binarize.md``);
-``implementation="replica"`` raises ``NotImplementedError`` until the package of FreeSurfer's
-replicas is released.
+``implementation="replica"`` runs FreeSurfer's exact replica, the program ``larmorx-freesurfer``.
 """
 
 from __future__ import annotations
@@ -16,7 +15,7 @@ from typing import Any
 
 from larmorx import _defects
 from larmorx._defects import UpstreamDefectsName
-from larmorx._replica import ImplementationName
+from larmorx._replica import ImplementationName, RoundingName
 from larmorx.freesurfer import _run
 from larmorx.image import Image
 
@@ -57,6 +56,7 @@ def mri_binarize(
     uint8: bool = False,
     n_threads: int = 1,
     implementation: ImplementationName = "auto",
+    rounding: RoundingName = "auto",
     upstream_defects: UpstreamDefectsName = "fix",
 ) -> Image:
     """FreeSurfer's ``mri_binarize``: ``inside`` where ``image`` is in a range or has one of some labels,
@@ -151,5 +151,5 @@ def mri_binarize(
             options += ["--merge", _run.volume(merge, folder, nifti=True, name="merge.mgh", frames=True)]  # fmt: skip
         out = os.path.join(folder, "output.mgh") if output is None else os.path.abspath(os.fspath(output))  # fmt: skip
         words = ["--noverbose", "--i", source, "--o", out, *options]
-        _run.run("mri_binarize", words, upstream_defects=upstream_defects, n_threads=n or os.cpu_count() or 1)  # fmt: skip
+        _run.run("mri_binarize", words, upstream_defects=upstream_defects, implementation=implementation, rounding=rounding, n_threads=n or os.cpu_count() or 1)  # fmt: skip
         return _run.read_volume(out)

@@ -10,10 +10,10 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 
 It has **a clean room** (`crates/larmorx-fs-volumes`, Apache-2.0) in `pip install larmorx`, written from
 [`specs/mri_info.md`](../../specs/mri_info.md) and runs of FreeSurfer's program only
-([PROVENANCE](../../crates/larmorx-fs-volumes/PROVENANCE.md)). `implementation="auto"` (the default) and
-`"clean-room"` run it. Its replica belongs to a package of its own, `larmorx-freesurfer`, which is not
-released yet: until then `"replica"` raises `NotImplementedError` in Python and ends the command with
-exit status 127.
+([PROVENANCE](../../crates/larmorx-fs-volumes/PROVENANCE.md)). `implementation="clean-room"` runs it. `"replica"` runs
+FreeSurfer's exact replica, the program of a package of its own, `larmorx-freesurfer` (built from `crates-freesurfer/`
+until its first release), and `"auto"` (the default) takes the replica where that program is found. Without it
+`"replica"` raises `larmorx.ReplicaNotFoundError` in Python and ends the command with exit status 127.
 
 With `upstream_defects="reproduce"` it gives FreeSurfer's exit status, output, messages and files on every
 case compared ([the record](../validation/freesurfer-mri-info.md)). By default it differs only where a
@@ -26,7 +26,7 @@ status 1 and a line that says so; GCA morphs (`.m3z`) are not read yet either.
 
 ## Python
 
-`lx.freesurfer.mri_info(image, *, implementation="auto", upstream_defects="fix")`
+`lx.freesurfer.mri_info(image, *, implementation="auto", rounding="auto", upstream_defects="fix")`
 
 ```python
 import larmorx as lx
@@ -43,6 +43,8 @@ print(info.report)    # what the command prints without options
 It returns an `MriInfo`. A file that the command reads is read as it is. Any other image larmorx reads (another
 format's file, an image in memory) is first written as a temporary `.mgh` file, its first volume, which the report
 then names. A file that cannot be read raises `RuntimeError` with FreeSurfer's message.
+
+The values are read by larmorx in every case, with all their digits; `report` is the text of the implementation chosen.
 
 ## Options
 

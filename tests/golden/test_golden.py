@@ -13,6 +13,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -127,8 +128,20 @@ def test_tools_with_only_a_replica_have_golden_cases_of_their_own() -> None:
     covered by the replicas' golden cases (the AFNI replicas' in ``crates/larmorx-cli``,
     ``crates-nc``'s), which ``cargo test`` runs on every platform."""
     cases = "".join(p.read_text(encoding="utf-8") for p in registry.REPLICA_GOLDEN)
-    missing = sorted(
-        {tool for tool in registry.replica_only().values() if f'tool: "{tool}"' not in cases}
+    root = Path(__file__).resolve().parents[2]
+    freesurfer = "".join(
+        p.read_text(encoding="utf-8")
+        for d in registry.FREESURFER_TESTS
+        for p in sorted((root / d).rglob("tests/**/*.rs"))
+        if "target" not in p.relative_to(root).parts
     )
-    where = " or ".join(str(p) for p in registry.REPLICA_GOLDEN)
+
+    def covered(tool: str) -> bool:
+        family, name = tool.split(maxsplit=1)
+        if family == "freesurfer":
+            return re.search(rf"(?<![\w.-]){re.escape(name)}(?![\w-])", freesurfer) is not None
+        return f'tool: "{tool}"' in cases
+
+    missing = sorted({tool for tool in registry.replica_only().values() if not covered(tool)})
+    where = " or ".join(str(p) for p in (*registry.REPLICA_GOLDEN, *registry.FREESURFER_TESTS))
     assert not missing, f"no golden case in {where} for {', '.join(missing)}"

@@ -1,0 +1,59 @@
+# The Python functions of FreeSurfer's programs, from one description a program
+
+`freesurfer/<program>.toml` describes a program of FreeSurfer's; `python -m larmorx_validation wrappers` writes from it
+
+- `python/larmorx/freesurfer/_programs/<function>.py`: the function, its docstring, its result, and what its arguments are on
+  the command line (`larmorx/freesurfer/_engine.py` runs it);
+- `python/larmorx/freesurfer/_programs/__init__.py`: every function, for `lx.freesurfer`;
+- `docs/api/freesurfer-<program>.md`: the page, with the table of options;
+- its entry of the site's Programs page (`python -m larmorx_validation reference programs`).
+
+`--check` writes nothing and fails when a file differs; `validation/tests/test_wrappers.py` does the same and compares each
+description with the program's specification. Never edit a written file: edit the description and run the command.
+A description says behaviour in our own words (a clean-room implementer may read it), never how FreeSurfer's code works.
+
+## A new program
+
+1. `python -m larmorx_validation wrappers --draft <program>` begins `freesurfer/<program>.toml` (below) from the program's
+   specification; write its texts anew, in our own words. Take the options from `specs/<program>.md`; every one of its table is an
+   argument, or in `[left_out]` with the reason.
+2. Add the program's name to `TOOLS` in `crates/larmorx-cli/src/freesurfer.rs` (the family's list, which the help and the
+   pages use). `REPLICAS` in `crates/larmorx-cli/src/replica.rs` has a line for every program of `crates-freesurfer/`.
+3. `python -m larmorx_validation wrappers`; `pytest validation/tests/test_wrappers.py tests/python/test_freesurfer_programs.py`;
+   a call in `tests/parity/test_freesurfer_functions.py` when the program brings a kind of value the others do not have.
+
+When the program gets its clean room, its entry in `CLEAN_ROOMS` is all the function needs.
+
+## The fields
+
+| Field | What it is |
+|---|---|
+| `program` | the program's own name, the file's too |
+| `title` | a few words, for the page's title |
+| `does` | one sentence: what it does, for the docstring, the page and the site |
+| `about` | how, and where recon-all or fMRIPrep runs it |
+| `spec`, `records` | its specification, and the records of its replica |
+| `returns` | the result, in words |
+| `subjects = true` | it reads the folder of the subjects: the function gets `subjects_dir` |
+| `example` | Python lines of the page |
+| `[arguments]` | the arguments a program knows by their place, in its order |
+| `[options]` | its options: the spellings, separated by `, ` (the first one is used and names the argument) |
+| `[also]` | files it writes without an option that names them |
+| `[left_out]` | the options the function does not have, and why |
+
+An argument is `"<kind>: <text>."`, or a table with that as its `is` and
+
+| | |
+|---|---|
+| `name` | the argument's name, where the option's says nothing (`-g`) or the rule asks for one: the input, `output` |
+| `off` | the option that turns a flag off (`--no-bf`): the argument is `None`, `True` or `False` |
+| `out = true` | the program writes it |
+| `main = true` | an option the program does not run without; with `out`, the output that comes back in memory when it has no name |
+| `place = true` | may be given by its place, and be left out |
+| `optional = true` | an argument by its place that may be left out |
+| `many = true` | the option may be given several times: a list |
+| `choices` | the values it takes |
+
+The kinds: `flag`; `int`, `float`, `str`; `volume`, `surface`, `values` (one a vertex), `transform`: files or in memory;
+`file`, `folder`; for outputs also `stats` (a table) and `text`. Several words are several values (`"volume float: ..."`), `int*`
+as many as given.

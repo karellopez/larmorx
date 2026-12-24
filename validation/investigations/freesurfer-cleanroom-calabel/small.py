@@ -346,6 +346,9 @@ CASES = {
     "fwm-integers": f"-fwm wi.mgh {END}",
     "wm-missing": f"-wm none.mgh {END}",
     "example-missing": f"-example none.mgh k.mgh {END}",
+    "mri-tissue": f"-flash_parms fp.txt -mri ml.mgh -tr 25 -te 4 -alpha 20 {END}",
+    "mri-flash": "-flash -mri ml.mgh t.mgh h.m3z pd.gca o.mgh",
+    "mri-lh-smooth": f"-lh -nowmsa -a 1 -mri ml.mgh -example g.mgh k.mgh {END}",
     "mri-other": "-mri ml.mgh k.mgh h.m3z a.gca o.mgh",
     "fcd": f"-fcd {CALL} {END}",
     "fcd-plain": f"-fcd {END}",
@@ -410,8 +413,6 @@ MASKS = (
     (r"took \d+ minutes and \d+ seconds", "took"),
     (r"OpenMP = \d+", "OpenMP"),
     (r"hostname [^\n]*", "hostname"),
-    # (the labels are the same; what FreeSurfer counts here, some 300 in each pass of -e, is not known)
-    (r"\d+ labels changed to cortex\.\.\.", "labels changed to cortex"),
 )
 
 

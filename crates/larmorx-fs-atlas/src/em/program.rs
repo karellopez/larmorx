@@ -695,7 +695,7 @@ fn read_inputs(
             p.errno = 0;
             return Err(cannot_open(p, "input volume", name));
         };
-        sequences.push([v.tr, v.flip_angle as f32, v.te]);
+        sequences.push([f64::from(v.tr), v.flip_angle, f64::from(v.te)]);
         // (the first image of a file of several)
         if v.nframes > 1 {
             if let Some(b) = &mut v.voxels {

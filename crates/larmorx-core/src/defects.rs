@@ -3175,6 +3175,12 @@ defects! {
         "segmenting the aqueduct (mri_ca_label -sa-aqueduct) in labels with a colour table of fewer than 541 entries writes the aqueduct's entry outside the table; corrected: the table is made longer";
     FS_1440 = "FS-1440", "FreeSurfer", true,
         "labelling the thin white matter of the temporal lobe (mri_ca_label -tl) always crashes: the means and covariances of its samples have no memory; corrected: the step is done";
+    FS_2190 = "FS-2190", "FreeSurfer", true,
+        "smoothing an atlas by a Gaussian (mri_ca_label and mri_ca_register -gsmooth) loses the training count of every prior point: a label a point does not list then has the prior 1e-10 in place of 0.1 over the count";
+    FS_2191 = "FS-2191", "FreeSurfer", true,
+        "the image of the hypointensities' priors (mri_ca_label -wmsa_probs) holds the prior of the last hypointensity class of a voxel's node alone, not the sum over them";
+    FS_2192 = "FS-2192", "FreeSurfer", true,
+        "the most likely image under an atlas (mri_ca_label -mri) keeps the input's own values where the atlas has no class of the place's likeliest label (after -lh and -rh), and at a place without labels; corrected: 0";
     FS_758 = "FS-758", "FreeSurfer", true,
         "reading a compressed GCA atlas (.gcz) whose compressed data is damaged: damaged at its start, the version is taken from memory contents; damaged after the nodes and priors, the reading never ends";
     FS_432 = "FS-432", "FreeSurfer", true,

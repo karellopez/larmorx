@@ -139,6 +139,29 @@ impl<'a> Gibbs<'a> {
         })
     }
 
+    /// The voxels of prior points without labels that a pass looks at, to no effect (`changed`: by the pass
+    /// before, none before the first).
+    pub fn looked_at_in_vain(&self, changed: Option<&[u32]>) -> Vec<bool> {
+        let (f, dims) = (self.field, self.field.dims);
+        let listed = |o: usize| match f.point[o] {
+            NONE => usize::MAX,
+            p => f.listed(p).len(),
+        };
+        let mut moved = vec![false; if changed.is_some() { f.point.len() } else { 0 }];
+        for &c in changed.unwrap_or_default() {
+            moved[c as usize] = true;
+        }
+        (0..f.point.len())
+            .into_par_iter()
+            .with_min_len(4096)
+            .map(|o| {
+                listed(o) == 0
+                    && self.fixed.as_ref().is_none_or(|f| !f[o])
+                    && (changed.is_none() || around(dims, o).any(|q| moved[q] || listed(q) == 1))
+            })
+            .collect()
+    }
+
     /// A later pass: `changed` are the voxels the pass before changed.
     pub fn next_pass(&mut self, changed: &[u32], orders: &mut Orders) -> Vec<u32> {
         let n = self.labels.len();

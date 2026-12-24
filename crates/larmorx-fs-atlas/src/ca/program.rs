@@ -5,7 +5,7 @@
 use std::io::Write;
 use std::time::Instant;
 
-use larmorx_core::defects::{FS_332, FS_1426, UpstreamDefects};
+use larmorx_core::defects::{FS_332, FS_1426, FS_2191, UpstreamDefects};
 use larmorx_fs_core::mri::types;
 use larmorx_fs_core::mri::volume::Mri;
 use larmorx_fs_core::process::codes;
@@ -454,7 +454,7 @@ fn to_the_input(
     input: &mut Mri,
     asked: bool,
 ) -> Result<Atlas, End> {
-    let sequence = [[input.tr, input.flip_angle as f32, input.te]];
+    let sequence = [[f64::from(input.tr), input.flip_angle, f64::from(input.te)]];
     if asked || atlas.kind == flash::KIND_PARAMETERS {
         atlas = flash::from_parameters(p, &atlas, &sequence, flash::Shown::default())?;
         let text = add_to_variances(&mut atlas, 1.0);
@@ -506,12 +506,6 @@ fn label(
         input = m;
     }
     marks.mark("the input read");
-    if let Some(name) = &s.likeliest {
-        let mut m = files::likeliest_volume(p, &atlas, &input)?;
-        p.mri_add_command_line(&mut m, command);
-        files::write(p, m, name, place)?;
-        return Ok(0);
-    }
     let dims = [input.geom.width, input.geom.height, input.geom.depth].map(|v| v as usize);
     let sizes = [input.geom.xsize, input.geom.ysize, input.geom.zsize];
     let stores = Stores::of(input.kind);
@@ -553,6 +547,14 @@ fn label(
             (output.like.tr, output.like.flip_angle),
             place,
         )?;
+    }
+    if let Some(name) = &s.likeliest {
+        // (of the input as it was read: the options' sequence is not its)
+        let like = &output.like;
+        let mut m = files::likeliest_volume(p, &atlas, like)?;
+        p.mri_add_command_line(&mut m, command);
+        files::write(p, m, name, place)?;
+        return Ok(0);
     }
     if !s.label_scales.is_empty() {
         // (the classes' order at each node is kept, as the renormalisations keep it)
@@ -618,6 +620,13 @@ fn label(
     }
     let values = intensity::values(&output.like);
     let image = Image::new(dims, sizes.map(f64::from), values);
+    if let Some(name) = crate::diag::text("LARMORX_CALABEL_ATLAS") {
+        let both = atlas.class_mean.iter().chain(&atlas.class_cov);
+        let _ = std::fs::write(
+            name,
+            both.flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>(),
+        );
+    }
     let table = Table::new(&atlas);
     marks.mark("the table");
     label_with(
@@ -639,6 +648,16 @@ fn label(
         marks,
     )
 }
+
+/// `-m`'s volume, with its line.
+fn masking(p: &mut Process, name: &[u8], place: &Place) -> Result<Vec<f32>, End> {
+    p.put_out(b"reading volume ");
+    p.put_out(name);
+    p.put_out(b" for masking...\n");
+    let mask = volume(p, name, place, "could not read mask volume from ")?;
+    Ok(intensity::values(&mask))
+}
+
 /// Real numbers of each voxel written, an image for each of `frames`, with the output's header and
 /// command line.
 fn image_file(
@@ -907,27 +926,24 @@ fn label_with(
             }
         }
     }
+    if s.expand {
+        more::expand_ventricles(p, &field, &mut labels, &of.weights);
+    }
     if s.edges {
         more::cortex_edges(p, &field, &mut labels, &of.weights);
     }
     if let Some(name) = &s.mask {
-        p.put_out(b"reading volume ");
-        p.put_out(name);
-        p.put_out(b" for masking...\n");
-        let mask = volume(p, name, place, "could not read mask volume from ")?;
-        for (l, v) in labels.iter_mut().zip(intensity::values(&mask)) {
+        let mask = masking(p, name, place)?;
+        for (l, v) in labels.iter_mut().zip(mask) {
             if v < 1.0 {
                 *l = 0;
             }
         }
     }
-    of.output.snapshot(p, s, &labels, "_post.mgz")?;
     if s.big_ventricles {
         more::grow_ventricles(p, &field, &mut labels, &of.weights);
     }
-    if s.expand {
-        more::expand_ventricles(p, &field, &mut labels, &of.weights);
-    }
+    of.output.snapshot(p, s, &labels, "_post.mgz")?;
     // small pieces (§4.11)
     if s.previous.is_none() {
         for t in pieces::give_away(&field, &mut labels, of.sizes, s.ventricles) {
@@ -937,7 +953,11 @@ fn label_with(
     }
     if let Some(name) = &s.hypo_priors {
         line(p, "working on WMSA probs now...");
-        let v = more::hypointensity_priors(&field);
+        p.note(
+            &FS_2191,
+            "-wmsa_probs: the priors of all the hypointensities of a node, added",
+        );
+        let v = more::hypointensity_priors(&field, p.mode().reproduce());
         let name = [name.as_slice(), b".mgz"].concat();
         p.put_out(b"writing WMSA probability volume to ");
         named(p, "", &[name.as_slice(), b"...."].concat());
@@ -950,25 +970,26 @@ fn label_with(
     if s.dysplasias {
         more::dysplasias(p, &field, &mut labels, &of.weights);
     }
+    let whole_of = |labels: &[u16]| -> Vec<i32> { labels.iter().map(|&l| i32::from(l)).collect() };
+    if s.white_by_putamen > 0 {
+        let near = s.white_by_putamen;
+        line(
+            p,
+            format!("Inserting WM between putamen and cortex topo={near}"),
+        );
+        let mut whole = whole_of(&labels);
+        insert_white(p, &mut whole, field.dims, near);
+        labels = fits(whole);
+    }
     if let Some(how) = s.fix_ventricles {
         let to_ras = p.vg_i_to_r(&of.output.like.geom.copied())?;
-        let mut whole: Vec<i32> = labels.iter().map(|&l| i32::from(l)).collect();
+        let mut whole = whole_of(&labels);
         more::fix_ventricles(p, &mut whole, field.image, field.dims, how, &to_ras);
         labels = fits(whole);
     }
-    if s.insert.is_some() || s.white_by_putamen > 0 {
-        let mut whole: Vec<i32> = labels.iter().map(|&l| i32::from(l)).collect();
-        if s.white_by_putamen > 0 {
-            let near = s.white_by_putamen;
-            line(
-                p,
-                format!("Inserting WM between putamen and cortex topo={near}"),
-            );
-            insert_white(p, &mut whole, field.dims, s.white_by_putamen);
-        }
-        if let Some((other, list, cerebellum)) = &s.insert {
-            insert_from(p, &mut whole, other, list, *cerebellum);
-        }
+    if let Some((other, list, cerebellum)) = &s.insert {
+        let mut whole = whole_of(&labels);
+        insert_from(p, &mut whole, other, list, *cerebellum);
         labels = fits(whole);
     }
     let mut colours = colours;
@@ -994,8 +1015,14 @@ fn label_with(
         image_file(p, &of.output, &name, v)?;
     }
     if let Some(name) = &s.likelihood {
+        let mut v = more::likelihood(&field, &labels);
+        if let Some(name) = &s.mask {
+            let mask = masking(p, name, place)?;
+            for (v, m) in v.iter_mut().zip(mask) {
+                *v = if m < 1.0 { 0.0 } else { *v };
+            }
+        }
         named(p, "writing likelihood image to to ", name);
-        let v = more::likelihood(&field, &labels);
         image_file(p, &of.output, name, vec![v])?;
     }
     marks.mark("the output written");
@@ -1035,15 +1062,18 @@ fn among_neighbours(
     let mut changed = Vec::new();
     let mut dark = Vec::new();
     for pass in 1.. {
-        let before = s.shares.as_ref().map(|_| gibbs.labels.clone());
+        let before = s.shares.as_ref().map(|_| {
+            let vain = gibbs.looked_at_in_vain((pass > 1).then_some(&changed[..]));
+            (gibbs.labels.clone(), vain)
+        });
         changed = if pass == 1 {
             gibbs.first_pass()
         } else {
             gibbs.next_pass(&changed, orders)
         };
-        if let (Some(name), Some(before)) = (&s.shares, before) {
+        if let (Some(name), Some((before, vain))) = (&s.shares, before) {
             let rank = |o: usize| gibbs.rank_of(o);
-            let v = more::unlikeliness(field, &before, gibbs.labels, rank, s.prior);
+            let v = more::unlikeliness(field, &before, gibbs.labels, rank, &vain, s.prior);
             let name = [name.as_slice(), format!("{:03}.mgz", pass - 1).as_bytes()].concat();
             named(p, "writing probabilities to ", &name);
             image_file(p, output, &name, vec![v])?;
@@ -1063,9 +1093,10 @@ fn among_neighbours(
             marks.mark("  the image's likelihood");
         }
         line(p, text);
-        let last = n <= 5000 || pass >= s.passes;
-        if last && gibbs.fixed.is_some() {
-            // (which no pass comes after: observed)
+        // (`-n`'s number is of the passes after the first: observed)
+        let last = n <= 5000 || pass > s.passes;
+        if n <= 5000 && gibbs.fixed.is_some() {
+            // (which no pass comes after; not when `-n` ends them: observed)
             line(p, "removing fixed flag...");
         }
         if last {

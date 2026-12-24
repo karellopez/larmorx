@@ -113,7 +113,8 @@ pub fn repair_variances(atlas: &mut Atlas) -> [String; 2] {
         } else {
             continue;
         }
-        *v += average as f32;
+        // (added in double: a real atlas's likelihoods show it)
+        *v = (f64::from(*v) + average) as f32;
     }
     [
         format!(
@@ -302,7 +303,7 @@ pub fn nearest_points(atlas: &Atlas, extent: [usize; 3], sizes: [f32; 3]) -> [Ve
 }
 
 /// The mean of one input of a prior point's likeliest label (the last of the largest prior).
-pub fn likeliest_mean_at(atlas: &Atlas, p: [usize; 3], input: usize) -> f32 {
+pub fn likeliest_mean_at(atlas: &Atlas, p: [usize; 3], input: usize) -> Option<f32> {
     let node = [0, 1, 2].map(|a| atlas.node_of_prior(p[a], a));
     let n = atlas.node_index(node[0], node[1], node[2]);
     let point = atlas.prior_index(p[0], p[1], p[2]);
@@ -312,9 +313,11 @@ pub fn likeliest_mean_at(atlas: &Atlas, p: [usize; 3], input: usize) -> f32 {
             most = (atlas.prior_value[i], Some(atlas.prior_label[i]));
         }
     }
+    // (a node has several classes of the unknown label once labels were taken out: the last one counts)
+    let classes = atlas.class_start[n] as usize..atlas.class_start[n + 1] as usize;
     most.1
-        .and_then(|l| atlas.class_of(n, l))
-        .map_or(0.0, |c| atlas.class_mean[c * atlas.ninputs + input])
+        .and_then(|l| classes.rev().find(|&c| atlas.class_label[c] == l))
+        .map(|c| atlas.class_mean[c * atlas.ninputs + input])
 }
 
 /// The atlas's mean of one input at a prior point: over its labels, prior times class mean.

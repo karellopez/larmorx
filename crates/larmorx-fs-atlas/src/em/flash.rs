@@ -22,7 +22,12 @@ pub const KIND_FLASH: i32 = 1;
 pub const KIND_PARAMETERS: i32 = 2;
 
 /// An image's sequence: TR (ms), flip angle (radians), TE (ms).
-pub type Sequence = [f32; 3];
+pub type Sequence = [f64; 3];
+
+/// The sequences an atlas's file records.
+fn recorded(atlas: &Atlas) -> Vec<Sequence> {
+    atlas.mr.iter().map(|s| s.map(f64::from)).collect()
+}
 
 /// The FLASH signal of a tissue.
 pub fn signal(t1: f64, pd: f64, tr: f64, angle: f64) -> f64 {
@@ -49,10 +54,7 @@ fn slopes(t1: f64, pd: f64, tr: f64, angle: f64) -> [f64; 2] {
 fn jacobian(t1: f64, pd: f64, to: &[Sequence]) -> Matrix {
     let mut j = Matrix::zeros(to.len() as i32, 2, MATRIX_REAL);
     for (r, s) in to.iter().enumerate() {
-        for (c, v) in slopes(t1, pd, f64::from(s[0]), f64::from(s[1]))
-            .into_iter()
-            .enumerate()
-        {
+        for (c, v) in slopes(t1, pd, s[0], s[1]).into_iter().enumerate() {
             j.set(r as i32 + 1, c as i32 + 1, v as f32);
         }
     }
@@ -210,7 +212,7 @@ fn means(
 ) {
     let n = to.len();
     for (i, s) in to.iter().enumerate() {
-        let v = signal(t1, pd, f64::from(s[0]), f64::from(s[1])) as f32;
+        let v = signal(t1, pd, s[0], s[1]) as f32;
         out.class_mean[c * n + i] = v;
         if let Some(([x, y, z], label)) = told {
             line(
@@ -218,7 +220,7 @@ fn means(
                 format!(
                     "gcan({x}, {y}, {z}) {}: image[{i}] (fa={}) predicted mean ({},{}) --> {}",
                     label_name(label),
-                    f("%2.1f", f64::from(s[1]).to_degrees()),
+                    f("%2.1f", s[1].to_degrees()),
                     f("%2.1f", t1),
                     f("%2.1f", pd),
                     f("%2.1f", f64::from(v))
@@ -297,7 +299,7 @@ impl Fit {
                 (0..COUNT)
                     .map(|k| {
                         let t1 = FIRST + STEP * k as f64;
-                        signal(t1, 1.0, f64::from(s[0]), f64::from(s[1]))
+                        signal(t1, 1.0, s[0], s[1])
                     })
                     .collect()
             })
@@ -354,7 +356,8 @@ impl Fit {
 pub fn from_flash(p: &mut Process, from: &Atlas, to: &[Sequence]) -> Result<Atlas, End> {
     line(p, "GCAcreateFLASHGCAfromFlashGCA...");
     no_neighbours(p, from)?;
-    let fit = Fit::new(&from.mr);
+    let source_sequences = recorded(from);
+    let fit = Fit::new(&source_sequences);
     if let Some(k) = (0..COUNT - 1).find(|&k| fit.lengths[k].abs() < f64::from(f32::EPSILON)) {
         line(p, format!("norms[{k}] is zero!"));
         p.note(
@@ -365,7 +368,7 @@ pub fn from_flash(p: &mut Process, from: &Atlas, to: &[Sequence]) -> Result<Atla
         return Err(End::Status(i32::from(!p.mode().reproduce())));
     }
     let mut out = on_grids_of(from, to.len());
-    out.mr = to.to_vec();
+    out.mr = to.iter().map(|s| s.map(|v| v as f32)).collect();
     let (n, ncov) = (from.ninputs, from.ncov());
     let [nx, ny, nz] = from.node_dims;
     for node in 0..nx * ny * nz {
@@ -377,7 +380,7 @@ pub fn from_flash(p: &mut Process, from: &Atlas, to: &[Sequence]) -> Result<Atla
                 None
             } else {
                 // the covariance taken to T1 and PD by the sequences' slopes, then to the new ones
-                let source = jacobian(tissue.0, tissue.1, &from.mr);
+                let source = jacobian(tissue.0, tissue.1, &source_sequences);
                 let inverse = made(p.matrix_pseudo_inverse(&source, None)?);
                 match inverse {
                     Some(inverse) => {
@@ -413,11 +416,10 @@ pub fn from_flash(p: &mut Process, from: &Atlas, to: &[Sequence]) -> Result<Atla
 /// Whether an atlas's sequences are the inputs'.
 pub fn same(atlas: &Atlas, to: &[Sequence]) -> bool {
     atlas.ninputs == to.len()
-        && atlas
-            .mr
+        && recorded(atlas)
             .iter()
             .zip(to)
-            .all(|(a, b)| (0..3).all(|k| (a[k] - b[k]).abs() < f32::EPSILON))
+            .all(|(a, b)| (0..3).all(|k| (a[k] - b[k]).abs() < f64::from(f32::EPSILON)))
 }
 
 /// Every class's means made of length 100.

@@ -3,7 +3,7 @@
 //! voxels (`-expand`), the white matter of another segmentation (`-wm`, `-fwm`) and the images of how
 //! likely the labels are (`-write_probs`, `-write_likelihood`, `-wmsa_probs`).
 
-use larmorx_core::defects::{FS_1427, FS_1428};
+use larmorx_core::defects::{FS_1427, FS_1428, FS_1431, FS_1432};
 use larmorx_fs_core::Process;
 use larmorx_fs_core::maths::matrix::Matrix;
 use larmorx_fs_core::mri::volume::Mri;
@@ -38,19 +38,22 @@ pub fn likelihood(f: &Field<'_>, labels: &[u16]) -> Vec<f32> {
 }
 
 /// §5.15, a pass: minus the logarithm of how likely the label of each voxel looked at was among its
-/// neighbours when it was looked at (`before` the pass, `after` it; `rank`: the pass's order).
+/// neighbours when it was looked at (`before` the pass, `after` it; `rank`: the pass's order; `vain`:
+/// [`super::gibbs::Gibbs::looked_at_in_vain`]).
 pub fn unlikeliness(
     f: &Field<'_>,
     before: &[u16],
     after: &[u16],
     rank: impl Fn(usize) -> Option<u64> + Sync,
+    vain: &[bool],
     weight: f64,
 ) -> Vec<f32> {
     (0..after.len())
         .into_par_iter()
         .map(|o| {
             let Some(at) = rank(o) else {
-                return 0.0;
+                // (minus the logarithm 0 where the point has no labels)
+                return if vain[o] { -0.0 } else { 0.0 };
             };
             let own = f.own(o, after[o]);
             if own.class == NO_CLASS {
@@ -107,8 +110,9 @@ pub fn shares(f: &Field<'_>, labels: &[u16]) -> Vec<Vec<f32>> {
     (0..6).map(|k| all.iter().map(|v| v[k]).collect()).collect()
 }
 
-/// §5.15: each voxel's prior of the hypointensities its node has a class of.
-pub fn hypointensity_priors(f: &Field<'_>) -> Vec<f32> {
+/// §5.15: each voxel's prior of the hypointensities its node has a class of; `last`: of the last such
+/// class alone (FS-2191).
+pub fn hypointensity_priors(f: &Field<'_>, last: bool) -> Vec<f32> {
     f.point
         .par_iter()
         .map(|&p| {
@@ -120,19 +124,30 @@ pub fn hypointensity_priors(f: &Field<'_>) -> Vec<f32> {
             f.atlas.class_label[range]
                 .iter()
                 .filter(|&&l| cma::is_hypo(f64::from(l)))
-                .fold(0.0, |s, &l| s + f.atlas.prior_weight(p as usize, l))
+                .map(|&l| f.atlas.prior_weight(p as usize, l))
+                .fold(0.0, |s, v| if last { v } else { s + v })
         })
         .collect()
 }
 
-/// A label's mean and variance over its classes, each weighted by `weights`.
-fn label_mean(f: &Field<'_>, label: u16, weights: &[f32]) -> (f64, f64) {
+/// A label's mean and variance over the atlas, each class weighted by its label's prior at its node's own
+/// prior point (`priors`, [`crate::renorm::class_priors`]), times the node's training if `trained`.
+fn label_mean(f: &Field<'_>, label: u16, priors: &[f32], trained: bool) -> (f64, f64) {
+    let a = f.atlas;
     let (mut sum, mut spread, mut weight) = (0f64, 0f64, 0f64);
-    for (c, &l) in f.atlas.class_label.iter().enumerate() {
-        if l == label {
-            sum += f64::from(weights[c]) * f64::from(f.atlas.class_mean[c]);
-            spread += f64::from(weights[c]) * f64::from(f.atlas.class_cov[c]);
-            weight += f64::from(weights[c]);
+    for n in 0..a.nodes() {
+        for c in a.class_start[n] as usize..a.class_start[n + 1] as usize {
+            if a.class_label[c] == label {
+                let training = if trained {
+                    f64::from(a.node_total[n])
+                } else {
+                    1.0
+                };
+                let w = f64::from(priors[c]) * training;
+                sum += w * f64::from(a.class_mean[c]);
+                spread += w * f64::from(a.class_cov[c]);
+                weight += w;
+            }
         }
     }
     if weight > 0.0 {
@@ -144,12 +159,11 @@ fn label_mean(f: &Field<'_>, label: u16, weights: &[f32]) -> (f64, f64) {
 
 /// §5.7: the left, then the right lateral ventricle grown in place into voxels nearer to its mean than
 /// to their own class's, beside a plane of it, with the lines about them.
-pub fn expand_ventricles(p: &mut Process, f: &Field<'_>, labels: &mut [u16], weights: &[f32]) {
+pub fn expand_ventricles(p: &mut Process, f: &Field<'_>, labels: &mut [u16], priors: &[f32]) {
     let [w, h, _] = f.dims;
     let step = [1usize, w, w * h];
-    let dims = f.dims.map(|v| v as i64);
     for own in [4u16, 43] {
-        let (mean, variance) = label_mean(f, own, weights);
+        let (mean, variance) = label_mean(f, own, priors, true);
         let text = format!(
             "ventricle intensity = {}  +- {}\n",
             number("%2.1f", mean),
@@ -157,70 +171,87 @@ pub fn expand_ventricles(p: &mut Process, f: &Field<'_>, labels: &mut [u16], wei
         );
         p.put_out(text.as_bytes());
         let mut changed = 0;
-        let Some(mut around) = bounds(labels, own, f.dims) else {
-            continue;
-        };
-        for _ in 0..31 {
+        if let Some([lo, hi]) = bounds(labels, own, f.dims) {
             // the box a voxel wider, where the volume has it
-            let lo = around[0].map(|v| v.saturating_sub(1));
-            let hi = [0, 1, 2].map(|a| (around[1][a] + 1).min(f.dims[a] - 1));
-            let mut n = 0;
-            for z in lo[2]..=hi[2] {
-                for y in lo[1]..=hi[1] {
-                    for x in lo[0]..=hi[0] {
-                        let o = (z * h + y) * w + x;
-                        if labels[o] == own {
-                            continue;
-                        }
-                        let at = [x as i64, y as i64, z as i64];
-                        let plane = |axis: usize, by: i64| {
-                            let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
-                            let mut n = 0;
-                            for i in -2..=2i64 {
-                                for j in -2..=2i64 {
-                                    let mut q = at;
-                                    q[axis] += by;
-                                    q[u] += i;
-                                    q[v] += j;
-                                    let q = [0, 1, 2].map(|a| q[a].clamp(0, dims[a] - 1) as usize);
-                                    let i = q[0] * step[0] + q[1] * step[1] + q[2] * step[2];
-                                    n += u32::from(labels[i] == own);
+            let mut lo = lo.map(|v| v.saturating_sub(1));
+            let mut hi = [0, 1, 2].map(|a| (hi[a] + 1).min(f.dims[a] - 1));
+            for _ in 0..31 {
+                let mut n = 0;
+                let mut z = lo[2];
+                while z <= hi[2] {
+                    let mut y = lo[1];
+                    while y <= hi[1] {
+                        let mut x = lo[0];
+                        while x <= hi[0] {
+                            let at = [x, y, z];
+                            let o = (z * h + y) * w + x;
+                            if labels[o] != own
+                                && ventricle_takes(f, labels, own, mean, o, at, step)
+                            {
+                                labels[o] = own;
+                                n += 1;
+                                // (a voxel at the box's border moves it out at once)
+                                for a in 0..3 {
+                                    if at[a] == lo[a] {
+                                        lo[a] = lo[a].saturating_sub(1);
+                                    }
+                                    if at[a] == hi[a] {
+                                        hi[a] = (hi[a] + 1).min(f.dims[a] - 1);
+                                    }
                                 }
                             }
-                            n
-                        };
-                        let beside = (0..3).any(|a| plane(a, 1) >= 12 || plane(a, -1) >= 12);
-                        if !beside {
-                            continue;
+                            x += 1;
                         }
-                        let v = f64::from(f.image[o]);
-                        let class = f.own(o, labels[o]).class;
-                        let far = |m: f64| (v - m) * (v - m);
-                        let there = if class == NO_CLASS {
-                            10_000.0
-                        } else {
-                            far(f.forms[class as usize].mean)
-                        };
-                        if 2.0 * far(mean) < there {
-                            labels[o] = own;
-                            n += 1;
-                            for a in 0..3 {
-                                let q = [x, y, z][a];
-                                around[0][a] = around[0][a].min(q);
-                                around[1][a] = around[1][a].max(q);
-                            }
-                        }
+                        y += 1;
                     }
+                    z += 1;
                 }
-            }
-            changed += n;
-            if n == 0 {
-                break;
+                changed += n;
+                if n == 0 {
+                    break;
+                }
             }
         }
         let name = label_name(i32::from(own));
         p.put_out(format!("{changed} labels changed to {name}\n").as_bytes());
     }
+}
+
+/// Whether voxel `o` becomes ventricle: nearer to it than to its own class, beside a plane of it.
+fn ventricle_takes(
+    f: &Field<'_>,
+    labels: &[u16],
+    own: u16,
+    mean: f64,
+    o: usize,
+    at: [usize; 3],
+    step: [usize; 3],
+) -> bool {
+    let far = |m: f32| (f.image[o] - m) * (f.image[o] - m);
+    let there = match f.class_at(o, labels[o]) {
+        NO_CLASS => 10_000.0,
+        c => far(f.atlas.class_mean[c as usize]),
+    };
+    if 2.0 * far(mean as f32) >= there {
+        return false;
+    }
+    let plane = |axis: usize, by: i64| {
+        let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
+        let mut n = 0;
+        for i in -2..=2i64 {
+            for j in -2..=2i64 {
+                let mut q = at.map(|v| v as i64);
+                q[axis] += by;
+                q[u] += i;
+                q[v] += j;
+                let q = [0, 1, 2].map(|a| q[a].clamp(0, f.dims[a] as i64 - 1) as usize);
+                let i = q[0] * step[0] + q[1] * step[1] + q[2] * step[2];
+                n += u32::from(labels[i] == own);
+            }
+        }
+        n
+    };
+    (0..3).any(|a| plane(a, 1) >= 12 || plane(a, -1) >= 12)
 }
 
 /// The first and the last voxel of a label on each axis.
@@ -249,7 +280,7 @@ pub fn white_matter(f: &Field<'_>, labels: &mut [u16], other: &[f32]) -> (Vec<us
                 let l = f64::from(labels[o]);
                 if !(5.0..200.0).contains(&other[o])
                     || !(cma::is_cortex(l)
-                        || cma::is_wm(l)
+                        || cma::is_cerebral_wm(l)
                         || cma::is_hippo(l)
                         || cma::is_amygdala(l))
                 {
@@ -261,7 +292,7 @@ pub fn white_matter(f: &Field<'_>, labels: &mut [u16], other: &[f32]) -> (Vec<us
                 }
                 let white = f
                     .listed(p)
-                    .filter(|&e| cma::is_wm(f64::from(f.atlas.prior_label[e])))
+                    .filter(|&e| cma::is_cerebral_wm(f64::from(f.atlas.prior_label[e])))
                     .map(|e| f.atlas.prior_value[e])
                     .next_back();
                 if white.is_none_or(|v| v < 0.1) {
@@ -365,11 +396,12 @@ pub fn fix_ventricles(
                 }
             }
             let c = sum.map(|v| v / added.len() as f64);
+            // (in single precision, as the matrices are)
             let ras = [1, 2, 3].map(|r| {
-                (1..=3)
-                    .map(|k| f64::from(to_ras.at(r, k)) * c[k as usize - 1])
-                    .sum::<f64>()
-                    + f64::from(to_ras.at(r, 4))
+                let along = (1..=3).fold(0.0f32, |s, k| {
+                    s + to_ras.at(r, k) * c[k as usize - 1] as f32
+                });
+                f64::from(along + to_ras.at(r, 4))
             });
             for (name, v) in [("CRS", c), ("RAS", ras)] {
                 let v = v.map(|v| number("%6.4f", v)).join(" ");
@@ -382,11 +414,6 @@ pub fn fix_ventricles(
         ));
     }
     let _ = d;
-}
-
-/// The value's distance from a class's mean; of no class none.
-fn distance(f: &Field<'_>, class: u32, v: f64) -> Option<f64> {
-    (class != NO_CLASS).then(|| (v - f.forms[class as usize].mean).abs())
 }
 
 /// The first prior point of a node.
@@ -406,20 +433,18 @@ pub fn pallidum(p: &mut Process, f: &Field<'_>, labels: &mut [u16]) {
                 if !matches!(labels[o], 2 | 41) || f.point[o] == NONE {
                     return None;
                 }
-                let faces = f
-                    .beside_of(o)
-                    .0
-                    .iter()
-                    .filter(|&&q| labels[q] == own)
-                    .count();
+                let beside = f.beside_of(o).0;
+                let faces = beside.iter().filter(|&&q| labels[q] == own).count();
                 if faces == 0 {
                     return None;
                 }
-                let v = f64::from(f.image[o]);
-                let far = |l: u16| distance(f, f.own(o, l).class, v);
+                let far = |l: u16| match f.class_at(o, l) {
+                    NO_CLASS => None,
+                    c => Some((f.image[o] - f.atlas.class_mean[c as usize]).abs()),
+                };
                 let node = f.table.node[f.point[o] as usize] as usize;
-                let taken = far(own)? < far(labels[o])?
-                    && f.atlas.prior_weight(first_point(f, node), own) >= 0.01;
+                let prior = f.atlas.prior_weight(first_point(f, node), own);
+                let taken = far(own)? < far(labels[o])? && f64::from(prior) >= 0.01;
                 taken.then_some((o, faces))
             })
             .collect();
@@ -434,8 +459,8 @@ pub fn pallidum(p: &mut Process, f: &Field<'_>, labels: &mut [u16]) {
 }
 
 /// §5.6, after the passes: voxels at the cortex's edges become the nearer of cortex and white matter.
-pub fn cortex_edges(p: &mut Process, f: &Field<'_>, labels: &mut [u16], weights: &[f32]) {
-    let [gray, white] = [3u16, 2].map(|l| label_mean(f, l, weights));
+pub fn cortex_edges(p: &mut Process, f: &Field<'_>, labels: &mut [u16], priors: &[f32]) {
+    let [gray, white] = [3u16, 2].map(|l| label_mean(f, l, priors, true));
     let shown = |v: (f64, f64)| {
         format!(
             "{} +- {}",
@@ -449,62 +474,27 @@ pub fn cortex_edges(p: &mut Process, f: &Field<'_>, labels: &mut [u16], weights:
         shown(white)
     );
     p.put_out(text.as_bytes());
+    let reproduce = p.mode().reproduce();
+    if !reproduce {
+        for (defect, what) in [
+            (
+                &FS_1431,
+                "-e: each voxel is held against its own label's class",
+            ),
+            (
+                &FS_1432,
+                "-e: an unknown voxel with no cortex and no white matter around it stays unknown",
+            ),
+        ] {
+            p.note(defect, what);
+        }
+    }
     let mut changed = 0;
     for _ in 0..11 {
-        let before = labels.to_vec();
+        let before = &*labels;
         let new: Vec<(usize, u16)> = (0..before.len())
             .into_par_iter()
-            .filter_map(|o| {
-                let l = before[o];
-                if !matches!(l, 0 | 2 | 3 | 41 | 42) || f.point[o] == NONE {
-                    return None;
-                }
-                let side = if l == 0 {
-                    super::gibbs::around(f.dims, o)
-                        .map(|q| before[q])
-                        .find(|&l| matches!(l, 2 | 3 | 41 | 42))?
-                } else {
-                    l
-                };
-                let pair = if matches!(side, 2 | 3) {
-                    [3, 2]
-                } else {
-                    [42, 41]
-                };
-                let v = f64::from(f.image[o]);
-                let node = f.table.node[f.point[o] as usize] as usize;
-                let class = |l: u16| -> Option<u32> {
-                    f.atlas.class_of(node, l).map(|c| c as u32).or_else(|| {
-                        // the last face neighbour of that tissue
-                        let q = f
-                            .beside_of(o)
-                            .0
-                            .into_iter()
-                            .rfind(|&q| q != o && before[q] == l)?;
-                        let c = f.own(q, l).class;
-                        (c != NO_CLASS).then_some(c)
-                    })
-                };
-                let (mut best, mut far) = (None, f64::INFINITY);
-                for l in pair {
-                    let Some(c) = class(l) else { continue };
-                    let form = &f.forms[c as usize];
-                    let d = (v - form.mean).abs() / form.variance.sqrt();
-                    if d < far {
-                        (best, far) = (Some(l), d);
-                    }
-                }
-                let new = best?;
-                let own = f.own(o, l).class;
-                let here = if own == NO_CLASS {
-                    f64::INFINITY
-                } else {
-                    let form = &f.forms[own as usize];
-                    (v - form.mean).abs() / form.variance.sqrt()
-                };
-                let possible = f.listed(f.point[o]).any(|e| f.atlas.prior_label[e] == new);
-                (possible && new != l && far < 1.5 && far < 0.75 * here).then_some((o, new))
-            })
+            .filter_map(|o| edge(f, before, o, reproduce).map(|l| (o, l)))
             .collect();
         for &(o, l) in &new {
             labels[o] = l;
@@ -517,8 +507,83 @@ pub fn cortex_edges(p: &mut Process, f: &Field<'_>, labels: &mut [u16], weights:
     p.put_out(format!("{changed} labels changed to cortex...\n").as_bytes());
 }
 
+/// The label that voxel `o` takes in a pass of [`cortex_edges`]. In FreeSurfer (`reproduce`) the voxel's own
+/// label is lost: the last voxel looked at stands in its place, and white matter becomes white matter again.
+fn edge(f: &Field<'_>, labels: &[u16], o: usize, reproduce: bool) -> Option<u16> {
+    let l = labels[o];
+    if !matches!(l, 0 | 2 | 3 | 41 | 42) || f.point[o] == NONE {
+        return None;
+    }
+    let mut held = l;
+    let mut left = matches!(l, 2 | 3);
+    if l == 0 {
+        let side = super::gibbs::around(f.dims, o)
+            .map(|q| labels[q])
+            .find(|&l| matches!(l, 2 | 3 | 41 | 42));
+        match side {
+            Some(l) => left = matches!(l, 2 | 3),
+            None if reproduce => left = true,
+            None => return None,
+        }
+        if reproduce {
+            held = side
+                .or_else(|| super::gibbs::around(f.dims, o).last().map(|q| labels[q]))
+                .unwrap_or(0);
+        }
+    }
+    // each tissue's label and class: the side's, else those of the first neighbour that has them
+    let tissue = |own: u16, pair: [u16; 2]| {
+        let class = f.class_at(o, own);
+        if class != NO_CLASS {
+            return (own, class);
+        }
+        seven(f, o)
+            .into_iter()
+            .filter(|&q| pair.contains(&labels[q]))
+            .map(|q| (labels[q], f.class_at(q, labels[q])))
+            .find(|v| v.1 != NO_CLASS)
+            .unwrap_or((own, NO_CLASS))
+    };
+    let (white, white_class) = tissue(if left { 2 } else { 41 }, [2, 41]);
+    let (gray, gray_class) = tissue(if left { 3 } else { 42 }, [3, 42]);
+    if white_class == NO_CLASS && gray_class == NO_CLASS {
+        return None;
+    }
+    let own_missing = [if left { 2 } else { 41 }, if left { 3 } else { 42 }]
+        .map(|l| f.class_at(o, l) == NO_CLASS);
+    if reproduce && own_missing.contains(&true) {
+        held = labels[seven(f, o)[6]];
+    }
+    let v = f.image[o];
+    let far = |class: u32| -> f64 { f64::from((v - f.atlas.class_mean[class as usize]).abs()) };
+    let near = |class: u32| -> f64 {
+        if class == NO_CLASS || f.forms[class as usize].squared(f64::from(v)).sqrt() > 1.5 {
+            return 1e10;
+        }
+        far(class)
+    };
+    let (to_white, to_gray) = (near(white_class), near(gray_class));
+    let here = match f.class_at(o, held) {
+        NO_CLASS => 1e10,
+        c => 0.75 * far(c),
+    };
+    let lists = |l: u16| f.listed(f.point[o]).any(|e| f.atlas.prior_label[e] == l);
+    if to_white < to_gray {
+        let taken = to_white < here && lists(white) && (reproduce || l != white);
+        taken.then_some(white)
+    } else {
+        (to_gray < here && l != gray && lists(gray)).then_some(gray)
+    }
+}
+
+/// A voxel and its face neighbours, in the volume's order.
+fn seven(f: &Field<'_>, o: usize) -> [usize; 7] {
+    let [xp, xm, yp, ym, zp, zm] = f.beside_of(o).0;
+    [zm, ym, xm, o, xp, yp, zp]
+}
+
 /// §5.8: the ventricles grown ten times into voxels nearer to their mean in the image.
-pub fn grow_ventricles(p: &mut Process, f: &Field<'_>, labels: &mut [u16], weights: &[f32]) {
+pub fn grow_ventricles(p: &mut Process, f: &Field<'_>, labels: &mut [u16], priors: &[f32]) {
     let is_ventricle = |l: u16| matches!(l, 4 | 5 | 43 | 44);
     let (mut n, mut sum, mut squares) = (0.0f64, 0.0f64, 0.0f64);
     for (&l, &v) in labels.iter().zip(f.image) {
@@ -538,7 +603,9 @@ pub fn grow_ventricles(p: &mut Process, f: &Field<'_>, labels: &mut [u16], weigh
     p.put_out(text.as_bytes());
     let mut means = std::collections::HashMap::new();
     for &l in labels.iter() {
-        means.entry(l).or_insert_with(|| label_mean(f, l, weights));
+        means
+            .entry(l)
+            .or_insert_with(|| label_mean(f, l, priors, false));
     }
     let mut grown: Vec<bool> = labels.iter().map(|&l| is_ventricle(l)).collect();
     let mut last = 0;
@@ -594,8 +661,10 @@ pub fn grow_ventricles(p: &mut Process, f: &Field<'_>, labels: &mut [u16], weigh
 
 /// §5.10: the white matter's hypointensities given the non-white-matter ones' labels, and white matter as
 /// dark as cortex too, until nothing changes.
-pub fn dysplasias(p: &mut Process, f: &Field<'_>, labels: &mut [u16], weights: &[f32]) {
-    let both = |a: u16, b: u16| (label_mean(f, a, weights).0 + label_mean(f, b, weights).0) / 2.0;
+pub fn dysplasias(p: &mut Process, f: &Field<'_>, labels: &mut [u16], priors: &[f32]) {
+    let both = |a: u16, b: u16| {
+        (label_mean(f, a, priors, false).0 + label_mean(f, b, priors, false).0) / 2.0
+    };
     let (white, gray) = (both(2, 41), both(3, 42));
     let text = format!(
         "checking for FCDS - global means: WM={}, GM={}\n",
@@ -617,38 +686,33 @@ pub fn dysplasias(p: &mut Process, f: &Field<'_>, labels: &mut [u16], weights: &
     // the label a voxel gets, if another
     let changed = |o: usize, l: u16| -> Option<u16> {
         match l {
-            77..=79 if reproduce => return Some(81),
-            77 => return Some(80),
-            78 => return Some(81),
-            79 => return Some(82),
+            77..=79 | 87..=89 if reproduce => return Some(81),
+            77 | 87 => return Some(80),
+            78 | 88 => return Some(81),
+            79 | 89 => return Some(82),
             _ => {}
         }
         if !cma::is_wm(f64::from(l)) || f.point[o] == NONE {
             return None;
         }
-        let left = !cma::is_rh_class(f64::from(l));
-        let new = if (reproduce && l == 2) || (!reproduce && left) {
-            81
-        } else {
-            82
-        };
+        let left = l == 2;
+        let new = if left { 81 } else { 82 };
         let own_gray = if left { 3 } else { 42 };
         let (point, v) = (f.point[o] as usize, f64::from(f.image[o]));
         if f.atlas.prior_weight(point, l) <= f.atlas.prior_weight(point, own_gray) {
             return None;
         }
         let (w, g) = if reproduce {
-            let node = f.table.node[point] as usize;
-            if f.atlas.class_of(node, 3).is_some() {
+            if f.class_at(o, 3) != NO_CLASS {
                 return None;
             }
             (white, gray)
         } else {
-            let mean = |l: u16, or: f64| match f.own(o, l).class {
+            let mean = |l: u16, or: f64| match f.class_at(o, l) {
                 NO_CLASS => or,
                 c => f.forms[c as usize].mean,
             };
-            (mean(l, white), mean(own_gray, gray))
+            (mean(if left { 2 } else { 41 }, white), mean(own_gray, gray))
         };
         (1.3 * (v - g).abs() < (v - w).abs()).then_some(new)
     };

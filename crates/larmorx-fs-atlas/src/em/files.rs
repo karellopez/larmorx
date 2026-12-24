@@ -3,7 +3,7 @@
 //! input's grid (`-samples`, `-fsamples`, `-nsamples`), the atlas's mean image (`-write_mean`) and the
 //! input with its intensities normalised (`-norm`).
 
-use larmorx_core::defects::{FS_1388, FS_1389};
+use larmorx_core::defects::{FS_1388, FS_1389, FS_2192};
 use larmorx_core::math::exp;
 use larmorx_fs_core::mri::geom::VolGeom;
 use larmorx_fs_core::mri::types;
@@ -186,19 +186,31 @@ pub fn mean_image(
 
 /// The atlas's mean image on the input's grid and in its type.
 pub fn mean_volume(p: &mut Process, atlas: &Atlas, input: &Mri) -> Result<Mri, Stop> {
-    image_of(p, atlas, input, model::mean_at)
+    image_of(p, atlas, input, |a, at, k| Some(model::mean_at(a, at, k)))
 }
 
 /// The image of the likeliest labels' means on the input's grid and in its type.
-pub fn likeliest_volume(p: &mut Process, atlas: &Atlas, input: &Mri) -> Result<Mri, Stop> {
-    image_of(p, atlas, input, model::likeliest_mean_at)
+pub fn likeliest_volume(p: &mut Process, atlas: &Atlas, input: &Mri) -> Result<Mri, End> {
+    if input.nframes as usize != atlas.ninputs {
+        p.errno = 0;
+        let text = format!(
+            "GCAbuildMostLikelyVolume: mri->frames ({}) does not match gca->ninputs ({})",
+            input.nframes, atlas.ninputs
+        );
+        return Err(fatal(p, codes::BAD_PARM, text.as_bytes()));
+    }
+    p.note(
+        &FS_2192,
+        "the most likely image: 0 where the atlas has no class of the likeliest label",
+    );
+    Ok(image_of(p, atlas, input, model::likeliest_mean_at)?)
 }
 
 fn image_of(
     p: &mut Process,
     atlas: &Atlas,
     input: &Mri,
-    value: fn(&Atlas, [usize; 3], usize) -> f32,
+    value: fn(&Atlas, [usize; 3], usize) -> Option<f32>,
 ) -> Result<Mri, Stop> {
     let g = &input.geom;
     let extent = [g.width, g.height, g.depth].map(|v| v as usize);
@@ -216,11 +228,18 @@ fn image_of(
     };
     p.use_vol_geom(&geom, &mut out)?;
     let mut bytes = Vec::with_capacity(out.voxels.as_ref().map_or(0, Vec::len));
+    // (FS-2192: where the atlas has no value FreeSurfer leaves the input's)
+    let kept = p.mode().reproduce().then(|| intensity::values(input));
     for k in 0..atlas.ninputs {
         for z in 0..extent[2] {
             for y in 0..extent[1] {
                 for x in 0..extent[0] {
-                    let v = value(atlas, [points[0][x], points[1][y], points[2][z]], k);
+                    let own = || {
+                        let o = ((k * extent[2] + z) * extent[1] + y) * extent[0] + x;
+                        kept.as_ref().map_or(0.0, |v| v[o])
+                    };
+                    let at = [points[0][x], points[1][y], points[2][z]];
+                    let v = value(atlas, at, k).unwrap_or_else(own);
                     intensity::store(&mut bytes, v, input.kind);
                 }
             }

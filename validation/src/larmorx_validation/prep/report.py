@@ -78,7 +78,7 @@ def _name(row: Mapping[str, Any]) -> str:
 
 
 def write(files: Sequence[Path], folder: Path) -> Path:
-    """``larmorprepx-anatomy.md`` and its numbers (``.json``) in ``folder``."""
+    """``comparison.md`` and its numbers (``.json``) in ``folder``."""
     rows = [json.loads(line) for f in files for line in Path(f).read_text("utf-8").splitlines()]
     cells: dict[str, dict[str, dict[str, str]]] = {}
     for row in rows:
@@ -98,9 +98,9 @@ def write(files: Sequence[Path], folder: Path) -> Path:
     commits = sorted({r["larmorx"] for r in rows if r.get("larmorx")})
     text = f"larmorx {', '.join(commits)}; fMRIPrep 25.2.6's recorded runs.\n\n" + "\n".join(lines)
     folder.mkdir(parents=True, exist_ok=True)
-    page = folder / "larmorprepx-anatomy.md"
+    page = folder / "comparison.md"
     keep = [{k: v for k, v in r.items() if k != "own"} for r in rows]
-    (folder / "larmorprepx-anatomy.json").write_text(json.dumps(keep, indent=0) + "\n", "utf-8")
+    (folder / "comparison.json").write_text(json.dumps(keep, indent=0) + "\n", "utf-8")
     old = page.read_text("utf-8") if page.exists() else "<!-- tables -->\n"
     page.write_text(old.split("<!-- tables -->")[0] + "<!-- tables -->\n\n" + text, "utf-8")
     return page

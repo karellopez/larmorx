@@ -133,7 +133,7 @@ def add_arguments(p: argparse.ArgumentParser) -> None:
     p.add_argument(
         "--report", nargs="+", help="run nothing: write the record from these --json files"
     )
-    p.add_argument("--out", default="docs/validation", help="the folder of --report's record")
+    p.add_argument("--out", default="docs/larmorprepx", help="the folder of --report's record")
     p.add_argument("--json", help="add the rows, with every number, to this file (one per line)")
 
 

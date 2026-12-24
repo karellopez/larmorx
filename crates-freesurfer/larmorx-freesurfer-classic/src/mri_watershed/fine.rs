@@ -127,7 +127,7 @@ pub fn compute_local_values(
     let nb = Nbrs::new(&mris);
     let (pos, nor) = (pos_of(&mris), normals(&mris));
     let vol = Sampler::new(orig);
-    let libm = Libm::quiet(g.mode());
+    let libm = g.libm_quiet();
     let weights: [f64; 8] = std::array::from_fn(|i| {
         let d = 0.25 * (i + 1) as f64;
         libm.exp(-d * d / 2.0)
@@ -624,7 +624,7 @@ pub fn fine_segmentation(
     };
     let nb = Nbrs::new(&mris);
     let n = nverts(&mris);
-    let libm = Libm::quiet(g.mode());
+    let libm = g.libm_quiet();
     let mut m = Motion::new(n);
     let mut iter = 0i32;
     loop {

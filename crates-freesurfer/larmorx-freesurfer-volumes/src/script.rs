@@ -145,7 +145,7 @@ impl<'a> Sh<'a> {
         };
         Sh {
             name,
-            g: Globals::new(settings.mode),
+            g: Globals::of(settings),
             threads: settings.threads,
             env: settings.env.clone(),
             cwd,

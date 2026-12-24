@@ -52,7 +52,8 @@ and `scripts/fsl_source.py`.
 FreeSurfer's `tkregister2_cmdl` reads, computes and converts the registration between two volumes
 (fMRIPrep's `bbregister` runs it for its header registration and its last conversions). Its source file
 is the only one FreeSurfer distributes under the FreeSurfer/CorTechs Software License Agreement, so
-its port is a program apart, with its own licence and notices:
+its port is a program apart, with its own licence and notices, and a package of its own on PyPI
+(`larmorx-nc-tkregister2/pyproject.toml`, `PYPI.md`; the user, 2026-12-23), which `larmorx[all]` installs too:
 
 ```bash
 larmorx-nc-tkregister2 freesurfer tkregister2_cmdl --s bert --mov f.nii.gz --regheader --reg register.dat

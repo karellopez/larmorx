@@ -255,7 +255,7 @@ pub struct Run<'a, 'b> {
 /// Standard output is passed on as the C library would write it; the program's own crashes and the official
 /// build's aborts (`reproduce`: status 139 and 134) lose what FreeSurfer had not written out.
 pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    let mut g = Globals::new(settings.mode);
+    let mut g = Globals::of_original_rounding(settings);
     g.threads = larmorx_freesurfer_core::romp::run_threads(settings.threads);
     g.stderr.read_write = system::stderr_read_write();
     g.comm = larmorx_freesurfer_core::random::comm_of(NAME);
@@ -1356,7 +1356,8 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     };
     if o.multi_scale > 0 && !o.multiframes {
         let l_dist = f64::from(p.l_dist);
-        let pow5 = |e: f64| larmorx_core::math::pow_glibc(5.0, e);
+        let libm = g.libm_original();
+        let pow5 = |e: f64| libm.pow(5.0, e);
         let say = |io: &mut Io, stars: [&str; 2], i: i32, p: &IntegrationParms| {
             let _ = writeln!(
                 io.out,

@@ -333,7 +333,7 @@ pub fn gcam_map_energy(
     mri: &Mri,
 ) -> Result<f64, Fatal> {
     let ni = gcam.ninputs;
-    let libm = Libm::quiet(g.mode());
+    let libm = g.libm_quiet();
     let uflow = AtomicBool::new(false);
     let mut vals = vec![0f32; ni.max(0) as usize];
     let show = g.gdiag & DIAG_SHOW != 0;
@@ -405,7 +405,7 @@ pub fn gcam_map_term(
         return Ok(());
     }
     let ni = gcam.ninputs;
-    let libm = Libm::quiet(g.mode());
+    let libm = g.libm_quiet();
     let uflow = AtomicBool::new(false);
     let mut vals = vec![0f32; ni.max(0) as usize];
     let mut del = Matrix::real(3, ni);

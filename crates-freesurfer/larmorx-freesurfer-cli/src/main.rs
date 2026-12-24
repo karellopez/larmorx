@@ -9,14 +9,15 @@
 //! family `freesurfer` and the original program's name (`larmorx freesurfer <program>` reaches the
 //! same program), its own exit statuses 0 (success) and 2 (a usage error of this program), and
 //! the program's own statuses otherwise. larmorx's own options stand before the family
-//! (`larmorx-freesurfer [--n-threads N] [--upstream-defects fix|reproduce] [--implementation
-//! replica] freesurfer <program> ...`, the user's decision of 2026-11-11, parsed by
-//! [`larmorx_core::cli::parse`]); each one given wins over the variable it replaces: D13's choice
-//! over `LARMORX_UPSTREAM_DEFECTS` (`fix`, the default, or `reproduce`), the thread count over
-//! `OMP_NUM_THREADS` (0, the default: every logical CPU; the results do not depend on it). A
-//! program whose original has its own thread option uses it when it is given, else the thread
-//! count. `--implementation` takes `replica` only, which changes nothing
-//! ([`larmorx_core::cli::ReplicaOnly`]). `larmorx` passes its options to this program through
+//! (`larmorx-freesurfer [--n-threads N] [--upstream-defects fix|reproduce] [--rounding
+//! auto|exact|original] [--implementation replica] freesurfer <program> ...`, the user's decisions
+//! of 2026-11-11 and 2026-12-23, parsed by [`larmorx_core::cli::parse`]); each one given wins over
+//! the variable it replaces: D13's choice over `LARMORX_UPSTREAM_DEFECTS` (`fix`, the default, or
+//! `reproduce`), the last bits of the C library's functions over `LARMORX_ROUNDING`
+//! ([`larmorx_core::math::Rounding`]), the thread count over `OMP_NUM_THREADS` (0, the default:
+//! every logical CPU; the results do not depend on it). A program whose original has its own
+//! thread option uses it when it is given, else the thread count. `--implementation` takes
+//! `replica` only, which changes nothing ([`larmorx_core::cli::FreesurferReplicas`]). `larmorx` passes its options to this program through
 //! those variables, never as options.
 //!
 //! The programs come from the program crates' tables, joined by `larmorx-freesurfer-recon`
@@ -27,7 +28,7 @@ use std::io::{self, Write};
 use std::path::Path;
 use std::process::ExitCode;
 
-use larmorx_core::cli::{self, Overrides, ReplicaOnly};
+use larmorx_core::cli::{self, FreesurferReplicas, Overrides};
 use larmorx_core::defects::EXIT_BAD_MODE;
 use larmorx_freesurfer_core::run::{Program, Settings};
 use larmorx_freesurfer_recon::registry::programs;
@@ -56,6 +57,10 @@ fn program_names(programs: &[Program]) -> String {
 /// The programs whose originals have their own thread option, which wins when it is given (else
 /// the thread count applies), as `--help` lists them.
 const OWN_THREAD_OPTIONS: &str = "none yet";
+
+/// The programs that compute with the C library's own functions by default
+/// (`Globals::of_original_rounding`), as `--help` lists them.
+const ORIGINAL_ROUNDING: [&str; 3] = ["mri_watershed", "mris_fix_topology", "mris_register"];
 
 /// The thread count: `--n-threads` before the family, else `OMP_NUM_THREADS` (0, every logical
 /// CPU, when unset or not a number).
@@ -86,7 +91,7 @@ where
         |a| program_name(a.as_ref()),
     );
     let all: Vec<String> = args.map(|a| a.as_ref().to_owned()).collect();
-    let (given, k) = match cli::parse::<ReplicaOnly>(&all) {
+    let (given, k) = match cli::parse::<FreesurferReplicas>(&all) {
         Ok(parsed) => parsed,
         Err(message) => return usage_error(&prog, &message, err),
     };
@@ -110,11 +115,8 @@ where
                     ),
                 ),
                 Some(name) => match programs.iter().find(|p| p.name == name) {
-                    Some(p) => match given.upstream_defects() {
-                        Ok(mode) => {
-                            let settings = Settings::of_process(threads(&given), mode);
-                            ((p.run)(&rest, &settings, out, err), Ok(()))
-                        }
+                    Some(p) => match Settings::given(threads(&given), &given) {
+                        Ok(settings) => ((p.run)(&rest, &settings, out, err), Ok(())),
                         Err(e) => (EXIT_BAD_MODE, writeln!(err, "Error: {e}")),
                     },
                     None => (
@@ -158,8 +160,8 @@ where
 /// The usage line with larmorx's own options.
 fn usage_line(prog: &str) -> String {
     format!(
-        "Usage: {prog} [--n-threads N] [--upstream-defects fix|reproduce] [--implementation \
-         replica] <family> <program> [original arguments]"
+        "Usage: {prog} [--n-threads N] [--upstream-defects fix|reproduce] [--rounding \
+         auto|exact|original] [--implementation replica] <family> <program> [original arguments]"
     )
 }
 
@@ -202,6 +204,7 @@ Programs:
 Options (before the family; each one given wins over the environment variable it replaces):
   --n-threads N            threads, 0 = every logical CPU (default); replaces OMP_NUM_THREADS
   --upstream-defects MODE  fix (default) or reproduce; replaces LARMORX_UPSTREAM_DEFECTS
+  --rounding MODE          auto (default), exact or original; replaces LARMORX_ROUNDING
   --implementation replica changes nothing: this program runs the replicas only (auto and
                            clean-room are larmorx's choice: larmorx --implementation ...)
   -h, --help               Print this help
@@ -212,11 +215,17 @@ Options (before the family; each one given wins over the environment variable it
 Environment:
   LARMORX_UPSTREAM_DEFECTS  fix (default): the originals' defects corrected; reproduce: their
                             results bit for bit
+  LARMORX_ROUNDING          the last bits of the C library's functions (exp, log, sin ...).
+                            exact: the exactly rounded ones; original: FreeSurfer's own; auto
+                            (default): FreeSurfer's own with reproduce, and with fix in
+                            {original}
+                            (their searches end elsewhere for one last bit), exact in the others
   OMP_NUM_THREADS           threads (default: all logical CPUs); results do not depend on it
 ",
         version = VERSION,
         names = program_names(programs),
         own = OWN_THREAD_OPTIONS,
+        original = ORIGINAL_ROUNDING.join(", "),
     )
 }
 
@@ -227,13 +236,15 @@ fn main() -> ExitCode {
     // (on a terminal each line at once, as the C library)
     let terminal = io::IsTerminal::is_terminal(&io::stdout());
     ExitCode::from(larmorx_freesurfer_core::cstdout::by_lines(terminal, || {
-        run(args, &mut io::stdout().lock(), &mut io::stderr().lock())
+        // (not locked: a panic in one of a tool's threads must be able to say so)
+        run(args, &mut io::stdout().lock(), &mut io::stderr())
     }))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use larmorx_freesurfer_core::globals::Globals;
 
     fn run_capture(args: &[&str]) -> (u8, String, String) {
         let (mut out, mut err) = (Vec::new(), Vec::new());
@@ -295,6 +306,55 @@ mod tests {
             .push((s.threads, s.mode.name(), args.to_vec()));
         let _ = writeln!(out, "probe {} {}", s.threads, s.mode.name());
         7
+    }
+
+    /// The probe of the rounding: what a program's globals say, for a program that takes the
+    /// exactly rounded functions by itself and for one that takes the C library's.
+    fn rounding_probe(_: &[String], s: &Settings, out: &mut dyn Write, _: &mut dyn Write) -> u8 {
+        let (a, b) = (Globals::of(s), Globals::of_original_rounding(s));
+        let _ = writeln!(
+            out,
+            "{} {} {}",
+            a.rounding,
+            a.original_rounding(),
+            b.original_rounding()
+        );
+        0
+    }
+
+    /// `--rounding` reaches the program's globals.
+    #[test]
+    fn the_rounding_reaches_the_program() {
+        let table: &[Program] = &[Program {
+            name: "probe",
+            run: rounding_probe,
+        }];
+        for (options, expected) in [
+            (
+                &["--rounding", "auto", "--upstream-defects", "fix"][..],
+                "auto false true\n",
+            ),
+            (
+                &["--rounding=auto", "--upstream-defects=reproduce"][..],
+                "auto true true\n",
+            ),
+            (
+                &["--rounding", "exact", "--upstream-defects", "reproduce"][..],
+                "exact false false\n",
+            ),
+            (
+                &["--rounding=original", "--upstream-defects=fix"][..],
+                "original true true\n",
+            ),
+        ] {
+            let mut args = vec!["larmorx-freesurfer"];
+            args.extend(options);
+            args.extend(["freesurfer", "probe"]);
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            let code = run_programs(&args, table, &mut out, &mut err);
+            assert_eq!((code, err.len()), (0, 0), "{args:?}");
+            assert_eq!(String::from_utf8(out).unwrap(), expected, "{args:?}");
+        }
     }
 
     const PROBE: &[Program] = &[Program {
@@ -366,8 +426,9 @@ mod tests {
     #[test]
     fn wrong_options_are_usage_errors() {
         let usage = "\n\nUsage: larmorx-freesurfer [--n-threads N] [--upstream-defects \
-                     fix|reproduce] [--implementation replica] <family> <program> [original \
-                     arguments]\nRun 'larmorx-freesurfer --help' for usage.\n";
+                     fix|reproduce] [--rounding auto|exact|original] [--implementation replica] \
+                     <family> <program> [original arguments]\nRun 'larmorx-freesurfer --help' for \
+                     usage.\n";
         for (args, message) in [
             (
                 &["--n-threads", "1.5", "freesurfer", "probe"][..],
@@ -380,6 +441,10 @@ mod tests {
             (
                 &["--implementation=x", "freesurfer", "probe"][..],
                 "--implementation must be replica, not 'x'",
+            ),
+            (
+                &["--rounding", "glibc", "freesurfer", "probe"][..],
+                "--rounding must be auto, exact or original, not 'glibc'",
             ),
         ] {
             let mut full = vec!["larmorx-freesurfer"];
@@ -429,6 +494,8 @@ mod tests {
             "Usage: larmorx-freesurfer [options] <family> <program> [original arguments]\n",
             "  --n-threads N            threads, 0 = every logical CPU (default); replaces OMP_NUM_THREADS\n",
             "  --upstream-defects MODE  fix (default) or reproduce; replaces LARMORX_UPSTREAM_DEFECTS\n",
+            "  --rounding MODE          auto (default), exact or original; replaces LARMORX_ROUNDING\n",
+            "                            mri_watershed, mris_fix_topology, mris_register\n",
             "  --implementation replica changes nothing: this program runs the replicas only (auto and\n",
             "  OMP_NUM_THREADS           threads (default: all logical CPUs); results do not depend on it\n",
         ] {

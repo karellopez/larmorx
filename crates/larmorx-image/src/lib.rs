@@ -45,6 +45,7 @@ pub mod n4;
 pub mod neighborhood;
 pub mod shrink;
 pub mod statistics;
+pub mod t_distribution;
 pub mod threshold;
 pub mod vnl_fft;
 mod volume;

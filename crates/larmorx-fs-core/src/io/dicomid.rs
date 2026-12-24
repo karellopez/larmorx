@@ -50,7 +50,7 @@ pub struct IoState {
     /// ([`Process::mri_read_header_alone`](crate::Process::mri_read_header_alone)).
     pub(super) header_alone: bool,
     /// The threads a compressed volume is written on ([`Process::set_io_threads`](crate::Process::set_io_threads)).
-    pub(super) threads: usize,
+    pub(crate) threads: usize,
     /// §134: a voxel that is not finite was named, once in the process.
     pub(super) nan_said: bool,
     /// §142: a morph's grid too narrow for threads was named, once in the process.

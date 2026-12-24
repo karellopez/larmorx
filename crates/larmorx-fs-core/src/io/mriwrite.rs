@@ -180,6 +180,7 @@ impl Process {
                 );
                 return Ok(self.error_return(-1, codes::UNSUPPORTED, t.as_bytes()));
             }
+            ftype::MORPH => return self.morph_of_volume_write(m, name),
             ftype::GENESIS => "GENESIS",
             ftype::GE_LX => "GE LX",
             ftype::SIEMENS => "SIEMENS",
@@ -197,7 +198,6 @@ impl Process {
             | ftype::NRRD
             | ftype::GIFTI
             | ftype::IMAGE
-            | ftype::MORPH
             | ftype::ITK_MORPH => {
                 self.errno = 0;
                 let mut t = b"MRIwriteType(): larmorx does not write ".to_vec();

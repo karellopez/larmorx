@@ -106,7 +106,7 @@ pub fn fuse(
         "Smoothing temporal bias field with sigma = {}",
         fmt_f(sigma, 2, 1)
     );
-    let libm = Libm::quiet(g.mode());
+    let libm = g.libm_quiet();
     let (w, h, d) = (input.vg.width, input.vg.height, input.vg.depth);
     let n = w.max(0) as usize;
     let mut relabelled = 0i32;

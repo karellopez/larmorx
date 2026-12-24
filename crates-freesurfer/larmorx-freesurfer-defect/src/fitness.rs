@@ -315,6 +315,7 @@ pub fn defect_smooth(
         }
         2 => {
             let (e, f_) = ef();
+            let libm = g.libm_quiet();
             while niter > 0 {
                 niter -= 1;
                 compute_defect_face_normals(mris, tp, None);
@@ -333,11 +334,7 @@ pub fn defect_smooth(
                     let r = if nc > 0.0 { nc } else { -nc };
                     let r = div(mul(sd, sd), mul(2.0, r));
                     let t = mul(f_, sub(div(1.0, r), e));
-                    let th = if g.notices.reproduce() {
-                        math::tanhf_glibc(t)
-                    } else {
-                        math::tanhf(t)
-                    };
+                    let th = libm.choose32(|| math::tanhf(t), || math::tanhf_glibc(t));
                     let f = div(add(1.0, th), 2.0);
                     let v = mris.vertex_mut(vno);
                     v.tx = add64(

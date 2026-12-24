@@ -1455,6 +1455,10 @@ def test_verify_named_entries_disputed_ones_too(cache, fake, workdir, capsys):
     assert cache.read(e["key"])["disputed"]  # resolving it stays `resolve`'s
 
 
+# (a number of this process's own: two checkouts' tests run at once on one machine)
+LONG = [f"471{k}.{os.getpid()}" for k in (1, 2)]
+
+
 def _sleepers(seconds: str) -> int:
     """How many processes sleep that long."""
     found = subprocess.run(["ps", "-eo", "args"], capture_output=True, text=True, check=True)
@@ -1471,12 +1475,12 @@ def _gone(seconds: str) -> bool:
 @pytest.mark.skipif(sys.platform != "linux", reason="the originals run on Linux only")
 def test_a_time_limit_ends_the_program_and_what_it_started():
     env = {"PATH": "/usr/bin:/bin"}
-    script = "echo said; sleep 4711.25 & sleep 4711.25"
+    script = f"echo said; sleep {LONG[0]} & sleep {LONG[0]}"
     start = time.monotonic()
     done = core._execute(["sh", "-c", script], env, None, 1.0)
     assert done.returncode is None and done.stdout_bytes == b"said\n"
     assert time.monotonic() - start < 60
-    assert _gone("4711.25")
+    assert _gone(LONG[0])
     # within its limit: the status and the streams as without one
     script = "echo out; echo err >&2; exit 3"
     done = core._execute(["sh", "-c", script], env, None, 60)
@@ -1490,13 +1494,14 @@ def test_a_time_limit_ends_the_program_and_what_it_started():
 def test_a_program_with_a_time_limit_ends_with_the_harness():
     code = (
         "from larmorx_validation.oracle_cache import core; "
-        "core._execute(['sleep', '4712.25'], {'PATH': '/usr/bin:/bin'}, None, 600)"
+        f"core._execute(['sleep', '{LONG[1]}'], {{'PATH': '/usr/bin:/bin'}}, None, 600)"
     )
     harness = subprocess.Popen([sys.executable, "-c", code])
     end = time.monotonic() + 60
-    while not _sleepers("4712.25") and time.monotonic() < end:
+    while not _sleepers(LONG[1]) and time.monotonic() < end:
         time.sleep(0.1)
-    assert _sleepers("4712.25") == 1
+    found = _sleepers(LONG[1])
     harness.kill()
     harness.wait()
-    assert _gone("4712.25")
+    assert found == 1
+    assert _gone(LONG[1])

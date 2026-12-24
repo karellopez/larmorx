@@ -25,7 +25,6 @@
 use std::io::Write;
 
 use larmorx_core::defects::{FS_1611, FS_1612, FS_1613};
-use larmorx_core::math::log10f_glibc;
 use larmorx_freesurfer_core::cstd::atoi;
 use larmorx_freesurfer_core::cstdout;
 use larmorx_freesurfer_core::diag::{DIAG_SHOW, diag_init};
@@ -74,7 +73,7 @@ pub struct Run<'a, 'b> {
 /// Standard output is passed on as the C library would write it; a crash (`reproduce`) loses what FreeSurfer had
 /// not written out (all but its full 4,096-byte buffers).
 pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    let mut g = Globals::new(settings.mode);
+    let mut g = Globals::of(settings);
     g.threads = larmorx_freesurfer_core::romp::run_threads(settings.threads);
     g.stderr.read_write = system::stderr_read_write();
     g.comm = larmorx_freesurfer_core::random::comm_of(NAME);
@@ -224,6 +223,7 @@ fn compute_area_ratios(g: &mut Globals, r: &mut Run, mris: &mut Mris, noscale: b
 /// (C++'s `float` overload, glibc's `log10f`).
 fn log_ratios(g: &mut Globals, r: &mut Run, mris: &mut Mris) {
     let n = usize::try_from(mris.nvertices).unwrap_or(0);
+    let libm = g.libm_original();
     for vno in 0..n {
         let v = mris.vertex_mut(vno);
         if v.ripflag != 0 {
@@ -232,7 +232,7 @@ fn log_ratios(g: &mut Globals, r: &mut Run, mris: &mut Mris) {
         if f64::from(v.curv) < SMALL {
             v.curv = SMALL as f32;
         }
-        v.curv = log10f_glibc(v.curv);
+        v.curv = libm.log10f(v.curv);
         if !v.curv.is_finite() {
             not_finite(g, r, &format!("vertex {vno} log not finite"));
         }

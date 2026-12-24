@@ -275,7 +275,7 @@ pub fn entropy_image(
     drop(local_mask);
 
     // the Gaussian cube
-    let libm = Libm::quiet(g.mode());
+    let libm = g.libm_quiet();
     let ssize = radius.wrapping_mul(2).wrapping_add(1);
     let ln2 = libm.log(2.0);
     let mut sigma = f64::from(ssize) / (4.0 * (2.0 * ln2).sqrt());

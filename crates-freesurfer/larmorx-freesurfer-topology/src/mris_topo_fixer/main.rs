@@ -148,7 +148,7 @@ impl Default for Options {
 /// Standard output is passed on as the C library would write it; the official build's crashes and aborts
 /// (`reproduce`) lose it, as FreeSurfer's unflushed buffer.
 pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    let mut g = Globals::new(settings.mode);
+    let mut g = Globals::of(settings);
     g.threads = larmorx_freesurfer_core::romp::run_threads(settings.threads);
     g.stderr.read_write = system::stderr_read_write();
     let streams = cstdout::streams(&g, out);

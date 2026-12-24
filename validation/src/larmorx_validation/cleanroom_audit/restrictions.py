@@ -212,6 +212,8 @@ SOURCE_FINDINGS: dict[str, tuple[str, str, str]] = {
     "afni-volreg.md": ("AFNI", "2026-11-06T22:01:36+01:00", "2026-11-07T03:46:30+01:00"),
     # the t2smap replica part's brief named it restricted (2026-11-08, relay 1); first commit c04c344e
     "tedana-t2smap.md": ("tedana", "2026-11-08T17:00:33+01:00", "2026-11-08T17:00:33+01:00"),
+    # Workbench's replica (track W's brief named it restricted from its first commit, ff9da5713)
+    "workbench.md": ("Workbench", "2026-12-23T19:49:45+01:00", "2026-12-23T19:49:45+01:00"),
 }
 
 #: validation/probes/<folder> -> family (R14); folders not listed: by their name's prefix.
@@ -233,6 +235,7 @@ CLEANROOM_CRATES = (
     "crates/larmorx-fs-core/",
     "crates/larmorx-fs-atlas/",
     "crates/larmorx-fs-classic/",
+    "crates/larmorx-fs-surf/",
     "crates/larmorx-fs-volumes/",
 )
 
@@ -341,6 +344,13 @@ ANCHORS = (
     # to the RANLUX clean room's implementer (3.1-05) as to every FreeSurfer clean room (before crates-gpl's anchors)
     (re.compile(r"/crates-gpl/larmorx-gpl-gsl(/|$)"), "R10", "FreeSurfer"),
     (re.compile(r"/larmorx[-_]gpl[-_]gsl(/|$)"), "R10", "FreeSurfer"),
+    # Workbench's replica (2026-12-23), its source wherever a copy lives, the official build's object files (paths and
+    # symbols), and Qt's XML reader, which the crate translates (before crates-gpl's anchors)
+    (re.compile(r"/crates-gpl/larmorx-gpl-workbench(/|$)"), "R10", "Workbench"),
+    (re.compile(r"/larmorx[-_]gpl[-_]workbench(/|$)"), "R10", "Workbench"),
+    (re.compile(r"/tags/workbench-[^/]+(/|$)"), "R04", "Workbench"),
+    (re.compile(r"/oracles/workbench-[^/]+/build(/|$)"), "R04", "Workbench"),
+    (re.compile(r"/tags/(qt5compat|qtbase)-[^/]+(/|$)"), "R04", "Workbench"),
     (re.compile(r"/crates-gpl(/|$)"), "R10", "AFNI/tedana"),
     (re.compile(r"/larmorx[-_]gpl([-_][a-z0-9]+)*(/|$)"), "R10", "AFNI/tedana"),
     # tedana's source wherever a copy lives: the tags, every installed package (D9, 2026-11-08)
@@ -586,6 +596,13 @@ def _classify_repo(rel: str, op: str) -> Class:
                 "validation/investigations/freesurfer-mri-em-register-spec-check/",
                 # track E's model of specs/mri_ca_label.md (2026-12-23): closed to that program's clean room
                 "validation/investigations/freesurfer-mri-ca-label-spec-check/",
+                # track E's model of specs/freesurfer-mris-register.md (2026-12-23): closed to the surface programs' clean rooms
+                "validation/investigations/freesurfer-mris-register-spec-check/",
+                # track E's model of specs/freesurfer-mris-inflate.md (2026-12-23): closed to the surface programs' clean rooms
+                "validation/investigations/freesurfer-mris-inflate-spec-check/",
+                # track E's models of specs/freesurfer-mris-curvature.md, -smooth.md and mris_fix_topology.md (2026-12-23): closed to the surface programs' clean rooms
+                "validation/investigations/freesurfer-mris-curvature-spec-check/",
+                "validation/investigations/freesurfer-mris-fix-topology-spec-check/",
                 "validation/investigations/freesurfer-libm-inventory/",
                 # track D's replica checks (written by the replicas' author, who read GSL, Burkardt and FreeSurfer):
                 # closed to FreeSurfer's clean-room implementers (2026-11-13); the FreeSurfer probes (fs-*,

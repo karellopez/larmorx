@@ -20,7 +20,7 @@ use larmorx_freesurfer_classic::mri_watershed::types::{MriVariables, Next, Strip
 use larmorx_freesurfer_classic::mri_watershed::vox::idx;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log;
-use larmorx_freesurfer_core::run::Environment;
+use larmorx_freesurfer_core::run::{Environment, Settings};
 use larmorx_freesurfer_gca::transform::{Transform, Xform};
 use larmorx_freesurfer_mri::mri::Mri;
 
@@ -349,7 +349,7 @@ fn main() {
         Ok("reproduce") => UpstreamDefects::Reproduce,
         _ => UpstreamDefects::Fix,
     };
-    let mut g = Globals::new(mode);
+    let mut g = Globals::of_original_rounding(&Settings::of_process(1, mode));
     g.threads = std::env::var("WS_THREADS")
         .ok()
         .and_then(|t| t.parse().ok())

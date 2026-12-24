@@ -26,14 +26,14 @@ const UNIT_FIX_SHA256: &str = "da2453c93ad6de0f403c512aaa82bc1d7556104addc5e6dc3
 
 /// Recorded 2026-12-23 from the official program on Linux x64 (`prog.py --placed`): 74 whole
 /// placements, FreeSurfer run 20 times each with one answer.
-const PLACED_SHA256: &str = "1e59b806b47fa2ea5e2c8cdba3e80571b6a9becb6e1da17182d6bbc090f52947";
+const PLACED_SHA256: &str = "1dbb4fb85abc8f603b8e18746116fe91f3adf45196de7ae4bf176321bd19df3c";
 /// Recorded 2026-12-23 from FreeSurfer's own function (`prog.py --step`): 20 cases of four tries.
 const STEP_SHA256: &str = "49d56b724ea6f405983e44d8b295e853fec02d700ca13898ad3f355ae16dd0ba";
 /// The port's own value of a few of those placements (the whole set, which only optimized builds
 /// run, is FreeSurfer's).
-const FEW_SHA256: &str = "90559ba6b653e7e8bb77ba6a7390317bcca9c3ac15382f7d97c7ec49e71cea77";
+const FEW_SHA256: &str = "9b7fcba61de921f305b5ed2a50e3709a29245e023a17d645d1280c9d69b4d439";
 /// The port's defaults on Linux x64: 6 placements, the time step's cases.
-const PLACED_FIX_SHA256: &str = "27eb1b5f66c025d7c0046beb8da21aa12ff7a81be00011e6c564aa14a3fb106f";
+const PLACED_FIX_SHA256: &str = "7331921e75b92100ca9ec8b9dac0ccc7f5293692f44c00c9ba9a06517753ac69";
 const STEP_FIX_SHA256: &str = "bd1b780a9ce0a9b1265fc9445d7aaaa05db6fde60df6c472ddae5af3e4528708";
 /// The same with FS-1862 corrected.
 const STEP_SEEING_SHA256: &str = "2734b4bdf3d19583cf277b02dd6895f916cd753dc1fedc3ab058c55a4648242c";

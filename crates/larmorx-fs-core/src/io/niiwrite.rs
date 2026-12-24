@@ -166,17 +166,13 @@ impl Process {
         intent: i32,
         compressed: bool,
     ) -> Result<i32, Stop> {
-        if m.intent == INTENT_WARPMAP && m.warp_field_format != DISPLACEMENTS_RAS {
-            let t = format!(
-                "niiWrite(): larmorx does not convert a warp field of format {} to displacements in RAS yet",
-                m.warp_field_format
-            );
-            return Ok(self.error_return(-1, codes::UNSUPPORTED, t.as_bytes()));
-        }
         let mut h = match self.nii_header(NII, m)? {
             Ok(h) => h,
             Err(status) => return Ok(status),
         };
+        if m.intent == INTENT_WARPMAP && m.warp_field_format != DISPLACEMENTS_RAS {
+            self.warp_to_ras(m)?;
+        }
         let Ok(mut fp) = ZnzFile::open(name, b"wb", compressed) else {
             return Ok(self.nii_write_failed(NII, "opening file", name));
         };
@@ -487,6 +483,16 @@ impl Process {
                 )
                 .as_bytes(),
             );
+            if m.warp_field_format != DISPLACEMENTS_RAS {
+                // (the conversion follows the header: nothing between them looks at the frames)
+                let from = m.warp_field_format;
+                self.put_out(
+                    format!(
+                        "[INFO] niiWrite(): convert displacement from {from} to {DISPLACEMENTS_RAS}\n"
+                    )
+                    .as_bytes(),
+                );
+            }
         }
         h.0[at::XYZT_UNITS] = 10;
         h.set(at::DESCRIP, DESCRIPTION);

@@ -47,7 +47,6 @@
 use std::io::Write;
 
 use larmorx_core::defects::{FS_25, FS_26, FS_27, FS_28, FS_31, FS_33};
-use larmorx_core::math::Libm;
 
 use crate::cstd;
 use crate::globals::Globals;
@@ -995,7 +994,7 @@ pub fn matrix_realloc_rotation(
         }
     };
     // C++'s float overloads: cosf and sinf
-    let libm = Libm::new(g.mode());
+    let libm = g.libm();
     let c = libm.cosf(angle);
     let s = libm.sinf(angle);
     cstd::note_glibc07(g, &libm, "cosf and sinf");
@@ -1645,7 +1644,7 @@ pub fn gaussian_matrix(
             x
         }
     };
-    let libm = Libm::new(g.mode());
+    let libm = g.libm();
     let var = sse::mul(std, std);
     let mut f = sse::mul64((2.0 * std::f64::consts::PI).sqrt(), f64::from(std)) as f32;
     // C++'s float overload of exp: expf of the float argument, then a float division

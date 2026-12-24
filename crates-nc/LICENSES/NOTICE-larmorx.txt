@@ -200,8 +200,9 @@ with Bjoern Hoehrmann's UTF-8 decoder in it. Its licence (MIT License):
   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 miniz 1.15 r4's inflater (miniz.c: tinfl_decompress and the zlib-style mz_inflate functions; Rich
-Geldreich, 2013), translated into Rust in crates/larmorx-core/src/miniz.rs. miniz is released into
-the public domain (the Unlicense).
+Geldreich, 2013), translated into Rust in crates/larmorx-core/src/miniz.rs, and its compressor
+(tdefl_compress), in crates/larmorx-core/src/miniz/deflate.rs. miniz is released into the public
+domain (the Unlicense).
 
 libtiff 3.6.1's error and warning reporting (tif_error.c, tif_warning.c, tif_unix.c's handlers),
 translated into Rust in crates/larmorx-core/src/libtiff.rs, and its reader and writer (directories,
@@ -1114,3 +1115,46 @@ fdlibm 5.3, as netlib distributes it (s_tanh.c, s_expm1.c: the double-precision 
   this notice is preserved.
   Translated into Rust in crates/larmorx-core/src/math/tanh_glibc.rs (the clean-room originals'
   reproduce mode), modified from the originals. The notice is in LICENSES/LicenseRef-fdlibm.txt.
+
+dcm2niix v1.0.20241211 (console/nii_dicom.cpp, nii_dicom.h, jpg_0XC3.cpp: the DICOM header reader and
+the voxels of one file, in crates/larmorx-dcm2niix, since 2026-12-23) - BSD-3-Clause
+  Copyright (c) 2014-2021 Chris Rorden. All rights reserved.
+  The Software has been developed for research purposes only and is not a clinical tool.
+  Redistribution and use in source and binary forms, with or without modification, are permitted
+  provided that the following conditions are met:
+  1. Redistributions of source code must retain the above copyright notice, this list of
+     conditions and the following disclaimer.
+  2. Redistributions in binary form must reproduce the above copyright notice, this list of
+     conditions and the following disclaimer in the documentation and/or other materials provided
+     with the distribution.
+  3. Neither the name of the copyright owner nor the name of this project (dcm2niix) may be used to
+     endorse or promote products derived from this software without specific prior written
+     permission.
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT OWNER "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES,
+  INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
+  PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE
+  LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+  (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA,
+  OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+  CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF
+  THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+  Translated into Rust, modified from the original (crates/larmorx-dcm2niix/PROVENANCE.md). Its
+  CRC-32 is Karl Malbrain's compact form (public domain), its matrix functions are R. W. Cox's and
+  Chris Rorden's (nifti1_io_core.cpp, public domain).
+
+NanoJPEG 1.3.5 (inside dcm2niix v1.0.20241211: console/ujpeg.cpp; the lossy JPEG decoder of
+crates/larmorx-dcm2niix, since 2026-12-23) - MIT License
+  Copyright (c) 2009-2016 Martin J. Fiedler <martin.fiedler@gmx.net>
+  Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+  associated documentation files (the "Software"), to deal in the Software without restriction,
+  including without limitation the rights to use, copy, modify, merge, publish, distribute,
+  sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+  The above copyright notice and this permission notice shall be included in all copies or
+  substantial portions of the Software.
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT
+  NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+  NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+  DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT
+  OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+  Translated into Rust, modified from the original (crates/larmorx-dcm2niix/src/voxels/lossy.rs).

@@ -55,6 +55,7 @@ use crate::mris::Mris;
 use crate::positions::{restore_vertex_positions, save_vertex_positions};
 use crate::sclust;
 use crate::views::{ORIGINAL_VERTICES, TMP_VERTICES};
+use crate::x87pairs;
 
 /// `M_PI`.
 const M_PI: f64 = std::f64::consts::PI;
@@ -171,17 +172,48 @@ pub fn mris_count_edges(mris: &Mris) -> i32 {
 pub fn mris_edges(io: &mut Io, surf: &mut Mris) -> i32 {
     let ne = mris_count_edges(surf);
     surf.nedges = ne;
-    surf.edges = Some(vec![MriEdge::default(); usize::try_from(ne).unwrap_or(0)]);
+    // (the edge as far as it was filled, in its place: FreeSurfer fills the table in place)
+    let mut edges = vec![MriEdge::default(); usize::try_from(ne).unwrap_or(0)];
+    let failed = fill_edges(io, surf, &mut edges);
+    surf.edges = Some(edges);
+    if failed {
+        return 1;
+    }
+    for vno in 0..nverts(surf) {
+        let vt = surf.topology_mut(vno);
+        vt.e = Some(ThinList::from_elem(
+            0,
+            usize::try_from(vt.vtotal).unwrap_or(0),
+        ));
+    }
+    for edgeno in 0..usize::try_from(surf.nedges).unwrap_or(0) {
+        let [a, b, ..] = surf.edges.as_ref().expect("the edges")[edgeno].vtxno;
+        for (x, y) in [(a, b), (b, a)] {
+            let vt = surf.topology_mut(x as usize);
+            let tot = usize::try_from(vt.vtotal).unwrap_or(0);
+            let v = vt.v.as_deref().unwrap_or(&[]);
+            let e = vt.e.as_mut().expect("allocated above");
+            for k in 0..tot.min(v.len()) {
+                if v[k] == y {
+                    e[k] = edgeno as i32;
+                }
+            }
+        }
+    }
+    0
+}
+
+/// [`mris_edges`]' table; whether an edge without its two faces ended it.
+fn fill_edges(io: &mut Io, surf: &Mris, edges: &mut [MriEdge]) -> bool {
     let mut edgeno = 0usize;
     for v0 in 0..nverts(surf) {
         let vtx0 = v0 as i32;
-        let n1 = nbrs(surf, v0, surf.topology(v0).vnum).to_vec();
-        for vtx1 in n1 {
+        for &vtx1 in nbrs(surf, v0, surf.topology(v0).vnum) {
             if vtx1 < vtx0 {
                 continue;
             }
-            let f0s = vfaces(surf, v0).to_vec();
-            let f1s = vfaces(surf, vtx1 as usize).to_vec();
+            let f0s = vfaces(surf, v0);
+            let f1s = vfaces(surf, vtx1 as usize);
             let mut e = MriEdge {
                 vtxno: [vtx0, vtx1, 0, 0],
                 ..MriEdge::default()
@@ -197,8 +229,8 @@ pub fn mris_edges(io: &mut Io, surf: &mut Mris) -> i32 {
                             io.out,
                             "ERROR: MRISedges(): too many faces: {vtx0} {vtx1} n={n}, m={m}, k={k}"
                         );
-                        store_edge(surf, edgeno, e);
-                        return 1;
+                        edges[edgeno] = e;
+                        return true;
                     }
                     let fv = surf.face(fa as usize).v;
                     for (c, &x) in fv.iter().take(2).enumerate() {
@@ -218,8 +250,8 @@ pub fn mris_edges(io: &mut Io, surf: &mut Mris) -> i32 {
                     io.out,
                     "ERROR: MRISedges(): not enough faces {vtx0} {vtx1} k={k}"
                 );
-                store_edge(surf, edgeno, e);
-                return 1;
+                edges[edgeno] = e;
+                return true;
             }
             for k in 0..2 {
                 let fv = surf.face(e.faceno[k] as usize).v;
@@ -238,39 +270,28 @@ pub fn mris_edges(io: &mut Io, surf: &mut Mris) -> i32 {
             }
             e.corner[2][1] = 9;
             e.corner[3][0] = 9;
-            store_edge(surf, edgeno, e);
+            edges[edgeno] = e;
             edgeno += 1;
         }
     }
-    for vno in 0..nverts(surf) {
-        let vt = surf.topology_mut(vno);
-        vt.e = Some(ThinList::from_elem(
-            0,
-            usize::try_from(vt.vtotal).unwrap_or(0),
-        ));
-    }
-    for edgeno in 0..usize::try_from(surf.nedges).unwrap_or(0) {
-        let [a, b, ..] = surf.edges.as_ref().expect("the edges")[edgeno].vtxno;
-        for (x, y) in [(a, b), (b, a)] {
-            let vt = surf.topology_mut(x as usize);
-            let tot = usize::try_from(vt.vtotal).unwrap_or(0);
-            let v = vt.v.clone().unwrap_or_default();
-            let e = vt.e.as_mut().expect("allocated above");
-            for k in 0..tot.min(v.len()) {
-                if v[k] == y {
-                    e[k] = edgeno as i32;
-                }
-            }
-        }
-    }
-    0
+    false
 }
 
-/// The edge as far as it was filled, in its place (FreeSurfer fills the table in place).
-fn store_edge(surf: &mut Mris, edgeno: usize, e: MriEdge) {
-    if let Some(slot) = surf.edges.as_mut().and_then(|v| v.get_mut(edgeno)) {
-        *slot = e;
+/// A corner's two edges with their directions, from its first vertex's edge numbers; `None` when
+/// one is not there.
+fn corner_edges(surf: &Mris, c: &mut MriCorner) -> Option<()> {
+    let vt = surf.topology(c.vtxno[0] as usize);
+    let tot = usize::try_from(vt.vtotal).unwrap_or(0);
+    let v = vt.v.as_deref().unwrap_or(&[]);
+    let (v, e) = (&v[..tot.min(v.len())], vt.e.as_deref()?);
+    for nthedge in 0..2 {
+        let k = v.iter().position(|&nb| nb == c.vtxno[nthedge + 1])?;
+        let en = *e.get(k)?;
+        c.edgeno[nthedge] = en;
+        let e0 = surf.edges.as_ref()?.get(en as usize)?.vtxno[0];
+        c.edgedir[nthedge] = if e0 == c.vtxno[0] { 1 } else { -1 };
     }
+    Some(())
 }
 
 /// `MRIScorners(surf)`: nothing when the corners exist; otherwise the edges first
@@ -290,18 +311,35 @@ pub fn mris_corners(g: &mut Globals, io: &mut Io, surf: &mut Mris) -> Result<i32
     }
     let nc = 3usize * nfaces(surf);
     let mut corners = vec![MriCorner::default(); nc];
-    let mut cornerno = 0usize;
-    for faceno in 0..nfaces(surf) {
-        let fv = surf.face(faceno).v;
-        for k in 0..3 {
-            let c = &mut corners[cornerno];
-            c.cornerno = cornerno as i32;
-            c.faceno = faceno as i32;
-            c.vtxno = [fv[k], fv[(k + 1) % 3], fv[(k + 2) % 3]];
-            cornerno += 1;
-        }
+    // relay 81 of track D (speed): on the run's threads, when no corner has anything to say
+    let parts = crate::par::parts(g.threads, nc);
+    let quiet = {
+        let surf = &*surf;
+        crate::par::run_parts(
+            &parts,
+            crate::par::cut(&mut corners, &parts),
+            |lo, _, out| {
+                let mut quiet = true;
+                for (i, c) in out.iter_mut().enumerate() {
+                    let cornerno = lo + i;
+                    let (faceno, k) = (cornerno / 3, cornerno % 3);
+                    let fv = surf.face(faceno).v;
+                    c.cornerno = cornerno as i32;
+                    c.faceno = faceno as i32;
+                    c.vtxno = [fv[k], fv[(k + 1) % 3], fv[(k + 2) % 3]];
+                    quiet &= corner_edges(surf, c).is_some();
+                }
+                quiet
+            },
+        )
+    };
+    if quiet.iter().all(|&q| q) {
+        surf.ncorners = nc as i32;
+        surf.corners = Some(corners);
+        return Ok(0);
     }
     for (cornerno, c) in corners.iter_mut().enumerate() {
+        (c.edgeno, c.edgedir) = Default::default();
         let vt = surf.topology(c.vtxno[0] as usize);
         let tot = usize::try_from(vt.vtotal).unwrap_or(0);
         let v = vt.v.as_deref().unwrap_or(&[]);
@@ -430,10 +468,51 @@ pub fn mris_face_normal_face(
 
 /// `MRISfaceMetric(surf, 0)`: every face's normal ([`mris_face_normal_face`]). Returns 0.
 pub fn mris_face_metric(sg: &SurfGlobals, io: &mut Io, surf: &mut Mris) -> i32 {
-    for faceno in 0..surf.nfaces.max(0) {
-        mris_face_normal_face(sg, io, surf, faceno, None, None);
-    }
+    mris_face_metric_on(1, sg, io, surf);
     0
+}
+
+/// [`mris_face_metric`] on `threads` threads (relay 81 of track D); how many faces had another
+/// normal, or none, before.
+pub fn mris_face_metric_on(
+    threads: usize,
+    sg: &SurfGlobals,
+    io: &mut Io,
+    surf: &mut Mris,
+) -> usize {
+    let quick = !(0..3).contains(&sg.face_normal_add_delta_vertex);
+    let normal = |surf: &Mris, f: usize| -> Option<[f64; 3]> {
+        let p = surf.face(f).v.map(|v| {
+            let v = surf.vertex(v as usize);
+            [v.x, v.y, v.z]
+        });
+        quick
+            .then(|| x87pairs::try_normal(p))
+            .flatten()
+            .map(|n| n.2)
+    };
+    let bits = |m: Option<&DMatrix>| -> Option<[u64; 3]> {
+        let d: [f64; 3] = m?.data().try_into().ok()?;
+        Some(d.map(f64::to_bits))
+    };
+    let mut changed = 0;
+    crate::par::map_store(threads, nfaces(surf), surf, normal, |surf, f, n| {
+        let old = bits(surf.face(f).norm.as_deref());
+        match n {
+            Some(n) => {
+                let to = &mut surf.face_mut(f).norm;
+                let to = to.get_or_insert_with(|| Box::new(DMatrix::zeros(3, 1)));
+                for (k, x) in n.into_iter().enumerate() {
+                    to.set(k as i32 + 1, 1, x);
+                }
+            }
+            None => {
+                mris_face_normal_face(sg, io, surf, f as i32, None, None);
+            }
+        }
+        changed += usize::from(old != bits(surf.face(f).norm.as_deref()));
+    });
+    changed
 }
 
 /// `SurfGradUnitVector(v0, v1, u, NULL)`: `w = v1 - v0` and `L = sqrt(w . w)` in `long double`;
@@ -464,6 +543,13 @@ pub fn stuff_vertex_coords(surf: &Mris, vno: i32) -> [f64; 3] {
 
 /// The edge's length and unit vector from its two vertices' current coordinates.
 fn unit(surf: &Mris, e: &MriEdge) -> (f64, [f64; 3]) {
+    let p = |k: usize| {
+        let v = surf.vertex(e.vtxno[k] as usize);
+        [v.x, v.y, v.z]
+    };
+    if let Some(n) = x87pairs::try_unit(p(0), p(1)) {
+        return n;
+    }
     let (a, b) = (
         stuff_vertex_coords(surf, e.vtxno[0]),
         stuff_vertex_coords(surf, e.vtxno[1]),
@@ -596,7 +682,8 @@ fn edge_numbers(surf: &Mris, k: usize) -> Option<EdgeNumbers> {
         surf.face(e.faceno[1] as usize),
     );
     let (na, nb) = (fa.norm.as_deref()?, fb.norm.as_deref()?);
-    let dot = dvector_dot(&mut std::io::sink(), Some(na), Some(nb));
+    let quick = || x87pairs::try_dot(na.data().try_into().ok()?, nb.data().try_into().ok()?);
+    let dot = quick().unwrap_or_else(|| dvector_dot(&mut std::io::sink(), Some(na), Some(nb)));
     if dot.is_nan() || dot.abs() > 1000.0 {
         return None;
     }
@@ -688,22 +775,7 @@ pub fn mris_triangle_area_stats(
 /// again, noted when one was missing or changes (FreeSurfer uses the last ones computed, from
 /// older coordinates, or crashes when there are none).
 fn refresh_normals(g: &mut Globals, sg: &SurfGlobals, io: &mut Io, surf: &mut Mris, who: &str) {
-    let old: Vec<Option<DMatrix>> = (0..nfaces(surf))
-        .map(|f| surf.face(f).norm.as_deref().cloned())
-        .collect();
-    mris_face_metric(sg, io, surf);
-    let changed = old.iter().enumerate().filter(|(f, n)| {
-        let new = surf.face(*f).norm.as_deref();
-        match (n, new) {
-            (Some(a), Some(b)) => a
-                .data()
-                .iter()
-                .zip(b.data())
-                .any(|(x, y)| x.to_bits() != y.to_bits()),
-            _ => true,
-        }
-    });
-    let n = changed.count();
+    let n = mris_face_metric_on(g.threads, sg, io, surf);
     if n > 0 {
         g.notices.add(
             &FS_538,
@@ -718,18 +790,14 @@ fn refresh_normals(g: &mut Globals, sg: &SurfGlobals, io: &mut Io, surf: &mut Mr
 fn refresh_units(g: &mut Globals, surf: &mut Mris) {
     let ne = usize::try_from(surf.nedges).unwrap_or(0);
     let mut n = 0usize;
-    for edgeno in 0..ne {
-        let e = surf.edges.as_ref().expect("the edges")[edgeno].clone();
-        let (len, u) = unit(surf, &e);
+    let value = |surf: &Mris, k: usize| unit(surf, &surf.edges.as_ref().expect("the edges")[k]);
+    crate::par::map_store(g.threads, ne, surf, value, |surf, k, (len, u)| {
+        let e = &mut surf.edges.as_mut().expect("the edges")[k];
         let same = len.to_bits() == e.len.to_bits()
             && u.iter().zip(e.u).all(|(a, b)| a.to_bits() == b.to_bits());
-        if !same {
-            n += 1;
-            let slot = &mut surf.edges.as_mut().expect("the edges")[edgeno];
-            slot.len = len;
-            slot.u = u;
-        }
-    }
+        n += usize::from(!same);
+        (e.len, e.u) = (len, u);
+    });
     if n > 0 {
         g.notices.add(
             &FS_537,
@@ -1117,7 +1185,7 @@ pub fn mris_pretty_print_surf_quality_stats(
     fp: &mut dyn Write,
     surf: &mut Mris,
 ) -> Result<i32, Fatal> {
-    mris_face_metric(sg, io, surf);
+    mris_face_metric_on(g.threads, sg, io, surf);
     let stats = quality_stats(g, sg, io, surf)?;
     let mut text = String::new();
     for (name, s) in ["Area  ", "Corner", "Edge  ", "Hinge "].iter().zip(&stats) {

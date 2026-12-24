@@ -103,9 +103,10 @@ fn nverts(mris: &Mris) -> usize {
     usize::try_from(mris.nvertices).unwrap_or(0)
 }
 
-/// The C library's `log(x)` (`reproduce`), else the correctly rounded one.
-fn ln(reproduce: bool, x: f64) -> f64 {
-    if reproduce {
+/// The C library's own `log(x)` (`original`: [`Globals::original_rounding`]), else the correctly
+/// rounded one.
+fn ln(original: bool, x: f64) -> f64 {
+    if original {
         math::log_glibc(x)
     } else {
         math::log(x)
@@ -927,7 +928,7 @@ impl Gcsa {
             log::error_exit(g, io.err, ERROR_BADPARM, &m)?;
             return Err(Fatal::Exit(1));
         }
-        let reproduce = g.notices.reproduce();
+        let original = g.original_rounding();
         let mut classes = Vec::with_capacity(self.gc_nodes.len());
         for node in &self.gc_nodes {
             let mut of = Vec::with_capacity(node.gcs.len());
@@ -938,7 +939,7 @@ impl Gcsa {
                     means: gcs.v_means.data()[..self.ninputs as usize].to_vec(),
                     inv: inv.map(|m| m.data()[..(self.ninputs * self.ninputs) as usize].to_vec()),
                     det,
-                    half_log_det: mul64(0.5, ln(reproduce, det)),
+                    half_log_det: mul64(0.5, ln(original, det)),
                 });
             }
             classes.push(of);
@@ -953,13 +954,13 @@ impl Gcsa {
                     gc_of_cp[c] = n as u32;
                 }
                 let cp = &self.cps[c];
-                log_prior[c] = ln(reproduce, f64::from(cp.prior));
+                log_prior[c] = ln(original, f64::from(cp.prior));
                 for j in cp.range(0).start..cp.range(DIRECTIONS - 1).end {
                     let p = f64::from(self.nbr_priors[j]);
                     log_nbr[j] = if fzero(p) {
                         BIG_AND_NEGATIVE
                     } else {
-                        ln(reproduce, p)
+                        ln(original, p)
                     };
                 }
             }
@@ -1015,7 +1016,7 @@ fn classify(
     vno: usize,
 ) -> Result<(i32, Probabilities), Fatal> {
     let gnode = nodes.classifier[node] as usize;
-    let reproduce = g.notices.reproduce();
+    let original = g.original_rounding();
     let (mut ptotal, mut max_p, mut sumpl) = (0.0f64, -10000.0f64, 0.0f64);
     let (mut best_label, mut best_prior, mut best_plike) = (-1, 0.0f64, 0.0f64);
     // (`fflush(stdout)` at each label: what a crash after it keeps)
@@ -1066,7 +1067,7 @@ fn classify(
         };
         let proj = f64::from(mahalanobis(&class.means, inv, inputs, &mut x));
         let e = mul64(-0.5, proj);
-        let e = if reproduce {
+        let e = if original {
             math::exp_glibc(e)
         } else {
             math::exp(e)

@@ -1,0 +1,224 @@
+# DICOM: the port of dcm2niix
+
+Many people begin with the scanner's files. larmorx reads them with a port of **dcm2niix** (Chris Rorden and others, BSD-3-Clause), the program nearly every pipeline uses, in the version FreeSurfer 8.2.0 carries, v1.0.20241211. It serves two callers:
+
+- **everyone**: `larmorx dcm2niix <the program's own arguments>` and `lx.dcm2niix(...)`, the whole program: NIfTI, sidecars, gradient tables, names by pattern, every format it writes;
+- **FreeSurfer's programs**, which read every DICOM file through their own copy of it (66 programs wait for it: `docs/freesurfer/queue.md`, 3.7-17).
+
+This page is the port's design and plan, and where it stands. Terms and origins: [`crates/larmorx-dcm2niix/PROVENANCE.md`](../crates/larmorx-dcm2niix/PROVENANCE.md).
+
+## Where it stands (2026-12-24)
+
+Parts 1, 2, 3 and 5 are done: a folder of DICOM files becomes its images with their BIDS sidecars. `larmorx_dcm2niix::series::convert` finds the files, groups them, puts them in order, stacks their voxels, turns the image and hands it on, as a NIfTI file (`.nii`, or `.nii.gz` with the program's own compressor) with its gradient tables and its sidecar, or in memory; with FreeSurfer's switch it gives what FreeSurfer's programs get. `read_header`, `read_image` and `read_image_into` do the same for one file. No other format and no command yet.
+
+**Whole folders against the program**, the defects reproduced: the names of the files made, every byte of them (images, `.bval`, `.bvec`, `.mvec`), every line printed and the exit status (`compare_series.py`).
+
+| Folders | As | Runs | Files made | Different |
+|---|---|---:|---:|---:|
+| the 49 public validation sets, whole | the release, ten sets of options (`-a -c -d -f -i -j -l -m -n -p -q -v -x -y -z 3`, `--terse`) | 490 | 6,865 | 0 |
+| 2,400 folders of made-up series, and each 1,200 of them as one folder | the release, six sets of options | 14,412 | 71,032 | 0 |
+| the 49 public validation sets, with their **sidecars** | the release, eight sets of options (`-b y -b o -b i -ba -bi -bv -t`, names by `%h` and `%v`) | 392 | 7,817 | 0 |
+| the 49 public validation sets, **compressed** | the release, `-z i` at levels 1, 6 and 9 | 147 | 2,188 | 0 |
+| 3,000 folders of made-up series that **tell much more** (`--told`: every element the reader knows, Siemens' protocol with every key, texts with accents, quotes and control characters) | the release, five sets of options with sidecars | 15,000 | 53,228 | 0 |
+| the public sets, up to three files of each folder | FreeSurfer's side, the release, three sets of the wrapper's options | 147 | 2,884 images | 0 |
+| ... the same files | FreeSurfer 8.2.0's own library | 49 | 854 images | 0 |
+| made-up series, one file each | FreeSurfer's side: the release (two sets of options) and FreeSurfer 8.2.0's own library | 3,600 | 3,745 images | 0 |
+
+In 9 of the public runs the program crashes (one set in compressed multi-frame files, DCM-26); where something in its answer hangs on memory it never set (16 public runs, 140 made ones), told by a second run with other memory, only that is left out. The folders are read with the disk's own order, as the program does.
+
+**Damaged files** (`made_series.py --damaged`: some bytes of half of the files changed): 1,900 folders (seeds 31 and 32), every image and line the program's; a debug build of larmorx, which stops at any overflow, went through 13,000 more folders in two or three ways (71001 to 71005, 72001 to 72006, and 301 and 302 with `--told`): two faults, both mended, none since. And a fault that is left would end its own series only: it becomes an error that names the file and asks for a report, and the other series are converted.
+
+**One file at a time** (`compare_headers.py`): every field of the program's structures (floating point by its bits), every message, the 348 bytes of the NIfTI header, and every slice's voxels as loaded, with the scales applied, and with slices and rows turned as a series is.
+
+| Files | As | Read | The same | Different | The program crashed |
+|---|---|---:|---:|---:|---:|
+| the public validation sets, whole | the release | 36,989 | 36,986 | 0 | 3 |
+| ... up to 12 files of each folder | every element listed (`-v 2`) | 2,720 | 2,717 | 0 | 3 |
+| ... the same files | FreeSurfer 8.2.0's own library | 2,720 | 2,717 | 0 | 3 |
+| nibabel's samples | every element listed | 9 | 9 | 0 | 0 |
+| small images made in every form of voxels | the release; FreeSurfer's own library | 6,000 | 5,456 | 0 | 544 |
+| ... damaged | the release | 6,000 | 5,407 | 0 | 593 |
+| headers made from nothing | every element listed | 12,000 | 11,780 | 0 | 220 |
+| real headers with faults | `-v 1` | 6,000 | 5,634 | 0 | 366 |
+
+The last two rows are part 1's, headers only. A value the program never sets (memory left as it was) is counted apart where larmorx's is another; every image it touches has a defect noted. Where the program crashes, larmorx reads on or says what is wrong; the address sanitizer and the sources name the causes (DCM-13, 17, 19, 22, 26, 31).
+
+**By default, with the defects corrected**, checked against what the files themselves say:
+
+- **The sidecars tell what the files tell** (`check_sidecars.py`; [`dcm2niix-sidecar.md`](findings/dcm2niix-sidecar.md)). Against the 373 sidecars the authors of dcm2niix keep with their sets, the keys fMRIPrep reads: `RepetitionTime` 320 of 320 (the program ported: 310; ten 3D EPI series), `PhaseEncodingDirection` 240 of 240 (224), `TotalReadoutTime` 218 of 218 (218), `EffectiveEchoSpacing` 212 of 212, `MultibandAccelerationFactor` 76 of 76 (66), `ParallelReductionFactorInPlane` 173 of 173, `EchoTime` 316 of 316, `SliceTiming` 223 of 227: the other four are impossible times that larmorx leaves out. Every sidecar is JSON, also of made-up series whose texts no program should trip over: 1,981 of 1,981 (the program: 1,088 of 1,725). The anonymous form holds nothing of the person (`check_anonymous.py`).
+- **Every slice lies where its file puts it.** `check_series.py` looks for each slice, with its scaled values, at the voxel its position falls on. In 3,000 made-up folders whose files agree with one another, in every order: 39,720 of 39,720 slices (the program: 27,945), and in the images of tilted gantries that are set straight 64,596 of 64,596 voxels. In the public sets 5,297 of 5,397 sampled slices (the program: 5,143); the other 100 are 20 slices at uneven distances, which NIfTI cannot say, and 80 of GE's reversed volumes, turned as the program turns them.
+- Of the 449 images of the public sets 33 change: 28 in one computed-tomography set, of tilted gantries or with drawn regions (10 more there hang on memory the program never set, eight of them tilted), one Philips series whose files have scales of their own, and 4 in colour ([`dcm2niix-series.md`](findings/dcm2niix-series.md)).
+- 1,388 of the 36,989 headers change: the in-plane acceleration of 630 Siemens files (DCM-24), GE table positions that were never told in 422 (DCM-11), a flag of 328 phase images (DCM-09), and 8 files for the rest ([`dcm2niix-headers.md`](findings/dcm2niix-headers.md)).
+- The images of 10 files change: 6 compressed multi-frame files, of which the program decodes a part or crashes, and 4 whose colours are luminance and chrominance ([`dcm2niix-voxels.md`](findings/dcm2niix-voxels.md)). **They are right**: the public sets hold the same images in other forms, and each compressed form gives its uncompressed one, each colour form the picture it was made from; and of 4,545 made files whose voxels are known, every one comes out as it was made (22 multi-frame ones in the disk's order, where the program's reader finds no other).
+
+## The design
+
+**The original** is one program with global state: it lists a folder, reads every file's header into a structure of 10 kB, sorts and compares them, loads the voxels of each series file by file, and writes. FreeSurfer's copy leaves its results in global lists.
+
+**Here**, five steps, each a function of its inputs, nothing global, so any number of folders can be converted side by side:
+
+| Step | Takes | Gives | Data | Threads |
+|---|---|---|---|---|
+| 1 `search` (`series/folder.rs`) | a folder or a file, a depth | the DICOM files, by name (the original, and `reproduce`, take them as the disk lists them: DCM-44) | names only | one |
+| 2 `read_header` | a file | everything the program keeps of it, its messages, the defects that mattered | the header only, read in pieces of 64 KiB to 1 MiB; the voxels are never touched | one per file; the results in the files' order |
+| 3 `group`, `order` | all headers | the series one after the other, each a list of files in the image's order | the headers, once | one: a sort |
+| 4 `image` (`read_image_into` for each file) | a series | the voxels in their final place, the NIfTI header, the gradients, the slices' times | each file once, straight into its place in the image; frames of a file in the disk's order, each to its own place; a frame passes through a buffer of its own only where it changes form (a mosaic's tiles, triplets of colours, scales); no second copy but where the image is turned | one per file |
+| 5 `Output` | an image, its gradients, its sidecar, what the series told | a file or memory: `Folder` (NIfTI, compressed or not, gradient tables, sidecars), `Memory`, or the caller's own; later NRRD, MGH, JNIfTI | the image once; gzip as a stream, straight into the file | one per series: a gzip stream is one stream, so its bytes do not depend on the threads |
+
+- **One answer for any thread count.** Files are read side by side but their messages are kept with each file and printed in the files' order; every sum is over whole numbers or within one file.
+- **Messages** are the program's own, with their stream, kept in order (`Messages`): the command line prints them, the Python wrapper gives them, FreeSurfer's programs print them.
+- **Two builds in one.** FreeSurfer compiles the program with a switch (`USING_DCM2NIIXFSWRAPPER`) that changes some answers. The release holds that switch too; here it is an option at run time (`Prefs::freesurfer`). What FreeSurfer changed beyond it stays in `crates-freesurfer/`: the 57 lines read each file's comment, which a series hands on with its files.
+- **Defects** are `DCM-01` and on, corrected by default, reproduced on request, as everywhere (D13).
+- **The same limits on every platform**: 65,535 frames in a file, the Linux build's.
+
+## The plan, in parts
+
+Sizes in lines of the original, comments included.
+
+| Part | What | Lines | Depends on |
+|---|---|---:|---|
+| 1 (done) | the header reader: every element of every maker, Siemens' own header, multi-frame files | 5,600 | |
+| 2 (done) | the voxels of one file: uncompressed, run lengths (DICOM's and Philips'), lossless and lossy JPEG (the codecs FreeSurfer's build has), mosaics, colours, 1 and 12 bits; the NIfTI header of one file: position, directions, slices | 4,300 | 1 |
+| 3 (done) | series: finding files, grouping, ordering, stacking, uneven slices and gantry tilt, slice times, gradients, regions, cropping, 16-bit scaling, names by pattern, guessed BIDS names; an uncompressed NIfTI image comes out | 6,900 | 2 |
+| 4 | FreeSurfer's side (`crates-freesurfer/`): `DICOMRead3`, the scale factors, the series' information, `mri_convert`'s options, each of the 66 programs' DICOM input | 1,100 | 3 |
+| 5 (done) | the BIDS sidecar with the rest of GE's and Siemens' protocol texts, the slice times' own defects, `%h` and `%v` names, `-t` | 1,600 | 3 |
+| 6 (begun) | the other formats: gzip at every level with miniz's own bytes (done: `larmorx_core::miniz::deflate`), pigz, NRRD, MGH, JNIfTI; renaming, big endian, the settings file | 1,700 | 3 |
+| 7 | `larmorx dcm2niix` and `lx.dcm2niix`: every argument, message and exit status; the pages, records, golden and random tests | 700 | 5, 6 |
+| 8 | Philips PAR/REC and ECAT 7 files, which the program reads too | 1,400 | 7 |
+| 9 | JPEG 2000 and JPEG-LS voxels, which dcm2niix's own releases read and FreeSurfer's build does not (from permissive code: OpenJPEG, two-clause BSD; CharLS, three-clause BSD) | | 7 |
+
+`dcm2niibatch`, a second program that takes its jobs from a YAML file, is a program of its own, for later.
+
+FreeSurfer's programs read DICOM after part 4, everyone after part 7.
+
+## How it is checked
+
+- **The oracles.** The program built from the same release with FreeSurfer's options (`scripts/build_dcm2niix_oracle.sh`, conda-forge GCC 14.3; `oracles/dcm2niix-1.0.20241211`, its `BUILD_INFO.txt`), and a harness from the same source that prints every field of the reader's structures, each image's NIfTI header and a hash of each slice; the same harness on FreeSurfer 8.2.0's own library (its copy of the source, its compiler GCC 8.4.0: the unit oracle's build). For whole series the program itself, and `series_dump`, what FreeSurfer's wrapper gives for the series of a file, on the release built with FreeSurfer's switch and on FreeSurfer's own library. FreeSurfer's programs for part 4: their version line is `v1.0.20241211  GCC8.4.0 x86-64`, with neither JPEG 2000 nor JPEG-LS (FreeSurfer installs no `dcm2niix` or `dcm2fsm` program).
+- **Uninitialised memory.** The harness is built twice, its unset memory filled with zeros and with a pattern: a field that differs between the two was never set by the program. A third build with the address sanitizer names the places.
+- **The data.** 49 public validation sets of dcm2niix's authors (github.com/neurolabusc, BSD or CC0 licences: `validation/investigations/dcm2niix/dcm_qa.tsv`, each at a fixed commit with its SHA-256), 54,627 files of Siemens (VB to XA), GE, Philips, Canon, Toshiba, United Imaging, Bruker, Mediso and others; nibabel's samples; headers made from nothing and real ones with faults (`made_up.py`), small images in every form the program decodes, with what their voxels are (`made_voxels.py`), and folders of small series of every maker, order and contradiction (`made_series.py`). Four of the authors' repositories name no licence and are not used.
+- **The truth**, where larmorx corrects the program: `check_corrected.py`, on made files whose voxels are known and on two public sets that hold one image in many forms; `check_series.py`, every slice at the place its file gives it; `check_sidecars.py`, the authors' own sidecars; `tests/truth.rs`, slices and volumes measured at known times, Philips' values, a person whose name must not come out.
+- **The compressor**: miniz itself, from the program's own source, on 7,500 made data sets at levels 1 to 10 (`compare_deflate.py`).
+- **On every platform**: `crates/larmorx-dcm2niix/tests/header_golden.rs` and `image_golden.rs`, 480 files each, and `series_golden.rs`, 240 folders under five sets of options, 120 of them with sidecars, all made by the tests themselves, whose hashes are the program's own; `truth.rs`.
+
+The tools and their commands: [`validation/investigations/dcm2niix/README.md`](../validation/investigations/dcm2niix/README.md).
+
+## Every option of the program
+
+Read from the program's source by `validation/investigations/dcm2niix/options.py`; "part N" is the plan's.
+
+<!-- options: begin (options.py) -->
+78 entries: 54 series done, 19 open, 3 not needed, 1 different on purpose, 1 another program.
+
+**Arguments**
+
+| | What it does | The port |
+|---|---|---|
+| `-1..-9` | gzip level (1 the fastest, 9 the smallest; 6 by default; 11 with zopfli's pigz) | series done: with `-z i`; open: part 6 for pigz's |
+| `-a` | adjacent files: every folder is a series of its own (y/n, default n) | series done |
+| `-b` | BIDS sidecar (y/n/o/i; o: the sidecar only; i: read only, for development; default y) | series done |
+| `-ba` | sidecar without personal details (y/n, default y) | series done |
+| `-bi` | the subject's label for BIDS names | series done |
+| `-bv` | the session's label for BIDS names | series done |
+| `-c` | a comment kept in the image (`aux_file`, 23 characters; empty: none) | series done |
+| `-d` | how deep folders are searched (0 to 9, default 5) | series done |
+| `-e` | format: NIfTI (n), NRRD (y), MGH (o), JNIfTI (j) or BJNIfTI (b) | open: part 6 |
+| `-f` | the output's name, with the codes below (default `%f_%p_%t_%s`) | series done |
+| `-g` | the settings file: write (y), reset and write (o), ignore (i) (default n) | open: part 6 |
+| `-h` | the help | open: part 7 |
+| `-i` | leave out derived, localizer and 2D images (y/n, default n) | series done |
+| `-j` | undocumented: compare GE's slice times with (0021,105e) | series done |
+| `-l` | 16-bit whole numbers stretched to their range (y/n/o, default o: as they are) | series done |
+| `-m` | join the 2D images of a series whatever their echo or exposure (y/n/o/2, default 2: by modality) | series done |
+| `-n` | convert these series only, by their number (up to 16; negative: list them) | series done |
+| `-o` | the output's folder | series done |
+| `-p` | Philips' precise values rather than the displayed ones (y/n, default y) | series done |
+| `-q` | search only: how many DICOM files (y), and which (l) | series done |
+| `-r` | rename the files instead of converting them (y/n, default n) | open: part 6 |
+| `-s` | convert this file only (y/n, default n) | series done |
+| `-t` | undocumented: a text file with personal details beside the image (y/n, default n) | series done |
+| `-u` | ask GitHub for a newer release (not on Windows) | different on purpose: larmorx never asks the internet by itself; it says so in a line and ends with the original's status (part 7) |
+| `-v` | what the program tells (n/y/h or 0/1/2); alone: the version | series done |
+| `-w` | when the output exists: skip (0), overwrite (1), another name (2, the default) | series done |
+| `-x` | crop a 3D image (y), or neither crop nor turn it (i) (default n) | series done |
+| `-y` | undocumented: the rows' order (y: turned, the default; n: as in the file) | series done |
+| `-z` | gzip: with pigz (y), piped to it (o), inside (i), none (n, the default), a file per volume (3) | series done: n, 3 and i; open: part 6 for pigz's own bytes (y, o) |
+| `--big-endian` | the voxels' byte order (y/n/o, default o: the machine's) | open: part 6 |
+| `--diffCyclingModeGE` | undocumented: GE's gradient cycling (0 to 3) | series done |
+| `--ignore_trigger_times` | (0018,1060) and (0020,9153) are not used | series done |
+| `--progress` | progress lines for 3D Slicer (y/n/2, default n) | open: part 7 |
+| `--terse` | names without the endings that keep them apart | series done |
+| `--version` | the version, exit status 3 | open: part 7 |
+| `--xml` | a description for 3D Slicer | open: part 7 |
+
+**File-name codes (`-f`)**
+
+| | What it does | The port |
+|---|---|---|
+| `%a` | coil | series done |
+| `%b` | the file's own name | series done |
+| `%c` | comment | series done |
+| `%d` | series description | series done |
+| `%e` | echo number | series done |
+| `%f` | the input folder's name | series done |
+| `%g` | accession number | series done |
+| `%h` | undocumented: a guessed BIDS name with its folders | series done |
+| `%i` | patient ID | series done |
+| `%j` | series UID | series done |
+| `%k` | study UID | series done |
+| `%l` | undocumented: the procedure step's description | series done |
+| `%m` | maker (two letters) | series done |
+| `%n` | patient name | series done |
+| `%o` | the image's UID | series done |
+| `%p` | protocol | series done |
+| `%q` | sequence number | series done |
+| `%r` | instance number | series done |
+| `%s` | series number | series done |
+| `%t` | date and time | series done |
+| `%u` | acquisition number | series done |
+| `%v` | undocumented: folders named by the study (ReproIn's way), a guessed BIDS name, the maker's name | series done |
+| `%w` | undocumented: the patient's weight | series done |
+| `%x` | study ID | series done |
+| `%y` | undocumented: the raw data run's number | series done |
+| `%z` | sequence name | series done |
+
+**The settings file (`~/.dcm2nii.ini`; on Windows the registry)**
+
+| | What it does | The port |
+|---|---|---|
+| `isGZ` | `-z` | open: part 6 |
+| `isMaximize16BitRange` | `-l` | open: part 6 |
+| `isBIDS` | `-b` | open: part 6 |
+| `filename` | `-f` | open: part 6 |
+
+**Environment variables**
+
+| | What it does | The port |
+|---|---|---|
+| `HOME` | where the settings file lies | open: part 6 |
+| `PATH` | where pigz is looked for | open: part 6 |
+| `MGH_DCMUNPACK_IMAGELIST` | FreeSurfer's build only: where the list of a series' files goes | open: part 4 |
+| `DCM2NIIXFSWRAPPER_DEBUG` | FreeSurfer's build only: what it finds of a diffusion series | open: part 4 |
+
+**Build options (what the program is compiled with)**
+
+| | What it does | The port |
+|---|---|---|
+| `USE_JNIFTI` | JNIfTI and BJNIfTI (on) | open: part 6 |
+| `BUILD_DCM2NIIXFSLIB` | the library FreeSurfer uses | series done |
+| `USE_JPEGLS` | JPEG-LS voxels, with CharLS (off, as in FreeSurfer 8.2.0) | open: part 9 |
+| `USE_OPENJPEG` | JPEG 2000 voxels, with OpenJPEG (off, as in FreeSurfer 8.2.0) | open: part 9 |
+| `USE_JASPER` | JPEG 2000 voxels, with JasPer (off) | not needed: another library for the files OpenJPEG's option reads; no function is missing without it |
+| `USE_TURBOJPEG` | lossy JPEG voxels with libjpeg-turbo instead of the program's own decoder (off) | not needed: another library for the files the program's own decoder reads, which is ported; no function is missing without it |
+| `BATCH_VERSION` | a second program, `dcm2niibatch`, that takes its jobs from a YAML file (off) | another program: later, on its own |
+| `USE_STATIC_RUNTIME` | how the program is linked | not needed: larmorx is one file |
+
+<!-- options: end -->
+
+## What the newest release changes
+
+v1.0.20261029 (its archive's SHA-256: `be5d1a54604672110ec090fdb3a47904f8e742bbf0dbe193ccff85d33af3c5b7`), five releases later. A list only: a later part brings it, once this version is whole.
+
+- Its terms are now the two-clause BSD licence (2014 to 2025).
+- The header reader differs in 1,881 lines, series and output in 6,303, the command line in 200.
+- New: ReproIn names (`reproin.cpp`), multi-fragment compressed images put together (`dicom_fragments.cpp`), a faster lossless JPEG decoder, the CMRR sequences' measurement UUID.
+- Four of the defects below were corrected there in the same way: DCM-04, DCM-05, DCM-11 and DCM-16. DCM-01, 02, 03, 06, 07, 08, 09, 10, 15, 23 and 24 are still there. Of the series' ones DCM-49 and a part of DCM-48 were corrected; the authors' validation set tells of corrections of DCM-47, 55 and 56 since. Of the sidecar's (DCM-63 to 80) seven were corrected, in whole or in part ([`dcm2niix-sidecar.md`](findings/dcm2niix-sidecar.md)); new keys there: `PulseSequenceType`, `NumberShots`, factors of 1, the lists of a multi-delay labelling (`tgse_pcasl_loft`), and `-ba o`, which keeps the date and time.

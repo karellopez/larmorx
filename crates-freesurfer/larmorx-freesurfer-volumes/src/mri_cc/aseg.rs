@@ -26,7 +26,7 @@
 //!   where FreeSurfer's would erase voxels; `reproduce` FreeSurfer's.
 
 use larmorx_core::defects::{FS_1201, FS_1202};
-use larmorx_core::math::{self, Libm};
+use larmorx_core::math::{self};
 use larmorx_freesurfer_core::affine::float_to_int;
 use larmorx_freesurfer_core::cstd::{double_to_int_x86, fmt_f};
 use larmorx_freesurfer_core::diag::{DIAG_VERBOSE, DIAG_WRITE};
@@ -248,13 +248,10 @@ fn vlen(v: [f64; 3]) -> f64 {
     ))
 }
 
-/// `SCALAR_MUL(dst, s, v)`.
-fn scale(s: f64, v: [f64; 3]) -> [f64; 3] {
-    [
-        sse::mul64(s, v[0]),
-        sse::mul64(s, v[1]),
-        sse::mul64(s, v[2]),
-    ]
+/// `SCALAR_MUL(dst, 1 / len, v)`: the macro (`tritri.h`) puts no parentheses around its factor, so
+/// `v * 1 / len` is a division of each coordinate, rounded once.
+fn over(v: [f64; 3], len: f64) -> [f64; 3] {
+    v.map(|x| sse::div64(x, len))
 }
 
 /// `ISINT(x)`: `((float)(x) == (float)(int)(x))` (`macros.h`).
@@ -293,10 +290,10 @@ fn cutting_plane_debug(
     let e2 = [n[1], n[0], n[0]];
     let e1 = cross(n, e2);
     let len = vlen(e1);
-    let e1 = scale(sse::div64(1.0, len), e1);
+    let e1 = over(e1, len);
     let e2 = cross(n, e1);
     let len = vlen(e2);
-    let e2 = scale(sse::div64(1.0, len), e2);
+    let e2 = over(e2, len);
     let width = aseg.vg.depth;
     let height = aseg.vg.height;
     let mut correct = 0i32;
@@ -612,7 +609,7 @@ pub fn find_cc_with_aseg(
     let mut max_correct = correct;
     let mut x0_best = x0;
     let (y0_best, z0_best) = (y0, z0);
-    let libm = Libm::quiet(g.notices.mode());
+    let libm = g.libm_quiet();
     let mut zrot_best = -nan_of(math::asin(dy), dy);
     let c = nan_of(libm.cos(zrot_best), zrot_best);
     let a = sse::div64(dz, c);

@@ -33,7 +33,6 @@ use larmorx_core::defects::{
     FS_1374, FS_1375, FS_1380, FS_1381, FS_1382, FS_1383, FS_1384, FS_1386, FS_1387, FS_1441,
     FS_1444, FS_1488,
 };
-use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::cstd::{atof, atoi};
 use larmorx_freesurfer_core::cstdout;
 use larmorx_freesurfer_core::diag::{DIAG_SHOW, DIAG_WRITE, diag_init};
@@ -408,7 +407,7 @@ pub struct Run<'a, 'b> {
 /// `mri_em_register`'s entry point: its original arguments (without the program's name), the
 /// settings, the two streams; the exit status. The notices of the run follow on standard error.
 pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    let mut g = Globals::new(settings.mode);
+    let mut g = Globals::of(settings);
     g.stderr.read_write = system::stderr_read_write();
     let status = run_with(
         &mut g,
@@ -1570,7 +1569,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     let fa_v: Vec<f64> = trs[..nf].iter().map(|t| t.1).collect();
     let te_v: Vec<f64> = trs[..nf].iter().map(|t| f64::from(t.2)).collect();
     if o.map_to_flash || gca.gtype == GCA_PARAM {
-        let flm = Libm::quiet(g.mode());
+        let flm = g.libm_quiet();
         let _ = writeln!(
             r.out,
             "mapping GCA into {}-dimensional FLASH space...",
@@ -1632,7 +1631,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
             }
         }
         if !o.nomap && need_map {
-            let flm = Libm::quiet(g.mode());
+            let flm = g.libm_quiet();
             let _ = writeln!(r.out, "GCAcreateFLASHGCAfromFlashGCA...");
             gca = gca_create_flash_gca_from_flash_gca(
                 g,
@@ -1708,7 +1707,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     }
     if let Some(fname) = o.tissue_parms_fname.clone() {
         // use the FLASH forward model
-        let flm = Libm::quiet(g.mode());
+        let flm = g.libm_quiet();
         gca_renormalize_to_flash(
             g,
             r.out,
@@ -1832,7 +1831,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         mri_write(g, r, &mut mri_gca, &fname)?;
     }
     // the searches
-    let libm = Libm::quiet(g.mode());
+    let libm = g.libm_quiet();
     let p2t = prior_to_template_matrix(g, r.out, r.err, &gca)?;
     let lp = LogProbability {
         p2t,

@@ -9,6 +9,6 @@ Status: complete (queue item 3.5-35, a tcsh script). Written by the replica's au
 3. A line that holds `#` anywhere counts for nothing. Of the others, those whose first word (blanks: spaces, tabs) is the key: as numbers when both are numbers (`01` is `1.0`), else as text. The words after the key are kept, line after line, file after file.
 4. Prints the words on one line, one blank between them (an empty line when there are none), status 0.
 
-FreeSurfer's shell expands what it keeps: braces, a leading `~`, `=N` (FS-1277; an unknown user or an open brace ends the script with the shell's message, status 1), and backslash sequences in the printed line (FS-1278). larmorx gives the words as written.
+FreeSurfer's shell expands what it keeps: braces, a leading `~`, `=N` (FS-1277; an unknown user or an open brace ends the script with the shell's message, status 1), and backslash sequences in the printed line (FS-1278). An only option `-n` is taken for the printing command's own: nothing is printed, not even a new line, so a script that takes the options from it runs its program without them (FS-1835; `-n` with other options is printed). larmorx gives the words as written.
 
-Validation plan: the golden cases (three files: comments, a line that starts with blanks, a key twice, options with quotes, patterns, braces, a last line without a new line); inside `label-cortex`'s and `rca-surfreg`'s recorded steps.
+Validation plan: the golden cases (three files: comments, a line that starts with blanks, a key twice, options with quotes, patterns, braces, a last line without a new line); inside `label-cortex`'s and `rca-surfreg`'s recorded steps; an only `-n` and a backslash sequence, alone and in the command line `rca-surfreg -dontrun -expert <file>` prints (Linux).

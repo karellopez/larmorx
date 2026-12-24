@@ -28,7 +28,10 @@
 pub mod adaptive_denoising;
 pub mod blobs;
 pub mod bspline;
+pub mod canny;
 pub mod components;
+pub mod convolution;
+pub mod diffusion;
 pub mod discrete_gaussian;
 pub mod distance;
 mod error;

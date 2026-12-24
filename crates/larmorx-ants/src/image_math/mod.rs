@@ -9,6 +9,7 @@ pub mod arithmetic;
 pub mod components;
 pub mod confounds;
 pub mod fields;
+pub mod filters;
 pub mod fronts;
 pub mod gaussian;
 pub mod grids;

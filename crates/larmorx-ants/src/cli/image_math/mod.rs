@@ -53,6 +53,7 @@ mod arithmetic;
 mod components;
 mod confounds;
 mod fields;
+mod filters;
 mod fronts;
 mod gaussian;
 mod grids;
@@ -102,6 +103,7 @@ pub const GROUPS: &[&[Operation]] = &[
     fronts::OPERATIONS,
     fields::OPERATIONS,
     tensors::OPERATIONS,
+    filters::OPERATIONS,
 ];
 
 /// Every operation name in ANTs v2.6.5's dispatch tables, with the dimensions each table

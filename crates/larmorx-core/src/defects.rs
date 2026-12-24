@@ -1251,6 +1251,10 @@ defects! {
         "KinematicTensor differentiates along the image's axes instead of the physical ones, halves the gradient at the image's border, takes the gradient's transpose for the gradient (Lagrangian and Eulerian strain, left Cauchy-Green), and computes the right stretch for the left";
     ANTS_226 = "ANTS-226", "ImageMath", true,
         "ITKTensorToFSL never sets the fourth coordinate of the output's origin (the header's time offset): memory";
+    ANTS_227 = "ANTS-227", "ImageMath", true,
+        "Canny takes its sigma for a variance: a sigma of 2 smooths with one of 1.4";
+    ANTS_228 = "ANTS-228", "ImageMath", true,
+        "PoissonDiffusion compares the change of the mean with its threshold without its absolute value: it stops at the first iteration that lowers the mean";
     ITK_118 = "ITK-118", "ImageMath", true,
         "ITK's projection filters move the origin along the projected axis by half a voxel times the axis' number minus one (billions of mm for the first axis, an unsigned integer that wraps) instead of to the middle of the projected range";
     ITK_119 = "ITK-119", "ImageMath", true,
@@ -1341,6 +1345,8 @@ defects! {
         "ITK's fast marching without handles (topology 2) gives no component to the voxels its fronts reach, nor to the ones they start from: separate parts of a region are taken for one and never merge";
     ITK_162 = "ITK-162", "ITK", true,
         "ITK's fast marching extension never writes the values of the voxels behind the front, nor of those it does not reach: the inside of the label holds memory (FastMarchingExtension)";
+    ITK_163 = "ITK-163", "ITK", true,
+        "ITK's Laplacian sharpening divides 0 by 0 where the Laplacian is the same in every voxel: a constant image becomes NaN (ImageMath Sharpen)";
     FS_01 = "FS-01", "FreeSurfer", true,
         "the error messages most of FreeSurfer's library prints (its C-style errors: ErrorPrintf, ErrorExit, ErrorReturn) end with a NUL byte before their newline, on standard error and in the error log, so recon-all.log and other logs that capture them read as binary files to grep and text tools";
     FS_02 = "FS-02", "FreeSurfer", true,

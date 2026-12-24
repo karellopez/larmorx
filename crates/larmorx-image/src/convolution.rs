@@ -14,6 +14,7 @@ use larmorx_core::parallel;
 use rayon::prelude::*;
 
 use crate::FilterError;
+use crate::itk_math::almost_equal_f64;
 use crate::statistics::{compensated_sum, minimum_maximum};
 use crate::volume::{VolumeRef, strides};
 
@@ -117,7 +118,7 @@ fn add_shifted(sum: &mut [f64], line: &[f32], dx: isize, w: f64) {
 
 /// `ConvolutionImageFilter<float>`: `input` convolved with the image `kernel` (of `kernel_size`),
 /// whose voxels are divided by their sum when `normalize`. The kernel's centre along an axis of
-/// `n` voxels is voxel `(n − 1) / 2` (an even axis is made odd with zeros).
+/// `n` voxels is voxel `n / 2` (an even axis is made odd with zeros).
 pub fn convolve(
     input: VolumeRef<'_, f32>,
     kernel: &[f32],
@@ -134,9 +135,21 @@ pub fn convolve(
         });
     }
     let divisor = compensated_sum(kernel.iter().map(|&v| f64::from(v)));
+    if normalize && divisor == 0.0 {
+        return Err(FilterError::invalid(
+            "The constant value used as denominator should not be set to zero",
+        ));
+    }
     let value = |v: f32| {
         let v = f64::from(v);
-        if normalize { v / divisor } else { v }
+        if !normalize {
+            v
+        } else if almost_equal_f64(divisor, 0.0) {
+            // `Functor::Div`.
+            f64::MAX
+        } else {
+            v / divisor
+        }
     };
     // Flipped along every axis, then a plane of zeros before the first of each even axis.
     let radius: Vec<usize> = kernel_size.iter().map(|n| n / 2).collect();
@@ -236,9 +249,9 @@ mod tests {
         // The convolution with an impulse one voxel before the centre moves everything back.
         let out = convolve(v, &[1.0, 0.0, 0.0], &[3, 1], false, 1).unwrap();
         assert_eq!(&out[..6], [1.0, 2.0, 3.0, 4.0, 5.0, 5.0]);
-        // The centre of an even kernel is the voxel before its middle.
+        // The centre of an even kernel is the voxel after its middle.
         let out = convolve(v, &[1.0, 3.0], &[2, 1], true, 2).unwrap();
-        assert_eq!(&out[..3], [0.0, 0.25, 1.25]);
+        assert_eq!(&out[..3], [0.25, 1.25, 2.25]);
         let out = convolve(v, &[0.5; 15], &[5, 3], true, 2).unwrap();
         assert!((out[8] - 8.0).abs() < 1e-6);
     }

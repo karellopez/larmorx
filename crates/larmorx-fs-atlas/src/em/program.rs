@@ -5,7 +5,7 @@
 use std::io::Write;
 use std::time::Instant;
 
-use larmorx_core::defects::{FS_1380, FS_1383, FS_1387, FS_1394, FS_1488, UpstreamDefects};
+use larmorx_core::defects::{FS_335, FS_1380, FS_1383, FS_1387, FS_1394, FS_1488, UpstreamDefects};
 use larmorx_fs_core::maths::matrix::{MATRIX_REAL, Matrix};
 use larmorx_fs_core::mri::lta::{Lta, lta_type};
 use larmorx_fs_core::mri::types;
@@ -175,7 +175,7 @@ fn show(p: &mut Process, l: &Rows) {
     p.matrix_print(Some(false), Some(&m), 5);
 }
 
-fn matrix(l: &Rows) -> Matrix {
+pub(super) fn matrix(l: &Rows) -> Matrix {
     let mut m = Matrix::zeros(4, 4, MATRIX_REAL);
     for (r, row) in l.iter().enumerate() {
         for (c, &v) in row.iter().enumerate() {
@@ -386,6 +386,16 @@ fn register(
     }
     for pass in 0..s.scales.max(0) {
         line(p, &bounds);
+        if (spacing as f32) < atlas.prior_spacing {
+            p.note(
+                &FS_335,
+                "samples nearer to one another than the atlas's points (FreeSurfer crashes)",
+            );
+            if p.mode().reproduce() {
+                p.flush();
+                return Err(End::Status(139));
+            }
+        }
         let how = Thinning {
             spacing: f64::from(spacing),
             prior: s.prior,
@@ -1016,7 +1026,7 @@ fn search_pass(
     let least = if spacing >= 8 { 0.025 } else { 0.1 };
     let scale_steps = s.scale_steps.unwrap_or(if spacing >= 16 { 5 } else { 3 });
     let (mut k, mut reach) = (1.0f64, s.max_scale);
-    let (mut divisions, mut good, mut done) = (0, false, false);
+    let (mut divisions, mut good, mut done) = (0, true, false);
     // the scans that found nothing better: the same scan around the same transform needs no second look
     let mut without: Vec<(Rows, Ranges)> = Vec::new();
     // (with a starting transform the first call's gain is over the criterion before the intensities were
@@ -1103,7 +1113,11 @@ fn search_pass(
         }
         took(p, "iteration", since);
         p.flush();
-        if divisions >= 3 && done {
+        // (`-scales`' number is also how many divisions end the search when nothing was found between the
+        // last two: observed; with 1 or with 3 and more the least scale ends it first)
+        if divisions == s.scales && done {
+            // (the log's steps count one more than after the least scale)
+            *step += 1;
             break;
         }
     }
@@ -1201,8 +1215,6 @@ fn align(
     line(p, "Transform matrix");
     show(p, l);
     line(p, format!("nsamples {}", set.len()));
-    line(p, "Quasinewton: input matrix");
-    show(p, l);
     let g = &input.geom;
     let extent = [g.width, g.height, g.depth].map(|v| v as usize);
     let sizes = [g.xsize, g.ysize, g.zsize];
@@ -1249,15 +1261,6 @@ fn align(
             b"TransformInvert: xform noninvertible",
         ));
     };
-    line(
-        p,
-        format!(
-            "outof QuasiNewtonEMA: {:03}: -log(p) = {}  tol {}",
-            step + done.steps + 1,
-            f("%6.1f", f64::from(done.value)),
-            f("%f", tolerance)
-        ),
-    );
     for t in &done.log {
         text.push_str(t);
         text.push('\n');

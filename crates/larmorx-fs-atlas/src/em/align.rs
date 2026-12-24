@@ -580,16 +580,57 @@ struct Minimiser<'a> {
 }
 
 impl Minimiser<'_> {
+    /// The alignment with its lines. A rigid one ends each time with the transform's axes made
+    /// orthonormal and begins again as long as that made the value larger (FreeSurfer's test of a gain
+    /// has the sign of a log probability: observed, up to five times).
     fn run(&self, p: &mut Process, l: &Rows, first: i32) -> Result<Option<Aligned>, Stop> {
-        let mut at = parameters(l);
-        // (the gradient takes the inverse of the last transform whose value was asked for, which after a
-        // failed line search is not the one it starts again from: observed)
-        let last = Cell::new(single::IDENTITY);
-        let cost = |x: &[f32]| -> Option<f32> {
-            let m = single::inverse(&transform(x))?;
-            last.set(m);
-            Some((self.cost)(&m))
+        let mut all = Aligned {
+            transform: *l,
+            value: single::inverse(l).map_or(f32::INFINITY, |m| (self.cost)(&m)),
+            steps: 0,
+            log: Vec::new(),
         };
+        for again in 1.. {
+            p.put_out(b"Quasinewton: input matrix\n");
+            p.matrix_print(
+                Some(false),
+                Some(&super::program::matrix(&all.transform)),
+                5,
+            );
+            let Some(mut one) = self.rounds(p, &all.transform, first + all.steps)? else {
+                return Ok(None);
+            };
+            if self.rigid {
+                one.transform = orthonormal(&one.transform);
+                one.value =
+                    single::inverse(&one.transform).map_or(f32::INFINITY, |m| (self.cost)(&m));
+            }
+            let old = all.value;
+            all.transform = one.transform;
+            all.value = one.value;
+            all.steps += one.steps;
+            all.log.append(&mut one.log);
+            p.put_out(
+                format!(
+                    "outof QuasiNewtonEMA: {:03}: -log(p) = {}  tol {}\n",
+                    first + all.steps + again,
+                    f("%6.1f", f64::from(all.value)),
+                    f("%f", self.tolerance)
+                )
+                .as_bytes(),
+            );
+            let worse = (all.value - old) / old > self.tolerance as f32;
+            if !(self.rigid && worse) {
+                break;
+            }
+        }
+        Ok(Some(all))
+    }
+
+    /// One alignment: rounds of the minimiser as long as each gains.
+    fn rounds(&self, p: &mut Process, l: &Rows, first: i32) -> Result<Option<Aligned>, Stop> {
+        let mut at = parameters(l);
+        let cost = |x: &[f32]| single::inverse(&transform(x)).map(|m| (self.cost)(&m));
         let mut value = cost(&at).unwrap_or(f32::INFINITY);
         let mut log = Vec::new();
         let mut steps = 0;
@@ -641,7 +682,10 @@ impl Minimiser<'_> {
                         })
                     },
                     &mut |x: &[f32], g: &mut [f32]| {
-                        (self.gradient)((&transform(x), &last.get()), g)
+                        let l = transform(x);
+                        if let Some(m) = single::inverse(&l) {
+                            (self.gradient)((&l, &m), g);
+                        }
                     },
                     Some(&mut step),
                     None,
@@ -663,12 +707,6 @@ impl Minimiser<'_> {
             if !gained {
                 break;
             }
-            if self.rigid {
-                at = parameters(&orthonormal(&transform(&at)));
-            }
-        }
-        if self.rigid {
-            at = parameters(&orthonormal(&transform(&at)));
         }
         Ok(Some(Aligned {
             transform: transform(&at),

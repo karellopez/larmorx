@@ -205,9 +205,10 @@ pub fn scale(
             p.histo_clear_bins(&mut h, Output::First, 0, 50)?;
             p.histo_clear_bins(&mut h, Output::First, 241, 255)?;
         }
-        // (another input than the T1-like one: its highest peak)
+        // (another input than the T1-like one: its highest peak; of several, once smoothed, the T1-like
+        // one's too: observed)
         let find = |p: &mut Process, h: &Histogram, size: i32| {
-            if r == like {
+            if r == like && (n == 1 || size == 14) {
                 p.histo_find_last_peak(h, size, 0.15)
             } else {
                 p.histo_find_highest_peak_in_region(h, 1, h.nbins)

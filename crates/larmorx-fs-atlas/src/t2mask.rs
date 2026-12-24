@@ -3,7 +3,7 @@
 //! voxels that a T2 image shows to be outside the brain set to 0. The volumes are kept as bytes, 0 or
 //! 1, whatever the T2's type; a change of a neighbourhood is three passes over rows.
 
-use larmorx_core::defects::FS_615;
+use larmorx_core::defects::{FS_334, FS_615};
 use larmorx_fs_core::mri::types;
 use larmorx_fs_core::mri::volume::Mri;
 use larmorx_fs_core::process::codes;
@@ -88,6 +88,16 @@ impl Bits {
     }
 }
 
+/// The bytes of a voxel that holds 1.
+fn one_as(kind: i32) -> &'static [u8] {
+    match kind {
+        types::SHORT | types::USHRT => &[1, 0],
+        types::INT => &[1, 0, 0, 0],
+        types::FLOAT => &[0, 0, 0x80, 0x3f],
+        _ => &[1],
+    }
+}
+
 /// Each row of a slice picked with the rows before and after it.
 fn along(slice: &mut [u8], w: usize, h: usize, pick: &impl Fn(u8, u8) -> u8) {
     let mut before = slice[..w].to_vec();
@@ -157,6 +167,21 @@ pub fn mask(
     let bright = Bits::of(t2, |v| v >= thresh as f32);
     let [w, h, d] = kept.dims;
     let plane = w * h;
+    // whether the neighbour at voxel `x` of the row that begins at `row` is erased
+    let bytes = if t2.kind == types::UCHAR {
+        None
+    } else {
+        p.note(
+            &FS_334,
+            "the neighbours of a T2 mask made from a volume that is not of bytes",
+        );
+        p.mode().reproduce().then(|| one_as(t2.kind))
+    };
+    let erased = |old: &[u8], row: usize, x: usize| match bytes {
+        None => old[row + x] == 0,
+        // (byte `x` of the row, whatever its voxels' size)
+        Some(one) => old[row + x / one.len()] == 0 || one[x % one.len()] == 0,
+    };
     let mut removed = 0usize;
     for _ in 0..PASSES {
         let old = kept.v.clone();
@@ -175,12 +200,13 @@ pub fn mask(
                         {
                             continue;
                         }
-                        let beside = (x > 0 && old[o - 1] == 0)
-                            || (x + 1 < w && old[o + 1] == 0)
-                            || (y > 0 && old[o - w] == 0)
-                            || (y + 1 < h && old[o + w] == 0)
-                            || (z > 0 && old[o - plane] == 0)
-                            || (z + 1 < d && old[o + plane] == 0);
+                        let row = o - x;
+                        let beside = (x > 0 && erased(&old, row, x - 1))
+                            || (x + 1 < w && erased(&old, row, x + 1))
+                            || (y > 0 && erased(&old, row - w, x))
+                            || (y + 1 < h && erased(&old, row + w, x))
+                            || (z > 0 && erased(&old, row - plane, x))
+                            || (z + 1 < d && erased(&old, row + plane, x));
                         if beside {
                             out[y * w + x] = 0;
                             n += 1;

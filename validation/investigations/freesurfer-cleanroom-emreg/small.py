@@ -256,6 +256,8 @@ def extra(name: str) -> bytes:
         return volume_bytes(
             head(5, *pose, 1.0, {k: 130 - m for k, (m, _) in CLASSES.items()} | {0: 6.0})
         )
+    if name == "z.mgh":  # a head where the atlas has it
+        return volume_bytes(head(11, (0.0, 0.0, 0.0), 0.0, 1.0))
     k = moved(*pose)
     rng = np.random.default_rng(3)
     if name == "seg.mgh":
@@ -292,7 +294,7 @@ def extra(name: str) -> bytes:
     return text.encode()
 
 
-EXTRAS = (*[a for a in ATLASES if a != "a.gca"], "e1.mgh", "e2.mgh", "h2.mgh", "seg.mgh", "segi.mgh", "t1.mgh",
+EXTRAS = (*[a for a in ATLASES if a != "a.gca"], "e1.mgh", "e2.mgh", "h2.mgh", "z.mgh", "seg.mgh", "segi.mgh", "t1.mgh",
           "t2.mgh", "t2f.mgh", "r.txt", "rbad.txt", "fp.txt", "fpbad.txt", "cp.dat", "i.lta")  # fmt: skip
 
 
@@ -345,6 +347,9 @@ CASES = {
     "spacing-16-default": "-steps 2 -spacing 16 h.mgh",
     "spacing-4": "-steps 3 -spacing 4 h.mgh",
     "spacing-2": "-steps 2 -spacing 2 h.mgh",
+    "spacing-1": "-steps 2 -spacing 1 h.mgh",
+    "spacing-3": "-steps 2 -spacing 3 h.mgh",
+    "spacing-5": "-steps 2 -spacing 5 -scales 2 g.mgh",
     "rigid": "-steps 3 -rigid h.mgh",
     "novar": "-steps 3 -novar h.mgh",
     "clamp": "-steps 3 -clamp 3 h.mgh",
@@ -396,6 +401,10 @@ CASES = {
     "robust-skull": "-steps 2 -nscales 2 -robust -skull -spacing 4 h.mgh",
     "rigid-g": "-steps 3 -rigid g.mgh",
     "rigid-g-skull": "-steps 3 -rigid -skull g.mgh",
+    "rigid-scales": "-steps 2 -scales 2 -rigid -skull g.mgh",
+    "rigid-scales-1": "-steps 2 -rigid -skull g.mgh",
+    "rigid-scales-3": "-steps 2 -scales 3 -rigid -skull g.mgh",
+    "rigid-scales-4": "-steps 2 -scales 4 -rigid -skull g.mgh",
     "robust-g-3": "-steps 3 -robust g.mgh",
     "robust-rigid-h": "-steps 3 -robust -rigid h.mgh",
     "robust-rigid": "-steps 3 -rigid -robust g.mgh",
@@ -477,6 +486,10 @@ CASES = {
     # ex vivo
     "exvivo": "-steps 2 -exvivo h.mgh",
     "exvivo-alone": "-exvivo -scales 0 -t i.lta h.mgh @n.gca",
+    "exvivo-aligned": "-steps 2 -nscales 1 -max_angle 2 -trans 1 -exvivo -t i.lta z.mgh @n.gca",
+    "exvivo-aligned-t": "-steps 2 -max_scale 0.02 -max_angle 3 -trans 2 -exvivo -t i.lta -skull z.mgh",
+    "exvivo-insert": "-exvivo -scales 0 -t i.lta -insert 77 140 30 30 30 2 h.mgh @n.gca",
+    "exvivo-two": "-exvivo -scales 0 -t i.lta h.mgh h2.mgh @v.gca",
     "exvivo-beside": "-steps 2 -exvivo h.mgh @n.gca",
     "exvivo-t": "-steps 2 -exvivo -t t.lta g.mgh",
     # the snapshots
@@ -579,6 +592,10 @@ def case(name: str, root: Path, candidate: str, threads: int, show: int) -> tupl
             )
         got[who] = read(d, p, given, argv[-1])
     a, b = got["fs"], got["candidate"]
+    if a["status"] == "139":
+        # a crash loses what the C library had not written yet: what there is must begin the candidate's
+        told = a["output"][: a["output"].rfind("\n") + 1]
+        b["output"] = a["output"] if b["output"].startswith(told) else b["output"]
     off = [k for k in sorted(a.keys() | b.keys()) if a.get(k) != b.get(k)]
     text = [
         f"{name}: status {a['status']}, {'same' if not off else 'DIFFERENT: ' + ', '.join(off)}"

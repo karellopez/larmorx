@@ -79,6 +79,17 @@ impl Gaussians {
         }
     }
 
+    /// [`Gaussians::distance`] with the products summed in single precision, as the posteriors take it.
+    pub fn distance_single(&self, i: usize, v: impl Fn(usize) -> f32) -> f32 {
+        let n = self.n;
+        if n == 1 {
+            return self.distance(i, v);
+        }
+        let d = |k: usize| self.mean[i * n + k] - v(k);
+        let row = |r: usize| (0..n).fold(0f32, |s, c| s + self.spread[(i * n + r) * n + c] * d(c));
+        (0..n).fold(0f32, |s, r| s + d(r) * row(r))
+    }
+
     /// The squared distance of the values `v` from sample `i`'s class.
     #[inline(always)]
     pub fn distance(&self, i: usize, v: impl Fn(usize) -> f32) -> f32 {

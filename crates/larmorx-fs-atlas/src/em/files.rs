@@ -90,7 +90,7 @@ impl<'a> Placed<'a> {
             if o == OUTSIDE {
                 continue;
             }
-            let far = f64::from(gauss.distance(i, |k| frames[k][o as usize]));
+            let far = f64::from(gauss.distance_single(i, |k| frames[k][o as usize]));
             let density = exp(-far) / f64::from(gauss.det[i]).sqrt();
             let p = [0, 1, 2].map(|a| usize::from(self.samples.point[a][i]));
             let point = atlas.prior_index(p[0], p[1], p[2]);
@@ -499,7 +499,8 @@ fn field(
                     let at = [x, y, z];
                     let at = [0, 1, 2].map(|a| at[a].min(wide[a].max(1) - 1));
                     let b = field[(at[2] * wide[1] + at[1]) * wide[0] + at[0]] / 1000.0;
-                    let v = frame[(z * extent[1] + y) * extent[0] + x] * b;
+                    // (the product in double precision decides the halves: observed)
+                    let v = f64::from(frame[(z * extent[1] + y) * extent[0] + x]) * f64::from(b);
                     match input.kind {
                         types::UCHAR => bytes.push(v.round().clamp(0.0, 255.0) as u8),
                         types::SHORT => {
@@ -508,7 +509,7 @@ fn field(
                         types::USHRT => {
                             bytes.extend_from_slice(&(v.round() as i32 as u16).to_le_bytes());
                         }
-                        _ => bytes.extend_from_slice(&v.to_le_bytes()),
+                        _ => bytes.extend_from_slice(&(v as f32).to_le_bytes()),
                     }
                 }
             }

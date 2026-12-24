@@ -242,6 +242,8 @@ of this spec gives their methods, ends with `mri_ca_register: <option> is not su
 1) after the parsing's messages. Diagnostic options (`-FROM_ATLAS`, `-write_grad`, `-W`, `-ISIZE`, `-DEBUG_NODE`,
 `-DEBUG_VOXEL`, `-SNAPSHOTS`) may print their parsing message and otherwise be ignored (FREE): they write only
 diagnostic files.
+**Methods stated elsewhere since** (the same functions; their place among this program's steps is not stated yet): `-GSMOOTH` (`specs/mri_ca_label.md` §5.20), `-RENORM_MAP` and `-cross-sequence(-new)` (§5.17 there), `-histo-norm` (§5.19), `-align` with an affine (§4.9a here),
+`-FLASH`, `-FLASH_PARMS`, `-EXAMPLE`, `-RENORM` (`specs/mri_em_register.md` §2, §2a), `-INSERT` (its §3), `-T2MASK`/`-AMASK` (`specs/freesurfer-filter.md` §37).
 
 ### 2.5 `-invert-and-save <morph> <inverse>` (v8's use)
 
@@ -1438,7 +1440,7 @@ equal, matrices to five decimals and voxel counts included (**observed**: §9a.1
 2. Every voxel whose `N` is a label already *computed* in this pass: `S` times that label's scale (in double, plus the offset 0, stored as step 1 stores).
 3. For 17 and 53: `S` 0 where `N` is 4, 43, 5 or 44. For 2 and 41: `T = B(0, none, l, 2)` on an empty volume; the rim `Q = S - T` (bytes, wrapping: -1 is 255); `T` eroded six times (the 3 x 3 x 3 minimum); `S = T + Q`, cut at 255.
 4. `aligning <Name>`; `M` the voxel-to-voxel matrix of a volume to itself (`specs/freesurfer-volume.md`'s `MRIgetVoxelToVoxelXform`: the identity but for the last bits of the two geometry matrices' product, which stay in it). For every label but 3 and 42, `M` refined by **the search** below (3 and 42: `mri_ca_label` leaves `M` as it is; the
-   registration program takes the matrix kept for the same side's white matter when that label was computed). With `mri_ca_label -bigventricles`, 4 and 43 first take a start of their own: §5.8 there (not stated yet).
+   registration program takes the matrix kept for the same side's white matter when that label was computed). With `mri_ca_label -bigventricles`, 4 and 43 first take a start of their own: `specs/mri_ca_label.md` §5.18.
 5. `d` = the determinant of `M`; for 4 and 43 a `d` strictly between 4 and 8 counts as 1. `det = %2.3f, M=` and the matrix (`specs/freesurfer-maths.md` §8.6). `d < 0.25` or `d > 4`: `invalid transform detected (det=%2.4f) ` (a blank at the end) and `M` as at the start of step 4.
 6. For 2 and 41: `S = B(S, none, l, 0)`, eroded twice. For the others: 17 and 53 get 128 back where step 3 put 0; then `S` eroded `c + 1` times.
 7. `S` moved by `M` (`MRIlinearTransform`: each voxel samples `S` trilinearly at `M⁻¹ v`); the voxels at or above 1 are the structure's: step 3.2 goes on with them (values of 0 and border voxels left out).

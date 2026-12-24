@@ -1,4 +1,4 @@
-# `specs/freesurfer-mris-place-surface.md` §8, checked by a model
+# `specs/freesurfer-mris-place-surface.md` §8 to §13, checked by a model
 
 **Closed to the clean-room implementer of `mris_place_surface`** (and of any other program of the surface family): written by the spec's writer, who read FreeSurfer's source (`docs/porting-guide.md` §1). The implementer uses the open tool
 `../freesurfer-mris-place-surface-compare/`.
@@ -6,18 +6,25 @@
 - `volumes.py`: the volumes the surface is placed in (options spec §3).
 - `place.py`: makes the folder of one placement from a recorded subject (read only), and compares the model's surface with the recorded one.
 - `place.cpp`: the placement: the still vertices, the targets, the movement, the removal of crossing faces; plain loops, one thread. It stops with a line after `##` where a case the text does not settle comes up (a vertex without a normal, fewer than five neighbours, a fit without an inverse, a step turned out of its cell).
-- `check.py`: all 36 recorded placements: every coordinate, and the lines with numbers.
+- `library.hpp`: what the second contrast and the point set need of FreeSurfer's library, called by name (the filled interior and the distance maps, a label's histogram and its fit, the nearest vertex, the connected groups); their texts are elsewhere and have their own checks.
+- `check.py`: all 36 recorded placements: every coordinate, and the lines with numbers; `--v8`: the 36 of version 8's stream (`--restore-255`, the basal ganglia everywhere and with a fourth region).
+- `more.py`: a T2 (recon-all's own `-T2pial` run, both hemispheres), other limits, a FLAIR made from the T1, the edges' forces, a point set with rings, holes and prunings, `--fit`, and what recon-all adds to its calls when asked (`--blend-surf` and `--max-cbv-dist`, lesions, the first peaks, high myelin and a stop mask): the model beside the official program (through the oracle cache; the inputs in `oracles/inputs/fs-place-surface-more/`).
 
 ```sh
 D=$PWD/validation/investigations/freesurfer-mris-place-surface-spec-check; W=<a scratch folder>
 validation/investigations/freesurfer-volume-probe/build.sh <workspace> $W/place $D/place.cpp
 scripts/orchestration/boxed.sh 4 python -P $D/check.py --model $W/place --work $W/run [--heads ds005454-sub-16] [--hemis lh] [--which white]
+scripts/orchestration/boxed.sh 7 python -P $D/more.py --model $W/place --work $W/more [recorded limits flair edges points fit longitudinal sick peaks peak myelin]
 ```
 
 ## Results (relay 49, 2026-12-24)
 
 - **All 36 recorded placements (six heads, both hemispheres, `white.preaparc`, `white`, `pial.T1`): 4,588,260 vertices, 0 differ in any coordinate; 4,158 lines, 0 differ** (`check.py`).
 - The volumes (`volumes.py` beside `--outvol-only`, one hemisphere, white and pial): 0 voxels. The still vertices beside `--ripflag-out`: the same 6,448.
+
+**Relay 50 (2026-12-24), `more.py` and `check.py --v8`: 0 vertices and 0 lines differ in every case**; the table is the text's own (its §14). The FLAIR was compared with a run of the official program outside the driver; `more.py flair` has not been run to its end yet (37 minutes at one thread on a busy machine), so the oracle cache does not hold it.
+
+What the first versions of §9 to §13 did not have right, each found by a difference: the box of the bounding volume is that of the very positions it is made for (225 targets of 105,651); the springs' resting length is kept in single precision (0.15 mm at one vertex after a whole placement); the weights too (`--fit 0.4`: 5e-4 mm).
 
 What the options spec and the library's text did not say, each found by a difference (all now in §8 or in the texts named):
 

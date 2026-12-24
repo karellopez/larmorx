@@ -13,6 +13,8 @@ import importlib.util
 import sys
 from pathlib import Path
 
+from larmorx_validation.parity import freesurfer_words
+
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0], add_help=False)
@@ -23,6 +25,17 @@ def main() -> int:
     probe = importlib.util.module_from_spec(spec)
     sys.modules["canorm_probe"] = probe
     spec.loader.exec_module(probe)
+    probe.DIAG_ARG = freesurfer_words.WATCHING  # (what no official program is given)
+    drawn = probe.cases
+    # (such cases of the open probe become the call without arguments: the others keep their numbers)
+    probe.cases = lambda *a: [
+        probe.Case([]) if freesurfer_words.watching(c.args) else c for c in drawn(*a)
+    ]
+    every = probe.heads
+    probe.heads = lambda ws: (
+        every(ws)[0],
+        [c for c in every(ws)[1] if not freesurfer_words.watching(c.args)],
+    )
     probe.run = functools.partial(probe.run, tag=own.tag)
     return probe.main(rest)
 

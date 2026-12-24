@@ -55,6 +55,7 @@ import numpy as np
 
 from larmorx_validation import oracle_cache
 from larmorx_validation.oracle_cache.store import workspace
+from larmorx_validation.parity import freesurfer_words
 from larmorx_validation.parity.harness import (
     EXPECTED,
     SKIPPED,
@@ -352,6 +353,7 @@ def run_command(case: Case, checks: CheckList) -> None:
     try:
         shutil.copyfile(tool.subject_mri(SMOKE_HEAD) / "norm.mgz", folder / "norm.mgz")
         argv = dict(tool.cli_cases(folder))[name]
+        freesurfer_words.refuse(argv)
         done = oracle_cache.run(
             [TOOL, *argv], env=tool.official_env(1, folder), cwd=folder, outputs=[folder],
             policy=oracle_cache.Policy(threads=1, family="freesurfer", formats="freesurfer",
@@ -404,6 +406,7 @@ def run_inverse(case: Case, checks: CheckList) -> None:
     argv = ["-invert-and-save", morph, inverse]
     try:
         (folder / morph).write_bytes((small._MADE | small._MORE)[morph])
+        freesurfer_words.refuse(argv)
         done = oracle_cache.run(
             [TOOL, *argv], env=tool.official_env(1, folder), cwd=folder, outputs=[folder],
             policy=oracle_cache.Policy(threads=1, family="freesurfer", formats="freesurfer",
@@ -506,7 +509,9 @@ def cases(tier: str) -> list[Case]:
             (head, *DIRECTIONS, False), False)  # fmt: skip
     folder = work() / "command"
     folder.mkdir(parents=True, exist_ok=True)
-    for name, _ in tool.cli_cases(folder):
+    for name, words in tool.cli_cases(folder):
+        if freesurfer_words.watching(words):
+            continue
         add(name, "command", f"specs/freesurfer-mri-ca-register.md §6.6: {name}", name, True)
     for name, (morph, inverse, what) in INVERSES.items():
         add(name, "inverse", what, (morph, inverse), True)

@@ -124,6 +124,7 @@ def case(recipe: dict, impl: str, *, cid=None, description=None, case_prefix=Non
 def _run(case, checks) -> None:
     from larmorx_validation.difftest import runner
     from larmorx_validation.oracle_cache.store import workspace
+    from larmorx_validation.parity import freesurfer_words
     from larmorx_validation.parity.harness import BOTH_ERROR, EXPECTED, Outcome
 
     suite = _suite()
@@ -144,6 +145,7 @@ def _run(case, checks) -> None:
             return folder, probe.listing(folder)
 
         theirs, before = fresh("official")
+        freesurfer_words.refuse(words)
         done = subprocess.run([suite.TOOL, *words], env=env, cwd=theirs, capture_output=True, text=True,
                               errors="surrogateescape", timeout=600, stdin=subprocess.DEVNULL)  # fmt: skip
         official = (probe.status(done.returncode), done.stdout, done.stderr)

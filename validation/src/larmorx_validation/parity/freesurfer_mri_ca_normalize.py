@@ -33,6 +33,7 @@ from types import ModuleType
 
 from larmorx_validation import oracle_cache
 from larmorx_validation.oracle_cache.store import workspace
+from larmorx_validation.parity import freesurfer_words
 from larmorx_validation.parity.harness import (
     EXPECTED,
     SKIPPED,
@@ -137,6 +138,7 @@ def _beside(checks: CheckList, probe: ModuleType, case: object, source: Path, ro
         before = probe.prepare(source, theirs, case)
         given = sorted(p for p in theirs.rglob("*") if p.is_file())
         given += [Path(a) for a in case.args if a.startswith("/") and Path(a).is_file()]
+        freesurfer_words.refuse(case.args, case.env)
         done = oracle_cache.run([TOOL, *case.args], env=env, cwd=theirs, outputs=[theirs], policy=probe.POLICY,
                                 timeout=1800, runner=runner, inputs=given)  # fmt: skip
         official = (probe.status(done.returncode), done.stdout, done.stderr)
@@ -280,6 +282,8 @@ def cases(tier: str) -> list[Case]:
     for name, (head, args) in heads.CASES.items():
         add(f"heads-{name}", "heads", f"`{args}` on {head}, changed by a seed", name, name == "edits")  # fmt: skip
     for k, one in enumerate(heads.probe.cases(SEED, 30)):
+        if freesurfer_words.watching(one.args):
+            continue
         what = f"`{' '.join(one.args)}`" if one.args else "no arguments"
         add(f"probe-{k:03d}", "probe", what, k, k in SMOKE_PROBE)
     for name, args in small.CASES.items():

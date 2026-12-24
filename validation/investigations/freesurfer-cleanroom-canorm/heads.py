@@ -28,6 +28,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
+from larmorx_validation.parity import freesurfer_words
 
 HERE = Path(__file__).resolve().parent
 N = 256
@@ -42,6 +43,7 @@ def load(name: str, path: Path) -> object:
 
 
 probe = load("canorm_probe", HERE.parent / "freesurfer-mri-ca-normalize-probe" / "compare.py")
+probe.DIAG_ARG = freesurfer_words.WATCHING  # (what no official program is given)
 
 HEADS = ("ds000005", "ds000228", "ds002422", "ds004173", "ds005003", "ds005454")
 CALL = "-c ctrl_pts.mgz -mask brainmask.mgz nu.mgz {atlas} transforms/talairach.lta norm.mgz"
@@ -66,7 +68,7 @@ CASES = {
     "file": ("ds000005", f"-f control.dat -sigma 3 -n 2 -c c.mgz {END}"),
     "file-only": ("ds005454", f"-fonly control.dat {END}"),
     "tissues": ("ds000228", f"-flash fp.txt -tr 20 -alpha 30 -te 3 -c c.mgz {END}"),
-    "edits": ("ds005003", f"-noedit 1 -dilate 2 -debug_voxel 120 110 130 -n 1 {END}"),
+    "edits": ("ds005003", f"-noedit 1 -dilate 2 -n 1 {END}"),
     "t2": ("ds004173", "-amask aseg.mgz t2.mgz 120 -c c.mgz nu.mgz {atlas} transforms/talairach.lta norm.mgz"),
     "float": ("ds000005", "-c c.mgz -mask brainmask.mgz float.mgz {atlas} transforms/talairach.lta norm.mgz"),
     "short": ("ds002422", "-c c.mgz -mask brainmask.mgz short.mgz {atlas} transforms/talairach.lta norm.mgz"),

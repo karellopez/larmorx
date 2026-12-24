@@ -31,6 +31,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "freesurfer-mri-ca-label-compare"))
 import calabel  # noqa: E402
 from larmorx_validation import oracle_cache  # noqa: E402
+from larmorx_validation.parity import freesurfer_words  # noqa: E402
 
 N = 64
 #: The labels of a head: mean and variance in the atlas.
@@ -414,7 +415,7 @@ CASES = {
     "affine-ras-align": f"-w 1 step {CALL} h.mgh ras.lta a.gca o.mgh",
     "identity": "h.mgh none a.gca o.mgh",
     "threads": f"-threads 3 {END}",
-    "nothing": f"-pthresh 0.5 -niter 3 -no_old_renormalize -nobigventricles -tr 20 -te 3 -alpha 30 -v 0 {END}",
+    "nothing": f"-pthresh 0.5 -niter 3 -no_old_renormalize -nobigventricles -tr 20 -te 3 -alpha 30 {END}",
     "example": f"-example g.mgh k.mgh -save_gca q.gca {END}",
     "example-align": f"-example g.mgh k.mgh -write_renorm r.gca {CALL} {END}",
     "renormalize": f"-renormalize r.txt {END}",
@@ -635,6 +636,7 @@ def one(d: Path, name: str, args: argparse.Namespace) -> tuple[bool, str]:
         inputs(d)
         env = calabel.official_env(1 if who == "fs" else args.threads, d)
         if who == "fs":
+            freesurfer_words.refuse(argv, env)
             p = oracle_cache.run(["mri_ca_label", *argv], env=env, cwd=d, outputs=[d],
                                  policy=calabel.policy(1), timeout=3600, runner="fs-ca-label-small",
                                  inputs=named(d, argv))  # fmt: skip

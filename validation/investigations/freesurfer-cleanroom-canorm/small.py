@@ -77,7 +77,6 @@ CASES = {
     "odd-seg-height": f"-seg segh.mgz inh.mgz {REST}",
     "odd-seg-depth": f"-seg segd.mgz ind.mgz {REST}",
     "seg-real": f"-seg aseg_float.mgz {MASK} real1.mgz {REST}",
-    "outside-voxel": f"-debug_voxel 40 3 3 {MASK} in.mgz {REST}",
 }  # fmt: skip
 
 

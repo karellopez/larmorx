@@ -35,6 +35,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "freesurfer-mri-em-register-compare"))
 import emreg  # noqa: E402
 from larmorx_validation import oracle_cache  # noqa: E402
+from larmorx_validation.parity import freesurfer_words  # noqa: E402
 
 N = 64
 #: The labels of a head: its mean and variance in the atlas.
@@ -426,7 +427,7 @@ CASES = {
     "blur": "-steps 3 -b 1.5 h.mgh",
     "blur-float": "-steps 3 -b 0.8 f.mgh",
     "messages-only": "-steps 3 -dist 2 -center -noscale -transonly -num 2 -area 1 -nlarea 2 -levels 3 -intensity 2 "
-    "-reduce 2 -debug_label 17 -v 0 -nomap -tr 20 -te 3 -alpha 30 h.mgh",
+    "-reduce 2 -nomap -tr 20 -te 3 -alpha 30 h.mgh",
     # the input moved
     "d": "-steps 2 -d 3.5 -2 1.25 h.mgh",
     "r": "-steps 2 -r 5 -7 11 h.mgh",
@@ -516,7 +517,7 @@ CASES = {
     "parameters": "-steps 2 e1.mgh @np.gca",
     "parameters-novar": "-steps 2 -novar e1.mgh @np.gca",
     "parameters-two": "-steps 2 e1.mgh e2.mgh @np.gca",
-    "parameters-debug": "-steps 2 -flash -debug_voxel 5 6 7 -debug_label 2 e1.mgh @np.gca",
+    "parameters-flash": "-steps 2 -flash e1.mgh @np.gca",
     "parameters-no-beside": "-steps 2 e1.mgh @p.gca",
     "flash": "-steps 2 -flash h.mgh",
     "flash-atlas": "-steps 2 e1.mgh @nq.gca",
@@ -544,14 +545,10 @@ CASES = {
     "w-negative": "IMAGE_SIZE=64 -steps 2 -nscales 2 -w -1 h.mgh",
     "w-insert": "-steps 2 -nscales 2 -w 2 -noiscale -insert 77 140 30 30 30 2 h.mgh",
     "w-t": "IMAGE_SIZE=64 -steps 2 -nscales 2 -w 1 -t t.lta y.mgh",
-    "w-debug-voxel": "IMAGE_SIZE=64 -scales 0 -w -100 -debug_voxel 10 20 30 -t t.lta h.mgh",
     "w-lh": "IMAGE_SIZE=64 -scales 0 -w -100 -lh -t t.lta h.mgh",
     "w-two": "IMAGE_SIZE=64 -steps 2 -nscales 2 -w 1 h.mgh h2.mgh @v.gca",
     "w-cropped": "IMAGE_SIZE=64 -steps 2 -nscales 2 -w 2 c.mgh",
     "w-long": "IMAGE_SIZE=64 -steps 2 -nscales 2 -w 2 x.mgh",
-    "debug-voxel-priors": "-scales 0 -debug_voxel 10 5 7 -lscale 3 2 h.mgh",
-    "debug-voxel-priors-2": "-scales 0 -debug_voxel 11 10 8 -lscale 3 1.18 -lscale 24 0.2 h.mgh",
-    "debug-voxel-outside": "-scales 0 -debug_voxel 30 5 7 -lscale 3 2 h.mgh",
     "atlas-table-1": "-scales 0 -t t.lta h.mgh @table1.gca",
     "atlas-table-2": "-exvivo -scales 0 -t i.lta h.mgh @table2.gca",
     "frames": "-steps 2 fr.mgh",
@@ -561,8 +558,6 @@ CASES = {
     "name-99": "-scales 0 -t t.lta h.mgh >%s.lta" % ("n" * 99),
     "name-100": "-scales 0 -t t.lta h.mgh >%s.lta" % ("n" * 100),
     "contrast": "-contrast h.mgh",
-    "debug-voxel": "-steps 2 -debug_voxel 5 6 7 h.mgh",
-    "debug-voxel-lscale": "-steps 2 -debug_voxel 5 6 7 -lscale 4 3 -lscale 2 0.7 h.mgh",
 }
 
 MASKS = (
@@ -652,6 +647,7 @@ def case(name: str, root: Path, candidate: str, threads: int, show: int) -> tupl
         d = root / f"{name}-{who}"
         given = folder(d, argv)
         if who == "fs":
+            freesurfer_words.refuse(argv, env)
             p = oracle_cache.run(["mri_em_register", *argv], env=emreg.official_env(1, d) | env, cwd=d, outputs=[d],
                                  policy=emreg.policy(1), timeout=3600, runner="fs-em-register-small")  # fmt: skip
         else:

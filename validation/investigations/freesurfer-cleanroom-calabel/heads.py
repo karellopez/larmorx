@@ -31,6 +31,7 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import small  # noqa: E402
+from larmorx_validation.parity import freesurfer_words  # noqa: E402
 from small import calabel, oracle_cache  # noqa: E402
 
 N = 256
@@ -216,6 +217,7 @@ def official(d: Path, name: str) -> subprocess.CompletedProcess | object:
     files = inputs(d, name)
     argv = fill(CASES[name][1])
     files += [Path(w) for w in argv if w.endswith(".gca") and w.startswith("/")]
+    freesurfer_words.refuse(argv)
     return oracle_cache.run(["mri_ca_label", *argv], env=calabel.official_env(1, d), cwd=d, outputs=[d],
                             policy=calabel.policy(1), timeout=8 * 3600, runner="fs-ca-label-heads", inputs=files)  # fmt: skip
 

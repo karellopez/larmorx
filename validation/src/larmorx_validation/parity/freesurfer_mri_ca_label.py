@@ -44,6 +44,7 @@ import numpy as np
 
 from larmorx_validation import oracle_cache
 from larmorx_validation.oracle_cache.store import workspace
+from larmorx_validation.parity import freesurfer_words
 from larmorx_validation.parity.freesurfer_mri_ca_register import TRIAL
 from larmorx_validation.parity.harness import (
     EXPECTED,
@@ -254,6 +255,7 @@ def run_options(case: Case, checks: CheckList) -> None:
     try:
         small._make()
         fresh()
+        freesurfer_words.refuse(argv)
         done = oracle_cache.run([TOOL, *argv], env=tool.official_env(1, folder), cwd=folder, outputs=[folder],
                                 policy=tool.policy(1), timeout=3600, runner="fs-ca-label-small",
                                 inputs=small.named(folder, argv))  # fmt: skip

@@ -39,6 +39,7 @@ import numpy as np
 
 from larmorx_validation import oracle_cache
 from larmorx_validation.oracle_cache.store import workspace
+from larmorx_validation.parity import freesurfer_words
 from larmorx_validation.parity.harness import (
     EXPECTED,
     SKIPPED,
@@ -113,7 +114,7 @@ CORRECTIONS = {
     "exvivo-two": "FS-336: a tissue rescaled in an atlas of several inputs; FreeSurfer writes past an array and is stopped",
     "name-100": "FS-1374: an output's name of 100 characters; FreeSurfer is stopped at once",
     "contrast": "FS-1383: a clear error; FreeSurfer says the same and crashes",
-    **{f"w{k}": TIFF for k in ("", "-3", "-negative", "-insert", "-t", "-debug-voxel", "-lh", "-two", "-cropped", "-long")},
+    **{f"w{k}": TIFF for k in ("", "-3", "-negative", "-insert", "-t", "-lh", "-two", "-cropped", "-long")},
 }  # fmt: skip
 #: The default's exit status in the cases above where it is not 0.
 ENDS = {"renormalize-bad": 1, "contrast": 1, "t2mask-missing": 255}
@@ -233,6 +234,7 @@ def run_options(case: Case, checks: CheckList) -> None:
     try:
         theirs, mine = folders
         given = small.folder(theirs, argv)
+        freesurfer_words.refuse(argv)
         done = oracle_cache.run([TOOL, *argv], env=tool.official_env(1, theirs) | variables, cwd=theirs,
                                 outputs=[theirs], policy=tool.policy(1), timeout=3600,
                                 runner="fs-em-register-small")  # fmt: skip
@@ -273,6 +275,7 @@ def run_command(case: Case, checks: CheckList) -> None:
     try:
         shutil.copyfile(tool.subject_mri(SMOKE_HEAD) / "nu.mgz", folder / "nu.mgz")
         argv = dict(tool.cli_cases(folder))[name]
+        freesurfer_words.refuse(argv)
         done = oracle_cache.run(
             [TOOL, *argv],
             env=tool.official_env(1, folder),
@@ -364,7 +367,9 @@ def cases(tier: str) -> list[Case]:
         add(f"options-{name}", "options", f"`{case}`", name, name in SMOKE_OPTIONS)
     folder = work() / "command"
     folder.mkdir(parents=True, exist_ok=True)
-    for name, _ in tool.cli_cases(folder):
+    for name, words in tool.cli_cases(folder):
+        if freesurfer_words.watching(words):
+            continue
         add(name, "command", f"specs/freesurfer-mri-em-register.md §6.7: {name}", name, True)
     add("threads", "threads", "1, 2, 3 and 8 threads; the Python function", None, True)
     return out

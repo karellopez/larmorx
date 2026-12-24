@@ -140,7 +140,7 @@ def differences(case: Case, mode: str, a: tuple, b: tuple, probe: Probe) -> list
     (``exit status``, ``stdout``, ``stderr``, ``files left``, ``file <name>``) and how."""
     (rc0, o0, e0, _, f0), (rc1, o1, e1, _, f1) = a, b
     diffs = [] if rc0 == rc1 else [("exit status", f"exit {rc0} vs {rc1}")]
-    if (case.memory or probe.cut and rc0 > 128) and mode == "reproduce":
+    if (case.memory or (probe.cut and rc0 > 128)) and mode == "reproduce":
         return diffs
     for tag, x, y in (("stdout", o0, o1), ("stderr", e0, e1)):
         if x != y:

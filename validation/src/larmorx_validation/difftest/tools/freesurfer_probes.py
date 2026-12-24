@@ -37,7 +37,12 @@ MRI_CONVERT_DICOM = probe_tool(
     timeout=120,
 )
 MRI_INFO_DICOM = probe_tool(
-    "mri_info", DICOM, attribute="MRI_INFO", name="freesurfer-mri-info-dicom", timeout=60, weight=0.3
+    "mri_info",
+    DICOM,
+    attribute="MRI_INFO",
+    name="freesurfer-mri-info-dicom",
+    timeout=60,
+    weight=0.3,
 )
 TALAIRACH_AFD = probe_tool(
     "talairach_afd", SMALL, attribute="TALAIRACH_AFD", timeout=60, weight=0.2

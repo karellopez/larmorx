@@ -163,7 +163,7 @@ the volume's order, and applies a pass's labels after it (FreeSurfer writes them
 search for diagonal blocks (`fillDiagonals`) passes over the blocks that hold 0, 1, 7 or 8 voxels straight through the bytes, and the
 five edit labels are taken out the same way.
 
-`validation/probes/fs-fill/time_noseg.py`, medians of 3 rounds in the same loop (seconds, first estimates, load 40 to 60; FreeSurfer /
-larmorx): ds000005 31.8 / 74.0 before, 29.2 / 24.9 after (one round) at 1 thread, 29.4 / 26.7 at 4; ds005003 13.3 / 13.9 before (the
-overlap has few voxels there), 12.8 / 12.7 after. What is left are the four resamplings into and out of Talairach space, one thread
-in both programs, 1.5 to 2 s each. Voxels: none differs with `reproduce`; by default FS-1297's 102 and 188.
+`validation/probes/fs-fill/time_noseg.py`, medians of 3 rounds in the same loop at 1 thread (first estimates, load 31 to 37;
+FreeSurfer / larmorx with `reproduce` / by default, seconds): ds000005 23.8 / 20.8 / 19.5 (before: 31.8 / 74.0 / 69.1 at load 64),
+ds005003 10.5 / 9.9 / 9.5, where few voxels are ambiguous. What is left are the four resamplings into and out of Talairach space,
+one thread in both programs. Voxels: none differs with `reproduce`; by default FS-1297's 102 and 188.

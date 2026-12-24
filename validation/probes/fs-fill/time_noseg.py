@@ -51,9 +51,10 @@ def main() -> int:
             times: dict[str, list[float]] = {k: [] for k in sides}
             voxels = {}
             with tempfile.TemporaryDirectory() as t:
-                for _ in range(a.rounds):
+                for round_ in range(a.rounds):
                     for k, cmd in sides.items():
-                        out = Path(t) / f"{k}.mgz"
+                        # (a new name each time: writing over a file makes ext4 wait for the disk at its close)
+                        out = Path(t) / f"{k}{round_}.mgz"
                         start = time.perf_counter()
                         subprocess.run(
                             [*cmd, *words, str(out)], env=env, capture_output=True, check=True

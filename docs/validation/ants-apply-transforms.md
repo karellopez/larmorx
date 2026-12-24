@@ -4,7 +4,7 @@
 
 - **Validated:** `larmorx ants antsApplyTransforms` / `lx.ants.apply_transforms` (crates larmorx-ants, -interp, -transform, -io)
 - **Reference:** antsApplyTransforms from ANTs v2.6.5 (fdce4d2f84) on ITK v5.4.5 (f51594ad88), x86_64-conda-linux-gnu-g++ (conda-forge gcc 14.3.0-20) 14.3.0, the binary built by `scripts/build_ants_oracle.sh`, run with 4 threads
-- **Test data:** larmorx-testdata `52e371aab0ac`, tier `standard`
+- **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
 - **Generated:** 2026-12-24 on Linux x86_64, with `python -m larmorx_validation parity ants-apply-transforms --tier standard`
 - **Original programs:** 883 runs: 868 from the oracle cache, 15 run (3 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
@@ -87,34 +87,34 @@ Differing from ANTs as built only through glibc's `exp`, `log`, `sin`, `cos`, `s
 |---|---|---|
 | `errors/4d-as-scalar` | a 4D image with -e 0 | ANTs exit 1; larmorx: Input image dimension does not match. Expected: 3, but got: 4 See -e option for available input types. |
 | `errors/invert-field` | inverting a displacement field | ANTs exit 1; larmorx: Inverse does not exist for <larmorx-testdata>/data/synthetic/resampling/transforms/warp-lps-vector.nii.gz: a displacement field cannot be… |
-| `errors/invert-bspline` | inverting a B-spline transform: it has no inverse | ANTs exit 1; larmorx: Inverse does not exist for /tmp/lx-aat-xg2o81no/gen-bspline.txt: a B-spline transform has no inverse |
-| `errors/invert-bspline-composite` | inverting a composite that holds a B-spline transform | ANTs exit 1; larmorx: Inverse does not exist for /tmp/lx-aat-oja0x7df/gen-affine-bspline.h5: a B-spline transform has no inverse |
-| `errors/missing-transform` | a transform file that does not exist | ANTs exit 1; larmorx: Transform file does not exist: /tmp/lx-aat-vf76ntuq/missing.mat |
+| `errors/invert-bspline` | inverting a B-spline transform: it has no inverse | ANTs exit 1; larmorx: Inverse does not exist for /tmp/lx-aat-mkmo08r4/gen-bspline.txt: a B-spline transform has no inverse |
+| `errors/invert-bspline-composite` | inverting a composite that holds a B-spline transform | ANTs exit 1; larmorx: Inverse does not exist for /tmp/lx-aat-63vvu59k/gen-affine-bspline.h5: a B-spline transform has no inverse |
+| `errors/missing-transform` | a transform file that does not exist | ANTs exit 1; larmorx: Transform file does not exist: /tmp/lx-aat-ly846835/missing.mat |
 | `errors/unknown-interpolator` | -n Cubic | ANTs exit 1; larmorx: Error: Unrecognized interpolation option. cubic |
 | `float/errors/4d-as-scalar` | --float 1: a 4D image with -e 0 | ANTs exit 1; larmorx: Input image dimension does not match. Expected: 3, but got: 4 See -e option for available input types. |
 | `float/errors/invert-field` | --float 1: inverting a displacement field | ANTs exit 1; larmorx: Inverse does not exist for <larmorx-testdata>/data/synthetic/resampling/transforms/warp-lps-vector.nii.gz: a displacement field cannot be… |
-| `float/errors/invert-bspline` | --float 1: inverting a B-spline transform: it has no inverse | ANTs exit 1; larmorx: Inverse does not exist for /tmp/lx-aat-3vndz5iz/gen-bspline.txt: a B-spline transform has no inverse |
-| `float/errors/invert-bspline-composite` | --float 1: inverting a composite that holds a B-spline transform | ANTs exit 1; larmorx: Inverse does not exist for /tmp/lx-aat-9nelbezm/gen-affine-bspline.h5: a B-spline transform has no inverse |
-| `float/errors/missing-transform` | --float 1: a transform file that does not exist | ANTs exit 1; larmorx: Transform file does not exist: /tmp/lx-aat-ezsu5k9a/missing.mat |
+| `float/errors/invert-bspline` | --float 1: inverting a B-spline transform: it has no inverse | ANTs exit 1; larmorx: Inverse does not exist for /tmp/lx-aat-rm71zde0/gen-bspline.txt: a B-spline transform has no inverse |
+| `float/errors/invert-bspline-composite` | --float 1: inverting a composite that holds a B-spline transform | ANTs exit 1; larmorx: Inverse does not exist for /tmp/lx-aat-b91tvcj9/gen-affine-bspline.h5: a B-spline transform has no inverse |
+| `float/errors/missing-transform` | --float 1: a transform file that does not exist | ANTs exit 1; larmorx: Transform file does not exist: /tmp/lx-aat-cdy0i14u/missing.mat |
 | `float/errors/unknown-interpolator` | --float 1: -n Cubic | ANTs exit 1; larmorx: Error: Unrecognized interpolation option. cubic |
 | `transform-output/errors/linear-no-parameter` | -o Linear without a file name | ANTs: An output parameter is required with -o Linear or -o CompositeTransform, see usage; larmorx: An output parameter is required with -o Linear or -o Composi… |
 | `transform-output/errors/composite-no-parameter` | -o CompositeTransform without a file name | ANTs: An output parameter is required with -o Linear or -o CompositeTransform, see usage; larmorx: An output parameter is required with -o Linear or -o Composi… |
 | `transform-output/errors/linear-with-field` | -o Linear[...] of a chain with a displacement field: not linear | ANTs: The transform or set of transforms is not linear.; larmorx: The transform or set of transforms is not linear. |
 | `transform-output/errors/linear-with-bspline` | -o Linear[...] of a chain with a B-spline transform: not linear | ANTs: The transform or set of transforms is not linear.; larmorx: The transform or set of transforms is not linear. |
-| `transform-output/errors/inverted-bspline` | -o CompositeTransform[...] -t [bspline,1]: a B-spline transform has no inverse | ANTs: Inverse does not exist for /tmp/lx-aat-l50k3x6_/gen-bspline.txt; larmorx: Inverse does not exist for /tmp/lx-aat-l50k3x6_/gen-bspline.txt: a B-spline tra… |
+| `transform-output/errors/inverted-bspline` | -o CompositeTransform[...] -t [bspline,1]: a B-spline transform has no inverse | ANTs: Inverse does not exist for /tmp/lx-aat-p9tvl9nh/gen-bspline.txt; larmorx: Inverse does not exist for /tmp/lx-aat-p9tvl9nh/gen-bspline.txt: a B-spline tra… |
 | `transform-output/errors/field-no-reference` | -o DisplacementField[...] without -r | ANTs: A reference image is required.; larmorx: A reference image is required. |
 | `transform-output/errors/image-no-input` | -o [x.nii.gz,0] without -i: an image output needs an input | ANTs: An input image is required.; larmorx: An input image is required. |
 | `transform-output/errors/inverted-field` | -o CompositeTransform[...] -t [field,1]: a displacement field has no inverse | ANTs: Inverse does not exist for <larmorx-testdata>/data/synthetic/resampling/transforms/warp-lps-vector.nii.gz; larmorx: Inverse does not exist for <larmorx-t… |
-| `kinds/vectors/scaled-int16` | the same in int16 (ITK-121: ITK corrupts its memory and aborts; larmorx's default reads it) | ANTs killed by signal 6: corrupted size vs. prev_size; larmorx exit 1: /tmp/lx-ants-inputs-92b6y7dv/at-vectors-int16-scaled.nii.gz: a scaled image of several c… |
+| `kinds/vectors/scaled-int16` | the same in int16 (ITK-121: ITK corrupts its memory and aborts; larmorx's default reads it) | ANTs killed by signal 6: corrupted size vs. prev_size; larmorx exit 1: /tmp/lx-ants-inputs-imp1jvef/at-vectors-int16-scaled.nii.gz: a scaled image of several c… |
 | `kinds/series/index-of-a-scalar` | --time-index without -e 3 is not used: a 4D file is refused as a scalar image | ANTs exit 1: See -e option for available input types.; larmorx exit 1: See -e option for available input types. |
 | `kinds/series/index-beyond` | --time-index beyond the series | ANTs exit 1: Error: time index to extract is out of range [0, 3]; larmorx exit 1: Error: time index to extract is out of range [0, 3] |
-| `kinds/other/channels-as-tensors` | five channels read as tensors: no conversion (ANTs crashes) | ANTs killed by signal 11: file /tmp/lx-ants-inputs-92b6y7dv/at-channels.nii.gz; larmorx exit 1: larmorx: antsApplyTransforms: '/tmp/lx-ants-inputs-92b6y7dv/at-… |
+| `kinds/other/channels-as-tensors` | five channels read as tensors: no conversion (ANTs crashes) | ANTs killed by signal 11: file /tmp/lx-ants-inputs-imp1jvef/at-channels.nii.gz; larmorx exit 1: larmorx: antsApplyTransforms: '/tmp/lx-ants-inputs-imp1jvef/at-… |
 | `kinds/other/vectors-as-scalar` | a vector image without -e | ANTs exit 1: See -e option for available input types.; larmorx exit 1: See -e option for available input types. |
-| `dimension-2/inverted-field` | -d 2: a displacement field has no inverse | ANTs exit 1: Inverse does not exist for /tmp/lx-ants-inputs-92b6y7dv/at-2d-field.nii.gz; larmorx exit 1: Inverse does not exist for /tmp/lx-ants-inputs-92b6y7d… |
-| `dimension-4/inverted-field` | -d 4: a displacement field has no inverse | ANTs exit 1: Inverse does not exist for /tmp/lx-ants-inputs-92b6y7dv/at-4d-field.nii.gz; larmorx exit 1: Inverse does not exist for /tmp/lx-ants-inputs-92b6y7d… |
+| `dimension-2/inverted-field` | -d 2: a displacement field has no inverse | ANTs exit 1: Inverse does not exist for /tmp/lx-ants-inputs-imp1jvef/at-2d-field.nii.gz; larmorx exit 1: Inverse does not exist for /tmp/lx-ants-inputs-imp1jve… |
+| `dimension-4/inverted-field` | -d 4: a displacement field has no inverse | ANTs exit 1: Inverse does not exist for /tmp/lx-ants-inputs-imp1jvef/at-4d-field.nii.gz; larmorx exit 1: Inverse does not exist for /tmp/lx-ants-inputs-imp1jve… |
 | `dimension-2/index-beyond` | -d 2 --time-index beyond the series (ANTS-192: ANTs checks other memory, then throws) | ANTs exit 1: Error: time index to extract is out of range [0, 18446744073709551615]; larmorx exit 1: Error: time index to extract is out of range [0, 4] |
 | `dimension-2/five-dimensional` | -d 2 -e 5 (ANTS-188: ANTs crashes; larmorx's default resamples every sub-brick) | ANTs killed by signal 6: Failed to allocate memory for image.; larmorx exit 1: larmorx: antsApplyTransforms: a five-dimensional image with -d 2: ANTs crashes (… |
-| `dimension-4/five-dimensional` | -d 4 -e 5 (ANTS-188: ANTs crashes) | ANTs killed by signal 11: Input 5-dimensional image: /tmp/lx-ants-inputs-92b6y7dv/at-five-full.nii.gz; larmorx exit 1: larmorx: antsApplyTransforms: a five-dim… |
+| `dimension-4/five-dimensional` | -d 4 -e 5 (ANTS-188: ANTs crashes) | ANTs killed by signal 11: Input 5-dimensional image: /tmp/lx-ants-inputs-imp1jvef/at-five-full.nii.gz; larmorx exit 1: larmorx: antsApplyTransforms: a five-dim… |
 | `dimension-2/tensors` | -d 2 -e tensor: not implemented in ANTs | ANTs exit 1: antsApplyTransforms is not implemented for 2-D tensor images.; larmorx exit 1: antsApplyTransforms is not implemented for 2-D tensor images. |
 | `dimension-5` | -d 5 | ANTs exit 1: Unsupported dimension; larmorx exit 1: Unsupported dimension |
 | `dimension-2/three-dimensional-transform` | a 3D transform file with -d 2 | ANTs exit 1: Can't read initial transform <tmp>/Affine-3.txt; larmorx exit 1: Can't read initial transform <tmp>/Affine-3.txt |
@@ -128,23 +128,23 @@ Differing from ANTs as built only through glibc's `exp`, `log`, `sin`, `cos`, `s
 | `command-line/no-reference` | without -r | ANTs exit 1: A reference image is required.; larmorx exit 1: A reference image is required. |
 | `command-line/no-input` | without -i | ANTs exit 1: Output is not a transform, and there is no input image. Exiting; larmorx exit 1: Output is not a transform, and there is no input image. Exiting |
 | `command-line/no-input-bracket` | -o [file,0] without -i | ANTs exit 1: An input image is required.; larmorx exit 1: An input image is required. |
-| `command-line/missing-input` | an input that does not exist | ANTs killed by signal 6: ITK ERROR: ResampleImageFilter(0x5e060e8b7b80): Input Primary is required but not set.; larmorx exit 1: file <tmp>/none.nii.gz does no… |
+| `command-line/missing-input` | an input that does not exist | ANTs killed by signal 6: ITK ERROR: ResampleImageFilter(0x5fe9dc7f5b80): Input Primary is required but not set.; larmorx exit 1: file <tmp>/none.nii.gz does no… |
 | `command-line/missing-reference` | a reference that does not exist | ANTs killed by signal 11: file <tmp>/none.nii.gz does not exist .; larmorx exit 1: file <tmp>/none.nii.gz does not exist . |
 | `command-line/missing-transform` | a transform that does not exist | ANTs exit 1: Transform file does not exist: <tmp>/none.mat; larmorx exit 1: Transform file does not exist: <tmp>/none.mat |
 | `command-line/missing-transform-2d` | a transform that does not exist, -d 2 | ANTs exit 1: Transform file does not exist: <tmp>/none.mat; larmorx exit 1: Transform file does not exist: <tmp>/none.mat |
-| `command-line/missing-initializer` | an initializer's image that does not exist | ANTs killed by signal 6: ITK ERROR: CenteredTransformInitializer(0x5f5193c2d770): Fixed Image has not been set; larmorx exit 1: Description: ITK ERROR: Centere… |
+| `command-line/missing-initializer` | an initializer's image that does not exist | ANTs killed by signal 6: ITK ERROR: CenteredTransformInitializer(0x62fd93cc9770): Fixed Image has not been set; larmorx exit 1: Description: ITK ERROR: Centere… |
 | `command-line/unknown-interpolator` | -n Bogus | ANTs exit 1: Error: Unrecognized interpolation option. bogus; larmorx exit 1: Error: Unrecognized interpolation option. bogus |
-| `command-line/spline-order` | -n BSpline[7] | ANTs killed by signal 6: ITK ERROR: BSplineDecompositionImageFilter(0x5bd923101e90): SplineOrder must be between 0 and 5. Requested spline order has not been i… |
+| `command-line/spline-order` | -n BSpline[7] | ANTs killed by signal 6: ITK ERROR: BSplineDecompositionImageFilter(0x5b9fbc61fe90): SplineOrder must be between 0 and 5. Requested spline order has not been i… |
 | `command-line/linear-without-name` | -o Linear without a file | ANTs exit 1: An output parameter is required with -o Linear or -o CompositeTransform, see usage; larmorx exit 1: An output parameter is required with -o Linear… |
-| `command-line/field-without-name` | -o DisplacementField without a file | ANTs killed by signal 6: ITK ERROR: ImageFileWriter(0x56b70fafb700): No filename was specified; larmorx exit 1: larmorx: antsApplyTransforms: -o DisplacementFi… |
+| `command-line/field-without-name` | -o DisplacementField without a file | ANTs killed by signal 6: ITK ERROR: ImageFileWriter(0x5f94936b7700): No filename was specified; larmorx exit 1: larmorx: antsApplyTransforms: -o DisplacementFi… |
 | `command-line/linear-of-a-field` | -o Linear of a displacement field, -d 2 | ANTs exit 1: The transform or set of transforms is not linear.; larmorx exit 1: The transform or set of transforms is not linear. |
 
 ## Environment
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (733fc8d40a82) |
-| larmorx-testdata | 52e371aab0ac |
+| larmorx | 0.1.0rc1 (2a6782e12438) |
+| larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
 | CPU | AMD Ryzen 9 7945HX with Radeon Graphics, 32 logical CPUs |

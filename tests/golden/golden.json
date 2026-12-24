@@ -1,6 +1,6 @@
 {
  "about": "SHA-256 of larmorx's outputs on Linux x86_64 for the golden cases in registry.py; every platform must reproduce them (docs/validation/golden.md). Written by scripts/record_golden.py; do not edit by hand.",
- "recorded": {"commit": "4d02ebf1fb5ffe15bb1235b1b6a9c57758551331", "date": "2026-12-24", "numpy": "2.3.5", "parity": "skipped", "platform": "Linux x86_64", "python": "3.12.16"},
+ "recorded": {"commit": "2a6782e1243885f2f343ac1f1f53f9e4f4d0e6a7", "date": "2026-12-24", "numpy": "2.3.5", "parity": "skipped", "platform": "Linux x86_64", "python": "3.12.16"},
  "cases": {
   "cli.afni.3dAutomask": {
    "depth:data": {"dtype": "<i2", "sample": "00000000020000000000020000000000", "sha256": "5eb371e03027e458585e506ca5feeb8a4a1673ee77a63e6a8442b5b23c1c3c85", "shape": [24, 20, 16], "sum": "2792.0"},
@@ -877,9 +877,9 @@
    "five:header": {"bytes": 352, "sha256": "f7e80d8e6440b5a8ae1d464234ff5c77ac66360126caee319c7f58e83ae64f47"},
    "physical:data": {"dtype": "<i2", "sample": "fdff0000010000000000000001000000", "sha256": "0fa66d1a94f911d12f28146a35db2a7ad49ef702be5be4f6342abd638a36b724", "shape": [11, 9, 8, 1, 3], "sum": "79.0"},
    "physical:header": {"bytes": 352, "sha256": "3e9aed355716ceaae7c6ba6f141dbc87d3982e205a9711e2170b45ce6b4b97da"},
-   "tensors:data": {"dtype": "<f8", "sample": "6326dcc74d62503f2af79c9e5e80723f41d437cf7fad343fc028c8912e45673fa75fb606108545bf79c7190875d958bf9cd5012fc6d4613ffca9f1d24d62503f", "sha256": "b61758a053d988c5af38171b099884d4dac076ad8f100881fe22fee6cc2ac3c8", "shape": [11, 9, 8, 1, 6], "sum": "6.48852426293292"},
+   "tensors:data": {"dtype": "<f8", "sample": "5e26dcc74d62503f2af79c9e5e80723f41d437cf7fad343fc028c8912e45673fa75fb606108545bf79c7190875d958bf9cd5012fc6d4613ffca9f1d24d62503f", "sha256": "063ee725dbe0461707338c524b059d64ecae8707bf8e80a48f4980bbb5574606", "shape": [11, 9, 8, 1, 6], "sum": "6.48852426293292"},
    "tensors:header": {"bytes": 352, "sha256": "fb82db71f630b577ef6c442e5f98bfcc94e2bfc7ba66eb3560d13ef349b56072"},
-   "tensors_float:data": {"dtype": "<f4", "sample": "00000000a73aad3b6850f0b74e961e3b8b2c84ba890fa2bb1402023b00000000", "sha256": "c33ddf5052f6b5fea7a2b4a79a3c82dfe3b2a1ab3f3cb80bc690bf97ce3e831d", "shape": [11, 9, 8, 1, 6], "sum": "8.596874187522644"},
+   "tensors_float:data": {"dtype": "<f4", "sample": "00000000a73aad3b6850f0b74e961e3b8b2c84ba890fa2bb1402023b00000000", "sha256": "1f185700c4e3177ffc53cb7edc3acbed16baacad943826207dd6aa6752550ac9", "shape": [11, 9, 8, 1, 6], "sum": "8.596874189062419"},
    "tensors_float:header": {"bytes": 352, "sha256": "0ac0dc5de77c9ca5b64223e88ef283e9a434156ec3a2180a265a3ecd01fd03f6"},
    "vectors:data": {"dtype": "<f8", "sample": "1c0400707a68e33fc872e19cf50d80bf6d5fcb3e76b5054028976e92b2530bc00eb87e0f4070ffbf6da0e7f5c57f0740bf93ab2e20bce03f0000000000000000", "sha256": "170a7e6cb0fcd2c29831cf5003e0c92a366bcd84ff6890d50721f3fd09445234", "shape": [11, 9, 8, 1, 3], "sum": "-73.84935695048078"},
    "vectors:header": {"bytes": 352, "sha256": "4444d76668e43bc6aff7bc27c2fc1aeb9f08f4aa3ce9921638a0b1c03c802a7c"}

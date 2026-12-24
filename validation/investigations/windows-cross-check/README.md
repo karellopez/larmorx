@@ -41,3 +41,6 @@ folder whose name has a blank and a `~`, as CI's temporary folders), the two out
 by line (lines both mark `SKIP` or `VARY` aside). A relative fixture folder makes the probe's
 DTIwriteBVectors cases fail on both machines with the folder in the message (`/` on Linux, `\` on
 Windows): an artefact of the probe's relative folder, not of the test, which uses an absolute one.
+
+**Python tests** (2026-12-24, larmorprepx's relay 1): `cross_build.sh <dir> . build -j 3 --locked --release -p larmorx-py` makes `_core.dll` (PyO3's `raw-dylib` needs no Windows Python here), and
+`python_tests.sh <dir> win-laptop <test files...>` runs them there, from another drive letter and in a temporary folder with a blank and a `~`, with uv's Python 3.12; everything it puts there is removed.

@@ -635,7 +635,9 @@ part) - MIT License
 nilearn 0.14.1 (nilearn/masking.py: compute_epi_mask and the helpers it calls, in
 crates/larmorx-interp/src/nilearn.rs, since 2026-11-08, for tedana's t2smap; since 2026-11-09 also
 nilearn 0.14.1's and 0.11.1's image/resampling.py, resample_img with nearest-neighbour
-interpolation, in python/larmorx/niworkflows/sampling.py, for the field maps' part B) - BSD-3-Clause
+interpolation, in python/larmorx/niworkflows/sampling.py, for the field maps' part B; since 2026-12-24
+resample_img's cubic spline and image/image.py's crop_img, in
+python/larmorx/pipelines/larmorprepx/conform.py) - BSD-3-Clause
   Copyright (c) The nilearn developers.
   All rights reserved.
 
@@ -668,12 +670,26 @@ python/larmorx/niworkflows/, since 2026-11-09, for the field maps' part B; niwor
 nipreps.json shipped in python/larmorx/bids/config/; since 2026-11-12 its confound interfaces and
 utilities (interfaces/confounds.py, utility.py, morphology.py, images.py' SignalExtraction, patches.py'
 RobustACompCor and RobustTCompCor) in python/larmorx/niworkflows/ and crates/larmorx-confounds, for the
-confounds' part) - Apache License, Version 2.0
+confounds' part; since 2026-12-24 its brain extraction (anat/ants.py), TemplateDimensions and Conform
+(interfaces/images.py), SpatialNormalization, mask and create_cfm (interfaces/norm.py) and
+get_template_specs (utils/misc.py) in python/larmorx/pipelines/larmorprepx/, and eight registration
+settings files of its data/ in python/larmorx/pipelines/larmorprepx/data/) - Apache License, Version 2.0
   niworkflows
   Copyright 2021 The NiPreps Developers <nipreps@gmail.com>
 
   We support and encourage derived works from this project, please read about our expectations at
   https://www.nipreps.org/community/licensing/
+
+sMRIPrep 0.19.2 (the anatomical workflow without FreeSurfer: workflows/anatomical.py,
+workflows/fit/registration.py, workflows/outputs.py, interfaces/templateflow.py, utils/misc.py, as plain
+functions in python/larmorx/pipelines/larmorprepx/, since 2026-12-24) - Apache License, Version 2.0
+  sMRIPrep
+  Copyright 2021 The NiPreps Developers.
+
+  This product includes software developed by the NiPreps Community (https://nipreps.org/).
+
+  Portions of this software were developed at the Department of Psychology at Stanford University,
+  Stanford, CA, US.
 
 nipype 1.12.0 (the command lines of the interfaces sdcflows runs, fname_presuffix, is_outlier and
 copy_header, in python/larmorx/_nipype.py, since 2026-11-09, for the field maps' part B; since

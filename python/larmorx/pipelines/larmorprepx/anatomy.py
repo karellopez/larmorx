@@ -1,0 +1,529 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The anatomy of a participant, without surfaces: one T1w reference, its brain, its tissues and
+its way to the templates (docs/larmorprepx/design.md).
+
+:func:`fit_anatomy` calls the stages in order; each can be called alone:
+
+1. :func:`anatomical_reference`: every T1w denoised and put on one grid, averaged when there are
+   several, its header checked.
+2. :func:`.brain.extract_brain` (or :func:`.brain.mask_stripped_brain`).
+3. :func:`segment_tissues`: grey matter, white matter and cerebrospinal fluid.
+4. :func:`normalize`: the nonlinear registration to each template.
+
+:func:`standard_volumes` then puts the results in an output space.
+
+Ported from sMRIPrep 0.19.2, fMRIPrep 25.2.6's (Apache-2.0, the NiPreps developers):
+``workflows/anatomical.py`` (``init_anat_fit_wf`` without FreeSurfer, ``init_anat_template_wf``),
+``workflows/fit/registration.py``, ``workflows/outputs.py`` (``init_ds_anat_volumes_wf``),
+``utils/misc.py`` (``apply_lut``); and niworkflows 1.15.4's ``interfaces/norm.py``
+(``SpatialNormalization``, ``mask``, ``create_cfm``), the same in 1.15.2.
+
+Corrected by default (``upstream_defects="reproduce"`` gives fMRIPrep's result):
+
+- PIPE-91: a lesion mask is subtracted from a mask of ones in the lesion mask's own type. In an
+  unsigned type a lesion marked with any value above 1 (255, or a label) wraps to a large
+  number, and the registration then *uses* the lesion it was told to leave out. Here every
+  voxel that is not 0 is lesion.
+"""
+
+from __future__ import annotations
+
+import os
+import warnings
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+
+from larmorx import _defects, _nipype, ants, fsl
+from larmorx.image import Image
+from larmorx.io import save_nibabel
+from larmorx.pipelines.larmorprepx._images import data_path, read, write_like
+from larmorx.pipelines.larmorprepx.brain import (
+    Brain,
+    extract_brain,
+    is_skull_stripped,
+    mask_stripped_brain,
+)
+from larmorx.pipelines.larmorprepx.conform import conform, template_dimensions
+from larmorx.pipelines.larmorprepx.settings import Settings
+from larmorx.pipelines.larmorprepx.templates import Space, TemplateHead, Templates
+from larmorx.pipelines.larmorprepx.tools import Tool, check, own, port
+from larmorx.pipelines.larmorprepx.work import Work, stage
+
+__all__ = [
+    "Anatomy",
+    "Normalization",
+    "NormalizationError",
+    "Reference",
+    "StandardVolumes",
+    "Tissues",
+    "anatomical_reference",
+    "astray",
+    "fit_anatomy",
+    "normalize",
+    "segment_tissues",
+    "standard_volumes",
+]
+
+
+# ------------------------------------------------------------------------------------------------
+# 1. The reference
+
+
+@dataclass(frozen=True)
+class Reference:
+    """The participant's T1w reference (``image``): the images it was made from (``sources``),
+    each one's rigid transform to it (``transforms``, ITK text files; empty for one image, which
+    is not moved), the images left out for their large voxels, its grid, and what was wrong with
+    its header (``None``: nothing)."""
+
+    image: Path
+    sources: tuple[Path, ...]
+    transforms: tuple[Path, ...]
+    dropped: tuple[Path, ...]
+    zooms: tuple[float, float, float]
+    shape: tuple[int, int, int]
+    header_note: str | None
+    tools: tuple[Tool, ...] = ()
+
+
+@stage("reference", version=1)
+def anatomical_reference(
+    images: Sequence[Path], *, longitudinal: bool = False, out_dir: Path, settings: Settings
+) -> Reference:
+    """sMRIPrep's ``init_anat_template_wf`` and ``anat_validate``. ``longitudinal``: the average
+    of several images favours none of them (else it stays on the first one's position)."""
+    from larmorx.niworkflows import validate_image
+
+    out = Path(out_dir)
+    grid = template_dimensions(images)
+    conformed = []
+    for i, image in enumerate(grid.images, 1):
+        denoised = _denoised(image, out / f"denoised{i}.nii.gz", settings)
+        conformed.append(conform(denoised, grid, out / f"conformed{i}.nii.gz", settings))
+    transforms: tuple[Path, ...] = ()
+    average = conformed[0]
+    tools = own("DenoiseImage")
+    if len(conformed) > 1:
+        average, transforms, tool = _average(conformed, longitudinal, out, settings)
+        tools += (*own("N4BiasFieldCorrection"), tool)
+    checked = validate_image(
+        average,
+        out_dir=out,
+        upstream_defects=settings.upstream_defects,
+        n_threads=settings.n_threads,
+    )
+    (out / "report.html").unlink()
+    result = Path(checked.out_file).replace(out / "reference.nii.gz")
+    for f in out.glob("denoised*.nii.gz"):
+        f.unlink()
+    for f in out.glob("conformed*.nii.gz"):
+        f.unlink()
+    return Reference(
+        image=result,
+        sources=grid.images,
+        transforms=transforms,
+        dropped=grid.dropped,
+        zooms=grid.zooms,
+        shape=grid.shape,
+        header_note=checked.warning,
+        tools=tools,
+    )
+
+
+def _denoised(image: Path, path: Path, settings: Settings) -> Path:
+    """``DenoiseImage -n Rician``: the image's own header kept (ANTs writes a new one, its
+    orientation rounded again: about 5e-6 mm)."""
+    if settings.reproduce:
+        command = _nipype.denoise_image(
+            cwd=path.parent, input_image=os.fspath(image), noise_model="Rician"
+        )
+        _nipype.run(command, **settings.tool)
+        return Path(command.outputs["output_image"]).replace(path)
+    clean = ants.denoise_image(image, "Rician", **settings.tool).denoised
+    return write_like(clean, read(image), path, n_threads=settings.n_threads)
+
+
+def _average(
+    images: Sequence[Path], longitudinal: bool, out: Path, settings: Settings
+) -> tuple[Path, tuple[Path, ...], Tool]:
+    """Several images of one head, registered and averaged: a bias field of each removed first
+    (the average of images with different fields has none that N4 could model), then
+    FreeSurfer's ``mri_robust_template``."""
+    from larmorx.niworkflows.images import as_closest_canonical
+    from larmorx.pipelines.larmorprepx.robust import robust_template
+    from larmorx.transforms._linalg import inv
+    from larmorx.transforms.chain import _itk_linear_text
+
+    corrected = []
+    for i, image in enumerate(images, 1):
+        even = ants.n4_bias_field_correction(image, **settings.tool).corrected
+        corrected.append(write_like(even, read(image), out / f"even{i}.nii.gz"))
+    robust, matrices, tool = robust_template(
+        corrected, out, unbiased=longitudinal, settings=settings
+    )
+    average = out / "average.nii.gz"
+    save_nibabel(as_closest_canonical(read(robust)), average, n_threads=settings.n_threads)
+    transforms = []
+    for i, matrix in enumerate(matrices, 1):
+        # ITK's files hold the way back: from a point of the reference to one of the image
+        path = out / f"to_reference{i}.txt"
+        path.write_text(_itk_linear_text(inv(matrix)), encoding="utf-8", newline="\n")
+        transforms.append(path)
+    for i in astray(corrected, transforms, settings):
+        warnings.warn(
+            f"{Path(images[i]).name}: mri_robust_template moved it away from the first image (they "
+            "agree better where the scanner put them): the T1w reference is an average of heads "
+            "that do not lie on each other. Give one of the images alone",
+            stacklevel=2,
+        )
+    for f in (robust, *corrected):
+        f.unlink()
+    return average, tuple(transforms), tool
+
+
+def astray(images: Sequence[Path], transforms: Sequence[Path], settings: Settings) -> list[int]:
+    """The images that agree less with the first one after their registration to it than before:
+    by the correlation of the voxels where the first is above its mean. fMRIPrep does not look
+    (ds005454-sub-16: two versions of one MP2RAGE scan, r = 0.92 in place, turned by 29 degrees to
+    r = 0.06)."""
+    first = np.asarray(read(images[0]).data, dtype=np.float64)
+    head = first > first.mean()
+
+    def agreement(data: np.ndarray) -> float:
+        return float(np.corrcoef(np.asarray(data, dtype=np.float64)[head], first[head])[0, 1])
+
+    out = []
+    for i in range(1, len(images)):
+        moved = ants.apply_transforms(images[i], images[0], [transforms[i]], **settings.tool)
+        if agreement(moved.data) < agreement(read(images[i]).data):
+            out.append(i)
+    return out
+
+
+# ------------------------------------------------------------------------------------------------
+# 3. The tissues
+
+
+@dataclass(frozen=True)
+class Tissues:
+    """``segmentation``: 1 grey matter, 2 white matter, 3 cerebrospinal fluid (int16);
+    ``gm``, ``wm``, ``csf``: each one's fraction of every voxel (float32)."""
+
+    segmentation: Path
+    gm: Path
+    wm: Path
+    csf: Path
+    tools: tuple[Tool, ...] = ()
+
+    @property
+    def probabilities(self) -> tuple[Path, Path, Path]:
+        return self.gm, self.wm, self.csf
+
+
+@stage("tissues", version=1)
+def segment_tissues(brain: Path, *, out_dir: Path, settings: Settings) -> Tissues:
+    """FSL's ``fast -I 0 -N -p -g -S 1`` on the brain, already corrected for its bias field, with
+    BIDS' order and labels (FAST's are 1 fluid, 2 grey, 3 white)."""
+    implementation, tool = port("fsl", "fast", settings)
+    found = fsl.fast(
+        brain, bias_iterations=0, no_bias=True, implementation=implementation, **settings.tool
+    )
+    assert found.partial_volumes is not None and found.pve_segmentation is not None
+    out, like = Path(out_dir), read(brain)
+    bids_label = np.array([0, 3, 1, 2], dtype=np.int16)
+    labels = bids_label[np.asarray(found.pve_segmentation.data).astype(int)]
+    csf, gm, wm = found.partial_volumes
+    n = settings.n_threads
+    return Tissues(
+        segmentation=write_like(labels, like, out / "segmentation.nii.gz", n_threads=n),
+        gm=write_like(gm, like, out / "gm.nii.gz", n_threads=n),
+        wm=write_like(wm, like, out / "wm.nii.gz", n_threads=n),
+        csf=write_like(csf, like, out / "csf.nii.gz", n_threads=n),
+        tools=(tool,),
+    )
+
+
+# ------------------------------------------------------------------------------------------------
+# 4. The normalisation
+
+
+class NormalizationError(RuntimeError):
+    """No settings registered the head to the template."""
+
+
+@dataclass(frozen=True)
+class Normalization:
+    """The way between the participant and a template (``space``): composite transforms for
+    ``antsApplyTransforms`` (``to_template`` moves images to the template, ``from_template`` back)
+    and the settings file that worked."""
+
+    space: str
+    to_template: Path
+    from_template: Path
+    registration_settings: str
+    tools: tuple[Tool, ...] = ()
+
+
+@stage("normalization", version=1)
+def normalize(
+    t1w: Path,
+    mask: Path,
+    template: TemplateHead,
+    lesion: Path | None = None,
+    *,
+    out_dir: Path,
+    settings: Settings,
+) -> Normalization:
+    """sMRIPrep's ``init_register_template_wf`` for one template: both heads cut to their brains,
+    an affine start, then niworkflows' three settings files in turn until one works.
+
+    ``lesion``: a mask (on the T1w's grid) of tissue the template has no counterpart for; the
+    registration leaves it out."""
+    out, run = Path(out_dir), settings.tool
+    header = read(t1w)
+    cut = ants.truncate_image_intensity(t1w, 0.01, 0.999, 256, **run)
+    moving = _masked(Image(cut.data, header.affine, header.header), mask, out / "moving.nii")
+    fixed = _masked(read(template.head), template.brain_mask, out / "fixed.nii")
+    masks = {}
+    if lesion is not None:
+        everywhere = read(template.brain_mask)
+        masks["fixed_image_masks"] = [
+            os.fspath(
+                write_like(np.ones(everywhere.shape, np.uint8), everywhere, out / "everywhere.nii")
+            )
+        ]
+        masks["moving_image_masks"] = [
+            os.fspath(_without_lesion(lesion, read(mask), out / "without_lesion.nii", settings))
+        ]
+    # fMRIPrep asks for 10 iterations; antsAffineInitializer has always run 20 (ANTS-54)
+    start = ants.affine_initializer(
+        fixed, moving, search_factor=15, radian_fraction=0.1, local_search_iterations=20, **run
+    )
+    from larmorx.transforms import itk
+
+    itk.write(out / "start.mat", [start])
+    quality = "testing" if settings.sloppy else "precise"
+    failures = []
+    for number in range(3):
+        name = f"t1w-mni_registration_{quality}_{number:03d}.json"
+        command = _nipype.registration(
+            cwd=out,
+            from_file=data_path(name),
+            fixed_image=[os.fspath(fixed)],
+            moving_image=[os.fspath(moving)],
+            initial_moving_transform=[os.fspath(out / "start.mat")],
+            write_composite_transform=True,
+            float=True,
+            **masks,
+        )
+        try:
+            _nipype.run(command, ants_random_seed=settings.ants_seed, **run)
+            break
+        except RuntimeError as exc:
+            failures.append(f"{name}: {exc}")
+    else:
+        raise NormalizationError(
+            f"the registration of {t1w} to {template.space} failed with every settings file:\n"
+            + "\n".join(failures)
+        )
+    to_template = Path(command.outputs["composite_transform"]).rename(out / "to_template.h5")
+    back = Path(command.outputs["inverse_composite_transform"]).rename(out / "from_template.h5")
+    for f in out.iterdir():
+        if f not in (to_template, back):
+            f.unlink()
+    tools = own("antsAffineInitializer", "antsRegistration")
+    return Normalization(template.space, to_template, back, name, tools)
+
+
+def _masked(image: Image, mask: Path, path: Path) -> Path:
+    """niworkflows' ``mask``: ``image`` with 0 where ``mask`` is 0, in the type of its header."""
+    data = np.array(image.data, dtype=np.float64)
+    data[np.asanyarray(read(mask).data) == 0] = 0
+    save_nibabel(Image(data, image.affine, image.header), path)
+    return path
+
+
+def _without_lesion(lesion: Path, like: Image, path: Path, settings: Settings) -> Path:
+    """niworkflows' ``create_cfm``: 1 everywhere but in the lesion."""
+    from larmorx.niworkflows.images import as_closest_canonical
+
+    values = np.asanyarray(as_closest_canonical(read(lesion)).data)
+    if values.shape != like.shape:
+        raise ValueError(
+            f"the lesion mask {lesion} has the size {values.shape} and the T1w reference "
+            f"{like.shape}: draw it on the T1w image (of a participant with one T1w)"
+        )
+    inside = values != 0
+    theirs = np.fmax(np.ones(values.shape, dtype=np.uint8) - values, 0)
+    wrapped = int(np.count_nonzero(theirs[inside]))
+    keep = theirs if settings.reproduce else (~inside).astype(np.uint8)
+    if wrapped:
+        what = "marked with values that are not 1"
+        detail = f"{wrapped} of {int(inside.sum())} lesion voxels are {what}: "
+        detail += (
+            "the registration uses them, as fMRIPrep's does"
+            if settings.reproduce
+            else "left out like the others (fMRIPrep's registration uses them)"
+        )
+        _defects.warn([("PIPE-91", "niworkflows create_cfm", settings.upstream_defects, detail)])
+    save_nibabel(Image(keep, like.affine, like.header), path, dtype=np.uint8)
+    return path
+
+
+# ------------------------------------------------------------------------------------------------
+# The results in a standard space
+
+
+@dataclass(frozen=True)
+class StandardVolumes:
+    """The brain (``t1w``), its mask, the segmentation and the tissues' fractions on a template's
+    grid."""
+
+    space: Space
+    t1w: Path
+    mask: Path
+    segmentation: Path
+    gm: Path
+    wm: Path
+    csf: Path
+    tools: tuple[Tool, ...] = ()
+
+
+@stage("standard", version=1)
+def standard_volumes(
+    t1w: Path,
+    mask: Path,
+    tissues: Tissues,
+    to_template: Path,
+    space: Space,
+    template_head: Path,
+    *,
+    out_dir: Path,
+    settings: Settings,
+) -> StandardVolumes:
+    """sMRIPrep's ``init_ds_anat_volumes_wf`` for one output space. ``template_head``: the
+    template's T1w at the output's resolution (or, for ``native``, its finest, whose field of
+    view gets the T1w's voxel size)."""
+    from larmorx.niworkflows import generate_sampling_reference
+
+    out, run = Path(out_dir), settings.tool
+    grid = Path(
+        generate_sampling_reference(
+            template_head,
+            t1w,
+            keep_native=space.resolution == "native",
+            out_dir=out,
+            niworkflows_version=settings.versions.niworkflows,
+            nilearn_version=settings.versions.nilearn,
+            scipy_version=settings.versions.scipy,
+            **run,
+        )
+    )
+    like = read(grid)
+    head = read(t1w)
+    brain = Image(
+        np.asanyarray(head.data) * (np.asanyarray(read(mask).data) > 0.5), head.affine, head.header
+    )
+
+    def moved(image: Path, name: str, how: str, dtype: str, precision: str = "float64") -> Path:
+        result = ants.apply_transforms(
+            image, grid, to_template, interpolation=how, precision=precision, **run
+        )
+        values = np.asarray(result.data)
+        if dtype != "float32":  # labels, interpolated in floating point
+            values = np.rint(values).astype(dtype)
+        return write_like(values, like, out / name, n_threads=settings.n_threads)
+
+    head_only = write_like(brain, head, out / "brain.nii")
+    volumes = StandardVolumes(
+        space=space,
+        t1w=moved(head_only, "t1w.nii.gz", "LanczosWindowedSinc", "float32", "float32"),
+        mask=moved(mask, "mask.nii.gz", "MultiLabel", "uint8"),
+        segmentation=moved(tissues.segmentation, "segmentation.nii.gz", "MultiLabel", "int16"),
+        gm=moved(tissues.gm, "gm.nii.gz", "Gaussian", "float32", "float32"),
+        wm=moved(tissues.wm, "wm.nii.gz", "Gaussian", "float32", "float32"),
+        csf=moved(tissues.csf, "csf.nii.gz", "Gaussian", "float32", "float32"),
+        tools=own("antsApplyTransforms"),
+    )
+    head_only.unlink()
+    if grid.parent == out:
+        grid.unlink()
+    return volumes
+
+
+# ------------------------------------------------------------------------------------------------
+# Everything, in order
+
+
+@dataclass(frozen=True)
+class Anatomy:
+    """What the functional part needs of the anatomy."""
+
+    reference: Reference
+    brain: Brain
+    tissues: Tissues
+    normalizations: tuple[Normalization, ...]
+    skull_stripped: bool
+
+    def normalization(self, space: Space) -> Normalization:
+        """The registration to ``space``'s template."""
+        for n in self.normalizations:
+            if n.space == space.name:
+                return n
+        raise KeyError(f"the anatomy was not registered to {space.name}")
+
+
+def fit_anatomy(
+    images: Sequence[str | os.PathLike[str]],
+    spaces: Sequence[Space],
+    templates: Templates,
+    work: Work,
+    settings: Settings,
+    *,
+    lesion: str | os.PathLike[str] | None = None,
+    skull_strip: str = "auto",
+    skull_strip_template: Space | None = None,
+    longitudinal: bool = False,
+) -> Anatomy:
+    """sMRIPrep's ``init_anat_fit_wf`` without surfaces.
+
+    ``images``: the participant's T1w images. ``spaces``: the templates to register to (each
+    once, whatever its resolutions). ``lesion``: a lesion mask (``*_label-lesion_roi``).
+    ``skull_strip``: ``"auto"`` (look at the images), ``"force"`` or ``"skip"``."""
+    if skull_strip not in ("auto", "force", "skip"):
+        raise ValueError(f"skull_strip must be 'auto', 'force' or 'skip', not {skull_strip!r}")
+    paths = tuple(Path(i).absolute() for i in images)
+    atlas = skull_strip_template or Space("OASIS30ANTs")
+    # Everything the run needs before any work: a missing program or template stops it at once
+    needed = [("fsl", "fast", "the tissues")]
+    if len(paths) > 1:
+        needed.append(("freesurfer", "mri_robust_template", f"{len(paths)} T1w images to average"))
+    check(needed, settings)
+    brain_template = templates.brain(atlas.template, atlas.cohort)
+    quality = 2 if settings.sloppy else 1
+    heads = {s.name: templates.head(s, quality) for s in reversed(spaces)}
+
+    reference = work.run(anatomical_reference, paths, longitudinal=longitudinal, settings=settings)
+    stripped = skull_strip == "skip" or (
+        skull_strip == "auto" and all(is_skull_stripped(p) for p in paths)
+    )
+    if stripped:
+        brain = work.run(mask_stripped_brain, reference.image, settings=settings)
+    else:
+        brain = work.run(extract_brain, reference.image, brain_template, settings=settings)
+    tissues = work.run(segment_tissues, brain.brain, settings=settings)
+    ways = [
+        work.run(
+            normalize,
+            brain.t1w,
+            brain.mask,
+            head,
+            None if lesion is None else Path(lesion).absolute(),
+            settings=settings,
+        )
+        for head in reversed(heads.values())
+    ]
+    return Anatomy(reference, brain, tissues, tuple(ways), stripped)

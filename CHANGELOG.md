@@ -12,6 +12,11 @@ The changes on `main` since 0.1.0rc1, for the next release.
 
 ### Added
 
+- **larmorprepx's anatomy** (a preview, as Python functions; the command comes with the functional part): one T1w reference, the brain,
+  its tissues, the registration to the output spaces and the derivatives with fMRIPrep's names
+  ([docs/larmorprepx/design.md](docs/larmorprepx/design.md)), compared with recorded fMRIPrep runs step by step
+  ([docs/larmorprepx/comparison.md](docs/larmorprepx/comparison.md)).
+
 - **A surface registration of LARMORX's own**, in MSM's place: `larmorx surface register`,
   `lx.surface.register` ([docs/api/surface-register.md](docs/api/surface-register.md)). It lays a person's
   cortex, drawn on a sphere, over a standard one (fsLR) until the folds agree, in seconds, and leaves no

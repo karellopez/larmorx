@@ -604,6 +604,15 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     add_arguments(st)
     st.set_defaults(func=cmd_pipeline_stages)
+    pr = sub.add_parser(
+        "prep",
+        help="compare larmorprepx with the recorded fMRIPrep runs, step by step, each step on "
+        "fMRIPrep's own input",
+    )
+    from larmorx_validation import prep
+
+    prep.add_arguments(pr)
+    pr.set_defaults(func=prep.cmd)
     fg = sub.add_parser(
         "figures",
         help="draw a tool's figures (records, benchmarks, real outputs) for the documentation site",

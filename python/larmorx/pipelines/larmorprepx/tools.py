@@ -1,0 +1,81 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Which port of a program runs, and the record of it.
+
+larmorprepx runs the clean rooms by default, whatever is installed, so that one command gives one
+result on every computer (the user, 2026-12-24). :func:`port` applies that rule to one program; a
+program without a clean room runs its replica, said once, and :func:`check` says before a run
+starts which package is missing. :class:`Tool` is what a result's JSON names.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Iterable
+from dataclasses import dataclass
+from typing import Literal
+
+from larmorx import _replica
+from larmorx.pipelines.larmorprepx.settings import Settings
+
+__all__ = ["MissingToolError", "Tool", "check", "own", "port"]
+
+_LOGGER = logging.getLogger("larmorx.larmorprepx")
+_said: set[tuple[str, str]] = set()
+
+
+class MissingToolError(RuntimeError):
+    """A program this run needs whose package is not installed."""
+
+
+@dataclass(frozen=True)
+class Tool:
+    """A program that made a result: the original it stands for, which port ran
+    (``"clean-room"``, ``"replica"``, or ``"port"`` where there is only one), and the package and
+    version that holds it."""
+
+    name: str
+    port: Literal["clean-room", "replica", "port"]
+    package: str
+    version: str
+
+
+def own(*names: str) -> tuple[Tool, ...]:
+    """Programs with one port, in larmorx itself (ANTs', fMRIPrep's own steps)."""
+    here = _replica.CLEAN_ROOM
+    return tuple(Tool(name, "port", here.package, here.version) for name in names)
+
+
+def port(
+    family: str, name: str, settings: Settings
+) -> tuple[Literal["clean-room", "replica"], Tool]:
+    """The ``implementation=`` for ``name`` and its record."""
+    known = _replica.registry()[(family, name)]
+    if settings.implementation == "clean-room" and known.original:
+        made = _replica.CLEAN_ROOM
+        return "clean-room", Tool(name, "clean-room", made.package, made.version)
+    selected = _replica.select(family, name, "replica")
+    assert selected is not None
+    made = selected.implementation()
+    if settings.implementation == "clean-room" and (family, name) not in _said:
+        _said.add((family, name))
+        _LOGGER.warning(
+            "%s has no clean room yet: its exact replica runs (%s %s, %s)",
+            name, made.package, made.version, made.licence,
+        )  # fmt: skip
+    return "replica", Tool(name, "replica", made.package, made.version)
+
+
+def check(needed: Iterable[tuple[str, str, str]], settings: Settings) -> None:
+    """Whether every program of ``needed`` (family, name, what asks for it) can run;
+    :class:`MissingToolError` names all that cannot and what to install."""
+    missing = []
+    for family, name, why in needed:
+        try:
+            port(family, name, settings)
+        except _replica.ReplicaNotFoundError:
+            known = _replica.registry()[(family, name)]
+            missing.append(f"- {name} ({why}): {known.install}")
+    if missing:
+        raise MissingToolError(
+            "this run needs programs that are not installed:\n" + "\n".join(missing)
+        )

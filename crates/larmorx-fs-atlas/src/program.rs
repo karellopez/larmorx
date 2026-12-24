@@ -209,7 +209,11 @@ fn register(
     m.extend_from_slice(atlas_name);
     m.extend_from_slice(b"'...");
     line(p, m);
-    let mut atlas = match Atlas::read(atlas_name, &opts.place) {
+    let read = Atlas::read(atlas_name, &opts.place);
+    for t in read.iter().flat_map(|a| &a.said) {
+        line(p, t);
+    }
+    let mut atlas = match read {
         Ok(a) => a,
         Err(e) => {
             p.errno = e.errno;

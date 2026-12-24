@@ -2,6 +2,7 @@
 //! The atlas's samples (`specs/freesurfer-mri-em-register.md` §4.4): the thinned set the search
 //! works on, and every prior point for the last alignment. A set is kept in columns.
 
+use larmorx_fs_core::volume::cma;
 use rayon::prelude::*;
 
 use super::model::{NONE, Near};
@@ -16,6 +17,11 @@ pub struct Samples {
     pub prior: Vec<f32>,
     pub mean: Vec<f32>,
     pub variance: Vec<f32>,
+    /// For an atlas of several inputs: how many, each sample's means, and its covariances (the upper
+    /// triangle). `mean` and `variance` hold the first input's.
+    pub inputs: usize,
+    pub means: Vec<f32>,
+    pub covariances: Vec<f32>,
 }
 
 impl Samples {
@@ -27,7 +33,36 @@ impl Samples {
         self.label.is_empty()
     }
 
-    fn push(&mut self, point: [usize; 3], label: u16, prior: f32, mean: f32, variance: f32) {
+    /// A sample of the class `class` of the atlas (none: mean 0, variance 1).
+    fn push(
+        &mut self,
+        atlas: &Atlas,
+        point: [usize; 3],
+        label: u16,
+        prior: f32,
+        class: Option<usize>,
+    ) {
+        let (n, ncov) = (atlas.ninputs, atlas.ncov());
+        let (mean, variance) = class.map_or((0.0, 1.0), |c| {
+            (atlas.class_mean[c * n], atlas.class_cov[c * ncov])
+        });
+        self.inputs = n;
+        if n > 1 {
+            match class {
+                Some(c) => {
+                    self.means
+                        .extend_from_slice(&atlas.class_mean[c * n..(c + 1) * n]);
+                    self.covariances
+                        .extend_from_slice(&atlas.class_cov[c * ncov..(c + 1) * ncov]);
+                }
+                None => {
+                    self.means.extend(std::iter::repeat_n(0.0, n));
+                    let unit =
+                        (0..n).flat_map(|r| (r..n).map(move |c| f32::from(u8::from(r == c))));
+                    self.covariances.extend(unit);
+                }
+            }
+        }
         for (column, v) in self.point.iter_mut().zip(point) {
             column.push(v as u16);
         }
@@ -45,6 +80,9 @@ impl Samples {
         self.prior.append(&mut other.prior);
         self.mean.append(&mut other.mean);
         self.variance.append(&mut other.variance);
+        self.inputs = self.inputs.max(other.inputs);
+        self.means.append(&mut other.means);
+        self.covariances.append(&mut other.covariances);
     }
 }
 
@@ -73,12 +111,29 @@ pub struct Thinning {
     pub prior: f64,
 }
 
+/// The prior points nearer to the lateral ventricles than `-vent_spacing` allows for a sample of white
+/// matter, thalamus or caudate: their distances.
+pub struct Ventricles {
+    /// Each prior point's distance from the nearest one of a lateral ventricle, negative inside.
+    pub distance: Vec<f32>,
+    pub least: f32,
+}
+
+impl Ventricles {
+    fn refuses(&self, label: u16, point: usize) -> bool {
+        let l = f64::from(label);
+        (cma::is_wm(l) || cma::is_thalamus(l) || cma::is_caudate(l))
+            && self.distance[point] < self.least
+    }
+}
+
 /// The thinned set of a pass and the line `total sample mean = ... (... zeros)`; `draw` gives the
 /// program's next random number between 0 and 1 (`specs/freesurfer-core.md` §9).
 pub fn thinned(
     atlas: &Atlas,
     near: &Near,
     how: Thinning,
+    ventricles: Option<&Ventricles>,
     draw: &mut dyn FnMut() -> f64,
 ) -> (Samples, String) {
     let stride = (how.spacing / f64::from(atlas.prior_spacing)) as f32;
@@ -169,7 +224,8 @@ pub fn thinned(
                         } else {
                             (share >= least || share >= factor * largest[l]) && share >= least / 2.0
                         };
-                        if enough {
+                        let here = || atlas.prior_index(g[0], g[1], g[2]);
+                        if enough && !ventricles.is_some_and(|v| v.refuses(label, here())) {
                             let mean = w.mean[l] / w.weight[l];
                             out.push(Candidate { label, share, mean });
                         }
@@ -239,13 +295,7 @@ pub fn thinned(
                     unknown.push(at);
                 }
                 counts[usize::from(best.label)] += 1;
-                out.push(
-                    point,
-                    best.label,
-                    prior,
-                    atlas.class_mean[c * atlas.ninputs],
-                    atlas.class_cov[c * atlas.ncov()],
-                );
+                out.push(atlas, point, best.label, prior, Some(c));
             }
         }
     }
@@ -281,16 +331,10 @@ pub fn every(atlas: &Atlas, likely: &[u32], near: &Near) -> (Samples, usize) {
                     let node = [at[0], at[1], atlas.node_of_prior(z, 2)];
                     let class = atlas
                         .class_of(atlas.node_index(node[0], node[1], node[2]), label)
-                        .or_else(|| nearest_class(atlas, node, label));
-                    let (mean, variance) = class.map_or((0.0, 1.0), |c| {
-                        (
-                            atlas.class_mean[c * atlas.ninputs],
-                            atlas.class_cov[c * atlas.ncov()],
-                        )
-                    });
+                        .or_else(|| crate::model::nearest_class(atlas, node, label));
                     without += usize::from(class.is_none());
                     let prior = atlas.prior_value[i as usize];
-                    out.push([x, y, z], label, prior, mean, variance);
+                    out.push(atlas, [x, y, z], label, prior, class);
                 }
             }
             (out, without)
@@ -302,28 +346,4 @@ pub fn every(atlas: &Atlas, likely: &[u32], near: &Near) -> (Samples, usize) {
         without += n;
     }
     (all, without)
-}
-
-/// The class of `label` with a positive variance at the node nearest to `node`.
-fn nearest_class(atlas: &Atlas, node: [usize; 3], label: u16) -> Option<usize> {
-    let mut best: Option<(usize, usize)> = None;
-    let [nx, ny, nz] = atlas.node_dims;
-    for x in 0..nx {
-        for y in 0..ny {
-            for z in 0..nz {
-                let d = x.abs_diff(node[0]).pow(2)
-                    + y.abs_diff(node[1]).pow(2)
-                    + z.abs_diff(node[2]).pow(2);
-                if best.is_some_and(|b| b.0 <= d) {
-                    continue;
-                }
-                if let Some(c) = atlas.class_of(atlas.node_index(x, y, z), label)
-                    && atlas.class_cov[c * atlas.ncov()] > 0.0
-                {
-                    best = Some((d, c));
-                }
-            }
-        }
-    }
-    best.map(|b| b.1)
 }

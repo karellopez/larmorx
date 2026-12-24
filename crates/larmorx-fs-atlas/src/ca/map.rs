@@ -87,7 +87,7 @@ pub fn prior_points(m: &Nodes<'_>, img: [usize; 3], grid: [usize; 3]) -> Vec<u32
     out
 }
 
-fn nint(v: f32) -> i32 {
+pub(super) fn nint(v: f32) -> i32 {
     let v = f64::from(v);
     (if v >= 0.0 { v + 0.5 } else { v - 0.5 }) as i32
 }

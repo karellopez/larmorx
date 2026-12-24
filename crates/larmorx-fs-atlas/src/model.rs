@@ -131,12 +131,17 @@ pub fn regularize_covariances(atlas: &mut Atlas, r: f64) -> Vec<String> {
             )
         })
         .collect();
+    // (the weight and the class's own part in single precision, the added part in double: the
+    // likelihoods of a real head show it with a weight of 0.3)
+    let r = r as f32;
     for cov in atlas.class_cov.chunks_exact_mut(ncov) {
         let mut k = 0;
         for row in 0..n {
             for col in row..n {
-                let v = (1.0 - r) * cov[k] as f64 + if row == col { r * means[row] } else { 0.0 };
-                cov[k] = v as f32;
+                cov[k] *= 1.0 - r;
+                if row == col {
+                    cov[k] = (f64::from(cov[k]) + f64::from(r) * means[row]) as f32;
+                }
                 k += 1;
             }
         }
@@ -150,6 +155,7 @@ pub fn regularize_covariances(atlas: &mut Atlas, r: f64) -> Vec<String> {
 /// `m global + (1 - m) own`.
 pub fn regularize_means(atlas: &mut Atlas, m: f64) {
     let n = atlas.ninputs;
+    let m = m as f32;
     let maxlabel = atlas.class_label.iter().copied().max().unwrap_or(0) as usize;
     let mut sum = vec![0.0f64; (maxlabel + 1) * n];
     let mut wsum = vec![0.0f64; maxlabel + 1];
@@ -190,8 +196,9 @@ pub fn regularize_means(atlas: &mut Atlas, m: f64) {
             } else {
                 sum[l * n + i] / wsum[l]
             };
-            let own = atlas.class_mean[c * n + i] as f64;
-            atlas.class_mean[c * n + i] = (m * global + (1.0 - m) * own) as f32;
+            // (as the covariances: its own part in single precision)
+            let own = (1.0 - m) * atlas.class_mean[c * n + i];
+            atlas.class_mean[c * n + i] = (f64::from(own) + f64::from(m) * global) as f32;
         }
     }
 }

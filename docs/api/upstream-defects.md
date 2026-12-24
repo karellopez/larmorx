@@ -436,8 +436,37 @@ changed it (`reproduce`); nothing is said when the two would agree.
 | FS-1381 | FreeSurfer `mri_em_register` | `larmorx freesurfer mri_em_register` | `-t` with a transform that is not from voxels to voxels: its kind printed as part of a memory address | the kind, in both modes |
 | FS-1488 | FreeSurfer `mri_em_register` | `larmorx freesurfer mri_em_register`, `lx.freesurfer.mri_em_register` | an output that cannot be written: a message and exit status 0 | the same message, exit status 1 |
 | FS-1385 | FreeSurfer `mri_em_register` | `larmorx freesurfer mri_em_register` | `-rh` prints a white matter mean that was never set | the right hemisphere's mean; the transform is the same |
+| FS-333 | FreeSurfer `mri_em_register` | `larmorx freesurfer mri_em_register` | `-example`: a label of 1 to 10 voxels gets the sum of their intensities as its brightness | such a label is left as the atlas has it |
+| FS-334 | FreeSurfer's T2 mask | `larmorx freesurfer mri_em_register` | `-t2mask`, `-amask` with a T2 image that is not of bytes: voxels far from any erased one are erased | the neighbours themselves are tested |
+| FS-335 | FreeSurfer `mri_em_register` | `larmorx freesurfer mri_em_register` | samples nearer to one another than the atlas's points (`-spacing 1`, `-scales 4`): a crash | every point of the atlas is sampled |
+| FS-336 | FreeSurfer `mri_em_register` | `larmorx freesurfer mri_em_register` | `-baby`, `-exvivo` with an atlas of several contrasts: the program is stopped (status 134) | the mode over all contrasts |
+| FS-337 | FreeSurfer `mri_em_register` | `larmorx freesurfer mri_em_register` | `-d`, `-r` with several inputs: all but the first become empty | every input is moved |
 | FS-271 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | an option without its value: FreeSurfer reads past the arguments | a message, exit status 1 |
 | FS-332 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | `-insert-wm-bet-putctx`: the output loses its colour table and its command lines after an error | both kept |
+| FS-1426 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | `-wm`, `-fwm` with a segmentation that is not of bytes: its values are read from other places | read by the file's own type |
+| FS-1427 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | `-fcd`: every white matter hypointensity gets the left side's label | each keeps its side |
+| FS-1428 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | `-fcd`: white matter is searched only where the atlas has no left cortex | compared with its own side's cortex and white matter |
+| FS-1431 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | `-e`: a voxel is compared with the class of a neighbour's label in place of its own; white matter that stays white matter is counted as changed | compared with its own label's class, the changes counted |
+| FS-1432 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | `-e`: an unknown voxel away from any cortex or white matter counts as the left side's | it stays unknown |
+| FS-1435 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | `-wmsa`: the white matter gets the caudate's covariance | its own |
+| FS-1436 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | `-wmsa`: a voxel outside the atlas surrounded by white matter: a crash | it keeps its label |
+| FS-2191 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | `-wmsa_probs`: the prior of one hypointensity label alone | the sum over all of them |
+| FS-2190 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | `-gsmooth`: the atlas's prior points lose their training counts | kept |
+| FS-2192 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | `-mri`: the head's own intensity where the atlas has no class of the likeliest label | 0 |
+| FS-1352 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | `-renormalize_iter`, `-cross-sequence` with an atlas without a label above 100 (recon-all's): a crash | every label is looked at |
+| FS-1354 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | `-histo-norm`: labels the list has not are scaled by memory contents | they keep their intensities |
+| FS-1355 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | `-histo-norm`: the first subject is left out of its acquisition's average | every subject counts |
+| FS-1438 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | `-sa-aqueduct` without a third or a fourth ventricle: a crash | the aqueduct is not continued |
+| FS-1439 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | `-sa-aqueduct`: the aqueduct's entry written past a short colour table | the table made longer |
+| FS-291 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | `-f` with an image that is not of bytes: read as bytes | refused with a message |
+| FS-338 | FreeSurfer `mri_ca_normalize`, `mri_em_register` | `larmorx freesurfer mri_ca_normalize`, `larmorx freesurfer mri_em_register` | a mask opened in place (`-seg`, `-aseg`, `-amask`) keeps what lies far from its eroded voxels | a real opening |
+| FS-1461 | FreeSurfer `mri_ca_normalize` | `larmorx freesurfer mri_ca_normalize` | a control point moved to an even voxel beside it lands on another voxel than the one found | it lands on the one found |
+| FS-1465, FS-1474 | FreeSurfer `mri_ca_normalize` | `larmorx freesurfer mri_ca_normalize` | an option without its value: FreeSurfer reads past the arguments | a message, exit status 1 |
+| FS-1466, FS-1475 | FreeSurfer `mri_ca_normalize` | `larmorx freesurfer mri_ca_normalize` | a head of odd extent: the last plane becomes 0 and its neighbours darker; with `-seg` a crash | the field's last plane repeated |
+| FS-1470 | FreeSurfer `mri_ca_normalize` | `larmorx freesurfer mri_ca_normalize` | a T2 image that cannot be read: the message names the mask | the T2 image named |
+| FS-1471, FS-1477 | FreeSurfer `mri_ca_normalize` | `larmorx freesurfer mri_ca_normalize` | `-renorm`: a line without a label and an intensity takes the numbers of the line before | a message, exit status 1 |
+| FS-1473 | FreeSurfer `mri_ca_normalize` | `larmorx freesurfer mri_ca_normalize` | one output fewer than inputs: a crash after the first outputs | a message at once, exit status 1 |
+| FS-1476 | FreeSurfer `mri_ca_normalize` | `larmorx freesurfer mri_ca_normalize` | `-seg`, `-aseg` with a head of 32-bit integers: a crash | a message, exit status 1 |
 | FS-1737 | FreeSurfer `talairach_avi` | `lx.freesurfer.talairach_avi` | a volume of 32-bit or unsigned 16-bit integers is refused, exit status 1 | registered |
 | FS-1738 | FreeSurfer `talairach_avi` | `larmorx freesurfer talairach_avi` | a transform in the current folder loses its voxel map | the voxel map left beside it |
 | FS-1739 | FreeSurfer `talairach_avi` | `lx.freesurfer.talairach_avi` | a blank in a name ends the run with exit status 0 and nothing done | the names as given |

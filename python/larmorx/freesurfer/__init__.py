@@ -3,6 +3,8 @@
 
 - :func:`mri_ca_label`: FreeSurfer 8.2.0's ``mri_ca_label``, every voxel of a head labelled with its
   brain structure: recon-all's subcortical labels.
+- :func:`mri_ca_normalize`: a head whose white matter is equally bright everywhere, by an atlas of the
+  brain: recon-all's step between ``mri_em_register`` and ``mri_ca_register``.
 - :func:`mri_ca_register`: FreeSurfer 8.2.0's ``mri_ca_register``, the nonlinear registration of a
   head to a labelled atlas, from which recon-all labels the subcortical structures.
 - :func:`mri_em_register`: FreeSurfer 8.2.0's ``mri_em_register``, the affine registration of a head

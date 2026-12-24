@@ -3,6 +3,7 @@
 """FreeSurfer's programs whose functions are written from their descriptions."""
 
 from larmorx.freesurfer._programs.bbregister import BbregisterResult, bbregister
+from larmorx.freesurfer._programs.mri_ca_normalize import MriCaNormalizeResult, mri_ca_normalize
 from larmorx.freesurfer._programs.mri_convert import MriConvertResult, mri_convert
 from larmorx.freesurfer._programs.mri_coreg import MriCoregResult, mri_coreg
 from larmorx.freesurfer._programs.mri_label2label import MriLabel2labelResult, mri_label2label
@@ -34,6 +35,7 @@ from larmorx.freesurfer._programs.recon_all import ReconAllResult, recon_all
 
 __all__ = [
     "BbregisterResult",
+    "MriCaNormalizeResult",
     "MriConvertResult",
     "MriCoregResult",
     "MriLabel2labelResult",
@@ -51,6 +53,7 @@ __all__ = [
     "MrisInflateResult",
     "ReconAllResult",
     "bbregister",
+    "mri_ca_normalize",
     "mri_convert",
     "mri_coreg",
     "mri_label2label",

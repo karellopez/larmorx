@@ -11611,6 +11611,88 @@ def _(ctx: Context) -> dict[str, Any]:
     return out
 
 
+def _emr_atlas(kind: int) -> bytes:
+    """The atlas of ``_emr_files`` with two numbers a class: two images' (``kind`` 0), or T1 and PD (2)."""
+    out = struct.pack(">3f8i", 5, 2, 4, 16, 16, 16, 8, 8, 8, 2, 1)
+    for x, y, z in np.ndindex(8, 8, 8):
+        out += struct.pack(">2i", len(_EMR_MEANS), 60 + (x * 5 + y * 3 + z) % 17)
+        for label, mean in _EMR_MEANS.items():
+            by = (x + 2 * y + 3 * z) % 5
+            if kind == 2:
+                values = (2600 - 17 * mean + 9 * by, 900 + mean + 5 * by, 8000, 500, 3600)
+            else:
+                values = (mean + by, 130 - mean + by, 40 + (x + y * z) % 7, 3, 35)
+            out += struct.pack(">i5f", label, *values)
+    grid = np.stack(np.indices((16, 16, 16)), axis=-1) * 2
+    for i, label in enumerate(_emr_label(grid).ravel()):
+        out += struct.pack(">2iif", 1, 20 + i % 11, label, 1.0)
+    out += struct.pack(">5i", 0xAB2C, 2, 1, kind, 3)
+    out += struct.pack(">12f", -1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0)
+    return out + struct.pack(">3i3f", 32, 32, 32, 1, 1, 1)
+
+
+@case("cli.freesurfer.mri_em_register.options", covers=("cli:freesurfer mri_em_register",))
+def _(ctx: Context) -> dict[str, Any]:
+    """The options recon-all does not use: another criterion with the input moved and every extra file; the
+    atlas changed by hand, a MINC transform; two inputs; an atlas of T1 and PD brought to a FLASH image; the
+    ex vivo criterion with a T2 mask; the snapshots and their TIFF views."""
+    _emr_files(ctx.dir)
+    (ctx.dir / "two.gca").write_bytes(_emr_atlas(0))
+    (ctx.dir / "tissue.gca").write_bytes(_emr_atlas(2))
+    (ctx.dir / "flash.mgh").write_bytes(
+        (ctx.dir / "head.mgh").read_bytes() + struct.pack(">4f", 18, 0.5, 4, 0)
+    )
+    x, y, z = np.indices((32, 32, 32))
+    label = _emr_label(np.stack([x + 2, y - 1, z + 1], axis=-1))
+    _car_mgh(ctx.dir / "seg.mgh", label.astype(np.uint8))
+    t2 = np.where(label == 0, 5 + 180 * ((x * 5 + y * 3 + z) % 17 == 0), 130)
+    _car_mgh(ctx.dir / "t2.mgh", t2.astype(np.uint8))
+    (ctx.dir / "r.txt").write_text("# label, intensity\n2 112\n3 60\n24 40\n")
+    small = ["-steps", "2", "-nscales", "2", "-spacing", "4"]
+    moved = ["-d", "1", "0.5", "-1", "-r", "3", "0", "-2"]
+    files = ["-fsamples", "f.mgh", "-samples", "s.mgh", "-nsamples", "ns.mgh", "-norm", "n.mgh", "-write_mean", "m.mgh"]  # fmt: skip
+    changed = ["-baby", "-renorm", "r.txt", "-example", "head.mgh", "seg.mgh", "-lh", "-insert", "77", "140", "16", "16", "16", "1"]  # fmt: skip
+    saved_dir, saved_env = os.getcwd(), dict(os.environ)
+    os.environ.pop("OMP_NUM_THREADS", None)
+    os.environ["IMAGE_SIZE"] = "48"
+    os.chdir(ctx.dir)
+    folders = {str(ctx.dir), os.getcwd()}
+    given = {f.name for f in ctx.dir.iterdir()}
+    out: dict[str, Any] = {}
+    try:
+        for name, argv in (
+            ("files", ["-robust", "-vent_spacing", "3", *moved, *files, *small, "head.mgh", "atlas.gca", "files.lta"]),
+            ("atlas", [*changed, "-debug_voxel", "3", "4", "3", *small, "head.mgh", "atlas.gca", "atlas.xfm"]),
+            ("two", ["-rigid", "-clamp", "9", *small, "head.mgh", "mask.mgh", "two.gca", "two.lta"]),
+            ("variance", ["-var", *small, "head.mgh", "atlas.gca", "variance.lta"]),
+            ("tissue", [*small, "flash.mgh", "tissue.gca", "tissue.lta"]),
+            ("exvivo", ["-exvivo", "-amask", "seg.mgh", "t2.mgh", "100", *small, "head.mgh", "atlas.gca", "exvivo.lta"]),
+            ("snapshots", ["-w", "1", "-steps", "2", "-nscales", "1", "-spacing", "4", "head.mgh", "atlas.gca", "shots.lta"]),
+        ):  # fmt: skip
+            code, *streams = _core.cli_main(["larmorx", "--n-threads", "2", "freesurfer", "mri_em_register", *argv], [], None)  # fmt: skip
+            texts = (_car_text(t, *folders) for t in streams)
+            out.update(_status_outputs(name, (code, *texts)))
+    finally:
+        os.chdir(saved_dir)
+        os.environ.clear()
+        os.environ.update(saved_env)
+    snapshots = hashlib.sha256()
+    for f in sorted(ctx.dir.iterdir()):
+        if f.name in given:
+            continue
+        data = f.read_bytes()
+        if f.suffix == ".mgz":
+            data = gzip.decompress(data)
+        elif f.suffix in (".lta", ".xfm"):
+            data = b"\n".join(s for s in data.split(b"\n") if b"reated by" not in s)
+        if "shots" in f.name:  # (some fifty files: one sum)
+            snapshots.update(f.name.encode() + b"\0" + data)
+        else:
+            out[f.name] = hashlib.sha256(data).hexdigest()
+    out["snapshots"] = snapshots.hexdigest()
+    return out
+
+
 @case("py.freesurfer.mri_em_register", covers=("lx.freesurfer.mri_em_register",))
 def _(ctx: Context) -> dict[str, Any]:
     """``lx.freesurfer.mri_em_register`` of a head of real numbers and its mask in memory, on three
@@ -11766,6 +11848,240 @@ def _(ctx: Context) -> dict[str, Any]:
     text = (ctx.dir / "a.label_intensities.txt").read_bytes()
     out["label_intensities"] = hashlib.sha256(text).hexdigest()
     return out
+
+
+def _cal_runs(
+    ctx: Context, runs: Sequence[tuple[str, list[str]]], tool: str = "mri_ca_label"
+) -> dict[str, Any]:
+    """Runs of the command line in the case's folder: their statuses and texts, and the files they wrote."""
+    given = {f.name for f in ctx.dir.iterdir()}
+    saved_dir, saved_env = os.getcwd(), dict(os.environ)
+    for name in ("OMP_NUM_THREADS", "SUBJECTS_DIR", "FREESURFER_HOME"):
+        os.environ.pop(name, None)
+    os.chdir(ctx.dir)
+    folders = {str(ctx.dir), os.getcwd()}
+    out: dict[str, Any] = {}
+    try:
+        for name, argv in runs:
+            code, *streams = _core.cli_main(["larmorx", "--n-threads", "2", "freesurfer", tool, *argv], [], None)  # fmt: skip
+            texts = [_car_text(t, *folders) for t in streams]
+            texts[0] = "\n".join(
+                s for s in texts[0].split("\n")
+                if not s.startswith(("hostname ", "sysname ", "machine ", "mri_ca_label ru_", "mri_ca_label utimesec", "mri_ca_label stimesec", "mri_ca_label took", "normalization took"))
+            )  # fmt: skip
+            out.update(_status_outputs(name, (code, *texts)))
+    finally:
+        os.chdir(saved_dir)
+        os.environ.clear()
+        os.environ.update(saved_env)
+    for path in sorted(ctx.dir.iterdir()):
+        if path.name in given:
+            continue
+        data = path.read_bytes()
+        data = gzip.decompress(data) if path.suffix == ".mgz" else data
+        if path.suffix in (".mgh", ".mgz"):  # (the command line and the time follow the voxels)
+            *extent, kind = struct.unpack(">5i", data[4:24])
+            data = data[: 284 + (1 if kind == 0 else 4) * int(np.prod(extent))]
+        out[path.name] = hashlib.sha256(data).hexdigest()
+    return out
+
+
+@case("cli.freesurfer.mri_ca_label.options", covers=("cli:freesurfer mri_ca_label",))
+def _(ctx: Context) -> dict[str, Any]:
+    """Options recon-all does not use: the images of how likely the labels are, with the ventricles grown;
+    another segmentation's white matter kept and the atlas's brightness from a labelled head; a list of
+    brightnesses, the input scaled and its histogram matched; the likeliest image; an atlas of T1 and PD."""
+    _cal_files(ctx.dir)
+    (ctx.dir / "tissue.gca").write_bytes(_emr_atlas(2))
+    head = (ctx.dir / "head.mgh").read_bytes()
+    (ctx.dir / "flash.mgh").write_bytes(head + struct.pack(">4f", 18, 0.5, 4, 0))
+    x, y, z = np.indices((32, 32, 32))
+    label = _cal_label(np.stack([x, y, z], axis=-1) * 10 + np.array([11, -7, 4]))
+    _car_mgh(ctx.dir / "seg.mgh", label.astype(np.uint8))
+    near = np.isin(label, (3, 42)) & ((x * 5 + y * 3 + z) % 7 == 0)
+    _car_mgh(
+        ctx.dir / "white.mgh", np.where(np.isin(label, (2, 41)) | near, 110, 0).astype(np.uint8)
+    )
+    other = np.clip((x * 11 + y * 7 + z * 13) % 151 + 20, 0, 255) * (label > 0)
+    _car_mgh(ctx.dir / "other.mgh", other.astype(np.uint8))
+    (ctx.dir / "r.txt").write_text("# label, intensity\n2 112\n3 60\n43 29.5\n")
+    tail = ["head.mgh", "head.m3z", "atlas.gca"]
+    call = ["-relabel_unlikely", "5", ".3", "-prior", "0.5", "-align"]
+    images = ["-write_probs", "p", "-write_likelihood", "l.mgz", "-wmsa_probs", "w", "-expand"]
+    white = ["-fwm", "white.mgh", "-example", "head.mgh", "seg.mgh", "-write_renorm", "white.gca"]
+    runs = [
+        ("images", [*images, *tail, "a.mgh"]),
+        ("white", [*white, *call, *tail, "b.mgh"]),
+        ("matched", ["-renormalize", "r.txt", "-h", "-heq", "other.mgh", *tail, "c.mgh"]),
+        ("likeliest", ["-mri", "m.mgh", *tail, "d.mgh"]),
+        ("tissue", ["flash.mgh", "none", "tissue.gca", "e.mgh"]),
+    ]
+    return _cal_runs(ctx, runs)
+
+
+@case("cli.freesurfer.mri_ca_label.more", covers=("cli:freesurfer mri_ca_label",))
+def _(ctx: Context) -> dict[str, Any]:
+    """More of its options: the cortex's edges and the ventricles' with the atlas smoothed; the brightness by
+    structures moved with an affine, by the head's own histograms and by a list of other subjects'; the
+    hypointensities found once more, on an atlas that knows their side; the input weighted by its second
+    derivative; the aqueduct in labels of a brain stem."""
+    head, _ = _cal_files(ctx.dir)
+    # the affine: the head's voxels to the atlas's, moved by whole voxels
+    lta = "type = 0\nnxforms = 1\nmean = 0 0 0\nsigma = 1\n1 4 4\n1 0 0 1\n0 1 0 -1\n0 0 1 0\n0 0 0 1\n"
+    (ctx.dir / "head.lta").write_bytes(lta.encode())
+    # the atlas with the hypointensities by their side and a caudate (its classes by their place, x first)
+    atlas = bytearray((ctx.dir / "atlas.gca").read_bytes())
+    o = 44
+    for n in range(8**3 + 16**3):
+        node = n < 8**3
+        side = n // 64 >= 4 if node else (n - 8**3) // 256 >= 8
+        rename = {77: 78 if side else 79, 17: 11, 53: 50}
+        o += 8
+        for _ in range(struct.unpack_from(">i", atlas, o - 8)[0]):
+            old = struct.unpack_from(">i", atlas, o)[0]
+            struct.pack_into(">i", atlas, o, rename.get(old, old))
+            o += 12 if node else 8
+            for _ in range(6 if node else 0):
+                o += 4 + 8 * struct.unpack_from(">i", atlas, o)[0]
+    (ctx.dir / "sides.gca").write_bytes(atlas)
+    x, y, z = np.indices((32, 32, 32))
+    dark = np.where((head > 95) & ((x // 4 + y // 3 + z // 5) % 5 == 0), 78 + (x + y + z) % 5, head)
+    _car_mgh(ctx.dir / "dark.mgh", dark.astype(np.uint8))
+    # other subjects' histograms: hills of whole numbers
+    bins = np.arange(256)
+    rows = ["nsubjects = 3", "ntypes = 2", "nlabels = 3", "2 3 42"]
+    for k in range(3):
+        rows += [f"subject = s{k} type = {k // 2}", "#label = all"]
+        rows.append(" ".join(map(str, (bins * (7 + k)) % 23 + 5)))
+        for name, middle in ((2, 104), (3, 60), (42, 63)):
+            hill = np.maximum(0, 400 - (bins - middle - 3 * k) ** 2)
+            rows += [f"label = {name}", " ".join(map(str, hill))]
+    (ctx.dir / "label_scales.dat").write_bytes(("\n".join(rows) + "\n").encode())
+    # a brain stem, the fourth ventricle behind it with a canal through it, the third above
+    stem = np.where((x - 16) ** 2 + (y - 18) ** 2 // 4 + (z - 14) ** 2 < 26, 16, 0)
+    stem = np.where((x - 16) ** 2 + (y - 23) ** 2 + (z - 9) ** 2 < 14, 15, stem)
+    stem = np.where((abs(x - 16) + abs(z - 13) < 2) & (y > 14) & (y < 24), 15, stem)
+    stem = np.where((x - 16) ** 2 * 3 + (y - 9) ** 2 + (z - 15) ** 2 < 9, 14, stem)
+    _car_mgh(ctx.dir / "stem.mgh", stem.astype(np.uint8))
+    _car_mgh(ctx.dir / "light.mgh", np.where((x + 2 * y + z) % 3 == 0, 1, 40).astype(np.uint8))
+    call = ["-relabel_unlikely", "5", ".3", "-prior", "0.5", "-align"]
+    edges = [
+        "-e",
+        "1",
+        "-bigventricles",
+        "-vent-fix",
+        "2",
+        "100",
+        "2",
+        "-n",
+        "1",
+        "-gsmooth",
+        "1.5",
+    ]
+    tail = ["head.mgh", "head.m3z", "atlas.gca"]
+    runs = [
+        ("edges", [*edges, "-write_likelihood", "l.mgh", *tail, "a.mgh"]),
+        ("moved", [*call, "head.mgh", "head.lta", "atlas.gca", "b.mgh"]),
+        ("iterated", ["-renormalize_iter", "5", "1", "-save_gca", "i.gca", *tail, "c.mgh"]),
+        ("tissues", ["-histo-norm", "-cross-sequence-new", "-save_gca", "t.gca", *tail, "d.mgh"]),
+        ("dark", ["-wmsa", "dark.mgh", "head.m3z", "sides.gca", "e.mgh"]),
+        ("weighted", ["-f", *tail, "none.mgh"]),
+        ("aqueduct", ["-sa-aqueduct", "stem.mgh", "light.mgh", "f.mgh"]),
+    ]  # fmt: skip
+    return _cal_runs(ctx, runs)
+
+
+_CAN_MEANS = {0: 4, 2: 108, 41: 106, 3: 66, 42: 65, 7: 99, 46: 98, 16: 94}
+
+
+def _can_label(p: np.ndarray) -> np.ndarray:
+    """The structure at a voxel (the last axis x, y, z): white matter with a shell of cortex, the cerebellum's below, the
+    brain stem between."""
+    q = p - 16
+    r = (q**2).sum(-1)
+    left = q[..., 0] > 0
+    out = np.where(r < 250, np.where(left, 3, 42), 0)
+    out = np.where(r < 200, np.where(left, 2, 41), out)
+    out = np.where((r < 200) & (q[..., 1] > 5), np.where(left, 7, 46), out)
+    return np.where((r < 200) & (q[..., 1] > 3) & (np.abs(q[..., 0]) < 4), 16, out)
+
+
+def _can_files(folder: Path) -> None:
+    """``atlas.gca`` (8³ nodes, 16³ prior points), an uneven head, its mask and segmentation, the same with an odd
+    extent, a linear transform and a morph."""
+    _cal_files(folder)  # (the morph, about a voxel's move)
+    grid = np.stack(np.indices((32, 32, 32)), axis=-1)
+    label = _can_label(grid)
+
+    def cubes(size: int) -> Iterator[tuple[np.ndarray, np.ndarray]]:
+        for i, j, k in np.ndindex(*(32 // size,) * 3):
+            o = [slice(size * v, size * (v + 1)) for v in (i, j, k)]
+            yield np.unique(label[tuple(o)], return_counts=True)
+
+    out = struct.pack(">3f8i", 5, 2, 4, 16, 16, 16, 8, 8, 8, 1, 1)
+    for n, (labels, _) in enumerate(cubes(4)):
+        out += struct.pack(">2i", len(labels), 64)
+        for one in labels.tolist():
+            out += struct.pack(">i2f", one, _CAN_MEANS[one] + n % 5 / 2, 28 + n % 7)
+    for labels, counts in cubes(2):
+        out += struct.pack(">2i", len(labels), 8)
+        for one, c in zip(labels.tolist(), counts.tolist(), strict=True):
+            out += struct.pack(">if", one, c / 8)
+    out += struct.pack(">5i", 0xAB2C, 2, 1, 0, 3)
+    out += struct.pack(">12f3i3f", -1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0, 32, 32, 32, 1, 1, 1)
+    (folder / "atlas.gca").write_bytes(out)
+    lta = "type = 0\nnxforms = 1\nmean = 0 0 0\nsigma = 1\n1 4 4\n1 0.0078125 0 1\n0 1 0 -1\n0 0 1 0\n0 0 0 1\n"
+    (folder / "head.lta").write_bytes(lta.encode())
+    here = _can_label(grid + np.array([1, -1, 0]))
+    means = np.vectorize(_CAN_MEANS.get)(here)
+    x, y, z = np.moveaxis(grid, -1, 0)
+    noise = (x * 7 + y * 13 + z * 5) % 4
+    vessels = (x * 11 + y * 3 + z * 17) % 97 == 0
+    # (brighter towards one side)
+    head = np.where(here == 0, 3, np.where(vessels, 170, means * (236 + 2 * x) // 256 + noise))
+    head = head.astype(np.uint8)
+    brain = np.where(here > 0, 110, 0).astype(np.uint8)
+    for name, data in (("head", head), ("brain", brain), ("seg", here.astype(np.uint8))):
+        _car_mgh(folder / f"{name}.mgh", data)
+        _car_mgh(folder / f"{name}-odd.mgh", data[:31, :, :31])
+
+
+@case("cli.freesurfer.mri_ca_normalize", covers=("cli:freesurfer mri_ca_normalize",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx --n-threads 2 freesurfer mri_ca_normalize`` (``crates/larmorx-fs-atlas``, ``src/canorm``) in
+    recon-all's form with the control points written; through a morph with the samples written; from a
+    segmentation, alone and before the atlas; an odd extent; a missing atlas, an option without its value, the
+    help and no arguments."""
+    _can_files(ctx.dir)
+    tail = ["atlas.gca", "head.lta"]
+    runs = [
+        ("recon-all", ["-c", "c.mgh", "-mask", "brain.mgh", "head.mgh", *tail, "a.mgh"]),
+        ("morph", ["-n", "2", "-prior", ".4", "-fsamples", "f.mgh", "head.mgh", "atlas.gca", "head.m3z", "b.mgh"]),
+        ("segmentation", ["-seg", "seg.mgh", "head.mgh", "none", "none", "d.mgh"]),
+        ("both", ["-aseg", "seg.mgh", ".5", "-novar", "-extra_norm", ".1", "-n", "1", "head.mgh", *tail, "e.mgh"]),
+        ("odd", ["-n", "1", "-mask", "brain-odd.mgh", "head-odd.mgh", *tail, "g.mgh"]),
+        ("absent", ["head.mgh", "absent.gca", "head.lta", "x.mgh"]),
+        ("no-value", ["-mask"]),
+        ("help", ["-u"]),
+        ("no-argument", []),
+    ]  # fmt: skip
+    return _cal_runs(ctx, runs, "mri_ca_normalize")
+
+
+@case("py.freesurfer.mri_ca_normalize", covers=("lx.freesurfer.mri_ca_normalize",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mri_ca_normalize`` with a mask and its control points in memory, and from a segmentation's
+    file and the atlas to a file."""
+    _can_files(ctx.dir)
+    at = [ctx.dir / n for n in ("head.mgh", "atlas.gca", "head.lta")]
+    room: dict[str, Any] = {"implementation": "clean-room", "n_threads": 2}
+    memory = lx.freesurfer.mri_ca_normalize(
+        *at, mask=ctx.dir / "brain.mgh", control_points=True, **room
+    )
+    lx.freesurfer.mri_ca_normalize(
+        *at, ctx.dir / "out.mgh", aseg=(ctx.dir / "seg.mgh", 0.5), passes=1, **room
+    )
+    return {"output": memory.output.data, "control_points": memory.control_points.data, "again": np.frombuffer((ctx.dir / "out.mgh").read_bytes()[284:284 + 32**3], np.uint8)}  # fmt: skip
 
 
 @case("py.freesurfer.mri_ca_label", covers=("lx.freesurfer.mri_ca_label",))

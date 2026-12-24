@@ -127,6 +127,10 @@ TOOL_NAMES = {
     ): "FreeSurfer's mri_ca_label, a program-level clean room (larmorx-fs-atlas, src/ca)",
     (
         "FreeSurfer",
+        "mri_ca_normalize",
+    ): "FreeSurfer's mri_ca_normalize, a program-level clean room (larmorx-fs-atlas, src/canorm)",
+    (
+        "FreeSurfer",
         "fs-talairach",
     ): "FreeSurfer's talairach_avi and the 4dfp programs it runs (larmorx-fs-classic)",
     ("FreeSurfer", "fs-volumes"): "FreeSurfer's volume programs (larmorx-fs-volumes)",
@@ -168,6 +172,10 @@ def tool_of(rel: str) -> tuple[str, str] | None:
         return ("FreeSurfer", "mri_em_register")
     if rel.startswith(("crates/larmorx-fs-atlas/src/ca/", "crates/larmorx-fs-atlas/tests/ca_")):
         return ("FreeSurfer", "mri_ca_label")
+    if rel.startswith(
+        ("crates/larmorx-fs-atlas/src/canorm/", "crates/larmorx-fs-atlas/tests/canorm_")
+    ):
+        return ("FreeSurfer", "mri_ca_normalize")
     if rel == "crates/larmorx-fs-atlas" or rel.startswith("crates/larmorx-fs-atlas/"):
         return ("FreeSurfer", "mri_ca_register")
     if rel == "crates/larmorx-fs-classic" or rel.startswith("crates/larmorx-fs-classic/"):

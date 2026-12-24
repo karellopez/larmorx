@@ -160,6 +160,7 @@ SUITES: dict[str, tuple[str, str]] = {
             "surface-sphere-project-unproject",
         )
     },
+    "freesurfer-mri-ca-normalize-clean-room": ("freesurfer-mri-ca-normalize", "clean-room"),
 }
 
 

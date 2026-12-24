@@ -13,6 +13,7 @@ use crate::mgh::Place;
 use crate::names::label_name;
 
 use super::program::file_name;
+use super::sequence::By;
 
 /// `-cblum-from-seg`'s labels.
 const CEREBELLUM: [i32; 4] = [7, 8, 46, 47];
@@ -68,6 +69,42 @@ pub struct Settings {
     pub white_by_putamen: i32,
     pub subjects_dir: Option<Vec<u8>>,
     pub usage_file: Option<Vec<u8>>,
+    /// `-example` (the T1, the segmentation), `-renormalize`, `-flash_parms`, `-flash`: the atlas's
+    /// intensities.
+    pub example: Option<[Vec<u8>; 2]>,
+    pub renormalize: Option<Vec<u8>>,
+    pub tissue_file: Option<Vec<u8>>,
+    pub flash: bool,
+    /// `-h`; `-heq` (the template); `-mri` (the image to write).
+    pub scale_input: bool,
+    pub equalize: Option<Vec<u8>>,
+    pub likeliest: Option<Vec<u8>>,
+    /// `-conform`.
+    pub conform: bool,
+    /// `-vent-fix` (steps, the most voxels, neighbours), `-e`, `-bigventricles`.
+    pub fix_ventricles: Option<[i32; 3]>,
+    pub edges: bool,
+    /// `-fcd`.
+    pub dysplasias: bool,
+    pub big_ventricles: bool,
+    /// `-expand`; `-wm`, `-fwm` (the voxels stay).
+    pub expand: bool,
+    pub white: Option<(Vec<u8>, bool)>,
+    /// `-write_probs`, `-write_likelihood`, `-wmsa_probs`: the names without `.mgz`.
+    pub shares: Option<Vec<u8>>,
+    pub likelihood: Option<Vec<u8>>,
+    pub hypo_priors: Option<Vec<u8>>,
+    /// `-f`; `-gsmooth` (mm).
+    pub weigh: bool,
+    pub gaussian: Option<f64>,
+    /// `-renormalize_iter`, `-cross-sequence`, `-cross-sequence-new`.
+    pub by_histograms: Option<By>,
+    /// `-tl`: the temporal lobe's atlas.
+    pub temporal_lobe: Option<Vec<u8>>,
+    /// `-wmsa`.
+    pub hypointensities: bool,
+    /// `-histo-norm`.
+    pub by_subjects: bool,
     /// The first option given whose method is not made yet.
     pub later: Option<String>,
 }
@@ -111,6 +148,29 @@ impl Default for Settings {
             white_by_putamen: 0,
             subjects_dir: None,
             usage_file: None,
+            example: None,
+            renormalize: None,
+            tissue_file: None,
+            flash: false,
+            scale_input: false,
+            equalize: None,
+            likeliest: None,
+            conform: false,
+            fix_ventricles: None,
+            edges: false,
+            dysplasias: false,
+            big_ventricles: false,
+            expand: false,
+            white: None,
+            shares: None,
+            likelihood: None,
+            hypo_priors: None,
+            weigh: false,
+            gaussian: None,
+            by_histograms: None,
+            temporal_lobe: None,
+            hypointensities: false,
+            by_subjects: false,
             later: None,
         }
     }
@@ -123,6 +183,10 @@ pub struct Alone {
     pub output: Vec<u8>,
     /// §5.12: the other segmentation, the labels, whether its CSF counts as nothing; else §5.11.
     pub from: Option<(Vec<u8>, Vec<i32>, bool)>,
+    /// §5.13: the steps, the most voxels, the neighbours; the mask.
+    pub ventricles: Option<([i32; 3], Vec<u8>)>,
+    /// §5.14: the image.
+    pub aqueduct: Option<Vec<u8>>,
     /// §5.11's neighbours.
     pub near: i32,
     /// Whether it says where it writes, and that it is done.
@@ -205,7 +269,6 @@ const NAMES: &[(&str, usize)] = &[
     ("CROSS-SEQUENCE", 0),
     ("CROSS_SEQUENCE", 0),
     ("CROSS-SEQUENCE-NEW", 0),
-    ("CROSS_SEQUENCE_NEW", 0),
     ("RENORMALIZE_ITER", 2),
     ("NO_OLD_RENORMALIZE", 0),
     ("NOHIPPO", 0),
@@ -296,6 +359,8 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
                     input: input.clone(),
                     output: output.clone(),
                     from: Some((values[0].clone(), labels, false)),
+                    ventricles: None,
+                    aqueduct: None,
                     near: 0,
                     says_where: false,
                     done: false,
@@ -307,9 +372,35 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
                     input: values[1].clone(),
                     output: values[2].clone(),
                     from: Some((values[0].clone(), CEREBELLUM.to_vec(), true)),
+                    ventricles: None,
+                    aqueduct: None,
                     near: 0,
                     says_where: true,
                     done: true,
+                });
+            }
+            "SA-VENT-FIX" => {
+                return Parsed::Alone(Alone {
+                    input: values[3].clone(),
+                    output: values[5].clone(),
+                    from: None,
+                    aqueduct: None,
+                    ventricles: Some(([0, 1, 2].map(|k| atoi(&values[k])), values[4].clone())),
+                    near: 0,
+                    says_where: false,
+                    done: false,
+                });
+            }
+            "SA-AQUEDUCT" => {
+                return Parsed::Alone(Alone {
+                    input: values[0].clone(),
+                    output: values[2].clone(),
+                    from: None,
+                    ventricles: None,
+                    aqueduct: Some(values[1].clone()),
+                    near: 0,
+                    says_where: true,
+                    done: false,
                 });
             }
             "SA-INSERT-WM-BET-PUTCTX" => {
@@ -317,6 +408,8 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
                     input: values[0].clone(),
                     output: values[2].clone(),
                     from: None,
+                    ventricles: None,
+                    aqueduct: None,
                     near: atoi(&values[1]),
                     says_where: true,
                     done: false,
@@ -518,6 +611,13 @@ fn option(
             s.smoothings = 2;
             "renormalizing sequences with structure alignment, equivalent to:\n\t-renormalize\n\t-renormalize_mean 0.500\n\t-regularize 0.500".into()
         }
+        "CROSS-SEQUENCE" | "CROSS_SEQUENCE" | "CROSS-SEQUENCE-NEW" => {
+            let new = name.ends_with("NEW");
+            s.by_histograms = Some(if new { By::Tissue } else { By::Label });
+            s.smoothings = 2;
+            s.regularize = 0.5;
+            "labeling across sequences, equivalent to:\n\t-renormalize 1 9\n\t-a 2\n\t-regularize 0.500".into()
+        }
         "NO_OLD_RENORMALIZE" => String::new(),
         "NOHIPPO" => {
             s.hippocampus = false;
@@ -568,16 +668,24 @@ fn option(
             s.passes = int(0);
             format!("setting max iterations to {}...", int(0))
         }
+        "VENT-FIX" => {
+            s.fix_ventricles = Some([int(0), int(1), int(2)]);
+            String::new()
+        }
+        "E" => {
+            s.edges = int(0) != 0;
+            String::new()
+        }
         "FCD" => {
-            later = true;
+            s.dysplasias = true;
             "checking for focal cortical dysplasias".into()
         }
         "WM" => {
-            later = true;
+            s.white = Some((values[0].clone(), false));
             format!("inserting white matter segmentation from {}", text(0))
         }
         "FWM" => {
-            later = true;
+            s.white = Some((values[0].clone(), true));
             format!("inserting fixed white matter segmentation from {}", text(0))
         }
         "SURF" => {
@@ -585,15 +693,15 @@ fn option(
             format!("using surfaces ?h.{} in directory {}", text(1), text(0))
         }
         "HISTO-NORM" => {
-            later = true;
+            s.by_subjects = true;
             "using prior subject histograms for initial GCA renormalization".into()
         }
         "CONFORM" => {
-            later = true;
+            s.conform = true;
             "resampling input volume(s) to be 256^3 and 1mm^3".into()
         }
         "WMSA" => {
-            later = true;
+            s.hypointensities = true;
             "relabeling wm and wmsa in postprocessing".into()
         }
         "NORMPD" => {
@@ -601,31 +709,33 @@ fn option(
             "normalizing PD image (2nd input) to GCA means[1]".into()
         }
         "BIGVENTRICLES" => {
-            later = true;
+            s.big_ventricles = true;
             "handling expanded ventricles...".into()
         }
         "WRITE_PROBS" => {
-            later = true;
+            s.shares = Some(values[0].clone());
             format!("writing label probabilities to {}", text(0))
         }
         "WRITE_LIKELIHOOD" => {
-            later = true;
+            s.likelihood = Some(values[0].clone());
             format!("writing image likelihoods unders labeling to {}", text(0))
         }
         "WMSA_PROBS" => {
-            later = true;
+            s.hypo_priors = Some(values[0].clone());
             format!("Writing WMSA probabilities to file {}", text(0))
         }
         "TL" => {
-            later = true;
+            // (FreeSurfer's program always crashes in it: FS-1440)
+            s.temporal_lobe = Some(values[0].clone());
+            later = !p.mode().reproduce();
             format!("using gca {} to label thin temporal lobe...", text(0))
         }
         "EXPAND" => {
-            later = true;
+            s.expand = true;
             "expanding ventricles in postprocessing...".into()
         }
         "EXAMPLE" => {
-            later = true;
+            s.example = Some([values[0].clone(), values[1].clone()]);
             format!(
                 "using {} and {} as example T1 and segmentations respectively.",
                 text(0),
@@ -633,14 +743,14 @@ fn option(
             )
         }
         "GSMOOTH" => {
-            later = true;
+            s.gaussian = Some(num(0));
             format!(
                 "smoothing atlas with a Gaussian with sigma = {} mm",
                 f("%2.2f", num(0))
             )
         }
         "RENORMALIZE_ITER" => {
-            later = true;
+            s.by_histograms = (int(1) > 0).then_some(By::Label);
             format!(
                 "renormalizing class means {} times after initial labeling using {} window size",
                 int(1),
@@ -648,36 +758,40 @@ fn option(
             )
         }
         "MRI" => {
-            later = true;
+            s.likeliest = Some(values[0].clone());
             format!("building most likely MR volume and writing to {}", text(0))
         }
         "HEQ" => {
-            later = true;
+            s.equalize = Some(values[0].clone());
             format!(
                 "reading template for histogram equalization from {}",
                 text(0)
             )
         }
         "RENORMALIZE" => {
-            later = true;
+            s.renormalize = Some(values[0].clone());
             format!(
                 "renormalizing using predicted intensity values in {}",
                 text(0)
             )
         }
+        "F" => {
+            s.weigh = true;
+            String::new()
+        }
         "FLASH" => {
-            later = true;
+            s.flash = true;
             "using FLASH forward model to predict intensity values...".into()
         }
         "FLASH_PARMS" => {
-            later = true;
+            s.tissue_file = Some(values[0].clone());
             format!(
                 "using FLASH forward model and tissue parms in {} to predict intensity values...",
                 text(0)
             )
         }
         "H" => {
-            later = true;
+            s.scale_input = true;
             "using GCA to histogram normalize input image...".into()
         }
         _ => {

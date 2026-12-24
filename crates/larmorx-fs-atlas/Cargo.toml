@@ -14,6 +14,8 @@ diagnostics = []
 larmorx-core.workspace = true
 # the messages, exit statuses, version options and the linear transform reader (the same clean room)
 larmorx-fs-core = { path = "../larmorx-fs-core" }
+# the snapshots' TIFF files (mri_em_register -w)
+larmorx-io.workspace = true
 # gzip streams: the .mgz inputs and the .m3z morph
 flate2.workspace = true
 # threads over independent work, combined in a fixed order (rule 5)

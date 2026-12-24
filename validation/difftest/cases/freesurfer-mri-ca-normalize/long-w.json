@@ -1,0 +1,150 @@
+{
+ "defect": null,
+ "description": "random testing: reproduce: FreeSurfer's",
+ "expect": "pass",
+ "found": {
+  "detail": "reproduce: FreeSurfer's: standard output: 'MRImask(): AllowDiffGeom = 1' / \"reading transform from 'init.lta'...\"",
+  "n": 19,
+  "seed": "20261224",
+  "shrink_moves": [
+   "tool move 0",
+   "tool move 0",
+   "tool move 2",
+   "tool move 2",
+   "tool move 2",
+   "tool move 3",
+   "tool move 3",
+   "tool move 3",
+   "tool move 3"
+  ],
+  "signature": [
+   "reproduce: FreeSurfer's"
+  ]
+ },
+ "id": "long-w",
+ "implementations": [
+  "clean-room"
+ ],
+ "reason": "found by random testing 2026-12-24",
+ "recipe": {
+  "extra": {
+   "head": {
+    "darker": 0,
+    "dtype": "uint8",
+    "fall": 0,
+    "gain": 100,
+    "noise": 4,
+    "odd": [
+     false,
+     false,
+     false
+    ],
+    "seed": 877282895,
+    "shift": [
+     0,
+     0,
+     0
+    ],
+    "size": 8,
+    "vessels": false
+   }
+  },
+  "features": {
+   "aseg": "aseg.mgz",
+   "dark parts": false,
+   "dilations": 1,
+   "dtype": "int16",
+   "edits": 1,
+   "extreme": false,
+   "fall": 3,
+   "file": "-f",
+   "gain": 98,
+   "mask": true,
+   "noise": 4,
+   "odd x": false,
+   "odd y": false,
+   "odd z": false,
+   "option -W": true,
+   "option -aseg": false,
+   "option -dilate": false,
+   "option -example": true,
+   "option -extra_norm": false,
+   "option -f": false,
+   "option -flash": false,
+   "option -fsamples": false,
+   "option -long": true,
+   "option -n": true,
+   "option -nocerebellum": false,
+   "option -noedit": false,
+   "option -novar": false,
+   "option -nsamples": false,
+   "option -prior": false,
+   "option -r": false,
+   "option -renorm": false,
+   "option -seg": false,
+   "option -side": true,
+   "option -sigma": false,
+   "passes": 4,
+   "prior": 0.5,
+   "seg": "aseg.mgz",
+   "shift x": 2,
+   "shift y": 0,
+   "shift z": 0,
+   "side": "-lh",
+   "sigma": 6,
+   "size of a part": 8,
+   "transform": "init.lta",
+   "vessels": false,
+   "wider": -0.1
+  },
+  "groups": [
+   {
+    "args": [
+     "-long",
+     "aseg.mgz"
+    ],
+    "name": "-long",
+    "optional": true
+   },
+   {
+    "args": [
+     "-W"
+    ],
+    "name": "-W",
+    "optional": true
+   },
+   {
+    "args": [
+     "head.mgz",
+     "atlas.gca",
+     "init.lta",
+     "out.mgz"
+    ],
+    "name": "files",
+    "optional": false
+   }
+  ],
+  "inputs": {},
+  "n": 19,
+  "options": [
+   "-W",
+   "-c",
+   "-example",
+   "-long",
+   "-mask",
+   "-n",
+   "-side"
+  ],
+  "seed": "20261224",
+  "tool": "freesurfer-mri-ca-normalize"
+ },
+ "rule": null,
+ "silent_ok": [
+  "FS-286",
+  "GLIBC-07"
+ ],
+ "status": "fixed",
+ "suite": "freesurfer-mri-ca-normalize-clean-room",
+ "tier": "smoke",
+ "tool": "freesurfer-mri-ca-normalize"
+}

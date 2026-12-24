@@ -2165,6 +2165,41 @@ def test_mri_ca_label_clean_room_needs_no_more_memory_than_freesurfer(tmp_path):
     )
 
 
+def test_mri_ca_normalize_clean_room_needs_no_more_memory_than_freesurfer(tmp_path):
+    """FreeSurfer's ``mri_ca_normalize`` on a recorded head as recon-all calls it, on one thread, against its
+    clean room through the Python entry point on eight (2026-12-24)."""
+    suite = pytest.importorskip("larmorx_validation.parity.freesurfer_mri_ca_normalize")
+    if why := suite.available():
+        pytest.skip(why)
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    heads = suite._heads()
+    mri = heads.subject("ds000005") / "mri"
+    argv = heads.CALL.replace("{atlas}", heads.atlas()).split()
+
+    def fresh(d: Path):
+        def reset() -> None:
+            shutil.rmtree(d, ignore_errors=True)
+            (d / "transforms").mkdir(parents=True)
+            for name in ("nu.mgz", "brainmask.mgz", "transforms/talairach.lta"):
+                shutil.copyfile(mri / name, d / name)
+
+        reset()
+        return reset
+
+    o_dir, l_dir = tmp_path / "freesurfer", tmp_path / "larmorx"
+    code, fs_mib = _original_peak([str(heads.probe.official()), *argv], heads.probe.base_env(o_dir), "freesurfer",
+                                  fresh(o_dir), o_dir, heads.probe.POLICY.volatile, "freesurfer")  # fmt: skip
+    assert code == 0
+    cmd = [sys.executable, "-m", "larmorx", "--n-threads", "8", "freesurfer", suite.TOOL, *argv]
+    code, mib, entry, _ = larmorx_peak(cmd, dict(os.environ), l_dir, fs_mib, fresh(l_dir))
+    assert code == 0
+    print(f"mri_ca_normalize: larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f}")
+    assert mib <= allowance(fs_mib, entry), (
+        f"mri_ca_normalize: larmorx {mib:.0f} MiB, FreeSurfer {fs_mib:.0f} MiB, the entry point {entry:.1f} MiB"
+    )
+
+
 # --- fMRIPrep's confound estimation ----------------------------------------------------------------
 
 #: The confounds' part (2026-11-12): fMRIPrep's ``acompcor``, ``tcompcor``, ``dvars`` and

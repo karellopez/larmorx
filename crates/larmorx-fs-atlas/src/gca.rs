@@ -9,6 +9,9 @@
 
 use std::io::Read;
 
+use larmorx_fs_core::clib::printf::sprintf_f64;
+use larmorx_fs_core::mri::ctab::{ColorTable, ColorTableEntry};
+
 use crate::mgh::{Geometry, Place};
 
 /// The atlas's grids, classes and priors.
@@ -47,6 +50,10 @@ pub struct Atlas {
     pub prior_total: Vec<i32>,
     /// The labels seen beside each class, where they were asked for and the atlas has them.
     pub neighbours: Option<Neighbours>,
+    /// The colour table the file holds, and its bytes there.
+    pub table: Option<(ColorTable, Vec<u8>)>,
+    /// What FreeSurfer prints while it reads the file.
+    pub said: Vec<String>,
 }
 
 /// The labels seen beside each class with their priors: class `c`'s on side `s` (x + 1, x - 1,
@@ -93,6 +100,91 @@ impl Cursor<'_> {
         self.pos += 1;
         Some(v)
     }
+}
+
+/// A binary colour table (`specs/freesurfer-io.md` §13): `Ok(None)` where the file ends inside it.
+fn colour_table(c: &mut Cursor<'_>) -> Result<Option<ColorTable>, String> {
+    let first = match c.i32() {
+        None => return Ok(None),
+        Some(v) if v > 0 || v == -2 => v,
+        Some(_) => return Err("CTABreadFromBinary: unknown version".to_owned()),
+    };
+    let version = if first > 0 { 1 } else { 2 };
+    let what = format!("CTABreadFromBinaryV{version}");
+    // a text: its length, then its bytes up to the first NUL, at most 1,023
+    let text = |c: &mut Cursor<'_>, of: &str| -> Result<Option<Vec<u8>>, String> {
+        let Some(n) = c.i32() else { return Ok(None) };
+        let Ok(n) = usize::try_from(n) else {
+            return Err(format!("{what}: {of} length was {n}"));
+        };
+        let Some(raw) = c.b.get(c.pos..c.pos + n) else {
+            return Ok(None);
+        };
+        c.pos += n;
+        let end = raw.iter().position(|&b| b == 0).unwrap_or(n);
+        Ok(Some(raw[..end.min(1023)].to_vec()))
+    };
+    let places = if version == 1 {
+        first
+    } else {
+        let Some(n) = c.i32() else { return Ok(None) };
+        if n < 0 {
+            return Err(format!("{what}: nentries was {n}"));
+        }
+        n
+    };
+    let Some(fname) = text(c, "file name")? else {
+        return Ok(None);
+    };
+    let stored = if version == 1 {
+        places
+    } else {
+        let Some(n) = c.i32() else { return Ok(None) };
+        n
+    };
+    let mut entries: Vec<Option<ColorTableEntry>> = Vec::new();
+    for k in 0..stored.max(0) {
+        let place = if version == 1 {
+            k
+        } else {
+            let Some(n) = c.i32() else { return Ok(None) };
+            if n < 0 {
+                return Err(format!("{what}: read entry index {n}"));
+            }
+            n
+        } as usize;
+        if entries.get(place).is_some_and(Option::is_some) {
+            return Err(format!("{what}: Duplicate structure {place}"));
+        }
+        let Some(name) = text(c, &format!("structure {place} name"))? else {
+            return Ok(None);
+        };
+        let mut v = [0i32; 4];
+        for v in &mut v {
+            let Some(n) = c.i32() else { return Ok(None) };
+            *v = n;
+        }
+        v[3] = 255i32.wrapping_sub(v[3]);
+        if entries.len() <= place {
+            entries.resize(place + 1, None);
+        }
+        entries[place] = Some(ColorTableEntry {
+            name,
+            rgbai: v,
+            rgbaf: v.map(|v| (f64::from(v as f32) / 255.0) as f32),
+            ..ColorTableEntry::default()
+        });
+    }
+    if entries.len() < places as usize {
+        // (a count is no promise: at most as many places as the file could hold)
+        entries.resize((places as usize).min(c.b.len()), None);
+    }
+    Ok(Some(ColorTable {
+        entries,
+        fname,
+        version,
+        ..ColorTable::default()
+    }))
 }
 
 impl Atlas {
@@ -224,7 +316,9 @@ impl Atlas {
         let version = c.f32().ok_or_else(|| msg("): could not read file", 0))?;
         if version < 4.0 {
             return Err(msg(
-                &format!("): version {version:.1} atlases (the old layout) are not supported yet"),
+                &format!(
+                    "): a version {version:.1} atlas (the layout before 4.0) holds no prior points"
+                ),
                 0,
             ));
         }
@@ -403,6 +497,8 @@ impl Atlas {
             prior_value,
             prior_total,
             neighbours,
+            table: None,
+            said: Vec::new(),
         };
         // the tagged section (item 7)
         let mut tagged = false;
@@ -421,11 +517,24 @@ impl Atlas {
                     atlas.kind = if matches!(t, 0..=2) { t } else { 99 };
                 }
                 1 => {
-                    c.i32().ok_or_else(|| ends("tagged parameters"))?;
+                    let count = c.i32().ok_or_else(|| ends("tagged parameters"))?;
+                    let f =
+                        |v: f64| String::from_utf8_lossy(&sprintf_f64(b"%2.1f", v)).into_owned();
+                    atlas.said.push(format!(
+                        "reading {count} MR parameters out of GCA header..."
+                    ));
                     for i in 0..ninputs {
                         let p = (|| Some([c.f32()?, c.f32()?, c.f32()?]))()
                             .ok_or_else(|| ends("tagged parameters"))?;
                         atlas.mr[i] = p;
+                        let [tr, angle, te] = p.map(f64::from);
+                        let degrees = 360.0 * angle / (2.0 * std::f64::consts::PI);
+                        atlas.said.push(format!(
+                            "input {i}: TR={} msec, FA={} deg, TE={} msec",
+                            f(tr),
+                            f(degrees),
+                            f(te)
+                        ));
                     }
                 }
                 3 => {
@@ -450,7 +559,22 @@ impl Atlas {
                     atlas.geometry.sizes = s;
                 }
                 4 => {
-                    return Err(msg("): colour tables in an atlas are not supported yet", 0));
+                    let from = c.pos;
+                    let table = colour_table(&mut c)
+                        .map_err(|text| ReadError {
+                            message: text.into_bytes(),
+                            errno: 0,
+                        })?
+                        .ok_or_else(|| ends("colour table"))?;
+                    atlas
+                        .said
+                        .push("reading colortable from GCA file...".to_owned());
+                    atlas.said.push(format!(
+                        "colortable with {} entries read (originally {})",
+                        table.entries.len(),
+                        String::from_utf8_lossy(&table.fname)
+                    ));
+                    atlas.table = Some((table, bytes[from..c.pos].to_vec()));
                 }
                 other => {
                     return Err(msg(&format!("): unknown tag {other:x}\n"), 0));

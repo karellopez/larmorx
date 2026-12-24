@@ -1665,6 +1665,18 @@ defects! {
         "RASFromSurfaceRAS_ (and VGtkreg2RAS) given a matrix larger than 4 x 4 to fill computes the tkregister matrix's inverse into it as if it were 4 x 4 and the product into it again: a 4 x N matrix (N > 4) gets the numbers laid out across its rows, the program ends when one of the matrix's first 4 x 4 numbers left unwritten is not finite, and one of more than 4 rows gives nothing after a size-mismatch error";
     FS_332 = "FS-332", "FreeSurfer", true,
         "MRIclone given the source itself as its destination frees the source's colour table before copying it: the volume loses its colour table after an error that no table could be copied";
+    FS_333 = "FS-333", "FreeSurfer", true,
+        "mri_em_register -example gives a label that has 1 to 10 voxels in the example segmentation the sum of the example's intensities there as its intensity in the atlas (8 voxels of about 32 make 254), where the program means to leave such a label out (more voxels: their mean or their most frequent value); larmorx leaves the atlas's own intensity by default (reproduce: the sum), noted";
+    FS_334 = "FS-334", "FreeSurfer", true,
+        "the T2 mask (mri_em_register's, mri_ca_register's and mri_ca_normalize's -t2mask and -amask) with a T2 volume that is not of bytes reads its working mask's neighbours as bytes, one per voxel: in a volume of 32-bit reals half of each voxel's bytes are 0 whatever it holds, so nearly every bright voxel far from the brain counts as beside an erased one and is erased in the first of the five passes; larmorx tests the neighbours themselves by default (reproduce: the bytes), noted";
+    FS_335 = "FS-335", "FreeSurfer", true,
+        "mri_em_register crashes when the samples' spacing falls below the distance of the atlas's own points (2 mm in FreeSurfer's atlases): -spacing 1, or the fourth pass of -scales 4 from the default 8 mm; larmorx samples every point of the atlas there by default (reproduce: status 139), noted";
+    FS_336 = "FS-336", "FreeSurfer", true,
+        "mri_em_register -baby and -exvivo with an atlas of several inputs write past the array that holds a tissue class's modes: '*** stack smashing detected ***: terminated', status 134; larmorx takes the mode over all the inputs' means by default (reproduce: the message and the status), noted";
+    FS_337 = "FS-337", "FreeSurfer", true,
+        "mri_em_register -d and -r with several inputs move the first and leave the others empty (0 everywhere), and the registration goes on with them; larmorx moves every input by default (reproduce: the first alone), noted";
+    FS_338 = "FS-338", "FreeSurfer", true,
+        "an opening in place (MRIopen, MRIopenN: the white matter mask of mri_ca_normalize -seg and -aseg, the T2 mask's dark voxels) dilates into the mask it began with, and a dilation writes only the box of its source: what the mask held outside the eroded voxels' box stays (a mask that the erosions empty is not opened at all, but dilated); corrected: the opening";
     FS_167 = "FS-167", "FreeSurfer", true,
         "the binary readers of one number (fread1, fread2, freadLong, freadFloat, and znzread1, znzreadShort, znzreadInt, znzreadLong, znzreadFloat, znzreadDouble) at the end of a file return a number whose missing bytes are memory contents; freadLong, znzreadInt, znzreadFloat, znzreadLong and znzreadDouble keep there, within one reading function, bytes of the numbers read just before them, as freadInt does (FS-49): a tag's length cut by the end of a C stream or of a compressed or plain volume file, a binary colour table's numbers in such a file, and the numbers of the tags after a volume's data";
     FS_168 = "FS-168", "FreeSurfer", true,
@@ -3313,6 +3325,12 @@ defects! {
         "segmenting the aqueduct (mri_ca_label -sa-aqueduct) in labels with a colour table of fewer than 541 entries writes the aqueduct's entry outside the table; corrected: the table is made longer";
     FS_1440 = "FS-1440", "FreeSurfer", true,
         "labelling the thin white matter of the temporal lobe (mri_ca_label -tl) always crashes: the means and covariances of its samples have no memory; corrected: the step is done";
+    FS_2190 = "FS-2190", "FreeSurfer", true,
+        "smoothing an atlas by a Gaussian (mri_ca_label and mri_ca_register -gsmooth) loses the training count of every prior point: a label a point does not list then has the prior 1e-10 in place of 0.1 over the count";
+    FS_2191 = "FS-2191", "FreeSurfer", true,
+        "the image of the hypointensities' priors (mri_ca_label -wmsa_probs) holds the prior of the last hypointensity class of a voxel's node alone, not the sum over them";
+    FS_2192 = "FS-2192", "FreeSurfer", true,
+        "the most likely image under an atlas (mri_ca_label -mri) keeps the input's own values where the atlas has no class of the place's likeliest label (after -lh and -rh), and at a place without labels; corrected: 0";
     FS_758 = "FS-758", "FreeSurfer", true,
         "reading a compressed GCA atlas (.gcz) whose compressed data is damaged: damaged at its start, the version is taken from memory contents; damaged after the nodes and priors, the reading never ends";
     FS_432 = "FS-432", "FreeSurfer", true,
@@ -4611,6 +4629,8 @@ defects! {
         "mri_ca_register -renorm_map and -cross-sequence: the scale of a label the label loop never reached (an atlas label above the label above 100 that ended it, in the first frame) and the mode printed for an inferior lateral ventricle the atlas has no class of are values FreeSurfer never computed (memory contents); larmorx scales such a label by 1 and prints the label's mode over the atlas, with a notice";
     FS_1354 = "FS-1354", "FreeSurfer", true,
         "mri_ca_register -histo-norm (the atlas renormalized by matching label histograms of a library of subjects): the labels without a histogram in the library get a scale and an offset FreeSurfer never computed (memory contents), which it writes into the label intensities file (those lines differ from run to run) and applies to the atlas's classes of those labels (recon-all's atlas has six such labels); larmorx gives them scale 1 and offset 0 (no renormalization), with a notice (reproduce: 0 and 0, what FreeSurfer's runs show for those labels)";
+    FS_1355 = "FS-1355", "FreeSurfer", true,
+        "choosing the acquisition whose subjects are most like the input (mri_ca_label and mri_ca_register -histo-norm): the first subject of the list is left out of its acquisition's average";
     FS_1356 = "FS-1356", "FreeSurfer", true,
         "mri_ca_register -histo-norm with a label histogram library (label_scales.dat) that ends early or does not parse: FreeSurfer reads through a null pointer or keeps values it never read; larmorx stops with a clear error in both modes";
     FS_1357 = "FS-1357", "FreeSurfer", true,

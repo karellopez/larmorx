@@ -127,6 +127,18 @@ The changes on `main` since 0.1.0rc1, for the next release.
   (`crates/larmorx-fs-atlas`, Apache-2.0), experimental, that takes seconds where FreeSurfer's takes half an hour. Its
   labels are FreeSurfer's voxel for voxel: on six heads with four versions of each, after every step of the method, and
   with its options on a small atlas (`docs/validation/freesurfer-mri-ca-label-clean-room.md`).
+- **FreeSurfer's affine registration to its atlas, every option** (`larmorx freesurfer mri_em_register`): robust, variance and
+  ex vivo criteria, several inputs, atlases of T1 and proton density, a T2 mask, the atlas's brightness changed by hand, by
+  list or by example, the samples' volumes, the normalised image and the snapshots; 185 command lines give FreeSurfer's
+  transform, log, output and files byte for byte. `mri_ca_label` gains the images of how likely its labels are, white matter
+  from another segmentation, atlases of T1 and proton density, the ventricles' rules and the look for dysplasias.
+- **More of FreeSurfer's `mri_ca_label`**: the atlas's brightness matched under an affine transform (`-align` with an `.lta`),
+  by the head's own histograms and by those of other subjects; the atlas smoothed; hypointensities found once more; the
+  aqueduct. Its options are now compared on real heads too, with FreeSurfer's own atlas, where seven of them needed a
+  correction: `-e`, `-expand`, `-n`, `-mri`, `-wm`, `-bigventricles` and `-regularize`.
+- **FreeSurfer's `mri_ca_normalize`** (`larmorx freesurfer mri_ca_normalize`): the step of recon-all between its two registrations
+  to the atlas, which evens a head's brightness; every option. recon-all's result voxel for voxel on six heads, in 3 to 5
+  seconds where FreeSurfer takes half a minute.
 - **Wide vectors chosen at run time** (`larmorx_core::wide`): a loop can run in a copy compiled for AVX2 or AVX-512 when
   the processor has them, with the same bits as the ordinary one. `mri_ca_register` uses it; the exponentials of
   `larmorx_core::math::exp_in_place` (FAST's too) run eight at a time with AVX-512.

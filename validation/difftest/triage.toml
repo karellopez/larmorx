@@ -4704,3 +4704,13 @@ implementation = "replica"
 signature = ["reproduce: exit status"]
 status = "open"
 explanation = "The third trial: a damaged Siemens image header (0029,1010) crashes the original while it reads the file; larmorx reads it without a notice. For track F (crates/larmorx-dcm2niix): seed 17751940 of the probe."
+
+# ---------------------------------------------------------------- mri_ca_normalize, clean room (relay 44, 2026-12-24)
+
+[[difference]]
+tool = "freesurfer-mri-ca-normalize"
+implementation = "clean-room"
+signature = ["reproduce: FreeSurfer's"]
+status = "fixed"
+explanation = "First trials 2026-12-24 (seeds 20261224 and 20261225; 28 of about 6,700 calls), four mistakes of larmorx's, no defect of FreeSurfer's: with `-W` the control points of `-long` print a line for each structure's mask; with `-aseg` and `-seg` together FreeSurfer uses `-aseg`'s volume and never reads the other; an image whose white matter is too broad for a scale takes the bin nearest to the atlas's mode, not the mode itself (in mri_em_register and mri_ca_label too); and where that bin lies outside the histogram the program says a scale of infinity, then ends with its error. One call of each is kept."
+link = "validation/difftest/cases/freesurfer-mri-ca-normalize/"

@@ -11,11 +11,12 @@ checks it; it holds no FreeSurfer code. The official program runs as a black box
   heads, both of recon-all's calls, the recorded input and six changed by one unit of noise), step by step: the printed
   criteria of the translation search, the transform after each call of the nine-parameter search, the steps of the last
   alignment, the transform in the file, the line forms and fixed numbers. No run of FreeSurfer.
-- **`small.py --candidate '<command>' [--only <names>] [--show 20]`**: an atlas of 64³ voxels and small heads made by
-  seeded random numbers and plain arithmetic, FreeSurfer's program beside the candidate on 53 sets of options (the
-  search's steps and ranges, the spacing and the scales, a starting transform, rigid, one variance for all, the clamp,
-  the prior, the intensities, byte, short and real inputs, other extents and voxel sizes, the alignment alone): the transform, the log and the output
-  must be the same line by line (times and memory masked). Seconds a run. One at a time (a lock).
+- **`small.py --candidate '<command>' [--only <names>] [--show 20] [--jobs 3]`**: an atlas of 64³ voxels and small heads
+  made by seeded random numbers and plain arithmetic, FreeSurfer's program beside the candidate on 185 command lines that
+  take every option: the search, the criteria, the atlas changed, masks, several inputs, atlases of T1 and PD and of FLASH
+  images, the ex vivo mode, every extra file and the snapshots. The transform, the log, both streams and every other file
+  must be the same, byte by byte (times and memory masked; after a crash, what FreeSurfer had written must begin the
+  candidate's). Seconds a run. One script at a time (a lock).
 - **`tools/single_precision.py`**: how the rounding was found (below).
 
 Every command inside a memory box (`scripts/orchestration/boxed.sh 6 ...`), with `LD_LIBRARY_PATH` as the cache's key
@@ -26,8 +27,8 @@ holds it.
 - `path.py`: **84 of 84 transforms are FreeSurfer's to the last digit of the file**, and so are every printed transform
   of the search, every line of the translation search and the number of steps of the last alignment; the line forms, the
   fixed numbers and the file's other fields too.
-- `small.py`: with `--upstream-defects reproduce` in the candidate's command 53 of 53 the same; by default 52, and `-rh` prints
-  one number that FreeSurfer never set (FS-1385).
+- `small.py` (relay 42, 2026-12-24): with `--upstream-defects reproduce` in the candidate's command **185 of 185 the same**. By
+  default 44 differ, each by a defect that larmorx corrects (`CORRECTIONS` in the parity suite names them).
 - `emreg.py trial` (tag em40, `specs/freesurfer-mri-em-register.md` §6.3): items 1 to 4 pass, every displacement 0.0000 mm; the
   programs after it: `docs/validation/freesurfer-mri-em-register-clean-room.md` and the relay's notes.
 - `emreg.py cli`: with `--upstream-defects reproduce` the same but for the crashes of a missing value (status 139) and the
@@ -62,3 +63,13 @@ The search turns and scales about the centre of mass of the atlas's mean image. 
 voxel of that image is the atlas's voxel; for another extent or voxel size the two volumes' middles lie together and the
 place is computed in single precision, which decides the halves (`cropped`, `long-voxels`, `small-voxels` of `small.py`:
 only that rule gives FreeSurfer's transforms).
+
+## What the options showed that the specifications had not said (relay 42)
+
+The criteria of `-robust` and `-exvivo` leave out a sample whose own place lies beyond the outermost voxels' centres; the
+usual one and `-var` score it at the nearest voxel. `-exvivo`'s criterion is kept in double precision, the others in
+single. With several inputs the products with a covariance's inverse are summed in double precision and kept in single.
+With `-rigid` the whole alignment, not each of its rounds, is repeated from the transform made orthonormal, as long as
+that made its value *larger*. The number of `-scales` is also the number of divisions that ends the search when nothing
+was found between the last two. A snapshot's views show the slices at 0.4 and 0.6 of the volume whatever `-debug_voxel`,
+`-lh` and `-rh` say. `-example` sums the intensities of a label of ten voxels or fewer instead of leaving it out (FS-333).

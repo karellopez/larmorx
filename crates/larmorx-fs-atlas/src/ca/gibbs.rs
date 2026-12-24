@@ -22,7 +22,7 @@ pub struct Gibbs<'a> {
     /// The neighbours' weight.
     pub weight: f64,
     /// The voxels that keep their labels.
-    pub fixed: Option<&'a [bool]>,
+    pub fixed: Option<Vec<bool>>,
     /// The voxels with several labels to choose from, in the volume's order.
     choice: Vec<u32>,
     /// Per voxel with a choice whether one around it has none.
@@ -30,6 +30,8 @@ pub struct Gibbs<'a> {
     /// Per voxel the best label among the neighbours it had when it was last looked at.
     best: Vec<u16>,
     marked: Vec<bool>,
+    /// Of a later pass: the rank of each marked voxel.
+    ranks: Option<Vec<u32>>,
 }
 
 const NEVER: u64 = u64::MAX;
@@ -39,7 +41,7 @@ impl<'a> Gibbs<'a> {
         field: &'a Field<'a>,
         labels: &'a mut Vec<u16>,
         weight: f64,
-        fixed: Option<&'a [bool]>,
+        fixed: Option<Vec<bool>>,
     ) -> Gibbs<'a> {
         let n = labels.len();
         let several = |o: usize| match field.point[o] {
@@ -55,7 +57,7 @@ impl<'a> Gibbs<'a> {
         let choice: Vec<u32> = (0..n as u32)
             .into_par_iter()
             .with_min_len(4096)
-            .filter(|&o| several(o as usize) && fixed.is_none_or(|f| !f[o as usize]))
+            .filter(|&o| several(o as usize) && fixed.as_ref().is_none_or(|f| !f[o as usize]))
             .collect();
         let settled_near = choice
             .par_iter()
@@ -70,6 +72,7 @@ impl<'a> Gibbs<'a> {
             settled_near,
             best: labels.clone(),
             marked: vec![false; n],
+            ranks: None,
             labels,
         };
         let all = std::mem::take(&mut g.choice);
@@ -124,10 +127,39 @@ impl<'a> Gibbs<'a> {
             self.marked[o as usize] = true;
         }
         let field = self.field;
-        self.pass(|o| {
-            let (x, y, z) = (o % w, (o / w) % h, o / (w * h));
-            (sureness(field, o) * w * h * d + (x * h + y) * d + z) as u64
+        self.pass(|o| first_rank(field, [w, h, d], o))
+    }
+
+    /// The place in the last pass's order of a voxel it looked at.
+    pub fn rank_of(&self, o: usize) -> Option<u64> {
+        let looked = self.marked[o] && self.choice.binary_search(&(o as u32)).is_ok();
+        looked.then(|| match &self.ranks {
+            Some(ranks) => u64::from(ranks[o]),
+            None => first_rank(self.field, self.field.dims, o),
         })
+    }
+
+    /// The voxels of prior points without labels that a pass looks at, to no effect (`changed`: by the pass
+    /// before, none before the first).
+    pub fn looked_at_in_vain(&self, changed: Option<&[u32]>) -> Vec<bool> {
+        let (f, dims) = (self.field, self.field.dims);
+        let listed = |o: usize| match f.point[o] {
+            NONE => usize::MAX,
+            p => f.listed(p).len(),
+        };
+        let mut moved = vec![false; if changed.is_some() { f.point.len() } else { 0 }];
+        for &c in changed.unwrap_or_default() {
+            moved[c as usize] = true;
+        }
+        (0..f.point.len())
+            .into_par_iter()
+            .with_min_len(4096)
+            .map(|o| {
+                listed(o) == 0
+                    && self.fixed.as_ref().is_none_or(|f| !f[o])
+                    && (changed.is_none() || around(dims, o).any(|q| moved[q] || listed(q) == 1))
+            })
+            .collect()
     }
 
     /// A later pass: `changed` are the voxels the pass before changed.
@@ -152,7 +184,9 @@ impl<'a> Gibbs<'a> {
         for (at, &k) in (0..).zip(&order) {
             rank[asked[k as usize] as usize] = at;
         }
-        self.pass(|o| u64::from(rank[o]))
+        let changed = self.pass(|o| u64::from(rank[o]));
+        self.ranks = Some(rank);
+        changed
     }
 
     /// A pass over the marked voxels in the order of `rank`.
@@ -206,7 +240,7 @@ impl<'a> Gibbs<'a> {
                 if q == v
                     || p == NONE
                     || self.field.listed(p).len() < 2
-                    || self.fixed.is_some_and(|f| f[q])
+                    || self.fixed.as_ref().is_some_and(|f| f[q])
                 {
                     continue;
                 }
@@ -237,6 +271,12 @@ pub fn around(dims: [usize; 3], o: usize) -> impl Iterator<Item = usize> {
         ys.into_iter()
             .flat_map(move |y| xs.into_iter().map(move |x| x + w * (y + h * z)))
     })
+}
+
+/// A voxel's place in the first pass's order.
+fn first_rank(field: &Field<'_>, [w, h, d]: [usize; 3], o: usize) -> u64 {
+    let (x, y, z) = (o % w, (o / w) % h, o / (w * h));
+    (sureness(field, o) * w * h * d + (x * h + y) * d + z) as u64
 }
 
 /// How sure the atlas is of voxel `o`'s likeliest class, 0 to 255.

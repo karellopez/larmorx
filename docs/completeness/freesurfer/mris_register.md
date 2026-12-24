@@ -10,7 +10,7 @@ edited by hand.
 |---|---|---|---|
 | the call without the options below | mris_register.cpp | same | `mris_register -canon nosuch lh.sphere t.mgh lh.r0` |
 
-## Options (77 of 80)
+## Options (77 of 77, 3 never compared)
 
 | Item | In the source | Replica | The call, or what is open |
 |---|---|---|---|

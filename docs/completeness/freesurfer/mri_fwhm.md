@@ -10,7 +10,7 @@ edited by hand.
 |---|---|---|---|
 | the call without the options below | mri_fwhm.cpp | same | `mri_fwhm --soap one.mgz mask.mgz 3 o.mgz --i f.mgz` |
 
-## Options (54 of 61)
+## Options (54 of 54, 7 never compared)
 
 | Item | In the source | Replica | The call, or what is open |
 |---|---|---|---|

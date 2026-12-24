@@ -10,7 +10,7 @@ edited by hand.
 |---|---|---|---|
 | the call without the options below | mris_remove_intersection.cpp | same | `mris_remove_intersection lh.cube out_cube` |
 
-## Options (11 of 12)
+## Options (11 of 11, 1 never compared)
 
 | Item | In the source | Replica | The call, or what is open |
 |---|---|---|---|

@@ -10,7 +10,7 @@ edited by hand.
 |---|---|---|---|
 | the call without the options below | mris_topo_fixer.cpp | same | `mris_topo_fixer -orig_name orig.nofix -out_name orig.premesh -mgz -warnings -seed 1234 -int golden lh` |
 
-## Options (0 of 3)
+## Options (0 of 0, 3 never compared)
 
 | Item | In the source | Replica | The call, or what is open |
 |---|---|---|---|

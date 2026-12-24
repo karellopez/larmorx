@@ -7,7 +7,7 @@ a call with it and larmorx gave the same exit status, the same files and the sam
 A program's name leads to its rows. What is not looked at here: pairs of options, and what a program does with damaged
 inputs (the programs' own validation records and the random testing hold those).
 
-96 programs have a replica in larmorx; 78 of them do everything looked at here, 18 still have an open row; 3946 of 4004 rows are shown. 20 programs have a clean room; none is complete before all its rows are.
+96 programs have a replica in larmorx; 78 of them do everything looked at here, 18 still have an open row; 3946 of 4004 rows are shown. 20 programs have a clean room; 14 of them take every row. A program is complete when both columns say so.
 
 | Program | Replica complete | Rows shown | What the replica lacks | Clean room | What the clean room lacks |
 |---|---|---|---|---|---|

@@ -10,7 +10,7 @@ edited by hand.
 |---|---|---|---|
 | the call without the options below | mris_curvature.cpp | same | `mris_curvature -k1K2 lh.round 3 k12 more` |
 
-## Options (36 of 38)
+## Options (36 of 36, 2 never compared)
 
 | Item | In the source | Replica | The call, or what is open |
 |---|---|---|---|

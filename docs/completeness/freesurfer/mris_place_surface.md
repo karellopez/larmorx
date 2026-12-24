@@ -10,7 +10,7 @@ edited by hand.
 |---|---|---|---|
 | the call without the options below | mris_place_surface.cpp | same | `mris_place_surface --THICKNESS rh.cube rh.bumpy 0 5 rh.o9` |
 
-## Options (117 of 119)
+## Options (117 of 117, 2 never compared)
 
 | Item | In the source | Replica | The call, or what is open |
 |---|---|---|---|

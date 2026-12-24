@@ -10,7 +10,7 @@ edited by hand.
 |---|---|---|---|
 | the call without the options below | mris_fix_topology.cpp | same | `mris_fix_topology -threads 1 -mgz -sdir . -sphere qsphere.nofix -inflated inflated.nofix -orig orig.nofix -out orig.premesh -noadd golden lh` |
 
-## Options (57 of 60)
+## Options (57 of 57, 3 never compared)
 
 | Item | In the source | Replica | The call, or what is open |
 |---|---|---|---|

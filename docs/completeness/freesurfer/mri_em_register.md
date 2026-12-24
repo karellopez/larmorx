@@ -10,7 +10,7 @@ edited by hand.
 |---|---|---|---|---|---|
 | the call without the options below | mri_em_register.cpp | same | `mri_em_register -scales 0 h.mgh a.gca o.lta` | same |  |
 
-## Options (77 of 81)
+## Options (77 of 77, 4 never compared)
 
 | Item | In the source | Replica | The call, or what is open | Clean room | How near, or what it says |
 |---|---|---|---|---|---|

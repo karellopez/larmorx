@@ -10,7 +10,7 @@ edited by hand.
 |---|---|---|---|
 | the call without the options below | mris_smooth.cpp | same | `mris_smooth lh.cube lh.s2` |
 
-## Options (20 of 23)
+## Options (20 of 20, 3 never compared)
 
 | Item | In the source | Replica | The call, or what is open |
 |---|---|---|---|

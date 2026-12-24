@@ -10,7 +10,7 @@ edited by hand.
 |---|---|---|---|
 | the call without the options below | mri_label2label.cpp | same | `mri_label2label --surf-label2mask sd/src/label/lh.a.label sd/src/surf/lh.white m23.mgh` |
 
-## Options (56 of 57)
+## Options (56 of 56, 1 never compared)
 
 | Item | In the source | Replica | The call, or what is open |
 |---|---|---|---|

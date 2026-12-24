@@ -10,7 +10,7 @@ edited by hand.
 |---|---|---|---|
 | the call without the options below | mri_convert.cpp | same | `mri_convert in.mgz out.nii.gz` |
 
-## Options (256 of 262)
+## Options (256 of 260, 2 never compared)
 
 | Item | In the source | Replica | The call, or what is open |
 |---|---|---|---|

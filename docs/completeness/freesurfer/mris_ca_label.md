@@ -10,7 +10,7 @@ edited by hand.
 |---|---|---|---|
 | the call without the options below | mris_ca_label.cpp | same | `mris_ca_label -seed 1234 subj lh lh.sphere.reg a1.gcs subj/label/out.annot` |
 
-## Options (21 of 22)
+## Options (21 of 21, 1 never compared)
 
 | Item | In the source | Replica | The call, or what is open |
 |---|---|---|---|

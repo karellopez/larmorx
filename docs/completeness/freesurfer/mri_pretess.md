@@ -10,7 +10,7 @@ edited by hand.
 |---|---|---|---|---|---|
 | the call without the options below | mri_pretess.cpp | same | `mri_pretess empty.mgz 255 norm.mgz out.mgz` | same |  |
 
-## Options (9 of 10)
+## Options (9 of 9, 1 never compared)
 
 | Item | In the source | Replica | The call, or what is open | Clean room | How near, or what it says |
 |---|---|---|---|---|---|

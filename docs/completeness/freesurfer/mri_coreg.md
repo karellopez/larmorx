@@ -10,7 +10,7 @@ edited by hand.
 |---|---|---|---|
 | the call without the options below | mri_coreg.cpp | same | `mri_coreg --lrrev v.lta lr.lta` |
 
-## Options (73 of 76)
+## Options (73 of 73, 3 never compared)
 
 | Item | In the source | Replica | The call, or what is open |
 |---|---|---|---|

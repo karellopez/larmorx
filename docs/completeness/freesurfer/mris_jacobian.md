@@ -10,7 +10,7 @@ edited by hand.
 |---|---|---|---|
 | the call without the options below | mris_jacobian.cpp | same | `mris_jacobian lh.ball lh.round o1.jac` |
 
-## Options (8 of 10)
+## Options (8 of 8, 2 never compared)
 
 | Item | In the source | Replica | The call, or what is open |
 |---|---|---|---|

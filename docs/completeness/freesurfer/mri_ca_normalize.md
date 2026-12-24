@@ -10,7 +10,7 @@ edited by hand.
 |---|---|---|---|
 | the call without the options below | mri_ca_normalize.cpp | same | `mri_ca_normalize flash25.mgz atlas_flash.gca init.lta out.mgz` |
 
-## Options (37 of 41)
+## Options (37 of 37, 4 never compared)
 
 | Item | In the source | Replica | The call, or what is open |
 |---|---|---|---|

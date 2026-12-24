@@ -10,7 +10,7 @@ edited by hand.
 |---|---|---|---|
 | the call without the options below | mri_vol2surf.cpp | same | `mri_vol2surf --vol2surf bold.mgh subj/surf/lh.white 0 0 none to.lta novsm 5 o.mgh` |
 
-## Options (80 of 85)
+## Options (80 of 80, 5 never compared)
 
 | Item | In the source | Replica | The call, or what is open |
 |---|---|---|---|

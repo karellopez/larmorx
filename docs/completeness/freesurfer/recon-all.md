@@ -12,7 +12,7 @@ A row here says that both scripts read the option alike: after it, every variabl
 |---|---|---|---|
 | the call without the options below | recon-all | same | `recon-all -s edited -fill` |
 
-## Options (438 of 444)
+## Options (438 of 443, 1 never compared)
 
 | Item | In the source | Replica | The call, or what is open |
 |---|---|---|---|

@@ -10,7 +10,7 @@ edited by hand.
 |---|---|---|---|---|---|
 | the call without the options below | mri_ca_label.cpp | same | `mri_ca_label small_s.mgh small.lta small_s.gca out.mgz` | same |  |
 
-## Options (87 of 89)
+## Options (87 of 87, 2 never compared)
 
 | Item | In the source | Replica | The call, or what is open | Clean room | How near, or what it says |
 |---|---|---|---|---|---|

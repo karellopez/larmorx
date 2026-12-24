@@ -10,7 +10,7 @@ edited by hand.
 |---|---|---|---|
 | the call without the options below | mrisp_paint.cpp | same | `mrisp_paint bad.mgh lh.ball lh.o9` |
 
-## Options (12 of 16)
+## Options (12 of 12, 4 never compared)
 
 | Item | In the source | Replica | The call, or what is open |
 |---|---|---|---|

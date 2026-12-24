@@ -10,7 +10,7 @@ edited by hand.
 |---|---|---|---|---|---|
 | the call without the options below | mri_segment.cpp | same | `mri_segment in_nc.mgz out.mgz` | same |  |
 
-## Options (46 of 51)
+## Options (46 of 46, 5 never compared)
 
 | Item | In the source | Replica | The call, or what is open | Clean room | How near, or what it says |
 |---|---|---|---|---|---|

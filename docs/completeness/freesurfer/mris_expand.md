@@ -10,7 +10,7 @@ edited by hand.
 |---|---|---|---|
 | the call without the options below | mris_expand.cpp | same | `mris_expand lh.white 0 lh.out` |
 
-## Options (27 of 31)
+## Options (27 of 27, 4 never compared)
 
 | Item | In the source | Replica | The call, or what is open |
 |---|---|---|---|

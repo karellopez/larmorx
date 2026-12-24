@@ -10,7 +10,7 @@ edited by hand.
 |---|---|---|---|
 | the call without the options below | mris_sphere.cpp | same | `mris_sphere -q lh.in lh.out` |
 
-## Options (64 of 68)
+## Options (64 of 64, 4 never compared)
 
 | Item | In the source | Replica | The call, or what is open |
 |---|---|---|---|

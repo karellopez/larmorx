@@ -10,7 +10,7 @@ edited by hand.
 |---|---|---|---|
 | the call without the options below | mri_vol2vol.cpp | same | `mri_vol2vol --gcam m.mgz ta.lta a.m3z d.lta vsm.mgz 1 o.mgz` |
 
-## Options (73 of 74)
+## Options (73 of 73, 1 never compared)
 
 | Item | In the source | Replica | The call, or what is open |
 |---|---|---|---|

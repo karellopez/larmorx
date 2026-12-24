@@ -10,7 +10,7 @@ edited by hand.
 |---|---|---|---|
 | the call without the options below | mris_inflate.cpp | same | `mris_inflate lh.cube lh.i1` |
 
-## Options (46 of 47)
+## Options (46 of 46, 1 never compared)
 
 | Item | In the source | Replica | The call, or what is open |
 |---|---|---|---|

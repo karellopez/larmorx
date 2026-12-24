@@ -10,7 +10,7 @@ edited by hand.
 |---|---|---|---|
 | the call without the options below | mris_anatomical_stats.cpp | same | `mris_anatomical_stats -no-th3 -f t5 subj lh` |
 
-## Options (28 of 29)
+## Options (28 of 28, 1 never compared)
 
 | Item | In the source | Replica | The call, or what is open |
 |---|---|---|---|

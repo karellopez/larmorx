@@ -116,11 +116,19 @@ def front(
         out.append((f"[{p}](freesurfer/{p}.md)",
                     "yes" if not open_ else "**no**", f"{done} of {done + open_}", words,
                     f"{ok} of {len(clean)}" if clean else "no clean room", missing_clean(clean) if clean else ""))  # fmt: skip
-        totals.update(done=done, open=open_, programs=1, complete=not open_, clean=bool(clean))
+        totals.update(
+            done=done,
+            open=open_,
+            programs=1,
+            complete=not open_,
+            clean=bool(clean),
+            whole=bool(clean) and ok == len(clean),
+        )
     lines += [
         f"{totals['programs']} programs have a replica in larmorx; {totals['complete']} of them do everything looked at here, "
         f"{totals['programs'] - totals['complete']} still have an open row; {totals['done']} of {totals['done'] + totals['open']} rows are "
-        f"shown. {totals['clean']} programs have a clean room; none is complete before all its rows are.", "",
+        f"shown. {totals['clean']} programs have a clean room; {totals['whole']} of them take every row. A program is complete when both "
+        "columns say so.", "",
     ]  # fmt: skip
     lines += table(
         [
@@ -154,7 +162,9 @@ def details(program: str, rows: Sequence[Row], intro: Sequence[str]) -> str:
     for section in dict.fromkeys(r.section for r in rows):
         part = [r for r in rows if r.section == section]
         done = sum(STATES[r.state][0] is True for r in part)
-        lines += ["", f"## {section[0].upper()}{section[1:]} ({done} of {len(part)})", ""]
+        never = sum(STATES[r.state][0] is None for r in part)
+        count = f"{done} of {len(part) - never}" + (f", {never} never compared" if never else "")
+        lines += ["", f"## {section[0].upper()}{section[1:]} ({count})", ""]
         head = ["Item", "In the source", "Replica", "The call, or what is open"]
         if clean:
             lines += table([*head, "Clean room", "How near, or what it says"], [

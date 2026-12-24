@@ -10,7 +10,7 @@ edited by hand.
 |---|---|---|---|---|---|
 | the call without the options below | mri_ca_register.cpp | same | `mri_ca_register small.mgh small.gca out.m3z` | near | cwd/out.m3z: 640 of 640 nodes moved, by 0.927 voxels on average, at most 2.31; 28432 vs 26816 bytes (decompressed) |
 
-## Options (103 of 117)
+## Options (103 of 112, 5 never compared)
 
 | Item | In the source | Replica | The call, or what is open | Clean room | How near, or what it says |
 |---|---|---|---|---|---|

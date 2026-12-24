@@ -1417,11 +1417,15 @@ MORE_CASES = [
     ("ImageMath", "4 {out}/o.nii.gz PASL {series} 1"),
     ("ImageMath", "4 {out}/o.nii.gz TimeSeriesInterpolationSubtraction {series} linear"),
     ("ImageMath", "4 {out}/o.nii.gz CompCorrAuto {series} {mask} 3"),
-    # ITK's other formats, written (2026-12-24); read, they need what NIfTI needs.
+    # ITK's other formats, written (2026-12-24); read, they need what NIfTI needs, but for the two at the end.
     ("ImageMath", "3 {out}/o.nrrd m {fixed} 2"),
     ("ImageMath", "3 {out}/o.mgz m {fixed} 2"),
     ("ImageMath", "3 {out}/o.h5 m {fixed} 2"),
     ("ImageMath", "3 {out}/o.tif m {fixed} 2"),
+    ("ImageMath", "3 {out}/o.mnc m {fixed} 2"),
+    ("ImageMath", "2 {out}/o.jp2 Byte {wavelets}"),
+    ("ImageMath", "2 {out}/o.nii.gz m {wavelets} 2"),
+    ("ImageMath", "3 {out}/o.nii.gz m {minc} 2"),
 ]
 
 
@@ -1457,6 +1461,19 @@ def _more_inputs(d: Path) -> dict[str, str]:
     tensors[..., (0, 2, 5)] = (1.2e-3, 7e-4, 5e-4)
     tensors[..., 1] = 1e-4 * (np.indices((64, 64, 48, 1))[0] / 64)
     save("tensors.nii.gz", tensors, intent="symmetric matrix")
+    from larmorx_validation.parity import ants_jpeg2000_files, ants_minc_files
+
+    out["wavelets"] = str(d / "wavelets.jp2")
+    picture = ants_jpeg2000_files.picture((2000, 1500))
+    Path(out["wavelets"]).write_bytes(ants_jpeg2000_files.saved(picture, num_resolutions=6))
+    out["minc"] = str(d / "volume.mnc")
+    minc = ants_minc_files._Minc(Path(out["minc"]))
+    data = img.astype(np.int16).T
+    for axis, n in zip(ants_minc_files.ZYX, data.shape, strict=True):
+        minc.axis(axis, length=np.int32(n))
+    minc.voxels(data, ants_minc_files.ZYX, chunks=(32, 32, 32), compression="gzip")
+    minc.range(float(data.min()), float(data.max()))
+    minc.f.close()
     return out
 
 

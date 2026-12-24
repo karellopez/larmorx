@@ -229,7 +229,9 @@ def freesurfer(folder: Path, options: str, args: argparse.Namespace) -> tuple:
     place = re.compile(rb"(nii_flipZ\(\) when sliceDir < 0 )\(.*\)")
 
     def lines(command: list[str], env: dict | None = None) -> tuple:
-        done = subprocess.run(command, capture_output=True, timeout=1800, env=env)
+        # (FreeSurfer's side writes gradient tables into the folder it is run in.)
+        with tempfile.TemporaryDirectory(dir=args.scratch) as own:
+            done = subprocess.run(command, capture_output=True, timeout=1800, env=env, cwd=own)
         out = [place.sub(rb"\1", x) for x in done.stdout.splitlines()]
         return done.returncode, out, done.stderr.splitlines()
 

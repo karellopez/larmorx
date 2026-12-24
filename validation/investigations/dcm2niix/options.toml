@@ -5,7 +5,7 @@
 # (the plan's part), different on purpose: how, another program, not needed: why.
 
 [option]
-"-1..-9" = { what = "gzip level (1 the fastest, 9 the smallest; 6 by default; 11 with zopfli's pigz)", state = "open: part 6" }
+"-1..-9" = { what = "gzip level (1 the fastest, 9 the smallest; 6 by default; 11 with zopfli's pigz)", state = "series done: with `-z i`; open: part 6 for pigz's" }
 "-a" = { what = "adjacent files: every folder is a series of its own (y/n, default n)", state = "series done" }
 "-b" = { what = "BIDS sidecar (y/n/o/i; o: the sidecar only; i: read only, for development; default y)", state = "series done" }
 "-ba" = { what = "sidecar without personal details (y/n, default y)", state = "series done" }
@@ -33,7 +33,7 @@
 "-w" = { what = "when the output exists: skip (0), overwrite (1), another name (2, the default)", state = "series done" }
 "-x" = { what = "crop a 3D image (y), or neither crop nor turn it (i) (default n)", state = "series done" }
 "-y" = { what = "undocumented: the rows' order (y: turned, the default; n: as in the file)", state = "series done" }
-"-z" = { what = "gzip: with pigz (y), piped to it (o), inside (i), none (n, the default), a file per volume (3)", state = "series done: n and 3; open: part 6 for the others" }
+"-z" = { what = "gzip: with pigz (y), piped to it (o), inside (i), none (n, the default), a file per volume (3)", state = "series done: n, 3 and i; open: part 6 for pigz's own bytes (y, o)" }
 "--big-endian" = { what = "the voxels' byte order (y/n/o, default o: the machine's)", state = "open: part 6" }
 "--diffCyclingModeGE" = { what = "undocumented: GE's gradient cycling (0 to 3)", state = "series done" }
 "--ignore_trigger_times" = { what = "(0018,1060) and (0020,9153) are not used", state = "series done" }

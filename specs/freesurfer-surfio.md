@@ -31,7 +31,8 @@ movie.byu and triangle-file readers, the quadrangle of two triangles, STL read a
 11** (queue item 3.1-48, §73-78): the binary triangle and quadrangle surface files, read and written,
 with their tags; **made ready for the clean rooms, with the names and the reading of a surface (§60, §73 to §79, §82, §85, §86), by
 the spec finisher's relay 44: the open plan is §170; what a read computes and the steps the surface programs repeat (§16, §18 to §21, §25 to §28,
-§38 to §42, §87, §88, §90, §104.1, §152.2) by its relay 46: the open plan is §171**; **part 12** (queue item 3.1-48, §79-84): a surface file's type from its name, the
+§38 to §42, §87, §88, §90, §104.1, §152.2), and curvature files, values, annotations and GIFTI surfaces (§57, §58, §60, §80, §81, §107,
+§109, §122, §124.4, §124.5, §124.8 to §124.11) by its relay 46: the open plans are §171 and §172**; **part 12** (queue item 3.1-48, §79-84): a surface file's type from its name, the
 curvature and annotation file names, a surface written in the format its name says, the ASCII patch,
 a surface file's vertex positions only. Later parts: reading surfaces through their format's identification (with the
 GIFTI surfaces of 3.1-26), curvatures, patches,
@@ -377,11 +378,11 @@ function name `<unknown>` and the caller's file and line; the coordinates are se
 | import from three arrays of a kind | kind 4 (current) frees the distances and sets the current coordinates; any other kind is the fatal error `MRISimportVertexCoords: which <n> not supported` (code -3) at the first vertex, nothing with no vertices; returns 0 |
 | reverse a set | for every unripped vertex of the current (4), canonical (3) or original (0) set, the sign of x (direction 0 and any other value), y (1) or z (2) flips (original coordinates through their setter, line 328); any other set is the fatal error `MRISreverseCoords: unsupported which_vertices <n>` (code -3) at the first unripped vertex; direction 0 with the face flag reverses the faces; returns 0. The plain **reverse** does the same on the current set |
 | reverse the faces | every face's first and third vertices swap; for each of its three vertices, the vertex's position in the face (the first match) is written into its position list wherever its face list (first `num`) names this face; a vertex not in the face is a failed assertion `<BUILD_ROOT>/utils/mrisurf_topology.cpp:1929 n < VERTICES_PER_FACE` |
-| scale by `s` (double) | frees the distances; each current coordinate `x ⊗ s` (d, stored as float); the box's ends and centre likewise but `zhi`, which is `s ⊗ zhi` (d). With `s < 0` the box stays upside down in FreeSurfer (**FS-113**; larmorx swaps each axis's ends, `reproduce` does not); returns 0 |
+| scale by `s` (double; `MRISscale`, `MRISscaleVertexCoordinates`; not `MRISscaleBrain`) | frees the distances; each current coordinate `x ⊗ s` (d, stored as float); the box's ends and centre likewise but `zhi`, which is `s ⊗ zhi` (d). With `s < 0` the box stays upside down in FreeSurfer (**FS-113**; larmorx swaps each axis's ends, `reproduce` does not); returns 0 |
 | flip a patch | every `x` negated; `xlo = -xhi`, `xhi = -xlo` (the old values), `xctr = -xctr`; returns 0 |
 | translate by `d` (floats) | every current coordinate `x ⊕ dx` (f); the box and centre `dx ⊕ xlo`, ... for all but `zhi`, which is `zhi ⊕ dz`; the distances are not freed; returns 0 |
 | scale then translate (`s`, `d` doubles) | frees the distances; each coordinate `(x ⊗ s) ⊕ d` (d, stored as float); the box and centre likewise (each end and the centre `(e ⊗ s) ⊕ d`, but `ylo`, `zlo`: `d ⊕ (s ⊗ e)`); a negative factor leaves that axis's box upside down (FS-113, as for the scale) |
-| anisotropic scale (`sx sy sz` floats) | computes the dimensions and frees the distances; when all three are 1 nothing else; else, around the centre `c`, each coordinate `((x ⊖ c) ⊗ s) ⊕ c` (f); the low ends the same, the high ends `c ⊕ (s ⊗ (hi ⊖ c))`; each axis's two results stored in order (the first as `lo` when it is below the second, else swapped: NaN swaps); the new centre `(hi' ⊕ lo') ⊗ 0.5` (f) of the two results before ordering; returns 0 |
+| anisotropic scale (`sx sy sz` floats; `MRISscaleBrain(s)` is this with `s` three times) | computes the dimensions and frees the distances; when all three are 1 nothing else; else, around the centre `c`, each coordinate `((x ⊖ c) ⊗ s) ⊕ c` (f); the low ends the same, the high ends `c ⊕ (s ⊗ (hi ⊖ c))`; each axis's two results stored in order (the first as `lo` when it is below the second, else swapped: NaN swaps); the new centre `(hi' ⊕ lo') ⊗ 0.5` (f) of the two results before ordering; returns 0 |
 | rotate by `α, β, γ` (radians, floats) | frees the distances; `sa, ca` the float sine and cosine of α (likewise `sb cb`, `sg cg`; glibc's with `reproduce`); with `cacb = ca⊗cb`, `cacg = ca⊗cg`, `cacgsb = cacg⊗sb`, `sasg = sg⊗sa`, `cgsa = cg⊗sa`, `casbsg = (sb⊗ca)⊗sg`, `cbsa = cb⊗sa`, `cgsasb = sb⊗cgsa`, `casg = ca⊗sg`, `sasbsg = (sa⊗sb)⊗sg`, `cbcg = cg⊗cb`, `cbsg = sg⊗cb`, `k1 = (-cacgsb) ⊖ sasg`, `k2 = cgsa ⊖ casbsg`, `k3 = cgsasb ⊖ casg`, `k4 = cacg ⊕ sasbsg` (all f), each vertex becomes `x' = ((k1⊗z) ⊕ (cacb⊗x)) ⊕ (k2⊗y)`, `y' = ((k3⊗z) ⊖ (x⊗cbsa)) ⊕ (k4⊗y)`, `z' = ((z⊗cbcg) ⊕ (x⊗sb)) ⊕ (y⊗cbsg)` (the rotation Z(α)·Y(β)·X(γ)) |
 | multiply by a matrix `M` | frees the distances; each vertex's `(x, y, z, 1)` times `M` with FreeSurfer's float matrix product (`specs/freesurfer-maths.md`); the first three rows are the new coordinates; when `M` is not 4 x 4 the product prints its error for every vertex and the vertex becomes `(0, 0, 0)`; an absent `M` is the product's fatal error; returns 0 |
 | spherical coordinates | frees the distances; with `x, y, z` widened, `d2 = (x⊗x) ⊕ (y⊗y)`, `(x, y, z)` become `(atan2(y, x), atan2(z, sqrt(d2)), sqrt((z⊗z) ⊕ d2))` (d, stored as float); `atan2` with a NaN argument gives `x ⊕ y` (observed); returns 0 |
@@ -411,7 +412,7 @@ result here, so a correctly rounded `atan2` suffices).
 Notation as §14. `s` a vertex's 1-hop neighbours: the first `vnum` entries of its neighbour list;
 "unripped" neighbours are those whose rip flag is 0.
 
-- **Averaging the positions `n` times** (`n` an int; none for `n <= 0`): the distances (not the
+- **Averaging the positions `n` times** (`n` an int; no round for `n <= 0`, but the distances are freed and the box computed all the same): the distances (not the
   original ones) are freed (§15), then each round computes, for every vertex from the previous
   round's positions, `x' = (x ⊕ Σ xn) ⊘ c` (f), the sum in neighbour order (`x ⊕ xn1 ⊕ xn2 ...`,
   left to right), over its unripped neighbours, `c` their count plus 1 as a float. A ripped
@@ -1019,7 +1020,7 @@ error; the vertex's `x`, then `y`, plus `h(t, vno, k)` with `k` a counter from 0
 (f); then, unless the kind is a plane (2) or a patch (1), its `z`, and for each of its 1-hop
 neighbours (with `DIAG_SHOW` and `DIAG_VERBOSE` set, `   k=<vno %5d> <n> nbr = <nbr %5d> / <vnum>`
 on standard output) the neighbour's `x`, `y`, `z` plus the next three `h`, and its unripped faces'
-normals recomputed as above. The next round retries only these vertices (not their neighbours). A
+normals recomputed as above (on a plane or a patch neither the neighbours nor these normals change: only `x` and `y` of the vertex itself). The next round retries only these vertices (not their neighbours). A
 vertex still kept after the fifth round keeps the normal it had (the default computation: FS-121).
 
 `h(i, k, c)`: the FNV-1a hash of the 12 bytes of the three unsigned 32-bit integers `i`, `k`, `c`
@@ -1052,6 +1053,9 @@ term added as `area ⊕ partial`), rounded to float. Each unripped vertex's **ar
 that is unripped, its distance `d` widened, the reproducible sums `S ⊕= d`, `S2 = (d ⊗ d) ⊕ S2`,
 `N ⊕= 1` (d); `avg = S ⊘ N`, `std = sqrt(((S2 ⊘ N) ⊖ (avg ⊗ avg)) ⊗ N ⊘ (N ⊖ 1))` (d); the surface's
 `avg_vertex_dist` and `std_vertex_dist` (no pair: 0/0, a NaN).
+
+**`MRIScomputeTriangleProperties`** is this section on the surface itself (the faces' areas, cached normals and angles, the total area, the vertices' areas): no orientation, no
+distances, no box; it returns 0.
 
 **Reproducible sums**: the index range `0..count` is cut into `m = min(count, 128)` consecutive
 ranges, the `i`-th (from 0) holding `(remaining) / (m - i)` indices (integer division, `remaining`
@@ -1090,7 +1094,8 @@ surface's fields and cached normals (each read through §27's "read the normal")
 of the kind, the original coordinates' kind, the two counts, `nsize`, `radius` and the topology are
 equal (`no:-1  1  1.000000 != 0.000000 ...` when not: a NaN radius, FS-122); `dist_nsize`, `xlo`,
 `xhi`, `ylo`, `yhi`, `zlo`, `zhi`, `xctr`, `yctr`, `zctr`, `total_area`, `avg_vertex_area`,
-`std_vertex_dist`, `neg_orig_area`, `neg_area`. Then each vertex not ripped (in the copy and the
+`std_vertex_dist`, `neg_orig_area`, `neg_area`. **A ripped vertex gets nothing back**: neither its border mark nor the move the copy gave it as a
+neighbour of a vertex without a normal (§40; the other vertices' values were computed with it moved). Then each vertex not ripped (in the copy and the
 surface): a plane's sign; its distances moved into the surface with the copy's capacity (§15's
 "setting the distances": a capacity below the surface's is the failed assertion
 `<BUILD_ROOT>/utils/mrisurf_base.cpp:334 newCapacity >= v->dist_capacity`); comparisons of `v->ripflag`,
@@ -1200,7 +1205,7 @@ becomes `nsize`.
   unripped vertex's canonical coordinates `c ⊕ t` (d, rounded), or, for a target other than the
   canonical set, the fatal error `MRISrecenter: movable vertices <move> not supported` (code -3) at
   the first unripped vertex; the current positions restored from `move`; the metric properties.
-- **Scaling to the original area**: the surface scaled about its box's centre (§16's anisotropic
+- **Scaling to the original area** (`MRISscaleBrainArea`): the surface scaled about its box's centre (§16's anisotropic
   scaling, the same factor on each axis) by `sqrt(orig_area ⊘ (total_area ⊕ neg_area))` (f); the
   metric properties. Returns 0. **Scaling the coordinates** by `s`: §16's scaling. **Scaling the
   brain** by `s`: §16's anisotropic scaling by `s` on each axis.
@@ -2370,7 +2375,7 @@ false`.
 **Resetting the surface's size** to `n`: for every unripped vertex, the current size `n` (1, 2 or
 3); for any other `n`, the vertex's largest (which must be above 0, `:971 vt->nsizeMax > 0`, and the
 same for every vertex, `:974 new_mris_nsize == vt->nsizeMax`; the surface's size becomes that
-largest when `n` is negative). The surface's size becomes `n`; `avg_nbrs` as in §87.
+largest when `n` is negative). The surface's size becomes `n`; `avg_nbrs` as in §87. `MRISresetNeighborhoodSize` returns 0.
 
 **Finding a vertex's neighbours within `h` hops** (into a list of a given capacity, 1,024 here),
 by default (the environment variables `MRISfindNeighborsAtVertex_new` and `_old`, read at the first
@@ -2382,7 +2387,7 @@ call, choose; neither set: the new search):
   up to `h`: each unripped vertex listed and marked found (the centre is marked found first). A
   ripped vertex there makes that ring the last known one (it is searched again below); FS-357:
   FreeSurfer then searches the next ring from list entries it did not fill (memory contents; now and then a crash); in both modes the ring ends
-  where it was filled. **A capacity below the count of the known rings** with `h` beyond them reads the list past its end likewise: no caller
+  where it was filled. The vertex's own count of that ring stays the old one in FreeSurfer; larmorx keeps the ring's true count (noted FS-357). **A capacity below the count of the known rings** with `h` beyond them reads the list past its end likewise: no caller
   does it (outside the behaviour).
 - `h` must be at least 1 (`:1310 ringLinks >= 2`). Each further ring, up to `h`: for each vertex of
   the previous ring in list order, its 1-hop neighbours in their list order that are unripped and
@@ -2848,7 +2853,7 @@ too), `DZERO(x)` is `|x| < 1e-15`; a NaN is never zero by either.
   `MRISuseCurvatureDifference`: curvature `|k1 - k2|`; `...Max`: `k1` when `|k1| > |k2|`, else `k2`,
   and `kmin = %2.2f, kmax = %2.2f` on standard output; `...Min`: `k2` when `|k1| > |k2|`, else
   `k1`; `...Stretch`: the largest of 0 and `dist[n] s - dist_orig[n]` over the first `vtotal`
-  neighbours, `s = sqrt(orig_area / total_area)` in `float` (glibc's `sqrtf`: `errno` `EDOM` for a
+  neighbours (a surface without original distances crashes FreeSurfer, **(observed)**: its caller stores the metric properties first, §28), `s = sqrt(orig_area / total_area)` in `float` (glibc's `sqrtf`: `errno` `EDOM` for a
   negative ratio); all four keep the unripped extremes from 100000 (min) and -100000 (max) in
   `min_curv`, `max_curv`. `MRISuseNegCurvature`: 1 for an unripped vertex with a face of negative
   area, else 0; extremes 0 and 1.
@@ -4248,6 +4253,9 @@ and `min_curv` from the values (the first voxel starts both; a NaN never replace
 that; 10,000 and -10,000 when the volume has no voxel); `NO_ERROR`. A negative frame reads before
 the volume's first frame (FS-52 or FS-53).
 
+**The surface's `max_curv` and `min_curv`** come from the volumes above, the old binary format and VTK files only: a text or a GIFTI file
+leaves them as they were (0 and 0 after `MRISread`) (**(observed)**).
+
 **122.4 `MRIread`** as the MGH and NIfTI branch uses it: a name holding `*` becomes the first path
 the C library's `glob` finds for it (sorted; none: the name as it is); the volume is read with every
 frame and its voxels (`specs/freesurfer-io.md` §42's `mri_read`, its messages); then every voxel that is
@@ -5269,11 +5277,13 @@ ends with status 1; the `VDIAG` pair prints `vn <w> is <d> mm from v <v> at ring
 Then, in place, each ring vertex's `d` the smaller of it and, over its neighbours of mark `r`, their
 `d` plus their straight distance (divided as before). A ring asked for (count above 0) with no more
 vertices than asked is appended whole (each with its `d` as the original distance; the room checked:
-an assertion, line 3844); else `count` vertices drawn: an index `nint(randomNumber(0, found - 1))`
+an assertion, line 3844): **also a ring the list holds already**, whose vertices then stand in it twice (rings 1 to 3 after a read, when they are
+asked for: `mris_curvature -distances 10 10`; **(observed)**); else `count` vertices drawn: an index `nint(randomNumber(0, found - 1))`
 (drawn again while it names one taken), kept unless its angle with one taken from this ring
 (`Vector3Angle` of the two vertices' `float` offsets from the vertex, as a `float`) is below
-`0.9 * 2 pi / count` (as a `float`); after `found + 1` tries the angle shrinks by a quarter, and an
-angle below `FLT_EPSILON` keeps the draw (the room: line 3889). With `Gdiag_no` the vertex and the
+`0.9 * 2 pi / count` (as a `float`; the offsets current positions, `Vector3Angle` `specs/freesurfer-maths.md` §8.5's). Every kept index counts as a try, the one that is
+taken too; when the tries for one of the `count` vertices pass `found`, the angle is multiplied by 0.75 (`float`) and the tries start again from 0 (they also do for the next vertex; the
+angle stays small for the rest of the ring), and an angle below `FLT_EPSILON` then keeps the draw (the room: line 3889). With `Gdiag_no` the vertex and the
 verbose bit: `v<n>` (the walk's count and vertices) and `vn<n>` (the neighbours in use) written in
 the work folder, every vertex's `curv` its `d` and §122's `MRISwriteCurvature` of `lh.dist`
 (`rh.dist`). The walked vertices' marks and `d` 0. **140.2** Then each vertex's immediate neighbours
@@ -5874,7 +5884,8 @@ unless the status is a sphere (4) or a parameterized sphere (5), the surface is 
 `dist = sqrt(x² + y² + z²)` (summed left to right), `d = 0` when `FZERO(dist)` else `1 - r / dist`,
 the position `p - d p` rounded to `float`; with `DIAG_SHOW` and verbose diagnostics `sphere_project:
 total dist = %f` (the sum of each move's length) on standard output; the status becomes a sphere (a
-parameterized sphere stays one); then `MRISupdateEllipsoidSurface` (§42's orientation). The two-surface form
+parameterized sphere stays one); then `MRISupdateEllipsoidSurface` (§42's orientation on the surface itself, with the faces' areas, normals and angles as they were
+**before** the projection: an angle of 0 of a face turned round becomes -0; `total_area` is then the sum of the outward faces' areas, not §38's `4 π r²`). The two-surface form
 `MRISprojectOntoSphere(src, dst, r)` asserts `src == dst` (`ASSERTION FAILED: <build>/utils/
 mrisurf_project.cpp:165 mris_src == mris_dst`, FS-03); the `MRIS_MP` form is
 `ASSERTION FAILED: ...:158 false`.
@@ -6466,3 +6477,131 @@ specification says so) may compute them its own way.
 - The averaging passes are where the time goes (1,024 or 16,384 passes a step): vertices renumbered so that neighbours lie together, several
   passes per block of vertices.
 - What nobody asks for need not be computed: FreeSurfer computes the angles, the mean distance and the box at every step.
+
+## 172. Validation plan: files of one number per vertex, annotations, GIFTI surfaces (black box)
+
+Made ready for the clean rooms by the spec finisher's relay 46 (2026-12-23): §57 and §58 (curvatures as text, the old binary format, the
+arrays), §60 and §80 (the names; `FS_GII`), §122 (`MRISreadCurvatureFile`, `MRISwriteCurvature`), §124.4 and §124.5 (`MRISreadValues`), §81 and §124.8 to
+§124.11 (annotations read and written), §107 and §109.1 to §109.4 (GIFTI surfaces read and written). Of the other formats a surface can be written in, `sgwr` reads back what was written:
+text, VTK, STL, movie.byu and `.tri` (§54, §62, §63, §66, §67, §70, §71, §89); files of those formats made by others have no cases of their own. Not here: §109.5 to §109.7 and §110 (volumes), overlays, a
+group-average area's volume (§124.12), an annotation's GIFTI form with colours (`writect` false: two cases in a hundred).
+
+**What each program needs.** `mris_register`: `?h.sulc` read (the new binary format). `mris_inflate`: `?h.sulc` written. `mris_ca_label`, `mris_anatomical_stats`: annotations written and
+read, with their colour table. `mri_segstats`, `mri_surf2surf`, `mris_convert` (fMRIPrep's GIFTI surfaces and shapes): the rest.
+
+**Traps.**
+
+1. The new binary format is known by its first three bytes, **the name's ending decides everything else**: `?h.curv.mgh` is a volume whatever it holds.
+2. The text of `errno` stands before many messages, and an earlier test of a file leaves it: a curvature of the old format with a wrong count says `No such file or directory` first,
+   because the GIFTI rule had looked for `<name>.gii`.
+3. The frame number stays set for the process (§47), and a file that stops short of what it announces gives `freadFloat: fread failed` once per missing number (FS-167).
+4. Written GIFTI files are compared by their values: zlib's bytes are free (§109.1).
+
+### 172.1 The probe
+
+`fs_surfio_probe` (§170.1's, built once more): `crd`, `cwr` (curvatures), `cvv`, `cvw` (the arrays), `vrd` (values), `ard`, `awr` (annotations), `srr` (a surface read,
+written under another name, and that read again); `srd` and `swr` with GIFTI names. A written `.gii` file is printed with its data decompressed and the user's name as `u`, a compressed volume
+decompressed; the working folder's own path as `<work>` in the two streams.
+
+### 172.2 The groups and their reference hashes
+
+`compare.py refs` on the probe `705a1245...` (built from larmorx `7b3fe2e52`), five passes (2026-12-23: the cache refreshed, twice from it, twice without it; log
+`oracles/logs/fs-surfio-probe-r46b-2026-12-23.log`); they agree, and the groups of §170 and §171 keep their hashes on this build:
+
+| group | sections | calls | memory or crash | exit | timeout | SHA-256 |
+|---|---|---|---|---|---|---|
+| `scrd` | 57, 58, 60, 80, 122.2, 122.3 | 260 | 0 | 0 | 0 | `28ab78c6d5f444b73cd170e999ae183f2e7d7996e4a5265bc212d80923a24c7c` |
+| `scwr` | 60, 80, 122.1 | 160 | 0 | 3 | 0 | `4660c166ecb90ff68d9cc6db2701f8359dc92d4acacb257880aacf9e478ced76` |
+| `svec` | 58, 124.4, 124.5 | 200 | 3 | 0 | 0 | `a630f71b7556dd259e28a1b4d2a1578ca301832b3a4a7a528654c0870cbbd4fa` |
+| `sgii` | 107 | 240 | 11 | 0 | 0 | `f17c90f2d498da0663620d5f6571834303d72d3f271f353fd71e281bc5606508` |
+| `sgwr` | 109, 54, 63, 66, 71 | 160 | 0 | 0 | 0 | `f7a81071ef67fce3e053db50dba1dbccd584192d7bfc49771e59d6396f696800` |
+| `sand` | 81, 107.3, 107.4, 124.8 to 124.10 | 200 | 1 | 0 | 0 | `2fc49c4bda0639dd9156731c05869e04411ad0772b4f4e1a05d8800f02d6418e` |
+| `sanw` | 81, 109.4, 124.11 | 120 | 9 | 0 | 0 | `a7e664ebb8f277621ebb66d5a0c0ffd49785db47d6fc96119f4114202e414bcc` |
+| `svreal` | all | 36 | 0 | 0 | 0 | `af4c8daaa12a7288963e34904df284a8b57a64239318a587f10a3be1f17cbefd` |
+| all | | 1,376 | 24 | 3 | 0 | |
+
+With `--seed 13`, without the cache: `scrd` `5fba82ee...` (0 memory or crash lines, 0 exits), `scwr` `372136c6...` (0 memory or crash lines, 5 exits), `svec` `5ad52097...` (12 memory or crash lines, 0 exits), `sgii` `35a1085c...` (6 memory or crash lines, 0 exits), `sgwr` `38ec2871...` (0 memory or crash lines, 0 exits), `sand` `73602260...` (2 memory or crash lines, 0 exits), `sanw` `a9d23c93...` (5 memory or crash lines, 0 exits) (**(observed)**).
+
+The groups: `scrd` (260: curvature files in the new, old, text, MGH, MGZ, GIFTI and VTK forms, of six number types, one or two frames, under ten names that need the hemisphere, the folder, both or
+neither; wrong counts, files cut anywhere, NaN and infinite values, missing files, the frame from the call or from the environment). `scwr` (160: the same written in eight forms for left, right, both and no hemisphere; a GIFTI form
+there already; `FS_GII`). `svec` (200: the arrays and `MRISreadValues`; w files with vertices left out or outside the surface). `sgii` (240: GIFTI surfaces with and without their geometry, hemisphere, command lines and
+coordinate systems, by rows or columns, three encodings, both byte orders, faces outside the surface; shapes, labels, statistics or colours beside them, arrays of a wrong length or missing; two other versions; cut files). `sgwr` (160: surfaces written
+as GIFTI, and in five other forms, and read back). `sand` (200: annotations with tables of both versions or none, entries out of order or outside the surface; GIFTI labels; volumes of labels; a table given by the
+caller). `sanw` (120: written in four forms, with and without a table). `svreal` (36: six curvature files, two annotations and the white surface of each hemisphere of two recorded heads, as hashes).
+
+### 172.3 The comparison
+
+As §170.3, with FS-53, FS-138, FS-148, FS-149, FS-381, FS-391, FS-392, FS-393 and FS-625 besides in both modes. `sgii` and `sgwr` run without the guard allocator: FreeSurfer copies 1,024 bytes of a
+volume geometry's name whatever its length (FS-381), and the guard would stop it at every file. The crashes: `cvw` of a missing file (FS-138), a GIFTI file without a version or a data space (FS-395, FS-387) or with a
+face outside the surface (FS-383), labels written without a colour table (FS-398), a cut colour table. The probe as its own candidate: no unexplained difference in either mode (**(observed)**, the same log).
+
+**The check of this text.** A model of the readers of curvatures and values, written from §57, §58, §60, §80, §122 and §124.5 (outside the repository), gives 182 of `scrd`'s 260 lines and 183 of `svec`'s 200 equal in
+every byte of the result and of both streams at seed 7; no line differs but two whose message begins with the text of an `errno` the model does not carry (trap 2); the rest are forms it does not model (GIFTI, VTK, cut files).
+The annotations and GIFTI surfaces were read through, not modelled.
+
+### 172.4 For speed (what is free)
+
+A curvature file is one read and one conversion of the byte order; its range comes from the same pass. A GIFTI surface's time is in base64 and zlib: both arrays at once on two threads. Annotations: a table from colour to
+entry instead of a search per vertex.
+
+## 173. Validation plan: sampled neighbours, curvatures, the table of faces or vertices (black box)
+
+Made ready for the clean rooms by the spec finisher's relay 47 (2026-12-23), in two parts. **Part A**: §140 (the sampled neighbours), §94's tangent planes, scale and histogram threshold of the curvature, §97's choices and total variation, §99.2 to §99.9 (the discrete curvatures), §102 (choices, indices, smoothed
+normals, the mean curvature, the largest radius, negative faces), §103 (the second fundamental form), §22's zero mean and normalizations, §116's averaging, §139.1 and §139.2 for the curvature. **Part B**: §136.1 to §136.6 (the table of faces or vertices, intersecting faces, two triangles), §148 (the closest searches), §158.11
+(overlapping faces). Curvature files by name are §172's.
+
+**What need not be written.** The files `curv.dat`, `k1.plt`, `k2.plt`, `curv.plt`, `v<n>`, `vn<n>`, `v<n>.log` and the lines that only the diagnostic bits or `Gdiag_no` ask for; the heartbeat's lines of §140 only for a program that sets that bit (two fixed cases show them). Not in the groups: §99.10, §102.6's error, §136.7, §148.2's `...No2`,
+`...Vertex2` and `...Set2` forms, §158.1 to §158.10.
+
+**What each program needs.**
+
+| Program | from part A | from part B |
+|---|---|---|
+| `mris_sphere` | the sampled neighbours (§140.1: its own counts per ring) and their original distances; along the sphere the same lists (§171) | |
+| `mris_curvature` | all of it but the discrete forms (those: its `-curvs` family) | |
+| `mris_register` | tangent planes, the second fundamental form, `H` as the curvature, averaging, normalization | |
+| `mris_smooth` | the second fundamental form, `H`, averaging, for a run without `-nw` | |
+| `mris_curvature_stats` | the discrete forms | |
+| `mris_fix_topology` | the second fundamental form | the table of faces at 1 mm, the overlapping faces, the intersections and their removal |
+| `mris_expand`, `mris_place_surface` | | the table of faces, a vertex's faces taken out and put back, a step tested |
+| `mris_surf2surf`, `mris_label2annot`, `mri_label2label`, `mri_aparc2aseg`, `mri_vol2surf` | | the table of vertices, the closest searches |
+
+**Traps**, each seen in the probe's lines:
+
+1. **The lists are what they are**: after a read, `sampled 10 10` gives a vertex its three rings whole and then ten vertices of **each** of the ten rings, the first three included: those stand twice. The loops over "the neighbours in use" (`vtotal`) take them twice, in this order.
+2. A draw that is refused has used up a random number, and a vertex takes up the generator where the vertex before it left it: the first difference changes every later list. Compare list by list (`lists`): the first vertex that differs tells where.
+3. A seed of 0 is no seed: the clock's (§9 of `specs/freesurfer-core.md`).
+4. `MRISpercentDistanceError` and the curvature `stretch` need stored metric properties before them: without an original area the first ends the program, without original distances the second crashes.
+5. The second fundamental form leaves a rejected neighbour's row in its matrix until an accepted one takes its place (§103.2): the row after the last accepted one can be such a leftover at the end, and it counts in the fit.
+6. The discrete forms print a progress bar, which divides by zero on a surface of fewer than 20 vertices (FS-118).
+7. The table's voxels are found in `double` for a face, in `float` for a vertex (§136.1), and a search looks at a voxel's neighbours in a fixed order: among equal distances the first wins.
+8. With a face table a search answers the face whose **centroid** is nearest, not the nearest face; with `project` 1 only faces the point projects into.
+
+### 173.1 The probe
+
+`fs_surfio_probe` (§170.1's, built once more): `smp`'s new steps (its README, "OPS: curvatures and sampled neighbours", "OPS: the table of faces or vertices").
+
+### 173.2 The groups and their reference hashes
+
+@@TABLE@@
+
+The groups: `scsamp` (200: surfaces of 4 to 130 vertices, one to three rings known, seeds of both signs, one count for every distance or a count for each, a vertex ripped now and then; the lists, then new positions on a sphere and the distance error). `scfund` (240: closed surfaces and open sheets, some with folds; the fit with and without a threshold, at one vertex,
+the mean curvature; the thirteen choices, the indices, the variation). `scdisc` (140: both discrete forms with the marks they leave). `sccurv` (240: one to three edits of given curvatures, NaN and infinite ones among them). `scrules` (197, fixed: every size to start from, more rings than there are, the limits of the counts, a surface at one point, all ripped but one; a ball, an ellipsoid, a
+plane, a half cylinder, a line, a point, special values with each fit; each choice with and without a fit; every kind; surfaces of 3 to 6 vertices; six sets of curvatures through each edit). `screal` (8: the steps of `mris_curvature`'s two calls and the sampling of `mris_sphere`, on two recorded heads, as hashes). `stnear` (240: tables of vertices or faces at five resolutions,
+on three sets of positions; four to twelve searches of every kind, near and far). `sthits` (240: surfaces pushed through themselves: every face tested, steps tested, a vertex's faces taken out and put back, the intersections marked with and without holes filled; overlapping faces on a sphere with folds). `strules` (205, fixed: resolutions from
+-1 to 5000 and not finite, every set of positions, eleven limits by five counts of shells, points on a voxel's edge, past the table and not finite, a table of the other kind, all ripped, all at one point; 300 pairs of triangles, most of them touching or in one plane). `streal` (16: two heads' white surfaces and spheres, as hashes).
+
+### 173.3 The comparison
+
+As §171.3, with FS-971, FS-974, FS-976 and FS-977 (`scsamp`), FS-48, FS-372, FS-373, FS-376 and FS-378 (the curvatures) and FS-576, FS-913, FS-1012 and FS-1013 (the table) besides in both modes. The memory lines: a normal kept after the fifth round (FS-121) and what is fitted with it. The crashes: a histogram of curvatures that are all equal or not finite (FS-364, FS-377), the
+progress bars (FS-118, FS-974), counts that sum below 0 (FS-976), `stretch` without original distances. The probe as its own candidate: no unexplained difference in either mode (**(observed)**, the same log).
+
+**The check of this text.** Part A: a model written from these sections (closed: `validation/investigations/freesurfer-mris-curvature-spec-check/`) gives `mris_curvature`'s 48 recorded files bit for bit and the sampled lists of `screal`'s hashes. It found the two gaps of §140.1 marked there. Part B was read through against the source's behaviour, not modelled.
+
+### 173.4 For speed (what is free)
+
+- **The sampling**: `specs/freesurfer-mris-curvature.md` §5: a refused draw needs no angle, only the smallest angle of that vertex to the ones taken; rings on every thread, the draws in order on one.
+- **The fit**: the six sums of `UᵀU` and three of `Uᵀz` in the list's order, many vertices side by side; the matrices' decompositions as `specs/freesurfer-maths.md` has them, no memory taken per vertex.
+- **The table**: FreeSurfer makes a list per voxel, one at a time. Free: two passes (count, then fill) into one array, or a table of only the voxels in use; faces in any order as long as each voxel's list ends in face order. For a search the voxels near the point sorted once by their distance; the order of §148.1 (e) decides only between equal distances.
+- **Intersections**: when every face is asked (`hitall`, the marks), a pair stands in both faces' searches, and §136.6's answer hardly ever depends on which of the two comes first (its limits and roundings can make it so when they only touch): test a pair once and again the other way round only where a number was near a limit. Boxes first: most pairs of one voxel
+  do not even overlap.

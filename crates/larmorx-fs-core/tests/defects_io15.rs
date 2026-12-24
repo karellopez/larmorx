@@ -580,19 +580,19 @@ fn fs644_an_ico7_pair_without_frames() {
 }
 
 #[test]
-fn a_warp_field_of_another_format_is_refused() {
+fn a_warp_field_of_another_format_is_converted() {
     let d = Dir::new("warp");
-    let (mut p, _, e) = proc(Fix);
+    let (mut p, o, _) = proc(Fix);
     let mut m = volume(&mut p, [1, 1, 1, 3], types::FLOAT);
     m.intent = 3;
     m.warp_field_format = 0;
-    assert_eq!(
-        p.nii_write(&mut m, &d.name("a.nii"), -1).expect("a status"),
-        -1
-    );
+    assert_eq!(p.nii_write(&mut m, &d.name("a.nii"), -1), Ok(0));
+    p.flush();
     assert!(
-        e.text()
-            .contains("does not convert a warp field of format 0")
+        o.text()
+            .contains("niiWrite(): convert displacement from 0 to 3")
     );
-    assert!(!d.0.join("a.nii").exists());
+    // (its geometries were never given)
+    assert_eq!(m.warp_field_format, 3);
+    assert!(noted(&p, "FS-929") && d.0.join("a.nii").exists());
 }

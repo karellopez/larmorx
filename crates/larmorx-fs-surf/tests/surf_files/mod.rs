@@ -39,6 +39,46 @@ pub fn octahedron(size: f32) -> Shape {
     (v, f)
 }
 
+/// The octahedron with each face cut in four `times` times, every vertex moved to `size` from the centre: 6, 18, 66, 258
+/// vertices. (The square root is the same everywhere.)
+pub fn ball(times: usize, size: f32) -> Shape {
+    let mut faces = octahedron(1.0).1;
+    let mut at = vec![
+        [1.0f32, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        [-1.0, 0.0, 0.0],
+        [0.0, -1.0, 0.0],
+        [0.0, 0.0, 1.0],
+        [0.0, 0.0, -1.0],
+    ];
+    for _ in 0..times {
+        let mut middle: Vec<([i32; 2], i32)> = Vec::new();
+        let mut cut = Vec::new();
+        for f in &faces {
+            let mut half = |a: i32, b: i32| {
+                let edge = [a.min(b), a.max(b)];
+                if let Some((_, v)) = middle.iter().find(|(e, _)| *e == edge) {
+                    return *v;
+                }
+                let (p, q) = (at[a as usize], at[b as usize]);
+                at.push([0, 1, 2].map(|k| (p[k] + q[k]) / 2.0));
+                let v = at.len() as i32 - 1;
+                middle.push((edge, v));
+                v
+            };
+            let [a, b, c] = *f;
+            let (ab, bc, ca) = (half(a, b), half(b, c), half(c, a));
+            cut.extend([[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]]);
+        }
+        faces = cut;
+    }
+    for p in &mut at {
+        let far = (p[0] * p[0] + p[1] * p[1] + p[2] * p[2]).sqrt();
+        *p = p.map(|c| c / far * size);
+    }
+    (at, faces)
+}
+
 /// Two pairs of faces back to back on one edge: vertices without a normal, which a read moves.
 pub fn folded() -> Shape {
     (

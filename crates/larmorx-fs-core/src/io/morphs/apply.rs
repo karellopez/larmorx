@@ -14,9 +14,11 @@ use larmorx_core::wide::{self, Kernel};
 use super::super::pargz::on_threads;
 use super::sample::{Place, beside};
 use super::*;
+use crate::bspline::BSpline;
 use crate::maths::histo::DIAG_WRITE;
 use crate::volume::VolOut;
-use crate::volume::points::{Between, Element, Points, by_type, readable, stored};
+use crate::volume::points::{Between, Element, Float, Points, by_type, readable, stored};
+use crate::volume::sample::sample_type;
 
 /// The offset of `MGH_TAL` and the centre of `USE_AVERAGE305`.
 const MGH_TAL: [f64; 3] = [-7.42, 24.88, -18.85];
@@ -358,6 +360,54 @@ fn resample<R: Route, E: Element>(
     (decided.into_inner(), odd)
 }
 
+/// Each voxel of `out` times the Jacobian at it, a slice at a time on any thread: the values left to store.
+fn scale<E: Element>(g: &GcaMorph, jacobian: &Mri, out: &mut Mri, threads: usize) -> Vec<Odd> {
+    let kind = out.kind;
+    let size = out.bytes_per_vox as usize;
+    let (w, h, d) = (
+        out.geom.width as usize,
+        out.geom.height as usize,
+        out.geom.depth as usize,
+    );
+    // each axis's voxels in the grid, none past its last node
+    let axis = |n: usize, k: usize| -> Vec<Option<f64>> {
+        let last = (g.asked[k] - 1) as f32;
+        (0..n)
+            .map(|v| div32(v as f32, g.spacing as f32))
+            .map(|c| (c <= last || c.is_nan()).then(|| widen(c)))
+            .collect()
+    };
+    let axes = [axis(w, 0), axis(h, 1), axis(d, 2)];
+    let from = Points::of(jacobian, 0);
+    let voxels = out.voxels.as_deref_mut().unwrap_or_default();
+    let left = Mutex::new(voxels.chunks_exact_mut(w * h * size).take(d).enumerate());
+    let odd = Mutex::new(Vec::new());
+    on_threads(threads.min(d), &|| {
+        loop {
+            let next = left.lock().unwrap_or_else(PoisonError::into_inner).next();
+            let Some((z, slice)) = next else { return };
+            let Some(pz) = axes[2][z] else { continue };
+            for (y, row) in slice.chunks_exact_mut(w * size).enumerate() {
+                let Some(py) = axes[1][y] else { continue };
+                for (x, (to, px)) in row.chunks_exact_mut(size).zip(&axes[0]).enumerate() {
+                    let Some(px) = *px else { continue };
+                    let j = from.sample::<Float>([px, py, pz], Between::Linear);
+                    let v = narrow(mul64(widen(narrow(E::value(to))), j));
+                    match stored(kind, v) {
+                        Some((b, n)) => to.copy_from_slice(&b[..n]),
+                        None => odd.lock().unwrap_or_else(PoisonError::into_inner).push((
+                            0,
+                            [x, y, z],
+                            v,
+                        )),
+                    }
+                }
+            }
+        }
+    });
+    odd.into_inner().unwrap_or_else(PoisonError::into_inner)
+}
+
 impl Process {
     /// `src` along `route` into `out`, the interpolation `interp`.
     fn morph_resample<R: Route>(
@@ -367,6 +417,7 @@ impl Process {
         out: &mut Mri,
         frames: i32,
         interp: i32,
+        spline: Option<&BSpline>,
     ) -> Result<(), Stop> {
         let g = &out.geom;
         let n = [g.width, g.height, g.depth].map(|v| v.max(0) as usize);
@@ -395,11 +446,17 @@ impl Process {
                         let (reads, l) = route.reads(p);
                         decided |= l;
                         for f in 0..frames {
-                            let v = if reads {
-                                self.morph_value(src, p, f, interp, &mut last)?
-                            } else {
+                            let v = if !reads {
                                 last = Some(0.0);
                                 0.0
+                            } else if let Some(b) = spline {
+                                let [x, y, z] = p.map(widen);
+                                let (_, v) = self.mri_sample_bspline(b, x, y, z, f)?;
+                                let v = v.or(last).unwrap_or(0.0);
+                                last = Some(v);
+                                v
+                            } else {
+                                self.morph_value(src, p, f, interp, &mut last)?
                             };
                             let (x, y, z) = (x as i32, y as i32, z as i32);
                             self.mri_set_vox_val(out, x, y, z, f, narrow(v), 0)?;
@@ -499,7 +556,12 @@ impl Process {
             offset,
             self.mode().reproduce(),
         );
-        self.morph_resample(&route, src, out, frames, interp)?;
+        // (the cubic B-spline of the source, made once)
+        let spline = match interp {
+            sample_type::CUBIC_BSPLINE => Some(self.mri_to_bspline(src, None, 3)?),
+            _ => None,
+        };
+        self.morph_resample(&route, src, out, frames, interp, spline.as_ref())?;
         if self.env.is_set("USE_AVERAGE305") {
             self.put_err(b"INFO: Environmental variable USE_AVERAGE305 set\n");
             self.put_err(b"INFO: Modifying dst c_(r,a,s), using average_305 values\n");
@@ -524,7 +586,7 @@ impl Process {
         self.morph_volumes(g);
         let shown = self.env.is_set("SHOW_NEG");
         self.morph_metric(g, false, true, shown);
-        let [w, h, d] = g.size;
+        let [w, h, _] = g.size;
         let mut jacobian =
             self.mri_alloc_sequence(g.asked[0], g.asked[1], g.asked[2], types::FLOAT, 1)?;
         if let (Volumes::Held(a), Some(to)) = (&g.volumes, jacobian.voxels.as_deref_mut()) {
@@ -554,7 +616,6 @@ impl Process {
         if self.gdiag & DIAG_WRITE != 0 && self.gdiag & DIAG_VERBOSE != 0 {
             self.mri_write(&mut jacobian, b"jac.mgz", -1)?;
         }
-        let _ = d;
         self.morph_scale(g, &jacobian, &mut out)?;
         Ok(VolOut::New(out))
     }
@@ -562,6 +623,14 @@ impl Process {
     /// Each voxel of `out` times the Jacobian at it.
     fn morph_scale(&mut self, g: &GcaMorph, jacobian: &Mri, out: &mut Mri) -> Result<(), Stop> {
         let n = [out.geom.width, out.geom.height, out.geom.depth];
+        if readable(out) && readable(jacobian) {
+            let threads = self.io.threads;
+            let odd = by_type!(out.kind, E => scale::<E>(g, jacobian, out, threads));
+            for (_, [x, y, z], v) in odd {
+                self.mri_set_vox_val(out, x as i32, y as i32, z as i32, 0, v, 0)?;
+            }
+            return Ok(());
+        }
         for z in 0..n[2] {
             for y in 0..n[1] {
                 for x in 0..n[0] {
@@ -616,7 +685,7 @@ impl Process {
             n: [image.width, image.height, image.depth].map(|v| v.max(0) as usize),
             spacing: f64::from(g.spacing),
         };
-        self.morph_resample(&route, src, &mut out, src.nframes, interp)?;
+        self.morph_resample(&route, src, &mut out, src.nframes, interp, None)?;
         Ok(VolOut::New(out))
     }
 }

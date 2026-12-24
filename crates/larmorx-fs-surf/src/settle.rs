@@ -9,52 +9,9 @@
 use larmorx_core::wide::{self, Kernel};
 
 use crate::columns::Columns;
+use crate::lanes::{LANES, Many, Single, corner_normals};
+use crate::measure::shift;
 use crate::mesh::Mesh;
-
-/// The faces worked on side by side.
-const LANES: usize = 16;
-
-/// FNV-1a of the three numbers' bytes, as a move in -0.001 to 0.001 mm (§40's `h`).
-fn shift(round: u32, vertex: u32, counter: u32) -> f32 {
-    let mut hash: u64 = 0x811c_9dc5;
-    for n in [round, vertex, counter] {
-        for b in n.to_le_bytes() {
-            hash = (hash ^ u64::from(b)).wrapping_mul(16_777_619);
-        }
-    }
-    let f = (hash % (1 << 32)) as f64 / 4_294_967_295.0;
-    (0.002 * f - 0.001) as f32
-}
-
-/// `v` divided by its length where that is above 0.
-#[inline(always)]
-fn unit(v: [f32; 3]) -> [f32; 3] {
-    let len = ((v[0] * v[0] + v[1] * v[1]) + v[2] * v[2]).sqrt();
-    let by = if len > 0.0 { len } else { 1.0 };
-    v.map(|c| c / by)
-}
-
-/// §40's cross product of two edges.
-#[inline(always)]
-fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
-    [
-        a[1] * b[2] - b[1] * a[2],
-        b[0] * a[2] - a[0] * b[2],
-        a[0] * b[1] - b[0] * a[1],
-    ]
-}
-
-/// A face's unit normals at its three corners: at each, of the edge that comes in and the one that goes out.
-#[inline(always)]
-fn corner_normals(p: [[f32; 3]; 3]) -> [[f32; 3]; 3] {
-    let edge = |a: usize, b: usize| unit([p[b][0] - p[a][0], p[b][1] - p[a][1], p[b][2] - p[a][2]]);
-    let [e01, e12, e20] = [edge(0, 1), edge(1, 2), edge(2, 0)];
-    [
-        unit(cross(e20, e01)),
-        unit(cross(e01, e12)),
-        unit(cross(e12, e20)),
-    ]
-}
 
 /// The sum of every vertex's corner normals.
 struct Sums<'a> {
@@ -72,9 +29,7 @@ impl Kernel for Sums<'_> {
         let mut add = |f: &[u32; 3], n: [[f32; 3]; 3]| {
             for (&v, n) in f.iter().zip(n) {
                 let s = &mut self.sum[v as usize];
-                s[0] += n[0];
-                s[1] += n[1];
-                s[2] += n[2];
+                *s = [s[0] + n[0], s[1] + n[1], s[2] + n[2], 0.0];
             }
         };
         for block in blocks {
@@ -88,23 +43,20 @@ impl Kernel for Sums<'_> {
                     p[k][2][i] = self.at.z[v];
                 }
             }
-            let mut n = [[[0f32; LANES]; 3]; 3];
-            for i in 0..LANES {
-                let one = corner_normals(p.map(|c| c.map(|a| a[i])));
-                for k in 0..3 {
-                    for a in 0..3 {
-                        n[k][a][i] = one[k][a];
-                    }
-                }
-            }
+            let n = corner_normals(p.map(|c| c.map(Many)));
             for (i, f) in block.iter().enumerate() {
-                add(f, n.map(|c| c.map(|a| a[i])));
+                add(f, n.map(|c| c.map(|a| a.0[i])));
             }
         }
         for f in rest {
-            add(f, corner_normals(f.map(|v| self.at.at(v as usize))));
+            add(f, normals_of(self.at, f));
         }
     }
+}
+
+/// One face's corner normals.
+fn normals_of(at: &Columns, f: &[u32; 3]) -> [[f32; 3]; 3] {
+    corner_normals(f.map(|v| at.at(v as usize).map(Single))).map(|c| c.map(|n| n.0))
 }
 
 /// Whether a sum of corner normals has a direction.
@@ -137,8 +89,7 @@ pub(crate) fn settle(mesh: &Mesh, at: &mut Columns) -> usize {
             kept.retain(|&v| {
                 let mut s = [0f32; 3];
                 for c in mesh.corners().of(v as usize) {
-                    let n = corner_normals(mesh.faces()[c.face()].map(|w| at.at(w as usize)))
-                        [c.place()];
+                    let n = normals_of(at, &mesh.faces()[c.face()])[c.place()];
                     for (s, n) in s.iter_mut().zip(n) {
                         *s += n;
                     }

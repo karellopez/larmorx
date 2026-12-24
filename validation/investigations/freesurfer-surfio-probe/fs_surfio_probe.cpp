@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // A black-box probe of FreeSurfer 8.2.0's surfaces (specs/freesurfer-surfio.md: a surface read, written, its positions
-// alone, the type a name gives; what a read computes and the steps the surface programs repeat). Linked against the unit oracle's libutils.a (GCC 8.4.0, FreeSurfer's flags).
+// alone, the type a name gives; what a read computes and the steps the surface programs repeat; curvatures, sampled
+// neighbours, the table of faces or vertices and its searches). Linked against the unit oracle's libutils.a (GCC 8.4.0, FreeSurfer's flags).
 // It holds only calls of FreeSurfer's functions by name and the reading and printing of their arguments, results and
 // the structures' fields: no FreeSurfer code.
 //
@@ -10,13 +11,17 @@
 //
 //   fs_surfio_probe batch <file>   one call per line of <file>, as fs_volume_probe
 #define FS_PROBE_MORE
+#define FS_PROBE_MASK
 #include "../freesurfer-volume-probe/fs_volume_probe.cpp"
 
 #include <sys/resource.h>
+#include <zlib.h>
 
+#include "mrishash_internals.h"
 #include "mrisurf.h"
 #include "mrisurf_metricProperties.h"
 #include "mrisurf_project.h"
+#include "tritri.h"
 
 // ---- encodings (README.md, "Encodings") ------------------------------------------------------
 
@@ -95,6 +100,57 @@ static void putbytes(const std::string &b)
   snprintf(t, sizeof t, "h%zu:%016" PRIx64, b.size(), fnv(b));
   out(t);
 }
+static bool ends(const std::string &s, const char *e)
+{
+  size_t n = strlen(e);
+  return s.size() >= n && s.compare(s.size() - n, n, e) == 0;
+}
+// a compressed file's bytes, decompressed (as they are when they are not compressed)
+static std::string gunzipped(const std::string &name)
+{
+  std::string b;
+  if (gzFile z = gzopen(name.c_str(), "rb")) {
+    char t[65536];
+    int n;
+    while ((n = gzread(z, t, sizeof t)) > 0) b.append(t, n);
+    gzclose(z);
+  }
+  return b;
+}
+// a GIFTI file's text with each compressed <Data> replaced by its values' bytes, and the user's name by `u`
+static std::string plain_gifti(const std::string &b)
+{
+  std::string o;
+  size_t at = 0;
+  for (;;) {
+    size_t d = b.find("<Data>", at), e = d == std::string::npos ? d : b.find("</Data>", d);
+    if (e == std::string::npos) break;
+    d += 6;
+    o += b.substr(at, d - at);
+    std::string raw;
+    int bits = 0, have = 0;
+    for (size_t i = d; i < e; i++) {
+      const char *k = b[i] ? strchr("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/", b[i]) : NULL;
+      if (!k) continue;
+      bits = bits << 6 | (int)(k - "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/");
+      have += 6;
+      if (have >= 8) {
+        have -= 8;
+        raw.push_back((char)(bits >> have & 255));
+        bits &= (1 << have) - 1;
+      }
+    }
+    std::string v(1 << 24, '\0');
+    uLongf n = v.size();
+    if (uncompress((Bytef *)&v[0], &n, (const Bytef *)raw.data(), raw.size()) == Z_OK) o += hexbytes(v.data(), n);
+    else o += b.substr(d, e - d);
+    at = e;
+  }
+  o += b.substr(at);
+  size_t u = o.find("<Name><![CDATA[UserName]]></Name>"), v = u == std::string::npos ? u : o.find("<![CDATA[", u + 33);
+  if (v != std::string::npos) o.replace(v + 9, o.find("]]>", v) - v - 9, "u");
+  return o;
+}
 // the files of the folder that the call made or changed, sorted by name: `|`, then name and bytes
 static void putfiles(const Files &given)
 {
@@ -107,6 +163,8 @@ static void putfiles(const Files &given)
     bool same = false;
     for (const auto &f : given) same |= f.first == n && f.second == b;
     if (same) continue;
+    if (ends(n, ".gii")) b = plain_gifti(b);
+    if (ends(n, ".mgz") || ends(n, ".gz")) b = gunzipped(n);
     puts_(n.c_str());
     putbytes(b);
   }
@@ -189,6 +247,15 @@ static MRIS *getsurf()
 
 // ---- a surface's measures (README.md, "MEASURES") ------------------------------------------------
 
+// the two streams with the working folder's absolute path as `<work>` (some volume readers' messages name it)
+static std::string more_mask(const std::string &s)
+{
+  char cwd[8192];
+  if (!getcwd(cwd, sizeof cwd)) return s;
+  std::string t = s, w = cwd;
+  for (size_t at; (at = t.find(w)) != std::string::npos;) t.replace(at, w.size(), "<work>");
+  return t;
+}
 template <class T> static void add(std::string *s, T v) { s->append((const char *)&v, sizeof v); }
 
 static void putmeasures(MRIS *s)
@@ -258,6 +325,227 @@ static int getvno(int n)
   if (v < 0 || v >= n) bad("a number inside the surface");
   return v;
 }
+// one float per vertex: one string of little-endian floats
+static std::vector<float> getfloats(int nv)
+{
+  std::string b = getx();
+  if (b.size() != 4 * (size_t)nv) bad("a float per vertex");
+  std::vector<float> p(nv);
+  if (nv) memcpy(p.data(), b.data(), b.size());
+  return p;
+}
+// the curvatures (README.md, "CURVATURES"): the surface's extremes and total, then per vertex
+static void putcurvatures(MRIS *s)
+{
+  for (float f : {s->Kmin, s->Kmax, s->Hmin, s->Hmax}) putf(f);
+  putd(s->Ktotal);
+  putf(s->min_curv);
+  putf(s->max_curv);
+  std::string k, c, e, n;
+  for (int v = 0; v < s->nvertices; v++) {
+    const VERTEX *x = &s->vertices[v];
+    for (float f : {x->K, x->H, x->k1, x->k2}) add(&k, f);
+    add(&c, x->curv);
+    for (float f : {x->e1x, x->e1y, x->e1z, x->e2x, x->e2y, x->e2z}) add(&e, f);
+    for (float f : {x->nx, x->ny, x->nz}) add(&n, f);
+  }
+  for (const std::string &b : {k, c, e, n}) putbytes(b);
+}
+// the neighbours in use (README.md, "LISTS"): their counts, the lists, the original distances
+static void putlists(MRIS *s)
+{
+  puti(s->vtotalsMightBeTooBig);
+  putf(s->avg_nbrs);
+  std::string c, n, o;
+  for (int v = 0; v < s->nvertices; v++) {
+    const VERTEX_TOPOLOGY *t = &s->vertices_topology[v];
+    add(&c, (int)t->vtotal);
+    for (int i = 0; i < t->vtotal; i++) {
+      add(&n, t->v[i]);
+      if (s->vertices[v].dist_orig) add(&o, s->vertices[v].dist_orig[i]);
+    }
+  }
+  for (const std::string &b : {c, n, o}) putbytes(b);
+}
+// curvatures and sampled neighbours (README.md, "OPS: curvatures")
+static bool curvature_op(MRIS *s, const std::string &c)
+{
+  if (c == "curvs") putcurvatures(s);
+  else if (c == "lists") putlists(s);
+  else if (c == "seed") setRandomSeed(geti());
+  else if (c == "sampled") {
+    int n = geti(), k = geti();
+    puti(MRISsampleAtEachDistance(s, n, k));
+  }
+  else if (c == "samplec") {
+    int n = geti();
+    if (n < 0 || n > 120) bad("samplec: 0 to 120 rings");
+    std::vector<int> k(n + 1);
+    for (int i = 0; i <= n; i++) k[i] = geti();
+    puti(MRISsampleDistances(s, k.data(), n));
+  }
+  else if (c == "planes") puti(mrisComputeTangentPlanes(s));
+  else if (c == "fund") puti(MRIScomputeSecondFundamentalForm(s));
+  else if (c == "fundt") puti(MRIScomputeSecondFundamentalFormThresholded(s, getd()));
+  else if (c == "fundv") {
+    int v = getvno(s->nvertices), n = geti();
+    VERTEX_TOPOLOGY *t = &s->vertices_topology[v];
+    if (n > t->vtotal) n = t->vtotal;
+    puti(MRIScomputeSecondFundamentalFormAtVertex(s, v, t->v, n));
+  }
+  else if (c == "discrete") puti(MRIScomputeSecondFundamentalFormDiscrete(s, (short)geti()));
+  else if (c == "hmean") puti(MRIScomputeMeanCurvature(s));
+  else if (c == "snorm") puti(MRISsmoothSurfaceNormals(s, geti()));
+  else if (c == "use") {
+    std::string w = tok();
+    int r;
+    if (w == "gauss") r = MRISuseGaussianCurvature(s);
+    else if (w == "mean") r = MRISuseMeanCurvature(s);
+    else if (w == "principal") r = MRISusePrincipalCurvature(s);
+    else if (w == "k1") r = MRISuseK1Curvature(s);
+    else if (w == "k2") r = MRISuseK2Curvature(s);
+    else if (w == "difference") r = MRISuseCurvatureDifference(s);
+    else if (w == "max") r = MRISuseCurvatureMax(s);
+    else if (w == "min") r = MRISuseCurvatureMin(s);
+    else if (w == "stretch") r = MRISuseCurvatureStretch(s);
+    else if (w == "negative") r = MRISuseNegCurvature(s);
+    else if (w == "ratio") r = MRISuseCurvatureRatio(s);
+    else if (w == "contrast") r = MRISuseCurvatureContrast(s);
+    else if (w == "areas") r = MRISuseAreaErrors(s);
+    else bad("use: an unknown curvature");
+    puti(r);
+  }
+  else if (c == "indices") {
+    double a = -1, b = -1;
+    puti(MRIScomputeCurvatureIndices(s, &a, &b));
+    putd(a);
+    putd(b);
+  }
+  else if (c == "variation") {
+    putd(MRIStotalVariation(s));
+    putd(MRIStotalVariationDifference(s));
+  }
+  else if (c == "cstat") {
+    double sigma = -1, m = MRIScomputeAverageCurvature(s, &sigma);
+    putd(m);
+    putd(sigma);
+  }
+  else if (c == "maxr") putd(MRISmaxRadius(s));
+  else if (c == "curv") {
+    std::vector<float> p = getfloats(s->nvertices);
+    for (int v = 0; v < s->nvertices; v++) s->vertices[v].curv = p[v];
+  }
+  else if (c == "curvavg") puti(MRISaverageCurvatures(s, geti()));
+  else if (c == "curvmed") puti(MRISmedianFilterCurvature(s, geti()));
+  else if (c == "curvlow") puti(MRISminFilterCurvatures(s, geti()));
+  else if (c == "curvhigh") puti(MRISmaxFilterCurvatures(s, geti()));
+  else if (c == "curvnorm") puti(MRISnormalizeCurvature(s, geti()));
+  else if (c == "curvzero") puti(MRISzeroMeanCurvature(s));
+  else if (c == "curvhist") puti(MRIShistoThresholdCurvature(s, getf()));
+  else if (c == "curvscale") puti(MRISscaleCurvature(s, getf()));
+  else if (c == "marks") {
+    std::string b;
+    for (int v = 0; v < s->nvertices; v++) add(&b, (int)s->vertices[v].marked);
+    putbytes(b);
+  }
+  else if (c == "markneg") puti(MRISmarkNegativeVertices(s, geti()));
+  else if (c == "ripneg") puti(MRISripNegativeVertices(s));
+  else return false;
+  return true;
+}
+// the table of a surface's faces or vertices (README.md, "OPS: the table"); one table at a time
+static MRIS_HASH_TABLE *THE_TABLE = NULL;
+static MRIS_HASH_TABLE *table()
+{
+  if (!THE_TABLE) bad("no table: `table` first");
+  return THE_TABLE;
+}
+static bool table_op(MRIS *s, const std::string &c)
+{
+  if (c == "table") {
+    int vertices = geti(), which = geti();
+    float res = getf();
+    if (THE_TABLE) MHTfree(&THE_TABLE);
+    THE_TABLE = vertices ? MHTcreateVertexTable_Resolution(s, which, res) : MHTcreateFaceTable_Resolution(s, which, res);
+    out(THE_TABLE ? "1" : "null");
+  }
+  else if (c == "bucket") {
+    float x = getf(), y = getf(), z = getf();
+    MHBT *b = MHTacqBucket(table(), x, y, z);
+    if (!b) out("null");
+    else {
+      std::string l;
+      for (int i = 0; i < b->nused; i++) add(&l, b->bins[i].fno);
+      puti(b->nused);
+      putbytes(l);
+      MHTrelBucket(&b);
+    }
+  }
+  else if (c == "unlist") puti(MHTremoveAllFaces(table(), s, getvno(s->nvertices)));
+  else if (c == "list") puti(MHTaddAllFaces(table(), s, getvno(s->nvertices)));
+  else if (c == "nearv") {
+    double x = getd(), y = getd(), z = getd(), most = getd(), d = -7;
+    int shells = geti(), v = -7;
+    puti(MHTfindClosestVertexGeneric(table(), x, y, z, most, shells, &v, &d));
+    puti(v);
+    putd(d);
+  }
+  else if (c == "nearf") {
+    double x = getd(), y = getd(), z = getd(), most = getd(), d = -7;
+    int shells = geti(), project = geti(), f = -7;
+    MHTfindClosestFaceNoGeneric(table(), s, x, y, z, most, shells, project, &f, &d);
+    puti(f);
+    putd(d);
+  }
+  else if (c == "near1") {
+    float x = getf(), y = getf(), z = getf(), d = -7;
+    puti(MHTfindClosestVertexNoXYZ(table(), s, x, y, z, &d));
+    putf(d);
+  }
+  else if (c == "nearset") {
+    float x = getf(), y = getf(), z = getf();
+    puti(MHTfindClosestSetVertexNo(table(), s, x, y, z));
+  }
+  else if (c == "nearany") {
+    float x = getf(), y = getf(), z = getf();
+    puti(MHTfindVnoOfClosestVertexInTable(table(), s, x, y, z, geti()));
+  }
+  else if (c == "brute") {
+    float x = getf(), y = getf(), z = getf(), d = -7;
+    puti(MHTBruteForceClosestFace(s, x, y, z, geti(), &d));
+    putf(d);
+  }
+  else if (c == "hits") puti(MHTdoesFaceIntersect(table(), s, getvno(s->nfaces)));
+  else if (c == "hitall") {
+    std::string b;
+    for (int f = 0; f < s->nfaces; f++) add(&b, (char)MHTdoesFaceIntersect(table(), s, f));
+    putbytes(b);
+  }
+  else if (c == "step") {
+    int v = getvno(s->nvertices);
+    float x = getf(), y = getf(), z = getf();
+    puti(MHTisVectorFilled(table(), v, x, y, z));
+  }
+  else if (c == "selfhit") puti(MHTtestIsMRISselfIntersecting(s, getf()));
+  else if (c == "markhits") puti(mrisMarkIntersections(s, geti()));
+  else if (c == "over") {
+    int f = getvno(s->nfaces);
+    std::vector<int> l(100001);
+    int n = mrisFindAllOverlappingFaces(s, table(), f, l.data());
+    puti(n);
+    std::string b;
+    for (int i = 0; i < n; i++) add(&b, l[i]);
+    putbytes(b);
+  }
+  else if (c == "tri") {
+    double p[6][3];
+    for (auto &q : p)
+      for (double &x : q) x = getd();
+    puti(tri_tri_intersect(p[0], p[1], p[2], p[3], p[4], p[5]));
+  }
+  else return false;
+  return true;
+}
 // one step on a surface (README.md, "OPS"); what it returns or writes elsewhere is printed at once
 static void surface_op(MRIS *s, const std::string &c)
 {
@@ -324,7 +612,52 @@ static void surface_op(MRIS *s, const std::string &c)
   else if (c == "meanr") putd(MRISaverageRadius(s));
   else if (c == "negf") puti(MRIScountNegativeTriangles(s));
   else if (c == "zeroneg") puti(MRISzeroNegativeAreas(s));
-  else bad("an unknown step");
+  else if (!curvature_op(s, c) && !table_op(s, c)) bad("an unknown step");
+}
+
+// ---- one number per vertex: curvatures, values, annotations (README.md) ----------------------------
+
+static MRIS *given_surface()
+{
+  std::string n = getx();
+  MRIS *s = MRISread(n.c_str());
+  if (!s) bad("the surface cannot be read");
+  return s;
+}
+static void putfloats(const float *p, int n) { putbytes(p ? std::string((const char *)p, 4 * (size_t)n) : std::string()); }
+static void putcurv(MRIS *s)
+{
+  std::string b, c;
+  for (int v = 0; v < s->nvertices; v++) add(&b, s->vertices[v].curv), add(&c, s->vertices[v].val);
+  putf(s->min_curv);
+  putf(s->max_curv);
+  putbytes(b);
+  putbytes(c);
+}
+static void putannot(MRIS *s)
+{
+  std::string b;
+  for (int v = 0; v < s->nvertices; v++) add(&b, s->vertices[v].annotation);
+  putbytes(b);
+  // the colour table: its entries' names and colours (an entry's tissue type and count are not read from these files)
+  if (!s->ct) {
+    out("null");
+    return;
+  }
+  puti(s->ct->nentries);
+  puts_(s->ct->fname);
+  puti(s->ct->version);
+  for (int i = 0; i < s->ct->nentries; i++) {
+    const CTE *e = s->ct->entries[i];
+    if (!e) {
+      out("0");
+      continue;
+    }
+    out("1");
+    puts_(e->name);
+    for (int k : {e->ri, e->gi, e->bi, e->ai}) puti(k);
+    for (float f : {e->rf, e->gf, e->bf, e->af}) putf(f);
+  }
 }
 
 // ---- the commands (README.md, "Commands") ------------------------------------------------------
@@ -411,6 +744,103 @@ static bool more_call(const std::string &c)
       surface_op(s, op);
     }
     putmeasures(s);
+  }
+  else if (c == "srr") {
+    // read, written under another name, that read again
+    getfiles();
+    std::string n = getx();
+    int k = geti();
+    MRIS *s = MRISread(n.c_str(), k != 0);
+    std::string m = getx();
+    if (!s)
+      out("null");
+    else {
+      puti(MRISwrite(s, m.c_str()));
+      errno = 0;
+      MRIS *t = MRISread(m.c_str(), k != 0);
+      puti(Gerror);
+      putsurf(t);
+      if (t) putcurv(t), putannot(t);
+    }
+  }
+  else if (c == "crd") {
+    // a curvature file by name into a surface read before it
+    getfiles();
+    MRIS *s = given_surface();
+    std::string n = getx();
+    MRISsetReadFrame(geti());
+    for (int v = 0; v < s->nvertices; v++) s->vertices[v].curv = 0.25f * v;
+    Gerror = 0;
+    errno = 0;
+    puti(MRISreadCurvatureFile(s, n.c_str()));
+    puti(Gerror);
+    putcurv(s);
+  }
+  else if (c == "cwr") {
+    Files g = getfiles();
+    MRIS *s = given_surface();
+    std::string b = getx();
+    if (b.size() != 4 * (size_t)s->nvertices) bad("a float per vertex");
+    for (int v = 0; v < s->nvertices; v++) memcpy(&s->vertices[v].curv, b.data() + 4 * (size_t)v, 4);
+    std::string n = getx(), m = take("null") ? std::string("\1") : getx();
+    Gerror = 0;
+    errno = 0;
+    puti(MRISwriteCurvature(s, n.c_str(), m == "\1" ? NULL : m.c_str()));
+    puti(Gerror);
+    fflush(NULL);
+    putfiles(g);
+  }
+  else if (c == "cvv" || c == "cvw") {
+    // the curvatures of a file as an array: the old reader first, the new one first
+    getfiles();
+    MRIS *s = given_surface();
+    std::string n = getx();
+    Gerror = 0;
+    errno = 0;
+    float *p = c == "cvv" ? MRISreadCurvatureVector(s, n.c_str()) : MRISreadNewCurvatureVector(s, n.c_str());
+    puti(Gerror);
+    if (!p) out("null");
+    else putfloats(p, s->nvertices);
+  }
+  else if (c == "vrd") {
+    getfiles();
+    MRIS *s = given_surface();
+    std::string n = getx();
+    MRISsetReadFrame(geti());
+    Gerror = 0;
+    errno = 0;
+    puti(MRISreadValues(s, n.c_str()));
+    puti(Gerror);
+    putcurv(s);
+  }
+  else if (c == "ard") {
+    getfiles();
+    MRIS *s = given_surface();
+    std::string n = getx();
+    int d = geti();
+    COLOR_TABLE *ct = getct();
+    for (int v = 0; v < s->nvertices; v++) s->vertices[v].annotation = 7 * v;
+    Gerror = 0;
+    errno = 0;
+    puti(MRISreadAnnotation(s, n.c_str(), d, ct));
+    puti(Gerror);
+    putannot(s);
+  }
+  else if (c == "awr") {
+    Files g = getfiles();
+    MRIS *s = given_surface();
+    std::string b = getx();
+    if (b.size() != 4 * (size_t)s->nvertices) bad("an integer per vertex");
+    for (int v = 0; v < s->nvertices; v++) memcpy(&s->vertices[v].annotation, b.data() + 4 * (size_t)v, 4);
+    s->ct = getct();
+    std::string n = getx();
+    bool with = geti() != 0;
+    Gerror = 0;
+    errno = 0;
+    puti(MRISwriteAnnotation(s, n.c_str(), with));
+    puti(Gerror);
+    fflush(NULL);
+    putfiles(g);
   }
   else
     return false;

@@ -205,7 +205,7 @@ def one(head: str, hemi: str, variant: str, against: str = "recorded") -> dict |
 SHOWN = ("registered.mean", "registered.p95", "labels.aparc.agree", "labels.aparc.dice", "labels.aparc.a2009s.agree", "jacobian",
          "atlas.sulc_r", "atlas.curv_r", "sphere.folded", "sphere.distance_error", "sphere.area_error")  # fmt: skip
 #: FreeSurfer's runs of a surface that the rule knows (the spec's section 6.3).
-RUNS_OF = ("recorded", "e1", "e2", "e3", "a1", "a2", "a3")
+RUNS_OF = ("recorded", *(f"e{k}" for k in range(1, 7)), *(f"a{k}" for k in range(1, 6)))
 #: Pairs measured besides every run against the recorded one.
 PAIRED = {"own": RUNS_OF[1:], "s": ("s1", "s2", "s3", "s4"), "r": ("r1", "r2")}
 
@@ -234,14 +234,16 @@ def band(args: argparse.Namespace) -> int:
                 print(f"{head:22s} {hemi} {key:6s} " + " ".join(f"{sp.leaf_of(r, n):.4g}" for n in SHOWN)
                       + f" {r['rotation']}", flush=True)  # fmt: skip
     if args.write:
-        BAND_FILE.write_text(json.dumps(sp.rounded(data), indent=1, sort_keys=True) + "\n")
+        # one pair of runs a line
+        text = [f' "{s}": {{\n' + ",\n".join(f'  "{k}": {json.dumps(by[k], sort_keys=True)}' for k in sorted(by)) + "\n }" for s, by in sorted(sp.rounded(data).items())]  # fmt: skip
+        BAND_FILE.write_text("{\n" + ",\n".join(text) + "\n}\n")
     return 0
 
 
 # ---------------------------------------------------------------- the rule (the spec's section 6.3)
 
 #: The inputs of a trial, each beside FreeSurfer's own run on it.
-TRIAL = ("recorded", "e1", "e2")
+TRIAL = RUNS_OF[:7]
 #: Averaged measures of a run against FreeSurfer's on the same input, and which way is better.
 POOLED = (("registered.mean", "less"), ("registered.p95", "less"), ("labels.aparc.agree", "more"), ("labels.aparc.dice", "more"),
           ("labels.aparc.a2009s.agree", "more"), ("jacobian", "less"))  # fmt: skip
@@ -252,9 +254,9 @@ OWN = (("atlas.sulc_r", "more"), ("atlas.curv_r", "more"), ("sphere.folded", "le
 Z = 2.3263
 #: A registration in another place: more than this from another of FreeSurfer's, on average (mm).
 ELSEWHERE = 5.0
-#: What the 21 pairs of FreeSurfer's seven runs, and its six differences from the recorded one, count for in a margin
+#: What the 66 pairs of FreeSurfer's twelve runs, and its eleven differences from the recorded one, count for in a margin
 #: (``chance``: the largest that keep a program exactly as good as FreeSurfer within each limit in 98 % of trials).
-COUNT = {"pairs": 1.5, "runs": 4.0}
+COUNT = {"pairs": 6.0, "runs": 11.0}
 
 
 def table_of(surface: str, name: str, own: bool) -> np.ndarray | None:
@@ -325,8 +327,11 @@ def limits(_args: argparse.Namespace) -> int:
 
 
 GROUPS = {
-    "a last bit of the sphere": ("e1", "e2", "e3", "e2~e1", "e3~e1", "e3~e2"),
-    "its exact arctangent": ("a1", "a2~e1", "a3~e2"),
+    "a last bit of the sphere": (
+        *(f"e{k}" for k in range(1, 7)),
+        *(f"e{j}~e{i}" for i in range(1, 7) for j in range(i + 1, 7)),
+    ),
+    "its exact arctangent": ("a1", *(f"a{k}~e{k - 1}" for k in range(2, 6))),
     "the sphere turned 5 degrees": ("r1", "r2"),
     "another sphere (mris_sphere's seeds)": ("s1", "s2", "s3", "s4"),
 }
@@ -351,23 +356,17 @@ def tables(_args: argparse.Namespace) -> int:
                 + " | ".join(f"{v:.4g}" for v in np.mean(got, axis=0))
                 + " |"
             )
-    print(
-        "\n| surface | "
-        + " | ".join(
-            f"{k}: first rotation, mm" for k in ("recorded", *PAIRED["own"], "r1", *PAIRED["s"])
-        )
-        + " |"
-    )
-    print("|---" * (len(PAIRED["own"]) + len(PAIRED["s"]) + 3) + "|")
+    print("\n| surface | recorded: first rotation | the eleven others: first rotation; mm from the recorded one, least to largest (average) | "
+          + " | ".join(f"{k}: first rotation, mm" for k in ("r1", *PAIRED["s"])) + " |\n" + "|---" * (4 + len(PAIRED["s"])) + "|")  # fmt: skip
+    turn = lambda a: f"({', '.join(f'{v:g}' for v in a[:3])})"  # noqa: E731
     for s, by in data.items():
-        cells = []
-        for k in ("recorded", *PAIRED["own"], "r1", *PAIRED["s"]):
-            r = by.get(k) if k != "recorded" else next(iter(by.values()))
-            a = None if r is None else r["rotation_reference" if k == "recorded" else "rotation"]
-            far = (
-                "" if k == "recorded" or r is None else f", {sp.leaf_of(r, 'registered.mean'):.2f}"
-            )
-            cells.append("" if r is None else f"({', '.join(f'{v:g}' for v in a[:3])}){far}")
+        first = next(iter(by.values()))["rotation_reference"]
+        own = [by[k] for k in PAIRED["own"] if k in by]
+        same = {turn(r["rotation"]) for r in own}
+        d = [sp.leaf_of(r, "registered.mean") for r in own]
+        cells = [turn(first), ("the same" if same == {turn(first)} else ", ".join(sorted(same))) + f"; {min(d):.2f} to {max(d):.2f} ({statistics.mean(d):.2f}, {len(d)} runs)"]  # fmt: skip
+        for k in ("r1", *PAIRED["s"]):
+            cells.append(f"{turn(by[k]['rotation'])}, {sp.leaf_of(by[k], 'registered.mean'):.2f}" if k in by else "")  # fmt: skip
         print(f"| {s} | " + " | ".join(cells) + " |")
     return 0
 
@@ -397,7 +396,7 @@ def chance(args: argparse.Namespace) -> int:
     """Each averaged distance's limit simulated whole for several counts of the pairs, the differences' alike; then every
     measure at once, FreeSurfer's own other runs drawn in the candidate's place; then a program a factor further away."""
     rng, m, runs, out = np.random.default_rng(1), len(RUNS_OF), len(TRIAL), elsewhere()
-    counts, low = (21, 10, 7, 5, 4, 3, 2.5, 2, 1.5, 1, 0.5), {}
+    counts, low = (66, 20, 12, 10, 8, 7, 6, 5, 4.5, 4, 3.5, 3, 2.5, 2, 1.5, 1, 0.5), {}
     for name, better in POOLED:
         v = np.array(
             [values_of(t, False) for s, t in tables_of(name, False).items() if s not in out]
@@ -407,7 +406,7 @@ def chance(args: argparse.Namespace) -> int:
         weight = centre / centre.mean()
         theirs = np.exp(
             sigma * rng.standard_normal((args.draws, n, m))
-        )  # FreeSurfer's runs; the first three are the trial's
+        )  # FreeSurfer's runs; the first seven are the trial's
         q = apart(theirs)
         mine = np.exp(sigma * rng.standard_normal((args.draws, n, runs)))
         mine = (np.hypot(mine, theirs[..., :runs]).mean(-1) * weight).mean(-1)
@@ -425,13 +424,13 @@ def chance(args: argparse.Namespace) -> int:
     own = x[..., 1:] - x[..., :1]
     mine = (rng.standard_normal((args.draws, n, runs)) - x[..., :runs]).mean(-1).mean(-1)
     text, best = [], None
-    for c in (6, 5, 4, 3, 2.5, 2, 1.5, 1):
+    for c in (11, 10, 9, 8, 7, 6, 5, 4, 3, 2.5, 2, 1.5, 1):
         share = float(
             (mine <= Z * np.sqrt(own.var(-1, ddof=1).sum(-1) * (1 / c + 1 / runs)) / n).mean()
         )
         best = c if best is None and share >= 0.98 else best
         text.append(f"{c:g} {share:.3f}")
-    print("a difference within its limit, FreeSurfer's six counted as " + ", ".join(text) + f"; the largest at 98 %: {best} (used: {COUNT['runs']:g})")  # fmt: skip
+    print("a difference within its limit, FreeSurfer's eleven counted as " + ", ".join(text) + f"; the largest at 98 %: {best} (used: {COUNT['runs']:g})")  # fmt: skip
     ok, picks = np.ones(args.draws, bool), {}
     for name, better, own_ in names():
         q, got = limit_of(name, better, own_), []

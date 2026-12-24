@@ -79,7 +79,7 @@ thread. larmorx: the function's wall time, the best of five.
 | `MRIsegment` | (within the noise) | 34 | 34 | 33 |  |
 | `MRIdistanceTransform`, 10 voxels outside | 2,798 | 753 | 727 | 766 | 4 |
 | `MRIbuildVoronoiDiagram`, white matter's points | 15,025 | 2,063 | 1,434 | 1,255 | 7 |
-| `MRIsoapBubble`, 30 passes | 5,208 | 1,630 | 659 | 704 | 3 |
+| `MRIsoapBubble`, 30 passes (before the passes were made together, 2026-12-23) | 5,208 | 1,630 | 659 | 704 | 3 |
 | `MRInormGentlyFindControlPoints` | 614 | 106 | 113 | 106 | 6 |
 | `MRInormFindControlPoints` | 7,980 | 418 | 457 | 432 | 19 |
 | `MRI3dNormalize` with the pruning | 33,302 | 4,343 | 3,176 | 3,318 | 8 |
@@ -87,3 +87,11 @@ thread. larmorx: the function's wall time, the best of five.
 | `MRIremoveVolumeIslands` | 4,115 | 98 | 86 | 101 | 42 |
 
 FreeSurfer runs `MRIconvolve1d` into floats, the matrix smoothing and the float soap bubble's passes on several threads too (the spec's §41.1, §42.1); the probe runs one.
+
+## Beside the open comparison (2026-12-23)
+
+Three small programs that run the probe and the candidate on lines of their own (their first lines say how):
+
+- `wide_rows.py`: the soap bubble and the Voronoi diagram on rows of up to 200 voxels, NaNs and infinities among them, on 1 and 3 threads: 300 of 300 lines the same.
+- `told_voxel.py`: the control points' searches with a diagnostic voxel drawn for each line: seeds 7, 13, 101 and 40117, 610 lines: 593 the same, 17 where FreeSurfer crashes or reads outside a volume.
+- `seven_tenths.py`: volumes whose voxel has a probability of exactly the single-precision 0.7: searched at more scales by both.

@@ -27,6 +27,8 @@ use larmorx_fs_surf::{Columns, Hemisphere, Mesh, Surface, names, positions, read
 
 use args::{Line, bad, hexbytes};
 
+mod measures;
+
 /// A stream that keeps what is written.
 #[derive(Clone, Default)]
 struct Buf(Arc<Mutex<Vec<u8>>>);
@@ -45,7 +47,7 @@ impl Write for Buf {
 type Files = Vec<(Vec<u8>, Vec<u8>)>;
 
 /// The folder a command works in.
-struct Folder {
+pub(crate) struct Folder {
     back: PathBuf,
 }
 
@@ -104,7 +106,7 @@ fn walk(dir: &Path, prefix: &str, names: &mut Vec<String>) {
 }
 
 /// The printed form of arrays and files: whole, or their size and FNV-1a hash.
-struct Bytes(bool);
+pub(crate) struct Bytes(bool);
 
 impl Bytes {
     fn put(&self, l: &mut Line, b: &[u8]) {
@@ -273,6 +275,7 @@ fn call(p: &mut Process, l: &mut Line) -> Result<(), Stop> {
             l.puti(i64::from(p.gerror));
             bytes.files(l, &given);
         }
+        "smp" => measures::smp(p, l, &bytes)?,
         "srw" => {
             let (_folder, given) = Folder::enter(l);
             let n = l.getx();

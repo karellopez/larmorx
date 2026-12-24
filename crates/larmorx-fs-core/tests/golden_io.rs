@@ -221,11 +221,11 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
     (
         "mgh13.fix",
-        "3a9433ec8e37658306b842981350de49c3bb8b403cefae1d2777803d09262059",
+        "d265b204f0eeeb99d3ae5d903ccef638ec9b6c29a2099141a4de958b0a021942",
     ),
     (
         "mgh13.reproduce",
-        "af65d6f69ba57c4ba04e0854c8d6a437d5487432f9c61b463212224c0da9043d",
+        "cdb5d0d55b570f65e8c59fd0ae1875adb9e9a1e775c1ec29fcb356a55713bba4",
     ),
     (
         "nii14.fix",
@@ -302,6 +302,14 @@ const GOLDEN: &[(&str, &str)] = &[
     (
         "trans34.reproduce",
         "104e77424a8f2aa164b3d7516956eefbc47841e8720885c70436325f48430687",
+    ),
+    (
+        "morph34.fix",
+        "b5ae14c8071926fb2349c50f2364b74a2127787b1239fa954c1b5b8991ec3180",
+    ),
+    (
+        "morph34.reproduce",
+        "daea63cb0e696b9da0f99aaebe15a61ba9a8a49b6f174dd803693788f1b29de0",
     ),
     (
         "other-seeds.fix",
@@ -3665,6 +3673,129 @@ fn trans34(g: &mut G) -> Vec<String> {
     l
 }
 
+/// §144, §145, §150, §154, §157, §158: GCA morphs read as transforms and used in every way there is, written and composed.
+fn morph34(g: &mut G) -> Vec<String> {
+    let name = |n: &str| io_cmd::hexbytes(n.as_bytes());
+    let be = |n: i64| (n as i32).to_be_bytes();
+    let mut l = Vec::new();
+    let geometry = |g: &mut G, e: [i64; 3]| {
+        let mut b = be(1).to_vec();
+        e.iter().for_each(|n| b.extend(be(*n)));
+        let turned = g.one_in(2);
+        let cos: [f32; 9] = if turned {
+            [-1., 0., 0., 0., 0., -1., 0., 1., 0.]
+        } else {
+            [0.6, 0.8, 0., -0.8, 0.6, 0., 0., 0., 1.]
+        };
+        let c = [0; 3].map(|_| g.int(-40, 40) as f32 / 4.0);
+        for v in [1.0f32, 1.5, 0.5].into_iter().chain(cos).chain(c) {
+            b.extend(v.to_be_bytes());
+        }
+        b.extend(b"o.mgz\0rest");
+        b.resize(b.len() + 502, 0);
+        b
+    };
+    for i in 0..72 {
+        let spacing = g.int(1, 2);
+        let image = [g.int(3, 6), g.int(3, 6), g.int(3, 6)];
+        let atlas = [g.int(2, 6), g.int(2, 6), g.int(2, 6)];
+        let e = atlas.map(|n| (n + spacing - 1) / spacing);
+        let mut b = 1.0f32.to_be_bytes().to_vec();
+        for n in [e[0], e[1], e[2], spacing] {
+            b.extend(be(n));
+        }
+        b.extend(20.0f32.to_be_bytes());
+        for x in 0..e[0] {
+            for y in 0..e[1] {
+                for z in 0..e[2] {
+                    let nowhere = g.one_in(20);
+                    let own = [x, y, z].map(|n| (n * spacing) as f32);
+                    let mut now = own.map(|v| v + g.int(-6, 8) as f32 / 8.0);
+                    if g.one_in(40) {
+                        now[1] = f32::from_bits(0x7fc0_1234);
+                    }
+                    for v in own.into_iter().chain(now) {
+                        b.extend(if nowhere { 0.0 } else { v }.to_be_bytes());
+                    }
+                    for n in [x, y, z] {
+                        b.extend(be(n));
+                    }
+                }
+            }
+        }
+        b.extend(be(10));
+        let (a, c) = (geometry(g, image), geometry(g, atlas));
+        b.extend(a);
+        b.extend(c);
+        b.extend(be(11));
+        b.extend(be(if g.one_in(8) { 1 } else { 2 }));
+        if g.one_in(2) {
+            b.extend(be(12));
+            for _ in 0..e.iter().product::<i64>() {
+                b.extend(be([0, 2, 17, 41, 53][g.int(0, 4) as usize]));
+            }
+        }
+        let gz = g.one_in(2);
+        let file = if gz { "w/t.m3z" } else { "w/t.m3d" };
+        let f = case_file(file, &b, gz, 0);
+        let bits = |g: &mut G| {
+            [(); 3]
+                .map(|()| format!("{:08x}", (g.int(-4, 50) as f32 / 8.0).to_bits()))
+                .join(",")
+        };
+        let at = format!("{},{},{}", g.int(-2, 6), g.int(-2, 6), g.int(-2, 6));
+        let kind = g.pick(&["0", "1", "3", "4", "10"]);
+        let [w, h, d] = image;
+        let v = format!("R{w}/{h}/{d}/{}/{kind}", g.int(1, 2));
+        let [w, h, d] = atlas;
+        let back = format!("R{w}/{h}/{d}/1/{kind}");
+        let ops = match i % 12 {
+            0 => format!(
+                "smp:{} inv:s smp:{} smr:{} sm2:{} prt",
+                bits(g),
+                bits(g),
+                bits(g),
+                bits(g)
+            ),
+            1 => format!(
+                "smi:{at} smf:{} smv:4,4,4,{at} inv:s dir:{},{} s2a:{at} geo mgs mgd mgc",
+                bits(g),
+                bits(g),
+                bits(g)
+            ),
+            2 => format!("apl:{v} apl:R4/5/1/1/{kind}"),
+            3 => format!("apt:{}:{v} apt:1:{v}:R{w}/{h}/{d}/3/{kind}", g.int(0, 5)),
+            4 => format!("gxy:0,0,0 den:{v}"),
+            5 => format!("apb:{back} api:1:{back} api:2:{back}"),
+            6 => "v2r:-:- r2v:s:d cpy inv:s cpy swp".to_owned(),
+            7 => "cct:0,0 cmp:0:null:null".to_owned(),
+            8 => "inv:s ivr:- prt".to_owned(),
+            9 => format!("wrt:{} wrt:{}", name("w/o.m3z"), name("w/o.mgz")),
+            10 => String::new(),
+            _ => format!("r2v:-:- den:{v} cct:0,0"),
+        };
+        let env = if i % 24 == 2 { "+env=MGH_TAL=1 " } else { "" };
+        if i % 12 == 10 {
+            let to = name(g.pick(&["w/o.m3d", "w/o.mgz", "w/o.nii", "w/o.txt"]));
+            l.push(format!("gcw {} {} {to} {f}", g.int(0, 3), name(file)));
+        } else {
+            l.push(format!("{env}trn 1 {} {f} {ops}", name(file)));
+        }
+    }
+    for (to, frames) in [
+        ("w/o.m3z", 3),
+        ("w/o.mgz", 3),
+        ("w/o.nii", 3),
+        ("w/o.m3d", 2),
+    ] {
+        l.push(format!(
+            "mwx 29 -1 {} - V3/4/2/{frames}/3/7/-/- ras:1",
+            name(to)
+        ));
+    }
+    l
+}
+
 fn read30(g: &mut G) -> Vec<String> {
     let hex = |b: &[u8]| io_cmd::hexbytes(b);
     const ODD: [u32; 8] = [
@@ -3811,7 +3942,7 @@ fn io_cases() {
     let back = std::env::current_dir().expect("the working folder");
     std::env::set_current_dir(&base).expect("into the test's folder");
     let env = Environment::new();
-    let groups: [(&str, Make); 36] = [
+    let groups: [(&str, Make); 37] = [
         ("cread", cread),
         ("zread", zread),
         ("write", write),
@@ -3847,6 +3978,7 @@ fn io_cases() {
         ("values24", values24),
         ("dims32", dims32),
         ("trans34", trans34),
+        ("morph34", morph34),
         ("other-seeds", other_seeds),
     ];
     let mut failed = Vec::new();

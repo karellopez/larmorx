@@ -18,6 +18,7 @@
 - :func:`mri_pretess`: a segmentation whose voxels are joined by faces.
 - :func:`mris_calc`, :func:`mris_calc_stats`: arithmetic on the values of volumes and curvature
   files, and their statistics.
+- :func:`mris_inflate`: a cortical surface inflated, and its sulcal depth.
 - :func:`mri_edit_wm_with_aseg`: the white matter edited by the subcortical labels;
 - :func:`mri_cc`: the corpus callosum labelled in a segmentation, in parts;
 - :func:`mri_fill`: the white matter as two hemispheres, each filled with a value of its own;
@@ -42,6 +43,7 @@ from larmorx.freesurfer.info import MriInfo, mri_info
 from larmorx.freesurfer.itk import ants_denoise_image_fs, ants_n4_bias_field_correction_fs
 from larmorx.freesurfer.masks import mri_binarize
 from larmorx.freesurfer.segstats import SegmentationStatistics, SegmentStatistics, mri_segstats
+from larmorx.freesurfer.surfaces import InflatedSurface, mris_inflate
 from larmorx.freesurfer.talairach import TalairachResult, talairach_avi
 from larmorx.freesurfer.transforms import LinearTransform, lta_convert
 from larmorx.freesurfer.volumes import (
@@ -59,6 +61,7 @@ __all__ = [
     "CaRegisterResult",
     "CalcStatistics",
     "EmRegisterResult",
+    "InflatedSurface",
     "LabelIntensity",
     "LinearTransform",
     "MriInfo",
@@ -89,5 +92,6 @@ __all__ = [
     "mri_segstats",
     "mris_calc",
     "mris_calc_stats",
+    "mris_inflate",
     "talairach_avi",
 ]

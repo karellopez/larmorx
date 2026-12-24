@@ -10,9 +10,9 @@
 //!
 //! The commands are the crate's own test module `crates/larmorx-fs-surf/tests/surf_cmd/`, which the golden cases run too.
 
-mod timing;
 #[path = "../../../../../crates/larmorx-fs-surf/tests/surf_cmd/mod.rs"]
 mod surf_cmd;
+mod timing;
 
 use std::io::Write;
 use std::process::ExitCode;

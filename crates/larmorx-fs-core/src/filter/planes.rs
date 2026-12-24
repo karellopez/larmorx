@@ -491,7 +491,8 @@ fn normal(k: usize) -> [f32; 3] {
 #[inline(always)]
 fn label_inside<const N: usize>(b: &Bytes, k: usize, at: [i32; 3], c: &Curve) -> Option<i32> {
     let steps = c.len / STEP;
-    if c.whole || steps != steps.trunc() || !(0.0..=99.0).contains(&steps) {
+    let limits = c.gray_hi.is_nan() || c.wm_low.is_nan();
+    if c.whole || limits || steps != steps.trunc() || !(0.0..=99.0).contains(&steps) {
         return None;
     }
     let (steps, h) = (steps as i32, c.wsize / 2);

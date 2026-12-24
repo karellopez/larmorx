@@ -293,3 +293,154 @@ fn two_paths_one_answer() {
         p.mri_intensity_segmentation(m, Dst::New, 40.0, 140.0, 100.0)
     });
 }
+
+/// A probability of exactly the single-precision 0.7 lies below the double 0.7: the voxel is searched at more scales
+/// (observed: three such volumes on the open probe, one line of a seeded brain).
+#[test]
+fn a_probability_of_just_seven_tenths() {
+    let v: [u8; 27] = [
+        89, 115, 110, 89, 89, 89, 88, 101, 89, 89, 89, 110, 110, 99, 88, 89, 115, 115, 113, 88, 88,
+        113, 107, 88, 115, 120, 103,
+    ];
+    let labels: [u8; 27] = [
+        1, 255, 255, 1, 1, 1, 1, 255, 1, 1, 1, 255, 255, 1, 1, 1, 255, 255, 255, 1, 1, 255, 255, 1,
+        255, 255, 255,
+    ];
+    let (mut p, out, _) = proc(Fix);
+    let at = |x: i32, y: i32, z: i32| (z * 9 + y * 3 + x) as usize;
+    let m = volume(&mut p, [3; 3], types::UCHAR, |x, y, z| {
+        v[at(x, y, z)].into()
+    });
+    let mut l = volume(&mut p, [3; 3], types::UCHAR, |x, y, z| {
+        labels[at(x, y, z)].into()
+    });
+    p.mri_reclassify(&m, &mut l, Dst::Other, 90.0, 100.0, 3, 1)
+        .expect("no end");
+    assert!(text(&mut p, &out).contains("       1 multi-scale searches"));
+}
+
+/// A lower limit that is no number: no plane is at or below it, so the voxels it would make gray are decided by the brightest
+/// planes (bytes are asked from the voxel outwards, which such a limit must not end).
+#[test]
+fn plane_labels_with_a_limit_that_is_none() {
+    let (mut p, _, _) = proc(Reproduce);
+    let n = [15; 3];
+    let m = volume(
+        &mut p,
+        n,
+        types::UCHAR,
+        |x, _, _| if x < 7 { 60.0 } else { 90.0 },
+    );
+    let mut count = |lo: f32| {
+        let mut l = volume(&mut p, n, types::UCHAR, |_, _, _| 128.0);
+        let VolOut::New(r) = p
+            .mri_plane_curve_segment(&m, &mut l, 5, 3.0, 80.0, lo, 1)
+            .expect("no end")
+        else {
+            panic!("a new volume")
+        };
+        let v = r.voxels.expect("voxels");
+        v.iter().filter(|b| **b == 255).count()
+    };
+    // at the edge the bright side is nearer than any gray plane
+    let (none, some) = (count(f32::NAN), count(70.0));
+    assert!(none > some && some > 1000, "{none} {some}");
+}
+
+/// A window of seven rows has its middle half a row lower than a whole number (observed).
+#[test]
+fn a_window_of_an_odd_height() {
+    use larmorx_fs_core::mri::Region;
+    let (mut p, _, _) = proc(Fix);
+    let mut h = p.histo_alloc(200).expect("a histogram");
+    for i in 0..200 {
+        h.bins[i] = i as f32;
+        h.counts[i] = (-((i as f32 - 110.0) / 6.0).powi(2)).exp() * 1000.0;
+    }
+    let r = Region {
+        x: 0,
+        y: 10,
+        z: 0,
+        dx: 9,
+        dy: 7,
+        dz: 9,
+    };
+    let mut mni = NormInfo {
+        windows_above: 14,
+        windows_below: 9,
+        white_matter: 110,
+        sigma: 2.0,
+        max_gradient: 1.0,
+        regions: (0..23).map(|k| Region { y: 10 + 7 * k, ..r }).collect(),
+        histograms: vec![h; 23],
+    };
+    let (mut at, mut factor) = (Vec::new(), Vec::new());
+    let n = p
+        .mri_norm_find_peaks(&mut mni, &mut at, &mut factor)
+        .expect("no end");
+    assert!(n > 0);
+    assert_eq!(at[0], 13.5);
+}
+
+/// The soap bubble and the Voronoi diagram on rows longer than the blocks of 64 and 16 voxels they are worked on in: the same bits on every
+/// number of threads, with every vector width and for one pass at a time (its answers beside FreeSurfer's:
+/// `validation/investigations/freesurfer-cleanroom-filter/wide_rows.py`).
+#[test]
+fn the_bubble_on_long_rows() {
+    use larmorx_core::wide::{self, Width};
+    let n = [150, 7, 9];
+    let value =
+        |x: i32, y: i32, z: i32| ((x * 7919 + y * 104_729 + z * 1_299_709) % 1000) as f32 / 7.0;
+    let marked = |x: i32, y: i32, z: i32| u8::from((x * 31 + y * 17 + z * 101) % 23 == 0 && x > 20);
+    for (passes, limit) in [(13, -1.0), (13, 9.0), (4, 1.0)] {
+        let mut first: Option<Vec<u8>> = None;
+        for width in [Width::Ordinary, Width::Avx2, Width::Avx512] {
+            wide::limit(width);
+            for threads in [1, 4] {
+                let (mut p, _, _) = proc(Fix);
+                let mut m = volume(&mut p, n, types::FLOAT, value);
+                let mut c = volume(&mut p, n, types::UCHAR, |x, y, z| marked(x, y, z).into());
+                p.mri_soap_bubble(&mut m, &mut c, Dst::Src, passes, limit, threads)
+                    .expect("no end");
+                let got = m.voxels.expect("voxels");
+                match &first {
+                    None => first = Some(got),
+                    Some(f) => assert!(*f == got, "{passes} {limit} {width:?} {threads}"),
+                }
+            }
+        }
+        wide::limit(Width::Avx512);
+        // the plain loop over the last pass: every voxel between the box's edges the mean of the 27 before
+        let (mut p, _, _) = proc(Fix);
+        let mut before = volume(&mut p, n, types::FLOAT, value);
+        let mut c = volume(&mut p, n, types::UCHAR, |x, y, z| marked(x, y, z).into());
+        if limit < 0.0 {
+            p.mri_soap_bubble(&mut before, &mut c, Dst::Src, passes - 1, limit, 1)
+                .expect("no end");
+            let v = values(&mut p, &before);
+            let at = |x: i32, y: i32, z: i32| {
+                let near = |c: i32, e: i32| c.clamp(0, e - 1);
+                v[(near(z, n[2]) * n[1] * n[0] + near(y, n[1]) * n[0] + near(x, n[0])) as usize]
+            };
+            let after = first.expect("a volume");
+            for (i, b) in after.as_chunks::<4>().0.iter().enumerate() {
+                let i = i as i32;
+                let (x, y, z) = (i % n[0], i / n[0] % n[1], i / n[0] / n[1]);
+                // (the passes' box starts at the control points' and grows a voxel a pass)
+                if x < 21 {
+                    continue;
+                }
+                let mut sum = 0f32;
+                for k in 0..27 {
+                    sum += at(x + k % 3 - 1, y + k / 3 % 3 - 1, z + k / 9 - 1);
+                }
+                let expected = if marked(x, y, z) == 1 {
+                    at(x, y, z)
+                } else {
+                    sum / 27.0
+                };
+                assert_eq!(f32::from_le_bytes(*b), expected, "{x} {y} {z}");
+            }
+        }
+    }
+}

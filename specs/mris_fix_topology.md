@@ -130,7 +130,10 @@ the white matter, the inflated output and the output).
 ## 3. The fixer, part 1: the defects
 
 Reports an empty line and `Correction of the Topology`. Positions named below: canonical (the sphere), original (the
-original surface; smoothed in step 8), temporary, current.
+original surface; smoothed in step 10), temporary, current. **The input surface counts as a sphere (kind 4) all the way**, also while its
+original or inflated positions are the current ones: its metric properties then turn the area, the cached normal and the
+angles of every face whose normal points to the origin (`specs/freesurfer-surfio.md` §42), about half of the folded surface's
+faces; the vertex normals are not turned. It shows in §4's face term.
 
 1. The surface-RAS-to-voxel matrix of the brain volume is kept for every sampling below (§113).
 2. The sphere centred on its fitted centre (`specs/freesurfer-surfio.md`'s sphere centring; it reports `Finding true
@@ -158,20 +161,22 @@ original surface; smoothed in step 8), temporary, current.
    `i`'s vertices are re-marked, its border rebuilt (the unmarked 1-hop neighbours in order) and `i` examined again.
    Empty defects dropped (order kept). Reports `<n> defects to be corrected ` (with a space before the line's end).
 7. Marks cleared. For each defect: its marks cleared; outside `-keep` (the default), the **degenerate** vertices
-   discarded (for each kept defect vertex in order, then each border vertex, every later kept defect vertex whose
-   squared canonical distance (`float`) is below 0.01 is discarded), then the **proximal** ones (the same with the
-   original positions and 0.75), then every kept vertex in a face of negative area; with `-keep` all kept, then the
+   discarded (for each kept defect vertex in order, every later kept defect vertex whose
+   squared canonical distance (`float`) is below 0.01 is discarded; the border vertices, whose turn comes last, discard nothing), then the **proximal** ones (the same with the
+   original positions, not smoothed yet, and a squared distance of 0.75), then every kept vertex in a face of negative area (on the canonical positions); with `-keep` all kept, then the
    degenerate ones discarded. Its **convex hull**: the border, then each border vertex's 1-hop neighbours that are
    neither in the defect nor in the hull (in order).
 8. Reports `<n> vertices coincident` (pairs of kept defect or border vertices at equal current positions, each
    coordinate within `FLT_EPSILON` in `float`).
 9. On the original positions, with every defect vertex ripped: the normals computed; for each vertex neither ripped
-   nor marked, the brain volume sampled (trilinear) at the original position plus and minus half the normal (in
+   nor marked (a ripped vertex keeps the normal it had: a defect vertex the **sphere's**, step 5's), the brain volume sampled (trilinear) at the original position plus and minus half the normal (in
    `double`): `val2` the inner (white) value, `val2bak` the outer (gray) one, `val` their mean; each of the three
    fields median filtered twice (`specs/freesurfer-surfio.md`'s median filters). Defects unripped.
 10. The original positions averaged twice (each vertex with its unripped neighbours) and kept as the original
     positions; the unsmoothed ones current again. Neighbourhoods of size 2 (§88). The principal-curvature
-    distributions (two 100-bin histograms and a 100 x 100 `float` image) and the normal-dot distribution (100 bins).
+    distributions (two 100-bin histograms and a 100 x 100 `float` image: `specs/freesurfer-surfio.md` §126.4) and the normal-dot
+    distribution (100 bins: §126.3 there). The first are fitted on the unsmoothed positions **with the normals of step 9**, the defect vertices' being the sphere's,
+    and count every vertex, defects included; the second computes its own normals on the smoothed positions.
 11. On the temporary positions: each defect vertex's curvature -1 (discarded) or 1 (kept) (written as the curvature
     file `defect_status` when diagnostics are on); metric properties; curvatures cleared.
 12. **The three files** (curvature files written on the input surface's name, §122, with `FS_GII`'s value appended
@@ -199,23 +204,23 @@ original surface; smoothed in step 8), temporary, current.
    positions (metric properties, second fundamental form) over the unmarked vertices and the faces without marked
    vertices: the quadratic-curvature term (the mean over the vertices of the `float` log of the curvature image at
    each vertex's `(k1, k2)` bin: `(int)((k - start) / size)` clamped), the normal-dot term (for each vertex the mean over
-   its neighbours of the `float` log of the normal-dot histogram's count at `nint((dot - bins[0]) / bin_size)`
-   (`double`), clamped; then the mean over vertices), the face term (each face's centroid of original positions (`float`)
-   moved half a millimetre in and out along its normal; the volume sampled at both; the joint histogram sampled
+   its 1-hop neighbours of the `float` log of the normal-dot histogram's count at `nint((dot - bins[0]) / bin_size)`
+   (`double`; the dot of the offset and the normal, all three terms: not §126.3's), clamped; then the mean over vertices), the face term (each face's centroid of original positions (`float`)
+   moved half a millimetre in and out along its cached normal, turned where it points to the origin (§3's beginning: inside and outside change places there); the volume sampled at both; the joint histogram sampled
    (trilinear) at (inner, outer); the mean `log` (`double`) over the faces, divided in `float`), the vertex term (the
    same at each vertex's original position and normal, the mean in `double`). Reports, `%2.4f`: `      -face
    loglikelihood: <f>  (<f/2>)`, `      -vertex     loglikelihood: <v>  (<v/2>)`, `      -normal dot loglikelihood:
    <c>  (<c>)`, `      -quad curv  loglikelihood: <q>  (<q/2>)`, `      Total Loglikelihood : <f+v+c+q in float>`.
 5. Per defect (only `-correct_defect`'s when given), before its retessellation: with all defects marked, the **white,
-   gray, border and gradient histograms** (256 bins): over the vertices two neighbourhood rings (each ring `vtotal`)
-   from the convex hull's vertices, unmarked, each once: the gradient `val2 - val2bak` (`float`, widened) sets the
+   gray, border and gradient histograms** (256 bins): over the unmarked vertices reached from the convex hull's by twice a step
+   to a neighbour in use (`vtotal`: up to two edges a step, so four in all; the way may lead over defect vertices), each once: the gradient `val2 - val2bak` (`float`, widened) sets the
    gradient histogram's range (one empty bin at each end: bin size `(max - min) / 254`, bins from `min - size`); each
    vertex's `nint(val2)`, `nint(val2bak)`, `nint(val)` counted in the white, gray and border histograms, its gradient
    at `(int)((grad - bins[0]) / size)`; bins clamped to `[0, 255]` (§5: FS-1528); empty bins 0.1; all divided by the
    vertex count; each histogram smoothed (sigma 2) from a copy of itself.
 6. Reports `CORRECTING DEFECT <n> (vertices=<n>, convex hull=<n>, v0=<first vertex>)`. Outside the greedy search the
    **defect statistics**: the white and gray histograms' means over their bins holding at least 1 % of their largest
-   count (each bin's value its index minus half the bin size), `float` sums: the defect's white and gray means, and the
+   count (each bin's value its index minus half the bin size, **which is 0 here**: nothing sets it, so the value is the index), `float` sums: the defect's white and gray means, and the
    `float` logs of the histograms' counts at their `nint`s (clamped); the curvature histograms' means.
 7. **The edge table**: the defect's kept vertices then its border; for every pair in order (i < j): the mean of the two
    vertices' original-surface normals (each the normalized sum of the vertex's face normals; `float`), normalized (a
@@ -253,7 +258,7 @@ original surface; smoothed in step 8), temporary, current.
    coordinate `min + (float)i / s`, a position's voxel `(int)(s * (x - min) + 0.5)` (product in `float`, sum in
    `double`, toward zero). Every voxel then holds the brain volume sampled (trilinear, surface RAS to voxel as §4) at
    its position, truncated to a byte (§5: FS-1530), and two `float` volumes: the white term `logf(white count at
-   nint(min(val, white mean)))`, the gray term `logf(gray count at nint(max(val, gray mean)))` (the defect's means of
+   nint(min(val, white mean)))`, the gray term `logf(gray count at nint(max(val, gray mean)))` (`val` the sampled `double` itself, not the byte; the defect's means of
    §4.6; §5: FS-1529). (FreeSurfer first marks the voxels the edges cross in the byte volume, then overwrites them.)
 6. **The saved state**: the corrected surface's face count and, for the defect's vertices then its **convex hull**
    (not its border), unless ripped: the neighbourhood sizes and counts, the neighbour list, the faces and their
@@ -384,7 +389,8 @@ defect vertices its edges reach), "kept" a defect vertex not discarded. All arit
      that fails). A singular `UᵀU` gives 0 and 0. Then §4's curvature term over the patch vertices.
    - Normal: §4's normal-dot term over the patch vertices (their vertex normals as they are now).
    - Less 10,000,000 when some patch vertex and one of its 1-hop neighbours do not share exactly two faces.
-7. **The volume term.** At the first call of the run `FREESURFER_SUPPRESS_using_computeDefectContext` is looked at
+7. **The volume term.** The surface is the corrected one as it stands: the earlier defects' patches are in it, **the later defects are still holes**; an edge with one face
+   takes that face's normal twice. A face away from the patch has the normal of its original positions (not turned as §3's). At the first call of the run `FREESURFER_SUPPRESS_using_computeDefectContext` is looked at
    (set: `Suppressing using computeDefectContext` on standard error; the result is the same). For every face of the
    surface whose original corners' box, in voxels of the defect volume (`(int)(s (x - min) + 0.5)` as §4b 5) and
    widened by `delta = (int)(2 s)` voxels each way, overlaps the volume: for every voxel of that clamped box, the

@@ -319,7 +319,7 @@ def candidate(args: argparse.Namespace) -> int:
 #: The averaged measures, whether less or more is better.
 POOLED = (("agree", "more"), ("dice_mean", "more"), ("volume_abs", "less"))
 #: The inputs of a trial, a run on each per head.
-TRIAL = ("recorded", "n1", "b1")
+TRIAL = ("recorded", "n1", "n2")
 #: FreeSurfer's own runs that the limits are taken from: the same input, other orders of the visits.
 OWN = ("o1", "o2", "o3")
 #: One-sided margin of an average, 99 %.

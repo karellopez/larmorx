@@ -65,6 +65,14 @@ const GOLDEN: &[(&str, &str)] = &[
         "positions.reproduce",
         "29df970408a670876d275315efd9724e7d4ca5942f442a97169af52cf978a13f",
     ),
+    (
+        "measures.fix",
+        "923d486af3b1c47e0bc93263c796b3eab60ba771491633407c097feaf449eee1",
+    ),
+    (
+        "measures.reproduce",
+        "855c8756e0b0fb2b11d578b942860072f0f150cdd05474be68b85ec78ce6a799",
+    ),
 ];
 
 /// The licence check's own switch: nothing to larmorx, and the lines run on the probe too.
@@ -415,6 +423,80 @@ fn alone() -> Vec<String> {
     l
 }
 
+/// A small plain number from a seed.
+fn small(seed: &mut u32, range: i32) -> f32 {
+    *seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+    ((*seed >> 12) as i32 % (2 * range + 1) - range) as f32
+}
+
+/// Positions as the probe's `pos` takes them.
+fn placed(at: &[[f32; 3]]) -> String {
+    let b: Vec<u8> = at.iter().flatten().flat_map(|c| c.to_le_bytes()).collect();
+    hexbytes(&b)
+}
+
+/// §171: a surface read, some steps, every measure.
+fn measures() -> Vec<String> {
+    let mut l = Vec::new();
+    let mut seed = 7;
+    let mut smp = |shape: &Shape, ops: &[&str]| {
+        l.push(format!(
+            "{SIDE}smp {} {} 1 {} {}",
+            files(&[("lh.a", &triangles(shape, &tags(0, 1, false)))]),
+            x("lh.a"),
+            ops.len(),
+            ops.join(" ")
+        ));
+    };
+    let mut bent = |times: usize, by: f32| {
+        let mut s = ball(times, 20.0);
+        for p in &mut s.0 {
+            *p = p.map(|c| c + small(&mut seed, 16) / 16.0 * by);
+        }
+        s
+    };
+    let sphere = format!("sphere {:016x}", 100f64.to_bits());
+    let turn = format!("rotate {} {} {}", f(0.5), f(-0.25), f(1.5));
+    let to = format!("origin {} {} {}", f(1.0), f(-2.0), f(0.5));
+    for (times, by) in [(0, 0.0), (1, 2.0), (2, 1.0)] {
+        let s = bent(times, by);
+        let steps = placed(&bent(times, 4.0).0);
+        smp(&s, &[]);
+        smp(&s, &["nsize 3", "metric", "store", "reset 1", "metric"]);
+        smp(&s, &[&sphere, "nsize 3", "metric", "negf", "near 1 4 100"]);
+        smp(&s, &["store", "avgpos 5", "rescale", "perr", "normals"]);
+        for passes in [1, 9] {
+            smp(&s, &[&format!("avgrad {steps} {passes}")]);
+        }
+        smp(&s, &["centres", "save 3", &turn, "metric", "faces"]);
+        smp(&s, &["setorig", "odist", &to, "centre", "back 0", "metric"]);
+        for kind in [1, 2, 3, 5, 6, 7, 8] {
+            smp(&s, &[&format!("kind {kind}"), "metric", "zeroneg", "meanr"]);
+        }
+        let more = [
+            "rip 2",
+            "ripf 3",
+            "metric",
+            "near 0 3 50",
+            "reset 2",
+            "metric",
+        ];
+        smp(&s, &more);
+        // two vertices at one place, one that is no number
+        let mut odd = s.0.clone();
+        odd[1] = odd[0];
+        smp(&s, &[&format!("pos {}", placed(&odd)), "metric", "metric"]);
+        odd[2][1] = f32::from_bits(0x7fc0_1234);
+        smp(
+            &s,
+            &[&format!("pos {}", placed(&odd)), "metric", "avgpos 2"],
+        );
+    }
+    smp(&folded(), &["metric", "store"]);
+    smp(&fan(9), &["nsize 2", "metric"]);
+    l
+}
+
 #[test]
 fn golden_cases() {
     let dir = std::env::temp_dir().join(format!("larmorx-golden-surf-{}", std::process::id()));
@@ -431,6 +513,7 @@ fn golden_cases() {
         ("written", written()),
         ("again", again()),
         ("positions", alone()),
+        ("measures", measures()),
     ] {
         for (mode, m) in [
             ("fix", UpstreamDefects::Fix),

@@ -89,9 +89,10 @@ class Folder:
 
 def undated(b: bytes) -> bytes:
     """A file's content with the dates a program writes hidden: that in a transform file's second
-    line or a surface file's first, and those of the command lines in a volume's tags. :meth:`Folder.written` gives every
+    line, that in a surface file's first, and those of the command lines in a volume's tags. :meth:`Folder.written` gives every
     file so; a file of a recording is compared with one of them through this function too."""
-    b = re.sub(rb"(?m)^((?:# |\xff\xff\xfe)created by .* on ).*$", rb"\1*", content(b))
+    b = re.sub(rb"(?m)^(# created by .* on ).*$", rb"\1*", content(b))
+    b = re.sub(rb"\A(\xff\xff\xfecreated by .* on ).*", rb"\1*", b)
     return re.sub(rb"TimeStamp: [\d/:-]+-GMT", b"TimeStamp: *", b)
 
 

@@ -84,6 +84,7 @@ use larmorx_freesurfer_surf::labelmap::{
 use larmorx_freesurfer_surf::labelsurf::{
     label_dilate, label_erode, label_remove_holes_surf, mris_label_invert, mris_label2mask,
 };
+use larmorx_freesurfer_surf::look::read_to_look;
 use larmorx_freesurfer_surf::metric::average_radius;
 use larmorx_freesurfer_surf::mht::Mht;
 use larmorx_freesurfer_surf::mhtfind::VertexPositions;
@@ -91,7 +92,7 @@ use larmorx_freesurfer_surf::mp::{compute_metric_properties, scale_brain};
 use larmorx_freesurfer_surf::mris::Mris;
 use larmorx_freesurfer_surf::nearest::VertexGrid;
 use larmorx_freesurfer_surf::props::find_closest_vertex;
-use larmorx_freesurfer_surf::quickread;
+use larmorx_freesurfer_surf::readwrite;
 use larmorx_freesurfer_surf::surfvals::{SurfVals, load_surf_vals};
 use larmorx_freesurfer_surf::views::{CURRENT_VERTICES, WHITE_VERTICES};
 use larmorx_freesurfer_surf::vpos::read_white_coordinates;
@@ -171,8 +172,19 @@ fn read_surface(
     name: &str,
 ) -> Result<Option<Mris>, Fatal> {
     let dir = r.dir;
-    // (nothing here looks beyond a vertex's first ring)
-    quickread::read(g, sg, &mut io(r), dir, name)
+    readwrite::read(g, sg, &mut io(r), dir, name, true)
+}
+
+/// [`read_surface`] for the mapping, which reads the vertices, their normals and their neighbours
+/// alone (`look::read_to_look`: the same ones, without the rest of `MRISread`'s work).
+fn read_to_map(
+    g: &mut Globals,
+    sg: &mut SurfGlobals,
+    r: &mut Run,
+    name: &str,
+) -> Result<Option<Mris>, Fatal> {
+    let dir = r.dir;
+    read_to_look(g, sg, &mut io(r), dir, name, true)
 }
 
 /// `MRIread(name)`.
@@ -726,7 +738,7 @@ fn surface_mapping(
             Some(f) => f.clone(),
         };
         let _ = writeln!(r.out, "Reading source registration \n {name}");
-        let Some(mut s) = read_surface(g, sg, r, &name)? else {
+        let Some(mut s) = read_to_map(g, sg, r, &name)? else {
             return Err(fail(r, &format!("ERROR: could not read {name}")));
         };
         {
@@ -773,7 +785,7 @@ fn surface_mapping(
     let (mut trg_surf, mut trg_reg) = if trgsubject != "ico" {
         let name = format!("{sd}/{trgsubject}/surf/{trghemi}.{}", o.trgsurface);
         let _ = writeln!(r.out, "Reading target surface \n {name}");
-        let Some(ts) = read_surface(g, sg, r, &name)? else {
+        let Some(ts) = read_to_map(g, sg, r, &name)? else {
             return Err(fail(r, &format!("ERROR: could not read {name}")));
         };
         let name = match &o.trgsurfregfile {
@@ -782,7 +794,7 @@ fn surface_mapping(
             Some(f) => f.clone(),
         };
         let _ = writeln!(r.out, "Reading target registration \n {name}");
-        let Some(mut treg) = read_surface(g, sg, r, &name)? else {
+        let Some(mut treg) = read_to_map(g, sg, r, &name)? else {
             return Err(fail(r, &format!("ERROR: could not read {name}")));
         };
         if ts.nvertices != treg.nvertices {

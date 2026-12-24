@@ -174,7 +174,6 @@ pub mod props6;
 pub mod props7;
 pub mod props8;
 pub mod props9;
-pub mod quickread;
 pub mod readwrite;
 pub mod resample;
 pub mod ribbonseg;

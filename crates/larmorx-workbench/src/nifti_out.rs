@@ -119,37 +119,36 @@ fn rotation(grid: &Grid, sizes: [f32; 3], report: &mut Report) -> Option<([f32; 
         m[2] = m[2].map(|v| -v);
     }
     let at = |r: usize, c: usize| m[c][r];
-    let trace = at(0, 0) + at(1, 1) + at(2, 2) + 1.0;
-    let (a, b, c, d);
-    if trace > 0.5 {
-        a = 0.5 * trace.sqrt();
-        b = 0.25 * (at(2, 1) - at(1, 2)) / a;
-        c = 0.25 * (at(0, 2) - at(2, 0)) / a;
-        d = 0.25 * (at(1, 0) - at(0, 1)) / a;
+    let trace = at(0, 0) + at(1, 1) + at(2, 2);
+    let q = if trace > 0.0 {
+        let s = 2.0 * (trace + 1.0).sqrt();
+        [
+            (at(2, 1) - at(1, 2)) / s,
+            (at(0, 2) - at(2, 0)) / s,
+            (at(1, 0) - at(0, 1)) / s,
+            s / 4.0,
+        ]
     } else {
-        // the largest of the other three first
-        let x = 1.0 + at(0, 0) - (at(1, 1) + at(2, 2));
-        let y = 1.0 + at(1, 1) - (at(0, 0) + at(2, 2));
-        let z = 1.0 + at(2, 2) - (at(0, 0) + at(1, 1));
-        if x > 1.0 {
-            b = 0.5 * x.sqrt();
-            c = 0.25 * (at(0, 1) + at(1, 0)) / b;
-            d = 0.25 * (at(0, 2) + at(2, 0)) / b;
-            a = 0.25 * (at(2, 1) - at(1, 2)) / b;
-        } else if y > 1.0 {
-            c = 0.5 * y.sqrt();
-            b = 0.25 * (at(0, 1) + at(1, 0)) / c;
-            d = 0.25 * (at(1, 2) + at(2, 1)) / c;
-            a = 0.25 * (at(0, 2) - at(2, 0)) / c;
+        // the largest of the three first, of equal ones the first one (which one tells where the axes are not quite at right angles:
+        // observed with WB-13)
+        let i = if at(0, 0) >= at(1, 1) && at(0, 0) >= at(2, 2) {
+            0
+        } else if at(1, 1) >= at(2, 2) {
+            1
         } else {
-            d = 0.5 * z.sqrt();
-            b = 0.25 * (at(0, 2) + at(2, 0)) / d;
-            c = 0.25 * (at(1, 2) + at(2, 1)) / d;
-            a = 0.25 * (at(1, 0) - at(0, 1)) / d;
-        }
-    }
-    let sign = if a < 0.0 { -1.0 } else { 1.0 };
-    Some(([b, c, d].map(|v| (v * sign) as f32), left))
+            2
+        };
+        let (j, k) = ((i + 1) % 3, (i + 2) % 3);
+        let s = 2.0 * (1.0 + at(i, i) - at(j, j) - at(k, k)).sqrt();
+        let mut q = [0.0; 4];
+        q[i] = s / 4.0;
+        q[j] = (at(i, j) + at(j, i)) / s;
+        q[k] = (at(i, k) + at(k, i)) / s;
+        q[3] = (at(k, j) - at(j, k)) / s;
+        q
+    };
+    let sign = if q[3] < 0.0 { -1.0 } else { 1.0 };
+    Some(([q[0], q[1], q[2]].map(|v| (v * sign) as f32), left))
 }
 
 /// The header of a volume of one map, `offset`: where its values begin.

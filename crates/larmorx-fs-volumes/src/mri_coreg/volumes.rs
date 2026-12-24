@@ -170,7 +170,7 @@ fn to_bytes(p: &mut Process, v: &mut [f32], most: f32, threads: usize) {
     };
     let plain = v.iter().fold(true, |all, &v| {
         let v = of(v);
-        all & (v >= 0.0) & (v < 255.5)
+        all & (0.0..255.5).contains(&v)
     });
     if plain {
         in_pieces(threads, v, |_, v| {

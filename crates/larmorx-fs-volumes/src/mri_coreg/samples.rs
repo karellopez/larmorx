@@ -15,6 +15,9 @@
 //!   where that is the same number as one by one);
 //! - a chunk keeps the parts of its histogram that it touched ([`Part`]).
 
+// (a lane is a place in several arrays at once)
+#![allow(clippy::needless_range_loop)]
+
 use larmorx_core::wide::{self, Kernel};
 use larmorx_fs_core::maths::matrix::Matrix;
 use rayon::prelude::*;

@@ -15,7 +15,6 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
-
 from larmorx_validation.parity import freesurfer_binarize as suite
 from larmorx_validation.parity.freesurfer_file_names import official
 from larmorx_validation.parity.freesurfer_lines import capped, words_of

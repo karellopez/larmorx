@@ -14,6 +14,8 @@ pub(crate) enum WType {
     F32,
     /// `H5T_NATIVE_DOUBLE`.
     F64,
+    /// A little-endian integer of `size` bytes.
+    Int { size: u8, signed: bool },
     /// A variable-length string of `C_S1` (ASCII, NUL-terminated).
     VlenString,
 }
@@ -24,6 +26,7 @@ impl WType {
         match self {
             WType::F32 => 4,
             WType::F64 => 8,
+            WType::Int { size, .. } => usize::from(size),
             WType::VlenString => 16,
         }
     }
@@ -219,6 +222,13 @@ fn encode_dtype(v: &mut Vec<u8>, t: WType) {
             v.extend_from_slice(&((size * 8) as u16).to_le_bytes()); // precision
             v.extend_from_slice(&[epos, esize, 0, msize]);
             v.extend_from_slice(&bias.to_le_bytes());
+        }
+        WType::Int { size, signed } => {
+            // class 0 (fixed point), version 1; flags: little-endian, the sign (bit 3).
+            v.extend_from_slice(&[0x10, if signed { 0x08 } else { 0 }, 0, 0]);
+            v.extend_from_slice(&u32::from(size).to_le_bytes());
+            v.extend_from_slice(&0u16.to_le_bytes());
+            v.extend_from_slice(&(u16::from(size) * 8).to_le_bytes());
         }
         WType::VlenString => {
             // class 9 (variable-length), version 1; type string, NUL-terminated, ASCII.

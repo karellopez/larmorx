@@ -176,7 +176,8 @@ percentile); ANTs' own result moves far more between thread counts (ANTS-42).
 - Where ANTs aborts or crashes (an unreadable input, a value that is not a number), larmorx
   exits 1 with a message.
 - `-v` prints ANTs' progress characters but not ITK's dump of the filter object.
-- Images are NIfTI only.
+- Images: NIfTI and ITK's other formats ([which, and what each can hold](ants-image-formats.md)); not yet
+  MINC, JPEG 2000, DICOM, Bruker and GE Signa files.
 
 ## Rust
 

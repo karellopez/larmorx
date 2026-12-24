@@ -3,26 +3,38 @@
  "upstream": "FreeSurfer 8.2.0",
  "status": "experimental",
  "queue": "3.5-07 to 3.5-11 (mris_place_surface: complete)",
- "commit": "a10d6df98050",
- "date": "2026-12-23",
+ "commit": "dd2a5af07970",
+ "date": "2026-12-24",
  "platform": "Linux x86_64",
- "compared": 638,
- "pass": 638,
+ "compared": 674,
+ "pass": 674,
  "summary": {
-  "pass": 638,
+  "pass": 674,
   "fail": 0
  },
  "recorded_calls": [
   {
    "passed": true,
    "differ": [],
+   "second": [
+    [
+     "T2 (step 79 of ds000256-sub-CTS203-classic-t2pial)",
+     "3538.8",
+     "141.5"
+    ],
+    [
+     "T2 (step 80 of ds000256-sub-CTS203-classic-t2pial)",
+     "4462.7",
+     "136.1"
+    ]
+   ],
    "placement": {
-    "calls": 72,
-    "same": 72
+    "calls": 80,
+    "same": 80
    },
    "map": {
-    "calls": 120,
-    "same": 120
+    "calls": 130,
+    "same": 130
    },
    "mode": "reproduce",
    "threads": 1
@@ -30,13 +42,25 @@
   {
    "passed": true,
    "differ": [],
+   "second": [
+    [
+     "T2 (step 79 of ds000256-sub-CTS203-classic-t2pial)",
+     "3538.8",
+     "58.7"
+    ],
+    [
+     "T2 (step 80 of ds000256-sub-CTS203-classic-t2pial)",
+     "4462.7",
+     "58.1"
+    ]
+   ],
    "placement": {
-    "calls": 72,
-    "same": 72
+    "calls": 80,
+    "same": 80
    },
    "map": {
-    "calls": 120,
-    "same": 120
+    "calls": 130,
+    "same": 130
    },
    "mode": "fix",
    "threads": 4
@@ -80,8 +104,8 @@
     "fe3792947ba75bda"
    ],
    "official_s": 439.2,
-   "port_s": 17.5,
-   "load": 27
+   "port_s": 21.7,
+   "load": 42
   },
   {
    "call": "nzr",
@@ -93,8 +117,8 @@
     "adefe6a305867256"
    ],
    "official_s": 329.8,
-   "port_s": 14.2,
-   "load": 29
+   "port_s": 19.9,
+   "load": 40
   },
   {
    "call": "rh46",
@@ -106,8 +130,8 @@
     "59e729791aab63b2"
    ],
    "official_s": 287.9,
-   "port_s": 20.1,
-   "load": 32
+   "port_s": 24.3,
+   "load": 39
   },
   {
    "call": "hingepial",
@@ -119,8 +143,8 @@
     "6f45e6576a65c7a1"
    ],
    "official_s": 435.2,
-   "port_s": 22.8,
-   "load": 30
+   "port_s": 29.6,
+   "load": 38
   },
   {
    "call": "t2pial",
@@ -132,8 +156,8 @@
     "1343e29f1dbc8d7a"
    ],
    "official_s": 2224.0,
-   "port_s": 34.0,
-   "load": 27
+   "port_s": 42.4,
+   "load": 43
   },
   {
    "call": "flairpial",
@@ -145,8 +169,8 @@
     "fe18597356e084af"
    ],
    "official_s": 2112.8,
-   "port_s": 28.0,
-   "load": 27
+   "port_s": 29.6,
+   "load": 40
   },
   {
    "call": "head-t2t1",
@@ -158,8 +182,8 @@
     "f117d4ada9a24ac1"
    ],
    "official_s": 236.2,
-   "port_s": 17.2,
-   "load": 25
+   "port_s": 22.9,
+   "load": 39
   },
   {
    "call": "head-flair",
@@ -171,8 +195,8 @@
     "483ae6a7f131f686"
    ],
    "official_s": 216.0,
-   "port_s": 18.7,
-   "load": 26
+   "port_s": 23.6,
+   "load": 40
   }
  ],
  "golden_sums": {
@@ -191,13 +215,13 @@
   {
    "case": "ds000005-lh-pial",
    "mode": "reproduce",
-   "larmorx_mib": 666.6,
+   "larmorx_mib": 668.6,
    "freesurfer_mib": 821.4
   },
   {
    "case": "ds000005-lh-pial",
    "mode": "fix",
-   "larmorx_mib": 669.4,
+   "larmorx_mib": 669.6,
    "freesurfer_mib": 821.4
   }
  ],
@@ -206,45 +230,45 @@
    "step": 46,
    "call": "white.preaparc",
    "threads": 1,
-   "official_s": 340.1,
-   "port_s": 41.7
+   "official_s": 283.6,
+   "port_s": 34.5
   },
   {
    "step": 46,
    "call": "white.preaparc",
    "threads": 4,
-   "official_s": 207.5,
-   "port_s": 15.7
+   "official_s": 212.8,
+   "port_s": 16.0
   },
   {
    "step": 46,
    "call": "white.preaparc",
    "threads": 8,
-   "official_s": 203.9,
-   "port_s": 9.7
+   "official_s": 202.7,
+   "port_s": 12.0
   },
   {
    "step": 71,
    "call": "pial",
    "threads": 1,
-   "official_s": 251.6,
-   "port_s": 42.6
+   "official_s": 229.1,
+   "port_s": 45.2
   },
   {
    "step": 71,
    "call": "pial",
    "threads": 4,
-   "official_s": 165.3,
-   "port_s": 19.3
+   "official_s": 166.1,
+   "port_s": 20.7
   },
   {
    "step": 71,
    "call": "pial",
    "threads": 8,
-   "official_s": 144.5,
-   "port_s": 12.6
+   "official_s": 162.5,
+   "port_s": 18.6
   }
  ],
  "speed_same_surfaces": true,
- "speed_measured": "1 round, the machine's load 30 to 64: first estimates"
+ "speed_measured": "1 round, the machine's load 31 to 49: first estimates"
 }

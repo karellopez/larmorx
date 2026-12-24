@@ -11,6 +11,8 @@
 //! - A value `name[p1,p2]` has a name and parameters.
 //! - Options may repeat. Tools read the **last** occurrence of single-valued options.
 
+use std::io::Write;
+
 /// One value of an option: `name` or `name[p1,p2,...]`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OptionValue {
@@ -285,6 +287,26 @@ pub enum ParseFailure {
     Regroup(String),
     /// Flags no option has, in command-line order (`ValidateFlag` prints each one).
     InvalidFlags(Vec<String>),
+}
+
+/// What ANTs prints for a rejected command line, and the exit status: every unknown flag on
+/// standard output; an exception of the parser, with which ANTs aborts, in one line.
+pub fn rejected(failure: &ParseFailure, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
+    match failure {
+        ParseFailure::Regroup(message) => {
+            let _ = writeln!(err, "ERROR: {message}");
+        }
+        ParseFailure::InvalidFlags(flags) => {
+            for f in flags {
+                let _ = writeln!(out, "ERROR:  Invalid flag provided {f}");
+            }
+            let _ = writeln!(
+                err,
+                "ERROR:  Invalid command line flags found! Aborting execution."
+            );
+        }
+    }
+    1
 }
 
 /// Parses `args` (without the program name) for a tool accepting `specs`; the error is a

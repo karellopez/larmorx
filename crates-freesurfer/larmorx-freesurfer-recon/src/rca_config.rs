@@ -47,10 +47,11 @@ fn main(sh: &mut Sh, args: &[String]) -> Flow {
     write_python(sh, &args[2], &text)
 }
 
-/// The launchers' check of `FREESURFER_HOME`.
+/// The launchers' check of `FREESURFER_HOME` (by default none: FS-2023).
 pub fn needs_home(sh: &mut Sh) -> Flow {
     match sh.var("FREESURFER_HOME") {
         Some(h) if sh.exists(&h) => Ok(()),
+        _ if !sh.reproduce() => Ok(()),
         _ => {
             sh.say("error: freesurfer has not been properly sourced");
             Err(1)

@@ -305,8 +305,8 @@ pub fn mri_read_type(
 /// (`mri_read(fname, MRI_VOLUME_TYPE_UNKNOWN, TRUE, -1, -1)`), then its non-finite voxels made 0
 /// ([`mri_remove_nans`]). FreeSurfer's licence check passes first; the progress range it splits
 /// between the two steps has no callback on any program's path. A name of 1,024 bytes or more
-/// (after the wildcard) passes FreeSurfer's buffer (FS-249: used whole). The DICOM series'
-/// list of volumes (FreeSurfer's second argument) belongs to the DICOM loaders, not ported.
+/// (after the wildcard) passes FreeSurfer's buffer (FS-249: used whole). FreeSurfer's second
+/// argument, the list of a DICOM series' images: [`mri_read_several`].
 pub fn mri_read_volume(
     g: &mut Globals,
     out: &mut dyn Write,
@@ -315,7 +315,41 @@ pub fn mri_read_volume(
     dir: Option<&Path>,
     fname: &str,
 ) -> Result<Option<Mri>, Fatal> {
-    mri_read_ex_frames(g, out, err, env, dir, fname, -1, "MRIread")
+    mri_read_ex_frames(g, out, err, env, dir, fname, -1, "MRIread", None)
+}
+
+/// `MRIread(fname, mriVector)`: [`mri_read_volume`] that also gives, in `earlier`, the images of a DICOM
+/// series before the last one. FreeSurfer makes the non-finite voxels of the last alone 0, and
+/// only that one has the file's name; by default every image is finished as the last is.
+#[allow(clippy::too_many_arguments)]
+pub fn mri_read_several(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    env: &Environment,
+    dir: Option<&Path>,
+    fname: &str,
+    earlier: &mut Vec<Option<Mri>>,
+) -> Result<Option<Mri>, Fatal> {
+    let last = mri_read_ex_frames(
+        g,
+        out,
+        err,
+        env,
+        dir,
+        fname,
+        -1,
+        "MRIread",
+        Some(&mut *earlier),
+    )?;
+    if g.notices.fix() {
+        for m in earlier.iter_mut().flatten() {
+            m.vg.fname.strcpy_bytes(fname.as_bytes());
+            vol_geom::fill_cache(g, out, err, &mut m.vg)?;
+            mri_remove_nans(g, out, err, env, m);
+        }
+    }
+    Ok(last)
 }
 
 /// `MRIreadEx(fname, nthframe)`: [`mri_read_volume`] with the frames `nthframe` to `nthframe`
@@ -330,7 +364,7 @@ pub fn mri_read_ex(
     fname: &str,
     nthframe: i32,
 ) -> Result<Option<Mri>, Fatal> {
-    mri_read_ex_frames(g, out, err, env, dir, fname, nthframe, "MRIreadEx")
+    mri_read_ex_frames(g, out, err, env, dir, fname, nthframe, "MRIreadEx", None)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -343,6 +377,7 @@ fn mri_read_ex_frames(
     fname: &str,
     frame: i32,
     who: &str,
+    earlier: Option<&mut Vec<Option<Mri>>>,
 ) -> Result<Option<Mri>, Fatal> {
     larmorx_freesurfer_core::chklc::chklc_env(g, env);
     fits(g, who, fname);
@@ -350,7 +385,7 @@ fn mri_read_ex_frames(
     if name != fname {
         fits(g, who, &name);
     }
-    let m = mri_read(
+    let m = mri_read_into(
         g,
         out,
         err,
@@ -359,8 +394,8 @@ fn mri_read_ex_frames(
         &name,
         MRI_VOLUME_TYPE_UNKNOWN,
         true,
-        frame,
-        frame,
+        (frame, frame),
+        earlier,
     )?;
     let Some(mut m) = m else {
         return Ok(None);
@@ -658,16 +693,6 @@ pub fn mri_add_command_line(
     NO_ERROR
 }
 
-/// The formats [`mri_read`] does not read yet: their names (DICOM as every program reads it by
-/// default, with dcm2niix).
-fn not_ported(mtype: i32) -> Option<&'static str> {
-    use crate::identify::*;
-    Some(match mtype {
-        DICOM_FILE | SIEMENS_DICOM_FILE => "DICOM (FreeSurfer reads them with dcm2niix)",
-        _ => return None,
-    })
-}
-
 /// `mri_read(fname, type, volume_flag, start_frame, end_frame)`: the volume `fname` names, its
 /// voxels when `volume_flag` (else the header alone).
 ///
@@ -683,6 +708,9 @@ fn not_ported(mtype: i32) -> Option<&'static str> {
 /// volume)`, `end frame ...`; without voxels a copy of the header with the frames' count; with
 /// voxels the frames copied into a new volume. A float volume with an infinite or NaN voxel is
 /// refused ([`nan_inf_check`]) whenever frames are given, and when the whole volume is read.
+///
+/// A DICOM file stands for its series ([`crate::mriio_series`]), read whole whatever `volume_flag`
+/// says; of several images the last one is taken (FS-2105).
 #[allow(clippy::too_many_arguments)]
 pub fn mri_read(
     g: &mut Globals,
@@ -691,10 +719,41 @@ pub fn mri_read(
     env: &Environment,
     dir: Option<&Path>,
     fname: &str,
+    mtype: i32,
+    volume_flag: bool,
+    start_frame: i32,
+    end_frame: i32,
+) -> Result<Option<Mri>, Fatal> {
+    let frames = (start_frame, end_frame);
+    mri_read_into(
+        g,
+        out,
+        err,
+        env,
+        dir,
+        fname,
+        mtype,
+        volume_flag,
+        frames,
+        None,
+    )
+}
+
+/// [`mri_read`] with FreeSurfer's last argument, `mriVector`: the images of a DICOM series before the
+/// last one, which is returned, go to `earlier` as they are read (`None`: one FreeSurfer has no
+/// volume for).
+#[allow(clippy::too_many_arguments)]
+fn mri_read_into(
+    g: &mut Globals,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+    env: &Environment,
+    dir: Option<&Path>,
+    fname: &str,
     mut mtype: i32,
     volume_flag: bool,
-    mut start_frame: i32,
-    mut end_frame: i32,
+    (mut start_frame, mut end_frame): (i32, i32),
+    earlier: Option<&mut Vec<Option<Mri>>>,
 ) -> Result<Option<Mri>, Fatal> {
     if fname.is_empty() {
         return Ok(fail0(g, err, ERROR_BADPARM, "mri_read(): empty fname!\n"));
@@ -925,12 +984,17 @@ pub fn mri_read(
             let _ = writeln!(out, "mriio.cpp: starting DICOMRead()");
             r
         }
-    } else if let Some(name) = not_ported(mtype) {
-        let _ = writeln!(
-            err,
-            "larmorx-freesurfer: reading {name} volumes is not ported yet ({copy})"
-        );
-        return Ok(None);
+    } else if matches!(mtype, identify::DICOM_FILE | identify::SIEMENS_DICOM_FILE) {
+        let siemens = mtype == identify::SIEMENS_DICOM_FILE;
+        let mut images = crate::mriio_series::read_series(g, out, err, env, dir, &copy, siemens)?;
+        match earlier {
+            Some(earlier) => {
+                let last = images.pop().flatten();
+                *earlier = images;
+                last
+            }
+            None => crate::mriio_series::last(g, images, fname),
+        }
     } else {
         let _ = writeln!(err, "mri_read(): type = {mtype}");
         return Ok(fail0(
@@ -1333,6 +1397,36 @@ pub fn mri_write_type(
     Ok(error)
 }
 
+/// The name `MRIwrite` gives the `n`-th of several volumes: `fname` with the volume's own suffix (`_<n>`
+/// for one without) before the extension, which is what follows the last dot before the first `.gz`
+/// (which stays with it), `(null)` when there is no dot.
+pub fn name_of_several(fname: &str, n: usize, m: &Mri) -> String {
+    // `.gz` (its first place) cut off, the extension after the last dot before it, `.gz` put back
+    let b = fname.as_bytes();
+    let gz = b.windows(3).position(|w| w == b".gz");
+    let head = &b[..gz.unwrap_or(b.len())];
+    let (stem, ext): (&[u8], Option<Vec<u8>>) = match head.iter().rposition(|&c| c == b'.') {
+        Some(d) => {
+            let mut e = head[d + 1..].to_vec();
+            if let Some(z) = gz {
+                e.extend_from_slice(&b[z..]);
+            }
+            (&b[..d], Some(e))
+        }
+        None => (b, None),
+    };
+    let ext = ext.unwrap_or_else(|| b"(null)".to_vec());
+    let mut name = stem.to_vec();
+    if m.len_fname_post_fixes == 0 {
+        name.extend_from_slice(format!("_{n}").as_bytes());
+    } else {
+        name.extend_from_slice(m.fname_post_fixes.as_bytes());
+    }
+    name.push(b'.');
+    name.extend_from_slice(&ext);
+    String::from_utf8_lossy(&name).into_owned()
+}
+
 /// `MRIwrite(mri, fname, mriVector, intent)`: the volume written in the format its name gives
 /// (`mri_identify`; none: `unknown file type for file (<f>)`, `ERROR_BADPARM`), by
 /// [`mri_write_type`]. With more than one volume in `several`, each is written in that format
@@ -1366,31 +1460,9 @@ pub fn mri_write(
     let Some(vs) = several.filter(|v| v.len() > 1) else {
         return mri_write_type(g, out, err, env, dir, m, fname, int_type, intent);
     };
-    // `.gz` (its first place) cut off, the extension after the last dot before it, `.gz` put back
-    let b = fname.as_bytes();
-    let gz = b.windows(3).position(|w| w == b".gz");
-    let head = &b[..gz.unwrap_or(b.len())];
-    let (stem, ext): (&[u8], Option<Vec<u8>>) = match head.iter().rposition(|&c| c == b'.') {
-        Some(d) => {
-            let mut e = head[d + 1..].to_vec();
-            if let Some(z) = gz {
-                e.extend_from_slice(&b[z..]);
-            }
-            (&b[..d], Some(e))
-        }
-        None => (b, None),
-    };
-    let ext = ext.unwrap_or_else(|| b"(null)".to_vec());
     let mut error = NO_ERROR;
     for (n, v) in vs.iter_mut().enumerate() {
-        let mut name = stem.to_vec();
-        if v.len_fname_post_fixes == 0 {
-            name.extend_from_slice(format!("_{n}").as_bytes());
-        } else {
-            name.extend_from_slice(v.fname_post_fixes.as_bytes());
-        }
-        name.push(b'.');
-        name.extend_from_slice(&ext);
+        let name = name_of_several(fname, n, v);
         if name.len() > 1023 {
             g.notices.add(
                 &FS_432,
@@ -1400,7 +1472,6 @@ pub fn mri_write(
                 ),
             );
         }
-        let name = String::from_utf8_lossy(&name).into_owned();
         error = mri_write_type(g, out, err, env, dir, v, &name, int_type, intent)?;
     }
     Ok(error)

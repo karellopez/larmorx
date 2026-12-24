@@ -4,7 +4,7 @@
 //! From one mesh to another over two spheres in register (`SurfaceResamplingHelper`): each new
 //! vertex's weights of the current mesh's vertices.
 
-use larmorx_core::defects::{WB_11, WB_18, WB_19};
+use larmorx_core::defects::{WB_18, WB_19};
 use rayon::prelude::*;
 
 use crate::Error;
@@ -12,7 +12,7 @@ use crate::closest::Barycentric;
 use crate::files::surface::SurfaceFile;
 use crate::log::Events;
 use crate::maths::{Vec3, as_x86, distance_squared, length, scale};
-use crate::quick::{Needs, Quick, QuickScratch, other_mode};
+use crate::quick::{Needs, Quick, QuickScratch};
 use crate::topology::edges;
 
 /// The methods, by the names the commands take, and in their help's order.
@@ -278,10 +278,7 @@ fn nearest(
 ) -> Vec<Three> {
     let mode = events.mode();
     let quick = Quick::new(from.coordinates(), from.triangle_list(), mode);
-    let other = quick
-        .closest()
-        .has_first_edge_without_length()
-        .then(|| Quick::new(from.coordinates(), from.triangle_list(), other_mode(mode)));
+    let other = quick.other(from.coordinates(), from.triangle_list());
     if quick.closest().is_endless() {
         events.defect(&WB_19, "");
     }
@@ -345,7 +342,9 @@ fn nearest(
     }
     if changed > 0 {
         let what = if changed == 1 { "vertex" } else { "vertices" };
-        events.defect(&WB_11, format!("{changed} {what}"));
+        for defect in quick.defects() {
+            events.defect(defect, format!("{changed} {what}"));
+        }
     }
     if is_far {
         events.warning(if any_shape {

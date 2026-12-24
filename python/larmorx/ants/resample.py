@@ -13,7 +13,7 @@ import numpy as np
 
 from larmorx import _core
 from larmorx._defects import UpstreamDefectsName, check, warn
-from larmorx.ants._filters import extra_spacing, memory_image
+from larmorx.ants._filters import extra_spacing, file_header, memory_image
 from larmorx.image import Image, as_image
 
 __all__ = ["PIXEL_TYPES", "resample_image", "resample_image_by_spacing"]
@@ -28,11 +28,7 @@ def _source(image: Any) -> tuple[Any, Any, tuple[int, ...], tuple[float, ...]]:
     """What the bindings take (a path or an in-memory tuple), the NIfTI header, and ITK's
     size and spacing of the image."""
     if isinstance(image, (str, os.PathLike)):
-        from larmorx.io import read_header
-
-        header = read_header(image)
-        geometry = header.itk_geometry
-        return os.fspath(image), header, tuple(geometry.size), tuple(geometry.spacing)
+        return os.fspath(image), *file_header(image)
     img = as_image(image)
     data = np.asarray(img.data)
     rzs = np.asarray(img.affine, dtype=np.float64)[:3, :3]

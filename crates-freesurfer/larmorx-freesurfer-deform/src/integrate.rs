@@ -937,6 +937,9 @@ pub fn remove_negative_area(
         ("spring", 2)
     };
     let mut total_steps = 0i32;
+    // relay 82 of track D (speed): the compact arrays kept from one integration to the next (the
+    // neighbours, the original areas and distances are the same in all)
+    parms.keep_mesh = true;
     for ratio_d in NEG_AREA_RATIOS {
         match which {
             0 => parms.l_area = 1.0,
@@ -969,6 +972,8 @@ pub fn remove_negative_area(
             n_averages /= 4;
         }
     }
+    parms.keep_mesh = false;
+    crate::trial::end(g, sg, io, mris, parms)?;
     parms.n_averages = old_averages;
     parms.l_area = l_area;
     parms.l_parea = l_parea;

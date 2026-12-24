@@ -57,6 +57,7 @@ use crate::gifti::LEFT_HEMISPHERE;
 use crate::mris::Mris;
 use crate::names::MRIS_BINARY_QUADRANGLE_FILE;
 use crate::nbhd::set_nsize_cur;
+use crate::sampfast;
 use crate::topology::valid_vertices;
 
 /// `MAX_NBHD_VERTICES` (`include/mrisurf_base.h`): the walk's lists.
@@ -78,7 +79,7 @@ fn vals_cpp() -> String {
 
 /// `float` distance of two points given as differences (`sqrt(xd*xd + yd*yd + zd*zd)` in
 /// `float`).
-fn fdist(xd: f32, yd: f32, zd: f32) -> f32 {
+pub(crate) fn fdist(xd: f32, yd: f32, zd: f32) -> f32 {
     sse::sqrt(sse::add(
         sse::add(sse::mul(xd, xd), sse::mul(yd, yd)),
         sse::mul(zd, zd),
@@ -100,20 +101,20 @@ fn nb(mris: &Mris, vno: usize, n: usize) -> usize {
 }
 
 /// `FZERO(f)` of a `float`.
-fn fzero(f: f32) -> bool {
+pub(crate) fn fzero(f: f32) -> bool {
     f.abs() < f32::EPSILON
 }
 
 /// A vector from the vertex being sampled (`VECTOR_LOAD`'s three floats) with its length in
 /// `double`, as `Vector3Angle` takes it.
 #[derive(Clone, Copy)]
-struct Ray {
+pub(crate) struct Ray {
     v: [f32; 3],
     len: f64,
 }
 
 impl Ray {
-    fn new(v: [f32; 3]) -> Self {
+    pub(crate) fn new(v: [f32; 3]) -> Self {
         let [x, y, z] = v.map(f64::from);
         let len = sse::sqrt64(sse::add64(
             sse::add64(sse::mul64(x, x), sse::mul64(y, y)),
@@ -139,16 +140,16 @@ const COS_MARGIN: f64 = 1e-5;
 /// below `cos(angle) - 1e-5` more than 1e-5 above it, and the rounding of the angle to `float`
 /// changes neither answer. In between, and for an angle outside `[0, pi)`, the arccosine decides.
 #[derive(Clone, Copy)]
-struct MinAngle {
-    angle: f32,
+pub(crate) struct MinAngle {
+    pub(crate) angle: f32,
     /// A cosine above it: closer.
-    closer: f64,
+    pub(crate) closer: f64,
     /// A cosine below it: not closer.
-    apart: f64,
+    pub(crate) apart: f64,
 }
 
 impl MinAngle {
-    fn new(angle: f32) -> Self {
+    pub(crate) fn new(angle: f32) -> Self {
         let a = f64::from(angle);
         let (closer, apart) = if (0.0..std::f64::consts::PI).contains(&a) {
             let c = larmorx_core::math::cos(a);
@@ -167,7 +168,7 @@ impl MinAngle {
     /// (`larmorx_freesurfer_core::matrix_ops::vector3_angle`): 0 for a product of the lengths
     /// below `FLT_EPSILON`; else the arccosine of the `float` dot product over the larger of that
     /// product and the dot product's size. A NaN is not below.
-    fn closer(&self, a: &Ray, b: &Ray) -> bool {
+    pub(crate) fn closer(&self, a: &Ray, b: &Ray) -> bool {
         let mut norm = sse::mul64(a.len, b.len);
         if norm.abs() < f64::from(f32::EPSILON) {
             return 0.0 < self.angle;
@@ -245,6 +246,31 @@ pub fn sample_distances(
     nbrs: &[i32],
     max_nbhd: i32,
 ) -> Result<i32, Fatal> {
+    sample(g, io, dir, mris, nbrs, max_nbhd, true)
+}
+
+/// [`sample_distances`] with every vertex through the loop below, never [`sampfast`] (relay 82 of
+/// track D: for the tests that compare the two; the answer is the same).
+pub fn sample_distances_by_records(
+    g: &mut Globals,
+    io: &mut Io,
+    dir: Option<&Path>,
+    mris: &mut Mris,
+    nbrs: &[i32],
+    max_nbhd: i32,
+) -> Result<i32, Fatal> {
+    sample(g, io, dir, mris, nbrs, max_nbhd, false)
+}
+
+fn sample(
+    g: &mut Globals,
+    io: &mut Io,
+    dir: Option<&Path>,
+    mris: &mut Mris,
+    nbrs: &[i32],
+    max_nbhd: i32,
+    fast: bool,
+) -> Result<i32, Fatal> {
     let atoi_env = |io: &Io, k: &str| io.env.get(k).map(|v| atoi(v.to_string_lossy().as_bytes()));
     let diag_vno1 = atoi_env(io, "VDIAG1").unwrap_or(-1);
     let diag_vno2 = atoi_env(io, "VDIAG2").unwrap_or(-1);
@@ -308,9 +334,15 @@ pub fn sample_distances(
             ),
         );
     }
-    let mut adjusted_mris_nsize = false;
-    let mut total_nbrs: i64 = 0;
-    for vno in 0..nverts(mris) {
+    // relay 82 of track D (speed): an ordinary surface's vertices the fast way, the same values and
+    // random numbers; the loop below from the first vertex left to it
+    let (done, mut total_nbrs) = if fast && diag_vno1 < 0 {
+        sampfast::run(g, mris, nbrs, max_nbhd, max_possible, dist_scale)
+    } else {
+        (0, 0)
+    };
+    let mut adjusted_mris_nsize = done > 0;
+    for vno in done..nverts(mris) {
         if g.gdiag & DIAG_HEARTBEAT != 0 {
             let tenth = mris.nvertices / 10;
             if tenth == 0 {
@@ -622,8 +654,14 @@ pub fn sample_distances(
         }
         total_nbrs += i64::from(mris.topology(vno).vtotal);
     }
+    // (what follows is done already where every vertex was)
+    let left = if done == nverts(mris) {
+        0
+    } else {
+        nverts(mris)
+    };
     // the immediate neighbours' straight distances
-    for vno in 0..nverts(mris) {
+    for vno in 0..left {
         if mris.vertex(vno).ripflag != 0 {
             continue;
         }
@@ -645,7 +683,7 @@ pub fn sample_distances(
     }
     mris.vtotalsMightBeTooBig = 1;
     // each pair's two distances their mean
-    for vno in 0..nverts(mris) {
+    for vno in 0..left {
         if mris.vertex(vno).ripflag != 0 {
             continue;
         }
@@ -675,6 +713,15 @@ pub fn sample_distances(
             continue;
         }
         let vtotal = usize::try_from(mris.topology(vno).vtotal).unwrap_or(0);
+        if non_zeroes > 0
+            && let Some(d) = mris.vertex(vno).dist_orig.as_deref()
+            && d.len() >= vtotal
+            // (at or above the smallest `float` that is not zero here; not a NaN)
+            && d[..vtotal].iter().fold(true, |all, x| all & (x.abs() >= 1e-14))
+        {
+            non_zeroes += vtotal as u64;
+            continue;
+        }
         for n in 0..vtotal {
             let d = mris.vertex(vno).dist_orig.as_ref().expect("dist_orig")[n];
             let w = nb(mris, vno, n);

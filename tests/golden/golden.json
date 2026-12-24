@@ -1,6 +1,6 @@
 {
  "about": "SHA-256 of larmorx's outputs on Linux x86_64 for the golden cases in registry.py; every platform must reproduce them (docs/validation/golden.md). Written by scripts/record_golden.py; do not edit by hand.",
- "recorded": {"commit": "0e521e2c1d58e43e464d14e434cc3e298b660b7d", "date": "2026-12-24", "numpy": "2.3.5", "parity": "skipped", "platform": "Linux x86_64", "python": "3.12.16"},
+ "recorded": {"commit": "baf3ea679490a0544d82f62e73544dd070d3af57", "date": "2026-12-24", "numpy": "2.3.5", "parity": "skipped", "platform": "Linux x86_64", "python": "3.12.16"},
  "cases": {
   "cli.afni.3dAutomask": {
    "depth:data": {"dtype": "<i2", "sample": "00000000020000000000020000000000", "sha256": "5eb371e03027e458585e506ca5feeb8a4a1673ee77a63e6a8442b5b23c1c3c85", "shape": [24, 20, 16], "sum": "2792.0"},
@@ -2748,7 +2748,7 @@
    "29:stderr": {"bytes": 185, "sha256": "715830c11084d415d4bf53256478e90d11f15493d5fb947dffce7514d28ad81f"},
    "29:stdout": {"bytes": 112, "sha256": "491964aa7c72804d4bc3ecc87a95a8a66ba130361762a1ec80c05708428f2de6"},
    "2:out.mgh": {"dtype": "|u1", "sample": "0000a500d142dd00", "sha256": "fd2081a295c133d7a96fa98217f9cdac46f2ad2ec8f1595129db09e3dba7d6aa", "shape": [3507], "sum": "298698.0"},
-   "2:out.mgh.lta": {"dtype": "|u1", "sample": "233620303d76650a", "sha256": "645751ea8f72571c21351aebb43a454ccc07d0aa546b4a8d31efe13337306ddf", "shape": [1533], "sum": "89026.0"},
+   "2:out.mgh.lta": {"dtype": "|u1", "sample": "23310a303039200a", "sha256": "3230941cf8ffb7eeae1693c169efc873345f0bd176eb324dbcfeb1238fe7de69", "shape": [1500], "sum": "86719.0"},
    "2:out.mgh.reg": {"dtype": "|u1", "sample": "733030303030300a", "sha256": "7428b5f4337eee5624d838af5f0e80d9a3e942c969b25007bd97df18ecf4b104", "shape": [324], "sum": "16712.0"},
    "2:status": {"dtype": "<f8", "sample": "0000000000000000", "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc", "shape": [], "sum": "0.0"},
    "2:stderr": {"bytes": 155, "sha256": "8d0379384dac8c05e960b602c479e08a9697b5e13b314e22a50a45183ef09d0a"},

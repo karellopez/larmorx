@@ -663,10 +663,7 @@ fn is_diagonal(
         }
         if diagonal {
             if dir == 2 {
-                g.notices.add(
-                    &FS_1297,
-                    "mri_fill without a segmentation: voxels joined diagonally along z are filled too (FreeSurfer looks along x and y only)",
-                );
+                along_z(g);
             }
             return true;
         }
@@ -674,7 +671,15 @@ fn is_diagonal(
     diagonal
 }
 
-/// `count_diagonals(mri, x0, y0, z0)`: the sign changes of the block's x, y and "z" derivatives
+/// FS-1297's notice: a diagonal along z, which FreeSurfer does not see, was filled or weighed.
+fn along_z(g: &mut Globals) {
+    g.notices.add(
+        &FS_1297,
+        "mri_fill without a segmentation: voxels joined diagonally along z count too (FreeSurfer looks along x and y only)",
+    );
+}
+
+/// `count_diagonals(mri, x0, y0, z0)`: the sign changes of the block's x, y and z derivatives
 /// (see [`block_derivs`]); 0 unless 2 to 6 of its voxels are on.
 fn count_diagonals(g: &mut Globals, m: &Mri, x0: i32, y0: i32, z0: i32) -> i32 {
     let non = block_on(g, m, x0, y0, z0);
@@ -691,6 +696,9 @@ fn count_diagonals(g: &mut Globals, m: &Mri, x0: i32, y0: i32, z0: i32) -> i32 {
                         let d = block_derivs(g, m, (x0, y0, z0), dir, (x, y, z));
                         if d.wrapping_mul(dsign) < 0 {
                             diagonals += 1;
+                            if dir == 2 {
+                                along_z(g);
+                            }
                         } else {
                             dsign = d;
                         }

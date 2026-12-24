@@ -22,7 +22,7 @@ use super::order::Orders;
 use super::sequence::{self, By, Forth};
 use super::table::{Form, Table, forms};
 use super::unlikely::Unlikely;
-use super::{acquisition, edits, gaussian, insert, laplacian, map, model, pieces, wmsa};
+use super::{acquisition, aqueduct, edits, gaussian, insert, laplacian, map, model, pieces, wmsa};
 use crate::cli::From;
 use crate::diag::Marks;
 use crate::em::cli::f;
@@ -325,6 +325,19 @@ fn insert_white(p: &mut Process, labels: &mut [i32], dims: [usize; 3], near: i32
 
 /// The options that change a file and do nothing else (`-sa-...`).
 fn by_itself(p: &mut Process, alone: &Alone, place: &Place, command: &[u8]) -> Result<i32, End> {
+    if let Some(image) = &alone.aqueduct {
+        let mut read = |name: &[u8]| {
+            p.mri_read(
+                &file_name(name, place),
+                larmorx_fs_core::io::ftype::UNKNOWN,
+                true,
+            )
+        };
+        let (Some(labels), Some(image)) = (read(&alone.input)?, read(image)?) else {
+            return Ok(1);
+        };
+        return aqueduct::segment(p, labels, &image, &alone.output, place);
+    }
     let input = volume(p, &alone.input, place, "could not read segmentation from ")?;
     let mut labels = labels_of(&input);
     let g = &input.geom;

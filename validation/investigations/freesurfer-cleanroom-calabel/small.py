@@ -194,15 +194,46 @@ def lines_bytes(lines: list[str]) -> bytes:
 
 
 def volume_bytes(
-    v: np.ndarray, kind: int = 0, sequence: tuple[float, float, float] = (2000.0, 0.15, 3.0)
+    v: np.ndarray,
+    kind: int = 0,
+    sequence: tuple[float, float, float] = (2000.0, 0.15, 3.0),
+    axes: tuple[float, ...] = (1, 1, 1, -1, 0, 0, 0, 0, -1, 0, 1, 0),
 ) -> bytes:
-    """An MGH file of the values as bytes (0), numbers of 32 bits (1), shorts (4) or floats (3)."""
+    """An MGH file of the values as bytes (0), numbers of 32 bits (1), shorts (4) or floats (3); ``axes``: the
+    voxels' sizes and directions."""
     w, h, d = v.shape
     b = struct.pack(">7ih", 1, w, h, d, 1, kind, 0, 1)
-    b += struct.pack(">15f", 1, 1, 1, -1, 0, 0, 0, 0, -1, 0, 1, 0, 0.5, -0.25, 0.0)
+    b += struct.pack(">15f", *axes, 0.5, -0.25, 0.0)
     b = b.ljust(284, b"\0")
     b += v.transpose(2, 1, 0).astype({0: ">u1", 1: ">i4", 4: ">i2", 3: ">f4"}[kind]).tobytes()
     return b + struct.pack(">4f", *sequence, 0.0)
+
+
+def stem(gap: int = 0) -> tuple[np.ndarray, np.ndarray]:
+    """Labels of a brain stem with the fourth ventricle behind it, a canal of the ventricle up through it, and the
+    third ventricle above; and an image of them, with some black voxels. ``gap``: slices of the canal left out (below 0: none, and
+    the ventricle's upper end open)."""
+    p = grid(N, 1.0)
+
+    def ball(c: tuple[float, float, float], r: tuple[float, float, float]) -> np.ndarray:
+        return (((p - np.array(c)) / np.array(r)) ** 2).sum(-1) < 1.0
+
+    k = np.where(ball((32, 40, 28), (8, 15, 8)), 16, 0)
+    k = np.where(ball((32, 46, 20), (5, 7, 6)), 15, k)
+    canal = (
+        (np.abs(p[..., 0] - 32) + np.abs(p[..., 2] - 25) < 2.5)
+        & (p[..., 1] > 33)
+        & (p[..., 1] < 46)
+    )
+    k = np.where(canal & ((p[..., 1] < 37) | (p[..., 1] > 36 + gap)), 15, k)
+    if gap < 0:  # the ventricle open to the outside above its canal
+        k = np.where(ball((30, 31, 21), (3, 3, 5)), 15, k)
+    k = np.where(ball((32, 21, 31), (2.5, 5, 7)), 14, k)
+    k = np.where(ball((14, 20, 32), (6, 6, 12)), 41, k)
+    rng = np.random.default_rng(23)
+    v = np.where(k == 16, 90, np.where(k == 41, 107, np.where(k > 0, 30, 0)))
+    v = np.where(v > 0, v + rng.integers(-6, 7, size=k.shape), 0)
+    return k, np.where(rng.integers(0, 4, size=k.shape) == 0, 1, v)
 
 
 def geometry(name: str) -> bytes:
@@ -274,7 +305,19 @@ def _make() -> None:
         white = np.where(np.isin(k, (2, 41)), 110, 0)
         near = np.isin(k, (3, 42, 17, 53, 18, 54)) & (rng.integers(0, 6, size=k.shape) == 0)
         white = np.where(near, rng.integers(0, 256, size=k.shape), white)
+        aq, aqv = stem()
+        gap, _ = stem(6)
+        opened, openedv = stem(-1)
+        upright = (1, 1, 1.5, 1, 0, 0, 0, 1, 0, 0, 0, 1)
+
+        def up(a: np.ndarray) -> np.ndarray:
+            """Columns to the right, rows to the front, slices to the top; fewer columns."""
+            return a.transpose(0, 2, 1)[::-1, :, ::-1][6:58]
+
         _MORE.update({
+            "aq.mgh": volume_bytes(aq, 1), "aqb.mgh": volume_bytes(aq), "aqv.mgh": volume_bytes(aqv),
+            "aqgap.mgh": volume_bytes(gap, 1), "aqopen.mgh": volume_bytes(opened, 4), "aqopenv.mgh": volume_bytes(openedv, 4), "aqrow.mgh": volume_bytes(aq[8:56], 1), "aqrowv.mgh": volume_bytes(aqv[8:56], 3),
+            "aqup.mgh": volume_bytes(up(aq), 1, axes=upright), "aqupv.mgh": volume_bytes(up(aqv), axes=upright),
             "p.m3z": gzip.compress(morph_bytes(1.15), 4, mtime=0), "wm.mgh": volume_bytes(white),
             "wi.mgh": volume_bytes(white, 1),
             # (the brain stem as the pons, a label above 100, which FreeSurfer's loop over the labels needs)
@@ -395,6 +438,14 @@ CASES = {
     "alone-vent-fix": "-sa-vent-fix 3 1000 1 n.mgh m.mgh o.mgh",
     "alone-vent-fix-all": "-sa-vent-fix -1 100000 3 n.mgh h.mgh o.mgh",
     "alone-aqueduct": "-sa-aqueduct k.mgh h.mgh o.mgh",
+    "aqueduct": "-sa-aqueduct aq.mgh aqv.mgh o.mgh",
+    "aqueduct-bytes": "-sa-aqueduct aqb.mgh aqv.mgh o.mgz",
+    "aqueduct-gap": "-sa-aqueduct aqgap.mgh aqv.mgh o.mgh",
+    "aqueduct-open": "-sa-aqueduct aqopen.mgh aqopenv.mgh o.mgh",
+    "aqueduct-uneven": "-sa-aqueduct aqrow.mgh aqrowv.mgh o.mgh",
+    "aqueduct-upright": "-sa-aqueduct aqup.mgh aqupv.mgh o.mgh",
+    "aqueduct-sizes": "-sa-aqueduct aq.mgh aqrowv.mgh o.mgh",
+    "aqueduct-missing": "-sa-aqueduct aq.mgh none.mgh o.mgh",
     "edges": f"-e 1 {CALL} {END}",
     "edges-plain": f"-e 2 {END}",
     "edges-all": f"-e 1 -w 1 step -save_gca q.gca {CALL} {END}",

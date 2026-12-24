@@ -5,6 +5,7 @@
 //! its own design built for speed.
 //!
 //! - [`cli`], [`help`]: the command line (§2);
+//! - [`aqueduct`]: `-sa-aqueduct` (§5.14);
 //! - [`acquisition`]: `-histo-norm`, the atlas scaled by other subjects' histograms (§5.19);
 //! - [`gaussian`]: `-gsmooth`, the atlas smoothed (§5.20);
 //! - [`laplacian`]: `-f`, the input weighted by its second derivative (§5.2);
@@ -23,6 +24,7 @@
 //! The renormalisation (§4.5) is the registration's ([`crate::renorm`]).
 
 pub mod acquisition;
+pub mod aqueduct;
 pub mod cli;
 pub mod edits;
 pub mod field;

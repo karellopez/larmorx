@@ -182,6 +182,8 @@ pub struct Alone {
     pub from: Option<(Vec<u8>, Vec<i32>, bool)>,
     /// §5.13: the steps, the most voxels, the neighbours; the mask.
     pub ventricles: Option<([i32; 3], Vec<u8>)>,
+    /// §5.14: the image.
+    pub aqueduct: Option<Vec<u8>>,
     /// §5.11's neighbours.
     pub near: i32,
     /// Whether it says where it writes, and that it is done.
@@ -355,6 +357,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
                     output: output.clone(),
                     from: Some((values[0].clone(), labels, false)),
                     ventricles: None,
+                    aqueduct: None,
                     near: 0,
                     says_where: false,
                     done: false,
@@ -367,6 +370,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
                     output: values[2].clone(),
                     from: Some((values[0].clone(), CEREBELLUM.to_vec(), true)),
                     ventricles: None,
+                    aqueduct: None,
                     near: 0,
                     says_where: true,
                     done: true,
@@ -377,9 +381,22 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
                     input: values[3].clone(),
                     output: values[5].clone(),
                     from: None,
+                    aqueduct: None,
                     ventricles: Some(([0, 1, 2].map(|k| atoi(&values[k])), values[4].clone())),
                     near: 0,
                     says_where: false,
+                    done: false,
+                });
+            }
+            "SA-AQUEDUCT" => {
+                return Parsed::Alone(Alone {
+                    input: values[0].clone(),
+                    output: values[2].clone(),
+                    from: None,
+                    ventricles: None,
+                    aqueduct: Some(values[1].clone()),
+                    near: 0,
+                    says_where: true,
                     done: false,
                 });
             }
@@ -389,6 +406,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
                     output: values[2].clone(),
                     from: None,
                     ventricles: None,
+                    aqueduct: None,
                     near: atoi(&values[1]),
                     says_where: true,
                     done: false,

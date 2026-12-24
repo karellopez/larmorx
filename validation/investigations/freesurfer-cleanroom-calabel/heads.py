@@ -61,6 +61,8 @@ CASES = {
     "iterate": ("ds000228", "-renormalize_iter 9 1 -w 1 step -save_gca q.gca -write_likelihood lk.mgz norm.mgz t.m3z {many} o.mgz"),
     "cross-sequence": ("ds004173", "-cross-sequence -save_gca q.gca -write_likelihood lk.mgz norm.mgz t.lta {many} o.mgz"),
     "tissues": ("ds005454", f"-cross-sequence-new -w 1 step -save_gca q.gca -write_likelihood lk.mgz {END}"),
+    "aqueduct": ("ds004173", "-sa-aqueduct seg.mgz norm.mgz o.mgz"),
+    "aqueduct-other": ("ds000228", "-sa-aqueduct seg.mgz bm.mgz o.mgz"),
     "affine": ("ds004173", "-prior 0.5 -relabel_unlikely 9 .3 -w 1 step norm.mgz t.lta {atlas} o.mgz"),
     "affine-align": ("ds000005", "-relabel_unlikely 9 .3 -prior 0.5 -align -w 1 step norm.mgz t.lta {atlas} o.mgz"),
     "flash-parms": ("ds000228", f"-flash_parms fp.txt -save_gca q.gca -w 1 step {CALL} {END}"),
@@ -193,9 +195,19 @@ def clear(d: Path) -> None:
         f.unlink()
 
 
+def rounded(data: bytes) -> bytes:
+    """A volume with its geometry's numbers to three decimals."""
+    numbers = np.round(np.frombuffer(data[30:90], ">f4").astype(float), 3) + 0.0
+    return data[:30] + numbers.astype(">f4").tobytes() + data[90:]
+
+
 def written(d: Path, name: str, p: object) -> dict:
     given = set(CASES[name][1].split())
     out = small.read(d, p)
+    if name.startswith("aqueduct"):
+        # FreeSurfer's directions are the given volume's turned to upright axes and back in single precision:
+        # they are off by the last digit (larmorx keeps the given ones)
+        out["o.mgz"] = rounded(out["o.mgz"])
     return {k: v for k, v in out.items() if k in ("status", "output", "errors") or k not in given or k in ("o.mgz", "lk.mgz", "ml.mgz", "q.gca")}  # fmt: skip
 
 

@@ -26,7 +26,7 @@ use std::path::{Path, PathBuf};
 use larmorx_core::defects::UpstreamDefects;
 use larmorx_dcm2niix::series::{
     Conflict, Converted, Folder, Format, Gradients, Memory, Options, Output, Range16, Series,
-    Sidecar, Stack, convert,
+    Sidecar, Stack, convert, convert_files,
 };
 use larmorx_dcm2niix::{Image, Messages, NiftiHeader, Prefs, Stream};
 use sha2::{Digest, Sha256};
@@ -313,6 +313,40 @@ fn threads_and_memory() {
         }
     }
     assert!(images > 24);
+}
+
+/// Files given one by one are the list's.
+#[test]
+fn files_one_by_one() {
+    let scratch = tempfile::tempdir().unwrap();
+    let folder = scratch.path().join("in");
+    make(&folder, 7);
+    let list = folder.join("list.txt");
+    let names = std::fs::read_to_string(&list).unwrap();
+    let mut files: Vec<PathBuf> = names.lines().map(PathBuf::from).collect();
+    let options = Options {
+        single_file: true,
+        ..Options::default()
+    };
+    let mut memory = [Memory::default(), Memory::default(), Memory::default()];
+    let listed = convert(&list, &options, &mut memory[0]);
+    let given = convert_files(&files, list.as_os_str(), &options, &mut memory[1]);
+    assert_eq!(
+        (given.status, &given.messages),
+        (listed.status, &listed.messages)
+    );
+    assert!(!memory[0].images.is_empty());
+    for (a, b) in memory[0].images.iter().zip(&memory[1].images) {
+        assert_eq!((&a.name, &a.image), (&b.name, &b.image));
+    }
+    files.push("nowhere".into());
+    let given = convert_files(&files, "mine".as_ref(), &options, &mut memory[2]);
+    let told = given.messages.bytes(Stream::Err);
+    assert_eq!(
+        (given.status, &*told),
+        (1, &b"Error: Problem with file 'nowhere'\n"[..])
+    );
+    assert!(memory[2].images.is_empty());
 }
 
 /// Files whose study date is no number are not even like themselves (the program crashes).

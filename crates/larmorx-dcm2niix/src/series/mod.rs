@@ -42,7 +42,7 @@ mod sidecar;
 mod times;
 
 pub use files::{Format, Picture};
-pub use folder::{Converted, FileOrder, convert};
+pub use folder::{Converted, FileOrder, convert, convert_files};
 pub use gradients::Gradients;
 pub use image::VolumeTimes;
 pub use name::example;
@@ -192,6 +192,8 @@ pub struct Options {
     pub text: bool,
     /// What FreeSurfer's build prints as its own place in the source.
     pub source_place: String,
+    /// FreeSurfer's build tells how it turns the first six gradients (`DCM2NIIXFSWRAPPER_DEBUG=yes`).
+    pub tell_gradients: bool,
     /// The files are copied under names of their own, none is converted (`-r y`).
     pub rename: bool,
     /// How far the conversion is, told in steps of 5 % (`--progress`: 1), with the time of each of its
@@ -235,6 +237,7 @@ impl Default for Options {
             anonymous: true,
             text: false,
             source_place: String::new(),
+            tell_gradients: false,
             rename: false,
             progress: 0,
             n_threads: 1,

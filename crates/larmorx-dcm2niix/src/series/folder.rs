@@ -121,24 +121,21 @@ fn listed(path: &Path, log: &mut Messages) -> Result<Vec<PathBuf>, i32> {
         return Err(NO_FILES);
     }
     let text = text.strip_suffix(b"\n").unwrap_or(&text);
-    let mut out = Vec::new();
-    for line in text.split(|&b| b == b'\n') {
-        let line = line.strip_suffix(b"\r").unwrap_or(line);
-        let file = path_of(line);
-        if !file.is_file() {
-            log.error(text!["Problem with file '", line, "'\n"]);
-            return Err(FAILED);
-        }
-        out.push(file);
+    let lines = text.split(|&b| b == b'\n');
+    let files = lines.map(|line| path_of(line.strip_suffix(b"\r").unwrap_or(line)));
+    all_there(files.collect(), path.as_os_str(), log)
+}
+
+/// Files that were named, where each is one. `name`: the list's.
+fn all_there(files: Vec<PathBuf>, name: &OsStr, log: &mut Messages) -> Result<Vec<PathBuf>, i32> {
+    if let Some(file) = files.iter().find(|file| !file.is_file()) {
+        let file = file.as_os_str().as_encoded_bytes();
+        log.error(text!["Problem with file '", file, "'\n"]);
+        return Err(FAILED);
     }
-    log.out(text![
-        "Found ",
-        out.len(),
-        " files in '",
-        path.as_os_str().as_encoded_bytes(),
-        "'\n"
-    ]);
-    Ok(out)
+    let name = name.as_encoded_bytes();
+    log.out(text!["Found ", files.len(), " files in '", name, "'\n"]);
+    Ok(files)
 }
 
 /// The last part of a path.
@@ -152,6 +149,25 @@ pub(super) fn last_part(path: &OsStr) -> &[u8] {
 /// [`Options::single_file`]; the files a `.txt` lists) and hands each image to `output`. The files are
 /// taken by name, or, where the defects are reproduced, as the disk lists them.
 pub fn convert(input: &Path, options: &Options, output: &mut dyn Output) -> Converted {
+    run(options, output, |run| run.input(input))
+}
+
+/// [`convert`] for files given one by one, in their order. `name`: what the list is called where the
+/// program tells its file; the images go beside the first file unless `output` has a folder.
+pub fn convert_files(
+    files: &[PathBuf],
+    name: &OsStr,
+    options: &Options,
+    output: &mut dyn Output,
+) -> Converted {
+    run(options, output, |run| run.list(files, name))
+}
+
+fn run(
+    options: &Options,
+    output: &mut dyn Output,
+    what: impl FnOnce(&mut Run) -> i32 + Send,
+) -> Converted {
     let order = if options.prefs.defects.reproduce() {
         FileOrder::AsListed
     } else {
@@ -168,7 +184,7 @@ pub fn convert(input: &Path, options: &Options, output: &mut dyn Output) -> Conv
         placed: HashSet::new(),
         alone: false,
     };
-    let status = with_threads(options.n_threads, || run.input(input));
+    let status = with_threads(options.n_threads, || what(&mut run));
     let status = status.unwrap_or_else(|e| {
         run.log.error(text![e.to_string(), "\n"]);
         FAILED
@@ -225,23 +241,16 @@ impl Run<'_> {
             ]);
             return NO_FOLDER;
         }
-        let (output, log) = (&mut *self.output, &mut self.log);
-        let ready = if self.options.sidecar == Sidecar::Nothing {
-            output.ready_to_read(Path::new(&folder), log)
-        } else {
-            output.ready(Path::new(&folder), log)
-        };
-        if let Err(status) = ready {
-            return match status {
-                super::output::Refused::NoFolder => NO_OUTPUT,
-                super::output::Refused::ReadOnly => NO_WRITING,
-            };
+        if let Err(status) = self.ready(Path::new(&folder)) {
+            return status;
         }
         let parent = last_part(&folder).to_vec();
         if file && self.options.single_file {
             let list = input
                 .extension()
                 .is_some_and(|e| e.eq_ignore_ascii_case("txt"));
+            // (FreeSurfer gives a file as a file, whatever its name.)
+            let list = list && !(self.options.prefs.freesurfer && is_dicom(input) != Kind::No);
             if list {
                 let progress = Progress::begin(self.options.progress, &mut self.log);
                 return match listed(input, &mut self.log) {
@@ -262,6 +271,39 @@ impl Run<'_> {
         } else {
             self.folder(&folder, self.options.depth, &parent)
         }
+    }
+
+    /// The files given, as one folder's.
+    fn list(&mut self, files: &[PathBuf], name: &OsStr) -> i32 {
+        let Some(first) = files.first() else {
+            return NO_FILES;
+        };
+        let folder = first.parent().unwrap_or(Path::new("."));
+        if let Err(status) = self.ready(folder) {
+            return status;
+        }
+        let progress = Progress::begin(self.options.progress, &mut self.log);
+        match all_there(files.to_vec(), name, &mut self.log) {
+            Ok(files) => {
+                let parent = last_part(folder.as_os_str()).to_vec();
+                self.files(files, Vec::new(), &parent, progress)
+            }
+            Err(status) => status,
+        }
+    }
+
+    /// Whether the output can take images.
+    fn ready(&mut self, folder: &Path) -> Result<(), i32> {
+        let (output, log) = (&mut *self.output, &mut self.log);
+        let ready = if self.options.sidecar == Sidecar::Nothing {
+            output.ready_to_read(folder, log)
+        } else {
+            output.ready(folder, log)
+        };
+        ready.map_err(|refused| match refused {
+            super::output::Refused::NoFolder => NO_OUTPUT,
+            super::output::Refused::ReadOnly => NO_WRITING,
+        })
     }
 
     /// The files copied under other names.

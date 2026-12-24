@@ -262,3 +262,46 @@ fn gradients(image: &Picture) -> String {
     }
     out
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The frame's columns are the image's axes in the scanner, whatever the voxels' sizes; the first one is
+    /// turned round where they are right-handed, as FSL's gradients are.
+    #[test]
+    fn the_frame_of_an_oblique_image() {
+        let turn = [[0.8, -0.6, 0.0], [0.6, 0.8, 0.0], [0.0, 0.0, 1.0]];
+        let size = [2.0, 3.0, 4.0];
+        for (first, holds) in [(-1.0, false), (1.0, false)] {
+            let row = |i: usize| {
+                let m: [f32; 3] = turn[i];
+                [m[0] * size[0] * first, m[1] * size[1], m[2] * size[2], 7.0]
+            };
+            let h = NiftiHeader {
+                pixdim: [1.0, size[0], size[1], size[2], 1.0, 0.0, 0.0, 0.0],
+                srow_x: row(0),
+                srow_y: row(1),
+                srow_z: row(2),
+                ..NiftiHeader::default()
+            };
+            assert_eq!(frame_holds(&h), holds);
+            let found = frame(&h);
+            for i in 0..3 {
+                // (Left-handed: the axes themselves; right-handed: the first one turned back.)
+                let want = [-turn[i][0], turn[i][1], turn[i][2]];
+                for j in 0..3 {
+                    assert!((found[i][j] - want[j]).abs() < 1e-6, "{found:?}");
+                }
+            }
+        }
+        let straight = NiftiHeader {
+            pixdim: [1.0, 2.0, 3.0, 4.0, 1.0, 0.0, 0.0, 0.0],
+            srow_x: [-2.0, 0.0, 0.0, 0.0],
+            srow_y: [0.0, 3.0, 0.0, 0.0],
+            srow_z: [0.0, 0.0, 4.0, 0.0],
+            ..NiftiHeader::default()
+        };
+        assert!(frame_holds(&straight));
+    }
+}

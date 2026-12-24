@@ -8,7 +8,8 @@ registration looks like when it went wrong.
   ``--heads``: both hemispheres of the six people MSM ran (the first by number of six groups) and, on
   their own, those of the heads whose surface lacks a part or holds a tumour, where several places are
   nearly as good (``HARD``).
-- ``wrong``: the folds' agreement at the end when the end is wrong, for all forty new people at both distortions:
+- ``wrong``: the folds' agreement at the end, and how little the place found stands out (the ambiguity), when
+  the end is wrong, for all forty new people at both distortions:
   from the two best rotations the search tried that lie elsewhere (more than 40 degrees from the right one;
   with the starts around them), from the other half of the brain on this half's standard, from the
   map with its sign turned, and from a map that is smooth noise.
@@ -64,6 +65,8 @@ def run(program: Path, sphere: Path, sulc: Path, hemi: str, options: list, keep=
     row |= {"agreement": float(last[0]), "energy": float(last[1]) + float(last[2])}
     row["s"] = float(re.search(r"^seconds (\S+)", text, re.M)[1])
     row["search_s"] = float(re.search(r"^search seconds (\S+)", text, re.M)[1])
+    row["ambiguity"] = float(re.search(r"^ambiguity (\S+)", text, re.M)[1])
+    row["said"] = "warning: " in text
     if tried := re.search(r"^tried (.+)$", text, re.M):
         row["tried"] = [[float(v) for v in t.split()] for t in tried[1].split(", ")]
     return row
@@ -80,7 +83,14 @@ def turned(program: Path, head: str, hemi: str, count: int, pool) -> dict:
     d = folder(head, hemi)
     cortex = load_head(head, hemi).maps["cortex"]
     base: list = []
-    run(program, d / "sphere.surf.gii", d / "sulc.shape.gii", hemi, [], lambda p: base.append(p) or {})
+    run(
+        program,
+        d / "sphere.surf.gii",
+        d / "sulc.shape.gii",
+        hemi,
+        [],
+        lambda p: base.append(p) or {},
+    )
 
     def away(points: np.ndarray) -> dict:
         a, b = (on_sphere(p, 1.0)[cortex] for p in (base[0], points))
@@ -121,7 +131,9 @@ def wrong(program: Path, head: str, hemi: str) -> dict:
             row = {"right": run(program, *own, hemi, price)}
             tried = [(v[1], np.reshape(v[2:], (3, 3))) for v in row["right"].pop("tried")]
             right = tried[0][1]
-            far = [(e, m) for e, m in tried if np.trace(m @ right.T) < 1 + 2 * np.cos(np.radians(40))]
+            far = [
+                (e, m) for e, m in tried if np.trace(m @ right.T) < 1 + 2 * np.cos(np.radians(40))
+            ]
             for k, (_, m) in enumerate(far[:2]):
                 options = [*price, "--rotation", "7,0,2,10,20"]
                 options += ["--turn", ",".join(repr(float(v)) for v in m.ravel())]
@@ -165,9 +177,11 @@ def main() -> None:
                 out[f"{h} {x}"] = r
             for name in PRICES:
                 for kind in next(iter(out.values()))[name]:
-                    v = [r[name][kind]["agreement"] for r in out.values() if kind in r[name]]
-                    q = np.percentile(v, [0, 5, 50, 95, 100])
-                    print(name, kind, len(v), " ".join(f"{x:.3f}" for x in q))
+                    rows = [r[name][kind] for r in out.values() if kind in r[name]]
+                    for what in ("agreement", "ambiguity"):
+                        q = np.percentile([r[what] for r in rows], [0, 5, 50, 95, 100])
+                        print(name, kind, what, " ".join(f"{x:.3f}" for x in q))
+                    print("   warned of:", sum(r["said"] for r in rows), "of", len(rows))
     save_json(WORK / "results" / f"arriving-{a.what}.json", out)
     print("ARRIVINGDONE")
 

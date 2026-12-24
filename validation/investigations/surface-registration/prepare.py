@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """``python -P prepare.py [head ...]``: the bench's inputs, from the recorded heads (read only) or, for the
-new heads (``new``), from what ``new_heads.py`` fetched; those files are removed afterwards.
+new heads (``new``, ``drawn``), from what ``new_heads.py`` and ``drawn_heads.py`` fetched; those files are
+removed afterwards.
 
 For every head and hemisphere, in ``oracles/inputs/surface-registration/heads/<head>/<L|R>/``:
 
@@ -8,7 +9,8 @@ For every head and hemisphere, in ``oracles/inputs/surface-registration/heads/<h
 - ``sphere.reg.surf.gii``: FreeSurfer's own registration (``?h.sphere.reg``), on fsaverage's sphere;
 - ``sulc.shape.gii``: the sulcal depth with its sign turned, as sMRIPrep gives it to MSM;
 - ``maps.npz``: sulc (turned), curv, thickness, the grey-white contrast, the parcels of ``aparc``
-  and ``aparc.a2009s``, the cortex mask, the white and the middle surface.
+  and ``aparc.a2009s``, the cortex mask, the white and the middle surface; of the people of
+  ``drawn_heads.py`` the parcels drawn by hand (``drawn``) and no contrast (their FreeSurfer had none).
 
 And sMRIPrep's package data (its atlas spheres, the reference sulcal map, MSM's configuration)
 and TemplateFlow's fsLR meshes copied out of fMRIPrep's image into ``smriprep/``.
@@ -22,6 +24,7 @@ import nibabel as nb
 import numpy as np
 from common import (
     AGAIN,
+    DRAWN,
     FS_HEMI,
     HEADS,
     HEMIS,
@@ -63,6 +66,53 @@ def package_data() -> None:
     )
 
 
+#: The parcels of Mindboggle's protocol (DKT31).
+DKT = [
+    "caudalanteriorcingulate",
+    "caudalmiddlefrontal",
+    "cuneus",
+    "entorhinal",
+    "fusiform",
+    "inferiorparietal",
+    "inferiortemporal",
+    "isthmuscingulate",
+    "lateraloccipital",
+    "lateralorbitofrontal",
+    "lingual",
+    "medialorbitofrontal",
+    "middletemporal",
+    "parahippocampal",
+    "paracentral",
+    "parsopercularis",
+    "parsorbitalis",
+    "parstriangularis",
+    "pericalcarine",
+    "postcentral",
+    "posteriorcingulate",
+    "precentral",
+    "precuneus",
+    "rostralanteriorcingulate",
+    "rostralmiddlefrontal",
+    "superiorfrontal",
+    "superiorparietal",
+    "superiortemporal",
+    "supramarginal",
+    "transversetemporal",
+    "insula",
+]
+
+
+def drawn(path: Path) -> np.ndarray:
+    """Each vertex's hand-drawn parcel: its place in ``DKT``, -1 where there is none."""
+    labels, _, names = nb.freesurfer.read_annot(path)
+    names = [n.decode() for n in names]
+    odd = [n for i, n in enumerate(names) if n not in DKT and (labels == i).any()]
+    if set(odd) - {"unknown", "corpuscallosum"}:
+        print(path, "names outside the protocol:", odd)
+    number = np.array([DKT.index(n) if n in DKT else -1 for n in names])
+    return np.where(labels < 0, -1, number[labels])
+
+
 def parcels(path: Path) -> np.ndarray:
     """Each vertex's parcel as its number in the first recorded head's list (-1: none), so that two
     versions of FreeSurfer with their parcels in another order compare by name."""
@@ -75,7 +125,7 @@ def parcels(path: Path) -> np.ndarray:
 
 
 def head(name: str) -> None:
-    if name in NEW:
+    if name in NEW or name in DRAWN:
         surf = label = WORK / "downloads" / name
     else:
         run, subject, _ = (HEADS | AGAIN)[name]
@@ -95,21 +145,27 @@ def head(name: str) -> None:
         write_map(out / "sulc.shape.gii", sulc, hemi, f"{name}_{hemi}_sulc")
         cortex = np.zeros(len(xyz), bool)
         cortex[nb.freesurfer.read_label(label / f"{h}.cortex.label")] = True
-        contrast = np.asarray(nb.load(surf / f"{h}.w-g.pct.mgh").dataobj).ravel()
+        more = {}
+        if (surf / f"{h}.w-g.pct.mgh").exists():
+            contrast = np.asarray(nb.load(surf / f"{h}.w-g.pct.mgh").dataobj).ravel()
+            more["contrast"] = contrast.astype(np.float64)
+        if (label / f"{h}.aparc.a2009s.annot").exists():
+            more["a2009s"] = parcels(label / f"{h}.aparc.a2009s.annot")
+        if name in DRAWN:
+            more["drawn"] = drawn(label / f"{h}.labels.DKT31.manual.annot")
         np.savez_compressed(
             out / "maps.npz",
             sulc=sulc.astype(np.float64),
             curv=nb.freesurfer.read_morph_data(surf / f"{h}.curv").astype(np.float64),
             thickness=nb.freesurfer.read_morph_data(surf / f"{h}.thickness").astype(np.float64),
-            contrast=contrast.astype(np.float64),
             aparc=parcels(label / f"{h}.aparc.annot"),
-            a2009s=parcels(label / f"{h}.aparc.a2009s.annot"),
             cortex=cortex,
             white=white.astype(np.float32),
             middle=((white + pial) / 2).astype(np.float32),
+            **more,
         )
         print(name, hemi, len(xyz), "vertices", int(cortex.sum()), "in the cortex", flush=True)
-    if name in NEW:
+    if name in NEW or name in DRAWN:
         # the BOLD series and its files stay for function.py; the rest can be fetched again
         for f in surf.iterdir():
             if f.name.split(".")[0] in ("lh", "rh"):

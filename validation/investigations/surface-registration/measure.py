@@ -28,7 +28,10 @@ Of each pair of heads (15 a hemisphere), where both have cortex:
   depth and curvature). Without that they rise with any better match of folds, the wrong ones
   included: the cortex is thicker on every gyrus. ``thickness_raw``, ``contrast_raw``: before;
 - ``aparc``, ``a2009s``: the share of the cortex where both heads have the same parcel. FreeSurfer drew
-  these parcels with its own registration, so they favour it.
+  these parcels with its own registration, so they favour it;
+- ``drawn``, ``drawn_dice`` (the people of ``drawn_heads.py``): the same for the parcels drawn by hand, and
+  the mean over the 31 parcels of twice the area both share over the sum of their two areas (every
+  parcel counts alike, the small ones too); ``dice``: that for each parcel, in ``prepare.DKT``'s order.
 
 ``distance``: how far apart (mm on the sphere of 100 mm) two methods put the same vertex.
 """
@@ -66,7 +69,7 @@ from common import (
 
 SEEN = ("sulc", "curv")
 UNSEEN = ("thickness", "contrast")
-PARCELS = ("aparc", "a2009s")
+PARCELS = ("aparc", "a2009s", "drawn")
 
 
 @lru_cache
@@ -138,11 +141,12 @@ def hemisphere(head: str, hemi: str, method: str) -> tuple[dict, dict]:
     assert np.array_equal(faces, h.faces)
     xyz, mask, reference = target(hemi)
     face, weight = Locator(moved, faces).find(xyz)
-    maps = {k: sample(h.maps[k], faces, face, weight) for k in (*SEEN, *UNSEEN)}
-    maps |= {k: sample_label(h.maps[k], faces, face, weight) for k in PARCELS}
+    unseen = [k for k in UNSEEN if k in h.maps]
+    maps = {k: sample(h.maps[k], faces, face, weight) for k in (*SEEN, *unseen)}
+    maps |= {k: sample_label(h.maps[k], faces, face, weight) for k in PARCELS if k in h.maps}
     maps["cortex"] = sample(h.maps["cortex"].astype(float), faces, face, weight) > 0.999
     known = mask & maps["cortex"]
-    for k in UNSEEN:
+    for k in unseen:
         maps[f"{k}_raw"] = maps[k]
         maps[k] = unfolded(maps[k], maps["sulc"], maps["curv"], known)
     middle = np.einsum("ijk,ij->ik", h.maps["middle"][faces[face]], weight)
@@ -169,14 +173,37 @@ def hemisphere(head: str, hemi: str, method: str) -> tuple[dict, dict]:
     return out, maps
 
 
+@lru_cache
+def point_areas(hemi: str) -> np.ndarray:
+    """How much of the average head's cortex each point of fsLR stands for."""
+    return average_area(hemi)[0]
+
+
+def dice(a: np.ndarray, b: np.ndarray, area: np.ndarray) -> np.ndarray:
+    """Of each of the 31 parcels: twice the shared area over the sum of both."""
+    known = 31
+    size = [np.bincount(v[v >= 0], area[v >= 0], known) for v in (a, b)]
+    same = (a == b) & (a >= 0)
+    return 2 * np.bincount(a[same], area[same], known) / np.maximum(size[0] + size[1], 1e-9)
+
+
 def pairs(maps: dict[str, dict], hemi: str) -> dict[str, dict]:
     _, mask, _ = target(hemi)
     out = {}
     for a, b in itertools.combinations(maps, 2):
         both = mask & maps[a]["cortex"] & maps[b]["cortex"]
         names = (*SEEN, *UNSEEN, *(f"{k}_raw" for k in UNSEEN))
-        row = {k: correlation(maps[a][k][both], maps[b][k][both]) for k in names}
-        row |= {k: float((maps[a][k][both] == maps[b][k][both]).mean()) for k in PARCELS}
+        have = [k for k in names if k in maps[a] and k in maps[b]]
+        row = {k: correlation(maps[a][k][both], maps[b][k][both]) for k in have}
+        have = [k for k in PARCELS if k in maps[a] and k in maps[b]]
+        row |= {k: float((maps[a][k][both] == maps[b][k][both]).mean()) for k in have}
+        if "drawn" in have:
+            # (the medial wall and what the protocol leaves out have no parcel: not counted)
+            one, other = (maps[h]["drawn"] for h in (a, b))
+            either = both & ((one >= 0) | (other >= 0))
+            row["drawn"] = float((one[either] == other[either]).mean())
+            each = dice(one[both], other[both], point_areas(hemi)[both])
+            row["drawn_dice"], row["dice"] = float(each.mean()), [round(float(v), 5) for v in each]
         out[f"{a} {b} {hemi}"] = row
     return out
 
@@ -210,8 +237,8 @@ def means(result: dict) -> dict:
     out = {}
     for part in ("hemispheres", "pairs"):
         rows = list(result[part].values())
-        for key in rows[0] if rows else ():
-            v = [r[key] for r in rows]
+        for key in dict.fromkeys(k for r in rows for k in r if k != "dice"):
+            v = [r[key] for r in rows if key in r]
             out[key] = sum(v) if key.startswith("folded") else float(np.mean(v))
     return out
 
@@ -228,6 +255,8 @@ COLUMNS = {
     "amount": "{:.3f}",
     "aparc": "{:.4f}",
     "a2009s": "{:.4f}",
+    "drawn": "{:.4f}",
+    "drawn_dice": "{:.4f}",
     "area_mean": "{:.3f}",
     "area_p95": "{:.3f}",
     "area_p99": "{:.3f}",
@@ -253,7 +282,8 @@ def main() -> None:
         result = measure(m, a.heads)
         result["means"] = means(result)
         save_json(WORK / "results" / f"{a.save_as.format(m)}.json", result)
-        row = [f.format(result["means"][k]) for k, f in COLUMNS.items()]
+        have = result["means"]
+        row = [f.format(have[k]) if k in have else "" for k, f in COLUMNS.items()]
         print(f"| {m} | " + " | ".join(row) + " |", flush=True)
     for one, other in a.distance:
         rows = {

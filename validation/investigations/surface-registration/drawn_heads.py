@@ -82,7 +82,9 @@ def fetch(name: str, head: dict) -> dict[str, str]:
                 data = archive.extractfile(member).read()
                 (out / key.split("/")[1]).write_bytes(data)
                 sums[key.split("/")[1]] = hashlib.sha256(data).hexdigest()
-    missing = want - {k for k in want if k.split("/")[1] in sums} - {"scripts/build-stamp.txt"}
+    # (HLN-12-3 has no left aparc.a2009s; not every archive has the stamp)
+    may = {"scripts/build-stamp.txt", "label/lh.aparc.a2009s.annot", "label/rh.aparc.a2009s.annot"}
+    missing = want - may - {k for k in want if k.split("/")[1] in sums}
     assert not missing, (name, sorted(missing))
     old = head.get("sha256", sums)
     assert old == sums, f"{name}: a file changed"
@@ -98,7 +100,7 @@ def main() -> None:
     jobs = int(argv[argv.index("--jobs") + 1]) if "--jobs" in argv else 4
     names = [a for a in argv if not a.startswith("--") and not a.isdigit()]
     whole = json.loads(LIST.read_text(encoding="utf-8"))
-    names = names or list(whole["heads"])
+    names = names or [n for n, h in whole["heads"].items() if "sha256" not in h]
     with ThreadPoolExecutor(jobs) as pool:
         for name, sums in zip(
             names, pool.map(lambda n: fetch(n, whole["heads"][n]), names), strict=True

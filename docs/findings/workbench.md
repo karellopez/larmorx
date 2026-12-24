@@ -142,11 +142,11 @@ thread:
 | `-surface-apply-warpfield` | 739 / 558 | 742 / 725 | 1088 / 666 | 70 / 36 |
 
 **A call that waits.** In the child's chain of 2026-12-24 (load 60) larmorx's `-metric-mask` of 60 columns took 24 and
-27 s, once. Looked at the same day: the program's processor time is 1.4 to 1.5 s in every one of 29 runs and its wall
-time 0.8 to 1.4 s at a load of 45, also beside 6 GB of other writing (Workbench 1.9 to 2.5 s); traced, its longest
-single wait in the system is 15 ms. In a memory box that is full of written files that are not yet on the disk it
-takes 1.8 to 2.3 s: the system holds back whoever writes there. So it was the box and the disk: the program writes its
-33 MB in one go.
+27 s, once. It did not happen again: in 29 runs the same day, on another head's 60 columns, its processor time was 1.4 to
+1.5 s and its wall time 0.8 to 1.4 s at a load of 45, also beside 6 GB of other writing (Workbench 1.9 to 2.5 s); traced,
+its longest single wait in the system was 15 ms. In a memory box full of written files that are not yet on the disk it took
+0.8 to 2.3 s with the same processor time: the system holds back whoever writes there. So the waiting is most likely the
+box's and the disk's (the program writes its 33 MB in one go), but the 24 s themselves were not reproduced.
 
 Workbench uses its threads in the signed distance, the resamplers' searches, the ribbon, the means of each map and the
 dilation, and runs everything else on one. Most of

@@ -1229,6 +1229,28 @@ defects! {
         "MultiplyImages with a vector or tensor image and a scalar one: of four components the last is multiplied by ITK's default alpha, and of six or seven all are multiplied by 0 (the image's name taken for a number)";
     ANTS_215 = "ANTS-215", "ImageMath", true,
         "oldPropagateLabelsThroughMask labels the voxels its topology check refuses all the same (their negative arrival time comes before every other)";
+    ANTS_216 = "ANTS-216", "ImageMath", true,
+        "ImageMath's operations on vectors take the values of any image for a colour's: a scalar image gives its value to 2 or 3 components but a default alpha to the last of 4, two values are multiplied, further ones cut, without a word";
+    ANTS_217 = "ANTS-217", "ImageMath", true,
+        "vmresample writes vectors of zeros: its branch looks for another operation's name (mresample)";
+    ANTS_218 = "ANTS-218", "ImageMath", true,
+        "ReplicateDisplacement never sets the vectors' component along the new axis: memory";
+    ANTS_219 = "ANTS-219", "ImageMath", true,
+        "ReflectionMatrix with an axis the image does not have writes the identity, without a word";
+    ANTS_220 = "ANTS-220", "ImageMath", true,
+        "TensorRadialDiffusion, TensorAxialDiffusion, TensorEigenvalue, TensorColor, TensorToVector and TensorToVectorComponent take a tensor whose elements off the diagonal are 0 (one along the image's axes), or whose norm is below 1e-9, for background and give 0; TensorFA one whose trace is below 1.2e-8";
+    ANTS_221 = "ANTS-221", "ImageMath", true,
+        "TensorToPhysicalSpace and TensorToLocalSpace turn the columns of the matrix whose rows are the eigenvectors: the tensors come out in the wrong directions (unchanged in an image in RAS+)";
+    ANTS_222 = "ANTS-222", "ImageMath", true,
+        "ValidTensor writes zeros: the matrix of the eigenvalues is never filled";
+    ANTS_223 = "ANTS-223", "ImageMath", true,
+        "SmoothTensorImage smooths along the first axis only";
+    ANTS_224 = "ANTS-224", "ImageMath", true,
+        "TensorEigenvalue with a rank above 2 gives the mean of the eigenvalues, and with -1 the radial diffusivity; TensorToVector and TensorToVectorComponent read memory";
+    ANTS_225 = "ANTS-225", "ImageMath", true,
+        "KinematicTensor differentiates along the image's axes instead of the physical ones, halves the gradient at the image's border, takes the gradient's transpose for the gradient (Lagrangian and Eulerian strain, left Cauchy-Green), and computes the right stretch for the left";
+    ANTS_226 = "ANTS-226", "ImageMath", true,
+        "ITKTensorToFSL never sets the fourth coordinate of the output's origin (the header's time offset): memory";
     ITK_118 = "ITK-118", "ImageMath", true,
         "ITK's projection filters move the origin along the projected axis by half a voxel times the axis' number minus one (billions of mm for the first axis, an unsigned integer that wraps) instead of to the middle of the projected range";
     ITK_119 = "ITK-119", "ImageMath", true,

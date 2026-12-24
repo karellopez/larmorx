@@ -33,6 +33,7 @@ use larmorx_core::defects::{self, Notices, UpstreamDefects};
 use larmorx_core::element::Element;
 use larmorx_core::personal::PersonalDetails;
 use larmorx_io::itk_image::{self, Format, Pixel as PixelKind, Sample, Value};
+use larmorx_io::itk_transform::{ItkTransformParts, write_itk_transform_parts};
 use larmorx_io::nifti::itk::{
     GeometrySource, ItkComponents, ItkGeometry, ItkImage, ItkMeta, ItkVoxels,
     read_itk_image_notices, upper_to_lower_order, write_itk_components, write_itk_image,
@@ -547,6 +548,22 @@ pub trait ImageStore {
         how: Writing,
         notices: &mut Notices,
     ) -> Result<(), String>;
+
+    /// Writes a transform to `name`, as `itk::TransformFileWriter` with compression writes it (the
+    /// name's ending says the format).
+    fn save_transform(
+        &mut self,
+        name: &str,
+        parts: &[ItkTransformParts],
+        notices: &mut Notices,
+    ) -> Result<(), String> {
+        let options = larmorx_io::itk_hdf5::WriteOptions {
+            compression: true,
+            ..Default::default()
+        };
+        write_itk_transform_parts(Path::new(name), parts, &options, notices)
+            .map_err(|e| e.to_string())
+    }
 
     /// Reads the text file `name` (the names of `ROIStatistics`' regions).
     fn load_text(&mut self, name: &str) -> Result<String, String> {
@@ -1263,6 +1280,9 @@ impl ImageStore for FileStore {
                 ItkComponents::Vector => PixelKind::Vector,
                 ItkComponents::Channels => PixelKind::VariableLengthVector,
                 ItkComponents::SymmetricMatrix => PixelKind::DiffusionTensor,
+                ItkComponents::SecondRankTensor => PixelKind::SymmetricTensor,
+                ItkComponents::Displacement => PixelKind::Vector,
+                ItkComponents::Rgb => PixelKind::Rgb,
             };
             return write_image(
                 name,

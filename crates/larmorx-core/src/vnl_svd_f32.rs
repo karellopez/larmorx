@@ -723,27 +723,32 @@ pub fn vnl_svd_solve_f32(m: &[f32], n: usize, b: &[f32], k: usize) -> Option<Vec
     Some(matmul_f32(&vr, n, n, &x, k))
 }
 
-/// `vnl_matrix_inverse<float>(m).as_matrix()` for a 3×3 matrix (row-major), as
-/// `itk::Matrix<float, 3, 3>::GetInverse` computes it: `V · W⁻¹ · Uᵀ` from [`vnl_svd_f32`],
-/// `W⁻¹(k, k) = 1.0f / w[k]` and zero singular values dropped (`zero_out_absolute(0)`), each
-/// product summed from 0 in index order in float (`vnl_matrix<float>::operator*`). The float
-/// counterpart of [`crate::vnl_svd::vnl_inverse3`]. `None` if the SVD fails to converge.
+/// `vnl_matrix_inverse<float>(m).as_matrix()` of a square `n × n` matrix (row-major): `V · W⁻¹ ·
+/// Uᵀ` from [`vnl_svd_f32`], `W⁻¹(k, k) = 1.0f / w[k]` and zero singular values dropped
+/// (`zero_out_absolute(0)`), each product summed from 0 in index order in float
+/// (`vnl_matrix<float>::operator*`). `None` if the SVD fails to converge.
+pub fn vnl_inverse_f32(m: &[f32], n: usize) -> Option<Vec<f32>> {
+    let (u, w, v) = vnl_svd_f32(m, n, n)?;
+    // Row-major V and Uᵀ (both are column-major), and the full diagonal W⁻¹.
+    let mut vr = vec![0.0f32; n * n];
+    let mut ut = vec![0.0f32; n * n];
+    let mut winv = vec![0.0f32; n * n];
+    for i in 0..n {
+        for j in 0..n {
+            vr[i * n + j] = v[i + n * j];
+            ut[i * n + j] = u[j + n * i];
+        }
+        winv[i * (n + 1)] = if w[i].abs() <= 0.0 { 0.0 } else { 1.0 / w[i] };
+    }
+    let vw = matmul_f32(&vr, n, n, &winv, n);
+    Some(matmul_f32(&vw, n, n, &ut, n))
+}
+
+/// [`vnl_inverse_f32`] of a 3×3 matrix, as `itk::Matrix<float, 3, 3>::GetInverse` computes it. The
+/// float counterpart of [`crate::vnl_svd::vnl_inverse3`].
 pub fn vnl_inverse3_f32(m: &[[f32; 3]; 3]) -> Option<[[f32; 3]; 3]> {
     let flat: Vec<f32> = m.iter().flatten().copied().collect();
-    let (u, w, v) = vnl_svd_f32(&flat, 3, 3)?;
-    // Row-major V and Uᵀ (both are column-major 3 × 3), and the full diagonal W⁻¹.
-    let mut vr = [0.0f32; 9];
-    let mut ut = [0.0f32; 9];
-    let mut winv = [0.0f32; 9];
-    for i in 0..3 {
-        for j in 0..3 {
-            vr[i * 3 + j] = v[i + 3 * j];
-            ut[i * 3 + j] = u[j + 3 * i];
-        }
-        winv[i * 4] = if w[i].abs() <= 0.0 { 0.0 } else { 1.0 / w[i] };
-    }
-    let vw = matmul_f32(&vr, 3, 3, &winv, 3);
-    let out = matmul_f32(&vw, 3, 3, &ut, 3);
+    let out = vnl_inverse_f32(&flat, 3)?;
     Some(std::array::from_fn(|i| {
         std::array::from_fn(|j| out[i * 3 + j])
     }))

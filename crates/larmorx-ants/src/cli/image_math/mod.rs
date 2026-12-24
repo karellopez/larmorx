@@ -52,6 +52,7 @@
 mod arithmetic;
 mod components;
 mod confounds;
+mod fields;
 mod fronts;
 mod gaussian;
 mod grids;
@@ -60,6 +61,7 @@ mod labels;
 mod morphology;
 mod perfusion;
 mod series;
+mod tensors;
 mod values;
 
 use std::borrow::Cow;
@@ -98,6 +100,8 @@ pub const GROUPS: &[&[Operation]] = &[
     perfusion::OPERATIONS,
     labels::OPERATIONS,
     fronts::OPERATIONS,
+    fields::OPERATIONS,
+    tensors::OPERATIONS,
 ];
 
 /// Every operation name in ANTs v2.6.5's dispatch tables, with the dimensions each table

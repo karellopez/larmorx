@@ -8,6 +8,7 @@
 pub mod arithmetic;
 pub mod components;
 pub mod confounds;
+pub mod fields;
 pub mod fronts;
 pub mod gaussian;
 pub mod grids;
@@ -16,6 +17,7 @@ pub mod labels;
 pub mod morphology;
 pub mod perfusion;
 pub mod series;
+pub mod tensors;
 pub mod timing;
 pub mod values;
 

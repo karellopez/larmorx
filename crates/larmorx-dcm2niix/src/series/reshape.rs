@@ -102,7 +102,9 @@ pub(super) fn range(
     let all = voxels.as_chunks_mut::<2>().0;
     let signed = h.datatype == nifti::INT16;
     let unsigned = h.datatype == nifti::UINT16 && !signed_file;
-    if all.is_empty() || range == Range16::Kept || !(signed || unsigned) {
+    // (A damaged file's image can have a negative size.)
+    let none = h.dim[1] < 1 || h.dim[2] < 1;
+    if none || all.is_empty() || range == Range16::Kept || !(signed || unsigned) {
         return;
     }
     let value = |v: &[u8; 2]| {

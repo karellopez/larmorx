@@ -225,11 +225,13 @@ def cases(tier: str) -> list[Case]:
     if (ws := workspace()) is None or available():
         return []
     out = []
-    here = sorted(p.name for p in (ws / PUBLIC).iterdir()) if (ws / PUBLIC).is_dir() else []
-    for name in here:
-        if in_tier("smoke" if name in SMALL else "standard", tier):
-            what = f"the public set {name}, {len(OPTIONS)} sets of options, both modes, and `lx.dcm2niix`"
-            out.append(Case(f"public-{name}", "public", what, ("public", name)))
+    for place, kind in ((PUBLIC, ""), (UNPACKED, "-unpacked")):
+        here = sorted(p.name for p in (ws / place).iterdir()) if (ws / place).is_dir() else []
+        for name in here:
+            if not in_tier("smoke" if not kind and name in SMALL else "standard", tier):
+                continue
+            what = f"the public set {name}{', unpacked' if kind else ''}, {len(OPTIONS)} sets of options, both modes, and `lx.dcm2niix`"
+            out.append(Case(f"public-{name}{kind}", "public", what, ("public", f"{place}/{name}")))
     for at in ("smoke", "standard"):
         if not in_tier(at, tier):
             continue

@@ -5263,6 +5263,8 @@ defects! {
         "dcm2niix writes O for the letters U with an accent and _ for a sharp s in a file's name (Obersicht for the German word for an overview); larmorx writes U and ss";
     DCM_102 = "DCM-102", "dcm2niix", true,
         "dcm2niix estimates a gantry's tilt from the first and the last file of a series: with files in another order, or slices that run down the bed, the angle is another one (152.5 degrees for -27.5) and its image is set straight by it; larmorx takes the slice farthest from the first, whichever way they run";
+    DCM_103 = "DCM-103", "dcm2niix", true,
+        "dcm2niix keeps 32 bits of a series' number that is filled up with zeros in a file's name (-f %5s): 2614947004 becomes -1680020292, where %s gives it whole; larmorx writes it whole";
 }
 
 /// The register entry with ID `id`.

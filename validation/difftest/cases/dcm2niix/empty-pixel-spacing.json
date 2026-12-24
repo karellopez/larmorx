@@ -1,0 +1,71 @@
+{
+ "defect": "DCM-03",
+ "description": "an empty pixel spacing is not told, noted (DCM-03)",
+ "expect": "pass",
+ "found": {
+  "detail": "another line",
+  "n": 12739,
+  "seed": "20261224",
+  "shrink_moves": [],
+  "signature": [
+   "fix, without a notice"
+  ]
+ },
+ "id": "empty-pixel-spacing",
+ "implementations": [
+  "replica"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "kind": "damaged",
+   "seed": 1511570158,
+   "what": "conversion"
+  },
+  "features": {
+   "data": "damaged",
+   "extreme": false,
+   "what": "conversion"
+  },
+  "groups": [
+   {
+    "args": [
+     "-j",
+     "y"
+    ],
+    "name": "-j",
+    "optional": true
+   },
+   {
+    "args": [
+     "--diffCyclingModeGE",
+     "3"
+    ],
+    "name": "--diffCyclingModeGE",
+    "optional": true
+   },
+   {
+    "args": [
+     "-t",
+     "y"
+    ],
+    "name": "-t",
+    "optional": true
+   }
+  ],
+  "inputs": {},
+  "n": 12739,
+  "options": [
+   "--diffCyclingModeGE",
+   "-j",
+   "-t"
+  ],
+  "seed": "20261224",
+  "tool": "dcm2niix"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "dcm2niix",
+ "tier": "smoke",
+ "tool": "dcm2niix"
+}

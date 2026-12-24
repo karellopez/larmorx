@@ -282,6 +282,8 @@ def compare(folder: Path, options: str, args: argparse.Namespace) -> tuple:
                     a, b = ([x for x in v[i] if x != ORDER] for v in (theirs, ours))
                     same = a != b
                 (different if same else unset).append(f"{what} {text}")
+        if any("DCM-41" in x for x in ours[3]):  # (a voxel's size from memory never set)
+            different, unset = [], [*unset, *different]
         return len(made), different, unset, ours[3]
 
 

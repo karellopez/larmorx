@@ -29,6 +29,7 @@ dcm2niix v1.0.20241211, the version in FreeSurfer 8.2.0, read in its own release
 | DCM-99 | MGH files have the wrong byte order where the program is built with GCC, the usual compiler on Linux: it asks for `__LITTLE_ENDIAN__`, a name Clang defines and GCC does not. The first number, the version, reads as 16,777,216, and FreeSurfer refuses the file. `reproduce` writes what the oracle, built with GCC, writes | 4,485, 4,538, 4,548 | A |
 | DCM-100 | in a file's name every byte of a text is a letter of ISO 8859-1: `Schädel` in UTF-8 (`ISO_IR 192`, or from `-f` on every Linux and macOS terminal) becomes `SchA_del`, `脑部` becomes `e_e_`. larmorx writes one plain letter for each (`Schadel`; every marked letter of the Latin alphabet), and one `_` for each letter that has none (`__`); a letter cut in two at the end of its field goes. A text that is no UTF-8 is ISO 8859-1 as in the program | nii_dicom_batch.cpp 3,504 to 3,557 | A |
 | DCM-101 | the table of ISO 8859-1 letters gives `O` for `Ù Ú Û Ü`, `o` for `ð` and `_` for `ß Þ þ`: `Übersicht` becomes `Obersicht`. larmorx: `U`, `d`, `ss`, `Th`, `th` | 3,526 to 3,548 | A |
+| DCM-103 | a series' number filled up with zeros (`-f %5s`) goes through 32 bits: 2614947004 becomes -1680020292, where `%s` gives it whole. DICOM's own numbers stay below 2^31; damaged ones and those of other programs do not | 3,925 | A |
 
 ## What readers find
 

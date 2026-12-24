@@ -44,7 +44,8 @@ pub(super) fn empty_matters(tag: u32, v: &mut Value) -> bool {
         | t::ASL_PULSE_TRAIN_DURATION
         | t::DIFFUSION_DIRECTIONALITY
         | t::SLICE_ORIENT
-        | t::Z_THICK => true,
+        | t::Z_THICK
+        | t::XY_SPACING => true,
         _ => false,
     }
 }

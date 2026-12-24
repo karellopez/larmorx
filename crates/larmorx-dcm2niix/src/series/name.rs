@@ -114,7 +114,15 @@ impl Namer<'_> {
                     let next = rest.first().map(u8::to_ascii_uppercase);
                     if next == Some(wanted) && (wanted != b'Y' || self.d.raw_data_run_number >= 0) {
                         let number = self.number(wanted);
-                        self.put(format!("{number:0width$}"));
+                        if i32::try_from(number).is_err() {
+                            self.notices
+                                .add(&defects::DCM_103, "a series' number in an image's name");
+                        }
+                        if self.notices.reproduce() {
+                            self.put(format!("{:0width$}", number as i32));
+                        } else {
+                            self.put(format!("{number:0width$}"));
+                        }
                         rest = &rest[1..];
                     }
                 }

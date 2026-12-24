@@ -647,7 +647,9 @@ impl Work<'_> {
                 let status = self.guarded(sorted, if reproduce { &last } else { &none });
                 self.remember(&mut last);
                 ended.note(status, n);
-                progress.converted(ended.converted, self.files.len(), &mut self.log);
+                if !group.apart {
+                    progress.converted(ended.converted, self.files.len(), &mut self.log);
+                }
                 self.output.told(&mut self.log);
             }
         }

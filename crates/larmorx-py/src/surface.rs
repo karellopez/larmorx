@@ -122,7 +122,7 @@ fn surface_register<'py>(
     };
     if !cli::FINEST.contains(&finest) {
         return Err(PyValueError::new_err(format!(
-            "finest is a whole number from 2 to 7, not {finest}"
+            "finest is a whole number from 3 to 7, not {finest}"
         )));
     }
     options.finest(finest);
@@ -155,6 +155,7 @@ fn surface_register<'py>(
     let turn = Array2::from_shape_fn((3, 3), |(i, j)| done.rotation[i][j]);
     d.set_item("rotation", PyArray2::from_owned_array(py, turn))?;
     d.set_item("rotated", done.rotated)?;
+    d.set_item("ambiguity", done.ambiguity.unwrap_or(f64::NAN))?;
     let last = done.reports.last();
     d.set_item(
         "agreement",

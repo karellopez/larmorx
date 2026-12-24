@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use larmorx_core::cli::{Overrides, omp_num_threads};
 
 use crate::energy::Price;
-use crate::register::{Input, Options, Registration, register};
+use crate::register::{AMBIGUOUS, Input, Options, Registration, register};
 use crate::surface::{Surface, change, read_map};
 
 /// The tools on the command line.
@@ -40,8 +40,9 @@ Options:
   --no-rotation            the spheres lie on each other already: no search for the best turn
   --prices SHAPE,AREA,STEEP  the distortion's prices themselves, in place of --distortion
                            (moderate is 0.5,0.5,2; gentle 0.4,0.8,50)
-  --finest N               the finest mesh the movement is found on: 2 (162 points) to 7 (163,842);
+  --finest N               the finest mesh the movement is found on: 3 (642 points) to 7 (163,842);
                            default 6 (40,962)
+  --strict                 write no file and end with status 1 where a warning would be given
   -h, --help               print this help
 
 larmorx's own options go before the family: larmorx --n-threads 4 surface register ...
@@ -99,10 +100,11 @@ struct Request {
     options: Options,
     invert: bool,
     weight: Option<PathBuf>,
+    strict: bool,
 }
 
 /// What `--finest` takes.
-pub const FINEST: std::ops::RangeInclusive<usize> = 2..=7;
+pub const FINEST: std::ops::RangeInclusive<usize> = 3..=7;
 
 /// The prices of a named amount of distortion.
 pub fn distortion(name: &str) -> Option<Options> {
@@ -138,14 +140,14 @@ fn parse(args: &[String]) -> Result<Option<Request>, String> {
         i += 1;
         match name {
             "-h" | "--help" => return Ok(None),
-            "--invert" | "--no-rotation" => {
+            "--invert" | "--no-rotation" | "--strict" => {
                 if inline.is_some() {
                     return Err(format!("{name} takes no value"));
                 }
-                if name == "--invert" {
-                    r.invert = true;
-                } else {
-                    r.options.rotation = None;
+                match name {
+                    "--invert" => r.invert = true,
+                    "--strict" => r.strict = true,
+                    _ => r.options.rotation = None,
                 }
                 continue;
             }
@@ -182,7 +184,7 @@ fn parse(args: &[String]) -> Result<Option<Request>, String> {
             "--finest" => {
                 let level = value.parse().ok().filter(|v| FINEST.contains(v));
                 finest = Some(level.ok_or_else(|| {
-                    format!("{name} is a whole number from 2 to 7, not '{value}'")
+                    format!("{name} is a whole number from 3 to 7, not '{value}'")
                 })?);
             }
             _ => {
@@ -259,8 +261,15 @@ fn work(r: &Request, threads: usize) -> Result<(String, String), crate::Error> {
     if done.sphere.structure.is_empty() {
         done.sphere.structure.clone_from(&reference.structure);
     }
+    let warnings = warnings(&done);
+    if r.strict && !warnings.is_empty() {
+        return Err(crate::Error::Input(format!(
+            "no file is written (--strict):\n{}",
+            warnings.trim_end()
+        )));
+    }
     done.sphere.write_sphere(&r.out)?;
-    Ok((summary(&person, &done), warnings(&done)))
+    Ok((summary(&person, &done), warnings))
 }
 
 /// What a registration did, in words.
@@ -278,6 +287,12 @@ fn summary(person: &Surface, done: &Registration) -> String {
     let mut text = String::new();
     if done.rotated.is_finite() {
         text += &format!("agreement after the best turn:  {:.3}\n", done.rotated);
+    }
+    if let Some(a) = done.ambiguity {
+        text += &format!(
+            "ambiguity of the place:         {a:.2} (0: nothing else comes close; 1: another place \
+             fits as well)\n"
+        );
     }
     text += &format!(
         "agreement after the movement:   {agree} (the maps' correlation)\n\
@@ -300,6 +315,15 @@ pub fn warnings(done: &Registration) -> String {
              ({turned:.2} against {given:.2} on a coarse mesh). FreeSurfer's sulcal depth grows \
              into the sulci, fsLR's average map onto the gyri: turn the sign (--invert, \
              invert=True)\n"
+        );
+    } else if let Some(a) = done.ambiguity
+        && a > AMBIGUOUS
+    {
+        text += &format!(
+            "warning: the person's maps find no clear place on the reference's: the best one \
+             fits hardly better than another elsewhere on the sphere (ambiguity {a:.2}; below 0.71 \
+             in every head measured that was laid rightly, above 0.8 where the map or the half of \
+             the brain was the wrong one). Look at the result\n"
         );
     }
     if done.untangled.left > 0 {
@@ -368,6 +392,7 @@ mod tests {
         );
         assert_eq!(with(&["--weight"]), "error: --weight needs a value");
         assert_eq!(with(&["--invert=1"]), "error: --invert takes no value");
+        assert_eq!(with(&["--strict=1"]), "error: --strict takes no value");
         assert_eq!(with(&["--speed", "3"]), "error: unknown option --speed");
         assert_eq!(with(&["f"]), "error: 'f' belongs to no option");
         assert_eq!(
@@ -416,7 +441,11 @@ mod tests {
             )
             .unwrap();
         };
-        let bumps = |[x, y, z]: V3| x * y + 2.0 * z * z * x - y + 0.5 * z * y * y + z * z * z;
+        // (its hills are steeper than its valleys: no turn makes one of the other)
+        let bumps = |[x, y, z]: V3| {
+            let b = x * y + 2.0 * z * z * x - y + 0.5 * z * y * y + z * z * z;
+            b + 0.8 * b * b
+        };
         write("m.shape.gii", &bumps);
         write("n.shape.gii", &|p| -bumps(p));
         let run = |map: &str, more: &[&str]| {
@@ -440,7 +469,7 @@ mod tests {
             ];
             call(&[&args[..], &["--finest", "4"], more].concat())
         };
-        let (code, out, err) = run("m.shape.gii", &["--distortion", "gentle"]);
+        let (code, out, err) = run("m.shape.gii", &["--distortion", "gentle", "--strict"]);
         assert_eq!((code, err.as_str()), (0, ""));
         assert!(
             out.contains("triangles turned over:          0 (found 0, vertices"),
@@ -458,6 +487,30 @@ mod tests {
         let (code, _, err) = run("n.shape.gii", &[]);
         assert!(
             code == 0 && err.starts_with("warning: the person's first map fits"),
+            "{err}"
+        );
+        assert_eq!(err.lines().count(), 1, "{err}");
+        // --strict: the same line, no file, status 1
+        let file = folder.path().join("o.surf.gii");
+        std::fs::remove_file(&file).unwrap();
+        let (code, none, strict) = run("n.shape.gii", &["--strict"]);
+        assert!(code == 1 && none.is_empty() && strict.ends_with(&err));
+        assert!(strict.starts_with("error: no file is written (--strict):\nwarning: "));
+        assert!(!file.exists());
+        // a map that is no map of this standard
+        let mut z = 5u64;
+        let odd: Vec<f64> = (0..ico.points.len())
+            .map(|_| {
+                z = z
+                    .wrapping_mul(6364136223846793005)
+                    .wrapping_add(1442695040888963407);
+                (z >> 40) as f64
+            })
+            .collect();
+        crate::surface::write_map(path("x.shape.gii").as_ref(), &odd).unwrap();
+        let (code, _, err) = run("x.shape.gii", &[]);
+        assert!(
+            code == 0 && err.starts_with("warning: the person's maps find no clear place"),
             "{err}"
         );
         let (code, turned, err) = run("n.shape.gii", &["--invert", "--distortion=gentle"]);

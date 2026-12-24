@@ -1243,6 +1243,74 @@ defects! {
         "an image of several values per voxel (vectors, tensors) read where a scalar image is expected gives, without a word, one gray value of the first three or four of them";
     ITK_125 = "ITK-125", "ITK", true,
         "an AzimuthElevationToCartesianTransform read from a file maps through a default spherical grid: its geometry is not among the parameters a file holds";
+    ITK_126 = "ITK-126", "ITK", true,
+        "a MetaImage whose voxels are stored as text with several channels gets one value per voxel only, the rest of its memory unwritten; with BinaryDataByteOrderMSB = True the bytes of the values read from the text are swapped; and a program of another dimension than the file's crashes on such a file";
+    ITK_127 = "ITK-127", "ITK", true,
+        "a VTK file whose SCALARS line stands without a LOOKUP_TABLE line, which the format allows, is refused when its binary data hold no end of a line";
+    ITK_128 = "ITK-128", "ITK", true,
+        "the 32-bit integers (LWORD) of a Stimulate file are read as 16-bit ones: other values";
+    ITK_129 = "ITK-129", "ITK", true,
+        "an image of an unsigned type is written to a Stimulate file, which has none, with an empty dataType: nothing can read it back";
+    ITK_130 = "ITK-130", "ITK", true,
+        "a Stimulate file named without a folder looks for its voxels in the root folder, so a file written in the current folder cannot be read there";
+    ITK_131 = "ITK-131", "ITK", true,
+        "a 4D image written as MGH or MGZ holds its first volume and then the computer's memory, under a header of one frame; a 2D one has a depth of 0 and memory instead of its voxels";
+    ITK_132 = "ITK-132", "ITK", true,
+        "the frames of an MGH or MGZ file (the volumes of a series) are read as channels of one 3D image: a scalar program gets one gray value of the first three or four volumes";
+    ITK_133 = "ITK-133", "ITK", true,
+        "a file name with another dot before .mgh (sub-01.mean.mgh) is not written: ITK finds no writer for it and the program aborts";
+    ITK_134 = "ITK-134", "ITK", true,
+        "images of 32-bit integers can be neither written to nor read from GIPL files, which have the types: the program aborts after the header";
+    ITK_135 = "ITK-135", "ITK", true,
+        "an image written to a format without a place for the direction (VTK, GIPL, MRC, Stimulate, TIFF, PNG, JPEG, BMP) loses it without a word: read back, it lies elsewhere";
+    ITK_136 = "ITK-136", "ITK", true,
+        "a VTK, GIPL, MRC or MGH file that ends before its last voxel is read without a word: the missing voxels are whatever the memory holds";
+    ITK_137 = "ITK-137", "ITK", true,
+        "a big-endian MRC file read into an image of fewer dimensions swaps bytes beyond the image: the program crashes";
+    ITK_138 = "ITK-138", "ITK", true,
+        "the spacing written to a JPEG file as dots per centimetre has no unit: read back, the spacing is 1";
+    ITK_139 = "ITK-139", "ITK", true,
+        "the palette of a BMP file with the old header of 12 bytes is read with four bytes an entry instead of three: other colours";
+    ITK_140 = "ITK-140", "ITK", true,
+        "a TIFF file of 32-bit integers is never read: the image holds what was in the memory";
+    ITK_141 = "ITK-141", "ITK", true,
+        "in a TIFF file with thumbnails or masks among its pages, each page after one is placed a page too far, the last ones outside the image: memory is overwritten";
+    ITK_142 = "ITK-142", "ITK", true,
+        "a gray TIFF image with an alpha channel gives the first half of each row, gray and alpha values in turn";
+    ITK_143 = "ITK-143", "ITK", true,
+        "a 2D image written as LSM lacks the block of its format, and with it the spacing: it is read back as a TIFF file with spacing 1";
+    ITK_144 = "ITK-144", "ITK", true,
+        "16-bit voxels are written to a BioRad file with their bytes swapped: read back, by ITK too, they are other numbers";
+    ITK_145 = "ITK-145", "ITK", true,
+        "the voxel sizes in the notes of a BioRad stack are looked for inside the voxels, and dropped when the note of another variable follows them";
+    ITK_146 = "ITK-146", "ITK", true,
+        "a volume written as a PNG file, or a series as an LSM file, keeps its first slice only, and nothing says so";
+    ITK_147 = "ITK-147", "ITK", true,
+        "JPEG 2000 files laid out otherwise than ITK's own are misread or refused: one whose image does not start at the first point of its grid, or has fewer samples than points, is read as large as the grid (the other pixels are whatever the memory holds); one with tiles in several parts crashes the program; one with a precinct without code-blocks, or its packet headers in the main header, is refused; and writing a picture of one row or column crashes the program";
+    ITK_148 = "ITK-148", "ITK", true,
+        "a DICOM file that ends within its pixels, or holds fewer than its size needs, is read without a word: the missing voxels are 0 or what the memory holds";
+    ITK_149 = "ITK-149", "ITK", true,
+        "a DICOM file of signed values whose intercept makes all of them positive is refused: 'Pixel type larger than output type'";
+    ITK_150 = "ITK-150", "ITK", true,
+        "a DICOM file whose darkest value is highest (MONOCHROME1), in 12 or 32 bits, gives what was in the memory";
+    ITK_151 = "ITK-151", "ITK", true,
+        "signed values of a DICOM file that take 12 bits lose their sign: 4096 is added to the negative ones";
+    ITK_152 = "ITK-152", "ITK", true,
+        "in a DICOM image of single bits whose voxels do not fill whole bytes, the last ones are what the memory holds";
+    ITK_153 = "ITK-153", "ITK", true,
+        "a DICOM file whose 32-bit pixels use fewer bits, or whose 12-bit pixels end with a byte that makes their number even, is refused: 'Failed to get the buffer!'";
+    ITK_154 = "ITK-154", "ITK", true,
+        "the colours of a DICOM file written as run lengths in two bytes a sample are other colours: their bytes are mixed";
+    ITK_155 = "ITK-155", "ITK", true,
+        "a DICOM file whose JPEG frames stand in several fragments, as the standard allows, is refused: 'Failed to change to Implicit Transfer Syntax'";
+    ITK_156 = "ITK-156", "ITK", true,
+        "the time points of a MINC file are read as channels of one 3D image: a scalar program gets one gray value of the first three or four volumes; a file with a single time point (or component) is refused after a read past the end of an array";
+    ITK_157 = "ITK-157", "ITK", true,
+        "a MINC file in the format of HDF5 1.10 or later is refused: 'Could not open file'";
+    ITK_158 = "ITK-158", "ITK", true,
+        "any file beside one named visu_pars, a NIfTI image too, is read as the raw voxels of Bruker's 2dseq; a Bruker image of one dimension is read without its slope and offset; and an image of Bruker's crashes the writer of MetaImage files, at an empty list among its parameters";
+    ITK_159 = "ITK-159", "ITK", true,
+        "signed samples of a JPEG 2000 file are read as unsigned ones, and the bytes of colours of 16 bits are mixed; an image of any other type than unsigned 8-bit or 16-bit integers, or a picture of a few pixels whose code is longer than its samples, is written as a file without a picture";
     FS_01 = "FS-01", "FreeSurfer", true,
         "the error messages most of FreeSurfer's library prints (its C-style errors: ErrorPrintf, ErrorExit, ErrorReturn) end with a NUL byte before their newline, on standard error and in the error log, so recon-all.log and other logs that capture them read as binary files to grep and text tools";
     FS_02 = "FS-02", "FreeSurfer", true,

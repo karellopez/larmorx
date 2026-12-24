@@ -139,4 +139,4 @@ changed the result ([upstream-defects.md](upstream-defects.md); each entry in th
 - Where ANTs crashes, larmorx exits 1 with a message; where it reads outside the image (an
   axis of one voxel for the `(1, 1, …)` default value), `reproduce` exits 1 and the default,
   which needs no such value, resamples.
-- Images are NIfTI only.
+- Images: NIfTI and ITK's other formats ([which, and what each can hold](ants-image-formats.md)).

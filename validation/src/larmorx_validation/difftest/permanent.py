@@ -93,6 +93,7 @@ SUITES: dict[str, tuple[str, str]] = {
         for name in (
             "ants-image-math",
             "ants-threshold-image",
+            "ants-image-formats",
             "ants-multiply-images",
             "ants-smooth-image",
             "ants-resample-image",

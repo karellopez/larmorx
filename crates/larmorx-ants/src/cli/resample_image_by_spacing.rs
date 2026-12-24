@@ -34,7 +34,7 @@ use larmorx_core::cli::Overrides;
 use larmorx_core::defects::{self, EXIT_BAD_MODE, Notices, UpstreamDefects};
 
 use super::cstd::{atof, format_g, stoi};
-use crate::image::{AntsImage, FileStore, ImageStore, ReadError, read_with, write_with};
+use crate::image::{AntsImage, ImageStore, ReadError, read_with, write_with};
 use crate::resample_image_by_spacing::{
     ResampleBySpacingOptions, plan, resample_image_by_spacing, unsmoothable_axes,
 };
@@ -60,10 +60,10 @@ pub fn main_given(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> u8 {
-    match given.upstream_defects() {
-        Ok(mode) => run(
+    match super::settings(given) {
+        Ok((mode, mut files)) => run(
             args,
-            &mut FileStore,
+            &mut files,
             given.n_threads_or(super::itk_threads),
             mode,
             out,
@@ -348,6 +348,7 @@ fn resample(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::image::FileStore;
 
     #[test]
     fn usage_and_vectors() {
@@ -358,7 +359,7 @@ mod tests {
         assert_eq!(vector(&[1.0, 0.5, 2.25]), "[1, 0.5, 2.25]");
         // Dimension 5: ANTs does nothing and exits 0 (ANTS-31); larmorx refuses it.
         let args: Vec<String> = ["5", "a.nii", "b.nii", "1", "1"].map(String::from).to_vec();
-        let mut store = FileStore;
+        let mut store = FileStore::default();
         let reproduce = UpstreamDefects::Reproduce;
         let mut err = Vec::new();
         assert_eq!(

@@ -43,54 +43,103 @@ use super::cstd::{
     format_g, parser_convert_bool, parser_convert_i32, parser_convert_u32,
     parser_convert_vector_u32,
 };
+use super::menu::{self, MenuOption, print_menu};
 use super::parser::{self, OptionSpec, OptionValue, Parsed};
 use crate::denoise_image::{DenoiseError, DenoiseOptions, NoiseModel, denoise_image};
-use crate::image::{AntsImage, FileStore, ImageStore, Pixel, ReadError, read_with, write_with};
+use crate::image::{AntsImage, ImageStore, Pixel, ReadError, read_with, write_with};
 
-const fn opt(long: &'static str, short: Option<char>) -> OptionSpec {
-    OptionSpec { long, short }
-}
+/// `parser->SetCommandDescription`.
+const DESCRIPTION: &str = "Denoise an image using a spatially adaptive filter originally described in J. V. Manjon, P. Coupe, Luis Marti-Bonmati, D. L. Collins, and M. Robles. Adaptive Non-Local Means Denoising of MR Images With Spatially Varying Noise Levels, Journal of Magnetic Resonance Imaging, 31:192-203, June 2010.";
 
-const SPECS: &[OptionSpec] = &[
-    opt("image-dimensionality", Some('d')),
-    opt("input-image", Some('i')),
-    opt("noise-model", Some('n')),
-    opt("mask-image", Some('x')),
-    opt("shrink-factor", Some('s')),
-    opt("patch-radius", Some('p')),
-    opt("search-radius", Some('r')),
-    opt("output", Some('o')),
-    opt("version", None),
-    opt("verbose", Some('v')),
-    opt("h", Some('h')),
-    opt("help", None),
+/// The options in the order ANTs declares them (`InitializeCommandLineOptions`).
+const OPTIONS: &[MenuOption] = &[
+    MenuOption {
+        long: "image-dimensionality",
+        short: Some('d'),
+        usage: &["2/3/4"],
+        description: "This option forces the image to be treated as a specified-dimensional image.  If not specified, the program tries to infer the dimensionality from the input image.",
+        defaults: &[],
+    },
+    MenuOption {
+        long: "input-image",
+        short: Some('i'),
+        usage: &["inputImageFilename"],
+        description: "A scalar image is expected as input for noise correction.  ",
+        defaults: &[],
+    },
+    MenuOption {
+        long: "noise-model",
+        short: Some('n'),
+        usage: &["Rician/(Gaussian)"],
+        description: "Employ a Rician or Gaussian noise model.  ",
+        defaults: &[],
+    },
+    MenuOption {
+        long: "mask-image",
+        short: Some('x'),
+        usage: &["maskImageFilename"],
+        description: "If a mask image is specified, denoising is only performed in the mask region.  ",
+        defaults: &[],
+    },
+    MenuOption {
+        long: "shrink-factor",
+        short: Some('s'),
+        usage: &["(1)/2/3/..."],
+        description: "Running noise correction on large images can be time consuming. To lessen computation time, the input image can be resampled. The shrink factor, specified as a single integer, describes this resampling.  Shrink factor = 1 is the default.",
+        defaults: &[],
+    },
+    MenuOption {
+        long: "patch-radius",
+        short: Some('p'),
+        usage: &["1", "1x1x1"],
+        description: "Patch radius.  Default = 1x1x1",
+        defaults: &[],
+    },
+    MenuOption {
+        long: "search-radius",
+        short: Some('r'),
+        usage: &["2", "2x2x2"],
+        description: "Search radius.  Default = 2x2x2.",
+        defaults: &[],
+    },
+    MenuOption {
+        long: "output",
+        short: Some('o'),
+        usage: &["correctedImage", "[correctedImage,<noiseImage>]"],
+        description: "The output consists of the noise corrected version of the input image.  Optionally, one can also output the estimated noise image.",
+        defaults: &[],
+    },
+    MenuOption {
+        long: "version",
+        short: None,
+        usage: &[],
+        description: "Get Version Information.",
+        defaults: &[],
+    },
+    MenuOption {
+        long: "verbose",
+        short: Some('v'),
+        usage: &["(0)/1"],
+        description: "Verbose output.",
+        defaults: &[],
+    },
+    MenuOption {
+        long: "",
+        short: Some('h'),
+        usage: &[],
+        description: "Print the help menu (short version).",
+        defaults: &[],
+    },
+    MenuOption {
+        long: "help",
+        short: None,
+        usage: &[],
+        description: "Print the help menu.",
+        defaults: &[],
+    },
 ];
 
-const USAGE: &str = "\
-COMMAND:
-     DenoiseImage (larmorx port of ANTs v2.6.5)
-          Denoise an image using a spatially adaptive filter originally described in J. V.
-          Manjon, P. Coupe, Luis Marti-Bonmati, D. L. Collins, and M. Robles. Adaptive
-          Non-Local Means Denoising of MR Images With Spatially Varying Noise Levels, Journal
-          of Magnetic Resonance Imaging, 31:192-203, June 2010.
-
-OPTIONS:
-     -d, --image-dimensionality 2/3/4
-     -i, --input-image inputImageFilename
-     -n, --noise-model Rician/(Gaussian)
-     -x, --mask-image maskImageFilename
-     -s, --shrink-factor (1)/2/3/...
-     -p, --patch-radius 1
-                        1x1x1
-     -r, --search-radius 2
-                         2x2x2
-     -o, --output correctedImage
-                  [correctedImage,<noiseImage>]
-     --version
-     -v, --verbose (0)/1
-     -h
-     --help
-";
+const SPECS: &[OptionSpec] = &menu::specs::<{ OPTIONS.len() }>(OPTIONS);
 
 /// Runs `DenoiseImage` on files, in the D13 mode of `LARMORX_UPSTREAM_DEFECTS`; returns the
 /// exit code.
@@ -107,10 +156,10 @@ pub fn main_given(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> u8 {
-    match given.upstream_defects() {
-        Ok(mode) => run(
+    match super::settings(given) {
+        Ok((mode, mut files)) => run(
             args,
-            &mut FileStore,
+            &mut files,
             given.n_threads_or(super::itk_threads),
             mode,
             out,
@@ -133,15 +182,12 @@ pub fn run(
     err: &mut dyn Write,
 ) -> u8 {
     if args.is_empty() {
-        let _ = err.write_all(USAGE.as_bytes());
+        print_menu(err, "DenoiseImage", DESCRIPTION, OPTIONS, None, 5, false);
         return 1;
     }
-    let parsed = match parser::parse(args, SPECS) {
+    let parsed = match parser::parse_ants(args, SPECS) {
         Ok(p) => p,
-        Err(message) => {
-            let _ = writeln!(err, "ERROR: {message}");
-            return 1;
-        }
+        Err(failure) => return parser::rejected(&failure, out, err),
     };
     let mut notices = Notices::new(mode);
     let code = match execute(&parsed, store, n_threads, &mut notices, out, err) {
@@ -236,13 +282,13 @@ fn execute(
     if let Some(h) = p.last("help")
         && parser_convert_bool(&h.name).ok_or_else(|| throws("help", &h.name))?
     {
-        let _ = out.write_all(USAGE.as_bytes());
+        print_menu(out, "DenoiseImage", DESCRIPTION, OPTIONS, Some(p), 5, false);
         return Ok(0);
     }
-    if let Some(h) = p.last("h")
+    if let Some(h) = p.last("")
         && parser_convert_bool(&h.name).ok_or_else(|| throws("h", &h.name))?
     {
-        let _ = out.write_all(USAGE.as_bytes());
+        print_menu(out, "DenoiseImage", DESCRIPTION, OPTIONS, Some(p), 5, true);
         return Ok(0);
     }
     if let Some(v) = p.last("version") {
@@ -465,6 +511,7 @@ fn execute(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::image::FileStore;
 
     fn run_capture(args: &[&str]) -> (u8, String, String) {
         let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
@@ -494,9 +541,12 @@ mod tests {
         let (code, _, err) = run_capture(&["-d", "3d", "-i", "x.nii"]);
         assert_eq!(code, 1);
         assert!(err.contains("Unable to convert"));
-        let (code, _, err) = run_capture(&["-d", "3", "--nope", "1"]);
-        assert_eq!(code, 1);
-        assert!(err.contains("Invalid flag"));
+        let (code, out, err) = run_capture(&["-d", "3", "--nope", "1"]);
+        assert_eq!(
+            (code, out.as_str()),
+            (1, "ERROR:  Invalid flag provided nope\n")
+        );
+        assert!(err.starts_with("ERROR:  Invalid command line flags found!"));
     }
 
     /// ANTS-99 (differential random testing, 2026-10-25, `ants-denoise:20261025:188`): without
@@ -523,7 +573,14 @@ mod tests {
                 .map(|s| s.to_string())
                 .collect();
             let (mut out, mut err) = (Vec::new(), Vec::new());
-            let code = run(&args, &mut FileStore, 1, mode, &mut out, &mut err);
+            let code = run(
+                &args,
+                &mut FileStore::default(),
+                1,
+                mode,
+                &mut out,
+                &mut err,
+            );
             let err = String::from_utf8(err).unwrap();
             assert_eq!(code, 0, "{err}");
             assert!(err.contains("ANTS-99"), "{err}");

@@ -1,25 +1,26 @@
 # Parity: MultiplyImages
 
-**All cases agree.** 27 cases on the `standard` tier: 23 pass, 4 rejected by both, 0 expected divergences, 0 failures.
+**All cases agree.** 30 cases on the `standard` tier: 26 pass, 4 rejected by both, 0 expected divergences, 0 failures.
 
 - **Validated:** `larmorx ants MultiplyImages` / `lx.ants.multiply_images` (crate larmorx-ants)
 - **Reference:** MultiplyImages from ANTs v2.6.5 (fdce4d2f84) on ITK v5.4.5 (f51594ad88), x86_64-conda-linux-gnu-g++ (conda-forge gcc 14.3.0-20) 14.3.0, the binary built by `scripts/build_ants_oracle.sh`
-- **Test data:** larmorx-testdata `52e371aab0ac`, tier `standard`
+- **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
 - **Generated:** 2026-12-24 on Linux x86_64, with `python -m larmorx_validation parity ants-multiply-images --tier standard`
-- **Original programs:** 27 runs: 14 from the oracle cache, 13 run; cache `<workspace>/oracles/cache`, mode `use`
+- **Original programs:** 30 runs: 24 from the oracle cache, 6 run; cache `<workspace>/oracles/cache`, mode `use`
 
-**Bit-identical: 23 of 23 passing cases** produce exactly the values ANTs writes; 23 of 23 also write exactly its header bytes.
+**Bit-identical: 26 of 26 passing cases** produce exactly the values ANTs writes; 26 of 26 also write exactly its header bytes.
 - **D13 fix pass** (larmorx's default, `upstream_defects="fix"`; the comparison above runs `reproduce`): the corrections met
   - ANTS-214: 2 case(s) named it, 2 with changed values (largest difference 1.98e+03): `components/tensors-scalar`, `components/vectors-4d`
   - ANTS-27: 2 case(s) named it, 0 with changed values (largest difference 0), 2 with other changes (exit N -> N; outputs not written): `product/scalar-text`, `product/missing-file`
+  - ITK-02: 1 case(s) named it, 0 with changed values (largest difference 0), 1 with other changes (header pixdim, quatern_c, srow_x): `product/dim1-of-slice`
   - ITK-124: 2 case(s) named it, 0 with changed values (largest difference 0), 2 with other changes (exit N -> N; outputs not written): `components/channels`, `components/scalar-vectors`
 
 | Category | Cases | Pass | Both error | Expected divergence | Bit-identical | Most values differing |
 |---|---|---|---|---|---|---|
-| components | 10 | 10 | 0 | 0 | 10 | 0 |
+| components | 11 | 11 | 0 | 0 | 11 | 0 |
 | difftest | 2 | 1 | 1 | 0 | 1 | 0 |
 | errors | 3 | 0 | 3 | 0 | 0 | – |
-| product | 12 | 12 | 0 | 0 | 12 | 0 |
+| product | 14 | 14 | 0 | 0 | 14 | 0 |
 
 ## Thresholds
 
@@ -36,10 +37,10 @@
 
 | Category | Cases | Pass | Both reject | Expected divergence | Fail |
 |---|---|---|---|---|---|
-| components | 10 | 10 | 0 | 0 | 0 |
+| components | 11 | 11 | 0 | 0 | 0 |
 | difftest | 2 | 1 | 1 | 0 | 0 |
 | errors | 3 | 0 | 3 | 0 | 0 |
-| product | 12 | 12 | 0 | 0 | 0 |
+| product | 14 | 14 | 0 | 0 | 0 |
 
 ## Rejected by both
 
@@ -54,8 +55,8 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (4603bd381f18) |
-| larmorx-testdata | 52e371aab0ac |
+| larmorx | 0.1.0rc1 (293e76772508) |
+| larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
 | CPU | AMD Ryzen 9 7945HX with Radeon Graphics, 32 logical CPUs |
@@ -94,6 +95,9 @@ Both programs get the same arguments and files; ANTs runs as its own binary and 
 | `components/scalar-vectors` | pass | 9/9 | a scalar image x vectors, read as gray values (ITK-124) |
 | `errors/no-output-name` | both-error | 1/1 | no output name: ANTs prints 'missing output filename' and aborts |
 | `errors/missing-first` | both-error | 1/1 | a first image that does not exist |
+| `product/dim1` | pass | 9/9 | a 1D image |
+| `product/dim1-of-slice` | pass | 9/9 | a 2D image read in 1D: its first line |
+| `components/vectors-1d` | pass | 9/9 | 1D vectors x a 1D image |
 | `errors/dimension-5` | both-error | 1/1 | dimension 5 |
 | `difftest/sform-qform-equal-voxel-sizes` | pass | 9/9 | the sform or qform choice of ITK's NIfTI reader on a sform with equal voxel sizes: vnl's float SVD (larmorx had double) |
 | `difftest/singular-direction` | both-error | 1/1 | a 2D image whose direction (from a sform rotated 90 degrees about y) is singular: ITK refuses it (ANTs crashes on the n… |

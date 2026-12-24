@@ -30,16 +30,14 @@ use larmorx_io::nifti::itk::ItkMeta;
 use larmorx_registration::ItkException;
 
 use super::cstd::format_g;
-use super::menu::{MenuOption, print_menu};
+use super::menu::{self, MenuOption, print_menu};
 use super::parser::{self, OptionValue, ParseFailure, Parsed};
 use super::registration::Conv;
 use crate::atropos::{
     Atropos, AtroposError, AtroposOptions, CLOCK_STAND_IN_SEED, FIXED_SEED, Formulation,
     Initialization, Likelihood, LikelihoodModel, OutlierHandling,
 };
-use crate::image::{
-    AntsImage, FileStore, ImageStore, OutputImage, ReadError, read_with, write_with,
-};
+use crate::image::{AntsImage, ImageStore, OutputImage, ReadError, Writing, read_with, write_with};
 
 /// What ends a run early: the exit status (the messages are already printed).
 type Exit = u8;
@@ -127,10 +125,10 @@ pub fn main_given(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> u8 {
-    match given.upstream_defects() {
-        Ok(mode) => run(
+    match super::settings(given) {
+        Ok((mode, mut files)) => run(
             args,
-            &mut FileStore,
+            &mut files,
             given.n_threads_or(super::itk_threads),
             mode,
             out,
@@ -168,20 +166,7 @@ pub fn run(
     code
 }
 
-const SPECS: &[parser::OptionSpec] = &specs();
-
-const fn specs() -> [parser::OptionSpec; OPTIONS.len()] {
-    let mut out = [parser::OptionSpec {
-        long: "",
-        short: None,
-    }; OPTIONS.len()];
-    let mut i = 0;
-    while i < OPTIONS.len() {
-        out[i] = OPTIONS[i].spec();
-        i += 1;
-    }
-    out
-}
+const SPECS: &[parser::OptionSpec] = &menu::specs::<{ OPTIONS.len() }>(OPTIONS);
 
 /// `Atropos(args)` (`Atropos.cxx:1592-1731`).
 fn atropos(
@@ -1431,15 +1416,17 @@ fn segmentation(
                        name: &str,
                        image: OutputImage|
      -> Result<(), Exit> {
-        ctx.store.save(name, &image, ctx.n_threads).map_err(|m| {
-            let e = ItkException::new(
-                "Modules/IO/ImageBase/include/itkImageFileWriter.hxx",
-                0,
-                "ImageFileWriter",
-                m,
-            );
-            uncaught(log, &e)
-        })
+        ctx.store
+            .save(name, &image, Writing::plain(ctx.n_threads), ctx.notices)
+            .map_err(|m| {
+                let e = ItkException::new(
+                    "Modules/IO/ImageBase/include/itkImageFileWriter.hxx",
+                    0,
+                    "ImageFileWriter",
+                    m,
+                );
+                uncaught(log, &e)
+            })
     };
     if let Some(name) = &icm_code_name
         && o.asynchronous
@@ -1924,6 +1911,7 @@ pub const OPTIONS: &[MenuOption] = &[
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::image::FileStore;
 
     #[test]
     fn series_formats_like_snprintf() {
@@ -2021,7 +2009,7 @@ mod tests {
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let code = run(
             &args,
-            &mut FileStore,
+            &mut FileStore::default(),
             threads,
             UpstreamDefects::Reproduce,
             &mut out,
@@ -2168,7 +2156,7 @@ mod tests {
         assert!(out.contains("Iteration 0 (of 2)"));
         assert!(out.contains("Writing output:"));
         let mut notices = Notices::new(UpstreamDefects::Reproduce);
-        let labels = FileStore
+        let labels = FileStore::default()
             .load(seg.to_str().unwrap(), 1, &mut notices)
             .unwrap();
         assert_eq!(labels.geometry.size, SHAPE.to_vec());

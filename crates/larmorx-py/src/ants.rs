@@ -82,7 +82,13 @@ fn grid_ras_affine<'py>(
 // ------------------------------------------------------------------------------------------------
 // Images as ITK reads them
 
-/// Reads a NIfTI image as ITK 5.4.5 (and so ANTs) does. Returns `(data, info)`: the voxel
+/// Whether ITK reads `path` as another format than NIfTI.
+fn other_format(path: &std::path::Path) -> bool {
+    use larmorx_io::itk_image::{Format, reader_of};
+    reader_of(path).is_some_and(|f| f != Format::Nifti)
+}
+
+/// Reads an image as ITK 5.4.5 (and so ANTs) does, in any of its formats. Returns `(data, info)`: the voxel
 /// values (float32 or float64, Fortran order, shaped by ITK's size) and a dict with ITK's
 /// `ndim`, `size`, `spacing`, `origin`, `direction`, `intent_code`, the 3D `grid` and its
 /// RAS+ `ras_affine`.
@@ -94,8 +100,15 @@ fn itk_read_image<'py>(
     n_threads: usize,
 ) -> PyResult<Bound<'py, PyTuple>> {
     let image = py
-        .detach(|| nifti::itk::read_itk_image(&path, n_threads))
-        .map_err(value_err)?;
+        .detach(|| {
+            if other_format(&path) {
+                larmorx_ants::image::read_file(&path.to_string_lossy(), n_threads)
+                    .map_err(|e| e.to_string())
+            } else {
+                nifti::itk::read_itk_image(&path, n_threads).map_err(|e| e.to_string())
+            }
+        })
+        .map_err(PyValueError::new_err)?;
     let g = &image.geometry;
     let mut shape = g.size.clone();
     let n: usize = shape.iter().product();
@@ -131,12 +144,18 @@ fn itk_read_image<'py>(
     PyTuple::new(py, [data, info.into_any()])
 }
 
-/// The 3D grid ITK reads from a NIfTI file's header (as a reference image).
+/// The 3D grid ITK reads from a file's header (as a reference image).
 #[pyfunction]
 fn itk_grid<'py>(py: Python<'py>, path: PathBuf) -> PyResult<Bound<'py, PyDict>> {
-    let header = nifti::read_header(&path).map_err(value_err)?;
-    let geometry = nifti::itk::itk_geometry(&header)
-        .map_err(|e| PyValueError::new_err(format!("{}: {e}", path.display())))?;
+    let geometry = if other_format(&path) {
+        larmorx_ants::image::read_file(&path.to_string_lossy(), 1)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?
+            .geometry
+    } else {
+        let header = nifti::read_header(&path).map_err(value_err)?;
+        nifti::itk::itk_geometry(&header)
+            .map_err(|e| PyValueError::new_err(format!("{}: {e}", path.display())))?
+    };
     let grid = geometry
         .grid3()
         .ok_or_else(|| PyValueError::new_err("singular image grid"))?;

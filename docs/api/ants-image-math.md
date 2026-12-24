@@ -336,6 +336,22 @@ What ANTs really does in each, with the source's lines:
 | an operation that reports an error and returns | exit 0 | exit 1 (ANTS-04) |
 | `ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS` (or `NSLOTS`, as ITK reads them) | threads | threads (results do not depend on it) |
 
+## Checked on known values
+
+`SliceTimingCorrection` and `PASLQuantifyCBF` never give a result in ANTs 2.6.5, and `PASL` and `pCASL`
+compute something else than the models ANTs' help states. For larmorx's default **no comparison with ANTs
+is possible: it is checked on known values**, series made so that the right answer is known
+([record](../validation/ants-image-math.md), "a result known independently").
+
+| Operation | The series | How near the default comes | ANTs |
+|---|---|---|---|
+| `SliceTimingCorrection` | slow waves between 90 and 110, each slice sampled at its own time (0.3 s apart, a TR of 2.4 s) | at most 0.87 off (linear), 0.017 (`bspline`), 0.047 (`bspline 5`), 0.37 (`sinc`); uncorrected 6.2 | writes nothing |
+| `PASL` | a flow of 20 to 80 ml/100 g/min put into 100 pairs of volumes by the published equation (QUIPSS II), with noise and a drift | an error of 1.69, of which the noise alone makes 1.76; 0.03 off on average | 13 times the flow |
+| `pCASL` | the same by Wang et al.'s equation | 0.95, the noise alone 0.97; 0.04 off on average | −0.33 times the flow |
+| `PASLQuantifyCBF` | the same as 100 difference images | 3.10, the noise alone 3.30; 0.03 off on average | aborts |
+
+`PASL` and `pCASL` give the flow in 1/ms, as ANTs does; times 6,000,000 it is in ml/100 g/min.
+
 ## Behaviour worth knowing
 
 All from ANTs (the defects among them are listed under "Upstream defects" below); details
@@ -466,4 +482,4 @@ the entry wherever it changed the result, in both modes
 - Radii above 65535 voxels are refused.
 - `ClusterThresholdVariate` is not ported: ANTs decides with a value read outside the image
   (its result is undefined).
-- Images are NIfTI only (ANTs reads every format ITK knows).
+- Images: NIfTI and ITK's other formats ([which, and what each can hold](ants-image-formats.md)).

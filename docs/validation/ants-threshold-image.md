@@ -1,20 +1,22 @@
 # Parity: ThresholdImage
 
-**All cases agree.** 41 cases on the `standard` tier: 35 pass, 5 rejected by both, 1 expected divergences, 0 failures.
+**All cases agree.** 53 cases on the `standard` tier: 47 pass, 6 rejected by both, 0 expected divergences, 0 failures.
 
 - **Validated:** `larmorx ants ThresholdImage` / `lx.ants.threshold_image`, `lx.ants.otsu_threshold` (crates larmorx-ants, larmorx-image)
 - **Reference:** ThresholdImage from ANTs v2.6.5 (fdce4d2f84) on ITK v5.4.5 (f51594ad88), x86_64-conda-linux-gnu-g++ (conda-forge gcc 14.3.0-20) 14.3.0, the binary built by `scripts/build_ants_oracle.sh`
-- **Test data:** larmorx-testdata `00b862132e9c`, tier `standard`
-- **Generated:** 2026-10-12 on Linux x86_64, with `python -m larmorx_validation parity ants-threshold-image --tier standard`
+- **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
+- **Generated:** 2026-12-24 on Linux x86_64, with `python -m larmorx_validation parity ants-threshold-image --tier standard`
+- **Original programs:** 53 runs: 34 from the oracle cache, 19 run; cache `<workspace>/oracles/cache`, mode `use`
 
-**Bit-identical: 35 of 35 passing cases** produce exactly the values ANTs writes; 35 of 35 also write exactly its header bytes.
+**Bit-identical: 47 of 47 passing cases** produce exactly the values ANTs writes; 47 of 47 also write exactly its header bytes.
 - **D13 fix pass** (larmorx's default, `upstream_defects="fix"`; the comparison above runs `reproduce`): the corrections met
   - ANTS-24: 2 case(s) named it, 0 with changed values (largest difference 0), 2 with other changes (exit N -> N; outputs not written): `range/not-a-number`, `range/lowercase-otsu`
+  - ITK-50: 2 case(s) named it, 2 with changed values (largest difference 1): `kmeans/kmeans-4d`, `kmeans/kmeans-integer-mask`
 
 | Category | Cases | Pass | Both error | Expected divergence | Bit-identical | Most values differing |
 |---|---|---|---|---|---|---|
-| divergence | 1 | 0 | 0 | 1 | 0 | – |
 | errors | 5 | 0 | 5 | 0 | 0 | – |
+| kmeans | 13 | 12 | 1 | 0 | 12 | 0 |
 | otsu | 18 | 18 | 0 | 0 | 18 | 0 |
 | range | 17 | 17 | 0 | 0 | 17 | 0 |
 
@@ -33,23 +35,18 @@
 
 | Category | Cases | Pass | Both reject | Expected divergence | Fail |
 |---|---|---|---|---|---|
-| divergence | 1 | 0 | 0 | 1 | 0 |
 | errors | 5 | 0 | 5 | 0 | 0 |
+| kmeans | 13 | 12 | 1 | 0 | 0 |
 | otsu | 18 | 18 | 0 | 0 | 0 |
 | range | 17 | 17 | 0 | 0 | 0 |
-
-## Expected divergences
-
-| Case | Reason |
-|---|---|
-| `divergence/kmeans` | ThresholdImage Kmeans is not ported yet (fMRIPrep does not use it). |
 
 ## Rejected by both
 
 | Case | What it tests | Errors |
 |---|---|---|
-| `errors/lower-above-upper` | lower > upper: ITK throws (ANTs aborts) | ANTs killed by signal 6: ITK ERROR: BinaryThresholdImageFilter(0x5a839099a420): Lower threshold cannot be greater than upper threshold.; larmorx exit 1: larmor… |
-| `errors/missing-input` | an input that does not exist | ANTs killed by signal 6: ITK ERROR: BinaryThresholdImageFilter(0x5f031da13c00): Input Primary is required but not set.; larmorx exit 1: larmorx: ThresholdImage… |
+| `kmeans/kmeans-empty-mask` | a mask without 1 | ANTs killed by signal 6: Tolerance: 1.0000000e-06; larmorx exit 1: larmorx: ThresholdImage: the mask size [20, 18, 12] differs from the image size [32, 40, 28]… |
+| `errors/lower-above-upper` | lower > upper: ITK throws (ANTs aborts) | ANTs killed by signal 6: ITK ERROR: BinaryThresholdImageFilter(0x5c7165d26420): Lower threshold cannot be greater than upper threshold.; larmorx exit 1: larmor… |
+| `errors/missing-input` | an input that does not exist | ANTs killed by signal 6: ITK ERROR: BinaryThresholdImageFilter(0x5a9f3da7cc00): Input Primary is required but not set.; larmorx exit 1: larmorx: ThresholdImage… |
 | `errors/otsu-count-text` | Otsu 'two': std::stoi throws | ANTs killed by signal 6: what(): stoi; larmorx exit 1: larmorx: ThresholdImage: 'two' is not a number (std::stoi throws) (ANTs crashes here) |
 | `errors/dimension-5` | dimension 5: 'Unsupported dimension' | ANTs exit 1: Unsupported dimension; larmorx exit 1: Unsupported dimension |
 | `errors/too-few-arguments` | one argument: the usage, exit 1 | ANTs exit 1: Inclusive thresholds; larmorx exit 1: Inclusive thresholds |
@@ -58,11 +55,11 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.0.1 (50509e30b3e8) |
-| larmorx-testdata | 00b862132e9c |
-| Python | 3.12.10 |
-| Platform | Linux x86_64 (Linux-6.8.0-124-generic-x86_64-with-glibc2.35) |
-| CPU | Intel(R) Core(TM) i7-8750H CPU @ 2.20GHz, 12 logical CPUs |
+| larmorx | 0.1.0rc1 (8227ce0a5521) |
+| larmorx-testdata | c9e326c56e38 |
+| Python | 3.12.16 |
+| Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
+| CPU | AMD Ryzen 9 7945HX with Radeon Graphics, 32 logical CPUs |
 | numpy | 2.3.5 |
 | nibabel | 5.4.2 |
 
@@ -74,6 +71,19 @@ Both programs get the same arguments and files; ANTs runs as its own binary and 
 
 | Case | Status | Checks passed | What it tests |
 |---|---|---|---|
+| `kmeans/kmeans-1` | pass | 10/10 | two classes of the phantom |
+| `kmeans/kmeans-3` | pass | 10/10 | four classes of the phantom |
+| `kmeans/kmeans-mask` | pass | 10/10 | three classes within a mask |
+| `kmeans/kmeans-tissues` | pass | 10/10 | integers: many equal voxels |
+| `kmeans/kmeans-0` | pass | 10/10 | no threshold: one class |
+| `kmeans/kmeans-2d` | pass | 10/10 | a 2D image |
+| `kmeans/kmeans-4d` | pass | 10/10 | a series |
+| `kmeans/kmeans-constant` | pass | 10/10 | one value |
+| `kmeans/kmeans-tiny` | pass | 10/10 | 64 voxels |
+| `kmeans/kmeans-outliers` | pass | 10/10 | NaN and infinite voxels |
+| `kmeans/kmeans-no-mask-file` | pass | 10/10 | a mask that does not exist: all voxels |
+| `kmeans/kmeans-empty-mask` | both-error | 1/1 | a mask without 1 |
+| `kmeans/kmeans-integer-mask` | pass | 10/10 | a small mask |
 | `range/probseg-0.5-1` | pass | 9/9 | 0.5 1 on a probability map with exact 0.5 and 1 |
 | `range/head-50-120` | pass | 9/9 | 50 120 on the phantom |
 | `range/inside-outside` | pass | 9/9 | inside 7, outside -2 |
@@ -114,4 +124,3 @@ Both programs get the same arguments and files; ANTs runs as its own binary and 
 | `errors/otsu-count-text` | both-error | 1/1 | Otsu 'two': std::stoi throws |
 | `errors/dimension-5` | both-error | 1/1 | dimension 5: 'Unsupported dimension' |
 | `errors/too-few-arguments` | both-error | 1/1 | one argument: the usage, exit 1 |
-| `divergence/kmeans` | expected-divergence | 2/2 | Kmeans: ITK's k-d tree k-means (not supported by larmorx yet) |

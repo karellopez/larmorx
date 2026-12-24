@@ -49,7 +49,7 @@ use larmorx_core::defects::{self, EXIT_BAD_MODE, Notices, UpstreamDefects};
 use larmorx_interp::{Interpolation, Window};
 
 use super::cstd::{atof, convert_vector_f64, stoi};
-use crate::image::{AntsImage, FileStore, ImageStore, OutputImage, Pixel, ReadError, read_with};
+use crate::image::{AntsImage, ImageStore, OutputImage, Pixel, ReadError, read_with};
 use crate::resample_image::{ResampleTarget, resample_image};
 
 const USAGE: &str = "Usage: ResampleImage imageDimension inputImage outputImage MxNxO [size=1,spacing=0] [interpolate type [its parameters]] [pixeltype]
@@ -87,10 +87,10 @@ pub fn main_given(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> u8 {
-    match given.upstream_defects() {
-        Ok(mode) => run(
+    match super::settings(given) {
+        Ok((mode, mut files)) => run(
             args,
-            &mut FileStore,
+            &mut files,
             given.n_threads_or(super::itk_threads),
             mode,
             out,
@@ -440,11 +440,19 @@ fn unsupported(what: &str, dim: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::image::FileStore;
 
     fn run_capture(args: &[&str], mode: UpstreamDefects) -> (u8, String, String) {
         let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
         let (mut out, mut err) = (Vec::new(), Vec::new());
-        let code = run(&args, &mut FileStore, 1, mode, &mut out, &mut err);
+        let code = run(
+            &args,
+            &mut FileStore::default(),
+            1,
+            mode,
+            &mut out,
+            &mut err,
+        );
         (
             code,
             String::from_utf8(out).unwrap(),

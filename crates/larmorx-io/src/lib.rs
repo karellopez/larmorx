@@ -8,6 +8,8 @@
 //! - [`itk_hdf5`]: ITK's HDF5 transform files, read and written as ITK v5.4.5 reads and writes
 //!   them (through `larmorx-hdf5`).
 //!
+//! - [`itk_image`]: image files of every other format ITK 5.4.5 knows in ANTs' build, read and
+//!   written as its image IOs do.
 //! - [`znz`]: znzlib's files, plain or gzip (nifticlib 2.0.0 over zlib 1.2.11's file layer).
 //! - [`xfm`]: MNI transform files (`.xfm`), read and written as MINC 1.5.1's volume_io does.
 //! - [`minc`]: MINC 1 volumes read as MINC 1.5.1's volume_io reads them, over netCDF 3.6.0-p1's
@@ -26,10 +28,12 @@ pub mod dicom;
 pub mod gifti;
 pub mod gzip;
 pub mod itk_hdf5;
+pub mod itk_image;
 pub mod itk_output;
 pub mod itk_transform;
 mod itk_transform_names;
 pub mod jpeg;
+pub mod jpeg2000;
 pub mod minc;
 pub mod nifti;
 pub mod nrrd;

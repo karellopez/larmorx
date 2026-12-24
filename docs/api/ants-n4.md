@@ -183,7 +183,7 @@ wherever it changed the result ([upstream-defects.md](upstream-defects.md); each
 - Where ANTs aborts or crashes (an unreadable input, a value that is not a number, a mask on
   another grid), larmorx exits 1 with a message.
 - `-v` prints ANTs' progress lines but not ITK's dump of the filter object.
-- Images are NIfTI only.
+- Images: NIfTI and ITK's other formats ([which, and what each can hold](ants-image-formats.md)).
 
 ## Rust
 

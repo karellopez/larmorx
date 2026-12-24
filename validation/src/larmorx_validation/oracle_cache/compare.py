@@ -10,7 +10,8 @@ from run to run without being part of the result:
   (``Elapsed time: ...``, ``Elapsed = ... sec``), plus a run's own ``volatile`` patterns;
 - in the outputs, the compression of ``.gz`` files (their decompressed bytes are compared) and
   the bookkeeping of HDF5 files (their datasets and attributes are compared, not the bytes:
-  HDF5 stamps objects with times).
+  HDF5 stamps objects with times), and of these MINC 2's attribute ``ident``, which names the
+  user, the machine and the time of the run.
 
 Everything else must be the same bytes: the exit status, the messages, the set of files written
 and every file's contents.
@@ -76,15 +77,21 @@ def _value(v) -> object:
     return (str(a.dtype), a.shape, a.tobytes())
 
 
+#: What an HDF5 file starts with, whatever it is called (ITK writes eight endings).
+HDF5_SIGNATURE = b"\x89HDF\r\n\x1a\n"
+
+
 def _h5_content(path: Path) -> list:
     import h5py
 
     items: list = []
 
     def attrs(obj) -> list:
-        return [(k, _value(obj.attrs[k])) for k in sorted(obj.attrs)]
+        return [(k, _value(obj.attrs[k])) for k in sorted(obj.attrs) if k not in left_out]
 
     with h5py.File(path, "r") as f:
+        # MINC 2's stamp of each file: the user, the machine, the time and a counter.
+        left_out = {"ident"} if "minc-2.0" in f else set()
         items.append(("/", attrs(f)))
 
         def visit(name, obj):
@@ -143,7 +150,7 @@ def same_file(
             return True, "the same header and data (the extensions are not compared)"
     if name.endswith(".gz"):
         return False, f"{_bytes_detail(a, b)} (decompressed)"
-    if name.endswith((".h5", ".hdf5")):
+    if a.startswith(HDF5_SIGNATURE):
         try:
             same = _h5_content(stored) == _h5_content(fresh)
         except Exception as e:  # pragma: no cover - h5py missing or a broken file

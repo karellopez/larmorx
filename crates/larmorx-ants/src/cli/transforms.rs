@@ -516,30 +516,16 @@ pub(super) fn load_transform<R: Compute, const D: usize>(
 }
 
 /// A displacement field read as `ImageFileReader<Image<Vector<R, D>, D>>` reads it: `None` for
-/// a file that is not a NIfTI image (ANTs then tries the transform readers); an error for an
+/// a file no image reader takes (ANTs then tries the transform readers); an error for an
 /// image that is not a `D`-dimensional field of `D` components (ITK converts its pixels as
 /// gray, RGB or complex values and ANTs goes on with them; larmorx refuses).
 pub(super) fn read_field_image<R: Compute, const D: usize>(
     ctx: &mut Context<'_, '_>,
     name: &str,
 ) -> Result<Option<larmorx_registration::field::Field<R, D>>, String> {
-    let lower = name.to_ascii_lowercase();
-    if !(lower.ends_with(".nii")
-        || lower.ends_with(".nii.gz")
-        || lower.ends_with(".hdr")
-        || lower.ends_with(".img")
-        || lower.ends_with(".img.gz"))
-    {
+    use crate::image::{FileStore, ImageStore};
+    let Ok(image) = FileStore::default().load(name, ctx.n_threads, ctx.notices) else {
         return Ok(None);
-    }
-    let image = match larmorx_io::nifti::itk::read_itk_image_notices(
-        name,
-        None,
-        ctx.n_threads,
-        ctx.notices,
-    ) {
-        Ok(i) => i,
-        Err(_) => return Ok(None),
     };
     let g = &image.geometry;
     let n: usize = g.size.iter().product();
@@ -572,7 +558,7 @@ pub(super) fn read_field_image<R: Compute, const D: usize>(
             larmorx_io::nifti::itk::ItkVoxels::F64(v) => v[i],
         }
     };
-    // NIfTI stores the components as the slowest axis; ITK interleaves them per voxel.
+    // The components are held as the slowest axis; ITK interleaves them per voxel.
     let voxel = |v: usize| -> Vec<f64> { (0..components).map(|c| raw(c * n + v)).collect() };
     let data: Vec<[R; D]> = if !mismatch {
         (0..n)

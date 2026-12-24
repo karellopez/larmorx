@@ -29,7 +29,7 @@ mod threshold;
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use larmorx_ants::image::{FileStore, ImageStore, OutputImage, ReadError};
+use larmorx_ants::image::{FileStore, ImageStore, OutputImage, ReadError, Writing};
 use larmorx_core::Grid3;
 use larmorx_core::defects::Notices;
 use larmorx_io::nifti::itk::{
@@ -107,17 +107,23 @@ impl ImageStore for MemoryStore {
     ) -> Result<ItkImage, ReadError> {
         match (self.inputs.get(name), self.aliases.get(name)) {
             (Some(image), _) => Ok(image.clone()),
-            (None, Some(path)) => FileStore.load(path, n_threads, notices),
-            (None, None) => FileStore.load(name, n_threads, notices),
+            (None, Some(path)) => FileStore::default().load(path, n_threads, notices),
+            (None, None) => FileStore::default().load(name, n_threads, notices),
         }
     }
 
-    fn save(&mut self, name: &str, image: &OutputImage, n_threads: usize) -> Result<(), String> {
+    fn save(
+        &mut self,
+        name: &str,
+        image: &OutputImage,
+        how: Writing,
+        notices: &mut Notices,
+    ) -> Result<(), String> {
         if self.captures(name) {
             self.outputs.insert(name.to_owned(), image.clone());
             Ok(())
         } else {
-            FileStore.save(name, image, n_threads)
+            FileStore::default().save(name, image, how, notices)
         }
     }
 
@@ -127,7 +133,8 @@ impl ImageStore for MemoryStore {
         image: &OutputImage,
         components: usize,
         kind: ItkComponents,
-        n_threads: usize,
+        how: Writing,
+        notices: &mut Notices,
     ) -> Result<(), String> {
         if self.captures(name) {
             self.outputs.insert(name.to_owned(), image.clone());
@@ -136,13 +143,13 @@ impl ImageStore for MemoryStore {
             }
             Ok(())
         } else {
-            FileStore.save_components(name, image, components, kind, n_threads)
+            FileStore::default().save_components(name, image, components, kind, how, notices)
         }
     }
 
     fn load_text(&mut self, name: &str) -> Result<String, String> {
         let file = self.aliases.get(name).map_or(name, String::as_str);
-        FileStore.load_text(file)
+        FileStore::default().load_text(file)
     }
 
     fn save_text(&mut self, name: &str, text: &str) -> Result<(), String> {
@@ -150,7 +157,7 @@ impl ImageStore for MemoryStore {
             self.texts.insert(name.to_owned(), text.to_owned());
             Ok(())
         } else {
-            FileStore.save_text(name, text)
+            FileStore::default().save_text(name, text)
         }
     }
 }
@@ -236,9 +243,10 @@ fn itk_image_from_py(
         geometry: geometry.stored_in_new_image(),
         voxels,
         intent_code: intent,
+        series: None,
         meta: ItkMeta {
             descrip: descrip.unwrap_or_default(),
-            aux_file: Vec::new(),
+            ..Default::default()
         },
     })
 }
@@ -307,7 +315,7 @@ fn components_to_py<'py>(
     kind: ItkComponents,
 ) -> PyResult<Bound<'py, PyTuple>> {
     let order: Vec<usize> = match kind {
-        ItkComponents::Vector => (0..components).collect(),
+        ItkComponents::Vector | ItkComponents::Channels => (0..components).collect(),
         ItkComponents::SymmetricMatrix => upper_to_lower_order(components)
             .ok_or_else(|| PyValueError::new_err("not a symmetric matrix"))?,
     };
@@ -424,7 +432,7 @@ fn ants_program<'py>(
             continue;
         };
         let intent = match store.components.get(&name) {
-            Some((_, ItkComponents::Vector)) => 1007,
+            Some((_, ItkComponents::Vector | ItkComponents::Channels)) => 1007,
             Some((_, ItkComponents::SymmetricMatrix)) => 1005,
             None => 0,
         };
@@ -513,7 +521,7 @@ fn ants_read_float<'py>(
     let image = py
         .detach(|| {
             larmorx_ants::image::read_with::<f32, _>(
-                &mut FileStore,
+                &mut FileStore::default(),
                 &name,
                 dim,
                 n_threads,

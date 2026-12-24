@@ -405,6 +405,24 @@ def test_suffixes_and_companions(tmp_path):
     (tmp_path / "a.hdr").write_bytes(b"h")
     (tmp_path / "a.img").write_bytes(b"i")
     assert key.companions(tmp_path / "a.hdr") == [tmp_path / "a.img"]
+    assert key.suffix("x.gipl.gz") == ".gipl.gz"
+    # ITK's headers with their voxels apart: Stimulate by its name, the others name them inside.
+    for name in ("s.spr", "s.sdt", "t.sdt", "m.mhd", "slice1.raw", "slice2.raw", "m.zraw"):
+        (tmp_path / name).write_bytes(b"x")
+    assert key.companions(tmp_path / "s.spr") == [tmp_path / "s.sdt"]
+    raws = [tmp_path / n for n in ("m.zraw", "slice1.raw", "slice2.raw")]
+    assert key.companions(tmp_path / "m.mhd") == raws
+
+
+def test_hdf5_files_are_compared_by_content_whatever_their_name(tmp_path):
+    h5py = pytest.importorskip("h5py")
+    for name, value in (("a.hdf", 1), ("b.hdf", 1), ("c.hdf", 2)):
+        with h5py.File(tmp_path / name, "w") as f:
+            f.create_dataset("x", data=value, track_times=True)
+    same, _ = compare.same_file(tmp_path / "a.hdf", tmp_path / "b.hdf")
+    assert same
+    same, _ = compare.same_file(tmp_path / "a.hdf", tmp_path / "c.hdf")
+    assert not same
 
 
 # ------------------------------------------------------------------------------------------------
@@ -985,6 +1003,23 @@ def test_volatile_text_is_masked():
     d3 = b" 2DIAGNOSTIC,     1, -1.154460330299e+00, 1.797693134862e+308, 1.6401e-03, 1.6401e-03, "
     assert compare.mask(d1) == compare.mask(d2)
     assert compare.mask(d1) != compare.mask(d3)
+
+
+def test_a_minc_files_stamp_is_no_part_of_it(tmp_path):
+    h5py = pytest.importorskip("h5py")
+    for name, group, stamp, value in (
+        ("a.mnc", "minc-2.0", b"me:here:2026.01.01", 1),
+        ("b.mnc", "minc-2.0", b"me:here:2026.01.02", 1),
+        ("c.mnc", "minc-2.0", b"me:here:2026.01.01", 2),
+        ("a.h5", "x", b"me:here:2026.01.01", 1),
+        ("b.h5", "x", b"me:here:2026.01.02", 1),
+    ):
+        with h5py.File(tmp_path / name, "w") as f:
+            f.create_group(group).attrs["ident"] = stamp
+            f[group].create_dataset("image", data=value)
+    assert compare.same_file(tmp_path / "a.mnc", tmp_path / "b.mnc")[0]
+    assert not compare.same_file(tmp_path / "a.mnc", tmp_path / "c.mnc")[0]
+    assert not compare.same_file(tmp_path / "a.h5", tmp_path / "b.h5")[0]
 
 
 def test_hdf5_strings_compare_by_their_contents(tmp_path):

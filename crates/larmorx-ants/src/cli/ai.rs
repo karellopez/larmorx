@@ -26,14 +26,14 @@ use larmorx_registration::mask::Mask;
 use larmorx_registration::transform::LinearXfm;
 use larmorx_registration::{Image, ItkException};
 
-use super::menu::{MenuOption, print_menu};
+use super::menu::{self, MenuOption, print_menu};
 use super::parser::{self, OptionValue, ParseFailure, Parsed};
 use super::registration::{Conv, param, to_image};
 use crate::ai::{
     AiError, AiMetric, AiSampling, AiSettings, AiTransform, SearchOutcome, initial, search,
     without_search,
 };
-use crate::image::{FileStore, ImageStore, read_with};
+use crate::image::{ImageStore, read_with};
 use crate::registration::helper::Log;
 
 /// What ends a run early: the exit status (the messages are already printed).
@@ -85,20 +85,7 @@ fn ai_failure(log: &mut Log<'_>, e: AiError) -> Exit {
     }
 }
 
-const SPECS: &[parser::OptionSpec] = &specs();
-
-const fn specs() -> [parser::OptionSpec; OPTIONS.len()] {
-    let mut out = [parser::OptionSpec {
-        long: "",
-        short: None,
-    }; OPTIONS.len()];
-    let mut i = 0;
-    while i < OPTIONS.len() {
-        out[i] = OPTIONS[i].spec();
-        i += 1;
-    }
-    out
-}
+const SPECS: &[parser::OptionSpec] = &menu::specs::<{ OPTIONS.len() }>(OPTIONS);
 
 /// Runs `antsAI` on files, in the D13 mode of `LARMORX_UPSTREAM_DEFECTS`; returns the exit
 /// status.
@@ -115,10 +102,10 @@ pub fn main_given(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> u8 {
-    match given.upstream_defects() {
-        Ok(mode) => run(
+    match super::settings(given) {
+        Ok((mode, mut files)) => run(
             args,
-            &mut FileStore,
+            &mut files,
             given.n_threads_or(super::itk_threads),
             mode,
             std::env::var("ANTS_RANDOM_SEED").ok(),

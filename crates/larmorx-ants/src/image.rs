@@ -31,6 +31,8 @@ use std::path::Path;
 
 use larmorx_core::defects::{self, Notices, UpstreamDefects};
 use larmorx_core::element::Element;
+use larmorx_core::personal::PersonalDetails;
+use larmorx_io::itk_image::{self, Format, Pixel as PixelKind, Sample, Value};
 use larmorx_io::nifti::itk::{
     GeometrySource, ItkComponents, ItkGeometry, ItkImage, ItkMeta, ItkVoxels,
     read_itk_image_notices, upper_to_lower_order, write_itk_components, write_itk_image,
@@ -475,6 +477,33 @@ impl OutputImage {
     }
 }
 
+/// How an image is written: the threads, and whether ANTs asks ITK for compression
+/// (`ANTs::WriteImage` does; a program's own `ImageFileWriter` does not). NIfTI files follow their
+/// name either way; MetaImage, NRRD and TIFF files do not.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Writing {
+    pub n_threads: usize,
+    pub compress: bool,
+}
+
+impl Writing {
+    /// As `ANTs::WriteImage`.
+    pub fn compressed(n_threads: usize) -> Self {
+        Writing {
+            n_threads,
+            compress: true,
+        }
+    }
+
+    /// As an `ImageFileWriter` with its defaults.
+    pub fn plain(n_threads: usize) -> Self {
+        Writing {
+            n_threads,
+            compress: false,
+        }
+    }
+}
+
 /// Where a program's images come from and go to.
 pub trait ImageStore {
     /// Reads `name` as ITK's NIfTI reader does (values and geometry as stored, before the
@@ -496,8 +525,15 @@ pub trait ImageStore {
         self.load(name, 1, notices).map(|i| i.geometry)
     }
 
-    /// Writes `image` to `name`.
-    fn save(&mut self, name: &str, image: &OutputImage, n_threads: usize) -> Result<(), String>;
+    /// Writes `image` to `name`. `notices` carries the D13 mode (the defects of ITK's writers of
+    /// formats other than NIfTI).
+    fn save(
+        &mut self,
+        name: &str,
+        image: &OutputImage,
+        how: Writing,
+        notices: &mut Notices,
+    ) -> Result<(), String>;
 
     /// Writes an image of several components per voxel (a vector or a tensor image, an
     /// `itk::VectorImage`): `image` has the grid's geometry and the components' values one
@@ -508,7 +544,8 @@ pub trait ImageStore {
         image: &OutputImage,
         components: usize,
         kind: ItkComponents,
-        n_threads: usize,
+        how: Writing,
+        notices: &mut Notices,
     ) -> Result<(), String>;
 
     /// Reads the text file `name` (the names of `ROIStatistics`' regions).
@@ -605,6 +642,7 @@ pub fn read_vector_components<S: ImageStore + ?Sized>(
             voxels,
             intent_code: 0,
             meta: image.meta.clone(),
+            series: None,
         };
         out.push(from_itk::<f32>(scalar, name, dim, n_threads, notices)?);
     }
@@ -639,7 +677,7 @@ pub fn write_with<S: ImageStore + ?Sized>(
             return Err("an empty output file name".into());
         }
     }
-    store.save(name, &image, n_threads)?;
+    store.save(name, &image, Writing::compressed(n_threads), notices)?;
     Ok(true)
 }
 
@@ -660,6 +698,7 @@ pub fn from_itk<T: Pixel>(
     n_threads: usize,
     notices: &mut Notices,
 ) -> Result<AntsImage<T>, ReadError> {
+    let image = series_of_frames(image, name, notices);
     let file_voxels: usize = image.geometry.size.iter().product();
     let image = if image.voxels.len() == file_voxels {
         image
@@ -686,11 +725,90 @@ pub fn from_itk<T: Pixel>(
         message: e.to_string(),
     })?;
     conversion_notice::<T>(notices, &format!("'{name}'"), undefined);
+    let mut meta = image.meta;
+    original_geometry(&mut meta, &geometry);
     Ok(AntsImage {
         data,
         geometry,
-        meta: image.meta,
+        meta,
     })
+}
+
+/// The image in the file `name` as larmorx's default reads it, in any of ITK's formats: the frames
+/// of an MGH file and the time points of a MINC file are the volumes of a series (ITK-132, ITK-156).
+pub fn read_file(name: &str, n_threads: usize) -> Result<ItkImage, ReadError> {
+    let notices = &mut Notices::new(UpstreamDefects::Fix);
+    let image = FileStore::default().load(name, n_threads, notices)?;
+    Ok(series_of_frames(image, name, notices))
+}
+
+/// ITK-132, ITK-156: the frames of an MGH file and the time points of a MINC file read where scalar voxels are
+/// expected. With `fix` they are the volumes of a 4D image, as in every other format; with `reproduce` they stay
+/// channels, of which ITK makes a gray value ([`gray`]).
+pub(crate) fn series_of_frames(image: ItkImage, name: &str, notices: &mut Notices) -> ItkImage {
+    let Some(series) = image.series else {
+        return image;
+    };
+    let (defect, what) = (series.defect, series.what);
+    let frames = components(&image);
+    if notices.reproduce() {
+        notices.add(
+            defect,
+            format!("the {frames} {what} of '{name}' are read as channels, as in ITK"),
+        );
+        return image;
+    }
+    notices.add(
+        defect,
+        format!("the {frames} {what} of '{name}' are the volumes of a series; ITK reads channels"),
+    );
+    ItkImage {
+        geometry: image.geometry.with_axis(frames, series.step, series.start),
+        series: None,
+        intent_code: 0,
+        ..image
+    }
+}
+
+/// `ITK_original_spacing` and `ITK_original_direction` of the dictionary in the dimensions of the
+/// image read: the file's own, with axes added (spacing 1) or left out (the direction is then
+/// the image's: ITK's identity, or the file's where ITK-02 is corrected).
+fn original_geometry(meta: &mut ItkMeta, g: &ItkGeometry) {
+    let d = &mut meta.dictionary;
+    let (Some(Value::Doubles(spacing)), Some(Value::Matrix(direction))) = (
+        d.get("ITK_original_spacing").cloned(),
+        d.get("ITK_original_direction").cloned(),
+    ) else {
+        return;
+    };
+    let (n, dim) = (spacing.len(), g.ndim);
+    if n == dim {
+        return;
+    }
+    let sign = |j: usize| {
+        if g.flipped.get(j) == Some(&true) {
+            -1.0
+        } else {
+            1.0
+        }
+    };
+    let matrix = (0..dim)
+        .map(|i| {
+            (0..dim)
+                .map(|j| match (n > dim, i < n && j < n) {
+                    (true, _) if g.direction[i][j] == 0.0 => 0.0,
+                    (true, _) => sign(j) * g.direction[i][j],
+                    (false, true) => direction[i][j],
+                    (false, false) => f64::from(u8::from(i == j)),
+                })
+                .collect()
+        })
+        .collect();
+    let spacing = (0..dim)
+        .map(|i| spacing.get(i).copied().unwrap_or(1.0))
+        .collect();
+    d.set("ITK_original_spacing", Value::Doubles(spacing));
+    d.set("ITK_original_direction", Value::Matrix(matrix));
 }
 
 /// The geometry `ImageFileReader<itk::Image<T, dim>>` gives a file of geometry `g` (named
@@ -914,6 +1032,11 @@ pub(crate) fn convert_pixel(x: &[f64], d: usize, alpha: f64) -> Vec<f64> {
 /// `DefaultAlphaValue<T>()` of a NIfTI file's component type: 1 for floating-point data (and
 /// for scaled data, which ITK reads as float), the type's maximum for integers.
 pub(crate) fn default_alpha(name: &str) -> f64 {
+    let path = Path::new(name);
+    if let Some(format) = itk_image::reader_of(path).filter(|f| *f != Format::Nifti) {
+        return itk_image::read_header(path, format, &mut Notices::new(UpstreamDefects::Fix))
+            .map_or(1.0, |h| h.component.default_alpha());
+    }
     let Ok(h) = larmorx_io::nifti::read_header(name) else {
         return 1.0;
     };
@@ -995,9 +1118,13 @@ pub fn vnl_determinant(m: &[Vec<f64>]) -> f64 {
     }
 }
 
-/// Images in NIfTI files, read and written as ITK 5.4.5 does.
+/// Images in files, read and written as ITK 5.4.5 does: NIfTI, and every other format of
+/// [`larmorx_io::itk_image`].
 #[derive(Clone, Copy, Debug, Default)]
-pub struct FileStore;
+pub struct FileStore {
+    /// Whether the elements of a DICOM file that identify a person are written.
+    pub personal_details: PersonalDetails,
+}
 
 impl ImageStore for FileStore {
     /// Reads `name`. nifti_clib reads the voxels from the first file it finds among the
@@ -1014,12 +1141,20 @@ impl ImageStore for FileStore {
         if !path.exists() {
             return Err(ReadError::Missing(name.to_owned()));
         }
-        let Some(paths) = nifti::NiftiPaths::from_path(path) else {
-            return Err(ReadError::Unsupported {
+        let format = itk_image::format_of(path, notices)
+            .ok_or_else(|| ReadError::NotImage(name.to_owned()))?;
+        if format != Format::Nifti {
+            return larmorx_core::parallel::with_threads(n_threads, || {
+                let (header, samples) =
+                    itk_image::read(path, format, notices).map_err(|e| read_error(name, e))?;
+                Ok(header.with_voxels(samples))
+            })
+            .map_err(|e| ReadError::Failed {
                 name: name.to_owned(),
-                message: "only NIfTI images (.nii, .nii.gz, .hdr/.img) are supported".into(),
-            });
-        };
+                message: e.to_string(),
+            })?;
+        }
+        let paths = nifti::NiftiPaths::from_path(path).expect("a NIfTI name");
         let failed = |e: nifti::Error| ReadError::Failed {
             name: name.to_owned(),
             message: e.to_string(),
@@ -1056,17 +1191,18 @@ impl ImageStore for FileStore {
     fn load_geometry(
         &mut self,
         name: &str,
-        _notices: &mut Notices,
+        notices: &mut Notices,
     ) -> Result<ItkGeometry, ReadError> {
         let path = Path::new(name);
         if !path.exists() {
             return Err(ReadError::Missing(name.to_owned()));
         }
-        if nifti::NiftiPaths::from_path(path).is_none() {
-            return Err(ReadError::Unsupported {
-                name: name.to_owned(),
-                message: "only NIfTI images (.nii, .nii.gz, .hdr/.img) are supported".into(),
-            });
+        let format = itk_image::format_of(path, notices)
+            .ok_or_else(|| ReadError::NotImage(name.to_owned()))?;
+        if format != Format::Nifti {
+            return itk_image::read_header(path, format, notices)
+                .map(|h| h.geometry())
+                .map_err(|e| read_error(name, e));
         }
         let failed = |message: String| ReadError::Failed {
             name: name.to_owned(),
@@ -1076,9 +1212,27 @@ impl ImageStore for FileStore {
         nifti::itk::itk_geometry(&header).map_err(|e| failed(e.to_string()))
     }
 
-    fn save(&mut self, name: &str, image: &OutputImage, n_threads: usize) -> Result<(), String> {
+    fn save(
+        &mut self,
+        name: &str,
+        image: &OutputImage,
+        how: Writing,
+        notices: &mut Notices,
+    ) -> Result<(), String> {
+        let format = writer(name)?;
+        if format != Format::Nifti {
+            return write_image(
+                name,
+                format,
+                image,
+                (1, PixelKind::Scalar),
+                how,
+                self.personal_details,
+                notices,
+            );
+        }
         let options = WriteOptions {
-            n_threads,
+            n_threads: how.n_threads,
             ..Default::default()
         };
         let result = match image {
@@ -1100,10 +1254,28 @@ impl ImageStore for FileStore {
         image: &OutputImage,
         components: usize,
         kind: ItkComponents,
-        n_threads: usize,
+        how: Writing,
+        notices: &mut Notices,
     ) -> Result<(), String> {
+        let format = writer(name)?;
+        if format != Format::Nifti {
+            let pixel = match kind {
+                ItkComponents::Vector => PixelKind::Vector,
+                ItkComponents::Channels => PixelKind::VariableLengthVector,
+                ItkComponents::SymmetricMatrix => PixelKind::DiffusionTensor,
+            };
+            return write_image(
+                name,
+                format,
+                image,
+                (components, pixel),
+                how,
+                self.personal_details,
+                notices,
+            );
+        }
         let options = WriteOptions {
-            n_threads,
+            n_threads: how.n_threads,
             ..Default::default()
         };
         macro_rules! write {
@@ -1131,6 +1303,82 @@ impl ImageStore for FileStore {
         }
         .map_err(|e| e.to_string())
     }
+}
+
+fn read_error(name: &str, e: itk_image::Error) -> ReadError {
+    let (name, message) = (name.to_owned(), e.to_string());
+    match e {
+        itk_image::Error::Itk(_) => ReadError::Failed { name, message },
+        itk_image::Error::Unsupported(_) => ReadError::Unsupported { name, message },
+    }
+}
+
+/// The image IO that writes `name`, or `ImageFileWriter`'s exception.
+fn writer(name: &str) -> Result<Format, String> {
+    itk_image::writer_of(name)
+        .ok_or_else(|| format!("Could not create IO object for writing file {name}"))
+}
+
+/// Writes `image` (its components one after the other) in a format other than NIfTI.
+fn write_image(
+    name: &str,
+    format: Format,
+    image: &OutputImage,
+    voxel: (usize, PixelKind),
+    how: Writing,
+    personal_details: PersonalDetails,
+    notices: &mut Notices,
+) -> Result<(), String> {
+    fn run<T: Sample>(
+        name: &str,
+        format: Format,
+        image: &AntsImage<T>,
+        (components, pixel): (usize, PixelKind),
+        (compress, personal_details): (bool, PersonalDetails),
+        notices: &mut Notices,
+    ) -> Result<(), String> {
+        let interleaved;
+        let values = if components > 1 {
+            interleaved = itk_image::interleaved(&image.data, components);
+            &interleaved
+        } else {
+            &image.data
+        };
+        let out = itk_image::Image {
+            geometry: &image.geometry,
+            meta: &image.meta,
+            component: T::COMPONENT,
+            pixel,
+            components,
+            data: T::bytes_of(values),
+            compress,
+            personal_details,
+        };
+        itk_image::write(name, format, &out, notices).map_err(|e| e.to_string())
+    }
+    macro_rules! run {
+        ($i:expr) => {
+            run(
+                name,
+                format,
+                $i,
+                voxel,
+                (how.compress, personal_details),
+                notices,
+            )
+        };
+    }
+    larmorx_core::parallel::with_threads(how.n_threads, || match image {
+        OutputImage::F32(i) => run!(i),
+        OutputImage::F64(i) => run!(i),
+        OutputImage::I32(i) => run!(i),
+        OutputImage::U8(i) => run!(i),
+        OutputImage::I8(i) => run!(i),
+        OutputImage::I16(i) => run!(i),
+        OutputImage::U16(i) => run!(i),
+        OutputImage::U32(i) => run!(i),
+    })
+    .map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]
@@ -1167,7 +1415,7 @@ mod tests {
     }
 
     fn read<T: Pixel>(name: &str, dim: usize, notices: &mut Notices) -> AntsImage<T> {
-        read_with(&mut FileStore, name, dim, 1, notices).unwrap()
+        read_with(&mut FileStore::default(), name, dim, 1, notices).unwrap()
     }
 
     /// Found by differential random testing (2026-10-25, `ants-multiply-images:trial1:14`): a
@@ -1201,7 +1449,7 @@ mod tests {
             (UpstreamDefects::Reproduce, 3),
         ] {
             let e = read_with::<f32, _>(
-                &mut FileStore,
+                &mut FileStore::default(),
                 p.to_str().unwrap(),
                 dim,
                 1,
@@ -1253,12 +1501,18 @@ mod tests {
         assert_eq!(ints.data[5], 2);
         assert!(n.is_empty());
         assert_eq!(
-            read_with::<f32, _>(&mut FileStore, "ab", 3, 1, n).unwrap_err(),
+            read_with::<f32, _>(&mut FileStore::default(), "ab", 3, 1, n).unwrap_err(),
             ReadError::TooShort
         );
         let missing = dir.path().join("none.nii");
-        let e =
-            read_with::<f32, _>(&mut FileStore, missing.to_str().unwrap(), 3, 1, n).unwrap_err();
+        let e = read_with::<f32, _>(
+            &mut FileStore::default(),
+            missing.to_str().unwrap(),
+            3,
+            1,
+            n,
+        )
+        .unwrap_err();
         assert!(e.ants_message().unwrap().contains("does not exist"));
 
         // A 4D file read as 3D: the first volume, identity direction.
@@ -1302,11 +1556,11 @@ mod tests {
     fn short_names_are_names_when_corrected() {
         // A missing short name: not read either way, so nothing to say.
         let n = &mut fix();
-        let e = read_with::<f32, _>(&mut FileStore, "ab", 3, 1, n).unwrap_err();
+        let e = read_with::<f32, _>(&mut FileStore::default(), "ab", 3, 1, n).unwrap_err();
         assert_eq!(e, ReadError::Missing("ab".into()));
         assert!(n.is_empty());
         let n = &mut reproduce();
-        let e = read_with::<f32, _>(&mut FileStore, "ab", 3, 1, n).unwrap_err();
+        let e = read_with::<f32, _>(&mut FileStore::default(), "ab", 3, 1, n).unwrap_err();
         assert_eq!(e, ReadError::TooShort);
         assert!(n.is_empty());
 
@@ -1324,7 +1578,13 @@ mod tests {
                     _ => Err(ReadError::Missing(name.into())),
                 }
             }
-            fn save(&mut self, _: &str, _: &OutputImage, _: usize) -> Result<(), String> {
+            fn save(
+                &mut self,
+                _: &str,
+                _: &OutputImage,
+                _: Writing,
+                _: &mut Notices,
+            ) -> Result<(), String> {
                 Ok(())
             }
             fn save_components(
@@ -1333,7 +1593,8 @@ mod tests {
                 _: &OutputImage,
                 _: usize,
                 _: ItkComponents,
-                _: usize,
+                _: Writing,
+                _: &mut Notices,
             ) -> Result<(), String> {
                 Ok(())
             }
@@ -1341,7 +1602,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("a.nii.gz");
         write_file(&p, &[4, 3, 2], 1.0);
-        let image = FileStore.load(p.to_str().unwrap(), 1, &mut fix()).unwrap();
+        let image = FileStore::default()
+            .load(p.to_str().unwrap(), 1, &mut fix())
+            .unwrap();
         let mut store = One(image);
         let n = &mut fix();
         let img = read_with::<f32, _>(&mut store, "ab", 3, 1, n).unwrap();
@@ -1360,13 +1623,13 @@ mod tests {
         write_file(&p, &[4, 3, 2], -1.0);
         let n = &mut reproduce();
         let img: AntsImage<f32> = read(p.to_str().unwrap(), 3, n);
-        assert!(!write_with(&mut FileStore, "x", img.clone().into(), 1, n).unwrap());
+        assert!(!write_with(&mut FileStore::default(), "x", img.clone().into(), 1, n).unwrap());
         assert!(n.contains(&defects::ANTS_03));
         let out = dir.path().join("b.nii");
         let n = &mut reproduce();
         assert!(
             write_with(
-                &mut FileStore,
+                &mut FileStore::default(),
                 out.to_str().unwrap(),
                 img.clone().into(),
                 1,
@@ -1377,12 +1640,22 @@ mod tests {
         let back: AntsImage<f32> = read(out.to_str().unwrap(), 3, n);
         assert_eq!(back.data, img.data);
         assert_eq!(back.geometry.direction, img.geometry.direction);
-        assert_eq!(back.meta, img.meta);
+        assert_eq!(back.meta.descrip, img.meta.descrip);
+        assert_eq!(back.meta.aux_file, img.meta.aux_file);
         assert!(n.is_empty());
-        assert!(write_with(&mut FileStore, "out.xyz", img.clone().into(), 1, n).is_err());
+        assert!(
+            write_with(
+                &mut FileStore::default(),
+                "out.xyz",
+                img.clone().into(),
+                1,
+                n
+            )
+            .is_err()
+        );
         // Corrected: a short name is written like any other, and fails as one.
         let n = &mut fix();
-        assert!(write_with(&mut FileStore, "x", img.into(), 1, n).is_err());
+        assert!(write_with(&mut FileStore::default(), "x", img.into(), 1, n).is_err());
         assert!(n.contains(&defects::ANTS_03));
     }
 

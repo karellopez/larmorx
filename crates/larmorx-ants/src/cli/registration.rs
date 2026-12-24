@@ -35,7 +35,7 @@ use larmorx_registration::{Image, ItkException, Space};
 
 use super::TransformLoader;
 use super::cstd::{atof, parser_convert_f64, parser_convert_vector_f64, stoi};
-use super::menu::{MenuOption, print_menu};
+use super::menu::{self, MenuOption, print_menu};
 use super::parser::{self, OptionValue, ParseFailure, Parsed};
 pub use super::transforms::to_image;
 use super::transforms::{
@@ -43,7 +43,7 @@ use super::transforms::{
     refuse, xfm_parts,
 };
 pub(crate) use super::transforms::{Conv, convert_exception, first_bad, param};
-use crate::image::{AntsImage, FileStore, ImageStore, read_with, write_with};
+use crate::image::{AntsImage, ImageStore, read_with, write_with};
 use crate::registration::helper::{
     Compute, IntervalSink, Log, Metric, RegistrationFailed, RegistrationHelper, Sampling,
     TransformMethod,
@@ -64,20 +64,7 @@ fn function0(p: &Parsed, long: &str) -> Option<OptionValue> {
     functions(p, long, default).into_iter().next()
 }
 
-const SPECS: &[parser::OptionSpec] = &specs();
-
-const fn specs() -> [parser::OptionSpec; OPTIONS.len()] {
-    let mut out = [parser::OptionSpec {
-        long: "",
-        short: None,
-    }; OPTIONS.len()];
-    let mut i = 0;
-    while i < OPTIONS.len() {
-        out[i] = OPTIONS[i].spec();
-        i += 1;
-    }
-    out
-}
+const SPECS: &[parser::OptionSpec] = &menu::specs::<{ OPTIONS.len() }>(OPTIONS);
 
 /// Runs `antsRegistration` on files, in the D13 mode of `LARMORX_UPSTREAM_DEFECTS`; returns
 /// the exit status.
@@ -100,10 +87,10 @@ pub fn main_given(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> u8 {
-    match given.upstream_defects() {
-        Ok(mode) => run(
+    match super::settings(given) {
+        Ok((mode, mut files)) => run(
             args,
-            &mut FileStore,
+            &mut files,
             loader,
             given.n_threads_or(super::itk_threads),
             mode,

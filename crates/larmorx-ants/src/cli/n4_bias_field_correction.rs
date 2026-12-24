@@ -45,56 +45,120 @@ use super::cstd::{
     format_g, parser_convert_bool, parser_convert_f32, parser_convert_i32, parser_convert_u32,
     parser_convert_vector_f32, parser_convert_vector_u32,
 };
+use super::menu::{self, MenuOption, print_menu};
 use super::parser::{self, OptionSpec, OptionValue, Parsed};
-use crate::image::{AntsImage, FileStore, ImageStore, ReadError, read_with, write_with};
+use crate::image::{AntsImage, ImageStore, ReadError, read_with, write_with};
 use crate::n4_bias_field_correction::{BSplineMesh, N4Error, N4Options, n4_bias_field_correction};
 
-const fn opt(long: &'static str, short: Option<char>) -> OptionSpec {
-    OptionSpec { long, short }
-}
+/// `parser->SetCommandDescription`.
+const DESCRIPTION: &str = "N4 is a variant of the popular N3 (nonparameteric nonuniform normalization) retrospective bias correction algorithm. Based on the assumption that the corruption of the low frequency bias field can be modeled as a convolution of the intensity histogram by a Gaussian, the basic algorithmic protocol is to iterate between deconvolving the intensity histogram by a Gaussian, remapping the intensities, and then spatially smoothing this result by a B-spline modeling of the bias field itself. The modifications from and improvements obtained over the original N3 algorithm are described in the following paper:  N. Tustison et al., N4ITK:  Improved N3 Bias Correction, IEEE Transactions on Medical Imaging, 29(6):1310-1320, June 2010.";
 
-const SPECS: &[OptionSpec] = &[
-    opt("image-dimensionality", Some('d')),
-    opt("input-image", Some('i')),
-    opt("mask-image", Some('x')),
-    opt("rescale-intensities", Some('r')),
-    opt("weight-image", Some('w')),
-    opt("shrink-factor", Some('s')),
-    opt("convergence", Some('c')),
-    opt("bspline-fitting", Some('b')),
-    opt("histogram-sharpening", Some('t')),
-    opt("output", Some('o')),
-    opt("version", None),
-    opt("verbose", Some('v')),
-    opt("h", Some('h')),
-    opt("help", None),
+/// The options in the order ANTs declares them (`InitializeCommandLineOptions`).
+const OPTIONS: &[MenuOption] = &[
+    MenuOption {
+        long: "image-dimensionality",
+        short: Some('d'),
+        usage: &["2/3/4"],
+        description: "This option forces the image to be treated as a specified-dimensional image.  If not specified, N4 tries to infer the dimensionality from the input image.",
+        defaults: &[],
+    },
+    MenuOption {
+        long: "input-image",
+        short: Some('i'),
+        usage: &["inputImageFilename"],
+        description: "A scalar image is expected as input for bias correction.  Since N4 log transforms the intensities, negative values or values close to zero should be processed prior to correction.",
+        defaults: &[],
+    },
+    MenuOption {
+        long: "mask-image",
+        short: Some('x'),
+        usage: &["maskImageFilename"],
+        description: "If a mask image is specified, the final bias correction is only performed in the mask region.  If a weight image is not specified, only intensity values inside the masked region are used during the execution of the algorithm.  If a weight image is specified, only the non-zero weights are used in the execution of the algorithm although the mask region defines where bias correction is performed in the final output. Otherwise bias correction occurs over the entire image domain. See also the option description for the weight image. If a mask image is *not* specified then the entire image region will be used as the mask region.  Note that this is different than the N3 implementation which uses the results of Otsu thresholding to define a mask.  However, this leads to unknown anatomical regions being included and excluded during the bias correction.",
+        defaults: &[],
+    },
+    MenuOption {
+        long: "rescale-intensities",
+        short: Some('r'),
+        usage: &["0/(1)"],
+        description: "At each iteration, a new intensity mapping is calculated and applied but there is nothing which constrains the new intensity range to be within certain values.  The result is that the range can \"drift\" from the original at each iteration.  This option rescales to the [min,max] range of the original image intensities within the user-specified mask. A mask is required to perform rescaling.",
+        defaults: &[],
+    },
+    MenuOption {
+        long: "weight-image",
+        short: Some('w'),
+        usage: &["weightImageFilename"],
+        description: "The weight image allows the user to perform a relative weighting of specific voxels during the B-spline fitting. For example, some studies have shown that N3 performed on white matter segmentations improves performance.  If one has a spatial probability map of the white matter, one can use this map to weight the b-spline fitting towards those voxels which are more probabilistically classified as white matter.  See also the option description for the mask image.",
+        defaults: &[],
+    },
+    MenuOption {
+        long: "shrink-factor",
+        short: Some('s'),
+        usage: &["1/2/3/(4)/..."],
+        description: "Running N4 on large images can be time consuming. To lessen computation time, the input image can be resampled. The shrink factor, specified as a single integer, describes this resampling.  Shrink factors <= 4 are commonly used.Note that the shrink factor is only applied to the first two or three dimensions which we assume are spatial.  ",
+        defaults: &[],
+    },
+    MenuOption {
+        long: "convergence",
+        short: Some('c'),
+        usage: &["[<numberOfIterations=50x50x50x50>,<convergenceThreshold=0.0>]"],
+        description: "Convergence is determined by calculating the coefficient of variation between subsequent iterations. When this value is less than the specified threshold from the previous iteration or the maximum number of iterations is exceeded the program terminates.  Multiple resolutions can be specified by using 'x' between the number of iterations at each resolution, e.g. 100x50x50.",
+        defaults: &[],
+    },
+    MenuOption {
+        long: "bspline-fitting",
+        short: Some('b'),
+        usage: &[
+            "[splineDistance,<splineOrder=3>]",
+            "[initialMeshResolution,<splineOrder=3>]",
+        ],
+        description: "These options describe the b-spline fitting parameters. The initial b-spline mesh at the coarsest resolution is specified either as the number of elements in each dimension, e.g. 2x2x3 for 3-D images, or it can be specified as a single scalar parameter which describes the isotropic sizing of the mesh elements. The latter option is typically preferred. For each subsequent level, the spline distance decreases in half, or equivalently, the number of mesh elements doubles Cubic splines (order = 3) are typically used.  The default setting is to employ a single mesh element over the entire domain, i.e., -b [1x1x1,3].",
+        defaults: &[],
+    },
+    MenuOption {
+        long: "histogram-sharpening",
+        short: Some('t'),
+        usage: &["[<FWHM=0.15>,<wienerNoise=0.01>,<numberOfHistogramBins=200>]"],
+        description: "These options describe the histogram sharpening parameters, i.e. the deconvolution step parameters described in the original N3 algorithm.  The default values have been shown to work fairly well.",
+        defaults: &[],
+    },
+    MenuOption {
+        long: "output",
+        short: Some('o'),
+        usage: &["correctedImage", "[correctedImage,<biasField>]"],
+        description: "The output consists of the bias corrected version of the input image.  Optionally, one can also output the estimated bias field.",
+        defaults: &[],
+    },
+    MenuOption {
+        long: "version",
+        short: None,
+        usage: &[],
+        description: "Get Version Information.",
+        defaults: &[],
+    },
+    MenuOption {
+        long: "verbose",
+        short: Some('v'),
+        usage: &["(0)/1"],
+        description: "Verbose output.",
+        defaults: &[],
+    },
+    MenuOption {
+        long: "",
+        short: Some('h'),
+        usage: &[],
+        description: "Print the help menu (short version).",
+        defaults: &[],
+    },
+    MenuOption {
+        long: "help",
+        short: None,
+        usage: &[],
+        description: "Print the help menu.",
+        defaults: &[],
+    },
 ];
 
-const USAGE: &str = "\
-COMMAND:
-     N4BiasFieldCorrection (larmorx port of ANTs v2.6.5)
-          N4 is a variant of the popular N3 (nonparameteric nonuniform normalization)
-          retrospective bias correction algorithm (N. Tustison et al., N4ITK: Improved N3
-          Bias Correction, IEEE Transactions on Medical Imaging, 29(6):1310-1320, June 2010).
-
-OPTIONS:
-     -d, --image-dimensionality 2/3/4
-     -i, --input-image inputImageFilename
-     -x, --mask-image maskImageFilename
-     -r, --rescale-intensities 0/(1)
-     -w, --weight-image weightImageFilename
-     -s, --shrink-factor 1/2/3/(4)/...
-     -c, --convergence [<numberOfIterations=50x50x50x50>,<convergenceThreshold=0.0>]
-     -b, --bspline-fitting [splineDistance,<splineOrder=3>]
-                           [initialMeshResolution,<splineOrder=3>]
-     -t, --histogram-sharpening [<FWHM=0.15>,<wienerNoise=0.01>,<numberOfHistogramBins=200>]
-     -o, --output correctedImage
-                  [correctedImage,<biasField>]
-     --version
-     -v, --verbose (0)/1
-     -h
-     --help
-";
+const SPECS: &[OptionSpec] = &menu::specs::<{ OPTIONS.len() }>(OPTIONS);
 
 /// Runs `N4BiasFieldCorrection` on files, in the D13 mode of `LARMORX_UPSTREAM_DEFECTS`;
 /// returns the exit code.
@@ -111,10 +175,10 @@ pub fn main_given(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> u8 {
-    match given.upstream_defects() {
-        Ok(mode) => run(
+    match super::settings(given) {
+        Ok((mode, mut files)) => run(
             args,
-            &mut FileStore,
+            &mut files,
             given.n_threads_or(super::itk_threads),
             mode,
             out,
@@ -137,15 +201,20 @@ pub fn run(
     err: &mut dyn Write,
 ) -> u8 {
     if args.is_empty() {
-        let _ = err.write_all(USAGE.as_bytes());
+        print_menu(
+            err,
+            "N4BiasFieldCorrection",
+            DESCRIPTION,
+            OPTIONS,
+            None,
+            5,
+            false,
+        );
         return 1;
     }
-    let parsed = match parser::parse(args, SPECS) {
+    let parsed = match parser::parse_ants(args, SPECS) {
         Ok(p) => p,
-        Err(message) => {
-            let _ = writeln!(err, "ERROR: {message}");
-            return 1;
-        }
+        Err(failure) => return parser::rejected(&failure, out, err),
     };
     let mut notices = Notices::new(mode);
     let code = match execute(&parsed, store, n_threads, &mut notices, out, err) {
@@ -332,13 +401,29 @@ fn execute(
     if let Some(h) = p.last("help")
         && parser_convert_bool(&h.name).ok_or_else(|| throws("help", &h.name))?
     {
-        let _ = out.write_all(USAGE.as_bytes());
+        print_menu(
+            out,
+            "N4BiasFieldCorrection",
+            DESCRIPTION,
+            OPTIONS,
+            Some(p),
+            5,
+            false,
+        );
         return Ok(0);
     }
-    if let Some(h) = p.last("h")
+    if let Some(h) = p.last("")
         && parser_convert_bool(&h.name).ok_or_else(|| throws("h", &h.name))?
     {
-        let _ = out.write_all(USAGE.as_bytes());
+        print_menu(
+            out,
+            "N4BiasFieldCorrection",
+            DESCRIPTION,
+            OPTIONS,
+            Some(p),
+            5,
+            true,
+        );
         return Ok(0);
     }
     if let Some(v) = p.last("version") {
@@ -628,9 +713,12 @@ mod tests {
         let (code, _, err) = run_capture(&["-d", "3d", "-i", "x.nii"]);
         assert_eq!(code, 1);
         assert!(err.contains("Unable to convert"));
-        let (code, _, err) = run_capture(&["-d", "3", "--nope", "1"]);
-        assert_eq!(code, 1);
-        assert!(err.contains("Invalid flag"));
+        let (code, out, err) = run_capture(&["-d", "3", "--nope", "1"]);
+        assert_eq!(
+            (code, out.as_str()),
+            (1, "ERROR:  Invalid flag provided nope\n")
+        );
+        assert!(err.starts_with("ERROR:  Invalid command line flags found!"));
     }
 
     #[test]

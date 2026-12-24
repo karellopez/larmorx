@@ -36,6 +36,13 @@ About three minutes with 3 jobs. `--no-runs` gives the rows that need no run.
 - **Dimensions and image kinds, formats read and written**: runs of both programs on small images
   (1 to 5 dimensions; scalar, vector and tensor images; every extension an image reader or writer of
   the oracle's ITK build registers, in 2D, 3D and 4D).
+- **Formats** are written from floats, from 8-bit integers and by ThresholdImage in its own type, and
+  read back from ANTs' files, or from another program's where ANTs cannot read its own or writes
+  memory into them (`FOREIGN`). Formats no file is at hand for (Bruker, GE Signa) are rows too.
+- **Where ANTs itself fails** the row is not complete by that alone: `dead` needs the line of ANTs' or
+  ITK's source that refuses whatever is given (`DEAD`; the script stops when a line has gone), else it
+  is `unproved`. **`memory`**: the files differ, and so do two runs of ANTs with its memory filled
+  differently.
 - **"cases"** counts the parity suites' cases that compare a result (those that expect a failure do
   not count). An option in "no case" may well work: nothing proves it.
 - The last part of the page lists the places where larmorx's own code answers "not supported".

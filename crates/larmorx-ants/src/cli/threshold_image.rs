@@ -19,7 +19,7 @@
 //!   lower bound that is not a number unless `LARMORX_UPSTREAM_DEFECTS=reproduce`;
 //! - a lower bound above the upper one aborts ANTs (ITK throws); larmorx exits 1.
 //!
-//! `Kmeans` is not supported yet. The D13 mode comes from `LARMORX_UPSTREAM_DEFECTS`
+//! The D13 mode comes from `LARMORX_UPSTREAM_DEFECTS`
 //! (`docs/api/upstream-defects.md`); the notices are printed on standard error.
 
 use std::io::Write;
@@ -28,13 +28,13 @@ use larmorx_core::cli::Overrides;
 use larmorx_core::defects::{self, EXIT_BAD_MODE, Notices, UpstreamDefects};
 
 use super::cstd::{atof, stoi, strtod_reads_all};
-use crate::image::{AntsImage, FileStore, ImageStore, read_with, write_with};
+use crate::image::{AntsImage, ImageStore, read_with, write_with};
 use crate::threshold_image::{ThresholdMode, threshold_image};
 
 const USAGE: &str = "\
 Usage: ThresholdImage   ImageDimension ImageIn.ext outImage.ext  threshlo threshhi <insideValue> <outsideValue>
    ImageDimension ImageIn.ext outImage.ext  Otsu NumberofThresholds <maskImage.ext>
-   ImageDimension ImageIn.ext outImage.ext  Kmeans NumberofThresholds <maskImage.ext> (not supported by larmorx yet)
+   ImageDimension ImageIn.ext outImage.ext  Kmeans NumberofThresholds <maskImage.ext>
  Inclusive thresholds
 ";
 
@@ -53,10 +53,10 @@ pub fn main_given(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> u8 {
-    match given.upstream_defects() {
-        Ok(mode) => run(
+    match super::settings(given) {
+        Ok((mode, mut files)) => run(
             args,
-            &mut FileStore,
+            &mut files,
             given.n_threads_or(super::itk_threads),
             mode,
             out,
@@ -98,7 +98,15 @@ pub fn run(
         return 1;
     }
     let mut notices = Notices::new(mode);
-    let code = match threshold(&argv, dim as usize, store, n_threads, &mut notices, err) {
+    let code = match threshold(
+        &argv,
+        dim as usize,
+        store,
+        n_threads,
+        &mut notices,
+        out,
+        err,
+    ) {
         Ok(()) => 0,
         Err(message) => {
             let _ = writeln!(err, "{message}");
@@ -115,6 +123,7 @@ fn threshold(
     store: &mut dyn ImageStore,
     n_threads: usize,
     notices: &mut Notices,
+    out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Result<(), String> {
     let mut read = |name: &str,
@@ -204,10 +213,29 @@ fn threshold(
             }
         }
         "Kmeans" => {
-            return Err(
-                "larmorx: ThresholdImage Kmeans is not supported yet (Otsu and range thresholds are)"
-                    .into(),
-            );
+            let n = count(argv.get(5))?;
+            let _ = writeln!(out, " Kmeans with {n} thresholds");
+            if let Some(m) = mask.as_ref().filter(|m| m.size() != fixed.size()) {
+                return Err(crash(&format!(
+                    "the mask size {:?} differs from the image size {:?}",
+                    m.size(),
+                    fixed.size()
+                )));
+            }
+            let r = threshold_image(
+                &fixed.data,
+                ThresholdMode::Kmeans {
+                    thresholds: n,
+                    mask: mask.as_ref().map(|m| m.data.as_slice()),
+                },
+                n_threads,
+                notices.mode(),
+            )
+            .map_err(|e| crash(&e.to_string()))?;
+            if !r.only_means {
+                notices.extend(r.notices);
+            }
+            fixed.derived(r.data)
         }
         _ => {
             // ANTS-24: ANTs takes any other mode as the lower bound, read with atof;

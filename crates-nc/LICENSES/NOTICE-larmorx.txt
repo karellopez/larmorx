@@ -1177,3 +1177,104 @@ written by crates/larmorx-dcm2niix, since 2026-12-24) - MIT License
   OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
   Translated into Rust, modified from the original
   (crates/larmorx-dcm2niix/src/series/files/jnifti.rs).
+
+ITK 5.4.5's image formats (NumFOCUS and contributors, Apache-2.0), translated into Rust in
+crates/larmorx-io/src/itk_image/ with parts of the libraries ITK bundles (altered versions; what
+comes from where: crates/larmorx-io/PROVENANCE.md):
+
+  MetaIO, "Medical Image I/O" (meta.rs) - BSD-3-Clause
+  Copyright 2000-2014 Insight Software Consortium. All rights reserved.
+  Redistribution and use in source and binary forms, with or without modification, are permitted
+  provided that the following conditions are met:
+  * Redistributions of source code must retain the above copyright notice, this list of conditions
+    and the following disclaimer.
+  * Redistributions in binary form must reproduce the above copyright notice, this list of
+    conditions and the following disclaimer in the documentation and/or other materials provided
+    with the distribution.
+  * Neither the name of the Insight Software Consortium nor the names of its contributors may be
+    used to endorse or promote products derived from this software without specific prior written
+    permission.
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR
+  IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND
+  FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR
+  CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+  DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+  DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER
+  IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF
+  THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+  NrrdIO as Teem 1.11.1 has it (nrrd.rs): Copyright (C) 2005 Gordon Kindlmann and (C) 1998-2004
+  University of Utah, under the terms given above for NrrdIO.
+
+  libpng 1.6.43 (png.rs): Copyright (c) 1995-2024 The PNG Reference Library Authors, (c) 2018-2024
+  Cosmin Truta, (c) 2000-2002, 2004, 2006-2018 Glenn Randers-Pehrson, (c) 1996-1997 Andreas Dilger,
+  (c) 1995-1996 Guy Eric Schalnat, Group 42, Inc. Its licence is LICENSES/libpng-2.0.txt.
+
+  The Independent JPEG Group's software, release 9f of 14-Jan-2024 (jpeg.rs): Copyright (C)
+  1991-2024, Thomas G. Lane, Guido Vollbeding. This software is based in part on the work of the
+  Independent JPEG Group; the conditions are those of LICENSES/IJG.txt.
+
+  libtiff 4.0.3 (tiff.rs): Copyright (c) 1988-1997 Sam Leffler, Copyright (c) 1991-1997 Silicon
+  Graphics, Inc., under the notice given above for libtiff (LICENSES/libtiff.txt).
+
+  GDCM 3.0, "Grassroots DICOM" (gdcm/) - BSD-3-Clause
+  Copyright (c) 2006-2016 Mathieu Malaterre. Copyright (c) 1993-2005 CREATIS (CREATIS = Centre de
+  Recherche et d'Applications en Traitement de l'Image). All rights reserved.
+  Redistribution and use in source and binary forms, with or without modification, are permitted
+  provided that the following conditions are met:
+  * Redistributions of source code must retain the above copyright notice, this list of conditions
+    and the following disclaimer.
+  * Redistributions in binary form must reproduce the above copyright notice, this list of
+    conditions and the following disclaimer in the documentation and/or other materials provided
+    with the distribution.
+  * Neither name of Mathieu Malaterre, or CREATIS, nor the names of any contributors (CNRS, INSERM,
+    UCB, Universite Lyon I), may be used to endorse or promote products derived from this software
+    without specific prior written permission.
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS ``AS IS'' AND ANY EXPRESS OR
+  IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND
+  FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE AUTHORS OR CONTRIBUTORS BE
+  LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING,
+  BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR
+  BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+  LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+  SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+  Its copy of the Independent JPEG Group's software, release 6b, with the lossless mode of Ken
+  Murchison (gdcm/jpeg.rs): the conditions are those of LICENSES/IJG.txt.
+
+  libminc 2.4.06 (minc.rs): Copyright the MINC developers, McConnell Brain Imaging Centre, Montreal
+  Neurological Institute, McGill University. Permission to use, copy, modify, and distribute this
+  software and its documentation for any purpose and without fee is hereby granted, provided that the
+  above copyright notice appear in all copies. The author and McGill University make no
+  representations about the suitability of this software for any purpose. It is provided "as is"
+  without express or implied warranty.
+
+OpenJPEG, as ITK v5.4.5 bundles it twice (a version of 2008 and, within GDCM, 2.3.0) - BSD-2-Clause;
+translated into Rust, modified from the original (crates/larmorx-io/src/jpeg2000/):
+
+  Copyright (c) 2002-2014, Universite catholique de Louvain (UCL), Belgium
+  Copyright (c) 2002-2014, Professor Benoit Macq
+  Copyright (c) 2003-2014, Antonin Descampe
+  Copyright (c) 2003-2009, Francois-Olivier Devaux
+  Copyright (c) 2005, Herve Drolon, FreeImage Team
+  Copyright (c) 2002-2003, Yannick Verschueren
+  Copyright (c) 2001-2003, David Janssens
+  Copyright (c) 2007, Callum Lerwick
+  Copyright (c) 2008, Jerome Fimes, Communications & Systemes
+  Copyright (c) 2011-2012, Centre National d'Etudes Spatiales (CNES), France
+  Copyright (c) 2012, CS Systemes d'Information, France
+  All rights reserved.
+  Redistribution and use in source and binary forms, with or without modification, are permitted
+  provided that the following conditions are met:
+  1. Redistributions of source code must retain the above copyright notice, this list of conditions
+     and the following disclaimer.
+  2. Redistributions in binary form must reproduce the above copyright notice, this list of
+     conditions and the following disclaimer in the documentation and/or other materials provided
+     with the distribution.
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS `AS IS' AND ANY EXPRESS OR
+  IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND
+  FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR
+  CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+  DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+  DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER
+  IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF
+  THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.

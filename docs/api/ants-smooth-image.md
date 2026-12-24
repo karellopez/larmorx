@@ -127,4 +127,4 @@ changed the result ([upstream-defects.md](upstream-defects.md); each entry in th
 - Where ANTs crashes (a missing input, no output name), larmorx exits 1 with a message.
 - The median orders `-0.0` before `+0.0` (and NaN last); ITK's `std::nth_element` leaves
   that to chance.
-- Images are NIfTI only.
+- Images: NIfTI and ITK's other formats ([which, and what each can hold](ants-image-formats.md)).

@@ -19,10 +19,28 @@ STATES: dict[str, tuple[bool, str]] = {
     "same": (True, "both programs ran on the probe and wrote the same bytes"),
     "cases": (True, "passing parity cases use it (their number is given)"),
     "both fail": (True, "the original fails or crashes on the probe, and larmorx refuses it too"),
+    "dead": (
+        True,
+        "the original refuses this whatever is given (the detail names its line), larmorx too",
+    ),
+    "memory": (
+        True,
+        "the original's file holds memory it never wrote, so no two runs agree; larmorx writes the "
+        "rest alike and zeros there, and by default the right file",
+    ),
+    "empty": (
+        True,
+        "the original writes a file that holds nothing and that it cannot read back; larmorx says so and "
+        "writes none",
+    ),
     "differs": (False, "both ran on the probe and the results differ"),
     "refused": (False, "the original does it; larmorx answers that it does not support it yet"),
     "fails": (False, "the original does it; larmorx fails with another message"),
     "missing": (False, "larmorx has no such operation yet"),
+    "unproved": (
+        False,
+        "both fail on the probe, and nothing the original accepts here has been tried",
+    ),
     "no case": (False, "larmorx accepts it, and no parity case uses it: nothing proves it"),
 }
 

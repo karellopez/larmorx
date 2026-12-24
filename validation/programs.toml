@@ -208,6 +208,16 @@ records = { replica = ["ants-atropos"] }
 
 [[program]]
 group = "ants"
+name = "image-formats"
+python = "lx.ants"
+does = "The image formats every ANTs program and function reads and writes beside NIfTI: MetaImage, NRRD, HDF5, MGH, VTK, GIPL, MRC, Stimulate, TIFF, LSM, PNG, JPEG, BMP and BioRad."
+api = "docs/api/ants-image-formats.md"
+records = { replica = ["ants-image-formats"] }
+original = "ITK 5.4.5 in ANTs 2.6.5"
+next_release = ["replica"]
+
+[[program]]
+group = "ants"
 name = "transforms-hdf5"
 python = "lx.transforms.read"
 does = "ITK's transform files, text, MATLAB and HDF5 (`.h5`), read and written in pure Rust."

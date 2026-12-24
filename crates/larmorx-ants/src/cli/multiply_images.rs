@@ -19,7 +19,7 @@
 //!
 //! Images of several components (vectors, tensors) are multiplied component by component where ANTs
 //! has them: 2 or 3 components in 2D, 3, 6 or 7 in 3D, 2, 3, 4, 6 or 7 in 4D; any other number is
-//! read as one gray value (ITK-124: refused by default). 2, 3 or 4 dimensions (ANTs also accepts 1).
+//! read as one gray value (ITK-124: refused by default). 1 to 4 dimensions.
 
 use std::io::Write;
 
@@ -30,7 +30,7 @@ use super::cstd::{StrictNumber, atof, stoi, strict_f32};
 use larmorx_io::nifti::itk::{ItkComponents, ItkImage};
 
 use crate::image::{
-    AntsImage, FileStore, ImageStore, ReadError, component_order, components, convert_voxels,
+    AntsImage, ImageStore, ReadError, Writing, component_order, components, convert_voxels,
     converted, default_alpha, from_itk, geometry_in, planes,
 };
 use crate::image_math::Operand;
@@ -58,10 +58,10 @@ pub fn main_given(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> u8 {
-    match given.upstream_defects() {
-        Ok(mode) => run(
+    match super::settings(given) {
+        Ok((mode, mut files)) => run(
             args,
-            &mut FileStore,
+            &mut files,
             given.n_threads_or(super::itk_threads),
             mode,
             out,
@@ -131,10 +131,7 @@ fn multiply(
             ));
         }
     };
-    if !(2..=4).contains(&dim) {
-        if dim == 1 {
-            return Err("larmorx: MultiplyImages: dimension 1 is not supported yet".into());
-        }
+    if !(1..=4).contains(&dim) {
         let _ = writeln!(out, " not supported {dim}");
         return Err(String::new());
     }
@@ -149,7 +146,7 @@ fn multiply(
     let per_voxel = components(&raw);
     if matches!(
         (dim, per_voxel),
-        (_, 3) | (2 | 4, 2) | (4, 4) | (3 | 4, 6 | 7)
+        (_, 3) | (1 | 2 | 4, 2) | (4, 4) | (3 | 4, 6 | 7)
     ) {
         return multiply_components(argv, &raw, dim, store, n_threads, notices);
     }
@@ -189,7 +186,7 @@ fn multiply(
     notices.extend(product_notices);
     let output = first.derived(product);
     store
-        .save(&argv[4], &output.into(), n_threads)
+        .save(&argv[4], &output.into(), Writing::plain(n_threads), notices)
         .map_err(|e| format!("larmorx: cannot write '{}': {e}", argv[4]))
 }
 
@@ -332,7 +329,8 @@ fn multiply_components(
             &output.into(),
             n,
             ItkComponents::Vector,
-            n_threads,
+            Writing::plain(n_threads),
+            notices,
         )
         .map_err(|e| format!("larmorx: cannot write '{}': {e}", argv[4]))
 }

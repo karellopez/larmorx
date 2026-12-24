@@ -163,6 +163,9 @@ class AntsCase:
     #: thread band where the result differs from ANTs as built; the data panel's tier measures
     #: it on one call of each kind of node (:mod:`~larmorx_validation.parity.ants_threaded`).
     band: bool = True
+    #: ANTs' thread count, where it must be another than :data:`THREADS` (the blob detector crashes
+    #: with more than one, ANTS-60).
+    ants_threads: int | None = None
     fix_expect: Callable[[list[str], list[Path], Path], tuple[bool, str, object]] | None = field(
         default=None, compare=False
     )
@@ -660,7 +663,7 @@ def run_case(case: Case, checks: CheckList) -> None:
             return
         results = {}
         for tool, runner in [
-            ("ants", functools.partial(_run_ants, never=case_never(c))),
+            ("ants", functools.partial(_run_ants, threads=c.ants_threads, never=case_never(c))),
             ("larmorx", _run_larmorx),
         ]:
             outdir = _own_folder(c, tmp, tool)
@@ -870,7 +873,11 @@ def known_summary(results: list[CaseResult]) -> list[str]:
 def _values(path: Path) -> np.ndarray:
     import nibabel as nib
 
-    return np.asanyarray(nib.load(path).dataobj.get_unscaled())
+    values = np.asanyarray(nib.load(path).dataobj.get_unscaled())
+    if values.dtype.fields:
+        # Colours (RGB24): their bytes.
+        return np.stack([values[name] for name in values.dtype.names], -1)
+    return values
 
 
 # ------------------------------------------------------------------------------------------------

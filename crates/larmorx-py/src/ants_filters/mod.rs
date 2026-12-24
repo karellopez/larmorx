@@ -32,6 +32,7 @@ use std::path::PathBuf;
 use larmorx_ants::image::{FileStore, ImageStore, OutputImage, ReadError, Writing};
 use larmorx_core::Grid3;
 use larmorx_core::defects::Notices;
+use larmorx_io::itk_transform::ItkTransformParts;
 use larmorx_io::nifti::itk::{
     GeometrySource, ItkComponents, ItkGeometry, ItkImage, ItkMeta, ItkVoxels, upper_to_lower_order,
 };
@@ -147,6 +148,22 @@ impl ImageStore for MemoryStore {
         }
     }
 
+    /// A captured transform is kept as ITK's text file of it.
+    fn save_transform(
+        &mut self,
+        name: &str,
+        parts: &[ItkTransformParts],
+        notices: &mut Notices,
+    ) -> Result<(), String> {
+        if self.captures(name) {
+            let text = larmorx_io::itk_transform::write_itk_text_parts(parts)?;
+            self.texts.insert(name.to_owned(), text);
+            Ok(())
+        } else {
+            FileStore::default().save_transform(name, parts, notices)
+        }
+    }
+
     fn load_text(&mut self, name: &str) -> Result<String, String> {
         let file = self.aliases.get(name).map_or(name, String::as_str);
         FileStore::default().load_text(file)
@@ -159,6 +176,35 @@ impl ImageStore for MemoryStore {
         } else {
             FileStore::default().save_text(name, text)
         }
+    }
+}
+
+const INTENT_DISPVECT: i32 = 1006;
+
+/// The vectors of a displacement field between RAS+ (a file's) and LPS+ (ITK's): the first two
+/// thirds of the values with the other sign.
+fn turned_vectors(voxels: ItkVoxels) -> ItkVoxels {
+    fn turn<T: Copy + std::ops::Neg<Output = T>>(mut v: Vec<T>) -> Vec<T> {
+        let n = v.len() / 3 * 2;
+        for x in &mut v[..n] {
+            *x = -*x;
+        }
+        v
+    }
+    match voxels {
+        ItkVoxels::F32(v) => ItkVoxels::F32(turn(v)),
+        ItkVoxels::F64(v) => ItkVoxels::F64(turn(v)),
+    }
+}
+
+/// The NIfTI intent of an output of several components per voxel.
+fn intent_of(kind: ItkComponents) -> i32 {
+    match kind {
+        ItkComponents::Vector | ItkComponents::Channels => 1007,
+        ItkComponents::SymmetricMatrix | ItkComponents::SecondRankTensor => 1005,
+        ItkComponents::Displacement => INTENT_DISPVECT,
+        // `NIFTI_INTENT_RGB_VECTOR`: a NIfTI file of RGB24 has no components.
+        ItkComponents::Rgb => 2003,
     }
 }
 
@@ -186,6 +232,11 @@ fn itk_image_from_py(
             a.shape().to_vec(),
             ItkVoxels::F64(view.t().iter().copied().collect()),
         )
+    };
+    let voxels = if intent == INTENT_DISPVECT {
+        turned_vectors(voxels)
+    } else {
+        voxels
     };
     if intent != 0 {
         if shape.len() < 3 {
@@ -314,10 +365,19 @@ fn components_to_py<'py>(
     components: usize,
     kind: ItkComponents,
 ) -> PyResult<Bound<'py, PyTuple>> {
-    let order: Vec<usize> = match kind {
-        ItkComponents::Vector | ItkComponents::Channels => (0..components).collect(),
-        ItkComponents::SymmetricMatrix => upper_to_lower_order(components)
-            .ok_or_else(|| PyValueError::new_err("not a symmetric matrix"))?,
+    let order: Vec<usize> = if kind.is_symmetric() {
+        upper_to_lower_order(components)
+            .ok_or_else(|| PyValueError::new_err("not a symmetric matrix"))?
+    } else {
+        (0..components).collect()
+    };
+    let image = match (image, kind) {
+        (OutputImage::F32(mut i), ItkComponents::Displacement) => {
+            let n = i.data.len() / 3 * 2;
+            i.data[..n].iter_mut().for_each(|v| *v = -*v);
+            OutputImage::F32(i)
+        }
+        (image, _) => image,
     };
     macro_rules! stored {
         ($i:expr) => {{
@@ -356,8 +416,8 @@ fn components_to_py<'py>(
 /// `(data, ras_affine, descrip, extra_spacing)` (the spacing of the axes after the third,
 /// such as the repetition time), or to a file path the name stands for; writes to the names in
 /// `outputs` (one ending in `*` is every name it begins) are returned instead of written
-/// (`antsApplyTransforms`' as `(data, ras_affine, descrip, intent_code, spacing, origin)`, the
-/// spacing and the origin of every axis of its grid, LPS).
+/// (`antsApplyTransforms`', and any of several components per voxel, as
+/// `(data, ras_affine, descrip, intent_code, spacing, origin)`, the spacing and the origin of every axis of its grid, LPS).
 /// Returns `(exit_code, stdout, stderr, {name: (data, ras_affine, descrip)})`, the value of a
 /// text file its text. The
 /// program runs in the D13 mode `upstream_defects` (`"fix"` or `"reproduce"`); its notices
@@ -418,8 +478,10 @@ fn ants_program<'py>(
     let code = py.detach(|| run(&args, &mut store, n_threads, mode, &mut out, &mut err));
     let produced = PyDict::new(py);
     for (name, image) in store.outputs {
-        // antsApplyTransforms' outputs with what their arrays do not say.
-        let extra = (program == "antsApplyTransforms").then(|| {
+        // antsApplyTransforms' outputs, and those of several components per voxel, with what their
+        // arrays do not say.
+        let described = program == "antsApplyTransforms" || store.components.contains_key(&name);
+        let extra = described.then(|| {
             let g = image.geometry();
             (g.spacing.clone(), g.origin.clone())
         });
@@ -431,11 +493,10 @@ fn ants_program<'py>(
             produced.set_item(name, value)?;
             continue;
         };
-        let intent = match store.components.get(&name) {
-            Some((_, ItkComponents::Vector | ItkComponents::Channels)) => 1007,
-            Some((_, ItkComponents::SymmetricMatrix)) => 1005,
-            None => 0,
-        };
+        let intent = store
+            .components
+            .get(&name)
+            .map_or(0, |(_, kind)| intent_of(*kind));
         let mut items: Vec<Bound<'py, PyAny>> = value.iter().collect();
         items.push(pyo3::types::PyInt::new(py, intent).into_any());
         items.push(PyList::new(py, spacing)?.into_any());

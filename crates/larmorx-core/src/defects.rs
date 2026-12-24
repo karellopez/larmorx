@@ -235,9 +235,9 @@ defects! {
         "a dimension other than 2, 3 or 4 runs as 2D";
     ANTS_61 = "ANTS-61", "antsRegistration", true,
         "a stage that combines IGDM with ICP, PSE or JHCT, or lists it after an image metric, registers only one kind of point set: ITK finds fewer inputs than metrics and throws (the stage is dropped), or crashes";
-    ANTS_62 = "ANTS-62", "antsRegistration", true,
+    ANTS_62 = "ANTS-62", "ANTs", true,
         "a text point set that ends with a newline gets one more point from uninitialised variables (in the oracle's build, a copy of the last point)";
-    ANTS_63 = "ANTS-63", "antsRegistration", true,
+    ANTS_63 = "ANTS-63", "ANTs", true,
         "a binary VTK point set's labels are read only as far as one point's components: the other labels are uninitialised memory";
     ANTS_65 = "ANTS-65", "antsRegistration", true,
         "IGDM's estimated intensity sigma ignores both point sets' minima (they are never updated) and subtracts the moving maximum: it is the difference of the two maxima, or the larger maximum";
@@ -1263,6 +1263,10 @@ defects! {
         "ConvertImageSetToEigenvectors crashes for every input: the lines that size its matrix are commented out";
     ANTS_232 = "ANTS-232", "ImageMath", true,
         "NeighborhoodCorrelation with a radius of 0 prints a number made of rounding errors (-3.5, 379): a window of one voxel has no correlation";
+    ANTS_233 = "ANTS-233", "ImageMath", true,
+        "ConvertLandmarkFile's VTK files begin with '#vtk DataFile' for '# vtk DataFile', so no VTK program reads them; points of four coordinates are written with two of them, all on one line";
+    ANTS_234 = "ANTS-234", "ImageMath", true,
+        "MatchBlobs writes its two tables into the working folder under fixed names (temp_corrmat.csv, temp_distmat2.csv): two runs at once overwrite each other's";
     ITK_118 = "ITK-118", "ImageMath", true,
         "ITK's projection filters move the origin along the projected axis by half a voxel times the axis' number minus one (billions of mm for the first axis, an unsigned integer that wraps) instead of to the middle of the projected range";
     ITK_119 = "ITK-119", "ImageMath", true,

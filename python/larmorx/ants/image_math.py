@@ -17,7 +17,14 @@ import numpy as np
 
 from larmorx import _core
 from larmorx._defects import UpstreamDefectsName, check, parse_line, warn
-from larmorx.ants._filters import float_input, mask_input, memory_image, result
+from larmorx.ants._filters import (
+    described_image,
+    float_input,
+    mask_input,
+    memory_image,
+    result,
+    voxel_intent,
+)
 from larmorx.image import Image
 
 __all__ = [
@@ -43,7 +50,18 @@ _TABLES = {
     "DiceAndMinDistSum",
     "LabelStats",
     "ROIStatistics",
+    "RandomlySampleImageSetToCSV",
     "TimeSeriesToMatrix",
+}
+#: The operations whose output is another kind of file, or a prefix.
+_OUTPUTS = {
+    "BlobDetector": _OUTPUT,
+    "ConvertImageSetToEigenvectors": _STEM,
+    "ConvertLandmarkFile": f"{_STEM}.txt",
+    "CoordinateComponentImages": _STEM,
+    "MakeAffineTransform": f"{_STEM}.mat",
+    "MatchBlobs": _STEM,
+    "ReflectionMatrix": f"{_STEM}.mat",
 }
 
 
@@ -64,7 +82,8 @@ def _operand(value: Any, index: int, inputs: dict[str, Any]) -> str:
     if isinstance(value, (str, os.PathLike)):
         return os.fspath(value)
     name = f"lx-input-{index}.nii.gz"
-    inputs[name] = memory_image(value)
+    intent = voxel_intent(value)
+    inputs[name] = (*memory_image(value), intent) if intent else memory_image(value)
     return name
 
 
@@ -89,10 +108,14 @@ class ImageMathOutputs:
     #: names for further outputs gets them as ``lx-output<key>.nii.gz``.
     images: dict[str, Image] = field(default_factory=dict)
     #: The text file it writes (``ConvertImageToFile``, ``LabelStats``), else empty; the table of
-    #: ``DiceAndMinDistSum``, which writes a log too.
+    #: ``DiceAndMinDistSum``, which writes a log too; a transform as ITK's text file
+    #: (``ReflectionMatrix``).
     text: str = ""
     #: What it prints (``PearsonCorrelation``, ``MinMaxMean``, ``Where``, ``total``, ...).
     printed: str = ""
+    #: Every text file by what the operation adds to the output's name
+    #: (``"evecs_for_label1.csv"``).
+    texts: dict[str, str] = field(default_factory=dict)
 
 
 def _run(
@@ -130,15 +153,17 @@ def _run(
     if code != 0:
         message = "\n".join(s for s in (err.strip(), out.strip()) if s)
         raise ImageMathError(message or f"ImageMath {operation} failed")
-    images, text = {}, ""
+    images, texts, text = {}, {}, ""
     for name, value in sorted(produced.items()):
         if isinstance(value, str):
-            text = value
-        else:
-            data, affine, _descrip = value
-            key = name.replace(_STEM, "", 1).removesuffix(_EXTENSION)
-            images[key] = Image(data, affine)
-    return ImageMathOutputs(images, text, out), err
+            text = texts[name.replace(_STEM, "", 1)] = value
+            continue
+        data, affine, _descrip, *described = value
+        key = name.replace(_STEM, "", 1).removesuffix(_EXTENSION)
+        images[key] = (
+            described_image(data, affine, *described) if described else Image(data, affine)
+        )
+    return ImageMathOutputs(images, text, out, texts), err
 
 
 def image_math_outputs(
@@ -159,11 +184,7 @@ def image_math_outputs(
     operands are the labels, the three priors and the three posteriors, and what it would write
     comes back as ``images[""]`` (the labels) and ``images["1"]`` to ``["3"]`` (the posteriors).
     """
-    output = _OUTPUT
-    if operation == "CoordinateComponentImages":
-        output = _STEM
-    elif operation in _TABLES:
-        output = f"{_STEM}.csv"
+    output = f"{_STEM}.csv" if operation in _TABLES else _OUTPUTS.get(operation, _OUTPUT)
     outputs, _ = _run(operation, operands, output, dimension, n_threads, upstream_defects)
     return outputs
 

@@ -55,6 +55,18 @@ pub fn propagate_labels(
     stop: f32,
     mode: UpstreamDefects,
 ) -> Result<Propagated, FilterError> {
+    propagate(speed, labels, operation, check, stop, mode, true)
+}
+
+fn propagate(
+    speed: VolumeRef<'_, f32>,
+    labels: &[f32],
+    operation: Propagation,
+    check: TopologyCheck,
+    stop: f32,
+    mode: UpstreamDefects,
+    other_mode: bool,
+) -> Result<Propagated, FilterError> {
     let threshold = match operation {
         Propagation::Itk => 1.0e-9f32,
         Propagation::Ants => 0.5,
@@ -130,9 +142,20 @@ pub fn propagate_labels(
             *l = 0.0;
         }
     }
-    out.border = front.border;
-    out.components = front.components;
+    (out.border, out.components) = (front.border, front.components);
     out.front = Some(front.label);
+    if other_mode && (out.border || out.components) {
+        // Whether the defect the fronts met changes the labels: the other way, too.
+        let mode = if mode.fix() {
+            UpstreamDefects::Reproduce
+        } else {
+            UpstreamDefects::Fix
+        };
+        let other = propagate(speed, labels, operation, check, stop, mode, false)?;
+        let changed = other.labels != out.labels;
+        out.border &= changed;
+        out.components &= changed;
+    }
     Ok(out)
 }
 
@@ -200,19 +223,28 @@ pub fn extend_values(
         }
     }
     let rules = Marching::Itk { fix: mode.fix() };
-    let mut front = Front::new(
-        speed.size,
-        speed.spacing,
-        speed.data,
-        rules,
-        TopologyCheck::Nothing,
-    )?
-    .extending(start);
-    front.run(&alive, &trial, 1.0e9)?;
+    let run = |rules, start| -> Result<_, FilterError> {
+        let mut front = Front::new(
+            speed.size,
+            speed.spacing,
+            speed.data,
+            rules,
+            TopologyCheck::Nothing,
+        )?
+        .extending(start);
+        front.run(&alive, &trial, 1.0e9)?;
+        Ok((front.extension.take().expect("the extension"), front.border))
+    };
+    let (values, mut border) = run(rules, start.clone())?;
+    if border {
+        // Whether the border changes a value.
+        let (other, _) = run(Marching::Itk { fix: !mode.fix() }, start)?;
+        border = values != other;
+    }
     Ok(Extended {
-        values: front.extension.take().expect("the extension"),
+        values,
         unwritten,
-        border: front.border,
+        border,
     })
 }
 

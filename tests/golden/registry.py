@@ -1600,6 +1600,117 @@ IMAGE_MATH_MORE: dict[str, tuple[str, str, tuple[str, ...], tuple[str, ...] | No
         ("out.nii",),
     ),
     "PureTissueN4WeightMask": ("3", "out.nii", ("probability.nii", "mask.nii"), ("out.nii",)),
+    # fronts and filters
+    "PropagateLabelsThroughMask": (
+        "3",
+        "out.nii",
+        ("probability.nii", "labels.nii", "40", "2"),
+        ("out.nii",),
+    ),
+    "oldPropagateLabelsThroughMask": (
+        "2",
+        "out.nii",
+        ("plane_mask.nii", "blobs.nii", "100", "1"),
+        ("out.nii", "out_speed.nii", "out_label.nii"),
+    ),
+    "FastMarchingExtension": (
+        "3",
+        "out.nii",
+        ("probability.nii", "mask.nii", "anat.nii"),
+        ("out.nii",),
+    ),
+    "Sharpen": ("3", "out.nii", ("anat.nii",), ("out.nii",)),
+    "Canny": ("3", "out.nii", ("anat.nii", "1.5", "2", "6"), ("out.nii",)),
+    "PeronaMalik": ("3", "out.nii", ("anat.nii", "3", "0.5"), ("out.nii",)),
+    "Convolve": ("3", "out.nii", ("anat.nii", "course_labels.nii"), ("out.nii",)),
+    "InPaint": ("3", "out.nii", ("probability.nii", "3"), ("out.nii",)),
+    "PoissonDiffusion": ("3", "out.nii", ("probability.nii", "mask.nii", "1", "1", "8"), ("out.nii",)),
+    # vectors and transforms
+    "vm": ("3", "out.nii", ("apply_vectors.nii", "apply_vectors.nii"), ("out.nii",)),
+    "v+": ("2", "out.nii", ("apply_plane_vectors.nii", "1.5"), ("out.nii",)),
+    "v-": ("3", "out.nii", ("apply_vectors.nii", "0.25"), ("out.nii",)),
+    "vmresample": ("3", "out.nii", ("apply_vectors.nii", "apply_vectors.nii"), ("out.nii",)),
+    "ExtractVectorComponent": ("3", "out.nii", ("apply_vectors.nii", "2"), ("out.nii",)),
+    "ComponentToVector": ("3", "out.nii", ("anat.nii", "anat2.nii"), ("out.nii",)),
+    "FuseNImagesIntoNDVectorField": (
+        "3",
+        "out.nii",
+        ("anat.nii", "anat2.nii", "signed.nii"),
+        ("out.nii",),
+    ),
+    "SetTimeSpacingWarp": ("3", "out.nii", ("apply_vectors.nii", "2.5"), ("out.nii",)),
+    "ReplicateDisplacement": (
+        "2",
+        "out.nii",
+        ("apply_plane_vectors.nii", "3", "2", "1"),
+        ("out.nii",),
+    ),
+    "InvId": ("3", "out.nii", ("apply_vectors.nii", "apply_vectors.nii"), ("out.nii",)),
+    "Lipschitz": ("2", "out.nii", ("apply_plane_vectors.nii",), ("out.nii",)),
+    "KinematicTensor": ("3", "out.nii", ("apply_vectors.nii", "ls"), ("out.nii",)),
+    "ReflectionMatrix": ("3", "out.mat", ("anat.nii", "1"), ("out.mat",)),
+    "MakeAffineTransform": ("4", "out.txt", ("1",), ("out.txt",)),
+    # tensors
+    "4DTensorTo3DTensor": ("3", "out.nii", ("tensor6.nii",), ("out.nii",)),
+    "FSLTensorToITK": ("3", "out.nii", ("tensor6.nii",), ("out.nii",)),
+    "ITKTensorToFSL": ("3", "out.nii", ("apply_tensors.nii",), ("out.nii",)),
+    "ExtractComponentFrom3DTensor": ("3", "out.nii", ("apply_tensors.nii", "xy"), ("out.nii",)),
+    "SmoothTensorImage": ("3", "out.nii", ("apply_tensors.nii", "2"), ("out.nii",)),
+    "TensorColor": ("3", "out.hdr", ("apply_tensors.nii",), ("out.hdr", "out.img")),
+    "TensorFA": ("3", "out.nii", ("apply_tensors.nii",), ("out.nii",)),
+    "TensorFANumerator": ("3", "out.nii", ("apply_tensors.nii",), ("out.nii",)),
+    "TensorFADenominator": ("3", "out.nii", ("apply_tensors.nii",), ("out.nii",)),
+    "TensorIOTest": ("3", "out.nii", ("apply_tensors.nii",), ("out.nii",)),
+    "TensorMeanDiffusion": ("3", "out.nii", ("apply_tensors.nii",), ("out.nii",)),
+    "TensorRadialDiffusion": ("3", "out.nii", ("apply_tensors.nii",), ("out.nii",)),
+    "TensorAxialDiffusion": ("3", "out.nii", ("apply_tensors.nii",), ("out.nii",)),
+    "TensorEigenvalue": ("3", "out.nii", ("apply_tensors.nii", "1"), ("out.nii",)),
+    "TensorToVector": ("3", "out.nii", ("apply_tensors.nii",), ("out.nii",)),
+    "TensorToVectorComponent": ("3", "out.nii", ("apply_tensors.nii", "1"), ("out.nii",)),
+    "TensorMask": ("3", "out.nii", ("apply_tensors.nii", "apply_tensors.nii"), ("out.nii",)),
+    "TensorToPhysicalSpace": ("3", "out.nii", ("apply_tensors.nii",), ("out.nii",)),
+    "TensorToLocalSpace": ("3", "out.nii", ("apply_tensors.nii",), ("out.nii",)),
+    "ValidTensor": ("3", "out.nii", ("apply_tensors.nii",), ("out.nii",)),
+    # metrics, tables, features and headers
+    "NeighborhoodCorrelation": ("3", "none.nii", ("anat.nii", "anat2.nii", "2", "mask.nii"), None),
+    "NormalizedCorrelation": ("3", "none.nii", ("anat.nii", "anat2.nii"), None),
+    "Demons": ("2", "none.nii", ("plane.nii", "plane2.nii"), None),
+    "Mattes": ("3", "none.nii", ("anat.nii", "anat2.nii", "16"), None),
+    "ConvertImageSetToMatrix": (
+        "3",
+        "out.csv",
+        ("0", "mask.nii", "anat.nii", "anat2.nii"),
+        ("out.csv",),
+    ),
+    "RandomlySampleImageSetToCSV": ("3", "out.csv", ("20", "anat.nii", "anat2.nii"), ("out.csv",)),
+    "ConvertImageSetToEigenvectors": (
+        "3",
+        "out",
+        ("2", "labels.nii", "anat.nii", "anat2.nii", "signed.nii"),
+        ("outevecs_for_label1.csv", "outavg_for_labels.csv"),
+    ),
+    "TimeSeriesRegionCorr": ("2", "out.nii", ("plane_mask.nii", "plane.nii", "2"), ("out.nii",)),
+    "BlobDetector": (
+        "3",
+        "out.nii",
+        ("anat.nii", "12", "anat2.nii", "out_second.nii", "4", "2", "0.5"),
+        ("out.nii", "out_second.nii"),
+    ),
+    "MatchBlobs": (
+        "3",
+        "out",
+        ("anat.nii", "landmarks.nii", "anat2.nii", "12", "2", "0.5"),
+        (
+            "outlm1.nii.gz",
+            "outlm2.nii.gz",
+            "outconf2.nii.gz",
+            "outtemp_corrmat.csv",
+            "outtemp_distmat2.csv",
+        ),
+    ),
+    "ConvertLandmarkFile": ("3", "out.vtk", ("labels.nii",), ("out.vtk",)),
+    "CompareHeadersAndImages": ("3", "out.nii", ("reference.nii", "anat_nan.nii"), ("out.nii",)),
+    "PH": ("3", "none.nii", ("anat.nii",), None),
 }
 #: Of these, the ones larmorx refuses with ANTs' defects corrected.
 IMAGE_MATH_MORE_REPRODUCED = ("PCASLQuantifyCBF",)
@@ -1628,7 +1739,7 @@ def _image_math_more(op: str) -> None:
         if written is None:
             return {"stdout": stdout}
         return {
-            file: File(ctx.out(file)) if file.endswith((".txt", ".csv")) else Nifti(ctx.out(file))
+            file: Nifti(ctx.out(file)) if file.endswith((".nii", ".nii.gz")) else File(ctx.out(file))
             for file in written
         }
 
@@ -1663,6 +1774,15 @@ def _course_volume(values: np.ndarray, dtype: type = np.uint8) -> lx.Image:
     return lx.Image(np.asfortranarray(values.astype(dtype)), _course().affine)
 
 
+def _landmarks() -> np.ndarray:
+    """Four landmarks in the inside of ``anat``'s grid."""
+    data = np.zeros(SHAPE3, np.uint8, order="F")
+    x, y, z = (n // 2 for n in SHAPE3)
+    for k, at in enumerate(((x, y, z), (x - 3, y, z), (x, y + 3, z), (x + 2, y - 2, z)), 1):
+        data[at] = k
+    return data
+
+
 def _course_labels() -> np.ndarray:
     """Blocks of labels 0 to 3 of 3 x 2 x 2 voxels."""
     i, j, k = np.indices((9, 8, 7))
@@ -1684,6 +1804,7 @@ _WRITERS.update(
             anat().with_data((ints(826, SHAPE3, 0, 4) == 0).astype(np.uint8)), p
         ),
         "region_names.txt": lambda p: p.write_bytes(b"First\nSecond\nThird\n"),
+        "landmarks.nii": lambda p: lx.save(anat().with_data(_landmarks()), p),
     }
 )
 
@@ -1719,6 +1840,34 @@ def _(ctx: Context) -> dict[str, Any]:
         "text": text.text,
         "printed": printed.printed,
     }
+
+
+#: Operations whose corrected and reproduced results are computed by different code: the name
+#: given as the output, the operands.
+IMAGE_MATH_REPRODUCED: dict[str, tuple[str, str, tuple[str, ...]]] = {
+    "PropagateLabelsThroughMask": ("3", "fronts.nii", ("probability.nii", "labels.nii", "40", "2")),
+    "KinematicTensor": ("3", "strain.nii", ("apply_vectors.nii", "rs")),
+    "TensorToPhysicalSpace": ("3", "physical.nii", ("apply_tensors.nii",)),
+    "SmoothTensorImage": ("3", "smooth.nii", ("apply_tensors.nii", "2")),
+    "Canny": ("3", "edges.nii", ("anat.nii", "1.5", "2", "6")),
+    "BlobDetector": (
+        "3",
+        "blobs.nii",
+        ("anat.nii", "12", "anat2.nii", "out_second.nii", "4", "2", "0.5"),
+    ),
+}
+
+
+@case("cli.ants.ImageMath.fields_reproduce", covers=("cli:ants ImageMath",))
+def _(ctx: Context) -> dict[str, Any]:
+    """Six operations as ANTs computes them (ITK-160, ITK-161, ANTS-225, ANTS-221, ANTS-223,
+    ANTS-227, ANTS-112, ANTS-116)."""
+    out: dict[str, Any] = {}
+    for op, (dimension, name, operands) in IMAGE_MATH_REPRODUCED.items():
+        files = (_image_math_operand(ctx, a) for a in operands)
+        cli("--n-threads", "1", "ants", "ImageMath", dimension, ctx.out(name), op, *files, upstream_defects=REPRODUCE)  # fmt: skip
+        out[name] = Nifti(ctx.out(name))
+    return out
 
 
 @case("cli.ants.ImageMath.reproduce", covers=("cli:ants ImageMath",))

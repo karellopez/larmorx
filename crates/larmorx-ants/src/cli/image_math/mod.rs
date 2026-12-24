@@ -52,6 +52,7 @@
 mod arithmetic;
 mod components;
 mod confounds;
+mod features;
 mod fields;
 mod filters;
 mod fronts;
@@ -108,6 +109,7 @@ pub const GROUPS: &[&[Operation]] = &[
     filters::OPERATIONS,
     metrics::OPERATIONS,
     matrices::OPERATIONS,
+    features::OPERATIONS,
 ];
 
 /// Every operation name in ANTs v2.6.5's dispatch tables, with the dimensions each table
@@ -373,6 +375,9 @@ pub struct Context<'a> {
     pub err: &'a mut dyn Write,
     /// The D13 mode and the notices of this run.
     pub notices: Notices,
+    /// `ANTS_RANDOM_SEED` on the command line, for the operations that draw random voxels (ANTs
+    /// seeds them from the clock); `None`: larmorx's own.
+    pub seed: Option<i32>,
 }
 
 impl Context<'_> {
@@ -642,11 +647,14 @@ pub fn main_given(
     err: &mut dyn Write,
 ) -> u8 {
     match super::settings(given) {
-        Ok((mode, mut files)) => run(
+        Ok((mode, mut files)) => run_seeded(
             args,
             &mut files,
             given.n_threads_or(super::itk_threads),
             mode,
+            std::env::var("ANTS_RANDOM_SEED")
+                .ok()
+                .and_then(|s| stoi(&s)),
             out,
             err,
         ),
@@ -664,6 +672,19 @@ pub fn run(
     store: &mut dyn ImageStore,
     n_threads: usize,
     mode: UpstreamDefects,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> u8 {
+    run_seeded(args, store, n_threads, mode, None, out, err)
+}
+
+/// [`run`] with the seed of the operations that draw random voxels.
+fn run_seeded(
+    args: &[String],
+    store: &mut dyn ImageStore,
+    n_threads: usize,
+    mode: UpstreamDefects,
+    seed: Option<i32>,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> u8 {
@@ -724,6 +745,7 @@ pub fn run(
         out,
         err,
         notices: Notices::new(mode),
+        seed,
     };
     let code = match (operation.run)(&mut ctx) {
         Ok(()) => 0,

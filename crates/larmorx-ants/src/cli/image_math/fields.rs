@@ -292,6 +292,10 @@ fn run_resample(ctx: &mut Context<'_>) -> Result<(), OpError> {
         return ctx.write_field(&output, first.derived(zeros, d), ItkComponents::Vector);
     }
     let Some(second) = second else {
+        ctx.notices.add(
+            &defects::ANTS_217,
+            "vmresample with a number: an error; ANTs writes vectors of zeros",
+        );
         return Err(OpError::crash(
             "larmorx: vmresample needs a second image, not a number",
         ));

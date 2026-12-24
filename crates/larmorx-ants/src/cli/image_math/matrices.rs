@@ -115,7 +115,7 @@ fn run_matrix(ctx: &mut Context<'_>) -> Result<(), OpError> {
 }
 
 /// The seed of the operations that draw random voxels: ANTs takes it from the clock, so no two of
-/// its runs agree; here the same every time.
+/// its runs agree; here the same every time, or `ANTS_RANDOM_SEED`.
 pub(super) const SEED: i32 = 19_650_218;
 
 /// `RandomlySampleImageSetToCSV`: `ImageMath d out.csv RandomlySampleImageSetToCSV n images...`.
@@ -135,7 +135,8 @@ fn run_samples(ctx: &mut Context<'_>) -> Result<(), OpError> {
     for (k, name) in names.iter().enumerate() {
         let image: AntsImage<f32> = ctx.read(name)?;
         // Each image's generator has the next seed, as in ITK.
-        let voxels = matrices::random_voxels(image.size(), count, SEED + k as i32);
+        let seed = ctx.seed.unwrap_or(SEED).wrapping_add(k as i32);
+        let voxels = matrices::random_voxels(image.size(), count, seed);
         rows.push(voxels.iter().map(|&v| image.data[v]).collect());
     }
     if rows.is_empty() || count == 0 {

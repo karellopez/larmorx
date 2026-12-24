@@ -565,19 +565,12 @@ pub fn upper_to_lower_order(components: usize) -> Option<Vec<usize>> {
     if dim * (dim + 1) / 2 != components {
         return None;
     }
-    let mut index = vec![vec![0usize; dim]; dim];
-    let mut k = 0;
-    for i in 0..dim {
-        for j in i..dim {
-            index[i][j] = k;
-            index[j][i] = k;
-            k += 1;
-        }
-    }
+    // Element (row, column), column >= row, of the upper triangle: the rows before it first.
+    let upper =
+        |row: usize, column: usize| row * dim - row * row.saturating_sub(1) / 2 + column - row;
     Some(
         (0..dim)
-            .flat_map(|i| (0..=i).map(move |j| (i, j)))
-            .map(|(i, j)| index[i][j])
+            .flat_map(|i| (0..=i).map(move |j| upper(j, i)))
             .collect(),
     )
 }

@@ -70,7 +70,7 @@ pub fn blood_flow(
             let decay = math::exp(-w / T1_BLOOD) - math::exp(-(tau + w) / T1_BLOOD);
             (2.0 * 0.85, T1_BLOOD, decay)
         } else {
-            let decay = math::exp(-1.0 * (tau + w) / T1_BLOOD) - math::exp(-1.0 * w / t1_tissue);
+            let decay = math::exp(-(tau + w) / T1_BLOOD) - math::exp(-w / t1_tissue);
             (4.0 * 0.85, t1_tissue, decay)
         }
     };
@@ -111,9 +111,7 @@ pub fn blood_flow(
                         };
                         let scaling = before * f64::from(equilibrium) * after * decay;
                         total += match labelling {
-                            Labelling::PseudoContinuous if !fix => {
-                                LAMBDA * difference * -1.0 / scaling
-                            }
+                            Labelling::PseudoContinuous if !fix => -(LAMBDA * difference) / scaling,
                             _ => LAMBDA * difference / scaling,
                         };
                         pairs += 1;
@@ -209,7 +207,7 @@ pub fn transfer_ratio(
         .zip(m1)
         .enumerate()
         .map(|(v, (&m0, &m1))| {
-            if mask.is_some_and(|m| !(m[v] > 0.0)) {
+            if mask.is_some_and(|m| m[v].is_nan() || m[v] <= 0.0) {
                 return 0.0;
             }
             let ratio = (m0 - m1) / m0;

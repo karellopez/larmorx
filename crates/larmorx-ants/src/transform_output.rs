@@ -345,7 +345,7 @@ fn displacement_field_nd<R: Compute, const D: usize>(
                 let start = displacement(&index, floor);
                 index[0] = first + nx as i64;
                 let end = displacement(&index, floor);
-                for (x, v) in line.chunks_exact_mut(D).enumerate() {
+                for (x, v) in line.as_chunks_mut::<D>().0.iter_mut().enumerate() {
                     let alpha = x as f64 / nx as f64;
                     let one_minus = 1.0 - alpha;
                     for i in 0..D {
@@ -353,7 +353,7 @@ fn displacement_field_nd<R: Compute, const D: usize>(
                     }
                 }
             } else {
-                for (x, v) in line.chunks_exact_mut(D).enumerate() {
+                for (x, v) in line.as_chunks_mut::<D>().0.iter_mut().enumerate() {
                     index[0] = first + x as i64;
                     let d = floor.checked(
                         |f| displacement(&index, f).map(|c| R::r(c).to_f64()),

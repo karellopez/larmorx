@@ -1,4 +1,4 @@
-# ImageMath's other operations: values, grids and time series (ANTs v2.6.5)
+# ImageMath's other operations: values, grids, time series, perfusion and labels (ANTs v2.6.5)
 
 What the operations ported from 2026-12-23 on really do, by family; those ported before are in
 [ants-image-programs.md](ants-image-programs.md), [ants-gaussian-filters.md](ants-gaussian-filters.md)
@@ -113,3 +113,89 @@ ITK 4's threading.
   `/data/v1100.2/out.nii.gz` (ANTS-170). `TimeSeriesDisassemble` splits the file's name.
 - **`TimeSeriesAssemble`** compares no sizes (ANTS-181).
 - **`TimeSeriesSubset`** asked for 0 volumes writes nothing and exits 0 (ANTS-183).
+
+## Tables of a series (2026-12-24)
+
+- **`TimeSeriesToMatrix`** (line 3638) takes the extension with `GetFilenameExtension`, everything
+  from the name's *first* dot, and accepts `.csv` and `.mha` (ANTS-194). An empty mask leaves the
+  matrix without a buffer, the writer throws, and nothing is written.
+- **`ComputeTimeSeriesLeverage`** (3502): the neighbours of volume `t` run from `t − k/2` to
+  `t + k/2` *excluded* (`for (k = lo; k < hi; k++)`), so 4 neighbours are 3, and `k = 1`, or `k = 2` for the
+  first volume, leaves none: 0/0 (ANTS-196).
+- **`ThreeTissueConfounds`** (4546) returns after its table: the correlations and the corrected
+  series below it are never computed. Without a voxel of the CSF's label it makes a table of one
+  column and writes the second and third into it: a crash.
+- **`CompCorrAuto`** (4251) sizes its matrix by the voxels of label 1 and fills it with every voxel
+  above 0 (ANTS-204). Its components are the eigenvectors (vnl's SVD) of `X·Xᵀ + 0.001·I`, `X` the
+  most variable voxels' series as they are: `GetCovMatEigenvector` computes the normalized
+  matrix's product and then overwrites it (`Utilities/antsMatrixUtilities.hxx:112-118`), so the first
+  component is close to the mean course. *Kept and documented (rule C):* what the operation gives
+  everyone is a table of regressors, and larmorx has the usual CompCor among fMRIPrep's
+  confounds. `NormalizeMatrix` replaces a column that never changes by `drand32()` seeded with
+  `time(nullptr)`. *Read; verified* (two runs differ).
+
+## Interpolation in time
+
+- **`TimeSeriesInterpolationSubtraction`** (2701, `Utilities/itkAlternatingValueDifferenceImageFilter.hxx`)
+  splits the series into the even volumes and the odd ones. `BeforeThreadedGenerateData` doubles
+  the spacing and then moves the label's origin by the *doubled* spacing, so the first label volume
+  stands at 2 TR instead of 1 (ANTS-197). *Shown without larmorx:* on a ramp in time the difference is
+  one TR's rise, not 0. Both halves have `T/2` volumes, so the last of an odd number is written past
+  the control's end (ANTS-198). The sinc has a radius of 4 and a Hamming window; every interpolation is
+  in four dimensions, on points that fall on the spatial grid.
+- **`SliceTimingCorrection`** (2857) catches the exception its filter throws ("Subclass should
+  override this method", ITK 5) and returns; the program exits 0 (ANTS-199). Its default delay, the
+  TR over the slices in float, would also fail the filter's own check by a rounding error for many
+  TRs. *larmorx:* each voxel's course interpolated along time at `t − k·delay/TR`, the first value held
+  before the first sample. ANTs' filter as written would repeat the second volume in place of the
+  first, and the last but one in place of the last.
+
+## Perfusion
+
+- **`PASL`** and **`pCASL`** (3805, 4000) set `M_0 = calculatedM0` in the branch where an M0 image was
+  given, so the image is a mask (ANTS-200). `PASL`'s `TI_2 = TI_1 + t · slice_delay` runs with the
+  volume's number `t`; the comment above it says "slice_number" (ANTS-201): in a series of 100 volumes
+  the last pair's flow is scaled by `e^(4116/1650)`, 12 times the first's. `pCASL`'s comment and help
+  state Wang et al.'s model, `λΔM / (2αM₀T₁ₐ[e^(−w/T₁ₐ) − e^(−(τ+w)/T₁ₐ)])`; the code has a factor 4 and
+  the tissue's T₁ in two places. Without a pair or an M0 value, 0/0 (ANTS-202). The results are in
+  1/ms: neither operation applies the factor to ml/100 g/min. *Kept.*
+- **`PASLQuantifyCBF`** (3334) aborts: its filter has no method for ITK 5's threading (ANTS-203). As
+  written, `Utilities/itkPulsedArterialSpinLabeledCerebralBloodFlowImageFilter.hxx:105-130` would take
+  `TI₂ − TI₁` for the time of the decay, `SliceDelay · (z − 1)` for slice `z` counted from 0, and
+  `5.4·10⁶ · λ` for the unit factor, which is `6·10⁶ · 0.9` with λ in it already (its comment says
+  540,000). *larmorx:* the QUIPSS II model (Wong et al. 1998, Alsop et al. 2015) with the help's
+  parameters (its `TI2` is 1900, the filter's 1700).
+
+## Labels
+
+- **Equality.** `LabelStats`, `DiceAndMinDistSum` and `ROIStatistics` compare labels within ITK's
+  `FloatAlmostEqual` (4 ulps); the lists of labels hold exact values.
+- **`LabelThickness`** (10917) subtracts the grayscale erosion from the label and uses the
+  *difference* as the index of the surface count (ANTS-207): for a voxel of label 3 beside label 1
+  and the background's corner, label 2 gets it. A label with no voxel at the background gets one
+  voxel's size as its thickness.
+- **`LabelSurfaceArea`** (5229) compares a distance in voxels with twice the mean voxel size in mm, and
+  adds the neighbours' *values*, so its unit is an area only for a mask with voxels of 1 mm. *Kept (rule
+  C):* nothing says which surface it should measure.
+- **`DiceAndMinDistSum`** (9920) writes its table to `<output>.csv` and a line of averages to the
+  output itself.
+- **`RemoveLabelInterfaces`** (9491) sets voxels to 0 through the iterator it reads the neighbours
+  from (ANTS-208).
+- **`EnumerateLabelInterfaces`** (9595) writes `std::string("face") + outname`: with a path, a folder
+  that does not exist (ANTS-211).
+- **`ClusterThresholdVariate`** (567) tests the mask at the index of an iterator that has ended, a
+  voxel after the image's last one; larmorx takes that test as passed. Its size test is `<=`
+  (ANTS-210).
+- **`STAPLE`** (12314) runs `itkSTAPLEImageFilter` once per label up to the largest: for a label nobody
+  drew every sensitivity is 0/0 (ANTS-195). The probabilities are stored in float between iterations,
+  as ITK stores them.
+- **`CorrelationVoting`** (12456) starts its products in the `else` of the first voxel's branch, so
+  one product is missing from the sum it compares with `k·mean·mean` (ANTS-209). For a constant
+  image the numerator is then not 0 and the correlation infinite.
+- **`Check3TissueLabeling`** (13569) reads the output's own file as the segmentation. It walks the
+  permutation with swaps, which is right when two labels are exchanged; when all three change, the
+  third write lands on the first posterior. The labels are rewritten inside the step for the first
+  label only (ANTS-212).
+- **`ROIStatistics`** (11038) interpolates the value image at each voxel's own point, but its
+  interpolator's points are in float (`LinearInterpolateImageFunction<ImageType, float>`): the position
+  is off by up to 10⁻⁵ voxels, and the test for a value is `> 10⁻⁹` (ANTS-213).

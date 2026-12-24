@@ -927,11 +927,15 @@ pub(super) fn queue_of_chain<R: Compute, const D: usize>(
                     .map_err(|e| e.description)?;
                     let data: Vec<[R; D]> = match &f.data {
                         FieldData::F32(v) => v
-                            .chunks_exact(D)
+                            .as_chunks::<D>()
+                            .0
+                            .iter()
                             .map(|c| std::array::from_fn(|k| R::r(f64::from(c[k]))))
                             .collect(),
                         FieldData::F64(v) => v
-                            .chunks_exact(D)
+                            .as_chunks::<D>()
+                            .0
+                            .iter()
                             .map(|c| std::array::from_fn(|k| R::r(c[k])))
                             .collect(),
                     };

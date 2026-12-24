@@ -372,7 +372,7 @@ fn run_quantify(ctx: &mut Context<'_>) -> Result<(), OpError> {
     }
     if [p.ti1, p.t1_blood, p.lambda, p.alpha]
         .iter()
-        .any(|v| !(*v > 0.0))
+        .any(|v| v.is_nan() || *v <= 0.0)
     {
         return Err(OpError::crash(
             "larmorx: PASLQuantifyCBF: TI1, T1blood, Lambda and Alpha must be above 0",

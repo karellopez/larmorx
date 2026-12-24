@@ -17,3 +17,22 @@ FreeSurfer's own random orders (seed -1); with other seeds, how much the order o
 
 `linear.cpp`: `specs/freesurfer-mri-ca-register.md` §4.9a, what `mri_ca_label -align <image> <affine> <atlas> <out>` does from `renormalizing input #0` to the last structure (built with `../freesurfer-volume-probe/build.sh`, which brings ITK's `vnl_qr`; its input
 files are named at its head). FreeSurfer's run ends there with `EXIT_AFTER_INT=1`. **ds000005-sub-01 (274 lines) and ds005003-sub-RS001 (273): 0 lines differ**, matrices to five decimals and voxel counts included. One thing the text had left open: the atlas voxel's sums are single precision throughout (in double: one voxel of 19,233 in one structure, the third decimal of three matrices).
+
+With a third argument (the factor of the first distances: 0 for the official program's, FS-1804) the lateral ventricles first take the start of `-bigventricles` (§5.18 of `specs/mri_ca_label.md`, relay 50): 348 and 554 lines of two small images, 0 differ. The signed distances and Powell's method are FreeSurfer's own functions there, called by name (their
+texts are elsewhere); everything between them is the model's.
+
+## The options (relay 50, 2026-12-24)
+
+`options/`: plain Python models of `specs/mri_ca_label.md` §5's options, and `options/check.py`, which runs FreeSurfer's program through the oracle cache on small images (32³, the replica probes' and noise on them, from fixed seeds) and compares every voxel, every number of the atlases written and every line printed:
+
+    scripts/orchestration/boxed.sh 6 python -P validation/investigations/freesurfer-mri-ca-label-spec-check/options/check.py [iter smooth histo filter grow wmsa images aqueduct]
+
+| Files | The text |
+|---|---|
+| `gca.py`, `hist.py`, `base.py` | the atlas file, the histogram functions, the voxel's place, §4.2 |
+| `renorm.py` | §5.17: `-renormalize_iter`, `-cross-sequence`, `-cross-sequence-new` |
+| `gsm.py`, `histnorm.py` | §5.20 `-gsmooth`, §5.19 `-histo-norm` |
+| `lap.py`, `edits.py`, `wmsa.py` | §5.2 `-f`, §5.6 `-e` and §5.7 `-expand`, §5.9 `-wmsa` |
+| `probs.py`, `aqueduct.py` | §5.15's images, `-mri` and `-normpd`, §5.14 `-sa-aqueduct` |
+
+**2026-12-24: 43 comparisons, 0 with a difference** (8 minutes at one thread). FreeSurfer's older renormalisation ends only with an atlas that has a label above 100 with one clear peak (FS-1352): `check.py` keeps one in its images.

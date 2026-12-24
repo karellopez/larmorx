@@ -35,6 +35,8 @@ MASKS = [
     (r"finished in +[0-9.]+ min", "finished in # min"),
     (r"host= *\S+,", "host=#,"),
     (r"--threads \d+", "--threads #"),
+    # the clock of the placement on a second image
+    (r"^(Creating \w+ distance volumes t=|t = | +vno = \d+, t = |CPTL: t = )\S+$", r"\1#"),
 ]
 DROP = re.compile(
     r"vertices more than 2 sigmas|^@#@FSTIME|^@#@FSLOADPOST|^setenv SUBJECTS_DIR|^cd "

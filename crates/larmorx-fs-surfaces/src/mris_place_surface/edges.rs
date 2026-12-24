@@ -119,16 +119,23 @@ impl Edges {
         dot(w, w).sqrt().to_f64()
     }
 
-    /// The mean length of the edges none of whose corners is still, in single precision.
-    pub fn resting_length(&self, s: &Shape) -> f32 {
+    /// The mean length of the edges none of whose corners is still, in single precision; `None` when there is none.
+    pub fn resting_length(&self, s: &Shape) -> Option<f32> {
+        self.mean_length(s, |e| !e.corners.iter().any(|&v| s.is_ripped(v as usize)))
+    }
+
+    /// The mean length of all edges.
+    pub fn usual_length(&self, s: &Shape) -> Option<f32> {
+        self.mean_length(s, |_| true)
+    }
+
+    fn mean_length(&self, s: &Shape, counts: impl Fn(&Edge) -> bool) -> Option<f32> {
         let (mut sum, mut n) = (F80::ZERO, 0usize);
-        for e in &self.0 {
-            if !e.corners.iter().any(|&v| s.is_ripped(v as usize)) {
-                sum += F80::from_f64(Edges::length(s, e));
-                n += 1;
-            }
+        for e in self.0.iter().filter(|e| counts(e)) {
+            sum += F80::from_f64(Edges::length(s, e));
+            n += 1;
         }
-        (sum / F80::from_f64(n as f64)).to_f64() as f32
+        (n > 0).then(|| (sum / F80::from_f64(n as f64)).to_f64() as f32)
     }
 
     /// The springs' pull added to `pulls`, and their cost.

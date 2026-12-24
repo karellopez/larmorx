@@ -9,7 +9,7 @@
 
 use std::time::Instant;
 
-use larmorx_core::defects::{FS_1479, FS_1556, FS_1558, FS_1559, FS_1866};
+use larmorx_core::defects::{FS_1479, FS_1556, FS_1558, FS_1559, FS_1866, FS_2252};
 use larmorx_fs_core::clib::strerror;
 use larmorx_fs_core::files::{file_exists, path_of};
 use larmorx_fs_core::labels::Label;
@@ -670,11 +670,23 @@ impl Placement<'_> {
         if terms.stretch > 0.0 {
             s.measure(p)?;
         }
-        let edges = (terms.stretch > 0.0 || terms.hinge > 0.0).then(|| {
+        let edges = if terms.stretch > 0.0 || terms.hinge > 0.0 {
             let edges = Edges::new(s);
-            let long = edges.resting_length(s);
-            (edges, long)
-        });
+            let mut long = edges.resting_length(s);
+            if long.is_none() && terms.stretch > 0.0 {
+                p.note(
+                    &FS_2252,
+                    "the mean length of all edges (FreeSurfer crashes)",
+                );
+                if p.mode().reproduce() {
+                    return Err(Stop::Exit(SEGMENTATION_FAULT));
+                }
+                long = edges.usual_length(s);
+            }
+            Some((edges, long.unwrap_or(0.0)))
+        } else {
+            None
+        };
         let stop = match &self.o.stop {
             Some(m) => Some((Grid::new(p, m, |v| v)?, Way::new(p, &self.geometry, m)?)),
             None => None,

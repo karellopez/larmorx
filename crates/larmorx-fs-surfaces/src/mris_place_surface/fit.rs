@@ -81,7 +81,7 @@ pub(crate) fn program(p: &mut Process, args: &[Vec<u8>], threads: usize) -> Resu
     quality::tell_after(p, &s, None);
     let mut before = s.at.clone();
     let edges = Edges::new(&s);
-    let long = edges.resting_length(&s);
+    let long = edges.resting_length(&s).unwrap_or(0.0);
     if terms.stretch > 0.0 {
         p.put_out(format!("edge len {}\n", text("%g", long.into())).as_bytes());
     }

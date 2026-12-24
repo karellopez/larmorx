@@ -15,12 +15,17 @@ replica's author wrote to judge a clean room (`parity/workbench_ties.py`, `workb
 |---|---|
 | `specs/wb-command.md` and the thirteen `specs/wb-<command>.md` (Workbench 2.2.1) | the behaviour: the command line, files, messages, what each command computes, the thresholds it is judged by |
 | `docs/api/workbench.md`, `docs/findings/workbench-versions.md`, the texts of `larmorx_core::defects` for WB-01 to WB-26 | the options in words, the defects by what one sees of them |
-| Black-box runs of the official program 2.2.1 for Linux (`oracles/workbench-2.2.1/official/`): its answers to small files made for a question | what the XML reader accepts (references, line ends, declarations, attributes given twice), palettes' texts one by one, label tables, completion hints; marked "(observed)" in the code |
+| Black-box runs of the official program 2.2.1 for Linux (`oracles/workbench-2.2.1/official/`): its answers to small files made for a question (`validation/investigations/workbench-cleanroom/`) | what the XML reader accepts (references, line ends, declarations, attributes given twice), palettes' texts one by one, label tables, completion hints, the structures' names (`texts.py`); the single-precision arithmetic of a triangle's nearest place, bit for bit, the order in which edges and triangles are asked, the cells a search begins in, how spheres are scaled (`triangle.py`); marked "(observed)" or "(measured)" in the code |
 | The suites' open modules (`larmorx_validation.parity.workbench*`: command lines and the small files they run on), `lines.py`, `chain.py`, `timing.py` | the lines the crate is judged on |
-| Published descriptions: XML 1.0 (W3C), RFC 1950, 1951, 1952 and 4648, the GIFTI format 1.0, the NIfTI-1 and NIfTI-2 headers, Unicode's character data | the file formats |
+| Published descriptions: textbook geometry (the nearest place of a triangle by its regions; boxes in a tree; Morton's curve), XML 1.0 (W3C), RFC 1950, 1951, 1952 and 4648, the GIFTI format 1.0, the NIfTI-1 and NIfTI-2 headers, Unicode's character data | the file formats |
 | larmorx's own Apache-2.0 code: `larmorx-core`, `larmorx-io` | C's number formats, vectors, threads, notices, gzip |
 
 ## Choices of its own
 
 - `deflate`: a compressor for arrays of 4-byte numbers (codes by frequency, runs of one number, copies of the upper three
   bytes of whole numbers), textbook methods (Huffman 1952; RFC 1951). The compressed bytes differ from Workbench's.
+- `nearest`: a tree of boxes, eight to a node, over triangles put in order by halving their box across its longest side;
+  neighbouring points look for the boxes near them together, each begins with its neighbour's leaf. Workbench's own
+  search divides space into eight again and again (seen from its answers); the two give the same triangle.
+- `gifti`: one pass over a file's text, then its arrays decoded side by side; written in pieces that are compressed and
+  put into base64 side by side.

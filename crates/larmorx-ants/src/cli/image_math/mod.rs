@@ -47,7 +47,8 @@
 //! 4. Add parity cases in `validation/src/larmorx_validation/parity/ants_image_math/` and a
 //!    Python wrapper (see `python/larmorx/ants/`).
 //!
-//! An operation listed in [`KNOWN`] but in no group answers "not supported yet".
+//! Every operation of [`KNOWN`] is in a group (a test says so); one that is not would answer "not
+//! supported yet".
 
 mod arithmetic;
 mod components;
@@ -609,7 +610,7 @@ impl Context<'_> {
     }
 }
 
-/// The usage text: ANTs' synopsis and the operations larmorx implements.
+/// The usage text: ANTs' synopsis and the operations.
 pub fn usage() -> String {
     let mut s = String::from(
         "\nUsage: ImageMath ImageDimension <OutputImage.ext> [operations and inputs] <Image1.ext> <Image2.ext>\n\n\
@@ -619,7 +620,7 @@ Usage Information \n\
  Operator: See list of valid operators below.\n\
  The last two arguments can be an image or float value \n\
  NB: Some options output text files\n\n\
-Operations ported to larmorx (ANTs v2.6.5); the other ANTs operations are not supported yet:\n",
+Operations (all of ANTs v2.6.5's):\n",
     );
     for group in GROUPS {
         for op in *group {
@@ -814,13 +815,6 @@ mod tests {
             out,
             " Operation Bogus not found or not supported for dimension 3\n"
         );
-        // Known to ANTs, not to larmorx yet.
-        let (code, _, err) = run_capture(&["3", "o.nii", "Canny", "a.nii"]);
-        assert_eq!(code, 1);
-        assert!(err.contains("not supported yet"), "{err}");
-        let (code, _, err) = run_capture(&["3", "o.nii", "PeronaMalik", "a.nii"]);
-        assert_eq!(code, 1);
-        assert!(err.contains("not supported yet"), "{err}");
         // A 2D-only operation in 3D is unknown to ANTs.
         let (code, out, _) = run_capture(&["3", "o.nii", "TileImages", "a.nii"]);
         assert_eq!(code, 1);
@@ -886,6 +880,18 @@ mod tests {
         let text = String::from_utf8(err).unwrap();
         assert_eq!(code, 1, "{text}");
         assert!(text.contains("ANTS-03"), "{text}");
+    }
+
+    #[test]
+    fn every_operation_of_ants_is_implemented() {
+        for (dims, names) in KNOWN {
+            for name in *names {
+                let op = find(name).unwrap_or_else(|| panic!("{name}"));
+                for d in *dims {
+                    assert!(op.dims.contains(d), "{name} in {d}D");
+                }
+            }
+        }
     }
 
     #[test]

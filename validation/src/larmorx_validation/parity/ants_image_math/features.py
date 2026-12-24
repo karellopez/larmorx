@@ -171,6 +171,18 @@ for size, what in ((None, "three voxels"), ("0", "none"), ("7", "seven")):
 add(f"{T}/regions-few", T, "no series: nothing, exit 0", "TimeSeriesRegionCorr", L, dim="2", expect="error")  # fmt: skip
 
 
+
+
+@builder("region-one")
+def _(t):
+    """One region of 40 voxels, called 3."""
+    put_series(np.full((40, 1), 3.0), t)
+
+
+add(f"{T}/canonical-one", T, "TimeSeriesRegionSCCA with one region: zeros", "TimeSeriesRegionSCCA", gen("region-one"), C, dim="2")  # fmt: skip
+add(f"{T}/canonical", T, "several regions: ANTs crashes (it reads correlations it never computes)", "TimeSeriesRegionSCCA", L, C, dim="2", expect="error")  # fmt: skip
+
+
 def _blobs(seed: int, shape, start: int, sigma: float = 2.5) -> np.ndarray:
     """A window of a larger smooth image, in [0, 1]."""
     from scipy.ndimage import gaussian_filter
@@ -226,7 +238,7 @@ def _(t):
     put_series(d, t, affine=UNIT)
 
 
-blobs(f"{K}/match-2d", K, "landmarks looked for in a tenth of another image's voxels (ANTs' seed is the clock's)", "MatchBlobs", gen("blobs-2d"), gen("blobs-landmarks-2d"), gen("blobs-moved-2d"), "20", "5", "0.3", dim="2", out="o", outputs=("olm1.nii.gz", "olm2.nii.gz", "oconf2.nii.gz"), undefined_values="ANTs seeds its generator from the clock")  # fmt: skip
+blobs(f"{K}/match-2d", K, "landmarks looked for in a tenth of another image's voxels (ANTs' seed is the clock's)", "MatchBlobs", gen("blobs-2d"), gen("blobs-landmarks-2d"), gen("blobs-moved-2d"), "20", "5", "0.3", dim="2", out="o", outputs=("olm1.nii.gz", "olm2.nii.gz", "oconf2.nii.gz"), own_folder=True, undefined_values="ANTs seeds its generator from the clock")  # fmt: skip
 
 P = "landmark-files"
 TEXT = "0 0 0 0\n1.5 2.25 -3 1\n4 5 6 2\n-7.123456789 8e10 0.001 -3\n0 0 0 0"

@@ -1690,6 +1690,7 @@ IMAGE_MATH_MORE: dict[str, tuple[str, str, tuple[str, ...], tuple[str, ...] | No
         ("outevecs_for_label1.csv", "outavg_for_labels.csv"),
     ),
     "TimeSeriesRegionCorr": ("2", "out.nii", ("plane_mask.nii", "plane.nii", "2"), ("out.nii",)),
+    "TimeSeriesRegionSCCA": ("2", "out.nii", ("plane_mask.nii", "plane.nii"), ("out.nii",)),
     "BlobDetector": (
         "3",
         "out.nii",

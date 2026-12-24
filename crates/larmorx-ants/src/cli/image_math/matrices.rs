@@ -23,6 +23,7 @@ pub const OPERATIONS: &[Operation] = &[
     Operation { name: "RandomlySampleImageSetToCSV", dims: ALL, usage: "RandomlySampleImageSetToCSV N_samples *images.nii : N random samples of each image, to a .csv file", run: run_samples },
     Operation { name: "ConvertImageSetToEigenvectors", dims: ALL, usage: "ConvertImageSetToEigenvectors N_Evecs Mask.nii *images.nii : for each label the images' means and the first eigenvectors between them, to .csv files", run: run_eigenvectors },
     Operation { name: "TimeSeriesRegionCorr", dims: &[2], usage: "TimeSeriesRegionCorr labels.nii timeSeries.nii {minimum-region-size=3} : the correlations of the regions' mean time courses", run: run_region_correlations },
+    Operation { name: "TimeSeriesRegionSCCA", dims: &[2], usage: "TimeSeriesRegionSCCA labels.nii timeSeries.nii : for one region zeros; ANTs crashes for more (it asks for canonical correlations it never computes)", run: run_region_cca },
     Operation { name: "CompareHeadersAndImages", dims: ALL, usage: "CompareHeadersAndImages Image1 Image2 : Image2 with the errors of its header repaired by Image1's", run: run_compare_headers },
     Operation { name: "PH", dims: ALL, usage: "PH Image : Print Header", run: run_print_header },
 ];
@@ -263,6 +264,46 @@ fn run_region_correlations(ctx: &mut Context<'_>) -> Result<(), OpError> {
     }
     let out = AntsImage {
         data,
+        geometry: default_geometry(&[largest, largest]),
+        meta: Default::default(),
+    };
+    ctx.write(&output, out)?;
+    Ok(())
+}
+
+/// `TimeSeriesRegionSCCA`: `ImageMath 2 out TimeSeriesRegionSCCA labels series`.
+///
+/// ANTs asks for the canonical correlations of each pair of regions and never computes them, so it
+/// reads an empty vector and crashes; without a pair it writes a matrix of zeros. Its help does not
+/// name the operation, and its settings (a sparsity of 1, 20 iterations, no regularisation given)
+/// do not say what the result should be: with more voxels than time points every canonical
+/// correlation is 1. So a pair is an error here (rule B).
+fn run_region_cca(ctx: &mut Context<'_>) -> Result<(), OpError> {
+    if ctx.argc() < 6 {
+        return Err(ctx.too_few("a label image and a time series"));
+    }
+    let output = ctx.output().to_owned();
+    let (labels_name, series_name) = (ctx.argv[4].clone(), ctx.argv[5].clone());
+    let labels: AntsImage<u32> = ctx.read(&labels_name)?;
+    let _series: AntsImage<f32> = ctx.read(&series_name)?;
+    let largest = labels.data.iter().copied().max().unwrap_or(0) as usize;
+    if largest == 0 {
+        return Err(OpError::crash(
+            "larmorx: TimeSeriesRegionSCCA: no label above 0 (ANTs aborts: an image of no voxel)",
+        ));
+    }
+    let mut regions: Vec<u32> = labels.data[..labels.size()[0]].to_vec();
+    regions.retain(|&l| l > 0);
+    regions.sort_unstable();
+    regions.dedup();
+    if regions.len() > 1 {
+        return Err(OpError::crash(format!(
+            "larmorx: TimeSeriesRegionSCCA: {} regions: ANTs crashes here (it never computes the canonical correlations it reads)",
+            regions.len()
+        )));
+    }
+    let out = AntsImage {
+        data: vec![0.0f32; largest * largest],
         geometry: default_geometry(&[largest, largest]),
         meta: Default::default(),
     };

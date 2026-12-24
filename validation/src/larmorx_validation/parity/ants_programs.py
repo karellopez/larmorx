@@ -166,6 +166,9 @@ class AntsCase:
     #: ANTs' thread count, where it must be another than :data:`THREADS` (the blob detector crashes
     #: with more than one, ANTS-60).
     ants_threads: int | None = None
+    #: Both programs run in their own output folder: ANTs writes files into the working one
+    #: (``MatchBlobs``' tables, ANTS-234).
+    own_folder: bool = False
     fix_expect: Callable[[list[str], list[Path], Path], tuple[bool, str, object]] | None = field(
         default=None, compare=False
     )
@@ -257,8 +260,9 @@ def _run_ants(
     *,
     correctly_rounded: bool = False,
     never: str = "",
+    cwd: Path | None = None,
 ) -> tuple[int, str, str]:
-    """Run an ANTs program; with ``correctly_rounded``, with :func:`crmath_preload` preloaded
+    """Run an ANTs program (in the folder ``cwd``); with ``correctly_rounded``, with :func:`crmath_preload` preloaded
     (ITK then calls correctly rounded ``exp``, ``log``, ``sin``, ``cos`` as larmorx does).
     Through the oracle cache (:mod:`larmorx_validation.oracle_cache`); ``never`` says why this
     run must always run (:func:`case_never`)."""
@@ -273,7 +277,9 @@ def _run_ants(
     argv = [str(ants_bin() / program), *args]
     policy = oracle_cache.Policy(threads=oracle_cache.itk_threads(env), never=never, family="itk")
     limit = run_timeout()
-    p = oracle_cache.run(argv, env=env, policy=policy, timeout=limit, runner="ants-programs")
+    p = oracle_cache.run(
+        argv, env=env, cwd=cwd, policy=policy, timeout=limit, runner="ants-programs"
+    )
     if p.timed_out:
         raise subprocess.TimeoutExpired(argv, limit)
     return p.returncode, p.stdout, p.stderr
@@ -290,9 +296,14 @@ def run_timeout() -> float:
 
 
 def _run_larmorx(
-    program: str, args: list[str], threads: int | None = None, *, mode: str = defects.REPRODUCE
+    program: str,
+    args: list[str],
+    threads: int | None = None,
+    *,
+    mode: str = defects.REPRODUCE,
+    cwd: Path | None = None,
 ) -> tuple[int, str, str]:
-    """Run ``larmorx ants <program>`` in-process; ``mode`` is D13's
+    """Run ``larmorx ants <program>`` in-process (in the folder ``cwd``); ``mode`` is D13's
     ``LARMORX_UPSTREAM_DEFECTS``: ``reproduce`` for the comparison with ANTs. ``threads``:
     :data:`THREADS` unless given (read when called, so a caller may lower it). It runs under the
     address-space limit ANTs runs under (:mod:`larmorx_validation.address_space`), so an output
@@ -311,6 +322,7 @@ def _run_larmorx(
             defects.mode(mode),
             contextlib.redirect_stdout(out),
             contextlib.redirect_stderr(err),
+            contextlib.chdir(cwd or "."),
         ):
             code = run(["larmorx", "ants", program, *args])
     finally:
@@ -669,7 +681,7 @@ def run_case(case: Case, checks: CheckList) -> None:
             outdir = _own_folder(c, tmp, tool)
             args = [_resolve(a, tmp, outdir) for a in c.args]
             outputs = [Path(_resolve(o, tmp, outdir)) for o in c.outputs]
-            code, out, err = runner(c.program, args)
+            code, out, err = runner(c.program, args, cwd=outdir if c.own_folder else None)
             produced = code == 0 and all(o.exists() for o in outputs)
             results[tool] = (code, out, err, outputs, produced)
         a_code, a_out, a_err, a_outputs, a_ok = results["ants"]
@@ -774,7 +786,8 @@ def guard(c: AntsCase, tmp: Path, checks: CheckList, threads: int | None = None)
     allocating, naming ANTS-162 and the memory it would need."""
     outdir = _own_folder(c, tmp, "larmorx-fix")
     args = [_resolve(a, tmp, outdir) for a in c.args]
-    code, out, err = _run_larmorx(c.program, args, threads, mode=defects.FIX)
+    folder = outdir if c.own_folder else None
+    code, out, err = _run_larmorx(c.program, args, threads, mode=defects.FIX, cwd=folder)
     text = (err or out).replace(str(tmp), "<tmp>").strip()
     checks(
         "larmorx refuses before allocating (ANTS-162)",

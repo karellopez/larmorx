@@ -1137,6 +1137,19 @@ def surface_read(path: Path) -> tuple[tuple[np.ndarray, np.ndarray], str]:
     """A GIFTI file's surface: ``((points, faces), structure)``, float64 and int64
     (:func:`larmorx.surface.read_surface`)."""
 
+def surface_read_anatomy(path: Path) -> tuple[tuple[np.ndarray, np.ndarray], str]:
+    """:func:`surface_read` with FreeSurfer's own files in the scanner's coordinates."""
+
+def surface_lesion_weight(
+    lesion: np.ndarray,
+    shape: tuple[int, int, int],
+    affine: np.ndarray,
+    white: tuple[np.ndarray, np.ndarray],
+    pial: tuple[np.ndarray, np.ndarray],
+    margin: float,
+) -> np.ndarray:
+    """:func:`larmorx.surface.lesion_weight` on arrays (the mask's voxels, the first index fastest)."""
+
 def surface_read_map(path: Path) -> np.ndarray:
     """A GIFTI map's values, float64 (:func:`larmorx.surface.read_map`)."""
 

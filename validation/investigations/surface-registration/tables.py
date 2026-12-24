@@ -390,6 +390,166 @@ def wrong_table() -> str:
     return table([*head, "warned of"], rows)
 
 
+#: Lesions: each measurement and its name in the tables.
+HURT = {
+    "freesurfer": "FreeSurfer 8.2.0",
+    "msm": "MSM (fMRIPrep's)",
+    "msm-weighted": "MSM with the lesion's weight",
+    "gentle": "larmorx, gentle",
+    "gentle-w": "larmorx, gentle, with the lesion's weight",
+    "ours": "larmorx",
+    "ours-w": "larmorx with the lesion's weight",
+    "ours-stiff": "the same, the hole as stiff as elsewhere",
+    "cortex-w": "an experiment: the price from the cortex's own measure, with the weight",
+}
+ENDS = ("-w", "-stiff", "-wide", "-narrow")
+#: What ``lesions.py measure`` gives: up to 10 mm from the lesion's rim, and so on.
+FAR = {
+    "0-10": "0 to 10 mm from it",
+    "10-20": "10 to 20 mm",
+    "20-40": "20 to 40 mm",
+    "40-inf": "farther",
+    "p95": "95 % of the first 20 mm below",
+}
+
+
+def lesion_table(shared: bool) -> str:
+    """Lesions of our own making (``lesions.py``): how far the cortex around them lands from where it lies
+    without one. ``shared``: of the hemispheres every program ran on."""
+    runs = {m: load(f"lesion-{m}")["rows"] for m in HURT if have(f"lesion-{m}")}
+    keep = set.intersection(*(set(r) for r in runs.values()))
+    rows = []
+    for m, r in runs.items():
+        v = [x for k, x in r.items() if not shared or k in keep]
+        rows.append([HURT[m], str(len(v))])
+        rows[-1] += [f"{statistics.mean(x[k] for x in v):.2f}" for k in FAR]
+    return table(["mm on the sphere", "lesions", *FAR.values()], rows)
+
+
+def lesion_tables() -> list[str]:
+    """Those every program ran on, and all of them where some ran on more."""
+    size = {len(load(f"lesion-{m}")["rows"]) for m in HURT if have(f"lesion-{m}")}
+    more = ["All of them, whichever program ran on them:", lesion_table(False)]
+    return [lesion_table(True), *(more if len(size) > 1 else [])]
+
+
+def lesion_each() -> str:
+    """The same lesion by lesion, the first 10 mm."""
+    runs = {m: load(f"lesion-{m}")["rows"] for m in HURT if have(f"lesion-{m}")}
+    rows = []
+    for k, v in runs["ours"].items():
+        cells = [f"{r[k]['0-10']:.2f}" if k in r else "" for r in runs.values()]
+        rows.append([k, f"{v['kind']}, {v['reach']} mm", *cells])
+    return table(["head", "lesion", *(HURT[m] for m in runs)], rows)
+
+
+def mixed_table() -> str:
+    """Which does the harm around a lesion, the map or the sphere (``lesions.py mixed``)."""
+    rows = []
+    for how, text in (
+        ("lesionmap", "the healthy head's sphere, the lesioned one's folds"),
+        ("lesionsphere", "the lesioned head's sphere, the healthy one's folds"),
+        ("lesion", "both of the lesioned head"),
+    ):
+        for m in ("ours", "ours-w"):
+            v = load(f"{how}-{m}")["rows"].values()
+            cells = [f"{statistics.mean(x[k] for x in v):.2f}" for k in FAR]
+            rows.append([text, HURT[m], str(len(v)), *cells])
+    return table(["mm on the sphere", "", "lesions", *FAR.values()], rows)
+
+
+def patch_table() -> str:
+    """A patch of the map changed, by what it holds and how far it reaches."""
+    rows = []
+    texts = {"flat": "folds gone", "deep": "one deep sulcus", "wrong": "wrong folds"}
+    names = dict(HURT) | {"ours-wide": "larmorx, the mask 5 mm too wide"}
+    names |= {"ours-narrow": "larmorx, the mask 5 mm too narrow"}
+    for m in ("gentle", "gentle-w", "ours", *(f"ours{e}" for e in ENDS)):
+        r = load(f"patch-{m}")["rows"].values()
+        sizes = (
+            {} if m[5:] in ("stiff", "wide", "narrow") else {20: "20 mm", 30: "30 mm", 40: "40 mm"}
+        )
+        for key, values_ in (("kind", texts), ("reach", sizes)):
+            for value, text in values_.items():
+                v = [x for x in r if x[key] == value]
+                cells = [f"{statistics.mean(x[k] for x in v):.2f}" for k in FAR]
+                rows.append([names[m], text, str(len(v)), *cells])
+    return table(["mm on the sphere", "the patch", "hemispheres", *FAR.values()], rows)
+
+
+def lead_table() -> str:
+    """Where two people's hand-drawn parcels differ, after each registration (``lead.py``)."""
+    names = {"rotation": "only turned", "freesurfer": "FreeSurfer (5.0 and 5.1)"}
+    names |= {"gentle": "larmorx, gentle", "ours": "larmorx", "fine": FINE["fine"]}
+    r = load("lead")
+    keys = ("all", "changed", "kept", "sulcus", "open")
+    rows = [[text, *(f"{r[m][k]:.2f}" for k in keys)] for m, text in names.items() if m in r]
+    head = ["per cent of the cortex", "different parcels in two people"]
+    head += ["where the rater had changed the automatic parcel", "where it was kept"]
+    return table([*head, "at a border in a sulcus", "at one across open cortex"], rows)
+
+
+#: The standard of our own.
+OWN = {
+    "freesurfer": "FreeSurfer (the dataset's own)",
+    "ours": "larmorx (HCP's sulcal depth)",
+    "std": "with the folds' weight, the amount of cortex and the curvature",
+    "own": "with the folds' weight, the curvature and the cortex's own measure",
+}
+
+
+def shift_table() -> str:
+    rows = []
+    for m in ("std", "own", "gentle"):
+        if not have(f"shift-ours-{m}"):
+            continue
+        r = load(f"shift-ours-{m}").values()
+        cells = [
+            f"{statistics.mean(v[k] for v in r):.2f}"
+            for k in ("each", "each_p95", "shared", "shared_p95")
+        ]
+        text = {"gentle": "for comparison: larmorx, gentle, on HCP's"} | OWN
+        rows.append([text[m], *cells, f"{max(v['shared_max'] for v in r):.2f}"])
+    head = ["mm on the sphere", "one person's map: mean", "95 % below"]
+    head += ["what all people's maps share: mean", "95 % below", "largest"]
+    return table(head, rows)
+
+
+#: The finest mesh and the curvature there.
+FINE = {
+    "freesurfer": "FreeSurfer (the dataset's own)",
+    "ours": "larmorx",
+    "f7": "larmorx to 163,842 points",
+    "fine": "with the curvature on the finest of 40,962",
+}
+
+
+def tumour_table() -> str:
+    """Real tumours (``tumours.py``): the cortex up to 40 mm around them, laid on healthy partners'."""
+    judged = {
+        "curv": ("curvature, agreement with a partner's (higher is better)", "{:.4f}"),
+        "thickness": ("thickness, the same (higher is better)", "{:.4f}"),
+        "apart": ("distance of the same point in the two heads (mm; lower is better)", "{:.3f}"),
+        "beyond": ("the same, farther than 40 mm from the tumour", "{:.3f}"),
+        "area_mean": ("area changed, mean", "{:.3f}"),
+        "shape_mean": ("shape changed, mean", "{:.3f}"),
+    }
+    runs = {m: load(f"tumour-{m}")["rows"] for m in HURT if have(f"tumour-{m}")}
+    runs.pop("ours-stiff", None)
+    rows = []
+    for k, (text, form) in judged.items():
+        cells = [form.format(statistics.mean(x[k] for x in r.values())) for r in runs.values()]
+        for one, other in (("gentle", "gentle-w"), ("ours", "ours-w")):
+            d = {h: runs[other][h][k] - v[k] for h, v in runs[one].items()}
+            mean_, error = without_one(d)
+            good = sum(v > 0 if k in ("curv", "thickness") else v < 0 for v in d.values())
+            cells.append(f"{mean_:+.4f} ± {error:.4f}, better in {good} of {len(d)}")
+        rows.append([text, *cells])
+    names = HURT | {"freesurfer": OWN_FREESURFER}
+    head = ["", *(names[m] for m in runs), "the weight's gain, gentle", "the weight's gain"]
+    return table(head, rows)
+
+
 #: The measurements of which the repository keeps a condensed form.
 SMALL = ("-drawn", "-drawn6", "arriving-turned", "arriving-wrong")
 
@@ -625,6 +785,23 @@ def record() -> str:
         parts += ["### Spheres that arrive in any position", turned_table()]
     if have("arriving-wrong"):
         parts += ["### What a wrong end looks like: forty new people, both halves", wrong_table()]
+    if have("patch-ours"):
+        parts += [
+            "### A lesion: the map alone changed, on a hundred hemispheres",
+            "How far the cortex around the patch lands from where the same program lays it without the patch.",
+            patch_table(),
+        ]
+    if have("lesion-ours"):
+        parts += [
+            "### A lesion: the surface changed, and FreeSurfer 8.2.0's own programs run on it",
+            *lesion_tables(),
+            "Lesion by lesion, the first 10 mm around it:",
+            lesion_each(),
+            "Which of the two does the harm:",
+            mixed_table(),
+        ]
+    if have("tumour-ours"):
+        parts += ["### Real tumours: 15 patients, 17 hemispheres, on 11 partners", tumour_table()]
     parts += ["### The people", who()]
     METHODS["freesurfer"] = "FreeSurfer 8.2.0"
     return "\n\n".join(parts)
@@ -638,6 +815,7 @@ def narrowed(result: dict, keep) -> dict:
 
 
 def block() -> str:
+    kept = dict(METHODS)
     results = {m: load(m) for m in METHODS if (HERE / "results" / f"{m}.json").is_file()}
     parts = [
         "### The registrations on the six heads (12 hemispheres, 30 pairs)",
@@ -680,21 +858,54 @@ def block() -> str:
             f"By function, {len(FILM)} people who saw the same film:",
             function_table(files, names),
         ]
-    if have("combined-drawn"):
-        names = ("freesurfer", "ours", "two", "combined")
-        hand = {m: load(f"{m}-drawn") for m in names}
-        METHODS.update(two="with the curvature as a second map", combined="with all three")
+    if have("fine-drawn"):
+        METHODS.update(FINE)
+        hand = {m: load(f"{m}-drawn") for m in FINE}
         parts += [
-            "### More of the standard than its average sulcal depth (`own_standard.py`; an experiment)",
-            f"On the {len(DRAWN)} people with hand-drawn parcels. *All three*: the standard's folds weighted by how "
-            "alike they are between people, the amount of cortex and the curvature as further maps.",
+            "### A finer mesh, and the curvature on the finest one (an experiment)",
+            f"On the {len(DRAWN)} people with hand-drawn parcels. The curvature's average comes from the sixty people of "
+            "`standard_heads.py`; it counts half as much as the sulcal depth, and only on the mesh of 40,962 points.",
             drawn_table(hand),
-            "All three less the sulcal depth alone:",
-            drawn_compared(hand["ours"], hand["combined"]),
+            "With the curvature less without, by people:",
+            drawn_compared(hand["ours"], hand["fine"]),
+            f"The same on the {len(TABLE)} new people of the record's table:",
+            compared(ROWS, load("ours-new"), load("fine-new")),
         ]
-        del METHODS["two"], METHODS["combined"]
+        if have("function-follow-fine"):
+            names = {m: METHODS[m] for m in ("freesurfer", "ours", "fine")}
+            files = {"film": "function-film-fine", "follow": "function-follow-fine"}
+            parts += [f"By function, {len(FILM)} people:", function_table(files, names)]
+    if have("lead"):
+        parts += [
+            "### Where FreeSurfer's lead in the hand-drawn parcels lies (`lead.py`)",
+            lead_table(),
+        ]
+    if have("own-drawn"):
+        METHODS.update(OWN)
+        hand = {m: load(f"{m}-drawn") for m in OWN}
+        parts += [
+            "### A standard of larmorx's own for fsLR (`own_standard.py`; an experiment)",
+            f"On the {len(DRAWN)} people with hand-drawn parcels.",
+            drawn_table(hand),
+            "With all of it less without, by people:",
+            drawn_compared(hand["ours"], hand["own"]),
+            f"The same on the {len(TABLE)} new people of the record's table:",
+            compared(ROWS, load("ours-new"), load("own-new")),
+        ]
+        if have("function-follow-own"):
+            names = {m: METHODS[m] for m in ("freesurfer", "ours", "own")}
+            files = {"film": "function-film-own", "follow": "function-follow-own"}
+            parts += [f"By function, {len(FILM)} people:", function_table(files, names)]
+        parts += [
+            "How far a map on fsLR moves when the sphere it came by was laid on this standard and not on HCP's, on the "
+            f"{len(DRAWN)} people:",
+            shift_table(),
+        ]
     parts += ["### How far apart two registrations put the same point", spread()]
     parts += ["### Speed", timing()]
+    # (the experiments' names are this page's alone)
+    METHODS.clear()
+    METHODS.update(kept)
     return "\n\n".join(parts)
 
 
@@ -715,7 +926,15 @@ def main() -> None:
             "two-new",
             *(f"{m}-{n}" for m in METHODS for n in ("drawn", "drawn6")),
             "two-drawn",
-            "combined-drawn",
+            *(f"{m}-{n}" for m in ("fine", "std", "own") for n in ("drawn", "new")),
+            "f7-drawn",
+            "lead",
+            *(f"shift-ours-{m}" for m in ("std", "own", "gentle")),
+            *(f"function-{f}-{n}" for f in ("film", "follow") for n in ("fine", "own")),
+            *(f"lesion-{m}" for m in HURT),
+            *(f"patch-{m}" for m in ("gentle", "gentle-w", "ours", *(f"ours{e}" for e in ENDS))),
+            *(f"{how}-ours{e}" for how in ("lesionmap", "lesionsphere") for e in ("", "-w")),
+            *(f"tumour-{m}" for m in HURT),
             "arriving-turned",
             "arriving-wrong",
         }

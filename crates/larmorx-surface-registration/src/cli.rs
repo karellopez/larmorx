@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use larmorx_core::cli::{Overrides, omp_num_threads};
 
 use crate::energy::Price;
+use crate::lesion::{self, Mask};
 use crate::register::{AMBIGUOUS, Input, Options, Registration, register};
 use crate::standard::{self, Hemisphere, NAMES, ToFetch};
 use crate::surface::{Surface, change, is_freesurfer_map, read_map};
@@ -41,11 +42,17 @@ Options:
   --invert                 turn the sign of the person's maps: FreeSurfer's sulcal depth and curvature
                            grow into the sulci, fsLR's average maps onto the gyri. With --reference
                            FreeSurfer's own file (lh.sulc) is turned without being asked
-  --weight FILE            how much each of the person's vertices counts, 0 to 1 (0: a lesion)
+  --lesion FILE            a mask of a lesion on the person's image (NIfTI, not 0 in the lesion): the
+                           cortex it touches says nothing about the place of the folds. It needs
+  --white FILE, --pial FILE  the person's white and pial surfaces of this half: FreeSurfer's own
+                           files, or GIFTI in the image's (scanner) coordinates
+  --lesion-margin MM       how far around it, along the cortex, nothing counts either (default 0)
+  --weight FILE            how much each of the person's vertices counts, 0 to 1, in place of
+                           --lesion or times it
   --importance A[,B...]    how much each map counts (default 1 each)
   --no-rotation            the spheres lie on each other already: no search for the best turn
   --prices SHAPE,AREA,STEEP  the distortion's prices themselves, in place of --distortion
-                           (moderate is 0.5,0.5,2; gentle 0.4,0.8,50)
+                           (moderate is 0.5,0.5,2; gentle 0.45,0.8,50)
   --finest N               the finest mesh the movement is found on: 3 (642 points) to 7 (163,842);
                            default 6 (40,962)
   --strict                 write no file and end with status 1 where a warning would be given
@@ -108,6 +115,9 @@ struct Request {
     options: Options,
     invert: bool,
     weight: Option<PathBuf>,
+    /// The lesion's mask, the white and the pial surface.
+    lesion: Option<[PathBuf; 3]>,
+    margin: f64,
     strict: bool,
 }
 
@@ -138,6 +148,7 @@ fn parse(args: &[String]) -> Result<Option<Request>, String> {
     let mut named = None;
     let mut prices = None;
     let mut finest = None;
+    let mut lesion: [Option<PathBuf>; 3] = [None, None, None];
     let mut seen: Vec<&str> = Vec::new();
     let mut i = 0;
     while let Some(arg) = args.get(i) {
@@ -161,7 +172,7 @@ fn parse(args: &[String]) -> Result<Option<Request>, String> {
             }
             "--sphere" | "--map" | "--reference" | "--hemisphere" | "--reference-sphere"
             | "--reference-map" | "--out" | "--distortion" | "--weight" | "--importance"
-            | "--prices" | "--finest" => {}
+            | "--prices" | "--finest" | "--lesion" | "--white" | "--pial" | "--lesion-margin" => {}
             _ if name.starts_with('-') => return Err(format!("unknown option {name}")),
             _ => return Err(format!("'{arg}' belongs to no option")),
         }
@@ -198,6 +209,15 @@ fn parse(args: &[String]) -> Result<Option<Request>, String> {
             "--reference-map" => r.reference_maps.push(value.into()),
             "--out" => r.out = value.into(),
             "--weight" => r.weight = Some(value.into()),
+            "--lesion" => lesion[0] = Some(value.into()),
+            "--white" => lesion[1] = Some(value.into()),
+            "--pial" => lesion[2] = Some(value.into()),
+            "--lesion-margin" => {
+                let [margin] = numbers(name, value)?[..] else {
+                    return Err(format!("{name} takes one number of mm"));
+                };
+                r.margin = margin;
+            }
             "--importance" => r.options.importance = numbers(name, value)?,
             "--distortion" => {
                 let o = distortion(value)
@@ -234,6 +254,11 @@ fn parse(args: &[String]) -> Result<Option<Request>, String> {
             return Err(format!("{name} is missing"));
         }
     }
+    r.lesion = match lesion {
+        [Some(mask), Some(white), Some(pial)] => Some([mask, white, pial]),
+        [None, None, None] if !seen.contains(&"--lesion-margin") => None,
+        _ => return Err("--lesion, --white and --pial belong together".to_owned()),
+    };
     if r.reference.is_some() && r.maps.len() > 1 {
         return Err("--reference has one map, the sulcal depth: give one --map".to_owned());
     }
@@ -313,7 +338,28 @@ fn work(r: &Request, threads: usize) -> Result<(String, String), crate::Error> {
             maps(&r.reference_maps, 1.0)?,
         ),
     };
-    let weight = r.weight.as_ref().map(|p| read_map(p)).transpose()?;
+    let mut weight = r.weight.as_ref().map(|p| read_map(p)).transpose()?;
+    let mut hidden = String::new();
+    if let Some([mask, white, pial]) = &r.lesion {
+        let (white, pial) = (Surface::read_anatomy(white)?, Surface::read_anatomy(pial)?);
+        let known = lesion::weight(&Mask::read(mask)?, &white, &pial, r.margin)?;
+        if known.len() != person.points.len() {
+            return Err(crate::Error::Input(format!(
+                "the white surface has {} vertices, the person's sphere {}",
+                known.len(),
+                person.points.len()
+            )));
+        }
+        let count = known.iter().filter(|&&v| v == 0.0).count();
+        hidden = format!(
+            "left out for the lesion:        {count} of {} vertices\n",
+            known.len()
+        );
+        weight = Some(match weight {
+            Some(w) => w.iter().zip(&known).map(|(a, b)| a * b).collect(),
+            None => known,
+        });
+    }
     let options = Options {
         n_threads: threads,
         ..r.options.clone()
@@ -323,11 +369,13 @@ fn work(r: &Request, threads: usize) -> Result<(String, String), crate::Error> {
             sphere: &person,
             maps: own.iter().map(|m| &m[..]).collect(),
             weight: weight.as_deref(),
+            measure: None,
         },
         &Input {
             sphere: &reference,
             maps: theirs.iter().map(|m| &m[..]).collect(),
             weight: None,
+            measure: None,
         },
         &options,
     )?;
@@ -345,7 +393,8 @@ fn work(r: &Request, threads: usize) -> Result<(String, String), crate::Error> {
     let turned =
         "sign of the map:                turned (FreeSurfer's sulcal depth grows into the sulci)\n";
     let turned = if itself { turned } else { "" };
-    Ok((format!("{turned}{}", summary(&person, &done)), warnings))
+    let text = format!("{turned}{hidden}{}", summary(&person, &done));
+    Ok((text, warnings))
 }
 
 /// What a registration did, in words.
@@ -500,6 +549,13 @@ mod tests {
             "error: 2 --map and 1 --reference-map: each map needs its own"
         );
         assert_eq!(with(&["--weight"]), "error: --weight needs a value");
+        let together = "error: --lesion, --white and --pial belong together";
+        assert_eq!(with(&["--lesion", "l", "--white", "w"]), together);
+        assert_eq!(with(&["--lesion-margin", "3"]), together);
+        assert_eq!(
+            with(&["--lesion-margin", "3,4"]),
+            "error: --lesion-margin takes one number of mm"
+        );
         assert_eq!(with(&["--invert=1"]), "error: --invert takes no value");
         assert_eq!(with(&["--strict=1"]), "error: --strict takes no value");
         assert_eq!(with(&["--speed", "3"]), "error: unknown option --speed");
@@ -528,6 +584,98 @@ mod tests {
         let (code, _, err) = call(&full);
         assert_eq!((code, err.as_str()), (1, "error: a: no such file\n"));
         assert!(run("bet", &[], &mut Vec::new(), &mut Vec::new()).is_none());
+    }
+
+    /// A person whose map is wrong in one place: the mask of that place, given as a file, brings the
+    /// rest back where the sound map lies.
+    #[test]
+    fn a_lesions_mask_hides_what_is_wrong() {
+        use larmorx_core::{Affine, DataType, ndarray::ArrayD};
+        use larmorx_io::nifti::{self, WriteOptions};
+        let ico = Icosphere::new(5);
+        let folder = tempfile::tempdir().unwrap();
+        let path = |name: &str| folder.path().join(name).to_str().unwrap().to_owned();
+        let ball = |r: f64| Surface {
+            points: ico.points.iter().map(|p| p.map(|v| r * v)).collect(),
+            faces: ico.levels[5].faces.clone(),
+            structure: "CortexLeft".to_owned(),
+        };
+        for (name, r) in [("sphere", 100.0), ("white", 60.0), ("pial", 63.0)] {
+            let file = path(&format!("{name}.surf.gii"));
+            ball(r).write_sphere(file.as_ref()).unwrap();
+        }
+        let hills = |[x, y, z]: V3| {
+            let a = 4.0 * x * x * x - 3.0 * x;
+            let b = 8.0 * y * y * y * y - 8.0 * y * y + 1.0;
+            let c = 16.0 * z * z * z * z * z - 20.0 * z * z * z + 5.0 * z;
+            a * b + 0.7 * b * c + 0.5 * c * a + x * y - 0.6 * z
+        };
+        // the lesion: all voxels of 3 mm above z = 45 mm, where the map runs upside down
+        let write = |name: &str, f: &dyn Fn(V3) -> f64| {
+            let values: Vec<f64> = ico.points.iter().map(|&p| f(p)).collect();
+            crate::surface::write_map(path(name).as_ref(), &values).unwrap();
+        };
+        write("sound.shape.gii", &hills);
+        write("ill.shape.gii", &|p| {
+            if p[2] > 0.75 {
+                -3.0 * hills(p)
+            } else {
+                hills(p)
+            }
+        });
+        let mask = ArrayD::from_shape_fn(vec![45, 45, 45], |i| {
+            u8::from(3.0 * i[2] as f64 - 66.0 > 45.0)
+        });
+        let affine = Affine::from_zooms([3.0; 3], [-66.0; 3]);
+        let header = nifti::header_for_image(None, None, &[45; 3], DataType::U8, &affine).unwrap();
+        let options = WriteOptions::default();
+        nifti::write(path("mask.nii.gz"), &header, mask.view(), &options).unwrap();
+        let run = |more: &[&str]| {
+            let (s, m, n) = (
+                path("sphere.surf.gii"),
+                path("ill.shape.gii"),
+                path("sound.shape.gii"),
+            );
+            let o = path("o.surf.gii");
+            let args = ["--sphere", &s, "--map", &m, "--reference-sphere", &s];
+            let rest = ["--reference-map", &n, "--out", &o, "--finest", "4"];
+            let (code, out, err) = call(&[&args[..], &rest, more].concat());
+            // (with the wrong place in, the maps find no clear place: a warning)
+            assert!(code == 0 && (more.is_empty() || err.is_empty()), "{err}");
+            let moved = Surface::read(o.as_ref()).unwrap();
+            let away = ico.points.iter().zip(&moved.points);
+            let away = away.filter(|(p, _)| p[2] < 0.7).map(|(p, q)| {
+                (0..3)
+                    .map(|k| (100.0 * p[k] - q[k]) * (100.0 * p[k] - q[k]))
+                    .sum::<f64>()
+                    .sqrt()
+            });
+            (away.fold(0.0, f64::max), out)
+        };
+        let (white, pial, mask) = (
+            path("white.surf.gii"),
+            path("pial.surf.gii"),
+            path("mask.nii.gz"),
+        );
+        let hole = ["--lesion", &mask, "--white", &white, "--pial", &pial];
+        let (with, out) = run(&hole);
+        let (without, _) = run(&[]);
+        assert!(with < 0.5 && without > 5.0, "{with} {without}");
+        assert!(out.starts_with("left out for the lesion:        "), "{out}");
+        // (a surface of another mesh)
+        let small = Surface {
+            points: ico.points[..ico.levels[4].vertices].to_vec(),
+            faces: ico.levels[4].faces.clone(),
+            structure: String::new(),
+        };
+        small.write_sphere(path("small.surf.gii").as_ref()).unwrap();
+        let (s, m) = (path("sphere.surf.gii"), path("ill.shape.gii"));
+        let (small, o) = (path("small.surf.gii"), path("p.surf.gii"));
+        let args = ["--sphere", &s, "--map", &m, "--reference-sphere", &s];
+        let more = ["--reference-map", &m, "--out", &o, "--lesion", &mask];
+        let odd = ["--white", &small, "--pial", &small, "--lesion-margin", "0"];
+        let (code, _, err) = call(&[&args[..], &more, &odd].concat());
+        assert!(code == 1 && err.starts_with("error: "), "{err}");
     }
 
     #[test]

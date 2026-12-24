@@ -46,13 +46,18 @@ def one(head: str, hemi: str, a: argparse.Namespace, options: list[str]) -> str:
             write_map(path, load_head(head, hemi).maps[a.weight].astype(float), hemi, a.weight)
         extra = ["--weight", str(path)]
     command = [a.program, sphere, d / "sulc.shape.gii", ref_sphere(hemi)]
-    command += [ref_sulc(hemi), d / f"{a.name}.surf.gii", "--threads", a.threads]
+    own = WORK / "smriprep" / f"{hemi}.{a.reference}.shape.gii"
+    command += [own if a.reference else ref_sulc(hemi), d / f"{a.name}.surf.gii"]
+    command += ["--threads", a.threads]
     command += ["--structure", {"L": "CortexLeft", "R": "CortexRight"}[hemi], *extra, *options]
     for pair in a.also:
         name, reference = pair.split(":")
         command += ["--maps", f"{d / name}.shape.gii,{WORK}/smriprep/{hemi}.{reference}.shape.gii"]
     if a.reference_weight:
         command += ["--reference-weight", f"{WORK}/smriprep/{hemi}.{a.reference_weight}.shape.gii"]
+    if a.measure:
+        command += ["--cortex", d / f"{a.cortex}.surf.gii"]
+        command += ["--reference-measure", f"{WORK}/smriprep/{hemi}.{a.measure}.f32"]
     command = [str(c) for c in command]
     done = subprocess.run(command, capture_output=True, text=True, check=False)
     if done.returncode:
@@ -72,13 +77,19 @@ def main() -> None:
     p.add_argument("--jobs", type=int, default=2)
     p.add_argument("--weight")
     p.add_argument("--also", action="append", default=[], metavar="MAP:REFERENCE")
+    p.add_argument("--reference", metavar="NAME", help="another sulcal average (own_standard.py)")
     p.add_argument("--reference-weight", metavar="NAME", help="own_standard.py")
+    p.add_argument(
+        "--measure", metavar="NAME", help="the price begins from the cortex's own measure"
+    )
+    p.add_argument("--cortex", default="middle", metavar="SURFACE")
     p.add_argument("--changed", choices=("bit", "turn"))
     p.add_argument("--heads", nargs="*", help="heads or groups of them (common.named)")
     a = p.parse_args(argv[:cut])
     with ThreadPoolExecutor(a.jobs) as pool:
         heads = named(a.heads)
-        jobs = [pool.submit(one, h, x, a, argv[cut + 1 :]) for h in heads for x in HEMIS]
+        whom = [(h, x) for h in heads for x in HEMIS if (folder(h, x) / "sphere.surf.gii").exists()]
+        jobs = [pool.submit(one, h, x, a, argv[cut + 1 :]) for h, x in whom]
         print(a.name, "; ".join(j.result() for j in jobs))
 
 

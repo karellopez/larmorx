@@ -7,6 +7,7 @@ use crate::energy::{Energy, Parts, Price, System};
 use crate::icosphere::Icosphere;
 use crate::locate::Mesh;
 use crate::maps::{Field, LevelMap, moments, pyramid};
+use crate::metric::{Measured, sides};
 use crate::rotation::{self, Matrix, Search, around, matrix, nearest, search, turn, within};
 use crate::solve::Solver;
 use crate::surface::Surface;
@@ -44,6 +45,16 @@ pub struct Options {
     pub narrow: usize,
     /// How much each map counts (1 where the list ends before the maps do).
     pub importance: Vec<f64>,
+    /// The coarsest mesh each map counts on (from the first one where the list ends before the maps do):
+    /// a map of small folds may wait until the large ones lie on each other. The first map always counts.
+    pub from: Vec<usize>,
+    /// How much of its price a change of shape or area costs where the person's weight is 0, more than 0 to 1 (as much as
+    /// elsewhere). A lesion's cortex is gone, and the sphere draws what is left of it too small: a soft
+    /// patch lets the cortex around it go back to its place.
+    pub slack: f64,
+    /// Where both sides give a measure: how much the price begins from the cortex's own measure and
+    /// not from the sphere's (0 to 1), and the mesh the measure is averaged on.
+    pub cortex: (f64, usize),
     /// Takes away from both maps what changes slowly over the sphere: their averages at this level
     /// (2: over about 30 mm), read between its vertices. None: the maps as they are.
     pub flatten: Option<usize>,
@@ -75,6 +86,9 @@ impl Options {
             together: 4,
             narrow: 4,
             importance: Vec::new(),
+            from: Vec::new(),
+            slack: 0.2,
+            cortex: (1.0, 4),
             flatten: None,
             n_threads: 0,
         }
@@ -96,7 +110,7 @@ impl Options {
     /// Little distortion: about that of MSM with sMRIPrep's settings, on the six heads of the bench.
     pub fn gentle() -> Options {
         Options::with_price(Price {
-            shape: 0.4,
+            shape: 0.45,
             area: 0.8,
             steep: 50.0,
         })
@@ -126,6 +140,8 @@ pub struct Input<'a> {
     /// much its places count: a vertex of the person takes the weight of where it lies as each
     /// mesh begins, times its own.
     pub weight: Option<&'a [f64]>,
+    /// The cortex's own measure at each vertex ([`crate::metric::measure`]): the person's, the average person's.
+    pub measure: Option<&'a [[f64; 6]]>,
 }
 
 /// What a stage did.
@@ -286,6 +302,13 @@ fn run(person: &Input, reference: &Input, options: &Options) -> Result<Registrat
         Field::new(&ico, level, &standard(map).value)
     };
 
+    let measured = |mesh: &Mesh, input: &Input| {
+        let weight = input.weight;
+        let read = |m| Measured::new(&ico, mesh, m, weight, options.cortex.1);
+        input.measure.map(read).transpose()
+    };
+    let measures = (measured(&mesh, person)?, measured(&target, reference)?);
+
     let step = |stage: &Stage, way: &mut Way| {
         while way.y.len() < ico.levels[stage.level].vertices {
             let next = ico.levels.iter().find(|l| l.vertices > way.y.len());
@@ -310,12 +333,29 @@ fn run(person: &Input, reference: &Input, options: &Options) -> Result<Registrat
         let pairs: Vec<(&LevelMap, &Field, f64)> = fields
             .iter()
             .enumerate()
+            .filter(|&(m, _)| m == 0 || options.from.get(m).is_none_or(|&l| l <= stage.level))
             .map(|(m, f)| {
                 let much = options.importance.get(m).copied().unwrap_or(1.0);
                 (weighted.get(m).unwrap_or(&maps[m][stage.level]), f, much)
             })
             .collect();
-        let energy = Energy::new(&ico, stage.level, &pairs, stage.price);
+        let known = &maps[0][stage.level].weight;
+        let slack = person.weight.map(|_| (&known[..], options.slack));
+        let sides = match &measures {
+            (Some(own), Some(theirs)) if options.cortex.0 > 0.0 => {
+                let much = options.cortex.0;
+                Some(sides(&ico, stage.level, &way.y, own, theirs, much))
+            }
+            _ => None,
+        };
+        let energy = Energy::new(
+            &ico,
+            stage.level,
+            &pairs,
+            stage.price,
+            slack,
+            sides.as_deref(),
+        );
         let report = descend(&energy, stage, options, &ico, &mut way.y);
         way.reports.push(report);
     };
@@ -606,11 +646,13 @@ mod tests {
                 sphere: &h.person,
                 maps: vec![&h.map],
                 weight: None,
+                measure: None,
             },
             &Input {
                 sphere: &h.reference,
                 maps: vec![&h.target],
                 weight: None,
+                measure: None,
             },
             options,
         )
@@ -681,6 +723,7 @@ mod tests {
                 sphere,
                 maps: vec![map],
                 weight,
+                measure: None,
             };
             let person = input(&h.person, &h.map[..], None);
             let reference = input(&h.reference, &target[..], Some(&weight[..]));
@@ -746,11 +789,13 @@ mod tests {
                 sphere: &h.person,
                 maps: vec![map],
                 weight,
+                measure: None,
             };
             let reference = Input {
                 sphere: &h.reference,
                 maps: vec![&h.target],
                 weight: None,
+                measure: None,
             };
             register(&input, &reference, o).err().unwrap().to_string()
         };

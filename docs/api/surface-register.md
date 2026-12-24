@@ -76,6 +76,20 @@ each time they are read; they are under the HCP pipelines' own licence, of the B
 is read from the sphere's file or its name (`lh.`, `hemi-L`), or given by `hemisphere="L"`. Any other standard goes in as
 `reference_sphere` and `reference_maps`.
 
+A person with a lesion (a stroke, a tumour, a resection), and its mask drawn on the T1-weighted image:
+
+```python
+known = lx.surface.lesion_weight(
+    "sub-01_label-lesion_roi.nii.gz", "sub-01/surf/lh.white", "sub-01/surf/lh.pial"
+)
+done = lx.surface.register("sub-01/surf/lh.sphere", "sub-01/surf/lh.sulc", reference="fsLR", weight=known)
+```
+
+`lx.surface.lesion_weight(mask, white, pial, *, margin=0.0)` returns one number a vertex: 0 where the cortex, from the white to
+the pial surface, meets a voxel of the mask that is not 0, and 1 elsewhere. The mask is a path, an image or `(array, affine)`.
+FreeSurfer's own surface files say where in the scanner they lie; GIFTI files and arrays must hold the image's own
+coordinates (mm, RAS), as fMRIPrep's do.
+
 `lx.surface.read_surface(path)` and `lx.surface.read_map(path)` read GIFTI files and FreeSurfer's own (triangle and
 quadrangle surfaces, one value a vertex). A surface may also be given as `(points, faces)` and a map as an array.
 
@@ -102,9 +116,11 @@ belong.
 | `--reference-map FILE` | `reference_maps` | the same maps of the standard, in the same order |
 | `--out FILE` | `result.sphere` | the moved sphere, GIFTI |
 | `--distortion NAME` | `distortion` | `moderate` (default) or `gentle` |
-| `--prices SHAPE,AREA,STEEP` | `prices` | the prices themselves: moderate is `0.5,0.5,2`, gentle `0.4,0.8,50` |
+| `--prices SHAPE,AREA,STEEP` | `prices` | the prices themselves: moderate is `0.5,0.5,2`, gentle `0.45,0.8,50` |
 | `--invert` | `invert` | turns the sign of the person's maps (FreeSurfer's own file is turned by itself with `--reference`) |
-| `--weight FILE` | `weight` | how much each of the person's vertices counts, 0 to 1 |
+| `--lesion FILE`, `--white FILE`, `--pial FILE` | `weight=lx.surface.lesion_weight(mask, white, pial)` | a mask of a lesion on the person's image and the two surfaces of this half: where the cortex lies in it, the maps count nothing |
+| `--lesion-margin MM` | `lesion_weight(..., margin=MM)` | how far around it nothing counts either, along the cortex (default 0) |
+| `--weight FILE` | `weight` | how much each of the person's vertices counts, 0 to 1; with `--lesion` the two are multiplied |
 | `--importance A[,B...]` | `importance` | how much each map counts (default 1 each) |
 | `--no-rotation` | `rotation=False` | the spheres lie on each other already |
 | `--finest N` | `finest` | the finest mesh, 3 to 7; 6 (40,962 points) is the default |
@@ -117,7 +133,7 @@ belong.
   half its distortion.
 - `gentle`: about the distortion of MSM with fMRIPrep's settings.
 
-By the parcels drawn by hand *moderate* is ahead by a hair (0.4 % of the cortex), by the signals of people who saw one film
+By the parcels drawn by hand *moderate* is ahead by a hair (0.5 % of the cortex), by the signals of people who saw one film
 *gentle* is; both are ahead of MSM by both ([the record](../validation/surface-register.md)).
 Less distortion keeps each person's cortex closer to its own size; more of it lays folds on each other
 that need not be the same place in two people. [The bench](../../validation/investigations/surface-registration/README.md)
@@ -135,5 +151,8 @@ shows what prices from 0.1 to 3 do.
   (`rotation=False`) nothing is compared, and nothing is said.
 - **A surface that is no sphere.** When FreeSurfer could not correct a surface's topology it has handles,
   and no drawing on a sphere shows them without folds. The registration still runs, and warns.
-- **Lesions.** `weight` 0 tells the method that the maps say nothing there; the price on distortion
-  alone then moves that part. This was not measured yet.
+- **Lesions.** Without a weight the wrong folds of a lesion pull the cortex around it out of place. With `lesion_weight` (or `--lesion`) the maps
+  say nothing there, and the price on distortion is a fifth of what it is elsewhere: the cortex around a hole can go back to its place. Where the
+  map alone is wrong this takes about a third of the error away; what FreeSurfer's sphere
+  does to the cortex around a lesion it undoes only in part ([the record](../validation/surface-register.md)). Give the mask as it was drawn: a
+  wider one takes sound folds away too.

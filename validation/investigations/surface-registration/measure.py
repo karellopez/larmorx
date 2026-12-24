@@ -37,6 +37,10 @@ Of each pair of heads (15 a hemisphere), where both have cortex:
   parcel counts alike, the small ones too); ``dice``: that for each parcel, in ``prepare.DKT``'s order.
 
 ``distance``: how far apart (mm on the sphere of 100 mm) two methods put the same vertex.
+
+``--shift A B``: for a map on the standard made with ``A`` and one made with ``B``: at each point of the
+standard, the cortex that ``A`` lays there and where ``B`` lays it. Of each person the distance (``each``); and
+the mean of those movements over all people (``shared``): what an average of many people's maps moves by.
 """
 
 from __future__ import annotations
@@ -234,6 +238,33 @@ def distance(head: str, hemi: str, one: str, other: str) -> dict:
     }
 
 
+def shift(one: str, other: str, heads) -> dict:
+    """How far a map laid by ``other`` lies from the same map laid by ``one``, at each point of the standard."""
+    out = {}
+    for hemi in HEMIS:
+        xyz, mask, _ = target(hemi)
+        xyz = on_sphere(xyz, 1.0)
+        moves = []
+        for head in heads:
+            d = folder(head, hemi)
+            a, faces = read_surface(d / f"{one}.surf.gii")
+            b, _ = read_surface(d / f"{other}.surf.gii")
+            face, weight = Locator(a, faces).find(xyz)
+            there = on_sphere(sample(on_sphere(b, 1.0), faces, face, weight), 1.0)
+            moves.append((there - xyz)[mask] * RADIUS)
+        moves = np.array(moves)
+        each, shared = np.linalg.norm(moves, axis=2), np.linalg.norm(moves.mean(0), axis=1)
+        out[hemi] = {
+            "people": len(moves),
+            "each": float(each.mean()),
+            "each_p95": float(np.percentile(each, 95)),
+            "shared": float(shared.mean()),
+            "shared_p95": float(np.percentile(shared, 95)),
+            "shared_max": float(shared.max()),
+        }
+    return out
+
+
 def measure(method: str, heads=tuple(HEADS)) -> dict:
     out = {"hemispheres": {}, "pairs": {}}
     for hemi in HEMIS:
@@ -285,10 +316,11 @@ COLUMNS = {
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("methods", nargs="+")
+    p.add_argument("methods", nargs="*")
     p.add_argument("--heads", nargs="*", help="heads or groups of them (common.named)")
     p.add_argument("--save-as", default="{}", help="the results' names, {} the method's")
     p.add_argument("--distance", nargs=2, action="append", default=[])
+    p.add_argument("--shift", nargs=2, action="append", default=[])
     a = p.parse_args()
     a.heads = named(a.heads)
     print("| method | " + " | ".join(COLUMNS) + " |\n|" + "---|" * (len(COLUMNS) + 1))
@@ -299,6 +331,10 @@ def main() -> None:
         have = result["means"]
         row = [f.format(have[k]) if k in have else "" for k, f in COLUMNS.items()]
         print(f"| {m} | " + " | ".join(row) + " |", flush=True)
+    for one, other in a.shift:
+        rows = shift(one, other, a.heads)
+        save_json(WORK / "results" / f"shift-{one}-{other}.json", rows)
+        print(one, "to", other, rows)
     for one, other in a.distance:
         rows = {
             f"{h} {x}": distance(h, x, one, other)

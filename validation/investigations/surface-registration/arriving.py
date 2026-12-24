@@ -45,7 +45,7 @@ from common import (
 from ours import PROGRAM
 
 HARD = ("ds001226-PAT02", "ds001226-PAT03", "ds005454")
-PRICES = {"larmorx": [], "larmorx, gentle": ["--shape", "0.4", "--area", "0.8", "--steep", "50"]}
+PRICES = {"larmorx": [], "larmorx, gentle": ["--shape", "0.45", "--area", "0.8", "--steep", "50"]}
 SEED = 20261224
 
 

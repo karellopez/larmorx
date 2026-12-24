@@ -4288,6 +4288,7 @@ def _regular_sphere(level: int) -> tuple[np.ndarray, np.ndarray]:
     covers=(
         "cli:surface register",
         "lx.surface.register",
+        "lx.surface.lesion_weight",
         "lx.surface.read_surface",
         "lx.surface.read_map",
         "lx.surface.Surface.save_sphere",
@@ -4296,7 +4297,7 @@ def _regular_sphere(level: int) -> tuple[np.ndarray, np.ndarray]:
 def _(ctx: Context) -> dict[str, Any]:
     """A person whose maps are the standard's bent and turned, one vertex of the sphere pushed over
     its neighbours: two maps with a weight (Python, moderate), then one map from files (command
-    line, gentle), on meshes of at most 642 points."""
+    line, gentle) beside a lesion's mask with a margin, on meshes of at most 642 points."""
     points, faces = _regular_sphere(3)
 
     def first(p: np.ndarray) -> np.ndarray:
@@ -4357,11 +4358,30 @@ def _(ctx: Context) -> dict[str, Any]:
             + "</Data>\n</DataArray>\n</GIFTI>\n"
         )
         Path(ctx.out(f"{name}.shape.gii")).write_text(text, encoding="utf-8", newline="\n")
+    # the lesion: a corner of an oblique image; the cortex between two balls
+    grid = np.indices((20, 20, 20)).reshape(3, -1)
+    mask = (grid.sum(0) > 42).reshape(20, 20, 20).astype(np.uint8)
+    turned = np.array([[0.6, -0.8, 0, 0], [0.8, 0.6, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1.0]])
+    affine = turned @ np.array([[8.0, 0, 0, -76], [0, 8, 0, -76], [0, 0, 8, -76], [0, 0, 0, 1]])
+    lesion = ctx.out("lesion.nii")
+    lx.save(lx.Image(mask, affine), lesion)
+    pair = []
+    for name, r in (("white", 60.0), ("pial", 64.0)):
+        lx.surface.Surface(points * r, faces).save_sphere(ctx.out(f"{name}.surf.gii"))
+        pair.append(ctx.out(f"{name}.surf.gii"))
+    out["known"] = lx.surface.lesion_weight(lesion, *pair, margin=9.0)
     printed = cli(
         "--n-threads",
         "2",
         "surface",
         "register",
+        "--lesion",
+        lesion,
+        "--white",
+        pair[0],
+        "--pial",
+        pair[1],
+        "--lesion-margin=9",
         "--sphere",
         moved,
         "--map",

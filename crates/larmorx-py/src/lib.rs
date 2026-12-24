@@ -11,6 +11,7 @@ mod afni;
 mod ants;
 mod ants_filters;
 mod confounds;
+mod dcm2niix;
 mod defects;
 mod freesurfer;
 mod fsl;
@@ -93,12 +94,18 @@ fn cli_python_program(
 }
 
 /// The command line's tool families and their tools: `[(family, [tool, ...]), ...]`
-/// (`larmorx_cli::FAMILIES`). The golden coverage test enumerates them.
+/// (`larmorx_cli::FAMILIES`), and the programs without a family (`larmorx dcm2niix`) with no tools.
+/// The golden coverage test enumerates them.
 #[pyfunction]
 fn cli_tools() -> Vec<(&'static str, Vec<&'static str>)> {
     larmorx_cli::FAMILIES
         .iter()
         .map(|(family, tools)| (*family, tools.to_vec()))
+        .chain(
+            larmorx_cli::PROGRAMS
+                .iter()
+                .map(|(name, _)| (*name, Vec::new())),
+        )
         .collect()
 }
 
@@ -113,6 +120,7 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     ants_filters::register(m)?;
     afni::register(m)?;
     confounds::register(m)?;
+    dcm2niix::register(m)?;
     defects::register(m)?;
     freesurfer::register(m)?;
     fsl::register(m)?;

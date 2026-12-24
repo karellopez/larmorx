@@ -473,6 +473,7 @@ dependencies = [
  "larmorx-cli",
  "larmorx-confounds",
  "larmorx-core",
+ "larmorx-dcm2niix",
  "larmorx-fs-core",
  "larmorx-fsl",
  "larmorx-hdf5",

@@ -28,10 +28,17 @@ Tools on the suites `workbench-*` (`larmorx_validation.parity.workbench`), all w
   WB-11 and WB-25 included) and the points of a voxel inside a vertex's solid. 2026-12-24: 18,000 places in 60 drawn
   surfaces, 796 of them on triangles without an area, and 140,188 voxels in 150 drawn files: every share and every
   weight Workbench's;
+- `double.py judge|units [--head h]`: the solids of `-ribbon-constrained` in double precision. `judge` puts their weights
+  and values in the place of Workbench's, a stand-in for a clean room, and judges the files by value: 2026-12-24, 100
+  drawn files with 346 vertices whose weights are others, 1,324 proven ties, no file refused. `units` measures how far
+  from a triangle's plane or outline the points are that single precision sees on another side: at most 0.55 units of
+  2^-24 of the numbers a coordinate is added up from, in 885 million pairs of a point and a triangle (13,461 of them),
+  drawn and of two heads; the proof of ties allows 1 unit;
 - `from_spec.py <command>`: two commands written down whole from their specifications: `-metric-resample
   ADAP_BARY_AREA` and `-create-signed-distance-volume`. 2026-12-24: 34 and 60 drawn lines, every number within 0.081 and
   0.043 of the threshold but for proven ties, the regions the same. It found what the specification of the distance had
-  left out (which voxels offer their value, and to whom);
+  left out (which voxels offer their value, and to whom). With WB-40 corrected and, in 7 lines, also as Workbench leaves
+  it: 92 more drawn lines, none wrong;
 - `shaken.py <share> <program> ...`: a stand-in for a clean room: another `wb_command` whose files' numbers are shaken
   by at most `share` of the largest one. As `LARMORX_WORKBENCH_BIN` (a one-line script that names it) it shows that
   the checker lets last bits pass and nothing more. 2026-12-24, the multiband head's chain: shaken by 1e-7, 0 of 32

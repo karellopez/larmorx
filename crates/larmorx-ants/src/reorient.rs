@@ -655,10 +655,13 @@ pub fn reorient_tensors<R: Real, const D: usize>(
                 let y = y.map(|x| if x.to_f64().is_finite() { x } else { R::ZERO });
                 turned(&y, &back, &direction)
             };
-            let y = turn(chain.ants_order);
-            if both {
-                let differ = chain_jacobian(jacobians, true) != chain_jacobian(jacobians, false);
-                here += changed.check(differ, || turn(!chain.ants_order) != y);
+            // Where the order does not matter (outside a field, whose Jacobian there is the
+            // identity), ANTs' own: the same rounding.
+            let differ =
+                both && chain_jacobian(jacobians, true) != chain_jacobian(jacobians, false);
+            let y = turn(chain.ants_order || !differ);
+            if differ {
+                here += changed.check(true, || turn(!chain.ants_order) != y);
             }
             set_tensor(c, v, &y);
         }

@@ -158,6 +158,13 @@ impl<'a> Freeze<'a> {
         } else {
             p.put_out(b"INFO: rip surface needed but not specified, so using input surface\n");
         }
+        // (what the midline's search says of a target it says on the surface it looks at: observed)
+        let mut aside = vec![Target::NONE; if other.is_some() { n } else { 0 }];
+        let targets = if other.is_some() {
+            &mut aside[..]
+        } else {
+            targets
+        };
         let (on, regions) = match &mut other {
             Some((shape, regions)) => (shape, regions.as_ref()),
             None => (&mut *s, self.regions.as_ref()),

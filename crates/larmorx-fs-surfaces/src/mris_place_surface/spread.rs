@@ -89,7 +89,7 @@ const MOST: usize = 512;
 
 /// The mean and the width of the Gaussian fitted to the middle of a histogram (`HISTOrobustGaussianFit`).
 pub(crate) fn robust_fit(p: &mut Process, h: &Histogram, share: f64) -> Result<(f64, f64), Stop> {
-    let mut slow = |p: &mut Process| {
+    let slow = |p: &mut Process| {
         let fit = p.histo_robust_gaussian_fit(&mut h.clone(), share)?;
         Ok((fit.offset.unwrap_or(0.0), fit.sigma.unwrap_or(0.0)))
     };

@@ -281,6 +281,7 @@ fn fill_ventricles(p: &mut Process, brain: &mut Mri, asked: &Asked) -> Result<()
     );
     let mut inside = p.mri_alloc(g.width, g.height, g.depth, types::UCHAR, 1, true)?;
     p.mri_copy_header(labels, Some(&mut inside))?;
+    inside.ct = None;
     let places: Vec<[i32; 3]> = places(labels).collect();
     let mut of = Vec::with_capacity(places.len());
     for &[x, y, z] in &places {

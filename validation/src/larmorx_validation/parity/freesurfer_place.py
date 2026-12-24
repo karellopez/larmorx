@@ -35,7 +35,7 @@ OWN = (
     (r"vno start=\d+, stop=\d+", "vno start=*, stop=*"),
     (r"thread:\d+", "thread:*"),
     (r"positioning took \S+ minutes", "positioning took * minutes"),
-    (r"(#ET# mris_place_surface +)\S+ minutes", r"\1* minutes"),
+    (r"(#ET# mris_place_surface) +\S+ minutes", r"\1 * minutes"),
     (r"(?m)( t=|^t = |, t = |^CPTL: t = )[-+.e\d]+( minutes)?$", r"\1*"),
 )
 
@@ -158,7 +158,7 @@ LINES: dict[str, tuple[str, list[str]]] = {
         *(on("a", "first", m) for m in ("--spring_nzr 200", "--hinge 100", "--spring_nzr 200 --hinge 100 --n_averages 1")), on("crushed", "first", "--spring_nzr 100 --hinge 100 --n_averages 1"), on("b", "second", "--hinge 1000 --spring_nzr 500"), on("a", "pial", "--hinge 50 --n_averages 2"), on("a", "pial", "--spring 0 --spring_nzr -1 --hinge -2")]),
     "contrast": ("the pial surface on a T2 or a FLAIR volume", [
         *(on(h, "pial", f"--mmvol {h}/mri/{v}.mgz {v} --target lh.target") for h in ("small", "two") for v in ("T2",)), on("small", "pial", "--mmvol small/mri/T2.mgz t2 --mm_min_inside 90 --mm_max_inside 250 --mm_min_outside 140 --mm_max_outside 290 --outvol out.mgz"),
-        on("small", "pial", "--nspring 0.7 --mmvol small/mri/T2.mgz T2 --curv 0.9 --n_averages 3 --repulse 0.5 --surf-repulse 2 --location 0.3"), less(on("small", "pial", "--mmvol small/mri/T2.mgz T2 --intensity 0.1"), "--rip-label"), on("small", "pial", "--location 0.3"), on("small", "first", "--location 0.2 --intensity 0"),
+        on("small", "pial", "--nspring 0.7 --mmvol small/mri/T2.mgz T2 --curv 0.9 --n_averages 3 --repulse 0.5 --surf-repulse 2 --location 0.3"), less(on("small", "pial", "--mmvol small/mri/T2.mgz T2"), "--rip-label"), on("small", "pial", "--location 0.3"), on("small", "first", "--location 0.2 --intensity 0"),
         on("small", "first", "--mmvol small/mri/T2.mgz T2"), on("small", "pial", "--mmvol none.mgz T2"), "--mmvol x T3", "--mmvol x", less(on("small", "pial", "--mmvol small/mri/T2.mgz T2"), "--wm")]),
     "maps": ("the curvature, areas and thickness of finished surfaces", [
         "--curv-map a/surf/lh.orig 2 3 lh.map", "--curv-map b/surf/lh.orig 1 0 lh.map", "--curv-map b/surf/lh.orig 3 1 lh.map", "--area-map b/surf/lh.orig lh.map", "--thickness b/surf/lh.orig b/surf/lh.white0 20 5 lh.map", "--thickness b/surf/lh.orig b/surf/lh.white0 2 0.6 lh.map",

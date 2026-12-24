@@ -315,14 +315,18 @@ class Lines:
                threshold="reported", detail=counts)  # fmt: skip
 
 
-def recon_all_log(head: Path) -> str:
-    """recon-all's log of a recorded head, the subject's folder as it is named now (a run may have been
-    moved since it was recorded: ds000256's T2 head, 2026-12-24)."""
+def folder_then(head: Path) -> str:
+    """A recorded head's folder when it was recorded: its files name it (a run may have been moved
+    since: ds000256's T2 head, 2026-12-24)."""
     from larmorx_validation.freesurfer.recording import Recording
 
+    return f"{Recording(head.parents[1]).step(1).env['SUBJECTS_DIR']}/{head.name}"
+
+
+def recon_all_log(head: Path) -> str:
+    """recon-all's log of a recorded head, the head's folder as it is named now."""
     log = (head / "scripts" / "recon-all.log").read_text(encoding="utf-8", errors="replace")
-    then = Recording(head.parents[1]).step(1).env["SUBJECTS_DIR"]
-    return log.replace(f"{then}/{head.name}/", f"{head}/")
+    return log.replace(f"{folder_then(head)}/", f"{head}/")
 
 
 def logged_calls(head: Path, program: str) -> list[list[str]]:

@@ -19,7 +19,7 @@ from larmorx_validation.parity import freesurfer_mgh as mgh
 from larmorx_validation.parity.freesurfer_calc import odd_values
 from larmorx_validation.parity.freesurfer_convert import geometry, lta, turned, volume
 from larmorx_validation.parity.freesurfer_file_names import available
-from larmorx_validation.parity.freesurfer_lines import Lines, compare, folder, times
+from larmorx_validation.parity.freesurfer_lines import Lines, compare, folder, times_of_calls
 from larmorx_validation.parity.freesurfer_mri_info import recorded
 from larmorx_validation.parity.harness import SKIPPED, Case, CheckList, Outcome, Suite
 
@@ -318,6 +318,6 @@ def suite() -> Suite:
         highlights=lambda results: [
             f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines (every option, registration, way of sampling, morph and chain, with values that are no numbers, missing ones and names of nothing), "
             "seeded volumes with options drawn in twos and threes, and the calls of fMRIPrep and recon-all on the recorded heads: exit status, both streams and every file written.",
-            *times(PROGRAM),
+            *times_of_calls("vol2vol-time.json"),
         ],
     )

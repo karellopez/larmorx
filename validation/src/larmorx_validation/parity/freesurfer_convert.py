@@ -26,7 +26,7 @@ from larmorx_validation.parity.freesurfer_lines import (
     folder,
     ids,
     recon_all_log,
-    times,
+    times_of_calls,
 )
 from larmorx_validation.parity.freesurfer_mri_info import recorded
 from larmorx_validation.parity.harness import SKIPPED, Case, CheckList, Outcome, Suite
@@ -415,6 +415,6 @@ def suite() -> Suite:
         highlights=lambda results: [
             f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines (every option alone, with values that are no numbers, missing ones and names of nothing), "
             "seeded volumes with options drawn in twos and threes, and recon-all's own calls on the recorded heads: exit status, both streams and every file written.",
-            *times(PROGRAM),
+            *times_of_calls("convert-time.json"),
         ],
     )

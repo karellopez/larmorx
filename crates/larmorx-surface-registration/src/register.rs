@@ -122,7 +122,9 @@ pub struct Input<'a> {
     pub sphere: &'a Surface,
     /// Each map: a value for each vertex.
     pub maps: Vec<&'a [f64]>,
-    /// Each vertex's weight, 0 to 1 (0: the maps are not known there).
+    /// Each vertex's weight, 0 to 1 (0: the maps are not known there). The reference's says how
+    /// much its places count: a vertex of the person takes the weight of where it lies as each
+    /// mesh begins, times its own.
     pub weight: Option<&'a [f64]>,
 }
 
@@ -290,12 +292,27 @@ fn run(person: &Input, reference: &Input, options: &Options) -> Result<Registrat
             refine(&mut way.y, &next.expect("a finer level").parents);
         }
         let fields: Vec<Field> = (0..maps.len()).map(|m| field(m, stage.level)).collect();
+        // where the standard's own map counts less, the person's vertices that lie there do
+        let weighted: Vec<LevelMap> = match reference.weight {
+            Some(_) => (0..maps.len())
+                .map(|m| {
+                    let much = Field::new(&ico, stage.level, &targets[m][stage.level].weight);
+                    let mut map = maps[m][stage.level].clone();
+                    let own = &maps[m][stage.level].weight;
+                    fill(&mut map.weight, |i| {
+                        own[i] * much.value(&ico, way.y[i]).clamp(0.0, 1.0)
+                    });
+                    map
+                })
+                .collect(),
+            None => Vec::new(),
+        };
         let pairs: Vec<(&LevelMap, &Field, f64)> = fields
             .iter()
             .enumerate()
             .map(|(m, f)| {
                 let much = options.importance.get(m).copied().unwrap_or(1.0);
-                (&maps[m][stage.level], f, much)
+                (weighted.get(m).unwrap_or(&maps[m][stage.level]), f, much)
             })
             .collect();
         let energy = Energy::new(&ico, stage.level, &pairs, stage.price);
@@ -645,6 +662,34 @@ mod tests {
         let stiff = run_on(&h, &quick(2.0));
         let (a, b) = (&done.reports[3].after, &stiff.reports[3].after);
         assert!(b.correlations[0] < a.correlations[0] && b.price / 2.0 < a.price / 0.02);
+    }
+
+    #[test]
+    fn a_place_of_the_reference_with_no_weight_says_nothing() {
+        let h = heads();
+        let hole = |p: V3| p[2] > 60.0;
+        let known = |&p: &V3| f64::from(u8::from(!hole(p)));
+        let weight: Vec<f64> = h.reference.points.iter().map(known).collect();
+        let run = |fill: f64| {
+            let target: Vec<f64> = h
+                .target
+                .iter()
+                .zip(&h.reference.points)
+                .map(|(&v, &p)| if hole(p) { fill } else { v })
+                .collect();
+            let input = |sphere, map, weight| Input {
+                sphere,
+                maps: vec![map],
+                weight,
+            };
+            let person = input(&h.person, &h.map[..], None);
+            let reference = input(&h.reference, &target[..], Some(&weight[..]));
+            register(&person, &reference, &quick(0.1))
+                .unwrap()
+                .sphere
+                .points
+        };
+        assert_eq!(run(0.0), run(50.0));
     }
 
     #[test]

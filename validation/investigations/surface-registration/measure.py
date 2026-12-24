@@ -9,7 +9,8 @@ Of each hemisphere:
 - ``place``: where in the head the points of the standard come to lie: the head's middle surface at
   fsLR's vertices, laid on fsLR's own average middle surface by the best affine transform; the mean
   distance left (mm). No method saw a position in the head: a registration that lays the wrong folds
-  on each other shows here;
+  on each other shows here. (The average surface was made with FreeSurfer's registration as its start: an
+  offset that every head shares with it counts for FreeSurfer; ``apart`` below has no template in it);
 - ``amount``: how much of the head's cortex each point of the standard gets: the logarithm to base 2 of
   the middle surface's area at fsLR's vertices over the average head's (fsLR's ``vaavg`` map), less its
   middle value, mean size. A distortion that the head did not ask for shows here;
@@ -27,6 +28,8 @@ Of each pair of heads (15 a hemisphere), where both have cortex:
   what each head's own folding explains of them is taken away (a second-degree fit on its sulcal
   depth and curvature). Without that they rise with any better match of folds, the wrong ones
   included: the cortex is thicker on every gyrus. ``thickness_raw``, ``contrast_raw``: before;
+- ``apart``: the distance (mm) between the same point of the standard in the two heads, after the best affine
+  transform of the one's middle surface onto the other's (the mean of both directions);
 - ``aparc``, ``a2009s``: the share of the cortex where both heads have the same parcel. FreeSurfer drew
   these parcels with its own registration, so they favour it;
 - ``drawn``, ``drawn_dice`` (the people of ``drawn_heads.py``): the same for the parcels drawn by hand, and
@@ -157,6 +160,7 @@ def hemisphere(head: str, hemi: str, method: str) -> tuple[dict, dict]:
     good = ~before & ~after & (share > 0) & (j0 > 0)
     area, shape = np.abs(np.log2(np.abs(j[good]))), np.log2(r[good])
     share = share[good]
+    maps["middle"] = middle
     out = {
         "fit": correlation(maps["sulc"][mask], reference[mask]),
         "place": place(middle, hemi, known),
@@ -179,6 +183,13 @@ def point_areas(hemi: str) -> np.ndarray:
     return average_area(hemi)[0]
 
 
+def left(one: np.ndarray, other: np.ndarray) -> float:
+    """The mean distance from ``one``'s points to ``other``'s after the best affine transform."""
+    base = np.c_[one, np.ones(len(one))]
+    fit = np.linalg.solve(base.T @ base, base.T @ other)
+    return float(np.linalg.norm(base @ fit - other, axis=1).mean())
+
+
 def dice(a: np.ndarray, b: np.ndarray, area: np.ndarray) -> np.ndarray:
     """Of each of the 31 parcels: twice the shared area over the sum of both."""
     known = 31
@@ -197,6 +208,8 @@ def pairs(maps: dict[str, dict], hemi: str) -> dict[str, dict]:
         row = {k: correlation(maps[a][k][both], maps[b][k][both]) for k in have}
         have = [k for k in PARCELS if k in maps[a] and k in maps[b]]
         row |= {k: float((maps[a][k][both] == maps[b][k][both]).mean()) for k in have}
+        one, other = (maps[h]["middle"][both] - maps[h]["middle"][both].mean(0) for h in (a, b))
+        row["apart"] = (left(one, other) + left(other, one)) / 2
         if "drawn" in have:
             # (the medial wall and what the protocol leaves out have no parcel: not counted)
             one, other = (maps[h]["drawn"] for h in (a, b))
@@ -252,6 +265,7 @@ COLUMNS = {
     "thickness_raw": "{:.4f}",
     "contrast_raw": "{:.4f}",
     "place": "{:.2f}",
+    "apart": "{:.3f}",
     "amount": "{:.3f}",
     "aparc": "{:.4f}",
     "a2009s": "{:.4f}",

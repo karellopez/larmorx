@@ -37,6 +37,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut weight = None;
     let mut turned = Vec::new();
     let mut sign = 1.0;
+    let mut reference_weight = None;
     // more maps: the person's, the reference's
     let mut more: Vec<(Vec<f64>, Vec<f64>)> = Vec::new();
     for pair in rest.chunks(2) {
@@ -66,6 +67,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "--flatten" => o.flatten = Some(value.parse()?),
             // the person's sphere as if it had arrived turned: a quaternion, or a matrix's rows
             "--turn" => turned = numbers(value),
+            // how much the reference's vertices count
+            "--reference-weight" => reference_weight = Some(read_map(Path::new(value))?),
             // the first map times this
             "--sign" => sign = value.parse()?,
             "--weight" => weight = Some(read_map(Path::new(value))?),
@@ -122,7 +125,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             maps: std::iter::once(&b[..])
                 .chain(more.iter().map(|m| &m.1[..]))
                 .collect(),
-            weight: None,
+            weight: reference_weight.as_deref(),
         },
         &o,
     )?;

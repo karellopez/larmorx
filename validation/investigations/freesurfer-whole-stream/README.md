@@ -109,46 +109,45 @@ How far the finished subject is from FreeSurfer's, and beside it FreeSurfer's ow
 give its files) on the same head with 1 % of the voxels that are not 0 one unit up or down (ds000005: 54,401 of 5,898,240 voxels; ds000228: 41,811,
 of which 41,768 change `orig/001.mgz`).
 
-**These columns are larmorx's default as it was until 2026-12-23, every program with the exactly rounded functions.** Since then
-`mri_watershed`, `mris_fix_topology` and `mris_register` take the C library's by default (`--rounding`, docs/architecture.md) and give FreeSurfer's
-files wherever no defect is corrected; the runs with that default follow.
+The default is the one of 2026-12-23: `mri_watershed`, `mris_fix_topology` and `mris_register` take the C library's functions, the other programs
+the exactly rounded ones (`--rounding`, docs/architecture.md).
 
-| | ds000005: larmorx's default until 2026-12-23 | ds000005: FreeSurfer on the nudged T1w | ds000228: larmorx's default until 2026-12-23 | ds000228: FreeSurfer on the nudged T1w |
+| | ds000005: larmorx's default | ds000005: FreeSurfer on the nudged T1w | ds000228: larmorx's default | ds000228: FreeSurfer on the nudged T1w |
 |---|---|---|---|---|
-| Structures of 200 mm3 and more, volume: median, largest | 0.919, 16 % (Left-choroid-plexus) | 1.61, 12.9 % (Right-choroid-plexus) | 0.946, 18.4 % (Left-Inf-Lat-Vent) | 1.5, 15 % (Right-Inf-Lat-Vent) |
-| BrainSegVol | -0.272 % | -0.665 % | +0.27 % | +0.142 % |
-| CortexVol | -0.219 % | -1.1 % | +0.0723 % | +0.138 % |
-| CerebralWhiteMatterVol | -0.118 % | -0.879 % | +0.613 % | +0.223 % |
-| SubCortGrayVol | -0.656 % | -0.196 % | +0.881 % | +1.38 % |
-| lhSurfaceHoles | -37.5 % | +0 | +10 % | +15 % |
-| rhSurfaceHoles | -7.14 % | +7.14 % | +28 % | +0 |
-| SurfaceHoles | -18.2 % | +4.55 % | +20 % | +6.67 % |
+| Structures of 200 mm3 and more, volume: median, largest | 1.36, 10.6 % (Left-Amygdala) | 1.61, 12.9 % (Right-choroid-plexus) | 1.02, 13.6 % (CC_Mid_Anterior) | 1.5, 15 % (Right-Inf-Lat-Vent) |
+| BrainSegVol | -0.585 % | -0.665 % | +0.271 % | +0.142 % |
+| CortexVol | -0.758 % | -1.1 % | -0.0125 % | +0.138 % |
+| CerebralWhiteMatterVol | -0.645 % | -0.879 % | +0.772 % | +0.223 % |
+| SubCortGrayVol | +0.362 % | -0.196 % | +0.689 % | +1.38 % |
+| lhSurfaceHoles | -12.5 % | +0 | -15 % | +15 % |
+| rhSurfaceHoles | -21.4 % | +7.14 % | -4 % | +0 |
+| SurfaceHoles | -18.2 % | +4.55 % | -8.89 % | +6.67 % |
 | eTIV | -0.00359 % | -0.00689 % | -0.00121 % | +0.0144 % |
-| lh mean thickness | -3.62 um | -18.6 um | +18.7 um | +23.7 um |
-| lh white surface's area | +0.426 % | -0.159 % | +0.556 % | +0.243 % |
-| rh mean thickness | -19.2 um | -32.9 um | -24.4 um | -17.1 um |
-| rh white surface's area | +0.0177 % | -0.773 % | +1.01 % | +0.439 % |
-| aparc: parcels' thickness: median, largest | 0.02, 0.143 mm (lh frontalpole) | 0.0295, 0.151 mm (lh frontalpole) | 0.029, 0.191 mm (lh temporalpole) | 0.0275, 0.23 mm (lh rostralanteriorcingulate) |
-| aparc: parcels' area: median, largest | 1.35, 10.8 % (rh entorhinal) | 1.5, 11.4 % (lh rostralanteriorcingulate) | 1.8, 8.99 % (rh parahippocampal) | 1.61, 20.9 % (lh rostralanteriorcingulate) |
-| aparc: parcels' volume: median, largest | 1.68, 16.5 % (rh entorhinal) | 2.38, 10.2 % (rh entorhinal) | 1.69, 19.5 % (rh entorhinal) | 1.79, 22.4 % (rh entorhinal) |
-| aparc.a2009s: parcels' thickness: median, largest | 0.023, 0.339 mm (rh G_subcallosal) | 0.034, 0.347 mm (rh G_insular_short) | 0.0335, 0.346 mm (rh G_pariet_inf-Angular) | 0.0355, 0.348 mm (rh G_subcallosal) |
-| aparc.a2009s: parcels' area: median, largest | 3.04, 30.4 % (lh G_subcallosal) | 2.78, 25.8 % (lh S_occipital_ant) | 3.07, 35.3 % (rh S_interm_prim-Jensen) | 2.95, 45.9 % (rh S_orbital_lateral) |
-| aparc.a2009s: parcels' volume: median, largest | 3.57, 32.6 % (lh G_subcallosal) | 3.06, 24.4 % (lh S_occipital_ant) | 3.8, 50.2 % (lh S_orbital_lateral) | 3.21, 63.1 % (rh S_orbital_lateral) |
-| aparc.DKTatlas: parcels' thickness: median, largest | 0.0195, 0.103 mm (rh posteriorcingulate) | 0.0335, 0.104 mm (rh transversetemporal) | 0.0225, 0.145 mm (rh inferiorparietal) | 0.022, 0.124 mm (rh inferiorparietal) |
-| aparc.DKTatlas: parcels' area: median, largest | 0.916, 17 % (rh entorhinal) | 1.21, 9.8 % (rh entorhinal) | 1.65, 11.9 % (rh parsorbitalis) | 1.79, 8.67 % (rh parsorbitalis) |
-| aparc.DKTatlas: parcels' volume: median, largest | 1.2, 19.2 % (rh entorhinal) | 1.53, 6.55 % (rh entorhinal) | 1.74, 18.5 % (rh entorhinal) | 1.69, 16.3 % (rh entorhinal) |
-| lh.orig: mean, 95 %, largest distance | 0.0768, 0.263, 4.9 mm | 0.0902, 0.304, 4.82 mm | 0.0819, 0.302, 3.32 mm | 0.0866, 0.307, 3.16 mm |
-| rh.orig: mean, 95 %, largest distance | 0.0856, 0.293, 3.17 mm | 0.0966, 0.324, 4.88 mm | 0.117, 0.44, 4.88 mm | 0.106, 0.375, 4.88 mm |
-| lh.white: mean, 95 %, largest distance | 0.077, 0.23, 4.69 mm | 0.0902, 0.268, 4.22 mm | 0.0663, 0.225, 2.64 mm | 0.0678, 0.225, 3.26 mm |
-| rh.white: mean, 95 %, largest distance | 0.0796, 0.233, 3.85 mm | 0.0982, 0.289, 5.04 mm | 0.0839, 0.284, 3.86 mm | 0.082, 0.277, 3.63 mm |
-| lh.pial: mean, 95 %, largest distance | 0.0931, 0.294, 4.44 mm | 0.114, 0.373, 3.39 mm | 0.106, 0.327, 4.75 mm | 0.109, 0.336, 4.74 mm |
-| rh.pial: mean, 95 %, largest distance | 0.105, 0.328, 3.84 mm | 0.134, 0.428, 6.06 mm | 0.0996, 0.308, 3.56 mm | 0.101, 0.308, 3.6 mm |
-| aseg.mgz: overlap (Dice) of all labels, median, lowest | 0.9729, 0.9608, 0.000 (label 72) | 0.9678, 0.9396, 0.000 (label 72) | 0.9753, 0.9676, 0.800 (label 62) | 0.9749, 0.9700, 0.830 (label 31) |
-| ribbon.mgz: overlap (Dice) of all labels, median, lowest | 0.9781, 0.9774, 0.964 (label 42) | 0.9743, 0.9736, 0.958 (label 42) | 0.9774, 0.9780, 0.971 (label 42) | 0.9773, 0.9779, 0.971 (label 42) |
-| wm.mgz: overlap (Dice) of all labels, median, lowest | 0.9911, 0.9911, 0.991 (label 1) | 0.9907, 0.9907, 0.991 (label 1) | 0.9868, 0.9868, 0.987 (label 1) | 0.9872, 0.9872, 0.987 (label 1) |
-| aparc+aseg.mgz: overlap (Dice) of all labels, median, lowest | 0.9642, 0.9432, 0.000 (label 72) | 0.9591, 0.9326, 0.000 (label 72) | 0.9599, 0.9446, 0.649 (label 2006) | 0.9597, 0.9457, 0.631 (label 2006) |
-| aparc.a2009s+aseg.mgz: overlap (Dice) of all labels, median, lowest | 0.9508, 0.9070, 0.000 (label 72) | 0.9467, 0.8994, 0.000 (label 72) | 0.9407, 0.9079, 0.703 (label 11175) | 0.9394, 0.9089, 0.731 (label 12163) |
-| wmparc.mgz: overlap (Dice) of all labels, median, lowest | 0.9522, 0.9453, 0.000 (label 72) | 0.9470, 0.9371, 0.000 (label 72) | 0.9488, 0.9436, 0.649 (label 2006) | 0.9489, 0.9444, 0.631 (label 2006) |
+| lh mean thickness | -19.4 um | -18.6 um | +12.3 um | +23.7 um |
+| lh white surface's area | -0.176 % | -0.159 % | +0.913 % | +0.243 % |
+| rh mean thickness | -15.6 um | -32.9 um | -29.2 um | -17.1 um |
+| rh white surface's area | -0.446 % | -0.773 % | +1.12 % | +0.439 % |
+| aparc: parcels' thickness: median, largest | 0.026, 0.184 mm (lh frontalpole) | 0.0295, 0.151 mm (lh frontalpole) | 0.025, 0.136 mm (rh inferiorparietal) | 0.0275, 0.23 mm (lh rostralanteriorcingulate) |
+| aparc: parcels' area: median, largest | 1.06, 10.5 % (rh transversetemporal) | 1.5, 11.4 % (lh rostralanteriorcingulate) | 1.63, 7.33 % (rh entorhinal) | 1.61, 20.9 % (lh rostralanteriorcingulate) |
+| aparc: parcels' volume: median, largest | 1.66, 16.3 % (rh entorhinal) | 2.38, 10.2 % (rh entorhinal) | 1.61, 22.2 % (rh entorhinal) | 1.79, 22.4 % (rh entorhinal) |
+| aparc.a2009s: parcels' thickness: median, largest | 0.032, 0.321 mm (rh G_insular_short) | 0.034, 0.347 mm (rh G_insular_short) | 0.0275, 0.297 mm (rh G_pariet_inf-Angular) | 0.0355, 0.348 mm (rh G_subcallosal) |
+| aparc.a2009s: parcels' area: median, largest | 2.43, 21 % (rh G_subcallosal) | 2.78, 25.8 % (lh S_occipital_ant) | 3.08, 41 % (lh S_orbital_lateral) | 2.95, 45.9 % (rh S_orbital_lateral) |
+| aparc.a2009s: parcels' volume: median, largest | 3.05, 29.5 % (rh S_front_middle) | 3.06, 24.4 % (lh S_occipital_ant) | 3.47, 62.3 % (lh S_orbital_lateral) | 3.21, 63.1 % (rh S_orbital_lateral) |
+| aparc.DKTatlas: parcels' thickness: median, largest | 0.0255, 0.132 mm (rh transversetemporal) | 0.0335, 0.104 mm (rh transversetemporal) | 0.02, 0.173 mm (rh inferiorparietal) | 0.022, 0.124 mm (rh inferiorparietal) |
+| aparc.DKTatlas: parcels' area: median, largest | 1.02, 13.7 % (rh entorhinal) | 1.21, 9.8 % (rh entorhinal) | 1.4, 5.94 % (rh supramarginal) | 1.79, 8.67 % (rh parsorbitalis) |
+| aparc.DKTatlas: parcels' volume: median, largest | 1.21, 15.9 % (rh entorhinal) | 1.53, 6.55 % (rh entorhinal) | 1.4, 15.1 % (rh entorhinal) | 1.69, 16.3 % (rh entorhinal) |
+| lh.orig: mean, 95 %, largest distance | 0.0823, 0.288, 4.74 mm | 0.0902, 0.304, 4.82 mm | 0.0852, 0.298, 2.78 mm | 0.0866, 0.307, 3.16 mm |
+| rh.orig: mean, 95 %, largest distance | 0.08, 0.282, 3.6 mm | 0.0966, 0.324, 4.88 mm | 0.122, 0.474, 5.03 mm | 0.106, 0.375, 4.88 mm |
+| lh.white: mean, 95 %, largest distance | 0.0831, 0.246, 4.41 mm | 0.0902, 0.268, 4.22 mm | 0.0693, 0.233, 3.29 mm | 0.0678, 0.225, 3.26 mm |
+| rh.white: mean, 95 %, largest distance | 0.0811, 0.242, 5.75 mm | 0.0982, 0.289, 5.04 mm | 0.0866, 0.304, 3.62 mm | 0.082, 0.277, 3.63 mm |
+| lh.pial: mean, 95 %, largest distance | 0.103, 0.327, 3.24 mm | 0.114, 0.373, 3.39 mm | 0.107, 0.326, 4.78 mm | 0.109, 0.336, 4.74 mm |
+| rh.pial: mean, 95 %, largest distance | 0.106, 0.328, 5.75 mm | 0.134, 0.428, 6.06 mm | 0.102, 0.313, 3.32 mm | 0.101, 0.308, 3.6 mm |
+| aseg.mgz: overlap (Dice) of all labels, median, lowest | 0.9726, 0.9601, 0.667 (label 72) | 0.9678, 0.9396, 0.000 (label 72) | 0.9744, 0.9584, 0.800 (label 62) | 0.9749, 0.9700, 0.830 (label 31) |
+| ribbon.mgz: overlap (Dice) of all labels, median, lowest | 0.9764, 0.9751, 0.963 (label 42) | 0.9743, 0.9736, 0.958 (label 42) | 0.9769, 0.9774, 0.970 (label 42) | 0.9773, 0.9779, 0.971 (label 42) |
+| wm.mgz: overlap (Dice) of all labels, median, lowest | 0.9909, 0.9909, 0.991 (label 1) | 0.9907, 0.9907, 0.991 (label 1) | 0.9866, 0.9866, 0.987 (label 1) | 0.9872, 0.9872, 0.987 (label 1) |
+| aparc+aseg.mgz: overlap (Dice) of all labels, median, lowest | 0.9635, 0.9366, 0.667 (label 72) | 0.9591, 0.9326, 0.000 (label 72) | 0.9598, 0.9421, 0.689 (label 2006) | 0.9597, 0.9457, 0.631 (label 2006) |
+| aparc.a2009s+aseg.mgz: overlap (Dice) of all labels, median, lowest | 0.9506, 0.9063, 0.667 (label 72) | 0.9467, 0.8994, 0.000 (label 72) | 0.9418, 0.9091, 0.672 (label 12152) | 0.9394, 0.9089, 0.731 (label 12163) |
+| wmparc.mgz: overlap (Dice) of all labels, median, lowest | 0.9512, 0.9405, 0.667 (label 72) | 0.9470, 0.9371, 0.000 (label 72) | 0.9488, 0.9411, 0.689 (label 2006) | 0.9489, 0.9444, 0.631 (label 2006) |
 
 - **On ds000005 the default is about as far from FreeSurfer as FreeSurfer is from itself** when the image changes by far less than
   its noise. The surfaces are nearer (0.08 to 0.11 mm on average against 0.09 to 0.13), so are the labels of all six volumes, and

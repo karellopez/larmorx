@@ -379,3 +379,7 @@ Corrected by default, each named by a line on standard error and by a `larmorx.U
   half-plane (a few in a thousand of such triangles do), and points far from it are taken for near: its edges.
 - **WB-26**: `-metric-dilate` counts the way across an edge from a vertex that lies on the edge's own line only along the
   edge, so the vertex behind it seems nearer than it is: the whole way.
+- **WB-27**: with `-metric-dilate -linear`, one vertex without a place, or one corrected area below 0, leaves to chance which
+  vertices hide others, all over the surface: such edges are left out.
+- **WB-40**: `-create-signed-distance-volume` leaves in voxels it counts as not computed (0 in `-roi-out`) what a step
+  offered them, often with the other side's sign, when the approximate limit is close to the exact one: the fill value.

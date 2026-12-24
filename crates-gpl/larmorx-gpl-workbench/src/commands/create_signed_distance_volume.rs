@@ -3,7 +3,7 @@
 // GPL-2.0-or-later). Translated to Rust for larmorx-gpl, 2026: Copyright 2026 Karel Lopez Vilaret.
 //! `-create-signed-distance-volume` (`AlgorithmCreateSignedDistanceVolume`).
 
-use larmorx_core::defects::{Defect, UpstreamDefects, WB_14, WB_15, WB_19};
+use larmorx_core::defects::{Defect, UpstreamDefects, WB_14, WB_15, WB_19, WB_40};
 use larmorx_core::parallel::{resolve_threads, with_threads};
 use larmorx_core::wide::{self, Kernel};
 use rayon::prelude::*;
@@ -173,9 +173,11 @@ fn run(call: &mut Call<'_, '_>) -> Result<(), Error> {
         call.log.defect(&WB_19, "");
     }
     let changed = done.defects.iter().map(|&d| (d, done.counts.changed));
-    for (defect, count) in
-        changed.chain([(&WB_14, done.counts.sideless), (&WB_15, done.counts.alone)])
-    {
+    for (defect, count) in changed.chain([
+        (&WB_14, done.counts.sideless),
+        (&WB_15, done.counts.alone),
+        (&WB_40, done.strays.len()),
+    ]) {
         if count > 0 {
             let s = if count == 1 { "" } else { "s" };
             call.log.defect(defect, format!("{count} voxel{s}"));
@@ -195,13 +197,13 @@ fn run(call: &mut Call<'_, '_>) -> Result<(), Error> {
 }
 
 /// The distances of a volume's voxels to a surface: exact below `limit`, then along the way from
-/// voxel to voxel up to 20 mm, `limit` beyond. And whether the surface met WB-19.
+/// voxel to voxel up to 20 mm, `limit` beyond.
 pub(super) fn distances_from(
     surface: &SurfaceFile,
     space: &VolumeSpace,
     limit: f32,
     mode: UpstreamDefects,
-) -> Result<(Vec<f32>, bool), Error> {
+) -> Result<Done, Error> {
     let settings = Settings {
         fill: limit,
         exact: limit,
@@ -209,8 +211,8 @@ pub(super) fn distances_from(
         neighbourhood: NEIGHBOURHOOD,
         winding: Winding::EvenOdd,
     };
-    let done = distances(surface, space, &settings, mode, frame(&settings, space)?);
-    Ok((done.frame, done.endless))
+    let frame = frame(&settings, space)?;
+    Ok(distances(surface, space, &settings, mode, frame))
 }
 
 /// The volume before it has distances.
@@ -231,13 +233,24 @@ fn frame(settings: &Settings, space: &VolumeSpace) -> Result<Vec<f32>, Error> {
 }
 
 /// The answer: the values, what is known of each voxel, and the count of those that met a defect.
-struct Done {
-    frame: Vec<f32>,
+pub(super) struct Done {
+    pub frame: Vec<f32>,
     marks: Vec<u8>,
     counts: Counts,
     /// What can have changed a distance (WB-11, WB-25).
     defects: Vec<&'static Defect>,
-    endless: bool,
+    /// WB-40: the places, in order, of the voxels no way passed through to which the original leaves
+    /// what a step offered them.
+    strays: Vec<usize>,
+    /// The surface met WB-19.
+    pub endless: bool,
+}
+
+impl Done {
+    /// Whether a voxel met WB-40.
+    pub fn is_stray(&self, voxel: u32) -> bool {
+        self.strays.binary_search(&(voxel as usize)).is_ok()
+    }
 }
 
 /// How many voxels met each defect.
@@ -447,6 +460,7 @@ fn distances(
         counts = exactly.everywhere(&mut frame, &mut marks, false);
         listed(&marks, u8::MAX, &mut list);
     }
+    let mut strays = Vec::new();
     if settings.approximate > exact {
         let mut way = Way {
             space,
@@ -461,14 +475,32 @@ fn distances(
         way.turn();
         way.go(&list, mark::INWARDS);
         way.turn();
+        strays = settle(&mut frame, &marks, settings.fill, mode);
     }
     Done {
         frame,
         marks,
         counts,
         defects: quick.defects(),
+        strays,
         endless: quick.closest().is_endless(),
     }
+}
+
+/// The voxels without a final distance whose value is not the one for them: a step longer than one to
+/// a neighbour offered it, and no way came by. Corrected, they get theirs (WB-40).
+fn settle(frame: &mut [f32], marks: &[u8], fill: f32, mode: UpstreamDefects) -> Vec<usize> {
+    const VALUED: u8 = mark::OUTWARDS | mark::INWARDS;
+    let mut strays = Vec::new();
+    for (at, (v, m)) in frame.iter_mut().zip(marks).enumerate() {
+        if m & mark::FROZEN == 0 && m & VALUED != 0 && v.to_bits() != fill.to_bits() {
+            strays.push(at);
+            if mode.fix() {
+                *v = fill;
+            }
+        }
+    }
+    strays
 }
 
 /// The places of the voxels that have a mark, in the data's order.

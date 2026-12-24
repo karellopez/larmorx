@@ -22,10 +22,14 @@ from larmorx_validation.parity.workbench_files import (
 )
 from larmorx_validation.parity.workbench_mapping_lines import volume
 
-RNG = np.random.default_rng(5)
 POINTS, TRIANGLES = ball(4)
 HEAD = POINTS * 80
 OUT = "out.gii"
+
+
+def drawn(seed: int = 5) -> np.random.Generator:
+    """Numbers of a test's own: they do not depend on which tests ran before it in the same process."""
+    return np.random.default_rng(seed)
 
 
 def judge(at: Path, words: str, mine, theirs, **more: tuple) -> tuple[str, int]:
@@ -64,7 +68,7 @@ def test_places(tmp_path, line, limit):
 
 
 def test_the_same_numbers(tmp_path):
-    v = RNG.normal(size=len(POINTS)).astype("f4")
+    v = drawn().normal(size=len(POINTS)).astype("f4")
     theirs, near = gifti(array(v)), gifti(array(np.nextafter(v, np.float32(9))))
     for line in ("-metric-mask a b out.gii", "-metric-fill-holes s a out.gii", "-metric-remove-islands s a out.gii", "-volume-to-surface-mapping v s out.gii -enclosing"):  # fmt: skip
         assert judge(tmp_path, line, theirs, theirs) == ("", 0)
@@ -185,19 +189,20 @@ def test_the_largest_weight(tmp_path):
 FORM = np.diag([2.0, 2, 2, 1])
 
 
-def column_files(at: Path) -> tuple[np.ndarray, str]:
+def column_files(at: Path, seed: int) -> tuple[np.ndarray, str]:
     """A flat sheet with its inner side on the middles of voxels, and the line that maps a volume to it."""
     n = 6
     grid = np.array([[2 * x + 1.3, 2 * y + 0.9, 4.0] for y in range(n) for x in range(n)])
     squares = [(y * n + x, y * n + x + 1, y * n + x + n, y * n + x + n + 1) for y in range(n - 1) for x in range(n - 1)]  # fmt: skip
     mesh = np.array([t for a, b, c, d in squares for t in ((a, b, d), (a, d, c))])
-    values = RNG.normal(size=(8, 8, 8))
+    values = drawn(seed).normal(size=(8, 8, 8))
     write(at, {"v.nii": volume(values, form=FORM), "i.gii": surface(grid, mesh), "o.gii": surface(grid + np.array([0, 0, 3]), mesh), "m.gii": surface(grid + np.array([0, 0, 1.5]), mesh)})  # fmt: skip
     return values, "-volume-to-surface-mapping v.nii m.gii out.gii -ribbon-constrained i.gii o.gii -voxel-subdiv 1 -output-weights-text w.txt"  # fmt: skip
 
 
-def test_points_on_a_face(tmp_path):
-    values, words = column_files(tmp_path)
+@pytest.mark.parametrize("seed", range(6))
+def test_points_on_a_face(tmp_path, seed):
+    values, words = column_files(tmp_path, seed)
     ribbon = workbench_ties.Ribbon(workbench_ties.Line.of(words.split(), tmp_path))
     n, v = len(ribbon.inner), 14
     columns = [ribbon.column(k) for k in range(n)]
@@ -234,7 +239,7 @@ def test_points_on_a_face(tmp_path):
 def test_distances(tmp_path):
     write(tmp_path, {"s.gii": surface(POINTS * 5, TRIANGLES), "r.nii": volume(np.zeros((7, 7, 7)), form=FORM)})  # fmt: skip
     line = "-create-signed-distance-volume s.gii r.nii out.gii -roi-out roi.nii"
-    d = RNG.normal(size=(7, 7, 7)) * 4
+    d = drawn().normal(size=(7, 7, 7)) * 4
     d[3, 3, 3], d[1, 1, 1] = 4e-4, -0.005
 
     def changed(at: tuple[int, int, int], x: float) -> bytes:
@@ -313,3 +318,167 @@ def test_palettes_by_their_content(tmp_path):
     one = "<PaletteColorMapping Version='1'><ScaleMode>MODE_USER_SCALE</ScaleMode><UserScaleValues>-1.000000 0 0 2.5</UserScaleValues></PaletteColorMapping>"  # fmt: skip
     assert judge(tmp_path, line, with_palette(one.replace("-1.000000", "\n -1 ")), with_palette(one)) == ("", 0)  # fmt: skip
     assert "PaletteColorMapping" in judge(tmp_path, line, with_palette(one.replace("2.5", "2.6")), with_palette(one))[0]  # fmt: skip
+
+
+def test_a_half_line():
+    # corners 1 and 2 of the first triangle at one place: with `reproduce` it is the half-line from there through corner 3
+    # (WB-11). The second one lies beside it
+    along, aside = np.array([0.8, 0.48, 0.36]), np.array([0.6, -0.64, -0.48])
+    points = np.array([along * 0, along * 0, along * 10, along * 5 + aside * 8])
+    points += np.array([1.3, -2.1, 0.7])
+    mesh = workbench_ties.Mesh(points, np.array([[0, 1, 2], [0, 3, 2]]))
+    line, beside = {0: 0.5, 1: 0.5}, {0: 0.5, 2: 0.5}
+
+    def near(far: float, off: float = 0) -> list[dict[int, float]]:
+        p = points[0] + along * far + aside * off
+        return [{k: round(w, 4) for k, w in one.items() if w > 1e-4} for one in mesh.places(p)]
+
+    # between its two places the edge of the other triangle is as near: both answers, just within the threshold ...
+    assert line in near(5) and beside in near(5)
+    assert line in near(5, 0.8 * workbench_ties.EQUAL)
+    # ... and one of them just beyond it, and behind its second place
+    assert near(5, 1.2 * workbench_ties.EQUAL) == [beside]
+    # (there its shares are a half each, or no numbers where rounding makes both areas 0)
+    assert [near(far) for far in (17.3, 20, 23.7, 31.9)].count([line]) >= 2
+    assert all(near(far) in ([line], [{}]) for far in (17.3, 20, 23.7, 31.9))
+    # corners at three places: no half-line, and one answer
+    apart = workbench_ties.Mesh(points + np.outer([0, 1, 0, 0], -aside), mesh.triangles)
+    assert apart.reaching is None
+    assert len(apart.places(points[0] + along * 5 + aside)) == 1
+
+
+@pytest.mark.parametrize(("size", "unit"), [(60.0, 0.0), (900.0, 900 * 2.0**-24)])
+def test_a_point_that_rounding_puts_on_a_side(size, unit):
+    # a face at right angles to z, in a head's coordinates and in ones so large that single precision's last places are
+    # farther apart than 1e-5 mm
+    limit = max(workbench_ties.EQUAL, unit)
+    face = np.array([[-9.0, -9, size], [9, -9, size], [0, 9, size]])
+
+    def touches(point: list[float], face: np.ndarray = face) -> bool:
+        p = np.array([point], float)
+        return bool(workbench_ties._above(p, face, np.maximum(np.abs(p), 1))[1][0])
+
+    for side in (-1, 1):
+        assert touches([0, 0, size + side * 0.9 * limit])
+        assert not touches([0, 0, size + side * 1.1 * limit])
+    assert not touches([0, 20, size])
+    # a vertical face: a point far above it, but in its plane, is under it or not by a rounding
+    wall = np.array([[size, 0, 0], [size, 10, 0], [size, 5, 8]])
+    step = size * 2.0**-24
+    assert touches([size + 0.9 * step, 5, 100], wall) and touches([size, 5, -100], wall)
+    assert not touches([size + 1.1 * step, 5, 100], wall)
+    assert not touches([size, 20, 100], wall)
+    # corners on one line: rounding gives it any plane
+    row = np.array([[size, 0, 0], [size + 4, 2, 9], [size + 2, 1, 4.5]])
+    assert touches([size + 1, 0.5, 50], row) and not touches([size + 1, 0.6, 50], row)
+    # one that leans by more than that has two sides
+    assert not touches([size, 5, 100], wall + np.array([[0, 0, 0], [0, 0, 0], [0.01, 0, 0]]))
+
+
+def test_a_point_under_an_edge():
+    # (between two triangles nothing changes when a ray meets the one or the other; an edge of one triangle alone decides)
+    face = np.array([[60.0, 0, 5], [70, 0, 5], [60, 10, 7]])
+    other = np.array([[70.0, 0, 5], [60, 10, 7], [70, 10, 6]])
+    edges = {frozenset(map(tuple, e)) for e in workbench_ties._alone([face, other])}
+    assert len(edges) == 4 and frozenset(((70.0, 0, 5), (60.0, 10, 7))) not in edges
+
+    def over(point: list[float]) -> bool:
+        p = np.array([point])
+        return bool(workbench_ties._over(p, face[0], face[1], np.array([[65.0, 4, 5]]))[0])
+
+    step = (70 + 4) * 2.0**-24
+    assert over([65, 0.9 * step, -100]) and not over([65, 1.1 * step, -100])
+    assert over([65, 0, 5]) and not over([65, 0, 5.1])
+
+
+def test_a_voxel_that_the_box_just_reaches(tmp_path):
+    # one triangle: around its corners the solid is open, and points below it count; the box ends them. Its lowest index
+    # is a voxel's border: that voxel may count or not, one a little farther away does not
+    x, y, z = np.eye(3) * 6
+    for off, reached in ((0.0, True), (1e-6, True), (1e-2, False)):
+        inner = np.array([x + y, x * 2 + y, x + y * 2]) + z / 6 * (2 * 2.5 + off)
+        write(tmp_path, {"v.nii": volume(np.ones((8, 8, 8)), form=FORM), "i.gii": surface(inner, np.array([[0, 1, 2]])), "o.gii": surface(inner + z / 2 + x / 4, np.array([[0, 1, 2]]))})  # fmt: skip
+        line = workbench_ties.Line.of(["-volume-to-surface-mapping", "v.nii", "i.gii", "out.gii", "-ribbon-constrained", "i.gii", "o.gii"], tmp_path)  # fmt: skip
+        column = workbench_ties.Ribbon(line).column(0)
+        lowest = column.voxels[:, 2] == 2
+        assert lowest.any() == reached and not column.inside[lowest].any()
+        assert column.on_face[lowest].any() == reached
+        assert column.inside[~lowest].any()
+
+
+def test_the_means_of_some_points():
+    x, share = np.array([1.0, 2, 10]), np.ones(3)
+
+    def found(sure: list[int], on: list[int]) -> list[tuple[float, float]]:
+        means = workbench_ties.means(x, share, np.array(sure, float), np.array(on, float))
+        return [(float(c.value[0]), c.slack) for c in means]
+
+    # one point of the last voxel on a face: out, half in, in; nothing between
+    assert found([2, 2, 0], [0, 0, 1]) == [(1.5, 0), (11 / 4.5, 0), (16 / 5, 0)]  # fmt: skip
+    # none inside for certain: perhaps no data
+    assert found([0, 0, 0], [0, 0, 1]) == [(0.0, 0), (10.0, 0)]
+    # very many: the least mean has all the points of the voxels below it and none of the last one's
+    ((middle, half),) = found([5, 5, 5], [9, 9, 9])
+    assert middle - half == pytest.approx((14 * 1 + 14 * 2 + 5 * 10) / 33)
+    assert middle + half == pytest.approx((5 * 1 + 5 * 2 + 14 * 10) / 24)
+
+
+def rhombus(more: float) -> workbench_ties.Ways:
+    """A bad vertex 0 and a good one 3 across the edge of 1 (good) and 2 (bad), which stands ``more`` farther out."""
+    points = np.array([[0, 0, 0], [1, 0.8, 0], [1, -0.8 - more, 0], [2, 0, 0]])
+    return workbench_ties.Ways(points, np.array([[0, 2, 1], [1, 2, 3]]))
+
+
+def cost(ways: workbench_ties.Ways, over: int) -> float:
+    """What the way from 0 to 3 over a vertex costs."""
+    p = ways.points
+    m = np.mean([np.linalg.norm(p[a] - p[b]) for a, b in ((0, 1), (0, 2), (1, 2), (1, 3), (2, 3))])
+    return 2 * np.linalg.norm(p[over]) * (1 + abs(p[over, 1]) / (2 * m))
+
+
+def test_two_ways_of_one_cost():
+    good = np.array([False, True, False, True])
+
+    def seen(more: float) -> tuple[bool, bool]:
+        sure, perhaps = rhombus(more).hidden(0, np.array([3]), good, 3.0)
+        return bool(sure[0]), bool(perhaps[0])
+
+    slope = (cost(rhombus(1e-3), 2) - cost(rhombus(1e-3), 1)) / 1e-3
+    limit = workbench_ties.EQUAL / slope
+    # the ways past the good vertex and past the bad one cost the same: hidden or not
+    for more in (0, 0.9 * limit, -0.9 * limit):
+        assert seen(more) == (False, True)
+    # the way past the bad one costs more by just more than that: hidden; less: seen
+    assert seen(1.1 * limit) == (False, False)
+    assert seen(-1.1 * limit) == (True, True)
+    # the answers: between the two good vertices, or the nearest one's value
+    ways = rhombus(0)
+    x = np.array([[0.0], [5], [0], [9]])
+    dilation = workbench_ties.Dilation(ways, x, ~good[:, None], good[:, None], 3.0, "-linear")
+    found = sorted(float(c.value[0]) for c in dilation.choices(0, 0, np.zeros(1)))
+    near = float(np.linalg.norm(ways.points[1]))
+    assert found == pytest.approx([5, 5 + 4 * near / (near + 2)])
+
+
+def test_vertices_and_values_that_are_no_numbers():
+    # (what the specification says of them is what the choices are: exact)
+    good = np.array([[False], [True], [False], [True]])
+
+    def answers(x: list[float], method: str = "", points: np.ndarray | None = None, far: float = 3) -> list[float]:  # fmt: skip
+        p = rhombus(-0.1).points if points is None else points
+        ways = workbench_ties.Ways(p, np.array([[0, 2, 1], [1, 2, 3]]))
+        dilation = workbench_ties.Dilation(ways, np.array(x, float)[:, None], ~good, good, far, method)  # fmt: skip
+        return [float(c.value[0]) for c in dilation.choices(0, 0, np.zeros(1))]
+
+    inf, nan = np.inf, np.nan
+    assert answers([0, 5, 0, inf]) == [inf] and np.isnan(answers([0, inf, 0, -inf])).all()
+    # along the slope from the nearer vertex: no number when its own value is infinite, infinite when the other's is
+    assert answers([0, 5, 0, -inf], "-linear") == [-inf]
+    assert np.isnan(answers([0, inf, 0, 5], "-linear")).all()
+    # two infinite values of one sign have no slope: the nearest one's value
+    assert answers([0, inf, 0, inf], "-linear") == [inf]
+    # the nearest neighbour's edge has no length: its value, or none of a mean
+    lost = rhombus(0).points
+    lost[1] = nan
+    assert answers([0, 5, 0, 9], "-nearest", lost, 0.5) == [5]
+    assert answers([0, 5, 0, 9], "", lost, 0.5) == [0]

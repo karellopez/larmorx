@@ -223,6 +223,7 @@ difference: 17,114 agree, 632 name a correction that changed nothing on that cal
 
 `mri_fwhm` since 2026-12-24 (seed 20261224, 18 minutes, two cases at a time): 17,547 calls, 15,187 agree, 2,357 name a correction that changed
 nothing, and three found one mistake of larmorx's (`--ar2` of one frame in a volume of one slice), corrected and kept as a permanent case.
+
 ## Workbench's commands
 
 The suites of `wb_command` already draw lines with files made for them, so a command's descriptor is one line
@@ -238,6 +239,9 @@ that rounding gives an inside (WB-25): the replica's index left it out when it w
 not name it by default. All corrected (`validation/difftest/cases/workbench-*`, `triage.toml`); the second one
 (33,095) has no difference. *Notice*: 12 calls where WB-11 changes weights but no digit of the file. *Undefined*: 3
 (WB-15).
+
+After WB-27 and WB-40 (2026-12-24, seed 20261224c, 12 minutes): 14,413 calls of `-create-signed-distance-volume`,
+`-metric-dilate` and `-volume-to-surface-mapping`, none different.
 
 **DICOM series** (`freesurfer-mri-convert-dicom`, `freesurfer-mri-info-dicom`; since 2026-12-24): each call makes its own small series, one in six with damaged bytes (`freesurfer-dicom-series-probe`).
 The half-hour trial `oracles/difftest/2026-12-24-fs-dicom` (seed 20261226, two cases at a time): 21,595 calls, 17,724 agree, 3,494 name a correction that changed nothing, 348 are undefined (the original's memory or a crash), two ended

@@ -18,6 +18,9 @@ from larmorx_validation.parity.workbench_content import Gifti
 
 SUITES = ("metric-dilate", "volume-to-surface-mapping", "metric-resample", "surface-resample", "surface-sphere-project-unproject")  # fmt: skip
 
+#: The defects of Workbench's that the proof of ties knows how to repeat.
+REPEATED = {"WB-11", "WB-25", "WB-27"}
+
 
 def among(choices: list[workbench_ties.Choice], x: np.ndarray, limit: float) -> bool:
     """Whether an answer is among the choices."""
@@ -33,19 +36,28 @@ class Look:
         self.rng, self.vertices = np.random.default_rng(seed), vertices
         self.how: Counter[str] = Counter()
         self.worst = 0.0
+        self.lines_wrong: list[str] = []
 
     def line(self, at: workbench.Folder, text: str, name: str) -> None:
         """One line: Workbench's answers at some of its vertices, drawn."""
+        before = self.how["WRONG"]
+        self._line(at, text, name)
+        if self.how["WRONG"] > before:
+            self.lines_wrong.append(f"{self.how['WRONG'] - before} wrong: {text}")
+
+    def _line(self, at: workbench.Folder, text: str, name: str) -> None:
         words = [f"-{name}", *text.split()]
         (code, _, _, files), _ = at.run(words, "official")
         (_, _, _, corrected), notices = at.run(words, "fix")
-        if workbench.ids(notices):
-            # (the specification says what is right; a defect of Workbench's is not repeated here)
+        if {*workbench.ids(notices)} - REPEATED:
+            # (the specification says what is right; these defects of Workbench's are not repeated here)
             files = corrected
             self.how["(lines with a defect of Workbench's, corrected)"] += 1
         line = workbench_ties.Line.of(words, at.given)
-        role = {n: r for n, r in workbench_values._roles(line).items() if r in ("metric", "surface")}  # fmt: skip
-        if code or not role:
+        # (without its arguments a command prints its help)
+        role = {} if code or len(line.params) < 3 else workbench_values._roles(line)
+        role = {n: r for n, r in role.items() if r in ("metric", "surface") and n in files}
+        if not role:
             self.how["(lines without an answer to look at)"] += 1
             return
         ((out, kind),) = role.items()
@@ -90,6 +102,7 @@ def main() -> None:
     parser.add_argument(
         "--head", help="the suite's lines on a real head, in the place of drawn ones"
     )
+    parser.add_argument("--chosen", nargs="*", help="the chosen lines of these groups (none: all) instead")  # fmt: skip
     args = parser.parse_args()
     command = workbench.commands()[f"workbench-{args.command}"]
     oracle_cache.begin_case("by-value")
@@ -108,11 +121,19 @@ def main() -> None:
         for line in lines:
             look.line(at, line, command.name)
         at.close()
-    for _ in range(0 if args.head else args.lines):
+    if args.chosen is not None:
+        at = workbench.Folder(command.fill)
+        for name in args.chosen or command.groups:
+            for text in command.groups[name][1]:
+                if not text.startswith("!") and "<DIR>" not in text and "''" not in text:
+                    look.line(at, text, command.name)
+        at.close()
+    for _ in range(0 if args.head or args.chosen is not None else args.lines):
         drawn: list[str] = []
         at = workbench.Folder(lambda where, drawn=drawn: drawn.append(command.draw(look.rng, where)))  # fmt: skip
         look.line(at, drawn[0], command.name)
         at.close()
+    print("\n".join(look.lines_wrong[:60]))
     print(args.command, args.head or "", dict(look.how), f"farthest from the answer: {look.worst:.2g} of the threshold")  # fmt: skip
 
 

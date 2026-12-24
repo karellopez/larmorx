@@ -83,7 +83,8 @@ A command has parameters in a fixed order, inputs before outputs, and options, e
   `true`, `t`, `false`, `f` in any case.
 - Dashes: every dash of Unicode (U+2010 to U+2015, U+2212, U+2E3A, U+2E3B, U+FE63, U+FF0D) counts as
   `-` in a switch or an option, with the message `replaced non-ascii hyphen/dash characters in
-  argument '<x>' with ascii '-'` (WARNING). **WB-01**: Workbench does the same to file names and
+  argument '<x>' with ascii '-'` (WARNING; `in operation switch '<x>'` for the command, `in global
+  option '<x>'` for one of §2). **WB-01**: Workbench does the same to file names and
   texts, and brings them to Unicode's form C, so a file with a long dash in its name is not found;
   corrected, they stay as given.
 
@@ -94,6 +95,13 @@ text, two line feeds. Levels, from the most to the least serious: `SEVERE`, `WAR
 `FINER`, `FINEST`; the default prints the first three. The words printed are `SEVERE`, `WARNING`, `Info`, `Config`,
 `Fine`, `Finer`, `Finest`. `-logging <level>` prints that level and the ones before it; `OFF` prints none, `ALL` all;
 another word: `unrecognized logging level: '<x>'`. Errors are always printed.
+
+An argument with a character that is neither ASCII nor a dash gives, for each such character, `non-ascii character code
+<its UTF-16 code> not recognized as dash/hyphen/minus` (INFO) each time it is looked at: once for each of the eight
+options of §2 as it is looked for (so not for those looked for after `-logging` has turned INFO off), and once when the
+command's arguments are parsed. With an accent in a file's name that makes nine, with `-logging WARNING` two. A command
+with such a character: `found non-ascii character in operation switch '<x>', but one that is not recognized as a
+dash/hyphen/minus`.
 
 ## 5. Provenance
 
@@ -137,8 +145,15 @@ the given name is deleted. Corrected: the given name.
 
 Any well-formed XML file with the root `GIFTI`, in UTF-8, UTF-16, UTF-32, ISO-8859-1 or ISO-8859-15.
 An error in the file is `File is not a valid GIFTI file: <text>` in §6's form. The texts of errors in
-the XML itself (a missing end tag, an unknown entity, ...) are the parser's own and are not compared:
-only that the file is refused.
+the XML itself (a missing end tag, a `&` without a name, ...) are the parser's own and are not compared:
+only that the file is refused. What it lets pass (observed):
+
+- line ends stay as they are, CR LF and CR too;
+- no blank is needed between two attributes; of one given twice the first value counts;
+- a reference to an entity that is not declared (`&nosuch;`), or to half a surrogate pair (`&#xD800;`), is left out; a
+  reference to a number above U+10FFFF gives an arbitrary character;
+- a text ends at its first zero character, one written as `&#0;` too; U+FFFE and U+FFFF as characters of the file
+  end the document there.
 
 - `Version` must be 1.
 - Children of `GIFTI`: `MetaData`, `LabelTable`, `DataArray`; of `DataArray`: `MetaData`,
@@ -147,11 +162,11 @@ only that the file is refused.
 - `MetaData`: entries of `Name` and `Value`. One with an empty name or value is left out; of two with
   one name the last counts. Entries are kept, and written, in the order of their names (by UTF-16
   code). Blanks count.
-- `LabelTable`: `Label` with `Key` (or `Index`), `Red`, `Green`, `Blue`, `Alpha` (each 1 when it is
-  not there). It starts with key 0, `???`, all four 0. A name `unknown` or `Unknown` with `Alpha` 0
-  becomes `???` (the first of them; a further one gives the WARNING `found multiple label elements that should
-  be interpreted as unlabeled`). A name that another key has already keeps that key, with the WARNING `merging keys
-  for label '<name>' from key <the new one> to key <the one kept>`.
+- `LabelTable`: `Label` with `Key` (or `Index`), `Red`, `Green`, `Blue`, `Alpha` (each 1 when it is not there). It
+  starts with key 0, `???`, all four 0. A name `unknown` or `Unknown` with `Alpha` 0 becomes `???` (the first of them;
+  a further one, or one beside a label that the file itself calls `???`, gives the WARNING `found multiple label
+  elements that should be interpreted as unlabeled`). A name that another key has already keeps that key, with the
+  WARNING `merging keys for label '<name>' from key <the new one> to key <the one kept>`.
 - `DataArray` attributes, each required and checked in this order: `Intent`, `DataType`, `Encoding`,
   `Endian`, `Dimensionality` and `Dim0`..., `ArrayIndexingOrder`. An array without a `Name` in its
   metadata gets `#<its number, from 1>`.
@@ -215,12 +230,14 @@ table.
 
 ### 7.3 Palettes
 
-Each metric column has colour settings, `PaletteColorMapping` in its metadata: an XML text. They are
-read, and written again with every setting, those that were missing with their default. A text that
-cannot be read is SEVERE (`Failed to parse Palette XML: ...` with a `Method:` and a `Location:` line,
-not compared) and gives the defaults. Written, one element a line, indented by 3 blanks, in this
-order (default in brackets; four numbers are the most and least negative, the least and most
-positive):
+Each metric column has colour settings, `PaletteColorMapping` in its metadata: an XML text. They are read, and written
+again with every setting, those that were missing with their default. A text that cannot be read is SEVERE (`Failed to
+parse Palette XML: ...` with a `Method:` and a `Location:` line, not compared) and gives the defaults. A text that
+merely ends early is not wrong: the elements that were closed count. A list of numbers ends at the first word that is
+no number (`nan` is none), which itself still counts as a 0: so the last of the four or two may be any word, a word
+before it makes a list of four too short, which is an error, and a list of two is then passed over. Written, one
+element a line, indented by 3 blanks, in this order (default in brackets; four numbers are the most and least
+negative, the least and most positive):
 
 `ScaleMode` (`MODE_AUTO_SCALE_ABSOLUTE_PERCENTAGE`; `MODE_AUTO_SCALE`, `MODE_AUTO_SCALE_PERCENTAGE`,
 `MODE_USER_SCALE`), `AutoScalePercentageValues` (98 2 2 98), `AutoScaleAbsolutePercentageValues` (2
@@ -260,10 +277,9 @@ none), the label table (always), and the arrays (§7's order). An array:
   (`LittleEndian`), `ExternalFileName` (empty), `ExternalFileOffset` (0). **WB-04**: a surface's array
   that was read as `ASCII` with `Endian="BigEndian"` is written with that word and little-endian
   bytes, so every reader misreads it; corrected.
-- its metadata; for coordinates, a `CoordinateSystemTransformMatrix` with the identity and
-  `NIFTI_XFORM_TALAIRACH` twice, whatever the file had; `Data`: the zlib stream of the values (level
-  6) in base64 without line breaks. The compressed bytes of a clean room may differ: the values are
-  compared.
+- its metadata, as an element `MetaData` also when there is none; for coordinates, a `CoordinateSystemTransformMatrix`
+  with the identity and `NIFTI_XFORM_TALAIRACH` twice, whatever the file had; `Data`: the zlib stream of the values
+  (level 6) in base64 without line breaks. The compressed bytes of a clean room may differ: the values are compared.
 
 Texts stand in CDATA. **WB-03**: a text that holds `]]>` ends its CDATA early, and the file is no XML
 any more; corrected: split between two sections. **WB-02**: characters that are not ASCII are left
@@ -298,19 +314,35 @@ file whose `vox_offset` is below 352, which has no extensions then: `in file '<x
 specifies that it should be at least 352, assuming malformed file with no extender`.
 
 **The matrix from indices to millimetres** (`float`): the sform's rows when its code is not 0; else the qform (NIfTI's
-quaternion with a, b, c, d in `float`; a = 0 when b² + c² + d² is between 1 and 1.01, and no qform above, with the
-WARNING `found quaternion with length greater than 1 in file '<x>'`; each row times the three voxel sizes, the third
-column's sign turned when `pixdim[0]` is negative); else the voxel sizes on the diagonal, with the WARNING `no sform
-or qform code found, using ANALYZE coordinates for file '<x>'`. Then by the spatial unit: metres times 1000,
-micrometres times 0.001 (every element but the last one), millimetres or none as they are, another one with the
-WARNING `unrecognized spatial unit in file '<x>'`.
+quaternion with a, b, c, d in `float`: a is the root of 1 - (b² + c² + d²), 0 when that sum is between 1 and 1.01;
+above 1.01 there is no qform, with the WARNING `found quaternion with length greater than 1 in file '<x>'` before any
+other. The rotation is that of the four divided by their length, worked out in `double` with the factor 2 / (a² + b² +
+c² + d²), that sum in `float`; each row times the three voxel sizes, the third column's sign turned when `pixdim[0]`
+is negative); else the voxel sizes on the diagonal, with the WARNING `no sform or qform code found, using ANALYZE
+coordinates for file '<x>'`. Then by the spatial unit: metres times 1000, micrometres times 0.001 (every element but
+the last one), millimetres or none as they are, another one with the WARNING `unrecognized spatial unit in file
+'<x>'`.
 
 WARNINGs about headers that contradict themselves, in this order: `sform and qform are flipped in file
 '<x>'` (a qform is there, and the sign of the determinant's handedness is not `pixdim[0]`'s);
-for each axis, `nontrivial mismatch between qform and sform voxel sizes in '<x>', recommend examining
-and copying the valid spacing info to the other` (a ratio above 1.0001 either way), or, for a matrix
-along the axes, `recomputed pixdim doesn't exactly match the original header in file '<x>', FSL may
-complain about output file(s)` (then no further axis is looked at).
+for each axis, the length of the matrix's column (`float`) beside the header's voxel size (`double`), whichever of the
+three the matrix came from: `nontrivial mismatch between qform and sform voxel sizes in '<x>', recommend examining and
+copying the valid spacing info to the other` (a ratio above 1.0001 either way), or, for a matrix along the axes,
+`recomputed pixdim doesn't exactly match the original header in file '<x>', FSL may complain about output file(s)` when
+they are not the same number (then no further axis is looked at): so for a negative size, and in a NIfTI-2 header
+for any size that no `float` holds (1.1), with an sform, a qform or neither (observed).
+
+A compressed file whose stream is cut within what was unpacked of it (for a header alone the first 16 KiB of the
+stream) gives, when it is closed, the message `error closing compressed file '<x>'` of the level SEVERE, after the
+messages above (which FLIRT's coordinates give twice) and before the command goes on. A file that holds fewer voxels
+than its header says, but whose stream is whole, gives none.
+
+**The inverse of a matrix** is an elimination in `float` on the matrix with the identity beside it: column by column the
+element of the largest size among the rows that have no pivot yet, the first of equal ones; its row changes places with
+the first of those, is divided by the pivot, and is subtracted from the rows below, times their element in the column.
+Then, from the last pivot up, each row is subtracted from the rows above in the same way. A matrix that has no inverse
+gives what this leaves, without a message. A place goes to voxels, and a voxel to its place, by the three products and
+the offset added from left to right.
 
 **FLIRT's coordinates**: the voxel sizes on the diagonal; when the determinant of the matrix above is
 positive, the first one negative with the offset (n - 1) times the size, n the first dimension; brought
@@ -345,11 +377,11 @@ volume of labels, whose value for "nothing here" is, for each map, the key of it
 table without a label; when the file gives key 0 another name and no `???`, the smallest free key above 0, but
 one more than the greatest key when that is below the number of labels).
 
-An error in it (a wrong tag, a palette that cannot be read, a negative `Index`) is a WARNING, `Failed to parse
-caret volume extension: <text>`; what was read before it counts. Another element than these is a WARNING,
-`encountered XML warning in CaretVolumeExtension: Unexpected XML ignored:` and the element as XML from the
-next line on, and is skipped. A volume of labels whose map has a `CaretHierarchy` (§7) that is wrong: `failed to
-parse hierarchy XML, discarding hierarchy: Hierarchy XML error: <text>`.
+An error in it (a wrong tag, a palette that cannot be read, a negative `Index`) is a WARNING, `Failed to parse caret
+volume extension: <text>`; what was read before it counts. A text that merely ends early is no error. Another element
+than these is a WARNING, `encountered XML warning in CaretVolumeExtension: Unexpected XML ignored:` and the element as
+XML from the next line on, and is skipped. A volume of labels whose map has a `CaretHierarchy` (§7) that is wrong:
+`failed to parse hierarchy XML, discarding hierarchy: Hierarchy XML error: <text>`.
 
 **A map by its number or name** (`-subvol-select`): a text that is a whole number is one, from 1; any other
 text is the first map of that name.
@@ -364,11 +396,16 @@ any axis has the enclosing voxel's value whatever the method.
 
 - *enclosing*: the voxel whose number along each axis is the place's plus 0.5, rounded down.
 - *trilinear*: between the eight voxels around the place, along x, then y, then z.
-- *cubic*: uniform cubic B-splines through the voxels. Along each axis the coefficients c solve
-  (c[i-1] + 4 c[i] + c[i+1]) / 6 = v[i] with c[-1] = c[0] and c[n] = c[n-1]; the value is the sum over the 4
-  x 4 x 4 coefficients around the place, those outside again the nearest one's. NaN and infinite voxels count
-  as 0 with a WARNING for each map (or component) that has one: `ignored non-numeric input value when
-  calculating cubic splines in volume '<file>', frame #<map, from 1>`.
+- *cubic*: uniform cubic B-splines through the voxels. Along each axis the coefficients c solve (c[i-1] + 4 c[i] +
+  c[i+1]) / 6 = v[i] with c[-1] = c[0] and c[n] = c[n-1]; the value is the sum over the 4 x 4 x 4 coefficients around
+  the place, those outside again the nearest one's. NaN and infinite voxels count as 0 with a WARNING for each map (or
+  component) that has one: `ignored non-numeric input value when calculating cubic splines in volume '<file>', frame
+  #<map, from 1>`. The coefficients are worked out in `float`, along the first axis, then the second, then the third,
+  each time by elimination from the first voxel to the last and back: with s = 1/6 and m = 2/3, d[0] = m + s and u[0]
+  = s / d[0], then d[i] = m - s u[i-1], for the last one m + s - s u[i-1], and u[i] = s / (m - s u[i-1]); forwards
+  c[0] = v[0] / d[0], c[i] = (v[i] - s c[i-1]) / d[i]; backwards c[i] = c[i] - u[i] c[i+1]. An axis makes a single
+  large voxel up to 1.73 times larger: from about 6.5e37 on (a fifth of the largest `float`) one can become infinite
+  on the way, and every place that its line, and then the plane and the volume, reach is no number.
 
 Outside: an *enclosing* voxel that is not there; for the other two a place more than 0.01 voxels beyond the
 first or last voxel's centre along any axis (up to there the nearest cell's formula goes on). The value there is
@@ -383,24 +420,28 @@ beyond the volume's own, `xyzt_units` 10 (millimetres, seconds), `descrip` `Conn
 
 - the sform is the volume's matrix, code 4; the qform with code 4 its rotation, when the three columns,
   divided by their lengths, are at right angles (each product at most 1e-4), and `pixdim[0]` is -1 when
-  they are left-handed (the third one is then turned); else the qform's code is 0. The offsets are
+  they are left-handed (the third one is then turned); else, and when a column has no length, the qform's code is 0.
+  The quaternion comes from the trace t when that is not negative (a = r / 2 with r the root of 1 + t, the others the
+  differences of the elements across the diagonal over 2 r), else from the largest element of the diagonal, the first of
+  equal ones (r the root of 1 + that one - the two others; its own part r / 2, the others sums and the difference over 2 r;
+  the four turned when a is negative): `double`, the sums of two elements `float`. The offsets are
   written either way. **WB-13**: only a product above 1e-4 is seen, not one below -1e-4, so a sheared
   volume with an obtuse angle gets a qform that contradicts its sform; corrected: no qform.
 - `-nifti-output-datatype` is the type (`FLOAT32` without it). `FLOAT128` is x86's 80-bit number in 16
   bytes. Without a range the values are stored as they are, for a whole-number type as the nearest one
   (halves up), cut to its range.
-- `-nifti-output-range <low> <high>` (as `float`): `scl_slope` and `scl_inter` map the type's whole range,
-  least to greatest, to low to high, and the values are stored so (computed in 80 bits, rounded to
-  `double` before the nearest whole number is taken). When slope or intercept are no numbers in `float`,
-  as for `FLOAT128`, none (nor for `FLOAT64`, whose slope is 0: its intercept, *low*, is then in the header
-  without effect); for a floating point type a WARNING: `writing nifti file with scaling factor and
+- `-nifti-output-range <low> <high>` (as `float`): `scl_slope` and `scl_inter` map the type's whole range, least to
+  greatest, to low to high (both `double`), and the values are stored so (computed in 80 bits, rounded to `double`
+  before the nearest whole number is taken, which is held in the type's range exactly). When slope or intercept are no
+  numbers in `float`, as for `FLOAT128`, none (nor for `FLOAT64`, whose slope is 0: its intercept, *low*, is then in
+  the header without effect); for a floating point type a WARNING: `writing nifti file with scaling factor and
   floating point datatype`.
 - **WB-12**: NaN as a whole number is 0 for the types up to 16 bits and `UINT32`, and the type's -2^31,
   -2^63 or, for `UINT64`, 2^63. A value of exactly 2^63 in `INT64` gives -2^63, 2^64 in `UINT64` 0.
   Corrected: NaN is 0, the others the greatest number.
 
-One extension of code 30, Caret's: an XML text in the style of §8, a zero byte, zeros up to a multiple of
-16. `CaretExtension` holds `Date` (the local time as `2026-12-23T20:31:59`), the file's metadata (§5's
+One extension of code 30, Caret's: an XML text in the style of §8, a zero byte, zeros up to a multiple of 16.
+`CaretExtension` holds `Date` (the local time as `2026-12-23T20:31:59`), the file's metadata (§5's
 provenance; nothing when there is none), and for each map `VolumeInformation` with the attribute
 `Index`: an empty `StudyMetaDataLinkSet`, the palette (§7.3's elements, `PaletteName`
 `Gray_Interp_Positive` for a single anatomical map), `VolumeType` (`Anatomy`).
@@ -431,10 +472,12 @@ the recorded heads and the chain below:
    at least a millionth of the largest one). Millimetres are meant for a surface of a head's size, whose largest
    coordinate is between 10 and 100 mm; smaller and larger ones have thresholds in proportion. NaN and infinity stand
    where Workbench's do.
-3. **A tie** is a place where Workbench's answer rests on a choice between equal things: two distances equal within 1e-5
-   mm, two slopes or two weights equal within 1e-5 of their size; so also a point that stands within 1e-5 mm of a face. A
-   vertex beyond the threshold counts as a tie only when the checker proves it: both answers are among those that the choice
-   allows. On a real surface at most 1 vertex in 1,000 may be one. Every other difference fails.
+3. **A tie** is a place where Workbench's answer rests on a choice between equal things: two distances equal within
+   1e-5 mm, two slopes or two weights equal within 1e-5 of their size; so also a point that stands within 1e-5 mm of a
+   face, or so near its plane that single precision cannot tell on which side (half a last place, 2^-24, of the
+   numbers that its coordinates are added up from). A vertex beyond the threshold counts as a tie only when the
+   checker proves it: both answers are among those that the choice allows, which are worked out one by one, or bounded
+   where they are very many. On a real surface at most 1 vertex in 1,000 may be one. Every other difference fails.
 4. **The chain.** fMRIPrep's calls one after the other, with the clean room's commands alone, each reading what the
    one before wrote, on three heads (`validation/investigations/workbench/chain.py <head> --by-value`): the last files
    within 1e-3 of each column's range but for vertices that get data from a proven tie, the same vertices without
@@ -446,11 +489,11 @@ after `File is not a valid GIFTI file:`, `Failed to parse Palette XML:` and `Fai
 the compressed bytes; the values of `ProgramProvenance` and `WorkingDirectory`, and the date.
 
 **Where it lives** (decided 2026-12-24): the crate `crates/larmorx-workbench` (Apache-2.0) in the main package;
-`implementation="clean-room"` in `lx.workbench` and in `larmorx workbench wb_command`; `auto` takes the clean room
-where it has the command. In memory first: a metric, a surface or a volume goes in and the same come out, and the
-command line is a thin layer over that, because the surface registration and larmorprepx call it so. It can build on
-`larmorx-io` (GIFTI, NIfTI) and `larmorx-core` (zlib, exact and correctly rounded functions, loops in the
-processor's widest vectors, threads).
+`implementation="clean-room"` in `lx.workbench` and in `larmorx workbench wb_command`; `auto` takes the replica where
+its program is found and the clean room elsewhere, as for the other families. In memory first: a metric, a surface or
+a volume goes in and the same come out, and the command line is a thin layer over that, because the surface
+registration and larmorprepx call it so. It can build on `larmorx-io` (GIFTI, NIfTI) and `larmorx-core` (zlib, exact
+and correctly rounded functions, loops in the processor's widest vectors, threads).
 
 Speed: Workbench's compute one file at a time and compress on one core: a file with many columns
 leaves much to gain (decompression, base64 and compression are most of the time).

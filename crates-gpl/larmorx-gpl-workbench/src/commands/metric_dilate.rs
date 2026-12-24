@@ -3,7 +3,7 @@
 // GPL-2.0-or-later). Translated to Rust for larmorx-gpl, 2026: Copyright 2026 Karel Lopez Vilaret.
 //! `-metric-dilate` (`AlgorithmMetricDilate`).
 
-use larmorx_core::defects::{WB_21, WB_22, WB_26};
+use larmorx_core::defects::{WB_21, WB_22};
 use larmorx_core::parallel::{resolve_threads, with_threads};
 
 use super::{Call, Command, Data};
@@ -196,9 +196,9 @@ fn run(call: &mut Call<'_, '_>) -> Result<(), Error> {
         dilated(request, mode, &given, &bad)
     })
     .map_err(|e| Error::new(e.to_string()))?;
-    if changed > 0 {
+    for (defect, changed) in changed {
         let what = if changed == 1 { "vertex" } else { "vertices" };
-        call.log.defect(&WB_26, format!("{changed} {what}"));
+        call.log.defect(defect, format!("{changed} {what}"));
     }
     let mut out = MetricFile::from_columns(new, vertices, surface.structure());
     for (to, k) in columns.enumerate() {

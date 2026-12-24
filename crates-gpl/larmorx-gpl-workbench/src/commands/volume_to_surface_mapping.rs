@@ -4,7 +4,7 @@
 //! `-volume-to-surface-mapping` (`AlgorithmVolumeToSurfaceMapping`).
 
 use larmorx_core::cfmt::ostream;
-use larmorx_core::defects::{WB_19, WB_23, WB_24, WB_26};
+use larmorx_core::defects::{WB_19, WB_23, WB_24, WB_40};
 use larmorx_core::math::Libm;
 use larmorx_core::parallel::{resolve_threads, with_threads};
 use rayon::prelude::*;
@@ -524,9 +524,9 @@ impl RibbonJob {
             let bad = as_metric(&mapped.bad);
             let given: Vec<&[f32]> = mapped.columns.iter().map(Vec::as_slice).collect();
             let (new, changed) = dilated(request, job.env.mode, &given, &Bad::Region(&bad));
-            if changed > 0 {
+            for (defect, changed) in changed {
                 let what = if changed == 1 { "vertex" } else { "vertices" };
-                events.defect(&WB_26, format!("{changed} {what}"));
+                events.defect(defect, format!("{changed} {what}"));
             }
             mapped.columns = new;
             mapped.with_palettes = true;
@@ -572,19 +572,34 @@ impl RibbonJob {
         let distances = match near {
             Some(distances) => distances,
             None => {
-                let from_volume = |mode| {
-                    let (volume, endless) = distances_from(&job.surface, space, limit, mode)?;
-                    let of = |&(voxel, _): &(u32, f32)| volume[voxel as usize];
-                    Ok::<_, Error>((weights.list.iter().map(of).collect::<Vec<_>>(), endless))
-                };
-                let (distances, endless) = from_volume(mode)?;
-                if endless {
+                let voxels = || weights.list.iter().map(|&(voxel, _)| voxel);
+                let from_volume = |mode| distances_from(&job.surface, space, limit, mode);
+                let done = from_volume(mode)?;
+                if done.endless {
                     events.defect(&WB_19, "");
                 }
-                if !defects.is_empty() && !same_bits(&distances, &from_volume(other_mode(mode))?.0)
-                {
-                    defects.iter().for_each(|d| events.defect(d, ""));
+                let mut strays: Vec<u32> = voxels().filter(|&v| done.is_stray(v)).collect();
+                strays.sort_unstable();
+                strays.dedup();
+                if !strays.is_empty() {
+                    let s = if strays.len() == 1 { "" } else { "s" };
+                    events.defect(&WB_40, format!("{} voxel{s}", strays.len()));
                 }
+                if !defects.is_empty() {
+                    let other = from_volume(other_mode(mode))?;
+                    // (WB-40 aside, which has a name of its own)
+                    let differs = |v: u32| {
+                        let [a, b] = [&done, &other].map(|d| match d.is_stray(v) {
+                            true => limit,
+                            false => d.frame[v as usize],
+                        });
+                        a.to_bits() != b.to_bits()
+                    };
+                    if voxels().any(differs) {
+                        defects.iter().for_each(|d| events.defect(d, ""));
+                    }
+                }
+                let distances: Vec<f32> = voxels().map(|v| done.frame[v as usize]).collect();
                 distances
             }
         };

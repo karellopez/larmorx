@@ -4584,6 +4584,7 @@ signature = ["reproduce: exit status", "reproduce: stdout", "reproduce: stderr"]
 status = "fixed"
 explanation = "`--ar2` of one frame ends FreeSurfer's program only when some voxel lies two or more from every face; in a volume of one slice nothing reads the missing variance, the program says `MRIfree: null pointer` and prints means that are not numbers. larmorx ended there too (one case of 13,200)."
 link = "validation/difftest/cases/freesurfer-mri-fwhm/ar2-one-slice.json"
+
 # ------------------------------------------------- Connectome Workbench's wb_command (2026-12-24)
 
 [[difference]]

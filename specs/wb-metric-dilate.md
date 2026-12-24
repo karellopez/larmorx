@@ -34,31 +34,77 @@ Values that are no numbers are good values, and spread.
 
 The distance of two vertices is the shortest way over steps of two kinds: along an edge (its length), and across an
 edge from one of the two vertices opposite it to the other, straight over its two triangles laid into one plane, when
-that line crosses the edge between its ends. An edge of more than two triangles counts for the first two. **WB-26**:
-when the first of the two vertices lies on the edge's own line (its triangle has no height), Workbench counts only the
-part of that step that runs along the edge, so the vertex across seems nearer than it is. Corrected: the whole step.
-The notice gives the number of vertices whose value changes.
+that line crosses the edge between its ends. A way may pass any vertex, good, bad or neither. An edge of more than two
+triangles counts for the first two.
+
+The step across an edge bit for bit (`float`, sums from left to right, "direction" and "length" as in
+`specs/wb-surface-sphere-project-unproject.md` §5): a and b the edge's ends, a with the lower number, p the vertex
+opposite in the edge's first triangle, q in the second. With e the direction and l the length of b - a, the foot of q
+is f = a + e (e . (q - a)), and its height H the length of f - q. With c = a - p, u is the direction and h the length
+of c - e (e . c). The step is w = (f + u H) - p, and it crosses the edge at s = (w h / (h + H) - c) . e. There is none
+when s is at most 0 or at least l; else its length is w's.
+
+**WB-26**: when p lies on the edge's own line, u is no direction towards the edge: 0 when h comes out as exactly 0, so
+that only the part of the step that runs along the edge counts and q seems nearer than it is, else whatever rounding
+left. Corrected: the whole step, from p's place on the edge to q (none when that place is not between the ends). The
+notice gives the number of vertices whose value changes.
 
 `-corrected-areas` (areas averaged over the subjects of a group surface): each step's length times (sqrt(A1) + sqrt(A2)) /
 (sqrt(a1) + sqrt(a2)), A the given areas of its two ends, a the surface's own (a third of each triangle around).
 
+*Steps without a length*: at a vertex whose place is no number, or whose given area is below 0 or no number. No way within
+a limit goes over one. Areas of 0 at both ends make steps of length 0; where the surface's own areas are 0, infinite ones
+or none.
+
 ## 4. The new value of a bad vertex
 
 The *nearest* good vertex at most *distance* away, else the nearest of the good ones that an edge joins to it: "no
-matter how small *distance* is". Without one the value is 0. d is its distance.
+matter how small *distance* is" (by their distance along the surface, which may be less than the edge). Without one
+the value is 0. d is its distance.
 
-- `-nearest`: its value. (Of two equally near ones, which is taken depends on Workbench's order of search.)
-- otherwise a **weighted mean** of the good vertices within a reach r, each weighted by its area / (d_i / d)^e, with d_i /
-  d at least 0.9 (all vertices at distance 0 count alike when d is 0), e `-exponent` (6 without it) and the area from
-  `-corrected-areas` or the surface. The reach, with m the mean length of the surface's edges and R = 49^(1 / (e - 2)):
-  the smaller of max(R, 1.1) d and L = max(2 *distance*, 2 m), but at least 1.5 m; L itself when e is not above 2 or R is
-  100 or more. A sum of weights of 0 gives 0.
-  `-legacy-cutoff`: the reach is d times 10^(1 / e), kept between 1.1 and 1.5; 1.5 when that is below 1 or above 1.5.
-- `-linear`: among the good vertices at most *distance* away that no good one hides, the two with the steepest slope |a -
-  b| / (d_a + d_b), and the value on the straight line between them: a + (b - a) d_a / (d_a + d_b). Fewer than two: the
-  nearest one's value. A vertex is hidden when the way to it over edges that keeps closest to the straight line in space
-  passes a good vertex. (That way is the shortest one when each step costs its length times 1 + (f1 + f2) / (2 m), f the
-  distances of its two ends from the line.)
+Among those neighbours the first one counts until another has a distance below its own; so when the first one's step
+has no length, it stays, and d is no number. *The order of a vertex's neighbours*: those with a lower number,
+ascending; then the others as its triangles name them, in the order of the triangles, each from the vertex on (its
+next corner, then the last one).
+
+**`-nearest`**: its value. (Of two equally near ones, which is taken depends on Workbench's order of search.)
+
+**Without `-nearest` and `-linear`**, a weighted mean of the good vertices within a reach r:
+
+- each weighs its area / (d_i / d)^e, with d_i / d at least 0.9 (all vertices at distance 0 count alike when d is 0, and all
+  whatever their distance when d is no number), e `-exponent` (6 without it) and the area from `-corrected-areas` or
+  the surface, taken as it is (0, below 0 or no number too);
+- the reach, with m the mean length of the surface's edges and R = 49^(1 / (e - 2)): the smaller of max(R, 1.1) d and
+  L = max(2 *distance*, 2 m), but at least 1.5 m; L itself when e is not above 2 or R is 100 or more;
+- m is the mean over the edges whose length is a finite number, always without corrected areas. When *distance* is no
+  number the reach has no upper end L, and where it would be L itself nothing is within it. When d is no number nothing
+  is within the reach either, unless it is L;
+- `-legacy-cutoff`: the reach is d times 10^(1 / e), kept between 1.1 and 1.5; 1.5 when that is below 1 or above 1.5;
+- weights that add up to 0, or none: 0;
+- the weights, their sum and each product of a value and a weight are `float`, so a product may become infinite (values from
+  about 1e37 on); the products are added in `double` when one region of bad vertices serves every column, else in
+  `float`. Infinite values, and weights that are no numbers, spread as in any sum.
+
+**`-linear`**: among the good vertices at most *distance* away that no good one hides, the two with the steepest slope
+|a - b| / (d_a + d_b), and the value on the straight line between them, a + (b - a) d_a / (d_a + d_b). Fewer than two:
+the nearest one's value.
+
+- A vertex is *hidden* when the way to it over edges that keeps closest to the straight line in space passes a good
+  vertex. That way is the shortest one when each step costs its length times 1 + (f1 + f2) / (2 m), f the distances of
+  its two ends from the nearest place of the straight line between the two vertices, and m here the mean of all edges'
+  corrected lengths.
+- The vertices stand in the order of their distance, and a pair goes from the nearer one, a, to the farther one, b. The first
+  pair with the largest slope counts, so with infinite values the first pair whose slope is infinite. A slope that is
+  no number (two infinite values of one sign; two equal values at distance 0) never counts; when no other is there, the
+  nearest one's value.
+- The value is worked out in `float` as a + ((b - a) d_a) / (d_a + d_b): no number when a is infinite or both
+  distances are 0, infinite when b is, and where the product is beyond a `float`.
+- **WB-27**: when a single edge of the surface has no length, m is no number, nor is any cost, and the way is what the
+  search's bookkeeping leaves: a list that begins with the bad vertex; its head is taken (the other vertex: done), the
+  last one of the list takes the head's place, and the neighbours by an edge that were not reached before go to its end,
+  in their order, each reached from the one taken. So a broken vertex anywhere decides which vertices are hidden
+  everywhere. Corrected: m without such edges, and no way over them. The notice gives the number of vertices whose
+  value changes. (An infinite length only makes the second factor 1.)
 
 With `-bad-vertex-roi` and not `-match-maps` the same vertices and weights serve every column.
 
@@ -69,9 +115,12 @@ With `-bad-vertex-roi` and not `-match-maps` the same vertices and weights serve
 ## 6. Judging a clean room
 
 Decided 2026-12-24 (`specs/wb-command.md` §10): values within 1e-4 of the column's range, but for ties: two vertices
-equally near, a vertex exactly as far as *distance* or the reach, two slopes equally steep (a value counts when some
-pair of good vertices within *distance* gives it with the slope of Workbench's pair). At most 1 vertex in 1,000 on
-real surfaces. The replica gives Workbench's files byte for byte, whatever the number of threads.
+equally near, a vertex exactly as far as *distance* or the reach, two slopes equally steep, and with `-linear` two
+ways to a vertex that cost the same within 1e-5 mm, one past a good vertex and one not, so that it is hidden or not:
+the value is then that of a pair that is the steepest with some of these vertices and all that are there for certain.
+With a large exponent also what the last places of the distances' ratios do (8 units of 2^-24). At most 1 vertex in
+1,000 on real surfaces. With `reproduce`, WB-27's answers are Workbench's own: exact. The replica gives Workbench's
+files byte for byte, whatever the number of threads.
 
 Speed (first estimates, busy machine; 123,004 vertices, 240 columns): fMRIPrep's call: Workbench 142 s on one thread, 26 s
 on eight, because it searches anew for every column; columns with zeros at the same places need one search.

@@ -5,7 +5,7 @@
 //! the vertex on its other side. Of equally long ways the one the original's heap gives counts, so
 //! its heap and its order of neighbours are kept.
 
-use larmorx_core::defects::UpstreamDefects;
+use larmorx_core::defects::{Defect, UpstreamDefects, WB_26, WB_27};
 
 use crate::files::surface::SurfaceFile;
 use crate::heap::TicketHeap;
@@ -26,8 +26,10 @@ pub(crate) struct Ways {
     spacing: f32,
     /// The smallest factor by which corrected areas change a length.
     smallest: f32,
-    /// Whether the other mode has other ways (WB-26).
-    doubtful: bool,
+    /// What gives the other mode other ways (WB-26, WB-27).
+    defects: Vec<&'static Defect>,
+    /// Whether a way along a line leaves out the steps whose length is no number (WB-27).
+    fix: bool,
 }
 
 impl Ways {
@@ -47,22 +49,31 @@ impl Ways {
                 .as_ref()
                 .map(|[to, from]| (to[a] + to[b]) / (from[a] + from[b]))
         };
+        let fix = mode.fix();
         let mut smallest = None;
-        let mut spacing = 0.0f64;
+        let (mut spacing, mut count) = (0.0f64, 0usize);
         let mut lengths = Vec::with_capacity(neighbours.all().len());
         for (v, &p) in points.iter().enumerate() {
             for &w in neighbours.of(v) {
                 let w = w as usize;
                 let mut d = length(sub(p, points[w]));
-                if let Some(factor) = factor(v, w) {
-                    if smallest.is_none_or(|s| factor < s) {
-                        smallest = Some(factor);
-                    }
+                let factor = factor(v, w);
+                if let Some(factor) = factor {
                     d *= factor;
                 }
                 lengths.push(d);
+                // (one edge without a length would leave the mean and all that rests on it without one)
+                if fix && !d.is_finite() {
+                    continue;
+                }
+                if let Some(factor) = factor
+                    && smallest.is_none_or(|s| factor < s)
+                {
+                    smallest = Some(factor);
+                }
                 if v < w {
                     spacing += f64::from(d);
+                    count += 1;
                 }
             }
         }
@@ -96,21 +107,25 @@ impl Ways {
             .into_iter()
             .map(|i| (found[i as usize].1, found[i as usize].2))
             .collect();
+        let lost = lengths.iter().any(|d| !d.is_finite());
+        let defects = [(doubtful, &WB_26), (lost, &WB_27)];
+        let defects = defects.into_iter().filter(|d| d.0).map(|d| d.1).collect();
         Ways {
             points,
             neighbours,
             lengths,
             first,
             across,
-            spacing: (spacing / edges.len() as f64) as f32,
+            spacing: (spacing / count as f64) as f32,
             smallest,
-            doubtful,
+            defects,
+            fix,
         }
     }
 
-    /// Whether the other mode has other ways (WB-26).
-    pub fn is_doubtful(&self) -> bool {
-        self.doubtful
+    /// What gives the other mode other ways: WB-26, and WB-27 for those along a line.
+    pub fn defects(&self) -> &[&'static Defect] {
+        &self.defects
     }
 
     /// The neighbours of a vertex.
@@ -366,7 +381,7 @@ impl<'a> Walker<'a> {
             let d = self.distances[v];
             for (w, further) in ways.from(v, false) {
                 let w = w as usize;
-                if self.marks[w] & mark::DONE == 0 {
+                if self.marks[w] & mark::DONE == 0 && !(ways.fix && !further.is_finite()) {
                     let d = d + further + penalty * further * (off(v) + off(w));
                     self.reach(w, d, v, || ahead(w));
                 }
@@ -413,7 +428,7 @@ mod tests {
     fn ways_over_and_across_edges() {
         let surface = square();
         let ways = Ways::new(&surface, None, UpstreamDefects::Reproduce);
-        assert!(!ways.is_doubtful());
+        assert!(ways.defects().is_empty());
         let mut walker = Walker::new(&ways);
         // the diagonal that no edge follows is a way across one
         let mut near = Vec::new();
@@ -432,6 +447,24 @@ mod tests {
         let mut path = Vec::new();
         walker.along_line(10, 14, &mut path);
         assert_eq!(path, [10, 11, 12, 13, 14]);
+    }
+
+    /// A vertex without a place leaves the mean length of an edge without a number, and every way along a line to the
+    /// order of the heap; corrected, only the ways over it are lost (WB-27).
+    #[test]
+    fn a_vertex_without_a_place() {
+        let mut surface = square();
+        surface.coordinates_mut()[0] = f32::NAN;
+        let along = |mode| {
+            let ways = Ways::new(&surface, None, mode);
+            assert_eq!(ways.defects().len(), 1);
+            assert_eq!(ways.defects()[0].id, "WB-27");
+            let (mut walker, mut path) = (Walker::new(&ways), Vec::new());
+            walker.along_line(10, 14, &mut path);
+            path
+        };
+        assert_eq!(along(UpstreamDefects::Fix), [10, 11, 12, 13, 14]);
+        assert_ne!(along(UpstreamDefects::Reproduce), [10, 11, 12, 13, 14]);
     }
 
     /// Three vertices in a row are a triangle without a height: the way across its long edge from the

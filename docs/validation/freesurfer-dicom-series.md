@@ -1,6 +1,6 @@
 # Validation: FreeSurfer's programs on DICOM series (replicas)
 
-Status `experimental`. Generated 2026-12-24 on Linux x86_64 from commit `177aabd6e` with `validation/probes/fs-dicom-series/record.py`; the seeded cases and random testing from `7853af674`.
+Status `experimental`. Generated 2026-12-24 on Linux x86_64 from commit `177aabd6e` with `validation/probes/fs-dicom-series/record.py`; the further calls, the seeded cases and random testing from `c4d97b747`.
 
 Every FreeSurfer program that is given a DICOM file reads its whole series with dcm2niix. In larmorx: crates-freesurfer/larmorx-freesurfer-io on the main package's port of dcm2niix (`docs/dcm2niix.md`); behaviour `specs/freesurfer-dicom-series.md`.
 
@@ -13,9 +13,9 @@ Exit status, every line, every file and byte. FreeSurfer crashes, or gives memor
 | `mri_convert <file> o.mgz`, the public sets | 716 | 712 | 2 | 2 | 0 |
 | `mri_info <file>`, the public sets | 716 | 714 | 2 | 0 | 0 |
 | `mri_convert`, 18 ways to ask it, the public sets | 7,812 | 7,625 | 68 | 119 | 0 |
-| 38 further calls (other programs, other names for the file, what follows the reading), four series | 152 | 120 | 27 | 5 | 0 |
+| 37 further calls (other programs, other names for the file, what follows the reading), four series | 148 | 116 | 27 | 5 | 0 |
 | `mri_convert`, made-up series | 1,300 | 1,288 | 1 | 11 | 0 |
-| the seeded cases, on every platform (`tests/fs_dicom_series_official.rs`) | 250 | 204 | 46, with memory contents | | 0 |
+| the seeded cases, on every platform (`tests/fs_dicom_series_official.rs`) | 240 | 195 | 45, with memory contents | | 0 |
 
 A second DICOM series in one run crashes FreeSurfer (FS-2106): so do `mri_mask`, `mri_diff`, `mri_segstats` with two DICOM files and `mri_concat` with one, which it reads twice.
 
@@ -68,11 +68,11 @@ The times are first estimates (a machine with much other work, each side once).
 
 ## Random testing
 
-`freesurfer-mri-convert-dicom` and `freesurfer-mri-info-dicom` (`docs/validation/difftest.md`): series made for each call, one in six with damaged bytes, seed `20261228`, 13,315 calls: 10,977 agree, 2,107 name a correction that changed nothing, 224 are undefined (FreeSurfer's memory, crashes), 1 ended at the time limit (FreeSurfer hangs on an image it has freed, FS-2103), 6 differ, on damaged files: `validation/difftest/triage.toml` says why.
+`freesurfer-mri-convert-dicom` and `freesurfer-mri-info-dicom` (`docs/validation/difftest.md`): series made for each call, one in six with damaged bytes, seed `20261229`, 6,867 calls: 5,619 agree, 1,131 name a correction that changed nothing, 112 are undefined (FreeSurfer's memory, crashes), 4 ended at the time limit (FreeSurfer hangs on an image it has freed, FS-2103), 1 differ, on damaged files: `validation/difftest/triage.toml` says why.
 
 ## Golden cases
 
-`crates-freesurfer/larmorx-freesurfer-volumes/tests/fs_dicom_series_official.rs`: 250 small series under 25 calls: `reproduce` `6bb5d29f3b68faf67353ab6916d8088b11d85d73c8e6e85c67bf59a52b5971f5` (the official programs' own), default `938219e043b89471198077ac8ca7496be91d07afc8092708e0456879cccd52f7`.
+`crates-freesurfer/larmorx-freesurfer-volumes/tests/fs_dicom_series_official.rs`: 240 small series under 24 calls: `reproduce` `1050c4115159938a5d9a24b8d700b6fa7a53e19c9c50253732aa1490ac2c28f3` (the official programs' own), default `e87fda3caef7082f22c5596c1b47b47846011111ed06f5997001464b91a453ef`.
 
 ## Defects
 

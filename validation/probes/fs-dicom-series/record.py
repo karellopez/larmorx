@@ -53,7 +53,7 @@ def main() -> int:
     ap.add_argument(
         "--golden-commit",
         default="",
-        help="that of the seeded cases and random testing, when it is later",
+        help="that of the further calls, the seeded cases and random testing, when it is later",
     )
     a = ap.parse_args()
     d = {f: json.loads((a.folder / f"{f}.json").read_text(encoding="utf-8")) for f in FILES}
@@ -142,7 +142,7 @@ def main() -> int:
         f"Status `experimental`. Generated {rec['date']} on {rec['platform']} from commit `{a.commit}` with "
         "`validation/probes/fs-dicom-series/record.py`"
         + (
-            f"; the seeded cases and random testing from `{a.golden_commit}`."
+            f"; the further calls, the seeded cases and random testing from `{a.golden_commit}`."
             if a.golden_commit
             else "."
         ),

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """FreeSurfer's programs: what is complete and what is missing (``docs/completeness/freesurfer.md``, a line a program,
-and ``freesurfer-options.md``, a row for every option, value and file format).
+and ``docs/completeness/freesurfer/<program>.md``, a row for every option, value and file format).
 
 CLOSED TO FREESURFER CLEAN-ROOM IMPLEMENTERS (it reads FreeSurfer's source for the names; the pages it writes are open:
 they hold names, lines and results only).
@@ -135,7 +135,14 @@ class Judge:
     def candidate(self, which: str) -> list[str]:
         if which == "replica":
             return [str(self.a.larmorx), "--upstream-defects", "reproduce", "freesurfer"]
-        return [str(self.a.larmorx_main), "--implementation", "clean-room", "freesurfer"]
+        return [
+            str(self.a.larmorx_main),
+            "--implementation",
+            "clean-room",
+            "--upstream-defects",
+            "reproduce",
+            "freesurfer",
+        ]
 
     def cached(
         self, call: runs.Call, program: str, edit: runs.Edit | None, which: str = "replica"
@@ -146,12 +153,25 @@ class Judge:
             r = runs.Replays(self.store, self.work, calls.TEXTS)
             exe = self.ws / blackbox.FS_HOME / "bin" / program
             try:
-                fs, lx, _ = r.run(call, program, self.candidate(which), self.a.timeout, edit, exe)
+                fs, lx, _ = r.run(
+                    call,
+                    program,
+                    self.candidate(which),
+                    self.a.timeout,
+                    edit,
+                    exe,
+                    which == "replica",
+                )
             except subprocess.TimeoutExpired:
                 return [0, [f"more than {self.a.timeout:.0f} s"], [], "", ""]
             except Exception as e:  # an input the cache does not hold: another call is asked
                 return [-1, [f"{type(e).__name__}: {str(e)[:120]}"], [], "", ""]
-            return [fs.code, *r.last, last_line(lx), r.near]
+            bad, said = r.last
+            if held := memory_of(lx.notices):
+                bad, said = [x for x in bad if x.startswith(("exit", "files"))], []
+            if r.varies.startswith("FreeSurfer"):
+                return [-2, bad, said, r.varies, ""]
+            return [fs.code, bad, said, held or r.varies or last_line(lx), r.near]
 
         return self.once(f"{which}:{call.key}:{edit or ''}", ask)
 
@@ -159,9 +179,13 @@ class Judge:
         def ask() -> list:
             probe = blackbox.Probe(program=program, cases=lambda *_: [], inputs={}, refused=calls.REFUSED,
                                    command=calls.COMMANDS.get(program, ()))  # fmt: skip
-            case = blackbox.Case("row", call.words, env=dict(call.env), memory=call.memory)
-            folder = self.inputs(call.inputs)
             top = Path(runs.tempfile.mkdtemp(dir=self.work, prefix="h_"))
+            places = {"@DIR@": str(top / "case"), "@FS@": str(self.ws / blackbox.FS_HOME)}
+            env = dict(call.env)
+            for mark, place in places.items():
+                env = {k: v.replace(mark, place) for k, v in env.items()}
+            case = blackbox.Case("row", call.words, env=env, memory=call.memory)
+            folder = self.inputs(call.inputs)
             try:
                 fs = blackbox.run_side(
                     probe, case, None, folder, top, self.ws, timeout=self.a.timeout
@@ -173,6 +197,14 @@ class Judge:
                 bad, said = runs.compared(a, b, (), program)
                 if call.memory:
                     bad, said = ([] if a.code == b.code else bad[:1]), []
+                if held := memory_of(b.notices):
+                    return [
+                        fs[0],
+                        [x for x in bad if x.startswith(("exit", "files"))],
+                        [],
+                        held,
+                        "",
+                    ]
                 return [
                     fs[0],
                     bad,
@@ -210,39 +242,75 @@ class Judge:
             return row("diagnostic", "")
         name = i.names[0] if i.names else ""
         refusals, worst, agreed = [], [], ""
+        best, agreed_calls, varies = None, 0, ""
         for text, ask, prints in self.pool(i, last):
             code, bad, said, line, _ = ask("replica")
             if code != 0 and not prints:
-                if code != -1:
+                if code == -2:
+                    varies = varies or f"{line} ({shown(text)})"
+                elif code != -1:
                     refusals.append(f"exit {code}: {line} ({shown(text)})")
-                    agreed = agreed or ("" if bad or said else shown(text))
+                    if not (bad or said) or "FreeSurfer crashes" in " ".join(said):
+                        agreed = agreed or shown(text)
                 continue
             if not bad and not said:
-                if worst:
-                    self.suspects.append(f"{i.program} {name}: {worst[0]}")
+                more = (
+                    " (prints and stops)" if prints else f" {line}" if line.startswith("[") else ""
+                )
                 clean = clean_state(ask("clean")) if has_clean else ("", "")
-                return row("same", shown(text) + (" (prints and stops)" if prints else ""), clean)
+                if best is None or (
+                    not page.CLEAN[best.clean][0] and clean[0] and page.CLEAN[clean[0]][0]
+                ):
+                    best = row("same", shown(text) + more, clean)
+                agreed_calls += 1
+                # a clean room that does not take this call is asked others that prove the row
+                if not has_clean or page.CLEAN[best.clean][0] or agreed_calls == 9:
+                    break
+                continue
             worst.append((text, bad or said, line))
+        # a call FreeSurfer does and larmorx says it does not do: the row is open, whatever its other calls show
+        lacks = r"[^:]*(?:not ported yet|is not supported)[^:]*"
+        for text, _, line in worst:
+            if m := re.search(lacks, line):
+                return row("refused", f"{m[0].strip(chr(0) + ' ')} ({shown(text)})", nobody)
+        if best is not None and has_clean and not page.CLEAN[best.clean][0] and not last:
+            return None  # (the clean room is asked a plain call with this option alone too)
+        if best is not None:
+            if worst:
+                self.suspects.append(f"{i.program} {name}: {worst[0]}")
+            return best
+        note = calls.SAME_ANYWAY.get(i.program, {}).get(name)
+        if agreed and note:
+            return row("same", f"{agreed} ({note})")
         dead = calls.DEAD.get(i.program, {}).get(name if not i.value else f"{name} {i.value}")
-        if not dead and agreed and i.section.startswith("formats"):
-            if m := re.search(
-                r"[^:`]*(?:not supported|unsupported|unknown file type|recognized but not caught)[^`(]*",
-                refusals[0],
-            ):
-                dead = f"FreeSurfer has none ({m[0].strip().rstrip(')')})"
+        none = r"[^:`]*(?:not supported|[Uu]nsupported|recognized but not caught)[^`(]*"
+        if (
+            not dead
+            and agreed
+            and i.section.startswith("formats")
+            and (m := re.search(none, refusals[-1]))
+        ):
+            dead = f"FreeSurfer has none ({m[0].strip().rstrip(')')})"
         if dead and (last or agreed):
             if agreed:
-                return row("dead", f"{dead}; both end alike: {agreed}", nobody)
+                return row("dead", f"{dead}; both end alike: {agreed}")
             return row("not shown", f"{dead}, but no call shows that larmorx ends alike", nobody)
         if not last:
             return None
         if worst:
-            for text, _, line in worst:
-                if m := re.search(r"[^:]*(?:not ported yet|is not supported)[^:]*", line):
-                    return row("refused", f"{m[0].strip()} ({shown(text)})", nobody)
-            text, bad, line = worst[0]
+            # (the smallest difference: a text before a file before a status)
+            text, bad, line = min(
+                worst,
+                key=lambda w: (
+                    w[1][0].startswith(("exit", "files")),
+                    not w[1][0].startswith("standard"),
+                ),
+            )
             return row("differs", f"{'; '.join(bad)[:260]} ({shown(text)})", nobody)
-        return row("not shown", refusals[0][:300] if refusals else "no call tried", nobody)
+        why = calls.OPEN.get(i.program, {}).get(name if not i.value else f"{name} {i.value}", "")
+        # (the last calls tried are those made for the row)
+        said = refusals[-1][:300] if refusals else varies or "no call tried"
+        return row("not shown", f"{why} ({said})" if why else said, nobody)
 
     def pool(self, i: Item, last: bool):
         """The calls to ask, the plainest first: (its text, how to ask it, whether it only prints)."""
@@ -280,7 +348,7 @@ class Judge:
             h
             for h in (
                 *calls.CALLS.get(i.program, ()),
-                *calls.of_item(i.program, i.section, i.value),
+                *calls.of_item(i.section, i.value),
             )
             if i.proves(list(h.words))
         ]
@@ -288,11 +356,11 @@ class Judge:
             hand = [calls.Hand("nothing", (name,), prints=True)]
         for h in hand:
             yield (
-                f"{i.program} {' '.join(h.words)}",
+                f"{i.program} {' '.join(h.words)}" + (f" [{h.note}]" if h.note else ""),
                 (lambda which, h=h: self.by_hand(i.program, h, which)),
                 h.prints,
             )
-        if last and i.section in ("options", "values"):
+        if last and i.section in ("options", "values", "formats read"):
             base = calls.BASES.get(i.program, "")
             good = [
                 c
@@ -300,14 +368,24 @@ class Judge:
                 if not base or any(base in w for w in c.command.split())
             ]
             for value in calls.values(i.program, name, i.takes, i.value):
+                # (`base=<text>`: a call whose words hold the text)
+                held = [v[5:] for v in value if v.startswith("base=")]
+                value = tuple(v for v in value if not v.startswith("base="))
+                # (`old=>new`: a word of the call replaced, nothing added)
+                put = [v.split("=>") for v in value if "=>" in v]
                 need = [re.compile(runs.KINDS[v]) for v in value if v in runs.KINDS]
                 fit = [
                     c
-                    for c in good
+                    for c in (mine if held else good)
                     if all(any(n.search(w) for w in c.command.split()) for n in need)
+                    and all(h in c.command for h in held)
                 ]
                 for c in sorted(fit, key=quick)[:4]:
-                    e = runs.Edit(more=(name, *value), end=i.program in calls.OPTIONS_LAST)
+                    e = (
+                        runs.Edit(*put[0])
+                        if put
+                        else runs.Edit(more=(name, *value), end=i.program in calls.OPTIONS_LAST)
+                    )
                     yield (
                         edited(c, e),
                         (lambda which, c=c, e=e: self.cached(c, i.program, e, which)),
@@ -330,12 +408,21 @@ def edited(c: runs.Call, e: runs.Edit) -> str:
     return " ".join([program, *e.of(words)]).replace(" +", " ./")
 
 
+def memory_of(notices: list[str]) -> str:
+    """What larmorx says FreeSurfer's result holds of its own memory, where it says so."""
+    ids = [n for n in notices if n in calls.MEMORY_DEFECTS]
+    return f"[but for {calls.MEMORY_DEFECTS[ids[0]]}: {ids[0]}]" if ids else ""
+
+
 def clean_state(got: list) -> tuple[str, str]:
-    code, bad, said, line, near = got
+    _, bad, said, line, near = got
     if not bad and not said:
         return "same", ""
     if any(b.startswith(("exit", "files missing", "more than")) for b in bad):
-        no = re.search(r"not (?:supported|ported|implemented|available)|does not|has no|yet", line)
+        no = re.search(
+            r"(?:not|no longer) (?:supported|ported|implemented|available)|does not|has no|yet",
+            line,
+        )
         return ("refused" if no else "fails"), line[:140]
     if not bad:
         return "near", "the same files, other messages"
@@ -371,18 +458,12 @@ def probed(folder: Path) -> dict[str, list[tuple[list[str], int, bool]]]:
 
 
 def clean_programs(main: Path) -> set[str]:
-    """The FreeSurfer programs the main package has a clean room of (its own help says which)."""
-    got = set()
-    for p in calls.ORDER:
-        r = subprocess.run([str(main), "--implementation", "clean-room", "freesurfer", p], capture_output=True, text=True,
-                           timeout=60, env={"PATH": "/usr/bin:/bin"}, check=False)  # fmt: skip
-        if not re.search(
-            r"clean.room.*(?:not|no )|no clean.room|unknown program|has only",
-            r.stderr + r.stdout,
-            re.I,
-        ):
-            got.add(p)
-    return got
+    """The FreeSurfer programs the main package has a clean room of (its own list says which)."""
+    r = subprocess.run(
+        [str(main), "freesurfer"], capture_output=True, text=True, timeout=60, env={}, check=False
+    )
+    listed = re.search(r"available: ([^)]*)\)", r.stderr + r.stdout)
+    return set(listed[1].split(", ")) if listed else set()
 
 
 def items_of(program: str, source: Path) -> list[Item]:
@@ -480,9 +561,15 @@ def main() -> int:
         (OUT / "freesurfer.md").write_text(
             page.front(rows, calls.ORDER, calls.INTRO, calls.untouched(ws)), encoding="utf-8"
         )
-        (OUT / "freesurfer-options.md").write_text(
-            page.details(rows, calls.ORDER, calls.INTRO_OPTIONS), encoding="utf-8"
-        )
+        folder = OUT / "freesurfer"
+        folder.mkdir(exist_ok=True)
+        for p in programs:
+            intro = [
+                *calls.INTRO_OPTIONS,
+                *([] if p not in calls.PROGRAM_NOTES else ["", calls.PROGRAM_NOTES[p]]),
+            ]
+            text = page.details(p, [r for r in rows if r.program == p], intro)
+            (folder / f"{p}.md").write_text(text, encoding="utf-8")
     if not a.state:
         shutil.rmtree(j.work, ignore_errors=True)
     return 0

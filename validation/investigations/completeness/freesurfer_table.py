@@ -3,9 +3,12 @@
 
 from __future__ import annotations
 
+import getpass
+import socket
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 #: state -> (whether it is complete, what it means). ``None``: it can never be compared.
 STATES: dict[str, tuple[bool | None, str]] = {
@@ -45,8 +48,15 @@ class Row:
             raise ValueError(f"unknown state {self.state!r} or {self.clean!r}")
 
 
+#: Names of this machine that a program's text may hold (a public page never does).
+PRIVATE = {getpass.getuser(): "<user>", socket.gethostname(): "<machine>", str(Path.home()): "<home>"}
+
+
 def cell(text: object) -> str:
-    return " ".join(str(text).replace("|", "\\|").split())
+    out = " ".join(str(text).replace("|", "\\|").replace("\0", "").split())
+    for name, shown in sorted(PRIVATE.items(), key=lambda kv: -len(kv[0])):
+        out = out.replace(name, shown)
+    return out
 
 
 def table(header: Sequence[str], rows: Sequence[Sequence[object]]) -> list[str]:
@@ -99,7 +109,7 @@ def front(
         words = missing(mine) if open_ else "nothing"
         if n["diagnostic"]:
             words += f" ({n['diagnostic']} diagnostic settings are never compared)"
-        out.append((f"[{p}](freesurfer-options.md#{p.lower().replace('.', '')})",
+        out.append((f"[{p}](freesurfer/{p}.md)",
                     "yes" if not open_ else "**no**", f"{done} of {done + open_}", words,
                     f"{ok} of {len(clean)}" if clean else "no clean room", missing_clean(clean) if clean else ""))  # fmt: skip
         totals.update(done=done, open=open_, programs=1, complete=not open_, clean=bool(clean))
@@ -133,23 +143,18 @@ def front(
     return "\n".join(lines) + "\n"
 
 
-def details(rows: Sequence[Row], order: Sequence[str], intro: Sequence[str]) -> str:
-    """Every row, by program and section."""
-    lines = ["# FreeSurfer's programs, option by option", "", *intro]
-    for p in order:
-        mine = [r for r in rows if r.program == p]
-        if not mine:
-            continue
-        clean = any(r.clean for r in mine)
-        lines += ["", f"## {p}"]
-        for section in dict.fromkeys(r.section for r in mine):
-            part = [r for r in mine if r.section == section]
-            done = sum(STATES[r.state][0] is True for r in part)
-            lines += ["", f"### {p}: {section} ({done} of {len(part)})", ""]
-            head = ["Item", "In the source", "Replica", "The call, or what is open"]
-            if clean:
-                lines += table([*head, "Clean room", ""], [
-                    (r.item, r.where, r.state, r.detail, r.clean or "-", r.clean_detail) for r in part])  # fmt: skip
-            else:
-                lines += table(head, [(r.item, r.where, r.state, r.detail) for r in part])
+def details(program: str, rows: Sequence[Row], intro: Sequence[str]) -> str:
+    """Every row of a program, by section."""
+    lines = [f"# {program}, option by option", "", *intro]
+    clean = any(r.clean for r in rows)
+    for section in dict.fromkeys(r.section for r in rows):
+        part = [r for r in rows if r.section == section]
+        done = sum(STATES[r.state][0] is True for r in part)
+        lines += ["", f"## {section[0].upper()}{section[1:]} ({done} of {len(part)})", ""]
+        head = ["Item", "In the source", "Replica", "The call, or what is open"]
+        if clean:
+            lines += table([*head, "Clean room", "How near, or what it says"], [
+                (r.item, r.where, r.state, r.detail, r.clean or "-", r.clean_detail) for r in part])  # fmt: skip
+        else:
+            lines += table(head, [(r.item, r.where, r.state, r.detail) for r in part])
     return "\n".join(lines) + "\n"

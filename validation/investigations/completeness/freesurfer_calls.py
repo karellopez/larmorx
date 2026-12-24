@@ -11,7 +11,12 @@ import dataclasses
 import re
 from pathlib import Path
 
-from freesurfer_inputs import WRITTEN, make, sample_names  # noqa: F401  (make: the calls' inputs, by name)
+from freesurfer_inputs import (  # noqa: F401  (make: the calls' inputs)
+    SURFACES,
+    WRITTEN,
+    make,
+    sample_names,
+)
 
 #: Every replica, in recon-all's order (the scripts' helpers and what fMRIPrep and sMRIPrep call last).
 ORDER = [
@@ -105,6 +110,12 @@ ORDER = [
     "bbregister",
     "mri_fwhm",
     "mris_expand",
+    "rca-base-init",
+    "rca-long-tp-init",
+    "longmc",
+    "mri_add_new_tp",
+    "make_upright",
+    "fname2stem",
 ]
 
 #: The file of a program's parser, where its name does not say it.
@@ -138,12 +149,16 @@ class Hand:
     env: tuple[tuple[str, str], ...] = ()
     prints: bool = False
     memory: bool = False
+    note: str = ""
 
 
 def H(inputs: str, *lines: str, **more) -> tuple[Hand, ...]:
     """Calls written as lines of words."""
     return tuple(Hand(inputs, tuple(ln.split()), **more) for ln in lines)
 
+
+#: A short registration.
+BBR = "--init-reg reg.dat --s a --mov func.mgh --t2 --reg o.dat --tol 1e-3 --tol1d 1e-2 --nmax 2 --nsub 5"
 
 CALLS: dict[str, tuple[Hand, ...]] = {
     "avi2talxfm": H("volumes", "in.mgz like.mgz vox2vox.txt out.xfm"),
@@ -161,21 +176,76 @@ CALLS: dict[str, tuple[Hand, ...]] = {
     "mergeseg": H("volumes", "--src u8.mgz --merge mask.mgz --o o.mgz --no-log", "--src u8.mgz --merge mask.mgz --o o.mgz --tmp tmp",
                   "--src u8.mgz --merge mask.mgz --o o.mgz --tmp tmp --cleanup"),
     "defect2seg": H("golden:defect2seg", "--sd sd --s subj --no-log", "--sd sd --s subj --cortex --debug"),
-    "seg2cc": H("head", "--s s --n norm.mgz --ctab @FS@/FreeSurferColorLUT.txt --threads 2 --nolog --nocleanup",
-                "--s s --no-log --no-force-update --cc a.mgz --nocc aseg.auto_noCCseg.mgz --tmp tmp --cleanup",
-                "--s s --log my.log --force-update --tmpdir tmp --expert xopts.txt -lh", "--s s --nolog -lh-only",
-                "--s s --nolog --lh-only", "--s s --nolog -rh", "--s s --nolog -rh-only", "--s s --nolog --rh-only",
-                "--s s --nolog --debug"),
-    "label-cortex": H("gifti-subject", "--s subj --gii"),
-    "pctsurfcon": H("golden:pctsurfcon", "--mov bold.mgh --reg reg.dat --b out --nolog"),
-    "bbregister": H("golden:bbregister", *(f"--init-reg reg.dat --s a --mov func.mgh --t2 --reg o.dat --tol 1e-3 --tol1d 1e-2 --nmax 2 "
-                                          f"--nsub 5 {x}" for x in ("--fslmat o.mat", "--fsvol orig", "--tolf 0.01", "--rand-init 1",
-                                                                    "--fsl-dof 9"))),
+    "seg2cc": tuple(
+        Hand("head", ("--s", "s", *x.split()), env=(("SUBJECTS_DIR", "@DIR@"),))
+        for x in ("--n norm --ctab @FS@/FreeSurferColorLUT.txt --threads 2 --nolog --nocleanup", "--cc a.mgz --nocc aseg.auto_noCCseg "
+                  "--no-log --no-force-update --tmp tmp --cleanup", "--log my.log --force-update --tmpdir tmp", "--expert @DIR@/xopts.txt",
+                  "--nolog -lh", "--nolog -lh-only", "--nolog --lh-only", "--nolog -rh", "--nolog -rh-only", "--nolog --rh-only",
+                  "--nolog --debug")
+    ),
+    "label-cortex": H("gifti-subject", "--s subj --gii", env=(("FREESURFER", "@FS@"),)),
+    "mri_binarize": H("golden:mris_anatomical_stats", "--dilate-vertex 0 subj/surf/lh.white 3 o.mgz",
+                      "--dilate-vertex-sum 0 subj/surf/lh.white area 20 o.mgz"),
+    "mri_segstats": H("annotations", "--annot subj lh aparc.a2005s --sum out.stats"),
+    "mris_place_surface": H("preaparc", "--white --s subj lh white.preaparc out --outvol-only x.mgh"),
+    "mri_vol2vol": H("volumes", "--mov in.mgz --targ like.mgz --fsl x.txt --o o.mgz", "--mov in.mgz --targ like.mgz --fslreg x.txt --o o.mgz",
+                     env=(("FSLOUTPUTTYPE", "NIFTI"),)),
+    "mri_normalize": H("normalize", *(f"-seed 1234 {x} in.mgz out.mgz" for x in (
+        "-label ./pts.label", "-lonly ./pts.label", "-label_only ./pts.label", "-labelonly ./pts.label",
+        "-ATLAS @FS@/average/RB_all_2020-01-02.gca t.lta 1"))),
+    "mri_nu_correct.mni": H("volumes", *(f"--i u8.mgz --o o.mgz --n 1 {x}" for x in (
+        "--ants-n3 --no-ants-n3 --ants-n4", "--ants-n4 --mask mask.mgz --mask-dilate 1", "--ants-n4 --ants4-threads-nondetermistic 1"))),
+    "pctsurfcon": H("plain-subject", "--mov bold.mgh --reg reg.dat --b out --nolog"),
+    "bbregister": (
+        *H("golden:bbregister", f"{BBR} --fsvol orig", f"{BBR} --tolf 0.01", f"{BBR} --fsl-dof 9"),
+        *H("golden:bbregister", f"{BBR} --fslmat o.mat", env=(("FSLOUTPUTTYPE", "NIFTI"),)),
+        *H("golden:bbregister", f"{BBR} --rand-init 1", memory=True, note="drawn from the clock: the status compared"),
+        *H("feat", f"{BBR} --feat run.feat".replace("--mov func.mgh ", "")),
+    ),
     "mri_convert": H("volumes", "-i in.mgz -o out.mgz", "--input_volume in.mgz --output_volume out.mgz"),
 }  # fmt: skip
 
+#: Defects whose result holds what FreeSurfer's memory held, where larmorx says so: the rest is compared.
+MEMORY_DEFECTS = {
+    "FS-722": "the image's header, which holds an address and a file number of the program"
+}
+
+#: Why a row is still open, where the last call's own words do not say it.
+OPEN: dict[str, dict[str, str]] = {
+    "mri_convert": dict.fromkeys(
+        ("-createBIDS", "--createBIDS", "-dcm2niix-createBIDS", "--dcm2niix-createBIDS"),
+        "it starts dcm2niix on DICOM files (dcm2niix's port is under way)",
+    ),
+    "mri_robust_template": {"--test": "a test mode of its authors: it writes many files of its own names"},
+    "mri_normalize": {"-ATLAS": "it needs a whole head beside FreeSurfer's atlas"},
+    "mri_nu_correct.mni": {
+        "--mask-dilate": "with N4 the script gives a wrong option (`-x`) for the mask, with N3 it starts MNI's `nu_correct`",
+    }
+    | dict.fromkeys(
+        ("--ants-n3", "--no-ants-n4"), "it starts MNI's own `nu_correct` (N3, Perl), which is not part of larmorx"
+    ),
+    "recon-all": {
+        "-sbatch": "it submits the run to a cluster with `sbatch`",
+        "-grp": "it needs a group of the user's own",
+    },
+}  # fmt: skip
+
+#: Calls FreeSurfer ends with another status than 0 though it took the option: what both did.
+SAME_ANYWAY: dict[str, dict[str, str]] = {
+    "recon-all": {
+        "-nocurvHK": "it undoes -curvHK: every variable the same, then nothing is left to do, status 1"
+    }
+}
+
 #: Values that cannot work: program -> name (or "name value") -> why, with the line.
+GE = "FreeSurfer crashes on every GE Genesis and GE Signa LX series (FS-680, utils/mriio.cpp); by default larmorx reads them"
 DEAD: dict[str, dict[str, str]] = {
+    "mri_convert": {
+        **dict.fromkeys(("-it ge", "-it genesis", "-it gelx", "-it lx"), GE),
+        **dict.fromkeys(("-roi", "--roi"), "an ROI is read from GE Genesis files only (mri_convert.cpp:1911), which FreeSurfer cannot read (FS-680)"),
+        **dict.fromkeys(("-it pgm", "-it ppm", "-it pbm"), "FreeSurfer has no reader of it (utils/imageio.cpp:1497)"),
+    },
+    "seg2cc": {"--expert": "the script names a variable it never set, `XOptsFiles` (scripts/seg2cc:234)"},
     **{
         p: {n: "alone it reads the aparc+aseg volume only `-amask` gives: a crash (FS-616, utils/mri2.cpp:4028)"}
         for p, n in (("mri_ca_normalize", "-t2mask"), ("mri_ca_register", "-T2MASK"))
@@ -224,12 +294,14 @@ VALUES: dict[str, dict[str, tuple[str, ...]]] = {
         "-wm": ("wm",), "-rusage": ("ru.dat",), "-defect": ("defects",), "-brain": ("brain",), "-surf": ("surf",),
     },
     "mris_expand": {"-wd": ("wd.mgz",)},
+    "mri_convert": {
+        "--nspmzeropad": ("3",), "--out_nspmzeropad": ("3",), "-it otl": ("base=.otl otl",), "-it outline": ("base=.otl outline",),
+    },
     "mri_fill": {"-auto-man nofile": ("@vol@ @vol@ nofile",)},
     "mri_coreg": {"--rms nofile": ("50 nofile @lta@ @lta@",)},
-    "mri_convert": {"--nspmzeropad": ("3",), "--out_nspmzeropad": ("3",), "-odt rgb": ("rgb",)},
-    "mri_robust_template": {"--test": ("1 @vol@",)},
+    "mri_robust_template": {"--test": ("30 @vol@", "0 @vol@")},
     "mri_binarize": {"--dilate-vertex-sum": ("0 @surf@ area 20 o.mgz",), "--dilate-vertex": ("0 @surf@ 3 o.mgz",)},
-    "mris_place_surface": {"--outvol": ("outvol.mgz",), "--segvolname": ("aseg.presurf.mgz",), "--involname": ("brain.mgz",)},
+    "mris_place_surface": {"--s white": ("base=--s orig=>white",), "--s white.preaparc": ("base=--s orig=>white.preaparc",), "--outvol": ("outvol.mgz",), "--segvolname": ("aseg.presurf.mgz",), "--involname": ("brain.mgz",)},
     "mris_register": {"-surf0": ("inflated",), "-surf1": ("smoothwm",), "-curv1": ("sulc",)},
     "mris_ca_label": {"-ml-annot": ("lh.curvature.buckner40.filled.desikan_killiany.2010-03-25.gcs 7 ml.annot",)},
     "mri_label2label": {
@@ -240,6 +312,7 @@ VALUES: dict[str, dict[str, tuple[str, ...]]] = {
     "label-cortex": {"--thresh": ("0.5", "2")},
     "mris_label2annot": {"--sd": (".",)},
     "mri_segstats": {"--sum-in": ("+in.stats",)},
+    "mris_anatomical_stats": {"-c": ("base=parts.annot out.ctab",)},
     "pctsurfcon": {
         "--fsvol": ("rawavg", "norm", "orig"), "--b": ("out",), "--gm-proj-frac": ("0.5",), "--wm-proj-abs": ("1",),
     },
@@ -270,6 +343,8 @@ def values(program: str, name: str, takes: tuple[str, ...], word: str) -> list[t
         given = next(
             (v for n, v in VALUES.get(program, {}).items() if n.lower() == name.lower()), None
         )
+    if name == "-it" and f"{name} {word}" not in VALUES.get(program, {}):
+        return []
     if word:
         given = VALUES.get(program, {}).get(f"{name} {word}")
         return [tuple(v.split()) for v in given] if given else [(word,)]
@@ -282,24 +357,54 @@ def values(program: str, name: str, takes: tuple[str, ...], word: str) -> list[t
     return [tuple(NUMBERS[t][k] for t in takes) for k in (0, 1)]
 
 
+DEAD["mris_convert"] = dict.fromkeys(
+    ("lh.out.mgh", "lh.out.mgz"),
+    "FreeSurfer writes a surface as a volume but reads no volume as a surface (utils/mrisurf_io.cpp:2563)",
+)
+
+DEAD["mris_ca_label"] = {
+    "-ml-annot": "FreeSurfer stops at an assertion of its own on every icosahedron (FS-1681)"
+}
+
+SAME_ANYWAY["mri_segstats"] = {
+    "--sum-in": "it prints the table it read and ends with status 1, by design: mri_segstats.cpp:1946"
+}
+OPEN["bbregister"] = {"--feat": "it needs FSL's installation (`FSLDIR`)"}
+OPEN["mri_convert"] |= dict.fromkeys(
+    ("-ot gelx", "-ot lx"), "FreeSurfer refuses it, and larmorx does with another message"
+)
+
 INTRO = [
     "Every program of FreeSurfer 8.2.0 that larmorx replicates, and what is still missing of it. Made by",
     "`validation/investigations/completeness/freesurfer.py` from the programs' own parsers and from runs of both programs; not",
     "edited by hand. A row is an option, an alias, a value or a file format; it counts as shown only when FreeSurfer accepted",
     "a call with it and larmorx gave the same exit status, the same files and the same text (`--upstream-defects reproduce`).",
-    "Every row: [freesurfer-options.md](freesurfer-options.md). What is not looked at here: pairs of options, and what a program",
-    "does with damaged inputs (the programs' own validation records and the random testing hold those).",
+    "A program's name leads to its rows. What is not looked at here: pairs of options, and what a program does with damaged",
+    "inputs (the programs' own validation records and the random testing hold those).",
 ]
 INTRO_OPTIONS = [
-    "Every row behind [freesurfer.md](freesurfer.md), where the states are explained. The call shown is the one both programs",
-    "ran; folders are left out of it. Made by `validation/investigations/completeness/freesurfer.py`; not edited by hand.",
+    "The rows behind this program's line in [freesurfer.md](../freesurfer.md), where the states are explained. The call shown is",
+    "the one both programs ran; folders are left out of it. Made by `validation/investigations/completeness/freesurfer.py`; not",
+    "edited by hand.",
 ]
+#: What a program's rows show, where it is something else than a whole run.
+PROGRAM_NOTES = {
+    "recon-all": "A row here says that both scripts read the option alike: after it, every variable and the environment are the "
+    "same, and so are the messages. What recon-all then runs is compared whole in its own probe (`validation/probes/fs-recon-all/`: "
+    "its runs, steps and calls) and on the recorded heads.",
+}
 
 
 def more_items(program: str, source: Path) -> list[tuple]:
     """Rows beyond the parser's options: (section, item, where, names, value, aliases, fold)."""
     if program == "mri_convert":
         return list(_volume_formats(source.parents[1] / "utils/mri_identify.cpp"))
+    if program == "mris_convert":
+        return [
+            (section, f"`{name}`", "utils/mrisurf_io.cpp:2542", (name,))
+            for section, at in (("surfaces written", "./"), ("surfaces read", ""))
+            for name in (f"{at}{n}" for n in SURFACES.values())
+        ]
     if program == "mris_calc":
         text = source.read_text(encoding="utf-8", errors="replace")
         return [
@@ -332,6 +437,7 @@ SAMPLES = {
     "pgm": (("ixd", "PGM"),), "annot": (("and", ""),), "gca": (("gcd", ""),), "m3z": (("m3d", ""),), "m3d": (("m3d", ""),),
     "ae": (("aed", ""),), "sae": (("aed", ""),), "csae": (("aed", ""),), "curv": (("cud", ""),), "nrrd": (("nnd", ""),),
     "afni": (("afd", ""),), "brik": (("afd", ""),), "analyze": (("ard", ""),), "analyze4d": (("ard", ""),),
+    "npy": (("npy", ""),), "bruker": (("bkr", ""), ("bmr", "")),
     "cor": (("vrd", ""),), "bshort": (("vrd", "bshort"),), "bfloat": (("vrd", "bfloat"),),
 }  # fmt: skip
 
@@ -358,8 +464,12 @@ def _volume_formats(names: Path):
             )
 
 
-def of_item(program: str, section: str, value: str) -> tuple[Hand, ...]:
+def of_item(section: str, value: str) -> tuple[Hand, ...]:
     """The calls a row of :func:`more_items` needs."""
+    if section == "surfaces written":
+        return tuple(Hand("surfaces", ("subj/surf/lh.white", f"./{n}")) for n in SURFACES.values())
+    if section == "surfaces read":
+        return tuple(Hand("surfaces", (n, "./lh.back.asc")) for n in SURFACES.values())
     if section == "formats written":
         source, out = WRITE.get(value, ("in.mgz", f"out.{value}"))
         return H("volumes", f"-ot {value} {source} {out}")
@@ -382,6 +492,16 @@ WRITE = {
 }  # fmt: skip
 
 
+#: Why a program of recon-all has no replica, or where it is.
+ELSEWHERE = {
+    "a clean room only (Washington University's 4dfp tools: their source forbids a replica)": (
+        "analyzeto4dfp compute_vox2vox gauss_4dfp ifh2hdr imgreg_4dfp mpr2mni305 talairach_avi tal_QC_AZS"
+    ),
+    "in the package `larmorx-nc` (CorTechs' licence)": "tkregister2_cmdl",
+    "MNI's own Perl program (N3): its caller, `mri_nu_correct.mni`, uses N4 in recon-all": "nu_correct",
+}
+
+
 def untouched(ws: Path) -> list[str]:
     """The programs of the preparation's inventory (``docs/freesurfer/programs.toml``) without a replica, and why."""
     import tomllib
@@ -391,7 +511,7 @@ def untouched(ws: Path) -> list[str]:
         "program"
     ]
     for p in inventory:
-        if p["name"] in ORDER:
+        if p["name"] in ORDER or not p["streams"]:
             continue
         why = next((w for w, names in ELSEWHERE.items() if p["name"] in names.split()), None)
         if why is None:

@@ -35,7 +35,7 @@ USAGE = r"\b(?:ru_\w+|[us]timesec|elapsedtime\w*)\s+\S+"
 #: memory, the kernel, a clock seed, the processor time.
 MASKS = (
     r"(?<=PlatformVersion: )\S+", r"(?<=TimeStamp: )\S+", r"(?i)(?<=seed )\d{9,}", r"(?i)(?<=seed: )\d{9,}",
-    r"(?<=ppid )\d+", r"(?<=distance volumes t=)\S+", r"(?m)(?<=^t = )[\d.e+-]+$", USAGE, r"(?i)(?<=heap usage = )\d+", r"(?i)\d+\.\d+ (?=sec|min|ms|msec|hours)", r"(?m)^(?:real|user|sys)\s.*$", r"(?<=\()\d+ (?=ms)",
+    r"(?<=ppid )\d+", r"(?<=SynthSeed  )\d+", r"(?<=distance volumes t=)\S+", r"(?m)(?<=\bt = )[\d.e+-]+$", r"(?<=vno = 0, t = )[\d.e+-]+", r"(?m)(?<=^valid   : )-?\d+", USAGE, r"(?i)(?<=heap usage = )\d+", r"(?i)\d+\.\d+ (?=sec|min|ms|msec|hours)", r"(?m)^(?:real|user|sys)\s.*$", r"(?<=\()\d+ (?=ms)",
 )  # fmt: skip
 
 
@@ -107,6 +107,7 @@ def index(store: Store, programs: set[str], saved: Path | None = None) -> dict[s
             e.get("policy", {}).get("family") != "freesurfer"
             or p not in programs
             or e.get("disputed")
+            or e.get("runner") == "completeness"  # (this table's own changed calls)
         ):
             continue
         r = e["result"]
@@ -118,7 +119,7 @@ def index(store: Store, programs: set[str], saved: Path | None = None) -> dict[s
                 len(r["outputs"]),
                 r["returncode"],
                 e["command"],
-            )  # fmt: skip
+            )
         )
     if saved is not None:
         saved.write_text(
@@ -143,6 +144,7 @@ class Side:
 MEMORY_LINES: dict[str, tuple[tuple[str, str], ...]] = {
     "mri_watershed": ((r"(?s)(?<=main basin size=) *\d+( voxels.*?\n *= )*\d+ mmm3 = *[\d.]+ cm3", "FS-1656"),
                       (r"(?<=main basin size=) *\d+", "FS-1656")),
+    "mri_surf2volseg": ((r"(?m)(?<=^RelabelSegVox\(\): ).*$", "FS-1954"),),
     "mri_normalize": ((r"(?<=valley at )[ \d.-]+\([ \d.-]+\)", "FS-597"),),
 }  # fmt: skip
 
@@ -280,6 +282,44 @@ def _folders(entry: dict, prep: rerun.Prepared) -> None:
             )
 
 
+def _nested(entry: dict, values: dict[str, str], cwd: Path) -> None:
+    """The folders of a call inside its working folder: the cache keeps each as a place of its own (``w/a.ae``: the place
+    ``w``) and lays it out beside the working folder; a link of its name leads there."""
+
+    def link(head: str, target: Path) -> None:
+        path = cwd / head
+        if (
+            not head
+            or head == "."
+            or path.is_symlink()
+            or path == target
+            or ".." in Path(head).parts
+        ):
+            return
+        if path.is_dir() and not any(path.iterdir()):
+            path.rmdir()
+        if not path.exists():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.symlink_to(target, target_is_directory=True)
+            return
+        for q in target.rglob("*"):
+            to = path / q.relative_to(target)
+            if q.is_file() and not to.exists():
+                to.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(q, to)
+
+    for item in entry["inputs"]:
+        name, at = item.get("relative"), item.get("at") or ""
+        m = re.match(r"\{(\w+)\}/(.*)", at)
+        if name and m and m[1] != "cwd" and name.endswith("/" + m[2]):
+            link(name[: -len(m[2]) - 1], Path(values[m[1]]))
+    for place in entry["places"]:
+        b = place.get("basename", "")
+        named = any(w == b or w.startswith(b + "/") for w in entry["template"]) if b else False
+        if place["kind"] == "directory" and place["name"] != "cwd" and named:
+            link(b, Path(values[place["name"]]))
+
+
 class Replays:
     """Calls of the cache given to a candidate (a command that ends before the program's name)."""
 
@@ -287,16 +327,17 @@ class Replays:
         self.store, self.work, self.texts = store, work, texts
 
     def run(self, call: Call, program: str, candidate: list[str], timeout: float,
-            edit: Edit | None = None, official: Path | None = None) -> tuple[Side, Side, tuple]:  # fmt: skip
+            edit: Edit | None = None, official: Path | None = None, again: bool = False) -> tuple[Side, Side, tuple]:  # fmt: skip
         """FreeSurfer's side, the candidate's, and what the entry says changes from run to run. ``edit``: other words
-        for the call, on its inputs, which FreeSurfer (``official``) then runs too."""
+        for the call, on its inputs, which FreeSurfer (``official``) then runs too. ``again``: where larmorx's result is not the
+        stored one, FreeSurfer runs once more (``self.varies`` says what that showed)."""
         entry = self.store.read(call.key)
         if entry is None:
             raise LookupError(call.key)
         with tempfile.TemporaryDirectory(dir=self.work, prefix="r_") as t:
             top = Path(t)
-            sides = []
-            for side in ("freesurfer", "larmorx"):
+
+            def one(side: str) -> Side:
                 root = top / "run"
                 root.mkdir()
                 prep, values = rerun._layout(self.store, entry, root)
@@ -307,6 +348,8 @@ class Replays:
                 env.setdefault("USER", "probe")
                 env.setdefault("HOME", str(prep.home) if getattr(prep, "home", None) else str(root))
                 cwd = Path(values["cwd"]) if entry["parts"].get("cwd") else root
+                if entry["parts"].get("cwd"):
+                    _nested(entry, values, cwd)
                 if edit is not None:
                     args = edit.of(args, cwd, self.texts)
                 before = core._snapshot(prep)
@@ -314,6 +357,12 @@ class Replays:
                 keep.mkdir()
                 if side == "freesurfer" and edit is None:
                     done = core._replay(self.store, entry, prep, args)
+                elif side == "official":
+                    if any("diag" in w.lower() for w in args):
+                        raise ValueError(
+                            "a diagnostic setting is never given to an official program"
+                        )
+                    done = core._execute([str(official), *args], env, cwd, timeout)
                 elif side == "freesurfer":
                     done = official_run(
                         [
@@ -343,14 +392,36 @@ class Replays:
                 written, _ = core._changes(prep, before)
                 files = _keep({"/".join(core._place_of(prep, q)): q for q in written}, keep)
                 text, notes = split_notices(err)
-                sides.append(Side(status(code), out, text, files, notes))
+                done_side = Side(status(code), out, text, files, notes)
                 for d in [root, *(q for q in root.rglob("*") if q.is_dir() and not q.is_symlink())]:
                     d.chmod(0o755)
                 shutil.rmtree(root)
+                return done_side
+
             volatile = tuple(entry.get("policy", {}).get("volatile", ()))
-            self.last = compared(*sides, volatile, program)
-            self.near = how_near(*sides)
-            return sides[0], sides[1], volatile
+            name = Path(program).name
+            fs, lx = one("freesurfer"), one("larmorx")
+            self.last = compared(fs, lx, volatile, name)
+            self.near = how_near(fs, lx)
+            self.varies = ""
+            if (
+                official is not None
+                and edit is None
+                and again
+                and any(self.last)
+                and fs.code == lx.code == 0
+            ):
+                # does FreeSurfer itself still give what is stored? Some results change from run to run (a seed from the
+                # clock, memory never set)
+                now = one("official")
+                if not any(compared(now, lx, volatile, name)):
+                    self.last, self.varies = (
+                        ([], []),
+                        "[FreeSurfer's result now; its stored one was another]",
+                    )
+                elif any(compared(fs, now, volatile, name)):
+                    self.varies = "FreeSurfer's own result changes from run to run"
+            return fs, lx, volatile
 
 
 def how_near(fs: Side, lx: Side) -> str:

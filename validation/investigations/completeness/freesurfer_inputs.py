@@ -4,6 +4,7 @@ FreeSurfer reads. Everything is made here from numbers; nothing is copied from F
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import re
 import shutil
@@ -17,6 +18,9 @@ import numpy as np
 from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env
 
 AFFINE = np.array([[-2.0, 0, 0, 10], [0, 0, 2.5, -10], [0, -2.0, 0, 9], [0, 0, 0, 1]])
+
+
+XFM = "MNI Transform File\n\nTransform_Type = Linear;\nLinear_Transform =\n 1 0 0 1.5\n 0 1 0 0\n 0 0 1 -2;\n"
 
 
 def nothing(ws: Path, d: Path) -> None:
@@ -42,10 +46,7 @@ def volumes(ws: Path, d: Path) -> None:
     nb.save(nb.MGHImage(np.zeros((12, 12, 6), np.uint8), like), str(d / "like.mgz"))
     (d / "x.txt").write_text("1 0 0 1\n0 1 0 0\n0 0 1 0\n0 0 0 1\n", encoding="utf-8")
     (d / "lut.txt").write_text("0 Unknown 0 0 0 0\n1 One 9 8 7 0\n", encoding="utf-8")
-    (d / "t.xfm").write_text(
-        "MNI Transform File\n\nTransform_Type = Linear;\nLinear_Transform =\n 1 0 0 1.5\n 0 1 0 0\n 0 0 1 -2;\n",
-        encoding="utf-8",
-    )
+    (d / "t.xfm").write_text(XFM, encoding="utf-8")
     (d / "t.csv").write_text(
         "RID,VISCODE,Label,v,w\n1,bl,a,3,4\n2,m06,b,5,6\n10,bl,c,7,8\n", encoding="utf-8"
     )
@@ -203,6 +204,72 @@ def gifti_subject(ws: Path, d: Path) -> None:
         for s in ("white.preaparc", "white", "pial"):
             if (d / f"subj/surf/{h}.{s}").is_file():
                 official(ws, d, "mris_convert", f"subj/surf/{h}.{s}", f"./subj/surf/{h}.{s}.gii")
+    for q in (d / "subj/surf").glob("*.gii"):  # (FreeSurfer refuses a folder that holds both)
+        q.with_suffix("").unlink(missing_ok=True)
+
+
+#: The kinds of surface files, by their names' ends (``MRISfileNameType``); ``plain``: FreeSurfer's binary one.
+SURFACES = {
+    k: f"lh.out.{k}" for k in ("asc", "geo", "tri", "ico", "vtk", "stl", "gii", "mgh", "mgz")
+} | {"plain": "lh.plain"}
+
+
+def surfaces(ws: Path, d: Path) -> None:
+    """The golden inputs of ``mris_convert``, and a surface of each kind FreeSurfer writes, written by it."""
+    make("golden:mris_convert", ws, d)
+    for name in SURFACES.values():
+        with contextlib.suppress(subprocess.CalledProcessError):
+            official(ws, d, "mris_convert", "subj/surf/lh.white", f"./{name}")
+
+
+def plain_subject(ws: Path, d: Path) -> None:
+    """The golden subject of ``pctsurfcon`` with one thickness file only."""
+    make("golden:pctsurfcon", ws, d)
+    (d / "subj/surf/lh.thickness.gii").unlink()
+
+
+def annotations(ws: Path, d: Path) -> None:
+    """The golden subject of ``mris_anatomical_stats`` with its annotation under another atlas's name."""
+    make("golden:mris_anatomical_stats", ws, d)
+    shutil.copyfile(d / "subj/label/lh.parts.annot", d / "subj/label/lh.aparc.a2005s.annot")
+
+
+def preaparc(ws: Path, d: Path) -> None:
+    """The golden subject of ``mris_place_surface`` with its white surface under the name it has before the parcellation."""
+    make("golden:place_surface", ws, d)
+    shutil.copyfile(d / "subj/surf/lh.white", d / "subj/surf/lh.white.preaparc")
+
+
+def feat(ws: Path, d: Path) -> None:
+    """The golden volumes of ``bbregister`` with a FEAT folder."""
+    make("golden:bbregister", ws, d)
+    (d / "run.feat/reg").mkdir(parents=True)
+    shutil.copyfile(d / "a/mri/orig.mgz", d / "a/mri/brainmask.mgz")
+    official(ws, d, "mri_convert", "func.mgh", "run.feat/example_func.nii")
+
+
+def normalize(ws: Path, d: Path) -> None:
+    """The golden volumes of ``mri_normalize``, a label of three points and a transform."""
+    make("golden:normalize", ws, d)
+    (d / "t.xfm").write_text(XFM, encoding="utf-8")
+    official(
+        ws,
+        d,
+        "lta_convert",
+        "--inxfm",
+        "t.xfm",
+        "--src",
+        "in.mgz",
+        "--trg",
+        "in.mgz",
+        "--outlta",
+        "t.lta",
+        "--ltavox2vox",
+    )
+    (d / "pts.label").write_text(
+        "#!ascii label  , from subject \n3\n-1  0.000  0.000  0.000 0.0\n-1  1.000  2.000  0.000 0.0\n-1  -2.000  1.000  3.000 0.0\n",
+        encoding="utf-8",
+    )
 
 
 def head(ws: Path, d: Path) -> None:
@@ -223,6 +290,12 @@ INPUTS: dict[str, Callable[[Path, Path], None]] = {
     "formats": formats,
     "gifti-subject": gifti_subject,
     "head": head,
+    "normalize": normalize,
+    "plain-subject": plain_subject,
+    "feat": feat,
+    "preaparc": preaparc,
+    "annotations": annotations,
+    "surfaces": surfaces,
 }
 
 
@@ -252,6 +325,8 @@ def _samples(tag: str) -> list[tuple[str, dict[str, bytes]]]:
                 b = bytes.fromhex(piece)
                 data[int(at) : int(at) + len(b)] = b
             files[bytes.fromhex(hexed).decode("latin1")] = bytes(data)
+        for hexed in re.findall(r"\bD([0-9a-f]+)", ln):  # a folder
+            files.setdefault(bytes.fromhex(hexed).decode("latin1") + "/", b"")
         if name and files:
             read = re.split(r"[@#]", bytes.fromhex(name[1]).decode("latin1"))[0]
             out.append((read, files))
@@ -266,6 +341,9 @@ def sample_names(tag: str) -> list[str]:
 def sample(tag: str, k: int, d: Path) -> None:
     """The files of a reader's ``k``-th case."""
     for name, data in _samples(tag)[k][1].items():
+        if name.endswith("/"):
+            (d / name).mkdir(parents=True, exist_ok=True)
+            continue
         (d / name).parent.mkdir(parents=True, exist_ok=True)
         (d / name).write_bytes(data)
 

@@ -1,9 +1,9 @@
 # `mri_fill` (FreeSurfer 8.2.0): behaviour spec
 
-Status: complete but `-atlas`'s ventricle filling (queue items 3.2-34 to 3.2-37: the command line,
-the cutting planes, the seeds, both fills, `-topofix`, `-auto-man`, what it prints and writes, every
+Status: complete (queue items 3.2-34 to 3.2-37: the command line,
+the cutting planes, the seeds, both fills, `-atlas`'s ventricles, `-topofix`, `-auto-man`, what it prints and writes, every
 message, the exit statuses, the defects with their switches, and the validation plan, §8). Written
-by the replica's author (track D, relays 58 and 59) as the spec writer: behaviour, maths,
+by the replica's author (track D, relays 58 and 59; §4.5 and §6: track E, relay 49, each checked by a model of the text: FreeSurfer's files and lines, bit for bit) as the spec writer: behaviour, maths,
 conventions and messages, for the clean room (`larmorx-fs-volumes`), which works from this file,
 the library modules' specs (`specs/freesurfer-volume.md`: `MRIbinarize`, `MRIreplaceValues`,
 `MRIcopyLabel`, `MRImask`, `MRIdilate`, `MRIsetLabelValues`, `MRIlabelInVolume`,
@@ -353,17 +353,55 @@ the needed count changes) until a pass fills none and the count reaches 0.
    (`MRI3DreadSmall: could not open file <f>`) and start with the old 3D morph's magic number
    0xabcdef42, big-endian (`file <f> not an old 3d morph file.` / `Try a new 3d morph read
    routine.`), each followed by the error `mri_fill: could not open transform file <f>` and an
-   empty line (`ERROR_NOFILE`). The filling itself is **not specified yet** (not ported: the
-   replica stops with a message, status 1).
+   empty line (`ERROR_NOFILE`). Then the filling: §4.5.
 2. `-topofix <norm>`: the fill split into the left's and the right's values; the intensities read
    (not read: `could not read volume <norm>` on standard error and the fill unchanged); each side
    corrected (`specs/mri_pretess.md`'s removals with the other side's value forbidden; FS-1286 to
-   FS-1290) and joined again (the right's voxels copied into the left's).
+   FS-1290) and joined again (the right's voxels copied into the left's): §6.
 3. `-auto-man`: `DoAutoMan <0|1>`; with edits and not `-no-auto-man`: `Applying edits to the
    output`, the listed values written at their voxels (`MRIapplyDiffVect`), `Applied <n> edits`;
    else `No edits to apply`. Unless `-no-auto-man` or the edits file is `nofile`: `Writing edits to
    <f>` and each edit as `%3d %3d %3d %g %g` (column, row, slice truncated; the two values); the file
    not opened: `ERROR: opening <f>` on standard output, status 1.
+
+### 4.5 The ventricles from an atlas (`-atlas <atlas> <subject>`)
+
+**FreeSurfer 8.2.0 ships no such atlas**, and no recorded or usual call has the option. It joins the two lateral ventricles to their side's fill, where an atlas seen through the subject's old-style
+morph says they are and the image is dark. `<L>` and `<R>` are the left's and the right's fill value; `V` the fill of §4.2 or §4.3. All volumes are 256 x 256 x 256 bytes (the head's folder of COR files is); another
+size or type makes FreeSurfer read memory: an error by default (FS-1298, FS-1300).
+
+**The files.** The morph `<SUBJECTS_DIR>/<subject>/mri/transforms/<atlas>.m3d`, all numbers big-endian: the magic number (4 bytes), a version (`int`, not looked at), the nodes' counts `w h d` (`int`), their spacing `g` in mm (`float`), 256 unused bytes, then per node, `x` outermost, then `y`, then
+`z`, three `float`s: where the node lies in the atlas, in mm. The atlas, per side `<FREESURFER_HOME>/average/<atlas>_left_ventricle.mgz` (`_right_ventricle.mgz`), five frames of bytes: the prior in percent; the mean and the spread of the image's values inside the ventricle; the mean and the
+spread outside it. The image is `<SUBJECTS_DIR>/<subject>/mri/T1`, a folder of COR files (a file of that name without an ending is not recognised: `mri_read(): couldn't determine type of file ...`).
+
+**The lines**, on standard error: `filling ventricles using atlas <atlas>...`, then for the left: `reading T1 volume from <file>...`, `reading atlas priors from <file>#0 offset 0...`, `reading atlas means from <file>#1...`, `reading atlas sigmas from <file>#2...`, and the last two again with `#3` and `#4`; the lines of the
+filling below; then the same for the right without the first line. A file that is not read (after its reader's messages) ends the program, `ERROR_NOFILE`: `mri_fill: could not read T1 volume from <file>`, `mri_fill: could not read priors file <file>`, `mri_fill: could not read mean file <file>`, `mri_fill: could not read std
+file <file>`.
+
+**1. The atlas on the head's voxels.** For each voxel `(x, y, z)` and each frame, with `t` the frame's slice thickness (1): the point `(x t, y t, z t)` divided by `g`, each coordinate at or above its count of nodes put to `count - 1`, below 0 to 0; the eight nodes around it (`i` the whole part, `i' = min(i + 1, count - 1)`),
+with the weights `u' = c - i` and `u = 1 - u'`; the node positions' sum with the weights `(wx wy) wz`, in the order of `z` fastest, then `y`, then `x` (`i` before `i'`); all in `float`, each product and sum rounded in that order; then divided by `t`. With the point `(X, Y, Z)`: where `X > -1`, `Y > -1`, **`Z > 0`**, and each below its extent, the
+frame sampled there trilinearly (`MRIsampleVolume`'s rules, volume spec §15: a point outside by more than half a voxel gives 0, one just outside the border's value), in `double`, cut to a whole number; else 0.
+
+**2. The probability**, in percent, per voxel with the image's value `v`: for the inside and the outside, with mean `m` and spread `s` (0 taken as 1): `n = 1 / (s sqrt(2π))` (`double`, kept as a `float`), `x = -((v ⊖ m) ⊗ (v ⊖ m)) ⊘ (2 ⊗ (s ⊗ s))`, `L = (float)(n exp(x)) ⊗ 100` (the product with `exp` in `double`). With `q = prior ⊘ 100`:
+`a = (L_in ⊘ 100) ⊗ q`, `b = (L_out ⊘ 100) ⊗ (1 ⊖ q)`, `p = a ⊘ (a ⊕ b)`, and the byte `nint(p ⊗ 100)` (0 / 0, both densities being 0: 0).
+
+**3. The ventricle's volume `U`**: the side's fill value where the byte is 90 or more, 0 elsewhere; `A` the count of these voxels. Its limits along x: the left's from `m` to the last column, `m` the column (`nint`) of the callosum's Talairach point moved by -10 mm in x; the right's from column 0 to the column of the point moved by +10
+mm: the filling may not reach over the middle. Then steps, each:
+
+   1. when the step before filled nothing (and in the first step): **the box** of `U`'s voxels of the fill value, first and last column, row and slice (none: the extents and 0); otherwise the box stays. The box's columns are cut to the limits.
+   2. In the first step only, the region is **shrunk**: every voxel of the box within 10 of one of its six faces (10 included) that holds the fill value becomes 0 (voxels beyond the limits lie outside the box and stay); the box loses 10 on every side; `U` is written to `left_ventricle_p_fill.mgz` (`right_ventricle_p_fill.mgz`; the
+      left's name when the value is the left's fill value) **in the working folder**.
+   3. `ventricle bounding box [<x0>, <y0>, <z0>] --> [<x1>, <y1>, <z1>]`. Over the box, slices outermost, then rows, then columns: from each voxel that holds the fill value (one given it earlier in this step included), each of its 27 neighbours (the border's voxel past an end) that does not hold it and whose image value is **below 50** gets it. `<n> ventricular voxels filled`.
+   4. The steps end when `A` and the voxels filled so far exceed **20,000**, or when the box was made new in this step and nothing was filled.
+
+   Then `%5d ventricular voxels, %5d from atlas %5d from fill.` (`A` and the filled together, `A`, the filled).
+
+**4.** The right's `U` is written to `right_ventricle.mgz` in the working folder (the left's is not). Each side's `U` is dilated twice (the largest value of the 3 x 3 x 3 neighbours, volume spec) and joined to `V` (the larger byte): the left first, then the right's part is made and joined.
+
+**5. The holes.** Two volumes of 0, `on` and `off` (volume spec: `MRIgrowLabel`, `MRIturnOnFG`, `MRIturnOffBG`, with their lines): `on` gets the right's value at the right's seed and the left's at the left's (§4.1); the left's value grown in `V` from there, then the right's; `off` gets 1 at voxel (0, 0, 0), and the zeros of `V` are grown into it from
+outside; then `V` is turned on where `on` is, off where `off` is, and the voxels in neither take the commonest value around them. So each side keeps what its seed reaches through 26 neighbours, and closed holes are filled. With `-lhonly` or `-rhonly` the other side's seed is (-1, -1, -1): FreeSurfer writes outside the volume and crashes (as FS-1301); by default that side is left out.
+
+**A caution on speed**: FreeSurfer needs 77 s for this part on a head (each side reads five frames and the morph's sums are made ten times over the same points). The points are the same for all ten frames, only a voxel whose prior is not 0 needs the other four, and steps 1 to 3 of the filling touch the box alone.
 
 ## 5. The output and the exit statuses
 
@@ -377,10 +415,24 @@ on standard error and the error `Please check filled volume.  Cerebellum may be 
 empty line (no `errno` text). Status 0, also when the output was not written (FS-1299). The log
 files get what was written to them when the program ends (also through an error).
 
-## 6. `-topofix`
+## 6. `-topofix <norm>`
 
-As `specs/mri_pretess.md` §3.1-3.3 for each side with a forbidden label (the other side's), its
-summaries and the background components' removal: the replica's `topofix.rs`; FS-1286 to FS-1290.
+After §4.4 step 1, before `-auto-man`. Two byte volumes like the fill: the left's, which holds the left's fill value where the fill does, and the right's likewise, 0 elsewhere (values compared as whole numbers: a fill value above 255 is never found, and that side is then missing from the output **(observed)**). The intensities are
+read (they must have the fill's size). **The right's volume goes through the correction below, then the left's**; then the right's voxels are copied into the left's volume, which becomes the fill.
+
+**The correction of one volume** runs for both sides' values, though the volume holds one of them only (both when the two fill values are equal):
+
+1. `correcting the topological correctness of the right hemisphere`. Up to 100 iterations of the three removals of `specs/mri_pretess.md` §3.1, §3.2 and §3.3 in that order, for the voxels that hold the right's fill value (its "label"), the intensities `<norm>`'s; an iteration that sets no voxel ends them.
+   Their lines are those of `mri_pretess` with two blanks and the flag at the end: `\npass %3d (<tag>): %3d found - %3d modified     |    TOTAL: %3d  (PBM=%d)`; the numbers of `\nIteration Number : %d` go on from the right's value to the left's and from the right's volume to the left's, each removal with its own count.
+2. The voxels of the value counted (`n`), `t` the voxels set in all iterations: `\nRight hemisphere: total Number of Modified Voxels = <t> (out of <n>: <%f of 100.0 t / n>)`, a line end; `pbm: edges = <e> - corner = <c> - background = <b>` after 18 blanks, a line end; an empty line. **In the volume that does not hold the value, `n` is 0**: the share is `-nan` for `t` = 0
+   and `inf` otherwise (FS-1290, kept).
+3. The same for the left's fill value: `correcting the topological correctness of the left hemisphere`, `\nLeft hemisphere: total Number of Modified Voxels = ...`, the last line after 17 blanks; then an empty line on standard **output**. FreeSurfer's `t` goes on from the right's (FS-1288; that is where the `inf` comes from); by default it starts at 0.
+4. `removing connected components...`. The volume's voxels of 0 in pieces joined at faces (`MRIsegment` from 0 to 0, filter spec), numbered from 0 as that scan leaves them; the largest is the background. For every other one, in order: `   removing component <k>, located in (<%3.1f>,<%3.1f>,<%3.1f>) with <n> voxels` (its centroid). FreeSurfer **changes nothing**, and counts
+   it (FS-1287); by default the piece is filled with the value of the voxels at its faces. (`keeping component`, for a piece that touches both values, cannot be: the volume holds one.) `<n> connected components were removed`.
+5. `\nTopological correction completed with <l + r> problems (r = <r>  l = <l>)`, a line end and an empty line, with `r` and `l` the sums of the three numbers of steps 2 and 3.
+
+**The flag.** FreeSurfer means to keep one side out of the other's voxels, but no volume holds both, so with two different fill values nothing is ever forbidden and every `PBM` and `pbm` is **0** (FS-1289, kept). With equal fill values the edge and background removals behave as always (0 again); in the corner removal a path that holds a voxel of the value already
+is passed over, unless all six do: then none is, and the flag is 1 until the direction's next configuration (over its passes); `corner` counts the iterations in which a pass ended with it.
 
 ## 7. Defects and switches
 
@@ -410,5 +462,6 @@ summaries and the background components' removal: the replica's `topofix.rs`; FS
 - The golden cases (32^3, a NaN case) of the replica's `tests/mri_fill_golden.rs`: the official
   value from `validation/probes/fs-fill/prog.py --golden` (closed to the clean room; the clean room
   compares its output with the probe's).
+- `compare.py --more`: `-topofix` with pockets of one side inside the other, equal fill values and one above 255; `-atlas` on a recorded head with an atlas made of its own ventricles (FreeSurfer: two minutes a case), its files named through `../..`, so that the official program finds them below its own `average` folder.
 - Memory: `tests/parity/test_memory_peak.py`'s `MRI_FILL_CASES` (recon-all's call and the fill
   without a segmentation on a recorded head).

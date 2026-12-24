@@ -114,6 +114,12 @@ the 31 files of the finished subject is FreeSurfer's; by default `brainmask.mgz`
   `while [ $# -gt 0 ] && [ "$1 $2" != "freesurfer talairach_avi" ]; do shift; done; shift 2 && exec talairach_avi "$@"`.
 - `run` takes a recording of `-base` and `-long` too: the other subjects it read are copied beside its own.
 
+### The longitudinal stream's base, `-base` (2026-12-24, track A relay 86)
+
+`recon-all -base` of one person's two scans (ds000114 sub-01, test and retest; the classic stream, 4 threads), larmorx's own `recon-all` and every program larmorx's but `talairach_avi`, on copies of the two time points FreeSurfer had
+made, against FreeSurfer's own run recorded for it (`validation/investigations/freesurfer-oracle/run_longitudinal.sh`): with `reproduce` **every one of the 331 files of the finished base is FreeSurfer's**: 213 the same bytes, 111 but for provenance, 6 logs or command
+lines, `defect2seg`'s table of colours; status 0, 1.26 h. Of 195 programs 190 printed FreeSurfer's lines (five of them with a line of standard error at another place). The default, and `-long`, are still to be compared.
+
 ### `fix`: what a user gets
 
 How far the finished subject is from FreeSurfer's, and beside it FreeSurfer's own spread: its programs (larmorx's with `reproduce`, which

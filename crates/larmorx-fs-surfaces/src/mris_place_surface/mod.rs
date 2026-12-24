@@ -25,6 +25,7 @@ mod options;
 mod packs;
 mod position;
 mod prepare;
+mod profile;
 mod pull;
 mod quality;
 mod stats;
@@ -201,10 +202,13 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
             say(p, &[b"Reading in seg volume ", name]);
             let m = needed(p.mri_read_whole(name)?)?;
             // T:v-read
-            Some(Segmentation {
-                grid: Grid::new(p, &m, |v| v)?,
-                way: Way::new(p, &surface.geometry, &m)?,
-            })
+            let way = Way::new(p, &surface.geometry, &m)?;
+            // (a target is looked for so far, and 1 mm further)
+            let smallest = m.geom.xsize.min(m.geom.ysize).min(m.geom.zsize);
+            let reach = (2.0 * o.farthest + 1.0) / f64::from(smallest);
+            let side = o.side.unwrap_or_else(|| surface.hemisphere.code());
+            let grid = Grid::new(p, &m, |v| v)?;
+            Some(Segmentation::new(grid, way, side, reach))
         }
     };
     // T:v-seg
@@ -521,15 +525,17 @@ impl Placement<'_> {
             Kind::Pial => 16,
         });
         p.put_out(format!("n_averages {averages}\n").as_bytes());
-        let slopes = Grid {
-            size: volumes.first.size,
-            voxels: volumes
-                .first
-                .voxels
-                .iter()
-                .map(|&v| if v.number() == 255.0 { T::of(0.0) } else { v })
+        // (the slopes are taken of the volume with 0 for 255: the same one where there is none)
+        let first = &volumes.first;
+        let bright = |v: T| v.number() == 255.0;
+        let without = first.voxels.iter().any(|&v| bright(v)).then(|| Grid {
+            size: first.size,
+            voxels: (first.voxels.iter())
+                .map(|&v| if bright(v) { T::of(0.0) } else { v })
                 .collect(),
-        };
+        });
+        let slopes = without.as_ref().unwrap_or(first);
+        let steepest = profile::steepest(first).max(profile::steepest(slopes));
         let field = Field {
             volume: volumes.second.as_ref().unwrap_or(&volumes.first),
             way: &{ self.way },
@@ -558,10 +564,11 @@ impl Placement<'_> {
             let began = Instant::now();
             let image = Image {
                 volume: &volumes.first,
-                slopes: &slopes,
+                slopes,
                 way: &{ self.way },
                 segmentation: self.segmentation.as_ref(),
                 voxel: self.voxel,
+                steepest,
             };
             let rules = Rules {
                 kind: self.kind,

@@ -82,9 +82,68 @@ pub(crate) mod tissue {
 pub(crate) struct Segmentation {
     pub grid: Grid<f32>,
     pub way: Way,
+    /// For each block of voxels, whether the other hemisphere's tissue may be met from there.
+    near_other_side: Grid<u8>,
 }
 
+/// The side of a block, voxels.
+const BLOCK: usize = 8;
+
 impl Segmentation {
+    /// `reach`: how far from a vertex the other hemisphere is looked for, voxels.
+    pub fn new(grid: Grid<f32>, way: Way, side: i32, reach: f64) -> Segmentation {
+        let size = grid.size.map(|n| n.div_ceil(BLOCK));
+        let mut found = Grid {
+            size,
+            voxels: vec![0u8; size.iter().product()],
+        };
+        let (nx, ny) = (grid.size[0], grid.size[1]);
+        // (few labels, long runs of each: the last one's answer is kept)
+        let mut last = (f32::NAN, false);
+        for (i, row) in grid.voxels.chunks(nx.max(1)).enumerate() {
+            let (y, z) = (i % ny, i / ny);
+            for (x, row) in row.chunks(BLOCK).enumerate() {
+                let any = row.iter().any(|&l| {
+                    if l != last.0 {
+                        last = (l, tissue::is_other_side(l as i32, side));
+                    }
+                    last.1
+                });
+                if any {
+                    found.voxels[(z / BLOCK * size[1] + y / BLOCK) * size[0] + x] = 1;
+                }
+            }
+        }
+        // widened by as many blocks as the reach touches, one axis after the other
+        let by = (reach / BLOCK as f64).ceil() as usize;
+        let mut near = found;
+        let mut step = 1;
+        for n in size {
+            let from = near.voxels.clone();
+            for (i, to) in near.voxels.iter_mut().enumerate() {
+                let at = i / step % n;
+                let first = i - at * step;
+                let side = at.saturating_sub(by)..=(at + by).min(n - 1);
+                *to = u8::from(side.into_iter().any(|c| from[first + c * step] != 0));
+            }
+            step *= n;
+        }
+        Segmentation {
+            grid,
+            way,
+            near_other_side: near,
+        }
+    }
+
+    /// Whether the other hemisphere's tissue may be met from a vertex.
+    pub fn is_near_other_side(&self, p: &[f32; 3]) -> bool {
+        let q = self
+            .way
+            .single(*p)
+            .map(|c| f64::from(c) / BLOCK as f64 - 0.5);
+        self.near_other_side.nearest(q) != 0
+    }
+
     /// The label nearest to a point.
     fn at(&self, q: [f64; 3]) -> i32 {
         self.grid.nearest(self.way.of(q)) as i32

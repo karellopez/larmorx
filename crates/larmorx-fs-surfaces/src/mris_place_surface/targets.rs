@@ -9,6 +9,7 @@ use larmorx_fs_surf::threads::{each, pieces};
 
 use super::grid::{Grid, Voxel, Way, Weights};
 use super::options::Kind;
+use super::profile::{About, Lattice, Profile, Range, glance};
 use super::stats::Limits;
 use super::still::{Segmentation, tissue};
 use super::text;
@@ -69,6 +70,8 @@ pub(crate) struct Image<'a, T> {
     pub segmentation: Option<&'a Segmentation>,
     /// The voxels' size along the first axis, mm.
     pub voxel: f32,
+    /// The greatest difference between two voxels side by side.
+    pub steepest: f64,
 }
 
 /// The rules of one search.
@@ -128,6 +131,7 @@ pub(crate) fn find<T: Voxel>(
         wider.push((now, Weights::new(p, now)));
         now *= 2.0;
     }
+    let lattice = Lattice::new(image.way, &wider[0].1, image.steepest);
     let mut found = vec![Search::default(); s.vertices()];
     let size = 512;
     let jobs = pieces(targets, size)
@@ -137,47 +141,21 @@ pub(crate) fn find<T: Voxel>(
         s.threads,
         jobs.collect(),
         |((first, targets), (_, found))| {
-            wide::run(Piece {
-                s,
-                other,
-                image,
-                rules,
-                wider: &wider,
-                first,
-                targets,
-                found,
-            });
+            let (volume, slopes) = (image.volume, image.slopes);
+            let apart = (!std::ptr::eq(volume, slopes)).then_some(slopes);
+            let mut profile = lattice.as_ref().map(|l| Profile::new(l, volume, apart));
+            for (i, (t, f)) in targets.iter_mut().zip(found).enumerate() {
+                let v = first + i;
+                if !s.is_ripped(v) {
+                    *f = one(s, other, image, rules, &wider, &mut profile, v, t);
+                }
+            }
         },
     );
     tell(p, s, targets, &found, still, &sigma);
 }
 
-/// The searches of some vertices.
-struct Piece<'a, 'b, T> {
-    s: &'a Shape,
-    other: &'a [Four],
-    image: &'a Image<'b, T>,
-    rules: &'a Rules,
-    wider: &'a [(f64, Weights)],
-    first: usize,
-    targets: &'a mut [Target],
-    found: &'a mut [Search],
-}
-
-impl<T: Voxel> Kernel for Piece<'_, '_, T> {
-    type Out = ();
-    #[inline(always)]
-    fn run<const BYTES: usize>(self) {
-        for (i, (t, f)) in self.targets.iter_mut().zip(self.found).enumerate() {
-            let v = self.first + i;
-            if !self.s.is_ripped(v) {
-                *f = one(self.s, self.other, self.image, self.rules, self.wider, v, t);
-            }
-        }
-    }
-}
-
-/// A vertex's normal as a line through the volume. (Methods, not closures: only what is inlined is compiled for wide vectors.)
+/// A vertex's normal as a line through the volume.
 struct Line<'a, 'b, T> {
     image: &'a Image<'b, T>,
     at: [f32; 3],
@@ -222,14 +200,17 @@ impl<'a, 'b, T: Voxel> Line<'a, 'b, T> {
         self.image.way.of(q)
     }
 
-    #[inline(always)]
     fn slope(&self, q: [f64; 3], w: &Weights) -> f64 {
-        self.image.slopes.slope(q, self.along, w)
+        wide::run(Slope {
+            of: self.image.slopes,
+            at: q,
+            along: self.along,
+            w,
+        })
     }
 
     /// How far the image keeps falling, inwards and outwards, a quarter of a voxel short of where it stops; `gone`: how far the vertex
     /// has gone already.
-    #[inline(always)]
     fn bracket(&self, w: &Weights, rules: &Rules, gone: f64) -> (f32, f32) {
         let half = self.image.voxel / 2.0;
         let here = self.slope(self.place(0.0), w);
@@ -257,34 +238,196 @@ impl<'a, 'b, T: Voxel> Line<'a, 'b, T> {
         }
         (ends[0] + half / 2.0, ends[1] - half / 2.0)
     }
+}
 
-    /// The slope's steepness at the scale's own smoothing. The point 0.1 mm further is often, to the last bit, the next one looked at: the
-    /// last four are kept.
+/// One slope of FreeSurfer's.
+struct Slope<'a, T> {
+    of: &'a Grid<T>,
+    at: [f64; 3],
+    along: [f64; 3],
+    w: &'a Weights,
+}
+
+impl<T: Voxel> Kernel for Slope<'_, T> {
+    type Out = f64;
     #[inline(always)]
-    fn steepness(
-        &self,
-        q: [f64; 3],
-        w: &Weights,
-        known: &mut ([([f64; 3], f64); 4], usize),
-    ) -> f64 {
-        if let Some((_, s)) = known.0.iter().find(|(k, _)| *k == q) {
-            return *s;
-        }
-        let s = self.slope(q, w).abs();
-        known.0[known.1 % 4] = (q, s);
-        known.1 += 1;
-        s
+    fn run<const BYTES: usize>(self) -> f64 {
+        self.of.slope(self.at, self.along, self.w)
     }
 }
 
+/// Something the search asks for, a number of FreeSurfer's.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Ask {
+    /// A number that is known.
+    Known(f64),
+    /// The volume so many mm outwards, the point reckoned in single or in double precision.
+    Single(f32),
+    Double(f64),
+    /// The smoothed slope there, and how steep it is.
+    Slope(f32),
+    Steep(f32),
+    SteepDouble(f64),
+}
+
+/// Answers what the search asks: by the lattice where that decides, else by FreeSurfer's numbers.
+struct Answers<'a, 'b, 'c, T> {
+    line: &'a Line<'a, 'b, T>,
+    /// The scale's own smoothing.
+    own: &'a Weights,
+    profile: Option<&'a mut Profile<'c, T>>,
+    /// The numbers computed last.
+    last: [(Ask, f64); 8],
+    turn: usize,
+}
+
+impl<T: Voxel> Answers<'_, '_, '_, T> {
+    /// FreeSurfer's number.
+    #[cold]
+    #[inline(never)]
+    fn exact(&mut self, q: Ask) -> f64 {
+        if let Ask::Known(v) = q {
+            return v;
+        }
+        if let Some((_, v)) = self.last.iter().find(|(k, _)| *k == q) {
+            return *v;
+        }
+        let line = self.line;
+        let v = match q {
+            Ask::Known(v) => v,
+            Ask::Single(t) => line.image.volume.at(line.place(t)),
+            Ask::Double(t) => line.image.volume.at(line.between(t)),
+            Ask::Slope(_) | Ask::Steep(_) | Ask::SteepDouble(_) => {
+                let at = match q {
+                    Ask::SteepDouble(t) => line.between(t),
+                    Ask::Slope(t) | Ask::Steep(t) => line.place(t),
+                    _ => [0.0; 3],
+                };
+                let v = line.slope(at, self.own);
+                if matches!(q, Ask::Slope(_)) {
+                    v
+                } else {
+                    v.abs()
+                }
+            }
+        };
+        self.last[self.turn % 8] = (q, v);
+        self.turn += 1;
+        v
+    }
+
+    /// A number near it, and how near.
+    #[inline]
+    fn about(&mut self, q: Ask) -> About {
+        let near = match (&mut self.profile, q) {
+            (_, Ask::Known(v)) => return (v, 0.0),
+            (None, _) => None,
+            (Some(p), Ask::Single(t)) => p.value(t.into()),
+            (Some(p), Ask::Double(t)) => p.value(t),
+            (Some(p), Ask::Slope(t)) => p.slope(t.into()),
+            (Some(p), Ask::Steep(t)) => p.slope(t.into()).map(|(v, e)| (v.abs(), e)),
+            (Some(p), Ask::SteepDouble(t)) => p.slope(t).map(|(v, e)| (v.abs(), e)),
+        };
+        match near {
+            Some(near) => near,
+            None => (self.exact(q), 0.0),
+        }
+    }
+
+    /// Whether `q` is less than a number that is known.
+    #[inline]
+    fn under(&mut self, q: Ask, limit: f64) -> bool {
+        let (v, e) = self.about(q);
+        if v + e < limit {
+            true
+        } else if v - e > limit {
+            false
+        } else {
+            self.exact(q) < limit
+        }
+    }
+
+    /// Whether it is greater.
+    #[inline]
+    fn over(&mut self, q: Ask, limit: f64) -> bool {
+        let (v, e) = self.about(q);
+        if v - e > limit {
+            true
+        } else if v + e < limit {
+            false
+        } else {
+            self.exact(q) > limit
+        }
+    }
+
+    /// Whether `a` is less than `b`.
+    fn less(&mut self, a: Ask, b: Ask) -> bool {
+        let ((x, ex), (y, ey)) = (self.about(a), self.about(b));
+        if x + ex < y - ey {
+            true
+        } else if x - ex > y + ey {
+            false
+        } else {
+            self.exact(a) < self.exact(b)
+        }
+    }
+
+    /// [`Line::bracket`] at the scale's own smoothing.
+    fn bracket(&mut self, rules: &Rules, gone: f64) -> (f32, f32) {
+        let half = self.line.image.voxel / 2.0;
+        let falls = self.under(Ask::Slope(0.0), 0.0);
+        let mut ends = [0f32; 2];
+        for (outwards, end) in [false, true].into_iter().zip(&mut ends) {
+            let mut t = 0f32;
+            while f64::from(t.abs()) < rules.farthest {
+                let here = Ask::Single(t);
+                if f64::from(t.abs()) + gone > rules.farthest
+                    || (outwards && self.under(here, rules.limits.border_low))
+                    || (!outwards && self.over(here, rules.limits.border_high))
+                    || !(if t == 0.0 {
+                        falls
+                    } else {
+                        self.under(Ask::Slope(t), 0.0)
+                    })
+                {
+                    break;
+                }
+                t = if outwards { t + half } else { t - half };
+            }
+            *end = t;
+        }
+        (ends[0] + half / 2.0, ends[1] - half / 2.0)
+    }
+}
+
+/// The most places of one search: 20 mm by 0.1 mm.
+const MOST: usize = 256;
+
+/// The smallest intensity at some places and the first that has it.
+fn smallest<T: Voxel>(ask: &mut Answers<T>, places: &[f32]) -> (f64, f32) {
+    let about: Vec<About> = places.iter().map(|&t| ask.about(Ask::Single(t))).collect();
+    let most = about.iter().fold(f64::INFINITY, |a, (v, e)| a.min(v + e));
+    let mut best = (DARK * 10.0, 0f32);
+    for (&t, (v, e)) in places.iter().zip(&about) {
+        if v - e <= most {
+            let v = ask.exact(Ask::Single(t));
+            if v < best.0 {
+                best = (v, t);
+            }
+        }
+    }
+    best
+}
+
 /// One vertex's search.
-#[inline(always)]
+#[allow(clippy::too_many_arguments)]
 fn one<T: Voxel>(
     s: &Shape,
     other: &[Four],
     image: &Image<T>,
     rules: &Rules,
     wider: &[(f64, Weights)],
+    profile: &mut Option<Profile<T>>,
     v: usize,
     target: &mut Target,
 ) -> Search {
@@ -298,79 +441,172 @@ fn one<T: Voxel>(
         let d: [f64; 3] = std::array::from_fn(|k| f64::from(at[k] - o[k]) * f64::from(n[k]));
         ((d[0] + d[1]) + d[2]).abs()
     };
-    let mut way = (0.0, -1.0);
+    let own = &wider[0].1;
+    let holds = profile
+        .as_mut()
+        .is_some_and(|p| p.begin(&line.at, &line.normal, &line.along));
+    let mut ask = Answers {
+        line: &line,
+        own,
+        profile: if holds { profile.as_mut() } else { None },
+        last: [(Ask::Known(f64::NAN), 0.0); 8],
+        turn: 0,
+    };
+    let mut way = ask.bracket(rules, gone);
     let mut sigma = rules.sigma;
-    for (now, w) in wider {
-        way = line.bracket(w, rules, gone);
-        if way.0 <= 0.0 || way.1 >= 0.0 {
-            sigma = *now;
-            break;
+    let found = |way: (f32, f32)| way.0 <= 0.0 || way.1 >= 0.0;
+    if !found(way) {
+        for (now, w) in &wider[1..] {
+            way = line.bracket(w, rules, gone);
+            if found(way) {
+                sigma = *now;
+                break;
+            }
         }
     }
     search.widened = sigma > rules.sigma;
     target.sigma = sigma as f32;
 
-    let own = &wider[0].1;
-    let mut known = ([([f64::NAN; 3], 0f64); 4], 0);
-    let mut smallest = (DARK * 10.0, 0f32);
-    // the last taken: how steep, how bright, where
-    let mut best: Option<(f64, f64, f32)> = None;
-    let mut peak = false;
+    // the places looked at, and what a glance at them tells
+    let mut places = [0f32; MOST];
+    let mut count = 0;
     let mut t = way.0;
-    while t <= way.1 {
-        let here = t;
+    while t <= way.1 && count < MOST {
+        places[count] = t;
+        count += 1;
         t = (f64::from(t) + 0.1) as f32;
-        let before = line.between(f64::from(here) - 0.1);
-        let inner = image.volume.at(before);
-        if !(inner >= l.border_low && inner < l.inside_high) {
-            continue;
-        }
-        let q = line.place(here);
-        let value = image.volume.at(q);
-        if value < smallest.0 {
-            smallest = (value, here);
-        }
-        if let Some(seg) = image.segmentation
-            && seg.grid.holds(q)
-            && tissue::is_other_side(seg.grid.nearest(q) as i32, rules.side)
-        {
-            break;
-        }
-        // what is no place for a border needs no slope
-        if value < l.border_low || value > l.border_high {
-            continue;
-        }
-        let outside = image.volume.at(line.place(here + 1.0));
-        let for_peak = outside >= l.outside_low && outside <= l.border_high.min(l.outside_high);
-        let for_slope =
-            outside >= l.outside_low && outside <= l.border_high && outside < l.outside_high;
-        if !(for_peak || (for_slope && !peak)) {
-            continue;
-        }
-        let steep = line.steepness(q, own, &mut known);
-        if peak && best.is_some_and(|b| steep <= b.0) {
-            continue;
-        }
-        if for_peak {
-            let after = line.between(f64::from(here) + 0.1);
-            let outer = if rules.kind == Kind::Pial && image.volume.at(after) < l.border_low {
-                0.0
+    }
+    let places = &places[..count];
+    let mut told = [glance::OPEN; MOST];
+    let mut steep = [0f32; MOST];
+    let mut steep_off = f64::INFINITY;
+    if holds && count > 0 {
+        let range = Range {
+            inner: [l.border_low as f32, l.inside_high as f32],
+            value: [l.border_low as f32, l.border_high as f32],
+            outside: [l.outside_low as f32, l.border_high as f32],
+            dark: if rules.kind == Kind::Pial {
+                l.border_low as f32
             } else {
-                line.steepness(after, own, &mut known)
-            };
-            if steep > outer && steep > line.steepness(before, own, &mut known) {
-                peak = true;
-                best = Some((steep, value, here));
-                continue;
+                f32::NEG_INFINITY
+            },
+        };
+        if let Some(p) = &mut ask.profile {
+            match p.look(way.0.into(), count, &range, &mut told, &mut steep) {
+                Some(off) => steep_off = off,
+                None => told.fill(glance::OPEN),
             }
         }
-        if !peak && for_slope && steep > best.map_or(0.0, |b| b.0) {
-            best = Some((steep, value, here));
+    }
+    let first_told = told;
+    let wants = |k: usize, bits: u8| first_told[k] & bits == 0;
+    // whether the intensity 0.1 mm before a place is one of the inside
+    let mut inside = |ask: &mut Answers<T>, k: usize| {
+        if told[k] & glance::OPEN != 0 {
+            let inner = Ask::Double(f64::from(places[k]) - 0.1);
+            let is = !ask.under(inner, l.border_low) && ask.under(inner, l.inside_high);
+            told[k] ^= if is {
+                glance::OPEN
+            } else {
+                glance::OPEN | glance::PAST
+            };
+        }
+        told[k] & glance::PAST == 0
+    };
+    // the search ends where the other hemisphere begins; looked for only as far as something was found
+    let (mut end, mut seen) = (count, 0);
+    let other_side = image
+        .segmentation
+        .filter(|seg| seg.is_near_other_side(&line.at));
+    let mut reaches =
+        |ask: &mut Answers<T>, inside: &mut dyn FnMut(&mut Answers<T>, usize) -> bool, k: usize| {
+            if let Some(seg) = other_side {
+                while seen <= k.min(count - 1) && seen < end {
+                    if inside(ask, seen) {
+                        let q = line.place(places[seen]);
+                        if seg.grid.holds(q)
+                            && tissue::is_other_side(seg.grid.nearest(q) as i32, rules.side)
+                        {
+                            end = seen;
+                        }
+                    }
+                    seen += 1;
+                }
+            }
+            (k < end, end)
+        };
+    // whether a place's own intensity and the one 1 mm further are a border's: for a peak, for the largest slope
+    let peak_high = l.border_high.min(l.outside_high);
+    let border = |ask: &mut Answers<T>, k: usize| {
+        let (value, outside) = (Ask::Single(places[k]), Ask::Single(places[k] + 1.0));
+        if ask.under(value, l.border_low)
+            || ask.over(value, l.border_high)
+            || ask.under(outside, l.outside_low)
+        {
+            return (false, false);
+        }
+        let slope = !ask.over(outside, l.border_high) && ask.under(outside, l.outside_high);
+        (!ask.over(outside, peak_high), slope)
+    };
+    // FreeSurfer goes outwards and keeps the last thing taken: the first peak whatever it found before, then every steeper one. So it ends
+    // with the first of the steepest peaks, and without a peak with the first of the steepest places.
+    let mut best: Option<(Ask, f32)> = None;
+    for k in 0..count {
+        if !wants(k, glance::PAST | glance::NO_BORDER | glance::NO_PEAK) {
+            continue;
+        }
+        let here = places[k];
+        let own = Ask::Steep(here);
+        if best.is_some_and(|b| !ask.less(b.0, own))
+            || !inside(&mut ask, k)
+            || !border(&mut ask, k).0
+        {
+            continue;
+        }
+        let (before, after) = (f64::from(here) - 0.1, f64::from(here) + 0.1);
+        let outer = if rules.kind == Kind::Pial && ask.under(Ask::Double(after), l.border_low) {
+            Ask::Known(0.0)
+        } else {
+            Ask::SteepDouble(after)
+        };
+        if ask.less(outer, own) && ask.less(Ask::SteepDouble(before), own) {
+            if !reaches(&mut ask, &mut inside, k).0 {
+                break;
+            }
+            best = Some((own, here));
+        }
+    }
+    let peak = best.is_some();
+    if !peak {
+        // (a place whose slope is surely less than another's before it, or after it, is not the first of the steepest)
+        let mut least = 0f64;
+        for k in 0..count {
+            if !wants(k, glance::PAST | glance::NO_BORDER) {
+                continue;
+            }
+            let about = f64::from(steep[k]);
+            let open = steep_off.is_infinite();
+            if !open && about + steep_off < least {
+                continue;
+            }
+            if !inside(&mut ask, k) || !border(&mut ask, k).1 {
+                continue;
+            }
+            if !reaches(&mut ask, &mut inside, k).0 {
+                break;
+            }
+            let own = Ask::Steep(places[k]);
+            if ask.less(best.map_or(Ask::Known(0.0), |b| b.0), own) {
+                best = Some((own, places[k]));
+                if !open {
+                    least = least.max(about - steep_off);
+                }
+            }
         }
     }
     if rules.kind == Kind::Pial
         && !peak
-        && let Some((_, _, from)) = best
+        && let Some((_, from)) = best
         && from > 0.0
     {
         // cortex all the way behind it
@@ -378,8 +614,8 @@ fn one<T: Voxel>(
         let mut t = from;
         let mut all = true;
         while all && f64::from(t) < end {
-            let w = image.volume.at(line.place(t));
-            all = w >= l.outside_high && w <= l.border_high;
+            let w = Ask::Single(t);
+            all = !ask.under(w, l.outside_high) && !ask.over(w, l.border_high);
             t = (f64::from(t) + 0.1) as f32;
         }
         if all {
@@ -387,9 +623,25 @@ fn one<T: Voxel>(
             search.ignored = true;
         }
     }
+    // (what is written down is FreeSurfer's number)
+    let best = best.map(|(_, t)| (ask.exact(Ask::Single(t)), t));
+    let smallest = match best {
+        Some((value, _)) if value > 0.0 => (0.0, 0.0),
+        _ => {
+            // the smallest intensity met, the first place that has it (also where the search ended)
+            let end = if count > 0 {
+                reaches(&mut ask, &mut inside, count - 1).1
+            } else {
+                0
+            };
+            let met = (0..count.min(end + 1)).filter(|&k| inside(&mut ask, k));
+            let met: Vec<f32> = met.map(|k| places[k]).collect();
+            smallest(&mut ask, &met)
+        }
+    };
     let floor = |v: f64| v.max(l.border_low) as f32;
     match best {
-        Some((_, value, t)) if value > 0.0 => {
+        Some((value, t)) if value > 0.0 => {
             (target.value, target.distance) = (floor(value), t);
             search.found = if peak { Found::Peak } else { Found::Slope };
         }

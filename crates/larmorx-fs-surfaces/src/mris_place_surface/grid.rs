@@ -322,6 +322,29 @@ impl<T: Voxel> Grid<T> {
         sum
     }
 
+    /// The eight voxels of a cell by its first voxel, those behind it on the first axis next to each other, then on the second, then on the
+    /// third; `None` for a cell that does not lie in the volume.
+    #[inline(always)]
+    pub fn cell(&self, [x, y, z]: [i32; 3]) -> Option<[f32; 8]> {
+        let [nx, ny, nz] = self.size.map(|n| n as i32);
+        if x < 0 || y < 0 || z < 0 || x >= nx - 1 || y >= ny - 1 || z >= nz - 1 {
+            return None;
+        }
+        let (row, slice) = (self.size[0], self.size[0] * self.size[1]);
+        let at = (z as usize * self.size[1] + y as usize) * row + x as usize;
+        let two = |i: usize| match self.voxels.get(i..i + 2) {
+            Some(&[a, b]) => [a.number() as f32, b.number() as f32],
+            _ => [0.0; 2],
+        };
+        let [a, b, c, d] = [
+            two(at),
+            two(at + row),
+            two(at + slice),
+            two(at + slice + row),
+        ];
+        Some([a[0], a[1], b[0], b[1], c[0], c[1], d[0], d[1]])
+    }
+
     /// The volume's slope along `u` (a unit vector in voxels) at a point, smoothed by the weights `w`.
     #[inline(always)]
     pub fn slope(&self, q: [f64; 3], u: [f64; 3], w: &Weights) -> f64 {
@@ -370,6 +393,16 @@ pub(crate) struct Weights {
 }
 
 impl Weights {
+    /// The distances and their weights.
+    pub fn each(&self) -> &[(f64, f64)] {
+        &self.each
+    }
+
+    /// The weights' sum, and the distances' over it.
+    pub fn sums(&self) -> (f64, f64) {
+        (self.sum, self.distance)
+    }
+
     pub fn new(p: &mut Process, sigma: f64) -> Weights {
         let step = (sigma / 5.0).max(0.25);
         let last = (2.0 * sigma).max(step);
@@ -422,6 +455,11 @@ impl Way {
         Ok(Way(std::array::from_fn(|r| {
             std::array::from_fn(|c| whole.at(r as i32 + 1, c as i32 + 1))
         })))
+    }
+
+    /// The matrix's three rows.
+    pub fn rows(&self) -> [[f32; 4]; 3] {
+        self.0
     }
 
     /// The voxel (between voxels) of a point.

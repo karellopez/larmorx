@@ -31,9 +31,8 @@ pub const STRUCTURES: [u16; 5] = [2, 41, 7, 46, 16];
 const ENOUGH: usize = 8;
 /// A deviation this many times the class's own is the widest that is tried.
 const WIDEST: f32 = 3.0;
-/// The log probability of a sample outside the head, and of one far from its region's peak.
+/// The log probability of a sample outside the head.
 const OUTSIDE: f64 = -1_000_000.0;
-const FAR: f64 = -10_000_000.0;
 
 /// Control points: each one's label (0: not used), its voxel, its prior point and its means, `inputs`
 /// a point.
@@ -590,7 +589,7 @@ impl Finder<'_> {
                     (d * d / s.variance[i], s.variance[i])
                 }
             };
-            let mut one = match at {
+            let one = match at {
                 Some(v) => {
                     let (far, det) = from(v);
                     let density = -self.libm.log(f64::from(det).sqrt()) - 0.5 * f64::from(far)
@@ -599,13 +598,12 @@ impl Finder<'_> {
                 }
                 None => OUTSIDE,
             };
-            let mut l = i32::from(of.label);
-            if let Some(v) = self.space.strictly(point)
-                && f64::from(from(v).0).sqrt() >= 3.0
-            {
-                (l, one) = (0, FAR);
-            }
-            label.push(l);
+            // (an outlier keeps its rank)
+            let far = self
+                .space
+                .strictly(point)
+                .is_some_and(|v| f64::from(from(v).0).sqrt() >= 3.0);
+            label.push(if far { 0 } else { i32::from(of.label) });
             score.push(one);
             voxel.push(at.unwrap_or(v));
         }
@@ -626,12 +624,9 @@ impl Finder<'_> {
             found.mean.extend_from_slice(means);
         };
         let mut used = 0;
-        for (rank, &i) in order.iter().enumerate() {
-            if label[i] != 0 {
-                give(i);
-                used += 1;
-            }
-            let _ = rank;
+        for &i in order.iter().filter(|&&i| label[i] != 0) {
+            give(i);
+            used += 1;
         }
         if let Some(shown) = shown {
             for (rank, &i) in order.iter().enumerate().filter(|&(_, &i)| label[i] == 0) {

@@ -27,6 +27,7 @@ MASK = "-mask mask.mgz"
 CASES = {
     **{f"noise-{k}": f"-fsamples fs.mgz -n 2 -c c.mgz {MASK} noise{k}.mgz {REST}" for k in range(6)},
     **{f"noise-real-{k}": f"-fsamples fs.mgz -n 3 -prior 0.3 -c c.mgz {MASK} real{k}.mgz {REST}" for k in range(4)},
+    **{f"far-{k}": f"-fsamples fs.mgz -n {n} -c c.mgz {MASK} far{k}.mgz {REST}" for k, n in enumerate((1, 1, 1, 2, 2))},
     "short": f"-c c.mgz {MASK} short.mgz {REST}",
     "negative": f"-c c.mgz -W negative.mgz {REST}",
     "ushort": f"-c c.mgz {MASK} ushort.mgz {REST}",
@@ -72,7 +73,7 @@ CASES = {
 
 def inputs(d: Path) -> None:
     """The probe's files and those of this script."""
-    done = d / ".complete-v3"
+    done = d / ".complete-v4"
     if done.exists():
         return
     shutil.rmtree(d, ignore_errors=True)
@@ -93,6 +94,12 @@ def inputs(d: Path) -> None:
             s / f"real{k}.mgz",
             np.maximum(base + rng.normal(0, 3 + 2 * k, base.shape), 0).astype(np.float32),
         )
+    # parts of the white matter as far from the rest as a control point may be, or a little nearer or further
+    x, y, z = np.meshgrid(*(np.arange(32),) * 3, indexing="ij")
+    for k, (size, below) in enumerate(((5, 15.4), (6, 15.0), (5, 15.6), (6, 15.45), (7, 15.3))):
+        apart = (x // size + y // size + z // size) % 3 == 0
+        far = np.where(np.isin(lab, (2, 41, 7, 46, 16)), 110.0 - below * apart, base)
+        save(s / f"far{k}.mgz", far.astype(np.float32))
     v = base + rng.integers(0, 5, base.shape)
     save(s / "short.mgz", v.astype(np.int16))
     save(s / "negative.mgz", (v - 7).astype(np.int16))

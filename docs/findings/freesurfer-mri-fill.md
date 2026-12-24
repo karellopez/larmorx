@@ -154,3 +154,16 @@ flips never reach an output. Checked again under the NaN trap with the program's
 - A file named `T1` without an extension is asked by `mri_identify` whether it is DICOM, and `IsDICOM` flushes standard output: a crash
   later loses less. The step flushes at that read (`atlas.rs` `read_t1`): fs.io's own `is_dicom` does not.
 - Memory of FreeSurfer: two `float` volumes of probabilities beside four of bytes; the port holds the same.
+
+## 10. The fill without a segmentation: where the time went (relay 9 of track G, 2026-12-24)
+FreeSurfer's hemispheres' overlap (`MRIcombineHemispheres`) walks the whole volume at every pass, some hundreds of them on a head
+whose two fills meet (ds000005: 501,710 ambiguous voxels), and looks only at the voxels that are still ambiguous. The replica did
+the same and was slower voxel by voxel: 75 s on ds000005 against FreeSurfer's 32. It walks a list of the ambiguous voxels now, in
+the volume's order, and applies a pass's labels after it (FreeSurfer writes them into a copy): the same labels and messages. The
+search for diagonal blocks (`fillDiagonals`) passes over the blocks that hold 0, 1, 7 or 8 voxels straight through the bytes, and the
+five edit labels are taken out the same way.
+
+`validation/probes/fs-fill/time_noseg.py`, medians of 3 rounds in the same loop (seconds, first estimates, load 40 to 60; FreeSurfer /
+larmorx): ds000005 31.8 / 74.0 before, 29.2 / 24.9 after (one round) at 1 thread, 29.4 / 26.7 at 4; ds005003 13.3 / 13.9 before (the
+overlap has few voxels there), 12.8 / 12.7 after. What is left are the four resamplings into and out of Talairach space, one thread
+in both programs, 1.5 to 2 s each. Voxels: none differs with `reproduce`; by default FS-1297's 102 and 188.

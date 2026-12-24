@@ -14,6 +14,7 @@ use larmorx_fs_core::{Process, Stop};
 
 use super::options::{Options, Resample};
 use super::{PROGRAM, failed, grid, no_volume, retype, say, say_all};
+use crate::formats::AnyFormat;
 use crate::regrid;
 use crate::text::floats;
 use crate::transform::{self, Kind};
@@ -77,7 +78,7 @@ pub(super) fn read(p: &mut Process, o: &Options, m: &Mri) -> Result<Option<Lta>,
             );
             return Err(Stop::Exit(1));
         };
-        let like = p.mri_read_header(like, ftype::UNKNOWN)?;
+        let like = p.read_header(like, ftype::UNKNOWN)?;
         p.lta_modify_src_dst_geom(&mut lta, Some(m), like.as_ref(), 10e-4)?;
         p.lta_change_type(&mut lta, lta_type::LINEAR_VOX_TO_VOX)?;
     }
@@ -130,7 +131,7 @@ fn invert(p: &mut Process, name: &[u8], lta: &mut Lta) -> Result<(), Stop> {
         if volume.len() >= 512 {
             p.note(&FS_1046, "the whole name");
         }
-        match p.mri_read_header(&volume, ftype::UNKNOWN)? {
+        match p.read_header(&volume, ftype::UNKNOWN)? {
             Some(v) => {
                 p.lta_modify_src_dst_geom(lta, Some(&v), None, 10e-4)?;
                 p.put_err(b"INFO: Succeeded in retrieving the source volume info.\n");
@@ -247,7 +248,7 @@ fn place(p: &mut Process, m: &Mri) -> Result<Matrix, Stop> {
 
 /// A volume on the grid of `--like`, of the input's type and frames (FS-1743).
 fn like(p: &mut Process, name: &[u8], m: &Mri) -> Result<Mri, Stop> {
-    let Some(like) = p.mri_read_header(name, ftype::UNKNOWN)? else {
+    let Some(like) = p.read_header(name, ftype::UNKNOWN)? else {
         p.note(&FS_1047, "an error");
         let head = format!("{PROGRAM}: the --like volume ");
         let end = b" could not be read (FreeSurfer crashes here)";

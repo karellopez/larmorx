@@ -629,6 +629,17 @@ changed it (`reproduce`); nothing is said when the two would agree.
 | FS-1743 | FreeSurfer `mri_convert` | `lx.freesurfer.mri_convert` | `--like` of a volume of several frames crashes it | every frame |
 | FS-1744 | FreeSurfer `mri_convert` | `lx.freesurfer.mri_convert` | `--downsample` by a factor that does not divide the size reads past the volume's end | not read, in both modes |
 | FS-1745 | FreeSurfer `mri_convert` | `lx.freesurfer.mri_convert` | `--like` without a transform does not see what the command line says of the input's place (`-iis`, `-iid`, `-ic`, `--left-right-reverse`, ...) | it is used |
+| FS-1297 | FreeSurfer `mri_fill` | `lx.freesurfer.mri_fill` | without a segmentation, a side that touches itself by an edge or a corner is mended along the columns and the rows, never along the slices ([freesurfer-mri-fill.md](freesurfer-mri-fill.md)) | along the slices too, after the other two |
+| FS-1746 | FreeSurfer `mri_normalize` | `larmorx freesurfer mri_normalize` | `-surface` with `-r` writes its own control points and field over the two files that `-r` names to be read ([freesurfer-mri-normalize.md](freesurfer-mri-normalize.md)) | they stay as they are |
+| FS-1747 | FreeSurfer `mri_vol2vol` | `larmorx freesurfer mri_vol2vol` | `--crop` or `--soap` with `--disp` and no `--o` crashes it after its work | an error, exit status 1 |
+| FS-1177 | FreeSurfer `mri_vol2vol` | `larmorx freesurfer mri_vol2vol` | `--crop`, which makes its own target, is refused without one | the crop is made |
+| FS-1179 | FreeSurfer `mri_vol2vol` | `larmorx freesurfer mri_vol2vol` | `--downsample` with a second or third factor of 0 crashes it; with a first factor of 0 it is not seen | an error, exit status 1 |
+| FS-1180 | FreeSurfer `mri_vol2vol` | `larmorx freesurfer mri_vol2vol` | `--inv` with a transform and no `--mov` crashes it where it needs that volume's header | an error, exit status 1 |
+| FS-1181 | FreeSurfer `mri_vol2vol` | `larmorx freesurfer mri_vol2vol` | `--crop` cuts one voxel more than the box along each axis, and crashes at the volume's end | the box itself |
+| FS-1183 | FreeSurfer `mri_vol2vol` | `larmorx freesurfer mri_vol2vol` | `--reg` with a `register.dat` and a target always stops | its matrix is the registration |
+| FS-1188 | FreeSurfer `mri_vol2vol` | `larmorx freesurfer mri_vol2vol` | `--gcam` with two transforms and no morph refuses the second one where it fits | it is used |
+| FS-1189 | FreeSurfer `mri_vol2vol` | `larmorx freesurfer mri_vol2vol` | `--gcam` with a voxel shift map along a negative direction crashes it | minus the map along that axis |
+| FS-1190, FS-1193 | FreeSurfer `mri_vol2vol` | `larmorx freesurfer mri_vol2vol` | `--gcam0` without a destination, `--cost` without a segmentation: crashes | an error, exit status 1 |
 | FS-575 | FreeSurfer `mri_segment` | `larmorx freesurfer mri_segment` | `-seg` with a dilation below 1 crashes it ([freesurfer-mri-segment.md](freesurfer-mri-segment.md)) | an error, exit status 252 |
 | FS-1216 | FreeSurfer `mri_segment` | `larmorx freesurfer mri_segment` | `-polvlen` above 24.75 writes over memory it does not own | an error, exit status 252 |
 | FS-1217 | FreeSurfer `mri_segment` | `larmorx freesurfer mri_segment` | `-polvwsize` with an even or negative number: memory contents | an error, exit status 252 |

@@ -366,6 +366,7 @@ dependencies = [
  "larmorx-fs-core",
  "larmorx-fs-surf",
  "larmorx-image",
+ "larmorx-io",
  "rayon",
  "tempfile",
 ]

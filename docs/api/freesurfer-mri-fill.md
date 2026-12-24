@@ -22,7 +22,7 @@ With `upstream_defects="reproduce"` it gives FreeSurfer's exit status, output, m
 corrected.
 
 **Not there yet** (a line says so, exit status 1): `-topofix`, and `-atlas`'s filling of the ventricles. **Without a
-segmentation** (no call of recon-all or fMRIPrep) one seeded volume in about two thousand is cut through the pons elsewhere
+segmentation** (no call of recon-all or fMRIPrep) a head takes 1.3 seconds of the processor's time instead of FreeSurfer's 27, and one seeded volume in about two thousand is cut through the pons elsewhere
 than FreeSurfer cuts it; with one, a voxel of the corpus callosum that lies as far from both sides, but for the last bit, went
 to the other side once in two thousand volumes.
 
@@ -96,5 +96,7 @@ left = filled.data == 255
 - **FS-1302**: a fill from a seed outside the volume: another voxel's, or a crash. An error, exit status 1.
 - **FS-53**: a volume of several frames crashes it. The first frame.
 - **FS-60**: a segmentation that names a transform crashes it when the white matter names none. The fill goes on.
-- Kept: the pons searched again in the input's own space (FS-1294); surfaces that touch along the slices' direction are not
-  looked for (FS-1297).
+- **FS-1297**: without a segmentation, a side that touches itself by an edge or a corner is mended along the columns and the
+  rows alone: such places along the slices stay in the fill, and the surface made from it touches itself there. They are
+  looked for along the slices too (after the columns and the rows).
+- Kept: the pons searched again in the input's own space (FS-1294).

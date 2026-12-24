@@ -15,6 +15,7 @@ mod options;
 mod passes;
 mod points;
 mod search;
+mod within;
 
 use std::time::Instant;
 
@@ -73,6 +74,9 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     }
     if job.o.renorm.is_some() {
         return job.renormalize(p, src, output);
+    }
+    if !job.o.surfaces.is_empty() {
+        return job.within_surfaces(p, src, output);
     }
     job.normalize(p, src, output, outside)
 }
@@ -400,6 +404,7 @@ impl Job {
         // segmentation's, or the resampling's own)
         if passes::serve(self, p, src)
             && self.o.control_out.is_none()
+            && self.o.interior.is_none()
             && (as_it_is || passes::same_grid(&labels.geom, &src.geom))
             && let Some(white) = passes::labelled(&labels, WHITE)
         {
@@ -427,6 +432,7 @@ impl Job {
     ) -> Result<(), Stop> {
         p.put_out(b"removing outliers in the aseg WM...\n");
         let below = crate::input::to_int(p, self.o.below.into());
+        let mut whole = None;
         let mut control = match labels {
             Labels::White(white) => {
                 if let Some(passes) = passes
@@ -444,6 +450,7 @@ impl Job {
                 for label in WHITE {
                     p.mri_copy_label(&mut labels, Dst::Given(&mut control), label)?;
                 }
+                whole = Some(labels);
                 control
             }
         };
@@ -453,6 +460,10 @@ impl Job {
             control = bytes;
         }
         p.mri_norm_add_file_points(&mut control, 1, Some(result))?;
+        if self.o.interior.is_some() {
+            self.add_interiors(p, result, &mut control, whole.as_ref())?;
+        }
+        drop(whole);
         p.put_out(b"Building bias image\n");
         let bias = p.mri_build_bias_image(result, &mut control, 0.0, self.threads)?;
         let mut bias = given(p, "the bias field", bias)?;
@@ -509,6 +520,25 @@ impl Job {
             let to = result.as_mut().map_or(Dst::New, Dst::Given);
             let made = p.mri_normalize_high_signal(&mut src, to, sigma, TARGET, threads)?;
             result = own(made).or(result);
+        } else if self.o.interior.is_some() {
+            p.put_out(b"computing initial normalization using surface interiors\n");
+            if !self.o.no_1d {
+                // (FreeSurfer has no volume then)
+                given(p, "the 1-D normalisation", None::<Mri>)?;
+            }
+            let mut control = crate::voxels::like(p, &src, types::UCHAR, 1)?;
+            // (the field is that of the result so far, and divides the input)
+            let mut so_far = result;
+            let from = so_far.as_mut().unwrap_or(&mut src);
+            self.add_interiors(p, from, &mut control, None)?;
+            let bias = p.mri_build_bias_image(from, &mut control, 0.0, self.threads)?;
+            drop(so_far);
+            let mut bias = given(p, "the bias field", bias)?;
+            if self.o.sigma > 0.0 {
+                self.smooth(p, &mut bias)?;
+            }
+            p.mri_apply_bias_correction(&mut src, &mut bias, Dst::Src, TARGET)?;
+            return Ok(src);
         } else if !self.o.longitudinal {
             return Ok(src);
         }

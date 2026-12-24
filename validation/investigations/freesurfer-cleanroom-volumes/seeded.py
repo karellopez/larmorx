@@ -3,7 +3,11 @@
 Python package (no wheel is needed), each run of larmorx with a time limit, the lines that differ kept
 with their volumes.
 
-    python seeded.py <suite module> <larmorx> <count> <seed> <folder for the kept ones> [paths]
+    python seeded.py <suite module> <larmorx> <count> <seed> <folder for the kept ones> [how]
+
+``how``: the name of another of the suite's functions that draw a line (``draw_inside`` of
+``freesurfer_normalize``: a head inside surfaces), or ``paths``, or ``whole``.
+``whole``: for ``freesurfer_fill``, its volumes without their segmentation.
 
 ``paths``: for ``freesurfer_edit_wm``, volumes of labels made for the search for paths to the cortex
 alone (``specs/mri_edit_wm_with_aseg.md`` §3.1): both hemispheres' structures side by side, as bytes,
@@ -60,9 +64,19 @@ def draw_paths(rng: np.random.Generator, where: Path) -> str:
     return "rwm.mgz rt1.mgz r.mgz rout.mgz"
 
 
+def draw_whole(rng: np.random.Generator, where: Path) -> str:
+    """A line of ``freesurfer_fill`` without the segmentation."""
+    return SUITE.draw(rng, where).replace("-segmentation rseg.mgz ", "")
+
+
 def part(seed: int) -> tuple[list[str], Counter]:
     lines.larmorx = larmorx
-    draw = draw_paths if sys.argv[6:] == ["paths"] else SUITE.draw
+    how = "".join(sys.argv[6:7]) or "draw"
+    draw = {"paths": draw_paths, "whole": draw_whole}.get(how) or getattr(SUITE, how)
+    more = dict(SUITE.LINES_OF.more)
+    if how == "draw_inside":
+        # (FreeSurfer's threads each say that they found a NaN)
+        more["mask"] = SUITE.mask_threads
     rng, how, wrong = np.random.default_rng(seed), Counter(), []
     with lines.folder(lambda where: None) as at:
         for _ in range(int(COUNT) // WORKERS):
@@ -70,7 +84,7 @@ def part(seed: int) -> tuple[list[str], Counter]:
                 old.unlink()
             line = draw(rng, at.where)
             at.freeze()
-            found = lines.compare_lines(SUITE.PROGRAM, [line], at, how, **SUITE.LINES_OF.more)
+            found = lines.compare_lines(SUITE.PROGRAM, [line], at, how, **more)
             if found and len(wrong) < 10:
                 kept = Path(KEPT) / f"{seed}-{len(wrong)}"
                 shutil.copytree(at.where, kept, dirs_exist_ok=True)

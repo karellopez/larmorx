@@ -253,6 +253,20 @@ impl Passes {
         Ok(true)
     }
 
+    /// `-surface`'s control points: the volume divided by their field.
+    pub(super) fn by_points_inside(
+        &mut self,
+        p: &mut Process,
+        m: &mut Mri,
+        control: &Bits,
+        smoothing: &[u8],
+    ) {
+        told_of_the_field(p, 0.0);
+        p.put_out(smoothing);
+        p.put_out(b"MRIapplyBiasCorrectionSameGeometry()\n");
+        self.apply(m, control, Corrected(TARGET));
+    }
+
     /// Step 8: the segmentation's white matter as control points, without its outliers.
     pub(super) fn by_white_matter(
         &mut self,

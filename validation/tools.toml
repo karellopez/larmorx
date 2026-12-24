@@ -1120,7 +1120,7 @@ id = "freesurfer-normalize"
 title = "FreeSurfer's mri_normalize (a head whose white matter lies around 110 everywhere)"
 eco = "freesurfer"
 use = ["larmorx freesurfer mri_normalize", "lx.freesurfer.mri_normalize"]
-how = "clean room, `experimental` (2026-12-23: every option, message, exit status and failure case of `specs/mri_normalize.md` but `-surface` and `-interior`; the replica in `larmorx-freesurfer`, not released yet; FS-590 to FS-600 and FS-1014 to FS-1017 corrected by default)"
+how = "clean room, `experimental` (2026-12-23: every option, message, exit status and failure case of `specs/mri_normalize.md`, a T2-weighted image with the white surfaces among them; the replica in `larmorx-freesurfer`, not released yet; FS-590 to FS-600 and FS-1014 to FS-1017 corrected by default)"
 validation = "[{freesurfer-normalize.pass} of {freesurfer-normalize.compared}](record:freesurfer-normalize) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; recon-all's `T1.mgz` and `brain.mgz` of 12 recordings: every byte"
 
 [[record]]
@@ -1178,7 +1178,7 @@ id = "freesurfer-convert"
 title = "FreeSurfer's mri_convert (a volume in another format, on another grid, of another type)"
 eco = "freesurfer"
 use = ["larmorx freesurfer mri_convert"]
-how = "clean room, `experimental` (2026-12-24: every option, message, exit status and failure case of `specs/mri_convert.md` for the formats MGH, MGZ, NIfTI, ANALYZE, COR, bshort, bfloat, outlines and tables of numbers; not yet: DICOM, Siemens', GE's, MINC, GIFTI, AFNI, NRRD and GDF volumes, `--roi`, `--first-dicom`, a morph made coarser; the replica in `larmorx-freesurfer`, not released yet; FS-1031 to FS-1053, FS-1141 to FS-1145 and FS-1743 to FS-1745 corrected by default)"
+how = "clean room, `experimental` (2026-12-24: every option, message, exit status and failure case of `specs/mri_convert.md` for the formats MGH, MGZ, NIfTI, ANALYZE, COR, bshort, bfloat, GIFTI, MINC 1, AFNI, NRRD, GDF, GE's ROI series, outlines and tables of numbers; not yet: DICOM, Siemens' and GE's volumes, `--first-dicom`; the replica in `larmorx-freesurfer`, not released yet; FS-1031 to FS-1053, FS-1141 to FS-1145 and FS-1743 to FS-1745 corrected by default)"
 validation = "[{freesurfer-convert.pass} of {freesurfer-convert.compared}](record:freesurfer-convert) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; recon-all's `orig/001.mgz` and `orig.mgz` of 13 recordings, its calls for a T2 image, and fMRIPrep's conversions of their volumes: every byte"
 
 [[record]]
@@ -1186,3 +1186,24 @@ id = "freesurfer-convert"
 larmorx = "`larmorx freesurfer mri_convert` (clean room, `crates/larmorx-fs-volumes`)"
 reference = "FreeSurfer 8.2.0's `mri_convert`, run beside larmorx in a folder made for the case"
 status = "`experimental` ({freesurfer-convert.pass} of {freesurfer-convert.compared} cases identical)"
+
+
+[[tool]]
+id = "freesurfer-vol2vol"
+title = "FreeSurfer's mri_vol2vol (a volume on another's grid by a registration or a morph)"
+eco = "freesurfer"
+use = ["larmorx freesurfer mri_vol2vol"]
+how = "clean room, `experimental` (2026-12-24: every option, message, exit status and failure case of `specs/mri_vol2vol.md` but `--soap` with a count below 0; the replica in `larmorx-freesurfer`, not released yet; FS-1177 to FS-1193 and FS-1747 corrected by default)"
+validation = "[{freesurfer-vol2vol.pass} of {freesurfer-vol2vol.compared}](record:freesurfer-vol2vol) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; fMRIPrep's call and recon-all's on the recorded heads"
+
+[[record]]
+id = "freesurfer-vol2vol"
+larmorx = "`larmorx freesurfer mri_vol2vol` (clean room, `crates/larmorx-fs-volumes`)"
+reference = "FreeSurfer 8.2.0's `mri_vol2vol`, run beside larmorx in a folder made for the case"
+status = "`experimental` ({freesurfer-vol2vol.pass} of {freesurfer-vol2vol.compared} cases identical)"
+
+[[record]]
+id = "freesurfer-rare-formats"
+larmorx = "the volume programs (clean rooms, `crates/larmorx-fs-volumes`) on GIFTI, MINC 1, AFNI, NRRD, GDF and GE ROI files"
+reference = "FreeSurfer 8.2.0's programs, run beside larmorx in a folder made for the case"
+status = "`experimental` ({freesurfer-rare-formats.pass} of {freesurfer-rare-formats.compared} cases identical)"

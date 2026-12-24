@@ -25,6 +25,7 @@ use larmorx_fs_core::romp::thread_count;
 use larmorx_fs_core::sse::{add64, div64, mul64, narrow, sub64, widen};
 use larmorx_fs_core::{Process, Stop};
 
+use crate::formats::AnyFormat;
 use crate::input::Reader;
 use crate::series::{Reduction, change_frames, reduce};
 use crate::text::doubles;
@@ -108,7 +109,7 @@ struct Checked {
 }
 
 fn header(p: &mut Process, name: &[u8]) -> Result<Mri, Stop> {
-    match p.mri_read_header(name, ftype::UNKNOWN)? {
+    match p.read_header(name, ftype::UNKNOWN)? {
         Some(m) => Ok(m),
         None => Err(Stop::Exit(error(p, &[b"reading ", name].concat()))),
     }

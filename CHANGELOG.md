@@ -191,6 +191,12 @@ The changes on `main` since 0.1.0rc1, for the next release.
   four; a volume smoothed in 0.5 instead of 11.
 - **`mri_fill` without a segmentation** gives FreeSurfer's fill (one seeded volume in about two thousand differs), and goes on
   where FreeSurfer's program crashes on a `wm.mgz` that other software wrote. **`mri_binarize`** has all of FreeSurfer's options.
+- **FreeSurfer's `mri_vol2vol`** (`larmorx freesurfer mri_vol2vol`): a clean room of the program with which fMRIPrep puts
+  FreeSurfer's segmentation on the T1-weighted image, with FreeSurfer's results, every byte: registrations of every kind,
+  nearest, trilinear, cubic and sinc sampling, fills, voxel shift maps, morphs and their inverses.
+- **`mri_normalize -surface`**: the step that recon-all's `-T2pial` and `-FLAIRpial` need for the second image. **`mri_fill`
+  without a segmentation** takes about a twentieth of FreeSurfer's time. The volume programs read and write **GIFTI, MINC 1 and
+  GDF** volumes and read AFNI's, NRRD's and GE's ROI series.
 
 ### Changed
 

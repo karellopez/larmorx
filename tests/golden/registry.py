@@ -12816,6 +12816,17 @@ def _brain(folder: Path) -> None:
     _fs_volume(folder / "tall.mgh", tall.astype(np.uint8), 0)
     text = "1 2 1\n-2 0 3\n0 -3 -2\n3 1 0\ninfo\nnumpoints 4\nuseRealRAS 0\n"
     (folder / "points.dat").write_text(text)
+    # two surfaces of the white matter that meet, and a transform that moves one
+    for side, name in ((-3, "lh.in"), (4, "rh.in")):
+        at, faces = _fs_octahedron(8, 8 + side)
+        head_ = b"\xff\xff\xfemade\n\n" + struct.pack(">2i", len(at), len(faces))
+        rows = (at + np.array([side, 0.5, 0], np.float32)).astype(">f4").tobytes()
+        (folder / name).write_bytes(head_ + rows + faces.astype(">i4").tobytes())
+    grid = "valid = 1\nfilename = x.mgz\nvolume = 30 32 28\nvoxelsize = 1 1 1\nxras   = -1 0 0\nyras   = 0 0 -1\nzras   = 0 1 0\ncras   = 0 0 0\n"
+    rows = "1 0.03125 0 1.5\n-0.03125 1 0.0625 -2\n0 -0.0625 1 1\n0 0 0 1\n"
+    text = "type      = 1\nnxforms   = 1\nmean      = 0 0 0\nsigma     = 1\n1 4 4\n" + rows
+    text += "".join(f"{end} volume info\n{grid}" for end in ("src", "dst"))
+    (folder / "moved.lta").write_text(text, newline="\n")
 
 
 @case("cli.freesurfer.mri_normalize", covers=("cli:freesurfer mri_normalize",))
@@ -12827,7 +12838,8 @@ def _(ctx: Context) -> dict[str, Any]:
         "-g 1 -seed 1234 -mprage tall.mgh out.mgh", "-seed 1234 -mprage -aseg aseg.mgh -mask inside.mgh bytes.mgh out.mgh", "-no1d brain.mgh out.mgh", "-no1d -gentle -n 1 bytes.mgh out.mgh", "-no1d -f points.dat -w out.c.mgh out.b.mgh -n 1 brain.mgh out.mgh", "-fonly points.dat brain.mgh out.mgh",
         "-no1d -p 1 -n 1 brain.mgh out.mgh", "-no1d -sigma 2.5 -a 20 -b 14 brain.mgh out.mgh", "-aseg aseg.mgh -c out.c.mgh -n 0 brain.mgh out.mgh", "-renorm bytes.mgh brain.mgh out.mgh", "-r inside.mgh bytes.mgh brain.mgh out.mgh", "-l inside.mgh bytes.mgh -n 0 brain.mgh out.mgh",
         "", "-foo", "-sigma", "!-sigma", "none.mgh out.mgh", "-aseg none.mgh brain.mgh out.mgh", "-surface s identity.nofile brain.mgh out.mgh",
-    ])  # fmt: skip
+        "-seed 1234 -sigma 0.5 -nonmax_suppress 0 -min_dist 1 -aseg aseg.mgh -surface lh.in identity.nofile -surface rh.in identity.nofile brain.mgh out.mgh", "-sigma 1 -min_dist 0.5 -T2 -surface lh.in moved.lta brain.mgh out.mgh", "-no1d -n 0 -interior lh.in rh.in bytes.mgh out.mgh",
+    ], hide="#VMPC# mri_normalize VmPeak ")  # fmt: skip
 
 
 @case("py.freesurfer.mri_normalize", covers=("lx.freesurfer.mri_normalize",))
@@ -12895,6 +12907,10 @@ def _halves(folder: Path) -> None:
     _fs_grid(folder / "wm.mgh", white.astype(np.uint8), 0, 2)
     _fs_grid(folder / "edited.mgh", np.where(draw == 20, 9, white).astype(np.uint8), 0, 2)
     _fs_grid(folder / "aseg.mgh", labels.astype(np.int32), 1, 2)
+    # (two halves, and a loop above one that meets it again by a corner alone: FS-1297)
+    touch = inside((4, 15), (6, 16), (6, 26)) | inside((17, 28), (6, 16), (6, 26)) | inside((13, 19), (9, 12), (8, 24)) | inside((12, 20), (14, 28), (12, 20))  # fmt: skip
+    touch |= inside((28, 29), (16, 17), (26, 28)) | inside((28, 29), (14, 16), (27, 28)) | inside((27, 28), (14, 15), (26, 28))  # fmt: skip
+    _fs_grid(folder / "touch.mgh", (110 * touch).astype(np.uint8), 0, 2)
     grid = "valid = 1\nfilename = x.mgz\nvolume = 32 32 32\nvoxelsize = 2 2 2\nxras   = -1 0 0\nyras   = 0 0 -1\nzras   = 0 1 0\ncras   = 0 0 0\n"
     rows = "1 0.03125 0 1.5\n-0.03125 1 0.0625 -2\n0 -0.0625 1 1\n0 0 0 1\n"
     head = "type      = 1\nnxforms   = 1\nmean      = 0 0 0\nsigma     = 1\n1 4 4\n"
@@ -12968,7 +12984,7 @@ def _(ctx: Context) -> dict[str, Any]:
     seg = "-segmentation aseg.mgh"
     return _fs_lines(ctx, "mri_fill", [
         f"-a out.log -L out.txt -xform t.lta {seg} -ctab colours.txt wm.mgh out.mgh", f"{seg} -lhonly wm.mgh out.mgh", f"!{seg} -rhonly -rval 90 wm.mgh out.mgh", f"{seg} -auto-man wm.mgh edited.mgh out.edits wm.mgh out.mgh",
-        "wm.mgh out.mgh", "-C 0 0 12 -P 0 0 -20 -T 2 -rval 100 wm.mgh out.mgh", "-xform t.lta -ccmask wm.mgh out.mgh", "-lhonly wm.mgh out.mgh", "!-lhonly wm.mgh out.mgh", "-fillonly -rhv 8 12 16 wm.mgh out.mgh", "-findrhv -fillonly wm.mgh out.mgh", "-pointset wm.mgh out.mgh points.dat",
+        "wm.mgh out.mgh", "-C 0 0 12 -P 0 0 -20 -T 2 -rval 100 wm.mgh out.mgh", "-xform t.lta -ccmask wm.mgh out.mgh", "-lhonly wm.mgh out.mgh", "-C 0 0 11 -P 0 0 -20 touch.mgh out.mgh", "!-C 0 0 11 -P 0 0 -20 touch.mgh out.mgh", "!-lhonly wm.mgh out.mgh", "-fillonly -rhv 8 12 16 wm.mgh out.mgh", "-findrhv -fillonly wm.mgh out.mgh", "-pointset wm.mgh out.mgh points.dat",
         "", "-foo", "-T", "!-T", "none.mgh out.mgh", f"{seg} -CV 40 1 1 wm.mgh out.mgh", f"{seg} wm.mgh no/out.mgh", f"!{seg} wm.mgh no/out.mgh",
     ])  # fmt: skip
 
@@ -13127,6 +13143,58 @@ def _(ctx: Context) -> dict[str, Any]:
         text = re.sub(rb"created by .* on .*\n", b"created\n", out[name].tobytes())
         out[name] = np.frombuffer(text, np.uint8)
     return out
+
+
+def _fs_rare(folder: Path) -> None:
+    """A small volume as AFNI's, NRRD's, GDF's and GE's files hold it."""
+    v = np.random.default_rng(15).integers(-300, 900, (7, 6, 4)).astype("<i2")
+    raw = v.tobytes(order="F")
+    head = "NRRD0004\ntype: short\ndimension: 3\nspace: left-posterior-superior\nsizes: 7 6 4\nspace directions: (1.5,0,0) (0,1.25,0.5) (0,-0.5,2)\nspace origin: (10.5,-20,30.25)\nendian: little\nencoding: raw\n\n"
+    (folder / "a.nrrd").write_bytes(head.encode() + raw)
+    parts = {
+        ("integer", "DATASET_RANK"): "3 1 0 0 0 0 0 0", ("integer", "DATASET_DIMENSIONS"): "7 6 4 0 0", ("integer", "SCENE_DATA"): "0 2 0 -999 -999", ("integer", "ORIENT_SPECIFIC"): "0 3 4", ("float", "ORIGIN"): "-10.5 -12.25 -8",
+        ("float", "DELTA"): "3 2.5 2", ("float", "BRICK_STATS"): "-300 900", ("integer", "BRICK_TYPES"): "1", ("float", "BRICK_FLOAT_FACS"): "0.5",
+    }  # fmt: skip
+    text = "".join(f"\ntype  = {kind}-attribute\nname  = {name}\ncount = {len(row.split())}\n {row}\n" for (kind, name), row in parts.items())  # fmt: skip
+    for name, row in (("TYPESTRING", "3DIM_HEAD_ANAT"), ("IDCODE_STRING", "XYZ_a"), ("BYTEORDER_STRING", "LSB_FIRST")):  # fmt: skip
+        text += f"\ntype  = string-attribute\nname  = {name}\ncount = {len(row) + 1}\n'{row}~\n"
+    (folder / "a.HEAD").write_text(text, newline="\n")
+    (folder / "a.BRIK").write_bytes(raw)
+
+
+@case("cli.freesurfer.volumes_rare_formats", covers=("cli:freesurfer mri_convert", "cli:freesurfer mri_binarize"))  # fmt: skip
+def _(ctx: Context) -> dict[str, Any]:
+    """The volume programs' files of GIFTI, MINC 1, AFNI, NRRD and GDF, written and read again, a morph with
+    half its nodes, and surfaces as text."""
+    _fs_rare(ctx.dir)
+    _convert_inputs(ctx.dir)
+    hide = r"         <Value><!\[CDATA\["  # (a GIFTI file's user and hour)
+    out = _fs_lines(ctx, "mri_convert", [
+        "a.nrrd out.mgh", "a.BRIK out.mgh", "float.mgh out.gii", "float.mgh out.mnc", "float.mgh out.gdf -gis out", "float.mgh made.gii", "made.gii out.mgh", "float.mgh made.mnc", "made.mnc out.mgh", "float.mgh made.gdf -gis made", "made.gdf out.mgh", "t.m3z out.m3d -ds2", "a.nrrd#1 out.mgh", "cor out.mgh",
+    ], hide)  # fmt: skip
+    ball = [f"--noverbose --i mask.mgz --min 1 --surf out.{end}" for end in ("tri", "ico", "asc", "geo", "vtk", "stl")]  # fmt: skip
+    return out | {f"surface {k}": v for k, v in _fs_lines(ctx, "mri_binarize", ball).items()}
+
+
+@case("cli.freesurfer.mri_vol2vol", covers=("cli:freesurfer mri_vol2vol",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mri_vol2vol``: every way to register, to sample and to fill, the header alone
+    changed, the crop, what follows the resampling, a morph and its inverse, a chain, a warp, a point, the
+    defects FS-1177, FS-1181 and FS-1747, messages."""
+    _convert_inputs(ctx.dir)
+    hide = r"# created by|#VMPC# mri_vol2vol VmPeak|SynthSeed|MRIvol2volGCAM: t="
+    ends = "--mov float.mgh --targ other.mgh"
+    lines = [
+        f"{ends} --regheader --o out.mgh", "--mov seg.mgh --targ other.mgh --lta t.lta --interp nearest --o out.nii.gz", f"{ends} --lta-inv t.lta --cubic --o out.mgh --save-reg", f"{ends} --reg t.lta --inv --precision short --o out.mgh", "--mov frames.mgz --lta t.lta --keep-precision --o out.mgh --reg-final out.dat",
+        f"{ends} --xfm t.xfm --rot 3 4 5 --trans 1 0 2 --shear 0.125 0 0 --o out.mgh", f"{ends} --fsl t.mat --o out.mgh --mul 2 --slice-crop 1 5", f"{ends} --regheader --interp sinc 2 --o out.mgh", f"{ends} --regheader --kernel --o out.mgh", f"{ends} --regheader --delta --o out.mgh", f"{ends} --regheader --disp out.mgh",
+        f"{ends} --regheader --fill-average --o out.mgh", "--mov frames.mgz --downsample 2 3 1 --o out.mgh", f"{ends} --regheader --fill-conserve --fill-upsample 1 --o out.mgh", f"{ends} --regheader --vsm float.mgh 1 --o out.mgh", f"{ends} --lta t.lta --no-resample --slice-reverse --slice-bias 0.5 --o out.mgh",
+        "--mov mask.mgz --crop 2 --lta t.lta --o out.mgh", "!--mov mask.mgz --crop 2 --lta t.lta --o out.mgh", "--mov mask.mgz --crop 1.5 --o out.mgh", "!--mov mask.mgz --crop 1.5 --o out.mgh", "--mov mask.mgz --crop 1 --disp out.mgh", "!--mov mask.mgz --crop 1 --disp out.mgh",
+        f"{ends} --regheader --soap mask.mgz 3 --o out.mgh", f"{ends} --regheader --seed 5 --o out.mgh", "--mov seg.mgh --targ float.mgh --m3z t.m3z --noDefM3zPath --nearest --filter --o out.mgh", "--mov float.mgh --targ seg.mgh --m3z t.m3z --noDefM3zPath --inv-morph --nearest --o out.mgh",
+        "--vg-thresh 99 --gcam frames.mgz t.lta t.m3z 0 0 1 out.mgh", "--vg-thresh 99 --gcam float.mgh 0 0 t.lta 0 0 out.mgh", "--vsm-pedir 1 --gcam float.mgh 0 t.m3z 0 float.mgh 1 out.mgh", "--spm-warp float.mgh 0 float.mgh 1 out.mgh", "--map-point 1 2 3 1 t.lta 3 out.txt", "--map-point-inv-lta 1 2 3 2 t.lta 2 nofile",
+        "", "--foo", "--mov", f"{ends} --o out.mgh", "--mov none.mgh --targ other.mgh --regheader --o out.mgh", f"{ends} --lta none.lta --o out.mgh", f"{ends} --regheader --o no/no/out.mgh",
+    ]  # fmt: skip
+    with mock.patch.dict(os.environ, {"FREESURFER_HOME": ".", "SUBJECTS_DIR": "."}):
+        return _fs_lines(ctx, "mri_vol2vol", lines, hide)
 
 
 @case("cli.freesurfer.mri_pretess", covers=("cli:freesurfer mri_pretess",))

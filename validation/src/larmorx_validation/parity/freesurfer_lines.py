@@ -454,3 +454,18 @@ def times_on_threads(program: str, results: str = "ants-time.json") -> list[str]
         cells = [(f"{v / 1000:.2f}" if v < 1000 else f"{v / 1000:.1f}") if v else "one thread only" for v in (a and a[0], b[0], a and a[1], b[1])]  # fmt: skip
         out.append(f"| {threads} | " + " | ".join(cells) + " |")
     return out
+
+
+def times_of_calls(results: str) -> list[str]:
+    """The lines of a record on the time of a program's calls (``convert_time.py``'s results)."""
+    path = TIMES.with_name(results)
+    if not path.exists():
+        return []
+    found = json.loads(path.read_text(encoding="utf-8"))
+    out = ["", f"**Time** of its calls on a recorded head, in seconds, the program's start, reading and writing included (a first estimate: the machine's load was "
+           f"{found['load']:.0f}); FreeSurfer's program works on one thread:", "",
+           "| Call | FreeSurfer | larmorx, 1 thread | 4 threads | 8 threads |", "|---|---|---|---|---|"]  # fmt: skip
+    for what, row in found["calls"].items():
+        cells = [row["freesurfer"][0], *(row["larmorx"][n][0] for n in ("1", "4", "8"))]
+        out.append(f"| {what} | " + " | ".join(f"{v / 1000:.2f}" for v in cells) + " |")
+    return out

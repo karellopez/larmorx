@@ -159,3 +159,26 @@ the first pass's order shows its last bit; with `-r` the output has the header o
 voxel's likelihood is `-log10` of its density in its own node's class, a density below 1e-15 taken as 1e-10; the shares are
 single-precision numbers divided by their sum in double; the peak a too bright pallidum or putamen is rescaled from is a
 single-precision number.
+
+## `mri_ca_normalize` (`src/canorm/`)
+
+**Clean-room implementation. No FreeSurfer code was used.**
+
+A fourth program-level clean room on the same atlas: FreeSurfer 8.2.0's `mri_ca_normalize` (a head's intensities evened by a
+field through control points the atlas finds in its white matter), written from
+[`specs/mri_ca_normalize.md`](../../specs/mri_ca_normalize.md) by the same clean-room chain (relay 44, 2026-12-24) under the
+same rules as above. Also used: the library's behaviour specs it names, the open probe
+`validation/investigations/freesurfer-mri-ca-normalize-probe/`, recon-all's recorded files and log of the step, and black-box runs of the
+official program (`validation/investigations/freesurfer-cleanroom-canorm/`), through the oracle-output cache.
+
+| Piece | Spec | Relay |
+|---|---|---|
+| the command line, the help (`canorm/cli.rs`, `canorm/help.rs`), the run, its files, its messages and what a crash loses of its output (`canorm/program.rs`) | §1, §2, §3, §7, §11, §12, §15 | 44 |
+| the mask as bits (`canorm/mask.rs`; another type or grid: the library's; FREE) | §3 | 44 |
+| the atlas changed first, mapped to the inputs' sequences, the inputs scaled (`mri_em_register`'s `em/change.rs`, `em/flash.rs`, `em/intensity.rs`; the removals and means `model.rs`'s) | §2, §4 | 40, 42 |
+| every sample (`em/samples.rs`), the ways between the head and the atlas (`canorm/space.rs`) | §6 | 40, 44 |
+| the control points: the even voxels by the smallest and largest value around each (FREE), the regions' peaks, the ranks, the unlikely ones (`canorm/points.rs`) | §8, §9 | 44 |
+| the field: the layers by rows of bits and sixteen voxels at once, the smoothings for the head's box alone (`canorm/spread.rs`, with `larmorx_core::wide`; FREE), its use (`canorm/field.rs`) | §5, §10; `specs/freesurfer-filter.md` §9, §10, §24 | 44 |
+
+Observed in FreeSurfer's runs, where the spec does not say it: HANDOFF 385 to 398 (the relay's `HANDOFF-canorm.md`); the main ones in
+`validation/investigations/freesurfer-cleanroom-canorm/README.md`.

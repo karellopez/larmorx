@@ -15,6 +15,8 @@ pub mod gaussian;
 pub mod grids;
 pub mod intensity;
 pub mod labels;
+pub mod matrices;
+pub mod metrics;
 pub mod morphology;
 pub mod perfusion;
 pub mod series;

@@ -1113,13 +1113,13 @@ defects! {
         "vnl_real_eigensystem takes an eigenvalue whose imaginary part is not 0 for the first of a complex pair; when the last eigenvalue's imaginary part is NaN it reads the eigenvector's imaginary part from one row past its eigenvector matrix and writes the conjugate one element past its eigenvalues: memory contents, and the program can crash";
     ANTS_110 = "ANTS-110", "antsAI", true,
         "the blob alignment keeps the blob pairs whose displacements have about the same length as the others' (the squared distance between a pair's fixed and moving blob over another pair's), not those whose distances to the other blobs are preserved between the images, as its comment and ImageMath's MatchBlobs say";
-    ANTS_111 = "ANTS-111", "antsAI", true,
+    ANTS_111 = "ANTS-111", "ANTs", true,
         "once no blob pair with a positive patch correlation is left, the pairing takes the first fixed and the first moving blob again at every step (an uncorrelated and repeated pair) until it has as many pairs as asked or has tried every fixed blob";
-    ANTS_112 = "ANTS-112", "antsAI", true,
+    ANTS_112 = "ANTS-112", "ANTs", true,
         "the blob detector does not keep the N strongest maxima: after each scale it drops every later maximum below the weakest one kept even while fewer than N are kept, and when a heap has just filled it lets a weaker maximum push out the heap's weakest one";
     ANTS_114 = "ANTS-114", "antsAI", true,
         "a rigid or similarity blob alignment that keeps no landmark writes a transform of NaNs (ITK's rigid landmark fits divide the landmark sums by their count, 0)";
-    ANTS_116 = "ANTS-116", "antsAI", true,
+    ANTS_116 = "ANTS-116", "ANTs", true,
         "the blob alignment compares two blobs' patches after turning the moving one with a rotation built from the patches' principal axes, whose signs are arbitrary, without checking its determinant: identical patches can be compared reflected or turned by 180 degrees";
     ANTS_160 = "ANTS-160", "ResampleImage", true,
         "Gaussian interpolation given fewer sigmas than dimensions reads the missing sigmas past the end of their list: the result depends on memory the program never wrote";
@@ -1255,6 +1255,14 @@ defects! {
         "Canny takes its sigma for a variance: a sigma of 2 smooths with one of 1.4";
     ANTS_228 = "ANTS-228", "ImageMath", true,
         "PoissonDiffusion compares the change of the mean with its threshold without its absolute value: it stops at the first iteration that lowers the mean";
+    ANTS_229 = "ANTS-229", "ImageMath", true,
+        "Demons returns before it computes anything: nothing is printed, exit 0";
+    ANTS_230 = "ANTS-230", "ImageMath", true,
+        "PH (print header) prints nothing: its output lines are commented out";
+    ANTS_231 = "ANTS-231", "ImageMath", true,
+        "ConvertImageSetToEigenvectors crashes for every input: the lines that size its matrix are commented out";
+    ANTS_232 = "ANTS-232", "ImageMath", true,
+        "NeighborhoodCorrelation with a radius of 0 prints a number made of rounding errors (-3.5, 379): a window of one voxel has no correlation";
     ITK_118 = "ITK-118", "ImageMath", true,
         "ITK's projection filters move the origin along the projected axis by half a voxel times the axis' number minus one (billions of mm for the first axis, an unsigned integer that wraps) instead of to the middle of the projected range";
     ITK_119 = "ITK-119", "ImageMath", true,

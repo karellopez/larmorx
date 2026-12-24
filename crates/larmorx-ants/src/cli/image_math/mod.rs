@@ -59,6 +59,8 @@ mod gaussian;
 mod grids;
 mod intensity;
 mod labels;
+mod matrices;
+mod metrics;
 mod morphology;
 mod perfusion;
 mod series;
@@ -104,6 +106,8 @@ pub const GROUPS: &[&[Operation]] = &[
     fields::OPERATIONS,
     tensors::OPERATIONS,
     filters::OPERATIONS,
+    metrics::OPERATIONS,
+    matrices::OPERATIONS,
 ];
 
 /// Every operation name in ANTs v2.6.5's dispatch tables, with the dimensions each table

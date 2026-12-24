@@ -31,6 +31,7 @@ pub mod icosphere;
 pub mod lesion;
 pub mod locate;
 pub mod maps;
+pub mod metric;
 pub mod register;
 pub mod rotation;
 pub mod solve;

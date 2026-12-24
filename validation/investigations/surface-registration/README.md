@@ -374,7 +374,7 @@ python -P originals.py msm --jobs 3       # MSM: about half an hour a hemisphere
 python -P originals.py spread --jobs 3    # MSM again on inputs changed by nothing real
 python -P ours.py rotation -- --levels 3 --steps 0
 python -P ours.py ours
-python -P ours.py gentle -- --shape 0.4 --area 0.8 --steep 50
+python -P ours.py gentle -- --shape 0.45 --area 0.8 --steep 50
 python -P ours.py ours-bit --changed bit; python -P ours.py ours-turn --changed turn
 for p in 0.1 0.2 0.3 0.5 0.8 1.5 3; do python -P ours.py price-$p -- --shape $p --area $p; done
 python -P measure.py rotation freesurfer msm gentle ours price-* --distance msm msm-bit ...

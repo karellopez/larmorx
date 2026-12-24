@@ -7,6 +7,7 @@ use std::path::Path;
 
 use larmorx_surface_registration::cli::warnings;
 use larmorx_surface_registration::energy::Price;
+use larmorx_surface_registration::metric::measure;
 use larmorx_surface_registration::register::{Input, Options, Stage, register};
 use larmorx_surface_registration::rotation::{Search, matrix, turn};
 use larmorx_surface_registration::surface::{Surface, read_map};
@@ -38,6 +39,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut turned = Vec::new();
     let mut sign = 1.0;
     let mut reference_weight = None;
+    let (mut cortex, mut average) = (None, None);
     // more maps: the person's, the reference's
     let mut more: Vec<(Vec<f64>, Vec<f64>)> = Vec::new();
     for pair in rest.chunks(2) {
@@ -65,6 +67,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "--together" => o.together = value.parse()?,
             "--narrow" => o.narrow = value.parse()?,
             "--from" => o.from = numbers(value).iter().map(|&v| v as usize).collect(),
+            // the price begins from the cortex's own measure: the person's cortex, the average person's
+            // measure (six single-precision numbers a vertex), how much and on which mesh
+            "--cortex" => cortex = Some(Surface::read(Path::new(value))?),
+            "--reference-measure" => {
+                let bytes = std::fs::read(value)?;
+                let numbers = bytes.as_chunks::<4>().0.iter();
+                let numbers: Vec<f64> = numbers.map(|b| f32::from_le_bytes(*b).into()).collect();
+                average = Some(numbers.as_chunks::<6>().0.to_vec());
+            }
+            "--cortex-measure" => {
+                let v = numbers(value);
+                o.cortex = (v[0], v[1] as usize);
+            }
             "--slack" => o.slack = value.parse()?,
             "--flatten" => o.flatten = Some(value.parse()?),
             // the person's sphere as if it had arrived turned: a quaternion, or a matrix's rows
@@ -113,6 +128,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let (mut a, b) = (read_map(Path::new(map))?, read_map(Path::new(to_map))?);
     a.iter_mut().for_each(|v| *v *= sign);
+    let own = cortex
+        .as_ref()
+        .map(|c: &Surface| measure(&person.points, &c.points, &c.faces));
     let clock = std::time::Instant::now();
     let mut done = register(
         &Input {
@@ -121,6 +139,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .chain(more.iter().map(|m| &m.0[..]))
                 .collect(),
             weight: weight.as_deref(),
+            measure: own.as_deref(),
         },
         &Input {
             sphere: &reference,
@@ -128,6 +147,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .chain(more.iter().map(|m| &m.1[..]))
                 .collect(),
             weight: reference_weight.as_deref(),
+            measure: average.as_deref(),
         },
         &o,
     )?;

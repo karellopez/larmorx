@@ -258,7 +258,7 @@ def register(
     prices
         The prices of a change of shape, of a change of area, and how much faster than their size
         large changes cost, in place of ``distortion`` (moderate: ``(0.5, 0.5, 2)``; gentle:
-        ``(0.4, 0.8, 50)``).
+        ``(0.45, 0.8, 50)``).
     invert
         Turn the sign of the person's maps. FreeSurfer's sulcal depth and curvature grow into the
         sulci, fsLR's average maps onto the gyri. With ``reference`` FreeSurfer's own file is

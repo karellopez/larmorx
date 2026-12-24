@@ -55,6 +55,9 @@ def one(head: str, hemi: str, a: argparse.Namespace, options: list[str]) -> str:
         command += ["--maps", f"{d / name}.shape.gii,{WORK}/smriprep/{hemi}.{reference}.shape.gii"]
     if a.reference_weight:
         command += ["--reference-weight", f"{WORK}/smriprep/{hemi}.{a.reference_weight}.shape.gii"]
+    if a.measure:
+        command += ["--cortex", d / f"{a.cortex}.surf.gii"]
+        command += ["--reference-measure", f"{WORK}/smriprep/{hemi}.{a.measure}.f32"]
     command = [str(c) for c in command]
     done = subprocess.run(command, capture_output=True, text=True, check=False)
     if done.returncode:
@@ -76,6 +79,10 @@ def main() -> None:
     p.add_argument("--also", action="append", default=[], metavar="MAP:REFERENCE")
     p.add_argument("--reference", metavar="NAME", help="another sulcal average (own_standard.py)")
     p.add_argument("--reference-weight", metavar="NAME", help="own_standard.py")
+    p.add_argument(
+        "--measure", metavar="NAME", help="the price begins from the cortex's own measure"
+    )
+    p.add_argument("--cortex", default="middle", metavar="SURFACE")
     p.add_argument("--changed", choices=("bit", "turn"))
     p.add_argument("--heads", nargs="*", help="heads or groups of them (common.named)")
     a = p.parse_args(argv[:cut])

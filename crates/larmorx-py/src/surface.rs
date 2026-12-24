@@ -75,9 +75,7 @@ fn surface_read(py: Python<'_>, path: PathBuf) -> PyResult<(Arrays<'_>, String)>
 /// [`surface_read`] with FreeSurfer's own files in the scanner's coordinates.
 #[pyfunction]
 fn surface_read_anatomy(py: Python<'_>, path: PathBuf) -> PyResult<(Arrays<'_>, String)> {
-    let s = py
-        .detach(|| Surface::read_anatomy(&path))
-        .map_err(to_err)?;
+    let s = py.detach(|| Surface::read_anatomy(&path)).map_err(to_err)?;
     Ok((surface_to(py, &s), s.structure))
 }
 

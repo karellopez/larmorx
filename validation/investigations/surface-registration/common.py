@@ -66,10 +66,11 @@ RADIUS = 100.0
 
 def named(names: list[str] | None) -> list[str]:
     """Heads by name, or by the name of a group: ``new``, ``table``, ``film``, ``msm-table``, ``msm-film``,
-    ``drawn``, ``msm-drawn``, ``standard``, ``tumours``; ``drawn-patch``: their patched maps (``lesions.py``)."""
+    ``drawn``, ``msm-drawn``, ``standard``, ``tumours``, ``patients`` (of them); ``drawn-patch``: their patched maps (``lesions.py``)."""
     groups = {"new": tuple(NEW), "table": TABLE, "film": FILM}
     groups |= {"standard": tuple(STANDARD), "drawn-patch": tuple(f"{h}-patch" for h in DRAWN)}
     groups |= {"tumours": tuple(TUMOURS)}
+    groups |= {"patients": tuple(h for h, v in TUMOURS.items() if "cm3" in v)}
     groups |= {"msm-table": MSM_TABLE, "msm-film": MSM_FILM}
     groups |= {"drawn": tuple(DRAWN), "msm-drawn": MSM_DRAWN}
     return [h for n in names or HEADS for h in groups.get(n, (n,))]

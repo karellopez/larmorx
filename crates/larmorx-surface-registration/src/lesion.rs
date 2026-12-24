@@ -209,7 +209,11 @@ mod tests {
             says(weight(&mask, &white, &pial, -1.0)),
             "the lesion's margin is a number of mm, 0 or more, not -1"
         );
-        let blank = Mask::new([2; 3], vec![false; 8], &Affine::from_zooms([1.0; 3], [0.0; 3]));
+        let blank = Mask::new(
+            [2; 3],
+            vec![false; 8],
+            &Affine::from_zooms([1.0; 3], [0.0; 3]),
+        );
         assert_eq!(
             blank.err().unwrap().to_string(),
             "the lesion's mask: every voxel is 0"

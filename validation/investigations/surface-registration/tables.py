@@ -390,6 +390,110 @@ def wrong_table() -> str:
     return table([*head, "warned of"], rows)
 
 
+#: Lesions: each measurement and its name in the tables.
+HURT = {
+    "freesurfer": "FreeSurfer 8.2.0",
+    "msm": "MSM (fMRIPrep's)",
+    "msm-weighted": "MSM with the lesion's weight",
+    "gentle": "larmorx, gentle",
+    "gentle-w": "larmorx, gentle, with the lesion's weight",
+    "ours": "larmorx",
+    "ours-w": "larmorx with the lesion's weight",
+}
+#: What ``lesions.py measure`` gives: up to 10 mm from the lesion's rim, and so on.
+FAR = {
+    "0-10": "0 to 10 mm from it",
+    "10-20": "10 to 20 mm",
+    "20-40": "20 to 40 mm",
+    "40-inf": "farther",
+    "p95": "95 % of the first 20 mm below",
+}
+
+
+def lesion_table(shared: bool) -> str:
+    """Lesions of our own making (``lesions.py``): how far the cortex around them lands from where it lies
+    without one. ``shared``: of the hemispheres every program ran on."""
+    runs = {m: load(f"lesion-{m}")["rows"] for m in HURT if have(f"lesion-{m}")}
+    keep = set.intersection(*(set(r) for r in runs.values()))
+    rows = []
+    for m, r in runs.items():
+        if not shared and len(r) == len(keep):
+            continue
+        v = [x for k, x in r.items() if not shared or k in keep]
+        rows.append([HURT[m], str(len(v))])
+        rows[-1] += [f"{statistics.mean(x[k] for x in v):.2f}" for k in FAR]
+    return table(["mm on the sphere", "lesions", *FAR.values()], rows)
+
+
+def lesion_each() -> str:
+    """The same lesion by lesion, the first 10 mm."""
+    runs = {m: load(f"lesion-{m}")["rows"] for m in HURT if have(f"lesion-{m}")}
+    rows = []
+    for k, v in runs["ours"].items():
+        cells = [f"{r[k]['0-10']:.2f}" if k in r else "" for r in runs.values()]
+        rows.append([k, f"{v['kind']}, {v['reach']} mm", *cells])
+    return table(["head", "lesion", *(HURT[m] for m in runs)], rows)
+
+
+def patch_table() -> str:
+    """A patch of the map changed, by what it holds and how far it reaches."""
+    rows = []
+    texts = {"flat": "folds gone", "deep": "one deep sulcus", "wrong": "wrong folds"}
+    for m in ("gentle", "gentle-w", "ours", "ours-w"):
+        r = load(f"patch-{m}")["rows"].values()
+        for key, values_ in (("kind", texts), ("reach", {20: "20 mm", 30: "30 mm", 40: "40 mm"})):
+            for value, text in values_.items():
+                v = [x for x in r if x[key] == value]
+                cells = [f"{statistics.mean(x[k] for x in v):.2f}" for k in FAR]
+                rows.append([HURT[m], text, str(len(v)), *cells])
+    return table(["mm on the sphere", "the patch", "hemispheres", *FAR.values()], rows)
+
+
+def lead_table() -> str:
+    """Where two people's hand-drawn parcels differ, after each registration (``lead.py``)."""
+    names = {"rotation": "only turned", "freesurfer": "FreeSurfer (5.0 and 5.1)"}
+    names |= {"gentle": "larmorx, gentle", "ours": "larmorx", "fine": FINE["fine"]}
+    r = load("lead")
+    keys = ("all", "changed", "kept", "sulcus", "open")
+    rows = [[text, *(f"{r[m][k]:.2f}" for k in keys)] for m, text in names.items() if m in r]
+    head = ["per cent of the cortex", "different parcels in two people"]
+    head += ["where the rater had changed the automatic parcel", "where it was kept"]
+    return table([*head, "at a border in a sulcus", "at one across open cortex"], rows)
+
+
+#: The finest mesh and the curvature there.
+FINE = {
+    "freesurfer": "FreeSurfer 8.2.0",
+    "ours": "larmorx",
+    "f7": "larmorx to 163,842 points",
+    "fine": "with the curvature on the two finest meshes",
+}
+
+
+def tumour_table() -> str:
+    """Real tumours (``tumours.py``): the cortex up to 40 mm around them, laid on healthy partners'."""
+    names = {
+        "curv": ("curvature, agreement with a partner's (higher is better)", "{:.4f}"),
+        "thickness": ("thickness, the same (higher is better)", "{:.4f}"),
+        "apart": ("distance of the same point in the two heads (mm; lower is better)", "{:.3f}"),
+        "beyond": ("the same, farther than 40 mm from the tumour", "{:.3f}"),
+        "area_mean": ("area changed, mean", "{:.3f}"),
+        "shape_mean": ("shape changed, mean", "{:.3f}"),
+    }
+    runs = {m: load(f"tumour-{m}")["rows"] for m in HURT if have(f"tumour-{m}")}
+    rows = []
+    for k, (text, form) in names.items():
+        cells = [form.format(statistics.mean(x[k] for x in r.values())) for r in runs.values()]
+        for one, other in (("gentle", "gentle-w"), ("ours", "ours-w")):
+            d = {h: runs[other][h][k] - v[k] for h, v in runs[one].items()}
+            mean_, error = without_one(d)
+            good = sum(v > 0 if k in ("curv", "thickness") else v < 0 for v in d.values())
+            cells.append(f"{mean_:+.4f} ± {error:.4f}, better in {good} of {len(d)}")
+        rows.append([text, *cells])
+    head = ["", *(HURT[m] for m in runs), "the weight's gain, gentle", "the weight's gain"]
+    return table(head, rows)
+
+
 #: The measurements of which the repository keeps a condensed form.
 SMALL = ("-drawn", "-drawn6", "arriving-turned", "arriving-wrong")
 

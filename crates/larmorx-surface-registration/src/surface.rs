@@ -159,7 +159,9 @@ impl Surface {
         if scanner && s.real_ras == 0 {
             let g = &s.geometry;
             if g.valid == 0 {
-                return Err(bad("the file does not say where in the scanner its volume lies"));
+                return Err(bad(
+                    "the file does not say where in the scanner its volume lies",
+                ));
             }
             // tkregister's coordinates run against the volume's columns, along its slices and against
             // its rows
@@ -543,12 +545,11 @@ mod tests {
         // slices along (0, 0.8, 0.6), rows against (0, 0.6, -0.8)
         let there = Surface::read_anatomy(&path).unwrap().points;
         for (p, &[r, a, s]) in there.iter().zip(&s.points) {
-            let want = [
-                5.0 + r,
-                -10.0 + 0.8 * a - 0.6 * s,
-                20.0 + 0.6 * a + 0.8 * s,
-            ];
-            assert!((0..3).all(|k| (p[k] - want[k]).abs() < 1e-6), "{p:?} {want:?}");
+            let want = [5.0 + r, -10.0 + 0.8 * a - 0.6 * s, 20.0 + 0.6 * a + 0.8 * s];
+            assert!(
+                (0..3).all(|k| (p[k] - want[k]).abs() < 1e-6),
+                "{p:?} {want:?}"
+            );
         }
         let map = folder.path().join("rh.sulc");
         let mut bytes = b"\xff\xff\xff".to_vec();

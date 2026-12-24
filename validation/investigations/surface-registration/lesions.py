@@ -234,6 +234,9 @@ def freesurfer(program: str, args: list[str], threads: int, cwd: Path, inputs: l
 def surfaces(head: str, hemi: str, threads: int) -> None:
     """The lesioned hemisphere through recon-all's three steps, and the bench's files of it."""
     out = folder(name(head), hemi)
+    if (out / "subject.json").is_file():  # (runs above one thread are cached from their second on)
+        print("there already:", head, hemi, flush=True)
+        return
     s = out / "subject" / "surf"
     h = FS_HEMI[hemi]
     white = s / f"{h}.smoothwm"

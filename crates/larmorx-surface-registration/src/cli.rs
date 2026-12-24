@@ -52,7 +52,7 @@ Options:
   --importance A[,B...]    how much each map counts (default 1 each)
   --no-rotation            the spheres lie on each other already: no search for the best turn
   --prices SHAPE,AREA,STEEP  the distortion's prices themselves, in place of --distortion
-                           (moderate is 0.5,0.5,2; gentle 0.4,0.8,50)
+                           (moderate is 0.5,0.5,2; gentle 0.45,0.8,50)
   --finest N               the finest mesh the movement is found on: 3 (642 points) to 7 (163,842);
                            default 6 (40,962)
   --strict                 write no file and end with status 1 where a warning would be given
@@ -369,11 +369,13 @@ fn work(r: &Request, threads: usize) -> Result<(String, String), crate::Error> {
             sphere: &person,
             maps: own.iter().map(|m| &m[..]).collect(),
             weight: weight.as_deref(),
+            measure: None,
         },
         &Input {
             sphere: &reference,
             maps: theirs.iter().map(|m| &m[..]).collect(),
             weight: None,
+            measure: None,
         },
         &options,
     )?;
@@ -615,7 +617,11 @@ mod tests {
         };
         write("sound.shape.gii", &hills);
         write("ill.shape.gii", &|p| {
-            if p[2] > 0.75 { -3.0 * hills(p) } else { hills(p) }
+            if p[2] > 0.75 {
+                -3.0 * hills(p)
+            } else {
+                hills(p)
+            }
         });
         let mask = ArrayD::from_shape_fn(vec![45, 45, 45], |i| {
             u8::from(3.0 * i[2] as f64 - 66.0 > 45.0)

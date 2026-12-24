@@ -7,7 +7,7 @@ from FreeSurfer 8.2.0's source, black-box runs of the official program and the r
 | Part | State |
 |---|---|
 | §1 Where it runs, §2 The reading path, §3 The method | READY: checked by a model that gives FreeSurfer's files bit for bit (§4.3) |
-| §4 The validation plan | the tool READY; **the judging rule (§4.2) PROPOSED: the orchestrator decides it before any candidate exists** |
+| §4 The validation plan | the tool READY; **the judging rule (§4.2) DECIDED: equality** (the orchestrator, 2026-12-23, before any candidate existed) |
 | §5 The speed plan, §6 Defects | READY |
 
 **Whoever implements it must not open** FreeSurfer's source, the replica crates (`crates-freesurfer/`), the findings `docs/findings/freesurfer-*.md`, `docs/freesurfer/`, the closed probes and models (`validation/probes/fs-*`,
@@ -46,7 +46,7 @@ FreeSurfer computes the second fundamental form before and after, and a curvatur
 
 `validation/investigations/freesurfer-mris-smooth-probe/compare.py` (open; its README has every command): 44 cases, among them every option and, with `--heads`, recon-all's calls on the recorded heads; the exit status, both streams and every file. The library's groups (surfio §171: `smstep`, `smreal`) come first.
 
-### 4.2 The judging rule: PROPOSED (2026-12-23)
+### 4.2 The judging rule: DECIDED (the orchestrator, 2026-12-23), final
 
 **Equality, and no other way**: every case in `reproduce`; the default different only where a defect of the options spec's §9 is corrected; recon-all's calls on the six recorded heads (24 files) equal in both modes.
 

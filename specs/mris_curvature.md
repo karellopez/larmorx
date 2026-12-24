@@ -1,9 +1,8 @@
 # `mris_curvature` (FreeSurfer 8.2.0): behaviour spec
 
-Status: complete except `-param` (queue item 3.5-12: the command line, the surface and patch reads, the
+Status: complete (queue item 3.5-12: the command line, the surface and patch reads, the
 neighbourhoods, the curvatures and their outputs, the `-curvs` family, every message, the exit statuses, the defects
-with their switches and the validation plan, §10; `-param`'s parameterization reader waits for `mrisp_paint`'s item
-3.5-16, §6). Written by the replica's author (track F, relay 1) as the spec writer: behaviour, maths, conventions and
+with their switches and the validation plan, §10; `-param`, §6, reads the map as `specs/mrisp_paint.md` §3 says). Written by the replica's author (track F, relay 1) as the spec writer: behaviour, maths, conventions and
 messages, for the clean room, which works from this file, the library modules' specs and black-box runs of the
 official program only:
 

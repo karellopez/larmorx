@@ -18,13 +18,13 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 
 from common import (
-    HEADS,
     HEMIS,
     HERE,
     WORK,
     changed,
     folder,
     load_head,
+    named,
     ref_sphere,
     ref_sulc,
     save_json,
@@ -71,10 +71,11 @@ def main() -> None:
     p.add_argument("--weight")
     p.add_argument("--also", action="append", default=[], metavar="MAP:REFERENCE")
     p.add_argument("--changed", choices=("bit", "turn"))
-    p.add_argument("--heads", nargs="*", default=list(HEADS))
+    p.add_argument("--heads", nargs="*", help="heads or groups of them (common.named)")
     a = p.parse_args(argv[:cut])
     with ThreadPoolExecutor(a.jobs) as pool:
-        jobs = [pool.submit(one, h, x, a, argv[cut + 1 :]) for h in a.heads for x in HEMIS]
+        heads = named(a.heads)
+        jobs = [pool.submit(one, h, x, a, argv[cut + 1 :]) for h in heads for x in HEMIS]
         print(a.name, "; ".join(j.result() for j in jobs))
 
 

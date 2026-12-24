@@ -4,6 +4,7 @@
 import argparse
 import os
 import resource
+import shutil
 import statistics
 import subprocess
 import tempfile
@@ -15,6 +16,8 @@ from larmorx_validation.parity import workbench, workbench_real
 
 import larmorx as lx
 
+_MAP = "-volume-to-surface-mapping s/bold.nii.gz s/L.midthickness.surf.gii out.func.gii"
+_RIBBON = "s/L.white.surf.gii s/L.pial.surf.gii"
 CALLS = {
     "mask, 60 columns": "-metric-mask bold.func.gii L.roi.shape.gii out.func.gii",
     "mask, 2 columns": "-metric-mask L.maps.shape.gii L.roi.shape.gii out.shape.gii",
@@ -27,17 +30,35 @@ CALLS = {
     "holes": "-metric-fill-holes L.white.surf.gii L.roi.shape.gii out.shape.gii",
     "regression": "-surface-affine-regression L.white.surf.gii L.sphere.reg.surf.gii out.txt",
     "modify sphere": "-surface-modify-sphere L.sphere.reg.surf.gii 100 out.surf.gii",
+    "ribbon, the series": f"{_MAP} -ribbon-constrained {_RIBBON} -volume-roi s/good.nii.gz",
+    "ribbon, 1 volume": f"{_MAP} -ribbon-constrained {_RIBBON} -volume-roi s/good.nii.gz -subvol-select 1",
+    "ribbon, thin, gaussian": f"{_MAP} -ribbon-constrained {_RIBBON} -thin-columns -gaussian 0.8 -subvol-select 1",
+    "ribbon, interpolate": f"{_MAP} -ribbon-constrained {_RIBBON} -interpolate TRILINEAR -subvol-select 1",
+    "trilinear, the series": f"{_MAP} -trilinear",
+    "cubic, the series": f"{_MAP} -cubic",
+    "myelin, 1 volume": f"{_MAP} -myelin-style s/good.nii.gz s/L.thickness.shape.gii 1.7 -subvol-select 1",
+    "dilate nearest, the series": "-metric-dilate s/mapped.func.gii s/L.midthickness.surf.gii 10 out.func.gii -nearest",
+    "dilate, 1 column": "-metric-dilate s/mapped.func.gii s/L.midthickness.surf.gii 10 out.func.gii -column 1",
+    "warpfield": "-surface-apply-warpfield L.white.surf.gii warp.nii.gz out.surf.gii",
 }
 
 
 def fill(where: Path) -> None:
-    """The recorded head's left hemisphere, and a metric of 60 noisy columns."""
+    """The recorded head's left hemisphere, a metric of 60 noisy columns, a functional series (``s/``) with what
+    the ribbon method makes of it, and a smooth field of displacements."""
     workbench_real.fill("adult", where)
     maps = lx.workbench.Metric.load(where / "L.maps.shape.gii").data
     rng = np.random.default_rng(1)
     noise = rng.normal(size=(len(maps), 60)) * 3
     columns = maps[:, :1] * 100 + maps[:, 1:2] * np.arange(60) + noise
     lx.workbench.Metric(columns, structure="CortexLeft").save(where / "bold.func.gii")
+    shutil.copytree(workbench_real.series("adult", 0), where / "s")
+    mapping = CALLS["ribbon, the series"].replace("out.func.gii", "s/mapped.func.gii").split()
+    subprocess.run([*(workbench.candidate() or []), *mapping], cwd=where, check=True)
+    waves = np.sin(np.arange(110.0) / 9)
+    field = np.stack([np.multiply.outer(np.outer(waves, waves), waves)] * 3, -1).astype("f4")
+    affine = np.diag([2.0, 2, 2, 1]) - np.pad(np.full((3, 1), 110.0), ((0, 1), (3, 0)))
+    lx.Image(field, affine).save(where / "warp.nii.gz")
 
 
 def run(argv: list[str], env: dict[str, str], where: Path) -> tuple[float, float]:

@@ -1,0 +1,28 @@
+# Provenance: larmorx-fs-surfaces
+
+**Clean-room implementation. No FreeSurfer code was used.**
+
+Clean rooms of FreeSurfer 8.2.0's surface programs, each written from its behaviour spec in [`specs/`](../../specs/) and from black-box runs
+of the official program, by the third FreeSurfer clean-room chain (from relay 10, 2026-12-23), which also wrote the library they stand on
+([`larmorx-fs-core`](../larmorx-fs-core/PROVENANCE.md), [`larmorx-fs-surf`](../larmorx-fs-surf/PROVENANCE.md)). The specs were written by
+the replicas' authors as spec writers (`docs/porting-guide.md` §1): behaviour, conventions and messages, never code. The implementers never
+opened FreeSurfer's source (`<workspace>/tags/freesurfer-8.2.0`, `<workspace>/freesurfer/`, GitHub's repository), the installed package's
+scripts, Python or libraries, the unit oracle's build tree, the replica crates (`crates-freesurfer/`, `crates-gpl/`, `crates-nc/`,
+`crates/larmorx-afni-replica`), the documents and tools written from those sources (`docs/freesurfer/`, `docs/findings/freesurfer-*.md`,
+`docs/parts/`, `validation/probes/fs-*`, the preparation's tools, the spec writers' models), nor other agents' scratch folders. The inputs
+were:
+
+| Input | What it gave |
+|---|---|
+| The specs named below | each program's command line, messages, order, arithmetic, files, exit statuses and defects |
+| Black-box runs of FreeSurfer 8.2.0's programs through the open comparison tools (`validation/investigations/freesurfer-mris-inflate-compare/`) and the parity suites | which numbers are kept in single precision, the help's last lines, everything marked **(observed)** |
+| larmorx's own Apache-2.0 code: `larmorx_core::defects`, `larmorx_core::wide`; `larmorx-fs-core` and `larmorx-fs-surf` (the same clean room) | the process, its messages and files; the surfaces |
+
+## Pieces
+
+| Piece | Spec | Relay |
+|---|---|---|
+| `mris_inflate` (`mris_inflate/`; its help as the program prints it, `help.txt`): the inflation term by term (`inflation.rs`), the line minimization (`line.rs`), the sphere (`sphere.rs`), the exploding form (`explode.rs`); recon-all's calls made fast, larmorx's own design (`fast.rs`, on `larmorx_fs_surf::patches` and `around`) | `specs/freesurfer-mris-inflate.md`, `specs/mris_inflate.md`; `specs/mris_smooth.md` §5; `specs/freesurfer-surfio.md` §18 to §28, §38 to §45, §82, §104.1, §122.1, §144 | 10 |
+
+`-w` (snapshots and a log) and the lines about `-v`'s vertex are not written yet: FreeSurfer's program is never run with them here, since
+its licence check then prints the licence file, and their text is not in the specs in full.

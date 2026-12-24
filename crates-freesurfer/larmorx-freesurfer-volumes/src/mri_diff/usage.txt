@@ -1,0 +1,48 @@
+
+
+   --notallow-res  : do not check for resolution diffs
+   --notallow-acq  : do not check for acq param diffs
+   --notallow-geo  : do not check for geometry diffs
+   --notallow-prec : do not check for precision diffs
+   --notallow-pix  : do not check for pixel diffs
+   --notallow-ori  : do not check for orientation diffs
+   --notallow-type  : do not check for file type diffs
+   --no-exit-on-diff : do not exit on diff (runs thru everything)
+
+   --qa         : check res, acq, precision, and orientation only
+   --pix-only   : only check pixel data
+   --absdiff    : take abs of diff (default)
+   --no-absdiff : do not take abs of diff
+   --diffabs    : take abs before computing diff
+   --diffpct    : 100*(v1-v2)/((v1+v2)/2)
+   --rss        : save sqrt sum squares with --diff
+   --ssd        : print sum squared differences over all voxel
+   --rms        : print root mean squared diff. over all non-zero voxel
+   --count      : print number of differing voxels
+
+   --thresh thresh     : pix diffs must be greater than this 
+   --res-thresh thresh : resolution diffs must be greater than this 
+   --geo-thresh thresh : geometry diffs must be greater than this 
+   --count-thresh nvox : there must be at least this many voxels that are diff
+   --log DiffFile : store diff info in this file. 
+   --diff DiffVol : save difference image. 
+   --diff_label_suspicious DiffVol : differing voxels replaced
+                                     with label SUSPICIOUS
+                                     (for comparing aseg.mgz's)
+
+   --segdiff labelIDX DiffASEG : diff on voxels with labelIDX
+                                 output image: 0 not in both,
+                                 1 only in 1st, 2 only in 2nd
+                                 3 in both (for aseg.mgz)
+                                 if labelIDX==-1 diff on all labels:
+                                  show labels from vol1 at voxels
+                                  that differ in vol2
+
+   --merge-edits newauto oldauto manedits mergedvol
+   --avg-diff avgdiff.txt : save average difference 
+
+   --debug     turn on debugging
+   --verbose   print out info on all differences found
+   --checkopts don't run anything, just check options and exit
+   --help      print out information on how to use this program
+   --version   print out version and exit

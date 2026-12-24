@@ -386,7 +386,8 @@ took %d minutes and %d seconds.`; the loop goes on while fewer than `MIN_SCALES`
 decimals), `nsamples %d`, `Quasinewton: input matrix` and the matrix; then up to 6 rounds of `OpenDFPMin` (`freesurfer-maths.md`) over the transform's first three
 rows (12 parameters) with tolerance `tol`, minimizing minus the mean log probability (§4, with the alignment's
 clamp), each round after the first printing `pass %d through quasi-newton minimization...`; each step prints
-`dfp_em_step_func: %03d: -log(p) = %2.1f` and writes the log's line; each round ends with `after pass:transform: (
+`dfp_em_step_func: %03d: -log(p) = %2.1f` and writes the log's line; each round goes on from the minimiser's best point and value, in both modes (the other reading of FS-37 does not show in this program: 53
+option sets of the clean room's, **observed**); each round ends with `after pass:transform: (
 %2.2f, ...)` (three rows); with `-rigid` the rotation part made orthonormal (Gram-Schmidt of the columns, `double`)
 after each round and at the end; the rounds stop when `(old - new) / old` (`float`) is not above `tol`. The gradient:
 for each sample (in order) its voxel (the prior point through the inverse, `float`, `nint`; outside: no term), the

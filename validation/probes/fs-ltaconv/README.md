@@ -30,7 +30,7 @@ where a defect it corrects is noted. Queue item 3.2-09 (track A, relay 51).
   (their own transforms and volumes, read in place).
 - `replay.sh <larmorx-freesurfer> <work>` (`MODE=reproduce|fix|official`): recon-all's recorded
   step on every recorded run.
-- `record.py`: `docs/validation/freesurfer-lta-convert.{json,md}`.
+- `record.py`: `docs/validation/freesurfer-lta-convert-replica.{json,md}`.
 
 ## Results (relay 51)
 

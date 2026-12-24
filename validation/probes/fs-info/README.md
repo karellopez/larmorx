@@ -22,7 +22,7 @@ where a defect it corrects is noted. Queue item 3.2-08 (track A, relay 49).
   `DIAG_NO` set (the licence check then prints the licence file).
 - `replay.py --port <larmorx-freesurfer>`: recon-all's and seg2cc's calls of `mri_info` on every
   recorded run, against the logs and the official program.
-- `record.py`: `docs/validation/freesurfer-mri-info.{json,md}`.
+- `record.py`: `docs/validation/freesurfer-mri-info-replica.{json,md}`.
 
 ## Results (relay 49)
 

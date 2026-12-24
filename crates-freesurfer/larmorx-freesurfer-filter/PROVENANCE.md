@@ -107,3 +107,9 @@ surface variant) are not here: they need `MRISbinarizeVolume` (3.1-51's leftover
   conversion that notes a defect: one thread); `MRInormFindControlPointsInWindow`'s window test as
   running counts in the memory's order and both control-point searches' byte control volumes read
   and written directly (the same values, no notice possible there).
+- Relay 8 of track G (2026-12-23, for `mri_fwhm`), three new files. `src/spatial_ar.rs`: `utils/fmriutils.cpp` `fMRIsumSquare` (237-279), `fMRIdetrend` (1770-1801),
+  `fMRIspatialAR1` (1812-1965), `fMRIspatialAR2` (1979-2133), `fMRIspatialAR1Mean` (2140-2177), `fMRIspatialARreduce` (2185-2228), `fMRIarToFWHM` (2238-2272), `fMRIspatialAR2Mean`
+  (2278-2320), `SpatialINorm` (3109-3135), `fMRIspatialARN` (3144-3256); `utils/randomfields.cpp` `RFglobalStats` (313-345), `RFar1ToGStd`, `RFar1ToFWHM` (524-544). Changes: a row of voxels at a
+  time, on threads (the same sums in the same order); whole numbers' statistics in integers (exact).
+  `src/blur.rs`: `utils/mrifilter.cpp` `MRImedian` (2164-2283), `MRItemporalGSmooth` (6775-6806), `MRImotionBlur2D` (7021-7224; the nearest voxel only, as its one caller asks),
+  `MRImaskedGaussianSmooth` with `mri.h`'s mixture (FS-2076, FS-2231). `src/gaussmat.rs`: `MRIgaussianSmoothNI` (6518-6768) of a `float` volume, fast (its tests: `conv.rs`'s bits).

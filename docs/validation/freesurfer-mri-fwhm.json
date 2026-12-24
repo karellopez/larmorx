@@ -1,0 +1,141 @@
+{
+ "tool": "mri_fwhm",
+ "upstream": "FreeSurfer 8.2.0",
+ "status": "experimental",
+ "queue": "bbregister's `--fwhm` (mri_fwhm, the whole program)",
+ "commit": "ff8c5da630f2",
+ "date": "2026-12-24",
+ "platform": "Linux x86_64",
+ "recorded_steps": [],
+ "open_probe": {
+  "counts": {
+   "reproduce": {
+    "SAME": 352
+   },
+   "fix": {
+    "SAME": 300,
+    "FIXED": 52
+   }
+  },
+  "default_notices": {
+   "FS-01": 14,
+   "FS-241": 1,
+   "FS-245": 1,
+   "FS-2232": 1,
+   "FS-29": 25,
+   "FS-2079": 21,
+   "FS-2077": 1,
+   "FS-2078": 9,
+   "FS-2076": 1,
+   "FS-2231": 1,
+   "FS-2075": 26,
+   "FS-2074": 2,
+   "FS-2230": 2
+  },
+  "passed": true
+ },
+ "golden": {
+  "reproduce": "63f9a99df17e81809b470a63e2d8983ef2b025bbfdb097b5e7aa2fb8a20f7e45",
+  "fix": "f387228f2ccf8887b02a1d089b35cccba178a04db9e8a411d5f677f4e6d093ce",
+  "passed": true
+ },
+ "memory": [
+  {
+   "case": "mri_fwhm",
+   "mode": "reproduce",
+   "larmorx_mib": 87.8,
+   "freesurfer_mib": 86.5
+  },
+  {
+   "case": "mri_fwhm",
+   "mode": "fix",
+   "larmorx_mib": 88.0,
+   "freesurfer_mib": 86.5
+  },
+  {
+   "case": "mri_fwhm-measured",
+   "mode": "reproduce",
+   "larmorx_mib": 619.3,
+   "freesurfer_mib": 585.5
+  },
+  {
+   "case": "mri_fwhm-measured",
+   "mode": "fix",
+   "larmorx_mib": 620.6,
+   "freesurfer_mib": 585.5
+  }
+ ],
+ "heads": [],
+ "spread": [],
+ "speed": {
+  "bbregister's --fwhm": {
+   "1": {
+    "runs": 3,
+    "official_s": 2.16,
+    "port_s": 0.88
+   },
+   "4": {
+    "runs": 3,
+    "official_s": 1.15,
+    "port_s": 0.7
+   },
+   "8": {
+    "runs": 3,
+    "official_s": 0.99,
+    "port_s": 0.81
+   }
+  },
+  "the smoothness in a mask": {
+   "1": {
+    "runs": 3,
+    "official_s": 0.68,
+    "port_s": 0.57
+   },
+   "4": {
+    "runs": 3,
+    "official_s": 0.59,
+    "port_s": 0.45
+   },
+   "8": {
+    "runs": 3,
+    "official_s": 0.63,
+    "port_s": 0.56
+   }
+  },
+  "to 9 mm": {
+   "1": {
+    "runs": 3,
+    "official_s": 21.81,
+    "port_s": 1.78
+   },
+   "4": {
+    "runs": 3,
+    "official_s": 9.2,
+    "port_s": 0.9
+   },
+   "8": {
+    "runs": 3,
+    "official_s": 6.65,
+    "port_s": 0.82
+   }
+  },
+  "a median filter": {
+   "1": {
+    "runs": 3,
+    "official_s": 0.1,
+    "port_s": 0.04
+   },
+   "4": {
+    "runs": 3,
+    "official_s": 0.09,
+    "port_s": 0.02
+   },
+   "8": {
+    "runs": 3,
+    "official_s": 0.08,
+    "port_s": 0.02
+   }
+  }
+ },
+ "speed_load": "the machine's load 42 to 48: a first estimate"
+}

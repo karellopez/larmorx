@@ -1,14 +1,14 @@
 # Validation: FreeSurfer's `recon-all`, its helpers and `mri_seg_diff` (replica)
 
-Status `experimental`. Generated 2026-12-23 on Linux x86_64 from commit `2f30c74015f5` with
+Status `experimental`. Generated 2026-12-24 on Linux x86_64 from commit `2f825ded950f` with
 `validation/probes/fs-recon-all/record.py` (queue items 3.7-01 to 3.7-13).
 
 - **Replica:** `crates-freesurfer/larmorx-freesurfer-recon`, the larmorx-freesurfer program (`larmorx-freesurfer
   [--upstream-defects reproduce|fix] freesurfer recon-all ...`).
 - **Reference:** FreeSurfer 8.2.0's official scripts and `mri_seg_diff` (Ubuntu 22.04, `/bin/tcsh` 6.21.00).
 - **Not in this record:** the programs themselves: each has its own record; whole heads with larmorx's programs:
-  `validation/investigations/freesurfer-whole-stream`. Four programs of the longitudinal stream have no port yet (`mri_concatenate_lta`, `mri_diff`,
-  `mri_map_cpdat`, `mri_fuse_segmentations`): recon-all runs the user's own or names them and stops.
+  `validation/investigations/freesurfer-whole-stream`. The longitudinal stream's own programs: `freesurfer-longitudinal.md`;
+  a whole head through that stream has not been compared yet.
 
 ## Against the official programs
 
@@ -32,6 +32,7 @@ reproduced": tcsh's trace of its own lines (`-debug`, `-verbose`, `-echo`), a na
 | `long` | the scripts of the longitudinal stream's start (rca-long-tp-init, rca-base-init, longmc, mri_add_new_tp, make_upright, fname2stem) with stand-ins for their programs: every option, message and failure; the status, both streams, every file and its mode | 176 | 176 | 0 | 0 | 147 | 29 | 0 |
 | `long-runs` | recon-all -base, -long, -long-samseg, -addtp and -restart with stand-ins: a base made, a time point from it, both again after edits, a failure at their programs; the same | 49 | 48 | 1 | 0 | 14 | 35 | 0 |
 | `random-long` | random calls of -base and -long with the steps' flags, a program that fails in a third of them; the same | 800 | 800 | 0 | 0 | 640 | 160 | 0 |
+| `edits` | recon-all -show-edits on a subject edited by hand, with FreeSurfer's and larmorx's own mri_compile_edits, and SET_FS_CMD_TIMING's two files; the same | 14 | 14 | 0 | 0 | 10 | 4 | 0 |
 | `calls` | recon-all's calls: sMRIPrep's and the reference runs', the longitudinal stream's, every refusal; the status, the messages and every variable of the script once its checks are done | 148 | 148 | 0 | 0 | 131 | 17 | 0 |
 | `flags` | every flag of recon-all by each of its names and every parameter, in both streams; the same | 1028 | 1022 | 6 | 0 | 1006 | 22 | 0 |
 | `random` | random calls of three to eight flags; the same | 400 | 400 | 0 | 0 | 367 | 33 | 0 |

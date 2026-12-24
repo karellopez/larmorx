@@ -1104,6 +1104,33 @@ def mri_hmc_world(
     motion parameters computed by the ``larmorx-nc`` replica, for the series at ``series``
     registered to the reference at ``reference`` (``None``: the series' grid)."""
 
+# --- larmorx's own surface registration (larmorx/surface) --------------------------------------
+
+def surface_read(path: Path) -> tuple[tuple[np.ndarray, np.ndarray], str]:
+    """A GIFTI file's surface: ``((points, faces), structure)``, float64 and int64
+    (:func:`larmorx.surface.read_surface`)."""
+
+def surface_read_map(path: Path) -> np.ndarray:
+    """A GIFTI map's values, float64 (:func:`larmorx.surface.read_map`)."""
+
+def surface_write_sphere(path: Path, points: np.ndarray, faces: np.ndarray, structure: str) -> None:
+    """Writes a sphere's GIFTI file (:meth:`larmorx.surface.Surface.save_sphere`)."""
+
+def surface_register(
+    person: tuple[np.ndarray, np.ndarray],
+    maps: list[np.ndarray],
+    reference: tuple[np.ndarray, np.ndarray],
+    reference_maps: list[np.ndarray],
+    weight: np.ndarray | None,
+    importance: list[float],
+    distortion: str,
+    prices: tuple[float, float, float] | None,
+    finest: int,
+    rotation: bool,
+    n_threads: int,
+) -> dict[str, Any]:
+    """:func:`larmorx.surface.register` on arrays: a dict of its results."""
+
 # --- sdcflows' field-map estimation, ported (larmorx/sdcflows) ---------------------------------
 
 def sdcflows_bspline_grid(

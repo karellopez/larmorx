@@ -123,3 +123,9 @@ mistake is the probe's, not the port's (the replays had compared every label byt
   the vertices, now 0.8 s through the positions (phases from the example `fs_label2label_phases`).
   The surface reads (three per `fsaverage` label, about 0.6 to 1.0 s each under that load) are now
   most of a label's time; fs.surf's reader is track D's.
+- Speed again (2026-12-24, relay 83: a whole recon-all runs this program 74 times, 296 s of our stream's 4,724): the
+  closest vertices come from the vertices kept by small cells of space (fs.surf's `nearest::VertexGrid`, the same vertex
+  and distance), and the three surfaces are read for their positions, normals and neighbours alone (`look::read_to_look`).
+  A label of `fsaverage` on ds000005 (BA1, left; both sides in turn, three rounds, medians, load 47): FreeSurfer 6.6 s,
+  before 5.4 s, now 2.0 s; 385 MiB against 465 before and FreeSurfer's 512. The 72 recorded labels of each of two heads
+  (ds000005, ds005454) are the recordings' files, byte for byte.

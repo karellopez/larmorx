@@ -6,10 +6,10 @@
 //! `recon-config.yaml`), `-superclean` and the `-clean-*` flags, the seed and control points, `-cw256`,
 //! `-show-edits`.
 
-use larmorx_core::defects::{FS_1818, FS_1819};
+use larmorx_core::defects::{FS_1818, FS_1819, FS_1823};
 use larmorx_freesurfer_core::ctime;
 use larmorx_freesurfer_core::version::get_all_info;
-use larmorx_freesurfer_volumes::script::{Flow, Sh, reason};
+use larmorx_freesurfer_volumes::script::{Flow, Log, Sh, reason};
 
 use super::Recon;
 use crate::common::{cp, raw, words_of, write_file};
@@ -795,6 +795,31 @@ impl Recon<'_, '_> {
         Ok(())
     }
 
+    /// `` `grep mri_compile_edits_found <log> | awk '{print $1}'` ``: FS-1823: the message of a volume that is not
+    /// there ends in a zero byte in FreeSurfer, `grep` then takes the log for a binary file, and the edits of the
+    /// volumes that are there are not counted.
+    fn counted(&mut self, log: &str, found: Option<i32>, text: &str) -> i32 {
+        let n = found.unwrap_or(0);
+        if self.sh.reproduce() {
+            if found.is_none() || !text.contains('\0') {
+                return n;
+            }
+            let _ = writeln!(self.sh.err, "grep: {log}: binary file matches");
+            self.sh.notice(
+                &FS_1823,
+                format!("recon-all: -show-edits: the {n} edits of the volumes are not counted, as in FreeSurfer (one of its volumes is not there)"),
+            );
+            return 0;
+        }
+        if n != 0 && text.lines().any(|l| l.starts_with("error: ")) {
+            self.sh.notice(
+                &FS_1823,
+                format!("recon-all: -show-edits: the {n} edits of the volumes are counted (FreeSurfer loses them where one of its volumes is not there)"),
+            );
+        }
+        n
+    }
+
     /// `-show-edits`: what a person changed. The volumes' edits are `mri_compile_edits`' to find.
     fn show_edits(&mut self, dir: &str) -> Flow {
         let mut n = 0;
@@ -865,10 +890,19 @@ impl Recon<'_, '_> {
             ],
         );
         if self.v.on("RunIt") {
-            let _ = writeln!(
-                self.sh.err,
-                "larmorx: recon-all: -show-edits: mri_compile_edits is not ported yet: the volumes' edits are not counted"
-            );
+            let own = format!("{dir}/tmp/compile_edits");
+            self.sh.rm_f(&own);
+            let [log, own] = [self.v.text("LF"), own].map(|name| Log { name, fixed: None });
+            let cmd = self.v.words("cmd").to_vec();
+            crate::longitudinal::run(self.sh, &[&log, &own], false, &cmd);
+            let (_, text) = self.sh.cat(&own.name);
+            let shown = String::from_utf8_lossy(&text);
+            let found = shown
+                .lines()
+                .find(|l| l.contains("mri_compile_edits_found"))
+                .and_then(|l| l.split_whitespace().next())
+                .map(|k| k.parse::<i32>().unwrap_or(0));
+            n += self.counted(&own.name, found, &shown);
         }
         self.log("LF", &format!("{n} edits were found for subject {subject}"));
         Ok(())

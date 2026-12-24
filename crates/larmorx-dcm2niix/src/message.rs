@@ -24,6 +24,11 @@ impl Messages {
         parts.flat_map(|(_, b)| b.iter().copied()).collect()
     }
 
+    /// Adds what was printed elsewhere.
+    pub fn extend(&mut self, more: Messages) {
+        self.0.extend(more.0);
+    }
+
     pub(crate) fn out(&mut self, message: Vec<u8>) {
         self.0.push((Stream::Out, message));
     }
@@ -59,6 +64,12 @@ impl Piece for String {
 impl Piece for &[u8] {
     fn put(&self, line: &mut Vec<u8>) {
         line.extend_from_slice(self);
+    }
+}
+
+impl<const N: usize> Piece for &[u8; N] {
+    fn put(&self, line: &mut Vec<u8>) {
+        line.extend_from_slice(*self);
     }
 }
 

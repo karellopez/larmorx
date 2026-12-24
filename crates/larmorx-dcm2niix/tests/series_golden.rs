@@ -1,0 +1,230 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Whole series against dcm2niix v1.0.20241211 itself: folders the test makes (`shared/series.rs`), the
+//! images they give, with their names, gradients and everything printed. The constants for `reproduce` are
+//! the hashes of the program's own output, made with `validation/investigations/dcm2niix/golden.py`:
+//!
+//! `LARMORX_DCM_KEEP=<folder> cargo test --release -p larmorx-dcm2niix --test series_golden`
+//!
+//! The program is given each folder's files as a list, so that no disk's order plays a part.
+
+#[path = "shared/made.rs"]
+#[allow(dead_code)]
+mod made;
+#[path = "shared/series.rs"]
+mod series;
+#[path = "shared/show.rs"]
+#[allow(dead_code)]
+mod show;
+
+use std::fmt::Write as _;
+use std::path::Path;
+
+use larmorx_core::defects::UpstreamDefects;
+use larmorx_dcm2niix::series::{Converted, Folder, Memory, Options, Range16, Stack, convert};
+use larmorx_dcm2niix::{Prefs, Stream};
+use sha2::{Digest, Sha256};
+
+const FOLDERS: usize = 120;
+
+/// Defects whose answer is memory the program never set, or a crash.
+const MEMORY: [&str; 4] = ["DCM-18", "DCM-43", "DCM-46", "DCM-51"];
+
+/// The options of each run, as the program takes them (`golden.py`) and here.
+fn runs() -> [(&'static str, Options); 3] {
+    let prefs = Prefs {
+        defects: UpstreamDefects::Reproduce,
+        ..Prefs::default()
+    };
+    let usual = Options {
+        name: "%f_%p_%t_%s".into(),
+        single_file: true,
+        prefs,
+        ..Options::default()
+    };
+    [
+        ("series", usual.clone()),
+        (
+            // -m y -y n -v 1 -f %s_%4r_%d
+            "series stacked",
+            Options {
+                stack: Stack::Always,
+                turn_rows: false,
+                name: "%s_%4r_%d".into(),
+                prefs: Prefs {
+                    verbose: 1,
+                    ..prefs
+                },
+                ..usual.clone()
+            },
+        ),
+        (
+            // -m o -x i -l y -p n -z 3 -f %s_%m_%z
+            "series apart",
+            Options {
+                stack_varying: false,
+                turn_3d: false,
+                range16: Range16::Stretched,
+                philips_precise: false,
+                volumes_apart: true,
+                name: "%s_%m_%z".into(),
+                ..usual
+            },
+        ),
+    ]
+}
+
+fn hash(text: &str) -> String {
+    let digest = Sha256::digest(text.as_bytes());
+    digest.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// What a conversion printed and wrote, its folders masked.
+fn listing(i: usize, folder: &Path, out: &Path, done: &Converted) -> String {
+    let mut text = format!("=== {i:03}\nstatus {}\n", done.status);
+    for stream in [Stream::Out, Stream::Err] {
+        let printed = done.messages.bytes(stream);
+        let printed = String::from_utf8_lossy(&printed)
+            .replace(&*out.to_string_lossy(), "OUT")
+            .replace(&*folder.to_string_lossy(), "IN")
+            .replace('\\', "/"); // the separator, and every other one alike
+        text += &printed;
+        if !printed.is_empty() && !printed.ends_with('\n') {
+            text.push('\n');
+        }
+    }
+    let mut files: Vec<_> = std::fs::read_dir(out).unwrap().flatten().collect();
+    files.sort_by_key(|f| f.file_name());
+    for file in files {
+        let bytes = std::fs::read(file.path()).unwrap();
+        let name = file.file_name().to_string_lossy().into_owned();
+        writeln!(text, "{name} {} {:016x}", bytes.len(), show::mixed(&bytes)).unwrap();
+    }
+    text
+}
+
+fn make(folder: &Path, i: usize) {
+    std::fs::create_dir(folder).unwrap();
+    let mut list = String::new();
+    for (name, bytes) in series::folder(i) {
+        let path = folder.join(name);
+        std::fs::write(&path, bytes).unwrap();
+        writeln!(list, "{}", path.display()).unwrap();
+    }
+    std::fs::write(folder.join("list.txt"), list).unwrap();
+}
+
+#[test]
+fn the_program_and_the_port_give_the_same_series() {
+    let scratch = tempfile::tempdir().unwrap();
+    let mut found = String::new();
+    let folder = |i: usize| scratch.path().join(format!("in{i:03}"));
+    (0..FOLDERS).for_each(|i| make(&folder(i), i));
+    for (name, options) in runs() {
+        let (mut text, mut listed) = (String::new(), 0);
+        for i in 0..FOLDERS {
+            let out = scratch.path().join("out");
+            std::fs::create_dir(&out).unwrap();
+            let list = folder(i).join("list.txt");
+            let done = convert(&list, &options, &mut Folder::new(&out));
+            let noted = |id: &&str| done.notices.iter().any(|n| n.defect.id == *id);
+            if !MEMORY.iter().any(noted) {
+                text += &listing(i, &folder(i), &out, &done);
+                listed += 1;
+            }
+            std::fs::remove_dir_all(&out).unwrap();
+        }
+        writeln!(found, "{name} {listed} {}", hash(&text)).unwrap();
+        if let Some(keep) = std::env::var_os("LARMORX_DCM_KEEP") {
+            let keep = Path::new(&keep);
+            for i in 0..FOLDERS {
+                let to = keep.join(format!("in{i:03}"));
+                std::fs::create_dir_all(&to).unwrap();
+                for file in std::fs::read_dir(folder(i)).unwrap().flatten() {
+                    std::fs::copy(file.path(), to.join(file.file_name())).unwrap();
+                }
+            }
+            std::fs::write(keep.join(format!("{name}.txt")), &text).unwrap();
+        }
+    }
+    // Corrected: the folders themselves, whose files come by name.
+    let mut text = String::new();
+    for i in 0..FOLDERS {
+        let out = scratch.path().join("out");
+        std::fs::create_dir(&out).unwrap();
+        let done = convert(&folder(i), &Options::default(), &mut Folder::new(&out));
+        text += &listing(i, &folder(i), &out, &done);
+        std::fs::remove_dir_all(&out).unwrap();
+    }
+    writeln!(found, "corrected {FOLDERS} {}", hash(&text)).unwrap();
+    assert_eq!(found, EXPECTED);
+}
+
+/// The same images on any number of threads, in memory as in files.
+#[test]
+fn threads_and_memory() {
+    let scratch = tempfile::tempdir().unwrap();
+    let mut images = 0;
+    for i in 0..24 {
+        let folder = scratch.path().join(format!("in{i}"));
+        make(&folder, i);
+        let one = Options::default();
+        let four = Options {
+            n_threads: 4,
+            ..Options::default()
+        };
+        let mut memory = [Memory::default(), Memory::default()];
+        let first = convert(&folder, &one, &mut memory[0]);
+        let second = convert(&folder, &four, &mut memory[1]);
+        assert_eq!(
+            (first.status, &first.messages),
+            (second.status, &second.messages)
+        );
+        let out = scratch.path().join(format!("out{i}"));
+        std::fs::create_dir(&out).unwrap();
+        convert(&folder, &one, &mut Folder::new(&out));
+        assert_eq!(memory[0].images.len(), memory[1].images.len());
+        for (a, b) in memory[0].images.iter().zip(&memory[1].images) {
+            assert_eq!((&a.name, &a.image), (&b.name, &b.image));
+            let file = std::fs::read(out.join(format!("{}.nii", a.name))).unwrap();
+            assert_eq!(file[..348], a.image.header.to_bytes());
+            assert_eq!(file[352..], a.image.voxels);
+            images += 1;
+        }
+    }
+    assert!(images > 24);
+}
+
+/// Files whose study date is no number are not even like themselves (the program crashes).
+#[test]
+fn a_date_that_is_no_number() {
+    let scratch = tempfile::tempdir().unwrap();
+    let mut files = 0;
+    for (name, mut bytes) in series::folder(0) {
+        let at = bytes.windows(4).position(|w| w == [8, 0, 0x20, 0]).unwrap() + 8;
+        bytes[at..at + 8].copy_from_slice(b"nan     ");
+        std::fs::write(scratch.path().join(name), bytes).unwrap();
+        files += 1;
+    }
+    for defects in [UpstreamDefects::Fix, UpstreamDefects::Reproduce] {
+        let prefs = Prefs {
+            defects,
+            ..Prefs::default()
+        };
+        let options = Options {
+            prefs,
+            ..Options::default()
+        };
+        let mut memory = Memory::default();
+        let done = convert(scratch.path(), &options, &mut memory);
+        assert_eq!((done.status, memory.images.len()), (0, files));
+        assert!(done.notices.iter().any(|n| n.defect.id == "DCM-62"));
+    }
+}
+
+/// The first three: the program's own.
+const EXPECTED: &str = "\
+series 120 0f0bf2dc06c668a8afdf2753d76ef1e59477413aa58a041cd79c632ce61d3338
+series stacked 120 6130c7c72392ade66e80cf3dac8084817a7f7ba0baa479f4a4ebbe169076707e
+series apart 120 29a3f2415a82dedf6ae4e7b9838426bbe54797ac0d41e3fc1e08dcb320528095
+corrected 120 be6f93b6b2dc487f53677bb4680788661d24c82021da9074862391c9167bae61
+";

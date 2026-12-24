@@ -11,6 +11,9 @@ import pytest
 
 import larmorx as lx
 
+#: the clean rooms, whatever replicas this machine has installed
+pytestmark = pytest.mark.usefixtures("no_replica")
+
 TURN = np.array(
     [[0.98, 0.17, -0.1, 4.5], [-0.18, 0.97, 0.12, -7.25], [0.11, -0.1, 0.99, 12], [0, 0, 0, 1]]
 )
@@ -80,5 +83,5 @@ def test_errors(tmp_path: Path) -> None:
         lx.freesurfer.lta_convert(tmp_path / "none.lta")
     with pytest.raises(ValueError, match="format is one of"):
         lx.freesurfer.lta_convert("identity", {"xyz": "a"})
-    with pytest.raises(NotImplementedError, match="larmorx-freesurfer"):
+    with pytest.raises(lx.ReplicaNotFoundError, match="larmorx-freesurfer"):
         lx.freesurfer.lta_convert("identity", implementation="replica")

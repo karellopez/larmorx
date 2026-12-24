@@ -20,11 +20,22 @@ import json
 import platform
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
+sys.path.insert(0, str(REPO / "validation" / "src"))
+
+from larmorx_validation.freesurfer import record_cases  # noqa: E402
+
 NAME = "freesurfer-mri-normalize"
+#: recon-all's calls: their place among a run's mri_normalize steps -> what they do, the command
+CALLS = {
+    "1": ("recon-all's first call: the head after the correction of its slow brightness changes", "mri_normalize -g 1 -seed 1234 -mprage nu.mgz T1.mgz"),
+    "2": ("recon-all's second call: the brain, with its segmentation and its mask", "mri_normalize -seed 1234 -mprage -aseg aseg.presurf.mgz -mask brainmask.mgz norm.mgz brain.mgz"),
+    "3": ("recon-all's call on a T2-weighted image, inside the white surfaces", "mri_normalize -seed 1234 -sigma 0.5 -nonmax_suppress 0 -min_dist 1 -aseg aseg.presurf.mgz -surface rh.white identity.nofile -surface lh.white identity.nofile T2.prenorm.mgz T2.norm.mgz"),
+}  # fmt: skip
 
 
 def commit() -> str:
@@ -43,6 +54,40 @@ def commit() -> str:
     return head + ("-dirty" if dirty else "")
 
 
+def probe_cases(progs: list[dict]) -> list[dict]:
+    """The probe's command lines (``prog.py``'s rows), one case each."""
+    out = []
+    for p in progs:
+        for r in p["rows"]:
+            rep, fix = r["reproduce"], r.get("fix")
+            ids = ", ".join(rep["notices"])
+            cmd = record_cases.command("mri_normalize", r["args"])
+            if rep.get("skip"):
+                outcome, why = (
+                    "expected-divergence",
+                    f"FreeSurfer reads memory it does not own, or crashes ({ids}): its answer is not one to compare",
+                )
+            elif rep["differ"]:
+                outcome, why = "fail", "; ".join(rep["differ"])[:240]
+            else:
+                outcome = "both-error" if r["official_exit"] else "pass"
+                why = "FreeSurfer's exit status, lines and files, every one"
+            if fix and not fix.get("skip"):
+                why += (
+                    "; in `fix` the same"
+                    if not fix["differ"]
+                    else f"; in `fix` the corrections it names: {', '.join(fix['notices'])}"
+                )
+            n = (
+                int(rep["exit"] == r["official_exit"])
+                if rep.get("skip")
+                else int(not rep["differ"])
+            )
+            out.append(record_cases.entry(f"options/{p['seed']}-{r['case']:03d}", "options",
+                f"made-up volumes (seed {p['seed']}), FreeSurfer's exit status {r['official_exit']}", cmd, outcome, f"{n}/1", why))  # fmt: skip
+    return out
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--replays", type=Path, required=True, help="<dir>/replay-<mode>/<run>.json")
@@ -50,6 +95,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--prog", type=Path, nargs="+", required=True)
     ap.add_argument("--memory", type=Path)
     ap.add_argument("--golden", required=True)
+    ap.add_argument(
+        "--speed",
+        type=Path,
+        nargs="*",
+        default=[],
+        help="time_steps.py's JSON files (its --base the clean room)",
+    )
+    ap.add_argument("--speed-note", default="", help="where and beside what the times were taken")
     ap.add_argument("--out", type=Path, default=REPO / "docs" / "validation")
     a = ap.parse_args(argv)
     stamp = commit()
@@ -101,6 +154,25 @@ def main(argv: list[str] | None = None) -> int:
         "golden_sha256": a.golden,
         "memory": memory,
     }
+    payload["steps"] = [
+        {"run": r["run"], "step": r["step"], "mode": mode, "verdict": r["verdict"]}
+        for mode, rows in steps.items()
+        for r in rows
+    ]
+    payload["cases"] = record_cases.recorded(payload["steps"], CALLS) + probe_cases(progs)
+    per = {}
+    for f in a.speed:
+        for r in json.loads(f.read_text(encoding="utf-8")):
+            per[(r["run"], r["step"], int(r["threads"]))] = r
+    payload["speed"] = record_cases.speed_rows(
+        per,
+        {
+            "1": "the first call (T1.mgz)",
+            "2": "the second call (brain.mgz)",
+            "3": "the call on a T2",
+        },
+    )
+    payload["speed_note"] = a.speed_note
     a.out.mkdir(parents=True, exist_ok=True)
     (a.out / f"{NAME}.json").write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8")
     r = payload["replay"]
@@ -116,7 +188,8 @@ def main(argv: list[str] | None = None) -> int:
         "",
         "## recon-all's calls, replayed",
         "",
-        "Every recorded `mri_normalize` step of the 12 runs (6 heads, the classic and v8 streams; "
+        f"Every recorded `mri_normalize` step of the {len({s['run'] for s in payload['steps']})} runs (the classic and v8 streams, and "
+        "recon-all's call on a T2-weighted image; "
         "`-g 1 -seed 1234 -mprage nu.mgz T1.mgz` and `-seed 1234 -mprage -aseg aseg.presurf.mgz "
         "-mask brainmask.mgz norm.mgz brain.mgz`), rebuilt and run by the replay tool "
         "(`docs/validation/freesurfer-replay.md`) at one thread:",
@@ -169,6 +242,20 @@ def main(argv: list[str] | None = None) -> int:
             f"- {m['case']} ({m['mode']}): {m['larmorx_mib']:.0f} MiB, FreeSurfer "
             f"{m['freesurfer_mib']:.0f} MiB."
         )
+    if payload["speed"]:
+        lines += ["", "## Speed", "",
+                  "`validation/probes/fs-speed/time_steps.py`: recon-all's calls, the programs one after the other in turns in one memory box, the "
+                  f"same thread count on every side, the medians in seconds a call. {a.speed_note}", "",
+                  "| call | " + " | ".join(f"{n} thread{'s' if n > 1 else ''}: FreeSurfer, replica, clean room" for n in (1, 4, 8)) + " |",
+                  "|---|---|---|---|"]  # fmt: skip
+        for r in payload["speed"]:
+            cells = []
+            for n in ("1", "4", "8"):
+                x = r["threads"].get(n)
+                cells.append(
+                    f"{x['official_s']}, {x['port_s']}, {x.get('clean_s', '–')}" if x else ""
+                )
+            lines.append(f"| {r['label']} | " + " | ".join(cells) + " |")
     (a.out / f"{NAME}.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"wrote {a.out / NAME}.json and .md from {stamp}")
     return 1 if stamp.endswith("-dirty") else 0

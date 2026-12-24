@@ -2983,3 +2983,12 @@ The user, asked what follows FreeSurfer's replicas on the way to fMRIPrep:
   keeps the original program's default.
 - **`mri_cc`'s golden cases run on GitHub with a volume of 140 x 136 x 138 voxels** (the user: "Yes we should allow GitHub to test with this larger image"), an exception to the limit of 32 voxels a side: FreeSurfer's method
   turns the head upright around voxel 128 and finds no midline in a smaller one. About 1.4 s a platform for both cases; the volume is made by the test. The limit stays for every other case.
+
+## 2026-12-24 (evening): the clean-room audit is to be transparent; a script's commit is attributed wherever its title stands (the user)
+- **What had happened.** The audit stopped batch 175 at one commit nobody had made, by its records: the orchestrator's merge of two clean rooms' branches (0276c9223), made by a small script whose call held the title as its third
+  argument; the audit knew it as the first one only. Both chains had added a line at the same places of a list; the merge holds both, and every line of its 27 clean-room files stands in one of its two parents.
+- **The decision.** The audit's tool changes only with the user's word when it flags the orchestrator. The user, asked: "Okay, no problem, I want to be transparent and to really proof the clean rooms if someone ask or try to point us badly".
+  The title is found wherever it stands among a script's arguments; the output must still hold the hash with exactly that title. Before and after, over the same records: 937 commits, one with another assignment, that merge (nobody before,
+  the orchestrator now); ten new tests, seven of them for calls that prove nothing.
+- **The page stays open about who did the work**: AI agents (Claude Code), by their roles, the orchestrator's own edits included. That is apart from authorship: commits, pull requests and release notes never name an AI co-author
+  (rule 9). From now on the orchestrator commits a merge that touches a clean room's crate in the call itself, not through a script.

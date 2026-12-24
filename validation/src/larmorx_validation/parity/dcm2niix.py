@@ -4,8 +4,8 @@
 The comparisons are the port's own tools (``validation/investigations/dcm2niix/``, its README), run here on the
 command as it is installed:
 
-- ``public``: whole public validation sets of dcm2niix's authors (``fetch_dcm_qa.py``), five sets of options
-  each;
+- ``public``: whole public validation sets of dcm2niix's authors (``fetch_dcm_qa.py``; those that keep their
+  files compressed also unpacked, ``--unpack``), five sets of options each;
 - ``made``: folders of small series made from a seed (``made_series.py``): every maker, order and
   contradiction, with what scanners tell beside an image, and some with damaged files;
 - ``command``: calls with random arguments, right and wrong ones, with and without a settings file
@@ -40,6 +40,7 @@ SUITE = "dcm2niix"
 TOOLS = Path(__file__).resolve().parents[4] / "validation/investigations/dcm2niix"
 PROGRAM = "oracles/dcm2niix-1.0.20241211"
 PUBLIC = "oracles/inputs/dcm2niix/qa"
+UNPACKED = "oracles/inputs/dcm2niix/unpacked"
 
 #: Every option set of a public set's case: names and sidecars with the person; the options that change an
 #: image; the other formats, compressed or not.
@@ -191,7 +192,7 @@ def run_case(case: Case, checks: CheckList) -> None:
     with tempfile.TemporaryDirectory(prefix="lx-dcm2niix-") as name:
         at = Path(name).resolve()
         if kind == "public":
-            folder = workspace() / PUBLIC / what[0]
+            folder = workspace() / what[0]
             if not folder.is_dir():
                 raise Outcome(SKIPPED, f"{folder.name} is not here (fetch_dcm_qa.py)")
             wrong = []

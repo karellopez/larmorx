@@ -47,9 +47,9 @@ fn solved(e: &Equations) -> ([[f64; 3]; 4], [[f64; 4]; 4]) {
     let mut at = 0;
     for c in 0..4 {
         let mut largest = (0.0, None);
-        for r in at..4 {
-            if m[r][c].abs() > largest.0 {
-                largest = (m[r][c].abs(), Some(r));
+        for (r, row) in m.iter().enumerate().skip(at) {
+            if row[c].abs() > largest.0 {
+                largest = (row[c].abs(), Some(r));
             }
         }
         let Some(p) = largest.1 else {

@@ -177,13 +177,14 @@ impl Frame {
         let x = dot(third, along);
         let (across, height) = unit(std::array::from_fn(|k| third[k] - along[k] * x));
         let place = |v: V3| [dot(v, along), dot(v, across)];
+        // (false too where a number is none: such a triangle keeps its frame, and has no answer)
+        let crooked = dot(along, across).abs() > 0.01;
         Frame {
             corner: a,
             along,
             across,
             places: [[0.0; 2], place(second), place(third)],
-            // (written so that numbers that are none do not make it wrong)
-            right: height != 0.0 && !(dot(along, across).abs() > 0.01),
+            right: height != 0.0 && !crooked,
         }
     }
 
@@ -207,10 +208,10 @@ impl Frame {
             let across = [k[0] - b[0], k[1] - b[1]];
             let t = dot2(across, n);
             let inwards = [across[0] - n[0] * t, across[1] - n[1] * t];
-            if !(dot2(from, inwards) < 0.0) {
+            let outside = dot2(from, inwards) < 0.0;
+            if !outside {
                 continue;
             }
-            // the point is on the outer side of this edge
             let t = dot2(from, n);
             let (place, at, share) = if t <= 0.0 {
                 (b, c[j], 0.0)
@@ -901,10 +902,10 @@ impl Best {
 #[inline(always)]
 fn distances(p: V3, node: &Node) -> [f32; LANES] {
     let mut out = [0.0; LANES];
-    for k in 0..3 {
-        for (o, (&l, &h)) in out.iter_mut().zip(node.low[k].iter().zip(&node.high[k])) {
-            let below = l - p[k];
-            let above = p[k] - h;
+    for (p, (low, high)) in p.into_iter().zip(node.low.iter().zip(&node.high)) {
+        for (o, (&l, &h)) in out.iter_mut().zip(low.iter().zip(high)) {
+            let below = l - p;
+            let above = p - h;
             let d = if below > above { below } else { above };
             let d = if d > 0.0 { d } else { 0.0 };
             *o += d * d;

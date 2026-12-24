@@ -187,7 +187,7 @@ mod tests {
 
     #[test]
     fn pieces_and_blanks_do_not_matter() {
-        let bytes: Vec<u8> = (0..1000u32).map(|i| (i * i >> 3) as u8).collect();
+        let bytes: Vec<u8> = (0..1000u32).map(|i| ((i * i) >> 3) as u8).collect();
         let t = text(&bytes);
         let folded: String = t
             .as_bytes()

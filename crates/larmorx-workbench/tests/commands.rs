@@ -19,7 +19,7 @@ fn ball(n: i32) -> Surface {
     let mut triangles = Vec::new();
     let mut vertex = |k: [i32; 3]| {
         *seen.entry(k).or_insert_with(|| {
-            let v = k.map(|x| f64::from(x));
+            let v = k.map(f64::from);
             let l = v.iter().map(|x| x * x).sum::<f64>().sqrt();
             points.push(v.map(|x| (x / l * 100.0) as f32));
             points.len() as i32 - 1

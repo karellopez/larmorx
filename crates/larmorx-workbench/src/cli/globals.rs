@@ -189,8 +189,11 @@ pub fn due(args: &mut Vec<String>) -> Result<Vec<&'static str>, String> {
     Ok(left)
 }
 
+/// A word and the text it asks for.
+pub type Text = (&'static str, fn() -> String);
+
 /// What asks for a text instead of a command.
-pub const INFORMATION: [(&str, fn() -> String); 11] = [
+pub const INFORMATION: [Text; 11] = [
     ("-help", help),
     ("-arguments-help", arguments_help),
     ("-global-options", global_help),

@@ -56,6 +56,9 @@ impl Areas {
     }
 }
 
+/// A vertex and its weight.
+type Entry = (u32, f32);
+
 /// For each vertex of the new mesh, the vertices of the current one it gets its value from and their
 /// weights, one list behind the other.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -76,7 +79,7 @@ impl Weights {
     /// Lists made by `row` for each vertex.
     fn made(n: usize, row: impl Fn(usize, &mut Vec<(u32, f32)>) + Sync) -> Weights {
         const SOME: usize = 1 << 12;
-        let parts: Vec<(Vec<u32>, Vec<(u32, f32)>)> = (0..n.div_ceil(SOME))
+        let parts: Vec<(Vec<u32>, Vec<Entry>)> = (0..n.div_ceil(SOME))
             .into_par_iter()
             .map(|k| {
                 let (mut ends, mut entries) =
@@ -360,9 +363,9 @@ impl Meshes<'_> {
         });
         // each current vertex gives its whole area away
         let mut sums = vec![0.0f64; back.len()];
-        for v in 0..forward.len() {
+        for (v, &area) in new_area.iter().enumerate() {
             for &(i, w) in weights.of(v) {
-                sums[i as usize] += f64::from(w) * f64::from(new_area[v]);
+                sums[i as usize] += f64::from(w) * f64::from(area);
             }
         }
         let used: Vec<bool> = {

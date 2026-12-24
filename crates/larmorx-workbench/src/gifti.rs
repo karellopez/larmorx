@@ -317,7 +317,7 @@ enum In {
     Label,
     Array,
     Matrix,
-    InMatrix,
+    MatrixPart,
     Data,
 }
 
@@ -417,7 +417,7 @@ fn scan<'a>(
                         }
                     },
                     Some(In::Matrix) => match n {
-                        "DataSpace" | "TransformedSpace" | "MatrixData" => In::InMatrix,
+                        "DataSpace" | "TransformedSpace" | "MatrixData" => In::MatrixPart,
                         _ => {
                             return child(
                                 "CoordinateSystemTransformMatrix",
@@ -429,7 +429,7 @@ fn scan<'a>(
                     Some(In::Value) => return alone("Value"),
                     Some(In::Label) => return alone("Label"),
                     Some(In::Data) => return alone("Data"),
-                    Some(In::InMatrix) => return alone("MatrixData"),
+                    Some(In::MatrixPart) => return alone("MatrixData"),
                 });
             }
             Event::Text(some) => match open.last() {
@@ -506,7 +506,7 @@ struct Decoded {
 /// holds; whether it was one.
 fn whole(v: f32, fix: bool) -> (i32, bool) {
     // (2^31 itself is the first one too large)
-    if v >= -2_147_483_648.0 && v < 2_147_483_648.0 {
+    if (-2_147_483_648.0..2_147_483_648.0).contains(&v) {
         (v as i32, false)
     } else {
         (if fix { v as i32 } else { i32::MIN }, true)

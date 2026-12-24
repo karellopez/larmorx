@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import shutil
+import struct
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -24,10 +25,13 @@ from heads import probe
 
 REST = "atlas.gca init.lta out.mgz"
 MASK = "-mask mask.mgz"
+#: Atlases of other grids: how many voxels lie between two prior points, and between two nodes.
+GRIDS = ((1, 2), (2, 2), (4, 4), (4, 8))
 CASES = {
     **{f"noise-{k}": f"-fsamples fs.mgz -n 2 -c c.mgz {MASK} noise{k}.mgz {REST}" for k in range(6)},
     **{f"noise-real-{k}": f"-fsamples fs.mgz -n 3 -prior 0.3 -c c.mgz {MASK} real{k}.mgz {REST}" for k in range(4)},
     **{f"far-{k}": f"-fsamples fs.mgz -n {n} -c c.mgz {MASK} far{k}.mgz {REST}" for k, n in enumerate((1, 1, 1, 2, 2))},
+    **{f"grid-{p}-{n}": f"-fsamples fs.mgz -c c.mgz -n {1 if p == 4 else 2} {MASK} noise0.mgz grid{p}{n}.gca init.lta out.mgz" for p, n in GRIDS},
     "short": f"-c c.mgz {MASK} short.mgz {REST}",
     "negative": f"-c c.mgz -W negative.mgz {REST}",
     "ushort": f"-c c.mgz {MASK} ushort.mgz {REST}",
@@ -71,9 +75,38 @@ CASES = {
 }  # fmt: skip
 
 
+def atlas(prior: int, node: int) -> bytes:
+    """The probe's atlas on other grids: each prior point's labels by their share of its cube of voxels, each node's
+    classes the labels of its cube."""
+    n = probe.N
+    label, _, _ = probe.tissue(n)
+
+    def cubes(size: int) -> list[tuple[np.ndarray, np.ndarray]]:
+        return [
+            np.unique(label[x : x + size, y : y + size, z : z + size], return_counts=True)
+            for x in range(0, n, size)
+            for y in range(0, n, size)
+            for z in range(0, n, size)
+        ]
+
+    out = [struct.pack(">3f8i", 5, prior, node, *(n // prior,) * 3, *(n // node,) * 3, 1, 1)]
+    for k, (labels, _) in enumerate(cubes(node)):
+        out.append(struct.pack(">2i", len(labels), 40))
+        for one in labels.tolist():
+            mean = probe.BASE.get(one, 95) + k % 5 - 2
+            out.append(struct.pack(">i2f", one, mean, 25 + one % 7 + k % 3))
+    for labels, count in cubes(prior):
+        out.append(struct.pack(">2i", len(labels), 20))
+        for one, c in zip(labels.tolist(), count.tolist(), strict=True):
+            out.append(struct.pack(">if", one, c / prior**3))
+    geometry = [v for row in probe.MDC for v in row] + list(probe.CENTRE)
+    out.append(struct.pack(">2i12f3i3f", 0xAB2C, 3, *geometry, n, n, n, 1, 1, 1))
+    return b"".join(out)
+
+
 def inputs(d: Path) -> None:
     """The probe's files and those of this script."""
-    done = d / ".complete-v4"
+    done = d / ".complete-v5"
     if done.exists():
         return
     shutil.rmtree(d, ignore_errors=True)
@@ -106,6 +139,8 @@ def inputs(d: Path) -> None:
     save(s / "ushort.mgz", v.astype(np.uint16))
     save(s / "int.mgz", v.astype(np.int32))
     save(s / "asegshort.mgz", lab.astype(np.int16))
+    for grid in GRIDS:
+        (s / "grid{}{}.gca".format(*grid)).write_bytes(atlas(*grid))
     mask = np.asarray(nib.load(s / "mask.mgz").dataobj)
     save(s / "maskreal.mgz", np.where(mask == 1, 1.5, mask / 200).astype(np.float32))
     save(s / "frames.mgz", np.stack([v, v * 0.5], -1).astype(np.uint8))

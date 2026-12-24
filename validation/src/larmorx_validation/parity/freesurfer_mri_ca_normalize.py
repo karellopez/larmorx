@@ -111,6 +111,8 @@ def _apart(probe: ModuleType, a: tuple, b: tuple, folders: tuple[Path, Path], be
             probe.mask(run[k], port, folder)
             for run, port, folder in zip((a, b), (False, True), folders, strict=True)
         )
+        # (larmorx has made relative names whole where a message comes from the volumes' writer)
+        x, y = (text.replace("<folder>/", "") for text in (x, y))
         if x != y:
             pairs = zip(x.splitlines(), y.splitlines(), strict=False)
             first = next((f"{p!r} / {q!r}" for p, q in pairs if p != q), "one is longer")

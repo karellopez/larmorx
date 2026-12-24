@@ -302,6 +302,8 @@ impl Finder<'_> {
             }
         }
         let grid = self.atlas.prior_dims;
+        // (the points within two voxels of the atlas: one on each side for recon-all's)
+        let around = (4.0 / (2.0 * f64::from(self.atlas.prior_spacing))) as usize;
         let likely = samples
             .par_iter()
             .map(|&i| {
@@ -310,7 +312,8 @@ impl Finder<'_> {
                     return Likely::No;
                 }
                 let p = [0, 1, 2].map(|a| usize::from(s.point[a][i]));
-                let beside = [0, 1, 2].map(|a| p[a].saturating_sub(1)..(p[a] + 2).min(grid[a]));
+                let beside = [0, 1, 2]
+                    .map(|a| p[a].saturating_sub(around)..(p[a] + around + 1).min(grid[a]));
                 let mut least = f32::INFINITY;
                 for x in beside[0].clone() {
                     for y in beside[1].clone() {

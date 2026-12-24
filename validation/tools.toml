@@ -33,12 +33,12 @@ validation = "[measured beside FreeSurfer's registration and MSM](record:surface
 
 [[tool]]
 id = "ants-apply-transforms"
-title = "antsApplyTransforms"
+title = "antsApplyTransforms (2D, 3D and 4D; scalars, series, channels, vectors, tensors)"
 eco = "ants"
 page = "/evidence/ants-apply-transforms/"
 use = ["larmorx ants antsApplyTransforms", "lx.ants.apply_transforms"]
 how = "replica (ANTs/ITK)"
-validation = "[{ants-apply-transforms.cases} cases](record:ants-apply-transforms): {ants-apply-transforms.identical} of {ants-apply-transforms.compared} compared bit-identical to ANTs, the rest differ only through glibc's maths; B-spline transforms included; data panel: [{ants-apply-transforms-panel.identical} of {ants-apply-transforms-panel.compared}](record:ants-apply-transforms-panel) as built, all with correctly rounded maths (fMRIPrep's 421 calls in fMRIPrep's fourteen runs)"
+validation = "[{ants-apply-transforms.cases} cases](record:ants-apply-transforms): {ants-apply-transforms.identical} of {ants-apply-transforms.compared} compared bit-identical to ANTs, the rest differ only through glibc's maths; B-spline transforms included, vectors and tensors through a chain checked against ANTs' own collapsed transform; data panel: [{ants-apply-transforms-panel.identical} of {ants-apply-transforms-panel.compared}](record:ants-apply-transforms-panel) as built, all with correctly rounded maths (fMRIPrep's 421 calls in fMRIPrep's fourteen runs)"
 
 [[tool]]
 id = "itk-hdf5"
@@ -69,12 +69,12 @@ validation = "[{ants-denoise.identical} of {ants-denoise.compared}](record:ants-
 
 [[tool]]
 id = "ants-image-math"
-title = "ImageMath (82 of its 154 operations: every one the pipelines call, and those on values, votes, grids and time series)"
+title = "ImageMath (104 of its 154 operations: every one the pipelines call, and those on values, votes, grids, time series, perfusion and labels)"
 eco = "ants"
 page = "/evidence/ants-programs/"
 use = ["larmorx ants ImageMath", "lx.ants.image_math", "lx.ants.image_math_outputs"]
 how = "replica"
-validation = "[{ants-image-math.cases} cases](record:ants-image-math): values bit-identical in {ants-image-math.identical} of {ants-image-math.compared}, headers in {ants-image-math.headers} of {ants-image-math.compared}; ANTS-17, -22 and -23 corrected, checked against known results; ANTS-167, -169, -175, -180, -184 and ITK-118 against NumPy and SciPy; data panel: [{ants-image-math-panel.identical} of {ants-image-math-panel.compared}](record:ants-image-math-panel) bit-identical"
+validation = "[{ants-image-math.cases} cases](record:ants-image-math): values bit-identical in {ants-image-math.identical} of {ants-image-math.compared}, headers in {ants-image-math.headers} of {ants-image-math.compared}; ANTS-17, -22 and -23 corrected, checked against known results; ANTS-167, -169, -175, -180, -184, -196, -197, -199 to -203, -207 to -209, -212 and ITK-118 against NumPy, SciPy or known answers; data panel: [{ants-image-math-panel.identical} of {ants-image-math-panel.compared}](record:ants-image-math-panel) bit-identical"
 
 [[tool]]
 id = "ants-programs"
@@ -290,7 +290,7 @@ status = "`experimental`"
 
 [[record]]
 id = "ants-apply-transforms"
-larmorx = "`lx.ants.apply_transforms`, `larmorx ants antsApplyTransforms` (double, and single precision as `--float 1`; B-spline transforms since A5 part 3)"
+larmorx = "`lx.ants.apply_transforms`, `larmorx ants antsApplyTransforms` (double, and single precision as `--float 1`; B-spline transforms since A5 part 3; `-d 2`, `-d 4` and every `-e` since 2026-12-24)"
 reference = "antsApplyTransforms (ANTs 2.6.5 binary, as built and with CORE-MATH preloaded; ANTsPy in-process if the binary is missing)"
 status = "`validated` Data panel: [ants-apply-transforms-panel](record:ants-apply-transforms-panel), {ants-apply-transforms-panel.cases} cases."
 
@@ -554,7 +554,7 @@ status = "`validated` ({numpy-linalg.expected} expected divergence: exactly 45°
 
 [[record]]
 id = "ants-image-math"
-larmorx = "`lx.ants.image_math` and its typed wrappers, `larmorx ants ImageMath` (arithmetic, `Neg`, `TruncateImageIntensity`, `Normalize`, `RescaleImage`, `G`, `Laplacian`, `Grad`, `UnsharpMask`, `MD`, `ME`, `MO`, `MC`, `GD`, `GE`, `GO`, `GC`, `FillHoles`, `PadImage`, `GetLargestComponent`, `D`, `MaurerDistance`, `ExtractContours`, `ThresholdAtMean`, `ReplaceVoxelValue`, and the operations on values, votes, grids and time series, [listed here](repo:docs/api/ants-image-math.md))"
+larmorx = "`lx.ants.image_math` and its typed wrappers, `larmorx ants ImageMath` (arithmetic, `Neg`, `TruncateImageIntensity`, `Normalize`, `RescaleImage`, `G`, `Laplacian`, `Grad`, `UnsharpMask`, `MD`, `ME`, `MO`, `MC`, `GD`, `GE`, `GO`, `GC`, `FillHoles`, `PadImage`, `GetLargestComponent`, `D`, `MaurerDistance`, `ExtractContours`, `ThresholdAtMean`, `ReplaceVoxelValue`, and the operations on values, votes, grids, time series, perfusion and labels, [listed here](repo:docs/api/ants-image-math.md))"
 reference = "ImageMath (ANTs 2.6.5 binary)"
 status = "`validated` Data panel: [ants-image-math-panel](record:ants-image-math-panel), {ants-image-math-panel.cases} cases."
 

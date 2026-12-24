@@ -1408,6 +1408,15 @@ MORE_CASES = [
         "-d 3 -o [{out}/b] -t BSpline[0.1,4x4x4] -m MeanSquares[{fixed},{moving},1] "
         "-c [3x2,1e-6,10] -f 2x1 -s 1x0vox",
     ),
+    # Vectors and tensors, and ImageMath's tables, perfusion and labels (2026-12-24).
+    ("antsApplyTransforms", "-d 3 -e 6 -i {warp} -r {fixed} -t {warp} -o {out}/o.nii.gz"),
+    ("antsApplyTransforms", "-d 3 -e 2 -i {tensors} -r {fixed} -t {warp} -o {out}/o.nii.gz"),
+    ("ImageMath", "3 {out}/o.txt LabelStats {mask} {fixed}"),
+    ("ImageMath", "3 {out}/o.nii.gz LabelThickness {mask}"),
+    ("ImageMath", "3 {out}/o.nii.gz STAPLE 0.5 {mask} {mask} {mask}"),
+    ("ImageMath", "4 {out}/o.nii.gz PASL {series} 1"),
+    ("ImageMath", "4 {out}/o.nii.gz TimeSeriesInterpolationSubtraction {series} linear"),
+    ("ImageMath", "4 {out}/o.nii.gz CompCorrAuto {series} {mask} 3"),
 ]
 
 
@@ -1439,6 +1448,10 @@ def _more_inputs(d: Path) -> dict[str, str]:
     field[..., 0, 0] = 1.5 * (i / shape[0]) - 0.75
     field[..., 0, 1] = 0.75 * (k / shape[2])
     save("warp.nii.gz", field, intent="vector")
+    tensors = np.zeros((64, 64, 48, 1, 6), np.float32)
+    tensors[..., (0, 2, 5)] = (1.2e-3, 7e-4, 5e-4)
+    tensors[..., 1] = 1e-4 * (np.indices((64, 64, 48, 1))[0] / 64)
+    save("tensors.nii.gz", tensors, intent="symmetric matrix")
     return out
 
 

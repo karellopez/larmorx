@@ -190,6 +190,34 @@ to add (since 2026-10-25: "Random testing's gaps", below); – = nothing to do. 
 | ANTS-184 | ImageMath `SplitAlternatingTimeSeries` | aborts for every series: `itkSplitAlternatingTimeSeriesImageFilter` has no method for ITK 5's threading; as written it would also leave both halves' repetition time at the series' own | a | none | the two halves, each with twice the repetition time; `reproduce`: refused (2026-12-23) | – |
 | ANTS-185 | ImageMath `ClosestSimplifiedHeaderMatrix` | each element of the direction is rounded by itself: turned by 30 to 60 degrees, two elements of a row become 1 and the header holds no direction (ITK refuses to read the image again) | c | none | the nearest axes (the signed permutation closest to the direction) (2026-12-23) | – |
 | ANTS-186 | ImageMath `MajorityVoting` | a negative label's votes are counted at an index near 2^64 of the array: before it, in memory ANTs does not own (a crash for labels near -10^9, exit 0 and a result that depends on the memory for small ones) | a | none | a label like any other; `reproduce`: refused (2026-12-23) | – |
+| ANTS-187 | antsApplyTransforms `-e 1`, `-e 6` | the vectors of an image are turned by a chain's rotations in the opposite order of the mapping: a chain and the one affine ANTs collapses it to map every point alike and turn the vectors differently (two rotations of about 35 degrees: a median error of 17 degrees) | c | none | the order of the mapping; a chain and its collapsed transform agree to 4e-15 (2026-12-24) | – |
+| ANTS-188 | antsApplyTransforms `-e 5` | of a five-dimensional image only the last volume along the fourth axis is kept; with `-d 2` and `-d 4` it crashes (a fourth index written into arrays of three, a fifth never set) | c; a in 2D and 4D | none | every volume; refused in 2D and 4D in both modes (2026-12-24) | – |
+| ANTS-189 | antsApplyTransforms `-e 2 -u` | the output type is ignored for a tensor image | e | none | the type asked for (2026-12-24) | – |
+| ANTS-190 | antsApplyTransforms `-e` | only `-e scalar` compares the file's axes and components with what is asked for: with another `-e`, a scalar image given as vectors, or a series given as channels, has its first block read as if it were the kind asked for | c (rule B) | none | an error that says what the file holds (2026-12-24) | – |
+| ANTS-191 | antsApplyTransforms `-d 4 -e 2`, `-e 3` | not implemented: nothing is written and the exit status is 0 (the reason is printed with `--verbose 1` only) | e | none | an error (2026-12-24) | – |
+| ANTS-192 | antsApplyTransforms `-d 2 --time-index` | the index is compared with memory after the image's size (the size of a fourth axis is read from a three-dimensional image): a valid index can be refused ("out of range [0, 18446744073709551615]") | a | none | compared with the series, in both modes (2026-12-24) | ANTs' refusal depends on memory |
+| ANTS-193 | antsApplyTransforms without `-o` | all the work is done, nothing is written, and the exit status is 0 | e | none | an error (2026-12-24) | – |
+| ANTS-194 | ImageMath `TimeSeriesToMatrix` | the output's extension is taken from the name's first dot: `run-1.bold.csv` writes nothing, silently, exit 0 | e | none | the last extension (2026-12-24) | – |
+| ANTS-195 | ImageMath `STAPLE` | a label nobody drew (one skipped between 1 and the largest), or that everybody drew everywhere, makes 0/0 of a rater's sensitivity or specificity and NaN of the whole image | c | none | 0, or 1 (2026-12-24) | – |
+| ANTS-196 | ImageMath `ComputeTimeSeriesLeverage` | the last of the k neighbours of each volume is left out (`k < hi`), and a volume left without any gives NaN | c | none | k/2 volumes on both sides; 0 without one (2026-12-24) | – |
+| ANTS-197 | ImageMath `TimeSeriesInterpolationSubtraction` | the label volumes are placed one repetition time too late (the origin moves by the doubled spacing), so label values of another time are subtracted | c | none | at their own times (2026-12-24) | – |
+| ANTS-198 | ImageMath `TimeSeriesInterpolationSubtraction` | the last volume of an odd number is written outside the control's memory (a crash); asked for the control series without the label's, it aborts after writing it | a | none | the last volume is the control's; the control alone is written; `reproduce`: refused (2026-12-24) | – |
+| ANTS-199 | ImageMath `SliceTimingCorrection` | writes nothing for any series, exit 0: `itkSliceTimingCorrectionImageFilter` has no method for ITK 5's threading and the exception is swallowed (ANTs' own `antsNeuroimagingBattery` calls it) | e | none | the corrected series: each slice interpolated in time (linear, B-spline, or sinc of the radius asked for) at its volume's start (2026-12-24) | – |
+| ANTS-200 | ImageMath `PASL`, `pCASL` | the values of the M0 image they are given are not used: 2800 stands for every voxel where it is not 0 | c | none | its values (2026-12-24) | – |
+| ANTS-201 | ImageMath `PASL`, `pCASL` | `PASL` takes the slice's delay from the number of the volume, so the decay grows along the series (12 times over 100 volumes); `pCASL` computes another formula than the model its help and comments state, and takes the second volume of each pair for the control whatever the flag says | c | none | the delay of the slice; the stated model, with the control where the flag says (2026-12-24) | – |
+| ANTS-202 | ImageMath `PASL`, `pCASL`, `MTR` | NaN where nothing is computed: M0 is 0, a series without a pair, both images 0 | c | none | 0 (2026-12-24) | – |
+| ANTS-203 | ImageMath `PASLQuantifyCBF` | aborts for every image: `itkPulsedArterialSpinLabeledCerebralBloodFlowImageFilter` has no method for ITK 5's threading; as written it would also take TI2 - TI1 for the decay's time, give the first slice a negative delay and count lambda twice | a | none | the QUIPSS II model (Wong et al. 1998) in ml/100 g/min, with the parameters of ANTs' help; `reproduce`: refused (2026-12-24) | – |
+| ANTS-204 | ImageMath `CompCorrAuto` | voxels of other labels than 1 are written outside its memory; voxels (and regressors) that never change become random numbers seeded by the clock | a | none | left out; 0 (in both modes) (2026-12-24) | ANTs' values depend on memory and the clock |
+| ANTS-205 | ImageMath `SliceTimingCorrection`, `TimeSeriesInterpolationSubtraction`, `PASLQuantifyCBF`, `PASL`, `pCASL` | an unknown interpolation or parameter is ignored without a word, `PASL`'s parameter list too, which its help names | e | none | an error (2026-12-24) | – |
+| ANTS-206 | ImageMath `LabelStats`, `DiceAndMinDistSum` | voxels are counted in single precision, up to 2^24, and `LabelStats` sums the values in it: a large label's mass loses digits | c | none | double precision (2026-12-24) | – |
+| ANTS-207 | ImageMath `LabelThickness` | a border voxel is counted for the difference of its label and its smallest neighbour's, so for another label where two touch at the border; the voxel's size is its volume to the power 0.3333 in every dimension | c | none | each label's own border; the root for the image's dimensions (2026-12-24) | – |
+| ANTS-208 | ImageMath `RemoveLabelInterfaces` | the image changes while it is read: only the side of an interface met first is removed | c | none | both sides (2026-12-24) | – |
+| ANTS-209 | ImageMath `CorrelationVoting` | the product of the neighbourhood's first voxel is left out of the correlations, which can decide the wrong label; a constant image divides by 0 and its label wins | c | none | the correlation; a constant image counts nothing (2026-12-24) | – |
+| ANTS-210 | ImageMath `ClusterThresholdVariate` | clusters of exactly the smallest size asked for are removed too | c | none | they stay (2026-12-24) | – |
+| ANTS-211 | ImageMath `EnumerateLabelInterfaces` | `face` is put before the whole path of the output: an output in another folder aborts it after its first image | e | none | before the file's name (2026-12-24) | – |
+| ANTS-212 | ImageMath `Check3TissueLabeling` | when all three labels change, one posterior is written in the place of another; when the first label stays, the labels are not renamed though the posteriors are | c | none | all renamed (2026-12-24) | – |
+| ANTS-213 | ImageMath `ROIStatistics` | the values are read at positions in single precision: each voxel takes about a millionth of its neighbours' values, so voxels of value 0 count as voxels with a value | c | none | at the voxels (2026-12-24) | – |
+| ANTS-214 | MultiplyImages (a vector or tensor image and a scalar one) | of four components the last is multiplied by ITK's default alpha (the largest value of an integer type), of six or seven all are multiplied by 0: the second image cannot be read into that type and its name is taken for a number | c | none | every component is multiplied by the scalar image; another number of components than the first image's is an error (2026-12-24) | – |
 | ITK-01 | ITK `Math::Floor` | 0 instead of −1 for tiny negative values | c | none seen | corrected by default (`upstream_defects`, 2026-10-12); the notice is missing in antsRegistration's displacement-field lookups (random testing, 2026-10-25) | notice (registration) |
 | ITK-02 | ITK reader | a file with more dimensions than `D` loses its direction | c | none seen | corrected by default (`upstream_defects`, 2026-10-12) | – |
 | ITK-03 | ITK relabelling | float labels stop at 2^24 | c | latent | corrected by default (`upstream_defects`, 2026-10-12) | – |
@@ -258,6 +286,12 @@ to add (since 2026-10-25: "Random testing's gaps", below); – = nothing to do. 
 | ITK-117 | VXL `vnl_real_eigensystem` | when the last eigenvalue's imaginary part is NaN (it is then taken for the first of a complex pair), V's imaginary parts are read one row past the eigenvector matrix and the conjugate is written one element past the eigenvalues | a (memory: it can crash) | none | V's imaginary parts in that column 0, `Vreal`'s column unwritten (as VNL leaves it), named; both modes | – |
 | ITK-118 | ITK `ProjectionImageFilter` (ImageMath `Project`) | the origin moves along the projected coordinate by (axis number - 1) half voxels, an unsigned number: 2^31 voxels for the first axis, nothing for the second | c | none | the middle of the projected range, along the image's direction (2026-12-23) | – |
 | ITK-119 | ITK `TileImageFilter` (ImageMath `stack2`) | the output keeps the first input's spacing and origin and not its direction (the identity) | c | none | the first input's direction (2026-12-23) | – |
+| ITK-120 | ITK `CompositeTransform::TransformDiffusionTensor3D` (antsApplyTransforms `-e 2`) | a chain's rotations turn a tensor in the opposite order of the mapping | c | none | the order of the mapping (2026-12-24) | – |
+| ITK-121 | ITK `NiftiImageIO` (a scaled image of several components) | the scale (`scl_slope`, `scl_inter`) is applied to the first part of the voxels only: the count of values leaves the components out; an integer file is read and written outside its memory (an abort) | c; a for integer files | none | applied to every value; `reproduce`: ITK's for float files, refused for integer ones (2026-12-24) | integer files: refused |
+| ITK-122 | ITK `ScaleTransform::GetInverse` | the inverse has the inverse scales and the identity as its matrix: right for points, wrong for all that uses the matrix (a collapsed affine, tensors, vectors in a chain) | c | none | the inverse's own matrix (2026-12-24) | – |
+| ITK-123 | ITK `TransformFactoryBase` | a `Rigid3DTransform` file, which ITK writes, cannot be read: the class is not in its list | a | none | read as the affine it is (2026-12-24) | – |
+| ITK-124 | ITK `ImageFileReader` (a vector or tensor image read as a scalar one) | one gray value of the first three or four components, without a word | c (rule B) | none | an error in every ANTs program (2026-12-24) | – |
+| ITK-125 | ITK `AzimuthElevationToCartesianTransform` | read from a file it maps through a default spherical grid: its geometry is not among its parameters | c (rule B) | none | refused in both modes (2026-12-24) | `reproduce` refuses too |
 | FS-01 | FreeSurfer 8.2.0, the library's error messages (most programs) | the error messages most of FreeSurfer's library prints end with a NUL byte before their newline, on standard error and in the error log, so recon-all.log and other logs that capture them read as binary files to grep and text tools | f (message) | a log that captures them (`recon-all.log`) reads as a binary file to text tools | no such byte (rule A), noted; `reproduce` the byte | – |
 | FS-02 | FreeSurfer 8.2.0, the `PROFILE` environment variable | a PROFILE environment variable beyond the 32-bit integer range, or NaN, sets the profiling level -2147483648 | a (an undefined conversion) | none (neither recon-all nor fMRIPrep sets it) | kept within the range, NaN 0 (rule A), noted; `reproduce` -2147483648 | – |
 | FS-03 | FreeSurfer 8.2.0 internal assertions | a failed internal assertion ends the program with a segmentation fault (exit status 139) after its message; with FREESURFER_HANG_ON_ASSERT set it first waits for ever | a (crash) | none known | exit status 1 after the message (rule A), noted; `reproduce` status 139 | the endless wait not reproduced |
@@ -4993,6 +5027,244 @@ ANTs v2.6.5 and ITK v5.4.5 unless stated. Details in [ants-cli.md](ants-cli.md),
 - **fMRIPrep:** none (it does not call the operation).
 - **larmorx:** the first input's direction (2026-12-23).
 - **D13 / gap:** none.
+
+### ANTS-187 antsApplyTransforms `-e 1`, `-e 6`: the vectors of an image are turned by a chain's rotations in the opposite order of the map — (c)
+- **What:** the vectors of an image are turned by a chain's rotations in the opposite order of the mapping: a chain and the one affine ANTs collapses it to map every point alike and turn the vectors differently (two rotations of about 35 degrees: a median error of 17 degrees).
+- **Evidence:** shown with ANTs alone (`kinds/vectors/two-rotations`: ANTs through the chain and through its own `Linear[...]`). [ants-cli.md](ants-cli.md).
+- **fMRIPrep:** none (it resamples scalar images and series only).
+- **larmorx:** the order of the mapping; a chain and its collapsed transform agree to 4e-15 (2026-12-24).
+- **D13 / gap:** none.
+
+### ANTS-188 antsApplyTransforms `-e 5`: of a five-dimensional image only the last volume along the fourth axis is kept; with `-d 2 — (c; a in 2D and 4D)
+- **What:** of a five-dimensional image only the last volume along the fourth axis is kept; with `-d 2` and `-d 4` it crashes (a fourth index written into arrays of three, a fifth never set).
+- **Evidence:** verified (`kinds/five-dimensional/`). [ants-cli.md](ants-cli.md).
+- **fMRIPrep:** none (it resamples scalar images and series only).
+- **larmorx:** every volume; refused in 2D and 4D in both modes (2026-12-24).
+- **D13 / gap:** none.
+
+### ANTS-189 antsApplyTransforms `-e 2 -u`: the output type is ignored for a tensor image — (e)
+- **What:** the output type is ignored for a tensor image.
+- **Evidence:** verified (`kinds/tensors/output-type`). [ants-cli.md](ants-cli.md).
+- **fMRIPrep:** none (it resamples scalar images and series only).
+- **larmorx:** the type asked for (2026-12-24).
+- **D13 / gap:** none.
+
+### ANTS-190 antsApplyTransforms `-e`: only `-e scalar` compares the file's axes and components with what is asked for — (c (rule B))
+- **What:** only `-e scalar` compares the file's axes and components with what is asked for: with another `-e`, a scalar image given as vectors, or a series given as channels, has its first block read as if it were the kind asked for.
+- **Evidence:** verified (`kinds/`). [ants-cli.md](ants-cli.md).
+- **fMRIPrep:** none (it resamples scalar images and series only).
+- **larmorx:** an error that says what the file holds (2026-12-24).
+- **D13 / gap:** none.
+
+### ANTS-191 antsApplyTransforms `-d 4 -e 2`, `-e 3`: not implemented — (e)
+- **What:** not implemented: nothing is written and the exit status is 0 (the reason is printed with `--verbose 1` only).
+- **Evidence:** verified (`dimension-4/tensor`, `time-series`). [ants-cli.md](ants-cli.md).
+- **fMRIPrep:** none (it resamples scalar images and series only).
+- **larmorx:** an error (2026-12-24).
+- **D13 / gap:** none.
+
+### ANTS-192 antsApplyTransforms `-d 2 --time-index`: the index is compared with memory after the image's size (the size of a fourth axis is rea — (a)
+- **What:** the index is compared with memory after the image's size (the size of a fourth axis is read from a three-dimensional image): a valid index can be refused ("out of range [0, 18446744073709551615]").
+- **Evidence:** verified by hand; the answer depends on memory, so no parity case. [ants-cli.md](ants-cli.md).
+- **fMRIPrep:** none (it resamples scalar images and series only).
+- **larmorx:** compared with the series, in both modes (2026-12-24).
+- **D13 / gap:** ANTs' refusal depends on memory.
+
+### ANTS-193 antsApplyTransforms without `-o`: all the work is done, nothing is written, and the exit status is 0 — (e)
+- **What:** all the work is done, nothing is written, and the exit status is 0.
+- **Evidence:** verified (`command-line/no-output`). [ants-cli.md](ants-cli.md).
+- **fMRIPrep:** none (it always gives an output).
+- **larmorx:** an error (2026-12-24).
+- **D13 / gap:** none.
+
+### ANTS-194 ImageMath `TimeSeriesToMatrix`: the output's extension is taken from the name's first dot — (e)
+- **What:** the output's extension is taken from the name's first dot: `run-1.bold.csv` writes nothing, silently, exit 0.
+- **Evidence:** verified (`series-matrix/two-dots`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (it does not call the operation).
+- **larmorx:** the last extension (2026-12-24).
+- **D13 / gap:** none.
+
+### ANTS-195 ImageMath `STAPLE`: a label nobody drew (one skipped between 1 and the largest), or that everybody drew everyw — (c)
+- **What:** a label nobody drew (one skipped between 1 and the largest), or that everybody drew everywhere, makes 0/0 of a rater's sensitivity or specificity and NaN of the whole image.
+- **Evidence:** validated (`staple/gap`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (it does not call the operation).
+- **larmorx:** 0, or 1 (2026-12-24).
+- **D13 / gap:** none.
+
+### ANTS-196 ImageMath `ComputeTimeSeriesLeverage`: the last of the k neighbours of each volume is left out (`k < hi`), and a volume left with — (c)
+- **What:** the last of the k neighbours of each volume is left out (`k < hi`), and a volume left without any gives NaN.
+- **Evidence:** validated (`series-leverage/`, against NumPy). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (it does not call the operation).
+- **larmorx:** k/2 volumes on both sides; 0 without one (2026-12-24).
+- **D13 / gap:** none.
+
+### ANTS-197 ImageMath `TimeSeriesInterpolationSubtraction`: the label volumes are placed one repetition time too late (the origin moves by the doubled — (c)
+- **What:** the label volumes are placed one repetition time too late (the origin moves by the doubled spacing), so label values of another time are subtracted.
+- **Evidence:** validated (`interpolation-subtraction/linear`, against NumPy). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (it does not call the operation).
+- **larmorx:** at their own times (2026-12-24).
+- **D13 / gap:** none.
+
+### ANTS-198 ImageMath `TimeSeriesInterpolationSubtraction`: the last volume of an odd number is written outside the control's memory (a crash); asked  — (a)
+- **What:** the last volume of an odd number is written outside the control's memory (a crash); asked for the control series without the label's, it aborts after writing it.
+- **Evidence:** verified (`interpolation-subtraction/odd`, `control-only`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (it does not call the operation).
+- **larmorx:** the last volume is the control's; the control alone is written; `reproduce`: refused (2026-12-24).
+- **D13 / gap:** none.
+
+### ANTS-199 ImageMath `SliceTimingCorrection`: writes nothing for any series, exit 0 — (e)
+- **What:** writes nothing for any series, exit 0: `itkSliceTimingCorrectionImageFilter` has no method for ITK 5's threading and the exception is swallowed (ANTs' own `antsNeuroimagingBattery` calls it).
+- **Evidence:** verified (`slice-timing/`); the correction against courses whose values are known. [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (it corrects with 3dTshift).
+- **larmorx:** the corrected series: each slice interpolated in time (linear, B-spline, or sinc of the radius asked for) at its volume's start (2026-12-24).
+- **D13 / gap:** none.
+
+### ANTS-200 ImageMath `PASL`, `pCASL`: the values of the M0 image they are given are not used — (c)
+- **What:** the values of the M0 image they are given are not used: 2800 stands for every voxel where it is not 0.
+- **Evidence:** validated (`perfusion/`, against NumPy). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (it does not call the operation).
+- **larmorx:** its values (2026-12-24).
+- **D13 / gap:** none.
+
+### ANTS-201 ImageMath `PASL`, `pCASL`: `PASL` takes the slice's delay from the number of the volume, so the decay grows along the — (c)
+- **What:** `PASL` takes the slice's delay from the number of the volume, so the decay grows along the series (12 times over 100 volumes); `pCASL` computes another formula than the model its help and comments state, and takes the second volume of each pair for the control whatever the flag says.
+- **Evidence:** validated (`perfusion/`, against NumPy). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (it does not call the operation).
+- **larmorx:** the delay of the slice; the stated model, with the control where the flag says (2026-12-24).
+- **D13 / gap:** none.
+
+### ANTS-202 ImageMath `PASL`, `pCASL`, `MTR`: NaN where nothing is computed — (c)
+- **What:** NaN where nothing is computed: M0 is 0, a series without a pair, both images 0.
+- **Evidence:** validated (`perfusion/`, `transfer-ratio/`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (it does not call the operation).
+- **larmorx:** 0 (2026-12-24).
+- **D13 / gap:** none.
+
+### ANTS-203 ImageMath `PASLQuantifyCBF`: aborts for every image — (a)
+- **What:** aborts for every image: `itkPulsedArterialSpinLabeledCerebralBloodFlowImageFilter` has no method for ITK 5's threading; as written it would also take TI2 - TI1 for the decay's time, give the first slice a negative delay and count lambda twice.
+- **Evidence:** verified (`pasl-quantify/`); the correction against NumPy. [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (it does not call the operation).
+- **larmorx:** the QUIPSS II model (Wong et al. 1998) in ml/100 g/min, with the parameters of ANTs' help; `reproduce`: refused (2026-12-24).
+- **D13 / gap:** none.
+
+### ANTS-204 ImageMath `CompCorrAuto`: voxels of other labels than 1 are written outside its memory; voxels (and regressors) that — (a)
+- **What:** voxels of other labels than 1 are written outside its memory; voxels (and regressors) that never change become random numbers seeded by the clock.
+- **Evidence:** verified (`comp-corr/other-labels`, `still-voxels`; two runs differ). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (its CompCor is its own).
+- **larmorx:** left out; 0 (in both modes) (2026-12-24).
+- **D13 / gap:** ANTs' values depend on memory and the clock.
+
+### ANTS-205 ImageMath `SliceTimingCorrection`, `TimeSeriesInterpolationSubtraction`, `PASLQuantifyCBF`, `PASL`, `pCASL`: an unknown interpolation or parameter is ignored without a word, `PASL`'s parameter list t — (e)
+- **What:** an unknown interpolation or parameter is ignored without a word, `PASL`'s parameter list too, which its help names.
+- **Evidence:** verified (`interpolation-subtraction/unknown`, `pasl-quantify/unknown-parameter`, `perfusion/pasl/parameter-list`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (it does not call the operation).
+- **larmorx:** an error (2026-12-24).
+- **D13 / gap:** none.
+
+### ANTS-206 ImageMath `LabelStats`, `DiceAndMinDistSum`: voxels are counted in single precision, up to 2^24, and `LabelStats` sums the values in it — (c)
+- **What:** voxels are counted in single precision, up to 2^24, and `LabelStats` sums the values in it: a large label's mass loses digits.
+- **Evidence:** validated (`label-stats/aseg`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (it does not call the operation).
+- **larmorx:** double precision (2026-12-24).
+- **D13 / gap:** none.
+
+### ANTS-207 ImageMath `LabelThickness`: a border voxel is counted for the difference of its label and its smallest neighbour's, so — (c)
+- **What:** a border voxel is counted for the difference of its label and its smallest neighbour's, so for another label where two touch at the border; the voxel's size is its volume to the power 0.3333 in every dimension.
+- **Evidence:** validated (`label-thickness/`, against SciPy). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (it does not call the operation).
+- **larmorx:** each label's own border; the root for the image's dimensions (2026-12-24).
+- **D13 / gap:** none.
+
+### ANTS-208 ImageMath `RemoveLabelInterfaces`: the image changes while it is read — (c)
+- **What:** the image changes while it is read: only the side of an interface met first is removed.
+- **Evidence:** validated (`label-interfaces/`, against NumPy). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (it does not call the operation).
+- **larmorx:** both sides (2026-12-24).
+- **D13 / gap:** none.
+
+### ANTS-209 ImageMath `CorrelationVoting`: the product of the neighbourhood's first voxel is left out of the correlations, which can  — (c)
+- **What:** the product of the neighbourhood's first voxel is left out of the correlations, which can decide the wrong label; a constant image divides by 0 and its label wins.
+- **Evidence:** validated (`correlation-voting/`, against NumPy). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (it does not call the operation).
+- **larmorx:** the correlation; a constant image counts nothing (2026-12-24).
+- **D13 / gap:** none.
+
+### ANTS-210 ImageMath `ClusterThresholdVariate`: clusters of exactly the smallest size asked for are removed too — (c)
+- **What:** clusters of exactly the smallest size asked for are removed too.
+- **Evidence:** validated (`cluster-threshold/27`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (it does not call the operation).
+- **larmorx:** they stay (2026-12-24).
+- **D13 / gap:** none.
+
+### ANTS-211 ImageMath `EnumerateLabelInterfaces`: `face` is put before the whole path of the output — (e)
+- **What:** `face` is put before the whole path of the output: an output in another folder aborts it after its first image.
+- **Evidence:** verified (`label-interfaces/enumerate`; with names in the working folder, six calls by hand). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (it does not call the operation).
+- **larmorx:** before the file's name (2026-12-24).
+- **D13 / gap:** none.
+
+### ANTS-212 ImageMath `Check3TissueLabeling`: when all three labels change, one posterior is written in the place of another; when the f — (c)
+- **What:** when all three labels change, one posterior is written in the place of another; when the first label stays, the labels are not renamed though the posteriors are.
+- **Evidence:** validated (`tissue-order/`, all six orders, against the known regions). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (it does not call the operation).
+- **larmorx:** all renamed (2026-12-24).
+- **D13 / gap:** none.
+
+### ANTS-213 ImageMath `ROIStatistics`: the values are read at positions in single precision — (c)
+- **What:** the values are read at positions in single precision: each voxel takes about a millionth of its neighbours' values, so voxels of value 0 count as voxels with a value.
+- **Evidence:** validated (`roi-statistics/`). [ants-image-math-operations.md](ants-image-math-operations.md).
+- **fMRIPrep:** none (it does not call the operation).
+- **larmorx:** at the voxels (2026-12-24).
+- **D13 / gap:** none.
+
+### ANTS-214 MultiplyImages (a vector or tensor image and a scalar one): of four components the last is multiplied by ITK's default alpha (the largest value of an  — (c)
+- **What:** of four components the last is multiplied by ITK's default alpha (the largest value of an integer type), of six or seven all are multiplied by 0: the second image cannot be read into that type and its name is taken for a number.
+- **Evidence:** validated (`components/tensors-scalar`, `components/vectors-4d`). [ants-image-programs.md](ants-image-programs.md).
+- **fMRIPrep:** none (it multiplies scalar images only).
+- **larmorx:** every component is multiplied by the scalar image; another number of components than the first image's is an error (2026-12-24).
+- **D13 / gap:** none.
+
+### ITK-120 ITK `CompositeTransform::TransformDiffusionTensor3D` (antsApplyTransforms `-e 2`): a chain's rotations turn a tensor in the opposite order of the mapping — (c)
+- **What:** a chain's rotations turn a tensor in the opposite order of the mapping.
+- **Evidence:** shown with ANTs alone (`kinds/tensors/two-rotations`). [ants-cli.md](ants-cli.md).
+- **fMRIPrep:** none (it resamples scalar images and series only).
+- **larmorx:** the order of the mapping (2026-12-24).
+- **D13 / gap:** none.
+
+### ITK-121 ITK `NiftiImageIO` (a scaled image of several components): the scale (`scl_slope`, `scl_inter`) is applied to the first part of the voxels only — (c; a for integer files)
+- **What:** the scale (`scl_slope`, `scl_inter`) is applied to the first part of the voxels only: the count of values leaves the components out; an integer file is read and written outside its memory (an abort).
+- **Evidence:** verified (`kinds/vectors/scaled`, `scaled-int16`, `scaled-field`). [itk-nifti.md](itk-nifti.md).
+- **fMRIPrep:** none (ANTs' warps have no scale).
+- **larmorx:** applied to every value; `reproduce`: ITK's for float files, refused for integer ones (2026-12-24).
+- **D13 / gap:** integer files: refused.
+
+### ITK-122 ITK `ScaleTransform::GetInverse`: the inverse has the inverse scales and the identity as its matrix — (c)
+- **What:** the inverse has the inverse scales and the identity as its matrix: right for points, wrong for all that uses the matrix (a collapsed affine, tensors, vectors in a chain).
+- **Evidence:** verified (`classes/Scale-*`, `kinds/vectors/inverted-scale`). [itk-transforms.md](itk-transforms.md).
+- **fMRIPrep:** none (no scale transforms).
+- **larmorx:** the inverse's own matrix (2026-12-24).
+- **D13 / gap:** none.
+
+### ITK-123 ITK `TransformFactoryBase`: a `Rigid3DTransform` file, which ITK writes, cannot be read — (a)
+- **What:** a `Rigid3DTransform` file, which ITK writes, cannot be read: the class is not in its list.
+- **Evidence:** verified (`classes/Rigid3D-3`). [itk-transforms.md](itk-transforms.md).
+- **fMRIPrep:** none.
+- **larmorx:** read as the affine it is (2026-12-24).
+- **D13 / gap:** none.
+
+### ITK-124 ITK `ImageFileReader` (a vector or tensor image read as a scalar one): one gray value of the first three or four components, without a word — (c (rule B))
+- **What:** one gray value of the first three or four components, without a word.
+- **Evidence:** verified (`kinds/`). [itk-nifti.md](itk-nifti.md).
+- **fMRIPrep:** none.
+- **larmorx:** an error in every ANTs program (2026-12-24).
+- **D13 / gap:** none.
+
+### ITK-125 ITK `AzimuthElevationToCartesianTransform`: read from a file it maps through a default spherical grid — (c (rule B))
+- **What:** read from a file it maps through a default spherical grid: its geometry is not among its parameters.
+- **Evidence:** read. [itk-transforms.md](itk-transforms.md).
+- **fMRIPrep:** none.
+- **larmorx:** refused in both modes (2026-12-24).
+- **D13 / gap:** `reproduce` refuses too.
 
 ### ITK-18 The joint-histogram MI swaps its marginals — (c)
 - **What:** `JointHistogramMutualInformationImageToImageMetricv4::InitializeForIteration` sums

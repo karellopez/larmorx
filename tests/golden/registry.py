@@ -1528,6 +1528,78 @@ IMAGE_MATH_MORE: dict[str, tuple[str, str, tuple[str, ...], tuple[str, ...] | No
     "SplitAlternatingTimeSeries": ("4", "out.nii", ("bold.nii",), ("out0.nii", "out1.nii")),
     "AverageOverDimension": ("4", "out.nii", ("bold.nii", "0"), ("out.nii",)),
     "PCASLQuantifyCBF": ("4", "none.nii", ("bold.nii",), None),
+    # tables of a series
+    "TimeSeriesToMatrix": ("4", "out.csv", ("bold.nii", "bold_mask.nii"), ("out.csv",)),
+    "ComputeTimeSeriesLeverage": ("4", "out.csv", ("course.nii", "4"), ("out.csv",)),
+    "ThreeTissueConfounds": (
+        "4",
+        "out.nii",
+        ("course.nii", "course_labels.nii", "1", "2"),
+        ("out_compcorr.csv",),
+    ),
+    "CompCorrAuto": (
+        "4",
+        "out.nii",
+        ("course.nii", "course_mask.nii", "2"),
+        ("out_compcorr.csv", "out_corrected.nii", "out_variance.nii"),
+    ),
+    # perfusion, and interpolation in time
+    "PASL": ("4", "out.nii", ("course.nii", "1", "course_m0.nii"), ("out.nii",)),
+    "pCASL": ("4", "out.nii", ("course.nii", "0", "course_m0.nii"), ("out.nii",)),
+    "PASLQuantifyCBF": ("4", "out.nii", ("course.nii", "course_m0.nii", "TI2=1800"), ("out.nii",)),
+    "MTR": ("3", "out.nii", ("anat.nii", "anat2.nii", "mask.nii"), ("out.nii",)),
+    "TimeSeriesInterpolationSubtraction": (
+        "4",
+        "out.nii",
+        ("course.nii", "sinc", "0", "out_control.nii", "out_label.nii"),
+        ("out.nii", "out_control.nii", "out_label.nii"),
+    ),
+    "SliceTimingCorrection": ("4", "out.nii", ("course.nii", "0.3", "bspline"), ("out.nii",)),
+    # labels
+    "LabelStats": ("3", "out.txt", ("labels.nii", "anat.nii"), ("out.txt",)),
+    "ROIStatistics": ("3", "out.txt", ("region_names.txt", "labels.nii", "anat.nii"), ("out.txt",)),
+    "LabelThickness": ("3", "out.nii", ("labels.nii",), ("out.nii",)),
+    "LabelSurfaceArea": ("3", "out.nii", ("labels.nii", "2"), ("out.nii",)),
+    "DiceAndMinDistSum": (
+        "3",
+        "out.txt",
+        ("labels.nii", "labels2.nii", "out_distance.nii"),
+        ("out.txt", "out.txt.csv", "outmds.nii.gz", "outdice.nii.gz", "out_distance.nii"),
+    ),
+    "RemoveLabelInterfaces": ("3", "out.nii", ("course_labels.nii",), ("out.nii",)),
+    "EnumerateLabelInterfaces": (
+        "3",
+        "out.nii",
+        ("course_labels.nii", "out_colors.nii", "0.05"),
+        ("out.nii", "faceout.nii", "out_colors.nii"),
+    ),
+    "ClusterThresholdVariate": ("3", "out.nii", ("sparse.nii", "mask.nii", "3"), ("out.nii",)),
+    "STAPLE": (
+        "3",
+        "out.nii",
+        ("0.5", "labels.nii", "labels2.nii", "mask.nii"),
+        ("out0001.nii", "out0002.nii"),
+    ),
+    "CorrelationVoting": (
+        "3",
+        "out.nii",
+        (
+            *(
+                [
+                    "anat.nii",
+                    "anat.nii",
+                    "anat2.nii",
+                    "signed.nii",
+                    "labels.nii",
+                    "labels2.nii",
+                    "mask.nii",
+                ]
+            ),
+            "2",
+        ),
+        ("out.nii",),
+    ),
+    "PureTissueN4WeightMask": ("3", "out.nii", ("probability.nii", "mask.nii"), ("out.nii",)),
 }
 #: Of these, the ones larmorx refuses with ANTs' defects corrected.
 IMAGE_MATH_MORE_REPRODUCED = ("PCASLQuantifyCBF",)
@@ -1550,19 +1622,89 @@ def _image_math_more(op: str) -> None:
             dimension,
             ctx.out(name),
             op,
-            *(ctx.file(a) if a.endswith(".nii") else a for a in operands),
+            *(_image_math_operand(ctx, a) for a in operands),
             upstream_defects=REPRODUCE if reproduced else "fix",
         )
         if written is None:
             return {"stdout": stdout}
         return {
-            file: File(ctx.out(file)) if file.endswith(".txt") else Nifti(ctx.out(file))
+            file: File(ctx.out(file)) if file.endswith((".txt", ".csv")) else Nifti(ctx.out(file))
             for file in written
         }
 
 
+def _image_math_operand(ctx: Context, operand: str) -> str:
+    """An input file, a further output (``out_...``) or a word."""
+    if operand.startswith("out_"):
+        return ctx.out(operand)
+    return ctx.file(operand) if operand.endswith((".nii", ".txt")) else operand
+
+
 for _op in IMAGE_MATH_MORE:
     _image_math_more(_op)
+
+
+def _course() -> lx.Image:
+    """A series of 12 volumes (multiples of 1/8): a mean, a common course and noise in each voxel."""
+    shape = (9, 8, 7)
+    mean = ints(821, shape, 4000, 8000)[..., None]
+    share = ints(822, shape, 0, 5)[..., None]
+    steps = np.array([0, 3, 5, 4, 1, -2, -5, -4, -1, 2, 5, 3], np.int64) * 40
+    data = (mean + share * steps + ints(823, (*shape, 12), -40, 40)) / 8
+    aff = affine(shape, (2.0, 2.5, 3.0), (1.5, -2.25, 0.75))
+    data = data.astype(np.float32)
+    header = header_for(data, aff)
+    pixdim = list(header.pixdim)
+    pixdim[4] = 2.5
+    return lx.Image(data, aff, header.replace(pixdim=pixdim))
+
+
+def _course_volume(values: np.ndarray, dtype: type = np.uint8) -> lx.Image:
+    return lx.Image(np.asfortranarray(values.astype(dtype)), _course().affine)
+
+
+def _course_labels() -> np.ndarray:
+    """Blocks of labels 0 to 3 of 3 x 2 x 2 voxels."""
+    i, j, k = np.indices((9, 8, 7))
+    return ints(824, (3, 4, 4), 0, 4)[i // 3, j // 2, k // 2]
+
+
+_WRITERS.update(
+    {
+        "course.nii": lambda p: lx.save(_course(), p),
+        "course_labels.nii": lambda p: lx.save(_course_volume(_course_labels()), p),
+        "course_mask.nii": lambda p: lx.save(_course_volume(_course_labels() > 0), p),
+        "course_m0.nii": lambda p: lx.save(
+            _course_volume(
+                ints(825, (9, 8, 7), 0, 3) * 500 + 100 * (_course_labels() > 1), np.int16
+            ),
+            p,
+        ),
+        "sparse.nii": lambda p: lx.save(
+            anat().with_data((ints(826, SHAPE3, 0, 4) == 0).astype(np.uint8)), p
+        ),
+        "region_names.txt": lambda p: p.write_bytes(b"First\nSecond\nThird\n"),
+    }
+)
+
+
+@case(
+    "cli.ants.ImageMath.Check3TissueLabeling",
+    covers=("cli:ants ImageMath", "imagemath:Check3TissueLabeling"),
+)
+def _(ctx: Context) -> dict[str, Any]:
+    """The three labels of a segmentation called 2, 3 and 1, and their posteriors."""
+    regions = _course_labels()
+    names = ["labels.nii", "posterior1.nii", "posterior2.nii", "posterior3.nii"]
+    lx.save(_course_volume(np.array([0, 2, 3, 1])[regions]), ctx.out(names[0]))
+    for k in (1, 2, 3):
+        prior = (np.where(regions == k, 13, 2) / 16).astype(np.float32)
+        lx.save(_course_volume(prior, np.float32), ctx.out(f"prior{k}.nii"))
+        posterior = ints(830 + k, regions.shape, 0, 64) / 64
+        lx.save(_course_volume(posterior, np.float32), ctx.out(names[k]))
+    priors = (ctx.out(f"prior{k}.nii") for k in (1, 2, 3))
+    cli("--n-threads", "1", "ants", "ImageMath", "3", ctx.out(names[0]), "Check3TissueLabeling", *priors, *map(ctx.out, names[1:]))  # fmt: skip
+    return {name: Nifti(ctx.out(name)) for name in names}
 
 
 @case("lx.ants.image_math_outputs", covers=("lx.ants.image_math_outputs",))
@@ -1718,6 +1860,226 @@ def _(ctx: Context) -> dict[str, Any]:
         "-n", "BSpline[3]", "-t", ctx.file("affine_bspline.h5"),
     )  # fmt: skip
     return {"out": Nifti(out), "float": Nifti(float_out)}
+
+
+#: antsApplyTransforms' other kinds of images (``-e``), small grids of their own.
+APPLY_SHAPE = (12, 10, 9)
+#: One file of every linear transform class ITK reads, by dimension: ``name -> (class,
+#: parameters, fixed parameters)``.
+_CENTRE = "1.5 -2.25 0.75"
+_MATRIX3 = "1.1 0.1 -0.05 -0.2 0.9 0.15 0.05 0.1 1.05"
+APPLY_CLASSES: dict[str, tuple[str, str, str]] = {
+    "CenteredAffine-3": ("CenteredAffineTransform", f"{_MATRIX3} 3 -1.5 0.5 1 -1 0.5", _CENTRE),
+    "CenteredEuler3D-3": ("CenteredEuler3DTransform", "0.2 -0.1 0.3 3 -1.5 0.5 1 -1 0.5", _CENTRE),
+    "ComposeScaleSkewVersor3D-3": (
+        "ComposeScaleSkewVersor3DTransform",
+        "0.1 -0.2 0.15 1 -1 0.5 1.1 0.9 1.05 0.05 -0.02 0.03",
+        _CENTRE,
+    ),
+    "FixedCenterOfRotationAffine-3": (
+        "FixedCenterOfRotationAffineTransform",
+        f"{_MATRIX3} 1 -1 0.5",
+        _CENTRE,
+    ),
+    "Rigid3D-3": ("Rigid3DTransform", "0.6 -0.8 0 0.8 0.6 0 0 0 1 1 -1 0.5", _CENTRE),
+    "Scale-3": ("ScaleTransform", "1.2 0.8 1.1", _CENTRE),
+    "ScaleLogarithmic-3": ("ScaleLogarithmicTransform", "0.2 -0.1 0.05", _CENTRE),
+    "Versor-3": ("VersorTransform", "0.1 -0.2 0.15", _CENTRE),
+    "CenteredAffine-2": ("CenteredAffineTransform", "1.1 0.1 -0.2 0.9 3 -1.5 1 -1", "1 2"),
+    "CenteredRigid2D-2": ("CenteredRigid2DTransform", "0.3 3 -1.5 1 -1", "0 0"),
+    "CenteredSimilarity2D-2": ("CenteredSimilarity2DTransform", "1.1 0.3 3 -1.5 1 -1", "0 0"),
+    "Scale-2": ("ScaleTransform", "1.2 0.8", "1 2"),
+    "Similarity2D-2": ("Similarity2DTransform", "0.9 0.25 1 -1", "1 2"),
+    "Affine-2": ("AffineTransform", "1.1 0.1 -0.2 0.9 1 -1", "1 2"),
+    "Affine-4": (
+        "AffineTransform",
+        "1.1 0.1 -0.05 0 -0.2 0.9 0.15 0 0.05 0.1 1.05 0.1 0 0 0.1 1.02 1 -1 0.5 0.3",
+        "1 2 3 0.5",
+    ),
+    "Scale-4": ("ScaleTransform", "1.2 0.8 1.1 0.9", "1 2 3 0.5"),
+}
+
+
+def _write_class(name: str) -> Callable[[Path], None]:
+    def write(p: Path) -> None:
+        cls, parameters, fixed = APPLY_CLASSES[name]
+        d = name[-1]
+        p.write_bytes(
+            f"#Insight Transform File V1.0\n#Transform 0\nTransform: {cls}_double_{d}_{d}\n"
+            f"Parameters: {parameters}\nFixedParameters: {fixed}\n".encode()
+        )
+
+    return write
+
+
+def _components(seed: int, grid: tuple[int, ...], n: int, intent: int) -> lx.Image:
+    """An image of ``n`` components per voxel (multiples of 1/16) as a NIfTI file holds it."""
+    data = (ints(seed, (*grid, *(1,) * (4 - len(grid)), n), -160, 160) / 16).astype(np.float32)
+    aff = affine(grid[:3], (2.0, 2.5, 3.0), (1.5, -2.25, 0.75), oblique=len(grid) > 2)
+    return lx.Image(data, aff, header_for(data, aff, intent_code=intent))
+
+
+def _tensor_image() -> lx.Image:
+    """Symmetric positive definite tensors ``A·Aᵀ + I`` over 4096 (``A`` integers), a background
+    of zeros; the lower triangle row by row."""
+    a = ints(811, (*APPLY_SHAPE, 3, 3), -4, 5)
+    m = [
+        [sum(a[..., i, k] * a[..., j, k] for k in range(3)) + int(i == j) for j in range(3)]
+        for i in range(3)
+    ]
+    data = np.stack([m[0][0], m[1][0], m[1][1], m[2][0], m[2][1], m[2][2]], axis=-1) / 4096
+    data[:2] = 0
+    data = np.asfortranarray(data[..., np.newaxis, :].astype(np.float32))
+    aff = affine(APPLY_SHAPE, (2.0, 2.5, 3.0), (1.5, -2.25, 0.75))
+    return lx.Image(data, aff, header_for(data, aff, intent_code=1005))
+
+
+def _apply_reference(shape: tuple[int, ...]) -> lx.Image:
+    zooms = (1.7, 2.2, 2.6)
+    return lx.Image(
+        np.zeros(shape, np.uint8), affine(shape[:3], zooms, (0.5, 1.0, -0.5), oblique=False)
+    )
+
+
+def _five_dimensional() -> lx.Image:
+    data = (ints(812, (*APPLY_SHAPE, 2, 3), 0, 1600) / 16).astype(np.float32)
+    aff = affine(APPLY_SHAPE, (2.0, 2.5, 3.0), (1.5, -2.25, 0.75))
+    return lx.Image(data, aff)
+
+
+_WRITERS.update(
+    {
+        "apply_vectors.nii": lambda p: lx.save(_components(801, APPLY_SHAPE, 3, 1007), p),
+        "apply_field.nii": lambda p: lx.save(_components(802, APPLY_SHAPE, 3, 1007), p),
+        "apply_channels.nii": lambda p: lx.save(_components(803, APPLY_SHAPE, 4, 1007), p),
+        "apply_tensors.nii": lambda p: lx.save(_tensor_image(), p),
+        "apply_five.nii": lambda p: lx.save(_five_dimensional(), p),
+        "apply_reference.nii": lambda p: lx.save(_apply_reference((11, 9, 8)), p),
+        "apply_plane_vectors.nii": lambda p: lx.save(_components(804, SHAPE2, 2, 1007), p),
+        "apply_plane_field.nii": lambda p: lx.save(_components(805, SHAPE2, 2, 1007), p),
+        "apply_plane_reference.nii": lambda p: lx.save(_apply_reference((21, 19)), p),
+        "apply_bold_reference.nii": lambda p: lx.save(_apply_reference((9, 8, 7, 3)), p),
+        **{f"apply_{name}.txt": _write_class(name) for name in APPLY_CLASSES},
+    }
+)
+
+
+@case("cli.ants.antsApplyTransforms.kinds", covers=("cli:ants antsApplyTransforms",))
+def _(ctx: Context) -> dict[str, Any]:
+    """The other kinds of images in 3D through a displacement field and an affine: vectors in
+    index space, vectors in physical space and tensors (float), turned by the chain; channels;
+    a five-dimensional image with two axes beyond the grid."""
+    chain = ("-t", ctx.file("apply_field.nii"), "-t", ctx.file("affine.mat"))
+    calls = {
+        "vectors": ("1", "apply_vectors.nii", ()),
+        "physical": ("6", "apply_vectors.nii", ("--float", "1", "-u", "short")),
+        "tensors": ("2", "apply_tensors.nii", ("-f", "0.001")),
+        "tensors_float": ("2", "apply_tensors.nii", ("--float", "1", "-n", "NearestNeighbor")),
+        "channels": ("4", "apply_channels.nii", ("-n", "BSpline[2]")),
+        "five": ("5", "apply_five.nii", ()),
+    }
+    out = {}
+    for name, (kind, image, extra) in calls.items():
+        path = ctx.out(f"{name}.nii")
+        cli(
+            "--n-threads", "1", "ants", "antsApplyTransforms", "-d", "3", "-e", kind, "-i", ctx.file(image),
+            "-r", ctx.file("apply_reference.nii"), "-o", path, *extra, *chain,
+        )  # fmt: skip
+        out[name] = Nifti(path)
+    return out
+
+
+@case("cli.ants.antsApplyTransforms.reproduce", covers=("cli:ants antsApplyTransforms",))
+def _(ctx: Context) -> dict[str, Any]:
+    """ANTs' defects reproduced: the order of the rotations of a chain (ANTS-187, ITK-120), a
+    five-dimensional image's last volumes (ANTS-188), a scalar image read as vectors (ANTS-190), a
+    vector image read as a series (ITK-124)."""
+    chain = ("-t", ctx.file("apply_field.nii"), "-t", ctx.file("affine.mat"))
+    calls = {
+        "vectors": ("1", "apply_vectors.nii", chain),
+        "tensors": ("2", "apply_tensors.nii", chain),
+        "five": ("5", "apply_five.nii", ()),
+        "scalar": ("1", "anat.nii", ()),
+        "gray": ("3", "apply_channels.nii", ()),
+    }
+    out = {}
+    for name, (kind, image, transforms) in calls.items():
+        path = ctx.out(f"{name}.nii")
+        cli(
+            "--n-threads", "1", "ants", "antsApplyTransforms", "-d", "3", "-e", kind, "-i", ctx.file(image),
+            "-r", ctx.file("apply_reference.nii"), "-o", path, *transforms,
+            upstream_defects=REPRODUCE,
+        )  # fmt: skip
+        out[name] = Nifti(path)
+    return out
+
+
+@case("cli.ants.antsApplyTransforms.dimensions", covers=("cli:ants antsApplyTransforms",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``-d 2`` and ``-d 4``: images, vectors and labels through a 2D field and transforms, a
+    series of 2D images, a 4D image through a 4D affine; the 2D chain as a displacement field,
+    and collapsed."""
+    flat = ("-r", ctx.file("apply_plane_reference.nii"))
+    chain = ("-t", ctx.file("apply_plane_field.nii"), "-t", ctx.file("apply_Affine-2.txt"))
+    turn = ("-t", ctx.file("apply_Similarity2D-2.txt"))
+    deep = ("-r", ctx.file("apply_bold_reference.nii"), "-t", ctx.file("apply_Affine-4.txt"))
+    calls = {
+        "plane": ("2", "-i", ctx.file("plane.nii"), *flat, *chain, "-n", "Gaussian"),
+        "plane_sinc": ("2", "-i", ctx.file("plane.nii"), *flat, *turn, "-n", "LanczosWindowedSinc"),
+        "plane_label": (
+            "2", "-i", ctx.file("plane_mask.nii"), *flat, *chain, "-n", "MultiLabel", "-u", "uchar",
+        ),
+        "plane_vectors": ("2", "-e", "1", "-i", ctx.file("apply_plane_vectors.nii"), *flat, *chain),
+        "plane_series": ("2", "-e", "3", "-i", ctx.file("anat.nii"), *flat, *turn, "--float", "1"),
+        "deep": ("4", "-i", ctx.file("bold.nii"), *deep),
+        "deep_spline": ("4", "-i", ctx.file("bold.nii"), *deep, "-n", "BSpline", "--float", "1"),
+    }  # fmt: skip
+    out: dict[str, Any] = {}
+    for name, (d, *args) in calls.items():
+        path = ctx.out(f"{name}.nii")
+        cli("--n-threads", "1", "ants", "antsApplyTransforms", "-d", d, *args, "-o", path)
+        out[name] = Nifti(path)
+    field, linear = ctx.out("field.nii"), ctx.out("linear.txt")
+    cli(
+        "--n-threads",
+        "1",
+        "ants",
+        "antsApplyTransforms",
+        "-d",
+        "2",
+        *flat,
+        *chain,
+        "-o",
+        f"DisplacementField[{field}]",
+    )
+    cli(
+        "--n-threads",
+        "1",
+        "ants",
+        "antsApplyTransforms",
+        "-d",
+        "2",
+        *turn,
+        *chain[2:],
+        "-o",
+        f"Linear[{linear},1]",
+    )
+    return {**out, "field": Nifti(field), "linear": File(linear)}
+
+
+@case("cli.ants.antsApplyTransforms.classes", covers=("cli:ants antsApplyTransforms",))
+def _(ctx: Context) -> dict[str, Any]:
+    """The transform classes ITK reads from files, each written back with its inverse, and the
+    inverse collapsed to an affine transform."""
+    out: dict[str, Any] = {}
+    for name in APPLY_CLASSES:
+        f = ctx.file(f"apply_{name}.txt")
+        both, inverse = ctx.out(f"{name}.txt"), ctx.out(f"{name}-inverse.txt")
+        run = ("--n-threads", "1", "ants", "antsApplyTransforms", "-d", name[-1])
+        cli(*run, "-t", f, "-t", f"[{f},1]", "-o", f"CompositeTransform[{both}]")
+        cli(*run, "-t", f"[{f},1]", "-o", f"Linear[{inverse}]")
+        out[name], out[f"{name}.inverse"] = File(both), File(inverse)
+    return out
 
 
 @case("cli.ants.antsRegistration", covers=("cli:ants antsRegistration",))

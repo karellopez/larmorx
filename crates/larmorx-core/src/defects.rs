@@ -1171,10 +1171,78 @@ defects! {
         "ClosestSimplifiedHeaderMatrix rounds each element of the direction by itself: turned by 30 to 60 degrees about an axis, two elements of a row become 1 and the header holds no direction (ITK then refuses to read the image)";
     ANTS_186 = "ANTS-186", "ImageMath", true,
         "MajorityVoting counts the votes for a negative label outside its array, in memory it does not own: a crash, or a result that depends on it";
+    ANTS_187 = "ANTS-187", "antsApplyTransforms", true,
+        "antsApplyTransforms turns the vectors of a vector image (-e vector, physical-vector) by the rotations of a chain of transforms in the opposite order of the mapping: wrong directions wherever the rotations do not commute";
+    ANTS_188 = "ANTS-188", "antsApplyTransforms", true,
+        "antsApplyTransforms -e five-dimensional keeps only the last volume along the fourth axis when it has more than one, and crashes with -d 2 and -d 4 (it writes a fourth index into three-dimensional indices, and leaves the fifth unset)";
+    ANTS_189 = "ANTS-189", "antsApplyTransforms", true,
+        "antsApplyTransforms ignores the output type (-u) of a tensor image";
+    ANTS_190 = "ANTS-190", "antsApplyTransforms", true,
+        "antsApplyTransforms checks the file's dimensions and components for scalar images only: with another -e, a file of another kind has its first block read and the rest dropped, or its components mixed into the ones expected, without a word";
+    ANTS_191 = "ANTS-191", "antsApplyTransforms", true,
+        "antsApplyTransforms -d 4 with a tensor image or a time series writes nothing and ends with exit status 0 (it says why only with --verbose 1)";
+    ANTS_192 = "ANTS-192", "antsApplyTransforms", true,
+        "antsApplyTransforms -d 2 checks --time-index against memory after the image's size (it reads the size of a fourth axis from a three-dimensional image)";
+    ANTS_193 = "ANTS-193", "antsApplyTransforms", true,
+        "antsApplyTransforms without -o does all its work, writes nothing and ends with exit status 0";
+    ANTS_194 = "ANTS-194", "ImageMath", true,
+        "TimeSeriesToMatrix takes its output's extension from the first dot of the name: a name with another dot (run-1.bold.csv) writes nothing, without a word";
+    ANTS_195 = "ANTS-195", "ImageMath", true,
+        "STAPLE makes NaN of the whole image for a label nobody drew (one skipped between 1 and the largest), or that everybody drew everywhere";
+    ANTS_196 = "ANTS-196", "ImageMath", true,
+        "ComputeTimeSeriesLeverage leaves out the last of the k neighbours of each volume, and gives NaN for a volume left without any";
+    ANTS_197 = "ANTS-197", "ImageMath", true,
+        "TimeSeriesInterpolationSubtraction places the label volumes one repetition time too late, so it subtracts label values of another time than the control's";
+    ANTS_198 = "ANTS-198", "ImageMath", true,
+        "TimeSeriesInterpolationSubtraction writes the last volume of an odd number outside its memory (a crash), and aborts when the control series is asked for without the label's";
+    ANTS_199 = "ANTS-199", "ImageMath", true,
+        "SliceTimingCorrection writes nothing for any series and exits 0 (its filter has no method for ITK 5's threading)";
+    ANTS_200 = "ANTS-200", "ImageMath", true,
+        "PASL and pCASL do not use the values of the M0 image they are given: 2800 stands for every voxel that is not 0";
+    ANTS_201 = "ANTS-201", "ImageMath", true,
+        "PASL takes a slice's delay from the number of the volume, so the decay grows along the series; pCASL computes another formula than the model it states, and its sign does not follow which volume is the control";
+    ANTS_202 = "ANTS-202", "ImageMath", true,
+        "PASL and pCASL write NaN where nothing is computed (M0 is 0), MTR where both images are 0";
+    ANTS_203 = "ANTS-203", "ImageMath", true,
+        "PASLQuantifyCBF aborts for every image (its filter has no method for ITK 5's threading); as written it would also take the bolus' time from the inversion time, give the first slice a negative delay and count lambda twice";
+    ANTS_204 = "ANTS-204", "ImageMath", true,
+        "CompCorrAuto writes the voxels of other labels than 1 outside its memory, and fills the voxels that never change with random numbers seeded by the clock";
+    ANTS_205 = "ANTS-205", "ImageMath", true,
+        "SliceTimingCorrection, TimeSeriesInterpolationSubtraction, PASLQuantifyCBF, PASL and pCASL ignore words they do not know (an interpolation, a parameter), without a word";
+    ANTS_206 = "ANTS-206", "ImageMath", true,
+        "LabelStats and DiceAndMinDistSum count voxels in single precision, up to 2^24, and LabelStats sums the values in it: a large label's mass loses digits";
+    ANTS_207 = "ANTS-207", "ImageMath", true,
+        "LabelThickness counts a border voxel for the difference of its label and its smallest neighbour's, so for another label where two touch at the border, and takes the voxel's size as its volume to the power 0.3333 in every dimension";
+    ANTS_208 = "ANTS-208", "ImageMath", true,
+        "RemoveLabelInterfaces changes the image while it reads it: only the side of an interface it meets first is removed";
+    ANTS_209 = "ANTS-209", "ImageMath", true,
+        "CorrelationVoting leaves the product of the neighbourhood's first voxel out of its correlations, which can decide the wrong label, and divides by 0 where an image is constant, so that its label wins";
+    ANTS_210 = "ANTS-210", "ImageMath", true,
+        "ClusterThresholdVariate also removes the clusters of exactly the smallest size asked for";
+    ANTS_211 = "ANTS-211", "ImageMath", true,
+        "EnumerateLabelInterfaces puts 'face' before the whole path of its output, so it aborts for an output in another folder";
+    ANTS_212 = "ANTS-212", "ImageMath", true,
+        "Check3TissueLabeling writes one posterior in the place of another when all three labels change, and does not rename the labels when the first one stays";
+    ANTS_213 = "ANTS-213", "ImageMath", true,
+        "ROIStatistics reads the values at positions in single precision: each takes about a millionth of its neighbours', so voxels of value 0 are counted among the region's voxels with a value";
+    ANTS_214 = "ANTS-214", "MultiplyImages", true,
+        "MultiplyImages with a vector or tensor image and a scalar one: of four components the last is multiplied by ITK's default alpha, and of six or seven all are multiplied by 0 (the image's name taken for a number)";
     ITK_118 = "ITK-118", "ImageMath", true,
         "ITK's projection filters move the origin along the projected axis by half a voxel times the axis' number minus one (billions of mm for the first axis, an unsigned integer that wraps) instead of to the middle of the projected range";
     ITK_119 = "ITK-119", "ImageMath", true,
         "ITK's tile filter writes the identity direction instead of its first input's (ImageMath stack2)";
+    ITK_120 = "ITK-120", "antsApplyTransforms", true,
+        "ITK's composite transform turns a diffusion tensor by its transforms' rotations in the opposite order of the mapping: wrong directions wherever the rotations do not commute";
+    ITK_121 = "ITK-121", "ITK", true,
+        "ITK applies the scale of a NIfTI file (scl_slope, scl_inter) with several components per voxel to the first part of its values only";
+    ITK_122 = "ITK-122", "ITK", true,
+        "the inverse ITK makes of a ScaleTransform has the inverse scales but the identity matrix: right for points, wrong for everything that uses its matrix (a collapsed affine, tensors, vectors in a chain)";
+    ITK_123 = "ITK-123", "ITK", true,
+        "ITK cannot read a Rigid3DTransform file, which it writes: the class is missing from its list of transforms";
+    ITK_124 = "ITK-124", "ITK", true,
+        "an image of several values per voxel (vectors, tensors) read where a scalar image is expected gives, without a word, one gray value of the first three or four of them";
+    ITK_125 = "ITK-125", "ITK", true,
+        "an AzimuthElevationToCartesianTransform read from a file maps through a default spherical grid: its geometry is not among the parameters a file holds";
     FS_01 = "FS-01", "FreeSurfer", true,
         "the error messages most of FreeSurfer's library prints (its C-style errors: ErrorPrintf, ErrorExit, ErrorReturn) end with a NUL byte before their newline, on standard error and in the error log, so recon-all.log and other logs that capture them read as binary files to grep and text tools";
     FS_02 = "FS-02", "FreeSurfer", true,

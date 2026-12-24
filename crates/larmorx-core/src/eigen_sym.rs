@@ -38,6 +38,9 @@
 //! Verified against the solver in ITK's build (the GCC 14.3 oracle's flags) on random,
 //! degenerate and Horn matrices: [`self_adjoint_eigen_4`]'s tests hold some of its outputs.
 //!
+//! [`self_adjoint_eigen_3`] is the same solver for 3 × 3 matrices, in double or float, as
+//! `SymmetricSecondRankTensor::ComputeEigenAnalysis` calls it for a diffusion tensor.
+//!
 //! Translated from Eigen 3.4.90 as bundled with ITK v5.4.5
 //! (`Modules/ThirdParty/Eigen3/src/itkeigen/Eigen/src/`): `Eigenvalues/SelfAdjointEigenSolver.h`,
 //! `Eigenvalues/Tridiagonalization.h`, `Householder/Householder.h`,
@@ -58,6 +61,8 @@
 //!   http://mozilla.org/MPL/2.0/.
 
 #![allow(clippy::needless_range_loop)]
+
+use crate::{ItkReal, Precision};
 
 const N: usize = 4;
 
@@ -422,9 +427,269 @@ pub fn tridiagonal_4(a: &[[f64; N]; N]) -> Tridiagonal4 {
     }
 }
 
+// ------------------------------------------------------------------------------------------------
+// 3 × 3, in double or float
+
+/// The result of [`self_adjoint_eigen_3`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SelfAdjointEigen3<R> {
+    /// The eigenvalues in ascending order.
+    pub values: [R; 3],
+    /// ITK's `EigenVectors[row][col]`: row `k` is the eigenvector of `values[k]`.
+    pub vectors: [[R; 3]; 3],
+    /// Whether the QR iteration converged (Eigen's `Success`).
+    pub converged: bool,
+}
+
+/// `numext::abs`: the sign bit cleared.
+#[inline]
+fn abs_r<R: ItkReal>(x: R) -> R {
+    R::from_f64(x.to_f64().abs())
+}
+
+/// The smallest positive normal number and the epsilon of `R` (`std::numeric_limits<R>`).
+fn limits<R: ItkReal>() -> (R, R) {
+    match R::PRECISION {
+        Precision::Double => (R::from_f64(f64::MIN_POSITIVE), R::from_f64(f64::EPSILON)),
+        Precision::Float => (
+            R::from_f64(f64::from(f32::MIN_POSITIVE)),
+            R::from_f64(f64::from(f32::EPSILON)),
+        ),
+    }
+}
+
+/// [`hypot`] in `R`.
+fn hypot_r<R: ItkReal>(x: R, y: R) -> R {
+    let (x, y) = (abs_r(x), abs_r(y));
+    if x.to_f64().is_infinite() || y.to_f64().is_infinite() {
+        return R::from_f64(f64::INFINITY);
+    }
+    if x.to_f64().is_nan() || y.to_f64().is_nan() {
+        return R::from_f64(f64::NAN);
+    }
+    let p = if x < y { y } else { x };
+    if p == R::ZERO {
+        return R::ZERO;
+    }
+    let q = if x < y { x } else { y };
+    let qp = q / p;
+    p * (R::ONE + qp * qp).sqrt()
+}
+
+/// [`make_givens`] in `R`.
+fn make_givens_r<R: ItkReal>(p: R, q: R) -> (R, R) {
+    let (zero, one) = (R::ZERO, R::ONE);
+    if q == zero {
+        (if p < zero { -one } else { one }, zero)
+    } else if p == zero {
+        (zero, if q < zero { one } else { -one })
+    } else if abs_r(p) > abs_r(q) {
+        let t = q / p;
+        let mut u = (one + t * t).sqrt();
+        if p < zero {
+            u = -u;
+        }
+        let c = one / u;
+        (c, -t * c)
+    } else {
+        let t = p / q;
+        let mut u = (one + t * t).sqrt();
+        if q < zero {
+            u = -u;
+        }
+        let s = -one / u;
+        (-t * s, s)
+    }
+}
+
+/// [`qr_step`] for three rows in `R`.
+fn qr_step_3<R: ItkReal>(
+    diag: &mut [R; 3],
+    subdiag: &mut [R; 2],
+    start: usize,
+    end: usize,
+    q: &mut [[R; 3]; 3],
+) {
+    let zero = R::ZERO;
+    let td = (diag[end - 1] - diag[end]) * R::from_f64(0.5);
+    let e = subdiag[end - 1];
+    let mut mu = diag[end];
+    if td == zero {
+        mu = mu - abs_r(e);
+    } else if e != zero {
+        let e2 = e * e;
+        let h = hypot_r(td, e);
+        let signed = if td > zero { h } else { -h };
+        if e2 == zero {
+            mu = mu - e / ((td + signed) / e);
+        } else {
+            mu = mu - e2 / (td + signed);
+        }
+    }
+    let mut x = diag[start] - mu;
+    let mut z = subdiag[start];
+    let mut k = start;
+    while k < end && z != zero {
+        let (c, s) = make_givens_r(x, z);
+        let sdk = s * diag[k] + c * subdiag[k];
+        let dkp1 = s * subdiag[k] + c * diag[k + 1];
+        diag[k] = c * (c * diag[k] - s * subdiag[k]) - s * (c * subdiag[k] - s * diag[k + 1]);
+        diag[k + 1] = s * sdk + c * dkp1;
+        subdiag[k] = c * sdk - s * dkp1;
+        if k > start {
+            subdiag[k - 1] = c * subdiag[k - 1] - s * z;
+        }
+        x = subdiag[k];
+        if k < end - 1 {
+            z = -s * subdiag[k + 1];
+            subdiag[k + 1] = c * subdiag[k + 1];
+        }
+        let s_t = -s;
+        if !(c == R::ONE && s_t == zero) {
+            for row in q.iter_mut() {
+                let xi = row[k];
+                let yi = row[k + 1];
+                row[k] = c * xi + s_t * yi;
+                row[k + 1] = -s_t * xi + c * yi;
+            }
+        }
+        k += 1;
+    }
+}
+
+/// `SelfAdjointEigenSolver<Matrix<R, 3, 3, RowMajor>>(a)` with eigenvectors, as ITK's
+/// `SymmetricEigenAnalysisFixedDimension<3>::ComputeEigenValuesAndVectors` returns it (the
+/// values in ascending order; `vectors[k]` the eigenvector of `values[k]`): what
+/// `SymmetricSecondRankTensor::ComputeEigenAnalysis` calls for a diffusion tensor. Only the
+/// lower triangle of `a` is read. For 3 × 3 real matrices Eigen tridiagonalizes with one
+/// explicit reflection (`tridiagonalization_inplace_selector<MatrixType, 3, false>`); the QR
+/// iteration and the sort are those of [`self_adjoint_eigen_4`].
+pub fn self_adjoint_eigen_3<R: ItkReal>(a: &[[R; 3]; 3]) -> SelfAdjointEigen3<R> {
+    let (zero, one) = (R::ZERO, R::ONE);
+    let two = R::from_f64(2.0);
+    let (tiny, epsilon) = limits::<R>();
+    // mat = the lower triangle; scale = its largest absolute entry.
+    let mut m = [[zero; 3]; 3];
+    let mut scale = zero;
+    for i in 0..3 {
+        for j in 0..=i {
+            m[i][j] = a[i][j];
+            let v = abs_r(a[i][j]);
+            if v > scale {
+                scale = v;
+            }
+        }
+    }
+    if scale == zero {
+        scale = one;
+    }
+    for i in 0..3 {
+        for j in 0..=i {
+            m[i][j] = m[i][j] / scale;
+        }
+    }
+    let mut diag = [m[0][0], zero, zero];
+    let mut subdiag = [zero; 2];
+    let mut q = [[one, zero, zero], [zero, one, zero], [zero, zero, one]];
+    let v1norm2 = m[2][0] * m[2][0];
+    if v1norm2 <= tiny {
+        diag[1] = m[1][1];
+        diag[2] = m[2][2];
+        subdiag[0] = m[1][0];
+        subdiag[1] = m[2][1];
+    } else {
+        let beta = (m[1][0] * m[1][0] + v1norm2).sqrt();
+        let inv_beta = one / beta;
+        let m01 = m[1][0] * inv_beta;
+        let m02 = m[2][0] * inv_beta;
+        let w = two * m01 * m[2][1] + m02 * (m[2][2] - m[1][1]);
+        diag[1] = m[1][1] + m02 * w;
+        diag[2] = m[2][2] - m02 * w;
+        subdiag[0] = beta;
+        subdiag[1] = m[2][1] - m01 * w;
+        q = [[one, zero, zero], [zero, m01, m02], [zero, m02, -m01]];
+    }
+    // computeFromTridiagonal_impl.
+    let precision_inv = one / epsilon;
+    let max_iterations = 30usize * 3;
+    let (mut start, mut end, mut iter) = (0usize, 2usize, 0usize);
+    while end > 0 {
+        for i in start..end {
+            if abs_r(subdiag[i]) < tiny {
+                subdiag[i] = zero;
+            } else {
+                let scaled = precision_inv * subdiag[i];
+                if scaled * scaled <= abs_r(diag[i]) + abs_r(diag[i + 1]) {
+                    subdiag[i] = zero;
+                }
+            }
+        }
+        while end > 0 && subdiag[end - 1] == zero {
+            end -= 1;
+        }
+        if end == 0 {
+            break;
+        }
+        iter += 1;
+        if iter > max_iterations {
+            break;
+        }
+        start = end - 1;
+        while start > 0 && subdiag[start - 1] != zero {
+            start -= 1;
+        }
+        qr_step_3(&mut diag, &mut subdiag, start, end, &mut q);
+    }
+    let converged = iter <= max_iterations;
+    if converged {
+        for i in 0..2 {
+            let mut k = 0usize;
+            let mut best = diag[i];
+            for j in 1..3 - i {
+                if diag[i + j] < best {
+                    best = diag[i + j];
+                    k = j;
+                }
+            }
+            if k > 0 {
+                diag.swap(i, i + k);
+                for row in q.iter_mut() {
+                    row.swap(i, i + k);
+                }
+            }
+        }
+    }
+    SelfAdjointEigen3 {
+        values: diag.map(|v| v * scale),
+        vectors: std::array::from_fn(|r| std::array::from_fn(|c| q[c][r])),
+        converged,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn three_by_three_in_both_precisions() {
+        let a = [[2.0, -0.5, 0.25], [-0.5, 1.0, 0.75], [0.25, 0.75, 3.0]];
+        let e = self_adjoint_eigen_3(&a);
+        assert!(e.converged && e.values[0] <= e.values[1] && e.values[1] <= e.values[2]);
+        let f = self_adjoint_eigen_3(&a.map(|r| r.map(|v| v as f32)));
+        for k in 0..3 {
+            for i in 0..3 {
+                let av: f64 = (0..3).map(|j| a[i][j] * e.vectors[k][j]).sum();
+                assert!((av - e.values[k] * e.vectors[k][i]).abs() < 1e-14);
+            }
+            assert!((f64::from(f.values[k]) - e.values[k]).abs() < 1e-6);
+        }
+        // A diagonal matrix out of order: sorted, the vectors the axes.
+        let d = self_adjoint_eigen_3(&[[3.0f32, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 2.0]]);
+        assert_eq!(d.values, [1.0, 2.0, 3.0]);
+        assert_eq!(d.vectors[0], [0.0, 1.0, 0.0]);
+        let z = self_adjoint_eigen_3(&[[0.0f64; 3]; 3]);
+        assert_eq!(z.values, [0.0; 3]);
+    }
 
     fn residual(a: &[[f64; 4]; 4], e: &SelfAdjointEigen4) -> f64 {
         let mut worst = 0.0f64;

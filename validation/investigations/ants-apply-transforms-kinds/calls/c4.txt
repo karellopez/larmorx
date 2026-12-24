@@ -1,0 +1,16 @@
+-d 3 -i s3.nii.gz -r r3.nii.gz -t x/CenteredEuler3DTransform_3.txt -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t x/CenteredEuler3DTransform_3.txt --float 1 -v 1 -o {o}
+-d 3 -t x/CenteredEuler3DTransform_3.txt -v 1 -o Linear[{o}.txt]
+-d 3 -t x/CenteredEuler3DTransform_3.txt -v 1 -o Linear[{o}.txt,1]
+-d 3 -t x/CenteredEuler3DTransform_3.txt -v 1 -o CompositeTransform[{o}.txt]
+-d 3 -t x/CenteredEuler3DTransform_3.txt --float 1 -o CompositeTransform[{o}.txt]
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [x/CenteredEuler3DTransform_3.txt,1] -v 1 -o {o}
+-d 3 -i s3.nii.gz -r r3.nii.gz -t [x/CenteredEuler3DTransform_3.txt,1] --float 1 -v 1 -o {o}
+-d 3 -t [x/CenteredEuler3DTransform_3.txt,1] -v 1 -o Linear[{o}.txt]
+-d 3 -t [x/CenteredEuler3DTransform_3.txt,1] -v 1 -o Linear[{o}.txt,1]
+-d 3 -t [x/CenteredEuler3DTransform_3.txt,1] -v 1 -o CompositeTransform[{o}.txt]
+-d 3 -t [x/CenteredEuler3DTransform_3.txt,1] --float 1 -o CompositeTransform[{o}.txt]
+-d 3 -e 6 -i v3.nii.gz -r r3.nii.gz -t x/CenteredEuler3DTransform_3.txt -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 6 -i v3.nii.gz -r r3.nii.gz -t [x/CenteredEuler3DTransform_3.txt,1] -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r r3.nii.gz -t x/CenteredEuler3DTransform_3.txt -n NearestNeighbor -v 1 -o {o}
+-d 3 -e 2 -i t3.nii.gz -r r3.nii.gz -t [x/CenteredEuler3DTransform_3.txt,1] -n NearestNeighbor -v 1 -o {o}

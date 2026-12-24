@@ -4855,6 +4855,8 @@ defects! {
         "mri_fwhm --median of a series that is not of floats takes, for the last slices of a frame, the first slices of the next frame into its window (after the last frame, memory outside the volume); larmorx repeats the frame's last slice, as for every other face, by default (reproduce: FreeSurfer's window; after the last frame the last slice), noted";
     FS_2232 = "FS-2232", "FreeSurfer", true,
         "mri_fwhm --ar2 of a volume of one frame has no variance, goes on without it and crashes; larmorx ends after the message by default, status 1 (reproduce: status 139), noted";
+    FS_2233 = "FS-2233", "FreeSurfer", true,
+        "mri_nu_correct.mni --mask with N4 (--ants-n4, recon-all's way) always ends with status 1: its script names the mask in a way AntsN4BiasFieldCorrectionFs does not know; larmorx gives it the mask by default (reproduce: FreeSurfer's end), noted";
     FS_1737 = "FS-1737", "FreeSurfer", true,
         "talairach_avi given a volume of 32-bit integers or of unsigned 16-bit integers ends with ERROR: mpr2mni305 failed and exit status 1 (its Analyze reader: unrecognized data type), although the volume is a head like any other; corrected: the volume is registered";
     FS_1738 = "FS-1738", "FreeSurfer", true,

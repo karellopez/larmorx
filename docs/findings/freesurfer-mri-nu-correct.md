@@ -85,6 +85,9 @@ pairs (numbers of 20 orders of magnitude, signs, `nan`, `inf`, zeros, several wo
   calculator) utility`, status 1); larmorx does not need bc (it computes bc's ratio), so by default
   it goes on (rule A: the input makes sense); `reproduce` stops. `which bc`'s line is printed in
   both (`bc: Command not found.` where missing). On Windows (no bc) the default runs.
+- **FS-2233** (class c, rule A; relay 9 of track G, found by the completeness table): with `--ants-n4` the script gives a mask as
+  `-x <mask>`, and `AntsN4BiasFieldCorrectionFs` knows only `-m`/`--mask`: `error: unexpected argument '-x'`, status 1, for every
+  `--mask`. By default `-m`; `reproduce` FreeSurfer's end. Both probe cases with a mask show it.
 - **FS-1344** (class e): an argument holding `--version` anywhere (`echo $argv | egrep -e
   --version`) prints the version and stops with status 1: a file `sub-01--version.mgz` stops the
   correction (rule A: only the argument `--version`).

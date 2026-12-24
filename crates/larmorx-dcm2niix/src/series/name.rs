@@ -566,13 +566,13 @@ pub(super) fn path_in(
     }
     // MGH and JNIfTI files of the same name: the original writes over them.
     let own = format.endings();
-    let unseen = Cell::new(false);
+    let (unseen, fix) = (Cell::new(false), notices.fix());
     let taken = |path: &Path| {
         let other = !SEEN.contains(&own[0]) && there(path, &own);
         unseen.set(unseen.get() || other);
-        there(path, &SEEN) || (other && notices.fix())
+        there(path, &SEEN) || (other && fix)
     };
-    let free = file_free(&path, conflict, &taken, log);
+    let free = file_free(&path, conflict, &taken, log, notices);
     if unseen.get() {
         notices.add(&defects::DCM_85, "an image whose name another one has");
     }
@@ -590,6 +590,7 @@ pub(super) fn file_free(
     conflict: Conflict,
     taken: &dyn Fn(&Path) -> bool,
     log: &mut Messages,
+    notices: &mut Notices,
 ) -> Option<PathBuf> {
     let shown = path.as_os_str().as_encoded_bytes();
     if !taken(path) {
@@ -616,7 +617,15 @@ pub(super) fn file_free(
         Conflict::AddLetter => {
             // (z is tried and given up, as in the original.)
             let free = ('a'..='y').map(|letter| with(path, &letter.to_string()));
-            let free = free.into_iter().find(|p| !taken(p));
+            let mut free = free.into_iter().find(|p| !taken(p));
+            if free.is_none() {
+                notices.add(&defects::DCM_124, "more than 26 images of one name");
+                if notices.fix() {
+                    let two = ('a'..='z').flat_map(|a| ('a'..='z').map(move |b| format!("{a}{b}")));
+                    let more = std::iter::once("z".to_owned()).chain(two);
+                    free = more.map(|m| with(path, &m)).find(|p| !taken(p));
+                }
+            }
             if free.is_none() {
                 log.error(text!["Too many NIFTI images with the name ", shown, "\n"]);
             }

@@ -16,9 +16,14 @@ use crate::matrix::{nearly, same};
 use crate::message::{G, text};
 use crate::{DicomHeader, Volumes};
 
-/// A volume's place among the others: its kind's, its own by what the rows tell, and, where that is not
-/// enough, how often its rows came before.
-type Place = (i32, i32, u32);
+/// A volume's place among the others: what its rows tell, the first of these numbers the last to change, and,
+/// where that is not enough, how often its rows came before.
+type Place = ([i32; 9], u32);
+
+/// The original counts volumes in one number, which the file's top must fit.
+fn counted(at: i32) -> Place {
+    ([at, 0, 0, 0, 0, 0, 0, 0, 0], 0)
+}
 
 /// What a volume's rows tell of it.
 #[derive(Clone, Copy, Debug, Default)]
@@ -44,8 +49,8 @@ pub(super) struct Table<'a> {
     /// The row of each slice of each volume.
     placed: BTreeMap<(Place, i32), usize>,
     volumes: BTreeMap<Place, Volume>,
-    /// How often a slice of a volume came.
-    seen: HashMap<(i32, i32, i32), u32>,
+    /// How often a slice came in a place, and in the original's.
+    came: HashMap<(Place, i32), u32>,
     /// The kinds without a name, and the sequences, in the order they came.
     unnamed: Vec<i32>,
     sequences: Vec<i32>,
@@ -77,7 +82,7 @@ impl<'a> Table<'a> {
             scales: Vec::new(),
             placed: BTreeMap::new(),
             volumes: BTreeMap::new(),
-            seen: HashMap::new(),
+            came: HashMap::new(),
             unnamed: Vec::new(),
             sequences: Vec::new(),
             te: 0.0,
@@ -172,16 +177,14 @@ impl Reader<'_> {
             t.slices[1] = slice;
             t.d.patient_position_last[1..].copy_from_slice(&row.position);
         }
-        let volume = self.volume(t, row);
+        let (at, mut told) = self.volume(t, row);
         let (rank, kind) = self.kind(t, row);
-        let mut place = (rank, volume, 0);
+        told[0] = rank;
+        let at = rank.min(4).wrapping_mul(t.scan.volumes).wrapping_add(at);
+        let mut place = (told, 0);
         if !fix {
-            place = (
-                0,
-                rank.wrapping_mul(t.scan.volumes).wrapping_add(place.1),
-                0,
-            );
-            if place.1 >= MAX_FRAMES as i32 {
+            place = counted(at);
+            if at >= MAX_FRAMES as i32 {
                 let all = t.d.xyz_dim[3].wrapping_mul(t.scan.volumes);
                 self.log.error(text![
                     "Use dicm2nii or increase kMaxDTI4D (currently ",
@@ -194,17 +197,19 @@ impl Reader<'_> {
                 return None;
             }
         }
-        let came = t.seen.entry((place.0, place.1, slice)).or_default();
-        if *came > 0 {
+        let theirs = t.came.entry((([-1; 9], at as u32), slice)).or_default();
+        if *theirs > 0 {
             self.notices.add(
                 &defects::DCM_108,
-                "slices of a PAR file that its numbers do not tell apart",
+                "slices of a PAR file that get the same place",
             );
         }
+        *theirs += 1;
         if fix {
-            place.2 = *came;
+            let came = t.came.entry((place, slice)).or_default();
+            place.1 = *came;
+            *came += 1;
         }
-        *came += 1;
         // An echo time of 0 (a field map's) is the one before it.
         if !nearly(row.te, 0.0) {
             t.te = row.te;
@@ -224,13 +229,13 @@ impl Reader<'_> {
             t.placed.insert((place, slice), n);
         } else {
             // One table of places for all volumes, each with room for the slices the top tells.
-            if place.1 >= 0 {
+            if at >= 0 {
                 t.volumes.insert(place, its);
             }
-            let at = place.1.wrapping_mul(t.d.xyz_dim[3]).wrapping_add(slice);
+            let at = at.wrapping_mul(t.d.xyz_dim[3]).wrapping_add(slice);
             t.most = t.most.max(at);
             if (1..MAX_FRAMES as i32).contains(&at) && n < MAX_FRAMES {
-                t.placed.insert(((0, 0, 0), at), n);
+                t.placed.insert((counted(0), at), n);
             }
         }
         t.scales.push([row.slope, row.intercept, row.scale]);
@@ -295,8 +300,9 @@ impl Reader<'_> {
         (rank, its)
     }
 
-    /// The volume of a row among those of its kind.
-    fn volume(&mut self, t: &mut Table, row: &Row) -> i32 {
+    /// The volume of a row among those of its kind: the original's count, and larmorx's place (its kind
+    /// comes first).
+    fn volume(&mut self, t: &mut Table, row: &Row) -> (i32, [i32; 9]) {
         let int = |v: f32| whole(f64::from(v));
         let from_1 = |v: f32| int(v).wrapping_sub(1);
         let counts = &t.counts;
@@ -312,8 +318,8 @@ impl Reader<'_> {
         let put = |at: &mut i32, step: i32, n: i32| {
             *at = at.wrapping_add(step.wrapping_mul(n));
         };
+        let (gradient, b) = (from_1(row.gradient).max(0), from_1(row.b_number).max(0));
         if counts.b_values > 1 {
-            let (gradient, b) = (from_1(row.gradient).max(0), from_1(row.b_number).max(0));
             let all = counts.b_values.wrapping_mul(counts.gradients);
             if computed {
                 put(&mut at, step, all);
@@ -326,10 +332,12 @@ impl Reader<'_> {
                 .wrapping_mul(counts.b_values.wrapping_add(1))
                 .wrapping_mul(counts.gradients);
         }
+        let [echo, cardiac] = [row.echo, row.cardiac].map(from_1);
+        let label = int(row.label).max(1) - 1;
         for (n, of) in [
-            (from_1(row.echo), counts.echoes),
-            (from_1(row.cardiac), counts.cardiac),
-            (int(row.label).max(1) - 1, counts.labels),
+            (echo, counts.echoes),
+            (cardiac, counts.cardiac),
+            (label, counts.labels),
         ] {
             put(&mut at, step, n);
             step = step.wrapping_mul(of);
@@ -344,8 +352,11 @@ impl Reader<'_> {
             }
         }
         let k = t.sequences.iter().position(|&s| s == sequence).unwrap_or(0) as i32;
-        put(&mut at, step, if self.notices.fix() { k } else { k.min(1) });
-        at
+        put(&mut at, step, k.min(1));
+        let computed = i32::from(computed);
+        let dynamic = from_1(row.dynamic);
+        let told = [0, k, label, cardiac, echo, computed, b, gradient, dynamic];
+        (at, told)
     }
 }
 
@@ -624,7 +635,7 @@ impl Reader<'_> {
         } else {
             let each = t.d.xyz_dim[3].max(1);
             for (_, at) in t.placed.keys() {
-                *had.entry((0, (at - 1) / each, 0)).or_default() += 1;
+                *had.entry(counted((at - 1) / each)).or_default() += 1;
             }
         }
         if had.len() == volumes && had.values().all(|&n| n == slices) {

@@ -23,6 +23,7 @@ import collections
 import json
 import os
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -35,7 +36,7 @@ from nibabel.ecat import load as load_ecat
 from nibabel.eulerangles import euler2mat
 
 sys.path.append(str(Path(__file__).resolve().parent))  # (run with -P)
-from made_foreign import rows  # noqa: E402
+from made_foreign import rows
 
 WORKTREE = Path(__file__).resolve().parents[3]
 WORKSPACE = Path(os.environ.get("LARMORX_WORKSPACE", WORKTREE.parent))
@@ -51,6 +52,12 @@ def convert(path: Path, out: Path, args: argparse.Namespace) -> list[Path]:
     else:
         command = shlex.split(args.command) if args.command else [str(args.port)]
     out.mkdir()
+    alone = out.parent / "in"  # (a file whose voxels are missing stands for its whole folder)
+    alone.mkdir()
+    for each in path.parent.iterdir():
+        if each.stem == path.stem:
+            shutil.copy(each, alone)
+    path = alone / path.name
     env = dict(os.environ) | {"HOME": str(out), "LARMORX_UPSTREAM_DEFECTS": "fix"}
     command += ["-b", "y", "-ba", "n", "-z", "n", "-f", "%p_%s", "-o", str(out), str(path)]
     try:
@@ -83,7 +90,11 @@ def places(told: dict, row: dict, size: tuple[int, int], mm: np.ndarray, step: n
 
 
 def par(path: Path, args: argparse.Namespace, count: collections.Counter) -> list[str]:
-    told, its = rows(path)
+    try:
+        told, its = rows(path)
+    except ValueError:
+        count["PAR files that are none"] += 1
+        return []
     names = [p for p in path.parent.iterdir() if p.stem == path.stem and p.suffix.lower() == ".rec"]
     if not names or not its:
         return []
@@ -92,7 +103,11 @@ def par(path: Path, args: argparse.Namespace, count: collections.Counter) -> lis
     else:
         x, y = (int(v) for v in told["Recon resolution (x, y)"].split())
         bits = int(told["Image pixel size [8 or 16 bits]"])
-    voxels = np.fromfile(names[0], "<u1" if bits == 8 else "<i2").reshape(len(its), y, x)
+    voxels = np.fromfile(names[0], "<u1" if bits == 8 else "<i2")
+    if voxels.size != len(its) * y * x:
+        count["PAR files with voxels missing"] += 1
+        return []
+    voxels = voxels.reshape(len(its), y, x)
     wrong = []
     with tempfile.TemporaryDirectory(dir=args.scratch) as scratch:
         images = [(p.name, nib.load(p)) for p in convert(path, Path(scratch) / "o", args)]
@@ -117,11 +132,13 @@ def par(path: Path, args: argparse.Namespace, count: collections.Counter) -> lis
             found = False
             for name, affine, data, im in held:
                 mm = np.linalg.norm(affine[:3, :2], axis=0)
+                if abs(np.linalg.det(affine)) < 1e-9:
+                    continue  # slices without a distance
                 m = np.linalg.inv(affine) @ places(told, row, (x, y), mm, step)
                 j, i = np.meshgrid(range(y), range(x), indexing="ij")
                 at = m @ np.stack([i, j, 0 * i, 0 * i + 1]).reshape(4, -1)
                 near = np.rint(at[:3]).astype(int)
-                inside = (near >= 0).all() and (near.T < im.shape[:3]).all()
+                inside = (near >= 0).all() and (im.shape[:3] > near.T).all()
                 if not inside or np.abs(at[:3] - near).max() > 0.05:
                     continue
                 values = data[near[0], near[1], near[2]]  # pixel, volume

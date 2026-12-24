@@ -266,7 +266,8 @@ impl Output for Memory {
             let name = path.to_string_lossy();
             self.images.iter().any(|image| *image.name == *name)
         };
-        let free = file_free(Path::new(name), conflict, &taken, log)?;
+        let mut notices = Notices::default();
+        let free = file_free(Path::new(name), conflict, &taken, log, &mut notices)?;
         let name = free.to_string_lossy();
         self.images.retain(|image| *image.name != *name);
         Some(free)

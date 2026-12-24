@@ -5274,7 +5274,7 @@ defects! {
     DCM_107 = "DCM-107", "dcm2niix", true,
         "dcm2niix does not find the number of b-values in a PAR file of Philips' release 11, which spells it Diffusion with a capital letter: a diffusion scan's volumes all fall on one, and nothing is converted; larmorx reads both spellings";
     DCM_108 = "DCM-108", "dcm2niix", true,
-        "dcm2niix cannot tell the volumes of a PAR file apart when its numbers do not (a diffusion scan of version 4.0 or before, several mixes): nothing is converted; larmorx takes the slices that come again for the next volume";
+        "dcm2niix gives two volumes of a PAR file one place when its count of them does not fit (several b-values in several dynamic scans, a diffusion scan of version 4.0 or before, several mixes, a number too small at the file's top): nothing is converted; larmorx orders volumes by all that their lines tell, and takes slices that come again for the next volume";
     DCM_109 = "DCM-109", "dcm2niix", true,
         "dcm2niix turns the image of a PAR file by the direction it tells for its slices even where they lie across it (coronal scans that Philips' release 11 calls transverse): every voxel but the middle at a wrong place; larmorx takes the direction the slices' own positions show";
     DCM_110 = "DCM-110", "dcm2niix", true,
@@ -5305,6 +5305,8 @@ defects! {
         "dcm2niix tells the mean time between the frames of an ECAT file as the duration of every one in its sidecar (from memory it never set), and not when they begin; larmorx tells each frame's own duration and beginning";
     DCM_123 = "DCM-123", "dcm2niix", true,
         "dcm2niix reads an accession number in the header of an ECAT file, which has none, and all that follows 16 bytes too late: the first half of the patient's name as that number, the second as the name, the study's description without its first 16 letters, another number as the dose; larmorx reads each at its place";
+    DCM_124 = "DCM-124", "dcm2niix", true,
+        "dcm2niix loses the images beyond the 26th of one name (a Philips series whose volumes have scales of their own makes one of each): it has the letters a to y for them, then an error; larmorx goes on with z, aa, ab";
 }
 
 /// The register entry with ID `id`.

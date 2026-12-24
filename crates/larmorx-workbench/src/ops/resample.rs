@@ -110,8 +110,9 @@ impl Weights {
             .map(|v| {
                 let row = self.of(v);
                 if largest {
-                    let first = row.first().copied().unwrap_or((u32::MAX, 0.0));
-                    let best = row.iter().fold(first, |a, &b| {
+                    // (weights that are no numbers are never the largest: no vertex, observed)
+                    let none = (u32::MAX, f32::NEG_INFINITY);
+                    let best = row.iter().fold(none, |a, &b| {
                         if b.1 > a.1 || (b.1 == a.1 && b.0 < a.0) {
                             b
                         } else {

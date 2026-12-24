@@ -133,10 +133,21 @@ impl Work<'_> {
             return read.is_ecat.then_some(FAILED);
         };
         self.headers[i] = header;
-        Some(self.save_ecat(i, image))
+        // The original tells the mean time between frames as the duration of each one (from memory it
+        // never set: 0, as a rule).
+        self.notices
+            .add(&defects::DCM_122, "the frames' times of an ECAT file");
+        let mut times = VolumeTimes::default();
+        if self.notices.fix() {
+            times.onset = read.times.iter().map(|t| t[0] / 1000.0).collect();
+            times.duration = read.times.iter().map(|t| t[1]).collect();
+        } else {
+            times.duration = vec![0.0; read.times.len()];
+        }
+        Some(self.save_ecat(i, image, times))
     }
 
-    fn save_ecat(&mut self, i: usize, image: Image) -> i32 {
+    fn save_ecat(&mut self, i: usize, image: Image, times: VolumeTimes) -> i32 {
         let options = self.options;
         let Image {
             header: mut h,
@@ -171,9 +182,7 @@ impl Work<'_> {
             self.list(i, None, &at);
             return DONE;
         }
-        self.log
-            .out(text!["Saving ECAT as '", shown(&at), "'\n"]);
-        let times = VolumeTimes::default();
+        self.log.out(text!["Saving ECAT as '", shown(&at), "'\n"]);
         let beside = self.write_sidecar(i, &h, &times, &at);
         if !options.sidecar.images() {
             return if beside.is_err() { FAILED } else { DONE };

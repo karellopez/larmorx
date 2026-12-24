@@ -116,9 +116,7 @@ impl Reader<'_> {
                 .add(&defects::DCM_111, "a PAR file of several directions");
             if self.notices.fix() {
                 let its = stacks.into_iter().map(|(_, its)| its);
-                return its
-                    .map(|its| self.image(&scan, &rows, Some(its)))
-                    .collect();
+                return its.map(|its| self.image(&scan, &rows, Some(its))).collect();
             }
         }
         Some(vec![self.image(&scan, &rows, None)?])

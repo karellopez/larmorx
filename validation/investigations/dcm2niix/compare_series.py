@@ -55,6 +55,8 @@ OURS = re.compile(
     rb"larmorx \S+, a port of (Chris Rorden's dcm2niiX version v1\.0\.20241211) [^\n]*|larmorx (\(dcm2niix\))"
     rb"|(v1\.0\.20241211) \(larmorx [^)\n]*\)|larmorx \S+ \((dcm2niix v1\.0\.20241211)\)"
 )
+# How long a run may take, s: some made files keep the program going for ever (DCM-113, 117).
+PATIENCE = [1800.0]
 # How the program and larmorx are run (the parity suite puts the oracle cache's way in its place).
 START = subprocess.run
 
@@ -100,7 +102,7 @@ def run(
     out.mkdir(parents=True)
     command = [*command, "-o", str(out), str(folder)]
     try:
-        done = START(command, capture_output=True, env=env, timeout=1800)
+        done = START(command, capture_output=True, env=env, timeout=PATIENCE[0])
     except subprocess.TimeoutExpired:
         return "no end", [], [], []
 
@@ -163,6 +165,8 @@ UNSET = {
     "DCM-69": ["TagPlane", "DecayFactor", "FrameTimesStart", "FrameDuration", "FrameReferenceTime"],
     "DCM-73": ["ParallelReductionFactorOutOfPlane"],
     "DCM-80": ["NumberOfDiffusionT2GE"],
+    "DCM-104": ["RepetitionTime", "PhilipsRWVSlope", "PhilipsRWVIntercept"],
+    "DCM-122": ["FrameDuration", "RepetitionTime"],
 }
 
 
@@ -244,6 +248,8 @@ def compare(folder: Path, options: str, args: argparse.Namespace) -> tuple:
         different, unset = [], []
         if isinstance(theirs[0], int) and theirs[0] < 0:
             return len(made), [], [f"the program crashed ({theirs[0]})"], ours[3]
+        if theirs[0] == "no end" != ours[0]:
+            return len(made), [], ["the program crashed (it never ends)"], ours[3]
         other = [n for n in made if n in found and not alike(made[n], found[n])]
         if set(made) != set(found) or other or theirs[:3] != ours[:3]:
             # (What stands in memory never set is not the same every time: up to three more runs.)
@@ -267,6 +273,10 @@ def compare(folder: Path, options: str, args: argparse.Namespace) -> tuple:
                 if any("DCM-21" in x for x in ours[3]):  # the order of the slices (slice_code)
                     same = same and not (a[:122] == b[:122] and a[123:] == b[123:])
                     same = same and ORDER_TOLD.sub(b"", a) != ORDER_TOLD.sub(b"", b)
+                if any("DCM-104" in x for x in ours[3]) and name.endswith((".nii", ".nii.gz")):
+                    same = same and not (
+                        a[:92] == b[:92] and a[96:] == b[96:]
+                    )  # (the volumes' step)
                 where = next(
                     (i for i, (x, y) in enumerate(zip(a, b, strict=False)) if x != y),
                     min(len(a), len(b)),
@@ -282,7 +292,8 @@ def compare(folder: Path, options: str, args: argparse.Namespace) -> tuple:
                     a, b = ([x for x in v[i] if x != ORDER] for v in (theirs, ours))
                     same = a != b
                 (different if same else unset).append(f"{what} {text}")
-        if any("DCM-41" in x for x in ours[3]):  # (a voxel's size from memory never set)
+        if any("DCM-41" in x or "DCM-113" in x for x in ours[3]):
+            # (A voxel's size from memory never set; a PAR file's version from the file before.)
             different, unset = [], [*unset, *different]
         return len(made), different, unset, ours[3]
 
@@ -355,9 +366,11 @@ def main() -> int:
     ap.add_argument(
         "--room", type=float, default=4, help="GB of outputs in the scratch folder at a time"
     )
+    ap.add_argument("--patience", type=float, default=PATIENCE[0], help="s a run may take")
     ap.add_argument("--show", type=int, default=6, help="differences to show of a folder")
     args = ap.parse_args()
     args.room = Room(int(args.room * 1e9))
+    PATIENCE[0] = args.patience
     qa = WORKSPACE / "oracles/inputs/dcm2niix/qa"
     data = args.data or sorted(p for p in qa.iterdir() if p.is_dir())
     if args.each:

@@ -260,7 +260,9 @@ impl Run<'_> {
         }
         let parent = last_part(&folder).to_vec();
         if file && foreign::is_ecat(input) {
-            return self.foreign(input, &parent, |work| work.ecat(0)).unwrap_or(FAILED);
+            return self
+                .foreign(input, &parent, |work| work.ecat(0))
+                .unwrap_or(FAILED);
         }
         if file && let Some(par) = foreign::pair(input) {
             let convert = |work: &mut Work| Some(work.par(0));

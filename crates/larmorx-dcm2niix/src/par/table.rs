@@ -172,10 +172,15 @@ impl Reader<'_> {
             t.slices[1] = slice;
             t.d.patient_position_last[1..].copy_from_slice(&row.position);
         }
+        let volume = self.volume(t, row);
         let (rank, kind) = self.kind(t, row);
-        let mut place = (rank, self.volume(t, row), 0);
+        let mut place = (rank, volume, 0);
         if !fix {
-            place = (0, rank.wrapping_mul(t.scan.volumes).wrapping_add(place.1), 0);
+            place = (
+                0,
+                rank.wrapping_mul(t.scan.volumes).wrapping_add(place.1),
+                0,
+            );
             if place.1 >= MAX_FRAMES as i32 {
                 let all = t.d.xyz_dim[3].wrapping_mul(t.scan.volumes);
                 self.log.error(text![
@@ -269,7 +274,8 @@ impl Reader<'_> {
             phase: fourth || kind == 3,
             ..Volume::default()
         };
-        let mut rank = i32::from(its.real) + 2 * i32::from(its.imaginary) + 3 * i32::from(its.phase);
+        let mut rank =
+            i32::from(its.real) + 2 * i32::from(its.imaginary) + 3 * i32::from(its.phase);
         if unnamed && !fourth {
             if !t.unnamed.contains(&kind) {
                 t.unnamed.push(kind);
@@ -316,7 +322,9 @@ impl Reader<'_> {
                 put(&mut at, step, gradient);
                 put(&mut at, b, counts.gradients);
             }
-            step = step.wrapping_mul(counts.b_values.wrapping_add(1)).wrapping_mul(counts.gradients);
+            step = step
+                .wrapping_mul(counts.b_values.wrapping_add(1))
+                .wrapping_mul(counts.gradients);
         }
         for (n, of) in [
             (from_1(row.echo), counts.echoes),
@@ -622,10 +630,8 @@ impl Reader<'_> {
         if had.len() == volumes && had.values().all(|&n| n == slices) {
             return false;
         }
-        self.notices.add(
-            &defects::DCM_116,
-            "volumes of a PAR file that lack slices",
-        );
+        self.notices
+            .add(&defects::DCM_116, "volumes of a PAR file that lack slices");
         if self.notices.reproduce() {
             return false;
         }

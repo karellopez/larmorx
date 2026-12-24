@@ -477,7 +477,9 @@ impl<'a> Load<'a> {
                 self.readable(read)?;
             }
             Source::Chosen(file, stored) => {
-                let at = stored.get(i).map_or(0, |&n| u64::from(n) * out.len() as u64);
+                let at = stored
+                    .get(i)
+                    .map_or(0, |&n| u64::from(n) * out.len() as u64);
                 let read = file.seek(SeekFrom::Start(at));
                 let read = read.and_then(|_| file.read_exact(out));
                 self.readable(read)?;

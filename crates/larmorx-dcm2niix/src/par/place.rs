@@ -67,7 +67,10 @@ impl Reader<'_> {
             (d.orient[i], d.orient[i + 3]) = (row[0], row[1]);
         }
         let mm = &d.xyz_mm;
-        let r = mul33(&r, &[[mm[1], 0.0, 0.0], [0.0, mm[2], 0.0], [0.0, 0.0, mm[3]]]);
+        let r = mul33(
+            &r,
+            &[[mm[1], 0.0, 0.0], [0.0, mm[2], 0.0], [0.0, 0.0, mm[3]]],
+        );
         let axis = match d.slice_orient {
             ORIENT_SAGITTAL => 1,
             ORIENT_CORONAL => 2,
@@ -77,7 +80,11 @@ impl Reader<'_> {
         let n = [1, 2, 3].map(|i| d.xyz_dim[i] as f32);
         // (Half a voxel is the original's guess for the older versions.)
         let whole = if version > 40 { 1.0 } else { 0.0 };
-        let middle = [(n[0] - whole) / 2.0, (n[1] - whole) / 2.0, (n[2] - 1.0) / 2.0];
+        let middle = [
+            (n[0] - whole) / 2.0,
+            (n[1] - whole) / 2.0,
+            (n[2] - 1.0) / 2.0,
+        ];
         let unit = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
         let m = mul44(
             &with_origin(&r, three(&d.stack_offcentre)),
@@ -156,8 +163,15 @@ impl Reader<'_> {
             ("ap,fh,rl", far, as_told),
             ("rl,ap,fh", far_moved, as_moved),
         ] {
-            self.log
-                .out(text![" err[", order, "]= ", g(far), " (", Gs(&its, " "), ") \n"]);
+            self.log.out(text![
+                " err[",
+                order,
+                "]= ",
+                g(far),
+                " (",
+                Gs(&its, " "),
+                ") \n"
+            ]);
         }
         self.log.out(text![
             " orient\t",

@@ -21,6 +21,64 @@ const WORD: usize = 50;
 /// The numbers of a row it keeps.
 const COLUMNS: usize = 50;
 
+/// The header's texts one behind the other, as the original's structure keeps them: what is written past
+/// one's room stands in those behind it.
+#[derive(Clone, Debug)]
+struct Texts(Vec<u8>);
+
+/// Their places.
+#[derive(Clone, Copy, Debug)]
+enum Of {
+    PatientId,
+    PatientOrient,
+    PatientName,
+    AccessionNumber,
+    SeriesDescription,
+    StudyId,
+    SequenceName,
+    ProtocolName,
+    SequenceVariant,
+    ScanningSequence,
+    PatientBirthDate,
+    PatientAge,
+    StudyDate,
+    StudyTime,
+}
+
+impl Texts {
+    fn new() -> Texts {
+        Texts(vec![0; ROOM * (Of::StudyTime as usize + 1)])
+    }
+
+    fn put(&mut self, of: Of, text: &[u8]) {
+        let room = &mut self.0[of as usize * ROOM..];
+        for (to, &b) in room.iter_mut().zip(text.iter().chain(b"\0")) {
+            *to = b;
+        }
+    }
+
+    fn get(&self, of: Of) -> Text {
+        Text::from_c(&self.0[of as usize * ROOM..])
+    }
+
+    fn into_header(self, d: &mut DicomHeader) {
+        d.patient_id = self.get(Of::PatientId);
+        d.patient_orient = self.get(Of::PatientOrient);
+        d.patient_name = self.get(Of::PatientName);
+        d.accession_number = self.get(Of::AccessionNumber);
+        d.series_description = self.get(Of::SeriesDescription);
+        d.study_id = self.get(Of::StudyId);
+        d.sequence_name = self.get(Of::SequenceName);
+        d.protocol_name = self.get(Of::ProtocolName);
+        d.sequence_variant = self.get(Of::SequenceVariant);
+        d.scanning_sequence = self.get(Of::ScanningSequence);
+        d.patient_birth_date = self.get(Of::PatientBirthDate);
+        d.patient_age = self.get(Of::PatientAge);
+        d.study_date = self.get(Of::StudyDate);
+        d.study_time = self.get(Of::StudyTime);
+    }
+}
+
 /// How many of everything a scan has, as the file's top tells.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Counts {
@@ -248,7 +306,7 @@ impl Reader<'_> {
             thick: 2.0,
             gap: 0.0,
         };
-        let mut rows = Vec::new();
+        let (mut rows, mut texts) = (Vec::new(), Texts::new());
         let mut rest = bytes;
         while !rest.is_empty() {
             let most = rest.len().min(LINE);
@@ -263,7 +321,7 @@ impl Reader<'_> {
                         .add(&defects::DCM_113, "a line without letters in a PAR file");
                 }
                 Some(b'#') => self.comment(&line[1..], &mut scan)?,
-                Some(b'.') => self.told(&line[1..], &mut scan),
+                Some(b'.') => self.told(&line[1..], &mut scan, &mut texts),
                 Some(_) if line.len() < 24 => {}
                 Some(_) => {
                     if scan.version < 20 {
@@ -281,6 +339,7 @@ impl Reader<'_> {
                 }
             }
         }
+        texts.into_header(&mut scan.header);
         Some((scan, rows))
     }
 
@@ -303,11 +362,17 @@ impl Reader<'_> {
             }
         }
         if is(1, b"TRYOUT") {
-            let version = its.get(6).and_then(|w| w.strip_prefix(b"V"));
-            let version = match version {
-                Some([]) => its.get(7).copied(),
-                version => version,
-            };
+            let word = its.get(6).copied().unwrap_or_default();
+            let mut version = word.strip_prefix(b"V");
+            if version.is_none() {
+                // The original takes the number of the PAR file before this one, or what memory holds.
+                self.notices
+                    .add(&defects::DCM_113, "a PAR file whose version has no `V`");
+                version = Some(word);
+            }
+            if version == Some(b"") {
+                version = its.get(7).copied();
+            }
             scan.version = whole((atof(version.unwrap_or_default()) * 10.0).round());
             if scan.version <= 29 {
                 self.log.out(text![
@@ -334,8 +399,8 @@ impl Reader<'_> {
 
     /// A line's words from `from` on, joined without the blanks between them, as a text of the header.
     /// The original takes the first eight words of a line, doubles the end of a long one, and writes past
-    /// the text's room into those behind it (`behind`), where that stays.
-    fn joined(&mut self, line: &[u8], from: usize, behind: &mut [&mut Text]) -> Text {
+    /// the text's room.
+    fn joined(&mut self, line: &[u8], from: usize, mut raw: impl FnMut(&[u8])) -> Text {
         let theirs = nine(line)[from..8].concat();
         let ours: Vec<u8> = words(line).skip(from).flatten().copied().collect();
         if theirs != ours || ours.len() >= ROOM {
@@ -345,23 +410,25 @@ impl Reader<'_> {
             );
         }
         let reproduce = self.notices.reproduce();
+        if reproduce {
+            raw(&theirs);
+        }
         let text = if reproduce { &theirs } else { &ours };
         let mut kept = Vec::with_capacity(text.len());
         letters(text, &mut self.notices, &mut |b| {
             kept.push(b.unwrap_or(b'_'));
         });
-        if reproduce {
-            for (k, text) in behind.iter_mut().enumerate() {
-                if let Some(left) = theirs.get((k + 1) * ROOM..) {
-                    **text = Text::from_c(left);
-                }
-            }
-        }
         clean(&kept)
     }
 
+    /// ... at its place among the others.
+    fn name(&mut self, texts: &mut Texts, of: Of, line: &[u8], from: usize) {
+        let text = self.joined(line, from, |raw| texts.put(of, raw));
+        texts.put(of, text.as_bytes());
+    }
+
     /// A line about the scan.
-    fn told(&mut self, line: &[u8], scan: &mut Scan) {
+    fn told(&mut self, line: &[u8], scan: &mut Scan, texts: &mut Texts) {
         let w = if self.notices.fix() {
             let mut its = words(line).map(<[u8]>::to_vec);
             std::array::from_fn(|_| its.next().unwrap_or_default())
@@ -384,65 +451,31 @@ impl Reader<'_> {
         } else if begins("Repetition", "time") {
             d.tr = number(4);
         } else if begins("Patient", "name") {
-            d.patient_name = self.joined(
-                line,
-                3,
-                &mut [
-                    &mut d.accession_number,
-                    &mut d.series_description,
-                    &mut d.study_id,
-                    &mut d.sequence_name,
-                    &mut d.protocol_name,
-                ],
-            );
+            self.name(texts, Of::PatientName, line, 3);
         } else if begins("Technique", ":") {
             // The original keeps the scan's technique as the patient's number.
             self.notices
                 .add(&defects::DCM_105, "a PAR file, which tells no patient ID");
             if self.notices.reproduce() {
-                d.patient_id = self.joined(
-                    line,
-                    2,
-                    &mut [
-                        &mut d.patient_orient,
-                        &mut d.patient_name,
-                        &mut d.accession_number,
-                        &mut d.series_description,
-                    ],
-                );
+                self.name(texts, Of::PatientId, line, 2);
             }
         } else if begins("Protocol", "name") {
-            d.protocol_name = self.joined(
-                line,
-                3,
-                &mut [
-                    &mut d.sequence_variant,
-                    &mut d.scanning_sequence,
-                    &mut d.patient_birth_date,
-                    &mut d.patient_age,
-                ],
-            );
+            self.name(texts, Of::ProtocolName, line, 3);
         } else if begins("Examination", "name") {
-            d.image_comments = self.joined(line, 3, &mut []);
+            d.image_comments = self.joined(line, 3, |_| {});
         } else if begins("Series", "Type") {
-            d.series_description = self.joined(
-                line,
-                3,
-                &mut [
-                    &mut d.study_id,
-                    &mut d.sequence_name,
-                    &mut d.protocol_name,
-                    &mut d.sequence_variant,
-                ],
-            );
+            self.name(texts, Of::SeriesDescription, line, 3);
         } else if begins("Examination", "date/time") {
-            if let ([y0, y1, y2, y3, _, m0, m1, _, d0, d1, ..], [h0, h1, _, n0, n1, _, s0, s1, ..]) =
-                (w[3].as_slice(), w[5].as_slice())
+            if let (
+                [y0, y1, y2, y3, _, m0, m1, _, d0, d1, ..],
+                [h0, h1, _, n0, n1, _, s0, s1, ..],
+            ) = (w[3].as_slice(), w[5].as_slice())
             {
-                d.study_date = Text::from_c(&[*y0, *y1, *y2, *y3, *m0, *m1, *d0, *d1]);
-                d.study_time = Text::from_c(&[*h0, *h1, *n0, *n1, *s0, *s1]);
-                d.date_time =
-                    atof(d.study_date.as_bytes()) * 1_000_000.0 + atof(d.study_time.as_bytes());
+                let date = [*y0, *y1, *y2, *y3, *m0, *m1, *d0, *d1];
+                let time = [*h0, *h1, *n0, *n1, *s0, *s1];
+                texts.put(Of::StudyDate, &date);
+                texts.put(Of::StudyTime, &time);
+                d.date_time = atof(&date) * 1_000_000.0 + atof(&time);
             }
         } else if begins("Off", "Centre") {
             d.stack_offcentre[2] = number(5);
@@ -450,7 +483,7 @@ impl Reader<'_> {
             d.stack_offcentre[1] = number(7);
         } else if begins("Patient", "position") {
             let first = |i: usize| w[i].first().copied().unwrap_or(0).to_ascii_uppercase();
-            d.patient_orient = Text::from_c(&[first(3), first(4), first(5)]);
+            texts.put(Of::PatientOrient, &[first(3), first(4), first(5)]);
         }
         if is(1, "pixel") && is(2, "size") {
             scan.bits = atoi(&w[8]);

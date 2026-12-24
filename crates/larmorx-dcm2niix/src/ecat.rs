@@ -35,6 +35,8 @@ pub struct EcatRead {
     /// Whether the file is ECAT.
     pub is_ecat: bool,
     pub image: Option<(DicomHeader, Image)>,
+    /// When each frame begins and how long it lasts, ms.
+    pub times: Vec<[f32; 2]>,
     pub messages: Messages,
     pub notices: Vec<Notice>,
 }
@@ -133,8 +135,7 @@ pub fn read_ecat(path: &Path, prefs: &Prefs) -> EcatRead {
     let mut out = EcatRead::default();
     let notices = Notices::new(prefs.defects);
     let Ok(file) = File::open(path) else {
-        out.messages
-            .out(text!["Problem reading ECAT7 file!\n"]);
+        out.messages.out(text!["Problem reading ECAT7 file!\n"]);
         return out;
     };
     let mut reader = Reader {
@@ -144,7 +145,7 @@ pub fn read_ecat(path: &Path, prefs: &Prefs) -> EcatRead {
         log: Messages::default(),
         notices,
     };
-    out.image = reader.read(&mut out.is_ecat, prefs);
+    out.image = reader.read(&mut out, prefs);
     out.messages = reader.log;
     out.notices = reader.notices.into_vec();
     out
@@ -168,7 +169,7 @@ impl Reader<'_> {
         self.log.out(text![what, "\n"]);
     }
 
-    fn read(&mut self, is_ecat: &mut bool, prefs: &Prefs) -> Option<(DicomHeader, Image)> {
+    fn read(&mut self, out: &mut EcatRead, prefs: &Prefs) -> Option<(DicomHeader, Image)> {
         let Some(head) = self.block(0, MAIN) else {
             self.say("Problem reading ECAT7 file!");
             return None;
@@ -176,7 +177,7 @@ impl Reader<'_> {
         if !head.starts_with(b"MATRIX") {
             return None;
         }
-        *is_ecat = true;
+        out.is_ecat = true;
         let kind = u16::from_le_bytes([head[50], head[51]]);
         let big = kind > 255;
         let main = Bytes { data: head, big };
@@ -222,6 +223,8 @@ impl Reader<'_> {
             ]);
             return None;
         }
+        let times = frames.iter().map(|f| [f.frame.begins, f.frame.duration]);
+        out.times = times.map(|its| its.map(|ms| ms as f32)).collect();
         let calibration = main.float(144);
         let voxels = self.voxels(&frames, bytes, varies.then_some(calibration), big)?;
         self.log.warning(text![
@@ -232,7 +235,14 @@ impl Reader<'_> {
         } else {
             [first.scale, calibration]
         };
-        self.describe(&main, &first, &frames, (scales, varies, bytes), voxels, prefs)
+        self.describe(
+            &main,
+            &first,
+            &frames,
+            (scales, varies, bytes),
+            voxels,
+            prefs,
+        )
     }
 
     /// The frames of all lists, in their order.
@@ -271,9 +281,8 @@ impl Reader<'_> {
                 };
                 let frame = Frame::new(&Bytes { data: read, big });
                 if (frame.kind, frame.size) != (first.kind, first.size) {
-                    self.log.error(text![
-                        "Error: ECAT volumes have varying image dimensions\n"
-                    ]);
+                    self.log
+                        .error(text!["Error: ECAT volumes have varying image dimensions\n"]);
                     unlike = true;
                 }
                 let entry = Entry {
@@ -327,7 +336,10 @@ impl Reader<'_> {
         calibration: Option<f32>,
         big: bool,
     ) -> Option<Vec<u8>> {
-        let size = frames[0].frame.size.map(|n| usize::try_from(n).unwrap_or(0));
+        let size = frames[0]
+            .frame
+            .size
+            .map(|n| usize::try_from(n).unwrap_or(0));
         let n: usize = size.iter().product();
         let to = if calibration.is_some() { 4 } else { bytes };
         let there = self.file.metadata().map_or(0, |m| m.len()) as usize;
@@ -375,8 +387,9 @@ impl Reader<'_> {
                     let scale = entry.frame.scale * calibration;
                     let values = read.as_chunks::<2>().0.iter();
                     out.extend(
-                        values
-                            .flat_map(|&b| (f32::from(i16::from_le_bytes(b)) * scale).to_le_bytes()),
+                        values.flat_map(|&b| {
+                            (f32::from(i16::from_le_bytes(b)) * scale).to_le_bytes()
+                        }),
                     );
                 }
             }
@@ -440,11 +453,8 @@ impl Reader<'_> {
             if !varies {
                 self.log
                     .out(text![" Scale factor ", long(scales[0], 12), "\n"]);
-                self.log.out(text![
-                    " ECAT calibration factor ",
-                    long(scales[1], 8),
-                    "\n"
-                ]);
+                self.log
+                    .out(text![" ECAT calibration factor ", long(scales[1], 8), "\n"]);
             }
             self.log
                 .out(text![" NIfTI scale slope ", long(slope, 12), "\n"]);

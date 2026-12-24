@@ -11819,30 +11819,76 @@ def _(ctx: Context) -> dict[str, Any]:
     return _cal_runs(ctx, runs)
 
 
+_CAN_MEANS = {0: 4, 2: 108, 41: 106, 3: 66, 42: 65, 7: 99, 46: 98, 16: 94}
+
+
+def _can_label(p: np.ndarray) -> np.ndarray:
+    """The structure at a voxel (the last axis x, y, z): white matter with a shell of cortex, the cerebellum's below, the
+    brain stem between."""
+    q = p - 16
+    r = (q**2).sum(-1)
+    left = q[..., 0] > 0
+    out = np.where(r < 250, np.where(left, 3, 42), 0)
+    out = np.where(r < 200, np.where(left, 2, 41), out)
+    out = np.where((r < 200) & (q[..., 1] > 5), np.where(left, 7, 46), out)
+    return np.where((r < 200) & (q[..., 1] > 3) & (np.abs(q[..., 0]) < 4), 16, out)
+
+
+def _can_files(folder: Path) -> None:
+    """``atlas.gca`` (8³ nodes, 16³ prior points), an uneven head, its mask and segmentation, the same with an odd
+    extent, a linear transform and a morph."""
+    _cal_files(folder)  # (the morph, about a voxel's move)
+    grid = np.stack(np.indices((32, 32, 32)), axis=-1)
+    label = _can_label(grid)
+
+    def cubes(size: int) -> Iterator[tuple[np.ndarray, np.ndarray]]:
+        for i, j, k in np.ndindex(*(32 // size,) * 3):
+            o = [slice(size * v, size * (v + 1)) for v in (i, j, k)]
+            yield np.unique(label[tuple(o)], return_counts=True)
+
+    out = struct.pack(">3f8i", 5, 2, 4, 16, 16, 16, 8, 8, 8, 1, 1)
+    for n, (labels, _) in enumerate(cubes(4)):
+        out += struct.pack(">2i", len(labels), 64)
+        for one in labels.tolist():
+            out += struct.pack(">i2f", one, _CAN_MEANS[one] + n % 5 / 2, 28 + n % 7)
+    for labels, counts in cubes(2):
+        out += struct.pack(">2i", len(labels), 8)
+        for one, c in zip(labels.tolist(), counts.tolist(), strict=True):
+            out += struct.pack(">if", one, c / 8)
+    out += struct.pack(">5i", 0xAB2C, 2, 1, 0, 3)
+    out += struct.pack(">12f3i3f", -1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0, 32, 32, 32, 1, 1, 1)
+    (folder / "atlas.gca").write_bytes(out)
+    lta = "type = 0\nnxforms = 1\nmean = 0 0 0\nsigma = 1\n1 4 4\n1 0.0078125 0 1\n0 1 0 -1\n0 0 1 0\n0 0 0 1\n"
+    (folder / "head.lta").write_bytes(lta.encode())
+    here = _can_label(grid + np.array([1, -1, 0]))
+    means = np.vectorize(_CAN_MEANS.get)(here)
+    x, y, z = np.moveaxis(grid, -1, 0)
+    noise = (x * 7 + y * 13 + z * 5) % 4
+    vessels = (x * 11 + y * 3 + z * 17) % 97 == 0
+    # (brighter towards one side)
+    head = np.where(here == 0, 3, np.where(vessels, 170, means * (236 + 2 * x) // 256 + noise))
+    head = head.astype(np.uint8)
+    brain = np.where(here > 0, 110, 0).astype(np.uint8)
+    for name, data in (("head", head), ("brain", brain), ("seg", here.astype(np.uint8))):
+        _car_mgh(folder / f"{name}.mgh", data)
+        _car_mgh(folder / f"{name}-odd.mgh", data[:31, :, :31])
+
+
 @case("cli.freesurfer.mri_ca_normalize", covers=("cli:freesurfer mri_ca_normalize",))
 def _(ctx: Context) -> dict[str, Any]:
     """``larmorx --n-threads 2 freesurfer mri_ca_normalize`` (``crates/larmorx-fs-atlas``, ``src/canorm``) in
     recon-all's form with the control points written; through a morph with the samples written; from a
     segmentation, alone and before the atlas; an odd extent; a missing atlas, an option without its value, the
     help and no arguments."""
-    head, _ = _cal_files(ctx.dir)
-    lta = "type = 0\nnxforms = 1\nmean = 0 0 0\nsigma = 1\n1 4 4\n1 0 0 1\n0 1 0 -1\n0 0 1 0\n0 0 0 1\n"
-    (ctx.dir / "head.lta").write_bytes(lta.encode())
-    x = np.indices((32, 32, 32))[0]
-    # (brighter towards one side)
-    uneven = np.clip(head.astype(np.int64) * (230 + 2 * x) // 256, 0, 255).astype(np.uint8)
-    _car_mgh(ctx.dir / "uneven.mgh", uneven)
-    _car_mgh(ctx.dir / "odd.mgh", uneven[:31, :, :31])
-    _car_mgh(ctx.dir / "brain.mgh", (110 * (head > 20)).astype(np.uint8))
-    _car_mgh(ctx.dir / "seg.mgh", np.where(head > 90, np.where(x > 16, 2, 41), 0).astype(np.uint8))
+    _can_files(ctx.dir)
     tail = ["atlas.gca", "head.lta"]
     runs = [
-        ("recon-all", ["-c", "c.mgh", "-mask", "brain.mgh", "uneven.mgh", *tail, "a.mgh"]),
-        ("morph", ["-n", "2", "-prior", ".4", "-fsamples", "f.mgh", "uneven.mgh", "atlas.gca", "head.m3z", "b.mgh"]),
-        ("segmentation", ["-seg", "seg.mgh", "uneven.mgh", "none", "none", "d.mgh"]),
-        ("both", ["-aseg", "seg.mgh", ".5", "-novar", "-extra_norm", ".1", "-n", "1", "uneven.mgh", *tail, "e.mgh"]),
-        ("odd", ["-n", "1", "odd.mgh", *tail, "g.mgh"]),
-        ("absent", ["uneven.mgh", "absent.gca", "head.lta", "x.mgh"]),
+        ("recon-all", ["-c", "c.mgh", "-mask", "brain.mgh", "head.mgh", *tail, "a.mgh"]),
+        ("morph", ["-n", "2", "-prior", ".4", "-fsamples", "f.mgh", "head.mgh", "atlas.gca", "head.m3z", "b.mgh"]),
+        ("segmentation", ["-seg", "seg.mgh", "head.mgh", "none", "none", "d.mgh"]),
+        ("both", ["-aseg", "seg.mgh", ".5", "-novar", "-extra_norm", ".1", "-n", "1", "head.mgh", *tail, "e.mgh"]),
+        ("odd", ["-n", "1", "-mask", "brain-odd.mgh", "head-odd.mgh", *tail, "g.mgh"]),
+        ("absent", ["head.mgh", "absent.gca", "head.lta", "x.mgh"]),
         ("no-value", ["-mask"]),
         ("help", ["-u"]),
         ("no-argument", []),

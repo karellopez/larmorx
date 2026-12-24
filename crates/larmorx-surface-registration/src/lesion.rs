@@ -6,7 +6,7 @@ use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 use std::path::Path;
 
-use larmorx_core::{Affine, dispatch_dyn_array};
+use larmorx_core::{Affine, dispatch_real_dyn_array};
 use larmorx_io::nifti::{ReadOptions, read};
 
 use crate::surface::Surface;
@@ -16,7 +16,7 @@ use crate::{Error, fill};
 /// The places between the two surfaces a vertex's cortex is looked at, from the inner one to the outer.
 const DEPTHS: [f64; 5] = [0.0, 0.25, 0.5, 0.75, 1.0];
 
-/// A lesion's mask: the voxels that are not 0.
+/// A lesion's mask: the voxels that hold a number other than 0.
 pub struct Mask {
     shape: [usize; 3],
     /// The first index fastest.
@@ -57,9 +57,9 @@ impl Mask {
             }
         }
         // (the transposed view goes through the voxels with the first index fastest)
-        let lesion = dispatch_dyn_array!(&image.data, a => {
-            a.t().iter().map(|v| *v != num_zero(v)).collect()
-        });
+        let lesion = dispatch_real_dyn_array!(&image.data, a => {
+            a.t().iter().map(|v| marked(*v)).collect()
+        }, complex => return Err(bad("complex numbers are no mask".to_owned())));
         Mask::new(shape, lesion, &affine)
     }
 
@@ -78,9 +78,10 @@ impl Mask {
     }
 }
 
-/// The zero of a number's own type.
-fn num_zero<T: Default>(_: &T) -> T {
-    T::default()
+/// Whether a voxel's value marks the lesion: not 0, and a number (some programs write "not a number"
+/// outside of the brain).
+fn marked<T: Default + PartialOrd>(v: T) -> bool {
+    v < T::default() || v > T::default()
 }
 
 /// Each vertex's weight: 0 where the cortex between `white` and `pial` (one half of the person's brain,

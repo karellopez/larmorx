@@ -341,6 +341,13 @@ def test_a_lesions_mask_becomes_a_weight(sphere, tmp_path):
     wide = lx.surface.lesion_weight((data, affine), *there, margin=12.0)
     assert (wide <= bare).all() and (wide == 0).sum() > (bare == 0).sum()
     assert np.array_equal(lx.surface.lesion_weight(mask, *there), bare)
+    # a voxel that is not a number is not the lesion, in an array and in a file
+    empty = np.where(data == 0, np.nan, data).astype(np.float32)
+    nib.save(nib.Nifti1Image(empty, affine), tmp_path / "nan.nii.gz")
+    for odd in ((empty, affine), tmp_path / "nan.nii.gz"):
+        assert np.array_equal(lx.surface.lesion_weight(odd, *there), bare)
+    with pytest.raises(ValueError, match="complex numbers are no mask"):
+        lx.surface.lesion_weight((data + 1j, affine), *there)
     # FreeSurfer's own files count from the middle of their volume and say where it lies
     geometry = {
         "head": [2, 0, 20],

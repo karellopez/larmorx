@@ -36,6 +36,7 @@ TOOLS: dict[str, tuple[str, str]] = {
     "afni-volreg": ("afni_volreg", "TOOL"),
     "afni-volreg-original": ("afni_volreg_clean_room", "TOOL"),
     "mri-hmc": ("mri_hmc", "ORIGINAL"),
+    "surface-register": ("surface_register", "TOOL"),
     "fsl-mcflirt": ("mri_hmc", "REPLICA"),
     "fsl-bet": ("fsl_bet", "TOOL"),
     "fsl-flirt": ("fsl_flirt", "TOOL"),

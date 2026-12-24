@@ -147,8 +147,8 @@ def lesion_weight(mask: Any, white: Any, pial: Any, *, margin: float = 0.0) -> n
     Parameters
     ----------
     mask
-        The lesion on the person's image: a path, an image, or ``(array, affine)``; the voxels that are
-        not 0.
+        The lesion on the person's image: a path, an image, or ``(array, affine)``; the voxels that hold
+        a number other than 0.
     white, pial
         The person's white and pial surfaces of one half of the brain, on the sphere's own mesh:
         paths of FreeSurfer's own files (``lh.white``; they hold where in the scanner they lie) or of
@@ -168,8 +168,11 @@ def lesion_weight(mask: Any, white: Any, pial: Any, *, margin: float = 0.0) -> n
     shape = data.shape + (1,) * (3 - data.ndim)
     if any(n != 1 for n in shape[3:]):
         raise ValueError("the lesion's mask has more than one volume")
+    if np.iscomplexobj(data):
+        raise ValueError("the lesion's mask: complex numbers are no mask")
     surfaces = [_arrays(_as_surface(s, _core.surface_read_anatomy)) for s in (white, pial)]
-    lesion = np.ascontiguousarray((data != 0).ravel(order="F"))
+    # (what is not a number is not the lesion: some programs write it outside of the brain)
+    lesion = np.ascontiguousarray(((data < 0) | (data > 0)).ravel(order="F"))
     affine = np.asarray(image.affine, dtype=np.float64)
     return _core.surface_lesion_weight(lesion, shape[:3], affine, *surfaces, float(margin))
 

@@ -175,7 +175,7 @@ scale, every triangle larger than the mean area plus `z` deviations to the mean.
 
 ## 6. The defects (`larmorx_core::defects`)
 
-FS-1140, FS-1235, FS-1464, FS-1478 to FS-1480, FS-1549 to FS-1560, FS-1860 to FS-1881: their texts there.
+FS-1140, FS-1235, FS-1464, FS-1478 to FS-1480, FS-1549 to FS-1560, FS-1860 to FS-1881: their texts there. FS-2195 (`--mmvol` with `--intensity`: §10.4).
 
 ## 7. Threads
 
@@ -359,7 +359,7 @@ prints every step of the mapping.
 
 recon-all's `-T2pial` and `-FLAIRpial` (fMRIPrep's too when it has a T2w image): the pial surface from `pial.T1`, the white
 surface given. It sets `--pial` and, unless given: intensity 0, location 0.5, repulsion 0.025, normal spring 1, curvature 0.5,
-averages from 4 down to 2, and the tolerance's rule of `--location`. The targets of §5 are not made (with `--intensity` above 0 the vertices' target values are the second volume's at their target places: the program-level text's §9.6); at each scale, for
+averages from 4 down to 2, and the tolerance's rule of `--location`. The targets of §5 are not made (with `--intensity` above 0 the vertices' target values are the second volume's at their target places: the program-level text's §9.7); at each scale, for
 each unfrozen vertex `p` with its white place `q`:
 
 **The cortex's range.** From the voxels of the segmentation's cortex (either hemisphere) in the cube of 7 mm around `p`; for a

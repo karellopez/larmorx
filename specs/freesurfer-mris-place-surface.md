@@ -261,7 +261,7 @@ The options spec's §10.4 says what is looked for; here is every number. §8's n
 ### 9.1 The frame
 
 1. The input surface is `pial.T1`; `--white-surf` names the *white* and `--repulse-surf` the *other* positions. The intensity volume is prepared as §8.1's 3 says; `I` below is that volume **with the border at `MID_GRAY` and the bright voxels as they were** (what `--outvol` writes). Two scales: averages 4 and 2.
-2. Each scale makes the targets of 9.2 to 9.5 in place of §8.3 (which leaves no target value), then positions the surface. The steps' numbers go on from scale to scale; `dt` is 0.5 again at each.
+2. Each scale makes the targets of 9.2 to 9.5 in place of §8.3 (their values count only with `--intensity`: 9.7), then positions the surface. The steps' numbers go on from scale to scale; `dt` is 0.5 again at each.
 3. **The gradient** (§8.5): first the *location*, `δ = target ⊖ p` (float), `l = |δ|` in double; `l > 0.25`: `δ / l`, then times 0.25 (double); each component `(float)(d + 0.5 δ)`; no intensity term; then the other surface (weight 5) and the averages; the repulsion as §8.5's 4 with `0.025f` in place of 5 (the still vertices do not push); the normal spring with 1 in place of 0.3f; the curvature with
    `e = (float)(e × 0.5)`; the tangential spring with 0.3f.
 4. **The errors** (§8.7): `r = sqrt(Σ |p ⊖ target|² / c)` over the `c` vertices not still (each difference in float, squares and sum in double, `(x² + y²) + z²`); `sse = (R + 0.3f × S) + 0.5 × Σ |p ⊖ target|²`, `R` with `0.025f`.
@@ -333,6 +333,11 @@ Before the scales: `Reading in multimodal volume <file>`, `Using multi modal wei
 
 `Positioning Surface: ...` then ends with `checktol = 1`. The minutes (`%g`) differ from run to run.
 
+### 9.7 With `--intensity <w>` above 0
+
+Every call of recon-all's has 0 here. At each scale, from the first on, every vertex not still, whether a target was found for it or not, has the target value `(float)T(Q(target))`: **the second volume's** at its target place; its smoothing is 2 at every scale. (A vertex of 9.4 whose `w` is below 2^-23 keeps what it had: at first -1, no value.) The gradient has §8.5's 1 with these values between the location and the other surface, `VM` being the first volume's as ever;
+`sse` has `w × Σ_v (value - VM(Q(p)))²` before the location's term. So one volume's intensities are pulled towards the other's values: FS-2195, kept in both modes.
+
 ## 10. The exact arithmetic of the edges' forces (`--hinge`, `--spring_nzr`; MUST)
 
 The options spec's §10.1 says what they are. Between the averages (§8.5's 3) and the repulsion, the spring first. `long` is x87 extended precision (64 bits of significand), rounded to double where a number is stored; the stored numbers named below are doubles.
@@ -350,7 +355,7 @@ The options spec's §10.1 says what they are. Between the averages (§8.5's 3) a
 
 ## 11. The exact arithmetic of the point set (`--tps`; MUST)
 
-The options spec's §10.3 says what each step is for. The mapping is made anew for every gradient (after the other surface, before the averages) and again for every error, from the positions and normals of that moment. The points' coordinates are read in single precision (converted to the surface's own by its volume geometry when they are not `tkreg`), then double.
+The options spec's §10.3 says what each step is for. The mapping is made anew for every gradient (after the other surface, before the averages) and again for every error, from the positions and normals of that moment. The points' coordinates are read in single precision (converted to the surface's own by its volume geometry when they are not `tkreg`: `specs/freesurfer-volume.md` §13's `MRIRASToSurfaceRAS`), then double.
 
 1. **The nearest vertex** of each point, in the file's order: the table of the vertices not still at the resolution of the largest distance between neighbours (surfio's vertex spacing), searched as `MHTfindClosestVertexNoXYZ` (surfio §148.2); none there: every vertex not still (`MRISfindClosestVertex`). The list holds each vertex once, where its first point put it; the later points' coordinates are added to its target, their count kept; at the end the
    targets of more than one point are divided by it (double).
@@ -421,6 +426,9 @@ For the label's vertices `border_low` is `f × gray_mean + (1 - f) × white_mean
 | `--first-peak-d1 --first-peak-d2`, white (right) | 102,366 | 0 | 46 | 0 |
 | `--first-peak-d1`, pial (right) | 102,366 | 0 | 82 | 0 |
 | `--spring 0.3`, white (right) (§8.5, §8.7; this row and the next: relay 51) | 102,366 | 0 | 52 | 0 |
+| `--mmvol` with the T2 and `--intensity 0.1` (right) (§9.7) | 102,366 | 0 | 41 | 0 |
+| `--tps` in scanner coordinates, two rings, no pruning, white (right) (§11) | 102,366 | 0 | 51 | 0 |
+| `--mm-refine` with the T1 and the T2 (right) (§16; its targets file too: 0 of 102,366) | 102,366 | 0 | 401 | 0 |
 | `--shrink 0.7`, white (right) (§15.2) | 102,366 | 0 | 65 | 0 |
 | `--cover-seg` with the segmentation itself, pial (right) (§15.3) | 102,366 | 0 | 133 | 0 |
 | `--cbv-zero`, white (right) (§15.4) | 102,366 | 0 | 91 | 0 |
@@ -428,7 +436,7 @@ For the label's vertices `border_low` is `f × gray_mean + (1 - f) × white_mean
 
 The volumes version 8's stream leaves (`mrisps.wpa.mgz`, `mrisps.white.mgz`, six heads): 0 voxels differ. The five white surfaces of the made calls are not recon-all's own (8,732 to 94,649 vertices lie elsewhere): the options were at work.
 
-Not met: a point set in scanner coordinates, a vertex whose white place is its own, a cube without cortex, voxels of another size than 1 mm, `--first-peak-d2`'s second difference at an end of the search.
+Not met: a vertex whose white place is its own, a cube without cortex, voxels of another size than 1 mm, `--first-peak-d2`'s second difference at an end of the search.
 
 ## 15. The options no pipeline gives: exact (MUST)
 

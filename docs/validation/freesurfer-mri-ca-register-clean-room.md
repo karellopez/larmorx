@@ -1,21 +1,21 @@
 # Parity: FreeSurfer mri_ca_register: the clean room
 
-**All cases agree.** 52 cases on the `standard` tier: 39 pass, 0 rejected by both, 13 expected divergences, 0 failures.
+**All cases agree.** 53 cases on the `standard` tier: 40 pass, 0 rejected by both, 13 expected divergences, 0 failures.
 
 - **Validated:** larmorx freesurfer mri_ca_register (the clean room, crates/larmorx-fs-atlas)
 - **Reference:** FreeSurfer 8.2.0's mri_ca_register, on the same input (oracle cache)
-- **Test data:** larmorx-testdata `52e371aab0ac`, tier `standard`
-- **Generated:** 2026-12-23 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-mri-ca-register-clean-room --tier standard`
+- **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
+- **Generated:** 2026-12-24 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-mri-ca-register-clean-room --tier standard`
 - **Original programs:** 37 runs: 35 from the oracle cache, 2 run; cache `<workspace>/oracles/cache`, mode `use`
 
-**The trial** (tag r40, the program at commit f3ba1291e): each head's seven runs against FreeSurfer's runs on the same inputs, the means over the seven; in brackets the limit from FreeSurfer's own spread (how far its morphs move when the input's voxels change by one unit, at 95 %). The last column counts the structures whose overlap or volume is outside that spread on this head: the rule allows eleven on a head, because so many checks at 95 % miss now and then by chance, and none on four heads or more:
+**The trial** (tag r45, the program at commit 506ad8317): each head's seven runs against FreeSurfer's runs on the same inputs, the means over the seven; in brackets the limit from FreeSurfer's own spread (how far its morphs move when the input's voxels change by one unit, at 95 %). The last column counts the structures whose overlap or volume is outside that spread on this head: the rule allows eleven on a head, because so many checks at 95 % miss now and then by chance, and none on four heads or more:
 
 | Head | Displacement in the brain, mean (mm) | 95th percentile (mm) | Voxels with the same label | Structures outside |
 |---|---|---|---|---|
 | ds000005-sub-01 | 0.4216 (0.6338) | 1.207 (1.667) | 99.783 % | 3 of 35 |
 | ds000228-sub-pixar008 | 0.3994 (0.5806) | 1.359 (2.121) | 99.794 % | 5 of 36 |
-| ds002422-sub-02 | 0.5557 (0.7455) | 1.656 (2.627) | 99.555 % | 7 of 36 |
-| ds004173-sub-603309 | 0.409 (0.8225) | 1.161 (2.313) | 99.662 % | 1 of 36 |
+| ds002422-sub-02 | 0.4522 (0.7455) | 1.465 (2.627) | 99.614 % | 1 of 36 |
+| ds004173-sub-603309 | 0.4123 (0.8225) | 1.109 (2.313) | 99.664 % | 1 of 36 |
 | ds005003-sub-RS001 | 0.6564 (0.8744) | 1.949 (2.685) | 99.507 % | 3 of 36 |
 | ds005454-sub-16 | 0.4055 (0.4349) | 1.071 (1.19) | 99.759 % | 3 of 36 |
 
@@ -44,7 +44,7 @@
 | program | 1 | 1 | 0 | 0 | 0 |
 | steps | 6 | 6 | 0 | 0 | 0 |
 | threads | 1 | 1 | 0 | 0 | 0 |
-| trial | 7 | 7 | 0 | 0 | 0 |
+| trial | 8 | 8 | 0 | 0 | 0 |
 
 ## Expected divergences
 
@@ -68,8 +68,8 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (8b66fc963cce) |
-| larmorx-testdata | 52e371aab0ac |
+| larmorx | 0.1.0rc1 (1317f8ec2c4b) |
+| larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
 | CPU | AMD Ryzen 9 7945HX with Radeon Graphics, 32 logical CPUs |
@@ -91,6 +91,7 @@ A program-level clean room: it is judged on the whole program's outputs, not bit
 | `trial-ds005003-sub-RS001` | pass | 8/8 | recon-all's call on seven inputs, the labels made from its morphs |
 | `trial-ds005454-sub-16` | pass | 8/8 | recon-all's call on seven inputs, the labels made from its morphs |
 | `trial-whole` | pass | 7/7 | the rule over the six heads (specs/freesurfer-mri-ca-register.md §6.3) |
+| `trial-labels` | pass | 3/3 | the labels of the trial's runs: which program made them, and the two compared |
 | `program-ds000005-sub-01` | pass | 3/3 | recon-all's call through larmorx: the trial's morph |
 | `steps-ds000005-sub-01` | pass | 7/7 | one step per registration, recon-all's other settings |
 | `steps-ds000228-sub-pixar008` | pass | 7/7 | one step per registration, recon-all's other settings |

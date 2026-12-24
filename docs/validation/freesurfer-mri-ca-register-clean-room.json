@@ -2,8 +2,8 @@
  "environment": {
   "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
   "larmorx": "0.1.0rc1",
-  "larmorx_commit": "8b66fc963cce",
-  "larmorx_testdata_commit": "52e371aab0ac",
+  "larmorx_commit": "1317f8ec2c4b",
+  "larmorx_testdata_commit": "c9e326c56e38",
   "logical_cpus": 32,
   "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
   "packages": {
@@ -43,7 +43,7 @@
     "displacement, mean (mm), against the 95 % limit": 0.4216,
     "voxels whose label is the same, percent": 99.783
    },
-   "seconds": 89.058,
+   "seconds": 64.222,
    "status": "pass"
   },
   {
@@ -63,7 +63,7 @@
     "displacement, mean (mm), against the 95 % limit": 0.3994,
     "voxels whose label is the same, percent": 99.794
    },
-   "seconds": 81.342,
+   "seconds": 63.504,
    "status": "pass"
   },
   {
@@ -73,17 +73,17 @@
    "checks_total": 8,
    "failed_checks": [],
    "measured": {
-    "displacement in the brain, mean (mm), within the wide limit": 0.5557,
-    "displacement, 95th percentile (mm), within the wide limit": 1.656,
-    "structures with a Dice or a volume outside FreeSurfer's spread": 7.0
+    "displacement in the brain, mean (mm), within the wide limit": 0.4522,
+    "displacement, 95th percentile (mm), within the wide limit": 1.465,
+    "structures with a Dice or a volume outside FreeSurfer's spread": 1.0
    },
    "reason": "",
    "reported": {
-    "displacement, 95th percentile (mm), against the 95 % limit": 1.656,
-    "displacement, mean (mm), against the 95 % limit": 0.5557,
-    "voxels whose label is the same, percent": 99.555
+    "displacement, 95th percentile (mm), against the 95 % limit": 1.465,
+    "displacement, mean (mm), against the 95 % limit": 0.4522,
+    "voxels whose label is the same, percent": 99.614
    },
-   "seconds": 81.717,
+   "seconds": 53.62,
    "status": "pass"
   },
   {
@@ -93,17 +93,17 @@
    "checks_total": 8,
    "failed_checks": [],
    "measured": {
-    "displacement in the brain, mean (mm), within the wide limit": 0.409,
-    "displacement, 95th percentile (mm), within the wide limit": 1.161,
+    "displacement in the brain, mean (mm), within the wide limit": 0.4123,
+    "displacement, 95th percentile (mm), within the wide limit": 1.109,
     "structures with a Dice or a volume outside FreeSurfer's spread": 1.0
    },
    "reason": "",
    "reported": {
-    "displacement, 95th percentile (mm), against the 95 % limit": 1.161,
-    "displacement, mean (mm), against the 95 % limit": 0.409,
-    "voxels whose label is the same, percent": 99.662
+    "displacement, 95th percentile (mm), against the 95 % limit": 1.109,
+    "displacement, mean (mm), against the 95 % limit": 0.4123,
+    "voxels whose label is the same, percent": 99.664
    },
-   "seconds": 77.585,
+   "seconds": 52.799,
    "status": "pass"
   },
   {
@@ -123,7 +123,7 @@
     "displacement, mean (mm), against the 95 % limit": 0.6564,
     "voxels whose label is the same, percent": 99.507
    },
-   "seconds": 79.655,
+   "seconds": 53.669,
    "status": "pass"
   },
   {
@@ -143,7 +143,7 @@
     "displacement, mean (mm), against the 95 % limit": 0.4055,
     "voxels whose label is the same, percent": 99.759
    },
-   "seconds": 78.663,
+   "seconds": 53.962,
    "status": "pass"
   },
   {
@@ -153,7 +153,20 @@
    "checks_total": 7,
    "failed_checks": [],
    "reason": "",
-   "seconds": 236.741,
+   "seconds": 194.383,
+   "status": "pass"
+  },
+  {
+   "case": "trial-labels",
+   "category": "trial",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "reported": {
+    "runs of the trial labelled by FreeSurfer's mri_ca_label (of 42; the others by larmorx's)": 2.0
+   },
+   "seconds": 52.65,
    "status": "pass"
   },
   {
@@ -163,7 +176,7 @@
    "checks_total": 3,
    "failed_checks": [],
    "reason": "",
-   "seconds": 206.756,
+   "seconds": 99.088,
    "status": "pass"
   },
   {
@@ -181,7 +194,7 @@
     "the two morphs after four steps, largest distance (voxels of 1 mm)": 6.82e-05,
     "the two morphs after four steps, mean distance (voxels of 1 mm)": 1.53e-05
    },
-   "seconds": 7.68,
+   "seconds": 5.946,
    "status": "pass"
   },
   {
@@ -199,7 +212,7 @@
     "the two morphs after four steps, largest distance (voxels of 1 mm)": 0.0446,
     "the two morphs after four steps, mean distance (voxels of 1 mm)": 0.0043
    },
-   "seconds": 7.734,
+   "seconds": 5.059,
    "status": "pass"
   },
   {
@@ -217,7 +230,7 @@
     "the two morphs after four steps, largest distance (voxels of 1 mm)": 8.67e-05,
     "the two morphs after four steps, mean distance (voxels of 1 mm)": 1.46e-05
    },
-   "seconds": 6.831,
+   "seconds": 4.75,
    "status": "pass"
   },
   {
@@ -235,7 +248,7 @@
     "the two morphs after four steps, largest distance (voxels of 1 mm)": 0.0216,
     "the two morphs after four steps, mean distance (voxels of 1 mm)": 0.0025
    },
-   "seconds": 6.433,
+   "seconds": 5.295,
    "status": "pass"
   },
   {
@@ -253,7 +266,7 @@
     "the two morphs after four steps, largest distance (voxels of 1 mm)": 0.00496,
     "the two morphs after four steps, mean distance (voxels of 1 mm)": 0.00047
    },
-   "seconds": 6.796,
+   "seconds": 5.722,
    "status": "pass"
   },
   {
@@ -271,7 +284,7 @@
     "the two morphs after four steps, largest distance (voxels of 1 mm)": 0.00332,
     "the two morphs after four steps, mean distance (voxels of 1 mm)": 0.000236
    },
-   "seconds": 6.018,
+   "seconds": 4.673,
    "status": "pass"
   },
   {
@@ -289,7 +302,7 @@
     "the nodes' original positions, mean distance (voxels of 1 mm)": 1.6e-05
    },
    "reason": "",
-   "seconds": 36.11,
+   "seconds": 19.893,
    "status": "pass"
   },
   {
@@ -307,7 +320,7 @@
     "the nodes' original positions, mean distance (voxels of 1 mm)": 1.531e-05
    },
    "reason": "",
-   "seconds": 10.413,
+   "seconds": 7.257,
    "status": "pass"
   },
   {
@@ -325,7 +338,7 @@
     "the nodes' original positions, mean distance (voxels of 1 mm)": 1.531e-05
    },
    "reason": "",
-   "seconds": 12.687,
+   "seconds": 7.975,
    "status": "pass"
   },
   {
@@ -343,7 +356,7 @@
     "the nodes' original positions, mean distance (voxels of 1 mm)": 1.688e-05
    },
    "reason": "",
-   "seconds": 14.086,
+   "seconds": 8.465,
    "status": "pass"
   },
   {
@@ -361,7 +374,7 @@
     "the nodes' original positions, mean distance (voxels of 1 mm)": 1.531e-05
    },
    "reason": "",
-   "seconds": 24.138,
+   "seconds": 9.605,
    "status": "pass"
   },
   {
@@ -379,7 +392,7 @@
     "the nodes' original positions, mean distance (voxels of 1 mm)": 1.543e-05
    },
    "reason": "",
-   "seconds": 8.298,
+   "seconds": 3.195,
    "status": "pass"
   },
   {
@@ -397,7 +410,7 @@
     "the nodes' original positions, mean distance (voxels of 1 mm)": 1.307e-05
    },
    "reason": "",
-   "seconds": 7.269,
+   "seconds": 3.77,
    "status": "pass"
   },
   {
@@ -415,7 +428,7 @@
     "the nodes' original positions, mean distance (voxels of 1 mm)": 1.455e-05
    },
    "reason": "",
-   "seconds": 7.374,
+   "seconds": 4.379,
    "status": "pass"
   },
   {
@@ -433,7 +446,7 @@
     "the nodes' original positions, mean distance (voxels of 1 mm)": 5.135e-05
    },
    "reason": "",
-   "seconds": 10.18,
+   "seconds": 4.328,
    "status": "pass"
   },
   {
@@ -451,7 +464,7 @@
     "the nodes' original positions, mean distance (voxels of 1 mm)": 3.452e-05
    },
    "reason": "",
-   "seconds": 5.526,
+   "seconds": 3.796,
    "status": "pass"
   },
   {
@@ -469,7 +482,7 @@
     "the nodes' original positions, mean distance (voxels of 1 mm)": 1.373e-05
    },
    "reason": "",
-   "seconds": 6.454,
+   "seconds": 3.665,
    "status": "pass"
   },
   {
@@ -479,7 +492,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.025,
+   "seconds": 0.006,
    "status": "pass"
   },
   {
@@ -489,7 +502,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.009,
+   "seconds": 0.015,
    "status": "pass"
   },
   {
@@ -499,7 +512,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.009,
+   "seconds": 0.011,
    "status": "pass"
   },
   {
@@ -509,7 +522,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.024,
+   "seconds": 0.015,
    "status": "pass"
   },
   {
@@ -519,7 +532,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 1.191,
+   "seconds": 0.01,
    "status": "pass"
   },
   {
@@ -529,7 +542,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.01,
+   "seconds": 0.005,
    "status": "pass"
   },
   {
@@ -539,7 +552,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.013,
+   "seconds": 0.009,
    "status": "pass"
   },
   {
@@ -549,7 +562,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.009,
+   "seconds": 0.008,
    "status": "pass"
   },
   {
@@ -559,7 +572,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "FS-271: an option without its number ends the program with a message; FreeSurfer crashes",
-   "seconds": 0.124,
+   "seconds": 0.117,
    "status": "expected-divergence"
   },
   {
@@ -569,7 +582,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "FS-271: an option without its file ends the program with a message; FreeSurfer goes on with (null)",
-   "seconds": 0.012,
+   "seconds": 0.01,
    "status": "expected-divergence"
   },
   {
@@ -579,7 +592,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "FS-271: an option without its file ends the program with a message; FreeSurfer crashes",
-   "seconds": 0.161,
+   "seconds": 0.262,
    "status": "expected-divergence"
   },
   {
@@ -589,7 +602,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "FS-271: an option without its second file ends the program with a message; FreeSurfer goes on with (null)",
-   "seconds": 0.014,
+   "seconds": 0.016,
    "status": "expected-divergence"
   },
   {
@@ -599,7 +612,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "FS-01: no NUL byte after an error's text",
-   "seconds": 0.015,
+   "seconds": 0.029,
    "status": "expected-divergence"
   },
   {
@@ -609,7 +622,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "FS-01: no NUL byte after an error's text",
-   "seconds": 0.025,
+   "seconds": 0.027,
    "status": "expected-divergence"
   },
   {
@@ -619,7 +632,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "FS-01: no NUL byte after an error's text",
-   "seconds": 0.015,
+   "seconds": 0.011,
    "status": "expected-divergence"
   },
   {
@@ -629,7 +642,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "FS-01: no NUL byte after an error's text",
-   "seconds": 0.334,
+   "seconds": 0.189,
    "status": "expected-divergence"
   },
   {
@@ -639,7 +652,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "FS-01: no NUL byte after an error's text",
-   "seconds": 0.228,
+   "seconds": 0.182,
    "status": "expected-divergence"
   },
   {
@@ -649,7 +662,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "FS-01: no NUL byte after an error's text",
-   "seconds": 0.829,
+   "seconds": 0.791,
    "status": "expected-divergence"
   },
   {
@@ -659,7 +672,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "FS-01: no NUL byte after an error's text",
-   "seconds": 0.013,
+   "seconds": 0.012,
    "status": "expected-divergence"
   },
   {
@@ -669,7 +682,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "FS-01: no NUL byte after an error's text",
-   "seconds": 0.06,
+   "seconds": 0.029,
    "status": "expected-divergence"
   },
   {
@@ -679,7 +692,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "FS-273: more than 100 -ri files end the program with a message; FreeSurfer writes past its table",
-   "seconds": 0.057,
+   "seconds": 0.042,
    "status": "expected-divergence"
   },
   {
@@ -689,7 +702,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.025,
+   "seconds": 0.014,
    "status": "pass"
   },
   {
@@ -699,7 +712,7 @@
    "checks_total": 2,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.02,
+   "seconds": 0.019,
    "status": "pass"
   },
   {
@@ -709,7 +722,7 @@
    "checks_total": 4,
    "failed_checks": [],
    "reason": "",
-   "seconds": 5.821,
+   "seconds": 9.513,
    "status": "pass"
   },
   {
@@ -719,7 +732,7 @@
    "checks_total": 4,
    "failed_checks": [],
    "reason": "",
-   "seconds": 7.908,
+   "seconds": 9.305,
    "status": "pass"
   },
   {
@@ -729,7 +742,7 @@
    "checks_total": 4,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.384,
+   "seconds": 0.406,
    "status": "pass"
   },
   {
@@ -739,7 +752,7 @@
    "checks_total": 6,
    "failed_checks": [],
    "reason": "",
-   "seconds": 43.061,
+   "seconds": 29.693,
    "status": "pass"
   }
  ],
@@ -748,7 +761,7 @@
   "both-error": 0,
   "expected-divergence": 13,
   "fail": 0,
-  "pass": 39,
+  "pass": 40,
   "skipped": 0
  },
  "tier": "standard"

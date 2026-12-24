@@ -1,0 +1,131 @@
+# larmorprepx: how the pipeline is made
+
+For a reader who wants to understand or change a step. larmorprepx takes a BIDS dataset and writes fMRIPrep-compatible derivatives. It does what
+fMRIPrep does, step by step, on top of `larmorx`'s tools, and shares no code structure with it: no nipype, no graph, no niworkflows,
+sMRIPrep or sdcflows at run time. A step is a Python function; a workflow is a function that calls them in order.
+
+The reference is fMRIPrep 25.2.6 (sMRIPrep 0.19.2, niworkflows 1.15.2), whose runs are on record
+([oracle-runs](../validation/oracle-runs.md)). This page covers the volume part (anatomy, functional images, field maps, confounds); the surface
+part, the report and larmorprepx's own ways come after it.
+
+## The rules
+
+1. **A stage is a function from files to a typed result.** `extract_brain(t1w, template, *, out_dir, settings) -> Brain`. It writes its files into
+   `out_dir` and returns a frozen dataclass of paths and plain values. It reads nothing else: no global configuration, no environment variable.
+2. **Inside a stage, images are in memory.** fMRIPrep's brain extraction writes 60 intermediate files; here they are variables with names. A file
+   is written where another stage, a derivative or a registration needs it.
+3. **A stage changes no input** and depends on nothing but its arguments, so it can be run alone, in a notebook, on fMRIPrep's own files. The
+   comparison with fMRIPrep does exactly that.
+4. **The thread count never changes a result**, and neither does the computer.
+5. **What fMRIPrep does wrong is corrected by default**, with a warning that names the entry of the
+   [register](../findings/upstream-defects.md); `--upstream-defects reproduce` gives fMRIPrep's result.
+
+## What goes from stage to stage
+
+| Type | Holds | Made by | Read by |
+|---|---|---|---|
+| `Settings` | implementation, defects' mode, threads, seed, `sloppy`, the reference versions | the command line | every stage |
+| `Reference` | the T1w reference, the images it was made from, each one's transform to it, what was dropped and why | `anatomical_reference` | the brain extraction, the report |
+| `Brain` | the bias-corrected T1w, the mask, the brain, the bias field, Atropos' labels | `extract_brain` | tissues, normalisation, coregistration |
+| `Tissues` | the segmentation (1 GM, 2 WM, 3 CSF) and the three probability maps | `segment_tissues` | coregistration (WM), confounds |
+| `Normalization` | the template's name, the transform to it and back, which settings worked | `normalize` | every output in a standard space |
+| `Anatomy` | the four above, with the derivatives' paths | `fit_anatomy` | the functional part |
+| `StandardVolumes` | T1w, mask, segmentation and probability maps in one standard space | `standard_volumes` | the report |
+| `FieldmapEstimates`, `BoldFitFieldmapResult`, `ResamplingFieldmapResult` | the field maps and what a BOLD run makes of them | `fieldmaps.py`, `estimators.py` (done) | the functional part |
+| `BoldFit` (next) | motion reference, motion transforms, coregistration reference and mask, BOLD-to-T1w transform | the functional fit | resampling, confounds |
+
+## The volume part, step by step
+
+"Exact" means: given fMRIPrep's own input of the step, with `--upstream-defects reproduce`, the same voxels. "ANTs' threads" means: larmorx gives ANTs'
+one-thread result; fMRIPrep ran ANTs on 4 to 8 threads, where ANTs' own result changes with the thread count. The measured numbers are in
+[comparison.md](comparison.md).
+
+| Step (fMRIPrep's node) | Its settings | larmorprepx runs | Against fMRIPrep |
+|---|---|---|---|
+| **Anatomy** | | | |
+| Grid of the reference (`anat_ref_dimensions`) | smallest voxels, largest matrix; an image needing more than 3 x is dropped | `template_dimensions` | exact |
+| Denoise each T1w (`denoise`) | `DenoiseImage -n Rician` | `ants.denoise_image` | ANTs' threads (not reproducible run to run) |
+| Conform (`anat_conform`) | RAS, the reference's grid, cubic spline | `conform` | exact |
+| Average several T1w (`n4_correct`, `anat_merge`) | N4; `mri_robust_template --satit --iscale --fixtp --noit --inittp 1 --subsample 200` | `ants.n4_bias_field_correction`; FreeSurfer's replica | replica only: no clean room yet |
+| Check the header (`anat_validate`) | niworkflows' `ValidateImage` | `niworkflows.validate_image` | exact |
+| Already without its skull? (`_is_skull_stripped`) | the image's six faces sum below 10 | `is_skull_stripped` | exact |
+| Brain extraction (`brain_extraction_wf`) | OASIS30ANTs: truncate, N4, antsAI, SyN on T1w and Laplacian, template mask, Atropos, morphology, N4 weighted by white matter | `extract_brain` | ANTs' threads in the two N4 and the SyN; the rest exact |
+| Tissues (`fast`, `lut_t1w_dseg`, `fast2bids`) | `fast -I 0 -N -p -g -S 1` | `fsl.fast` | replica exact; clean room measured |
+| Normalisation (`register_template_wf`) | truncate, mask both images, `antsAffineInitializer`, `t1w-mni_registration_precise_000.json` (then 001, 002) | `normalize` | ANTs' threads |
+| T1w outputs in a standard space (`ds_std_volumes_wf`) | Lanczos, MultiLabel, Gaussian | `standard_volumes` | exact |
+| **Field maps** | | | |
+| Estimators and estimation (`fmap_preproc_wf`) | sdcflows' | `estimators.py` | done: see its record |
+| **Functional images** | | | |
+| Motion reference (`raw_boldref_wf`) | dummy scans, `3dvolreg`, median | `niworkflows.nonsteady_states_detector`, `robust_average` | tools exact; stage next |
+| Head motion (`bold_hmc_wf`) | `mcflirt -mats -plots -rmsabs -rmsrel` | `mri.hmc` or mcflirt's replica | replica exact; clean room measured |
+| Slice timing (`bold_stc_wf`) | `3dTshift -ignore <dummies> -tzero <middle>` | `afni.tshift` | tool exact; stage next |
+| Coregistration reference and mask (`enhance_and_skullstrip_bold_wf`) | antsAI, affine, N4, `bet -f 0.2`, `3dUnifize`, `3dAutomask` | the same tools of larmorx | tools exact; stage next |
+| Field map on the run (`fmapreg_wf`, `unwarp_boldref`) | sdcflows' | `fieldmaps.bold_fit_fieldmap` | done |
+| BOLD to T1w (`bold_reg_wf`) | `mri_coreg`, then `flirt -cost bbr`; the first kept when the second goes astray | `freesurfer.mri_coreg`, `fsl.flirt` | `mri_coreg` replica only: no clean room yet |
+| Resampling (`bold_anat_wf`, `bold_std_wf`) | one interpolation, cubic spline | `transforms.resample_series` | exact |
+| Multi-echo (`bold_t2s_wf`) | `t2smap` | `tedana.t2smap` | replica exact; clean room measured |
+| Confounds (`bold_confounds_wf`) | fMRIPrep's | `confounds.py` | done: exact |
+
+## Which port runs
+
+The clean rooms, on every computer, whatever is installed (the user, 2026-12-24): the same command gives the same result everywhere, and
+`pip install "larmorx[prep]"` is enough. `--implementation replica` runs the exact replicas of the packages with their own licences
+(`larmorx-nc`, `larmorx-freesurfer`, `larmorx-gpl`). ANTs' tools, AFNI's and fMRIPrep's own steps have one port, in the main package.
+
+A program that has no clean room yet runs its replica and says so once. Without its package the pipeline stops before anything starts, and the
+message names what to install and which images ask for it. In the volume part there are two: `mri_robust_template` (only for a participant
+with several T1w images) and `mri_coreg` (every BOLD run). Both have their specification written.
+
+## The cache, and starting again
+
+The working folder holds one folder per stage result, `<work>/<stage>-<key>/`. The key is a hash of the stage's name and version, the contents of
+every input file, every parameter and the settings that can change a result (never the threads, never a path). So:
+
+- a run that stopped goes on where it was: a stage whose folder is complete is read, not run;
+- changing `--output-spaces` runs only the new normalisation;
+- two participants, or two runs with other options, never meet in one folder.
+
+A stage works in a folder with a temporary name and renames it when it is complete, so an interrupted stage leaves nothing that looks finished. The
+result is `result.json` beside the files: no pickles. A stage's version is a number in its code, raised when its result changes. Names are
+short, for Windows' limit on paths.
+
+## Threads and memory
+
+`--n-threads` is the number of processors for everything together, `--mem` the memory. Within a participant the stages follow each other and each
+takes every thread; larmorx's tools scale inside one call. Runs and participants side by side come with the functional part: a small scheduler with
+those two numbers as its budget, each stage declaring its peak memory (measured, a multiple of its input's voxels).
+
+## The command
+
+fMRIPrep's words where the meaning is the same:
+
+```
+larmorprepx BIDS_DIR OUTPUT_DIR participant [--participant-label 01 02] [--session-label ...] [--bids-filter-file F]
+            [-w WORK] [--output-spaces MNI152NLin2009cAsym:res-2 T1w func] [--anat-only] [--derivatives NAME=PATH]
+            [--skull-strip-mode auto|skip|force] [--skull-strip-template OASIS30ANTs] [--longitudinal] [--random-seed N] [--sloppy]
+            [--n-threads N] [--mem GB] [--templates FOLDER]
+            [--implementation clean-room|replica] [--upstream-defects fix|reproduce]
+```
+
+`--nprocs`, `--nthreads` and `--omp-nthreads` are accepted: the first two mean `--n-threads`, the third the most one tool may take. Options of fMRIPrep's that make no sense
+here (`--notrack`, `--fs-license-file`, `--use-plugin`) are accepted and ignored with one line that says so, so an existing command line runs.
+
+Three things differ from fMRIPrep on purpose. The random seed is 0 unless given, so two runs of one command are equal (fMRIPrep draws one).
+Atropos always uses its fixed seed (fMRIPrep's `--skull-strip-fixed-seed`). `--templates FOLDER` reads a folder laid out as TemplateFlow's, for
+machines without a network; else TemplateFlow's client fetches what a run needs before the first stage starts.
+
+## The output's names
+
+fMRIPrep's, letter for letter, by the same rules (`niworkflows.derivatives_data_sink`, the `nipreps.json` patterns): `sub-01_desc-preproc_T1w.nii.gz`,
+`sub-01_from-T1w_to-MNI152NLin2009cAsym_mode-image_xfm.h5`, ... The JSON beside each file has fMRIPrep's fields and one more, `GeneratedBy`: larmorx's
+version, the stage, and each tool's port and version. `dataset_description.json` names larmorprepx, so nobody takes the output for
+fMRIPrep's.
+
+## What only the user can decide
+
+| Question | Recommendation |
+|---|---|
+| `mri_coreg` and `mri_robust_template` have no clean room, and every BOLD run needs the first: `larmorx[prep]` alone cannot finish the functional part | write these two clean rooms next (both specifications exist); until then `larmorx-freesurfer`'s replicas run |
+| The default seed: 0 (two runs of one command are equal) or fMRIPrep's (drawn at each run) | 0 |
+| The skull-strip template is OASIS30ANTs for every age, as in fMRIPrep; its heads are adults' | keep it by default; measure the children of the recorded runs before offering another |
+| `GeneratedBy` in every JSON file: BIDS has it only in `dataset_description.json` | add it: it is what makes each file traceable |

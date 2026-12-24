@@ -493,7 +493,7 @@ def speed_chart(rows: list[dict], program: str, note: str) -> dict | None:
         )
     axis, ticks = common.ticks_log([v for r in out for v in r["seconds"].values()], " s")
     return {"title": f"Speed, both ports against the original: FreeSurfer `{program}` {fs.VERSION}", "axis": axis, "ticks": ticks,
-            "series": series, "rows": out, "note": note,
+            "series": series, "rows": out, "note": note.replace("other agents' work", "other work"),
             "caption": "Seconds for the whole program (starting, reading, computing, writing), the median of the runs, on a log scale. The factor is how many times faster "
             "the clean room is than FreeSurfer, both on four threads; without a clean room's time, the replica."}  # fmt: skip
 

@@ -611,7 +611,7 @@ fn one<T: Voxel>(
                 while seen <= k.min(count - 1) && seen < end {
                     if inside(ask, seen) {
                         let q = line.place(places[seen]);
-                        if seg.grid.holds(q)
+                        if seg.grid.spans(q)
                             && tissue::is_other_side(seg.grid.nearest(q) as i32, rules.side)
                         {
                             end = seen;
@@ -849,7 +849,7 @@ fn in_steps<T: Voxel>(
         }
         let q = line.place(here);
         if segmentation.is_some_and(|s| {
-            s.grid.holds(q) && tissue::is_other_side(s.grid.nearest(q) as i32, rules.side)
+            s.grid.spans(q) && tissue::is_other_side(s.grid.nearest(q) as i32, rules.side)
         }) {
             break;
         }

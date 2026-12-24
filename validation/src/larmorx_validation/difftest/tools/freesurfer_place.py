@@ -24,7 +24,7 @@ KINDS = {"uint8": np.uint8, "int16": np.int16, "float32": np.float32}
 #: A head with nothing special.
 PLAIN = {"size": 32, "steps": 3, "noise": 0.15, "folds": 0.12, "voxel": 1.0, "kind": "uint8", "oblique": False, "crush": False}  # fmt: skip
 #: The weights and distances, and the numbers drawn for each.
-NUMBERS = {"intensity": (0.02, 0.6), "tspring": (0.0, 1.2), "nspring": (0.0, 1.0), "curv": (0.0, 2.0), "max-cbv-dist": (0.5, 9.0), "repulse": (0.0, 8.0), "surf-repulse": (0.0, 8.0)}  # fmt: skip
+NUMBERS = {"intensity": (0.02, 0.6), "tspring": (0.0, 1.2), "nspring": (0.0, 1.4), "curv": (0.0, 2.0), "max-cbv-dist": (0.5, 9.0), "repulse": (0.0, 8.0), "surf-repulse": (0.0, 8.0)}  # fmt: skip
 
 
 def draw(d: gen.Draw) -> dict:
@@ -48,7 +48,7 @@ def draw(d: gen.Draw) -> dict:
     for name, most in (("n_averages", 14), ("nsmooth", 6)):
         if d.chance(f"--{name}", 0.12):
             groups.append(group(f"--{name}", f"--{name}", str(d.integer(f"{name} value", 0, most))))
-    for flag in ("--no-rip", "--no-rip-midline", "--no-rip-freeze", "--no-rip-bg"):
+    for flag in ("--no-rip", "--no-rip-midline", "--no-rip-freeze", "--no-rip-bg", "--rip-midline"):
         if d.chance(flag, 0.07):
             groups.append(group(flag, flag))
     for flag, file in (("--ripflag-out", "rip.mgz"), ("--local-max", "max.mgz"), ("--target", "lh.target"), ("--outvol", "out.mgz")):  # fmt: skip

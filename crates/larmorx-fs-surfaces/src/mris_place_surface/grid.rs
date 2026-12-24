@@ -226,6 +226,13 @@ impl<T: Voxel> Grid<T> {
         })
     }
 
+    /// Whether a point lies between the centres of the volume's first and last voxels (where a segmentation is asked: observed at both
+    /// ends).
+    #[inline(always)]
+    pub fn spans(&self, q: [f64; 3]) -> bool {
+        (0..3).all(|k| q[k] >= 0.0 && q[k] <= self.size[k] as f64 - 1.0)
+    }
+
     /// The voxel nearest to a point that need not lie in the volume.
     #[inline(always)]
     pub fn nearest(&self, q: [f64; 3]) -> T {

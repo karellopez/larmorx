@@ -226,3 +226,20 @@ the distances only. Track C's compact mesh (`trial.rs`, for `mris_register`) com
 ds000005's left hemisphere at 4 threads, the port before (89da79961) and after, one run each, first estimates (loads of 39 to 58): the final call 218 s and
 45 (FreeSurfer's recorded run, at 4 threads: 392 s); the quick call 124 s and 59 before the metric properties were done without the
 copy. The recorded spheres' bytes in every run. Memory: the final call's `VmPeak` 671 MB before, 828 after (FreeSurfer 783): the mesh's lists.
+
+FreeSurfer's programs and the port in turn on that head's recorded steps, one round, the same thread count on both sides, beside the
+other agents' work (loads of 47 to 80: first estimates, and at 8 threads the machine had none free; the final ones on a quiet machine), exit statuses
+as recorded (`validation/probes/fs-speed/time_steps.py`, printed by its `--table`; step 35 is the quick sphere, 60 the final one, 57 the curvature with
+`-seed`, 33 the first inflation, 10 and 18 the two normalisations, 113 a label of `fsaverage`):
+
+| step | 1 thread: FreeSurfer, port (s) | 4 threads: FreeSurfer, port (s) | 8 threads: FreeSurfer, port (s) |
+|---|---|---|---|
+| ds000005-sub-01-classic 0035-mris_sphere | 217.4, 72.6 | 147.6, 32.1 | 208.3, 72.9 |
+| ds000005-sub-01-classic 0060-mris_sphere |  | 945.2, 75.5 |  |
+| ds000005-sub-01-classic 0057-mris_curvature | 47.7, 14.6 | 44.5, 9.5 | 49.8, 11.8 |
+| ds000005-sub-01-classic 0033-mris_inflate | 34.4, 20.1 | 21.1, 15.4 | 26.8, 20.1 |
+| ds000005-sub-01-classic 0010-mri_normalize | 116.9, 38.6 | 96.3, 32.7 | 98.3, 30.1 |
+| ds000005-sub-01-classic 0018-mri_normalize |  | 148.9, 68.9 |  |
+| ds000005-sub-01-classic 0113-mri_label2label | 13.7, 2.8 | 6.6, 1.4 | 8.7, 2.1 |
+| ds000005-sub-01-classic 0085-mris_curvature_stats | 3.4, 1.8 | 3.1, 1.5 |  |
+| ds000005-sub-01-classic 0102-mris_anatomical_stats | 5.3, 2.1 | 3.6, 1.4 |  |

@@ -20,6 +20,8 @@ of 2026-11-30: the same thread count on both sides):
         --bin crates-freesurfer/target/release/larmorx-freesurfer --steps mri_convert mri_convert:2 \\
         --threads 1 4 8 --rounds 2 --work <work> --json <work>/times.json
 
+``time_steps.py --table <times.json>...`` prints such files as a table.
+
 (``PYTHONPATH`` the worktree's ``python`` and ``validation/src``; ``LD_LIBRARY_PATH`` as the
 cache's key wants it does not matter here: nothing is cached.)
 """
@@ -31,6 +33,7 @@ import json
 import shutil
 import statistics
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -52,7 +55,33 @@ def timed(argv: list[str], rb: replay.Rebuilt) -> tuple[int, float]:
     return p.returncode, time.perf_counter() - start
 
 
+def table(files: list[str]) -> int:
+    """``--table <json>...``: the best rounds of these files as Markdown, a line per step, a column per thread count."""
+    rows = [r for f in files for r in json.loads(Path(f).read_text(encoding="utf-8"))]
+    counts = sorted({r["threads"] for r in rows})
+    print(
+        "| step | "
+        + " | ".join(f"{n} thread{'s' if n > 1 else ''}: FreeSurfer, port (s)" for n in counts)
+        + " |"
+    )
+    print("|---|" + "---|" * len(counts))
+    for run, step in dict.fromkeys((r["run"], r["step"]) for r in rows):
+        cells = []
+        for n in counts:
+            of = [
+                r
+                for r in rows
+                if (r["run"], r["step"], r["threads"]) == (run, step, n) and r["exit_ok"]
+            ]
+            fs, port = ([x for r in of for x in r[k]] for k in ("freesurfer", "port"))
+            cells.append(f"{min(fs):.1f}, {min(port):.1f}" if of else "")
+        print(f"| {run} {step} | " + " | ".join(cells) + " |")
+    return 0
+
+
 def main() -> int:
+    if sys.argv[1:2] == ["--table"]:
+        return table(sys.argv[2:])
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--bin", type=Path, required=True)
     ap.add_argument("--base", type=Path, help="a second port binary timed in the same rounds")

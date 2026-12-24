@@ -33,7 +33,9 @@
 use std::io::Write;
 
 use larmorx_core::cfmt;
-use larmorx_core::defects::{FS_1140, FS_1479, FS_1558, FS_1559, FS_1560, FS_1865, FS_1866};
+use larmorx_core::defects::{
+    FS_1140, FS_1479, FS_1558, FS_1559, FS_1560, FS_1865, FS_1866, FS_2195,
+};
 use larmorx_freesurfer_core::cstd::fmt_f;
 use larmorx_freesurfer_core::cstdout;
 use larmorx_freesurfer_core::diag::{DIAG_SHOW, diag_init};
@@ -569,6 +571,12 @@ fn place(
         let p = &mut o.parms.p;
         if !o.l_intensity_set {
             p.l_intensity = 0.0;
+        } else if mmvol.is_some() && p.l_intensity > 0.0 {
+            // FS-2195 (kept in both modes)
+            g.notices.add(
+                &FS_2195,
+                format!("{NAME}: --intensity {} with --mmvol: the first volume is pulled towards the second volume's values", gf(p.l_intensity)),
+            );
         }
         if !o.l_location_set {
             p.l_location = 0.5;

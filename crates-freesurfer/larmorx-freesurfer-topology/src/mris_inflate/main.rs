@@ -39,7 +39,7 @@
 
 use std::io::Write;
 
-use larmorx_core::defects::{FS_134, FS_1305, FS_1310};
+use larmorx_core::defects::{FS_134, FS_1305, FS_1310, FS_1883};
 use larmorx_freesurfer_core::cscan::{Bytes, Scanf};
 use larmorx_freesurfer_core::cstd::{atof, atoi, fmt_f, strtol10};
 use larmorx_freesurfer_core::cstdout;
@@ -659,7 +659,11 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     if o.scale_brain != 0 {
         mp::scale_brain_area(g, &mut sg, &mut io, &mut mris)?;
     }
-    readwrite::write(g, &mut io, r.dir, &mut mris, &out_fname)?;
+    let mut failed = Vec::new();
+    let answer = readwrite::write(g, &mut io, r.dir, &mut mris, &out_fname)?;
+    if !readwrite::written(g, &out_fname, answer) {
+        failed.push(out_fname.clone());
+    }
     // `FileNamePath(out_fname, path)` into `char path[STRLEN]` (FS-134)
     if out_fname.len() >= STRLEN {
         g.notices.add(
@@ -682,7 +686,9 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
             fname.truncate(cut);
         }
         let _ = writeln!(io.err, "writing sulcal depths to {fname}");
-        curvfile::write_curvature(g, &mut io, r.dir, &mut mris, &fname, None)?;
+        if curvfile::write_curvature(g, &mut io, r.dir, &mut mris, &fname, None)? != 0 {
+            failed.push(fname);
+        }
     } else {
         let _ = writeln!(io.out, "Not saving sulc");
     }
@@ -697,5 +703,17 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         "inflation took {} minutes",
         f(f64::from(minutes), 1)
     );
+    if !failed.is_empty() {
+        g.notices.add(
+            &FS_1883,
+            format!(
+                "mris_inflate: {} could not be written (FreeSurfer ends with status 0)",
+                failed.join(", ")
+            ),
+        );
+        if g.notices.fix() {
+            return Err(Fatal::Exit(1));
+        }
+    }
     Ok(())
 }

@@ -119,6 +119,36 @@ fn robust_gaussian_fit_one_bin_fs24() {
     assert!(gl.notices.contains(&FS_24));
 }
 
+/// FS-1721: bins of size 1 from 20 to 45 whose peak is two bins from the first and whose next
+/// valley lies 12 bins on: the window reaches as far before the peak, beyond the histogram, and ends
+/// with it, in both modes.
+#[test]
+fn robust_gaussian_fit_whose_window_leaves_the_histogram_fs1721() {
+    let bins: Vec<f32> = (20..46).map(|b| b as f32).collect();
+    let counts: Vec<f32> = (0..26)
+        .map(|b: i32| {
+            (if b < 14 {
+                100 - 5 * (b - 2).abs()
+            } else {
+                40 + 2 * (b - 14)
+            }) as f32
+        })
+        .collect();
+    let mut widths = Vec::new();
+    for mode in [UpstreamDefects::Reproduce, UpstreamDefects::Fix] {
+        let mut h = hist(&bins, &counts);
+        let mut gm = g(mode);
+        let mut err = Vec::new();
+        let (status, _, sigma) =
+            histo_robust_gaussian_fit(&mut gm, &mut err, None, &mut h, 0.2).unwrap();
+        assert_eq!(status, 0);
+        assert!(gm.notices.contains(&FS_1721) && !gm.notices.contains(&FS_22));
+        widths.push(sigma.unwrap());
+    }
+    assert_eq!(widths[0], widths[1]);
+    assert!(widths[0] > 1.0 && widths[0] <= 13.0, "{widths:?}");
+}
+
 #[test]
 fn copy_into_smaller_fs21_and_make_pdf_fs23() {
     let src = hist(&[0.0, 1.0, 2.0], &[1.0, 2.0, 3.0]);

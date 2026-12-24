@@ -145,6 +145,6 @@ fn the_columns_give_the_same_bits() {
             }
         }
     }
-    // (three counts of samples without a mean that is no number, twice, 12 transforms)
-    assert_eq!(compared, 72 * wide::widths().count());
+    // (of the 240 means at whole coordinates, in every vector the machine has: ARM's has one)
+    assert_eq!(compared, 110 * wide::widths().count());
 }

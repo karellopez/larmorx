@@ -9,7 +9,9 @@ use std::path::PathBuf;
 
 use larmorx_core::defects::UpstreamDefects;
 use larmorx_dcm2niix::Stream;
-use larmorx_dcm2niix::series::{Conflict, Folder, Options, Range16, Search, Stack, Which, convert};
+use larmorx_dcm2niix::series::{
+    Conflict, Folder, Options, Range16, Search, Sidecar, Stack, Which, convert,
+};
 
 fn main() -> io::Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -36,7 +38,17 @@ fn main() -> io::Result<()> {
             "--threads" => o.n_threads = value.parse().unwrap_or(1),
             "--diffCyclingModeGE" => o.diffusion_cycling = value.parse().unwrap_or(-1),
             "-a" => o.by_folder = yes,
-            "-b" => o.sidecar = first == 'y',
+            "-b" => {
+                o.sidecar = match first {
+                    'n' | '0' => Sidecar::None,
+                    'i' => Sidecar::Nothing,
+                    'o' => Sidecar::Only,
+                    _ => Sidecar::Beside,
+                }
+            }
+            "-ba" => o.anonymous = yes,
+            "-bi" => o.bids_subject = value.into(),
+            "-bv" => o.bids_session = value.into(),
             "-c" => o.comment = if value.is_empty() { "\t" } else { value }.into(),
             "-d" => o.depth = value.parse().unwrap_or(5),
             "-f" => o.name = value.into(),
@@ -71,6 +83,7 @@ fn main() -> io::Result<()> {
                 }
             }
             "-s" => o.single_file = yes,
+            "-t" => o.text = yes,
             "-v" => {
                 o.prefs.verbose = match first {
                     'n' | '0' => 0,

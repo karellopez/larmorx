@@ -8,16 +8,19 @@ use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
-use larmorx_core::defects;
+use larmorx_core::defects::{self, Notices};
 use larmorx_core::math;
 
-use super::image::{DONE, FAILED, INCOMPLETE, Made, Part, Work, g, shown};
+use super::image::{DONE, FAILED, INCOMPLETE, Made, Part, VolumeTimes, Work, g, shown};
 use super::name::file_name;
 use super::output::{Series, with};
-use super::times::Timing;
+use super::place::same_place;
+use super::sidecar::{Sidecar, dataset};
+use super::times::{Steps, Timing};
 use super::{Conflict, Gradients, Which, gradients, guess, ortho, protocol, reshape};
 use crate::code::{
     GE_EPI_PEPOLAR_FWD_REV_FLIP, GE_EPI_PEPOLAR_REV, GE_EPI_PEPOLAR_REV_FWD_FLIP, Manufacturer,
+    Modality,
 };
 use crate::matrix::{Mat44, cross, dot, nearly, unit};
 use crate::message::{Messages, text};
@@ -42,25 +45,31 @@ impl Work<'_> {
         let options = self.options;
         let freesurfer = options.prefs.freesurfer;
         let Made {
+            begins,
             order,
             image,
             varies,
             precise,
-            stack,
+            mut stack,
         } = made;
         let Image {
             header: mut h,
             mut voxels,
         } = image;
         let i = order[0];
-        let direction = match self.describe(&order, &mut h, stack.uneven.is_some()) {
+        let direction = match self.describe(&order, begins, &mut h, stack.uneven.is_some()) {
             Ok(direction) => direction,
             Err(status) => return status,
         };
+        self.step_of_3d(&order, &mut h, &mut stack.times);
         let (at, endings) = match self.name(i, part) {
             Ok(name) => name,
             Err(status) => return status,
         };
+        let beside = self.sidecar(i, &h, &stack.times, &at);
+        if !options.sidecar.images() {
+            return if beside.is_err() { FAILED } else { DONE };
+        }
         if let Some(part) = part.filter(|_| h.dim[4] > 1)
             && let Err(status) = self.only_part(part, &mut h, &mut voxels)
         {
@@ -81,14 +90,20 @@ impl Work<'_> {
             h,
             voxels,
             turned: Turned::default(),
-            failed: false,
+            failed: beside.is_err(),
         };
         let direction = self.turn_slices(&mut image, direction);
+        if options.text {
+            let sidecar = self.beside(i, &image.h, &stack.times);
+            let line = sidecar.line(&at, &self.files[order[order.len() - 1]]);
+            let done = self.output.text(&at, &line);
+            image.failed |= self.written(&at, done).is_err();
+        }
         let volumes = i32::from(image.h.dim[4]);
         let (headers, log) = (&mut self.headers, &mut self.log);
         let found = gradients::find(&order, headers, frames, volumes, direction, options, log);
         if let Some(gradients) = &found.gradients {
-            let separator = if options.sidecar { ' ' } else { '\t' };
+            let separator = if options.sidecar.written() { ' ' } else { '\t' };
             let done = self.output.gradients(&at, gradients, separator);
             image.failed |= self.written(&at, done).is_err();
         }
@@ -154,15 +169,73 @@ impl Work<'_> {
         status
     }
 
+    fn beside<'b>(
+        &'b self,
+        i: usize,
+        image: &'b NiftiHeader,
+        times: &'b VolumeTimes,
+    ) -> Sidecar<'b> {
+        Sidecar {
+            header: &self.headers[i],
+            image,
+            times,
+            path: &self.files[i],
+            options: self.options,
+        }
+    }
+
+    /// The sidecar, where one is wanted. (A list of the series writes none.)
+    fn sidecar(
+        &mut self,
+        i: usize,
+        h: &NiftiHeader,
+        times: &VolumeTimes,
+        at: &Path,
+    ) -> Result<(), ()> {
+        let options = self.options;
+        if options.which == Which::List {
+            return Ok(());
+        }
+        if options.sidecar == super::Sidecar::Nothing {
+            self.log.out(text![
+                "Input-only mode: no BIDS/NIfTI output generated for '",
+                shown(at),
+                "'\n"
+            ]);
+        }
+        if !options.sidecar.written() {
+            return Ok(());
+        }
+        let mut log = Messages::default();
+        let mut notices = std::mem::replace(&mut self.notices, Notices::new(options.prefs.defects));
+        let text = self.beside(i, h, times).text(&mut log, &mut notices);
+        self.notices = notices;
+        self.log.extend(log);
+        let done = self.output.sidecar(at, &text);
+        self.written(at, done)
+    }
+
     /// What the image shows, its slices' direction and times, its protocol's name. `Err`: it is left
     /// out.
-    fn describe(&mut self, order: &[usize], h: &mut NiftiHeader, uneven: bool) -> Result<i32, i32> {
+    fn describe(
+        &mut self,
+        order: &[usize],
+        begins: usize,
+        h: &mut NiftiHeader,
+        uneven: bool,
+    ) -> Result<i32, i32> {
         let (i, last) = (order[0], order[order.len() - 1]);
         let options = self.options;
         let path = self.files[i].clone();
         let (d, log) = (&mut self.headers[i], &mut self.log);
         let wanted = guess::guess(d, &path, order.len(), options.prefs.verbose, log);
         if options.ignore_derived && !wanted {
+            // (The last file whose voxels were loaded.)
+            let last = if options.sidecar.images() {
+                last
+            } else {
+                begins
+            };
             let line = text![
                 "Ignoring derived image(s) of series ",
                 self.headers[last].series_num,
@@ -179,6 +252,7 @@ impl Work<'_> {
             path: &path,
             options,
             log: &mut self.log,
+            notices: &mut self.notices,
         }
         .find(h);
         if self.headers[i].gantry_tilt != 0.0 {
@@ -193,6 +267,36 @@ impl Work<'_> {
             d.protocol_name = name;
         }
         Ok(direction)
+    }
+
+    /// The time between the volumes of a 3D series, from their times of measurement: its files tell the
+    /// time between two excitations (0018,0080). The original measures it only where every file
+    /// is a slice.
+    fn step_of_3d(&mut self, order: &[usize], h: &mut NiftiHeader, times: &mut VolumeTimes) {
+        let i = order[0];
+        let d = &self.headers[i];
+        let own = d.is_3d_acq && d.xyz_dim[3] > 1 && d.modality == Modality::Mr && d.tr > 0.0;
+        // (The delays of a perfusion series differ by design.)
+        if !own || h.dim[4] < 2 || d.csa.bids_data_type.contains("perf") {
+            return;
+        }
+        let volumes = order.iter().map(|&k| &self.headers[k]);
+        let steps = Steps::of(volumes.filter(|v| same_place(d, v)));
+        let step = steps.whole / (steps.volumes as f32 - 1.0);
+        let told = d.tr / 1000.0;
+        let even = steps.most - steps.least <= (0.05 * step).max(0.05);
+        if steps.volumes < 2 || steps.whole <= 0.0 || !even || step - told <= 0.05 {
+            return;
+        }
+        self.notices.add(
+            &defects::DCM_75,
+            "the repetition time of a series of 3D volumes",
+        );
+        if self.notices.fix() {
+            times.excitation = told;
+            h.pixdim[4] = step;
+            self.headers[i].tr = (f64::from(step) * 1000.0) as f32;
+        }
     }
 
     /// The path of the image and its name's endings. `Err`: it is not to be converted, or its name is
@@ -210,7 +314,13 @@ impl Work<'_> {
                 conflict = Conflict::AddLetter;
             }
         }
-        let name = file_name(&self.headers[i], options, self.parent, &mut self.log);
+        let (log, notices) = (&mut self.log, &mut self.notices);
+        let name = file_name(&self.headers[i], options, self.parent, log, notices);
+        if let Some((folder, functional)) = &name.dataset {
+            let files = dataset(*functional, notices.fix());
+            let done = self.output.dataset(Path::new(folder), &files);
+            let _ = self.written(Path::new(folder), done);
+        }
         let at = self.output.place(&name.name, conflict, &mut self.log);
         let at = at.ok_or(FAILED)?;
         if chosen {

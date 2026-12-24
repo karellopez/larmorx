@@ -409,7 +409,7 @@ impl Work<'_> {
             if let Err(status) = self.arrange(&mut order, &mut h, &mut stack) {
                 return status;
             }
-            if order.len() > 1 {
+            if order.len() > 1 && options.sidecar.images() {
                 let one = Image {
                     header: h.clone(),
                     voxels,
@@ -428,6 +428,7 @@ impl Work<'_> {
             self.exchange_scales(&files, &scales);
         }
         let made = Made {
+            begins: i,
             order,
             image: Image { header: h, voxels },
             varies,
@@ -510,6 +511,8 @@ impl Work<'_> {
 }
 /// An image whose voxels are read.
 pub(super) struct Made {
+    /// Its first file before the files were put in order.
+    pub begins: usize,
     pub order: Vec<usize>,
     pub image: Image,
     /// Its values are floats with every file's own scale applied.

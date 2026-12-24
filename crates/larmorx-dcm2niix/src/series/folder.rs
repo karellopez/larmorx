@@ -16,7 +16,7 @@ use super::group::Grouping;
 use super::image::{DONE, FAILED, Work};
 use super::order::by_number;
 use super::output::Output;
-use super::{Options, Search};
+use super::{Options, Search, Sidecar};
 use crate::message::{Messages, text};
 use crate::{DicomHeader, HeaderRead, Kind, Volumes, is_dicom, read_header};
 
@@ -214,7 +214,12 @@ impl Run<'_> {
             ]);
             return NO_FOLDER;
         }
-        let ready = self.output.ready(Path::new(&folder), &mut self.log);
+        let (output, log) = (&mut *self.output, &mut self.log);
+        let ready = if self.options.sidecar == Sidecar::Nothing {
+            output.ready_to_read(Path::new(&folder), log)
+        } else {
+            output.ready(Path::new(&folder), log)
+        };
         if let Err(status) = ready {
             return match status {
                 super::output::Refused::NoFolder => NO_OUTPUT,

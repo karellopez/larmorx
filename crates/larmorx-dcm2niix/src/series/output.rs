@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::image::VolumeTimes;
-use super::name::{file_free, path_in};
+use super::name::{file_free, make_folders, path_in};
 use super::{Conflict, Gradients};
 use crate::message::{Messages, text};
 use crate::{DicomHeader, Image, NiftiHeader};
@@ -48,6 +48,14 @@ pub trait Output: Send {
         Ok(())
     }
 
+    /// The same where nothing will be written.
+    ///
+    /// # Errors
+    /// As [`Output::ready`].
+    fn ready_to_read(&mut self, input: &Path, log: &mut Messages) -> Result<(), Refused> {
+        self.ready(input, log)
+    }
+
     /// The path (without extension) of the image named `name`; `None`: it is not to be written.
     fn place(&mut self, name: &str, conflict: Conflict, log: &mut Messages) -> Option<PathBuf>;
 
@@ -57,6 +65,22 @@ pub trait Output: Send {
 
     /// The gradients of the image at `path`.
     fn gradients(&mut self, path: &Path, gradients: &Gradients, separator: char) -> io::Result<()>;
+
+    /// The sidecar of the image at `path`, a JSON text.
+    fn sidecar(&mut self, _path: &Path, _text: &[u8]) -> io::Result<()> {
+        Ok(())
+    }
+
+    /// The text file of `-t` of the image at `path`.
+    fn text(&mut self, _path: &Path, _text: &[u8]) -> io::Result<()> {
+        Ok(())
+    }
+
+    /// The files every BIDS dataset has, for the one in `folder` (names of `%h` and `%v`); those that
+    /// are there stay.
+    fn dataset(&mut self, _folder: &Path, _files: &[(&str, String)]) -> io::Result<()> {
+        Ok(())
+    }
 
     /// The series is done; `image`: as it is at the end, for FreeSurfer.
     fn series(&mut self, series: Series, image: Option<Image>);
@@ -100,6 +124,16 @@ fn writable(folder: &Path) -> bool {
 
 impl Output for Folder {
     fn ready(&mut self, input: &Path, log: &mut Messages) -> Result<(), Refused> {
+        self.ready_to_read(input, log)?;
+        if !writable(&self.folder) {
+            let shown = self.folder.as_os_str().as_encoded_bytes();
+            log.error(text!["Unable to write to output folder: ", shown, "\n"]);
+            return Err(Refused::ReadOnly);
+        }
+        Ok(())
+    }
+
+    fn ready_to_read(&mut self, input: &Path, log: &mut Messages) -> Result<(), Refused> {
         if self.folder.as_os_str().is_empty() {
             self.folder = input.into();
         }
@@ -107,10 +141,6 @@ impl Output for Folder {
         if !self.folder.is_dir() {
             log.error(text!["Output folder invalid: ", shown, "\n"]);
             return Err(Refused::NoFolder);
-        }
-        if !writable(&self.folder) {
-            log.error(text!["Unable to write to output folder: ", shown, "\n"]);
-            return Err(Refused::ReadOnly);
         }
         Ok(())
     }
@@ -147,6 +177,26 @@ impl Output for Folder {
         Ok(())
     }
 
+    fn sidecar(&mut self, path: &Path, text: &[u8]) -> io::Result<()> {
+        std::fs::write(with(path, ".json"), text)
+    }
+
+    fn text(&mut self, path: &Path, text: &[u8]) -> io::Result<()> {
+        std::fs::write(with(path, ".txt"), text)
+    }
+
+    fn dataset(&mut self, folder: &Path, files: &[(&str, String)]) -> io::Result<()> {
+        let folder = self.folder.join(folder);
+        make_folders(&folder);
+        for (name, text) in files {
+            let path = folder.join(name);
+            if !path.is_file() {
+                std::fs::write(path, text)?;
+            }
+        }
+        Ok(())
+    }
+
     fn series(&mut self, _: Series, _: Option<Image>) {}
 }
 
@@ -162,6 +212,8 @@ pub struct Saved {
 pub struct Memory {
     pub images: Vec<Saved>,
     pub series: Vec<(Series, Option<Image>)>,
+    /// The sidecars, each with the name of its image.
+    pub sidecars: Vec<(String, Vec<u8>)>,
 }
 
 impl Output for Memory {
@@ -193,6 +245,12 @@ impl Output for Memory {
     }
 
     fn gradients(&mut self, _: &Path, _: &Gradients, _: char) -> io::Result<()> {
+        Ok(())
+    }
+
+    fn sidecar(&mut self, path: &Path, text: &[u8]) -> io::Result<()> {
+        let name = path.to_string_lossy().into_owned();
+        self.sidecars.push((name, text.to_vec()));
         Ok(())
     }
 

@@ -4935,6 +4935,36 @@ defects! {
         "dcm2niix crashes on a series whose study date or time is \"nan\": such a file is not even like itself, and an image is made of an empty list; larmorx converts each of these files alone, in both modes, noted";
     DCM_63 = "DCM-63", "dcm2niix", true,
         "dcm2niix gives the values shown, not Philips' precise ones that it is asked for (-p y, its default), without a word when the slices of a multi-frame file have scales of their own; larmorx gives the precise ones";
+    DCM_64 = "DCM-64", "dcm2niix", true,
+        "dcm2niix writes a sidecar that is no JSON where a text holds a tabulator or another control character, or a list (ImageType, DeidentificationMethod) a quote or a character that is not ASCII; larmorx escapes them as JSON asks";
+    DCM_65 = "DCM-65", "dcm2niix", true,
+        "dcm2niix takes every text for ISO 8859-1, so the sidecar garbles the accents of files whose texts are UTF-8; larmorx keeps texts that are UTF-8";
+    DCM_66 = "DCM-66", "dcm2niix", true,
+        "dcm2niix writes past its room, and may crash, on a text of the sidecar of more than 2,047 characters (WipMemBlock); larmorx writes it, in both modes, noted";
+    DCM_67 = "DCM-67", "dcm2niix", true,
+        "dcm2niix writes the seconds of AcquisitionTime and AcquisitionDateTime without their leading zero (10:11:5.5) and rounds them to five decimals, which ISO 8601 readers refuse; and a birth date that is no date from memory never set; larmorx writes 10:11:05.500000, and no date that cannot be";
+    DCM_68 = "DCM-68", "dcm2niix", true,
+        "dcm2niix writes a key of the sidecar twice when two sources tell it (a labelled perfusion series' LabelingDuration and InversionTime, two shim settings), with other values; larmorx writes it once: the value readers of JSON take, or for LabelingDuration of tgse_pcasl the one the protocol tells";
+    DCM_69 = "DCM-69", "dcm2niix", true,
+        "dcm2niix writes a sidecar that is no JSON where a value is no number (nan, inf) or a list or a code ends early, and prints memory it never set where a protocol does not tell the labelling plane or an image has more volumes than its files tell of; larmorx leaves such a value out";
+    DCM_70 = "DCM-70", "dcm2niix", true,
+        "dcm2niix gives RepetitionTimePreparation of Siemens' labelled perfusion series in milliseconds, where BIDS asks for seconds; larmorx gives seconds";
+    DCM_71 = "DCM-71", "dcm2niix", true,
+        "dcm2niix never finds the longer names VPFXS and VPHD-S of GE's reconstructions (it takes them for VPFX and VPHD) and no more than 32 iterations and 31 subsets (34 subsets are told as 4); larmorx does";
+    DCM_72 = "DCM-72", "dcm2niix", true,
+        "dcm2niix makes folders of the study's description as it stands in the file for names of %v, with characters some systems refuse, and leaves the output's folder where it holds two points; larmorx takes its parts for names";
+    DCM_73 = "DCM-73", "dcm2niix", true,
+        "dcm2niix takes the acceleration between slices of a GE file whose element (0043,1083) holds only one number from memory never set; larmorx takes it as not told, in both modes, noted";
+    DCM_74 = "DCM-74", "dcm2niix", true,
+        "dcm2niix leaves the phase-encoding direction of echo-planar 3D series (3D EPI, 3D GRASE) out of the sidecar, without which their distortion cannot be corrected; larmorx tells it";
+    DCM_75 = "DCM-75", "dcm2niix", true,
+        "dcm2niix gives the time between two excitations for the repetition time of a 3D series whose files hold a volume each (3D EPI: 0.046 s for 1.01 s), in the image and the sidecar; larmorx gives the time between two volumes, from their times of measurement, and the other as RepetitionTimeExcitation";
+    DCM_76 = "DCM-76", "dcm2niix", true,
+        "dcm2niix does not tell the multiband factor of a series that only its slices' times tell (Siemens XA, one volume); larmorx tells it";
+    DCM_77 = "DCM-77", "dcm2niix", true,
+        "dcm2niix says that slice times are corrupted (longer than the repetition time) and writes them into the sidecar all the same; larmorx takes the order the protocol tells, or leaves them out";
+    DCM_78 = "DCM-78", "dcm2niix", true,
+        "dcm2niix takes slice times from the files' times of day (Siemens' files of one slice, United Imaging) through numbers of seven digits, up to 8 ms off, gives a volume that passes midnight times of a day, compares seconds with a repetition time in milliseconds, and mixes them with times an XA scanner's files do not tell; larmorx counts in microseconds, across midnight";
 }
 
 /// The register entry with ID `id`.

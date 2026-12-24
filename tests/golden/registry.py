@@ -11964,6 +11964,19 @@ def _fs_inputs(folder: Path) -> None:
         (subject / f"surf/{hemi}.orig.nofix").write_bytes(content)
 
 
+def _unpadded(content: bytes) -> bytes:
+    """A NIfTI file whose extension keeps a command line, without what follows from that text's length (the
+    names of the user and the machine are in it): the place of the voxels, the extension's size and the zeros
+    that fill it up to 16 bytes. Any other content as it is."""
+    if len(content) < 352 or content[:4] != struct.pack("<i", 348) or not content[348]:
+        return content
+    start = int(struct.unpack("<f", content[108:112])[0])
+    if b"ProgramName: " not in content[352:start]:
+        return content
+    extension = content[356:start].rstrip(b"\0")
+    return content[:108] + bytes(4) + content[112:352] + extension + content[start:]
+
+
 def _fs_lines(ctx: Context, tool: str, lines: Sequence[str], hide: str = "") -> dict[str, Any]:
     """The answers of ``larmorx freesurfer <tool>`` to the lines in the folder of
     :func:`_fs_inputs`, with every file ``out*`` a line writes; ``!`` before a line: the defects
@@ -12001,6 +12014,7 @@ def _fs_lines(ctx: Context, tool: str, lines: Sequence[str], hide: str = "") -> 
                     content = gzip.decompress(content)
                 # a command line kept in a volume's tags names the user, the machine and the time
                 line = rb"\0\0\0\x03.{8}ProgramName: .*?CompilerVersion: [^\0]*"
+                content = _unpadded(content)
                 content = re.sub(line, b"<command line>", content, flags=re.DOTALL)
                 out[f"{k}:{path.name}"] = np.frombuffer(masked(content), np.uint8)
                 path.unlink()

@@ -229,10 +229,12 @@ impl Globe {
         let at = order.arranged(original);
         let n = at.len();
         let mut parts: Vec<Rings7> = vec![Rings7::default(); n.div_ceil(BLOCK)];
-        let first = 0.9 * 2.0 * std::f64::consts::PI / reach.each.max(1) as f64;
-        let apart: Vec<f32> = (0..60)
-            .map(|k| cos(first * 0.75f64.powi(k)) as f32)
-            .collect();
+        let mut angle = 0.9 * 2.0 * std::f64::consts::PI / reach.each.max(1) as f64;
+        let mut apart = Vec::with_capacity(60);
+        for _ in 0..60 {
+            apart.push(cos(angle) as f32);
+            angle *= 0.75;
+        }
         let mut edge = vec![0f32; near.len()];
         let mut lists: Vec<(usize, &mut [f32])> = Vec::new();
         let mut rest = &mut edge[..];

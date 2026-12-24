@@ -672,3 +672,50 @@ impl Shape {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Many averages as a sum of few are the averages, for spikes too, on any number of threads.
+    #[test]
+    fn sums_of_averages() {
+        let n = 24;
+        let place = |i: usize, j: usize| (i % n * n + j % n) as u32;
+        let faces = (0..n * n)
+            .flat_map(|k| {
+                let (i, j) = (k / n, k % n);
+                let (a, b) = (place(i, j), place(i + 1, j));
+                let (c, d) = (place(i + 1, j + 1), place(i, j + 1));
+                [[a, b, c], [a, c, d]]
+            })
+            .collect();
+        let mesh = Mesh::new(n * n, faces);
+        let at: Vec<Four> = (0..n * n)
+            .map(|k| [(k / n) as f32, (k % n) as f32, 0.0, 0.0])
+            .collect();
+        let a = Arrangement::new(&mesh, &at);
+        let start: Vec<Four> = (0..n * n)
+            .map(|k| {
+                [
+                    if k == 77 { 1.0 } else { 0.0 },
+                    (k * 7919 % 13) as f32 - 6.0,
+                    1.0,
+                    0.0,
+                ]
+            })
+            .collect();
+        for passes in [100, 256, 1024] {
+            let mut exact = start.clone();
+            a.average(&mut exact, passes, 1);
+            let mut one = start.clone();
+            a.blur(&mut one, passes, 1);
+            for (p, q) in exact.iter().flatten().zip(one.iter().flatten()) {
+                assert!((p - q).abs() < 3e-6, "{passes}: {p} {q}");
+            }
+            let mut three = start.clone();
+            a.blur(&mut three, passes, 3);
+            assert!(one == three);
+        }
+    }
+}

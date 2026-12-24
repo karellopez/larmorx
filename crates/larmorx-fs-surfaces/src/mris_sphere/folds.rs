@@ -240,8 +240,10 @@ impl Folds<'_> {
                 best = Some((least, q.clone()));
             }
             // long edges pull more, short ones less
-            let far =
-                |a: [f64; 2], b: [f64; 2]| ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt();
+            let far = |a: [f64; 2], b: [f64; 2]| {
+                let d = [a[0] - b[0], a[1] - b[1]];
+                (d[0] * d[0] + d[1] * d[1]).sqrt()
+            };
             let lengths = own
                 .iter()
                 .flat_map(|(v, l)| l.iter().map(|&j| far(q[*v], q[j])));

@@ -47,11 +47,11 @@ PROGRAMS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "antsAI": (("ants_ai",), ("antsAI.cxx",)),
     "antsAffineInitializer": (("ants_affine_initializer",), ("antsAffineInitializer.cxx",)),
     "antsApplyTransforms": (
-        ("ants_apply_transforms",),
+        ("ants_apply_transforms", "ants_image_formats"),
         ("antsApplyTransforms.cxx", "../Utilities/antsUtilities.h", "make_interpolator_snip.tmpl"),
     ),
     "antsRegistration": (
-        ("ants_registration", "ants_registration_corrections"),
+        ("ants_registration", "ants_registration_corrections", "ants_registration_values"),
         (
             "antsRegistration.cxx",
             "antsRegistrationTemplateHeader.h",
@@ -115,6 +115,8 @@ def compared_names(files: list[Path]) -> dict[str, str]:
         if not f.is_file():
             continue
         for n, line in enumerate(f.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            if re.search(r"previousTxFileType|transformTypeName", line):
+                continue  # names of ITK's classes, never a word of the command line
             for m in re.finditer(
                 r'==\s*(?:std::string\()?"([\w.-]+)"|strn?cmp\([^"]*"([\w.-]+)"', line
             ):
@@ -194,7 +196,8 @@ def format_extensions(itk: Path, registry: Path) -> dict[str, tuple[list[str], l
 
 
 def case_words(program: str, failing: bool = False) -> list[list[str]]:
-    """The command lines of the parity cases that compare a result of ``program``; with
+    """The command lines of the parity cases that compare a result of ``program`` (its files, or
+    the text it prints before it stops), or a difference made on purpose, with its reason; with
     ``failing``, those of the cases both programs must reject."""
     out = []
     for name in PROGRAMS[program][0]:
@@ -205,7 +208,12 @@ def case_words(program: str, failing: bool = False) -> list[list[str]]:
                 p = case.payload
                 expect = getattr(p, "expect", "pass")
                 fails = expect == "error" or getattr(p, "expect_error", False)
-                if expect in ("divergence", "guard") or fails != failing:
+                whole = getattr(p, "stderr", True)  # (AntsCase compares a refusal's text only then)
+                printed = expect == "error" and bool(getattr(p, "stdout", False)) and whole
+                meant = expect == "divergence" and bool(getattr(p, "reason", ""))
+                if expect == "guard" or (fails and not (printed and not failing)) != failing:
+                    continue
+                if expect == "divergence" and not (meant and list(p.args) == ["--version"]):
                     continue
                 if getattr(p, "program", program) != program:
                     continue
@@ -259,11 +267,26 @@ def usage_items(usage: str) -> list[str]:
     return [u.strip("()") for u in usage.split("/") if u.strip("()") not in ("", "...")]
 
 
+#: What the usage lines write for a value of the user's own: a number for each axis or level, a
+#: number, a label.
+PLACEHOLDERS = {
+    "PxQxR": r"\d+(x\d+)+",
+    "MxNxO": r"\d+(x\d+)*",
+    "seedValue": r"\d+",
+    "numberOfIterations": r"\d+",
+    "whichLabel": r"\d+",
+}
+
+
 def matches(item: str, value: str) -> bool:
     """Whether a case's value is the usage's form."""
     name = item.split("[")[0]
+    form = PLACEHOLDERS.get(name)
     if "[" in item:
-        return value.startswith(name + "[") if name else value.startswith("[")
+        # (A form without a name may be given one: ``1[...]`` for ``--icm``.)
+        return bool(re.match((form or re.escape(name) or r"\w*") + r"\[", value))
+    if form:
+        return bool(re.fullmatch(form, value))
     literal = re.fullmatch(
         r"[A-Z][A-Za-z]+|true|false|\d+|u?char|short|int|float|double|default", name
     )
@@ -307,11 +330,18 @@ def _case_row(program: str, item: str, where: str, n: int) -> Row:
 def name_rows(program: str, ants: Path, cases: list[list[str]]) -> list[Row]:
     files = [ants / "Examples" / f for f in PROGRAMS[program][1]]
     text = "\n".join(" ".join(w) for w in cases).lower()
+    refused = "\n".join(" ".join(w) for w in case_words(program, failing=True)).lower()
     rows = []
     for name, where in compared_names(files).items():
         # A file name's ending is met at the end of a name, any other word on its own.
         before = "" if name.startswith(".") else r"(?<![\w.])"
-        n = len(re.findall(rf"{before}{re.escape(name.lower())}(?![\w.])", text))
+        word = rf"{before}{re.escape(name.lower())}(?![\w.])"
+        n, k = len(re.findall(word, text)), len(re.findall(word, refused))
+        if not n and k:
+            detail = f"{k} uses, which both programs refuse"
+            section = "names the source compares"
+            rows.append(Row(program, section, f"`{name}`", where, "both fail", detail))
+            continue
         rows.append(
             Row(
                 program,
@@ -427,6 +457,11 @@ class Runner:
         env = {**THREADS, "LARMORX_UPSTREAM_DEFECTS": "reproduce"}
         b = run([str(self.larmorx), "ants", program, *args], out, env)
         s, detail = state(a, b)
+        if s == "differs" and a.wrote:
+            # Memory the original never wrote: its own result changes with what malloc leaves.
+            other = run(original, out, {**THREADS, "MALLOC_PERTURB_": "165"})
+            if other.files != a.files:
+                return a, "memory", "the file holds memory ANTs never wrote; larmorx writes zeros"
         if s == "differs" and a.wrote and self.crmath.is_file():
             rounded = run(original, out, {**THREADS, "LD_PRELOAD": str(self.crmath)})
             if rounded.files == b.files:
@@ -470,39 +505,49 @@ def _did(a: Run) -> str:
     return f"exit {a.code}" if a.code >= 0 else f"signal {-a.code}"
 
 
+#: Files of a format another program wrote (:mod:`larmorx_validation.parity.ants_format_files`),
+#: where ANTs cannot read back its own, writes them wrong (MGH's in 2D and 4D hold memory) or
+#: writes none: (format, ending, dimension) -> file.
+FOREIGN = {
+    ("JPEG2000", ".jp2", 2): "k_a.jp2",
+    ("JPEG2000", ".j2k", 2): "k_a.j2k",
+    ("GDCM", ".dcm", 2): "d_mr.dcm",
+    ("GDCM", ".dicom", 2): "d_mr.dicom",
+    ("MGH", ".mgh", 2): "g_flat.mgh",
+    ("MGH", ".mgz", 2): "g_flat.mgz",
+    ("MGH", ".mgz", 4): "g_series.mgz",
+}
+#: Formats ANTs reads and no probe has a file of.
+WITHOUT_FILE = {
+    "Bruker2dseq": "`2dseq` beside its `visu_pars`, by the folder",
+    "GE4": "GE Signa 4.x slices, by the plane named in the header",
+    "GE5": "GE Signa 5.x slices, by the `IMGF` signature or the header",
+}
+
+
 def format_rows(
     r: Runner,
     images: Path,
     formats: dict[str, tuple[list[str], list[str]]],
     pool: ThreadPoolExecutor,
 ) -> list[Row]:
-    """Every extension written (ImageMath in 2D, 3D and 4D, in float and in unsigned char; the
-    other programs once) and read back by every program."""
+    """Every extension written (ImageMath in 2D, 3D and 4D, in float and in unsigned char, and
+    ThresholdImage's own pixel type) and read back by every program."""
     rows: list[Row] = []
     jobs = []
     for io, (_, write) in formats.items():
         for ext in dict.fromkeys(e.lower() for e in write):
             for dim in (2, 3, 4):
                 a = str(images / f"scalar{dim}.nii.gz")
-                jobs.append(
-                    (
-                        "ImageMath",
-                        f"{io} `{ext}`, {dim}D float",
-                        ext,
-                        dim,
-                        [str(dim), "{out}/o" + ext, "m", a, "2"],
-                    )
-                )
                 u = str(images / f"uint8-{dim}.nii.gz")
-                jobs.append(
-                    (
-                        "ThresholdImage",
-                        f"{io} `{ext}`, {dim}D (its own pixel type)",
-                        ext,
-                        dim,
-                        [str(dim), u, "{out}/o" + ext, "20", "70"],
-                    )
-                )
+                name = "{out}/o" + ext
+                where = f"{io} `{ext}`, {dim}D"
+                for program, kind, args in (
+                    ("ImageMath", "float", [str(dim), name, "m", a, "2"]),
+                    ("ImageMath", "unsigned char", [str(dim), name, "Byte", a]),
+                    ("ThresholdImage", "(its own pixel type)", [str(dim), u, name, "20", "70"]),
+                ):
+                    jobs.append((program, f"{where} {kind}", ext, dim, args))
     results = list(pool.map(lambda j: r.pair(1000 + j[0], j[1][0], j[1][4]), enumerate(jobs)))
     for (program, item, _ext, _dim, _), (a, s, detail) in zip(jobs, results, strict=True):
         rows.append(Row(program, "formats written", item, _did(a), s, detail))
@@ -518,26 +563,253 @@ def format_rows(
         # A name of its own per file: headers with separate data files name them.
         d = folder / f"f{k}"
         again = run([str(r.oracle / program), *args], d, THREADS)
-        if again.wrote:
+        ours = {d for i, e, d in FOREIGN if (i, e) == (io, ext)}
+        if again.wrote and not (ours & {dim} or io in ("JPEG2000", "GDCM")):
             made.append((io, ext, dim, d / f"o{ext}"))
+    from larmorx_validation.parity import ants_format_files
+
+    for (io, ext, dim), name in FOREIGN.items():
+        made.append((io, ext, dim, ants_format_files.path(name)))
+    # Atropos asks for a mask on the image's own grid, as ANTs reads it from the format.
+    masks: dict[Path, str] = {}
+
+    def mask(k: int) -> None:
+        _, _, dim, path = made[k]
+        d = folder / f"mask{k}"
+        words = [str(dim), str(path), "{out}/m.nii.gz", "-1e9", "1e9", "1", "0"]
+        run([str(r.oracle / "ThresholdImage"), *words], d, THREADS)
+        masks[path] = str(d / "m.nii.gz")
+
+    list(pool.map(mask, range(len(made))))
     jobs2 = []
     done: set[tuple[str, str, int]] = set()
+    dims = {(io, ext): {d for i, e, d, _ in made if (i, e) == (io, ext)} for io, ext, *_ in made}
     for io, ext, dim, path in made:
         if (io, ext, dim) in done:
             continue
         done.add((io, ext, dim))
         for program in PROGRAMS:
-            if program not in ("ImageMath",) and dim != (
-                3 if (io, ext, 3) in {m[:3] for m in made} else 2
-            ):
+            # (A PNG file of a volume holds its first slice.)
+            volume = 3 in dims[io, ext] and io != "PNG"
+            if program != "ImageMath" and dim != (3 if volume else 2):
                 continue
-            mask = str(images / f"mask{dim}.nii.gz")
-            args = command(program, dim, str(path), str(path), mask, ".nii.gz")
+            args = command(program, dim, str(path), str(path), masks[path], ".nii.gz")
+            if program == "antsApplyTransforms" and io == "BMP":
+                args += ["-e", "4"]  # gray values too come as colours, through their palette
+            if program == "antsApplyTransforms" and io == "GDCM":
+                args[1] = "3"  # one slice, but ITK gives it three dimensions
             jobs2.append((program, f"{io} `{ext}`, {dim}D", args))
     results = list(pool.map(lambda j: r.pair(5000 + j[0], j[1][0], j[1][2]), enumerate(jobs2)))
     for (program, item, _), (a, s, detail) in zip(jobs2, results, strict=True):
         rows.append(Row(program, "formats read", item, _did(a), s, detail))
+    for program in PROGRAMS:
+        for io, what in WITHOUT_FILE.items():
+            detail = "larmorx has no reader of it, and no file of it is at hand"
+            rows.append(
+                Row(program, "formats read", f"{io}: {what}", "reads it", "missing", detail)
+            )
     return rows
+
+
+#: Why both programs fail on a probe, where the original's source says that nothing else can work:
+#: (programs, item, what the original said, source file, the line's text, the reason). ``{p}`` is
+#: the program; a source file starting ``ITK:`` is ITK's.
+DEAD: list[tuple[str, str, str, str, str, str]] = [
+    # Dimensions the programs' own switches do not have.
+    *(
+        (program, "^[1245]D .* image$", "", "Examples/{p}.cxx", line, "its switch has 2, 3 and 4")
+        for program, line in (
+            ("ImageMath", 'is not supported " << std::endl'),
+            ("MultiplyImages", '" not supported " << dim'),
+            ("ThresholdImage|SmoothImage|ResampleImage", 'cout << "Unsupported dimension"'),
+            ("N4BiasFieldCorrection|DenoiseImage", 'cout << "Unsupported dimension"'),
+            ("Atropos", 'cerr << "Unsupported dimension"'),
+            ("antsAI", 'cerr << "Unrecognized dimensionality'),
+            ("antsRegistration", 'cerr << "bad image dimension'),
+        )
+    ),
+    (
+        *(
+            "ResampleImageBySpacing",
+            "^[15]D",
+            "",
+            "Examples/{p}.cxx",
+            "if (Dimension == 4)",
+        ),
+        "it does 2, 3 and 4 and nothing for another, with exit 0",
+    ),
+    (
+        *(
+            "antsAffineInitializer",
+            "^1D",
+            "",
+            "Examples/{p}.cxx",
+            "return antsAffineInitializerImp<2>",
+        ),
+        "any other dimension is done as 2: a line of voxels is too thin for its filters",
+    ),
+    (
+        *(
+            "antsApplyTransforms",
+            "^[15]D",
+            "",
+            "Examples/{p}.cxx",
+            'cerr << "Unsupported dimension"',
+        ),
+        "its switch has 2, 3 and 4",
+    ),
+    (
+        *("antsApplyTransforms", "^[234]D (vector|tensor) image", "", "Examples/{p}.cxx"),
+        "Image pixel type is not scalar.",
+        "without -e an image must be scalar; with its own -e it has a row of its own",
+    ),
+    *(
+        ("antsApplyTransforms", item, "", "Examples/{p}.cxx", line, "said under -v 1 alone")
+        for item, line in (
+            (r"^-e 2 \(tensor\), -d 2", "not implemented for 2-D tensor images"),
+            (r"^-e 2 \(tensor\), -d 4", "not implemented for 4-D tensor images"),
+            (r"^-e 3 \(time series\), -d 4", "not implemented for 4-D + time images"),
+        )
+    ),
+    (
+        *("antsApplyTransforms", r"^`\.xfm`", "", "Examples/{p}.cxx", 'GetParameter(0)) == ".xfm"'),
+        "it goes to a transform writer, and ITK's build has none for MINC's files",
+    ),
+    # What ITK's writers refuse; what they take has rows of its own.
+    *(
+        (
+            *("ImageMath|ThresholdImage", item, re.escape(said), f"ITK:Modules/IO/{file}"),
+            *(said, why),
+        )
+        for item, file, said, why in (
+            (
+                "^BMP",
+                "BMP/src/itkBMPImageIO.cxx",
+                "cannot write images with a dimension",
+                "2D only",
+            ),
+            ("^BMP", "BMP/src/itkBMPImageIO.cxx", "supports unsigned char only", "8 bits only"),
+            ("^JPEG ", "JPEG/src/itkJPEGImageIO.cxx", "can only write 2-dimensional", "2D only"),
+            ("^JPEG ", "JPEG/src/itkJPEGImageIO.cxx", "supports unsigned char only", "8 bits only"),
+            ("^PNG", "PNG/src/itkPNGImageIO.cxx", "supports unsigned char and", "8 or 16 bits"),
+            ("^LSM", "LSM/src/itkLSMImageIO.cxx", "supports unsigned char and", "8 or 16 bits"),
+            ("^TIFF", "TIFF/src/itkTIFFImageIO.cxx", "can only write 2-d or 3-d", "2D or 3D"),
+            ("^MRC", "MRC/src/itkMRCImageIO.cxx", "can not write more than", "up to 3D"),
+            ("^VTK", "VTK/src/itkVTKImageIO.cxx", "can only write 1, 2 or 3", "up to 3D"),
+            ("^BioRad", "BioRad/src/itkBioRadImageIO.cxx", "can only write 2 or 3", "2D or 3D"),
+            ("^BioRad", "BioRad/src/itkBioRadImageIO.cxx", "type not supported", "8 or 16 bits"),
+            (
+                *("^GDCM", "GDCM/src/itkGDCMImageIO.cxx", "stored pixel type was not specified"),
+                "no floating point without a stored type, which no ANTs program names",
+            ),
+            (
+                *("^JPEG2000 `.jpt`", "JPEG2000/src/itkJPEG2000ImageIO.cxx"),
+                *("CODEC_JPT) returns", "no writer of JPIP streams"),
+            ),
+        )
+    ),
+    (
+        *("ImageMath|ThresholdImage", "^MINC .*4D", ""),
+        *("ITK:Modules/IO/MINC/src/itkMINCImageIO.cxx", "only up to 3D volume are supported"),
+        "a fourth dimension is written beyond its arrays before it is refused",
+    ),
+    (
+        *(".*", "^Nifti `.nia`", "", "ITK:Modules/ThirdParty/NIFTI/src/nifti/niftilib/nifti1_io.c"),
+        *(
+            "return -1 ;                          /* not good */",
+            "is_nifti_file knows no text header",
+        ),
+    ),
+    # Operations whose code cannot work.
+    *(
+        (
+            *(
+                "ImageMath",
+                f"^`{operation}`",
+                "",
+                "ITK:Modules/Core/Common/include/itkImageSource.hxx",
+            ),
+            "Subclass should override this method",
+            f"its filter has no method for ITK 5's threads ({defect}); larmorx's default does it",
+        )
+        for operation, defect in (
+            ("SliceTimingCorrection", "ANTS-199"),
+            ("PASLQuantifyCBF", "ANTS-203"),
+            ("SplitAlternatingTimeSeries", "ANTS-184"),
+        )
+    ),
+    (
+        *("ImageMath", "^`AverageLabels`", "", "Examples/ImageMath_Templates.hxx"),
+        "std::vector<typename OutputImageType::Pointer> outimages;",
+        "the images it averages into are never stored (ANTS-169); larmorx's default does it",
+    ),
+    (
+        *("ImageMath", "", "no dispatch table has it", "Examples/ImageMath.cxx"),
+        "not found or not supported for dimension",
+        "named by the help alone",
+    ),
+]
+
+
+def dead_rows(rows: list[Row], ants: Path, itk: Path) -> list[Row]:
+    """The rows where both fail, told apart: ``dead`` with the line that refuses them, or
+    ``unproved``."""
+    out = []
+    for x in rows:
+        if x.state != "both fail":
+            out.append(x)
+            continue
+        for programs, item, said, source, line, why in DEAD:
+            if not (
+                re.fullmatch(programs, x.program)
+                and re.search(item, x.item)
+                and re.search(said, x.detail)
+            ):
+                continue
+            name = source.format(p=x.program)
+            path = itk / name[4:] if name.startswith("ITK:") else ants / name
+            lines = path.read_text(encoding="utf-8").splitlines()
+            n = next((n for n, text in enumerate(lines, 1) if line in text), 0)
+            if not n:
+                raise ValueError(f"{path}: no line has {line!r}")
+            where = f"{path.name}:{n}"
+            out.append(Row(x.program, x.section, x.item, x.original, "dead", f"{where}: {why}"))
+            break
+        else:
+            out.append(Row(x.program, x.section, x.item, x.original, "unproved", x.detail))
+    return out
+
+
+def by_a_bare_name(r: Runner, rows: list[Row], folder: Path, pool: ThreadPoolExecutor) -> list[Row]:
+    """The operations without a case that ANTs passes, tried with an output in the current folder:
+    some build a second name before the whole path (ANTS-211)."""
+    from image_math_operands import OPERANDS
+
+    open_ = ("both fail", "no case")
+    rows_of = [(k, x) for k, x in enumerate(rows) if x.section == "operations"]
+    failing = [k for k, x in rows_of if x.state in open_]
+    images = operation_images(folder)
+
+    def one(k: int) -> Row:
+        x = rows[k]
+        op, dim = x.item.strip("`").split("`, ")[0], int(x.item[-2])
+        if op not in OPERANDS:
+            return x
+        name, operands = OPERANDS[op]
+        words = [
+            re.sub(r"\{(\w)\}", lambda m: images.get((m[1], dim), "none"), w)
+            for w in operands.split()
+        ]
+        _, s, detail = r.pair(9000 + k, "ImageMath", [str(dim), name, op, *words])
+        if s == "same":
+            detail = "with an output in the current folder; ANTs aborts for one in another"
+            return Row(x.program, x.section, x.item, x.original, s, detail)
+        return x
+
+    out = list(rows)
+    for k, row in zip(failing, pool.map(one, failing), strict=True):
+        out[k] = row
+    return out
 
 
 def _by_operation(cases: list[list[str]]) -> dict[tuple[str, int], int]:
@@ -773,8 +1045,10 @@ def main() -> None:
             r = Runner(oracle / "bin", a.larmorx.resolve(), Path(tmp))
             with ThreadPoolExecutor(a.jobs) as pool:
                 rows = original_operations(r, rows, Path(tmp) / "operands", pool)
+                rows = by_a_bare_name(r, rows, Path(tmp) / "operands2", pool)
                 rows += image_kind_rows(r, images, pool)
                 rows += format_rows(r, images, formats, pool)
+    rows = dead_rows(rows, ants, itk)
     rows = [x for p in PROGRAMS for x in rows if x.program == p and p in a.programs]
     sections = list(dict.fromkeys(x.section for x in rows))
     rows.sort(key=lambda x: (list(PROGRAMS).index(x.program), sections.index(x.section)))

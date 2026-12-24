@@ -221,10 +221,10 @@ def grid_ras_affine(grid: Grid) -> np.ndarray:
     """The RAS+ affine of an LPS grid."""
 
 def itk_read_image(path: str, n_threads: int = 1) -> tuple[np.ndarray, dict[str, Any]]:
-    """Read a NIfTI image as ITK 5.4.5 does: voxel values and geometry (incl. the 3D grid)."""
+    """Read an image as ITK 5.4.5 does, in any of its formats: voxel values and geometry (incl. the 3D grid)."""
 
 def itk_grid(path: str) -> Grid:
-    """The 3D grid ITK reads from a NIfTI header."""
+    """The 3D grid ITK reads from an image file."""
 
 def itk_transform_read(
     path: str, precision: str = "float64", upstream_defects: str = "fix"
@@ -837,6 +837,18 @@ def ants_otsu_threshold(
     upstream_defects: str = "fix",
 ) -> tuple[np.ndarray, np.ndarray, list[Notice]]:
     """``ThresholdImage ... Otsu n [mask]``: ``(labels, thresholds, notices)``."""
+
+# The Gaussian group: ``a`` is float32 in 2 to 4 dimensions, ``spacing`` ITK's spacing of every
+# axis (mm; seconds for a fourth axis).
+
+def ants_kmeans_threshold(
+    a: np.ndarray,
+    n_thresholds: int,
+    mask: np.ndarray | None = None,
+    n_threads: int = 1,
+    upstream_defects: str = "fix",
+) -> tuple[np.ndarray, np.ndarray, list[Notice]]:
+    """``ThresholdImage ... Kmeans n [mask]``: ``(labels, means, notices)``."""
 
 # The Gaussian group: ``a`` is float32 in 2 to 4 dimensions, ``spacing`` ITK's spacing of every
 # axis (mm; seconds for a fourth axis).

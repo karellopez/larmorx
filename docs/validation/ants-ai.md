@@ -1,16 +1,16 @@
 # Parity: antsAI
 
-**All cases agree.** 132 cases on the `standard` tier: 76 pass, 52 rejected by both, 4 expected divergences, 0 failures.
+**All cases agree.** 133 cases on the `standard` tier: 77 pass, 52 rejected by both, 4 expected divergences, 0 failures.
 
 - **Validated:** `larmorx ants antsAI` / `lx.ants.ai` (crates larmorx-ants, larmorx-registration)
 - **Reference:** antsAI from ANTs v2.6.5 (fdce4d2f84) on ITK v5.4.5 (f51594ad88), x86_64-conda-linux-gnu-g++ (conda-forge gcc 14.3.0-20) 14.3.0, the binary built by `scripts/build_ants_oracle.sh`, run with one thread
-- **Test data:** larmorx-testdata `52124bc98f9f`, tier `standard`
-- **Generated:** 2026-10-28 on Linux x86_64, with `python -m larmorx_validation parity ants-ai --tier standard`
-- **Original programs:** 159 runs: 95 from the oracle cache, 64 run (31 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
+- **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
+- **Generated:** 2026-12-24 on Linux x86_64, with `python -m larmorx_validation parity ants-ai --tier standard`
+- **Original programs:** 160 runs: 96 from the oracle cache, 64 run (31 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
-76 cases compared: 75 identical to the unmodified ANTs (exit status, standard output, standard error, every file), 1 identical once ANTs uses CORE-MATH's correctly rounded functions (glibc's are not always correctly rounded).
+77 cases compared: 76 identical to the unmodified ANTs (exit status, standard output, standard error, every file), 1 identical once ANTs uses CORE-MATH's correctly rounded functions (glibc's are not always correctly rounded).
 
-Thread band, 6 cases: ANTs at 2, 4, 8 threads differs from its own one-thread result by up to 0.137 in a transform parameter (`search/rigid-grid` 2.78e-16, `search/affine-mi` 4.07e-20, `search/rigid-gc` 1.7e-14, `search/2d-affine-grid` 4.44e-16, `real/ds000005-sub-01/brain-extraction` 1.99e-13, `real/ds000005-sub-01/bold-mixedgamblestask-run-01` 0.137); larmorx gives the one-thread result at any thread count, within 0 of ANTs at one thread.
+Thread band, 6 cases: ANTs at 2, 4, 8 threads differs from its own one-thread result by up to 1.14e-13 in a transform parameter (`search/rigid-grid` 4.44e-16, `search/affine-mi` 4.07e-20, `search/rigid-gc` 1.7e-14, `search/2d-affine-grid` 4.44e-16, `real/ds000005-sub-01/brain-extraction` 9.95e-14, `real/ds000005-sub-01/bold-mixedgamblestask-run-01` 1.14e-13); larmorx gives the one-thread result at any thread count, within 0 of ANTs at one thread.
 
 Thread band, blob alignment (2 cases: `blobs/shift-rigid`, `real/ds000005-sub-01/blobs-t1w-shift`): ANTs' `antsAI -b` crashes at 2, 4, 8 threads (ANTS-60: its blob detector indexes per-thread heaps past their end); larmorx gives ANTs' one-thread result at any thread count.
 
@@ -44,6 +44,7 @@ Thread band, blob alignment (2 cases: `blobs/shift-rigid`, `real/ds000005-sub-01
   - ANTS-116: 18 case(s) named it, 14 with changed values (largest difference inf): `blobs/shift-rigid`, `blobs/shift-affine`, `blobs/shift-similarity`, `blobs/rigid-rigid`, `blobs/rigid-affine`, `blobs/affine-rigid`, `blobs/2d-shift-rigid`, `blobs/2d-shift-affine` …
   - ANTS-53: 4 case(s) named it, 0 with changed values (largest difference 0), 4 with other changes (a transform written by one only): `search/align-with-iterations`, `search/align-with-iterations-quiet`, `search/align-with-iterations-2d-gc`, `search/align-with-iterations-no-start`
   - ANTS-55: 2 case(s) named it, 0 with changed values (largest difference 0), 2 with other changes (a transform written by one only; exit N -> N; files ['t.mat']): `search/grid-two-extents`, `search/grid-one-extent`
+  - ITK-124: 1 case(s) named it, 0 with changed values (largest difference 0), 1 with other changes (a transform written by one only; exit N -> N; files ['t.mat']): `initial/2d-pictures`
   - ITK-18: 3 case(s) named it, 2 with changed values (largest difference 0.0294): `search/affine-mi`, `search/2d-mi-dense`, `search/mi-empty-mask-dense`
 
 fMRIPrep's own transforms (ANTs 2.6.2, 8 threads, fMRIPrep's seed): larmorx is within 1.56e-13 (`real/ds000005-sub-01/brain-extraction`), 1.28e-13 (`real/ds000005-sub-01/bold-mixedgamblestask-run-01`) of them.
@@ -66,7 +67,7 @@ fMRIPrep's own transforms (ANTs 2.6.2, 8 threads, fMRIPrep's seed): larmorx is w
 |---|---|---|---|---|---|
 | blobs | 25 | 20 | 5 | 0 | 0 |
 | difftest | 1 | 1 | 0 | 0 | 0 |
-| initial | 9 | 9 | 0 | 0 | 0 |
+| initial | 10 | 10 | 0 | 0 | 0 |
 | messages | 51 | 3 | 46 | 2 | 0 |
 | random | 2 | 0 | 0 | 2 | 0 |
 | real | 6 | 5 | 1 | 0 | 0 |
@@ -142,10 +143,10 @@ fMRIPrep's own transforms (ANTs 2.6.2, 8 threads, fMRIPrep's seed): larmorx is w
 
 | Component | Version |
 |---|---|
-| larmorx | 0.0.1 (9b9fe9aa5232) |
-| larmorx-testdata | 52124bc98f9f |
+| larmorx | 0.1.0rc1 (293e76772508) |
+| larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
-| Platform | Linux x86_64 (Linux-6.8.0-124-generic-x86_64-with-glibc2.35) |
+| Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
 | CPU | AMD Ryzen 9 7945HX with Radeon Graphics, 32 logical CPUs |
 | numpy | 2.3.5 |
 | nibabel | 5.4.2 |
@@ -167,6 +168,7 @@ Inputs named `gen:<name>` are built by the suites (seeded phantoms); the real ca
 | `initial/centers-of-mass` | pass | 6/6 | AlignCentersOfMass |
 | `initial/2d-rigid-principal-axes` | pass | 6/6 | 2D Rigid from the principal axes |
 | `initial/2d-centers-of-mass-txt` | pass | 6/6 | 2D AlignCentersOfMass, a text file |
+| `initial/2d-pictures` | pass | 6/6 | a PNG and a BMP picture, two of ITK's other image formats |
 | `initial/h5` | pass | 6/6 | Affine from the principal axes into an HDF5 file |
 | `search/rigid-grid` | pass | 7/7 | Rigid search with a translation grid |
 | `search/similarity` | pass | 6/6 | Similarity search |

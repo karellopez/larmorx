@@ -292,6 +292,27 @@ to add (since 2026-10-25: "Random testing's gaps", below); – = nothing to do. 
 | ITK-123 | ITK `TransformFactoryBase` | a `Rigid3DTransform` file, which ITK writes, cannot be read: the class is not in its list | a | none | read as the affine it is (2026-12-24) | – |
 | ITK-124 | ITK `ImageFileReader` (a vector or tensor image read as a scalar one) | one gray value of the first three or four components, without a word | c (rule B) | none | an error in every ANTs program (2026-12-24) | – |
 | ITK-125 | ITK `AzimuthElevationToCartesianTransform` | read from a file it maps through a default spherical grid: its geometry is not among its parameters | c (rule B) | none | refused in both modes (2026-12-24) | `reproduce` refuses too |
+| ITK-126 | ITK `MetaImageIO` (MetaIO) | a MetaImage whose voxels are text with several channels gets one value per voxel, the rest of its memory unwritten; with `BinaryDataByteOrderMSB = True` the bytes of the values read from the text are swapped; read in another dimension than the file's it crashes | a, c | none | every value as it stands (2026-12-24) | `reproduce`: zeros for the memory; the crash not reproduced |
+| ITK-127 | ITK `VTKImageIO` | a VTK file whose `SCALARS` line stands without a `LOOKUP_TABLE` line, which the format allows, is refused when its binary data hold no end of a line | e | none | read (2026-12-24) | – |
+| ITK-128 | ITK `StimulateImageIO` | the 32-bit integers (`LWORD`) of a Stimulate file are read as 16-bit ones: other values | c | none | 32 bits (2026-12-24) | – |
+| ITK-129 | ITK `StimulateImageIO` | an image of an unsigned type is written with an empty `dataType`: nothing can read it back | e | none | an error (2026-12-24) | – |
+| ITK-130 | ITK `StimulateImageIO` | a header named without a folder looks for its voxels in the root folder, so a file written in the current folder cannot be read there | e | none | beside the header (2026-12-24) | – |
+| ITK-131 | ITK `MGHImageIO` | a 4D image is written with a header of one frame, its first volume and then the computer's memory; a 2D one with a depth of 0 and memory instead of its voxels | a, c | none | every frame; the slice (2026-12-24) | `reproduce`: zeros for the memory |
+| ITK-132 | ITK `MGHImageIO` | the frames of an MGH file are read as channels of one 3D image: a scalar program gets one gray value of the first three or four volumes of a series | c | none | the volumes of a series (2026-12-24) | – |
+| ITK-133 | ITK `MGHImageIO` | a file name with another dot before `.mgh` (`sub-01.mean.mgh`) is not written: the program aborts | e | none | written (2026-12-24) | – |
+| ITK-134 | ITK `GiplImageIO` | images of 32-bit integers can be neither written nor read, though the format has the types: the program aborts after the header | e | none | written and read (2026-12-24) | – |
+| ITK-135 | ITK's writers of VTK, GIPL, MRC, Stimulate, TIFF, PNG, JPEG, BMP and BioRad files | the direction is lost without a word: read back, the image lies elsewhere | c? | none | kept (rule C, the formats' nature), with a notice (2026-12-24) | – |
+| ITK-136 | ITK's readers of VTK, GIPL, MRC and MGH files | a file that ends before its last voxel is read without a word: the missing voxels are what the memory holds | a | none | an error (2026-12-24) | `reproduce`: zeros for the memory |
+| ITK-137 | ITK `MRCImageIO` | a big-endian file read into an image of fewer dimensions swaps bytes beyond the image: the program crashes | a | none | read (2026-12-24) | the crash is not reproduced |
+| ITK-138 | ITK `JPEGImageIO` | the spacing written as dots per centimetre is marked as without a unit: read back, it is 1 | c | none | its unit (2026-12-24) | – |
+| ITK-139 | ITK `BMPImageIO` | the palette of a file with the old header of 12 bytes is read with four bytes an entry instead of three: other colours | c | none | three bytes (2026-12-24) | – |
+| ITK-140 | ITK `TIFFImageIO` | pages of 32-bit integers are never read: the image holds what was in the memory | a | none | read (2026-12-24) | `reproduce`: zeros |
+| ITK-141 | ITK `TIFFImageIO` | in a file with thumbnails or masks among its pages, each page after one is placed a page too far, the last ones outside the image: memory is overwritten | a | none | the pages one after the other (2026-12-24) | `reproduce` refuses the file |
+| ITK-142 | ITK `TIFFImageIO` | a gray image with an alpha channel gives the first half of each row, gray and alpha values in turn | c | none | the gray values (2026-12-24) | – |
+| ITK-143 | ITK `LSMImageIO` | a 2D image lacks the block of its format, and with it the spacing: read back, it is 1 | c | none | written (2026-12-24) | – |
+| ITK-144 | ITK `BioRadImageIO` | 16-bit voxels are written with their bytes swapped: read back, by ITK too, they are other numbers | c | none | in the format's order (2026-12-24) | – |
+| ITK-145 | ITK `BioRadImageIO` | the voxel sizes in the notes of a stack are looked for after its first slice, inside the voxels, and dropped when the note of another variable follows them | c | none | read (2026-12-24) | – |
+| ITK-146 | ITK `PNGImageIO`, `LSMImageIO` | a volume written as PNG keeps its first slice, a series written as LSM its first volume, and nothing says so | c | none | an error (rule B) (2026-12-24) | – |
 | FS-01 | FreeSurfer 8.2.0, the library's error messages (most programs) | the error messages most of FreeSurfer's library prints end with a NUL byte before their newline, on standard error and in the error log, so recon-all.log and other logs that capture them read as binary files to grep and text tools | f (message) | a log that captures them (`recon-all.log`) reads as a binary file to text tools | no such byte (rule A), noted; `reproduce` the byte | – |
 | FS-02 | FreeSurfer 8.2.0, the `PROFILE` environment variable | a PROFILE environment variable beyond the 32-bit integer range, or NaN, sets the profiling level -2147483648 | a (an undefined conversion) | none (neither recon-all nor fMRIPrep sets it) | kept within the range, NaN 0 (rule A), noted; `reproduce` -2147483648 | – |
 | FS-03 | FreeSurfer 8.2.0 internal assertions | a failed internal assertion ends the program with a segmentation fault (exit status 139) after its message; with FREESURFER_HANG_ON_ASSERT set it first waits for ever | a (crash) | none known | exit status 1 after the message (rule A), noted; `reproduce` status 139 | the endless wait not reproduced |
@@ -5290,6 +5311,153 @@ ANTs v2.6.5 and ITK v5.4.5 unless stated. Details in [ants-cli.md](ants-cli.md),
 - **fMRIPrep:** none.
 - **larmorx:** refused in both modes (2026-12-24).
 - **D13 / gap:** `reproduce` refuses too.
+
+### ITK-126 ITK `MetaImageIO` (MetaIO): a MetaImage whose voxels are text with several channels gets one value per voxel, the rest — (a, c)
+- **What:** a MetaImage whose voxels are text with several channels gets one value per voxel, the rest of its memory unwritten; with `BinaryDataByteOrderMSB = True` the bytes of the values read from the text are swapped; read in another dimension than the file's it crashes.
+- **Evidence:** verified (runs of ANTs on made files). [itk-image-formats.md](itk-image-formats.md).
+- **fMRIPrep:** none (it reads and writes NIfTI).
+- **larmorx:** every value as it stands (2026-12-24).
+- **D13 / gap:** `reproduce`: zeros for the memory; the crash not reproduced.
+
+### ITK-127 ITK `VTKImageIO`: a VTK file whose `SCALARS` line stands without a `LOOKUP_TABLE` line, which the format all — (e)
+- **What:** a VTK file whose `SCALARS` line stands without a `LOOKUP_TABLE` line, which the format allows, is refused when its binary data hold no end of a line.
+- **Evidence:** validated (`ants-image-formats`: `read/v_nolut-vtk`). [itk-image-formats.md](itk-image-formats.md).
+- **fMRIPrep:** none (it reads and writes NIfTI).
+- **larmorx:** read (2026-12-24).
+- **D13 / gap:** none.
+
+### ITK-128 ITK `StimulateImageIO`: the 32-bit integers (`LWORD`) of a Stimulate file are read as 16-bit ones — (c)
+- **What:** the 32-bit integers (`LWORD`) of a Stimulate file are read as 16-bit ones: other values.
+- **Evidence:** verified (ANTs reads its own file back as other numbers). [itk-image-formats.md](itk-image-formats.md).
+- **fMRIPrep:** none (it reads and writes NIfTI).
+- **larmorx:** 32 bits (2026-12-24).
+- **D13 / gap:** none.
+
+### ITK-129 ITK `StimulateImageIO`: an image of an unsigned type is written with an empty `dataType` — (e)
+- **What:** an image of an unsigned type is written with an empty `dataType`: nothing can read it back.
+- **Evidence:** validated (`ants-image-formats`: `write/spr-uchar-3d`). [itk-image-formats.md](itk-image-formats.md).
+- **fMRIPrep:** none (it reads and writes NIfTI).
+- **larmorx:** an error (2026-12-24).
+- **D13 / gap:** none.
+
+### ITK-130 ITK `StimulateImageIO`: a header named without a folder looks for its voxels in the root folder, so a file written — (e)
+- **What:** a header named without a folder looks for its voxels in the root folder, so a file written in the current folder cannot be read there.
+- **Evidence:** verified (runs of ANTs). [itk-image-formats.md](itk-image-formats.md).
+- **fMRIPrep:** none (it reads and writes NIfTI).
+- **larmorx:** beside the header (2026-12-24).
+- **D13 / gap:** none.
+
+### ITK-131 ITK `MGHImageIO`: a 4D image is written with a header of one frame, its first volume and then the computer's — (a, c)
+- **What:** a 4D image is written with a header of one frame, its first volume and then the computer's memory; a 2D one with a depth of 0 and memory instead of its voxels.
+- **Evidence:** verified (two runs of ANTs with `MALLOC_PERTURB_` differ; `docs/completeness/ants.md`, `memory`). [itk-image-formats.md](itk-image-formats.md).
+- **fMRIPrep:** none (its ANTs calls get NIfTI files; FreeSurfer's MGH volumes are converted first).
+- **larmorx:** every frame; the slice (2026-12-24).
+- **D13 / gap:** `reproduce`: zeros for the memory.
+
+### ITK-132 ITK `MGHImageIO`: the frames of an MGH file are read as channels of one 3D image — (c)
+- **What:** the frames of an MGH file are read as channels of one 3D image: a scalar program gets one gray value of the first three or four volumes of a series.
+- **Evidence:** validated (`ants-image-formats`: `read/g_frames-mgz-3d`). [itk-image-formats.md](itk-image-formats.md).
+- **fMRIPrep:** none (its ANTs calls get NIfTI files; FreeSurfer's MGH volumes are converted first).
+- **larmorx:** the volumes of a series (2026-12-24).
+- **D13 / gap:** none.
+
+### ITK-133 ITK `MGHImageIO`: a file name with another dot before `.mgh` (`sub-01.mean.mgh`) is not written — (e)
+- **What:** a file name with another dot before `.mgh` (`sub-01.mean.mgh`) is not written: the program aborts.
+- **Evidence:** verified (runs of ANTs). [itk-image-formats.md](itk-image-formats.md).
+- **fMRIPrep:** none (its ANTs calls get NIfTI files; FreeSurfer's MGH volumes are converted first).
+- **larmorx:** written (2026-12-24).
+- **D13 / gap:** none.
+
+### ITK-134 ITK `GiplImageIO`: images of 32-bit integers can be neither written nor read, though the format has the types — (e)
+- **What:** images of 32-bit integers can be neither written nor read, though the format has the types: the program aborts after the header.
+- **Evidence:** validated (`ants-image-formats`: `types/gipl-int`). [itk-image-formats.md](itk-image-formats.md).
+- **fMRIPrep:** none (it reads and writes NIfTI).
+- **larmorx:** written and read (2026-12-24).
+- **D13 / gap:** none.
+
+### ITK-135 ITK's writers of VTK, GIPL, MRC, Stimulate, TIFF, PNG, JPEG, BMP and BioRad files: the direction is lost without a word — (c?)
+- **What:** the direction is lost without a word: read back, the image lies elsewhere.
+- **Evidence:** validated (`ants-image-formats`: `write/`). [itk-image-formats.md](itk-image-formats.md).
+- **fMRIPrep:** none (it reads and writes NIfTI).
+- **larmorx:** kept (rule C, the formats' nature), with a notice (2026-12-24).
+- **D13 / gap:** none.
+
+### ITK-136 ITK's readers of VTK, GIPL, MRC and MGH files: a file that ends before its last voxel is read without a word — (a)
+- **What:** a file that ends before its last voxel is read without a word: the missing voxels are what the memory holds.
+- **Evidence:** validated (`ants-image-formats`: `read/w_cut-gipl`, `read/v_short-vtk`). [itk-image-formats.md](itk-image-formats.md).
+- **fMRIPrep:** none (it reads and writes NIfTI).
+- **larmorx:** an error (2026-12-24).
+- **D13 / gap:** `reproduce`: zeros for the memory.
+
+### ITK-137 ITK `MRCImageIO`: a big-endian file read into an image of fewer dimensions swaps bytes beyond the image — (a)
+- **What:** a big-endian file read into an image of fewer dimensions swaps bytes beyond the image: the program crashes.
+- **Evidence:** verified (runs of ANTs: `double free or corruption`). [itk-image-formats.md](itk-image-formats.md).
+- **fMRIPrep:** none (it reads and writes NIfTI).
+- **larmorx:** read (2026-12-24).
+- **D13 / gap:** the crash is not reproduced.
+
+### ITK-138 ITK `JPEGImageIO`: the spacing written as dots per centimetre is marked as without a unit — (c)
+- **What:** the spacing written as dots per centimetre is marked as without a unit: read back, it is 1.
+- **Evidence:** validated (`ants-image-formats`: `write/jpg-uchar-2d`). [itk-image-formats.md](itk-image-formats.md).
+- **fMRIPrep:** none (it reads and writes NIfTI).
+- **larmorx:** its unit (2026-12-24).
+- **D13 / gap:** none.
+
+### ITK-139 ITK `BMPImageIO`: the palette of a file with the old header of 12 bytes is read with four bytes an entry ins — (c)
+- **What:** the palette of a file with the old header of 12 bytes is read with four bytes an entry instead of three: other colours.
+- **Evidence:** read; not reproduced against ANTs in the record. [itk-image-formats.md](itk-image-formats.md).
+- **fMRIPrep:** none (it reads and writes NIfTI).
+- **larmorx:** three bytes (2026-12-24).
+- **D13 / gap:** none.
+
+### ITK-140 ITK `TIFFImageIO`: pages of 32-bit integers are never read — (a)
+- **What:** pages of 32-bit integers are never read: the image holds what was in the memory.
+- **Evidence:** verified (runs of ANTs). [itk-image-formats.md](itk-image-formats.md).
+- **fMRIPrep:** none (it reads and writes NIfTI).
+- **larmorx:** read (2026-12-24).
+- **D13 / gap:** `reproduce`: zeros.
+
+### ITK-141 ITK `TIFFImageIO`: in a file with thumbnails or masks among its pages, each page after one is placed a page t — (a)
+- **What:** in a file with thumbnails or masks among its pages, each page after one is placed a page too far, the last ones outside the image: memory is overwritten.
+- **Evidence:** read; not run against ANTs. [itk-image-formats.md](itk-image-formats.md).
+- **fMRIPrep:** none (it reads and writes NIfTI).
+- **larmorx:** the pages one after the other (2026-12-24).
+- **D13 / gap:** `reproduce` refuses the file.
+
+### ITK-142 ITK `TIFFImageIO`: a gray image with an alpha channel gives the first half of each row, gray and alpha values — (c)
+- **What:** a gray image with an alpha channel gives the first half of each row, gray and alpha values in turn.
+- **Evidence:** validated (`ants-image-formats`: `read/t_la-tif-2d`). [itk-image-formats.md](itk-image-formats.md).
+- **fMRIPrep:** none (it reads and writes NIfTI).
+- **larmorx:** the gray values (2026-12-24).
+- **D13 / gap:** none.
+
+### ITK-143 ITK `LSMImageIO`: a 2D image lacks the block of its format, and with it the spacing — (c)
+- **What:** a 2D image lacks the block of its format, and with it the spacing: read back, it is 1.
+- **Evidence:** validated (`ants-image-formats`: `write/lsm-uchar-2d`). [itk-image-formats.md](itk-image-formats.md).
+- **fMRIPrep:** none (it reads and writes NIfTI).
+- **larmorx:** written (2026-12-24).
+- **D13 / gap:** none.
+
+### ITK-144 ITK `BioRadImageIO`: 16-bit voxels are written with their bytes swapped — (c)
+- **What:** 16-bit voxels are written with their bytes swapped: read back, by ITK too, they are other numbers.
+- **Evidence:** read; no ANTs program writes 16-bit unsigned voxels of its own. [itk-image-formats.md](itk-image-formats.md).
+- **fMRIPrep:** none (it reads and writes NIfTI).
+- **larmorx:** in the format's order (2026-12-24).
+- **D13 / gap:** none.
+
+### ITK-145 ITK `BioRadImageIO`: the voxel sizes in the notes of a stack are looked for after its first slice, inside the v — (c)
+- **What:** the voxel sizes in the notes of a stack are looked for after its first slice, inside the voxels, and dropped when the note of another variable follows them.
+- **Evidence:** validated (`ants-image-formats`: `read/p_deep-pic-3d`, `read/p_after-pic-3d`). [itk-image-formats.md](itk-image-formats.md).
+- **fMRIPrep:** none (it reads and writes NIfTI).
+- **larmorx:** read (2026-12-24).
+- **D13 / gap:** none.
+
+### ITK-146 ITK `PNGImageIO`, `LSMImageIO`: a volume written as PNG keeps its first slice, a series written as LSM its first volume, a — (c)
+- **What:** a volume written as PNG keeps its first slice, a series written as LSM its first volume, and nothing says so.
+- **Evidence:** validated (`ants-image-formats`: `write/png-uchar-3d`, `write/lsm-uchar-4d`). [itk-image-formats.md](itk-image-formats.md).
+- **fMRIPrep:** none (it reads and writes NIfTI).
+- **larmorx:** an error (rule B) (2026-12-24).
+- **D13 / gap:** none.
 
 ### ITK-18 The joint-histogram MI swaps its marginals — (c)
 - **What:** `JointHistogramMutualInformationImageToImageMetricv4::InitializeForIteration` sums

@@ -10,8 +10,8 @@
 //! - **Outputs** (`-o`): the resampled image, `Linear[file,<invert>]` (the chain collapsed to
 //!   one affine transform), `CompositeTransform[file]` (the chain as ANTs holds it) and
 //!   `DisplacementField[file]` (or `[file,1]`: the chain as a displacement field on the
-//!   reference grid), in ITK's text, MATLAB and HDF5 transform formats and as NIfTI vector
-//!   images. Not supported (an error says so): MINC transform files (`.xfm`).
+//!   reference grid), in ITK's text, MATLAB and HDF5 transform formats and as vector
+//!   images. ANTs' build has no reader or writer of MINC transform files (`.xfm`): both fail.
 //!
 //! The options are read, checked and converted in ANTs' order, with its messages on its streams
 //! under `--verbose 1`; larmorx explains an error on standard error without it too, where ANTs
@@ -61,7 +61,7 @@ use larmorx_registration::transform::{Kind as LinearKind, LinearXfm, Xfm};
 use larmorx_registration::{ItkException, Space};
 use larmorx_transform::{Transform, TransformChain};
 
-use super::menu::{MenuOption, print_menu};
+use super::menu::{self, MenuOption, print_menu};
 use super::parser::{self, OptionValue, ParseFailure, Parsed};
 use super::transforms::{
     Context, Conv, Exit, derived_transform, explain_err, explain_out, initial_composite, param,
@@ -71,8 +71,8 @@ use super::{TransformLoader, itk_threads};
 use crate::apply_transforms_nd::{NdProblem, apply_transforms_nd};
 use crate::image::{
     AntsImage, FileStore, INTENT_DISPVECT, INTENT_SYMMATRIX, INTENT_VECTOR, ImageStore,
-    OutputImage, ReadError, component_order, components, converted, default_alpha, geometry_in,
-    gray, gray_notice, load_with, planes, write_with,
+    OutputImage, ReadError, Writing, component_order, components, converted, default_alpha,
+    geometry_in, gray, gray_notice, load_with, planes, series_of_frames, write_with,
 };
 use crate::registration::helper::{Compute, Log};
 use crate::reorient;
@@ -216,20 +216,7 @@ const OPTIONS: &[MenuOption] = &[
     },
 ];
 
-const SPECS: &[parser::OptionSpec] = &specs();
-
-const fn specs() -> [parser::OptionSpec; OPTIONS.len()] {
-    let mut out = [parser::OptionSpec {
-        long: "",
-        short: None,
-    }; OPTIONS.len()];
-    let mut i = 0;
-    while i < OPTIONS.len() {
-        out[i] = OPTIONS[i].spec();
-        i += 1;
-    }
-    out
-}
+const SPECS: &[parser::OptionSpec] = &menu::specs::<{ OPTIONS.len() }>(OPTIONS);
 
 /// Runs `antsApplyTransforms` with `args`, in the D13 mode of `LARMORX_UPSTREAM_DEFECTS`;
 /// returns the exit code.
@@ -697,6 +684,12 @@ fn read_input<R: Compute, const D: usize>(
             }
             _ => unread(log, &name, &e),
         })?;
+    let image = match kind {
+        Kind::Scalar | Kind::TimeSeries | Kind::FiveDimensional => {
+            series_of_frames(image, &name, ctx.notices)
+        }
+        _ => image,
+    };
     let n: usize = image.geometry.size.iter().product();
     let per_voxel = components(&image);
     let failed = |log: &mut Log<'_>, e: ReadError| unread(log, &name, &e);
@@ -1808,8 +1801,9 @@ fn images<R: Compute, const D: usize>(
                 path,
                 &image,
                 input.volumes,
-                ItkComponents::Vector,
-                n_threads,
+                ItkComponents::Channels,
+                Writing::compressed(n_threads),
+                job.ctx.notices,
             )
         }
         Kind::TimeSeries if time_index.is_none() => {
@@ -2042,9 +2036,19 @@ fn oriented<R: Compute, const D: usize>(
     } else {
         (D, ItkComponents::Vector)
     };
-    job.ctx
-        .store
-        .save_components(path, &image, count, pixel, n_threads)
+    job.ctx.store.save_components(
+        path,
+        &image,
+        count,
+        pixel,
+        // The vectors go through a writer with its defaults, the tensors through
+        // `WriteTensorImage`.
+        Writing {
+            n_threads,
+            compress: tensor,
+        },
+        job.ctx.notices,
+    )
 }
 
 /// The transform outputs (`-o Linear[...]`, `-o CompositeTransform[...]`,
@@ -2084,7 +2088,7 @@ fn write_transform_output<R: Compute, const D: usize>(
     if field && extension == ".xfm" {
         return Err(refuse(
             log,
-            &format!("{path}: MINC transform files (.xfm) are not supported"),
+            &format!("{path}: ANTs has no writer for MINC transform files (.xfm) and aborts"),
         ));
     }
     let mode = job.ctx.notices.mode();
@@ -2138,7 +2142,14 @@ fn write_transform_output<R: Compute, const D: usize>(
         return job
             .ctx
             .store
-            .save_components(&path, &image, D, ItkComponents::Vector, n_threads)
+            .save_components(
+                &path,
+                &image,
+                D,
+                ItkComponents::Vector,
+                Writing::plain(n_threads),
+                job.ctx.notices,
+            )
             .map(|()| 0)
             .map_err(|e| refuse(log, &e));
     }

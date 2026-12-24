@@ -1247,6 +1247,48 @@ defects! {
         "an image of several values per voxel (vectors, tensors) read where a scalar image is expected gives, without a word, one gray value of the first three or four of them";
     ITK_125 = "ITK-125", "ITK", true,
         "an AzimuthElevationToCartesianTransform read from a file maps through a default spherical grid: its geometry is not among the parameters a file holds";
+    ITK_126 = "ITK-126", "ITK", true,
+        "a MetaImage whose voxels are stored as text with several channels gets one value per voxel only, the rest of its memory unwritten; with BinaryDataByteOrderMSB = True the bytes of the values read from the text are swapped; and a program of another dimension than the file's crashes on such a file";
+    ITK_127 = "ITK-127", "ITK", true,
+        "a VTK file whose SCALARS line stands without a LOOKUP_TABLE line, which the format allows, is refused when its binary data hold no end of a line";
+    ITK_128 = "ITK-128", "ITK", true,
+        "the 32-bit integers (LWORD) of a Stimulate file are read as 16-bit ones: other values";
+    ITK_129 = "ITK-129", "ITK", true,
+        "an image of an unsigned type is written to a Stimulate file, which has none, with an empty dataType: nothing can read it back";
+    ITK_130 = "ITK-130", "ITK", true,
+        "a Stimulate file named without a folder looks for its voxels in the root folder, so a file written in the current folder cannot be read there";
+    ITK_131 = "ITK-131", "ITK", true,
+        "a 4D image written as MGH or MGZ holds its first volume and then the computer's memory, under a header of one frame; a 2D one has a depth of 0 and memory instead of its voxels";
+    ITK_132 = "ITK-132", "ITK", true,
+        "the frames of an MGH or MGZ file (the volumes of a series) are read as channels of one 3D image: a scalar program gets one gray value of the first three or four volumes";
+    ITK_133 = "ITK-133", "ITK", true,
+        "a file name with another dot before .mgh (sub-01.mean.mgh) is not written: ITK finds no writer for it and the program aborts";
+    ITK_134 = "ITK-134", "ITK", true,
+        "images of 32-bit integers can be neither written to nor read from GIPL files, which have the types: the program aborts after the header";
+    ITK_135 = "ITK-135", "ITK", true,
+        "an image written to a format without a place for the direction (VTK, GIPL, MRC, Stimulate, TIFF, PNG, JPEG, BMP) loses it without a word: read back, it lies elsewhere";
+    ITK_136 = "ITK-136", "ITK", true,
+        "a VTK, GIPL, MRC or MGH file that ends before its last voxel is read without a word: the missing voxels are whatever the memory holds";
+    ITK_137 = "ITK-137", "ITK", true,
+        "a big-endian MRC file read into an image of fewer dimensions swaps bytes beyond the image: the program crashes";
+    ITK_138 = "ITK-138", "ITK", true,
+        "the spacing written to a JPEG file as dots per centimetre has no unit: read back, the spacing is 1";
+    ITK_139 = "ITK-139", "ITK", true,
+        "the palette of a BMP file with the old header of 12 bytes is read with four bytes an entry instead of three: other colours";
+    ITK_140 = "ITK-140", "ITK", true,
+        "a TIFF file of 32-bit integers is never read: the image holds what was in the memory";
+    ITK_141 = "ITK-141", "ITK", true,
+        "in a TIFF file with thumbnails or masks among its pages, each page after one is placed a page too far, the last ones outside the image: memory is overwritten";
+    ITK_142 = "ITK-142", "ITK", true,
+        "a gray TIFF image with an alpha channel gives the first half of each row, gray and alpha values in turn";
+    ITK_143 = "ITK-143", "ITK", true,
+        "a 2D image written as LSM lacks the block of its format, and with it the spacing: it is read back as a TIFF file with spacing 1";
+    ITK_144 = "ITK-144", "ITK", true,
+        "16-bit voxels are written to a BioRad file with their bytes swapped: read back, by ITK too, they are other numbers";
+    ITK_145 = "ITK-145", "ITK", true,
+        "the voxel sizes in the notes of a BioRad stack are looked for inside the voxels, and dropped when the note of another variable follows them";
+    ITK_146 = "ITK-146", "ITK", true,
+        "a volume written as a PNG file, or a series as an LSM file, keeps its first slice only, and nothing says so";
     FS_01 = "FS-01", "FreeSurfer", true,
         "the error messages most of FreeSurfer's library prints (its C-style errors: ErrorPrintf, ErrorExit, ErrorReturn) end with a NUL byte before their newline, on standard error and in the error log, so recon-all.log and other logs that capture them read as binary files to grep and text tools";
     FS_02 = "FS-02", "FreeSurfer", true,

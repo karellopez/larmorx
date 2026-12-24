@@ -30,6 +30,20 @@ impl MenuOption {
     }
 }
 
+/// The parser's view of a program's options.
+pub const fn specs<const N: usize>(options: &[MenuOption]) -> [OptionSpec; N] {
+    let mut out = [OptionSpec {
+        long: "",
+        short: None,
+    }; N];
+    let mut i = 0;
+    while i < N {
+        out[i] = options[i].spec();
+        i += 1;
+    }
+    out
+}
+
 /// `TokenizeString(str, tokens, " ")`: the words between blanks.
 fn tokens(s: &str) -> Vec<&str> {
     s.split(' ').filter(|t| !t.is_empty()).collect()

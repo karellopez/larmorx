@@ -775,6 +775,27 @@ Rows naming `larmorx fsl mcflirt` are the replica's (`larmorx-nc`, `lx.mri.hmc(i
 | ITK-123 | ITK `TransformFactoryBase` | a `Rigid3DTransform` file, which ITK writes, cannot be read: the class is not in its list | read as the affine it is |
 | ITK-124 | ITK `ImageFileReader` (a vector or tensor image read as a scalar one) | one gray value of the first three or four components, without a word | an error in every ANTs program |
 | ITK-125 | ITK `AzimuthElevationToCartesianTransform` | read from a file it maps through a default spherical grid: its geometry is not among its parameters | refused in both modes |
+| ITK-126 | ITK `MetaImageIO` (MetaIO) | a MetaImage whose voxels are text with several channels gets one value per voxel, the rest of its memory unwritten; with `BinaryDataByteOrderMSB = True` the bytes of the values read from the text are swapped; read in another dimension than the file's it crashes | every value as it stands |
+| ITK-127 | ITK `VTKImageIO` | a VTK file whose `SCALARS` line stands without a `LOOKUP_TABLE` line, which the format allows, is refused when its binary data hold no end of a line | read |
+| ITK-128 | ITK `StimulateImageIO` | the 32-bit integers (`LWORD`) of a Stimulate file are read as 16-bit ones: other values | 32 bits |
+| ITK-129 | ITK `StimulateImageIO` | an image of an unsigned type is written with an empty `dataType`: nothing can read it back | an error |
+| ITK-130 | ITK `StimulateImageIO` | a header named without a folder looks for its voxels in the root folder, so a file written in the current folder cannot be read there | beside the header |
+| ITK-131 | ITK `MGHImageIO` | a 4D image is written with a header of one frame, its first volume and then the computer's memory; a 2D one with a depth of 0 and memory instead of its voxels | every frame; the slice |
+| ITK-132 | ITK `MGHImageIO` | the frames of an MGH file are read as channels of one 3D image: a scalar program gets one gray value of the first three or four volumes of a series | the volumes of a series |
+| ITK-133 | ITK `MGHImageIO` | a file name with another dot before `.mgh` (`sub-01.mean.mgh`) is not written: the program aborts | written |
+| ITK-134 | ITK `GiplImageIO` | images of 32-bit integers can be neither written nor read, though the format has the types: the program aborts after the header | written and read |
+| ITK-135 | ITK's writers of VTK, GIPL, MRC, Stimulate, TIFF, PNG, JPEG, BMP and BioRad files | the direction is lost without a word: read back, the image lies elsewhere | kept (rule C, the formats' nature), with a notice |
+| ITK-136 | ITK's readers of VTK, GIPL, MRC and MGH files | a file that ends before its last voxel is read without a word: the missing voxels are what the memory holds | an error |
+| ITK-137 | ITK `MRCImageIO` | a big-endian file read into an image of fewer dimensions swaps bytes beyond the image: the program crashes | read |
+| ITK-138 | ITK `JPEGImageIO` | the spacing written as dots per centimetre is marked as without a unit: read back, it is 1 | its unit |
+| ITK-139 | ITK `BMPImageIO` | the palette of a file with the old header of 12 bytes is read with four bytes an entry instead of three: other colours | three bytes |
+| ITK-140 | ITK `TIFFImageIO` | pages of 32-bit integers are never read: the image holds what was in the memory | read |
+| ITK-141 | ITK `TIFFImageIO` | in a file with thumbnails or masks among its pages, each page after one is placed a page too far, the last ones outside the image: memory is overwritten | the pages one after the other |
+| ITK-142 | ITK `TIFFImageIO` | a gray image with an alpha channel gives the first half of each row, gray and alpha values in turn | the gray values |
+| ITK-143 | ITK `LSMImageIO` | a 2D image lacks the block of its format, and with it the spacing: read back, it is 1 | written |
+| ITK-144 | ITK `BioRadImageIO` | 16-bit voxels are written with their bytes swapped: read back, by ITK too, they are other numbers | in the format's order |
+| ITK-145 | ITK `BioRadImageIO` | the voxel sizes in the notes of a stack are looked for after its first slice, inside the voxels, and dropped when the note of another variable follows them | read |
+| ITK-146 | ITK `PNGImageIO`, `LSMImageIO` | a volume written as PNG keeps its first slice, a series written as LSM its first volume, and nothing says so | an error (rule B) |
 | ITK-01 | ITK `Math::Floor` | 0 instead of −1 just below 0 (x86-64) | the exact floor |
 | ITK-02 | ITK reader | extra dimensions read with an identity direction | the file's direction, where it applies |
 | ITK-03 | ITK relabelling | float labels stop at 2^24 | integer labels |

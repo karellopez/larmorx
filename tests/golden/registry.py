@@ -1757,6 +1757,44 @@ def _(ctx: Context) -> dict[str, Any]:
     return {"out": Nifti(out)}
 
 
+def _without_folder(path: str) -> bytes:
+    """A file's bytes, with the folder left out of the names it holds (its own, its data file's)."""
+    folder = os.path.join(os.path.dirname(path), "")
+    return Path(path).read_bytes().replace(os.fsencode(folder), b"")
+
+
+@case("cli.ants.image_formats", covers=("cli:ants MultiplyImages", "cli:ants ImageMath"))
+def _(ctx: Context) -> dict[str, Any]:
+    """ITK's image formats beside NIfTI, written plain (every byte but in HDF5 files, whose voxels
+    are always compressed) and compressed (read back: deflate's output is the library's)."""
+    out: dict[str, Any] = {}
+    plain = [".mha", ".mhd", ".nrrd", ".nhdr", ".vtk", ".gipl", ".mgh", ".mrc", ".spr", ".tif"]
+    for ending in [*plain, ".nia", ".h5"]:
+        name = ctx.out(f"plain{ending.replace('.', '-')}{ending}")
+        cli("ants", "MultiplyImages", "3", ctx.file("anat.nii"), "2", name)
+        if ending == ".h5":
+            continue
+        out[f"plain {ending}"] = _without_folder(name)
+        beside = {".mhd": ".raw", ".nhdr": ".raw", ".spr": ".sdt"}.get(ending)
+        if beside:
+            out[f"plain {ending} voxels"] = File(name[: -len(ending)] + beside)
+    for ending in (".bmp", ".jpg", ".pic", ".lsm"):
+        name = ctx.out(f"byte{ending.replace('.', '-')}{ending}")
+        cli("ants", "ImageMath", "2", name, "Byte", ctx.file("plane.nii"))
+        out[f"8 bits {ending}"] = File(name)
+    for ending in (".mha", ".nrrd", ".mgz", ".gipl.gz", ".h5"):
+        name = ctx.out(f"packed{ending.replace('.', '-')}{ending}")
+        back = ctx.out(f"back{ending.replace('.', '-')}.nii")
+        cli("ants", "ImageMath", "3", name, "Byte", ctx.file("anat.nii"))
+        cli("ants", "ImageMath", "3", back, "Normalize", name)
+        out[f"packed {ending}"] = Nifti(back)
+    png, back = ctx.out("byte.png"), ctx.out("back.nii")
+    cli("ants", "ImageMath", "2", png, "Byte", ctx.file("plane.nii"))
+    cli("ants", "ImageMath", "2", back, "Normalize", png)
+    out["packed .png"] = Nifti(back)
+    return out
+
+
 @case("cli.ants.SmoothImage", covers=("cli:ants SmoothImage",))
 def _(ctx: Context) -> dict[str, Any]:
     out = ctx.out("out.nii")
@@ -3384,14 +3422,22 @@ def _(ctx: Context) -> dict[str, Any]:
 
 @case(
     "py.ants.threshold",
-    covers=("lx.ants.threshold_image", "lx.ants.otsu_threshold", "lx.ants.multiply_images"),
+    covers=(
+        "lx.ants.threshold_image",
+        "lx.ants.otsu_threshold",
+        "lx.ants.kmeans_threshold",
+        "lx.ants.multiply_images",
+    ),
 )
 def _(ctx: Context) -> dict[str, Any]:
     otsu = lx.ants.otsu_threshold(anat(), 2, mask=mask())
+    kmeans = lx.ants.kmeans_threshold(anat(), 3, mask=mask())
     return {
         "threshold": lx.ants.threshold_image(anat(), 300.0, 460.0, 2.0, -1.0).data,
         "otsu": otsu.image.data,
         "otsu.thresholds": np.array(otsu.thresholds),
+        "kmeans": kmeans.image.data,
+        "kmeans.means": np.array(kmeans.means),
         "multiply": lx.ants.multiply_images(anat(), 0.37).data,
     }
 

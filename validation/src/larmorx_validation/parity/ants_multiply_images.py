@@ -15,7 +15,33 @@ from larmorx_validation.parity.ants_image_math.common import (
     T1_MASK,
     T1_PREP,
 )
+from larmorx_validation.parity.ants_inputs import AFFINE, builder
 from larmorx_validation.parity.ants_programs import AntsCase, make_suite
+
+
+def _line(target, components: int) -> None:
+    """A 1D image of 12 voxels (of vectors, for more than one component)."""
+    import nibabel as nib
+    import numpy as np
+
+    r = np.random.default_rng(301 + components)
+    shape = (12,) if components == 1 else (12, 1, 1, 1, components)
+    image = nib.Nifti1Image(r.normal(3, 2, shape).astype(np.float32), AFFINE)
+    if components > 1:
+        image.header.set_intent("vector")
+    nib.save(image, target)
+
+
+@builder("line")
+def _(t):
+    """A 1D image."""
+    _line(t, 1)
+
+
+@builder("line-vectors")
+def _(t):
+    """1D vectors of two components."""
+    _line(t, 2)
 
 
 def multiply(cid, category, description, first, second, dim="3", **kw) -> AntsCase:
@@ -137,6 +163,13 @@ def all_cases() -> list[AntsCase]:
             "{missing:none.nii.gz}",
             "2",
             expect="error",
+        ),
+        multiply("dim1", P, "a 1D image", "{gen:line}", "2", dim="1"),
+        multiply(
+            "dim1-of-slice", P, "a 2D image read in 1D: its first line", SLICE, SLICE, dim="1"
+        ),
+        multiply(
+            "vectors-1d", V, "1D vectors x a 1D image", "{gen:line-vectors}", "{gen:line}", dim="1"
         ),
         multiply("dimension-5", E, "dimension 5", HEAD, "2", dim="5", expect="error"),
     ]

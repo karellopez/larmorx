@@ -20,6 +20,7 @@ TOOLS: dict[str, tuple[str, str]] = {
     "ants-apply-transforms": ("ants_apply_transforms", "TOOL"),
     "ants-image-math": ("ants_image_math", "TOOL"),
     "ants-threshold-image": ("ants_filters", "THRESHOLD"),
+    "ants-image-formats": ("ants_image_formats", "FORMATS"),
     "ants-multiply-images": ("ants_filters", "MULTIPLY"),
     "ants-smooth-image": ("ants_filters", "SMOOTH"),
     "ants-resample-image": ("ants_filters", "RESAMPLE"),

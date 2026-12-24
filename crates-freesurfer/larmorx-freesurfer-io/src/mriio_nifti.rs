@@ -52,15 +52,15 @@ use crate::fio;
 
 const STRLEN: usize = 1024;
 
-const DT_UNSIGNED_CHAR: i16 = 2;
-const DT_SIGNED_SHORT: i16 = 4;
-const DT_SIGNED_INT: i16 = 8;
-const DT_FLOAT: i16 = 16;
+pub(crate) const DT_UNSIGNED_CHAR: i16 = 2;
+pub(crate) const DT_SIGNED_SHORT: i16 = 4;
+pub(crate) const DT_SIGNED_INT: i16 = 8;
+pub(crate) const DT_FLOAT: i16 = 16;
 const DT_COMPLEX: i16 = 32;
-const DT_DOUBLE: i16 = 64;
-const DT_INT8: i16 = 256;
-const DT_UINT16: i16 = 512;
-const DT_UINT32: i16 = 768;
+pub(crate) const DT_DOUBLE: i16 = 64;
+pub(crate) const DT_INT8: i16 = 256;
+pub(crate) const DT_UINT16: i16 = 512;
+pub(crate) const DT_UINT32: i16 = 768;
 
 const NIFTI_UNITS_METER: u8 = 1;
 const NIFTI_UNITS_MM: u8 = 2;
@@ -81,7 +81,7 @@ const WARPFIELD_DTFMT_DISP_RAS: i32 = 3;
 pub struct NiftiHdr(pub [u8; 348]);
 
 impl NiftiHdr {
-    fn i16_at(&self, o: usize) -> i16 {
+    pub(crate) fn i16_at(&self, o: usize) -> i16 {
         i16::from_le_bytes([self.0[o], self.0[o + 1]])
     }
     fn i32_at(&self, o: usize) -> i32 {
@@ -90,37 +90,37 @@ impl NiftiHdr {
     fn f32_at(&self, o: usize) -> f32 {
         f32::from_bits(self.i32_at(o) as u32)
     }
-    fn set_i16(&mut self, o: usize, v: i16) {
+    pub(crate) fn set_i16(&mut self, o: usize, v: i16) {
         self.0[o..o + 2].copy_from_slice(&v.to_le_bytes());
     }
     fn sizeof_hdr(&self) -> i32 {
         self.i32_at(0)
     }
-    fn dim(&self, i: usize) -> i16 {
+    pub(crate) fn dim(&self, i: usize) -> i16 {
         self.i16_at(40 + 2 * i)
     }
-    fn pixdim(&self, i: usize) -> f32 {
+    pub(crate) fn pixdim(&self, i: usize) -> f32 {
         self.f32_at(76 + 4 * i)
     }
     fn intent_code(&self) -> i16 {
         self.i16_at(68)
     }
-    fn datatype(&self) -> i16 {
+    pub(crate) fn datatype(&self) -> i16 {
         self.i16_at(70)
     }
     fn vox_offset(&self) -> f32 {
         self.f32_at(108)
     }
-    fn scl_slope(&self) -> f32 {
+    pub(crate) fn scl_slope(&self) -> f32 {
         self.f32_at(112)
     }
-    fn scl_inter(&self) -> f32 {
+    pub(crate) fn scl_inter(&self) -> f32 {
         self.f32_at(116)
     }
-    fn slice_code(&self) -> u8 {
+    pub(crate) fn slice_code(&self) -> u8 {
         self.0[122]
     }
-    fn xyzt_units(&self) -> u8 {
+    pub(crate) fn xyzt_units(&self) -> u8 {
         self.0[123]
     }
     fn slice_duration(&self) -> f32 {
@@ -129,20 +129,20 @@ impl NiftiHdr {
     fn glmin(&self) -> i32 {
         self.i32_at(144)
     }
-    fn qform_code(&self) -> i16 {
+    pub(crate) fn qform_code(&self) -> i16 {
         self.i16_at(252)
     }
-    fn sform_code(&self) -> i16 {
+    pub(crate) fn sform_code(&self) -> i16 {
         self.i16_at(254)
     }
-    fn magic(&self) -> &[u8] {
+    pub(crate) fn magic(&self) -> &[u8] {
         &self.0[344..348]
     }
 }
 
 /// `swap_nifti_1_header(hdr)`: every numeric field byte-reversed except `extents`,
 /// `session_error`, `glmax` and `glmin` (FS-643).
-fn swap_nifti_1_header(h: &mut NiftiHdr) {
+pub(crate) fn swap_nifti_1_header(h: &mut NiftiHdr) {
     let mut rev = |o: usize, n: usize| h.0[o..o + n].reverse();
     rev(0, 4);
     for i in 0..8 {
@@ -212,7 +212,7 @@ fn float_to_long(f: f32) -> i64 {
 /// `niiPrintHdr(stdout, hdr)`: the header's fields one per line (FreeSurfer's labels and spacing);
 /// a text field printed as a C string runs on into the fields after it up to a NUL byte (FS-642
 /// past the header's end: printed up to the end).
-fn nii_print_hdr(g: &mut Globals, out: &mut dyn Write, h: &NiftiHdr) {
+pub(crate) fn nii_print_hdr(g: &mut Globals, out: &mut dyn Write, h: &NiftiHdr) {
     let cstr = |g: &mut Globals, o: usize| -> Vec<u8> {
         let rest = &h.0[o..];
         match rest.iter().position(|&c| c == 0) {
@@ -293,7 +293,7 @@ fn nii_print_hdr(g: &mut Globals, out: &mut dyn Write, h: &NiftiHdr) {
 /// `niftiQformToMri(mri, hdr)`: the direction cosines from the quaternion (`quatern_to_mat44`'s
 /// steps; the third column negated when `pixdim[0]` is negative) and the centre from the offsets,
 /// in the official build's operations and operand order. `NO_ERROR`.
-fn nifti_qform_to_mri(m: &mut Mri, h: &NiftiHdr) -> i32 {
+pub(crate) fn nifti_qform_to_mri(m: &mut Mri, h: &NiftiHdr) -> i32 {
     use sse::{add, add64, div, mul, mul64, sub, sub64};
     let (mut b, mut c, mut d) = (h.f32_at(256), h.f32_at(260), h.f32_at(264));
     let s = add(add(mul(b, b), mul(c, c)), mul(d, d));
@@ -372,7 +372,7 @@ fn nifti_qform_to_mri(m: &mut Mri, h: &NiftiHdr) -> i32 {
 /// `niftiSformToMri(mri, hdr, nii_sform)`: the sform's rows as a 4 x 4 matrix (the last row 0),
 /// printed with `DIAG_INFO`, given to `MRIsetVox2RASFromMatrix`; copied into `nii_sform` with
 /// its last element 1.
-fn nifti_sform_to_mri(
+pub(crate) fn nifti_sform_to_mri(
     g: &mut Globals,
     out: &mut dyn Write,
     err: &mut dyn Write,
@@ -444,7 +444,7 @@ fn nii_read_set_vox2ras(
 
 /// FreeSurfer's orientation without a form: `x` to the left, `y` anterior, `z` superior, the
 /// centre `voxel size x extent / 2` on each axis, the RAS flag 0.
-fn no_form_guess(m: &mut Mri) {
+pub(crate) fn no_form_guess(m: &mut Mri) {
     let v = &mut m.vg;
     v.x_r = -1.0;
     v.x_a = 0.0;
@@ -687,7 +687,7 @@ impl Src<'_> {
 }
 
 /// The number of voxels of scaled data in `b` as `float`s (each type converted as C converts it).
-fn scaled_values(dt: i16, b: &[u8], out: &mut [f32], as_int: bool) {
+pub(crate) fn scaled_values(dt: i16, b: &[u8], out: &mut [f32], as_int: bool) {
     match dt {
         DT_UNSIGNED_CHAR => {
             for (o, &v) in out.iter_mut().zip(b) {
@@ -735,7 +735,7 @@ fn scaled_values(dt: i16, b: &[u8], out: &mut [f32], as_int: bool) {
 }
 
 /// The bytes a scaled voxel of type `dt` takes.
-fn scaled_size(dt: i16) -> usize {
+pub(crate) fn scaled_size(dt: i16) -> usize {
     match dt {
         DT_UNSIGNED_CHAR | DT_INT8 => 1,
         DT_SIGNED_SHORT | DT_UINT16 => 2,
@@ -918,7 +918,7 @@ fn read_voxels(
 
 /// The space and time units' factors (to mm and ms), or the message refusing the space unit.
 /// `None` for the time factor: unknown (0).
-fn units(h: &NiftiHdr) -> (Option<f32>, Option<f32>) {
+pub(crate) fn units(h: &NiftiHdr) -> (Option<f32>, Option<f32>) {
     let space = match h.xyzt_units() & 0x07 {
         NIFTI_UNITS_METER => Some(1000.0),
         NIFTI_UNITS_MM | 0 => Some(1.0),
@@ -936,7 +936,7 @@ fn units(h: &NiftiHdr) -> (Option<f32>, Option<f32>) {
 
 /// The slice-timing check: a pattern other than 1 to 6 with a slice dimension and a positive
 /// duration is refused.
-fn slice_code_refused(h: &NiftiHdr) -> bool {
+pub(crate) fn slice_code_refused(h: &NiftiHdr) -> bool {
     let code = h.slice_code();
     code != 0 && (h.0[39] >> 4) & 0x03 != 0 && h.slice_duration() > 0.0 && !(1..=6).contains(&code)
 }
@@ -944,7 +944,7 @@ fn slice_code_refused(h: &NiftiHdr) -> bool {
 /// The extents FreeSurfer gives the volume: `dim[1]` (or `glmin` when it is not positive: the
 /// column count FreeSurfer writes for 32,768 columns or more; FS-643), `dim[2]`, `dim[3]`
 /// (FS-458: 1 past `dim[0]` by default).
-fn extents(g: &mut Globals, who: &str, h: &NiftiHdr, swapped: bool) -> (i32, i32, i32) {
+pub(crate) fn extents(g: &mut Globals, who: &str, h: &NiftiHdr, swapped: bool) -> (i32, i32, i32) {
     let ncols = if h.dim(1) > 0 {
         i32::from(h.dim(1))
     } else if swapped {
@@ -1346,7 +1346,7 @@ pub fn nii_read(
 /// without frames is refused (`ERROR: mri_reshape: number of elements cannot change` and `  nv1 =
 /// 163842, nv1 = 0` on standard output), after which FreeSurfer frees the volume as one of one
 /// frame and crashes (FS-644: by default `None`; `reproduce` ends the program with status 139).
-fn ico7(
+pub(crate) fn ico7(
     g: &mut Globals,
     out: &mut dyn Write,
     err: &mut dyn Write,
@@ -1398,7 +1398,7 @@ fn update_ras_xform(v: &mut VolGeom, r: &VolGeom) {
 /// The units applied: voxel sizes and centre times the space factor, TR times the time factor
 /// (`tr` false: `nifti1Read` of a header that is not 4-D leaves TR); with `extent` (`niiRead`) the
 /// field of view and each axis's start and end from the voxel size.
-fn apply_units(m: &mut Mri, space: f32, time: f32, extent: bool) {
+pub(crate) fn apply_units(m: &mut Mri, space: f32, time: f32, extent: bool) {
     use sse::mul;
     let v = &mut m.vg;
     v.xsize = mul(v.xsize, space);

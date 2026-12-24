@@ -16,7 +16,6 @@
 use std::io::Write;
 use std::sync::atomic::AtomicBool;
 
-use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::cscan::ERANGE;
 use larmorx_freesurfer_core::cstd::fmt_f;
 use larmorx_freesurfer_core::diag::DIAG_SHOW;

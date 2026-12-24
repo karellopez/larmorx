@@ -270,8 +270,9 @@ def normalize(
         masks["moving_image_masks"] = [
             os.fspath(_without_lesion(lesion, read(mask), out / "without_lesion.nii", settings))
         ]
+    # fMRIPrep asks for 10 iterations; antsAffineInitializer has always run 20 (ANTS-54)
     start = ants.affine_initializer(
-        fixed, moving, search_factor=15, radian_fraction=0.1, local_search_iterations=10, **run
+        fixed, moving, search_factor=15, radian_fraction=0.1, local_search_iterations=20, **run
     )
     from larmorx.transforms import itk
 

@@ -451,6 +451,14 @@ defects! {
         "nipypecli run gives an input of a compound trait (traits.Either) the argparse type of the input before it in name order, a variable left from the loop's previous iteration (CompCor's num_components reads text, so a number of components is refused; save_pre_filter and save_metadata read a float, so a file name or True is refused), and cannot build the parser of an interface whose first input is compound (UnboundLocalError: niworkflows' TSV2JSON) or that has a list of compound items (AttributeError: niworkflows' DictMerge, fMRIPrep's FMRISummary)";
     PIPE_82 = "PIPE-82", "nipype command line", true,
         "nipypecli run reads an input's text by the type of its default value, not by its trait: a float input whose default is an integer reads only integers (CompCor's high_pass_cutoff, FramewiseDisplacement's radius), and the texts of a tuple (aCompCorMasks' bold_zooms, RegridToZooms' zooms, the plots' figsize), an optional dictionary or an enumeration's values that are not text (CompCor's pre_filter False, GenerateSamplingReference's xform_code) reach the trait unconverted and are refused whatever is given; a list of booleans reads every text but the empty one as true";
+    PIPE_91 = "PIPE-91", "niworkflows create_cfm", true,
+        "the lesion mask is subtracted from a mask of ones in the lesion mask's own type, so in an unsigned type a lesion marked with a value above 1 (255, or a label) wraps to a large number and the registration to the template uses the lesion it was told to leave out";
+    PIPE_92 = "PIPE-92", "niworkflows Conform", true,
+        "when the matrix grows, the image's origin is moved by a whole number of millimetres in proportion to its own scanner coordinates: with voxels that are not 1 mm or an oblique image that is no whole number of voxels, so the image is interpolated for nothing; an image whose origin has a positive coordinate loses its first slices, and one far from 0 lies outside its new grid (nilearn's BoundingBoxError)";
+    PIPE_93 = "PIPE-93", "niworkflows init_n4_only_wf", true,
+        "the brain mask of an image that comes without its skull is every voxel above 2, whatever the image's units: empty for an image scaled to 0-1";
+    PIPE_94 = "PIPE-94", "sMRIPrep _bids_relative", true,
+        "the RawSources of the brain mask's JSON file are the raw images' absolute paths on the computer that ran the pipeline: the function builds the relative ones and returns its input";
     PD_01 = "PD-01", "pandas read_csv", true,
         "the default float parser (precise_xstrtod) keeps at most 17 digit characters, the leading zeros of 0.00... included, accumulates them in a double and divides by one power of ten, so most values to_csv writes (their shortest repr, up to 17 significant digits) are read back as another double, one or more units in the last place off";
     PD_02 = "PD-02", "pandas to_json", true,

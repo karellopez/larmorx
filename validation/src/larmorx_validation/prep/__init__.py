@@ -3,7 +3,7 @@
 
 ``python -m larmorx_validation prep --run ds005003-sub-RS001`` runs larmorprepx's functions on
 fMRIPrep's own input of each step and prints one table. ``--between`` compares instead the two
-recordings of one participant: fMRIPrep's own spread. The steps are in :mod:`.steps`, the
+recordings of one participant: fMRIPrep's own spread; ``--beside`` shows it beside each result. The steps are in :mod:`.steps`, the
 measures in :mod:`.measure`.
 """
 
@@ -18,11 +18,11 @@ import time
 import traceback
 import warnings
 from collections.abc import Sequence
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-__all__ = ["Row", "add_arguments", "between", "cmd", "run_step", "table"]
+__all__ = ["Row", "add_arguments", "beside", "between", "cmd", "run_step", "table"]
 
 
 @dataclass(frozen=True)
@@ -36,6 +36,8 @@ class Row:
     text: str
     seconds: float | None = None
     numbers: dict[str, Any] = field(default_factory=dict)
+    #: fMRIPrep against itself: the participant's two recordings, where there are two.
+    own: str = ""
 
 
 def run_step(run: Any, step: Any, settings: Any, folder: Path) -> list[Row]:
@@ -74,15 +76,38 @@ def between(first: Any, second: Any, step: Any) -> list[Row]:
     return rows
 
 
+def _gap(numbers: dict[str, Any]) -> float:
+    """One number that is larger the further two results are apart."""
+    if "mean_mm" in numbers:
+        return float(numbers["mean_mm"])
+    if numbers.get("dice") is not None:
+        return 1 - min([numbers["dice"], *numbers.get("dice_labels", {}).values()])
+    return 1 - float(numbers.get("ncc", 0.0))
+
+
+def beside(row: Row, own: Row) -> Row:
+    """``row`` with fMRIPrep's own spread; a result beyond PLAN.md §11.3's limits that is no
+    further from fMRIPrep than fMRIPrep's second recording is "as fMRIPrep's own"."""
+    verdict = row.verdict
+    if verdict == "BEYOND" and _gap(row.numbers) <= _gap(own.numbers):
+        verdict = "as its own"
+    return replace(row, verdict=verdict, own=own.text)
+
+
 def table(rows: Sequence[Row]) -> str:
     """The rows as a Markdown table."""
-    lines = ["| Run | Step | Result | Verdict | Difference | Time |", "|---|---|---|---|---|---:|"]
+    lines = [
+        "| Run | Step | Result | Verdict | Difference | fMRIPrep against itself | Time |",
+        "|---|---|---|---|---|---|---:|",
+    ]
     last = None
     for r in rows:
         head = (r.run, r.step)
         run, step = head if head != last else ("", "")
         seconds = "" if r.seconds is None or head == last else f"{r.seconds:.0f} s"
-        lines.append(f"| {run} | {step} | {r.result} | {r.verdict} | {r.text} | {seconds} |")
+        text, own = (t.replace("|", "\\|") for t in (r.text, r.own))
+        cells = (run, step, r.result, r.verdict, text, own, seconds)
+        lines.append("| " + " | ".join(cells) + " |")
         last = head
     return "\n".join(lines) + "\n"
 
@@ -95,6 +120,11 @@ def add_arguments(p: argparse.ArgumentParser) -> None:
         "--between",
         action="store_true",
         help="compare the two recordings of each participant instead (fMRIPrep's own spread)",
+    )
+    p.add_argument(
+        "--beside",
+        action="store_true",
+        help="show fMRIPrep's own spread beside each result, where the participant was recorded twice",
     )
     p.add_argument("--implementation", choices=("replica", "clean-room"), default="replica")
     p.add_argument("--upstream-defects", choices=("reproduce", "fix"), default="reproduce")
@@ -138,11 +168,18 @@ def cmd(args: argparse.Namespace) -> int:
                     folder = scratch / f"{run.short}-{step.name}"
                     shutil.rmtree(folder, ignore_errors=True)
                     new = run_step(run, step, settings, folder)
+                    if args.beside and (other := again(run.name)) and new:
+                        own = {r.result: r for r in between(run, Recorded(other), step)}
+                        new = [beside(r, own[r.result]) if r.result in own else r for r in new]
                     if kept is None:
                         shutil.rmtree(folder, ignore_errors=True)
                 rows += new
                 for r in new:
-                    print(f"{r.run} {r.step} {r.result}: {r.verdict}: {r.text}", flush=True)
+                    print(
+                        f"{r.run} {r.step} {r.result}: {r.verdict}: {r.text}"
+                        + (f" [own: {r.own}]" if r.own else ""),
+                        flush=True,
+                    )
                 if args.json and new:
                     mode = (
                         "between"

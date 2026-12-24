@@ -6,6 +6,7 @@ use std::ffi::OsString;
 use std::fs::File;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use super::image::VolumeTimes;
 use super::name::{file_free, path_in};
@@ -87,7 +88,9 @@ impl Folder {
 
 /// Whether files can be made in a folder: one is, and goes again.
 fn writable(folder: &Path) -> bool {
-    let probe = folder.join(format!(".larmorx-{}", std::process::id()));
+    static PROBES: AtomicU64 = AtomicU64::new(0); // conversions side by side
+    let n = PROBES.fetch_add(1, Ordering::Relaxed);
+    let probe = folder.join(format!(".larmorx-{}-{n}", std::process::id()));
     let made = File::create_new(&probe).is_ok();
     if made {
         let _ = std::fs::remove_file(&probe);

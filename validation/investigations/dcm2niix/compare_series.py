@@ -211,6 +211,7 @@ def main() -> int:
     usual = [""] if args.freesurfer else ["-f %s_%r"]
     cases = [(d, o) for o in args.options or usual for d in data]
     noted, images, same, wrong = collections.Counter(), 0, 0, 0
+    memory = crashed = 0
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
         one = freesurfer if args.freesurfer else compare
         results = pool.map(lambda c: one(*c, args), cases)
@@ -218,6 +219,8 @@ def main() -> int:
             images += n
             noted.update({m.group() for x in notes if (m := re.search(r"DCM-\d+", x))})
             same += not different
+            crashed += any("the program crashed" in x for x in unset)
+            memory += bool(unset) and not any("the program crashed" in x for x in unset)
             if different or unset:
                 print(f"{folder} {options}")
             if different:
@@ -227,6 +230,9 @@ def main() -> int:
             for line in unset[: args.show]:
                 print("     (never set by the program)", line)
     print(f"folders {len(cases)}, files {images}, the same {same}, different {wrong}")
+    print(
+        f"of the same ones: {memory} with something the program never set, {crashed} where it crashed"
+    )
     print("defects noted:", dict(sorted(noted.items())))
     return int(bool(wrong) and not args.fix)
 

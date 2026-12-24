@@ -99,6 +99,8 @@ pub struct Settings {
     pub gaussian: Option<f64>,
     /// `-renormalize_iter`, `-cross-sequence`, `-cross-sequence-new`.
     pub by_histograms: Option<By>,
+    /// `-wmsa`.
+    pub hypointensities: bool,
     /// `-histo-norm`.
     pub by_subjects: bool,
     /// The first option given whose method is not made yet.
@@ -164,6 +166,7 @@ impl Default for Settings {
             weigh: false,
             gaussian: None,
             by_histograms: None,
+            hypointensities: false,
             by_subjects: false,
             later: None,
         }
@@ -677,7 +680,7 @@ fn option(
             "resampling input volume(s) to be 256^3 and 1mm^3".into()
         }
         "WMSA" => {
-            later = true;
+            s.hypointensities = true;
             "relabeling wm and wmsa in postprocessing".into()
         }
         "NORMPD" => {

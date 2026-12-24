@@ -132,7 +132,7 @@ pub fn hypointensity_priors(f: &Field<'_>, last: bool) -> Vec<f32> {
 
 /// A label's mean and variance over the atlas, each class weighted by its label's prior at its node's own
 /// prior point (`priors`, [`crate::renorm::class_priors`]), times the node's training if `trained`.
-fn label_mean(f: &Field<'_>, label: u16, priors: &[f32], trained: bool) -> (f64, f64) {
+pub(super) fn label_mean(f: &Field<'_>, label: u16, priors: &[f32], trained: bool) -> (f64, f64) {
     let a = f.atlas;
     let (mut sum, mut spread, mut weight) = (0f64, 0f64, 0f64);
     for n in 0..a.nodes() {

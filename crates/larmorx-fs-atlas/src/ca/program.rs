@@ -22,7 +22,7 @@ use super::order::Orders;
 use super::sequence::{self, By, Forth};
 use super::table::{Form, Table, forms};
 use super::unlikely::Unlikely;
-use super::{acquisition, edits, gaussian, insert, laplacian, map, model, pieces};
+use super::{acquisition, edits, gaussian, insert, laplacian, map, model, pieces, wmsa};
 use crate::cli::From;
 use crate::diag::Marks;
 use crate::em::cli::f;
@@ -163,7 +163,7 @@ fn help(p: &mut Process, status: i32) -> i32 {
 }
 
 /// Prints a C-style fatal error and gives its exit status.
-fn fatal(p: &mut Process, code: i32, before: &str, name: &[u8]) -> End {
+pub(super) fn fatal(p: &mut Process, code: i32, before: &str, name: &[u8]) -> End {
     let mut m = b"mri_ca_label: ".to_vec();
     m.extend_from_slice(before.as_bytes());
     m.extend_from_slice(name);
@@ -987,7 +987,8 @@ fn label_with(
     if s.edges && s.previous.is_none() {
         more::pallidum(p, &field, &mut labels);
     }
-    if s.gibbs {
+    // (`-nogibbs` has no hold on a labelling that was given: observed)
+    if s.gibbs || s.previous.is_some() {
         among_neighbours(
             p,
             s,
@@ -1033,6 +1034,10 @@ fn label_with(
             line(p, t);
         }
         marks.mark("small pieces");
+    }
+    if s.hypointensities {
+        wmsa::relabel(p, &field, &mut labels, &of.weights)?;
+        marks.mark("hypointensities");
     }
     if let Some(name) = &s.hypo_priors {
         line(p, "working on WMSA probs now...");

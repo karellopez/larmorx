@@ -98,13 +98,22 @@ def training() -> list[np.ndarray]:
     return out
 
 
-def atlas_bytes(tissue: bool = False, named: dict[int, int] | None = None) -> bytes:
+def atlas_bytes(
+    tissue: bool = False, named: dict[int, int] | None = None, sided: bool = False
+) -> bytes:
     """Version 5.0 with the labels beside each class; ``tissue``: each class's T1 and proton density in place of
-    its intensity; ``named``: some labels under other numbers."""
+    its intensity; ``named``: some labels under other numbers; ``sided``: the hypointensities by their side."""
     heads = training()
+    if sided:
+        left = np.arange(N)[:, None, None] > N // 2
+        heads = [np.where(h == 77, np.where(left, 78, 79), h) for h in heads]
     for old, new in (named or {}).items():
         heads = [np.where(h == old, new, h) for h in heads]
-    known = CLASSES | {new: CLASSES[old] for old, new in (named or {}).items()}
+    known = (
+        CLASSES
+        | {78: CLASSES[77], 79: CLASSES[77]}
+        | {new: CLASSES[old] for old, new in (named or {}).items()}
+    )
     inputs = 2 if tissue else 1
     b = [struct.pack(">fff3i3i2i", 5.0, 2.0, 4.0, 32, 32, 32, 16, 16, 16, inputs, 0)]
     steps = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))
@@ -248,6 +257,14 @@ def _make() -> None:
             "j.txt": b"2 Left_Cerebral_White_Matter 1.02 0.0 107\n3 Left_Cerebral_Cortex 0.99 0.0 61\n17 Left_Hippocampus 0.99 2.0 70\n",
         })  # fmt: skip
         rng = np.random.default_rng(17)
+        # balls of dark white matter, as large as its hypointensities are in the old
+        dark = v.copy()
+        for _ in range(60):
+            c = rng.integers(8, 56, size=3)
+            ball = ((grid(N, 1.0) - c) ** 2).sum(-1) < rng.integers(4, 26)
+            dark = np.where(
+                ball & np.isin(k, (2, 41, 77)), rng.integers(68, 90, size=k.shape), dark
+            )
         # the labels with holes beside the ventricles: small ones and a tunnel into the image's border
         holes = np.isin(k, (3, 42, 2, 41)) & (
             np.roll(np.isin(k, (4, 43)), 1, 2) | np.roll(np.isin(k, (4, 43)), 2, 1)
@@ -262,8 +279,10 @@ def _make() -> None:
             "wi.mgh": volume_bytes(white, 1),
             # (the brain stem as the pons, a label above 100, which FreeSurfer's loop over the labels needs)
             "pons.gca": atlas_bytes(named={16: 174}),
+            # (the putamen as the caudate, which -wmsa asks for)
+            "sides.gca": atlas_bytes(named={12: 11, 51: 50}, sided=True),
             "pd.gca": atlas_bytes(tissue=True), "t.mgh": volume_bytes(v, sequence=(20.0, 0.5, 3.0)),
-            "n.mgh": volume_bytes(holed, 1), "kb.mgh": volume_bytes(k), "x.mgh": volume_bytes(np.clip(v * 2, 0, 255)),
+            "n.mgh": volume_bytes(holed, 1), "kb.mgh": volume_bytes(k), "dark.mgh": volume_bytes(dark), "x.mgh": volume_bytes(np.clip(v * 2, 0, 255)),
             "r.txt": b"# label, intensity\n2 112\n41 109.5\n3 60\n42 61\n17 0\n53 78\n4 28\n\n",
             "fp.txt": b"2 790 1050\n41 790 1050\n3 1250 980\n42 1250 980\n4 2900 1100\n43 2900 1100\n",
         })  # fmt: skip
@@ -384,6 +403,9 @@ CASES = {
     "gsmooth-tissue": "-gsmooth 5 -w 1 step -write_likelihood lk.mgz -flash t.mgh h.m3z pd.gca o.mgh",
     "gsmooth-align": f"-gsmooth 2 -w 1 step -write_renorm r.gca {CALL} {END}",
     "wmsa": f"-wmsa {END}",
+    "wmsa-sides": "-wmsa -w 1 step h.mgh h.m3z sides.gca o.mgh",
+    "wmsa-dark": f"-wmsa -wmsa_probs wp -w 1 step {CALL} dark.mgh h.m3z sides.gca o.mgh",
+    "wmsa-previous": "-wmsa -fcd -r k.mgh -nogibbs dark.mgh h.lta sides.gca o.mgh",
     "histo-norm": f"-histo-norm {END}",
     "histo-norm-align": f"-histo-norm -write_renorm r.gca {CALL} {END}",
     "far": "-write_likelihood lk.mgz -write_probs pb x.mgh h.m3z a.gca o.mgh",

@@ -168,7 +168,7 @@ def _operands(d: gen.Draw, op: str, main: dict, inputs: dict) -> list[str]:
         if d.chance("operand on another grid", 0.1):
             inputs[name] = _ants.image(d.child(name), len(main["shape"]), **kw)
         else:
-            inputs[name] = _ants.same_grid(main, d.child(name))
+            inputs[name] = _ants.same_grid(main, d.child(name), **kw)
         return "{in:" + name + "}"
 
     def opt(name: str, values) -> list[str]:

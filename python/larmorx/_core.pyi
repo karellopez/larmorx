@@ -721,13 +721,15 @@ def ants_program(
     n_threads: int = 1,
     upstream_defects: str = "fix",
 ) -> tuple[int, str, str, dict[str, Any]]:
-    """Run ``ImageMath``, ``ThresholdImage``, ``MultiplyImages``, ``SmoothImage``, ``N4BiasFieldCorrection``,
+    """Run ``ImageMath``, ``antsApplyTransforms``, ``ThresholdImage``, ``MultiplyImages``, ``SmoothImage``, ``N4BiasFieldCorrection``,
     ``DenoiseImage``, ``ResampleImageBySpacing``, ``ResampleImage``, ``antsRegistration``,
     ``antsAI``, ``antsAffineInitializer`` or ``Atropos`` with ``args`` on in-memory ``inputs``
     (by placeholder name; a string value is a file the name stands for; other names are files);
     writes to ``outputs`` names (one ending in ``*`` is every name it begins) are returned:
     ``(exit_code, stdout, stderr, {name: (data, ras_affine, descrip)})``, a text file's value its
-    text. The program runs in
+    text (``antsApplyTransforms``' images with ``(intent_code, spacing, origin)`` after those three,
+    every axis of its grid). An input image may end in its NIfTI intent, a fifth element: with 1005 or
+    1007 the last axis of its data holds the components of a tensor or a vector. The program runs in
     the D13 mode ``upstream_defects``; its notices are lines of ``stderr``."""
 
 def ants_file_program(

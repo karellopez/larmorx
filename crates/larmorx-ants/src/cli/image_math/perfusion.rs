@@ -87,14 +87,19 @@ fn run_subtraction(ctx: &mut Context<'_>) -> Result<(), OpError> {
     }
     let mode = ctx.notices.mode();
     let (out, notices) = timing::interpolated_subtraction(&image, method, ctx.n_threads, mode)?;
-    ctx.notices.add(
-        &defects::ANTS_197,
-        if mode.fix() {
-            "the label volumes stand one repetition time after the control's; ANTs places them two after"
-        } else {
-            "the label volumes stand two repetition times after the control's, one too late, as in ANTs"
-        },
-    );
+    // Where it matters: label volumes that change in time.
+    let volume: usize = image.size()[..3].iter().product();
+    let labels: Vec<&[f32]> = image.data.chunks_exact(volume).skip(1).step_by(2).collect();
+    if labels.windows(2).any(|w| w[0] != w[1]) {
+        ctx.notices.add(
+            &defects::ANTS_197,
+            if mode.fix() {
+                "the label volumes stand one repetition time after the control's; ANTs places them two after"
+            } else {
+                "the label volumes stand two repetition times after the control's, one too late, as in ANTs"
+            },
+        );
+    }
     ctx.notices.extend(notices);
     if mean {
         let (average, notices) = series::average_over_axis(&out.difference, 3, ctx.n_threads, mode)

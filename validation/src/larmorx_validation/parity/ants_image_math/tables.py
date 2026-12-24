@@ -24,6 +24,8 @@ def put_series(d: np.ndarray, target: Path, tr: float = 2.0, affine=AFFINE) -> N
     img.header.set_xyzt_units("mm", "sec")
     img.set_qform(affine, code=1)
     img.set_sform(affine, code=1)
+    # A text, which the operations that write over the image they read keep.
+    img.header["descrip"] = b"larmorx parity"
     if d.ndim == 4:
         img.header["pixdim"][4] = tr
     nib.save(img, target)

@@ -31,6 +31,16 @@ pub const OPERATIONS: &[Operation] = &[
     Operation { name: "PureTissueN4WeightMask", dims: ALL, usage: "PureTissueN4WeightMask probImage1 probImage2 ... probImageN : where one tissue alone is probable", run: run_pure_tissue },
 ];
 
+/// `data` in the image an operation read from `image`'s file and writes over: with the file's texts,
+/// unlike an image it makes ([`AntsImage::derived`]).
+fn read_again(image: &AntsImage<f32>, data: Vec<f32>) -> AntsImage<f32> {
+    AntsImage {
+        data,
+        geometry: image.geometry.clone(),
+        meta: image.meta.clone(),
+    }
+}
+
 /// Images an operation compares voxel by voxel: ANTs reads the others at the first one's indices,
 /// so another size is a shifted reading or one outside the image (ANTS-07): an error in both modes.
 fn same_size(
@@ -263,7 +273,7 @@ fn run_overlaps(ctx: &mut Context<'_>) -> Result<(), OpError> {
         );
     }
     if let (Some(name), Some(surface), false) = (&distances, surface, rows.is_empty()) {
-        ctx.write(name, first.derived(surface))?;
+        ctx.write(name, read_again(&first, surface))?;
     }
     if !rows.is_empty() {
         let mut csv = String::from(if far {
@@ -347,7 +357,7 @@ fn run_remove_interfaces(ctx: &mut Context<'_>) -> Result<(), OpError> {
             },
         );
     }
-    ctx.write(&output, image.derived(data))?;
+    ctx.write(&output, read_again(&image, data))?;
     Ok(())
 }
 
@@ -372,7 +382,7 @@ fn run_enumerate_interfaces(ctx: &mut Context<'_>) -> Result<(), OpError> {
     let image: AntsImage<f32> = ctx.read(&fn1)?;
     check_labels(ctx, &fn1, &image.data)?;
     let out = labels::enumerate_interfaces(&image.data, image.size(), fraction);
-    ctx.write(&output, image.derived(out.pairs))?;
+    ctx.write(&output, read_again(&image, out.pairs))?;
     let start = file_start(&output);
     let mut face = format!("{}face{}", &output[..start], &output[start..]);
     if start > 0 {
@@ -406,7 +416,7 @@ fn run_enumerate_interfaces(ctx: &mut Context<'_>) -> Result<(), OpError> {
         },
     )?;
     if let Some(name) = colors.filter(|n| n.len() > 3 || ctx.fix()) {
-        ctx.write_if_long(&name, image.derived(out.colors))?;
+        ctx.write_if_long(&name, read_again(&image, out.colors))?;
     }
     Ok(())
 }
@@ -443,7 +453,7 @@ fn run_cluster_threshold(ctx: &mut Context<'_>) -> Result<(), OpError> {
             },
         );
     }
-    ctx.write_if_long(&output, image.derived(data))?;
+    ctx.write_if_long(&output, read_again(&image, data))?;
     Ok(())
 }
 
@@ -571,7 +581,7 @@ fn run_check_tissues(ctx: &mut Context<'_>) -> Result<(), OpError> {
     }
     let output = ctx.output().to_owned();
     ctx.required(9)?;
-    let mut segmentation: AntsImage<u32> = ctx.read(&output)?;
+    let segmentation: AntsImage<u32> = ctx.read(&output)?;
     let size = segmentation.size().to_vec();
     let mut priors: Vec<AntsImage<f64>> = Vec::with_capacity(3);
     let mut posteriors: Vec<AntsImage<f64>> = Vec::with_capacity(3);
@@ -612,10 +622,9 @@ fn run_check_tissues(ctx: &mut Context<'_>) -> Result<(), OpError> {
             },
         );
     }
-    let rename = |s: &mut AntsImage<u32>| {
-        for l in s.data.iter_mut().filter(|l| **l > 0) {
-            *l = order[*l as usize - 1];
-        }
+    let renamed = || {
+        let name = |&l: &u32| if l == 0 { 0 } else { order[l as usize - 1] };
+        segmentation.derived(segmentation.data.iter().map(name).collect::<Vec<u32>>())
     };
     if ctx.fix() {
         for (d, posterior) in posteriors.into_iter().enumerate() {
@@ -624,8 +633,7 @@ fn run_check_tissues(ctx: &mut Context<'_>) -> Result<(), OpError> {
                 ctx.write(&names[to], posterior)?;
             }
         }
-        rename(&mut segmentation);
-        ctx.write(&output, segmentation)?;
+        ctx.write(&output, renamed())?;
         return Ok(());
     }
     let mut moving = order.map(|l| l as usize);
@@ -639,9 +647,7 @@ fn run_check_tissues(ctx: &mut Context<'_>) -> Result<(), OpError> {
         moving[d] = moving[at - 1];
         moving[at - 1] = at;
         if d == 0 {
-            let mut renamed = segmentation.clone();
-            rename(&mut renamed);
-            ctx.write(&output, renamed)?;
+            ctx.write(&output, renamed())?;
         }
     }
     Ok(())

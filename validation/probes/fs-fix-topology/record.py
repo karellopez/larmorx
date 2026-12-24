@@ -160,8 +160,13 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--golden-fix", required=True)
     ap.add_argument("--beside", default="", help="what else ran on the machine during the timings")
     ap.add_argument("--out", type=Path, default=REPO / "docs" / "validation")
+    ap.add_argument(
+        "--commit",
+        default="",
+        help="the clean commit of the program that ran, where HEAD is a later one",
+    )
     a = ap.parse_args(argv)
-    stamp = commit()
+    stamp = a.commit or commit()
     rep = {"reproduce": replays(a.replay_reproduce), "fix": replays(a.replay_fix)}
     fixrows = a.fix_surfaces.read_text(encoding="utf-8").splitlines()
     fix = {
@@ -289,6 +294,7 @@ def main(argv: list[str] | None = None) -> int:
         "does (the user's decision of 2026-12-23). One correction changes these steps: the faces that cut "
         "each other are taken out of the surface that is written (FS-1756, below). The defect files are "
         "FreeSurfer's in every step.",
+        "- `reproduce` leaves out the runs at one thread (`-1thread`): their calls and inputs are the classic runs'.",
         "- With the exactly rounded functions (`--rounding exact`; the default until then; the surface "
         f"against `reproduce`'s, `surfdiff.py`): {fix['same_as_reproduce']} of {fix['steps']} the same surface, "
         f"{fix['same_faces_moved']} the same faces with vertices moved, {fix['other_topology']} "
@@ -316,7 +322,8 @@ def main(argv: list[str] | None = None) -> int:
         "the official program against the port, one thread): "
         f"**{default['reproduce_same']} of {default['steps']}** the same with `reproduce` (exit "
         "status, messages and the four outputs), the outputs the same in the default mode too on "
-        f"{default['fix_outputs_same']}{timed}.",
+        f"{default['fix_outputs_same']}, where there is nothing to take out, and all but the surface (FS-1756) on the "
+        f"others{timed}.",
         "",
         "## Golden cases",
         "",

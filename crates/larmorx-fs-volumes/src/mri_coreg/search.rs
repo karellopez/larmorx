@@ -9,6 +9,7 @@ use std::time::Instant;
 use larmorx_core::defects::{FS_1319, FS_1321};
 use larmorx_fs_core::maths::Returned;
 use larmorx_fs_core::maths::matrix::Matrix;
+use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
 
 use super::cost::{Cost, Measure};
@@ -17,6 +18,9 @@ use super::options::Options;
 use super::samples::{Points, Way};
 use crate::text::doubles;
 use crate::transform::{inverse, product};
+
+/// `ENOMEM`.
+const NO_MEMORY: i32 = 12;
 
 /// The matrices around a registration's: the moving volume's voxels from the scanner's coordinates,
 /// and these from the reference's voxels.
@@ -116,8 +120,8 @@ impl Search<'_> {
                     (least, best) = (cost, v);
                 }
                 if o.debug {
-                    let mut line = format!(" 0 {k:2} {count:3}  ").into_bytes();
-                    line.extend(list("%9.5f ", &self.fitted));
+                    let mut line = format!(" 0 {k:2} {count:3}").into_bytes();
+                    line.extend(list("  %9.5f ", &self.fitted));
                     line.extend(doubles("  %9.7f %9.7f\n", &[cost, least]));
                     p.put_out(&line);
                 }
@@ -147,9 +151,15 @@ impl Search<'_> {
     pub fn powell(&mut self, p: &mut Process, o: &Options) -> Result<(), Stop> {
         let start = Instant::now();
         let n = self.fitted.len();
-        let line = format!("Init Powel Params dof = {n}: ");
+        let line = format!("Init Powel Params dof = {}: ", o.count);
         p.put_out(b"\n\n---------------------------------\n");
         p.put_out(line.as_bytes());
+        if o.count < 0 {
+            // (a vector of fewer places than none: the end of FreeSurfer's program)
+            p.errno = NO_MEMORY;
+            let what = format!("could not allocate vector(1, {})", o.count);
+            p.error_exit(codes::NO_MEMORY, what.as_bytes())?;
+        }
         p.put_out(&list("%f ", &self.fitted));
         p.put_out(format!("\nStarting OpenPowel2(), sep = {}\n", self.separation).as_bytes());
         // (1 to n, as FreeSurfer counts them)

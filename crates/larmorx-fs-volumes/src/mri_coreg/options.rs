@@ -369,11 +369,13 @@ fn option(p: &mut Process, o: &mut Options, name: &str, values: &[Vec<u8>]) -> R
             let mut width = o.reference_width.unwrap_or(0.0);
             number(&values[0], &mut width);
             o.reference_width = Some(width);
+            // (the rest stays as it is)
+            o.smooth = false;
         }
         "--mov-oob" => o.outside = true,
         "--no-mov-oob" => o.outside = false,
-        "--cras0" => o.centres = true,
-        "--centroid" => o.centroids = true,
+        "--cras0" => (o.centres, o.centroids) = (true, false),
+        "--centroid" => (o.centroids, o.centres) = (true, false),
         "--no-cras0" | "--regheader" => o.centres = false,
         "--trans" => {
             three(0);
@@ -389,7 +391,7 @@ fn option(p: &mut Process, o: &mut Options, name: &str, values: &[Vec<u8>]) -> R
             p.tranform_extract_affine_params(m, &mut o.parameters)?;
             o.centres = false;
         }
-        "--init-reg-save" => (o.initial, o.initial_only) = (value(), false),
+        "--init-reg-save" => o.initial = value(),
         "--init-reg-save-only" => (o.initial, o.initial_only) = (value(), true),
         "--ras2ras" => o.scanner = true,
         "--conf-ref" => o.conform = true,

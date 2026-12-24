@@ -16,14 +16,14 @@ mod volumes;
 
 use std::time::Instant;
 
-use larmorx_core::defects::{FS_07, FS_1315, FS_1322, FS_1323, FS_1324, FS_1325};
+use larmorx_core::defects::{FS_1315, FS_1322, FS_1323, FS_1324, FS_1325, FS_1749};
 use larmorx_core::math;
 use larmorx_fs_core::io::cstream::CFile;
 use larmorx_fs_core::labels::ctabtext::TextTableReader;
 use larmorx_fs_core::maths::Returned;
 use larmorx_fs_core::maths::matrix::{MATRIX_REAL, Matrix};
-use larmorx_fs_core::mri::Mri;
 use larmorx_fs_core::mri::lta::lta_type;
+use larmorx_fs_core::mri::{Lta, Mri};
 use larmorx_fs_core::romp::thread_count;
 use larmorx_fs_core::sse::sub32;
 use larmorx_fs_core::system::{
@@ -54,22 +54,15 @@ const HELP: &[u8] = include_bytes!("help.txt");
 /// The end of FreeSurfer's program by a crash, and by a division by 0.
 const CRASHED: Stop = Stop::Exit(139);
 const DIVIDED: Stop = Stop::Exit(136);
+/// ... and by its C library, which found a name too long for its place.
+const ABORTED: Stop = Stop::Exit(134);
 
 /// The command line.
 pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     let start = Instant::now();
-    let (versions, mut words) = p.handle_version_option(argv, PROGRAM.as_bytes());
-    if versions > 0 {
-        if words.len() <= 1 {
-            return Ok(0);
-        }
-        // (FreeSurfer goes on with as many arguments as before: the last places keep the last one)
-        let what = "the last argument again for each version option";
-        let right = "the arguments left after the version options";
-        if tell(p, &FS_07, what, right) {
-            let last = argv.last().cloned().unwrap_or_default();
-            words.extend(std::iter::repeat_n(last, versions));
-        }
+    let (versions, words) = p.handle_version_option(argv, PROGRAM.as_bytes());
+    if versions > 0 && words.len() <= 1 {
+        return Ok(0);
     }
     p.diag_init();
     let args = words.get(1..).unwrap_or_default();
@@ -82,7 +75,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     if o.check_only {
         return Ok(0);
     }
-    report(p, &o, argv);
+    report(p, &o, &words);
     run(p, &o, start)
 }
 
@@ -153,16 +146,23 @@ fn check(p: &mut Process, o: &mut Options) -> Result<(), Stop> {
                 let folder = folder.as_deref().unwrap_or(b"(null)");
                 [folder, b"/", subject, b"/mri/", name].concat()
             });
-            match whole {
-                Some(whole) if whole.len() < 3000 => *name = whole,
-                _ => {
-                    if tell(p, &FS_1315, "FreeSurfer's crash", "an error") {
-                        return Err(CRASHED);
-                    }
-                    let what = "ERROR: the subject's volumes cannot be named";
-                    return Err(failed(p, what));
+            let (reproduced, ending) = match whole {
+                Some(whole) if whole.len() < 3000 => {
+                    *name = whole;
+                    continue;
                 }
+                Some(_) => (
+                    ABORTED,
+                    &b"*** buffer overflow detected ***: terminated\n"[..],
+                ),
+                None => (CRASHED, &b""[..]),
+            };
+            if tell(p, &FS_1315, "FreeSurfer's crash", "an error") {
+                p.put_err(ending);
+                return Err(reproduced);
             }
+            let what = "ERROR: the subject's volumes cannot be named";
+            return Err(failed(p, what));
         }
     }
     if o.reference.is_none() {
@@ -175,6 +175,11 @@ fn check(p: &mut Process, o: &mut Options) -> Result<(), Stop> {
         o.separations = vec![4, 2];
     }
     Ok(())
+}
+
+/// A transform written: the writer's code as an exit status.
+fn written(p: &mut Process, lta: &Lta, name: &[u8]) -> Result<i32, Stop> {
+    Ok(p.lta_write(lta, name)? & 0xff)
 }
 
 /// The settings (§2).
@@ -348,7 +353,7 @@ fn run(p: &mut Process, o: &Options, start: Instant) -> Result<i32, Stop> {
         volumes::masked(p, &mut moving, &mask, threads)?;
     }
     let mut parameters = o.parameters;
-    if o.centres {
+    if o.centres || o.centroids {
         let how = if o.centroids {
             "centroids"
         } else {
@@ -374,7 +379,7 @@ fn run(p: &mut Process, o: &Options, start: Instant) -> Result<i32, Stop> {
         let kind = lta_type::LINEAR_RAS_TO_RAS;
         let mut lta = p.lta_create(Some(&moving), Some(&reference), Some(&initial), kind)?;
         lta.subject = subject(o);
-        let status = p.lta_write(&lta, name)?;
+        let status = written(p, &lta, name)?;
         if status != 0 {
             return Ok(status);
         }
@@ -428,8 +433,8 @@ fn run(p: &mut Process, o: &Options, start: Instant) -> Result<i32, Stop> {
     let of_moving = p.vox2ras_scanner(&moving.geom, 0, false)?;
     let of_reference = p.vox2ras_scanner(&reference.geom, 0, false)?;
     let made = volumes::made(p, &moving, &how("mov"))?;
-    let dither = moving_dither.as_ref().filter(|_| o.move_values);
-    let bytes = volumes::moving_bytes(p, &made, dither)?;
+    // (a volume of the moving one's dither is added whatever --no-intensity-dither says)
+    let bytes = volumes::moving_bytes(p, &made, moving_dither.as_ref())?;
     let size = |m: &Mri| [m.geom.width, m.geom.height, m.geom.depth].map(|n| n.max(0) as usize);
     let moving_bytes = Moving::new(&bytes, size(&moving), threads);
     drop((made, bytes, moving_dither));
@@ -542,11 +547,14 @@ fn finish(
     let Some([scanner, between]) = &search.matrices else {
         return Ok(1);
     };
-    let (m, kind) = if o.scanner {
-        (scanner, lta_type::LINEAR_RAS_TO_RAS)
-    } else {
-        (between, lta_type::LINEAR_VOX_TO_VOX)
-    };
+    let (mut m, mut kind) = (between, lta_type::LINEAR_VOX_TO_VOX);
+    if o.scanner {
+        kind = lta_type::LINEAR_RAS_TO_RAS;
+        let right = "the matrix between scanner coordinates";
+        if !tell(p, &FS_1749, "the voxels' matrix", right) {
+            m = scanner;
+        }
+    }
     let Some(back) = inverse(p, Some(m))? else {
         p.note(&FS_1325, "an error");
         return Err(failed(p, "ERROR: the registration has no inverse"));

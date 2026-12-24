@@ -27,6 +27,8 @@ SUITE = "freesurfer-coreg"
 PROGRAM = "mri_coreg"
 #: The defects by which FreeSurfer answers from memory that is not the file's, or never ends.
 MEMORY = ("FS-52", "FS-53", "FS-167", "FS-1313", "FS-1314", "FS-1316", "FS-1318", "FS-1319", "FS-1320", "FS-1321", "FS-1322", "FS-1323", "FS-1325", "FS-1326")  # fmt: skip
+#: Those by which it crashes where larmorx ends with an error in both modes.
+CRASHES = ("FS-309",)
 #: Where the programs look for the package and the subjects.
 HOME = "FREESURFER_HOME=home SUBJECTS_DIR=. OMP_NUM_THREADS=1 "
 
@@ -103,8 +105,10 @@ def fill(where: Path) -> None:
     singular = MOVED.copy()
     singular[2] = 0
     flat = geometry(FROM[0], (2.4, 2.4, 2.4), (1, 2, 3), axes=((0, 1, 0), (0, -1, 0), (0, 0, 1)))
+    # (three axes of their own, none of them nearest to left and right)
+    no_left = geometry(FROM[0], (2.4, 2.4, 2.4), (1, 2, 3), axes=((0, 1, 0), (0, 0, 1), (0.48, 0.6, 0.64)))
     texts = {
-        "t.lta": lta(MOVED, 1, good, to), "v.lta": lta(MOVED, 0, good, to), "turn.lta": lta(turn, 1, good, to), "sing.lta": lta(singular, 1, good, to), "none.lta": lta(MOVED, 1, none, to), "bad.lta": "hello\n", "noleft.lta": lta(MOVED, 1, flat, to),
+        "t.lta": lta(MOVED, 1, good, to), "v.lta": lta(MOVED, 0, good, to), "turn.lta": lta(turn, 1, good, to), "sing.lta": lta(singular, 1, good, to), "none.lta": lta(MOVED, 1, none, to), "bad.lta": "hello\n", "noleft.lta": lta(MOVED, 1, no_left, to), "flat.lta": lta(MOVED, 1, flat, to),
         "named.lta": lta(MOVED, 1, good, to) + "subject someone\nfscale 0.15\n",
         "r.dat": "sub\n2.4\n2.4\n0.15\n" + "\n".join(" ".join(f"{v:.6f}" for v in r) for r in MOVED) + "\nround\n",
     }  # fmt: skip
@@ -130,7 +134,11 @@ BASE = "--mov m.mgz --ref r.mgz --reg o.lta"
 #: Enough for a look at an option: one coarse separation, a short search.
 SHORT = f"{BASE} --sep 4 --ftol 0.001 --linmintol 0.1 --nitersmax 1"
 QUICK = f"{SHORT} --bf-nsamp 3"
-"""The options with their count of values."""
+#: The options with their count of values.
+VALUES = {"--mov": 1, "--ref": 1, "--targ": 1, "--reg": 1, "--lta": 1, "--regdat": 1, "--s": 1, "--sd": 1, "-SDIR": 1, "--ref-mask": 1, "--mov-mask": 1, "--dof": 1, "--sep": 1, "--ftol": 1, "--linmintol": 1, "--nitersmax": 1, "--bf-lim": 1, "--bf-nsamp": 1, "--sat": 1, "--seed": 1, "--mov-idither": 1, "--ref-fwhm": 1, "--trans": 3, "--rot": 3, "--scale": 3, "--shear": 3, "--init-reg": 1, "--init-reg-save": 1, "--init-reg-save-only": 1, "--params": 1, "--final-cost": 1, "--log-cost": 1, "--init-cost-only": 1, "--movout": 1, "--threads": 1, "--nthreads": 1, "--rusage": 1, "--diag": 1, "--mat2par": 1, "--mat2par-vox": 1, "--mat2rot": 2, "--par2mat": 15, "--lrrev": 2, "--rms": 2, "--landmarks": 6, "--landmarks-2d": 6}  # fmt: skip
+NUMBERS = ("0", "-1", "x", "''", "nan", "2x", "1e1", "1.7")
+MOVING = ("m.mgz", "ms.mgz", "mu.mgz", "mi.mgz", "m4.mgz", "mneg.mgz", "mthick.mgz", "m.nii.gz")
+P2M = "1 2 3 4 5 6 1.1 0.9 1 0.1 -0.05 0.02"
 
 
 def lines(*groups: object) -> list[str]:
@@ -142,17 +150,82 @@ def lines(*groups: object) -> list[str]:
 
 
 LINES: dict[str, tuple[str, list[str]]] = {
-    "cost": ("the cost before a search", lines(
-        (f"{BASE} --init-cost-only c.txt {o}".strip() for o in ("", "--no-dither", "--no-coord-dither", "--no-intensity-dither", "--no-smooth", "--no-smooth --no-dither", "--sep 2", "--sep 1", "--sep 1 --no-smooth", "--sep 3 --sep 5", "--sat 95", "--sat 50 --no-dither", "--seed 7", "--mov-oob")),
-        (f"--mov {m} --ref {r} --reg o.lta --init-cost-only c.txt" for m in ("m.mgz", "ms.mgz", "mu.mgz", "mi.mgz", "m4.mgz", "mneg.mgz", "mthick.mgz", "m.nii.gz") for r in ("r.mgz", "rf.mgz", "rs.mgz", "rob.mgz")),
+    "messages": ("the command line: the usage, versions, options short of their values, checks", lines(
+        "", "--help", "--HELP", "--dof 9 --nitersmax 11 --ftol 0.0123 --linmintol 1e-9 --sat 88.5 --bf-lim 7.25 --help", "--version", "-version", "--version --version", "--version2", f"--version {QUICK}", f"{QUICK} --version", f"--mov m.mgz --version {QUICK}", "--foo", "-mov m.mgz", "-", "x", "''", "--no-Dither", "--NO-SMOOTH --No-BF", "--SD x", "--sdir x", "-sdir x",
+        (f"{BASE} --checkopts {o}" for o in VALUES), (f"{o} {'1 ' * (n - 1)}" for o, n in VALUES.items() if n > 1), f"--debug {BASE} --checkopts", f"{BASE} --Debug --CHECKOPTS --nocheckopts --checkopts", f"{BASE} --usage",
+        "--ref r.mgz --reg o.lta", "--mov m.mgz --reg o.lta", "--mov m.mgz --ref r.mgz", "--mov m.mgz --s sub", "--mov m.mgz --s sub --reg o.lta --checkopts", "--mov m.mgz --s missing --reg o.lta", "--s sub", "--mov m.mgz --s bare --reg o.lta --checkopts",
+        "FREESURFER_HOME= --mov m.mgz --ref r.mgz --reg o.lta --checkopts", "FREESURFER_HOME=no --mov m.mgz --ref r.mgz --reg o.lta --checkopts", "FREESURFER_HOME=no --mov m.mgz --s sub --reg o.lta --checkopts", "SUBJECTS_DIR=no --mov m.mgz --s sub --reg o.lta",
+        (f"--mov {m} --ref {r} --reg o.lta --init-cost-only c.txt" for m, r in (("missing.mgz", "r.mgz"), ("m.mgz", "missing.mgz"), ("text.mgz", "r.mgz"), ("m.mgz", "text.mgz"), ("dir", "r.mgz"), ("cut.mgh", "r.mgz"), ("m.mgz", "cut.mgh"), ("mnogood.mgz", "r.mgz"), ("m.mgz", "rnogood.mgz"), ("mfar.mgz", "r.mgz"), ("mzero.mgz", "r.mgz"), ("mone.mgz", "r.mgz"), ("m.mgz", "rzero.mgz"), ("modd.mgz", "r.mgz"), ("mplane.mgz", "r.mgz"), ("r.mgz", "m.mgz"), ("r.mgz", "r.mgz"))),
         )),
-    "search": ("whole registrations", lines(BASE, QUICK, SHORT, f"{BASE} --sep 4", f"{BASE} --sep 2 --no-bf", f"{BASE} --params p.txt --final-cost c.txt --log-cost l.txt --regdat o.dat", f"--mov ms.mgz --ref rf.mgz --reg o.lta --dof 12 --sep 4", f"--mov m.mgz --ref rob.mgz --reg o.lta --dof 9 --sep 4 --ras2ras")),
+    "cost": ("the cost before a search", lines(
+        (f"{BASE} --init-cost-only c.txt {o}".strip() for o in ("", "--no-dither", "--no-coord-dither", "--no-intensity-dither", "--no-smooth", "--no-smooth --no-dither", "--sep 2", "--sep 1", "--sep 1 --no-smooth", "--sep 3 --sep 5", "--sat 95", "--sat 50 --no-dither", "--seed 7", "--mov-oob", "--mov-oob --no-mov-oob", "--no-cras0", "--regheader", "--cras0 --regheader --cras0", "--centroid", "--centroid --no-cras0", "--no-cras0 --centroid", "--centroid --cras0", "--centroid --trans 1 2 3")),
+        (f"--mov {m} --ref {r} --reg o.lta --init-cost-only c.txt" for m in MOVING for r in ("r.mgz", "rf.mgz", "rs.mgz", "rob.mgz")),
+        (f"{BASE} --init-cost-only c.txt --sat {n}" for n in (*NUMBERS, "100", "99.999", "120", "1e9", "-5")), (f"{BASE} --init-cost-only c.txt --seed {n}" for n in ("1", "-1", "x", "2147483563", "-2147483563", "2147483647", "9999999999", "1.7", "''")),
+        (f"{BASE} --init-cost-only c.txt --sep {n}" for n in ("8", "9", "31", "100", "200", "2x")), (f"{BASE} --init-cost-only {c}" for c in ("no/c.txt", "dir")), f"{BASE} --init-cost-only c.txt --log-cost l.txt --movout v.mgz", f"{BASE} --init-cost-only c.txt --log-cost no/l.txt", f"{BASE} --init-cost-only c.txt --movout no/v.mgz",
+        (f"{BASE} --init-cost-only c.txt --mov-idither {v} {o}".strip() for v in ("mdither.mgz", "missing.mgz", "r.mgz") for o in ("", "--no-intensity-dither")), (f"{BASE} --init-cost-only c.txt --ref-fwhm {n}" for n in ("3", "0", "-2", "x", "1.5 --no-smooth", "3 --ref-fwhm x")),
+        )),
+    "masks": ("the masks and the subject", lines(
+        (f"{BASE} --init-cost-only c.txt --ref-mask {m}" for m in ("rmask.mgz", "rmaskf.mgz", "rsmall.mgz", "rzero.mgz", "missing.mgz", "r.mgz")), (f"{BASE} --init-cost-only c.txt --movout v.mgz --mov-mask {m}" for m in ("mmask.mgz", "mmaskf.mgz", "mzero.mgz", "missing.mgz", "m4.mgz")),
+        "--mov m4.mgz --ref r.mgz --reg o.lta --init-cost-only c.txt --movout v.mgz --mov-mask mmask.mgz", (f"--mov {v} --ref r.mgz --reg o.lta --init-cost-only c.txt --movout v.nii.gz --mov-mask mmask.mgz" for v in MOVING), f"{BASE} --ref-mask rmask.mgz --no-ref-mask --init-cost-only c.txt",
+        (f"--mov m.mgz --s sub --reg o.lta --init-cost-only c.txt {o}".strip() for o in ("", "--no-ref-mask", "--ref other.mgz", "--ref r.mgz", "--ref-mask rmask.mgz", "--ref-mask other.mgz", "--sd .", "--sd dir", "-SDIR sub")), "--mov m.mgz --no-ref-mask --s sub --reg o.lta --init-cost-only c.txt", "--mov m.mgz --s bare --reg o.lta --init-cost-only c.txt", "--mov m.mgz --s bare --no-ref-mask --reg o.lta --init-cost-only c.txt",
+        "--sd dir --mov m.mgz --s sub --reg o.lta", f"--mov m.mgz --s sub --reg o.lta {QUICK.split('--reg o.lta')[1]}", "--mov m.mgz --s sub --reg o.lta --regdat o.dat --no-bf --sep 4 --nitersmax 1",
+        )),
+    "start": ("the first registration", lines(
+        (f"{BASE} --init-cost-only c.txt {o}" for o in ("--trans 1 2 3", "--trans 1 x 3", "--rot 5 -4 3", "--rot 0 0 200", "--scale 1.1 0.9 1.05", "--scale 1 0 1", "--shear 0.1 0.05 -0.02", "--rot 5 -4 3 --trans 1 2 3 --cras0", "--rot nan 0 0", "--trans 1e30 0 0", "--rot 90 0 0 --scale 0.5 0.5 0.5 --shear 0.3 0 0")),
+        (f"{BASE} --init-cost-only c.txt --init-reg {r}" for r in ("t.lta", "v.lta", "turn.lta", "sing.lta", "none.lta", "bad.lta", "missing.lta", "r.dat", "identity.nofile")), f"{BASE} --init-cost-only c.txt --init-reg t.lta --cras0", f"{BASE} --init-cost-only c.txt --init-reg t.lta --trans 1 2 3",
+        (f"{BASE} {k} {f}" for k in ("--init-reg-save", "--init-reg-save-only") for f in ("i.lta --init-cost-only c.txt", "i.dat --init-cost-only c.txt", "i.xfm --init-cost-only c.txt", "no/i.lta --init-cost-only c.txt")), f"{BASE} --init-reg-save-only i.lta --s sub", f"{BASE} --init-reg-save-only i.lta --rot 5 5 5 --scale 0 1 1", f"{BASE} --init-reg-save-only i.lta --init-reg-save j.lta --init-cost-only c.txt",
+        )),
+    "search": ("whole registrations", lines(BASE, QUICK, SHORT, f"{BASE} --sep 4", f"{BASE} --sep 2 --no-bf", f"{BASE} --params p.txt --final-cost c.txt --log-cost l.txt --regdat o.dat", "--mov ms.mgz --ref rf.mgz --reg o.lta --dof 12 --sep 4", "--mov m.mgz --ref rob.mgz --reg o.lta --dof 9 --sep 4 --ras2ras --regdat o.dat", f"{BASE} --sep 5 --sep 3",
+        (f"{QUICK} {o}" for o in ("--dof 3", "--dof 7", "--dof 9", "--dof 12", "--dof 1", "--dof 0", "--dof -2", "--dof -99", "--dof x", "--9", "--12", "--6", "--zscale", "--2dz", "--xztrans+yrot", "--xytrans+zrot", "--xytrans+zrot+xyscale+xyshear", "--2dz --12", "--zscale --dof 6", "--zscale --9", "--mov-oob", "--no-bf --bf", "--no-dither --no-smooth", "--debug", "--conf-ref", "--ras2ras", "--threads 3", "--threads 0", "--threads x", "--nthreads -2", "--nthreads 4", "--rusage u.txt", "--diag 0", "--diag -1", "--diag x")),
+        "--mov mplane.mgz --ref r.mgz --reg o.lta --sep 4 --nitersmax 1 --2dz", "--mov mplane.mgz --ref r.mgz --reg o.lta --sep 4 --nitersmax 1 --xytrans+zrot --bf-lim 5",
+        )),
+    "powell": ("the search's settings", lines(
+        (f"{SHORT} --bf-lim {n}" for n in ("10", "x", "0.5", "-3")), (f"{SHORT} --bf-nsamp {n}" for n in ("5", "x", "1", "0", "2.9")), (f"{SHORT} --bf-lim {a} --bf-nsamp {b}" for a, b in (("7.3", "4"), ("90", "6"), ("0", "0"))), (f"{QUICK} --nitersmax {n}" for n in ("0", "-1", "2", "x", "3")), (f"{QUICK} --ftol {n}" for n in ("0", "1", "x", "-1", "0.1")), (f"{QUICK} --linmintol {n}" for n in ("1", "x", "1e-6", "10")),
+        )),
+    "outputs": ("the files written and those that cannot be", lines(
+        (f"--mov m.mgz --ref r.mgz --sep 4 --no-bf --nitersmax 1 --linmintol 1 {o}" for o in ("--lta o.lta", "--reg o.dat", "--reg o.xfm", "--reg o.fslmat", "--reg o", "--reg no/o.lta", "--reg dir", "--reg o.lta --regdat p.lta", "--reg o.lta --regdat p.dat --s sub --ref r.mgz", "--reg o.lta --regdat no/p.dat", "--reg o.lta --params no/p.txt", "--reg o.lta --final-cost no/p.txt", "--reg o.lta --params dir", "--reg o.lta --params p.txt --s sub --ref r.mgz --no-ref-mask", "--reg o.lta --log-cost l.txt", "--reg o.lta --conf-ref --params p.txt")),
+        f"--mov m.mgz --ref r.mgz --sep 4 --no-bf --nitersmax 1 --linmintol 1 --reg o.lta --s {'n' * 1100} --no-ref-mask",
+        )),
+    "limits": ("what FreeSurfer has no room for, or never ends", lines(
+        f"{BASE} {'--sep 4 ' * 10}--no-bf --nitersmax 0", f"{BASE} {'--sep 4 ' * 11}", f"{BASE} --sep 0", f"{BASE} --sep x", f"{QUICK} --dof 13", f"{QUICK} --dof 99 --2dz", f"--mov m.mgz --reg o.lta --s {'n' * 3000}",
+        )),
+    "alone": ("the options that are programs of their own", lines(
+        (f"{k} {r}" for k in ("--mat2par", "--mat2par-vox") for r in ("t.lta", "v.lta", "turn.lta", "sing.lta", "none.lta", "bad.lta", "missing.lta", "r.dat", "identity.nofile")), (f"--mat2rot {r} o.lta" for r in ("t.lta", "v.lta", "turn.lta", "none.lta", "bad.lta", "missing.lta", "r.dat")), "--mat2rot t.lta no/o.lta", "--mat2rot t.lta o.dat",
+        (f"--par2mat {P2M} {a} {b} {c}" for a, b, c in (("m.mgz", "r.mgz", "o.lta"), ("m.mgz", "rob.mgz", "o.dat"), ("missing.mgz", "r.mgz", "o.lta"), ("m.mgz", "missing.mgz", "o.lta"), ("m.mgz", "r.mgz", "no/o.lta"))), f"--s someone --par2mat {P2M} m.mgz r.mgz o.lta", "--par2mat 0 0 0 0 0 0 0 1 1 0 0 0 m.mgz r.mgz o.lta", "--par2mat x 0 0 0 0 0 1 1 1 0 0 0 m.mgz r.mgz o.lta",
+        (f"--lrrev {r} o.lta" for r in ("t.lta", "v.lta", "turn.lta", "none.lta", "bad.lta", "missing.lta", "noleft.lta", "flat.lta", "named.lta")), "--lrrev t.lta no/o.lta",
+        (f"--rms {o}" for o in ("50 f.txt t.lta turn.lta", "50 nofile t.lta turn.lta", "50 f.txt t.lta v.lta", "50 f.txt r.dat t.lta", "x f.txt t.lta v.lta", "0 f.txt t.lta v.lta", "-3 f.txt t.lta v.lta", ".x f.txt t.lta v.lta", "50 f.txt", "50 f.txt t.lta", "50 no/f.txt t.lta turn.lta", "50 f.txt missing.lta t.lta", "50 f.txt t.lta missing.lta", "50 f.txt t.lta t.lta", "50 f.txt t.lta turn.lta more words", "1e1 f.txt t.lta turn.lta")),
+        (f"--landmarks{d} {p} stvp {k} m.mgz r.mgz o.lta" for d in ("", "-2d") for p in ("p.txt", "p3.txt", "p2.txt", "pgap.txt", "pshort.txt", "pbad.txt", "pempty.txt", "missing.txt") for k in ("RAS", "VOX", "TKR")), (f"--landmarks{d} a.json b.json {k} m.mgz r.mgz o.lta q.json" for d in ("", "-2d") for k in ("RAS", "VOX", "TKR")),
+        "--landmarks a.json few.json RAS m.mgz r.mgz o.lta", "--landmarks a.json b.json ras m.mgz r.mgz o.lta", "--landmarks p.txt stvp RAS missing.mgz r.mgz o.lta", "--landmarks p.txt stvp RAS m.mgz missing.mgz o.lta", "--landmarks p.txt stvp RAS m.mgz r.mgz no/o.lta", "--landmarks p.txt stvp RAS m.mgz r.mgz o.lta q.json", "--landmarks p.txt stvp VOX m.mgz r.mgz o.dat q.json", "--landmarks json.a b.json RAS m.mgz r.mgz o.lta", "--landmarks missing.json b.json RAS m.mgz r.mgz o.lta", "--s someone --landmarks p.txt stvp RAS m.mgz r.mgz o.lta", "--landmarks p.txt stvp RAS m.mgz r.mgz o.lta q.json more",
+        )),
 }  # fmt: skip
 
 
 def draw(rng: np.random.Generator, where: Path) -> str:
-    return HOME + QUICK
+    """A pair of volumes of the head in any type and position, and options for them."""
+    axes = [mgh.CORONAL, ((-1, 0, 0), (0, 1, 0), (0, 0, 1)), ((0, 1, 0), (0, 0, -1), (1, 0, 0)), turned(0.96, 0.8, 1), turned(0.8, 0.96, 0.6)]  # fmt: skip
+    kinds = [mgh.UCHAR, mgh.SHORT, mgh.FLOAT, mgh.INT]
+    size = float(rng.uniform(0.8, 1.15))
+    for name, levels, count, span in (("rm", BOLD, (12, 26), (2.0, 4.0)), ("rr", T1, (20, 38), (1.0, 2.2))):  # fmt: skip
+        shape = tuple(int(n) for n in rng.integers(*count, 3))
+        voxel = tuple(float(v) for v in np.round(rng.uniform(*span, 3), 2)) if rng.random() < 0.5 else (float(np.round(rng.uniform(*span), 1)),) * 3  # fmt: skip
+        centre = tuple(float(v) for v in np.round(rng.normal(size=3) * 4, 2))
+        at = axes[int(rng.integers(len(axes)))]
+        turn = np.linalg.qr(np.eye(3) + rng.normal(size=(3, 3)) * 0.05)[0]
+        turn = turn @ np.diag(np.sign(np.diag(turn)))
+        v = contrast(rng, head(points(shape, voxel, centre, at) @ turn, size), levels, float(rng.uniform(0, 15)))  # fmt: skip
+        kind = int(rng.choice(kinds))
+        v = v if kind == mgh.FLOAT else np.round(v / (4 if kind == mgh.UCHAR and name == "rm" else 1)).clip(0, 255 if kind == mgh.UCHAR else 30000)  # fmt: skip
+        mgh.write(where / f"{name}.mgz", mgh.mgh(v, kind=kind, voxel=voxel, centre=centre, axes=at))
+    mask = "--ref-mask rr.mgz"
+    options = {
+        f"--dof {rng.choice([3, 6, 7, 9, 12])}": 0.4, "--zscale": 0.05, "--2dz": 0.05, "--xytrans+zrot": 0.05, f"--seed {rng.integers(-99, 99999)}": 0.3, "--no-dither": 0.1, "--no-coord-dither": 0.1, "--no-intensity-dither": 0.1, "--no-smooth": 0.15, "--mov-oob": 0.15, f"--sat {rng.uniform(80, 99.9):.2f}": 0.2, mask: 0.2,
+        "--no-cras0": 0.1, "--centroid": 0.15, f"--rot {rng.normal() * 5:.2f} {rng.normal() * 5:.2f} {rng.normal() * 5:.2f}": 0.2, f"--ref-fwhm {rng.uniform(0.5, 6):.1f}": 0.1, "--ras2ras": 0.1, "--regdat o.dat": 0.3, "--params p.txt": 0.2, "--log-cost l.txt": 0.2, "--no-bf": 0.2, "--conf-ref": 0.02, "--debug": 0.05,
+    }  # fmt: skip
+    chosen = [o for o, q in options.items() if rng.random() < q]
+    seps = " ".join(f"--sep {n}" for n in rng.choice([2, 3, 4, 5, 6, 8], int(rng.integers(1, 3))))
+    how = f"--nitersmax {rng.integers(1, 5)} --ftol {rng.choice([1e-7, 1e-4, 1e-2])} --linmintol {rng.choice([1e-3, 1e-2, 0.1])} --bf-nsamp {rng.integers(2, 12)}"  # fmt: skip
+    return HOME + " ".join(["--mov rm.mgz --ref rr.mgz --reg o.lta", seps, how, *chosen])
 
 
-RANDOM = {"smoke": (0, 1)}
-LINES_OF = Lines(PROGRAM, fill, LINES, RANDOM, draw, {"mask": mask, "memory": MEMORY})
+RANDOM = {"smoke": (12, 1), "standard": (250, 2)}
+LINES_OF = Lines(PROGRAM, fill, LINES, RANDOM, draw, {"mask": mask, "memory": MEMORY, "crashes": CRASHES})

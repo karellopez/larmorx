@@ -19,7 +19,7 @@ use larmorx_fs_core::{Process, Stop};
 
 use super::options::Options;
 use super::search::matrix_of;
-use super::{CRASHED, error, failed, say, tell};
+use super::{CRASHED, error, failed, say, tell, written};
 use crate::formats::AnyFormat;
 use crate::input::{Reader, contents};
 use crate::text::doubles;
@@ -77,7 +77,7 @@ pub fn rotation(p: &mut Process, name: &[u8], output: &[u8]) -> Stop {
     let mut work = || {
         let mut lta = transform::read(p, name, Kind::Named, true)?.ok_or(Stop::Exit(1))?;
         p.lta_mat2_rot_mat(&mut lta)?;
-        p.lta_write(&lta, output)
+        written(p, &lta, output)
     };
     work().map_or_else(|stop| stop, Stop::Exit)
 }
@@ -104,7 +104,7 @@ pub fn from_parameters(p: &mut Process, o: &Options, words: &[Vec<u8>]) -> Stop 
         let kind = lta_type::LINEAR_RAS_TO_RAS;
         let mut lta = p.lta_create(Some(&src), Some(&dst), Some(&back), kind)?;
         lta.subject = subject(o);
-        p.lta_write(&lta, &words[14])
+        written(p, &lta, &words[14])
     };
     work().map_or_else(|stop| stop, Stop::Exit)
 }
@@ -130,20 +130,22 @@ pub fn reversed(p: &mut Process, name: &[u8], output: &[u8]) -> Stop {
         let kind = lta.kind;
         p.lta_change_type(&mut lta, lta_type::LINEAR_RAS_TO_RAS)?;
         let back = inverse(p, first(&lta))?.ok_or(Stop::Exit(1))?;
-        let Some(src) = lta.xforms.first().map(|t| t.src.clone()) else {
+        let Some(mut src) = lta.xforms.first().map(|t| t.src.clone()) else {
             return Err(Stop::Exit(1));
         };
+        src.ras_good_flag = src.valid;
         let to_scanner = p.vox2ras_scanner(&src, 0, false)?;
-        let to_voxels = inverse(p, Some(&to_scanner))?.ok_or(Stop::Exit(1))?;
-        let times = |p: &mut Process, a: &Matrix, b: &Matrix| match p.matrix_multiply(
-            Some(a),
+        let to_voxels = inverse(p, Some(&to_scanner))?;
+        // (a matrix that is not there ends the program, after the library's message)
+        let times = |p: &mut Process, a: Option<&Matrix>, b: &Matrix| match p.matrix_multiply(
+            a,
             Some(b),
             None,
         )? {
             Returned::New(m) => Ok(m),
             _ => Err(Stop::Exit(1)),
         };
-        let m = times(p, &to_voxels, &back)?;
+        let m = times(p, to_voxels.as_ref(), &back)?;
         let mut letters = [0u8; 4];
         p.dircos_to_orientation_string(&src, &mut letters);
         let shown = [b"Orientation ", &letters[..3], b"\n"].concat();
@@ -159,7 +161,7 @@ pub fn reversed(p: &mut Process, name: &[u8], output: &[u8]) -> Stop {
         let mut at = Matrix::zeros(4, 1, MATRIX_REAL);
         (1..=4).for_each(|r| at.set(r, 1, m.at(r, 4)));
         at.set(k, 1, (n - 1) as f32 - at.at(k, 1));
-        let shift = times(p, &to_scanner, &at)?;
+        let shift = times(p, Some(&to_scanner), &at)?;
         let mut values = parameters_of(p, &mut lta)?;
         p.put_out(b"Input Parameters: ");
         p.put_out(&list(&values));
@@ -173,7 +175,7 @@ pub fn reversed(p: &mut Process, name: &[u8], output: &[u8]) -> Stop {
         }
         p.lta_invert(&mut lta, LtaInto::Itself)?;
         p.lta_change_type(&mut lta, kind)?;
-        p.lta_write(&lta, output)
+        written(p, &lta, output)
     };
     work().map_or_else(|stop| stop, Stop::Exit)
 }
@@ -336,7 +338,7 @@ pub fn landmarks(
     let mut lta = p.lta_create(Some(&src), Some(&dst), Some(&m), kind)?;
     p.lta_change_type(&mut lta, lta_type::LINEAR_RAS_TO_RAS)?;
     lta.subject = subject(o);
-    let status = p.lta_write(&lta, &words[5])?;
+    let status = written(p, &lta, &words[5])?;
     if words.len() == 7 {
         let mut set = PointSet::default();
         for at in &from {
@@ -345,7 +347,7 @@ pub fn landmarks(
             v.set(4, 1, 1.0);
             let q = product(p, first(&lta), Some(&v))?;
             let [x, y, z] = [1, 2, 3].map(|r| f64::from(q.at(r, 1)));
-            set.add(Point::new(x, y, z, 0.0));
+            set.add(Point::new(x, y, z, 1.0));
         }
         set.save(&words[6]);
     }

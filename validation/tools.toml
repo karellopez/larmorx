@@ -147,8 +147,8 @@ id = "workbench"
 title = "Connectome Workbench's wb_command (create-signed-distance-volume, metric-dilate, metric-fill-holes, metric-mask, metric-remove-islands, metric-resample, surface-affine-regression, surface-apply-affine, surface-apply-warpfield, surface-modify-sphere, surface-resample, surface-sphere-project-unproject, volume-to-surface-mapping)"
 eco = "workbench"
 use = ["larmorx workbench wb_command", "larmorx-gpl workbench wb_command", "lx.workbench"]
-how = "replica in `larmorx-gpl` (GNU GPL version 3), `experimental` (2026-12-24: Workbench 2.2.1's command line, help, messages and GIFTI files, NIfTI volumes read and written, and the thirteen commands fMRIPrep runs with every option and failure; WB-01 to WB-24 corrected by default, each with `reproduce`)"
-validation = "[{workbench-create-signed-distance-volume.pass} of {workbench-create-signed-distance-volume.compared}](record:workbench-create-signed-distance-volume), [{workbench-metric-dilate.pass} of {workbench-metric-dilate.compared}](record:workbench-metric-dilate), [{workbench-metric-fill-holes.pass} of {workbench-metric-fill-holes.compared}](record:workbench-metric-fill-holes), [{workbench-metric-mask.pass} of {workbench-metric-mask.compared}](record:workbench-metric-mask), [{workbench-metric-remove-islands.pass} of {workbench-metric-remove-islands.compared}](record:workbench-metric-remove-islands), [{workbench-metric-resample.pass} of {workbench-metric-resample.compared}](record:workbench-metric-resample), [{workbench-surface-affine-regression.pass} of {workbench-surface-affine-regression.compared}](record:workbench-surface-affine-regression), [{workbench-surface-apply-affine.pass} of {workbench-surface-apply-affine.compared}](record:workbench-surface-apply-affine), [{workbench-surface-apply-warpfield.pass} of {workbench-surface-apply-warpfield.compared}](record:workbench-surface-apply-warpfield), [{workbench-surface-modify-sphere.pass} of {workbench-surface-modify-sphere.compared}](record:workbench-surface-modify-sphere), [{workbench-surface-resample.pass} of {workbench-surface-resample.compared}](record:workbench-surface-resample), [{workbench-surface-sphere-project-unproject.pass} of {workbench-surface-sphere-project-unproject.compared}](record:workbench-surface-sphere-project-unproject) and [{workbench-volume-to-surface-mapping.pass} of {workbench-volume-to-surface-mapping.compared}](record:workbench-volume-to-surface-mapping) groups of command lines: the same exit status, messages and files, byte for byte, with `reproduce`; by default the same, or the defect named; fMRIPrep's calls on three recorded heads and three functional series"
+how = "replica in `larmorx-gpl` (GNU GPL version 3), `experimental` (2026-12-24: Workbench 2.2.1's command line, help, messages and GIFTI files, NIfTI volumes read and written, and the thirteen commands fMRIPrep runs with every option and failure; WB-01 to WB-24 corrected by default, each with `reproduce`); clean room in `larmorx` (Apache-2.0), `experimental` (2026-12-24: seven of the thirteen commands, `crates/larmorx-workbench`)"
+validation = "[{workbench-create-signed-distance-volume.pass} of {workbench-create-signed-distance-volume.compared}](record:workbench-create-signed-distance-volume), [{workbench-metric-dilate.pass} of {workbench-metric-dilate.compared}](record:workbench-metric-dilate), [{workbench-metric-fill-holes.pass} of {workbench-metric-fill-holes.compared}](record:workbench-metric-fill-holes), [{workbench-metric-mask.pass} of {workbench-metric-mask.compared}](record:workbench-metric-mask), [{workbench-metric-remove-islands.pass} of {workbench-metric-remove-islands.compared}](record:workbench-metric-remove-islands), [{workbench-metric-resample.pass} of {workbench-metric-resample.compared}](record:workbench-metric-resample), [{workbench-surface-affine-regression.pass} of {workbench-surface-affine-regression.compared}](record:workbench-surface-affine-regression), [{workbench-surface-apply-affine.pass} of {workbench-surface-apply-affine.compared}](record:workbench-surface-apply-affine), [{workbench-surface-apply-warpfield.pass} of {workbench-surface-apply-warpfield.compared}](record:workbench-surface-apply-warpfield), [{workbench-surface-modify-sphere.pass} of {workbench-surface-modify-sphere.compared}](record:workbench-surface-modify-sphere), [{workbench-surface-resample.pass} of {workbench-surface-resample.compared}](record:workbench-surface-resample), [{workbench-surface-sphere-project-unproject.pass} of {workbench-surface-sphere-project-unproject.compared}](record:workbench-surface-sphere-project-unproject) and [{workbench-volume-to-surface-mapping.pass} of {workbench-volume-to-surface-mapping.compared}](record:workbench-volume-to-surface-mapping) groups of command lines: the same exit status, messages and files, byte for byte, with `reproduce`; by default the same, or the defect named; fMRIPrep's calls on three recorded heads and three functional series; the clean room, judged by value: [{workbench-metric-mask-clean-room.pass} of {workbench-metric-mask-clean-room.compared}](record:workbench-metric-mask-clean-room), [{workbench-metric-resample-clean-room.pass} of {workbench-metric-resample-clean-room.compared}](record:workbench-metric-resample-clean-room), [{workbench-surface-affine-regression-clean-room.pass} of {workbench-surface-affine-regression-clean-room.compared}](record:workbench-surface-affine-regression-clean-room), [{workbench-surface-apply-affine-clean-room.pass} of {workbench-surface-apply-affine-clean-room.compared}](record:workbench-surface-apply-affine-clean-room), [{workbench-surface-modify-sphere-clean-room.pass} of {workbench-surface-modify-sphere-clean-room.compared}](record:workbench-surface-modify-sphere-clean-room), [{workbench-surface-resample-clean-room.pass} of {workbench-surface-resample-clean-room.compared}](record:workbench-surface-resample-clean-room) and [{workbench-surface-sphere-project-unproject-clean-room.pass} of {workbench-surface-sphere-project-unproject-clean-room.compared}](record:workbench-surface-sphere-project-unproject-clean-room) groups"
 
 [[tool]]
 id = "confounds"
@@ -495,6 +495,48 @@ id = "workbench-volume-to-surface-mapping"
 larmorx = "`lx.workbench.volume_to_surface_mapping` and `larmorx workbench wb_command -volume-to-surface-mapping` (the replica, `crates-gpl/larmorx-gpl-workbench`, GNU GPL version 3)"
 reference = "Connectome Workbench 2.2.1's official Linux program, run beside larmorx in a folder made for the case"
 status = "`experimental` ({workbench-volume-to-surface-mapping.pass} of {workbench-volume-to-surface-mapping.compared} groups of lines identical)"
+
+[[record]]
+id = "workbench-metric-mask-clean-room"
+larmorx = "`lx.workbench.metric_mask(implementation=\"clean-room\")` and `larmorx --implementation clean-room workbench wb_command -metric-mask` (clean room, `crates/larmorx-workbench`, Apache-2.0)"
+reference = "Connectome Workbench 2.2.1's official Linux program, run beside larmorx in a folder made for the case; judged by value (`specs/wb-command.md` §10)"
+status = "`experimental` ({workbench-metric-mask-clean-room.pass} of {workbench-metric-mask-clean-room.compared} groups of lines within the thresholds)"
+
+[[record]]
+id = "workbench-metric-resample-clean-room"
+larmorx = "`lx.workbench.metric_resample(implementation=\"clean-room\")` and `larmorx --implementation clean-room workbench wb_command -metric-resample` (clean room, `crates/larmorx-workbench`, Apache-2.0)"
+reference = "Connectome Workbench 2.2.1's official Linux program, run beside larmorx in a folder made for the case; judged by value (`specs/wb-command.md` §10)"
+status = "`experimental` ({workbench-metric-resample-clean-room.pass} of {workbench-metric-resample-clean-room.compared} groups of lines within the thresholds)"
+
+[[record]]
+id = "workbench-surface-affine-regression-clean-room"
+larmorx = "`lx.workbench.surface_affine_regression(implementation=\"clean-room\")` and `larmorx --implementation clean-room workbench wb_command -surface-affine-regression` (clean room, `crates/larmorx-workbench`, Apache-2.0)"
+reference = "Connectome Workbench 2.2.1's official Linux program, run beside larmorx in a folder made for the case; judged by value (`specs/wb-command.md` §10)"
+status = "`experimental` ({workbench-surface-affine-regression-clean-room.pass} of {workbench-surface-affine-regression-clean-room.compared} groups of lines within the thresholds)"
+
+[[record]]
+id = "workbench-surface-apply-affine-clean-room"
+larmorx = "`lx.workbench.surface_apply_affine(implementation=\"clean-room\")` and `larmorx --implementation clean-room workbench wb_command -surface-apply-affine` (clean room, `crates/larmorx-workbench`, Apache-2.0)"
+reference = "Connectome Workbench 2.2.1's official Linux program, run beside larmorx in a folder made for the case; judged by value (`specs/wb-command.md` §10)"
+status = "`experimental` ({workbench-surface-apply-affine-clean-room.pass} of {workbench-surface-apply-affine-clean-room.compared} groups of lines within the thresholds)"
+
+[[record]]
+id = "workbench-surface-modify-sphere-clean-room"
+larmorx = "`lx.workbench.surface_modify_sphere(implementation=\"clean-room\")` and `larmorx --implementation clean-room workbench wb_command -surface-modify-sphere` (clean room, `crates/larmorx-workbench`, Apache-2.0)"
+reference = "Connectome Workbench 2.2.1's official Linux program, run beside larmorx in a folder made for the case; judged by value (`specs/wb-command.md` §10)"
+status = "`experimental` ({workbench-surface-modify-sphere-clean-room.pass} of {workbench-surface-modify-sphere-clean-room.compared} groups of lines within the thresholds)"
+
+[[record]]
+id = "workbench-surface-resample-clean-room"
+larmorx = "`lx.workbench.surface_resample(implementation=\"clean-room\")` and `larmorx --implementation clean-room workbench wb_command -surface-resample` (clean room, `crates/larmorx-workbench`, Apache-2.0)"
+reference = "Connectome Workbench 2.2.1's official Linux program, run beside larmorx in a folder made for the case; judged by value (`specs/wb-command.md` §10)"
+status = "`experimental` ({workbench-surface-resample-clean-room.pass} of {workbench-surface-resample-clean-room.compared} groups of lines within the thresholds)"
+
+[[record]]
+id = "workbench-surface-sphere-project-unproject-clean-room"
+larmorx = "`lx.workbench.surface_sphere_project_unproject(implementation=\"clean-room\")` and `larmorx --implementation clean-room workbench wb_command -surface-sphere-project-unproject` (clean room, `crates/larmorx-workbench`, Apache-2.0)"
+reference = "Connectome Workbench 2.2.1's official Linux program, run beside larmorx in a folder made for the case; judged by value (`specs/wb-command.md` §10)"
+status = "`experimental` ({workbench-surface-sphere-project-unproject-clean-room.pass} of {workbench-surface-sphere-project-unproject-clean-room.compared} groups of lines within the thresholds)"
 
 [[record]]
 id = "tedana-t2smap-replica"

@@ -336,6 +336,14 @@ python -P function.py follow rotation freesurfer gentle ours --heads film --save
 python -P function.py film rotation freesurfer msm gentle ours --heads msm-film --save-as=-msm
 python -P function.py follow rotation freesurfer msm gentle ours --heads msm-film --save-as=-msm
 python -P function.py follow rotation freesurfer msm gentle ours --save-as=-six     # the recorded heads
+# fifty people whose parcels were drawn by hand (Mindboggle-101; drawn_heads.json holds the choice)
+python -P drawn_heads.py fetch            # their archives read as streams (15.8 GB), 1.8 GB kept
+python -P prepare.py drawn                # and originals.py fs drawn; originals.py msm msm-drawn
+python -P ours.py ours --heads drawn      # and rotation, gentle, as above
+python -P measure.py rotation freesurfer gentle ours --heads drawn --save-as {}-drawn
+python -P measure.py rotation freesurfer msm gentle ours --heads msm-drawn --save-as {}-drawn6
+python -P arriving.py turned              # spheres turned at random before the call
+python -P arriving.py wrong               # what a wrong end looks like
 python -P tables.py                       # results/, this page's and the record's tables; --check compares them
 python -P picture.py                      # a picture a hemisphere, outside git
 ```

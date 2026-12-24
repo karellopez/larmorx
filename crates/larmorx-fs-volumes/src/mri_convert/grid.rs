@@ -223,7 +223,11 @@ fn like(
 /// The template made from the input's grid (or the transform's destination).
 fn made(p: &mut Process, o: &Options, m: &Mri, transform: Option<&Lta>) -> Result<Mri, Stop> {
     let mut t = header(p, m)?;
-    if let Some(dst) = transform.map(|l| &l.xforms[0].dst).filter(|g| g.valid != 0) {
+    if let Some(dst) = transform
+        .and_then(|l| l.xforms.first())
+        .map(|t| &t.dst)
+        .filter(|g| g.valid != 0)
+    {
         p.use_vol_geom(dst, &mut t)?;
     }
     if o.conform.on {

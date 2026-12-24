@@ -93,29 +93,33 @@ pub(super) fn read(p: &mut Process, o: &Options, m: &Mri) -> Result<Option<Lta>,
 fn devolve(p: &mut Process, subject: &[u8], lta: &mut Lta) -> Result<(), Stop> {
     say_all(p, &[b"INFO: devolving XFM (", subject, b")"]);
     say(p, "-------- before ---------");
-    p.matrix_print(Some(false), lta.xforms[0].m_l.as_ref(), 5);
-    let mut m = lta.xforms[0].m_l.take();
+    let matrix = lta.xforms.first().and_then(|t| t.m_l.as_ref());
+    p.matrix_print(Some(false), matrix, 5);
+    let mut m = lta.xforms.first_mut().and_then(|t| t.m_l.take());
     let done = p.devolve_xfm(subject, m.as_mut(), None)?;
     let failed = matches!(done, larmorx_fs_core::maths::Returned::Nothing);
     if let larmorx_fs_core::maths::Returned::New(new) = done {
         m = Some(new);
     }
-    lta.xforms[0].m_l = m;
     if failed {
         return Err(Stop::Exit(1));
     }
+    if let Some(t) = lta.xforms.first_mut() {
+        t.m_l = m;
+    }
     say(p, "-------- after ---------");
-    p.matrix_print(Some(false), lta.xforms[0].m_l.as_ref(), 5);
+    let matrix = lta.xforms.first().and_then(|t| t.m_l.as_ref());
+    p.matrix_print(Some(false), matrix, 5);
     say(p, "-----------------");
     Ok(())
 }
 
 /// `-ait`: the matrix inverted, the two grids' places changed.
 fn invert(p: &mut Process, name: &[u8], lta: &mut Lta) -> Result<(), Stop> {
-    let t = &lta.xforms[0];
-    let Some(inverse) = transform::inverse(p, t.m_l.as_ref())? else {
+    let matrix = lta.xforms.first().and_then(|t| t.m_l.as_ref());
+    let Some(inverse) = transform::inverse(p, matrix)? else {
         p.put_err(b"ERROR: inverting transform\n");
-        p.matrix_print(Some(false), t.m_l.as_ref(), 5);
+        p.matrix_print(Some(false), matrix, 5);
         return Err(Stop::Exit(1));
     };
     lta.xforms[0].m_l = Some(inverse);
@@ -197,6 +201,7 @@ pub(super) fn onto(
         };
         // (a volume that cannot be moved leaves the other's empty)
         regrid::moved(p, m, &mut out, a.as_ref(), how.code(), threads)?;
+        several_frames(p, m)?;
         *m = out;
     }
     if m.kind != t.kind && !o.keep_type {
@@ -240,7 +245,7 @@ fn place(p: &mut Process, m: &Mri) -> Result<Matrix, Stop> {
     Ok(if reproduce { read } else { now })
 }
 
-/// A volume on the grid of `--like`, of the input's type and frames (FS-1743: FreeSurfer's has one).
+/// A volume on the grid of `--like`, of the input's type and frames (FS-1743).
 fn like(p: &mut Process, name: &[u8], m: &Mri) -> Result<Mri, Stop> {
     let Some(like) = p.mri_read_header(name, ftype::UNKNOWN)? else {
         p.note(&FS_1047, "an error");
@@ -248,19 +253,23 @@ fn like(p: &mut Process, name: &[u8], m: &Mri) -> Result<Mri, Stop> {
         let end = b" could not be read (FreeSurfer crashes here)";
         return Err(failed(p, &[head.as_bytes(), name, end]));
     };
-    let mut frames = 1;
-    if m.nframes > 1 {
-        if p.mode().reproduce() {
-            p.note(&FS_1743, "FreeSurfer's crash");
-            return Err(Stop::Exit(139));
-        }
-        p.note(&FS_1743, "every frame");
-        frames = m.nframes;
-    }
     let g = &like.geom;
-    let mut out = p.mri_alloc_sequence(g.width, g.height, g.depth, m.kind, frames)?;
+    let mut out = p.mri_alloc_sequence(g.width, g.height, g.depth, m.kind, m.nframes)?;
     p.mri_copy_header(&like, Some(&mut out))?;
     Ok(out)
+}
+
+/// FS-1743: FreeSurfer's volume on the grid of `--like` has one frame, and it writes the others past it.
+fn several_frames(p: &mut Process, m: &Mri) -> Result<(), Stop> {
+    if m.nframes <= 1 {
+        return Ok(());
+    }
+    if p.mode().reproduce() {
+        p.note(&FS_1743, "FreeSurfer's crash");
+        return Err(Stop::Exit(139));
+    }
+    p.note(&FS_1743, "every frame");
+    Ok(())
 }
 
 /// A linear transform.
@@ -280,7 +289,8 @@ fn linear(
     say(p, RULE);
     let kind = kind_name(lta.kind);
     say(p, &format!("INFO: Transform Matrix ({kind})"));
-    p.matrix_print(Some(false), lta.xforms[0].m_l.as_ref(), 5);
+    let matrix = lta.xforms.first().and_then(|t| t.m_l.as_ref());
+    p.matrix_print(Some(false), matrix, 5);
     say(p, RULE);
     let code = how.code();
     if let Some(name) = &o.like {
@@ -289,16 +299,22 @@ fn linear(
             &format!("INFO: transform dst into the like-volume (resample_type {code})"),
         );
         let mut out = like(p, name, m)?;
-        p.lta_transform_interp(m, Some(&mut out), lta, code)?;
+        let v = p.lta_transform_interp(m, Some(&mut out), lta, code)?;
+        if matches!(v, VolOut::Nothing) {
+            return Err(failed(p, &[b"ERROR: applying transform to volume"]));
+        }
+        several_frames(p, m)?;
         *m = out;
         return Ok(());
     }
     if o.to.centre.is_some() {
-        let voxels = p.mri_ras_xform_to_voxel_xform(m, None, lta.xforms[0].m_l.as_ref())?;
+        let voxels = p.mri_ras_xform_to_voxel_xform(m, None, matrix)?;
         let resample = p.mri_get_resample_matrix(t, m)?;
         let product = p.matrix_multiply(resample.as_ref(), voxels.as_ref(), None)?;
-        if let larmorx_fs_core::maths::Returned::New(new) = product {
-            lta.xforms[0].m_l = Some(new);
+        if let (larmorx_fs_core::maths::Returned::New(new), Some(t)) =
+            (product, lta.xforms.first_mut())
+        {
+            t.m_l = Some(new);
         }
         lta.kind = lta_type::LINEAR_VOX_TO_VOX;
     }
@@ -368,7 +384,13 @@ fn morph(
     );
     say(p, "Applying morph_3d ...");
     let Some(mut morph) = p.transform_read(name)? else {
-        let text = [PROGRAM.as_bytes(), b": could not read xform from ", name].concat();
+        let text = [
+            PROGRAM.as_bytes(),
+            b": could not read xform from ",
+            name,
+            b"\n",
+        ]
+        .concat();
         p.error_exit(codes::NO_FILE, &text)?;
         return Err(Stop::Exit(1));
     };

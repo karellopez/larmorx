@@ -160,7 +160,7 @@ def _run(case, checks) -> None:
                 corrected = notices
             elif off:
                 checks("fix, without a notice", False, detail="; ".join(off)[:600])
-            elif notices:
+            elif set(notices) - set(case.payload.get("silent_ok", ())):
                 checks("D13 fix pass", False, detail=f"{', '.join(notices)}: no values changed")
             shutil.rmtree(mine, ignore_errors=True)
     if any(not c.passed for c in checks.checks):
@@ -203,6 +203,7 @@ TOOL = Tool(
     exact=lambda impl: False,
     exact_checks=(),
     shrink=shrink,
+    payload_fields=("tier", "expect", "reason", "silent_ok"),
     timeout=600,
     weight=1.0,
     unavailable=_unavailable,

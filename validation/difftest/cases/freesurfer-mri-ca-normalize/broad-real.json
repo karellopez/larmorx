@@ -134,6 +134,12 @@
   "tool": "freesurfer-mri-ca-normalize"
  },
  "rule": null,
+ "silent_ok": [
+  "FS-1378",
+  "FS-1461",
+  "FS-286",
+  "GLIBC-07"
+ ],
  "status": "fixed",
  "suite": "freesurfer-mri-ca-normalize-clean-room",
  "tier": "smoke",

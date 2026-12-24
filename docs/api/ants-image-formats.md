@@ -6,7 +6,7 @@ rules: a file is recognised by its content or its name as ITK does it, and writt
 name asks for. NIfTI is described on the programs' own pages.
 
 ```bash
-larmorx ants ImageMath 3 t1.nii.gz m t1.mha 1          # MetaImage to NIfTI
+larmorx ants ImageMath 3 t1.nii.gz m t1.mha 1
 larmorx ants N4BiasFieldCorrection -d 3 -i t1.nrrd -o t1_n4.mgz
 larmorx ants antsApplyTransforms -d 3 -i bold.nrrd -e 3 -r ref.nii.gz -t warp.mha -o out.nii.gz
 ```

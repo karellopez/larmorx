@@ -528,9 +528,15 @@ status = "`validated` Data panel: [ants-image-math-panel](record:ants-image-math
 
 [[record]]
 id = "ants-threshold-image"
-larmorx = "`lx.ants.threshold_image`, `lx.ants.otsu_threshold`, `larmorx ants ThresholdImage` (no `Kmeans` yet)"
+larmorx = "`lx.ants.threshold_image`, `lx.ants.otsu_threshold`, `larmorx ants ThresholdImage`, `lx.ants.kmeans_threshold`"
 reference = "ThresholdImage (ANTs 2.6.5 binary)"
 status = "`validated` Data panel: [ants-threshold-image-panel](record:ants-threshold-image-panel)."
+
+[[record]]
+id = "ants-image-formats"
+larmorx = "every ANTs program on ITK's image formats beside NIfTI: MetaImage, NRRD, HDF5, MGH, VTK, GIPL, MRC, Stimulate, TIFF, LSM, PNG, JPEG, BMP, BioRad"
+reference = "the ANTs 2.6.5 binaries (ITK 5.4.5's readers and writers)"
+status = "`validated`"
 
 [[record]]
 id = "ants-multiply-images"
@@ -573,6 +579,12 @@ id = "ants-registration"
 larmorx = "`lx.ants.registration`, `larmorx ants antsRegistration` (linear stages: `Translation`, `Rigid`, `Similarity`, `Affine`, `CompositeAffine`; SyN stages (A5 part 1); BSplineSyN, GaussianDisplacementField, BSplineDisplacementField and BSpline stages (A5 part 2); Exponential, BSplineExponential, TimeVaryingVelocityField and TimeVaryingBSplineVelocityField stages (A5 part 3); every image metric, `Demons` included, and every point-set metric, `ICP`, `PSE`, `JHCT`, `IGDM`; displacement fields among the initial transforms; 2D, 3D, 4D, double and float)"
 reference = "antsRegistration (ANTs 2.6.5 binary, one thread, `ANTS_RANDOM_SEED=42`; exact reference with CORE-MATH preloaded)"
 status = "`validated` (full tier: [ants-registration-full](record:ants-registration-full), with sMRIPrep's brain extraction and template registration, whole, on the five oracle runs, and [ants-registration-velocity-full](record:ants-registration-velocity-full); {ants-registration.expected} expected divergences: no seed, ANTS-51's crash, `--version`, ANTS-45, MINC transforms, in the point-set metrics a random fraction seeded from the clock, IGDM's reads before its arrays and a reader that never ends, linear stages after a field or a velocity field (ANTS-72), ANTS-77's B-spline meshes, and the velocity-field stages' samplings seeded from the clock (ANTS-82)) Data panel: [ants-registration-panel](record:ants-registration-panel), {ants-registration-panel.cases} cases (fMRIPrep's calls on the fourteen oracle runs; the whole template registrations on every third voxel there), and [ants-registration-panel-template](record:ants-registration-panel-template): the {ants-registration-panel-template.compared} whole template registrations at full size, {ants-registration-panel-template.with_crmath} identical with CORE-MATH (2026-10-28)."
+
+[[record]]
+id = "ants-registration-values"
+larmorx = "`larmorx ants antsRegistration`: every value and name the help and the source know"
+reference = "antsRegistration (ANTs 2.6.5 binary)"
+status = "`validated`"
 
 [[record]]
 id = "ants-registration-corrections"

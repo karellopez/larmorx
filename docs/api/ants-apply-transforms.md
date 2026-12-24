@@ -197,7 +197,7 @@ correctly rounded maths, headers and printed text included. The 52 transform-out
 ANTs' files: text and MATLAB byte for byte, NIfTI fields bit for bit, HDF5 dataset for dataset.
 The corrected order of a chain's rotations (ANTS-187, ITK-120) is checked against ANTs itself, through
 the one affine transform it collapses the chain to, and against the mapping measured from ANTs' own
-resampling ([below](#how-far-antss-directions-are-off)). All 14 of fMRIPrep's
+resampling ([how far ANTs's directions are off](#how-far-antss-directions-are-off)). All 14 of fMRIPrep's
 `--float 1` outputs in the ds000005 oracle run are byte-identical to fMRIPrep's own
 ([stage record](../validation/fmriprep-stages.md)). Compared with ANTs' defects reproduced
 (`LARMORX_UPSTREAM_DEFECTS=reproduce`); the record's "D13 fix pass" lists what larmorx's

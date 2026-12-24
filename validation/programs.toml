@@ -52,6 +52,12 @@ original = "tedana 26.0.3"
 summary = "`t2smap`: the T2* and S0 maps of multi-echo fMRI and the echoes' optimal combination."
 
 [[group]]
+id = "dcm2niix"
+name = "dcm2niix"
+original = "dcm2niix v1.0.20241211"
+summary = "The scanner's DICOM files as images with BIDS sidecars, gradient tables and names by pattern: the whole program, on the command line and in Python."
+
+[[group]]
 id = "sdcflows"
 name = "sdcflows"
 original = "sdcflows 2.17.1, with niworkflows 1.15.4 and pybids 0.22.0"
@@ -496,6 +502,19 @@ api = "docs/api/tedana-t2smap.md"
 evidence = "/evidence/tedana-t2smap/"
 records = { replica = ["tedana-t2smap-replica"], clean-room = ["tedana-t2smap-original"] }
 next_release = ["clean-room"]
+
+# --------------------------------------------------------------------------------------- dcm2niix
+
+[[program]]
+group = "dcm2niix"
+name = "dcm2niix"
+command = "larmorx dcm2niix"
+python = "lx.dcm2niix"
+does = "Turns a folder of DICOM files into images with BIDS sidecars and gradient tables, as NIfTI, NRRD, MGH or JNIfTI files or in memory."
+api = "docs/api/dcm2niix.md"
+records = { replica = ["dcm2niix"] }
+ports = ["replica"]
+next_release = ["replica"]
 
 # --------------------------------------------------------------------------------------- sdcflows
 

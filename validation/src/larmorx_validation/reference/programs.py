@@ -134,7 +134,8 @@ def _str_list(text: str, name: str) -> list[str] | None:
 
 
 def commands(repo: Path) -> list[tuple[str, str]]:
-    """Every ``(family, tool)`` the ``larmorx`` command runs, from ``larmorx_cli::FAMILIES``."""
+    """Every ``(family, tool)`` the ``larmorx`` command runs, from ``larmorx_cli::FAMILIES``; a program that
+    stands in a family's place (``larmorx_cli::PROGRAMS``: ``larmorx dcm2niix``) as ``("", program)``."""
     lib = (repo / "crates/larmorx-cli/src/lib.rs").read_text(encoding="utf-8")
     m = re.search(r"pub const FAMILIES: &\[\(&str, &\[&str\]\)\] = &\[(.*?)\];", lib, re.S)
     out = []
@@ -156,6 +157,8 @@ def commands(repo: Path) -> list[tuple[str, str]]:
         if tools is None:
             raise SystemExit(f"the tools of {family} ({ref}) not found")
         out += [(family, t) for t in tools]
+    alone = re.search(r"pub const PROGRAMS: &\[\(&str, &str\)\] = &\[(.*?)\];", lib, re.S)
+    out += [("", name) for name in re.findall(r'\(\s*"([^"]+)",', alone.group(1))]
     return out
 
 
@@ -264,12 +267,13 @@ def build(repo: Path, site: Path | None) -> tuple[dict, list[Program], list[str]
             if not c:
                 continue
             words = c.split()
+            words = [words[0], "", *words[1:]] if len(words) == 2 else words
             key = (words[1], words[2]) if len(words) == 3 and words[0] == "larmorx" else None
             if key not in known:
                 problems.append(f"{where}: `{c}` is not a command of larmorx")
             else:
                 named.add(key)
-        if cmd:
+        if len(cmd.split()) == 3:
             _, fam, tool = cmd.split()
             reg = registry_ports(repo, fam, tool)
         rec_ports: dict = e.get("records", {})
@@ -348,7 +352,8 @@ def build(repo: Path, site: Path | None) -> tuple[dict, list[Program], list[str]
             )
         )
     for fam, tool in sorted(known - named):
-        problems.append(f"validation/programs.toml: no entry for `larmorx {fam} {tool}`")
+        name = " ".join(filter(None, (fam, tool)))
+        problems.append(f"validation/programs.toml: no entry for `larmorx {name}`")
     for rid in sorted(VALIDATED_BEFORE - set(records)):
         problems.append(
             f"programs.py: VALIDATED_BEFORE names {rid!r}, which validation/tools.toml no longer has"

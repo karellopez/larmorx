@@ -5,11 +5,11 @@ Many people begin with the scanner's files. larmorx reads them with a port of **
 - **everyone**: `larmorx dcm2niix <the program's own arguments>` and `lx.dcm2niix(...)`, the whole program: NIfTI, sidecars, gradient tables, names by pattern, every format it writes;
 - **FreeSurfer's programs**, which read every DICOM file through their own copy of it (66 programs wait for it: `docs/freesurfer/queue.md`, 3.7-17).
 
-This page is the port's design and plan, and where it stands; for those who use it: [`docs/dcm2niix-command.md`](dcm2niix-command.md). Terms and origins: [`crates/larmorx-dcm2niix/PROVENANCE.md`](../crates/larmorx-dcm2niix/PROVENANCE.md).
+This page is the port's design and plan, and where it stands; for those who use it: [`docs/api/dcm2niix.md`](api/dcm2niix.md). Terms and origins: [`crates/larmorx-dcm2niix/PROVENANCE.md`](../crates/larmorx-dcm2niix/PROVENANCE.md).
 
 ## Where it stands (2026-12-24)
 
-Parts 1, 2, 3, 5 and 6 are done, and of part 7 the command: `larmorx dcm2niix` takes the program's own arguments and does what it does, in every format it writes. `larmorx_dcm2niix::series::convert` finds the files, groups them, puts them in order, stacks their voxels, turns the image and hands it on, as a NIfTI, NRRD, MGH or JNIfTI file, compressed or not, with its gradient tables and its sidecar, or in memory; with FreeSurfer's switch it gives what FreeSurfer's programs get. `read_header`, `read_image` and `read_image_into` do the same for one file. No Python function yet, and no Philips PAR/REC or ECAT files, no JPEG 2000 or JPEG-LS voxels.
+Parts 1, 2, 3, 5, 6 and 7 are done: `larmorx dcm2niix` takes the program's own arguments and does what it does, in every format it writes. `larmorx_dcm2niix::series::convert` finds the files, groups them, puts them in order, stacks their voxels, turns the image and hands it on, as a NIfTI, NRRD, MGH or JNIfTI file, compressed or not, with its gradient tables and its sidecar, or in memory; with FreeSurfer's switch it gives what FreeSurfer's programs get. `read_header`, `read_image` and `read_image_into` do the same for one file. `lx.dcm2niix` gives it all in Python, as files or in memory ([`docs/api/dcm2niix.md`](api/dcm2niix.md)). Not yet: Philips PAR/REC and ECAT files, JPEG 2000 and JPEG-LS voxels.
 
 **Whole folders against the program**, the defects reproduced: the names of the files made, every byte of them (images, `.bval`, `.bvec`, `.mvec`), every line printed and the exit status (`compare_series.py`).
 
@@ -90,7 +90,7 @@ Sizes in lines of the original, comments included.
 | 4 (done for `mri_convert` and `mri_info`) | FreeSurfer's side (`crates-freesurfer/`): `DICOMRead3`, the scale factors, the series' information, `mri_convert`'s options, each of the 66 programs' DICOM input | 1,100 | 3 |
 | 5 (done) | the BIDS sidecar with the rest of GE's and Siemens' protocol texts, the slice times' own defects, `%h` and `%v` names, `-t` | 1,600 | 3 |
 | 6 (done) | the other formats: gzip at every level with miniz's own bytes (this release never calls pigz), NRRD, MGH, JNIfTI as text and binary; renaming, big endian, the settings file | 1,700 | 3 |
-| 7 (the command done) | `larmorx dcm2niix`: every argument, message and exit status; then `lx.dcm2niix`, the record, the Python golden cases, random testing, the memory test and the site's page | 700 | 5, 6 |
+| 7 (done but for the site's page) | `larmorx dcm2niix`: every argument, message and exit status; then `lx.dcm2niix`, the record, the Python golden cases, random testing, the memory test and the site's page | 700 | 5, 6 |
 | 8 | Philips PAR/REC and ECAT 7 files, which the program reads too | 1,400 | 7 |
 | 9 | JPEG 2000 and JPEG-LS voxels, which dcm2niix's own releases read and FreeSurfer's build does not (from permissive code: OpenJPEG, two-clause BSD; CharLS, three-clause BSD) | | 7 |
 

@@ -632,14 +632,13 @@ fn label(
         marks,
     )
 }
-/// Real numbers of each voxel written, an image for each of `frames`, with the output's header, command
-/// line and, where given, colours.
+/// Real numbers of each voxel written, an image for each of `frames`, with the output's header and
+/// command line.
 fn image_file(
     p: &mut Process,
     like: &Output<'_>,
     name: &[u8],
     frames: Vec<Vec<f32>>,
-    colours: Option<larmorx_fs_core::mri::ctab::ColorTable>,
 ) -> Result<(), End> {
     let g = &like.like.geom;
     let mut m = p.mri_alloc_sequence(
@@ -658,7 +657,6 @@ fn image_file(
             .flat_map(|v| v.to_le_bytes())
             .collect(),
     );
-    m.ct = colours;
     if let Some(line) = like.command {
         p.mri_add_command_line(&mut m, line);
     }
@@ -906,7 +904,7 @@ fn label_with(
         let name = [name.as_slice(), b".mgz"].concat();
         p.put_out(b"writing WMSA probability volume to ");
         named(p, "", &[name.as_slice(), b"...."].concat());
-        image_file(p, &of.output, &name, vec![v], None)?;
+        image_file(p, &of.output, &name, vec![v])?;
     }
     let colours = match &of.atlas.table {
         Some((table, _)) => Some(table.clone()),
@@ -942,17 +940,17 @@ fn label_with(
         }
     }
     named(p, "writing labeled volume to ", out_name);
-    of.output.write(p, &labels, out_name, colours.clone())?;
+    of.output.write(p, &labels, out_name, colours)?;
     if let Some(name) = &s.shares {
         let v = more::shares(&field, &labels);
         let name = [name.as_slice(), b".mgz"].concat();
         named(p, "writing ordered labels and  probabilities to ", &name);
-        image_file(p, &of.output, &name, v, colours)?;
+        image_file(p, &of.output, &name, v)?;
     }
     if let Some(name) = &s.likelihood {
         named(p, "writing likelihood image to to ", name);
         let v = more::likelihood(&field, &labels);
-        image_file(p, &of.output, name, vec![v], None)?;
+        image_file(p, &of.output, name, vec![v])?;
     }
     marks.mark("the output written");
     p.print_rusage(b"mri_ca_label ");
@@ -1003,7 +1001,7 @@ fn among_neighbours(
             let v = more::unlikeliness(field, &before, gibbs.labels, rank, s.prior);
             let name = [name.as_slice(), format!("{:03}.mgz", pass - 1).as_bytes()].concat();
             named(p, "writing probabilities to ", &name);
-            image_file(p, output, &name, vec![v], None)?;
+            image_file(p, output, &name, vec![v])?;
         }
         marks.mark("  a pass");
         let n = changed.len();

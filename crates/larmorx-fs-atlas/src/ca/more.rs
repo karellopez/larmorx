@@ -94,7 +94,8 @@ pub fn shares(f: &Field<'_>, labels: &[u16]) -> Vec<Vec<f32>> {
                 out[2 * k + 1] = if sum > 0.0 {
                     (f64::from(v) / sum) as f32
                 } else {
-                    0.0
+                    // (every label too unlikely for single precision)
+                    -0.0
                 };
             }
             out

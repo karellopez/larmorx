@@ -301,14 +301,14 @@ pub fn nearest_points(atlas: &Atlas, extent: [usize; 3], sizes: [f32; 3]) -> [Ve
     })
 }
 
-/// The mean of one input of a prior point's likeliest label (the first of the largest prior).
+/// The mean of one input of a prior point's likeliest label (the last of the largest prior).
 pub fn likeliest_mean_at(atlas: &Atlas, p: [usize; 3], input: usize) -> f32 {
     let node = [0, 1, 2].map(|a| atlas.node_of_prior(p[a], a));
     let n = atlas.node_index(node[0], node[1], node[2]);
     let point = atlas.prior_index(p[0], p[1], p[2]);
     let mut most = (0.0f32, None);
     for i in atlas.prior_start[point] as usize..atlas.prior_start[point + 1] as usize {
-        if atlas.prior_value[i] > most.0 {
+        if atlas.prior_value[i] >= most.0 {
             most = (atlas.prior_value[i], Some(atlas.prior_label[i]));
         }
     }

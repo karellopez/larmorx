@@ -433,6 +433,10 @@ def make_images(folder: Path) -> None:
             nib.save(nib.Nifti1Image(data, affine), folder / f"{name}.nii.gz")
         if dim > 4:
             continue
+        # GDCM has no room for the code of a picture of fewer pixels, and ANTs ends.
+        x = rng.integers(1, 100, (24, 22, 6, 3)[:dim]).astype(np.float32)
+        nib.save(nib.Nifti1Image(x, affine), folder / f"wide{dim}.nii.gz")
+        nib.save(nib.Nifti1Image(x.astype(np.uint8), affine), folder / f"wide-uint8-{dim}.nii.gz")
         for kind, k, code in (("vector", dim, "vector"), ("tensor", 6, "symmetric matrix")):
             grid = shape + (1,) * (4 - dim)
             values = rng.integers(1, 100, (*grid, k)).astype(np.float32)
@@ -551,8 +555,8 @@ def format_rows(
     for io, (_, write) in formats.items():
         for ext in dict.fromkeys(e.lower() for e in write):
             for dim in (2, 3, 4):
-                a = str(images / f"scalar{dim}.nii.gz")
-                u = str(images / f"uint8-{dim}.nii.gz")
+                a = str(images / f"{'wide' if io == 'GDCM' else 'scalar'}{dim}.nii.gz")
+                u = str(images / f"{'wide-' if io == 'GDCM' else ''}uint8-{dim}.nii.gz")
                 name = "{out}/o" + ext
                 where = f"{io} `{ext}`, {dim}D"
                 for program, kind, args in (

@@ -762,6 +762,24 @@ commit = "b30db775f"
 what = "not the orchestrator's: the library clean room's own implementer (relay 6, a8f037bd0d7f29445) joined its fix for Windows and macOS with its running work, in its own branch, and solved a two-line conflict in its own file (io/mriread.rs); the audit's table of commits names it as the maker, while the list of merges with lines of their own puts every one under the orchestrator"
 judgement = "a clean-room implementer's edit of its own crate; the orchestrator did not touch the file (judged from the commit, the audit's table and both transcripts, batch 169's fix, 2026-12-23)"
 
+[[access]]
+agent = "a8da29f46d2083830"
+line = 99
+time = "2026-12-24T12:23:43Z"
+declared = "no"
+shown = "one line of validation/probes/fs-ants/prog.py: `def official_env(ws: Path) -> dict[str, str]:`"
+nature = "a search over validation/ for the function that sets an official program's environment; it printed the name of a probe's helper of the replica of FreeSurfer's ANTs programs"
+judgement = "a slip of a search, without weight: the name and types of a helper that sets environment variables, nothing about any program's method; the agent writes larmorx's own surface registration, no program's clean room (judged by the orchestrator from the call and its whole output, batch 175, 2026-12-24)"
+
+[[access]]
+agent = "a8da29f46d2083830"
+line = 225
+time = "2026-12-24T12:45:54Z"
+declared = "no"
+shown = "nothing of them: the output was too long to be shown, its first 2,000 bytes (the bench's own tables.py) were; the agent then read lines 48 to 330 of the 442 in the harness's file (its line 228), and the first line of a closed document stands at 373"
+nature = "a search for four words of the bench over the bench and docs/, whose hits in other parts' documents (the word `combined`: tedana's combined series, FSL's rounding, the confounds) went into that file"
+judgement = "no content seen; none of the hits is about a surface registration, MSM or FreeSurfer's (read by the orchestrator in the file itself; no later call of the agent opens it again; batch 175, 2026-12-24)"
+
 # ------------------------------------------------- the verdicts, per clean-room original
 
 [verdict]
@@ -865,6 +883,12 @@ agent = "orchestrator"
 commit = "8ef22da5b"
 what = "the mri_ca_register clean room's own commit (its relay 40, agent aa7e5b17bf7b5ed1e, transcript line 240, 2026-12-23T06:43:39Z: `git commit` in its own folder, the second of the commit's date), not the orchestrator's: the audit infers the maker from the first printed hash, and the orchestrator's merge printed it"
 judgement = "a clean-room implementer's edit: three pass-through functions of its command follow the clean-room library's changed trait; the orchestrator only asked for it, by the compiler's messages, and merged it"
+
+[[edit]]
+agent = "orchestrator"
+commit = "0276c9223"
+what = "the orchestrator's own merge of the fifth clean-room chain's branch (relay 1: mris_place_surface) into main, which already held the third chain's (relay 11: mris_sphere): both had added a line at the same places of crates/larmorx-fs-surfaces/src/lib.rs (the table in its head, the module list, the list of programs) and of its PROVENANCE.md; the orchestrator put both chains' lines one after the other"
+judgement = "a merge resolution without a line of its own: of the 27 clean-room files the commit changes, every line of the result stands in one of its two parents (compared line by line, 2026-12-24); no algorithmic content. The orchestrator has seen restricted material and writes no clean-room code"
 
 # our own surface registration (batch 174, 2026-12-24): its chain writes the crate itself; the audit names the role "other" because the launch lines do not say "clean room"
 [[edit]]

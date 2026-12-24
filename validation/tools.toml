@@ -36,7 +36,7 @@ id = "dcm2niix"
 title = "dcm2niix (DICOM files to images with BIDS sidecars)"
 eco = "dcm2niix"
 use = ["larmorx dcm2niix", "lx.dcm2niix"]
-how = "replica (dcm2niix v1.0.20241211, the version in FreeSurfer 8.2.0), `experimental` (since 2026-12-24: every option, message and exit status, in every format it writes; not yet Philips PAR/REC, ECAT 7, JPEG 2000 and JPEG-LS; DCM-01 to DCM-101 corrected by default)"
+how = "replica (dcm2niix v1.0.20241211, the version in FreeSurfer 8.2.0), `experimental` (since 2026-12-24: every option, message and exit status, in every format it writes; not yet Philips PAR/REC, ECAT 7, JPEG 2000 and JPEG-LS; DCM-01 to DCM-103 corrected by default)"
 validation = "[{dcm2niix.pass} of {dcm2niix.compared} cases](record:dcm2niix): the 49 public validation sets of its authors, folders of made series and random calls, every file and every line the program's with `reproduce`; by default the same, or the defect named; more in [the port's page](repo:docs/dcm2niix.md)"
 
 [[tool]]

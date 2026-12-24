@@ -131,17 +131,31 @@ fn labels_in_order(data: &[f32]) -> Vec<f32> {
     out
 }
 
-/// The position of each voxel in the image's physical space, as `TransformIndexToPhysicalPoint`
-/// computes it, visited in memory order.
-fn for_each_point(geometry: &ItkGeometry, mut each: impl FnMut(usize, &[f64])) {
-    let grid = grid(geometry);
-    let mut index = vec![0i64; geometry.ndim];
+/// `each(offset, position)` for the voxels `keep` keeps, in memory order: the position in the image's
+/// physical space as `TransformIndexToPhysicalPoint` computes it (`ItkGrid::index_to_point`, term
+/// for term, without an allocation).
+fn for_each_point(
+    geometry: &ItkGeometry,
+    keep: impl Fn(usize) -> bool,
+    mut each: impl FnMut(usize, &[f64]),
+) {
+    let d = geometry.ndim;
+    let matrix = grid(geometry).index_to_point_matrix();
+    let (mut index, mut point) = ([0usize; 8], [0.0f64; 8]);
     let n: usize = geometry.size.iter().product();
     for at in 0..n {
-        each(at, &grid.index_to_point(&index));
+        if keep(at) {
+            for (i, p) in point[..d].iter_mut().enumerate() {
+                *p = geometry.origin[i];
+                for (m, &k) in matrix[i * d..(i + 1) * d].iter().zip(&index[..d]) {
+                    *p += m * k as f64;
+                }
+            }
+            each(at, &point[..d]);
+        }
         for (i, &s) in index.iter_mut().zip(&geometry.size) {
             *i += 1;
-            if *i < s as i64 {
+            if *i < s {
                 break;
             }
             *i = 0;
@@ -168,14 +182,13 @@ pub struct LabelRow {
 
 /// `LabelStats`: every label other than 0 in increasing order, with its mean position, the sum of
 /// `values` over it, its volume and its number of voxels. ANTs sums the values and counts the
-/// voxels in single precision ([`UpstreamDefects::Reproduce`], ANTS-206: a label's count stops at
-/// 2²⁴ and its mass loses digits).
+/// voxels in single precision (ANTS-206: a label's count stops at 2²⁴ and its mass loses digits):
+/// the rows in double precision, and ANTs'.
 pub fn label_stats(
     labels: &[f32],
     values: Option<&[f32]>,
     geometry: &ItkGeometry,
-    mode: UpstreamDefects,
-) -> Vec<LabelRow> {
+) -> [Vec<LabelRow>; 2] {
     let mut names = labels_in_order(labels);
     names.sort_by(f32::total_cmp);
     // A voxel counts for every label within ITK's tolerance of its own.
@@ -209,12 +222,13 @@ pub fn label_stats(
         float_count: 0.0,
     };
     let mut sums = vec![zero; names.len()];
-    for_each_point(geometry, |at, point| {
-        let l = labels[at];
-        if l == 0.0 || l.is_nan() {
-            return;
+    let labelled = |at: usize| labels[at] != 0.0 && !labels[at].is_nan();
+    let mut last = (0.0f32, 0usize);
+    for_each_point(geometry, labelled, |at, point| {
+        if labels[at].to_bits() != last.0.to_bits() {
+            last = (labels[at], of[&labels[at].to_bits()]);
         }
-        for &k in &same[of[&l.to_bits()]] {
+        for &k in &same[last.1] {
             let s = &mut sums[k];
             s.count += 1;
             s.float_count += 1.0;
@@ -228,24 +242,26 @@ pub fn label_stats(
         }
     });
     let element = voxel_volume(geometry);
-    names
-        .iter()
-        .zip(sums)
-        .map(|(&label, s)| {
-            let (count, mass) = if mode.fix() {
-                (s.count as f32, s.mass as f32)
-            } else {
-                (s.float_count, s.float_mass)
-            };
-            LabelRow {
-                label,
-                center: s.center.iter().map(|c| c / f64::from(count)).collect(),
-                mass,
-                volume: element * count,
-                count,
-            }
-        })
-        .collect()
+    [true, false].map(|double| {
+        names
+            .iter()
+            .zip(&sums)
+            .map(|(&label, s)| {
+                let (count, mass) = if double {
+                    (s.count as f32, s.mass as f32)
+                } else {
+                    (s.float_count, s.float_mass)
+                };
+                LabelRow {
+                    label,
+                    center: s.center.iter().map(|c| c / f64::from(count)).collect(),
+                    mass,
+                    volume: element * count,
+                    count,
+                }
+            })
+            .collect()
+    })
 }
 
 /// One region of [`roi_statistics`].
@@ -1034,14 +1050,14 @@ mod tests {
     fn the_statistics_of_labels() {
         let g = default_geometry(&SIZE);
         let values: Vec<f32> = (0..24).map(|v| v as f32).collect();
-        let rows = label_stats(&PAIR, Some(&values), &g, Fix);
+        let [rows, ants] = label_stats(&PAIR, Some(&values), &g);
         assert_eq!(rows.len(), 2);
         assert_eq!(
             (rows[0].label, rows[0].mass, rows[0].count),
             (1.0, 42.0, 4.0)
         );
         assert_eq!(rows[1].center, [3.5, 1.5]);
-        assert_eq!(rows, label_stats(&PAIR, Some(&values), &g, Reproduce));
+        assert_eq!(rows, ants);
         let roi = roi_statistics(&PAIR, &values, &g, &g, 5, Fix).unwrap();
         assert_eq!((roi.len(), roi[0].size, roi[0].mass), (2, 4.0, 42.0));
         assert_eq!(roi[1].center, [3.5, 1.5]);

@@ -365,3 +365,9 @@ a line on standard error) names the entry wherever it changed the result
 ## Performance
 
 See [docs/benchmarks/ants-apply-transforms.md](../benchmarks/ants-apply-transforms.md).
+
+Vectors and tensors, first estimates of 2026-12-24 on a busy machine (whole program, best of three, one
+thread and four; the [benchmark suite](../benchmarks/README.md) `ants-image-math` measures them again
+on a quiet one): 128 × 144 × 112 vectors through a displacement field applied twice 6.7 s and 2.4 s
+against 7.6 s and 6.8 s for ANTs (which turns the vectors on one thread), tensors 4.7 s and 2.2 s
+against 6.8 s and 5.3 s.

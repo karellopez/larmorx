@@ -458,6 +458,39 @@ fn mat_vec_first<const D: usize>(m: &Matrix<f64, D>, v: &[f64; D]) -> [f64; D] {
     })
 }
 
+/// How many voxels the order of a chain's rotations changes: those where the products of the
+/// Jacobians in the two orders differ, once one voxel is known whose result differs (turning every
+/// one twice to compare would cost as much as the turning).
+#[derive(Default)]
+struct OrderCount {
+    seen: std::sync::atomic::AtomicBool,
+    voxels: std::sync::atomic::AtomicUsize,
+}
+
+impl OrderCount {
+    /// Whether a voxel must still be turned both ways: `differ` its products, `exact` its results.
+    fn check(&self, differ: bool, exact: impl FnOnce() -> bool) -> usize {
+        use std::sync::atomic::Ordering::Relaxed;
+        if differ && !self.seen.load(Relaxed) && exact() {
+            self.seen.store(true, Relaxed);
+        }
+        usize::from(differ)
+    }
+
+    fn add(&self, n: usize) {
+        self.voxels
+            .fetch_add(n, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    fn into_inner(self) -> usize {
+        if self.seen.into_inner() {
+            self.voxels.into_inner()
+        } else {
+            0
+        }
+    }
+}
+
 /// What [`reorient_vectors`] and [`reorient_tensors`] need to know of the chain and the grid.
 pub struct Reorientation<'a, R, const D: usize> {
     /// The grid of the resampled image (the reference's).
@@ -503,13 +536,16 @@ pub fn reorient_vectors<R: Real, const D: usize>(
     let direction = chain.space.direction;
     let back = transposed(&direction);
     let both = chain.queue.len() > 1;
-    let constant = chain.constant(floor).map(|j| {
-        (
-            rotation_of(&chain_jacobian(&j, chain.ants_order)),
-            both.then(|| rotation_of(&chain_jacobian(&j, !chain.ants_order))),
-        )
-    });
-    let changed = std::sync::atomic::AtomicUsize::new(0);
+    // The rotation, and the chain's Jacobian in the other order where it differs.
+    let rotations = |j: &[Matrix<R, D>]| {
+        let own = chain_jacobian(j, chain.ants_order);
+        let other = both
+            .then(|| chain_jacobian(j, !chain.ants_order))
+            .filter(|o| *o != own);
+        (rotation_of(&own), other)
+    };
+    let constant = chain.constant(floor).map(|j| rotations(&j));
+    let changed = OrderCount::default();
     for_blocks(data, D, |first, c| {
         let mut here = 0usize;
         for v in 0..c[0].len() {
@@ -528,13 +564,7 @@ pub fn reorient_vectors<R: Real, const D: usize>(
             }
             let (rotation, other) = match &constant {
                 Some((r, o)) => (*r, *o),
-                None => {
-                    let j = chain.at(first + v, floor);
-                    (
-                        rotation_of(&chain_jacobian(&j, chain.ants_order)),
-                        both.then(|| rotation_of(&chain_jacobian(&j, !chain.ants_order))),
-                    )
-                }
+                None => rotations(&chain.at(first + v, floor)),
             };
             let xf: [f64; D] = std::array::from_fn(|k| x[k].to_f64());
             let start = if physical {
@@ -553,16 +583,14 @@ pub fn reorient_vectors<R: Real, const D: usize>(
                 y.map(R::from_f64)
             };
             let y = turn(&rotation);
-            if let Some(o) = &other
-                && turn(o) != y
-            {
-                here += 1;
-            }
+            here += changed.check(other.is_some(), || {
+                other.is_some_and(|o| turn(&rotation_of(&o)) != y)
+            });
             for k in 0..D {
                 c[k][v] = y[k];
             }
         }
-        changed.fetch_add(here, std::sync::atomic::Ordering::Relaxed);
+        changed.add(here);
     });
     changed.into_inner()
 }
@@ -594,7 +622,7 @@ pub fn reorient_tensors<R: Real, const D: usize>(
     // A tensor that is not turned is 0, taken to the voxel axes like the others: the signs of its
     // zeros are the direction's.
     let null = turned(&[R::ZERO; TENSOR], &back, &direction);
-    let changed = std::sync::atomic::AtomicUsize::new(0);
+    let changed = OrderCount::default();
     for_blocks(data, TENSOR, |first, c| {
         let mut here = 0usize;
         for v in 0..c[0].len() {
@@ -628,12 +656,13 @@ pub fn reorient_tensors<R: Real, const D: usize>(
                 turned(&y, &back, &direction)
             };
             let y = turn(chain.ants_order);
-            if both && turn(!chain.ants_order) != y {
-                here += 1;
+            if both {
+                let differ = chain_jacobian(jacobians, true) != chain_jacobian(jacobians, false);
+                here += changed.check(differ, || turn(!chain.ants_order) != y);
             }
             set_tensor(c, v, &y);
         }
-        changed.fetch_add(here, std::sync::atomic::Ordering::Relaxed);
+        changed.add(here);
     });
     changed.into_inner()
 }

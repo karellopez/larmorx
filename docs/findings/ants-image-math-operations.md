@@ -124,7 +124,9 @@ ITK 4's threading.
   first volume, leaves none: 0/0 (ANTS-196).
 - **`ThreeTissueConfounds`** (4546) returns after its table: the correlations and the corrected
   series below it are never computed. Without a voxel of the CSF's label it makes a table of one
-  column and writes the second and third into it: a crash.
+  column and writes the second and third into it: a crash. It also crashes on values whose squared
+  deviations overflow a float (10³⁰ in random testing): an infinite standard deviation gives the
+  histogram's bin the index 2³¹ − 1. The histogram is not used for anything, and larmorx writes the table.
 - **`CompCorrAuto`** (4251) sizes its matrix by the voxels of label 1 and fills it with every voxel
   above 0 (ANTS-204). Its components are the eigenvectors (vnl's SVD) of `X·Xᵀ + 0.001·I`, `X` the
   most variable voxels' series as they are: `GetCovMatEigenvector` computes the normalized

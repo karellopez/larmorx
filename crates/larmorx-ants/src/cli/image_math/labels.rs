@@ -81,8 +81,12 @@ fn run_label_stats(ctx: &mut Context<'_>) -> Result<(), OpError> {
     };
     let mode = ctx.notices.mode();
     let v = values.as_ref().map(|v| v.data.as_slice());
-    let rows = labels::label_stats(&image.data, v, &image.geometry, mode);
-    let other = labels::label_stats(&image.data, v, &image.geometry, other(mode));
+    let [double, single] = labels::label_stats(&image.data, v, &image.geometry);
+    let (rows, other) = if mode.fix() {
+        (double, single)
+    } else {
+        (single, double)
+    };
     let shown = |r: &labels::LabelRow| [r.mass, r.volume, r.count].map(|v| format_g(f64::from(v)));
     let changed = rows
         .iter()

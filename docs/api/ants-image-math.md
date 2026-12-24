@@ -206,7 +206,12 @@ on a raw T1w `PValueImage` 3.2 s and 1.2 s against 4.5 s and 4.2 s for ANTs, `Hi
 0.63 s and 0.51 s against 1.34 s and 1.42 s, `NeighborhoodStats` 2.9 s and 0.9 s against 6.6 s
 and 2.4 s (the mean, radius 1), `CorrelationUpdate` 0.21 s against 0.76 s, `stack` of two T1w
 0.52 s against 2.10 s, `Translate` 0.63 s and 0.39 s against 0.71 s and 0.72 s,
-`AverageOverDimension` of a BOLD series 0.25 s against 0.47 s.
+`AverageOverDimension` of a BOLD series 0.25 s against 0.47 s. Of 2026-12-24, the same way: `CompCorrAuto`
+of a BOLD series 3.5 s and 1.3 s against 7.6 s and 8.7 s, `DiceAndMinDistSum` with distances 4.4 s and
+1.7 s against 18.6 s and 18.9 s, `LabelStats` of an aseg 0.14 s against 0.81 s, `LabelThickness` 0.38 s
+against 0.55 s, `CorrelationVoting` 0.78 s and 0.39 s against 0.90 s and 0.94 s, `STAPLE` of three
+masks 0.30 s and 0.16 s against 0.30 s and 0.33 s, `TimeSeriesInterpolationSubtraction` 5.8 s and
+2.4 s against 6.3 s and 3.4 s.
 
 ## Typed functions
 

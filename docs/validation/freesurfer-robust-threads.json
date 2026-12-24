@@ -1,8 +1,9 @@
 {
  "name": "freesurfer-robust-threads",
  "status": "experimental",
- "commit": "535fbadd",
- "date": "2026-12-15",
+ "commit": "701393ec8063",
+ "date": "2026-12-24",
+ "beside": "A first estimate: eight other agents' runs and this one's builds ran on the machine meanwhile (load 32 to 72 on 32 threads), so the times are longer than a quiet machine's; the comparisons stay at equal counts, one after the other",
  "programs": {
   "register": {
    "call": "`mri_robust_register`: fMRIPrep's call (`--mov T1.mgz --dst rawavg.mgz --lta reg.lta --satit --iscale`) on ds000228-sub-pixar008",
@@ -12,8 +13,8 @@
      "threads": 1,
      "repeat": 0,
      "status": 0,
-     "seconds": 21.56,
-     "peak_mib": 1101.4,
+     "seconds": 48.06,
+     "peak_mib": 1100.0,
      "files_identical": true,
      "stdout_identical": true
     },
@@ -22,8 +23,8 @@
      "threads": 1,
      "repeat": 0,
      "status": 0,
-     "seconds": 18.69,
-     "peak_mib": 1105.5,
+     "seconds": 40.69,
+     "peak_mib": 1108.2,
      "files_identical": true,
      "stdout_identical": true
     },
@@ -32,8 +33,8 @@
      "threads": 4,
      "repeat": 0,
      "status": 0,
-     "seconds": 20.04,
-     "peak_mib": 1092.4,
+     "seconds": 45.86,
+     "peak_mib": 1093.2,
      "files_identical": true,
      "stdout_identical": true
     },
@@ -42,8 +43,8 @@
      "threads": 4,
      "repeat": 1,
      "status": 0,
-     "seconds": 21.05,
-     "peak_mib": 1093.4,
+     "seconds": 53.31,
+     "peak_mib": 1092.5,
      "files_identical": true,
      "stdout_identical": true
     },
@@ -52,8 +53,8 @@
      "threads": 4,
      "repeat": 0,
      "status": 0,
-     "seconds": 17.97,
-     "peak_mib": 1105.0,
+     "seconds": 42.38,
+     "peak_mib": 1108.4,
      "files_identical": true,
      "stdout_identical": true
     },
@@ -62,8 +63,8 @@
      "threads": 8,
      "repeat": 0,
      "status": 0,
-     "seconds": 19.31,
-     "peak_mib": 1093.3,
+     "seconds": 61.86,
+     "peak_mib": 1091.9,
      "files_identical": true,
      "stdout_identical": true
     },
@@ -72,8 +73,8 @@
      "threads": 8,
      "repeat": 1,
      "status": 0,
-     "seconds": 19.48,
-     "peak_mib": 1092.3,
+     "seconds": 55.02,
+     "peak_mib": 1093.6,
      "files_identical": true,
      "stdout_identical": true
     },
@@ -82,8 +83,8 @@
      "threads": 8,
      "repeat": 0,
      "status": 0,
-     "seconds": 18.39,
-     "peak_mib": 1103.7,
+     "seconds": 46.65,
+     "peak_mib": 1107.6,
      "files_identical": true,
      "stdout_identical": true
     }
@@ -97,8 +98,8 @@
      "threads": 1,
      "repeat": 0,
      "status": 0,
-     "seconds": 23.92,
-     "peak_mib": 465.6,
+     "seconds": 68.65,
+     "peak_mib": 466.5,
      "files_identical": true,
      "stdout_identical": true
     },
@@ -107,8 +108,8 @@
      "threads": 1,
      "repeat": 0,
      "status": 0,
-     "seconds": 20.32,
-     "peak_mib": 462.8,
+     "seconds": 47.66,
+     "peak_mib": 465.9,
      "files_identical": true,
      "stdout_identical": true
     },
@@ -117,8 +118,8 @@
      "threads": 4,
      "repeat": 0,
      "status": 0,
-     "seconds": 13.73,
-     "peak_mib": 458.0,
+     "seconds": 37.38,
+     "peak_mib": 457.8,
      "files_identical": true,
      "stdout_identical": false
     },
@@ -127,8 +128,8 @@
      "threads": 4,
      "repeat": 1,
      "status": 0,
-     "seconds": 12.82,
-     "peak_mib": 457.5,
+     "seconds": 38.74,
+     "peak_mib": 457.8,
      "files_identical": true,
      "stdout_identical": false
     },
@@ -137,8 +138,8 @@
      "threads": 4,
      "repeat": 0,
      "status": 0,
-     "seconds": 10.19,
-     "peak_mib": 463.3,
+     "seconds": 28.63,
+     "peak_mib": 465.1,
      "files_identical": true,
      "stdout_identical": true
     },
@@ -147,8 +148,8 @@
      "threads": 8,
      "repeat": 0,
      "status": 0,
-     "seconds": 10.9,
-     "peak_mib": 456.9,
+     "seconds": 29.36,
+     "peak_mib": 457.7,
      "files_identical": true,
      "stdout_identical": false
     },
@@ -157,8 +158,8 @@
      "threads": 8,
      "repeat": 1,
      "status": 0,
-     "seconds": 10.62,
-     "peak_mib": 457.2,
+     "seconds": 30.91,
+     "peak_mib": 458.2,
      "files_identical": true,
      "stdout_identical": false
     },
@@ -167,8 +168,8 @@
      "threads": 8,
      "repeat": 0,
      "status": 0,
-     "seconds": 8.02,
-     "peak_mib": 464.2,
+     "seconds": 24.44,
+     "peak_mib": 466.1,
      "files_identical": true,
      "stdout_identical": true
     }
@@ -182,7 +183,7 @@
      "threads": 1,
      "repeat": 0,
      "status": 0,
-     "seconds": 307.12,
+     "seconds": 471.1,
      "peak_mib": 1995.1,
      "files_identical": true,
      "stdout_identical": true
@@ -192,8 +193,8 @@
      "threads": 1,
      "repeat": 0,
      "status": 0,
-     "seconds": 271.67,
-     "peak_mib": 1541.1,
+     "seconds": 449.96,
+     "peak_mib": 1543.2,
      "files_identical": true,
      "stdout_identical": true
     },
@@ -202,8 +203,8 @@
      "threads": 4,
      "repeat": 0,
      "status": 0,
-     "seconds": 236.67,
-     "peak_mib": 3415.9,
+     "seconds": 428.76,
+     "peak_mib": 3452.3,
      "files_identical": true,
      "stdout_identical": false
     },
@@ -212,8 +213,8 @@
      "threads": 4,
      "repeat": 1,
      "status": 0,
-     "seconds": 230.17,
-     "peak_mib": 3381.2,
+     "seconds": 359.31,
+     "peak_mib": 3417.1,
      "files_identical": true,
      "stdout_identical": false
     },
@@ -222,8 +223,8 @@
      "threads": 4,
      "repeat": 0,
      "status": 0,
-     "seconds": 191.15,
-     "peak_mib": 2498.6,
+     "seconds": 300.58,
+     "peak_mib": 2468.1,
      "files_identical": true,
      "stdout_identical": true
     },
@@ -232,8 +233,8 @@
      "threads": 8,
      "repeat": 0,
      "status": 0,
-     "seconds": 224.72,
-     "peak_mib": 3451.6,
+     "seconds": 326.09,
+     "peak_mib": 3453.4,
      "files_identical": true,
      "stdout_identical": false
     },
@@ -242,8 +243,8 @@
      "threads": 8,
      "repeat": 1,
      "status": 0,
-     "seconds": 223.68,
-     "peak_mib": 3381.9,
+     "seconds": 302.02,
+     "peak_mib": 3416.7,
      "files_identical": true,
      "stdout_identical": false
     },
@@ -252,8 +253,8 @@
      "threads": 8,
      "repeat": 0,
      "status": 0,
-     "seconds": 195.19,
-     "peak_mib": 2569.9,
+     "seconds": 271.79,
+     "peak_mib": 2499.9,
      "files_identical": true,
      "stdout_identical": true
     }
@@ -267,8 +268,8 @@
      "threads": 1,
      "repeat": 0,
      "status": 0,
-     "seconds": 55.85,
-     "peak_mib": 1396.1,
+     "seconds": 143.09,
+     "peak_mib": 1396.2,
      "files_identical": true,
      "stdout_identical": true
     },
@@ -277,8 +278,8 @@
      "threads": 1,
      "repeat": 0,
      "status": 0,
-     "seconds": 51.33,
-     "peak_mib": 1377.6,
+     "seconds": 126.82,
+     "peak_mib": 1378.1,
      "files_identical": true,
      "stdout_identical": true
     },
@@ -287,8 +288,8 @@
      "threads": 4,
      "repeat": 0,
      "status": 0,
-     "seconds": 59.29,
-     "peak_mib": 1396.0,
+     "seconds": 119.67,
+     "peak_mib": 1395.6,
      "files_identical": true,
      "stdout_identical": true
     },
@@ -297,8 +298,8 @@
      "threads": 4,
      "repeat": 1,
      "status": 0,
-     "seconds": 55.94,
-     "peak_mib": 1396.1,
+     "seconds": 116.14,
+     "peak_mib": 1395.9,
      "files_identical": true,
      "stdout_identical": true
     },
@@ -307,8 +308,8 @@
      "threads": 4,
      "repeat": 0,
      "status": 0,
-     "seconds": 47.49,
-     "peak_mib": 1377.3,
+     "seconds": 100.41,
+     "peak_mib": 1378.9,
      "files_identical": true,
      "stdout_identical": true
     },
@@ -317,7 +318,7 @@
      "threads": 8,
      "repeat": 0,
      "status": 0,
-     "seconds": 55.38,
+     "seconds": 107.73,
      "peak_mib": 1396.5,
      "files_identical": true,
      "stdout_identical": true
@@ -327,8 +328,8 @@
      "threads": 8,
      "repeat": 1,
      "status": 0,
-     "seconds": 51.81,
-     "peak_mib": 1395.8,
+     "seconds": 99.63,
+     "peak_mib": 1396.3,
      "files_identical": true,
      "stdout_identical": true
     },
@@ -337,8 +338,8 @@
      "threads": 8,
      "repeat": 0,
      "status": 0,
-     "seconds": 43.93,
-     "peak_mib": 1376.6,
+     "seconds": 88.26,
+     "peak_mib": 1378.4,
      "files_identical": true,
      "stdout_identical": true
     }
@@ -352,8 +353,8 @@
      "threads": 1,
      "repeat": 0,
      "status": 0,
-     "seconds": 39.56,
-     "peak_mib": 413.0,
+     "seconds": 53.2,
+     "peak_mib": 413.5,
      "files_identical": true,
      "stdout_identical": true
     },
@@ -362,8 +363,8 @@
      "threads": 1,
      "repeat": 0,
      "status": 0,
-     "seconds": 34.4,
-     "peak_mib": 345.0,
+     "seconds": 23.14,
+     "peak_mib": 346.5,
      "files_identical": true,
      "stdout_identical": true
     },
@@ -372,7 +373,7 @@
      "threads": 4,
      "repeat": 0,
      "status": 0,
-     "seconds": 22.24,
+     "seconds": 27.86,
      "peak_mib": 413.0,
      "files_identical": true,
      "stdout_identical": true
@@ -382,8 +383,8 @@
      "threads": 4,
      "repeat": 1,
      "status": 0,
-     "seconds": 23.68,
-     "peak_mib": 412.8,
+     "seconds": 28.6,
+     "peak_mib": 413.2,
      "files_identical": true,
      "stdout_identical": true
     },
@@ -392,8 +393,8 @@
      "threads": 4,
      "repeat": 0,
      "status": 0,
-     "seconds": 13.99,
-     "peak_mib": 345.8,
+     "seconds": 13.12,
+     "peak_mib": 347.0,
      "files_identical": true,
      "stdout_identical": true
     },
@@ -402,7 +403,7 @@
      "threads": 8,
      "repeat": 0,
      "status": 0,
-     "seconds": 18.9,
+     "seconds": 25.56,
      "peak_mib": 413.0,
      "files_identical": true,
      "stdout_identical": true
@@ -412,8 +413,8 @@
      "threads": 8,
      "repeat": 1,
      "status": 0,
-     "seconds": 17.76,
-     "peak_mib": 412.8,
+     "seconds": 21.86,
+     "peak_mib": 413.5,
      "files_identical": true,
      "stdout_identical": true
     },
@@ -422,8 +423,8 @@
      "threads": 8,
      "repeat": 0,
      "status": 0,
-     "seconds": 9.43,
-     "peak_mib": 344.8,
+     "seconds": 9.22,
+     "peak_mib": 345.7,
      "files_identical": true,
      "stdout_identical": true
     }

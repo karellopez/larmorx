@@ -62,3 +62,10 @@ files and standard output are FreeSurfer's one-thread ones at every count; the p
 against 307.1 / 230.2-236.7 / 223.7-224.7 s, (two inputs) 51.3 / 47.5 / 43.9 s against 55.9 / 55.9-59.3 / 51.8-55.4 s;
 `mri_coreg` 34.4 / 14.0 / 9.4 s against 39.6 / 22.2-23.7 / 17.8-18.9 s. (The record's sentence "alone on the machine"
 is the generator's fixed text; this run was not.)
+
+Relay 85 of track C (2026-12-24): the record again (`threads.py --bin <a copy of 701393ec8's build>`, a program at a time, then `--record ...
+--beside "<what ran meanwhile>"`), on a busy machine (load 32 to 72 on 32 threads: first estimates). Every port run's files and standard output are
+FreeSurfer's one-thread ones at every count, and the port is faster at every count, `--cost LS` and the templates included: `mri_robust_register`
+40.7 / 42.4 / 46.7 s against 48.1 / 45.9-53.3 / 55.0-61.9 s (1 / 4 / 8 threads), with `--cost LS` 47.7 / 28.6 / 24.4 s against 68.7 / 37.4-38.7 /
+29.4-30.9 s; `mri_robust_template` (three inputs) 450 / 301 / 272 s against 471 / 359-429 / 302-326 s, (two inputs) 126.8 / 100.4 / 88.3 s against
+143.1 / 116.1-119.7 / 99.6-107.7 s; `mri_coreg` 23.1 / 13.1 / 9.2 s against 53.2 / 27.9-28.6 / 21.9-25.6 s.

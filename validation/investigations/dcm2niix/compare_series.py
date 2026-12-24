@@ -13,6 +13,11 @@ The program runs twice, the second time with its memory filled with a pattern: w
 two was never set by the program, and is counted apart. ``--options "-m y -x y"`` adds arguments (may be
 given several times: each a run of its own); ``--fix`` compares larmorx's corrected answer and
 tells which defects changed it. Exit status 1 when something differs.
+
+``--freesurfer`` compares what FreeSurfer gets for the series of single files (``series_dump_fs``; ``--theirs
+<oracle>/bin/series_dump_fs82``: FreeSurfer 8.2.0's own library): the image's header and voxels as
+hashes, the gradients, the name's endings and every line printed; ``--options "m=n"`` are then the
+wrapper's. ``--per-folder``: how many files of a folder begin a series.
 """
 
 from __future__ import annotations
@@ -106,6 +111,47 @@ def compare(folder: Path, options: str, args: argparse.Namespace) -> tuple:
         return len(made), different, unset, ours[3]
 
 
+def freesurfer(folder: Path, options: str, args: argparse.Namespace) -> tuple:
+    """The series of some of the folder's files as FreeSurfer gets them."""
+    below = [folder, *sorted(p for p in folder.rglob("*") if p.is_dir())]
+    chosen = []
+    for at in below:
+        its = sorted(p for p in at.iterdir() if p.is_file() and p.name[0] != ".")
+        its = [p for p in its if p.suffix not in (".json", ".md", ".sh", ".py", ".txt", ".bval", ".bvec")]
+        n = args.per_folder
+        if len(its) > n:
+            its = [its[round(i * (len(its) - 1) / max(n - 1, 1))] for i in range(n)]
+        chosen += [p for p in its if p.stat().st_size > 300]
+    home = args.oracle / "bin"
+    port = str(args.port.with_name("freesurfer_series"))
+    images, different, unset, noted = 0, [], [], []
+    # Where FreeSurfer's build says where it is in its source, and its own copy's other wording.
+    place = re.compile(rb"(nii_flipZ\(\) when sliceDir < 0 )\(.*\)")
+
+    def lines(command: list[str], env: dict | None = None) -> tuple:
+        done = subprocess.run(command, capture_output=True, timeout=1800, env=env)
+        out = [place.sub(rb"\1", x) for x in done.stdout.splitlines()]
+        return done.returncode, out, done.stderr.splitlines()
+
+    for path in chosen:
+        given = [str(path), *([options] if options else [])]
+        theirs = lines([str(args.theirs or home / "series_dump_fs"), *given])
+        fix = ["--fix"] if args.fix else []
+        ours = lines([port, *fix, "--threads", str(args.threads), *given])
+        noted += [x.decode() for x in ours[2] if x.startswith(b"larmorx: ")]
+        images += sum(x.startswith(b"@ header") for x in ours[1])
+        if theirs[0] < 0:
+            unset.append(f"{path.name} the program crashed ({theirs[0]})")
+        elif theirs[1] != ours[1]:
+            env = dict(os.environ) | {"MALLOC_PERTURB_": "165"}
+            env |= {"GLIBC_TUNABLES": "glibc.malloc.tcache_count=0"}
+            again = lines([str(home / "series_dump_fs_pattern"), *given], env)
+            what = f"{path.relative_to(folder)} {first(theirs[1], ours[1])}"
+            plain = theirs if not args.theirs else lines([str(home / "series_dump_fs"), *given])
+            (different if again[1] == plain[1] else unset).append(what)
+    return images, different, unset, noted
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--data", nargs="+", type=Path)
@@ -114,6 +160,9 @@ def main() -> int:
     ap.add_argument("--oracle", type=Path, default=WORKSPACE / "oracles/dcm2niix-1.0.20241211")
     ap.add_argument("--port", type=Path, default=WORKTREE / "target/release/examples/convert")
     ap.add_argument("--fix", action="store_true")
+    ap.add_argument("--freesurfer", action="store_true")
+    ap.add_argument("--theirs", type=Path, help="another build of FreeSurfer's side")
+    ap.add_argument("--per-folder", type=int, default=2)
     ap.add_argument("--threads", type=int, default=1)
     ap.add_argument("--jobs", type=int, default=3)
     ap.add_argument("--scratch", type=Path, default=Path(tempfile.gettempdir()))
@@ -124,10 +173,12 @@ def main() -> int:
     if args.each:
         data = [d for top in data for d in [top, *sorted(p for p in top.rglob("*") if p.is_dir())]]
         data = [d for d in data if any(p.is_file() for p in d.iterdir())]
-    cases = [(d, o) for o in args.options or ["-f %s_%r"] for d in data]
+    usual = [""] if args.freesurfer else ["-f %s_%r"]
+    cases = [(d, o) for o in args.options or usual for d in data]
     noted, images, same, wrong = collections.Counter(), 0, 0, 0
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
-        results = pool.map(lambda c: compare(*c, args), cases)
+        one = freesurfer if args.freesurfer else compare
+        results = pool.map(lambda c: one(*c, args), cases)
         for (folder, options), (n, different, unset, notes) in zip(cases, results, strict=True):
             images += n
             noted.update({m.group() for x in notes if (m := re.search(r"DCM-\d+", x))})

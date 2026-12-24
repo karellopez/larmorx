@@ -46,6 +46,8 @@ pub struct Converted {
     pub notices: Vec<Notice>,
     /// The program's exit status.
     pub status: i32,
+    /// The DICOM files found, in the order they were taken ([`super::Series::files`] counts in it).
+    pub files: Vec<PathBuf>,
 }
 
 /// The names in a folder, each with its place in the disk's list.
@@ -151,6 +153,7 @@ pub fn convert(input: &Path, options: &Options, output: &mut dyn Output) -> Conv
         order,
         log: Messages::default(),
         notices: Notices::new(options.prefs.defects),
+        found: Vec::new(),
     };
     let status = with_threads(options.n_threads, || run.input(input));
     let status = status.unwrap_or_else(|e| {
@@ -161,6 +164,7 @@ pub fn convert(input: &Path, options: &Options, output: &mut dyn Output) -> Conv
         messages: run.log,
         notices: run.notices.into_vec(),
         status,
+        files: run.found,
     }
 }
 
@@ -170,6 +174,7 @@ struct Run<'a> {
     order: FileOrder,
     log: Messages,
     notices: Notices,
+    found: Vec<PathBuf>,
 }
 
 impl Run<'_> {
@@ -286,9 +291,11 @@ impl Run<'_> {
             header.series_uid_crc = header.series_num as u32;
         }
         let files = [file.to_path_buf()];
-        self.work(&files, vec![header], parent, |work| {
+        let status = self.work(&files, vec![header], parent, |work| {
             work.convert(vec![0], &read.volumes)
-        })
+        });
+        self.found.extend(files);
+        status
     }
 
     /// Lets the conversion of `files` do `what`.
@@ -349,6 +356,8 @@ impl Run<'_> {
             }
             ended
         });
+        let n = files.len();
+        self.found.extend(files);
         if options.search != Search::No {
             return DONE;
         }
@@ -360,7 +369,7 @@ impl Run<'_> {
                 "Converted ",
                 ended.converted,
                 " of ",
-                files.len(),
+                n,
                 " files\n"
             ]);
             return SOME_FAILED;

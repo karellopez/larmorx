@@ -63,7 +63,9 @@ def _case(recipe: dict, impl: str, **kw):
         recipe,
         "ImageMath",
         outputs=("{out:o" + recipe["extra"]["ending"] + "}",),
-        silent_ok=("ITK-135",),
+        # Named, and nothing seen of it where both modes then refuse to write: a picture of one row in a volume, floats as
+        # PNG, a series as VTK.
+        silent_ok=("ITK-135", "ITK-146", "ANTS-13"),
         **kw,
     )
 

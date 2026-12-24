@@ -88,13 +88,15 @@ impl Gaussians {
             return d * d / self.spread[i];
         }
         let d = |k: usize| self.mean[i * n + k] - v(k);
+        // (each product with the inverse summed in double, then kept in single precision; the last sum in
+        // single: observed in the criteria's last printed digits)
         let mut sum = 0f32;
         for r in 0..n {
-            let mut row = 0f32;
+            let mut row = 0f64;
             for c in 0..n {
-                row += self.spread[(i * n + r) * n + c] * d(c);
+                row += f64::from(self.spread[(i * n + r) * n + c]) * f64::from(d(c));
             }
-            sum += d(r) * row;
+            sum += d(r) * row as f32;
         }
         sum
     }
@@ -157,14 +159,16 @@ impl Places {
     }
 
     /// The voxel of each sample under the inverse transform `m`, [`OUTSIDE`] where the volume of
-    /// `extent` has none.
-    pub fn voxels(&self, m: &Rows, extent: [usize; 3], out: &mut Vec<u32>) {
+    /// `extent` has none; `strict`: also where the sample's place itself is beyond the outermost
+    /// voxels' centres, though a voxel is nearest to it.
+    pub fn voxels(&self, m: &Rows, extent: [usize; 3], strict: bool, out: &mut Vec<u32>) {
         out.clear();
         out.resize(self.at[0].len(), 0);
         wide::run(Where {
             at: &self.at,
             m,
             extent: extent.map(|v| v as i32),
+            strict,
             out,
         });
         out.truncate(self.n);
@@ -175,6 +179,7 @@ struct Where<'a> {
     at: &'a [Vec<f32>; 3],
     m: &'a Rows,
     extent: [i32; 3],
+    strict: bool,
     out: &'a mut [u32],
 }
 
@@ -191,11 +196,18 @@ impl Kernel for Where<'_> {
         for (((x, y), z), out) in xs.iter().zip(ys).zip(zs).zip(out) {
             for k in 0..LANES {
                 let place = |m: [f32; 4]| m[0] * x[k] + m[1] * y[k] + m[2] * z[k] + m[3];
-                let (a, i) = nearest(place(mx), w);
-                let (b, j) = nearest(place(my), h);
-                let (c, l) = nearest(place(mz), d);
+                let (x, y, z) = (place(mx), place(my), place(mz));
+                let (a, i) = nearest(x, w);
+                let (b, j) = nearest(y, h);
+                let (c, l) = nearest(z, d);
+                let within = |v: f32, n: i32| (v >= 0.0) & (v <= (n - 1) as f32);
+                let all = within(x, w) & within(y, h) & within(z, d);
                 let at = (c * h + b) * w + a;
-                out[k] = if i & j & l { at as u32 } else { OUTSIDE };
+                out[k] = if i & j & l & (all | !self.strict) {
+                    at as u32
+                } else {
+                    OUTSIDE
+                };
             }
         }
     }
@@ -252,13 +264,20 @@ impl<'a> Judge<'a> {
 
     /// The criterion under the inverse transform `m`.
     pub fn value(&self, m: &Rows, room: &mut Vec<u32>) -> f32 {
-        self.places.voxels(m, self.extent, room);
+        self.voxels(m, room);
         match self.kind {
             Criterion::Mean => self.mean(room),
             Criterion::Robust => self.robust(room),
             Criterion::Variance => self.variance(room),
             Criterion::Tissues => apart(self.tissues(room)) as f32,
         }
+    }
+
+    /// The samples' voxels as this criterion takes them (the count of deviations leaves out a sample
+    /// beyond the outermost voxels' centres, the others take its nearest voxel: observed).
+    pub fn voxels(&self, m: &Rows, out: &mut Vec<u32>) {
+        let strict = self.kind == Criterion::Robust;
+        self.places.voxels(m, self.extent, strict, out);
     }
 
     fn mean(&self, at: &[u32]) -> f32 {

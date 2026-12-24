@@ -508,7 +508,7 @@ pub fn middle(m: &Mri, least: u8) -> Option<[f32; 3]> {
     if m.kind != types::UCHAR || w * h * d == 0 {
         return None;
     }
-    let bytes = m.voxels.as_deref()?;
+    let bytes = &m.voxels.as_deref()?[..w * h * d];
     let none = [(usize::MAX, 0usize); 3];
     let join = |a: [(usize, usize); 3], b: [(usize, usize); 3]| {
         [0, 1, 2].map(|i| (a[i].0.min(b[i].0), a[i].1.max(b[i].1)))

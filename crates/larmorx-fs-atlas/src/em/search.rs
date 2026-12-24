@@ -126,7 +126,7 @@ impl Finder for EveryCandidate<'_> {
         Self::best(&values, now, |o| {
             if told && let Some(m) = single::inverse(&make(o)) {
                 let mut at = Vec::new();
-                self.judge.places.voxels(&m, self.judge.extent, &mut at);
+                self.judge.voxels(&m, &mut at);
                 let [g, w, fluid] = self.judge.tissues(&at).map(|v| v as f32 as i32);
                 say(format!("current estimates G={g}, W={w}, F={fluid}"));
             }

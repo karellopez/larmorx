@@ -290,18 +290,14 @@ fn transform(p: &[f32]) -> Rows {
 }
 
 impl Alignment<'_> {
-    /// Minus the criterion of the parameters; none for a transform without an inverse.
-    fn cost<V: Voxel>(&self, grid: Grid<'_, V>, p: &[f32]) -> Option<f32> {
-        single::inverse(&transform(p)).map(|m| -self.exact.value(grid, &m))
+    /// Minus the criterion of the transform whose inverse is `m`.
+    fn cost<V: Voxel>(&self, grid: Grid<'_, V>, m: &Rows) -> f32 {
+        -self.exact.value(grid, m)
     }
 
     /// FreeSurfer's gradient at the parameters: a sum over the samples in their order, in single
     /// precision.
-    fn gradient<V: Voxel>(&self, grid: Grid<'_, V>, p: &[f32], out: &mut [f32]) {
-        let l = transform(p);
-        let Some(m) = single::inverse(&l) else {
-            return;
-        };
+    fn gradient<V: Voxel>(&self, grid: Grid<'_, V>, (l, m): (&Rows, &Rows), out: &mut [f32]) {
         let n = self.samples.len();
         let pieces = n.div_ceil(PIECE);
         // as many pieces at a time as there are threads, their terms added in the samples' order
@@ -315,7 +311,7 @@ impl Alignment<'_> {
                 .enumerate()
                 .for_each(|(k, room)| {
                     let k = first + k;
-                    self.terms(grid, (&l, &m), k * PIECE..((k + 1) * PIECE).min(n), room);
+                    self.terms(grid, (l, m), k * PIECE..((k + 1) * PIECE).min(n), room);
                 });
             for room in &rooms[..count] {
                 for t in &room.terms {
@@ -450,8 +446,8 @@ impl Alignment<'_> {
         Minimiser {
             tolerance: self.tolerance,
             rigid: self.rigid,
-            cost: &|x| self.cost(grid, x),
-            gradient: &|x, g| self.gradient(grid, x, g),
+            cost: &|m| self.cost(grid, m),
+            gradient: &|l, g| self.gradient(grid, l, g),
         }
         .run(p, l, first)
     }
@@ -475,25 +471,18 @@ impl Several<'_> {
         Minimiser {
             tolerance: self.tolerance,
             rigid: self.rigid,
-            cost: &|x| {
-                let m = single::inverse(&transform(x))?;
-                Some(-self.judge.value(&m, &mut Vec::new()))
-            },
-            gradient: &|x, g| self.gradient(x, g),
+            cost: &|m| -self.judge.value(m, &mut Vec::new()),
+            gradient: &|(l, m), g| self.gradient(l, m, g),
         }
         .run(p, l, first)
     }
 
     /// The gradient, its terms added in the samples' order in single precision.
-    fn gradient(&self, x: &[f32], out: &mut [f32]) {
-        let l = transform(x);
-        let Some(m) = single::inverse(&l) else {
-            return;
-        };
+    fn gradient(&self, l: &Rows, m: &Rows, out: &mut [f32]) {
         let all: Vec<Option<([f32; 9], f64)>> = (0..self.samples.len())
             .into_par_iter()
             .with_min_len(PIECE)
-            .map(|i| self.term(i, &l, &m))
+            .map(|i| self.term(i, l, m))
             .collect();
         let (mut sum, mut det, mut had) = ([0f32; 9], 0.0f64, 0usize);
         for (t, d) in all.iter().flatten() {
@@ -584,15 +573,24 @@ impl Several<'_> {
 struct Minimiser<'a> {
     tolerance: f64,
     rigid: bool,
-    /// What is minimised; none for a transform without an inverse.
-    cost: &'a dyn Fn(&[f32]) -> Option<f32>,
-    gradient: &'a dyn Fn(&[f32], &mut [f32]),
+    /// What is minimised, by the transform's inverse.
+    cost: &'a dyn Fn(&Rows) -> f32,
+    /// The gradient at a transform, given with an inverse.
+    gradient: &'a dyn Fn((&Rows, &Rows), &mut [f32]),
 }
 
 impl Minimiser<'_> {
     fn run(&self, p: &mut Process, l: &Rows, first: i32) -> Result<Option<Aligned>, Stop> {
         let mut at = parameters(l);
-        let mut value = (self.cost)(&at).unwrap_or(f32::INFINITY);
+        // (the gradient takes the inverse of the last transform whose value was asked for, which after a
+        // failed line search is not the one it starts again from: observed)
+        let last = Cell::new(single::IDENTITY);
+        let cost = |x: &[f32]| -> Option<f32> {
+            let m = single::inverse(&transform(x))?;
+            last.set(m);
+            Some((self.cost)(&m))
+        };
+        let mut value = cost(&at).unwrap_or(f32::INFINITY);
         let mut log = Vec::new();
         let mut steps = 0;
         for round in 1..=ROUNDS {
@@ -634,7 +632,7 @@ impl Minimiser<'_> {
                     &mut iterations,
                     &mut value,
                     &mut |x: &[f32]| {
-                        (self.cost)(x).unwrap_or_else(|| {
+                        cost(x).unwrap_or_else(|| {
                             // a transform without an inverse ends the program there
                             if lost.get().is_none() {
                                 lost.set(Some(text.length()));
@@ -642,7 +640,9 @@ impl Minimiser<'_> {
                             f32::INFINITY
                         })
                     },
-                    &mut |x: &[f32], g: &mut [f32]| (self.gradient)(x, g),
+                    &mut |x: &[f32], g: &mut [f32]| {
+                        (self.gradient)((&transform(x), &last.get()), g)
+                    },
                     Some(&mut step),
                     None,
                 )?;

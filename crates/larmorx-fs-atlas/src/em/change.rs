@@ -8,7 +8,7 @@ use std::io::{BufReader, Cursor};
 
 use larmorx_core::cscan::{is_c_space, strtof, strtol10};
 use larmorx_core::defects::{
-    FS_1377, FS_1378, FS_1384, FS_1386, FS_1390, FS_1391, FS_1392, FS_1447,
+    FS_333, FS_1377, FS_1378, FS_1384, FS_1386, FS_1390, FS_1391, FS_1392, FS_1447,
 };
 use larmorx_fs_core::mri::volume::Mri;
 use larmorx_fs_core::process::codes;
@@ -31,18 +31,15 @@ const PIECE: usize = 199;
 /// A tissue class: the labels its mode is taken from, and those its scale is given to.
 #[derive(Clone, Copy)]
 pub struct Tissue {
-    name: &'static str,
     counted: fn(f64) -> bool,
     scaled: fn(f64) -> bool,
 }
 
 pub const FLUID: Tissue = Tissue {
-    name: "csf",
     counted: cma::is_csf_class,
     scaled: cma::is_fluid,
 };
 pub const GRAY: Tissue = Tissue {
-    name: "gm",
     counted: cma::is_gray_class,
     scaled: cma::is_gray_matter,
 };
@@ -105,8 +102,7 @@ pub fn rescale(p: &mut Process, atlas: &mut Atlas, tissue: Tissue, to_white: f32
     line(
         p,
         format!(
-            "current wm/{} ratio = {} ({}/{}), scaling by {}",
-            tissue.name,
+            "current wm/csf ratio = {} ({}/{}), scaling by {}",
             f("%2.2f", f64::from(white / own)),
             f("%2.0f", f64::from(white)),
             f("%2.0f", f64::from(own)),
@@ -314,8 +310,14 @@ pub fn example(
     let mut wanted = Vec::new();
     for l in 0..LABELS as i32 {
         let (n, total) = (count[l as usize], sum[l as usize]);
-        let value = if l == 0 || n <= 10.0 {
+        let value = if l == 0 || n == 0.0 {
             0.0
+        } else if n <= 10.0 {
+            p.note(
+                &FS_333,
+                "a label of at most 10 voxels in -example's segmentation leaves the atlas's intensity as it is (FreeSurfer takes the voxels' sum)",
+            );
+            if p.mode().reproduce() { total } else { 0.0 }
         } else if n > 20.0 {
             let hist = p.mri_histogram_label(&t1, &seg, l, 256)?;
             let peak = p.histo_find_highest_peak_in_region(&hist, 0, hist.nbins);
@@ -360,7 +362,7 @@ pub fn tissue_file(
         let (true, [Some(t1), Some(pd)]) = (used > 0, values) else {
             p.errno = 0;
             let mut text =
-                format!("GCArenormalizeToFlash: could not parse {k}th line ").into_bytes();
+                format!("GCArenormalizeToFlash: could not parse {}th line ", k + 1).into_bytes();
             text.extend_from_slice(row);
             text.extend_from_slice(b" in ");
             text.extend_from_slice(name);
@@ -398,10 +400,8 @@ pub fn insert(p: &mut Process, atlas: &mut Atlas, one: &Insertion, l: &Rows, ext
                 let at = [clamped(0, xk), clamped(1, yk), clamped(2, zk)].map(|v| v as f32);
                 let place = super::affine::single::place(l, at);
                 let point = grid_point(place, atlas.prior_spacing, atlas.prior_dims);
-                let node = grid_point(place, atlas.node_spacing, atlas.node_dims);
-                let (Some(point), Some(node)) = (point, node) else {
-                    continue;
-                };
+                let Some(point) = point else { continue };
+                let node = [0, 1, 2].map(|a| atlas.node_of_prior(point[a], a));
                 add_class(p, atlas, node, label, one.intensity as f32);
                 add_prior(p, atlas, point, label);
             }

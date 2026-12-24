@@ -139,7 +139,12 @@ pub fn update(
             continue;
         }
         v.sort_by(f32::total_cmp);
-        let median = v[v.len() / 2];
+        let n = v.len();
+        let median = if n % 2 == 1 {
+            v[n / 2]
+        } else {
+            (v[n / 2 - 1] + v[n / 2]) / 2.0
+        };
         line(
             p,
             format!(

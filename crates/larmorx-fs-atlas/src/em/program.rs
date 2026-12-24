@@ -583,6 +583,7 @@ fn register(
                 samples: s.norm_samples.as_deref(),
                 points: s.control_points.as_deref(),
                 share: s.share,
+                searched: s.scales > 0,
             };
             files::normalise(p, &how, &mut placed, &mut input, &l, place)?;
         }
@@ -807,7 +808,7 @@ fn moved(p: &mut Process, s: &Settings, mut input: Mri) -> Result<Mri, End> {
             ),
         );
         let angle = f64::from(degrees).to_radians() as f32;
-        let v = p.mri_rotate_axis(&mut input, Dst::New, angle, a as i32 + 1)?;
+        let v = p.mri_rotate_axis(&mut input, Dst::New, angle, a as i32)?;
         input = new(v, input);
     }
     Ok(input)
@@ -976,13 +977,7 @@ fn search_pass(
     l: &mut Rows,
     step: &mut i32,
 ) -> Result<(), End> {
-    // (with a starting transform the first call is held against the criterion before the intensities
-    // were scaled: observed)
-    let mut now = if pass == 0 && s.start.is_some() {
-        first
-    } else {
-        search.value(l)
-    };
+    let mut now = search.value(l);
     if pass == 0 && s.start.is_none() {
         stars(p, 48);
         line(p, "First Search limited to translation only.");
@@ -1024,9 +1019,16 @@ fn search_pass(
     let (mut divisions, mut good, mut done) = (0, false, false);
     // the scans that found nothing better: the same scan around the same transform needs no second look
     let mut without: Vec<(Rows, Ranges)> = Vec::new();
+    // (with a starting transform the first call's gain is over the criterion before the intensities were
+    // scaled, though its candidates are held against the one after: observed)
+    let mut held = if pass == 0 && s.start.is_some() {
+        first
+    } else {
+        now
+    };
     for iteration in 0.. {
         let since = Instant::now();
-        let old = now;
+        let old = held;
         stars(p, 40);
         line(
             p,
@@ -1060,6 +1062,7 @@ fn search_pass(
             r = r.halved();
         }
         *step += 1;
+        held = now;
         let (new, old) = (f64::from(now), f64::from(old));
         let least_good = old + (tolerance * old).abs();
         line(
@@ -1192,6 +1195,8 @@ fn align(
         s.iterations,
         s.weights.lines(false)
     );
+    // (a log that cannot be written any more is no reason to lose the registration)
+    let _ = log.write_all(std::mem::take(&mut text).as_bytes());
     line(p, "Aligning input volume to GCA...");
     line(p, "Transform matrix");
     show(p, l);
@@ -1241,7 +1246,7 @@ fn align(
         return Err(fatal(
             p,
             codes::BAD_PARM,
-            b"TransformInvert: xform noninvertible ",
+            b"TransformInvert: xform noninvertible",
         ));
     };
     line(
@@ -1257,7 +1262,6 @@ fn align(
         text.push_str(t);
         text.push('\n');
     }
-    // (a log that cannot be written any more is no reason to lose the registration)
     let _ = log.write_all(text.as_bytes());
     Ok(done)
 }

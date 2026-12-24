@@ -388,8 +388,17 @@ CASES = {
     "vent-spacing-4": "-steps 2 -spacing 4 -vent_spacing 3 h.mgh",
     "var": "-steps 3 -var h.mgh",
     "var-skull": "-steps 3 -var -skull g.mgh",
+    "var-wide": "-steps 2 -nscales 2 -var -skull -spacing 4 h.mgh",
     "robust": "-steps 3 -robust h.mgh",
     "robust-var": "-steps 2 -var -robust g.mgh",
+    "robust-g": "-steps 2 -robust g.mgh",
+    "robust-s": "-steps 2 -robust s.mgh",
+    "robust-skull": "-steps 2 -nscales 2 -robust -skull -spacing 4 h.mgh",
+    "rigid-g": "-steps 3 -rigid g.mgh",
+    "rigid-g-skull": "-steps 3 -rigid -skull g.mgh",
+    "robust-g-3": "-steps 3 -robust g.mgh",
+    "robust-rigid-h": "-steps 3 -robust -rigid h.mgh",
+    "robust-rigid": "-steps 3 -rigid -robust g.mgh",
     "robust-scales": "-steps 2 -scales 2 -robust -t t.lta h.mgh",
     "var-scales": "-steps 2 -scales 2 -var -t t.lta h.mgh",
     # another form of the output
@@ -414,6 +423,7 @@ CASES = {
     "norm-float": "-steps 2 -norm n.mgh f.mgh",
     "norm-odd": "-steps 2 -norm n.mgh c.mgh",
     "norm-none": "-steps 2 -norm n.mgh -p 0 h.mgh",
+    "norm-none-alone": "-scales 0 -t t.lta -norm n.mgh -p 0 h.mgh",
     "norm-nowhere": "-steps 2 -norm no/n.mgh h.mgh",
     "nsamples-alone": "-steps 2 -nsamples ns.mgh h.mgh",
     # the atlas changed
@@ -476,6 +486,8 @@ CASES = {
     "w-insert": "-steps 2 -nscales 2 -w 2 -noiscale -insert 77 140 30 30 30 2 h.mgh",
     "w-t": "IMAGE_SIZE=64 -steps 2 -nscales 2 -w 1 -t t.lta y.mgh",
     "contrast": "-contrast h.mgh",
+    "debug-voxel": "-steps 2 -debug_voxel 5 6 7 h.mgh",
+    "debug-voxel-lscale": "-steps 2 -debug_voxel 5 6 7 -lscale 4 3 -lscale 2 0.7 h.mgh",
 }
 
 MASKS = (
@@ -484,6 +496,7 @@ MASKS = (
     (r"[\d.]+ hours \d+ threads", "hours"),
     (r"OpenMP = \d+", "OpenMP"),
     (r"# created by [^\n]*", "# created by"),
+    (r"/\S*/small/[\w-]+-(fs|candidate)/", "<folder>/"),
 )
 
 

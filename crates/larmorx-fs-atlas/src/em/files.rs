@@ -38,10 +38,13 @@ impl<'a> Placed<'a> {
     /// `samples` under the transform `l` (input voxels to atlas voxels).
     pub fn new(atlas: &'a Atlas, samples: &'a Samples, l: &Rows, extent: [usize; 3]) -> Self {
         let mut at = Vec::new();
-        match affine::single::inverse(l) {
-            Some(m) => Places::new(samples, atlas.prior_spacing).voxels(&m, extent, &mut at),
-            None => at.resize(samples.len(), OUTSIDE),
-        }
+        let Some(m) = affine::single::inverse(l) else {
+            at.resize(samples.len(), OUTSIDE);
+            return Placed { atlas, samples, at };
+        };
+        // (a sample whose place itself is beyond the outermost voxels' centres is outside, though the
+        // criterion scores it at the nearest voxel: observed)
+        Places::new(samples, atlas.prior_spacing).voxels(&m, extent, true, &mut at);
         Placed { atlas, samples, at }
     }
 
@@ -145,7 +148,14 @@ pub fn volume(
     p.mri_copy_header(like, Some(&mut m))?;
     m.nframes = frames;
     if let Some(geom) = geom {
-        p.use_vol_geom(geom, &mut m)?;
+        // (the volume keeps its own extent)
+        let geom = VolGeom {
+            width: g.width,
+            height: g.height,
+            depth: g.depth,
+            ..geom.clone()
+        };
+        p.use_vol_geom(&geom, &mut m)?;
     }
     m.voxels = Some(match voxels {
         Voxels::Bytes(v) => v,
@@ -181,6 +191,16 @@ pub fn mean_volume(p: &mut Process, atlas: &Atlas, input: &Mri) -> Result<Mri, S
     let points = model::nearest_points(atlas, extent, [g.xsize, g.ysize, g.zsize]);
     let mut out = p.mri_alloc_sequence(g.width, g.height, g.depth, input.kind, input.nframes)?;
     p.mri_copy_header(input, Some(&mut out))?;
+    // (the atlas's axes and centre with the input's voxels)
+    let a = &atlas.geometry;
+    let geom = VolGeom {
+        x: a.cosines[0],
+        y: a.cosines[1],
+        z: a.cosines[2],
+        c: a.centre,
+        ..g.copied()
+    };
+    p.use_vol_geom(&geom, &mut out)?;
     let mut bytes = Vec::with_capacity(out.voxels.as_ref().map_or(0, Vec::len));
     for k in 0..atlas.ninputs {
         for z in 0..extent[2] {
@@ -203,6 +223,8 @@ pub struct Normalisation<'a> {
     pub samples: Option<&'a [u8]>,
     /// `-f`'s control points.
     pub points: Option<&'a [u8]>,
+    /// Whether a search was made, whose samples outside the volume have a density of 0.
+    pub searched: bool,
     /// `-p`: the share of the white matter's samples that become control points.
     pub share: f64,
 }
@@ -226,6 +248,11 @@ pub fn normalise(
     let (mut white, mut side) = (0usize, [0usize; 2]);
     for i in 0..n {
         let o = placed.at[i];
+        let far = if o == OUTSIDE {
+            0.0
+        } else {
+            f64::from(gauss.distance(i, |k| frames[k][o as usize]))
+        };
         if !WHITE.contains(&s.label[i]) {
             (label[i], score[i]) = (-1, -100_000.0);
             continue;
@@ -237,7 +264,6 @@ pub fn normalise(
             score[i] = -1_000_000.0;
             continue;
         }
-        let far = f64::from(gauss.distance(i, |k| frames[k][o as usize]));
         score[i] = larmorx_core::math::log(f64::from(s.prior[i]))
             - larmorx_core::math::log(f64::from(gauss.det[i]).sqrt())
             - 0.5 * far;
@@ -291,6 +317,8 @@ pub fn normalise(
     }
     let points = kept.iter().filter(|&&k| k).count();
     if points == 0 {
+        // the C library's last failure: a density that became 0
+        p.errno = if how.searched { 34 } else { 0 };
         p.error_printf(
             codes::BAD_PARM,
             format!("mri_em_register: too few control points ({white}) for normalization")
@@ -421,7 +449,7 @@ fn field(
     p.mri_copy_header(input, Some(&mut c))?;
     c.voxels = Some(control);
     let threads = rayon::current_num_threads();
-    let filled = p.mri_voronoi_diagram(&mut b, &mut c, Dst::New, threads)?;
+    let filled = p.mri_voronoi_diagram(&mut b, &mut c, Dst::Src, threads)?;
     let mut b = whole(filled, b);
     drop(c);
     let small = p.mri_downsample2(&mut b, Dst::New)?;

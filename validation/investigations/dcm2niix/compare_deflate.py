@@ -58,8 +58,8 @@ int main(int argc, char **argv) {
 def made(seed: int, large: bool = False) -> bytes:
     r, rng = random.Random(seed), np.random.default_rng(seed)
     n = r.choice([0, 1, 2, 3, 4, 40, 47, 48, 300, 352, 5000, 32768, 33000, 70000, 300000, 3000000])
-    if large:  # 512 KiB is the least that is shared
-        n = r.choice([524288, 524546, 786432, r.randint(500_000, 4_000_000)])
+    if large:  # 128 KiB is the least that is shared
+        n = r.choice([131072, 131330, 196608, r.randint(130_000, 4_000_000)])
     n = max(0, n + r.randint(-3, 3))
 
     def piece(n: int) -> bytes:

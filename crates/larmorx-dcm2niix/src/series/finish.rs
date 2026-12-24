@@ -106,7 +106,7 @@ impl Work<'_> {
         let (headers, log) = (&mut self.headers, &mut self.log);
         let found = gradients::find(&order, headers, frames, volumes, direction, options, log);
         if let Some(gradients) = &found.gradients
-            && self.beside_image(gradients)
+            && self.beside_image(&image.h, gradients)
         {
             let separator = if options.sidecar.written() { ' ' } else { '\t' };
             let done = self.output.gradients(&at, gradients, separator);
@@ -480,16 +480,16 @@ impl Work<'_> {
     }
 
     /// Whether an image's gradients go into files of their own.
-    fn beside_image(&mut self, gradients: &Gradients) -> bool {
+    fn beside_image(&mut self, h: &NiftiHeader, gradients: &Gradients) -> bool {
         match self.options.format {
             Format::Nifti => true,
             // (The original writes the empty ones before it looks at the format.)
             _ if gradients.assumed => true,
-            Format::Nrrd => false,
-            Format::Mgh | Format::Jnifti | Format::Bjnifti => {
+            Format::Nrrd if h.dim[0] > 3 => false,
+            _ => {
                 self.notices.add(
                     &defects::DCM_84,
-                    "a diffusion series in a format without gradients",
+                    "a diffusion series whose image file holds no gradients",
                 );
                 self.notices.fix()
             }

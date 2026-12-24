@@ -107,95 +107,95 @@ The tools and their commands: [`validation/investigations/dcm2niix/README.md`](.
 Read from the program's source by `validation/investigations/dcm2niix/options.py`; "part N" is the plan's.
 
 <!-- options: begin (options.py) -->
-78 entries: 54 series done, 19 open, 3 not needed, 1 different on purpose, 1 another program.
+78 entries: 69 done, 4 open, 3 not needed, 1 different on purpose, 1 another program.
 
 **Arguments**
 
 | | What it does | The port |
 |---|---|---|
-| `-1..-9` | gzip level (1 the fastest, 9 the smallest; 6 by default; 11 with zopfli's pigz) | series done: with `-z i`; open: part 6 for pigz's |
-| `-a` | adjacent files: every folder is a series of its own (y/n, default n) | series done |
-| `-b` | BIDS sidecar (y/n/o/i; o: the sidecar only; i: read only, for development; default y) | series done |
-| `-ba` | sidecar without personal details (y/n, default y) | series done |
-| `-bi` | the subject's label for BIDS names | series done |
-| `-bv` | the session's label for BIDS names | series done |
-| `-c` | a comment kept in the image (`aux_file`, 23 characters; empty: none) | series done |
-| `-d` | how deep folders are searched (0 to 9, default 5) | series done |
-| `-e` | format: NIfTI (n), NRRD (y), MGH (o), JNIfTI (j) or BJNIfTI (b) | open: part 6 |
-| `-f` | the output's name, with the codes below (default `%f_%p_%t_%s`) | series done |
-| `-g` | the settings file: write (y), reset and write (o), ignore (i) (default n) | open: part 6 |
-| `-h` | the help | open: part 7 |
-| `-i` | leave out derived, localizer and 2D images (y/n, default n) | series done |
-| `-j` | undocumented: compare GE's slice times with (0021,105e) | series done |
-| `-l` | 16-bit whole numbers stretched to their range (y/n/o, default o: as they are) | series done |
-| `-m` | join the 2D images of a series whatever their echo or exposure (y/n/o/2, default 2: by modality) | series done |
-| `-n` | convert these series only, by their number (up to 16; negative: list them) | series done |
-| `-o` | the output's folder | series done |
-| `-p` | Philips' precise values rather than the displayed ones (y/n, default y) | series done |
-| `-q` | search only: how many DICOM files (y), and which (l) | series done |
-| `-r` | rename the files instead of converting them (y/n, default n) | open: part 6 |
-| `-s` | convert this file only (y/n, default n) | series done |
-| `-t` | undocumented: a text file with personal details beside the image (y/n, default n) | series done |
-| `-u` | ask GitHub for a newer release (not on Windows) | different on purpose: larmorx never asks the internet by itself; it says so in a line and ends with the original's status (part 7) |
-| `-v` | what the program tells (n/y/h or 0/1/2); alone: the version | series done |
-| `-w` | when the output exists: skip (0), overwrite (1), another name (2, the default) | series done |
-| `-x` | crop a 3D image (y), or neither crop nor turn it (i) (default n) | series done |
-| `-y` | undocumented: the rows' order (y: turned, the default; n: as in the file) | series done |
-| `-z` | gzip: with pigz (y), piped to it (o), inside (i), none (n, the default), a file per volume (3) | series done: n, 3 and i; open: part 6 for pigz's own bytes (y, o) |
-| `--big-endian` | the voxels' byte order (y/n/o, default o: the machine's) | open: part 6 |
-| `--diffCyclingModeGE` | undocumented: GE's gradient cycling (0 to 3) | series done |
-| `--ignore_trigger_times` | (0018,1060) and (0020,9153) are not used | series done |
-| `--progress` | progress lines for 3D Slicer (y/n/2, default n) | open: part 7 |
-| `--terse` | names without the endings that keep them apart | series done |
-| `--version` | the version, exit status 3 | open: part 7 |
-| `--xml` | a description for 3D Slicer | open: part 7 |
+| `-1..-9` | gzip level (1 the fastest, 9 the smallest; 6 by default; 10 and 11 differ by format) | done |
+| `-a` | adjacent files: every folder is a series of its own (y/n, default n) | done |
+| `-b` | BIDS sidecar (y/n/o/i; o: the sidecar only; i: read only, for development; default y) | done |
+| `-ba` | sidecar without personal details (y/n, default y) | done |
+| `-bi` | the subject's label for BIDS names | done |
+| `-bv` | the session's label for BIDS names | done |
+| `-c` | a comment kept in the image (`aux_file`, 23 characters; empty: none) | done |
+| `-d` | how deep folders are searched (0 to 9, default 5) | done |
+| `-e` | format: NIfTI (n), NRRD (y), MGH (o), JNIfTI (j) or BJNIfTI (b) | done |
+| `-f` | the output's name, with the codes below (default `%f_%p_%t_%s`) | done |
+| `-g` | the settings file: write (y), reset and write (o), ignore (i) (default n) | done |
+| `-h` | the help | done |
+| `-i` | leave out derived, localizer and 2D images (y/n, default n) | done |
+| `-j` | undocumented: compare GE's slice times with (0021,105e) | done |
+| `-l` | 16-bit whole numbers stretched to their range (y/n/o, default o: as they are) | done |
+| `-m` | join the 2D images of a series whatever their echo or exposure (y/n/o/2, default 2: by modality) | done |
+| `-n` | convert these series only, by their number (up to 16; negative: list them) | done |
+| `-o` | the output's folder | done |
+| `-p` | Philips' precise values rather than the displayed ones (y/n, default y) | done |
+| `-q` | search only: how many DICOM files (y), and which (l) | done |
+| `-r` | rename the files instead of converting them (y/n, default n) | done |
+| `-s` | convert this file only (y/n, default n) | done |
+| `-t` | undocumented: a text file with personal details beside the image (y/n, default n) | done |
+| `-u` | ask GitHub for a newer release (not on Windows) | different on purpose: larmorx never asks the internet by itself; it says so in a line and ends with the status of an answer that did not come (3) |
+| `-v` | what the program tells (n/y/h or 0/1/2); alone: the version | done |
+| `-w` | when the output exists: skip (0), overwrite (1), another name (2, the default) | done |
+| `-x` | crop a 3D image (y), or neither crop nor turn it (i) (default n) | done |
+| `-y` | undocumented: the rows' order (y: turned, the default; n: as in the file) | done |
+| `-z` | gzip (y, o, i: all by the program itself, whose release forgets the pigz it finds), none (n, the default), a file per volume (3) | done |
+| `--big-endian` | the voxels' byte order (y/n/o, default o: the machine's) | done |
+| `--diffCyclingModeGE` | undocumented: GE's gradient cycling (0 to 3) | done |
+| `--ignore_trigger_times` | (0018,1060) and (0020,9153) are not used | done |
+| `--progress` | progress lines for 3D Slicer (y/n/2, default n) | done |
+| `--terse` | names without the endings that keep them apart | done |
+| `--version` | the version, exit status 3 | done |
+| `--xml` | a description for 3D Slicer | done |
 
 **File-name codes (`-f`)**
 
 | | What it does | The port |
 |---|---|---|
-| `%a` | coil | series done |
-| `%b` | the file's own name | series done |
-| `%c` | comment | series done |
-| `%d` | series description | series done |
-| `%e` | echo number | series done |
-| `%f` | the input folder's name | series done |
-| `%g` | accession number | series done |
-| `%h` | undocumented: a guessed BIDS name with its folders | series done |
-| `%i` | patient ID | series done |
-| `%j` | series UID | series done |
-| `%k` | study UID | series done |
-| `%l` | undocumented: the procedure step's description | series done |
-| `%m` | maker (two letters) | series done |
-| `%n` | patient name | series done |
-| `%o` | the image's UID | series done |
-| `%p` | protocol | series done |
-| `%q` | sequence number | series done |
-| `%r` | instance number | series done |
-| `%s` | series number | series done |
-| `%t` | date and time | series done |
-| `%u` | acquisition number | series done |
-| `%v` | undocumented: folders named by the study (ReproIn's way), a guessed BIDS name, the maker's name | series done |
-| `%w` | undocumented: the patient's weight | series done |
-| `%x` | study ID | series done |
-| `%y` | undocumented: the raw data run's number | series done |
-| `%z` | sequence name | series done |
+| `%a` | coil | done |
+| `%b` | the file's own name | done |
+| `%c` | comment | done |
+| `%d` | series description | done |
+| `%e` | echo number | done |
+| `%f` | the input folder's name | done |
+| `%g` | accession number | done |
+| `%h` | undocumented: a guessed BIDS name with its folders | done |
+| `%i` | patient ID | done |
+| `%j` | series UID | done |
+| `%k` | study UID | done |
+| `%l` | undocumented: the procedure step's description | done |
+| `%m` | maker (two letters) | done |
+| `%n` | patient name | done |
+| `%o` | the image's UID | done |
+| `%p` | protocol | done |
+| `%q` | sequence number | done |
+| `%r` | instance number | done |
+| `%s` | series number | done |
+| `%t` | date and time | done |
+| `%u` | acquisition number | done |
+| `%v` | undocumented: folders named by the study (ReproIn's way), a guessed BIDS name, the maker's name | done |
+| `%w` | undocumented: the patient's weight | done |
+| `%x` | study ID | done |
+| `%y` | undocumented: the raw data run's number | done |
+| `%z` | sequence name | done |
 
 **The settings file (`~/.dcm2nii.ini`; on Windows the registry)**
 
 | | What it does | The port |
 |---|---|---|
-| `isGZ` | `-z` | open: part 6 |
-| `isMaximize16BitRange` | `-l` | open: part 6 |
-| `isBIDS` | `-b` | open: part 6 |
-| `filename` | `-f` | open: part 6 |
+| `isGZ` | `-z` | done |
+| `isMaximize16BitRange` | `-l` | done |
+| `isBIDS` | `-b` | done |
+| `filename` | `-f` | done |
 
 **Environment variables**
 
 | | What it does | The port |
 |---|---|---|
-| `HOME` | where the settings file lies | open: part 6 |
-| `PATH` | where pigz is looked for | open: part 6 |
+| `HOME` | where the settings file lies | done |
+| `PATH` | where pigz is looked for, to no effect: its name is forgotten before it is used | done |
 | `MGH_DCMUNPACK_IMAGELIST` | FreeSurfer's build only: where the list of a series' files goes | open: part 4 |
 | `DCM2NIIXFSWRAPPER_DEBUG` | FreeSurfer's build only: what it finds of a diffusion series | open: part 4 |
 
@@ -203,8 +203,8 @@ Read from the program's source by `validation/investigations/dcm2niix/options.py
 
 | | What it does | The port |
 |---|---|---|
-| `USE_JNIFTI` | JNIfTI and BJNIfTI (on) | open: part 6 |
-| `BUILD_DCM2NIIXFSLIB` | the library FreeSurfer uses | series done |
+| `USE_JNIFTI` | JNIfTI and BJNIfTI (on) | done |
+| `BUILD_DCM2NIIXFSLIB` | the library FreeSurfer uses | done |
 | `USE_JPEGLS` | JPEG-LS voxels, with CharLS (off, as in FreeSurfer 8.2.0) | open: part 9 |
 | `USE_OPENJPEG` | JPEG 2000 voxels, with OpenJPEG (off, as in FreeSurfer 8.2.0) | open: part 9 |
 | `USE_JASPER` | JPEG 2000 voxels, with JasPer (off) | not needed: another library for the files OpenJPEG's option reads; no function is missing without it |

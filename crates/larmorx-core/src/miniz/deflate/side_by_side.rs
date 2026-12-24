@@ -13,8 +13,13 @@ use rayon::prelude::*;
 
 use super::{Bits, Block, MOST, Parser, Sink, WINDOW, hash_of, room};
 
-/// Bytes a thread parses at a time.
-const PART: usize = 1 << 18;
+/// Bytes a thread parses at a time: more than a window. (Some milliseconds: making the state costs a
+/// hundredth of that.)
+const PART: usize = 1 << 16;
+/// Parts for each thread in a round: a run of one value takes a fraction of the time of noise.
+const EACH: usize = 4;
+/// The most parts of a round: each takes up to half a megabyte.
+const MOST_PARTS: usize = 32;
 
 /// A literal or a match as a number: a byte, or a length less 3 with a distance less 1 above it.
 type Token = u32;
@@ -95,6 +100,7 @@ impl Parser {
 
 /// The parts of a stream that are parsed side by side.
 pub(super) struct Threads {
+    /// Parts of a round.
     n: usize,
     /// The data not parsed yet, with a window's length before it.
     held: Vec<u8>,
@@ -108,7 +114,7 @@ pub(super) struct Threads {
 impl Threads {
     pub fn new(n: usize) -> Threads {
         Threads {
-            n,
+            n: (n * EACH).min(MOST_PARTS),
             held: Vec::new(),
             place: 0,
             at: 0,

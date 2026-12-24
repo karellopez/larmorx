@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0 AND BSD-3-Clause
+// SPDX-License-Identifier: Apache-2.0 AND BSD-3-Clause AND MIT
 //! JNIfTI (<https://github.com/NeuroJSON/jnifti>): the NIfTI header by names and the voxels, as a JSON text
 //! or in its binary form, BJData (`nii_savejnii`, `nii_savebnii`, `nii_dicom_batch.cpp`; the text's layout and
 //! numbers are cJSON's, MIT: `cJSON.cpp`).

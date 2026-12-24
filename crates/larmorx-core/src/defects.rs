@@ -5094,7 +5094,7 @@ defects! {
     DCM_83 = "DCM-83", "dcm2niix", true,
         "dcm2niix leaves the voxels of an MGH file without their slope and intercept when those are no whole numbers or the values do not fit (Philips' scales, -l y), and the file has no place for them; larmorx writes the scaled values as floats";
     DCM_84 = "DCM-84", "dcm2niix", true,
-        "dcm2niix writes no gradients at all for a diffusion series in MGH or JNIfTI files, which cannot hold them, without a word; larmorx writes the .bval and .bvec files as beside NIfTI";
+        "dcm2niix writes no gradients at all for a diffusion series in MGH or JNIfTI files, which cannot hold them, nor for a single volume in an NRRD file, without a word; larmorx writes the .bval and .bvec files as beside NIfTI";
     DCM_85 = "DCM-85", "dcm2niix", true,
         "dcm2niix does not see MGH and JNIfTI files when it looks whether an image's name is taken, so the second of two images of one name replaces the first; larmorx gives it a letter as it does for NIfTI (-w)";
     DCM_86 = "DCM-86", "dcm2niix", true,
@@ -5124,7 +5124,7 @@ defects! {
     DCM_98 = "DCM-98", "dcm2niix", true,
         "dcm2niix leaves the quotes out of the first line of --xml, which is no XML then; larmorx writes them";
     DCM_99 = "DCM-99", "dcm2niix", true,
-        "dcm2niix built with GCC, as it is for Linux, writes MGH files with the lowest byte of every number first, where the format wants the highest: FreeSurfer cannot read them; larmorx writes the format's order on every platform";
+        "dcm2niix built with GCC, the usual compiler on Linux, writes MGH files with the lowest byte of every number first, where the format wants the highest: FreeSurfer cannot read them; larmorx writes the format's order on every platform";
 }
 
 /// The register entry with ID `id`.

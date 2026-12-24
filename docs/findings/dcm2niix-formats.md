@@ -27,6 +27,8 @@ dcm2niix v1.0.20241211, the version in FreeSurfer 8.2.0, read in its own release
 | DCM-97 | without a folder the program shows an example of the names, and makes the folders of that name, with `%h` and `%v` a data set's files too, where it is run | 4,153 | A |
 | DCM-98 | `--xml`, 3D Slicer's question, is answered with a first line without its quotes: no XML | main_console.cpp 240 | A |
 | DCM-99 | MGH files have the wrong byte order where the program is built with GCC, the usual compiler on Linux: it asks for `__LITTLE_ENDIAN__`, a name Clang defines and GCC does not. The first number, the version, reads as 16,777,216, and FreeSurfer refuses the file. `reproduce` writes what the oracle, built with GCC, writes | 4,485, 4,538, 4,548 | A |
+| DCM-100 | in a file's name every byte of a text is a letter of ISO 8859-1: `Schädel` in UTF-8 (`ISO_IR 192`, or from `-f` on every Linux and macOS terminal) becomes `SchA_del`, `脑部` becomes `e_e_`. larmorx writes one plain letter for each (`Schadel`; every marked letter of the Latin alphabet), and one `_` for each letter that has none (`__`); a letter cut in two at the end of its field goes. A text that is no UTF-8 is ISO 8859-1 as in the program | nii_dicom_batch.cpp 3,504 to 3,557 | A |
+| DCM-101 | the table of ISO 8859-1 letters gives `O` for `Ù Ú Û Ü`, `o` for `ð` and `_` for `ß Þ þ`: `Übersicht` becomes `Obersicht`. larmorx: `U`, `d`, `ss`, `Th`, `th` | 3,526 to 3,548 | A |
 
 ## What readers find
 

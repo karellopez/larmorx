@@ -5257,6 +5257,10 @@ defects! {
         "dcm2niix leaves the quotes out of the first line of --xml, which is no XML then; larmorx writes them";
     DCM_99 = "DCM-99", "dcm2niix", true,
         "dcm2niix built with GCC, the usual compiler on Linux, writes MGH files with the lowest byte of every number first, where the format wants the highest: FreeSurfer cannot read them; larmorx writes the format's order on every platform";
+    DCM_100 = "DCM-100", "dcm2niix", true,
+        "dcm2niix takes every byte of a text for a letter of ISO 8859-1 in a file's name: a letter in UTF-8 becomes two or more others; larmorx writes one plain letter for each, and _ for one that has none";
+    DCM_101 = "DCM-101", "dcm2niix", true,
+        "dcm2niix writes O for the letters U with an accent and _ for a sharp s in a file's name (Obersicht for the German word for an overview); larmorx writes U and ss";
 }
 
 /// The register entry with ID `id`.

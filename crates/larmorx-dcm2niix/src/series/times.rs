@@ -734,11 +734,17 @@ impl Timing<'_> {
     fn turn(&mut self, slices: usize) {
         let verbose = self.options.prefs.verbose;
         let d = &mut self.headers[self.files[0]];
-        if [0, 1].contains(&d.csa.protocol_slice_number_1)
-            || d.is_3d_acq
-            || d.csa.slice_timing[0] < 0.0
-            || slices > MAX_EPI_3D
-        {
+        if [0, 1].contains(&d.csa.protocol_slice_number_1) || d.is_3d_acq || slices > MAX_EPI_3D {
+            return;
+        }
+        if d.csa.slice_timing[0] < 0.0 {
+            if self.emptied && verbose != 0 {
+                // (The original says that it turns them.)
+                self.notices.add(
+                    &defects::DCM_77,
+                    "slice times of no use, of slices that are turned",
+                );
+            }
             return;
         }
         if verbose != 0 {

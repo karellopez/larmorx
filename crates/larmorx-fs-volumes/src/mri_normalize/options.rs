@@ -11,7 +11,8 @@ use larmorx_fs_core::sse::narrow;
 use larmorx_fs_core::strings::stricmp;
 use larmorx_fs_core::{Process, Stop};
 
-use super::PROGRAM;
+use super::atlas::Brain;
+use super::{PROGRAM, failed};
 use crate::text::{doubles, floats};
 use crate::transform::apart;
 
@@ -31,6 +32,8 @@ pub(super) struct Options {
     pub check: Option<(Option<Vec<u8>>, [f32; 2])>,
     pub control_out: Option<Option<Vec<u8>>>,
     pub mask: Option<Option<Vec<u8>>>,
+    /// `-atlas`.
+    pub brain: Option<Brain>,
     pub gradient: f32,
     pub passes: i32,
     pub snr: bool,
@@ -63,6 +66,7 @@ impl Default for Options {
             check: None,
             control_out: None,
             mask: None,
+            brain: None,
             gradient: -1.0,
             passes: 2,
             snr: false,
@@ -326,7 +330,33 @@ fn option(p: &mut Process, o: &mut Options, act: Act, g: &Given) -> Result<(), S
             let what = "removing control points that are not in [%2.0f %2.f] in ";
             told(p, &floats(what, &range), g.shown(0), b"\n");
         }
-        Act::Atlas => return Err(not_yet(p, "mask by an atlas (-atlas)")),
+        Act::Atlas => {
+            let [atlas, transform] = [0, 1].map(|k| g.shown(k).to_vec());
+            let distance = g.whole(2);
+            let first = [b"reading gca and atlas transform from ", &atlas[..]].concat();
+            told(p, &first, b" and ", &[&transform[..], b"\n"].concat());
+            let read = crate::atlas::read(p, &atlas);
+            let moved = p.transform_read(&transform)?;
+            let to = format!(" and setting brain distance to {distance} voxels\n");
+            let first = [b"reading gca from ", &atlas[..], b", xform from "].concat();
+            told(p, &first, &transform, to.as_bytes());
+            let (Some(read), Some(moved)) = (read, moved) else {
+                let what = [
+                    &b"could not read gca ("[..],
+                    &atlas,
+                    b") or transform (",
+                    &transform,
+                    b")\n",
+                ]
+                .concat();
+                return Err(failed(p, codes::NO_FILE, &what));
+            };
+            o.brain = Some(Brain {
+                atlas: read,
+                transform: moved,
+                distance,
+            });
+        }
         Act::ControlOut => {
             o.control_out = Some(g.name(0));
             let what = b"Writing output control points volume to ";

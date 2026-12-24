@@ -152,6 +152,15 @@ The changes on `main` since 0.1.0rc1, for the next release.
 - **FreeSurfer's `mri_normalize` and `mri_segment`** (`larmorx freesurfer <program>`, `lx.freesurfer.<program>`): clean
   rooms of the programs that make a head's white matter even (`T1.mgz`, `brain.mgz`) and find it (`wm.seg.mgz`), with
   FreeSurfer's results, every byte. recon-all's calls take some three seconds each instead of 40 to 80, on one thread.
+- **FreeSurfer's `mri_fill`** (`larmorx freesurfer mri_fill`, `lx.freesurfer.mri_fill`): a clean room of the program that
+  fills the white matter's two hemispheres (`filled.mgz`), with FreeSurfer's results, every byte, for recon-all's call: some
+  two seconds instead of 35 to 50, on one thread.
+- **FreeSurfer's `mri_cc`** (`larmorx freesurfer mri_cc`, `lx.freesurfer.mri_cc`): a clean room of the program that labels
+  the corpus callosum in a segmentation (`aseg.auto.mgz`), with FreeSurfer's results, every byte: one to two seconds instead
+  of 18 to 40, on one thread.
+- **The FreeSurfer volume programs do more**: `mri_mask` moves a mask by a morph (`.m3z`, both ways) and `mri_info` reports
+  one; `mri_binarize` makes a mask one sphere (`--fix-vol-topo`, `fix_topology`) and writes its surface (`--surf`);
+  `mri_segstats` takes an atlas's labels (`--ctab-gca`), `mri_normalize` an atlas's brain (`-atlas`).
 
 ### Changed
 

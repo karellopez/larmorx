@@ -869,3 +869,26 @@ does = "Finds the white matter of a normalised head."
 api = "docs/api/freesurfer-mri-segment.md"
 records = { replica = ["freesurfer-mri-segment"], clean-room = ["freesurfer-segment"] }
 next_release = ["replica", "clean-room"]
+
+
+[[program]]
+group = "freesurfer"
+name = "mri_cc"
+command = "larmorx freesurfer mri_cc"
+python = "lx.freesurfer.mri_cc"
+does = "Labels the corpus callosum in a segmentation, in five parts."
+api = "docs/api/freesurfer-mri-cc.md"
+records = { clean-room = ["freesurfer-cc"] }
+ports = ["clean-room"]
+next_release = ["clean-room"]
+
+[[program]]
+group = "freesurfer"
+name = "mri_fill"
+command = "larmorx freesurfer mri_fill"
+python = "lx.freesurfer.mri_fill"
+does = "Fills the white matter's two hemispheres, each with a value of its own."
+api = "docs/api/freesurfer-mri-fill.md"
+records = { clean-room = ["freesurfer-fill"] }
+ports = ["clean-room"]
+next_release = ["clean-room"]

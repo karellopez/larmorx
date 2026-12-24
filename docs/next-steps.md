@@ -2738,9 +2738,11 @@ results and `cbrtf_glibc`'s alike.
   ANALYZE, bshort and bfloat volumes (2026-12-23, relay 8; records [freesurfer-edit-wm](validation/freesurfer-edit-wm.md),
   [freesurfer-calc](validation/freesurfer-calc.md), [freesurfer-formats](validation/freesurfer-formats.md)); `mri_segstats` without
   a surface's areas and `mri_concat` (2026-12-23, relay 9; records [freesurfer-segstats](validation/freesurfer-segstats.md),
-  [freesurfer-concat](validation/freesurfer-concat.md)); `mri_normalize` without `-surface`, `-interior` and `-atlas`, and
+  [freesurfer-concat](validation/freesurfer-concat.md)); `mri_normalize` without `-surface` and `-interior`, and
   `mri_segment` (2026-12-23, relay 10; records [freesurfer-normalize](validation/freesurfer-normalize.md),
-  [freesurfer-segment](validation/freesurfer-segment.md)). Left:
+  [freesurfer-segment](validation/freesurfer-segment.md)); `mri_fill` without `-topofix` and `-atlas`'s ventricles
+  and `mri_cc` (2026-12-23, relay 11; records [freesurfer-fill](validation/freesurfer-fill.md),
+  [freesurfer-cc](validation/freesurfer-cc.md)). Left:
   - *replicas:* `--implementation replica` says that `larmorx-freesurfer` is not released: one line per tool in
     `crates/larmorx-cli/src/freesurfer.rs` when it is.
 - **The surface programs' clean rooms (2026-12-23, from relay 10 of the library's chain; crate `larmorx-fs-surfaces`, on `larmorx-fs-surf`).**

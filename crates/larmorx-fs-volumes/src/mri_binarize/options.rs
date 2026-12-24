@@ -20,6 +20,9 @@ pub struct Options {
     pub input: Option<Vec<u8>>,
     pub output: Option<Vec<u8>>,
     pub surface: Option<Vec<u8>>,
+    /// How many times its vertices are averaged with their neighbours; its faces turned over.
+    pub surface_passes: i32,
+    pub reverse: bool,
     pub merge: Option<Vec<u8>>,
     pub copy: Option<Vec<u8>>,
     pub mask: Option<Vec<u8>>,
@@ -77,6 +80,8 @@ impl Default for Options {
             input: None,
             output: None,
             surface: None,
+            surface_passes: 0,
+            reverse: false,
             merge: None,
             copy: None,
             mask: None,
@@ -280,7 +285,8 @@ fn set(p: &mut Process, o: &mut Options, option: &[u8], values: &[Vec<u8>]) -> R
         b"--copy" => o.copy = text(),
         b"--mask" => o.mask = text(),
         b"--count" => (o.count, o.second_count) = (text(), true),
-        b"--surf-smooth" | b"--reverse" => {}
+        b"--surf-smooth" => o.surface_passes = int(0, o.surface_passes),
+        b"--reverse" => o.reverse = true,
         b"--mask-thresh" => o.mask_threshold = number(o.mask_threshold),
         b"--min" => o.min = Some(number(o.min.unwrap_or(0.0))),
         b"--max" => o.max = Some(number(o.max.unwrap_or(0.0))),

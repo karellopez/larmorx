@@ -19,19 +19,22 @@ import numpy as np
 
 from larmorx_validation.parity import freesurfer_mgh as mgh
 from larmorx_validation.parity.freesurfer_file_names import available
+from larmorx_validation.parity.freesurfer_gca import gca
 from larmorx_validation.parity.freesurfer_lines import (
     Lines,
     compare_recorded,
     logged_calls,
     times_on_threads,
 )
+from larmorx_validation.parity.freesurfer_mask import lta
+from larmorx_validation.parity.freesurfer_morph import morph
 from larmorx_validation.parity.freesurfer_mri_info import recorded
 from larmorx_validation.parity.harness import SKIPPED, Case, CheckList, Outcome, Suite
 
 SUITE = "freesurfer-normalize"
 PROGRAM = "mri_normalize"
 #: The defects by which FreeSurfer answers from memory that is not the file's (or crashes on it).
-MEMORY = ("FS-52", "FS-53", "FS-54", "FS-540", "FS-588", "FS-589", "FS-591", "FS-593", "FS-597", "FS-600",
+MEMORY = ("FS-52", "FS-53", "FS-54", "FS-167", "FS-540", "FS-588", "FS-589", "FS-591", "FS-593", "FS-597", "FS-600",
           "FS-601", "FS-1014", "FS-1016", "FS-1017")  # fmt: skip
 
 
@@ -92,8 +95,40 @@ BYTE, SHORT, WHOLE = {"kind": mgh.UCHAR}, {"kind": mgh.SHORT}, {"kind": mgh.INT}
 SHAPE = (40, 44, 36)
 
 
+def atlases(where: Path) -> None:
+    """An atlas over the head, its transforms (between voxels, as it must be, or not; and morphs) and
+    what cannot be read."""
+    size, coronal = (48, 40, 44), mgh.CORONAL
+    half = np.array(size) / 2
+
+    def labels(at: np.ndarray) -> list[int]:
+        r = (((at - half) / half) ** 2).sum()
+        return [0] if r > 0.8 else ([0, 3] if r > 0.5 else [2, 3, 41])
+
+    here = (SHAPE, (1, 1, 1), coronal, (0, 0, 0))
+    there = (size, (1, 1.25, 1), coronal, (2, -3, 4))
+    unit, half_voxel, turn = np.eye(4), np.eye(4), np.eye(4)
+    half_voxel[:3, 3] = 0.5
+    c, s = np.cos(np.deg2rad(9)), np.sin(np.deg2rad(9))
+    turn[:3] = [[c, -s, 0, 1.3], [s, c, 0, -0.7], [0, 0, 1, 2.1]]
+    for name, m, kind in (("unit", unit, 0), ("half", half_voxel, 0), ("turn", turn, 0), ("ras", turn, 1)):  # fmt: skip
+        (where / f"{name}.lta").write_text(lta(kind, [m], [(here, there)]))
+
+    def bent(at: np.ndarray) -> np.ndarray:
+        return at * [0.7, 0.8, 0.75] + np.round(np.sin(at[:, [1, 2, 0]] / 5) * 96) / 64 + 3
+
+    atlas = gca(labels, size=size, axes=coronal, voxel=there[1], centre=there[3])
+    files = {
+        "b.gca": atlas, "four.gca": gca(labels, size=size, version=4.0), "bcut.gca": atlas[:2000], "small.gca": gca(labels, size=(16, 16, 16)),
+        "even.m3z": morph(here, there, 2), "bent.m3z": morph(here, there, 2, moved=bent), "bare.m3z": morph(None, None, size=(24, 20, 22)),
+    }  # fmt: skip
+    for name, b in files.items():
+        (where / name).write_bytes(b)
+
+
 def fill(where: Path) -> None:
     rng = np.random.default_rng(5)
+    atlases(where)
     (where / "dir").mkdir()
     v, labels = head(rng, SHAPE)
     v = np.where(labels == 0, v, v * 110 / max(np.median(v[np.isin(labels, (2, 41))]), 1))
@@ -159,6 +194,9 @@ LINES: dict[str, tuple[str, list[str]]] = {
         *(f"-r {c}.mgz bias.mgz {o} {v}.mgz out.mgz" for c in ("ctrl", "ctrlf", "none") for v in ("u8", "f32", "s16") for o in ("", "-mask mask.mgz")), *(f"-l {c}.mgz bias.mgz {o} {v}.mgz out.mgz" for c in ("ctrl", "ctrlf") for v in ("u8", "f32") for o in ("", "-n 1 -b 40", "-n 0 -snr", "-aseg seg.mgz -n 0", "-n 0 -f cp.dat")),
         *(f"-renorm {n}.mgz {o} {v}.mgz out.mgz" for n in ("renorm", "renormf", "renorms") for v in ("u8", "f32", "s16") for o in ("", "-erode 1 -sigma 2")), "-renorm renorm.mgz -f cp.dat u8.mgz out.mgz", "-renorm renorm.mgz -label wm.label f32.mgz out.mgz", "-renorm none.mgz u8.mgz out.mgz", "-renorm renorm.mgz -label wm.label none.mgz out.mgz", "-renorm renorm.mgz -label out.label u8.mgz out.mgz",
         "-renorm renorm.mgz -sigma 0 u8.mgz out.mgz", "-renorm moved.mgz u8.mgz out.mgz", "-r missing.mgz bias.mgz u8.mgz out.mgz", "-r ctrl.mgz missing.mgz u8.mgz out.mgz", "-l missing.mgz bias.mgz u8.mgz out.mgz", "-renorm missing.mgz u8.mgz out.mgz"]),
+    "atlas": ("control points only where an atlas has brain", [
+        *(f"{ONE} -atlas b.gca {t} {n} -no1d -n 1 u8.mgz out.mgz" for t in ("unit.lta", "half.lta", "turn.lta", "ras.lta", "even.m3z", "bent.m3z", "bare.m3z", "missing.lta") for n in (1, 3)), *(f"{ONE} -atlas {a} turn.lta 2 -no1d -n 0 u8.mgz out.mgz" for a in ("four.gca", "bcut.gca", "small.gca", "missing.gca", "dir")),
+        *(f"{ONE} -atlas b.gca turn.lta 1 {o} {v}.mgz out.mgz" for v in ("u8", "f32") for o in ("-n 0 -c c.mgz", "-gentle -no1d", "-aseg seg.mgz -n 1", "-f cp.dat -n 1 -no1d", "-grad 25 -n 1 -no1d", "-p 1 -n 1 -no1d", "-no1d -w c.mgz b.mgz")), "-atlas b.gca turn.lta -2 -no1d -n 0 u8.mgz out.mgz", "-atlas b.gca unit.lta x -no1d -n 0 mm.mgz out.mgz", "-atlas b.gca", "-atlas b.gca unit.lta"]),
     "files": ("what cannot be read or written, and in place", [
         *(f"-no1d -n 0 {v} out.mgz" for v in ("missing.mgz", "cut.mgz", "text.mgz", "dir", "u8.nosuch", "''")), *(f"-no1d -n 0 -mask {v} u8.mgz out.mgz" for v in ("missing.mgz", "text.mgz")), *(f"-no1d -n 0 -aseg {v} u8.mgz out.mgz" for v in ("missing.mgz", "text.mgz", "dir")),
         *(f"-no1d -n 0 u8.mgz {o}" for o in ("u8.mgz", "out.mgh", "out.nii", "out.nii.gz", "no/out.mgz", "dir", "out.foo", "''")), "-n 0 -aseg seg.mgz -c no/c.mgz u8.mgz out.mgz", "-n 1 -no1d -w no/c.mgz no/b.mgz u8.mgz out.mgz", "-n 1 -no1d -w c.nii b.mgh u8.mgz out.mgz"]),
@@ -250,7 +288,7 @@ def suite() -> Suite:
             f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines (every option but those below, kind of volume, segmentation, control points, and the failures), seeded heads with seeded options: exit status, both streams and every file written.",
             "Recon-all's two calls on 12 recordings, against what the recordings kept: every byte of the volumes, in both modes, on one thread and on four.",
             "",
-            "**Not yet:** `-surface` and `-interior` (they need surfaces), `-atlas`: one line says so, status 1.",
+            "**Not yet:** `-surface` and `-interior` (they need surfaces): one line says so, status 1.",
             *times_on_threads("mri_normalize T1", "white-time.json"),
             *times_on_threads("mri_normalize brain", "white-time.json"),
         ],

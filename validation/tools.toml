@@ -816,7 +816,7 @@ id = "freesurfer-mri-info"
 title = "FreeSurfer's mri_info (what a volume's header says)"
 eco = "freesurfer"
 use = ["larmorx freesurfer mri_info", "lx.freesurfer.mri_info"]
-how = "clean room, `experimental` (2026-12-22: every option, message, exit status and failure case of `specs/mri_info.md` on MGH, MGZ and NIfTI volumes; the other formats and the morphs as the library's readers come; the replica in `larmorx-freesurfer`, not released yet; FS-1146 to FS-1153 corrected by default)"
+how = "clean room, `experimental` (2026-12-22: every option, message, exit status and failure case of `specs/mri_info.md` on MGH, MGZ, NIfTI, ANALYZE, bshort, bfloat and COR volumes and GCA morphs; the other formats as the library's readers come; the replica in `larmorx-freesurfer`, not released yet; FS-1146 to FS-1153 corrected by default)"
 validation = "[{freesurfer-mri-info.pass} of {freesurfer-mri-info.compared}](record:freesurfer-mri-info) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; recon-all's calls as in its own logs on 18 recordings"
 
 [[record]]
@@ -873,7 +873,7 @@ id = "freesurfer-mask"
 title = "FreeSurfer's mri_mask (a volume masked, or cropped to a mask)"
 eco = "freesurfer"
 use = ["larmorx freesurfer mri_mask", "lx.freesurfer.mri_mask"]
-how = "clean room, `experimental` (2026-12-22: every option, message, exit status and failure case of `specs/mri_mask.md`, but a mask moved by a GCA morph, which waits for the library's reader; the replica in `larmorx-freesurfer`, not released yet; FS-1132 to FS-1135 corrected by default)"
+how = "clean room, `experimental` (2026-12-22: every option, message, exit status and failure case of `specs/mri_mask.md`; the replica in `larmorx-freesurfer`, not released yet; FS-1132 to FS-1135 corrected by default)"
 validation = "[{freesurfer-mask.pass} of {freesurfer-mask.compared}](record:freesurfer-mask) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; recon-all's calls on 18 recordings"
 
 [[record]]
@@ -1060,3 +1060,32 @@ id = "freesurfer-segment"
 larmorx = "`lx.freesurfer.mri_segment` and `larmorx freesurfer mri_segment` (clean room, `crates/larmorx-fs-volumes`)"
 reference = "FreeSurfer 8.2.0's `mri_segment`, run beside larmorx in a folder made for the case"
 status = "`experimental` ({freesurfer-segment.pass} of {freesurfer-segment.compared} cases identical)"
+
+
+[[tool]]
+id = "freesurfer-fill"
+title = "FreeSurfer's mri_fill (the white matter as two hemispheres)"
+eco = "freesurfer"
+use = ["larmorx freesurfer mri_fill", "lx.freesurfer.mri_fill"]
+how = "clean room, `experimental` (2026-12-23: every option, message, exit status and failure case of `specs/mri_fill.md` but `-topofix` and `-atlas`'s ventricles; without a segmentation about two seeded volumes in a hundred get another fill by some voxels; the replica in `larmorx-freesurfer`, not released yet; FS-1291 to FS-1302 corrected by default)"
+validation = "[{freesurfer-fill.pass} of {freesurfer-fill.compared}](record:freesurfer-fill) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; recon-all's `filled.mgz` and `ponscc.cut.log` of 12 recordings: every byte"
+
+[[tool]]
+id = "freesurfer-cc"
+title = "FreeSurfer's mri_cc (the corpus callosum in a segmentation, in five parts)"
+eco = "freesurfer"
+use = ["larmorx freesurfer mri_cc", "lx.freesurfer.mri_cc"]
+how = "clean room, `experimental` (2026-12-23: every option, message, exit status and failure case of `specs/mri_cc.md` but the volumes its diagnostic variables write; the replica in `larmorx-freesurfer`, not released yet; FS-1201 to FS-1215 corrected by default)"
+validation = "[{freesurfer-cc.pass} of {freesurfer-cc.compared}](record:freesurfer-cc) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; recon-all's `aseg.auto.mgz` and `cc_up.lta` of 12 recordings: every byte"
+
+[[record]]
+id = "freesurfer-cc"
+larmorx = "`lx.freesurfer.mri_cc` and `larmorx freesurfer mri_cc` (clean room, `crates/larmorx-fs-volumes`)"
+reference = "FreeSurfer 8.2.0's `mri_cc`, run beside larmorx in a folder made for the case"
+status = "`experimental` ({freesurfer-cc.pass} of {freesurfer-cc.compared} cases identical)"
+
+[[record]]
+id = "freesurfer-fill"
+larmorx = "`lx.freesurfer.mri_fill` and `larmorx freesurfer mri_fill` (clean room, `crates/larmorx-fs-volumes`)"
+reference = "FreeSurfer 8.2.0's `mri_fill`, run beside larmorx in a folder made for the case"
+status = "`experimental` ({freesurfer-fill.pass} of {freesurfer-fill.compared} cases identical)"

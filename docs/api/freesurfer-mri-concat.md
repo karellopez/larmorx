@@ -23,7 +23,7 @@ last bit of `--max-bonfcor`'s logarithm for some counts of frames (GLIBC-07).
 **Speed.** In the memory a voxel's frames lie a whole volume apart. FreeSurfer jumps from one to the next for each voxel;
 larmorx takes a block of voxels from every frame at once and works on whole rows of them, on as many threads as it is
 given: a tenth to a twentieth of FreeSurfer's processor time, reading and writing included. **Formats.** `.mgz`, `.mgh`,
-NIfTI, COR folders, ANALYZE, bshort and bfloat.
+NIfTI, COR folders, ANALYZE, bshort and bfloat, and a surface's files of one number a vertex (`lh.thickness`, `lh.area`, ...).
 
 ## Python
 

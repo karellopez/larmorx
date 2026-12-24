@@ -551,6 +551,35 @@ changed it (`reproduce`); nothing is said when the two would agree.
 | FS-1014 | FreeSurfer `mri_normalize` | `lx.freesurfer.mri_normalize` | a segmentation without white matter: the threshold is memory contents | 0, in both modes |
 | FS-1016 | FreeSurfer `mri_normalize` | `larmorx freesurfer mri_normalize` | an option without its last number crashes it | an error, exit status 1, in both modes |
 | FS-1017 | FreeSurfer `mri_normalize` | `larmorx freesurfer mri_normalize` | a step that gives no volume crashes it, or the run goes on without it | an error, exit status 1 |
+| FS-1201 | FreeSurfer `mri_cc` | `lx.freesurfer.mri_cc` | more than 500 columns between the hemispheres: written past a table ([freesurfer-mri-cc.md](freesurfer-mri-cc.md)) | an error, exit status 252, in both modes |
+| FS-1202 | FreeSurfer `mri_cc` | `lx.freesurfer.mri_cc` | a slice without a fornix can lose voxels of the callosum's front | none is lost |
+| FS-1203 | FreeSurfer `mri_cc` | `larmorx freesurfer mri_cc` | an option without its value crashes it | an error and the help, exit status 1 |
+| FS-1204 | FreeSurfer `mri_cc` | `lx.freesurfer.mri_cc` | exit status 0 when a file cannot be written | exit status 1 |
+| FS-1205 | FreeSurfer `mri_cc` | `larmorx freesurfer mri_cc` | `-a 0` without a readable `mri/wm` crashes it | an error, exit status 255 |
+| FS-1206 | FreeSurfer `mri_cc` | `larmorx freesurfer mri_cc` | `-a 0` with voxels below 0.5 mm: written past its tables | an error, exit status 252, in both modes |
+| FS-1207 | FreeSurfer `mri_cc` | `larmorx freesurfer mri_cc` | `-a 0` with voxels above 1.31 mm reads areas never made | 0, in both modes |
+| FS-1208 | FreeSurfer `mri_cc` | `larmorx freesurfer mri_cc` | `-a 0`: the row before a table's first | 0, in both modes |
+| FS-1209 | FreeSurfer `mri_cc` | `larmorx freesurfer mri_cc` | `-a 0` never ends on slices of more than 257 columns | an error, exit status 1, in both modes |
+| FS-1210 | FreeSurfer `mri_cc` | `larmorx freesurfer mri_cc` | `-a 0` where no callosum is found takes millimetres for voxels | the point's voxel |
+| FS-1211 | FreeSurfer `mri_cc` | `lx.freesurfer.mri_cc` | more than 50 divisions crash it | an error, exit status 253 |
+| FS-1212 | FreeSurfer `mri_cc` | `larmorx freesurfer mri_cc` | a name of 1,024 bytes or more ends it | the name kept whole |
+| FS-1213 | FreeSurfer `mri_cc` | `lx.freesurfer.mri_cc` | `-d` below 1 counts outside its table | an error, exit status 252 |
+| FS-1214 | FreeSurfer `mri_cc` | `larmorx freesurfer mri_cc` | the measurement file (diagnostics only) prints five counts whatever the number of parts | 0 for the others |
+| FS-1215 | FreeSurfer `mri_cc` | `lx.freesurfer.mri_cc` | `-t` past the volume's last column reads other voxels | an error, exit status 252 |
+| FS-1021 | FreeSurfer `mri_binarize` | `lx.freesurfer.mri_binarize` | `--fix-vol-topo` crashes on a mask that is one sphere already | the mask as it is |
+| FS-1022 | FreeSurfer `mri_binarize` | `lx.freesurfer.mri_binarize` | `--fix-vol-topo` can lose the mask's first voxel | kept |
+| FS-1027 | FreeSurfer `mri_binarize` | `lx.freesurfer.mri_binarize` | `--fix-vol-topo` holds on to 1.25 GB of address space a step: no file, exit status 0, or a crash when there is no more | it holds nothing |
+| FS-1117 | FreeSurfer `mri_segstats` | `larmorx freesurfer mri_segstats` | `--ctab-gca` with a label that the colour table lacks crashes it | an error, exit status 1 |
+| FS-1291 | FreeSurfer `mri_fill` | `lx.freesurfer.mri_fill` | a segmentation of another size: other voxels of the memory, or a crash ([freesurfer-mri-fill.md](freesurfer-mri-fill.md)) | an error, exit status 1 |
+| FS-1292 | FreeSurfer `mri_fill` | `larmorx freesurfer mri_fill` | an option without its values crashes it, or it goes on without them | an error, exit status 1 |
+| FS-1293 | FreeSurfer `mri_fill` | `lx.freesurfer.mri_fill` | voxels below 0.5 mm, or of 15 mm and more, without a segmentation: memory that is not its own | an error, in both modes |
+| FS-1295 | FreeSurfer `mri_fill` | `larmorx freesurfer mri_fill` | `-D` whose file cannot be opened crashes it | an error, exit status 1 |
+| FS-1296 | FreeSurfer `mri_fill` | `larmorx freesurfer mri_fill` | settings on which it never ends | an error, in both modes |
+| FS-1298 | FreeSurfer `mri_fill` | `lx.freesurfer.mri_fill` | a step that gives no volume crashes it | an error, exit status 1 |
+| FS-1299 | FreeSurfer `mri_fill` | `lx.freesurfer.mri_fill` | exit status 0 when the output cannot be written | exit status 1 |
+| FS-1300 | FreeSurfer `mri_fill` | `lx.freesurfer.mri_fill` | volumes that are no cubes, or whose sides go on to the edge: voxels past the ends of rows, or a crash | the volume's own voxels alone |
+| FS-1301 | FreeSurfer `mri_fill` | `lx.freesurfer.mri_fill` | `-lhonly` and `-rhonly` without a segmentation always crash | the other side is filled |
+| FS-1302 | FreeSurfer `mri_fill` | `larmorx freesurfer mri_fill` | a fill from a seed outside the volume: another voxel's, or a crash | an error, exit status 1 |
 | FS-575 | FreeSurfer `mri_segment` | `larmorx freesurfer mri_segment` | `-seg` with a dilation below 1 crashes it ([freesurfer-mri-segment.md](freesurfer-mri-segment.md)) | an error, exit status 252 |
 | FS-1216 | FreeSurfer `mri_segment` | `larmorx freesurfer mri_segment` | `-polvlen` above 24.75 writes over memory it does not own | an error, exit status 252 |
 | FS-1217 | FreeSurfer `mri_segment` | `larmorx freesurfer mri_segment` | `-polvwsize` with an even or negative number: memory contents | an error, exit status 252 |

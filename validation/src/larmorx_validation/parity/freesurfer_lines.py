@@ -36,7 +36,7 @@ from larmorx_validation.parity.harness import Case, CheckList, in_tier
 #: Notices that change only the byte 0 of an error line.
 NO_CHANGE = ("FS-01",)
 #: The library's words for a format whose reader or writer it does not have yet.
-PENDING = re.compile(r"larmorx does not (?:read|write) .* yet")
+PENDING = re.compile(r"larmorx does not [^\n]* yet")
 Files = dict[str, bytes]
 
 
@@ -89,10 +89,9 @@ class Folder:
 
 def undated(b: bytes) -> bytes:
     """A file's content with the dates a program writes hidden: that in a transform file's second
-    line, that in a surface file's first, and those of the command lines in a volume's tags. :meth:`Folder.written` gives every
+    line or a surface file's first, and those of the command lines in a volume's tags. :meth:`Folder.written` gives every
     file so; a file of a recording is compared with one of them through this function too."""
-    b = re.sub(rb"(?m)^(# created by .* on ).*$", rb"\1*", content(b))
-    b = re.sub(rb"\A(\xff\xff\xfecreated by .* on ).*", rb"\1*", b)
+    b = re.sub(rb"(?m)^((?:# |\xff\xff\xfe)created by .* on ).*$", rb"\1*", content(b))
     return re.sub(rb"TimeStamp: [\d/:-]+-GMT", b"TimeStamp: *", b)
 
 
@@ -146,7 +145,7 @@ def run(
     out, notices = [], []
     for who in ("freesurfer", "reproduce", "fix"):
         if who == "freesurfer":
-            with capped():
+            with capped(next((ROOMY[w] for w in words if w in ROOMY), None)):
                 code, *texts = official(program, words, at.where, env, seconds)
         else:
             (code, *texts), said = larmorx(program, words, at.where, env, who)
@@ -159,6 +158,8 @@ def run(
 #: (0.6 GiB, a head of floats), far below the memory box of a suite. A run that asks for more is
 #: refused by the system at once; without a cap it could fill the box, and the kernel then kills it.
 CAP = "4G"
+#: The options by which a program asks for address space again and again and uses little of it (FS-1027).
+ROOMY = {"--fix-vol-topo": "1500G"}
 #: The signals a program's own fault raises: illegal instruction, abort, bus error, division by 0,
 #: segmentation fault. SIGKILL is none of them: the memory box's end of a run, no answer of FreeSurfer's.
 CRASHES = (4, 6, 7, 8, 11)
@@ -171,11 +172,11 @@ ENDLESS = ("FS-1162", "FS-1740")
 
 
 @contextlib.contextmanager
-def capped() -> Iterator[None]:
-    """The programs started here get :data:`CAP` of address space each (their runs are never stored in
-    the oracle-output cache: ``official``'s policy)."""
+def capped(size: str | None = None) -> Iterator[None]:
+    """The programs started here get :data:`CAP` (or ``size``) of address space each (their runs are
+    never stored in the oracle-output cache: ``official``'s policy)."""
     before = os.environ.get(address_space.ENV)
-    os.environ[address_space.ENV] = CAP
+    os.environ[address_space.ENV] = size or CAP
     try:
         yield
     finally:
@@ -337,22 +338,31 @@ def said_in_log(head: Path, program: str, last: str) -> list[str]:
 
 
 def compare_recorded(
-    program: str, words: list[str], head: Path, checks: CheckList, *, mask: Callable[[str], str] = str
+    program: str, words: list[str], head: Path, checks: CheckList, *, mask: Callable[[str], str] = str,
+    beside: dict[str, Path] | None = None,
 ) -> None:  # fmt: skip
     """larmorx's answer to one of recon-all's calls on a head (its last word the output) against the volume
     that the recording kept, in both modes, on one thread and on four: the header and every voxel; and
-    what it says against the log of the recording. FreeSurfer is not run again."""
+    what it says against the log of the recording. FreeSurfer is not run again. ``beside``: other files that
+    the call writes, by their names in the words, and the recorded ones. (No word may name a file of the
+    recording that the call writes: the recordings are read only.)"""
     kept = undated((head / "mri" / words[-1]).read_bytes())
     # (after the voxels and five numbers come the tags, with the command line of either)
     count = int(np.prod(np.frombuffer(kept, ">i4", 7)[1:5]))
     end = 284 + count * {0: 1, 1: 4, 3: 4, 4: 2}[int(np.frombuffer(kept, ">i4", 7)[5])] + 20
-    call = " ".join(w.replace(f"{head}/mri/", "") for w in words)
+    # (files are named without this machine's folders)
+    plain = [w.replace(f"{head}/mri/", "") for w in words]
+    call = " ".join(re.sub(r"^/.*/freesurfer/8\.2\.0/", "$FREESURFER_HOME/", w) for w in plain)
     log = [mask(line) for line in said_in_log(head, program, Path(words[-1]).name)]
     for mode, threads in (("reproduce", 1), ("fix", 4)):
         with folder(lambda where: None) as at:
             env = {"OMP_NUM_THREADS": str(threads)}
             (code, out, _), named = larmorx(program, [*words[:-1], "out.mgz"], at.where, env, mode)
-            mine = at.written().get("out.mgz", b"")
+            files = at.written()
+        mine = files.get("out.mgz", b"")
+        for name, recorded in (beside or {}).items():
+            same = files.get(name) == undated(recorded.read_bytes())
+            checks(f"{call} ({mode}): {recorded.name}, every byte", same)
         differ = -1
         if len(mine) >= end:
             a, b = (np.frombuffer(v[:end], np.uint8) for v in (mine, kept))

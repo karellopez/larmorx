@@ -1,14 +1,14 @@
 # Parity: FreeSurfer mri_segstats: the clean room
 
-**All cases agree.** 26 cases on the `standard` tier: 26 pass, 0 rejected by both, 0 expected divergences, 0 failures.
+**All cases agree.** 27 cases on the `standard` tier: 27 pass, 0 rejected by both, 0 expected divergences, 0 failures.
 
 - **Validated:** larmorx freesurfer mri_segstats (the clean room, crates/larmorx-fs-volumes)
 - **Reference:** FreeSurfer 8.2.0's mri_segstats, run beside larmorx in a folder made for the case; the tables of the recorded recon-all runs
 - **Test data:** larmorx-testdata `52e371aab0ac`, tier `standard`
-- **Generated:** 2026-12-23 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-segstats --tier standard`
-- **Original programs:** 2197 runs: 0 from the oracle cache, 2197 run (2197 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
+- **Generated:** 2026-12-24 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-segstats --tier standard`
+- **Original programs:** 2242 runs: 0 from the oracle cache, 2242 run (2242 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
-**Compared:** 637 chosen lines (every option, kind of segmentation and input, the partial volumes, waveforms, a subject's volumes and holes, the failures), seeded segmentations with seeded options, and recon-all's `aseg.stats`, `wmparc.stats` and `vsinus.stats` of 12 recordings: every digit.
+**Compared:** 682 chosen lines (every option, kind of segmentation and input, the partial volumes, waveforms, a subject's volumes and holes, the failures), seeded segmentations with seeded options, and recon-all's `aseg.stats`, `wmparc.stats` and `vsinus.stats` of 12 recordings: every digit.
 
 **Time** of recon-all's call on a recorded head (`aseg.stats`, 256³ voxels), in seconds, the program's start, reading and writing included (the machine's load was 54: a first estimate unless it is near 0):
 
@@ -37,7 +37,7 @@
 
 | Category | Cases | Pass | Both reject | Expected divergence | Fail |
 |---|---|---|---|---|---|
-| lines | 12 | 12 | 0 | 0 | 0 |
+| lines | 13 | 13 | 0 | 0 | 0 |
 | random | 2 | 2 | 0 | 0 | 0 |
 | recorded | 12 | 12 | 0 | 0 | 0 |
 
@@ -45,7 +45,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (695020a1b492) |
+| larmorx | 0.1.0rc1 (8eb5062cfc97) |
 | larmorx-testdata | 52e371aab0ac |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -54,7 +54,7 @@
 
 ## Notes
 
-The clean room was written from `specs/mri_segstats.md` and runs of FreeSurfer's program. `--annot`, `--slabel` (a surface's areas), `--ctab-gca` and the brain's volumes computed without the subject's cache are not there yet: one line says so.
+The clean room was written from `specs/mri_segstats.md` and runs of FreeSurfer's program. `--annot`, `--slabel` (a surface's areas) and the brain's volumes computed without the subject's cache are not there yet: one line says so.
 
 ## All cases
 
@@ -71,6 +71,7 @@ The clean room was written from `specs/mri_segstats.md` and runs of FreeSurfer's
 | `registration` | pass | 2/2 | the input on the segmentation's grid |
 | `subject` | pass | 2/2 | a subject's intracranial volume, brain volumes and holes |
 | `alone` | pass | 2/2 | the options that are programs of their own |
+| `atlas` | pass | 2/2 | the colours of an atlas's labels |
 | `output` | pass | 2/2 | the outputs' names |
 | `random-smoke` | pass | 2/2 | 60 lines drawn with volumes made for them |
 | `random-standard` | pass | 2/2 | 1500 lines drawn with volumes made for them |

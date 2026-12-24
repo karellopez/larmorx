@@ -20,7 +20,7 @@ With `upstream_defects="reproduce"` it gives FreeSurfer's exit status, output, m
 
 **Formats.** `.mgz`, `.mgh` and NIfTI files, ANALYZE pairs, COR folders and bshort or bfloat slices are read and written
 ([the comparison](../validation/freesurfer-formats.md)); a name of another format ends with a line that says so.
-A mask can be moved by any linear transform; by a morph (`.m3z`) not yet.
+A mask can be moved by any linear transform and by a GCA morph (`.m3z`), the morph inverted where it goes the other way.
 
 ## Python
 

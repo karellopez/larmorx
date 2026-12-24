@@ -2,7 +2,8 @@
 //! The input volume and the steps on its voxels (`specs/mri_convert.md` §4.1, §4.3).
 
 use larmorx_core::defects::FS_1043;
-use larmorx_fs_core::io::ftype;
+use larmorx_fs_core::io::morphs::GcaMorph;
+use larmorx_fs_core::io::{ZnzFile, ftype};
 use larmorx_fs_core::maths::Returned;
 use larmorx_fs_core::maths::matrix::{MATRIX_REAL, Matrix};
 use larmorx_fs_core::mri::Mri;
@@ -17,6 +18,7 @@ use super::outlines;
 use super::{Formats, PROGRAM, SQRT_LOG_256, failed, no_volume, say, say_all, tables};
 use crate::formats::AnyFormat;
 use crate::text::{doubles, floats};
+use crate::transform::apart;
 use crate::voxels::{self, Reading};
 
 pub(super) struct Read {
@@ -82,6 +84,25 @@ pub(super) fn read(p: &mut Process, o: &Options, f: &Formats) -> Result<Option<R
         }
     } else if kind == ftype::OTL {
         return outlines(p, o, like).map(Some);
+    } else if o.roi {
+        let slices = match (&like, o.from.counts[2]) {
+            (Some(like), _) => like.geom.depth,
+            (None, Some(n)) => n,
+            (None, None) => {
+                let what =
+                    b"roi read: must specify a volumedepth with either in_like or in_k_count";
+                p.errno = 0;
+                p.error_printf(codes::BAD_PARM, what);
+                return Err(Stop::Exit(1));
+            }
+        };
+        let volume = crate::formats::ge_roi::read(p, &o.input, slices)?;
+        return Ok(Some(Read {
+            volume: volume.ok_or(Stop::Exit(1))?,
+            like,
+            labels: true,
+            outlines: false,
+        }));
     } else {
         whole(p, o, f)?
     };
@@ -181,11 +202,98 @@ fn morph(p: &mut Process, o: &Options) -> Result<(), Stop> {
         return Err(Stop::Exit(1));
     };
     if o.halve_morph {
-        let text = format!("{PROGRAM}: larmorx does not halve morphs (--downsample2) yet");
-        return Err(failed(p, &[text.as_bytes()]));
+        g = halved(p, &o.input)?;
     }
     p.gcam_write(&mut g, &o.output, 0)?;
     Ok(())
+}
+
+/// A morph of every second node of a file's on each axis, twice as far apart: the file cut to those nodes and read again.
+fn halved(p: &mut Process, name: &[u8]) -> Result<GcaMorph, Stop> {
+    /// The version, the grid and the spacing; the elasticity.
+    const HEAD: usize = 24;
+    /// A node: its places in the atlas and in the image, and its own coordinates.
+    const NODE: usize = 36;
+    const LABELS: i32 = 12;
+    const GEOMETRY: (i32, usize) = (10, 2 * (4 * 4 + 15 * 4 + 512));
+    const KIND: (i32, usize) = (11, 4);
+    const AFFINE: i32 = 31;
+    let refuse = |p: &mut Process| {
+        let text = [b": could not halve the morph ", name].concat();
+        failed(p, &[PROGRAM.as_bytes(), &text])
+    };
+    let mut content = Vec::new();
+    let packed = name.windows(4).any(|w| w == b".m3z");
+    let mut file = ZnzFile::open(name, b"rb", packed).map_err(|_| refuse(p))?;
+    let mut piece = vec![0; 1 << 20];
+    loop {
+        let (n, _) = file.read(&mut piece, 1, 1 << 20);
+        let n = usize::try_from(n).unwrap_or(0);
+        content.extend_from_slice(&piece[..n]);
+        if n < piece.len() {
+            break;
+        }
+    }
+    let number = |b: &[u8], at: usize| {
+        let b = b.get(at..at + 4)?;
+        Some(i32::from_be_bytes([b[0], b[1], b[2], b[3]]))
+    };
+    let cut = || -> Option<Vec<u8>> {
+        let mut size = [0usize; 3];
+        for (k, n) in size.iter_mut().enumerate() {
+            *n = usize::try_from(number(&content, 4 + 4 * k)?).ok()?;
+        }
+        let half = size.map(|n| n / 2);
+        let mut out = content.get(..4)?.to_vec();
+        half.iter()
+            .for_each(|&n| out.extend((n as i32).to_be_bytes()));
+        out.extend((2 * number(&content, 16)?).to_be_bytes());
+        out.extend_from_slice(content.get(20..HEAD)?);
+        // (x outermost)
+        let places = || {
+            let [w, h, d] = half;
+            let all = (0..w * h * d).map(move |i| [i / (h * d), i / d % h, i % d]);
+            all.map(|[x, y, z]| ((2 * x * size[1] + 2 * y) * size[2]) + 2 * z)
+        };
+        for i in places() {
+            out.extend_from_slice(content.get(HEAD + i * NODE..HEAD + (i + 1) * NODE)?);
+        }
+        let nodes = size.iter().product::<usize>();
+        let mut at = HEAD + nodes * NODE;
+        while let Some(tag) = number(&content, at) {
+            let from = at + 4;
+            let bytes = match tag {
+                LABELS => {
+                    out.extend(tag.to_be_bytes());
+                    for i in places() {
+                        out.extend_from_slice(content.get(from + 4 * i..from + 4 * i + 4)?);
+                    }
+                    at = from + 4 * nodes;
+                    continue;
+                }
+                t if t == GEOMETRY.0 => GEOMETRY.1,
+                t if t == KIND.0 => KIND.1,
+                AFFINE => 8 + number(&content, from + 4)? as usize,
+                _ => break,
+            };
+            out.extend_from_slice(content.get(at..from + bytes)?);
+            at = from + bytes;
+        }
+        Some(out)
+    };
+    let cut = cut().ok_or_else(|| refuse(p))?;
+    let stem = format!(
+        "larmorx-{}-{:p}.m3d",
+        std::process::id(),
+        &raw const content
+    );
+    let path = std::env::temp_dir().join(stem);
+    std::fs::write(&path, cut).map_err(|_| refuse(p))?;
+    let asked = path.as_os_str().as_encoded_bytes().to_vec();
+    // (its messages were those of the whole morph)
+    let (read, ..) = apart(p, |p| p.gcam_read(&asked));
+    let _ = std::fs::remove_file(&path);
+    read?.ok_or_else(|| refuse(p))
 }
 
 /// A step's new volume in the place of the old one.

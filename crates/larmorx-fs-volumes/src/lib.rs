@@ -65,6 +65,7 @@ pub mod segmentation;
 pub mod series;
 pub mod surface;
 pub mod surface_move;
+pub mod surface_text;
 pub mod tessellation;
 pub mod text;
 pub mod transform;

@@ -27,7 +27,7 @@ SUITE = "freesurfer-rare-formats"
 SHAPE = (7, 6, 5)
 #: The defects by which FreeSurfer answers from memory that is not the file's (or crashes on it).
 MEMORY = ("FS-49", "FS-53", "FS-58", "FS-676", "FS-677", "FS-693", "FS-695", "FS-696", "FS-697", "FS-698",
-          "FS-699", "FS-701", "FS-707", "FS-709", "FS-710", "FS-713", "FS-714", "FS-717", "FS-521", "FS-745", "FS-737", "FS-738")  # fmt: skip
+          "FS-699", "FS-701", "FS-707", "FS-709", "FS-944", "FS-945", "FS-710", "FS-713", "FS-714", "FS-717", "FS-521", "FS-745", "FS-737", "FS-738")  # fmt: skip
 
 
 def mask(text: str) -> str:
@@ -395,7 +395,46 @@ MINC_LINES = [
 ]  # fmt: skip
 
 
+# ---------------------------------------------------------------- GE regions of interest
+
+
+def fill_roi(where: Path) -> None:
+    import struct
+
+    rng = np.random.default_rng(11)
+    w, h, d = SHAPE
+    v = samples(rng, "i2", SHAPE)
+
+    def roi(name: str, z: int, offset: int = 16, size: tuple[int, int] = (w, h)) -> None:
+        head = b"IMGF" + struct.pack(">3i", offset, *size)
+        b = head + bytes(max(offset - 16, 0)) + v[:, :, z % d].astype(">i2").tobytes(order="F")
+        (where / name).write_bytes(b)
+
+    for z in range(d):
+        roi(f"I.{z:03d}", z)
+        roi(f"a{z:03d}4.roi", z, offset=40)
+        if z != 2:
+            roi(f"gap{z:03d}", z)
+        roi(f"back{z:03d}", z, offset=-5)
+        roi(f"wide{z:03d}", z, size=(w * 3, h))
+        roi(f"tail{z:03d}", z)
+    (where / "tail001").write_bytes(b"IMGF\0")
+    (where / "low000").write_bytes(b"IMGF\0\0")
+    roi("one", 0)
+    roi("x999", 0)
+    (where / "fold000").mkdir()
+    mgh.write(where / "like.mgz", mgh.mgh(v, kind=mgh.SHORT))
+    mgh.write(where / "deep.mgz", mgh.mgh(np.zeros((3, 3, 9), "i2"), kind=mgh.SHORT))
+
+
+ROI_LINES = [
+    *(f"--roi -it ge -il like.mgz {f} out.mgz" for f in ("I.000", "I.003", "a0004.roi", "gap000", "back000", "wide000", "tail000", "low000", "one", "x999", "fold000", "missing000")), "--roi -it ge I.000 out.mgz", "--roi -it ge -ikc 3 I.000 out.mgz", "--roi -it ge -il deep.mgz I.000 out.nii",
+    "--roi -it ge -ikc 0 I.000 out.mgz", "--roi -it ge -ikc -2 I.000 out.mgz", "--roi like.mgz out.mgz", "--roi -it ge -il missing.mgz I.000 out.mgz", "--roi -it ge -il like.mgz -c I.000 out.mgz",
+]  # fmt: skip
+
+
 FORMATS = {
+    "roi": ("GE region-of-interest files", fill_roi, ROI_LINES, []),
     "minc": ("MINC 1 files", fill_minc, MINC_LINES, ["i2.mnc", "u2.mnc", "times.mnc", "minus.mnc", "text.mnc"]),
     "gifti": ("GIFTI files as volumes", fill_gifti, GIFTI_LINES, ["shapes.gii", "label.gii", "series.gii", "v2.gii"]),
     "afni": ("AFNI datasets", fill_afni, [line.replace("{} ", "") for line in AFNI_LINES], [f"{a}.BRIK" for a in ("i2", "f4b", "scaled", "dims", "nobrik")]),

@@ -5,6 +5,7 @@
 
 mod afni;
 mod gdf;
+pub mod ge_roi;
 mod gifti;
 mod minc;
 mod nrrd;

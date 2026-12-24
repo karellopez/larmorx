@@ -62,10 +62,15 @@ pub(super) struct Work<'a> {
     pub notices: Notices,
     /// The paths given to sidecars that have no image beside them.
     pub placed: &'a mut HashSet<PathBuf>,
+    /// One file is converted, not its folder.
+    pub alone: bool,
     /// Files of the folders before this one.
     pub before: usize,
     /// What FreeSurfer is told of the image before it from the same files.
     pub told: Told,
+    /// Gradients as an image's file told them: the original puts them where it keeps those of the file
+    /// read last (reproduced for DCM-88).
+    pub kept: Vec<[f32; 4]>,
 }
 
 /// What FreeSurfer's build keeps from one image of a file to the next.
@@ -86,6 +91,13 @@ pub(super) fn shown(path: &Path) -> &[u8] {
 }
 
 impl Work<'_> {
+    /// Puts the gradients an image told where those of the file read last stand.
+    pub fn remember(&mut self, frames: &mut Volumes) {
+        for (v, direction) in self.kept.drain(..).enumerate() {
+            frames.set_direction(v, direction);
+        }
+    }
+
     pub(super) fn verbose(&self) -> bool {
         self.options.prefs.verbose != 0
     }

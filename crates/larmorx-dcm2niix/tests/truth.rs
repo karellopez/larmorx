@@ -433,14 +433,14 @@ fn compressed_images() {
     for z in 0..5 {
         write(&folder.join(format!("{z}.dcm")), slice("SIEMENS", z), &[]);
     }
-    let options = Options {
-        name: "%s".into(),
-        ..Options::default()
-    };
     let mut made = Vec::new();
     for gzip in [None, Some(1), Some(6), Some(9)] {
+        let options = Options {
+            name: "%s".into(),
+            gzip,
+            ..Options::default()
+        };
         let mut out = Folder::new(scratch.path());
-        out.gzip = gzip;
         assert_eq!(convert(&folder, &options, &mut out).status, 0);
         let path = out.written[0].clone();
         let ends = if gzip.is_some() { "7.nii.gz" } else { "7.nii" };
@@ -462,5 +462,32 @@ fn compressed_images() {
         assert_eq!(back[..whole.len()], *whole);
         assert_eq!(tail[..4], (crc32(0, Some(whole)) as u32).to_le_bytes());
         assert_eq!(tail[4..], (whole.len() as u32).to_le_bytes());
+    }
+}
+
+/// A time that is no number is not told, as the original does not read it back.
+#[test]
+fn an_endless_time() {
+    let scratch = tempfile::tempdir().unwrap();
+    for z in 0..3 {
+        let mut elements = slice("SIEMENS", z);
+        elements.push(text(8, 0x22, b"DA", "20240102"));
+        elements.push(text(8, 0x32, b"TM", "inf "));
+        write(&scratch.path().join(format!("{z}.dcm")), elements, &[]);
+    }
+    for defects in [UpstreamDefects::Fix, UpstreamDefects::Reproduce] {
+        let options = Options {
+            sidecar: Sidecar::Beside,
+            prefs: Prefs {
+                defects,
+                ..Prefs::default()
+            },
+            ..Options::default()
+        };
+        let mut memory = Memory::default();
+        assert_eq!(convert(scratch.path(), &options, &mut memory).status, 0);
+        let text = String::from_utf8(memory.sidecars[0].1.clone()).unwrap();
+        assert!(text.contains("\"SeriesNumber\""), "{text}");
+        assert!(!text.contains("\"AcquisitionTime\""), "{text}");
     }
 }

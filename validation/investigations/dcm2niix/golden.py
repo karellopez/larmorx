@@ -39,12 +39,22 @@ SERIES = {
     "series": "-f %f_%p_%t_%s",
     "series stacked": "-m y -y n -v 1 -f %s_%4r_%d",
     "series apart": "-m o -x i -l y -p n -z 3 -f %s_%m_%z",
+    "nrrd": "-e y -f %s_%d_%r",
+    "nrrd packed": "-e y -z y -f %s_%d_%r",
+    "mgh": "-e o -f %s_%d_%r",
+    "mgh packed": "-e o -z y -1 -f %s_%d_%r",
+    "jnifti": "-e j -f %s_%d_%r",
+    "jnifti packed": "-e j -z y -9 -f %s_%d_%r",
+    "bjnifti": "-e b -f %s_%d_%r",
+    "bjnifti packed": "-e b -z y -11 -f %s_%d_%r",
+    "big endian": "--big-endian y -z i -3 -f %s_%d_%r",
+    "renamed": "-r y -v 1 -f %t/%s_%p/%4r_%u.dcm",
     "sidecars": "-b o -ba n -f %s_%r",
     "sidecars guessed": "-b y -y n -m y -c seen_twice -f %h",
 }
 
 # What the command prints of itself.
-OWN = re.compile(r"(Conversion required|Chris Rorden's|Advanced feature)[^\n]*\n")
+OWN = re.compile(r"(Conversion required|Chris Rorden's|Advanced feature|NIfTI data will)[^\n]*\n")
 
 
 def hashed(data: bytes) -> int:
@@ -63,14 +73,20 @@ def series(program: Path, options: str, folder: Path) -> str:
         out = Path(scratch, "out")
         out.mkdir()
         # The list names the files where the test had them: they are read here.
-        names = [Path(x).name for x in (folder / "list.txt").read_text().splitlines()]
+        listed = (folder / "list.txt").exists()  # else the folder itself is read, by name (-r)
+        names = [p.name for p in folder.iterdir()]
+        if listed:
+            names = [Path(x).name for x in (folder / "list.txt").read_text().splitlines()]
         at = Path(scratch, folder.name)
         at.mkdir()
         for name in names:
             shutil.copy(folder / name, at / name)
-        (at / "list.txt").write_text("".join(f"{at / n}\n" for n in names))
+        if listed:
+            (at / "list.txt").write_text("".join(f"{at / n}\n" for n in names))
         given = ["-b", "n", "-z", "n", *options.split(), "-s", "y", "-o", str(out)]
-        done = subprocess.run([str(program), *given, str(at / "list.txt")], capture_output=True)
+        given.append(str(at / "list.txt" if listed else at))
+        env = dict(os.environ) | {"HOME": scratch}
+        done = subprocess.run([str(program), *given], capture_output=True, env=env)
         text = f"=== {folder.name[2:]}\nstatus {done.returncode}\n"
         for printed in (done.stdout, done.stderr):
             shown = OWN.sub("", printed.decode("utf-8", "replace"))

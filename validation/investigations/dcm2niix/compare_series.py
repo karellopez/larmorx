@@ -28,6 +28,7 @@ import collections
 import concurrent.futures
 import contextlib
 import filecmp
+import gzip
 import os
 import re
 import shlex
@@ -44,8 +45,8 @@ WORKTREE = Path(__file__).resolve().parents[3]
 WORKSPACE = Path(os.environ.get("LARMORX_WORKSPACE", WORKTREE.parent))
 # What a run prints of itself.
 OWN = re.compile(
-    rb"(Conversion required [\d.]+ seconds|Chris Rorden's dcm2niiX|Advanced feature: |undocumented )"
-    rb"[^\n]*\n"
+    rb"(Conversion required) [\d.]+ seconds \([\d.]+ (for core code\)\.\n)"
+    rb"|(Stage \d [^\n]* required) [\d.]+ (seconds\.\n)"
 )
 
 
@@ -73,7 +74,8 @@ class Room:
 
 def run(command: list[str], folder: Path, out: Path, perturb: int = 0) -> tuple:
     """The exit status and what was printed, the output's folder masked."""
-    env = dict(os.environ)
+    # (Nobody's own settings file.)
+    env = dict(os.environ) | {"HOME": str(out.parent)}
     if perturb:
         env |= {"MALLOC_PERTURB_": str(perturb), "GLIBC_TUNABLES": "glibc.malloc.tcache_count=0"}
     out.mkdir(parents=True)
@@ -84,7 +86,7 @@ def run(command: list[str], folder: Path, out: Path, perturb: int = 0) -> tuple:
         return "no end", [], [], []
 
     def lines(text: bytes) -> list[bytes]:
-        its = OWN.sub(b"", whole(text.replace(bytes(out), b"OUT"))).splitlines()
+        its = OWN.sub(rb"\1\2\3\4", whole(text.replace(bytes(out), b"OUT"))).splitlines()
         return [named(line) for line in its]
 
     # (Larmorx's notices follow the last error, which may have no end of line.)
@@ -104,7 +106,15 @@ def alike(a: Path, b: Path) -> bool:
     if a.suffix == ".txt":  # its line begins with its own path
         own = [re.sub(rb"^.*?/tmp\w+/[abc]/", b"OUT/", whole(p.read_bytes())) for p in (a, b)]
         return own[0] == own[1]
+    if a.suffix == ".nhdr":  # it names the file with the voxels
+        return whole(a.read_bytes()) == whole(b.read_bytes())
     return filecmp.cmp(a, b, False) or (a.suffix == ".nii" and header(a) == header(b))
+
+
+def unpacked(path: Path) -> bytes:
+    """A file's bytes; a compressed image's own."""
+    data = path.read_bytes()
+    return gzip.decompress(data) if path.name.endswith(".nii.gz") else data
 
 
 def header(path: Path) -> tuple[bytes, bytes]:
@@ -140,6 +150,12 @@ def never_set(a: bytes, b: bytes, noted: list[str]) -> bool:
 
 # A line whose test reads memory never set (DCM-21).
 ORDER = b"Warning: Unable to determine slice order from CSA tag MosaicRefAcqTimes"
+
+
+# The same in JNIfTI files, as text and in binary form.
+ORDER_TOLD = re.compile(
+    rb'"SliceType":\t"[^"]*"|(?<=SliceTypeSU)(\x00|[\x04\x05](?:seq|alt2?)[+-])'
+)
 
 
 def whole(text: bytes) -> bytes:
@@ -187,10 +203,11 @@ def compare(folder: Path, options: str, args: argparse.Namespace) -> tuple:
                 (different if steady else unset).append(what)
             for name in other:
                 same = name in filled and alike(made[name], filled[name])
-                a, b = made[name].read_bytes(), found[name].read_bytes()
+                a, b = (unpacked(its[name]) for its in (made, found))
                 same = same and not (name.endswith(".json") and never_set(a, b, ours[3]))
                 if any("DCM-21" in x for x in ours[3]):  # the order of the slices (slice_code)
                     same = same and not (a[:122] == b[:122] and a[123:] == b[123:])
+                    same = same and ORDER_TOLD.sub(b"", a) != ORDER_TOLD.sub(b"", b)
                 where = next(
                     (i for i, (x, y) in enumerate(zip(a, b, strict=False)) if x != y),
                     min(len(a), len(b)),

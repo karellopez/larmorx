@@ -75,6 +75,7 @@ fn main() -> io::Result<()> {
         which: Which::These(vec![read.header.series_num as f64]),
         prefs,
         n_threads,
+        tell_gradients: std::env::var("DCM2NIIXFSWRAPPER_DEBUG").is_ok_and(|v| v == "yes"),
         ..Options::default()
     };
     for option in args.get(1).map_or("", String::as_str).split(',') {

@@ -140,6 +140,24 @@ SUITES: dict[str, tuple[str, str]] = {
     "fsl-prelude": ("fsl-prelude-original", "original"),
     "tedana-t2smap-replica": ("tedana-t2smap", "replica"),
     "freesurfer-talairach": ("freesurfer-talairach", "clean-room"),
+    **{
+        f"workbench-{name}": (f"workbench-{name}", "replica")
+        for name in (
+            "metric-mask",
+            "metric-fill-holes",
+            "metric-remove-islands",
+            "metric-resample",
+            "metric-dilate",
+            "volume-to-surface-mapping",
+            "create-signed-distance-volume",
+            "surface-affine-regression",
+            "surface-apply-affine",
+            "surface-apply-warpfield",
+            "surface-modify-sphere",
+            "surface-resample",
+            "surface-sphere-project-unproject",
+        )
+    },
 }
 
 

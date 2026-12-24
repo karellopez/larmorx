@@ -152,6 +152,20 @@ def masked(content: bytes, program: str, by_value: bool) -> bytes:
     return re.sub(rb"<Data>([^<]*)", opened, content)
 
 
+class Content(bytes):
+    """A written file without what names its program (:func:`masked`), which is what ``==`` compares; ``raw``: as it
+    was written."""
+
+    raw: bytes
+
+    @classmethod
+    def of(cls, content: bytes, program: str, by_value: bool = False) -> Content:
+        """The file ``content`` that ``program`` wrote."""
+        found = cls(masked(content, program, by_value))
+        found.raw = content
+        return found
+
+
 def command_writes_text(words: list[str]) -> bool:
     """Whether a line's output is no output for Workbench, which then does not check its name first."""
     return "-surface-affine-regression" in words
@@ -202,7 +216,7 @@ class Folder:
                 p = subprocess.run(argv, env=env, cwd=at, capture_output=True, text=True, errors="replace", timeout=300, check=False)  # fmt: skip
             by_value = os.environ.get("LARMORX_WORKBENCH_ORACLE") == "gcc14"
             files = {
-                str(q.relative_to(at)): masked(q.read_bytes(), name, by_value)
+                str(q.relative_to(at)): Content.of(q.read_bytes(), name, by_value)
                 for q in sorted(at.rglob("*"))
                 if q.is_file() and q.stat().st_mtime_ns != 10**18 and os.access(q, os.R_OK)
             }
@@ -286,10 +300,23 @@ def ids(notices: Iterable[str]) -> list[str]:
     return [m.group() for n in notices if (m := re.search(r"\bWB-\d+", n))]
 
 
-def compare(command: Command, line: str, at: Folder) -> tuple[str, str]:
-    """What is wrong with larmorx's answers to a line (empty: nothing), and how they compare."""
+def compare(command: Command, line: str, at: Folder, *, by_value: bool = False) -> tuple[str, str]:
+    """What is wrong with larmorx's answers to a line (empty: nothing), and how they compare. ``by_value``: a clean
+    room's answers, judged by the thresholds of the specifications (:mod:`~.workbench_values`)."""
     words = [f"-{command.name}", *shlex.split(line)] if not line.startswith("!") else shlex.split(line[1:])  # fmt: skip
     theirs, _ = at.run(words, "official")
+    ties = 0
+
+    def apart(mine: Answer) -> str:
+        nonlocal ties
+        if not by_value:
+            return "" if mine == theirs else difference(mine, theirs)
+        from larmorx_validation.parity import workbench_values
+
+        problem, proven = workbench_values.judge(words, at.given, mine, theirs)
+        ties += proven
+        return problem
+
     same, undefined = at.run(words, "reproduce")
     default, named = at.run(words, "fix")
     code = theirs[0]
@@ -306,27 +333,29 @@ def compare(command: Command, line: str, at: Folder) -> tuple[str, str]:
                 "",
             )
         return "", f"Workbench crashes ({ids_named[0]})"
-    if same != theirs:
+    if problem := apart(same):
         if (known := UNDEFINED & set(ids(undefined))) and same[0] == theirs[0]:
             return "", f"Workbench reads memory it never wrote ({', '.join(sorted(known))})"
         if line in command.unlike and same[0] > 0 and default == same:
             return "", command.unlike[line]
-        return "reproduce: " + difference(same, theirs), ""
-    if default == theirs:
+        return "reproduce: " + problem, ""
+    if by_value and default == same and set(ids(named)) - UNDEFINED - {"WB-01"}:
+        return f"a defect named where nothing changed: {named}", ""
+    if not (problem := apart(default)):
         # (WB-01 names an argument larmorx reads otherwise, whatever comes of it; a volume stored in a
         # narrower type or range may not show a voxel that WB-11 changes, nor the vertex with the
         # largest weight that weights changed)
         hidden = {"WB-01"} | UNDEFINED
         if "-nifti-output-" in line or "-largest" in line:
             hidden |= {"WB-11", "WB-18"}
-        if set(ids(named)) - hidden:
+        if not by_value and set(ids(named)) - hidden:
             return f"a defect named where nothing changed: {named}", ""
-        return "", "the same"
+        return "", f"the same but for {ties} proven ties" if ties else "the same"
     if ids(named):
         return "", "corrected (" + ", ".join(sorted(set(ids(named)))) + ")"
     if command.rounded and nearly(default, theirs):
         return "", "the same but for last bits of exp or pow (GLIBC-07)"
-    return "default: " + difference(default, theirs), ""
+    return "default: " + problem, ""
 
 
 def compare_lines(command: Command, lines: Iterable[str], at: Folder, how: Counter[str]) -> list[str]:  # fmt: skip

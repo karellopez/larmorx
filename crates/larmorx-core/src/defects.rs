@@ -605,6 +605,8 @@ defects! {
         "-volume-to-surface-mapping converts the ends of the box of voxels around a vertex to 32-bit integers without a check: beyond 2147483647 voxels the box is empty and the vertex gets 0";
     WB_24 = "WB-24", "wb_command", true,
         "-volume-to-surface-mapping -myelin-style does not compare the thickness metric's number of vertices with the surface's: missing ones are read from the memory behind it";
+    WB_25 = "WB-25", "wb_command", true,
+        "a triangle whose corners lie on one line can get an inside from the rounding of single precision: it then counts as a half-plane, and points far from it get its distance, side or weights";
     SDC_12 = "SDC-12", "sdcflows", true,
         "ReorientImageAndMetadata checks the upper-cased orientation code but reorients to the code as given, so a lower-case one fails in nibabel";
     SDC_14 = "SDC-14", "sdcflows", true,

@@ -3,7 +3,7 @@
 // GPL-2.0-or-later). Translated to Rust for larmorx-gpl, 2026: Copyright 2026 Karel Lopez Vilaret.
 //! `-surface-sphere-project-unproject` (`AlgorithmSurfaceSphereProjectUnproject`).
 
-use larmorx_core::defects::{WB_11, WB_19};
+use larmorx_core::defects::WB_19;
 use larmorx_core::parallel::{resolve_threads, with_threads};
 use rayon::prelude::*;
 
@@ -12,7 +12,7 @@ use crate::Error;
 use crate::closest::Barycentric;
 use crate::maths::{Vec3, add, normalize, scale};
 use crate::params::{Kind, Level};
-use crate::quick::{Needs, Quick, QuickScratch, other_mode};
+use crate::quick::{Needs, Quick, QuickScratch};
 use crate::resampling::is_sphere;
 use crate::topology::same_mesh;
 
@@ -83,16 +83,13 @@ fn run(call: &mut Call<'_, '_>) -> Result<(), Error> {
     }
     let mode = call.env.mode;
     let threads = resolve_threads(call.env.threads);
-    let (changed, endless) = with_threads(threads, || {
+    let (changed, defects, endless) = with_threads(threads, || {
         for s in [&mut sphere, &mut project, &mut unproject] {
             bring_to_radius(s.coordinates_mut());
         }
         let (points, triangles) = (project.coordinates(), project.triangle_list());
         let quick = Quick::new(points, triangles, mode);
-        let other = quick
-            .closest()
-            .has_first_edge_without_length()
-            .then(|| Quick::new(points, triangles, other_mode(mode)));
+        let other = quick.other(points, triangles);
         let changed = sphere
             .coordinates_mut()
             .par_chunks_mut(3 * AT_A_TIME)
@@ -120,7 +117,7 @@ fn run(call: &mut Call<'_, '_>) -> Result<(), Error> {
             )
             .sum::<usize>();
         bring_to_radius(sphere.coordinates_mut());
-        (changed, quick.closest().is_endless())
+        (changed, quick.defects(), quick.closest().is_endless())
     })
     .map_err(|e| Error::new(e.to_string()))?;
     if endless {
@@ -128,7 +125,9 @@ fn run(call: &mut Call<'_, '_>) -> Result<(), Error> {
     }
     if changed > 0 {
         let what = if changed == 1 { "vertex" } else { "vertices" };
-        call.log.defect(&WB_11, format!("{changed} {what}"));
+        for defect in defects {
+            call.log.defect(defect, format!("{changed} {what}"));
+        }
     }
     sphere.set_structure(unproject.structure());
     call.set_output("sphere-out", Data::Surface(sphere));

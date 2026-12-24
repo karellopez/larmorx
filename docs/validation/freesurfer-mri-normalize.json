@@ -2,20 +2,21 @@
  "name": "freesurfer-mri-normalize",
  "tool": "mri_normalize (FreeSurfer 8.2.0)",
  "status": "experimental",
- "larmorx_commit": "14b19bad73c5",
- "generated": "2026-11-21",
+ "larmorx_commit": "5aaa8aa4d2af",
+ "generated": "2026-12-24",
  "platform": "Linux x86_64",
  "replica": "crates-freesurfer/larmorx-freesurfer-volumes (src/mri_normalize/), the larmorx-freesurfer program",
  "reference": "FreeSurfer 8.2.0's recon-all runs (oracles/freesurfer-8.2.0/runs/) and the unit oracle's bin/mri_normalize (byte-identical to the official program)",
  "replay": {
   "reproduce": {
-   "steps": 24,
-   "reproduced": 24,
+   "steps": 27,
+   "reproduced": 27,
    "runs": [
     "ds000005-sub-01-classic",
     "ds000005-sub-01-v8",
     "ds000228-sub-pixar008-classic",
     "ds000228-sub-pixar008-v8",
+    "ds000256-sub-CTS203-classic-t2pial",
     "ds002422-sub-02-classic",
     "ds002422-sub-02-v8",
     "ds004173-sub-603309-classic",
@@ -25,17 +26,18 @@
     "ds005454-sub-16-classic",
     "ds005454-sub-16-v8"
    ],
-   "seconds_replayed": 864.5,
-   "seconds_recorded": 1728.9
+   "seconds_replayed": 773.4,
+   "seconds_recorded": 2092.5
   },
   "fix": {
-   "steps": 24,
-   "reproduced": 24,
+   "steps": 27,
+   "reproduced": 27,
    "runs": [
     "ds000005-sub-01-classic",
     "ds000005-sub-01-v8",
     "ds000228-sub-pixar008-classic",
     "ds000228-sub-pixar008-v8",
+    "ds000256-sub-CTS203-classic-t2pial",
     "ds002422-sub-02-classic",
     "ds002422-sub-02-v8",
     "ds004173-sub-603309-classic",
@@ -45,8 +47,8 @@
     "ds005454-sub-16-classic",
     "ds005454-sub-16-v8"
    ],
-   "seconds_replayed": 868.4,
-   "seconds_recorded": 1728.9
+   "seconds_replayed": 780.4,
+   "seconds_recorded": 2092.5
   }
  },
  "program": [
@@ -78,26 +80,2307 @@
   {
    "case": "T1",
    "mode": "reproduce",
-   "larmorx_mib": 565.7,
-   "freesurfer_mib": 569.8
+   "larmorx_mib": 505.7,
+   "freesurfer_mib": 570.1
   },
   {
    "case": "T1",
    "mode": "fix",
-   "larmorx_mib": 566.1,
-   "freesurfer_mib": 569.8
+   "larmorx_mib": 507.3,
+   "freesurfer_mib": 570.1
   },
   {
    "case": "brain",
    "mode": "reproduce",
-   "larmorx_mib": 566.0,
-   "freesurfer_mib": 1172.4
+   "larmorx_mib": 503.4,
+   "freesurfer_mib": 1173.0
   },
   {
    "case": "brain",
    "mode": "fix",
-   "larmorx_mib": 566.1,
-   "freesurfer_mib": 1172.4
+   "larmorx_mib": 502.6,
+   "freesurfer_mib": 1173.0
   }
- ]
+ ],
+ "steps": [
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": "0010-mri_normalize",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": "0018-mri_normalize",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000005-sub-01-v8",
+   "step": "0011-mri_normalize",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000005-sub-01-v8",
+   "step": "0015-mri_normalize",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic",
+   "step": "0010-mri_normalize",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic",
+   "step": "0018-mri_normalize",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-v8",
+   "step": "0011-mri_normalize",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-v8",
+   "step": "0015-mri_normalize",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": "0011-mri_normalize",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": "0019-mri_normalize",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": "0077-mri_normalize",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds002422-sub-02-classic",
+   "step": "0010-mri_normalize",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds002422-sub-02-classic",
+   "step": "0018-mri_normalize",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds002422-sub-02-v8",
+   "step": "0011-mri_normalize",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds002422-sub-02-v8",
+   "step": "0015-mri_normalize",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-classic",
+   "step": "0010-mri_normalize",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-classic",
+   "step": "0018-mri_normalize",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-v8",
+   "step": "0011-mri_normalize",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-v8",
+   "step": "0015-mri_normalize",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-classic",
+   "step": "0010-mri_normalize",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-classic",
+   "step": "0018-mri_normalize",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-v8",
+   "step": "0011-mri_normalize",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-v8",
+   "step": "0015-mri_normalize",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-classic",
+   "step": "0010-mri_normalize",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-classic",
+   "step": "0018-mri_normalize",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0011-mri_normalize",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0015-mri_normalize",
+   "mode": "reproduce",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": "0010-mri_normalize",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000005-sub-01-classic",
+   "step": "0018-mri_normalize",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000005-sub-01-v8",
+   "step": "0011-mri_normalize",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000005-sub-01-v8",
+   "step": "0015-mri_normalize",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic",
+   "step": "0010-mri_normalize",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-classic",
+   "step": "0018-mri_normalize",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-v8",
+   "step": "0011-mri_normalize",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000228-sub-pixar008-v8",
+   "step": "0015-mri_normalize",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": "0011-mri_normalize",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": "0019-mri_normalize",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds000256-sub-CTS203-classic-t2pial",
+   "step": "0077-mri_normalize",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds002422-sub-02-classic",
+   "step": "0010-mri_normalize",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds002422-sub-02-classic",
+   "step": "0018-mri_normalize",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds002422-sub-02-v8",
+   "step": "0011-mri_normalize",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds002422-sub-02-v8",
+   "step": "0015-mri_normalize",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-classic",
+   "step": "0010-mri_normalize",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-classic",
+   "step": "0018-mri_normalize",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-v8",
+   "step": "0011-mri_normalize",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds004173-sub-603309-v8",
+   "step": "0015-mri_normalize",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-classic",
+   "step": "0010-mri_normalize",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-classic",
+   "step": "0018-mri_normalize",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-v8",
+   "step": "0011-mri_normalize",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005003-sub-RS001-v8",
+   "step": "0015-mri_normalize",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-classic",
+   "step": "0010-mri_normalize",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-classic",
+   "step": "0018-mri_normalize",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0011-mri_normalize",
+   "mode": "fix",
+   "verdict": "reproduced"
+  },
+  {
+   "run": "ds005454-sub-16-v8",
+   "step": "0015-mri_normalize",
+   "mode": "fix",
+   "verdict": "reproduced"
+  }
+ ],
+ "cases": [
+  {
+   "id": "ds000005-sub-01-classic/0010-mri_normalize",
+   "category": "recon-all",
+   "description": "recon-all's first call: the head after the correction of its slow brightness changes",
+   "command": "mri_normalize -g 1 -seed 1234 -mprage nu.mgz T1.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000005-sub-01-classic/0018-mri_normalize",
+   "category": "recon-all",
+   "description": "recon-all's second call: the brain, with its segmentation and its mask",
+   "command": "mri_normalize -seed 1234 -mprage -aseg aseg.presurf.mgz -mask brainmask.mgz norm.mgz brain.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000005-sub-01-v8/0011-mri_normalize",
+   "category": "recon-all",
+   "description": "recon-all's first call: the head after the correction of its slow brightness changes",
+   "command": "mri_normalize -g 1 -seed 1234 -mprage nu.mgz T1.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000005-sub-01-v8/0015-mri_normalize",
+   "category": "recon-all",
+   "description": "recon-all's second call: the brain, with its segmentation and its mask",
+   "command": "mri_normalize -seed 1234 -mprage -aseg aseg.presurf.mgz -mask brainmask.mgz norm.mgz brain.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-classic/0010-mri_normalize",
+   "category": "recon-all",
+   "description": "recon-all's first call: the head after the correction of its slow brightness changes",
+   "command": "mri_normalize -g 1 -seed 1234 -mprage nu.mgz T1.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-classic/0018-mri_normalize",
+   "category": "recon-all",
+   "description": "recon-all's second call: the brain, with its segmentation and its mask",
+   "command": "mri_normalize -seed 1234 -mprage -aseg aseg.presurf.mgz -mask brainmask.mgz norm.mgz brain.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-v8/0011-mri_normalize",
+   "category": "recon-all",
+   "description": "recon-all's first call: the head after the correction of its slow brightness changes",
+   "command": "mri_normalize -g 1 -seed 1234 -mprage nu.mgz T1.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000228-sub-pixar008-v8/0015-mri_normalize",
+   "category": "recon-all",
+   "description": "recon-all's second call: the brain, with its segmentation and its mask",
+   "command": "mri_normalize -seed 1234 -mprage -aseg aseg.presurf.mgz -mask brainmask.mgz norm.mgz brain.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000256-sub-CTS203-classic-t2pial/0011-mri_normalize",
+   "category": "recon-all",
+   "description": "recon-all's first call: the head after the correction of its slow brightness changes",
+   "command": "mri_normalize -g 1 -seed 1234 -mprage nu.mgz T1.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000256-sub-CTS203-classic-t2pial/0019-mri_normalize",
+   "category": "recon-all",
+   "description": "recon-all's second call: the brain, with its segmentation and its mask",
+   "command": "mri_normalize -seed 1234 -mprage -aseg aseg.presurf.mgz -mask brainmask.mgz norm.mgz brain.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds000256-sub-CTS203-classic-t2pial/0077-mri_normalize",
+   "category": "recon-all",
+   "description": "recon-all's call on a T2-weighted image, inside the white surfaces",
+   "command": "mri_normalize -seed 1234 -sigma 0.5 -nonmax_suppress 0 -min_dist 1 -aseg aseg.presurf.mgz -surface rh.white identity.nofile -surface lh.white identity.nofile T2.prenorm.mgz T2.norm.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds002422-sub-02-classic/0010-mri_normalize",
+   "category": "recon-all",
+   "description": "recon-all's first call: the head after the correction of its slow brightness changes",
+   "command": "mri_normalize -g 1 -seed 1234 -mprage nu.mgz T1.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds002422-sub-02-classic/0018-mri_normalize",
+   "category": "recon-all",
+   "description": "recon-all's second call: the brain, with its segmentation and its mask",
+   "command": "mri_normalize -seed 1234 -mprage -aseg aseg.presurf.mgz -mask brainmask.mgz norm.mgz brain.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds002422-sub-02-v8/0011-mri_normalize",
+   "category": "recon-all",
+   "description": "recon-all's first call: the head after the correction of its slow brightness changes",
+   "command": "mri_normalize -g 1 -seed 1234 -mprage nu.mgz T1.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds002422-sub-02-v8/0015-mri_normalize",
+   "category": "recon-all",
+   "description": "recon-all's second call: the brain, with its segmentation and its mask",
+   "command": "mri_normalize -seed 1234 -mprage -aseg aseg.presurf.mgz -mask brainmask.mgz norm.mgz brain.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds004173-sub-603309-classic/0010-mri_normalize",
+   "category": "recon-all",
+   "description": "recon-all's first call: the head after the correction of its slow brightness changes",
+   "command": "mri_normalize -g 1 -seed 1234 -mprage nu.mgz T1.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds004173-sub-603309-classic/0018-mri_normalize",
+   "category": "recon-all",
+   "description": "recon-all's second call: the brain, with its segmentation and its mask",
+   "command": "mri_normalize -seed 1234 -mprage -aseg aseg.presurf.mgz -mask brainmask.mgz norm.mgz brain.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds004173-sub-603309-v8/0011-mri_normalize",
+   "category": "recon-all",
+   "description": "recon-all's first call: the head after the correction of its slow brightness changes",
+   "command": "mri_normalize -g 1 -seed 1234 -mprage nu.mgz T1.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds004173-sub-603309-v8/0015-mri_normalize",
+   "category": "recon-all",
+   "description": "recon-all's second call: the brain, with its segmentation and its mask",
+   "command": "mri_normalize -seed 1234 -mprage -aseg aseg.presurf.mgz -mask brainmask.mgz norm.mgz brain.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005003-sub-RS001-classic/0010-mri_normalize",
+   "category": "recon-all",
+   "description": "recon-all's first call: the head after the correction of its slow brightness changes",
+   "command": "mri_normalize -g 1 -seed 1234 -mprage nu.mgz T1.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005003-sub-RS001-classic/0018-mri_normalize",
+   "category": "recon-all",
+   "description": "recon-all's second call: the brain, with its segmentation and its mask",
+   "command": "mri_normalize -seed 1234 -mprage -aseg aseg.presurf.mgz -mask brainmask.mgz norm.mgz brain.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005003-sub-RS001-v8/0011-mri_normalize",
+   "category": "recon-all",
+   "description": "recon-all's first call: the head after the correction of its slow brightness changes",
+   "command": "mri_normalize -g 1 -seed 1234 -mprage nu.mgz T1.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005003-sub-RS001-v8/0015-mri_normalize",
+   "category": "recon-all",
+   "description": "recon-all's second call: the brain, with its segmentation and its mask",
+   "command": "mri_normalize -seed 1234 -mprage -aseg aseg.presurf.mgz -mask brainmask.mgz norm.mgz brain.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005454-sub-16-classic/0010-mri_normalize",
+   "category": "recon-all",
+   "description": "recon-all's first call: the head after the correction of its slow brightness changes",
+   "command": "mri_normalize -g 1 -seed 1234 -mprage nu.mgz T1.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005454-sub-16-classic/0018-mri_normalize",
+   "category": "recon-all",
+   "description": "recon-all's second call: the brain, with its segmentation and its mask",
+   "command": "mri_normalize -seed 1234 -mprage -aseg aseg.presurf.mgz -mask brainmask.mgz norm.mgz brain.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005454-sub-16-v8/0011-mri_normalize",
+   "category": "recon-all",
+   "description": "recon-all's first call: the head after the correction of its slow brightness changes",
+   "command": "mri_normalize -g 1 -seed 1234 -mprage nu.mgz T1.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "ds005454-sub-16-v8/0015-mri_normalize",
+   "category": "recon-all",
+   "description": "recon-all's second call: the brain, with its segmentation and its mask",
+   "command": "mri_normalize -seed 1234 -mprage -aseg aseg.presurf.mgz -mask brainmask.mgz norm.mgz brain.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "2/2",
+   "reason": "the recorded file's values and header, every byte but the command line it keeps, and the exit status, in `reproduce` and in `fix`"
+  },
+  {
+   "id": "options/1-000",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/1-001",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize t1_u8_32.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/1-002",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -u",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/1-003",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize --help",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/1-004",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize --version",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/1-005",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 1",
+   "command": "mri_normalize -xyz t1_u8_32.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/1-006",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize t1_u8_32.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads memory it does not own, or crashes (FS-01, FS-12, FS-17, FS-597): its answer is not one to compare"
+  },
+  {
+   "id": "options/1-007",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 t1_u8_32.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads memory it does not own, or crashes (FS-01, FS-12, FS-17, FS-597): its answer is not one to compare"
+  },
+  {
+   "id": "options/1-008",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -mprage t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-009",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -g 1 -seed 1234 -mprage t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-010",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 t1_f32_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-011",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 253",
+   "command": "mri_normalize -seed 1234 t1_s16_32.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-012",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 t1_u8_40x36x28.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-013",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -n 1 t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-014",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -n 0 t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-015",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -no1d t1_u8_32.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads memory it does not own, or crashes (FS-12, FS-17, FS-597): its answer is not one to compare"
+  },
+  {
+   "id": "options/1-016",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status -11",
+   "command": "mri_normalize -seed 1234 -no1d -snr t1_u8_32.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "0/1",
+   "reason": "FreeSurfer reads memory it does not own, or crashes (FS-12, FS-17, FS-597, FS-601): its answer is not one to compare"
+  },
+  {
+   "id": "options/1-017",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -gentle t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-018",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -monkey t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/1-019",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 253",
+   "command": "mri_normalize -seed 1234 -a 15 -b 5 t1_u8_32.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-020",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -sigma 4 t1_u8_32.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads memory it does not own, or crashes (FS-01, FS-12, FS-17, FS-597): its answer is not one to compare"
+  },
+  {
+   "id": "options/1-021",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -prune 1 t1_u8_32.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads memory it does not own, or crashes (FS-01, FS-12, FS-17, FS-597): its answer is not one to compare"
+  },
+  {
+   "id": "options/1-022",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -washu_mprage t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-023",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -T2 t1_u8_32.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads memory it does not own, or crashes (FS-01, FS-12, FS-17, FS-597): its answer is not one to compare"
+  },
+  {
+   "id": "options/1-024",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -noskull t1_u8_32.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads memory it does not own, or crashes (FS-01, FS-12, FS-17, FS-597): its answer is not one to compare"
+  },
+  {
+   "id": "options/1-025",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -mask mask_32.mgz t1_u8_32.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads memory it does not own, or crashes (FS-01, FS-12, FS-17, FS-597): its answer is not one to compare"
+  },
+  {
+   "id": "options/1-026",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -aseg aseg_32.mgz t1_u8_32.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads memory it does not own, or crashes (FS-12, FS-17, FS-597): its answer is not one to compare"
+  },
+  {
+   "id": "options/1-027",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -mprage -aseg aseg_32.mgz -mask mask_32.mgz t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/1-028",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -aseg aseg_u8_32.mgz -c cp.mgz t1_f32_32.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads memory it does not own, or crashes (FS-12, FS-17, FS-597): its answer is not one to compare"
+  },
+  {
+   "id": "options/1-029",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -aseg aseg_32.mgz t1_u8_40x36x28.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads memory it does not own, or crashes (FS-12, FS-17, FS-597): its answer is not one to compare"
+  },
+  {
+   "id": "options/1-030",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -f control.dat t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-031",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -fonly control.dat t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/1-032",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -f control.dat -no-gentle-cp t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-033",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 252",
+   "command": "mri_normalize -seed 1234 -label wm.label t1_u8_32.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-034",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 252",
+   "command": "mri_normalize -seed 1234 -lonly wm.label t1_u8_32.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-035",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -w ctrl.mgz bias.mgz t1_u8_32.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads memory it does not own, or crashes (FS-01, FS-12, FS-17, FS-597): its answer is not one to compare"
+  },
+  {
+   "id": "options/1-036",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -grad 8 t1_u8_32.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads memory it does not own, or crashes (FS-01, FS-12, FS-17, FS-597): its answer is not one to compare"
+  },
+  {
+   "id": "options/1-037",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -r ctrl_32.mgz bias_32.mgz t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/1-038",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -r ctrl_f32_32.mgz bias_32.mgz t1_f32_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/1-039",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -l ctrl_32.mgz bias_32.mgz t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/1-040",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -renorm renorm_32.mgz t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/1-041",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -renorm renorm_32.mgz -erode 1 t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/1-042",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -renorm renorm_u8_16.mgz t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/1-043",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -surface lh.white identity.nofile t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/1-044",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -surface lh.white identity.nofile -surface rh.white identity.nofile t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/1-045",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -surface lh.white identity.nofile -aseg aseg_u8_32.mgz -nonmax_suppress 0 t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/1-046",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -surface lh.white identity.nofile -erode 1 -nonmax_suppress 0 -w ctrl.mgz bias.mgz t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/1-047",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -surface lh.white identity.nofile -checknorm t1_u8_32.mgz 90 120 t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/1-048",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -surface lh.white identity.nofile -mask_sigma 1 5 t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/1-049",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -surface lh.white identity.nofile -mask_orig t1_u8_32.mgz 100 t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/1-050",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -surface lh.white identity.nofile -T2 t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/1-051",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 252",
+   "command": "mri_normalize -seed 1234 -surface lh.white identity.nofile -label wm.label t1_u8_32.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-052",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -no1d -interior lh.white rh.white t1_u8_32.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads memory it does not own, or crashes (FS-12, FS-17, FS-597): its answer is not one to compare"
+  },
+  {
+   "id": "options/1-053",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -aseg aseg_32.mgz -interior lh.white rh.white t1_u8_32.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads memory it does not own, or crashes (FS-12, FS-17, FS-597): its answer is not one to compare"
+  },
+  {
+   "id": "options/1-054",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -conform t1_u8_40x36x28.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads memory it does not own, or crashes (FS-01, FS-17, FS-597): its answer is not one to compare"
+  },
+  {
+   "id": "options/1-055",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -noconform t1_u8_32.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads memory it does not own, or crashes (FS-01, FS-12, FS-17, FS-597): its answer is not one to compare"
+  },
+  {
+   "id": "options/1-056",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 t1_u8_256.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/1-057",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -g 1 -seed 1234 -mprage t1_u8_256.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/1-058",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 t1_f32_256.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/1-059",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 t1_u8_64.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-060",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -g 1 -seed 1234 -mprage t1_u8_64.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-061",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 t1_f32_64.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-062",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -aseg aseg_32.mgz t1_u8_64.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/1-063",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -no1d t1_u8_64.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/1-064",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -no1d -snr t1_u8_64.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads memory it does not own, or crashes (FS-12, FS-17, FS-597, FS-601): its answer is not one to compare"
+  },
+  {
+   "id": "options/1-065",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -gentle t1_u8_64.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-066",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -n 1 -prune 1 t1_u8_64.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-067",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -w ctrl.mgz bias.mgz t1_u8_64.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-068",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -grad 8 t1_u8_64.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-069",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -f control.dat t1_u8_64.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads memory it does not own, or crashes (FS-01, FS-17, FS-597): its answer is not one to compare"
+  },
+  {
+   "id": "options/1-070",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -sigma 2 -a 20 -b 6 t1_u8_64.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-071",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 255",
+   "command": "mri_normalize -seed 1234 in.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-072",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 t1_u8_32.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads memory it does not own, or crashes (FS-01, FS-12, FS-17, FS-597): its answer is not one to compare"
+  },
+  {
+   "id": "options/1-073",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 255",
+   "command": "mri_normalize -seed 1234 -mask m.mgz t1_u8_32.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-074",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 255",
+   "command": "mri_normalize -seed 1234 -aseg a.mgz t1_u8_32.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-075",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 255",
+   "command": "mri_normalize -seed 1234 -renorm r.mgz t1_u8_32.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-076",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 252",
+   "command": "mri_normalize -seed 1234 -r c.mgz bias_32.mgz t1_u8_32.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-077",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 255",
+   "command": "mri_normalize -seed 1234 -surface lh.white identity.nofile t1_u8_32.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-078",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 255",
+   "command": "mri_normalize -seed 1234 -label x.label t1_u8_32.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-079",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status 253",
+   "command": "mri_normalize -seed 1234 -aseg aseg_32.mgz -conform t1_u8_32.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/1-080",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status -11",
+   "command": "mri_normalize -n",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "0/1",
+   "reason": "FreeSurfer reads memory it does not own, or crashes (FS-01, FS-1016): its answer is not one to compare"
+  },
+  {
+   "id": "options/1-081",
+   "category": "options",
+   "description": "made-up volumes (seed 1), FreeSurfer's exit status -11",
+   "command": "mri_normalize -seed 1234 -a",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "0/1",
+   "reason": "FreeSurfer reads memory it does not own, or crashes (FS-01, FS-1016): its answer is not one to compare"
+  },
+  {
+   "id": "options/2-000",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/2-001",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize t1_u8_32.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/2-002",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -u",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/2-003",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize --help",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/2-004",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize --version",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/2-005",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 1",
+   "command": "mri_normalize -xyz t1_u8_32.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/2-006",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize t1_u8_32.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads memory it does not own, or crashes (FS-01, FS-12, FS-17, FS-597): its answer is not one to compare"
+  },
+  {
+   "id": "options/2-007",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 t1_u8_32.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads memory it does not own, or crashes (FS-01, FS-12, FS-17, FS-597): its answer is not one to compare"
+  },
+  {
+   "id": "options/2-008",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -mprage t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-009",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -g 1 -seed 1234 -mprage t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-010",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 t1_f32_32.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads memory it does not own, or crashes (FS-01, FS-12, FS-17, FS-597): its answer is not one to compare"
+  },
+  {
+   "id": "options/2-011",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 253",
+   "command": "mri_normalize -seed 1234 t1_s16_32.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-012",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 t1_u8_40x36x28.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads memory it does not own, or crashes (FS-01, FS-12, FS-17, FS-597): its answer is not one to compare"
+  },
+  {
+   "id": "options/2-013",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -n 1 t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-014",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -n 0 t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-015",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -no1d t1_u8_32.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads memory it does not own, or crashes (FS-12, FS-17, FS-597): its answer is not one to compare"
+  },
+  {
+   "id": "options/2-016",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status -11",
+   "command": "mri_normalize -seed 1234 -no1d -snr t1_u8_32.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "0/1",
+   "reason": "FreeSurfer reads memory it does not own, or crashes (FS-12, FS-17, FS-597, FS-601): its answer is not one to compare"
+  },
+  {
+   "id": "options/2-017",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -gentle t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-018",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -monkey t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/2-019",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 253",
+   "command": "mri_normalize -seed 1234 -a 15 -b 5 t1_u8_32.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-020",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -sigma 4 t1_u8_32.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads memory it does not own, or crashes (FS-01, FS-12, FS-17, FS-597): its answer is not one to compare"
+  },
+  {
+   "id": "options/2-021",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -prune 1 t1_u8_32.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads memory it does not own, or crashes (FS-01, FS-12, FS-17, FS-597): its answer is not one to compare"
+  },
+  {
+   "id": "options/2-022",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -washu_mprage t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-023",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -T2 t1_u8_32.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads memory it does not own, or crashes (FS-01, FS-12, FS-17, FS-597): its answer is not one to compare"
+  },
+  {
+   "id": "options/2-024",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -noskull t1_u8_32.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads memory it does not own, or crashes (FS-01, FS-12, FS-17, FS-597): its answer is not one to compare"
+  },
+  {
+   "id": "options/2-025",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -mask mask_32.mgz t1_u8_32.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads memory it does not own, or crashes (FS-01, FS-12, FS-17, FS-597): its answer is not one to compare"
+  },
+  {
+   "id": "options/2-026",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -aseg aseg_32.mgz t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/2-027",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -mprage -aseg aseg_32.mgz -mask mask_32.mgz t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/2-028",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -aseg aseg_u8_32.mgz -c cp.mgz t1_f32_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/2-029",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -aseg aseg_32.mgz t1_u8_40x36x28.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads memory it does not own, or crashes (FS-12, FS-17, FS-597): its answer is not one to compare"
+  },
+  {
+   "id": "options/2-030",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -f control.dat t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-031",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -fonly control.dat t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/2-032",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -f control.dat -no-gentle-cp t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-033",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 252",
+   "command": "mri_normalize -seed 1234 -label wm.label t1_u8_32.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-034",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 252",
+   "command": "mri_normalize -seed 1234 -lonly wm.label t1_u8_32.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-035",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -w ctrl.mgz bias.mgz t1_u8_32.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads memory it does not own, or crashes (FS-01, FS-12, FS-17, FS-597): its answer is not one to compare"
+  },
+  {
+   "id": "options/2-036",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -grad 8 t1_u8_32.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads memory it does not own, or crashes (FS-01, FS-12, FS-17, FS-597): its answer is not one to compare"
+  },
+  {
+   "id": "options/2-037",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -r ctrl_32.mgz bias_32.mgz t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/2-038",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -r ctrl_f32_32.mgz bias_32.mgz t1_f32_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/2-039",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -l ctrl_32.mgz bias_32.mgz t1_u8_32.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads memory it does not own, or crashes (FS-12, FS-17, FS-597): its answer is not one to compare"
+  },
+  {
+   "id": "options/2-040",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -renorm renorm_32.mgz t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/2-041",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -renorm renorm_32.mgz -erode 1 t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/2-042",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -renorm renorm_u8_16.mgz t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/2-043",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -surface lh.white identity.nofile t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/2-044",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -surface lh.white identity.nofile -surface rh.white identity.nofile t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/2-045",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -surface lh.white identity.nofile -aseg aseg_u8_32.mgz -nonmax_suppress 0 t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/2-046",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -surface lh.white identity.nofile -erode 1 -nonmax_suppress 0 -w ctrl.mgz bias.mgz t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/2-047",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -surface lh.white identity.nofile -checknorm t1_u8_32.mgz 90 120 t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/2-048",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -surface lh.white identity.nofile -mask_sigma 1 5 t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/2-049",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -surface lh.white identity.nofile -mask_orig t1_u8_32.mgz 100 t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/2-050",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -surface lh.white identity.nofile -T2 t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/2-051",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 252",
+   "command": "mri_normalize -seed 1234 -surface lh.white identity.nofile -label wm.label t1_u8_32.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-052",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -no1d -interior lh.white rh.white t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/2-053",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -aseg aseg_32.mgz -interior lh.white rh.white t1_u8_32.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/2-054",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -conform t1_u8_40x36x28.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads memory it does not own, or crashes (FS-01, FS-12, FS-17, FS-597): its answer is not one to compare"
+  },
+  {
+   "id": "options/2-055",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -noconform t1_u8_32.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads memory it does not own, or crashes (FS-01, FS-12, FS-17, FS-597): its answer is not one to compare"
+  },
+  {
+   "id": "options/2-056",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 t1_u8_256.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/2-057",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -g 1 -seed 1234 -mprage t1_u8_256.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/2-058",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 t1_f32_256.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/2-059",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 t1_u8_64.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-060",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -g 1 -seed 1234 -mprage t1_u8_64.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-061",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 t1_f32_64.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-062",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -aseg aseg_32.mgz t1_u8_64.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/2-063",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -no1d t1_u8_64.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the same"
+  },
+  {
+   "id": "options/2-064",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -no1d -snr t1_u8_64.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads memory it does not own, or crashes (FS-12, FS-17, FS-597, FS-601): its answer is not one to compare"
+  },
+  {
+   "id": "options/2-065",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -gentle t1_u8_64.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-066",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -n 1 -prune 1 t1_u8_64.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-067",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -w ctrl.mgz bias.mgz t1_u8_64.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-068",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -grad 8 t1_u8_64.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-069",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -f control.dat t1_u8_64.mgz out.mgz",
+   "outcome": "pass",
+   "verdict": "bit-identical",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-070",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 -sigma 2 -a 20 -b 6 t1_u8_64.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads memory it does not own, or crashes (FS-01, FS-12, FS-17, FS-597): its answer is not one to compare"
+  },
+  {
+   "id": "options/2-071",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 255",
+   "command": "mri_normalize -seed 1234 in.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-072",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 0",
+   "command": "mri_normalize -seed 1234 t1_u8_32.mgz out.mgz",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "1/1",
+   "reason": "FreeSurfer reads memory it does not own, or crashes (FS-01, FS-12, FS-17, FS-597): its answer is not one to compare"
+  },
+  {
+   "id": "options/2-073",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 255",
+   "command": "mri_normalize -seed 1234 -mask m.mgz t1_u8_32.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-074",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 255",
+   "command": "mri_normalize -seed 1234 -aseg a.mgz t1_u8_32.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-075",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 255",
+   "command": "mri_normalize -seed 1234 -renorm r.mgz t1_u8_32.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-076",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 252",
+   "command": "mri_normalize -seed 1234 -r c.mgz bias_32.mgz t1_u8_32.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-077",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 255",
+   "command": "mri_normalize -seed 1234 -surface lh.white identity.nofile t1_u8_32.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-078",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 255",
+   "command": "mri_normalize -seed 1234 -label x.label t1_u8_32.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-079",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status 253",
+   "command": "mri_normalize -seed 1234 -aseg aseg_32.mgz -conform t1_u8_32.mgz out.mgz",
+   "outcome": "both-error",
+   "verdict": "both-reject",
+   "checks": "1/1",
+   "reason": "FreeSurfer's exit status, lines and files, every one; in `fix` the corrections it names: FS-01"
+  },
+  {
+   "id": "options/2-080",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status -11",
+   "command": "mri_normalize -n",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "0/1",
+   "reason": "FreeSurfer reads memory it does not own, or crashes (FS-01, FS-1016): its answer is not one to compare"
+  },
+  {
+   "id": "options/2-081",
+   "category": "options",
+   "description": "made-up volumes (seed 2), FreeSurfer's exit status -11",
+   "command": "mri_normalize -seed 1234 -a",
+   "outcome": "expected-divergence",
+   "verdict": "divergence",
+   "checks": "0/1",
+   "reason": "FreeSurfer reads memory it does not own, or crashes (FS-01, FS-1016): its answer is not one to compare"
+  }
+ ],
+ "speed": [
+  {
+   "head": "ds000005-sub-01-classic",
+   "step": "0010-mri_normalize",
+   "threads": {
+    "1": {
+     "runs": 2,
+     "official_s": 81.81,
+     "port_s": 24.57,
+     "clean_s": 2.72
+    },
+    "4": {
+     "runs": 2,
+     "official_s": 74.15,
+     "port_s": 18.82,
+     "clean_s": 1.42
+    }
+   },
+   "clean_room": true,
+   "label": "the first call (T1.mgz), ds000005-sub-01"
+  },
+  {
+   "head": "ds000005-sub-01-classic",
+   "step": "0018-mri_normalize",
+   "threads": {
+    "1": {
+     "runs": 2,
+     "official_s": 123.46,
+     "port_s": 51.06,
+     "clean_s": 3.4
+    },
+    "4": {
+     "runs": 2,
+     "official_s": 115.21,
+     "port_s": 48.32,
+     "clean_s": 2.47
+    }
+   },
+   "clean_room": true,
+   "label": "the second call (brain.mgz), ds000005-sub-01"
+  }
+ ],
+ "speed_note": "First estimates: other agents' work ran beside them (loads of 35 to 50), two rounds, ds000005 sub-01's recorded steps, the default (`fix`) of both ports; the clean room's program built from the same commit. The final times come from a quiet machine."
 }

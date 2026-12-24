@@ -340,9 +340,12 @@ class Judge:
                 ),
             )
             return row("differs", f"{'; '.join(bad)[:260]} ({shown(text)})", nobody)
-        if i.helped and agreed and any(helps.UNKNOWN.search(x) for x in refusals):
-            told = next(x for x in refusals if helps.UNKNOWN.search(x))
-            return row("help only", told[:200])
+        if i.helped and agreed:
+            unknown = [
+                x for x in refusals if helps.UNKNOWN.search(x) or f"cannot find {name} (" in x
+            ]
+            if unknown:
+                return row("help only", unknown[0][:200])
         why = calls.OPEN.get(i.program, {}).get(name if not i.value else f"{name} {i.value}", "")
         # (the last calls tried are those made for the row)
         said = refusals[-1][:300] if refusals else varies or "no call tried"
@@ -408,6 +411,8 @@ class Judge:
         ]
         if not hand and name.lstrip("-").lower() in PRINTS and i.section == "options":
             hand = [calls.Hand("nothing", (name,), prints=True)]
+        elif not hand and i.helped and last:
+            hand = [calls.Hand("nothing", (name,)), calls.Hand("nothing", (name, "1"))]
         for h in hand:
             yield Try(
                 f"{i.program} {' '.join(h.words)}" + (f" [{h.note}]" if h.note else ""),

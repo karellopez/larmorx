@@ -37,6 +37,7 @@ USAGE = r"\b(?:ru_\w+|[us]timesec|elapsedtime\w*)\s+\S+"
 #: What changes from run to run in a program's messages beyond ``files.LOG_MASKS``: a process number, the peak
 #: memory, the kernel, a clock seed, the processor time.
 MASKS = (
+    r"(?<=fs-check-version-test-)\d+",
     r"(?<=PlatformVersion: )\S+", r"(?<=TimeStamp: )\S+", r"(?i)(?<=seed )\d{9,}", r"(?i)(?<=seed: )\d{9,}",
     r"(?<=ppid )\d+", r"(?<=SynthSeed  )\d+", r"(?<=mri_dtrans )\S+", r"(?<=distance volumes t=)\S+", r"(?m)(?<=\bt = )[\d.e+-]+$", r"(?<=vno = 0, t = )[\d.e+-]+", r"(?m)(?<=^valid   : )-?\d+", USAGE, r"(?i)(?<=heap usage = )\d+", r"(?i)\d+\.\d+ (?=sec|min|ms|msec|hours)", r"(?m)^(?:real|user|sys)\s.*$", r"(?<=\()\d+ (?=ms)",
 )  # fmt: skip
@@ -199,6 +200,8 @@ MEMORY_LINES: dict[str, tuple[tuple[str, str], ...]] = {
 
 def _masked(text: str, volatile: tuple = (), program: str = "") -> list[str]:
     text = text.replace("\0", "")
+    # a script's listing of itself (`ls -l $0`): the installation's owner and day
+    text = re.sub(r"(?m)^-[rwx-]{9} \d+ .*fs-check-version\n", "", text)
     for p, _ in MEMORY_LINES.get(program, ()):
         text = re.sub(p, "(memory)", text)
     text = mask_text(text, Context(any_directory=True), 0, log=True)
@@ -431,11 +434,14 @@ class Replays:
                 and edit is None
                 and again
                 and any(self.last)
-                and fs.code == lx.code == 0
+                and fs.code == 0
             ):
                 # does FreeSurfer itself still give what is stored? Some results change from run to run (a seed from the
                 # clock, memory never set)
                 now = one("official")
+                if now.code != fs.code:
+                    # an older entry does not say where all its folders stood: laid out again it is another call
+                    raise LookupError("laid out again, FreeSurfer's own run ends otherwise")
                 if not any(compared(now, lx, volatile, name)):
                     self.last, self.varies = (
                         ([], []),

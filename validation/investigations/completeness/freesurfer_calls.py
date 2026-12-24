@@ -272,7 +272,8 @@ DEAD: dict[str, dict[str, str]] = {
     },
     "mris_register": {"-vector": "it prints a list and ends with status 1"},
     "mri_vol2surf": {"--surf inflated": "refused by design: `--inflated` is the option for it"},
-    "recon-all": dict.fromkeys(
+    "recon-all": {"-make": "it says that it is no longer supported and ends with status 1",
+                  "-xopts-clean": "always refused (FS-1811); by default larmorx removes the file"} | dict.fromkeys(
         ("-hippo-subfields", "-hippocampal-subfields-T1", "-hippocampal-subfields-T1T2", "-hippocampal-subfields-T2"),
         "it says that the subfields are scripts of their own now and ends with status 1",
     ),

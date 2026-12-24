@@ -272,9 +272,9 @@ impl Sums {
             if let Some(det) = det {
                 s.det(*det);
             }
-            for k in 0..16 {
+            for (sum, x) in s.d_l.iter_mut().zip(tmp2) {
                 // MatrixAdd(m_tmp2, m_dL, m_dL): m_tmp2's element + m_dL's
-                s.d_l[k] = sse::add(tmp2[k], s.d_l[k]);
+                *sum = sse::add(*x, *sum);
             }
         }
         s

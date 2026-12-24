@@ -3,6 +3,8 @@
 //! ([`group`]), their order ([`order`]), the image they make ([`image`]) and where it goes
 //! ([`Output`]). [`convert`] does it all.
 
+mod arrange;
+mod finish;
 mod folder;
 mod gradients;
 mod group;

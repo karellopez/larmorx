@@ -6,7 +6,7 @@ dcm2niix v1.0.20241211, the version in FreeSurfer 8.2.0, read in its own release
 
 ## The defects
 
-"Images" counts the 449 images of the 49 public validation sets that a correction changes (names by series and image number, usual options); "newest" is v1.0.20261029's source.
+"Images" counts those of the 449 images of the 49 public validation sets that a correction changes (names by series and image number, usual options; ten images of `dcm_qa_ct` that also hang on memory the program never set are left out); "newest" is v1.0.20261029's source.
 
 | ID | What the program does | Where | Images | Newest | Rule |
 |---|---|---|---:|---|---|
@@ -15,7 +15,7 @@ dcm2niix v1.0.20241211, the version in FreeSurfer 8.2.0, read in its own release
 | DCM-44 | the folder's files come as the disk lists them: see below | 9,395 | 6 (a) | same | A |
 | DCM-45 | the slices of every series are sorted, and scaled, by the frames of the folder's last file, where that is a multi-frame file | 9,874, 10,073 | 0 | not looked at | A |
 | DCM-46 | `-l y` on an image that has no value above 0: a division by 0 ends the program | 5,890, 5,923 | 0 | same | memory |
-| DCM-47 | a tilted gantry's slices are set straight by a rule of signs: see below | 6,016 to 6,232 | 10 | same (b) | A |
+| DCM-47 | a tilted gantry's slices are set straight by a rule of signs: see below | 6,016 to 6,232 | 11 | same (b) | A |
 | DCM-48 | the straightened or evened image of floats is rounded to whole numbers | 6,106, 6,306 | 0 | the first same, the second corrected | A |
 | DCM-49 | the distance of evened slices goes into the matrix's third row instead of its third column | 6,275 | 1 | corrected | A |
 | DCM-50 | the scales of one part of a multi-frame file (an echo, a phase) are applied to the file's first slices, whose part may be another | 9,017 | 0 | not looked at | A |
@@ -23,7 +23,7 @@ dcm2niix v1.0.20241211, the version in FreeSurfer 8.2.0, read in its own release
 | DCM-52 | `-n` with `-w 1`: the images of the series that are **not** converted are deleted | 4,132, before 8,547 | (option) | same | A |
 | DCM-53 | `-q` (search only) converts the folder's multi-frame files | 9,871, before 9,883 | (option) | same | A |
 | DCM-54 | an image that cannot be written (a name of more than 255 characters, a full disk) is not told | 5,746 | (names) | not looked at | A |
-| DCM-55 | the image of a tilted gantry: see below | 8,707 | 14 | same (b) | A |
+| DCM-55 | the image of a tilted gantry: see below | 8,707 | 13 | same (b) | A |
 | DCM-56 | regions drawn on a series of several volumes: the `_ROI` image is empty | 8,789 | 3 | same (b) | A |
 | DCM-57 | a Philips series whose files have scales of their own is scaled twice: see below | 8,632 | 1 | same | A |
 | DCM-58 | the tilt found from the slices' places goes to the first file only | 8,060 | 0 | same | A |

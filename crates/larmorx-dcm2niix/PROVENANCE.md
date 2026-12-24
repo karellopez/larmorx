@@ -75,8 +75,8 @@ The conditional parts for FreeSurfer (`USING_DCM2NIIXFSWRAPPER`) that the releas
 | `isSameSet`, `TWarnings`, `compareTCRCsort` and the loops around them (9,112 to 9,341, 9,990 to 10,062) | `src/series/group.rs` |
 | `fillTDCMsort`, `compareTDCMsort`, `removeDuplicates*`, `ensureSequentialSlicePositions`, `swapDim3Dim4`, `intensityScaleVaries` (3,232 to 3,415, 9,054 to 9,110, 9,441 to 9,480) | `src/series/order.rs` |
 | `isSamePosition`, `intersliceDistance*`, `computeGantryTiltPrecise` (450 to 470, 3,059 to 3,205) | `src/series/place.rs` |
-| `saveDcm2Nii`, `saveDcm2NiiCore`, `siemensCtKludge`, `loadOverlay`, `removeADC` (2,526, 5,978, 7,992 to 9,052) | `src/series/image.rs` |
-| `nii_saveNII` (uncompressed), `nii_saveNII3D` (5,630 to 5,806) | `src/series/image.rs`, `src/series/output.rs` |
+| `saveDcm2Nii`, `saveDcm2NiiCore`, `siemensCtKludge`, `loadOverlay`, `removeADC` (2,526, 5,978, 7,992 to 9,052) | `src/series/image.rs`, `arrange.rs`, `finish.rs` |
+| `nii_saveNII` (uncompressed), `nii_saveNII3D` (5,630 to 5,806) | `src/series/finish.rs`, `src/series/output.rs` |
 | `dicomTimeToSec`, `acquisitionTimeDifference`, `checkDateTimeOrder`, `checkSliceTiming`, `sliceTiming*`, `sliceTimeGE`, `readSoftwareVersionsGE` (6,535 to 6,935, 7,598 to 7,990) | `src/series/times.rs` |
 | `readKey*`, `siemensCsaAscii` (what a series asks of it), `phoenixOffsetCSASeriesHeader`, `geProtocolBlock` (547 to 990, 995 to 1,121) | `src/series/protocol.rs` |
 | `setBids*`, `reportProtocolBlockGE` (6,937 to 7,596) | `src/series/guess.rs` |

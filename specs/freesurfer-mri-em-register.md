@@ -636,7 +636,8 @@ clean room's relay 40, 2026-12-23: 84 of 84 runs of §6.3's trial; each rule con
   when that lies within the grid (recon-all's 256³ of 1 mm: `v` itself). Its voxels have the **input's** type: rounded for bytes, not for a `float` input.
 - **The last alignment** (§4.7; the options spec's §4a): the class a sample's term uses is the one at the node of the voxel's **nearest prior point** (`nint(v / s_p)`, then that point's node), not at the node nearest to the voxel.
   A sample whose own (`float`) place lies outside `[0, extent - 1]` on an axis has no term, although the criterion scores it at the nearest voxel. The whole gradient is multiplied by `dt x l_intensity / (d x n)`, `d` the mean
-  of the inverse variances over the samples that had a term, `n` **all** samples: so `-intensity`'s weight does change the result. With `-rigid` the three rows are made orthonormal between the rounds and once at the end, not twice after the last.
+  of the inverse variances over the samples that had a term, `n` **all** samples: so `-intensity`'s weight does change the result. With `-rigid` nothing is restrained during the rounds;
+  the three columns are made orthonormal once, when the rounds have ended, and the whole alignment may begin again (the options spec's §4a, "The EM alignment").
 
 ### 4.9 The other options
 

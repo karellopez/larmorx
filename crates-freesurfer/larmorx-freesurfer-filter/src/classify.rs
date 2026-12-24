@@ -11,7 +11,6 @@
 use std::io::Write;
 
 use larmorx_core::defects::{FS_549, FS_557, FS_559, FS_560};
-use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::cstd::note_glibc07;
 use larmorx_freesurfer_core::diag::{DIAG_SHOW, DIAG_VERBOSE, diag_show_pct_done};
 use larmorx_freesurfer_core::globals::Globals;
@@ -266,7 +265,7 @@ pub fn mri_border_classify_voxel(
     } else {
         gmean = 1.0;
     }
-    let libm = Libm::new(g.mode());
+    let libm = g.libm();
     let two_var = add(wvar, wvar);
     let mut like = |g: &mut Globals, mean: f32| -> Result<f32, Fatal> {
         let f = vox_val(g, err, src, x, y, z)?;

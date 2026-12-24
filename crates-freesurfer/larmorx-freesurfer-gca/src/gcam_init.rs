@@ -655,7 +655,7 @@ pub fn gcam_compute_labels(
     let Some(gca) = gca else {
         return Ok(NO_ERROR);
     };
-    let libm = Libm::quiet(g.mode());
+    let libm = g.libm_quiet();
     let (width, height, depth) = (gcam.width, gcam.height, gcam.depth);
     let ni = gcam.ninputs;
     let mut vals = vec![0.0f32; ni.max(1) as usize];

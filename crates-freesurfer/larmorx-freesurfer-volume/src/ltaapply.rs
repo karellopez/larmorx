@@ -127,9 +127,9 @@ pub fn lta_transform_at_point(
     // notice per defect, the first detail, so a later difference changes nothing (relay 60 of
     // track C, speed: a call per voxel)
     let libm = if g.notices.contains(&GLIBC_07) {
-        Libm::quiet(g.mode())
+        g.libm_quiet()
     } else {
-        Libm::new(g.mode())
+        g.libm()
     };
     let nx = n.max(0) as usize;
     // the weights on the stack for a few transforms (a call per voxel: no allocation)

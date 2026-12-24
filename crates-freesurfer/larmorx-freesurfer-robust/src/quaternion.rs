@@ -12,7 +12,6 @@
 //! for glibc's `acos`), `getRotAxis` and `getRotVec`. The half rotation and the other averages
 //! are not reached by either program.
 
-use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::cstd::note_glibc07;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::sse::{DEFAULT_NAN64, add64, div64, mul64, sqrt64, sub64};
@@ -55,7 +54,7 @@ impl Quaternion {
     /// `importRotVec(v1, v2, v3)`: the rotation by `|v|` about `v` (`l = sqrt(v1^2 + v2^2 +
     /// v3^2)`; 1 for `l < 0.000001`; else `cos(l / 2)` and `sin(l / 2) v / l`).
     pub fn import_rot_vec(g: &mut Globals, v1: f64, v2: f64, v3: f64) -> Quaternion {
-        let libm = Libm::new(g.mode());
+        let libm = g.libm();
         let l = sqrt64(add64(add64(mul64(v1, v1), mul64(v2, v2)), mul64(v3, v3)));
         if l < 0.000001 {
             return Quaternion::default();
@@ -82,7 +81,7 @@ impl Quaternion {
         v2: f64,
         v3: f64,
     ) -> Quaternion {
-        let libm = Libm::new(g.mode());
+        let libm = g.libm();
         let l = sqrt64(add64(add64(mul64(v1, v1), mul64(v2, v2)), mul64(v3, v3)));
         if l < 0.000001 {
             return Quaternion::default();

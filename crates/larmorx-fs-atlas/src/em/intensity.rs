@@ -3,6 +3,7 @@
 //! one number, the atlas's white matter mode over the input's white matter peak in a box around a
 //! hemisphere's middle.
 
+use larmorx_core::defects::FS_1385;
 use larmorx_fs_core::maths::histo::Histogram;
 use larmorx_fs_core::maths::{Output, Returned};
 use larmorx_fs_core::mri::types;
@@ -35,6 +36,15 @@ pub fn scale(
     let left = atlas.flags & 0x20 == 0;
     let (white, gray) = if left { (2u16, 3u16) } else { (41, 42) };
     let (mean, w) = model::mean_and_mode(atlas, white);
+    let mean = if left {
+        mean
+    } else {
+        p.note(
+            &FS_1385,
+            "the right hemisphere's white matter mean printed (FreeSurfer's was never set)",
+        );
+        if p.mode().reproduce() { 0.0 } else { mean }
+    };
     line(
         p,
         &format!(
@@ -481,6 +491,22 @@ fn box_of(
         }
     }
     Ok(out)
+}
+
+/// `-b`: the volume convolved with a Gaussian of `sigma` voxels, stored in its own type.
+pub fn blur(m: &mut Mri, sigma: f64) {
+    let extent = [m.geom.width, m.geom.height, m.geom.depth].map(|v| v.max(0) as usize);
+    let mut v = values(m);
+    crate::image::blur_in_type(&mut v, extent, 1, sigma, m.kind);
+    let bytes: Vec<u8> = match m.kind {
+        types::UCHAR => v.iter().map(|&v| v as u8).collect(),
+        types::SHORT => v.iter().flat_map(|&v| (v as i16).to_le_bytes()).collect(),
+        types::USHRT => v.iter().flat_map(|&v| (v as u16).to_le_bytes()).collect(),
+        types::INT => v.iter().flat_map(|&v| (v as i32).to_le_bytes()).collect(),
+        types::FLOAT => v.iter().flat_map(|v| v.to_le_bytes()).collect(),
+        _ => return,
+    };
+    m.voxels = Some(bytes);
 }
 
 /// Every voxel times `scale` in the volume's own type (§4.3 item 7): a byte's product cut to 0..255

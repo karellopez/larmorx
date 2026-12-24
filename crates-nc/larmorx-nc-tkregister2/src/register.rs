@@ -121,7 +121,7 @@ fn run_named(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> u8 {
-    let mut g = Globals::new(settings.mode);
+    let mut g = Globals::of(settings);
     g.stderr.read_write = system::stderr_read_write();
     let (env, dir) = (&settings.env, settings.dir.as_deref());
     let status = run_with(&mut g, name, args, env, dir, true, out, err);

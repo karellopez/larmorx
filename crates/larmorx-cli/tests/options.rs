@@ -538,6 +538,11 @@ fn wrong_options_are_usage_errors() {
             "--upstream-defects must be fix or reproduce, not 'keep'",
         ),
         (
+            vec!["--rounding=original", "freesurfer", "mri_info"],
+            "--rounding original: only FreeSurfer's exact replicas have this choice, and \
+             larmorx-freesurfer runs them (larmorx-freesurfer --rounding original freesurfer",
+        ),
+        (
             vec!["ants", "--n-threads", "2", "SmoothImage"],
             "--n-threads after the family",
         ),
@@ -576,6 +581,7 @@ fn help_names_the_options_and_their_variables() {
         "  --n-threads N            threads, 0 = every logical CPU (default); replaces OMP_NUM_THREADS, NSLOTS\n",
         "  --implementation NAME    auto (default), replica or clean-room; replaces LARMORX_IMPLEMENTATION\n",
         "  --upstream-defects MODE  fix (default) or reproduce; replaces LARMORX_UPSTREAM_DEFECTS\n",
+        "  --rounding auto          changes nothing here: exact and original are options of FreeSurfer's exact\n",
         "tedana\n  t2smap --n-threads",
     ] {
         assert!(help.contains(line), "{line:?} in\n{help}");
@@ -689,6 +695,7 @@ fn parse_globals_reads_the_options_before_the_family() {
     use larmorx_cli::replica::Implementation;
     use larmorx_cli::{Globals, parse_globals};
     use larmorx_core::defects::UpstreamDefects;
+    use larmorx_core::math::Rounding;
     let a = |v: &[&str]| v.iter().map(|s| (*s).to_owned()).collect::<Vec<String>>();
     assert_eq!(
         parse_globals(&a(&["ants", "--n-threads", "2"])),
@@ -699,17 +706,19 @@ fn parse_globals_reads_the_options_before_the_family() {
         "--implementation",
         "clean-room",
         "--upstream-defects=reproduce",
+        "--rounding=auto",
         "fsl",
         "bet",
     ]))
     .unwrap();
-    assert_eq!(k, 4);
+    assert_eq!(k, 5);
     assert_eq!(
         g,
         Globals {
             n_threads: Some(4),
             implementation: Some(Implementation::Original),
-            upstream_defects: Some(UpstreamDefects::Reproduce)
+            upstream_defects: Some(UpstreamDefects::Reproduce),
+            rounding: Some(Rounding::Auto),
         }
     );
     assert_eq!(
@@ -717,6 +726,7 @@ fn parse_globals_reads_the_options_before_the_family() {
         [
             ("OMP_NUM_THREADS", Some("4".to_owned())),
             ("LARMORX_UPSTREAM_DEFECTS", Some("reproduce".to_owned())),
+            ("LARMORX_ROUNDING", Some("auto".to_owned())),
             ("LARMORX_IMPLEMENTATION", Some("clean-room".to_owned()))
         ]
     );

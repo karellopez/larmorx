@@ -106,7 +106,8 @@ def test_set_version_rewrites_every_place(tmp_path, monkeypatch):
     assert {p.name for p in changed} == {"Cargo.toml", "Cargo.lock", "pyproject.toml"}
     assert len(changed) == 7
     assert set_version.check("v9.8.7b6") == []
-    assert '"larmorx-nc==9.8.7b6"' in (tmp_path / "pyproject.toml").read_text(encoding="utf-8")
+    pins = (tmp_path / "pyproject.toml").read_text(encoding="utf-8")
+    assert '"larmorx-nc==9.8.7b6"' in pins and '"larmorx-nc-tkregister2==9.8.7b6"' in pins
     lock = (tmp_path / "crates-nc" / "Cargo.lock").read_text(encoding="utf-8")
     assert 'name = "larmorx-core"\nversion = "9.8.7-beta.6"' in lock
     set_version.set_version(current)
@@ -172,7 +173,15 @@ def test_licence_expression_parser():
     assert licences.identifiers("Apache-2.0 AND LicenseRef-fdlibm") == {"Apache-2.0", "SunPro"}
 
 
-@pytest.mark.parametrize("path", ["README.md", "crates-nc/PYPI.md", "crates-gpl/PYPI.md"])
+@pytest.mark.parametrize(
+    "path",
+    [
+        "README.md",
+        "crates-nc/PYPI.md",
+        "crates-gpl/PYPI.md",
+        "crates-nc/larmorx-nc-tkregister2/PYPI.md",
+    ],
+)
 def test_pypi_descriptions_have_only_pinned_links(path):
     """Every link of a PyPI description, rewritten, is absolute and pinned to the release."""
     source = ROOT / path
@@ -211,9 +220,9 @@ def test_pypi_readme_link_forms():
     assert pypi_readme.rewrite(code, readme, "v1") == code
 
 
-@pytest.mark.parametrize("pkg", ["nc", "gpl"])
+@pytest.mark.parametrize("pkg", ["nc", "gpl", "tkregister2"])
 def test_companion_sdist_pyproject_is_rooted_at_the_repository(pkg):
-    sub = f"crates-{pkg}"
+    sub = companion_sdist.DIRECTORY[pkg]
     text = (ROOT / sub / "pyproject.toml").read_text(encoding="utf-8")
     staged = tomllib.loads(companion_sdist.staged_pyproject(text, sub))
     original = tomllib.loads(text)
@@ -239,6 +248,43 @@ def test_glob_regex():
     assert rx.match("crates-nc/larmorx-nc-core/src/a/b/c.rs")
     assert not rx.match("crates-nc/larmorx-nc-core/tools/x/src/main.rs")
     assert not rx.match("crates-nc/larmorx-nc-bet/Cargo.toml")
+    rx = companion_sdist.glob_regex("crates-nc/larmorx-nc-[a-s]*/Cargo.toml")
+    assert rx.match("crates-nc/larmorx-nc-mcflirt/Cargo.toml")
+    assert not rx.match("crates-nc/larmorx-nc-tkregister2/Cargo.toml")
+
+
+def test_the_two_packages_of_crates_nc_share_no_file():
+    """larmorx-nc (FSL's licence) and larmorx-nc-tkregister2 (CorTechs' agreement) are two packages of
+    one Cargo workspace: each one's staged sources, workspace members and licence files are its own,
+    together all of them."""
+    files = [rel for rel in companion_sdist.tracked() if rel.startswith("crates-nc/")]
+    own = {
+        pkg: {rel for rel in files if not companion_sdist.others_crate(pkg, rel)}
+        for pkg in ("nc", "tkregister2")
+    }
+    shared = {"crates-nc/Cargo.toml", "crates-nc/Cargo.lock"}
+    assert own["nc"] & own["tkregister2"] == shared and own["nc"] | own["tkregister2"] == set(files)
+    assert "crates-nc/fsl-source/MANIFEST.tsv" in own["nc"]
+    assert {rel.split("/")[1] for rel in own["tkregister2"] - shared} == {"larmorx-nc-tkregister2"}
+    manifest = (ROOT / "crates-nc" / "Cargo.toml").read_text(encoding="utf-8")
+    every = tomllib.loads(manifest)["workspace"]["members"]
+    cut = {
+        pkg: tomllib.loads(companion_sdist.own_members(pkg, manifest))["workspace"]
+        for pkg in ("nc", "tkregister2")
+    }
+    assert cut["tkregister2"]["members"] == ["larmorx-nc-tkregister2"]
+    assert cut["tkregister2"]["package"]["license"] == "LicenseRef-FreeSurfer-CorTechs"
+    assert sorted(cut["nc"]["members"] + cut["tkregister2"]["members"]) == sorted(every)
+    assert cut["nc"]["package"]["license"] == "LicenseRef-FSL"
+    # larmorx-nc's licence files are the amended source of every FSL crate it builds, and nothing of
+    # the other package
+    globs = tomllib.loads((ROOT / "crates-nc" / "pyproject.toml").read_text("utf-8"))
+    rx = [companion_sdist.glob_regex(g) for g in globs["project"]["license-files"]]
+    held = {rel for rel in files if any(r.match(rel.removeprefix("crates-nc/")) for r in rx)}
+    assert not held & (own["tkregister2"] - shared)
+    for rel in own["nc"]:
+        if re.fullmatch(r"crates-nc/larmorx-nc-[^/]+/src/.+\.rs", rel):
+            assert rel in held, rel
 
 
 @pytest.mark.parametrize("package", third_party.PACKAGES, ids=lambda p: p.name)
@@ -266,8 +312,9 @@ def test_third_party_texts_are_where_the_packages_ship_them():
     """Each package's licence files (so its wheel and sdist) hold its third-party-rust.txt, and
     bzip2-1.0.6's copyright notice is in the files of the packages that link libbz2-rs-sys."""
     for package in third_party.PACKAGES:
-        pyproject = tomllib.loads((package.workspace / "pyproject.toml").read_text("utf-8"))
-        rel = package.output.relative_to(package.workspace).as_posix()
+        home = package.directory or package.workspace
+        pyproject = tomllib.loads((home / "pyproject.toml").read_text("utf-8"))
+        rel = package.output.relative_to(home).as_posix()
         assert any(fnmatch.fnmatch(rel, g) for g in pyproject["project"]["license-files"]), rel
         text = package.output.read_text(encoding="utf-8")
         linked = third_party.listed(text)["1"]
@@ -636,24 +683,34 @@ def test_the_release_documents():
 
 
 def test_the_packages_author_is_the_citations():
-    """The three packages' metadata name the author as CITATION.cff does, with the e-mail (PyPI's
+    """The packages' metadata name the author as CITATION.cff does, with the e-mail (PyPI's
     author field; the user's decision of 2026-11-11)."""
     citation = (ROOT / "CITATION.cff").read_text(encoding="utf-8")
     given = re.search(r"(?m)^  - given-names: (.+)$", citation).group(1)
     family = re.search(r"(?m)^    family-names: (.+)$", citation).group(1)
     email = re.search(r"(?m)^    email: (.+)$", citation).group(1)
-    for name in ("pyproject.toml", "crates-nc/pyproject.toml", "crates-gpl/pyproject.toml"):
+    for name in (
+        "pyproject.toml",
+        "crates-nc/pyproject.toml",
+        "crates-nc/larmorx-nc-tkregister2/pyproject.toml",
+        "crates-gpl/pyproject.toml",
+    ):
         project = tomllib.loads((ROOT / name).read_text(encoding="utf-8"))["project"]
         assert project["authors"] == [{"name": f"{given} {family}", "email": email}], name
 
 
 def _program_wheels(folder: Path, version: str, exe: str = "") -> None:
-    """Small stand-ins of the three program wheels, laid out as maturin makes them."""
+    """Small stand-ins of the four program wheels, laid out as maturin makes them."""
     folder.mkdir(parents=True, exist_ok=True)
     for dist, programs, sub in (
         ("larmorx_cli", ("larmorx", "lx"), None),
         ("larmorx_nc", ("larmorx-nc",), "crates-nc"),
         ("larmorx_gpl", ("larmorx-gpl",), "crates-gpl"),
+        (
+            "larmorx_nc_tkregister2",
+            ("larmorx-nc-tkregister2",),
+            "crates-nc/larmorx-nc-tkregister2",
+        ),
     ):
         with zipfile.ZipFile(folder / f"{dist}-{version}-py3-none-any.whl", "w") as z:
             for p in programs:
@@ -666,7 +723,9 @@ def _program_wheels(folder: Path, version: str, exe: str = "") -> None:
             lic = f"{dist}-{version}.dist-info/licenses/{sub}"
             for name in ("LICENSE", "NOTICE", "LICENSES/third-party-rust.txt", "Cargo.toml"):
                 z.writestr(f"{lic}/{name}", f"{sub} {name}")
-            z.writestr(f"{lic}/{dist.replace('_', '-')}-cli/src/main.rs", "fn main() {}")
+            # (the last package is one crate: its source is not in a crate's folder of its own)
+            crate = "" if "tkregister2" in dist else f"/{dist.replace('_', '-')}-cli"
+            z.writestr(f"{lic}{crate}/src/main.rs", "fn main() {}")
             z.writestr(f"{dist}-{version}.dist-info/sboms/{dist}.cyclonedx.json", "{}")
             if dist == "larmorx_nc":
                 z.writestr(f"{lic}/fsl-source/MANIFEST.tsv", "file\n")
@@ -681,8 +740,9 @@ def test_archives_unix(tmp_path):
         "larmorx-1.2.3-x86_64-unknown-linux-gnu.tar.gz",
         "larmorx-nc-1.2.3-x86_64-unknown-linux-gnu.tar.gz",
         "larmorx-gpl-1.2.3-x86_64-unknown-linux-gnu.tar.gz",
+        "larmorx-nc-tkregister2-1.2.3-x86_64-unknown-linux-gnu.tar.gz",
     ]
-    main, nc, gpl = (a.entries for a in made)
+    main, nc, gpl, tkregister2 = (a.entries for a in made)
     assert main["bin/lx"].link == "larmorx" and main["bin/larmorx"].executable
     assert main["LICENSE"].data == (ROOT / "LICENSE").read_bytes()
     assert "LICENSES/third-party-rust.txt" in main and "source/Cargo.toml" not in main
@@ -690,6 +750,9 @@ def test_archives_unix(tmp_path):
     assert "source/fsl-source/MANIFEST.tsv" in nc and "share/larmorx-nc/fsl-data/MANIFEST.tsv" in nc
     assert "source/larmorx-nc-cli/src/main.rs" in nc and "sbom/larmorx_nc.cyclonedx.json" in nc
     assert "bin/larmorx-gpl" in gpl and "source/larmorx-gpl-cli/src/main.rs" in gpl
+    assert "bin/larmorx-nc-tkregister2" in tkregister2 and "source/src/main.rs" in tkregister2
+    assert tkregister2["LICENSE"].data == b"crates-nc/larmorx-nc-tkregister2 LICENSE"
+    assert b"CorTechs Labs, Inc." in tkregister2["README.txt"].data
     (tmp_path / "a").mkdir()
     (tmp_path / "b").mkdir()
     first = archives.write(made[0], tmp_path / "a", 1_700_000_000)
@@ -737,11 +800,12 @@ def _release_files(folder: Path, version: str) -> None:
 
 def test_assemble_the_whole_set(tmp_path, capsys):
     want = assemble.expected("0.1.0rc1")
-    assert len(want) == 39
-    assert sum(folder == "pypi" for folder, _ in want.values()) == 21
+    assert len(want) == 52
+    assert sum(folder == "pypi" for folder, _ in want.values()) == 28
     assert "larmorx-0.1.0rc1-cp312-abi3-manylinux_2_28_x86_64.whl" in want
     assert "larmorx_nc-0.1.0rc1-py3-none-macosx_11_0_arm64.whl" in want
     assert "larmorx-gpl-0.1.0rc1-aarch64-pc-windows-msvc.zip" in want
+    assert "larmorx_nc_tkregister2-0.1.0rc1-py3-none-win_amd64.whl" in want
     _release_files(tmp_path / "in", "0.1.0rc1")
     assert (
         assemble.main(
@@ -749,13 +813,13 @@ def test_assemble_the_whole_set(tmp_path, capsys):
         )
         == 0
     )
-    assert "ASSEMBLE ok: 39 files" in capsys.readouterr().out
+    assert "ASSEMBLE ok: 52 files" in capsys.readouterr().out
     sums = (tmp_path / "out" / "SHA256SUMS").read_text(encoding="ascii").splitlines()
-    assert len(sums) == 39 and sums == sorted(sums, key=lambda line: line.split("  ")[1])
+    assert len(sums) == 52 and sums == sorted(sums, key=lambda line: line.split("  ")[1])
     digest, name = sums[0].split("  ")
     assert digest == hashlib.sha256(name.encode()).hexdigest()
-    assert len(list((tmp_path / "out" / "pypi").iterdir())) == 21
-    assert len(list((tmp_path / "out" / "archives").iterdir())) == 18
+    assert len(list((tmp_path / "out" / "pypi").iterdir())) == 28
+    assert len(list((tmp_path / "out" / "archives").iterdir())) == 24
 
 
 def test_assemble_refuses_an_incomplete_set(tmp_path, capsys):
@@ -841,20 +905,25 @@ def test_release_workflow_names_and_pins():
     attestations, and skip-existing so that a re-run finishes a partial upload: the
     orchestrator, 2026-11-11), and only a v* tag publishes."""
     text = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
-    assert re.findall(r"^\s+name: (pypi[-a-z]*)$", text, re.M) == ["pypi-nc", "pypi-gpl", "pypi"]
+    assert re.findall(r"^\s+name: (pypi[-a-z0-9]*)$", text, re.M) == [
+        "pypi-nc",
+        "pypi-gpl",
+        "pypi-nc-tkregister2",
+        "pypi",
+    ]
     uses = re.findall(r"^\s+(?:- )?uses: (\S+)", text, re.M)
     assert uses and all(re.fullmatch(r"[\w.-]+/[\w.-]+@[0-9a-f]{40}", u) for u in uses), uses
-    assert text.count("id-token: write # trusted publishing") == 3
+    assert text.count("id-token: write # trusted publishing") == 4
     publish = re.findall(
         r"uses: pypa/gh-action-pypi-publish@\S+.*\n {8}with:\n((?: {10}\S.*\n)+)", text
     )
-    assert len(publish) == 3
+    assert len(publish) == 4
     for settings in publish:
         lines = {line.strip() for line in settings.splitlines()}
         assert {"attestations: true", "skip-existing: true"} <= lines, settings
     assert re.search(r"^permissions: \{\}$", text, re.M)
     assert 'tags: ["v*"]' in text and 'branches: ["release/dry-run"]' in text
-    assert text.count("if: needs.check.outputs.publish == 'true'") == 6
+    assert text.count("if: needs.check.outputs.publish == 'true'") == 7
 
 
 # ---------------------------------------------------------------------------------------------
@@ -887,13 +956,14 @@ def test_container_stage_takes_one_linux_wheel_per_package(tmp_path):
             ("larmorx", "cp312-abi3"),
             ("larmorx_nc", "py3-none"),
             ("larmorx_gpl", "py3-none"),
+            ("larmorx_nc_tkregister2", "py3-none"),
         ):
             (wheels / f"{dist}-{CV}-{tags}-manylinux_2_28_{arch}.whl").write_bytes(b"w")
     # others of the release and of another version: left alone
     (wheels / f"larmorx-{CV}-cp312-abi3-macosx_11_0_arm64.whl").write_bytes(b"m")
     (wheels / "larmorx-0.1.0-cp312-abi3-manylinux_2_28_aarch64.whl").write_bytes(b"old")
     (wheels / f"larmorx_cli-{CV}-py3-none-manylinux_2_28_aarch64.whl").write_bytes(b"cli")
-    for dist in ("larmorx_nc", "larmorx_gpl", "larmorx"):
+    for dist in ("larmorx_nc", "larmorx_gpl", "larmorx_nc_tkregister2", "larmorx"):
         (sdists / f"{dist}-{CV}.tar.gz").write_bytes(b"s")
     out = tmp_path / "context"
     files = container.stage(CV, "arm64", [wheels], sdists, out)
@@ -901,9 +971,11 @@ def test_container_stage_takes_one_linux_wheel_per_package(tmp_path):
         "README.txt",
         f"source/larmorx_gpl-{CV}.tar.gz",
         f"source/larmorx_nc-{CV}.tar.gz",
+        f"source/larmorx_nc_tkregister2-{CV}.tar.gz",
         f"wheels/larmorx-{CV}-cp312-abi3-manylinux_2_28_aarch64.whl",
         f"wheels/larmorx_gpl-{CV}-py3-none-manylinux_2_28_aarch64.whl",
         f"wheels/larmorx_nc-{CV}-py3-none-manylinux_2_28_aarch64.whl",
+        f"wheels/larmorx_nc_tkregister2-{CV}-py3-none-manylinux_2_28_aarch64.whl",
     ]
     with pytest.raises(container.ContainerError, match="is not empty"):
         container.stage(CV, "arm64", [wheels], sdists, out)
@@ -1110,7 +1182,7 @@ def test_container_names_and_labels():
     assert plain["org.opencontainers.image.version"] == CV
     every = container.expected_labels(CV, "larmorx-all", "a" * 40, "t")
     assert every["org.opencontainers.image.licenses"] == (
-        "Apache-2.0 AND GPL-3.0-only AND LicenseRef-FSL"
+        "Apache-2.0 AND GPL-3.0-only AND LicenseRef-FSL AND LicenseRef-FreeSurfer-CorTechs"
     )
     assert re.fullmatch(r"docker\.io/moby/buildkit:v[\d.]+@sha256:[0-9a-f]{64}", container.BUILDKIT)
 
@@ -1132,7 +1204,8 @@ def test_dockerfile_targets_labels_and_pins():
     ):
         assert f'org.opencontainers.image.licenses="{licence}"' in stage
         assert f'org.opencontainers.image.title="{image}"' in stage
-        assert ("larmorx_nc" in stage) == companions
+        assert ("larmorx_nc-" in stage) == companions
+        assert ("larmorx_nc_tkregister2-" in stage) == companions
     assert "ENTRYPOINT" not in text.replace("No ENTRYPOINT", "")
     assert 'CMD ["larmorx", "--help"]' in text
     assert (ROOT / "docker" / "README.txt").is_file()
@@ -1140,7 +1213,7 @@ def test_dockerfile_targets_labels_and_pins():
 
 def test_release_workflow_container_jobs():
     """The images are built and checked on every run and pushed only on a release, after the
-    three PyPI uploads; the push job is the only one that may write to the registry; nothing is
+    four PyPI uploads; the push job is the only one that may write to the registry; nothing is
     published before the images passed; the GitHub Release comes after the push."""
     text = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
     jobs = _workflow_jobs(text)
@@ -1152,13 +1225,15 @@ def test_release_workflow_container_jobs():
         assert word not in build
     assert not re.search(r"^ +packages:", build, re.M)
     assert "if: needs.check.outputs.publish == 'true'" in push
-    assert {"container", "publish-larmorx", "publish-nc", "publish-gpl"} <= _needs(push)
+    assert {f"publish-{p}" for p in ("larmorx", "nc", "gpl", "nc-tkregister2")} | {
+        "container"
+    } <= _needs(push)
     permission = re.compile(r"^ +packages: write\b", re.M)
     assert permission.search(push) and len(permission.findall(text)) == 1
     assert "container.py push" in push and text.count("container.py push") == 1
     assert "container" in _needs(jobs["assemble"])
     assert "container-push" in _needs(jobs["github-release"])
-    for publish in ("publish-larmorx", "publish-nc", "publish-gpl"):
+    for publish in ("publish-larmorx", "publish-nc", "publish-gpl", "publish-nc-tkregister2"):
         assert "assemble" in _needs(jobs[publish])
 
 
@@ -1309,7 +1384,8 @@ def test_check_install_names_and_source_archive(tmp_path, monkeypatch):
         check_install.target_triple()
     names = check_install.archive_names("0.1.0rc1", "x86_64-pc-windows-msvc")
     assert names == [
-        f"{p}-0.1.0rc1-x86_64-pc-windows-msvc.zip" for p in ("larmorx", "larmorx-nc", "larmorx-gpl")
+        f"{p}-0.1.0rc1-x86_64-pc-windows-msvc.zip"
+        for p in ("larmorx", "larmorx-nc", "larmorx-gpl", "larmorx-nc-tkregister2")
     ]
     assert check_install.archive_names("0.1.0", "aarch64-apple-darwin")[1] == (
         "larmorx-nc-0.1.0-aarch64-apple-darwin.tar.gz"

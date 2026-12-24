@@ -1,0 +1,4 @@
+
+Performes the motion correction step for the longitudinal recon-all stream
+when creating the longitudinal timepoint of a subject.
+

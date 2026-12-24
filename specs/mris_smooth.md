@@ -184,7 +184,7 @@ order: the sum of its unripped 1-hop neighbours' offsets `neighbour - vertex` (i
 each axis), divided by their count when there are any, times `l` (in double, stored as `float`), added to the
 vertex's gradient `dx dy dz`.
 
-**The momentum time step** (`dt`, momentum `m`, `n_averages`): `Δ = dt × sqrt(n_averages + 1)` (double). The
+**The momentum time step** (`dt`, momentum `m`, `n_averages`): `Δ = dt × sqrt(n_averages + 1)` (double; `dt` and `m` are `float`s, widened: 0.9 is 0.89999997615814208984375). The
 distances freed (§15). Each unripped vertex, in vertex order: its step `o = Δ × d + (float)(m ⊗ o_previous)` per axis
 (the second product in `float`, the sum in double, stored as `float`; `d` its gradient, `o` its previous step); when
 the step's length `sqrtf(o·o)` (the dot product and the root in `float`, then widened to double; corrected in

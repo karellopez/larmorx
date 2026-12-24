@@ -11,7 +11,8 @@ a different one per seed. Only that byte changes; the header, the tags and the o
 voxels of the brain's edge (where the surface looks at it); ``percent``, one voxel in a hundred inside the
 head, each one unit higher or lower (``permille``: one in a thousand; ``hundred``: 100 voxels).
 Each brain is compared with FreeSurfer's own on the unchanged input (Dice, the voxels in one mask only,
-the voxels whose value differs), beside the port's default on the unchanged input. The port runs the
+the voxels whose value differs), beside the port's with the exactly rounded
+functions (``--rounding exact``, its default until 2026-12-23) on the unchanged input. The port runs the
 changed inputs too, with ``reproduce``: it must give FreeSurfer's brain on every one.
 ``--reference`` compares ds005454-sub-16's masks (where the strip fails) with the v8 stream's
 ``brainmask.mgz`` of the same head (another method, the same grid).
@@ -44,6 +45,8 @@ from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env  # noqa: 
 from larmorx_validation.oracle_cache.store import workspace  # noqa: E402
 
 POLICY = oracle_cache.Policy(threads=1, family="freesurfer", formats="freesurfer")
+#: The port's brain on the unchanged input, computed with the exactly rounded functions.
+EXACT = "the port's, --rounding exact"
 HEADS = ["ds000005-sub-01", "ds000228-sub-pixar008", "ds002422-sub-02", "ds004173-sub-603309",
          "ds005003-sub-RS001", "ds005454-sub-16"]  # fmt: skip
 LTA = "transforms/talairach_with_skull.lta"
@@ -69,7 +72,7 @@ def main() -> int:
     ap.add_argument(
         "--kinds",
         default="one",
-        help="one, edge, hundred, permille, percent; empty: the default only",
+        help="one, edge, hundred, permille, percent; empty: the exactly rounded functions only",
     )
     ap.add_argument("--heads", default=",".join(HEADS))
     ap.add_argument("--reference", action="store_true")
@@ -114,8 +117,9 @@ def main() -> int:
         return data(d)
 
     def port(d: Path, mode: str) -> np.ndarray:
-        subprocess.run([a.program.resolve(), "--n-threads", "1", "--upstream-defects", mode, "freesurfer",
-                        "mri_watershed", *call], env=dict(env), cwd=d, check=True,
+        rounding = "exact" if mode == "fix" else "auto"
+        subprocess.run([a.program.resolve(), "--n-threads", "1", "--upstream-defects", mode, "--rounding",
+                        rounding, "freesurfer", "mri_watershed", *call], env=dict(env), cwd=d, check=True,
                        capture_output=True)  # fmt: skip
         return data(d)
 
@@ -135,7 +139,7 @@ def main() -> int:
         inside = np.argwhere((x >= 20) & (x <= 254))
         ref = official(folder(f"{head}-fs", recorded, mri))
         fixed = port(folder(f"{head}-fix", recorded, mri), "fix")
-        report(head, "the port's default", compare(fixed, ref))
+        report(head, EXACT, compare(fixed, ref))
         band = binary_dilation(ref != 0, iterations=3) & ~binary_erosion(ref != 0, iterations=3)
         near = np.argwhere((x >= 20) & (x <= 254) & band)
         flat = raw[284 : 284 + x.size]
@@ -181,7 +185,7 @@ def main() -> int:
             y = np.asarray(v8.dataobj)
             for name, m in (
                 ("FreeSurfer's against the v8 stream's", ref),
-                ("the default against the v8 stream's", fixed),
+                ("the exactly rounded functions' against the v8 stream's", fixed),
             ):
                 report(head, name, compare(m, y))
         for d in root.glob(f"{head}-*"):

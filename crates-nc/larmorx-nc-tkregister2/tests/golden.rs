@@ -5,7 +5,8 @@
 //! way a registration is given and per output, one per defect), headers only: the SHA-256 of the
 //! answers, against FreeSurfer 8.2.0's official program's on the same inputs
 //! (`validation/probes/fs-tkregister2/check.py --golden`, Linux x64) with `reproduce`, and against the
-//! port's own Linux x64 value with the default.
+//! port's own Linux x64 value with the default. `LARMORX_GOLDEN_PROGRAM=<path>` runs the cases on
+//! that program instead (the release's check of the one the wheel installs).
 
 #[path = "tkregister2/cases.rs"]
 mod cases;

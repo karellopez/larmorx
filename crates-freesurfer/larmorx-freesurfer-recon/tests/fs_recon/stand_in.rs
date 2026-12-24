@@ -107,6 +107,20 @@ pub const PROGRAMS: &[&str] = &[
     "vno_match_check",
 ];
 
+/// The programs of the longitudinal stream's start that are replaced too.
+pub const LONGITUDINAL: &[&str] = &[
+    "mri_diff",
+    "mri_fuse_segmentations",
+    "mri_map_cpdat",
+    "mri_robust_register",
+    "tkregister2_cmdl",
+];
+
+/// Whether `prog` is replaced.
+pub fn plays(prog: &str) -> bool {
+    PROGRAMS.contains(&prog) || LONGITUDINAL.contains(&prog)
+}
+
 /// `mri_entowm_seg`'s table of a head.
 pub const ENTO: &str = "# ColHeaders Index SegId NVoxels Volume_mm3 StructName\n1 3006 1201 1201.2 wm-lh-ento\n\
                         2 3201 420 420.1 wm-lh-ambiens\n3 4006 1188 1188.0 wm-rh-ento\n4 4201 377 377.5 wm-rh-ambiens\n";
@@ -202,6 +216,9 @@ impl Call<'_> {
         if self.prog == "mris_euler_number" {
             said.push_str(&format!("total defect index = {}\n", nth("euler.txt", "0")));
         }
+        if self.prog == "mri_diff" {
+            said.push_str("12.5 sum of squared differences\n");
+        }
         (0, said.into_bytes())
     }
 
@@ -220,7 +237,37 @@ impl Call<'_> {
         };
         match self.prog {
             "talairach_afd" | "mri_log_likelihood" | "mris_euler_number" | "vno_match_check"
-            | "my-script" => {}
+            | "my-script" | "mri_diff" => {}
+            // (a transform and a scale for each image)
+            "mri_robust_template" => {
+                for flag in ["--lta", "--iscaleout"] {
+                    let after = self.args.iter().skip_while(|a| *a != flag).skip(1);
+                    for to in after.take_while(|a| !a.starts_with("--")) {
+                        self.write(to, text);
+                    }
+                }
+                // (a real volume when its first image is one: recon-all asks for its size)
+                let from = self.after("--mov").expect("a volume");
+                let from = std::fs::read(self.cwd.join(from)).unwrap_or_default();
+                let to = self.after("--template").expect("a volume");
+                if from.starts_with(&[0x1f, 0x8b]) {
+                    let _ = std::fs::write(self.cwd.join(to), from);
+                } else {
+                    self.write(to, text);
+                }
+            }
+            "mri_robust_register" => {
+                for f in ["--lta", "--halfmov", "--halfmovlta"] {
+                    if let Some(to) = self.after(f) {
+                        self.write(to, text);
+                    }
+                }
+            }
+            "mri_map_cpdat" => self.write(self.after("-out").expect("a file"), text),
+            "tkregister2_cmdl" => {
+                self.write(self.after("--reg").expect("a file"), text);
+                self.write(self.after("--ltaout").expect("a file"), text);
+            }
             "mris_anatomical_stats" => {
                 self.write(self.after("-f").expect("a table"), text);
             }
@@ -346,6 +393,8 @@ impl Call<'_> {
             _ => {
                 let mut any = false;
                 for f in [
+                    // (lta_convert's target volume first: never newer than the transform)
+                    "--trg",
                     "--o",
                     "-o",
                     "--outlta",
@@ -354,7 +403,6 @@ impl Call<'_> {
                     "--diff",
                     "--merged",
                     "--output",
-                    "--trg",
                     "--lta",
                     "-jacobian",
                     "--trglabel",

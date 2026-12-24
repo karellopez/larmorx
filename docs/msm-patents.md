@@ -39,3 +39,10 @@ The second one was not in our documents before. Its claim 13 does not depend on 
   larmorprepx offers the same switch, and may run an MSM the user has installed under its own licence.
 - A clean room answers a licence (it copies no text), never a patent (which covers the method, however it was found).
 - Its author reads neither MSM_HOCR's source nor the patents' texts beyond this page.
+
+## The first trial (2026-12-23)
+
+The method this page asks for exists as `crates/larmorx-surface-registration` ([its provenance](../crates/larmorx-surface-registration/PROVENANCE.md):
+every idea in it was published before 16 July 2007, none labels displacements) and was measured beside MSM and FreeSurfer's registration on six heads:
+[the bench](../validation/investigations/surface-registration/README.md). At MSM's own distortion it lays the folds on fsLR's better than MSM in all twelve hemispheres, in
+seconds instead of half an hour. More heads, and maps of function, come next.

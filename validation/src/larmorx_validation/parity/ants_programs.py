@@ -16,7 +16,7 @@ For each case the harness:
    ANTs' defects reproduced (``LARMORX_UPSTREAM_DEFECTS=reproduce``, D13);
 3. compares what they wrote, read with nibabel (a reader independent of both):
    - the **header**, field by field from the raw 348 bytes (every field must match; the
-     report says whether all bytes do);
+     report says whether all bytes do); a text output (``.txt``, ``.csv``) byte for byte;
    - the **data**: type, shape and every value (bit for bit; NaN equals NaN). A case passes
      only when the values are bit-identical, unless it declares ``tolerance_ulps`` (the
      largest distance in units in the last place) with the reason; the number of differing
@@ -464,6 +464,22 @@ def affine_difference(a: np.ndarray, b: np.ndarray) -> float:
     return float(np.where(np.isnan(d), np.inf, d).max())
 
 
+#: Outputs that are text: compared byte for byte, not as images.
+TEXT_SUFFIXES = (".txt", ".csv")
+
+
+def is_text(path: Path) -> bool:
+    return path.suffix.lower() in TEXT_SUFFIXES
+
+
+def first_difference(a: str, b: str) -> str:
+    """The first line two texts differ in."""
+    for n, (x, y) in enumerate(zip(a.splitlines(), b.splitlines(), strict=False), 1):
+        if x != y:
+            return f"line {n}: ANTs {x[:200]!r}, larmorx {y[:200]!r}"
+    return f"ANTs {len(a.splitlines())} lines, larmorx {len(b.splitlines())}"
+
+
 def compare_outputs(
     checks: CheckList,
     ants_path: Path,
@@ -477,6 +493,20 @@ def compare_outputs(
     import nibabel as nib
 
     prefix = f"{label}: " if label else ""
+    if is_text(ants_path):
+        same = ants_path.read_bytes() == lx_path.read_bytes()
+        a_text, b_text = (
+            p.read_text(encoding="utf-8", errors="replace") for p in (ants_path, lx_path)
+        )
+        checks(
+            f"{prefix}text file (every byte)",
+            same,
+            metric="identical",
+            value=str(same),
+            threshold="True",
+            detail="" if same else first_difference(a_text, b_text),
+        )
+        return
     ha, hb = raw_header(ants_path), raw_header(lx_path)
     differing = header_differences(ha, hb)
     checks(
@@ -680,6 +710,10 @@ def fix_pass(
         if c.stdout and out.strip() != r_out.strip():
             other.append("stdout")
         for fixed, rep_ in zip(outputs, r_outputs, strict=True):
+            if is_text(fixed):
+                if fixed.read_bytes() != rep_.read_bytes():
+                    other.append(f"text of {fixed.name}")
+                continue
             fields = [
                 d.split(":")[0] for d in header_differences(raw_header(rep_), raw_header(fixed))
             ]

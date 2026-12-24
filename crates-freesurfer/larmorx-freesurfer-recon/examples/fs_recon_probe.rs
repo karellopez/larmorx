@@ -15,12 +15,17 @@
 //!     fs_recon_probe played <n> <n words> ...     recon-all with the arguments that follow the n words, every
 //!                                             program played by the command they are (`recorded.py`)
 //!
+//!     fs_recon_probe call <dir> <mode> <args>...  recon-all in this process's folder and environment, its
+//!                                             programs replaced by the stand-ins of the case in <dir>
+//!     fs_recon_probe again <set> <mode> <rounds>  the cases (32 at a time in this process) whose text changes from
+//!                                             one round to the next: a case that depends on the clock
 //!     fs_recon_probe variables <set> <k> <dir> <mode>   recon-all's variables after its checks
 //!     fs_recon_probe variables-text <dump> <dir>      a dump of them, what is not compared left out
 //!     fs_recon_probe mask <file> <dir> <uname>          a text with what varies masked
 //!
 //! `<set>`: `helpers`, `flags`, `calls`, `random`, `records`, `steps`, `volumes`, `runs`, `random-runs`,
-//! `surfaces`, `surface-runs`, `random-surfaces`, `last`, `last-runs`, `random-last`.
+//! `surfaces`, `surface-runs`, `random-surfaces`, `last`, `last-runs`, `random-last`, `long`, `long-runs`,
+//! `random-long`.
 
 #[path = "../tests/fs_recon/cases.rs"]
 mod cases;
@@ -58,6 +63,12 @@ fn set(name: &str) -> Vec<cases::Case> {
         "last" => cases::last_cases(),
         "last-runs" => cases::last_run_cases(),
         "random-last" => cases::random_last_cases(84),
+        "long" => cases::long_cases(),
+        "long-runs" => cases::long_run_cases(),
+        "random-long" => cases::random_long_cases(85),
+        _ if name.starts_with("random-long:") => {
+            cases::random_long_cases(name[12..].parse().expect("a seed"))
+        }
         _ if name.starts_with("random-last:") => {
             cases::random_last_cases(name[12..].parse().expect("a seed"))
         }
@@ -194,7 +205,71 @@ fn main() {
                 }
             }
         }
-        ["stand-ins"] => println!("{}", cases::stand_in::PROGRAMS.join(" ")),
+        ["stand-ins"] => println!(
+            "{} {}",
+            cases::stand_in::PROGRAMS.join(" "),
+            cases::stand_in::LONGITUDINAL.join(" ")
+        ),
+        ["again", name, mode, rounds] => {
+            let mode = if mode == "fix" {
+                larmorx_core::defects::UpstreamDefects::Fix
+            } else {
+                larmorx_core::defects::UpstreamDefects::Reproduce
+            };
+            let all = set(name);
+            let mut first: Vec<String> = Vec::new();
+            for round in 0..rounds.parse().expect("a number") {
+                let next = std::sync::atomic::AtomicUsize::new(0);
+                let texts = std::sync::Mutex::new(vec![String::new(); all.len()]);
+                std::thread::scope(|s| {
+                    for _ in 0..32 {
+                        s.spawn(|| {
+                            loop {
+                                let k = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                                let Some(c) = all.get(k) else { break };
+                                let t = cases::run_case(c, mode).0;
+                                texts.lock().expect("no fault")[k] = t;
+                            }
+                        });
+                    }
+                });
+                let texts = texts.into_inner().expect("no fault");
+                for (k, (a, b)) in first.iter().zip(&texts).enumerate() {
+                    if a != b {
+                        println!("CASE {k} {} (round {round})", all[k].args.join(" "));
+                        let lines = a.lines().zip(b.lines()).filter(|(x, y)| x != y);
+                        for (x, y) in lines.take(3) {
+                            println!("- {x}\n+ {y}");
+                        }
+                    }
+                }
+                if round == 0 {
+                    first = texts;
+                }
+            }
+        }
+        ["call", dir, mode, ..] => {
+            let mode = if mode == "fix" {
+                larmorx_core::defects::UpstreamDefects::Fix
+            } else {
+                larmorx_core::defects::UpstreamDefects::Reproduce
+            };
+            larmorx_freesurfer_recon::recon_all::own_process();
+            let args: Vec<String> = a[3..].iter().map(|s| (*s).to_owned()).collect();
+            let settings = larmorx_freesurfer_core::run::Settings::of_process(1, mode);
+            let status = larmorx_freesurfer_recon::runner::with_stand_in(
+                cases::player(Path::new(dir)),
+                || {
+                    larmorx_freesurfer_recon::recon_all::run(
+                        &args,
+                        &settings,
+                        &mut std::io::stdout(),
+                        &mut std::io::stderr(),
+                    )
+                },
+            );
+            std::process::exit(i32::from(status));
+        }
         ["stand-in", prog, ..] => {
             let args: Vec<String> = a[2..].iter().map(|s| (*s).to_owned()).collect();
             let home = std::env::var("HOME").expect("the case's folder");

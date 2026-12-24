@@ -169,7 +169,7 @@ matrices, version options, `PDFtodSeed`, `GetVmPeak`, `nint`) and `larmorx-core`
   and the convolutions spread each non-zero bin's terms (zero bins skipped, a NaN sum redone with
   x86-64's NaN rules); `NMICost`'s `log2` of the bins no sample reached is taken once (the same
   number): every sum in FreeSurfer's order, the same bits. Standard output is kept as the C
-  library buffers it (`mri_mask`'s `Cout`): a crash's status with `reproduce` writes only what
+  library buffers it (fs.core's `cstdout`): a crash's status with `reproduce` writes only what
   FreeSurfer's buffer had written out (the flushes of the source: the dither lines,
   `COREGpreproc`'s, each `#@#` and `#BF#` line, `nEvals`, `MatrixPrint`). `MRIconformNoScale`'s
   float volume, which FreeSurfer allocates and replaces unused, is not allocated. The time lines
@@ -237,7 +237,7 @@ matrices, version options, `PDFtodSeed`, `GetVmPeak`, `nint`) and `larmorx-core`
   while the geometry's matrices are not cached yet (its only other effect; an input that is not
   coronal calls it at every voxel in `reproduce` for its error); `docs/findings/
   freesurfer-mri-make-uchar.md`.
-- `mri_mask` (relays 51 and 52): standard output held until the end (`Cout`), what a crash in `reproduce`
+- `mri_mask` (relays 51 and 52): standard output passed on as the C library would write it (fs.core's `cstdout`), what a crash in `reproduce`
   keeps being the part before the last flush (an explicit one, or a message of the C++ error stream: `std::cerr`
   is tied to `std::cout`, fs.core's `StderrState::cxx_messages`) and the full 4,096-byte buffers after it;
   `-no-allow-diff-geom`'s `setenv` changes the run's own copy of the environment, which `MRImask` reads; the C's

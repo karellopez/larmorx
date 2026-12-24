@@ -811,7 +811,7 @@ fn values(g: &mut Globals, r: &mut Run, name: &str, rest: &[String]) -> Result<(
 /// `--cf`: the cost of contrasts from -30 to 29 percent, a line each; the program ends.
 fn cost_function(g: &mut Globals, r: &mut Run, o: &Options, name: &str) -> Fatal {
     let mut t = String::new();
-    let libm = larmorx_core::math::Libm::quiet(g.mode());
+    let libm = g.libm_quiet();
     for k in -30..30 {
         let v = f64::from(k);
         let ctx = 10.0 * (1.0 + v / 200.0) / (1.0 - v / 200.0);

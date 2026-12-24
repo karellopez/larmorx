@@ -296,7 +296,7 @@ impl Process {
         }
         let q1 = quick_select(a, n / 2);
         let q2 = quick_select(a, n / 2 + 1);
-        sse::narrow(sse::mul64(0.5, sse::widen(sse::add32(q1, q2))))
+        sse::narrow(sse::mul64(0.5, sse::widen(sse::add32(q2, q1))))
     }
 }
 
@@ -347,6 +347,19 @@ impl Process {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Of two NaN middles the second of the list gives its bits (observed: 300 lists on the core probe).
+    #[test]
+    fn a_median_of_two_nans() {
+        let mut p = crate::Process::silent(
+            crate::Environment::new(),
+            larmorx_core::defects::UpstreamDefects::Fix,
+        );
+        let list = |v: &[u32]| -> Vec<f32> { v.iter().map(|&b| f32::from_bits(b)).collect() };
+        for v in [[0x7fc0_0001, 0xffc0_0002], [0xffc0_0002, 0x7fc0_0001]] {
+            assert_eq!(p.median(&mut list(&v)).to_bits(), v[1]);
+        }
+    }
     use larmorx_core::defects::UpstreamDefects;
 
     #[test]

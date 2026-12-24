@@ -505,7 +505,13 @@ impl Lines {
         let area = if fzero(f64::from(parms.l_nlarea)) {
             0.0
         } else {
-            nonlinear_area_sse(mris, energy_area_scale(mris), sg.neg_area_k, g.threads)
+            nonlinear_area_sse(
+                mris,
+                energy_area_scale(mris),
+                sg.neg_area_k,
+                g.threads,
+                &g.libm_original(),
+            )
         };
         let _ = writeln!(
             io.out,

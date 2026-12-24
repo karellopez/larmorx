@@ -453,6 +453,12 @@ pub const REPLICAS: &[Replica] = &[
     freesurfer("fs-check-version"),
     freesurfer("fs-check-os"),
     freesurfer("csvprint"),
+    freesurfer("rca-long-tp-init"),
+    freesurfer("rca-base-init"),
+    freesurfer("longmc"),
+    freesurfer("mri_add_new_tp"),
+    freesurfer("make_upright"),
+    freesurfer("fname2stem"),
     freesurfer("recon-all"),
     // tkregister2_cmdl is not FreeSurfer's own: CorTechs Labs' terms, its own package.
     Replica {

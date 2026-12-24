@@ -111,6 +111,13 @@ PARITY_MODULES = {
     "workbench-surface-resample": "workbench_surface_resample",
     "workbench-surface-sphere-project-unproject": "workbench_surface_sphere_project_unproject",
     "workbench-volume-to-surface-mapping": "workbench_volume_to_surface_mapping",
+    "workbench-metric-mask-clean-room": "workbench_metric_mask_clean_room",
+    "workbench-metric-resample-clean-room": "workbench_metric_resample_clean_room",
+    "workbench-surface-affine-regression-clean-room": "workbench_surface_affine_regression_clean_room",
+    "workbench-surface-apply-affine-clean-room": "workbench_surface_apply_affine_clean_room",
+    "workbench-surface-modify-sphere-clean-room": "workbench_surface_modify_sphere_clean_room",
+    "workbench-surface-resample-clean-room": "workbench_surface_resample_clean_room",
+    "workbench-surface-sphere-project-unproject-clean-room": "workbench_surface_sphere_project_unproject_clean_room",
 }
 PARITY_SUITES = tuple(PARITY_MODULES)
 #: Benchmark suites: name -> module in ``larmorx_validation.bench`` (each has ``main(args)``).

@@ -85,10 +85,24 @@ known = lx.surface.lesion_weight(
 done = lx.surface.register("sub-01/surf/lh.sphere", "sub-01/surf/lh.sulc", reference="fsLR", weight=known)
 ```
 
-`lx.surface.lesion_weight(mask, white, pial, *, margin=0.0)` returns one number a vertex: 0 where the cortex, from the white to
-the pial surface, meets a voxel of the mask that is not 0, and 1 elsewhere. The mask is a path, an image or `(array, affine)`.
+`lx.surface.lesion_weight(mask, white, pial, *, margin=0.0, n_threads=1)` returns one number a vertex: 0 where the cortex, from
+the white to the pial surface, meets a voxel of the mask that holds a number other than 0, and 1 elsewhere (1 everywhere
+when the lesion lies in the other half of the brain). The mask is a path, an image or `(array, affine)`.
 FreeSurfer's own surface files say where in the scanner they lie; GIFTI files and arrays must hold the image's own
 coordinates (mm, RAS), as fMRIPrep's do.
+
+The moved sphere takes the person's maps to the standard's mesh. With [Workbench's command](workbench.md#metric-resample)
+(`pip install "larmorx[all]"`), as fMRIPrep does after MSM:
+
+```python
+thickness = lx.workbench.metric_resample(
+    "sub-01_hemi-L_thickness.shape.gii",
+    "sub-01_hemi-L_space-fsLR_desc-reg_sphere.surf.gii",
+    "tpl-fsLR_den-32k_hemi-L_sphere.surf.gii",
+    "ADAP_BARY_AREA",
+    area_surfs=("sub-01_hemi-L_midthickness.surf.gii", "sub-01_hemi-L_space-fsLR_den-32k_midthickness.surf.gii"),
+)
+```
 
 `lx.surface.read_surface(path)` and `lx.surface.read_map(path)` read GIFTI files and FreeSurfer's own (triangle and
 quadrangle surfaces, one value a vertex). A surface may also be given as `(points, faces)` and a map as an array.
@@ -127,17 +141,48 @@ belong.
 | `--strict` | `strict` | an error where a warning would be given |
 | `--n-threads N` (before `surface`), `OMP_NUM_THREADS` | `n_threads` | the result does not depend on it |
 
-## Which distortion
+## Which distortion to take
 
-- `moderate`: the folds agree better with the standard's than after FreeSurfer's registration, at about
-  half its distortion.
-- `gentle`: about the distortion of MSM with fMRIPrep's settings.
+| Your question | Take | Why |
+|---|---|---|
+| Function on the cortex (fMRI, CIFTI files), or you replace MSM in a pipeline that fMRIPrep's users know | `gentle` | it stretches as much as MSM with fMRIPrep's settings, and is ahead of it by the parcels drawn by hand, by people's signals during one film and by where a point lies in the head; the film asks for no more stretching than this |
+| Anatomy: thickness, folds, parcels compared between people | `moderate` (the default) | the folds agree better with the standard's than after FreeSurfer's registration, at about half its distortion; the parcels drawn by hand agree on 0.5 % more of the cortex than after `gentle` |
+| FreeSurfer's own parcels (`aparc`), or a study that lies on fsaverage | FreeSurfer's registration (`?h.sphere.reg`) | its atlases were made with it and are read through it; it is ahead of both here in the parcels drawn by hand and in thickness |
+| Something else | `prices=(shape, area, steep)` | [the bench](../../validation/investigations/surface-registration/README.md) shows what prices from 0.1 to 3 do |
 
-By the parcels drawn by hand *moderate* is ahead by a hair (0.5 % of the cortex), by the signals of people who saw one film
-*gentle* is; both are ahead of MSM by both ([the record](../validation/surface-register.md)).
 Less distortion keeps each person's cortex closer to its own size; more of it lays folds on each other
-that need not be the same place in two people. [The bench](../../validation/investigations/surface-registration/README.md)
-shows what prices from 0.1 to 3 do.
+that need not be the same place in two people. Use one setting for a whole study: between `gentle` and `moderate` a map
+moves by 1.3 mm on average. What was measured: [the record](../validation/surface-register.md).
+
+## A lesion
+
+1. Draw the mask on the T1-weighted image (a stroke's cavity, a tumour, a resection). fMRIPrep's
+   `sub-<label>_label-lesion_roi.nii.gz` is such a mask; its voxels lie where that image's do.
+2. Make the weight with `lesion_weight` from this mask and the white and pial surfaces of one half, or give
+   `--lesion`, `--white` and `--pial` on the command line. It prints how many vertices are left out.
+3. Give the mask as it was drawn. A mask 5 mm too wide gives most of the gain away, because the sound folds at the rim say
+   where the cortex belongs; `margin` is for a mask that is surely too narrow.
+4. Look at the result around the lesion all the same. The weight takes out what the folds in the lesion say wrongly (about a third of the
+   error beside them); FreeSurfer's sphere is itself out of shape around a large hole, and the registration
+   undoes that only in part ([the record](../validation/surface-register.md)).
+
+Without a weight nothing fails: a lesion's wrong folds pull the cortex around them out of place, by 2 to 6 mm in the first 10 mm.
+
+## Memory and time
+
+A hemisphere of 150,000 vertices takes 1 to 2 seconds on four threads and 130 MB; with `finest=7` twice as long and 330 MB.
+MSM takes half an hour and 540 MB for the same call as fMRIPrep makes it.
+
+## What it is not
+
+- **Not a port of MSM.** It reads none of MSM's configuration files and gives none of its numbers; a
+  point of the cortex lies about 2.6 mm from where MSM lays it (`gentle`) ([the bench](../../validation/investigations/surface-registration/README.md)).
+- **Not a replacement of FreeSurfer's registration inside `recon-all`.** FreeSurfer's atlases of parcels and of the cortex's
+  label are read through its own `?h.sphere.reg`.
+- **Not measured with other maps than the folds.** Several maps can be given (`maps`, `importance`), and curvature was
+  tried; myelin, function or connectivity as in MSMAll were not.
+- **Not measured on infants**, on animals, or on surfaces that FreeSurfer did not draw.
+- **No average is made**, and no surface but the sphere is moved: what is resampled comes afterwards.
 
 ## What to look out for
 
@@ -151,8 +196,7 @@ shows what prices from 0.1 to 3 do.
   (`rotation=False`) nothing is compared, and nothing is said.
 - **A surface that is no sphere.** When FreeSurfer could not correct a surface's topology it has handles,
   and no drawing on a sphere shows them without folds. The registration still runs, and warns.
-- **Lesions.** Without a weight the wrong folds of a lesion pull the cortex around it out of place. With `lesion_weight` (or `--lesion`) the maps
-  say nothing there, and the price on distortion is a fifth of what it is elsewhere: the cortex around a hole can go back to its place. Where the
-  map alone is wrong this takes about a third of the error away; what FreeSurfer's sphere
-  does to the cortex around a lesion it undoes only in part ([the record](../validation/surface-register.md)). Give the mask as it was drawn: a
-  wider one takes sound folds away too.
+- **What is refused.** An error in words, and no file: a surface that is no sphere around the origin (`?h.white` or
+  `?h.inflated` given for `?h.sphere`), one that is mirrored, open or of another mesh than its positions; a map of another
+  length, with a value that is not a number, or the same everywhere (also where the weights leave only one value); weights
+  outside of 0 to 1; prices or importances below 0 or beyond 10⁹.

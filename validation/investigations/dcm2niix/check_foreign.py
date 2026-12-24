@@ -247,7 +247,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("folders", nargs="+", type=Path)
     ap.add_argument("--program", action="store_true", help="dcm2niix itself")
-    ap.add_argument("--oracle", type=Path, default=WORKSPACE / "oracles/dcm2niix-1.0.20241211")
+    ap.add_argument("--oracle", type=Path, default=WORKSPACE / "oracles/dcm2niix-1.0.20241211-codecs")
     ap.add_argument("--port", type=Path, default=WORKTREE / "target/release/examples/convert")
     ap.add_argument("--command", help="larmorx's command, in place of --port's example")
     ap.add_argument("--scratch", type=Path, default=Path(tempfile.gettempdir()))

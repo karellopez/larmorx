@@ -38,7 +38,7 @@ from larmorx_validation.parity.harness import SKIPPED, Case, CheckList, Outcome,
 
 SUITE = "dcm2niix"
 TOOLS = Path(__file__).resolve().parents[4] / "validation/investigations/dcm2niix"
-PROGRAM = "oracles/dcm2niix-1.0.20241211"
+PROGRAM = "oracles/dcm2niix-1.0.20241211-codecs"
 PUBLIC = "oracles/inputs/dcm2niix/qa"
 UNPACKED = "oracles/inputs/dcm2niix/unpacked"
 
@@ -93,7 +93,7 @@ def available() -> str:
     """Why the program cannot run here, or nothing."""
     ws = workspace()
     if ws is None or not (ws / PROGRAM / "bin/dcm2niix").is_file():
-        return "dcm2niix v1.0.20241211 is not on this machine (scripts/build_dcm2niix_oracle.sh)"
+        return "dcm2niix v1.0.20241211 is not on this machine (scripts/build_dcm2niix_codecs_oracle.sh)"
     return ""
 
 

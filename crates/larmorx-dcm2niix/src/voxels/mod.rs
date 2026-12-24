@@ -7,6 +7,7 @@
 //! only a frame that must be changed on the way passes through a buffer of its own.
 
 mod arrange;
+mod jpeg_ls;
 mod lossless;
 mod lossy;
 mod run_lengths;
@@ -182,6 +183,8 @@ enum Source {
     Twelve(Vec<u8>),
     /// Two pixels in four bytes: their luminance and their common colour.
     Halved(File),
+    /// Compressed frames that lie in several pieces each.
+    Joined(Stored, Vec<Vec<(u64, u64)>>),
     /// Compressed frames: each one's place in the file and its length (0: to the file's end).
     Pieces(Stored, Vec<(u64, u64)>),
 }
@@ -436,8 +439,8 @@ impl<'a> Load<'a> {
     fn colours(&mut self, halved: bool) -> Colours {
         let d = self.d;
         let planar = match d.compression_scheme {
-            Compression::JpegLossless => true,
-            Compression::JpegLossy | Compression::Rle if d.is_planar_rgb => {
+            Compression::JpegLossless | Compression::Jpeg2000 => true,
+            Compression::JpegLossy | Compression::Rle | Compression::JpegLs if d.is_planar_rgb => {
                 // The decoders give triplets whatever the file says.
                 self.notices.add(
                     &defects::DCM_29,
@@ -498,6 +501,11 @@ impl<'a> Load<'a> {
                 self.readable(read)?;
                 arrange::halved(&pairs, out);
                 halved = true;
+            }
+            Source::Joined(stored, frames) => {
+                let its = frames.get(i).map_or(&[][..], Vec::as_slice);
+                let data: Vec<u8> = its.iter().flat_map(|&(at, n)| stored.at(at, n)).collect();
+                self.decoded(&data, its.first().map_or(0, |p| p.0), raw, out)?;
             }
             Source::Pieces(stored, pieces) => match pieces.get(i) {
                 Some(&(at, n)) => {

@@ -5375,6 +5375,10 @@ defects! {
         "dcm2niix reads an accession number in the header of an ECAT file, which has none, and all that follows 16 bytes too late: the first half of the patient's name as that number, the second as the name, the study's description without its first 16 letters, another number as the dose; larmorx reads each at its place";
     DCM_124 = "DCM-124", "dcm2niix", true,
         "dcm2niix loses the images beyond the 26th of one name (a Philips series whose volumes have scales of their own makes one of each): it has the letters a to y for them, then an error; larmorx goes on with z, aa, ab";
+    DCM_125 = "DCM-125", "dcm2niix", true,
+        "dcm2niix refuses a compressed image that lies in several pieces of its file, as DICOM allows (JPEG, JPEG 2000, JPEG-LS); larmorx puts them together";
+    DCM_126 = "DCM-126", "dcm2niix", true,
+        "dcm2niix takes the values below 0 of a JPEG-LS image of 9 to 15 bits (but 12) for large ones: -1 in ten bits is 1023; larmorx gives them their sign";
 }
 
 /// The register entry with ID `id`.

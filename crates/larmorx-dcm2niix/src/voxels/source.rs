@@ -4,9 +4,10 @@
 use std::io::{Seek, SeekFrom};
 
 use larmorx_core::defects;
+use larmorx_io::jpeg2000;
 
 use super::lossless::{self, Place};
-use super::{Load, Plan, Source, Stored, lossy, run_lengths};
+use super::{Load, Plan, Source, Stored, jpeg_ls, lossy, run_lengths};
 use crate::code::Compression;
 use crate::message::text;
 use crate::nifti::{self, NiftiHeader};
@@ -32,25 +33,39 @@ impl From<lossless::Picture> for Decoded {
     }
 }
 
+/// The pieces of each frame: a new one begins with a JPEG image's first bytes.
+fn begun(stored: &mut Stored, pieces: Vec<(u64, u64)>) -> Vec<Vec<(u64, u64)>> {
+    let mut frames: Vec<Vec<(u64, u64)>> = Vec::new();
+    for piece in pieces {
+        let first = stored.at(piece.0, 8);
+        let begins = [&b"\xff\xd8\xff"[..], b"\xff\x4f\xff\x51", b"\0\0\0\x0cjP  "]
+            .iter()
+            .any(|marker| first.starts_with(marker));
+        match frames.last_mut() {
+            Some(last) if !begins => last.push(piece),
+            _ => frames.push(vec![piece]),
+        }
+    }
+    frames
+}
+
 impl Load<'_> {
     /// Opens the file and finds its frames.
     pub(super) fn source(&mut self, plan: &Plan) -> Option<Source> {
         let d = self.d;
-        match d.compression_scheme {
-            Compression::JpegLs => {
-                self.log.out(text![
-                    "Software not compiled to decompress JPEG-LS DICOM images\n"
-                ]);
+        if !self.prefs.newer_codecs() {
+            // (FreeSurfer's build of the original has no decoder for these.)
+            let message = match d.compression_scheme {
+                Compression::JpegLs => "Software not compiled to decompress JPEG-LS DICOM images\n",
+                Compression::Jpeg2000 => "Software not set up to decompress DICOM\n",
+                _ => "",
+            };
+            if !message.is_empty() {
+                self.log.out(text![message]);
                 return None;
             }
-            Compression::Jpeg2000 => {
-                self.log
-                    .out(text!["Software not set up to decompress DICOM\n"]);
-                return None;
-            }
-            _ => {}
         }
-        let stored = match Stored::open(self.path) {
+        let mut stored = match Stored::open(self.path) {
             Ok(stored) => stored,
             Err(_) => {
                 self.log.error(match d.compression_scheme {
@@ -64,9 +79,26 @@ impl Load<'_> {
                 return None;
             }
         };
+        let jpeg = matches!(
+            d.compression_scheme,
+            Compression::JpegLossy
+                | Compression::JpegLossless
+                | Compression::Jpeg2000
+                | Compression::JpegLs
+        );
+        if jpeg && self.notices.fix() {
+            let all = self.items(&mut stored);
+            if all.len() > plan.frames {
+                let frames = begun(&mut stored, all);
+                if frames.len() == plan.frames {
+                    return Some(Source::Joined(stored, frames));
+                }
+            }
+        }
         match d.compression_scheme {
             Compression::JpegLossy => self.lossy(stored, plan),
             Compression::JpegLossless => self.lossless(stored, plan),
+            Compression::Jpeg2000 | Compression::JpegLs => self.newer(stored, plan),
             Compression::Rle => self.run_lengths(stored, plan),
             Compression::PmsctRle1 => self.philips(stored, plan),
             _ => self.plain(stored, plan),
@@ -292,6 +324,53 @@ impl Load<'_> {
         Some(Source::Pieces(stored, pieces))
     }
 
+    /// JPEG 2000 and JPEG-LS.
+    fn newer(&mut self, mut stored: Stored, plan: &Plan) -> Option<Source> {
+        let (start, bytes) = (self.start(), i64::from(self.d.image_bytes));
+        let long = stored.len as i64;
+        if self.d.compression_scheme == Compression::JpegLs && (bytes < 1 || long < bytes + start) {
+            self.log.out(text![
+                "File not large enough to store JPEG-LS data: ",
+                self.name,
+                "\n"
+            ]);
+            return None;
+        }
+        if plan.frames > 1 {
+            self.several();
+        }
+        if plan.frames > 1 && self.notices.fix() {
+            let pieces = self.pieces(&mut stored, plan.frames, false)?;
+            return Some(Source::Pieces(stored, pieces));
+        }
+        // (The original reads JPEG 2000 on to the file's end, JPEG-LS as far as its first piece tells.)
+        let n = if self.d.compression_scheme == Compression::JpegLs {
+            bytes as u64
+        } else {
+            0
+        };
+        Some(Source::Pieces(stored, vec![(start.max(0) as u64, n)]))
+    }
+
+    /// The pieces an encapsulated image lies in.
+    fn items(&self, stored: &mut Stored) -> Vec<(u64, u64)> {
+        let mut found = Vec::new();
+        let mut at = self.start() - 8;
+        while at >= 0 {
+            let b = stored.at(at as u64, 8);
+            if b.len() < 8 || b[..4] != [0xfe, 0xff, 0, 0xe0] {
+                break;
+            }
+            let n = u32::from_le_bytes([b[4], b[5], b[6], b[7]]);
+            if at as u64 + 8 + u64::from(n) > stored.len {
+                break;
+            }
+            found.push((at as u64 + 8, u64::from(n)));
+            at += 8 + i64::from(n);
+        }
+        found
+    }
+
     fn lossless(&mut self, mut stored: Stored, plan: &Plan) -> Option<Source> {
         if self.d.image_bytes == 65536 {
             self.log.error(text![
@@ -477,6 +556,127 @@ impl Load<'_> {
         Some(Source::Whole(runs.values))
     }
 
+    fn jpeg_ls(&mut self, data: &[u8], room: usize) -> Option<Decoded> {
+        let p = match jpeg_ls::decode(data, room) {
+            Ok(p) => p,
+            Err(failed) => {
+                self.log.out(text![match failed {
+                    jpeg_ls::Failed::Header => "CharLS failed to read header.\n",
+                    jpeg_ls::Failed::Image => "CharLS failed to read image.\n",
+                }]);
+                return None;
+            }
+        };
+        let mut values = p.values;
+        if p.planes && p.components == 3 && p.bits <= 8 {
+            // The original takes planes for triplets unless the file calls its colours planar.
+            self.notices.add(
+                &defects::DCM_29,
+                "a JPEG-LS image that holds each colour by itself",
+            );
+            if self.notices.fix() {
+                let n = values.len() / 3;
+                values = (0..n * 3).map(|i| values[i % 3 * n + i / 3]).collect();
+            }
+        }
+        if self.d.is_signed && (9..16).contains(&p.bits) {
+            self.with_sign(&mut values, p.bits);
+        }
+        Some(Decoded {
+            width: p.width,
+            height: p.height,
+            components: p.components,
+            bits: p.bits.next_multiple_of(8),
+            values,
+        })
+    }
+
+    /// JPEG-LS keeps the bits of numbers below 0 without telling that they are such.
+    fn with_sign(&mut self, values: &mut [u8], bits: u32) {
+        let unused = 16 - bits;
+        let mut below = false;
+        for b in values.as_chunks_mut::<2>().0 {
+            let v = i16::from_le_bytes(*b) << unused >> unused;
+            below |= v < 0;
+            if self.notices.fix() {
+                *b = v.to_le_bytes();
+            }
+        }
+        if below && bits != 12 {
+            // (Twelve bits are set right in the whole image.)
+            self.notices
+                .add(&defects::DCM_126, "values below 0 in a JPEG-LS image");
+        }
+    }
+
+    /// Its colours come one plane after the other.
+    fn jpeg_2000(&mut self, data: &[u8]) -> Option<Decoded> {
+        let stream = if data.starts_with(&[0xff, 0x4f, 0xff, 0x51]) {
+            Ok(data)
+        } else {
+            jpeg2000::codestream_of(data).map(|(stream, _)| stream)
+        };
+        let stream = stream.and_then(|stream| jpeg2000::read_size(stream).map(|_| stream));
+        let Ok(stream) = stream else {
+            self.log.error(text![
+                "OpenJPEG failed to read the header ",
+                self.name,
+                " (offset ",
+                self.d.image_start,
+                ")\n"
+            ]);
+            return None;
+        };
+        let Ok(p) = jpeg2000::decode(stream) else {
+            self.log.error(text![
+                "OpenJPEG j2k_to_image failed to decode ",
+                self.name,
+                "\n"
+            ]);
+            return None;
+        };
+        let first = p.planes.first()?;
+        let (bits, signed) = (first.precision.bits, first.precision.signed);
+        let alike = p.planes.iter().all(|plane| {
+            plane.precision == first.precision
+                && (plane.width, plane.height) == (first.width, first.height)
+        });
+        let n = p.planes.len();
+        if !alike || ![1, 3].contains(&n) || (n == 3 && bits != 8) || !(1..=16).contains(&bits) {
+            self.log.out(text![
+                "jpeg decode failure w*h ",
+                first.width,
+                "*",
+                first.height,
+                " bpp ",
+                bits.div_ceil(8),
+                " sgnd ",
+                signed,
+                " components ",
+                n,
+                " OpenJPEG=2.3.0\n"
+            ]);
+            return None;
+        }
+        if signed && bits <= 8 {
+            self.log.error(text!["Signed 8-bit DICOM?\n"]);
+            return None;
+        }
+        let all = p.planes.iter().flat_map(|plane| &plane.values);
+        let values = if bits > 8 {
+            all.flat_map(|&v| (v as u16).to_le_bytes()).collect()
+        } else {
+            all.map(|&v| v as u8).collect()
+        };
+        Some(Decoded {
+            width: first.width,
+            height: first.height,
+            components: n,
+            bits: bits.next_multiple_of(8),
+            values,
+        })
+    }
+
     /// Decodes one frame that lies at `at` in the file.
     pub(super) fn decoded(
         &mut self,
@@ -504,6 +704,8 @@ impl Load<'_> {
                     }
                 }
             }
+            Compression::Jpeg2000 => self.jpeg_2000(data)?,
+            Compression::JpegLs => self.jpeg_ls(data, out.len())?,
             _ => match lossy::decode(data, self.notices.fix()) {
                 Ok((p, rgb)) => {
                     if rgb {

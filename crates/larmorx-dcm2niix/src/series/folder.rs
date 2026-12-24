@@ -675,7 +675,7 @@ impl Work<'_> {
             self.remember(&mut frames);
             ended.note(status, 1);
         }
-        if compressed && !ended.compressed && options.prefs.jpeg2000 {
+        if compressed && !ended.compressed && options.prefs.newer_codecs() {
             ended.compressed = true;
             self.log.out(text![
                 "Image Decompression is new: please validate conversions\n"

@@ -135,7 +135,7 @@ def main() -> int:
         if (kept / f"{name}.txt").exists():
             ours = (kept / f"{name}.txt").read_text("utf-8")
             listed = [line[4:] for line in ours.splitlines() if line.startswith("=== ")]
-            program = args.oracle / "bin/dcm2niix"
+            program = args.oracle.with_name(f"{args.oracle.name}-codecs") / "bin/dcm2niix"
             text = "".join(series(program, options, kept / f"in{i}") for i in listed)
             different += told(name, len(listed), text, ours)
     for name, (program, options) in OPTIONS.items():

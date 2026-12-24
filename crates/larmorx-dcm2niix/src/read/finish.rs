@@ -60,6 +60,23 @@ impl Reader<'_> {
         self.keys();
     }
 
+    /// Whether the pieces are those of JPEG images, which the original does not put together.
+    fn in_pieces(&mut self) -> bool {
+        let scheme = self.d.compression_scheme;
+        let jpeg = !matches!(
+            scheme,
+            Compression::None | Compression::Rle | Compression::PmsctRle1
+        );
+        if self.fragments < self.number_of_frames || !jpeg {
+            return false;
+        }
+        self.notices.add(
+            &defects::DCM_125,
+            "a compressed image that lies in several pieces",
+        );
+        self.notices.fix()
+    }
+
     /// Where the voxels are.
     fn voxels(&mut self, end: u64, last: u32) {
         let fragments = self.fragments;
@@ -75,6 +92,8 @@ impl Reader<'_> {
                     self.name,
                     "\n"
                 ]);
+                self.d.image_start = self.first_fragment;
+            } else if fragments > 1 && self.in_pieces() {
                 self.d.image_start = self.first_fragment;
             } else if fragments > 1 {
                 self.log.error(text![

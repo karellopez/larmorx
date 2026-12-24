@@ -43,8 +43,10 @@ pub(crate) use window::held;
 pub struct Prefs {
     /// 0: quiet; 1: what was found; 2: every element.
     pub verbose: i32,
-    /// Whether the build decodes JPEG 2000 (dcm2niix's compress flag; FreeSurfer's build does not).
-    pub jpeg2000: bool,
+    /// JPEG 2000 and JPEG-LS are refused, as a build of dcm2niix without their decoders does; its own
+    /// releases have them. (FreeSurfer's build
+    /// has neither, whatever this says.)
+    pub refuse_newer: bool,
     /// Trigger delays and times are not used.
     pub ignore_trigger_times: bool,
     /// The reader as FreeSurfer builds it: an unknown inversion time is -1, the transfer syntax is
@@ -52,6 +54,13 @@ pub struct Prefs {
     pub freesurfer: bool,
     /// Whether dcm2niix's defects (`DCM-01` and on) are corrected or reproduced.
     pub defects: UpstreamDefects,
+}
+
+impl Prefs {
+    /// Whether JPEG 2000 and JPEG-LS are decoded.
+    pub(crate) fn newer_codecs(&self) -> bool {
+        !(self.refuse_newer || self.freesurfer)
+    }
 }
 
 /// What reading one file gives.

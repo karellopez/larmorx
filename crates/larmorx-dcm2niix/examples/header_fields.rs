@@ -49,7 +49,10 @@ fn keep(folder: &Path, path: &Path, image: Image) -> io::Result<()> {
 
 fn main() -> io::Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let mut prefs = Prefs::default();
+    let mut prefs = Prefs {
+        refuse_newer: true, // (as the harness of the original is built)
+        ..Prefs::default()
+    };
     let (mut images, mut with_volumes, mut only_read) = (false, true, false);
     let mut folder: Option<PathBuf> = None;
     for pair in args.chunks(2) {
@@ -58,7 +61,7 @@ fn main() -> io::Result<()> {
             "--verbose" => prefs.verbose = n,
             "--ignore-trigger-times" => prefs.ignore_trigger_times = n != 0,
             "--freesurfer" => prefs.freesurfer = n != 0,
-            "--compress" => prefs.jpeg2000 = n != 0,
+            "--compress" => prefs.refuse_newer = n == 0,
             "--image" => images = n != 0,
             "--volumes" => with_volumes = n != 0,
             "--keep" => folder = pair.get(1).map(Into::into),

@@ -44,6 +44,8 @@ import numpy as np
 
 WORKTREE = Path(__file__).resolve().parents[3]
 WORKSPACE = Path(os.environ.get("LARMORX_WORKSPACE", WORKTREE.parent))
+# The program with the decoders of its own releases (scripts/build_dcm2niix_codecs_oracle.sh).
+PROGRAM = WORKSPACE / "oracles/dcm2niix-1.0.20241211-codecs/bin/dcm2niix"
 # What a run prints of itself.
 OWN = re.compile(
     rb"(Conversion required) [\d.]+ seconds \([\d.]+ (for core code\)\.\n)"
@@ -119,7 +121,7 @@ def run(
 
 def said(text: bytes) -> bytes:
     """What larmorx says of itself by default, and the program of itself, alike."""
-    text = re.sub(rb"(dcm2niiX version v1\.0\.20241211)  \S+ \S+ \([^)\n]*\)", rb"\1", text)
+    text = re.sub(rb"(dcm2niiX version v1\.0\.20241211) (?: \(JP2:OpenJPEG\) \(JP-LS:CharLS\))? *\S+ \S+ \([^)\n]*\)", rb"\1", text)
     return OURS.sub(lambda m: m[1] or m[3] or m[4] or b"dcm2niix", text)
 
 
@@ -235,7 +237,7 @@ def compare(folder: Path, options: str, args: argparse.Namespace) -> tuple:
         at = Path(scratch)
         if getattr(args, "listed", False):
             folder, given = listed(folder, at / "list.txt"), ["-s", "y", *given]
-        program = [str(args.oracle / "bin/dcm2niix"), "-b", "n", "-z", "n", *given]
+        program = [str(getattr(args, "program", PROGRAM)), "-b", "n", "-z", "n", *given]
         port, own = larmorx(args)
         theirs = run(program, folder, at / "a")
         ours = run([*port, "-b", "n", "-z", "n", *given], folder, at / "b", own=own)
@@ -352,6 +354,7 @@ def main() -> int:
     ap.add_argument("--each", action="store_true", help="every folder that holds files")
     ap.add_argument("--options", action="append")
     ap.add_argument("--oracle", type=Path, default=WORKSPACE / "oracles/dcm2niix-1.0.20241211")
+    ap.add_argument("--program", type=Path, default=PROGRAM, help="dcm2niix itself")
     ap.add_argument("--port", type=Path, default=WORKTREE / "target/release/examples/convert")
     ap.add_argument("--command", help="larmorx's command, in place of --port's example")
     ap.add_argument("--fix", action="store_true")

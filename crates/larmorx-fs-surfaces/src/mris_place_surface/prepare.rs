@@ -247,7 +247,7 @@ pub(crate) fn by_steps(
             }
             Ok(Made {
                 targets: Some(targets),
-                whole: Some(whole).filter(|_| asked.whole),
+                whole: asked.whole.then_some(whole),
             })
         }
     }
@@ -506,7 +506,7 @@ mod tests {
                     0 => 0,
                     1 => 95 + draw(20) as u8,
                     2 if draw(share) == 0 => {
-                        120 + draw(136) as u8 | if draw(3) == 0 { 255 } else { 0 }
+                        (120 + draw(136) as u8) | if draw(3) == 0 { 255 } else { 0 }
                     }
                     _ => draw(100) as u8,
                 };

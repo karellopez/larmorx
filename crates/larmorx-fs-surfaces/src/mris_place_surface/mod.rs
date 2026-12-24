@@ -253,7 +253,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
             let reach = (2.0 * o.farthest + 1.0) / f64::from(smallest);
             let side = o.side.unwrap_or_else(|| surface.hemisphere.code());
             let grid = Grid::new(p, &m, |v| v)?;
-            labels = Some(m).filter(|_| o.ventricles.is_some() || o.second.is_some());
+            labels = (o.ventricles.is_some() || o.second.is_some()).then_some(m);
             Some(Segmentation::new(grid, way, side, reach))
         }
     };
@@ -381,9 +381,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
             of(Some(&s.at)),
             of(Some(&run.other)),
             of(Some(&run.white)),
-            of(Some(&begun)
-                .filter(|_| kind == Kind::Pial)
-                .map(Vec::as_slice)),
+            of((kind == Kind::Pial).then_some(&begun[..])),
             s.vertices()
         )
         .as_bytes(),

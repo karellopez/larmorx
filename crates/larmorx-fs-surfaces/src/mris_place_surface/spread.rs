@@ -176,7 +176,8 @@ pub(crate) fn robust_fit(p: &mut Process, h: &Histogram, share: f64) -> Result<(
     let near = least + 1e-9 * (least + whole);
     let mut best: Option<(f64, f64)> = None;
     for (&w, (error, open)) in widths.iter().zip(&errors) {
-        if best.is_some() && !open && !(*error <= near) {
+        // (an error that is no number is open)
+        if best.is_some() && !open && *error > near {
             continue;
         }
         let e = exact(p, at, counts, w);

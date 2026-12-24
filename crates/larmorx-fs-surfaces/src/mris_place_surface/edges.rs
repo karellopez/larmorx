@@ -124,7 +124,7 @@ impl Edges {
         let (mut sum, mut n) = (F80::ZERO, 0usize);
         for e in &self.0 {
             if !e.corners.iter().any(|&v| s.is_ripped(v as usize)) {
-                sum = sum + F80::from_f64(Edges::length(s, e));
+                sum += F80::from_f64(Edges::length(s, e));
                 n += 1;
             }
         }
@@ -151,12 +151,12 @@ impl Edges {
             n += 1;
             let long = F80::from_f64(Edges::length(s, e));
             let more = long - F80::from_f32(resting);
-            cost = cost + more * more;
+            cost += more * more;
             let by = two * more / long;
             for (from, to) in [(a, b), (b, a)] {
-                for k in 0..3 {
-                    let d = F80::from_f32(s.at[from][k] - s.at[to][k]);
-                    sums[from][k] += (d * by).to_f64();
+                let (a, b) = (&s.at[from], &s.at[to]);
+                for (k, sum) in sums[from].iter_mut().enumerate() {
+                    *sum += (F80::from_f32(a[k] - b[k]) * by).to_f64();
                 }
             }
         }
@@ -180,14 +180,8 @@ impl Edges {
             n += 1;
             let both = e.faces.map(|f| &normals[f as usize]);
             let c = dot(wide(&both[0].unit), wide(&both[1].unit)).to_f64();
-            let c = if c > 1.0 {
-                1.0
-            } else if c < -1.0 {
-                -1.0
-            } else {
-                c
-            };
-            cost = cost + F80::from_f64((1.0 - c) * (1.0 - c));
+            let c = c.clamp(-1.0, 1.0);
+            cost += F80::from_f64((1.0 - c) * (1.0 - c));
             for (m, places) in e.places.iter().enumerate() {
                 // how the angle's cosine changes with this corner's place, by either face it is in
                 let mut change = [0f64; 3];

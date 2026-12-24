@@ -128,6 +128,7 @@ fn dimensions(m: &Mri) -> [i32; 3] {
 }
 
 impl Second {
+    #[allow(clippy::too_many_arguments)]
     /// `brain`: the intensity volume with the bright voxels as they were; `volume`: the second one.
     pub fn new(
         p: &mut Process,
@@ -201,7 +202,7 @@ impl Second {
         let mut said = Said::default();
         if self.contrast == Contrast::T2 {
             (said.mean, said.spread) = spread::robust_fit(p, &h, 0.2)?;
-            if !(h.bin_size > 0.0) {
+            if h.bin_size.is_nan() || h.bin_size <= 0.0 {
                 h.bin_size = 1.0;
             }
         }

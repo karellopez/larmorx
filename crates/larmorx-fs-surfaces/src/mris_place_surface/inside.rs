@@ -131,9 +131,9 @@ fn fill(p: &mut Process, surface: &VolGeom, s: &Shape, m: &mut Mri) -> Result<()
     let way = Way::new(p, surface, m)?;
     let rows = way.rows();
     let mut whole = Matrix::zeros(4, 4, MATRIX_REAL);
-    for r in 0..3 {
-        for c in 0..4 {
-            whole.set(r as i32 + 1, c as i32 + 1, rows[r][c]);
+    for (r, row) in rows.iter().enumerate() {
+        for (c, v) in row.iter().enumerate() {
+            whole.set(r as i32 + 1, c as i32 + 1, *v);
         }
     }
     whole.set(4, 4, 1.0);

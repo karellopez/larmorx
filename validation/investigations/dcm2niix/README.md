@@ -17,6 +17,8 @@ The tools behind `docs/dcm2niix.md` and `crates/larmorx-dcm2niix/`. Nothing here
 | `check_series.py` | every slice of a series at the place its own file gives it, for the program and for larmorx corrected |
 | `disk_order.py` | how much of the program's answer hangs on the order in which the disk lists the files (DCM-44) |
 | `keys_table.py` | which key of the header separates a series: the table of `docs/findings/dcm2niix-series.md` |
+| `panics.py` | damaged series through a debug build of the port: overflows, panics, runs without end |
+| `nan_date.py` | files whose study date reads as `nan`: the program crashes (DCM-62) |
 | `golden.py` | the program's own hashes for the golden tests |
 | `options.py`, `options.toml` | every option of the program with the port's state: the table of `docs/dcm2niix.md` |
 
@@ -45,6 +47,8 @@ python -P validation/investigations/dcm2niix/compare_series.py --scratch /dev/sh
     --theirs <workspace>/oracles/dcm2niix-1.0.20241211/bin/series_dump_fs82            # FreeSurfer's own library
 python -P validation/investigations/dcm2niix/made_series.py <series> --count 1200 --seed 11
 python -P validation/investigations/dcm2niix/compare_series.py --scratch /dev/shm/<mine> --data <series>/0*
+python -P validation/investigations/dcm2niix/made_series.py <damaged series> --count 1500 --seed 32 --damaged
+python -P validation/investigations/dcm2niix/panics.py target/debug/examples/convert <damaged series> /dev/shm/<mine> --reproduce y -x y
 python -P validation/investigations/dcm2niix/made_series.py <clean> --count 1500 --seed 21 --clean
 python -P validation/investigations/dcm2niix/check_series.py --scratch /dev/shm/<mine> --data <clean>/0*
 python -P validation/investigations/dcm2niix/check_series.py --scratch /dev/shm/<mine> --per-folder 40        # the public sets

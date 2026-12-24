@@ -137,8 +137,8 @@ fn statistics<T: super::Sample + PartialOrd + Into<f64>>(data: &[u8]) -> [f32; 3
         .map(bytemuck::pod_read_unaligned)
         .collect();
     let (mut lo, mut hi) = (v[0], v[0]);
-    let mut rest = v[1..].chunks_exact(2);
-    for p in rest.by_ref() {
+    let (pairs, last) = v[1..].as_chunks::<2>();
+    for p in pairs {
         let (small, large) = if p[1] < p[0] {
             (p[1], p[0])
         } else {
@@ -151,7 +151,7 @@ fn statistics<T: super::Sample + PartialOrd + Into<f64>>(data: &[u8]) -> [f32; 3
             hi = large;
         }
     }
-    if let [x] = rest.remainder() {
+    if let [x] = last {
         if *x < lo {
             lo = *x;
         }
@@ -199,7 +199,7 @@ pub(super) fn write(name: &str, image: &Image<'_>) -> Result<()> {
     let origin = image.origin();
     let mut head = vec![0u8; HEADER];
     let mut put = |at: usize, v: [u8; 4]| head[at..at + 4].copy_from_slice(&v);
-    for i in 0..3 {
+    for (i, statistic) in stats.iter().enumerate() {
         let size = *g.size.get(i).unwrap_or(&1) as i32;
         put(4 * i, size.to_le_bytes());
         put(28 + 4 * i, size.to_le_bytes());
@@ -210,7 +210,7 @@ pub(super) fn write(name: &str, image: &Image<'_>) -> Result<()> {
         put(40 + 4 * i, len.to_le_bytes());
         put(52 + 4 * i, 90.0f32.to_le_bytes());
         put(64 + 4 * i, (i as i32 + 1).to_le_bytes());
-        put(76 + 4 * i, stats[i].to_le_bytes());
+        put(76 + 4 * i, statistic.to_le_bytes());
         put(
             196 + 4 * i,
             (*origin.get(i).unwrap_or(&0.0) as f32).to_le_bytes(),

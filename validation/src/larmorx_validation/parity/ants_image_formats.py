@@ -117,6 +117,21 @@ def written() -> list[AntsCase]:
     return out
 
 
+def first_slices() -> list[AntsCase]:
+    """A series as LSM: ITK writes its first slice (ITK-146), as a PNG file of a volume."""
+    return [
+        math(
+            "write",
+            "lsm-uchar-4d",
+            "an 8-bit series as .lsm: its first slice alone (ITK-146)",
+            "4",
+            ".lsm",
+            "Byte",
+            F4,
+        )
+    ]
+
+
 def pixel_types() -> list[AntsCase]:
     """The pixel types antsApplyTransforms writes (``-u``), some of which a format refuses."""
     out = []
@@ -344,7 +359,15 @@ def fields() -> list[AntsCase]:
 
 
 def all_cases() -> list[AntsCase]:
-    return [*written(), *pixel_types(), *vectors(), *read(), *programs(), *fields()]
+    return [
+        *written(),
+        *first_slices(),
+        *pixel_types(),
+        *vectors(),
+        *read(),
+        *programs(),
+        *fields(),
+    ]
 
 
 def suite():

@@ -39,6 +39,9 @@ mod stream;
 mod tiff;
 mod vtk;
 
+#[cfg(test)]
+mod tests;
+
 pub use dictionary::{Dictionary, Value};
 
 /// An image format ITK has an image IO for, in ANTs 2.6.5's build.
@@ -694,7 +697,7 @@ pub fn write(name: &str, format: Format, image: &Image<'_>, notices: &mut Notice
         Format::Gipl => gipl::write(name, image, notices),
         Format::Hdf5 => hdf5::write(name, image),
         Format::Jpeg => jpeg::write(name, image, notices),
-        Format::Png => png::write(name, image),
+        Format::Png => png::write(name, image, notices),
         Format::Meta => meta::write(name, image),
         Format::Mgh => mgh::write(name, image, notices),
         Format::Mrc => mrc::write(name, image),
@@ -720,6 +723,30 @@ pub fn write(name: &str, format: Format, image: &Image<'_>, notices: &mut Notice
 /// none.
 fn axis_aligned(g: &ItkGeometry) -> bool {
     (0..g.ndim).all(|i| (0..g.ndim).all(|j| g.direction[i][j] == f64::from(u8::from(i == j))))
+}
+
+/// ITK-146: a writer that puts the first of `slices` slices into the file and says nothing.
+/// Refused by default; with `reproduce` the writer goes on.
+fn one_slice_only(name: &str, format: Format, slices: usize, notices: &mut Notices) -> Result<()> {
+    if slices < 2 {
+        return Ok(());
+    }
+    if notices.fix() {
+        notices.add(
+            &defects::ITK_146,
+            format!("'{name}' cannot hold the {slices} slices of the image; ITK writes the first"),
+        );
+        let class = format.class().trim_end_matches("ImageIO");
+        return failed(
+            format,
+            format!("such a {class} file holds one slice and the image has {slices}"),
+        );
+    }
+    notices.add(
+        &defects::ITK_146,
+        format!("only the first of {slices} slices is written to '{name}', as ITK does"),
+    );
+    Ok(())
 }
 
 /// The first `count` bytes of a file, unpacked when they are gzip data (zlib's `gzopen`, which

@@ -24,7 +24,7 @@ use rayon::prelude::*;
 
 use super::{
     Component, Dictionary, Format, Header, Image, Pixel, Result, Samples, failed, file_bytes,
-    has_extension, swap_elements, unsupported, write_file,
+    has_extension, one_slice_only, swap_elements, unsupported, write_file,
 };
 
 /// The Zeiss tag and the size of its block.
@@ -41,16 +41,20 @@ struct Field {
 
 impl Field {
     fn numbers(&self) -> Vec<u64> {
-        let int = |b: &[u8]| {
-            let mut v = [0u8; 8];
-            v[..b.len()].copy_from_slice(b);
-            u64::from_le_bytes(v)
-        };
         match self.kind {
             1 | 6 | 7 => self.bytes.iter().map(|b| u64::from(*b)).collect(),
-            3 | 8 => self.bytes.chunks_exact(2).map(int).collect(),
-            4 | 9 | 13 => self.bytes.chunks_exact(4).map(int).collect(),
-            16..=18 => self.bytes.chunks_exact(8).map(int).collect(),
+            3 | 8 => {
+                let two = self.bytes.as_chunks().0;
+                two.iter().map(|b| u16::from_le_bytes(*b).into()).collect()
+            }
+            4 | 9 | 13 => {
+                let four = self.bytes.as_chunks().0;
+                four.iter().map(|b| u32::from_le_bytes(*b).into()).collect()
+            }
+            16..=18 => {
+                let eight = self.bytes.as_chunks().0;
+                eight.iter().map(|b| u64::from_le_bytes(*b)).collect()
+            }
             _ => Vec::new(),
         }
     }
@@ -814,6 +818,9 @@ pub(super) fn write(
         return unsupported(format!(
             "{name}: TIFF files of more than 2 GiB (BigTIFF) are not written yet"
         ));
+    }
+    if n > 3 {
+        one_slice_only(name, format, g.size[2..].iter().product(), notices)?;
     }
     let mut block = lsm;
     if lsm && n != 3 {

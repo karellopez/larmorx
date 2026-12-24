@@ -2,15 +2,19 @@
 //! PNG images (`.png`): ITK 5.4.5's `PNGImageIO` over libpng 1.6.43. Two dimensions, 8 or 16 bits,
 //! gray, gray and alpha, RGB or RGBA; palettes become RGB, transparent colours an alpha channel.
 //! The spacing is written into a `sCAL` chunk (five significant digits) and read from one.
+//!
+//! - **ITK-146.** Of a volume only the first slice is written, and nothing says so: refused by
+//!   default.
 
 use std::io::Read;
 use std::path::Path;
 
 use larmorx_core::cscan;
+use larmorx_core::defects::Notices;
 
 use super::{
     Component, Dictionary, Format, Header, Image, Pixel, Result, Samples, failed, file_bytes,
-    swap_elements, write_file,
+    one_slice_only, swap_elements, write_file,
 };
 
 const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
@@ -92,7 +96,7 @@ fn parse(path: &Path, b: &[u8]) -> Result<Chunks> {
                 }
             }
             b"PLTE" => {
-                c.palette = data.chunks_exact(3).map(|p| [p[0], p[1], p[2]]).collect();
+                c.palette = data.as_chunks::<3>().0.to_vec();
             }
             b"tRNS" => c.transparent = Some(data.to_vec()),
             b"sBIT" => c.significant = Some(data.to_vec()),
@@ -365,7 +369,7 @@ fn chunk(out: &mut Vec<u8>, kind: &[u8; 4], data: &[u8]) {
     out.extend_from_slice(&h.finalize().to_be_bytes());
 }
 
-pub(super) fn write(name: &str, image: &Image<'_>) -> Result<()> {
+pub(super) fn write(name: &str, image: &Image<'_>, notices: &mut Notices) -> Result<()> {
     let depth = match image.component {
         Component::U8 => 8u8,
         Component::U16 => 16,
@@ -377,6 +381,8 @@ pub(super) fn write(name: &str, image: &Image<'_>) -> Result<()> {
         return failed(Format::Png, "a PNG image has at most 4 components");
     }
     let (w, rows) = (g.size[0], g.size.get(1).copied().unwrap_or(1));
+    let slices: usize = g.size.iter().skip(2).product();
+    one_slice_only(name, Format::Png, slices, notices)?;
     let mut out = SIGNATURE.to_vec();
     let mut head = Vec::new();
     head.extend_from_slice(&(w as u32).to_be_bytes());
@@ -392,7 +398,6 @@ pub(super) fn write(name: &str, image: &Image<'_>) -> Result<()> {
 
     let bpp = c * usize::from(depth / 8);
     let bytes = w * bpp;
-    // (Only the first slice of an image of more dimensions is written.)
     let mut data = image.data[..bytes * rows].to_vec();
     swap_elements(&mut data, usize::from(depth / 8));
     let filtered = filter(&data, bytes, bpp, w, rows);

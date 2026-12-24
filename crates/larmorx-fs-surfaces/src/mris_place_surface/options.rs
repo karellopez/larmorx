@@ -512,5 +512,12 @@ pub(crate) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> 
             }
         }
     }
+    // (its later scales are not FreeSurfer's yet)
+    if o.second.is_some() && o.weights.intensity.is_some_and(|w| w != 0.0) {
+        return Err(later(
+            p,
+            "--mmvol with a weight of --intensity other than 0",
+        ));
+    }
     Ok(o)
 }

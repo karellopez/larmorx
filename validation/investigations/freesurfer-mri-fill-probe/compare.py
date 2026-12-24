@@ -769,14 +769,20 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--candidate", required=True, help="the command line; {mode} is replaced")
-    ap.add_argument("--only", help="comma-separated case numbers (the heads' from 1000, --more's from 2000)")
+    ap.add_argument(
+        "--only", help="comma-separated case numbers (the heads' from 1000, --more's from 2000)"
+    )
     ap.add_argument("--jobs", type=int, default=4, help="cases run at once")
     ap.add_argument("--heads", action="store_true", help="add the recorded heads' cases")
-    ap.add_argument("--more", action="store_true", help="add -topofix's and -atlas's cases (from 2000)")
+    ap.add_argument(
+        "--more", action="store_true", help="add -topofix's and -atlas's cases (from 2000)"
+    )
     ap.add_argument("--json", type=Path)
     a = ap.parse_args(argv)
     os.environ.pop("FSLDIR", None)
-    summary = run(a.seed, a.candidate.split(), only=a.only, jobs=a.jobs, with_heads=a.heads, with_more=a.more)
+    summary = run(
+        a.seed, a.candidate.split(), only=a.only, jobs=a.jobs, with_heads=a.heads, with_more=a.more
+    )
     print(json.dumps({k: v for k, v in summary.items() if k != "rows"}, indent=1))
     if a.json:
         a.json.write_text(json.dumps(summary, indent=1) + "\n", encoding="utf-8")

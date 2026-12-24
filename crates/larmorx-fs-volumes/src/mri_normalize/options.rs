@@ -8,7 +8,7 @@ use larmorx_fs_core::clib::{atof, atoi, strerror};
 use larmorx_fs_core::labels::label::Label;
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::sse::narrow;
-use larmorx_fs_core::strings::{file_name_only, stricmp};
+use larmorx_fs_core::strings::stricmp;
 use larmorx_fs_core::{Process, Stop};
 
 use super::atlas::Brain;
@@ -52,10 +52,14 @@ pub(super) struct Options {
     /// The volumes read are those of a longitudinal stream (`-l`).
     pub longitudinal: bool,
     pub written: Pair,
+    /// What `-surface` writes its control points and bias field to: the names of the last `-r`, `-l` or `-w`.
+    pub beside: Pair,
     pub above: f32,
     pub below: f32,
     pub steepest: f32,
     pub surfaces: Vec<within::Given>,
+    /// `-interior`: two white surfaces.
+    pub interior: Option<[Vec<u8>; 2]>,
     /// How deep inside a surface a control point lies, mm.
     pub least_distance: f64,
     /// `-mask_sigma`: the smoothing, and the gradient a control point stays below.
@@ -91,10 +95,12 @@ impl Default for Options {
             read: None,
             longitudinal: false,
             written: [None, None],
+            beside: [None, None],
             above: 25.0,
             below: 10.0,
             steepest: 1.0,
             surfaces: Vec::new(),
+            interior: None,
             least_distance: 2.5,
             mask_sigma: [0.0; 2],
             mask_original: None,
@@ -419,7 +425,7 @@ fn option(p: &mut Process, o: &mut Options, act: Act, g: &Given) -> Result<(), S
                 p.error_exit(codes::NO_FILE, &what)?;
                 return Err(Stop::Exit(codes::NO_FILE & 0xff));
             };
-            let moved = file_name_only(to) != b"identity.nofile";
+            let moved = to != b"identity.nofile";
             o.surfaces.push(within::Given {
                 name: g.shown(0).to_vec(),
                 transform: moved.then_some(read),
@@ -428,7 +434,7 @@ fn option(p: &mut Process, o: &mut Options, act: Act, g: &Given) -> Result<(), S
         Act::Interior => {
             let names = [g.shown(0), b" and ", g.shown(1)].concat();
             told(p, b"using surfaces ", &names, b" to compute wm interior\n");
-            return Err(not_yet(p, "use a surface's interior (-interior)"));
+            o.interior = Some([0, 1].map(|k| g.shown(k).to_vec()));
         }
         Act::Mprage => {
             o.below = 15.0;
@@ -520,12 +526,15 @@ fn option(p: &mut Process, o: &mut Options, act: Act, g: &Given) -> Result<(), S
             (o.read, o.longitudinal) = (Some([g.name(0), g.name(1)]), longitudinal);
             if longitudinal {
                 o.no_1d = true;
+            } else {
+                o.beside = [g.name(0), g.name(1)];
             }
             let names = [g.shown(1), b" and ctrl points from ", g.shown(0)].concat();
             told(p, b"reading bias field from ", &names, b"\n");
         }
         Act::Write => {
             o.written = [g.name(0), g.name(1)];
+            o.beside = o.written.clone();
             told(p, b"writing ctrl pts to   ", g.shown(0), b"\n");
             told(p, b"writing bias field to ", g.shown(1), b"\n");
         }
@@ -555,12 +564,6 @@ fn option(p: &mut Process, o: &mut Options, act: Act, g: &Given) -> Result<(), S
 
 fn told(p: &mut Process, before: &[u8], name: &[u8], after: &[u8]) {
     p.put_out(&[before, name, after].concat());
-}
-
-/// What waits for another part of the library: one line, status 1.
-fn not_yet(p: &mut Process, what: &str) -> Stop {
-    p.put_err(format!("larmorx does not {what} yet\n").as_bytes());
-    Stop::Exit(1)
 }
 
 /// A label's file.

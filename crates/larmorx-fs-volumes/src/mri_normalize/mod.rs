@@ -404,6 +404,7 @@ impl Job {
         // segmentation's, or the resampling's own)
         if passes::serve(self, p, src)
             && self.o.control_out.is_none()
+            && self.o.interior.is_none()
             && (as_it_is || passes::same_grid(&labels.geom, &src.geom))
             && let Some(white) = passes::labelled(&labels, WHITE)
         {
@@ -431,6 +432,7 @@ impl Job {
     ) -> Result<(), Stop> {
         p.put_out(b"removing outliers in the aseg WM...\n");
         let below = crate::input::to_int(p, self.o.below.into());
+        let mut whole = None;
         let mut control = match labels {
             Labels::White(white) => {
                 if let Some(passes) = passes
@@ -448,6 +450,7 @@ impl Job {
                 for label in WHITE {
                     p.mri_copy_label(&mut labels, Dst::Given(&mut control), label)?;
                 }
+                whole = Some(labels);
                 control
             }
         };
@@ -457,6 +460,10 @@ impl Job {
             control = bytes;
         }
         p.mri_norm_add_file_points(&mut control, 1, Some(result))?;
+        if self.o.interior.is_some() {
+            self.from_interiors(p, result, &mut control, whole.as_ref())?;
+        }
+        drop(whole);
         p.put_out(b"Building bias image\n");
         let bias = p.mri_build_bias_image(result, &mut control, 0.0, self.threads)?;
         let mut bias = given(p, "the bias field", bias)?;
@@ -513,6 +520,22 @@ impl Job {
             let to = result.as_mut().map_or(Dst::New, Dst::Given);
             let made = p.mri_normalize_high_signal(&mut src, to, sigma, TARGET, threads)?;
             result = own(made).or(result);
+        } else if self.o.interior.is_some() {
+            p.put_out(b"computing initial normalization using surface interiors\n");
+            if !self.o.no_1d {
+                // (FreeSurfer has no volume then)
+                given(p, "the 1-D normalisation", None::<Mri>)?;
+            }
+            let mut control = crate::voxels::like(p, &src, types::UCHAR, 1)?;
+            let mut to = given(p, "the first normalisation", result.or(Some(src)))?;
+            self.from_interiors(p, &to, &mut control, None)?;
+            let bias = p.mri_build_bias_image(&mut to, &mut control, 0.0, self.threads)?;
+            let mut bias = given(p, "the bias field", bias)?;
+            if self.o.sigma > 0.0 {
+                self.smooth(p, &mut bias)?;
+            }
+            p.mri_apply_bias_correction(&mut to, &mut bias, Dst::Src, TARGET)?;
+            return Ok(to);
         } else if !self.o.longitudinal {
             return Ok(src);
         }

@@ -283,10 +283,7 @@ fn fill(
             let text =
                 "MRI::Shape::Shape(): volume size must be greater than 0 in every dimension\n";
             p.put_out(text.repeat(3).as_bytes());
-            p.error_exit(
-                codes::NO_MEMORY,
-                b"could not allocate memory for -999996 slices\n",
-            )?;
+            p.put_err(b"error: could not allocate memory for -999996 slices\n");
             return Err(Stop::Exit(1));
         }
         p.note(&FS_608, "its own message");

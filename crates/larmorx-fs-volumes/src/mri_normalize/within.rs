@@ -2,20 +2,22 @@
 //! `-surface`: a volume (recon-all's T2 or FLAIR image) made even by the white matter inside surfaces
 //! (`specs/mri_normalize.md` §3.2, §2.5, §2.7, §2.8).
 
-use larmorx_core::defects::FS_1015;
-use larmorx_fs_core::io::transform::Transform;
+use larmorx_core::defects::{FS_1015, FS_1746};
+use larmorx_fs_core::io::transform::{Map, Transform};
 use larmorx_fs_core::mri::{Mri, types};
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::volume::Dst;
+use larmorx_fs_core::volume::cma::{is_cortex, is_wm};
 use larmorx_fs_core::volume::sample::sample_type;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::Surface;
 use larmorx_fs_surf::read::mris_read;
 
 use super::passes::Passes;
-use super::{Job, PROGRAM, TARGET, copy, extents, failed, given, named, own};
+use super::{Job, PROGRAM, TARGET, extents, failed, given, named, own};
 use crate::bits::Bits;
 use crate::interior;
+use crate::surface_move::move_surface;
 use crate::text::{doubles, floats};
 use crate::voxels::{Reading, like};
 
@@ -25,10 +27,16 @@ pub(super) struct Given {
     pub transform: Option<Transform>,
 }
 
+/// `EDOM`.
+const EDOM: i32 = 33;
 /// The intensity a control point needs.
 const DARK: f32 = 10.0;
 /// The planes at each face of the volume that hold no control point.
 const BORDER: i32 = 4;
+/// §2.7: the gradient an edge needs; how far a walk goes, mm, and the most steps of one.
+const EDGE: f32 = 2.5;
+const FARTHEST: f64 = 10.0;
+const STEPS: u32 = 10_000_000;
 /// §2.5: the labels that are not white matter.
 const OTHERS: [i32; 31] = [
     0, 4, 5, 8, 10, 11, 12, 13, 14, 15, 17, 18, 26, 31, 43, 44, 47, 49, 50, 51, 52, 53, 54, 58, 63,
@@ -65,6 +73,8 @@ impl Job {
             let mut inside: Option<[Bits; 2]> = None;
             self.each_surface(p, |p, job, surface| {
                 let all = interior::interior(p, surface, &m, job.threads)?;
+                // (the root of a number below 0 that FreeSurfer's distances ask for)
+                p.errno = EDOM;
                 let deep = all.with_faces();
                 inside = Some(match inside.take() {
                     None => [all, deep],
@@ -123,7 +133,18 @@ impl Job {
         let line = "smoothing bias field with sigma=%2.3f\n";
         let line = floats(line, &[self.o.sigma]);
         p.put_out(b"Building bias image\n");
-        let mut passes = match super::passes::serve(self, p, &m) {
+        if let Some(read) = &self.o.read
+            && self.o.beside == *read
+        {
+            if p.mode().reproduce() {
+                p.note(&FS_1746, "written over");
+            } else {
+                p.note(&FS_1746, "left as they are");
+                self.o.beside = [None, None];
+            }
+        }
+        let quick = self.o.beside == [None, None] && super::passes::serve(self, p, &m);
+        let mut passes = match quick {
             true => Passes::new(p, &mut m, self.o.sigma, self.threads, 0)?,
             false => None,
         };
@@ -134,9 +155,7 @@ impl Job {
         } else {
             self.divide(p, &mut m, &control, &line)?;
         }
-        if p.env.get("FS_LEAVE_NANS").is_none() {
-            p.mri_remove_nans(&mut m);
-        }
+        self.reader.remove_nans(p, &mut m);
         named(p, "writing normalized volume to ", output, "\n");
         p.mri_write(&mut m, output, -1)?;
         let peak = p.vm_peak();
@@ -152,16 +171,62 @@ impl Job {
         mut work: impl FnMut(&mut Process, &Job, &Surface) -> Result<(), Stop>,
     ) -> Result<(), Stop> {
         for surface in std::mem::take(&mut self.o.surfaces) {
-            let Some(read) = mris_read(p, &surface.name, true)? else {
+            let Some(mut read) = read(p, &surface.name)? else {
                 let what = [b"could not surface ", &surface.name[..]].concat();
                 return Err(failed(p, codes::NO_FILE, &what));
             };
-            if surface.transform.is_some() {
-                p.put_err(b"larmorx does not move a surface by a transform (-surface) yet\n");
-                return Err(Stop::Exit(1));
+            if let Some(mut to) = surface.transform {
+                // (its inverse is made and not used; a morph's would show nothing)
+                if let Map::Array(_) = to.map {
+                    p.transform_invert(&mut to, None)?;
+                }
+                move_surface(p, &mut read, &mut to)?;
             }
             p.put_out(b"computing distance transform\n");
             work(p, self, &read)?;
+        }
+        Ok(())
+    }
+
+    /// §2.4, `-interior`: the control points of the white matter inside two surfaces, away from them: all of them, or
+    /// with a segmentation those of its white matter and cortex whose intensity is near the target.
+    pub(super) fn from_interiors(
+        &self,
+        p: &mut Process,
+        m: &Mri,
+        control: &mut Mri,
+        labels: Option<&Mri>,
+    ) -> Result<(), Stop> {
+        let names = self.o.interior.clone().unwrap_or_default();
+        let mut core = Bits::none(extents(control));
+        for name in names {
+            let Some(read) = read(p, &name)? else {
+                let what = b"could not read white matter surface from ";
+                let what = [&what[..], &name, b"\n"].concat();
+                return Err(failed(p, codes::NO_FILE, &what));
+            };
+            core.join(&interior::interior(p, &read, control, self.threads)?);
+        }
+        let more = p.nint(1.0 / f64::from(control.geom.xsize)) - 1;
+        for _ in 0..=more.max(0) {
+            core = core.inner(1, self.threads);
+        }
+        let [least, most] = [TARGET - self.o.below * 1.25, TARGET + self.o.above];
+        let [w, h, d] = extents(control);
+        for z in 0..d {
+            for y in 0..h {
+                for x in (0..w).filter(|&x| core.has([x, y, z])) {
+                    if let Some(labels) = labels {
+                        let label = f64::from(p.mri_get_vox_val(labels, x, y, z, 0, 0)?);
+                        let v = p.mri_get_vox_val(m, x, y, z, 0, 0)?;
+                        let near = (least..=most).contains(&v);
+                        if !(is_wm(label) || is_cortex(label)) || !near {
+                            continue;
+                        }
+                    }
+                    p.mri_set_vox_val(control, x, y, z, 0, 1.0, 0)?;
+                }
+            }
         }
         Ok(())
     }
@@ -239,7 +304,17 @@ impl Job {
                 None => None,
             };
             let other = given(p, "-mask_orig's volume", read)?;
-            leave_out(p, control, &other, |v| v < least)?;
+            if extents(&other) == extents(m) {
+                leave_out(p, control, &other, |v| v < least)?;
+            } else {
+                // (a mask on another grid: each point asks the voxel it lies in)
+                let made = p.mri_binarize(&mut { other }, Dst::New, least, 0.0, 1.0)?;
+                let mut other = given(p, "-mask_orig's volume", own(made))?;
+                let mut volume = volume_of(p, m, control)?;
+                p.mri_mask(&mut volume, &mut other, Dst::Src, 0, 0.0)?;
+                let bytes = volume.voxels.as_deref().unwrap_or_default();
+                *control = Bits::of(extents(m), bytes, |v| v != 0);
+            }
         }
         Ok(())
     }
@@ -331,7 +406,7 @@ impl Job {
             p.put_out(smoothing);
             self.smooth(p, &mut bias)?;
         }
-        let [control_name, bias_name] = self.o.written.clone();
+        let [control_name, bias_name] = self.o.beside.clone();
         if let Some(name) = control_name {
             named(p, "Writing control volume to ", &name, "\n");
             p.mri_write(&mut control, &name, -1)?;
@@ -351,6 +426,19 @@ impl Job {
 fn within_one(m: &Mri, least: f64) -> bool {
     let size = f64::from(m.geom.xsize);
     size > 0.1 && size < 2.0 && least > 0.5 * size && least <= 1.07 * size
+}
+
+/// `MRISread`. (The licence, whose check clears `errno`, was looked at when the volume was read.)
+fn read(p: &mut Process, name: &[u8]) -> Result<Option<Surface>, Stop> {
+    const CHECKED: &[u8] = b"SURFER_SIDEDOOR";
+    let before = p.env.get_bytes(CHECKED).map(<[u8]>::to_vec);
+    p.env.set(CHECKED, b"1");
+    let read = mris_read(p, name, true);
+    match before {
+        Some(v) => p.env.set(CHECKED, &v),
+        None => p.env.remove(CHECKED),
+    }
+    read
 }
 
 /// Bytes, 1 for the voxels of a set.
@@ -399,7 +487,14 @@ fn dark(p: &mut Process, m: &Mri, control: &mut Bits) -> Result<(), Stop> {
     Ok(())
 }
 
-/// §2.7: the points of a T2-weighted volume beyond an edge.
+/// A volume's Sobel gradient (three frames) and its size.
+fn gradient(p: &mut Process, m: &mut Mri, threads: usize) -> Result<[Mri; 2], Stop> {
+    let mut size = like(p, m, types::FLOAT, 1)?;
+    let made = p.mri_sobel(m, None, Some(&mut size), threads)?;
+    Ok([given(p, "a gradient", made)?, size])
+}
+
+/// §2.7: the points of a T2-weighted volume from which the way deeper into the surface meets an edge.
 fn edges(
     p: &mut Process,
     m: &mut Mri,
@@ -407,7 +502,81 @@ fn edges(
     control: &mut Bits,
     threads: usize,
 ) -> Result<(), Stop> {
-    let _ = (m, distance, control, threads, copy, &FS_1015);
-    p.put_err(b"larmorx does not remove a T2 image's outliers (-T2 -surface) yet\n");
-    Err(Stop::Exit(1))
+    let [mut slope, mut size] = gradient(p, m, threads)?;
+    let [mut inwards, _] = gradient(p, distance, threads)?;
+    let ridges = p.mri_non_max_suppress(distance, Dst::New, 0.0, 1)?;
+    let ridges = given(p, "the ridges", own(ridges))?;
+    p.mri_write(&mut inwards, b"dg.mgz", -1)?;
+    p.mri_write(&mut slope, b"g.mgz", -1)?;
+    p.mri_write(&mut size, b"m.mgz", -1)?;
+    let edges = p.mri_non_max_suppress(&mut size, Dst::New, EDGE, 1)?;
+    let mut edges = given(p, "the edges", own(edges))?;
+    drop(size);
+    p.mri_write(&mut edges, b"nm1.mgz", -1)?;
+    let count = edges.vox_per_vol as usize;
+    let at = |m: &Mri, k: usize| {
+        let b = m.voxels.as_deref().unwrap_or_default().as_chunks::<4>().0;
+        f32::from_le_bytes(b[k])
+    };
+    let three = |m: &Mri, k: usize| [0, 1, 2].map(|f| at(m, k + f * count));
+    for (k, v) in super::floats_of(&mut edges).iter_mut().enumerate() {
+        if f32::from_le_bytes(*v).abs() < f32::EPSILON {
+            continue;
+        }
+        let [a, b] = [&slope, &inwards].map(|m| three(m, k));
+        if a[0] * b[0] + a[1] * b[1] + a[2] * b[2] > 0.0 {
+            *v = [0; 4];
+        }
+    }
+    drop(slope);
+    p.mri_write(&mut edges, b"nm2.mgz", -1)?;
+    let mut volume = volume_of(p, m, control)?;
+    p.mri_write(&mut volume, b"c1.mgz", -1)?;
+    let [w, h, _] = extents(m);
+    let step = f64::from(m.geom.xsize) / 2.0;
+    let place = |q: [i32; 3]| ((q[2] * h + q[1]) * w + q[0]) as usize;
+    let inside = |q: [i32; 3]| (0..3).all(|k| (0..extents(m)[k]).contains(&q[k]));
+    let points: Vec<usize> = control.places().collect();
+    for k in points {
+        let k = k as i32;
+        let start = [k % w, k / w % h, k / w / h];
+        let first = three(&inwards, place(start));
+        let mut at_point = start.map(|v| v as f32);
+        let (mut q, mut walked, mut steps) = (start, 0.0, 0);
+        while walked < FARTHEST {
+            walked += step;
+            steps += 1;
+            if steps == STEPS {
+                p.note(&FS_1015, "an error");
+                let [x, y, z] = start;
+                let text = format!(
+                    "remove_surface_outliers_T2: the walk from control point ({x}, {y}, {z}) along the distance gradient does not end (voxel size %g)\n"
+                );
+                p.put_err(&floats(&text, &[m.geom.xsize]));
+                return Err(Stop::Exit(1));
+            }
+            let g = three(&inwards, place(q));
+            let length = (g[0] * g[0] + g[1] * g[1] + g[2] * g[2]).sqrt();
+            if length.abs() < f32::EPSILON {
+                break;
+            }
+            let g = g.map(|v| v / length);
+            at_point = [0, 1, 2].map(|k| at_point[k] + g[k] * 0.5);
+            q = at_point.map(|v| p.nint(f64::from(v)));
+            if !inside(q) {
+                break;
+            }
+            if at(&edges, place(q)) > 0.0 {
+                control.clear(start);
+                break;
+            }
+            let along = first[0] * g[0] + first[1] * g[1] + first[2] * g[2];
+            if along <= 0.0 || at(&ridges, place(q)) > 0.0 {
+                break;
+            }
+        }
+    }
+    let mut volume = volume_of(p, m, control)?;
+    p.mri_write(&mut volume, b"c2.mgz", -1)?;
+    Ok(())
 }

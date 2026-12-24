@@ -32,7 +32,8 @@ outside its own code; §5).
    (a file name `sub--version.mgz` too); corrected: only an argument equal to `--version`.
 4. `$FREESURFER_HOME/sources.csh` is sourced: `FREESURFER_HOME` unset: `FREESURFER_HOME: Undefined
    variable.`; the file missing: `<FREESURFER_HOME>/sources.csh: No such file or directory.` (both
-   standard error, status 1). (On Linux the file does nothing.)
+   standard error, status 1). (On Linux the file does nothing.) By default larmorx asks for neither
+   (FS-2023, `specs/mergeseg.md` §2).
 5. The options, in order. A value missing: `ERROR: flag <flag> requires one argument` (standard
    output, status 1). Any other word: `ERROR: flag <flag> not recognized` (status 1). `-h`, `-u`,
    `-usage`, `--usage`, `-help`, `--help`: the help (§7), status 1, when reached (an earlier

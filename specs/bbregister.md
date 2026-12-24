@@ -17,7 +17,7 @@ words: blanks and patterns in names are not supported by FreeSurfer (FS-1277).
 ## 1. The command line
 
 Without arguments: `Usage: bbregister --s <subj> --mov <volid> --reg <regfile> --<contrast>`, `Help:  bbregister --help`, status 1. `-version` anywhere in the
-arguments: `bbregister 8.2.0`, status 0 (FS-1274). `-h`, `-u`, `-help`, `--help`, `-usage`, `--usage`: the help (run it), status 1. `FREESURFER_HOME` must be set.
+arguments: `bbregister 8.2.0`, status 0 (FS-1274). `-h`, `-u`, `-help`, `--help`, `-usage`, `--usage`: the help (run it), status 1. `FREESURFER_HOME` must be set and hold `sources.csh` (by default larmorx asks for neither: FS-2023, `specs/mergeseg.md` §2).
 
 | option | effect (default) |
 |---|---|

@@ -20,7 +20,7 @@ rounded to `float` at each step.
 ## 1. The command line
 
 Without arguments: the usage, status 1. `SUBJECTS_DIR`, then `FREESURFER_HOME`, must be set: `ERROR: <name> not defined in
-environment` on standard error, status 1. The version options first (`freesurfer-core.md` §13). Then the options, in
+environment` on standard error, status 1. (By default larmorx needs `FREESURFER_HOME` only for an icosahedron: FS-2023.) The version options first (`freesurfer-core.md` §13). Then the options, in
 any order; those marked * are compared without case. A value is read as C's `sscanf` reads it (unchanged when
 there is no number).
 

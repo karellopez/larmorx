@@ -1,0 +1,322 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A volume's values at places between its voxels (`specs/wb-command.md` §9.2). Where the places are among
+//! the voxels is worked out once, for all frames.
+
+use rayon::prelude::*;
+
+use crate::matrix::inverse;
+use crate::report::Report;
+use crate::volume::{Grid, Volume};
+
+/// How a value is found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Method {
+    /// The voxel's in which the place lies.
+    Enclosing,
+    /// Between the eight voxels around the place.
+    Trilinear,
+    /// By uniform cubic B-splines through all voxels.
+    Cubic,
+}
+
+/// How far behind the outermost voxels' middles a place may be, in voxels.
+const BEYOND: f32 = 0.01;
+
+/// Places that one thread takes at a time.
+const SOME: usize = 1 << 12;
+
+/// A place outside of the volume.
+const OUTSIDE: usize = usize::MAX;
+
+/// A place: the voxel it is counted from, and how far behind it it is along each axis.
+#[derive(Clone, Copy, Debug)]
+struct Spot {
+    voxel: usize,
+    past: [f32; 3],
+}
+
+/// Places in a volume.
+pub struct Places {
+    method: Method,
+    dims: [usize; 3],
+    spots: Vec<Spot>,
+}
+
+/// The middle of a voxel, or a place between them, by a matrix's three rows.
+#[inline(always)]
+pub fn moved(m: &[[f32; 4]; 4], p: [f32; 3]) -> [f32; 3] {
+    std::array::from_fn(|r| m[r][0] * p[0] + m[r][1] * p[1] + m[r][2] * p[2] + m[r][3])
+}
+
+impl Places {
+    /// Where `points`, in millimetres, are in a volume.
+    pub fn new(grid: &Grid, points: &[[f32; 3]], method: Method) -> Places {
+        let dims = grid.dims;
+        // (between one voxel and itself there is nothing)
+        let method = if dims.contains(&1) {
+            Method::Enclosing
+        } else {
+            method
+        };
+        let back = inverse(&grid.matrix);
+        let spots = points
+            .par_iter()
+            .with_min_len(SOME)
+            .map(|&p| spot(moved(&back, p), dims, method))
+            .collect();
+        Places {
+            method,
+            dims,
+            spots,
+        }
+    }
+
+    /// Whether one of them is outside of the volume.
+    pub fn outside(&self) -> bool {
+        self.spots.par_iter().any(|s| s.voxel == OUTSIDE)
+    }
+
+    /// The values there of frames that `coefficients` prepared; `nothing`: the value outside.
+    pub fn values(&self, frame: &[f32], nothing: f32) -> Vec<f32> {
+        let mut out = vec![0.0; self.spots.len()];
+        out.par_chunks_mut(SOME)
+            .zip(self.spots.par_chunks(SOME))
+            .for_each(|(out, spots)| {
+                for (v, s) in out.iter_mut().zip(spots) {
+                    *v = if s.voxel == OUTSIDE {
+                        nothing
+                    } else {
+                        self.value(frame, s)
+                    };
+                }
+            });
+        out
+    }
+
+    fn value(&self, frame: &[f32], s: &Spot) -> f32 {
+        let [nx, ny, nz] = self.dims;
+        let plane = nx * ny;
+        match self.method {
+            Method::Enclosing => frame[s.voxel],
+            Method::Trilinear => {
+                let [x, y, z] = s.past;
+                let between = |a: f32, b: f32, t: f32| a * (1.0 - t) + b * t;
+                let line = |at: usize| between(frame[at], frame[at + 1], x);
+                let sheet = |at: usize| between(line(at), line(at + nx), y);
+                between(sheet(s.voxel), sheet(s.voxel + plane), z)
+            }
+            Method::Cubic => {
+                let at = [s.voxel % nx, s.voxel / nx % ny, s.voxel / plane];
+                let around =
+                    |c: usize, n: usize| [c.saturating_sub(1), c, c + 1, (c + 2).min(n - 1)];
+                let (i, j, k) = (around(at[0], nx), around(at[1], ny), around(at[2], nz));
+                let [x, y, z] = s.past.map(shares);
+                let mut sum = 0.0;
+                for (k, z) in k.iter().zip(z) {
+                    let mut sheet = 0.0;
+                    for (j, y) in j.iter().zip(y) {
+                        let row = &frame[k * plane + j * nx..][..nx];
+                        sheet += y
+                            * (row[i[0]] * x[0]
+                                + row[i[1]] * x[1]
+                                + row[i[2]] * x[2]
+                                + row[i[3]] * x[3]);
+                    }
+                    sum += z * sheet;
+                }
+                sum
+            }
+        }
+    }
+}
+
+/// Where among the voxels a place is.
+fn spot(at: [f32; 3], dims: [usize; 3], method: Method) -> Spot {
+    let outside = Spot {
+        voxel: OUTSIDE,
+        past: [0.0; 3],
+    };
+    let mut cell = [0usize; 3];
+    let mut past = [0.0; 3];
+    for a in 0..3 {
+        let last = (dims[a] - 1) as f32;
+        if method == Method::Enclosing {
+            let near = (at[a] + 0.5).floor();
+            if !(near >= 0.0 && near <= last) {
+                return outside;
+            }
+            cell[a] = near as usize;
+        } else {
+            if !(at[a] >= -BEYOND && at[a] <= last + BEYOND) {
+                return outside;
+            }
+            cell[a] = (at[a].max(0.0) as usize).min(dims[a] - 2);
+            past[a] = at[a] - cell[a] as f32;
+        }
+    }
+    Spot {
+        voxel: (cell[2] * dims[1] + cell[1]) * dims[0] + cell[0],
+        past,
+    }
+}
+
+/// What the four coefficients around a place count, `t` behind the second one (six times each: the
+/// coefficients are a sixth).
+fn shares(t: f32) -> [f32; 4] {
+    let u = 1.0 - t;
+    [
+        u * u * u,
+        (3.0 * t - 6.0) * t * t + 4.0,
+        (3.0 * u - 6.0) * u * u + 4.0,
+        t * t * t,
+    ]
+}
+
+/// A frame's coefficients: along each axis, c\[i-1\] + 4 c\[i\] + c\[i+1\] is the value, and behind the ends
+/// the last one stands again. Voxels that are no numbers count as 0; `true`: there are some.
+fn coefficients(frame: &[f32], dims: [usize; 3]) -> (Vec<f32>, bool) {
+    let [nx, ny, _] = dims;
+    let mut c: Vec<f32> = frame.to_vec();
+    let odd = c
+        .par_chunks_mut(1 << 16)
+        .map(|some| {
+            let odd = some.iter().any(|v| !v.is_finite());
+            if odd {
+                some.iter_mut()
+                    .filter(|v| !v.is_finite())
+                    .for_each(|v| *v = 0.0);
+            }
+            odd
+        })
+        .reduce(|| false, |a, b| a | b);
+    let [fx, fy, fz] = dims.map(factors);
+    c.par_chunks_mut(nx * ny).for_each(|plane| {
+        for row in plane.chunks_exact_mut(nx) {
+            row[0] *= fx[0];
+            for i in 1..nx {
+                row[i] = (row[i] - row[i - 1]) * fx[i];
+            }
+            for i in (0..nx - 1).rev() {
+                row[i] -= fx[i] * row[i + 1];
+            }
+        }
+        solved(plane, nx, &fy);
+    });
+    solved(&mut c, nx * ny, &fz);
+    (c, odd)
+}
+
+/// The elimination's factors for a line of `n` values: 4 on the diagonal, 5 at its ends, 1 beside it.
+fn factors(n: usize) -> Vec<f32> {
+    let mut last = 0.0;
+    (0..n)
+        .map(|i| {
+            let ends = i == 0 || i + 1 == n;
+            last = 1.0 / (if ends { 5.0 } else { 4.0 } - last);
+            last as f32
+        })
+        .collect()
+}
+
+/// Solves lines that go from one stretch of `step` values to the next.
+fn solved(all: &mut [f32], step: usize, f: &[f32]) {
+    const PART: usize = 1 << 12;
+    let n = f.len();
+    all[..step].iter_mut().for_each(|v| *v *= f[0]);
+    for i in 1..n {
+        let (before, here) = all.split_at_mut(i * step);
+        here[..step]
+            .par_chunks_mut(PART)
+            .zip(before[(i - 1) * step..].par_chunks(PART))
+            .for_each(|(h, b)| h.iter_mut().zip(b).for_each(|(h, b)| *h = (*h - b) * f[i]));
+    }
+    for i in (0..n - 1).rev() {
+        let (here, after) = all.split_at_mut((i + 1) * step);
+        here[i * step..]
+            .par_chunks_mut(PART)
+            .zip(after[..step].par_chunks(PART))
+            .for_each(|(h, a)| h.iter_mut().zip(a).for_each(|(h, a)| *h -= f[i] * a));
+    }
+}
+
+/// The values of some of a volume's frames at places, a list for each frame.
+pub fn sampled(
+    volume: &Volume,
+    frames: &[usize],
+    points: &[[f32; 3]],
+    method: Method,
+    report: &mut Report,
+) -> Vec<Vec<f32>> {
+    let places = Places::new(&volume.grid, points, method);
+    let found: Vec<(Vec<f32>, bool)> = frames
+        .par_iter()
+        .map(|&f| {
+            let nothing = volume.nothing[f / volume.components];
+            if places.method == Method::Cubic {
+                let (c, odd) = coefficients(volume.frame(f), volume.grid.dims);
+                (places.values(&c, nothing), odd)
+            } else {
+                (places.values(volume.frame(f), nothing), false)
+            }
+        })
+        .collect();
+    frames
+        .iter()
+        .zip(found)
+        .map(|(&f, (values, odd))| {
+            if odd {
+                ignored(volume, f, report);
+            }
+            values
+        })
+        .collect()
+}
+
+/// Says that a frame has voxels that are no numbers.
+fn ignored(volume: &Volume, frame: usize, report: &mut Report) {
+    report.warn(format!(
+        "ignored non-numeric input value when calculating cubic splines in volume '{}', frame #{}",
+        volume.name,
+        frame / volume.components + 1
+    ));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn splines_go_through_the_voxels() {
+        let dims = [5, 2, 3];
+        let frame: Vec<f32> = (0..30).map(|i| ((i * 7919) % 31) as f32 - 9.0).collect();
+        let (c, odd) = coefficients(&frame, dims);
+        assert!(!odd);
+        let grid = Grid {
+            dims,
+            matrix: crate::matrix::IDENTITY,
+        };
+        let points: Vec<[f32; 3]> = (0..30)
+            .map(|i| [(i % 5) as f32, (i / 5 % 2) as f32, (i / 10) as f32])
+            .collect();
+        for (method, frame) in [
+            (Method::Cubic, &c),
+            (Method::Trilinear, &frame),
+            (Method::Enclosing, &frame),
+        ] {
+            let found = Places::new(&grid, &points, method).values(frame, 0.0);
+            for (f, v) in found.iter().zip(
+                &(0..30)
+                    .map(|i| ((i * 7919) % 31) as f32 - 9.0)
+                    .collect::<Vec<_>>(),
+            ) {
+                assert!((f - v).abs() < 1e-4, "{method:?}: {f} {v}");
+            }
+        }
+        let far = Places::new(
+            &grid,
+            &[[4.02, 0.0, 0.0], [f32::NAN, 0.0, 0.0]],
+            Method::Trilinear,
+        );
+        assert_eq!(far.values(&frame, 7.0), [7.0, 7.0]);
+    }
+}

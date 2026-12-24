@@ -126,6 +126,33 @@ pub static COMMANDS: &[Entry] = &[
     ),
     (
         Command {
+            switch: "-surface-apply-warpfield",
+            title: "MOVE A SURFACE BY A FIELD OF DISPLACEMENTS",
+            params: &[
+                (Kind::Surface, "in-surf", "the surface"),
+                (
+                    Kind::Text,
+                    "warpfield",
+                    "a volume of three maps: the displacements along x, y and z in millimetres",
+                ),
+                (Kind::SurfaceOut, "out-surf", "output - the surface moved"),
+            ],
+            options: &[Opt {
+                switch: "-fnirt",
+                help: "the field is one of FSL's FNIRT",
+                params: &[(
+                    Kind::Text,
+                    "forward-warp",
+                    "the field that goes the other way, for its grid",
+                )],
+                options: &[],
+            }],
+            help: "A surface needs the inverse of the field that moves the volume it lies in: volumes are pulled, surfaces are pushed.",
+        },
+        surface_apply_warpfield,
+    ),
+    (
+        Command {
             switch: "-surface-modify-sphere",
             title: "GIVE A SPHERE ANOTHER RADIUS",
             params: &[
@@ -372,11 +399,26 @@ fn surface_apply_affine(run: &mut Run) -> Result<(), Failure> {
     let mut m = run.affine(run.given.text(1).to_owned())?;
     if let Some(o) = run.given.option("-flirt") {
         let (source, target) = (o.text(0).to_owned(), o.text(1).to_owned());
-        let source = run.grid(source)?;
-        let target = run.grid(target)?;
+        let source = run.spaces(source)?;
+        let target = run.spaces(target)?;
         m = ops::affine::of_flirt(&m, &source, &target);
     }
     let out = run.work(|_| ops::affine::apply(surface, &m))?;
+    run.write_surface(run.given.text(2).to_owned(), &out)
+}
+
+fn surface_apply_warpfield(run: &mut Run) -> Result<(), Failure> {
+    let surface = run.surface(run.given.text(0).to_owned())?;
+    let name = run.given.text(1).to_owned();
+    let mut fnirt = None;
+    if let Some(o) = run.given.option("-fnirt") {
+        let forward = o.text(0).to_owned();
+        fnirt = Some((run.spaces(name.clone())?, run.spaces(forward)?));
+    }
+    let field = run.volume(name)?;
+    let out = run.work(|report| {
+        ops::warpfield::apply(surface, field, fnirt.as_ref().map(|f| (&f.0, &f.1)), report)
+    })??;
     run.write_surface(run.given.text(2).to_owned(), &out)
 }
 

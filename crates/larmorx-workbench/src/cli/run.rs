@@ -16,9 +16,10 @@ use crate::matrix::Matrix;
 use crate::metadata::Metadata;
 use crate::metric::Metric;
 use crate::nifti::Header;
-use crate::ops::affine::{Grid, parse};
+use crate::ops::affine::{Spaces, parse};
 use crate::report::{Failure, Level, Report};
 use crate::surface::Surface;
+use crate::volume::Volume;
 
 /// A run of a command.
 pub struct Run<'a> {
@@ -39,10 +40,11 @@ pub struct Run<'a> {
     pub err: &'a mut dyn Write,
 }
 
-/// A surface or a metric.
+/// A file that was read.
 enum Loaded {
     Surface(Surface),
     Metric(Metric),
+    Volume(Volume),
 }
 
 /// A file that was read before its turn.
@@ -81,7 +83,7 @@ fn readable(dir: Option<&Path>, name: &str) -> Result<PathBuf, Failure> {
     }
 }
 
-/// Reads the surface or the metric in the file `name`.
+/// Reads the surface, the metric or the volume in the file `name`.
 fn load(
     dir: Option<&Path>,
     kind: Kind,
@@ -89,6 +91,9 @@ fn load(
     report: &mut Report,
 ) -> Result<Loaded, Failure> {
     let path = readable(dir, name)?;
+    if kind == Kind::Volume {
+        return Volume::read(name, &path, report).map(Loaded::Volume);
+    }
     let mut bytes = Vec::new();
     let read = File::open(&path).and_then(|mut f| {
         bytes.reserve_exact(f.metadata().map_or(0, |m| m.len() as usize) + 1);
@@ -155,7 +160,7 @@ impl<'a> Run<'a> {
         place(self.dir.as_deref(), name)
     }
 
-    /// Reads the surfaces and metrics that the line names side by side; each is handed out, with its
+    /// Reads the surfaces, metrics and volumes that the line names side by side; each is handed out, with its
     /// messages, when its turn comes ([`Run::file`]).
     pub fn read_ahead(&mut self, command: &Command) -> Result<(), Failure> {
         let names = self.given.files(command);
@@ -182,7 +187,7 @@ impl<'a> Run<'a> {
         Ok(())
     }
 
-    /// The next file, a surface or a metric.
+    /// The next file.
     fn file(&mut self, kind: Kind, name: &str) -> Result<Loaded, Failure> {
         let ahead = self.ahead.pop_front();
         let file = if let Some(a) = ahead.filter(|a| a.kind == kind && a.name == name) {
@@ -226,6 +231,15 @@ impl<'a> Run<'a> {
         Ok(s)
     }
 
+    /// A volume with its values.
+    pub fn volume(&mut self, name: String) -> Result<Volume, Failure> {
+        let Loaded::Volume(v) = self.file(Kind::Volume, &name)? else {
+            return Err(Failure::new("no volume"));
+        };
+        self.parent(&name, v.provenance.as_deref());
+        Ok(v)
+    }
+
     /// The matrix in a text file.
     pub fn affine(&mut self, name: String) -> Result<Matrix, Failure> {
         let path = self.path(&name);
@@ -247,8 +261,17 @@ impl<'a> Run<'a> {
         m
     }
 
+    /// What the official program's library says by itself when a volume's name is empty.
+    fn nameless(&mut self, name: &str) {
+        if name.is_empty() {
+            self.say();
+            let _ = writeln!(self.err, "QFSFileEngine::open: No file name specified");
+        }
+    }
+
     /// Where a volume's voxels are, by its header.
-    pub fn grid(&mut self, name: String) -> Result<Grid, Failure> {
+    pub fn spaces(&mut self, name: String) -> Result<Spaces, Failure> {
+        self.nameless(&name);
         let path = self.path(&name);
         let grid = Header::read(&name, &path, &mut self.report).and_then(|h| {
             let world = h.matrix(&mut self.report);
@@ -256,7 +279,7 @@ impl<'a> Run<'a> {
             let again = h.matrix(&mut self.report);
             let flirt = h.flirt(&again)?;
             h.close(&mut self.report);
-            Ok(Grid { world, flirt })
+            Ok(Spaces { world, flirt })
         });
         self.say();
         grid

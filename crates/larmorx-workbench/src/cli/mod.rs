@@ -23,10 +23,9 @@ use run::Run;
 pub const TOOLS: &[&str] = &["wb_command"];
 
 /// Commands that the replica has and the clean room gets later.
-const LATER: [&str; 4] = [
+const LATER: [&str; 3] = [
     "-create-signed-distance-volume",
     "-metric-dilate",
-    "-surface-apply-warpfield",
     "-volume-to-surface-mapping",
 ];
 

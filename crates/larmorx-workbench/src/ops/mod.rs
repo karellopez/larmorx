@@ -8,3 +8,4 @@ pub mod region;
 pub mod regression;
 pub mod resample;
 pub mod sphere;
+pub mod warpfield;

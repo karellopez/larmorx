@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 pub mod base64;
+pub mod caret;
 mod cells;
 pub mod cli;
 pub mod deflate;
@@ -19,6 +20,8 @@ pub mod numbers;
 pub mod ops;
 pub mod palette;
 pub mod report;
+pub mod sample;
 pub mod spheres;
 pub mod surface;
+pub mod volume;
 pub mod xml;

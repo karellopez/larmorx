@@ -253,12 +253,20 @@ impl Between {
 /// The least value of an image, as its bytes.
 fn darkest(datatype: i16, voxels: &[u8]) -> Vec<u8> {
     if datatype == nifti::FLOAT32 {
-        let mut values = voxels.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b));
+        let mut values = voxels
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|b| f32::from_le_bytes(*b));
         let first = values.next().unwrap_or(0.0);
         let least = values.fold(first, |a, v| if v < a { v } else { a });
         return least.to_le_bytes().to_vec();
     }
-    let values = voxels.as_chunks::<2>().0.iter().map(|b| i16::from_le_bytes(*b));
+    let values = voxels
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|b| i16::from_le_bytes(*b));
     values.min().unwrap_or(0).to_le_bytes().to_vec()
 }
 
@@ -433,9 +441,7 @@ pub(super) fn equal_slices(
         for p in &places[..z - 1] {
             line.extend(text![" ", G(f64::from(*p))]);
         }
-        line.extend(
-            b"]\n Recompiling with '-DmyInstanceNumberOrderIsNotSpatial' might help.\n",
-        );
+        line.extend(b"]\n Recompiling with '-DmyInstanceNumberOrderIsNotSpatial' might help.\n");
         log.out(line);
         return None;
     }
@@ -468,7 +474,10 @@ pub(super) fn equal_slices(
         }
     }
     let round = h.datatype == nifti::FLOAT32 && {
-        notices.add(&defects::DCM_48, "slices between those of an image of floats");
+        notices.add(
+            &defects::DCM_48,
+            "slices between those of an image of floats",
+        );
         notices.reproduce()
     };
     let between = Between {

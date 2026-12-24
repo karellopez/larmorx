@@ -234,10 +234,7 @@ impl Timing<'_> {
 
     /// Looks for times that cannot be (`checkSliceTiming`): the second volume's take their place.
     fn check(&mut self, of_day: bool, one_each: bool) {
-        let (i, j) = (
-            self.files[0],
-            self.files[usize::from(self.files.len() > 1)],
-        );
+        let (i, j) = (self.files[0], self.files[usize::from(self.files.len() > 1)]);
         let log = &mut *self.log;
         let verbose = self.options.prefs.verbose;
         let d = &mut self.headers[i];
@@ -441,8 +438,8 @@ impl Timing<'_> {
             },
             _ => return,
         };
-        for i in 0..n {
-            times[i] = time(place(i));
+        for (i, t) in times.iter_mut().enumerate().take(n) {
+            *t = time(place(i));
         }
     }
 
@@ -553,10 +550,7 @@ impl Timing<'_> {
             };
             corrected = false;
             if let Some(why) = why {
-                log.warning(text![
-                    "Unable to compute slice times for GE Diffusion",
-                    why
-                ]);
+                log.warning(text!["Unable to compute slice times for GE Diffusion", why]);
                 d.csa.slice_timing[0] = -1.0;
                 return;
             }
@@ -605,9 +599,7 @@ impl Timing<'_> {
         let d = &self.headers[self.files[0]];
         let log = &mut *self.log;
         if d.rtia_timer_ge <= 0.0 {
-            log.out(text![
-                "DICOM images do not report RTIA timer(0021,105E)\n"
-            ]);
+            log.out(text!["DICOM images do not report RTIA timer(0021,105E)\n"]);
             return;
         }
         let second = self.files.iter().skip(slices).take(slices);
@@ -619,9 +611,7 @@ impl Timing<'_> {
             return;
         }
         let ours = &d.csa.slice_timing;
-        let theirs = clock
-            .iter()
-            .map(|t| (f64::from(t - first) * 1000.0) as f32);
+        let theirs = clock.iter().map(|t| (f64::from(t - first) * 1000.0) as f32);
         let pairs: Vec<(f32, f32)> = ours.iter().copied().zip(theirs).collect();
         let most = pairs.iter().map(|(a, b)| (b - a).abs());
         let most = most.fold(0.0f32, |a, b| if a > b { a } else { b });
@@ -760,7 +750,11 @@ fn ge_times(
     if interleaved {
         let half = (moments - 1) / 2;
         for (i, at) in order.iter_mut().enumerate() {
-            *at = if i % 2 == 0 { i / 2 } else { half + i.div_ceil(2) };
+            *at = if i % 2 == 0 {
+                i / 2
+            } else {
+                half + i.div_ceil(2)
+            };
         }
         if together > 1 && corrected && moments > 2 && moments.is_multiple_of(2) {
             order.swap(moments - 1, moments - 3);
@@ -837,12 +831,7 @@ mod tests {
                 2,
             ),
             ("28\\LX\\MR29.1_EA_2039.g", "MR", 29.1, 0),
-            (
-                "30\\LX\\SIGNA_LX1.MR30.0_R01_2236.d",
-                "MR",
-                30.0,
-                1,
-            ),
+            ("30\\LX\\SIGNA_LX1.MR30.0_R01_2236.d", "MR", 30.0, 1),
         ] {
             let r = Release::of(text.as_bytes());
             assert_eq!(r.prefix, prefix.as_bytes());

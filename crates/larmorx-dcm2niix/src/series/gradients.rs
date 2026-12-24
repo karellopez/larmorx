@@ -149,11 +149,7 @@ pub(super) fn find(
         }
         if verbose {
             for x in &v {
-                log.out(text![
-                    "bxyz ",
-                    Gs(x, " "),
-                    "\n"
-                ]);
+                log.out(text!["bxyz ", Gs(x, " "), "\n"]);
             }
         }
         let mut found = false;
@@ -505,11 +501,7 @@ fn turn_others(
         ]);
     } else if d.slice_orient == ORIENT_TRANSVERSE || d.manufacturer != Manufacturer::Philips {
         if verbose {
-            log.out(text![
-                "Saving ",
-                n,
-                " DTI gradients. Validate vectors.\n"
-            ]);
+            log.out(text!["Saving ", n, " DTI gradients. Validate vectors.\n"]);
         }
     } else if d.slice_orient == ORIENT_UNKNOWN {
         log.warning(text![

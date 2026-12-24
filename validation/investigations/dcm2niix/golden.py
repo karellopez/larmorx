@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The program's own hashes for ``crates/larmorx-dcm2niix/tests/header_golden.rs`` and
-``image_golden.rs`` (each test into a folder of its own).
+"""The program's own hashes for ``crates/larmorx-dcm2niix/tests/header_golden.rs``,
+``image_golden.rs`` and ``series_golden.rs`` (each test into a folder of its own).
 
     LARMORX_DCM_KEEP=<folder> cargo test --release -p larmorx-dcm2niix --test header_golden
     python -P validation/investigations/dcm2niix/golden.py <folder> [--oracle FOLDER]
@@ -16,7 +16,11 @@ import argparse
 import hashlib
 import itertools
 import os
+import re
+import shutil
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 sys.path.append(str(Path(__file__).parent))
@@ -30,6 +34,51 @@ OPTIONS = {
     "images freesurfer": ("header_dump_fs", ["--verbose", "1", "--image", "1"]),
 }
 
+# The runs of series_golden.rs, with the program's own arguments.
+SERIES = {
+    "series": "-f %f_%p_%t_%s",
+    "series stacked": "-m y -y n -v 1 -f %s_%4r_%d",
+    "series apart": "-m o -x i -l y -p n -z 3 -f %s_%m_%z",
+}
+
+# What the command prints of itself.
+OWN = re.compile(r"(Conversion required|Chris Rorden's|Advanced feature)[^\n]*\n")
+
+
+def hashed(data: bytes) -> int:
+    """The harness's hash."""
+    mask = (1 << 64) - 1
+    h = 0xCBF29CE484222325 ^ len(data)
+    for i in range(0, len(data), 8):
+        h = ((h ^ int.from_bytes(data[i : i + 8], "little")) * 0x9E3779B97F4A7C15) & mask
+        h ^= h >> 29
+    return h
+
+
+def series(program: Path, options: str, folder: Path) -> str:
+    """What the program prints of a folder's list of files and writes, as the test lists it."""
+    with tempfile.TemporaryDirectory() as scratch:
+        out = Path(scratch, "out")
+        out.mkdir()
+        # The list names the files where the test had them: they are read here.
+        names = [Path(x).name for x in (folder / "list.txt").read_text().splitlines()]
+        at = Path(scratch, folder.name)
+        at.mkdir()
+        for name in names:
+            shutil.copy(folder / name, at / name)
+        (at / "list.txt").write_text("".join(f"{at / n}\n" for n in names))
+        given = ["-b", "n", "-z", "n", *options.split(), "-s", "y", "-o", str(out)]
+        done = subprocess.run([str(program), *given, str(at / "list.txt")], capture_output=True)
+        text = f"=== {folder.name[2:]}\nstatus {done.returncode}\n"
+        for printed in (done.stdout, done.stderr):
+            shown = OWN.sub("", printed.decode("utf-8", "replace"))
+            shown = shown.replace(str(out), "OUT").replace(str(at), "IN").replace("\\", "/")
+            text += shown + "\n" * (bool(shown) and not shown.endswith("\n"))
+        for path in sorted(out.iterdir()):
+            data = path.read_bytes()
+            text += f"{path.name} {len(data)} {hashed(data):016x}\n"
+        return text
+
 
 def listed_image(printed: bytes, errors: bytes, name: str, ours: str) -> str:
     """What the program prints of an image, the messages first, as the test lists it."""
@@ -41,6 +90,17 @@ def listed_image(printed: bytes, errors: bytes, name: str, ours: str) -> str:
     return text.decode("utf-8", "replace").replace(name, "FILE") + "".join(image)
 
 
+def told(name: str, listed: int, text: str, ours: str) -> bool:
+    """Prints the program's hash and the first line that is another one here; whether there is one."""
+    same = text == ours
+    print(name, listed, hashlib.sha256(text.encode()).hexdigest(), "same" if same else "")
+    if not same:
+        pairs = itertools.zip_longest(text.splitlines(), ours.splitlines())
+        at = next((i, a, b) for i, (a, b) in enumerate(pairs) if a != b)
+        print("  first difference, line", *at)
+    return not same
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("folder", type=Path)
@@ -48,6 +108,13 @@ def main() -> int:
     ap.add_argument("--oracle", type=Path, default=workspace / "oracles/dcm2niix-1.0.20241211")
     args = ap.parse_args()
     different = 0
+    for name, options in SERIES.items():
+        if (args.folder / f"{name}.txt").exists():
+            ours = (args.folder / f"{name}.txt").read_text("utf-8")
+            listed = [line[4:] for line in ours.splitlines() if line.startswith("=== ")]
+            program = args.oracle / "bin/dcm2niix"
+            text = "".join(series(program, options, args.folder / f"in{i}") for i in listed)
+            different += told(name, len(listed), text, ours)
     for name, (program, options) in OPTIONS.items():
         if not (args.folder / f"{name}.txt").exists():
             continue
@@ -65,14 +132,7 @@ def main() -> int:
                 continue
             text = (printed + errors).decode("utf-8", "replace").replace(str(path), "FILE")
             out.append(f"=== {path.name}\n{text}" + "".join(f"{k} {v}\n" for k, v in fields))
-        text = "".join(out)
-        same = text == ours
-        different += not same
-        print(name, len(listed), hashlib.sha256(text.encode()).hexdigest(), "same" if same else "")
-        if not same:
-            pairs = itertools.zip_longest(text.splitlines(), ours.splitlines())
-            at = next((i, a, b) for i, (a, b) in enumerate(pairs) if a != b)
-            print("  first difference, line", *at)
+        different += told(name, len(listed), "".join(out), ours)
     return min(different, 1)
 
 

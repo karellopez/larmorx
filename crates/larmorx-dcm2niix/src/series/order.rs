@@ -52,7 +52,13 @@ pub(super) fn by_number(
     for (n, &(key, i)) in sorted.iter().enumerate() {
         if n > 0 && sorted[n - 1].0 == key {
             if verbose {
-                log.out(text!["\t", &names(sorted[n - 1].1), "\t=\t", &names(i), "\n"]);
+                log.out(text![
+                    "\t",
+                    &names(sorted[n - 1].1),
+                    "\t=\t",
+                    &names(i),
+                    "\n"
+                ]);
             }
             doubled.push([sorted[n - 1].1, i]);
             continue;
@@ -171,9 +177,7 @@ pub(super) fn follow_places(
     if regular {
         return true;
     }
-    log.warning(text![
-        "Instance Number (0020,0013) order is not spatial.\n"
-    ]);
+    log.warning(text!["Instance Number (0020,0013) order is not spatial.\n"]);
     let all = &files[..slices * volumes];
     let n = Numbers::of(all, headers);
     first_frames(all, headers, log);

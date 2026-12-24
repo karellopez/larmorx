@@ -8,10 +8,10 @@ use std::path::Path;
 use larmorx_core::defects::UpstreamDefects;
 use larmorx_core::miniz::{InflateStream, MZ_DEFAULT_WINDOW_BITS, MZ_STREAM_END, MZ_SYNC_FLUSH};
 
+use crate::DicomHeader;
 use crate::message::{Messages, text};
 use crate::read::{atof, held};
 use crate::text::{ROOM_LARGE, Text};
-use crate::DicomHeader;
 
 /// A protocol's text.
 struct Protocol {
@@ -181,12 +181,7 @@ pub(super) struct Ge {
 }
 
 /// The protocol of a GE file, where it can be read.
-pub(super) fn ge(
-    path: &Path,
-    d: &DicomHeader,
-    verbose: i32,
-    log: &mut Messages,
-) -> Option<Ge> {
+pub(super) fn ge(path: &Path, d: &DicomHeader, verbose: i32, log: &mut Messages) -> Option<Ge> {
     let [at, len] = [d.protocol_block_start_ge, d.protocol_block_length_ge];
     if at < 0 || len < 20 {
         return None;

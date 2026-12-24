@@ -4929,6 +4929,8 @@ defects! {
         "dcm2niix writes a 4D image with the slices of its volumes mixed when a series' numbers run by slice or in no order (it puts them right for GE and Philips when they run by slice); larmorx puts each file at its place, its volume by its time";
     DCM_60 = "DCM-60", "dcm2niix", true,
         "dcm2niix drops the rest of a Siemens CT series from the first slice that lies nearer than the one before it (a rule for slices with drawings, which the scanner appends), also where the slices are in another order; larmorx drops only slices whose place is taken";
+    DCM_61 = "DCM-61", "dcm2niix", true,
+        "dcm2niix, as FreeSurfer builds it, adds the name endings of all images of one file together (the second echo is _e1_e2) and hands the first image's gradients on to the others; larmorx gives each image its own";
 }
 
 /// The register entry with ID `id`.

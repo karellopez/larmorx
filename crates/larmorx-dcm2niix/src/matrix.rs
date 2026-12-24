@@ -270,9 +270,8 @@ pub(crate) fn from_quaternion(h: &crate::NiftiHeader) -> Mat44 {
     if h.pixdim[0] < 0.0 {
         z = -z;
     }
-    let twice = |v: f64, size: f64| {
-        (F80::from_f64(2.0) * F80::from_f64(v) * F80::from_f64(size)).to_f32()
-    };
+    let twice =
+        |v: f64, size: f64| (F80::from_f64(2.0) * F80::from_f64(v) * F80::from_f64(size)).to_f32();
     with_origin(
         &[
             [

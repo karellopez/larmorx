@@ -20,6 +20,8 @@ pub struct Series {
     pub path: PathBuf,
     /// The endings of its name that keep it apart from others of its series.
     pub endings: String,
+    /// The file its numbers put first, as a place in the list of files.
+    pub begins: usize,
     /// Its files in the image's order, as places in the list of files.
     pub files: Vec<usize>,
     /// The first file's header, with what the whole series told since.
@@ -49,12 +51,8 @@ pub trait Output: Send {
     fn place(&mut self, name: &str, conflict: Conflict, log: &mut Messages) -> Option<PathBuf>;
 
     /// An image, its voxels in the order NIfTI wants.
-    fn image(
-        &mut self,
-        path: &Path,
-        header: &NiftiHeader,
-        voxels: Cow<'_, [u8]>,
-    ) -> io::Result<()>;
+    fn image(&mut self, path: &Path, header: &NiftiHeader, voxels: Cow<'_, [u8]>)
+    -> io::Result<()>;
 
     /// The gradients of the image at `path`.
     fn gradients(&mut self, path: &Path, gradients: &Gradients, separator: char) -> io::Result<()>;
@@ -108,11 +106,7 @@ impl Output for Folder {
             return Err(Refused::NoFolder);
         }
         if !writable(&self.folder) {
-            log.error(text![
-                "Unable to write to output folder: ",
-                shown,
-                "\n"
-            ]);
+            log.error(text!["Unable to write to output folder: ", shown, "\n"]);
             return Err(Refused::ReadOnly);
         }
         Ok(())

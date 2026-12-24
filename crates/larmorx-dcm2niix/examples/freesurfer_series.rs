@@ -2,11 +2,14 @@
 //! What FreeSurfer gets from dcm2niix for the series of one file, in the form of the harness
 //! `validation/investigations/dcm2niix/series_dump.cpp`.
 //!
-//! `freesurfer_series [--fix] [--threads N] <DICOM file> [<the wrapper's options: m=n,v=1>]`
+//! `freesurfer_series [--fix] [--copy] [--threads N] <DICOM file> [<the wrapper's options: m=n,v=1>]`
 
 #[path = "../tests/shared/show.rs"]
 #[allow(dead_code)]
 mod show;
+
+// `--copy`: as FreeSurfer's own copy of the source, which also hands on the gradients of a diffusion image
+// that tells none, all 0.
 
 use std::borrow::Cow;
 use std::io::{self, Write};
@@ -49,6 +52,10 @@ fn main() -> io::Result<()> {
     };
     if args[0] == "--fix" {
         prefs.defects = UpstreamDefects::Fix;
+        args.remove(0);
+    }
+    let copy = args[0] == "--copy";
+    if copy {
         args.remove(0);
     }
     let mut n_threads = 1;
@@ -104,7 +111,7 @@ fn main() -> io::Result<()> {
     writeln!(stdout, "@ status {}", done.status)?;
     // (An image of no volume has given nothing: a run that fails keeps those before it.)
     for (series, image) in &out.0 {
-        writeln!(stdout, "@ file {}", done.files[series.files[0]].display())?;
+        writeln!(stdout, "@ file {}", done.files[series.begins].display())?;
         writeln!(stdout, "@ endings {}", series.endings)?;
         let header = image.header.to_bytes();
         let hex: String = header.iter().map(|b| format!("{b:02x}")).collect();
@@ -115,7 +122,12 @@ fn main() -> io::Result<()> {
             image.header.image_bytes(),
             show::mixed(&image.voxels)
         )?;
-        for v in series.gradients.iter().filter(|g| !g.assumed).flat_map(|g| &g.volumes) {
+        for v in series
+            .gradients
+            .iter()
+            .filter(|g| copy || !g.assumed)
+            .flat_map(|g| &g.volumes)
+        {
             let bits = v.map(|v| format!("{:08x}", v.to_bits()));
             writeln!(stdout, "@ direction {}", bits.join(" "))?;
         }

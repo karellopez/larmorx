@@ -134,7 +134,7 @@ fn listed(path: &Path, log: &mut Messages) -> Result<Vec<PathBuf>, i32> {
 /// The last part of a path.
 fn last_part(path: &OsStr) -> &[u8] {
     let bytes = path.as_encoded_bytes();
-    let cut = bytes.iter().rposition(|b| [b'/', b'\\'].contains(b));
+    let cut = bytes.iter().rposition(|b| b"/\\".contains(b));
     &bytes[cut.map_or(0, |at| at + 1)..]
 }
 
@@ -314,6 +314,7 @@ impl Run<'_> {
             output: self.output,
             log: std::mem::take(&mut self.log),
             notices: std::mem::replace(&mut self.notices, Notices::new(self.options.prefs.defects)),
+            told: super::image::Told::default(),
         };
         let out = what(&mut work);
         self.log = work.log;
@@ -333,11 +334,8 @@ impl Run<'_> {
                 self.log
                     .out(text![file.as_os_str().as_encoded_bytes(), "\n"]);
             }
-            self.log.out(text![
-                "End of list (",
-                files.len(),
-                " in total)\n"
-            ]);
+            self.log
+                .out(text!["End of list (", files.len(), " in total)\n"]);
         }
         let ended = self.work(&files, Vec::with_capacity(files.len()), parent, |work| {
             let mut ended = Ended::default();
@@ -365,13 +363,8 @@ impl Run<'_> {
             if ended.converted == 0 {
                 return FAILED;
             }
-            self.log.error(text![
-                "Converted ",
-                ended.converted,
-                " of ",
-                n,
-                " files\n"
-            ]);
+            self.log
+                .error(text!["Converted ", ended.converted, " of ", n, " files\n"]);
             return SOME_FAILED;
         }
         if ended.converted == 0 {
@@ -430,8 +423,10 @@ impl Work<'_> {
         let i = self.headers.len();
         self.headers.push(header);
         if whole && options.search != Search::No {
-            self.notices
-                .add(&defects::DCM_53, "a search that finds a file of several volumes");
+            self.notices.add(
+                &defects::DCM_53,
+                "a search that finds a file of several volumes",
+            );
         }
         if whole && (options.search == Search::No || self.notices.reproduce()) {
             let status = self.convert(vec![i], &frames);
@@ -472,14 +467,17 @@ impl Work<'_> {
                         "a series beside a multi-frame file that comes last",
                     );
                 }
-                let frames = if self.notices.reproduce() { last } else { &none };
+                let frames = if self.notices.reproduce() {
+                    last
+                } else {
+                    &none
+                };
                 let sorted = if group.apart {
                     files
                 } else {
                     let names = |i: usize| self.files[i].as_os_str().as_encoded_bytes().to_vec();
                     let log = &mut self.log;
-                    let (kept, doubled) =
-                        by_number(&files, &self.headers, &names, verbose, log);
+                    let (kept, doubled) = by_number(&files, &self.headers, &names, verbose, log);
                     // Would the disk's order have kept another one of the same numbers?
                     let other = |&[a, b]: &[usize; 2]| places.get(b) < places.get(a);
                     if doubled.iter().any(other) {

@@ -9,9 +9,7 @@ use std::path::PathBuf;
 
 use larmorx_core::defects::UpstreamDefects;
 use larmorx_dcm2niix::Stream;
-use larmorx_dcm2niix::series::{
-    Conflict, Folder, Options, Range16, Search, Stack, Which, convert,
-};
+use larmorx_dcm2niix::series::{Conflict, Folder, Options, Range16, Search, Stack, Which, convert};
 
 fn main() -> io::Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();

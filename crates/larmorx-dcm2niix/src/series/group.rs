@@ -217,8 +217,8 @@ impl<'a> Grouping<'a> {
         let same_study = a.study_instance_uid.len() > 1
             && b.study_instance_uid.len() > 1
             && a.study_instance_uid == b.study_instance_uid;
-        let same_time = (a.date_time - b.date_time).abs() <= 0.0001
-            || (same_study && a.is_xa10a && b.is_xa10a);
+        let same_time =
+            (a.date_time - b.date_time).abs() <= 0.0001 || (same_study && a.is_xa10a && b.is_xa10a);
         if !same_study && !same_time {
             say(&mut told.study, log, || {
                 text![

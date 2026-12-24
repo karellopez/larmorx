@@ -5,12 +5,12 @@
 use larmorx_core::defects;
 
 use super::Reader;
-use crate::matrix::nearly;
 use super::value::{atof, numbers};
 use crate::code::{self, Compression, Manufacturer, Modality};
 use crate::crc::crc32;
 use crate::csa::whole;
 use crate::header::{MAX_DIMENSIONS, MAX_FRAMES};
+use crate::matrix::nearly;
 use crate::message::{G, Gs, text};
 use crate::text::{ROOM, Text};
 

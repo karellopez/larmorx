@@ -194,7 +194,13 @@ impl Namer<'_> {
     /// `%h`: a BIDS name with its folders.
     fn guessed(&mut self, log: &mut Messages) {
         let d = self.d;
-        let or_one = |s: &str| if s.is_empty() { "1".to_owned() } else { s.to_owned() };
+        let or_one = |s: &str| {
+            if s.is_empty() {
+                "1".to_owned()
+            } else {
+                s.to_owned()
+            }
+        };
         let subject = format!("sub-{}", or_one(&self.options.bids_subject));
         let session = format!("ses-{}", or_one(&self.options.bids_session));
         log.out(text![subject.as_str(), "<<<:::\n"]);
@@ -252,7 +258,14 @@ fn endings(d: &DicomHeader, options: &Options, given: &Given) -> Vec<(String, bo
         tell("_imaginary".into());
     }
     if add && d.has_real {
-        tell(if d.is_real_phase_map_hz { "_fieldmaphz" } else { "_real" }.into());
+        tell(
+            if d.is_real_phase_map_hz {
+                "_fieldmaphz"
+            } else {
+                "_real"
+            }
+            .into(),
+        );
     }
     if add && d.has_phase {
         tell("_ph".into());
@@ -261,7 +274,8 @@ fn endings(d: &DicomHeader, options: &Options, given: &Given) -> Vec<(String, bo
         }
     }
     let mut tell = |s: String| out.push((s, true));
-    if add && d.asl_flags == 0 && d.trigger_delay_time >= 1.0 && d.manufacturer != Manufacturer::Ge {
+    if add && d.asl_flags == 0 && d.trigger_delay_time >= 1.0 && d.manufacturer != Manufacturer::Ge
+    {
         let delay = (d.trigger_delay_time as f32).round() as i32;
         tell(format!("_t{delay}"));
     }
@@ -345,7 +359,7 @@ pub(super) fn file_name(
             FOLDER => MAIN_SEPARATOR as u8,
             _ => plain(b),
         };
-        let b = if b < 32 || b > 127 { b'_' } else { b };
+        let b = if (32..128).contains(&b) { b } else { b'_' };
         if b != b'_' || out.last() != Some(&b'_') {
             out.push(b);
         }
@@ -366,7 +380,9 @@ pub(super) struct Named {
 
 fn taken(path: &Path) -> bool {
     let kinds = [".nii", ".nii.gz", ".nrrd", ".nhdr"];
-    kinds.iter().any(|kind| std::fs::File::open(with(path, kind)).is_ok())
+    kinds
+        .iter()
+        .any(|kind| std::fs::File::open(with(path, kind)).is_ok())
 }
 
 /// The path of an image named `name` in `folder`, whose own folders are made; what is there
@@ -426,11 +442,7 @@ pub(super) fn file_free(
             let free = ('a'..='y').map(|letter| with(path, &letter.to_string()));
             let free = free.into_iter().find(|p| !taken(p));
             if free.is_none() {
-                log.error(text![
-                    "Too many NIFTI images with the name ",
-                    shown,
-                    "\n"
-                ]);
+                log.error(text!["Too many NIFTI images with the name ", shown, "\n"]);
             }
             free
         }

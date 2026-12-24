@@ -89,7 +89,11 @@ pub(super) fn turn(h: &mut NiftiHeader, voxels: &mut [u8], prefs: &Prefs) -> boo
     }
     let m = h.sform();
     let straight = |i: usize, j: usize| {
-        if i == j { m[i][j] > 0.0 } else { m[i][j] == 0.0 }
+        if i == j {
+            m[i][j] > 0.0
+        } else {
+            m[i][j] == 0.0
+        }
     };
     if (0..3).all(|i| (0..3).all(|j| straight(i, j))) {
         return false;
@@ -112,7 +116,15 @@ pub(super) fn turn(h: &mut NiftiHeader, voxels: &mut [u8], prefs: &Prefs) -> boo
     let strides = [1, old[0], old[0] * old[1]];
     let new = axes.map(|(i, _)| old[i]);
     let step = axes.map(|(i, sign)| strides[i] * sign);
-    let begin: isize = (0..3).map(|k| if step[k] < 0 { -step[k] * (new[k] - 1) } else { 0 }).sum();
+    let begin: isize = (0..3)
+        .map(|k| {
+            if step[k] < 0 {
+                -step[k] * (new[k] - 1)
+            } else {
+                0
+            }
+        })
+        .sum();
     let bytes = h.voxel_bytes();
     let line = bytes * new[0] as usize;
     let slice = line * new[1] as usize;

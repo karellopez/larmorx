@@ -33,8 +33,8 @@ use crate::tags::{self, tag};
 use crate::text::Text;
 use frames::Frames;
 use remap::Remap;
-pub(crate) use value::atof;
 use value::Value;
+pub(crate) use value::atof;
 use window::Window;
 pub(crate) use window::held;
 

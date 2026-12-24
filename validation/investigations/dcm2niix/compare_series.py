@@ -38,7 +38,8 @@ WORKTREE = Path(__file__).resolve().parents[3]
 WORKSPACE = Path(os.environ.get("LARMORX_WORKSPACE", WORKTREE.parent))
 # What a run prints of itself.
 OWN = re.compile(
-    rb"^(Conversion required .* seconds|Chris Rorden.s dcm2niiX version|Advanced feature: |undocumented )", re.M
+    rb"(Conversion required [\d.]+ seconds|Chris Rorden's dcm2niiX|Advanced feature: |undocumented )"
+    rb"[^\n]*\n"
 )
 
 
@@ -55,8 +56,7 @@ def run(command: list[str], folder: Path, out: Path, perturb: int = 0) -> tuple:
         return "no end", [], [], []
 
     def lines(text: bytes) -> list[bytes]:
-        text = text.replace(bytes(out), b"OUT")
-        return [x for x in text.splitlines() if not OWN.match(x)]
+        return OWN.sub(b"", text.replace(bytes(out), b"OUT")).splitlines()
 
     errors = lines(done.stderr)
     noted = [x.decode() for x in errors if x.startswith(b"larmorx: ")]
@@ -136,7 +136,7 @@ def freesurfer(folder: Path, options: str, args: argparse.Namespace) -> tuple:
     for path in chosen:
         given = [str(path), *([options] if options else [])]
         theirs = lines([str(args.theirs or home / "series_dump_fs"), *given])
-        fix = ["--fix"] if args.fix else []
+        fix = ["--fix"] * args.fix + ["--copy"] * bool(args.theirs)
         ours = lines([port, *fix, "--threads", str(args.threads), *given])
         noted += [x.decode() for x in ours[2] if x.startswith(b"larmorx: ")]
         images += sum(x.startswith(b"@ header") for x in ours[1])

@@ -17,7 +17,7 @@ use super::order::{follow_places, scales_vary, slices_first};
 use super::output::{Output, Series, with};
 use super::place::{TOLERANCE, distance, gantry_tilt, same_place, signed_distance};
 use super::times::{Steps, Timing, check_order};
-use super::{Options, Which, gradients, guess, ortho, protocol, reshape, same_number};
+use super::{Gradients, Options, Which, gradients, guess, ortho, protocol, reshape, same_number};
 use crate::code::{
     GE_EPI_PEPOLAR_FWD_REV_FLIP, GE_EPI_PEPOLAR_REV, GE_EPI_PEPOLAR_REV_FWD_FLIP, Manufacturer,
     Modality,
@@ -74,6 +74,17 @@ pub(super) struct Work<'a> {
     pub output: &'a mut dyn Output,
     pub log: Messages,
     pub notices: Notices,
+    /// What FreeSurfer is told of the image before it from the same files.
+    pub told: Told,
+}
+
+/// What FreeSurfer's build keeps from one image of a file to the next.
+#[derive(Default)]
+pub(super) struct Told {
+    endings: String,
+    gradients: Option<Gradients>,
+    /// The first file by its numbers.
+    begins: usize,
 }
 
 fn g(v: f32) -> G {
@@ -126,6 +137,10 @@ impl Work<'_> {
     /// multi-frame file.
     pub fn convert(&mut self, order: Vec<usize>, frames: &Volumes) -> i32 {
         let i = order[0];
+        self.told = Told {
+            begins: i,
+            ..Told::default()
+        };
         let d = &self.headers[i];
         let n = usize::try_from(d.xyz_dim[4]).unwrap_or(0);
         if !d.is_scale_or_te_varies || n < 2 {
@@ -274,7 +289,7 @@ impl Work<'_> {
         let localizer = d.is_localizer
             || kinds.iter().any(|kind| {
                 name.split_first()
-                    .is_some_and(|(c, rest)| [b'_', b'*'].contains(c) && rest == kind.as_bytes())
+                    .is_some_and(|(c, rest)| b"_*".contains(c) && rest == kind.as_bytes())
             });
         let what = if d.is_derived {
             text!["derived image(s)"]
@@ -363,8 +378,10 @@ impl Work<'_> {
             // original measures from them are another kind.
             let other = |&k: &usize| !nearly(self.headers[k].gantry_tilt.abs(), tilt.abs());
             if order.iter().any(other) {
-                self.notices
-                    .add(&defects::DCM_58, "a gantry's tilt that the files do not tell");
+                self.notices.add(
+                    &defects::DCM_58,
+                    "a gantry's tilt that the files do not tell",
+                );
                 if self.notices.fix() {
                     for &k in &order {
                         self.headers[k].gantry_tilt = tilt;
@@ -467,7 +484,9 @@ impl Work<'_> {
     fn precise_scales(&mut self, order: &[usize]) -> Option<Vec<[f32; 2]>> {
         let its = || order.iter().map(|&i| &self.headers[i]);
         let philips = |d: &DicomHeader| {
-            d.manufacturer == Manufacturer::Philips && !d.is_scale_varies_enh && d.inten_scale_philips != 0.0
+            d.manufacturer == Manufacturer::Philips
+                && !d.is_scale_varies_enh
+                && d.inten_scale_philips != 0.0
         };
         if !self.options.philips_precise || !its().all(philips) {
             return None;
@@ -541,8 +560,10 @@ impl Work<'_> {
     fn sizes(&mut self, h: &mut NiftiHeader, sizes: &[(usize, usize)]) -> Result<(), i32> {
         for &(axis, n) in sizes {
             if i16::try_from(n).is_err() {
-                self.notices
-                    .add(&defects::DCM_36, format!("an image of {n} slices or volumes"));
+                self.notices.add(
+                    &defects::DCM_36,
+                    format!("an image of {n} slices or volumes"),
+                );
                 if self.notices.fix() {
                     self.log.error(text![
                         "NIfTI holds at most 32767 voxels in a direction: ",
@@ -613,7 +634,12 @@ impl Work<'_> {
             if !same(d, 0.0) && d < before {
                 // A drawing lies where a slice lies already: some places have more files than others.
                 let place = |k: usize| &self.headers[k];
-                let at = |k: usize| order.iter().filter(|&&e| same_place(place(e), place(k))).count();
+                let at = |k: usize| {
+                    order
+                        .iter()
+                        .filter(|&&e| same_place(place(e), place(k)))
+                        .count()
+                };
                 if order.iter().all(|&k| at(k) == at(order[0])) {
                     self.notices.add(
                         &defects::DCM_60,
@@ -781,7 +807,11 @@ impl Work<'_> {
             self.uneven_slices(order, h, stack, &mut step, &mut varies)?;
         }
         let maker = self.headers[order[0]].manufacturer;
-        let swaps = [Manufacturer::Unknown, Manufacturer::Ge, Manufacturer::Philips];
+        let swaps = [
+            Manufacturer::Unknown,
+            Manufacturer::Ge,
+            Manufacturer::Philips,
+        ];
         if h.dim[4] > 0 && varies && step == 0.0 && swaps.contains(&maker) {
             let sizes = [h.dim[3], h.dim[4]].map(|n| usize::try_from(n).unwrap_or(0));
             slices_first(order, sizes[0], sizes[1]);
@@ -843,15 +873,19 @@ impl Work<'_> {
             return false;
         }
         let whole = |k: usize| k % slices;
-        let kept = of_place.iter().all(|its| its.iter().all(|&k| whole(k) == whole(its[0])));
+        let kept = of_place
+            .iter()
+            .all(|its| its.iter().all(|&k| whole(k) == whole(its[0])));
         let slice = |z: usize| whole(of_place[z][0]);
         let rises = (0..slices).all(|z| slice(z) == z);
         let falls = (0..slices).all(|z| slice(z) == slices - 1 - z);
         if kept && (rises || falls) {
             return false;
         }
-        self.notices
-            .add(&defects::DCM_59, "volumes whose slices are not told apart by their numbers");
+        self.notices.add(
+            &defects::DCM_59,
+            "volumes whose slices are not told apart by their numbers",
+        );
         if self.notices.reproduce() {
             return false;
         }
@@ -933,8 +967,7 @@ impl Work<'_> {
             self.headers[i].tr = (f64::from(tr) * 1000.0) as f32;
         }
         if vary {
-            self.log
-                .warning(text!["Seconds between volumes varies\n"]);
+            self.log.warning(text!["Seconds between volumes varies\n"]);
             if pet {
                 h.pixdim[4] = 0.0;
             } else {
@@ -1097,9 +1130,8 @@ impl Work<'_> {
         all.resize(bytes, 0);
         let (headers, files, options) = (&self.headers, self.files, self.options);
         let h = &one.header;
-        let alike = |d: &NiftiHeader| {
-            (d.dim[1], d.dim[2], d.bitpix) == (h.dim[1], h.dim[2], h.bitpix)
-        };
+        let alike =
+            |d: &NiftiHeader| (d.dim[1], d.dim[2], d.bitpix) == (h.dim[1], h.dim[2], h.bitpix);
         let load = |i: usize, place: &mut [u8]| -> Loaded {
             if i == first.0 {
                 place.copy_from_slice(&one.voxels);
@@ -1123,14 +1155,21 @@ impl Work<'_> {
             let mut out = Loaded {
                 messages: read.messages,
                 notices: read.notices,
-                fits: read.image.as_ref().map(|image| alike(&image.header)).ok_or(()),
+                fits: read
+                    .image
+                    .as_ref()
+                    .map(|image| alike(&image.header))
+                    .ok_or(()),
             };
             if let (Some(image), Ok(true)) = (read.image, out.fits) {
                 // As many voxels in a slice, other slices or volumes.
                 let mut notices = Notices::new(prefs.defects);
                 notices.add(
                     &defects::DCM_51,
-                    format!("a file of {} bytes among files of {size}", image.voxels.len()),
+                    format!(
+                        "a file of {} bytes among files of {size}",
+                        image.voxels.len()
+                    ),
                 );
                 out.fits = Ok(notices.reproduce());
                 out.notices.extend(notices.into_vec());
@@ -1190,7 +1229,13 @@ impl Work<'_> {
         let last = order[order.len() - 1];
         let path = self.files[i].clone();
         let level = prefs.verbose;
-        let wanted = guess::guess(&mut self.headers[i], &path, order.len(), level, &mut self.log);
+        let wanted = guess::guess(
+            &mut self.headers[i],
+            &path,
+            order.len(),
+            level,
+            &mut self.log,
+        );
         if options.ignore_derived && !wanted {
             let line = text![
                 "Ignoring derived image(s) of series ",
@@ -1224,8 +1269,10 @@ impl Work<'_> {
         let chosen = self.chosen(i, part);
         let mut conflict = options.conflict;
         if conflict == super::Conflict::Overwrite && (!chosen || options.which == Which::List) {
-            self.notices
-                .add(&defects::DCM_52, "-n with -w 1: a series that is not converted");
+            self.notices.add(
+                &defects::DCM_52,
+                "-n with -w 1: a series that is not converted",
+            );
             if self.notices.fix() {
                 conflict = super::Conflict::AddLetter;
             }
@@ -1301,7 +1348,13 @@ impl Work<'_> {
         }
         let d = &mut self.headers[i];
         let mut told = (h.scl_slope, h.scl_inter);
-        reshape::philips_scale(d, &mut told, options.philips_precise, verbose, &mut self.log);
+        reshape::philips_scale(
+            d,
+            &mut told,
+            options.philips_precise,
+            verbose,
+            &mut self.log,
+        );
         if !precise {
             (h.scl_slope, h.scl_inter) = told;
         }
@@ -1378,7 +1431,9 @@ impl Work<'_> {
                     "Ignoring derived diffusion image(s). Better isotropic and ADC maps can be generated later processing.\n"
                 ]);
             } else {
-                failed |= self.save(&with(&at, "_ADC"), &h, Cow::Borrowed(&voxels)).is_err();
+                failed |= self
+                    .save(&with(&at, "_ADC"), &h, Cow::Borrowed(&voxels))
+                    .is_err();
             }
         }
         failed |= self.overlays(&order, &as_read, &turned, &at).is_err();
@@ -1440,9 +1495,7 @@ impl Work<'_> {
                 if let Some(even) = even {
                     let path = with(&beside, "_Eq");
                     status = DONE;
-                    failed |= self
-                        .save_apart(&path, &even.header, &even.voxels)
-                        .is_err();
+                    failed |= self.save_apart(&path, &even.header, &even.voxels).is_err();
                 }
             }
         }
@@ -1466,16 +1519,48 @@ impl Work<'_> {
         if failed && status == DONE {
             status = FAILED;
         }
+        let (endings, gradients) = self.apart(name.endings, found.gradients);
         let series = Series {
             path: at,
-            endings: name.endings,
+            endings,
+            begins: self.told.begins,
             files: order,
             header,
             times: stack.times,
-            gradients: found.gradients,
+            gradients,
         };
         self.output.series(series, whole);
         status
+    }
+
+    /// The endings and gradients of an image. FreeSurfer's build never clears them between the images of
+    /// one file: a second echo's ending is `_e1_e2`, a phase image has the magnitude's gradients
+    /// (DCM-61).
+    fn apart(
+        &mut self,
+        endings: String,
+        gradients: Option<Gradients>,
+    ) -> (String, Option<Gradients>) {
+        if !self.options.prefs.freesurfer {
+            return (endings, gradients);
+        }
+        let told = &mut self.told;
+        if !told.endings.is_empty() || (told.gradients.is_some() && gradients.is_none()) {
+            self.notices.add(
+                &defects::DCM_61,
+                "several images from one file, for FreeSurfer",
+            );
+        }
+        if self.notices.fix() {
+            told.endings.clone_from(&endings);
+            told.gradients.clone_from(&gradients);
+            return (endings, gradients);
+        }
+        told.endings += &endings;
+        if gradients.is_some() {
+            told.gradients = gradients;
+        }
+        (told.endings.clone(), told.gradients.clone())
     }
 
     /// Whether the slices' distances let a 3D image be turned.
@@ -1577,11 +1662,8 @@ impl Work<'_> {
         let mut h = h.clone();
         h.vox_offset = 352.0;
         if h.image_bytes() < 1 {
-            self.log.out(text![
-                "Error: Image size is zero bytes ",
-                shown(path),
-                "\n"
-            ]);
+            self.log
+                .out(text!["Error: Image size is zero bytes ", shown(path), "\n"]);
             return Err(());
         }
         let done = self.output.image(path, &h, voxels);

@@ -8,7 +8,8 @@ Each call runs in a folder of its own with a home of its own, half of them with 
 ``--data``'s folders (``made_series.py``), a file of one, none, or one that is not there. Compared: the
 exit status, both streams (times masked), and every file left, the settings file and new folders included.
 A call that differs runs once more with the program's memory filled with a pattern: what the program never
-set is counted apart. ``-u`` is never among the arguments: the program asks the internet then. Exit status
+set is counted apart. ``--command "larmorx dcm2niix"``: the command itself, as it is installed, in place of the
+crate's example (the name in the usage's line is each program's own). ``-u`` is never among the arguments: the program asks the internet then. Exit status
 1 when something differs.
 """
 
@@ -28,12 +29,16 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from compare_series import never_set
+from compare_series import ascii_only, larmorx, never_set
 
 WORKTREE = Path(__file__).resolve().parents[3]
 WORKSPACE = Path(os.environ.get("LARMORX_WORKSPACE", WORKTREE.parent))
 TIMES = re.compile(rb"(required) [\d.]+ (seconds)(?: \([\d.]+ (for core code\)))?")
+# (The help calls the program by its name, larmorx's command by its own.)
+USAGE = re.compile(rb"^(usage: |  )larmorx (?=dcm2niix )", re.MULTILINE)
 YES_NO = ["y", "n", "Y", "N", "0", "1", "2", "3", "4", "o", "O", "i", "I", "l", "j", "b", "h", "H"]
+# How the program and larmorx are run (the parity suite puts the oracle cache's way in its place).
+START = subprocess.run
 ODD = ["", "q", "yes", "no", "-", "9", "é", "x y"]
 NAMES = [
     "%s", "%s_%r", "%f_%p_%t_%s", "%s.dcm", "", "%", "x%5s", "%4r_%o.dcm", "a/%s", "%t/%s_%p", ".%s", "%h",
@@ -98,7 +103,12 @@ def call(rng: random.Random, data: list[Path]) -> tuple[list[str], str | None]:
 
 
 def run(
-    command: list[str], settings: str | None, scratch: Path, data: list[Path], perturb: bool = False
+    command: list[str],
+    settings: str | None,
+    scratch: Path,
+    data: list[Path],
+    perturb: bool = False,
+    own: dict[str, str] | None = None,
 ) -> tuple:
     with tempfile.TemporaryDirectory(dir=scratch) as name:
         at = Path(name)
@@ -113,12 +123,12 @@ def run(
             command = [a.replace(str(folder), str(at / "data" / folder.name)) for a in command]
         if settings is not None:
             (at / "own/.dcm2nii.ini").write_text(settings)
-        env = dict(os.environ) | {"HOME": str(at / "own")}
+        env = dict(os.environ) | {"HOME": str(at / "own")} | (own or {})
         if perturb:
             env |= {"MALLOC_PERTURB_": "165", "GLIBC_TUNABLES": "glibc.malloc.tcache_count=0"}
-        done = subprocess.run(command, capture_output=True, env=env, cwd=at / "work", timeout=300)
+        done = START(command, capture_output=True, env=env, cwd=at / "work", timeout=300)
         streams = [
-            TIMES.sub(rb"\1 # \2 \3", s.replace(os.fsencode(at), b"AT"))
+            TIMES.sub(rb"\1 # \2 \3", USAGE.sub(rb"\1", s.replace(os.fsencode(at), b"AT")))
             for s in (done.stdout, done.stderr)
         ]
         errors, notice, notes = streams[1].partition(b"larmorx: upstream defect ")
@@ -131,11 +141,13 @@ def run(
         return done.returncode, streams[0], errors, left, (notice + notes).decode()
 
 
-def difference(a: tuple, b: tuple) -> str:
+def difference(a: tuple, b: tuple, text: bool = False) -> str:
+    """The first thing that differs; ``text``: the streams are text (:func:`ascii_only`)."""
     if a[0] != b[0]:
         return f"status {a[0]} | {b[0]}"
     for which in (1, 2):
-        x, y = a[which].splitlines(), b[which].splitlines()
+        x, y = (ascii_only(v[which]) if text else v[which] for v in (a, b))
+        x, y = x.splitlines(), y.splitlines()
         for i in range(max(len(x), len(y))):
             p, q = (v[i] if i < len(v) else b"(nothing)" for v in (x, y))
             if p != q:
@@ -152,6 +164,29 @@ def difference(a: tuple, b: tuple) -> str:
     return f"file {other[0]!r}" if other else ""
 
 
+def judge(
+    given: list[str], settings: str | None, data: list[Path], args: argparse.Namespace
+) -> tuple[str, str, int, str]:
+    """One call by both: ``same``, ``different``, ``crashed`` or ``never set``, what differs, the program's
+    status and larmorx's notices."""
+    program = str(args.oracle / "bin/dcm2niix")
+    port, own = larmorx(args)
+    theirs = run([program, *given], settings, args.scratch, data)
+    # (The program names itself by its path's last part.)
+    ours = run([*port, *given], settings, args.scratch, data, own=own)
+    text = bool(getattr(args, "command", None))
+    what = difference(theirs, ours, text)
+    kind = "same"
+    if what:
+        again = run([program, *given], settings, args.scratch, data, True)
+        kind = "different"
+        if theirs[0] < 0:
+            kind = "crashed"
+        elif difference(theirs, again, text):
+            kind = "never set"
+    return kind, what, theirs[0], ours[4]
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--data", nargs="+", type=Path, required=True)
@@ -163,29 +198,15 @@ def main() -> int:
     ap.add_argument("--scratch", type=Path, default=Path(tempfile.gettempdir()))
     ap.add_argument("--oracle", type=Path, default=WORKSPACE / "oracles/dcm2niix-1.0.20241211")
     ap.add_argument("--port", type=Path, default=WORKTREE / "target/release/examples/convert")
+    ap.add_argument("--command", help="larmorx's command, in place of --port's example")
     args = ap.parse_args()
     data = [p.resolve() for p in args.data]
     rng = random.Random(args.seed)
     calls = [call(rng, data) for _ in range(args.count)]
-    program, port = str(args.oracle / "bin/dcm2niix"), str(args.port.resolve())
+    args.port, args.fix, args.threads = args.port.resolve(), False, 1
 
     def one(its: tuple[list[str], str | None]) -> tuple:
-        given, settings = its
-        theirs = run([program, *given], settings, args.scratch, data)
-        # (The program names itself by its path's last part.)
-        ours = run(
-            [port, "--reproduce", "y", "--threads", "1", *given], settings, args.scratch, data
-        )
-        what = difference(theirs, ours)
-        kind = "same"
-        if what:
-            again = run([program, *given], settings, args.scratch, data, True)
-            kind = "different"
-            if theirs[0] < 0:
-                kind = "crashed"
-            elif difference(theirs, again):
-                kind = "never set"
-        return kind, what, theirs[0], ours[4]
+        return judge(*its, data, args)
 
     counts, statuses, noted = (collections.Counter() for _ in range(3))
     shown = 0

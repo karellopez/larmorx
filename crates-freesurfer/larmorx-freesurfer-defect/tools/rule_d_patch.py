@@ -7,7 +7,8 @@ CLOSED TO FREESURFER CLEAN-ROOM IMPLEMENTERS (it quotes the replica's code).
 Rule D (docs/porting-guide.md): these behaviours of the genetic search are kept as FreeSurfer has them until it is
 measured whether correcting them finds better patches. This script changes a COPY of the sources (never the
 worktree) so that the environment's ``LARMORX_RULE_D`` (``627,1563,1564,1567,1568`` or some of them) turns the
-corrections on, and prints at the end of each defect's search ``RULED defect <n> fitness <best> vertices <kept>``:
+corrections on, and prints at the end of each defect's search ``RULED defect <n> fitness <best> vertices <kept>`` and
+``TERMS defect <n> rest <the fitness without the normals' term> face <> vertex <> volume <> curvature <> normals <>``:
 
 - 627: the distribution of the edges' normal components, which a patch's own are compared with, is made of the
   components themselves;
@@ -59,6 +60,14 @@ CHANGES = {
         ("        if (max_i as f32) < st.threshold && 2 * niters < init {\n",
          "        let worst = if crate::fitness::rule_d(\"1568\") { max } else { max_i as f32 };\n"
          "        if worst < st.threshold && 2 * niters < init {\n"),
+        # (the kept patch's terms, after the program evaluates it once more: FS-627 changes the last
+        # term itself, so two runs are compared by the others)
+        ("    defect.fitness = fitness as f32;\n    if fitness != best.fitness {\n",
+         "    let _ = writeln!(\n        io.err,\n"
+         "        \"TERMS defect {} rest {:e} face {:e} vertex {:e} volume {:e} curvature {:e} normals {:e}\",\n"
+         "        defect.defect_number, fitness - f64::from(dp.tp.curv_ll), dp.tp.face_ll, dp.tp.vertex_ll,\n"
+         "        dp.tp.unmri_ll, dp.tp.qcurv_ll, dp.tp.curv_ll\n    );\n"
+         "    defect.fitness = fitness as f32;\n    if fitness != best.fitness {\n"),
         ("    // the patch kept (lines 13327-13497)\n",
          "    let _ = writeln!(\n        io.err,\n"
          "        \"RULED defect {} fitness {:e} vertices {}\",\n"

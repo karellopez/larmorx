@@ -125,7 +125,7 @@ def replica_run_builtin(
 
 # --- Upstream defects, D13 (larmorx/_defects.py) -----------------------------------------------
 
-#: A notice as Rust returns it: ``(entry, tool, mode, detail)``.
+#: A notice as Rust returns it: ``(entry, tool, mode, detail)``, the mode ``fix``, ``reproduce`` or ``kept``.
 Notice = tuple[str, str, str, str]
 
 def upstream_defects() -> list[tuple[str, str, str, bool]]:

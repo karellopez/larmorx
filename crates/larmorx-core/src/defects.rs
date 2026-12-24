@@ -13,7 +13,8 @@
 //!   arguments.
 //! - [`Defect`] is a register entry; [`DEFECTS`] lists every entry larmorx has a switch for.
 //! - [`Notice`] says that a defect changed this result (when fixed) or would have (when
-//!   reproduced). Tools return notices; the command lines print [`Notice::line`] on standard
+//!   reproduced); of a defect that is not corrected by default, that the result has it in either
+//!   mode (kept). Tools return notices; the command lines print [`Notice::line`] on standard
 //!   error and the Python wrappers raise `larmorx.UpstreamDefectWarning`.
 //!
 //! The descriptions of the AFNI, FSL and FreeSurfer entries describe observable behaviour only, as the
@@ -110,8 +111,9 @@ pub struct Defect {
     pub tool: &'static str,
     /// What the original does, by its observable behaviour.
     pub what: &'static str,
-    /// Whether [`UpstreamDefects::Fix`] corrects it. `false` for a defect whose correction is
-    /// available but not yet the default (a decision pending with the user; FSL-02).
+    /// Whether [`UpstreamDefects::Fix`] corrects it. `false` for a defect kept as the original
+    /// has it in both modes (rule C, or rule D before its measurement), whether or not a switch of
+    /// the library corrects it on request (FSL-02; [`Defect::on_request`]).
     pub fixed_by_default: bool,
 }
 
@@ -124,6 +126,18 @@ impl Defect {
             tool,
             what: self.what,
             fixed_by_default: self.fixed_by_default,
+        }
+    }
+
+    /// This entry where a switch of the library, not the mode, corrects a defect that is kept
+    /// otherwise (ITK-103, FS-120, FS-368): its notice says `corrected`. Not in [`DEFECTS`]: the
+    /// same ID.
+    pub const fn on_request(&self) -> Defect {
+        Defect {
+            id: self.id,
+            tool: self.tool,
+            what: self.what,
+            fixed_by_default: true,
         }
     }
 }
@@ -2607,7 +2621,7 @@ defects! {
         "a GDF crop box (MIN_CROP, MAX_CROP, with mri_convert's cropping) outside the integer range, or NaN, becomes the lowest integer";
     FS_680 = "FS-680", "FreeSurfer", true,
         "reading GE Genesis files (I.001, or names ending NNN.MR) and GE Signa LX files (names like e1s2i3) always ends with a crash (signal 11) once the series' file names are found: no such volume can be read";
-    FS_681 = "FS-681", "FreeSurfer", false,
+    FS_681 = "FS-681", "FreeSurfer", true,
         "reading GE Genesis files named I.<number> prints a second 'fname_format2 :' line from memory never written, or none (kept: no such line)";
     FS_682 = "FS-682", "FreeSurfer", true,
         "reading GE Genesis, GE LX or GE XIMG files, a % in the folder's or the series' name is taken as a C conversion when the other files' names are made: wrong names, a crash or an abort";
@@ -4427,7 +4441,7 @@ defects! {
         "tkregister2_cmdl --fstal with a transforms folder that cannot be written waits for a character of its standard input before it goes on; larmorx prints the same text and does not wait by default";
     FS_1786 = "FS-1786", "FreeSurfer", true,
         "tkregister2_cmdl --fslregout with a registration that has no inverse crashes (status 139); larmorx gives a clear error by default (status 1)";
-    FS_1787 = "FS-1787", "FreeSurfer", false,
+    FS_1787 = "FS-1787", "FreeSurfer", true,
         "tkregister2_cmdl --lta, --lta-inv, --gca and --gca-skull with a nonlinear morph, or with an .lta that holds no transform, read memory that is not a linear transform (garbage or a crash); larmorx gives a clear error in both modes";
     FS_1788 = "FS-1788", "FreeSurfer", true,
         "tkregister2_cmdl --freeview with --int writes 0 for the movable volume's voxel sizes in the file's second and third lines; larmorx writes the movable's by default";
@@ -5219,29 +5233,63 @@ impl Notice {
         }
     }
 
-    /// `corrected` or `reproduced`.
+    /// Whether the result has the defect as the original's does, in either mode (a defect that is
+    /// not corrected by default).
+    pub fn kept(&self) -> bool {
+        !self.defect.fixed_by_default
+    }
+
+    /// `corrected` or `reproduced`; `kept` for a defect that neither mode corrects.
     pub fn verb(&self) -> &'static str {
         match self.mode {
+            _ if self.kept() => "kept",
             UpstreamDefects::Fix => "corrected",
             UpstreamDefects::Reproduce => "reproduced",
         }
     }
 
-    /// `<ID> (<tool>) corrected: <detail>` (or `reproduced`).
+    /// What Python's warning calls its mode: `fix` or `reproduce`; `kept` for a defect that
+    /// neither corrects.
+    pub fn mode_name(&self) -> &'static str {
+        if self.kept() {
+            "kept"
+        } else {
+            self.mode.name()
+        }
+    }
+
+    /// The detail as the notice gives it: of a kept defect without a closing `(kept)` or `: kept`,
+    /// which the verb says.
+    pub fn detail_text(&self) -> &str {
+        let d = self.detail.as_str();
+        if !self.kept() {
+            return d;
+        }
+        [" (kept)", ": kept", "; kept"]
+            .iter()
+            .find_map(|end| d.strip_suffix(end))
+            .unwrap_or(d)
+    }
+
+    /// `<ID> (<tool>) corrected: <detail>` (or `reproduced`, or `kept`).
     pub fn message(&self) -> String {
         format!(
             "{} ({}) {}: {}",
             self.defect.id,
             self.defect.tool,
             self.verb(),
-            self.detail
+            self.detail_text()
         )
     }
 
     /// The line the command lines print on standard error:
     /// `upstream defect <ID> (<tool>) corrected: <detail> [<ENV>=reproduce gives <tool>'s
-    /// result]`. The Python wrappers recognise it in a replica's output (`larmorx._defects`).
+    /// result]`, or for a defect neither mode corrects `... kept: <detail> [as the original]`. The
+    /// Python wrappers recognise it in a replica's output (`larmorx._defects`).
     pub fn line(&self) -> String {
+        if self.kept() {
+            return format!("upstream defect {} [as the original]", self.message());
+        }
         let hint = match self.mode {
             UpstreamDefects::Fix => format!("{ENV}=reproduce gives {}'s result", self.defect.tool),
             UpstreamDefects::Reproduce => format!("{ENV}=fix corrects it"),
@@ -5424,6 +5472,35 @@ mod tests {
         let mut all = vec![n.clone()];
         push_once(&mut all, r);
         assert_eq!(all, vec![n]);
+    }
+
+    /// A defect that neither mode corrects: one line for both, which promises no other result.
+    #[test]
+    fn a_kept_defect_says_so() {
+        for mode in [UpstreamDefects::Fix, UpstreamDefects::Reproduce] {
+            for detail in ["3 offsets", "3 offsets (kept)", "3 offsets: kept"] {
+                let n = Notice::new(&FS_627, mode, detail);
+                assert!(n.kept());
+                assert_eq!(n.mode_name(), "kept");
+                assert_eq!(n.detail_text(), "3 offsets");
+                assert_eq!(
+                    n.line(),
+                    "upstream defect FS-627 (FreeSurfer) kept: 3 offsets [as the original]"
+                );
+            }
+        }
+        // a switch of the library that corrects one: the words of a correction
+        let n = Notice::new(
+            const { &FS_368.on_request() },
+            UpstreamDefects::Fix,
+            "restored (kept)",
+        );
+        assert!(!n.kept());
+        assert_eq!(n.mode_name(), "fix");
+        assert!(n.line().starts_with(
+            "upstream defect FS-368 (FreeSurfer) corrected: restored (kept) [LARMORX_UPSTREAM_DEFECTS=reproduce gives "
+        ));
+        assert!(lookup("FS-368").is_some_and(|d| !d.fixed_by_default));
     }
 
     #[test]

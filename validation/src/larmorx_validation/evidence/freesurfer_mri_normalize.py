@@ -238,6 +238,11 @@ def example(ctx: core.Context, ex_id: str, entry, run: str, *, title: str, outpu
         p["port"] = side.who if side else "input"
     ds = data_of(head_of(run))
     c = _changed(first, arrays[MAIN], wm)
+    if through:  # the 10 mm around that place (voxels of 1 mm)
+        x, y, z = (np.arange(n) - v for n, v in zip(ex.m.shape, at, strict=True))
+        near = x[:, None, None] ** 2 + y[None, :, None] ** 2 + z[None, None, :] ** 2 <= 100
+        c["near_before"] = float(ex.values(ex.key(base, out))[near].mean())
+        c["near_after"] = float(ex.values(ex.key(MAIN, out))[near].mean())
     sec = fs.seconds(info)
     times = "; ".join(f"{fs.label(PROGRAM, s)[0]} ({s.mode + ', ' if s.who != 'original' else ''}{fs.threads(s.threads)}) {sec[s.label]:.1f}"
                       for s in sides)  # fmt: skip
@@ -271,7 +276,7 @@ def example(ctx: core.Context, ex_id: str, entry, run: str, *, title: str, outpu
         "provenance": common.provenance(info, f"{TOOL}/{entry.case}", [ds]),
         "order": fs.order(parts["panels"], diffs, [["The original against its input: what the program changed", [f"{MAIN}-{base}"]]]),
         "shows": {
-            "text": shows.format(ports="Both ports give" if len(ports) == 2 else "The replica gives", **c) if ok else "The outputs differ; see the metrics.",
+            "text": shows.format(ports="Both ports give" if len(ports) == 2 else "The replica gives", **c).replace(", and Both", ", and both") if ok else "The outputs differ; see the metrics.",
             "verdicts": [
                 {"diff": f"{p}-{MAIN}", "port": next(s.who for s in sides if s.label == p),
                  "verdict": next(x["verdict"] for x in diffs if x["id"] == f"{p}-{MAIN}")}
@@ -342,7 +347,8 @@ def examples(ctx: core.Context) -> tuple[list[dict], list]:
                 "built on this image, so a value that differs here would move them."),
         example(ctx, "brain-ds005003", g, "ds005003-sub-RS001-classic", title="The second call on a brain with a glioma",
                 output="brain.mgz", inputs=[NORM, ASEG], show="brain", view="slices", sides=SIDES, plane="axial", call=SECOND,
-                shows="FreeSurfer's segmentation has no label for a tumour: it calls this one partly cortex and partly white matter, so the program may take control points there. " + moved + " {ports} FreeSurfer's `brain.mgz`, every voxel.",
+                shows="FreeSurfer's segmentation has no label for a tumour: it calls this one partly cortex and partly white matter. So the program brightens it as if it were darkened white matter: from "
+                "{near_before:.0f} to {near_after:.0f} on average within 10 mm of the crosshair. That is FreeSurfer's behaviour, and {ports} its `brain.mgz`, every voxel.",
                 summary="The three slices go through the tumour, a 70 ml frontal glioma. The segmentation's white matter, drawn over the input, shows which part of it the program was told to treat "
                 "as white matter.", through=(-24.4, 40.0, 45.0)),
         example(ctx, "t1-ds000228", k, "ds000228-sub-pixar008-classic", title="The first call on a child of three and a half years",

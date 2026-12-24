@@ -16,7 +16,8 @@ scripts/orchestration/boxed.sh 4 python -P $D/check.py --model $W/place --work $
 
 ## Results (relay 49, 2026-12-24)
 
-RESULTS_PLACE
+- **All 36 recorded placements (six heads, both hemispheres, `white.preaparc`, `white`, `pial.T1`): 4,588,260 vertices, 0 differ in any coordinate; 4,158 lines, 0 differ** (`check.py`).
+- The volumes (`volumes.py` beside `--outvol-only`, one hemisphere, white and pial): 0 voxels. The still vertices beside `--ripflag-out`: the same 6,448.
 
 What the options spec and the library's text did not say, each found by a difference (all now in §8 or in the texts named):
 

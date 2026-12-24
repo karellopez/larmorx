@@ -215,7 +215,8 @@ The lines print `sse` and `rms` in float (`sse=%2.1f`), the line of a halving in
 
 Pial: the vertices outside `--pin-medial-wall`'s label take the white positions. The crossing faces removed (surfio §154.6: **still vertices do not move and are left out of the means**).
 
-**The model** (`validation/investigations/freesurfer-mris-place-surface-spec-check/`, closed: by this text's own writer; plain loops, one thread, one and a half to four minutes a placement): CHECK_8_8
+**The model** (`validation/investigations/freesurfer-mris-place-surface-spec-check/`, closed: by this text's own writer; plain loops, one thread, one and a half to ten minutes a placement; relay 49, 2026-12-24): **all 36 recorded placements, 4,588,260 vertices: 0 differ in any coordinate; the 4,158 lines with numbers (the volumes' counts, the crossings, the midline, the targets, every step): 0 differ.** The still vertices of one placement beside `--ripflag-out`: the same. Not met in the 36: two vertices within 0.01 mm at the border of a cell (FS-1861), a vertex
+with fewer than five neighbours in `N2`, a fit without an inverse.
 
 ### 8.9 The lines of a placement
 

@@ -480,9 +480,10 @@ fn join(
     }
     let [w, h, d] = to.e;
     let mut least = 26;
-    let mut turn = 0;
     loop {
         let (mut filled, mut left_over, mut most) = (0, 0, 0);
+        // (equal counts go to the sides in turn, each pass from the left one on)
+        let mut turn = 0;
         // (a pass looks at the voxels as the one before left them)
         let before = Grid {
             v: &mut to.v.to_vec(),

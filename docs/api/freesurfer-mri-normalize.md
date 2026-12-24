@@ -20,7 +20,8 @@ With `upstream_defects="reproduce"` it gives FreeSurfer's exit status, output, m
 ([the record](../validation/freesurfer-normalize.md)). By default it differs only where a defect below is corrected.
 
 **Not yet:** `-surface` and `-interior` (they need larmorx's surfaces): one line says so, exit status 1.
-recon-all and fMRIPrep use none of them.
+recon-all's `-T2pial` and `-FLAIRpial` call `mri_normalize` with `-surface` for the second image, and so does fMRIPrep where a
+subject has a T2-weighted one; the calls for the T1-weighted image use neither.
 
 **Speed.** recon-all's two calls take some 3 seconds each on one thread, FreeSurfer's a minute or more. The field of the
 control points is made only where the head is not 0, its layers go through the head together, a few at a time, so that

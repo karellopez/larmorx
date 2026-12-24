@@ -348,7 +348,7 @@ def against_recording(head: Path, words: list[str], name: str, checks: CheckList
 
 
 def run_head(head: Path, checks: CheckList) -> None:
-    """recon-all's calls on a head: the two whose inputs the recording kept against the volumes it kept, the
+    """recon-all's calls on a head: those whose inputs the recording kept against the volumes it kept, the
     others (N3's output on the head's grid, the check of SynthMorph's warp, fMRIPrep's conversions) with the
     recording's volumes, FreeSurfer's program beside."""
     mri = f"{head}/mri"
@@ -357,6 +357,13 @@ def run_head(head: Path, checks: CheckList) -> None:
     if first and Path(first.group(1)).is_file():
         against_recording(head, [first.group(1)], "orig/001.mgz", checks)
     against_recording(head, [f"{mri}/rawavg.mgz", "--conform"], "orig.mgz", checks)
+    if Path(f"{mri}/orig/T2raw.mgz").is_file():
+        # (-T2pial: the second image as it was given, then on the first one's grid)
+        first = re.search(r"(?m)^ ?mri_convert (--no_scale 1 (\S+)) \S+/orig/T2raw\.mgz *$", log)
+        if first and Path(first.group(2)).is_file():
+            against_recording(head, first.group(1).split(), "orig/T2raw.mgz", checks)
+        moved = f"-odt float -at {mri}/transforms/T2raw.lta -rl {mri}/orig.mgz {mri}/orig/T2raw.mgz"
+        against_recording(head, moved.split(), "T2.prenorm.mgz", checks)
     lines = [
         f"{mri}/nu.mgz x.mgz --like {mri}/orig.mgz",
         f"{mri}/nu.mgz x.mgz --like {mri}/orig.mgz --conform",

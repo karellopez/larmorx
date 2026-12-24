@@ -100,7 +100,7 @@ labels 200, 210, 220, 230, 240; the default fill values 255 (left) and 127 (righ
 
 ### 1.1 The help
 
-FreeSurfer's help text of `mri_fill` (its XML rendered as `specs/freesurfer-core.md` §14), on
+FreeSurfer's help text of `mri_fill` (its XML rendered as `specs/freesurfer-argparse.md` §7), on
 standard output.
 
 ## 2. The inputs and the Talairach volume

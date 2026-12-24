@@ -24,7 +24,7 @@ import place  # noqa: E402
 import sphere as sp  # noqa: E402
 from compare import HEADS  # noqa: E402
 
-LINES = re.compile(r"^\d{3}: |^rms = |RMS incr|^mean border|maximum number|^#SI|intersect|no progress|FML|^removing|bright non-wm|nthresh")  # fmt: skip
+LINES = re.compile(r"^\d{3}: |^rms = |RMS incr|^mean border|maximum number|^#SI|intersect|no progress|FML|^removing|nthresh|^MRI(clip|find)|bright non-wm voxels")  # fmt: skip
 
 
 def lines(text: str) -> list[str]:

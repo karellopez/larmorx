@@ -9,7 +9,7 @@ behaviour, maths, conventions, messages and the validation plan, never code or r
 | Part | State |
 |---|---|
 | §1 Where it runs, §2 The reading path, §3 The method | READY: checked by a model that gives FreeSurfer's annotations bit for bit (§4.4) |
-| §4 The validation plan | the tool READY; **the judging rule (§4.2) PROPOSED: the orchestrator decides it before any candidate exists** |
+| §4 The validation plan | the tool READY; **the judging rule (§4.2) FINAL: equality only** (the orchestrator, 2026-12-24, before any candidate existed) |
 | §5 The speed plan, §6 Defects | READY |
 
 **Whoever implements it must not open** FreeSurfer's source, the replica crates (`crates-freesurfer/`), the findings `docs/findings/freesurfer-*.md`, `docs/freesurfer/`, the closed probes and models (`validation/probes/fs-*`,
@@ -60,7 +60,7 @@ Four details decide vertices, and the options spec now says each **(observed**, 
 - `validation/investigations/freesurfer-mris-ca-label-compare/parcellation.py` (open; its README has every command), recon-all's calls: `recorded`: the 36 recorded calls (six heads, both hemispheres, three atlases): the annotation file byte for byte, both streams; `seeds`: what another random order changes; `speed`.
 - `validation/investigations/freesurfer-mris-ca-label-probe/compare.py` (open): every option, message and failure, small atlases drawn at random, atlases with two and three inputs.
 
-### 4.2 The judging rule: PROPOSED (the orchestrator's word is needed before any candidate exists)
+### 4.2 The judging rule: FINAL (the orchestrator, 2026-12-24, before any candidate existed)
 
 **Equality, and no other way**: `recorded` 36 of 36 in both modes; the probe's cases equal in `reproduce`, its default different only where a defect of §6 is corrected. Why no statistical way: another order of the visits changes 0.4 to 2.4 % of the vertices (§4.3), and these labels say which vertices of the final surfaces may move and go into every table; and the exact order costs a fifth of a
 second (§5: measured), so a program of its own order would gain nothing for the spread it brings.

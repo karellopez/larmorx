@@ -12,3 +12,8 @@ source. What the clean room may use is the spec, the open tool
 
 What it showed: the text's five corrections (the spec's head), and with them FreeSurfer's labels bit for bit on all six recorded heads where the model draws
 FreeSurfer's own random orders (seed -1); with other seeds, how much the order of the visits decides (the spec's §7.3). Results: the spec's §7.4.
+
+## The renormalisation with a linear transform (relay 49, 2026-12-24)
+
+`linear.cpp`: `specs/freesurfer-mri-ca-register.md` §4.9a, what `mri_ca_label -align <image> <affine> <atlas> <out>` does from `renormalizing input #0` to the last structure (built with `../freesurfer-volume-probe/build.sh`, which brings ITK's `vnl_qr`; its input
+files are named at its head). FreeSurfer's run ends there with `EXIT_AFTER_INT=1`. RESULTS_LINEAR One thing the text had left open: the atlas voxel's sums are single precision throughout (in double: one voxel of 19,233 in one structure, the third decimal of three matrices).

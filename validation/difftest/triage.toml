@@ -4584,3 +4584,30 @@ signature = ["reproduce: exit status", "reproduce: stdout", "reproduce: stderr"]
 status = "fixed"
 explanation = "`--ar2` of one frame ends FreeSurfer's program only when some voxel lies two or more from every face; in a volume of one slice nothing reads the missing variance, the program says `MRIfree: null pointer` and prints means that are not numbers. larmorx ended there too (one case of 13,200)."
 link = "validation/difftest/cases/freesurfer-mri-fwhm/ar2-one-slice.json"
+# ------------------------------------------------- Connectome Workbench's wb_command (2026-12-24)
+
+[[difference]]
+tool = "workbench-volume-to-surface-mapping"
+implementation = "replica"
+signature = ["reproduce: file out.func.gii"]
+status = "fixed"
+explanation = "First trial 2026-12-24 (11 of 5,067 cases): with `-gaussian` a vertex whose two surfaces meet has no width, and a voxel at distance 0 gets a NaN whose sign the compiler's order of two factors had turned round. The factors' order is x86-64's now, on every computer."
+link = "validation/difftest/cases/workbench-volume-to-surface-mapping/bell-without-width.json"
+
+[[difference]]
+tool = "workbench-create-signed-distance-volume"
+implementation = "replica"
+signature = ["default: file out.nii.gz"]
+status = "register"
+defect = "WB-25"
+explanation = "First trial 2026-12-24 (2 of 4,484 cases): a triangle without an inside (its corners on one line) that rounding gives one. The default had the right distances but did not say so."
+link = "validation/difftest/cases/workbench-create-signed-distance-volume/inside-by-rounding.json"
+
+[[difference]]
+tool = "workbench-metric-resample"
+implementation = "replica"
+signature = ["reproduce: file out.func.gii"]
+status = "register"
+defect = "WB-25"
+explanation = "First trial 2026-12-24 (1 of 3,547 cases): the same triangle; the replica's fast index did not look far enough for it. A surface with such a triangle is searched as Workbench does, with `reproduce`."
+link = "validation/difftest/cases/workbench-metric-resample/inside-by-rounding.json"

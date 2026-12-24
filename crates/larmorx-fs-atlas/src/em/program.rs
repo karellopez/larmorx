@@ -145,7 +145,7 @@ pub fn run(
 }
 
 /// Prints a C-style fatal error and gives its exit status.
-pub(super) fn fatal(p: &mut Process, code: i32, text: &[u8]) -> End {
+pub(crate) fn fatal(p: &mut Process, code: i32, text: &[u8]) -> End {
     p.error_printf(code, text);
     p.flush();
     End::Status(larmorx_fs_core::messages::exit_status(code))

@@ -21,7 +21,7 @@ use super::moved::Moved;
 use super::order::Orders;
 use super::table::{Form, Table, forms};
 use super::unlikely::Unlikely;
-use super::{edits, insert, map, model, pieces};
+use super::{edits, gaussian, insert, laplacian, map, model, pieces};
 use crate::cli::From;
 use crate::diag::Marks;
 use crate::em::cli::f;
@@ -515,6 +515,9 @@ fn label(
         input = m;
     }
     marks.mark("the input read");
+    if s.weigh {
+        return laplacian::weigh(p, &input, place);
+    }
     let dims = [input.geom.width, input.geom.height, input.geom.depth].map(|v| v as usize);
     let sizes = [input.geom.xsize, input.geom.ysize, input.geom.zsize];
     let stores = Stores::of(input.kind);
@@ -541,6 +544,10 @@ fn label(
     }
     if s.no_hypo {
         model::remove_hypointensities(&mut atlas);
+    }
+    if let Some(mm) = s.gaussian {
+        atlas = gaussian::smooth(p, &atlas, mm);
+        marks.mark("the atlas smoothed");
     }
     let weights = renorm::class_priors(&atlas);
     model::smooth_means(&mut atlas, &weights, s.smoothings.max(0) as usize);

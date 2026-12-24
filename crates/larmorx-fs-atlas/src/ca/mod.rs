@@ -5,6 +5,8 @@
 //! its own design built for speed.
 //!
 //! - [`cli`], [`help`]: the command line (§2);
+//! - [`gaussian`]: `-gsmooth`, the atlas smoothed (§5.20);
+//! - [`laplacian`]: `-f`, the input weighted by its second derivative (§5.2);
 //! - [`map`]: where each voxel falls in the atlas (§4.1);
 //! - [`model`], [`table`]: the atlas before the labelling (§4.2) and made ready for it;
 //! - [`field`]: the posterior of a label among its neighbours, and the first labelling (§4.3, §4.4);
@@ -20,9 +22,11 @@
 pub mod cli;
 pub mod edits;
 pub mod field;
+pub mod gaussian;
 pub mod gibbs;
 pub mod help;
 pub mod insert;
+pub mod laplacian;
 pub mod map;
 pub mod model;
 pub mod more;

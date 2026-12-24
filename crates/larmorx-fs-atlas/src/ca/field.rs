@@ -130,7 +130,7 @@ impl Field<'_> {
         for i in a..b {
             if nb.label[i] == other {
                 // a share of about nothing is one never seen
-                return if f64::from(nb.prior[i]).abs() < 1e-15 {
+                return if nb.prior[i].abs() < f32::EPSILON {
                     never
                 } else {
                     self.table.log_beside[i]

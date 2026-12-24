@@ -93,6 +93,9 @@ pub struct Settings {
     pub shares: Option<Vec<u8>>,
     pub likelihood: Option<Vec<u8>>,
     pub hypo_priors: Option<Vec<u8>>,
+    /// `-f`; `-gsmooth` (mm).
+    pub weigh: bool,
+    pub gaussian: Option<f64>,
     /// The first option given whose method is not made yet.
     pub later: Option<String>,
 }
@@ -153,6 +156,8 @@ impl Default for Settings {
             shares: None,
             likelihood: None,
             hypo_priors: None,
+            weigh: false,
+            gaussian: None,
             later: None,
         }
     }
@@ -699,7 +704,7 @@ fn option(
             )
         }
         "GSMOOTH" => {
-            later = true;
+            s.gaussian = Some(num(0));
             format!(
                 "smoothing atlas with a Gaussian with sigma = {} mm",
                 f("%2.2f", num(0))
@@ -730,6 +735,10 @@ fn option(
                 "renormalizing using predicted intensity values in {}",
                 text(0)
             )
+        }
+        "F" => {
+            s.weigh = true;
+            String::new()
         }
         "FLASH" => {
             s.flash = true;

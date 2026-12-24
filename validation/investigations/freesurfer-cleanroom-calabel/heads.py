@@ -56,6 +56,7 @@ CASES = {
                    f"-write_likelihood lk.mgz {END}"),
     "previous": ("ds000005", f"-r seg.mgz -e 1 -expand -bigventricles -m bm.mgz -cblum-from-seg exseg.mgz {END}"),
     "right-histogram": ("ds002422", f"-rh -h -relabel_unlikely 5 .1 -w 1 step -write_likelihood lk.mgz {END}"),
+    "gaussian": ("ds005454", f"-gsmooth 3 -w 1 step -write_likelihood lk.mgz -relabel_unlikely 5 .1 {END}"),
     "affine": ("ds004173", "-prior 0.5 -relabel_unlikely 9 .3 -w 1 step norm.mgz t.lta {atlas} o.mgz"),
     "affine-align": ("ds000005", "-relabel_unlikely 9 .3 -prior 0.5 -align -w 1 step norm.mgz t.lta {atlas} o.mgz"),
     "flash-parms": ("ds000228", f"-flash_parms fp.txt -save_gca q.gca -w 1 step {CALL} {END}"),

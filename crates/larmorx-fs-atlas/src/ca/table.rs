@@ -224,7 +224,7 @@ impl Table {
                             let of = nb.start[6 * c + s] as usize..nb.start[6 * c + s + 1] as usize;
                             of.clone()
                                 .find(|&i| nb.label[i] == l)
-                                .filter(|&i| f64::from(nb.prior[i]).abs() >= 1e-15)
+                                .filter(|&i| nb.prior[i].abs() >= f32::EPSILON)
                                 .map_or(f64::NAN, |i| t.log_beside[i])
                         })
                         .sum()

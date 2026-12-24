@@ -4918,7 +4918,7 @@ defects! {
     DCM_54 = "DCM-54", "dcm2niix", true,
         "dcm2niix does not say when an image cannot be written (its name is too long, the disk is full); larmorx says it and ends with an error";
     DCM_55 = "DCM-55", "dcm2niix", true,
-        "dcm2niix gives the image of a tilted gantry a matrix whose slices follow one another across their plane, though the bed moves aslant, so only the first slice lies in its place; larmorx writes the step the slices' positions tell";
+        "dcm2niix gives the image of a tilted gantry a matrix whose slices follow one another at the distance between their planes, which is shorter than the bed's step, so only the first slice lies in its place; larmorx writes the step the slices' positions tell";
     DCM_56 = "DCM-56", "dcm2niix", true,
         "dcm2niix leaves the image of regions drawn on a series (_ROI) empty when the series has several volumes; larmorx fills it, one volume each";
     DCM_57 = "DCM-57", "dcm2niix", true,

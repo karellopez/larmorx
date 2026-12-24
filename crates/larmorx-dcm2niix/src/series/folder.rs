@@ -16,7 +16,7 @@ use super::order::by_number;
 use super::output::Output;
 use super::{Options, Search};
 use crate::message::{Messages, text};
-use crate::{HeaderRead, Kind, Volumes, is_dicom, read_header};
+use crate::{DicomHeader, HeaderRead, Kind, Volumes, is_dicom, read_header};
 
 /// How the program ends besides: nothing to convert, a folder that is none, some images failed.
 const NO_FILES: i32 = 2;
@@ -48,6 +48,8 @@ pub struct Converted {
     pub status: i32,
     /// The DICOM files found, in the order they were taken ([`super::Series::files`] counts in it).
     pub files: Vec<PathBuf>,
+    /// Their headers, with what the conversion told since.
+    pub headers: Vec<DicomHeader>,
 }
 
 /// The names in a folder, each with its place in the disk's list.
@@ -154,6 +156,7 @@ pub fn convert(input: &Path, options: &Options, output: &mut dyn Output) -> Conv
         log: Messages::default(),
         notices: Notices::new(options.prefs.defects),
         found: Vec::new(),
+        headers: Vec::new(),
     };
     let status = with_threads(options.n_threads, || run.input(input));
     let status = status.unwrap_or_else(|e| {
@@ -165,6 +168,7 @@ pub fn convert(input: &Path, options: &Options, output: &mut dyn Output) -> Conv
         notices: run.notices.into_vec(),
         status,
         files: run.found,
+        headers: run.headers,
     }
 }
 
@@ -175,6 +179,7 @@ struct Run<'a> {
     log: Messages,
     notices: Notices,
     found: Vec<PathBuf>,
+    headers: Vec<DicomHeader>,
 }
 
 impl Run<'_> {
@@ -302,7 +307,7 @@ impl Run<'_> {
     fn work<T>(
         &mut self,
         files: &[PathBuf],
-        headers: Vec<crate::DicomHeader>,
+        headers: Vec<DicomHeader>,
         parent: &[u8],
         what: impl FnOnce(&mut Work) -> T,
     ) -> T {
@@ -314,11 +319,13 @@ impl Run<'_> {
             output: self.output,
             log: std::mem::take(&mut self.log),
             notices: std::mem::replace(&mut self.notices, Notices::new(self.options.prefs.defects)),
+            before: self.headers.len(),
             told: super::image::Told::default(),
         };
         let out = what(&mut work);
         self.log = work.log;
         self.notices = work.notices;
+        self.headers.append(&mut work.headers);
         out
     }
 

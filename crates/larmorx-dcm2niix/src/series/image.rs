@@ -74,6 +74,8 @@ pub(super) struct Work<'a> {
     pub output: &'a mut dyn Output,
     pub log: Messages,
     pub notices: Notices,
+    /// Files of the folders before this one.
+    pub before: usize,
     /// What FreeSurfer is told of the image before it from the same files.
     pub told: Told,
 }
@@ -1302,6 +1304,8 @@ impl Work<'_> {
             }
             h.dim[4] = kept as i16;
         }
+        // (Files beyond the last whole volume of an XA scanner's series.)
+        voxels.truncate(h.image_bytes());
         for &k in &order {
             self.headers[k].converted_to_nii = 1;
         }
@@ -1522,8 +1526,8 @@ impl Work<'_> {
         let series = Series {
             path: at,
             endings,
-            begins: self.told.begins,
-            files: order,
+            begins: self.told.begins + self.before,
+            files: order.iter().map(|&i| i + self.before).collect(),
             header,
             times: stack.times,
             gradients,
@@ -1594,10 +1598,10 @@ impl Work<'_> {
         }
         let d = &self.headers[order[0]];
         let first = d.patient_position;
-        let last = if order.len() >= n {
-            self.headers[order[n - 1]].patient_position
-        } else {
-            d.patient_position_last
+        let one_slice = d.xyz_dim[3] < 2;
+        let last = match order.get(n - 1) {
+            Some(&i) if one_slice => self.headers[i].patient_position,
+            _ => d.patient_position_last,
         };
         let whole = [1, 2, 3].map(|k| last[k] - first[k]);
         let o = &d.orient;

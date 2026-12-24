@@ -120,14 +120,13 @@ def compare(folder: Path, options: str, args: argparse.Namespace) -> tuple:
             again = run(program, folder, at / "c", 165)
             filled = files(at / "c")
             for name in sorted(set(made) ^ set(found)):
-                (different if name in made else different).append(
-                    f"{name} only {'the program' if name in made else 'larmorx'}"
-                )
+                different.append(f"{name} only {'the program' if name in made else 'larmorx'}")
             for name in other:
                 same = name in filled and filecmp.cmp(made[name], filled[name], False)
                 a, b = made[name].read_bytes(), found[name].read_bytes()
                 where = next(
-                    (i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b))
+                    (i for i, (x, y) in enumerate(zip(a, b, strict=False)) if x != y),
+                    min(len(a), len(b)),
                 )
                 what = f"{name} byte {where} of {len(a)} ({len(b)})"
                 (different if same else unset).append(what)

@@ -127,7 +127,7 @@ fn the_program_and_the_port_give_the_same_series() {
             let list = folder(i).join("list.txt");
             let done = convert(&list, &options, &mut Folder::new(&out));
             let noted = |id: &&str| done.notices.iter().any(|n| n.defect.id == *id);
-            if !MEMORY.iter().any(|id| noted(id)) {
+            if !MEMORY.iter().any(noted) {
                 text += &listing(i, &folder(i), &out, &done);
                 listed += 1;
             }

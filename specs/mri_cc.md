@@ -109,11 +109,11 @@ segmentation (zeros of its type and geometry), is made for §2.5.
 
 1. Over every voxel, `xleft_min` the smallest column holding label 2 or 3 (left white matter and
    cortex; starting from `W`), `xright_max` the largest holding 41 or 42 (starting from 0).
-   `xmin = min - 1`, `xmax = max + 1` of the two. The region: columns `xmin - 1` to `xmax + 1`
-   (`dx = xmax - xmin + 2` columns from `xmin - 1`), all rows and slices.
+   `xmin = min - 1`, `xmax = max + 1` of the two. The region: `dx = xmax - xmin + 2` columns from
+   `xmin - 1`, so to `xmax`, all rows and slices.
 2. The left list: the voxels of the region whose value lies in `[2, 3]`; the right list: in `[41,
    42]` (values as `double`s; voxels outside the volume read as FreeSurfer's accessors read them:
-   FS-52, FS-53); along each axis every `(s + 1)`-th voxel from the region's first (`-s`), in the
+   FS-52, FS-53); along each axis every `(s + 1)`-th voxel from the region's first (`-s`, 0 by default), in the
    order columns outermost, then rows, then slices. `<nl> voxels in left wm, <nr> in right wm,
    xrange [<xmin>, <xmax>]`. A negative `-s`: FS-889 (an error in both modes).
 3. The midline voxels: a volume of the segmentation's type and geometry, 1 at each voxel whose
@@ -168,7 +168,8 @@ segmentation (zeros of its type and geometry), is made for §2.5.
    from 1 to `t`, each row and slice, the columns `b + i` then `b - i`: a voxel labelled 2 or 41 in
    `A` set in `T2` to 128 when its 3 x 3 x 3 neighbourhood in `C` holds a 128, else to 0; `T2`
    copied into `C` after each `i`.
-7. `C` dilated four times (`MRIdilate`, into a new volume and then in place); its connected
+7. A copy of `C` dilated four times (`MRIdilate`, into a new volume and then in place): it serves only to find the segments, `C` itself is not
+   dilated; its connected
    segments of values in `[1, 255]` (`MRIsegment`, `specs/freesurfer-filter.md` §22); the largest
    (`MRIsegmentMax`) kept: `C`'s voxels of that segment (`MRIsegmentToImage` from `C`) copied over
    `C`. The centre so far: `(b, y0, z0)`.
@@ -183,7 +184,8 @@ segmentation (zeros of its type and geometry), is made for §2.5.
 4. Dark white matter added back: for each column from `b - t` to `b + t`, each row and slice, a
    voxel that is 0 in the fornix volume, labelled 2 or 41 **in the segmentation as read** (not
    upright: FreeSurfer's frames are mixed here), 0 in `C` and whose sagittal 3 x 3 neighbourhood in
-   `C` holds more than one 128: set to 128 in `C`.
+   `C` holds more than one 128: set to 128 in `C`. **No voxel ever is**: `C` holds 0 and 100 by now (step 1's fill value), no 128 (§6's FS-1757:
+   observed on 12 heads and 160 seeded volumes by the clean room).
 
 ### 2.5 The fornix taken off a sagittal slice
 
@@ -223,13 +225,13 @@ from 0). `E` a copy of the slice; values read with `(int)` unless said `nint`.
 For `i` from 27 down, until a voxel is found or `i` reaches 0: each voxel of column `b` (rows
 outer, slices inner) labelled nonzero in `C` whose 3 x 3 x 3 neighbourhood holds at least `i`
 voxels of 128 sets the centre's row and slice; the scan of a row stops at the first such voxel but
-the next rows are still scanned, so the last row holding one wins.
+the next rows are still scanned, so the last row holding one wins. **None is ever found** (`C` holds 100, not 128: FS-1757), so the centre stays `(b, y0, z0)`.
 
 ### 2.7 `-lta`'s transform
 
 With `-lta f`: a linear transform array (voxel to voxel) whose matrix is the transform of §2.3 with
 `128 - b` added to its first row's translation (`float`), source and destination the norm volume's
-geometry, written to `f` (`LTAwrite`; not written: FS-1204). The transform's inverse is then
+geometry, its centre (`mean`) that of the box of the norm volume's values (as `LTAalloc` with a volume gives it, not 0), written to `f` (`LTAwrite`; not written: FS-1204). The transform's inverse is then
 filled for §4.2.
 
 ## 3. The white-matter path (`-a 0`)
@@ -271,10 +273,10 @@ the slice's width) of length `k`; when `thin < k < thick`: if `y > ymax` or (`y 
 kmax`): the column `x`, the row `y + k / 2`, `ymax = y`, `kmax = k`; else if `y == ymax`, `k ==
 kmax` and (`x` is the kept column + 1 or a run of such columns is open): a run open, counted;
 else if a run is open: the kept column moved by `count / 2`, the run closed. `e += 10`. (`ymax`,
-`kmax` start at 0; a found run ends the column's tries; each column starts again with `e` 50.)
+`kmax` start at 0; the first run met ends the column's tries, whatever its length, though only one between `thin` and `thick` is taken; each column starts again with `e` 50.)
 
 `ymax == 0` at the end: no column (§3.5). Otherwise the seed is the kept column and row and `zv`
-in Talairach millimetres (`MRIvoxelToWorld`), `<x>, <y>, <zv>` printed, and §3.3.
+in Talairach millimetres (`MRIvoxelToWorld`); `<x>, <y>, <zv>` printed in voxels, and §3.3.
 
 ### 3.3 The sagittal slices
 
@@ -283,11 +285,11 @@ in Talairach millimetres (`MRIvoxelToWorld`), `<x>, <y>, <zv>` printed, and §3.
 to `slices - 1`, `o = s - half`; for `i` = 0, 1, ...: the voxel of the seed moved by `o` mm along
 x (`MRIworldToVoxel`: `xv = nint`, `yv = nint - i`, `zv = nint`), the sagittal plane of `Tal` at
 column `xv`, flood-filled from `(zv, yv)` with threshold 5 and value 100 (`MRIfillFG`) giving its
-count `a`, the fill's bounding box (threshold 1); `moved <i> in slice <s> ` (a blank last) for `i`
+count `a`, the fill's bounding box (threshold 1); `moved <i> in slice <s> ` (a blank, then a new line) for `i`
 above 0; again while `a < 100` and `i < 5`.
 
-- A box at the slice's border (its first column or row 0, or its end at or past the slice's width
-  minus 1 in either direction) sets `a` to 0.
+- A box at the slice's border (its first column or row 0, or its end at or past **the volume's columns**
+  minus 1 in either direction: on a volume of fewer columns than 256 most slices count as cut) sets `a` to 0.
 - Unless the fill is larger than 1,100 voxels and `nint(y) - box_row > 11` (`y` the seed's row
   unrounded), and the box is less tall than `3.5 (y - box_row)`: the fill is cut (§3.4), its
   nonzero voxels counted again as `a`, and the slice flagged 0; otherwise flagged 1.
@@ -317,7 +319,7 @@ returned. A slice taller than 258 or wider than 257 voxels: FS-1209.
 
 1. The first corner: `ex` from `xh - (xh - xl) / 4` down to `xl + (xh - xl) / 7`; for each, `ey = 0`,
    edges 0, while edges `< 3` and `ey < h - 2`: a column search of length `L`; `L > 1` counts an
-   edge. At the first edge: if `L >= 20` and `ex > xl + 15` and `ex < zv + 20`: `temp = old`; when
+   edge. At the first edge, and only for a run longer than 1 (a search that finds nothing leaves the kept row alone): if `L >= 20` and `ex > xl + 15` and `ex < zv + 20`: `temp = old`; when
    `x1 < ex`: `y1 = old`, `x1 = ex` and `G`'s column `ex` cleared from row `temp` to 255; `flag = 2`;
    else `temp = ey`. Then if `L <= 1` or `ey < yv - 3` the edge is not counted; else if `L > 2` and
    `ex > xl + 15` and `ex < zv + 17`, `G`'s column `ex` cleared from `ey + 1` to 255. A later edge
@@ -424,6 +426,7 @@ for FS-1203, FS-1205 and FS-1211, 134 (signal 6) for FS-1212.
 | FS-1213 | `-d 0` or negative: each callosum voxel counted into the element before the divisions' table (memory outside it); the callosum labelled 230 throughout (`-d 0`) or not at all (negative) | `ErrorExit(ERROR_BADPARM)` with `mri_cc: the number of CC divisions must be at least 1 (-d <n>)` and a newline (instead of the option's line) | FreeSurfer's results, the count before the table not written |
 | FS-1214 | the measurement file (diagnostic flags only) prints five counts of which only the first `n` were counted | 0 for the others, noted | the same |
 | FS-1215 | `-t` whose slab reaches past the volume's last column: the next rows' voxels read as the slab's and, further out, memory past the volume (a large `-t`: a crash) | `ErrorExit(ERROR_BADPARM)` with `mri_cc: the callosum's slab (column <c>, half thickness <t>: -t) reaches past the volume's last column <w - 1>` and a newline | FreeSurfer's reads as the accessors give them (FS-52; FS-53 where it reads past the volume) |
+| FS-1757 | the two steps after the fornix is taken off (§2.4 step 4: dark white matter given back; §2.6: the centre refined) look for voxels of 128 in a volume that holds 100 by then, and never find one | the same: kept (whether giving the dark voxels back helps is not measured) | FreeSurfer's |
 
 The library's defects the program reaches: FS-01 (the NUL byte of error messages), FS-17 (`(int)` of
 a NaN or beyond `int`), FS-52 and FS-53 (voxels read outside a volume), FS-889 (a negative `-s`), and

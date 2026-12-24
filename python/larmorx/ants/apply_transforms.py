@@ -234,9 +234,9 @@ def apply_transforms(
             data = data.reshape(tuple(grid["size"]), order="F")
         template = None
         if data.ndim == 4:
-            from larmorx.io import read_header
+            from larmorx.ants._filters import itk_header
 
-            template = read_header(image)
+            template = itk_header(image, data, info)
     else:
         img = as_image(image)
         data, grid, template = img.data, _grid_of(img), img.header

@@ -466,4 +466,5 @@ the entry wherever it changed the result, in both modes
 - Radii above 65535 voxels are refused.
 - `ClusterThresholdVariate` is not ported: ANTs decides with a value read outside the image
   (its result is undefined).
-- Images are NIfTI only (ANTs reads every format ITK knows).
+- Images: NIfTI and ITK's other formats ([which, and what each can hold](ants-image-formats.md)); not yet
+  MINC, JPEG 2000, DICOM, Bruker and GE Signa files.

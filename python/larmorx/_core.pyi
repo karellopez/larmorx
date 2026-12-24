@@ -209,10 +209,10 @@ def grid_ras_affine(grid: Grid) -> np.ndarray:
     """The RAS+ affine of an LPS grid."""
 
 def itk_read_image(path: str, n_threads: int = 1) -> tuple[np.ndarray, dict[str, Any]]:
-    """Read a NIfTI image as ITK 5.4.5 does: voxel values and geometry (incl. the 3D grid)."""
+    """Read an image as ITK 5.4.5 does, in any of its formats: voxel values and geometry (incl. the 3D grid)."""
 
 def itk_grid(path: str) -> Grid:
-    """The 3D grid ITK reads from a NIfTI header."""
+    """The 3D grid ITK reads from an image file."""
 
 def itk_transform_read(
     path: str, precision: str = "float64", upstream_defects: str = "fix"

@@ -71,15 +71,47 @@ def _memory_spacing(affine: np.ndarray, header: Any, ndim: int) -> tuple[float, 
     return tuple((spatial + extra)[:ndim])
 
 
+def _is_nifti(path: str | os.PathLike[str]) -> bool:
+    name = os.fspath(path).lower()
+    return name.endswith((".nii", ".nii.gz", ".hdr", ".img", ".hdr.gz", ".img.gz"))
+
+
+def file_header(path: str | os.PathLike[str]) -> tuple[Any, tuple[int, ...], tuple[float, ...]]:
+    """The NIfTI header of an image file (:func:`itk_header`) with the size and spacing ITK reads."""
+    if _is_nifti(path):
+        from larmorx.io import read_header
+
+        header = read_header(path)
+        geometry = header.itk_geometry
+        return header, tuple(geometry.size), tuple(geometry.spacing)
+    data, info = _core.itk_read_image(os.fspath(path), 1)
+    size, spacing = info["size"], info["spacing"]
+    return itk_header(path, data, info), tuple(size), tuple(float(v) for v in spacing)
+
+
+def itk_header(path: str | os.PathLike[str], data: np.ndarray, info: dict[str, Any]) -> Any:
+    """The NIfTI header of the file ``path``, read as ITK reads it into ``data`` and ``info``: the
+    file's own, or for one of ITK's other formats a new one with its grid and time step."""
+    from larmorx.io import NiftiHeader, read_header
+
+    if _is_nifti(path):
+        return read_header(path)
+    affine = np.asarray(info["ras_affine"])
+    fields = _core.nifti_header_for_image(list(data.shape), data.dtype.name, affine)
+    header = NiftiHeader.from_dict(fields)
+    pixdim = list(header.pixdim)
+    for k, step in enumerate(info["spacing"][3:], 4):
+        pixdim[k] = float(step)
+    return header.replace(pixdim=tuple(pixdim), xyzt_units=10)
+
+
 def _raw(image: Any, n_threads: int) -> tuple[np.ndarray, np.ndarray, Any, tuple[float, ...]]:
     """The voxels as ITK's reader produces them (for a path) or as given, with the affine,
     header and ITK spacing."""
     if isinstance(image, (str, os.PathLike)):
         data, info = _core.itk_read_image(os.fspath(image), n_threads)
-        from larmorx.io import read_header
-
         spacing = tuple(float(s) for s in info["spacing"])
-        return data, np.asarray(info["ras_affine"]), read_header(image), spacing
+        return data, np.asarray(info["ras_affine"]), itk_header(image, data, info), spacing
     img = as_image(image)
     data = np.asarray(img.data)
     if data.dtype.kind == "c":

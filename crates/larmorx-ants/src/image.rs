@@ -733,6 +733,14 @@ pub fn from_itk<T: Pixel>(
     })
 }
 
+/// The image in the file `name` as larmorx's default reads it, in any of ITK's formats: the frames
+/// of an MGH file are the volumes of a series (ITK-132).
+pub fn read_file(name: &str, n_threads: usize) -> Result<ItkImage, ReadError> {
+    let notices = &mut Notices::new(UpstreamDefects::Fix);
+    let image = FileStore.load(name, n_threads, notices)?;
+    Ok(series_of_frames(image, name, notices))
+}
+
 /// ITK-132: the frames of an MGH file read where scalar voxels are expected. With `fix` they are the
 /// volumes of a 4D image, as in every other format; with `reproduce` they stay channels, of which
 /// ITK makes a gray value ([`gray`]).

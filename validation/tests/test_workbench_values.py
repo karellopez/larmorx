@@ -368,8 +368,27 @@ def test_a_point_that_rounding_puts_on_a_side(size, unit):
     assert touches([size + 0.9 * step, 5, 100], wall) and touches([size, 5, -100], wall)
     assert not touches([size + 1.1 * step, 5, 100], wall)
     assert not touches([size, 20, 100], wall)
+    # corners on one line: rounding gives it any plane
+    row = np.array([[size, 0, 0], [size + 4, 2, 9], [size + 2, 1, 4.5]])
+    assert touches([size + 1, 0.5, 50], row) and not touches([size + 1, 0.6, 50], row)
     # one that leans by more than that has two sides
     assert not touches([size, 5, 100], wall + np.array([[0, 0, 0], [0, 0, 0], [0.01, 0, 0]]))
+
+
+def test_a_point_under_an_edge():
+    # (between two triangles nothing changes when a ray meets the one or the other; an edge of one triangle alone decides)
+    face = np.array([[60.0, 0, 5], [70, 0, 5], [60, 10, 7]])
+    other = np.array([[70.0, 0, 5], [60, 10, 7], [70, 10, 6]])
+    edges = {frozenset(map(tuple, e)) for e in workbench_ties._alone([face, other])}
+    assert len(edges) == 4 and frozenset(((70.0, 0, 5), (60.0, 10, 7))) not in edges
+
+    def over(point: list[float]) -> bool:
+        p = np.array([point])
+        return bool(workbench_ties._over(p, face[0], face[1], np.array([[65.0, 4, 5]]))[0])
+
+    step = (70 + 4) * 2.0**-24
+    assert over([65, 0.9 * step, -100]) and not over([65, 1.1 * step, -100])
+    assert over([65, 0, 5]) and not over([65, 0, 5.1])
 
 
 def test_the_means_of_some_points():

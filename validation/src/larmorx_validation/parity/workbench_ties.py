@@ -806,6 +806,8 @@ class Ribbon:
                 two.append(one)
             between |= two[0] != two[1]
             count ^= two[0]
+        for one, other in _alone([*caps, *(t for cuts in sides for t in cuts[0])]):
+            on |= _over(points, one, other, sizes)
         inside = np.where(on, 0, np.where(between, 0.5, count)).reshape(len(voxels), -1).sum(1)
         return Column(voxels, inside, on.reshape(len(voxels), -1).sum(1))
 
@@ -919,7 +921,8 @@ def _above(points: np.ndarray, t: np.ndarray, sizes: np.ndarray) -> tuple[np.nda
     """Whether a ray upwards from each point crosses a triangle, and whether rounding decides about it: the point stands on
     the triangle, within :data:`EQUAL`; or it lies in the triangle's plane and, seen from above, in its outline, both
     within single precision's last place of the numbers that a place is added up from (``sizes``). So a triangle that is
-    vertical but for rounding counts for a point above or below it as it likes."""
+    vertical but for rounding, or whose corners stand on one line but for that, counts for a point above or below it as
+    it likes."""
     x, y = points.T[:2]
     inside = np.zeros(len(points), bool)
     for ends in zip(t, np.roll(t, -1, 0), strict=True):
@@ -930,21 +933,55 @@ def _above(points: np.ndarray, t: np.ndarray, sizes: np.ndarray) -> tuple[np.nda
             inside ^= across & ((y1 - y2) / (x1 - x2) * (x - x2) + y2 > y)
     normal = np.cross(t[1] - t[0], t[2] - t[0])
     size = np.sqrt((normal**2).sum())
-    if size == 0:
-        return np.zeros(len(points), bool), np.zeros(len(points), bool)
+    # (single precision's last places: of each coordinate, and seen from above)
+    most = np.maximum(sizes, np.abs(t).max(0))
+    aside = UNIT * (most[:, 0] + most[:, 1])
+    longest = max(float(np.sqrt(((p - q) ** 2).sum())) for p, q in zip(t, np.roll(t, -1, 0), strict=True))  # fmt: skip
+    if size <= longest * UNIT * most.sum(1).max(initial=0):
+        # corners on one line: rounding gives the triangle some plane, or none, for the points in that line's outline
+        low, high = t.min(0)[:2] - aside[:, None], t.max(0)[:2] + aside[:, None]
+        touch = ((points[:, :2] >= low) & (points[:, :2] <= high)).all(1)
+        for k in np.flatnonzero(touch):
+            touch[k] = _beside(points[k, :2], t[:, :2]) <= aside[k]
+        return np.zeros(len(points), bool), touch
     height = (points - t[0]) @ normal / size
     low, high = t.min(0) - EQUAL, t.max(0) + EQUAL
     touch = (np.abs(height) <= EQUAL) & ((points >= low) & (points <= high)).all(1)
     for k in np.flatnonzero(touch):
         touch[k] = nearest(points[k], t[None])[0][0] <= EQUAL
-    # (single precision's last places, at right angles to the plane and seen from above)
-    most = np.maximum(sizes, np.abs(t).max(0))
     in_plane = np.abs(height) <= UNIT * (most @ np.abs(normal / size))
     for k in np.flatnonzero(in_plane & ~touch):
-        touch[k] = _beside(points[k, :2], t[:, :2]) <= UNIT * (most[k, 0] + most[k, 1])
+        touch[k] = _beside(points[k, :2], t[:, :2]) <= aside[k]
     if abs(normal[2]) <= 1e-12 * size:
         return np.zeros(len(points), bool), touch
     return inside & ((height < 0) if normal[2] > 0 else (height > 0)), touch
+
+
+def _alone(triangles: list[np.ndarray]) -> list[tuple[np.ndarray, np.ndarray]]:
+    """The edges that an odd number of triangles have: those of a solid around a vertex of a mesh's border, which is
+    open there."""
+    seen: dict[frozenset, tuple[np.ndarray, np.ndarray]] = {}
+    for t in triangles:
+        for ends in zip(t, np.roll(t, -1, 0), strict=True):
+            key = frozenset(tuple(map(float, p)) for p in ends)
+            if key in seen:
+                del seen[key]
+            else:
+                seen[key] = ends
+    return list(seen.values())
+
+
+def _over(points: np.ndarray, one: np.ndarray, other: np.ndarray, sizes: np.ndarray) -> np.ndarray:
+    """Whether a ray upwards from each point meets an edge, within single precision's last place seen from above. (Where
+    two triangles share the edge the ray meets one or the other, and nothing changes.)"""
+    along = other - one
+    length = (along[:2] ** 2).sum()
+    at = np.clip((points[:, :2] - one[:2]) @ along[:2] / length, 0, 1) if length > 0 else np.zeros(len(points))  # fmt: skip
+    place = one + at[:, None] * along
+    most = np.maximum(sizes, np.maximum(np.abs(one), np.abs(other)))
+    aside = np.sqrt(((points[:, :2] - place[:, :2]) ** 2).sum(1))
+    top = np.maximum(place[:, 2], max(one[2], other[2]) if length == 0 else -np.inf)
+    return (aside <= UNIT * (most[:, 0] + most[:, 1])) & (points[:, 2] <= top + EQUAL)
 
 
 def _beside(p: np.ndarray, t: np.ndarray) -> float:

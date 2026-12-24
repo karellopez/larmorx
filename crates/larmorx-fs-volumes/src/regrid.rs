@@ -1,0 +1,434 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A volume resampled onto another grid, sixteen voxels side by side: the values of the library's
+//! `MRIresampleFill` and `MRIlinearTransformInterp` (`specs/freesurfer-volume.md` §18, §29, §31) for the
+//! nearest voxel and between voxels, where every voxel is a finite number of a plain type. Anything else
+//! goes to the library.
+//!
+//! The two functions differ in what they do at the volume's border: the first takes 0 for the voxels
+//! past it, the second the border's own, up to half a voxel outside, then the volume's outside value;
+//! and the second takes the nearest voxel where a point lies on one.
+
+use larmorx_core::wide::{self, Kernel};
+use larmorx_fs_core::maths::Returned;
+use larmorx_fs_core::maths::matrix::{MATRIX_REAL, Matrix};
+use larmorx_fs_core::mri::geom::DIAG_SHOW;
+use larmorx_fs_core::mri::{Mri, types};
+use larmorx_fs_core::process::codes;
+use larmorx_fs_core::sse::{div32, narrow};
+use larmorx_fs_core::volume::sample::sample_type;
+use larmorx_fs_core::volume::{Dst, VolOut};
+use larmorx_fs_core::{Process, Stop};
+use rayon::prelude::*;
+
+use crate::voxels::{Values, encode_all};
+
+/// The voxels worked on side by side.
+const LANES: usize = 16;
+type Lanes<T> = [T; LANES];
+
+/// How the border is met.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Border {
+    /// 0 past it.
+    Zeros,
+    /// The border's voxels for half a voxel, then this value.
+    Outside(f32),
+}
+
+/// The points of a grid in a source volume.
+struct Sampling {
+    /// The matrix from the new voxels to the source's.
+    rows: [[f32; 4]; 3],
+    /// The source's extent.
+    size: [i32; 3],
+    nearest: bool,
+    border: Border,
+}
+
+/// The eight voxels around sixteen points: for each axis the lower one's place, the upper one's, and
+/// whether they are in the volume.
+struct Around {
+    low: [Lanes<i32>; 3],
+    high: [Lanes<i32>; 3],
+    /// How far the points are from the lower one.
+    part: [Lanes<f32>; 3],
+    beside: [Lanes<f64>; 3],
+    inside: Lanes<bool>,
+}
+
+impl Sampling {
+    fn of(m: &Matrix, source: &Mri, how: i32, border: Border) -> Option<Sampling> {
+        let nearest = match how {
+            sample_type::NEAREST => true,
+            sample_type::TRILINEAR => false,
+            _ => return None,
+        };
+        if m.is_complex() || (m.rows, m.cols) != (4, 4) {
+            return None;
+        }
+        let rows = [1, 2, 3].map(|r| [1, 2, 3, 4].map(|c| m.at(r, c)));
+        // (far from the numbers that no `int` holds)
+        let small = rows.iter().flatten().all(|v| v.abs() < 1e4);
+        let g = &source.geom;
+        let size = [g.width, g.height, g.depth];
+        (small && size.iter().all(|&n| (1..=1 << 14).contains(&n))).then_some(Sampling {
+            rows,
+            size,
+            nearest,
+            border,
+        })
+    }
+
+    /// Where sixteen voxels of a row from `x` on lie in the source.
+    #[inline(always)]
+    fn places(&self, x: usize, [y, z]: [f32; 2]) -> [Lanes<f32>; 3] {
+        self.rows.map(|[a, b, c, d]| {
+            std::array::from_fn(|i| {
+                let x = (x + i) as f32;
+                ((0.0 + x * a) + y * b) + z * c + d
+            })
+        })
+    }
+
+    #[inline(always)]
+    fn around(&self, at: &[Lanes<f32>; 3]) -> Around {
+        let mut a = Around {
+            low: [[0; LANES]; 3],
+            high: [[0; LANES]; 3],
+            part: [[0.0; LANES]; 3],
+            beside: [[0.0; LANES]; 3],
+            inside: [true; LANES],
+        };
+        if self.border == Border::Zeros {
+            for k in 0..3 {
+                for i in 0..LANES {
+                    let floor = at[k][i].floor();
+                    let low = floor as i32;
+                    a.low[k][i] = low;
+                    a.high[k][i] = low + 1;
+                    a.part[k][i] = at[k][i] - low as f32;
+                }
+            }
+            return a;
+        }
+        // a point on a voxel, along every axis, takes that voxel
+        let mut whole = [true; LANES];
+        for at in at {
+            for (whole, c) in whole.iter_mut().zip(at) {
+                let c = f64::from(*c);
+                *whole &= (c.trunc() - c).abs() < f64::from(f32::EPSILON);
+            }
+        }
+        for k in 0..3 {
+            let n = self.size[k];
+            for i in 0..LANES {
+                let c = f64::from(at[k][i]);
+                let even = c.round_ties_even();
+                a.inside[i] &= (even >= 0.0) & (even < f64::from(n));
+                let near = ((c.abs() + 0.5).floor().copysign(c) as i32).clamp(0, n - 1);
+                let c = if c >= f64::from(n) {
+                    f64::from(n - 1)
+                } else {
+                    c
+                };
+                let c = if c < 0.0 { 0.0 } else { c };
+                let low = c as i32;
+                let take = whole[i] | self.nearest;
+                a.low[k][i] = if take { near } else { low };
+                a.high[k][i] = if take { near } else { (low + 1).min(n - 1) };
+                a.beside[k][i] = if take { 0.0 } else { c - f64::from(low as f32) };
+            }
+        }
+        a
+    }
+
+    /// A row of the new volume.
+    #[inline(always)]
+    fn row(&self, get: impl Fn(usize) -> f32 + Copy, at: [f32; 2], row: &mut [f32]) {
+        let [w, h, _] = self.size;
+        let place = |[x, y, z]: [i32; 3]| ((z * h + y) * w + x) as usize;
+        for (k, to) in row.chunks_mut(LANES).enumerate() {
+            let points = self.places(k * LANES, at);
+            let a = self.around(&points);
+            let mut out = [0f32; LANES];
+            match self.border {
+                Border::Zeros => {
+                    let (mut some, mut all) = (true, true);
+                    for (low, n) in a.low.iter().zip(self.size) {
+                        some &= low.iter().any(|&v| (-1..n).contains(&v));
+                        all &= low.iter().all(|&v| (0..n - 1).contains(&v));
+                    }
+                    if !some {
+                        to.fill(0.0);
+                        continue;
+                    }
+                    let one = |q: [i32; 3]| {
+                        let inside = all || (0..3).all(|k| (0..self.size[k]).contains(&q[k]));
+                        if inside { get(place(q)) } else { 0.0 }
+                    };
+                    if self.nearest {
+                        for (i, out) in out.iter_mut().enumerate() {
+                            *out = one([0, 1, 2].map(|k| {
+                                let up = !(a.part[k][i] < 0.5);
+                                a.low[k][i] + i32::from(up)
+                            }));
+                        }
+                    } else {
+                        out = between(&a, one);
+                    }
+                }
+                Border::Outside(value) => {
+                    if a.inside.iter().any(|&v| v) {
+                        // (every place is in the volume: the points outside read its border, unused)
+                        let one = |q| get(place(q));
+                        if self.nearest {
+                            for (i, out) in out.iter_mut().enumerate() {
+                                *out = one([0, 1, 2].map(|k| a.low[k][i]));
+                            }
+                        } else {
+                            out = beside(&a, one);
+                        }
+                    }
+                    for (out, inside) in out.iter_mut().zip(a.inside) {
+                        *out = if inside { *out } else { value };
+                    }
+                }
+            }
+            to.copy_from_slice(&out[..to.len()]);
+        }
+    }
+}
+
+/// The eight voxels' values: the third axis changes first, then the second.
+#[inline(always)]
+fn corners(a: &Around, one: impl Fn([i32; 3]) -> f32) -> [Lanes<f32>; 8] {
+    let mut c = [[0f32; LANES]; 8];
+    for i in 0..LANES {
+        let side = |k: usize, up: bool| if up { a.high[k][i] } else { a.low[k][i] };
+        for (j, c) in c.iter_mut().enumerate() {
+            c[i] = one([
+                side(0, j & 4 != 0),
+                side(1, j & 2 != 0),
+                side(2, j & 1 != 0),
+            ]);
+        }
+    }
+    c
+}
+
+/// `MRIresample`'s sum: its first seven terms in double precision, the last in single.
+#[inline(always)]
+fn between(a: &Around, one: impl Fn([i32; 3]) -> f32) -> Lanes<f32> {
+    let c = corners(a, one);
+    std::array::from_fn(|i| {
+        let [si, sj, sk] = [0, 1, 2].map(|k| a.part[k][i]);
+        let [wi, wj, wk] = [si, sj, sk].map(f64::from);
+        let (vi, vj, vk) = (1.0 - wi, 1.0 - wj, 1.0 - wk);
+        let v = |j: usize| f64::from(c[j][i]);
+        let (low, up, side) = (vi * vj, wj * vi, vj * wi);
+        let both = sj * si;
+        let sum = low * vk * v(0) + low * wk * v(1);
+        let sum = sum + vk * up * v(2) + up * wk * v(3);
+        let sum = sum + vk * side * v(4) + wk * side * v(5);
+        let sum = sum + vk * f64::from(both) * v(6);
+        (sum + f64::from(both * sk * c[7][i])) as f32
+    })
+}
+
+/// `MRIsampleVolumeFrame`'s sum, in double precision.
+#[inline(always)]
+fn beside(a: &Around, one: impl Fn([i32; 3]) -> f32) -> Lanes<f32> {
+    let c = corners(a, one);
+    std::array::from_fn(|i| {
+        let up = [0, 1, 2].map(|k| a.beside[k][i]);
+        let low = up.map(|v| 1.0 - v);
+        let mut sum = 0.0;
+        for (j, c) in c.iter().enumerate() {
+            let side = |k: usize, bit: usize| if j & bit != 0 { up[k] } else { low[k] };
+            sum += side(0, 4) * side(1, 2) * side(2, 1) * f64::from(c[i]);
+        }
+        sum as f32
+    })
+}
+
+/// Some rows of a slice.
+struct Rows<'a, G> {
+    sampling: &'a Sampling,
+    get: G,
+    slice: usize,
+    width: usize,
+    out: &'a mut [f32],
+}
+
+impl<G: Fn(usize) -> f32 + Copy> Kernel for Rows<'_, G> {
+    type Out = ();
+    #[inline(always)]
+    fn run<const BYTES: usize>(self) {
+        for (y, row) in self.out.chunks_mut(self.width).enumerate() {
+            let at = [y as f32, self.slice as f32];
+            self.sampling.row(self.get, at, row);
+        }
+    }
+}
+
+/// The samples into a frame of `to`, of the source's kind; false where a value needs the library.
+fn sampled(s: &Sampling, from: &[u8], to: &mut Mri, frame: usize, threads: usize) -> bool {
+    let g = &to.geom;
+    let (w, h) = (g.width as usize, g.height as usize);
+    let (kind, size) = (to.kind, to.bytes_per_vox as usize);
+    let count = to.vox_per_vol as usize;
+    let Some(bytes) = to.voxels.as_deref_mut() else {
+        return false;
+    };
+    let bytes = &mut bytes[frame * count * size..][..count * size];
+    let slices = bytes.par_chunks_mut(w * h * size).enumerate();
+    let (one, two, four) = (from, from.as_chunks::<2>().0, from.as_chunks::<4>().0);
+    let odd = std::sync::atomic::AtomicBool::new(false);
+    crate::segmentation::parallel(threads, || {
+        slices.for_each_init(
+            || vec![0f32; w * h],
+            |out, (slice, bytes)| {
+                macro_rules! rows {
+                    ($get:expr) => {
+                        wide::run(Rows {
+                            sampling: s,
+                            get: $get,
+                            slice,
+                            width: w,
+                            out,
+                        })
+                    };
+                }
+                match kind {
+                    types::UCHAR => rows!(|i: usize| f32::from(one[i])),
+                    types::SHORT => rows!(|i: usize| f32::from(i16::from_le_bytes(two[i]))),
+                    types::USHRT => rows!(|i: usize| f32::from(u16::from_le_bytes(two[i]))),
+                    types::INT => rows!(|i: usize| i32::from_le_bytes(four[i]) as f32),
+                    _ => rows!(|i: usize| f32::from_le_bytes(four[i])),
+                }
+                if !encode_all(kind, out, bytes).is_empty() {
+                    odd.store(true, std::sync::atomic::Ordering::Relaxed);
+                }
+            },
+        );
+    });
+    !odd.into_inner()
+}
+
+/// Whether the volume's voxels are plain finite numbers.
+fn plain(m: &Mri, threads: usize) -> bool {
+    let whole = Values::of(m).is_some();
+    let words = m.voxels.as_deref().unwrap_or_default().as_chunks::<4>().0;
+    let finite = |b: &[u8; 4]| f32::from_le_bytes(*b).is_finite();
+    whole && (m.kind != types::FLOAT || all(words, threads, finite))
+}
+
+fn all<T: Sync>(items: &[T], threads: usize, is: impl Fn(&T) -> bool + Sync) -> bool {
+    let mut holds = true;
+    crate::segmentation::parallel(threads, || {
+        holds = items
+            .par_chunks(1 << 16)
+            .all(|c| c.iter().fold(true, |a, v| a & is(v)));
+    });
+    holds
+}
+
+/// A frame's bytes.
+fn frame_of(m: &Mri, f: usize) -> &[u8] {
+    let size = m.vox_per_vol as usize * m.bytes_per_vox as usize;
+    &m.voxels.as_deref().unwrap_or_default()[f * size..][..size]
+}
+
+/// `MRIresampleFill(source, template, how, fill)`.
+pub fn onto(
+    p: &mut Process,
+    m: &Mri,
+    template: &Mri,
+    how: i32,
+    fill: f32,
+    threads: usize,
+) -> Result<Option<Mri>, Stop> {
+    let told = p.gdiag & DIAG_SHOW != 0;
+    let known = matches!(how, sample_type::NEAREST | sample_type::TRILINEAR);
+    if told || !known || !plain(m, threads) || m.geom.ras_good_flag == 0 {
+        return p.mri_resample_fill(m, template, how, fill);
+    }
+    let Some(by) = p.mri_get_resample_matrix(m, template)? else {
+        return Ok(None);
+    };
+    let Some(sampling) = Sampling::of(&by, m, how, Border::Zeros) else {
+        return p.mri_resample_fill(m, template, how, fill);
+    };
+    let g = &template.geom;
+    let frames = m.nframes.min(template.nframes);
+    let mut out = p.mri_alloc_sequence(g.width, g.height, g.depth, m.kind, frames)?;
+    p.mri_copy_header(template, Some(&mut out))?;
+    p.copy_pulse_parameters(m, &mut out);
+    for f in 0..frames.max(0) as usize {
+        if !sampled(&sampling, frame_of(m, f), &mut out, f, threads) {
+            return p.mri_resample_fill(m, template, how, fill);
+        }
+    }
+    lie(p, m, &by, &mut out)?;
+    Ok(Some(out))
+}
+
+/// Where the resampled volume lies: by the source's matrix and the one to it.
+fn lie(p: &mut Process, m: &Mri, by: &Matrix, out: &mut Mri) -> Result<(), Stop> {
+    let to_ras = p.extract_i_to_r(&m.geom)?;
+    let zeros = |rows: i32, cols: i32| Matrix::zeros(rows, cols, MATRIX_REAL);
+    let mut product = |a: &Matrix, b: &Matrix| -> Result<Matrix, Stop> {
+        Ok(match p.matrix_multiply(Some(a), Some(b), None)? {
+            Returned::New(v) => v,
+            _ => zeros(4, b.cols),
+        })
+    };
+    let axes = product(&to_ras, by)?;
+    let g = &mut out.geom;
+    let mut middle = zeros(4, 1);
+    for (r, n) in (1..).zip([g.width, g.height, g.depth]) {
+        middle.set(r, 1, narrow(f64::from(n) / 2.0));
+    }
+    middle.set(4, 1, 1.0);
+    let middle = product(by, &middle)?;
+    let centre = product(&to_ras, &middle)?;
+    let axis = |c: i32, size: f32| [1, 2, 3].map(|r| div32(axes.at(r, c), size));
+    (g.x, g.y, g.z) = (axis(1, g.xsize), axis(2, g.ysize), axis(3, g.zsize));
+    g.c = [1, 2, 3].map(|r| centre.at(r, 1));
+    g.ras_good_flag = 1;
+    Ok(())
+}
+
+/// `MRIlinearTransformInterp(source, out, by, how)` into a volume that is given.
+pub fn moved(
+    p: &mut Process,
+    m: &mut Mri,
+    out: &mut Mri,
+    by: Option<&Matrix>,
+    how: i32,
+    threads: usize,
+) -> Result<VolOut, Stop> {
+    let known = matches!(how, sample_type::NEAREST | sample_type::TRILINEAR);
+    let same = m.kind == out.kind && m.nframes == out.nframes;
+    if !known || !same || !m.outside_val.is_finite() || !plain(m, threads) {
+        return p.mri_linear_transform_interp(m, Dst::Given(out), by, how);
+    }
+    let Returned::New(back) = p.matrix_inverse(by, None)? else {
+        p.error_printf(codes::BAD_PARM, b"MRIlinearTransform: xform is singular");
+        return Ok(VolOut::Nothing);
+    };
+    let border = Border::Outside(narrow(m.outside_val));
+    let mut done = false;
+    if let Some(sampling) = Sampling::of(&back, m, how, border) {
+        done = (0..m.nframes.max(0) as usize)
+            .all(|f| sampled(&sampling, frame_of(m, f), out, f, threads));
+    }
+    if !done {
+        return p.mri_linear_transform_interp(m, Dst::Given(out), by, how);
+    }
+    if m.outside_val.abs() >= f64::from(f32::EPSILON) {
+        out.outside_val = m.outside_val;
+    }
+    out.geom.ras_good_flag = 1;
+    Ok(VolOut::Given)
+}

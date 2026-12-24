@@ -101,7 +101,7 @@ fn whole(p: &mut Process, o: &Options, f: &Formats) -> Result<Option<Mri>, Stop>
     let mut reader = crate::input::Reader::default();
     // (the frames that the name gives go before)
     let named = !o.keep_pound && o.input.contains(&b'#');
-    let Some(frame) = o.nth_frame.filter(|f| *f != -1 && !named) else {
+    let Some(frame) = o.nth_frame.filter(|f| *f >= 0 && !named) else {
         return reader.read(p, &o.input, kind);
     };
     // (the library takes a frame from the name)
@@ -243,12 +243,15 @@ pub(super) fn change(
         p.put_out(&floats(line, &[alpha]));
         p.mri_half_cos_bias(m, widen(alpha), Dst::Src)?;
     }
+    let flat = m.geom.depth == 1;
     for _ in 0..o.reductions {
-        reduce(p, m)?;
+        super::reduce::reduce(p, m, flat, threads)?;
     }
     smooth(p, o, m, threads)?;
-    if (o.rescale - 1.0).abs() > 1e-10 {
-        rescale(p, o.rescale, m, threads)?;
+    // (a number that is none is one to scale to)
+    let as_it_is = (widen(o.rescale) - 1.0).abs() <= 1e-10;
+    if !as_it_is {
+        rescale(p, widen(o.rescale), m, threads)?;
     }
     if o.store_original {
         say(p, "copying original vox2ras");
@@ -256,8 +259,8 @@ pub(super) fn change(
     }
     p.mri_add_command_line(m, command);
     if o.scale != 1.0 {
-        p.put_out(&doubles("scaling input volume by %2.3f\n", &[o.scale]));
-        times(p, m, narrow(o.scale), threads)?;
+        p.put_out(&floats("scaling input volume by %2.3f\n", &[o.scale]));
+        times(p, m, o.scale, threads)?;
     }
     let angle = div64(mul64(m.flip_angle, 180.0), std::f64::consts::PI);
     let line = "TR=%2.2f, TE=%2.2f, TI=%2.2f, flip angle=%2.2f\n";
@@ -565,11 +568,4 @@ fn orientation(p: &mut Process, o: &Options, m: &mut Mri) {
         say(p, "command-line using -i?d or --in-?-direction (?=i,j,k).");
         m.geom.ras_good_flag = 1;
     }
-}
-
-/// `--reduce`: half the voxels along every axis (`specs/freesurfer-filter.md` §12).
-fn reduce(p: &mut Process, m: &mut Mri) -> Result<(), Stop> {
-    let _ = m;
-    let text = format!("{PROGRAM}: larmorx does not halve volumes (--reduce) yet");
-    Err(failed(p, &[text.as_bytes()]))
 }

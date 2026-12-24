@@ -282,7 +282,11 @@ fn made(p: &mut Process, o: &Options, m: &Mri, transform: Option<&Lta>) -> Resul
 fn coarser(p: &mut Process, m: &Mri, by: [f32; 3]) -> Result<Mri, Stop> {
     let of = extent(m);
     let [w, h, d] = [0, 1, 2].map(|k| to_int(p, widen(div32(of[k] as f32, by[k]).ceil())));
-    let mut t = p.mri_alloc_header(w, h, d, types::FLOAT, m.nframes)?;
+    if w <= 0 || h <= 0 || d <= 0 {
+        // (the end of a volume that cannot be)
+        p.mri_alloc_sequence(w, h, d, m.kind, m.nframes)?;
+    }
+    let mut t = p.mri_alloc_header(w, h, d, m.kind, m.nframes)?;
     p.mri_copy_header(m, Some(&mut t))?;
     p.copy_pulse_parameters(m, &mut t);
     t.imnr0 = m.imnr0;

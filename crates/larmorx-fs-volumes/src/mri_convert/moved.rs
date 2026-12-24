@@ -2,20 +2,20 @@
 //! The transform, the change of type and the resampling onto the template's grid
 //! (`specs/mri_convert.md` §4.5, §4.6).
 
-use larmorx_core::defects::{FS_1046, FS_1047, FS_1048};
+use larmorx_core::defects::{FS_1046, FS_1047, FS_1048, FS_1743};
 use larmorx_fs_core::io::ftype;
 use larmorx_fs_core::mri::lta::lta_type;
 use larmorx_fs_core::mri::{Lta, Mri};
 use larmorx_fs_core::process::codes;
+use larmorx_fs_core::volume::VolOut;
 use larmorx_fs_core::volume::ltaread::file_type;
-use larmorx_fs_core::volume::{Dst, VolOut};
 use larmorx_fs_core::{Process, Stop};
 
 use super::options::{Options, Resample};
-use super::{PROGRAM, failed, grid, no_volume, say, say_all};
+use super::{PROGRAM, failed, grid, no_volume, retype, say, say_all};
+use crate::regrid;
 use crate::text::floats;
 use crate::transform::{self, Kind};
-use crate::voxels;
 
 const RULE: &str = "---------------------------------";
 
@@ -194,7 +194,7 @@ pub(super) fn onto(
             larmorx_fs_core::maths::Returned::New(a) => Some(a),
             _ => None,
         };
-        let v = p.mri_linear_transform_interp(m, Dst::Given(&mut out), a.as_ref(), how.code())?;
+        let v = regrid::moved(p, m, &mut out, a.as_ref(), how.code(), threads)?;
         if matches!(v, VolOut::Nothing) {
             return Err(no_volume(p, "--like"));
         }
@@ -209,13 +209,14 @@ pub(super) fn onto(
     });
     if o.like.is_none() && !moved && grid::differ(m, t) {
         p.put_out(format!("Reslicing using {}", how.said()).as_bytes());
-        let out = p.mri_resample_fill(m, t, how.code(), m.outside_val as f32)?;
+        let fill = m.outside_val as f32;
+        let out = regrid::onto(p, m, t, how.code(), fill, threads)?;
         *m = out.ok_or(Stop::Exit(1))?;
     }
     Ok(())
 }
 
-/// A volume of one frame on the grid of `--like`, of the input's type.
+/// A volume on the grid of `--like`, of the input's type and frames (FS-1743: FreeSurfer's has one).
 fn like(p: &mut Process, name: &[u8], m: &Mri) -> Result<Mri, Stop> {
     let Some(like) = p.mri_read_header(name, ftype::UNKNOWN)? else {
         p.note(&FS_1047, "an error");
@@ -223,8 +224,17 @@ fn like(p: &mut Process, name: &[u8], m: &Mri) -> Result<Mri, Stop> {
         let end = b" could not be read (FreeSurfer crashes here)";
         return Err(failed(p, &[head.as_bytes(), name, end]));
     };
+    let mut frames = 1;
+    if m.nframes > 1 {
+        if p.mode().reproduce() {
+            p.note(&FS_1743, "FreeSurfer's crash");
+            return Err(Stop::Exit(139));
+        }
+        p.note(&FS_1743, "every frame");
+        frames = m.nframes;
+    }
     let g = &like.geom;
-    let mut out = p.mri_alloc_sequence(g.width, g.height, g.depth, m.kind, 1)?;
+    let mut out = p.mri_alloc_sequence(g.width, g.height, g.depth, m.kind, frames)?;
     p.mri_copy_header(&like, Some(&mut out))?;
     Ok(out)
 }
@@ -377,23 +387,5 @@ fn change_type(
         p,
         &format!("changing data type from {from} to {into} (noscale = {no_scale})..."),
     );
-    // (where the voxels are 0: they stay so)
-    let mut zeros = Vec::new();
-    for f in 0..m.nframes {
-        zeros.push(voxels::frame(p, m, f, threads)?);
-    }
-    match p.mri_seq_change_type(m, to, 0.0, 0.999, no_scale)? {
-        Some(new) => *m = new,
-        None => return Err(failed(p, &[b"ERROR: MRISeqchangeType"])),
-    }
-    for (f, was) in zeros.iter().enumerate() {
-        voxels::change(p, m, f as i32, threads, |k, values| {
-            for (v, was) in values.iter_mut().zip(&was[k..]) {
-                if *was == 0.0 {
-                    *v = 0.0;
-                }
-            }
-        })?;
-    }
-    Ok(())
+    retype::change(p, m, to, no_scale, threads)
 }

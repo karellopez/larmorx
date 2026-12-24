@@ -58,6 +58,7 @@ pub mod mri_pretess;
 pub mod mri_segment;
 pub mod mri_segstats;
 pub mod mris_calc;
+pub mod regrid;
 pub mod segmentation;
 pub mod series;
 pub mod surface;

@@ -4,13 +4,13 @@
 use larmorx_fs_core::maths::Returned;
 use larmorx_fs_core::mri::ctab::ColorTable;
 use larmorx_fs_core::mri::{Mri, types};
-use larmorx_fs_core::sse::{div64, widen};
+use larmorx_fs_core::sse::{div64, narrow, widen};
 use larmorx_fs_core::volume::Dst;
 use larmorx_fs_core::{Process, Stop};
 
 use super::input::{made, times};
 use super::options::Options;
-use super::{failed, grid, no_volume, say, say_all};
+use super::{failed, grid, say, say_all};
 use crate::text::doubles;
 use crate::voxels::{self, Reading};
 
@@ -29,7 +29,7 @@ pub(super) fn change(
     if let Some([axis, n, wrap]) = o.shift {
         say(p, "shifting dim ...");
         let v = p.mri_shift_dim(m, axis, n, wrap)?;
-        *m = v.ok_or_else(|| no_volume(p, "--shift"))?;
+        *m = v.ok_or(Stop::Exit(1))?;
     }
     if let Some(order) = o.reorder {
         say(p, "reordering axes...");
@@ -66,7 +66,7 @@ pub(super) fn change(
     if let Some(n) = o.cut_ends {
         say(p, &format!("Cutting ends: n = {n}"));
         let v = p.mri_cut_end_slices(m, n)?;
-        *m = v.ok_or_else(|| no_volume(p, "--cutends"))?;
+        *m = v.ok_or(Stop::Exit(1))?;
     }
     if let Some(centre) = o.crop {
         let size = o.crop_size;
@@ -185,9 +185,6 @@ fn every(
         );
         return Err(Stop::Exit(1));
     }
-    if n == 0 {
-        out.frames = Some(Vec::new());
-    }
     for to in 0..n {
         let from = Reading::of(p, m, start.wrapping_add(to.wrapping_mul(delta)))?;
         let take = |k, values: &mut [f32]| from.read(k, values);
@@ -219,12 +216,14 @@ fn scale(p: &mut Process, o: &Options, m: &mut Mri, threads: usize) -> Result<()
             say(p, "Rescale voxel has a value of 0");
             return Err(Stop::Exit(1));
         }
-        by = div64(by, v);
-        p.put_out(&doubles("Voxel val = %g, scaling by %g\n", &[v, by]));
+        by = narrow(div64(widen(by), v));
+        let line = "Voxel val = %g, scaling by %g\n";
+        p.put_out(&doubles(line, &[v, widen(by)]));
     }
     if by != 1.0 {
-        p.put_out(&doubles("scaling output intensities by %2.3f\n", &[by]));
-        times(p, m, larmorx_fs_core::sse::narrow(by), threads)?;
+        let line = "scaling output intensities by %2.3f\n";
+        p.put_out(&doubles(line, &[widen(by)]));
+        times(p, m, by, threads)?;
     }
     Ok(())
 }

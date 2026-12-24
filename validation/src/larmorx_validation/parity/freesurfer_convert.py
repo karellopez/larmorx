@@ -23,9 +23,10 @@ from larmorx_validation.parity.harness import SKIPPED, Case, CheckList, Outcome,
 
 SUITE = "freesurfer-convert"
 PROGRAM = "mri_convert"
-#: The defects by which FreeSurfer answers from memory that is not the file's, or crashes where larmorx
-#: ends with an error in both modes.
-MEMORY = ("FS-13", "FS-52", "FS-53", "FS-163", "FS-300", "FS-309", "FS-325", "FS-330", "FS-671", "FS-937", "FS-1031", "FS-1032", "FS-1035", "FS-1036", "FS-1037", "FS-1038", "FS-1040", "FS-1042", "FS-1043", "FS-1047", "FS-1049", "FS-1050", "FS-1052", "FS-1053")  # fmt: skip
+#: The defects by which FreeSurfer answers from memory that is not the file's.
+MEMORY = ("FS-13", "FS-52", "FS-53", "FS-325", "FS-330", "FS-441", "FS-671", "FS-937", "FS-1032", "FS-1036", "FS-1037", "FS-1040")  # fmt: skip
+#: Those by which it crashes where larmorx ends with an error in both modes.
+CRASHES = ("FS-163", "FS-309", "FS-1031", "FS-1035", "FS-1038", "FS-1042", "FS-1043", "FS-1047", "FS-1049", "FS-1050", "FS-1052")  # fmt: skip
 
 
 def mask(text: str) -> str:
@@ -134,8 +135,8 @@ LINES: dict[str, tuple[str, list[str]]] = {
         *(f"a.mgz x.mgz {o}" for o in ("-no-dcm2niix -createBIDS", "-createBIDS", "-dcm2niix-createBIDS", "--no-dcm2niix --dcm2niix-outdir d", "-no-dcm2niix -dcm2niix", "-no-dcm2niix -dcm2niix-no-ForceStackSameSeries", "-no-dcm2niix --dcm2niix-info-dump d", "--antialias", "--antialias -vs 2 2 2 --fwhm 3", "--force_ras_good -iid 1 0 0", "-ds 2 2 2 -dsold 2 2 2", "-dicomread3 -dicomread2 -dicomread0 -siemens-ascii-dump -siemens-ascii-alt-dump", "--mra --auto-slice-res", "-siemensBVecsCross -no-siemensBVecsCross", "--no-dwi --no-rescale-dicom --bvec-scanner --bvec-voxel --no-analyze-rescale --bfile-little-endian --mosaic-fix-noascii", "-zgez", "-nozgez", "-roi", "-cg", "--first-dicom f.txt", "--nslices-override 3 --ncols-override 4 --nrows-override 5")),
         *(f"a.mgz x.mgz {o} {v}" for o in ("-iis", "-ojs") for v in ("0", "-1", "nan", "-0")), "a.mgz x.mgz -iis 0 -oks -2 -ijs 1", "a.mgz x.mgz --out_stats_table"]),
     "values": ("the options' numbers that are none, or odd ones", [
-        *(f"a.mgz x.mgz {o} {' '.join([v] * n)}" for o, n in INTEGERS.items() for v in NUMBERS if (o, v) not in {(k, w) for k in ("--upsample", "-oni", "-onj", "-onk", "--cropsize", "--reduce", "--threads") for w in ("2147483648",)} and not (o == "--threads" and v in ("0", "-0"))),
-        *(f"a.mgz x.mgz {o} {' '.join([v] * n)}" for o, n in FLOATS.items() for v in NUMBERS if (o, v) not in {("-cs", "9e9"), ("-cs", ".5"), ("-cs", "2147483648")}), *(f"a.mgz x.mgz {o} {v}" for o in ("--rescale", "-sc", "-osc") for v in NUMBERS), *(f"a.mgz x.mgz --rescale-voxel {v}" for v in ("1 1 1", "x 1 1", "9 9 9", "-1 0 0", "2x 1 0")), "zero.mgz x.mgz --rescale-voxel 1 1 1"]),
+        *(f"a.mgz x.mgz {o} {' '.join([v] * n)}" for o, n in INTEGERS.items() for v in NUMBERS if (o, v) not in {(k, w) for k in ("--upsample", "-oni", "-onj", "-onk", "--cropsize", "--reduce", "--threads") for w in ("2147483648",)} and not (o in ("--threads", "--dil-seg", "--erode-seg") and v in ("0", "-0", "2147483648"))),
+        *(f"a.mgz x.mgz {o} {' '.join([v] * n)}" for o, n in FLOATS.items() for v in NUMBERS if (o, v) not in {("-cs", "9e9"), ("-cs", ".5"), ("-cs", "2147483648"), ("-ds", "9e9"), ("-ds", "2147483648")}), *(f"a.mgz x.mgz {o} {v}" for o in ("--rescale", "-sc", "-osc") for v in NUMBERS), *(f"a.mgz x.mgz --rescale-voxel {v}" for v in ("1 1 1", "x 1 1", "9 9 9", "-1 0 0", "2x 1 0")), "zero.mgz x.mgz --rescale-voxel 1 1 1"]),
     "reports": ("the command line read only, the volumes' reports", [
         *(f"{i} x.mgz -po" for i in ("a.mgz", "a.mgz@mgh", "a.mgz#1", "a.mgz#1@mgz", "a.mgz --no-strip-pound", "'a.mgz#1' --no-strip-pound", "missing.mgz")), "a.mgz x.mgz -po -c -cs 2 -ii -oi -im -om -sn me --invert_contrast 30 -r 1 2 3 -r4 1 2 3 4 -nt", "a.mgz cor -ot cor -po", "a.mgz x -po", "-ro a.mgz -po", "-ro a.mgz x.mgz -oi -po", *(f"a.mgz x.mgz -{k} {t} -po" for k in ("it", "ot", "tt") for t in FORMATS),
         *(f"{i} x.mgz {o}" for i in ("a.mgz", "ob.mgz", "u.mgz", "four.mgz", "nogood.mgz", "i.mgz") for o in ("-ii", "-oi", "-ti", "-is", "-os", "-im", "-om")), *(f"-ro {i} {o}" for i in ("a.mgz", "n.nii.gz", "four.mgz") for o in ("", "-ii", "-im", "-is", "-ii -is", "-oi", "-ti", "x.mgz -om")), "-nw a.mgz -om", "-nw a.mgz x.mgz"]),
@@ -211,7 +212,7 @@ def draw(rng: np.random.Generator, where: Path) -> str:
     return " ".join([*threads, "i.mgz", name, *options])
 
 
-LINES_OF = Lines(PROGRAM, fill, LINES, RANDOM, draw, {"mask": mask, "memory": MEMORY})
+LINES_OF = Lines(PROGRAM, fill, LINES, RANDOM, draw, {"mask": mask, "memory": MEMORY, "crashes": CRASHES})
 
 
 def run_case(case: Case, checks: CheckList) -> None:

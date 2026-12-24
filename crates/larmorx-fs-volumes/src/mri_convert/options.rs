@@ -147,9 +147,9 @@ pub struct Options {
     pub echo: Option<f32>,
     pub flip_angle: Option<f32>,
     pub kind: Option<i32>,
-    pub rescale: f64,
-    pub scale: f64,
-    pub out_scale: f64,
+    pub rescale: f32,
+    pub scale: f32,
+    pub out_scale: f32,
     pub rescale_voxel: Option<[i32; 3]>,
     pub resample: Resample,
     pub subject: Option<Vec<u8>>,
@@ -433,9 +433,9 @@ impl<'a> Taking<'a> {
     }
 
     /// C's `atof` of the next argument (FS-1038: none).
-    fn loose(&mut self, p: &mut Process) -> Result<f64, Stop> {
+    fn loose(&mut self, p: &mut Process) -> Result<f32, Stop> {
         match self.next() {
-            Some(s) => Ok(strtod(&s).0),
+            Some(s) => Ok(narrow(strtod(&s).0)),
             None => {
                 p.note(&FS_1038, "an error");
                 Err(self.too_few(p, 1, "floats"))

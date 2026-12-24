@@ -224,7 +224,7 @@ def _check_votes(radius: int, n: int, args, outputs, _tmp):
 add(f"{G}/three", G, "three images, a radius of 2: ANTs leaves a product out (ANTS-209)", "CorrelationVoting", V, V, VB, VC, A, B, C, "2", fix_expect=functools.partial(_check_votes, 2, 3))  # fmt: skip
 add(f"{G}/default-radius", G, "a radius of 5 by default", "CorrelationVoting", VB, V, VC, A, B)
 add(f"{G}/2d", G, "2D images", "CorrelationVoting", VF, VF, "{gen:label-values-flat-b}", FA, FB, "3", dim="2")  # fmt: skip
-add(f"{G}/constant", G, "a constant image: its label never wins in ANTs", "CorrelationVoting", V, "{gen:label-values-constant}", "{gen:label-values-constant}", A, B, "1")  # fmt: skip
+add(f"{G}/constant", G, "a constant image: ANTs divides by 0 and its label wins (ANTS-209)", "CorrelationVoting", V, "{gen:label-values-constant}", "{gen:label-values-constant}", A, B, "1")  # fmt: skip
 
 Q = "tissue-order"
 

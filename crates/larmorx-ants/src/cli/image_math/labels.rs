@@ -33,7 +33,12 @@ pub const OPERATIONS: &[Operation] = &[
 
 /// Images an operation compares voxel by voxel: ANTs reads the others at the first one's indices,
 /// so another size is a shifted reading or one outside the image (ANTS-07): an error in both modes.
-fn same_size(ctx: &mut Context<'_>, name: &str, size: &[usize], first: &[usize]) -> Result<(), OpError> {
+fn same_size(
+    ctx: &mut Context<'_>,
+    name: &str,
+    size: &[usize],
+    first: &[usize],
+) -> Result<(), OpError> {
     if size == first {
         return Ok(());
     }
@@ -69,12 +74,18 @@ fn run_label_stats(ctx: &mut Context<'_>) -> Result<(), OpError> {
     let rows = labels::label_stats(&image.data, v, &image.geometry, mode);
     let other = labels::label_stats(&image.data, v, &image.geometry, other(mode));
     let shown = |r: &labels::LabelRow| [r.mass, r.volume, r.count].map(|v| format_g(f64::from(v)));
-    let changed = rows.iter().zip(&other).filter(|(a, b)| shown(a) != shown(b)).count();
+    let changed = rows
+        .iter()
+        .zip(&other)
+        .filter(|(a, b)| shown(a) != shown(b))
+        .count();
     if changed > 0 {
         ctx.notices.add(
             &defects::ANTS_206,
             if mode.fix() {
-                format!("{changed} labels' sums are in double precision; ANTs' lose digits in single")
+                format!(
+                    "{changed} labels' sums are in double precision; ANTs' lose digits in single"
+                )
             } else {
                 format!("{changed} labels' sums lose digits in single precision, as in ANTs")
             },
@@ -136,13 +147,24 @@ fn run_roi_statistics(ctx: &mut Context<'_>) -> Result<(), OpError> {
     }
     let v = values.as_ref().unwrap_or(&image);
     let run = |mode| {
-        labels::roi_statistics(&image.data, &v.data, &image.geometry, &v.geometry, names.len(), mode)
+        labels::roi_statistics(
+            &image.data,
+            &v.data,
+            &image.geometry,
+            &v.geometry,
+            names.len(),
+            mode,
+        )
     };
     let mode = ctx.notices.mode();
     let rows = run(mode)?;
     let ants = run(other(mode))?;
     let shown = |r: &labels::RoiRow| [format_g(r.size), format_g(r.mass)];
-    let changed = rows.iter().zip(&ants).filter(|(a, b)| shown(a) != shown(b)).count();
+    let changed = rows
+        .iter()
+        .zip(&ants)
+        .filter(|(a, b)| shown(a) != shown(b))
+        .count();
     if changed > 0 {
         ctx.notices.add(
             &defects::ANTS_213,
@@ -155,7 +177,11 @@ fn run_roi_statistics(ctx: &mut Context<'_>) -> Result<(), OpError> {
     }
     let mut text = String::from("ROIName,ROINumber,ClusterSize,Mass,Mean,comX,comY,comZ,comT\n");
     for (k, (r, name)) in rows.iter().zip(&names).enumerate() {
-        let mean = if r.size == 0.0 { invalid_nan() } else { r.mass / r.size };
+        let mean = if r.size == 0.0 {
+            invalid_nan()
+        } else {
+            r.mass / r.size
+        };
         let mut fields = vec![r.size, r.mass, mean];
         fields.extend(&r.center);
         fields.resize(7, 0.0);
@@ -219,8 +245,7 @@ fn run_overlaps(ctx: &mut Context<'_>) -> Result<(), OpError> {
         .filter(|n| n.len() > 3 || (ctx.fix() && !n.is_empty()));
     let mode = ctx.notices.mode();
     let far = distances.is_some();
-    let (rows, surface) =
-        labels::overlaps(first.view(), &second.data, far, ctx.n_threads, mode)?;
+    let (rows, surface) = labels::overlaps(first.view(), &second.data, far, ctx.n_threads, mode)?;
     let count = |l: f32| {
         let of = |d: &[f32]| d.iter().filter(|&&v| v == l).count() as u64;
         of(&first.data).max(of(&second.data))
@@ -253,7 +278,11 @@ fn run_overlaps(ctx: &mut Context<'_>) -> Result<(), OpError> {
                 vec![r.dice, r.union, r.of_first, r.of_second]
             };
             let fields: Vec<String> = fields.iter().map(|&v| format_g_precision(v, 15)).collect();
-            csv.push_str(&format!("Label_{},{}\n", two_digits(r.label as i32), fields.join(",")));
+            csv.push_str(&format!(
+                "Label_{},{}\n",
+                two_digits(r.label as i32),
+                fields.join(",")
+            ));
         }
         ctx.write_text(&format!("{output}.csv"), &csv)?;
     }
@@ -273,7 +302,10 @@ fn run_overlaps(ctx: &mut Context<'_>) -> Result<(), OpError> {
     };
     ctx.write_text(&output, &log)?;
     let side = ((rows.len() as f32).sqrt() + 1.0) as usize;
-    let prefix = output.rfind('.').map_or(output.as_str(), |i| &output[..i]).to_owned();
+    let prefix = output
+        .rfind('.')
+        .map_or(output.as_str(), |i| &output[..i])
+        .to_owned();
     for (end, value) in [
         ("mds", (|r| r.distance) as fn(&labels::Overlap) -> f64),
         ("dice", |r| r.dice),
@@ -304,8 +336,7 @@ fn run_remove_interfaces(ctx: &mut Context<'_>) -> Result<(), OpError> {
     let fn1 = ctx.required(4)?.to_owned();
     let image: AntsImage<f32> = ctx.read(&fn1)?;
     let mode = ctx.notices.mode();
-    let (data, differ) =
-        labels::remove_interfaces(&image.data, image.size(), ctx.n_threads, mode)?;
+    let (data, differ) = labels::remove_interfaces(&image.data, image.size(), ctx.n_threads, mode)?;
     if differ {
         ctx.notices.add(
             &defects::ANTS_208,
@@ -390,7 +421,14 @@ fn run_cluster_threshold(ctx: &mut Context<'_>) -> Result<(), OpError> {
     let size = image.size().to_vec();
     same_size(ctx, &names[1], mask.size(), &size)?;
     let run = |mode| {
-        labels::cluster_threshold(&image.data, &mask.data, &size, smallest, ctx.n_threads, mode)
+        labels::cluster_threshold(
+            &image.data,
+            &mask.data,
+            &size,
+            smallest,
+            ctx.n_threads,
+            mode,
+        )
     };
     let mode = ctx.notices.mode();
     let data = run(mode)?;
@@ -443,7 +481,11 @@ fn run_staple(ctx: &mut Context<'_>) -> Result<(), OpError> {
     let mode = ctx.notices.mode();
     for label in 1..=largest {
         let w = labels::staple(&data, label, confidence, ctx.n_threads, mode)?;
-        let drawn = data.iter().flat_map(|d| d.iter()).filter(|&&l| l == label).count();
+        let drawn = data
+            .iter()
+            .flat_map(|d| d.iter())
+            .filter(|&&l| l == label)
+            .count();
         if drawn == 0 || drawn == data.len() * data[0].len() {
             ctx.notices.add(
                 &defects::ANTS_195,
@@ -454,7 +496,10 @@ fn run_staple(ctx: &mut Context<'_>) -> Result<(), OpError> {
                 },
             );
         }
-        ctx.write(&format!("{stem}{label:04}{extension}"), images[0].derived(w))?;
+        ctx.write(
+            &format!("{stem}{label:04}{extension}"),
+            images[0].derived(w),
+        )?;
     }
     Ok(())
 }
@@ -495,8 +540,15 @@ fn run_correlation_voting(ctx: &mut Context<'_>) -> Result<(), OpError> {
     let i: Vec<&[f32]> = images.iter().map(|i| i.data.as_slice()).collect();
     let l: Vec<&[i32]> = votes.iter().map(|i| i.data.as_slice()).collect();
     let mode = ctx.notices.mode();
-    let (data, changed) =
-        labels::correlation_vote(&target.data, &i, &l, &size, radius as usize, ctx.n_threads, mode)?;
+    let (data, changed) = labels::correlation_vote(
+        &target.data,
+        &i,
+        &l,
+        &size,
+        radius as usize,
+        ctx.n_threads,
+        mode,
+    )?;
     if changed > 0 {
         ctx.notices.add(
             &defects::ANTS_209,
@@ -524,7 +576,10 @@ fn run_check_tissues(ctx: &mut Context<'_>) -> Result<(), OpError> {
     let mut priors: Vec<AntsImage<f64>> = Vec::with_capacity(3);
     let mut posteriors: Vec<AntsImage<f64>> = Vec::with_capacity(3);
     for d in 0..3 {
-        let names = [ctx.required(4 + d)?.to_owned(), ctx.required(7 + d)?.to_owned()];
+        let names = [
+            ctx.required(4 + d)?.to_owned(),
+            ctx.required(7 + d)?.to_owned(),
+        ];
         let prior: AntsImage<f64> = ctx.read(&names[0])?;
         same_size(ctx, &names[0], prior.size(), &size)?;
         priors.push(prior);

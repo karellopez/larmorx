@@ -1327,6 +1327,16 @@ mod tests {
             fn save(&mut self, _: &str, _: &OutputImage, _: usize) -> Result<(), String> {
                 Ok(())
             }
+            fn save_components(
+                &mut self,
+                _: &str,
+                _: &OutputImage,
+                _: usize,
+                _: ItkComponents,
+                _: usize,
+            ) -> Result<(), String> {
+                Ok(())
+            }
         }
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("a.nii.gz");

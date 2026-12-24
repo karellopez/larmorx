@@ -70,8 +70,7 @@ pub fn blood_flow(
             let decay = math::exp(-w / T1_BLOOD) - math::exp(-(tau + w) / T1_BLOOD);
             (2.0 * 0.85, T1_BLOOD, decay)
         } else {
-            let decay =
-                math::exp(-1.0 * (tau + w) / T1_BLOOD) - math::exp(-1.0 * w / t1_tissue);
+            let decay = math::exp(-1.0 * (tau + w) / T1_BLOOD) - math::exp(-1.0 * w / t1_tissue);
             (4.0 * 0.85, t1_tissue, decay)
         }
     };
@@ -235,7 +234,8 @@ mod tests {
         let run = |labelling, first, m0: Option<&[f32]>, mode| {
             blood_flow(&data, 2, 1, first, m0, labelling, mode, 2).unwrap()
         };
-        let expected = |z: f64| 0.9 * 0.01 / (2.0 * 0.95 * 600.0 * (-(600.0 + z * 42.0) / 1650.0f64).exp());
+        let expected =
+            |z: f64| 0.9 * 0.01 / (2.0 * 0.95 * 600.0 * (-(600.0 + z * 42.0) / 1650.0f64).exp());
         let fix = run(Labelling::Pulsed, true, None, Fix);
         assert!((f64::from(fix[0]) / expected(0.0) - 1.0).abs() < 1e-6);
         assert!((f64::from(fix[1]) / expected(1.0) - 1.0).abs() < 1e-6);

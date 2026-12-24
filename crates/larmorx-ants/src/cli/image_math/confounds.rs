@@ -215,7 +215,8 @@ fn run_three_tissues(ctx: &mut Context<'_>) -> Result<(), OpError> {
     let volume = image.size()[..3].to_vec();
     check_grid(ctx, &name, labels.size(), &volume, true)?;
     let of = |l: f32| voxels(&labels, &volume, |v| almost_equal_f32(v, l));
-    let (all, csf_voxels, white_voxels) = (voxels(&labels, &volume, |v| v > 0.0), of(csf), of(white));
+    let (all, csf_voxels, white_voxels) =
+        (voxels(&labels, &volume, |v| v > 0.0), of(csf), of(white));
     if all.is_empty() {
         return Err(ctx.too_few("a label image with voxels above 0"));
     }
@@ -279,9 +280,7 @@ fn run_comp_corr(ctx: &mut Context<'_>) -> Result<(), OpError> {
             "larmorx: CompCorrAuto: {components} components of {times} volumes (ANTs reads outside its memory)"
         )));
     }
-    let Some(out) =
-        confounds::comp_corr(series(&image), &brain, components, ctx.n_threads)?
-    else {
+    let Some(out) = confounds::comp_corr(series(&image), &brain, components, ctx.n_threads)? else {
         return Err(OpError::crash(
             "larmorx: CompCorrAuto: no voxel of the brain varies in time (ANTs writes a table of memory it never set)",
         ));

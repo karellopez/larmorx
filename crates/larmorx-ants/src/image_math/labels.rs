@@ -95,7 +95,11 @@ impl Hood {
         }
         'next: for (k, offset) in self.offsets.iter().enumerate() {
             let mut to = 0;
-            for (((&o, &i), &n), &s) in offset.iter().zip(&*index).zip(&self.size).zip(&self.strides)
+            for (((&o, &i), &n), &s) in offset
+                .iter()
+                .zip(&*index)
+                .zip(&self.size)
+                .zip(&self.strides)
             {
                 let mut v = i as i64 + o;
                 if v < 0 || v >= n as i64 {
@@ -293,7 +297,9 @@ fn roi_rows<const D: usize>(
     count: usize,
     mode: UpstreamDefects,
 ) -> Result<Vec<RoiRow>, FilterError> {
-    let largest = labels.iter().fold(0.0f32, |m, &l| if l > m { l } else { m }) as usize;
+    let largest = labels
+        .iter()
+        .fold(0.0f32, |m, &l| if l > m { l } else { m }) as usize;
     let (own, other) = (space::<D>(geometry)?, space::<D>(values_geometry)?);
     let floor = IndexFloor::new(UpstreamDefects::Fix);
     let n = largest.min(count);
@@ -549,7 +555,11 @@ pub fn overlaps(
         }
         let f = |n: u64| {
             let n = n as f32;
-            if mode.fix() { n } else { n.min(FLOAT_COUNT as f32) }
+            if mode.fix() {
+                n
+            } else {
+                n.min(FLOAT_COUNT as f32)
+            }
         };
         let (c1, c2, i, u) = (f(count1), f(count2), f(both), f(any));
         Ok((
@@ -821,8 +831,8 @@ pub fn staple(
 /// the largest sum of the absolute correlations of their images with `target` in a cube of
 /// `radius` around it.
 ///
-/// ANTs' correlation leaves the product of the cube's first voxel out of its sum, and is NaN where
-/// an image is constant, so that its label never wins ([`UpstreamDefects::Reproduce`], ANTS-209).
+/// ANTs' correlation leaves the product of the cube's first voxel out of its sum, and divides by 0
+/// where an image is constant, so that its label wins ([`UpstreamDefects::Reproduce`], ANTS-209).
 /// Here it is the correlation, in double precision; a constant image counts nothing, and where none
 /// counts, the most frequent label stands.
 ///
@@ -1002,4 +1012,174 @@ pub fn pure_tissue(images: &[&[f32]], n_threads: usize) -> Result<Vec<f32>, Filt
             })
             .collect()
     })?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::grids::default_geometry;
+    use super::*;
+    use UpstreamDefects::{Fix, Reproduce};
+
+    /// 6 × 4: a frame of 0 around label 1 (left) and label 2 (right), two voxels wide each.
+    #[rustfmt::skip]
+    const PAIR: [f32; 24] = [
+        0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+        0.0, 1.0, 1.0, 2.0, 2.0, 0.0,
+        0.0, 1.0, 1.0, 2.0, 2.0, 0.0,
+        0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+    ];
+    const SIZE: [usize; 2] = [6, 4];
+
+    #[test]
+    fn the_statistics_of_labels() {
+        let g = default_geometry(&SIZE);
+        let values: Vec<f32> = (0..24).map(|v| v as f32).collect();
+        let rows = label_stats(&PAIR, Some(&values), &g, Fix);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(
+            (rows[0].label, rows[0].mass, rows[0].count),
+            (1.0, 42.0, 4.0)
+        );
+        assert_eq!(rows[1].center, [3.5, 1.5]);
+        assert_eq!(rows, label_stats(&PAIR, Some(&values), &g, Reproduce));
+        let roi = roi_statistics(&PAIR, &values, &g, &g, 5, Fix).unwrap();
+        assert_eq!((roi.len(), roi[0].size, roi[0].mass), (2, 4.0, 42.0));
+        assert_eq!(roi[1].center, [3.5, 1.5]);
+    }
+
+    #[test]
+    fn thickness_counts_each_border_for_its_own_label() {
+        let view = VolumeRef::new(&PAIR, &SIZE, &[2.0, 2.0]);
+        // Every voxel of both labels touches the background: 2 · 4/4 · 2 mm.
+        let t = thickness(view, 1, Fix).unwrap();
+        assert!(
+            [7, 8, 9, 10].iter().all(|&v| (t[v] - 4.0).abs() < 1e-6),
+            "{t:?}"
+        );
+        assert_eq!(t[0], 0.0);
+        let area = surface_area(view, 1, 2).unwrap();
+        assert_eq!((area[7], area[0]), (4.0 * 4.0, 0.0));
+    }
+
+    #[test]
+    fn overlaps_and_distances() {
+        let mut other = PAIR;
+        other[8] = 0.0;
+        let view = VolumeRef::new(&PAIR, &SIZE, &[1.0, 1.0]);
+        let (rows, map) = overlaps(view, &other, true, 2, Fix).unwrap();
+        assert_eq!(
+            (rows[0].label, rows[0].dice),
+            (1.0, f64::from(6.0f32 / 7.0))
+        );
+        assert_eq!((rows[1].dice, rows[1].distance), (1.0, 0.0));
+        assert_eq!(rows[0].distance, f64::from(1.0f32 / 7.0));
+        assert_eq!(map.unwrap()[8], 1.0);
+        assert!(
+            overlaps(view, &[0.0; 24], false, 1, Fix)
+                .unwrap()
+                .0
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn interfaces_between_labels() {
+        let (fix, differ) = remove_interfaces(&PAIR, &SIZE, 2, Fix).unwrap();
+        assert!(differ);
+        assert_eq!(fix[6..12], [0.0, 1.0, 0.0, 0.0, 2.0, 0.0]);
+        let (ants, _) = remove_interfaces(&PAIR, &SIZE, 1, Reproduce).unwrap();
+        // The last voxel ANTs meets has nothing left to touch.
+        assert_eq!(ants[12..18], [0.0, 1.0, 0.0, 2.0, 2.0, 0.0]);
+        assert_eq!(fix[12..18], fix[6..12]);
+        let e = enumerate_interfaces(&PAIR, &SIZE, 0.1);
+        assert_eq!((e.n, e.pairs[8], e.pairs[7]), (3, 5.0, 0.0));
+        assert_eq!((e.shares[3 + 2], e.shares[2 * 3 + 1]), (1.0, 1.0));
+        assert_eq!((e.colors[7], e.colors[10], e.colors[0]), (2.0, 1.0, 0.0));
+    }
+
+    #[test]
+    fn clusters_of_the_smallest_size() {
+        // Clusters of 3 and 1.
+        let image = [1.0, 1.0, 1.0, 0.0, 5.0, 0.0];
+        let all = [1.0f32; 6];
+        let run =
+            |smallest, mode| cluster_threshold(&image, &all, &[6, 1], smallest, 1, mode).unwrap();
+        assert_eq!(run(3, Fix), [1.0, 1.0, 1.0, 0.0, 0.0, 0.0]);
+        assert_eq!(run(3, Reproduce), [0.0; 6]);
+        // More than any cluster has: the largest stays in both.
+        assert_eq!(run(9, Fix), run(9, Reproduce));
+        assert_eq!(run(9, Fix), run(3, Fix));
+    }
+
+    #[test]
+    fn several_segmentations() {
+        let (a, b, c) = ([1, 1, 0, 0, 3], [1, 0, 0, 0, 3], [1, 1, 0, 1, 3]);
+        let inputs: [&[i32]; 3] = [&a, &b, &c];
+        let w = staple(&inputs, 1, 0.5, 2, Fix).unwrap();
+        assert_eq!(w, staple(&inputs, 1, 0.5, 1, Reproduce).unwrap());
+        assert!(
+            w[0] > 0.99 && w[1] > 0.9 && w[2] < 0.01 && w[3] < 0.5,
+            "{w:?}"
+        );
+        assert_eq!(staple(&inputs, 2, 0.5, 1, Fix).unwrap(), [0.0; 5]);
+        assert!(staple(&inputs, 2, 0.5, 1, Reproduce).unwrap()[0].is_nan());
+    }
+
+    #[test]
+    fn the_most_correlated_image_decides() {
+        // The first image is the target itself, the second one noise.
+        let target: Vec<f32> = (0..25).map(|v| ((v * 7) % 25) as f32).collect();
+        let noise: Vec<f32> = (0..25).map(|v| ((v * v * 3) % 11) as f32).collect();
+        let (one, two) = (vec![1i32; 25], vec![2i32; 25]);
+        let run = |mode| {
+            correlation_vote(
+                &target,
+                &[&target, &noise],
+                &[&one, &two],
+                &[5, 5],
+                1,
+                2,
+                mode,
+            )
+            .unwrap()
+        };
+        assert_eq!(run(Fix).0, one);
+        // Constant images say nothing: the first most frequent label.
+        let flat = vec![3.0f32; 25];
+        let (v, _) =
+            correlation_vote(&target, &[&flat, &flat], &[&one, &two], &[5, 5], 1, 1, Fix).unwrap();
+        assert_eq!(v, one);
+        // One constant image: the other one's label; ANTs divides by 0 and takes the constant's.
+        let run = |mode| {
+            let images: [&[f32]; 2] = [&target, &flat];
+            correlation_vote(&target, &images, &[&one, &two], &[5, 5], 1, 1, mode)
+                .unwrap()
+                .0
+        };
+        assert_eq!((run(Fix)[12], run(Reproduce)[12]), (1, 2));
+    }
+
+    #[test]
+    fn the_names_of_three_tissues() {
+        let regions = [1usize, 1, 2, 2, 3, 3, 3];
+        let prior = |k| -> Vec<f64> {
+            regions
+                .iter()
+                .map(|&r| if r == k { 0.8 } else { 0.1 })
+                .collect()
+        };
+        let priors = [prior(1), prior(2), prior(3)];
+        let priors = [0, 1, 2].map(|k| priors[k].as_slice());
+        // Region k is called names[k − 1]; the order names it back.
+        for names in ORDERS {
+            let labels: Vec<u32> = regions.iter().map(|&r| names[r - 1]).collect();
+            let order = tissue_order(&labels, priors).unwrap();
+            assert!((0..3).all(|k| order[names[k] as usize - 1] as usize == k + 1));
+        }
+        assert_eq!(tissue_order(&[0; 7], priors), Some([1, 2, 3]));
+        assert_eq!(
+            pure_tissue(&[&[1.0, 0.5, 0.0], &[0.0, 0.5, 0.0]], 1).unwrap(),
+            [1.0, 0.5, 0.0]
+        );
+    }
 }

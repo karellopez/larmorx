@@ -58,7 +58,12 @@ fn run_subtraction(ctx: &mut Context<'_>) -> Result<(), OpError> {
         Some("sinc") => InTime::Sinc(4),
         Some("bspline") => InTime::BSpline(3),
         Some(other) => {
-            unknown(ctx, other, "linear, sinc or bspline", "interpolates linearly")?;
+            unknown(
+                ctx,
+                other,
+                "linear, sinc or bspline",
+                "interpolates linearly",
+            )?;
             InTime::Linear
         }
     };
@@ -140,7 +145,12 @@ fn run_slice_timing(ctx: &mut Context<'_>) -> Result<(), OpError> {
         Some("sinc") => InTime::Sinc(ctx.integer_or(7, 4)? as u32 as usize),
         Some("bspline") => InTime::BSpline(ctx.integer_or(7, 3)? as u32),
         Some(other) => {
-            unknown(ctx, other, "linear, sinc or bspline", "interpolates linearly")?;
+            unknown(
+                ctx,
+                other,
+                "linear, sinc or bspline",
+                "interpolates linearly",
+            )?;
             InTime::Linear
         }
     };
@@ -355,7 +365,10 @@ fn run_quantify(ctx: &mut Context<'_>) -> Result<(), OpError> {
             "larmorx: PASLQuantifyCBF: ANTs aborts here for every image (its filter has no method for ITK 5's threading, ANTS-203)",
         ));
     }
-    if [p.ti1, p.t1_blood, p.lambda, p.alpha].iter().any(|v| !(*v > 0.0)) {
+    if [p.ti1, p.t1_blood, p.lambda, p.alpha]
+        .iter()
+        .any(|v| !(*v > 0.0))
+    {
         return Err(OpError::crash(
             "larmorx: PASLQuantifyCBF: TI1, T1blood, Lambda and Alpha must be above 0",
         ));
@@ -419,9 +432,7 @@ fn run_mtr(ctx: &mut Context<'_>) -> Result<(), OpError> {
     let mask = mask.map(|m| m.data);
     let data = perfusion::transfer_ratio(&m0.data, &m1, mask.as_deref(), mode);
     let empty = (0..data.len())
-        .filter(|&v| {
-            m0.data[v] == 0.0 && m1[v] == 0.0 && mask.as_ref().is_none_or(|m| m[v] > 0.0)
-        })
+        .filter(|&v| m0.data[v] == 0.0 && m1[v] == 0.0 && mask.as_ref().is_none_or(|m| m[v] > 0.0))
         .count();
     if empty > 0 {
         ctx.notices.add(

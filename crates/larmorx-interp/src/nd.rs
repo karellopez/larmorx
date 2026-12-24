@@ -83,7 +83,10 @@ impl<'a, T: RealElement, const D: usize> InterpolatorNd<'a, T, D> {
 
     /// The windowed sinc's radius (1 to [`MAX_SINC_RADIUS`]; 3 by default).
     pub fn with_sinc_radius(mut self, radius: usize) -> Self {
-        assert!((1..=MAX_SINC_RADIUS).contains(&radius), "a radius of 1 to {MAX_SINC_RADIUS}");
+        assert!(
+            (1..=MAX_SINC_RADIUS).contains(&radius),
+            "a radius of 1 to {MAX_SINC_RADIUS}"
+        );
         self.radius = radius as i64;
         self
     }

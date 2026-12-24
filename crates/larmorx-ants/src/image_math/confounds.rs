@@ -368,7 +368,9 @@ fn comp_corr_here(series: Series<'_>, voxels: &[usize], components: usize) -> Op
             (var / times as f32).sqrt()
         })
         .collect();
-    let largest = deviation.iter().fold(0.0f32, |m, &v| if v > m { v } else { m });
+    let largest = deviation
+        .iter()
+        .fold(0.0f32, |m, &v| if v > m { v } else { m });
     // The histogram's bin that reaches 95 % of the voxels.
     const BINS: usize = 50;
     let width = largest / BINS as f32;

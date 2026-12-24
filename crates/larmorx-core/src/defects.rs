@@ -1168,7 +1168,7 @@ defects! {
     ANTS_208 = "ANTS-208", "ImageMath", true,
         "RemoveLabelInterfaces changes the image while it reads it: only the side of an interface it meets first is removed";
     ANTS_209 = "ANTS-209", "ImageMath", true,
-        "CorrelationVoting leaves the product of the neighbourhood's first voxel out of its correlations, which decide the wrong label, and gives 0 where the images are constant";
+        "CorrelationVoting leaves the product of the neighbourhood's first voxel out of its correlations, which can decide the wrong label, and divides by 0 where an image is constant, so that its label wins";
     ANTS_210 = "ANTS-210", "ImageMath", true,
         "ClusterThresholdVariate also removes the clusters of exactly the smallest size asked for";
     ANTS_211 = "ANTS-211", "ImageMath", true,

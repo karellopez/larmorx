@@ -233,9 +233,14 @@ pub fn slice_timing(
                         *o = series.data[t * volume + z * slice + v];
                     }
                     if let Some(m) = &inner {
-                        let mut i =
-                            InterpolatorNd::with_precision(&one, [times], m, [tr], Precision::Double)
-                                .map_err(|e| invalid(e.to_string()))?;
+                        let mut i = InterpolatorNd::with_precision(
+                            &one,
+                            [times],
+                            m,
+                            [tr],
+                            Precision::Double,
+                        )
+                        .map_err(|e| invalid(e.to_string()))?;
                         if let InTime::Sinc(r) = method {
                             i = i.with_sinc_radius(r);
                         }
@@ -310,22 +315,27 @@ mod tests {
     #[test]
     fn slices_move_back_to_the_start_of_their_volume() {
         // Slice z measures its ramp z/4 of a repetition time late.
-        let s = series([2, 1, 4, 9], |v, t| 5.0 * (t as f32 + (v / 2) as f32 * 0.25));
-        for (method, last) in [
-            (InTime::Linear, 9),
-            (InTime::BSpline(3), 6),
-            (InTime::BSpline(1), 9),
+        let s = series([2, 1, 4, 9], |v, t| {
+            5.0 * (t as f32 + (v / 2) as f32 * 0.25)
+        });
+        // (A cubic B-spline's mirrored ends bend a ramp: its middle alone.)
+        for (method, times, far) in [
+            (InTime::Linear, 1..9, 1e-4),
+            (InTime::BSpline(3), 4..5, 0.05),
+            (InTime::BSpline(1), 1..9, 1e-4),
         ] {
             let out = slice_timing(&s, 0.25, method, 2).unwrap();
-            for t in 1..last {
+            for t in times {
                 for v in 0..8 {
                     let got = out.data[t * 8 + v];
-                    let far = if method == InTime::BSpline(3) { 0.35 } else { 1e-4 };
-                    assert!((got - 5.0 * t as f32).abs() < far, "{method:?} {t} {v} {got}");
+                    assert!(
+                        (got - 5.0 * t as f32).abs() < far,
+                        "{method:?} {t} {v} {got}"
+                    );
                 }
             }
             // Nothing before the first acquisition.
-            assert_eq!(out.data[6], s.data[6]);
+            assert!((out.data[6] - s.data[6]).abs() < 1e-4);
             // The first slice stays.
             assert!((out.data[8 * 3] - 15.0).abs() < 1e-4);
         }

@@ -1472,6 +1472,78 @@ IMAGE_MATH_MORE: dict[str, tuple[str, str, tuple[str, ...], tuple[str, ...] | No
     "SplitAlternatingTimeSeries": ("4", "out.nii", ("bold.nii",), ("out0.nii", "out1.nii")),
     "AverageOverDimension": ("4", "out.nii", ("bold.nii", "0"), ("out.nii",)),
     "PCASLQuantifyCBF": ("4", "none.nii", ("bold.nii",), None),
+    # tables of a series
+    "TimeSeriesToMatrix": ("4", "out.csv", ("bold.nii", "bold_mask.nii"), ("out.csv",)),
+    "ComputeTimeSeriesLeverage": ("4", "out.csv", ("course.nii", "4"), ("out.csv",)),
+    "ThreeTissueConfounds": (
+        "4",
+        "out.nii",
+        ("course.nii", "course_labels.nii", "1", "2"),
+        ("out_compcorr.csv",),
+    ),
+    "CompCorrAuto": (
+        "4",
+        "out.nii",
+        ("course.nii", "course_mask.nii", "2"),
+        ("out_compcorr.csv", "out_corrected.nii", "out_variance.nii"),
+    ),
+    # perfusion, and interpolation in time
+    "PASL": ("4", "out.nii", ("course.nii", "1", "course_m0.nii"), ("out.nii",)),
+    "pCASL": ("4", "out.nii", ("course.nii", "0", "course_m0.nii"), ("out.nii",)),
+    "PASLQuantifyCBF": ("4", "out.nii", ("course.nii", "course_m0.nii", "TI2=1800"), ("out.nii",)),
+    "MTR": ("3", "out.nii", ("anat.nii", "anat2.nii", "mask.nii"), ("out.nii",)),
+    "TimeSeriesInterpolationSubtraction": (
+        "4",
+        "out.nii",
+        ("course.nii", "sinc", "0", "out_control.nii", "out_label.nii"),
+        ("out.nii", "out_control.nii", "out_label.nii"),
+    ),
+    "SliceTimingCorrection": ("4", "out.nii", ("course.nii", "0.3", "bspline"), ("out.nii",)),
+    # labels
+    "LabelStats": ("3", "out.txt", ("labels.nii", "anat.nii"), ("out.txt",)),
+    "ROIStatistics": ("3", "out.txt", ("region_names.txt", "labels.nii", "anat.nii"), ("out.txt",)),
+    "LabelThickness": ("3", "out.nii", ("labels.nii",), ("out.nii",)),
+    "LabelSurfaceArea": ("3", "out.nii", ("labels.nii", "2"), ("out.nii",)),
+    "DiceAndMinDistSum": (
+        "3",
+        "out.txt",
+        ("labels.nii", "labels2.nii", "out_distance.nii"),
+        ("out.txt", "out.txt.csv", "outmds.nii.gz", "outdice.nii.gz", "out_distance.nii"),
+    ),
+    "RemoveLabelInterfaces": ("3", "out.nii", ("course_labels.nii",), ("out.nii",)),
+    "EnumerateLabelInterfaces": (
+        "3",
+        "out.nii",
+        ("course_labels.nii", "out_colors.nii", "0.05"),
+        ("out.nii", "faceout.nii", "out_colors.nii"),
+    ),
+    "ClusterThresholdVariate": ("3", "out.nii", ("sparse.nii", "mask.nii", "3"), ("out.nii",)),
+    "STAPLE": (
+        "3",
+        "out.nii",
+        ("0.5", "labels.nii", "labels2.nii", "mask.nii"),
+        ("out0001.nii", "out0002.nii"),
+    ),
+    "CorrelationVoting": (
+        "3",
+        "out.nii",
+        (
+            *(
+                [
+                    "anat.nii",
+                    "anat.nii",
+                    "anat2.nii",
+                    "signed.nii",
+                    "labels.nii",
+                    "labels2.nii",
+                    "mask.nii",
+                ]
+            ),
+            "2",
+        ),
+        ("out.nii",),
+    ),
+    "PureTissueN4WeightMask": ("3", "out.nii", ("probability.nii", "mask.nii"), ("out.nii",)),
 }
 #: Of these, the ones larmorx refuses with ANTs' defects corrected.
 IMAGE_MATH_MORE_REPRODUCED = ("PCASLQuantifyCBF",)
@@ -1494,19 +1566,89 @@ def _image_math_more(op: str) -> None:
             dimension,
             ctx.out(name),
             op,
-            *(ctx.file(a) if a.endswith(".nii") else a for a in operands),
+            *(_image_math_operand(ctx, a) for a in operands),
             upstream_defects=REPRODUCE if reproduced else "fix",
         )
         if written is None:
             return {"stdout": stdout}
         return {
-            file: File(ctx.out(file)) if file.endswith(".txt") else Nifti(ctx.out(file))
+            file: File(ctx.out(file)) if file.endswith((".txt", ".csv")) else Nifti(ctx.out(file))
             for file in written
         }
 
 
+def _image_math_operand(ctx: Context, operand: str) -> str:
+    """An input file, a further output (``out_...``) or a word."""
+    if operand.startswith("out_"):
+        return ctx.out(operand)
+    return ctx.file(operand) if operand.endswith((".nii", ".txt")) else operand
+
+
 for _op in IMAGE_MATH_MORE:
     _image_math_more(_op)
+
+
+def _course() -> lx.Image:
+    """A series of 12 volumes (multiples of 1/8): a mean, a common course and noise in each voxel."""
+    shape = (9, 8, 7)
+    mean = ints(821, shape, 4000, 8000)[..., None]
+    share = ints(822, shape, 0, 5)[..., None]
+    steps = np.array([0, 3, 5, 4, 1, -2, -5, -4, -1, 2, 5, 3], np.int64) * 40
+    data = (mean + share * steps + ints(823, (*shape, 12), -40, 40)) / 8
+    aff = affine(shape, (2.0, 2.5, 3.0), (1.5, -2.25, 0.75))
+    data = data.astype(np.float32)
+    header = header_for(data, aff)
+    pixdim = list(header.pixdim)
+    pixdim[4] = 2.5
+    return lx.Image(data, aff, header.replace(pixdim=pixdim))
+
+
+def _course_volume(values: np.ndarray, dtype: type = np.uint8) -> lx.Image:
+    return lx.Image(np.asfortranarray(values.astype(dtype)), _course().affine)
+
+
+def _course_labels() -> np.ndarray:
+    """Blocks of labels 0 to 3 of 3 x 2 x 2 voxels."""
+    i, j, k = np.indices((9, 8, 7))
+    return ints(824, (3, 4, 4), 0, 4)[i // 3, j // 2, k // 2]
+
+
+_WRITERS.update(
+    {
+        "course.nii": lambda p: lx.save(_course(), p),
+        "course_labels.nii": lambda p: lx.save(_course_volume(_course_labels()), p),
+        "course_mask.nii": lambda p: lx.save(_course_volume(_course_labels() > 0), p),
+        "course_m0.nii": lambda p: lx.save(
+            _course_volume(
+                ints(825, (9, 8, 7), 0, 3) * 500 + 100 * (_course_labels() > 1), np.int16
+            ),
+            p,
+        ),
+        "sparse.nii": lambda p: lx.save(
+            anat().with_data((ints(826, SHAPE3, 0, 4) == 0).astype(np.uint8)), p
+        ),
+        "region_names.txt": lambda p: p.write_bytes(b"First\nSecond\nThird\n"),
+    }
+)
+
+
+@case(
+    "cli.ants.ImageMath.Check3TissueLabeling",
+    covers=("cli:ants ImageMath", "imagemath:Check3TissueLabeling"),
+)
+def _(ctx: Context) -> dict[str, Any]:
+    """The three labels of a segmentation called 2, 3 and 1, and their posteriors."""
+    regions = _course_labels()
+    names = ["labels.nii", "posterior1.nii", "posterior2.nii", "posterior3.nii"]
+    lx.save(_course_volume(np.array([0, 2, 3, 1])[regions]), ctx.out(names[0]))
+    for k in (1, 2, 3):
+        prior = (np.where(regions == k, 13, 2) / 16).astype(np.float32)
+        lx.save(_course_volume(prior, np.float32), ctx.out(f"prior{k}.nii"))
+        posterior = ints(830 + k, regions.shape, 0, 64) / 64
+        lx.save(_course_volume(posterior, np.float32), ctx.out(names[k]))
+    priors = (ctx.out(f"prior{k}.nii") for k in (1, 2, 3))
+    cli("ants", "ImageMath", "3", ctx.out(names[0]), "Check3TissueLabeling", *priors, *map(ctx.out, names[1:]))  # fmt: skip
+    return {name: Nifti(ctx.out(name)) for name in names}
 
 
 @case("lx.ants.image_math_outputs", covers=("lx.ants.image_math_outputs",))

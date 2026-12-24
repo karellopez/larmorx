@@ -589,7 +589,15 @@ fn can_read(format: Format, path: &Path, name: &str, head: &[u8]) -> bool {
         Format::Stimulate => stimulate::can_read(name, head),
         Format::Lsm | Format::Tiff => tiff::can_read(path, name, head, format),
         Format::Vtk => vtk::can_read(name, head),
-        _ => false,
+        // Formats not read yet: recognised, so that a program can say which one it is.
+        Format::Bruker => {
+            path.file_name().is_some_and(|n| n == "2dseq") && beside(path, "visu_pars").is_file()
+        }
+        Format::Gdcm => head.starts_with(b"DICM") || head.get(128..132) == Some(b"DICM"),
+        Format::Ge5 => head.starts_with(b"IMGF"),
+        Format::Jpeg2000 => has_extension(name, &[".j2k", ".jp2", ".jpt"], true),
+        Format::Minc => has_extension(name, &[".mnc", ".mnc2"], true),
+        Format::Ge4 => false,
     }
 }
 
@@ -647,7 +655,7 @@ pub fn read_header(path: &Path, format: Format, notices: &mut Notices) -> Result
         Format::Stimulate => stimulate::read_header(path, notices),
         Format::Lsm | Format::Tiff => tiff::read_header(path, format, notices),
         Format::Vtk => vtk::read_header(path, notices),
-        _ => not_yet(path, format),
+        _ => not_yet(format),
     }
 }
 
@@ -667,14 +675,13 @@ pub fn read(path: &Path, format: Format, notices: &mut Notices) -> Result<(Heade
         Format::Stimulate => stimulate::read(path, notices),
         Format::Lsm | Format::Tiff => tiff::read(path, format, notices),
         Format::Vtk => vtk::read(path, notices),
-        _ => not_yet(path, format),
+        _ => not_yet(format),
     }
 }
 
-fn not_yet<T>(path: &Path, format: Format) -> Result<T> {
+fn not_yet<T>(format: Format) -> Result<T> {
     unsupported(format!(
-        "{}: files of ITK's {} are not supported yet",
-        path.display(),
+        "files of ITK's {} are not supported yet",
         format.class()
     ))
 }
@@ -706,7 +713,10 @@ pub fn write(name: &str, format: Format, image: &Image<'_>, notices: &mut Notice
         Format::Stimulate => stimulate::write(name, image, notices),
         Format::Lsm | Format::Tiff => tiff::write(name, format, image, notices),
         Format::Vtk => vtk::write(name, image),
-        _ => not_yet(Path::new(name), format),
+        _ => unsupported(format!(
+            "{name}: files of ITK's {} are not supported yet",
+            format.class()
+        )),
     }?;
     if !format.holds_direction() && !axis_aligned(image.geometry) {
         notices.add(

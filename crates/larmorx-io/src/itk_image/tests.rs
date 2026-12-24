@@ -239,6 +239,18 @@ fn readers_are_asked_in_itks_order() {
     assert_eq!(writer_of("a.mnc"), Some(Format::Minc));
     let e = save(&at("a.mnc"), &g, Component::U8, 1, true).expect_err("not yet");
     assert!(e.to_string().contains("not supported yet"), "{e}");
+    let dicom = [&[0u8; 128][..], b"DICM"].concat();
+    for (name, bytes, format) in [
+        ("b.mnc", b"any".as_slice(), Format::Minc),
+        ("b.jp2", b"any", Format::Jpeg2000),
+        ("b", &dicom, Format::Gdcm),
+        ("I.001", b"IMGF", Format::Ge5),
+    ] {
+        std::fs::write(at(name), bytes).expect("written");
+        assert_eq!(reader_of(&at(name)), Some(format), "{name}");
+        let e = read(&at(name), format, &mut fix()).expect_err("not yet");
+        assert!(e.to_string().contains("not supported yet"), "{e}");
+    }
 }
 
 /// An NRRD header's own entries go into the dictionary.

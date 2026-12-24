@@ -195,14 +195,21 @@ impl Output<'_> {
         name: &[u8],
         table: Option<larmorx_fs_core::mri::ctab::ColorTable>,
     ) -> Result<(), End> {
-        let g = &self.like.geom;
-        let mut m = p.mri_alloc_sequence(g.width, g.height, g.depth, types::INT, 1)?;
-        p.mri_copy_header(&self.like, Some(&mut m))?;
-        m.voxels = Some(bytes_of(labels));
-        m.ct = table;
-        if let Some(line) = self.command {
+        let mut m = if let Some(line) = self.command {
+            let g = &self.like.geom;
+            let mut m = p.mri_alloc_sequence(g.width, g.height, g.depth, types::INT, 1)?;
+            p.mri_copy_header(&self.like, Some(&mut m))?;
+            m.voxels = Some(bytes_of(labels));
             p.mri_add_command_line(&mut m, line);
-        }
+            m
+        } else {
+            // (the volume that was read, its labels changed)
+            let labels: Vec<i32> = labels.iter().map(|&l| i32::from(l)).collect();
+            let mut m = self.like.clone();
+            m.voxels = Some(as_kind(&labels, m.kind));
+            m
+        };
+        m.ct = table;
         let status = p.mri_write(&mut m, &file_name(name, self.place), 0)?;
         if status != 0 {
             return Err(fatal(
@@ -229,6 +236,22 @@ impl Output<'_> {
         let name = [stem.as_slice(), tail.as_bytes()].concat();
         named(p, "writing snapshot to ", &name);
         self.write(p, labels, &name, None)
+    }
+}
+
+/// The labels as a volume of type `kind` holds them.
+fn as_kind(labels: &[i32], kind: i32) -> Vec<u8> {
+    match kind {
+        types::UCHAR => labels.iter().map(|&l| l as u8).collect(),
+        types::SHORT => labels
+            .iter()
+            .flat_map(|&l| (l as i16).to_le_bytes())
+            .collect(),
+        types::FLOAT => labels
+            .iter()
+            .flat_map(|&l| (l as f32).to_le_bytes())
+            .collect(),
+        _ => labels.iter().flat_map(|l| l.to_le_bytes()).collect(),
     }
 }
 
@@ -322,22 +345,7 @@ fn by_itself(p: &mut Process, alone: &Alone, place: &Place, command: &[u8]) -> R
         }
     }
     let mut out = input;
-    let bytes = match out.kind {
-        types::UCHAR => labels.iter().map(|&l| l as u8).collect(),
-        types::SHORT => labels
-            .iter()
-            .flat_map(|&l| (l as i16).to_le_bytes())
-            .collect(),
-        types::FLOAT => labels
-            .iter()
-            .flat_map(|&l| (l as f32).to_le_bytes())
-            .collect(),
-        _ => labels
-            .iter()
-            .flat_map(|l| l.to_le_bytes())
-            .collect::<Vec<u8>>(),
-    };
-    out.voxels = Some(bytes);
+    out.voxels = Some(as_kind(&labels, out.kind));
     let _ = command;
     if alone.says_where {
         named(p, "Writing to ", &alone.output);
@@ -751,8 +759,9 @@ fn label_with(
     let mut independent = Vec::new();
     let mut fixed: Option<Vec<bool>> = None;
     if let Some(name) = &s.previous {
-        let before = volume(p, name, place, "could not read segmentation from ")?;
+        let mut before = volume(p, name, place, "could not read segmentation from ")?;
         labels = fits(labels_of(&before));
+        before.voxels = None;
         (of.output.like, of.output.command) = (before, None);
         if s.regularize_mean > 0.0 {
             crate::model::regularize_means(&mut of.atlas, s.regularize_mean);
@@ -911,7 +920,7 @@ fn label_with(
         of.output.write(p, &labels, name, None)?;
     }
     // among the neighbours (§4.10)
-    if s.edges {
+    if s.edges && s.previous.is_none() {
         more::pallidum(p, &field, &mut labels);
     }
     if s.gibbs {
@@ -1002,7 +1011,7 @@ fn label_with(
         insert_from(p, &mut whole, other, list, *cerebellum);
         labels = fits(whole);
     }
-    let mut colours = colours;
+    let (mut colours, mut lost) = (colours, None);
     if s.white_by_putamen > 0 {
         p.note(
             &FS_332,
@@ -1012,12 +1021,20 @@ fn label_with(
             p.errno = 0;
             p.error_printf(codes::BAD_PARM, b"CTABdeepCopy: ct was NULL");
             colours = None;
-            of.output.like.cmdlines.clear();
-            of.output.command = Some(b"");
+            // (every command line stays as an empty one; the images written after it have theirs)
+            let lines = of.output.like.cmdlines.len();
+            let empty = vec![Vec::new(); lines];
+            lost = Some((
+                std::mem::replace(&mut of.output.like.cmdlines, empty),
+                of.output.command.replace(b""),
+            ));
         }
     }
     named(p, "writing labeled volume to ", out_name);
     of.output.write(p, &labels, out_name, colours)?;
+    if let Some((lines, command)) = lost {
+        (of.output.like.cmdlines, of.output.command) = (lines, command);
+    }
     if let Some(name) = &s.shares {
         let v = more::shares(&field, &labels);
         let name = [name.as_slice(), b".mgz"].concat();

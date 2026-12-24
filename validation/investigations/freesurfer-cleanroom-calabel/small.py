@@ -258,7 +258,7 @@ def _make() -> None:
             "p.m3z": gzip.compress(morph_bytes(1.15), 4, mtime=0), "wm.mgh": volume_bytes(white),
             "wi.mgh": volume_bytes(white, 1),
             "pd.gca": atlas_bytes(tissue=True), "t.mgh": volume_bytes(v, sequence=(20.0, 0.5, 3.0)),
-            "n.mgh": volume_bytes(holed, 1), "x.mgh": volume_bytes(np.clip(v * 2, 0, 255)),
+            "n.mgh": volume_bytes(holed, 1), "kb.mgh": volume_bytes(k), "x.mgh": volume_bytes(np.clip(v * 2, 0, 255)),
             "r.txt": b"# label, intensity\n2 112\n41 109.5\n3 60\n42 61\n17 0\n53 78\n4 28\n\n",
             "fp.txt": b"2 790 1050\n41 790 1050\n3 1250 980\n42 1250 980\n4 2900 1100\n43 2900 1100\n",
         })  # fmt: skip
@@ -319,6 +319,7 @@ CASES = {
     "nohippo": f"-nohippo {CALL} {END}",
     "previous": f"-r k.mgh {END}",
     "previous-align": f"-r k.mgh {CALL} {END}",
+    "previous-bytes": f"-r kb.mgh -w 1 step {END}",
     "mask": f"-m m.mgh {CALL} {END}",
     "passes": f"-n 1 {CALL} {END}",
     "snapshots": f"-w 2 snap {END}",
@@ -466,13 +467,17 @@ def main() -> int:
     args = ap.parse_args()
     root = calabel.ws() / "oracles" / "inputs" / "fs-ca-label-small"
     root.mkdir(parents=True, exist_ok=True)
-    lock = (root / "LOCK").open("w")
-    fcntl.flock(lock, fcntl.LOCK_EX)  # one at a time: the folders are shared
     names = [n for n in CASES if not args.only or n in args.only.split(",")]
     _make()
     differ = 0
+
+    def locked(name: str) -> tuple[bool, str]:
+        with (root / f"LOCK-{name}").open("w") as lock:  # one at a time in a case's folder
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            return one(root / name, name, args)
+
     with ThreadPoolExecutor(args.jobs) as pool:
-        for same, text in pool.map(lambda n: one(root / n, n, args), names):
+        for same, text in pool.map(locked, names):
             differ += not same
             print(text, flush=True)
     print(f"{differ} of {len(names)} cases differ")

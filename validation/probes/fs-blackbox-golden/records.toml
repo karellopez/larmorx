@@ -50,6 +50,7 @@ probe = "every option on the made subject of `bbregister`'s probe, its volumes a
 golden = "twenty-three calls that end before FSL's first program, on the inputs of `bbregister`'s golden cases"
 threads = "The script's programs run on one thread but for larmorx's `mri_segreg` (`--bbr`); FLIRT is FSL's."
 defects = "FS-2234 to FS-2236, and those of all scripts (FS-1274, FS-1277, FS-1278)"
+findings = "freesurfer-bbregister"
 
 [mni152reg]
 queue = "bbregister's `--feat` (mni152reg, the whole script)"
@@ -59,7 +60,10 @@ default = ""
 probe = "every option on the made subject of `fslregister`'s probe, made volumes in the place of FSL's MNI152 brains"
 golden = "eleven calls: the command line and what must be there, on the inputs of `fslregister`'s golden cases"
 threads = "The script's programs run on one thread; FLIRT is FSL's."
-defects = "those of `fslregister`, which it runs, and those of all scripts (FS-1274, FS-1277, FS-1278)"
+defects = "Those of `fslregister`, which it runs, and those of all scripts (FS-1274, FS-1277, FS-1278)"
+findings = "freesurfer-bbregister"
+probe_of = "fslregister"
+memory = "`fslregister`'s, which it runs"
 
 [mris_expand]
 queue = "3.5-24 (mris_expand, the whole program)"

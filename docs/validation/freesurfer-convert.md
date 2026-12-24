@@ -1,12 +1,12 @@
 # Parity: FreeSurfer mri_convert: the clean room
 
-**All cases agree.** 29 cases on the `standard` tier: 29 pass, 0 rejected by both, 0 expected divergences, 0 failures.
+**All cases agree.** 30 cases on the `standard` tier: 30 pass, 0 rejected by both, 0 expected divergences, 0 failures.
 
 - **Validated:** larmorx freesurfer mri_convert (the clean room, crates/larmorx-fs-volumes)
 - **Reference:** FreeSurfer 8.2.0's mri_convert, run beside larmorx in a folder made for the case
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
 - **Generated:** 2026-12-24 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-convert --tier standard`
-- **Original programs:** 3262 runs: 0 from the oracle cache, 3262 run (3262 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
+- **Original programs:** 3267 runs: 0 from the oracle cache, 3267 run (3267 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
 **Compared:** 2532 chosen lines (every option alone, with values that are no numbers, missing ones and names of nothing), seeded volumes with options drawn in twos and threes, and recon-all's own calls on the recorded heads: exit status, both streams and every file written.
 
@@ -23,13 +23,13 @@
 |---|---|---|---|---|---|
 | lines | 15 | 15 | 0 | 0 | 0 |
 | random | 2 | 2 | 0 | 0 | 0 |
-| recorded | 12 | 12 | 0 | 0 | 0 |
+| recorded | 13 | 13 | 0 | 0 | 0 |
 
 ## Environment
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (d65d1e3923ad) |
+| larmorx | 0.1.0rc1 (36da5d849278) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -65,6 +65,7 @@ The clean room was written from `specs/mri_convert.md` and runs of FreeSurfer's 
 | `calls-ds000005-sub-01-v8` | pass | 14/14 | recon-all's calls on a recorded head |
 | `calls-ds000228-sub-pixar008-classic` | pass | 13/13 | recon-all's calls on a recorded head |
 | `calls-ds000228-sub-pixar008-v8` | pass | 14/14 | recon-all's calls on a recorded head |
+| `calls-ds000256-sub-CTS203-classic-t2pial` | pass | 21/21 | recon-all's calls on a recorded head |
 | `calls-ds002422-sub-02-classic` | pass | 13/13 | recon-all's calls on a recorded head |
 | `calls-ds002422-sub-02-v8` | pass | 14/14 | recon-all's calls on a recorded head |
 | `calls-ds004173-sub-603309-classic` | pass | 13/13 | recon-all's calls on a recorded head |

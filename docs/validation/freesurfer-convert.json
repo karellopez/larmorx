@@ -2,7 +2,7 @@
  "environment": {
   "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
   "larmorx": "0.1.0rc1",
-  "larmorx_commit": "d65d1e3923ad",
+  "larmorx_commit": "36da5d849278",
   "larmorx_testdata_commit": "c9e326c56e38",
   "logical_cpus": 32,
   "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
@@ -15,11 +15,11 @@
  "oracle_cache": {
   "differences": 0,
   "fresh": {
-   "never cached: the key does not hold the folder's files": 3262
+   "never cached: the key does not hold the folder's files": 3267
   },
   "location": "<workspace>/oracles/cache",
   "mode": "use",
-  "ran": 3262,
+  "ran": 3267,
   "saved_seconds": 0.0,
   "served": 0
  },
@@ -38,7 +38,7 @@
    "reported": {
     "how they compare": 180
    },
-   "seconds": 9.097,
+   "seconds": 7.701,
    "status": "pass"
   },
   {
@@ -54,7 +54,7 @@
    "reported": {
     "how they compare": 809
    },
-   "seconds": 113.479,
+   "seconds": 89.359,
    "status": "pass"
   },
   {
@@ -70,7 +70,7 @@
    "reported": {
     "how they compare": 212
    },
-   "seconds": 10.256,
+   "seconds": 8.531,
    "status": "pass"
   },
   {
@@ -86,7 +86,7 @@
    "reported": {
     "how they compare": 59
    },
-   "seconds": 5.438,
+   "seconds": 4.351,
    "status": "pass"
   },
   {
@@ -102,7 +102,7 @@
    "reported": {
     "how they compare": 39
    },
-   "seconds": 4.722,
+   "seconds": 3.677,
    "status": "pass"
   },
   {
@@ -118,7 +118,7 @@
    "reported": {
     "how they compare": 140
    },
-   "seconds": 8.516,
+   "seconds": 7.148,
    "status": "pass"
   },
   {
@@ -134,7 +134,7 @@
    "reported": {
     "how they compare": 227
    },
-   "seconds": 111.209,
+   "seconds": 89.306,
    "status": "pass"
   },
   {
@@ -150,7 +150,7 @@
    "reported": {
     "how they compare": 105
    },
-   "seconds": 8.259,
+   "seconds": 5.821,
    "status": "pass"
   },
   {
@@ -166,7 +166,7 @@
    "reported": {
     "how they compare": 78
    },
-   "seconds": 8.72,
+   "seconds": 5.922,
    "status": "pass"
   },
   {
@@ -182,7 +182,7 @@
    "reported": {
     "how they compare": 73
    },
-   "seconds": 6.62,
+   "seconds": 4.541,
    "status": "pass"
   },
   {
@@ -198,7 +198,7 @@
    "reported": {
     "how they compare": 66
    },
-   "seconds": 932.608,
+   "seconds": 968.386,
    "status": "pass"
   },
   {
@@ -214,7 +214,7 @@
    "reported": {
     "how they compare": 109
    },
-   "seconds": 36.347,
+   "seconds": 28.357,
    "status": "pass"
   },
   {
@@ -230,7 +230,7 @@
    "reported": {
     "how they compare": 139
    },
-   "seconds": 31.321,
+   "seconds": 24.926,
    "status": "pass"
   },
   {
@@ -246,7 +246,7 @@
    "reported": {
     "how they compare": 17
    },
-   "seconds": 7.911,
+   "seconds": 6.152,
    "status": "pass"
   },
   {
@@ -262,7 +262,7 @@
    "reported": {
     "how they compare": 41
    },
-   "seconds": 101.966,
+   "seconds": 93.469,
    "status": "pass"
   },
   {
@@ -278,7 +278,7 @@
    "reported": {
     "how they compare": 58
    },
-   "seconds": 50.465,
+   "seconds": 44.605,
    "status": "pass"
   },
   {
@@ -294,7 +294,7 @@
    "reported": {
     "how they compare": 564
    },
-   "seconds": 636.174,
+   "seconds": 679.733,
    "status": "pass"
   },
   {
@@ -310,7 +310,7 @@
     "sub-01_T1w.nii.gz (reproduce, 1 threads): the recorded orig/001.mgz, every byte": 0
    },
    "reason": "",
-   "seconds": 15.973,
+   "seconds": 15.172,
    "status": "pass"
   },
   {
@@ -326,7 +326,7 @@
     "sub-01_T1w.nii.gz (reproduce, 1 threads): the recorded orig/001.mgz, every byte": 0
    },
    "reason": "",
-   "seconds": 61.906,
+   "seconds": 49.954,
    "status": "pass"
   },
   {
@@ -342,7 +342,7 @@
     "sub-pixar008_T1w.nii.gz (reproduce, 1 threads): the recorded orig/001.mgz, every byte": 0
    },
    "reason": "",
-   "seconds": 17.812,
+   "seconds": 12.369,
    "status": "pass"
   },
   {
@@ -358,7 +358,27 @@
     "sub-pixar008_T1w.nii.gz (reproduce, 1 threads): the recorded orig/001.mgz, every byte": 0
    },
    "reason": "",
-   "seconds": 47.856,
+   "seconds": 54.453,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds000256-sub-CTS203-classic-t2pial",
+   "category": "recorded",
+   "checks_passed": 21,
+   "checks_total": 21,
+   "failed_checks": [],
+   "measured": {
+    "--no_scale 1 sub-CTS203_T2w.nii.gz (fix, 4 threads): the recorded orig/T2raw.mgz, every byte": 0,
+    "--no_scale 1 sub-CTS203_T2w.nii.gz (reproduce, 1 threads): the recorded orig/T2raw.mgz, every byte": 0,
+    "-odt float -at T2raw.lta -rl orig.mgz T2raw.mgz (fix, 4 threads): the recorded T2.prenorm.mgz, every byte": 0,
+    "-odt float -at T2raw.lta -rl orig.mgz T2raw.mgz (reproduce, 1 threads): the recorded T2.prenorm.mgz, every byte": 0,
+    "rawavg.mgz --conform (fix, 4 threads): the recorded orig.mgz, every byte": 0,
+    "rawavg.mgz --conform (reproduce, 1 threads): the recorded orig.mgz, every byte": 0,
+    "sub-CTS203_T1w.nii.gz (fix, 4 threads): the recorded orig/001.mgz, every byte": 0,
+    "sub-CTS203_T1w.nii.gz (reproduce, 1 threads): the recorded orig/001.mgz, every byte": 0
+   },
+   "reason": "",
+   "seconds": 29.121,
    "status": "pass"
   },
   {
@@ -374,7 +394,7 @@
     "sub-02_T1w.nii (reproduce, 1 threads): the recorded orig/001.mgz, every byte": 0
    },
    "reason": "",
-   "seconds": 20.162,
+   "seconds": 22.332,
    "status": "pass"
   },
   {
@@ -390,7 +410,7 @@
     "sub-02_T1w.nii (reproduce, 1 threads): the recorded orig/001.mgz, every byte": 0
    },
    "reason": "",
-   "seconds": 50.895,
+   "seconds": 65.08,
    "status": "pass"
   },
   {
@@ -406,7 +426,7 @@
     "sub-603309_acq-headmotion2_T1w.nii.gz (reproduce, 1 threads): the recorded orig/001.mgz, every byte": 0
    },
    "reason": "",
-   "seconds": 16.413,
+   "seconds": 16.306,
    "status": "pass"
   },
   {
@@ -422,7 +442,7 @@
     "sub-603309_acq-headmotion2_T1w.nii.gz (reproduce, 1 threads): the recorded orig/001.mgz, every byte": 0
    },
    "reason": "",
-   "seconds": 47.727,
+   "seconds": 57.375,
    "status": "pass"
   },
   {
@@ -438,7 +458,7 @@
     "sub-RS001_ses-1_T1w.nii.gz (reproduce, 1 threads): the recorded orig/001.mgz, every byte": 0
    },
    "reason": "",
-   "seconds": 14.872,
+   "seconds": 18.8,
    "status": "pass"
   },
   {
@@ -454,7 +474,7 @@
     "sub-RS001_ses-1_T1w.nii.gz (reproduce, 1 threads): the recorded orig/001.mgz, every byte": 0
    },
    "reason": "",
-   "seconds": 44.776,
+   "seconds": 60.513,
    "status": "pass"
   },
   {
@@ -470,7 +490,7 @@
     "sub-16_acq-denoised_T1w.nii.gz (reproduce, 1 threads): the recorded orig/001.mgz, every byte": 0
    },
    "reason": "",
-   "seconds": 20.264,
+   "seconds": 26.138,
    "status": "pass"
   },
   {
@@ -486,7 +506,7 @@
     "sub-16_acq-denoised_T1w.nii.gz (reproduce, 1 threads): the recorded orig/001.mgz, every byte": 0
    },
    "reason": "",
-   "seconds": 54.214,
+   "seconds": 67.336,
    "status": "pass"
   }
  ],
@@ -495,7 +515,7 @@
   "both-error": 0,
   "expected-divergence": 0,
   "fail": 0,
-  "pass": 29,
+  "pass": 30,
   "skipped": 0
  },
  "tier": "standard"

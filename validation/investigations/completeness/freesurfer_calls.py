@@ -8,9 +8,10 @@ CLOSED TO FREESURFER CLEAN-ROOM IMPLEMENTERS (it quotes lines of FreeSurfer's so
 from __future__ import annotations
 
 import dataclasses
+import re
 from pathlib import Path
 
-from freesurfer_inputs import INPUTS  # noqa: F401  (the makers of the calls' inputs, by name)
+from freesurfer_inputs import WRITTEN, make, sample_names  # noqa: F401  (make: the calls' inputs, by name)
 
 #: Every replica, in recon-all's order (the scripts' helpers and what fMRIPrep and sMRIPrep call last).
 ORDER = [
@@ -144,10 +145,142 @@ def H(inputs: str, *lines: str, **more) -> tuple[Hand, ...]:
     return tuple(Hand(inputs, tuple(ln.split()), **more) for ln in lines)
 
 
-CALLS: dict[str, tuple[Hand, ...]] = {}
+CALLS: dict[str, tuple[Hand, ...]] = {
+    "avi2talxfm": H("volumes", "in.mgz like.mgz vox2vox.txt out.xfm"),
+    "extract_talairach_avi_QA.awk": H("volumes", "avi.txt"),
+    "fs_temp_dir": H("nothing", "--base .", "-b .", "--scratch") + H("nothing", "", env=(("FS_TMPDIR", "."),)),
+    "fs_temp_file": H("nothing", "--base . --suffix .mgz", "-b . -s .mgz")
+    + H("nothing", "--scratch", env=(("FS_TMPDIR", "."),)),
+    "csvprint": H("volumes", "--csv t.csv --field v w", "--csv t.csv --f v --l a", "--csv t.csv --f v --label a",
+                  "--csv t.csv --f v --debug"),
+    "fscalc": H("volumes", "in.mgz add b.mgz -odt float --o o.mgz", "in.mgz add b.mgz -float --o o.mgz",
+                "in.mgz add b.mgz --o o.mgz --no-log", "in.mgz add b.mgz --o o.mgz --tmp tmp",
+                "in.mgz add b.mgz --o o.mgz --tmp tmp --cleanup"),
+    "fs-check-os": H("nothing", "--get", "--check --debug"),
+    "fs-check-version": H("nothing", "--test-debug", "--o o.txt --debug"),
+    "mergeseg": H("volumes", "--src u8.mgz --merge mask.mgz --o o.mgz --no-log", "--src u8.mgz --merge mask.mgz --o o.mgz --tmp tmp",
+                  "--src u8.mgz --merge mask.mgz --o o.mgz --tmp tmp --cleanup"),
+    "defect2seg": H("golden:defect2seg", "--sd sd --s subj --no-log", "--sd sd --s subj --cortex --debug"),
+    "seg2cc": H("head", "--s s --n norm.mgz --ctab @FS@/FreeSurferColorLUT.txt --threads 2 --nolog --nocleanup",
+                "--s s --no-log --no-force-update --cc a.mgz --nocc aseg.auto_noCCseg.mgz --tmp tmp --cleanup",
+                "--s s --log my.log --force-update --tmpdir tmp --expert xopts.txt -lh", "--s s --nolog -lh-only",
+                "--s s --nolog --lh-only", "--s s --nolog -rh", "--s s --nolog -rh-only", "--s s --nolog --rh-only",
+                "--s s --nolog --debug"),
+    "label-cortex": H("gifti-subject", "--s subj --gii"),
+    "pctsurfcon": H("golden:pctsurfcon", "--mov bold.mgh --reg reg.dat --b out --nolog"),
+    "bbregister": H("golden:bbregister", *(f"--init-reg reg.dat --s a --mov func.mgh --t2 --reg o.dat --tol 1e-3 --tol1d 1e-2 --nmax 2 "
+                                          f"--nsub 5 {x}" for x in ("--fslmat o.mat", "--fsvol orig", "--tolf 0.01", "--rand-init 1",
+                                                                    "--fsl-dof 9"))),
+    "mri_convert": H("volumes", "-i in.mgz -o out.mgz", "--input_volume in.mgz --output_volume out.mgz"),
+}  # fmt: skip
 
 #: Values that cannot work: program -> name (or "name value") -> why, with the line.
-DEAD: dict[str, dict[str, str]] = {}
+DEAD: dict[str, dict[str, str]] = {
+    **{
+        p: {n: "alone it reads the aparc+aseg volume only `-amask` gives: a crash (FS-616, utils/mri2.cpp:4028)"}
+        for p, n in (("mri_ca_normalize", "-t2mask"), ("mri_ca_register", "-T2MASK"))
+    },
+    "mri_em_register": {
+        "-t2mask": "alone it reads the aparc+aseg volume only `-amask` gives: a crash (FS-616, utils/mri2.cpp:4028)",
+        "-samples": "it writes its samples before it has any: a crash (FS-1387, mri_em_register.cpp)",
+    },
+    "mrisp_paint": {
+        "-NFRAMES": "it prints `NOT IMPLEMENTED YET` and ends with status 1 (mrisp_paint.cpp:296)",
+        "-COORDS pial": "no parameterization takes the pial coordinates: `unsupported which_vertices` (utils/mrisp.cpp)",
+    },
+    "mris_register": {"-vector": "it prints the fields and ends with status 1 (mris_register.cpp:727)"},
+    "mri_vol2surf": {"--surf inflated": "refused by design: `--inflated` is the option for it (mri_vol2surf.cpp:1015)"},
+    "recon-all": dict.fromkeys(
+        ("-hippo-subfields", "-hippocampal-subfields-T1", "-hippocampal-subfields-T1T2", "-hippocampal-subfields-T2"),
+        "it says that the subfields are scripts of their own now and ends with status 1 (scripts/recon-all:8090)",
+    ),
+}  # fmt: skip
+
+#: An option the calls that get one more option must hold (without it the program does not come to the options' work).
+BASES: dict[str, str] = {}
+
+#: Programs that read their options after the other words.
+OPTIONS_LAST: frozenset[str] = frozenset()
+
+#: What an option takes, where its kind of value does not say enough: program -> name -> the values to try, one string each.
+#: ``@vol@``, ``@gca@``, ``@lta@``, ``@surf@``: a file of the call it is put into; ``+name``: a text of :data:`TEXTS`.
+VALUES: dict[str, dict[str, tuple[str, ...]]] = {
+    "mri_concat": {"--rusage": ("ru.dat",)},
+    "mri_normalize": {
+        "-ATLAS": ("@gca@ @lta@ 1",), "-label": ("+pts.label",), "-lonly": ("+pts.label",),
+        "-label_only": ("+pts.label",), "-labelonly": ("+pts.label",),
+    },
+    "mri_em_register": {"-t2mask": ("@vol@ 10",), "-rusage": ("ru.dat",), "-samples": ("samples.mgz",)},
+    "mri_ca_normalize": {"-t2mask": ("@vol@ 10",), "-flash": ("+parms.txt",)},
+    "mri_ca_register": {
+        "-samples": ("samples.mgz",), "-tl": ("@gca@",), "-rusage": ("ru.dat",), "-t2mask": ("@vol@ 10",),
+        "-amask": ("@vol@ @vol@ 10",), "-example": ("@vol@ @vol@",), "-fsamples": ("samples.mgz",),
+        "-isamples": ("samples.mgz",), "-nsamples": ("samples.mgz",), "-flash_parms": ("+parms.txt",),
+        "-write_mean": ("mean.mgz",), "-norm": ("norm.mgz",), "-f": ("+pts.label",),
+    },
+    "mri_ca_label": {"-tl": ("@gca@",), "-l": ("@vol@ @lta@",)},
+    "mri_cc": {"-norm": ("norm.mgz",)},
+    "mris_fix_topology": {
+        "-wm": ("wm",), "-rusage": ("ru.dat",), "-defect": ("defects",), "-brain": ("brain",), "-surf": ("surf",),
+    },
+    "mris_expand": {"-wd": ("wd.mgz",)},
+    "mri_fill": {"-auto-man nofile": ("@vol@ @vol@ nofile",)},
+    "mri_coreg": {"--rms nofile": ("50 nofile @lta@ @lta@",)},
+    "mri_convert": {"--nspmzeropad": ("3",), "--out_nspmzeropad": ("3",), "-odt rgb": ("rgb",)},
+    "mri_robust_template": {"--test": ("1 @vol@",)},
+    "mri_binarize": {"--dilate-vertex-sum": ("0 @surf@ area 20 o.mgz",), "--dilate-vertex": ("0 @surf@ 3 o.mgz",)},
+    "mris_place_surface": {"--outvol": ("outvol.mgz",), "--segvolname": ("aseg.presurf.mgz",), "--involname": ("brain.mgz",)},
+    "mris_register": {"-surf0": ("inflated",), "-surf1": ("smoothwm",), "-curv1": ("sulc",)},
+    "mris_ca_label": {"-ml-annot": ("lh.curvature.buckner40.filled.desikan_killiany.2010-03-25.gcs 7 ml.annot",)},
+    "mri_label2label": {
+        "--sd": (".",), "--trgsurface": ("white",), "--trgsurf": ("white",), "--surfreg": ("sphere.reg",),
+        "--srcsurfreg": ("sphere.reg",), "--trgsurfreg": ("sphere.reg",), "--srcmasksign": ("abs", "pos"),
+        "--srcsurfreg-file": ("sd/src/surf/lh.sphere.reg",), "--trgsurfreg-file": ("sd/trg/surf/lh.sphere.reg",),
+    },
+    "label-cortex": {"--thresh": ("0.5", "2")},
+    "mris_label2annot": {"--sd": (".",)},
+    "mri_segstats": {"--sum-in": ("+in.stats",)},
+    "pctsurfcon": {
+        "--fsvol": ("rawavg", "norm", "orig"), "--b": ("out",), "--gm-proj-frac": ("0.5",), "--wm-proj-abs": ("1",),
+    },
+    "mri_vol2surf": {
+        "--sd": (".",), "--default_type": ("mgh",), "--src_type": ("mgh",), "--srcvol_type": ("mgh",), "--srcfmt": ("mgh",),
+        "--trghits": ("hits.mgh",),
+    },
+    "mri_vol2vol": {"--no-resample-scale": ("1", "0")},
+}  # fmt: skip
+
+#: The small text files a value may name.
+TEXTS = {
+    "in.stats": "# TableCol  1 ColHeader Index\n# NRows 2\n# NTableCols 10\n# ColHeaders  Index SegId NVoxels Volume_mm3 StructName "
+    "normMean normStdDev normMin normMax normRange\n  1   2  100  100.0  Left-White 10.0 2.0 5.0 15.0 10.0\n"
+    "  2   3  200  210.5  Left-Cortex 20.0 3.0 8.0 35.0 27.0\n",
+    "pts.label": "#!ascii label  , from subject \n3\n-1  0.000  0.000  0.000 0.0\n-1  1.000  2.000  0.000 0.0\n-1  -2.000  1.000  3.000 0.0\n",
+    "parms.txt": "2 750 0.75\n3 1200 0.9\n4 3000 1.0\n",
+}
+
+#: What is tried for a number.
+NUMBERS = {"int": ("1", "2"), "float": ("0.5", "2")}
+
+
+def values(program: str, name: str, takes: tuple[str, ...], word: str) -> list[tuple[str, ...]]:
+    """The values tried after an option put into a call."""
+    given = VALUES.get(program, {}).get(name)
+    if given is None:
+        given = next(
+            (v for n, v in VALUES.get(program, {}).items() if n.lower() == name.lower()), None
+        )
+    if word:
+        given = VALUES.get(program, {}).get(f"{name} {word}")
+        return [tuple(v.split()) for v in given] if given else [(word,)]
+    if given is not None:
+        return [tuple(v.split()) for v in given]
+    if not takes:
+        return [()]
+    if "word" in takes:
+        return []
+    return [tuple(NUMBERS[t][k] for t in takes) for k in (0, 1)]
+
 
 INTRO = [
     "Every program of FreeSurfer 8.2.0 that larmorx replicates, and what is still missing of it. Made by",
@@ -165,9 +298,110 @@ INTRO_OPTIONS = [
 
 def more_items(program: str, source: Path) -> list[tuple]:
     """Rows beyond the parser's options: (section, item, where, names, value, aliases, fold)."""
+    if program == "mri_convert":
+        return list(_volume_formats(source.parents[1] / "utils/mri_identify.cpp"))
+    if program == "mris_calc":
+        text = source.read_text(encoding="utf-8", errors="replace")
+        return [
+            (
+                "operations",
+                f"`{m[1]}`",
+                f"mris_calc.cpp:{text.count(chr(10), 0, m.start()) + 1}",
+                (m[1],),
+            )
+            for m in re.finditer(r'!strcmp\(apch_operation,\s*"(\w+)"\)', text)
+        ]
     return []
+
+
+#: A file of each kind in the inputs ``formats``, for the reading rows.
+READ = {
+    **{k: v for k, v in WRITTEN.items()},
+    "analyze4d": "a4.img", "nrrd": "in.nrrd", "brik": "in+orig.BRIK", "afni": "in+orig.BRIK", "tif": "in.tif",
+    "tiff": "in.tiff", "curv": "lh.curv", "pgm": "in.pgm", "ppm": "in.ppm", "sdt": "in.sdt", "varian": "in.sdt",
+}  # fmt: skip
+
+
+#: The readers' cases a format's file is taken from: (reader, the end of the name).
+SAMPLES = {
+    "ge": (("grd", ""), ("gfd", "")), "genesis": (("grd", ""), ("gfd", "")), "gelx": (("grd", ""), ("gfd", "")),
+    "lx": (("grd", ""), ("gfd", "")), "signa": (("srd", ""),), "ximg": (("srd", ""),), "siemens": (("imd", ""),),
+    "ima": (("imd", ""),), "sdt": (("xrd", ".sdt"),), "varian": (("xrd", ".sdt"),), "gdf": (("xrd", ".gdf"),),
+    "rgb": (("ixd", "rgb"), ("ixd", "RGB")), "mat": (("ixd", "mat"),), "svs": (("ixd", ""),), "tif": (("ixd", "tif"),),
+    "tiff": (("ixd", "tiff"),), "jpg": (("ixd", "jpg"), ("ixd", "")), "jpeg": (("ixd", "jpeg"), ("ixd", "")), "pbm": (("ixd", "pbm"),),
+    "pgm": (("ixd", "PGM"),), "annot": (("and", ""),), "gca": (("gcd", ""),), "m3z": (("m3d", ""),), "m3d": (("m3d", ""),),
+    "ae": (("aed", ""),), "sae": (("aed", ""),), "csae": (("aed", ""),), "curv": (("cud", ""),), "nrrd": (("nnd", ""),),
+    "afni": (("afd", ""),), "brik": (("afd", ""),), "analyze": (("ard", ""),), "analyze4d": (("ard", ""),),
+    "cor": (("vrd", ""),), "bshort": (("vrd", "bshort"),), "bfloat": (("vrd", "bfloat"),),
+}  # fmt: skip
+
+
+def _volume_formats(names: Path):
+    """The formats ``string_to_type`` knows, written and read."""
+    text = names.read_text(encoding="utf-8", errors="replace")
+    body = text[text.index("int string_to_type(") : text.index("/* end string_to_type() */")]
+    first = text.count("\n", 0, text.index("int string_to_type(")) + 1
+    found = [
+        (m[1], first + body.count("\n", 0, m.start()))
+        for m in re.finditer(r'strcmp\(ls, "(\w+)"\)', body)
+    ]
+    for section, option in (("formats written", "-ot"), ("formats read", "-it")):
+        for name, line in found:
+            yield (
+                section,
+                f"`{option} {name}`",
+                f"mri_identify.cpp:{line}",
+                (option,),
+                name,
+                (),
+                False,
+            )
+
+
+def of_item(program: str, section: str, value: str) -> tuple[Hand, ...]:
+    """The calls a row of :func:`more_items` needs."""
+    if section == "formats written":
+        source, out = WRITE.get(value, ("in.mgz", f"out.{value}"))
+        return H("volumes", f"-ot {value} {source} {out}")
+    if section == "formats read":
+        got = H("formats", f"-it {value} {READ[value]} back.mgz") if value in READ else ()
+        for tag, end in SAMPLES.get(value, ()):
+            for k, name in enumerate(sample_names(tag)):
+                if name.endswith(end):
+                    got += H(f"sample:{tag}:{k}", f"-it {value} {name} back.mgz")
+        # no reader of that name: any file shows it
+        return got or H("volumes", f"-it {value} in.mgz back.mgz")
+    return ()
+
+
+#: What a format is written from, and its name, where the plain volume is not a thing it can hold.
+WRITE = {
+    **{k: ("slice.mgz", f"out.{k}") for k in ("mat", "svs", "tif", "tiff", "jpg", "jpeg", "pgm", "ppm", "pbm", "rgb")},
+    "m3z": ("three.mgz", "out.m3z"), "m3d": ("three.mgz", "out.m3d"), "analyze4d": ("two.mgz", "out.img"),
+    "gdf": ("-gis stem in.mgz", "out.gdf"),
+}  # fmt: skip
 
 
 def untouched(ws: Path) -> list[str]:
-    """Programs recon-all starts that have no replica, and why."""
-    return []
+    """The programs of the preparation's inventory (``docs/freesurfer/programs.toml``) without a replica, and why."""
+    import tomllib
+
+    rows = []
+    inventory = tomllib.loads(Path("docs/freesurfer/programs.toml").read_text(encoding="utf-8"))[
+        "program"
+    ]
+    for p in inventory:
+        if p["name"] in ORDER:
+            continue
+        why = next((w for w, names in ELSEWHERE.items() if p["name"] in names.split()), None)
+        if why is None:
+            why = (
+                "FreeSurfer 8's networks: planned (docs/next-steps.md)"
+                if "python" in p["kind"]
+                else "not ported yet"
+            )
+        rows.append(f"| {p['name']} | {', '.join(p['streams'])} | {why} |")
+    return [
+        "What recon-all (classic and version 8), fMRIPrep and sMRIPrep start, by the preparation's inventory:", "",
+        "| Program | Started by | State |", "|---|---|---|", *rows,
+    ]  # fmt: skip

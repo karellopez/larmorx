@@ -46,7 +46,7 @@ SOURCE = "tags/freesurfer-8.2.0"
 OUT = Path("docs/completeness")
 #: Names that only print something and stop: asked alone, their text is the result (FreeSurfer ends with 1 after its help).
 PRINTS = {"help", "usage", "?", "h", "u", "version", "all-info", "v"}
-TRIES = 6
+TRIES = 10
 
 
 def source_of(tree: Path, program: str) -> Path:
@@ -77,6 +77,7 @@ class Item:
     value: str = ""  # followed by this word
     aliases: tuple[str, ...] = ()
     fold: bool = False  # the parser ignores the case
+    takes: tuple[str, ...] = ()
     diagnostic: bool = False
 
     def proves(self, words: list[str]) -> bool:
@@ -84,10 +85,12 @@ class Item:
             return True
         low = (lambda w: w.lower()) if self.fold else (lambda w: w)
         ws, ns = [low(w) for w in words], {low(n) for n in self.names}
+        if self.value:
+            ws = [w.lower() for w in words]
+            ns = {n.lower() for n in self.names}
+        reach = max(1, len(self.takes))
         for i, w in enumerate(ws):
-            if w in ns and (
-                not self.value or (i + 1 < len(ws) and ws[i + 1].lower() == self.value.lower())
-            ):
+            if w in ns and (not self.value or self.value.lower() in ws[i + 1 : i + 1 + reach]):
                 return True
         return False
 
@@ -110,6 +113,9 @@ class Judge:
         self.saved = self.work / f"memo-{self.shas['larmorx']}-{self.shas['larmorx_main']}.json"
         if a.state and self.saved.is_file():
             self.memo = json.loads(self.saved.read_text(encoding="utf-8"))
+        self.good: dict[str, list[runs.Call]] = {}
+        self.suspects: list[str] = []
+        self.probed = probed(a.probed) if a.probed else {}
         self.clean = clean_programs(a.larmorx_main) if a.larmorx_main else set()
 
     def save(self) -> None:
@@ -132,22 +138,22 @@ class Judge:
         return [str(self.a.larmorx_main), "--implementation", "clean-room", "freesurfer"]
 
     def cached(
-        self, call: runs.Call, program: str, swap: tuple[str, str] | None, which: str = "replica"
+        self, call: runs.Call, program: str, edit: runs.Edit | None, which: str = "replica"
     ) -> list:
         """``[FreeSurfer's status, what differs, what of the text, larmorx's last line, how near]``."""
 
         def ask() -> list:
-            r = runs.Replays(self.store, self.work)
+            r = runs.Replays(self.store, self.work, calls.TEXTS)
             exe = self.ws / blackbox.FS_HOME / "bin" / program
             try:
-                fs, lx, _ = r.run(call, program, self.candidate(which), self.a.timeout, swap, exe)
+                fs, lx, _ = r.run(call, program, self.candidate(which), self.a.timeout, edit, exe)
             except subprocess.TimeoutExpired:
                 return [0, [f"more than {self.a.timeout:.0f} s"], [], "", ""]
             except Exception as e:  # an input the cache does not hold: another call is asked
                 return [-1, [f"{type(e).__name__}: {str(e)[:120]}"], [], "", ""]
             return [fs.code, *r.last, last_line(lx), r.near]
 
-        return self.once(f"{which}:{call.key}:{swap or ''}", ask)
+        return self.once(f"{which}:{call.key}:{edit or ''}", ask)
 
     def by_hand(self, program: str, call: calls.Hand, which: str = "replica") -> list:
         def ask() -> list:
@@ -164,7 +170,7 @@ class Judge:
                                        timeout=self.a.timeout)  # fmt: skip
                 a = runs.Side(fs[0], fs[1], fs[2], runs.named(fs[4]))
                 b = runs.Side(lx[0], lx[1], lx[2], runs.named(lx[4]), lx[3])
-                bad, said = runs.compared(a, b)
+                bad, said = runs.compared(a, b, (), program)
                 if call.memory:
                     bad, said = ([] if a.code == b.code else bad[:1]), []
                 return [
@@ -183,17 +189,17 @@ class Judge:
 
     def inputs(self, kind: str) -> Path:
         with self.lock:
-            d = self.work / f"in-{kind}"
+            d = self.work / f"in-{kind.replace(':', '-')}"
             if not d.is_dir():
-                tmp = self.work / f"making-{kind}"
+                tmp = self.work / "making"
                 shutil.rmtree(tmp, ignore_errors=True)
                 tmp.mkdir()
-                calls.INPUTS[kind](self.ws, tmp)
+                calls.make(kind, self.ws, tmp)
                 tmp.rename(d)
             return d
 
-    def judge(self, i: Item) -> page.Row:
-        """One row."""
+    def judge(self, i: Item, last: bool = False) -> page.Row | None:
+        """One row; ``None`` while a program's other rows may still find it a call to be added to (not ``last``)."""
 
         def row(state: str, detail: str, clean: tuple[str, str] = ("", "")) -> page.Row:
             return page.Row(i.program, i.section, i.item, i.where, state, detail, *clean)
@@ -203,67 +209,125 @@ class Judge:
         if i.diagnostic:
             return row("diagnostic", "")
         name = i.names[0] if i.names else ""
-        refusal, worst = "", None
+        refusals, worst, agreed = [], [], ""
+        for text, ask, prints in self.pool(i, last):
+            code, bad, said, line, _ = ask("replica")
+            if code != 0 and not prints:
+                if code != -1:
+                    refusals.append(f"exit {code}: {line} ({shown(text)})")
+                    agreed = agreed or ("" if bad or said else shown(text))
+                continue
+            if not bad and not said:
+                if worst:
+                    self.suspects.append(f"{i.program} {name}: {worst[0]}")
+                clean = clean_state(ask("clean")) if has_clean else ("", "")
+                return row("same", shown(text) + (" (prints and stops)" if prints else ""), clean)
+            worst.append((text, bad or said, line))
+        dead = calls.DEAD.get(i.program, {}).get(name if not i.value else f"{name} {i.value}")
+        if not dead and agreed and i.section.startswith("formats"):
+            if m := re.search(
+                r"[^:`]*(?:not supported|unsupported|unknown file type|recognized but not caught)[^`(]*",
+                refusals[0],
+            ):
+                dead = f"FreeSurfer has none ({m[0].strip().rstrip(')')})"
+        if dead and (last or agreed):
+            if agreed:
+                return row("dead", f"{dead}; both end alike: {agreed}", nobody)
+            return row("not shown", f"{dead}, but no call shows that larmorx ends alike", nobody)
+        if not last:
+            return None
+        if worst:
+            for text, _, line in worst:
+                if m := re.search(r"[^:]*(?:not ported yet|is not supported)[^:]*", line):
+                    return row("refused", f"{m[0].strip()} ({shown(text)})", nobody)
+            text, bad, line = worst[0]
+            return row("differs", f"{'; '.join(bad)[:260]} ({shown(text)})", nobody)
+        return row("not shown", refusals[0][:300] if refusals else "no call tried", nobody)
+
+    def pool(self, i: Item, last: bool):
+        """The calls to ask, the plainest first: (its text, how to ask it, whether it only prints)."""
+        name = i.names[0] if i.names else ""
         mine = [
             c for c in self.index.get(i.program, []) if c.code == 0 and c.seconds < self.a.seconds
         ]
-        # the plainest call first: one that writes something, with few options, quick
-        order = lambda c: (c.outputs == 0, sum(w.startswith("-") for w in c.words), c.seconds)  # noqa: E731
-        pool = [
-            (c, None) for c in sorted((c for c in mine if i.proves(c.words)), key=order)[:TRIES]
-        ]
+        for words, code, same in [r for r in self.probed.get(i.program, ()) if i.proves(r[0])][:3]:
+            yield (
+                f"{i.program} {' '.join(words)}",
+                (
+                    lambda which, code=code, same=same: [
+                        code,
+                        [] if same else ["its probe: not the same"],
+                        [],
+                        "",
+                        "",
+                    ]
+                ),
+                False,
+            )
+        for c in sorted((c for c in mine if i.proves(c.words)), key=plain)[:TRIES]:
+            yield c.command, (lambda which, c=c: self.cached(c, i.program, None, which)), False
         for other in i.aliases:
             it = dataclasses.replace(i, names=(other,))
-            found = sorted((c for c in mine if it.proves(c.words)), key=order)[:2]
-            pool += [
-                (c, (next(w for w in c.words if w.lower() == other.lower()), name)) for c in found
-            ]
-        for c, swap in pool:
-            code, bad, said, line, near = self.cached(c, i.program, swap)
-            text = (
-                c.command if swap is None else c.command.replace(f" {swap[0]} ", f" {swap[1]} ", 1)
-            )
-            if code != 0:
-                refusal = refusal or line
-                continue
-            if not bad and not said:
-                return row(
-                    "same",
-                    shown(text),
-                    self.ask_clean(i.program, c, swap) if has_clean else ("", ""),
+            for c in sorted((c for c in mine if it.proves(c.words)), key=plain)[:2]:
+                old = next(w for w in c.words if w.lower() == other.lower())
+                e = runs.Edit(old, name)
+                yield (
+                    edited(c, e),
+                    (lambda which, c=c, e=e: self.cached(c, i.program, e, which)),
+                    False,
                 )
-            worst = worst or (text, bad or said, line)
-        hand = [h for h in calls.CALLS.get(i.program, ()) if i.proves(list(h.words))]
-        if not hand and name.lstrip("-").lower() in PRINTS:
+        hand = [
+            h
+            for h in (
+                *calls.CALLS.get(i.program, ()),
+                *calls.of_item(i.program, i.section, i.value),
+            )
+            if i.proves(list(h.words))
+        ]
+        if not hand and name.lstrip("-").lower() in PRINTS and i.section == "options":
             hand = [calls.Hand("nothing", (name,), prints=True)]
         for h in hand:
-            code, bad, said, line, near = self.by_hand(i.program, h)
-            text = f"{i.program} {' '.join(h.words)}"
-            if code != 0 and not h.prints:
-                refusal = f"exit {code}: {line}"
-                continue
-            if not bad and not said:
-                clean = ("", "")
-                if has_clean:
-                    clean = clean_state(self.by_hand(i.program, h, "clean"))
-                return row("same", shown(text) + (" (prints and stops)" if h.prints else ""), clean)
-            worst = worst or (text, bad or said, line)
-        if worst is not None:
-            text, bad, line = worst
-            if m := re.search(r"[^:]*(?:not ported yet|is not supported)[^:]*", line):
-                return row("refused", f"{m[0].strip()} ({shown(text)})", nobody)
-            return row("differs", f"{'; '.join(bad)[:260]} ({shown(text)})", nobody)
-        dead = calls.DEAD.get(i.program, {}).get(name if not i.value else f"{name} {i.value}")
-        if dead:
-            return row("dead", dead, nobody)
-        if refusal:
-            return row("not shown", refusal[:200], nobody)
-        return row("not shown", "no call tried", nobody)
+            yield (
+                f"{i.program} {' '.join(h.words)}",
+                (lambda which, h=h: self.by_hand(i.program, h, which)),
+                h.prints,
+            )
+        if last and i.section in ("options", "values"):
+            base = calls.BASES.get(i.program, "")
+            good = [
+                c
+                for c in self.good.get(i.program, [])
+                if not base or any(base in w for w in c.command.split())
+            ]
+            for value in calls.values(i.program, name, i.takes, i.value):
+                need = [re.compile(runs.KINDS[v]) for v in value if v in runs.KINDS]
+                fit = [
+                    c
+                    for c in good
+                    if all(any(n.search(w) for w in c.command.split()) for n in need)
+                ]
+                for c in sorted(fit, key=quick)[:4]:
+                    e = runs.Edit(more=(name, *value), end=i.program in calls.OPTIONS_LAST)
+                    yield (
+                        edited(c, e),
+                        (lambda which, c=c, e=e: self.cached(c, i.program, e, which)),
+                        False,
+                    )
 
-    def ask_clean(
-        self, program: str, c: runs.Call, swap: tuple[str, str] | None
-    ) -> tuple[str, str]:
-        return clean_state(self.cached(c, program, swap, "clean"))
+
+def plain(c: runs.Call) -> tuple:
+    """The plainest call first: one that writes something, with few options, quick."""
+    return (c.outputs == 0, c.seconds > 5, sum(w.startswith("-") for w in c.words), c.seconds)
+
+
+def quick(c: runs.Call) -> tuple:
+    """For a call that gets one more option, a small one first: FreeSurfer runs it again."""
+    return (c.outputs == 0, c.seconds > 2, sum(w.startswith("-") for w in c.words), c.seconds)
+
+
+def edited(c: runs.Call, e: runs.Edit) -> str:
+    program, *words = c.command.split(" ")
+    return " ".join([program, *e.of(words)]).replace(" +", " ./")
 
 
 def clean_state(got: list) -> tuple[str, str]:
@@ -289,6 +353,21 @@ def shown(text: str) -> str:
     """A call as the page shows it: the folders left out."""
     text = re.sub(r"(?:~|(?<![\w.]))/(?:[A-Za-z0-9._+~-]+/)+", "", text)
     return f"`{text[:150]}{'...' if len(text) > 150 else ''}`"
+
+
+def probed(folder: Path) -> dict[str, list[tuple[list[str], int, bool]]]:
+    """The calls of the scripts' own probes (recon-all's and its helpers', whose outputs hold the clock and process
+    numbers and are never cached): the words, FreeSurfer's status, whether both programs gave the same."""
+    out: dict[str, list[tuple[list[str], int, bool]]] = {}
+    for f in sorted(folder.glob("*.json")):
+        got = json.loads(f.read_text(encoding="utf-8"))
+        for r in got.get("rows") or got.get("cases") or []:
+            if status := re.search(r"-?\d+", str(r.get("status", ""))):
+                same = r.get("verdict", r.get("reproduce")) == "identical"
+                out.setdefault(r.get("prog", f.stem), []).append(
+                    (list(r["args"]), int(status[0]), same)
+                )
+    return {p: sorted(v, key=lambda r: (r[1] != 0, not r[2], len(r[0]))) for p, v in out.items()}
 
 
 def clean_programs(main: Path) -> set[str]:
@@ -320,7 +399,7 @@ def items_of(program: str, source: Path) -> list[Item]:
         )
         for n in o.names:
             rest = tuple(x for x in o.names if x != n)
-            out.append(Item(program, "options", f"`{n}`{takes}", f"{source.name}:{o.line}", (n,), "", rest, fold,
+            out.append(Item(program, "options", f"`{n}`{takes}", f"{source.name}:{o.line}", (n,), "", rest, fold, o.takes,
                             diag or "diag" in n.lower()))  # fmt: skip
     for o, word, line in options.words_of(source, opts):
         out.append(
@@ -333,6 +412,7 @@ def items_of(program: str, source: Path) -> list[Item]:
                 word,
                 (),
                 fold,
+                o.takes,
             )
         )
     out += [Item(program, *x) for x in calls.more_items(program, source)]
@@ -345,11 +425,12 @@ def main() -> int:
     ap.add_argument("--larmorx-main", type=Path)
     ap.add_argument("--jobs", type=int, default=3)
     ap.add_argument("--only", default="")
-    ap.add_argument("--timeout", type=float, default=300)
+    ap.add_argument("--timeout", type=float, default=120)
     ap.add_argument(
         "--seconds", type=float, default=30, help="calls FreeSurfer took longer for are left aside"
     )
     ap.add_argument("--state", type=Path)
+    ap.add_argument("--probed", type=Path, help="the scripts' probes' reports (their --json)")
     ap.add_argument("--write", action="store_true")
     ap.add_argument("--list-open", action="store_true")
     a = ap.parse_args()
@@ -368,7 +449,20 @@ def main() -> int:
     t = time.time()
     with concurrent.futures.ThreadPoolExecutor(a.jobs) as pool:
         for p in programs:
-            mine = list(pool.map(j.judge, items_of(p, source_of(ws / SOURCE, p))))
+            items = items_of(p, source_of(ws / SOURCE, p))
+            mine = list(pool.map(j.judge, items))
+            # what is left: one more option put into a call both programs agreed on
+            j.good[p] = [
+                c
+                for c in j.index.get(p, [])
+                if c.code == 0 and j.memo.get(f"replica:{c.key}:", [1, 1])[:3] == [0, [], []]
+            ]
+            mine = list(
+                pool.map(
+                    lambda r, i=None: r[0] or j.judge(r[1], last=True),
+                    zip(mine, items, strict=True),
+                )
+            )
             rows += mine
             n = {s: sum(r.state == s for r in mine) for s in page.STATES}
             print(p, {k: v for k, v in n.items() if v}, f"{time.time() - t:.0f} s", flush=True)
@@ -379,6 +473,8 @@ def main() -> int:
                         print(f"    {r.state}: {r.item} [{r.where}] {r.detail[:300]}")
                     elif r.clean and not page.CLEAN[r.clean][0]:
                         print(f"    clean room {r.clean}: {r.item} {r.clean_detail[:200]}")
+    for s in j.suspects:
+        print("another call differed:", s[:300])
     if a.write:
         OUT.mkdir(parents=True, exist_ok=True)
         (OUT / "freesurfer.md").write_text(

@@ -264,6 +264,20 @@ def main(argv: list[str] | None = None) -> int:
         used = Counter(i for r in rows for i in r["fids"] if r["fix"] != r["off"])
         out = {"cases": len(rows), "counts": dict(n), "defects": dict(used)}
         out |= h.values()
+        # each case, for the completeness table (validation/investigations/completeness)
+        out["rows"] = [
+            {
+                "prog": r["case"]["prog"],
+                "args": r["case"]["args"],
+                "status": next((ln for ln in r["off"].splitlines() if "status" in ln), ""),
+                "reproduce": "UNMODELLED"
+                if "UNMODELLED" in r["ids"]
+                else "identical"
+                if r["rep"] == r["off"]
+                else "different",
+            }
+            for r in rows
+        ]
         a.json.write_text(json.dumps(out, indent=1))
     return int(any("DIFFERENT" in k and k != "default: different with a notice" for k in n))
 

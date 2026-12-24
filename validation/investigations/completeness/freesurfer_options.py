@@ -24,7 +24,7 @@ import dataclasses
 import re
 from pathlib import Path
 
-COMPARE = r"str(?:n?case|n?i|n)?cmp"
+COMPARE = r"(?:str(?:n?case|n?i|n)?cmp|istringnmatch|stringmatch|istringmatch)"
 VARIABLE = r"(?:option|argv\s*\[\s*\w+\s*\]|\*\s*argv|arg|StrLower\(argv\[\w+\]\))"
 
 
@@ -231,13 +231,25 @@ def from_interface(raw: str) -> list[Option]:
     return out
 
 
+def from_python(raw: str) -> list[Option]:
+    """The options of a Python script's loop (``if(flag == "--csv")``)."""
+    out = []
+    for i, ln in enumerate(raw.split("\n"), 1):
+        if re.match(r"\s*(?:el)?if\s*\(?\s*flag\s*==", ln) and (
+            names := re.findall(r'"(-[^"]+)"', ln)
+        ):
+            body = "\n".join(raw.split("\n")[i : i + 2])
+            out.append(Option(tuple(names), i, ("word",) if "argnerr" in body else ()))
+    return out
+
+
 def options_of(source: Path) -> list[Option]:
     """Every option of the program whose parser is in ``source``, in the source's order."""
     raw = source.read_text(encoding="utf-8", errors="replace")
     if source.suffix in (".cpp", ".c"):
         got = from_argparse(raw) or from_interface(raw) or from_chain(raw)
     else:
-        got = from_tcsh(raw)
+        got = from_tcsh(raw) or from_python(raw)
     return sorted(got, key=lambda o: o.line)
 
 

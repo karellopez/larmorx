@@ -29,11 +29,13 @@ from larmorx_validation.freesurfer.files import Context, compare, kind_of, mask_
 from larmorx_validation.oracle_cache import core, rerun
 from larmorx_validation.oracle_cache.store import Store
 
+#: The lines of `getrusage` many programs end with.
+USAGE = r"\b(?:ru_\w+|[us]timesec|elapsedtime\w*)\s+\S+"
 #: What changes from run to run in a program's messages beyond ``files.LOG_MASKS``: a process number, the peak
 #: memory, the kernel, a clock seed, the processor time.
 MASKS = (
     r"(?<=PlatformVersion: )\S+", r"(?<=TimeStamp: )\S+", r"(?i)(?<=seed )\d{9,}", r"(?i)(?<=seed: )\d{9,}",
-    r"(?<=ppid )\d+", r"\bru_\w+\s+\S+", r"(?i)\d+\.\d+ (?=sec|min|ms|msec|hours)", r"(?m)^(?:real|user|sys)\s.*$", r"(?<=\()\d+ (?=ms)",
+    r"(?<=ppid )\d+", r"(?<=distance volumes t=)\S+", r"(?m)(?<=^t = )[\d.e+-]+$", USAGE, r"(?i)(?<=heap usage = )\d+", r"(?i)\d+\.\d+ (?=sec|min|ms|msec|hours)", r"(?m)^(?:real|user|sys)\s.*$", r"(?<=\()\d+ (?=ms)",
 )  # fmt: skip
 
 
@@ -47,6 +49,46 @@ class Call:
     outputs: int
     code: int
     command: str
+
+
+#: The files of a call an added option may name.
+KINDS = {
+    "@vol@": r"\.(mgz|mgh|nii|nii\.gz)$",
+    "@gca@": r"\.gca$",
+    "@lta@": r"\.(lta|xfm|m3z)$",
+    "@surf@": r"(^|/)[lr]h\.[a-z]+$",
+}
+
+
+@dataclasses.dataclass(frozen=True)
+class Edit:
+    """A call changed: a word replaced by another (an alias), and words put before the first (one more option) or, with
+    ``end``, after the last."""
+
+    old: str = ""
+    new: str = ""
+    more: tuple[str, ...] = ()
+    end: bool = False
+
+    def of(
+        self, words: list[str], folder: Path | None = None, texts: dict[str, str] | None = None
+    ) -> list[str]:
+        """The changed words. ``@vol@``, ``@gca@``, ``@lta@``, ``@surf@`` stand for the first file of that kind among
+        the call's own; ``+name`` for a small text file written into ``folder``."""
+        words = [self.new if self.old and w == self.old else w for w in words]
+        more = []
+        for m in self.more:
+            if m in KINDS and folder is not None:
+                pattern = re.compile(KINDS[m])
+                hit = [w for w in words if pattern.search(w) and (folder / w).is_file()]
+                if not hit:
+                    raise LookupError(f"the call has no {m}")
+                m = hit[0]
+            elif m.startswith("+") and folder is not None:
+                (folder / m[1:]).write_text((texts or {})[m[1:]], encoding="utf-8")
+                m = "./" + m[1:]
+            more.append(m)
+        return [*words, *more] if self.end else [*more, *words]
 
 
 def index(store: Store, programs: set[str], saved: Path | None = None) -> dict[str, list[Call]]:
@@ -96,8 +138,22 @@ class Side:
     notices: list[str] = dataclasses.field(default_factory=list)
 
 
-def _masked(text: str, volatile: tuple = ()) -> list[str]:
-    text = mask_text(text.replace("\0", ""), Context(any_directory=True), 0, log=True)
+#: What FreeSurfer prints from memory it never set, by program: the line's pattern, the defect's number. The rest of
+#: the line is compared.
+MEMORY_LINES: dict[str, tuple[tuple[str, str], ...]] = {
+    "mri_watershed": ((r"(?s)(?<=main basin size=) *\d+( voxels.*?\n *= )*\d+ mmm3 = *[\d.]+ cm3", "FS-1656"),
+                      (r"(?<=main basin size=) *\d+", "FS-1656")),
+    "mri_normalize": ((r"(?<=valley at )[ \d.-]+\([ \d.-]+\)", "FS-597"),),
+}  # fmt: skip
+
+
+def _masked(text: str, volatile: tuple = (), program: str = "") -> list[str]:
+    text = text.replace("\0", "")
+    for p, _ in MEMORY_LINES.get(program, ()):
+        text = re.sub(p, "(memory)", text)
+    text = mask_text(text, Context(any_directory=True), 0, log=True)
+    if program:
+        text = text.replace(f"{{DIR}}/{program}", program)
     text = re.sub(r"\{DIR\}/(?:case|cwd)\b", "{CWD}", text)
     for p in MASKS:
         text = re.sub(p, "…", text)
@@ -105,10 +161,12 @@ def _masked(text: str, volatile: tuple = ()) -> list[str]:
         pattern, repl = v if isinstance(v, tuple | list) else (v, "…")
         with contextlib.suppress(re.error):
             text = re.sub(pattern, repl, text)
-    return [ln.rstrip() for ln in text.splitlines() if ln.strip()]
+    return [re.sub(r"\s+…", " …", ln).rstrip() for ln in text.splitlines() if ln.strip()]
 
 
-def compared(fs: Side, lx: Side, volatile: tuple = ()) -> tuple[list[str], list[str]]:
+def compared(
+    fs: Side, lx: Side, volatile: tuple = (), program: str = ""
+) -> tuple[list[str], list[str]]:
     """What differs between two runs: in the result (the exit status, the files), and in the messages."""
     bad = [] if fs.code == lx.code else [f"exit {fs.code}, larmorx {lx.code}"]
     if set(fs.files) != set(lx.files):
@@ -124,13 +182,13 @@ def compared(fs: Side, lx: Side, volatile: tuple = ()) -> tuple[list[str], list[
         )
         if not c.same and kind_of(name, b"") != "log":
             a, b = (x.files[name].read_bytes() for x in (fs, lx))
-            if b"\0" in a or _masked(a.decode("utf-8", "replace"), volatile) != _masked(
-                b.decode("utf-8", "replace"), volatile
+            if b"\0" in a or _masked(a.decode("utf-8", "replace"), volatile, program) != _masked(
+                b.decode("utf-8", "replace"), volatile, program
             ):
                 bad.append(f"{name}: {c.detail}"[:200])
     said = []
     for tag, x, y in (("standard output", fs.out, lx.out), ("standard error", fs.err, lx.err)):
-        a, b = _masked(x, volatile), _masked(y, volatile)
+        a, b = _masked(x, volatile, program), _masked(y, volatile, program)
         if a != b:
             k = next(
                 (i for i, (p, q) in enumerate(zip(a, b, strict=False)) if p != q),
@@ -147,7 +205,8 @@ def named(files: dict[str, Path]) -> dict[str, Path]:
 
 def _undated(name: str) -> str:
     name = re.sub(r"Y\d{4}\.M\d\d\.D\d\d\.H\d\d\.M\d\d", "DATE", name)
-    return re.sub(r"(?<=\.)\d{3,}(?=\.|$)", "N", name)
+    name = re.sub(r"(?<![\w.])tmp\.[A-Za-z0-9]{6}(?![A-Za-z0-9])", "tmp.X", name)
+    return re.sub(r"(?<=\.)\d{3,}(?=[./]|$)", "N", name)
 
 
 def _keep(changed: dict[str, Path], to: Path) -> dict[str, Path]:
@@ -175,11 +234,12 @@ def official_run(
     folders = [p for n, p in prep.places if p.is_dir()]
     files = sorted({q for d in folders for q in d.rglob("*") if q.is_file()})
     policy = entry.get("policy", {})
+    core.begin_case("completeness")
     return oracle_cache.run(
         argv, env=env, cwd=cwd, outputs=folders, inputs=files, timeout=timeout, runner="completeness",
         policy=oracle_cache.Policy(
             threads=1, family="freesurfer", formats="freesurfer",
-            volatile=tuple(tuple(v) if isinstance(v, list) else v for v in policy.get("volatile", ())),
+            volatile=(USAGE, *(tuple(v) if isinstance(v, list) else v for v in policy.get("volatile", ()))),
         ),
     )  # fmt: skip
 
@@ -223,13 +283,13 @@ def _folders(entry: dict, prep: rerun.Prepared) -> None:
 class Replays:
     """Calls of the cache given to a candidate (a command that ends before the program's name)."""
 
-    def __init__(self, store: Store, work: Path) -> None:
-        self.store, self.work = store, work
+    def __init__(self, store: Store, work: Path, texts: dict[str, str] | None = None) -> None:
+        self.store, self.work, self.texts = store, work, texts
 
     def run(self, call: Call, program: str, candidate: list[str], timeout: float,
-            swap: tuple[str, str] | None = None, official: Path | None = None) -> tuple[Side, Side, tuple]:  # fmt: skip
-        """FreeSurfer's side, the candidate's, and what the entry says changes from run to run. ``swap``: one word of
-        the call replaced by another (an alias), which FreeSurfer (``official``) then runs too."""
+            edit: Edit | None = None, official: Path | None = None) -> tuple[Side, Side, tuple]:  # fmt: skip
+        """FreeSurfer's side, the candidate's, and what the entry says changes from run to run. ``edit``: other words
+        for the call, on its inputs, which FreeSurfer (``official``) then runs too."""
         entry = self.store.read(call.key)
         if entry is None:
             raise LookupError(call.key)
@@ -243,19 +303,31 @@ class Replays:
                 _named(entry, prep, values)
                 _folders(entry, prep)
                 args = [rerun._fill(a, values) for a in entry["template"]]
-                if swap is not None:
-                    args = [swap[1] if a == swap[0] else a for a in args]
                 env = {k: rerun._fill(v, values) for k, v in entry.get("rerun_env", {}).items()}
                 env.setdefault("USER", "probe")
                 env.setdefault("HOME", str(prep.home) if getattr(prep, "home", None) else str(root))
                 cwd = Path(values["cwd"]) if entry["parts"].get("cwd") else root
+                if edit is not None:
+                    args = edit.of(args, cwd, self.texts)
                 before = core._snapshot(prep)
                 keep = top / side
                 keep.mkdir()
-                if side == "freesurfer" and swap is None:
+                if side == "freesurfer" and edit is None:
                     done = core._replay(self.store, entry, prep, args)
                 elif side == "freesurfer":
-                    done = official_run([str(official), *args], env, cwd, prep, entry, timeout)
+                    done = official_run(
+                        [
+                            official.name
+                            if shutil.which(official.name, path=env.get("PATH"))
+                            else str(official),
+                            *args,
+                        ],
+                        env,
+                        cwd,
+                        prep,
+                        entry,
+                        timeout,
+                    )
                 else:
                     p = subprocess.run(
                         [*candidate, program, *args],
@@ -276,7 +348,7 @@ class Replays:
                     d.chmod(0o755)
                 shutil.rmtree(root)
             volatile = tuple(entry.get("policy", {}).get("volatile", ()))
-            self.last = compared(*sides, volatile)
+            self.last = compared(*sides, volatile, program)
             self.near = how_near(*sides)
             return sides[0], sides[1], volatile
 

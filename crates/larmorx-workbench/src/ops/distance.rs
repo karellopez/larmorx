@@ -127,7 +127,10 @@ pub fn signed_distances(
                 *v = fill;
             }
         });
-        if limits.approximate > limits.exact && !passes(&shape, limits, &mut values, &mut state) {
+        // (triangles taken for half-lines leave holes in the band of exact distances)
+        if limits.approximate > limits.exact
+            && (flat != Flat::Edges || !passes(&shape, limits, &mut values, &mut state))
+        {
             ways(&shape, limits, &list, &mut values, &mut state);
         }
         if let Some(normals) = &asked.normals {
@@ -664,7 +667,8 @@ fn passes(shape: &Shape, limits: &Limits, values: &mut [f32], state: &mut [u8]) 
     // a step away from those are reached: else the other way's offers show.)
     if !right
         || !(widest + longest <= limits.approximate)
-        || !(limits.exact >= longest)
+        || !(f64::from(limits.exact)
+            >= f64::from(longest) + shape.lengths.iter().fold(0.0, |a, &b| b.max(a)))
         || !limits.approximate.is_finite()
         || state.par_iter().any(|&s| s == SEEN)
         || !state.par_iter().any(|&s| s == EXACT)
@@ -736,22 +740,23 @@ fn passes(shape: &Shape, limits: &Limits, values: &mut [f32], state: &mut [u8]) 
     }
     let limit = limits.approximate;
     let there = |i: usize| found[i].abs() <= limit;
-    // an outside that touches an inside: what comes first decides
+    // an outside that touches an inside with no surface between them (it is open): what comes first decides
     let mixed = (0..found.len()).into_par_iter().any(|i| {
         there(i)
             && [1, nx, nx * ny]
                 .iter()
+                .zip(shape.lengths)
                 .zip([
                     i % nx + 1 < nx,
                     i / nx % ny + 1 < ny,
                     i / (nx * ny) + 1 < nz,
                 ])
-                .any(|(step, holds)| {
+                .any(|((step, length), holds)| {
                     let j = i + step;
                     holds
                         && there(j)
-                        && (state[i] != EXACT || state[j] != EXACT)
                         && (found[i] < 0.0) != (found[j] < 0.0)
+                        && found[i].abs() + found[j].abs() > 1.00001 * length as f32
                 })
     });
     if mixed {
@@ -936,7 +941,7 @@ mod tests {
             };
             let shape = Shape::new(&grid);
             let limits = Limits {
-                exact: 6.7,
+                exact: 7.0,
                 approximate: [20.0, 14.0, 17.5, 30.0][case % 4],
                 neighbourhood: 1 + (case % 2) as i32,
                 winding: Winding::EvenOdd,
@@ -959,5 +964,35 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// Below an open sheet is inside; beside its border the sign turns with no surface between.
+    #[test]
+    fn two_passes_leave_an_open_surface_alone() {
+        let mut matrix = crate::matrix::IDENTITY;
+        (0..3).for_each(|k| matrix[k][k] = 1.0);
+        let shape = Shape::new(&Grid {
+            dims: [26, 20, 24],
+            matrix,
+        });
+        let limits = Limits {
+            exact: 5.0,
+            approximate: 20.0,
+            neighbourhood: 2,
+            winding: Winding::EvenOdd,
+        };
+        let n = 26 * 20 * 24;
+        let (mut values, mut state) = (vec![0.0f32; n], vec![UNSEEN; n]);
+        for i in 0..n {
+            let [x, _, z] = shape.of(i).map(|v| v as f64);
+            let d = (z - 11.5).hypot((x - 13.0).max(0.0)) as f32;
+            if d < 6.0 {
+                values[i] = if z < 11.5 && x <= 13.0 { -d } else { d };
+                state[i] = EXACT;
+            }
+        }
+        let before = (values.clone(), state.clone());
+        assert!(!passes(&shape, &limits, &mut values, &mut state));
+        assert!(before == (values, state));
     }
 }

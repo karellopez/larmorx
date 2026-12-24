@@ -146,6 +146,9 @@ The changes on `main` since 0.1.0rc1, for the next release.
   of the program that measures a segmentation (`aseg.stats`, `wmparc.stats`) and of the one that stacks volumes and
   reduces their frames, with FreeSurfer's results, every digit. recon-all's `wmparc.stats` takes a third of a second
   instead of minutes. Surfaces (`--annot`, `--slabel`) are not there yet.
+- **FreeSurfer's `mris_inflate`** (`larmorx freesurfer mris_inflate`, `lx.freesurfer.mris_inflate`): the first clean room
+  of a surface program: the inflated surface and the sulcal depth, every coordinate and depth FreeSurfer's, in about a
+  second a hemisphere instead of half a minute on the same busy machine.
 - **FreeSurfer's `mri_normalize` and `mri_segment`** (`larmorx freesurfer <program>`, `lx.freesurfer.<program>`): clean
   rooms of the programs that make a head's white matter even (`T1.mgz`, `brain.mgz`) and find it (`wm.seg.mgz`), with
   FreeSurfer's results, every byte. recon-all's calls take some three seconds each instead of 40 to 80, on one thread.

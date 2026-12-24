@@ -295,7 +295,8 @@ def call[R: ProgramResult](program: Program, result: type[R], given: dict[str, A
             program.tool,
             words,
             chosen,
-            cwd=folder,
+            # (a clean room runs in this process, in its folder: every name above is absolute)
+            cwd=None if chosen is None else folder,
             settings=settings,
             n_threads=options["n_threads"],
             rounding=options["rounding"],

@@ -2249,6 +2249,44 @@ fn fs498_a_bin_outside_the_histogram() {
     assert!(ids.iter().any(|i| i == "FS-498"), "{ids:?}");
 }
 
+/// FS-499: a histogram's bins are the volume's intensities, so the brightest voxel of one that starts at 1 has its count behind the
+/// last bin; FreeSurfer writes it there and reads it there again (observed), and so does larmorx.
+#[test]
+fn fs499_the_brightest_voxel() {
+    for mode in [UpstreamDefects::Fix, UpstreamDefects::Reproduce] {
+        let mut p = Process::new(
+            Environment::new(),
+            mode,
+            Box::new(std::io::sink()),
+            Box::new(std::io::sink()),
+        );
+        let mut m = p.mri_alloc_sequence(4, 1, 1, types::INT, 1).unwrap();
+        m.voxels = Some(
+            [1i32, 38, 41, 38]
+                .iter()
+                .flat_map(|v| v.to_le_bytes())
+                .collect(),
+        );
+        let mut t = m.clone();
+        let out = p
+            .mri_histo_equalize(&mut m, &mut t, Dst::New, 0, 300)
+            .unwrap();
+        let larmorx_fs_core::volume::VolOut::New(out) = out else {
+            panic!("a new volume")
+        };
+        let v: Vec<i32> = out
+            .voxels
+            .unwrap()
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|b| i32::from_le_bytes(*b))
+            .collect();
+        // (bin 40 holds the 41s: the first whose count reaches theirs)
+        assert_eq!(v, [0, 37, 40, 37]);
+    }
+}
+
 /// FS-499 (`vrules23`): the equalisation's bins outside a histogram's allocation (a low limit of
 /// -1, a given result of 4 bins for 10): read as 0, writes dropped, in both modes, noted; the
 /// counts the same in both modes (FS-500 changes the values).

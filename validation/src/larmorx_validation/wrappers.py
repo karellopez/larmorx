@@ -155,6 +155,8 @@ class Description:
     arguments: list[Argument] = field(default_factory=list)  # on the command line's order
     also: list[Also] = field(default_factory=list)
     left_out: dict[str, str] = field(default_factory=dict)
+    #: its clean room: ``crate``, ``record`` and ``about`` (what it gives, its speed, what it lacks)
+    clean_room: dict[str, str] = field(default_factory=dict)
 
     @property
     def function(self) -> str:
@@ -201,7 +203,7 @@ def read(path: Path) -> Description:
     d = tomllib.loads(path.read_text(encoding="utf-8"))
     where = path.name
     unknown = set(d) - {"program", "title", "does", "about", "returns", "spec", "records", "example",
-                        "subjects", "arguments", "options", "also", "left_out"}  # fmt: skip
+                        "subjects", "arguments", "options", "also", "left_out", "clean_room"}  # fmt: skip
     if unknown:
         raise DescriptionError(f"{where}: unknown fields {sorted(unknown)}")
     if path.name != f"{d['program']}.toml":
@@ -218,7 +220,10 @@ def read(path: Path) -> Description:
         example=d["example"].strip("\n"),
         subjects=d.get("subjects", False),
         left_out=d.get("left_out", {}),
+        clean_room=d.get("clean_room", {}),
     )
+    if desc.clean_room and set(desc.clean_room) != {"crate", "record", "about"}:
+        raise DescriptionError(f"{where}: clean_room has the fields crate, record and about")
     #: the function's arguments, and the fields of its result
     names: set[str] = {*COMMON, *(["subjects_dir"] if desc.subjects else [])}
     fields: set[str] = {"log", "messages", "implementation"}
@@ -491,6 +496,33 @@ def _md(text: str) -> str:
     return text.replace("``", "`")
 
 
+def _ports(d: Description, records: str) -> list[str]:
+    """What the page says of the program's ports."""
+    replica = [
+        "It has **a replica**, FreeSurfer's program translated to Rust, in the package `larmorx-freesurfer` (FreeSurfer's licence: research",
+        "use only; [licensing](../licensing.md)), which larmorx runs as a program of its own.",
+    ]
+    if not d.clean_room:
+        return [
+            f"{replica[0]}",
+            f"{replica[1]} Without that package the function raises",
+            "`larmorx.ReplicaNotFoundError` and the command ends with status 127; both say how to install it. A clean room is to be written from",
+            f"[`{d.spec}`](../../{d.spec}). How the replica was compared with FreeSurfer's program: {records}.",
+        ]
+    room = d.clean_room
+    return [
+        *replica,
+        f"How it was compared with FreeSurfer's program: {records}.",
+        "",
+        f"It has **a clean room** too (`crates/{room['crate']}`, Apache-2.0), in `pip install larmorx`, written from",
+        f"[`{d.spec}`](../../{d.spec}) and runs of FreeSurfer's program only",
+        f"([PROVENANCE](../../crates/{room['crate']}/PROVENANCE.md); [the record](../validation/{room['record']}.md)).",
+        '`implementation="auto"` (the default) takes the replica where its package is installed, and the clean room everywhere else.',
+        "",
+        *room["about"].strip().splitlines(),
+    ]
+
+
 def page_source(d: Description, repo: Path = REPO) -> str:
     """The program's page."""
     first, rest = d.signature()
@@ -520,7 +552,7 @@ def page_source(d: Description, repo: Path = REPO) -> str:
         rows.append("| `SUBJECTS_DIR` | `subjects_dir` | The folder of the subjects. |")
     rows += [
         "| `--n-threads`, `OMP_NUM_THREADS` | `n_threads` | The threads, 0 every processor; the result does not depend on it. |",
-        "| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto` or `replica`. |",
+        f"| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | {'`auto`, `replica` or `clean-room`' if d.clean_room else '`auto` or `replica`'}. |",
         "| `--rounding`, `LARMORX_ROUNDING` | `rounding` | `auto`, `exact` or `original`: whose last bits the exponentials, sines and the like have ([architecture](../architecture.md)). |",
         "| `--upstream-defects`, `LARMORX_UPSTREAM_DEFECTS` | `upstream_defects` | `fix` (default) or `reproduce`. |",
     ]
@@ -540,10 +572,7 @@ def page_source(d: Description, repo: Path = REPO) -> str:
         "",
         "## Ports",
         "",
-        "It has **a replica**, FreeSurfer's program translated to Rust, in the package `larmorx-freesurfer` (FreeSurfer's licence: research",
-        "use only; [licensing](../licensing.md)), which larmorx runs as a program of its own. Without that package the function raises",
-        "`larmorx.ReplicaNotFoundError` and the command ends with status 127; both say how to install it. A clean room is to be written from",
-        f"[`{d.spec}`](../../{d.spec}). How the replica was compared with FreeSurfer's program: {records}.",
+        *_ports(d, records),
         "",
         "## Python",
         "",

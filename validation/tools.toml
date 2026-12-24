@@ -941,6 +941,21 @@ status = "`experimental` ({freesurfer-pretess.pass} of {freesurfer-pretess.compa
 
 
 [[tool]]
+id = "freesurfer-inflate"
+title = "FreeSurfer's mris_inflate (a cortical surface inflated, and its sulcal depth)"
+eco = "freesurfer"
+use = ["larmorx freesurfer mris_inflate", "lx.freesurfer.mris_inflate"]
+how = "clean room, `experimental` (2026-12-23: every option, message, exit status and failure case of `specs/mris_inflate.md` but the snapshots of `-w` and the lines of `-v`; the replica in `larmorx-freesurfer`, not released yet; FS-1303, FS-1305, FS-1307, FS-1308, FS-1310 corrected by default)"
+validation = "[{freesurfer-inflate.pass} of {freesurfer-inflate.compared}](record:freesurfer-inflate) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; recon-all's four calls on the recorded heads, every coordinate and depth"
+
+[[record]]
+id = "freesurfer-inflate"
+larmorx = "`lx.freesurfer.mris_inflate` and `larmorx freesurfer mris_inflate` (clean room, `crates/larmorx-fs-surfaces`)"
+reference = "FreeSurfer 8.2.0's `mris_inflate`, run beside larmorx in a folder made for the case; recon-all's own files"
+status = "`experimental` ({freesurfer-inflate.pass} of {freesurfer-inflate.compared} cases identical)"
+
+
+[[tool]]
 id = "freesurfer-edit-wm"
 title = "FreeSurfer's mri_edit_wm_with_aseg (the white matter edited by the subcortical labels)"
 eco = "freesurfer"

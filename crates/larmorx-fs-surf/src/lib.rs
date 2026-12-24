@@ -23,14 +23,17 @@
 //! Everything runs on a [`larmorx_fs_core::Process`], which holds a program's streams, environment and defects' mode.
 #![forbid(unsafe_code)]
 
+pub mod around;
 pub mod average;
 pub mod columns;
 pub mod distance;
-mod lanes;
+pub mod energy;
+pub mod lanes;
 mod measure;
 pub mod mesh;
 mod moves;
 pub mod names;
+pub mod patches;
 pub mod positions;
 mod quadrangle;
 pub mod read;
@@ -42,8 +45,10 @@ mod space;
 pub mod surface;
 mod tags;
 mod talairach;
-mod threads;
+pub mod terms;
+pub mod threads;
 mod triangle;
+pub mod values;
 pub mod write;
 
 pub use columns::Columns;

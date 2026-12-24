@@ -58,3 +58,19 @@ sulcal_depth = { is = "values: The sulcal depth of each vertex; `None` when it i
 "-seed, -error_ratio, -dt_inc, -dt_dec, -hvariable, -b, -e" = "read, and without an effect on anything"
 "-v, -w, -name" = "a vertex to report on, and snapshots and their name, while the program runs"
 "--help, --usage, -h, -u, -?, --version" = "FreeSurfer's texts"
+
+[clean_room]
+crate = "larmorx-fs-surfaces"
+record = "freesurfer-inflate"
+about = """
+Its files are FreeSurfer's bit for bit: every coordinate and every depth of recon-all's calls on the recorded heads, and
+of every option; by default it differs only where a defect below is corrected. The files are the same for any number of threads.
+
+**Speed.** FreeSurfer goes over every vertex's neighbours, or its faces, about ten times a step, for sixty steps. Here one
+pass over the neighbours gives all a step needs, for sixteen vertices side by side, and the surface is cut into patches
+that stay in the processor's own memory. A hemisphere of 123,000 vertices, a first estimate on a busy machine, whole
+program: 0.8 s on one thread, 0.4 on four, 0.3 on eight (FreeSurfer: about 6, 3.8 and 3.4 s). It holds about 70 MiB
+(FreeSurfer: 184).
+
+Not in the clean room yet: `-w` (an error and exit status 1), the lines of `-v` (it says so), and surfaces in the quadrangle,
+GIFTI, VTK and text formats, which it refuses."""

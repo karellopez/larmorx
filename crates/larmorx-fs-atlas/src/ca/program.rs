@@ -5,7 +5,7 @@
 use std::io::Write;
 use std::time::Instant;
 
-use larmorx_core::defects::{FS_332, UpstreamDefects};
+use larmorx_core::defects::{FS_332, FS_1426, UpstreamDefects};
 use larmorx_fs_core::mri::types;
 use larmorx_fs_core::mri::volume::Mri;
 use larmorx_fs_core::process::codes;
@@ -310,7 +310,14 @@ fn by_itself(p: &mut Process, alone: &Alone, place: &Place, command: &[u8]) -> R
             insert_from(p, &mut labels, &other, list, *cerebellum);
         }
         None => {
-            insert_white(p, &mut labels, dims, alone.near);
+            if let Some((how, mask)) = &alone.ventricles {
+                let mask = volume(p, mask, place, "could not read mask volume from ")?;
+                let to_ras = p.vg_i_to_r(&input.geom.copied())?;
+                let inside = intensity::values(&mask);
+                more::fix_ventricles(p, &mut labels, &inside, dims, *how, &to_ras);
+            } else {
+                insert_white(p, &mut labels, dims, alone.near);
+            }
         }
     }
     let mut out = input;
@@ -741,12 +748,34 @@ fn label_with(
         if let Some((name, stay)) = &s.white {
             let other = volume(p, name, place, "could not read wm segmentation from ")?;
             let field = field_of(&of.atlas, &of.table, &densities, &of.image, &of.point);
-            let other = intensity::values(&other);
+            // (a voxel's bytes)
+            let voxels = labels.len().max(1);
+            let wide_as = other
+                .voxels
+                .as_ref()
+                .map_or(1, |v| (v.len() / voxels).max(1));
+            let bytes = other.kind != types::UCHAR && p.mode().reproduce();
+            if other.kind != types::UCHAR {
+                p.note(
+                    &FS_1426,
+                    "-wm: a segmentation that is not of bytes is read by its own type",
+                );
+            }
+            let other = if bytes {
+                more::as_bytes(&other)
+            } else {
+                intensity::values(&other)
+            };
             let (taken, changed) = more::white_matter(&field, &mut labels, &other);
             line(p, format!("{changed} labels changed to wm"));
             if *stay {
                 let mut all = vec![false; labels.len()];
-                taken.iter().for_each(|&o| all[o] = true);
+                // (marked as bytes too, so a voxel's mark falls on one at a fraction of its x)
+                let size = if bytes { wide_as } else { 1 };
+                for &o in &taken {
+                    let x = o % field.dims[0];
+                    all[o - x + x / size] = true;
+                }
                 fixed = Some(all);
             }
         }
@@ -853,6 +882,9 @@ fn label_with(
         of.output.write(p, &labels, name, None)?;
     }
     // among the neighbours (§4.10)
+    if s.edges {
+        more::pallidum(p, &field, &mut labels);
+    }
     if s.gibbs {
         among_neighbours(
             p,
@@ -875,6 +907,9 @@ fn label_with(
             }
         }
     }
+    if s.edges {
+        more::cortex_edges(p, &field, &mut labels, &of.weights);
+    }
     if let Some(name) = &s.mask {
         p.put_out(b"reading volume ");
         p.put_out(name);
@@ -887,6 +922,9 @@ fn label_with(
         }
     }
     of.output.snapshot(p, s, &labels, "_post.mgz")?;
+    if s.big_ventricles {
+        more::grow_ventricles(p, &field, &mut labels, &of.weights);
+    }
     if s.expand {
         more::expand_ventricles(p, &field, &mut labels, &of.weights);
     }
@@ -909,6 +947,15 @@ fn label_with(
         Some((table, _)) => Some(table.clone()),
         None => p.ctab_read_default(),
     };
+    if s.dysplasias {
+        more::dysplasias(p, &field, &mut labels, &of.weights);
+    }
+    if let Some(how) = s.fix_ventricles {
+        let to_ras = p.vg_i_to_r(&of.output.like.geom.copied())?;
+        let mut whole: Vec<i32> = labels.iter().map(|&l| i32::from(l)).collect();
+        more::fix_ventricles(p, &mut whole, field.image, field.dims, how, &to_ras);
+        labels = fits(whole);
+    }
     if s.insert.is_some() || s.white_by_putamen > 0 {
         let mut whole: Vec<i32> = labels.iter().map(|&l| i32::from(l)).collect();
         if s.white_by_putamen > 0 {

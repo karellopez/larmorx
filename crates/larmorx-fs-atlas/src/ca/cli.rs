@@ -80,6 +80,12 @@ pub struct Settings {
     pub likeliest: Option<Vec<u8>>,
     /// `-conform`.
     pub conform: bool,
+    /// `-vent-fix` (steps, the most voxels, neighbours), `-e`, `-bigventricles`.
+    pub fix_ventricles: Option<[i32; 3]>,
+    pub edges: bool,
+    /// `-fcd`.
+    pub dysplasias: bool,
+    pub big_ventricles: bool,
     /// `-expand`; `-wm`, `-fwm` (the voxels stay).
     pub expand: bool,
     pub white: Option<(Vec<u8>, bool)>,
@@ -138,6 +144,10 @@ impl Default for Settings {
             equalize: None,
             likeliest: None,
             conform: false,
+            fix_ventricles: None,
+            edges: false,
+            dysplasias: false,
+            big_ventricles: false,
             expand: false,
             white: None,
             shares: None,
@@ -155,6 +165,8 @@ pub struct Alone {
     pub output: Vec<u8>,
     /// §5.12: the other segmentation, the labels, whether its CSF counts as nothing; else §5.11.
     pub from: Option<(Vec<u8>, Vec<i32>, bool)>,
+    /// §5.13: the steps, the most voxels, the neighbours; the mask.
+    pub ventricles: Option<([i32; 3], Vec<u8>)>,
     /// §5.11's neighbours.
     pub near: i32,
     /// Whether it says where it writes, and that it is done.
@@ -328,6 +340,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
                     input: input.clone(),
                     output: output.clone(),
                     from: Some((values[0].clone(), labels, false)),
+                    ventricles: None,
                     near: 0,
                     says_where: false,
                     done: false,
@@ -339,9 +352,21 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
                     input: values[1].clone(),
                     output: values[2].clone(),
                     from: Some((values[0].clone(), CEREBELLUM.to_vec(), true)),
+                    ventricles: None,
                     near: 0,
                     says_where: true,
                     done: true,
+                });
+            }
+            "SA-VENT-FIX" => {
+                return Parsed::Alone(Alone {
+                    input: values[3].clone(),
+                    output: values[5].clone(),
+                    from: None,
+                    ventricles: Some(([0, 1, 2].map(|k| atoi(&values[k])), values[4].clone())),
+                    near: 0,
+                    says_where: false,
+                    done: false,
                 });
             }
             "SA-INSERT-WM-BET-PUTCTX" => {
@@ -349,6 +374,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Parsed {
                     input: values[0].clone(),
                     output: values[2].clone(),
                     from: None,
+                    ventricles: None,
                     near: atoi(&values[1]),
                     says_where: true,
                     done: false,
@@ -600,8 +626,16 @@ fn option(
             s.passes = int(0);
             format!("setting max iterations to {}...", int(0))
         }
+        "VENT-FIX" => {
+            s.fix_ventricles = Some([int(0), int(1), int(2)]);
+            String::new()
+        }
+        "E" => {
+            s.edges = int(0) != 0;
+            String::new()
+        }
         "FCD" => {
-            later = true;
+            s.dysplasias = true;
             "checking for focal cortical dysplasias".into()
         }
         "WM" => {
@@ -633,7 +667,7 @@ fn option(
             "normalizing PD image (2nd input) to GCA means[1]".into()
         }
         "BIGVENTRICLES" => {
-            later = true;
+            s.big_ventricles = true;
             "handling expanded ventricles...".into()
         }
         "WRITE_PROBS" => {

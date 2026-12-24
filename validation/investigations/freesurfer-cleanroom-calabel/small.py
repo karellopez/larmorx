@@ -245,14 +245,20 @@ def _make() -> None:
             "j.txt": b"2 Left_Cerebral_White_Matter 1.02 0.0 107\n3 Left_Cerebral_Cortex 0.99 0.0 61\n17 Left_Hippocampus 0.99 2.0 70\n",
         })  # fmt: skip
         rng = np.random.default_rng(17)
+        # the labels with holes beside the ventricles: small ones and a tunnel into the image's border
+        holes = np.isin(k, (3, 42, 2, 41)) & (
+            np.roll(np.isin(k, (4, 43)), 1, 2) | np.roll(np.isin(k, (4, 43)), 2, 1)
+        )
+        holed = np.where(holes & (rng.integers(0, 3, size=k.shape) > 0), 0, k)
         # a segmentation of the white matter that takes some of the voxels around it, by its values
         white = np.where(np.isin(k, (2, 41)), 110, 0)
         near = np.isin(k, (3, 42, 17, 53, 18, 54)) & (rng.integers(0, 6, size=k.shape) == 0)
         white = np.where(near, rng.integers(0, 256, size=k.shape), white)
         _MORE.update({
             "p.m3z": gzip.compress(morph_bytes(1.15), 4, mtime=0), "wm.mgh": volume_bytes(white),
+            "wi.mgh": volume_bytes(white, 1),
             "pd.gca": atlas_bytes(tissue=True), "t.mgh": volume_bytes(v, sequence=(20.0, 0.5, 3.0)),
-            "x.mgh": volume_bytes(np.clip(v * 2, 0, 255)),
+            "n.mgh": volume_bytes(holed, 1), "x.mgh": volume_bytes(np.clip(v * 2, 0, 255)),
             "r.txt": b"# label, intensity\n2 112\n41 109.5\n3 60\n42 61\n17 0\n53 78\n4 28\n\n",
             "fp.txt": b"2 790 1050\n41 790 1050\n3 1250 980\n42 1250 980\n4 2900 1100\n43 2900 1100\n",
         })  # fmt: skip
@@ -336,9 +342,28 @@ CASES = {
     "heq-missing": f"-heq none.mgh {END}",
     "wm-window": f"-wm wm.mgh -relabel_unlikely 5 .1 -w 1 step {END}",
     "fwm-steps": f"-fwm wm.mgh -w 1 step {CALL} {END}",
+    "wm-integers": f"-wm wi.mgh {END}",
+    "fwm-integers": f"-fwm wi.mgh {END}",
     "wm-missing": f"-wm none.mgh {END}",
     "example-missing": f"-example none.mgh k.mgh {END}",
     "mri-other": "-mri ml.mgh k.mgh h.m3z a.gca o.mgh",
+    "fcd": f"-fcd {CALL} {END}",
+    "fcd-plain": f"-fcd {END}",
+    "big-ventricles": f"-bigventricles {CALL} {END}",
+    "big-ventricles-plain": f"-bigventricles {END}",
+    "vent-fix": f"-vent-fix 5 1000 1 {CALL} {END}",
+    "vent-fix-plain": f"-vent-fix -1 100000 3 {END}",
+    "vent-fix-few": f"-vent-fix 0 3 2 {END}",
+    "alone-vent-fix": "-sa-vent-fix 3 1000 1 n.mgh m.mgh o.mgh",
+    "alone-vent-fix-all": "-sa-vent-fix -1 100000 3 n.mgh h.mgh o.mgh",
+    "alone-aqueduct": "-sa-aqueduct k.mgh h.mgh o.mgh",
+    "edges": f"-e 1 {CALL} {END}",
+    "edges-plain": f"-e 2 {END}",
+    "edges-all": f"-e 1 -w 1 step -save_gca q.gca {CALL} {END}",
+    "edges-steps": f"-e 2 -w 1 step {END}",
+    "gsmooth": f"-gsmooth 1 {END}",
+    "gsmooth-align": f"-gsmooth 2 -write_renorm r.gca {CALL} {END}",
+    "wmsa": f"-wmsa {END}",
     "far": "-write_likelihood lk.mgz -write_probs pb x.mgh h.m3z a.gca o.mgh",
     "flash-parms": f"-flash_parms fp.txt -a 1 {END}",
     "conform": f"-conform {END}",

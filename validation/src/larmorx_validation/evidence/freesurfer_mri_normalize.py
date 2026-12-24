@@ -39,13 +39,23 @@ SIDES = [
 ]
 REPLICA_ONLY = [s for s in SIDES if s.who != "clean-room" and s.label != "fs-1"]
 
-DATA = {
-    "ds000005-sub-01": ("OpenNeuro ds000005", "sub-01", "PDDL-1.0", "an adult, 3 T"),
-    "ds005003-sub-RS001": ("OpenNeuro ds005003", "sub-RS001", "CC0-1.0", "an adult with a glioma"),
-    "ds004173-sub-603309": ("OpenNeuro ds004173", "sub-603309", "CC0-1.0", "an adult, still"),
-    "ds000228-sub-pixar008": ("OpenNeuro ds000228", "sub-pixar008", "CC0-1.0", "a child of three and a half years"),
-    "ds000256-sub-CTS203": ("OpenNeuro ds000256", "sub-CTS203", "CC0-1.0", "a child, with a T2-weighted image"),
-}  # fmt: skip
+#: The heads shown: what they are; their datasets and licences come from the test data's catalog.
+HEADS = {
+    "ds000005-sub-01": "an adult, 3 T",
+    "ds005003-sub-RS001": "an adult with a glioma",
+    "ds004173-sub-603309": "an adult, still",
+    "ds000228-sub-pixar008": "a child of three and a half years",
+    "ds000256-sub-CTS203": "a child, with a T2-weighted image",
+}
+
+
+def data_of(head: str) -> dict:
+    """A head's dataset, subject and licence, from larmorx-testdata's catalog."""
+    from larmorx_validation.evidence.credits import _catalog
+
+    accession, subject = head.split("-", 1)
+    licence = _catalog().collections[f"openneuro-{accession}"].licence
+    return {"dataset": f"OpenNeuro {accession}", "subject": subject, "licence": licence}
 
 
 def head_of(run: str) -> str:
@@ -95,12 +105,12 @@ def _white_matter(run: str) -> np.ndarray:
 
 
 def _histogram(wm: np.ndarray, before: np.ndarray, after: dict[str, np.ndarray], what: str) -> dict:
-    """The intensities of the white matter before and after, as shares of its voxels per unit."""
+    """The white matter's intensities before and after: the share of its voxels up to each one."""
     n = int(np.count_nonzero(wm))
 
     def share(a: np.ndarray) -> list[float]:
         h = np.bincount(np.clip(np.rint(a[wm]).astype(int), 0, 255), minlength=256)
-        return [round(float(100.0 * v / n), 5) for v in h[40:181]]
+        return [round(float(100.0 * v / n), 4) for v in np.cumsum(h)[40:181]]
 
     marks = {"fs": (ORIGINAL, "original"), "replica-fix": ("replica, fix", "replica"),
              "clean-fix": ("clean room, fix", "clean-room")}  # fmt: skip
@@ -115,9 +125,11 @@ def _histogram(wm: np.ndarray, before: np.ndarray, after: dict[str, np.ndarray],
         "x_label": "intensity",
         "x": list(range(40, 181)),
         "key": [{"label": s["label"], "mark": s["mark"]} for s in series],
-        "panels": [{"label": "% of the white matter's voxels", "series": series}],
+        "panels": [
+            {"label": "% of the white matter's voxels at or below each intensity", "series": series}
+        ],
         "note": f"{n:,} voxels labelled white matter in the finished head's `aseg.mgz`, {what}. The three "
-        "lines after normalisation lie on each other: the outputs are the same values.",
+        "lines after normalisation lie on each other: the outputs are the same values. The steeper the line around 110, the more alike the white matter is.",
     }
 
 
@@ -129,6 +141,21 @@ def _changed(before: np.ndarray, after: np.ndarray, wm: np.ndarray) -> dict:
         "iqr_after": float(np.subtract(*np.percentile(after[wm], [75, 25]))),
         "voxels": int(np.count_nonzero(wm)),
     }
+
+
+def _start(ex, wm: np.ndarray, a: str, b: str, out: str, plane: str) -> list[int]:
+    """The voxel the page opens with: in the slice with the most white matter, the white-matter voxel that
+    the program changed most."""
+    from larmorx_validation.evidence.example import PLANE_AXES
+
+    s = PLANE_AXES[plane][0]
+    k = int(np.argmax(wm.sum(axis=tuple(i for i in range(3) if i != s))))
+    change = np.abs(ex.values(ex.key(a, out)) - ex.values(ex.key(b, out)))
+    inside = np.where(np.take(wm, k, axis=s), np.take(change, k, axis=s), -1.0)
+    i, j = np.unravel_index(int(np.argmax(inside)), inside.shape)
+    at = [int(i), int(j)]
+    at.insert(s, k)
+    return at
 
 
 def example(ctx: core.Context, ex_id: str, entry, run: str, *, title: str, output: str, inputs: list,
@@ -177,11 +204,14 @@ def example(ctx: core.Context, ex_id: str, entry, run: str, *, title: str, outpu
     fs.exact_verdicts([x for x in diffs if x["kind"] != "effect"], same, f"`{output}`", PROGRAM)
     diffs[-1]["verdict"] = None
     m = diffs[-1]["metrics"][out]
+    change = np.abs(ex.values(ex.key(MAIN, out)) - ex.values(ex.key(base, out)))
+    diffs[-1]["range"] = {out: float(np.percentile(change[change > 0], 99.5))}
     diffs[-1]["reason"] = (
         f"What the normalisation does to this image: {m['differ']:,} of {m['voxels']:,} voxels change, by up to "
         f"{m['max_abs']:g} units of 255."
     )
-    at, _k = common.largest_in_slice(ex, MAIN, base, out, plane)
+    wm = _white_matter(run)
+    at = _start(ex, grid.take(wm) & ex.m, MAIN, base, out, plane)
     ports = [s.label for s in sides if s.who != "original" and s.mode == "fix"]
     default = {
         "output": out,
@@ -194,7 +224,7 @@ def example(ctx: core.Context, ex_id: str, entry, run: str, *, title: str, outpu
     parts = common.finish(
         ctx, ex, diffs, outputs, default=default, window_panel=MAIN,
         input_windows={i[0]: "zero" for i in inputs if not i[4]},
-        caption="the crosshair where the normalisation changed the image most in this slice.",
+        caption="the crosshair where the normalisation changed the white matter most in this slice.",
     )  # fmt: skip
     if show == "head":
         for o in parts["outputs"]:
@@ -203,8 +233,7 @@ def example(ctx: core.Context, ex_id: str, entry, run: str, *, title: str, outpu
     for p in parts["panels"]:
         side = next((s for s in sides if s.label == p["id"]), None)
         p["port"] = side.who if side else "input"
-    ds = DATA[head_of(run)]
-    wm = _white_matter(run)
+    ds = data_of(head_of(run))
     c = _changed(first, arrays[MAIN], wm)
     sec = fs.seconds(info)
     times = "; ".join(f"{fs.label(PROGRAM, s)[0]} ({s.mode + ', ' if s.who != 'original' else ''}{fs.threads(s.threads)}) {sec[s.label]:.1f}"
@@ -220,13 +249,13 @@ def example(ctx: core.Context, ex_id: str, entry, run: str, *, title: str, outpu
         "title": title,
         "summary": summary,
         "facts": [
-            {"label": "Data", "text": f"{ds[0]}, {ds[1]} ({ds[2]}): {ds[3]}; "
+            {"label": "Data", "text": f"{ds['dataset']}, {ds['subject']} ({ds['licence']}): {HEADS[head_of(run)]}; "
              + ("the whole head: the scan was defaced before it was published" if show == "head"
                 else "shown inside the brain mask, dilated by 2 voxels")},
             {"label": "Step", "text": f"recon-all's step {info['step'].split('-')[0].lstrip('0')} on this head ({info['recording'].replace(head_of(run) + '-', '')} stream), its folder rebuilt as it was before the step"},
             {"label": "Command", "text": f"`{call}`"},
-            {"label": "White matter", "text": f"median {c['median_before']:g} before and {c['median_after']:g} after; half its {c['voxels']:,} voxels "
-             f"within {c['iqr_before']:g} units before and {c['iqr_after']:g} after"},
+            {"label": "White matter", "text": f"median {c['median_before']:.3g} before and {c['median_after']:.3g} after; the middle half of its {c['voxels']:,} voxels "
+             f"spans {c['iqr_before']:.2g} units before and {c['iqr_after']:.2g} after"},
             *(facts or []),
             {"label": "Seconds", "text": f"{times}. FreeSurfer's are recon-all's own run; the ports ran beside other work (load {info['load']:.0f}): a first estimate"},
             {"label": "Programs", "text": "; ".join(info["versions"].values())},
@@ -236,7 +265,7 @@ def example(ctx: core.Context, ex_id: str, entry, run: str, *, title: str, outpu
         "chain": None,
         "metrics_note": f"Δ is A − B in `{output}`'s units (0 to 255), computed over all {int(np.prod(img.shape[:3])):,} voxels of the files, "
         "not only those shown. The records' threshold for both ports: every value FreeSurfer's.",
-        "provenance": common.provenance(info, f"{TOOL}/{entry.case}", [{"dataset": ds[0], "subject": ds[1], "licence": ds[2]}]),
+        "provenance": common.provenance(info, f"{TOOL}/{entry.case}", [ds]),
         "order": fs.order(parts["panels"], diffs, [["The original against its input: what the program changed", [f"{MAIN}-{base}"]]]),
         "shows": {
             "text": shows.format(ports="Both ports give" if len(ports) == 2 else "The replica gives", **c) if ok else "The outputs differ; see the metrics.",
@@ -292,11 +321,14 @@ def examples(ctx: core.Context) -> tuple[list[dict], list]:
     g = second_call(ctx, "ds005003-sub-RS001-classic")
     k = first_call(ctx, "ds000228-sub-pixar008-classic")
     t = second_image(ctx, "ds000256-sub-CTS203-classic-t2pial")
-    moved = "The white matter's median goes from {median_before:g} to {median_after:g}, and half of it now lies within {iqr_after:g} units instead of {iqr_before:g}."
+    moved = (
+        "The white matter's median goes from {median_before:.3g} to {median_after:.3g}; the middle half of its voxels "
+        "spans {iqr_after:.2g} units ({iqr_before:.2g} before)."
+    )
     exs = [
         example(ctx, "t1-ds000005", a, "ds000005-sub-01-classic", title="recon-all's first call: the whole head of ds000005",
                 output="T1.mgz", inputs=[NU], show="head", view="volume", sides=SIDES, plane="coronal", call=FIRST,
-                shows="recon-all's first normalisation brings the white matter to one brightness, 110. " + moved + " {ports} FreeSurfer's `T1.mgz`, every voxel.",
+                shows="recon-all's first normalisation brings the white matter towards one brightness, 110. " + moved + " {ports} FreeSurfer's `T1.mgz`, every voxel.",
                 summary="The program looks for voxels that are surely white matter (the control points), asks for each the factor that makes it 110, "
                 "spreads those factors over the head and multiplies. The difference panel *its output − its input* shows what that did here: "
                 "where the scan was darker it is brightened more."),
@@ -308,12 +340,12 @@ def examples(ctx: core.Context) -> tuple[list[dict], list]:
         example(ctx, "brain-ds005003", g, "ds005003-sub-RS001-classic", title="The second call on a brain with a glioma",
                 output="brain.mgz", inputs=[NORM, ASEG], show="brain", view="slices", sides=SIDES, plane="axial", call=SECOND,
                 shows="A tumour changes the brightness around it. " + moved + " {ports} FreeSurfer's `brain.mgz`, every voxel.",
-                summary="The tumour and the swelling around it are no white matter the program can use. The three slices go through the voxel the "
+                summary="The tumour and the swelling around it are no white matter the program can use. The three slices go through the white-matter voxel the "
                 "normalisation changed most."),
         example(ctx, "t1-ds000228", k, "ds000228-sub-pixar008-classic", title="The first call on a child of three and a half years",
                 output="T1.mgz", inputs=[NU], show="head", view="slices", sides=SIDES, plane="coronal", call=FIRST,
                 shows="At this age the white matter is still maturing and its contrast is lower. " + moved + " {ports} FreeSurfer's `T1.mgz`, every voxel.",
-                summary="The three slices go through the voxel the normalisation changed most."),
+                summary="The three slices go through the white-matter voxel the normalisation changed most."),
         example(ctx, "t2-ds000256", t, "ds000256-sub-CTS203-classic-t2pial", title="The call on a second image: the T2-weighted scan of a child",
                 output="T2.norm.mgz", inputs=[T2IN], show="brain", view="slices", sides=REPLICA_ONLY, plane="coronal", call=THIRD,
                 shows="With `-T2pial`, recon-all normalises the T2-weighted image inside the white surfaces before it places the outer one. {ports} FreeSurfer's `T2.norm.mgz`, "
@@ -328,21 +360,21 @@ def examples(ctx: core.Context) -> tuple[list[dict], list]:
 
 def _load(ctx: core.Context, name: str) -> dict:
     return json.loads(
-        (ctx.repo / "docs" / "validation" / f"{name}.json").read_text(encoding="utf-8")
+        fs.repo_file(ctx.repo, f"docs/validation/{name}.json").read_text(encoding="utf-8")
     )
 
 
 def _source(ctx: core.Context, name: str, rec: dict) -> list[dict]:
     commit = rec.get("larmorx_commit") or rec["environment"]["larmorx_commit"]
     out = []
+    text = fs.repo_file(ctx.repo, f"docs/validation/{name}.md").read_text(encoding="utf-8")
+    day = rec.get("generated") or re.search(r"\*\*Generated:\*\* (\S+)", text).group(1)
     for ext in ("json", "md"):
         path = f"docs/validation/{name}.{ext}"
-        text = (ctx.repo / f"docs/validation/{name}.md").read_text(encoding="utf-8")
-        day = rec.get("generated") or re.search(r"\*\*Generated:\*\* (\S+)", text).group(1)
         out.append(
             {
                 "path": path,
-                "sha256": sha256(ctx.repo / path),
+                "sha256": sha256(fs.repo_file(ctx.repo, path)),
                 "generated": day,
                 "larmorx_commit": commit,
             }
@@ -361,7 +393,7 @@ CATEGORIES = {
 
 def clean_cases(ctx: core.Context, rec: dict) -> list[dict]:
     """The comparison suite's cases: each one a group of command lines."""
-    text = (ctx.repo / "docs" / "validation" / f"{CLEAN_RECORD}.md").read_text(encoding="utf-8")
+    text = fs.repo_file(ctx.repo, f"docs/validation/{CLEAN_RECORD}.md").read_text(encoding="utf-8")
     what = dict(re.findall(r"^\| `([^`]+)` \| \w+ \| [^|]+ \| (.+?) \|$", text, re.M))
     out = []
     for r in rec["results"]:

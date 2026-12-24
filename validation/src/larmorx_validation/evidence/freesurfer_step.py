@@ -39,6 +39,17 @@ class Side:
     file: str = ""
 
 
+def repo_file(repo: Path, path: str, holds: str = "") -> Path:
+    """A file of the repository (one that ``holds`` a text); while a clean room is still on a branch of its
+    own, the file of the checkout that ``LARMORX_EVIDENCE_OTHER_REPO`` names (its record, its judged
+    trial)."""
+    here = repo / path
+    other = os.environ.get("LARMORX_EVIDENCE_OTHER_REPO")
+    if here.is_file() and holds in here.read_text(encoding="utf-8"):
+        return here
+    return Path(other) / path if other else here
+
+
 def recording(run: str):
     from larmorx_validation.evidence.common import oracles
     from larmorx_validation.freesurfer.recording import Recording

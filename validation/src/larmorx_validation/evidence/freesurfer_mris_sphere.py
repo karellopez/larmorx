@@ -31,7 +31,7 @@ COMPARE = "validation/investigations/freesurfer-mris-sphere-compare"
 KEPT = "inputs/fs-sphere-compare"
 
 HEADS = {
-    "ds000005-sub-01": "an adult",
+    "ds000005-sub-01": "an adult, 3 T",
     "ds000228-sub-pixar008": "a child of three and a half years",
     "ds002422-sub-02": "an adult, 1.5 T",
     "ds004173-sub-603309": "an adult, still",
@@ -301,12 +301,7 @@ def example(ctx: core.Context, ex_id: str, call: str, entry, sides: list[Side], 
             post_d[i] = sf.poster(x["b"], "own", "", rot, value=v, rng=scale)
             ranges[i] = scale
     panels = sf.panels
-    ds = pages.DATA.get(head) or (
-        f"OpenNeuro {head.split('-', 1)[0]}",
-        head.split("-", 1)[1],
-        "",
-        HEADS[head],
-    )
+    ds = pages.data_of(head)
     sec = fs.seconds(info)
     times = "; ".join(
         f"{n} ({fs.threads(s.threads)}) {sec[s.label]:.0f}"
@@ -328,7 +323,7 @@ def example(ctx: core.Context, ex_id: str, call: str, entry, sides: list[Side], 
         "title": title,
         "summary": summary,
         "facts": [
-            {"label": "Data", "text": f"{ds[0]}, {ds[1]} ({ds[2]}): {ds[3]}; the {'left' if hemi == 'lh' else 'right'} hemisphere, {len(inflated):,} vertices and {len(faces):,} faces. A cortical surface shows no face"},
+            {"label": "Data", "text": f"{ds['dataset']}, {ds['subject']} ({ds['licence']}): {HEADS[head]}; the {'left' if hemi == 'lh' else 'right'} hemisphere, {len(inflated):,} vertices and {len(faces):,} faces. A cortical surface shows no face"},
             {"label": "Step", "text": f"recon-all's step {info['step'].split('-')[0].lstrip('0')} on this head (classic stream), its folder rebuilt as it was before the step"},
             {"label": "Command", "text": f"`{command}`"},
             {"label": "FreeSurfer's sphere", "text": f"{f['folded']:,} folded faces of {len(faces):,}; distance error {f['distance_error']:.1f} %, area error {f['area_error']:.2f}"},
@@ -346,7 +341,7 @@ def example(ctx: core.Context, ex_id: str, call: str, entry, sides: list[Side], 
         "tables": [table],
         "metrics_note": f"Δ is A − B in millimetres, over the {n_coord:,} coordinates (x, y, z of every vertex) as the files store them, on a sphere of radius 100 mm. Two spheres may also differ by "
         "a turn of the whole sphere, which the next program undoes; so the maps and the first three columns give the distance along the sphere after the best rotation, and the last two compare the files' numbers as they stand.",
-        "provenance": common.provenance(info, f"{TOOL}/{entry.case}", [{"dataset": ds[0], "subject": ds[1], "licence": ds[2]}],
+        "provenance": common.provenance(info, f"{TOOL}/{entry.case}", [ds],
                                         [f"FreeSurfer's other runs: kept from the specification's comparison (`oracles/{KEPT}/{head}`), made with `{COMPARE}/sphere.py`"]),
         "order": order,
         "shows": {
@@ -382,8 +377,10 @@ def examples(ctx: core.Context) -> tuple[list[dict], list]:
 
 def trial(ctx: core.Context) -> dict:
     """The clean room's judged trial (its figures as the clean room's investigation reports them)."""
-    text = (
-        ctx.repo / "validation/investigations/freesurfer-cleanroom-surfaces/README.md"
+    text = fs.repo_file(
+        ctx.repo,
+        "validation/investigations/freesurfer-cleanroom-surfaces/README.md",
+        "The judged trial",
     ).read_text(encoding="utf-8")
     part = text[text.index("## `mris_sphere`") :]
     rows, call = [], ""
@@ -440,7 +437,7 @@ def band(ctx: core.Context) -> dict:
 
 
 def clean_cases(ctx: core.Context, rec: dict) -> list[dict]:
-    text = (ctx.repo / "docs" / "validation" / f"{CLEAN_RECORD}.md").read_text(encoding="utf-8")
+    text = fs.repo_file(ctx.repo, f"docs/validation/{CLEAN_RECORD}.md").read_text(encoding="utf-8")
     what = dict(re.findall(r"^\| `([^`]+)` \| \w+ \| [^|]+ \| (.+?) \|$", text, re.M))
     out = []
     for r in rec["results"]:
@@ -496,7 +493,7 @@ def export(ctx: core.Context) -> dict:
     rep = pages._load(ctx, REPLICA_RECORD)
     clean = (
         pages._load(ctx, CLEAN_RECORD)
-        if (ctx.repo / "docs" / "validation" / f"{CLEAN_RECORD}.json").is_file()
+        if fs.repo_file(ctx.repo, f"docs/validation/{CLEAN_RECORD}.json").is_file()
         else None
     )
     exs, entries = examples(ctx)

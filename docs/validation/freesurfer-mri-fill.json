@@ -2,7 +2,7 @@
  "name": "freesurfer-mri-fill",
  "tool": "mri_fill (FreeSurfer 8.2.0)",
  "status": "experimental",
- "larmorx_commit": "f3401a8a01b3",
+ "larmorx_commit": "a9b665722cc0",
  "generated": "2026-12-24",
  "platform": "Linux x86_64",
  "replica": "crates-freesurfer/larmorx-freesurfer-volumes (src/mri_fill/) on larmorx-freesurfer-volume (the Talairach resamplings, the planes, masks and labels), larmorx-freesurfer-filter (the distance transform, the Voronoi diagram, the largest connected component, MRIsegment), the larmorx-freesurfer program",
@@ -63,10 +63,11 @@
    "cases": 148,
    "verdicts": {
     "identical": 145,
-    "fix-identical": 73,
+    "fix-identical": 71,
     "fix-explained": 72,
     "reproduce-skip": 3,
-    "fix-skip": 3
+    "fix-skip": 3,
+    "fix-unexplained": 2
    },
    "heads": 0,
    "heads_verdicts": {}
@@ -76,8 +77,8 @@
    "cases": 148,
    "verdicts": {
     "identical": 145,
-    "fix-identical": 72,
-    "fix-explained": 73,
+    "fix-identical": 65,
+    "fix-explained": 80,
     "reproduce-skip": 3,
     "fix-skip": 3
    },
@@ -91,16 +92,41 @@
    "heads": 22,
    "heads_verdicts": {
     "identical": 22,
-    "fix-identical": 19,
-    "fix-explained": 3
+    "fix-explained": 12,
+    "fix-identical": 10
    }
   }
  ],
  "golden_sha256": {
   "reproduce": "859e66091384e4b7e91201962b8d931e6aa4e92512d8ce17e31dd0fc1beef314",
-  "fix": "6be04f0cceecec972e35739f92255edc077500426f0af532eed219ac9be4e9af"
+  "fix": "96981d6944936e231eec1ab2de77abb20b9244863656dee1fc84e6d82ae7d69f"
  },
- "memory": [],
+ "memory": [
+  {
+   "case": "mri_fill aseg",
+   "mode": "reproduce",
+   "larmorx_mib": 527.4,
+   "freesurfer_mib": 945.1
+  },
+  {
+   "case": "mri_fill aseg",
+   "mode": "fix",
+   "larmorx_mib": 527.1,
+   "freesurfer_mib": 945.1
+  },
+  {
+   "case": "mri_fill noseg",
+   "mode": "reproduce",
+   "larmorx_mib": 147.0,
+   "freesurfer_mib": 154.8
+  },
+  {
+   "case": "mri_fill noseg",
+   "mode": "fix",
+   "larmorx_mib": 146.2,
+   "freesurfer_mib": 154.8
+  }
+ ],
  "atlas_times": [
   {
    "threads": 1,

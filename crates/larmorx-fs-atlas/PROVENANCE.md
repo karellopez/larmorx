@@ -143,7 +143,7 @@ oracle-output cache.
 | the small pieces, joined as lists (`ca/pieces.rs`) | §4.11 | 41 |
 | the random orders: the generator's words two at a time, only the voxels asked about followed (`ca/order.rs`, with `larmorx_core::vnl_random`; FREE) | §4.12 | 41 |
 | labels from another segmentation, white matter beside the putamen (`ca/insert.rs`) | §5.11, §5.12 | 41 |
-| the ventricles grown, white matter from another segmentation, the images of how likely the labels are (`ca/more.rs`) | §5.4, §5.7, §5.15 | 42 |
+| the ventricles grown and their holes filled, white matter from another segmentation, the edges of pallidum and cortex, dysplasias, the images of how likely the labels are (`ca/more.rs`) | §5.4, §5.6 to §5.8, §5.10, §5.13, §5.15 | 42 |
 | the atlas's brightness by example, list and FLASH equation, the input scaled (`mri_em_register`'s `em/change.rs`, `em/flash.rs`, `em/intensity.rs`), its histogram matched, resampled (the library's `volume/`) | §4.2 | 42 |
 
 Observed in FreeSurfer's runs, where the spec does not say it (HANDOFF 282 to 300): the means' smoothing and their
@@ -152,7 +152,7 @@ hypointensities §4.6 leaves alone and `-nowmsa` takes out are 77 to 79, not 80;
 renormalisation; the hippocampus's rule 1 takes a class only when it has training, else the nearest trained one; the
 0.9 of §4.7 is compared in double; the density is `1 / (sqrt(2 pi) sqrt(v)) exp(-d / 2)` with `d` in single precision, and
 the first pass's order shows its last bit; with `-r` the output has the header of the labels given. And (HANDOFF 341 to
-352, seen in the images of `-write_probs`): every logarithm of a prior is the C library's single-precision `logf`; a
+358, seen in the images of `-write_probs`): every logarithm of a prior is the C library's single-precision `logf`; a
 voxel's likelihood is `-log10` of its density in its own node's class, a density below 1e-15 taken as 1e-10; the shares are
 single-precision numbers divided by their sum in double; the peak a too bright pallidum or putamen is rescaled from is a
 single-precision number.

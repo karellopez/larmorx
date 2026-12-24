@@ -116,7 +116,11 @@ A run that fails raises `RuntimeError` with the program's messages, and a missin
 | `-flash`, `-flash_parms <file>` | `options` | the atlas's brightness computed for the head's sequence from the atlas's T1 and proton density; the T1 and proton density of some labels |
 | `-h`, `-heq <file>`, `-conform` | `options` | the head scaled to the atlas as `mri_em_register` does; its histogram matched to another image's; resampled to 256 voxels of 1 mm first |
 | `-wm <file>`, `-fwm <file>` | `options` | white matter taken from another segmentation after the first labelling; `-fwm`: these voxels keep it through the passes |
-| `-expand` | `options` | the lateral ventricles grown into dark voxels beside them |
+| `-expand`, `-bigventricles` | `options` | the lateral ventricles grown into dark voxels beside them; the four ventricles grown ten times into voxels nearer to their brightness in the image, for a head with large ones |
+| `-vent-fix <steps> <most> <n>` | `options` | the ventricles grown into the unlabelled holes beside them: at most `steps` steps (below 1: no limit) and about `most` voxels, through 6, 18 or 26 neighbours (`n` 1, 2 or 3) |
+| `-sa-vent-fix <steps> <most> <n> <in> <mask> <out>` | (command line only) | the same on a file of labels, and nothing else |
+| `-e 1` | `options` | white matter beside a pallidum that is nearer to it in brightness becomes it; cortex and white matter made again at their edges |
+| `-fcd` | `options` | dysplasias looked for: white matter hypointensities, and white matter as dark as cortex, labelled as hypointensities outside the white matter |
 | `-write_probs <name>` | `options` | `<name>.mgz`: each voxel's three likeliest labels, each followed by its share; `<name>000.mgz`, ...: for each pass how unlikely each label was |
 | `-write_likelihood <file>`, `-wmsa_probs <name>` | `options` | minus the logarithm (base 10) of how likely each voxel's intensity is for its label; each voxel's prior of a hypointensity |
 | `-mri <file>` | `options` | the image of the atlas's likeliest labels written, and nothing else done |
@@ -135,9 +139,9 @@ Options without an effect in FreeSurfer 8.2.0 (`-pthresh`, `-niter`, `-no_old_re
 FreeSurfer's messages. `-l` ends the command with FreeSurfer's message that it is not supported.
 
 **Not supported yet**, each ending the command with a message and exit status 1: `-align` with a linear
-transform, several inputs, a linear transform of another kind than voxels to voxels, `-surf`, `-fcd`,
-`-vent-fix`, `-sa-vent-fix`, `-sa-aqueduct`, `-tl`, `-e`, `-bigventricles`, `-wmsa`, `-normpd`, `-histo-norm`,
-`-gsmooth`, `-f`, `-renormalize_iter` and `-cross-sequence`. recon-all's classic stream uses none of them.
+transform, several inputs, a linear transform of another kind than voxels to voxels, `-surf`,
+`-sa-aqueduct`, `-tl`, `-wmsa`, `-normpd`, `-histo-norm`, `-gsmooth`, `-f`, `-renormalize_iter` and
+`-cross-sequence`. recon-all's classic stream uses none of them.
 
 ### Examples of `mri_ca_label`
 

@@ -10,7 +10,7 @@ setting.
   `LARMORX_CALABEL_TIMES=1` it writes the time of its parts on standard error.
 - **`small.py --candidate '<command>' [--only <names>] [--show] [--jobs 4] [--mode fix|reproduce]`**: an atlas of 64³ voxels
   counted over ten training heads, two heads, a morph and an affine made by seeded random numbers and plain arithmetic;
-  FreeSurfer's program beside the candidate on 105 command lines (the options, the inputs' types, the failures): every file
+  FreeSurfer's program beside the candidate on 124 command lines (the options, the inputs' types, the failures): every file
   byte by byte (the date in the volumes' command line apart), both streams (times and memory masked), the exit status.
   FreeSurfer takes 30 to 60 s a case once, then the cache answers; one run of the script at a time (a lock).
 - **`again.py --candidate '<command>' --out <folder> [--match <text>] [--jobs 4]`**: every labelling that FreeSurfer has already
@@ -34,8 +34,8 @@ it.
   nearest voxel lies just past the volume's far face is left out of the morph's inverse; the atlas's histograms are summed
   with z outermost; the distance from a class is in single precision throughout; and the first labelling adds the
   prior's logarithm in single precision and rounds the sum to it.
-- **`small.py`** (relay 42, 2026-12-24): 102 of 105 the same with `--mode reproduce`. The others: `-align` with an affine and
-  `-f` (not made yet) and a file that is no atlas (FreeSurfer crashes). `-write_probs`' images, real numbers that show the last
+- **`small.py`** (relay 42, 2026-12-24): 117 of 124 the same with `--mode reproduce`. The others: `-align` with an affine, `-f`,
+  `-gsmooth` (twice), `-wmsa` and `-sa-aqueduct` (not made yet) and a file that is no atlas (FreeSurfer crashes). `-write_probs`' images, real numbers that show the last
   digit of every posterior, are FreeSurfer's bit for bit; they showed that every logarithm of a prior is the C library's
   single-precision `logf`, and an atlas computed by the FLASH equation that the peak of a too bright pallidum is a
   single-precision number.

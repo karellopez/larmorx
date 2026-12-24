@@ -131,11 +131,11 @@ pub fn run(
         &mut p,
         format!("\n== Number of threads available to for OpenMP = {threads} == "),
     );
-    if s.names.len() < 4 {
-        return help(&mut p, 1);
-    }
     if let Some(o) = &s.later {
         return unsupported(&mut p, &format!("-{o}"));
+    }
+    if s.names.len() < 4 {
+        return help(&mut p, 1);
     }
     let status = larmorx_core::parallel::with_threads(threads, || {
         match label(&mut p, &s, &options.place, &command, start) {

@@ -410,6 +410,8 @@ MASKS = (
     (r"took \d+ minutes and \d+ seconds", "took"),
     (r"OpenMP = \d+", "OpenMP"),
     (r"hostname [^\n]*", "hostname"),
+    # (the labels are the same; what FreeSurfer counts here, some 300 in each pass of -e, is not known)
+    (r"\d+ labels changed to cortex\.\.\.", "labels changed to cortex"),
 )
 
 

@@ -71,6 +71,11 @@ CORRECTED = "FS-01: no NUL byte after an error's text"
 BY_DEFAULT = {
     name: "FS-332: the output keeps its colour table and command lines; FreeSurfer loses them with an error"
     for name in ("putamen", "putamen-3", "putamen-lines")
+} | {
+    "wm-integers": "FS-1426: the segmentation's own values are read; FreeSurfer reads any as bytes",
+    "fwm-integers": "FS-1426: the segmentation's own values are read; FreeSurfer reads any as bytes",
+    "fcd": "FS-1427, FS-1428: hypointensities keep their side, white matter is compared with its own side's cortex",
+    "fcd-plain": "FS-1427, FS-1428: hypointensities keep their side, white matter is compared with its own side's cortex",
 }
 #: ... and both modes.
 ALWAYS = {
@@ -80,6 +85,10 @@ ALWAYS = {
 NOT_YET = {
     "affine-align": "-align with a linear transform is not supported yet",
     "letter-f": "-f is not supported yet",
+    "gsmooth": "-gsmooth is not supported yet",
+    "gsmooth-align": "-gsmooth is not supported yet",
+    "wmsa": "-wmsa is not supported yet",
+    "alone-aqueduct": "-sa-aqueduct is not supported yet",
 }
 
 

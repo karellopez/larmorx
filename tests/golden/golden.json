@@ -1,6 +1,6 @@
 {
  "about": "SHA-256 of larmorx's outputs on Linux x86_64 for the golden cases in registry.py; every platform must reproduce them (docs/validation/golden.md). Written by scripts/record_golden.py; do not edit by hand.",
- "recorded": {"commit": "5aa90be3b2f4530ee5ce0093c82f5a6d127df324", "date": "2026-12-24", "numpy": "2.3.5", "parity": "skipped", "platform": "Linux x86_64", "python": "3.12.16"},
+ "recorded": {"commit": "6204d581773b6c14f56097f356cd265d570c5302", "date": "2026-12-24", "numpy": "2.3.5", "parity": "skipped", "platform": "Linux x86_64", "python": "3.12.16"},
  "cases": {
   "cli.afni.3dAutomask": {
    "depth:data": {"dtype": "<i2", "sample": "00000000020000000000020000000000", "sha256": "5eb371e03027e458585e506ca5feeb8a4a1673ee77a63e6a8442b5b23c1c3c85", "shape": [24, 20, 16], "sum": "2792.0"},
@@ -1085,9 +1085,9 @@
    "plain .mrc": {"bytes": 31744, "sha256": "7b83ae553b0f10e955524dd73d78513ed3c7966058d87e43707c74209dbef6dc"},
    "plain .nhdr": {"bytes": 516, "sha256": "2b945575a5eb3a7eb7572dbcd298bb0bc5062529c0a28b9b8a16a6df0290fc61"},
    "plain .nhdr voxels": {"bytes": 30720, "sha256": "bf3147646d524314678dc9c1d85dd5f8a227bc697baec128f05b16aff1d01d3a"},
-   "plain .nia": {"bytes": 32215, "sha256": "d038ec96ce2c0c023ae17b9f35cb7bdea187cc992069987d24cebe68ece1aed1"},
+   "plain .nia": {"bytes": 32231, "sha256": "809a60bd54588a75d3f1245e5d022f6b185839fa7c8c269cfd68150bd48efb92"},
    "plain .nrrd": {"bytes": 31211, "sha256": "000eab43422759b6741c4dc4c414bb3aa244b7ac32b5fd971933e742dd07ae3c"},
-   "plain .spr": {"bytes": 184, "sha256": "0568cee348d550f740ca7c40366d39131c13eadeef1d1384534712cd9ade1789"},
+   "plain .spr": {"bytes": 132, "sha256": "f7585f13fdcadb5c4e7e72766c74d332289e75eac739873571e065112a05004d"},
    "plain .spr voxels": {"bytes": 30720, "sha256": "bd4f66756469b4ba580e37f4f3d7c027922c30040c84c16f74e7d105a5644d93"},
    "plain .tif": {"bytes": 34791, "sha256": "6771cbda56b175e8108d06eaa7f26d72578ee90d73af05062dd0ee4bf19a08b2"},
    "plain .vtk": {"bytes": 31092, "sha256": "04d74160c5e62db810c56e1db1e84fe91d6fd57494acee15fb6cb2eb18e755ce"}

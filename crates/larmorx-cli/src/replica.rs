@@ -460,6 +460,11 @@ pub const REPLICAS: &[Replica] = &[
     freesurfer("make_upright"),
     freesurfer("fname2stem"),
     freesurfer("recon-all"),
+    freesurfer("mri_compile_edits"),
+    freesurfer("mri_concatenate_lta"),
+    freesurfer("mri_diff"),
+    freesurfer("mri_fuse_segmentations"),
+    freesurfer("mri_map_cpdat"),
     // tkregister2_cmdl is not FreeSurfer's own: CorTechs Labs' terms, its own package.
     Replica {
         family: "freesurfer",

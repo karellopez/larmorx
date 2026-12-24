@@ -483,6 +483,9 @@ Beside them, **the clean rooms of 3.5** (each from the specs its replica item wr
 | 3.7-11 | csh | `UpdateNeeded` (41 lines of csh) | `larmorx-freesurfer-recon` | 0 |  | synthetic cases and a recorded call of its own (no default step runs it) |
 | 3.7-12 | tcsh | `fs-check-version` (569 lines of tcsh) | `larmorx-freesurfer-recon` | 0 | data: 2 files, 0.0 MB (build-stamp.txt, sources.csh) | synthetic cases and a recorded call of its own (no default step runs it) |
 | 3.7-13 | tcsh | `fs-check-os` (210 lines of tcsh) | `larmorx-freesurfer-recon` | 0 | data: 1 files, 0.0 MB (sources.csh) | synthetic cases and a recorded call of its own (no default step runs it) |
+| 3.7-17 | c++ | `mri_map_cpdat` | `larmorx-freesurfer-volumes` | 256 | `utils/ctrpoints.cpp`; the longitudinal stream (`rca-long-tp-init`) | `validation/probes/fs-longitudinal` (done: track A, relay 84) |
+| 3.7-18 | c++ | `mri_fuse_segmentations` | `larmorx-freesurfer-volumes` | 412 | fs.gca (the morphs); the longitudinal stream (`-long -calabel`) | `validation/probes/fs-longitudinal` (done: track A, relay 84) |
+| 3.7-19 | c++ | `mri_compile_edits` | `larmorx-freesurfer-volumes` | 431 | `utils/mriset.cpp`; `recon-all -show-edits` | `validation/probes/fs-longitudinal` (done: track A, relay 84) |
 
 ### The clean rooms of 3.6
 

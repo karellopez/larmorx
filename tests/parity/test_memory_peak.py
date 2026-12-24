@@ -55,7 +55,9 @@ classic recordings, one thread), ``mris_fix_topology`` (``MRIS_FIX_TOPOLOGY_CASE
 recon-all's call on ds000005's right hemisphere, one thread), ``mri_ca_label`` (``MRI_CA_LABEL_CASES``,
 2026-12-22: recon-all's call with small windows and one Gibbs pass, 4 threads), ``mris_register``
 (2026-12-22: recon-all's call on ds000005's left hemisphere with one step a round, one thread),
-``mri_seg_diff`` (``MRI_SEG_DIFF_CASES``, 2026-12-23: recon-all's two calls after an edit, one thread).
+``mri_seg_diff`` (``MRI_SEG_DIFF_CASES``, 2026-12-23: recon-all's two calls after an edit, one thread),
+``mri_diff``, ``mri_fuse_segmentations`` and ``mri_compile_edits`` (``LONGITUDINAL_CASES``, 2026-12-23: on
+ds000005's own volumes, one thread).
 
 The allowance is the user's rule of 2026-10-27, "similar" memory: at most ``RATIO`` times the
 original's peak plus a fixed cost (a 16-voxel call needs 20 MiB in larmorx, 18 in ANTs;
@@ -7192,3 +7194,111 @@ def test_wb_command_needs_no_more_memory_than_workbench(tmp_path, line):
             f"{line.split()[0]} ({threads} threads): larmorx {mib:.1f} MiB, Workbench {wb_mib:.1f}"
         )
         assert mib <= allowance(wb_mib, entry), line
+
+
+#: the longitudinal stream's last programs that read whole volumes (track A's relay 84), on ds000005's own:
+#: each file's name in the call's folder and in the recorded subject's ``mri``, and the exit status
+_LONG_SUBJECT = (
+    "brain",
+    "wm",
+    "brainmask",
+    "brainmask.auto",
+    "brain.finalsurfs",
+    "aseg",
+    "aseg.auto",
+)
+
+
+LONGITUDINAL_CASES = [
+    (
+        "diff-ssd",
+        "mri_diff --pix-only --ssd norm.mgz nu.mgz",
+        {"norm.mgz": "norm", "nu.mgz": "nu"},
+        106,
+    ),
+    (
+        "diff-volume",
+        "mri_diff norm.mgz nu.mgz --diff out.mgz",
+        {"norm.mgz": "norm", "nu.mgz": "nu"},
+        106,
+    ),
+    (
+        "fuse",
+        "mri_fuse_segmentations -a a.mgz b.mgz -c c.mgz c.mgz -n norm.mgz nu.mgz norm.mgz out.mgz",
+        {
+            "a.mgz": "aseg",
+            "b.mgz": "aseg.auto",
+            "c.mgz": "aseg.auto_noCCseg",
+            "norm.mgz": "norm",
+            "nu.mgz": "nu",
+        },
+        0,
+    ),
+    (
+        "edits",
+        "mri_compile_edits -sdir . sub out.mgz",
+        {f"sub/mri/{n}.mgz": n for n in _LONG_SUBJECT},
+        0,
+    ),
+]
+
+
+@pytest.mark.parametrize(("name", "call", "files", "status"), LONGITUDINAL_CASES)
+def test_longitudinal_replicas_need_no_more_memory_than_freesurfer(
+    tmp_path, name, call, files, status
+):
+    from larmorx_validation.freesurfer import files as fsfiles
+    from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env
+    from larmorx_validation.oracle_cache.store import workspace
+
+    lx = _freesurfer_replica()
+    if lx is None:
+        pytest.skip("the larmorx-freesurfer program is not built (crates-freesurfer)")
+    ws = workspace()
+    exe = ws / FS_HOME / "bin" / call.split()[0] if ws else None
+    runs = ws / "oracles" / "freesurfer-8.2.0" / "runs" if ws else None
+    mri = runs / "ds000005-sub-01-classic" / "subjects" / "sub-01" / "mri" if runs else None
+    if exe is None or not exe.is_file() or mri is None or not (mri / "norm.mgz").is_file():
+        pytest.skip("FreeSurfer 8.2.0 or the ds000005 classic recording was not found")
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    env = {
+        "PATH": f"{exe.parent}:/usr/bin:/bin",
+        "LC_ALL": "C",
+        "LANG": "C",
+        "OMP_NUM_THREADS": "1",
+        "USER": "memory",
+        "FS_DISABLE_LANG": "1",
+        **freesurfer_env(),
+    }
+
+    def fresh(d: Path):
+        def reset() -> None:
+            shutil.rmtree(d, ignore_errors=True)
+            for to, name in files.items():
+                (d / to).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(mri / f"{name}.mgz", d / to)
+
+        reset()
+        return reset
+
+    o_dir = tmp_path / "freesurfer"
+    # (the time and the memory that the fusion prints)
+    own = (r"Fusing took .*", r"#VMPC# .*")
+    code, fs_mib = _original_peak(
+        call.split(), env, "freesurfer", fresh(o_dir), o_dir, own, "freesurfer"
+    )
+    assert code == status
+    for mode in ("reproduce", "fix"):
+        r_dir = tmp_path / f"larmorx-{mode}"
+        fresh(r_dir)()
+        cmd = [str(lx), "--n-threads", "1", "--upstream-defects", mode, "freesurfer"]
+        code, mib = _peak([*cmd, *call.split()], env, r_dir)
+        assert code == status
+        print(f"{name} ({mode}): larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f}")
+        assert mib <= allowance(fs_mib), (
+            f"{name} ({mode}): larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f} MiB"
+        )
+        if (o_dir / "out.mgz").exists():
+            c = fsfiles.compare(o_dir / "out.mgz", r_dir / "out.mgz")
+            assert c.same, f"{name} ({mode}): {c.verdict} {c.detail}"

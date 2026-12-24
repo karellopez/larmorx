@@ -38,6 +38,7 @@ use crate::covar::{covariance_determinant, load_covariance_matrix};
 use crate::gca::{Gc1d, Gca};
 use crate::gcam::{GCAM_POSITION_INVALID, Gcam, gcam_compute_metric_properties};
 use crate::gcam_init::gc_of;
+use crate::gcam_option_terms::{gcam_area_energy, gcam_distance_energy, gcam_map_energy};
 use crate::gcam_parms::GcamParms;
 use crate::gcam_slabs::{Window, parts, parts_mut, slab_rounds};
 
@@ -809,10 +810,11 @@ fn dzero(x: f64) -> bool {
 
 /// `gcamComputeSSE(gcam, mri, parms)`: the metric properties first, then the weighted energies
 /// whose coefficients are not 0 (`DZERO`): the log likelihood (the larger of `l_log_likelihood`
-/// and `l_likelihood`), the label energy, the Jacobian energy, the smoothness energy; their sum
-/// in FreeSurfer's order. With `DIAG_SHOW`, the terms' line on standard output. The other terms
-/// (multiscale, distance transform, binary, area intensity, map, expansion, distance, area,
-/// local smoothness, spring, elastic) end the program as not ported yet.
+/// and `l_likelihood`), the label energy, those of `-map` and `-dist`, the Jacobian energy, that of
+/// `-area` ([`crate::gcam_option_terms`]), the smoothness energy; their sum in FreeSurfer's order. With
+/// `DIAG_SHOW`, the terms' line on standard output. The terms no option of `mri_ca_register` weighs
+/// (multiscale, distance transform, binary, area intensity, expansion, area smoothness, local
+/// smoothness, spring, elastic) end the program as not ported.
 #[allow(clippy::too_many_arguments)]
 pub fn gcam_compute_sse(
     g: &mut Globals,
@@ -829,10 +831,7 @@ pub fn gcam_compute_sse(
         (parms.l_multiscale, "l_multiscale"),
         (parms.l_dtrans, "l_dtrans"),
         (parms.l_binary, "l_binary"),
-        (parms.l_map, "l_map"),
         (parms.l_expansion, "l_expansion"),
-        (parms.l_distance, "l_distance"),
-        (parms.l_area, "l_area"),
         (parms.l_area_smoothness, "l_area_smoothness"),
         (parms.l_lsmoothness, "l_lsmoothness"),
         (parms.l_spring, "l_spring"),
@@ -862,12 +861,25 @@ pub fn gcam_compute_sse(
         label_sse = sse::mul64(parms.l_label, e);
     }
     check_gcam(out, gcam);
+    let mut map_sse = 0.0;
+    if !dzero(parms.l_map) {
+        let e = gcam_map_energy(g, out, err, gcam, gca, mri)?;
+        map_sse = sse::mul64(parms.l_map, e);
+    }
+    let mut d_sse = 0.0;
+    if !dzero(parms.l_distance) {
+        d_sse = sse::mul64(parms.l_distance, gcam_distance_energy(g, out, gcam));
+    }
     let mut j_sse = 0.0;
     if !dzero(parms.l_jacobian) {
         j_sse = sse::mul64(
             parms.l_jacobian,
             gcam_jacobian_energy_errno(g, out, gcam, Some(mri)),
         );
+    }
+    let mut a_sse = 0.0;
+    if !dzero(parms.l_area) {
+        a_sse = sse::mul64(parms.l_area, gcam_area_energy(g, out, gcam));
     }
     let mut s_sse = 0.0;
     if !dzero(parms.l_smoothness) {
@@ -878,14 +890,23 @@ pub fn gcam_compute_sse(
     }
     if g.gdiag & DIAG_SHOW != 0 {
         let mut line = String::from("\t");
+        if !dzero(parms.l_map) {
+            line += &format!("map_sse = {} ", fmt_f(sse::div64(map_sse, nvox), 2, 2));
+        }
         if !dzero(parms.l_log_likelihood) {
             line += &format!("l_rms = {} ", fmt_f(sse::div64(l_sse, nvox).sqrt(), 2, 2));
+        }
+        if !dzero(parms.l_distance) {
+            line += &format!("d_sse = {} ", fmt_f(sse::div64(d_sse, nvox), 2, 2));
         }
         if !dzero(parms.l_jacobian) {
             line += &format!("j_rms = {} ", fmt_f(sse::div64(j_sse, nvox).sqrt(), 2, 4));
         }
         if !dzero(parms.l_smoothness) {
             line += &format!("s_rms = {} ", fmt_f(sse::div64(s_sse, nvox).sqrt(), 2, 4));
+        }
+        if !dzero(parms.l_area) {
+            line += &format!("a_sse = {} ", fmt_f(sse::div64(a_sse, nvox), 2, 2));
         }
         let _ = writeln!(out, "{line}");
     }
@@ -897,10 +918,10 @@ pub fn gcam_compute_sse(
     total = sse::add64(total, 0.0);
     total = sse::add64(total, s_sse);
     total = sse::add64(total, j_sse);
-    total = sse::add64(total, 0.0);
-    total = sse::add64(total, 0.0);
+    total = sse::add64(total, d_sse);
+    total = sse::add64(total, a_sse);
     total = sse::add64(total, label_sse);
-    total = sse::add64(total, 0.0);
+    total = sse::add64(total, map_sse);
     total = sse::add64(total, 0.0);
     total = sse::add64(total, 0.0);
     total = sse::add64(total, 0.0);

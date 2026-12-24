@@ -20,10 +20,13 @@ mod explode;
 mod fast;
 mod inflation;
 mod line;
+mod log;
 mod options;
 mod sphere;
+mod watch;
 
 use inflation::Inflation;
+use log::Records;
 pub(crate) use options::text;
 use options::{Options, parse};
 
@@ -45,13 +48,6 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         p.put_out(HELP);
         return Ok(1);
     };
-    // (their names, `-name`, and the log are all that is left out of the options)
-    if o.snapshots {
-        return Err(Inflation::not_yet(p, "the snapshots and the log of -w"));
-    }
-    if p.gdiag_no >= 0 {
-        p.put_err(b"larmorx: the lines about the vertex of -v are not written yet\n");
-    }
     if !o.save_sulc {
         p.put_out(b"Not saving sulc\n");
     }
@@ -102,7 +98,10 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
             to_talairach(p, &surface, &mut shape)?;
         }
         tell_size(p, shape.mean_radius(), shape.totals.area);
-        let mut run = Inflation::new(shape, &o, steps);
+        let mut run = Inflation::new(p, shape, &o, steps);
+        run.records = o
+            .every
+            .map(|every| Records::new(&o, every, &surface, input, output));
         run.quadrangles = surface.kind == kind::QUADRANGLE;
         run.prepare(p)?;
         if o.weights.sphere.abs() < f64::from(f32::EPSILON) || o.explode.is_some() {
@@ -203,7 +202,9 @@ fn plan(p: &Process, o: &Options, steps: i32) -> Option<fast::Plan> {
         && o.explode.is_none()
         && p.gdiag == 0
         && p.gdiag_no < 0
-        && !p.env.is_set("FREESURFER_logSSE");
+        && !["FREESURFER_logSSE", "VDIAG1", "VDIAG2"]
+            .iter()
+            .any(|name| p.env.is_set(name));
     ordinary.then_some(fast::Plan {
         distance: w.distance,
         spring: w.normalized_spring,

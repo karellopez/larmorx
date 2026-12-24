@@ -9,6 +9,7 @@ use larmorx_fs_core::process::{Process, Stop, codes};
 
 use crate::real::{Exact, Plain, Real, less, three};
 use crate::shape::{Distances, Four, Shape, form};
+use crate::terms::plane_of;
 use crate::threads::{each, pieces};
 
 type E = Exact;
@@ -376,43 +377,58 @@ impl Shape {
             if self.is_ripped(v) {
                 continue;
             }
-            let near = self.rings.within(v, self.rings.used(v));
-            let (at, n) = (three(&self.at[v]), three(&self.normal[v]));
-            let along = |a: [f32; 3], b: [f32; 3]| {
-                E::add(
-                    E::add(E::mul(a[0], b[0]), E::mul(a[1], b[1])),
-                    E::mul(a[2], b[2]),
-                )
-            };
-            let mut x = Matrix::zeros(near.len() as i32, 5, MATRIX_REAL);
-            let mut h = Matrix::zeros(near.len() as i32, 1, MATRIX_REAL);
-            for (i, &w) in near.iter().enumerate() {
-                let y = less::<E>(three(&self.at[w as usize]), at);
-                let (a, b) = (along(planes[v][0], y), along(planes[v][1], y));
-                for (c, e) in [E::mul(a, a), E::mul(b, b), a, b, 1.0]
-                    .into_iter()
-                    .enumerate()
-                {
-                    x.set(i as i32 + 1, c as i32 + 1, e);
-                }
-                h.set(i as i32 + 1, 1, along(y, n));
-            }
-            let Some(inverse) = p.matrix_pseudo_inverse(&x, None)?.new_object() else {
+            let Some(e) = Shape::height_of_fit(p, &self.heights(v, planes[v]))? else {
                 continue;
             };
-            let Some(fit) = p
-                .matrix_multiply(Some(&inverse), Some(&h), None)?
-                .new_object()
-            else {
-                continue;
-            };
-            let e = E::narrow(E::mul64(E::wide(fit.at(5, 1)), weight));
+            let e = E::narrow(E::mul64(E::wide(e), weight));
             let d = &mut steps[v];
             for k in 0..3 {
-                d[k] = E::add(d[k], E::mul(e, n[k]));
+                d[k] = E::add(d[k], E::mul(e, self.normal[v][k]));
             }
         }
         Ok(())
+    }
+
+    /// Where a vertex's neighbours are in its tangent plane, and their heights over it.
+    pub fn heights_around(&self, v: usize) -> Vec<[f32; 3]> {
+        self.heights(v, plane_of(three(&self.normal[v])))
+    }
+
+    fn heights(&self, v: usize, plane: [[f32; 3]; 2]) -> Vec<[f32; 3]> {
+        let (at, n) = (three(&self.at[v]), three(&self.normal[v]));
+        let along = |a: [f32; 3], b: [f32; 3]| {
+            E::add(
+                E::add(E::mul(a[0], b[0]), E::mul(a[1], b[1])),
+                E::mul(a[2], b[2]),
+            )
+        };
+        let near = self.rings.within(v, self.rings.used(v)).iter();
+        near.map(|&w| {
+            let y = less::<E>(three(&self.at[w as usize]), at);
+            [along(plane[0], y), along(plane[1], y), along(y, n)]
+        })
+        .collect()
+    }
+
+    /// The height at 0 of the quadratic surface that fits the points best; none when there is none.
+    pub fn height_of_fit(p: &mut Process, points: &[[f32; 3]]) -> Result<Option<f32>, Stop> {
+        let mut x = Matrix::zeros(points.len() as i32, 5, MATRIX_REAL);
+        let mut h = Matrix::zeros(points.len() as i32, 1, MATRIX_REAL);
+        for (i, &[a, b, height]) in points.iter().enumerate() {
+            let i = i as i32 + 1;
+            for (c, e) in [E::mul(a, a), E::mul(b, b), a, b, 1.0]
+                .into_iter()
+                .enumerate()
+            {
+                x.set(i, c as i32 + 1, e);
+            }
+            h.set(i, 1, height);
+        }
+        let Some(inverse) = p.matrix_pseudo_inverse(&x, None)?.new_object() else {
+            return Ok(None);
+        };
+        let fit = p.matrix_multiply(Some(&inverse), Some(&h), None)?;
+        Ok(fit.new_object().map(|m| m.at(5, 1)))
     }
 }
 

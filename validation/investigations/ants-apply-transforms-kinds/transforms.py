@@ -2,6 +2,8 @@
 # ruff: noqa: E741, RUF005, SIM115
 """A transform file of every class ITK reads, written into the working folder."""
 
+import os
+
 import numpy as np
 
 rng = np.random.default_rng(11)
@@ -59,7 +61,6 @@ C["VersorRigid3DTransform_3"] = (v + rnd(3, 1), c3)
 C["VersorTransform_3"] = (v, c3)
 C["AzimuthElevationToCartesianTransform_3"] = ([64, 64, 0.5, 0.5, 1.0, 0.0], [])
 C["Rigid3DPerspectiveTransform_3_2"] = (v + rnd(3, 1), [])
-import os
 
 os.makedirs("x", exist_ok=True)
 for k, (p, fx) in C.items():

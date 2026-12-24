@@ -1010,6 +1010,43 @@ fn a_mask_whose_surface_is_one_sphere() {
     let text = surface.windows(2).position(|w| w == b"\n\n").unwrap() + 2;
     let number = |k: usize| i32::from_be_bytes(surface[text + k..text + k + 4].try_into().unwrap());
     assert_eq!(number(4), 2 * number(0) - 4);
+    // as STL: the normal beside each triangle is its own, FreeSurfer's the one before the smoothing (FS-1748)
+    let line = "--noverbose --i @o.mgh --match 1 --surf @s.stl --surf-smooth 2";
+    let far = |mode| {
+        let (status, _, err) = f.run("mri_binarize", line, mode);
+        assert!(status == 0 && err.contains("FS-1748"), "{err}");
+        let stl = f.read("s.stl");
+        let numbers = |b: &[u8]| -> Vec<f64> {
+            let four = b.as_chunks::<4>().0.iter();
+            four.map(|v| f64::from(f32::from_le_bytes(*v))).collect()
+        };
+        let faces = stl[84..].chunks_exact(50).map(|face| {
+            let v = numbers(&face[..48]);
+            let side = |to: usize| [0, 1, 2].map(|k| v[to + k] - v[3 + k]);
+            let (a, b) = (side(6), side(9));
+            let turned = [1, 2, 0].map(|k| a[k] * b[(k + 1) % 3] - a[(k + 1) % 3] * b[k]);
+            let long = turned.iter().map(|v| v * v).sum::<f64>().sqrt();
+            let own = (0..3).map(|k| (v[k] - turned[k] / long).abs());
+            own.fold(0.0, f64::max)
+        });
+        faces.fold(0.0, f64::max)
+    };
+    assert!(far(Fix) < 1e-5 && far(Reproduce) > 0.1);
+    // as GIFTI: the points and the triangles, with the volume's place
+    let line = "--noverbose --i @o.mgh --match 1 --surf @s.gii";
+    let (status, _, err) = f.run("mri_binarize", line, Fix);
+    assert_eq!(status, 0, "{err}");
+    let gii = String::from_utf8(f.read("s.gii")).unwrap();
+    for part in [
+        "NIFTI_INTENT_POINTSET",
+        "NIFTI_INTENT_TRIANGLE",
+        &format!("Dim0=\"{}\"", number(0)),
+        &format!("Dim0=\"{}\"", number(4)),
+        "<![CDATA[14]]>",
+        "NIFTI_XFORM_SCANNER_ANAT",
+    ] {
+        assert!(gii.contains(part), "{part}");
+    }
 }
 
 #[test]
@@ -1251,6 +1288,25 @@ fn a_volume_on_another_grid() {
     let line = "--crop 1 --downsample 1 1 1";
     assert_eq!(columns(&onto(line, 1, Fix)), [3, 2, 1]);
     assert_eq!(columns(&onto(line, 1, Reproduce)), [4, 3, 2]);
+    // the soap bubble of fewer than no passes: beside a control point, in floats, the control points' mean
+    let points = |[x, y, z]: [usize; 3]| u8::from([[5, 3, 3], [8, 3, 3]].contains(&[x, y, z]));
+    f.volume("points.mgh", size, points);
+    f.volume("a.mgh", size, |[x, y, z]| (10 * x + 3 * y + z + 1) as u8);
+    let (status, out, err) = f.run("mri_convert", "@a.mgh @f.mgh -odt float", Fix);
+    assert_eq!(status, 0, "{out}{err}");
+    let line = "--mov @f.mgh --targ @f.mgh --regheader --soap @points.mgh -1 --o @x.mgh";
+    let (status, out, err) = f.run("mri_vol2vol", line, Fix);
+    assert_eq!(status, 0, "{out}{err}");
+    let x = f.read("x.mgh");
+    let value = |[i, j, k]: [usize; 3]| {
+        let at = 284 + 4 * ((k * 7 + j) * 18 + i);
+        f32::from_be_bytes(x[at..at + 4].try_into().unwrap())
+    };
+    // (63 and 93 at the two points; both are near column 6, one is near column 4, none near column 11)
+    let found = [[5, 3, 3], [6, 3, 3], [4, 3, 3], [11, 3, 3]].map(value);
+    assert_eq!(found, [63.0, 78.0, 63.0, 123.0]);
+    let (status, _, err) = f.run("mri_vol2vol", &format!("{line} --inv"), Fix);
+    assert!(status == 1 && err.contains("FS-2194"), "{err}");
     // what cannot be done
     let run = |line: &str, mode| f.run("mri_vol2vol", line, mode);
     let (status, out, _) = run("--mov @a.mgh --regheader --o @x.mgh", Fix);

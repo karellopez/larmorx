@@ -268,6 +268,19 @@ def lta(m: np.ndarray) -> str:
     return text + "".join(" ".join(f"{v:.6f}" for v in r) + "\n" for r in m)
 
 
+def lta_ras() -> str:
+    """The affine between scanner coordinates, with the two geometries it goes between."""
+    to = np.array([[-1, 0, 0, 0.5], [0, 0, 1, -0.25], [0, -1, 0, 0], [0, 0, 0, 1.0]])
+    to[:3, 3] -= to[:3, :3] @ np.full(3, 32.0)
+    text = lta(to @ affine() @ np.linalg.inv(to)).replace("type      = 0", "type      = 1")
+    space = "".join(
+        f"{what} volume info\nvalid = 1  # volume info valid\nfilename = {name}\nvolume = {N} {N} {N}\nvoxelsize = 1 1 1\n"
+        "xras   = -1 0 0\nyras   = 0 0 -1\nzras   = 0 1 0\ncras   = 0.5 -0.25 0\n"
+        for what, name in (("src", "h.mgh"), ("dst", "a.gca"))
+    )
+    return text + space
+
+
 _MADE: dict[str, bytes] = {}
 #: Files only some cases name (the other cases' stored runs do not depend on them).
 _MORE: dict[str, bytes] = {}
@@ -315,6 +328,7 @@ def _make() -> None:
             return a.transpose(0, 2, 1)[::-1, :, ::-1][6:58]
 
         _MORE.update({
+            "ras.lta": lta_ras().encode(),
             "aq.mgh": volume_bytes(aq, 1), "aqb.mgh": volume_bytes(aq), "aqv.mgh": volume_bytes(aqv),
             "aqgap.mgh": volume_bytes(gap, 1), "aqopen.mgh": volume_bytes(opened, 4), "aqopenv.mgh": volume_bytes(openedv, 4), "aqrow.mgh": volume_bytes(aq[8:56], 1), "aqrowv.mgh": volume_bytes(aqv[8:56], 3),
             "aqup.mgh": volume_bytes(up(aq), 1, axes=upright), "aqupv.mgh": volume_bytes(up(aqv), axes=upright),
@@ -396,6 +410,8 @@ CASES = {
     "affine-align-float": f"{CALL} f.mgh h.lta a.gca o.mgh",
     "affine-align-short": f"-nocerebellum {CALL} s.mgh h.lta a.gca o.mgh",
     "affine-align-ventricles": f"-bigventricles {CALL} h.mgh h.lta a.gca o.mgh",
+    "affine-ras": "h.mgh ras.lta a.gca o.mgh",
+    "affine-ras-align": f"-w 1 step {CALL} h.mgh ras.lta a.gca o.mgh",
     "identity": "h.mgh none a.gca o.mgh",
     "threads": f"-threads 3 {END}",
     "nothing": f"-pthresh 0.5 -niter 3 -no_old_renormalize -nobigventricles -tr 20 -te 3 -alpha 30 -v 0 {END}",
@@ -428,6 +444,8 @@ CASES = {
     "mri-flash": "-flash -mri ml.mgh t.mgh h.m3z pd.gca o.mgh",
     "mri-lh-smooth": f"-lh -nowmsa -a 1 -mri ml.mgh -example g.mgh k.mgh {END}",
     "mri-other": "-mri ml.mgh k.mgh h.m3z a.gca o.mgh",
+    "temporal-lobe": f"-tl a.gca -w 1 step {END}",
+    "temporal-lobe-missing": f"-tl none.gca {END}",
     "fcd": f"-fcd {CALL} {END}",
     "fcd-plain": f"-fcd {END}",
     "big-ventricles": f"-bigventricles {CALL} {END}",

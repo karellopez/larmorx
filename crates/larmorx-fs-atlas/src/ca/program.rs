@@ -377,6 +377,8 @@ struct Placed {
     point: Vec<u32>,
     /// Whether a morph gave them.
     morph: bool,
+    /// Whether a linear transform goes from voxels to voxels.
+    voxels: bool,
     /// The way back, where it was asked for.
     forth: Option<Forth>,
 }
@@ -404,16 +406,13 @@ fn place_in_atlas(
         for (k, row) in l.iter_mut().enumerate() {
             row[k] = 1.0;
         }
+        let mut voxels = true;
         if transform != b"none" {
             let Some(lta) = p.lta_read_ex(transform, &mut From(place))? else {
                 return Err(closed(p));
             };
-            if lta.kind != larmorx_fs_core::mri::lta::lta_type::LINEAR_VOX_TO_VOX {
-                return Err(End::Status(unsupported(
-                    p,
-                    "a linear transform that is not from voxels to voxels",
-                )));
-            }
+            // (refused at its first use)
+            voxels = lta.kind == larmorx_fs_core::mri::lta::lta_type::LINEAR_VOX_TO_VOX;
             if let Some(m) = lta.xforms.first().and_then(|x| x.m_l.as_ref()) {
                 for (r, row) in l.iter_mut().enumerate() {
                     for (c, v) in row.iter_mut().enumerate() {
@@ -431,6 +430,7 @@ fn place_in_atlas(
         return Ok(Placed {
             point: map::prior_points_linear(&l, dims, atlas),
             morph: false,
+            voxels,
             forth,
         });
     }
@@ -470,12 +470,17 @@ fn place_in_atlas(
     Ok(Placed {
         point: map::prior_points(&(&morph).into(), dims, atlas.prior_dims),
         morph: true,
+        voxels: true,
         forth: both.then_some(Forth::Nodes(morph.pos)),
     })
 }
 
 /// The atlas read (§3), its error the program's end.
 fn atlas_from(p: &mut Process, name: &[u8], place: &Place) -> Result<Atlas, End> {
+    read_atlas(p, name, place, "could not read classifier array from ")
+}
+
+fn read_atlas(p: &mut Process, name: &[u8], place: &Place, what: &str) -> Result<Atlas, End> {
     let read = Atlas::read_with_neighbours(name, place);
     for t in read.iter().flat_map(|a| &a.said) {
         line(p, t);
@@ -483,12 +488,7 @@ fn atlas_from(p: &mut Process, name: &[u8], place: &Place) -> Result<Atlas, End>
     read.map_err(|e| {
         p.errno = e.errno;
         p.error_printf(codes::BAD_FILE, &e.message);
-        fatal(
-            p,
-            codes::NO_FILE,
-            "could not read classifier array from ",
-            name,
-        )
+        fatal(p, codes::NO_FILE, what, name)
     })
 }
 
@@ -531,6 +531,7 @@ fn label(
     named(p, "reading classifier array from ", atlas_name);
     let mut atlas = atlas_from(p, atlas_name, place)?;
     marks.mark("the atlas read");
+
     let sequenced = [flash::KIND_PARAMETERS, flash::KIND_FLASH].contains(&atlas.kind);
     if atlas.ninputs != inputs.len() && !sequenced {
         p.errno = 0;
@@ -636,6 +637,7 @@ fn label(
     let Placed {
         point,
         morph,
+        voxels,
         forth,
     } = place_in_atlas(p, transform, place, &atlas, dims, both)?;
     if let Some(name) = crate::diag::text("LARMORX_CALABEL_MAP") {
@@ -698,6 +700,7 @@ fn label(
             image,
             point,
             morph,
+            voxels,
             forth,
             weights,
             stores,
@@ -760,6 +763,8 @@ struct Labelling<'a> {
     point: Vec<u32>,
     /// Whether a morph gave them.
     morph: bool,
+    /// Whether a linear transform goes from voxels to voxels ([`Placed`]).
+    voxels: bool,
     forth: Option<Forth>,
     /// The prior of each class's label at its node ([`renorm::class_priors`]).
     weights: Vec<f32>,
@@ -784,6 +789,16 @@ fn field_of<'a>(
         dims: image.dims,
         point,
     }
+}
+
+/// A linear transform between other places than voxels ends the program where it is first used.
+fn needs_voxels(p: &mut Process, of: &Labelling<'_>) -> Result<(), End> {
+    if of.voxels {
+        return Ok(());
+    }
+    p.errno = 0;
+    let text = b"GCAsourceVoxelToPrior: needs vox-to-vox transform";
+    Err(crate::em::program::fatal(p, codes::BAD_PARM, text))
 }
 
 /// The lines of a call of §4.6.
@@ -818,6 +833,7 @@ fn label_with(
         labels = fits(labels_of(&before));
         before.voxels = None;
         (of.output.like, of.output.command) = (before, None);
+        needs_voxels(p, &of)?;
         if s.regularize_mean > 0.0 {
             crate::model::regularize_means(&mut of.atlas, s.regularize_mean);
             densities = forms(&of.atlas);
@@ -825,6 +841,7 @@ fn label_with(
     } else {
         // the first labelling (§4.4)
         line(p, "labeling volume...");
+        needs_voxels(p, &of)?;
         independent =
             field_of(&of.atlas, &of.table, &densities, &of.image, &of.point).first_labels();
         marks.mark("the first labels");
@@ -984,6 +1001,12 @@ fn label_with(
         );
         marks.mark("grey and white matter");
         of.output.snapshot(p, s, &labels, "_cortex.mgz")?;
+        if let Some(name) = &s.temporal_lobe {
+            // (reached in `reproduce` alone: where FreeSurfer crashes, FS-1440)
+            read_atlas(p, name, place, "could not read temporal lobe GCA file ")?;
+            p.flush();
+            return Err(End::Status(139));
+        }
         if s.hippocampus {
             let n = edits::hippocampus(&field, &mut labels);
             line(p, format!("{n} hippocampal voxels changed."));

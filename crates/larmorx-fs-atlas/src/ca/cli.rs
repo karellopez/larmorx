@@ -99,6 +99,8 @@ pub struct Settings {
     pub gaussian: Option<f64>,
     /// `-renormalize_iter`, `-cross-sequence`, `-cross-sequence-new`.
     pub by_histograms: Option<By>,
+    /// `-tl`: the temporal lobe's atlas.
+    pub temporal_lobe: Option<Vec<u8>>,
     /// `-wmsa`.
     pub hypointensities: bool,
     /// `-histo-norm`.
@@ -166,6 +168,7 @@ impl Default for Settings {
             weigh: false,
             gaussian: None,
             by_histograms: None,
+            temporal_lobe: None,
             hypointensities: false,
             by_subjects: false,
             later: None,
@@ -722,7 +725,9 @@ fn option(
             format!("Writing WMSA probabilities to file {}", text(0))
         }
         "TL" => {
-            later = true;
+            // (FreeSurfer's program always crashes in it: FS-1440)
+            s.temporal_lobe = Some(values[0].clone());
+            later = !p.mode().reproduce();
             format!("using gca {} to label thin temporal lobe...", text(0))
         }
         "EXPAND" => {

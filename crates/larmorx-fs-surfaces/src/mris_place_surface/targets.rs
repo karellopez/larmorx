@@ -103,6 +103,7 @@ const DARK: f64 = 1000.0;
 
 /// Finds every free vertex's target at one scale, and tells about them. `other`: the surface the vertices keep near; `low`: some
 /// vertices' own lowest border intensity; `left`: the intensities along the last vertices' lines, which FreeSurfer keeps from scale to scale.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn find<T: Voxel>(
     p: &mut Process,
     s: &Shape,
@@ -202,7 +203,6 @@ pub(crate) fn find<T: Voxel>(
             }
         },
     );
-    drop(kept);
     if found.iter().any(|f| f.past) {
         let how = if p.mode().reproduce() {
             "what the vertices before left there, 0 where none did"

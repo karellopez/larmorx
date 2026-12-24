@@ -366,7 +366,7 @@ def test_mris_sphere(tmp_path: Path) -> None:
     r = fs.mris_sphere(
         surface,
         quick=True,
-        passes=1,
+        max_passes=1,
         averages=2,
         steps=2,
         inflation_steps=10,

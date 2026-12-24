@@ -23,14 +23,18 @@ use rayon::prelude::*;
 use crate::dicom::cond::{errno_of, os_text};
 use crate::nifti::itk::{GeometrySource, ItkGeometry, ItkMeta, ItkVoxels};
 
+mod bmp;
 mod dictionary;
 mod gipl;
+mod jpeg;
 mod meta;
 mod mgh;
 mod mrc;
 mod nrrd;
+mod png;
 mod stimulate;
 mod stream;
+mod tiff;
 mod vtk;
 
 pub use dictionary::{Dictionary, Value};
@@ -547,13 +551,17 @@ fn head_of(path: &Path) -> Option<Vec<u8>> {
 /// `CanReadFile`.
 fn can_read(format: Format, path: &Path, name: &str, head: &[u8]) -> bool {
     match format {
+        Format::Bmp => bmp::can_read(head),
         Format::Gipl => gipl::can_read(path, name),
+        Format::Jpeg => jpeg::can_read(path, name, head),
+        Format::Png => png::can_read(head),
         Format::Meta => meta::can_read(name, head),
         Format::Mgh => mgh::has_name(name),
         Format::Mrc => mrc::can_read(name, head),
         Format::Nifti => crate::nifti::itk::is_itk_nifti_file(path),
         Format::Nrrd => nrrd::can_read(name, head),
         Format::Stimulate => stimulate::can_read(name, head),
+        Format::Lsm | Format::Tiff => tiff::can_read(path, name, head, format),
         Format::Vtk => vtk::can_read(name, head),
         _ => false,
     }
@@ -577,7 +585,7 @@ fn can_write(format: Format, name: &str) -> bool {
             ],
             true,
         ),
-        Format::Jpeg => has_extension(name, &[".jpg", ".JPG", ".jpeg", ".JPEG"], false),
+        Format::Jpeg => has_extension(name, &jpeg::EXTENSIONS, false),
         Format::Jpeg2000 => has_extension(name, &[".j2k", ".jp2", ".jpt"], true),
         Format::Lsm => has_extension(name, &[".lsm"], true),
         Format::Minc => has_extension(name, &[".mnc", ".mnc2"], true),
@@ -600,12 +608,16 @@ fn can_write(format: Format, name: &str) -> bool {
 /// `notices` holds D13's mode, for the defects of the readers.
 pub fn read_header(path: &Path, format: Format, notices: &mut Notices) -> Result<Header> {
     match format {
+        Format::Bmp => bmp::read_header(path, notices),
         Format::Gipl => gipl::read_header(path),
+        Format::Jpeg => jpeg::read_header(path),
+        Format::Png => png::read_header(path),
         Format::Meta => meta::read_header(path),
         Format::Mgh => mgh::read_header(path),
         Format::Mrc => mrc::read_header(path),
         Format::Nrrd => nrrd::read_header(path),
         Format::Stimulate => stimulate::read_header(path, notices),
+        Format::Lsm | Format::Tiff => tiff::read_header(path, format, notices),
         Format::Vtk => vtk::read_header(path, notices),
         _ => not_yet(path, format),
     }
@@ -614,12 +626,16 @@ pub fn read_header(path: &Path, format: Format, notices: &mut Notices) -> Result
 /// `ReadImageInformation` and `Read`.
 pub fn read(path: &Path, format: Format, notices: &mut Notices) -> Result<(Header, Samples)> {
     match format {
+        Format::Bmp => bmp::read(path, notices),
         Format::Gipl => gipl::read(path, notices),
+        Format::Jpeg => jpeg::read(path, notices),
+        Format::Png => png::read(path),
         Format::Meta => meta::read(path, notices),
         Format::Mgh => mgh::read(path, notices),
         Format::Mrc => mrc::read(path, notices),
         Format::Nrrd => nrrd::read(path),
         Format::Stimulate => stimulate::read(path, notices),
+        Format::Lsm | Format::Tiff => tiff::read(path, format, notices),
         Format::Vtk => vtk::read(path, notices),
         _ => not_yet(path, format),
     }
@@ -647,12 +663,16 @@ pub fn write(name: &str, format: Format, image: &Image<'_>, notices: &mut Notice
         )));
     }
     match format {
+        Format::Bmp => bmp::write(name, image),
         Format::Gipl => gipl::write(name, image, notices),
+        Format::Jpeg => jpeg::write(name, image, notices),
+        Format::Png => png::write(name, image),
         Format::Meta => meta::write(name, image),
         Format::Mgh => mgh::write(name, image, notices),
         Format::Mrc => mrc::write(name, image),
         Format::Nrrd => nrrd::write(name, image),
         Format::Stimulate => stimulate::write(name, image, notices),
+        Format::Lsm | Format::Tiff => tiff::write(name, format, image, notices),
         Format::Vtk => vtk::write(name, image),
         _ => not_yet(Path::new(name), format),
     }?;

@@ -1259,6 +1259,18 @@ defects! {
         "a VTK, GIPL, MRC or MGH file that ends before its last voxel is read without a word: the missing voxels are whatever the memory holds";
     ITK_137 = "ITK-137", "ITK", true,
         "a big-endian MRC file read into an image of fewer dimensions swaps bytes beyond the image: the program crashes";
+    ITK_138 = "ITK-138", "ITK", true,
+        "the spacing written to a JPEG file as dots per centimetre has no unit: read back, the spacing is 1";
+    ITK_139 = "ITK-139", "ITK", true,
+        "the palette of a BMP file with the old header of 12 bytes is read with four bytes an entry instead of three: other colours";
+    ITK_140 = "ITK-140", "ITK", true,
+        "a TIFF file of 32-bit integers is never read: the image holds what was in the memory";
+    ITK_141 = "ITK-141", "ITK", true,
+        "in a TIFF file with thumbnails or masks among its pages, each page after one is placed a page too far, the last ones outside the image: memory is overwritten";
+    ITK_142 = "ITK-142", "ITK", true,
+        "a gray TIFF image with an alpha channel gives the first half of each row, gray and alpha values in turn";
+    ITK_143 = "ITK-143", "ITK", true,
+        "a 2D image written as LSM lacks the block of its format, and with it the spacing: it is read back as a TIFF file with spacing 1";
     FS_01 = "FS-01", "FreeSurfer", true,
         "the error messages most of FreeSurfer's library prints (its C-style errors: ErrorPrintf, ErrorExit, ErrorReturn) end with a NUL byte before their newline, on standard error and in the error log, so recon-all.log and other logs that capture them read as binary files to grep and text tools";
     FS_02 = "FS-02", "FreeSurfer", true,

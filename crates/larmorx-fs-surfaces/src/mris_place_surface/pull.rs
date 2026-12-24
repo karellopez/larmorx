@@ -11,6 +11,7 @@ use larmorx_fs_surf::threads::{each, pieces};
 
 use super::buckets::Buckets;
 use super::grid::{Grid, Voxel, Way, eight, gauss};
+use super::packs::{MOST, Packs, ZERO, dots, fetch, fetch_own, many};
 use super::targets::Target;
 
 /// The weights of one placement, each surface's own repulsion decided.
@@ -77,6 +78,9 @@ struct Feel {
 /// What the terms of one step are made of.
 pub(crate) struct Sources<'a, T> {
     pub field: &'a Field<'a, T>,
+    pub packs: &'a Packs,
+    /// The vertices' places; the fourth number: 1 for a free one.
+    pub places: &'a [Four],
     pub terms: &'a Terms,
     pub targets: &'a [Target],
     /// The scale's smoothing, for a target that has none of its own.
@@ -150,7 +154,7 @@ pub(crate) fn pull<T: Voxel>(
             }
             let (at, normal) = (&s.at[v], three(&s.normal[v]));
             let mut sum = [0f32; 3];
-            for &w in near.around(at) {
+            for w in near.around(at) {
                 let w = w as usize;
                 let h = dot(less(at, &o.at[w]), three(&o.normal[w]));
                 if h > 1.0 {
@@ -168,7 +172,7 @@ pub(crate) fn pull<T: Voxel>(
         }
     });
     // T:pull-image
-    average(s, &mut to, of.averages);
+    average(s, of.packs, &mut to, of.averages);
     // T:pull-average
     let near = (terms.repulsion > 0.0).then(|| Buckets::new(&s.at, 1.0, |v| !s.is_ripped(v)));
     let mut odd: Vec<Vec<u32>> = vec![Vec::new(); s.vertices().div_ceil(PIECE)];
@@ -184,13 +188,19 @@ pub(crate) fn pull<T: Voxel>(
         // T:pull-repel
         wide::run(ToSheet {
             s,
+            packs: of.packs,
+            places: of.places,
             terms,
             first,
             to,
             odd,
         });
     });
-    for v in odd.into_iter().flatten() {
+    for v in odd
+        .into_iter()
+        .flatten()
+        .chain(of.packs.apart.iter().copied())
+    {
         let v = v as usize;
         let e = bend(p, s, v)?;
         sheet(s, v, terms, e, &mut to[v]);
@@ -254,35 +264,114 @@ impl<T: Voxel> Kernel for ToImage<'_, T> {
 }
 
 /// `passes` means of each vertex's pull and those of its free neighbours that do not point against it.
-fn average(s: &Shape, pulls: &mut Vec<Four>, passes: i32) {
+fn average(s: &Shape, packs: &Packs, pulls: &mut Vec<Four>, passes: i32) {
+    if passes <= 0 {
+        return;
+    }
+    // (the fourth number: 1 for a free vertex)
+    for (v, d) in pulls.iter_mut().enumerate() {
+        d[3] = f32::from(u8::from(!s.is_ripped(v)));
+    }
     let mut next = pulls.clone();
     for _ in 0..passes {
         each(s.threads, pieces(&mut next, PIECE), |(first, to)| {
-            for (i, to) in to.iter_mut().enumerate() {
-                let v = first + i;
-                if s.is_ripped(v) {
-                    continue;
-                }
-                let d = pulls[v];
-                let mut sum = [f64::from(d[0]), f64::from(d[1]), f64::from(d[2])];
-                let mut n = 1f32;
-                for &w in s.rings.within(v, 1) {
-                    let w = w as usize;
-                    let e = pulls[w];
-                    if s.is_ripped(w) || dot(three(&d), three(&e)) < 0.0 {
-                        continue;
-                    }
-                    for k in 0..3 {
-                        sum[k] += f64::from(e[k]);
-                    }
-                    n += 1.0;
-                }
-                for k in 0..3 {
-                    to[k] = (sum[k] / f64::from(n)) as f32;
+            wide::run(Mean {
+                packs,
+                pulls,
+                first,
+                to,
+            });
+        });
+        for &v in &packs.apart {
+            next[v as usize] = mean(s, pulls, v as usize);
+        }
+        std::mem::swap(pulls, &mut next);
+    }
+}
+
+/// The mean of one vertex's pull with its neighbours'.
+fn mean(s: &Shape, pulls: &[Four], v: usize) -> Four {
+    let d = pulls[v];
+    let mut sum = [f64::from(d[0]), f64::from(d[1]), f64::from(d[2])];
+    let mut n = 1f32;
+    for &w in s.rings.within(v, 1) {
+        let e = pulls[w as usize];
+        if s.is_ripped(w as usize) || dot(three(&d), three(&e)) < 0.0 {
+            continue;
+        }
+        for k in 0..3 {
+            sum[k] += f64::from(e[k]);
+        }
+        n += 1.0;
+    }
+    let [x, y, z] = sum.map(|c| (c / f64::from(n)) as f32);
+    [x, y, z, d[3]]
+}
+
+/// The means of some vertices, which begin with a pack.
+struct Mean<'a> {
+    packs: &'a Packs,
+    pulls: &'a [Four],
+    first: usize,
+    to: &'a mut [Four],
+}
+
+impl Kernel for Mean<'_> {
+    type Out = ();
+    #[inline(always)]
+    fn run<const BYTES: usize>(self) {
+        type Doubles = [f64; LANES];
+        #[inline(always)]
+        fn doubles(m: &Many) -> Doubles {
+            let mut d = [0f64; LANES];
+            for l in 0..LANES {
+                d[l] = f64::from(m.0[l]);
+            }
+            d
+        }
+        #[inline(always)]
+        fn add(sum: &mut Doubles, m: &Many, on: &Many) {
+            for l in 0..LANES {
+                sum[l] += f64::from(m.0[l] * on.0[l]);
+            }
+        }
+        #[inline(always)]
+        fn over(sum: &Doubles, n: &Many) -> Many {
+            let mut r = ZERO;
+            for l in 0..LANES {
+                r.0[l] = (sum[l] / f64::from(n.0[l])) as f32;
+            }
+            r
+        }
+        let packs = &self.packs.packs[self.first / LANES..];
+        for ((b, to), pack) in self.to.chunks_mut(LANES).enumerate().zip(packs) {
+            if pack.rows == 0 {
+                continue;
+            }
+            let [x, y, z, _] = fetch_own(self.pulls, self.first + b * LANES);
+            let own = [x, y, z];
+            let (mut sx, mut sy, mut sz) = (doubles(&x), doubles(&y), doubles(&z));
+            let mut n = Many([1.0; LANES]);
+            for (r, places) in (self.packs.places(pack, pack.near_rows).iter()).enumerate() {
+                let [x, y, z, free] = fetch(self.pulls, places);
+                let against = dots(&own, &[x, y, z]);
+                let on = many(|l| {
+                    let there = (r as f32) < pack.near[l];
+                    let on = there & !(against.0[l] < 0.0);
+                    if on { free.0[l] } else { 0.0 }
+                });
+                add(&mut sx, &x, &on);
+                add(&mut sy, &y, &on);
+                add(&mut sz, &z, &on);
+                n = n.add(on);
+            }
+            let (x, y, z) = (over(&sx, &n), over(&sy, &n), over(&sz, &n));
+            for (l, to) in to.iter_mut().enumerate() {
+                if pack.near[l] > 0.0 {
+                    *to = [x.0[l], y.0[l], z.0[l], to[3]];
                 }
             }
-        });
-        std::mem::swap(pulls, &mut next);
+        }
     }
 }
 
@@ -292,7 +381,7 @@ fn repel(s: &Shape, v: usize, near: &Buckets, weight: f32, d: &mut Four) {
     let p = &s.at[v];
     let mut sum = [0f32; 3];
     let mut n = 0;
-    for &w in near.around(p) {
+    for w in near.around(p) {
         if w as usize == v || is_known(s, v, w) {
             continue;
         }
@@ -386,6 +475,9 @@ fn bend(p: &mut Process, s: &Shape, v: usize) -> Result<f32, Stop> {
 /// What holds the sheet together, of some vertices: their first rings' middle and the paraboloid through their two rings.
 struct ToSheet<'a> {
     s: &'a Shape,
+    packs: &'a Packs,
+    /// The vertices' places; the fourth number: 1 for a free one.
+    places: &'a [Four],
     terms: &'a Terms,
     first: usize,
     to: &'a mut [Four],
@@ -393,137 +485,78 @@ struct ToSheet<'a> {
     odd: &'a mut Vec<u32>,
 }
 
-/// The most neighbours in two rings that are worked on side by side; a vertex with more is fitted on its own.
-const MOST: usize = 48;
-
-#[inline(always)]
-fn many(f: impl Fn(usize) -> f32) -> Many {
-    let mut r = [0f32; LANES];
-    for (l, r) in r.iter_mut().enumerate() {
-        *r = f(l);
-    }
-    Many(r)
-}
-
-#[inline(always)]
-fn dots(a: &Triple<Many>, b: &Triple<Many>) -> Many {
-    a[0].mul(b[0]).add(a[1].mul(b[1])).add(a[2].mul(b[2]))
-}
-
-const ZERO: Many = Many([0.0; LANES]);
-
 impl Kernel for ToSheet<'_> {
     type Out = ();
     #[inline(always)]
     fn run<const BYTES: usize>(self) {
-        let s = self.s;
-        let mut fetched = [[0f32; 4]; MOST * LANES];
-        let mut offsets = [[ZERO; 3]; MOST];
-        // (1 for a neighbour, 1 for a free one of the first ring)
-        let mut there = [ZERO; MOST];
-        let mut spring = [ZERO; MOST];
-        for (b, to) in self.to.chunks_mut(LANES).enumerate() {
-            let first = self.first + b * LANES;
-            let mut free = [false; LANES];
-            let mut rows = 0;
-            for l in 0..to.len() {
-                let v = first + l;
-                let n = s.rings.within(v, 2).len();
-                if !s.is_ripped(v) {
-                    if n > MOST || n < 5 {
-                        self.odd.push(v as u32);
-                    } else {
-                        free[l] = true;
-                        rows = rows.max(n);
-                    }
-                }
-            }
-            if rows == 0 {
+        let packs = &self.packs.packs[self.first / LANES..];
+        let mut fits = [[ZERO; 4]; MOST];
+        for ((b, to), pack) in self.to.chunks_mut(LANES).enumerate().zip(packs) {
+            if pack.rows == 0 {
                 continue;
             }
-            let own = |l: usize| first + l.min(to.len() - 1);
-            for l in 0..LANES {
-                let v = own(l);
-                let [near, all, _] = s.rings.counts(v).map(usize::from);
-                let all = if free[l] { all } else { 0 };
-                let ring = &s.rings.within(v, 2)[..all];
-                for r in 0..rows {
-                    let i = r * LANES + l;
-                    match ring.get(r) {
-                        Some(&w) => {
-                            fetched[i] = s.at[w as usize];
-                            there[r].0[l] = 1.0;
-                            let pulls = r < near && !s.is_ripped(w as usize);
-                            spring[r].0[l] = f32::from(u8::from(pulls));
-                        }
-                        None => {
-                            fetched[i] = s.at[v];
-                            there[r].0[l] = 0.0;
-                            spring[r].0[l] = 0.0;
-                        }
-                    }
-                }
-            }
-            let of = |list: &[Four], k: usize| many(|l| list[own(l)][k]);
-            let p = [of(&s.at, 0), of(&s.at, 1), of(&s.at, 2)];
-            let n = [of(&s.normal, 0), of(&s.normal, 1), of(&s.normal, 2)];
-            for (offsets, fetched) in offsets[..rows].iter_mut().zip(fetched.chunks(LANES)) {
-                let q = [
-                    many(|l| fetched[l][0]),
-                    many(|l| fetched[l][1]),
-                    many(|l| fetched[l][2]),
-                ];
-                *offsets = lanes::less(q, p);
-            }
-            // the first ring's middle
-            let mut m = [ZERO; 3];
+            let first = self.first + b * LANES;
+            let [x, y, z, _] = fetch_own(self.places, first);
+            let p = [x, y, z];
+            let [x, y, z, _] = fetch_own(&self.s.normal, first);
+            let n = [x, y, z];
+            let [e1, e2] = lanes::tangents(n);
+            // the first ring's middle, and the fit: heights over the tangent plane
+            let (mut mx, mut my, mut mz) = (ZERO, ZERO, ZERO);
             let mut count = ZERO;
-            for (e, on) in offsets[..rows].iter().zip(&spring) {
-                m = [
-                    m[0].add(e[0].mul(*on)),
-                    m[1].add(e[1].mul(*on)),
-                    m[2].add(e[2].mul(*on)),
-                ];
-                count = count.add(*on);
+            let mut sums = Squares([ZERO; 13]);
+            let near = usize::from(pack.near_rows);
+            for (r, places) in self.packs.places(pack, pack.rows).iter().enumerate() {
+                let [x, y, z, free] = fetch(self.places, places);
+                let e = lanes::less([x, y, z], p);
+                if r < near {
+                    let on = many(|l| {
+                        if (r as f32) < pack.near[l] {
+                            free.0[l]
+                        } else {
+                            0.0
+                        }
+                    });
+                    mx = mx.add(e[0].mul(on));
+                    my = my.add(e[1].mul(on));
+                    mz = mz.add(e[2].mul(on));
+                    count = count.add(on);
+                }
+                let there = many(|l| if (r as f32) < pack.both[l] { 1.0 } else { 0.0 });
+                let (h, x, y) = (dots(&e, &n), dots(&e1, &e), dots(&e2, &e));
+                sums.add(x, y, there);
+                fits[r] = [x, y, h, there];
             }
             let count = count.or_one();
-            let m = [m[0].div(count), m[1].div(count), m[2].div(count)];
+            let m = [mx.div(count), my.div(count), mz.div(count)];
             let c = dots(&m, &n);
-            // the fit: heights over the tangent plane
-            let [e1, e2] = lanes::tangents(n);
-            let mut sums = Squares([ZERO; 13]);
-            let mut fits = [[ZERO; 4]; MOST];
-            for ((e, on), fit) in offsets[..rows].iter().zip(&there).zip(&mut fits) {
-                let (h, x, y) = (dots(e, &n), dots(&e1, e), dots(&e2, e));
-                sums.add(x, y, *on);
-                *fit = [x, y, h, *on];
-            }
             let (last, ordinary) = sums.last_row();
+            let [la, lb, lx, ly, lone] = last;
             let mut e = ZERO;
-            for [x, y, h, on] in &fits[..rows] {
-                let row = [x.mul(*x), y.mul(*y), *x, *y, *on];
-                let mut c = ZERO;
-                for k in 0..5 {
-                    c = c.add(last[k].mul(row[k]));
-                }
+            for [x, y, h, there] in &fits[..usize::from(pack.rows)] {
+                let c = ZERO
+                    .add(la.mul(x.mul(*x)))
+                    .add(lb.mul(y.mul(*y)))
+                    .add(lx.mul(*x))
+                    .add(ly.mul(*y))
+                    .add(lone.mul(*there));
                 e = e.add(c.mul(*h));
             }
-            let along = c.0;
-            for l in 0..to.len() {
-                if !free[l] {
+            for (l, to) in to.iter_mut().enumerate() {
+                if pack.both[l] == 0.0 {
                     continue;
                 }
-                if !ordinary[l] {
+                if !ordinary[l] || pack.both[l] < 5.0 {
                     self.odd.push((first + l) as u32);
                     continue;
                 }
-                let c = f64::from(self.terms.normal_spring) * f64::from(along[l]);
+                let along = f64::from(self.terms.normal_spring) * f64::from(c.0[l]);
                 for k in 0..3 {
                     let normal = n[k].0[l];
-                    let d = &mut to[l][k];
-                    *d += (c * f64::from(normal)) as f32;
+                    let d = &mut to[k];
+                    *d += (along * f64::from(normal)) as f32;
                     *d += self.terms.curvature * e.0[l] * normal;
-                    *d += self.terms.tangential_spring * (m[k].0[l] - along[l] * normal);
+                    *d += self.terms.tangential_spring * (m[k].0[l] - c.0[l] * normal);
                 }
             }
         }
@@ -712,6 +745,7 @@ pub(crate) fn errors<T: Voxel>(
         let width = (sum / count as f64) as f32;
         Buckets::new(&s.at, width, |v| !s.is_ripped(v))
     });
+    // T:er-buckets
     let scale = f64::from(first_area / s.totals.area);
     // each vertex's part of the three sums
     let mut parts = vec![[0f64; 3]; n];
@@ -730,7 +764,7 @@ pub(crate) fn errors<T: Voxel>(
                         continue;
                     }
                     let p = &s.at[v];
-                    for &w in near.around(p) {
+                    for w in near.around(p) {
                         if w as usize == v || is_known(s, v, w) {
                             continue;
                         }
@@ -740,6 +774,7 @@ pub(crate) fn errors<T: Voxel>(
                     }
                 }
             }
+            // T:er-repel
             wide::run(Missed {
                 s,
                 field,
@@ -751,6 +786,7 @@ pub(crate) fn errors<T: Voxel>(
             });
         },
     );
+    // T:er-missed
     let mut sums = [0f64; 3];
     for part in &parts {
         for k in 0..3 {

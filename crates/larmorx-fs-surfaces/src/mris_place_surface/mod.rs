@@ -21,6 +21,7 @@ mod buckets;
 mod grid;
 mod moves;
 mod options;
+mod packs;
 mod position;
 mod prepare;
 mod pull;
@@ -328,7 +329,8 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         )
         .as_bytes(),
     );
-    let middle = s.vertices() / 2;
+    // (half the count, rounded: observed on an odd one)
+    let middle = (s.vertices() + 1) / 2;
     let of = |at: Option<&[Four]>| {
         let q = at.map_or([0.0; 4], |a| a[middle]);
         let [x, y, z] = [q[0], q[1], q[2]].map(|c| text("%g", c.into()));

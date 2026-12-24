@@ -9,6 +9,7 @@ use larmorx_fs_surf::shape::Shape;
 
 use super::grid::Voxel;
 use super::moves::{self, Tries};
+use super::packs::Packs;
 use super::pull::{Errors, Field, Other, Sources, Terms, errors, pull};
 use super::targets::Target;
 use super::text;
@@ -119,14 +120,22 @@ pub(crate) fn position<T: Voxel>(
     let mut dt = FIRST;
     let mut halvings = 0;
     let mut tries = Tries::default();
+    let packs = Packs::new(s);
+    let mut places = s.at.clone();
     for _ in 0..STEPS {
         *count += 1;
         // T:other
+        for (v, (to, p)) in places.iter_mut().zip(&s.at).enumerate() {
+            let free = f32::from(u8::from(!s.is_ripped(v)));
+            *to = [p[0], p[1], p[2], free];
+        }
         let mut pulls = pull(
             p,
             s,
             &Sources {
                 field,
+                packs: &packs,
+                places: &places,
                 terms,
                 targets,
                 sigma: scale.sigma,

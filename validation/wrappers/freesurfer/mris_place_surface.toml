@@ -1,0 +1,124 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mris_place_surface and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mris_place_surface"
+title = "the surfaces of the cortex placed: white and pial"
+does = "Moves a surface to where the gray matter begins (`white`) or ends (`pial`) in the image."
+about = """
+For each vertex the place along its normal is looked for where the image changes most from white to gray matter, or from gray matter
+to what lies outside; then all vertices are moved towards these places together, held by their neighbours, without passing through each
+other. Four times over, from a coarse look to a fine one. Vertices where there is no cortex (the midline, the basal ganglia) can be told to
+stay.
+
+recon-all places with it the white surface twice (`?h.white.preaparc`, `?h.white`) and the outer one (`?h.pial.T1`), and measures them:
+`thickness`, `curv_map` and `area_map` are its small modes, which do that alone and need none of the other arguments. A placement needs
+`white` or `pial`, `lh` or `rh`, `surface`, `invol`, `seg`, `wm` and `adgws_in`."""
+spec = "specs/mris_place_surface.md"
+records = ["freesurfer-mris-place-surface"]
+returns = "The placed surface (`output`), or what the mode asked for measured."
+subjects = true
+example = """
+r = lx.freesurfer.mris_place_surface(
+    "surf/lh.orig", "surf/lh.white.preaparc", white=True, lh=True, adgws_in="surf/autodet.gw.stats.lh.dat",
+    invol="mri/brain.finalsurfs.mgz", wm="mri/wm.mgz", seg="mri/aseg.presurf.mgz", nsmooth=5, n_threads=4, subjects_dir="derivatives/freesurfer")
+r = lx.freesurfer.mris_place_surface(thickness=("surf/lh.white", "surf/lh.pial", 20, 5))
+r.thickness                                                          # mm, one value a vertex
+"""
+
+[options]
+"--i" = { is = "surface: The surface to start from.", name = "surface", place = true }
+"--o" = { is = "surface: The placed surface.", name = "output", out = true, main = true }
+"--white" = "flag: Places the border between white and gray matter."
+"--pial" = "flag: Places the outer border of the gray matter."
+"--lh" = "flag: The left hemisphere."
+"--rh" = "flag: The right hemisphere."
+"--invol" = "volume: The image, with white matter at 110 (`brain.finalsurfs.mgz`)."
+"--wm" = "volume: The segmentation of the white matter (`wm.mgz`)."
+"--seg" = { is = "volume: The segmentation of the brain (`aseg.presurf.mgz`).", name = "seg" }
+"--adgws-in, --adgws" = "file: What the intensities of the tissues are, a file of `mris_autodet_gwstats`."
+"--aparc" = "annotation: The regions of the cortex, which help to find where there is none."
+"--nsmooth" = "int: Smooths the surface so many times first (0)."
+"--smooth-after-rip" = "flag: Does so after the vertices that stay are chosen."
+"--repulse-surf" = "surface: A surface to keep away from: the white one, for the outer one."
+"--white-surf" = "surface: The white surface, for `pin_medial_wall` and `mmvol`."
+"--pin-medial-wall" = "label: The label of the cortex: every vertex outside it gets the white surface's place at the end."
+"--blend-surf" = "float surface: Starts from a mixture: this part of that surface, the rest of `surface`."
+"--mmvol" = { is = "volume str: A second image in register with the first, and its kind (`t2` or `flair`), for the outer surface.", name = "mmvol" }
+"--mm_min_inside" = "float: The second image: the smallest intensity inside the outer surface."
+"--mm_max_inside" = "float: The largest inside."
+"--mm_min_outside" = "float: The smallest outside."
+"--mm_max_outside" = "float: The largest outside."
+"--restore-255" = "flag: The image's voxels of 255 become 110, for the white surface."
+"--no-intensity-proc" = "flag: The image is taken as it is; else the bright voxels outside the white matter are taken out."
+"--fill-lat-vents" = "float int int: Fills the lateral ventricles, and the white matter so many mm around them, with 110."
+"--stopmask" = "volume: The search does not go into this mask."
+"--cover-seg, --cover_seg" = { is = "volume: Covers this segmentation instead of looking at the image.", name = "cover_seg" }
+"--max-cbv-dist" = "float: How far from the surface a vertex's place is looked for (5 mm)."
+"--first-peak-d1" = { is = "flag: Takes the first strong change of the image instead of the strongest.", off = "--no-first-peak-d1" }
+"--first-peak-d2" = { is = "flag: The same with the change of the change.", off = "--no-first-peak-d2" }
+"--neg-sign" = "flag: The image is dark in the white matter and bright outside."
+"--cbv-zero" = { is = "flag: Looks for where the image is 0.", off = "--no-cbv-zero" }
+"--alt-border-low" = "label float: Another lower limit of the border's intensity in this label, between white (0) and gray matter (1)."
+"--white_border_hi" = "float: The highest intensity of the white surface's border; this limit and the next ones in place of `adgws_in`'s."
+"--white_border_low" = "float: Its lowest."
+"--white_border_low_factor" = "float: Its lowest, as a part of the way from white (0) to gray matter (1)."
+"--white_inside_hi" = "float: The highest intensity inside it."
+"--white_outside_hi" = "float: The highest outside it."
+"--white_outside_low" = "float: The lowest outside it."
+"--pial_border_hi" = "float: The highest intensity of the outer surface's border."
+"--pial_border_low" = "float: Its lowest."
+"--pial_inside_hi" = "float: The highest inside it."
+"--pial_outside_hi" = "float: The highest outside it."
+"--pial_outside_low" = "float: The lowest outside it."
+"--rip-label" = "label: Only the vertices of this label move."
+"--rip-overlay" = "overlay: The vertices with 0.5 or more here stay."
+"--rip-surf" = "surface: The surface on which the vertices that stay are looked for (`surface`)."
+"--rip-midline" = { is = "flag: The vertices beside the midline stay (they do, but with `rip_label`).", off = "--no-rip-midline" }
+"--rip-bg" = { is = "flag: The vertices beside the basal ganglia stay.", off = "--no-rip-bg" }
+"--rip-bg-lof" = { is = "flag: Those of the lateral orbitofrontal region too.", off = "--no-rip-bg-lof" }
+"--rip-bg-no-annot" = "flag: Wherever they lie, without `aparc`."
+"--rip-freeze" = { is = "flag: The vertices beside voxels of 247 in the segmentation stay (they do).", off = "--no-rip-freeze" }
+"--rip-lesion" = { is = "flag: Those beside lesions (25 and 57) stay.", off = "--no-rip-lesion" }
+"--rip-wmsa" = { is = "flag: Those beside abnormal white matter (77, 78 and 79) stay.", off = "--no-rip-wmsa" }
+"--no-rip" = "flag: Every vertex moves."
+"--rip-projection" = "float float float: Where along the normal the segmentation is looked at: from, to and step (-2, 2 and 0.5 mm)."
+"--intensity" = "float: The weight of the pull towards the place found (0.2)."
+"--curv" = "float: The weight of a smooth curvature (1)."
+"--spring" = "float: The weight of springs between neighbours (0)."
+"--tspring" = "float: The weight of the springs' part along the surface (0.3)."
+"--nspring" = "float: The weight of their part along the normal (0.3)."
+"--repulse" = "float: The weight of the push between vertices that come close (5, white)."
+"--surf-repulse" = "float: The weight of the push away from `repulse_surf` (5, outer)."
+"--hinge" = "float: The weight of flat angles between triangles (0)."
+"--spring_nzr" = "float: The weight of edges of one length (0)."
+"--location" = "float: The weight of a pull towards the place itself, not its intensity (0)."
+"--location-mov-len" = "float: How far one step of that pull goes."
+"--n_averages" = "int: Over how many neighbours the movement is averaged at first (4, white; 16, outer)."
+"--subiters" = "int: How often the surface is moved for the places found once (1)."
+"--shrink" = "float: Shrinks the triangles larger than the mean by so many standard deviations first."
+"--tps" = { is = "float file int int int float int float: Points to pass through: a weight, a file of points, over how many neighbours, holes filled or not (1 or 0), left out by the angle or not, the angle, by the distance or not, the distance.", name = "target_points" }
+"--tps-targetpointset" = { is = "file: The points used in the end.", name = "target_points_used", out = true }
+"--tps-vertexpointset" = { is = "file: The vertices they pull.", name = "target_vertices", out = true }
+"--tps-mask" = { is = "overlay: These vertices as a mask.", name = "target_mask", out = true }
+"--tps-vector" = { is = "file: Lines from the vertices to the points, a file of tracts.", name = "target_vectors", out = true }
+"--tps-patch" = { is = "file: The part of the surface around these vertices.", name = "target_patch", out = true }
+"--outvol" = { is = "volume: The image after its preparation.", name = "prepared", out = true }
+"--outvol-only" = { is = "volume: The same, and nothing else.", name = "prepared_only", out = true, instead = true }
+"--adgws-out" = { is = "file: The intensities of the tissues that were used.", out = true }
+"--ripflag-out" = { is = "overlay: The vertices that stayed (1).", name = "ripflag", out = true }
+"--local-max" = { is = "overlay: The vertices whose place is a strongest change of the image (1).", out = true }
+"--target" = { is = "surface: The places found, as a surface.", out = true }
+"--thickness" = { is = "surface surface int float values: Measures the cortex's thickness, and nothing else: the white surface, the outer one, how many rings of neighbours the nearest vertex is looked for in (recon-all: 20), and the largest thickness (5 mm).", out = true, instead = true }
+"--curv-map" = { is = "surface int int values: Measures a surface's mean curvature, and nothing else: the surface, over how many rings of neighbours (2), averaged how many times (10).", out = true, instead = true }
+"--area-map" = { is = "surface values: Measures the area at each vertex, and nothing else: the surface.", out = true, instead = true }
+"--fit" = { is = "surface volume surface float float float float int surface: Moves a surface by four weights alone (location, hinge, spring_nzr, repulse), so many times: the surface, a volume whose voxel size counts, a surface that is not read, the weights, the times.", out = true, instead = true }
+
+[left_out]
+"--threads, --nthreads, --max-threads, --max-threads-1, --max-threads-minus-1" = "`n_threads`"
+"--sd" = "`subjects_dir`"
+"--s" = "the files by their names in a subject's folder: name them"
+"--segvolname, --involname, --use-aparc" = "names for `--s`"
+"--no-seg, --no-pin-medial-wall" = "take back an option given before"
+"--mm-refine, --mm-weights, --mm-min-p-grey" = "a trial of FreeSurfer's with several images, each with its kind: use the command line"
+"--debug, --debug-vertex, --tps-debug, --checkopts, --nocheckopts" = "what the program says or checks while it runs"
+"--help, --version" = "FreeSurfer's texts"

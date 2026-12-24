@@ -13,6 +13,7 @@ from __future__ import annotations
 import operator
 import os
 import re
+import shutil
 import tempfile
 import warnings
 from collections.abc import Callable, Mapping, Sequence
@@ -63,8 +64,10 @@ class Argument:
 
     ``option`` is its spelling (``None``: by its place); ``kind`` the kinds of its values, one a word
     (``"volume float"``; ``"int*"`` as many as given; ``"flag"`` none). ``off`` is the option that
-    turns a flag off, ``out`` says that the program writes the file, ``main`` that it always does
-    (without a name it comes back in memory), ``many`` that the option may be given many times.
+    turns a flag off, ``out`` says that the program writes the file (with several kinds: the last one,
+    from the values before it), ``main`` that it always does (without a name it comes back in memory),
+    ``many`` that the option may be given many times, ``instead`` that the program then does this alone,
+    and makes no main output.
     """
 
     name: str
@@ -75,13 +78,15 @@ class Argument:
     main: bool = False
     many: bool = False
     choices: tuple[str, ...] = ()
+    instead: bool = False
 
 
 @dataclass(frozen=True)
 class Also:
     """A file that a program writes without being asked by an option: ``path`` with ``{folder}``
-    (the main output's), ``{hemi}``, ``{subjects_dir}``, and ``{name}`` or ``{name|default}`` for an
-    argument's value."""
+    (the main output's), ``{hemi}``, ``{subjects_dir}``, ``{name}`` or ``{name|default}`` for an
+    argument's value, and ``{name:folder}`` for the folder of an input's file: with the main output in
+    memory the program gets a copy of that input, and nothing is written beside the original."""
 
     name: str
     kind: str
@@ -246,7 +251,7 @@ def _words(a: Argument, value: Any, files: _Files, name: str) -> list[str]:
     return [a.option, *words] if a.option else words
 
 
-def _hemisphere(program: Program, given: Mapping[str, Any]) -> str:
+def _hemisphere(program: Program, given: Mapping[str, Any]) -> str | None:
     """The hemisphere a call is about: what an argument says, or a surface, or a file's name."""
     said = given.get("hemisphere")
     if said in ("lh", "rh"):
@@ -256,12 +261,24 @@ def _hemisphere(program: Program, given: Mapping[str, Any]) -> str:
         if given.get(h) is True:
             return h
     for a in program.arguments:
-        value = given.get(a.name)
-        if isinstance(value, Surface) and value.hemisphere:
-            return value.hemisphere
-        if a.kind in _OF_A_SURFACE and _is_path(value) and (h := formats.hemisphere_of(value)):
-            return h
-    return "lh"
+        value, kinds = given.get(a.name), a.kind.split()
+        several = len(kinds) > 1 and isinstance(value, (tuple, list))
+        for kind, v in zip(kinds, value if several else [value], strict=False):
+            if isinstance(v, Surface) and v.hemisphere:
+                return v.hemisphere
+            if kind in _OF_A_SURFACE and _is_path(v) and (h := formats.hemisphere_of(v)):
+                return h
+    return None
+
+
+#: A place in :class:`Also`'s ``path``.
+_PLACE = re.compile(r"\{(\w+(?::folder)?)(?:\|([^}]*))?\}")
+
+
+def _beside(program: Program) -> set[str]:
+    """The inputs beside whose files ``program`` writes."""
+    said = {m[1] for also in program.also for m in _PLACE.finditer(also.path)}
+    return {name.removesuffix(":folder") for name in said if name.endswith(":folder")}
 
 
 def _place(path: str, given: Mapping[str, Any], known: Mapping[str, str]) -> str:
@@ -274,7 +291,7 @@ def _place(path: str, given: Mapping[str, Any], known: Mapping[str, str]) -> str
         v = given.get(name)
         return str(default if v is None else v)
 
-    return re.sub(r"\{(\w+)(?:\|([^}]*))?\}", value, path)
+    return _PLACE.sub(value, path)
 
 
 def call[R: ProgramResult](program: Program, result: type[R], given: dict[str, Any]) -> R:
@@ -289,22 +306,49 @@ def call[R: ProgramResult](program: Program, result: type[R], given: dict[str, A
         if subjects is not None:
             settings["SUBJECTS_DIR"] = _absolute(subjects)
     with tempfile.TemporaryDirectory(prefix="larmorx-") as folder:
-        files = _Files(folder, _hemisphere(program, given))
+        said = _hemisphere(program, given)
+        files = _Files(folder, said or "lh")
+        mains = [given[a.name] for a in program.arguments if a.out and a.main]
+        unnamed = any(v is None or v is True for v in mains)
+        beside = _beside(program)
+        for name in beside if unnamed else ():
+            # (a program that writes beside its input, and a caller who named no file)
+            if _is_path(given[name]):
+                copy = os.path.join(folder, os.path.basename(os.fspath(given[name])))
+                given[name] = shutil.copyfile(given[name], copy)
+        instead = any(
+            a.instead and given[a.name] is not None and given[a.name] is not False
+            for a in program.arguments
+        )
         words: list[str] = []
         outputs: dict[str, tuple[str, str, bool]] = {}  # name -> kind, file, in memory
         for a in program.arguments:
             value = given[a.name]
             if a.out:
-                memory = value is True or (value is None and a.main)
-                if (value is None and not a.main) or value is False:
+                *before, kind = a.kind.split()
+                memory = value is True or (value is None and a.main and not instead)
+                if (value is None and not memory) or value is False:
                     continue
-                path = os.path.join(files.outputs, files.name(a.kind, a.name))
+                from_: list[str] = []
+                if before:
+                    # (the values it is made from, and the file's name, or none)
+                    if isinstance(value, (str, bytes)) or not isinstance(value, Sequence):
+                        raise TypeError(f"{a.name} takes {', '.join(before)}, and a file's name or none, not {value!r}")  # fmt: skip
+                    if len(value) not in (len(before), len(before) + 1):
+                        raise ValueError(f"{a.name} takes {len(before)} values ({', '.join(before)}), and a file's name or none, not {len(value)} values")  # fmt: skip
+                    from_ = [
+                        files.word(k, v, f"{a.name}-{i}")
+                        for i, (k, v) in enumerate(zip(before, value, strict=False))
+                    ]
+                    memory = len(value) == len(before) or value[-1] is None
+                    value = value[-1]
+                path = os.path.join(files.outputs, files.name(kind, a.name))
                 if not memory:
                     path = _absolute(value)
-                elif a.kind == "folder":
+                elif kind == "folder":
                     raise ValueError(f"{a.name}: name the folder; it cannot come back in memory")
-                outputs[a.name] = (a.kind, path, memory)
-                words += [a.option, path] if a.option else [path]
+                outputs[a.name] = (kind, path, memory)
+                words += [a.option, *from_, path] if a.option else [path]
             elif a.kind == "flag":
                 if value is not None and value:
                     words.append(str(a.option))
@@ -315,7 +359,12 @@ def call[R: ProgramResult](program: Program, result: type[R], given: dict[str, A
                 for k, v in enumerate(many):
                     words += _words(a, v, files, f"{a.name}-{k}" if len(many) > 1 else a.name)
         main = next(iter(outputs.values()), None)
+        folders = {
+            f"{n}:folder": os.path.dirname(_absolute(given[n])) if _is_path(given[n]) else folder
+            for n in beside
+        }
         known = {
+            **folders,
             "folder": os.path.dirname(main[1]) if main else files.outputs,
             "hemi": files.hemisphere,
             "subjects_dir": settings.get("SUBJECTS_DIR", ""),
@@ -335,7 +384,13 @@ def call[R: ProgramResult](program: Program, result: type[R], given: dict[str, A
             upstream_defects=options["upstream_defects"],
             above=2,
         )
-        named = {a.name for a in program.arguments if a.main}
+        if said is None and unnamed:
+            # (a surface whose name says no hemisphere: the program names the one it takes it for)
+            for also in program.also:
+                other = _place(also.path, given, {**known, "hemi": "rh"})
+                if os.path.exists(other):
+                    outputs[also.name] = (also.kind, other, True)
+        named = {a.name for a in program.arguments if a.main and not instead}
         found: dict[str, Any] = {a.name: None for a in program.arguments if a.out}
         for name, (kind, path, memory) in outputs.items():
             if not os.path.exists(path):

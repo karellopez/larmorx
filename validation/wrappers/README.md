@@ -53,10 +53,17 @@ An argument is `"<kind>: <text>."`, or a table with that as its `is` and
 | `place = true` | may be given by its place, and be left out |
 | `optional = true` | an argument by its place that may be left out |
 | `many = true` | the option may be given several times: a list |
+| `instead = true` | the program then does this alone and makes no main output (`--thickness`) |
 | `choices` | the values it takes |
+
+A file of `[also]` has its `path`: `{folder}` is the folder of the main output, `{hemi}` the hemisphere, `{subjects_dir}` the
+folder of the subjects, `{name}` or `{name|default}` an argument's value, and `{name:folder}` the folder of an input's file, for a
+program that writes beside its input (with its output in memory it gets a copy of that input, so nothing is written beside the
+original).
 
 The kinds: `flag`; `int`, `float`, `str`; `volume`, `surface`, `values` (one a vertex), `overlay` (one a vertex or
 several, in a volume), `transform`,
 `label`, `annotation`: files or in memory (a label or an annotation also by its name in the subject's folder);
 `file`, `folder`; for outputs also `stats` (a table) and `text`. Several words are several values (`"volume float: ..."`), `int*`
-as many as given.
+as many as given. An output of several words (`"surface int values: ..."`, `out = true`) is a file made from the values before
+it: the caller gives those, and the file's name as one more, or gets it back in memory.

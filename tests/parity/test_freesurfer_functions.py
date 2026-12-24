@@ -338,6 +338,101 @@ def test_recon_all(tmp_path: Path) -> None:
     assert len(steps) > 25 and any("Tessellate lh" in s for s in steps), steps
 
 
+def test_mris_smooth(tmp_path: Path) -> None:
+    """recon-all's call on the white surface, against the surface it wrote; the curvature and the areas,
+    which the program writes beside its input."""
+    r = fs.mris_smooth(
+        HEAD / "surf/lh.white.preaparc", iterations=3, surface_alone=True, **FAITHFUL
+    )
+    recorded = fs.read_surface(HEAD / "surf/lh.smoothwm")
+    assert r.output.vertices.tobytes() == recorded.vertices.tobytes()
+    assert r.curvature is None and r.area is None
+    white = shutil.copyfile(HEAD / "surf/lh.white", tmp_path / "lh.white")
+    for surface in (white, fs.read_surface(white)):
+        r = fs.mris_smooth(surface, iterations=1, **FAITHFUL)
+        assert r.curvature.shape == r.area.shape == (len(recorded.vertices),)
+        assert 0.3 < r.area.mean() < 1.5  # (about a square millimetre a vertex)
+    assert os.listdir(tmp_path) == ["lh.white"]
+    (tmp_path / "out").mkdir()
+    named = fs.mris_smooth(white, tmp_path / "out/lh.s", iterations=1, area_name="A", **FAITHFUL)
+    assert (named.curvature, named.area) == (tmp_path / "lh.curv", tmp_path / "lh.A")
+    assert np.array_equal(fs.read_values(named.curvature), r.curvature)
+
+
+def test_mris_sphere(tmp_path: Path) -> None:
+    """The quick form, cut short, against the command (whole hemispheres are the program's record)."""
+    surface = HEAD / "surf/rh.inflated.nofix"
+    r = fs.mris_sphere(
+        surface,
+        quick=True,
+        passes=1,
+        averages=2,
+        steps=2,
+        inflation_steps=10,
+        seed=1234,
+        **FAITHFUL,
+    )
+    said = "-q -p 1 -a 2 -n 2 -in 10 -seed 1234 {head}/surf/rh.inflated.nofix rh.sphere"
+    command(tmp_path, "mris_sphere", said)
+    commanded = fs.read_surface(tmp_path / "rh.sphere")
+    assert r.output.hemisphere == "rh"
+    assert r.output.vertices.tobytes() == commanded.vertices.tobytes()
+    assert not np.array_equal(r.output.vertices, fs.read_surface(surface).vertices)
+
+
+def test_mris_register(tmp_path: Path) -> None:
+    """The turn of the whole sphere (no step after it), against the command."""
+    atlas = (
+        Path(os.environ["FREESURFER_HOME"])
+        / "average/lh.folding.atlas.acfb40.noaparc.i12.2016-08-02.tif"
+    )
+    r = fs.mris_register(HEAD / "surf/lh.sphere", atlas, steps=0, jacobian=True, **FAITHFUL)
+    command(tmp_path, "mris_register", f"-n 0 {{head}}/surf/lh.sphere {atlas} lh.reg")
+    assert r.output.vertices.tobytes() == fs.read_surface(tmp_path / "lh.reg").vertices.tobytes()
+    assert np.linalg.norm(r.output.vertices, axis=1) == pytest.approx(100, abs=0.01)
+    assert r.jacobian.shape == (len(r.output.vertices),)
+
+
+def test_mris_fix_topology() -> None:
+    """The defects recon-all's call finds (the correction itself is the program's record)."""
+    r = fs.mris_fix_topology(
+        "sub-01", "lh", genetic=True, seed=1234, defects_only=True, defect_name="again", **IN
+    )
+    assert r.output is not None and r.defect_labels == HEAD / "surf/lh.again_labels"
+    ours, recorded = (fs.read_values(p) for p in (r.defect_labels, HEAD / "surf/lh.defect_labels"))
+    assert np.array_equal(ours, recorded) and ours.max() > 1
+
+
+def test_mris_place_surface(tmp_path: Path) -> None:
+    """Its three small modes and the first placement of the white surface, against recon-all's files."""
+    white, pial = HEAD / "surf/lh.white", HEAD / "surf/lh.pial"
+    r = fs.mris_place_surface(thickness=(white, pial, 20, 5), **IN)
+    assert r.output is None
+    assert np.array_equal(r.thickness, fs.read_values(HEAD / "surf/lh.thickness"))
+    r = fs.mris_place_surface(curv_map=(fs.read_surface(white), 2, 10), **IN)
+    assert np.array_equal(r.curv_map, fs.read_values(HEAD / "surf/lh.curv"))
+    r = fs.mris_place_surface(area_map=(white, tmp_path / "lh.area"), **IN)
+    assert r.area_map == tmp_path / "lh.area"
+    assert np.array_equal(fs.read_values(r.area_map), fs.read_values(HEAD / "surf/lh.area"))
+    r = fs.mris_place_surface(
+        HEAD / "surf/lh.orig",
+        white=True,
+        lh=True,
+        adgws_in=HEAD / "surf/autodet.gw.stats.lh.dat",
+        invol=HEAD / "mri/brain.finalsurfs.mgz",
+        wm=HEAD / "mri/wm.mgz",
+        seg=ASEG,
+        nsmooth=5,
+        ripflag=True,
+        local_max=True,
+        **IN,
+    )
+    recorded = fs.read_surface(HEAD / "surf/lh.white.preaparc")
+    assert r.output.vertices.tobytes() == recorded.vertices.tobytes()
+    assert r.ripflag.shape == r.local_max.shape == (len(recorded.vertices),)
+    assert 0 < r.ripflag.mean() < 0.3 < r.local_max.mean() <= 1
+
+
 #: The hand-written functions: a call of each, and what is compared of its result.
 BOTH = {
     "mri_mask": lambda **k: fs.mri_mask(T1, BRAIN, **k).data,

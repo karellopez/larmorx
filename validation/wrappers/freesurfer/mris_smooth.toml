@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mris_smooth and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mris_smooth"
+title = "a surface smoothed"
+does = "Smooths a surface by moving each vertex to the average of its neighbours, and measures its curvature and areas."
+about = """
+recon-all smooths with it the surface that follows the voxels' sides, before its topology is mended, and the white surface, from which
+`mris_inflate` starts."""
+spec = "specs/mris_smooth.md"
+records = ["freesurfer-mris-smooth"]
+returns = "The smoothed surface (`output`), and its curvature and areas."
+example = """
+r = lx.freesurfer.mris_smooth("surf/lh.white", iterations=3)
+r.output.vertices, r.curvature
+"""
+
+[arguments]
+surface = "surface: The surface; its name says the hemisphere (`lh.white`)."
+output = { is = "surface: The smoothed surface. The curvature and the areas are written beside the input, as `<hemisphere>.<curvature_name>` and `<hemisphere>.<area_name>`; with the output in memory they come back in memory, and nothing is written.", out = true, main = true }
+
+[options]
+"-n" = { is = "int: How many times the vertices are averaged (10).", name = "iterations" }
+"-a" = { is = "int: How many times the curvature is averaged (10).", name = "averages" }
+"-nw" = { is = "flag: Writes neither the curvature nor the areas.", name = "surface_alone" }
+"-c" = { is = "str: The curvature's name (`curv`).", name = "curvature_name" }
+"-b" = { is = "str: The areas' name (`area`).", name = "area_name" }
+"-normalize" = "flag: Normalizes the curvature: a mean of 0 and a standard deviation of 1."
+"-r" = { is = "flag: Brings the surface back to its first area.", name = "rescale" }
+"-nbrs" = "int: How many rings of neighbours the curvature is measured on (2)."
+"-g" = { is = "float int: Smooths where the Gaussian curvature is above the first number, and averages it so many times.", name = "gaussian_norm" }
+"-m" = { is = "float: The momentum of that smoothing (0).", name = "momentum" }
+"-gt" = { is = "float: Smooths the most curved part of the surface alone: all but this part.", name = "gaussian_threshold" }
+"-d" = { is = "int: Adds so many rings of neighbours to that part (5).", name = "dilations" }
+"-p" = { is = "int: How many times over (1).", name = "passes" }
+
+[also]
+curvature = { is = "values: The mean curvature of each vertex; `None` when it is not written.", path = "{surface:folder}/{hemi}.{curvature_name|curv}" }
+area = { is = "values: The area at each vertex; `None` when it is not written.", path = "{surface:folder}/{hemi}.{area_name|area}" }
+
+[left_out]
+"-seed, -area" = "read, and without an effect on anything"
+"-v, -w" = "a vertex to report on, and snapshots while the program runs"
+"--help, --usage, --version, -?, -h, -u" = "FreeSurfer's texts"

@@ -29,7 +29,15 @@ from larmorx.freesurfer._programs.mris_anatomical_stats import (
     mris_anatomical_stats,
 )
 from larmorx.freesurfer._programs.mris_convert import MrisConvertResult, mris_convert
+from larmorx.freesurfer._programs.mris_fix_topology import MrisFixTopologyResult, mris_fix_topology
 from larmorx.freesurfer._programs.mris_inflate import MrisInflateResult, mris_inflate
+from larmorx.freesurfer._programs.mris_place_surface import (
+    MrisPlaceSurfaceResult,
+    mris_place_surface,
+)
+from larmorx.freesurfer._programs.mris_register import MrisRegisterResult, mris_register
+from larmorx.freesurfer._programs.mris_smooth import MrisSmoothResult, mris_smooth
+from larmorx.freesurfer._programs.mris_sphere import MrisSphereResult, mris_sphere
 from larmorx.freesurfer._programs.recon_all import ReconAllResult, recon_all
 
 __all__ = [
@@ -48,7 +56,12 @@ __all__ = [
     "MriWatershedResult",
     "MrisAnatomicalStatsResult",
     "MrisConvertResult",
+    "MrisFixTopologyResult",
     "MrisInflateResult",
+    "MrisPlaceSurfaceResult",
+    "MrisRegisterResult",
+    "MrisSmoothResult",
+    "MrisSphereResult",
     "ReconAllResult",
     "bbregister",
     "mri_convert",
@@ -65,6 +78,11 @@ __all__ = [
     "mri_watershed",
     "mris_anatomical_stats",
     "mris_convert",
+    "mris_fix_topology",
     "mris_inflate",
+    "mris_place_surface",
+    "mris_register",
+    "mris_smooth",
+    "mris_sphere",
     "recon_all",
 ]

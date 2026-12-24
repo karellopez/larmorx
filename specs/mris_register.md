@@ -33,7 +33,7 @@ the next argument starts with `-`, compared without case; a value missing: FS-15
 
 | option | effect | message |
 |---|---|---|
-| `--help`, `--usage`, `-?`, `-h...`, `-u...` | the help, status 1 | |
+| `--help`, `--usage`, `-?`, and what begins with `-h` or `-u` | the help, status 1 | |
 | `--version` | the version reported, status 1 | |
 | `-trinarize t` | curvatures cut to -1, 0, 1 at ±t (§3) | P `binarizing curvatures with threshold = %f` |
 | `-median`, `-nonorm` | the normalization by the median, or none | P `using median normalization`, `disabling normalization` |

@@ -162,7 +162,12 @@ pub const TOOLS: &[&str] = &[
     "mris_anatomical_stats",
     "mris_calc",
     "mris_convert",
+    "mris_fix_topology",
     "mris_inflate",
+    "mris_place_surface",
+    "mris_register",
+    "mris_smooth",
+    "mris_sphere",
     "recon-all",
     "talairach_avi",
 ];

@@ -57,6 +57,19 @@ elif tool == "mris_inflate":
     name = a[a.index("-sulc") + 1] if "-sulc" in a else "sulc"
     if "-no-save-sulc" not in a:
         shutil.copyfile(here / "sulc", Path(a[-1]).parent / f"{Path(a[-2]).name[:2]}.{name}")
+elif tool == "mris_smooth":
+    shutil.copyfile(a[-2], a[-1])
+    if "-nw" not in a:
+        surface = Path(a[-2])
+        hemisphere = "lh" if surface.name.startswith("lh.") else "rh"
+        for option, name in (("-c", "curv"), ("-b", "area")):
+            name = a[a.index(option) + 1] if option in a else name
+            shutil.copyfile(here / "sulc", surface.parent / f"{hemisphere}.{name}")
+elif tool == "mris_place_surface":
+    if "--thickness" in a:
+        shutil.copyfile(here / "sulc", a[-1])
+    else:
+        shutil.copyfile(a[a.index("--i") + 1], a[a.index("--o") + 1])
 elif tool == "mri_coreg":
     shutil.copyfile(here / "out.lta", a[a.index("--reg") + 1])
     if "--params" in a:
@@ -169,6 +182,42 @@ def test_a_surface_and_what_is_written_beside_it(program: Path, tmp_path: Path) 
     assert (r.output, r.sulcal_depth) == (tmp_path / "lh.inflated", tmp_path / "lh.depth")
     r = fs.mris_inflate(tmp_path / "lh.smoothwm", save_sulc=False)
     assert r.sulcal_depth is None and calls(program)[-1]["args"][2] == "-no-save-sulc"
+
+
+@pytest.mark.filterwarnings("ignore::larmorx.UpstreamDefectWarning")
+def test_what_is_written_beside_an_input(program: Path, tmp_path: Path) -> None:
+    """In memory: beside a copy of it; with a name for the output: where the program writes it."""
+    folder = tmp_path / "surf"
+    folder.mkdir()
+    for name in ("lh.white", "white"):
+        fs.write_surface(tetrahedron(None), folder / name)
+        for surface in (folder / name, tetrahedron("lh" if name[0] == "l" else "rh")):
+            r = fs.mris_smooth(surface, curvature_name="c")
+            assert r.curvature.tolist() == r.area.tolist() == [0, 1, 2, 3]
+    assert sorted(os.listdir(folder)) == ["lh.white", "white"]
+    r = fs.mris_smooth(folder / "lh.white", tmp_path / "lh.s", curvature_name="c")
+    assert (r.curvature, r.area) == (folder / "lh.c", folder / "lh.area")
+    assert fs.mris_smooth(folder / "lh.white", surface_alone=True).curvature is None
+
+
+@pytest.mark.filterwarnings("ignore::larmorx.UpstreamDefectWarning")
+def test_a_mode_that_measures_alone(program: Path, tmp_path: Path) -> None:
+    """An output made from the values before it, and no main output beside it."""
+    white = tmp_path / "rh.white"
+    fs.write_surface(tetrahedron(), white)
+    r = fs.mris_place_surface(thickness=(white, tetrahedron(), 20, 5))
+    a = calls(program)[0]["args"]
+    folder = Path(a[4]).parent
+    assert a[2:] == ["--thickness", str(white), str(folder / "rh.thickness-1"), "20", "5.0", str(folder / "out" / "rh.thickness")]  # fmt: skip
+    assert r.output is None and r.thickness.tolist() == [0, 1, 2, 3]
+    r = fs.mris_place_surface(thickness=(white, white, 20, 5, tmp_path / "t"))
+    assert r.thickness == tmp_path / "t" and fs.read_values(r.thickness).tolist() == [0, 1, 2, 3]
+    r = fs.mris_place_surface(white, white=True, rh=True)
+    assert r.output.vertices.shape == (4, 3) and r.thickness is None
+    with pytest.raises(ValueError, match="thickness takes 4 values"):
+        fs.mris_place_surface(thickness=(white, white))
+    with pytest.raises(TypeError, match="thickness takes surface, surface, int, float"):
+        fs.mris_place_surface(thickness=True)
 
 
 @pytest.mark.filterwarnings("ignore::larmorx.UpstreamDefectWarning")

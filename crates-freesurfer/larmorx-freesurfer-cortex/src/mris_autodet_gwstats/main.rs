@@ -40,6 +40,7 @@ use larmorx_core::defects::{FS_1601, FS_1602, FS_1603};
 use larmorx_freesurfer_core::cmdargs::{cmd_arg_n_err, cmd_single_dash};
 use larmorx_freesurfer_core::cscan::{Bytes, Scanf};
 use larmorx_freesurfer_core::cstd::atof;
+use larmorx_freesurfer_core::cstdout;
 use larmorx_freesurfer_core::diag::{DIAG_SHOW, diag_init};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, Fatal};
@@ -65,57 +66,48 @@ const CWD_ROOM: usize = 2000;
 const TMPSTR_ROOM: usize = 2000;
 /// The status of a process ended by `SIGABRT`, as a shell reports it.
 const ABORT: i32 = 134;
-/// glibc's buffer of a standard output that is a pipe or a file: what a crash loses.
-const STDOUT_BUFFER: usize = 4096;
 
 /// The streams and the environment of a run.
 pub struct Run<'a> {
-    pub out: &'a mut Vec<u8>,
+    pub out: &'a mut dyn Write,
     pub err: &'a mut dyn Write,
     /// The environment the program sees (`--sd` sets `SUBJECTS_DIR` in it).
     pub env: Environment,
     pub dir: Option<&'a std::path::Path>,
     /// A crash (`reproduce`) that loses the standard output not yet written out.
     pub lost: bool,
-    /// How much of the standard output the program had written out (`fflush`) before.
-    pub flushed: usize,
 }
 
 /// `mris_autodet_gwstats`' entry point: its original arguments (without the program's name), the
 /// settings, the two streams; the exit status. The notices of the run follow on standard error.
-/// Standard output is written when the run ends; a crash (`reproduce`) loses what FreeSurfer had
+/// Standard output is passed on as the C library would write it; a crash (`reproduce`) loses what FreeSurfer had
 /// not written out (all but its full 4,096-byte buffers after its last `fflush`).
 pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    let mut g = Globals::new(settings.mode);
+    let mut g = Globals::of(settings);
     g.threads = larmorx_freesurfer_core::romp::run_threads(settings.threads);
     g.stderr.read_write = system::stderr_read_write();
     g.comm = larmorx_freesurfer_core::random::comm_of(NAME);
-    let mut cout: Vec<u8> = Vec::new();
-    let (status, lost, flushed) = {
+    let streams = cstdout::streams(&g, out);
+    let (status, lost) = {
         let mut terr = log::TrackedErr::new(&g, &mut *err);
+        let mut cerr = streams.err(&mut terr);
+        let mut cout = streams.out();
         let mut r = Run {
             out: &mut cout,
-            err: &mut terr,
+            err: &mut cerr,
             env: settings.env.clone(),
             dir: settings.dir.as_deref(),
             lost: false,
-            flushed: 0,
         };
         let status = match main(&mut g, &mut r, args) {
             Ok(()) => 0,
             Err(f) => f.status(),
         };
-        (status, r.lost, r.flushed)
+        (status, r.lost)
     };
     // a crash or an abort (`reproduce`, here or in the library) loses the unwritten output
     let lost = lost || status == 134 || status == 139;
-    let keep = if lost && g.notices.reproduce() {
-        flushed + (cout.len() - flushed) / STDOUT_BUFFER * STDOUT_BUFFER
-    } else {
-        cout.len()
-    };
-    let _ = out.write_all(&cout[..keep]);
-    let _ = out.flush();
+    streams.finish(lost && g.notices.reproduce());
     g.notices.print(err);
     status
 }
@@ -567,7 +559,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         "{}\n\ncd {cwd}\nsetenv SUBJECTS_DIR {sd}\n{cmdline2}\n\n",
         get_version()
     );
-    r.flushed = r.out.len();
+    let _ = r.out.flush();
 
     let involpath = o.involpath.clone().expect("checked");
     let wmvolpath = o.wmvolpath.clone().expect("checked");

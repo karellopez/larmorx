@@ -54,7 +54,7 @@ pub(super) fn putxf(l: &mut Line, t: Option<&[f64; 16]>) {
     }
 }
 
-fn putf(l: &mut Line, v: f32) {
+pub(super) fn putf(l: &mut Line, v: f32) {
     l.putbits(&v.to_bits().to_le_bytes());
 }
 

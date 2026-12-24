@@ -8,7 +8,7 @@ model that checked the spec's text lies in `../freesurfer-mri-ca-label-spec-chec
 T=validation/investigations/freesurfer-mri-ca-label-compare/calabel.py
 B="scripts/orchestration/boxed.sh 3 python -P $T"       # PYTHONPATH=validation/src
 $B heads                                                 # the six recorded heads and their files
-$B queue --variants n1,b1                                # FreeSurfer's runs, one command line each (half an hour each, 2.0 GB)
+$B queue --variants n1,n2                                # FreeSurfer's runs, one command line each (half an hour each, 2.0 GB)
 $B job --head ds005454-sub-16 --variant steps            # one of them; `steps`: with the labels after each step as volumes
 $B band --write                                          # every finished run and pair: band.json
 $B tables                                                # the spec's table of FreeSurfer's spread
@@ -33,4 +33,5 @@ $B speed --head ds005454-sub-16 --threads 1,4,8 --candidate '<command line>'
   aseg.auto_noCCseg.mgz`) in the run's `mri` folder.
 - Run it in a memory box of 3 GiB. No command sets a diagnostic level: the official program's licence check would print the licence file.
 
-Results: `band.json`; the spec's §7.2 and §7.3 hold the table and the rule.
+Results: `band.json`; the spec's §7.2 and §7.3 hold the table and the rule (decided 2026-12-23): `trial` asks first whether every label volume is
+FreeSurfer's voxel for voxel, and shows the averages and the structures only when one is not.

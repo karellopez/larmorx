@@ -38,9 +38,10 @@ LICENSES/FreeSurfer-LICENSE.txt), with the works named in LICENSES/NOTICE-larmor
   Version 1.0 (LICENSES/BSL-1.0.txt).
 
 larmorx-core, -io, -hdf5, -transform and -interp of larmorx - Apache License, Version 2.0, with the works
-named in larmorx's NOTICE (crates-nc/LICENSES/Apache-2.0.txt and NOTICE-larmorx.txt)
+named in larmorx's NOTICE (LICENSES/Apache-2.0.txt and LICENSES/NOTICE-larmorx.txt; LICENSES/libtiff.txt,
+LICENSES/MIT-arm-optimized-routines.txt)
 
-The Rust crates of crates.io the program is built with: crates-nc/LICENSES/third-party-rust.txt.
+The Rust crates of crates.io the program is built with: LICENSES/third-party-rust.txt.
 
 No code of FSL is in this program: the other crates of crates-nc/ are apart from it, and none of
-them links it.
+them links it. It is distributed as a package of its own, larmorx-nc-tkregister2.

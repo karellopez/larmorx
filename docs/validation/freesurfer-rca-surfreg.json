@@ -2,7 +2,7 @@
  "name": "freesurfer-rca-surfreg",
  "tool": "rca-surfreg (FreeSurfer 8.2.0)",
  "status": "experimental",
- "larmorx_commit": "9332bfc8b588",
+ "larmorx_commit": "568650862c8e",
  "generated": "2026-12-23",
  "platform": "Linux x86_64",
  "replica": "crates-freesurfer/larmorx-freesurfer-cortex (src/scripts/rca_surfreg.rs: the script) on the shell model of larmorx-freesurfer-volumes, `mris_register` and `fsr-getxopts` in the same process, the larmorx-freesurfer program",
@@ -17,7 +17,7 @@
   {
    "mode": "fix",
    "threads": 4,
-   "differs": 12,
+   "differs": 18,
    "skipped": 0
   }
  ],
@@ -35,7 +35,7 @@
  },
  "golden_sha256": {
   "reproduce": "0a69f4f664d3cbf4613d24da161812709c5dd88f9f89c27584b5ccb37b252cad",
-  "fix": "798114981b35434c6f68b19b975d3d0845441b8d13bcefef7a71b7286fe6174b",
+  "fix": "d4aada9330ba040ce687b6d69d0b7194f07cbb36cc95fdcc5a9302c178805208",
   "official": "0a69f4f664d3cbf4613d24da161812709c5dd88f9f89c27584b5ccb37b252cad"
  },
  "golden_cases": [
@@ -276,9 +276,32 @@
    "case": "own-log",
    "verdict": "SAME",
    "default": "is the same"
+  },
+  {
+   "case": "lone-option",
+   "verdict": "SAME",
+   "default": "differs"
+  },
+  {
+   "case": "backslash-option",
+   "verdict": "SAME",
+   "default": "differs"
   }
  ],
- "memory": [],
+ "memory": [
+  {
+   "case": "rca-surfreg ds000005",
+   "mode": "reproduce",
+   "larmorx_mib": 256.7,
+   "freesurfer_mib": 233.6
+  },
+  {
+   "case": "rca-surfreg ds000005",
+   "mode": "fix",
+   "larmorx_mib": 257.1,
+   "freesurfer_mib": 233.6
+  }
+ ],
  "speed": {
   "rows": [
    {
@@ -301,6 +324,6 @@
     "exit_ok": true
    }
   ],
-  "beside": "up to 40 jobs of other work (a first estimate; load 34 to 39 on 32 threads)"
+  "beside": "up to 40 jobs of other work (a first estimate; load 34 to 39 on 32 threads; an earlier build of the same day)"
  }
 }

@@ -15,8 +15,7 @@ parser and the checks, the three map modes, `AutoDetGWStats::Read`, the intensit
 `MRISripMidline`, `MRISripBasalGanglia` and `MRISripSegs`, `MRIScomputeBorderValues_new`, `MRISfindExpansionRegions`,
 `mrisRmsValError`, `MRISshrinkFaces`, `MRIScoverSeg`, `CBVplaceConst`. Relay 79: `MRISpositionSurface` with its terms, time
 step and errors, and the program's end (§7 to §10). Relay 80: `--hinge`, `--spring_nzr`, `--fit`, `--tps` with its files, `--mmvol`
-(§11 to §14). Not ported yet: `--mm-refine` (`MRIS_MultimodalRefinement`, `resurf/Code/mris_multimodal_refinement.h`, 819 lines; recon-all
-never calls it): the program ends with `... is not ported yet (larmorx)` and status 1.
+(§11 to §14). Relay 81: `--mm-refine` (`MRIS_MultimodalRefinement`, `resurf/Code/mris_multimodal_refinement.h`; §15): every option is ported.
 
 `MRIScomputeBorderValues` calls `..._new` behind `if (1)`: `..._old` (800 lines) is never reached and not ported.
 
@@ -254,3 +253,41 @@ What is left at 8 threads is mostly serial: the volume's preprocessing (about 3 
   | white.preaparc `--tps` with seven points | 288 s | 40 s | 7 |
 
   The two `--mmvol` calls' virtual memory at its peak: 1.79 and 2.03 GiB against FreeSurfer's 2.17 and 2.21.
+
+## 15. The targets on several volumes (`MRIS_MultimodalRefinement`, relay 81)
+
+- No script of FreeSurfer 8.2.0 calls `--mm-refine`. The class also holds `getTargetO`, `GeneratePlanes`, `DistanceToMidline` and `refine`
+  (declared, never defined): nobody calls them, not ported.
+- **FS-1878**: `getTarget` clears `ps`, `intensities` and `magnitudes` for each vertex but not `masks`, `masksW` and `segs`, and reads all of them
+  at `i + 1`, one or two places past what the vertex's own loop wrote. On the real head below 12,232 of 123,004 vertices read there at the first
+  scale. Clearing them (rule A: what is read belongs to another vertex; the first vertex finds zeros) moves the final surface by 0.022 mm on
+  average (95th percentile 0.10, largest 2.1).
+- **FS-1879**: `MHTfindClosestVertexNoXYZ` skips ripped vertices, and `getTarget` rips each vertex before its own search and leaves it ripped when
+  it will not move: 37,904 vertices (31 %) are frozen by this search at the first scale. Looking at every vertex freezes 48,338 and moves the
+  surface by 0.17 mm on average (95th percentile 0.78, largest 3.8) from the default's. Nothing measured here says which surface is better
+  (rule C: kept in both modes; `Trace::refine_sees_all` and the example's `sees-all` measure it). Vertex 0 is never counted (`vno2 > 0`).
+- **FS-1880**: `stats_vertex_images[i][vertexDebug]` with `vertexDebug` -1: the 8 bytes before the list, the allocator's size field: 8 times the
+  next power of two of the vertices plus 16, its lowest bit set when the memory before is in use. That bit differed between two scales of one
+  synthetic run: printed set, masked in the comparisons.
+- **FS-1881**: `GetMeanAndVariance` returns the square root (`varGrey = sqrt(varGrey)`), used as `2 * variance` in the exponent.
+- `ps[w - 1]` with `w` 0 reads the upper half of the same size field: 0.
+- **Threads**: FreeSurfer runs all of it on one. The port runs the intensities, the neighbourhoods (one list per vertex for all volumes), the
+  lines and the searches on the run's threads; the two things that depend on the vertices' order are settled between them: the nearest
+  vertices are first searched as if every vertex far from its white place moved, and only those whose answer turned out frozen are asked
+  again, in order.
+
+## 16. Checks (relay 81)
+
+- **Five more synthetic placements** of the official program (`prog.py --placed`: one, two and three volumes, labels of `aseg` and of
+  `aparc+aseg`, `--mm-min-p-grey`, a surface pressed flat and turned inside out so that each side lies ahead of the other): each run 20 times
+  with one answer; 79 cases in all. Seven more calls that crash it (`--defects`: no volume, no segmentation, a volume that is not there).
+- **One real head** (ds000005, left, the pial placement, 4 threads on both sides beside other work, first estimates; surfaces and standard output
+  identical): `--mm-refine 2 t2 <T2> t1 <T1>` with `aparc+aseg`: FreeSurfer 236 s, larmorx 26 s; `--mm-refine 1 flair <FLAIR> --mm-min-p-grey 6`
+  with `aseg.presurf`: 216 s and 22 s. The second call's virtual memory at its peak: 1.76 GiB
+  against 1.95.
+- **Every recorded call again** and the numbers of all checks: the validation record (`docs/validation/freesurfer-mris-place-surface.md`).
+- **Speed, before and after this relay** (recon-all's first white and pial calls of that head, 8 threads, the machine's load about 30; the same
+  bits): 16.4 to 12.8 s and 20.0 to 15.1 s. The preprocessing's two volume functions on bytes read straight (2.4 s to 0.2, `brightwm.rs`), the
+  faces' normals and the edges' unit vectors in pairs of `double`s and on threads, the edge and corner tables without a copy of each vertex's lists (1 s
+  less), and in the time step's second pass the faces near a vertex looked up and set in columns once instead of once for each of its faces
+  (`Ctx::now_meet`; the batch tests in the processor's widest vectors, `larmorx_core::wide`).

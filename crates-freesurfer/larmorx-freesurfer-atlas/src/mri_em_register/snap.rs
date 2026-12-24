@@ -207,7 +207,6 @@ impl Snap<'_> {
         flush: bool,
         views_first: bool,
     ) -> Result<(), Fatal> {
-        use std::io::Write;
         let mut a = apply_transform(g, r, self.gca, mri, m)?;
         if views_first {
             views(g, r, &a, stem)?;

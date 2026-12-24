@@ -3,8 +3,8 @@
  "upstream": "FreeSurfer 8.2.0",
  "status": "experimental",
  "queue": "3.6-02 to 3.6-06 (mri_watershed, the whole program)",
- "commit": "8f229317e821",
- "date": "2026-12-22",
+ "commit": "7fb70f3456ba",
+ "date": "2026-12-23",
  "platform": "Linux x86_64",
  "recorded_steps": [
   {
@@ -53,21 +53,21 @@
    "run": "ds000005-sub-01-classic",
    "step": "0012-mri_watershed",
    "mode": "fix",
-   "verdict": "differs",
+   "verdict": "reproduced",
    "exit": 0
   },
   {
    "run": "ds000228-sub-pixar008-classic",
    "step": "0012-mri_watershed",
    "mode": "fix",
-   "verdict": "differs",
+   "verdict": "reproduced",
    "exit": 0
   },
   {
    "run": "ds002422-sub-02-classic",
    "step": "0012-mri_watershed",
    "mode": "fix",
-   "verdict": "differs",
+   "verdict": "reproduced",
    "exit": 0
   },
   {
@@ -81,7 +81,7 @@
    "run": "ds005003-sub-RS001-classic",
    "step": "0012-mri_watershed",
    "mode": "fix",
-   "verdict": "differs",
+   "verdict": "reproduced",
    "exit": 0
   },
   {
@@ -102,203 +102,202 @@
     "SAME": 85
    },
    "fix": {
-    "FIXED": 35,
-    "CLOSE": 17,
-    "SAME": 33
+    "SAME": 65,
+    "FIXED": 20
    }
   },
   "passed": true,
   "fix_dice": {
-   "ds000005-sub-01": 0.9963,
+   "ds000005-sub-01": 1.0,
    "ds000228-sub-pixar008": 1.0,
-   "ds002422-sub-02": 0.997,
-   "ds004173-sub-603309": 0.9934,
-   "ds005003-sub-RS001": 0.9965,
-   "ds005454-sub-16": 0.9495
+   "ds002422-sub-02": 1.0,
+   "ds004173-sub-603309": 0.9936,
+   "ds005003-sub-RS001": 1.0,
+   "ds005454-sub-16": 0.9493
   },
   "causes": {
    "head-ds005454-sub-16": {
-    "default": 0.9495,
-    "with_c_library_functions": 0.9493
+    "default": 0.9493,
+    "rounding_exact": 0.9495
    },
    "label": {
-    "default": 0.9502,
-    "with_c_library_functions": 0.9503
+    "default": 0.9503,
+    "rounding_exact": 0.9502
    },
    "ras": {
-    "default": 0.9873,
-    "with_c_library_functions": 0.9872
+    "default": 0.9872,
+    "rounding_exact": 0.9873
    },
    "native-atlas": {
     "default": 0.9901,
-    "with_c_library_functions": 0.9901
+    "rounding_exact": 0.9901
    },
    "float": {
-    "default": 0.9902,
-    "with_c_library_functions": 1.0
+    "default": 1.0,
+    "rounding_exact": 0.9902
    },
    "no-wta": {
-    "default": 0.9909,
-    "with_c_library_functions": 0.9906
+    "default": 0.9906,
+    "rounding_exact": 0.9909
    },
    "atlas-alone": {
-    "default": 0.9929,
-    "with_c_library_functions": 1.0
+    "default": 1.0,
+    "rounding_exact": 0.9929
    },
    "no-ta": {
-    "default": 0.9931,
-    "with_c_library_functions": 0.9934
+    "default": 0.9934,
+    "rounding_exact": 0.9931
    },
    "atlas": {
-    "default": 0.9933,
-    "with_c_library_functions": 1.0
+    "default": 1.0,
+    "rounding_exact": 0.9933
    },
    "head-ds004173-sub-603309": {
-    "default": 0.9934,
-    "with_c_library_functions": 0.9936
+    "default": 0.9936,
+    "rounding_exact": 0.9934
    },
    "more": {
-    "default": 0.9948,
-    "with_c_library_functions": 1.0
+    "default": 1.0,
+    "rounding_exact": 0.9948
    },
    "noT1": {
-    "default": 0.9956,
-    "with_c_library_functions": 1.0
+    "default": 1.0,
+    "rounding_exact": 0.9956
    },
    "h-t": {
-    "default": 0.9956,
-    "with_c_library_functions": 1.0
+    "default": 1.0,
+    "rounding_exact": 0.9956
    },
    "less": {
-    "default": 0.9957,
-    "with_c_library_functions": 1.0
+    "default": 1.0,
+    "rounding_exact": 0.9957
    },
    "plain": {
-    "default": 0.9958,
-    "with_c_library_functions": 1.0
+    "default": 1.0,
+    "rounding_exact": 0.9958
    },
    "n": {
-    "default": 0.9958,
-    "with_c_library_functions": 1.0
+    "default": 1.0,
+    "rounding_exact": 0.9958
    },
    "seeds": {
-    "default": 0.9958,
-    "with_c_library_functions": 1.0
+    "default": 1.0,
+    "rounding_exact": 0.9958
    },
    "center": {
-    "default": 0.9958,
-    "with_c_library_functions": 1.0
+    "default": 1.0,
+    "rounding_exact": 0.9958
    },
    "debug-voxel": {
-    "default": 0.9958,
-    "with_c_library_functions": 1.0
+    "default": 1.0,
+    "rounding_exact": 0.9958
    },
    "brainsurf": {
-    "default": 0.9958,
-    "with_c_library_functions": 1.0
+    "default": 1.0,
+    "rounding_exact": 0.9958
    },
    "shk": {
-    "default": 0.9958,
-    "with_c_library_functions": 1.0
+    "default": 1.0,
+    "rounding_exact": 0.9958
    },
    "native": {
-    "default": 0.9959,
-    "with_c_library_functions": 1.0
+    "default": 1.0,
+    "rounding_exact": 0.9959
    },
    "seed-edge": {
-    "default": 0.9961,
-    "with_c_library_functions": 1.0
+    "default": 1.0,
+    "rounding_exact": 0.9961
    },
    "recon": {
-    "default": 0.9963,
-    "with_c_library_functions": 1.0
+    "default": 1.0,
+    "rounding_exact": 0.9963
    },
    "seeds12": {
-    "default": 0.9963,
-    "with_c_library_functions": 1.0
+    "default": 1.0,
+    "rounding_exact": 0.9963
    },
    "no-seedpt": {
-    "default": 0.9963,
-    "with_c_library_functions": 1.0
+    "default": 1.0,
+    "rounding_exact": 0.9963
    },
    "surf": {
-    "default": 0.9963,
-    "with_c_library_functions": 1.0
+    "default": 1.0,
+    "rounding_exact": 0.9963
    },
    "head-ds000005-sub-01": {
-    "default": 0.9963,
-    "with_c_library_functions": 1.0
+    "default": 1.0,
+    "rounding_exact": 0.9963
    },
    "head-ds005003-sub-RS001": {
-    "default": 0.9965,
-    "with_c_library_functions": 1.0
+    "default": 1.0,
+    "rounding_exact": 0.9965
    },
    "dark": {
-    "default": 0.997,
-    "with_c_library_functions": 1.0
+    "default": 1.0,
+    "rounding_exact": 0.997
    },
    "dark0": {
-    "default": 0.997,
-    "with_c_library_functions": 1.0
+    "default": 1.0,
+    "rounding_exact": 0.997
    },
    "head-ds002422-sub-02": {
-    "default": 0.997,
-    "with_c_library_functions": 1.0
+    "default": 1.0,
+    "rounding_exact": 0.997
    },
    "surf-sras": {
-    "default": 0.9981,
-    "with_c_library_functions": 1.0
+    "default": 1.0,
+    "rounding_exact": 0.9981
    },
    "nu": {
-    "default": 0.9989,
-    "with_c_library_functions": 1.0
+    "default": 1.0,
+    "rounding_exact": 0.9989
    },
    "nu-atlas": {
-    "default": 0.9991,
-    "with_c_library_functions": 1.0
+    "default": 1.0,
+    "rounding_exact": 0.9991
    },
    "priors": {
-    "default": 0.9993,
-    "with_c_library_functions": 1.0
+    "default": 1.0,
+    "rounding_exact": 0.9993
    },
    "first-temp": {
-    "default": 0.9994,
-    "with_c_library_functions": 1.0
+    "default": 1.0,
+    "rounding_exact": 0.9994
    },
    "man": {
-    "default": 0.9998,
-    "with_c_library_functions": 1.0
+    "default": 1.0,
+    "rounding_exact": 0.9998
    }
   }
  },
  "golden": {
   "reproduce": "f37f6ff7dc7697f4e602acac1a20a3e99bdab8f362107380385a564f72c9f121",
-  "fix": "b91583a707a05d06e87e7835e698ced8b02f706967a436e1860b6b74e0e500ce",
+  "fix": "3e6c66fb6212b0079e90e371a20bd472dacb1ce9051b1bd0c3e04c94f96d8c7b",
   "passed": true
  },
  "memory": [
   {
    "case": "recon-all",
    "mode": "reproduce",
-   "larmorx_mib": 631.1,
-   "freesurfer_mib": 806.8
+   "larmorx_mib": 632.9,
+   "freesurfer_mib": 806.6
   },
   {
    "case": "recon-all",
    "mode": "fix",
-   "larmorx_mib": 630.3,
-   "freesurfer_mib": 806.8
+   "larmorx_mib": 631.8,
+   "freesurfer_mib": 806.6
   },
   {
    "case": "wat",
    "mode": "reproduce",
-   "larmorx_mib": 294.7,
+   "larmorx_mib": 295.5,
    "freesurfer_mib": 355.0
   },
   {
    "case": "wat",
    "mode": "fix",
-   "larmorx_mib": 294.0,
+   "larmorx_mib": 295.9,
    "freesurfer_mib": 355.0
   }
  ],
@@ -413,7 +412,7 @@
   "port_reproduces": 90,
   "heads": {
    "ds000005-sub-01": {
-    "default": {
+    "rounding_exact": {
      "dice": 0.9963,
      "voxels": 10878
     },
@@ -504,7 +503,7 @@
     ]
    },
    "ds000228-sub-pixar008": {
-    "default": {
+    "rounding_exact": {
      "dice": 1.0,
      "voxels": 21
     },
@@ -595,7 +594,7 @@
     ]
    },
    "ds002422-sub-02": {
-    "default": {
+    "rounding_exact": {
      "dice": 0.997,
      "voxels": 10507
     },
@@ -686,7 +685,7 @@
     ]
    },
    "ds004173-sub-603309": {
-    "default": {
+    "rounding_exact": {
      "dice": 0.9934,
      "voxels": 21674
     },
@@ -777,7 +776,7 @@
     ]
    },
    "ds005003-sub-RS001": {
-    "default": {
+    "rounding_exact": {
      "dice": 0.9965,
      "voxels": 14675
     },
@@ -868,7 +867,7 @@
     ]
    },
    "ds005454-sub-16": {
-    "default": {
+    "rounding_exact": {
      "dice": 0.9495,
      "voxels": 248928
     },
@@ -961,7 +960,7 @@
   }
  },
  "corrections_alone": {
-  "commit": "f19bf7271fa6",
+  "commit": "7fb70f3456ba",
   "rows": [
    {
     "head": "ds000005-sub-01",
@@ -1102,24 +1101,24 @@
    {
     "head": "ds000005-sub-01",
     "mask": "the default",
-    "voxels": 1483566,
+    "voxels": 1484280,
     "notices": [
      "FS-1656"
     ],
     "against_freesurfer": {
-     "dice": 0.9963347154805202,
-     "more": 5082,
-     "less": 5796
+     "dice": 1.0,
+     "more": 0,
+     "less": 0
     },
     "against_v8_brainmask": {
-     "dice": 0.9530086895032432,
-     "more": 81938,
-     "less": 56286
+     "dice": 0.9534823332519882,
+     "more": 81615,
+     "less": 55249
     },
     "against_v8_synthstrip": {
-     "dice": 0.9529477833664438,
-     "more": 81938,
-     "less": 56474
+     "dice": 0.9534214116318004,
+     "more": 81615,
+     "less": 55437
     }
    },
    {
@@ -1261,24 +1260,24 @@
    {
     "head": "ds000228-sub-pixar008",
     "mask": "the default",
-    "voxels": 1280450,
+    "voxels": 1280441,
     "notices": [
      "FS-1656"
     ],
     "against_freesurfer": {
-     "dice": 0.9999917997290787,
-     "more": 15,
-     "less": 6
+     "dice": 1.0,
+     "more": 0,
+     "less": 0
     },
     "against_v8_brainmask": {
-     "dice": 0.9719597116139168,
-     "more": 64161,
-     "less": 6017
+     "dice": 0.9719640059502619,
+     "more": 64151,
+     "less": 6016
     },
     "against_v8_synthstrip": {
-     "dice": 0.9672909088306355,
-     "more": 64161,
-     "less": 18097
+     "dice": 0.9672951658304925,
+     "more": 64151,
+     "less": 18096
     }
    },
    {
@@ -1420,24 +1419,24 @@
    {
     "head": "ds002422-sub-02",
     "mask": "the default",
-    "voxels": 1769898,
+    "voxels": 1768789,
     "notices": [
      "FS-1656"
     ],
     "against_freesurfer": {
-     "dice": 0.9970308196232105,
-     "more": 5808,
-     "less": 4699
+     "dice": 1.0,
+     "more": 0,
+     "less": 0
     },
     "against_v8_brainmask": {
-     "dice": 0.9578106242475497,
-     "more": 98790,
-     "less": 48427
+     "dice": 0.9578118316991197,
+     "more": 98210,
+     "less": 48956
     },
     "against_v8_synthstrip": {
-     "dice": 0.957802389651359,
-     "more": 98790,
-     "less": 48457
+     "dice": 0.9578035944746434,
+     "more": 98210,
+     "less": 48986
     }
    },
    {
@@ -1584,25 +1583,25 @@
    {
     "head": "ds004173-sub-603309",
     "mask": "the default",
-    "voxels": 1651702,
+    "voxels": 1651385,
     "notices": [
      "FS-1656",
      "FS-1663"
     ],
     "against_freesurfer": {
-     "dice": 0.993444885807213,
-     "more": 9326,
-     "less": 12348
+     "dice": 0.9935746220103451,
+     "more": 8952,
+     "less": 12291
     },
     "against_v8_brainmask": {
-     "dice": 0.9559158275960551,
-     "more": 78580,
-     "less": 66516
+     "dice": 0.9559635408199821,
+     "more": 78336,
+     "less": 66589
     },
     "against_v8_synthstrip": {
-     "dice": 0.953645973204202,
-     "more": 78580,
-     "less": 74350
+     "dice": 0.9536933550014445,
+     "more": 78336,
+     "less": 74423
     }
    },
    {
@@ -1744,24 +1743,24 @@
    {
     "head": "ds005003-sub-RS001",
     "mask": "the default",
-    "voxels": 2112342,
+    "voxels": 2111985,
     "notices": [
      "FS-1656"
     ],
     "against_freesurfer": {
-     "dice": 0.9965260738574452,
-     "more": 7516,
-     "less": 7159
+     "dice": 1.0,
+     "more": 0,
+     "less": 0
     },
     "against_v8_brainmask": {
-     "dice": 0.9422436683360804,
-     "more": 211013,
-     "less": 22077
+     "dice": 0.9422472320526065,
+     "more": 210817,
+     "less": 22238
     },
     "against_v8_synthstrip": {
-     "dice": 0.9421579910384119,
-     "more": 211013,
-     "less": 22444
+     "dice": 0.9421615468519173,
+     "more": 210817,
+     "less": 22605
     }
    },
    {
@@ -1908,25 +1907,25 @@
    {
     "head": "ds005454-sub-16",
     "mask": "the default",
-    "voxels": 2521136,
+    "voxels": 2516661,
     "notices": [
      "FS-1656",
      "FS-1661"
     ],
     "against_freesurfer": {
-     "dice": 0.9495318485322901,
-     "more": 179411,
-     "less": 69517
+     "dice": 0.9493157637234336,
+     "more": 177593,
+     "less": 72174
     },
     "against_v8_brainmask": {
-     "dice": 0.5164800674008895,
-     "more": 1525584,
-     "less": 338454
+     "dice": 0.5154042143867543,
+     "more": 1524336,
+     "less": 341681
     },
     "against_v8_synthstrip": {
-     "dice": 0.5164800674008895,
-     "more": 1525584,
-     "less": 338454
+     "dice": 0.5154042143867543,
+     "more": 1524336,
+     "less": 341681
     }
    }
   ]

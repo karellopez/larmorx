@@ -12,7 +12,9 @@ Each call is run on the recorded subject's own files, its output into a scratch 
 - the messages: the port's standard output against the call's part of ``recon-all.log``, line by line
   (the folder, the times and the memory masked; the log also holds the standard error).
 
-``--mode fix`` compares the default's surface with the recording instead: how far it lies from it.
+``--mode fix`` is the default: the same file, as no defect is corrected on this call and
+mris_register takes the C library's own functions by default (the user, 2026-12-23). With
+``--rounding exact`` the exactly rounded functions: how far the surface then lies from the recording.
 
     boxed.sh 12 python -P validation/probes/fs-register/replay.py <larmorx-freesurfer> --jobs 3 --threads 1
 """
@@ -84,7 +86,13 @@ def recorded_messages(log: Path, hemi: str) -> list[str]:
 
 
 def one(
-    run: Path, hemi: str, port: Path, mode: str, threads: int, home: Path, keep: Path | None
+    run: Path,
+    hemi: str,
+    port: Path,
+    options: list[str],
+    threads: int,
+    home: Path,
+    keep: Path | None,
 ) -> tuple[bool, str]:
     surf = next(s for s in run.glob("subjects/*/surf") if "fsaverage" not in str(s))
     env = {"PATH": "/usr/bin:/bin", "HOME": os.environ["HOME"], **freesurfer_env()}
@@ -93,7 +101,7 @@ def one(
         args = ["mris_register", "-curv", "-threads", str(threads), str(surf / f"{hemi}.sphere"),
                 str(home / ATLAS.format(h=hemi)), str(out)]  # fmt: skip
         start = time.monotonic()
-        r = subprocess.run([str(port), "--upstream-defects", mode, "freesurfer", *args], env=env,
+        r = subprocess.run([str(port), *options, "freesurfer", *args], env=env,
                            capture_output=True, text=True, errors="replace", check=False)  # fmt: skip
         took = time.monotonic() - start
         name = f"{run.name} {hemi}"
@@ -116,7 +124,7 @@ def one(
         text = f"{name}: {'REPRODUCED' if same else 'DIFFERS'}, messages {'SAME' if said else 'DIFFER'}, {took:.0f} s"
         if not same:
             text += f"; {int((far > 0).sum())} of {len(far)} vertices moved, mean {far.mean():.4g}, 99 % within {np.percentile(far, 99):.4g}, at most {far.max():.4g} mm"
-        return (same and said) or mode == "fix", text
+        return same and said, text
 
 
 def main() -> int:
@@ -125,6 +133,7 @@ def main() -> int:
     ap.add_argument("--jobs", type=int, default=1)
     ap.add_argument("--threads", type=int, default=1)
     ap.add_argument("--mode", choices=("reproduce", "fix"), default="reproduce")
+    ap.add_argument("--rounding", choices=("auto", "exact", "original"), default="auto")
     ap.add_argument("--only", default="", help="runs whose name contains this")
     ap.add_argument("--work", type=Path, help="the scratch folder's parent")
     a = ap.parse_args()
@@ -152,10 +161,11 @@ def main() -> int:
             same &= (pair[0] / f"{h}.sulc").read_bytes() == (pair[1] / f"{h}.sulc").read_bytes()
         text = "the SAME as" if same else "OTHER than"
         print(f"{other.name}: inputs and results {text} the four-thread recording's", flush=True)
+    options = ["--upstream-defects", a.mode, "--rounding", a.rounding]
     good = 0
     with ThreadPoolExecutor(a.jobs) as pool:
         futures = [
-            pool.submit(one, r, h, a.port.resolve(), a.mode, a.threads, ws / FS_HOME, a.work)
+            pool.submit(one, r, h, a.port.resolve(), options, a.threads, ws / FS_HOME, a.work)
             for r, h in calls
         ]
         for f in futures:
@@ -163,7 +173,7 @@ def main() -> int:
             good += ok
             print(text, flush=True)
     print(
-        f"REPLAY-{'PASS' if good == len(calls) else 'FAIL'} {good} of {len(calls)} ({a.mode}, {a.threads} threads)"
+        f"REPLAY-{'PASS' if good == len(calls) else 'FAIL'} {good} of {len(calls)} ({a.mode}, {a.threads} threads{'' if a.rounding == 'auto' else ', rounding ' + a.rounding})"
     )
     return 0 if good == len(calls) else 1
 

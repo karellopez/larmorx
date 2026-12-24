@@ -68,6 +68,7 @@ class BuiltinStub:
                 "args": [family, tool, *args],
                 "threads": environment.get("OMP_NUM_THREADS"),
                 "defects": environment.get("LARMORX_UPSTREAM_DEFECTS"),
+                "rounding": environment.get("LARMORX_ROUNDING"),
                 "afni": {
                     k: v
                     for k, v in environment.items()

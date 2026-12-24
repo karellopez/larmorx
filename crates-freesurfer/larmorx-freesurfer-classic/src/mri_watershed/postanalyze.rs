@@ -23,7 +23,6 @@
 use std::io::Write;
 
 use larmorx_core::defects::{FS_1657, FS_1658};
-use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::cstd::note_glibc07;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::Fatal;
@@ -517,7 +516,7 @@ pub fn post_analyze(
         }
     }
     if parms.watershed_analyze != 0 {
-        let libm = Libm::new(g.mode());
+        let libm = g.libm();
         let mut n: u64 = 0;
         let mut q = 0i32;
         let mut added_size: u64 = 0;

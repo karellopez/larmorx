@@ -115,6 +115,11 @@ CASES = [
     ("ImageMath", "256x256x128", "1,1,1", "3 {out} GD {in} 1"),
     ("ImageMath", "256x256x128", "1,1,1", "3 {out} GE {in} 1"),
     ("ImageMath", "256x256x128", "1,1,1", "3 {out} TruncateImageIntensity {in} 0.01 0.999 256"),
+    ("ImageMath", "256x256x128", "1,1,1", "3 {out} HistogramMatch {in} {in} 128 10"),
+    ("ImageMath", "256x256x128", "1,1,1", "3 {out} NeighborhoodStats {in} 0 1"),
+    ("ImageMath", "256x256x128", "1,1,1", "3 {out} MostLikely 0.2 {in} {in} {in}"),
+    ("ImageMath", "256x256x128", "1,1,1", "3 {out} stack {in} {in} {in}"),
+    ("ImageMath", "256x256x128", "1,1,1", "4 {out} TimeSeriesAssemble 2 0 {in} {in} {in}"),
     (
         "N4BiasFieldCorrection",
         "128x128x96",
@@ -2069,6 +2074,46 @@ def test_mri_em_register_clean_room_needs_no_more_memory_than_freesurfer(tmp_pat
     print(f"mri_em_register {call}: larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f}")
     assert mib <= allowance(fs_mib, entry), (
         f"mri_em_register {call}: larmorx {mib:.0f} MiB, FreeSurfer {fs_mib:.0f} MiB, the entry point {entry:.1f} MiB"
+    )
+
+
+def test_mri_ca_label_clean_room_needs_no_more_memory_than_freesurfer(tmp_path):
+    """FreeSurfer's ``mri_ca_label`` on a recorded head as recon-all calls it, without the passes that make
+    it slow (``-nogibbs`` in place of ``-align`` and the relabelling; the memory is the call's: the atlas,
+    the morph and its inverse) on one thread, against its clean room with recon-all's whole call through
+    the Python entry point on eight (2026-12-23)."""
+    suite = pytest.importorskip("larmorx_validation.parity.freesurfer_mri_ca_label")
+    if why := suite.available():
+        pytest.skip(why)
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    tool = suite._tool()
+    whole = tool.careg.fill(tool.careg.LABEL_ARGS)
+    short = ["-nogibbs", *whole[whole.index("norm.mgz") :]]
+    # the lines of its resources (`mri_ca_label utimesec 88.49`, `mri_ca_label ru_maxrss ...`)
+    resources = r"mri_ca_label (?:[us]timesec|ru_\w+) +[0-9.]+"
+
+    def fresh(d: Path):
+        def reset() -> None:
+            shutil.rmtree(d, ignore_errors=True)
+            (d / "transforms").mkdir(parents=True)
+            for name in ("norm.mgz", "transforms/talairach.m3z"):
+                shutil.copyfile(tool.subject_mri(suite.SMOKE_HEAD) / name, d / name)
+
+        reset()
+        return reset
+
+    o_dir, l_dir = tmp_path / "freesurfer", tmp_path / "larmorx"
+    official = str(tool.fs_home() / "bin" / suite.TOOL)
+    code, fs_mib = _original_peak([official, *short], tool.official_env(1, o_dir), "freesurfer",
+                                  fresh(o_dir), o_dir, (*tool.careg.VOLATILE, resources), "freesurfer")  # fmt: skip
+    assert code == 0
+    cmd = [sys.executable, "-m", "larmorx", "--n-threads", "8", "freesurfer", suite.TOOL, *whole]
+    code, mib, entry, _ = larmorx_peak(cmd, dict(os.environ), l_dir, fs_mib, fresh(l_dir))
+    assert code == 0
+    print(f"mri_ca_label: larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f}")
+    assert mib <= allowance(fs_mib, entry), (
+        f"mri_ca_label: larmorx {mib:.0f} MiB, FreeSurfer {fs_mib:.0f} MiB, the entry point {entry:.1f} MiB"
     )
 
 
@@ -6701,6 +6746,8 @@ FS_WRITERS_CASES = [
     ("AntsN4BiasFieldCorrectionFs", "-i float.mgh -m bytes.mgz -o out.mgh -t 1 1"),
     ("AntsDenoiseImageFs", "-i few.mgz -o out.mgz"),
     ("mri_pretess", "bytes.mgz wm bytes.mgz out.mgz"),
+    ("mri_normalize", "-seed 1 -no1d -mprage bytes.mgz out.mgz"),
+    ("mri_segment", "-noauto -thicken 0 few.mgz out.mgz"),
     ("mri_edit_wm_with_aseg", "-keep-in bytes.mgz bytes.mgz bytes.mgz out.mgz"),
     ("mris_calc", "-o out.mgz bytes.mgz mul float.mgh"),
     ("mris_calc", "float.mgh stats"),

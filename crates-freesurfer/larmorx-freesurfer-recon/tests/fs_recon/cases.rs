@@ -1646,6 +1646,528 @@ pub fn random_last_cases(seed: u64) -> Vec<Case> {
         .collect()
 }
 
+/// The scripts of the longitudinal stream's start.
+const LONG_SCRIPTS: &[&str] = &[
+    "rca-long-tp-init",
+    "rca-base-init",
+    "longmc",
+    "mri_add_new_tp",
+    "make_upright",
+    "fname2stem",
+];
+
+/// The scripts of the longitudinal stream's start by themselves, with stand-ins for the programs they run.
+///
+/// Time points: `t1` (one image, control points), `t2` (two), `t3` (one, in no base), `t4` (none); bases (of `t1` and
+/// `t2`): `b1`, `b4` (its time points made since), `b5` (the same, then edited), `b2` (of `t1` alone), `b3`
+/// (affine).
+pub fn long_cases() -> Vec<Case> {
+    let mut v = Vec::new();
+    let mut add = |prog: &'static str, a: &str, fail: &str| {
+        v.push(c(prog, a).file("fail.txt", fail));
+    };
+    let start = "rca-long-tp-init";
+    let logs = "-log <D>/a.log -cf <D>/a.cmd -sf <D>/a.status";
+    for a in [
+        "",
+        "--help",
+        "-helper",
+        "-version",
+        "-long",
+        "-long t1",
+        "-long t1 b1",
+        "-long t1/ b1/",
+        "-longitudinal t1 b1 -nolog",
+        &format!("-long t1 b1 -s other {logs}"),
+        &format!("-long t1 b1 -sb deep/er {logs}"),
+        &format!("-long t1 b1 {logs} -hemi lh"),
+        &format!("-long t1 b1 {logs} -hemi x"),
+        &format!("-long t1 b1 {logs} -hemi"),
+        &format!("-long t1 b1 {logs} -uselongbasectrlvol"),
+        &format!("-long t1 b1 {logs} -conf2hires"),
+        &format!("-long t1 b1 {logs} -dontrun"),
+        &format!("-long t1 b1 {logs} -dontrun -conf2hires"),
+        &format!("-long t1 b1 {logs} -cp-fp"),
+        &format!("-long t1 b1 {logs} -cp-fp -no-cp-fp"),
+        &format!("-long t1 b4 {logs}"),
+        &format!("-long t1 b4 {logs} -cp-force"),
+        &format!("-long t1 b4 {logs} -cp-force -no-cp-force --force-update"),
+        &format!("-long t1 b5 {logs}"),
+        &format!("-long t1 b5 {logs} -hemi rh -dontrun"),
+        &format!("-long t1 b1 {logs} -expert in/long"),
+        "-long t1 b1 -expert in/twice",
+        "-long t1 b1 -expert in/none",
+        "-long t1 b1 -log a.log -cf b.cmd",
+        "-long t1 b1 -log nodir/a.log",
+        "-long t1 b1 -log <D>/nodir/a.log",
+        "-long t1 b1 -cf <D>/nodir/a.cmd",
+        "-long t1 b1 -sd <D>/subjects",
+        "-long t1 b1 -sd",
+        "-long t3 b1",
+        "-long t4 b1",
+        "-long t1 nobase",
+        "-long t1 b1 -nope x",
+        "-long-samseg b1",
+        &format!("-long-samseg b1 seg1 {logs}"),
+        "-s t9",
+        "-hemi lh",
+        "-uselongbasectrlvol -dontrun",
+    ] {
+        add(start, a, "");
+    }
+    for k in ["mri_map_cpdat", "mri_convert"] {
+        for n in 1..=2 {
+            add(start, &format!("-long t1 b1 {logs}"), &format!("{k} {n} 3"));
+        }
+    }
+    let base = "rca-base-init";
+    for a in [
+        "",
+        "-help",
+        "--version",
+        "-base",
+        "-base n1",
+        "-tp t1 -base n1",
+        "-base n1 -tp n1",
+        "-base n1 -tp t1/",
+        &format!("-base n1/ -tp t1 {logs}"),
+        &format!("-base n1 -tp t1 -tp t2 {logs}"),
+        &format!("-base n1 -base-tp t1 -tp t2 -tp t3 -tp t1 {logs} -base-invol nu.mgz"),
+        &format!("-base-affine n1 -tp t1 -tp t2 {logs}"),
+        &format!("-base-affine n1 -tp t1 {logs}"),
+        &format!("-base b1 -tp t1 -tp t2 {logs}"),
+        &format!("-s n1 -tp t1 -tp t2 {logs} -nobase-init"),
+        &format!("-base n1 -tp t1 -tp t2 {logs} -nobase-init -base-init -noskullstrip"),
+        &format!("-base n1 -tp t1 {logs} -noskullstrip -skullstrip"),
+        "-base n1 -tp t1 -tp t2 -log a.log -cf b.cmd -sf c.status",
+        "-base n1 -tp t1 -log <D>/nodir/a.log",
+        "-base n1 -tp t1 -cf <D>/nodir/a.cmd -sf <D>/nodir/x",
+        "-base n1 -tp t1 -sd <D>/subjects",
+        "-base n1 -tp t1 -no-log",
+        "-base n1 -nope",
+    ] {
+        add(base, a, "");
+    }
+    let two = format!("-base n1 -tp t1 -tp t2 {logs}");
+    for fail in [
+        "mri_diff 1 1",
+        "mri_robust_template 1 1",
+        "mri_robust_template 2 2",
+        "mri_robust_template 3 1",
+        "mri_concatenate_lta 1 1",
+        "mri_concatenate_lta 2 2",
+    ] {
+        add(base, &two, fail);
+    }
+    for fail in [
+        "mri_convert 1 1",
+        "mri_convert 2 1",
+        "mri_robust_register 1 1",
+        "mri_concatenate_lta 1 1",
+    ] {
+        add(base, &format!("-base n1 -tp t1 {logs}"), fail);
+    }
+    add(
+        base,
+        &two.replace("-base ", "-base-affine "),
+        "mri_robust_template 2 1",
+    );
+    for a in [
+        "",
+        "-help",
+        "-version",
+        "-long t1",
+        "-long t1 b1",
+        "-long t1/ b1/ -s other",
+        "-long t1 b1 --log <D>/a.log",
+        "-long t1 b1 --log a.log -conf2hires",
+        "-long t1 b1 -conf2hires -no-conf2hires --nolog",
+        "-long t1 b1 --log nodir/a.log",
+        "-long t1 b4",
+        "-long t1 b4 -no-force-update",
+        "-long t1 b4 -no-force-update -conf2hires",
+        "-long t1 b4 -no-force-update --force-update",
+        "-long t1 b5 --no-force-update",
+        "-long t2 b1",
+        "-long t2 b1 -conf2hires",
+        "-long t2 b4 -no-force-update",
+        "-long t2 b5 -no-force-update",
+        "-long t3 b1",
+        "-long t4 b1",
+        "-long t4 b1 --log <D>/a.log",
+        "-long t9 b1",
+        "-long t1 b9",
+        "-long t1 b1 -sd <D>/subjects",
+        "-long t1 b1 --tmp x --nocleanup --cleanup",
+        "-long t1 b1 --tmpdir",
+        "-long t1 b1 --nope",
+        "-s t1",
+        "-conf2hires",
+    ] {
+        add("longmc", a, "");
+    }
+    for (a, fail) in [
+        ("-long t1 b1", "mri_convert 1 1"),
+        ("-long t1 b1", "mri_convert 2 2"),
+        ("-long t1 b1 -conf2hires", "tkregister2_cmdl 1 1"),
+        ("-long t1 b1 -conf2hires", "mri_concatenate_lta 1 1"),
+        ("-long t1 b1 -conf2hires", "mri_vol2vol 1 1"),
+        ("-long t2 b1", "mri_concatenate_lta 2 1"),
+        ("-long t2 b1", "mri_robust_template 1 1"),
+        ("-long t2 b1", "mri_convert 1 1"),
+    ] {
+        add("longmc", a, fail);
+    }
+    for a in [
+        "",
+        "b1",
+        "b1 t3",
+        "b1 t1",
+        "b3 t3",
+        "b9 t3",
+        "b1 t9",
+        "nolist t3",
+        "b1 t4",
+        "nonorm t3",
+        "b1 t3 more",
+    ] {
+        add("mri_add_new_tp", a, "");
+    }
+    for fail in [
+        "mri_robust_register 1 1",
+        "mri_robust_template 1 1",
+        "mri_diff 1 1",
+        "mri_concatenate_lta 1 1",
+    ] {
+        add("mri_add_new_tp", "b1 t3", fail);
+    }
+    for k in 2..=3 {
+        add(
+            "mri_add_new_tp",
+            "b3 t3",
+            &format!("mri_robust_register {k} 1"),
+        );
+    }
+    let head = "subjects/t1/mri/norm.mgz up.mgz up.lta";
+    for (a, fail) in [
+        ("", ""),
+        ("a b", ""),
+        (head, ""),
+        ("subjects/t1/mri/norm.mgz other/up.mgz up.lta more", ""),
+        (head, "mri_convert 1 1"),
+        (head, "mri_robust_register 1 2"),
+        (head, "mri_robust_register 1 1"),
+    ] {
+        add("make_upright", a, fail);
+    }
+    for a in [
+        "",
+        "f.mgz",
+        "a/f.nii.gz",
+        "a/b/f.nii",
+        "./f.mgh",
+        "f.x",
+        "f",
+        ".mgz",
+        "a b",
+        "f.mgz.gii",
+        "/f.annot",
+        "f.MGZ",
+    ] {
+        add("fname2stem", a, "");
+    }
+    let long = |a: &str| c(start, a).file("fail.txt", "");
+    v.push(long("-long t1 b4").env("FS_RCA_LONG_TP_INIT_CP_FORCE", "1"));
+    v.push(long("-long t1 b1").env("FS_RCA_LONG_TP_INIT_CP_FP", "1"));
+    v.push(long("-long t1 b1").env("FS_RCA_LONG_TP_INIT_CP_FP", "x"));
+    v.push(long("-long t1 b1").env("PBS_JOBID", "12"));
+    v.push(long("-long t1 b1").env("SUBJECTS_DIR", "subjects"));
+    v.push(long("-long t1 b1").unset("SUBJECTS_DIR"));
+    v.push(long("-long t1 b1").unset("FREESURFER_HOME"));
+    v.push(long("-long t1 b1 -expert in/long").file("in/long", "longmc -n\n"));
+    let of = |prog: &'static str, a: &str| c(prog, a).file("fail.txt", "");
+    v.push(of(base, "-base n1 -tp t1 -tp t2").env("SUBJECTS_DIR", "subjects"));
+    v.push(of(base, "-base n1 -tp t1").unset("SUBJECTS_DIR"));
+    v.push(of("longmc", "-long t1 b4").env("RCA_LONGMC_FORCE_UPDATE", "0"));
+    v.push(of("longmc", "-long t1 b4").env("RCA_LONGMC_FORCE_UPDATE", "x"));
+    v.push(of("longmc", "-long t1 b1").env("SUBJECTS_DIR", "subjects"));
+    v.push(of("longmc", "-long t1 b1").unset("SUBJECTS_DIR"));
+    v.push(of("longmc", "-long t5 b1").file("subjects/t5/mri/orig/001.MGZ", ""));
+    v.push(
+        of("longmc", "-long t5 b1")
+            .file("subjects/t5/mri/orig/001.MGZ", "")
+            .file("subjects/t5/mri/orig/002.MGZ", ""),
+    );
+    v.push(
+        of("longmc", "-long t5 b1")
+            .file("subjects/t5/mri/orig/001.mgz", "")
+            .file("subjects/t5/mri/orig/002.mgz", "")
+            .file("subjects/t5/mri/orig/001.lta", ""),
+    );
+    v.push(of("mri_add_new_tp", "b1 t3").unset("SUBJECTS_DIR"));
+    v.push(of("mri_add_new_tp", "b1 t3").unset("FREESURFER_HOME"));
+    v.push(of("mri_add_new_tp", "b1 t3").env("SUBJECTS_DIR", "<D>/nowhere"));
+    v.push(of("mri_add_new_tp", "b1 t3").env("SUBJECTS_DIR", "subjects"));
+    v
+}
+
+/// recon-all's longitudinal calls, with stand-ins: a base made, a time point from it, both again, and what
+/// they add to the later steps.
+pub fn long_run_cases() -> Vec<Case> {
+    let mut v = Vec::new();
+    let r = |a: &str, fail: &str| c("recon-all", a).file("fail.txt", fail);
+    let two = "-base n1 -tp t1 -tp t2";
+    for a in [
+        format!("{two} -all"),
+        format!("{two} -all -no-v8"),
+        format!("{two} -all -no-v8 -dontrun"),
+        format!("{two} -autorecon1 -no-v8 -base-affine n1"),
+        format!("{two} -autorecon1 -no-v8 -base-invol nu.mgz"),
+        format!("{two} -motioncor -no-v8 -nobase-init"),
+        format!("{two} -normalization -no-v8"),
+        format!("{two} -base-init -no-v8"),
+        format!("{two} -autorecon1 -no-v8 -expert in/long -xopts-overwrite"),
+        "-base n1 -tp t1 -autorecon1 -no-v8".to_owned(),
+        "-base b4 -tp t1 -tp t2 -all -no-v8".to_owned(),
+        "-base b5 -tp t1 -tp t2 -autorecon2 -no-v8".to_owned(),
+        "-base b5 -tp t1 -tp t2 -autorecon2 -autorecon3 -no-v8 -parallel".to_owned(),
+        "-long t1 b4 -all".to_owned(),
+        "-long t1 b4 -all -no-v8".to_owned(),
+        "-long t1 b1 -all -no-v8".to_owned(),
+        "-long t1 b5 -all -no-v8".to_owned(),
+        "-long t1 b5 -all -no-v8 -parallel".to_owned(),
+        "-long t1 b5 -all -no-v8 -dontrun".to_owned(),
+        "-long t1 b1 -all -no-v8 -hemi lh".to_owned(),
+        "-long t1 b1 -all -no-v8 -uselongbasectrlvol".to_owned(),
+        "-long t1 b1 -all -no-v8 -asegbase".to_owned(),
+        "-long t1 b1 -all -no-v8 -noasegfusion".to_owned(),
+        "-long t1 b1 -all -no-v8 -conf2hires".to_owned(),
+        "-long t1 b1 -all -no-v8 -T2pial".to_owned(),
+        "-long t1 b1 -all -no-v8 -expert in/long -xopts-overwrite -nosurfreg".to_owned(),
+        "-long t1 b1 -autorecon1 -no-v8 -notime".to_owned(),
+        // (FS-1828: which program's expert options reach mri_normalize)
+        "-long t1 b1 -nuintensitycor -normalization -no-v8 -expert in/expert3 -xopts-overwrite"
+            .to_owned(),
+        "-long t3 b1 -addtp -autorecon1 -no-v8".to_owned(),
+        "-long t3 b3 -addtp -autorecon1 -no-v8".to_owned(),
+        "-long t3 b1 -addtp -autorecon1 -no-v8 -dontrun".to_owned(),
+        "-long t3 b1 -autorecon1 -no-v8".to_owned(),
+        "-long-samseg b1 seg1 -autorecon2-samseg -no-v8".to_owned(),
+        "-long-samseg b1 seg1 -autorecon2-samseg -autorecon3 -no-v8 -dontrun".to_owned(),
+        "-s made -restart <D>/kept.tar -calabel -ccseg -no-v8".to_owned(),
+        "-s made -restart kept.tar -ccseg -no-v8".to_owned(),
+        "-s made -restart <D>/old.tar -calabel -no-v8".to_owned(),
+    ] {
+        v.push(r(&a, ""));
+    }
+    for (a, fails) in [
+        (
+            "-long t3 b1 -addtp -autorecon1 -no-v8",
+            &["mri_robust_register 1 1", "mri_convert 1 1"][..],
+        ),
+        (
+            "-long t1 b1 -all -no-v8",
+            &[
+                "mri_map_cpdat 1 1",
+                "mri_convert 2 3",
+                "mri_normalize 1 1",
+                "mri_fuse_segmentations 1 1",
+                "mri_ca_register 1 1",
+                "mri_place_surface 1 1",
+            ],
+        ),
+        (
+            "-base n1 -tp t1 -tp t2 -all -no-v8",
+            &["mri_diff 1 1", "mri_robust_template 2 1", "mri_mask 1 1"],
+        ),
+        ("-base n1 -tp t1 -all -no-v8", &["mri_robust_register 1 1"]),
+    ] {
+        for f in fails {
+            v.push(r(a, f));
+        }
+    }
+    v
+}
+
+/// Random longitudinal calls of recon-all with stand-ins.
+pub fn random_long_cases(seed: u64) -> Vec<Case> {
+    let mut state = seed;
+    let mut next = |n: usize| {
+        state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        ((state >> 33) as usize) % n
+    };
+    let calls = [
+        "-long t1 b1",
+        "-long t1 b4",
+        "-long t1 b5",
+        "-long t3 b1 -addtp",
+        "-base n1 -tp t1 -tp t2",
+        "-base n1 -tp t1",
+        "-base b4 -tp t1 -tp t2",
+        "-base b5 -tp t1 -tp t3",
+    ];
+    let own = [
+        "-uselongbasectrlvol",
+        "-asegbase",
+        "-noasegbase",
+        "-asegfusion",
+        "-noasegfusion",
+        "-all",
+        "-autorecon1",
+        "-autorecon2",
+        "-expert in/long -xopts-overwrite",
+        "-nobase-init",
+        "-base-init",
+    ];
+    (0..200)
+        .map(|k| {
+            let mut a = calls[next(calls.len())].to_owned();
+            for _ in 0..1 + next(5) {
+                a.push(' ');
+                a.push_str(match next(3) {
+                    0 => own[next(own.len())],
+                    1 => STEP_FLAGS[next(STEP_FLAGS.len())],
+                    _ => SURFACE_FLAGS[next(SURFACE_FLAGS.len())],
+                });
+            }
+            if next(4) > 0 {
+                a.push_str(" -no-v8");
+            }
+            if k % 5 == 4 {
+                a.push_str(" -dontrun");
+            }
+            let mut fail = if next(3) == 0 {
+                let of = [stand_in::PROGRAMS, stand_in::LONGITUDINAL][next(2)];
+                format!("{} {} {}", of[next(of.len())], 1 + next(3), 1 + next(3))
+            } else {
+                String::new()
+            };
+            // (which of the masks made side by side is the first changes)
+            if a.contains("-multistrip")
+                && (fail.starts_with("mri_watershed") || fail.starts_with("mri_mask"))
+            {
+                fail.clear();
+            }
+            c("recon-all", &a).file("fail.txt", &fail)
+        })
+        .collect()
+}
+
+/// The time points and bases of the longitudinal cases.
+fn time_points(dir: &Path, case: &Case) {
+    let names = |a: &str| case.args.iter().any(|x| x.trim_end_matches('/') == a);
+    text(
+        dir,
+        "in/long",
+        "longmc --no-force-update\nrca-base-init -noskullstrip\nrca-long-tp-init -cp-force\n",
+    );
+    text(dir, "in/twice", "longmc -a\nlongmc -b\n");
+    text(dir, "fsh/sources.csh", "# nothing\n");
+    let cross = [
+        "mri/norm.mgz",
+        "mri/T1.mgz",
+        "mri/orig.mgz",
+        "mri/nu.mgz",
+        "mri/brainmask.mgz",
+        "mri/rawavg.mgz",
+        "mri/wm.mgz",
+        "mri/aseg.auto_noCCseg.mgz",
+        "mri/aseg.presurf.mgz",
+        "mri/aseg.mgz",
+        "mri/filled.mgz",
+    ];
+    for t in ["t1", "t2", "t3", "t4"] {
+        for f in cross {
+            text(dir, &format!("subjects/{t}/{f}"), "");
+        }
+    }
+    for f in ["t1/mri/orig/001.mgz", "t3/mri/orig/001.mgz"] {
+        text(dir, &format!("subjects/{f}"), "");
+    }
+    for r in ["002", "001"] {
+        for end in [".mgz", ".lta", "-iscale.txt"] {
+            text(dir, &format!("subjects/t2/mri/orig/{r}{end}"), "");
+        }
+    }
+    std::fs::create_dir_all(dir.join("subjects/t4/mri/orig")).expect("a folder");
+    let points = "1 2 3\ninfo\nnumpoints 1\nuseRealRAS 1\n";
+    text(dir, "subjects/t1/tmp/control.dat", points);
+    text(dir, "subjects/nolist/x", "");
+    text(dir, "subjects/nonorm/base-tps", "t1\n");
+    let made = |s: &str| {
+        for f in MADE.iter().chain(ENDED) {
+            text(dir, &format!("subjects/{s}/{f}"), "");
+        }
+        for f in SURFACES {
+            for h in ["lh", "rh"] {
+                text(dir, &format!("subjects/{s}/{}", f.replace("<h>", h)), "");
+            }
+        }
+        text(dir, &format!("subjects/{s}/stats/entowm.stats"), ENTO);
+        text(
+            dir,
+            &format!("subjects/{s}/stats/synthseg.vol.csv"),
+            VOLUMES,
+        );
+    };
+    for b in ["b1", "b2", "b3", "b4", "b5"] {
+        if !names(b) {
+            continue;
+        }
+        let of = |f: &str| format!("subjects/{b}/{f}");
+        made(b);
+        let points = if b == "b2" { "t1\n" } else { "t1\nt2\n" };
+        text(dir, &of("base-tps"), points);
+        text(dir, &of("mri/brainmask_template.mgz"), "");
+        text(dir, &of("mri/ctrl_vol.mgz"), "");
+        text(dir, &of("mri/bias_vol.mgz"), "");
+        text(dir, &of("mri/aseg.auto_noCCseg.label_intensities.txt"), "");
+        for t in points.lines() {
+            text(dir, &of(&format!("mri/transforms/{t}_to_{b}.lta")), "");
+            text(dir, &of(&format!("mri/transforms/{b}_to_{t}.lta")), "");
+        }
+        if b == "b3" {
+            text(dir, &of("mri/transforms/t1_to_b3_affine.lta"), "");
+        }
+        if b == "b4" || b == "b5" {
+            for t in ["t1", "t2"] {
+                let s = format!("{t}.long.{b}");
+                made(&s);
+                let own = |f: &str| format!("subjects/{s}/{f}");
+                for h in ["lh", "rh"] {
+                    for f in ["orig_white", "orig_pial"] {
+                        text(dir, &own(&format!("surf/{h}.{f}")), "");
+                    }
+                }
+                for f in ["brainmask", "aseg"] {
+                    text(dir, &own(&format!("mri/{f}_{b}.mgz")), "");
+                }
+                text(dir, &own("mri/rawavg.mgz"), "");
+                text(dir, &own("tmp/control.dat"), "");
+                if t == "t2" {
+                    text(dir, "subjects/t2/mri/orig/001-to-base.lta", "");
+                    text(dir, "subjects/t2/mri/orig/002-to-base.lta", "");
+                }
+            }
+        }
+    }
+    if names("b5") {
+        for (f, dt) in [
+            ("b5/mri/brainmask.mgz", 50),
+            ("b5/mri/transforms/t2_to_b5.lta", 40),
+            ("b5/surf/lh.white", 60),
+            ("b5/surf/rh.sphere", 60),
+            ("b5/surf/rh.pial", 70),
+            ("t1/tmp/control.dat", 30),
+            ("t1/mri/orig/001.mgz", 20),
+        ] {
+            touch(&dir.join("subjects").join(f), dt);
+        }
+    }
+}
+
 const LAST_FLAGS: &[&str] = &[
     "-all",
     "-autorecon2",
@@ -1943,10 +2465,59 @@ const STEP_FLAGS: &[&str] = &[
     "-no-allow-filled-edit",
 ];
 
-/// Whether a case leaves files outside its folder (`-onlyversions` in `/tmp`): only the probe, which
-/// gives each run a `/tmp` of its own, runs it with `reproduce`.
+/// Whether the case is one of the longitudinal stream's.
+fn longitudinal(case: &Case) -> bool {
+    LONG_SCRIPTS.contains(&case.prog)
+        || case
+            .args
+            .iter()
+            .any(|a| a == "t1" || a == "t3" || a == "seg1")
+}
+
+/// A `tar` file (ustar) with one small file.
+fn small_tar(to: &Path, name: &str, body: &[u8]) {
+    let mut h = vec![0u8; 512];
+    let mut put = |at: usize, s: &str| h[at..at + s.len()].copy_from_slice(s.as_bytes());
+    put(0, name);
+    put(100, "0000644\0");
+    put(108, "0000000\0");
+    put(116, "0000000\0");
+    put(124, &format!("{:011o}\0", body.len()));
+    put(136, "00000000000\0");
+    put(148, "        ");
+    put(156, "0");
+    put(257, "ustar\x0000");
+    let sum: u32 = h.iter().map(|&b| u32::from(b)).sum();
+    h[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
+    h.extend_from_slice(body);
+    h.resize(1024 + 1024, 0);
+    std::fs::write(to, h).expect("written");
+}
+
+/// The names in a `tar` file, in order (its members' sizes and times are the run's).
+fn tar_names(b: &[u8]) -> String {
+    let field = |f: &[u8]| {
+        let n = f.iter().position(|&c| c == 0).unwrap_or(f.len());
+        String::from_utf8_lossy(&f[..n]).trim().to_owned()
+    };
+    let mut names = Vec::new();
+    let mut at = 0;
+    while let Some(h) = b.get(at..at + 512).filter(|h| h[0] != 0) {
+        names.push(field(&h[..100]));
+        let size = usize::from_str_radix(&field(&h[124..136]), 8).unwrap_or(0);
+        at += 512 + size.div_ceil(512) * 512;
+    }
+    names.sort();
+    names.iter().map(|n| format!("{n}\n")).collect()
+}
+
+/// Whether a case leaves files outside its folder (`-onlyversions` in `/tmp`), or takes several runs in the order
+/// a folder gives them (`longmc`): only the probe, which gives each run a `/tmp` of its own and both sides the
+/// same kind of folder, runs it.
 pub fn outside(case: &Case) -> bool {
-    case.args.iter().any(|a| a == "-onlyversions")
+    let has = |a: &str| case.args.iter().any(|x| x == a);
+    let several = case.files.iter().any(|f| f.0.contains("orig/002."));
+    has("-onlyversions") || (case.prog == "longmc" && (has("t2") || several))
 }
 
 /// Random calls: three to eight flags of every kind, from a seeded generator of its own.
@@ -2326,8 +2897,14 @@ pub fn write_fixture(dir: &Path, case: &Case) {
         }
         _ => {}
     }
+    if longitudinal(case) {
+        time_points(dir, case);
+    }
     for (name, body) in &case.files {
         text(dir, name, body);
+    }
+    if case.args.iter().any(|a| a == "<D>/old.tar") {
+        small_tar(&dir.join("old.tar"), "./from-the-tar", b"kept\n");
     }
 }
 
@@ -2380,10 +2957,10 @@ pub fn run_port(case: &Case, dir: &Path, mode: UpstreamDefects) -> (u8, Vec<u8>,
 }
 
 /// The stand-ins of a case in `dir`, for the port.
-fn player(dir: &Path) -> StandIn {
+pub fn player(dir: &Path) -> StandIn {
     let dir = dir.to_path_buf();
     std::sync::Arc::new(move |s: &Settings, prog: &str, args: &[String]| {
-        if !stand_in::PROGRAMS.contains(&prog) {
+        if !stand_in::plays(prog) {
             return None;
         }
         let env = |k: &str| {
@@ -2403,6 +2980,12 @@ fn player(dir: &Path) -> StandIn {
 
 fn settings_of(case: &Case, dir: &Path, mode: UpstreamDefects) -> Settings {
     let mut env = env_of(case, dir);
+    // (a file in the place of larmorx's program for `talairach_avi`: recon-all asks whether there is one)
+    let stamp = dir.join("fsh/build-stamp.txt");
+    env.push((
+        "LARMORX_BIN".to_owned(),
+        stamp.to_string_lossy().into_owned(),
+    ));
     if cfg!(windows) {
         // the system's own temporary folder
         for k in ["TMP", "TEMP"] {
@@ -2503,6 +3086,7 @@ pub fn mask(raw: &[u8], dir: &Path, uname: &str) -> String {
     }
     let mut lines = String::new();
     let mut traceback = false;
+    let mut restart = false;
     let mut last = String::new();
     for l in t.lines() {
         // a Python traceback: its last line
@@ -2538,11 +3122,26 @@ pub fn mask(raw: &[u8], dir: &Path, uname: &str) -> String {
                 continue;
             }
         }
+        // -restart: the names tar prints, the environment and the variables, up to the next step
+        if l.starts_with("Create Restart File ") || l.starts_with("Restart using ") {
+            restart = true;
+            lines.push_str(l);
+            lines.push('\n');
+            continue;
+        }
+        restart &= !l.starts_with("#-----");
+        if restart {
+            continue;
+        }
         let l = if l.starts_with("Waiting for PID ") || l.starts_with("PIDs (") {
             let n = l.split('(').nth(1).map_or(0, |t| t.split(' ').count());
             format!("{} {n} side by side", &l[..4])
         } else if l.starts_with("SynthSeed ") {
             "SynthSeed <n>".to_owned()
+        } else if l.starts_with("Longmc-Run-Time-Sec ") {
+            "Longmc-Run-Time-Sec <n>".to_owned()
+        } else if l.starts_with("Longmc-Run-Time-") {
+            l.replace(|c: char| c.is_ascii_digit(), "n")
         } else if l.starts_with("pid ") {
             "pid <n>".to_owned()
         } else if l.starts_with("ERROR: current group (") {
@@ -2578,6 +3177,7 @@ pub fn mask(raw: &[u8], dir: &Path, uname: &str) -> String {
     }
     // (a stand-in's file read as a volume: its type is letters of the case's folder)
     let t = mask_number(&in_order(&lines), "unsupported MRI data type: ");
+    let t = mask_number(&t, "tmp.make_upright.");
     mask_number(&t, "fs-check-version-test-")
 }
 
@@ -2650,6 +3250,7 @@ const NOT_COMPARED: &[&str] = &[
     "FS_LICENSE",
     "TMP",
     "TEMP",
+    "LARMORX_BIN",
 ];
 /// The lines of tcsh's `limit` and of `free`.
 const SYSTEM_LINES: &[&str] = &[
@@ -2743,6 +3344,19 @@ fn content(p: &Path, dir: &Path, uname: &str) -> String {
                 }
             }
         };
+    }
+    if name.ends_with("orig_nu.log") {
+        // (fs_time's lines over the program's: their figures' lengths are the run's)
+        let b = std::fs::read(p).unwrap_or_default();
+        if ["@#@FSTIME ", "Command exited "]
+            .iter()
+            .any(|k| b.starts_with(k.as_bytes()))
+        {
+            return "the times over the program's lines\n".to_owned();
+        }
+    }
+    if name.ends_with(".tar") {
+        return tar_names(&std::fs::read(p).unwrap_or_default());
     }
     if name.ends_with("recon-all.local-copy") {
         return "the script\n".to_owned();
@@ -2838,7 +3452,7 @@ pub fn quick(case: &Case, k: usize, n: usize) -> bool {
 }
 
 /// Whether the default's text of a case is the same on every system: the case neither names this
-/// system or its temporary folder, nor runs a program of its own, nor makes a link to a file that is
+/// system or its temporary folder, nor runs a program of its own (or the system's `tar`), nor makes a link to a file that is
 /// not there.
 pub fn portable(case: &Case) -> bool {
     let has = |a: &str| case.args.iter().any(|x| x == a);
@@ -2850,6 +3464,7 @@ pub fn portable(case: &Case) -> bool {
         || has("--test")
         || has("-termscript")
         || has("-skip-nu-intensity-cor")
+        || (has("-restart") && replaced(case))
         || (link && !has("-dontrun")))
 }
 

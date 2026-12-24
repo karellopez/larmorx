@@ -10,5 +10,5 @@ source. What the clean room may use is the spec, the open tool
 - `orders.py`: prepares a head, runs the model, compares it with FreeSurfer's labels, and keeps the labels of other random orders
   as the variants `o<k>` of the open tool.
 
-What it showed: the text's five corrections (the spec's head), and with them FreeSurfer's labels bit for bit where the model draws
+What it showed: the text's five corrections (the spec's head), and with them FreeSurfer's labels bit for bit on all six recorded heads where the model draws
 FreeSurfer's own random orders (seed -1); with other seeds, how much the order of the visits decides (the spec's §7.3). Results: the spec's §7.4.

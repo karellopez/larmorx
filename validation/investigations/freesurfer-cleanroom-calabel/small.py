@@ -1,0 +1,431 @@
+# SPDX-License-Identifier: Apache-2.0
+"""`mri_ca_label` on a small atlas and small heads, FreeSurfer's official program beside a candidate:
+the options and the short command lines, some seconds a run (README.md).
+
+    python -P small.py --candidate '<command line>' [--only <names>] [--show <n>] [--threads 2] [--jobs 1]
+
+The atlas (64^3 voxels, a prior point every 2 and a node every 4, with the labels beside each class), the heads
+and the transforms are made here from seeded random numbers and plain arithmetic: the atlas counts ten
+heads whose structures lie a little apart. FreeSurfer runs through the oracle-output cache; every file
+written, both streams (times and memory masked) and the exit status must be equal.
+"""
+
+from __future__ import annotations
+
+import argparse
+import difflib
+import fcntl
+import gzip
+import os
+import re
+import shlex
+import struct
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "freesurfer-mri-ca-label-compare"))
+import calabel  # noqa: E402
+from larmorx_validation import oracle_cache  # noqa: E402
+
+N = 64
+#: The labels of a head: mean and variance in the atlas.
+CLASSES = {0: (6.0, 30.0), 2: (107.0, 40.0), 41: (106.0, 42.0), 3: (64.0, 70.0), 42: (65.0, 66.0), 4: (24.0, 60.0),
+           43: (25.0, 55.0), 5: (30.0, 80.0), 44: (31.0, 75.0), 17: (72.0, 40.0), 53: (73.0, 45.0), 18: (69.0, 38.0),
+           54: (70.0, 36.0), 24: (38.0, 90.0), 12: (88.0, 35.0), 51: (87.0, 33.0), 13: (98.0, 30.0), 52: (97.0, 28.0),
+           10: (92.0, 44.0), 49: (91.0, 40.0), 16: (90.0, 50.0), 7: (96.0, 42.0), 46: (95.0, 40.0), 8: (62.0, 60.0),
+           47: (61.0, 58.0), 31: (45.0, 110.0), 63: (46.0, 100.0), 77: (78.0, 60.0), 80: (58.0, 120.0), 14: (26.0, 50.0)}  # fmt: skip
+
+
+def label(p: np.ndarray) -> np.ndarray:
+    """The label at points (voxels, the last axis x, y, z; y down, z forward): shells of an ellipsoid, a left
+    (larger x) and a right half, and the structures inside."""
+    p = p / 2.0  # (the shapes are given in a head of 32 voxels)
+    left = p[..., 0] > 16.0
+    side = np.abs(p[..., 0] - 16.0)
+
+    def ball(c: tuple[float, float, float], r: tuple[float, float, float]) -> np.ndarray:
+        q = np.stack([side, p[..., 1], p[..., 2]], axis=-1)
+        return (((q - np.array(c)) / np.array(r)) ** 2).sum(-1) < 1.0
+
+    q = (p - np.array([16.0, 15.0, 16.0])) / np.array([13.0, 11.5, 12.5])
+    r = np.sqrt((q**2).sum(-1))
+    out = np.zeros(p.shape[:-1], dtype=np.int32)
+    out[r < 1.0] = 24
+    pairs = [
+        (r < 0.9, 3, 42),
+        (r < 0.68, 2, 41),
+        (ball((5.0, 23.0, 8.0), (4.5, 3.4, 4.4)), 8, 47),
+        (ball((4.5, 23.0, 8.5), (2.6, 1.7, 2.6)), 7, 46),
+        (ball((3.0, 15.0, 15.5), (2.2, 2.4, 3.4)), 10, 49),
+        (ball((5.4, 14.5, 18.5), (1.5, 2.2, 2.6)), 13, 52),
+        (ball((7.2, 14.4, 18.5), (1.4, 2.6, 3.4)), 12, 51),
+        (ball((2.6, 10.8, 16.0), (2.2, 2.0, 5.0)), 4, 43),
+        (ball((3.0, 11.6, 14.0), (0.8, 0.8, 1.8)), 31, 63),
+        (ball((6.6, 20.2, 14.0), (2.3, 1.6, 3.8)), 17, 53),
+        (ball((6.6, 18.7, 13.0), (1.7, 0.8, 2.6)), 5, 44),
+        (ball((6.2, 20.0, 19.2), (2.0, 1.7, 1.7)), 18, 54),
+    ]
+    for where, a, b in pairs:
+        out = np.where(where, np.where(left, a, b), out)
+    out = np.where((side < 0.7) & ball((0.0, 14.0, 17.0), (0.9, 2.6, 3.0)), 14, out)
+    return np.where(ball((0.0, 21.5, 12.0), (2.2, 5.0, 2.2)), 16, out)
+
+
+def grid(n: int, step: float) -> np.ndarray:
+    a = np.arange(n) * step
+    return np.stack(np.meshgrid(a, a, a, indexing="ij"), axis=-1)
+
+
+def spotted(rng: np.random.Generator, k: np.ndarray, few: int) -> np.ndarray:
+    """Hypointensities in the white matter and beside it."""
+    spots = rng.integers(0, 1000, size=k.shape)
+    out = np.where(np.isin(k, (2, 41)) & (spots < few), 77, k)
+    return np.where(np.isin(k, (3, 42, 17)) & (spots < few // 3), 80, out)
+
+
+def training() -> list[np.ndarray]:
+    rng = np.random.default_rng(5)
+    out = []
+    for _ in range(10):
+        move = rng.integers(-12, 13, size=3) / 10.0
+        size = 1.0 + rng.integers(-40, 41, size=3) / 1000.0
+        out.append(spotted(rng, label((grid(N, 1.0) - 32.0) * size + 32.0 + move), 12))
+    return out
+
+
+def atlas_bytes() -> bytes:
+    """Version 5.0 with the labels beside each class."""
+    heads = training()
+    b = [struct.pack(">fff3i3i2i", 5.0, 2.0, 4.0, 32, 32, 32, 16, 16, 16, 1, 0)]
+    steps = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))
+    padded = [np.pad(h, 1, mode="edge") for h in heads]
+    for x in range(16):
+        for y in range(16):
+            for z in range(16):
+                cut = (
+                    slice(4 * x + 1, 4 * x + 5),
+                    slice(4 * y + 1, 4 * y + 5),
+                    slice(4 * z + 1, 4 * z + 5),
+                )
+                own = np.stack([p[cut] for p in padded])
+                beside = [np.stack([p[tuple(slice(c.start + d, c.stop + d) for c, d in zip(cut, s, strict=True))] for p in padded])
+                          for s in steps]  # fmt: skip
+                labels = list(dict.fromkeys(own.ravel().tolist()))
+                b.append(struct.pack(">2i", len(labels), own.size))
+                for k in labels:
+                    m, v = CLASSES[k]
+                    b.append(
+                        struct.pack(
+                            ">iff",
+                            k,
+                            m + ((x + 2 * y + 3 * z + k) % 5) / 2.0,
+                            v + (x + y * z) % 7,
+                        )
+                    )
+                    here = own == k
+                    for side in beside:
+                        seen, count = np.unique(side[here], return_counts=True)
+                        b.append(struct.pack(">i", len(seen)))
+                        b.extend(
+                            struct.pack(">if", int(a), float(c) / here.sum())
+                            for a, c in zip(seen, count, strict=True)
+                        )
+    for x in range(32):
+        for y in range(32):
+            for z in range(32):
+                own = np.stack([h[2 * x : 2 * x + 2, 2 * y : 2 * y + 2, 2 * z : 2 * z + 2] for h in heads])  # fmt: skip
+                seen, count = np.unique(own, return_counts=True)
+                b.append(struct.pack(">2i", len(seen), own.size))
+                b.extend(
+                    struct.pack(">if", int(a), float(c) / own.size)
+                    for a, c in zip(seen, count, strict=True)
+                )
+    b.append(struct.pack(">5i", 0xAB2C, 2, 1, 0, 3))
+    b.append(struct.pack(">12f", -1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0))
+    b.append(struct.pack(">3i3f", N, N, N, 1.0, 1.0, 1.0))
+    return b"".join(b)
+
+
+#: From a head's voxels to the atlas's: turn about x, sizes, shift.
+TURN, SIZES, SHIFT = 0.06, (1.03, 0.98, 1.01), (1.3, -2.1, 0.8)
+
+
+def affine() -> np.ndarray:
+    m = np.eye(4)
+    m[:3, :3] = np.array([[1, 0, 0], [0, 1, TURN], [0, -TURN, 1]]) @ np.diag(SIZES)
+    m[:3, 3] = np.array(SHIFT) + 32.0 - m[:3, :3] @ np.full(3, 32.0)
+    return m
+
+
+def head(seed: int, gain: float, few: int = 30) -> tuple[np.ndarray, np.ndarray]:
+    """A head (its values and labels) that :func:`affine` takes to the atlas, with noise."""
+    rng = np.random.default_rng(seed)
+    m = affine()
+    k = label(grid(N, 1.0) @ m[:3, :3].T + m[:3, 3])
+    k = spotted(rng, k, few)
+    v = np.zeros(k.shape)
+    for name, (mean, _) in CLASSES.items():
+        v[k == name] = mean
+    # (sums of whole numbers: a bell without a transcendental function)
+    v = np.floor(v * gain) + rng.integers(-4, 5, size=(3, *k.shape)).sum(axis=0)
+    v[k == 0] = 0
+    return np.clip(v, 0, 255), k
+
+
+def lines_bytes(lines: list[str]) -> bytes:
+    """An MGH file's tags that keep command lines."""
+    return b"".join(struct.pack(">iq", 3, len(s) + 1) + s.encode() + b"\0" for s in lines)
+
+
+def volume_bytes(v: np.ndarray, kind: int = 0) -> bytes:
+    """An MGH file of the values as bytes (0), numbers of 32 bits (1), shorts (4) or floats (3)."""
+    w, h, d = v.shape
+    b = struct.pack(">7ih", 1, w, h, d, 1, kind, 0, 1)
+    b += struct.pack(">15f", 1, 1, 1, -1, 0, 0, 0, 0, -1, 0, 1, 0, 0.5, -0.25, 0.0)
+    b = b.ljust(284, b"\0")
+    b += v.transpose(2, 1, 0).astype({0: ">u1", 1: ">i4", 4: ">i2", 3: ">f4"}[kind]).tobytes()
+    return b + struct.pack(">4f", 2000.0, 0.15, 3.0, 0.0)
+
+
+def geometry(name: str) -> bytes:
+    b = struct.pack(">4i", 1, N, N, N)
+    b += struct.pack(">15f", 1, 1, 1, -1, 0, 0, 0, 0, -1, 0, 1, 0, 0.5, -0.25, 0.0)
+    return b + name.encode().ljust(512, b"\0")
+
+
+def morph_bytes(wider: float = 1.0) -> bytes:
+    """The affine's morph, its nodes pulled about by whole tenths of a voxel; ``wider``: spread out from the
+    image's middle, the outer nodes past its faces."""
+    m = np.linalg.inv(affine())
+    p = grid(32, 2.0)
+    q = p @ m[:3, :3].T + m[:3, 3]
+    rng = np.random.default_rng(3)
+    q = q + rng.integers(-3, 4, size=q.shape) / 10.0
+    q = 32.0 + wider * (q - 32.0)
+    nodes = np.zeros(
+        (32, 32, 32), dtype=[("orig", ">f4", 3), ("pos", ">f4", 3), ("node", ">i4", 3)]
+    )
+    nodes["orig"], nodes["pos"] = p, q
+    nodes["node"] = grid(32, 1.0)
+    text = "Matrix" + "".join(f" {v:10f}" for v in affine().ravel())
+    b = struct.pack(">f3iif", 1.0, 32, 32, 32, 2, 0.0) + nodes.tobytes()
+    b += struct.pack(">i", 10) + geometry("h.mgh") + geometry("a.gca")
+    b += struct.pack(">ii", 11, 2)
+    return b + struct.pack(">iiq", 31, 31, 1600) + text.encode().ljust(1600, b"\0")
+
+
+def lta(m: np.ndarray) -> str:
+    text = "type      = 0\nnxforms   = 1\nmean      = 0.0 0.0 0.0\nsigma     = 1.0\n1 4 4\n"
+    return text + "".join(" ".join(f"{v:.6f}" for v in r) + "\n" for r in m)
+
+
+_MADE: dict[str, bytes] = {}
+#: Files only some cases name (the other cases' stored runs do not depend on them).
+_MORE: dict[str, bytes] = {}
+
+
+def _make() -> None:
+    if not _MADE:
+        v, k = head(1, 0.95)
+        w, _ = head(2, 1.06)
+        seg = np.where(np.isin(k, (7, 8, 46, 47)), np.where(k == 7, 8, k), k)
+        seg = np.where(np.isin(np.roll(k, 1, 1), (8, 47)), np.roll(k, 1, 1), seg)
+        _MADE.update({
+            "a.gca": atlas_bytes(), "h.mgh": volume_bytes(v), "g.mgh": volume_bytes(w),
+            "f.mgh": volume_bytes(v + 0.25 * (v > 3), 3), "s.mgh": volume_bytes(v, 4), "k.mgh": volume_bytes(k, 1),
+            "c.mgh": volume_bytes(v) + lines_bytes(["first a b", "second c"]), "seg.mgh": volume_bytes(seg, 1), "m.mgh": volume_bytes(np.where(v > 60, 1, 0)),
+            "h.m3z": gzip.compress(morph_bytes(), 4, mtime=0), "h.lta": lta(affine()).encode(),
+            "i.txt": b"2 Left_Cerebral_White_Matter 1.04 0.0 107\n3 Left_Cerebral_Cortex 0.95 1.0 61\n17 Left_Hippocampus 0.97 0.0 70\n",
+            "j.txt": b"2 Left_Cerebral_White_Matter 1.02 0.0 107\n3 Left_Cerebral_Cortex 0.99 0.0 61\n17 Left_Hippocampus 0.99 2.0 70\n",
+        })  # fmt: skip
+        _MORE.update({"p.m3z": gzip.compress(morph_bytes(1.15), 4, mtime=0)})
+
+
+def named(d: Path, argv: list[str]) -> list[Path]:
+    """The made files a run may depend on: the common ones, and those its arguments name."""
+    return [d / n for n in (*_MADE, *(n for n in _MORE if n in argv))]
+
+
+def inputs(d: Path) -> None:
+    d.mkdir(parents=True, exist_ok=True)
+    for name, data in (_MADE | _MORE).items():
+        (d / name).write_bytes(data)
+
+
+CALL = "-relabel_unlikely 9 .3 -prior 0.5 -align"
+END = "h.mgh h.m3z a.gca o.mgh"
+#: Each case's arguments.
+CASES = {
+    "recon-all": f"{CALL} {END}",
+    "other-head": f"{CALL} g.mgh h.m3z a.gca o.mgh",
+    "plain": END,
+    "short": f"{CALL} s.mgh h.m3z a.gca o.mgh",
+    "float": f"{CALL} f.mgh h.m3z a.gca o.mgh",
+    "past-the-faces": f"{CALL} h.mgh p.m3z a.gca o.mgh",
+    "steps": f"-w 1 step {CALL} -write_renorm r.gca -save_gca q.gca {END}",
+    "nogibbs": f"-nogibbs {CALL} {END}",
+    "pregibbs": f"-pregibbs p.mgh {CALL} {END}",
+    "lh": f"-lh {CALL} {END}",
+    "rh": f"-rh {CALL} {END}",
+    "nocerebellum": f"-nocerebellum {CALL} {END}",
+    "nowmsa": f"-nowmsa {CALL} {END}",
+    "lh-atlas": f"-lh -save_gca q.gca {CALL} {END}",
+    "rh-atlas": f"-rh -save_gca q.gca {CALL} {END}",
+    "lh-steps": f"-w 1 step -lh {CALL} {END}",
+    "rh-steps": f"-w 1 step -rh {CALL} {END}",
+    "nocerebellum-atlas": f"-nocerebellum -save_gca q.gca {END}",
+    "nowmsa-atlas": f"-nowmsa -save_gca q.gca {CALL} {END}",
+    "topology": f"-vent_topo_dist 1 -vent_topo_volume_thresh1 5 -vent_topo_volume_thresh2 40 {CALL} {END}",
+    "prior": f"-prior 2 {END}",
+    "window-5": f"-relabel_unlikely 5 .1 {END}",
+    "insert": f"-insert-from-seg seg.mgh 8 47 {CALL} {END}",
+    "cerebellum-from": f"-cblum-from-seg seg.mgh {CALL} {END}",
+    "putamen": f"-insert-wm-bet-putctx 1 {CALL} {END}",
+    "putamen-3": f"-insert-wm-bet-putctx 3 {END}",
+    "putamen-lines": "-insert-wm-bet-putctx 1 c.mgh h.m3z a.gca o.mgh",
+    "lines": "c.mgh h.m3z a.gca o.mgh",
+    "previous-lines": "-r k.mgh c.mgh h.m3z a.gca o.mgh",
+    "intensities": f"-ri i.txt {END}",
+    "intensities-2": f"-ri i.txt -read_intensities j.txt {END}",
+    "novar": f"-novar {END}",
+    "lscale": f"-lscale 3 1.05 {END}",
+    "lscale-align": f"-lscale 3 1.05 -write_renorm r.gca {CALL} {END}",
+    "lscale-2": f"-lscale 3 1.05 -lscale 17 0.9 {END}",
+    "regularize": f"-regularize 0.3 -regularize_mean 0.2 {END}",
+    "smooth": f"-a 3 {END}",
+    "nohippo": f"-nohippo {CALL} {END}",
+    "previous": f"-r k.mgh {END}",
+    "previous-align": f"-r k.mgh {CALL} {END}",
+    "mask": f"-m m.mgh {CALL} {END}",
+    "passes": f"-n 1 {CALL} {END}",
+    "snapshots": f"-w 2 snap {END}",
+    "affine": "h.mgh h.lta a.gca o.mgh",
+    "affine-align": f"{CALL} h.mgh h.lta a.gca o.mgh",
+    "identity": "h.mgh none a.gca o.mgh",
+    "threads": f"-threads 3 {END}",
+    "nothing": f"-pthresh 0.5 -niter 3 -no_old_renormalize -nobigventricles -tr 20 -te 3 -alpha 30 -v 0 {END}",
+    "alone-insert": "-sa-insert-from-seg seg.mgh 8 47 k.mgh o.mgh",
+    "alone-cerebellum": "-sa-cblum-from-seg seg.mgh k.mgh o.mgh",
+    "alone-putamen": "-sa-insert-wm-bet-putctx k.mgh 2 o.mgh",
+    "no-arguments": "",
+    "three-names": "h.mgh h.m3z a.gca",
+    "help": "--help",
+    "question": "-?",
+    "version": "--version",
+    "unknown": f"-zzz {END}",
+    "letter-l": f"-l a b {END}",
+    "no-atlas": "h.mgh h.m3z none.gca o.mgh",
+    "not-an-atlas": "h.mgh h.m3z h.mgh o.mgh",
+    "no-input": "none.mgh h.m3z a.gca o.mgh",
+    "no-transform": "h.mgh none.m3z a.gca o.mgh",
+    "no-lta": "h.mgh none.lta a.gca o.mgh",
+    "two-inputs": "h.mgh h.mgh h.m3z a.gca o.mgh",
+    "no-previous": f"-r none.mgh {END}",
+    "no-mask": f"-m none.mgh {END}",
+    "no-intensities": f"-ri none.txt {END}",
+    "no-insert": f"-insert-from-seg none.mgh 8 {END}",
+    "no-folder": "h.mgh h.m3z a.gca nowhere/o.mgh",
+}  # fmt: skip
+
+MASKS = (
+    (r"mri_ca_label (utimesec|stimesec|ru_\w+) +[\d.]+", r"\1"),
+    (r"took \d+ minutes and \d+ seconds", "took"),
+    (r"OpenMP = \d+", "OpenMP"),
+    (r"hostname [^\n]*", "hostname"),
+)
+
+
+def masked(text: str, d: Path) -> str:
+    # (FreeSurfer writes a NUL byte after an error's text: FS-01)
+    text = text.replace(str(d), "<folder>").replace("\0", "")
+    for a, b in MASKS:
+        text = re.sub(a, b, text)
+    return text
+
+
+def read(d: Path, p: subprocess.CompletedProcess | object) -> dict[str, str | bytes]:
+    out: dict[str, str | bytes] = {"status": str(p.returncode), "output": masked(p.stdout, d), "errors": masked(p.stderr, d)}  # fmt: skip
+    for f in sorted(d.rglob("*")):
+        if f.is_file() and f.name not in _MADE and f.name not in _MORE:
+            data = f.read_bytes()
+            data = gzip.decompress(data) if f.suffix == ".mgz" else data
+            data = data.replace(str(d).encode(), b"<folder>")
+            out[f.name] = re.sub(rb"TimeStamp: \S+", b"TimeStamp", data)
+    return out
+
+
+def difference(a: str | bytes | None, b: str | bytes | None) -> str:
+    if a is None or b is None:
+        return "FreeSurfer has none" if a is None else "missing"
+    if isinstance(a, str) and isinstance(b, str):
+        lines = difflib.unified_diff(a.splitlines(), b.splitlines(), "FreeSurfer", "ours", lineterm="", n=0)  # fmt: skip
+        return "\n".join("      " + s[:190] for s in list(lines)[2:16])
+    if a[:4] == struct.pack(">i", 1) and len(a) > 284 and len(b) > 284:
+        w, h, d = struct.unpack(">3i", a[4:16])
+        size = {0: 1, 1: 4, 3: 4, 4: 2}[struct.unpack(">i", a[20:24])[0]]
+        end = 284 + w * h * d * size
+        x, y = (np.frombuffer(v[284:end], dtype=f">u{size}") for v in (a, b))
+        n = int((x != y).sum()) if len(x) == len(y) else -1
+        return f"{n} voxels, header {'same' if a[:284] == b[:284] else 'differs'}, the rest {'same' if a[end:] == b[end:] else 'differs'}"
+    return "differs"
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--candidate", required=True)
+    ap.add_argument("--only")
+    ap.add_argument("--show", action="store_true")
+    ap.add_argument("--threads", type=int, default=2)
+    ap.add_argument("--mode", default="fix", choices=("fix", "reproduce"))
+    ap.add_argument("--jobs", type=int, default=1, help="cases at once")
+    args = ap.parse_args()
+    root = calabel.ws() / "oracles" / "inputs" / "fs-ca-label-small"
+    root.mkdir(parents=True, exist_ok=True)
+    lock = (root / "LOCK").open("w")
+    fcntl.flock(lock, fcntl.LOCK_EX)  # one at a time: the folders are shared
+    names = [n for n in CASES if not args.only or n in args.only.split(",")]
+    _make()
+    differ = 0
+    with ThreadPoolExecutor(args.jobs) as pool:
+        for same, text in pool.map(lambda n: one(root / n, n, args), names):
+            differ += not same
+            print(text, flush=True)
+    print(f"{differ} of {len(names)} cases differ")
+    return 1 if differ else 0
+
+
+def one(d: Path, name: str, args: argparse.Namespace) -> tuple[bool, str]:
+    """A case run by both, in one folder (the volumes keep the command line)."""
+    got = {}
+    argv = CASES[name].split()
+    for who in ("fs", "candidate"):
+        for f in d.rglob("*") if d.is_dir() else ():
+            if f.is_file():
+                f.unlink()
+        inputs(d)
+        env = calabel.official_env(1 if who == "fs" else args.threads, d)
+        if who == "fs":
+            p = oracle_cache.run(["mri_ca_label", *argv], env=env, cwd=d, outputs=[d],
+                                 policy=calabel.policy(1), timeout=3600, runner="fs-ca-label-small",
+                                 inputs=named(d, argv))  # fmt: skip
+        else:
+            env["PATH"] = "/usr/bin:/bin"
+            env |= {k: v for k, v in os.environ.items() if k.startswith("LARMORX_CALABEL_")}
+            command = [*shlex.split(args.candidate), "--upstream-defects", args.mode, *argv]
+            p = subprocess.run(command, cwd=d, env=env, capture_output=True, text=True)
+        got[who] = read(d, p)
+    a, b = got["fs"], got["candidate"]
+    off = [k for k in {**a, **b} if a.get(k) != b.get(k)]
+    text = f"{name}: status {a['status']}, {'same' if not off else 'DIFFERENT: ' + ', '.join(off)}"
+    for k in off if args.show else ():
+        text += f"\n    {k}: {difference(a.get(k), b.get(k))}"
+    return not off, text
+
+
+if __name__ == "__main__":
+    sys.exit(main())

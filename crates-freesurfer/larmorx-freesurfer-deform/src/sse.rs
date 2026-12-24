@@ -532,6 +532,7 @@ pub fn compute_sse(
             energy_area_scale(mris),
             sg.neg_area_k,
             g.threads,
+            &g.libm_original(),
         )
     };
     let sse_nl_dist = if dzero(f64::from(parms.l_nldist)) {
@@ -679,6 +680,7 @@ pub fn nonlinear_distance_sse(g: &mut Globals, io: &mut Io, mris: &mut Mris) -> 
     } else {
         sqrt(div(mris.orig_area, mris.total_area))
     });
+    let libm = g.libm_original();
     let mut sse = 0.0f64;
     for vno in 0..nverts(mris) {
         let v = mris.vertex(vno);
@@ -694,8 +696,7 @@ pub fn nonlinear_distance_sse(g: &mut Globals, io: &mut Io, mris: &mut Mris) -> 
             }
             let d = v.dist.as_deref().map_or(0.0, |d| d[n]);
             let ratio = div64(mul64(scale, f64::from(d)), f64::from(o));
-            let delta =
-                larmorx_core::math::log_glibc(add64(1.0, larmorx_core::math::exp_glibc(ratio)));
+            let delta = libm.log(add64(1.0, libm.exp(ratio)));
             v_sse = add64(v_sse, delta);
         }
         sse = add64(sse, v_sse);

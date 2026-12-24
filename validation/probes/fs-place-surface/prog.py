@@ -280,6 +280,19 @@ CRASHES = [
     f"{PLACE} --tps 0 points.json 2 1 1 60 1 1 --tps-mask m.mgh",
     f"{PLACE} --tps 1 points.json 2 1 1 60 1 1 --tps-vector p.trk",
     f"{PLACE} --i lh.vgbumpy --white-surf lh.vgcube --repulse-surf lh.vgcube --mmvol t2.mgh T2",
+    # relay 81: --mm-refine without volumes, without a segmentation, with a volume that is not there
+    *(
+        f"{PLACE} --i lh.vgbumpy --white-surf lh.vgsmall --repulse-surf lh.vgcube {a}"
+        for a in (
+            "--mm-refine 0",
+            "--mm-refine 0 --seg aseg.mgh",
+            "--mm-refine 1 t1 t1b.mgh",
+            "--mm-refine 1 t2 t2.mgh",
+            "--mm-refine 1 t2 missing.mgh --seg aseg.mgh",
+            "--mm-refine 2 t2 t2.mgh flair missing.mgh --seg aseg.mgh",
+            "--mm-refine 2 t1 missing.mgh flair flair.mgh --seg aseg.mgh",
+        )
+    ),
 ]
 
 

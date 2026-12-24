@@ -22,7 +22,6 @@ use larmorx_core::cfmt;
 use larmorx_core::defects::{
     Defect, FS_1980, FS_1981, FS_1982, FS_1983, FS_1984, FS_1985, FS_1987, FS_1993,
 };
-use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::cstd::note_glibc07;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_NOFILE, Fatal, NO_ERROR};
@@ -32,8 +31,8 @@ use larmorx_freesurfer_core::prime::get_closest_prime_factor;
 use larmorx_freesurfer_core::run::Settings;
 use larmorx_freesurfer_core::sse::{add, div, mul64, sub};
 use larmorx_freesurfer_core::utils::resolve;
+use larmorx_freesurfer_filter::conv::mri_gaussian_smooth;
 use larmorx_freesurfer_filter::fmri::fmri_frame;
-use larmorx_freesurfer_filter::gauss::mri_gaussian_smooth_in_place;
 use larmorx_freesurfer_gca::transform::GcaLtaIo;
 use larmorx_freesurfer_io::identify::{
     MRI_ANALYZE_FILE, MRI_ANALYZE4D_FILE, MRI_VOLUME_TYPE_UNKNOWN, NIFTI1_FILE, NII_FILE,
@@ -63,6 +62,7 @@ use larmorx_freesurfer_surf::vol2surf::{
     Along, Into, Place, ROUND, Sampler, Shift, TKREG, compute_qfwd, linear_places, sample,
     vsm_places,
 };
+use larmorx_freesurfer_volume::arith::Pair;
 use larmorx_freesurfer_volume::combine::mri_dim_mismatch;
 use larmorx_freesurfer_volume::frames::mri_randn;
 use larmorx_freesurfer_volume::ltaops::{
@@ -229,7 +229,7 @@ fn whole(g: &mut Globals, r: &mut Run, o: &Options) -> Result<(), Fatal> {
             six(o.fwhm),
             six(std)
         );
-        mri_gaussian_smooth_in_place(g, r.out, r.err, &mut src, f64::from(std), 1)?;
+        mri_gaussian_smooth(g, r.out, r.err, Pair::Same(&mut src), f64::from(std), 1)?;
     }
     let s = Subject {
         dir: sdir,
@@ -320,7 +320,7 @@ fn whole(g: &mut Globals, r: &mut Run, o: &Options) -> Result<(), Fatal> {
 
 /// `fwhm / sqrt(log(256.0))`.
 fn std_of(g: &mut Globals, fwhm: f32) -> f32 {
-    let libm = Libm::new(g.notices.mode());
+    let libm = g.libm();
     let std = (f64::from(fwhm) / libm.log(256.0).sqrt()) as f32;
     note_glibc07(g, &libm, "log");
     std

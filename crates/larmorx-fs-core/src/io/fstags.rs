@@ -139,6 +139,27 @@ impl StoredGeom {
         }
     }
 
+    /// A geometry copied onto this one as C++ assigns one: every field, the name as a C string (the bytes after its
+    /// NUL stay what they were).
+    pub fn assign(&mut self, g: &StoredGeom) {
+        let mut name = std::mem::take(&mut self.name);
+        name.strcpy(g.name.cstr());
+        *self = StoredGeom { name, ..g.clone() };
+    }
+
+    /// A volume's geometry copied onto this one (`getVolGeom`), marked `valid`: every field but the shears, the name
+    /// as [`StoredGeom::assign`] copies it.
+    pub fn take(&mut self, g: &VolGeom, valid: i32) {
+        let mut name = std::mem::take(&mut self.name);
+        name.strcpy(&g.fname);
+        *self = StoredGeom {
+            valid,
+            s: self.s,
+            name,
+            ..StoredGeom::from_vol_geom(g)
+        };
+    }
+
     /// The fifteen floats in their stored order (voxel sizes, cosines, centre).
     fn floats(&self) -> [f32; 15] {
         let mut f = [0f32; 15];

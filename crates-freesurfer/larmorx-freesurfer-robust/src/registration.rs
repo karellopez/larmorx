@@ -51,7 +51,6 @@ use std::io::{BufRead, Write};
 
 use larmorx_core::cfmt::{self, ostream};
 use larmorx_core::defects::FS_1068;
-use larmorx_core::math::Libm;
 use larmorx_core::vnl_fixed;
 use larmorx_core::vnl_matrix::{VnlMatrix, matlab_print_long};
 use larmorx_freesurfer_core::cstd::note_glibc07;
@@ -1155,7 +1154,7 @@ impl RegRobust {
             let rd = div64(f64::from(mri_t.vg.depth), f64::from(mri_s.vg.depth));
             let s;
             if mri_t.vg.depth > 1 && mri_s.vg.depth > 1 {
-                let libm = Libm::new(g.mode());
+                let libm = g.libm();
                 s = libm.pow(mul64(mul64(rw, rh), rd), 1.0 / 3.0);
                 note_glibc07(g, &libm, "pow");
                 myinit[0][0] = s;
@@ -1501,7 +1500,7 @@ impl RegRobust {
         m: Option<&VnlMatrix>,
         scaleinit: f64,
     ) -> Result<(), Fatal> {
-        let libm = Libm::new(g.mode());
+        let libm = g.libm();
         let mut fmd: (Mat4, f64) = (identity4(), 0.0);
         fmd.0 = match m {
             Some(m) if !m.is_empty() => fixed(m),

@@ -2970,3 +2970,6 @@ The user, asked what follows FreeSurfer's replicas on the way to fMRIPrep:
   now, not after FreeSurfer; Workbench before larmorprepx (the user: how could the pipeline be built without it?), MSM's patent check beside it; larmorprepx's volume part first, compared with the 23 recorded runs, its surface part before it
   counts as finished; version 8's networks after fMRIPrep is matched, then the clean rooms of the permissive ports and FNIRT's family.
 - **Agents: Opus 5.6 at extra high effort** (the user: "remember that agents should be opus 5.6 extra high").
+- **A surface registration of our own, and a paper** (the user, the same evening: "I like the idea, that new better method can be a scientifc paper. So, yes we have to see what methods we can use and improve and what new methods we can develop to achieve same or better results."): step 3b of the plan,
+  docs/msm-patents.md. The review comes first; what "better" means is fixed before the method is written.
+  **Practical first** (the user, minutes later: "before making it so formal, we should just develop and test against MSM and other tools. The idea is to be practical regarding our software, scientific papers can come afterwards."): no formal review before the method; a test bench, a first method, numbers.

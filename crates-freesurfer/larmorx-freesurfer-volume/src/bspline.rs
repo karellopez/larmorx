@@ -805,7 +805,7 @@ pub fn mri_to_bspline(
         return Err(Fatal::Exit(1));
     }
     let poles = init_poles(out, degree)?;
-    let libm = Libm::quiet(g.mode());
+    let libm = g.libm_quiet();
     let mut line = vec![0.0f64; w.max(1) as usize];
     for z in 0..d {
         for y in 0..h {

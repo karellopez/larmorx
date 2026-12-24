@@ -21,7 +21,7 @@ and lives in the main package.
 | ANTs, ITK | Apache-2.0 | ✓ main package | not needed |
 | AFNI, NIH-written files | public domain ("United States Government Work") | ✓ main package, after a per-routine check | not needed |
 | AFNI, files copyrighted by the Medical College of Wisconsin | CC BY 4.0 from AFNI 26.3.05 ("As of May 12, 2026, MCW has granted NIH a Creative Commons Attribution License (CC BY 4.0) for all of the code under its copyright", `doc/README/README.copyright`); GPL "Version 2 (or any later edition)" until 25.2.09 | ✓ main package since 2026-10-29 (`crates/larmorx-afni-replica`, with CC BY 4.0's attribution; `larmorx-gpl` until then) | ✓ main package (built for speed) |
-| Connectome Workbench | GPL-2.0-or-later (file headers: "version 2 … or (at your option) any later version") | ✓ `larmorx-gpl`, as GPL-3.0-or-later | ✓ main package |
+| Connectome Workbench | GPL-2.0-or-later (file headers: "version 2 … or (at your option) any later version") | ✓ `larmorx-gpl` (since 2026-12-23: `crates-gpl/larmorx-gpl-workbench`, GPL-3.0-only) | ✓ main package, from `specs/wb-*.md` |
 | FSL | FSL Licence: non-commercial. Modification and transmission allowed "without financial return", if the licence conditions are imposed on the receiver and all original and amended source is included (`~/fsl/LICENCE.FSL`) | ✓ `larmorx-nc`, under the FSL Licence's terms | ✓ main package |
 | FreeSurfer | FreeSurfer Software License v1.0: derived works and redistribution allowed, also commercially, if the licence text with its required preface ships with them, notices are kept and modifications marked. Every user inherits "research use only" and an indemnity in MGH's favour | ✓ `larmorx-freesurfer` (planned, D3) | not planned (not required; revisit for single parts if needed) |
 | MSM_HOCR | non-commercial. Its ELC library: "derivatives must not be publicly distributed without a prior consent". Its FastPD optimiser: "protected by … patent applications" | ✗ cannot be published | ✓ main package, in the surfaces track, **without** the FastPD/ELC optimisation methods (patents cover methods, however they are coded). The patent check's first look (2026-12-23, [msm-patents.md](msm-patents.md)): two US patents in force until about the end of 2030, so the clean room labels no displacements at all but minimises a continuous energy; somebody who may give legal advice reads it before publication |
@@ -33,6 +33,7 @@ and lives in the main package.
 | CPython 3.12.16 (`argparse`, `textwrap`, `json`'s encoder, Python's number parsing and printing: a ported Python program's command line and messages) | PSF License Version 2 | ✓ main package since 2026-11-08 (`larmorx_core::python`, re-expressed in Rust; the licence and the summary of changes its clause 3 asks for in `NOTICE`) | not needed |
 | CORE-MATH, nibabel | MIT | ✓ main package | not needed |
 | sdcflows (the NiPreps developers; its field-map estimation) | Apache-2.0 | ✓ main package since 2026-11-08 (`crates/larmorx-sdcflows`, `lx.sdcflows`: an exact port of sdcflows 2.17.1, the field maps' part A; the notice in `NOTICE`) | not needed for the licence; a later clean-room original of every program (the user, 2026-11-06), in another crate; part B (2026-11-09 and 10): the rest of sdcflows 2.17.1 with niworkflows 1.15.4's helpers (`lx.niworkflows`), nipype 1.12.0's command lines (`larmorx._nipype`), fMRIPrep 25.2.7's field-map steps (`larmorx.transforms.fieldmap`, larmorprepx) and its shipped data files (ANTs settings, `b02b0.cnf`), all Apache-2.0 |
+| dcm2niix (Chris Rorden and others; DICOM to NIfTI), from its own release v1.0.20241211, never from FreeSurfer's copy | BSD-3-Clause; pieces of their own terms inside it: NanoJPEG and cJSON MIT, miniz and the NIfTI parts public domain, tinydir BSD-2-Clause, a `memmem` BSD-3-Clause (the table of every file: `crates/larmorx-dcm2niix/PROVENANCE.md`) | ✓ main package since 2026-12-23 (`crates/larmorx-dcm2niix`: the header reader; the rest in parts, `docs/dcm2niix.md`; the notice in `NOTICE`) | later, with the permissive ports'; what FreeSurfer changed in its own copy carries FreeSurfer's licence: `crates-freesurfer/` only |
 | nipype, niworkflows, fMRIPrep (the confound estimation: nipype's `algorithms/confounds.py` and `nipypecli run`, niworkflows' confound interfaces, fMRIPrep's confound interfaces and workflow) | Apache-2.0 | ✓ main package since 2026-11-11 (`crates/larmorx-confounds`, `lx.confounds`, `lx.niworkflows`, `lx.nipype`, larmorprepx's `confounds`: an exact port, the confounds' part; the notices in `NOTICE`) | not needed for the licence; a later clean room (the user, 2026-11-06), in another crate |
 | pandas (the float parser, the text and JSON writers), nitime (the AR(1) estimate), nipy (the `NIPY` motion source), pocketfft and ducc0 (SciPy's FFTs), traits and click (nipype's command line's messages); OpenBLAS 0.3.34-106, 0.3.31-22 and 0.3.28 with LAPACK 3.12.1 and 3.12.0 (the confounds' SVD and least-squares paths) | BSD-3-Clause (LAPACK: modified BSD) | ✓ main package since 2026-11-11 (`crates/larmorx-confounds`, `larmorx.confounds._tables`, `_nipy`, `larmorx.nipype`, `larmorx_transform::openblas`, `numpy_linalg`; the notices in each file and `NOTICE`) | not needed |
 | scikit-learn, SciPy, numpy, OpenBLAS and the reference LAPACK OpenBLAS bundles (their arithmetic on the paths the ports reach: `Ridge`'s `sparse_cg`, `cg`, `BSpline`, sparse products, `ndimage`, numpy's reductions, `sdot`, `svd`, `eigh`, `det`; since 2026-11-08 for tedana's replica numpy's percentiles, float32 `log`, float printing and `lstsq`, SciPy's `curve_fit` and `scoreatpercentile`) | BSD-3-Clause (LAPACK: modified BSD) | ✓ main package (followed operation by operation in `larmorx_sdcflows`, `larmorx_transform::openblas` and `numpy_linalg`, `larmorx_interp::ndimage`, `larmorx_core::numpy`, `larmorx-optim`; the notices in `NOTICE`) | not needed; since 2026-11-09 (the field maps' part B) SciPy's `ndimage` filters, morphology and measurements (`crates/larmorx-ndimage`), its 4 × 4 `inv` (`larmorx_transform::scipy_linalg`), numpy's linear percentiles, float32 `exp`, dot products and histograms |
@@ -45,16 +46,16 @@ and lives in the main package.
 
 Each licence family is a separate set of crates, a separate Python wheel and a separate
 command-line binary. Code from different families is never linked into one binary; one wheel may hold separate
-programs of compatible families side by side (since 2026-11-12: `larmorx-nc` also holds CorTechs' non-commercial
-`tkregister2_cmdl` as its own program, with no FSL code, `crates-nc/larmorx-nc-tkregister2`; `larmorx-gpl` holds
+programs of compatible families side by side (since 2026-11-12: `larmorx-gpl` holds
 GSL's generators alone, `crates-gpl/larmorx-gpl-gsl`, which no FreeSurfer program links: `mri_coreg`'s replica uses
 the clean-room generator; the user, decision log "No waiting for permissions").
 
 | Package | Licence | Contents | Depends on |
 |---|---|---|---|
 | `larmorx` | Apache-2.0 | everything permissive, plus every original | – |
-| `larmorx-gpl` | GPL-3.0 (the program; its tedana-derived crate GPL-3.0-only, the rest GPL-3.0-or-later) | tedana's `t2smap` replica (since 2026-11-08: the `larmorx-gpl` program and its binary-only wheel); replicas of Workbench (none yet; until 2026-10-29 also AFNI's MCW files); development tools that keep or read glibc's LGPL code (never in the wheel) | `larmorx` (Apache-2.0 code may be included in GPL-3 works) |
-| `larmorx-nc` | the FSL Licence's terms (non-commercial, source included); CorTechs' non-commercial terms for `tkregister2_cmdl` | replicas of FSL; `tkregister2_cmdl`'s replica as its own program (from FreeSurfer's part) | `larmorx` |
+| `larmorx-gpl` | GPL-3.0 (the program; its tedana-derived crate GPL-3.0-only, the rest GPL-3.0-or-later) | tedana's `t2smap` replica (since 2026-11-08: the `larmorx-gpl` program and its binary-only wheel); Connectome Workbench 2.2.1's `wb_command` (since 2026-12-23: `crates-gpl/larmorx-gpl-workbench`, GPL-3.0-only, as Qt's XML parser translated in it is GPL-3.0-only here; until 2026-10-29 also AFNI's MCW files); development tools that keep or read glibc's LGPL code (never in the wheel) | `larmorx` (Apache-2.0 code may be included in GPL-3 works) |
+| `larmorx-nc` | the FSL Licence's terms (non-commercial, source included) | replicas of FSL | `larmorx` |
+| `larmorx-nc-tkregister2` | the FreeSurfer/CorTechs Software License Agreement (non-commercial internal research and education by not-for-profit entities) | the replica of FreeSurfer's `tkregister2_cmdl`, one program (a package of its own since 2026-12-23) | `larmorx`, `larmorx-freesurfer`'s library crates |
 | `larmorx-freesurfer` | FreeSurfer Software License | replicas of FreeSurfer | `larmorx` |
 
 - **`tkregister2_cmdl`** (FreeSurfer's, CorTechs' terms; 2026-12-23): `crates-nc/larmorx-nc-tkregister2`, a program of its own.
@@ -64,7 +65,13 @@ the clean-room generator; the user, decision log "No waiting for permissions").
   `LicenseRef-FreeSurfer-CorTechs` in every file (`scripts/check_spdx.py` allows it in that folder only, and FSL's there never). It links
   the FreeSurfer library crates of `crates-freesurfer/` (their licence and notices in its `LICENSES/`) and no other crate of `crates-nc/`;
   `larmorx-nc` links none of it (`tests/notices.rs` reads both graphs in `Cargo.lock`). This product includes FreeSurfer developed
-  by CorTechs Labs, Inc. and The General Hospital Corporation.
+  by CorTechs Labs, Inc. and The General Hospital Corporation. It is **a package of its own**, `larmorx-nc-tkregister2` (the user,
+  2026-12-23): its own wheel and sdist (`pyproject.toml`, `PYPI.md` in its folder), licence expression, archive and PyPI environment
+  (`pypi-nc-tkregister2`), installed by name or by `larmorx[all]`. It shares only the Cargo workspace with larmorx-nc: each package's
+  sdist holds its own crates alone (`scripts/release/companion_sdist.py` cuts the workspace and its `Cargo.lock`), and neither wheel
+  carries a file of the other (`validation/tests/test_release.py`). Its `LICENSES/` has its own copies of the notices it needs: when
+  `NOTICE` or `crates-freesurfer/NOTICE` changes, copy it there too (`NOTICE-larmorx.txt`, `NOTICE-larmorx-freesurfer.txt`; its
+  `tests/notices.rs` fails until then).
 - **`larmorx-gpl` and `larmorx-nc` are separate,** and neither may link the other. The FSL
   Licence's non-commercial and "impose these conditions" clauses are incompatible with the
   GPL, which forbids added restrictions.
@@ -195,7 +202,8 @@ the clean-room generator; the user, decision log "No waiting for permissions").
   and `larmorx-gpl`, each as wheels for the six platforms and a source distribution, uploaded by
   the release workflow (`.github/workflows/release.yml`; the maintainer's steps in
   `RELEASING.md`) through PyPI's trusted publishing, one environment per package (`pypi`,
-  `pypi-nc`, `pypi-gpl`), each upload approved by the user. Each package's PyPI licence
+  `pypi-nc`, `pypi-gpl`; from the next release also `larmorx-nc-tkregister2` with
+  `pypi-nc-tkregister2`), each upload approved by the user. Each package's PyPI licence
   expression names its own licence first and then the licences of the works its files include,
   as `NOTICE` lists them (kept equal by `scripts/release/licences.py --check`; larmorx's:
   `Apache-2.0 AND BSD-2-Clause AND BSD-3-Clause AND bzip2-1.0.6 AND CC-BY-4.0 AND HDF5 AND MIT
@@ -217,10 +225,11 @@ the clean-room generator; the user, decision log "No waiting for permissions").
   linux/arm64; the user, 2026-11-10: "It is okay to just give the container only for linux"),
   built from the release's own Linux wheels: `<version>` holds larmorx with `[prep]`, without the
   replica packages (no FSL or GPL terms: commercial use allowed; the Debian base image keeps its
-  own packages' licences), and `<version>-all` adds larmorx-gpl and larmorx-nc, so the FSL
-  Licence's non-commercial terms apply to it (its OCI licence label `Apache-2.0 AND
-  GPL-3.0-only AND LicenseRef-FSL`; the two companions' sdists in `/opt/larmorx/source/`: the
-  GPL's Corresponding Source and FSL's source). Two images, not one, because with larmorx-nc
+  own packages' licences), and `<version>-all` adds larmorx-gpl, larmorx-nc and (from the next release)
+  larmorx-nc-tkregister2, so the FSL Licence's and the FreeSurfer/CorTechs agreement's non-commercial
+  terms apply to it (its OCI licence label `Apache-2.0 AND GPL-3.0-only AND LicenseRef-FSL AND
+  LicenseRef-FreeSurfer-CorTechs`; the companions' sdists in `/opt/larmorx/source/`: the
+  GPL's Corresponding Source, FSL's source and the modified tkregister2's). Two images, not one, because with larmorx-nc
   installed `implementation="auto"` runs the FSL replicas. `/opt/larmorx/README.txt` in each
   says what it holds and where its licences are.
 - **Built locally**, for development: larmorx from the repository's root (the originals and the

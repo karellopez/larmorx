@@ -1929,7 +1929,7 @@ pub fn gcam_write_mri_gca(
     which: i32,
 ) -> Result<Mri, Fatal> {
     let mut m = atlas_volume(g, out, err, gcam, 1)?;
-    let libm = Libm::new(g.mode());
+    let libm = g.libm();
     for x in 0..gcam.width.max(0) {
         for y in 0..gcam.height.max(0) {
             for z in 0..gcam.depth.max(0) {
@@ -1979,7 +1979,7 @@ pub(crate) fn gcam_write_mri_into(
     mri: &mut Mri,
     which: i32,
 ) -> Result<(), Fatal> {
-    let libm = Libm::new(g.mode());
+    let libm = g.libm();
     let plain = PlainVoxels::of(mri);
     for x in 0..gcam.width {
         for y in 0..gcam.height {

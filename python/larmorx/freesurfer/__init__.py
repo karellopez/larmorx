@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """FreeSurfer's programs: ``lx.freesurfer``.
 
+- :func:`mri_ca_label`: FreeSurfer 8.2.0's ``mri_ca_label``, every voxel of a head labelled with its
+  brain structure: recon-all's subcortical labels.
 - :func:`mri_ca_register`: FreeSurfer 8.2.0's ``mri_ca_register``, the nonlinear registration of a
   head to a labelled atlas, from which recon-all labels the subcortical structures.
 - :func:`mri_em_register`: FreeSurfer 8.2.0's ``mri_em_register``, the affine registration of a head
@@ -13,6 +15,8 @@
 - :func:`mri_mask`, :func:`mri_make_uchar`, :func:`mri_add_xform_to_header`: a volume masked or
   cropped, as bytes with white matter near 110, with a transform's name in its header.
 - :func:`mri_binarize`: a volume as a mask, by a range of intensities or by labels.
+- :func:`mri_normalize`: a head whose white matter lies around 110 everywhere;
+  :func:`mri_segment`: its white matter.
 - :func:`mri_pretess`: a segmentation whose voxels are joined by faces.
 - :func:`mris_calc`, :func:`mris_calc_stats`: arithmetic on the values of volumes and curvature
   files, and their statistics.
@@ -27,6 +31,7 @@ FreeSurfer's programs get clean rooms in this package (Apache-2.0, each written 
 later. ``talairach_avi`` has a clean room only.
 """
 
+from larmorx.freesurfer.ca_label import CaLabelResult, mri_ca_label
 from larmorx.freesurfer.ca_register import CaRegisterResult, LabelIntensity, mri_ca_register
 from larmorx.freesurfer.calc import CalcStatistics, mris_calc, mris_calc_stats
 from larmorx.freesurfer.concat import mri_concat
@@ -47,8 +52,10 @@ from larmorx.freesurfer.volumes import (
     mri_mask,
     mri_pretess,
 )
+from larmorx.freesurfer.white import mri_normalize, mri_segment
 
 __all__ = [
+    "CaLabelResult",
     "CaRegisterResult",
     "CalcStatistics",
     "EmRegisterResult",
@@ -65,6 +72,7 @@ __all__ = [
     "lta_convert",
     "mri_add_xform_to_header",
     "mri_binarize",
+    "mri_ca_label",
     "mri_ca_register",
     "mri_concat",
     "mri_edit_wm_with_aseg",
@@ -74,7 +82,9 @@ __all__ = [
     "mri_info",
     "mri_make_uchar",
     "mri_mask",
+    "mri_normalize",
     "mri_pretess",
+    "mri_segment",
     "mri_segstats",
     "mris_calc",
     "mris_calc_stats",

@@ -650,6 +650,24 @@ def wide(b: dict) -> float:
     return max(b["avg"] + WIDE * b["sd"], 0.0)
 
 
+def identical(tag: str) -> tuple[int, int]:
+    """How many of the trial's transform files are FreeSurfer's apart from their comment lines (the name as given,
+    the user and the date), and of how many. The programs after this one read nothing else of a run, so where all are,
+    item 5's labels are the reference's: met by identity (the orchestrator, 2026-12-23)."""
+
+    def numbers(path: Path) -> list[str]:
+        return [s for s in path.read_text().splitlines() if not s.startswith("# ")]
+
+    same = [
+        numbers(reference(h, c, r)[0])
+        == numbers(work(h, careg.cand_variant(tag, r), c) / CALLS[c]["out"])
+        for h in HEADS
+        for c in CALLS
+        for r in REALISATIONS
+    ]
+    return sum(same), len(same)
+
+
 def verdict(out: dict, known: dict, tag: str) -> bool | None:
     """§6.3's items on a whole trial (six heads, both calls, seven runs): each printed with its figure; None while runs
     are missing. Item 5 reads what ``downstream`` and ``labels`` left for the candidate's variants."""
@@ -707,7 +725,11 @@ def verdict(out: dict, known: dict, tag: str) -> bool | None:
             ("5 downstream", None, f"run `downstream` on the candidate's variants first ({have})")
         )
     done = [label_run(h, careg.cand_variant(tag, "recorded")) for h in LABEL_HEADS]
-    if LABEL_LIMITS and all(done):
+    same, runs = identical(tag)
+    if same == runs:
+        text = f"met by identity: {same} of {runs} transform files are FreeSurfer's but for their comment lines"
+        items.append(("5 labels", True, text))
+    elif LABEL_LIMITS and all(done):
         got = {k: float(np.mean([m[k] for m in done])) for k in LABEL_LIMITS}
         ok = all(got[k] >= LABEL_LIMITS[k] for k in got)
         text = "; ".join(f"{k} {got[k]:.5f} (>= {LABEL_LIMITS[k]})" for k in got)

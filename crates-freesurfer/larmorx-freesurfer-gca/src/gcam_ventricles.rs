@@ -906,7 +906,7 @@ pub fn gcam_register_ventricles(
     parms: &mut GcamParms,
     log_fp: Option<Box<dyn Write>>,
 ) -> Result<i32, Fatal> {
-    let libm = Libm::quiet(g.mode());
+    let libm = g.libm_quiet();
     let kernel = mri_gaussian1d(g, out, err, parms.sigma as f32, 100)?;
     let mri_smooth = blur_input(
         g,

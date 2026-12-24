@@ -1,0 +1,264 @@
+# SPDX-License-Identifier: Apache-2.0
+"""``python -P measure.py <method> ... [--out FILE]``: the numbers of each registration
+(``heads/<head>/<L|R>/<method>.surf.gii``), all on fsLR's mesh of 32k vertices, the one fMRIPrep's
+CIFTI files use, inside its cortex mask.
+
+Of each hemisphere:
+
+- ``fit``: the correlation of the sulcal depth with fsLR's reference map (what every method raises);
+- ``place``: where in the head the points of the standard come to lie: the head's middle surface at
+  fsLR's vertices, laid on fsLR's own average middle surface by the best affine transform; the mean
+  distance left (mm). No method saw a position in the head: a registration that lays the wrong folds
+  on each other shows here;
+- ``amount``: how much of the head's cortex each point of the standard gets: the logarithm to base 2 of
+  the middle surface's area at fsLR's vertices over the average head's (fsLR's ``vaavg`` map), less its
+  middle value, mean size. A distortion that the head did not ask for shows here;
+- ``folded``: triangles turned over that the sphere did not have turned over before; ``folded_all``;
+- ``area_*``, ``shape_*``: how far each triangle's area and shape changed from the sphere before the
+  registration: the absolute logarithm to base 2 of the area ratio, and of the larger over the
+  smaller stretch (1: doubled or halved), each triangle counted by its area: mean, 95 % and 99 %
+  below, the largest (of the triangles above a hundredth of the middle size: in smaller ones the
+  file's single precision decides).
+
+Of each pair of heads (15 a hemisphere), where both have cortex:
+
+- ``sulc``, ``curv``: the correlation of the two heads' folds;
+- ``thickness``, ``contrast`` (the grey-white contrast): the same for maps no method saw, after
+  what each head's own folding explains of them is taken away (a second-degree fit on its sulcal
+  depth and curvature). Without that they rise with any better match of folds, the wrong ones
+  included: the cortex is thicker on every gyrus. ``thickness_raw``, ``contrast_raw``: before;
+- ``aparc``, ``a2009s``: the share of the cortex where both heads have the same parcel. FreeSurfer drew
+  these parcels with its own registration, so they favour it.
+
+``distance``: how far apart (mm on the sphere of 100 mm) two methods put the same vertex.
+"""
+
+from __future__ import annotations
+
+import argparse
+import itertools
+from functools import lru_cache
+
+import nibabel as nb
+import numpy as np
+from common import (
+    HEADS,
+    HEMIS,
+    RADIUS,
+    WORK,
+    Locator,
+    distortion,
+    face_volumes,
+    folder,
+    fslr,
+    load_head,
+    on_sphere,
+    read_map,
+    read_surface,
+    ref_sphere,
+    ref_sulc,
+    sample,
+    sample_label,
+    save_json,
+    vertex_areas,
+)
+
+SEEN = ("sulc", "curv")
+UNSEEN = ("thickness", "contrast")
+PARCELS = ("aparc", "a2009s")
+
+
+@lru_cache
+def target(hemi: str):
+    """fsLR's 32k sphere, its cortex mask and the reference sulcal map on it."""
+    xyz, _ = read_surface(fslr(hemi, "sphere"))
+    mask = nb.load(fslr(hemi, "roi")).darrays[0].data > 0
+    big, faces = read_surface(ref_sphere(hemi))
+    face, weight = Locator(big, faces).find(xyz)
+    return xyz, mask, sample(read_map(ref_sulc(hemi)), faces, face, weight)
+
+
+def unfolded(values: np.ndarray, sulc: np.ndarray, curv: np.ndarray, known: np.ndarray):
+    """``values`` less their second-degree fit on the head's own sulcal depth and curvature."""
+    s = (sulc - sulc[known].mean()) / sulc[known].std()
+    # the curvature's few extreme values (thin triangles) are cut
+    c = np.clip((curv - curv[known].mean()) / curv[known].std(), -3, 3)
+    fit = np.stack([np.ones_like(s), s, c, s * s, s * c, c * c], axis=1)
+    return values - fit @ np.linalg.lstsq(fit[known], values[known], rcond=None)[0]
+
+
+@lru_cache
+def head_of(head: str, hemi: str):
+    return load_head(head, hemi)
+
+
+@lru_cache
+def middle_of(hemi: str) -> np.ndarray:
+    return read_surface(fslr(hemi, "middle"))[0]
+
+
+def place(points: np.ndarray, hemi: str, known: np.ndarray) -> float:
+    to = middle_of(hemi)[known]
+    base = np.c_[points[known], np.ones(known.sum())]
+    left = base @ np.linalg.lstsq(base, to, rcond=None)[0] - to
+    return float(np.linalg.norm(left, axis=1).mean())
+
+
+@lru_cache
+def average_area(hemi: str) -> tuple[np.ndarray, np.ndarray]:
+    return read_map(fslr(hemi, "area")), read_surface(fslr(hemi, "sphere"))[1]
+
+
+def amount(points: np.ndarray, hemi: str, known: np.ndarray) -> float:
+    average, faces = average_area(hemi)
+    ratio = np.log2(np.maximum(vertex_areas(points, faces), 1e-3) / np.maximum(average, 1e-3))
+    return float(np.abs(ratio[known] - np.median(ratio[known])).mean())
+
+
+def correlation(a: np.ndarray, b: np.ndarray) -> float:
+    return float(np.corrcoef(a, b)[0, 1])
+
+
+def quantile(values: np.ndarray, weight: np.ndarray, q: float) -> float:
+    order = np.argsort(values)
+    total = np.cumsum(weight[order])
+    return float(values[order][np.searchsorted(total, q * total[-1])])
+
+
+def hemisphere(head: str, hemi: str, method: str) -> tuple[dict, dict]:
+    """The numbers of one hemisphere and its maps on fsLR's mesh."""
+    h = head_of(head, hemi)
+    moved, faces = read_surface(folder(head, hemi) / f"{method}.surf.gii")
+    assert np.array_equal(faces, h.faces)
+    xyz, mask, reference = target(hemi)
+    face, weight = Locator(moved, faces).find(xyz)
+    maps = {k: sample(h.maps[k], faces, face, weight) for k in (*SEEN, *UNSEEN)}
+    maps |= {k: sample_label(h.maps[k], faces, face, weight) for k in PARCELS}
+    maps["cortex"] = sample(h.maps["cortex"].astype(float), faces, face, weight) > 0.999
+    known = mask & maps["cortex"]
+    for k in UNSEEN:
+        maps[f"{k}_raw"] = maps[k]
+        maps[k] = unfolded(maps[k], maps["sulc"], maps["curv"], known)
+    middle = np.einsum("ijk,ij->ik", h.maps["middle"][faces[face]], weight)
+    j0, _, _ = distortion(h.sphere, h.sphere, faces)
+    before = face_volumes(h.sphere, faces) <= 0
+    after = face_volumes(moved, faces) <= 0
+    j, r, share = distortion(h.sphere, moved, faces)
+    good = ~before & ~after & (share > 0) & (j0 > 0)
+    area, shape = np.abs(np.log2(np.abs(j[good]))), np.log2(r[good])
+    share = share[good]
+    out = {
+        "fit": correlation(maps["sulc"][mask], reference[mask]),
+        "place": place(middle, hemi, known),
+        "amount": amount(middle, hemi, known),
+        "folded": int((after & ~before).sum()),
+        "folded_all": int(after.sum()),
+        "folded_before": int(before.sum()),
+    }
+    for name, v in (("area", area), ("shape", shape)):
+        out[f"{name}_mean"] = float(np.average(v, weights=share))
+        out[f"{name}_p95"] = quantile(v, share, 0.95)
+        out[f"{name}_p99"] = quantile(v, share, 0.99)
+        out[f"{name}_max"] = float(v[share > 0.01 * np.median(share)].max())
+    return out, maps
+
+
+def pairs(maps: dict[str, dict], hemi: str) -> dict[str, dict]:
+    _, mask, _ = target(hemi)
+    out = {}
+    for a, b in itertools.combinations(maps, 2):
+        both = mask & maps[a]["cortex"] & maps[b]["cortex"]
+        names = (*SEEN, *UNSEEN, *(f"{k}_raw" for k in UNSEEN))
+        row = {k: correlation(maps[a][k][both], maps[b][k][both]) for k in names}
+        row |= {k: float((maps[a][k][both] == maps[b][k][both]).mean()) for k in PARCELS}
+        out[f"{a} {b} {hemi}"] = row
+    return out
+
+
+def distance(head: str, hemi: str, one: str, other: str) -> dict:
+    """How far apart two methods put the same vertices (mm along the sphere)."""
+    d = folder(head, hemi)
+    a, b = (on_sphere(read_surface(d / f"{m}.surf.gii")[0], 1.0) for m in (one, other))
+    mm = RADIUS * 2 * np.arcsin(np.clip(np.linalg.norm(a - b, axis=1) / 2, 0, 1))
+    mm = mm[head_of(head, hemi).maps["cortex"]]
+    return {
+        "mean": float(mm.mean()),
+        "p95": float(np.percentile(mm, 95)),
+        "max": float(mm.max()),
+    }
+
+
+def measure(method: str, heads=tuple(HEADS)) -> dict:
+    out = {"hemispheres": {}, "pairs": {}}
+    for hemi in HEMIS:
+        maps = {}
+        for head in heads:
+            if (folder(head, hemi) / f"{method}.surf.gii").is_file():
+                out["hemispheres"][f"{head} {hemi}"], maps[head] = hemisphere(head, hemi, method)
+        out["pairs"] |= pairs(maps, hemi)
+    return out
+
+
+def means(result: dict) -> dict:
+    """The mean over the hemispheres and over the pairs; folded triangles are summed."""
+    out = {}
+    for part in ("hemispheres", "pairs"):
+        rows = list(result[part].values())
+        for key in rows[0] if rows else ():
+            v = [r[key] for r in rows]
+            out[key] = sum(v) if key.startswith("folded") else float(np.mean(v))
+    return out
+
+
+COLUMNS = {
+    "fit": "{:.4f}",
+    "sulc": "{:.4f}",
+    "curv": "{:.4f}",
+    "thickness": "{:.4f}",
+    "contrast": "{:.4f}",
+    "thickness_raw": "{:.4f}",
+    "contrast_raw": "{:.4f}",
+    "place": "{:.2f}",
+    "amount": "{:.3f}",
+    "aparc": "{:.4f}",
+    "a2009s": "{:.4f}",
+    "area_mean": "{:.3f}",
+    "area_p95": "{:.3f}",
+    "area_p99": "{:.3f}",
+    "area_max": "{:.2f}",
+    "shape_mean": "{:.3f}",
+    "shape_p95": "{:.3f}",
+    "shape_p99": "{:.3f}",
+    "shape_max": "{:.2f}",
+    "folded": "{:d}",
+}
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("methods", nargs="+")
+    p.add_argument("--heads", nargs="*", default=list(HEADS))
+    p.add_argument("--save-as", default="{}", help="the results' names, {} the method's")
+    p.add_argument("--distance", nargs=2, action="append", default=[])
+    a = p.parse_args()
+    print("| method | " + " | ".join(COLUMNS) + " |\n|" + "---|" * (len(COLUMNS) + 1))
+    for m in a.methods:
+        result = measure(m, a.heads)
+        result["means"] = means(result)
+        save_json(WORK / "results" / f"{a.save_as.format(m)}.json", result)
+        row = [f.format(result["means"][k]) for k, f in COLUMNS.items()]
+        print(f"| {m} | " + " | ".join(row) + " |", flush=True)
+    for one, other in a.distance:
+        rows = {
+            f"{h} {x}": distance(h, x, one, other)
+            for h in a.heads
+            for x in HEMIS
+            if all((folder(h, x) / f"{m}.surf.gii").is_file() for m in (one, other))
+        }
+        save_json(WORK / "results" / f"distance-{one}-{other}.json", rows)
+        mean = {k: np.mean([r[k] for r in rows.values()]) for k in ("mean", "p95", "max")}
+        print(one, "to", other, {k: round(float(v), 3) for k, v in mean.items()}, len(rows))
+
+
+if __name__ == "__main__":
+    main()

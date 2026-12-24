@@ -417,8 +417,7 @@ pub fn main(sh: &mut Sh, args: &[String]) -> Flow {
 /// `ERROR:`, status 1; the pipeline's status the last failing command's).
 fn step(sh: &mut Sh, lf: &Log, cmd: &[String]) -> Flow {
     sh.tee_say(lf, &cmd.join(" "));
-    let (st, bytes) = sh.run_merged_in(&TABLES, &cmd[0], &cmd[1..]);
-    let t = sh.tee(lf, &bytes);
+    let (st, t) = sh.tee_merged(lf, &TABLES, &cmd[0], &cmd[1..], false);
     sh.signal_line(st);
     if st != 0 || t != 0 {
         sh.say("ERROR:");

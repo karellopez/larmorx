@@ -17,7 +17,7 @@ use larmorx_core::defects::{FS_1291, FS_1300};
 use larmorx_freesurfer_core::affine::float_to_int;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::Fatal;
-use larmorx_freesurfer_mri::mri::{MAX_INDEX, Mri};
+use larmorx_freesurfer_mri::mri::{MAX_INDEX, MRI_UCHAR, Mri};
 use larmorx_freesurfer_mri::voxel::mri_get_vox_val;
 
 /// `WM_MIN_VAL` and `MIN_WM_VAL` (`include/mri.h`).
@@ -98,6 +98,58 @@ pub fn inside(m: &Mri, x: i32, y: i32, z: i32) -> Option<usize> {
     m.chunk.as_ref()?;
     let row = m.vox_per_row as usize * m.bytes_per_vox;
     Some((z as usize * m.vg.height as usize + y as usize) * row + x as usize)
+}
+
+/// The bytes of a one-frame byte volume whose rows and slices follow one another without gaps, or
+/// `None` (another type, frames, padding, no voxels).
+fn dense(m: &Mri) -> Option<usize> {
+    let (w, h, d) = (m.vg.width, m.vg.height, m.vg.depth);
+    let n = (w.max(0) as usize) * (h.max(0) as usize) * (d.max(0) as usize);
+    (m.mtype == MRI_UCHAR
+        && m.nframes == 1
+        && m.vox_per_row == w as u64
+        && m.vox_per_slice == (w as u64) * (h as u64)
+        && m.chunk.as_ref().is_some_and(|c| c.len() >= n))
+    .then_some(n)
+}
+
+/// `MRIreplaceValues(m, m, from, to)` of a byte volume of one frame without gaps, straight through
+/// its bytes; false when `m` is another kind of volume (nothing done: the library's function).
+pub fn replace_bytes(m: &mut Mri, from: u8, to: u8) -> bool {
+    let Some(n) = dense(m) else {
+        return false;
+    };
+    for v in &mut m.chunk.as_mut().expect("voxels")[..n] {
+        if *v == from {
+            *v = to;
+        }
+    }
+    true
+}
+
+/// The next `x` from `x0` (below `width - 1`) whose 2 x 2 x 2 block at `(x, y, z)` holds 2 to 6
+/// voxels not 0, or `width - 1`: the blocks before it are no diagonal and hold nothing to fill.
+/// `y` and `z` are below the last row and slice. A volume that is not [`dense`]: `x0`.
+pub fn next_mixed_block(m: &Mri, x0: i32, y: i32, z: i32) -> i32 {
+    let last = m.vg.width - 1;
+    if x0 >= last || dense(m).is_none() {
+        return x0;
+    }
+    let c = m.chunk.as_ref().expect("voxels");
+    let (w, h) = (m.vg.width as usize, m.vg.height as usize);
+    let at = (z as usize * h + y as usize) * w;
+    let row = |i: usize| &c[at + i..at + i + w];
+    let rows = [row(0), row(w), row(w * h), row(w * h + w)];
+    let on = |x: usize| rows.iter().filter(|r| r[x] != 0).count();
+    let mut here = on(x0 as usize);
+    for x in x0 as usize..last as usize {
+        let next = on(x + 1);
+        if (2..=6).contains(&(here + next)) {
+            return x as i32;
+        }
+        here = next;
+    }
+    last
 }
 
 /// Where a direct access outside the volume lands: in the buffer at another voxel (a column past
@@ -274,5 +326,55 @@ impl<'a> Vals<'a> {
     ) -> Result<i32, Fatal> {
         let v = self.get(g, err, x, y, z)?;
         Ok(int(g, v))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use larmorx_core::defects::UpstreamDefects;
+    use larmorx_freesurfer_mri::mri::mri_alloc;
+
+    /// [`next_mixed_block`] against a count of each block, on volumes of random voxels from nearly
+    /// empty to nearly full.
+    #[test]
+    fn the_next_mixed_block_is_the_first_one_counted() {
+        let mut g = Globals::new(UpstreamDefects::Fix);
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let mut seed = 7u32;
+        for density in [2u32, 20, 50, 90, 99] {
+            for (w, h, d) in [(9, 6, 5), (2, 3, 4), (1, 2, 2)] {
+                let mut m = mri_alloc(&mut g, &mut out, &mut err, w, h, d, MRI_UCHAR)
+                    .unwrap_or_else(|_| panic!("a small volume"));
+                for v in m.chunk.as_mut().expect("voxels").iter_mut() {
+                    seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+                    *v = u8::from((seed >> 16) % 100 < density) * 7;
+                }
+                for z in 0..d - 1 {
+                    for y in 0..h - 1 {
+                        for x0 in 0..w {
+                            let count = |x: i32| {
+                                (0..8)
+                                    .filter(|k| {
+                                        let i = inside(
+                                            &m,
+                                            x + (k & 1),
+                                            y + ((k >> 1) & 1),
+                                            z + (k >> 2),
+                                        );
+                                        m.chunk.as_ref().expect("voxels")[i.expect("inside")] != 0
+                                    })
+                                    .count()
+                            };
+                            let naive = (x0..w - 1).find(|&x| (2..=6).contains(&count(x)));
+                            assert_eq!(
+                                next_mixed_block(&m, x0, y, z),
+                                naive.unwrap_or(x0.max(w - 1))
+                            );
+                        }
+                    }
+                }
+            }
+        }
     }
 }

@@ -30,7 +30,7 @@ use larmorx_freesurfer_volume::mriset::mri_set_label_values;
 
 use super::local::{
     Ax, SEGFAULT, Vals, WM_EDITED_OFF_VAL, WM_EDITED_ON_VAL, WM_MIN_VAL, bytes, bytes_mut, ix,
-    place, set_vox, vox,
+    next_mixed_block, place, set_vox, vox,
 };
 use super::main::{NAME, Run};
 
@@ -734,7 +734,13 @@ fn fill_diagonals(g: &mut Globals, r: &mut Run, m: &mut Mri, fillval: i32) -> Re
     let mut block = [[[0i32; 2]; 2]; 2];
     for z in 1..d - 1 {
         for y in 1..h - 1 {
-            for x in 1..w - 1 {
+            let mut next = 1;
+            loop {
+                let x = next_mixed_block(m, next, y, z);
+                if x >= w - 1 {
+                    break;
+                }
+                next = x + 1;
                 while is_diagonal(g, m, x, y, z, &mut block) {
                     let before: Vec<u8> = (0..8)
                         .map(|k| vox(g, m, x + (k & 1), y + ((k >> 1) & 1), z + (k >> 2)))

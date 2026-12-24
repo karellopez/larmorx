@@ -75,7 +75,7 @@ use super::hemi::{
 };
 use super::local::{
     ABORT, Ax, FILL_LABELS, MRI_HORIZONTAL, MRI_LEFT_HEMISPHERE, MRI_RIGHT_HEMISPHERE, SEGFAULT,
-    WM_MIN_VAL, WM_THRESH, int64, ix, vox,
+    WM_MIN_VAL, WM_THRESH, int64, ix, replace_bytes, vox,
 };
 use super::planes::{
     extend_to_lateral_borders, find_cc_seed_with_segmentation, find_corpus_callosum,
@@ -882,8 +882,12 @@ fn cc_mask_volumes(
     let mut mask = mri_copy(g, r.out, r.err, cc, None)?.unwrap_new();
     mri_dilate(g, r.out, r.err, Pair::Same(&mut mask))?;
     mri_dilate(g, r.out, r.err, Pair::Same(&mut mask))?;
-    mri_replace_values(g, r.out, r.err, Pair::Same(&mut mask), 0.0, 255.0)?;
-    mri_replace_values(g, r.out, r.err, Pair::Same(&mut mask), 1.0, 0.0)?;
+    for (from, to) in [(0u8, 255u8), (1, 0)] {
+        if !replace_bytes(&mut mask, from, to) {
+            let (a, b) = (f32::from(from), f32::from(to));
+            mri_replace_values(g, r.out, r.err, Pair::Same(&mut mask), a, b)?;
+        }
+    }
     extend_to_lateral_borders(g, &mut mask, 0);
     mri_mask(
         g,
@@ -1282,7 +1286,9 @@ pub fn main(g: &mut Globals, r: &mut Run, o: &mut Options, args: &[String]) -> R
     let mut mri_labels = mri_clone(g, r.out, r.err, &mri_im, None)?.unwrap_new();
     for &label in &FILL_LABELS {
         mri_copy_label(g, r.err, &mri_im, &mut mri_labels, label)?;
-        mri_replace_values(g, r.out, r.err, Pair::Same(&mut mri_im), label as f32, 0.0)?;
+        if !replace_bytes(&mut mri_im, label as u8, 0) {
+            mri_replace_values(g, r.out, r.err, Pair::Same(&mut mri_im), label as f32, 0.0)?;
+        }
     }
     let mut mri_saved_labels = Some(mri_copy(g, r.out, r.err, &mri_labels, None)?.unwrap_new());
 

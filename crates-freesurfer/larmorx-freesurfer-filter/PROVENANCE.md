@@ -106,3 +106,5 @@ surface variant) are not here: they need `MRISbinarizeVolume` (3.1-51's leftover
   conversion that notes a defect: one thread); `MRInormFindControlPointsInWindow`'s window test as
   running counts in the memory's order and both control-point searches' byte control volumes read
   and written directly (the same values, no notice possible there).
+- Relay 82 of track D (speed; the same bits): `norm::mri_build_voronoi_diagram` grows a `float` diagram with `grow_float` (larmorx's own
+  arrangement: each voxel of a layer adds to its neighbours' sums, by slices on threads; `tests/voronoi_growth.rs`).

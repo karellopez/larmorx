@@ -493,6 +493,9 @@ a division by zero at `2^32`, no return from `2^31` to `2^32 - 1`); `lower > upp
 normal numbers change. The unit tests check the original's hashes of a fixed sequence for five
 seeds on every platform.
 
+`fill_drand32_unit` (2026-12-24, larmorx's own arrangement of the same draws) makes many `drand64(0, 1)` as `float`s at
+once: the numbers and the state after them are those of as many calls (a unit test, every length around its steps).
+
 ## POSIX's 48-bit random numbers (`src/drand48.rs`; FreeSurfer's foundations, item 3.1-04, 2026-11-12)
 
 **Not ported:** written from POSIX's definition (IEEE Std 1003.1, *drand48*), which fixes every

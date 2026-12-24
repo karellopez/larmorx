@@ -5,7 +5,7 @@
 //! larmorx's own code). FreeSurfer's reader, whose translation is [`crate::readwrite`], makes the
 //! surface's records first and then goes over them about twenty times: the face lists, the
 //! neighbours, the distances and the normals (each twice), the areas, the rings of 2 and 3 hops.
-//! Every surface program begins with it, recon-all's `mri_label2label` 94 times. Here the
+//! Every surface program begins with it, recon-all's `mri_label2label` 74 times. Here the
 //! positions and the faces stay in two arrays until everything is known about them, and each
 //! record is then written once, whole.
 //!

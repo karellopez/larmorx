@@ -205,3 +205,24 @@ threads: the quick sphere (step 0035) 91.2 / 79.7, 56.3 / 40.3, 47.3 / 31.7 s; m
 12.3, 8.5 / 6.2, 8.0 / 4.4 s; its second call (0054) 13.6 / 11.1, 9.4 / 6.2, 9.2 / 4.9 s. The port is faster at every
 count; every exit as recorded. (Absolute times are above relay 73's quiet-machine figures because of the load; the
 ratios hold.)
+
+## 12. Speed (relay 82, 2026-12-24)
+
+At a whole head's level `mris_sphere` was the slowest program after `mri_ca_register`: 628 s a head on average over four heads
+(FreeSurfer 890), beside other work. A profile of both calls showed the line minimization's trials (`MRIScomputeSSE_asThoughGradientApplied`,
+some 700 in the final call) computing every metric property of the moved surface for an error that reads the faces' areas and
+the distances only. Track C's compact mesh (`trial.rs`, for `mris_register`) computes just those; it now serves this program too:
+
+- **The sphere's status** (`MRIS_SPHERE`, the parameterized one before): the same projection, orientation, area scale and gradient; only
+  `mrisComputeDistanceError`'s scale differs (the negative area left out of the total), as `Mesh::dist_scale` has it. `mris_sphere`'s
+  `parms.projection` says ellipsoid; what is projected follows the status, and the longest step is the same for both.
+- **The long lists**: the unfolding keeps each vertex's distances to about 58 neighbours (2 hops and 8 samples of each of rings 3 to 7). `far.rs` computes a
+  vertex's distances, their error and their pull 8 at a time in the widest vectors the processor has (the arccosine only where the angle
+  is not small), the sums one after another as FreeSurfer makes them.
+- **`-q`** has no distance term, its original distances are all 0: the mesh leaves them unlooked at (`Mesh::apart`).
+- **The mesh kept** from one integration to the next in `mrisRemoveNegativeArea` (35 integrations), as in the epochs.
+- The sampled distances and the metric properties themselves: `freesurfer-surfio.md` §46.
+
+ds000005's left hemisphere at 4 threads, the port before (89da79961) and after, one run each, first estimates (loads of 39 to 58): the final call 218 s and
+45 (FreeSurfer's recorded run, at 4 threads: 392 s); the quick call 124 s and 59 before the metric properties were done without the
+copy. The recorded spheres' bytes in every run. Memory: the final call's `VmPeak` 671 MB before, 828 after (FreeSurfer 783): the mesh's lists.

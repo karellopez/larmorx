@@ -247,3 +247,7 @@ and `mrisurf_sphere_interp.h` are MGH's, under FreeSurfer's licence).
   functions it stands for, named there) and `src/rings.rs` (larmorx's own: every vertex's rings of 2 and 3 hops at once,
   from the 1-hop lists in one array, for `MRISsetNeighborhoodSizeAndDist` too); `src/par.rs`' `extend`. Every other file,
   and every one of FreeSurfer's switches, takes the translated way as before.
+- Relay 82 of track D (speed; the same bits): `src/metricfast.rs` (larmorx's own: `MRIScomputeMetricProperties` of an ordinary surface without
+  `MRISMP_load` and `MRISMP_unload`; `tests/metric_fast.rs` compares whole surfaces) and `src/sampfast.rs` (larmorx's own:
+  `MRISsampleDistances`' loop and the means after it; `tests/samp_fast.rs`), the operations and their order those of `mp` and
+  `sampdist`, which take every other surface.

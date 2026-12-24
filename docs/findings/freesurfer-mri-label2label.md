@@ -123,3 +123,6 @@ mistake is the probe's, not the port's (the replays had compared every label byt
   the vertices, now 0.8 s through the positions (phases from the example `fs_label2label_phases`).
   The surface reads (three per `fsaverage` label, about 0.6 to 1.0 s each under that load) are now
   most of a label's time; fs.surf's reader is track D's.
+- Relay 82 of track D (2026-12-24): the reads (`freesurfer-surfio.md` §46) and the closest vertices by cells of 2 mm instead of 16 mm buckets
+  (`nearest::VertexGrid`, the same answers) made an `fsaverage` label 1.9 s at 4 threads (load about 50), FreeSurfer's recorded step 3.0 s.
+  Recon-all's classic stream runs the program 74 times.

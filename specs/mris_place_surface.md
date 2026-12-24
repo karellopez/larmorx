@@ -24,7 +24,7 @@ thickness.
 ## 1. The command line
 
 The version options first (only them: status 0). No argument: the help (the program's own text), status 1. The options in
-turn; a flag given fewer values than it needs reports `ERROR: <flag> flag needs <n> argument(s)` (status 255), an unknown
+turn; a flag given fewer values than it needs reports `ERROR: <flag> flag needs <n> argument` (`arguments` when `<n>` is not 1; status 255), an unknown
 one `ERROR: Option <arg> unknown` (and, with a single dash, `       Did you really mean -<arg> ?`), status 255. A number
 that does not read keeps the variable's value. Compared without case: `--help`, `--version`, `--debug` (prints `<n>
 <argument>` for each later argument), `--checkopts`, `--nocheckopts`, `--seg`, `--no-seg`, `--wm`, `--invol`, `--stopmask`,
@@ -67,12 +67,16 @@ nbhd_size(20) maxthickness(5) out`, `--curv-map surf nbrs(2) curvature_avgs(10) 
 
 Prints the version twice, an empty line, `cd <folder>`, `setenv SUBJECTS_DIR <value>`, the command and an empty line.
 Without `--adgws-in` the statistics are detected from the subject (`brain.finalsurfs.mgz`, `wm.mgz`, `<hemi>.orig`).
-`--adgws-out` writes them.
+`--adgws-out` writes them. **The file is read by position**: 40 lines `<name> <value>` in the order `specs/mris_autodet_gwstats.md` writes them, each a word
+passed over, whatever it says, and a number (the 1st and the 12th whole ones); a line left out shifts every later value by one place, and the values a short file does not reach stay 0, or
+their starting values (FS-1478: by default an error; `reproduce` reads as C's `scanf("%*s %lf")` does, a number that does not read leaving its value as it was).
+
+The lines FreeSurfer's library prints (`MRImask(): AllowDiffGeom = 1`, `[INFO] CTABreadFromBinaryV2(): ...` and the like) are there whatever the environment's diagnostics say **(observed)**.
 
 The input surface; with `--blend-surf <w> <surface>` its positions become `w` of the other's and `1 - w` of its own; the
 metric properties, the neighbourhood; `--nsmooth <n>` averages of the positions (before the freezing, or after it with
 `--smooth-after-rip`); its intersections removed; its quality printed (the four lines `Area`, `Corner`, `Edge`,
-`Hinge`). The white positions are those of `--white-surf`, or its own; the ones it repels from (`--repulse-surf`) the same
+`Hinge`; the program-level text's §8.9 says what they are after faces were drawn together). The white positions are those of `--white-surf`, or its own; the ones it repels from (`--repulse-surf`) the same
 way. `--aparc` gives the annotation.
 
 With `--wm` (or `--s`) the intensity volume is preprocessed: with `--restore-255` and the white surface the voxels of 255
@@ -80,20 +84,20 @@ are noted (`MRItrack255() nhits = <n>`); the white matter clipped at 110; the br
 white surface those voxels and their border set to 0, then the noted ones to 110; for the pial surface the border set to
 the middle of gray, and two volumes made: the targets' one with the bright voxels at 255 and the positioning's with them
 at 0. `--fill-lat-vents <mm> <neighbourhood> <count>` sets the lateral ventricles (4, 43) to 110 and, `round(mm / mean voxel
-size)` steps around them, the white matter (2, 41). `--outvol` writes the volume, `--outvol-only` then ends (status 0).
+size)` steps around them, the white matter (2, 41). `--outvol <file>` writes the volume (for the pial surface the one whose border is the middle of gray, **its bright voxels as they were**); `--outvol-only <file>` writes it, prints `output volume only requested so exiting now` and ends (status 0; it takes the name itself: without one `ERROR: --outvol-only flag needs 1 argument`, status 255 **(observed)**). Both do so only with `--wm` (or `--s`): without it nothing is written and the program goes on. `Replacing 255s with 0s` (§5) is printed, and done, only for a volume of bytes.
 
 ## 4. The vertices that must not move
 
 In this order, on the input surface except where said: the vertices at 0.5 or more in `--rip-overlay`; those outside
 `--rip-label` (which turns the midline's freeze off); then, on the surface of `--rip-surf` when given (its flags copied
 back), the midline (on by default), the basal ganglia (`--rip-bg`) and the segmentation numbers asked for (247 by default;
-77, 78, 79 with `--rip-wmsa`; 25, 57 with `--rip-lesion`). `--no-rip` turns all off. The white surface's midline freeze runs
+77, 78, 79 with `--rip-wmsa`; 25, 57 with `--rip-lesion`). `--no-rip` turns all off. Where one of the last three is asked for and there is no `--seg`: `Ripping frozen voxels`, then `ERROR: need seg for ripping`, status 1; with `--no-rip` neither that line nor the `INFO` line on the surface used. The white surface's midline freeze runs
 again (with the numbers' lists) at every scale. A flag once set stays.
 
 **Numbers and basal ganglia**: a vertex is frozen when the segmentation's nearest voxel at some distance along its
 normal, from `dmin` to `dmax` by `dstep` (-2, 2, 0.5; `--rip-projection`), is one of them. For the basal ganglia (putamen,
 caudate, claustrum, accumbens) only vertices of the medial orbitofrontal, rostral anterior cingulate and insular regions
-(and with `--rip-bg-lof` the lateral orbitofrontal) count, unless `--rip-bg-no-annot`.
+(and with `--rip-bg-lof` the lateral orbitofrontal) count, unless `--rip-bg-no-annot`. The count printed (`... ripped <n>`) is of the vertices this step froze on the surface it looks at: with `--rip-surf` that surface comes fresh from its file, so those the label had frozen already are counted again; without it they are not.
 
 **Midline**: unripped vertices outside the entorhinal region are marked when, in the segmentation's nearest voxels:
 
@@ -116,7 +120,7 @@ vertices from ripped group in thread:0`), and with an annotation those less than
 
 ## 5. The target intensities
 
-For each scale: averages `n` = 4, 2, 1, 0 (white) or 16, 8, 4, 2 (pial), halved each time (`--n_averages` the first), and
+For each scale: averages `n` = 4, 2, 1, 0 (white) or 16, 8, 4, 2 (pial), halved each time, in whole numbers, until 0 is done (white) or while at least 2 (pial) (`--n_averages` the first: 9 gives 9, 4, 2, 1, 0 for a white surface), and
 the smoothing 2 mm halved each time. The limits come from the statistics (`inside_hi`, `border_hi`, `border_low`,
 `outside_low`, `outside_hi` of the surface's kind); the white surface's `border_low` is `f gray_mean + (1 - f) white_mean`,
 `f` 1 unless `--white_border_low_factor`. `T` is twice `--max-cbv-dist`.
@@ -134,7 +138,7 @@ outward (voxels of 255 read as 0 there) and `I(d)` the intensity:
    its two neighbours' and `border_low <= I <= border_hi`; it is taken when `I` 1 mm further out is in `[outside_low,
    min(border_hi, outside_hi)]` and it is the first or larger than the last taken. Until one is taken, the largest `|D|`
    with `I` in the border's range and that intensity in range (below `outside_hi`) is kept.
-3. `--first-peak-d1` and `-d2` (the white surface): where the brightest sample is over 1.15 times the target's, the first
+3. `--first-peak-d1` and `-d2` (a pial surface too; exact: the program-level text's §13.6): where the brightest sample is over 1.15 times the target's, the first
    negative peak of the samples' first difference (then of the second) that exceeds 1.5 times the mean around it (7
    samples each way).
 4. The pial surface without a local maximum and a target outside: when everything from it to 2 mm further is between
@@ -171,6 +175,7 @@ maxima and the targets' positions.
 
 At each scale of §5, `--subiters` times (1), the surface is moved towards its targets. `n` below is the scale's count of
 averages (4, 2, 1, 0 or 16, 8, 4, 2), `s` its smoothing. Lengths in mm, in the surface's own coordinates.
+**What follows says what is computed; how, operation by operation, so that every bit is FreeSurfer's: `specs/freesurfer-mris-place-surface.md` §8.**
 
 Weights in recon-all's calls: white surface: intensity 0.2, repulsion 5, curvature 1, normal and tangential springs 0.3;
 pial surface: intensity 0.2, curvature 1, springs 0.3, repulsion from the other surface 5, repulsion 0. Without
@@ -190,8 +195,7 @@ accepted ones, `r0` and `e0`:
 - otherwise the step stands.
 
 The iteration ends with `<n>: dt: <dt used>, sse=<e>, rms=<r> (<fall of r>%)`. After the third halving: `  maximum number of
-reductions reached, breaking from loop`, and the positioning ends. The numbering continues from one scale to the next only
-within `--subiters`.
+reductions reached, breaking from loop`, and the positioning ends. **The numbering of the steps goes on from one scale to the next** (the first line of each scale is `000` all the same) **(observed**: every recorded placement).
 
 With a location weight (`--location`), `r` is the root mean square distance to the target positions, `e` plays no part
 and a step is never rejected; the step is halved only with the multimodal weights' own rule, `(r0 - r) / r0 < 0.0001`.
@@ -235,12 +239,12 @@ at where the others are at that moment:
 The order: the surface's bounding box, grown by the steps, is cut into 4 x 4 x 4 equal parts. First, part by part, the
 vertices all of whose faces, whatever their corners do in this step, stay more than 2 % of a part's side (and 0.01 mm)
 away from the part's borders; then all the others. Within a group by vertex number. (A vertex of a part never sees another
-part's, so the parts can be done in any order or side by side.) A clean room may choose another order or test: the result is
-judged on the whole surface.
+part's, so the parts can be done in any order or side by side.) **The order is part of the answer**: the result is judged by
+equality (`specs/freesurfer-mris-place-surface.md` §5; its §8.6 has the arithmetic).
 
-FS-1861 is a mistake of this step, corrected by default. FS-1862 is another, kept: after a step taken back (its error rose), the
-next, shorter try looks for some faces where the step taken back had put them, so two faces can now and then pass through each
-other; seeing them brings nothing to the finished surfaces, so a clean room may simply test the faces where they are.
+FS-1861 is a mistake of this step, corrected by default. FS-1862 is another, kept in both modes: after a step taken back (its error
+rose), the next, shorter try looks for some faces where the step taken back had put them, so two faces can now and then pass
+through each other; seeing them brings nothing to the finished surfaces. A clean room keeps it too (equality).
 
 ### 9.4 The errors
 
@@ -257,7 +261,7 @@ The repulsion from the other surface, the normal spring and the curvature do not
 ### 9.5 After the last scale
 
 `--pin-medial-wall`: the vertices outside the label take the white surface's positions. `Removing intersections`
-(`specs/mris_remove_intersection.md`; frozen vertices move too). `#ET# mris_place_surface <minutes> minutes`, two empty
+(`specs/mris_remove_intersection.md`; frozen vertices neither move nor count in the means **(observed**: `specs/freesurfer-mris-place-surface.md` §8.8)). `#ET# mris_place_surface <minutes> minutes`, two empty
 lines, `Writing output to <file>`: the surface; `ERROR: writing to <file>` and status 1 when it cannot be written, and
 after an STL file has been written. Then `--ripflag-out` (one value a vertex), `--local-max` (1 where the target is a local
 maximum, §5.2) and `--target` (the surface of the last targets' positions), each announced; `#VMPC# mris_place_surfaces
@@ -265,9 +269,9 @@ VmPeak  <kB>`, `mris_place_surface done`, status 0.
 
 ### 9.6 Validation plan (for the clean room)
 
-The recorded placements of six heads (both hemispheres, white twice and pial): the distance of the clean room's surface
-from FreeSurfer's, vertex by vertex, beside the distance between FreeSurfer's surfaces from the volume and from the volume with
-1 % of its voxels changed by 1 (§9.7); no intersecting faces; the thickness made from the two.
+The recorded placements of six heads (both hemispheres, white twice and pial): every coordinate and every line FreeSurfer's
+(`specs/freesurfer-mris-place-surface.md` §5, with the open tool); the options recon-all does not give by black-box runs on one
+hemisphere, the same way.
 
 ### 9.7 FreeSurfer's own variation (observed)
 
@@ -279,11 +283,11 @@ vertices move.
 
 ### 10.1 The edges' forces: `--hinge <w>`, `--spring_nzr <w>`
 
-Two terms of §9.2, between the spring (5) and the repulsion (6); a weight not above 0 adds nothing. They do not enter the
+Two terms of §9.2, between the spring (5) and the repulsion (6); a weight not above 0 adds nothing. (Exact arithmetic, checked by a model: `specs/freesurfer-mris-place-surface.md` §10; §11 there for the point set, §12 for `--fit`.) They do not enter the
 errors of §9.4. An edge has two ends and two faces, each face a third corner.
 
 - **`--spring_nzr`**, first: a spring with a resting length. `L0`: the mean length of the edges none of whose four
-  corners is frozen, measured once before the first scale (after the ripping). Cost: the mean of `(L - L0)^2` over the edges
+  corners is frozen, measured once before the first scale (after the ripping), kept in single precision. Cost: the mean of `(L - L0)^2` over the edges
   with an unfrozen end, times the weight; the gradient of an end `a` at `p_a`: `-2 w / N * sum over its edges of (L - L0) / L
   * (p_a - p_b)`.
 - **`--hinge`**: the angle between an edge's two faces. With `c` the dot product of their unit normals (kept within [-1,
@@ -299,7 +303,7 @@ An edge of no length or a face of no area gives its corners no number: they stay
 
 Runs where the option stands and ends the program (fewer than nine values: `ERROR: usage --fit inputsurf mri targsurf loc
 hin nzr rep iters outsurf`, status 1). The surface is moved `<times>` times by §9.1 with only these weights, no averages, at
-most 10 iterations each, the tolerance's rule of `--location`; the location's targets are the vertices' own starting
+most 10 iterations each (with a location weight no step is halved or taken back; without one §9.1's rules hold, on targets of 0), a vertex's neighbours in use its one ring; the location's targets are the vertices' own starting
 places: the target surface is never read (FS-1869). The volume gives only its voxel size. Prints the four quality lines
 (§3), with `<spring_nzr>` above 0 `edge len <%g>` (`L0`, every edge), for each time `#@# nthiter <k>
 ====================================` and the quality lines after it, and once more at the end. Status 0; a surface or
@@ -356,18 +360,20 @@ Gaussian fitted to its middle.
 `--mmvol`.) A FLAIR's two lower bounds are 20 higher where the cerebellum's cortex is within 3 voxels. A limit never reached
 going up stays the previous vertex's.
 
+**The exact arithmetic, checked by a model on a recorded head: `specs/freesurfer-mris-place-surface.md` §9**; the outline here.
+
 **Inside**: from `q` towards `p`, from 0.5 mm (or half the way), every 0.1 mm (at most half a voxel), at the places more than 1 mm
 outside the white surface: the first whose intensity leaves [darkest, brightest inside] is the end of the cortex. Dark
-values above three quarters of the darkest outside do not count before a value has reached the darkest inside. It also ends
-at a voxel of the other hemisphere; for a T2, 1 voxel or more from the white surface, where the intensity falls below `m - 2 s`,
-or rises above `m + 2 s` and is under the darkest inside 1 mm further. The target: that place, half a step back.
+values above three quarters of the darkest outside do not count before a value has reached the darkest inside; nor do intensities of 0 or less. It also ends
+at a voxel of the other hemisphere; for a T2, more than 1 voxel from the white surface, where the intensity falls (from the place before) below `m - 2 s`,
+or rises above `m + 2 s` and is under the darkest inside 1 mm further. A line that comes back into the white surface ends the search without an end. The target: that place, half a step back.
 
 **Outside**, when nothing ended it inside: from `p` along its normal (of the surface smoothed twice), every 0.1 mm to 3 mm,
 once outside the white surface. It ends at an intensity above the brightest inside, or under the darkest inside more than
 1.2 mm from the white surface; at the other hemisphere's tissue; at an unlabelled voxel no farther from the other
 hemisphere's cortex than from its own (0.1 mm); where the distance to the pial surface falls by more than a step (no target if
 the intensity is still within the outside range). It is given up when the line comes back to the pial or the white surface
-or meets the cerebellum's cortex. The target: the step before the end. Given up or no end within 3 mm: 0.5 mm outwards when
+or meets the cerebellum's cortex. The target: the step before the end (0.1 mm inwards, when the first place ends it). Given up or no end within 3 mm: 0.5 mm outwards when
 the volume there lies within the outside range and the voxel is not the cerebellum's or the other hemisphere's; else where the vertex is
 (where the input pial surface was, if no scale has found a target for it).
 

@@ -15,7 +15,33 @@ from larmorx_validation.parity.ants_image_math.common import (
     T1_MASK,
     T1_PREP,
 )
+from larmorx_validation.parity.ants_inputs import AFFINE, builder
 from larmorx_validation.parity.ants_programs import AntsCase, make_suite
+
+
+def _line(target, components: int) -> None:
+    """A 1D image of 12 voxels (of vectors, for more than one component)."""
+    import nibabel as nib
+    import numpy as np
+
+    r = np.random.default_rng(301 + components)
+    shape = (12,) if components == 1 else (12, 1, 1, 1, components)
+    image = nib.Nifti1Image(r.normal(3, 2, shape).astype(np.float32), AFFINE)
+    if components > 1:
+        image.header.set_intent("vector")
+    nib.save(image, target)
+
+
+@builder("line")
+def _(t):
+    """A 1D image."""
+    _line(t, 1)
+
+
+@builder("line-vectors")
+def _(t):
+    """1D vectors of two components."""
+    _line(t, 2)
 
 
 def multiply(cid, category, description, first, second, dim="3", **kw) -> AntsCase:
@@ -31,7 +57,7 @@ def multiply(cid, category, description, first, second, dim="3", **kw) -> AntsCa
 
 
 def all_cases() -> list[AntsCase]:
-    P, E = "product", "errors"
+    P, V, E = "product", "components", "errors"
     return [
         multiply(
             "image-image", P, "the phantom x an operand with zeros and negatives", HEAD, OPERAND
@@ -68,6 +94,59 @@ def all_cases() -> list[AntsCase]:
             tier="standard",
         ),
         multiply("real-GM-scalar", P, "a GM probability map x 0.5", GM, "0.5", tier="standard"),
+        # Vectors and tensors, component by component (2026-12-24).
+        multiply("vectors-number", V, "3D vectors x 2.5", "{gen:at-vectors}", "2.5"),
+        multiply(
+            "vectors-vectors", V, "3D vectors x themselves", "{gen:at-vectors}", "{gen:at-vectors}"
+        ),
+        multiply(
+            "vectors-scalar",
+            V,
+            "3D vectors x a scalar image",
+            "{gen:at-vectors}",
+            "{gen:at-scalar}",
+        ),
+        multiply("tensors-number", V, "tensors x 1000", "{gen:at-tensors}", "1000"),
+        multiply(
+            "tensors-tensors", V, "tensors x themselves", "{gen:at-tensors}", "{gen:at-tensors}"
+        ),
+        multiply(
+            "tensors-scalar",
+            V,
+            "tensors x a scalar image: all 0 in ANTs (ANTS-214)",
+            "{gen:at-tensors}",
+            "{gen:at-scalar}",
+        ),
+        multiply(
+            "vectors-2d",
+            V,
+            "2D vectors x themselves",
+            "{gen:at-2d-vectors}",
+            "{gen:at-2d-vectors}",
+            dim="2",
+        ),
+        multiply(
+            "vectors-4d",
+            V,
+            "4D vectors of four components x a scalar series (ANTS-214)",
+            "{gen:at-4d-vectors}",
+            "{gen:at-4d-labels}",
+            dim="4",
+        ),
+        multiply(
+            "channels",
+            V,
+            "five components, which ANTs reads as one gray value (ITK-124)",
+            "{gen:at-channels}",
+            "2",
+        ),
+        multiply(
+            "scalar-vectors",
+            V,
+            "a scalar image x vectors, read as gray values (ITK-124)",
+            "{gen:at-scalar}",
+            "{gen:at-vectors}",
+        ),
         AntsCase(
             f"{E}/no-output-name",
             E,
@@ -84,6 +163,13 @@ def all_cases() -> list[AntsCase]:
             "{missing:none.nii.gz}",
             "2",
             expect="error",
+        ),
+        multiply("dim1", P, "a 1D image", "{gen:line}", "2", dim="1"),
+        multiply(
+            "dim1-of-slice", P, "a 2D image read in 1D: its first line", SLICE, SLICE, dim="1"
+        ),
+        multiply(
+            "vectors-1d", V, "1D vectors x a 1D image", "{gen:line-vectors}", "{gen:line}", dim="1"
         ),
         multiply("dimension-5", E, "dimension 5", HEAD, "2", dim="5", expect="error"),
     ]

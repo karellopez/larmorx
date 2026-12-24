@@ -59,6 +59,7 @@ PARITY_MODULES = {
     "fsl-prelude": "fsl_prelude",
     "ants-image-math": "ants_image_math",
     "ants-threshold-image": "ants_threshold_image",
+    "ants-image-formats": "ants_image_formats",
     "ants-multiply-images": "ants_multiply_images",
     "ants-smooth-image": "ants_smooth_image",
     "ants-resample-image-by-spacing": "ants_resample_image_by_spacing",
@@ -67,6 +68,7 @@ PARITY_MODULES = {
     "ants-denoise": "ants_denoise",
     "ants-registration": "ants_registration",
     "ants-registration-corrections": "ants_registration_corrections",
+    "ants-registration-values": "ants_registration_values",
     "ants-ai": "ants_ai",
     "ants-affine-initializer": "ants_affine_initializer",
     "ants-atropos": "ants_atropos",
@@ -88,12 +90,16 @@ PARITY_MODULES = {
     "freesurfer-mri-info": "freesurfer_mri_info",
     "freesurfer-calc": "freesurfer_calc",
     "freesurfer-concat": "freesurfer_concat",
+    "freesurfer-convert": "freesurfer_convert",
     "freesurfer-edit-wm": "freesurfer_edit_wm",
+    "freesurfer-cc": "freesurfer_cc",
+    "freesurfer-fill": "freesurfer_fill",
     "freesurfer-formats": "freesurfer_formats",
     "freesurfer-normalize": "freesurfer_normalize",
     "freesurfer-pretess": "freesurfer_pretess",
     "freesurfer-probes": "freesurfer_probes",
     "freesurfer-segment": "freesurfer_segment",
+    "freesurfer-inflate": "freesurfer_inflate",
     "freesurfer-segstats": "freesurfer_segstats",
     "confounds-linalg": "confounds_linalg",
     "confounds-nipype": "confounds_nipype",
@@ -397,6 +403,12 @@ def cmd_difftest(args: argparse.Namespace) -> int:
     return cli.main(args)
 
 
+def cmd_wrappers(args: argparse.Namespace) -> int:
+    from larmorx_validation.wrappers import main as wrappers_main
+
+    return wrappers_main(args)
+
+
 def cmd_tables(args: argparse.Namespace) -> int:
     from larmorx_validation import tables
 
@@ -535,6 +547,14 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     tables_arguments(tb)
     tb.set_defaults(func=cmd_tables)
+    wr = sub.add_parser(
+        "wrappers",
+        help="write the Python functions of FreeSurfer's programs and their pages from "
+        "validation/wrappers/; --check fails on a difference (larmorx_validation.wrappers)",
+    )
+    wr.add_argument("--check", action="store_true", help="write nothing; fail on a difference")
+    wr.add_argument("--draft", metavar="PROGRAM", help="begin a program's description from its specification")  # fmt: skip
+    wr.set_defaults(func=cmd_wrappers)
     rf = sub.add_parser(
         "reference",
         help="write the programs' reference pages of the documentation site from docs/api/ and "

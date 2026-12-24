@@ -68,7 +68,9 @@ CLEANROOM_PATHS = (
     "crates/larmorx-fs-atlas",
     "crates/larmorx-fs-classic",
     "crates/larmorx-fs-surf",
+    "crates/larmorx-fs-surfaces",
     "crates/larmorx-fs-volumes",
+    "crates/larmorx-surface-registration",
     "crates/larmorx-workbench",
     *CORE_FILES,
     *(d.rstrip("/") for d in CORE_DIRS),
@@ -106,6 +108,10 @@ TOOL_NAMES = {
     ("FSL", "prelude"): "prelude (phase unwrapping)",
     ("FSL", "fsl-shared"): "larmorx-fsl's shared code (images, options, messages, data)",
     ("tedana", "t2smap"): "t2smap (tedana's T2* and S0 maps, larmorx-tedana)",
+    (
+        "MSM",
+        "surface-registration",
+    ): "larmorx's own surface registration, in MSM's place (larmorx-surface-registration)",
     ("FreeSurfer", "fs-core"): "FreeSurfer's core services (larmorx-fs-core)",
     (
         "FreeSurfer",
@@ -125,6 +131,7 @@ TOOL_NAMES = {
     ): "FreeSurfer's talairach_avi and the 4dfp programs it runs (larmorx-fs-classic)",
     ("FreeSurfer", "fs-volumes"): "FreeSurfer's volume programs (larmorx-fs-volumes)",
     ("FreeSurfer", "fs-surf"): "FreeSurfer's surfaces and their files (larmorx-fs-surf)",
+    ("FreeSurfer", "fs-surfaces"): "FreeSurfer's surface programs (larmorx-fs-surfaces)",
     ("Workbench", "commands"): "Connectome Workbench's wb_command (larmorx-workbench)",
     ("GNU", "cbrtf_glibc"): "cbrtf with glibc 2.35's bits (larmorx-core)",
     ("GNU", "sincos_glibc"): "sin, cos, sincos with glibc 2.35's bits (larmorx-core)",
@@ -167,8 +174,15 @@ def tool_of(rel: str) -> tuple[str, str] | None:
         return ("FreeSurfer", "fs-talairach")
     if rel == "crates/larmorx-fs-surf" or rel.startswith("crates/larmorx-fs-surf/"):
         return ("FreeSurfer", "fs-surf")
+    if rel == "crates/larmorx-fs-surfaces" or rel.startswith("crates/larmorx-fs-surfaces/"):
+        return ("FreeSurfer", "fs-surfaces")
     if rel == "crates/larmorx-fs-volumes" or rel.startswith("crates/larmorx-fs-volumes/"):
         return ("FreeSurfer", "fs-volumes")
+    # a method of larmorx's own in MSM's place, no program's clean room: the audit shows that nobody who wrote it
+    # opened MSM_HOCR
+    own = "crates/larmorx-surface-registration"
+    if rel == own or rel.startswith(own + "/"):
+        return ("MSM", "surface-registration")
     if rel == "crates/larmorx-workbench" or rel.startswith("crates/larmorx-workbench/"):
         return ("Workbench", "commands")
     m = re.match(r"^crates/larmorx-(afni|mri|fsl|tedana)(?:/(.*))?$", rel)
@@ -341,11 +355,26 @@ def merge_edits(repo: Path, paths=CLEANROOM_PATHS) -> list[dict]:
 # --- the transcripts' git commands -----------------------------------------------------------
 
 GIT_MAKE = re.compile(r"\bgit\b[^|;&\n]*\b(commit|merge|cherry-pick|am|rebase)\b")
+#: A shell script called with a commit's title: it may make the commit (``wip.sh "mris_sphere: ..."``,
+#: batch 174), which its own output has to show.
+SCRIPT_CALL = re.compile(r"""[^\s"']+\.sh\s+(["'])(.{20,300}?)\1""")
+
+
+def script_commit(command: str, output: str) -> str | None:
+    """The line ``<hash> <title>`` in the output of a script that was called with that whole title:
+    the script made the commit and listed it. ``None``: no such call, or its output shows no commit
+    of that title (a title alone proves nothing, nor does a hash alone)."""
+    for m in SCRIPT_CALL.finditer(command):
+        made = re.search(rf"(?m)^[0-9a-f]{{7,12}} {re.escape(m[2])}$", output)
+        if made:
+            return made[0]
+    return None
 
 
 def git_commands(manifest: list[dict]) -> list[dict]:
-    """Every Bash call that commits, merges, cherry-picks or rebases (largest copy of each
-    transcript): key, line, time, command and the head of its output."""
+    """Every Bash call that commits, merges, cherry-picks or rebases, by itself or by a script of its
+    own (:func:`script_commit`), from the largest copy of each transcript: key, line, time, command
+    and the head of its output."""
     best: dict[str, dict] = {}
     for m in manifest:
         if m["key"] not in best or m["bytes"] > best[m["key"]]["bytes"]:
@@ -355,7 +384,7 @@ def git_commands(manifest: list[dict]) -> list[dict]:
         pending: dict[str, dict] = {}
         with open(m["path"], encoding="utf-8", errors="replace") as fh:
             for n, raw in enumerate(fh, 1):
-                if '"tool_use"' in raw and "git" in raw:
+                if '"tool_use"' in raw and ("git" in raw or ".sh " in raw):
                     kind = "use"
                 elif pending and '"tool_result"' in raw:
                     kind = "result"
@@ -375,7 +404,13 @@ def git_commands(manifest: list[dict]) -> list[dict]:
                         t = b.get("content")
                         if isinstance(t, list):
                             t = "\n".join(x.get("text", "") for x in t if isinstance(x, dict))
-                        pending.pop(b["tool_use_id"])["result"] = (t or "")[:4000]
+                        rec = pending.pop(b["tool_use_id"])
+                        rec["result"] = (t or "")[:4000]
+                        if rec.pop("script", False) and (
+                            made := script_commit(rec["command"], t or "")
+                        ):
+                            rec["result"] = f"{made}\n{rec['result']}"
+                            out.append(rec)
                         continue
                     if b.get("type") != "tool_use" or b.get("name") != "Bash":
                         continue
@@ -386,6 +421,12 @@ def git_commands(manifest: list[dict]) -> list[dict]:
                         rec["result"] = ""
                         out.append(rec)
                         pending[b.get("id", "")] = rec
+                    elif SCRIPT_CALL.search(cmd) and r.get("timestamp"):
+                        # counted only when its output shows the commit
+                        pending[b.get("id", "")] = {
+                            "key": key, "line": n, "ts": r["timestamp"], "command": cmd,
+                            "result": "", "script": True,
+                        }  # fmt: skip
     return out
 
 

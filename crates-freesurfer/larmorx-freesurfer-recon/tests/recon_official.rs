@@ -102,7 +102,7 @@ fn check(cases: Vec<Case>, run: Run, d: &Digests) {
 const HELPERS: Digests = Digests {
     official: "8fdd6fe23653c198eddd4969b67b00c462351a88b04350d6193aadab878065cf",
     official_quick: "c6308d3f5f33c45c23cdd668b26f4cf51f42f43d2a338a29f16d5e967f830fdd",
-    fix: "851d4a263454ecf05d037b236d2621b4172cdf6bc11874361047251a37df5997",
+    fix: "e19333ac42ba56e1ac26921259ab7db9994e58c69d13415215c23b548143f78b",
     fix_quick: "4786bbfc53a3d980a1fa20c21bd60b20767c5f887380eaca50dc6ece98ba0710",
 };
 const RECORDS: Digests = Digests {
@@ -122,6 +122,12 @@ const VOLUMES: Digests = Digests {
     official_quick: "3afa8c804d3cd58b4725116eb0a9618420500a8934a2e90bf6d70c6985b946ea",
     fix: "e32ff8758d4063d80730fd757da334aadadaa098767b40901c3034ac4df779e5",
     fix_quick: "ab20d5a4a0f21e5a100667f270fbe8bdcbe32768e4511ccf3cdee210cd23ee17",
+};
+const EDITS: Digests = Digests {
+    official: "5df694c6f2025a30e13ac51083de1c65b714239328e2bf11b4198eb4a97314ea",
+    official_quick: "b9a9987b7303634e51201a462603ab99958757eef12e075bf5768092a6ea5034",
+    fix: "b6e9e167c46569f81a57f9eb5094f74dc9d6c9f975cf76f1d983fe4f3686cae8",
+    fix_quick: "680124ed441fe0389afcb3ef2fa8dd0ca6c75ec1387546028877873bb36886e7",
 };
 const RUNS: Digests = Digests {
     official: "81a082a045786a0bb469f167189ce1bb10156a1145e95304ff9b9aa1a425a584",
@@ -174,7 +180,7 @@ const RANDOM_LAST: Digests = Digests {
 const LONG: Digests = Digests {
     official: "8dc882509137b61dcecd8d44f1a17dcc529180a7783870429eb24f0b84e6b95d",
     official_quick: "6f84f96c6070872d968bf8dab043c02243e6eb5cad28c869100ccf33a272cbb2",
-    fix: "a6e22e623ac33c50a1fa727ce25a3b5a8b9c55d242647a3b070ae9f417d41df7",
+    fix: "191ada96ee61bf5cd41501caa2f8122684011c7faad4e4938a930e33b8a122b0",
     fix_quick: "bcb968ea65b3bef0b47f2db5e1b1b26fa880de3ca73b2946b6a4fad35df0f0ce",
 };
 const LONG_RUNS: Digests = Digests {
@@ -286,6 +292,11 @@ fn longitudinal_streams() {
 #[test]
 fn random_longitudinal_streams() {
     check(cases::random_long_cases(85), cases::run_case, &RANDOM_LONG);
+}
+
+#[test]
+fn edits_by_hand_and_the_systems_files() {
+    check(cases::edit_cases(), cases::run_case, &EDITS);
 }
 
 #[test]

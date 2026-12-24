@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The golden cases of ``crates/larmorx-fs-surfaces/tests/inflate.rs`` beside FreeSurfer's ``mris_inflate``: the test writes each case's
+surface, words and answers into a folder, FreeSurfer's program (a black box) runs on the same surfaces, and every coordinate, face, value and
+line is compared (the creator's line, the time stamps and the resource usage aside).
+
+    FS_SURFACES_GOLDEN_DUMP=<folder> cargo test --release -p larmorx-fs-surfaces --test inflate golden
+    PYTHONPATH=validation/src python -P golden.py <folder>
+
+``golden.py --told <folder>``: the cases of ``tests/inflate_told.rs`` (``-v``, ``-w``; the folder made with ``FS_SURFACES_TOLD_DUMP``) beside
+``fs_inflate_diagnostics``, a prebuilt program that makes the calls of the specification with FreeSurfer's library. FreeSurfer's own program is
+never run with those two options: its licence check would print the licence file.
+"""
+
+from __future__ import annotations
+
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from larmorx_validation.oracle_cache.store import workspace
+from larmorx_validation.parity.freesurfer_file_names import official
+from larmorx_validation.parity.freesurfer_inflate import mask, told
+from larmorx_validation.parity.freesurfer_lines import capped
+
+
+def beside_the_library(folder: Path) -> int:
+    program = (
+        workspace() / "oracles" / "freesurfer-8.2.0-unit" / "probes" / "fs_inflate_diagnostics"
+    )
+    env = {
+        "PATH": "/usr/bin:/bin",
+        "LC_ALL": "C",
+        "USER": "someone",
+        "HOST": "here",
+        "OMP_NUM_THREADS": "1",
+    }
+    steady = lambda t: "".join(  # noqa: E731
+        x for x in t.splitlines(True) if not x.startswith(("mris_inflate ", "inflation took"))
+    )
+    wrong = 0
+    for case in sorted(folder.iterdir()):
+        words, out, err = (case / "said").read_bytes().decode().split("\n=====\n")
+        with tempfile.TemporaryDirectory() as made:
+            at = Path(made)
+            shutil.copyfile(case / "lh.in", at / "lh.in")
+            line = [str(program), *words.split(), "lh.in", "lh.out"]
+            done = subprocess.run(line, cwd=at, env=env, capture_output=True, timeout=60, check=False)  # fmt: skip
+            bad = [n for n, a, b in (("output", done.stdout, out), ("errors", done.stderr, err)) if steady(a.decode()) != b]  # fmt: skip
+            theirs, mine = ({f.name for f in d.iterdir()} - {"said"} for d in (at, case))
+            bad += sorted(theirs ^ mine)
+            bad += [f for f in sorted(theirs & mine) if told((at / f).read_bytes()) != told((case / f).read_bytes())]  # fmt: skip
+        wrong += bool(bad)
+        print(case.name, repr(words), ", ".join(bad) or "the same")
+    return 1 if wrong else 0
+
+
+def main() -> int:
+    if sys.argv[1] == "--told":
+        return beside_the_library(Path(sys.argv[2]))
+    wrong = 0
+    for case in sorted(Path(sys.argv[1]).iterdir()):
+        words, out, err = (case / "said").read_bytes().decode().split("\n=====\n")
+        with tempfile.TemporaryDirectory() as folder:
+            at = Path(folder)
+            shutil.copyfile(case / "lh.in", at / "lh.in")
+            line = [*words.split(), f"{folder}/lh.in", f"{folder}/lh.out"]
+            with capped():
+                _, *streams = official("mris_inflate", line, at, {"USER": "someone"})
+            theirs = [mask(s.replace(folder, "<dir>")) for s in streams]
+            mine = [mask("".join(x for x in s.splitlines(True) if not x.startswith("larmorx: ")))
+                    for s in (out, err)]  # fmt: skip
+            bad = [n for n, a, b in zip(("output", "errors"), theirs, mine, strict=True) if a != b]
+            for f in ("lh.out", "lh.sulc"):
+                a, b = at / f, case / f
+                same = a.is_file() == b.is_file() and (
+                    not a.is_file() or told(a.read_bytes()) == told(b.read_bytes())
+                )
+                bad += [] if same else [f]
+        wrong += bool(bad)
+        print(case.name, repr(words), ", ".join(bad) or "the same")
+    return 1 if wrong else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

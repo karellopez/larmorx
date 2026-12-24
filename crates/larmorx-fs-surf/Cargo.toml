@@ -1,6 +1,6 @@
 [package]
 name = "larmorx-fs-surf"
-description = "Clean-room FreeSurfer-compatible surfaces for larmorx: a surface in memory (positions in columns, faces and neighbours in flat lists), binary triangle and quadrangle surface files read and written, a surface's counts, written from specs/freesurfer-surfio.md"
+description = "Clean-room FreeSurfer-compatible surfaces for larmorx: a surface in memory (positions in columns, faces and neighbours in flat lists), FreeSurfer's, GIFTI, VTK and text surface files read and written, a surface's measures and energies, written from specs/freesurfer-surfio.md"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,9 +8,14 @@ repository.workspace = true
 
 [dependencies]
 larmorx-core.workspace = true
+# GIFTI files
+larmorx-io.workspace = true
 # FreeSurfer's core services, mathematics, geometry, tags and transforms (the same clean room)
 larmorx-fs-core.workspace = true
+rayon.workspace = true
 
 [dev-dependencies]
+# the values of a written GIFTI file
+flate2.workspace = true
 sha2.workspace = true
 tempfile.workspace = true

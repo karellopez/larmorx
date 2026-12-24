@@ -47,9 +47,9 @@ half = lx.ants.multiply_images(gm_probseg, 0.5)
 
 | ANTs argument (positional) | Python | Notes |
 |---|---|---|
-| 1 `ImageDimension` | – | 2, 3, 4 (ANTs also accepts 1); Python takes any array shape |
+| 1 `ImageDimension` | – | 1, 2, 3, 4; Python takes any array shape |
 | 2 `img1` | `image` | the product is at its voxel indices |
-| 3 `img2` or a number | `other` | an image (its geometry is ignored: it may be larger; smaller is ANTS-07 in [Upstream defects](#upstream-defects-d13)) or a number; vector and tensor images are not supported yet (ANTs multiplies component by component) |
+| 3 `img2` or a number | `other` | an image (its geometry is ignored: it may be larger; smaller is ANTS-07 in [Upstream defects](#upstream-defects-d13)) or a number. On the command line images of vectors or tensors (2 or 3 components in 2D, 3, 6 or 7 in 3D, 2, 3, 4, 6 or 7 in 4D) are multiplied component by component, by an image of as many, a scalar image or a number; in Python by an array of the same shape or a number |
 | 4 `product` | the result | without an output name ANTs prints "missing output filename" and aborts; larmorx exits 1 |
 | `ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS` | `n_threads` | the result does not depend on it |
 | `LARMORX_UPSTREAM_DEFECTS` | `upstream_defects` | `fix` (default) or `reproduce` ([Upstream defects](#upstream-defects-d13)) |
@@ -74,7 +74,7 @@ larmorx ants MultiplyImages 3 t1w.nii.gz 0.5 half.nii.gz
 ### Ports of `MultiplyImages`
 
 **The replica: status `validated`** against MultiplyImages itself (its
-[record](../validation/ants-multiply-images.md), 2026-10-12): 15 cases, 12 compared, 3 rejected
+[record](../validation/ants-multiply-images.md), 2026-12-24): 27 cases, 23 compared, 4 rejected
 by both alike; every compared case bit-identical, with ANTs' exact header bytes. Compared with
 ANTs' defects reproduced (`LARMORX_UPSTREAM_DEFECTS=reproduce`); the record's "D13 fix pass" lists
 what larmorx's default changes.
@@ -107,6 +107,8 @@ changed the result ([upstream-defects.md](upstream-defects.md); each entry in th
 
 | ID | ANTs (what `reproduce` gives) | larmorx's default |
 |---|---|---|
+| ANTS-214 | a vector image of four components times a scalar image multiplies the last one by ITK's default alpha (the largest value of an integer type); one of six or seven is multiplied by 0 (the image's name taken for a number); other numbers of components are converted as colours | every component times the scalar image; another number of components is an error |
+| ITK-124 | an image of another number of components is read as one gray value of the first three or four | an error |
 | ANTS-27 | a second argument that cannot be read as an image is a number (`atof`): a missing or misspelt file multiplies by 0, silently | an error (exit 1) unless the argument is a number |
 | ANTS-07 | a second image smaller than the first is read past its voxels (the reads beyond its memory are undefined: `reproduce` takes them as 0 and warns) | an error |
 | ANTS-03, ITK-02, ITK-08 | as for every ANTs program ([ImageMath](ants-image-math.md#upstream-defects-d13)) | as there |

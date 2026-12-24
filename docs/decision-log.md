@@ -2973,3 +2973,13 @@ The user, asked what follows FreeSurfer's replicas on the way to fMRIPrep:
 - **A surface registration of our own, and a paper** (the user, the same evening: "I like the idea, that new better method can be a scientifc paper. So, yes we have to see what methods we can use and improve and what new methods we can develop to achieve same or better results."): step 3b of the plan,
   docs/msm-patents.md. The review comes first; what "better" means is fixed before the method is written.
   **Practical first** (the user, minutes later: "before making it so formal, we should just develop and test against MSM and other tools. The idea is to be practical regarding our software, scientific papers can come afterwards."): no formal review before the method; a test bench, a first method, numbers.
+- **larmorprepx runs the clean rooms by default** (the user, 2026-12-24: "Yes", asked "Should larmorprepx use the clean rooms by default?"): on every computer, whatever is installed, so that the same command gives the same result everywhere; the replicas only when asked (`--implementation replica`, with `--upstream-defects reproduce` for the comparison
+  with fMRIPrep). The single tools keep their own `auto` (the replica where its package is installed). Steps with one port (ANTs', fMRIPrep's own) run that one; a program without a clean room yet runs its replica and says so, and without its package the pipeline stops with a clear error before it starts. Every output and the report name the port and the version of each tool.
+
+## 2026-12-24: personal details in converted DICOM headers; a larger golden volume for `mri_cc` (the user)
+- **Personal details stay by default, an option removes them.** ITK copies the elements of a DICOM file, the patient's name and dates among them, into the headers of files that can hold them (seen with NRRD and
+  MetaImage; NIfTI was not seen to carry them). The orchestrator had recommended leaving out by default what identifies a person. The user: "Larmorx should not take out the personal information by default, but the
+  option to do it should be there." So larmorx's ANTs programs write what ANTs writes, with or without `reproduce`, and one option (command line, Python, Rust) leaves the identifying elements out. dcm2niix's `-ba`
+  keeps the original program's default.
+- **`mri_cc`'s golden cases run on GitHub with a volume of 140 x 136 x 138 voxels** (the user: "Yes we should allow GitHub to test with this larger image"), an exception to the limit of 32 voxels a side: FreeSurfer's method
+  turns the head upright around voxel 128 and finds no midline in a smaller one. About 1.4 s a platform for both cases; the volume is made by the test. The limit stays for every other case.

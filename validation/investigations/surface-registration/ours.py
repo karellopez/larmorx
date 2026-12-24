@@ -18,13 +18,13 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 
 from common import (
-    HEADS,
     HEMIS,
     HERE,
     WORK,
     changed,
     folder,
     load_head,
+    named,
     ref_sphere,
     ref_sulc,
     save_json,
@@ -51,6 +51,8 @@ def one(head: str, hemi: str, a: argparse.Namespace, options: list[str]) -> str:
     for pair in a.also:
         name, reference = pair.split(":")
         command += ["--maps", f"{d / name}.shape.gii,{WORK}/smriprep/{hemi}.{reference}.shape.gii"]
+    if a.reference_weight:
+        command += ["--reference-weight", f"{WORK}/smriprep/{hemi}.{a.reference_weight}.shape.gii"]
     command = [str(c) for c in command]
     done = subprocess.run(command, capture_output=True, text=True, check=False)
     if done.returncode:
@@ -70,11 +72,13 @@ def main() -> None:
     p.add_argument("--jobs", type=int, default=2)
     p.add_argument("--weight")
     p.add_argument("--also", action="append", default=[], metavar="MAP:REFERENCE")
+    p.add_argument("--reference-weight", metavar="NAME", help="own_standard.py")
     p.add_argument("--changed", choices=("bit", "turn"))
-    p.add_argument("--heads", nargs="*", default=list(HEADS))
+    p.add_argument("--heads", nargs="*", help="heads or groups of them (common.named)")
     a = p.parse_args(argv[:cut])
     with ThreadPoolExecutor(a.jobs) as pool:
-        jobs = [pool.submit(one, h, x, a, argv[cut + 1 :]) for h in a.heads for x in HEMIS]
+        heads = named(a.heads)
+        jobs = [pool.submit(one, h, x, a, argv[cut + 1 :]) for h in heads for x in HEMIS]
         print(a.name, "; ".join(j.result() for j in jobs))
 
 

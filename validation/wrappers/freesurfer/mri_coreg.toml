@@ -1,0 +1,76 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mri_coreg and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mri_coreg"
+title = "two volumes of a head registered by their joint histogram"
+does = "Registers two volumes of a head by their joint histogram, as SPM's coregistration does: a rigid transform, or up to 12 parameters."
+about = """
+The transform that makes the two volumes' intensities say most about each other (the normalized mutual information) is
+searched for with Powell's method, first on a coarse grid of voxels, then on a finer one. fMRIPrep runs it to start
+`bbregister` with a functional volume and the anatomy."""
+spec = "specs/mri_coreg.md"
+records = ["freesurfer-mri-coreg"]
+returns = "The transform from the moving volume's scanner coordinates to the reference's (`output`)."
+subjects = true
+example = """
+r = lx.freesurfer.mri_coreg("boldref.nii.gz", "T1w.nii.gz", dof=6)
+r.output.matrix                                                        # 4 x 4, from boldref to T1w
+r = lx.freesurfer.mri_coreg("boldref.nii.gz", subject="sub-01", subjects_dir="derivatives/freesurfer",
+                            output="init.lta")                         # against the subject's brainmask.mgz
+"""
+
+[options]
+"--mov" = { is = "volume: The volume that moves.", name = "moving", main = true }
+"--ref, --targ" = { is = "volume: The volume it is registered to; with `subject`, that subject's `brainmask.mgz` without it.", name = "reference", place = true }
+"--reg, --lta" = { is = "transform: The transform.", name = "output", out = true, main = true }
+"--regdat" = { is = "file: The transform as `register.dat` too.", name = "register_dat" }
+"--s" = { is = "str: A subject: its `brainmask.mgz` is the reference and its `aparc+aseg.mgz` the reference's mask.", name = "subject" }
+"--ref-mask" = "volume: Only voxels of the reference where this volume is not 0 count."
+"--no-ref-mask" = "flag: No mask of the reference with `subject`."
+"--mov-mask" = "volume: Only voxels of the moving volume where this volume is not 0 count."
+"--dof" = "int: The parameters: 6 (rigid, the default), 7 (one scale), 9 (three scales) or 12 (affine)."
+"--zscale" = "flag: Rigid, and a scale along the third axis."
+"--xztrans+yrot, --2dz" = { is = "flag: Two translations and the rotation in the plane of the first and third axes.", name = "xz_plane" }
+"--xytrans+zrot" = { is = "flag: Two translations and the rotation in the plane of the first two axes.", name = "xy_plane" }
+"--xytrans+zrot+xyscale+xyshear" = { is = "flag: The same with two scales and a shear.", name = "xy_plane_affine" }
+"--sep" = { is = "int: The distances between the voxels that are read, one search for each (4, then 2).", many = true, name = "separations" }
+"--ftol" = "float: The search ends when the cost changes by less than this part of it (1e-7)."
+"--linmintol" = "float: The same for the search along one line (0.001)."
+"--nitersmax" = "int: The search's rounds at most (4)."
+"--bf" = { is = "flag: First tries translations and rotations over a range (it does).", off = "--no-bf" }
+"--bf-lim" = "float: That range, in mm and degrees either way (30)."
+"--bf-nsamp" = "int: The tries in that range (30)."
+"--sat" = "float: Intensities above this percentile count as its value (99.99)."
+"--seed" = "int: The seed of the small random shifts of positions and intensities (53)."
+"--no-coord-dither" = "flag: No random shifts of the positions."
+"--no-intensity-dither" = "flag: No random shifts of the intensities."
+"--no-dither" = "flag: Neither."
+"--mov-idither" = "volume: The moving volume's shifts of intensity, instead of random ones."
+"--no-smooth" = "flag: The volumes are not smoothed first."
+"--ref-fwhm" = "float: The reference alone is smoothed, by so many mm."
+"--mov-oob" = { is = "flag: Voxels that fall out of the moving volume count as 0 (they are left out).", off = "--no-mov-oob" }
+"--cras0" = { is = "flag: The search starts with the volumes' centres on each other (it does); `False`: with their scanner coordinates.", off = "--no-cras0" }
+"--centroid" = "flag: It starts with the centres of the intensities on each other."
+"--trans" = "float float float: Translations to start from, in mm; from the scanner coordinates then."
+"--rot" = "float float float: Rotations to start from, in degrees."
+"--scale" = "float float float: Scales to start from."
+"--shear" = "float float float: Shears to start from."
+"--init-reg" = "transform: A transform to start from."
+"--init-reg-save" = { is = "transform: The transform it starts from.", out = true, name = "init_reg_save" }
+"--ras2ras" = "flag: The file's matrix is between scanner coordinates, not between voxels; the same transform."
+"--conf-ref" = "flag: The reference is first put on recon-all's grid."
+"--params" = { is = "text: The parameters found, as text.", out = true }
+"--final-cost" = { is = "text: The last value of the cost, as text.", out = true }
+"--log-cost" = { is = "text: Every value of the cost, as text.", out = true }
+"--movout" = { is = "volume: The moving volume after its mask.", out = true }
+
+[left_out]
+"--sd, -SDIR" = "`subjects_dir`"
+"--threads, --nthreads" = "`n_threads`"
+"--6, --9, --12" = "`dof`, which also names the parameters in the outputs"
+"--regheader" = "`cras0=False`"
+"--init-reg-save-only, --init-cost-only, --checkopts, --nocheckopts" = "end the program before the registration"
+"--mat2par, --mat2par-vox, --mat2rot, --par2mat, --lrrev, --rms, --landmarks, --landmarks-2d" = "programs of their own, which convert transforms: use the command line"
+"--rusage" = "read, and without an effect"
+"--debug, --diag, --diag-show, --diag-verbose" = "what the program says while it runs"
+"--help, --version" = "FreeSurfer's texts"

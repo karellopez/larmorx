@@ -1,92 +1,92 @@
 # SPDX-License-Identifier: Apache-2.0
 # What each option of dcm2niix v1.0.20241211 does and where the port stands (options.py makes the
-# table of docs/dcm2niix.md from it and checks it against the program's source). States: done, reader
-# done (what the header reader does of it), open: part N (the plan's part), not planned: why.
+# table of docs/dcm2niix.md from it and checks it against the program's source). States: done, open: part N
+# (the plan's part), different on purpose: how, another program, not needed: why.
 
 [option]
-"-1..-9" = { what = "gzip level (1 the fastest, 9 the smallest; 6 by default; 11 with zopfli's pigz)", state = "open: part 6" }
-"-a" = { what = "adjacent files: every folder is a series of its own (y/n, default n)", state = "open: part 3" }
-"-b" = { what = "BIDS sidecar (y/n/o/i; o: the sidecar only; i: read only, for development; default y)", state = "open: part 5" }
-"-ba" = { what = "sidecar without personal details (y/n, default y)", state = "open: part 5" }
-"-bi" = { what = "the subject's label for BIDS names", state = "open: part 5" }
-"-bv" = { what = "the session's label for BIDS names", state = "open: part 5" }
-"-c" = { what = "a comment kept in the image (`aux_file`, 23 characters; empty: none)", state = "open: part 3" }
-"-d" = { what = "how deep folders are searched (0 to 9, default 5)", state = "open: part 3" }
-"-e" = { what = "format: NIfTI (n), NRRD (y), MGH (o), JNIfTI (j) or BJNIfTI (b)", state = "open: part 6" }
-"-f" = { what = "the output's name, with the codes below (default `%f_%p_%t_%s`)", state = "open: part 5" }
-"-g" = { what = "the settings file: write (y), reset and write (o), ignore (i) (default n)", state = "open: part 6" }
-"-h" = { what = "the help", state = "open: part 7" }
-"-i" = { what = "leave out derived, localizer and 2D images (y/n, default n)", state = "open: part 3" }
-"-j" = { what = "undocumented: compare GE's slice times with (0021,105e)", state = "open: part 5" }
-"-l" = { what = "16-bit whole numbers stretched to their range (y/n/o, default o: as they are)", state = "open: part 6" }
-"-m" = { what = "join the 2D images of a series whatever their echo or exposure (y/n/o/2, default 2: by modality)", state = "open: part 3" }
-"-n" = { what = "convert these series only, by their number (up to 16; negative: list them)", state = "open: part 3" }
-"-o" = { what = "the output's folder", state = "open: part 3" }
-"-p" = { what = "Philips' precise values rather than the displayed ones (y/n, default y)", state = "open: part 3" }
-"-q" = { what = "search only: how many DICOM files (y), and which (l)", state = "open: part 3" }
-"-r" = { what = "rename the files instead of converting them (y/n, default n)", state = "open: part 6" }
-"-s" = { what = "convert this file only (y/n, default n)", state = "open: part 3" }
-"-t" = { what = "withdrawn: a text file with personal details (y/n, default n)", state = "open: part 5" }
-"-u" = { what = "ask GitHub for a newer release (not on Windows)", state = "not planned: larmorx asks no one" }
-"-v" = { what = "what the program tells (n/y/h or 0/1/2); alone: the version", state = "reader done" }
-"-w" = { what = "when the output exists: skip (0), overwrite (1), another name (2, the default)", state = "open: part 3" }
-"-x" = { what = "crop a 3D image (y), or neither crop nor turn it (i) (default n)", state = "open: part 6" }
-"-y" = { what = "undocumented: the rows' order (y: turned, the default; n: as in the file)", state = "open: part 3" }
-"-z" = { what = "gzip: with pigz (y), piped to it (o), inside (i), none (n, the default), a file per volume (3)", state = "open: part 6" }
-"--big-endian" = { what = "the voxels' byte order (y/n/o, default o: the machine's)", state = "open: part 6" }
-"--diffCyclingModeGE" = { what = "undocumented: GE's gradient cycling (0 to 3)", state = "open: part 5" }
-"--ignore_trigger_times" = { what = "(0018,1060) and (0020,9153) are not used", state = "reader done" }
-"--progress" = { what = "progress lines for 3D Slicer (y/n/2, default n)", state = "open: part 7" }
-"--terse" = { what = "names without the endings that keep them apart", state = "open: part 5" }
-"--version" = { what = "the version, exit status 3", state = "open: part 7" }
-"--xml" = { what = "a description for 3D Slicer", state = "open: part 7" }
+"-1..-9" = { what = "gzip level (1 the fastest, 9 the smallest; 6 by default; 10 and 11 differ by format)", state = "done" }
+"-a" = { what = "adjacent files: every folder is a series of its own (y/n, default n)", state = "done" }
+"-b" = { what = "BIDS sidecar (y/n/o/i; o: the sidecar only; i: read only, for development; default y)", state = "done" }
+"-ba" = { what = "sidecar without personal details (y/n, default y)", state = "done" }
+"-bi" = { what = "the subject's label for BIDS names", state = "done" }
+"-bv" = { what = "the session's label for BIDS names", state = "done" }
+"-c" = { what = "a comment kept in the image (`aux_file`, 23 characters; empty: none)", state = "done" }
+"-d" = { what = "how deep folders are searched (0 to 9, default 5)", state = "done" }
+"-e" = { what = "format: NIfTI (n), NRRD (y), MGH (o), JNIfTI (j) or BJNIfTI (b)", state = "done" }
+"-f" = { what = "the output's name, with the codes below (default `%f_%p_%t_%s`)", state = "done" }
+"-g" = { what = "the settings file: write (y), reset and write (o), ignore (i) (default n)", state = "done" }
+"-h" = { what = "the help", state = "done" }
+"-i" = { what = "leave out derived, localizer and 2D images (y/n, default n)", state = "done" }
+"-j" = { what = "undocumented: compare GE's slice times with (0021,105e)", state = "done" }
+"-l" = { what = "16-bit whole numbers stretched to their range (y/n/o, default o: as they are)", state = "done" }
+"-m" = { what = "join the 2D images of a series whatever their echo or exposure (y/n/o/2, default 2: by modality)", state = "done" }
+"-n" = { what = "convert these series only, by their number (up to 16; negative: list them)", state = "done" }
+"-o" = { what = "the output's folder", state = "done" }
+"-p" = { what = "Philips' precise values rather than the displayed ones (y/n, default y)", state = "done" }
+"-q" = { what = "search only: how many DICOM files (y), and which (l)", state = "done" }
+"-r" = { what = "rename the files instead of converting them (y/n, default n)", state = "done" }
+"-s" = { what = "convert this file only (y/n, default n)", state = "done" }
+"-t" = { what = "undocumented: a text file with personal details beside the image (y/n, default n)", state = "done" }
+"-u" = { what = "ask GitHub for a newer release (not on Windows)", state = "different on purpose: larmorx never asks the internet by itself; it says so in a line and ends with the status of an answer that did not come (3)" }
+"-v" = { what = "what the program tells (n/y/h or 0/1/2); alone: the version", state = "done" }
+"-w" = { what = "when the output exists: skip (0), overwrite (1), another name (2, the default)", state = "done" }
+"-x" = { what = "crop a 3D image (y), or neither crop nor turn it (i) (default n)", state = "done" }
+"-y" = { what = "undocumented: the rows' order (y: turned, the default; n: as in the file)", state = "done" }
+"-z" = { what = "gzip (y, o, i: all by the program itself, whose release forgets the pigz it finds), none (n, the default), a file per volume (3)", state = "done" }
+"--big-endian" = { what = "the voxels' byte order (y/n/o, default o: the machine's)", state = "done" }
+"--diffCyclingModeGE" = { what = "undocumented: GE's gradient cycling (0 to 3)", state = "done" }
+"--ignore_trigger_times" = { what = "(0018,1060) and (0020,9153) are not used", state = "done" }
+"--progress" = { what = "progress lines for 3D Slicer (y/n/2, default n)", state = "done" }
+"--terse" = { what = "names without the endings that keep them apart", state = "done" }
+"--version" = { what = "the version, exit status 3", state = "done" }
+"--xml" = { what = "a description for 3D Slicer", state = "done" }
 
 [name]
-"%a" = { what = "coil", state = "open: part 5" }
-"%b" = { what = "the file's own name", state = "open: part 5" }
-"%c" = { what = "comment", state = "open: part 5" }
-"%d" = { what = "series description", state = "open: part 5" }
-"%e" = { what = "echo number", state = "open: part 5" }
-"%f" = { what = "the input folder's name", state = "open: part 5" }
-"%g" = { what = "accession number", state = "open: part 5" }
-"%h" = { what = "undocumented: a guessed BIDS name with its folders", state = "open: part 5" }
-"%i" = { what = "patient ID", state = "open: part 5" }
-"%j" = { what = "series UID", state = "open: part 5" }
-"%k" = { what = "study UID", state = "open: part 5" }
-"%l" = { what = "undocumented: the procedure step's description", state = "open: part 5" }
-"%m" = { what = "maker (two letters)", state = "open: part 5" }
-"%n" = { what = "patient name", state = "open: part 5" }
-"%o" = { what = "the image's UID", state = "open: part 5" }
-"%p" = { what = "protocol", state = "open: part 5" }
-"%q" = { what = "sequence number", state = "open: part 5" }
-"%r" = { what = "instance number", state = "open: part 5" }
-"%s" = { what = "series number", state = "open: part 5" }
-"%t" = { what = "date and time", state = "open: part 5" }
-"%u" = { what = "acquisition number", state = "open: part 5" }
-"%v" = { what = "maker (its name), or a ReproIn name", state = "open: part 5" }
-"%w" = { what = "undocumented: the patient's weight", state = "open: part 5" }
-"%x" = { what = "study ID", state = "open: part 5" }
-"%y" = { what = "undocumented: the raw data run's number", state = "open: part 5" }
-"%z" = { what = "sequence name", state = "open: part 5" }
+"%a" = { what = "coil", state = "done" }
+"%b" = { what = "the file's own name", state = "done" }
+"%c" = { what = "comment", state = "done" }
+"%d" = { what = "series description", state = "done" }
+"%e" = { what = "echo number", state = "done" }
+"%f" = { what = "the input folder's name", state = "done" }
+"%g" = { what = "accession number", state = "done" }
+"%h" = { what = "undocumented: a guessed BIDS name with its folders", state = "done" }
+"%i" = { what = "patient ID", state = "done" }
+"%j" = { what = "series UID", state = "done" }
+"%k" = { what = "study UID", state = "done" }
+"%l" = { what = "undocumented: the procedure step's description", state = "done" }
+"%m" = { what = "maker (two letters)", state = "done" }
+"%n" = { what = "patient name", state = "done" }
+"%o" = { what = "the image's UID", state = "done" }
+"%p" = { what = "protocol", state = "done" }
+"%q" = { what = "sequence number", state = "done" }
+"%r" = { what = "instance number", state = "done" }
+"%s" = { what = "series number", state = "done" }
+"%t" = { what = "date and time", state = "done" }
+"%u" = { what = "acquisition number", state = "done" }
+"%v" = { what = "undocumented: folders named by the study (ReproIn's way), a guessed BIDS name, the maker's name", state = "done" }
+"%w" = { what = "undocumented: the patient's weight", state = "done" }
+"%x" = { what = "study ID", state = "done" }
+"%y" = { what = "undocumented: the raw data run's number", state = "done" }
+"%z" = { what = "sequence name", state = "done" }
 
 [setting]
-isGZ = { what = "`-z`", state = "open: part 6" }
-isMaximize16BitRange = { what = "`-l`", state = "open: part 6" }
-isBIDS = { what = "`-b`", state = "open: part 6" }
-filename = { what = "`-f`", state = "open: part 6" }
+isGZ = { what = "`-z`", state = "done" }
+isMaximize16BitRange = { what = "`-l`", state = "done" }
+isBIDS = { what = "`-b`", state = "done" }
+filename = { what = "`-f`", state = "done" }
 
 [environment]
-HOME = { what = "where the settings file lies", state = "open: part 6" }
-PATH = { what = "where pigz is looked for", state = "open: part 6" }
-MGH_DCMUNPACK_IMAGELIST = { what = "FreeSurfer's build only: where the list of a series' files goes", state = "open: part 4" }
-DCM2NIIXFSWRAPPER_DEBUG = { what = "FreeSurfer's build only: what it finds of a diffusion series", state = "open: part 4" }
+HOME = { what = "where the settings file lies", state = "done" }
+PATH = { what = "where pigz is looked for, to no effect: its name is forgotten before it is used", state = "done" }
+MGH_DCMUNPACK_IMAGELIST = { what = "FreeSurfer's build only: where the list of a series' files goes", state = "open: FreeSurfer's mri_probedicom alone asks for it" }
+DCM2NIIXFSWRAPPER_DEBUG = { what = "FreeSurfer's build only: `yes` tells how the first six gradients are turned", state = "done" }
 
 [build]
-USE_JNIFTI = { what = "JNIfTI and BJNIfTI (on)", state = "open: part 6" }
-BUILD_DCM2NIIXFSLIB = { what = "the library FreeSurfer uses", state = "reader done" }
-USE_JPEGLS = { what = "JPEG-LS voxels, with CharLS (off, as in FreeSurfer 8.2.0)", state = "open: not in FreeSurfer's build; larmorx-io's readers may serve later" }
-USE_OPENJPEG = { what = "JPEG 2000 voxels, with OpenJPEG (off, as in FreeSurfer 8.2.0)", state = "open: not in FreeSurfer's build; larmorx-io's readers may serve later" }
-USE_JASPER = { what = "JPEG 2000 voxels, with JasPer (off)", state = "not planned: OpenJPEG's option gives the same" }
-USE_TURBOJPEG = { what = "lossy JPEG voxels with libjpeg-turbo instead of the program's own decoder (off)", state = "not planned: the program's own decoder is ported" }
-BATCH_VERSION = { what = "a second program, `dcm2niibatch`, that takes its jobs from a YAML file (off)", state = "not planned: a loop over `lx.dcm2niix` does the same" }
-USE_STATIC_RUNTIME = { what = "how the program is linked", state = "not planned: larmorx is one file" }
+USE_JNIFTI = { what = "JNIfTI and BJNIfTI (on)", state = "done" }
+BUILD_DCM2NIIXFSLIB = { what = "the library FreeSurfer uses", state = "done" }
+USE_JPEGLS = { what = "JPEG-LS voxels, with CharLS (off, as in FreeSurfer 8.2.0)", state = "open: part 9" }
+USE_OPENJPEG = { what = "JPEG 2000 voxels, with OpenJPEG (off, as in FreeSurfer 8.2.0)", state = "open: part 9" }
+USE_JASPER = { what = "JPEG 2000 voxels, with JasPer (off)", state = "not needed: another library for the files OpenJPEG's option reads; no function is missing without it" }
+USE_TURBOJPEG = { what = "lossy JPEG voxels with libjpeg-turbo instead of the program's own decoder (off)", state = "not needed: another library for the files the program's own decoder reads, which is ported; no function is missing without it" }
+BATCH_VERSION = { what = "a second program, `dcm2niibatch`, that takes its jobs from a YAML file (off)", state = "another program: later, on its own" }
+USE_STATIC_RUNTIME = { what = "how the program is linked", state = "not needed: larmorx is one file" }

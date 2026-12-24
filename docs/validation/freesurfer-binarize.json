@@ -2,8 +2,8 @@
  "environment": {
   "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
   "larmorx": "0.1.0rc1",
-  "larmorx_commit": "5c316f9a42e9",
-  "larmorx_testdata_commit": "52e371aab0ac",
+  "larmorx_commit": "77b900105816",
+  "larmorx_testdata_commit": "c9e326c56e38",
   "logical_cpus": 32,
   "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
   "packages": {
@@ -15,11 +15,11 @@
  "oracle_cache": {
   "differences": 0,
   "fresh": {
-   "never cached: the key does not hold the folder's files": 2176
+   "never cached: the key does not hold the folder's files": 2319
   },
   "location": "<workspace>/oracles/cache",
   "mode": "use",
-  "ran": 2176,
+  "ran": 2319,
   "saved_seconds": 0.0,
   "served": 0
  },
@@ -38,7 +38,7 @@
    "reported": {
     "how they compare": 38
    },
-   "seconds": 0.393,
+   "seconds": 1.037,
    "status": "pass"
   },
   {
@@ -54,7 +54,7 @@
    "reported": {
     "how they compare": 99
    },
-   "seconds": 1.703,
+   "seconds": 2.769,
    "status": "pass"
   },
   {
@@ -70,7 +70,7 @@
    "reported": {
     "how they compare": 82
    },
-   "seconds": 1.234,
+   "seconds": 2.256,
    "status": "pass"
   },
   {
@@ -86,7 +86,7 @@
    "reported": {
     "how they compare": 62
    },
-   "seconds": 0.939,
+   "seconds": 1.288,
    "status": "pass"
   },
   {
@@ -102,7 +102,7 @@
    "reported": {
     "how they compare": 54
    },
-   "seconds": 0.848,
+   "seconds": 1.03,
    "status": "pass"
   },
   {
@@ -118,7 +118,7 @@
    "reported": {
     "how they compare": 84
    },
-   "seconds": 1.179,
+   "seconds": 1.727,
    "status": "pass"
   },
   {
@@ -134,7 +134,7 @@
    "reported": {
     "how they compare": 16
    },
-   "seconds": 0.247,
+   "seconds": 0.248,
    "status": "pass"
   },
   {
@@ -150,7 +150,7 @@
    "reported": {
     "how they compare": 24
    },
-   "seconds": 0.601,
+   "seconds": 1.019,
    "status": "pass"
   },
   {
@@ -166,7 +166,39 @@
    "reported": {
     "how they compare": 26
    },
-   "seconds": 0.548,
+   "seconds": 1.117,
+   "status": "pass"
+  },
+  {
+   "case": "surfaces",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "98 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 79
+   },
+   "seconds": 9.531,
+   "status": "pass"
+  },
+  {
+   "case": "topology",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "45 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 34
+   },
+   "seconds": 6.867,
    "status": "pass"
   },
   {
@@ -182,7 +214,7 @@
    "reported": {
     "how they compare": 12
    },
-   "seconds": 0.178,
+   "seconds": 1.269,
    "status": "pass"
   },
   {
@@ -196,9 +228,9 @@
    },
    "reason": "",
    "reported": {
-    "how they compare": 59
+    "how they compare": 55
    },
-   "seconds": 1.076,
+   "seconds": 25.866,
    "status": "pass"
   },
   {
@@ -212,9 +244,9 @@
    },
    "reason": "",
    "reported": {
-    "how they compare": 1399
+    "how they compare": 1292
    },
-   "seconds": 25.532,
+   "seconds": 212.178,
    "status": "pass"
   },
   {
@@ -224,7 +256,7 @@
    "checks_total": 8,
    "failed_checks": [],
    "reason": "",
-   "seconds": 45.653,
+   "seconds": 65.531,
    "status": "pass"
   },
   {
@@ -234,7 +266,7 @@
    "checks_total": 8,
    "failed_checks": [],
    "reason": "",
-   "seconds": 51.38,
+   "seconds": 60.993,
    "status": "pass"
   },
   {
@@ -244,7 +276,7 @@
    "checks_total": 8,
    "failed_checks": [],
    "reason": "",
-   "seconds": 44.715,
+   "seconds": 69.209,
    "status": "pass"
   },
   {
@@ -254,7 +286,7 @@
    "checks_total": 8,
    "failed_checks": [],
    "reason": "",
-   "seconds": 45.715,
+   "seconds": 73.881,
    "status": "pass"
   },
   {
@@ -264,7 +296,7 @@
    "checks_total": 8,
    "failed_checks": [],
    "reason": "",
-   "seconds": 48.208,
+   "seconds": 68.558,
    "status": "pass"
   },
   {
@@ -274,7 +306,7 @@
    "checks_total": 8,
    "failed_checks": [],
    "reason": "",
-   "seconds": 48.677,
+   "seconds": 95.069,
    "status": "pass"
   }
  ],
@@ -283,7 +315,7 @@
   "both-error": 0,
   "expected-divergence": 0,
   "fail": 0,
-  "pass": 18,
+  "pass": 20,
   "skipped": 0
  },
  "tier": "standard"

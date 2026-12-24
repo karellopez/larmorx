@@ -4575,6 +4575,15 @@ signature = ["fix: a head is registered"]
 status = "harness"
 explanation = "Second try 2026-12-22 (three of 75 cases): the descriptor asked for a log in a folder that does not exist, where both programs end with exit status 1. It names a folder that exists now."
 
+# ---------------------------------------------------------------- mri_fwhm (track G, relay 8, 2026-12-24)
+
+[[difference]]
+tool = "freesurfer-mri-fwhm"
+implementation = "replica"
+signature = ["reproduce: exit status", "reproduce: stdout", "reproduce: stderr"]
+status = "fixed"
+explanation = "`--ar2` of one frame ends FreeSurfer's program only when some voxel lies two or more from every face; in a volume of one slice nothing reads the missing variance, the program says `MRIfree: null pointer` and prints means that are not numbers. larmorx ended there too (one case of 13,200)."
+link = "validation/difftest/cases/freesurfer-mri-fwhm/ar2-one-slice.json"
 # ------------------------------------------------- Connectome Workbench's wb_command (2026-12-24)
 
 [[difference]]

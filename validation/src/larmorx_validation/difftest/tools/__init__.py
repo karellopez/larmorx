@@ -20,6 +20,7 @@ TOOLS: dict[str, tuple[str, str]] = {
     "ants-apply-transforms": ("ants_apply_transforms", "TOOL"),
     "ants-image-math": ("ants_image_math", "TOOL"),
     "ants-threshold-image": ("ants_filters", "THRESHOLD"),
+    "ants-image-formats": ("ants_image_formats", "FORMATS"),
     "ants-multiply-images": ("ants_filters", "MULTIPLY"),
     "ants-smooth-image": ("ants_filters", "SMOOTH"),
     "ants-resample-image": ("ants_filters", "RESAMPLE"),
@@ -66,6 +67,7 @@ TOOLS: dict[str, tuple[str, str]] = {
     # FreeSurfer's programs by their black-box probes (difftest/probes.py): a line here, a line there
     "freesurfer-mri-watershed": ("freesurfer_probes", "MRI_WATERSHED"),
     "freesurfer-mris-ca-label": ("freesurfer_probes", "MRIS_CA_LABEL"),
+    "freesurfer-mri-fwhm": ("freesurfer_probes", "MRI_FWHM"),
     "freesurfer-mris-expand": ("freesurfer_probes", "MRIS_EXPAND"),
     "freesurfer-mri-surf2surf": ("freesurfer_probes", "MRI_SURF2SURF"),
     "freesurfer-mri-segreg": ("freesurfer_probes", "MRI_SEGREG"),

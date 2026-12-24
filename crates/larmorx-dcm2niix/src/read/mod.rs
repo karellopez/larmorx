@@ -34,7 +34,9 @@ use crate::text::Text;
 use frames::Frames;
 use remap::Remap;
 use value::Value;
+pub(crate) use value::{atof, atoi};
 use window::Window;
+pub(crate) use window::held;
 
 /// How a header is read.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -664,6 +666,7 @@ impl<'p> Reader<'p> {
                 empty = false;
             }
         }
+        window.crossed |= *at > window.len(); // the file ends within the length
         if e.len == UNDEFINED && &e.vr == b"OB" && self.icon {
             e.len = 0;
         }

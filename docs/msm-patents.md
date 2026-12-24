@@ -46,3 +46,17 @@ The method this page asks for exists as `crates/larmorx-surface-registration` ([
 every idea in it was published before 16 July 2007, none labels displacements) and was measured beside MSM and FreeSurfer's registration on six heads:
 [the bench](../validation/investigations/surface-registration/README.md). At MSM's own distortion it lays the folds on fsLR's better than MSM in all twelve hemispheres, in
 seconds instead of half an hour. More heads, and maps of function, come next.
+
+## The second trial (2026-12-24)
+
+The same method, its prices untouched, on forty people chosen by rule before anything of them was downloaded: at MSM's distortion the folds and the place in
+the head agree better than after MSM in all six people both ran on, thickness and grey-white contrast as well or better; against FreeSurfer's registration a draw between
+people at a little over half its distortion; by function (eighteen people who saw one film) hardly a difference. [The record](validation/surface-register.md). It is
+`lx.surface.register` now, experimental; larmorprepx does not run it yet.
+
+## The third trial (2026-12-24)
+
+Fifty more people, whose parcels were drawn by hand (Mindboggle-101): at MSM's distortion these parcels agree better than after MSM in all six people both ran on, and
+the signals of people who saw one film in all seven. FreeSurfer's own registration, at more than twice the distortion, still keeps 1.2 % more of the cortex in
+the same hand-drawn parcel than larmorx (85.4 % against 84.2 %); those parcels began from its automatic ones. Every rotation is tried now (a tenth of a
+second), so a sphere may arrive in any position. [The record](validation/surface-register.md); larmorprepx does not run it yet.

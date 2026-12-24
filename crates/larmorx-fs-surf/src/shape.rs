@@ -16,6 +16,7 @@ use larmorx_fs_core::process::{BUILD_ROOT, Process, Stop};
 use crate::columns::Columns;
 use crate::mesh::{Mesh, Order};
 use crate::rings::Rings;
+use crate::surface::Surface;
 
 /// Three numbers of a vertex, and one more place: a position, a normal, a step.
 pub type Four = [f32; 4];
@@ -161,7 +162,50 @@ pub fn columns(f: &[Four]) -> Columns {
 impl Shape {
     /// A shape of a mesh at these positions with nothing measured: the neighbours to three hops known, one in use.
     pub fn new(mesh: Arc<Mesh>, at: Vec<Four>, threads: usize) -> Shape {
-        let rings = Arc::new(Rings::new(&mesh, threads));
+        let rings = Rings::new(&mesh, threads);
+        Shape::with(mesh, rings, at, threads)
+    }
+
+    /// A shape whose neighbours nobody will ask for: to be moved, scaled, measured by its box.
+    pub fn bare(mesh: Arc<Mesh>, at: Vec<Four>) -> Shape {
+        let rings = Rings::none(mesh.vertices());
+        Shape::with(mesh, rings, at, 1)
+    }
+
+    /// The shape of a surface with nothing measured; what its file took out is ripped, and it is a patch then.
+    pub fn of(s: &Surface, threads: usize) -> Shape {
+        let mut shape = Shape::new(s.mesh.clone(), fours(&s.position), threads);
+        if let Some(r) = &s.ripped {
+            if r.cuts() {
+                shape.patch = true;
+                shape.kind = form::PLANE;
+            }
+            let flags = |r: &[i8]| Some(r.iter().map(|&r| r != 0).collect());
+            shape.ripped = flags(&r.vertices);
+            shape.ripped_faces = flags(&r.faces);
+        }
+        shape
+    }
+
+    /// The shape of a surface that was read, with all that FreeSurfer's reading computes.
+    pub fn measured(p: &mut Process, s: &Surface, threads: usize) -> Result<Shape, Stop> {
+        let mut shape = Shape::of(s, threads);
+        shape.measure(p)?;
+        shape.find_rings(p)?;
+        Ok(shape)
+    }
+
+    /// Three hops known, one in use, as a read leaves a surface; a vertex that was taken out keeps it at one.
+    pub(crate) fn find_rings(&mut self, p: &mut Process) -> Result<(), Stop> {
+        if self.ripped.as_ref().is_some_and(|r| r.contains(&true)) {
+            return Ok(());
+        }
+        self.set_hops(p, 3)?;
+        self.reset_hops(p, 1)
+    }
+
+    fn with(mesh: Arc<Mesh>, rings: Rings, at: Vec<Four>, threads: usize) -> Shape {
+        let rings = Arc::new(rings);
         let (n, f) = (mesh.vertices(), mesh.faces().len());
         assert_eq!(at.len(), n, "a position per vertex");
         let mut s = Shape {

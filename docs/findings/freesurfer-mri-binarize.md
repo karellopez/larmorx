@@ -181,3 +181,7 @@ too). Memory: 2 to 4 % below FreeSurfer's peak on the four measured calls.
   8 threads FreeSurfer 0.50 to 0.79 s, the port 0.15 to 0.38 s. Most of the one-thread gain is the
   loops' reads and stores through the frame readers and the buffers (no `MRIgetVoxVal` and
   `MRIsetVoxVal` per voxel); the threads take the rest.
+- **The sign of a NaN** (track G's remark, relay 82 of track D, 2026-12-24): `--rmin` and `--rmax` on a volume whose NaNs are
+  kept (`FS_LEAVE_NANS`): `RFglobalStats`' object code adds the sum of squares to the new square, so of two NaNs the newer one's
+  sign goes on: with a NaN of each sign FreeSurfer prints `mean = -nan, std = nan` or `mean = nan, std = -nan`; the port gave the
+  standard deviation the other sign. The same order now, and a test (`the_signs_of_the_statistics_nans`); no finite value changes.

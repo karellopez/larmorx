@@ -242,6 +242,12 @@ changed it (`reproduce`); nothing is said when the two would agree.
 | WB-18 | Connectome Workbench 2.2.1 `wb_command` | `larmorx workbench wb_command`, `lx.workbench` (the replica, `larmorx-gpl`) | resampled values are NaN near vertices whose area is 0 | these vertices count 0 |
 | WB-19 | Connectome Workbench 2.2.1 `wb_command` | `larmorx workbench wb_command`, `lx.workbench` (the replica, `larmorx-gpl`) | a surface with 50 or more triangles at one place crashes the program | the answer |
 | WB-20 | Connectome Workbench 2.2.1 `wb_command` | `larmorx workbench wb_command`, `lx.workbench` (the replica, `larmorx-gpl`) | a smaller part of a region is taken for the largest when the two differ by less than 1 mm2 | the largest |
+| WB-21 | Connectome Workbench 2.2.1 `wb_command` | `larmorx workbench wb_command`, `lx.workbench` (the replica, `larmorx-gpl`) | `-metric-dilate -match-maps` crashes without `-column` | each column gets the region of its number |
+| WB-22 | Connectome Workbench 2.2.1 `wb_command` | `larmorx workbench wb_command`, `lx.workbench` (the replica, `larmorx-gpl`) | `-metric-dilate -match-maps` takes a region with too few or too many maps | an error |
+| WB-23 | Connectome Workbench 2.2.1 `wb_command` | `larmorx workbench wb_command`, `lx.workbench` (the replica, `larmorx-gpl`) | a vertex with a neighbour, or a thickness, billions of voxels away gets 0 | the value from the voxels there are |
+| WB-24 | Connectome Workbench 2.2.1 `wb_command` | `larmorx workbench wb_command`, `lx.workbench` (the replica, `larmorx-gpl`) | `-myelin-style` takes a thickness metric of another surface and reads memory for the missing vertices | an error |
+| WB-25 | Connectome Workbench 2.2.1 `wb_command` | `larmorx workbench wb_command`, `lx.workbench` (the replica, `larmorx-gpl`) | a triangle whose corners lie on one line can count as a half-plane, and points far from it are taken for near | its edges count |
+| WB-26 | Connectome Workbench 2.2.1 `wb_command` | `larmorx workbench wb_command`, `lx.workbench` (the replica, `larmorx-gpl`) | the distance across an edge from a vertex on the edge's own line counts only its part along the edge | the whole way |
 | NP-03 | numpy's float32 `log` (tedana's log-linear fit) | `larmorx tedana t2smap`, `lx.tedana.t2smap` (the replica, `larmorx-gpl`) | numpy's own kernel on x86-64 CPUs with AVX2/FMA3 or AVX-512, not correctly rounded (about 5 % of the values one or more units in the last place away); the C library's `logf` elsewhere | correctly rounded; `reproduce` numpy's kernel, named exactly where a written value changes |
 | AFNI-01 | 3dTshift | `lx.afni.tshift`, `larmorx afni 3dTshift` (both implementations) | a negative `scl_slope` is applied on output only: shifted slices come out sign-flipped and scaled | the factor is applied on input too |
 | AFNI-02 | 3dTshift, 3dAutomask, 3dUnifize | same | float32 data with a slope and an intercept are scaled, and the slope is kept as a scale factor: scaled twice | scaled once, no factor |
@@ -547,6 +553,53 @@ changed it (`reproduce`); nothing is said when the two would agree.
 | FS-1014 | FreeSurfer `mri_normalize` | `lx.freesurfer.mri_normalize` | a segmentation without white matter: the threshold is memory contents | 0, in both modes |
 | FS-1016 | FreeSurfer `mri_normalize` | `larmorx freesurfer mri_normalize` | an option without its last number crashes it | an error, exit status 1, in both modes |
 | FS-1017 | FreeSurfer `mri_normalize` | `larmorx freesurfer mri_normalize` | a step that gives no volume crashes it, or the run goes on without it | an error, exit status 1 |
+| FS-1201 | FreeSurfer `mri_cc` | `lx.freesurfer.mri_cc` | more than 500 columns between the hemispheres: written past a table ([freesurfer-mri-cc.md](freesurfer-mri-cc.md)) | an error, exit status 252, in both modes |
+| FS-1202 | FreeSurfer `mri_cc` | `lx.freesurfer.mri_cc` | a slice without a fornix can lose voxels of the callosum's front | none is lost |
+| FS-1203 | FreeSurfer `mri_cc` | `larmorx freesurfer mri_cc` | an option without its value crashes it | an error and the help, exit status 1 |
+| FS-1204 | FreeSurfer `mri_cc` | `lx.freesurfer.mri_cc` | exit status 0 when a file cannot be written | exit status 1 |
+| FS-1205 | FreeSurfer `mri_cc` | `larmorx freesurfer mri_cc` | `-a 0` without a readable `mri/wm` crashes it | an error, exit status 255 |
+| FS-1206 | FreeSurfer `mri_cc` | `larmorx freesurfer mri_cc` | `-a 0` with voxels below 0.5 mm: written past its tables | an error, exit status 252, in both modes |
+| FS-1207 | FreeSurfer `mri_cc` | `larmorx freesurfer mri_cc` | `-a 0` with voxels above 1.31 mm reads areas never made | 0, in both modes |
+| FS-1208 | FreeSurfer `mri_cc` | `larmorx freesurfer mri_cc` | `-a 0`: the row before a table's first | 0, in both modes |
+| FS-1209 | FreeSurfer `mri_cc` | `larmorx freesurfer mri_cc` | `-a 0` never ends on slices of more than 257 columns | an error, exit status 1, in both modes |
+| FS-1210 | FreeSurfer `mri_cc` | `larmorx freesurfer mri_cc` | `-a 0` where no callosum is found takes millimetres for voxels | the point's voxel |
+| FS-1211 | FreeSurfer `mri_cc` | `lx.freesurfer.mri_cc` | more than 50 divisions crash it | an error, exit status 253 |
+| FS-1212 | FreeSurfer `mri_cc` | `larmorx freesurfer mri_cc` | a name of 1,024 bytes or more ends it | the name kept whole |
+| FS-1213 | FreeSurfer `mri_cc` | `lx.freesurfer.mri_cc` | `-d` below 1 counts outside its table | an error, exit status 252 |
+| FS-1214 | FreeSurfer `mri_cc` | `larmorx freesurfer mri_cc` | the measurement file (diagnostics only) prints five counts whatever the number of parts | 0 for the others |
+| FS-1215 | FreeSurfer `mri_cc` | `lx.freesurfer.mri_cc` | `-t` past the volume's last column reads other voxels | an error, exit status 252 |
+| FS-1021 | FreeSurfer `mri_binarize` | `lx.freesurfer.mri_binarize` | `--fix-vol-topo` crashes on a mask that is one sphere already | the mask as it is |
+| FS-1022 | FreeSurfer `mri_binarize` | `lx.freesurfer.mri_binarize` | `--fix-vol-topo` can lose the mask's first voxel | kept |
+| FS-1027 | FreeSurfer `mri_binarize` | `lx.freesurfer.mri_binarize` | `--fix-vol-topo` holds on to 1.25 GB of address space a step: no file, exit status 0, or a crash when there is no more | it holds nothing |
+| FS-1117 | FreeSurfer `mri_segstats` | `larmorx freesurfer mri_segstats` | `--ctab-gca` with a label that the colour table lacks crashes it | an error, exit status 1 |
+| FS-1291 | FreeSurfer `mri_fill` | `lx.freesurfer.mri_fill` | a segmentation of another size: other voxels of the memory, or a crash ([freesurfer-mri-fill.md](freesurfer-mri-fill.md)) | an error, exit status 1 |
+| FS-1292 | FreeSurfer `mri_fill` | `larmorx freesurfer mri_fill` | an option without its values crashes it, or it goes on without them | an error, exit status 1 |
+| FS-1293 | FreeSurfer `mri_fill` | `lx.freesurfer.mri_fill` | voxels below 0.5 mm, or of 15 mm and more, without a segmentation: memory that is not its own | an error, in both modes |
+| FS-1295 | FreeSurfer `mri_fill` | `larmorx freesurfer mri_fill` | `-D` whose file cannot be opened crashes it | an error, exit status 1 |
+| FS-1296 | FreeSurfer `mri_fill` | `larmorx freesurfer mri_fill` | settings on which it never ends | an error, in both modes |
+| FS-1298 | FreeSurfer `mri_fill` | `lx.freesurfer.mri_fill` | a step that gives no volume crashes it | an error, exit status 1 |
+| FS-1299 | FreeSurfer `mri_fill` | `lx.freesurfer.mri_fill` | exit status 0 when the output cannot be written | exit status 1 |
+| FS-1300 | FreeSurfer `mri_fill` | `lx.freesurfer.mri_fill` | volumes that are no cubes, or whose sides go on to the edge: voxels past the ends of rows, or a crash | the volume's own voxels alone |
+| FS-1301 | FreeSurfer `mri_fill` | `lx.freesurfer.mri_fill` | `-lhonly` and `-rhonly` without a segmentation always crash | the other side is filled |
+| FS-1302 | FreeSurfer `mri_fill` | `larmorx freesurfer mri_fill` | a fill from a seed outside the volume: another voxel's, or a crash | an error, exit status 1 |
+| FS-982 | FreeSurfer `mri_binarize` | `larmorx freesurfer mri_binarize` | `--dilate-vertex-sum` counts the vertices of all its passes, and gives up too early on a small surface ([freesurfer-mri-binarize.md](freesurfer-mri-binarize.md)) | the last disk's alone |
+| FS-983 | FreeSurfer `mri_binarize` | `larmorx freesurfer mri_binarize` | `--dilate-vertex-sum` with a sum of 0 or below crashes it | an error, exit status 1 |
+| FS-60 | FreeSurfer `mri_fill` | `lx.freesurfer.mri_fill` | a segmentation that names a transform and white matter that names none (a `wm.mgz` written by other software): `free(): double free detected`, exit status 134 ([freesurfer-mri-fill.md](freesurfer-mri-fill.md)) | the fill goes on, in both modes |
+| FS-1031 | FreeSurfer `mri_convert` | `larmorx freesurfer mri_convert` | `--in_stats_table` of a name without an extension crashes it | an error, exit status 1 |
+| FS-1038 | FreeSurfer `mri_convert` | `larmorx freesurfer mri_convert` | `--rescale`, `-sc`, `-osc`, `--rescale-voxel` without their values crash it | an error and the help, exit status 1 |
+| FS-1040 | FreeSurfer `mri_convert` | `larmorx freesurfer mri_convert` | `--rescale-voxel` with a word that is no number: memory contents | 0, in both modes |
+| FS-1041 | FreeSurfer `mri_convert` | `larmorx freesurfer mri_convert` | more than 2,000 frames after `-f` are written past its list | all are kept, in both modes |
+| FS-1043 | FreeSurfer `mri_convert` | `larmorx freesurfer mri_convert` | `--left-right-reverse` without an axis to the left or right crashes it | an error, exit status 1 |
+| FS-1045 | FreeSurfer `mri_convert` | `lx.freesurfer.mri_convert` | its warning about axes that are not orthogonal never looks at the second and the third | it looks at all three pairs |
+| FS-1047 | FreeSurfer `mri_convert` | `lx.freesurfer.mri_convert` | `--like` a volume that cannot be read crashes it | an error, exit status 1 |
+| FS-1048 | FreeSurfer `mri_convert` | `lx.freesurfer.mri_convert` | a morph applied inverted (`-ait`) is written to `t.mgz` in the working folder too | nothing is written there |
+| FS-1049 | FreeSurfer `mri_convert` | `larmorx freesurfer mri_convert` | `--ascii` to a file that cannot be made crashes it | an error, exit status 1 |
+| FS-1050 | FreeSurfer `mri_convert` | `larmorx freesurfer mri_convert` | `--out_stats_table` crashes when no table can be made | an error, exit status 1 |
+| FS-1051 | FreeSurfer `mri_convert` | `larmorx freesurfer mri_convert` | `--split` names of 1,024 bytes or more are written past their place | the names kept whole |
+| FS-1052 | FreeSurfer `mri_convert` | `lx.freesurfer.mri_convert` | a step that gives no volume crashes it | an error, exit status 1 |
+| FS-1743 | FreeSurfer `mri_convert` | `lx.freesurfer.mri_convert` | `--like` of a volume of several frames crashes it | every frame |
+| FS-1744 | FreeSurfer `mri_convert` | `lx.freesurfer.mri_convert` | `--downsample` by a factor that does not divide the size reads past the volume's end | not read, in both modes |
+| FS-1745 | FreeSurfer `mri_convert` | `lx.freesurfer.mri_convert` | `--like` without a transform does not see what the command line says of the input's place (`-iis`, `-iid`, `-ic`, `--left-right-reverse`, ...) | it is used |
 | FS-575 | FreeSurfer `mri_segment` | `larmorx freesurfer mri_segment` | `-seg` with a dilation below 1 crashes it ([freesurfer-mri-segment.md](freesurfer-mri-segment.md)) | an error, exit status 252 |
 | FS-1216 | FreeSurfer `mri_segment` | `larmorx freesurfer mri_segment` | `-polvlen` above 24.75 writes over memory it does not own | an error, exit status 252 |
 | FS-1217 | FreeSurfer `mri_segment` | `larmorx freesurfer mri_segment` | `-polvwsize` with an even or negative number: memory contents | an error, exit status 252 |
@@ -686,8 +739,63 @@ Rows naming `larmorx fsl mcflirt` are the replica's (`larmorx-nc`, `lx.mri.hmc(i
 | ANTS-184 | ImageMath `SplitAlternatingTimeSeries` | aborts for every series: `itkSplitAlternatingTimeSeriesImageFilter` has no method for ITK 5's threading; as written it would also leave both halves' repetition time at the series' own | the two halves, each with twice the repetition time; `reproduce`: refused |
 | ANTS-185 | ImageMath `ClosestSimplifiedHeaderMatrix` | each element of the direction is rounded by itself: turned by 30 to 60 degrees, two elements of a row become 1 and the header holds no direction (ITK refuses to read the image again) | the nearest axes (the signed permutation closest to the direction) |
 | ANTS-186 | ImageMath `MajorityVoting` | a negative label's votes are counted at an index near 2^64 of the array: before it, in memory ANTs does not own (a crash for labels near -10^9, exit 0 and a result that depends on the memory for small ones) | a label like any other; `reproduce`: refused |
+| ANTS-187 | antsApplyTransforms `-e 1`, `-e 6` | the vectors of an image are turned by a chain's rotations in the opposite order of the mapping: a chain and the one affine ANTs collapses it to map every point alike and turn the vectors differently (two rotations of about 35 degrees: a median error of 17 degrees) | the order of the mapping; a chain and its collapsed transform agree to 4e-15 |
+| ANTS-188 | antsApplyTransforms `-e 5` | of a five-dimensional image only the last volume along the fourth axis is kept; with `-d 2` and `-d 4` it crashes (a fourth index written into arrays of three, a fifth never set) | every volume; refused in 2D and 4D in both modes |
+| ANTS-189 | antsApplyTransforms `-e 2 -u` | the output type is ignored for a tensor image | the type asked for |
+| ANTS-190 | antsApplyTransforms `-e` | only `-e scalar` compares the file's axes and components with what is asked for: with another `-e`, a scalar image given as vectors, or a series given as channels, has its first block read as if it were the kind asked for | an error that says what the file holds |
+| ANTS-191 | antsApplyTransforms `-d 4 -e 2`, `-e 3` | not implemented: nothing is written and the exit status is 0 (the reason is printed with `--verbose 1` only) | an error |
+| ANTS-192 | antsApplyTransforms `-d 2 --time-index` | the index is compared with memory after the image's size (the size of a fourth axis is read from a three-dimensional image): a valid index can be refused ("out of range [0, 18446744073709551615]") | compared with the series, in both modes |
+| ANTS-193 | antsApplyTransforms without `-o` | all the work is done, nothing is written, and the exit status is 0 | an error |
+| ANTS-194 | ImageMath `TimeSeriesToMatrix` | the output's extension is taken from the name's first dot: `run-1.bold.csv` writes nothing, silently, exit 0 | the last extension |
+| ANTS-195 | ImageMath `STAPLE` | a label nobody drew (one skipped between 1 and the largest), or that everybody drew everywhere, makes 0/0 of a rater's sensitivity or specificity and NaN of the whole image | 0, or 1 |
+| ANTS-196 | ImageMath `ComputeTimeSeriesLeverage` | the last of the k neighbours of each volume is left out (`k < hi`), and a volume left without any gives NaN | k/2 volumes on both sides; 0 without one |
+| ANTS-197 | ImageMath `TimeSeriesInterpolationSubtraction` | the label volumes are placed one repetition time too late (the origin moves by the doubled spacing), so label values of another time are subtracted | at their own times |
+| ANTS-198 | ImageMath `TimeSeriesInterpolationSubtraction` | the last volume of an odd number is written outside the control's memory (a crash); asked for the control series without the label's, it aborts after writing it | the last volume is the control's; the control alone is written; `reproduce`: refused |
+| ANTS-199 | ImageMath `SliceTimingCorrection` | writes nothing for any series, exit 0: `itkSliceTimingCorrectionImageFilter` has no method for ITK 5's threading and the exception is swallowed (ANTs' own `antsNeuroimagingBattery` calls it) | the corrected series: each slice interpolated in time (linear, B-spline, or sinc of the radius asked for) at its volume's start |
+| ANTS-200 | ImageMath `PASL`, `pCASL` | the values of the M0 image they are given are not used: 2800 stands for every voxel where it is not 0 | its values |
+| ANTS-201 | ImageMath `PASL`, `pCASL` | `PASL` takes the slice's delay from the number of the volume, so the decay grows along the series (12 times over 100 volumes); `pCASL` computes another formula than the model its help and comments state, and takes the second volume of each pair for the control whatever the flag says | the delay of the slice; the stated model, with the control where the flag says |
+| ANTS-202 | ImageMath `PASL`, `pCASL`, `MTR` | NaN where nothing is computed: M0 is 0, a series without a pair, both images 0 | 0 |
+| ANTS-203 | ImageMath `PASLQuantifyCBF` | aborts for every image: `itkPulsedArterialSpinLabeledCerebralBloodFlowImageFilter` has no method for ITK 5's threading; as written it would also take TI2 - TI1 for the decay's time, give the first slice a negative delay and count lambda twice | the QUIPSS II model (Wong et al. 1998) in ml/100 g/min, with the parameters of ANTs' help; `reproduce`: refused |
+| ANTS-204 | ImageMath `CompCorrAuto` | voxels of other labels than 1 are written outside its memory; voxels (and regressors) that never change become random numbers seeded by the clock | left out; 0 (in both modes) |
+| ANTS-205 | ImageMath `SliceTimingCorrection`, `TimeSeriesInterpolationSubtraction`, `PASLQuantifyCBF`, `PASL`, `pCASL` | an unknown interpolation or parameter is ignored without a word, `PASL`'s parameter list too, which its help names | an error |
+| ANTS-206 | ImageMath `LabelStats`, `DiceAndMinDistSum` | voxels are counted in single precision, up to 2^24, and `LabelStats` sums the values in it: a large label's mass loses digits | double precision |
+| ANTS-207 | ImageMath `LabelThickness` | a border voxel is counted for the difference of its label and its smallest neighbour's, so for another label where two touch at the border; the voxel's size is its volume to the power 0.3333 in every dimension | each label's own border; the root for the image's dimensions |
+| ANTS-208 | ImageMath `RemoveLabelInterfaces` | the image changes while it is read: only the side of an interface met first is removed | both sides |
+| ANTS-209 | ImageMath `CorrelationVoting` | the product of the neighbourhood's first voxel is left out of the correlations, which can decide the wrong label; a constant image divides by 0 and its label wins | the correlation; a constant image counts nothing |
+| ANTS-210 | ImageMath `ClusterThresholdVariate` | clusters of exactly the smallest size asked for are removed too | they stay |
+| ANTS-211 | ImageMath `EnumerateLabelInterfaces` | `face` is put before the whole path of the output: an output in another folder aborts it after its first image | before the file's name |
+| ANTS-212 | ImageMath `Check3TissueLabeling` | when all three labels change, one posterior is written in the place of another; when the first label stays, the labels are not renamed though the posteriors are | all renamed |
+| ANTS-213 | ImageMath `ROIStatistics` | the values are read at positions in single precision: each voxel takes about a millionth of its neighbours' values, so voxels of value 0 count as voxels with a value | at the voxels |
+| ANTS-214 | MultiplyImages (a vector or tensor image and a scalar one) | of four components the last is multiplied by ITK's default alpha (the largest value of an integer type), of six or seven all are multiplied by 0: the second image cannot be read into that type and its name is taken for a number | every component is multiplied by the scalar image; another number of components than the first image's is an error |
 | ITK-118 | ITK `ProjectionImageFilter` (ImageMath `Project`) | the origin moves along the projected coordinate by (axis number - 1) half voxels, an unsigned number: 2^31 voxels for the first axis, nothing for the second | the middle of the projected range, along the image's direction |
 | ITK-119 | ITK `TileImageFilter` (ImageMath `stack2`) | the output keeps the first input's spacing and origin and not its direction (the identity) | the first input's direction |
+| ITK-120 | ITK `CompositeTransform::TransformDiffusionTensor3D` (antsApplyTransforms `-e 2`) | a chain's rotations turn a tensor in the opposite order of the mapping | the order of the mapping |
+| ITK-121 | ITK `NiftiImageIO` (a scaled image of several components) | the scale (`scl_slope`, `scl_inter`) is applied to the first part of the voxels only: the count of values leaves the components out; an integer file is read and written outside its memory (an abort) | applied to every value; `reproduce`: ITK's for float files, refused for integer ones |
+| ITK-122 | ITK `ScaleTransform::GetInverse` | the inverse has the inverse scales and the identity as its matrix: right for points, wrong for all that uses the matrix (a collapsed affine, tensors, vectors in a chain) | the inverse's own matrix |
+| ITK-123 | ITK `TransformFactoryBase` | a `Rigid3DTransform` file, which ITK writes, cannot be read: the class is not in its list | read as the affine it is |
+| ITK-124 | ITK `ImageFileReader` (a vector or tensor image read as a scalar one) | one gray value of the first three or four components, without a word | an error in every ANTs program |
+| ITK-125 | ITK `AzimuthElevationToCartesianTransform` | read from a file it maps through a default spherical grid: its geometry is not among its parameters | refused in both modes |
+| ITK-126 | ITK `MetaImageIO` (MetaIO) | a MetaImage whose voxels are text with several channels gets one value per voxel, the rest of its memory unwritten; with `BinaryDataByteOrderMSB = True` the bytes of the values read from the text are swapped; read in another dimension than the file's it crashes | every value as it stands |
+| ITK-127 | ITK `VTKImageIO` | a VTK file whose `SCALARS` line stands without a `LOOKUP_TABLE` line, which the format allows, is refused when its binary data hold no end of a line | read |
+| ITK-128 | ITK `StimulateImageIO` | the 32-bit integers (`LWORD`) of a Stimulate file are read as 16-bit ones: other values | 32 bits |
+| ITK-129 | ITK `StimulateImageIO` | an image of an unsigned type is written with an empty `dataType`: nothing can read it back | an error |
+| ITK-130 | ITK `StimulateImageIO` | a header named without a folder looks for its voxels in the root folder, so a file written in the current folder cannot be read there | beside the header |
+| ITK-131 | ITK `MGHImageIO` | a 4D image is written with a header of one frame, its first volume and then the computer's memory; a 2D one with a depth of 0 and memory instead of its voxels | every frame; the slice |
+| ITK-132 | ITK `MGHImageIO` | the frames of an MGH file are read as channels of one 3D image: a scalar program gets one gray value of the first three or four volumes of a series | the volumes of a series |
+| ITK-133 | ITK `MGHImageIO` | a file name with another dot before `.mgh` (`sub-01.mean.mgh`) is not written: the program aborts | written |
+| ITK-134 | ITK `GiplImageIO` | images of 32-bit integers can be neither written nor read, though the format has the types: the program aborts after the header | written and read |
+| ITK-135 | ITK's writers of VTK, GIPL, MRC, Stimulate, TIFF, PNG, JPEG, BMP and BioRad files | the direction is lost without a word: read back, the image lies elsewhere | kept (rule C, the formats' nature), with a notice |
+| ITK-136 | ITK's readers of VTK, GIPL, MRC and MGH files | a file that ends before its last voxel is read without a word: the missing voxels are what the memory holds | an error |
+| ITK-137 | ITK `MRCImageIO` | a big-endian file read into an image of fewer dimensions swaps bytes beyond the image: the program crashes | read |
+| ITK-138 | ITK `JPEGImageIO` | the spacing written as dots per centimetre is marked as without a unit: read back, it is 1 | its unit |
+| ITK-139 | ITK `BMPImageIO` | the palette of a file with the old header of 12 bytes is read with four bytes an entry instead of three: other colours | three bytes |
+| ITK-140 | ITK `TIFFImageIO` | pages of 32-bit integers are never read: the image holds what was in the memory | read |
+| ITK-141 | ITK `TIFFImageIO` | in a file with thumbnails or masks among its pages, each page after one is placed a page too far, the last ones outside the image: memory is overwritten | the pages one after the other |
+| ITK-142 | ITK `TIFFImageIO` | a gray image with an alpha channel gives the first half of each row, gray and alpha values in turn | the gray values |
+| ITK-143 | ITK `LSMImageIO` | a 2D image lacks the block of its format, and with it the spacing: read back, it is 1 | written |
+| ITK-144 | ITK `BioRadImageIO` | 16-bit voxels are written with their bytes swapped: read back, by ITK too, they are other numbers | in the format's order |
+| ITK-145 | ITK `BioRadImageIO` | the voxel sizes in the notes of a stack are looked for after its first slice, inside the voxels, and dropped when the note of another variable follows them | read |
+| ITK-146 | ITK `PNGImageIO`, `LSMImageIO` | a volume written as PNG keeps its first slice, a series written as LSM its first volume, and nothing says so | an error (rule B) |
 | ITK-01 | ITK `Math::Floor` | 0 instead of −1 just below 0 (x86-64) | the exact floor |
 | ITK-02 | ITK reader | extra dimensions read with an identity direction | the file's direction, where it applies |
 | ITK-03 | ITK relabelling | float labels stop at 2^24 | integer labels |

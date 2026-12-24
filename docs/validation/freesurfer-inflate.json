@@ -1,0 +1,378 @@
+{
+ "environment": {
+  "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
+  "larmorx": "0.1.0rc1",
+  "larmorx_commit": "b93dcd95fbc9",
+  "larmorx_testdata_commit": "c9e326c56e38",
+  "logical_cpus": 32,
+  "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
+  "packages": {
+   "numpy": "2.3.5"
+  },
+  "platform": "Linux x86_64",
+  "python": "3.12.16"
+ },
+ "oracle_cache": {
+  "differences": 0,
+  "fresh": {
+   "never cached: the key does not hold the folder's files": 898
+  },
+  "location": "<workspace>/oracles/cache",
+  "mode": "use",
+  "ran": 898,
+  "saved_seconds": 0.0,
+  "served": 0
+ },
+ "reference": "FreeSurfer 8.2.0's mris_inflate, run beside larmorx in a folder made for the case; recon-all's own files",
+ "results": [
+  {
+   "case": "messages",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "32 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 26
+   },
+   "seconds": 1.086,
+   "status": "pass"
+  },
+  {
+   "case": "options",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "61 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 61
+   },
+   "seconds": 2.509,
+   "status": "pass"
+  },
+  {
+   "case": "flags",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "24 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 24
+   },
+   "seconds": 1.43,
+   "status": "pass"
+  },
+  {
+   "case": "sphere",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "18 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 18
+   },
+   "seconds": 0.73,
+   "status": "pass"
+  },
+  {
+   "case": "explode",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "24 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 18
+   },
+   "seconds": 0.882,
+   "status": "pass"
+  },
+  {
+   "case": "surfaces",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "42 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 42
+   },
+   "seconds": 1.974,
+   "status": "pass"
+  },
+  {
+   "case": "files",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "16 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 14
+   },
+   "seconds": 7.645,
+   "status": "pass"
+  },
+  {
+   "case": "forms",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "41 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 39
+   },
+   "seconds": 2.02,
+   "status": "pass"
+  },
+  {
+   "case": "random-smoke",
+   "category": "random",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "40 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 40
+   },
+   "seconds": 2.325,
+   "status": "pass"
+  },
+  {
+   "case": "random-standard",
+   "category": "random",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "600 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 600
+   },
+   "seconds": 35.658,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds000005-sub-01-classic",
+   "category": "recorded",
+   "checks_passed": 8,
+   "checks_total": 8,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 13.974,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds000005-sub-01-classic-1thread",
+   "category": "recorded",
+   "checks_passed": 8,
+   "checks_total": 8,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 14.442,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds000005-sub-01-v8",
+   "category": "recorded",
+   "checks_passed": 8,
+   "checks_total": 8,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 14.203,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds000228-sub-pixar008-classic",
+   "category": "recorded",
+   "checks_passed": 8,
+   "checks_total": 8,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 12.644,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds000228-sub-pixar008-classic-1thread",
+   "category": "recorded",
+   "checks_passed": 8,
+   "checks_total": 8,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 13.476,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds000228-sub-pixar008-v8",
+   "category": "recorded",
+   "checks_passed": 8,
+   "checks_total": 8,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 13.595,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds002422-sub-02-classic",
+   "category": "recorded",
+   "checks_passed": 8,
+   "checks_total": 8,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 19.52,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds002422-sub-02-classic-1thread",
+   "category": "recorded",
+   "checks_passed": 8,
+   "checks_total": 8,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 15.725,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds002422-sub-02-v8",
+   "category": "recorded",
+   "checks_passed": 8,
+   "checks_total": 8,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 15.07,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds004173-sub-603309-classic",
+   "category": "recorded",
+   "checks_passed": 8,
+   "checks_total": 8,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 13.53,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds004173-sub-603309-classic-1thread",
+   "category": "recorded",
+   "checks_passed": 8,
+   "checks_total": 8,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 13.715,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds004173-sub-603309-v8",
+   "category": "recorded",
+   "checks_passed": 8,
+   "checks_total": 8,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 16.668,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds005003-sub-RS001-classic",
+   "category": "recorded",
+   "checks_passed": 8,
+   "checks_total": 8,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 17.939,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds005003-sub-RS001-classic-1thread",
+   "category": "recorded",
+   "checks_passed": 8,
+   "checks_total": 8,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 18.251,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds005003-sub-RS001-v8",
+   "category": "recorded",
+   "checks_passed": 8,
+   "checks_total": 8,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 16.984,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds005454-sub-16-classic",
+   "category": "recorded",
+   "checks_passed": 8,
+   "checks_total": 8,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 9.083,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds005454-sub-16-classic-1thread",
+   "category": "recorded",
+   "checks_passed": 8,
+   "checks_total": 8,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 8.703,
+   "status": "pass"
+  },
+  {
+   "case": "calls-ds005454-sub-16-v8",
+   "category": "recorded",
+   "checks_passed": 8,
+   "checks_total": 8,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 10.831,
+   "status": "pass"
+  }
+ ],
+ "suite": "freesurfer-inflate",
+ "summary": {
+  "both-error": 0,
+  "expected-divergence": 0,
+  "fail": 0,
+  "pass": 28,
+  "skipped": 0
+ },
+ "tier": "standard"
+}

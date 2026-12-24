@@ -245,7 +245,7 @@ pub(crate) fn run(sh: &mut Sh, to: &[&Log], timed: bool, cmd: &[String]) -> u8 {
 
 /// The head of a script's own log, printed too.
 pub(crate) fn head(sh: &mut Sh, own: &Log, title: &str, version: &str, args: &[String]) -> Flow {
-    let home = sh.var_or_stop("FREESURFER_HOME")?;
+    let home = sh.home(false)?;
     sh.append_say(own, title)?;
     let d = sh.date();
     sh.tee_say(own, &d);
@@ -258,7 +258,7 @@ pub(crate) fn head(sh: &mut Sh, own: &Log, title: &str, version: &str, args: &[S
     line.extend(args.iter().cloned());
     sh.tee_echo(own, &line);
     sh.tee_say(own, "");
-    let (_, stamp) = sh.cat(&format!("{home}/build-stamp.txt"));
+    let stamp = sh.build_stamp(&home);
     sh.tee(own, &stamp);
     sh.tee_echo(own, &[version.to_owned()]);
     let u = sh.uname_a();
@@ -319,13 +319,31 @@ pub(crate) fn unrecognized<T>(sh: &mut Sh, flag: &str, args: &[String]) -> Flow<
     Err(1)
 }
 
-/// `touch name`.
+/// `touch name`: the time is the system's own for "now" (Linux's `UTIME_NOW`), as `touch`'s. A time taken
+/// from the clock is a little later than the one the system gives a file written just after (its clock for
+/// files moves in steps), which would then look older than the touched one.
 pub(crate) fn touch(sh: &mut Sh, name: &str) {
+    #[cfg(unix)]
+    fn now(f: &std::fs::File) -> std::io::Result<()> {
+        let now = rustix::fs::Timespec {
+            tv_sec: 0,
+            tv_nsec: rustix::fs::UTIME_NOW,
+        };
+        let times = rustix::fs::Timestamps {
+            last_access: now,
+            last_modification: now,
+        };
+        rustix::fs::futimens(f, &times).map_err(Into::into)
+    }
+    #[cfg(not(unix))]
+    fn now(f: &std::fs::File) -> std::io::Result<()> {
+        f.set_modified(std::time::SystemTime::now())
+    }
     let done = std::fs::OpenOptions::new()
         .append(true)
         .create(true)
         .open(sh.path(name))
-        .and_then(|f| f.set_modified(std::time::SystemTime::now()));
+        .and_then(|f| now(&f));
     if let Err(e) = done {
         let _ = writeln!(sh.err, "touch: cannot touch '{name}': {}", reason(&e));
     }

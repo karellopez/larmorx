@@ -2,8 +2,9 @@
 //! The `freesurfer` family: FreeSurfer 8.2.0's programs, with FreeSurfer's command lines.
 //!
 //! Its clean rooms are in this program, each in its own crate and written from its spec in
-//! `specs/`; the replicas get their own package, `larmorx-freesurfer`, later. A tool joins the
-//! family with an entry in [`CLEAN_ROOMS`] and its name in [`TOOLS`].
+//! `specs/`; the replicas are in a package of their own, `larmorx-freesurfer`
+//! ([`crate::replica::REPLICAS`]). A clean room joins the family with an entry in
+//! [`CLEAN_ROOMS`], a program with its name in [`TOOLS`].
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -43,9 +44,17 @@ struct CleanRoom {
 const fn volumes(tool: &'static str) -> CleanRoom {
     CleanRoom {
         tool,
-        no_replica: Some("larmorx-freesurfer, the package of its replica, is not released yet"),
+        no_replica: None,
         run: volume_program,
         data: |_| None,
+    }
+}
+
+/// A program of `crates/larmorx-fs-surfaces`, which needs no data.
+const fn surfaces(tool: &'static str) -> CleanRoom {
+    CleanRoom {
+        run: surface_program,
+        ..volumes(tool)
     }
 }
 
@@ -59,36 +68,30 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     volumes("mri_binarize"),
     CleanRoom {
         tool: "mri_ca_label",
-        no_replica: Some(
-            "the replicas of FreeSurfer's programs get their own package, larmorx-freesurfer, \
-             which is not released yet",
-        ),
+        no_replica: None,
         run: mri_ca_label,
         // the atlas is an argument, a file the caller has
         data: |_| None,
     },
     CleanRoom {
         tool: "mri_ca_register",
-        no_replica: Some(
-            "the replicas of FreeSurfer's programs get their own package, larmorx-freesurfer, \
-             which is not released yet",
-        ),
+        no_replica: None,
         run: mri_ca_register,
         // the atlas is an argument, a file the caller has
         data: |_| None,
     },
+    volumes("mri_cc"),
     volumes("mri_concat"),
+    volumes("mri_convert"),
     volumes("mri_edit_wm_with_aseg"),
     CleanRoom {
         tool: "mri_em_register",
-        no_replica: Some(
-            "the replicas of FreeSurfer's programs get their own package, larmorx-freesurfer, \
-             which is not released yet",
-        ),
+        no_replica: None,
         run: mri_em_register,
         // the atlas is an argument, a file the caller has
         data: |_| None,
     },
+    volumes("mri_fill"),
     volumes("mri_info"),
     volumes("mri_make_uchar"),
     volumes("mri_mask"),
@@ -97,6 +100,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     volumes("mri_segment"),
     volumes("mri_segstats"),
     volumes("mris_calc"),
+    surfaces("mris_inflate"),
     CleanRoom {
         tool: "talairach_avi",
         no_replica: Some(
@@ -118,10 +122,13 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     },
 ];
 
-/// The family's tools.
+/// The family's tools: the clean rooms, and the programs with a replica only that have a page and a
+/// Python function (`validation/wrappers/`); `larmorx freesurfer <program>` runs the replicas of the
+/// others too.
 pub const TOOLS: &[&str] = &[
     "AntsDenoiseImageFs",
     "AntsN4BiasFieldCorrectionFs",
+    "bbregister",
     "fs_temp_file",
     "getfullpath",
     "lta_convert",
@@ -129,17 +136,35 @@ pub const TOOLS: &[&str] = &[
     "mri_binarize",
     "mri_ca_label",
     "mri_ca_register",
+    "mri_cc",
     "mri_concat",
+    "mri_convert",
+    "mri_coreg",
     "mri_edit_wm_with_aseg",
     "mri_em_register",
+    "mri_fill",
     "mri_info",
+    "mri_label2label",
+    "mri_label2vol",
     "mri_make_uchar",
     "mri_mask",
     "mri_normalize",
+    "mri_nu_correct.mni",
     "mri_pretess",
+    "mri_robust_register",
+    "mri_robust_template",
     "mri_segment",
     "mri_segstats",
+    "mri_surf2surf",
+    "mri_vol2surf",
+    "mri_vol2vol",
+    "mri_volsynth",
+    "mri_watershed",
+    "mris_anatomical_stats",
     "mris_calc",
+    "mris_convert",
+    "mris_inflate",
+    "recon-all",
     "talairach_avi",
 ];
 
@@ -152,6 +177,23 @@ pub struct Data {
     pub files: Vec<talairach::atlas::ToFetch>,
 }
 
+/// Whether `tool` has a clean room here (the replica registry's `original`, made at compile time).
+pub(crate) const fn has_clean_room(tool: &str) -> bool {
+    let mut i = 0;
+    while i < CLEAN_ROOMS.len() {
+        let (a, b) = (CLEAN_ROOMS[i].tool.as_bytes(), tool.as_bytes());
+        let mut k = 0;
+        while k < a.len() && k < b.len() && a[k] == b[k] {
+            k += 1;
+        }
+        if k == a.len() && k == b.len() {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
 fn clean_room(tool: &str) -> Option<&'static CleanRoom> {
     CLEAN_ROOMS.iter().find(|c| c.tool == tool)
 }
@@ -160,8 +202,12 @@ fn bytes(args: &[String]) -> Vec<Vec<u8>> {
     args.iter().map(|a| a.as_bytes().to_vec()).collect()
 }
 
-/// Why `tool` has no replica to run (`--implementation replica` says it); `None` when it has one.
+/// Why `tool` has no replica to run (`--implementation replica` says it); `None` when it has one
+/// ([`crate::replica::REPLICAS`]).
 pub fn no_replica(tool: &str) -> Option<&'static str> {
+    if crate::replica::lookup("freesurfer", tool).is_some() {
+        return None;
+    }
     clean_room(tool)?.no_replica
 }
 
@@ -289,6 +335,16 @@ fn volume_program(tool: &str, run: &Run, mode: UpstreamDefects, (out, mut err): 
     larmorx_fs_volumes::run(tool, &args, run.env.clone(), mode, out, err).unwrap_or(1)
 }
 
+/// A program of `crates/larmorx-fs-surfaces`: relative names start in this process's folder only.
+fn surface_program(tool: &str, run: &Run, mode: UpstreamDefects, (out, mut err): Streams) -> i32 {
+    if run.dir.is_some() {
+        let _ = writeln!(err, "larmorx: {tool} runs in the current folder only");
+        return 1;
+    }
+    let args = bytes(run.args);
+    larmorx_fs_surfaces::run(tool, &args, run.env.clone(), mode, out, err).unwrap_or(1)
+}
+
 fn talairach_avi(tool: &str, run: &Run, mode: UpstreamDefects, (out, err): Streams) -> i32 {
     let mut argv = vec![os_bytes(tool.as_ref())];
     argv.extend(bytes(run.args));
@@ -405,9 +461,17 @@ mod tests {
 
     #[test]
     fn the_tools_are_the_clean_rooms() {
-        assert!(TOOLS.iter().eq(CLEAN_ROOMS.iter().map(|c| &c.tool)));
+        // the clean rooms, and the programs with a replica only that have a page
+        for c in CLEAN_ROOMS {
+            assert!(TOOLS.contains(&c.tool), "{}", c.tool);
+        }
+        for tool in TOOLS {
+            let r = crate::replica::lookup("freesurfer", tool);
+            assert_eq!(r.is_none(), *tool == "talairach_avi", "{tool}");
+            assert!(r.is_none_or(|r| r.original == clean_room(tool).is_some()));
+        }
         assert!(no_replica("talairach_avi").is_some_and(|w| w.contains("4dfp")));
-        assert!(no_replica("getfullpath").is_some_and(|w| w.contains("larmorx-freesurfer")));
+        assert!(no_replica("getfullpath").is_none());
         assert!(no_replica("nosuch").is_none());
         // every program of the volumes' crate is a tool
         for (name, _) in larmorx_fs_volumes::PROGRAMS {
@@ -439,7 +503,7 @@ mod tests {
     #[test]
     fn mri_ca_register_answers() {
         let tool = "mri_ca_register";
-        assert!(no_replica(tool).is_some_and(|w| w.contains("larmorx-freesurfer")));
+        assert!(no_replica(tool).is_none());
         let (code, out, err) = capture(tool, &["--version"], &[]);
         assert_eq!((code, err.as_str()), (0, ""));
         assert!(out.starts_with("mri_ca_register"), "{out}");
@@ -476,7 +540,7 @@ mod tests {
     #[test]
     fn mri_ca_label_answers() {
         let tool = "mri_ca_label";
-        assert!(no_replica(tool).is_some_and(|w| w.contains("larmorx-freesurfer")));
+        assert!(no_replica(tool).is_none());
         let (code, out, err) = capture(tool, &["--version"], &[]);
         assert_eq!((code, err.as_str()), (0, ""));
         assert!(out.starts_with("mri_ca_label"), "{out}");
@@ -501,7 +565,7 @@ mod tests {
     #[test]
     fn mri_em_register_answers() {
         let tool = "mri_em_register";
-        assert!(no_replica(tool).is_some_and(|w| w.contains("larmorx-freesurfer")));
+        assert!(no_replica(tool).is_none());
         let (code, out, err) = capture(tool, &["--version"], &[]);
         assert_eq!((code, err.as_str()), (0, ""));
         assert!(out.starts_with("mri_em_register"), "{out}");

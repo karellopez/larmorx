@@ -51,7 +51,7 @@ The options (values parsed by `atof`/`atoi`; `<v>` printed with the conversion s
 | `-clamp v` | the clamp (default 6; 2000 for a multi-input atlas without `-clamp`): `setting robust clamp to %2.3f` |
 | `-robust` | the searches' criterion is the count of well-fitting samples (§4; wins over `-var`); no message |
 | `-flash`* | relay 59 |
-| `-max_angle d`* | the largest angle (default 30 degrees, in radians): `using %2.2f deg as max angle for rotational search` |
+| `-max_angle d`* | the largest angle (default 30 degrees, in radians): `using %2.2f deg as max angle for rotational search`; 0: §4a, FS-1759 |
 | `-max_scale p`* | the scale range (default 0.15): `using %2.2f%% as max scaling delta ([%2.3f %2.3f])` (`100p`, `1-p`, `1+p`) |
 | `-lh`* | the right hemisphere removed (§2): `removing right hemisphere labels` |
 | `-rh`* | the left hemisphere removed: `removing left hemisphere labels` |
@@ -71,12 +71,12 @@ The options (values parsed by `atof`/`atoi`; `<v>` printed with the conversion s
 | `-diag f` | a file opened for writing (`could not open diag file %s for writing`, `ERROR_NOFILE`): `opening diag file %s for writing`; nothing written to it |
 | `-debug_voxel x y z` | `debugging voxel (%d, %d, %d)` |
 | `-debug_label l` | `debugging label %s (%d)` |
-| `-tr v`, `-te v` | `using TR=%2.1f msec`, `using TE=%2.1f msec`: the input's TR/TE replaced |
+| `-tr v`, `-te v` | `using TR=%2.1f msec`, `using TE=%2.1f msec`: the input's TR/TE replaced (of what follows only `-flash_parms` reads them: §2a) |
 | `-alpha d` | the flip angle in radians: `using alpha=%2.0f degrees` |
 | `-example t1 seg` | `using %s and %s as example T1 and segmentations respectively.` (§2) |
 | `-samples f` | `writing control points to %s...` (§5) |
 | `-fsamples f`, `-isamples f` | `writing transformed control points to %s...` (§6) |
-| `-nsamples f` | (matched before the case-insensitive `nsamples` below, which is never reached) `writing  transformed normalization control points to %s...` (two blanks) |
+| `-nsamples f` | (matched before the case-insensitive `nsamples` below, which is never reached) `writing  transformed normalization control points to %s...` (two blanks); without `-norm` nothing is written |
 | `-contrast` | `using contrast to find labels...` (§5: FS-1383) |
 | `-renorm`*, `-renormalize f`* | `renormalizing using predicted intensity values in %s...` (§2) |
 | `-flash_parms f` | relay 59 |
@@ -84,7 +84,7 @@ The options (values parsed by `atof`/`atoi`; `<v>` printed with the conversion s
 | `-write_mean f` | `writing gca means to %s...` (§4) |
 | `-prior v` | the stable samples' prior threshold (0.5): `using prior threshold %2.2f` |
 | `-spacing n` | the first spacing (8): `using max GCA spacing %d...` |
-| `-scales n`* | the number of scales (1): `finding optimal linear transform over %d scales...` |
+| `-scales n`* | the number of scales (1), and the search's least number of divisions (§4a: 3 without the option): `finding optimal linear transform over %d scales...` |
 | `-nscales n`* | the scale samples: `sampling scaling %d times at each scale` |
 | `-novar`* | `not using variance estimates` (§2) |
 | `-dt v`, `-tol v` | `dt = %2.2e`, `tol = %2.2e` |
@@ -92,8 +92,8 @@ The options (values parsed by `atof`/`atoi`; `<v>` printed with the conversion s
 | `-noscale`, `-noiscale`, `-iscale v`* | `disabling scaling...`; `disabling intensity scaling...`; `scaling image intensities by %2.3f` (§4) |
 | `-num n`, `-area v`, `-nlarea v`, `-levels n`, `-intensity`/`-corr v`, `-reduce n`* | messages only (`finding a total of %d linear transforms`, `l_area = %2.2f`, `l_nlarea = %2.2f`, `levels = %d`, `l_intensity = %2.2f`, `reducing input images %d times before aligning...`) |
 | `-norm f`* | `intensity normalizing and writing to %s...` (§6) |
-| `-trans v`* | the translation range (30): `setting max translation search range to be %2.1f` |
-| `-steps n`* | the angle steps: `taking %d angular steps...` |
+| `-trans v`* | the translation range (30): `setting max translation search range to be %2.1f`; 0: §4a, FS-1759 |
+| `-steps n`* | the angle steps: `taking %d angular steps...`; 0: §4a, FS-1759 |
 | `-l xform reg` | `reading previously computed atlas xform %s and applying registration %s`; both read as transforms; the first's matrix times the inverse of the second's is the starting transform; a morph: FS-1382 |
 | `-f file` | control points for `-norm`: `reading manually defined control points from %s` |
 | `-d x y z`, `-r x y z` | a translation (voxels) and rotations (degrees) of the input (§3); no message |
@@ -122,8 +122,8 @@ More than one input in the atlas without `-clamp`: `disabling robust clamp for m
 In order:
 
 1. `-baby`: the CSF class rescaled (below) by `float(240/190)`.
-2. `-lh` (`Gvx = nint(width * 0.4)`), then the left hemisphere removed; `-rh`: the left removed (`-lh` removes the
-   right). Removing a hemisphere: every node class of a label of that hemisphere (`IS_LH_CLASS` / `IS_RH_CLASS` of
+2. `-rh`: the left hemisphere removed, and the sagittal views (§5a) take the slice `nint(0.4 x the atlas's width)` from here on; then `-lh`: the
+   right one removed. Removing a hemisphere: every node class of a label of that hemisphere (`IS_LH_CLASS` / `IS_RH_CLASS` of
    `cma.h`) becomes the unknown label with zero means; then every prior point whose most likely label (the first of
    the largest priors; 0 when none above 0) is of that hemisphere gets the unknown label alone, and so does its node
    (its first class's label unknown with zero means; FS-1379 for a node without classes); at other prior points the
@@ -136,7 +136,8 @@ In order:
    average variances added to its diagonal), then the label scales and offsets applied.
 6. `-renorm f`: the file's lines (comments after `#` and blank lines dropped, lines read in pieces of 198 bytes) are
    counted (`reading <n> labels from <f>...`), then each read as two numbers (`%e  %e`: a label, its integer part, and
-   an intensity; FS-1384, FS-1386 for lines without two numbers); a file that cannot be opened: `could not read <f>`
+   an intensity; FS-1384, FS-1386 for lines without two numbers: a line with one number gives its label and keeps the intensity of the line
+   before); a file that cannot be opened: `could not read <f>`
    (`ERROR_NOFILE`, after the operating system's message). Then the atlas renormalized to the intensities: one input
    only (`GCArenormalizeIntensities: can only renormalize scalars`); each label's scale is its intensity over its
    mode (below; the left lateral ventricle's prior-weighted mean when the mode is not above 0; 1 when the intensity
@@ -149,9 +150,9 @@ histogram of whole intensities (bin `b` is `b`); each node class of the label (z
 node class of its labels, the node's first class of that label) adds the label's prior at the node's prior point to
 the bin `nint(mean)` of each input's mean (FS-1377 outside 0..255); the mode is the first bin of the largest count
 (above 0; FS-1378 when none: 0). Rescaling a class (`-baby`): `scale = float(scale_to_wm * wm_mode / class_mode)`,
-printed `current wm/csf ratio = %2.2f (%2.0f/%2.0f), scaling by %2.3f` (`wm/class`, `wm`, `class`, `scale`), every
-input mean of every class of the class's labels (CSF: `IS_FLUID`, gray: `IS_GRAY_MATTER`, white: `IS_WHITE_MATTER`)
-times it.
+printed `current wm/csf ratio = %2.2f (%2.0f/%2.0f), scaling by %2.3f` (`wm/class`, `wm`, `class`, `scale`; the same words for the gray matter,
+§2b), every input mean of every class of the class's labels (CSF: `IS_FLUID`, gray: `IS_GRAY_MATTER`, white: `IS_WHITE_MATTER`)
+times it. With an atlas of several inputs FreeSurfer ends here (`*** stack smashing detected ***: terminated`, status 134: FS-336).
 
 Each input: `reading '<f>'...`, read (`could not open input volume <f>.\n`, `ERROR_NOFILE`); its TR, flip angle and TE
 kept; with `-mask`: the mask read for each input (`could not open mask volume <f>.\n`), and five `MRImask` passes
@@ -168,7 +169,7 @@ example T1 from %s`, `ERROR_NOFILE`), `scaling atlas intensities using specified
 border planes (1 voxel) erased, then each label's example intensity (the T1's values at the label's voxels; FS-1390:
 FreeSurfer walks the segmentation's rows' count of slices; a label above the table: `GCArenormalizeToExample: bad
 label %d`, FS-1391 below 0): more than 20 voxels: the mode of `MRIhistogramLabel` (256 bins); 11 to 20: the mean
-(`float` sum over `float` count); fewer: none; the unknown label none; then the renormalization above over every label
+(`float` sum over `float` count); 1 to 10: the sum itself, not divided (FS-333: 8 voxels of 30 to 33 give 254, **observed**); no voxel, and the unknown label: none; then the renormalization above over every label
 below `MAX_CMA_LABEL`.
 
 ## 2a. FLASH and parameter atlases, `-flash`, `-flash_parms` (after the inputs, before the input count's check)
@@ -224,7 +225,9 @@ size replaced by 0.0001); all in `double` with the C library's `exp`, `sin`, `co
 - Several inputs: the clamp is 2000 (§2), the samples' log densities use the full covariance (FS-1450: FreeSurfer
   leaves the lower triangle of a sample's covariance 0; `-log(sqrt(det)) - 0.5 d^2` with `det` the determinant and `d^2`
   `(m - v)^T C^-1 (m - v)` through `freesurfer-maths.md`'s `MatrixInverse`; a singular one: `singular covariance
-  matrix!`, `ERROR_BADPARM`).
+  matrix!`, `ERROR_BADPARM`). `m - v`, the rows of `C^-1 (m - v)` and the last sum of products are all made in `float`, every product and every sum rounded, wherever
+  this distance is used: the criterion, `-robust`, §6's volume, `-norm` (measured with FreeSurfer's own function on 200,000 random samples: all equal; with the rows summed in `double`
+  12 % of them differ).
 
 ## 2b. `-exvivo`
 
@@ -234,16 +237,17 @@ test.gca` and the atlas written to `test.gca`. The neighbour statistics are kept
 searches' criterion (every search and the passes' `log(p)` lines; not the EM alignments): the samples' tissue means
 (each sample's prior point to its voxel as in §4; inside, its first input's value added, in `double`, to its class's
 sum: gray matter, white matter or fluid; each sum over its count, 1 when none) give `(gm - wm)^2 + (gm - fluid)^2 +
-(fluid - wm)^2 + gm^2 - fluid^2` (`double`); the samples keep their voxels. In the nine-parameter search each
+(fluid - wm)^2 + gm^2 - fluid^2` (`double`, compared and printed so by the searches; `log(p)` and `old` of the line `pass ...` are its `float`); a sample is inside when its own
+place, before the rounding, lies within 0 and extent - 1 on every axis; the samples keep their voxels. In the nine-parameter search each
 improvement prints `current estimates G=<gm>, W=<wm>, F=<fluid>` (the means as `float`, converted to `int` by
-truncation) from that candidate's own evaluation. No EM alignment inside the passes. After every sample's classes are
+truncation) from that candidate's own evaluation. No EM alignment inside the passes (the three lines `Computing MAP estimate using %d samples...` are printed all the same). After every sample's classes are
 set (and `-w`'s snapshot there): the atlas's means from the image (below), then the atlas written to `exvivo.gca` in the
 working folder (FS-1443). The update: each node's voxel in the input (the node's centre in the atlas's template, then
 through the transform's inverse; FS-1441: FreeSurfer uses an inverse never computed, the identity unless an earlier
 step filled it), inside the volume (checked in `double` and after narrowing to `float`; then `nint`) its most likely
 label (the largest prior of that voxel's prior point, the first on ties; 0 for a point without labels; FS-1442 when
 the voxel's point lies outside the prior grid) and its first input's value; for each label from 0 to the largest
-label, in order, with at least one node: the median of its values (`utils`' median), `updating label <name> to use
+label, in order, with at least one node: the median of its values (of an even number the mean of the middle two), `updating label <name> to use
 median %f`, and every class of that label at every node inside the volume takes it as its first mean.
 
 The atlas file written (also `test.gca`): `freesurfer-io.md`'s atlas format, version 5 (labels as `int`s), the
@@ -256,13 +260,14 @@ containing `.gcz` is compressed. A file that cannot be made: `GCAwrite(<name>): 
 ## 3. The input's moves and the starting transform
 
 `-d x y z` (not all zero within `FLT_EPSILON`): `translating second volume by (%2.1f, %2.1f, %2.1f)` and the input
-translated (`freesurfer-volume.md`). `-r`: the Z rotation first, then X, then Y, each nonzero one printing `rotating
+translated (`freesurfer-volume.md`; of several inputs only the first is moved, by `-d` and by `-r`, and the others are 0 everywhere after it: FS-337). `-r`: the Z rotation first, then X, then Y, each nonzero one printing `rotating
 second volume by %2.1f degrees around <Z|X|Y> axis` (the degrees as a `float`) and the input rotated about its axis
 (`MRIrotate*_I`). Without `-t`/`-l`: the starting transform is voxel to voxel, the identity scaled by the input's voxel
 sizes (`accounting for voxel sizes in initial transform`). `-b s` (nonzero): the input convolved with a Gaussian of
 `s` (`float`), kernel of at most 100. `-insert`: every insertion (`inserting label %d (%s) at (%d, %d, %d) with
 intensity = %d` again), each voxel of the cube of half-width `w` around the point (clamped to the volume; FS-1392)
-mapped through the starting transform to the atlas's node and prior point: a node without the label gains a class of
+mapped through the starting transform to the atlas's prior point (outside the grid: the nearest one, for the node only), and the node is that point's (`(int)(point x prior spacing / node spacing)`,
+not a rounding of its own): a node without the label gains a class of
 it (mean the intensity, variance 25, the node's training count, which doubles; the node's other classes keep means,
 covariances and training counts and lose their prior-only counts and regularization flags; in an atlas that keeps
 its neighbour statistics (`-exvivo`) the others keep theirs and the new class's six neighbours each list the node's
@@ -284,16 +289,17 @@ The criterion of the searches: by default the samples' mean log probability (eac
 input's voxel through the transform's inverse, `nint`; inside: `-log(sqrt(var)) - 0.5 (v - mean)^2 / var + log(prior)`
 with the distance in `float`, clamped below at `-clamp`; outside: -1000000; the mean in `float` of a `double` sum
 added in at most 128 ranges in order); `-robust`: minus, for each sample inside, 1 for each of 1, 2, 3, 4 its
-Mahalanobis distance (`sqrt` of the squared one) exceeds, and 1 for each sample outside (the sample keeps its
-unclamped log density, -1000000 outside), as a `float`; `-var`: each label's count, sum and sum of squares (`float`
+Mahalanobis distance (`sqrt` of the squared one) exceeds (strictly), and 1 for each sample outside (the sample keeps its
+unclamped log density, -1000000 outside), as a `float`; outside is stricter here than for the default criterion and for `-var`: the sample's own place, before the rounding, below 0 or above
+extent - 1 on an axis, though the nearest voxel may exist; `-var`: each label's count, sum and sum of squares (`float`
 squares) of the first input at its samples inside (1000000 added to both sums for a sample outside, and 1000000 to the
 total for a sample of a label above 0 on a value below 20), then the total plus each counted label's variance (sum of
 squares / count - mean^2, labels 0 to the largest met), the result `-sqrt(total / labels)` as a `float`. The samples
 keep the voxel they last fell in.
 
 The search: the first pass (without `-t`/`-l`) scales the input's intensities to the atlas's white matter (or with
-`-noiscale` none, `-iscale v` times `v`) and, with `-write_mean f`, writes the atlas's mean volume on the input's
-grid (`writing gca volume to %s...`, `done`), prints `initial log_p = %2.3f`, the translation search (±200 voxels, 19
+`-noiscale` none, `-iscale v` times `v`) and, without `-t`/`-l` and with `-write_mean f`, writes the atlas's mean volume on the input's
+grid (the input's extent and voxel sizes, the atlas's axes and centre; `writing gca volume to %s...`, `done`), prints `initial log_p = %2.3f`, the translation search (±200 voxels, 19
 steps, 7 refinements), `Found translation: (%2.1f, %2.1f, %2.1f): log p = %2.3f`; then the nine-parameter search
 (3 scales x 5 angles x 3 translations per axis around the current transform, the ranges halved twice per call, the
 scale range quartered when an iteration fails to improve by `tol`; §4a). The EM alignment: L-BFGS (`freesurfer-maths.md`'s `OpenDFPMin`) of minus
@@ -327,6 +333,8 @@ likely labels), replaces the choice when the choice is unknown, or its weight is
 `FLT_EPSILON` with fewer samples of it so far. From the second sample on, a draw of `randomNumber(0, 1)`
 (`freesurfer-core.md` §9's stream, seeded with -1 when the program starts; one draw at every grid point, with a label or
 without) below `count[label] / nfound` skips the point (no label: skipped).
+A spacing below the prior spacing (`-spacing 1`, or `-scales 4` from 8) makes more samples than FreeSurfer has room for: it crashes there (status 139: FS-335;
+**observed**, with `-scales 5` too, whose last spacing would be 0).
 A sample of unknown: the best prior point of unknown within the half-window (largest prior with a class at its node;
 none: `could not find GC1D for label 0 at (x,y,z)`, `ERROR_BADPARM`, nothing) whose image voxel (the point's position
 plus half the prior spacing, floored) has not been taken by another unknown sample (a 5-voxel cube is then marked),
@@ -339,20 +347,23 @@ zeros)` (the samples' first means' average; `%d` the samples of mean 0). With `G
 **Every sample** (`GCAfindAllSamples`): each prior point (x, then y, then z) whose most likely label (the last of the
 largest priors) is not excluded and is not unknown without another label within `unknown_nbr_spacing`; its class
 at the point's node, else the nearest valid one (`GCAfindClosestValidGC`: the class of that label at the nearest node,
-by squared distance, with a covariance that is invertible and of positive determinant); none: mean 0 and unit
+by `specs/mri_ca_label.md` §4.3's rule: cubes of half width 1, 3, 5, ... nodes, the nearest of the first cube that has one; a class counts when its training count is at least 1, its
+covariance is not asked about); none: mean 0 and unit
 covariance, counted in `**************************************`, `those with gc cannot be found = %d`, the stars.
 
 **The histogram scaling** (`GCAhistoScaleImageIntensities`, at the first pass and after a FLASH mapping): the atlas's
 white and gray matter modes for each input (`resetting wm mean[r]: <old> --> <new>`, `resetting gm mean[r]: ...`:
 the means of its white and gray matter labels' histograms' peaks); the most T1-like input (`input volume #%d is the
 most T1-like`: the largest white minus gray difference in `float`, the first on ties; that input smoothed by a mean
-of 5 voxels); its real-data threshold (the end of the first histogram
+of 5 voxels; with several inputs the bins below the threshold are kept, and after the smoothing of the histogram every input's peak, the T1-like one's too, is
+the highest from bin 1; so is a single input's with an atlas of parameters, or of FLASH images where the input's flip angle is 15 degrees or less); its real-data threshold (the end of the first histogram
 peak, `using real data threshold=%2.1f`), the skull's bounding box (`skull bounding box = (...) --> (...)`), the left
 or right hemisphere's white matter centroid in the atlas (`finding center of left hemi white matter`, `using (%d, %d,
 %d) as brain centroid of <label>...`), a box around it in each input (masked, `MRImask(): AllowDiffGeom = 1`; `mean wm in
 atlas = %d, using box (...) --> (...) to find MRI wm`), the histogram's last peak (`before smoothing, mri peak at
 %d`), the robust Gaussian fit (`robust fit to distribution - %2.0f +- %2.1f`; too wide a fit disables the scaling:
-`specs/freesurfer-mri-em-register.md` §4.3 item 5), after smoothing (`after smoothing, mri
+`specs/freesurfer-mri-em-register.md` §4.3 item 5; a box without a value above 0: `MRIhistogramRegion: input mri <name> is blank`, and the scaling ends there: no line follows, no input
+is scaled, the program goes on), after smoothing (`after smoothing, mri
 peak at %d, scaling input intensities by %2.3f`), then each input frame scaled (`scaling channel %d by %g`; the
 values' type kept, `freesurfer-volume.md`'s scalar multiply). A peak of 0: `GCAhistoScaleImageIntensities: could not
 find wm peak` (`ERROR_BADPARM`).
@@ -370,8 +381,10 @@ the criterion again; `max log p = %12.6f @ (%4.3f, %4.3f, %4.3f)`; the range hal
 each x scale, y scale, z scale (outermost), the scale matrix about the origin `O` (the atlas's mean volume's centre of
 mass times `-center`'s value: `O S O^-1`), for each x angle, y angle, z angle the rotation `O (Rz (Ry Rx)) O^-1`, then
 `S R L` (L the current transform), for each x, y, z translation `T (S R L)`: the largest criterion (strictly larger)
-wins; afterwards the winning scale, rotation and translation applied to `L` in that order, and every range halved
-around its centre. Each call with `max_angles` angle steps (5; `-max_angles`), `scale_samples` scale steps (`-scale_samples`, else 5 at spacing 16
+wins (the first is held against the criterion of the call's own start, so after the intensity scaling also with `-t`, where the test of a gain below uses the value from before it);
+afterwards the winning scale, rotation and translation applied to `L` in that order, and every range halved
+around its centre. A step of 0 never reaches a range's end: `-trans 0`, `-max_angle 0` and `-steps 0` make FreeSurfer search for ever (FS-1759, **observed**; by default the range's one value is
+taken once, and fewer than 1 step is refused with a clear error; `-max_scale 0` ends). Each call with `max_angles` angle steps (5; `-max_angles`), `scale_samples` scale steps (`-scale_samples`, else 5 at spacing 16
 and above, else 3), 3 translation steps and 2 reductions. The loop: `****************************************`,
 `Nine parameter search.  iteration %d nscales = %d ...`, the stars; the call with angles ±`MAX_ANGLE x scale`, scales
 `1 ± max_scale_pct` (shrunk as below), translations ±`scale x spacing / 16 x MAX_TRANS`; `Result so far: scale %2.3f:
@@ -380,15 +393,19 @@ old|` (or whose criterion is NaN: FS-1394) quarters `scale` (below the minimum s
 quartered at spacing 8 and above: `min search scale %f reached` and the loop ends), shrinks the scale range by the
 same factor around 1, sets `done` when the previous scale had no good step, `reducing scale to %2.4f`; `iteration
 took %d minutes and %d seconds.`; the loop goes on while fewer than `MIN_SCALES` scales were taken or not `done`.
-`start_t` grows by the iterations taken.
+`MIN_SCALES` is 3 without `-scales`, else that option's own number: with 1 the search ends after the first call when it gains nothing, with 2 (at a spacing of 8 or more) after the second division
+when nothing was found since the first; with 3 and more the least scale comes first. `start_t` grows by the iterations taken; one that ends at the least scale is not counted.
 
 **The EM alignment** (`MRIemAlign`): `Aligning input volume to GCA...`, `Transform matrix` and the matrix (5
 decimals), `nsamples %d`, `Quasinewton: input matrix` and the matrix; then up to 6 rounds of `OpenDFPMin` (`freesurfer-maths.md`) over the transform's first three
 rows (12 parameters) with tolerance `tol`, minimizing minus the mean log probability (§4, with the alignment's
 clamp), each round after the first printing `pass %d through quasi-newton minimization...`; each step prints
-`dfp_em_step_func: %03d: -log(p) = %2.1f` and writes the log's line; each round ends with `after pass:transform: (
-%2.2f, ...)` (three rows); with `-rigid` the rotation part made orthonormal (Gram-Schmidt of the columns, `double`)
-after each round and at the end; the rounds stop when `(old - new) / old` (`float`) is not above `tol`. The gradient:
+`dfp_em_step_func: %03d: -log(p) = %2.1f` and writes the log's line; each round goes on from the minimiser's best point and value, in both modes (the other reading of FS-37 does not show in this program: 53
+option sets of the clean room's, **observed**); each round ends with `after pass:transform: (
+%2.2f, ...)` (three rows); the rounds stop when `(old - new) / old` (`float`) is not above `tol`. **`-rigid`** restrains nothing while the rounds run: when they have ended, the transform's rotation
+part is made orthonormal (Gram-Schmidt of the columns, `double`; the fourth column stays). **Then, in every mode**, minus the criterion is computed once more, `outof QuasiNewtonEMA: %03d: -log(p) = %6.1f  tol %f`
+printed with it (the number: the steps so far plus 1, plus 2 after a repetition, ...), and the whole alignment begins again, from the line `Quasinewton: input matrix`, as long as `(new - old) / old`
+(`float`, `old` the value before) is above `tol`: for values above 0 that is while it got *worse*, which only `-rigid`'s correction brings about. The gradient:
 for each sample (in order) its voxel (the prior point through the inverse, `float`, `nint`; outside: no term), the
 class of its label at that voxel's node through the forward transform (none: mean 0, inverse variance 1, no
 determinant), the inverse covariance (one input: `1/variance` narrowed; 0 or not finite: no term), the image's
@@ -426,29 +443,36 @@ scaling `writing snapshot to b_before_intensity.mgz...` (flushed) and the aligne
 ...`, `writing sample pvals to ...`, and for the means a `float` volume of the atlas's inputs as frames holding each
 sample's class means, printed `writing sample pvals to ...`); after the translation search (without `-t`/`-l`) the
 views `bNNN` (`NNN` the step number `%03d`), `writing image after centering to bNNN.mgz...` (flushed), the volume, the
-three sample volumes `bNNN_*.mgz` and the input resampled through the inverse transform `bNNN.inv.mgz`; after each
+three sample volumes `bNNN_*.mgz` and the input resampled through the inverse transform `bNNN.inv.mgz` (every input); after each
 nine-parameter iteration (step `start_t + iteration + 1`) the views, `writing bNNN.mgz`, the volume and the labels and
-means volumes (`%3.3d`); within each EM alignment (positive `n`) every `n`-th step: the transform taken to world
-coordinates and back (the input's geometry both times), the input resampled through it (trilinear; the atlas's
-extent and voxel sizes when the input's voxels are smaller), its views and `bNNN.mgz`, `writing transformed samples
+means volumes (`%3.3d`); within each EM alignment (positive `n`) every `n`-th step, counted from the start of each round: the transform taken to world
+coordinates and back (the input's geometry both times) and applied as a linear transform array without geometries (whose `INFO:` lines about the missing ones appear on standard error,
+`specs/freesurfer-volume.md`), **every input** resampled through it (trilinear; on the input's own grid and axes; the atlas's
+extent, voxel sizes and axes when the input's voxels are smaller), its views and `bNNN.mgz`, `writing transformed samples
 to bNNN_fsamples.mgz....` and the labels volume, flushed; after every sample's classes are set (step `start_t`) the
-views, `bNNN.mgz` and the three sample volumes; after the final EM the views and `bNNN.mgz`. The aligned input: its
+views, `bNNN.mgz` and the three sample volumes; after the final EM the views and `bNNN.mgz`. After `-insert` a voxel of `b_target` takes the last class of its label in its node. The aligned input: its
 first frame resampled through the voxel transform (trilinear) with the atlas's geometry; when its voxels are smaller
-than the atlas's, the atlas's extent from the corner with the atlas's voxel sizes.
+than the atlas's, the atlas's extent from the corner with the atlas's voxel sizes; else the input's extent and voxel sizes stay. Its views are made of the volume with the atlas's axes.
 
 The views (`MRIwriteImageViews`): `cor_<name>.tif`, `sag_<name>.tif`, `hor_<name>.tif`: a coronal slice at `Gsz` (for
 a coronal volume; `Gsx` for others), else `Gvz`, else the middle; sagittal at `Gsx` (or `Gsz`), else `Gvx`, else the
-middle; horizontal at `Gsy`, else `Gvy` when inside, else the middle; each made an image of bytes (scaled from its
+middle; horizontal at `Gsy`, else `Gvy` when inside, else the middle (*the middle* is the image view's slice -1: `nint(0.4 d)` where the volume's slices run along the view, `nint(0.6 d)`
+for the other two; in this program `Gvx` is set by `-rh` alone (§2), and by the environment's `DIAGVX`, `DIAGVY`, `DIAGVZ`; `-debug_voxel` and `-lh` set none); each made an image of bytes (scaled from its
 smallest to its largest value: `freesurfer-volume.md`), rescaled to `IMAGE_SIZE` rows (512, or the environment's
 `IMAGE_SIZE`) unless the factor is within `FLT_EPSILON` of 1, written as TIFF (`freesurfer-io.md`; FS-874's labels).
 The snapshots do not change the transform (FS-1444: FreeSurfer's do, keeping each pass's EM result).
 
+**`-debug_voxel x y z`** beside its own line: whenever labels' scales are applied to the atlas (in every run: §2 item 5, with `-lscale` or without, where every scale is 0), the **node** with these three
+numbers reports. A line for each change of the order of its classes' means (at most 11): `ordering of labels <a> and <b> changed, modifying means by %2.0f (%2.1f) and %2.0f (%2.1f)`: `<b>` the label that stood
+at the first rank whose label changed, `<a>` the one that stands there now; the first and third numbers are the means after the change of the classes whose *index* in the node is that rank and the rank `<b>` has now; the second
+and fourth both the change of `<a>`. Then for each class whose label has a scale other than 0 `scaling gc for label <name> at (x, y, z) from %2.1f to %2.1f`. With `-debug_label l` the lines of other labels are left out.
+`mri_ca_register` and `mri_ca_label` apply scales by the same step and print the same lines with their own `-debug_voxel`.
+
 ## 6. `-fsamples`, `-norm`
 
 `-fsamples f`: `writing transformed samples to <f> and pvals to <base>.pvals.mgz...`; a byte volume of the input's
-extent and header, each sample whose prior point maps inside through the final transform's inverse set to its label
-(29 for unknown, 0 below), `writing samples to <f>`; `samples written`; then a `float` volume (the input's extent, its
-header with the transform's destination geometry) of each such sample's posterior: its Gaussian density
+extent and header, each sample whose prior point maps inside through the final transform's inverse (strictly: its place before the rounding within 0 and extent - 1) set to its label
+(29 for unknown, 0 below), `writing samples to <f>`; `samples written`; then a `float` volume (the input's extent with the atlas's voxel sizes, axes and centre) of each such sample's posterior: its Gaussian density
 `exp(-d) / sqrt(det)` (`d` the squared Mahalanobis distance) times its label's prior, over the same density times the
 sum of its prior point's priors (unless that sum is below 1e-15); `writing sample pvals to <base>.pvals.mgz`.
 
@@ -456,10 +480,10 @@ sum of its prior point's priors (unless that sum is below 1e-15); `writing sampl
 46) gets log probability -100000 and label -1; the samples of a label above 0 whose Mahalanobis distance at their
 voxel is at least 2 become unknown with -1000000; the samples ranked by log probability (a stable sort, read from the
 largest: equal values in decreasing index order); `sorting %d (%d/%d l/r cerebellum) white matter points by
-likelihood`; the first `nint(nused * p)` kept, and after them the cerebellar white matter samples up to `nint(n * p +
+likelihood` (the counts hold every white matter sample, inside the volume or not); the first `nint(nused * p)` kept, and after them the cerebellar white matter samples up to `nint(n * p +
 0.9)` of each side; every other sample -1; `%d/%d (l/r) cerebellar points initially in top %d%%, min (%d,%d)`. No
 control point: `mri_em_register: too few control points (%d) for normalization` (`ERROR_BADPARM`, the program goes
-on). Otherwise `-nsamples`' file written as `-fsamples`' first volume, the input normalized
+on; after `Numerical result out of range` when an earlier search left that error). Otherwise `-nsamples`' file written as `-fsamples`' first volume, the input normalized
 (`GCAnormalizeSamples`: below), `writing normalized volume to %s...`, written (`could not write normalized volume to
 %s`, `ERROR_BADFILE`).
 
@@ -470,7 +494,7 @@ marks its voxel with `1000 * mean / value` averaged over the inputs (in `float`,
 marked voxels' mean and deviation (`bias field = %2.3f +- %2.3f` in units of 1000), the voxels beyond 4 deviations
 reset (`%d of %d control points discarded`); the field filled by the Voronoi rule, downsampled by 2, smoothed with a
 Gaussian of 16, upsampled by 2, smoothed with a Gaussian of 2 (FS-1388 for an odd extent); each input voxel times its
-bias (bytes clamped to 0..255, bytes, shorts and unsigned shorts rounded by `nint` and wrapped; `float` kept); another
+bias (the short over 1000 in `float`, the product in `double`; bytes clamped to 0..255, bytes, shorts and unsigned shorts rounded by `nint` and wrapped; `float` kept); another
 type: FS-1389.
 
 ## 7. Exit statuses, threads, standard output

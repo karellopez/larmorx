@@ -189,7 +189,9 @@ distances freed (§15). Each unripped vertex, in vertex order: its step `o = Δ 
 (the second product in `float`, the sum in double, stored as `float`; `d` its gradient, `o` its previous step); when
 the step's length `sqrtf(o·o)` (the dot product and the root in `float`, then widened to double; corrected in
 relay 69: `specs/mris_inflate.md` §4) exceeds 1 mm the step is multiplied
-by `1 / length` (double, stored as `float`); the vertex moved by it (`x ⊕ ox`, ...; the surface's coordinate setter
+by `1 / length` (double, stored as `float`); for the diagnostic vertex `g` two lines on standard output: `moving v <g> by (%2.2f, %2.2f, %2.2f) dot=%2.2f-->(%2.1f, %2.1f, %2.1f)`
+(the step after its limit; its dot product with the normal, `(o.x ⊗ n.x ⊕ o.y ⊗ n.y) ⊕ o.z ⊗ n.z`; the position **before** the move) and `n = (%2.1f,%2.1f,%2.1f), total dist=%2.3f, total dot = %2.3f` (the normal; the length and the
+dot product with the normal, both in `float`, of the position before the move less the original one: §28's `orig` positions) **(observed)**; the vertex moved by its step (`x ⊕ ox`, ...; the surface's coordinate setter
 with its bounding box). Then the surface projected back onto its kind (§154). A spherical patch's step is not part of
 this program's reach.
 

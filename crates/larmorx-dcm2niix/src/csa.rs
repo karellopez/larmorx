@@ -144,8 +144,14 @@ impl CsaHeader {
             // next tag (DCM-19).
             let fix = notices.fix();
             let mut first = |n: i32| {
-                let left = if fix { n.min(count) } else { n };
-                numbers(Items { bytes: b, at, left }, n, &mut v).0
+                let held = |left| Items { bytes: b, at, left };
+                if (held(n.min(count)).count() as i32) < n.min(count) {
+                    notices.add(
+                        &defects::DCM_19,
+                        "the Siemens image header (0029,1010) ends within a tag's numbers",
+                    );
+                }
+                numbers(held(if fix { n.min(count) } else { n }), n, &mut v).0
             };
             match name {
                 b"ImageHistory" => self.is_phase_map = phase_map(items(), notices),

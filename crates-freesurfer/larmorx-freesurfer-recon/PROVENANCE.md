@@ -34,7 +34,7 @@ rule 3: each ported file is audited for third-party code first). None of the fil
 | 16-401 | the settings before the arguments, a table made from the script by `validation/probes/fs-recon-all/flags.py` | `src/recon_all/defaults.rs`, `vars.rs` |
 | 402-471, 6033-8198 | the arguments: the options added by files, the parameters, every flag (a table made by the same tool; FS-1809, FS-1812 to FS-1814, FS-1816, FS-1817, FS-1820) | `src/recon_all/parse.rs`, `flags.rs`, `special.rs`, `getxopts.rs` |
 | 8222-8806 | `check_params` (FS-1810, FS-1811, FS-1815) | `src/recon_all/check_params.rs` |
-| 473-1189 | the subject's folders and records, `-superclean`, `-clean-*`, the points, `-show-edits` (FS-1818, FS-1819) | `src/recon_all/start.rs`, `system.rs` |
+| 473-1189 | the subject's folders and records, `-superclean`, `-clean-*`, the points, `-show-edits` (FS-1818, FS-1819, FS-1823) | `src/recon_all/start.rs`, `system.rs` |
 | 1238-1610 | the first steps: the inputs, `-motioncor` (FS-1821) | `src/recon_all/first_steps.rs`, `engine.rs` |
 | 1611-1736 | the networks' volumes, samseg, `-emregmask`, `-deface` (FS-1822) | `src/recon_all/networks.rs` |
 | 1737-2042 | the Talairach registration, its LTA, the links that stand for `mri_em_register`'s transforms, the check, `-synthmorph` (FS-1824) | `src/recon_all/talairach.rs` |

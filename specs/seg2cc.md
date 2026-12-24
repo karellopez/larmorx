@@ -89,7 +89,8 @@ segmentation: recon-all runs it at its stage "CC Seg" in both streams, on
 
 `seg2cc` without arguments: the usage (§7), status 1. Then the help test (§2). Before the help
 test, `FREESURFER_HOME` is read (unset: `FREESURFER_HOME: Undefined variable.`, status 1, even for
-`--help`); `$FREESURFER_HOME/sources.csh` is sourced when it exists (on Linux it does nothing).
+`--help`); `$FREESURFER_HOME/sources.csh` is sourced when it exists (on Linux it does nothing). By default
+larmorx asks for the folder only for the colour table, when none is given (FS-2023, `specs/mergeseg.md` §2).
 
 The options, in any order, each read with its value from the next argument (none left: `ERROR: flag
 <flag> requires one argument`, status 1):

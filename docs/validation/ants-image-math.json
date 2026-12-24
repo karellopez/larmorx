@@ -2,8 +2,8 @@
  "environment": {
   "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
   "larmorx": "0.1.0rc1",
-  "larmorx_commit": "1f60fc1fa7cb",
-  "larmorx_testdata_commit": "52e371aab0ac",
+  "larmorx_commit": "293e76772508",
+  "larmorx_testdata_commit": "c9e326c56e38",
   "logical_cpus": 32,
   "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
   "packages": {
@@ -16,17 +16,20 @@
  "oracle_cache": {
   "differences": 0,
   "fresh": {
-   "above one thread: not yet 3 identical runs": 2,
-   "ended by a signal, SIGABRT (never stored)": 31,
+   "above one thread: not yet 3 identical runs": 7,
+   "ended by a signal, SIGABRT (never stored)": 42,
    "ended by a signal, SIGFPE (never stored)": 1,
-   "ended by a signal, SIGSEGV (never stored)": 13,
-   "never cached: the original's values depend on memory it never wrote (For a hole on the first or last slice, ANTs reads the binary image at neighbour indices outside the image (NeighborhoodI)": 1
+   "ended by a signal, SIGSEGV (never stored)": 17,
+   "never cached: ANTS-07: a smaller second image is read past its end (the heap)": 1,
+   "never cached: the original's values depend on memory it never wrote (30 voxels are random numbers seeded by the clock)": 1,
+   "never cached: the original's values depend on memory it never wrote (For a hole on the first or last slice, ANTs reads the binary image at neighbour indices outside the image (NeighborhoodI)": 1,
+   "never cached: the program writes over its inputs": 7
   },
   "location": "<workspace>/oracles/cache",
   "mode": "use",
-  "ran": 48,
-  "saved_seconds": 66.0,
-  "served": 601
+  "ran": 77,
+  "saved_seconds": 90.8,
+  "served": 708
  },
  "reference": "ImageMath from ANTs v2.6.5 (fdce4d2f84) on ITK v5.4.5 (f51594ad88), x86_64-conda-linux-gnu-g++ (conda-forge gcc 14.3.0-20) 14.3.0, the binary built by `scripts/build_ants_oracle.sh`",
  "results": [
@@ -40,7 +43,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.031,
+   "seconds": 0.038,
    "status": "pass"
   },
   {
@@ -49,11 +52,11 @@
    "checks_passed": 1,
    "checks_total": 1,
    "failed_checks": [],
-   "reason": "ANTs exit 1: Usage        : KinematicTensor displacementField whichTensor ['d'=DeformationFieldGradient, 'l'=Lagrangian, 'e'=Eulerian, 'rc'=RightCauchyGreen, 'lc'=LeftCauchyGreen, 'rs'=RightStretch, 'ls'=LeftStretch]; larmorx exit 1: PCASLQuantifyCBF : (not implemented: ANTs does nothing for it)",
+   "reason": "ANTs exit 1: Usage        : KinematicTensor displacementField whichTensor ['d'=DeformationFieldGradient, 'l'=Lagrangian, 'e'=Eulerian, 'rc'=RightCauchyGreen, 'lc'=LeftCauchyGreen, 'rs'=RightStretch, 'ls'=LeftStretch]; larmorx exit 1: PureTissueN4WeightMask probImage1 probImage2 ... probImageN : where one tissue alone is probable",
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.003,
+   "seconds": 0.049,
    "status": "both-error"
   },
   {
@@ -66,7 +69,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.091,
+   "seconds": 0.087,
    "status": "both-error"
   },
   {
@@ -79,7 +82,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.003,
+   "seconds": 0.12,
    "status": "both-error"
   },
   {
@@ -92,7 +95,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.007,
+   "seconds": 0.017,
    "status": "both-error"
   },
   {
@@ -105,7 +108,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.047,
+   "seconds": 0.145,
    "status": "both-error"
   },
   {
@@ -118,7 +121,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.006,
+   "seconds": 0.103,
    "status": "both-error"
   },
   {
@@ -131,7 +134,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.054,
+   "seconds": 0.048,
    "status": "both-error"
   },
   {
@@ -144,7 +147,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.062,
+   "seconds": 0.069,
    "status": "both-error"
   },
   {
@@ -165,7 +168,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.046,
+   "seconds": 0.077,
    "status": "pass"
   },
   {
@@ -186,7 +189,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.053,
+   "seconds": 0.103,
    "status": "pass"
   },
   {
@@ -207,7 +210,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.037,
+   "seconds": 0.063,
    "status": "pass"
   },
   {
@@ -228,7 +231,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.054,
+   "seconds": 0.08,
    "status": "pass"
   },
   {
@@ -249,7 +252,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.036,
+   "seconds": 0.072,
    "status": "pass"
   },
   {
@@ -270,7 +273,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.046,
+   "seconds": 0.045,
    "status": "pass"
   },
   {
@@ -291,7 +294,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.045,
+   "seconds": 0.068,
    "status": "pass"
   },
   {
@@ -312,7 +315,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.044,
+   "seconds": 0.054,
    "status": "pass"
   },
   {
@@ -333,7 +336,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.048,
+   "seconds": 0.039,
    "status": "pass"
   },
   {
@@ -354,7 +357,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.063,
+   "seconds": 0.052,
    "status": "pass"
   },
   {
@@ -375,7 +378,7 @@
     "bit-identical": 12,
     "header bytes identical": "True"
    },
-   "seconds": 0.075,
+   "seconds": 0.047,
    "status": "pass"
   },
   {
@@ -396,7 +399,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.056,
+   "seconds": 0.047,
    "status": "pass"
   },
   {
@@ -417,7 +420,7 @@
     "bit-identical": 27,
     "header bytes identical": "True"
    },
-   "seconds": 0.039,
+   "seconds": 0.054,
    "status": "pass"
   },
   {
@@ -438,7 +441,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.036,
+   "seconds": 0.054,
    "status": "pass"
   },
   {
@@ -459,7 +462,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.036,
+   "seconds": 0.078,
    "status": "pass"
   },
   {
@@ -480,7 +483,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.045,
+   "seconds": 0.058,
    "status": "pass"
   },
   {
@@ -501,7 +504,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.046,
+   "seconds": 0.052,
    "status": "pass"
   },
   {
@@ -522,7 +525,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.034,
+   "seconds": 0.032,
    "status": "pass"
   },
   {
@@ -543,7 +546,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.025,
+   "seconds": 0.038,
    "status": "pass"
   },
   {
@@ -564,7 +567,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.049,
+   "seconds": 0.04,
    "status": "pass"
   },
   {
@@ -585,7 +588,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.062,
+   "seconds": 0.047,
    "status": "pass"
   },
   {
@@ -606,7 +609,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.028,
+   "seconds": 0.034,
    "status": "pass"
   },
   {
@@ -627,7 +630,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.04,
+   "seconds": 0.05,
    "status": "pass"
   },
   {
@@ -648,7 +651,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.032,
+   "seconds": 0.043,
    "status": "pass"
   },
   {
@@ -669,7 +672,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.018,
+   "seconds": 0.046,
    "status": "pass"
   },
   {
@@ -690,7 +693,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.031,
+   "seconds": 0.052,
    "status": "pass"
   },
   {
@@ -711,7 +714,7 @@
     "bit-identical": 35,
     "header bytes identical": "True"
    },
-   "seconds": 0.044,
+   "seconds": 0.065,
    "status": "pass"
   },
   {
@@ -753,7 +756,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.021,
+   "seconds": 0.022,
    "status": "pass"
   },
   {
@@ -774,7 +777,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.04,
+   "seconds": 0.054,
    "status": "pass"
   },
   {
@@ -795,7 +798,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.035,
+   "seconds": 0.047,
    "status": "pass"
   },
   {
@@ -816,7 +819,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.044,
+   "seconds": 0.052,
    "status": "pass"
   },
   {
@@ -837,7 +840,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.03,
+   "seconds": 0.019,
    "status": "pass"
   },
   {
@@ -858,7 +861,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.013,
+   "seconds": 0.02,
    "status": "pass"
   },
   {
@@ -879,7 +882,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.011,
+   "seconds": 0.029,
    "status": "pass"
   },
   {
@@ -900,7 +903,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.037,
+   "seconds": 0.068,
    "status": "pass"
   },
   {
@@ -921,7 +924,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.033,
+   "seconds": 0.047,
    "status": "pass"
   },
   {
@@ -942,7 +945,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.014,
+   "seconds": 0.032,
    "status": "pass"
   },
   {
@@ -963,7 +966,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.024,
+   "seconds": 0.053,
    "status": "pass"
   },
   {
@@ -984,7 +987,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.041,
+   "seconds": 0.045,
    "status": "pass"
   },
   {
@@ -1005,7 +1008,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.031,
+   "seconds": 0.045,
    "status": "pass"
   },
   {
@@ -1026,7 +1029,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.027,
+   "seconds": 0.038,
    "status": "pass"
   },
   {
@@ -1047,7 +1050,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.027,
+   "seconds": 0.046,
    "status": "pass"
   },
   {
@@ -1068,7 +1071,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.013,
+   "seconds": 0.018,
    "status": "pass"
   },
   {
@@ -1089,7 +1092,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.046,
+   "seconds": 0.063,
    "status": "pass"
   },
   {
@@ -1110,7 +1113,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.032,
+   "seconds": 0.042,
    "status": "pass"
   },
   {
@@ -1131,7 +1134,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.035,
+   "seconds": 0.048,
    "status": "pass"
   },
   {
@@ -1152,7 +1155,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.047,
+   "seconds": 0.068,
    "status": "pass"
   },
   {
@@ -1173,7 +1176,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.051,
+   "seconds": 0.05,
    "status": "pass"
   },
   {
@@ -1194,7 +1197,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.024,
+   "seconds": 0.032,
    "status": "pass"
   },
   {
@@ -1215,7 +1218,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.033,
+   "seconds": 0.041,
    "status": "pass"
   },
   {
@@ -1236,7 +1239,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.013,
+   "seconds": 0.028,
    "status": "pass"
   },
   {
@@ -1257,7 +1260,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.009,
+   "seconds": 0.027,
    "status": "pass"
   },
   {
@@ -1278,7 +1281,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.914,
+   "seconds": 1.388,
    "status": "pass"
   },
   {
@@ -1299,7 +1302,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.964,
+   "seconds": 1.863,
    "status": "pass"
   },
   {
@@ -1320,7 +1323,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.057,
+   "seconds": 0.17,
    "status": "pass"
   },
   {
@@ -1341,7 +1344,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.054,
+   "seconds": 0.164,
    "status": "pass"
   },
   {
@@ -1362,7 +1365,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 3.994,
+   "seconds": 7.743,
    "status": "pass"
   },
   {
@@ -1383,7 +1386,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.895,
+   "seconds": 1.503,
    "status": "pass"
   },
   {
@@ -1404,7 +1407,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.047,
+   "seconds": 0.052,
    "status": "pass"
   },
   {
@@ -1425,7 +1428,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.037,
+   "seconds": 0.045,
    "status": "pass"
   },
   {
@@ -1446,7 +1449,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.032,
+   "seconds": 0.048,
    "status": "pass"
   },
   {
@@ -1467,7 +1470,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.033,
+   "seconds": 0.072,
    "status": "pass"
   },
   {
@@ -1488,7 +1491,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.023,
+   "seconds": 0.031,
    "status": "pass"
   },
   {
@@ -1509,7 +1512,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.024,
+   "seconds": 0.091,
    "status": "pass"
   },
   {
@@ -1530,7 +1533,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.025,
+   "seconds": 0.182,
    "status": "pass"
   },
   {
@@ -1551,7 +1554,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.051,
+   "seconds": 0.179,
    "status": "pass"
   },
   {
@@ -1572,7 +1575,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.045,
+   "seconds": 0.078,
    "status": "pass"
   },
   {
@@ -1593,7 +1596,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.017,
+   "seconds": 0.059,
    "status": "pass"
   },
   {
@@ -1614,7 +1617,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.027,
+   "seconds": 0.048,
    "status": "pass"
   },
   {
@@ -1635,7 +1638,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.029,
+   "seconds": 0.075,
    "status": "pass"
   },
   {
@@ -1656,7 +1659,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.036,
+   "seconds": 0.043,
    "status": "pass"
   },
   {
@@ -1669,7 +1672,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.042,
+   "seconds": 0.081,
    "status": "both-error"
   },
   {
@@ -1690,7 +1693,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.041,
+   "seconds": 0.053,
    "status": "pass"
   },
   {
@@ -1711,7 +1714,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.011,
+   "seconds": 0.045,
    "status": "pass"
   },
   {
@@ -1732,7 +1735,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.023,
+   "seconds": 0.101,
    "status": "pass"
   },
   {
@@ -1753,7 +1756,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.995,
+   "seconds": 1.524,
    "status": "pass"
   },
   {
@@ -1774,7 +1777,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.851,
+   "seconds": 1.736,
    "status": "pass"
   },
   {
@@ -1795,7 +1798,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 1.669,
+   "seconds": 3.234,
    "status": "pass"
   },
   {
@@ -1816,7 +1819,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.069,
+   "seconds": 0.097,
    "status": "pass"
   },
   {
@@ -1837,7 +1840,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.044,
+   "seconds": 0.045,
    "status": "pass"
   },
   {
@@ -1858,7 +1861,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.028,
+   "seconds": 0.047,
    "status": "pass"
   },
   {
@@ -1879,7 +1882,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.03,
+   "seconds": 0.046,
    "status": "pass"
   },
   {
@@ -1900,7 +1903,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.035,
+   "seconds": 0.077,
    "status": "pass"
   },
   {
@@ -1921,7 +1924,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.035,
+   "seconds": 0.065,
    "status": "pass"
   },
   {
@@ -1942,7 +1945,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.03,
+   "seconds": 0.068,
    "status": "pass"
   },
   {
@@ -1963,7 +1966,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.013,
+   "seconds": 0.026,
    "status": "pass"
   },
   {
@@ -1984,7 +1987,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.028,
+   "seconds": 0.059,
    "status": "pass"
   },
   {
@@ -2005,7 +2008,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.02,
+   "seconds": 0.065,
    "status": "pass"
   },
   {
@@ -2026,7 +2029,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.052,
+   "seconds": 0.112,
    "status": "pass"
   },
   {
@@ -2047,7 +2050,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 1.075,
+   "seconds": 3.353,
    "status": "pass"
   },
   {
@@ -2068,7 +2071,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.038,
+   "seconds": 0.05,
    "status": "pass"
   },
   {
@@ -2089,7 +2092,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.031,
+   "seconds": 0.054,
    "status": "pass"
   },
   {
@@ -2110,7 +2113,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.031,
+   "seconds": 0.081,
    "status": "pass"
   },
   {
@@ -2131,7 +2134,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.016,
+   "seconds": 0.038,
    "status": "pass"
   },
   {
@@ -2152,7 +2155,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.018,
+   "seconds": 0.042,
    "status": "pass"
   },
   {
@@ -2173,7 +2176,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.03,
+   "seconds": 0.075,
    "status": "pass"
   },
   {
@@ -2182,11 +2185,11 @@
    "checks_passed": 1,
    "checks_total": 1,
    "failed_checks": [],
-   "reason": "ANTs killed by signal 6: ITK ERROR: RescaleIntensityImageFilter(0x5dacb08172f0): Minimum output value cannot be greater than Maximum output value.; larmorx exit 1: larmorx: RescaleImage: Minimum output value cannot be greater than Maximum output value. (ANTs aborts: ITK throws)",
+   "reason": "ANTs killed by signal 6: ITK ERROR: RescaleIntensityImageFilter(0x5c38f29cb2f0): Minimum output value cannot be greater than Maximum output value.; larmorx exit 1: larmorx: RescaleImage: Minimum output value cannot be greater than Maximum output value. (ANTs aborts: ITK throws)",
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.048,
+   "seconds": 0.114,
    "status": "both-error"
   },
   {
@@ -2199,7 +2202,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.039,
+   "seconds": 0.118,
    "status": "both-error"
   },
   {
@@ -2220,7 +2223,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.41,
+   "seconds": 0.943,
    "status": "pass"
   },
   {
@@ -2241,7 +2244,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.196,
+   "seconds": 0.39,
    "status": "pass"
   },
   {
@@ -2262,7 +2265,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.043,
+   "seconds": 0.073,
    "status": "pass"
   },
   {
@@ -2283,7 +2286,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.036,
+   "seconds": 0.086,
    "status": "pass"
   },
   {
@@ -2304,7 +2307,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.031,
+   "seconds": 0.051,
    "status": "pass"
   },
   {
@@ -2325,7 +2328,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.018,
+   "seconds": 0.07,
    "status": "pass"
   },
   {
@@ -2346,7 +2349,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.017,
+   "seconds": 0.033,
    "status": "pass"
   },
   {
@@ -2367,7 +2370,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.018,
+   "seconds": 0.067,
    "status": "pass"
   },
   {
@@ -2388,7 +2391,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.031,
+   "seconds": 0.051,
    "status": "pass"
   },
   {
@@ -2409,7 +2412,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.022,
+   "seconds": 0.042,
    "status": "pass"
   },
   {
@@ -2430,7 +2433,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.034,
+   "seconds": 0.07,
    "status": "pass"
   },
   {
@@ -2451,7 +2454,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.031,
+   "seconds": 0.07,
    "status": "pass"
   },
   {
@@ -2472,7 +2475,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.019,
+   "seconds": 0.043,
    "status": "pass"
   },
   {
@@ -2493,7 +2496,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.029,
+   "seconds": 0.091,
    "status": "pass"
   },
   {
@@ -2514,7 +2517,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.01,
+   "seconds": 0.04,
    "status": "pass"
   },
   {
@@ -2535,7 +2538,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.022,
+   "seconds": 0.046,
    "status": "pass"
   },
   {
@@ -2556,7 +2559,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 1.282,
+   "seconds": 3.219,
    "status": "pass"
   },
   {
@@ -2577,7 +2580,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 1.387,
+   "seconds": 3.257,
    "status": "pass"
   },
   {
@@ -2598,7 +2601,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.091,
+   "seconds": 0.25,
    "status": "pass"
   },
   {
@@ -2619,7 +2622,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 1.504,
+   "seconds": 2.868,
    "status": "pass"
   },
   {
@@ -2640,7 +2643,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.479,
+   "seconds": 0.916,
    "status": "pass"
   },
   {
@@ -2661,7 +2664,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.042,
+   "seconds": 0.13,
    "status": "pass"
   },
   {
@@ -2682,7 +2685,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.032,
+   "seconds": 0.118,
    "status": "pass"
   },
   {
@@ -2703,7 +2706,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.03,
+   "seconds": 0.113,
    "status": "pass"
   },
   {
@@ -2724,7 +2727,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.033,
+   "seconds": 0.118,
    "status": "pass"
   },
   {
@@ -2745,7 +2748,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.03,
+   "seconds": 0.161,
    "status": "pass"
   },
   {
@@ -2766,7 +2769,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.03,
+   "seconds": 0.037,
    "status": "pass"
   },
   {
@@ -2779,7 +2782,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.053,
+   "seconds": 0.09,
    "status": "both-error"
   },
   {
@@ -2800,7 +2803,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.027,
+   "seconds": 0.028,
    "status": "pass"
   },
   {
@@ -2809,11 +2812,11 @@
    "checks_passed": 1,
    "checks_total": 1,
    "failed_checks": [],
-   "reason": "ANTs killed by signal 6: ITK ERROR: RecursiveGaussianImageFilter(0x5e50d6a71440): The number of pixels along direction 2 is less than 4. This filter requires a minimum of four pixels along the dimension to be processed.; larmorx exit 1: The number of pixels along direction 2 is less than 4. This filter requires a minimum of four pixels along the dimension to be processed.",
+   "reason": "ANTs killed by signal 6: ITK ERROR: RecursiveGaussianImageFilter(0x5d8bac9a6440): The number of pixels along direction 2 is less than 4. This filter requires a minimum of four pixels along the dimension to be processed.; larmorx exit 1: The number of pixels along direction 2 is less than 4. This filter requires a minimum of four pixels along the dimension to be processed.",
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.065,
+   "seconds": 0.075,
    "status": "both-error"
   },
   {
@@ -2834,7 +2837,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.04,
+   "seconds": 0.042,
    "status": "pass"
   },
   {
@@ -2855,7 +2858,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.044,
+   "seconds": 0.104,
    "status": "pass"
   },
   {
@@ -2876,7 +2879,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.036,
+   "seconds": 0.079,
    "status": "pass"
   },
   {
@@ -2897,7 +2900,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.046,
+   "seconds": 0.079,
    "status": "pass"
   },
   {
@@ -2918,7 +2921,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.012,
+   "seconds": 0.029,
    "status": "pass"
   },
   {
@@ -2939,7 +2942,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.032,
+   "seconds": 0.072,
    "status": "pass"
   },
   {
@@ -2960,7 +2963,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 6.483,
+   "seconds": 12.915,
    "status": "pass"
   },
   {
@@ -2981,7 +2984,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.046,
+   "seconds": 0.061,
    "status": "pass"
   },
   {
@@ -3002,7 +3005,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.044,
+   "seconds": 0.034,
    "status": "pass"
   },
   {
@@ -3023,7 +3026,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.036,
+   "seconds": 0.055,
    "status": "pass"
   },
   {
@@ -3044,7 +3047,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.034,
+   "seconds": 0.038,
    "status": "pass"
   },
   {
@@ -3057,7 +3060,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.048,
+   "seconds": 0.05,
    "status": "both-error"
   },
   {
@@ -3078,7 +3081,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.093,
+   "seconds": 0.12,
    "status": "pass"
   },
   {
@@ -3099,7 +3102,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 1.524,
+   "seconds": 2.596,
    "status": "pass"
   },
   {
@@ -3120,7 +3123,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.025,
+   "seconds": 0.012,
    "status": "pass"
   },
   {
@@ -3141,7 +3144,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.031,
+   "seconds": 0.048,
    "status": "pass"
   },
   {
@@ -3162,7 +3165,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.031,
+   "seconds": 0.042,
    "status": "pass"
   },
   {
@@ -3183,7 +3186,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.027,
+   "seconds": 0.033,
    "status": "pass"
   },
   {
@@ -3204,7 +3207,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.032,
+   "seconds": 0.065,
    "status": "pass"
   },
   {
@@ -3213,11 +3216,11 @@
    "checks_passed": 1,
    "checks_total": 1,
    "failed_checks": [],
-   "reason": "ANTs killed by signal 6: ITK ERROR: UnsharpMaskImageFilter(0x5b5eee3c8280): Threshold must be non-negative!; larmorx exit 1: larmorx: UnsharpMask: Threshold must be non-negative! (ANTs aborts: ITK throws)",
+   "reason": "ANTs killed by signal 6: ITK ERROR: UnsharpMaskImageFilter(0x61277ae47280): Threshold must be non-negative!; larmorx exit 1: larmorx: UnsharpMask: Threshold must be non-negative! (ANTs aborts: ITK throws)",
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.072,
+   "seconds": 0.077,
    "status": "both-error"
   },
   {
@@ -3230,7 +3233,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.06,
+   "seconds": 0.114,
    "status": "both-error"
   },
   {
@@ -3251,7 +3254,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.022,
+   "seconds": 0.064,
    "status": "pass"
   },
   {
@@ -3272,7 +3275,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.027,
+   "seconds": 0.048,
    "status": "pass"
   },
   {
@@ -3293,7 +3296,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 1.394,
+   "seconds": 2.106,
    "status": "pass"
   },
   {
@@ -3314,7 +3317,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.037,
+   "seconds": 0.062,
    "status": "pass"
   },
   {
@@ -3335,7 +3338,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.023,
+   "seconds": 0.024,
    "status": "pass"
   },
   {
@@ -3356,7 +3359,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.016,
+   "seconds": 0.039,
    "status": "pass"
   },
   {
@@ -3377,7 +3380,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.026,
+   "seconds": 0.027,
    "status": "pass"
   },
   {
@@ -3398,7 +3401,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.018,
+   "seconds": 0.023,
    "status": "pass"
   },
   {
@@ -3411,7 +3414,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.055,
+   "seconds": 0.095,
    "status": "both-error"
   },
   {
@@ -3432,7 +3435,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.04,
+   "seconds": 0.108,
    "status": "pass"
   },
   {
@@ -3453,7 +3456,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.017,
+   "seconds": 0.028,
    "status": "pass"
   },
   {
@@ -3474,7 +3477,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.017,
+   "seconds": 0.029,
    "status": "pass"
   },
   {
@@ -3495,7 +3498,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.56,
+   "seconds": 0.993,
    "status": "pass"
   },
   {
@@ -3516,7 +3519,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.571,
+   "seconds": 1.135,
    "status": "pass"
   },
   {
@@ -3537,7 +3540,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.05,
+   "seconds": 0.095,
    "status": "pass"
   },
   {
@@ -3558,7 +3561,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.011,
+   "seconds": 0.017,
    "status": "pass"
   },
   {
@@ -3579,7 +3582,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.011,
+   "seconds": 0.064,
    "status": "pass"
   },
   {
@@ -3600,7 +3603,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.015,
+   "seconds": 0.031,
    "status": "pass"
   },
   {
@@ -3621,7 +3624,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.017,
+   "seconds": 0.049,
    "status": "pass"
   },
   {
@@ -3642,7 +3645,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.017,
+   "seconds": 0.076,
    "status": "pass"
   },
   {
@@ -3663,7 +3666,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.021,
+   "seconds": 0.076,
    "status": "pass"
   },
   {
@@ -3684,7 +3687,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.037,
+   "seconds": 0.065,
    "status": "pass"
   },
   {
@@ -3705,7 +3708,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.019,
+   "seconds": 0.059,
    "status": "pass"
   },
   {
@@ -3726,7 +3729,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.896,
+   "seconds": 1.254,
    "status": "pass"
   },
   {
@@ -3747,7 +3750,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 1.048,
+   "seconds": 1.226,
    "status": "pass"
   },
   {
@@ -3768,7 +3771,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.291,
+   "seconds": 0.343,
    "status": "pass"
   },
   {
@@ -3789,7 +3792,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.022,
+   "seconds": 0.026,
    "status": "pass"
   },
   {
@@ -3810,7 +3813,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.017,
+   "seconds": 0.02,
    "status": "pass"
   },
   {
@@ -3832,7 +3835,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.235,
+   "seconds": 0.329,
    "status": "pass"
   },
   {
@@ -3854,7 +3857,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.04,
+   "seconds": 0.044,
    "status": "pass"
   },
   {
@@ -3875,7 +3878,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.027,
+   "seconds": 0.076,
    "status": "pass"
   },
   {
@@ -3896,7 +3899,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.026,
+   "seconds": 0.042,
    "status": "pass"
   },
   {
@@ -3917,7 +3920,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.052,
+   "seconds": 0.065,
    "status": "pass"
   },
   {
@@ -3939,7 +3942,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.037,
+   "seconds": 0.24,
    "status": "pass"
   },
   {
@@ -3960,7 +3963,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.022,
+   "seconds": 0.036,
    "status": "pass"
   },
   {
@@ -3981,7 +3984,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.016,
+   "seconds": 0.034,
    "status": "pass"
   },
   {
@@ -4002,7 +4005,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.026,
+   "seconds": 0.049,
    "status": "pass"
   },
   {
@@ -4023,7 +4026,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.029,
+   "seconds": 0.062,
    "status": "pass"
   },
   {
@@ -4044,7 +4047,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.022,
+   "seconds": 0.036,
    "status": "pass"
   },
   {
@@ -4065,7 +4068,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.027,
+   "seconds": 0.095,
    "status": "pass"
   },
   {
@@ -4086,7 +4089,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.028,
+   "seconds": 0.042,
    "status": "pass"
   },
   {
@@ -4107,7 +4110,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.969,
+   "seconds": 1.577,
    "status": "pass"
   },
   {
@@ -4128,7 +4131,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.037,
+   "seconds": 0.071,
    "status": "pass"
   },
   {
@@ -4149,7 +4152,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.024,
+   "seconds": 0.04,
    "status": "pass"
   },
   {
@@ -4170,7 +4173,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.029,
+   "seconds": 0.05,
    "status": "pass"
   },
   {
@@ -4191,7 +4194,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.021,
+   "seconds": 0.071,
    "status": "pass"
   },
   {
@@ -4212,7 +4215,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.025,
+   "seconds": 0.053,
    "status": "pass"
   },
   {
@@ -4233,7 +4236,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.01,
+   "seconds": 0.042,
    "status": "pass"
   },
   {
@@ -4254,7 +4257,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.02,
+   "seconds": 0.026,
    "status": "pass"
   },
   {
@@ -4275,7 +4278,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.874,
+   "seconds": 1.384,
    "status": "pass"
   },
   {
@@ -4296,7 +4299,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.052,
+   "seconds": 0.071,
    "status": "pass"
   },
   {
@@ -4338,7 +4341,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.033,
+   "seconds": 0.034,
    "status": "pass"
   },
   {
@@ -4359,7 +4362,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.015,
+   "seconds": 0.032,
    "status": "pass"
   },
   {
@@ -4380,7 +4383,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.024,
+   "seconds": 0.097,
    "status": "pass"
   },
   {
@@ -4401,7 +4404,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.832,
+   "seconds": 1.308,
    "status": "pass"
   },
   {
@@ -4422,7 +4425,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.045,
+   "seconds": 0.084,
    "status": "pass"
   },
   {
@@ -4443,7 +4446,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.026,
+   "seconds": 0.116,
    "status": "pass"
   },
   {
@@ -4464,7 +4467,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.027,
+   "seconds": 0.054,
    "status": "pass"
   },
   {
@@ -4485,7 +4488,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.014,
+   "seconds": 0.017,
    "status": "pass"
   },
   {
@@ -4506,7 +4509,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.023,
+   "seconds": 0.036,
    "status": "pass"
   },
   {
@@ -4527,7 +4530,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.974,
+   "seconds": 1.54,
    "status": "pass"
   },
   {
@@ -4548,7 +4551,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.042,
+   "seconds": 0.06,
    "status": "pass"
   },
   {
@@ -4569,7 +4572,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.037,
+   "seconds": 0.031,
    "status": "pass"
   },
   {
@@ -4590,7 +4593,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.03,
+   "seconds": 0.076,
    "status": "pass"
   },
   {
@@ -4611,7 +4614,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.012,
+   "seconds": 0.045,
    "status": "pass"
   },
   {
@@ -4632,7 +4635,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.053,
+   "seconds": 0.051,
    "status": "pass"
   },
   {
@@ -4653,7 +4656,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.945,
+   "seconds": 1.436,
    "status": "pass"
   },
   {
@@ -4674,7 +4677,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.044,
+   "seconds": 0.063,
    "status": "pass"
   },
   {
@@ -4695,7 +4698,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.026,
+   "seconds": 0.081,
    "status": "pass"
   },
   {
@@ -4716,7 +4719,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.028,
+   "seconds": 0.057,
    "status": "pass"
   },
   {
@@ -4737,7 +4740,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.01,
+   "seconds": 0.022,
    "status": "pass"
   },
   {
@@ -4758,7 +4761,7 @@
     "bit-identical": 832,
     "header bytes identical": "True"
    },
-   "seconds": 0.009,
+   "seconds": 0.015,
    "status": "pass"
   },
   {
@@ -4779,7 +4782,7 @@
     "bit-identical": 763,
     "header bytes identical": "True"
    },
-   "seconds": 0.01,
+   "seconds": 0.04,
    "status": "pass"
   },
   {
@@ -4800,7 +4803,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.015,
+   "seconds": 0.066,
    "status": "pass"
   },
   {
@@ -4821,7 +4824,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.017,
+   "seconds": 0.022,
    "status": "pass"
   },
   {
@@ -4842,7 +4845,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.02,
+   "seconds": 0.023,
    "status": "pass"
   },
   {
@@ -4863,7 +4866,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.019,
+   "seconds": 0.026,
    "status": "pass"
   },
   {
@@ -4884,7 +4887,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.018,
+   "seconds": 0.02,
    "status": "pass"
   },
   {
@@ -4905,7 +4908,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.016,
+   "seconds": 0.02,
    "status": "pass"
   },
   {
@@ -4926,7 +4929,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.023,
+   "seconds": 0.021,
    "status": "pass"
   },
   {
@@ -4947,7 +4950,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.02,
+   "seconds": 0.031,
    "status": "pass"
   },
   {
@@ -4968,7 +4971,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.023,
+   "seconds": 0.024,
    "status": "pass"
   },
   {
@@ -4989,7 +4992,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.019,
+   "seconds": 0.022,
    "status": "pass"
   },
   {
@@ -5010,7 +5013,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.018,
+   "seconds": 0.065,
    "status": "pass"
   },
   {
@@ -5031,7 +5034,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.56,
+   "seconds": 1.044,
    "status": "pass"
   },
   {
@@ -5052,7 +5055,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.195,
+   "seconds": 0.347,
    "status": "pass"
   },
   {
@@ -5073,7 +5076,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.014,
+   "seconds": 0.034,
    "status": "pass"
   },
   {
@@ -5094,7 +5097,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.014,
+   "seconds": 0.034,
    "status": "pass"
   },
   {
@@ -5115,7 +5118,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.011,
+   "seconds": 0.02,
    "status": "pass"
   },
   {
@@ -5135,7 +5138,7 @@
     "header bytes identical": "True",
     "values not compared": 0
    },
-   "seconds": 0.093,
+   "seconds": 0.138,
    "status": "pass"
   },
   {
@@ -5156,7 +5159,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.048,
+   "seconds": 0.088,
    "status": "pass"
   },
   {
@@ -5177,7 +5180,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.019,
+   "seconds": 0.038,
    "status": "pass"
   },
   {
@@ -5198,7 +5201,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.033,
+   "seconds": 0.056,
    "status": "pass"
   },
   {
@@ -5219,7 +5222,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.034,
+   "seconds": 0.042,
    "status": "pass"
   },
   {
@@ -5240,7 +5243,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.031,
+   "seconds": 0.042,
    "status": "pass"
   },
   {
@@ -5262,7 +5265,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.049,
+   "seconds": 0.043,
    "status": "pass"
   },
   {
@@ -5284,7 +5287,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.033,
+   "seconds": 0.065,
    "status": "pass"
   },
   {
@@ -5305,7 +5308,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.03,
+   "seconds": 0.047,
    "status": "pass"
   },
   {
@@ -5326,7 +5329,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.014,
+   "seconds": 0.029,
    "status": "pass"
   },
   {
@@ -5339,7 +5342,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.067,
+   "seconds": 0.113,
    "status": "both-error"
   },
   {
@@ -5352,7 +5355,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.061,
+   "seconds": 0.07,
    "status": "both-error"
   },
   {
@@ -5365,7 +5368,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.049,
+   "seconds": 0.082,
    "status": "both-error"
   },
   {
@@ -5386,7 +5389,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.04,
+   "seconds": 0.068,
    "status": "pass"
   },
   {
@@ -5407,7 +5410,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.031,
+   "seconds": 0.063,
    "status": "pass"
   },
   {
@@ -5428,7 +5431,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.021,
+   "seconds": 0.056,
    "status": "pass"
   },
   {
@@ -5449,7 +5452,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.779,
+   "seconds": 1.041,
    "status": "pass"
   },
   {
@@ -5470,7 +5473,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.706,
+   "seconds": 0.934,
    "status": "pass"
   },
   {
@@ -5491,7 +5494,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.013,
+   "seconds": 0.012,
    "status": "pass"
   },
   {
@@ -5512,7 +5515,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.032,
+   "seconds": 0.044,
    "status": "pass"
   },
   {
@@ -5533,7 +5536,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.018,
+   "seconds": 0.028,
    "status": "pass"
   },
   {
@@ -5554,7 +5557,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.016,
+   "seconds": 0.028,
    "status": "pass"
   },
   {
@@ -5575,7 +5578,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.015,
+   "seconds": 0.023,
    "status": "pass"
   },
   {
@@ -5596,7 +5599,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.014,
+   "seconds": 0.027,
    "status": "pass"
   },
   {
@@ -5617,7 +5620,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.012,
+   "seconds": 0.029,
    "status": "pass"
   },
   {
@@ -5638,7 +5641,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.01,
+   "seconds": 0.018,
    "status": "pass"
   },
   {
@@ -5651,7 +5654,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.052,
+   "seconds": 0.091,
    "status": "both-error"
   },
   {
@@ -5672,7 +5675,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.028,
+   "seconds": 0.032,
    "status": "pass"
   },
   {
@@ -5693,7 +5696,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.017,
+   "seconds": 0.024,
    "status": "pass"
   },
   {
@@ -5714,7 +5717,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.013,
+   "seconds": 0.031,
    "status": "pass"
   },
   {
@@ -5735,7 +5738,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.016,
+   "seconds": 0.064,
    "status": "pass"
   },
   {
@@ -5756,7 +5759,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.514,
+   "seconds": 0.86,
    "status": "pass"
   },
   {
@@ -5777,7 +5780,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.564,
+   "seconds": 0.751,
    "status": "pass"
   },
   {
@@ -5798,7 +5801,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.046,
+   "seconds": 0.066,
    "status": "pass"
   },
   {
@@ -5819,7 +5822,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.012,
+   "seconds": 0.027,
    "status": "pass"
   },
   {
@@ -5840,7 +5843,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.011,
+   "seconds": 0.024,
    "status": "pass"
   },
   {
@@ -5861,7 +5864,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.025,
+   "seconds": 0.05,
    "status": "pass"
   },
   {
@@ -5882,7 +5885,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.02,
+   "seconds": 0.08,
    "status": "pass"
   },
   {
@@ -5903,7 +5906,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.024,
+   "seconds": 0.044,
    "status": "pass"
   },
   {
@@ -5924,7 +5927,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.021,
+   "seconds": 0.033,
    "status": "pass"
   },
   {
@@ -5945,7 +5948,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.024,
+   "seconds": 0.065,
    "status": "pass"
   },
   {
@@ -5966,7 +5969,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.014,
+   "seconds": 0.032,
    "status": "pass"
   },
   {
@@ -5987,7 +5990,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.018,
+   "seconds": 0.039,
    "status": "pass"
   },
   {
@@ -6008,7 +6011,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.019,
+   "seconds": 0.032,
    "status": "pass"
   },
   {
@@ -6029,7 +6032,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.019,
+   "seconds": 0.03,
    "status": "pass"
   },
   {
@@ -6050,7 +6053,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.065,
+   "seconds": 0.085,
    "status": "pass"
   },
   {
@@ -6071,7 +6074,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 2.199,
+   "seconds": 2.969,
    "status": "pass"
   },
   {
@@ -6092,7 +6095,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.018,
+   "seconds": 0.026,
    "status": "pass"
   },
   {
@@ -6113,7 +6116,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.014,
+   "seconds": 0.032,
    "status": "pass"
   },
   {
@@ -6134,7 +6137,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.018,
+   "seconds": 0.069,
    "status": "pass"
   },
   {
@@ -6155,7 +6158,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.021,
+   "seconds": 0.045,
    "status": "pass"
   },
   {
@@ -6176,7 +6179,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.022,
+   "seconds": 0.052,
    "status": "pass"
   },
   {
@@ -6197,7 +6200,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.025,
+   "seconds": 0.038,
    "status": "pass"
   },
   {
@@ -6218,7 +6221,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.021,
+   "seconds": 0.043,
    "status": "pass"
   },
   {
@@ -6239,7 +6242,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.011,
+   "seconds": 0.026,
    "status": "pass"
   },
   {
@@ -6260,7 +6263,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.015,
+   "seconds": 0.027,
    "status": "pass"
   },
   {
@@ -6281,7 +6284,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.025,
+   "seconds": 0.04,
    "status": "pass"
   },
   {
@@ -6302,7 +6305,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.017,
+   "seconds": 0.031,
    "status": "pass"
   },
   {
@@ -6323,7 +6326,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 1.116,
+   "seconds": 2.495,
    "status": "pass"
   },
   {
@@ -6344,7 +6347,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.328,
+   "seconds": 0.465,
    "status": "pass"
   },
   {
@@ -6365,7 +6368,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.01,
+   "seconds": 0.047,
    "status": "pass"
   },
   {
@@ -6386,7 +6389,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.013,
+   "seconds": 0.037,
    "status": "pass"
   },
   {
@@ -6407,7 +6410,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.021,
+   "seconds": 0.063,
    "status": "pass"
   },
   {
@@ -6428,7 +6431,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.018,
+   "seconds": 0.036,
    "status": "pass"
   },
   {
@@ -6449,7 +6452,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.018,
+   "seconds": 0.045,
    "status": "pass"
   },
   {
@@ -6470,7 +6473,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.026,
+   "seconds": 0.039,
    "status": "pass"
   },
   {
@@ -6491,7 +6494,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.031,
+   "seconds": 0.063,
    "status": "pass"
   },
   {
@@ -6512,7 +6515,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.021,
+   "seconds": 0.028,
    "status": "pass"
   },
   {
@@ -6525,7 +6528,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.069,
+   "seconds": 0.091,
    "status": "both-error"
   },
   {
@@ -6546,7 +6549,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.688,
+   "seconds": 1.664,
    "status": "pass"
   },
   {
@@ -6567,7 +6570,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.024,
+   "seconds": 0.045,
    "status": "pass"
   },
   {
@@ -6588,7 +6591,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.015,
+   "seconds": 0.03,
    "status": "pass"
   },
   {
@@ -6610,7 +6613,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.018,
+   "seconds": 0.034,
    "status": "pass"
   },
   {
@@ -6632,7 +6635,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.015,
+   "seconds": 0.044,
    "status": "pass"
   },
   {
@@ -6653,7 +6656,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.02,
+   "seconds": 0.025,
    "status": "pass"
   },
   {
@@ -6674,7 +6677,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.023,
+   "seconds": 0.06,
    "status": "pass"
   },
   {
@@ -6695,7 +6698,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.022,
+   "seconds": 0.029,
    "status": "pass"
   },
   {
@@ -6704,11 +6707,11 @@
    "checks_passed": 1,
    "checks_total": 1,
    "failed_checks": [],
-   "reason": "ANTs killed by signal 6: ITK ERROR: BinaryThresholdImageFilter(0x64d2acd164e0): Lower threshold cannot be greater than upper threshold.; larmorx exit 1: larmorx: ThresholdAtMean: Lower threshold cannot be greater than upper threshold. (ANTs aborts: ITK throws)",
+   "reason": "ANTs killed by signal 6: ITK ERROR: BinaryThresholdImageFilter(0x610d68ec94e0): Lower threshold cannot be greater than upper threshold.; larmorx exit 1: larmorx: ThresholdAtMean: Lower threshold cannot be greater than upper threshold. (ANTs aborts: ITK throws)",
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.061,
+   "seconds": 0.11,
    "status": "both-error"
   },
   {
@@ -6729,7 +6732,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.516,
+   "seconds": 0.847,
    "status": "pass"
   },
   {
@@ -6771,7 +6774,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.019,
+   "seconds": 0.046,
    "status": "pass"
   },
   {
@@ -6792,7 +6795,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.026,
+   "seconds": 0.038,
    "status": "pass"
   },
   {
@@ -6813,7 +6816,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.029,
+   "seconds": 0.051,
    "status": "pass"
   },
   {
@@ -6826,7 +6829,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.058,
+   "seconds": 0.071,
    "status": "both-error"
   },
   {
@@ -6847,7 +6850,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.024,
+   "seconds": 0.049,
    "status": "pass"
   },
   {
@@ -6868,7 +6871,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.018,
+   "seconds": 0.034,
    "status": "pass"
   },
   {
@@ -6889,7 +6892,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.019,
+   "seconds": 0.038,
    "status": "pass"
   },
   {
@@ -6910,7 +6913,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.016,
+   "seconds": 0.024,
    "status": "pass"
   },
   {
@@ -6931,7 +6934,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.015,
+   "seconds": 0.023,
    "status": "pass"
   },
   {
@@ -6952,7 +6955,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.014,
+   "seconds": 0.027,
    "status": "pass"
   },
   {
@@ -6994,7 +6997,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.015,
+   "seconds": 0.021,
    "status": "pass"
   },
   {
@@ -7015,7 +7018,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.646,
+   "seconds": 0.743,
    "status": "pass"
   },
   {
@@ -7036,7 +7039,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.036,
+   "seconds": 0.037,
    "status": "pass"
   },
   {
@@ -7057,7 +7060,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.042,
+   "seconds": 0.038,
    "status": "pass"
   },
   {
@@ -7078,7 +7081,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.017,
+   "seconds": 0.012,
    "status": "pass"
   },
   {
@@ -7099,7 +7102,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.012,
+   "seconds": 0.018,
    "status": "pass"
   },
   {
@@ -7120,7 +7123,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.022,
+   "seconds": 0.026,
    "status": "pass"
   },
   {
@@ -7141,7 +7144,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.012,
+   "seconds": 0.02,
    "status": "pass"
   },
   {
@@ -7162,7 +7165,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.038,
+   "seconds": 0.022,
    "status": "pass"
   },
   {
@@ -7175,7 +7178,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.056,
+   "seconds": 0.072,
    "status": "both-error"
   },
   {
@@ -7196,7 +7199,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.041,
+   "seconds": 0.033,
    "status": "pass"
   },
   {
@@ -7217,7 +7220,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.031,
+   "seconds": 0.054,
    "status": "pass"
   },
   {
@@ -7238,7 +7241,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.031,
+   "seconds": 0.069,
    "status": "pass"
   },
   {
@@ -7259,7 +7262,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.015,
+   "seconds": 0.026,
    "status": "pass"
   },
   {
@@ -7280,7 +7283,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.016,
+   "seconds": 0.028,
    "status": "pass"
   },
   {
@@ -7301,7 +7304,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.025,
+   "seconds": 0.03,
    "status": "pass"
   },
   {
@@ -7322,7 +7325,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 1.185,
+   "seconds": 1.826,
    "status": "pass"
   },
   {
@@ -7343,7 +7346,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.045,
+   "seconds": 0.035,
    "status": "pass"
   },
   {
@@ -7364,7 +7367,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.034,
+   "seconds": 0.047,
    "status": "pass"
   },
   {
@@ -7385,7 +7388,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.031,
+   "seconds": 0.051,
    "status": "pass"
   },
   {
@@ -7406,7 +7409,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.015,
+   "seconds": 0.022,
    "status": "pass"
   },
   {
@@ -7427,7 +7430,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.011,
+   "seconds": 0.017,
    "status": "pass"
   },
   {
@@ -7448,7 +7451,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.019,
+   "seconds": 0.026,
    "status": "pass"
   },
   {
@@ -7469,7 +7472,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.032,
+   "seconds": 0.041,
    "status": "pass"
   },
   {
@@ -7490,7 +7493,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.034,
+   "seconds": 0.057,
    "status": "pass"
   },
   {
@@ -7511,7 +7514,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.017,
+   "seconds": 0.031,
    "status": "pass"
   },
   {
@@ -7532,7 +7535,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.024,
+   "seconds": 0.051,
    "status": "pass"
   },
   {
@@ -7553,7 +7556,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.036,
+   "seconds": 0.071,
    "status": "pass"
   },
   {
@@ -7574,7 +7577,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.034,
+   "seconds": 0.083,
    "status": "pass"
   },
   {
@@ -7595,7 +7598,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.032,
+   "seconds": 0.049,
    "status": "pass"
   },
   {
@@ -7616,7 +7619,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.023,
+   "seconds": 0.054,
    "status": "pass"
   },
   {
@@ -7637,7 +7640,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.012,
+   "seconds": 0.032,
    "status": "pass"
   },
   {
@@ -7658,7 +7661,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.025,
+   "seconds": 0.031,
    "status": "pass"
   },
   {
@@ -7680,7 +7683,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.28,
+   "seconds": 0.309,
    "status": "pass"
   },
   {
@@ -7702,7 +7705,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.05,
+   "seconds": 0.721,
    "status": "pass"
   },
   {
@@ -7724,7 +7727,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.056,
+   "seconds": 0.565,
    "status": "pass"
   },
   {
@@ -7746,7 +7749,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.06,
+   "seconds": 0.091,
    "status": "pass"
   },
   {
@@ -7768,7 +7771,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.061,
+   "seconds": 0.094,
    "status": "pass"
   },
   {
@@ -7790,7 +7793,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.065,
+   "seconds": 0.093,
    "status": "pass"
   },
   {
@@ -7812,7 +7815,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.068,
+   "seconds": 0.092,
    "status": "pass"
   },
   {
@@ -7834,7 +7837,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 7.451,
+   "seconds": 8.531,
    "status": "pass"
   },
   {
@@ -7855,7 +7858,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.046,
+   "seconds": 0.075,
    "status": "pass"
   },
   {
@@ -7876,7 +7879,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.049,
+   "seconds": 0.064,
    "status": "pass"
   },
   {
@@ -7897,7 +7900,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.015,
+   "seconds": 0.028,
    "status": "pass"
   },
   {
@@ -7918,7 +7921,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.035,
+   "seconds": 0.066,
    "status": "pass"
   },
   {
@@ -7939,7 +7942,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.036,
+   "seconds": 0.069,
    "status": "pass"
   },
   {
@@ -7960,7 +7963,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.032,
+   "seconds": 0.051,
    "status": "pass"
   },
   {
@@ -7981,7 +7984,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.034,
+   "seconds": 0.068,
    "status": "pass"
   },
   {
@@ -8002,7 +8005,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.044,
+   "seconds": 0.11,
    "status": "pass"
   },
   {
@@ -8023,7 +8026,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.022,
+   "seconds": 0.03,
    "status": "pass"
   },
   {
@@ -8044,7 +8047,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.02,
+   "seconds": 0.032,
    "status": "pass"
   },
   {
@@ -8065,7 +8068,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.031,
+   "seconds": 0.05,
    "status": "pass"
   },
   {
@@ -8086,7 +8089,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.012,
+   "seconds": 0.028,
    "status": "pass"
   },
   {
@@ -8107,7 +8110,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.026,
+   "seconds": 0.06,
    "status": "pass"
   },
   {
@@ -8128,7 +8131,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 1.279,
+   "seconds": 1.633,
    "status": "pass"
   },
   {
@@ -8149,7 +8152,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.079,
+   "seconds": 0.08,
    "status": "pass"
   },
   {
@@ -8170,7 +8173,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.039,
+   "seconds": 0.081,
    "status": "pass"
   },
   {
@@ -8191,7 +8194,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.047,
+   "seconds": 0.085,
    "status": "pass"
   },
   {
@@ -8212,7 +8215,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.021,
+   "seconds": 0.084,
    "status": "pass"
   },
   {
@@ -8233,7 +8236,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.049,
+   "seconds": 0.095,
    "status": "pass"
   },
   {
@@ -8254,7 +8257,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.037,
+   "seconds": 0.089,
    "status": "pass"
   },
   {
@@ -8275,7 +8278,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.051,
+   "seconds": 0.148,
    "status": "pass"
   },
   {
@@ -8296,7 +8299,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.034,
+   "seconds": 0.091,
    "status": "pass"
   },
   {
@@ -8317,7 +8320,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.065,
+   "seconds": 0.117,
    "status": "pass"
   },
   {
@@ -8338,7 +8341,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.03,
+   "seconds": 0.103,
    "status": "pass"
   },
   {
@@ -8359,7 +8362,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.057,
+   "seconds": 0.083,
    "status": "pass"
   },
   {
@@ -8380,7 +8383,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.032,
+   "seconds": 0.098,
    "status": "pass"
   },
   {
@@ -8401,7 +8404,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.062,
+   "seconds": 0.086,
    "status": "pass"
   },
   {
@@ -8422,7 +8425,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.051,
+   "seconds": 0.087,
    "status": "pass"
   },
   {
@@ -8443,7 +8446,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.047,
+   "seconds": 0.051,
    "status": "pass"
   },
   {
@@ -8464,7 +8467,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.027,
+   "seconds": 0.1,
    "status": "pass"
   },
   {
@@ -8485,7 +8488,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.017,
+   "seconds": 0.032,
    "status": "pass"
   },
   {
@@ -8506,7 +8509,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.023,
+   "seconds": 0.081,
    "status": "pass"
   },
   {
@@ -8527,7 +8530,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.026,
+   "seconds": 0.107,
    "status": "pass"
   },
   {
@@ -8548,7 +8551,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.011,
+   "seconds": 0.046,
    "status": "pass"
   },
   {
@@ -8569,7 +8572,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.013,
+   "seconds": 0.03,
    "status": "pass"
   },
   {
@@ -8590,7 +8593,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.077,
+   "seconds": 0.132,
    "status": "pass"
   },
   {
@@ -8603,7 +8606,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.007,
+   "seconds": 0.02,
    "status": "both-error"
   },
   {
@@ -8616,7 +8619,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.057,
+   "seconds": 0.067,
    "status": "both-error"
   },
   {
@@ -8637,7 +8640,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.209,
+   "seconds": 0.287,
    "status": "pass"
   },
   {
@@ -8658,7 +8661,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.03,
+   "seconds": 0.033,
    "status": "pass"
   },
   {
@@ -8679,7 +8682,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.034,
+   "seconds": 0.042,
    "status": "pass"
   },
   {
@@ -8700,7 +8703,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.017,
+   "seconds": 0.065,
    "status": "pass"
   },
   {
@@ -8721,7 +8724,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.009,
+   "seconds": 0.031,
    "status": "pass"
   },
   {
@@ -8742,7 +8745,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.029,
+   "seconds": 0.091,
    "status": "pass"
   },
   {
@@ -8763,7 +8766,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.009,
+   "seconds": 0.032,
    "status": "pass"
   },
   {
@@ -8784,7 +8787,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.014,
+   "seconds": 0.038,
    "status": "pass"
   },
   {
@@ -8797,7 +8800,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.002,
+   "seconds": 0.006,
    "status": "both-error"
   },
   {
@@ -8810,7 +8813,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.005,
+   "seconds": 0.017,
    "status": "pass"
   },
   {
@@ -8823,7 +8826,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.005,
+   "seconds": 0.009,
    "status": "pass"
   },
   {
@@ -8836,7 +8839,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.006,
+   "seconds": 0.008,
    "status": "pass"
   },
   {
@@ -8849,7 +8852,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.005,
+   "seconds": 0.008,
    "status": "pass"
   },
   {
@@ -8862,7 +8865,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.006,
+   "seconds": 0.009,
    "status": "pass"
   },
   {
@@ -8875,7 +8878,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.008,
+   "seconds": 0.012,
    "status": "pass"
   },
   {
@@ -8888,7 +8891,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.003,
+   "seconds": 0.004,
    "status": "pass"
   },
   {
@@ -8901,7 +8904,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.004,
+   "seconds": 0.005,
    "status": "pass"
   },
   {
@@ -8914,7 +8917,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.105,
+   "seconds": 0.339,
    "status": "pass"
   },
   {
@@ -8930,7 +8933,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.009,
+   "seconds": 0.011,
    "status": "pass"
   },
   {
@@ -8946,7 +8949,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.006,
+   "seconds": 0.034,
    "status": "pass"
   },
   {
@@ -8962,7 +8965,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.004,
+   "seconds": 0.01,
    "status": "pass"
   },
   {
@@ -8978,7 +8981,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.014,
+   "seconds": 0.009,
    "status": "pass"
   },
   {
@@ -8991,7 +8994,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.071,
+   "seconds": 0.082,
    "status": "both-error"
   },
   {
@@ -9004,7 +9007,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.004,
+   "seconds": 0.018,
    "status": "pass"
   },
   {
@@ -9017,7 +9020,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.003,
+   "seconds": 0.015,
    "status": "pass"
   },
   {
@@ -9030,7 +9033,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.003,
+   "seconds": 0.015,
    "status": "pass"
   },
   {
@@ -9039,11 +9042,11 @@
    "checks_passed": 1,
    "checks_total": 1,
    "failed_checks": [],
-   "reason": "ANTs killed by signal 6: ITK ERROR: ImageMomentsCalculator(0x617bbc270c60): Compute(): Total Mass of the image was zero. Aborting here to prevent division by zero later on.; larmorx exit 1: larmorx: MinMaxMean: Compute(): Total Mass of the image was zero. (ANTs aborts: ITK throws)",
+   "reason": "ANTs killed by signal 6: ITK ERROR: ImageMomentsCalculator(0x647a18865c60): Compute(): Total Mass of the image was zero. Aborting here to prevent division by zero later on.; larmorx exit 1: larmorx: MinMaxMean: Compute(): Total Mass of the image was zero. (ANTs aborts: ITK throws)",
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.059,
+   "seconds": 0.096,
    "status": "both-error"
   },
   {
@@ -9056,7 +9059,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.009,
+   "seconds": 0.033,
    "status": "pass"
   },
   {
@@ -9069,7 +9072,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.006,
+   "seconds": 0.007,
    "status": "pass"
   },
   {
@@ -9116,7 +9119,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.043,
+   "seconds": 0.096,
    "status": "pass"
   },
   {
@@ -9137,7 +9140,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.012,
+   "seconds": 0.061,
    "status": "pass"
   },
   {
@@ -9158,7 +9161,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.029,
+   "seconds": 0.077,
    "status": "pass"
   },
   {
@@ -9179,7 +9182,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.028,
+   "seconds": 0.063,
    "status": "pass"
   },
   {
@@ -9200,7 +9203,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.014,
+   "seconds": 0.021,
    "status": "pass"
   },
   {
@@ -9213,7 +9216,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.004,
+   "seconds": 0.012,
    "status": "pass"
   },
   {
@@ -9226,7 +9229,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.004,
+   "seconds": 0.017,
    "status": "both-error"
   },
   {
@@ -9239,7 +9242,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.004,
+   "seconds": 0.006,
    "status": "both-error"
   },
   {
@@ -9252,7 +9255,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.002,
+   "seconds": 0.007,
    "status": "both-error"
   },
   {
@@ -9273,7 +9276,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.024,
+   "seconds": 0.052,
    "status": "pass"
   },
   {
@@ -9294,7 +9297,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.018,
+   "seconds": 0.045,
    "status": "pass"
   },
   {
@@ -9315,7 +9318,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.019,
+   "seconds": 0.096,
    "status": "pass"
   },
   {
@@ -9336,7 +9339,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.013,
+   "seconds": 0.056,
    "status": "pass"
   },
   {
@@ -9357,7 +9360,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.02,
+   "seconds": 0.032,
    "status": "pass"
   },
   {
@@ -9384,7 +9387,7 @@
     "output 2: bit-identical": 0,
     "output 2: header bytes identical": "True"
    },
-   "seconds": 0.027,
+   "seconds": 0.032,
    "status": "pass"
   },
   {
@@ -9397,7 +9400,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.005,
+   "seconds": 0.01,
    "status": "both-error"
   },
   {
@@ -9410,7 +9413,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 6.866,
+   "seconds": 10.369,
    "status": "both-error"
   },
   {
@@ -9431,7 +9434,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.012,
+   "seconds": 0.028,
    "status": "pass"
   },
   {
@@ -9452,7 +9455,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.044,
+   "seconds": 0.048,
    "status": "pass"
   },
   {
@@ -9473,7 +9476,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.019,
+   "seconds": 0.058,
    "status": "pass"
   },
   {
@@ -9494,7 +9497,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.017,
+   "seconds": 0.052,
    "status": "pass"
   },
   {
@@ -9515,7 +9518,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.009,
+   "seconds": 0.013,
    "status": "pass"
   },
   {
@@ -9536,7 +9539,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.012,
+   "seconds": 0.016,
    "status": "pass"
   },
   {
@@ -9557,7 +9560,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.711,
+   "seconds": 1.0,
    "status": "pass"
   },
   {
@@ -9570,7 +9573,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.07,
+   "seconds": 0.151,
    "status": "both-error"
   },
   {
@@ -9586,7 +9589,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.125,
+   "seconds": 0.13,
    "status": "both-error"
   },
   {
@@ -9599,7 +9602,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.007,
+   "seconds": 0.01,
    "status": "pass"
   },
   {
@@ -9612,7 +9615,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.089,
+   "seconds": 0.177,
    "status": "both-error"
   },
   {
@@ -9621,11 +9624,11 @@
    "checks_passed": 1,
    "checks_total": 1,
    "failed_checks": [],
-   "reason": "ANTs killed by signal 6: ITK ERROR: RescaleIntensityImageFilter(0x5d18eaccab20): Input Primary is required but not set.; larmorx exit 1: larmorx: cannot read image '<tmp>/none.nii.gz' (ANTs crashes here: it uses the null image)",
+   "reason": "ANTs killed by signal 6: ITK ERROR: RescaleIntensityImageFilter(0x5ec4ab817b20): Input Primary is required but not set.; larmorx exit 1: larmorx: cannot read image '<tmp>/none.nii.gz' (ANTs crashes here: it uses the null image)",
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.112,
+   "seconds": 0.116,
    "status": "both-error"
   },
   {
@@ -9646,7 +9649,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.081,
+   "seconds": 0.128,
    "status": "pass"
   },
   {
@@ -9667,7 +9670,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.036,
+   "seconds": 0.092,
    "status": "pass"
   },
   {
@@ -9688,7 +9691,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.064,
+   "seconds": 0.09,
    "status": "pass"
   },
   {
@@ -9709,7 +9712,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.023,
+   "seconds": 0.057,
    "status": "pass"
   },
   {
@@ -9730,7 +9733,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.016,
+   "seconds": 0.032,
    "status": "pass"
   },
   {
@@ -9751,7 +9754,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.046,
+   "seconds": 0.088,
    "status": "pass"
   },
   {
@@ -9772,7 +9775,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.036,
+   "seconds": 0.025,
    "status": "pass"
   },
   {
@@ -9793,7 +9796,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.022,
+   "seconds": 0.03,
    "status": "pass"
   },
   {
@@ -9814,7 +9817,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.011,
+   "seconds": 0.039,
    "status": "pass"
   },
   {
@@ -9835,7 +9838,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.128,
+   "seconds": 0.037,
    "status": "pass"
   },
   {
@@ -9856,7 +9859,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.112,
+   "seconds": 0.019,
    "status": "pass"
   },
   {
@@ -9877,7 +9880,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.014,
+   "seconds": 0.022,
    "status": "pass"
   },
   {
@@ -9886,11 +9889,11 @@
    "checks_passed": 1,
    "checks_total": 1,
    "failed_checks": [],
-   "reason": "ANTs killed by signal 6: ITK ERROR: ExtractImageFilter(0x633a993318a0): Invalid submatrix extracted for collapsed direction.; larmorx exit 1: larmorx: ExtractSlice: Invalid submatrix extracted for collapsed direction. (ANTs aborts: ITK throws)",
+   "reason": "ANTs killed by signal 6: ITK ERROR: ExtractImageFilter(0x5757b85db8a0): Invalid submatrix extracted for collapsed direction.; larmorx exit 1: larmorx: ExtractSlice: Invalid submatrix extracted for collapsed direction. (ANTs aborts: ITK throws)",
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.097,
+   "seconds": 0.098,
    "status": "both-error"
   },
   {
@@ -9903,7 +9906,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.017,
+   "seconds": 0.009,
    "status": "both-error"
   },
   {
@@ -9916,7 +9919,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.007,
+   "seconds": 0.011,
    "status": "both-error"
   },
   {
@@ -9937,7 +9940,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.397,
+   "seconds": 0.662,
    "status": "pass"
   },
   {
@@ -9958,7 +9961,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.024,
+   "seconds": 0.092,
    "status": "pass"
   },
   {
@@ -9979,7 +9982,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.021,
+   "seconds": 0.062,
    "status": "pass"
   },
   {
@@ -10000,7 +10003,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.042,
+   "seconds": 0.068,
    "status": "pass"
   },
   {
@@ -10021,7 +10024,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.017,
+   "seconds": 0.022,
    "status": "pass"
   },
   {
@@ -10034,7 +10037,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.077,
+   "seconds": 0.093,
    "status": "both-error"
   },
   {
@@ -10047,7 +10050,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.077,
+   "seconds": 0.099,
    "status": "both-error"
   },
   {
@@ -10068,7 +10071,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.039,
+   "seconds": 0.137,
    "status": "pass"
   },
   {
@@ -10089,7 +10092,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.048,
+   "seconds": 0.11,
    "status": "pass"
   },
   {
@@ -10110,7 +10113,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.034,
+   "seconds": 0.081,
    "status": "pass"
   },
   {
@@ -10131,7 +10134,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.029,
+   "seconds": 0.039,
    "status": "pass"
   },
   {
@@ -10152,7 +10155,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.023,
+   "seconds": 0.042,
    "status": "pass"
   },
   {
@@ -10206,7 +10209,7 @@
     "output 3: bit-identical": 0,
     "output 3: header bytes identical": "True"
    },
-   "seconds": 0.058,
+   "seconds": 0.102,
    "status": "pass"
   },
   {
@@ -10245,7 +10248,7 @@
     "output 4: bit-identical": 0,
     "output 4: header bytes identical": "True"
    },
-   "seconds": 0.037,
+   "seconds": 0.052,
    "status": "pass"
   },
   {
@@ -10272,7 +10275,7 @@
     "output 2: bit-identical": 0,
     "output 2: header bytes identical": "True"
    },
-   "seconds": 0.037,
+   "seconds": 0.022,
    "status": "pass"
   },
   {
@@ -10293,7 +10296,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.015,
+   "seconds": 0.016,
    "status": "pass"
   },
   {
@@ -10314,7 +10317,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.01,
+   "seconds": 0.015,
    "status": "pass"
   },
   {
@@ -10335,7 +10338,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.01,
+   "seconds": 0.021,
    "status": "pass"
   },
   {
@@ -10348,7 +10351,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.101,
+   "seconds": 0.085,
    "status": "both-error"
   },
   {
@@ -10369,7 +10372,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.101,
+   "seconds": 0.129,
    "status": "pass"
   },
   {
@@ -10390,7 +10393,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.027,
+   "seconds": 0.072,
    "status": "pass"
   },
   {
@@ -10411,7 +10414,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.01,
+   "seconds": 0.024,
    "status": "pass"
   },
   {
@@ -10432,7 +10435,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.027,
+   "seconds": 0.046,
    "status": "pass"
   },
   {
@@ -10458,7 +10461,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.015,
+   "seconds": 0.022,
    "status": "both-error"
   },
   {
@@ -10479,7 +10482,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.042,
+   "seconds": 0.057,
    "status": "pass"
   },
   {
@@ -10500,7 +10503,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.063,
+   "seconds": 0.081,
    "status": "pass"
   },
   {
@@ -10521,7 +10524,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.028,
+   "seconds": 0.048,
    "status": "pass"
   },
   {
@@ -10542,7 +10545,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.011,
+   "seconds": 0.025,
    "status": "pass"
   },
   {
@@ -10555,7 +10558,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.065,
+   "seconds": 0.08,
    "status": "both-error"
   },
   {
@@ -10576,7 +10579,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.025,
+   "seconds": 0.032,
    "status": "pass"
   },
   {
@@ -10597,7 +10600,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.016,
+   "seconds": 0.064,
    "status": "pass"
   },
   {
@@ -10618,7 +10621,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.013,
+   "seconds": 0.063,
    "status": "pass"
   },
   {
@@ -10631,7 +10634,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.128,
+   "seconds": 0.1,
    "status": "both-error"
   },
   {
@@ -10644,7 +10647,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.095,
+   "seconds": 0.068,
    "status": "both-error"
   },
   {
@@ -10665,7 +10668,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.021,
+   "seconds": 0.049,
    "status": "pass"
   },
   {
@@ -10686,7 +10689,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.011,
+   "seconds": 0.029,
    "status": "pass"
   },
   {
@@ -10707,7 +10710,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.013,
+   "seconds": 0.047,
    "status": "pass"
   },
   {
@@ -10728,7 +10731,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.013,
+   "seconds": 0.011,
    "status": "pass"
   },
   {
@@ -10749,7 +10752,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.028,
+   "seconds": 0.016,
    "status": "pass"
   },
   {
@@ -10770,7 +10773,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.072,
+   "seconds": 0.102,
    "status": "pass"
   },
   {
@@ -10792,7 +10795,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.026,
+   "seconds": 0.055,
    "status": "pass"
   },
   {
@@ -10814,7 +10817,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.017,
+   "seconds": 0.072,
    "status": "pass"
   },
   {
@@ -10836,7 +10839,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.015,
+   "seconds": 0.041,
    "status": "pass"
   },
   {
@@ -10858,7 +10861,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.016,
+   "seconds": 0.057,
    "status": "pass"
   },
   {
@@ -10880,7 +10883,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.017,
+   "seconds": 0.051,
    "status": "pass"
   },
   {
@@ -10902,7 +10905,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.018,
+   "seconds": 0.035,
    "status": "pass"
   },
   {
@@ -10924,7 +10927,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.019,
+   "seconds": 0.07,
    "status": "pass"
   },
   {
@@ -10946,7 +10949,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.017,
+   "seconds": 0.053,
    "status": "pass"
   },
   {
@@ -10968,7 +10971,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.019,
+   "seconds": 0.057,
    "status": "pass"
   },
   {
@@ -10989,7 +10992,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.019,
+   "seconds": 0.03,
    "status": "pass"
   },
   {
@@ -11010,7 +11013,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.014,
+   "seconds": 0.033,
    "status": "pass"
   },
   {
@@ -11031,7 +11034,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.015,
+   "seconds": 0.028,
    "status": "pass"
   },
   {
@@ -11044,7 +11047,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.005,
+   "seconds": 0.008,
    "status": "pass"
   },
   {
@@ -11053,11 +11056,11 @@
    "checks_passed": 1,
    "checks_total": 1,
    "failed_checks": [],
-   "reason": "ANTs killed by signal 6: ITK ERROR: SumProjectionImageFilter(0x5589c9ca52c0): Invalid ProjectionDimension. ProjectionDimension is 3 but input ImageDimension is 3; larmorx exit 1: larmorx: Project: Invalid ProjectionDimension. ProjectionDimension is 3 but input ImageDimension is 3 (ANTs aborts: ITK throws)",
+   "reason": "ANTs killed by signal 6: ITK ERROR: SumProjectionImageFilter(0x6247f01b42c0): Invalid ProjectionDimension. ProjectionDimension is 3 but input ImageDimension is 3; larmorx exit 1: larmorx: Project: Invalid ProjectionDimension. ProjectionDimension is 3 but input ImageDimension is 3 (ANTs aborts: ITK throws)",
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.112,
+   "seconds": 0.105,
    "status": "both-error"
   },
   {
@@ -11078,7 +11081,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.148,
+   "seconds": 0.133,
    "status": "pass"
   },
   {
@@ -11099,7 +11102,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.054,
+   "seconds": 0.093,
    "status": "pass"
   },
   {
@@ -11120,7 +11123,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.036,
+   "seconds": 0.035,
    "status": "pass"
   },
   {
@@ -11141,7 +11144,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.069,
+   "seconds": 0.074,
    "status": "pass"
   },
   {
@@ -11162,7 +11165,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.016,
+   "seconds": 0.044,
    "status": "pass"
   },
   {
@@ -11183,7 +11186,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.024,
+   "seconds": 0.087,
    "status": "pass"
   },
   {
@@ -11204,7 +11207,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.018,
+   "seconds": 0.032,
    "status": "pass"
   },
   {
@@ -11217,7 +11220,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.084,
+   "seconds": 0.079,
    "status": "both-error"
   },
   {
@@ -11230,7 +11233,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.003,
+   "seconds": 0.009,
    "status": "both-error"
   },
   {
@@ -11251,7 +11254,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.129,
+   "seconds": 0.247,
    "status": "pass"
   },
   {
@@ -11272,7 +11275,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.198,
+   "seconds": 0.421,
    "status": "pass"
   },
   {
@@ -11293,7 +11296,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.022,
+   "seconds": 0.061,
    "status": "pass"
   },
   {
@@ -11314,7 +11317,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.085,
+   "seconds": 0.183,
    "status": "pass"
   },
   {
@@ -11335,7 +11338,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.034,
+   "seconds": 0.099,
    "status": "pass"
   },
   {
@@ -11356,7 +11359,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.076,
+   "seconds": 0.162,
    "status": "pass"
   },
   {
@@ -11377,7 +11380,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.011,
+   "seconds": 0.046,
    "status": "pass"
   },
   {
@@ -11398,7 +11401,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.031,
+   "seconds": 0.099,
    "status": "pass"
   },
   {
@@ -11411,7 +11414,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.068,
+   "seconds": 0.141,
    "status": "both-error"
   },
   {
@@ -11424,7 +11427,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.008,
+   "seconds": 0.011,
    "status": "both-error"
   },
   {
@@ -11437,7 +11440,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.095,
+   "seconds": 0.128,
    "status": "both-error"
   },
   {
@@ -11458,7 +11461,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.037,
+   "seconds": 0.116,
    "status": "pass"
   },
   {
@@ -11479,7 +11482,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.032,
+   "seconds": 0.096,
    "status": "pass"
   },
   {
@@ -11500,7 +11503,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.034,
+   "seconds": 0.087,
    "status": "pass"
   },
   {
@@ -11522,7 +11525,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.059,
+   "seconds": 0.065,
    "status": "pass"
   },
   {
@@ -11543,7 +11546,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.029,
+   "seconds": 0.098,
    "status": "pass"
   },
   {
@@ -11564,7 +11567,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.021,
+   "seconds": 0.058,
    "status": "pass"
   },
   {
@@ -11585,7 +11588,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.035,
+   "seconds": 0.076,
    "status": "pass"
   },
   {
@@ -11606,7 +11609,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.03,
+   "seconds": 0.056,
    "status": "pass"
   },
   {
@@ -11627,7 +11630,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.017,
+   "seconds": 0.078,
    "status": "pass"
   },
   {
@@ -11643,7 +11646,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.006,
+   "seconds": 0.033,
    "status": "pass"
   },
   {
@@ -11659,7 +11662,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.02,
+   "seconds": 0.057,
    "status": "pass"
   },
   {
@@ -11675,7 +11678,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.007,
+   "seconds": 0.044,
    "status": "pass"
   },
   {
@@ -11691,7 +11694,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.005,
+   "seconds": 0.051,
    "status": "pass"
   },
   {
@@ -11704,7 +11707,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.081,
+   "seconds": 0.149,
    "status": "both-error"
   },
   {
@@ -11717,7 +11720,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.014,
+   "seconds": 0.021,
    "status": "pass"
   },
   {
@@ -11730,7 +11733,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.007,
+   "seconds": 0.01,
    "status": "pass"
   },
   {
@@ -11751,7 +11754,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.075,
+   "seconds": 0.092,
    "status": "pass"
   },
   {
@@ -11772,7 +11775,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.02,
+   "seconds": 0.062,
    "status": "pass"
   },
   {
@@ -11785,7 +11788,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.004,
+   "seconds": 0.007,
    "status": "both-error"
   },
   {
@@ -11806,7 +11809,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 3.447,
+   "seconds": 4.839,
    "status": "pass"
   },
   {
@@ -11827,7 +11830,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.069,
+   "seconds": 0.158,
    "status": "pass"
   },
   {
@@ -11848,7 +11851,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.034,
+   "seconds": 0.075,
    "status": "pass"
   },
   {
@@ -11869,7 +11872,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.024,
+   "seconds": 0.069,
    "status": "pass"
   },
   {
@@ -11882,7 +11885,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.079,
+   "seconds": 0.168,
    "status": "both-error"
   },
   {
@@ -11895,7 +11898,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.004,
+   "seconds": 0.009,
    "status": "both-error"
   },
   {
@@ -11940,7 +11943,7 @@
     "output 5: bit-identical": 0,
     "output 5: header bytes identical": "True"
    },
-   "seconds": 0.059,
+   "seconds": 0.204,
    "status": "pass"
   },
   {
@@ -11967,7 +11970,7 @@
     "output 2: bit-identical": 0,
     "output 2: header bytes identical": "True"
    },
-   "seconds": 0.022,
+   "seconds": 0.036,
    "status": "pass"
   },
   {
@@ -12000,7 +12003,7 @@
     "output 3: bit-identical": 0,
     "output 3: header bytes identical": "True"
    },
-   "seconds": 0.034,
+   "seconds": 0.082,
    "status": "pass"
   },
   {
@@ -12045,7 +12048,7 @@
     "output 5: bit-identical": 0,
     "output 5: header bytes identical": "True"
    },
-   "seconds": 0.048,
+   "seconds": 0.088,
    "status": "pass"
   },
   {
@@ -12058,7 +12061,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.003,
+   "seconds": 0.011,
    "status": "pass"
   },
   {
@@ -12079,7 +12082,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.015,
+   "seconds": 0.025,
    "status": "pass"
   },
   {
@@ -12100,7 +12103,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.012,
+   "seconds": 0.021,
    "status": "pass"
   },
   {
@@ -12121,7 +12124,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.02,
+   "seconds": 0.027,
    "status": "pass"
   },
   {
@@ -12134,7 +12137,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.101,
+   "seconds": 0.164,
    "status": "both-error"
   },
   {
@@ -12146,11 +12149,11 @@
    "measured": {
     "D13 correction: the known result": 0
    },
-   "reason": "ANTs killed by signal 6: ITK ERROR: SplitAlternatingTimeSeriesImageFilter(0x62afe2746cd0): Subclass should override this method!!! If old behavior is desired invoke this->DynamicMultiThreadingOff(); before Update() is called. The best place is in class constructor.; larmorx exit 1: larmorx: upstream defect ANTS-184 (ImageMath) reproduced: SplitAlternatingTimeSeries stops, as in ANTs [LARMORX_UPSTREAM_DEFECTS=fix corrects it]",
+   "reason": "ANTs killed by signal 6: ITK ERROR: SplitAlternatingTimeSeriesImageFilter(0x58ae0ee97cd0): Subclass should override this method!!! If old behavior is desired invoke this->DynamicMultiThreadingOff(); before Update() is called. The best place is in class constructor.; larmorx exit 1: larmorx: upstream defect ANTS-184 (ImageMath) reproduced: SplitAlternatingTimeSeries stops, as in ANTs [LARMORX_UPSTREAM_DEFECTS=fix corrects it]",
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.086,
+   "seconds": 0.193,
    "status": "both-error"
   },
   {
@@ -12172,7 +12175,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.022,
+   "seconds": 0.049,
    "status": "pass"
   },
   {
@@ -12194,7 +12197,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.017,
+   "seconds": 0.033,
    "status": "pass"
   },
   {
@@ -12216,7 +12219,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.017,
+   "seconds": 0.03,
    "status": "pass"
   },
   {
@@ -12238,7 +12241,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.022,
+   "seconds": 0.039,
    "status": "pass"
   },
   {
@@ -12251,7 +12254,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.003,
+   "seconds": 0.005,
    "status": "both-error"
   },
   {
@@ -12260,11 +12263,11 @@
    "checks_passed": 1,
    "checks_total": 1,
    "failed_checks": [],
-   "reason": "ANTs killed by signal 6: ITK ERROR: AverageOverDimensionImageFilter(0x5f5c668d4290): Averaging dimension is larger than input image dimension; larmorx exit 1: larmorx: AverageOverDimension: axis 9 of a 4-dimensional image (ANTs aborts or writes outside its memory)",
+   "reason": "ANTs killed by signal 6: ITK ERROR: AverageOverDimensionImageFilter(0x61876787a290): Averaging dimension is larger than input image dimension; larmorx exit 1: larmorx: AverageOverDimension: axis 9 of a 4-dimensional image (ANTs aborts or writes outside its memory)",
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.076,
+   "seconds": 0.091,
    "status": "both-error"
   },
   {
@@ -12273,11 +12276,11 @@
    "checks_passed": 1,
    "checks_total": 1,
    "failed_checks": [],
-   "reason": "ANTs killed by signal 6: ITK ERROR: AverageOverDimensionImageFilter(0x558cb6e47290): Invalid submatrix extracted for collapsed direction.; larmorx exit 1: larmorx: AverageOverDimension: Invalid submatrix extracted for collapsed direction. (ANTs aborts: ITK throws)",
+   "reason": "ANTs killed by signal 6: ITK ERROR: AverageOverDimensionImageFilter(0x5f9f3752a290): Invalid submatrix extracted for collapsed direction.; larmorx exit 1: larmorx: AverageOverDimension: Invalid submatrix extracted for collapsed direction. (ANTs aborts: ITK throws)",
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.083,
+   "seconds": 0.131,
    "status": "both-error"
   },
   {
@@ -12298,7 +12301,2607 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
+   "seconds": 0.069,
+   "status": "pass"
+  },
+  {
+   "case": "series-matrix/mask",
+   "category": "series-matrix",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "text file (every byte)": "True"
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.039,
+   "status": "pass"
+  },
+  {
+   "case": "series-matrix/two-dots",
+   "category": "series-matrix",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "ANTs exit 0: ; larmorx exit 0: larmorx: upstream defect ANTS-04 (ImageMath) reproduced: ImageMath TimeSeriesToMatrix failed and wrote nothing, and exits 0 as ANTs does [LARMORX_UPSTREAM_DEFECTS=fix corrects it]",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.02,
+   "status": "both-error"
+  },
+  {
+   "case": "series-matrix/other-extension",
+   "category": "series-matrix",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "ANTs exit 0: ; larmorx exit 0: larmorx: upstream defect ANTS-04 (ImageMath) reproduced: ImageMath TimeSeriesToMatrix failed and wrote nothing, and exits 0 as ANTs does [LARMORX_UPSTREAM_DEFECTS=fix corrects it]",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.008,
+   "status": "both-error"
+  },
+  {
+   "case": "series-matrix/empty-mask",
+   "category": "series-matrix",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "ANTs exit 0: ; larmorx exit 0: larmorx: upstream defect ANTS-04 (ImageMath) reproduced: ImageMath TimeSeriesToMatrix failed and wrote nothing, and exits 0 as ANTs does [LARMORX_UPSTREAM_DEFECTS=fix corrects it]",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.006,
+   "status": "both-error"
+  },
+  {
+   "case": "series-matrix/oblique",
+   "category": "series-matrix",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "text file (every byte)": "True"
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.046,
+   "status": "pass"
+  },
+  {
+   "case": "series-leverage/k-1",
+   "category": "series-leverage",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "D13 correction: the known result": 5.488518856754563e-07,
+    "text file (every byte)": "True"
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.025,
+   "status": "pass"
+  },
+  {
+   "case": "series-leverage/k-2",
+   "category": "series-leverage",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "D13 correction: the known result": 5.488518856754563e-07,
+    "text file (every byte)": "True"
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.016,
+   "status": "pass"
+  },
+  {
+   "case": "series-leverage/k-4",
+   "category": "series-leverage",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "D13 correction: the known result": 5.488518856754563e-07,
+    "text file (every byte)": "True"
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.014,
+   "status": "pass"
+  },
+  {
+   "case": "series-leverage/k-5",
+   "category": "series-leverage",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "D13 correction: the known result": 5.488518856754563e-07,
+    "text file (every byte)": "True"
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.065,
+   "status": "pass"
+  },
+  {
+   "case": "series-leverage/k-40",
+   "category": "series-leverage",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "D13 correction: the known result": 5.488518856754563e-07,
+    "text file (every byte)": "True"
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.028,
+   "status": "pass"
+  },
+  {
+   "case": "series-leverage/flat",
+   "category": "series-leverage",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "measured": {
+    "D13 correction: the known result": 2.1428571425619042e-07,
+    "text file (every byte)": "True"
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.038,
+   "status": "pass"
+  },
+  {
+   "case": "series-leverage/no-k",
+   "category": "series-leverage",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "ANTs killed by signal 6: what():  basic_string: construction from null is not valid; larmorx exit 1: larmorx: ImageMath ComputeTimeSeriesLeverage needs at least 2 operand(s) (ANTs reads past the arguments here)",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.138,
+   "status": "both-error"
+  },
+  {
+   "case": "series-leverage/bold",
+   "category": "series-leverage",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "text file (every byte)": "True"
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.676,
+   "status": "pass"
+  },
+  {
+   "case": "three-tissues/labels",
+   "category": "three-tissues",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "text file (every byte)": "True"
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.039,
+   "status": "pass"
+  },
+  {
+   "case": "three-tissues/defaults",
+   "category": "three-tissues",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "text file (every byte)": "True"
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.036,
+   "status": "pass"
+  },
+  {
+   "case": "three-tissues/no-csf",
+   "category": "three-tissues",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "ANTs killed by signal 11: ; larmorx exit 1: larmorx: ThreeTissueConfounds: no voxel has the CSF's label 7 (ANTs writes its table outside its memory and crashes)",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.168,
+   "status": "both-error"
+  },
+  {
+   "case": "three-tissues/no-white-matter",
+   "category": "three-tissues",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "ANTs exit 0: ; larmorx exit 0: larmorx: upstream defect ANTS-04 (ImageMath) reproduced: ImageMath ThreeTissueConfounds failed and wrote nothing, and exits 0 as ANTs does [LARMORX_UPSTREAM_DEFECTS=fix corrects it]",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.013,
+   "status": "both-error"
+  },
+  {
+   "case": "three-tissues/smaller-labels",
+   "category": "three-tissues",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "ANTs exit 0: ; larmorx exit 0: larmorx: upstream defect ANTS-04 (ImageMath) reproduced: ImageMath ThreeTissueConfounds failed and wrote nothing, and exits 0 as ANTs does [LARMORX_UPSTREAM_DEFECTS=fix corrects it]",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.13,
+   "status": "both-error"
+  },
+  {
+   "case": "comp-corr/default",
+   "category": "comp-corr",
+   "checks_passed": 17,
+   "checks_total": 17,
+   "failed_checks": [],
+   "measured": {
+    "output 1: text file (every byte)": "True",
+    "output 2: affine": "0.0e+00",
+    "output 2: data type": "float32",
+    "output 2: header (every field)": 0,
+    "output 2: values (bit-identical)": 0,
+    "output 3: affine": "0.0e+00",
+    "output 3: data type": "float32",
+    "output 3: header (every field)": 0,
+    "output 3: values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0,
+    "output 2: bit-identical": 0,
+    "output 2: header bytes identical": "True",
+    "output 3: bit-identical": 0,
+    "output 3: header bytes identical": "True"
+   },
+   "seconds": 0.087,
+   "status": "pass"
+  },
+  {
+   "case": "comp-corr/two",
+   "category": "comp-corr",
+   "checks_passed": 17,
+   "checks_total": 17,
+   "failed_checks": [],
+   "measured": {
+    "output 1: text file (every byte)": "True",
+    "output 2: affine": "0.0e+00",
+    "output 2: data type": "float32",
+    "output 2: header (every field)": 0,
+    "output 2: values (bit-identical)": 0,
+    "output 3: affine": "0.0e+00",
+    "output 3: data type": "float32",
+    "output 3: header (every field)": 0,
+    "output 3: values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0,
+    "output 2: bit-identical": 0,
+    "output 2: header bytes identical": "True",
+    "output 3: bit-identical": 0,
+    "output 3: header bytes identical": "True"
+   },
+   "seconds": 0.078,
+   "status": "pass"
+  },
+  {
+   "case": "comp-corr/other-labels",
+   "category": "comp-corr",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "ANTs killed by signal 11: ; larmorx exit 1: larmorx: upstream defect ANTS-204 (ImageMath) reproduced: 247 voxels have other labels than 1: an error; ANTs writes them outside its memory [LARMORX_UPSTREAM_DEFECTS=fix corrects it]",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.126,
+   "status": "both-error"
+  },
+  {
+   "case": "comp-corr/still-voxels",
+   "category": "comp-corr",
+   "checks_passed": 15,
+   "checks_total": 15,
+   "failed_checks": [],
+   "measured": {
+    "output 1: text file (every byte)": "True",
+    "output 2: affine": "0.0e+00",
+    "output 2: data type": "float32",
+    "output 2: header (every field)": 0,
+    "output 3: affine": "0.0e+00",
+    "output 3: data type": "float32",
+    "output 3: header (every field)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0,
+    "output 2: header bytes identical": "True",
+    "output 2: values not compared": 180,
+    "output 3: header bytes identical": "True",
+    "output 3: values not compared": 0
+   },
+   "seconds": 0.28,
+   "status": "pass"
+  },
+  {
+   "case": "comp-corr/no-brain",
+   "category": "comp-corr",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "ANTs exit 0: ; larmorx exit 0: larmorx: upstream defect ANTS-04 (ImageMath) reproduced: ImageMath CompCorrAuto failed and wrote nothing, and exits 0 as ANTs does [LARMORX_UPSTREAM_DEFECTS=fix corrects it]",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.012,
+   "status": "both-error"
+  },
+  {
+   "case": "comp-corr/bold",
+   "category": "comp-corr",
+   "checks_passed": 17,
+   "checks_total": 17,
+   "failed_checks": [],
+   "measured": {
+    "output 1: text file (every byte)": "True",
+    "output 2: affine": "0.0e+00",
+    "output 2: data type": "float32",
+    "output 2: header (every field)": 0,
+    "output 2: values (bit-identical)": 0,
+    "output 3: affine": "0.0e+00",
+    "output 3: data type": "float32",
+    "output 3: header (every field)": 0,
+    "output 3: values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0,
+    "output 2: bit-identical": 0,
+    "output 2: header bytes identical": "True",
+    "output 3: bit-identical": 0,
+    "output 3: header bytes identical": "True"
+   },
+   "seconds": 7.704,
+   "status": "pass"
+  },
+  {
+   "case": "perfusion/pasl/control-first",
+   "category": "perfusion",
+   "checks_passed": 13,
+   "checks_total": 13,
+   "failed_checks": [],
+   "measured": {
+    "D13 correction: the known result": 3.547578835499141e-08,
+    "values against ANTs as built (its maths library)": "0.0e+00",
+    "with CORE-MATH: affine": "0.0e+00",
+    "with CORE-MATH: data type": "float32",
+    "with CORE-MATH: header (every field)": 0,
+    "with CORE-MATH: values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 504,
+    "with CORE-MATH: bit-identical": 0,
+    "with CORE-MATH: header bytes identical": "True"
+   },
+   "seconds": 0.064,
+   "status": "pass"
+  },
+  {
+   "case": "perfusion/pasl/m0",
+   "category": "perfusion",
+   "checks_passed": 13,
+   "checks_total": 13,
+   "failed_checks": [],
+   "measured": {
+    "D13 correction: the known result": 4.933803564244547e-08,
+    "values against ANTs as built (its maths library)": "0.0e+00",
+    "with CORE-MATH: affine": "0.0e+00",
+    "with CORE-MATH: data type": "float32",
+    "with CORE-MATH: header (every field)": 0,
+    "with CORE-MATH: values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 504,
+    "with CORE-MATH: bit-identical": 0,
+    "with CORE-MATH: header bytes identical": "True"
+   },
+   "seconds": 0.08,
+   "status": "pass"
+  },
+  {
+   "case": "perfusion/pasl/one-slice",
+   "category": "perfusion",
+   "checks_passed": 13,
+   "checks_total": 13,
+   "failed_checks": [],
+   "measured": {
+    "D13 correction: the known result": 2.9603089162062012e-08,
+    "values against ANTs as built (its maths library)": "0.0e+00",
+    "with CORE-MATH: affine": "0.0e+00",
+    "with CORE-MATH: data type": "float32",
+    "with CORE-MATH: header (every field)": 0,
+    "with CORE-MATH: values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 72,
+    "with CORE-MATH: bit-identical": 0,
+    "with CORE-MATH: header bytes identical": "True"
+   },
+   "seconds": 0.116,
+   "status": "pass"
+  },
+  {
+   "case": "perfusion/pasl/no-flag",
+   "category": "perfusion",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "ANTs killed by signal 6: what():  basic_string: construction from null is not valid; larmorx exit 1: larmorx: ImageMath PASL needs at least 2 operand(s) (ANTs reads past the arguments here)",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.131,
+   "status": "both-error"
+  },
+  {
+   "case": "perfusion/pcasl/control-first",
+   "category": "perfusion",
+   "checks_passed": 13,
+   "checks_total": 13,
+   "failed_checks": [],
+   "measured": {
+    "D13 correction: the known result": 3.355477143720972e-08,
+    "values against ANTs as built (its maths library)": "0.0e+00",
+    "with CORE-MATH: affine": "0.0e+00",
+    "with CORE-MATH: data type": "float32",
+    "with CORE-MATH: header (every field)": 0,
+    "with CORE-MATH: values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 504,
+    "with CORE-MATH: bit-identical": 0,
+    "with CORE-MATH: header bytes identical": "True"
+   },
+   "seconds": 0.115,
+   "status": "pass"
+  },
+  {
+   "case": "perfusion/pcasl/m0",
+   "category": "perfusion",
+   "checks_passed": 13,
+   "checks_total": 13,
+   "failed_checks": [],
+   "measured": {
+    "D13 correction: the known result": 4.6114693702423556e-08,
+    "values against ANTs as built (its maths library)": "0.0e+00",
+    "with CORE-MATH: affine": "0.0e+00",
+    "with CORE-MATH: data type": "float32",
+    "with CORE-MATH: header (every field)": 0,
+    "with CORE-MATH: values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 504,
+    "with CORE-MATH: bit-identical": 0,
+    "with CORE-MATH: header bytes identical": "True"
+   },
+   "seconds": 0.06,
+   "status": "pass"
+  },
+  {
+   "case": "perfusion/pcasl/one-slice",
+   "category": "perfusion",
+   "checks_passed": 13,
+   "checks_total": 13,
+   "failed_checks": [],
+   "measured": {
+    "D13 correction: the known result": 4.661748417831523e-08,
+    "values against ANTs as built (its maths library)": "0.0e+00",
+    "with CORE-MATH: affine": "0.0e+00",
+    "with CORE-MATH: data type": "float32",
+    "with CORE-MATH: header (every field)": 0,
+    "with CORE-MATH: values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 72,
+    "with CORE-MATH: bit-identical": 0,
+    "with CORE-MATH: header bytes identical": "True"
+   },
+   "seconds": 0.032,
+   "status": "pass"
+  },
+  {
+   "case": "perfusion/pcasl/no-flag",
+   "category": "perfusion",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "ANTs killed by signal 6: what():  basic_string: construction from null is not valid; larmorx exit 1: larmorx: ImageMath pCASL needs at least 2 operand(s) (ANTs reads past the arguments here)",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.127,
+   "status": "both-error"
+  },
+  {
+   "case": "perfusion/pasl/odd",
+   "category": "perfusion",
+   "checks_passed": 13,
+   "checks_total": 13,
+   "failed_checks": [],
+   "measured": {
+    "D13 correction: the known result": 3.127885492743651e-08,
+    "values against ANTs as built (its maths library)": "0.0e+00",
+    "with CORE-MATH: affine": "0.0e+00",
+    "with CORE-MATH: data type": "float32",
+    "with CORE-MATH: header (every field)": 0,
+    "with CORE-MATH: values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 504,
+    "with CORE-MATH: bit-identical": 0,
+    "with CORE-MATH: header bytes identical": "True"
+   },
+   "seconds": 0.061,
+   "status": "pass"
+  },
+  {
+   "case": "perfusion/pasl/parameter-list",
+   "category": "perfusion",
+   "checks_passed": 12,
+   "checks_total": 12,
+   "failed_checks": [],
+   "measured": {
+    "values against ANTs as built (its maths library)": "0.0e+00",
+    "with CORE-MATH: affine": "0.0e+00",
+    "with CORE-MATH: data type": "float32",
+    "with CORE-MATH: header (every field)": 0,
+    "with CORE-MATH: values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0,
+    "with CORE-MATH: bit-identical": 0,
+    "with CORE-MATH: header bytes identical": "True"
+   },
+   "seconds": 0.023,
+   "status": "pass"
+  },
+  {
+   "case": "pasl-quantify/defaults",
+   "category": "pasl-quantify",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "D13 correction: the known result": 3.999269521993168e-08
+   },
+   "reason": "ANTs killed by signal 6: ITK ERROR: PulsedArterialSpinLabeledCerebralBloodFlowImageFilter(0x57bab0844d20): Subclass should override this method!!! If old behavior is desired invoke this->DynamicMultiThreadingOff(); before Update() is called. The best place is in class constructor.; larmorx exit 1: larmorx: upstream defect ANTS-203 (ImageMath) reproduced: PASLQuantifyCBF stops, as in ANTs [LARMORX_UPSTREAM_DEFECTS=fix corrects it]",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.168,
+   "status": "both-error"
+  },
+  {
+   "case": "pasl-quantify/parameters",
+   "category": "pasl-quantify",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "D13 correction: the known result": 4.9800189283871386e-08
+   },
+   "reason": "ANTs killed by signal 6: ITK ERROR: PulsedArterialSpinLabeledCerebralBloodFlowImageFilter(0x55c0fee63e30): Subclass should override this method!!! If old behavior is desired invoke this->DynamicMultiThreadingOff(); before Update() is called. The best place is in class constructor.; larmorx exit 1: larmorx: upstream defect ANTS-203 (ImageMath) reproduced: PASLQuantifyCBF stops, as in ANTs [LARMORX_UPSTREAM_DEFECTS=fix corrects it]",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.195,
+   "status": "both-error"
+  },
+  {
+   "case": "pasl-quantify/unknown-parameter",
+   "category": "pasl-quantify",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "ANTs killed by signal 6: ITK ERROR: PulsedArterialSpinLabeledCerebralBloodFlowImageFilter(0x5841f5cc8db0): Subclass should override this method!!! If old behavior is desired invoke this->DynamicMultiThreadingOff(); before Update() is called. The best place is in class constructor.; larmorx exit 1: larmorx: upstream defect ANTS-203 (ImageMath) reproduced: PASLQuantifyCBF stops, as in ANTs [LARMORX_UPSTREAM_DEFECTS=fix corrects it]",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.19,
+   "status": "both-error"
+  },
+  {
+   "case": "perfusion/pasl/truth",
+   "category": "perfusion",
+   "checks_passed": 13,
+   "checks_total": 13,
+   "failed_checks": [],
+   "measured": {
+    "D13 correction: the known result": "1.69",
+    "values against ANTs as built (its maths library)": "0.0e+00",
+    "with CORE-MATH: affine": "0.0e+00",
+    "with CORE-MATH: data type": "float32",
+    "with CORE-MATH: header (every field)": 0,
+    "with CORE-MATH: values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 504,
+    "with CORE-MATH: bit-identical": 0,
+    "with CORE-MATH: header bytes identical": "True"
+   },
+   "seconds": 0.463,
+   "status": "pass"
+  },
+  {
+   "case": "perfusion/pcasl/truth",
+   "category": "perfusion",
+   "checks_passed": 13,
+   "checks_total": 13,
+   "failed_checks": [],
+   "measured": {
+    "D13 correction: the known result": "0.952",
+    "values against ANTs as built (its maths library)": "0.0e+00",
+    "with CORE-MATH: affine": "0.0e+00",
+    "with CORE-MATH: data type": "float32",
+    "with CORE-MATH: header (every field)": 0,
+    "with CORE-MATH: values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 504,
+    "with CORE-MATH: bit-identical": 0,
+    "with CORE-MATH: header bytes identical": "True"
+   },
+   "seconds": 0.427,
+   "status": "pass"
+  },
+  {
+   "case": "pasl-quantify/truth",
+   "category": "pasl-quantify",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "D13 correction: the known result": "3.1"
+   },
+   "reason": "ANTs killed by signal 6: ITK ERROR: PulsedArterialSpinLabeledCerebralBloodFlowImageFilter(0x644cb5757d60): Subclass should override this method!!! If old behavior is desired invoke this->DynamicMultiThreadingOff(); before Update() is called. The best place is in class constructor.; larmorx exit 1: larmorx: upstream defect ANTS-203 (ImageMath) reproduced: PASLQuantifyCBF stops, as in ANTs [LARMORX_UPSTREAM_DEFECTS=fix corrects it]",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.1,
+   "status": "both-error"
+  },
+  {
+   "case": "transfer-ratio/whole",
+   "category": "transfer-ratio",
+   "checks_passed": 9,
+   "checks_total": 9,
+   "failed_checks": [],
+   "measured": {
+    "affine": "0.0e+00",
+    "data type": "float32",
+    "header (every field)": 0,
+    "values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 43,
+    "bit-identical": 0,
+    "header bytes identical": "True"
+   },
+   "seconds": 0.029,
+   "status": "pass"
+  },
+  {
+   "case": "transfer-ratio/mask",
+   "category": "transfer-ratio",
+   "checks_passed": 9,
+   "checks_total": 9,
+   "failed_checks": [],
+   "measured": {
+    "affine": "0.0e+00",
+    "data type": "float32",
+    "header (every field)": 0,
+    "values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 17,
+    "bit-identical": 0,
+    "header bytes identical": "True"
+   },
+   "seconds": 0.034,
+   "status": "pass"
+  },
+  {
+   "case": "transfer-ratio/one-image",
+   "category": "transfer-ratio",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "ANTs exit 0: ; larmorx exit 0: larmorx: upstream defect ANTS-04 (ImageMath) reproduced: ImageMath MTR failed and wrote nothing, and exits 0 as ANTs does [LARMORX_UPSTREAM_DEFECTS=fix corrects it]",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.01,
+   "status": "both-error"
+  },
+  {
+   "case": "interpolation-subtraction/linear",
+   "category": "interpolation-subtraction",
+   "checks_passed": 28,
+   "checks_total": 28,
+   "failed_checks": [],
+   "measured": {
+    "D13 correction: the known result": 3.6010860875640093e-06,
+    "output 1, with CORE-MATH: affine": "0.0e+00",
+    "output 1, with CORE-MATH: data type": "float32",
+    "output 1, with CORE-MATH: header (every field)": 0,
+    "output 1, with CORE-MATH: values (bit-identical)": 0,
+    "output 1: values against ANTs as built (its maths library)": "0.0e+00",
+    "output 2, with CORE-MATH: affine": "0.0e+00",
+    "output 2, with CORE-MATH: data type": "float32",
+    "output 2, with CORE-MATH: header (every field)": 0,
+    "output 2, with CORE-MATH: values (bit-identical)": 0,
+    "output 2: values against ANTs as built (its maths library)": "0.0e+00",
+    "output 3, with CORE-MATH: affine": "0.0e+00",
+    "output 3, with CORE-MATH: data type": "float32",
+    "output 3, with CORE-MATH: header (every field)": 0,
+    "output 3, with CORE-MATH: values (bit-identical)": 0,
+    "output 3: values against ANTs as built (its maths library)": "0.0e+00"
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 11088,
+    "output 1, with CORE-MATH: bit-identical": 0,
+    "output 1, with CORE-MATH: header bytes identical": "True",
+    "output 2, with CORE-MATH: bit-identical": 0,
+    "output 2, with CORE-MATH: header bytes identical": "True",
+    "output 3, with CORE-MATH: bit-identical": 0,
+    "output 3, with CORE-MATH: header bytes identical": "True"
+   },
+   "seconds": 0.137,
+   "status": "pass"
+  },
+  {
+   "case": "interpolation-subtraction/sinc",
+   "category": "interpolation-subtraction",
+   "checks_passed": 27,
+   "checks_total": 27,
+   "failed_checks": [],
+   "measured": {
+    "output 1, with CORE-MATH: affine": "0.0e+00",
+    "output 1, with CORE-MATH: data type": "float32",
+    "output 1, with CORE-MATH: header (every field)": 0,
+    "output 1, with CORE-MATH: values (bit-identical)": 0,
+    "output 1: values against ANTs as built (its maths library)": "0.0e+00",
+    "output 2, with CORE-MATH: affine": "0.0e+00",
+    "output 2, with CORE-MATH: data type": "float32",
+    "output 2, with CORE-MATH: header (every field)": 0,
+    "output 2, with CORE-MATH: values (bit-identical)": 0,
+    "output 2: values against ANTs as built (its maths library)": "0.0e+00",
+    "output 3, with CORE-MATH: affine": "0.0e+00",
+    "output 3, with CORE-MATH: data type": "float32",
+    "output 3, with CORE-MATH: header (every field)": 0,
+    "output 3, with CORE-MATH: values (bit-identical)": 0,
+    "output 3: values against ANTs as built (its maths library)": "0.0e+00"
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 6048,
+    "output 1, with CORE-MATH: bit-identical": 0,
+    "output 1, with CORE-MATH: header bytes identical": "True",
+    "output 2, with CORE-MATH: bit-identical": 0,
+    "output 2, with CORE-MATH: header bytes identical": "True",
+    "output 3, with CORE-MATH: bit-identical": 0,
+    "output 3, with CORE-MATH: header bytes identical": "True"
+   },
+   "seconds": 0.148,
+   "status": "pass"
+  },
+  {
+   "case": "interpolation-subtraction/bspline",
+   "category": "interpolation-subtraction",
+   "checks_passed": 27,
+   "checks_total": 27,
+   "failed_checks": [],
+   "measured": {
+    "output 1, with CORE-MATH: affine": "0.0e+00",
+    "output 1, with CORE-MATH: data type": "float32",
+    "output 1, with CORE-MATH: header (every field)": 0,
+    "output 1, with CORE-MATH: values (bit-identical)": 0,
+    "output 1: values against ANTs as built (its maths library)": "0.0e+00",
+    "output 2, with CORE-MATH: affine": "0.0e+00",
+    "output 2, with CORE-MATH: data type": "float32",
+    "output 2, with CORE-MATH: header (every field)": 0,
+    "output 2, with CORE-MATH: values (bit-identical)": 0,
+    "output 2: values against ANTs as built (its maths library)": "0.0e+00",
+    "output 3, with CORE-MATH: affine": "0.0e+00",
+    "output 3, with CORE-MATH: data type": "float32",
+    "output 3, with CORE-MATH: header (every field)": 0,
+    "output 3, with CORE-MATH: values (bit-identical)": 0,
+    "output 3: values against ANTs as built (its maths library)": "0.0e+00"
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 12096,
+    "output 1, with CORE-MATH: bit-identical": 0,
+    "output 1, with CORE-MATH: header bytes identical": "True",
+    "output 2, with CORE-MATH: bit-identical": 0,
+    "output 2, with CORE-MATH: header bytes identical": "True",
+    "output 3, with CORE-MATH: bit-identical": 0,
+    "output 3, with CORE-MATH: header bytes identical": "True"
+   },
+   "seconds": 0.133,
+   "status": "pass"
+  },
+  {
+   "case": "interpolation-subtraction/default",
+   "category": "interpolation-subtraction",
+   "checks_passed": 9,
+   "checks_total": 9,
+   "failed_checks": [],
+   "measured": {
+    "affine": "0.0e+00",
+    "data type": "float32",
+    "header (every field)": 0,
+    "values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 5544,
+    "bit-identical": 0,
+    "header bytes identical": "True"
+   },
+   "seconds": 0.018,
+   "status": "pass"
+  },
+  {
+   "case": "interpolation-subtraction/mean",
+   "category": "interpolation-subtraction",
+   "checks_passed": 11,
+   "checks_total": 11,
+   "failed_checks": [],
+   "measured": {
+    "values against ANTs as built (its maths library)": "0.0e+00",
+    "with CORE-MATH: affine": "0.0e+00",
+    "with CORE-MATH: data type": "float32",
+    "with CORE-MATH: header (every field)": 0,
+    "with CORE-MATH: values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 504,
+    "with CORE-MATH: bit-identical": 0,
+    "with CORE-MATH: header bytes identical": "True"
+   },
+   "seconds": 0.094,
+   "status": "pass"
+  },
+  {
+   "case": "interpolation-subtraction/unknown",
+   "category": "interpolation-subtraction",
+   "checks_passed": 9,
+   "checks_total": 9,
+   "failed_checks": [],
+   "measured": {
+    "affine": "0.0e+00",
+    "data type": "float32",
+    "header (every field)": 0,
+    "values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0,
+    "bit-identical": 0,
+    "header bytes identical": "True"
+   },
+   "seconds": 0.022,
+   "status": "pass"
+  },
+  {
+   "case": "interpolation-subtraction/odd",
+   "category": "interpolation-subtraction",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "D13 correction: the known result": 3.5860159721151397e-06
+   },
+   "reason": "ANTs killed by signal 11: ; larmorx exit 1: larmorx: upstream defect ANTS-198 (ImageMath) reproduced: an odd number of volumes stops here, as in ANTs [LARMORX_UPSTREAM_DEFECTS=fix corrects it]",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.089,
+   "status": "both-error"
+  },
+  {
+   "case": "interpolation-subtraction/control-only",
+   "category": "interpolation-subtraction",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "ANTs killed by signal 6: what():  basic_string: construction from null is not valid; larmorx exit 1: larmorx: upstream defect ANTS-198 (ImageMath) reproduced: a control series without a label series ends in an error, as in ANTs [LARMORX_UPSTREAM_DEFECTS=fix corrects it]",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.116,
+   "status": "both-error"
+  },
+  {
+   "case": "slice-timing/linear",
+   "category": "slice-timing",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "D13 correction: the known result": 0.007901023632167532
+   },
+   "reason": "ANTs exit 0: ; larmorx exit 0: larmorx: upstream defect ANTS-04 (ImageMath) reproduced: ImageMath SliceTimingCorrection failed and wrote nothing, and exits 0 as ANTs does [LARMORX_UPSTREAM_DEFECTS=fix corrects it]",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.024,
+   "status": "both-error"
+  },
+  {
+   "case": "slice-timing/bspline",
+   "category": "slice-timing",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "D13 correction: the known result": 0.00015654434850099434
+   },
+   "reason": "ANTs exit 0: ; larmorx exit 0: larmorx: upstream defect ANTS-04 (ImageMath) reproduced: ImageMath SliceTimingCorrection failed and wrote nothing, and exits 0 as ANTs does [LARMORX_UPSTREAM_DEFECTS=fix corrects it]",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.012,
+   "status": "both-error"
+  },
+  {
+   "case": "slice-timing/bspline-5",
+   "category": "slice-timing",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "D13 correction: the known result": 0.00042752840912810015
+   },
+   "reason": "ANTs exit 0: ; larmorx exit 0: larmorx: upstream defect ANTS-04 (ImageMath) reproduced: ImageMath SliceTimingCorrection failed and wrote nothing, and exits 0 as ANTs does [LARMORX_UPSTREAM_DEFECTS=fix corrects it]",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.014,
+   "status": "both-error"
+  },
+  {
+   "case": "slice-timing/sinc",
+   "category": "slice-timing",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "D13 correction: the known result": 0.003399457581118001
+   },
+   "reason": "ANTs exit 0: ; larmorx exit 0: larmorx: upstream defect ANTS-04 (ImageMath) reproduced: ImageMath SliceTimingCorrection failed and wrote nothing, and exits 0 as ANTs does [LARMORX_UPSTREAM_DEFECTS=fix corrects it]",
+   "reported": {
+    "D13 fix pass": 0
+   },
    "seconds": 0.043,
+   "status": "both-error"
+  },
+  {
+   "case": "slice-timing/sinc-7",
+   "category": "slice-timing",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "D13 correction: the known result": 0.003278525165470314
+   },
+   "reason": "ANTs exit 0: ; larmorx exit 0: larmorx: upstream defect ANTS-04 (ImageMath) reproduced: ImageMath SliceTimingCorrection failed and wrote nothing, and exits 0 as ANTs does [LARMORX_UPSTREAM_DEFECTS=fix corrects it]",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.028,
+   "status": "both-error"
+  },
+  {
+   "case": "slice-timing/default",
+   "category": "slice-timing",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "ANTs exit 0: Slice Dimension Size = 7; larmorx exit 0: larmorx: upstream defect ANTS-04 (ImageMath) reproduced: ImageMath SliceTimingCorrection failed and wrote nothing, and exits 0 as ANTs does [LARMORX_UPSTREAM_DEFECTS=fix corrects it]",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.008,
+   "status": "both-error"
+  },
+  {
+   "case": "slice-timing/too-long",
+   "category": "slice-timing",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "ANTs exit 0: Slice Dimension Size = 7; larmorx exit 0: larmorx: upstream defect ANTS-04 (ImageMath) reproduced: ImageMath SliceTimingCorrection failed and wrote nothing, and exits 0 as ANTs does [LARMORX_UPSTREAM_DEFECTS=fix corrects it]",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.01,
+   "status": "both-error"
+  },
+  {
+   "case": "label-stats/values",
+   "category": "label-stats",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "text file (every byte)": "True"
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.02,
+   "status": "pass"
+  },
+  {
+   "case": "label-stats/no-values",
+   "category": "label-stats",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "text file (every byte)": "True"
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.016,
+   "status": "pass"
+  },
+  {
+   "case": "label-stats/fractions",
+   "category": "label-stats",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "text file (every byte)": "True"
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.03,
+   "status": "pass"
+  },
+  {
+   "case": "label-stats/2d",
+   "category": "label-stats",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "text file (every byte)": "True"
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.013,
+   "status": "pass"
+  },
+  {
+   "case": "label-stats/4d",
+   "category": "label-stats",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "text file (every byte)": "True"
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.015,
+   "status": "pass"
+  },
+  {
+   "case": "label-stats/none",
+   "category": "label-stats",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "text file (every byte)": "True"
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.01,
+   "status": "pass"
+  },
+  {
+   "case": "label-stats/aseg",
+   "category": "label-stats",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "text file (every byte)": "True"
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.383,
+   "status": "pass"
+  },
+  {
+   "case": "roi-statistics/values",
+   "category": "roi-statistics",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "text file (every byte)": "True"
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.007,
+   "status": "pass"
+  },
+  {
+   "case": "roi-statistics/no-values",
+   "category": "roi-statistics",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "text file (every byte)": "True"
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.029,
+   "status": "pass"
+  },
+  {
+   "case": "roi-statistics/few-names",
+   "category": "roi-statistics",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "text file (every byte)": "True"
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.007,
+   "status": "pass"
+  },
+  {
+   "case": "roi-statistics/gap",
+   "category": "roi-statistics",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "text file (every byte)": "True"
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.016,
+   "status": "pass"
+  },
+  {
+   "case": "roi-statistics/no-file",
+   "category": "roi-statistics",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "text file (every byte)": "True"
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.043,
+   "status": "pass"
+  },
+  {
+   "case": "roi-statistics/2d",
+   "category": "roi-statistics",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "text file (every byte)": "True"
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.012,
+   "status": "pass"
+  },
+  {
+   "case": "roi-statistics/4d",
+   "category": "roi-statistics",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "measured": {
+    "text file (every byte)": "True"
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.009,
+   "status": "pass"
+  },
+  {
+   "case": "roi-statistics/no-image",
+   "category": "roi-statistics",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "ANTs killed by signal 6: what():  std::exception; larmorx exit 1: larmorx: ROIStatistics needs a file of names and a label image (ANTs aborts here)",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.086,
+   "status": "both-error"
+  },
+  {
+   "case": "label-thickness/3d",
+   "category": "label-thickness",
+   "checks_passed": 10,
+   "checks_total": 10,
+   "failed_checks": [],
+   "measured": {
+    "D13 correction: the known result": 2.074594764842637e-08,
+    "affine": "0.0e+00",
+    "data type": "float32",
+    "header (every field)": 0,
+    "values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 1173,
+    "bit-identical": 0,
+    "header bytes identical": "True"
+   },
+   "seconds": 0.059,
+   "status": "pass"
+  },
+  {
+   "case": "label-thickness/2d",
+   "category": "label-thickness",
+   "checks_passed": 10,
+   "checks_total": 10,
+   "failed_checks": [],
+   "measured": {
+    "D13 correction: the known result": 4.077748329130184e-08,
+    "affine": "0.0e+00",
+    "data type": "float32",
+    "header (every field)": 0,
+    "values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 274,
+    "bit-identical": 0,
+    "header bytes identical": "True"
+   },
+   "seconds": 0.033,
+   "status": "pass"
+  },
+  {
+   "case": "label-thickness/4d",
+   "category": "label-thickness",
+   "checks_passed": 10,
+   "checks_total": 10,
+   "failed_checks": [],
+   "measured": {
+    "D13 correction: the known result": 2.6376176085524163e-08,
+    "affine": "0.0e+00",
+    "data type": "float32",
+    "header (every field)": 0,
+    "values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 137,
+    "bit-identical": 0,
+    "header bytes identical": "True"
+   },
+   "seconds": 0.034,
+   "status": "pass"
+  },
+  {
+   "case": "label-thickness/dseg",
+   "category": "label-thickness",
+   "checks_passed": 9,
+   "checks_total": 9,
+   "failed_checks": [],
+   "measured": {
+    "affine": "0.0e+00",
+    "data type": "float32",
+    "header (every field)": 0,
+    "values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 694466,
+    "bit-identical": 0,
+    "header bytes identical": "True"
+   },
+   "seconds": 1.473,
+   "status": "pass"
+  },
+  {
+   "case": "label-surface/default",
+   "category": "label-surface",
+   "checks_passed": 9,
+   "checks_total": 9,
+   "failed_checks": [],
+   "measured": {
+    "affine": "0.0e+00",
+    "data type": "float32",
+    "header (every field)": 0,
+    "values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0,
+    "bit-identical": 0,
+    "header bytes identical": "True"
+   },
+   "seconds": 0.017,
+   "status": "pass"
+  },
+  {
+   "case": "label-surface/radius-2",
+   "category": "label-surface",
+   "checks_passed": 9,
+   "checks_total": 9,
+   "failed_checks": [],
+   "measured": {
+    "affine": "0.0e+00",
+    "data type": "float32",
+    "header (every field)": 0,
+    "values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0,
+    "bit-identical": 0,
+    "header bytes identical": "True"
+   },
+   "seconds": 0.015,
+   "status": "pass"
+  },
+  {
+   "case": "label-surface/2d",
+   "category": "label-surface",
+   "checks_passed": 9,
+   "checks_total": 9,
+   "failed_checks": [],
+   "measured": {
+    "affine": "0.0e+00",
+    "data type": "float32",
+    "header (every field)": 0,
+    "values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0,
+    "bit-identical": 0,
+    "header bytes identical": "True"
+   },
+   "seconds": 0.019,
+   "status": "pass"
+  },
+  {
+   "case": "label-surface/4d",
+   "category": "label-surface",
+   "checks_passed": 9,
+   "checks_total": 9,
+   "failed_checks": [],
+   "measured": {
+    "affine": "0.0e+00",
+    "data type": "float32",
+    "header (every field)": 0,
+    "values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0,
+    "bit-identical": 0,
+    "header bytes identical": "True"
+   },
+   "seconds": 0.055,
+   "status": "pass"
+  },
+  {
+   "case": "label-overlap/dice",
+   "category": "label-overlap",
+   "checks_passed": 18,
+   "checks_total": 18,
+   "failed_checks": [],
+   "measured": {
+    "output 1: text file (every byte)": "True",
+    "output 2: text file (every byte)": "True",
+    "output 3: affine": "0.0e+00",
+    "output 3: data type": "float32",
+    "output 3: header (every field)": 0,
+    "output 3: values (bit-identical)": 0,
+    "output 4: affine": "0.0e+00",
+    "output 4: data type": "float32",
+    "output 4: header (every field)": 0,
+    "output 4: values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0,
+    "output 3: bit-identical": 0,
+    "output 3: header bytes identical": "True",
+    "output 4: bit-identical": 0,
+    "output 4: header bytes identical": "True"
+   },
+   "seconds": 0.05,
+   "status": "pass"
+  },
+  {
+   "case": "label-overlap/distances",
+   "category": "label-overlap",
+   "checks_passed": 25,
+   "checks_total": 25,
+   "failed_checks": [],
+   "measured": {
+    "output 1: text file (every byte)": "True",
+    "output 2: text file (every byte)": "True",
+    "output 3: affine": "0.0e+00",
+    "output 3: data type": "float32",
+    "output 3: header (every field)": 0,
+    "output 3: values (bit-identical)": 0,
+    "output 4: affine": "0.0e+00",
+    "output 4: data type": "float32",
+    "output 4: header (every field)": 0,
+    "output 4: values (bit-identical)": 0,
+    "output 5: affine": "0.0e+00",
+    "output 5: data type": "float32",
+    "output 5: header (every field)": 0,
+    "output 5: values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0,
+    "output 3: bit-identical": 0,
+    "output 3: header bytes identical": "True",
+    "output 4: bit-identical": 0,
+    "output 4: header bytes identical": "True",
+    "output 5: bit-identical": 0,
+    "output 5: header bytes identical": "True"
+   },
+   "seconds": 0.069,
+   "status": "pass"
+  },
+  {
+   "case": "label-overlap/2d",
+   "category": "label-overlap",
+   "checks_passed": 25,
+   "checks_total": 25,
+   "failed_checks": [],
+   "measured": {
+    "output 1: text file (every byte)": "True",
+    "output 2: text file (every byte)": "True",
+    "output 3: affine": "0.0e+00",
+    "output 3: data type": "float32",
+    "output 3: header (every field)": 0,
+    "output 3: values (bit-identical)": 0,
+    "output 4: affine": "0.0e+00",
+    "output 4: data type": "float32",
+    "output 4: header (every field)": 0,
+    "output 4: values (bit-identical)": 0,
+    "output 5: affine": "0.0e+00",
+    "output 5: data type": "float32",
+    "output 5: header (every field)": 0,
+    "output 5: values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0,
+    "output 3: bit-identical": 0,
+    "output 3: header bytes identical": "True",
+    "output 4: bit-identical": 0,
+    "output 4: header bytes identical": "True",
+    "output 5: bit-identical": 0,
+    "output 5: header bytes identical": "True"
+   },
+   "seconds": 0.064,
+   "status": "pass"
+  },
+  {
+   "case": "label-overlap/4d",
+   "category": "label-overlap",
+   "checks_passed": 25,
+   "checks_total": 25,
+   "failed_checks": [],
+   "measured": {
+    "output 1: text file (every byte)": "True",
+    "output 2: text file (every byte)": "True",
+    "output 3: affine": "0.0e+00",
+    "output 3: data type": "float32",
+    "output 3: header (every field)": 0,
+    "output 3: values (bit-identical)": 0,
+    "output 4: affine": "0.0e+00",
+    "output 4: data type": "float32",
+    "output 4: header (every field)": 0,
+    "output 4: values (bit-identical)": 0,
+    "output 5: affine": "0.0e+00",
+    "output 5: data type": "float32",
+    "output 5: header (every field)": 0,
+    "output 5: values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0,
+    "output 3: bit-identical": 0,
+    "output 3: header bytes identical": "True",
+    "output 4: bit-identical": 0,
+    "output 4: header bytes identical": "True",
+    "output 5: bit-identical": 0,
+    "output 5: header bytes identical": "True"
+   },
+   "seconds": 0.063,
+   "status": "pass"
+  },
+  {
+   "case": "label-overlap/missing-label",
+   "category": "label-overlap",
+   "checks_passed": 18,
+   "checks_total": 18,
+   "failed_checks": [],
+   "measured": {
+    "output 1: text file (every byte)": "True",
+    "output 2: text file (every byte)": "True",
+    "output 3: affine": "0.0e+00",
+    "output 3: data type": "float32",
+    "output 3: header (every field)": 0,
+    "output 3: values (bit-identical)": 0,
+    "output 4: affine": "0.0e+00",
+    "output 4: data type": "float32",
+    "output 4: header (every field)": 0,
+    "output 4: values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0,
+    "output 3: bit-identical": 0,
+    "output 3: header bytes identical": "True",
+    "output 4: bit-identical": 0,
+    "output 4: header bytes identical": "True"
+   },
+   "seconds": 0.051,
+   "status": "pass"
+  },
+  {
+   "case": "label-overlap/fractions",
+   "category": "label-overlap",
+   "checks_passed": 18,
+   "checks_total": 18,
+   "failed_checks": [],
+   "measured": {
+    "output 1: text file (every byte)": "True",
+    "output 2: text file (every byte)": "True",
+    "output 3: affine": "0.0e+00",
+    "output 3: data type": "float32",
+    "output 3: header (every field)": 0,
+    "output 3: values (bit-identical)": 0,
+    "output 4: affine": "0.0e+00",
+    "output 4: data type": "float32",
+    "output 4: header (every field)": 0,
+    "output 4: values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0,
+    "output 3: bit-identical": 0,
+    "output 3: header bytes identical": "True",
+    "output 4: bit-identical": 0,
+    "output 4: header bytes identical": "True"
+   },
+   "seconds": 0.05,
+   "status": "pass"
+  },
+  {
+   "case": "label-overlap/nothing-shared",
+   "category": "label-overlap",
+   "checks_passed": 17,
+   "checks_total": 17,
+   "failed_checks": [],
+   "measured": {
+    "output 1: text file (every byte)": "True",
+    "output 2: affine": "0.0e+00",
+    "output 2: data type": "float32",
+    "output 2: header (every field)": 0,
+    "output 2: values (bit-identical)": 0,
+    "output 3: affine": "0.0e+00",
+    "output 3: data type": "float32",
+    "output 3: header (every field)": 0,
+    "output 3: values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0,
+    "output 2: bit-identical": 0,
+    "output 2: header bytes identical": "True",
+    "output 3: bit-identical": 0,
+    "output 3: header bytes identical": "True"
+   },
+   "seconds": 0.049,
+   "status": "pass"
+  },
+  {
+   "case": "label-overlap/one-image",
+   "category": "label-overlap",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "ANTs killed by signal 11: ; larmorx exit 1: larmorx: ImageMath DiceAndMinDistSum needs at least 2 operand(s) (ANTs reads past the arguments here)",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.079,
+   "status": "both-error"
+  },
+  {
+   "case": "label-interfaces/remove-3d",
+   "category": "label-interfaces",
+   "checks_passed": 10,
+   "checks_total": 10,
+   "failed_checks": [],
+   "measured": {
+    "D13 correction: the known result": 0.0,
+    "affine": "0.0e+00",
+    "data type": "float32",
+    "header (every field)": 0,
+    "values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 112,
+    "bit-identical": 0,
+    "header bytes identical": "True"
+   },
+   "seconds": 0.022,
+   "status": "pass"
+  },
+  {
+   "case": "label-interfaces/remove-2d",
+   "category": "label-interfaces",
+   "checks_passed": 10,
+   "checks_total": 10,
+   "failed_checks": [],
+   "measured": {
+    "D13 correction: the known result": 0.0,
+    "affine": "0.0e+00",
+    "data type": "float32",
+    "header (every field)": 0,
+    "values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 24,
+    "bit-identical": 0,
+    "header bytes identical": "True"
+   },
+   "seconds": 0.023,
+   "status": "pass"
+  },
+  {
+   "case": "label-interfaces/remove-4d",
+   "category": "label-interfaces",
+   "checks_passed": 10,
+   "checks_total": 10,
+   "failed_checks": [],
+   "measured": {
+    "D13 correction: the known result": 0.0,
+    "affine": "0.0e+00",
+    "data type": "float32",
+    "header (every field)": 0,
+    "values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 28,
+    "bit-identical": 0,
+    "header bytes identical": "True"
+   },
+   "seconds": 0.042,
+   "status": "pass"
+  },
+  {
+   "case": "label-interfaces/enumerate",
+   "category": "label-interfaces",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "ANTs killed by signal 6: ITK ERROR: NiftiImageIO(0x647aa16c9410): ERROR: nifti library failed to write image: face<tmp>/ants/out.nii.gz; larmorx exit 1: larmorx: upstream defect ANTS-211 (ImageMath) reproduced: the interfaces' shares go to 'face<tmp>/larmorx/out.nii.gz', as in ANTs [LARMORX_UPSTREAM_DEFECTS=fix corrects it]",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.131,
+   "status": "both-error"
+  },
+  {
+   "case": "cluster-threshold/27",
+   "category": "cluster-threshold",
+   "checks_passed": 9,
+   "checks_total": 9,
+   "failed_checks": [],
+   "measured": {
+    "affine": "0.0e+00",
+    "data type": "float32",
+    "header (every field)": 0,
+    "values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 54,
+    "bit-identical": 0,
+    "header bytes identical": "True"
+   },
+   "seconds": 0.041,
+   "status": "pass"
+  },
+  {
+   "case": "cluster-threshold/9",
+   "category": "cluster-threshold",
+   "checks_passed": 9,
+   "checks_total": 9,
+   "failed_checks": [],
+   "measured": {
+    "affine": "0.0e+00",
+    "data type": "float32",
+    "header (every field)": 0,
+    "values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0,
+    "bit-identical": 0,
+    "header bytes identical": "True"
+   },
+   "seconds": 0.049,
+   "status": "pass"
+  },
+  {
+   "case": "cluster-threshold/default",
+   "category": "cluster-threshold",
+   "checks_passed": 9,
+   "checks_total": 9,
+   "failed_checks": [],
+   "measured": {
+    "affine": "0.0e+00",
+    "data type": "float32",
+    "header (every field)": 0,
+    "values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0,
+    "bit-identical": 0,
+    "header bytes identical": "True"
+   },
+   "seconds": 0.057,
+   "status": "pass"
+  },
+  {
+   "case": "cluster-threshold/all-smaller",
+   "category": "cluster-threshold",
+   "checks_passed": 9,
+   "checks_total": 9,
+   "failed_checks": [],
+   "measured": {
+    "affine": "0.0e+00",
+    "data type": "float32",
+    "header (every field)": 0,
+    "values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0,
+    "bit-identical": 0,
+    "header bytes identical": "True"
+   },
+   "seconds": 0.078,
+   "status": "pass"
+  },
+  {
+   "case": "cluster-threshold/2d",
+   "category": "cluster-threshold",
+   "checks_passed": 9,
+   "checks_total": 9,
+   "failed_checks": [],
+   "measured": {
+    "affine": "0.0e+00",
+    "data type": "float32",
+    "header (every field)": 0,
+    "values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0,
+    "bit-identical": 0,
+    "header bytes identical": "True"
+   },
+   "seconds": 0.038,
+   "status": "pass"
+  },
+  {
+   "case": "staple/three",
+   "category": "staple",
+   "checks_passed": 30,
+   "checks_total": 30,
+   "failed_checks": [],
+   "measured": {
+    "output 1: affine": "0.0e+00",
+    "output 1: data type": "float32",
+    "output 1: header (every field)": 0,
+    "output 1: values (bit-identical)": 0,
+    "output 2: affine": "0.0e+00",
+    "output 2: data type": "float32",
+    "output 2: header (every field)": 0,
+    "output 2: values (bit-identical)": 0,
+    "output 3: affine": "0.0e+00",
+    "output 3: data type": "float32",
+    "output 3: header (every field)": 0,
+    "output 3: values (bit-identical)": 0,
+    "output 4: affine": "0.0e+00",
+    "output 4: data type": "float32",
+    "output 4: header (every field)": 0,
+    "output 4: values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0,
+    "output 1: bit-identical": 0,
+    "output 1: header bytes identical": "True",
+    "output 2: bit-identical": 0,
+    "output 2: header bytes identical": "True",
+    "output 3: bit-identical": 0,
+    "output 3: header bytes identical": "True",
+    "output 4: bit-identical": 0,
+    "output 4: header bytes identical": "True"
+   },
+   "seconds": 0.098,
+   "status": "pass"
+  },
+  {
+   "case": "staple/confidence",
+   "category": "staple",
+   "checks_passed": 30,
+   "checks_total": 30,
+   "failed_checks": [],
+   "measured": {
+    "output 1: affine": "0.0e+00",
+    "output 1: data type": "float32",
+    "output 1: header (every field)": 0,
+    "output 1: values (bit-identical)": 0,
+    "output 2: affine": "0.0e+00",
+    "output 2: data type": "float32",
+    "output 2: header (every field)": 0,
+    "output 2: values (bit-identical)": 0,
+    "output 3: affine": "0.0e+00",
+    "output 3: data type": "float32",
+    "output 3: header (every field)": 0,
+    "output 3: values (bit-identical)": 0,
+    "output 4: affine": "0.0e+00",
+    "output 4: data type": "float32",
+    "output 4: header (every field)": 0,
+    "output 4: values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0,
+    "output 1: bit-identical": 0,
+    "output 1: header bytes identical": "True",
+    "output 2: bit-identical": 0,
+    "output 2: header bytes identical": "True",
+    "output 3: bit-identical": 0,
+    "output 3: header bytes identical": "True",
+    "output 4: bit-identical": 0,
+    "output 4: header bytes identical": "True"
+   },
+   "seconds": 0.139,
+   "status": "pass"
+  },
+  {
+   "case": "staple/2d",
+   "category": "staple",
+   "checks_passed": 30,
+   "checks_total": 30,
+   "failed_checks": [],
+   "measured": {
+    "output 1: affine": "0.0e+00",
+    "output 1: data type": "float32",
+    "output 1: header (every field)": 0,
+    "output 1: values (bit-identical)": 0,
+    "output 2: affine": "0.0e+00",
+    "output 2: data type": "float32",
+    "output 2: header (every field)": 0,
+    "output 2: values (bit-identical)": 0,
+    "output 3: affine": "0.0e+00",
+    "output 3: data type": "float32",
+    "output 3: header (every field)": 0,
+    "output 3: values (bit-identical)": 0,
+    "output 4: affine": "0.0e+00",
+    "output 4: data type": "float32",
+    "output 4: header (every field)": 0,
+    "output 4: values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0,
+    "output 1: bit-identical": 0,
+    "output 1: header bytes identical": "True",
+    "output 2: bit-identical": 0,
+    "output 2: header bytes identical": "True",
+    "output 3: bit-identical": 0,
+    "output 3: header bytes identical": "True",
+    "output 4: bit-identical": 0,
+    "output 4: header bytes identical": "True"
+   },
+   "seconds": 0.105,
+   "status": "pass"
+  },
+  {
+   "case": "staple/gap",
+   "category": "staple",
+   "checks_passed": 30,
+   "checks_total": 30,
+   "failed_checks": [],
+   "measured": {
+    "output 1: affine": "0.0e+00",
+    "output 1: data type": "float32",
+    "output 1: header (every field)": 0,
+    "output 1: values (bit-identical)": 0,
+    "output 2: affine": "0.0e+00",
+    "output 2: data type": "float32",
+    "output 2: header (every field)": 0,
+    "output 2: values (bit-identical)": 0,
+    "output 3: affine": "0.0e+00",
+    "output 3: data type": "float32",
+    "output 3: header (every field)": 0,
+    "output 3: values (bit-identical)": 0,
+    "output 4: affine": "0.0e+00",
+    "output 4: data type": "float32",
+    "output 4: header (every field)": 0,
+    "output 4: values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 3456,
+    "output 1: bit-identical": 0,
+    "output 1: header bytes identical": "True",
+    "output 2: bit-identical": 0,
+    "output 2: header bytes identical": "True",
+    "output 3: bit-identical": 0,
+    "output 3: header bytes identical": "True",
+    "output 4: bit-identical": 0,
+    "output 4: header bytes identical": "True"
+   },
+   "seconds": 0.055,
+   "status": "pass"
+  },
+  {
+   "case": "staple/other-size",
+   "category": "staple",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "ANTs killed by signal 6: Requested region is (at least partially) outside the largest possible region.; larmorx exit 1: larmorx: STAPLE: '/tmp/lx-ants-inputs-k1racoxk/tables-segmentation.nii.gz' is [9, 8, 7], the first image [18, 16, 12]: not the same size (ANTs aborts)",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.132,
+   "status": "both-error"
+  },
+  {
+   "case": "correlation-voting/three",
+   "category": "correlation-voting",
+   "checks_passed": 10,
+   "checks_total": 10,
+   "failed_checks": [],
+   "measured": {
+    "D13 correction: the known result": 0,
+    "affine": "0.0e+00",
+    "data type": "int32",
+    "header (every field)": 0,
+    "values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0,
+    "bit-identical": 0,
+    "header bytes identical": "True"
+   },
+   "seconds": 0.138,
+   "status": "pass"
+  },
+  {
+   "case": "correlation-voting/default-radius",
+   "category": "correlation-voting",
+   "checks_passed": 9,
+   "checks_total": 9,
+   "failed_checks": [],
+   "measured": {
+    "affine": "0.0e+00",
+    "data type": "int32",
+    "header (every field)": 0,
+    "values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 3,
+    "bit-identical": 0,
+    "header bytes identical": "True"
+   },
+   "seconds": 0.114,
+   "status": "pass"
+  },
+  {
+   "case": "correlation-voting/2d",
+   "category": "correlation-voting",
+   "checks_passed": 9,
+   "checks_total": 9,
+   "failed_checks": [],
+   "measured": {
+    "affine": "0.0e+00",
+    "data type": "int32",
+    "header (every field)": 0,
+    "values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0,
+    "bit-identical": 0,
+    "header bytes identical": "True"
+   },
+   "seconds": 0.027,
+   "status": "pass"
+  },
+  {
+   "case": "correlation-voting/constant",
+   "category": "correlation-voting",
+   "checks_passed": 9,
+   "checks_total": 9,
+   "failed_checks": [],
+   "measured": {
+    "affine": "0.0e+00",
+    "data type": "int32",
+    "header (every field)": 0,
+    "values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 2,
+    "bit-identical": 0,
+    "header bytes identical": "True"
+   },
+   "seconds": 0.021,
+   "status": "pass"
+  },
+  {
+   "case": "tissue-order/123",
+   "category": "tissue-order",
+   "checks_passed": 31,
+   "checks_total": 31,
+   "failed_checks": [],
+   "measured": {
+    "output 1: affine": "0.0e+00",
+    "output 1: data type": "float32",
+    "output 1: header (every field)": 0,
+    "output 1: values (bit-identical)": 0,
+    "output 2: affine": "0.0e+00",
+    "output 2: data type": "float32",
+    "output 2: header (every field)": 0,
+    "output 2: values (bit-identical)": 0,
+    "output 3: affine": "0.0e+00",
+    "output 3: data type": "float32",
+    "output 3: header (every field)": 0,
+    "output 3: values (bit-identical)": 0,
+    "output 4: affine": "0.0e+00",
+    "output 4: data type": "float32",
+    "output 4: header (every field)": 0,
+    "output 4: values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0,
+    "output 1: bit-identical": 0,
+    "output 1: header bytes identical": "True",
+    "output 2: bit-identical": 0,
+    "output 2: header bytes identical": "True",
+    "output 3: bit-identical": 0,
+    "output 3: header bytes identical": "True",
+    "output 4: bit-identical": 0,
+    "output 4: header bytes identical": "True"
+   },
+   "seconds": 0.19,
+   "status": "pass"
+  },
+  {
+   "case": "tissue-order/132",
+   "category": "tissue-order",
+   "checks_passed": 31,
+   "checks_total": 31,
+   "failed_checks": [],
+   "measured": {
+    "output 1: affine": "0.0e+00",
+    "output 1: data type": "float32",
+    "output 1: header (every field)": 0,
+    "output 1: values (bit-identical)": 0,
+    "output 2: affine": "0.0e+00",
+    "output 2: data type": "float32",
+    "output 2: header (every field)": 0,
+    "output 2: values (bit-identical)": 0,
+    "output 3: affine": "0.0e+00",
+    "output 3: data type": "float64",
+    "output 3: header (every field)": 0,
+    "output 3: values (bit-identical)": 0,
+    "output 4: affine": "0.0e+00",
+    "output 4: data type": "float64",
+    "output 4: header (every field)": 0,
+    "output 4: values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 3456,
+    "output 1: bit-identical": 0,
+    "output 1: header bytes identical": "True",
+    "output 2: bit-identical": 0,
+    "output 2: header bytes identical": "True",
+    "output 3: bit-identical": 0,
+    "output 3: header bytes identical": "True",
+    "output 4: bit-identical": 0,
+    "output 4: header bytes identical": "True"
+   },
+   "seconds": 0.28,
+   "status": "pass"
+  },
+  {
+   "case": "tissue-order/213",
+   "category": "tissue-order",
+   "checks_passed": 31,
+   "checks_total": 31,
+   "failed_checks": [],
+   "measured": {
+    "output 1: affine": "0.0e+00",
+    "output 1: data type": "uint32",
+    "output 1: header (every field)": 0,
+    "output 1: values (bit-identical)": 0,
+    "output 2: affine": "0.0e+00",
+    "output 2: data type": "float64",
+    "output 2: header (every field)": 0,
+    "output 2: values (bit-identical)": 0,
+    "output 3: affine": "0.0e+00",
+    "output 3: data type": "float64",
+    "output 3: header (every field)": 0,
+    "output 3: values (bit-identical)": 0,
+    "output 4: affine": "0.0e+00",
+    "output 4: data type": "float32",
+    "output 4: header (every field)": 0,
+    "output 4: values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0,
+    "output 1: bit-identical": 0,
+    "output 1: header bytes identical": "True",
+    "output 2: bit-identical": 0,
+    "output 2: header bytes identical": "True",
+    "output 3: bit-identical": 0,
+    "output 3: header bytes identical": "True",
+    "output 4: bit-identical": 0,
+    "output 4: header bytes identical": "True"
+   },
+   "seconds": 0.289,
+   "status": "pass"
+  },
+  {
+   "case": "tissue-order/321",
+   "category": "tissue-order",
+   "checks_passed": 31,
+   "checks_total": 31,
+   "failed_checks": [],
+   "measured": {
+    "output 1: affine": "0.0e+00",
+    "output 1: data type": "uint32",
+    "output 1: header (every field)": 0,
+    "output 1: values (bit-identical)": 0,
+    "output 2: affine": "0.0e+00",
+    "output 2: data type": "float64",
+    "output 2: header (every field)": 0,
+    "output 2: values (bit-identical)": 0,
+    "output 3: affine": "0.0e+00",
+    "output 3: data type": "float32",
+    "output 3: header (every field)": 0,
+    "output 3: values (bit-identical)": 0,
+    "output 4: affine": "0.0e+00",
+    "output 4: data type": "float64",
+    "output 4: header (every field)": 0,
+    "output 4: values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0,
+    "output 1: bit-identical": 0,
+    "output 1: header bytes identical": "True",
+    "output 2: bit-identical": 0,
+    "output 2: header bytes identical": "True",
+    "output 3: bit-identical": 0,
+    "output 3: header bytes identical": "True",
+    "output 4: bit-identical": 0,
+    "output 4: header bytes identical": "True"
+   },
+   "seconds": 0.305,
+   "status": "pass"
+  },
+  {
+   "case": "tissue-order/231",
+   "category": "tissue-order",
+   "checks_passed": 31,
+   "checks_total": 31,
+   "failed_checks": [],
+   "measured": {
+    "output 1: affine": "0.0e+00",
+    "output 1: data type": "uint32",
+    "output 1: header (every field)": 0,
+    "output 1: values (bit-identical)": 0,
+    "output 2: affine": "0.0e+00",
+    "output 2: data type": "float64",
+    "output 2: header (every field)": 0,
+    "output 2: values (bit-identical)": 0,
+    "output 3: affine": "0.0e+00",
+    "output 3: data type": "float64",
+    "output 3: header (every field)": 0,
+    "output 3: values (bit-identical)": 0,
+    "output 4: affine": "0.0e+00",
+    "output 4: data type": "float64",
+    "output 4: header (every field)": 0,
+    "output 4: values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 6912,
+    "output 1: bit-identical": 0,
+    "output 1: header bytes identical": "True",
+    "output 2: bit-identical": 0,
+    "output 2: header bytes identical": "True",
+    "output 3: bit-identical": 0,
+    "output 3: header bytes identical": "True",
+    "output 4: bit-identical": 0,
+    "output 4: header bytes identical": "True"
+   },
+   "seconds": 0.276,
+   "status": "pass"
+  },
+  {
+   "case": "tissue-order/312",
+   "category": "tissue-order",
+   "checks_passed": 31,
+   "checks_total": 31,
+   "failed_checks": [],
+   "measured": {
+    "output 1: affine": "0.0e+00",
+    "output 1: data type": "uint32",
+    "output 1: header (every field)": 0,
+    "output 1: values (bit-identical)": 0,
+    "output 2: affine": "0.0e+00",
+    "output 2: data type": "float64",
+    "output 2: header (every field)": 0,
+    "output 2: values (bit-identical)": 0,
+    "output 3: affine": "0.0e+00",
+    "output 3: data type": "float64",
+    "output 3: header (every field)": 0,
+    "output 3: values (bit-identical)": 0,
+    "output 4: affine": "0.0e+00",
+    "output 4: data type": "float64",
+    "output 4: header (every field)": 0,
+    "output 4: values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 6912,
+    "output 1: bit-identical": 0,
+    "output 1: header bytes identical": "True",
+    "output 2: bit-identical": 0,
+    "output 2: header bytes identical": "True",
+    "output 3: bit-identical": 0,
+    "output 3: header bytes identical": "True",
+    "output 4: bit-identical": 0,
+    "output 4: header bytes identical": "True"
+   },
+   "seconds": 0.276,
+   "status": "pass"
+  },
+  {
+   "case": "tissue-order/few-operands",
+   "category": "tissue-order",
+   "checks_passed": 1,
+   "checks_total": 1,
+   "failed_checks": [],
+   "reason": "ANTs exit 0: ; larmorx exit 0: larmorx: upstream defect ANTS-04 (ImageMath) reproduced: ImageMath Check3TissueLabeling failed and wrote nothing, and exits 0 as ANTs does [LARMORX_UPSTREAM_DEFECTS=fix corrects it]",
+   "reported": {
+    "D13 fix pass": 0
+   },
+   "seconds": 0.011,
+   "status": "both-error"
+  },
+  {
+   "case": "pure-tissue/three",
+   "category": "pure-tissue",
+   "checks_passed": 9,
+   "checks_total": 9,
+   "failed_checks": [],
+   "measured": {
+    "affine": "0.0e+00",
+    "data type": "float32",
+    "header (every field)": 0,
+    "values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0,
+    "bit-identical": 0,
+    "header bytes identical": "True"
+   },
+   "seconds": 0.053,
+   "status": "pass"
+  },
+  {
+   "case": "pure-tissue/one",
+   "category": "pure-tissue",
+   "checks_passed": 9,
+   "checks_total": 9,
+   "failed_checks": [],
+   "measured": {
+    "affine": "0.0e+00",
+    "data type": "float32",
+    "header (every field)": 0,
+    "values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0,
+    "bit-identical": 0,
+    "header bytes identical": "True"
+   },
+   "seconds": 0.018,
+   "status": "pass"
+  },
+  {
+   "case": "pure-tissue/2d",
+   "category": "pure-tissue",
+   "checks_passed": 9,
+   "checks_total": 9,
+   "failed_checks": [],
+   "measured": {
+    "affine": "0.0e+00",
+    "data type": "float32",
+    "header (every field)": 0,
+    "values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0,
+    "bit-identical": 0,
+    "header bytes identical": "True"
+   },
+   "seconds": 0.054,
+   "status": "pass"
+  },
+  {
+   "case": "pure-tissue/real",
+   "category": "pure-tissue",
+   "checks_passed": 9,
+   "checks_total": 9,
+   "failed_checks": [],
+   "measured": {
+    "affine": "0.0e+00",
+    "data type": "float32",
+    "header (every field)": 0,
+    "values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0,
+    "bit-identical": 0,
+    "header bytes identical": "True"
+   },
+   "seconds": 1.171,
+   "status": "pass"
+  },
+  {
+   "case": "cluster-threshold/4d",
+   "category": "cluster-threshold",
+   "checks_passed": 9,
+   "checks_total": 9,
+   "failed_checks": [],
+   "measured": {
+    "affine": "0.0e+00",
+    "data type": "float32",
+    "header (every field)": 0,
+    "values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0,
+    "bit-identical": 0,
+    "header bytes identical": "True"
+   },
+   "seconds": 0.244,
+   "status": "pass"
+  },
+  {
+   "case": "correlation-voting/4d",
+   "category": "correlation-voting",
+   "checks_passed": 9,
+   "checks_total": 9,
+   "failed_checks": [],
+   "measured": {
+    "affine": "0.0e+00",
+    "data type": "int32",
+    "header (every field)": 0,
+    "values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0,
+    "bit-identical": 0,
+    "header bytes identical": "True"
+   },
+   "seconds": 0.329,
+   "status": "pass"
+  },
+  {
+   "case": "pure-tissue/4d",
+   "category": "pure-tissue",
+   "checks_passed": 9,
+   "checks_total": 9,
+   "failed_checks": [],
+   "measured": {
+    "affine": "0.0e+00",
+    "data type": "float32",
+    "header (every field)": 0,
+    "values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0,
+    "bit-identical": 0,
+    "header bytes identical": "True"
+   },
+   "seconds": 0.148,
+   "status": "pass"
+  },
+  {
+   "case": "tissue-order/2d",
+   "category": "tissue-order",
+   "checks_passed": 30,
+   "checks_total": 30,
+   "failed_checks": [],
+   "measured": {
+    "output 1: affine": "0.0e+00",
+    "output 1: data type": "uint32",
+    "output 1: header (every field)": 0,
+    "output 1: values (bit-identical)": 0,
+    "output 2: affine": "0.0e+00",
+    "output 2: data type": "float64",
+    "output 2: header (every field)": 0,
+    "output 2: values (bit-identical)": 0,
+    "output 3: affine": "0.0e+00",
+    "output 3: data type": "float64",
+    "output 3: header (every field)": 0,
+    "output 3: values (bit-identical)": 0,
+    "output 4: affine": "0.0e+00",
+    "output 4: data type": "float32",
+    "output 4: header (every field)": 0,
+    "output 4: values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0,
+    "output 1: bit-identical": 0,
+    "output 1: header bytes identical": "True",
+    "output 2: bit-identical": 0,
+    "output 2: header bytes identical": "True",
+    "output 3: bit-identical": 0,
+    "output 3: header bytes identical": "True",
+    "output 4: bit-identical": 0,
+    "output 4: header bytes identical": "True"
+   },
+   "seconds": 0.212,
    "status": "pass"
   },
   {
@@ -12319,7 +14922,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.013,
+   "seconds": 0.036,
    "status": "pass"
   },
   {
@@ -12340,7 +14943,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.032,
+   "seconds": 0.053,
    "status": "pass"
   },
   {
@@ -12361,7 +14964,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.011,
+   "seconds": 0.033,
    "status": "pass"
   },
   {
@@ -12382,7 +14985,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.027,
+   "seconds": 0.085,
    "status": "pass"
   },
   {
@@ -12403,7 +15006,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.016,
+   "seconds": 0.032,
    "status": "pass"
   },
   {
@@ -12424,7 +15027,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.027,
+   "seconds": 0.067,
    "status": "pass"
   },
   {
@@ -12445,7 +15048,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.012,
+   "seconds": 0.049,
    "status": "pass"
   },
   {
@@ -12466,7 +15069,7 @@
     "bit-identical": 14,
     "header bytes identical": "True"
    },
-   "seconds": 0.024,
+   "seconds": 0.066,
    "status": "pass"
   },
   {
@@ -12487,7 +15090,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.036,
+   "seconds": 0.017,
    "status": "pass"
   },
   {
@@ -12508,7 +15111,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.049,
+   "seconds": 0.058,
    "status": "pass"
   },
   {
@@ -12529,7 +15132,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.013,
+   "seconds": 0.06,
    "status": "pass"
   },
   {
@@ -12550,7 +15153,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.045,
+   "seconds": 0.056,
    "status": "pass"
   },
   {
@@ -12571,7 +15174,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.04,
+   "seconds": 0.045,
    "status": "pass"
   },
   {
@@ -12592,7 +15195,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.033,
+   "seconds": 0.029,
    "status": "pass"
   },
   {
@@ -12613,7 +15216,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.011,
+   "seconds": 0.023,
    "status": "pass"
   },
   {
@@ -12634,7 +15237,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.04,
+   "seconds": 0.053,
    "status": "pass"
   },
   {
@@ -12655,7 +15258,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.013,
+   "seconds": 0.025,
    "status": "pass"
   },
   {
@@ -12676,7 +15279,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.028,
+   "seconds": 0.043,
    "status": "pass"
   },
   {
@@ -12697,7 +15300,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.013,
+   "seconds": 0.033,
    "status": "pass"
   },
   {
@@ -12718,7 +15321,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.023,
+   "seconds": 0.029,
    "status": "pass"
   },
   {
@@ -12739,7 +15342,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.015,
+   "seconds": 0.028,
    "status": "pass"
   },
   {
@@ -12781,7 +15384,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.01,
+   "seconds": 0.022,
    "status": "pass"
   },
   {
@@ -12802,7 +15405,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.014,
+   "seconds": 0.051,
    "status": "pass"
   },
   {
@@ -12823,7 +15426,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.012,
+   "seconds": 0.024,
    "status": "pass"
   },
   {
@@ -12844,7 +15447,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.025,
+   "seconds": 0.031,
    "status": "pass"
   },
   {
@@ -12865,7 +15468,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.012,
+   "seconds": 0.038,
    "status": "pass"
   },
   {
@@ -12886,7 +15489,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.021,
+   "seconds": 0.037,
    "status": "pass"
   },
   {
@@ -12907,7 +15510,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.022,
+   "seconds": 0.067,
    "status": "pass"
   },
   {
@@ -12928,7 +15531,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.046,
+   "seconds": 0.053,
    "status": "pass"
   },
   {
@@ -12949,7 +15552,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.017,
+   "seconds": 0.05,
    "status": "pass"
   },
   {
@@ -12970,7 +15573,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.016,
+   "seconds": 0.059,
    "status": "pass"
   },
   {
@@ -12991,7 +15594,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.015,
+   "seconds": 0.041,
    "status": "pass"
   },
   {
@@ -13012,7 +15615,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.023,
+   "seconds": 0.04,
    "status": "pass"
   },
   {
@@ -13033,7 +15636,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.024,
+   "seconds": 0.036,
    "status": "pass"
   },
   {
@@ -13054,16 +15657,16 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.028,
+   "seconds": 0.056,
    "status": "pass"
   }
  ],
  "suite": "ants-image-math",
  "summary": {
-  "both-error": 65,
+  "both-error": 95,
   "expected-divergence": 0,
   "fail": 0,
-  "pass": 584,
+  "pass": 676,
   "skipped": 0
  },
  "tier": "standard"

@@ -17,7 +17,7 @@ use crate::shape::{Four, Shape};
 use crate::threads::each;
 
 /// The vertices of a block.
-const BLOCK: usize = 4096;
+pub const BLOCK: usize = 4096;
 /// The passes a tile does by itself.
 const DEEP: usize = 8;
 
@@ -39,6 +39,8 @@ struct Tile {
     /// The runs of the own vertices, of the first ring, ...
     runs: Vec<Vec<Run>>,
     near: Vec<u16>,
+    /// The vertices up to each ring: the own ones, with the first ring, ...
+    ends: Vec<usize>,
 }
 
 /// A mesh's vertices arranged for passes over their neighbours.
@@ -270,18 +272,24 @@ impl Arrangement {
         }
     }
 
+    /// Each place's neighbours: where its list begins in one flat list of places; the end of the last one closes it.
+    pub(crate) fn lists(&self) -> (Vec<u32>, &[u32]) {
+        let n = self.order.old_of().len();
+        let mut start = vec![0u32; n + 1];
+        for r in &self.runs {
+            for i in 0..r.count {
+                start[(r.first + i) as usize] = r.at + i * r.near;
+            }
+        }
+        start[n] = self.near.len() as u32;
+        (start, &self.near)
+    }
+
     /// The tiles, made when several threads first want them.
     fn tiles(&self) -> &[Tile] {
         self.tiles.get_or_init(|| {
             let n = self.order.old_of().len();
-            // where each vertex's list begins, and how long it is
-            let mut start = vec![0u32; n + 1];
-            for r in &self.runs {
-                for i in 0..r.count {
-                    start[(r.first + i) as usize] = r.at + i * r.near;
-                }
-            }
-            start[n] = self.near.len() as u32;
+            let (start, _) = self.lists();
             let list =
                 |v: u32| &self.near[start[v as usize] as usize..start[v as usize + 1] as usize];
             let mut place = vec![u32::MAX; n];
@@ -325,6 +333,7 @@ impl Arrangement {
                     // (a block and eight rings around it: some ten thousand vertices)
                     let small = all.len() <= usize::from(u16::MAX);
                     Tile {
+                        ends: ends[1..].to_vec(),
                         all: if small { all } else { Vec::new() },
                         runs,
                         near,
@@ -332,6 +341,12 @@ impl Arrangement {
                 })
                 .collect()
         })
+    }
+
+    /// `passes` averages of a vector per vertex over the first ring (`MRISaverageGradients`, §104.1), in this arrangement's order; every
+    /// number is one.
+    pub fn average(&self, values: &mut Vec<Four>, passes: usize, threads: usize) {
+        self.smooth::<Reciprocal>(values, passes, threads);
     }
 
     /// `passes` means over the first ring of values in this arrangement's order.
@@ -368,6 +383,214 @@ impl Arrangement {
             each(threads, jobs, wide::run);
             std::mem::swap(values, &mut work);
         }
+    }
+}
+
+/// Many averages at once, as a sum of few: `W^k`, `W` one average, is a sum of Chebyshev polynomials of `W`, whose weights are the binomial
+/// numbers and fall off beyond the root of `k`. `W` is a mean with weights that a change of measure makes symmetric, so its eigenvalues lie
+/// between -1 and 1, where every one of these polynomials does too: leaving out the terms whose weights together are [`LEFT_OUT`] changes no
+/// value by more than that part of the largest. For 1,024 averages 156 passes are left.
+///
+/// For an even `k` the polynomials are those of `S = 2 W² - 1`: `t(i + 1) = 2 S t(i) - t(i - 1)`, two passes each.
+#[derive(Clone, Debug)]
+struct Terms {
+    weight: Vec<f32>,
+}
+
+/// The weight of the terms left out.
+const LEFT_OUT: f64 = 1e-7;
+/// The averages from which the sum is shorter than the averages themselves.
+const MANY: usize = 100;
+
+impl Terms {
+    /// Of an even number of averages.
+    fn new(passes: usize) -> Terms {
+        // C(k, k/2 - i) / 2^k, from the middle outwards, relative to the middle one
+        let half = (passes / 2) as f64;
+        let mut weight = vec![1.0];
+        let mut last = 1.0;
+        for i in 0..passes / 2 {
+            last *= (half - i as f64) / (half + i as f64 + 1.0);
+            weight.push(2.0 * last);
+        }
+        let whole: f64 = weight.iter().sum();
+        let mut kept = 0.0;
+        let many = weight.iter().take_while(|&&w| {
+            kept += w;
+            kept - w < whole * (1.0 - LEFT_OUT)
+        });
+        let many = many.count();
+        weight.truncate(many);
+        let whole: f64 = weight.iter().sum();
+        Terms {
+            weight: weight.iter().map(|w| (w / whole) as f32).collect(),
+        }
+    }
+}
+
+/// The sum's vectors at a place: the last two polynomials of the values, and the sum so far.
+#[derive(Default)]
+struct Sums {
+    now: Vec<Four>,
+    before: Vec<Four>,
+    sum: Vec<Four>,
+    half: Vec<Four>,
+    twice: Vec<Four>,
+}
+
+/// The next polynomial from two averages of the last one, and its part of the sum.
+#[inline(always)]
+fn next(
+    first: bool,
+    weight: f32,
+    twice: &[Four],
+    now: &[Four],
+    before: &mut [Four],
+    sum: &mut [Four],
+) {
+    let (a, b, c) = if first {
+        (2.0, 1.0, 0.0)
+    } else {
+        (4.0, 2.0, 1.0)
+    };
+    for (((w, n), o), s) in twice.iter().zip(now).zip(before).zip(sum) {
+        for k in 0..4 {
+            let t = a * w[k] - b * n[k] - c * o[k];
+            o[k] = t;
+            s[k] += weight * t;
+        }
+    }
+}
+
+/// The sum over the whole surface on one thread.
+struct WholeSum<'a> {
+    a: &'a Arrangement,
+    s: &'a mut Sums,
+    terms: &'a Terms,
+}
+
+impl Kernel for WholeSum<'_> {
+    type Out = ();
+
+    #[inline(always)]
+    fn run<const BYTES: usize>(self) {
+        let (a, s) = (self.a, self.s);
+        for (i, &w) in self.terms.weight.iter().enumerate().skip(1) {
+            pass::<u32, Reciprocal>(&a.runs, &a.near, &s.now, 0, &mut s.half);
+            pass::<u32, Reciprocal>(&a.runs, &a.near, &s.half, 0, &mut s.twice);
+            next(i == 1, w, &s.twice, &s.now, &mut s.before, &mut s.sum);
+            std::mem::swap(&mut s.now, &mut s.before);
+        }
+    }
+}
+
+/// Some terms of the sum in a tile: the last two polynomials taken with the rings around, the block's own given back.
+struct TileSum<'a> {
+    tile: &'a Tile,
+    now: &'a [Four],
+    before: &'a [Four],
+    to: [&'a mut [Four]; 3],
+    weights: &'a [f32],
+    first: bool,
+}
+
+impl Kernel for TileSum<'_> {
+    type Out = ();
+
+    #[inline(always)]
+    fn run<const BYTES: usize>(self) {
+        let [now_to, before_to, sum] = self.to;
+        let own = sum.len();
+        let take = |from: &[Four]| -> Vec<Four> {
+            self.tile.all.iter().map(|&v| from[v as usize]).collect()
+        };
+        let (mut now, mut before) = (take(self.now), take(self.before));
+        let mut half = vec![[0f32; 4]; now.len()];
+        let mut twice = half.clone();
+        let mut left = 2 * self.weights.len();
+        for (i, &w) in self.weights.iter().enumerate() {
+            for runs in &self.tile.runs[..left] {
+                pass::<u16, Reciprocal>(runs, &self.tile.near, &now, 0, &mut half);
+            }
+            for runs in &self.tile.runs[..left - 1] {
+                pass::<u16, Reciprocal>(runs, &self.tile.near, &half, 0, &mut twice);
+            }
+            left -= 2;
+            // (the rings no later term reads need no polynomial)
+            let end = self.tile.ends[left];
+            let first = self.first && i == 0;
+            next(
+                first,
+                w,
+                &twice[..own],
+                &now[..own],
+                &mut before[..own],
+                sum,
+            );
+            next(
+                first,
+                0.0,
+                &twice[own..end],
+                &now[own..end],
+                &mut before[own..end],
+                &mut half[own..end],
+            );
+            std::mem::swap(&mut now, &mut before);
+        }
+        now_to.copy_from_slice(&now[..own]);
+        before_to.copy_from_slice(&before[..own]);
+    }
+}
+
+impl Arrangement {
+    /// `passes` averages of a vector per vertex over the first ring, in this arrangement's order: the numbers of [`Arrangement::average`]
+    /// but for [`LEFT_OUT`] of the largest, and many times sooner for hundreds of averages. The same for any number of threads.
+    pub fn blur(&self, values: &mut Vec<Four>, passes: usize, threads: usize) {
+        if passes < MANY || passes % 2 == 1 {
+            self.average(values, passes, threads);
+            return;
+        }
+        let terms = Terms::new(passes);
+        let n = values.len();
+        let zeros = || vec![[0f32; 4]; n];
+        let first = terms.weight[0];
+        let mut s = Sums {
+            sum: values.iter().map(|v| v.map(|c| c * first)).collect(),
+            now: std::mem::take(values),
+            before: zeros(),
+            half: zeros(),
+            twice: zeros(),
+        };
+        if threads <= 1 || self.tiles().iter().any(|t| t.all.is_empty()) {
+            wide::run(WholeSum {
+                a: self,
+                s: &mut s,
+                terms: &terms,
+            });
+            *values = s.sum;
+            return;
+        }
+        let mut done = 1;
+        while done < terms.weight.len() {
+            let weights = &terms.weight[done..(done + DEEP / 2).min(terms.weight.len())];
+            let jobs = (self.tiles().iter())
+                .zip(s.half.chunks_mut(BLOCK).zip(s.twice.chunks_mut(BLOCK)))
+                .zip(s.sum.chunks_mut(BLOCK))
+                .map(|((tile, (now, before)), sum)| TileSum {
+                    tile,
+                    now: &s.now,
+                    before: &s.before,
+                    to: [now, before, sum],
+                    weights,
+                    first: done == 1,
+                })
+                .collect();
+            each(threads, jobs, wide::run);
+            std::mem::swap(&mut s.now, &mut s.half);
+            std::mem::swap(&mut s.before, &mut s.twice);
+            done += weights.len();
+        }
+        *values = s.sum;
     }
 }
 
@@ -446,6 +669,53 @@ impl Shape {
         assert_eq!(steps.len(), self.vertices(), "a step per vertex");
         if passes > 0 {
             self.smooth(steps, passes as usize, false);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Many averages as a sum of few are the averages, for spikes too, on any number of threads.
+    #[test]
+    fn sums_of_averages() {
+        let n = 24;
+        let place = |i: usize, j: usize| (i % n * n + j % n) as u32;
+        let faces = (0..n * n)
+            .flat_map(|k| {
+                let (i, j) = (k / n, k % n);
+                let (a, b) = (place(i, j), place(i + 1, j));
+                let (c, d) = (place(i + 1, j + 1), place(i, j + 1));
+                [[a, b, c], [a, c, d]]
+            })
+            .collect();
+        let mesh = Mesh::new(n * n, faces);
+        let at: Vec<Four> = (0..n * n)
+            .map(|k| [(k / n) as f32, (k % n) as f32, 0.0, 0.0])
+            .collect();
+        let a = Arrangement::new(&mesh, &at);
+        let start: Vec<Four> = (0..n * n)
+            .map(|k| {
+                [
+                    if k == 77 { 1.0 } else { 0.0 },
+                    (k * 7919 % 13) as f32 - 6.0,
+                    1.0,
+                    0.0,
+                ]
+            })
+            .collect();
+        for passes in [100, 256, 1024] {
+            let mut exact = start.clone();
+            a.average(&mut exact, passes, 1);
+            let mut one = start.clone();
+            a.blur(&mut one, passes, 1);
+            for (p, q) in exact.iter().flatten().zip(one.iter().flatten()) {
+                assert!((p - q).abs() < 3e-6, "{passes}: {p} {q}");
+            }
+            let mut three = start.clone();
+            a.blur(&mut three, passes, 3);
+            assert!(one == three);
         }
     }
 }

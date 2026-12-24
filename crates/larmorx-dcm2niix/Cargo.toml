@@ -1,13 +1,14 @@
 [package]
 name = "larmorx-dcm2niix"
-description = "DICOM to NIfTI for larmorx, ported from dcm2niix v1.0.20241211 (the header reader; the images and the sidecars follow)"
+description = "DICOM to NIfTI for larmorx, ported from dcm2niix v1.0.20241211 (series as NIfTI, NRRD, MGH or JNIfTI images with their gradients and BIDS sidecars, and the program's own command line)"
 version.workspace = true
 edition.workspace = true
-license = "Apache-2.0 AND BSD-3-Clause"
+license = "Apache-2.0 AND BSD-3-Clause AND MIT"
 repository.workspace = true
 
 [dependencies]
 larmorx-core.workspace = true
+rayon.workspace = true
 
 [dev-dependencies]
 sha2.workspace = true

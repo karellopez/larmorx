@@ -507,7 +507,8 @@ the running result is then absent and the next step meets an absent factor.
   `MRIcopy: a <w> x <h> x <d> x <f> destination for a <w> x <h> x <d> x <f> source`, status 252);
   with `reproduce`, FreeSurfer's placement where every row lands inside the destination, and in both
   modes the error `MRIcopy: the destination is too small for the source's voxels` where it would
-  not. A destination without voxels for a source with them: FS-58, the error `MRIcopy: the
+  not. (A row that begins inside the destination and ends behind its voxels is copied as far as it reaches with `reproduce`: FreeSurfer's answer is the same
+  every time, **observed** by the clean room, item 469.) A destination without voxels for a source with them: FS-58, the error `MRIcopy: the
   destination has no voxels`; but when the destination is of a type without a value (tensor, bitmap, complex: §5) and the source of
   another type nothing is written anyway, and both modes go on without an error (**(observed)** by the clean room, item 380).
 

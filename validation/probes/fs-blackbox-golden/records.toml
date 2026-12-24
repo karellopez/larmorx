@@ -50,3 +50,14 @@ probe = "every option, message and failure on made surfaces of 2,562 vertices (a
 golden = "twenty-one calls on a subdivided octahedron of 146 vertices, made with exact numbers and square roots"
 threads = "FreeSurfer's program has no threads of its own (the library's metric properties run on `OMP_NUM_THREADS`)."
 defects = "FS-2057 to FS-2068"
+
+[mri_fwhm]
+crate = "larmorx-freesurfer-volumes"
+queue = "bbregister's `--fwhm` (mri_fwhm, the whole program)"
+where = "`src/mri_fwhm/`) on larmorx-freesurfer-filter's `spatial_ar`, `blur` and `gauss"
+steps = ""
+default = ""
+probe = "every option, message and failure on made series of 16 x 14 x 12 voxels and 12 frames, calls drawn at random, and three calls on a head's functional series (`--gdiag`, a diagnostic setting, is written from the source and not compared; three cases, whose results hold what the official program's memory held, by their exit status only with `reproduce`)"
+golden = "twenty-two calls on series of 12 x 11 x 10 voxels and 10 frames, made with whole numbers"
+threads = "FreeSurfer's Gaussian smoothing runs on `OMP_NUM_THREADS`; the rest of the program on one thread."
+defects = "FS-2074 to FS-2079 and FS-2230 to FS-2232"

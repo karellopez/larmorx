@@ -24,13 +24,21 @@ how = "LARMORX's own"
 validation = "[{nifti-io.cases} files](record:nifti-io), data bit-identical to nibabel; [4–8× faster](repo:docs/benchmarks/nifti-io.md) on compressed writes with threads"
 
 [[tool]]
+id = "surface-register"
+title = "Surface registration (in MSM's place)"
+eco = "larmorx"
+use = ["larmorx surface register", "lx.surface.register"]
+how = "LARMORX's own"
+validation = "[measured beside FreeSurfer's registration and MSM](record:surface-register) on ninety people never used to choose its prices, fifty of them with parcels drawn by hand; `experimental`"
+
+[[tool]]
 id = "ants-apply-transforms"
-title = "antsApplyTransforms"
+title = "antsApplyTransforms (2D, 3D and 4D; scalars, series, channels, vectors, tensors)"
 eco = "ants"
 page = "/evidence/ants-apply-transforms/"
 use = ["larmorx ants antsApplyTransforms", "lx.ants.apply_transforms"]
 how = "replica (ANTs/ITK)"
-validation = "[{ants-apply-transforms.cases} cases](record:ants-apply-transforms): {ants-apply-transforms.identical} of {ants-apply-transforms.compared} compared bit-identical to ANTs, the rest differ only through glibc's maths; B-spline transforms included; data panel: [{ants-apply-transforms-panel.identical} of {ants-apply-transforms-panel.compared}](record:ants-apply-transforms-panel) as built, all with correctly rounded maths (fMRIPrep's 421 calls in fMRIPrep's fourteen runs)"
+validation = "[{ants-apply-transforms.cases} cases](record:ants-apply-transforms): {ants-apply-transforms.identical} of {ants-apply-transforms.compared} compared bit-identical to ANTs, the rest differ only through glibc's maths; B-spline transforms included, vectors and tensors through a chain checked against ANTs' own collapsed transform; data panel: [{ants-apply-transforms-panel.identical} of {ants-apply-transforms-panel.compared}](record:ants-apply-transforms-panel) as built, all with correctly rounded maths (fMRIPrep's 421 calls in fMRIPrep's fourteen runs)"
 
 [[tool]]
 id = "itk-hdf5"
@@ -61,12 +69,12 @@ validation = "[{ants-denoise.identical} of {ants-denoise.compared}](record:ants-
 
 [[tool]]
 id = "ants-image-math"
-title = "ImageMath (82 of its 154 operations: every one the pipelines call, and those on values, votes, grids and time series)"
+title = "ImageMath (104 of its 154 operations: every one the pipelines call, and those on values, votes, grids, time series, perfusion and labels)"
 eco = "ants"
 page = "/evidence/ants-programs/"
 use = ["larmorx ants ImageMath", "lx.ants.image_math", "lx.ants.image_math_outputs"]
 how = "replica"
-validation = "[{ants-image-math.cases} cases](record:ants-image-math): values bit-identical in {ants-image-math.identical} of {ants-image-math.compared}, headers in {ants-image-math.headers} of {ants-image-math.compared}; ANTS-17, -22 and -23 corrected, checked against known results; ANTS-167, -169, -175, -180, -184 and ITK-118 against NumPy and SciPy; data panel: [{ants-image-math-panel.identical} of {ants-image-math-panel.compared}](record:ants-image-math-panel) bit-identical"
+validation = "[{ants-image-math.cases} cases](record:ants-image-math): values bit-identical in {ants-image-math.identical} of {ants-image-math.compared}, headers in {ants-image-math.headers} of {ants-image-math.compared}; ANTS-17, -22 and -23 corrected, checked against known results; ANTS-167, -169, -175, -180, -184, -196, -197, -199 to -203, -207 to -209, -212 and ITK-118 against NumPy, SciPy or known answers; data panel: [{ants-image-math-panel.identical} of {ants-image-math-panel.compared}](record:ants-image-math-panel) bit-identical"
 
 [[tool]]
 id = "ants-programs"
@@ -275,8 +283,14 @@ reference = "nibabel"
 status = "`validated`"
 
 [[record]]
+id = "surface-register"
+larmorx = "`lx.surface.register`, `larmorx surface register` (LARMORX's own method)"
+reference = "FreeSurfer's `mris_register` (as OpenNeuro's processing left it) and MSM (fMRIPrep 25.2.6's image), beside it on the same people: no original"
+status = "`experimental`"
+
+[[record]]
 id = "ants-apply-transforms"
-larmorx = "`lx.ants.apply_transforms`, `larmorx ants antsApplyTransforms` (double, and single precision as `--float 1`; B-spline transforms since A5 part 3)"
+larmorx = "`lx.ants.apply_transforms`, `larmorx ants antsApplyTransforms` (double, and single precision as `--float 1`; B-spline transforms since A5 part 3; `-d 2`, `-d 4` and every `-e` since 2026-12-24)"
 reference = "antsApplyTransforms (ANTs 2.6.5 binary, as built and with CORE-MATH preloaded; ANTsPy in-process if the binary is missing)"
 status = "`validated` Data panel: [ants-apply-transforms-panel](record:ants-apply-transforms-panel), {ants-apply-transforms-panel.cases} cases."
 
@@ -582,15 +596,21 @@ status = "`validated` ({numpy-linalg.expected} expected divergence: exactly 45°
 
 [[record]]
 id = "ants-image-math"
-larmorx = "`lx.ants.image_math` and its typed wrappers, `larmorx ants ImageMath` (arithmetic, `Neg`, `TruncateImageIntensity`, `Normalize`, `RescaleImage`, `G`, `Laplacian`, `Grad`, `UnsharpMask`, `MD`, `ME`, `MO`, `MC`, `GD`, `GE`, `GO`, `GC`, `FillHoles`, `PadImage`, `GetLargestComponent`, `D`, `MaurerDistance`, `ExtractContours`, `ThresholdAtMean`, `ReplaceVoxelValue`, and the operations on values, votes, grids and time series, [listed here](repo:docs/api/ants-image-math.md))"
+larmorx = "`lx.ants.image_math` and its typed wrappers, `larmorx ants ImageMath` (arithmetic, `Neg`, `TruncateImageIntensity`, `Normalize`, `RescaleImage`, `G`, `Laplacian`, `Grad`, `UnsharpMask`, `MD`, `ME`, `MO`, `MC`, `GD`, `GE`, `GO`, `GC`, `FillHoles`, `PadImage`, `GetLargestComponent`, `D`, `MaurerDistance`, `ExtractContours`, `ThresholdAtMean`, `ReplaceVoxelValue`, and the operations on values, votes, grids, time series, perfusion and labels, [listed here](repo:docs/api/ants-image-math.md))"
 reference = "ImageMath (ANTs 2.6.5 binary)"
 status = "`validated` Data panel: [ants-image-math-panel](record:ants-image-math-panel), {ants-image-math-panel.cases} cases."
 
 [[record]]
 id = "ants-threshold-image"
-larmorx = "`lx.ants.threshold_image`, `lx.ants.otsu_threshold`, `larmorx ants ThresholdImage` (no `Kmeans` yet)"
+larmorx = "`lx.ants.threshold_image`, `lx.ants.otsu_threshold`, `larmorx ants ThresholdImage`, `lx.ants.kmeans_threshold`"
 reference = "ThresholdImage (ANTs 2.6.5 binary)"
 status = "`validated` Data panel: [ants-threshold-image-panel](record:ants-threshold-image-panel)."
+
+[[record]]
+id = "ants-image-formats"
+larmorx = "every ANTs program on ITK's image formats beside NIfTI: MetaImage, NRRD, HDF5, MGH, VTK, GIPL, MRC, Stimulate, TIFF, LSM, PNG, JPEG, BMP, BioRad"
+reference = "the ANTs 2.6.5 binaries (ITK 5.4.5's readers and writers)"
+status = "`validated`"
 
 [[record]]
 id = "ants-multiply-images"
@@ -633,6 +653,12 @@ id = "ants-registration"
 larmorx = "`lx.ants.registration`, `larmorx ants antsRegistration` (linear stages: `Translation`, `Rigid`, `Similarity`, `Affine`, `CompositeAffine`; SyN stages (A5 part 1); BSplineSyN, GaussianDisplacementField, BSplineDisplacementField and BSpline stages (A5 part 2); Exponential, BSplineExponential, TimeVaryingVelocityField and TimeVaryingBSplineVelocityField stages (A5 part 3); every image metric, `Demons` included, and every point-set metric, `ICP`, `PSE`, `JHCT`, `IGDM`; displacement fields among the initial transforms; 2D, 3D, 4D, double and float)"
 reference = "antsRegistration (ANTs 2.6.5 binary, one thread, `ANTS_RANDOM_SEED=42`; exact reference with CORE-MATH preloaded)"
 status = "`validated` (full tier: [ants-registration-full](record:ants-registration-full), with sMRIPrep's brain extraction and template registration, whole, on the five oracle runs, and [ants-registration-velocity-full](record:ants-registration-velocity-full); {ants-registration.expected} expected divergences: no seed, ANTS-51's crash, `--version`, ANTS-45, MINC transforms, in the point-set metrics a random fraction seeded from the clock, IGDM's reads before its arrays and a reader that never ends, linear stages after a field or a velocity field (ANTS-72), ANTS-77's B-spline meshes, and the velocity-field stages' samplings seeded from the clock (ANTS-82)) Data panel: [ants-registration-panel](record:ants-registration-panel), {ants-registration-panel.cases} cases (fMRIPrep's calls on the fourteen oracle runs; the whole template registrations on every third voxel there), and [ants-registration-panel-template](record:ants-registration-panel-template): the {ants-registration-panel-template.compared} whole template registrations at full size, {ants-registration-panel-template.with_crmath} identical with CORE-MATH (2026-10-28)."
+
+[[record]]
+id = "ants-registration-values"
+larmorx = "`larmorx ants antsRegistration`: every value and name the help and the source know"
+reference = "antsRegistration (ANTs 2.6.5 binary)"
+status = "`validated`"
 
 [[record]]
 id = "ants-registration-corrections"
@@ -844,7 +870,7 @@ id = "freesurfer-mri-info"
 title = "FreeSurfer's mri_info (what a volume's header says)"
 eco = "freesurfer"
 use = ["larmorx freesurfer mri_info", "lx.freesurfer.mri_info"]
-how = "clean room, `experimental` (2026-12-22: every option, message, exit status and failure case of `specs/mri_info.md` on MGH, MGZ and NIfTI volumes; the other formats and the morphs as the library's readers come; the replica in `larmorx-freesurfer`, not released yet; FS-1146 to FS-1153 corrected by default)"
+how = "clean room, `experimental` (2026-12-22: every option, message, exit status and failure case of `specs/mri_info.md` on MGH, MGZ, NIfTI, ANALYZE, bshort, bfloat and COR volumes and GCA morphs; the other formats as the library's readers come; the replica in `larmorx-freesurfer`, not released yet; FS-1146 to FS-1153 corrected by default)"
 validation = "[{freesurfer-mri-info.pass} of {freesurfer-mri-info.compared}](record:freesurfer-mri-info) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; recon-all's calls as in its own logs on 18 recordings"
 
 [[record]]
@@ -901,7 +927,7 @@ id = "freesurfer-mask"
 title = "FreeSurfer's mri_mask (a volume masked, or cropped to a mask)"
 eco = "freesurfer"
 use = ["larmorx freesurfer mri_mask", "lx.freesurfer.mri_mask"]
-how = "clean room, `experimental` (2026-12-22: every option, message, exit status and failure case of `specs/mri_mask.md`, but a mask moved by a GCA morph, which waits for the library's reader; the replica in `larmorx-freesurfer`, not released yet; FS-1132 to FS-1135 corrected by default)"
+how = "clean room, `experimental` (2026-12-22: every option, message, exit status and failure case of `specs/mri_mask.md`; the replica in `larmorx-freesurfer`, not released yet; FS-1132 to FS-1135 corrected by default)"
 validation = "[{freesurfer-mask.pass} of {freesurfer-mask.compared}](record:freesurfer-mask) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; recon-all's calls on 18 recordings"
 
 [[record]]
@@ -944,7 +970,7 @@ id = "freesurfer-binarize"
 title = "FreeSurfer's mri_binarize (a volume as a mask)"
 eco = "freesurfer"
 use = ["larmorx freesurfer mri_binarize", "lx.freesurfer.mri_binarize"]
-how = "clean room, `experimental` (2026-12-22: every option, message, exit status and failure case of `specs/mri_binarize.md` but `--surf`, `--fix-vol-topo` and `--dilate-vertex`, which wait for FreeSurfer's surfaces; the replica in `larmorx-freesurfer`, not released yet; FS-1019 to FS-1026 corrected by default)"
+how = "clean room, `experimental` (2026-12-22: every option, message, exit status and failure case of `specs/mri_binarize.md`; the replica in `larmorx-freesurfer`, not released yet; FS-982, FS-983 and FS-1019 to FS-1027 corrected by default)"
 validation = "[{freesurfer-binarize.pass} of {freesurfer-binarize.compared}](record:freesurfer-binarize) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; the calls of recon-all's scripts on six heads"
 
 [[record]]
@@ -966,6 +992,21 @@ id = "freesurfer-pretess"
 larmorx = "`lx.freesurfer.mri_pretess` and `larmorx freesurfer mri_pretess` (clean room, `crates/larmorx-fs-volumes`)"
 reference = "FreeSurfer 8.2.0's `mri_pretess`, run beside larmorx in a folder made for the case"
 status = "`experimental` ({freesurfer-pretess.pass} of {freesurfer-pretess.compared} cases identical)"
+
+
+[[tool]]
+id = "freesurfer-inflate"
+title = "FreeSurfer's mris_inflate (a cortical surface inflated, and its sulcal depth)"
+eco = "freesurfer"
+use = ["larmorx freesurfer mris_inflate", "lx.freesurfer.mris_inflate"]
+how = "clean room, `experimental` (2026-12-23: every option, message, exit status and failure case of `specs/mris_inflate.md` but the snapshots of the exploding form; the replica in `larmorx-freesurfer`, not released yet; FS-1303, FS-1305, FS-1307, FS-1308, FS-1310 corrected by default)"
+validation = "[{freesurfer-inflate.pass} of {freesurfer-inflate.compared}](record:freesurfer-inflate) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; recon-all's four calls on the recorded heads, every coordinate and depth"
+
+[[record]]
+id = "freesurfer-inflate"
+larmorx = "`lx.freesurfer.mris_inflate` and `larmorx freesurfer mris_inflate` (clean room, `crates/larmorx-fs-surfaces`)"
+reference = "FreeSurfer 8.2.0's `mris_inflate`, run beside larmorx in a folder made for the case; recon-all's own files"
+status = "`experimental` ({freesurfer-inflate.pass} of {freesurfer-inflate.compared} cases identical)"
 
 
 [[tool]]
@@ -1037,12 +1078,12 @@ title = "FreeSurfer's mris_place_surface (the white and pial surfaces placed on 
 eco = "freesurfer"
 use = ["larmorx-freesurfer freesurfer mris_place_surface"]
 how = "replica in `larmorx-freesurfer`, `experimental` (2026-12-23: every option, message, exit status and failure case; recon-all's calls and its `-T2pial` and `-FLAIRpial`, which fMRIPrep asks for when a head has a T2w or FLAIR image; the defects its other options reach corrected by default, with their switches); the clean room later"
-validation = "[{freesurfer-mris-place-surface.pass} of {freesurfer-mris-place-surface.compared}](record:freesurfer-mris-place-surface) compared cases are FreeSurfer's to the last bit: every recorded call of recon-all on six heads in both streams with `reproduce` and by default, at one and four threads, every option on a small head, eight calls recon-all does not make on a real one"
+validation = "[{freesurfer-mris-place-surface.pass} of {freesurfer-mris-place-surface.compared}](record:freesurfer-mris-place-surface) compared cases are FreeSurfer's to the last bit: every recorded call of recon-all on six heads in both streams, and on a seventh given its T2w image (`-T2pial`), with `reproduce` and by default, at one and four threads, every option on a small head, eight calls recon-all does not make on a real one"
 
 [[record]]
 id = "freesurfer-mris-place-surface"
 larmorx = "`larmorx-freesurfer freesurfer mris_place_surface` (replica, `crates-freesurfer/larmorx-freesurfer-cortex`)"
-reference = "FreeSurfer 8.2.0's `mris_place_surface`: recon-all's recorded steps on six heads, and the official program run on the same inputs"
+reference = "FreeSurfer 8.2.0's `mris_place_surface`: recon-all's recorded steps on seven heads, one with a T2w image, and the official program run on the same inputs"
 status = "`experimental` ({freesurfer-mris-place-surface.pass} of {freesurfer-mris-place-surface.compared} compared cases bit-identical)"
 
 
@@ -1051,7 +1092,7 @@ id = "freesurfer-normalize"
 title = "FreeSurfer's mri_normalize (a head whose white matter lies around 110 everywhere)"
 eco = "freesurfer"
 use = ["larmorx freesurfer mri_normalize", "lx.freesurfer.mri_normalize"]
-how = "clean room, `experimental` (2026-12-23: every option, message, exit status and failure case of `specs/mri_normalize.md` but `-surface`, `-interior` and `-atlas`; the replica in `larmorx-freesurfer`, not released yet; FS-590 to FS-600 and FS-1014 to FS-1017 corrected by default)"
+how = "clean room, `experimental` (2026-12-23: every option, message, exit status and failure case of `specs/mri_normalize.md` but `-surface` and `-interior`; the replica in `larmorx-freesurfer`, not released yet; FS-590 to FS-600 and FS-1014 to FS-1017 corrected by default)"
 validation = "[{freesurfer-normalize.pass} of {freesurfer-normalize.compared}](record:freesurfer-normalize) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; recon-all's `T1.mgz` and `brain.mgz` of 12 recordings: every byte"
 
 [[record]]
@@ -1073,3 +1114,47 @@ id = "freesurfer-segment"
 larmorx = "`lx.freesurfer.mri_segment` and `larmorx freesurfer mri_segment` (clean room, `crates/larmorx-fs-volumes`)"
 reference = "FreeSurfer 8.2.0's `mri_segment`, run beside larmorx in a folder made for the case"
 status = "`experimental` ({freesurfer-segment.pass} of {freesurfer-segment.compared} cases identical)"
+
+
+[[tool]]
+id = "freesurfer-fill"
+title = "FreeSurfer's mri_fill (the white matter as two hemispheres)"
+eco = "freesurfer"
+use = ["larmorx freesurfer mri_fill", "lx.freesurfer.mri_fill"]
+how = "clean room, `experimental` (2026-12-23: every option, message, exit status and failure case of `specs/mri_fill.md` but `-topofix` and `-atlas`'s ventricles; without a segmentation one seeded volume in about two thousand is cut elsewhere through the pons; the replica in `larmorx-freesurfer`, not released yet; FS-1291 to FS-1302 corrected by default)"
+validation = "[{freesurfer-fill.pass} of {freesurfer-fill.compared}](record:freesurfer-fill) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; recon-all's `filled.mgz` and `ponscc.cut.log` of 12 recordings: every byte"
+
+[[tool]]
+id = "freesurfer-cc"
+title = "FreeSurfer's mri_cc (the corpus callosum in a segmentation, in five parts)"
+eco = "freesurfer"
+use = ["larmorx freesurfer mri_cc", "lx.freesurfer.mri_cc"]
+how = "clean room, `experimental` (2026-12-23: every option, message, exit status and failure case of `specs/mri_cc.md` but the volumes its diagnostic variables write; the replica in `larmorx-freesurfer`, not released yet; FS-1201 to FS-1215 corrected by default)"
+validation = "[{freesurfer-cc.pass} of {freesurfer-cc.compared}](record:freesurfer-cc) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; recon-all's `aseg.auto.mgz` and `cc_up.lta` of 12 recordings: every byte"
+
+[[record]]
+id = "freesurfer-cc"
+larmorx = "`lx.freesurfer.mri_cc` and `larmorx freesurfer mri_cc` (clean room, `crates/larmorx-fs-volumes`)"
+reference = "FreeSurfer 8.2.0's `mri_cc`, run beside larmorx in a folder made for the case"
+status = "`experimental` ({freesurfer-cc.pass} of {freesurfer-cc.compared} cases identical)"
+
+[[record]]
+id = "freesurfer-fill"
+larmorx = "`lx.freesurfer.mri_fill` and `larmorx freesurfer mri_fill` (clean room, `crates/larmorx-fs-volumes`)"
+reference = "FreeSurfer 8.2.0's `mri_fill`, run beside larmorx in a folder made for the case"
+status = "`experimental` ({freesurfer-fill.pass} of {freesurfer-fill.compared} cases identical)"
+
+
+[[tool]]
+id = "freesurfer-convert"
+title = "FreeSurfer's mri_convert (a volume in another format, on another grid, of another type)"
+eco = "freesurfer"
+use = ["larmorx freesurfer mri_convert"]
+how = "clean room, `experimental` (2026-12-24: every option, message, exit status and failure case of `specs/mri_convert.md` for the formats MGH, MGZ, NIfTI, ANALYZE, COR, bshort, bfloat, outlines and tables of numbers; not yet: DICOM, Siemens', GE's, MINC, GIFTI, AFNI, NRRD and GDF volumes, `--roi`, `--first-dicom`, a morph made coarser; the replica in `larmorx-freesurfer`, not released yet; FS-1031 to FS-1053, FS-1141 to FS-1145 and FS-1743 to FS-1745 corrected by default)"
+validation = "[{freesurfer-convert.pass} of {freesurfer-convert.compared}](record:freesurfer-convert) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; recon-all's `orig/001.mgz` and `orig.mgz` of 13 recordings, its calls for a T2 image, and fMRIPrep's conversions of their volumes: every byte"
+
+[[record]]
+id = "freesurfer-convert"
+larmorx = "`larmorx freesurfer mri_convert` (clean room, `crates/larmorx-fs-volumes`)"
+reference = "FreeSurfer 8.2.0's `mri_convert`, run beside larmorx in a folder made for the case"
+status = "`experimental` ({freesurfer-convert.pass} of {freesurfer-convert.compared} cases identical)"

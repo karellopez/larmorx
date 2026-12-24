@@ -17,7 +17,7 @@
 #![allow(clippy::needless_range_loop)]
 
 use larmorx_core::cfmt;
-use larmorx_core::defects::FS_1394;
+use larmorx_core::defects::{FS_1394, FS_1759};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::Fatal;
 use larmorx_freesurfer_core::matrix::{Matrix, dot_float, matrix_multiply};
@@ -32,9 +32,10 @@ use larmorx_freesurfer_gca::criteria::{
     gca_compute_label_intensity_variance, gca_compute_number_of_good_fitting_samples,
 };
 use larmorx_freesurfer_gca::gca::Gca;
-use larmorx_freesurfer_gca::samples::{GcaSample, LogProbability, VoxelReader};
+use larmorx_freesurfer_gca::samples::{GcaSample, LogProbability};
 use larmorx_freesurfer_mri::mri::Mri;
 
+use super::grid;
 use super::main::{Run, cf, inverse, print_matrix};
 
 /// FreeSurfer's `MatrixMultiply` of two real 4 x 4 matrices (row by row), without the run's
@@ -232,28 +233,21 @@ impl Searcher<'_, '_> {
         if self.gca.ninputs != 1 || self.criterion != Criterion::LogP {
             return None;
         }
-        let reader = VoxelReader::new(mri)?;
+        let volume = grid::Volume::new(mri)?;
+        let points = grid::Points::new(gcas, self.lp.libm);
         let p2t = rows_of(&self.lp.p2t);
         let n = cands.len();
         let threads = self.lp.threads.max(1).min(n.max(1));
         let block = n.div_ceil(threads).max(1);
-        let ro: &[GcaSample] = gcas;
         let clamp = self.clamp;
-        let libm = self.lp.libm;
-        type Block = (Vec<f32>, Vec<Option<[i32; 3]>>);
-        let work = |lo: usize, hi: usize| -> Option<Block> {
-            let mut last = vec![None; ro.len()];
-            let mut vals = Vec::with_capacity(hi - lo);
-            for c in &cands[lo..hi] {
-                let inv = inverse_pure(c)?;
-                let rows = mul44(&inv, &p2t);
-                vals.push(larmorx_freesurfer_gca::samples::mean_log_p_pure(
-                    ro, &rows, &reader, mri, clamp, libm, &mut last,
-                )?);
-            }
-            Some((vals, last))
+        let work = |lo: usize, hi: usize| -> Option<grid::Scanned> {
+            let rows = cands[lo..hi]
+                .iter()
+                .map(|c| Some(mul44(&inverse_pure(c)?, &p2t)))
+                .collect::<Option<Vec<_>>>()?;
+            grid::scan(&points, volume, clamp, &rows)
         };
-        let blocks: Vec<Option<Block>> = if threads <= 1 {
+        let blocks: Vec<Option<grid::Scanned>> = if threads <= 1 {
             vec![work(0, n)]
         } else {
             std::thread::scope(|sc| {
@@ -539,11 +533,18 @@ pub fn find_optimal_linear_xform(
             );
             let _ = r.out.flush();
         }
-        let axis = |lo: f32, hi: f32, d: f64| {
+        // FS-1759: a range of one value (`-trans 0`, `-max_angle 0`) has a step of 0, which FreeSurfer
+        // adds for ever; the value is looked at once, in both modes
+        let mut single = false;
+        let mut axis = |lo: f32, hi: f32, d: f64| {
             let mut v = Vec::new();
             let mut t = f64::from(lo);
             while t <= f64::from(hi) {
                 v.push(t);
+                if sse::add64(t, d) <= t {
+                    single = true;
+                    break;
+                }
                 t = sse::add64(t, d);
             }
             v
@@ -551,6 +552,12 @@ pub fn find_optimal_linear_xform(
         let scales = axis(min_scale, max_scale, delta_scale);
         let angles = axis(min_angle, max_angle, delta_rot);
         let trans = axis(min_trans, max_trans, delta_trans);
+        if single {
+            g.notices.add(
+                &FS_1759,
+                "mri_em_register: a range of the search is one value (-trans 0 or -max_angle 0): it is looked at once (FreeSurfer's search never ends)",
+            );
+        }
         let mut cands: Vec<[[f32; 4]; 4]> = Vec::new();
         let mut params: Vec<[f64; 9]> = Vec::new();
         for &xs in &scales {

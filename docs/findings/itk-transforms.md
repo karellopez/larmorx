@@ -60,6 +60,26 @@ returned unchanged. *Read.* *larmorx:* `field.rs`, unit-tested at the edges.
 **Field fixed parameters** are 18 numbers: size (3), origin (3), spacing (3), then the
 direction (9, row-major). *Read; seen in fMRIPrep `.h5` files.*
 
+**The inverse of a `ScaleTransform` keeps the identity matrix (ITK-122).** `ScaleTransform::GetInverse`
+(`itkScaleTransform.hxx:168`) sets the inverse's scales and leaves its matrix as it was made: the
+identity (`ComputeMatrix`, line 241, is not called). `TransformPoint` uses the scales, so points are
+right; everything that reads the matrix (a composite's collapse, `TransformVector` in a chain, tensors)
+sees no scaling. *Read; verified* (`-t [scale.txt,1] -o Linear[...]` writes the identity). *larmorx:*
+the matrix of the scales by default.
+
+**A composite turns vectors and tensors in the wrong order (ANTS-187, ITK-120).** Described with
+antsApplyTransforms in [ants-cli.md](ants-cli.md). *Proved without larmorx and without a convention*
+(`validation/investigations/ants-directions/chain_truth.py`, after the orchestrator's own check of
+2026-12-24): the mapping measured from images of the coordinates, and a rod moved as a picture; the size
+of the error for small and large angles is in
+[the program's page](../api/ants-apply-transforms.md#how-far-antss-directions-are-off).
+
+**Which inverse matrix an inverse holds.** `MatrixOffsetTransformBase::GetInverse` stores the matrix
+it was inverted from as the new transform's inverse matrix, not the inverse of its inverse, which
+differs in the last bits. Vectors through an inverted transform use it. *Read; verified.*
+*larmorx:* `LinearXfm::known_inverse`. A `CenteredEuler3DTransform`'s inverse is the exception: it
+takes the angles from the inverted matrix and computes its matrix again from them.
+
 ## Transform files
 
 **ITK's text format** has `#Insight Transform File V1.0`, then a `Transform:`,
@@ -99,6 +119,16 @@ values compressed at level 5 (as ANTs asks). Everything about ITK's HDF5 files, 
 writing: [itk-hdf5.md](itk-hdf5.md). *Validated* (`itk-hdf5`; parity cases
 `transform/chain-larmorx-written-h5` and `transform/chain-h5-larmorx-dense` of
 `ants-apply-transforms`, bit-identical).
+
+**The classes ITK reads.** `TransformFactoryBase::RegisterDefaultTransforms`
+(`Modules/IO/TransformFactory/src/itkTransformFactoryBase.cxx`) lists
+the classes a file may name, in the dimensions it lists them for. Missing: `Rigid3DTransform`, which
+ITK itself writes (ITK-123), and 4D displacement fields (`DisplacementFieldTransform_double_4_4` is
+written by antsApplyTransforms and refused by every reader). An `AzimuthElevationToCartesianTransform`
+is listed, but its geometry (sample sizes, angular separations) is not among its parameters, so a
+file loses it (ITK-125). *Read; verified* class by class, forward and inverted, in 2D, 3D and 4D
+(33 class and dimension pairs, parity cases `classes/*`). *larmorx:* all of them, `Rigid3DTransform`
+too; the azimuth one is refused, in both modes.
 
 ## Found by differential random testing (2026-10-25)
 

@@ -6,7 +6,7 @@ ResampleImageBySpacing, ...) is a list of :class:`AntsCase` and a call to :func:
 For each case the harness:
 
 1. resolves the arguments: ``{out}`` (and ``{out2}``, ...) are output files, a separate one
-   for each program; ``{in:<catalog path>}`` is a ``larmorx-testdata`` file;
+   for each program (``{out:o.mha}``: one of that name); ``{in:<catalog path>}`` is a ``larmorx-testdata`` file;
    ``{gen:<name>}`` a generated input (:mod:`larmorx_validation.parity.ants_inputs`);
    ``{tmp}`` the case's temporary directory;
 2. runs the ANTs binary (``LARMORX_ANTS_BIN``, else the workspace's
@@ -72,6 +72,9 @@ ORACLE = "oracles/ants-2.6.5/bin"
 #: Threads for both programs (ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS).
 THREADS = 4
 AFFINE_ATOL = 1e-6
+#: The largest difference from ANTs as built, relative to its largest value, of a case whose
+#: values go through the platform's maths library (``AntsCase.maths``): double and float.
+MATHS_RTOL = {"f8": 1e-13, "f4": 1e-6}
 #: The check of a correction against a result known independently (``AntsCase.fix_expect``).
 FIX_EXPECT = "D13 correction: the known result"
 
@@ -138,14 +141,24 @@ class AntsCase:
     tolerance_ulps: int | None = None
     reason: str = ""
     stdout: bool = False
+    #: Compare standard error too (larmorx's notices of defects aside), and both texts of a call
+    #: both programs refuse: menus and messages.
+    stderr: bool = False
     outputs: tuple[str, ...] = ("{out}",)
     files: tuple[tuple[str, str], ...] = field(default=())  # (name, text) written to {tmp}
+    #: Files a program reads and writes over: (name, placeholder), copied into each program's own
+    #: output folder before it runs and named ``{out:name}`` in the arguments.
+    copies: tuple[tuple[str, str], ...] = ()
     undefined_values: str = ""
     #: Why ANTs' result for this case changes from run to run (its runs are then never kept in
     #: the oracle cache); ``undefined_values`` implies it.
     nondeterministic: str = ""
     silent_ok: tuple[str, ...] = ()
     one_mode: tuple[str, ...] = ()
+    #: ITK calls ``exp``, ``log``, ``sin`` or ``cos`` for this case, which glibc rounds otherwise
+    #: than larmorx now and then: the values must be bit-identical to ANTs with CORE-MATH's
+    #: functions preloaded (:func:`crmath_preload`), and within :data:`MATHS_RTOL` of ANTs as built.
+    maths: bool = False
     #: Whether a program whose result depends on its thread count (N4, DenoiseImage) runs its
     #: thread band where the result differs from ANTs as built; the data panel's tier measures
     #: it on one call of each kind of node (:mod:`~larmorx_validation.parity.ants_threaded`).
@@ -186,6 +199,17 @@ def _resolve(arg: str, tmp: Path, outdir: Path) -> str:
     return re.sub(r"\{([^{}]+)\}", sub, arg)
 
 
+def _own_folder(c, tmp: Path, name: str) -> Path:
+    """A new output folder, with the files the case's program writes over (``copies``)."""
+    import shutil
+
+    outdir = tmp / name
+    outdir.mkdir()
+    for target, source in getattr(c, "copies", ()):
+        shutil.copyfile(_resolve(source, tmp, outdir), outdir / target)
+    return outdir
+
+
 def _env(threads: int | None = None) -> dict[str, str]:
     threads = THREADS if threads is None else threads
     return {**os.environ, "ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS": str(threads)}
@@ -216,6 +240,8 @@ def case_never(c) -> str:
 
     if why := getattr(c, "nondeterministic", ""):
         return why
+    if getattr(c, "copies", ()):
+        return "the program writes over its inputs"
     if why := getattr(c, "undefined_values", ""):
         return f"the original's values depend on memory it never wrote ({why[:120]})"
     return never_for(c.description, c.reason)
@@ -492,7 +518,20 @@ def compare_outputs(
     ``undefined_values`` (why ANTs' values are undefined), everything but the values."""
     import nibabel as nib
 
+    from larmorx_validation.parity import ants_format_files
+
     prefix = f"{label}: " if label else ""
+    if ants_format_files.is_format(ants_path):
+        same, detail = ants_format_files.difference(ants_path, lx_path)
+        checks(
+            f"{prefix}file (its compressed parts opened)",
+            same,
+            metric="identical",
+            value=detail if same else "no",
+            threshold="the content",
+            detail=detail,
+        )
+        return
     if is_text(ants_path):
         same = ants_path.read_bytes() == lx_path.read_bytes()
         a_text, b_text = (
@@ -624,8 +663,7 @@ def run_case(case: Case, checks: CheckList) -> None:
             ("ants", functools.partial(_run_ants, never=case_never(c))),
             ("larmorx", _run_larmorx),
         ]:
-            outdir = tmp / tool
-            outdir.mkdir()
+            outdir = _own_folder(c, tmp, tool)
             args = [_resolve(a, tmp, outdir) for a in c.args]
             outputs = [Path(_resolve(o, tmp, outdir)) for o in c.outputs]
             code, out, err = runner(c.program, args)
@@ -643,7 +681,22 @@ def run_case(case: Case, checks: CheckList) -> None:
             if ok and fix_pass(c, tmp, checks, results["larmorx"]):
                 raise Outcome(EXPECTED, c.reason)
             return
-        if not a_ok and not l_ok:
+        refused = not a_ok and not l_ok
+        # (A program that stops in the middle of its work has printed as far as it got: compared only
+        # where ``stderr`` asks for the whole text of a refusal.)
+        if c.stdout and (c.stderr or not refused):
+            # Each program writes in its own folder, whose name it may print.
+            a_text = printed(_in_own_folder(a_out, tmp / "ants"))
+            l_text = printed(_in_own_folder(l_out, tmp / "larmorx"))
+            _same_text(checks, "stdout", a_text, l_text)
+        if c.stderr:
+            said = "\n".join(x for x in l_err.splitlines() if "upstream defect" not in x)
+            a_text = printed(_in_own_folder(a_err, tmp / "ants"))
+            l_text = printed(_in_own_folder(said, tmp / "larmorx"))
+            _same_text(checks, "stderr", a_text, l_text)
+        if refused:
+            if c.stderr and not all(x.passed for x in checks.checks):
+                return
             if fix_pass(c, tmp, checks, results["larmorx"]):
                 raise Outcome(BOTH_ERROR, summary)
             return
@@ -652,26 +705,71 @@ def run_case(case: Case, checks: CheckList) -> None:
             checks("both reject the arguments", False, detail="expected an error from both")
         if not (a_ok and l_ok):
             return
-        if c.stdout:
-            a_text, l_text = printed(a_out), printed(l_out)
-            same = a_text == l_text
-            checks(
-                "stdout",
-                same,
-                detail="" if same else f"ANTs {a_text!r}, larmorx {l_text!r}",
-            )
-        for i, (pa, pl) in enumerate(zip(a_outputs, l_outputs, strict=True)):
-            label = "" if len(a_outputs) == 1 else f"output {i + 1}"
-            compare_outputs(checks, pa, pl, label, c.tolerance_ulps, c.undefined_values)
+        if c.maths:
+            compare_maths(c, tmp, checks, a_outputs, l_outputs)
+        else:
+            for i, (pa, pl) in enumerate(zip(a_outputs, l_outputs, strict=True)):
+                label = "" if len(a_outputs) == 1 else f"output {i + 1}"
+                compare_outputs(checks, pa, pl, label, c.tolerance_ulps, c.undefined_values)
         fix_pass(c, tmp, checks, results["larmorx"])
+
+
+def _same_text(checks: CheckList, stream: str, ants: str, larmorx: str) -> None:
+    same = ants == larmorx
+    checks(stream, same, detail="" if same else f"ANTs {ants!r}, larmorx {larmorx!r}")
+
+
+def _in_own_folder(text: str, folder: Path) -> str:
+    """Standard output with the program's own output folder written alike."""
+    return text.strip().replace(f"{folder}{os.sep}", "<out>/")
+
+
+def _numbers(path: Path) -> np.ndarray:
+    """Every number of a text output."""
+    text = path.read_text(encoding="utf-8")
+    return np.array(re.findall(r"(?<![\w.])[-+]?\d+(?:\.\d+)?(?:e[-+]?\d+)?(?![\w.])", text), float)
+
+
+def compare_maths(
+    c: AntsCase, tmp: Path, checks: CheckList, a_outputs: list[Path], l_outputs: list[Path]
+) -> None:
+    """A case whose values go through the maths library (``AntsCase.maths``): ANTs as built within
+    :data:`MATHS_RTOL`, ANTs with CORE-MATH's functions bit for bit (header, type, shape and all)."""
+    for i, (pa, pl) in enumerate(zip(a_outputs, l_outputs, strict=True)):
+        prefix = "" if len(a_outputs) == 1 else f"output {i + 1}: "
+        x, y = (_numbers(q) if is_text(q) else _values(q) for q in (pa, pl))
+        same = x.shape == y.shape and (is_text(pa) or x.dtype == y.dtype)
+        n, _max_abs, rel, max_ulp = value_differences(x, y) if same else (y.size, 0.0, np.inf, 0)
+        limit = MATHS_RTOL.get(f"{x.dtype.kind}{x.dtype.itemsize}", 0.0)
+        checks(
+            f"{prefix}values against ANTs as built (its maths library)",
+            rel <= limit,
+            metric="max |diff| / max |ANTs|",
+            value=f"{rel:.1e}",
+            threshold=f"{limit:g}",
+            detail=f"{n} of {y.size} values differ" + (f", at most {max_ulp} ulp" if n else ""),
+        )
+    if crmath_preload() is None:
+        checks("ANTs with CORE-MATH", False, detail="libcrmath.so was not found")
+        return
+    outdir = _own_folder(c, tmp, "ants-core-math")
+    args = [_resolve(a, tmp, outdir) for a in c.args]
+    outputs = [Path(_resolve(o, tmp, outdir)) for o in c.outputs]
+    code, _out, err = _run_ants(c.program, args, correctly_rounded=True, never=case_never(c))
+    done = code == 0 and all(o.exists() for o in outputs)
+    checks("ANTs with CORE-MATH succeeds", done, detail=_last_line(err, tmp))
+    if not done:
+        return
+    for i, (pa, pl) in enumerate(zip(outputs, l_outputs, strict=True)):
+        label = "with CORE-MATH" if len(outputs) == 1 else f"output {i + 1}, with CORE-MATH"
+        compare_outputs(checks, pa, pl, label, None, c.undefined_values)
 
 
 def guard(c: AntsCase, tmp: Path, checks: CheckList, threads: int | None = None) -> None:
     """A case beyond any machine (``expect="guard"``, ANTS-162): ANTs and larmorx's
     ``reproduce`` would fill the machine, so neither runs; larmorx's default must stop before
     allocating, naming ANTS-162 and the memory it would need."""
-    outdir = tmp / "larmorx-fix"
-    outdir.mkdir()
+    outdir = _own_folder(c, tmp, "larmorx-fix")
     args = [_resolve(a, tmp, outdir) for a in c.args]
     code, out, err = _run_larmorx(c.program, args, threads, mode=defects.FIX)
     text = (err or out).replace(str(tmp), "<tmp>").strip()
@@ -693,9 +791,10 @@ def fix_pass(
     ``reproduce`` run (``reproduced``: exit code, stdout, stderr, outputs, produced): the
     defects named, and what the corrections changed (values, headers, exit code, files,
     stdout). Returns whether the check passed."""
+    from larmorx_validation.parity import ants_format_files
+
     r_code, r_out, r_err, r_outputs, r_ok = reproduced
-    outdir = tmp / "larmorx-fix"
-    outdir.mkdir()
+    outdir = _own_folder(c, tmp, "larmorx-fix")
     args = [_resolve(a, tmp, outdir) for a in c.args]
     outputs = [Path(_resolve(o, tmp, outdir)) for o in c.outputs]
     code, out, err = _run_larmorx(c.program, args, threads, mode=defects.FIX)
@@ -707,9 +806,13 @@ def fix_pass(
         other.append("outputs written" if ok else "outputs not written")
     change = defects.Change(0, 0, 0.0)
     if ok and r_ok:
-        if c.stdout and out.strip() != r_out.strip():
+        if c.stdout and _in_own_folder(out, outdir) != _in_own_folder(r_out, tmp / "larmorx"):
             other.append("stdout")
         for fixed, rep_ in zip(outputs, r_outputs, strict=True):
+            if ants_format_files.is_format(fixed):
+                if not ants_format_files.difference(rep_, fixed)[0]:
+                    other.append(f"content of {fixed.name}")
+                continue
             if is_text(fixed):
                 if fixed.read_bytes() != rep_.read_bytes():
                     other.append(f"text of {fixed.name}")

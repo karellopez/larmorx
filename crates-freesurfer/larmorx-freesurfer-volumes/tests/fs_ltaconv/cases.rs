@@ -16,7 +16,7 @@
 #![allow(dead_code)]
 
 #[path = "../fs_info/cases.rs"]
-mod info;
+pub mod info;
 
 use std::io::Write;
 use std::path::Path;
@@ -34,7 +34,7 @@ use info::{Spec, build, collect, fnv, mask_bytes};
 
 // ------------------------------------------------------------------ the files
 
-fn spec(ty: i32, dims: [i32; 3], size: [f32; 3], mdc: [f32; 9], c: [f32; 3]) -> Spec {
+pub fn spec(ty: i32, dims: [i32; 3], size: [f32; 3], mdc: [f32; 9], c: [f32; 3]) -> Spec {
     Spec {
         dims: [dims[0], dims[1], dims[2], 1],
         ty,
@@ -61,7 +61,7 @@ fn spec(ty: i32, dims: [i32; 3], size: [f32; 3], mdc: [f32; 9], c: [f32; 3]) -> 
 }
 
 /// The files of `m` written as `name` (`mri_write`, the format its name gives).
-fn write_as(m: &mut Mri, name: &str) -> Vec<(String, Vec<u8>)> {
+pub fn write_as(m: &mut Mri, name: &str) -> Vec<(String, Vec<u8>)> {
     let t = tempfile::tempdir().expect("a temporary folder");
     let mut fs = Globals::new(UpstreamDefects::Fix);
     let (mut o, mut e) = (Vec::new(), Vec::new());
@@ -80,8 +80,8 @@ fn write_as(m: &mut Mri, name: &str) -> Vec<(String, Vec<u8>)> {
     collect(t.path())
 }
 
-const IDENT: [f32; 9] = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0];
-const CORONAL: [f32; 9] = [-1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 1.0, 0.0];
+pub const IDENT: [f32; 9] = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0];
+pub const CORONAL: [f32; 9] = [-1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 1.0, 0.0];
 /// 30 degrees about the superior axis.
 const OBLIQUE: [f32; 9] = [0.866_025_4, 0.5, 0.0, -0.5, 0.866_025_4, 0.0, 0.0, 0.0, 1.0];
 /// 45 degrees: two axes share their main direction (FS-1167). The number as written (its `float`,
@@ -100,7 +100,7 @@ const DIAG: [f32; 9] = [
 ];
 
 /// An `.lta` text (`LTAprint`'s form) of `ty` with `rows` and both geometries.
-fn lta_text(ty: i32, rows: &str, valid: i32) -> Vec<u8> {
+pub fn lta_text(ty: i32, rows: &str, valid: i32) -> Vec<u8> {
     let vg = |name: &str, dims: &str, size: &str, x: &str, y: &str, z: &str, c: &str| {
         format!(
             "valid = {valid}  # volume info valid\nfilename = {name}\nvolume = {dims}\nvoxelsize = {size}\nxras   = {x}\nyras   = {y}\nzras   = {z}\ncras   = {c}\n"
@@ -114,7 +114,7 @@ fn lta_text(ty: i32, rows: &str, valid: i32) -> Vec<u8> {
     .into_bytes()
 }
 
-const ROT: &str =
+pub const ROT: &str =
     "9.8e-01 -1.7e-01 0 2.5e+00\n1.7e-01 9.8e-01 0 -1.25e+00\n0 0 1 3.0e+00\n0 0 0 1\n";
 
 fn itk(transform: &str, params: &str, fixed: Option<&str>, end: &str) -> Vec<u8> {
@@ -130,11 +130,11 @@ fn itk(transform: &str, params: &str, fixed: Option<&str>, end: &str) -> Vec<u8>
 
 /// The inputs a case may name.
 pub struct Inputs {
-    files: Vec<(String, Vec<u8>)>,
-    dirs: Vec<String>,
+    pub files: Vec<(String, Vec<u8>)>,
+    pub dirs: Vec<String>,
 }
 
-fn base_inputs() -> Inputs {
+pub fn base_inputs() -> Inputs {
     let mut g = Gen::new(0x17a_c0de);
     let mut files = Vec::new();
     let vol = |g: &mut Gen, name: &str, s: Spec, files: &mut Vec<(String, Vec<u8>)>| {
@@ -1023,7 +1023,7 @@ pub fn written(dir: &Path) -> String {
 }
 
 /// Every file and folder under `dir`, sorted by name's bytes (a folder: `None`).
-fn collect_all(dir: &Path, prefix: &str) -> Vec<(String, Option<Vec<u8>>)> {
+pub fn collect_all(dir: &Path, prefix: &str) -> Vec<(String, Option<Vec<u8>>)> {
     let mut names: Vec<std::fs::DirEntry> = std::fs::read_dir(dir)
         .expect("the folder")
         .filter_map(|e| e.ok())

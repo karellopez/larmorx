@@ -385,6 +385,7 @@ static void write(const char *name, const void *data, size_t bytes)
   fwrite(data, 1, bytes, fp);
   fclose(fp);
 }
+#ifndef NO_CURVATURE_MAIN
 static uint64_t fnv(const std::string &s)
 {
   uint64_t h = 14695981039346656037ull;
@@ -452,3 +453,4 @@ int main(int argc, char **argv)
   }
   return 2;
 }
+#endif

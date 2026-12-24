@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mri_watershed and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mri_watershed"
+title = "a head without its skull"
+does = "Takes the skull, the scalp and everything else around the brain away from a T1-weighted head."
+about = """
+The head's intensities are flooded from the brightest voxels down, as water fills basins, which separates the brain from
+what touches it; then a balloon grows inside the head until it lies on the brain, held by what an atlas knows of the
+brain's shape. recon-all runs it on `T1.mgz` with the atlas and the transform of `mri_em_register -skull`, which gives
+`brainmask.auto.mgz`."""
+spec = "specs/mri_watershed.md"
+records = ["freesurfer-mri-watershed"]
+returns = "The head with 0 outside the brain (`output`)."
+example = """
+r = lx.freesurfer.mri_watershed("mri/T1.mgz", "brainmask.auto.mgz", t1=True,
+                                brain_atlas=("RB_all_withskull_2020_01_02.gca", "mri/transforms/talairach_with_skull.lta"))   # recon-all's call
+brain = lx.freesurfer.mri_watershed("mri/T1.mgz", t1=True).output                                                              # without the atlas, in memory
+"""
+
+[arguments]
+image = "volume: The head; white matter near 110 with `t1`."
+output = { is = "volume: The head with 0 outside the brain.", out = true, main = true }
+
+[options]
+"-T1" = "flag: The head is one whose white matter was brought to 110 (`T1.mgz`)."
+"-noT1" = "flag: Whether it is one is not looked at."
+"-brain_atlas" = "file transform: A labelled atlas with its skull (`.gca`) and the transform from the head to it: where the brain is, how large and how bright."
+"-atlas" = "flag: The atlas is also used to correct the brain's surface."
+"-no_ta" = "flag: The atlas's regions do not steer the balloon."
+"-no_wta" = "flag: The atlas's weights do not steer the balloon."
+"-no_seedpt" = "flag: The atlas gives no points to flood from in the cerebellum."
+"-h" = { is = "int: How much higher than its surroundings a basin's rim must be to hold the water, in percent (25).", name = "preflooding_height" }
+"-t" = { is = "int: How sure a border between two basins must be to stay (100).", name = "threshold" }
+"-less" = "flag: A smaller brain: the balloon ends further inside."
+"-more" = "flag: A larger brain: the balloon ends further outside."
+"-wat" = "flag: The flooding only, no balloon."
+"-wat+temp" = { is = "flag: The flooding and the balloon's first shape only.", name = "wat_temp" }
+"-first_temp" = "flag: The flooding, the balloon's first shape and its fit to the image around it."
+"-n" = { is = "flag: The basins are not joined by what they hold.", name = "no_analysis" }
+"-w" = { is = "float: How much bright voxels count before the flooding (off).", name = "preweight" }
+"-b" = { is = "float: How far the basins may keep apart (off).", name = "basin_prior" }
+"-s" = { is = "int int int: A voxel in the brain to flood from. At most 30.", name = "seed_points", many = true }
+"-c" = { is = "int int int: The brain's centre, in voxels, instead of the one found.", name = "centre" }
+"-r" = { is = "int: The brain's radius, in voxels, instead of the one found.", name = "radius" }
+"-man" = { is = "int int int: The intensities of fluid, of the border and of gray matter, instead of those found.", name = "intensities" }
+"-dark" = "int: Moves the brain's surface to the darkest points near it, so many times."
+"-xthresh" = "float: Voxels above this are taken out of the brain."
+"-mask" = { is = "volume file: Another volume to cut the same way, and the file to write.", name = "masks", many = true }
+"-xmask" = "volume: Voxels where this volume is not 0 are taken out of the brain."
+"-keep" = "file file file: The brain of an earlier run, the same after a person's edits, and the file for this run's brain with those edits."
+"-LABEL" = "flag: The output holds a number for each tissue (0 outside, scalp, skull, fluid, gray and white matter, fat) instead of the head."
+"-surf" = "file: Writes the surfaces of the brain, the skull and the scalp, their names starting with this."
+"-brainsurf" = "file: Writes the brain's surface, its name starting with this."
+"-shk_br_surf" = "int file: Writes the brain's surface moved inwards by so many mm, its name starting with the second."
+"-useSRAS" = "flag: Those surfaces in the coordinates of FreeSurfer's surfaces."
+"-copy" = "flag: Only copies the head."
+"-rusage" = "file: A file for what the run used of the machine."
+
+[left_out]
+"-sa-xmask" = "a program of its own, which cuts masks out of a volume: use the command line"
+"-debug_voxel, -surf_debug" = "what the program says and writes to look into it"
+"-help, -usage, --help, --usage" = "FreeSurfer's help"

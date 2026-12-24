@@ -53,11 +53,15 @@ The implemented operations (the others answer "not supported yet";
 | values and statistics | `Byte`, `WindowImage`, `SigmoidImage`, `FlattenImage`, `Finite`, `CorruptImage`, `PValueImage`, `HistogramMatch`, `NeighborhoodStats`, `CorrelationUpdate`, `PearsonCorrelation`, `CountVoxelDifference`, `MinMaxMean`, `Where`, `SetOrGetPixel` |
 | voting | `MajorityVoting`, `MostLikely`, `AverageLabels` |
 | grids and headers | `mresample`, `ExtractSlice`, `SetTimeSpacing`, `ClosestSimplifiedHeaderMatrix`, `CoordinateComponentImages`, `MakeImage`, `stack`, `stack2`, `TileImages`, `TriPlanarView`, `Project`, `Translate`, `CenterImage2inImage1`, `ReplicateImage`, `ShiftImageSlicesInTime`, `ConvertVectorToImage`, `ConvertImageToFile` |
-| time series | `nvols`, `TimeSeriesMask`, `TimeSeriesAssemble`, `TimeSeriesDisassemble`, `TimeSeriesSubset`, `TimeSeriesSimpleSubtraction`, `SplitAlternatingTimeSeries`, `AverageOverDimension`, `PCASLQuantifyCBF` |
+| time series | `nvols`, `TimeSeriesMask`, `TimeSeriesAssemble`, `TimeSeriesDisassemble`, `TimeSeriesSubset`, `TimeSeriesSimpleSubtraction`, `SplitAlternatingTimeSeries`, `AverageOverDimension`, `PCASLQuantifyCBF`, `TimeSeriesInterpolationSubtraction`, `SliceTimingCorrection` |
+| tables of a series | `TimeSeriesToMatrix`, `ComputeTimeSeriesLeverage`, `ThreeTissueConfounds`, `CompCorrAuto` |
+| perfusion and magnetization transfer | `PASL`, `pCASL`, `PASLQuantifyCBF`, `MTR` |
+| labels | `LabelStats`, `ROIStatistics`, `LabelThickness`, `LabelSurfaceArea`, `DiceAndMinDistSum`, `RemoveLabelInterfaces`, `EnumerateLabelInterfaces`, `ClusterThresholdVariate`, `STAPLE`, `CorrelationVoting`, `Check3TissueLabeling`, `PureTissueN4WeightMask` |
 
 They run in the dimensions ANTs has them for: 2, 3 and 4, but `SetOrGetPixel` and
-`AverageLabels` in 2 and 3, `TileImages` in 2, `TriPlanarView` in 3 and 4 and the time series in
-4 only. The Gaussian and morphology operations and `NeighborhoodStats` work in all of the
+`AverageLabels`, `STAPLE` and `Check3TissueLabeling` in 2 and 3, `TileImages` in 2,
+`TriPlanarView`, `PASL`, `pCASL` and `PASLQuantifyCBF` in 3 and 4, `MTR` in 3, and the time series
+and their tables in 4 only. The Gaussian and morphology operations and `NeighborhoodStats` work in all of the
 image's dimensions (a 4D image along time too).
 
 ### Python (`ImageMath`)
@@ -149,9 +153,9 @@ larmorx ants ImageMath 3 filled.nii.gz FillHoles mask.nii.gz 2
 ### Ports of `ImageMath`
 
 **The replica: status `validated`** for the operations the pipelines call and `experimental` for
-those on values, votes, grids and time series (2026-12-23; the final validation phase's evidence
+those on values, votes, grids, time series, perfusion and labels (2026-12-23 and 24; the final validation phase's evidence
 is to come), against ImageMath itself (its [record](../validation/ants-image-math.md),
-2026-12-23): 649 cases, 552 outputs compared, 546 bit-identical, 65 rejected by both alike (or
+2026-12-24): 764 cases, 612 with outputs compared, 606 bit-identical, 94 rejected by both alike (or
 that ANTs cannot run); every output has ANTs' exact header bytes, and every text file and printed
 line its exact characters. Of the 6 others, 4 are `^`, where ANTs calls glibc's `powf`, which is
 not correctly rounded; larmorx's is, so up to 35 of 35,840 voxels differ by one ulp
@@ -163,8 +167,8 @@ and so is every other morphology case (sMRIPrep's `MD 2/5`, `ME 2/10`, `FillHole
 `PadImage ±10` on real masks included), every component and distance-map case, and every case of
 the operations on values, votes, grids and time series (each option, each dimension ANTs has the
 operation for, real T1w, probability maps, boldref and BOLD series among them).
-The corrections of ANTS-167, -169, -175, -180, -184 and ITK-118 are checked against NumPy and
-SciPy.
+The corrections of ANTS-167, -169, -175, -180, -184, -196, -197, -199 to -203, -207 to -209, -212
+and ITK-118 are checked against NumPy and SciPy, or against images whose answer is known.
 Compared with ANTs' defects reproduced (`LARMORX_UPSTREAM_DEFECTS=reproduce`); the record's "D13
 fix pass" lists what larmorx's default changes. One more case, `FillHoles 0.5` with a hole on the
 first slice, compares everything but the values, which ANTs takes from memory outside the image
@@ -202,7 +206,12 @@ on a raw T1w `PValueImage` 3.2 s and 1.2 s against 4.5 s and 4.2 s for ANTs, `Hi
 0.63 s and 0.51 s against 1.34 s and 1.42 s, `NeighborhoodStats` 2.9 s and 0.9 s against 6.6 s
 and 2.4 s (the mean, radius 1), `CorrelationUpdate` 0.21 s against 0.76 s, `stack` of two T1w
 0.52 s against 2.10 s, `Translate` 0.63 s and 0.39 s against 0.71 s and 0.72 s,
-`AverageOverDimension` of a BOLD series 0.25 s against 0.47 s.
+`AverageOverDimension` of a BOLD series 0.25 s against 0.47 s. Of 2026-12-24, the same way: `CompCorrAuto`
+of a BOLD series 3.5 s and 1.3 s against 7.6 s and 8.7 s, `DiceAndMinDistSum` with distances 4.4 s and
+1.7 s against 18.6 s and 18.9 s, `LabelStats` of an aseg 0.14 s against 0.81 s, `LabelThickness` 0.38 s
+against 0.55 s, `CorrelationVoting` 0.78 s and 0.39 s against 0.90 s and 0.94 s, `STAPLE` of three
+masks 0.30 s and 0.16 s against 0.30 s and 0.33 s, `TimeSeriesInterpolationSubtraction` 5.8 s and
+2.4 s against 6.3 s and 3.4 s.
 
 ## Typed functions
 
@@ -289,6 +298,27 @@ command line's operands in its order. `d` is the dimension.
 | `TimeSeriesSimpleSubtraction a [mean=0]` | float32 | volume `2k` minus `2k + 1`, or the mean of the pairs |
 | `SplitAlternatingTimeSeries a` | float32, two series | `out0.nii.gz` and `out1.nii.gz` |
 | `AverageOverDimension a axis` | float32, 3D | the mean along an axis |
+| `TimeSeriesToMatrix a mask` | a table (`.csv`) | a row per volume, a column `V0`, `V1`, ... per voxel of the mask (0.5 and more) |
+| `ComputeTimeSeriesLeverage a k` | a table | each volume's mean distance from the mean volume, and that distance's difference from its `k` neighbours', over its own |
+| `ThreeTissueConfounds a labels [csf=3] [wm=1]` | `<out>_compcorr.csv` | the mean signals: global (labels above 0), CSF, white matter |
+| `CompCorrAuto a labels [n=4]` | `<out>_compcorr.csv`, `<out>_corrected`, `<out>_variance` | label 1 is the brain: its mean signal and `n` principal components of its 5 % most variable voxels (not taken about their means); its normalized series without them; its standard deviation |
+| `TimeSeriesInterpolationSubtraction a [linear \| sinc \| bspline] [mean=0] [control] [label]` | float32 | the even volumes minus the odd ones, both interpolated at the same times (without the first and last; four at each end with the sinc) |
+| `SliceTimingCorrection a [delay=TR/slices] [sinc \| bspline] [radius=4 \| order=3]` | float32 | slice `k`, acquired `k · delay` late, at its volume's start |
+| `PASL a firstIsControl [M0]`, `pCASL ...` | float32, one dimension less | the blood flow of alternating volumes by the models of ANTs' help, in 1/ms; 2800 without `M0`, 0 where it is 0 |
+| `PASLQuantifyCBF ratio M0 [TI1=700] [TI2=1900] [T1blood=1664] [Lambda=0.9] [Alpha=0.95] [SliceDelay=45]` | float32 | QUIPSS II's blood flow in ml/100 g/min (the times in ms) |
+| `MTR m0 m1 [mask]` | float32 | `(m0 − m1) / m0` within 0 and 1 |
+| `LabelStats labels [values]` | a table | per label: its mean position (LPS mm), the sum of the values, volume, voxels |
+| `ROIStatistics names.txt labels [values]` | a table | per named label (the first name is label 1): the voxels with a value, their sum and mean, the label's mean position |
+| `LabelThickness labels` | float32 | twice the label's volume over its voxels at the background, in mm |
+| `LabelSurfaceArea labels [radius=1]` | float32 | the neighbours' values in reach times a voxel's face, over `radius^(d−1)` |
+| `DiceAndMinDistSum a b [distances]` | a log, `<out>.csv`, two small images `<prefix>mds` and `<prefix>dice` | the labels both have: Dice, intersection over union, shares; with a third image, the mean distance between the regions and the distances on `a`'s surfaces |
+| `RemoveLabelInterfaces labels` | float32 | 0 where a label touches another |
+| `EnumerateLabelInterfaces labels [colors] [fraction=0.1]` | float32; `face<out>`, 2D; `colors` | each interface voxel's pair of labels as a number; the shares of each label's interface; the labels in up to six colours |
+| `ClusterThresholdVariate a mask [size=50]` | float32 | `a` without its face-connected clusters under that size inside the mask |
+| `STAPLE confidence a b ...` | float32, one per label | `out0001.nii.gz`, ...: the label's probability |
+| `CorrelationVoting target images... labels... [radius=5]` | int32 | where the labels disagree, the one whose images correlate most with the target around the voxel |
+| `Check3TissueLabeling prior1 prior2 prior3 posterior1 posterior2 posterior3` | writes over the output (the segmentation) and the posteriors | labels 1, 2 and 3 renamed so that they overlap best with the largest prior |
+| `PureTissueN4WeightMask p1 p2 ...` | float32 | `Σᵢ pᵢ · Πⱼ≠ᵢ (1 − pⱼ)` |
 
 What ANTs really does in each, with the source's lines:
 [findings/ants-image-math-operations.md](../findings/ants-image-math-operations.md).
@@ -303,8 +333,24 @@ What ANTs really does in each, with the source's lines:
 | unknown operation (case-sensitive) | " Operation op not found or not supported for dimension d", exit 1 | same |
 | operation ANTs has but larmorx not yet | – | "not supported yet", exit 1 |
 | missing input file | " file f does not exist . ", then a crash (SIGSEGV) | the message, then exit 1 |
-| an operation that reports an error and returns | exit 0 | exit 1 (ANTS-04; none of the ported operations reports one) |
+| an operation that reports an error and returns | exit 0 | exit 1 (ANTS-04) |
 | `ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS` (or `NSLOTS`, as ITK reads them) | threads | threads (results do not depend on it) |
+
+## Checked on known values
+
+`SliceTimingCorrection` and `PASLQuantifyCBF` never give a result in ANTs 2.6.5, and `PASL` and `pCASL`
+compute something else than the models ANTs' help states. For larmorx's default **no comparison with ANTs
+is possible: it is checked on known values**, series made so that the right answer is known
+([record](../validation/ants-image-math.md), "a result known independently").
+
+| Operation | The series | How near the default comes | ANTs |
+|---|---|---|---|
+| `SliceTimingCorrection` | slow waves between 90 and 110, each slice sampled at its own time (0.3 s apart, a TR of 2.4 s) | at most 0.87 off (linear), 0.017 (`bspline`), 0.047 (`bspline 5`), 0.37 (`sinc`); uncorrected 6.2 | writes nothing |
+| `PASL` | a flow of 20 to 80 ml/100 g/min put into 100 pairs of volumes by the published equation (QUIPSS II), with noise and a drift | an error of 1.69, of which the noise alone makes 1.76; 0.03 off on average | 13 times the flow |
+| `pCASL` | the same by Wang et al.'s equation | 0.95, the noise alone 0.97; 0.04 off on average | −0.33 times the flow |
+| `PASLQuantifyCBF` | the same as 100 difference images | 3.10, the noise alone 3.30; 0.03 off on average | aborts |
+
+`PASL` and `pCASL` give the flow in 1/ms, as ANTs does; times 6,000,000 it is in ml/100 g/min.
 
 ## Behaviour worth knowing
 
@@ -318,8 +364,10 @@ and sources in [findings/ants-image-programs.md](../findings/ants-image-programs
   `int`, so ≥ 1) and clips every voxel.
 - **Non-finite input values are read as 0** (ITK's NIfTI reader), so NaN never reaches an
   operation (ITK-06, kept in both modes by decision, 2026-10-23: [io.md](io.md)).
-- `Neg`, `TruncateImageIntensity` and `Normalize` keep the input's `descrip` in the output
-  header (they write the image they read); the others do not.
+- `Neg`, `TruncateImageIntensity`, `Normalize`, `RemoveLabelInterfaces`, `EnumerateLabelInterfaces`,
+  `ClusterThresholdVariate` and `CompCorrAuto` keep the input's `descrip` in the output
+  header (they write the image they read); most others do not.
+- **Not supported yet:** `TimeSeriesToMatrix`'s other output format, MetaImage (`.mha`).
 - **Gaussian operations** ([findings](../findings/ants-gaussian-filters.md)): the recursive
   filters need at least 4 voxels along every axis (ITK throws; larmorx exits 1) and treat
   the image edges as extending to infinity; a sigma ≤ 0 becomes 0.5 for `Laplacian` and
@@ -354,7 +402,7 @@ the entry wherever it changed the result, in both modes
 | ID | ANTs (what `reproduce` gives) | larmorx's default |
 |---|---|---|
 | ANTS-03 | a file name of fewer than 3 characters is neither read nor written, silently, and the arithmetic, `TruncateImageIntensity`, `Normalize`, morphology, `GetLargestComponent` and `D` operations write no name of 3 characters or fewer; `PadImage` reads no such name (and crashes) | read and written like any other name; the warning comes when such a file was read or written |
-| ANTS-04 | exit 0 after an operation that reports an error and writes nothing | exit 1 (no operation ported so far reports one; their failures are crashes in ANTs and exit 1 in both modes) |
+| ANTS-04 | exit 0 after an operation that reports an error and writes nothing | exit 1 ( their failures are crashes in ANTs and exit 1 in both modes) |
 | ANTS-05 | the operand of the arithmetic operations: `1e` and `-` are the number 0, `1e40` is `FLT_MAX`, no operand at all is the number 1 | a malformed or out-of-range number is an error; no operand is an error, except for `abs`, `exp`, `total`, `mean` and `vtotal`, where ANTs' 1 means the image alone |
 | ANTS-06 | `ExtractContours` labels a negative value by its wrapped conversion (near 2^64; x86-64's answer to an undefined conversion) | no conversion: a negative value is a label like any other (ANTS-23), with a warning |
 | ANTS-07 | a second image smaller than the first is read at the first image's indices, past its own voxels (the reads beyond its memory are undefined: `reproduce` takes them as 0 and warns) | an error |
@@ -395,6 +443,26 @@ the entry wherever it changed the result, in both modes
 | ANTS-184 | `SplitAlternatingTimeSeries` aborts for every series | the two halves, each with twice the repetition time |
 | ANTS-185 | `ClosestSimplifiedHeaderMatrix` on an image turned by 30 to 60 degrees writes a direction ITK cannot read | the nearest axes |
 | ANTS-186 | `MajorityVoting` counts a negative label's votes outside its array (a crash, or a result that depends on memory; `reproduce` refuses) | a label like any other |
+| ANTS-194 | `TimeSeriesToMatrix` takes the extension from the name's first dot: `run-1.bold.csv` writes nothing, exit 0 | the last one |
+| ANTS-195 | `STAPLE` writes NaN for a label nobody drew (one skipped below the largest) or that covers everything | 0, or 1 |
+| ANTS-196 | `ComputeTimeSeriesLeverage` leaves out the last of each volume's `k` neighbours, and gives NaN without one | `k/2` on both sides; 0 without one |
+| ANTS-197 | `TimeSeriesInterpolationSubtraction` places the label volumes one repetition time too late | at their own times |
+| ANTS-198 | it crashes on an odd number of volumes, and aborts when only the control series is asked for | the last volume is the control's; the control alone is written |
+| ANTS-199 | `SliceTimingCorrection` writes nothing for any series, exit 0 | the corrected series |
+| ANTS-200 | `PASL` and `pCASL` use the M0 image's zeros only and 2800 for every other voxel | its values |
+| ANTS-201 | `PASL` takes the slice's delay from the volume's number; `pCASL` computes another formula than its help states and takes the second volume of a pair for the control whatever the flag says | the slice's number; the help's formula and the flag |
+| ANTS-202 | `PASL`, `pCASL` and `MTR` write NaN where they compute nothing | 0 |
+| ANTS-203 | `PASLQuantifyCBF` aborts for every image | the blood flow its help describes |
+| ANTS-204 | `CompCorrAuto` writes voxels of other labels than 1 outside its memory, and fills voxels that never change with random numbers seeded by the clock (`reproduce`: refused, and 0) | left out; 0 |
+| ANTS-205 | unknown interpolations and parameters are ignored without a word (`PASL`'s parameter list too, which its help names) | an error |
+| ANTS-206 | `LabelStats` and `DiceAndMinDistSum` count in single precision (up to 2²⁴ voxels), and `LabelStats` sums in it | double precision |
+| ANTS-207 | `LabelThickness` counts some border voxels for another label, and takes the voxel's volume to the power 0.3333 as its size in 2D too | each label's own; the root for the image's dimensions |
+| ANTS-208 | `RemoveLabelInterfaces` removes only the side of an interface it meets first | both sides |
+| ANTS-209 | `CorrelationVoting` leaves the first voxel's product out of its correlations, and a constant image's label wins | the correlation; a constant image counts nothing |
+| ANTS-210 | `ClusterThresholdVariate` also removes clusters of exactly the size asked for | they stay |
+| ANTS-211 | `EnumerateLabelInterfaces` puts `face` before the whole path, so it aborts for an output in a folder | before the file's name |
+| ANTS-212 | `Check3TissueLabeling` mixes the posteriors up when all three labels change, and leaves the labels when the first one stays | all renamed |
+| ANTS-213 | `ROIStatistics` reads the values at single-precision positions: voxels of 0 count as voxels with a value | at the voxels |
 | ITK-118 | `Project` moves the origin by the axis' number instead of its length (10⁹ mm for the first axis) | the middle of the projected range |
 | ITK-119 | `stack2` writes the identity direction | the first image's |
 | ITK-02 | a file with more dimensions than the operation's (a 4D series read in 3D) is read with an identity direction | the file's direction of its first `D` axes, where they do not reach into the others (every NIfTI time series) |
@@ -414,4 +482,5 @@ the entry wherever it changed the result, in both modes
 - Radii above 65535 voxels are refused.
 - `ClusterThresholdVariate` is not ported: ANTs decides with a value read outside the image
   (its result is undefined).
-- Images are NIfTI only (ANTs reads every format ITK knows).
+- Images: NIfTI and ITK's other formats ([which, and what each can hold](ants-image-formats.md)); not yet
+  MINC, JPEG 2000, DICOM, Bruker and GE Signa files.

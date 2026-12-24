@@ -110,6 +110,7 @@ impl Reader<'_> {
                 self.d.acquisition_time = atof(v.text().as_bytes());
                 if maker == Manufacturer::Uih {
                     self.slice_time(self.d.acquisition_time as f32);
+                    self.d.csa.times_of_day.push(self.d.acquisition_time);
                 }
             }
             t::SERIES_TIME => v.text_into(&mut self.series_time),
@@ -239,7 +240,7 @@ impl Reader<'_> {
             }
             t::ACQUISITION_DURATION => {
                 // A more precise measure read before has precedence.
-                if super::frames::nearly(self.d.acquisition_duration as f32, 0.0) {
+                if crate::matrix::nearly(self.d.acquisition_duration as f32, 0.0) {
                     self.d.acquisition_duration = v.f64();
                 }
             }
@@ -334,7 +335,7 @@ impl Reader<'_> {
             t::TRIGGER_DELAY_TIME => {
                 if !self.prefs.ignore_trigger_times && maker == Manufacturer::Philips {
                     let delay = v.f64();
-                    let none = super::frames::nearly(delay as f32, 0.0);
+                    let none = crate::matrix::nearly(delay as f32, 0.0);
                     self.d.trigger_delay_time = if none { 0.0 } else { delay };
                 }
             }
@@ -358,7 +359,10 @@ impl Reader<'_> {
                     self.frames.indices = Some(n);
                 }
             }
-            t::PHOTOMETRIC_INTERPRETATION => self.palette |= &v.text() == "PALETTE_COLOR",
+            t::PHOTOMETRIC_INTERPRETATION => {
+                self.d.photometric_interpretation = v.text();
+                self.palette |= &self.d.photometric_interpretation == "PALETTE_COLOR";
+            }
             t::PLANAR_RGB => self.d.is_planar_rgb = v.int() != 0,
             t::DIM_3 => {
                 if len >= 1 {
@@ -370,9 +374,16 @@ impl Reader<'_> {
             t::DIM_2 => self.d.xyz_dim[2] = v.int(),
             t::DIM_1 => self.d.xyz_dim[1] = v.int(),
             t::XY_SPACING => {
-                // Rows, then columns. A missing number is never set by the original.
-                let mut yx = [0f32; 3];
+                // Rows, then columns. A missing number is never set by the original (DCM-41).
+                let mut yx = [f32::NAN; 3];
                 v.text_numbers(&mut yx);
+                if yx[1..].iter().any(|n| n.is_nan()) {
+                    self.notices.add(
+                        &defects::DCM_41,
+                        "a pixel spacing of fewer than two numbers",
+                    );
+                    yx = yx.map(|n| if n.is_nan() { 0.0 } else { n });
+                }
                 self.d.xyz_mm[1] = yx[2];
                 self.d.xyz_mm[2] = yx[1];
             }
@@ -905,7 +916,7 @@ impl Reader<'_> {
                 *new = if fix { kept } else { 0.0 };
             }
         }
-        if self.is_orient && !(1..7).all(|i| super::frames::nearly(old[i], again[i])) {
+        if self.is_orient && !(1..7).all(|i| crate::matrix::nearly(old[i], again[i])) {
             if !self.d.is_localizer {
                 self.log.error(text![
                     "DICOM incompatible with NIfTI slice orientation varies (issue 894, localizer?) [",

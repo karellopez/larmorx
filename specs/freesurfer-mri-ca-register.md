@@ -242,6 +242,8 @@ of this spec gives their methods, ends with `mri_ca_register: <option> is not su
 1) after the parsing's messages. Diagnostic options (`-FROM_ATLAS`, `-write_grad`, `-W`, `-ISIZE`, `-DEBUG_NODE`,
 `-DEBUG_VOXEL`, `-SNAPSHOTS`) may print their parsing message and otherwise be ignored (FREE): they write only
 diagnostic files.
+**Methods stated elsewhere since** (the same functions; their place among this program's steps is not stated yet): `-GSMOOTH` (`specs/mri_ca_label.md` §5.20), `-RENORM_MAP` and `-cross-sequence(-new)` (§5.17 there), `-histo-norm` (§5.19), `-align` with an affine (§4.9a here),
+`-FLASH`, `-FLASH_PARMS`, `-EXAMPLE`, `-RENORM` (`specs/mri_em_register.md` §2, §2a), `-INSERT` (its §3), `-T2MASK`/`-AMASK` (`specs/freesurfer-filter.md` §37).
 
 ### 2.5 `-invert-and-save <morph> <inverse>` (v8's use)
 
@@ -632,8 +634,8 @@ alignment (§4.9; Fischl et al. 2004).
    weighted by its label's prior at the node-grid point's own prior point, §3.3's rule: never 0, so every class
    counts, a label the point has not seen with `0.1 / t` or `1e-10`; a label whose weights sum to less than
    `FLT_EPSILON` (2⁻²³) in magnitude is not divided: its "global mean" is the weighted sum itself, near 0); then each
-   class of a label above 0 gets the mean `m · global + (1 - m) · own`. Computed in double precision (FREE beyond
-   that; MUST the undivided case).
+   class of a label above 0 gets the mean `m · global + (1 - m) · own`. Each product prior x mean in single precision, the sums and the division in
+   double (MUST for bit-equal output, **observed**: every other mix changes 7,000 to 50,000 means' last bits; MUST the undivided case).
 
 ### 4.3 The initial morph (MUST)
 
@@ -1315,7 +1317,7 @@ Messages in this order:
       are not border voxels; `n` their count.
    3. **The atlas histogram** of `l`: 256 bins at the positions 0 to 255; every class of `l` in the node grid adds
       the prior of `l` at its node-grid point's own prior point (§3.3's rule: never 0, so every class of `l` adds, `0.1 / t` or `1e-10` where that prior point has not seen `l`) to the bin `nint(mean)` of its mean **in this frame** (by default; FreeSurfer, and `reproduce`, its **first** frame's mean for every input frame: FS-279) clamped to `[0,
-      255]` (FREE: the summation order). Its peak `g`: the first bin of the largest count above 0; none: the label is
+      255]`; the sums z outermost, then y, then x (MUST for bit-equal output: one printed peak of 423 runs shows it). Its peak `g`: the first bin of the largest count above 0; none: the label is
       skipped silently. It is normalised to sum 1 (`specs/freesurfer-maths.md` §5.3's density) and `gca peak =
       %2.5f (%2.0f)` printed (the peak's share and position); the label's **peak** `P_l` = `g`'s position.
    4. **The window** `[lo, hi]`: 16, 28, 60: [80, 110]; 11, 50: [50, 100]; 3, 42: [40, 95]; 13, 52: [75, 135]; 10, 49:
@@ -1346,7 +1348,7 @@ Messages in this order:
       (%2.1f/%2.1f), not in range [%2.0f, %2.0f] - rejecting` (val, the MR peak's position, lo, hi); next label.
       Otherwise `l` is computed and `<Name> (<l>): linear fit = %2.2f x + %2.1f (<n> voxels, overlap=%2.3f)`; then
       for 4 and 43 the scale is clamped to `[0.4, 1.5]`, and for the others a scale outside `[0.67, 1.5]` makes `l`
-      not computed again, silently; `P_l := P_l · a` (the clamped `a`) and `<Name> (<l>): linear fit = %2.2f x + %2.1f
+      not computed again, silently; `P_l := P_l · a` (the clamped `a`; `P_l`, `a` and this product in single precision, as `val`: 14 x 0.025 prints 0.3, 60 x 1.025 prints 62) and `<Name> (<l>): linear fit = %2.2f x + %2.1f
       (<n> voxels, peak = %2.0f), gca=%2.1f` (scale, offset, `n`, `val`, `P_l`), printed in both cases
       (**observed**: ds000005's fourth ventricle, 0.60, printed and then counted as not computed).
 4. With the environment variable `FS_USE_HISTO_COMBOS` set (not recon-all's): the MR histograms of 11 and 50 after
@@ -1375,7 +1377,7 @@ Messages in this order:
    17, 18, 26, 42, 47 to 54, 58}: that class's means, computed; every label not computed before this step then gets
    `P := P s + o`.
 9. **Too bright**: in label order, 12, 13, 51, 52: a pallidum (13, 52) whose `P` is at least 0.97 `P_2` or 0.97 `P_41`
-   gets `P' = 0.97 (P_2 + P_41) / 2`, a putamen (12, 51) the same with 0.9; `<Name> too bright - rescaling by %2.3f (from
+   gets `P' = 0.97 (P_2 + P_41) / 2` (the sum and `P'` in single precision, `P' / P` in double, the new scale stored in single), a putamen (12, 51) the same with 0.9; `<Name> too bright - rescaling by %2.3f (from
    %2.3f) to %2.1f (was %2.1f)` (`P' / P`, the old scale, `P'`, `P`); its scale times `P' / P`; `P := P'`.
 10. `saving intensity scales to <base>.label_intensities.txt` and the file (§3.6); it cannot be made: `mri_ca_register:
     could not open intensity tracking file <file>` (status 255). With the environment variable `EXIT_AFTER_INT` set the
@@ -1416,12 +1418,58 @@ What moves the result (MUST): the alignment list and its windows, the rejections
 copy rules and class means, the too-bright rule and the order keeping; FREE: how the histograms are built and searched
 (within the band: the scales printed with two decimals should agree on recon-all's heads).
 
+### 4.9a The renormalisation with a linear transform (`mri_ca_label -align <image> <affine>`; the registration program's `-align`)
+
+Not used by recon-all or fMRIPrep. The same function as §4.9, but no morph has been found, so **each structure is first moved onto the image by an affine of its own**, found by a least-squares search (S. Periaswamy and H. Farid (2003), *Elastic registration in the presence of intensity variations*, IEEE Trans Med
+Imaging 22:865-874: one affine and one contrast scale for the whole structure, no smoothness term). Everything not named here is §4.9's, its messages included.
+
+**Checked** (relay 49, the spec writer's model `validation/investigations/freesurfer-mri-ca-label-spec-check/linear.cpp`, closed): with the atlas as `mri_ca_label -align` prepares it (`specs/mri_ca_label.md` §4.2: its means averaged twice first), every line of FreeSurfer's program from `renormalizing input #0` to the last structure is
+equal, matrices to five decimals and voxel counts included (**observed**: §9a.1 below).
+
+**Two volumes** of the image's type and grid, both 0 at the start: `S`, a structure, and `N`, its voxels' labels, **which keep their voxels from one label to the next** (MUST: where a rule below leaves a voxel alone, it still holds what an earlier label wrote).
+
+**The voxel's place in the atlas, exactly (MUST)**: the atlas voxel `((L_i1 ⊗ x ⊕ L_i2 ⊗ y) ⊕ L_i3 ⊗ z) ⊕ L_i4` per axis, **every product and sum in single precision**, over the spacing, `nint`. (With the sums in double one voxel of a structure of 19,000 falls on the other side, and the matrices of the white matter and of the left cerebellum change in the third decimal.)
+
+**The structure's volume with context `c`** (`B(S, N, l, c)`), each voxel `v` (its prior point and node-grid point as just said, §3.3; the most probable label the later stored of equal ones):
+1. outside the prior grid: `S` 0 (`N` alone); a prior point without labels: both alone; a most probable label other than `l`: both 0; no class of `l` at the node-grid point: both alone; else `S` the mean of that class (stored in the image's type: rounded, 0 to 255 for bytes) and `N` `l`.
+2. For `c > 0`: every voxel that is 0 in `S` after 1 and has a voxel above 0 (as 1 left them) within `c` on every axis (a cube of `2 c + 1`), whose own most probable label, of whatever kind, has a prior of at least 0.25 and a class at the node-grid point: `S` that class's mean, `N` that label (all judged on the state after 1).
+
+**Per label `l`, in place of step 3.1:**
+
+1. `c` = 3 for 17, 53, 18, 54, 11, 50, 12, 51, 13, 52; 0 for 3 and 42; 5 for 2 and 41; 2 for the others. `B(S, N, l, c)`.
+2. Every voxel whose `N` is a label already *computed* in this pass: `S` times that label's scale (in double, plus the offset 0, stored as step 1 stores).
+3. For 17 and 53: `S` 0 where `N` is 4, 43, 5 or 44. For 2 and 41: `T = B(0, none, l, 2)` on an empty volume; the rim `Q = S - T` (bytes, wrapping: -1 is 255); `T` eroded six times (the 3 x 3 x 3 minimum); `S = T + Q`, cut at 255.
+4. `aligning <Name>`; `M` the voxel-to-voxel matrix of a volume to itself (`specs/freesurfer-volume.md`'s `MRIgetVoxelToVoxelXform`: the identity but for the last bits of the two geometry matrices' product, which stay in it). For every label but 3 and 42, `M` refined by **the search** below (3 and 42: `mri_ca_label` leaves `M` as it is; the
+   registration program takes the matrix kept for the same side's white matter when that label was computed). With `mri_ca_label -bigventricles`, 4 and 43 first take a start of their own: `specs/mri_ca_label.md` §5.18.
+5. `d` = the determinant of `M`; for 4 and 43 a `d` strictly between 4 and 8 counts as 1. `det = %2.3f, M=` and the matrix (`specs/freesurfer-maths.md` §8.6). `d < 0.25` or `d > 4`: `invalid transform detected (det=%2.4f) ` (a blank at the end) and `M` as at the start of step 4.
+6. For 2 and 41: `S = B(S, none, l, 0)`, eroded twice. For the others: 17 and 53 get 128 back where step 3 put 0; then `S` eroded `c + 1` times.
+7. `S` moved by `M` (`MRIlinearTransform`: each voxel samples `S` trilinearly at `M⁻¹ v`); the voxels at or above 1 are the structure's: step 3.2 goes on with them (values of 0 and border voxels left out).
+
+**The search** (`S` the source, the image `I` the target, `g` the image's largest value):
+
+1. The voxels `p_1 ... p_n` of `S` with a value from 1 to `g + 1`, slices outermost, then rows, then columns; their bounding box, widened by one voxel on each side where the volume goes on.
+2. At most 30 rounds, each: (a) `J`, a volume of the image's type: for each voxel of the box, the point `M (x, y, z, 1)` (`float`, §8.1's product); outside `[0, extent - 1)` on an axis 0, else `I` sampled trilinearly there; stored in the image's type (**rounded** to a byte).
+   (b) Over the voxels in order, with `s = S(p)`, `j = J(p)`, the halved differences `f_x = (S(x + 1, y, z) - S(x - 1, y, z)) / 2` and likewise `f_y`, `f_z` (a voxel of the structure on the volume's face reads past it: memory), all in double: the 13 numbers
+   `k = (x f_x, y f_x, z f_x, x f_y, y f_y, z f_y, x f_z, y f_z, z f_z, f_x, f_y, f_z, -s)` and `r = ((((s - j) - s) + x f_x) + y f_y) + z f_z`; `A_ab ← (float)(A_ab + k_a k_b)` and `b_a ← (float)(b_a + k_a r)`, from 0; then each divided by `(float) n`. (**The sums are kept in single precision**: with double sums the last matrices differ. MUST for the same lines.)
+   (c) `u = A⁻¹ b`: the inverse of the 13 x 13 matrix (`specs/freesurfer-maths.md` §8.8: `vnl_qr<float>`), the products and sums in `float`; no inverse: `u` the identity's (`u_1 = u_5 = u_9 = u_13 = 1`, the others 0).
+   (d) `U` the matrix with the rows `(u_1, u_2, u_3, u_10)`, `(u_4, u_5, u_6, u_11)`, `(u_7, u_8, u_9, u_12)`, `(0, 0, 0, 1)`; `M ← M U` (`float`).
+   (e) The point `(128, 128, 128)` through `U` (`float`); when its squared distance from itself is below 0.01: `final contrast scaling = %2.2f` (`u_13`), end.
+   After the 30th round it ends without a line.
+
+**What else differs from §4.9:** step 3.5's share is 0.03 (`peak_threshold=0.030000`); step 3.6 rejects a label (not 4, 43) whose overlap is not above 0.001: `overlap = %g, overlap_threshold = %g`, `insufficient overlap %2.4f in histograms - rejecting`.
+
+**9a.1 The runs compared**: `mri_ca_label -align norm.mgz transforms/talairach.lta <RB_all_2020-01-02.gca> out.mgz` with `EXIT_AFTER_INT` set, which ends the program after the first renormalisation (status 0; 27 minutes beside other jobs, FreeSurfer's one thread): on ds000005-sub-01 (274 lines) and ds005003-sub-RS001 (273 lines) the model's lines are FreeSurfer's, every one.
+
+**Where the time goes**: the box's samples and the 13 x 13 sums (182 products a voxel) in every round, 27 labels: about a minute and a half in a plain model at one thread. The sums must be made in the voxels' order for the same bits; the samples and the 13 numbers of each voxel may be made on any number of threads, and the 91 different sums side by side (the
+matrix is symmetric), each in order.
+
 ### 4.10 The morph's inverse (`-invert-and-save`; §4.9 with `-L` only)
 
 Not used in recon-all's call (relay 30: §4.9 uses the affine's map there, FS-1482). Three `float` volumes on the input's grid (its extents) hold, per voxel, a prior-grid index `(i, j, k)` (the node
-coordinates, not atlas voxels): every node `p = (i, j, k)` that is not position-invalid (z outermost, then y, then x:
-FREE) puts `i`, `j`, `k` and a weight of 1 trilinearly around its current position, clamped into the volume (below 0
-to 0, at or past an extent to the extent − 1); each voxel with weight is divided by its weight and is a *control*
+coordinates, not atlas voxels): every node `p = (i, j, k)` that is not position-invalid (z outermost, then y, then x, the sums in single
+precision: MUST for bit-equal output) puts `i`, `j`, `k` and a weight of 1 trilinearly around its current position, clamped into the volume (below 0
+to 0, at or past an extent to the extent − 1; **one between extent − ½ and the extent adds nothing**, on any axis: its nearest
+voxel is past the last; one between extent − 1 and extent − ½ gives both its corners' shares to the last voxel); each voxel with weight is divided by its weight and is a *control*
 voxel unless its weight is below 0.1. The other voxels are filled from the control voxels, each volume on its own: the
 Voronoi diagram, then at most 50 passes of the soap bubble with a minimum change of 1 (`specs/freesurfer-filter.md`
 §24: layers outward from the controls, then 3 × 3 × 3 means; FREE within the band: any fill that gives each voxel the

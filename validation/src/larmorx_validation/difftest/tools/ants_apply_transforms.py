@@ -5,7 +5,9 @@ Chains of one to three transforms, each a random linear transform (affine, Euler
 similarity, translation; rational rotations) in an ITK text, MATLAB or HDF5 file, or a smooth
 displacement field (a NIfTI vector image), each possibly inverted (linear ones only; ANTs
 refuses an inverted field); every interpolator; ``--float``, output types, a default value,
-time series (``-e 3``). The parity runner compares ANTs as built and with CORE-MATH preloaded;
+time series (``-e 3``). Since 2026-12-24 half of the cases are of the other kinds
+(:func:`_draw_kinds`): vectors, tensors, channels and five-dimensional images in 3D, every kind in 2D
+and 4D, and every class of transform ITK reads. The parity runner compares ANTs as built and with CORE-MATH preloaded;
 larmorx must be bit-identical to the second.
 """
 
@@ -93,7 +95,105 @@ def _linear(d: gen.Draw, k: int) -> dict:
     return {"type": "TranslationTransform_double_3_3", "parameters": shift, "fixed": []}
 
 
+def _values(d: gen.Draw, dims: int, components: int, intent: int = 1007) -> dict:
+    """An image of ``components`` values per voxel: the grid's axes, then the components."""
+    shape = [d.integer(f"n{k}", 5, 14) for k in range(min(dims, 3))]
+    shape += [1] * (3 - len(shape)) + [d.integer("volumes", 2, 4) if dims == 4 else 1, components]
+    return {
+        "kind": "nifti",
+        "shape": shape,
+        "geometry": gen.draw_geometry(d) if dims > 2 else gen.plumb_geometry((1.5, 1.2, 1.0)),
+        "content": {"type": "noise", "seed": d.seed()},
+        "values": {"scale": 0.05, "offset": -2.5},
+        "dtype": d.choice("dtype", ("float32", "float32", "float64", "int16")),
+        "header": {"intent_code": intent},
+        "suffix": ".nii.gz",
+    }
+
+
+def _draw_kinds(d: gen.Draw) -> dict:
+    """The kinds of images and the dimensions beyond 3D scalar images and series."""
+    from larmorx_validation.parity.ants_apply_transforms_kinds import CLASSES
+
+    dim = d.choice("dimension", (2, 3, 4), (2, 4, 1))
+    kinds = {
+        2: ("scalar", "vector", "time-series", "multichannel", "physical-vector"),
+        3: ("scalar", "vector", "tensor", "multichannel", "five-dimensional", "physical-vector"),
+        4: ("scalar", "vector", "multichannel", "physical-vector"),
+    }[dim]
+    kind = d.choice("kind", kinds)
+    source = d.child("image")
+    if kind == "tensor":
+        image = _values(source, 3, 6, 1005)
+        image["dtype"] = source.choice("tensor dtype", ("float32", "float64"))
+        image["tensor"] = {
+            "seed": source.seed(),
+            "scale": 4096,
+            "background": source.choice("background", (0.0, 0.2)),
+        }
+    elif kind == "scalar" or (kind == "time-series" and dim == 2):
+        ndim = 3 if kind == "time-series" else dim
+        image = _ants.image(source, ndim, specials=0.0, **({"lo": 3, "hi": 16} if ndim > 2 else {}))
+    elif kind == "five-dimensional":
+        image = _values(source, 3, source.integer("sub-bricks", 1, 3), 0)
+        image["shape"][3] = source.integer("fourth axis", 1, 3)
+    else:
+        n = source.integer("channels", 2, 5) if kind == "multichannel" else dim
+        image = _values(source, dim, n)
+    reference = _ants.image(
+        d.child("reference"), dim, contents=("constant",), weights=None, specials=0.0, extreme=0.0,
+        scaling=0.0, **({"lo": 3, "hi": 14} if dim > 2 else {}),
+    )  # fmt: skip
+    inputs = {"image": image, "reference": reference}
+    # Not AzimuthElevationToCartesianTransform, which larmorx refuses in both modes (ITK-125).
+    names = [n for n in CLASSES if n.endswith(f"-{dim}") and not n.startswith("Azimuth")]
+    groups, options = [], [f"-e {kind}", f"-d {dim}"]
+    for k in range(d.choice("chain length", (0, 1, 2, 3), (0.5, 3, 2, 0.5))):
+        if d.chance(f"field{k}", 0.25) and dim > 2:
+            inputs[f"field{k}"] = {
+                **_values(d.child(f"field{k}"), dim, dim),
+                "values": {"scale": 0.01, "offset": -0.5},
+                "dtype": "float32",
+            }
+            word = "{in:" + f"field{k}" + "}"
+            options.append("displacement field")
+        else:
+            name = d.choice(f"class{k}", tuple(names))
+            cls, parameters, fixed = CLASSES[name]
+            t = {
+                "type": f"{cls}_double_{dim}_{dim}",
+                "parameters": [float(v) for v in parameters],
+                "fixed": [float(v) for v in fixed],
+            }
+            inputs[f"t{k}"] = {"kind": "itk-text", "transforms": [t], "suffix": ".txt"}
+            word = "{in:" + f"t{k}" + "}"
+            if d.chance(f"invert{k}", 0.3):
+                word = f"[{word},1]"
+            options.append(f"{cls} transform")
+        groups.append({"name": f"transform {k}", "args": ["-t", word], "optional": True})
+    interp = d.choice("interpolation", INTERPOLATORS)
+    groups.append({"name": "interpolation", "args": ["-n", interp], "optional": True})
+    options.append(interp.split("[")[0])
+    if d.chance("float", 0.3):
+        groups.append({"name": "float", "args": ["--float", "1"], "optional": True})
+    if d.chance("output type", 0.2):
+        u = d.choice("output pixel type", ("short", "float", "double"))
+        groups.append({"name": "type", "args": ["-u", u], "optional": True})
+    if d.chance("default value", 0.3):
+        f = "0.0007" if kind == "tensor" else "2.5"
+        groups.append({"name": "default", "args": ["-f", f], "optional": True})
+    head = ["-d", str(dim), "-e", kind, "-i", "{in:image}", "-r", "{in:reference}", "-o", "{out}"]
+    return {
+        "groups": [{"name": "call", "args": head, "optional": False}, *groups],
+        "inputs": inputs,
+        "options": options,
+        "extra": {"keep_inputs": ["image", "reference"], "kinds": True},
+    }
+
+
 def draw(d: gen.Draw) -> dict:
+    if d.chance("other kinds", 0.5):
+        return _draw_kinds(d)
     series = d.chance("time series", 0.12)
     image = _ants.image(d.child("image"), 4 if series else 3, lo=2, hi=24, specials=0.05)
     label = d.chance("label image", 0.2)
@@ -219,6 +319,19 @@ def case(
     description: str | None = None,
     **kw,
 ):
+    if recipe.get("extra", {}).get("kinds"):
+        return _ants.ants_case(
+            recipe,
+            "antsApplyTransforms",
+            case_prefix=case_prefix,
+            cid=cid,
+            description=description,
+            maths=True,
+            # With the identity for an inverted scale's matrix (ITK-122) the order of the rotations
+            # may not matter, and the other way round.
+            one_mode=("ANTS-187", "ITK-120", "ITK-122"),
+            **kw,
+        )
     from larmorx_validation.difftest import inputs
     from larmorx_validation.parity.ants_apply_transforms import Scenario
     from larmorx_validation.parity.harness import Case

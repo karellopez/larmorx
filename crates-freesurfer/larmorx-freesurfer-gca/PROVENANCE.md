@@ -409,3 +409,12 @@ builds for an atlas with gradient inputs (`mri_ca_register.cpp` 650-700), writte
 | none (larmorx's own layout of the atlas for these lookups; `GCAfindClosestValidGC`'s search again in `gcalabel.rs`) | `src/flat.rs` |
 
 `map_renorm.rs`'s `gca_map_renormalize` takes a morph too (`PriorToSource`).
+
+## The terms an option of `mri_ca_register` weighs (track A, relay 84; a new file)
+
+`src/gcam_option_terms.rs`, from FreeSurfer 8.2.0's `utils/gcamorph.cpp`: `gcamDistanceTerm` (2403), `gcamDistanceEnergy`
+(2487), `gcamAreaTerm` (2712), `gcamAreaTermAtNode` (3252), `gcamAreaEnergy` (3862), `gcamMapTerm` (9117), `gcamMapEnergy`
+(9269), `gcamLikelihoodTerm`; called from `gcamComputeSSE` and `gcamComputeGradient` (`src/gcam_energy.rs`,
+`src/gcam_gradient.rs`) in FreeSurfer's order. The distance and area ones run on the call's threads (FreeSurfer: one), each node
+from the unchanged morph and the sums in the nodes' order: the same bits. The terms that no option weighs (area intensity,
+binary, expansion, distance transform, multiscale, elastic, area smoothness, L-smoothness, spring) are not translated.

@@ -13,9 +13,9 @@
 //!
 //! The ported programs run in this process ([`Script::run`]). `tkregister2_cmdl` has another licence and is a
 //! program of its own, never linked: larmorx's (`larmorx-nc-tkregister2`: `LARMORX_NC_TKREGISTER2_BIN`, else beside this
-//! program, else in `PATH`), else the `tkregister2_cmdl` in `PATH`; `mri_fwhm`,
+//! program, else in `PATH`), else the `tkregister2_cmdl` in `PATH`;
 //! `fslregister`, `spmregister` and `mni152reg`, which only options fMRIPrep never gives reach, are taken from
-//! `PATH` as well. FreeSurfer's small scripts `IsLTA`, `reg2subject` and `stem2fname` are functions here.
+//! `PATH` as well (they start FSL's and SPM's own programs). FreeSurfer's small scripts `IsLTA`, `reg2subject` and `stem2fname` are functions here.
 //!
 //! Kept: `--feat` asks for FSL's first registration but leaves `mri_coreg`'s on, whose result is the one used;
 //! the left hemisphere's displacements are written into `rh.rms` too; a failed step leaves the temporary
@@ -405,12 +405,7 @@ fn main(sh: &mut Sh, args: &[String]) -> Flow {
         sh.say(VERSION);
         return Ok(());
     }
-    let home = sh.var_or_stop("FREESURFER_HOME")?;
-    sh.check_name("FREESURFER_HOME", &home);
-    let file = format!("{home}/sources.csh");
-    if !sh.exists(&file) {
-        return sh.stop(&format!("{file}: No such file or directory."));
-    }
+    let home = sh.home(true)?;
     let mut o = options::parse(sh, args)?;
     options::check(sh, &mut o)?;
     let started = words(&sh.date()).join(" ");

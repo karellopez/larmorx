@@ -47,6 +47,8 @@ WT = f"{WS}/larmorx/.claude/worktrees/agent-a1"
         ),
         ("crates/larmorx-fs-volumes/src/lib.rs", ("FreeSurfer", "fs-volumes")),
         ("crates/larmorx-fs-surf/src/mesh.rs", ("FreeSurfer", "fs-surf")),
+        ("crates/larmorx-surface-registration/src/energy.rs", ("MSM", "surface-registration")),
+        ("crates/larmorx-fs-surfaces/src/lib.rs", ("FreeSurfer", "fs-surfaces")),
         ("crates/larmorx-workbench/src/gifti.rs", ("Workbench", "commands")),
         ("crates-gpl/larmorx-gpl-tedana/src/decay.rs", None),
         ("crates/larmorx-core/src/math/sincos_glibc_tables.rs", ("GNU", "sincos_glibc")),
@@ -213,6 +215,43 @@ def test_attribute_a_quiet_commit_that_another_agents_merge_printed():
     late = {**quiet, "ts": "2026-12-23T01:29:00Z"}
     got = vd.attribute(commits, printed, [merge, late], {})["d" * 40]
     assert (got["maker"], got["how"]) == ("s/main", "printed")
+
+
+def test_a_commit_made_by_a_script_of_the_agent(tmp_path):
+    """Batch 174: ``wip.sh "<title>"`` commits and lists the commit; the call holds no ``git commit``."""
+    title = "mris_sphere: the pull's part along the vertex's own normal taken out"
+    h = "80b35e618" + "0" * 31
+    commits = {h: _commit(h, "2026-12-24T03:24:28+00:00", title)}
+
+    def transcript(name, *calls):
+        rows = []
+        for k, (command, output) in enumerate(calls):
+            at = f"2026-12-24T03:24:2{k}Z"
+            use = {
+                "type": "tool_use",
+                "name": "Bash",
+                "id": f"{name}{k}",
+                "input": {"command": command},
+            }
+            done = {"type": "tool_result", "tool_use_id": f"{name}{k}", "content": output}
+            rows += [{"timestamp": at, "message": {"content": [b]}} for b in (use, done)]
+        path = tmp_path / f"{name}.jsonl"
+        path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+        return {"key": f"s/agent-{name}", "path": str(path), "bytes": path.stat().st_size}
+
+    call, listed = f'$S/env.sh; $S/wip.sh "{title}"; ls', f"80b35e618 {title}\n/usr/bin/perf"
+    maker = transcript("maker", (call, listed))
+    # the title without the commit in the output, another commit's hash, the hash without the title
+    others = [
+        transcript("told", (f'$S/tell.sh "{title}"', "told")),
+        transcript("other", (f'$S/wip.sh "{title}"', "1234567 something else entirely")),
+        transcript("reader", ("$S/look.sh short", listed)),
+    ]
+    commands = vd.git_commands([maker, *others])
+    assert [c["key"] for c in commands] == ["s/agent-maker"]
+    got = vd.attribute(commits, [], commands, {})[h]
+    assert (got["maker"], got["how"], got["line"]) == ("s/agent-maker", "subject", 1)
+    assert vd.attribute(commits, [], vd.git_commands(others), {})[h]["maker"] is None
 
 
 def test_attribute_from_a_hash_in_the_commit_command_output():

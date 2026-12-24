@@ -47,9 +47,9 @@ pub struct Globals {
     pub implementation: Option<Implementation>,
     /// `--upstream-defects fix|reproduce` (D13); replaces `LARMORX_UPSTREAM_DEFECTS`.
     pub upstream_defects: Option<UpstreamDefects>,
-    /// `--rounding auto` ([`larmorx_core::math::Rounding`]); replaces `LARMORX_ROUNDING`.
-    /// FreeSurfer's exact replicas, which larmorx-freesurfer runs, take `exact` and `original`
-    /// too; here the parser refuses them.
+    /// `--rounding auto|exact|original` ([`larmorx_core::math::Rounding`]); replaces
+    /// `LARMORX_ROUNDING`. FreeSurfer's exact replicas, which larmorx-freesurfer runs, take
+    /// `exact` and `original`; a run of anything else refuses them.
     pub rounding: Option<Rounding>,
 }
 
@@ -57,6 +57,11 @@ pub struct Globals {
 pub const GLOBAL_OPTIONS: [&str; 4] = larmorx_core::cli::OPTIONS;
 
 impl Globals {
+    /// `--rounding exact` or `original`, which only FreeSurfer's exact replicas take.
+    fn exact_replicas_rounding(&self) -> Option<Rounding> {
+        self.rounding.filter(|r| *r != Rounding::Auto)
+    }
+
     /// What the tools' command lines receive: the thread count and D13's mode.
     pub fn overrides(&self) -> Overrides {
         Overrides {
@@ -151,11 +156,28 @@ pub fn python_program(args: &[String]) -> Option<PythonProgram> {
 
 /// The data that the command `args` (program name first) needs and does not find, which the Python
 /// package's console script fetches before it runs the command (`python/larmorx/cli`): FreeSurfer's
-/// atlases. The standalone program fetches nothing: the tool says what is missing.
+/// atlases, the surface registration's named standards. The standalone program fetches nothing: the
+/// tool says what is missing.
 pub fn data_needed(args: &[String]) -> Option<freesurfer::Data> {
     let rest = args.get(1..)?;
     let (globals, k) = parse_globals(rest).ok()?;
     let (family, tool) = (rest.get(k)?, rest.get(k + 1)?);
+    if family == "surface" {
+        let (folder, files) = larmorx_surface_registration::cli::to_fetch(&rest[k + 2..])?;
+        let files = files.into_iter();
+        return Some(freesurfer::Data {
+            what: "the fsLR standard sphere and its sulcal depth",
+            folder,
+            files: files
+                .map(|f| larmorx_fs_classic::talairach::atlas::ToFetch {
+                    name: f.name,
+                    url: f.url,
+                    bytes: f.bytes,
+                    sha256: f.sha256,
+                })
+                .collect(),
+        });
+    }
     if family != "freesurfer" || globals.implementation == Some(Implementation::Replica) {
         return None;
     }
@@ -183,11 +205,19 @@ pub const FAMILIES: &[(&str, &[&str])] = &[
     ("freesurfer", freesurfer::TOOLS),
     ("fsl", FSL_TOOLS),
     ("mri", larmorx_mri::cli::TOOLS),
+    ("surface", larmorx_surface_registration::cli::TOOLS),
     ("tedana", larmorx_tedana::cli::TOOLS),
     ("sdcflows", SDCFLOWS_TOOLS),
     ("nipype", NIPYPE_TOOLS),
     ("workbench", larmorx_workbench::cli::TOOLS),
 ];
+
+/// The programs that stand where a family does, `larmorx <program> <the original's arguments>`, with what
+/// they do: a program that is a package of its own has no family to stand in.
+pub const PROGRAMS: &[(&str, &str)] = &[(
+    "dcm2niix",
+    "DICOM files to NIfTI images with BIDS sidecars, by dcm2niix's own arguments",
+)];
 
 /// sdcflows' BIDS app (`larmorx.sdcflows.run_app`), a Python program.
 const SDCFLOWS_TOOLS: &[&str] = &["sdcflows"];
@@ -328,12 +358,25 @@ where
     let family = first
         .as_deref()
         .and_then(|f| FAMILIES.iter().find(|(name, _)| *name == f));
+    if let (Some(r), Some((name, _))) = (globals.exact_replicas_rounding(), family)
+        && *name != "freesurfer"
+    {
+        return usage_error(&prog, &larmorx_core::cli::rounding_refused(r), err);
+    }
     let (code, written) = match (first.as_deref(), family) {
         (Some("-V" | "--version"), _) => (0, writeln!(out, "larmorx {}", larmorx_core::VERSION)),
         (Some("-h" | "--help"), _) => (0, out.write_all(usage(&prog).as_bytes())),
         (Some("fetch"), None) => {
             let rest: Vec<String> = args.collect();
             (fetch(&prog, &rest, out, err), Ok(()))
+        }
+        (Some("dcm2niix"), None) => {
+            let rest: Vec<String> = args.collect();
+            let given = globals.overrides();
+            (
+                larmorx_dcm2niix::cli::run_given(&rest, &given, out, err),
+                Ok(()),
+            )
         }
         (None, _) => (EXIT_USAGE, err.write_all(usage(&prog).as_bytes())),
         (Some(_), Some((family, tools))) => {
@@ -454,6 +497,11 @@ fn run_tool(
             }
         }
     }
+    // (a clean room of FreeSurfer's: the other families' refused before)
+    if let Some(r) = globals.exact_replicas_rounding() {
+        let message = larmorx_core::cli::rounding_refused(r);
+        return Some(usage_error("larmorx", &message, err));
+    }
     match family {
         "afni" => larmorx_afni::cli::run_given(tool, args, &given, out, err),
         "ants" => larmorx_ants::cli::run_given(tool, args, options.loader, &given, out, err),
@@ -485,6 +533,8 @@ fn run_tool(
             }
         },
         "mri" => larmorx_mri::cli::run_given(tool, args, &given, out, err),
+        // larmorx's own methods on cortical surfaces: no original, no replica
+        "surface" => larmorx_surface_registration::cli::run_given(tool, args, &given, out, err),
         // tedana's t2smap: the clean-room original (the replica is larmorx-gpl's program)
         "tedana" => larmorx_tedana::cli::run_given(tool, args, &given, out, err),
         // Connectome Workbench's wb_command: the clean room (the replica is larmorx-gpl's program)
@@ -606,7 +656,22 @@ fn usage(prog: &str) -> String {
         .iter()
         .map(|(family, tools)| format!("  {family:<6} {}\n", tools.join(", ")))
         .collect();
-    let replicas: String = replica::REPLICAS
+    // (FreeSurfer's programs are many: one line, by their package)
+    let (many, few): (Vec<_>, Vec<_>) = replica::REPLICAS
+        .iter()
+        .partition(|r| r.package() == Some(&replica::LARMORX_FREESURFER));
+    let many: Vec<&str> = many.iter().map(|r| r.tool).collect();
+    let many = format!(
+        "  freesurfer: {} ({}), a separate program: {}\n",
+        replica::LARMORX_FREESURFER.name,
+        replica::LARMORX_FREESURFER.licence,
+        many.join(", ")
+    );
+    let programs_here: String = PROGRAMS
+        .iter()
+        .map(|(name, what)| format!("  {name:<8} {what}\n"))
+        .collect();
+    let replicas: String = few
         .iter()
         .map(|r| match r.package() {
             None => format!("  {} {}: built in ({})\n", r.family, r.tool, r.licence()),
@@ -615,6 +680,7 @@ fn usage(prog: &str) -> String {
                 r.family, r.tool, p.name, p.licence
             ),
         })
+        .chain([many])
         .collect();
     let mut packages: Vec<&replica::Package> = Vec::new();
     for p in replica::REPLICAS
@@ -633,16 +699,19 @@ fn usage(prog: &str) -> String {
         "larmorx {version}: neuroimaging tools in Rust with original-compatible command lines
 
 Usage: {prog} [options] <family> <tool> [original arguments]
+       {prog} [options] <program> [original arguments]
        {prog} --version | --help
 
 Tools:
 {tools}
+Programs:
+{programs_here}
 Options (before the family; each one given wins over the environment variable it replaces):
   --n-threads N            threads, 0 = every logical CPU (default); replaces OMP_NUM_THREADS, NSLOTS
   --implementation NAME    auto (default), replica or clean-room; replaces LARMORX_IMPLEMENTATION
   --upstream-defects MODE  fix (default) or reproduce; replaces LARMORX_UPSTREAM_DEFECTS
-  --rounding auto          changes nothing here: exact and original are options of FreeSurfer's exact
-                           replicas (larmorx-freesurfer --help)
+  --rounding MODE          auto (default), exact or original: FreeSurfer's exact replicas only
+                           (larmorx-freesurfer --help); replaces LARMORX_ROUNDING
   -h, --help               Print this help
   -V, --version            Print the version
   The ANTs programs' thread variables are NSLOTS and ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS. A tool
@@ -688,6 +757,25 @@ mod tests {
             String::from_utf8(out).unwrap(),
             String::from_utf8(err).unwrap(),
         )
+    }
+
+    /// A program in a family's place takes its own arguments, and larmorx's options before it.
+    #[test]
+    fn a_program_has_no_family() {
+        let (code, out, _) = run_capture(&["larmorx", "dcm2niix", "--version"]);
+        assert_eq!(code, 3, "{out}");
+        assert!(out.ends_with("v1.0.20241211\n"), "{out}");
+        let xml = |mode| {
+            let args = ["lx", "--upstream-defects", mode, "dcm2niix", "--xml"];
+            run_capture(&args).1
+        };
+        assert!(xml("fix").contains("<?xml version=\"1.0\""));
+        assert!(xml("reproduce").contains("<?xml version=1.0 "));
+        let (_, help, _) = run_capture(&["larmorx", "--help"]);
+        for (name, what) in PROGRAMS {
+            assert!(help.contains(name) && help.contains(what));
+            assert!(FAMILIES.iter().all(|(family, _)| family != name));
+        }
     }
 
     #[test]
@@ -1061,15 +1149,33 @@ mod tests {
             err.starts_with("error: freesurfer talairach_avi has no replica: "),
             "{err}"
         );
-        let (code, _, err) = run_capture(&["lx", "freesurfer", "recon-all"]);
+        let (code, _, err) = run_capture(&["lx", "freesurfer", "no-such-program"]);
         assert_eq!(code, EXIT_USAGE);
         assert!(
-            err.starts_with("error: unknown freesurfer tool 'recon-all' (available: "),
+            err.starts_with("error: unknown freesurfer tool 'no-such-program' (available: "),
             "{err}"
         );
-        // only a freesurfer command asks for data
+        // a program with a replica only: its clean room asked for, or no program of its package
+        let (code, _, err) = run_capture(&["lx", "freesurfer", "recon-all"]);
+        assert_eq!(code, replica::EXIT_NOT_FOUND);
+        assert!(
+            err.contains("larmorx has no clean-room original of freesurfer recon-all yet")
+                && err.contains("larmorx-freesurfer"),
+            "{err}"
+        );
+        // only a freesurfer command and the surface registration's named standard ask for data
         let args = ["lx", "fsl", "bet", "in", "out"].map(str::to_owned);
         assert!(data_needed(&args).is_none());
+        let line = "lx surface register --sphere lh.sphere --map lh.sulc --out o --reference";
+        let args: Vec<String> = line.split(' ').map(str::to_owned).collect();
+        assert!(
+            data_needed(&args).is_none(),
+            "a wrong command line needs nothing"
+        );
+        let args = [&args[..], &["fsLR".to_owned()]].concat();
+        if let Some(d) = data_needed(&args) {
+            assert!(d.folder.ends_with("fsLR-164k") && !d.files.is_empty());
+        }
     }
 
     #[test]
@@ -1083,6 +1189,19 @@ mod tests {
         let (code, out, _) = run_capture(&["lx", "--help"]);
         assert_eq!(code, 0);
         assert!(out.contains("mri    hmc"), "{out}");
+    }
+
+    #[test]
+    fn surface_tools_run() {
+        let (code, out, _) = run_capture(&["lx", "surface", "register", "--help"]);
+        assert_eq!(code, 0);
+        assert!(out.starts_with("Usage: larmorx surface register"), "{out}");
+        let (code, _, err) = run_capture(&["lx", "surface", "msm"]);
+        assert_eq!(code, EXIT_USAGE);
+        assert!(
+            err.starts_with("error: unknown surface tool 'msm'"),
+            "{err}"
+        );
     }
 
     #[test]
@@ -1109,11 +1228,15 @@ mod tests {
                     code != EXIT_USAGE || own || !err.starts_with("error:"),
                     "{family} {tool}: {err}"
                 );
-                assert!(!err.contains("unknown"), "{family} {tool}: {err}");
+                assert!(!err.starts_with("error: unknown"), "{family} {tool}: {err}");
             }
         }
-        // Every replica belongs to a listed tool.
-        for r in replica::REPLICAS {
+        // Every replica belongs to a listed tool, but FreeSurfer's programs that have no page
+        // yet (`larmorx freesurfer <program>` runs them; `freesurfer::TOOLS` lists the others).
+        for r in replica::REPLICAS
+            .iter()
+            .filter(|r| r.family != "freesurfer")
+        {
             assert!(
                 FAMILIES
                     .iter()

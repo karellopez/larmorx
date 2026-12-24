@@ -47,6 +47,12 @@ pub trait Ran1Source: std::fmt::Debug + Send {
     fn reseed(&mut self, seed: u64);
     /// `vnl_random::drand64(0.0, 1.0)`.
     fn drand64_unit(&mut self) -> f64;
+    /// `out.len()` times [`Ran1Source::drand64_unit`], each as a `float` (relay 82 of track D, speed).
+    fn fill_unit(&mut self, out: &mut [f32]) {
+        for o in out {
+            *o = self.drand64_unit() as f32;
+        }
+    }
     /// A copy with the same state.
     fn box_clone(&self) -> Box<dyn Ran1Source>;
 }
@@ -61,6 +67,10 @@ impl Ran1Source for VnlRandom {
 
     fn drand64_unit(&mut self) -> f64 {
         self.drand64(0.0, 1.0)
+    }
+
+    fn fill_unit(&mut self, out: &mut [f32]) {
+        self.fill_drand32_unit(out);
     }
 
     fn box_clone(&self) -> Box<dyn Ran1Source> {
@@ -110,6 +120,16 @@ impl OpenRan1 {
             source.reseed(seed as u64);
         }
         source.drand64_unit() as f32
+    }
+
+    /// `out.len()` calls of [`OpenRan1::draw`] with one seed: the same numbers, the same state after
+    /// them (relay 82 of track D, speed).
+    pub fn draw_many(&mut self, seed: i64, out: &mut [f32]) {
+        let Some((first, rest)) = out.split_first_mut() else {
+            return;
+        };
+        *first = self.draw(seed);
+        self.source.as_mut().expect("made above").fill_unit(rest);
     }
 }
 
@@ -298,11 +318,13 @@ pub fn random_number(
         } else {
             if !g.random.later_time {
                 g.random.later_time = true;
-                let _ = writeln!(
-                    err,
-                    "{} supposed to be reproducible but seed not set",
-                    g.comm
-                );
+                // (a program that did not name its process: its own name)
+                let comm = if g.comm.is_empty() {
+                    comm_of(&g.progname)
+                } else {
+                    g.comm.clone()
+                };
+                let _ = writeln!(err, "{comm} supposed to be reproducible but seed not set");
             }
             if g.notices.reproduce() {
                 g.random.idum = clock_seed();

@@ -20,9 +20,9 @@ const FILES: usize = 480;
 
 /// Defects whose result is memory the program never set, or a crash: such a file has no hash of its
 /// own.
-const MEMORY: [&str; 10] = [
+const MEMORY: [&str; 11] = [
     "DCM-11", "DCM-12", "DCM-13", "DCM-14", "DCM-17", "DCM-18", "DCM-19", "DCM-20", "DCM-21",
-    "DCM-22",
+    "DCM-22", "DCM-41",
 ];
 
 /// What the harness prints of the files, without their folder.
@@ -132,8 +132,8 @@ fn many_files_at_once() {
 
 /// The first three: the program's own.
 const EXPECTED: &str = "\
-quiet 382 06f5d20eab7c689087e41f1860c986ab72abeb8bb8d9901c00325588ec228e03
-every element 382 b498be70d950a069aac9f2b2fa2cd0bba6cf4437d2037bf22a388e0f8e9fb9da
-freesurfer 382 583b2b55e691497ec68b1cb7805f48cb9b2a96e24bf0b87fb00a64ede82a5b1e
+quiet 365 d4fd30b87359c5eecfbb923b978adbb6d2ae8f44775799bc8a5b02d1dc55dbba
+every element 365 682aa4b846d2ff28f640d692c9ef1275514249c0a5629b5f99011cd9dcf6d3dd
+freesurfer 365 341f6cce04948a16d3d3d205a34fac37d4cef20f09cd795c9e3ac2dcb9b0ffc8
 corrected 480 c03269c6721a1b40780ff16cb098e2279ca9f7587bf65d2a5710986198ec3385
 ";

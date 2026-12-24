@@ -24,6 +24,7 @@ mod resample;
 mod sdcflows;
 mod skimage;
 mod stream;
+mod surface;
 mod tedana;
 mod workbench;
 
@@ -124,6 +125,7 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     replica::register(m)?;
     resample::register(m)?;
     sdcflows::register(m)?;
+    surface::register(m)?;
     tedana::register(m)?;
     workbench::register(m)?;
     Ok(())

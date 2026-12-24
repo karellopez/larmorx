@@ -19,6 +19,15 @@ __all__ = ["apply_transforms", "apply_transforms_to_points", "combine_transforms
 
 PathLike = str | os.PathLike[str]
 Precision = Literal["float64", "float32"]
+ImageType = Literal[
+    "scalar",
+    "vector",
+    "tensor",
+    "time-series",
+    "multichannel",
+    "five-dimensional",
+    "physical-vector",
+]
 TransformLike = PathLike | ItkTransform | Sequence[ItkTransform]
 
 # ANTs' -n names (lowercased) and short aliases.
@@ -114,6 +123,8 @@ def apply_transforms(
     alpha: float | None = None,
     order: int = 3,
     time_series: bool | None = None,
+    image_type: ImageType | None = None,
+    dimension: Literal[2, 3, 4] = 3,
     default_value: float = 0.0,
     dtype: Any = None,
     precision: Precision = "float64",
@@ -147,8 +158,23 @@ def apply_transforms(
     time_series
         Resample each volume of a 4D image (``-e 3``). The default resamples 4D images as
         time series. ``False`` with a 4D image is an error, as with ``-e 0``.
+    image_type
+        What ``image`` holds (``-e``). By default a scalar image or, with a fourth axis, a time
+        series. ``"vector"`` (vectors on the image's index axes) and ``"physical-vector"`` (in
+        LPS millimetres) are resampled component by component, then turned by the transforms'
+        rotation; ``"tensor"`` (3D diffusion tensors) as matrix logarithms, then turned so that
+        their principal direction follows the transforms; ``"multichannel"`` channel by channel;
+        ``"five-dimensional"`` (AFNI's statistics) sub-brick by sub-brick. An array holds the
+        components along its last axis: ``(x, y, z, c)``, or ``(x, y, z, 1, c)`` as a NIfTI file
+        does; a tensor's six are the lower triangle of the matrix row by row, NIfTI's order. The
+        result has the file's form, and its header the NIfTI intent.
+    dimension
+        The dimension of the images and of the transforms (``-d``): 2, 3 or 4. With 2, a series
+        has its images along the third axis; with 4, a 4D image is one image resampled in space
+        and time through 4D transforms.
     default_value
-        The value of output voxels outside the input (``-f``).
+        The value of output voxels outside the input (``-f``); for tensors the diffusivity of the
+        background, outside the input and where a tensor is exactly 0.
     dtype
         Output type (``-u``). The default is the computation type (``precision``), as in ANTs.
         Integer types truncate toward zero and saturate outside their range (NaN becomes 0);
@@ -165,13 +191,41 @@ def apply_transforms(
     upstream_defects
         ``"fix"`` (the default) corrects ITK's and ANTs' defects: the floor of indices just
         below an integer (ITK-01), versors that fail to load in single precision (ITK-10), the
-        ``dtype`` cast (ANTS-06); ``"reproduce"`` gives ANTs' result, MultiLabel's ``alpha``
-        ignored as ANTs ignores it (ANTS-33). An :class:`~larmorx.UpstreamDefectWarning`
+        ``dtype`` cast (ANTS-06), the order in which a chain's rotations turn vectors and tensors
+        (ANTS-187, ITK-120), a scale in the header of a vector image (ITK-121); ``"reproduce"``
+        gives ANTs' result, MultiLabel's ``alpha`` ignored as ANTs ignores it (ANTS-33). An :class:`~larmorx.UpstreamDefectWarning`
         names each defect that changed the result (``docs/api/upstream-defects.md``).
     """
     check(upstream_defects)
     if precision not in ("float64", "float32"):
         raise ValueError(f"precision must be 'float64' or 'float32', not {precision!r}")
+    if image_type is not None and image_type not in _IMAGE_TYPES:
+        raise ValueError(f"image_type must be one of {', '.join(_IMAGE_TYPES)}, not {image_type!r}")
+    if dimension not in (2, 3, 4):
+        raise ValueError(f"dimension must be 2, 3 or 4, not {dimension!r}")
+    if image_type in ("scalar", "time-series"):
+        if time_series is not None and time_series != (image_type == "time-series"):
+            raise ValueError(f"time_series={time_series} contradicts image_type={image_type!r}")
+        time_series = image_type == "time-series"
+    elif image_type is not None and time_series:
+        raise ValueError(f"time_series=True contradicts image_type={image_type!r}")
+    if dimension != 3 or image_type not in (None, "scalar", "time-series"):
+        if image_type is None:
+            image_type = "time-series" if time_series else "scalar"
+        return _apply_program(
+            image,
+            reference,
+            transforms,
+            invert,
+            _option(interpolation, sigma, alpha, order, dimension),
+            image_type,
+            dimension,
+            default_value,
+            dtype,
+            precision,
+            n_threads,
+            upstream_defects,
+        )
     # The input image.
     if isinstance(image, (str, os.PathLike)):
         data, info = _core.itk_read_image(os.fspath(image), n_threads)
@@ -180,9 +234,9 @@ def apply_transforms(
             data = data.reshape(tuple(grid["size"]), order="F")
         template = None
         if data.ndim == 4:
-            from larmorx.io import read_header
+            from larmorx.ants._filters import itk_header
 
-            template = read_header(image)
+            template = itk_header(image, data, info)
     else:
         img = as_image(image)
         data, grid, template = img.data, _grid_of(img), img.header
@@ -227,6 +281,140 @@ def apply_transforms(
     out = values if dtype is None else _cast(values, dtype, upstream_defects)
     header = template if out.ndim == 4 else None
     return Image(out, _core.grid_ras_affine(ref_grid), header)
+
+
+_IMAGE_TYPES = {
+    "scalar": 0,
+    "vector": 1007,
+    "tensor": 1005,
+    "time-series": 0,
+    "multichannel": 1007,
+    "five-dimensional": 0,
+    "physical-vector": 1007,
+}
+# The types -u writes.
+_OUTPUT_TYPES = {
+    "int8": "char",
+    "uint8": "uchar",
+    "int16": "short",
+    "int32": "int",
+    "float32": "float",
+    "float64": "double",
+}
+
+
+def _option(
+    interpolation: str,
+    sigma: float | Sequence[float] | None,
+    alpha: float | None,
+    order: int,
+    dimension: int,
+) -> str:
+    """The ``-n`` option's value."""
+    name = _interpolator(interpolation)
+    if name == "bspline":
+        return f"BSpline[{int(order)}]"
+    if name not in ("gaussian", "multilabel") or (sigma is None and alpha is None):
+        return name
+    if sigma is None:
+        raise ValueError(f"{interpolation}: give sigma with alpha")
+    s = np.broadcast_to(np.asarray(sigma, dtype=np.float64), (dimension,))
+    values = ["x".join(repr(float(v)) for v in s)]
+    if alpha is not None:
+        values.append(repr(float(alpha)))
+    return f"{name}[{','.join(values)}]"
+
+
+def _apply_program(
+    image: Any,
+    reference: Any,
+    transforms: Any,
+    invert: Sequence[bool] | None,
+    interpolation: str,
+    image_type: str,
+    dimension: int,
+    default_value: float,
+    dtype: Any,
+    precision: str,
+    n_threads: int,
+    upstream_defects: UpstreamDefectsName,
+) -> Image:
+    """:func:`apply_transforms` through the command line's code on in-memory images: the kinds of
+    image and the dimensions its 3D path does not take."""
+    import tempfile
+    import warnings
+    from pathlib import Path
+
+    from larmorx._defects import parse_line
+    from larmorx.ants._filters import memory_image
+    from larmorx.io.nifti import NiftiHeader
+    from larmorx.transforms import write
+
+    if isinstance(transforms, (str, os.PathLike, ItkTransform)):
+        transforms = [transforms]
+    chain = list(transforms)
+    if chain and all(isinstance(t, ItkTransform) for t in chain) and chain[0].is_composite:
+        chain = [chain]
+    flags = [False] * len(chain) if invert is None else [bool(f) for f in invert]
+    if len(flags) != len(chain):
+        raise ValueError(f"{len(chain)} transforms but {len(flags)} invert flags")
+    inputs: dict[str, Any] = {}
+
+    def placed(value: Any, name: str, intent: int) -> str:
+        if isinstance(value, (str, os.PathLike)):
+            return os.fspath(value)
+        data, affine, descrip, spacing = memory_image(value)
+        inputs[name] = (data, affine, descrip, spacing, intent)
+        return name
+
+    output = "lx-output.nii.gz"
+    args = ["-d", str(dimension), "-e", image_type, "-n", interpolation]
+    args += ["-i", placed(image, "lx-input.nii.gz", _IMAGE_TYPES[image_type])]
+    args += ["-r", placed(reference, "lx-reference.nii.gz", 0)]
+    args += ["-f", repr(float(default_value)), "-o", output]
+    if precision == "float32":
+        args += ["--float", "1"]
+    cast = None
+    if dtype is not None:
+        cast = np.dtype(dtype)
+        if cast.name in _OUTPUT_TYPES:
+            args += ["-u", _OUTPUT_TYPES[cast.name]]
+            cast = None
+    with tempfile.TemporaryDirectory(prefix="larmorx-") as folder:
+        for i, (t, flag) in enumerate(zip(chain, flags, strict=True)):
+            if isinstance(t, (str, os.PathLike)):
+                path = os.fspath(t)
+            else:
+                path = os.fspath(Path(folder) / f"transform-{i}.h5")
+                write(path, [t] if isinstance(t, ItkTransform) else list(t))
+            args += ["-t", f"[{path},1]" if flag else path]
+        code, _out, err, produced = _core.ants_program(
+            "antsApplyTransforms", args, inputs, [output], n_threads, upstream_defects
+        )
+    messages = []
+    for line in err.splitlines():
+        warning = parse_line(line)
+        if warning is None:
+            messages.append(line)
+        else:
+            warnings.warn(warning, stacklevel=3)
+    if code != 0 or output not in produced:
+        text = "\n".join(m for m in messages if m.strip())
+        raise ValueError(text or "antsApplyTransforms failed")
+    data, affine, _descrip, intent, spacing, origin = produced[output]
+    if cast is not None:
+        data = _cast(data, cast, upstream_defects)
+    header = None
+    if intent or data.ndim > 3:
+        fields = _core.nifti_header_for_image(list(data.shape), data.dtype.name, affine)
+        pixdim = list(fields["pixdim"])
+        for axis, value in enumerate(spacing[3:], 4):
+            pixdim[axis] = float(value)
+        fields["pixdim"] = pixdim
+        fields["toffset"] = float(origin[3]) if len(origin) > 3 else 0.0
+        fields["intent_code"] = int(intent)
+        header = NiftiHeader.from_dict(fields)
+    return Image(data, affine, header)
 
 
 def apply_transforms_to_points(

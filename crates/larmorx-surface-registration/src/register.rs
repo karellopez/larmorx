@@ -7,10 +7,11 @@ use crate::energy::{Energy, Parts, Price, System};
 use crate::icosphere::Icosphere;
 use crate::locate::Mesh;
 use crate::maps::{Field, LevelMap, moments, pyramid};
-use crate::rotation::{Matrix, Search, search, turn};
+use crate::rotation::{self, Matrix, Search, around, matrix, nearest, search, turn, within};
 use crate::solve::Solver;
 use crate::surface::Surface;
-use crate::vec3::{V3, add, cross, dot, scale, unit};
+use crate::untangle::{Untangled, untangle};
+use crate::vec3::{V3, add, dot, scale, sub, unit};
 use crate::{Error, fill, sum};
 
 /// One mesh of the way from coarse to fine.
@@ -35,9 +36,12 @@ pub struct Options {
     pub iterations: usize,
     /// The search for the rotation; none when the spheres already lie on each other.
     pub rotation: Option<Search>,
-    /// Up to this level the movement is found from each of the search's rotations, and the one
-    /// with the lowest energy goes on.
+    /// With a search for the rotation, up to this level the movement is found from the best
+    /// rotation and from others around it: after each mesh those with the lowest energies go on,
+    /// `narrow` times fewer, and one from here on. (The folds have near neighbours: from one start
+    /// alone a fold now and then settles beside its own.)
     pub together: usize,
+    pub narrow: usize,
     /// How much each map counts (1 where the list ends before the maps do).
     pub importance: Vec<f64>,
     /// Takes away from both maps what changes slowly over the sphere: their averages at this level
@@ -48,10 +52,10 @@ pub struct Options {
 }
 
 impl Options {
-    /// Every stage from 162 to 40,962 vertices at these prices.
+    /// Every stage from 642 to 40,962 vertices at these prices.
     pub fn with_price(price: Price) -> Options {
         Options {
-            stages: (2..=6)
+            stages: (3..=6)
                 .map(|level| Stage {
                     level,
                     price,
@@ -62,14 +66,30 @@ impl Options {
             tolerance: 0.1,
             iterations: 100,
             rotation: Some(Search {
-                reach: 72.0,
-                apart: 12.0,
-                starts: 6,
+                within: 7.0,
+                starts: 24,
+                level: 2,
+                steps: 30,
+                around: vec![10.0, 20.0],
             }),
             together: 4,
+            narrow: 4,
             importance: Vec::new(),
             flatten: None,
             n_threads: 0,
+        }
+    }
+
+    /// The movement's stages end at this level, or go on to it at the last one's prices.
+    pub fn finest(&mut self, level: usize) {
+        self.stages.retain(|s| s.level <= level);
+        while let Some(&last) = self.stages.last()
+            && last.level < level
+        {
+            self.stages.push(Stage {
+                level: last.level + 1,
+                ..last
+            });
         }
     }
 
@@ -102,7 +122,9 @@ pub struct Input<'a> {
     pub sphere: &'a Surface,
     /// Each map: a value for each vertex.
     pub maps: Vec<&'a [f64]>,
-    /// Each vertex's weight, 0 to 1 (0: the maps are not known there).
+    /// Each vertex's weight, 0 to 1 (0: the maps are not known there). The reference's says how
+    /// much its places count: a vertex of the person takes the weight of where it lies as each
+    /// mesh begins, times its own.
     pub weight: Option<&'a [f64]>,
 }
 
@@ -117,6 +139,37 @@ pub struct Report {
     pub seconds: f64,
 }
 
+/// How many degrees away another place of the sphere begins ([`Registration::ambiguity`]).
+pub const ELSEWHERE: f64 = 40.0;
+
+/// Above this [`Registration::ambiguity`] a registration does not look like one. Of 92 hemispheres
+/// (46 people, both distortions) laid rightly the highest is 0.70 and all but five are below 0.45;
+/// laid on the other half's standard, with the map's sign turned, or with noise for a map the lowest
+/// is 0.81 (`validation/investigations/surface-registration/arriving.py`).
+pub const AMBIGUOUS: f64 = 0.75;
+
+/// A rotation the search tried in full.
+#[derive(Clone, Debug)]
+pub struct Tried {
+    /// The maps' correlation with it.
+    pub correlation: f64,
+    /// The movement from it on the search's own mesh: the rotation nearest to where it came to,
+    /// and its energy there.
+    pub rotation: Matrix,
+    pub energy: f64,
+}
+
+/// What the search for the rotation found.
+#[derive(Clone, Debug, Default)]
+pub struct Searched {
+    /// The lowest energy first.
+    pub tried: Vec<Tried>,
+    /// Of the best one and those around it, the energies after each of the coarse stages they went
+    /// through.
+    pub around: Vec<Vec<f64>>,
+    pub seconds: f64,
+}
+
 /// A finished registration.
 pub struct Registration {
     /// The person's sphere on the reference's, its own vertices and triangles, radius 100.
@@ -124,12 +177,20 @@ pub struct Registration {
     pub rotation: Matrix,
     /// The maps' correlation after the rotation alone.
     pub rotated: f64,
-    /// Of each rotation started from: the maps' correlation with it, and the energy after the
-    /// coarse stages.
-    pub starts: Vec<(f64, f64)>,
+    /// When the person's first map lies on the reference's better with its sign turned (FreeSurfer's
+    /// sulcal depth grows into the sulci, fsLR's average map onto the gyri): the best correlation
+    /// of the coarse search as the maps are, and with the sign turned.
+    pub opposite: Option<(f64, f64)>,
+    pub searched: Searched,
+    /// How little the place found stands out: the energy a movement on the search's mesh comes to
+    /// there, over the lowest one of the places tried elsewhere (more than [`ELSEWHERE`] degrees
+    /// away). Near 0 nothing else comes close; near 1 the maps say no more for this place than for
+    /// another. `None` without a search.
+    pub ambiguity: Option<f64>,
     pub reports: Vec<Report>,
-    /// How many of the person's vertices were moved afterwards to turn triangles back.
-    pub unfolded: usize,
+    /// The last pass on the person's own mesh: the triangles it found turned over (a sphere may
+    /// arrive with some) and laid out anew.
+    pub untangled: Untangled,
 }
 
 fn check(input: &Input, name: &str) -> Result<(), Error> {
@@ -225,83 +286,127 @@ fn run(person: &Input, reference: &Input, options: &Options) -> Result<Registrat
         Field::new(&ico, level, &standard(map).value)
     };
 
-    let identity = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
-    let starts = match options.rotation {
-        Some(how) => {
-            // (by the first map alone)
-            let level = |l: usize| (standard(&maps[0][l]), field(0, l));
-            let ((a, b), (c, d)) = (level(3), level(4));
-            search(&ico, (&a, &b), (&c, &d), how)
+    let step = |stage: &Stage, way: &mut Way| {
+        while way.y.len() < ico.levels[stage.level].vertices {
+            let next = ico.levels.iter().find(|l| l.vertices > way.y.len());
+            refine(&mut way.y, &next.expect("a finer level").parents);
         }
-        None => vec![(identity, f64::NAN)],
+        let fields: Vec<Field> = (0..maps.len()).map(|m| field(m, stage.level)).collect();
+        // where the standard's own map counts less, the person's vertices that lie there do
+        let weighted: Vec<LevelMap> = match reference.weight {
+            Some(_) => (0..maps.len())
+                .map(|m| {
+                    let much = Field::new(&ico, stage.level, &targets[m][stage.level].weight);
+                    let mut map = maps[m][stage.level].clone();
+                    let own = &maps[m][stage.level].weight;
+                    fill(&mut map.weight, |i| {
+                        own[i] * much.value(&ico, way.y[i]).clamp(0.0, 1.0)
+                    });
+                    map
+                })
+                .collect(),
+            None => Vec::new(),
+        };
+        let pairs: Vec<(&LevelMap, &Field, f64)> = fields
+            .iter()
+            .enumerate()
+            .map(|(m, f)| {
+                let much = options.importance.get(m).copied().unwrap_or(1.0);
+                (weighted.get(m).unwrap_or(&maps[m][stage.level]), f, much)
+            })
+            .collect();
+        let energy = Energy::new(&ico, stage.level, &pairs, stage.price);
+        let report = descend(&energy, stage, options, &ico, &mut way.y);
+        way.reports.push(report);
+    };
+    let begin = |rotation: &Matrix, level: usize| {
+        let mut y: Vec<V3> = vec![[0.0; 3]; ico.levels[level].vertices];
+        fill(&mut y, |i| unit(turn(rotation, ico.points[i])));
+        Way {
+            y,
+            reports: Vec::new(),
+        }
     };
 
-    // the coarse stages from every start, the rest from the best
-    let split = options
-        .stages
-        .iter()
-        .take_while(|s| s.level <= options.together)
-        .count();
-    let split = if starts.len() > 1 {
-        split.max(1)
-    } else {
-        split
-    };
-    let (coarse, fine) = options.stages.split_at(split);
     let first = options.stages[0].level;
-    let walk = |stages: &[Stage], y: &mut Vec<V3>, reports: &mut Vec<Report>| {
-        let mut system = System::default();
-        let mut solver = Solver::default();
-        for stage in stages {
-            for l in &ico.levels[first..=stage.level] {
-                if l.vertices > y.len() {
-                    refine(y, &l.parents);
+    let mut searched = Searched::default();
+    let mut opposite = None;
+    let mut ambiguity = None;
+    let mut rotation = matrix([0.0; 3]);
+    let mut rotated = f64::NAN;
+    let mut ways = vec![begin(&rotation, first)];
+    if let Some(how) = &options.rotation {
+        let clock = std::time::Instant::now();
+        // (by the first map alone)
+        let level = |l: usize| (standard(&maps[0][l]), field(0, l));
+        let ((a, b), (c, d)) = (level(3), level(4));
+        let found = if how.starts > 0 {
+            let found = search(&ico, (&a, &b), (&c, &d), how);
+            let (as_given, turned) = found.grid;
+            opposite = (turned > as_given + 0.1).then_some(found.grid);
+            found.starts
+        } else {
+            vec![rotation::refine(&ico, &c, &d, rotation, 0)]
+        };
+        // each is judged by where a movement on a coarse mesh comes to from it: the wrong ones
+        // stay at two or three times the right one's energy
+        let stage = Stage {
+            level: how.level,
+            steps: how.steps,
+            ..options.stages[0]
+        };
+        searched.tried = found
+            .par_iter()
+            .map(|&(start, correlation)| {
+                let mut way = begin(&start, how.level);
+                step(&stage, &mut way);
+                // (the movement tells the rotation better than the maps' correlation did)
+                let to = nearest(&ico.points[..way.y.len()], &way.y);
+                Tried {
+                    correlation,
+                    rotation: to.unwrap_or(start),
+                    energy: way.energy(),
                 }
-            }
-            let fields: Vec<Field> = (0..maps.len()).map(|m| field(m, stage.level)).collect();
-            let pairs: Vec<(&LevelMap, &Field, f64)> = fields
-                .iter()
-                .enumerate()
-                .map(|(m, f)| {
-                    let much = options.importance.get(m).copied().unwrap_or(1.0);
-                    (&maps[m][stage.level], f, much)
-                })
-                .collect();
-            let energy = Energy::new(&ico, stage.level, &pairs, stage.price);
-            reports.push(descend(
-                &energy,
-                stage,
-                options,
-                &ico,
-                y,
-                &mut system,
-                &mut solver,
-            ));
-        }
-    };
-    let mut ways: Vec<(Vec<V3>, Vec<Report>)> = starts
-        .par_iter()
-        .map(|(rotation, _)| {
-            let mut y: Vec<V3> = vec![[0.0; 3]; ico.levels[first].vertices];
-            fill(&mut y, |i| unit(turn(rotation, ico.points[i])));
-            let mut reports = Vec::new();
-            walk(coarse, &mut y, &mut reports);
-            (y, reports)
-        })
-        .collect();
-    let energies: Vec<f64> = ways
-        .iter()
-        .map(|w| w.1.last().map_or(0.0, |r| r.after.total()))
-        .collect();
-    let mut best = 0;
-    for (i, e) in energies.iter().enumerate() {
-        if *e < energies[best] {
-            best = i;
-        }
+            })
+            .collect();
+        searched.tried.sort_by(|a, b| a.energy.total_cmp(&b.energy));
+        rotation = searched.tried[0].rotation;
+        let elsewhere = |t: &&Tried| !within(&t.rotation, &rotation, ELSEWHERE);
+        let other = searched.tried.iter().find(elsewhere);
+        ambiguity = Some(other.map_or(0.0, |t| (searched.tried[0].energy / t.energy).max(0.0)));
+        rotated = rotation::refine(&ico, &c, &d, rotation, 0).1;
+        ways = around(&ico, &rotation, &how.around)
+            .iter()
+            .map(|m| begin(m, first))
+            .collect();
+        searched.seconds = clock.elapsed().as_secs_f64();
     }
-    let (rotation, rotated) = starts[best];
-    let (mut y, mut reports) = ways.swap_remove(best);
-    walk(fine, &mut y, &mut reports);
+    for stage in &options.stages {
+        ways.par_iter_mut().for_each(|w| step(stage, w));
+        if ways.len() == 1 {
+            continue;
+        }
+        let mut order: Vec<usize> = (0..ways.len()).collect();
+        let energies: Vec<f64> = ways.iter().map(Way::energy).collect();
+        order.sort_by(|&a, &b| energies[a].total_cmp(&energies[b]));
+        searched
+            .around
+            .push(order.iter().map(|&i| energies[i]).collect());
+        let go_on = if stage.level < options.together {
+            ways.len().div_ceil(options.narrow.max(1))
+        } else {
+            1
+        };
+        let mut kept: Vec<usize> = Vec::new();
+        for i in order {
+            let new = |&k: &usize| !ways[k].is_at(&ways[i], stage.level);
+            if kept.len() < go_on && kept.iter().all(new) {
+                kept.push(i);
+            }
+        }
+        ways = kept.iter().map(|&i| std::mem::take(&mut ways[i])).collect();
+    }
+    let Way { y, reports } = ways.swap_remove(0);
 
     // the person's own vertices move with the triangles of the last mesh
     let faces = &ico.levels[last].faces;
@@ -315,98 +420,45 @@ fn run(person: &Input, reference: &Input, options: &Options) -> Result<Registrat
         );
         scale(unit(p), 100.0)
     });
-    let unfolded = unfold(&mut points, &person.sphere.points, &mesh.faces);
+    let untangled = untangle(&mut points, &mesh.faces);
     Ok(Registration {
         sphere: Surface {
             points,
             faces: person.sphere.faces.clone(),
+            structure: person.sphere.structure.clone(),
         },
         rotation,
         rotated,
-        starts: starts.iter().map(|s| s.1).zip(energies).collect(),
+        opposite,
+        searched,
+        ambiguity,
         reports,
-        unfolded,
+        untangled,
     })
 }
 
-/// Turns back the triangles that the movement turned over: narrow ones of the person's mesh that
-/// cross a border of the last mesh, where its movement changes. The vertices around such a triangle
-/// move to the middle of their neighbours, over a patch that grows until fewer triangles lie turned
-/// over than before; where no patch helps they stay. Triangles that were turned over on the person's
-/// sphere already (a surface may arrive with some, in places squeezed to a point) are carried along
-/// as they are. How many vertices moved.
-fn unfold(points: &mut [V3], before: &[V3], faces: &[[u32; 3]]) -> usize {
-    // as a file of single-precision numbers will hold them
-    let held = |p: V3| p.map(|v| f64::from(v as f32));
-    let over = |points: &[V3], f: usize| {
-        let [a, b, c] = faces[f].map(|v| held(points[v as usize]));
-        dot(a, cross(b, c)) <= 0.0
-    };
-    let new: Vec<usize> = (0..faces.len())
-        .into_par_iter()
-        .with_min_len(4096)
-        .filter(|&f| over(points, f) && !over(before, f))
-        .collect();
-    if new.is_empty() {
-        return 0;
+/// A movement on its way through the meshes.
+#[derive(Default)]
+struct Way {
+    y: Vec<V3>,
+    reports: Vec<Report>,
+}
+
+impl Way {
+    fn energy(&self) -> f64 {
+        self.reports.last().map_or(0.0, |r| r.after.total())
     }
-    // each vertex's triangles
-    let mut first = vec![0u32; points.len() + 1];
-    faces
-        .iter()
-        .flatten()
-        .for_each(|&v| first[v as usize + 1] += 1);
-    (0..points.len()).for_each(|v| first[v + 1] += first[v]);
-    let mut place = first.clone();
-    let mut around = vec![0u32; faces.len() * 3];
-    for (f, face) in faces.iter().enumerate() {
-        for &v in face {
-            around[place[v as usize] as usize] = f as u32;
-            place[v as usize] += 1;
-        }
+
+    /// Whether both have come to the same place: a tenth of the mesh's edges apart, or less.
+    fn is_at(&self, other: &Way, level: usize) -> bool {
+        // (an edge of the icosahedron is 1.1 long)
+        let near = 0.11 / f64::from(1u32 << level);
+        let [far] = sum(self.y.len(), |i| {
+            let d = sub(self.y[i], other.y[i]);
+            [dot(d, d)]
+        });
+        far < near * near * self.y.len() as f64
     }
-    let triangles = |v: u32| &around[first[v as usize] as usize..first[v as usize + 1] as usize];
-    let touching = |patch: &[u32]| {
-        let mut t: Vec<u32> = patch.iter().flat_map(|&v| triangles(v)).copied().collect();
-        t.sort_unstable();
-        t.dedup();
-        t
-    };
-    let mut moved = vec![false; points.len()];
-    for f in new {
-        if !over(points, f) {
-            continue;
-        }
-        let mut patch = faces[f].to_vec();
-        'growing: for _ in 0..6 {
-            let near = touching(&patch);
-            let count = |points: &[V3]| near.iter().filter(|&&t| over(points, t as usize)).count();
-            let start = count(points);
-            let kept: Vec<V3> = patch.iter().map(|&v| points[v as usize]).collect();
-            for _ in 0..20 {
-                for &v in &patch {
-                    // in a closed mesh each neighbour follows the vertex in one triangle
-                    let sum = triangles(v).iter().fold([0.0; 3], |s, &t| {
-                        let t = faces[t as usize];
-                        let k = t.iter().position(|&u| u == v).unwrap_or(0);
-                        add(s, points[t[(k + 1) % 3] as usize])
-                    });
-                    points[v as usize] = scale(unit(sum), 100.0);
-                }
-                if !over(points, f) && count(points) < start {
-                    patch.iter().for_each(|&v| moved[v as usize] = true);
-                    break 'growing;
-                }
-            }
-            for (&v, p) in patch.iter().zip(kept) {
-                points[v as usize] = p;
-            }
-            patch = near.iter().flat_map(|&t| faces[t as usize]).collect();
-            patch.sort_unstable();
-            patch.dedup();
-        }
-    }
-    moved.iter().filter(|&&m| m).count()
 }
 
 /// The next level's positions: each new vertex half way between the ends of its edge.
@@ -426,9 +478,8 @@ fn descend(
     options: &Options,
     ico: &Icosphere,
     y: &mut Vec<V3>,
-    system: &mut System,
-    solver: &mut Solver,
 ) -> Report {
+    let (mut system, mut solver) = (System::default(), Solver::default());
     let clock = std::time::Instant::now();
     let n = energy.vertices();
     let ring = &ico.levels[stage.level].ring;
@@ -439,8 +490,8 @@ fn descend(
     let mut now = before.clone();
     let (mut steps, mut iterations) = (0, 0);
     while steps < stage.steps {
-        energy.system(y, &read, system);
-        let solved = solver.solve(system, ring, 1e-3, options.tolerance, options.iterations);
+        energy.system(y, &read, &mut system);
+        let solved = solver.solve(&system, ring, 1e-3, options.tolerance, options.iterations);
         iterations += solved.iterations;
         // how fast the energy falls along the step
         let [fall] = sum(n, |i| {
@@ -492,6 +543,7 @@ fn descend(
 mod tests {
     use super::*;
     use crate::rotation::matrix;
+    use crate::vec3::cross;
     use larmorx_core::fnv::{FNV64_OFFSET, fnv1a_64};
 
     /// A bumpy map: polynomials of the position, so that every platform makes the same numbers.
@@ -523,6 +575,7 @@ mod tests {
         let reference = Surface {
             points: ico.points.iter().map(|&p| scale(p, 100.0)).collect(),
             faces: ico.levels[5].faces.clone(),
+            ..Surface::default()
         };
         let coarse = ico.levels[4].vertices;
         let person = Surface {
@@ -531,6 +584,7 @@ mod tests {
                 .map(|&p| scale(p, 37.0))
                 .collect(),
             faces: ico.levels[4].faces.clone(),
+            ..Surface::default()
         };
         let turned = matrix([0.05, -0.04, 0.06]);
         let truth: Vec<V3> = ico.points[..coarse]
@@ -603,11 +657,58 @@ mod tests {
             let [a, b, c] = f.map(|v| done.sphere.points[v as usize]);
             assert!(dot(a, cross(b, c)) > 0.0, "nothing is turned over");
         }
-        assert_eq!(done.unfolded, 0);
+        assert_eq!(done.untangled, Untangled::default());
         // a higher price: less movement, less agreement
         let stiff = run_on(&h, &quick(2.0));
         let (a, b) = (&done.reports[3].after, &stiff.reports[3].after);
         assert!(b.correlations[0] < a.correlations[0] && b.price / 2.0 < a.price / 0.02);
+    }
+
+    #[test]
+    fn a_place_of_the_reference_with_no_weight_says_nothing() {
+        let h = heads();
+        let hole = |p: V3| p[2] > 60.0;
+        let known = |&p: &V3| f64::from(u8::from(!hole(p)));
+        let weight: Vec<f64> = h.reference.points.iter().map(known).collect();
+        let run = |fill: f64| {
+            let target: Vec<f64> = h
+                .target
+                .iter()
+                .zip(&h.reference.points)
+                .map(|(&v, &p)| if hole(p) { fill } else { v })
+                .collect();
+            let input = |sphere, map, weight| Input {
+                sphere,
+                maps: vec![map],
+                weight,
+            };
+            let person = input(&h.person, &h.map[..], None);
+            let reference = input(&h.reference, &target[..], Some(&weight[..]));
+            register(&person, &reference, &quick(0.1))
+                .unwrap()
+                .sphere
+                .points
+        };
+        assert_eq!(run(0.0), run(50.0));
+    }
+
+    #[test]
+    fn a_sphere_may_arrive_in_any_position() {
+        let h = heads();
+        let straight = run_on(&h, &quick(0.1));
+        for v in [[0.0, 0.0, 1.0], [0.6, -0.3, 0.2], [-0.2, 0.9, -0.35]] {
+            let m = matrix(v);
+            let mut other = heads();
+            for p in &mut other.person.points {
+                *p = turn(&m, *p);
+            }
+            let done = run_on(&other, &quick(0.1));
+            let far = done.sphere.points.iter().zip(&straight.sphere.points);
+            let far = far.map(|(&p, &q)| dot(sub(p, q), sub(p, q)).sqrt());
+            let far = far.sum::<f64>() / other.person.points.len() as f64;
+            assert!(far < 0.2, "{v:?}: {far} mm");
+            assert!((done.rotated - straight.rotated).abs() < 1e-3);
+        }
     }
 
     #[test]
@@ -632,47 +733,9 @@ mod tests {
         let bytes: Vec<u8> = one.iter().flatten().flat_map(|v| v.to_le_bytes()).collect();
         assert_eq!(
             fnv1a_64(FNV64_OFFSET, &bytes),
-            0x143c_3cba_3017_1505,
+            0xc361_ec11_0402_14a3,
             "the result changed"
         );
-    }
-
-    #[test]
-    fn a_triangle_of_the_person_turned_over_by_the_movement_is_turned_back() {
-        let ico = Icosphere::new(4);
-        let faces = &ico.levels[4].faces;
-        let before: Vec<V3> = ico.points.iter().map(|&p| scale(p, 100.0)).collect();
-        let mut points = before.clone();
-        let over = |points: &[V3]| {
-            faces
-                .iter()
-                .filter(|f| {
-                    let [a, b, c] = f.map(|v| points[v as usize]);
-                    dot(a, cross(b, c)) <= 0.0
-                })
-                .count()
-        };
-        let ring = ico.levels[4].ring[700];
-        points[700] = add(
-            scale(points[ring[0] as usize], 1.4),
-            scale(points[700], -0.4),
-        );
-        points[700] = scale(unit(points[700]), 100.0);
-        assert!(over(&points) > 0);
-        assert!(unfold(&mut points, &before, faces) > 0);
-        assert_eq!(over(&points), 0);
-        // one that was turned over before is carried along
-        let mut still = before.clone();
-        still[700] = scale(
-            unit(add(
-                scale(before[ring[0] as usize], 1.4),
-                scale(before[700], -0.4),
-            )),
-            100.0,
-        );
-        let kept = still.clone();
-        assert_eq!(unfold(&mut still, &kept, faces), 0);
-        assert_eq!(still, kept);
     }
 
     #[test]

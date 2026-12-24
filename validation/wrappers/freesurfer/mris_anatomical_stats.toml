@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mris_anatomical_stats and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mris_anatomical_stats"
+title = "the cortex measured, region by region"
+does = "Measures the cortex of a hemisphere, region by region: vertices, area, gray-matter volume, thickness, curvatures."
+about = """
+It reads a subject's folder of recon-all: the surfaces (`white`, `pial`), the thickness and an annotation that says which
+region each vertex belongs to. recon-all's `?h.aparc.stats`, `?h.aparc.a2009s.stats` and their like are its tables."""
+spec = "specs/mris_anatomical_stats.md"
+records = ["freesurfer-mris-anatomical-stats"]
+returns = "The table (`table`: its columns, and the brain's measures of its head)."
+subjects = true
+example = """
+r = lx.freesurfer.mris_anatomical_stats("sub-01", "lh", annotation="sub-01/label/lh.aparc.annot",
+                                        subjects_dir="derivatives/freesurfer")
+r.table.columns["StructName"], r.table.columns["ThickAvg"]
+r.table.measures["MeanThickness"].value
+"""
+
+[arguments]
+subject = "str: The subject's name in the folder of the subjects."
+hemisphere = { is = "str: The hemisphere.", choices = ["lh", "rh"] }
+surface = { is = "str: The surface that is measured, by its name in the subject's folder (`white`).", optional = true }
+
+[options]
+"-f" = { is = "stats: The table.", name = "table", out = true, main = true }
+"-a" = { is = "annotation: The annotation whose regions are measured; the whole hemisphere without it.", name = "annotation" }
+"-l" = { is = "label: A label, by its name in the subject's folder or as a file, measured alone.", name = "label" }
+"-cortex" = "label: The label of the cortex: its vertices, area and mean thickness go into the table's head."
+"-c" = { is = "text: The annotation's names and colours, as a table.", name = "color_table", out = true }
+"-th3" = { is = "flag: The gray-matter volume between the surfaces, vertex by vertex (it is); else the area times the thickness.", off = "-no-th3" }
+"-noglobal" = "flag: No measures of the whole brain in the table's head (they need the volumes of the subject)."
+"-nsmooth" = "int: Averages the thickness over neighbours so many times first (0)."
+"-t" = { is = "str: The thickness, by its name in the subject's folder (`thickness`).", name = "thickness" }
+"-i" = { is = "float float: Only vertices with a thickness in this range count (0 to 20 mm).", name = "thickness_range" }
+"-white" = "str: The name of the inner surface (`white`)."
+"-pial" = "str: The name of the outer surface (`pial`)."
+"-b" = { is = "flag: The printed lines as a table, a region a line.", name = "tabular" }
+"-log" = "file: A text file that the printed measures are added to."
+"-noheader" = "flag: No head in that text file."
+"-crosscheck" = "flag: Compares the regions' sum of vertices and area with the cortex's, and prints both."
+"-mgz" = { is = "flag: The volumes' names end in `.mgz` (they do).", off = "-COR" }
+"-m" = { is = "str: The volume of `histograms`, by its name in the subject's folder (`T1`).", name = "volume" }
+"-h" = { is = "file: Reads that volume and makes this file, which stays empty, as FreeSurfer's.", name = "histograms" }
+
+[left_out]
+"-sdir" = "`subjects_dir`"
+"-suffix" = "a warning that the option is gone"
+"-v" = "a vertex to report on"
+"--help, --usage, --version, -?, -u" = "FreeSurfer's texts"

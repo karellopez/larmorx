@@ -12,6 +12,7 @@
 //! (`docs/freesurfer/queue.md`) translates.
 #![forbid(unsafe_code)]
 
+pub mod blur;
 pub mod cc;
 pub mod classify;
 pub mod conv;
@@ -30,6 +31,7 @@ pub mod polv;
 pub mod rfa;
 pub mod segment;
 pub mod sobel;
+pub mod spatial_ar;
 pub mod t2mask;
 mod taps;
 pub mod volcluster;

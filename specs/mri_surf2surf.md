@@ -20,7 +20,7 @@ rounded to `float` at each step.
 ## 1. The command line
 
 Without arguments: the usage, status 1. `SUBJECTS_DIR`, then `FREESURFER_HOME`, must be set: `ERROR: <name> not defined in
-environment` on standard error, status 1. The version options first (`freesurfer-core.md` §13). Then the options, in
+environment` on standard error, status 1. (By default larmorx needs `FREESURFER_HOME` only for an icosahedron: FS-2023.) The version options first (`freesurfer-core.md` §13). Then the options, in
 any order; those marked * are compared without case. A value is read as C's `sscanf` reads it (unchanged when
 there is no number).
 
@@ -42,7 +42,7 @@ there is no number).
 | `--synth`*, `--seed <n>`, `--ones`*, `--norm-var`* | noise or ones for the values; §7 |
 | `--fwhm-src <mm>`, `--fwhm <mm>`, `--fwhm-trg`, `--nsmooth-in <n>`, `--nsmooth-out <n>`, `--nsmooth`, `--conv`* | §5 |
 | `--label-src <l>`, `--label-trg <l>`, `--label-invert`, `--cortex`, `--no-cortex`, `--prune`*, `--no-prune`*, `--prune_thr <x>`* | §5's masks |
-| `--mapmethod nnfr`/`nnf`, `--jac`*, `--hash`*, `--usehash`*, `--nohash`*, `--dontusehash`*, `--old`*, `--new`* | §4 |
+| `--mapmethod <nnfr or nnf>`, `--jac`*, `--hash`*, `--usehash`*, `--nohash`*, `--dontusehash`*, `--old`*, `--new`* | §4 |
 | `--srchits <f>`, `--srcdist`, `--trghits`, `--trgdist`, `--vtxmap <f>` | §4's reports (not with `--new`) |
 | `--tval <f>`, `--trgsurfval`, `--trgval`, `--o`; `--tfmt <t>`, `--trgfmt`, `--trg_type`; `--frame <n>` | the output (§7) |
 | `--tval-xyz <volume>`* | the output is a surface with this volume's geometry |

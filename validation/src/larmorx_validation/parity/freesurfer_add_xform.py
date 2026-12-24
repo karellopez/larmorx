@@ -22,6 +22,7 @@ from larmorx_validation.parity.freesurfer_lines import (
     compare,
     compare_lines,
     folder,
+    folder_then,
     logged_calls,
     times,
     undated,
@@ -161,6 +162,10 @@ def fill_random(rng: np.random.Generator):
 
 def run_recorded(head: Path, checks: CheckList) -> None:
     calls = logged_calls(head, PROGRAM)
+    raw = (head / "scripts" / "recon-all.log").read_text(encoding="utf-8", errors="replace")
+    # (the file names the transform where it lay when it was recorded: a head that was moved since is compared
+    # up to its scan parameters, its 256 x 256 x 256 bytes included)
+    end = None if f"{head}/" in raw else 284 + 256**3 + 20
 
     def copy(where: Path) -> None:
         for words in calls:
@@ -169,7 +174,9 @@ def run_recorded(head: Path, checks: CheckList) -> None:
     with folder(copy) as at:
         for words in calls:
             name = Path(words[-2]).name
-            line = " ".join([*words[:-2], name, name])
+            # (the transform's name goes into the file: as it was then)
+            options = [w.replace(f"{head}/", f"{folder_then(head)}/") for w in words[:-2]]
+            line = " ".join([*options, name, name])
             problem, how = compare(PROGRAM, line, at)
             checks(f"recon-all's call for {name}", not problem and how == "the same", detail=f"{problem or how}"[:900])  # fmt: skip
             # the recording's own file, which later steps read and did not change
@@ -180,7 +187,7 @@ def run_recorded(head: Path, checks: CheckList) -> None:
             mine = at.written().get(name, b"")
             checks(
                 f"{name}: the recording's file",
-                code == 0 and mine == whole,
+                code == 0 and mine[:end] == whole[:end],
                 detail=f"{len(mine)} / {len(whole)}",
             )
 

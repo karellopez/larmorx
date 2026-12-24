@@ -39,3 +39,11 @@ passes at once) is larmorx's own design, chosen by measuring layouts; nothing of
 | `src/measure.rs` | §16 (the box), §38 to §43 |
 | `src/moves.rs` | §16, §19 to §21, §25, §26, §28, §90, §152.2 |
 | `src/average.rs` | §18, §104.1 |
+| `src/terms.rs`, `src/energy.rs` (relay 10) | [`specs/mris_inflate.md`](../../specs/mris_inflate.md) §4, §5; [`specs/mris_smooth.md`](../../specs/mris_smooth.md) §5; §22 (the zero mean), §94's tangent planes |
+| `src/values.rs` (relay 10) | §80, §122.1; since relay 11 the text, VTK and GIFTI values of §122, §107 |
+| `src/forms/` (relay 11): `ascii.rs`, `vtk.rs`, `byu.rs`, `ico.rs`, `stl.rs`, `gifti.rs` | §54, §62, §63, §66, §67, §70, §71, §79, §82, §86, §89, §107, §109, §140, §172 (XML and base64 by `larmorx-io`, larmorx's own); every blank and message compared with the prebuilt probe |
+| `src/links.rs` (relay 11) | §144.2 (the links across quadrangles removed) |
+| `src/globe/` (relay 11): `reach.rs` (the neighbours to seven rings, eight drawn from each of the outer four), `pairs.rs` (their distances and pull), `faces.rs` (folded and sharp faces), `mod.rs` | the design; what is computed: [`specs/freesurfer-mris-sphere.md`](../../specs/freesurfer-mris-sphere.md) §4 and black-box runs of FreeSurfer's `mris_sphere` with `FREESURFER_logSSE` (the draw's ends, the energy's area: `validation/investigations/freesurfer-cleanroom-surfaces/`) |
+| `src/average.rs`'s sum of few averages for many (relay 11) | the design: Chebyshev polynomials (textbook mathematics; the coefficients of xⁿ are binomial) |
+| `src/patches.rs`, `src/around.rs` (relay 10) | the design: a surface in patches, sixteen vertices side by side, all that a step asks of the neighbours in one pass; the arithmetic of §40, §41 and of `specs/mris_inflate.md` §4 |
+| `src/crossing.rs`, `src/closeby.rs` (the fifth FreeSurfer clean-room chain, relay 1, 2026-12-24) | §136.1 to §136.6 as far as the marks and the removal of crossings need them, §146.1, §154.6; which faces may meet: the design |

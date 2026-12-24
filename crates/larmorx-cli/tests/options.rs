@@ -538,7 +538,12 @@ fn wrong_options_are_usage_errors() {
             "--upstream-defects must be fix or reproduce, not 'keep'",
         ),
         (
-            vec!["--rounding=original", "freesurfer", "mri_info"],
+            vec![
+                "--rounding=original",
+                "--implementation=clean-room",
+                "freesurfer",
+                "mri_info",
+            ],
             "--rounding original: only FreeSurfer's exact replicas have this choice, and \
              larmorx-freesurfer runs them (larmorx-freesurfer --rounding original freesurfer",
         ),
@@ -581,7 +586,7 @@ fn help_names_the_options_and_their_variables() {
         "  --n-threads N            threads, 0 = every logical CPU (default); replaces OMP_NUM_THREADS, NSLOTS\n",
         "  --implementation NAME    auto (default), replica or clean-room; replaces LARMORX_IMPLEMENTATION\n",
         "  --upstream-defects MODE  fix (default) or reproduce; replaces LARMORX_UPSTREAM_DEFECTS\n",
-        "  --rounding auto          changes nothing here: exact and original are options of FreeSurfer's exact\n",
+        "  --rounding MODE          auto (default), exact or original: FreeSurfer's exact replicas only\n",
         "tedana\n  t2smap --n-threads",
     ] {
         assert!(help.contains(line), "{line:?} in\n{help}");

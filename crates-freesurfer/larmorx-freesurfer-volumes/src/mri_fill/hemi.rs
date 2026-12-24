@@ -8,7 +8,7 @@
 //!
 //! Defects (`larmorx_core::defects`; the mechanisms in `docs/findings/freesurfer-mri-fill.md`):
 //! FS-1291 and FS-1300 (voxels outside a volume), FS-1302 (a fill's seed outside the volume), FS-1296 (fills that never end: an error in both modes, rule
-//! B), FS-1297 (the diagonals' third derivative is always 0, kept: rule D, to be measured).
+//! B), FS-1297 (the diagonals' third derivative is always 0 in FreeSurfer; along z by default).
 
 #![allow(non_upper_case_globals)]
 
@@ -28,7 +28,7 @@ use larmorx_freesurfer_volume::mriset::mri_set_label_values;
 
 use super::local::{
     Ax, SEGFAULT, Vals, WM_EDITED_OFF_VAL, WM_EDITED_ON_VAL, WM_MIN_VAL, bytes, bytes_mut, ix,
-    place, set_vox, vox,
+    next_mixed_block, place, set_vox, vox,
 };
 use super::main::{NAME, Run};
 
@@ -501,7 +501,6 @@ pub fn mri_combine_hemispheres(
             let _ = writeln!(r.err, "writing ambiguous voxel image to amb.mgz");
             super::planes::write_diag(g, r, &mut dst, "amb.mgz")?;
         }
-        let mut tmp = mri_copy(g, r.out, r.err, &dst, None)?.unwrap_new();
         // the index tables of a voxel's neighbours, per axis
         let tab = |g: &mut Globals, m: &Mri, a: Ax, n: i32| -> Vec<[i32; 3]> {
             (0..n)
@@ -513,58 +512,72 @@ pub fn mri_combine_hemispheres(
             tab(g, &dst, Ax::Y, h),
             tab(g, &dst, Ax::Z, d),
         );
+        // FreeSurfer walks the whole volume at each of its passes (some hundreds); only the
+        // ambiguous voxels count, so the list of them is walked, in the volume's order. A pass
+        // reads the labels as they were before it (FreeSurfer writes into a copy): `changes`
+        let mut open: Vec<(i32, i32, i32)> = Vec::new();
+        for z in 0..d {
+            for y in 0..h {
+                for x in 0..w {
+                    if i32::from(vox(g, &dst, x, y, z)) == ambiguous {
+                        open.push((x, y, z));
+                    }
+                }
+            }
+        }
+        let mut changes: Vec<((i32, i32, i32), u8)> = Vec::new();
         let (lhb, rhb) = (lh as u8, rh as u8);
         loop {
             let mut max_on = 0;
             let mut i = 0i32;
             let mut nambiguous = 0;
             let mut nfilled = 0;
-            for z in 0..d {
-                for y in 0..h {
-                    for x in 0..w {
-                        if i32::from(vox(g, &dst, x, y, z)) != ambiguous {
-                            continue;
-                        }
-                        let (mut nleft, mut nright) = (0i32, 0i32);
-                        for &zi in &tz[z as usize] {
-                            for &yi in &ty[y as usize] {
-                                for &xi in &tx[x as usize] {
-                                    let v = vox(g, &dst, xi, yi, zi);
-                                    if i32::from(v) == lh {
-                                        nleft += 1;
-                                    } else if i32::from(v) == rh {
-                                        nright += 1;
-                                    }
-                                }
+            changes.clear();
+            for &(x, y, z) in &open {
+                let (mut nleft, mut nright) = (0i32, 0i32);
+                for &zi in &tz[z as usize] {
+                    for &yi in &ty[y as usize] {
+                        for &xi in &tx[x as usize] {
+                            let v = i32::from(vox(g, &dst, xi, yi, zi));
+                            if v == lh {
+                                nleft += 1;
+                            } else if v == rh {
+                                nright += 1;
                             }
-                        }
-                        if nright.max(nleft) > max_on {
-                            max_on = min_on.min(nright.max(nleft));
-                        }
-                        if nright >= min_on && nleft >= min_on && nright == nleft {
-                            if i % 2 != 0 {
-                                nleft -= 1;
-                            } else {
-                                nright -= 1;
-                            }
-                            i += 1;
-                        }
-                        if nright > nleft && nright >= min_on {
-                            nfilled += 1;
-                            set_vox(g, &mut tmp, x, y, z, rhb);
-                            set_vox(g, lh_m, x, y, z, 0);
-                        } else if nleft > nright && nleft >= min_on {
-                            nfilled += 1;
-                            set_vox(g, &mut tmp, x, y, z, lhb);
-                            set_vox(g, rh_m, x, y, z, 0);
-                        } else {
-                            nambiguous += 1;
                         }
                     }
                 }
+                if nright.max(nleft) > max_on {
+                    max_on = min_on.min(nright.max(nleft));
+                }
+                if nright >= min_on && nleft >= min_on && nright == nleft {
+                    if i % 2 != 0 {
+                        nleft -= 1;
+                    } else {
+                        nright -= 1;
+                    }
+                    i += 1;
+                }
+                if nright > nleft && nright >= min_on {
+                    nfilled += 1;
+                    changes.push(((x, y, z), rhb));
+                    set_vox(g, lh_m, x, y, z, 0);
+                } else if nleft > nright && nleft >= min_on {
+                    nfilled += 1;
+                    changes.push(((x, y, z), lhb));
+                    set_vox(g, rh_m, x, y, z, 0);
+                } else {
+                    nambiguous += 1;
+                }
             }
-            let unchanged = tmp.chunk == dst.chunk;
-            copy_voxels(g, r, &tmp, &mut dst)?;
+            let mut unchanged = true;
+            for &((x, y, z), v) in &changes {
+                unchanged &= i32::from(v) == ambiguous;
+                set_vox(g, &mut dst, x, y, z, v);
+            }
+            if !unchanged {
+                open.retain(|&(x, y, z)| i32::from(vox(g, &dst, x, y, z)) == ambiguous);
+            }
             if min_on != max_on || verbose(g) {
                 let _ = writeln!(r.err, "{min_on}:  {nambiguous} ambiguous voxels remaining");
             }
@@ -587,8 +600,8 @@ pub fn mri_combine_hemispheres(
 
 /// `count_diagonals(mri, x0, y0, z0)`'s and `is_diagonal`'s derivatives of the 2 x 2 x 2 block at
 /// `(x0, y0, z0)`: for each of its voxels below `WM_MIN_VAL` (z outermost), the x, then the y,
-/// then the "z" difference across the block (FreeSurfer's third subtracts a voxel from itself:
-/// always 0, FS-1297); a sign change within one direction is a diagonal.
+/// then the z difference across the block (with `reproduce` FreeSurfer's third, which subtracts a
+/// voxel from itself: always 0, FS-1297); a sign change within one direction is a diagonal.
 fn block_derivs(
     g: &mut Globals,
     m: &Mri,
@@ -600,7 +613,10 @@ fn block_derivs(
     match dir {
         0 => i32::from(vox(g, m, x0 + 1, y, z)) - i32::from(vox(g, m, x0, y, z)),
         1 => i32::from(vox(g, m, x, y0 + 1, z)) - i32::from(vox(g, m, x, y0, z)),
-        _ => i32::from(vox(g, m, x, y, z0 + 1)) - i32::from(vox(g, m, x, y, z0 + 1)),
+        _ => {
+            let below = z0 + i32::from(g.notices.reproduce());
+            i32::from(vox(g, m, x, y, z0 + 1)) - i32::from(vox(g, m, x, y, below))
+        }
     }
 }
 
@@ -620,9 +636,9 @@ fn block_on(g: &mut Globals, m: &Mri, x0: i32, y0: i32, z0: i32) -> i32 {
 }
 
 /// `is_diagonal(mri, x0, y0, z0, block)`: whether the 2 x 2 x 2 block at `(x0, y0, z0)` (2 to 6
-/// voxels on) has opposite derivatives in the x or the y direction among its voxels below
-/// `WM_MIN_VAL`; `block` holds the derivatives of the direction that decided it (the y's when
-/// none did: the third direction's are always 0).
+/// voxels on) has opposite derivatives in one direction among its voxels below `WM_MIN_VAL`;
+/// `block` holds the derivatives of the direction that decided it (the last one's when none did;
+/// with `reproduce` the third direction's are always 0). FS-1297 is noted where z decided.
 fn is_diagonal(
     g: &mut Globals,
     m: &Mri,
@@ -657,13 +673,24 @@ fn is_diagonal(
             }
         }
         if diagonal {
+            if dir == 2 {
+                along_z(g);
+            }
             return true;
         }
     }
     diagonal
 }
 
-/// `count_diagonals(mri, x0, y0, z0)`: the sign changes of the block's x, y and "z" derivatives
+/// FS-1297's notice: a diagonal along z, which FreeSurfer does not see, was filled or weighed.
+fn along_z(g: &mut Globals) {
+    g.notices.add(
+        &FS_1297,
+        "mri_fill without a segmentation: voxels joined diagonally along z count too (FreeSurfer looks along x and y only)",
+    );
+}
+
+/// `count_diagonals(mri, x0, y0, z0)`: the sign changes of the block's x, y and z derivatives
 /// (see [`block_derivs`]); 0 unless 2 to 6 of its voxels are on.
 fn count_diagonals(g: &mut Globals, m: &Mri, x0: i32, y0: i32, z0: i32) -> i32 {
     let non = block_on(g, m, x0, y0, z0);
@@ -680,6 +707,9 @@ fn count_diagonals(g: &mut Globals, m: &Mri, x0: i32, y0: i32, z0: i32) -> i32 {
                         let d = block_derivs(g, m, (x0, y0, z0), dir, (x, y, z));
                         if d.wrapping_mul(dsign) < 0 {
                             diagonals += 1;
+                            if dir == 2 {
+                                along_z(g);
+                            }
                         } else {
                             dsign = d;
                         }
@@ -715,7 +745,13 @@ fn fill_diagonals(g: &mut Globals, r: &mut Run, m: &mut Mri, fillval: i32) -> Re
     let mut block = [[[0i32; 2]; 2]; 2];
     for z in 1..d - 1 {
         for y in 1..h - 1 {
-            for x in 1..w - 1 {
+            let mut next = 1;
+            loop {
+                let x = next_mixed_block(m, next, y, z);
+                if x >= w - 1 {
+                    break;
+                }
+                next = x + 1;
                 while is_diagonal(g, m, x, y, z, &mut block) {
                     let before: Vec<u8> = (0..8)
                         .map(|k| vox(g, m, x + (k & 1), y + ((k >> 1) & 1), z + (k >> 2)))
@@ -772,17 +808,19 @@ fn fill_diagonals(g: &mut Globals, r: &mut Run, m: &mut Mri, fillval: i32) -> Re
 
 /// `MRIfillDegenerateLocations(mri, fillval)`: [`fill_diagonals`] until it sets nothing (`<n> voxels
 /// filled` after each pass, on standard error). The third derivative of FreeSurfer's diagonal test
-/// is always 0 (FS-1297, kept).
+/// is always 0 (FS-1297: with `reproduce`).
 pub fn mri_fill_degenerate_locations(
     g: &mut Globals,
     r: &mut Run,
     m: &mut Mri,
     fillval: i32,
 ) -> Result<(), Fatal> {
-    g.notices.add(
-        &FS_1297,
-        "mri_fill: the diagonal configurations are looked for along x and y only (FreeSurfer's z derivative subtracts a voxel from itself): kept",
-    );
+    if g.notices.reproduce() {
+        g.notices.add(
+            &FS_1297,
+            "mri_fill: the diagonal configurations are looked for along x and y only (FreeSurfer's z derivative subtracts a voxel from itself)",
+        );
+    }
     loop {
         let n = fill_diagonals(g, r, m, fillval)?;
         let _ = writeln!(r.err, "{n} voxels filled");

@@ -16,6 +16,32 @@ Conventions: messages go to standard output unless "standard error" is said; `%g
 (`larmorx_core::cscan` has both); a float option's value is the `double` `strtod` gives, rounded
 once to a `float`.
 
+## 0. The reading path
+
+(Written by the foundations' spec writer, track E, relay 49, 2026-12-24, who read the text through beside the program: every option is in §2.3 and every step in its order. What was missing was where the library's parts are said, and the DICOM input.) **Start with §2 and §4** without the outline reader (§4.2), the stats tables (§1) and the DICOM input: that is every call of recon-all and fMRIPrep, whose
+inputs are MGH, NIfTI or COR volumes; §1, §4.2 and the DICOM input follow, and the program is complete only with them.
+
+| What §1 to §4 name | Where it is said |
+|---|---|
+| messages, error lines (`errno`'s text first), ending with an error | `specs/freesurfer-core.md` §1 to §3 |
+| the diagnostics of the environment; version options; the help's rendering | the same, §4; §13; `specs/freesurfer-argparse.md` §7 |
+| a text matrix read (`--autoalign`, `--left-right-swap-label-table`); a matrix printed; products, inverse | `specs/freesurfer-maths.md` §18.2; §8.6; §8.1, §8.8 |
+| a name's `@` and `#` parts; format names and numbers; the format of a file; stem and extension | `specs/freesurfer-io.md` §41; §26; §27 to §33; §29 |
+| volumes read (whole, one frame, the header only); written (whole, one frame, a forced format) | the same, §42 to §47, §97 to §137 by format; §84 to §96, §88 |
+| the conformed size (`--conform_min`, the size's width); the command line in the history | the same, §136 |
+| axes reordered (`-r`; `-r4`); GDF; a GE region of interest; a colour table as text | the same, §138; §160; §107; §164; §66 |
+| a morph read; written; applied; applied backwards | the same, §142; §145; §157; §154 |
+| DICOM files with `--no-dcm2niix` | `specs/freesurfer-dicomread.md` |
+| a header copied; the colour table a volume carries; the sphinx position; the voxel-to-scanner matrices; the interpolations' names; a geometry printed | `specs/freesurfer-mri.md` §6; §7; §9; §3; §12; §11 |
+| thresholds, products, the contrast inverted | `specs/freesurfer-volume.md` §9 |
+| labels swapped; a volume's dump; statistics, orientation strings and letters, resampling matrices | the same, §23; §16; §33 |
+| a transform's kind by its name, read; changed, devolved, its ends exchanged; applied | the same, §21; §54, §63; §29, §63 |
+| the change of type; upsampling and downsampling by whole factors | the same, §25 |
+| resampling onto a template; the conformed template | the same, §31; §49 |
+| the mode filter of a parcellation; slices cropped, reversed, their bias, their ends cut | the same, §35; §39 |
+| axes shifted; a region cut out; a segmentation made smaller and larger | the same, §56; §11 and §57; §50 |
+| the Gaussian (`--fwhm`), one per axis (`--antialias`); the halving (`--reduce`); frames subsampled | `specs/freesurfer-filter.md` §9 and §10; §12; §17 |
+
 ## 1. The stats tables (`--in_stats_table`, `--out_stats_table`)
 
 A stats table (the output of `asegstats2table` or `aparcstats2table`) has a first line of a measure
@@ -229,8 +255,8 @@ Names separated by `,` are the same option. "Sets" names what the conversion lat
 | `--slice-crop` | `<n> <n>` | crop slices; start above stop | `ERROR: s_start > s_end` (standard error), status 1 |
 | `--devolvexfm` | `<name>` | the subject for devolving | |
 | `--upsample` | `<n>` | upsample by that factor | |
-| `-iis`, `-ijs`, `-iks`, `-ois`, `-ojs`, `-oks` (`--in_i_size`, ...) | `<f>` | an input or output voxel size | |
-| `-iid`, `-ijd`, `-ikd`, `-oid`, `-ojd`, `-okd` (`--in_i_direction`, ...) | 3 `<f>` | a direction (normalised, below) | |
+| `-iis`, `-ijs`, `-iks`, `-ois`, `-ojs`, `-oks` (`--in_i_size`, `--in_j_size`, `--in_k_size`, `--out_i_size`, `--out_j_size`, `--out_k_size`) | `<f>` | an input or output voxel size | |
+| `-iid`, `-ijd`, `-ikd`, `-oid`, `-ojd`, `-okd` (`--in_i_direction`, `--in_j_direction`, `--in_k_direction`, `--out_i_direction`, `--out_j_direction`, `--out_k_direction`) | 3 `<f>` | a direction (normalised, below) | |
 | `--ctab` | `<name>` | the colour table (`remove`: remove it) | |
 | `--no-ctab`, `--remove-ctab` | | the colour table name `remove` | |
 | `-io`, `--in_orientation`, `-oo`, `--out_orientation` | `<name>` | an orientation string, checked (`specs/freesurfer-volume.md`, the orientation string check) | a bad one: `ERROR: with in orientation string <s>` (or `ERROR: with out_orientation string <s>`), the check's text and a newline (standard output), status 1 |
@@ -342,7 +368,7 @@ direction: `ERROR: cannot use --force_ras_good and --in_?_direction_flag`; `--do
 ### 2.5 The help and the usage hint
 
 The help is FreeSurfer's XML help of `mri_convert` (`mri_convert.help.xml`, the 8.2.0 text) as the
-help renderer prints it (`specs/freesurfer-core.md`). The usage hint is `\ntype <prog> -u for
+help renderer prints it (`specs/freesurfer-argparse.md` §7). The usage hint is `\ntype <prog> -u for
 usage\n\n` on standard output.
 
 ## 3. Validation plan (for the clean room)
@@ -376,7 +402,7 @@ implementers) compares the replica with FreeSurfer's code case by case: 1,000 ca
    `--zero_ge_z_offset` with an input that is not DICOM: `Not a GE dicom volume: -zgez =
    --zero_ge_z_offset option ignored.` (standard error), the option dropped.
 4. `reading from <name without @/#>...` (also for a stats table).
-5. A morph input (`.m3z`): read (`specs/freesurfer-gca.md`; none: the fatal error `<prog>: could not
+5. A morph input (`.m3z`): read (`specs/freesurfer-io.md` §142; none: the fatal error `<prog>: could not
    read input morph from <name>`, `ERROR_NOFILE`), with `--downsample2` halved (below), written to
    the output name as a morph (its writer's own status ignored), status 0. Halving: a morph of
    `width / 2` x `height / 2` x `depth / 2` nodes (integer division); node (x, y, z) takes node
@@ -401,8 +427,8 @@ implementers) compares the replica with FreeSurfer's code case by case: 1,000 ca
    only (of the forced format, or found from the name); else the volume (of the forced format;
    `--nth_frame <n>`: frame n only; `--in_stats_table`: `Loading in stat table <name>`, the table
    of §1 and its volume, a failure `ERROR: loading y <name> as a stat table`, status 1). A DICOM
-   input waits for the DICOM reader (queue 3.7-14): the replica prints `larmorx-freesurfer: reading
-   DICOM volumes is not ported yet (<name>)`. No volume: status 1.
+   file stands for its series, which can give several volumes: `specs/freesurfer-dicom-series.md`
+   (`--no-dcm2niix`: `specs/freesurfer-dicomread.md`). No volume: status 1.
 
 ### 4.2 The outline reader (part 3, 3.2-06)
 

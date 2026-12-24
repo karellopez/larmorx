@@ -11,21 +11,22 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 
 It has **a clean room** (`crates/larmorx-fs-volumes`, Apache-2.0) in `pip install larmorx`, written from
 [`specs/mri_binarize.md`](../../specs/mri_binarize.md) and runs of FreeSurfer's program only
-([PROVENANCE](../../crates/larmorx-fs-volumes/PROVENANCE.md)). `implementation="auto"` (the default) and `"clean-room"`
-run it. Its replica belongs to a package of its own, `larmorx-freesurfer`, which is not released yet: until then
-`"replica"` raises `NotImplementedError` in Python and ends the command with exit status 127.
+([PROVENANCE](../../crates/larmorx-fs-volumes/PROVENANCE.md)). `implementation="clean-room"` runs it. `"replica"` runs
+FreeSurfer's exact replica, the program of a package of its own, `larmorx-freesurfer` (built from `crates-freesurfer/`
+until its first release), and `"auto"` (the default) takes the replica where that program is found. Without it
+`"replica"` raises `larmorx.ReplicaNotFoundError` in Python and ends the command with exit status 127.
 
 With `upstream_defects="reproduce"` it gives FreeSurfer's exit status, output, messages and files on every case compared
 ([the record](../validation/freesurfer-binarize.md)). By default it differs only where a defect below is corrected.
 
-**Not there yet:** `--surf`, `--fix-vol-topo`, `--dilate-vertex` and `--dilate-vertex-sum`, which need FreeSurfer's
-surfaces: a line says so, exit status 1. **Speed.** recon-all's call takes some fifteen times less of the processor's time
+Every option is there; `--surf` does not write icosahedron (`.ico`, `.tri`) files yet (a line says so). `--fix-vol-topo` counts the surface's parts 64 voxels at
+a time where FreeSurfer makes a surface at each of its steps. **Speed.** recon-all's call takes some fifteen times less of the processor's time
 than FreeSurfer's, reading and writing included. **Formats.** `.mgz`, `.mgh` and NIfTI files, ANALYZE pairs, COR folders, bshort and bfloat slices ([the
 comparison](../validation/freesurfer-formats.md)).
 
 ## Python
 
-`lx.freesurfer.mri_binarize(image, output=None, *, minimum=None, maximum=None, min_of_mean=None, max_of_mean=None, top_percent=None, match=(), structures=None, inside=1, outside=0, mask=None, mask_threshold=0.5, merge=None, absolute=False, frame=None, zero_edges=False, dilate=0, erode=0, erode_neighbours="corner", remove_islands=False, fill_holes=False, bounding_box=None, replace=None, uint8=False, n_threads=1, implementation="auto", upstream_defects="fix")`
+`lx.freesurfer.mri_binarize(image, output=None, *, minimum=None, maximum=None, min_of_mean=None, max_of_mean=None, top_percent=None, match=(), structures=None, inside=1, outside=0, mask=None, mask_threshold=0.5, merge=None, absolute=False, frame=None, zero_edges=False, dilate=0, erode=0, erode_neighbours="corner", remove_islands=False, fill_holes=False, fix_topology=False, bounding_box=None, replace=None, uint8=False, n_threads=1, implementation="auto", rounding="auto", upstream_defects="fix")`
 
 ```python
 import larmorx as lx
@@ -57,6 +58,8 @@ of bytes with `uint8=True`; with `replace` alone, of the image's type.
 | `--zero-edges`, `--zero-slice-edges` | `zero_edges` | the outermost voxels, or slices, out |
 | `--dilate`; `--erode-face`, `--erode-edge`, `--erode-corner`, `--erode2d`, `--erode-edges` | `dilate`; `erode`, `erode_neighbours` | the mask grown, shrunk |
 | `--remove-islands`, `--fill-holes` | `remove_islands`, `fill_holes` | the largest island only; its holes filled |
+| `--fix-vol-topo` | `fix_topology` | voxels added until the mask's surface is one sphere |
+| `--surf <s>`, `--surf-smooth <n>`, `--reverse` | | the mask's surface, its vertices averaged over their neighbours, its faces turned over |
 | `--bb`, `--crop` | `bounding_box` | cropped to the mask with a pad |
 | `--replace`, `--replaceonly`, `--no-transitive-replace`; `--replace-nn`, `--replaceonly-nn` | `replace` | labels replaced, one after the other or at once; by the nearest other label |
 | `--bincol`; `--uchar` | `uint8` | the columns' numbers in the mask; bytes |
@@ -64,9 +67,11 @@ of bytes with `uint8=True`; with `replace` alone, of the image's type.
 | `--count <file>`, `--no-count`, `--noverbose`, `--debug`, `--checkopts` | | the counts in a file; less or more said |
 | `--threads`, `--nthreads` | `n_threads` | threads; without it `OMP_NUM_THREADS`, else 1 |
 | `--ohe`, `--crop-around-ras` | | labels as frames of 0 and 1; a box around a point: programs of their own |
+| `--dilate-vertex`, `--dilate-vertex-sum` | | the disk around a vertex of a surface, so many edges wide or with so much area (or of another measure): programs of their own |
 | `--help`; `--version`, `--all-info` | | FreeSurfer's texts |
 | `LARMORX_UPSTREAM_DEFECTS`, `--upstream-defects` | `upstream_defects` | `fix` (default) or `reproduce` |
-| `LARMORX_IMPLEMENTATION`, `--implementation` | `implementation` | `auto` or `clean-room` |
+| `LARMORX_IMPLEMENTATION`, `--implementation` | `implementation` | `auto`, `replica` or `clean-room` |
+| `LARMORX_ROUNDING`, `--rounding` | `rounding` | the replica's alone: `auto` (default), `exact` or `original` ([architecture](../architecture.md)) |
 
 ## Defects of FreeSurfer's `mri_binarize`
 
@@ -79,5 +84,11 @@ of bytes with `uint8=True`; with `replace` alone, of the image's type.
   contents. An error, exit status 1.
 - **FS-1023**: more than 1,000 labels write over other settings. All are kept.
 - **FS-1024**: `--dilate-vertex` with too few values prints another option's usage. Its own.
+- **FS-982**, **FS-983**: `--dilate-vertex-sum` counts the vertices of all its passes, so that it gives up too early on a small
+  surface, and a sum of 0 or below crashes it. The last disk's vertices alone; an error, exit status 1.
 - **FS-1025**: a step that gives no volume (`--remove-islands` with `--binval 0`) crashes it. An error, exit status 1.
+- **FS-1021**: `--fix-vol-topo` crashes on a mask that is one sphere already. It stays as it is.
+- **FS-1022**: `--fix-vol-topo` can lose the mask's first voxel. It is kept as the others.
+- **FS-1027**: `--fix-vol-topo` holds on to 1.25 GB of address space at each of its steps, and ends without a file, exit status
+  0, or crashes, when there is no more. It holds nothing.
 - **FS-495**, **FS-496**: a `--pct` outside 0 to 100 reads other memory. The largest value.

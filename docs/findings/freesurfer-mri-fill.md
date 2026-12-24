@@ -4,7 +4,7 @@ CLOSED TO FREESURFER CLEAN-ROOM IMPLEMENTERS (written from FreeSurfer's source:
 `mri_fill/mri_fill.cpp`). Queue items 3.2-34 to 3.2-37, track D, relays 58 and 59; the replica in
 `crates-freesurfer/larmorx-freesurfer-volumes/src/mri_fill/` (`main.rs` the program, `planes.rs` the
 cutting planes and seeds, `hemi.rs` the fills, `topofix.rs` `-topofix`, `local.rs` the voxel
-accesses). Complete but `-atlas`'s ventricle filling (§9).
+accesses, `atlas.rs` `-atlas`, relay 8 of track G). Complete.
 
 ## 1. The recorded call
 
@@ -81,8 +81,9 @@ aseg.presurf.mgz -ctab $FREESURFER_HOME/SubCorticalMassLUT.txt wm.mgz filled.mgz
   !MRIvox(mri_filled,x,y,0) && (x >= 0) ; x--)` read `x = -1` (the previous row's last byte, or
   before the buffer for row 0) before testing `x`: the value never changes the result; not noted.
 - **FS-1297**: `is_diagonal` and `count_diagonals`' third block computes `MRIvox(x,y,z0+1) -
-  MRIvox(x,y,z0+1)` (6054, 6167): always 0, so the z direction never finds a diagonal. Kept (rule
-  D: measure on the classic fill's surfaces).
+  MRIvox(x,y,z0+1)` (6054, 6167): always 0, so the z direction never finds a diagonal. Measured
+  (`validation/investigations/freesurfer-rule-d/`, 2026-12-24) on the fill of five heads without a segmentation: 90 to 219 voxels
+  change, 237 holes of the surfaces made of it become 234, on no hemisphere more: corrected by default.
 - **FS-1294**: plan A calls `find_pons(mri_tmp, ...)` (2662) on the masked source volume, not the
   Talairach one, and the last fallback `find_cutting_plane(mri_im, ...)` (2685) searches the
   source volume with Talairach coordinates (`MRIworldToVoxel` of the source's own geometry).
@@ -114,7 +115,7 @@ aseg.presurf.mgz -ctab $FREESURFER_HOME/SubCorticalMassLUT.txt wm.mgz filled.mgz
   test `!ambiguous` too, so it stops at the first ambiguous voxel (not written).
 - `-atlas`'s first block is `if (atlas_name && 0)`: dead. The ventricle filling after the fill
   (3117-3226: `MRI3DreadSmall`, `mriReadBinaryProbabilities`, `MRIfillVentricle`, `MRIgrowLabel`,
-  `MRIturnOnFG`, `MRIturnOffBG`) is not ported; `MRI3DreadSmall`'s two failures are (§9).
+  `MRIturnOnFG`, `MRIturnOffBG`): §9.
 
 ## 4. The 272 NaN flips of empty segments' centroids (relay 58's check)
 
@@ -126,9 +127,43 @@ segments without voxels (`segment->nvoxels == 0` → `continue`), and nothing el
 flips never reach an output. Checked again under the NaN trap with the program's golden cases
 (relay 59: §8 of the record).
 
-## 9. Not ported yet
+## 9. `-atlas`: the ventricles filled from an atlas (relay 8 of track G, 2026-12-23)
 
-`-atlas`'s ventricle filling: the morph file's checks are ported (it must open, and start with
-`M3D_MAGIC` 0xabcdef42 read big-endian; `freadInt` of a file shorter than four bytes leaves `magic`
-uninitialized: taken as not the magic number), then the replica stops with `mri_fill: -atlas ...
-is not ported yet`, status 1. No recorded step gives `-atlas`.
+- **No file of its kind is left.** FreeSurfer 8.2.0 ships no `<atlas>_left_ventricle.mgz` and no program that calls
+  `MRI3Dmorph` or `MRI3Dwrite` (`utils/mrimorph.cpp`), so no recorded step reaches it and nobody can use it without
+  files from the 1990s. The inputs of the checks are made: morphs in the format `MRI3Dwrite` writes (the port's own writer in
+  the golden case, a few lines of numpy in the open probe), atlases of five frames, one of them from a recorded head's own
+  segmentation.
+- **`MRIfillVentricle`'s passes.** The box is only made again after a pass that added nothing; `expansions` is set to 0 at every
+  round, so its limit of 5 never acts. A voxel met once has nothing left to give (its neighbours below 50 are in the set and
+  nothing takes them out), so the port keeps the voxels not met yet as bits in the scan's order (`growlabel.rs`'s `Front`):
+  the same voxels in the same passes, the same counts, and no walk over the whole box at every pass; `MRIgrowLabel` the same.
+- **`MRIcomputeConditionalProbabilities`** calls `expf` (the object code: C++'s overload for `float`). Its three inputs are bytes:
+  a table of 65,536 values.
+- **`MRIapplyBayesLaw`** divides 0 by 0 where both densities underflow (a T1 value some 14 deviations from both means):
+  `nint` of a NaN is the smallest `int`, its byte 0: the same as "not a ventricle", so nothing is noted.
+- **FS-2070.** `MRI3DreadSmall` never checks that the file holds the nodes. `freadFloat`'s buffer is a local array that a failed `fread`
+  leaves as the call before left it: the number before with its bytes already reversed, reversed again: the missing numbers
+  are the last one and its mirror in turn (the official program agrees on the golden case and on the probe's `short` and
+  `headonly`). A width below 0 fails in `calloc` (`m3dalloc: could not allocate node width`); 0 crashes at the first node used.
+- **FS-2071.** Every function reads through byte pointers and the T1's, the prior's or the fill's extent, none compares them. A `float` T1
+  is read as its bytes (status 0, a nonsense result: the probe's `fsub`); smaller volumes crash; larger ones too where the
+  T1's own extent runs past the atlas's.
+- **FS-2072.** `sprintf` and `strcpy` into 1,024 bytes, checked at run time by the C library (abort); the two names of `main` through `snprintf`.
+- **FS-2073.** `MRIvox(mri_fg, wm_rh_x, ...)` with the seed (-1, -1, -1) of a side left out.
+- A file named `T1` without an extension is asked by `mri_identify` whether it is DICOM, and `IsDICOM` flushes standard output: a crash
+  later loses less. The step flushes at that read (`atlas.rs` `read_t1`): fs.io's own `is_dicom` does not.
+- Memory of FreeSurfer: two `float` volumes of probabilities beside four of bytes; the port holds the same.
+
+## 10. The fill without a segmentation: where the time went (relay 9 of track G, 2026-12-24)
+FreeSurfer's hemispheres' overlap (`MRIcombineHemispheres`) walks the whole volume at every pass, some hundreds of them on a head
+whose two fills meet (ds000005: 501,710 ambiguous voxels), and looks only at the voxels that are still ambiguous. The replica did
+the same and was slower voxel by voxel: 75 s on ds000005 against FreeSurfer's 32. It walks a list of the ambiguous voxels now, in
+the volume's order, and applies a pass's labels after it (FreeSurfer writes them into a copy): the same labels and messages. The
+search for diagonal blocks (`fillDiagonals`) passes over the blocks that hold 0, 1, 7 or 8 voxels straight through the bytes, and the
+five edit labels are taken out the same way.
+
+`validation/probes/fs-fill/time_noseg.py`, medians of 3 rounds in the same loop at 1 thread (first estimates, load 31 to 37;
+FreeSurfer / larmorx with `reproduce` / by default, seconds): ds000005 23.8 / 20.8 / 19.5 (before: 31.8 / 74.0 / 69.1 at load 64),
+ds005003 10.5 / 9.9 / 9.5, where few voxels are ambiguous. What is left are the four resamplings into and out of Talairach space,
+one thread in both programs. Voxels: none differs with `reproduce`; by default FS-1297's 102 and 188.

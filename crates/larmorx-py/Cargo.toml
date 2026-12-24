@@ -30,6 +30,7 @@ larmorx-io.workspace = true
 larmorx-mri.workspace = true
 larmorx-ndimage.workspace = true
 larmorx-sdcflows.workspace = true
+larmorx-surface-registration.workspace = true
 larmorx-tedana.workspace = true
 larmorx-workbench.workspace = true
 larmorx-transform.workspace = true

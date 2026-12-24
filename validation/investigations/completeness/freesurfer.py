@@ -1,0 +1,599 @@
+# SPDX-License-Identifier: Apache-2.0
+"""FreeSurfer's programs: what is complete and what is missing (``docs/completeness/freesurfer.md``, a line a program,
+and ``docs/completeness/freesurfer/<program>.md``, a row for every option, value and file format).
+
+CLOSED TO FREESURFER CLEAN-ROOM IMPLEMENTERS (it reads FreeSurfer's source for the names; the pages it writes are open:
+they hold names, lines and results only).
+
+- **The rows** come from each program's own parser (``freesurfer_options.py``): every option and alias, every word an
+  option's value is compared with; for the programs that convert files, every format their name table knows; and the call
+  without any option.
+- **The evidence** is always a call FreeSurfer ACCEPTED (exit status 0), given to larmorx on the same inputs, both
+  results compared (status, files, text: ``freesurfer_runs.py``). First the calls that are in the oracle-output cache
+  (every call a probe, a suite or random testing made); then, for an alias, such a call with the other name; then the calls
+  written by hand in ``freesurfer_calls.py``. A value FreeSurfer refuses proves nothing: *not shown*.
+- **The clean room** is asked the same call (``--larmorx-main``, the program of the main package).
+
+    boxed.sh 12 python -P validation/investigations/completeness/freesurfer.py --larmorx <larmorx-freesurfer> \\
+        [--larmorx-main <larmorx>] [--jobs 3] [--only mri_fill,...] [--write] [--list-open] [--state <folder>]
+
+``--state`` keeps the results of a build between runs (by the program's SHA-256), so that a second run asks only what is
+new; about twenty minutes without it.
+"""
+
+from __future__ import annotations
+
+import argparse
+import concurrent.futures
+import dataclasses
+import hashlib
+import json
+import re
+import shutil
+import subprocess
+import threading
+import time
+from pathlib import Path
+
+import freesurfer_calls as calls
+import freesurfer_options as options
+import freesurfer_runs as runs
+import freesurfer_table as page
+from larmorx_validation.freesurfer import blackbox
+from larmorx_validation.oracle_cache.store import workspace
+
+SOURCE = "tags/freesurfer-8.2.0"
+OUT = Path("docs/completeness")
+#: Names that only print something and stop: asked alone, their text is the result (FreeSurfer ends with 1 after its help).
+PRINTS = {"help", "usage", "?", "h", "u", "version", "all-info", "v"}
+TRIES = 10
+#: How many more a clean room is asked that took none of those.
+WIDER = 60
+
+
+def source_of(tree: Path, program: str) -> Path:
+    """The file that holds a program's parser."""
+    if program in calls.SOURCES:
+        return tree / calls.SOURCES[program]
+    for pattern in (
+        f"{program}/{program}.c*",
+        f"scripts/{program}",
+        f"*/{program}.c*",
+        f"*/{program}",
+    ):
+        for q in sorted(tree.glob(pattern)):
+            if q.is_file():
+                return q
+    raise SystemExit(f"no source of {program}")
+
+
+@dataclasses.dataclass
+class Item:
+    """A row to be: what it is, the test a call must pass to prove it, the names of its aliases."""
+
+    program: str
+    section: str
+    item: str
+    where: str
+    names: tuple[str, ...] = ()  # one of these words in the call
+    value: str = ""  # followed by this word
+    aliases: tuple[str, ...] = ()
+    fold: bool = False  # the parser ignores the case
+    takes: tuple[str, ...] = ()
+    diagnostic: bool = False
+
+    def proves(self, words: list[str]) -> bool:
+        if not self.names:
+            return True
+        low = (lambda w: w.lower()) if self.fold else (lambda w: w)
+        ws, ns = [low(w) for w in words], {low(n) for n in self.names}
+        if self.value:
+            ws = [w.lower() for w in words]
+            ns = {n.lower() for n in self.names}
+        reach = max(1, len(self.takes))
+        for i, w in enumerate(ws):
+            if w in ns and (not self.value or self.value.lower() in ws[i + 1 : i + 1 + reach]):
+                return True
+        return False
+
+
+class Judge:
+    """Calls and what became of them."""
+
+    def __init__(self, a: argparse.Namespace, ws: Path) -> None:
+        self.a, self.ws = a, ws
+        self.work = Path(a.state) if a.state else ws / "oracles/inputs/completeness-freesurfer"
+        self.work.mkdir(parents=True, exist_ok=True)
+        self.store = runs.store()
+        self.index: dict[str, list[runs.Call]] = {}
+        self.lock = threading.Lock()
+        self.memo: dict[str, list] = {}
+        self.shas = {}
+        for n in ("larmorx", "larmorx_main"):
+            p = getattr(a, n)
+            self.shas[n] = hashlib.sha256(p.read_bytes()).hexdigest()[:16] if p else ""
+        self.saved = self.work / f"memo-{self.shas['larmorx']}-{self.shas['larmorx_main']}.json"
+        if a.state and self.saved.is_file():
+            self.memo = json.loads(self.saved.read_text(encoding="utf-8"))
+        self.good: dict[str, list[runs.Call]] = {}
+        self.suspects: list[str] = []
+        self.probed = probed(a.probed) if a.probed else {}
+        self.clean = clean_programs(a.larmorx_main) if a.larmorx_main else set()
+
+    def save(self) -> None:
+        if self.a.state:
+            with self.lock:
+                self.saved.write_text(json.dumps(self.memo), encoding="utf-8")
+
+    def once(self, key: str, what) -> list:
+        with self.lock:
+            if key in self.memo:
+                return self.memo[key]
+        got = what()
+        with self.lock:
+            self.memo[key] = got
+        return got
+
+    def candidate(self, which: str) -> list[str]:
+        if which == "replica":
+            return [str(self.a.larmorx), "--upstream-defects", "reproduce", "freesurfer"]
+        return [
+            str(self.a.larmorx_main),
+            "--implementation",
+            "clean-room",
+            "--upstream-defects",
+            "reproduce",
+            "freesurfer",
+        ]
+
+    def cached(
+        self, call: runs.Call, program: str, edit: runs.Edit | None, which: str = "replica"
+    ) -> list:
+        """``[FreeSurfer's status, what differs, what of the text, larmorx's last line, how near]``."""
+
+        def ask() -> list:
+            r = runs.Replays(self.store, self.work, calls.TEXTS)
+            exe = self.ws / blackbox.FS_HOME / "bin" / program
+            try:
+                fs, lx, _ = r.run(
+                    call,
+                    program,
+                    self.candidate(which),
+                    self.a.timeout,
+                    edit,
+                    exe,
+                    which == "replica",
+                )
+            except subprocess.TimeoutExpired:
+                return [0, [f"more than {self.a.timeout:.0f} s"], [], "", ""]
+            except Exception as e:  # an input the cache does not hold: another call is asked
+                return [-1, [f"{type(e).__name__}: {str(e)[:120]}"], [], "", ""]
+            bad, said = r.last
+            if held := memory_of(lx.notices):
+                bad, said = [x for x in bad if x.startswith(("exit", "files"))], []
+            if r.varies.startswith("FreeSurfer"):
+                return [-2, bad, said, r.varies, ""]
+            return [fs.code, bad, said, held or r.varies or last_line(lx), r.near]
+
+        return self.once(f"{which}:{call.key}:{edit or ''}", ask)
+
+    def by_hand(self, program: str, call: calls.Hand, which: str = "replica") -> list:
+        limit = call.seconds or self.a.timeout
+
+        def ask() -> list:
+            probe = blackbox.Probe(program=program, cases=lambda *_: [], inputs={}, refused=calls.REFUSED,
+                                   command=calls.COMMANDS.get(program, ()))  # fmt: skip
+            top = Path(runs.tempfile.mkdtemp(dir=self.work, prefix="h_"))
+            places = {"@DIR@": str(top / "case"), "@FS@": str(self.ws / blackbox.FS_HOME)}
+            env = dict(call.env)
+            for mark, place in places.items():
+                env = {k: v.replace(mark, place) for k, v in env.items()}
+            case = blackbox.Case("row", call.words, env=env, memory=call.memory)
+            folder = self.inputs(call.inputs)
+            try:
+                fs = blackbox.run_side(probe, case, None, folder, top, self.ws, timeout=limit)
+                lx = blackbox.run_side(probe, case, [*self.candidate(which), program], folder, top, self.ws,
+                                       timeout=limit)  # fmt: skip
+                a = runs.Side(fs[0], fs[1], fs[2], runs.named(fs[4]))
+                b = runs.Side(lx[0], lx[1], lx[2], runs.named(lx[4]), lx[3])
+                bad, said = runs.compared(a, b, (), program)
+                if call.memory:
+                    bad, said = ([] if a.code == b.code else bad[:1]), []
+                if held := memory_of(b.notices):
+                    return [
+                        fs[0],
+                        [x for x in bad if x.startswith(("exit", "files"))],
+                        [],
+                        held,
+                        "",
+                    ]
+                return [
+                    fs[0],
+                    bad,
+                    said,
+                    last_line(b if which != "replica" or fs[0] == 0 else a),
+                    runs.how_near(a, b),
+                ]
+            except subprocess.TimeoutExpired:
+                return [0, [f"more than {limit:.0f} s"], [], "", ""]
+            finally:
+                shutil.rmtree(top, ignore_errors=True)
+
+        return self.once(f"{which}:hand:{program}:{call.inputs}:{call.words}:{call.env}", ask)
+
+    def inputs(self, kind: str) -> Path:
+        with self.lock:
+            d = self.work / f"in-{kind.replace(':', '-')}"
+            if not d.is_dir():
+                tmp = self.work / "making"
+                shutil.rmtree(tmp, ignore_errors=True)
+                tmp.mkdir()
+                calls.make(kind, self.ws, tmp)
+                tmp.rename(d)
+            return d
+
+    def judge(self, i: Item, last: bool = False) -> page.Row | None:
+        """One row; ``None`` while a program's other rows may still find it a call to be added to (not ``last``)."""
+
+        def row(state: str, detail: str, clean: tuple[str, str] = ("", "")) -> page.Row:
+            return page.Row(i.program, i.section, i.item, i.where, state, detail, *clean)
+
+        has_clean = i.program in self.clean
+        nobody = ("not asked", "") if has_clean else ("", "")
+        if i.diagnostic:
+            return row("diagnostic", "")
+        name = i.names[0] if i.names else ""
+        refusals, worst, agreed = [], [], ""
+        best, agreed_calls, varies = None, 0, ""
+        for text, ask, prints in self.pool(i, last):
+            code, bad, said, line, _ = ask("replica")
+            if code != 0 and not prints:
+                if code == -2:
+                    varies = varies or f"{line} ({shown(text)})"
+                elif code != -1:
+                    refusals.append(f"exit {code}: {line} ({shown(text)})")
+                    if not (bad or said) or "FreeSurfer crashes" in " ".join(said):
+                        agreed = agreed or shown(text)
+                continue
+            if not bad and not said:
+                more = (
+                    " (prints and stops)" if prints else f" {line}" if line.startswith("[") else ""
+                )
+                clean = clean_state(ask("clean")) if has_clean else ("", "")
+                if best is None or (
+                    not page.CLEAN[best.clean][0] and clean[0] and page.CLEAN[clean[0]][0]
+                ):
+                    best = row("same", shown(text) + more, clean)
+                agreed_calls += 1
+                # a clean room that does not take this call is asked others that prove the row
+                if not has_clean or page.CLEAN[best.clean][0] or agreed_calls == 9:
+                    break
+                continue
+            worst.append((text, bad or said, line))
+        # a call FreeSurfer does and larmorx says it does not do: the row is open, whatever its other calls show
+        lacks = r"[^:]*(?:not ported yet|is not supported)[^:]*"
+        for text, _, line in worst:
+            if m := re.search(lacks, line):
+                return row("refused", f"{m[0].strip(chr(0) + ' ')} ({shown(text)})", nobody)
+        if best is not None and has_clean and not page.CLEAN[best.clean][0] and not last:
+            return None  # (the clean room is asked a plain call with this option alone too)
+        if best is not None and has_clean and not page.CLEAN[best.clean][0]:
+            best = self.wider(i, best)
+        if best is not None:
+            if worst:
+                self.suspects.append(f"{i.program} {name}: {worst[0]}")
+            return best
+        note = calls.SAME_ANYWAY.get(i.program, {}).get(name)
+        if agreed and note:
+            return row("same", f"{agreed} ({note})")
+        dead = calls.DEAD.get(i.program, {}).get(name if not i.value else f"{name} {i.value}")
+        none = r"[^:`]*(?:not supported|[Uu]nsupported|recognized but not caught)[^`(]*"
+        if (
+            not dead
+            and agreed
+            and i.section.startswith("formats")
+            and (m := re.search(none, refusals[-1]))
+        ):
+            dead = f"FreeSurfer has none ({m[0].strip().rstrip(')')})"
+        if dead and (last or agreed):
+            if agreed:
+                return row("dead", f"{dead}; both end alike: {agreed}")
+            return row("not shown", f"{dead}, but no call shows that larmorx ends alike", nobody)
+        if not last:
+            return None
+        if worst:
+            # (the smallest difference: a text before a file before a status)
+            text, bad, line = min(
+                worst,
+                key=lambda w: (
+                    w[1][0].startswith(("exit", "files")),
+                    not w[1][0].startswith("standard"),
+                ),
+            )
+            return row("differs", f"{'; '.join(bad)[:260]} ({shown(text)})", nobody)
+        why = calls.OPEN.get(i.program, {}).get(name if not i.value else f"{name} {i.value}", "")
+        # (the last calls tried are those made for the row)
+        said = refusals[-1][:300] if refusals else varies or "no call tried"
+        return row("not shown", f"{why} ({said})" if why else said, nobody)
+
+    def wider(self, i: Item, best: page.Row) -> page.Row:
+        """For a clean room that took none of the plain calls: any other accepted call that shows the row, if it takes it and
+        the replica agrees with FreeSurfer there."""
+        mine = [
+            c
+            for c in self.index.get(i.program, [])
+            if c.code == 0 and c.seconds < 5 and i.proves(c.words)
+        ]
+        for c in sorted(mine, key=plain)[TRIES : TRIES + WIDER]:
+            state, detail = clean_state(self.cached(c, i.program, None, "clean"))
+            if page.CLEAN[state][0] and self.cached(c, i.program, None)[:3] == [0, [], []]:
+                return dataclasses.replace(
+                    best, detail=shown(c.command), clean=state, clean_detail=detail
+                )
+        return best
+
+    def pool(self, i: Item, last: bool):
+        """The calls to ask, the plainest first: (its text, how to ask it, whether it only prints)."""
+        name = i.names[0] if i.names else ""
+        mine = [
+            c for c in self.index.get(i.program, []) if c.code == 0 and c.seconds < self.a.seconds
+        ]
+        for words, code, same in [r for r in self.probed.get(i.program, ()) if i.proves(r[0])][:3]:
+            yield (
+                f"{i.program} {' '.join(words)}",
+                (
+                    lambda which, code=code, same=same: [
+                        code,
+                        [] if same else ["its probe: not the same"],
+                        [],
+                        "",
+                        "",
+                    ]
+                ),
+                False,
+            )
+        for c in sorted((c for c in mine if i.proves(c.words)), key=plain)[:TRIES]:
+            yield c.command, (lambda which, c=c: self.cached(c, i.program, None, which)), False
+        for other in i.aliases:
+            it = dataclasses.replace(i, names=(other,))
+            for c in sorted((c for c in mine if it.proves(c.words)), key=plain)[:2]:
+                old = next(w for w in c.words if w.lower() == other.lower())
+                e = runs.Edit(old, name)
+                yield (
+                    edited(c, e),
+                    (lambda which, c=c, e=e: self.cached(c, i.program, e, which)),
+                    False,
+                )
+        hand = [
+            h
+            for h in (
+                *calls.CALLS.get(i.program, ()),
+                *calls.of_item(i.section, i.value),
+            )
+            if i.proves(list(h.words))
+        ]
+        if not hand and name.lstrip("-").lower() in PRINTS and i.section == "options":
+            hand = [calls.Hand("nothing", (name,), prints=True)]
+        for h in hand:
+            yield (
+                f"{i.program} {' '.join(h.words)}" + (f" [{h.note}]" if h.note else ""),
+                (lambda which, h=h: self.by_hand(i.program, h, which)),
+                h.prints,
+            )
+        if last and i.section in ("options", "values", "formats read"):
+            base = calls.BASES.get(i.program, "")
+            good = [
+                c
+                for c in self.good.get(i.program, [])
+                if not base or any(base in w for w in c.command.split())
+            ]
+            for value in calls.values(i.program, name, i.takes, i.value):
+                # (`base=<text>`: a call whose words hold the text)
+                held = [v[5:] for v in value if v.startswith("base=")]
+                value = tuple(v for v in value if not v.startswith("base="))
+                # (`old=>new`: a word of the call replaced, nothing added)
+                put = [v.split("=>") for v in value if "=>" in v]
+                need = [re.compile(runs.KINDS[v]) for v in value if v in runs.KINDS]
+                fit = [
+                    c
+                    for c in (mine if held else good)
+                    if all(any(n.search(w) for w in c.command.split()) for n in need)
+                    and all(h in c.command for h in held)
+                ]
+                for c in sorted(fit, key=quick)[:4]:
+                    e = (
+                        runs.Edit(*put[0])
+                        if put
+                        else runs.Edit(more=(name, *value), end=i.program in calls.OPTIONS_LAST)
+                    )
+                    yield (
+                        edited(c, e),
+                        (lambda which, c=c, e=e: self.cached(c, i.program, e, which)),
+                        False,
+                    )
+
+
+def plain(c: runs.Call) -> tuple:
+    """The plainest call first: one that writes something, with few options, quick."""
+    return (c.outputs == 0, c.seconds > 5, sum(w.startswith("-") for w in c.words), c.seconds)
+
+
+def quick(c: runs.Call) -> tuple:
+    """For a call that gets one more option, a small one first: FreeSurfer runs it again."""
+    return (c.outputs == 0, c.seconds > 2, sum(w.startswith("-") for w in c.words), c.seconds)
+
+
+def edited(c: runs.Call, e: runs.Edit) -> str:
+    program, *words = c.command.split(" ")
+    return " ".join([program, *e.of(words)]).replace(" +", " ./")
+
+
+def memory_of(notices: list[str]) -> str:
+    """What larmorx says FreeSurfer's result holds of its own memory, where it says so."""
+    ids = [n for n in notices if n in calls.MEMORY_DEFECTS]
+    return f"[but for {calls.MEMORY_DEFECTS[ids[0]]}: {ids[0]}]" if ids else ""
+
+
+def clean_state(got: list) -> tuple[str, str]:
+    _, bad, said, line, near = got
+    if not bad and not said:
+        return "same", ""
+    if any(b.startswith(("exit", "files missing", "more than")) for b in bad):
+        no = re.search(
+            r"(?:not|no longer) (?:supported|ported|implemented|available)|does not|has no|yet",
+            line,
+        )
+        return ("refused" if no else "fails"), line[:140]
+    if not bad:
+        return "near", "the same files, other messages"
+    return "near", near or bad[0][:140]
+
+
+def last_line(s: runs.Side) -> str:
+    lines = [ln for ln in (s.out + "\n" + s.err).splitlines() if ln.strip() and " ru_" not in ln]
+    return (
+        re.sub(r"(?<![\w.])/(?:[A-Za-z0-9._+~-]+/)+", "", lines[-1].strip())[:200] if lines else ""
+    )
+
+
+def shown(text: str) -> str:
+    """A call as the page shows it: the folders left out."""
+    text = re.sub(r"(?:~|(?<![\w.]))/(?:[A-Za-z0-9._+~-]+/)+", "", text)
+    return f"`{text[:150]}{'...' if len(text) > 150 else ''}`"
+
+
+def probed(folder: Path) -> dict[str, list[tuple[list[str], int, bool]]]:
+    """The calls of the scripts' own probes (recon-all's and its helpers', whose outputs hold the clock and process
+    numbers and are never cached): the words, FreeSurfer's status, whether both programs gave the same."""
+    out: dict[str, list[tuple[list[str], int, bool]]] = {}
+    for f in sorted(folder.glob("*.json")):
+        got = json.loads(f.read_text(encoding="utf-8"))
+        for r in got.get("rows") or got.get("cases") or []:
+            if status := re.search(r"-?\d+", str(r.get("status", ""))):
+                same = r.get("verdict", r.get("reproduce")) == "identical"
+                out.setdefault(r.get("prog", f.stem), []).append(
+                    (list(r["args"]), int(status[0]), same)
+                )
+    return {p: sorted(v, key=lambda r: (r[1] != 0, not r[2], len(r[0]))) for p, v in out.items()}
+
+
+def clean_programs(main: Path) -> set[str]:
+    """The FreeSurfer programs the main package has a clean room of (its own list says which)."""
+    r = subprocess.run(
+        [str(main), "freesurfer"], capture_output=True, text=True, timeout=60, env={}, check=False
+    )
+    listed = re.search(r"available: ([^)]*)\)", r.stderr + r.stdout)
+    return set(listed[1].split(", ")) if listed else set()
+
+
+def items_of(program: str, source: Path) -> list[Item]:
+    """The rows of a program."""
+    out = [Item(program, "the call itself", "the call without the options below", f"{source.name}")]
+    fold = source.suffix in (".cpp", ".c")
+    raw = source.read_text(encoding="utf-8", errors="replace").split("\n")
+    opts = options.options_of(source)
+    for o in opts:
+        takes = f" ({', '.join(o.takes)})" if o.takes else ""
+        body = "\n".join(raw[o.line - 1 : o.line + 6])
+        diag = bool(re.search(r"\bGdiag(?:_no)?\s*[|]?=(?!=)", body)) and not re.search(
+            r"no.?diag", body[:80]
+        )
+        for n in o.names:
+            rest = tuple(x for x in o.names if x != n)
+            out.append(Item(program, "options", f"`{n}`{takes}", f"{source.name}:{o.line}", (n,), "", rest, fold, o.takes,
+                            diag or "diag" in n.lower()))  # fmt: skip
+    for o, word, line in options.words_of(source, opts):
+        out.append(
+            Item(
+                program,
+                "values",
+                f"`{o.names[0]} {word}`",
+                f"{source.name}:{line}",
+                o.names,
+                word,
+                (),
+                fold,
+                o.takes,
+            )
+        )
+    out += [Item(program, *x) for x in calls.more_items(program, source)]
+    return out
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--larmorx", type=Path, required=True)
+    ap.add_argument("--larmorx-main", type=Path)
+    ap.add_argument("--jobs", type=int, default=3)
+    ap.add_argument("--only", default="")
+    ap.add_argument("--timeout", type=float, default=120)
+    ap.add_argument(
+        "--seconds", type=float, default=30, help="calls FreeSurfer took longer for are left aside"
+    )
+    ap.add_argument("--state", type=Path)
+    ap.add_argument("--probed", type=Path, help="the scripts' probes' reports (their --json)")
+    ap.add_argument("--write", action="store_true")
+    ap.add_argument("--list-open", action="store_true")
+    a = ap.parse_args()
+    a.larmorx = a.larmorx.resolve()
+    if a.larmorx_main:
+        a.larmorx_main = a.larmorx_main.resolve()
+    ws = workspace()
+    if ws is None:
+        raise SystemExit("no workspace with oracles/")
+    runs.clean_environment()
+    j = Judge(a, ws)
+    programs = [p for p in calls.ORDER if not a.only or p in a.only.split(",")]
+    saved = j.work / "index.json" if a.state else None
+    j.index = runs.index(j.store, set(calls.ORDER), saved)
+    rows: list[page.Row] = []
+    t = time.time()
+    with concurrent.futures.ThreadPoolExecutor(a.jobs) as pool:
+        for p in programs:
+            items = items_of(p, source_of(ws / SOURCE, p))
+            mine = list(pool.map(j.judge, items))
+            # what is left: one more option put into a call both programs agreed on
+            j.good[p] = [
+                c
+                for c in j.index.get(p, [])
+                if c.code == 0 and j.memo.get(f"replica:{c.key}:", [1, 1])[:3] == [0, [], []]
+            ]
+            mine = list(
+                pool.map(
+                    lambda r, i=None: r[0] or j.judge(r[1], last=True),
+                    zip(mine, items, strict=True),
+                )
+            )
+            rows += mine
+            n = {s: sum(r.state == s for r in mine) for s in page.STATES}
+            print(p, {k: v for k, v in n.items() if v}, f"{time.time() - t:.0f} s", flush=True)
+            j.save()
+            if a.list_open:
+                for r in mine:
+                    if page.STATES[r.state][0] is False:
+                        print(f"    {r.state}: {r.item} [{r.where}] {r.detail[:300]}")
+                    elif r.clean and not page.CLEAN[r.clean][0]:
+                        print(f"    clean room {r.clean}: {r.item} {r.clean_detail[:200]}")
+    for s in j.suspects:
+        print("another call differed:", s[:300])
+    if a.write:
+        OUT.mkdir(parents=True, exist_ok=True)
+        (OUT / "freesurfer.md").write_text(
+            page.front(rows, calls.ORDER, calls.INTRO, calls.untouched(ws)), encoding="utf-8"
+        )
+        folder = OUT / "freesurfer"
+        folder.mkdir(exist_ok=True)
+        for p in programs:
+            intro = [
+                *calls.INTRO_OPTIONS,
+                *([] if p not in calls.PROGRAM_NOTES else ["", calls.PROGRAM_NOTES[p]]),
+            ]
+            text = page.details(p, [r for r in rows if r.program == p], intro)
+            (folder / f"{p}.md").write_text(text, encoding="utf-8")
+    if not a.state:
+        shutil.rmtree(j.work, ignore_errors=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

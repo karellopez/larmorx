@@ -21,12 +21,15 @@ larmorx-afni.workspace = true
 larmorx-afni-replica.workspace = true
 larmorx-ants.workspace = true
 larmorx-core.workspace = true
+larmorx-dcm2niix.workspace = true
 larmorx-fs-atlas.workspace = true
 larmorx-fs-classic.workspace = true
 larmorx-fs-core.workspace = true
 larmorx-fs-volumes.workspace = true
+larmorx-fs-surfaces.workspace = true
 larmorx-fsl.workspace = true
 larmorx-mri.workspace = true
+larmorx-surface-registration.workspace = true
 larmorx-tedana.workspace = true
 larmorx-workbench.workspace = true
 

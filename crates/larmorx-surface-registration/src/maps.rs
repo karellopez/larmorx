@@ -145,6 +145,20 @@ impl Field {
         }
         (value, slope)
     }
+
+    /// [`Field::at`]'s value.
+    #[inline]
+    pub fn value(&self, ico: &Icosphere, p: V3) -> f64 {
+        let s = ico.find(p, self.level);
+        let corners = &ico.levels[self.level].faces[s.face as usize];
+        let mut value = 0.0;
+        for (w, &v) in s.weight.iter().zip(corners) {
+            let [t, x, y, z] = self.nodes[v as usize];
+            let d = sub(p, ico.points[v as usize]);
+            value += w * (t + 0.5 * dot([x, y, z], d));
+        }
+        value
+    }
 }
 
 #[cfg(test)]
@@ -157,6 +171,7 @@ mod tests {
         let surface = Surface {
             points: ico.points[..ico.levels[level].vertices].to_vec(),
             faces: ico.levels[level].faces.clone(),
+            ..Surface::default()
         };
         Mesh::new(&surface, "test").unwrap()
     }
@@ -176,6 +191,7 @@ mod tests {
                 (i as f64 * 0.13) % 2.0 - 1.01,
             ]);
             let (t, g) = field.at(&ico, p);
+            assert_eq!(t.to_bits(), field.value(&ico, p).to_bits());
             worst = worst.max((t - map(p)).abs());
             let want = sub(grad(p), scale(p, dot(grad(p), p)));
             let miss = sub(g, scale(p, dot(g, p)));

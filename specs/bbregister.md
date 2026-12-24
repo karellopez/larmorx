@@ -17,7 +17,7 @@ words: blanks and patterns in names are not supported by FreeSurfer (FS-1277).
 ## 1. The command line
 
 Without arguments: `Usage: bbregister --s <subj> --mov <volid> --reg <regfile> --<contrast>`, `Help:  bbregister --help`, status 1. `-version` anywhere in the
-arguments: `bbregister 8.2.0`, status 0 (FS-1274). `-h`, `-u`, `-help`, `--help`, `-usage`, `--usage`: the help (run it), status 1. `FREESURFER_HOME` must be set.
+arguments: `bbregister 8.2.0`, status 0 (FS-1274). `-h`, `-u`, `-help`, `--help`, `-usage`, `--usage`: the help (run it), status 1. `FREESURFER_HOME` must be set and hold `sources.csh` (by default larmorx asks for neither: FS-2023, `specs/mergeseg.md` §2).
 
 | option | effect (default) |
 |---|---|
@@ -29,7 +29,7 @@ arguments: `bbregister 8.2.0`, status 0 (FS-1274). `-h`, `-u`, `-help`, `--help`
 | `--abs` | cortex brighter, and pass 2 with `--penalty-abs` |
 | `--init-coreg`, `--init-header` (`--regheader`, `--reg-header`), `--init-rr`, `--init-fsl`, `--init-spm` | the first registration: `mri_coreg` (the default); the scanner's coordinates; `mri_robust_register`; `fslregister`; `spmregister` |
 | `--init-reg <r>` | the one given; its subject too |
-| `--init-best`, `--no-init-best`, `--init-best-fsl`, `-spm`, `-header`, `-rr`, `-coreg` | §4 |
+| `--init-best`, `--no-init-best`, `--init-best-fsl`, `--init-best-spm`, `--init-best-header`, `--init-best-rr`, `--init-best-coreg` | §4 |
 | `--init-reg-out <r>` | a copy of the first registration |
 | `--int <v>` | an intermediate volume (§2) |
 | `--coreg-dof <n>`, `--no-coreg-ref-mask`, `--coreg-ref-mask` | `mri_coreg`'s parameters (6, or those of `--9`, `--12`) and mask (used when the subject has `mri/aparc+aseg.mgz`) |
@@ -62,7 +62,7 @@ seconds).
 The temporary folder `<the result's folder>/tmp.bbregister.<process>` is made (its parents too), `tmp <folder>` printed. The log is `<result without .dat or .lta>.log`; one that is there is first renamed `.old`. `Log file is <log>`, then in the log only
 `Logfile for bbregister`, then to the log the date, an empty line, `setenv SUBJECTS_DIR <dir>`, `cd <folder>`, the script and its arguments, an empty line, the version, `uname -a`, `FREESURFER_HOME <dir>`.
 
-1. `mri_convert <mov> <tmp>/template.mgh [--frame <n>] [--mid-frame]` (or `--template-out`'s name). With `--fwhm`: `Smoothing template by <mm>`, `mri_fwhm --so --fwhm <mm> --i <template> --o <template>` (the program of that name in `PATH`: larmorx has none).
+1. `mri_convert <mov> <tmp>/template.mgh [--frame <n>] [--mid-frame]` (or `--template-out`'s name). With `--fwhm`: `Smoothing template by <mm>`, `mri_fwhm --so --fwhm <mm> --i <template> --o <template>` (`specs/mri_fwhm.md`).
 2. The first registration, `<tmp>/reg.init.dat` (with `--int`, of the intermediate volume, `<tmp>/reg.intermediate.dat`):
    - `fslregister --s <s> --mov <v> --reg <r> --niters 1 --maxangle 90 --tmp <tmp>/fslregister --dof <n> --fsvol <name>.mgz --nobetmov|--betmov [--allow-swap --trans] [--nolog]`;
    - `spmregister --s <s> --mov <v> --reg <r> --tmp <tmp>/spmregister [--nolog] [--nii]`;

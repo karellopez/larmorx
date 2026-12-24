@@ -15,8 +15,11 @@
 //! | `lta_convert` | `specs/lta_convert.md` | [`lta_convert`] |
 //! | `mri_add_xform_to_header` | `specs/mri_add_xform_to_header.md` | [`mri_add_xform_to_header`] |
 //! | `mri_binarize` | `specs/mri_binarize.md` | [`mri_binarize`] |
+//! | `mri_cc` | `specs/mri_cc.md` | [`mri_cc`] |
 //! | `mri_concat` | `specs/mri_concat.md` | [`mri_concat`] |
+//! | `mri_convert` | `specs/mri_convert.md` | [`mri_convert`] |
 //! | `mri_edit_wm_with_aseg` | `specs/mri_edit_wm_with_aseg.md` | [`mri_edit_wm_with_aseg`] |
+//! | `mri_fill` | `specs/mri_fill.md` | [`mri_fill`] |
 //! | `mri_info` | `specs/mri_info.md` | [`mri_info`] |
 //! | `mri_make_uchar` | `specs/mri_make_uchar.md` | [`mri_make_uchar`] |
 //! | `mri_mask` | `specs/mri_mask.md` | [`mri_mask`] |
@@ -30,6 +33,7 @@
 pub mod ants_denoise;
 pub mod ants_n4;
 pub mod argparse;
+pub mod atlas;
 pub mod bits;
 pub mod clusters;
 pub mod cxx;
@@ -41,8 +45,11 @@ pub mod labels;
 pub mod lta_convert;
 pub mod mri_add_xform_to_header;
 pub mod mri_binarize;
+pub mod mri_cc;
 pub mod mri_concat;
+pub mod mri_convert;
 pub mod mri_edit_wm_with_aseg;
+pub mod mri_fill;
 pub mod mri_info;
 pub mod mri_make_uchar;
 pub mod mri_mask;
@@ -51,9 +58,11 @@ pub mod mri_pretess;
 pub mod mri_segment;
 pub mod mri_segstats;
 pub mod mris_calc;
+pub mod regrid;
 pub mod segmentation;
 pub mod series;
 pub mod surface;
+pub mod tessellation;
 pub mod text;
 pub mod transform;
 pub mod voxels;
@@ -77,8 +86,11 @@ pub const PROGRAMS: &[(&str, Body)] = &[
     ("lta_convert", lta_convert::program),
     ("mri_add_xform_to_header", mri_add_xform_to_header::program),
     ("mri_binarize", mri_binarize::program),
+    ("mri_cc", mri_cc::program),
     ("mri_concat", mri_concat::program),
+    ("mri_convert", mri_convert::program),
     ("mri_edit_wm_with_aseg", mri_edit_wm_with_aseg::program),
+    ("mri_fill", mri_fill::program),
     ("mri_info", mri_info::program),
     ("mri_make_uchar", mri_make_uchar::program),
     ("mri_mask", mri_mask::program),

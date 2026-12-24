@@ -21,22 +21,59 @@
 - :func:`mris_calc`, :func:`mris_calc_stats`: arithmetic on the values of volumes and curvature
   files, and their statistics.
 - :func:`mri_edit_wm_with_aseg`: the white matter edited by the subcortical labels;
+- :func:`mri_cc`: the corpus callosum labelled in a segmentation, in parts;
+- :func:`mri_fill`: the white matter as two hemispheres, each filled with a value of its own;
   :func:`mri_fix_entorhinal_wm`, :func:`mri_fix_amygdala_junction`: two of its edits alone.
 - :func:`ants_n4_bias_field_correction_fs`, :func:`ants_denoise_image_fs`: a volume without its slow
   variation of intensity (N4), and denoised.
 - :func:`lta_convert`: a linear transform from one program's file to another's.
 
-FreeSurfer's programs get clean rooms in this package (Apache-2.0, each written from its spec in
-``specs/``, ``docs/licensing.md``); their replicas get their own package, ``larmorx-freesurfer``,
-later. ``talairach_avi`` has a clean room only.
+- :func:`mri_watershed`, :func:`mri_nu_correct_mni`, :func:`mris_inflate`, :func:`mri_coreg`,
+  :func:`mris_anatomical_stats`: a head without its skull, a head without its slow variation of
+  intensity, a surface inflated, two volumes registered, the cortex measured;
+  :func:`mri_convert`, :func:`mri_vol2vol`, :func:`bbregister`: a volume in another format or grid, on the
+  grid of another one, registered to a subject by its white surface; :func:`mri_vol2surf`,
+  :func:`mri_surf2surf`, :func:`mris_convert`: a volume read at a surface's vertices, values on another
+  subject's vertices, a surface in another format or space.
+- :class:`Surface`, :class:`Label`, :class:`Annotation`, :class:`StatsTable` and the functions that read
+  and write them, :func:`read_values`, :func:`write_values`: what these programs read and write beside
+  volumes.
+
+The functions above the last two points run clean rooms, which are part of this package (Apache-2.0,
+each written from its spec in ``specs/``, ``docs/licensing.md``), or with
+``implementation="replica"`` (and with ``"auto"``, where it is found) FreeSurfer's exact replicas, the
+program of the package ``larmorx-freesurfer``. The functions of the last point but one have a replica
+only: they are written from one description a program (``validation/wrappers/``), as those of
+FreeSurfer's other programs will be. ``talairach_avi`` has a clean room only.
 """
 
+from larmorx.freesurfer import _programs
+from larmorx.freesurfer._engine import ProgramResult
+from larmorx.freesurfer._programs import *  # noqa: F403
 from larmorx.freesurfer.ca_label import CaLabelResult, mri_ca_label
 from larmorx.freesurfer.ca_register import CaRegisterResult, LabelIntensity, mri_ca_register
 from larmorx.freesurfer.calc import CalcStatistics, mris_calc, mris_calc_stats
+from larmorx.freesurfer.cc import mri_cc
 from larmorx.freesurfer.concat import mri_concat
 from larmorx.freesurfer.em_register import EmRegisterResult, mri_em_register
 from larmorx.freesurfer.files import fs_temp_file, getfullpath
+from larmorx.freesurfer.fill import mri_fill
+from larmorx.freesurfer.formats import (
+    Annotation,
+    Label,
+    Measure,
+    StatsTable,
+    Surface,
+    read_annotation,
+    read_label,
+    read_stats,
+    read_surface,
+    read_values,
+    write_annotation,
+    write_label,
+    write_surface,
+    write_values,
+)
 from larmorx.freesurfer.info import MriInfo, mri_info
 from larmorx.freesurfer.itk import ants_denoise_image_fs, ants_n4_bias_field_correction_fs
 from larmorx.freesurfer.masks import mri_binarize
@@ -55,15 +92,21 @@ from larmorx.freesurfer.volumes import (
 from larmorx.freesurfer.white import mri_normalize, mri_segment
 
 __all__ = [
+    "Annotation",
     "CaLabelResult",
     "CaRegisterResult",
     "CalcStatistics",
     "EmRegisterResult",
+    "Label",
     "LabelIntensity",
     "LinearTransform",
+    "Measure",
     "MriInfo",
+    "ProgramResult",
     "SegmentStatistics",
     "SegmentationStatistics",
+    "StatsTable",
+    "Surface",
     "TalairachResult",
     "ants_denoise_image_fs",
     "ants_n4_bias_field_correction_fs",
@@ -74,9 +117,11 @@ __all__ = [
     "mri_binarize",
     "mri_ca_label",
     "mri_ca_register",
+    "mri_cc",
     "mri_concat",
     "mri_edit_wm_with_aseg",
     "mri_em_register",
+    "mri_fill",
     "mri_fix_amygdala_junction",
     "mri_fix_entorhinal_wm",
     "mri_info",
@@ -88,5 +133,15 @@ __all__ = [
     "mri_segstats",
     "mris_calc",
     "mris_calc_stats",
+    "read_annotation",
+    "read_label",
+    "read_stats",
+    "read_surface",
+    "read_values",
     "talairach_avi",
+    "write_annotation",
+    "write_label",
+    "write_surface",
+    "write_values",
 ]
+__all__ += _programs.__all__

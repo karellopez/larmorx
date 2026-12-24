@@ -1,17 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
-"""``python -P tables.py [--check]``: the tables of this folder's README, made from the measurements
-(``measure.py``, ``timing.py``), never typed. It copies the measurements into ``results/`` here (small
-JSON files, no image data) and writes the README's block between its two marks; ``--check``
-rebuilds the block from the copies and fails when it differs."""
+"""``python -P tables.py [--check]``: the tables of this folder's README and of the validation record
+(``docs/validation/surface-register.md``), made from the measurements (``measure.py``, ``function.py``,
+``timing.py``), never typed. It copies the measurements into ``results/`` here (small JSON files, no
+image data) and writes each page's block between its two marks; ``--check`` rebuilds the blocks
+from the copies and fails when one differs."""
 
 from __future__ import annotations
 
 import json
 import statistics
 import sys
+from pathlib import Path
 
 import numpy as np
-from common import HEADS, HERE, WORK, save_json
+from common import (
+    DRAWN,
+    FILM,
+    HEADS,
+    HERE,
+    MSM_DRAWN,
+    MSM_FILM,
+    MSM_TABLE,
+    NEW,
+    TABLE,
+    WORK,
+    save_json,
+)
+from prepare import DKT
 
 #: The methods of the main table, and their names in it.
 METHODS = {
@@ -39,7 +54,8 @@ ROWS = (
     ("curv", "folds: the same for the curvature", "{:.3f}", "higher"),
     ("thickness", "not seen: thickness, between two heads", "{:.3f}", "higher"),
     ("contrast", "not seen: grey-white contrast, between two heads", "{:.3f}", "higher"),
-    ("place", "not seen: distance of the same point in the head (mm)", "{:.2f}", "lower"),
+    ("apart", "not seen: distance of the same point in two heads (mm)", "{:.2f}", "lower"),
+    ("place", "not seen: the same, from the standard's average head (mm)", "{:.2f}", "lower"),
     ("amount", "not seen: amount of cortex at each point, from the average's", "{:.3f}", "lower"),
     ("aparc", "parcels of `aparc` that agree (drawn with FreeSurfer's)", "{:.3f}", "higher"),
     ("a2009s", "parcels of `aparc.a2009s` (the same)", "{:.3f}", "higher"),
@@ -50,7 +66,26 @@ ROWS = (
     ("shape_p95", "shape changed, 95 % below", "{:.3f}", "lower"),
     ("shape_p99", "shape changed, 99 % below", "{:.3f}", "lower"),
     ("folded", "triangles newly turned over, in all", "{:d}", "lower"),
+    ("folded_all", "triangles turned over in the result, in all", "{:d}", "lower"),
 )
+#: The rows of the people whose parcels were drawn by hand.
+DRAWN_ROWS = (
+    ("drawn", "**parcels drawn by hand: cortex with the same one in both**", "{:.3f}", "higher"),
+    ("drawn_dice", "**the same, every parcel counted alike (Dice)**", "{:.3f}", "higher"),
+    *(r for r in ROWS if r[0] not in ("contrast", "a2009s")),
+)
+#: Function: the key, the measurement it is in, what it says.
+JUDGES = (
+    ("film", "film", "the film: two people's series at the places it drives"),
+    ("film_all", "film", "the film: over the whole cortex"),
+    ("follow", "follow", "one map a head (how closely each place follows the whole cortex)"),
+)
+#: New heads where something before the registration, or FreeSurfer's, went wrong (seen in the results).
+FAILED = {
+    "ds001226-PAT02": "FreeSurfer's registration lays the wrong folds on each other",
+    "ds001226-PAT03": "the right surface has 146 handles: it is no sphere",
+}
+RECORD = HERE.parents[2] / "docs/validation/surface-register.md"
 #: The same method at other prices of distortion (shape and area alike; ``ours`` is 0.5).
 LADDER = ("price-0.1", "price-0.2", "price-0.3", "price-0.5", "price-0.8", "price-1.5", "price-3")
 ODD = "ds005454"
@@ -64,6 +99,10 @@ def load(name: str) -> dict:
 def values(result: dict, key: str, without: str = "") -> list[float]:
     part = "pairs" if key not in next(iter(result["hemispheres"].values())) else "hemispheres"
     return [v[key] for k, v in result[part].items() if not without or without not in k.split()]
+
+
+#: The new people's FreeSurfer results are their datasets' own.
+OWN_FREESURFER = "FreeSurfer (the dataset's own)"
 
 
 def mean(result: dict, key: str, without: str = "") -> float:
@@ -103,6 +142,292 @@ def differences(results: dict, one: str, other: str) -> str:
         error = d.std(ddof=1) / np.sqrt(len(d))
         rows.append([text, f"{d.mean():+.4f}", f"{error:.4f}", f"{good} of {len(d)}"])
     return table(["", "mean difference", "standard error", "better in"], rows)
+
+
+def people(key: str) -> set[str]:
+    """The heads of a hemisphere (``<head> <L|R>``) or a pair (``<head> <head> <L|R>``)."""
+    return set(key.split()[:-1])
+
+
+def without_one(d: dict[str, float]) -> tuple[float, float]:
+    """The mean of ``d`` and its standard error over people: how much the mean changes as each
+    person is left out with everything of theirs (the jackknife). The pairs share people and a person
+    has two hemispheres, so a plain standard error would be too small."""
+    heads = sorted(set().union(*(people(k) for k in d)))
+    whole = statistics.mean(d.values())
+    n = len(heads)
+    left = [statistics.mean(v for k, v in d.items() if h not in people(k)) for h in heads]
+    middle = statistics.mean(left)
+    return whole, ((n - 1) / n * sum((v - middle) ** 2 for v in left)) ** 0.5
+
+
+def by_person(d: dict[str, float]) -> dict[str, float]:
+    heads = sorted(set().union(*(people(k) for k in d)))
+    return {h: statistics.mean(v for k, v in d.items() if h in people(k)) for h in heads}
+
+
+def each(result: dict, key: str, keep=None) -> dict[str, float]:
+    """A measurement's values by hemisphere or by pair, of the people in ``keep`` only."""
+    part = "pairs"
+    if "hemispheres" in result and key in next(iter(result["hemispheres"].values())):
+        part = "hemispheres"
+    return {k: v[key] for k, v in result[part].items() if keep is None or people(k) <= set(keep)}
+
+
+def compared(rows, one: dict, other: dict, keep=None) -> str:
+    """``other`` less ``one``: the mean difference with its standard error over people, and for how
+    many people it is better."""
+    out = []
+    for key, text, _, better in rows:
+        if key.startswith("folded"):
+            continue
+        a, b = each(one, key, keep), each(other, key, keep)
+        mean_, error = without_one({k: b[k] - a[k] for k in a})
+        person = by_person({k: b[k] - a[k] for k in a}).values()
+        good = sum(v > 0 if better == "higher" else v < 0 for v in person)
+        sure = (
+            ""
+            if abs(mean_) < 2 * error
+            else ("better" if (mean_ > 0) == (better == "higher") else "worse")
+        )
+        out.append([text, f"{mean_:+.4f}", f"{error:.4f}", f"{good} of {len(person)}", sure])
+    head = ["", "mean difference", "standard error", "better for", "beyond two standard errors"]
+    return table(head, out)
+
+
+def groups(results: dict) -> str:
+    """The new heads by group: the folds' agreement, the place in the head, the area changed."""
+    names = [m for m in results if m != "rotation"]
+    rows = []
+    for g in dict.fromkeys(NEW[h]["group"] for h in TABLE):
+        heads = [h for h in TABLE if NEW[h]["group"] == g]
+        row = [g, str(len(heads))]
+        for key, form in (("fit", "{:.3f}"), ("place", "{:.2f}"), ("area_mean", "{:.2f}")):
+            v = [statistics.mean(each(results[m], key, heads).values()) for m in names]
+            row.append(" / ".join(form.format(x) for x in v))
+        rows.append(row)
+    order = " / ".join(METHODS[m] for m in names)
+    head = ["group", "heads", "folds' agreement", "place in the head (mm)", "area changed"]
+    return f"Each cell: {order}.\n\n" + table(head, rows)
+
+
+def who() -> str:
+    """The new heads, one line each."""
+    rows = []
+    for v in NEW.values():
+        use = ["the table"] if v["table"] else []
+        use += ["the film"] if v["film"] else []
+        use += ["MSM"] if v["msm"] else []
+        age = "not given" if v["age"] is None else f"{v['age']:.0f}"
+        version = v["freesurfer"].split("-v")[-1] if "-v" in v["freesurfer"] else v["freesurfer"]
+        version = version.split("x86_64-")[-1].split("-")[0]
+        group = v["group"].replace("the film: ", "") + (", 3 T" if "film" in v["group"] else "")
+        rows.append([v["dataset"], v["subject"], age, group, version, ", ".join(use)])
+    return table(["dataset", "person", "age", "group", "FreeSurfer", "used for"], rows)
+
+
+def function_table(files: dict[str, str], methods: dict[str, str], keep=None) -> str:
+    """Function's agreement after each registration, and larmorx's less the others'. ``files``: the
+    measurement of each judge."""
+    rows = []
+    for key, what, text in JUDGES:
+        if what not in files:
+            continue
+        r = load(files[what])["pairs"]
+        v = {m: statistics.mean(each({"pairs": r[m]}, key, keep).values()) for m in methods}
+        best = f"{max(x for m, x in v.items() if m != 'rotation'):.4f}"
+        cells = [f"**{best}**" if f"{x:.4f}" == best else f"{x:.4f}" for x in v.values()]
+        rows.append([text, *cells])
+    return table(["pairs' mean (higher is better)", *methods.values()], rows)
+
+
+def function_differences(files: dict[str, str], pairs, keep=None) -> str:
+    rows = []
+    for one, other in pairs:
+        for key, what, text in JUDGES:
+            if what not in files:
+                continue
+            r = load(files[what])["pairs"]
+            a, b = (each({"pairs": r[m]}, key, keep) for m in (one, other))
+            d = {k: b[k] - a[k] for k in a}
+            mean_, error = without_one(d)
+            person = by_person(d).values()
+            good = sum(v > 0 for v in person)
+            rows.append(
+                [
+                    f"{METHODS[other]} less {METHODS[one]}",
+                    text,
+                    f"{mean_:+.4f}",
+                    f"{error:.4f}",
+                    f"{good} of {len(person)}",
+                ]
+            )
+    return table(["", "", "mean difference", "standard error", "better for"], rows)
+
+
+def condensed(result: dict) -> dict:
+    """A measurement of many people as sums: for each number (and each parcel's Dice) the sum and the
+    count over all hemispheres or pairs, and over those of each person. That is all a mean, its
+    difference to another method's and its error over people need."""
+    out: dict = {}
+
+    def add(key: str, name: str, value: float) -> None:
+        sums = out.setdefault(key, {})
+        for who_ in ("", *sorted(people(name))):
+            s = sums.setdefault(who_, [0.0, 0])
+            s[0], s[1] = s[0] + value, s[1] + 1
+
+    for part in ("hemispheres", "pairs"):
+        for name, row in result[part].items():
+            for key, value in row.items():
+                if key == "dice":
+                    for parcel, v in zip(DKT, value, strict=True):
+                        add(f"dice {parcel}", name, v)
+                else:
+                    add(key, name, value)
+    return {k: {h: [round(v[0], 6), v[1]] for h, v in s.items()} for k, s in out.items()}
+
+
+def mean_of(sums: dict) -> float:
+    return sums[""][0] / sums[""][1]
+
+
+def less(one: dict, other: dict, better: str) -> tuple[float, float, int]:
+    """``other``'s mean less ``one``'s, the error over people (the jackknife, as :func:`without_one`),
+    and for how many people it is better."""
+    d = {h: other[h][0] - one[h][0] for h in one}
+    whole, count = d.pop(""), one[""][1]
+    n = len(d)
+    left = [(whole - v) / (count - one[h][1]) for h, v in d.items()]
+    middle = statistics.mean(left)
+    error = ((n - 1) / n * sum((v - middle) ** 2 for v in left)) ** 0.5
+    good = sum(v > 0 if better == "higher" else v < 0 for v in d.values())
+    return whole / count, error, good
+
+
+def drawn_table(results: dict) -> str:
+    rows = []
+    for key, text, form, better in DRAWN_ROWS:
+        whole = key.startswith("folded")
+        v = {m: r[key][""][0] if whole else mean_of(r[key]) for m, r in results.items()}
+        v = {m: int(x) if whole else x for m, x in v.items()}
+        rows.append([f"{text} ({better} is better)", *(form.format(x) for x in v.values())])
+    return table(["", *(METHODS[m] for m in results)], rows)
+
+
+def drawn_compared(one: dict, other: dict) -> str:
+    out = []
+    for key, text, _, better in DRAWN_ROWS:
+        if key.startswith("folded"):
+            continue
+        mean_, error, good = less(one[key], other[key], better)
+        sure = "" if abs(mean_) < 2 * error else "worse"
+        sure = "better" if sure and (mean_ > 0) == (better == "higher") else sure
+        out.append([text, f"{mean_:+.4f}", f"{error:.4f}", f"{good} of {len(one[key]) - 1}", sure])
+    head = ["", "mean difference", "standard error", "better for", "beyond two standard errors"]
+    return table(head, out)
+
+
+def by_parcel(results: dict, one: str, other: str) -> str:
+    """Each hand-drawn parcel's Dice between two people, the largest loss first."""
+    rows = []
+    for parcel in DKT:
+        key = f"dice {parcel}"
+        mean_, error, good = less(results[one][key], results[other][key], "higher")
+        cells = [f"{mean_of(r[key]):.3f}" for r in results.values()]
+        rows.append((mean_, [parcel, *cells, f"{mean_:+.3f}", f"{error:.3f}", str(good)]))
+    last = f"{METHODS[other]} less {METHODS[one]}"
+    head = ["parcel", *(METHODS[m] for m in results), last, "standard error", "better for"]
+    return table(head, [r for _, r in sorted(rows, key=lambda r: r[0])])
+
+
+def turned_table() -> str:
+    """Spheres that arrive in any position (``arriving.py turned``)."""
+    rows = []
+    for name, r in load("arriving-turned").items():
+        rows.append(
+            [
+                name,
+                f"{r['agreement']:.4f}",
+                f"{r['lowest']:.4f} to {r['highest']:.4f}",
+                f"{r['near']} of {r['turns']}",
+                f"{r['away_median']:.2f}",
+                f"{r['away_most']:.2f}",
+            ]
+        )
+    head = ["hemisphere", "folds' agreement as it arrives", "after a random turn"]
+    head += ["within 0.002 of it", "distance of the results (mm), middle", "largest"]
+    return table(head, rows)
+
+
+KINDS = {
+    "right": "laid rightly",
+    "elsewhere 1": "from the best place elsewhere",
+    "elsewhere 2": "from the second one",
+    "the other half": "the other half of the brain",
+    "the sign turned": "the map's sign turned",
+    "smooth noise": "smooth noise for a map",
+}
+
+
+def wrong_table() -> str:
+    """What a wrong end looks like (``arriving.py wrong``)."""
+    r = load("arriving-wrong")
+    rows = []
+    for name in ("larmorx", "larmorx, gentle"):
+        for kind, text in KINDS.items():
+            v = [h[name][kind] for h in r.values() if kind in h[name]]
+            cells = []
+            for what, form in (("agreement", "{:.2f}"), ("ambiguity", "{:.2f}")):
+                x = [i[what] for i in v]
+                cells.append(" / ".join(form.format(q) for q in (min(x), np.median(x), max(x))))
+            if kind.startswith("elsewhere"):
+                cells[1], said = "", ""
+            else:
+                said = f"{sum(i['said'] for i in v)} of {len(v)}"
+            rows.append([name, text, *cells, said])
+    head = ["", "", "folds' agreement: lowest / middle / highest", "ambiguity: the same"]
+    return table([*head, "warned of"], rows)
+
+
+#: The measurements of which the repository keeps a condensed form.
+SMALL = ("-drawn", "-drawn6", "arriving-turned", "arriving-wrong")
+
+
+def save_lines(path: Path, value: dict) -> None:
+    """A JSON file with one line for each of ``value``'s keys."""
+    lines = (f"{json.dumps(k)}: {json.dumps(v, separators=(',', ':'))}" for k, v in value.items())
+    path.write_text("{\n" + ",\n".join(lines) + "\n}\n", encoding="utf-8")
+
+
+def small(name: str, result: dict) -> dict:
+    """What the repository keeps of a measurement."""
+    if name.endswith(("-drawn", "-drawn6")):
+        return condensed(result)
+    if name == "arriving-turned":
+        out = {}
+        for k, r in result.items():
+            v = [t["agreement"] for t in r["turned"]]
+            far = [t["away"] for t in r["turned"]]
+            at = r["as it is"]["agreement"]
+            out[k] = {
+                "agreement": at,
+                "lowest": min(v),
+                "highest": max(v),
+                "near": sum(abs(x - at) <= 0.002 for x in v),
+                "turns": len(v),
+                "away_median": round(statistics.median(far), 4),
+                "away_most": round(max(far), 4),
+                "search_s": round(statistics.mean(t["search_s"] for t in r["turned"]), 3),
+            }
+        return out
+    if name == "arriving-wrong":
+        keep = ("agreement", "ambiguity", "said")
+        return {
+            k: {n: {i: {w: x[w] for w in keep} for i, x in v.items()} for n, v in r.items()}
+            for k, r in result.items()
+        }
+    return result
 
 
 def by_head(results: dict, keys=("fit", "place", "area_mean", "shape_mean")) -> str:
@@ -204,6 +529,114 @@ def timing() -> str:
     return table(["", "1 thread", "4 threads", "8 threads"], rows) + note
 
 
+def have(name: str) -> bool:
+    return (HERE / "results" / f"{name}.json").is_file()
+
+
+def record() -> str:
+    """The validation record's block: the people never used to choose a price."""
+    METHODS["freesurfer"] = OWN_FREESURFER
+    new = {m: load(f"{m}-new") for m in METHODS if have(f"{m}-new")}
+    good = [h for h in TABLE if h not in FAILED]
+    failed = "; ".join(f"`{h}` ({why})" for h, why in FAILED.items())
+    part = {m: narrowed(r, good) for m, r in new.items()}
+    n, k = len(TABLE), len(good)
+    parts = [
+        f"### FreeSurfer's registration and larmorx's on {n} new people ({2 * n} hemispheres)",
+        main_table(new),
+        "### larmorx less FreeSurfer, by people",
+        compared(ROWS, new["freesurfer"], new["ours"]),
+        f"### The same without two people ({k} people)",
+        f"Left out: {failed}.",
+        main_table(part),
+        compared(ROWS, part["freesurfer"], part["ours"]),
+        "### By group",
+        groups(new),
+    ]
+    if have("msm-six"):
+        six = {m: load(f"{m}-six") for m in METHODS}
+        parts += [
+            f"### With MSM on six of them ({', '.join(f'`{h}`' for h in MSM_TABLE)})",
+            main_table(six),
+            "### larmorx, gentle, less MSM, by people",
+            compared(ROWS, six["msm"], six["gentle"]),
+            "### larmorx less MSM, by people",
+            compared(ROWS, six["msm"], six["ours"]),
+        ]
+    if have("ours-drawn"):
+        hand = {m: load(f"{m}-drawn") for m in METHODS if have(f"{m}-drawn")}
+        parts += [
+            f"### Parcels drawn by hand: {len(DRAWN)} people ({2 * len(DRAWN)} hemispheres)",
+            drawn_table(hand),
+            "### larmorx, gentle, less FreeSurfer, the same people",
+            drawn_compared(hand["freesurfer"], hand["gentle"]),
+            "### larmorx less FreeSurfer, the same people",
+            drawn_compared(hand["freesurfer"], hand["ours"]),
+            "### larmorx, gentle, less larmorx, the same people",
+            drawn_compared(hand["ours"], hand["gentle"]),
+            "### Parcel by parcel (Dice between two people)",
+            by_parcel(hand, "freesurfer", "gentle"),
+        ]
+    if have("msm-drawn6"):
+        hand = {m: load(f"{m}-drawn6") for m in METHODS}
+        parts += [
+            f"### Parcels drawn by hand, with MSM on six of them ({', '.join(f'`{h}`' for h in MSM_DRAWN)})",
+            drawn_table(hand),
+            "### larmorx, gentle, less MSM, the same six",
+            drawn_compared(hand["msm"], hand["gentle"]),
+            "### larmorx less MSM, the same six",
+            drawn_compared(hand["msm"], hand["ours"]),
+        ]
+    parts += [
+        f"### Function: {len(FILM)} people who saw the same film",
+        function_table(
+            {"film": "function-film-all", "follow": "function-follow-film18"},
+            {m: METHODS[m] for m in METHODS if m != "msm"},
+        ),
+        function_differences(
+            {"film": "function-film-all", "follow": "function-follow-film18"},
+            (("freesurfer", "ours"), ("freesurfer", "gentle"), ("rotation", "ours")),
+        ),
+        "The same among the twelve adults alone:",
+        function_differences(
+            {"film": "function-film-all", "follow": "function-follow-film18"},
+            (("freesurfer", "ours"), ("freesurfer", "gentle"), ("gentle", "ours")),
+            [h for h in FILM if NEW[h]["age"] >= 18],
+        ),
+    ]
+    if have("function-film-msm"):
+        files = {"film": "function-film-msm", "follow": "function-follow-msm"}
+        parts += [
+            f"### Function, with MSM: {len(MSM_FILM)} of them",
+            function_table(files, METHODS),
+            function_differences(
+                files, (("msm", "gentle"), ("msm", "ours"), ("msm", "freesurfer"))
+            ),
+        ]
+    if have("function-follow-six"):
+        parts += [
+            "### Function in five of the six recorded heads (each with whatever it did in the scanner; their FreeSurfer is 8.2.0)",
+            function_table({"follow": "function-follow-six"}, METHODS),
+            function_differences(
+                {"follow": "function-follow-six"}, (("msm", "gentle"), ("freesurfer", "ours"))
+            ),
+        ]
+    if have("arriving-turned"):
+        parts += ["### Spheres that arrive in any position", turned_table()]
+    if have("arriving-wrong"):
+        parts += ["### What a wrong end looks like: forty new people, both halves", wrong_table()]
+    parts += ["### The people", who()]
+    METHODS["freesurfer"] = "FreeSurfer 8.2.0"
+    return "\n\n".join(parts)
+
+
+def narrowed(result: dict, keep) -> dict:
+    return {
+        part: {k: v for k, v in result[part].items() if people(k) <= set(keep)}
+        for part in ("hemispheres", "pairs")
+    }
+
+
 def block() -> str:
     results = {m: load(m) for m in METHODS if (HERE / "results" / f"{m}.json").is_file()}
     parts = [
@@ -237,6 +670,29 @@ def block() -> str:
         f"### What more or less distortion buys (larmorx at other prices; without {ODD})",
         ladder(results),
     ]
+    if have("two-new"):
+        names = {"ours": METHODS["ours"], "two-f": "with the curvature as a second map"}
+        files = {"film": "function-film-two", "follow": "function-follow-two"}
+        parts += [
+            "### The curvature as a second map (`own_reference.py`), less the sulcal depth alone",
+            f"On the {len(TABLE)} new people of the record's table; the variant was chosen on the six heads.",
+            compared(ROWS, load("ours-new"), load("two-new")),
+            f"By function, {len(FILM)} people who saw the same film:",
+            function_table(files, names),
+        ]
+    if have("combined-drawn"):
+        names = ("freesurfer", "ours", "two", "combined")
+        hand = {m: load(f"{m}-drawn") for m in names}
+        METHODS.update(two="with the curvature as a second map", combined="with all three")
+        parts += [
+            "### More of the standard than its average sulcal depth (`own_standard.py`; an experiment)",
+            f"On the {len(DRAWN)} people with hand-drawn parcels. *All three*: the standard's folds weighted by how "
+            "alike they are between people, the amount of cortex and the curvature as further maps.",
+            drawn_table(hand),
+            "All three less the sulcal depth alone:",
+            drawn_compared(hand["ours"], hand["combined"]),
+        ]
+        del METHODS["two"], METHODS["combined"]
     parts += ["### How far apart two registrations put the same point", spread()]
     parts += ["### Speed", timing()]
     return "\n\n".join(parts)
@@ -245,26 +701,42 @@ def block() -> str:
 def main() -> None:
     check = "--check" in sys.argv[1:]
     if not check:
+        new = ("new", "six", "v8")
+        known = {
+            *METHODS,
+            *(f"{m}-{n}" for m in METHODS for n in new),
+            "again",
+            *SPREAD,
+            *LADDER,
+            "timing",
+            *(f"distance-{a}-{b}" for a, b in DISTANCES),
+            *(f"function-film-{n}" for n in ("all", "msm", "two")),
+            *(f"function-follow-{n}" for n in ("film18", "six", "msm", "two")),
+            "two-new",
+            *(f"{m}-{n}" for m in METHODS for n in ("drawn", "drawn6")),
+            "two-drawn",
+            "combined-drawn",
+            "arriving-turned",
+            "arriving-wrong",
+        }
         for f in sorted((WORK / "results").glob("*.json")):
-            known = {
-                *METHODS,
-                *(f"{m}-v8" for m in METHODS),
-                "again",
-                *SPREAD,
-                *LADDER,
-                "timing",
-                *(f"distance-{a}-{b}" for a, b in DISTANCES),
-            }
             if f.stem in known:
-                save_json(HERE / "results" / f.name, json.loads(f.read_text(encoding="utf-8")))
-    readme = HERE / "README.md"
-    text = readme.read_text(encoding="utf-8")
-    a, b = text.index(START) + len(START), text.index(END)
-    new = f"{text[:a]}\n\n{block()}\n\n{text[b:]}"
-    if check:
-        raise SystemExit(0 if new == text else "the README's tables are not those of results/")
-    readme.write_text(new, encoding="utf-8")
-    print(block())
+                result = json.loads(f.read_text(encoding="utf-8"))
+                (save_lines if f.stem.endswith(SMALL) else save_json)(
+                    HERE / "results" / f.name, small(f.stem, result)
+                )
+    wrong = []
+    for page, make in ((HERE / "README.md", block), (RECORD, record)):
+        text = page.read_text(encoding="utf-8")
+        a, b = text.index(START) + len(START), text.index(END)
+        new = f"{text[:a]}\n\n{make()}\n\n{text[b:]}"
+        if new != text:
+            wrong.append(page.name)
+            if not check:
+                page.write_text(new, encoding="utf-8")
+    if check and wrong:
+        raise SystemExit(f"the tables of {', '.join(wrong)} are not those of results/")
+    print("the tables are written" if wrong else "the tables are those of results/")
 
 
 if __name__ == "__main__":

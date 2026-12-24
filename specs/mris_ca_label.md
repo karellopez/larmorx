@@ -75,7 +75,7 @@ per row; `freesurfer-core.md`):
 `reading atlas from <file>...` first. Not opened: `GCSAread(<file>): could not open file`; another magic
 number: `GCSAread(<file>): file magic #<x> != GCSA_MAGIC (ababcdcd)`; both then ErrorExit(-1,
 `mris_ca_label: could not read classifier from <file>`). The spheres are
-`$FREESURFER_HOME/lib/bem/ic<order>.tri`, each vertex moved to radius 100. A file that ends early: FS-1682.
+`$FREESURFER_HOME/lib/bem/ic<order>.tri`, each vertex moved to radius 100 (`freesurfer-surfio.md` §152.2, its centring included). A file that ends early: FS-1682.
 
 **Covariances made usable.** With K = N (N + 1) / 2 + N, a class is "well trained" when its training count
 times N exceeds 2.5 K, or when the count is 0 and its determinant above 1. With at least one: the
@@ -105,10 +105,13 @@ matrices regularized`.
    which_norm=0`, then the normalization's own line). Input 2 (and 3): the curvature file the atlas names,
    normalized with its flag (`#2`, `#3`); averages asked for them: FS-1687. A file that cannot be read ends
    the program with the reader's code. All inputs are `float`.
-4. The vertices are put at their canonical positions, moved to radius 100. Each vertex's **prior node** is
+4. The vertices are put at their canonical positions, moved to radius 100 by `freesurfer-surfio.md` §152.2: the surface does
+   not count as a sphere here, so **the middle of its box is moved to 0 first** (a shift of a few thousandths of a
+   millimetre, which changes the node of one vertex in a thousand: observed). Each vertex's **prior node** is
    the vertex of the order P sphere nearest to it, and its **class node** the vertex of the order C sphere
-   nearest to that prior node (the surface hash's search: within one voxel of twice the longest edge;
-   FS-1688). Neither changes again.
+   nearest to that prior node (the surface hash's search, `freesurfer-surfio.md` §148.1 with one shell, in a table whose
+   voxel is twice that sphere's longest edge; FS-1688). **Of equally near ones the first found counts**, and there are many: with
+   P 7 and C 4 many a prior node lies in the middle between two class nodes. Neither changes again.
 
 ## 4. Each vertex alone
 
@@ -139,7 +142,7 @@ after this and each later step, `vertex <v>: label <name>`.
 
    with the label's class and prior at that vertex (-10,000,000 in all when the label has no prior or no class
    there), d with **the centre vertex's inputs** (for the neighbours too: the same number for every label
-   tried), and q the prior of the neighbour's label in the edge's direction: list 0 when the edge, between the
+   tried), each vertex's term computed as (-0.5 d - 0.5 log(det S)) + (the sum over its neighbours, then log(prior)) in `double`, and q the prior of the neighbour's label in the edge's direction: list 0 when the edge, between the
    original positions, runs more along the vertex's first principal direction than along the second (by
    the absolute values of the two projections), else list 2; -10,000,000 for a q not in the list or below
    1.2e-7. After each pass `<%03d>: <%6d> changed, <n> examined...`.
@@ -154,11 +157,13 @@ after this and each later step, `vertex <v>: label <name>`.
 ## 6. The small islands
 
 Up to six times, while a vertex changes: the connected pieces of one annotation (vertices with annotation 0
-left out), each from the first vertex not yet in one, in vertex order. Per annotation, the pieces whose area
-(the sum of their vertices' areas on the sphere) is below `-minarea` times that of its largest piece: each
-vertex of the piece, in the piece's order (breadth first), takes, among its neighbours' annotations other
-than the piece's, the one of the largest likelihood of §5.2 (the first of equals); again until a pass
-changes nothing, a vertex changing once. FS-1685: FreeSurfer cuts those likelihoods to whole numbers.
+left out), each from the first vertex not yet in one, in vertex order. The pieces are taken **annotation by annotation**, in the
+order of each annotation's first piece, a piece counted under the annotation **its first vertex has at that moment** (an earlier
+piece's change may have given it another). Of one annotation's pieces those whose area
+(the sum in `double` of their vertices' areas **on the surface of §3.1 as it was read**, not on the sphere) is below `-minarea` (as a `float`) times that of the
+largest: each vertex of the piece, in the piece's order (breadth first), takes, among its neighbours' annotations other
+than the piece's, the one of the largest likelihood of §5.2 (the first of equals); again until a pass over the piece
+changes nothing. A vertex changes once in a round, whatever pieces it is in. FS-1685: FreeSurfer cuts those likelihoods to whole numbers.
 `<%03d>: <pieces> total segments, <small> labels (<n> vertices) changed`.
 
 ## 7. The end
@@ -167,8 +172,9 @@ changes nothing, a vertex changing once. FS-1685: FreeSurfer cuts those likeliho
    `label` folder; FS-1692), and with `-long` relabelled by §5.2 and §6.
 2. The mode filter, `-f` passes: every vertex takes the annotation most frequent among its neighbours within
    the neighbourhood (`-nbrs` hops) and itself, its own at a tie, then the lower index; an annotation the table
-   does not hold counts for nothing (0 when nothing counts). `<k> filter iterations complete (<n> requested,
-   <c> changed)`.
+   does not hold counts for nothing (0 when nothing counts); the table's first entry (index 0: `unknown` in recon-all's atlases) is never
+   taken from the neighbours, only kept. The passes end after one that changes nothing. `<k> filter iterations complete (<n> requested,
+   <c> changed)`: `k` the passes before that one (or all), `c` the vertices the last pass changed.
 3. With `-l`: `rationalizing unknown annotations with cortex label`; for `Medial_wall`, `unknown` and
    `corpuscallosum`, each when the colour table has it, `relabeling <name> label...`. A vertex outside the
    label gets annotation 0. One inside with an annotation of 0 or below, or one of those three, gets §4's

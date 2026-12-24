@@ -444,7 +444,7 @@ gray_hi=<g>, wsize=<d>`; the border labels of `labeled` (`MRImarkBorderVoxels`);
 copy of the labels (written, then lost: no output but the lines). For each slice
 `DiagShowPctDone(z / (d - 1), 5)`; each voxel whose truncated intensity is strictly between `wm_low`
 and `gray_hi` gets the classifier's label over the border labels with `wsize`, and when the larger of
-`pw`, `pg` (the second when they are equal or one is NaN) is below 0.7, the sums of the
+`pw`, `pg` (the second when they are equal or one is NaN) is below 0.7 (the double: a single-precision 0.7, 0.69999999, is below it), the sums of the
 probabilities over the windows 5, 9, 13, 17 decide (`MRI_NOT_WHITE` when the gray sum is larger);
 every voxel's label is written into `dst` (`labeled` itself allowed). Then `  <n %8d> voxels tested
 (<p>%)`, `  <n> voxels changed (<p>%)`, `  <n> multi-scale searches  (<p>%)`. Returns 0.
@@ -926,7 +926,7 @@ is x86-64's conversion to `int` (FS-17 beyond its range).
   value truncates to 0 (but those `not_control` marks), those within `[wm - below, wm + above]` (single precision, then bytes) with a
   window of `ceil(2 / xsize)` become 128. Then the outlier removal (2 neighbours), the file's points
   (255), the count, and the volume binarised (`>= 1` to 1, else 0). With the diagnostic voxel inside the volume, before the field is built: `(<x>, <y>, <z>) is a control point (T1=%2.0f)`, or
-  `... is NOT a control point (T1=%2.0f)`, on standard output (the three-dimensional search and the pruning print this line too, and the search `val <v> - setting (<x>, <y>, <z>) as a control point` when that voxel becomes one).
+  `... is NOT a control point (T1=%2.0f)`, on standard output (the three-dimensional search and the pruning print this line too, and the search `val <v> - setting (<x>, <y>, <z>) as a control point` when that voxel becomes one; there `<v>` is the last voxel of the window looked at, the one at `+half` on each axis, clamped to the volume, truncated: not the voxel's own value).
 - **Outlier removal** (`min_nbrs`): in scan order, each voxel above 0 whose 3 x 3 x 3 neighbourhood
   (clamped: an edge voxel counts itself again) holds fewer than `min_nbrs + 1` voxels above 0 is
   set to 0 (later voxels see it).

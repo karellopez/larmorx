@@ -521,3 +521,105 @@ def test_image_math_outputs():
     with pytest.warns(lx.UpstreamDefectWarning, match="ANTS-169"):
         shares = lx.ants.image_math_outputs("AverageLabels", *labels).images
     np.testing.assert_allclose(shares["0001"].data, 2 / 3, rtol=1e-6)
+
+
+def test_image_math_tables_and_labels():
+    """The operations that write tables, a log and a table, or over their inputs."""
+    rng = np.random.default_rng(31)
+    affine = np.diag([2.0, 2.0, 2.0, 1.0])
+    labels = np.zeros((8, 8, 6), np.uint8)
+    labels[1:4, 1:7, 1:5], labels[4:7, 1:7, 1:5] = 1, 2
+    values = rng.uniform(1, 9, labels.shape).astype(np.float32)
+    stats = lx.ants.image_math_outputs("LabelStats", (labels, affine), (values, affine)).text
+    rows = [line.split(",") for line in stats.splitlines()]
+    assert rows[0] == ["x", "y", "z", "t", "label", "mass", "volume", "count"]
+    assert [r[4] for r in rows[1:]] == ["1", "2"] and rows[1][7] == "72"
+    assert float(rows[2][5]) == pytest.approx(values[labels == 2].sum(), rel=1e-4)
+
+    moved = np.roll(labels, 1, axis=1)
+    both = lx.ants.image_math_outputs("DiceAndMinDistSum", (labels, affine), (moved, affine))
+    assert both.text.startswith("Label Name,Dice,RO,")
+    assert sorted(both.images) == ["dice", "mds"]
+    assert float(both.text.splitlines()[1].split(",")[1]) == pytest.approx(10 / 12, abs=1e-6)
+
+    faces = lx.ants.image_math_outputs(
+        "EnumerateLabelInterfaces", (labels, affine), "lx-output-colors.nii.gz"
+    ).images
+    assert sorted(faces) == ["", "-colors", "face"]
+    assert faces["face"].shape == (3, 3) and set(np.unique(faces["-colors"].data)) == {0, 1, 2}
+
+    # Called 2 and 1 against the priors: renamed, and the posteriors with them.
+    priors = [np.where(labels == k, 0.9, 0.05).astype(np.float32) for k in (1, 2, 3)]
+    posteriors = [np.full(labels.shape, k, np.float32) for k in (1, 2, 3)]
+    called = np.array([0, 2, 1], np.uint8)[labels]
+    out = lx.ants.image_math_outputs(
+        "Check3TissueLabeling", *((a, affine) for a in (called, *priors, *posteriors))
+    ).images
+    assert sorted(out) == ["", "1", "2"]
+    assert np.array_equal(out[""].data, labels)
+    assert (out["1"].data == 2).all() and (out["2"].data == 1).all()
+
+    series = (rng.uniform(100, 200, (*labels.shape, 12)).astype(np.float32), affine)
+    table = lx.ants.image_math_outputs("TimeSeriesToMatrix", series, (labels, affine), dimension=4)
+    lines = table.text.splitlines()
+    assert len(lines) == 13 and lines[0].startswith("V0,V1,") and lines[0].endswith("V143")
+    parts = lx.ants.image_math_outputs(
+        "CompCorrAuto", series, ((labels > 0).astype(np.uint8), affine), 2, dimension=4
+    )
+    assert parts.text.startswith("GlobalSignal,CompCorrVec1,CompCorrVec2\n")
+    assert sorted(parts.images) == ["_corrected", "_variance"]
+    with pytest.raises(lx.ants.ImageMathError, match="mask with a voxel"):
+        lx.ants.image_math_outputs("TimeSeriesToMatrix", series, (labels * 0, affine), dimension=4)
+
+
+FORMATS = (".mha", ".nrrd", ".vtk", ".gipl", ".mgz", ".h5")
+
+
+@pytest.mark.parametrize("ending", FORMATS)
+def test_every_function_reads_itks_other_formats(tmp_path, ending):
+    """A path of another format than NIfTI gives what the same image in a NIfTI file gives."""
+    from larmorx import _core
+
+    rng = np.random.default_rng(3)
+    values = rng.uniform(1, 90, (9, 8, 7)).astype(np.float32)
+    nifti, other = tmp_path / "a.nii", tmp_path / f"a{ending}"
+    # (ITK's origin 0 and identity direction: what every one of the formats can hold.)
+    lx.save(lx.Image(values, np.diag([-1.0, -1.0, 1.0, 1.0])), nifti)
+    argv = ["larmorx", "ants", "MultiplyImages", "3", str(nifti), "1", str(other)]
+    assert _core.cli_main(argv, [], "clean-room")[0] == 0
+    for run in (
+        lambda p: lx.ants.multiply_images(p, 2.0),
+        lambda p: lx.ants.smooth_image(p, 1.0),
+        lambda p: lx.ants.resample_image_by_spacing(p, [2.0] * 3),
+        lambda p: lx.ants.denoise_image(p, search_radius=1).denoised,
+        lambda p: lx.ants.apply_transforms(p, reference=p, transforms=[]),
+    ):
+        want, got = run(nifti), run(other)
+        np.testing.assert_array_equal(got.data, want.data)
+        np.testing.assert_allclose(got.affine, want.affine, atol=1e-6)
+
+
+def test_the_frames_of_an_mgh_file_are_a_series(tmp_path):
+    nib = pytest.importorskip("nibabel")
+    rng = np.random.default_rng(4)
+    values = rng.uniform(1, 90, (9, 8, 7, 3)).astype(np.float32)
+    image = nib.MGHImage(values, np.diag([2.0, 2.0, 2.0, 1.0]))
+    image.header["tr"] = 1500
+    nib.save(image, tmp_path / "s.mgz")
+    out = lx.ants.multiply_images(tmp_path / "s.mgz", 1.0)
+    np.testing.assert_array_equal(out.data, values)
+    assert out.header.pixdim[4] == 1.5
+
+
+def test_kmeans_classes_are_numbered_by_their_means():
+    rng = np.random.default_rng(6)
+    level = rng.integers(0, 3, (12, 11, 10))
+    values = np.array([10.0, 50.0, 90.0])[level] + rng.normal(0, 2, level.shape)
+    r = lx.ants.kmeans_threshold(image(values.astype(np.float32)), 2)
+    np.testing.assert_array_equal(r.image.data, level + 1)
+    assert np.allclose(r.means, (10, 50, 90), atol=0.5)
+    mask = (rng.random(level.shape) < 0.5).astype(np.int16)
+    r = lx.ants.kmeans_threshold(image(values.astype(np.float32)), 2, mask=mask)
+    np.testing.assert_array_equal(r.image.data, (level + 1) * mask)
+    with pytest.raises(ValueError, match="no voxel"):
+        lx.ants.kmeans_threshold(image(values.astype(np.float32)), 2, mask=mask * 0)

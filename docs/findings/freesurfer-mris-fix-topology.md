@@ -420,3 +420,62 @@ out: no search found an acceptable patch for them, whatever was corrected.
 - What each correction does change is which patch is found, by about as much as another seed does or less: FreeSurfer's own search
   with seeds 1235 and 1236 differs by 0.43 and 0.42 in the middle, and comes out 0.12 and 0.10 better on average by chance alone.
 - So the four stay FreeSurfer's in both modes (rule C). Every run's numbers: `validation/probes/fs-fix-topology/rule-d.jsonl`.
+
+## 9. FS-627 measured (relay 83): kept
+
+FS-627 (`mrisComputeNormalDotDistribution`): the distribution that a patch's edges are compared with, how far each neighbour lies along a
+vertex' normal over the whole surface, is made of `dx nx + dy ny dz nz` where the sum of three products is meant; the patch's own edges are
+measured with the right sum. Correcting it changes the fitness itself (one of its five terms), so two searches cannot be compared by their
+fitness, as section 8 does; they are compared by the other four terms of the patch each one keeps (`validation/probes/fs-fix-topology/rule_d.py
+--terms`): recon-all's recorded calls on 16 hemispheres (four heads, both streams), 345 defects, the recorded seed.
+
+| Corrected | Term | Better | Worse | Same | p | Mean difference (its error) |
+|---|---|---|---|---|---|---|
+| FS-627 | the four together | 150 | 185 | 10 | 0.06 | +0.009 (0.071) |
+| FS-627 | the image at the faces | 169 | 166 | 10 | 0.91 | +0.000 (0.018) |
+| FS-627 | the image at the vertices | 164 | 171 | 10 | 0.74 | +0.007 (0.013) |
+| FS-627 | the image in the volume | 115 | 166 | 64 | 0.00 | -0.006 (0.006) |
+| FS-627 | the curvatures | 181 | 152 | 12 | 0.12 | +0.063 (0.033) |
+| nothing: FreeSurfer, seed 1235 | the four together | 166 | 165 | 14 | 1.00 | +0.020 (0.082) |
+
+- **The correction finds no better patches**: together the four terms are worse more often than better (185 to 150) and 0.01 better on average, an eighth
+  of the error. The curvatures gain a little (+0.06, two errors), the image in the volume loses more often than it gains. Another seed moves the terms as much.
+- Every hemisphere's surface changes, as with another seed: the patches that are found are others, not better ones.
+- So FreeSurfer's formula stays in both modes (rule C). Every run's numbers: `validation/probes/fs-fix-topology/rule-d-627.jsonl`.
+
+## 10. The faces that cut each other (FS-1756; relay 84): taken out of the file by default
+
+After the last defect the program holds the inflated positions, and `MRISremoveIntersections` works on those; the original positions, the ones
+it writes, are put back afterwards. So `terminating search with 0 intersecting` says nothing of the file. By default the port puts the original
+positions back first, removes, and keeps the result (`main.rs`; before `-add`'s division of long edges); `reproduce` is FreeSurfer's order, and a
+count of the written surface's crossing faces in its notice.
+
+- **What the files hold.** The 26 recorded surfaces with inputs of their own (seven heads, both streams): 11 to 1,418 faces that cut others, 89 in the
+  middle. (Track E counted pairs of faces, 14 to 754.)
+- **The default's file is the one that FreeSurfer's own `mris_remove_intersection` makes of FreeSurfer's file** in 38 of 38 recorded steps: the same faces,
+  every position within 0.0001 mm (`validation/probes/fs-fix-topology/crossings.py`; the last bits differ because a vertex's neighbours stand in another
+  order in a surface that was read from a file, and are summed in it). 26 to 2,020 vertices of about 120,000 move, by 0.4 to 1.2 mm in the middle.
+- **FreeSurfer's method does not always succeed**: in 8 of the 26 files 10 to 142 faces still cut others when it gives up (18 files: none). They are
+  fewer than before (ds002422 left: 352, then 103), and the worst spikes are gone: there the longest edge falls from 25.0 to 9.5 mm (its tip moves
+  26.8 mm, the largest move of all) and the edges of more than 5 mm from 107 to 62; ds004173 left from 220 to 148.
+
+**What is left of it at the end of a head** (three heads from `mri_fill` on, `mris_fix_topology` with this correction and every other program with
+`reproduce`; `validation/investigations/freesurfer-whole-stream/`, `tree --fix`, `run --from-step 24`), each finished subject against the recording:
+
+| | ds000005 | ds005454 | ds002422 |
+|---|---|---|---|
+| Faces that cut others, left and right: in `mris_fix_topology`'s file | 16 and 26, then 0 | 61 and 30, then 0 | 352 and 505, then 103 and 44 |
+| ... in the finished white and outer surfaces | none before and after | none before and after | left: 27 and 22, **then none**; right: none |
+| White surfaces' distance, mean | 0.029 and 0.032 mm | 0.029 and 0.029 mm | 0.082 and 0.064 mm |
+| Outer surfaces' distance, mean | 0.055 and 0.060 mm | 0.054 and 0.056 mm | 0.077 and 0.069 mm |
+| Structures' volumes, median and largest | 0.03, 0.5 % | 0.02, 0.7 % | 0.01, 1.0 % |
+| Parcels' thickness (aparc), median | 0.011 mm | 0.016 mm (left) | 0.017 mm |
+| Parcels' area (aparc), median | 0.9 % | 2.7 % (left) | 1.6 % |
+
+- **On the head with the worst patches the correction mends the result**: FreeSurfer's finished left surfaces still cut themselves (27 faces of the white one,
+  22 of the outer one), larmorx's do not. On the two others the finished surfaces hold no crossing either way.
+- Elsewhere it changes no more than chance does: one voxel in a hundred of the T1w one unit up or down moves the surfaces by 0.07 to 0.13 mm. `mris_remesh`
+  makes the whole surface anew from the file, so a few dozen vertices that moved give another set of triangles everywhere; that is most of the distance.
+- ds005454's right hemisphere gets other parcels (entorhinal's area 3.5 times larger): `mris_register`'s rigid search ends at (7, -4, 21.5) degrees where the
+  recorded run's ended at (-4, 1, 12). This hemisphere is known for its two outcomes: FreeSurfer's own program finds the first with three other seeds of
+  `mris_sphere` (`fs-mris-register-another-minimum.md`), and its error is the smaller one (233,101 against 236,636). Not this correction's doing.

@@ -692,7 +692,7 @@ mod tests {
             let mut bias = new(v, bias);
             let mut mine = control;
             let kernels = [16.0, 2.0].map(|s| p.mri_gaussian_1d(s, 100).unwrap());
-            let weights = kernels.each_ref().map(|k| crate::em::intensity::values(k));
+            let weights = kernels.each_ref().map(crate::em::intensity::values);
             let at = Region {
                 from: [3, 5, 1],
                 size: [dims[0] - 5, dims[1] - 5, dims[2] - 2],

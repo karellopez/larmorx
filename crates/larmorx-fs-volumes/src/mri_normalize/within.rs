@@ -9,6 +9,7 @@ use larmorx_fs_core::process::codes;
 use larmorx_fs_core::volume::Dst;
 use larmorx_fs_core::volume::sample::sample_type;
 use larmorx_fs_core::{Process, Stop};
+use larmorx_fs_surf::Surface;
 use larmorx_fs_surf::read::mris_read;
 
 use super::passes::Passes;
@@ -57,8 +58,49 @@ impl Job {
             p.put_out(b"Copying mri_dst from mri_src\n");
             src
         };
-        let mut distance = self.distance(p, &m)?;
-        let mut control = self.inside(p, &m, &mut distance)?;
+        // (the distances serve the ridges and the edges; else the voxels so deep inside are all that is asked for)
+        let mut distance = None;
+        let mut control = if !self.o.suppress && !self.o.t2 && within_one(&m, self.o.least_distance)
+        {
+            let mut inside: Option<[Bits; 2]> = None;
+            self.each_surface(p, |p, job, surface| {
+                let all = interior::interior(p, surface, &m, job.threads)?;
+                let deep = all.with_faces();
+                inside = Some(match inside.take() {
+                    None => [all, deep],
+                    // (a voxel inside both is as deep as in the one it is less deep in)
+                    Some([other, other_deep]) => {
+                        let [mut shallow, mut shallow_too] = [other.clone(), all.clone()];
+                        shallow.leave_out(&other_deep);
+                        shallow_too.leave_out(&deep);
+                        shallow.join(&shallow_too);
+                        let mut both = other;
+                        both.join(&all);
+                        let mut deep = both.clone();
+                        deep.leave_out(&shallow);
+                        [both, deep]
+                    }
+                });
+                Ok(())
+            })?;
+            p.put_out(&doubles("min_dist = %g\n", &[self.o.least_distance]));
+            let [_, mut deep] = given(p, "a surface", inside)?;
+            for _ in 0..self.o.erosions {
+                deep = deep.inner(1, self.threads);
+            }
+            deep
+        } else {
+            let mut found = self.distance(p, &m)?;
+            let control = self.inside(p, &m, &mut found)?;
+            distance = Some(found);
+            control
+        };
+        if self.points.is_some() {
+            let mut volume = volume_of(p, &m, &control)?;
+            p.mri_norm_add_file_points(&mut volume, 1, None)?;
+            let bytes = volume.voxels.as_deref().unwrap_or_default();
+            control = Bits::of(extents(&m), bytes, |v| v != 0);
+        }
         self.mask(p, &mut m, &mut control)?;
         p.put_out(format!("Erasing Border planes {BORDER}\n").as_bytes());
         let inner = extents(&m).map(|n| BORDER..n - BORDER);
@@ -72,8 +114,10 @@ impl Job {
             self.checked(p, name.as_deref(), range, &mut control)?;
         }
         dark(p, &m, &mut control)?;
-        if self.o.t2 {
-            edges(p, &mut m, &mut distance, &mut control, self.threads)?;
+        if let Some(distance) = &mut distance
+            && self.o.t2
+        {
+            edges(p, &mut m, distance, &mut control, self.threads)?;
         }
         drop(distance);
         let line = "smoothing bias field with sigma=%2.3f\n";
@@ -101,9 +145,12 @@ impl Job {
         Ok(0)
     }
 
-    /// How deep the voxels lie inside the surfaces, mm: above 0 inside.
-    fn distance(&mut self, p: &mut Process, m: &Mri) -> Result<Mri, Stop> {
-        let mut all: Option<Mri> = None;
+    /// Each surface read, moved to the volume, and worked on.
+    fn each_surface(
+        &mut self,
+        p: &mut Process,
+        mut work: impl FnMut(&mut Process, &Job, &Surface) -> Result<(), Stop>,
+    ) -> Result<(), Stop> {
         for surface in std::mem::take(&mut self.o.surfaces) {
             let Some(read) = mris_read(p, &surface.name, true)? else {
                 let what = [b"could not surface ", &surface.name[..]].concat();
@@ -114,10 +161,19 @@ impl Job {
                 return Err(Stop::Exit(1));
             }
             p.put_out(b"computing distance transform\n");
-            let one = interior::distance(p, &read, m, self.threads)?;
+            work(p, self, &read)?;
+        }
+        Ok(())
+    }
+
+    /// How deep the voxels lie inside the surfaces, mm: above 0 inside.
+    fn distance(&mut self, p: &mut Process, m: &Mri) -> Result<Mri, Stop> {
+        let mut all: Option<Mri> = None;
+        self.each_surface(p, |p, job, surface| {
+            let one = interior::distance(p, surface, m, job.threads)?;
             let Some(all) = &mut all else {
                 all = Some(one);
-                continue;
+                return Ok(());
             };
             let to = super::floats_of(all).iter_mut();
             let from = one.voxels.as_deref().unwrap_or_default();
@@ -130,7 +186,8 @@ impl Job {
                     *a = *b;
                 }
             }
-        }
+            Ok(())
+        })?;
         let mut all = given(p, "a surface", all)?;
         for v in super::floats_of(&mut all) {
             *v = (f32::from_le_bytes(*v) * -1.0).to_le_bytes();
@@ -151,7 +208,7 @@ impl Job {
                 .collect();
             Bits::of(size, &bytes, |v| v != 0)
         };
-        let mut set = if self.o.suppress {
+        let set = if self.o.suppress {
             p.put_out(b"computing nonmaximum suppression\n");
             let made = p.mri_non_max_suppress(distance, Dst::New, 0.0, 1)?;
             deep(&given(p, "the suppression", own(made))?)
@@ -162,12 +219,6 @@ impl Job {
             }
             set
         };
-        if self.points.is_some() {
-            let mut control = volume_of(p, m, &set)?;
-            p.mri_norm_add_file_points(&mut control, 1, None)?;
-            let bytes = control.voxels.as_deref().unwrap_or_default();
-            set = Bits::of(size, bytes, |v| v != 0);
-        }
         Ok(set)
     }
 
@@ -293,6 +344,13 @@ impl Job {
         p.mri_apply_bias_correction(m, &mut bias, Dst::Src, TARGET)?;
         Ok(())
     }
+}
+
+/// Whether a voxel inside a surface is so deep in it exactly when all six voxels beside it are inside too: such a voxel's
+/// distance is between 1.077 and 1.5 of a voxel's size or more, another's half of it.
+fn within_one(m: &Mri, least: f64) -> bool {
+    let size = f64::from(m.geom.xsize);
+    size > 0.1 && size < 2.0 && least > 0.5 * size && least <= 1.07 * size
 }
 
 /// Bytes, 1 for the voxels of a set.

@@ -70,7 +70,8 @@ def lengths(v: np.ndarray, turned: bool) -> np.ndarray:
     n = len(v)
     each = np.arange(n)[:, None] * 6
     near, far = np.array([[0, 1, 2]]), np.array([[1, 3, 2]])
-    triangles = np.concatenate([each + t for t in ((far, near) if turned else (near, far))] + [each + [[0, 4, 5]]])  # fmt: skip
+    pair = (far, near) if turned else (near, far)
+    triangles = np.concatenate([each + t for t in (*pair, np.array([[0, 4, 5]]))])
     values = np.tile([0, 0, 0, 1, 2, 0], n).astype(F)
     low, high = np.zeros(n, np.int64), np.full(n, F(100).view(np.int32), np.int64)
     with tempfile.TemporaryDirectory() as folder:
@@ -158,7 +159,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--pairs", type=int, default=4000)
     parser.add_argument("--save", type=Path)
-    parser.add_argument("--kinds", nargs="+", default=["any", "flat", "whole", "line", "first", "end"])
+    parser.add_argument(
+        "--kinds", nargs="+", default=["any", "flat", "whole", "line", "first", "end"]
+    )
     args = parser.parse_args()
     rng = np.random.default_rng(4)
     out = {}
@@ -170,7 +173,9 @@ def main() -> None:
             mine = np.where(crosses, np.fmin(step, over), over)
             # (equal lengths may go either way; squares below 1e-45 are 0)
             same = (got == mine) | (np.nextafter(got, F(0)) == mine) | ((mine == 0) & (got < 1e-20))
-            print(f"{kind}, triangle behind the edge {'first' if turned else 'second'}: {len(v)} pairs, {int(crosses.sum())} crossings, {int((~same).sum())} not the same")
+            print(
+                f"{kind}, triangle behind the edge {'first' if turned else 'second'}: {len(v)} pairs, {int(crosses.sum())} crossings, {int((~same).sum())} not the same"
+            )
         out[f"{kind}-v"] = v
     for turned in (False, True):
         v = np.concatenate([through_ends(rng, args.pairs) for _ in range(4)])

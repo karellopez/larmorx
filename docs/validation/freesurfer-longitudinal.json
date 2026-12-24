@@ -1,0 +1,196 @@
+{
+ "tools": [
+  "mri_concatenate_lta",
+  "mri_diff",
+  "mri_map_cpdat",
+  "mri_fuse_segmentations",
+  "mri_compile_edits"
+ ],
+ "upstream": "FreeSurfer 8.2.0",
+ "status": "experimental",
+ "queue": "N-07, N-09, 3.7-17, 3.7-18, 3.7-19",
+ "commit": "2f825ded950f",
+ "date": "2026-12-24",
+ "platform": "Linux x86_64",
+ "seeds": [
+  {
+   "seed": 1,
+   "cases": 700,
+   "skipped": 48
+  },
+  {
+   "seed": 2,
+   "cases": 3500,
+   "skipped": 170
+  }
+ ],
+ "programs": {
+  "mri_concatenate_lta": {
+   "cases": 947,
+   "reproduce_same": 769,
+   "skipped": 178,
+   "skipped_same": 0,
+   "fix_noted": 255
+  },
+  "mri_diff": {
+   "cases": 1310,
+   "reproduce_same": 1280,
+   "fix_noted": 152,
+   "skipped": 30,
+   "skipped_same": 1
+  },
+  "mri_map_cpdat": {
+   "cases": 932,
+   "reproduce_same": 930,
+   "fix_noted": 36,
+   "skipped": 2,
+   "skipped_same": 0
+  },
+  "mri_fuse_segmentations": {
+   "cases": 953,
+   "reproduce_same": 947,
+   "fix_noted": 56,
+   "skipped": 6,
+   "skipped_same": 0
+  },
+  "mri_compile_edits": {
+   "cases": 58,
+   "reproduce_same": 56,
+   "fix_noted": 32,
+   "skipped": 2,
+   "skipped_same": 0
+  }
+ },
+ "golden": {
+  "cases": 13,
+  "OFFICIAL_SHA256": "491a43476dfe1fc9babee75e44cb7fe7ddb6a84faeaf48ca3e2575852b3e7ff2",
+  "reproduce": "491a43476dfe1fc9babee75e44cb7fe7ddb6a84faeaf48ca3e2575852b3e7ff2",
+  "FIX_SHA256": "491a43476dfe1fc9babee75e44cb7fe7ddb6a84faeaf48ca3e2575852b3e7ff2"
+ },
+ "real": {
+  "run": "ds000005-sub-01-classic",
+  "rounds": 3,
+  "calls": {
+   "diff-ssd": {
+    "call": "mri_diff --pix-only --ssd norm.mgz nu.mgz",
+    "status": 106,
+    "reproduce": "SAME",
+    "fix": "SAME",
+    "seconds": {
+     "fs": 3.29,
+     "port": 0.49
+    },
+    "memory_mib": {
+     "fs": 39.2,
+     "port": 44.2
+    },
+    "load": 46.1
+   },
+   "diff-volume": {
+    "call": "mri_diff norm.mgz nu.mgz --diff o.mgz --log o.log --avg-diff o.avg --rms",
+    "status": 106,
+    "reproduce": "SAME",
+    "fix": "SAME",
+    "seconds": {
+     "fs": 7.71,
+     "port": 3.65
+    },
+    "memory_mib": {
+     "fs": 104.0,
+     "port": 108.0
+    },
+    "load": 42.5
+   },
+   "diff-same": {
+    "call": "mri_diff norm.mgz norm2.mgz",
+    "status": 0,
+    "reproduce": "SAME",
+    "fix": "SAME",
+    "seconds": {
+     "fs": 3.61,
+     "port": 0.48
+    },
+    "memory_mib": {
+     "fs": 48.5,
+     "port": 48.5
+    },
+    "load": 42.0
+   },
+   "diff-labels": {
+    "call": "mri_diff aseg.mgz aseg.auto.mgz --segdiff 17 o.mgz --no-exit-on-diff",
+    "status": 0,
+    "reproduce": "SAME",
+    "fix": "SAME",
+    "seconds": {
+     "fs": 6.08,
+     "port": 0.74
+    },
+    "memory_mib": {
+     "fs": 205.2,
+     "port": 138.2
+    },
+    "load": 44.5
+   },
+   "diff-morphs": {
+    "call": "mri_diff t.m3z t2.m3z",
+    "status": 201,
+    "reproduce": "SAME",
+    "fix": "SAME",
+    "seconds": {
+     "fs": 5.77,
+     "port": 4.43
+    },
+    "memory_mib": {
+     "fs": 1062.5,
+     "port": 1064.5
+    },
+    "load": 48.4
+   },
+   "fuse": {
+    "call": "mri_fuse_segmentations -a aseg.mgz aseg2.mgz -c nocc.mgz nocc2.mgz -n norm.mgz moved.mgz -t identity.nofile back.lta norm.mgz o.mgz",
+    "status": 0,
+    "reproduce": "SAME",
+    "fix": "SAME",
+    "seconds": {
+     "fs": 16.69,
+     "port": 8.68
+    },
+    "memory_mib": {
+     "fs": 435.7,
+     "port": 442.2
+    },
+    "load": 43.6
+   },
+   "edits": {
+    "call": "mri_compile_edits -sdir . edited o.mgz",
+    "status": 0,
+    "reproduce": "SAME",
+    "fix": "SAME",
+    "seconds": {
+     "fs": 5.15,
+     "port": 1.08
+    },
+    "memory_mib": {
+     "fs": 166.9,
+     "port": 184.6
+    },
+    "load": 42.4
+   },
+   "concatenate": {
+    "call": "mri_concatenate_lta -invert1 back.lta back.lta o.lta",
+    "status": 0,
+    "reproduce": "SAME",
+    "fix": "SAME",
+    "seconds": {
+     "fs": 0.01,
+     "port": 0.01
+    },
+    "memory_mib": {
+     "fs": 48.5,
+     "port": 48.5
+    },
+    "load": 42.4
+   }
+  }
+ }
+}

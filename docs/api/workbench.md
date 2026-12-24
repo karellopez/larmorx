@@ -50,7 +50,8 @@ defect below is corrected, and in the last bits of some values of `-metric-dilat
 `-myelin-style`: larmorx rounds `exp` and `pow` correctly, on every system, and with `reproduce` as Linux's C library does.
 
 fMRIPrep's whole chain of these commands, from its surfaces and a functional series to values on fsLR, each program reading
-what it wrote itself, gives the same files (32 calls; `validation/investigations/workbench/chain.py`).
+what it wrote itself, gives the same files (32 calls on each of three recorded heads, an adult's, a child's and a multiband one;
+`validation/investigations/workbench/chain.py`).
 
 **Speed.** First estimates, on a busy computer and surfaces of 123,004 vertices, against Workbench at the same number of
 threads:

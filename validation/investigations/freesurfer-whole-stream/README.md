@@ -157,8 +157,8 @@ one before wrote, and several of them search for the best of many near-equal ans
 chain to this size and then stays there.
 
 - **On both heads the two distances are of one size.** ds000005: the white and pial surfaces 0.081 to 0.106 mm on average against FreeSurfer's own 0.090
-  to 0.134, the labels of the six volumes nearer in all six (median Dice), the median structure 1.4 % against 1.6. ds000228: 0.069 to 0.107 mm against
-  0.068 to 0.109, the labels within 0.002, the median structure 1.0 % against 1.5. Larger than the nudge's are the white matter's volume and the
+  to 0.134, the labels nearer in all six volumes (their overlap), the median structure 1.4 % against 1.6. ds000228: 0.069 to 0.107 mm against
+  0.068 to 0.109, the overlap of all labels within 0.0025 in each volume, the median structure 1.0 % against 1.5. Larger than the nudge's are the white matter's volume and the
   white surfaces' areas of ds000228 (+0.8 %, +0.9 and +1.1 % against +0.2, +0.2 and +0.4) and the holes before the topology's correction on both.
 - Each head has one draw of the spread, so the columns show the size of the two, not that they are equal.
 - The default of before 2026-12-23, with the exactly rounded functions in every program, was as far away (0.077 to 0.105 mm on ds000005): which functions

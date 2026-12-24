@@ -34,8 +34,6 @@ use options::Options;
 use passes::Passes;
 
 const PROGRAM: &str = "mri_normalize";
-/// The first words of the bias field's making.
-const BUILDING: &[u8] = b"building Voronoi";
 /// The white matter's intensity.
 const TARGET: f32 = 110.0;
 
@@ -177,18 +175,10 @@ impl Job {
             return Ok(());
         }
         let ([above, below], to) = (limits, Dst::Src);
-        let told = points::is_point(p, m, limits, left_out, threads)?;
-        let (made, out, err) = points::told_apart(p, |p| {
-            p.mri_3d_gentle_normalize(
-                m, None, TARGET, to, above, below, false, sigma, left_out, threads,
-            )
-        });
-        // (what the search says of the diagnostic voxel comes before the field is built)
-        let at = out.windows(BUILDING.len()).position(|w| w == BUILDING);
-        let (search, field) = out.split_at(at.unwrap_or(0));
-        p.put_out(&[search, told.as_bytes(), field].concat());
-        p.put_err(&err);
-        made.map(|_| ())
+        p.mri_3d_gentle_normalize(
+            m, None, TARGET, to, above, below, false, sigma, left_out, threads,
+        )?;
+        Ok(())
     }
 
     /// §3.3.
@@ -242,7 +232,7 @@ impl Job {
         let start = Instant::now();
         if let Some(name) = self.o.points.clone() {
             let name = given(p, "the control points", name)?;
-            let n = points::of_file(p, &mut src, &name)?;
+            let n = p.mri_3d_use_file_points(&mut src, &name)?;
             self.points = Some(n.max(0) as u64);
         }
         let [control_name, bias_name] = self.o.written.clone();

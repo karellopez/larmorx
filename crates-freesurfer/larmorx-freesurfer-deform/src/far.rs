@@ -156,23 +156,30 @@ pub(crate) fn fill(pos: &[Place], p: Place, nbr: &[(u32, f32)], out: &mut [f32])
 }
 
 /// The sum over a vertex's neighbours of their directions times `distance - original / scale`
-/// (`mrisComputeDistanceTerm`), in their order; one at no distance is left out.
-struct Pull<'a> {
-    pos: &'a [Place],
-    p: Place,
-    nbr: &'a [(u32, f32)],
-    dist: &'a [f32],
+/// (`mrisComputeDistanceTerm`), in their order; one at no distance is left out. `at` gives a
+/// neighbour's position, its original distance and its distance.
+struct Pull<F> {
+    p: [f32; 3],
+    count: usize,
+    at: F,
     scale: f32,
 }
 
-impl Kernel for Pull<'_> {
+impl<F: Fn(usize) -> ([f32; 3], f32, f32)> Kernel for Pull<F> {
     type Out = [f32; 3];
 
     #[inline(always)]
     fn run<const BYTES: usize>(self) -> [f32; 3] {
         let mut sum = [0.0f32; 4];
-        for (part, dist) in self.nbr.chunks(LANES).zip(self.dist.chunks(LANES)) {
-            let q = gather(self.pos, part);
+        for first in (0..self.count).step_by(LANES) {
+            let count = LANES.min(self.count - first);
+            let mut q = [[0.0f32; LANES]; 3];
+            let (mut orig, mut dt) = ([0.0f32; LANES], [0.0f32; LANES]);
+            for i in 0..count {
+                let ([x, y, z], o, d) = (self.at)(first + i);
+                (q[0][i], q[1][i], q[2][i]) = (x, y, z);
+                (orig[i], dt[i]) = (o, d);
+            }
             let y = [0, 1, 2].map(|k| f32s(|i| q[k][i] - self.p[k]));
             let sq = f32s(|i| y[0][i] * y[0][i] + y[1][i] * y[1][i] + y[2][i] * y[2][i]);
             let len = f32s(|i| sq[i].sqrt());
@@ -183,11 +190,9 @@ impl Kernel for Pull<'_> {
                     1.0 / len[i]
                 }
             });
-            let orig = f32s(|i| part.get(i).map_or(0.0, |x| x.1));
-            let dt = f32s(|i| dist.get(i).copied().unwrap_or(0.0));
             let delta = f32s(|i| dt[i] - orig[i] / self.scale);
             let y = [0, 1, 2].map(|k| f32s(|i| y[k][i] * s[i] * delta[i]));
-            for i in 0..part.len() {
+            for i in 0..count {
                 if f64::from(sq[i]) < 1e-15 {
                     continue;
                 }
@@ -201,7 +206,7 @@ impl Kernel for Pull<'_> {
     }
 }
 
-/// See [`Pull`].
+/// See [`Pull`]: the neighbours `nbr` of a sphere's mesh.
 #[inline]
 pub(crate) fn pull(
     pos: &[Place],
@@ -210,11 +215,34 @@ pub(crate) fn pull(
     dist: &[f32],
     scale: f32,
 ) -> [f32; 3] {
+    assert_eq!(nbr.len(), dist.len(), "a distance for each neighbour");
+    let at = |i: usize| {
+        let (j, orig) = nbr[i];
+        let q = pos[j as usize];
+        ([q[0], q[1], q[2]], orig, dist[i])
+    };
     wide::run(Pull {
-        pos,
+        p: [p[0], p[1], p[2]],
+        count: nbr.len(),
+        at,
+        scale,
+    })
+}
+
+/// See [`Pull`]: the neighbours `list` of a surface, whose positions are `pos`.
+#[inline]
+pub(crate) fn pull_list(
+    pos: &[[f32; 3]],
+    p: [f32; 3],
+    list: &[i32],
+    (orig, dist): (&[f32], &[f32]),
+    scale: f32,
+) -> [f32; 3] {
+    let (orig, dist) = (&orig[..list.len()], &dist[..list.len()]);
+    wide::run(Pull {
         p,
-        nbr,
-        dist,
+        count: list.len(),
+        at: |i: usize| (pos[list[i] as usize], orig[i], dist[i]),
         scale,
     })
 }
@@ -314,15 +342,27 @@ mod tests {
                     "{len} at {w:?}"
                 );
                 let p = Pull {
-                    pos: &pos,
-                    p: here,
-                    nbr: &nbr,
-                    dist: &d,
+                    p: [here[0], here[1], here[2]],
+                    count: len,
+                    at: |i: usize| {
+                        let q = pos[nbr[i].0 as usize];
+                        ([q[0], q[1], q[2]], nbr[i].1, d[i])
+                    },
                     scale: 1.03,
                 };
                 assert_eq!(bits(&wide::run_at(w, p)), bits(&to), "{len} at {w:?}");
             }
         }
         assert!(far > 100 && none > 50, "{far} {none}");
+        // the two callers
+        let nbr: Vec<(u32, f32)> = (0..23).map(|i| (i * 7, i as f32 / 3.0)).collect();
+        let list: Vec<i32> = nbr.iter().map(|n| n.0 as i32).collect();
+        let orig: Vec<f32> = nbr.iter().map(|n| n.1).collect();
+        let three: Vec<[f32; 3]> = pos.iter().map(|p| [p[0], p[1], p[2]]).collect();
+        let d = vec![2.5f32; 23];
+        assert_eq!(
+            pull(&pos, here, &nbr, &d, 1.1).map(f32::to_bits),
+            pull_list(&three, three[60], &list, (&orig, &d), 1.1).map(f32::to_bits)
+        );
     }
 }

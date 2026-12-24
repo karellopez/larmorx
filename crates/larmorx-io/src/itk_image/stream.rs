@@ -158,6 +158,17 @@ impl<'a> IStream<'a> {
         v
     }
 
+    /// `stream >> std::ws >> double`: `None` where the stream has ended, which leaves the number
+    /// as it was.
+    pub fn next_f64(&mut self) -> Option<f64> {
+        self.sentry().then(|| self.read_f64())
+    }
+
+    /// `stream >> char`: the next one that is no space.
+    pub fn next_character(&mut self) -> Option<u8> {
+        if self.sentry() { self.get() } else { None }
+    }
+
     /// `stream >> float`.
     pub fn read_f32(&mut self) -> f32 {
         if !self.sentry() {

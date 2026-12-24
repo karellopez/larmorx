@@ -19,6 +19,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use larmorx_core::defects::{self, Notices};
+use larmorx_core::personal::PersonalDetails;
 use rayon::prelude::*;
 
 use crate::dicom::cond::{errno_of, os_text};
@@ -27,6 +28,7 @@ use crate::nifti::itk::{GeometrySource, ItkGeometry, ItkImage, ItkMeta, ItkVoxel
 mod biorad;
 mod bmp;
 mod dictionary;
+mod gdcm;
 mod gipl;
 mod hdf5;
 mod jpeg;
@@ -509,6 +511,8 @@ pub struct Image<'a> {
     pub data: &'a [u8],
     /// `ImageFileWriter::SetUseCompression`.
     pub compress: bool,
+    /// What becomes of the elements of a DICOM file in the dictionary that identify a person.
+    pub personal_details: PersonalDetails,
 }
 
 impl Image<'_> {
@@ -576,6 +580,7 @@ fn head_of(path: &Path) -> Option<Vec<u8>> {
 fn can_read(format: Format, path: &Path, name: &str, head: &[u8]) -> bool {
     match format {
         Format::BioRad => biorad::can_read(name, head),
+        Format::Gdcm => gdcm::can_read(path, head),
         Format::Bmp => bmp::can_read(head),
         Format::Gipl => gipl::can_read(path, name),
         Format::Hdf5 => hdf5::can_read(path, head),
@@ -593,7 +598,6 @@ fn can_read(format: Format, path: &Path, name: &str, head: &[u8]) -> bool {
         Format::Bruker => {
             path.file_name().is_some_and(|n| n == "2dseq") && beside(path, "visu_pars").is_file()
         }
-        Format::Gdcm => head.starts_with(b"DICM") || head.get(128..132) == Some(b"DICM"),
         Format::Ge5 => head.starts_with(b"IMGF"),
         Format::Jpeg2000 => has_extension(name, &[".j2k", ".jp2", ".jpt"], true),
         Format::Minc => has_extension(name, &[".mnc", ".mnc2"], true),
@@ -644,6 +648,7 @@ pub fn read_header(path: &Path, format: Format, notices: &mut Notices) -> Result
     match format {
         Format::BioRad => biorad::read_header(path, notices),
         Format::Bmp => bmp::read_header(path, notices),
+        Format::Gdcm => gdcm::read_header(path, notices),
         Format::Gipl => gipl::read_header(path),
         Format::Hdf5 => hdf5::read_header(path),
         Format::Jpeg => jpeg::read_header(path),
@@ -664,6 +669,7 @@ pub fn read(path: &Path, format: Format, notices: &mut Notices) -> Result<(Heade
     match format {
         Format::BioRad => biorad::read(path, notices),
         Format::Bmp => bmp::read(path, notices),
+        Format::Gdcm => gdcm::read(path, notices),
         Format::Gipl => gipl::read(path, notices),
         Format::Hdf5 => hdf5::read(path),
         Format::Jpeg => jpeg::read(path, notices),
@@ -699,6 +705,17 @@ pub fn write(name: &str, format: Format, image: &Image<'_>, notices: &mut Notice
             image.geometry.size
         )));
     }
+    let without = (image.personal_details == PersonalDetails::Remove)
+        .then(|| gdcm::person::without(&image.meta.dictionary))
+        .flatten()
+        .map(|dictionary| ItkMeta {
+            dictionary,
+            ..image.meta.clone()
+        });
+    let image = &Image {
+        meta: without.as_ref().unwrap_or(image.meta),
+        ..*image
+    };
     match format {
         Format::BioRad => biorad::write(name, image, notices),
         Format::Bmp => bmp::write(name, image),

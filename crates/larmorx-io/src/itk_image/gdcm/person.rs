@@ -1,0 +1,157 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The elements of a DICOM file that identify a person, for those who ask that they are not
+//! written into the files an image is converted to ([`larmorx_core::personal`]).
+//!
+//! ITK keeps every public element of a DICOM file in the image's dictionary, and its writers of
+//! formats with room for one (NRRD, MetaImage, HDF5) write it. By default so does larmorx.
+//!
+//! What is taken out is said here and nowhere else: by the element's group ([`GROUPS`]), by its
+//! value representation in DICOM's dictionary ([`REPRESENTATIONS`]: names, dates, times, long
+//! texts), and one by one ([`ELEMENTS`]). Together they hold what DICOM's Basic Application Level
+//! Confidentiality Profile (PS 3.15, annex E) takes out, as GDCM's anonymizer lists it.
+//!
+//! It is no full anonymisation: a face stays in the voxels; a name typed into another element, or
+//! into the file's name, is not found.
+
+use super::super::dictionary::Dictionary;
+use super::vr::{Tag, Vr, entry};
+
+/// Groups that speak of nothing else: the patient, the request of the study, the visit.
+const GROUPS: [u16; 3] = [0x0010, 0x0032, 0x0038];
+
+/// Names of persons, dates, times and long free texts.
+const REPRESENTATIONS: [Vr; 5] = [Vr::PN, Vr::DA, Vr::TM, Vr::DT, Vr::LT];
+
+/// The others, group and element as one number: places, numbers and identifiers.
+const ELEMENTS: [u32; 61] = [
+    0x0008_0014, // Instance Creator UID
+    0x0008_0018, // SOP Instance UID
+    0x0008_0050, // Accession Number
+    0x0008_0055, // Station AE Title
+    0x0008_0058, // Failed SOP Instance UID List
+    0x0008_0080, // Institution Name
+    0x0008_0081, // Institution Address
+    0x0008_0092, // Referring Physician's Address
+    0x0008_0094, // Referring Physician's Telephone Numbers
+    0x0008_1000, // Network ID
+    0x0008_1010, // Station Name
+    0x0008_1030, // Study Description
+    0x0008_103e, // Series Description
+    0x0008_1040, // Institutional Department Name
+    0x0008_1080, // Admitting Diagnoses Description
+    0x0008_1155, // Referenced SOP Instance UID
+    0x0008_1167, // Multi-frame Source SOP Instance UID
+    0x0008_1195, // Transaction UID
+    0x0008_2111, // Derivation Description
+    0x0008_3010, // Irradiation Event UID
+    0x0008_3012, // Radiopharmaceutical Administration Event UID
+    0x0012_0020, // Clinical Trial Protocol ID
+    0x0012_0030, // Clinical Trial Site ID
+    0x0012_0031, // Clinical Trial Site Name
+    0x0012_0040, // Clinical Trial Subject ID
+    0x0012_0042, // Clinical Trial Subject Reading ID
+    0x0018_1000, // Device Serial Number
+    0x0018_1002, // Device UID
+    0x0018_1003, // Device ID
+    0x0018_1004, // Plate ID
+    0x0018_1005, // Generator ID
+    0x0018_1007, // Cassette ID
+    0x0018_1008, // Gantry ID
+    0x0018_1009, // Unique Device Identifier
+    0x0018_1030, // Protocol Name
+    0x0018_2042, // Target UID
+    0x0020_000d, // Study Instance UID
+    0x0020_000e, // Series Instance UID
+    0x0020_0010, // Study ID
+    0x0020_0052, // Frame of Reference UID
+    0x0020_0200, // Synchronization Frame of Reference UID
+    0x0020_0242, // SOP Instance UID of Concatenation Source
+    0x0020_9161, // Concatenation UID
+    0x0040_0001, // Scheduled Station AE Title
+    0x0040_0007, // Scheduled Procedure Step Description
+    0x0040_0009, // Scheduled Procedure Step ID
+    0x0040_0010, // Scheduled Station Name
+    0x0040_0011, // Scheduled Procedure Step Location
+    0x0040_0241, // Performed Station AE Title
+    0x0040_0242, // Performed Station Name
+    0x0040_0243, // Performed Location
+    0x0040_0253, // Performed Procedure Step ID
+    0x0040_0254, // Performed Procedure Step Description
+    0x0040_0280, // Comments on the Performed Procedure Step
+    0x0040_1001, // Requested Procedure ID
+    0x0040_2016, // Placer Order Number / Imaging Service Request
+    0x0040_2017, // Filler Order Number / Imaging Service Request
+    0x0040_a124, // UID
+    0x0088_0140, // Storage Media File-set UID
+    0x3006_0024, // Referenced Frame of Reference UID
+    0x3006_00c2, // Related Frame of Reference UID
+];
+
+/// Whether the dictionary's `key` names such an element (`gggg|eeee`, as ITK writes DICOM's tags).
+fn identifies(key: &[u8]) -> bool {
+    let number = |s: &[u8]| {
+        let digits = s.len() == 4 && s.iter().all(u8::is_ascii_hexdigit);
+        let s = std::str::from_utf8(s).ok().filter(|_| digits)?;
+        u16::from_str_radix(s, 16).ok()
+    };
+    if key.len() != 9 || key[4] != b'|' {
+        return false;
+    }
+    let (Some(group), Some(element)) = (number(&key[..4]), number(&key[5..])) else {
+        return false;
+    };
+    let tag = Tag(group, element);
+    GROUPS.contains(&group)
+        || REPRESENTATIONS.contains(&entry(tag).vr)
+        || ELEMENTS.contains(&(u32::from(group) << 16 | u32::from(element)))
+}
+
+/// The dictionary without the elements that identify a person; `None` where it has none.
+pub(in super::super) fn without(dictionary: &Dictionary) -> Option<Dictionary> {
+    if !dictionary.iter().any(|(k, _)| identifies(k)) {
+        return None;
+    }
+    let mut out = Dictionary::new();
+    for (k, v) in dictionary.iter().filter(|(k, _)| !identifies(k)) {
+        out.set(k, v.clone());
+    }
+    Some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Everything the confidentiality profile takes out, as `gdcmAnonymizer.cxx` lists it (but
+    /// its two sequences, which ITK does not keep).
+    #[test]
+    fn the_profiles_elements_are_all_taken_out() {
+        for key in "0008|0014 0008|0018 0008|0050 0008|0080 0008|0081 0008|0090 0008|0092 0008|0094 \
+                    0008|1010 0008|1030 0008|103e 0008|1040 0008|1048 0008|1050 0008|1060 0008|1070 \
+                    0008|1080 0008|1155 0008|2111 0010|0010 0010|0020 0010|0030 0010|0032 0010|0040 \
+                    0010|1000 0010|1001 0010|1010 0010|1020 0010|1030 0010|1090 0010|2160 0010|2180 \
+                    0010|21b0 0010|4000 0018|1000 0018|1030 0020|000d 0020|000e 0020|0010 0020|0052 \
+                    0020|0200 0020|4000 0040|a124 0088|0140 3006|0024 3006|00c2"
+            .split_whitespace()
+        {
+            assert!(identifies(key.as_bytes()), "{key}");
+        }
+    }
+
+    #[test]
+    fn what_describes_the_image_stays() {
+        let others = "0008|0008 0008|0016 0008|0060 0008|0070 0018|0050 0018|0081 0020|0032 0020|0037 \
+                      0028|0010 0028|1053 0012|0062 10|0010 0010,0010 modality 0010|001g";
+        for key in others.split_whitespace().chain([""]) {
+            assert!(!identifies(key.as_bytes()), "{key}");
+        }
+        let mut d = Dictionary::new();
+        d.text("0008|0060", "MR");
+        assert_eq!(without(&d), None);
+        d.text("0010|0010", "Phantom^Made");
+        d.text("0008|0020", "20200102");
+        let kept = without(&d).expect("a name and a date");
+        assert_eq!(kept.len(), 1);
+        assert_eq!(kept.get_text("0008|0060"), Some(&b"MR"[..]));
+    }
+}

@@ -34,7 +34,7 @@ pub(crate) fn ants_input<T: Pixel>(
 ) -> PyResult<AntsImage<T>> {
     if let Ok(path) = image.extract::<String>() {
         return py
-            .detach(|| read_with::<T, _>(&mut FileStore, &path, dim, n_threads, notices))
+            .detach(|| read_with::<T, _>(&mut FileStore::default(), &path, dim, n_threads, notices))
             .map_err(|e| match e {
                 ReadError::Missing(n) => PyFileNotFoundError::new_err(format!("{n}: no such file")),
                 other => value_err(other),

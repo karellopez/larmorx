@@ -31,6 +31,7 @@ use std::path::Path;
 
 use larmorx_core::defects::{self, Notices, UpstreamDefects};
 use larmorx_core::element::Element;
+use larmorx_core::personal::PersonalDetails;
 use larmorx_io::itk_image::{self, Format, Pixel as PixelKind, Sample, Value};
 use larmorx_io::nifti::itk::{
     GeometrySource, ItkComponents, ItkGeometry, ItkImage, ItkMeta, ItkVoxels,
@@ -737,7 +738,7 @@ pub fn from_itk<T: Pixel>(
 /// of an MGH file are the volumes of a series (ITK-132).
 pub fn read_file(name: &str, n_threads: usize) -> Result<ItkImage, ReadError> {
     let notices = &mut Notices::new(UpstreamDefects::Fix);
-    let image = FileStore.load(name, n_threads, notices)?;
+    let image = FileStore::default().load(name, n_threads, notices)?;
     Ok(series_of_frames(image, name, notices))
 }
 
@@ -1119,7 +1120,10 @@ pub fn vnl_determinant(m: &[Vec<f64>]) -> f64 {
 /// Images in files, read and written as ITK 5.4.5 does: NIfTI, and every other format of
 /// [`larmorx_io::itk_image`].
 #[derive(Clone, Copy, Debug, Default)]
-pub struct FileStore;
+pub struct FileStore {
+    /// Whether the elements of a DICOM file that identify a person are written.
+    pub personal_details: PersonalDetails,
+}
 
 impl ImageStore for FileStore {
     /// Reads `name`. nifti_clib reads the voxels from the first file it finds among the
@@ -1216,7 +1220,15 @@ impl ImageStore for FileStore {
     ) -> Result<(), String> {
         let format = writer(name)?;
         if format != Format::Nifti {
-            return write_image(name, format, image, 1, PixelKind::Scalar, how, notices);
+            return write_image(
+                name,
+                format,
+                image,
+                (1, PixelKind::Scalar),
+                how,
+                self.personal_details,
+                notices,
+            );
         }
         let options = WriteOptions {
             n_threads: how.n_threads,
@@ -1251,7 +1263,15 @@ impl ImageStore for FileStore {
                 ItkComponents::Channels => PixelKind::VariableLengthVector,
                 ItkComponents::SymmetricMatrix => PixelKind::DiffusionTensor,
             };
-            return write_image(name, format, image, components, pixel, how, notices);
+            return write_image(
+                name,
+                format,
+                image,
+                (components, pixel),
+                how,
+                self.personal_details,
+                notices,
+            );
         }
         let options = WriteOptions {
             n_threads: how.n_threads,
@@ -1303,18 +1323,17 @@ fn write_image(
     name: &str,
     format: Format,
     image: &OutputImage,
-    components: usize,
-    pixel: PixelKind,
+    voxel: (usize, PixelKind),
     how: Writing,
+    personal_details: PersonalDetails,
     notices: &mut Notices,
 ) -> Result<(), String> {
     fn run<T: Sample>(
         name: &str,
         format: Format,
         image: &AntsImage<T>,
-        components: usize,
-        pixel: PixelKind,
-        compress: bool,
+        (components, pixel): (usize, PixelKind),
+        (compress, personal_details): (bool, PersonalDetails),
         notices: &mut Notices,
     ) -> Result<(), String> {
         let interleaved;
@@ -1332,12 +1351,20 @@ fn write_image(
             components,
             data: T::bytes_of(values),
             compress,
+            personal_details,
         };
         itk_image::write(name, format, &out, notices).map_err(|e| e.to_string())
     }
     macro_rules! run {
         ($i:expr) => {
-            run(name, format, $i, components, pixel, how.compress, notices)
+            run(
+                name,
+                format,
+                $i,
+                voxel,
+                (how.compress, personal_details),
+                notices,
+            )
         };
     }
     larmorx_core::parallel::with_threads(how.n_threads, || match image {
@@ -1387,7 +1414,7 @@ mod tests {
     }
 
     fn read<T: Pixel>(name: &str, dim: usize, notices: &mut Notices) -> AntsImage<T> {
-        read_with(&mut FileStore, name, dim, 1, notices).unwrap()
+        read_with(&mut FileStore::default(), name, dim, 1, notices).unwrap()
     }
 
     /// Found by differential random testing (2026-10-25, `ants-multiply-images:trial1:14`): a
@@ -1421,7 +1448,7 @@ mod tests {
             (UpstreamDefects::Reproduce, 3),
         ] {
             let e = read_with::<f32, _>(
-                &mut FileStore,
+                &mut FileStore::default(),
                 p.to_str().unwrap(),
                 dim,
                 1,
@@ -1473,12 +1500,18 @@ mod tests {
         assert_eq!(ints.data[5], 2);
         assert!(n.is_empty());
         assert_eq!(
-            read_with::<f32, _>(&mut FileStore, "ab", 3, 1, n).unwrap_err(),
+            read_with::<f32, _>(&mut FileStore::default(), "ab", 3, 1, n).unwrap_err(),
             ReadError::TooShort
         );
         let missing = dir.path().join("none.nii");
-        let e =
-            read_with::<f32, _>(&mut FileStore, missing.to_str().unwrap(), 3, 1, n).unwrap_err();
+        let e = read_with::<f32, _>(
+            &mut FileStore::default(),
+            missing.to_str().unwrap(),
+            3,
+            1,
+            n,
+        )
+        .unwrap_err();
         assert!(e.ants_message().unwrap().contains("does not exist"));
 
         // A 4D file read as 3D: the first volume, identity direction.
@@ -1522,11 +1555,11 @@ mod tests {
     fn short_names_are_names_when_corrected() {
         // A missing short name: not read either way, so nothing to say.
         let n = &mut fix();
-        let e = read_with::<f32, _>(&mut FileStore, "ab", 3, 1, n).unwrap_err();
+        let e = read_with::<f32, _>(&mut FileStore::default(), "ab", 3, 1, n).unwrap_err();
         assert_eq!(e, ReadError::Missing("ab".into()));
         assert!(n.is_empty());
         let n = &mut reproduce();
-        let e = read_with::<f32, _>(&mut FileStore, "ab", 3, 1, n).unwrap_err();
+        let e = read_with::<f32, _>(&mut FileStore::default(), "ab", 3, 1, n).unwrap_err();
         assert_eq!(e, ReadError::TooShort);
         assert!(n.is_empty());
 
@@ -1568,7 +1601,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("a.nii.gz");
         write_file(&p, &[4, 3, 2], 1.0);
-        let image = FileStore.load(p.to_str().unwrap(), 1, &mut fix()).unwrap();
+        let image = FileStore::default()
+            .load(p.to_str().unwrap(), 1, &mut fix())
+            .unwrap();
         let mut store = One(image);
         let n = &mut fix();
         let img = read_with::<f32, _>(&mut store, "ab", 3, 1, n).unwrap();
@@ -1587,13 +1622,13 @@ mod tests {
         write_file(&p, &[4, 3, 2], -1.0);
         let n = &mut reproduce();
         let img: AntsImage<f32> = read(p.to_str().unwrap(), 3, n);
-        assert!(!write_with(&mut FileStore, "x", img.clone().into(), 1, n).unwrap());
+        assert!(!write_with(&mut FileStore::default(), "x", img.clone().into(), 1, n).unwrap());
         assert!(n.contains(&defects::ANTS_03));
         let out = dir.path().join("b.nii");
         let n = &mut reproduce();
         assert!(
             write_with(
-                &mut FileStore,
+                &mut FileStore::default(),
                 out.to_str().unwrap(),
                 img.clone().into(),
                 1,
@@ -1607,10 +1642,19 @@ mod tests {
         assert_eq!(back.meta.descrip, img.meta.descrip);
         assert_eq!(back.meta.aux_file, img.meta.aux_file);
         assert!(n.is_empty());
-        assert!(write_with(&mut FileStore, "out.xyz", img.clone().into(), 1, n).is_err());
+        assert!(
+            write_with(
+                &mut FileStore::default(),
+                "out.xyz",
+                img.clone().into(),
+                1,
+                n
+            )
+            .is_err()
+        );
         // Corrected: a short name is written like any other, and fails as one.
         let n = &mut fix();
-        assert!(write_with(&mut FileStore, "x", img.into(), 1, n).is_err());
+        assert!(write_with(&mut FileStore::default(), "x", img.into(), 1, n).is_err());
         assert!(n.contains(&defects::ANTS_03));
     }
 

@@ -46,7 +46,7 @@ use super::cstd::{
 use super::menu::{self, MenuOption, print_menu};
 use super::parser::{self, OptionSpec, OptionValue, Parsed};
 use crate::denoise_image::{DenoiseError, DenoiseOptions, NoiseModel, denoise_image};
-use crate::image::{AntsImage, FileStore, ImageStore, Pixel, ReadError, read_with, write_with};
+use crate::image::{AntsImage, ImageStore, Pixel, ReadError, read_with, write_with};
 
 /// `parser->SetCommandDescription`.
 const DESCRIPTION: &str = "Denoise an image using a spatially adaptive filter originally described in J. V. Manjon, P. Coupe, Luis Marti-Bonmati, D. L. Collins, and M. Robles. Adaptive Non-Local Means Denoising of MR Images With Spatially Varying Noise Levels, Journal of Magnetic Resonance Imaging, 31:192-203, June 2010.";
@@ -156,10 +156,10 @@ pub fn main_given(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> u8 {
-    match given.upstream_defects() {
-        Ok(mode) => run(
+    match super::settings(given) {
+        Ok((mode, mut files)) => run(
             args,
-            &mut FileStore,
+            &mut files,
             given.n_threads_or(super::itk_threads),
             mode,
             out,
@@ -511,6 +511,7 @@ fn execute(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::image::FileStore;
 
     fn run_capture(args: &[&str]) -> (u8, String, String) {
         let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
@@ -572,7 +573,14 @@ mod tests {
                 .map(|s| s.to_string())
                 .collect();
             let (mut out, mut err) = (Vec::new(), Vec::new());
-            let code = run(&args, &mut FileStore, 1, mode, &mut out, &mut err);
+            let code = run(
+                &args,
+                &mut FileStore::default(),
+                1,
+                mode,
+                &mut out,
+                &mut err,
+            );
             let err = String::from_utf8(err).unwrap();
             assert_eq!(code, 0, "{err}");
             assert!(err.contains("ANTS-99"), "{err}");

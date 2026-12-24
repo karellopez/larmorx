@@ -21,8 +21,8 @@ GDCM that takes, and what larmorx has already.
 - **The dictionary**: every element but sequences and the pixels, by `gggg|eeee`, as text; binary ones
   in base64. An operation in place writes them into an NRRD or MetaImage header (seen with a made
   file: 15 entries). **They hold the patient's name and dates**: an image converted by ANTs carries
-  them on. larmorx should say so when it copies them, and by default leave the identifying ones out;
-  that is a decision for the user (rule D asks for one: nothing measured can settle it).
+  them on. larmorx keeps them by default, as ANTs does; `--personal-details remove` leaves out the
+  elements that identify a person (the user, 2026-12-24).
 - **A series**: ANTs never asks for one. A folder of slices is not an image to its programs.
 
 ## How much of GDCM

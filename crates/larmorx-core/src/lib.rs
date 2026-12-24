@@ -75,6 +75,7 @@ pub mod nrrdio;
 pub mod numpy;
 pub mod pages;
 pub mod parallel;
+pub mod personal;
 pub mod python;
 pub mod ranlux;
 pub mod rotation;

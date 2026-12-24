@@ -31,9 +31,19 @@ use std::path::Path;
 
 use larmorx_core::Precision;
 use larmorx_core::cli::Overrides;
-use larmorx_core::defects::Notices;
+use larmorx_core::defects::{Notices, UpstreamDefects};
 use larmorx_io::itk_transform::TransformFileError;
 use larmorx_transform::Transform;
+
+use crate::image::FileStore;
+
+/// What larmorx's own options, or the variables they replace, say of a run on files: D13's mode,
+/// and the files' store, which knows what becomes of a DICOM file's personal details.
+fn settings(given: &Overrides) -> Result<(UpstreamDefects, FileStore), String> {
+    let mode = given.upstream_defects().map_err(|e| e.to_string())?;
+    let personal_details = given.personal_details()?;
+    Ok((mode, FileStore { personal_details }))
+}
 
 /// Reads the transform files named on a command line.
 ///
@@ -51,7 +61,7 @@ pub trait TransformLoader: Sync {
 
     /// [`TransformLoader::load_with`] in double precision, defects corrected, notices dropped.
     fn load(&self, path: &Path) -> Result<Transform, TransformFileError> {
-        let mut notices = Notices::new(larmorx_core::defects::UpstreamDefects::Fix);
+        let mut notices = Notices::new(UpstreamDefects::Fix);
         self.load_with(path, Precision::Double, &mut notices)
     }
 }

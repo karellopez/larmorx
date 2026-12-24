@@ -30,6 +30,7 @@ pub use larmorx_ants::cli::{FileLoader, TransformLoader};
 use larmorx_core::cli::Overrides;
 use larmorx_core::defects::UpstreamDefects;
 use larmorx_core::math::Rounding;
+use larmorx_core::personal::PersonalDetails;
 
 use replica::Implementation;
 
@@ -51,10 +52,14 @@ pub struct Globals {
     /// `LARMORX_ROUNDING`. FreeSurfer's exact replicas, which larmorx-freesurfer runs, take
     /// `exact` and `original`; a run of anything else refuses them.
     pub rounding: Option<Rounding>,
+    /// `--personal-details keep|remove` ([`larmorx_core::personal`]); replaces
+    /// `LARMORX_PERSONAL_DETAILS`. The ANTs programs take `remove`; a run of anything else
+    /// refuses it.
+    pub personal_details: Option<PersonalDetails>,
 }
 
 /// larmorx's own options, in the order `--help` lists them ([`larmorx_core::cli::OPTIONS`]).
-pub const GLOBAL_OPTIONS: [&str; 4] = larmorx_core::cli::OPTIONS;
+pub const GLOBAL_OPTIONS: [&str; 5] = larmorx_core::cli::OPTIONS;
 
 impl Globals {
     /// `--rounding exact` or `original`, which only FreeSurfer's exact replicas take.
@@ -68,6 +73,7 @@ impl Globals {
             n_threads: self.n_threads,
             upstream_defects: self.upstream_defects,
             rounding: self.rounding,
+            personal_details: self.personal_details,
         }
     }
 
@@ -96,6 +102,7 @@ pub fn parse_globals(args: &[String]) -> Result<(Globals, usize), String> {
             implementation: given.implementation,
             upstream_defects: given.upstream_defects,
             rounding: given.rounding,
+            personal_details: given.personal_details,
         },
         k,
     ))
@@ -342,6 +349,11 @@ where
         && *name != "freesurfer"
     {
         return usage_error(&prog, &larmorx_core::cli::rounding_refused(r), err);
+    }
+    if globals.personal_details == Some(PersonalDetails::Remove)
+        && family.is_some_and(|(name, _)| *name != "ants")
+    {
+        return usage_error(&prog, &larmorx_core::cli::personal_details_refused(), err);
     }
     let (code, written) = match (first.as_deref(), family) {
         (Some("-V" | "--version"), _) => (0, writeln!(out, "larmorx {}", larmorx_core::VERSION)),
@@ -675,6 +687,11 @@ Options (before the family; each one given wins over the environment variable it
   --upstream-defects MODE  fix (default) or reproduce; replaces LARMORX_UPSTREAM_DEFECTS
   --rounding MODE          auto (default), exact or original: FreeSurfer's exact replicas only
                            (larmorx-freesurfer --help); replaces LARMORX_ROUNDING
+  --personal-details MODE  keep (default, as ANTs) or remove: the elements of a DICOM file that
+                           identify a person (names, dates, numbers of the patient) in the headers
+                           of the NRRD, MetaImage and HDF5 files the ANTs programs write from it.
+                           Not a full anonymisation: faces, free texts and file names stay.
+                           Replaces LARMORX_PERSONAL_DETAILS
   -h, --help               Print this help
   -V, --version            Print the version
   The ANTs programs' thread variables are NSLOTS and ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS. A tool

@@ -42,7 +42,7 @@ use crate::affine_initializer::{
     AffineInitializerSettings, LOCAL_SEARCH_ITERATIONS, image_moments, initial, search,
 };
 use crate::ai::AiError;
-use crate::image::{FileStore, ImageStore, read_with};
+use crate::image::{ImageStore, read_with};
 use crate::registration::helper::Log;
 
 /// What ends a run early: the exit status (the messages are already printed).
@@ -76,10 +76,10 @@ pub fn main_given(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> u8 {
-    match given.upstream_defects() {
-        Ok(mode) => run(
+    match super::settings(given) {
+        Ok((mode, mut files)) => run(
             args,
-            &mut FileStore,
+            &mut files,
             given.n_threads_or(super::itk_threads),
             mode,
             out,

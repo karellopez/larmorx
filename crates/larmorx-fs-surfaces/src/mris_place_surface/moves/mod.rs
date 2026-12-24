@@ -218,11 +218,12 @@ fn tight(s: &Shape, step: &[Four], touching: f32) -> Vec<bool> {
     tight
 }
 
-/// The order of the moves: part by part the vertices that see none of another part's, then the others, each list by number.
-fn order(s: &Shape, ways: &[Bounds]) -> Vec<Vec<u32>> {
+/// The order of the moves: part by part the vertices that see none of another part's, then the others, each list by number. The verge
+/// grows with the distance `touching`, so with the volume's voxels (observed: 1.3 mm).
+fn order(s: &Shape, ways: &[Bounds], touching: f32) -> Vec<Vec<u32>> {
     let all = ways.iter().fold(Bounds::NONE, |a, b| a.and(b));
     let long: [f32; 3] = std::array::from_fn(|k| (all.high[k] - all.low[k]) / PARTS as f32);
-    let verge = long.map(|l| (f64::from(l) * 0.02) as f32 + 0.01);
+    let verge = long.map(|l| (f64::from(l) * 0.02) as f32 + touching);
     const NONE: u8 = 255;
     // the part a vertex stays in with its verge. A face's lowest and highest corners lie in one part when its vertices' do: the part of a
     // coordinate never falls as the coordinate grows
@@ -643,7 +644,7 @@ pub(crate) fn step(
             *to = way(&s.at[first + i], &step[first + i]);
         }
     });
-    let lists = order(s, &ways);
+    let lists = order(s, &ways, tries.touching);
     // T:mv-order
     tries.turn.clear();
     tries.turn.resize(step.len(), NEVER);

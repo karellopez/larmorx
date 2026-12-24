@@ -4592,5 +4592,5 @@ tool = "freesurfer-place"
 implementation = "clean-room"
 signature = ["the answer"]
 status = "open"
-explanation = "Two trials, some 1,000 made heads. The first one's nine differences are corrected and lines of the suite (`parity/freesurfer_place.py`: the springs' weights are never above 1; where the segmentation is asked; crossings left by the removal, FS-2253; FS-910 in the errors; the first lines' corners and folds). Open, one head: a surface of 18 vertices that the removal of its crossings draws to one point (within 0.000001 mm), where the normals of five vertices are not FreeSurfer's."
+explanation = "Three trials, some 1,900 made heads. Ten differences are corrected and lines of the suite (`parity/freesurfer_place.py`: the springs' weights are never above 1; where the segmentation is asked; crossings left by the removal, FS-2253; FS-910 in the errors; the first lines' corners and folds; the third one's: with voxels above 1 mm the verge of the moves' parts grows as the distance of two vertices that touch). Open, one head: a surface of 18 vertices that the removal of its crossings draws to one point (within 0.000001 mm), where the normals of five vertices are not FreeSurfer's."
 link = "validation/difftest/cases/freesurfer-place/drawn-to-a-point.json"

@@ -40,10 +40,13 @@ works with `pip install larmorx` alone.
 
 The clean room is judged by value: the same exit status, messages, files and metadata, the same numbers where nothing is
 computed, and coordinates within 0.001 mm and values within a hundred-thousandth of their range elsewhere
-([`specs/wb-command.md`](../../specs/wb-command.md), section 10). It passes on every chosen line of the seven commands
-(1,075), on several thousand drawn ones, and on three recorded heads, both hemispheres. On triangles its numbers are
-Workbench's to the last bit in nearly all cases. First estimates of its speed, on a busy computer: 2 to 12 times as fast as
-Workbench at the same number of threads.
+([`specs/wb-command.md`](../../specs/wb-command.md), section 10). It passes on every chosen line of eleven of
+the thirteen commands (2,142) and nearly all of the drawn ones. What is left: `-metric-dilate -linear` where two ways along
+the surface cost the same, or with areas or vertices that are no numbers; and in `-volume-to-surface-mapping
+-ribbon-constrained` a point of a voxel that stands on the border of two vertices' columns to within single precision's
+rounding, which may go to the other vertex (2 to 9 of about 100,000 vertices of a real hemisphere). On triangles its numbers
+are Workbench's to the last bit in nearly all cases. First estimates of its speed, on a busy computer: 3 to 12 times as fast
+as Workbench at the same number of threads.
 
 The replica: with `upstream_defects="reproduce"` it gives Workbench's exit status, messages and files, byte for byte, on every case
 compared ([create-signed-distance-volume](../validation/workbench-create-signed-distance-volume.md),

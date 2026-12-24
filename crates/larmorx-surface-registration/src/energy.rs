@@ -103,12 +103,14 @@ struct Fit {
 }
 
 impl<'a> Energy<'a> {
-    /// The energy of `level`, with each map's person's side, reference and importance.
+    /// The energy of `level`, with each map's person's side, reference and importance. `slack`: how much
+    /// of its price a triangle costs where the first map's weight is 0 (1: as much as elsewhere).
     pub fn new(
         ico: &'a Icosphere,
         level: usize,
         maps: &[(&LevelMap, &'a Field, f64)],
         price: Price,
+        slack: f64,
     ) -> Energy<'a> {
         let l = &ico.levels[level];
         let mut area = vec![0.0; l.faces.len()];
@@ -137,6 +139,14 @@ impl<'a> Energy<'a> {
                 share: area[f] / whole,
             }
         });
+        if slack != 1.0
+            && let Some((person, _, _)) = maps.first()
+        {
+            for (r, face) in rest.iter_mut().zip(&l.faces) {
+                let known = face.map(|v| person.weight[v as usize]);
+                r.share *= slack + (1.0 - slack) * (known[0] + known[1] + known[2]) / 3.0;
+            }
+        }
         let maps = maps
             .iter()
             .map(|&(person, reference, importance)| {
@@ -469,7 +479,7 @@ mod tests {
     #[test]
     fn a_turn_costs_nothing_and_a_fold_everything() {
         let c = case(3, 0.0);
-        let e = Energy::new(&c.ico, 3, &[(&c.person, &c.field, 0.8)], PRICE);
+        let e = Energy::new(&c.ico, 3, &[(&c.person, &c.field, 0.8)], PRICE, 0.4);
         let turned: Vec<V3> = c
             .ico
             .points
@@ -490,7 +500,7 @@ mod tests {
     #[test]
     fn the_slope_and_the_matrix_are_the_energys() {
         let c = case(3, 0.02);
-        let e = Energy::new(&c.ico, 3, &[(&c.person, &c.field, 0.8)], PRICE);
+        let e = Energy::new(&c.ico, 3, &[(&c.person, &c.field, 0.8)], PRICE, 0.4);
         let n = c.y.len();
         let mut read = Vec::new();
         let mut system = System::default();
@@ -522,7 +532,7 @@ mod tests {
             value: vec![0.0; n],
             weight: vec![1.0; n],
         };
-        let e = Energy::new(&c.ico, 3, &[(&flat, &c.field, 1.0)], PRICE);
+        let e = Energy::new(&c.ico, 3, &[(&flat, &c.field, 1.0)], PRICE, 0.4);
         let still: Vec<V3> = c.ico.points.clone();
         e.at(&still, &mut read);
         read[0].iter_mut().for_each(|r| *r = [0.0; 4]);
@@ -551,7 +561,7 @@ mod tests {
     #[test]
     fn the_matrix_is_symmetric_and_never_negative() {
         let c = case(3, 0.04);
-        let e = Energy::new(&c.ico, 3, &[(&c.person, &c.field, 0.8)], PRICE);
+        let e = Energy::new(&c.ico, 3, &[(&c.person, &c.field, 0.8)], PRICE, 0.4);
         let n = c.y.len();
         let mut read = Vec::new();
         let mut system = System::default();

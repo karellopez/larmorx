@@ -28,6 +28,7 @@
 pub mod cli;
 pub mod energy;
 pub mod icosphere;
+pub mod lesion;
 pub mod locate;
 pub mod maps;
 pub mod register;

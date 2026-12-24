@@ -64,6 +64,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "--importance" => o.importance = numbers(value),
             "--together" => o.together = value.parse()?,
             "--narrow" => o.narrow = value.parse()?,
+            "--from" => o.from = numbers(value).iter().map(|&v| v as usize).collect(),
+            "--slack" => o.slack = value.parse()?,
             "--flatten" => o.flatten = Some(value.parse()?),
             // the person's sphere as if it had arrived turned: a quaternion, or a matrix's rows
             "--turn" => turned = numbers(value),

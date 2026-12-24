@@ -326,7 +326,8 @@ def main() -> None:
             make(head, hemi, rng)
     elif a.step == "surfaces":
         with ThreadPoolExecutor(a.jobs) as pool:
-            for job in [pool.submit(surfaces, h, x, a.threads) for h, x in LESIONS]:
+            whom = [k for k in LESIONS if not a.heads or k[0] in a.heads]
+            for job in [pool.submit(surfaces, h, x, a.threads) for h, x in whom]:
                 job.result()
         print("FINISHED surfaces", flush=True)
     elif a.step == "patches":

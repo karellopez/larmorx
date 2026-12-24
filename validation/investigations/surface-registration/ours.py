@@ -46,7 +46,9 @@ def one(head: str, hemi: str, a: argparse.Namespace, options: list[str]) -> str:
             write_map(path, load_head(head, hemi).maps[a.weight].astype(float), hemi, a.weight)
         extra = ["--weight", str(path)]
     command = [a.program, sphere, d / "sulc.shape.gii", ref_sphere(hemi)]
-    command += [ref_sulc(hemi), d / f"{a.name}.surf.gii", "--threads", a.threads]
+    own = WORK / "smriprep" / f"{hemi}.{a.reference}.shape.gii"
+    command += [own if a.reference else ref_sulc(hemi), d / f"{a.name}.surf.gii"]
+    command += ["--threads", a.threads]
     command += ["--structure", {"L": "CortexLeft", "R": "CortexRight"}[hemi], *extra, *options]
     for pair in a.also:
         name, reference = pair.split(":")
@@ -72,6 +74,7 @@ def main() -> None:
     p.add_argument("--jobs", type=int, default=2)
     p.add_argument("--weight")
     p.add_argument("--also", action="append", default=[], metavar="MAP:REFERENCE")
+    p.add_argument("--reference", metavar="NAME", help="another sulcal average (own_standard.py)")
     p.add_argument("--reference-weight", metavar="NAME", help="own_standard.py")
     p.add_argument("--changed", choices=("bit", "turn"))
     p.add_argument("--heads", nargs="*", help="heads or groups of them (common.named)")

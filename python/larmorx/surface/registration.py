@@ -22,11 +22,13 @@ from typing import Any, Literal
 import numpy as np
 
 from larmorx import _core
+from larmorx.image import as_image
 
 __all__ = [
     "DISTORTIONS",
     "Surface",
     "SurfaceRegistration",
+    "lesion_weight",
     "read_map",
     "read_surface",
     "register",
@@ -139,11 +141,45 @@ def read_map(path: str | os.PathLike[str]) -> np.ndarray:
     return _core.surface_read_map(Path(path))
 
 
-def _as_surface(value: Any) -> Surface:
+def lesion_weight(mask: Any, white: Any, pial: Any, *, margin: float = 0.0) -> np.ndarray:
+    """How much each vertex counts beside a lesion: what :func:`register` takes as ``weight``.
+
+    Parameters
+    ----------
+    mask
+        The lesion on the person's image: a path, an image, or ``(array, affine)``; the voxels that are
+        not 0.
+    white, pial
+        The person's white and pial surfaces of one half of the brain, on the sphere's own mesh:
+        paths of FreeSurfer's own files (``lh.white``; they hold where in the scanner they lie) or of
+        GIFTI files, or surfaces, in the mask's coordinates (mm, RAS).
+    margin
+        How far around the lesion the cortex counts nothing either, in mm along the surface (default 0: the mask
+        as it was drawn).
+
+    Returns
+    -------
+    numpy.ndarray
+        One number a vertex: 0 where the cortex between the two surfaces meets the lesion, or lies within
+        ``margin`` of such a place; 1 elsewhere.
+    """
+    image = as_image(mask)
+    data = np.asarray(image.data)
+    shape = data.shape + (1,) * (3 - data.ndim)
+    if any(n != 1 for n in shape[3:]):
+        raise ValueError("the lesion's mask has more than one volume")
+    surfaces = [_arrays(_as_surface(s, _core.surface_read_anatomy)) for s in (white, pial)]
+    lesion = np.ascontiguousarray((data != 0).ravel(order="F"))
+    affine = np.asarray(image.affine, dtype=np.float64)
+    return _core.surface_lesion_weight(lesion, shape[:3], affine, *surfaces, float(margin))
+
+
+def _as_surface(value: Any, read=_core.surface_read) -> Surface:
     if isinstance(value, Surface):
         return value
     if isinstance(value, (str, os.PathLike)):
-        return read_surface(value)
+        (points, faces), structure = read(Path(value))
+        return Surface(points, faces, structure)
     points, faces = value
     return Surface(np.asarray(points), np.asarray(faces))
 
@@ -229,7 +265,7 @@ def register(
         turned without being asked.
     weight
         How much each of the person's vertices counts, 0 to 1 (a path or one number a vertex): 0
-        where the maps say nothing, as in a lesion.
+        where the maps say nothing. Beside a lesion: :func:`lesion_weight`.
     importance
         How much each map counts (default 1 each).
     rotation

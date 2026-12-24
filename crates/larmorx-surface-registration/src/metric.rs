@@ -7,7 +7,8 @@
 //!
 //! At a place `N = G G'` is the measure: `G` takes a step along the cortex (mm) to its step along the
 //! sphere. A person's is set against the average person's at the place it lies on, so that nothing is
-//! asked where the person's sphere is like everybody's.
+//! asked where the person's sphere is like everybody's. An experiment so far: the average person's measure is not given
+//! away with larmorx, and `lx.surface.register` does not use it (`own_standard.py` on the bench).
 
 use crate::icosphere::Icosphere;
 use crate::locate::Mesh;
@@ -238,4 +239,93 @@ pub fn sides(
     let size = was / now;
     out.iter_mut().for_each(|v| *v = v.map(|x| x * size));
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::surface::Surface;
+
+    /// The sphere's vertices of level 5 bent: a drawing of the round one that stretches.
+    fn case() -> (Icosphere, Vec<V3>) {
+        let ico = Icosphere::new(5);
+        let bent = |&[x, y, z]: &V3| unit([x + 0.2 * y * z, y - 0.15 * x * x, z + 0.1 * x * y]);
+        let drawn = ico.points.iter().map(bent).collect();
+        (ico, drawn)
+    }
+
+    fn mesh(points: &[V3], ico: &Icosphere) -> Mesh {
+        let surface = Surface {
+            points: points.to_vec(),
+            faces: ico.levels[5].faces.clone(),
+            ..Surface::default()
+        };
+        Mesh::new(&surface, "test").unwrap()
+    }
+
+    #[test]
+    fn a_sphere_drawn_as_itself_measures_nothing() {
+        let (ico, _) = case();
+        let faces = &ico.levels[5].faces;
+        let cortex: Vec<V3> = ico.points.iter().map(|p| p.map(|v| 70.0 * v)).collect();
+        let m = measure(&ico.points, &cortex, faces);
+        for (p, m) in ico.points.iter().zip(&m) {
+            let plain = [
+                1.0 - p[0] * p[0],
+                -p[0] * p[1],
+                -p[0] * p[2],
+                1.0 - p[1] * p[1],
+                -p[1] * p[2],
+                1.0 - p[2] * p[2],
+            ];
+            assert!((0..6).all(|k| (m[k] - plain[k]).abs() < 0.03), "{m:?} {plain:?}");
+        }
+        let own = Measured::new(&ico, &mesh(&ico.points, &ico), &m, None, 3).unwrap();
+        for (f, v) in sides(&ico, 4, &ico.points, &own, &own, 1.0).iter().enumerate() {
+            let [a, b, c] = ico.levels[4].faces[f].map(|v| ico.points[v as usize]);
+            let (e1, e2) = (sub(b, a), sub(c, a));
+            let plain = [dot(e1, e1), dot(e1, e2), dot(e2, e2)];
+            assert!((0..3).all(|k| (v[k] - plain[k]).abs() < 1e-3 * plain[0]));
+        }
+        assert!(Measured::new(&ico, &mesh(&ico.points, &ico), &m[1..], None, 3).is_err());
+    }
+
+    #[test]
+    fn a_bent_drawing_is_measured_as_the_cortex_lies() {
+        let (ico, drawn) = case();
+        let faces = &ico.levels[5].faces;
+        // the cortex is round, the person's sphere draws it bent, the average person's round
+        let plain = measure(&ico.points, &ico.points, faces);
+        let own = measure(&drawn, &ico.points, faces);
+        let own = Measured::new(&ico, &mesh(&drawn, &ico), &own, None, 4).unwrap();
+        let average = Measured::new(&ico, &mesh(&ico.points, &ico), &plain, None, 4).unwrap();
+        // where a triangle of the regular mesh, laid on the drawing, lies on the cortex
+        let on = mesh(&drawn, &ico);
+        let back = |p: V3| {
+            let s = on.find(p, 0);
+            let c = faces[s.face as usize].map(|v| ico.points[v as usize]);
+            unit(std::array::from_fn(|k| (0..3).map(|i| s.weight[i] * c[i][k]).sum()))
+        };
+        let (mut far, mut plainly) = (0.0, 0.0);
+        let found = sides(&ico, 4, &ico.points, &own, &average, 1.0);
+        for (f, v) in found.iter().enumerate() {
+            let corners = ico.levels[4].faces[f].map(|v| ico.points[v as usize]);
+            let length = |[a, b, c]: [V3; 3]| {
+                let (e1, e2) = (sub(b, a), sub(c, a));
+                [dot(e1, e1), dot(e1, e2), dot(e2, e2)]
+            };
+            let (truth, sphere) = (length(corners.map(back)), length(corners));
+            for k in 0..3 {
+                far += (v[k] - truth[k]).abs();
+                plainly += (sphere[k] - truth[k]).abs();
+            }
+        }
+        assert!(far < 0.2 * plainly, "{far} {plainly}");
+        // what is out of all proportion is cut, and a matrix keeps its directions
+        let [a, b, c] = limited([100.0, 0.0, 1.0]);
+        assert!((a - MOST * MOST).abs() < 1e-12 && b == 0.0 && c == 1.0);
+        let r = roots([2.0, 0.5, 1.0]);
+        let one = both(r.1, [2.0, 0.5, 1.0]);
+        assert!((one[0] - 1.0).abs() < 1e-12 && one[1].abs() < 1e-12);
+    }
 }

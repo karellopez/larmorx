@@ -792,6 +792,7 @@ mod tests {
                 sphere: &h.reference,
                 maps: vec![&h.target],
                 weight: None,
+                measure: None,
             };
             register(&input, &reference, o).err().unwrap().to_string()
         };

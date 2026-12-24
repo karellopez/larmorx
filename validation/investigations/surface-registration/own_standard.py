@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""``python -P own_standard.py make <name> --by <method>`` and ``python -P own_standard.py heads [GROUP ...]``: an experiment,
+"""``python -P own_standard.py make|measure <name> --by <method>`` and ``python -P own_standard.py heads [GROUP ...]``: an experiment,
 a standard for fsLR of larmorx's own, with more in it than the average sulcal depth.
 
 ``make`` averages the sixty people of ``standard_heads.py`` (public domain, chosen by a rule before anything was measured,
@@ -14,13 +14,22 @@ never measured themselves), laid on fsLR by ``<method>``, on its sphere of 164,0
   registration, smoothed, spread 1;
 - ``curv``: the curvature without its extreme values, spread 1.
 
-A person whose registration warns gives nothing. ``heads`` writes each head's own amount of cortex and curvature
-(``<head>/<L|R>/amount.shape.gii``, ``curv.shape.gii``) for the heads that are to be registered with them::
+``measure`` averages the cortex's own measure on the sphere (``<L|R>.<name>.f32``: six single-precision numbers a point, the
+symmetric matrix ``xx xy xz yy yz zz``): how large the sphere draws a small disc of the middle surface, in every direction
+(``crates/larmorx-surface-registration/src/metric.rs``). With it the price on distortion begins from the person's cortex as
+it lies against the average person's, not from the sphere FreeSurfer drew.
+
+A person whose registration warns gives nothing. ``heads`` writes each head's own amount of cortex, curvature and middle
+surface (``<head>/<L|R>/amount.shape.gii``, ``curv.shape.gii``, ``middle.surf.gii``) for the heads that are to be
+registered with them::
 
     python -P ours.py ours --heads standard
     python -P own_standard.py make s1 --by ours; python -P own_standard.py heads table drawn
     python -P ours.py three --heads drawn --reference-weight s1-weight --also amount:s1-amount --also curv:s1-curv \\
         -- --importance 1,0.25,0.25 --shape 0.65 --area 0.65
+    python -P own_standard.py make s2 --by three; python -P own_standard.py measure m1 --by ours
+    python -P ours.py own --heads drawn --reference-weight s2-weight --also curv:s2-curv --measure m1 \\
+        -- --cortex-measure 0.5,4 --importance 1,0.25 --shape 0.8 --area 0.8
 """
 
 from __future__ import annotations
@@ -44,6 +53,7 @@ from common import (
     sample,
     vertex_areas,
     write_map,
+    write_surface,
 )
 from own_reference import own_map
 
@@ -87,6 +97,58 @@ def given(head: str, hemi: str, method: str):
     return {k: sample(v, faces, face, weight).astype(np.float32) for k, v in maps.items()}, known
 
 
+def drawn_size(sphere: np.ndarray, cortex: np.ndarray, faces: np.ndarray) -> np.ndarray:
+    """The measure at each vertex (``larmorx_surface_registration::metric::measure``)."""
+    p = on_sphere(sphere, 1.0)
+    a, b, c = (cortex[faces[:, k]] for k in range(3))
+    e1, e2 = b - a, c - a
+    g11, g12, g22 = (np.einsum("ij,ij->i", x, y) for x, y in ((e1, e1), (e1, e2), (e2, e2)))
+    det = np.maximum(g11 * g22 - g12**2, 1e-12)
+    area = 0.5 * np.sqrt(det)
+    a, b, c = (p[faces[:, k]] for k in range(3))
+    p1, p2 = b - a, c - a
+    out, whole = np.zeros((len(p), 6)), np.bincount(faces.ravel(), np.repeat(area, 3), len(p))
+    for m, (i, j) in enumerate(((0, 0), (0, 1), (0, 2), (1, 1), (1, 2), (2, 2))):
+        v = g22 * p1[:, i] * p1[:, j] + g11 * p2[:, i] * p2[:, j]
+        v -= g12 * (p1[:, i] * p2[:, j] + p2[:, i] * p1[:, j])
+        out[:, m] = np.bincount(faces.ravel(), np.repeat(v * area / det, 3), len(p))
+    return out / np.maximum(whole, 1e-12)[:, None] * area.sum() / (4 * np.pi)
+
+
+def own_measure(head: str, hemi: str, method: str):
+    """One person's measure at the standard's points, and where they have cortex; none after a warning."""
+    done = json.loads((folder(head, hemi) / f"{method}.json").read_text(encoding="utf-8"))
+    if "warning" in done["printed"]:
+        return None
+    h = load_head(head, hemi)
+    moved, faces = read_surface(folder(head, hemi) / f"{method}.surf.gii")
+    size = drawn_size(moved, h.maps["middle"].astype(float), faces)
+    # (the largest are spikes of the surface, pressed into a point: cut)
+    trace = size[:, 0] + size[:, 3] + size[:, 5]
+    size *= np.minimum(1, np.percentile(trace, 99.5) / np.maximum(trace, 1e-9))[:, None]
+    face, weight = Locator(moved, faces).find(read_surface(ref_sphere(hemi))[0])
+    known = sample(h.maps["cortex"].astype(float), faces, face, weight) > 0.999
+    return np.einsum("ijk,ij->ik", size[faces[face]], weight).astype(np.float32), known
+
+
+def measure(name: str, method: str, heads: list[str], jobs: int) -> None:
+    for x in HEMIS:
+        with ProcessPoolExecutor(jobs) as pool:
+            people = list(pool.map(own_measure, heads, [x] * len(heads), [method] * len(heads)))
+        people = [p for p in people if p is not None]
+        count = np.sum([p[1] for p in people], 0)
+        total = np.sum([np.where(p[1][:, None], p[0], 0) for p in people], 0, dtype=np.float64)
+        mean = np.where(count[:, None] > len(people) / 4, total / np.maximum(count, 1)[:, None], 0)
+        mean.astype("<f4").tofile(WORK / "smriprep" / f"{x}.{name}.f32")
+        size = (mean[:, 0] + mean[:, 3] + mean[:, 5])[mean[:, 0] > 0] / 2
+        print(
+            x,
+            len(people),
+            "people; size on the sphere (5, 50, 95 %)",
+            np.percentile(size, [5, 50, 95]).round(2),
+        )
+
+
 def make(name: str, method: str, heads: list[str], jobs: int) -> None:
     for x in HEMIS:
         faces = read_surface(ref_sphere(x))[1]
@@ -114,18 +176,21 @@ def make(name: str, method: str, heads: list[str], jobs: int) -> None:
 def own(head: str, hemi: str) -> None:
     write_map(folder(head, hemi) / "amount.shape.gii", amount(head, hemi), hemi, "amount")
     write_map(folder(head, hemi) / "curv.shape.gii", own_map(head, hemi, "curv"), hemi, "curv")
+    h = load_head(head, hemi)
+    write_surface(folder(head, hemi) / "middle.surf.gii", h.maps["middle"], h.faces, hemi, False)
 
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("step", choices=("make", "heads"))
+    p.add_argument("step", choices=("make", "measure", "heads"))
     p.add_argument("names", nargs="*")
     p.add_argument("--by", default="ours")
     p.add_argument("--people", nargs="*", help="others than the sixty")
     p.add_argument("--jobs", type=int, default=2)
     a = p.parse_args()
-    if a.step == "make":
-        make(a.names[0], a.by, named(a.people) if a.people else list(STANDARD), a.jobs)
+    if a.step != "heads":
+        people = named(a.people) if a.people else list(STANDARD)
+        {"make": make, "measure": measure}[a.step](a.names[0], a.by, people, a.jobs)
         return
     whom = [(h, x) for h in named(a.names or ["drawn"]) for x in HEMIS]
     with ProcessPoolExecutor(a.jobs) as pool:

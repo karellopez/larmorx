@@ -13,7 +13,7 @@ surface move, the mesh stays:
 
 ``surfaces`` runs FreeSurfer 8.2.0's own programs on the changed surface, as recon-all does: ``mris_inflate`` (it
 writes the sulcal depth), ``mris_sphere``, ``mris_register``. So the lesion also changes the sphere all around it, as
-a real one does. The results are heads of the bench (``<head>-lesion``) that ``originals.py`` and ``ours.py``
+a real one does (``spheres``: without the last program). The results are heads of the bench (``<head>-lesion``) that ``originals.py`` and ``ours.py``
 take like any other, with two weights: ``outside`` (0 in the lesion, 1 elsewhere) and, for a border drawn
 too wide or too narrow, ``outside+5`` and ``outside-5`` (mm).
 
@@ -228,49 +228,51 @@ def freesurfer(program: str, args: list[str], threads: int, cwd: Path, inputs: l
     )
     if done.returncode != 0:
         raise RuntimeError(f"{program} {args} -> {done.returncode}\n{done.stdout}\n{done.stderr}")
-    return done, env["FREESURFER_HOME"]
+    return done
 
 
-def surfaces(head: str, hemi: str, threads: int) -> None:
-    """The lesioned hemisphere through recon-all's three steps, and the bench's files of it."""
+def surfaces(head: str, hemi: str, threads: int, register: bool = True) -> None:
+    """The lesioned hemisphere through recon-all's three steps, and the bench's files of it. A step whose file is
+    there is not repeated (a run above one thread is served from the cache only from its second time on)."""
     out = folder(name(head), hemi)
-    if (out / "subject.json").is_file():  # (runs above one thread are cached from their second on)
-        print("there already:", head, hemi, flush=True)
-        return
     s = out / "subject" / "surf"
     h = FS_HEMI[hemi]
     white = s / f"{h}.smoothwm"
-    seconds = {}
-    done, home = freesurfer("mris_inflate", [f"{h}.smoothwm", f"{h}.inflated"], threads, s, [white])
-    seconds["mris_inflate"] = done.seconds
-    done, _ = freesurfer(
-        "mris_sphere",
-        ["-threads", str(threads), "-seed", "1234", f"{h}.inflated", f"{h}.sphere"],
-        threads,
-        s,
-        [white, s / f"{h}.inflated"],
-    )
-    seconds["mris_sphere"] = done.seconds
-    atlas = f"{home}/average/{h}.folding.atlas.acfb40.noaparc.i12.2016-08-02.tif"
-    done, _ = freesurfer(
-        "mris_register",
-        ["-curv", "-threads", str(threads), f"{h}.sphere", atlas, f"{h}.sphere.reg"],
-        threads,
-        s,
-        [white, s / f"{h}.sulc", s / f"{h}.sphere"],
-    )
-    seconds["mris_register"] = done.seconds
+    noted = out / "subject.json"
+    seconds = json.loads(noted.read_text()) if noted.is_file() else {}
+
+    def step(program: str, args: list[str], inputs: list[Path]) -> None:
+        if program in seconds:
+            return
+        done = freesurfer(program, args, threads, s, inputs)
+        seconds[program] = done.seconds
+        save_json(noted, seconds)
+
+    step("mris_inflate", [f"{h}.smoothwm", f"{h}.inflated"], [white])
+    sphere = ["-threads", str(threads), "-seed", "1234", f"{h}.inflated", f"{h}.sphere"]
+    step("mris_sphere", sphere, [white, s / f"{h}.inflated"])
     xyz, faces = nb.freesurfer.read_geometry(s / f"{h}.sphere")
     write_surface(out / "sphere.surf.gii", xyz, faces, hemi, sphere=True)
-    reg, _ = nb.freesurfer.read_geometry(s / f"{h}.sphere.reg")
-    write_surface(out / "sphere.reg.surf.gii", reg, faces, hemi, sphere=True)
+    changed_white, _ = nb.freesurfer.read_geometry(white)
+    write_surface(out / "smoothwm.surf.gii", changed_white, faces, hemi, sphere=False)
+    sound, _ = nb.freesurfer.read_geometry(surf(head) / f"{h}.smoothwm")
+    write_surface(folder(head, hemi) / "smoothwm.surf.gii", sound, faces, hemi, sphere=False)
     sulc = -nb.freesurfer.read_morph_data(s / f"{h}.sulc")
     write_map(out / "sulc.shape.gii", sulc, hemi, f"{name(head)}_{hemi}_sulc")
     maps = load_head(head, hemi).maps
     maps["sulc"] = sulc.astype(np.float64)
     np.savez_compressed(out / "maps.npz", **maps)
-    save_json(out / "subject.json", seconds)
-    print("done", head, hemi, seconds, flush=True)
+    print("sphere", head, hemi, seconds, flush=True)
+    if register:
+        from larmorx_validation.freesurfer_unit import freesurfer_env
+
+        atlas = f"{freesurfer_env()['FREESURFER_HOME']}/average"
+        atlas += f"/{h}.folding.atlas.acfb40.noaparc.i12.2016-08-02.tif"
+        more = ["-curv", "-threads", str(threads), f"{h}.sphere", atlas, f"{h}.sphere.reg"]
+        step("mris_register", more, [white, s / f"{h}.sulc", s / f"{h}.sphere"])
+        reg, _ = nb.freesurfer.read_geometry(s / f"{h}.sphere.reg")
+        write_surface(out / "sphere.reg.surf.gii", reg, faces, hemi, sphere=True)
+        print("done", head, hemi, seconds, flush=True)
 
 
 def errors(head: str, hemi: str, method: str, healthy: str, how: str) -> dict:
@@ -317,7 +319,7 @@ def measure(methods: list[str], heads: list[str] | None) -> None:
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("step", choices=("make", "surfaces", "patches", "measure"))
+    p.add_argument("step", choices=("make", "spheres", "surfaces", "patches", "measure"))
     p.add_argument("methods", nargs="*")
     p.add_argument("--heads", nargs="*", help="of patches: heads or groups of them (common.named)")
     p.add_argument("--threads", type=int, default=2)
@@ -327,12 +329,13 @@ def main() -> None:
         rng = np.random.default_rng(SEED)
         for head, hemi in LESIONS:
             make(head, hemi, rng)
-    elif a.step == "surfaces":
+    elif a.step in ("surfaces", "spheres"):
         with ThreadPoolExecutor(a.jobs) as pool:
             whom = [k for k in LESIONS if not a.heads or k[0] in a.heads]
-            for job in [pool.submit(surfaces, h, x, a.threads) for h, x in whom]:
+            jobs = [pool.submit(surfaces, h, x, a.threads, a.step == "surfaces") for h, x in whom]
+            for job in jobs:
                 job.result()
-        print("FINISHED surfaces", flush=True)
+        print("FINISHED", a.step, flush=True)
     elif a.step == "patches":
         whom = [(h, x) for h in named(a.heads or ["drawn"]) for x in HEMIS]
         with ProcessPoolExecutor(a.jobs) as pool:

@@ -234,11 +234,13 @@ fn surface_register<'py>(
                     sphere: &sphere,
                     maps: own.iter().map(|m| &m[..]).collect(),
                     weight: weight.as_deref(),
+                    measure: None,
                 },
                 &Input {
                     sphere: &target,
                     maps: theirs.iter().map(|m| &m[..]).collect(),
                     weight: None,
+                    measure: None,
                 },
                 &options,
             )?;

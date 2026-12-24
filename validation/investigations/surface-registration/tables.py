@@ -439,13 +439,16 @@ def patch_table() -> str:
     """A patch of the map changed, by what it holds and how far it reaches."""
     rows = []
     texts = {"flat": "folds gone", "deep": "one deep sulcus", "wrong": "wrong folds"}
-    for m in ("gentle", "gentle-w", "ours", "ours-w"):
+    names = dict(HURT) | {"ours-wide": "the same, the mask 5 mm too wide"}
+    names |= {"ours-narrow": "the same, 5 mm too narrow"}
+    for m in ("gentle", "gentle-w", "ours", "ours-w", "ours-wide", "ours-narrow"):
         r = load(f"patch-{m}")["rows"].values()
-        for key, values_ in (("kind", texts), ("reach", {20: "20 mm", 30: "30 mm", 40: "40 mm"})):
+        sizes = {} if m[5:] in ("wide", "narrow") else {20: "20 mm", 30: "30 mm", 40: "40 mm"}
+        for key, values_ in (("kind", texts), ("reach", sizes)):
             for value, text in values_.items():
                 v = [x for x in r if x[key] == value]
                 cells = [f"{statistics.mean(x[k] for x in v):.2f}" for k in FAR]
-                rows.append([HURT[m], text, str(len(v)), *cells])
+                rows.append([names[m], text, str(len(v)), *cells])
     return table(["mm on the sphere", "the patch", "hemispheres", *FAR.values()], rows)
 
 
@@ -461,12 +464,38 @@ def lead_table() -> str:
     return table([*head, "at a border in a sulcus", "at one across open cortex"], rows)
 
 
+#: The standard of our own.
+OWN = {
+    "freesurfer": "FreeSurfer 8.2.0",
+    "ours": "larmorx (HCP's sulcal depth)",
+    "std": "with the folds' weight, the amount of cortex and the curvature",
+    "own": "with the folds' weight, the curvature and the cortex's own measure",
+}
+
+
+def shift_table() -> str:
+    rows = []
+    for m in ("std", "own", "gentle"):
+        if not have(f"shift-ours-{m}"):
+            continue
+        r = load(f"shift-ours-{m}").values()
+        cells = [
+            f"{statistics.mean(v[k] for v in r):.2f}"
+            for k in ("each", "each_p95", "shared", "shared_p95")
+        ]
+        text = {"gentle": "for comparison: larmorx, gentle, on HCP's"} | OWN
+        rows.append([text[m], *cells, f"{max(v['shared_max'] for v in r):.2f}"])
+    head = ["mm on the sphere", "one person's map: mean", "95 % below"]
+    head += ["what all people's maps share: mean", "95 % below", "largest"]
+    return table(head, rows)
+
+
 #: The finest mesh and the curvature there.
 FINE = {
     "freesurfer": "FreeSurfer 8.2.0",
     "ours": "larmorx",
     "f7": "larmorx to 163,842 points",
-    "fine": "with the curvature on the two finest meshes",
+    "fine": "with the curvature on the finest of 40,962",
 }
 
 
@@ -729,6 +758,21 @@ def record() -> str:
         parts += ["### Spheres that arrive in any position", turned_table()]
     if have("arriving-wrong"):
         parts += ["### What a wrong end looks like: forty new people, both halves", wrong_table()]
+    if have("patch-ours"):
+        parts += [
+            "### A lesion: the map alone changed, on a hundred hemispheres",
+            "How far the cortex around the patch lands from where the same program lays it without the patch.",
+            patch_table(),
+        ]
+    if have("lesion-ours"):
+        parts += [
+            "### A lesion: the surface changed, and FreeSurfer 8.2.0's own programs run on it",
+            lesion_table(True),
+            "Lesion by lesion, the first 10 mm around it:",
+            lesion_each(),
+        ]
+    if have("tumour-ours"):
+        parts += ["### Real tumours: 15 patients, 17 hemispheres, on 11 partners", tumour_table()]
     parts += ["### The people", who()]
     METHODS["freesurfer"] = "FreeSurfer 8.2.0"
     return "\n\n".join(parts)
@@ -742,6 +786,7 @@ def narrowed(result: dict, keep) -> dict:
 
 
 def block() -> str:
+    kept = dict(METHODS)
     results = {m: load(m) for m in METHODS if (HERE / "results" / f"{m}.json").is_file()}
     parts = [
         "### The registrations on the six heads (12 hemispheres, 30 pairs)",
@@ -784,21 +829,54 @@ def block() -> str:
             f"By function, {len(FILM)} people who saw the same film:",
             function_table(files, names),
         ]
-    if have("combined-drawn"):
-        names = ("freesurfer", "ours", "two", "combined")
-        hand = {m: load(f"{m}-drawn") for m in names}
-        METHODS.update(two="with the curvature as a second map", combined="with all three")
+    if have("fine-drawn"):
+        METHODS.update(FINE)
+        hand = {m: load(f"{m}-drawn") for m in FINE}
         parts += [
-            "### More of the standard than its average sulcal depth (`own_standard.py`; an experiment)",
-            f"On the {len(DRAWN)} people with hand-drawn parcels. *All three*: the standard's folds weighted by how "
-            "alike they are between people, the amount of cortex and the curvature as further maps.",
+            "### A finer mesh, and the curvature on the finest one (an experiment)",
+            f"On the {len(DRAWN)} people with hand-drawn parcels. The curvature's average comes from the sixty people of "
+            "`standard_heads.py`; it counts half as much as the sulcal depth, and only on the mesh of 40,962 points.",
             drawn_table(hand),
-            "All three less the sulcal depth alone:",
-            drawn_compared(hand["ours"], hand["combined"]),
+            "With the curvature less without, by people:",
+            drawn_compared(hand["ours"], hand["fine"]),
+            f"The same on the {len(TABLE)} new people of the record's table:",
+            compared(ROWS, load("ours-new"), load("fine-new")),
         ]
-        del METHODS["two"], METHODS["combined"]
+        if have("function-film-fine"):
+            names = {m: METHODS[m] for m in ("freesurfer", "ours", "fine")}
+            files = {"film": "function-film-fine", "follow": "function-follow-fine"}
+            parts += [f"By function, {len(FILM)} people:", function_table(files, names)]
+    if have("lead"):
+        parts += [
+            "### Where FreeSurfer's lead in the hand-drawn parcels lies (`lead.py`)",
+            lead_table(),
+        ]
+    if have("own-drawn"):
+        METHODS.update(OWN)
+        hand = {m: load(f"{m}-drawn") for m in OWN}
+        parts += [
+            "### A standard of larmorx's own for fsLR (`own_standard.py`; an experiment)",
+            f"On the {len(DRAWN)} people with hand-drawn parcels.",
+            drawn_table(hand),
+            "With all of it less without, by people:",
+            drawn_compared(hand["ours"], hand["own"]),
+            f"The same on the {len(TABLE)} new people of the record's table:",
+            compared(ROWS, load("ours-new"), load("own-new")),
+        ]
+        if have("function-film-own"):
+            names = {m: METHODS[m] for m in ("freesurfer", "ours", "own")}
+            files = {"film": "function-film-own", "follow": "function-follow-own"}
+            parts += [f"By function, {len(FILM)} people:", function_table(files, names)]
+        parts += [
+            "How far a map on fsLR moves when the sphere it came by was laid on this standard and not on HCP's, on the "
+            f"{len(DRAWN)} people:",
+            shift_table(),
+        ]
     parts += ["### How far apart two registrations put the same point", spread()]
     parts += ["### Speed", timing()]
+    # (the experiments' names are this page's alone)
+    METHODS.clear()
+    METHODS.update(kept)
     return "\n\n".join(parts)
 
 
@@ -819,7 +897,17 @@ def main() -> None:
             "two-new",
             *(f"{m}-{n}" for m in METHODS for n in ("drawn", "drawn6")),
             "two-drawn",
-            "combined-drawn",
+            *(f"{m}-{n}" for m in ("fine", "std", "own") for n in ("drawn", "new")),
+            "f7-drawn",
+            "lead",
+            *(f"shift-ours-{m}" for m in ("std", "own", "gentle")),
+            *(f"function-{f}-{n}" for f in ("film", "follow") for n in ("fine", "own")),
+            *(f"lesion-{m}" for m in HURT),
+            *(
+                f"patch-{m}"
+                for m in ("gentle", "gentle-w", "ours", "ours-w", "ours-wide", "ours-narrow")
+            ),
+            *(f"tumour-{m}" for m in HURT),
             "arriving-turned",
             "arriving-wrong",
         }

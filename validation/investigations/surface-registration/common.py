@@ -337,7 +337,8 @@ class Locator:
 
 
 def sample(values: np.ndarray, faces: np.ndarray, face: np.ndarray, weight: np.ndarray):
-    return np.einsum("ij,ij->i", values[faces[face]], weight)
+    """``values`` (one number a vertex, or several) between the corners of the triangles found."""
+    return np.einsum("ij...,ij->i...", values[faces[face]], weight)
 
 
 def sample_label(labels: np.ndarray, faces: np.ndarray, face: np.ndarray, weight: np.ndarray):

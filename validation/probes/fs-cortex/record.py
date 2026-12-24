@@ -57,6 +57,8 @@ ABOUT = {
         "functions of the C library (GLIBC-07) move where its optimization ends (here by at most 0.7 to 5.3 mm at one "
         "vertex, on every head). `freesurfer-mris-register.md` measures it against how far FreeSurfer's own result "
         "moves when one vertex of its input changes by one last bit",
+        "memory": "its function called once for recon-all's call on ds000005 sub-01's classic run: too long for the "
+        "suite, FreeSurfer takes 10 minutes",
         "golden_test": "rca_surfreg_golden",
         "script": True,
         "threads": "which `mris_register` uses",

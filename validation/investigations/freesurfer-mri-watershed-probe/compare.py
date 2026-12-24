@@ -12,7 +12,8 @@ a scanner-to-scanner form of the transform): the official program (by name, one 
 mode (``{mode}`` in its command line: ``reproduce``, FreeSurfer's results, then ``fix``, the default).
 Compared: the exit status, both streams (the candidate's ``larmorx:`` notice lines set apart) and
 every file the run leaves, provenance aside (``larmorx_validation.freesurfer.files.same_result``).
-Masked: the largest-component search's heap usage (each process's own memory) and the main basin's
+``PROBE`` draws calls at random for random testing (``docs/validation/difftest.md``). Masked: the
+largest-component search's heap usage (each process's own memory) and the main basin's
 printed size (FS-1656: it changes from run to run). ``--heads`` adds recon-all's call on the six
 recorded heads. No case gives the official program a diagnostic setting: its licence check prints
 the licence file from a diagnostic level of 1.
@@ -45,6 +46,8 @@ REPO = HERE.parents[2]
 sys.path.insert(0, str(REPO / "validation" / "src"))
 
 from larmorx_validation import oracle_cache  # noqa: E402
+from larmorx_validation.freesurfer import blackbox  # noqa: E402
+from larmorx_validation.freesurfer.blackbox import Probe  # noqa: E402
 from larmorx_validation.freesurfer.files import same_result  # noqa: E402
 from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env  # noqa: E402
 from larmorx_validation.oracle_cache.store import workspace  # noqa: E402
@@ -183,7 +186,7 @@ def split_notices(text: str) -> tuple[str, list[str]]:
 def make_inputs(ws: Path, d: Path) -> None:
     """The head's inputs and the volumes made from them, in ``d``."""
     mri = ws / "oracles/freesurfer-8.2.0/runs" / RUN / "subjects/sub-01/mri"
-    (d / "transforms").mkdir(parents=True)
+    (d / "transforms").mkdir(parents=True, exist_ok=True)
     for name in ("T1.mgz", "nu.mgz", LTA):
         shutil.copyfile(mri / name, d / name)
     shutil.copyfile(mri / "orig/001.mgz", d / "001.mgz")
@@ -249,6 +252,49 @@ def dice(a: Path, b: Path) -> float | None:
         return None
     total = int(x.sum()) + int(y.sum())
     return (2 * int((x & y).sum()) / total if total else 1.0) if x.shape == y.shape else None
+
+
+def drawn(rng: np.random.Generator) -> list[str]:
+    """A call at random: the volume, the atlas, the watershed's numbers, the surfaces and the edits together."""
+    chance = lambda p: rng.random() < p  # noqa: E731
+    pick = lambda *x: str(x[rng.integers(len(x))])  # noqa: E731
+    number = lambda lo, hi: f"{rng.uniform(lo, hi):.2f}"  # noqa: E731
+    volume = pick("T1.mgz", "T1.mgz", "fl.mgz", "nu.mgz", "001.mgz")
+    words = ["-T1"] if volume in ("T1.mgz", "fl.mgz") else []
+    atlas = chance(0.45)
+    words += A if atlas else []
+    if atlas:
+        for option, p, value in (("-b", 0.2, lambda: number(0.1, 1)), ("-w", 0.2, lambda: number(0.1, 1))):  # fmt: skip
+            words += [option, value()] if chance(p) else []
+        words += [w for w in ("-no_ta", "-no_seedpt", "-no_wta", "-atlas") if chance(0.15)]
+    words += [pick("-less", "-more")] if chance(0.25) else []
+    words += [
+        w
+        for w, p in (("-n", 0.15), ("-first_temp", 0.15), ("-wat", 0.12), ("-noT1", 0.05))
+        if chance(p)
+    ]
+    for option, p, value in (
+        ("-h", 0.35, lambda: [str(rng.integers(1, 60))]), ("-t", 0.2, lambda: [str(rng.integers(5, 90))]),
+        ("-c", 0.15, lambda: [str(k) for k in rng.integers(118, 139, 3)]), ("-r", 0.15, lambda: [str(rng.integers(55, 95))]),
+        ("-man", 0.1, lambda: [str(k) for k in np.sort(rng.integers(5, 90, 3))]), ("-dark", 0.08, lambda: [str(rng.integers(0, 6))]),
+        ("-surf", 0.2, lambda: ["./s"]), ("-brainsurf", 0.15, lambda: ["./b"]), ("-shk_br_surf", 0.1, lambda: [str(rng.integers(1, 6)), "./k"]),
+        ("-xthresh", 0.1, lambda: [number(80, 130)]), ("-mask", 0.15, lambda: ["nu.mgz", "m.mgz"]),
+    ):  # fmt: skip
+        words += [option, *value()] if chance(p) else []
+    for _ in range(int(rng.integers(0, 4)) if chance(0.3) else 0):
+        words += ["-s", *(str(k) for k in rng.integers(90, 167, 3))]
+    words += ["-LABEL"] if "-surf" in words and chance(0.4) else []
+    return [*words, volume, "o.mgz"]
+
+
+#: The same inputs and draws for the shared driver and random testing (``docs/validation/difftest.md``).
+PROBE = Probe(
+    program="mri_watershed",
+    cases=lambda n, seed: [blackbox.random_case(PROBE, k) for k in range(seed, seed + n)],
+    inputs={"small": lambda ws, d: make_inputs(ws, d)},
+    mask=mask,
+    drawn=drawn,
+)
 
 
 def main() -> int:

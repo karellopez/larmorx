@@ -109,3 +109,37 @@ its gradient, and the gradient is scaled by the mean inverse variance over the s
 beside one another are refused at a stride of one point only; a real-valued input's peak is cut to a whole number and its
 atlas image not rounded; with a starting transform the output keeps that file's array and the first call is held against
 the criterion before the intensities were scaled.
+
+## `mri_ca_label` (`src/ca/`)
+
+**Clean-room implementation. No FreeSurfer code was used.**
+
+A third program-level clean room on the same atlas: FreeSurfer 8.2.0's `mri_ca_label` (every voxel of a head given its
+structure's label), written from [`specs/mri_ca_label.md`](../../specs/mri_ca_label.md) by the same clean-room chain
+(relay 41, 2026-12-23) under the same rules as above. Also used: `specs/freesurfer-mri-ca-register.md` §4.9 and §4.10,
+`specs/freesurfer-io.md` §142, `specs/freesurfer-filter.md` §22 and §24, `specs/freesurfer-core.md` §9,
+`specs/freesurfer-volume.md` §38, the open tool `validation/investigations/freesurfer-mri-ca-label-compare/`, FreeSurfer's
+own runs of it (the volumes the program writes after each step, its renormalised atlas, its output) and black-box runs of
+the official program on the small atlas of `validation/investigations/freesurfer-cleanroom-calabel/small.py`, through the
+oracle-output cache.
+
+| Piece | Spec | Relay |
+|---|---|---|
+| the command line, the help (`ca/cli.rs`, `ca/help.rs`), the run, its files and its messages (`ca/program.rs`) | §2, §3, §6 | 41 |
+| where each voxel falls in the atlas: the morph's inverse to FreeSurfer's last bit, an affine in single precision (`ca/map.rs`; the voxels filled in cells of four numbers, the last means by rows: FREE) | §4.1 | 41 |
+| the atlas before the labelling (`ca/model.rs`; the removals, the variances and the means are `model.rs`'s) | §4.2, §5.1 | 41 |
+| the classes chosen and the logarithms made once (`ca/table.rs`; FREE), the posterior among the neighbours, the first labelling, the image's likelihood (`ca/field.rs`) | §4.3, §4.4 | 41 |
+| the renormalisation, shared with `mri_ca_register`: every structure and its erosion found in one pass (`renorm.rs`; FREE) | §4.5 | 41 |
+| labels unlikely at their place, with what each unlikely voxel adds kept per cube of 4³ voxels and label (`ca/unlikely.rs`; FREE) | §4.6 | 41 |
+| cortex against white matter, the hippocampus, the amygdala (`ca/edits.rs`) | §4.7 to §4.9 | 41 |
+| the passes among the neighbours as events (`ca/gibbs.rs`; FREE) | §4.10 | 41 |
+| the small pieces, joined as lists (`ca/pieces.rs`) | §4.11 | 41 |
+| the random orders: the generator's words two at a time, only the voxels asked about followed (`ca/order.rs`, with `larmorx_core::vnl_random`; FREE) | §4.12 | 41 |
+| labels from another segmentation, white matter beside the putamen (`ca/insert.rs`) | §5.11, §5.12 | 41 |
+
+Observed in FreeSurfer's runs, where the spec does not say it (HANDOFF 282 to 300): the means' smoothing and their
+regularisation multiply in single precision and add in double; a structure's peak is a single-precision number; the
+hypointensities §4.6 leaves alone and `-nowmsa` takes out are 77 to 79, not 80; §4.6's first call only follows a
+renormalisation; the hippocampus's rule 1 takes a class only when it has training, else the nearest trained one; the
+0.9 of §4.7 is compared in double; the density is `1 / (sqrt(2 pi) sqrt(v)) exp(-d / 2)` with `d` in single precision, and
+the first pass's order shows its last bit; with `-r` the output has the header of the labels given.

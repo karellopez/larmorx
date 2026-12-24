@@ -216,9 +216,11 @@ pub struct N4Settings {
     pub shrink: u32,
     /// The thread count of the port's own work (the result does not depend on it).
     pub threads: usize,
-    /// D13's mode (ANTS-38 and ANTS-39 of larmorx-image's N4) and the C library's bits (glibc's
-    /// with `reproduce`).
+    /// D13's mode (ANTS-38 and ANTS-39 of larmorx-image's N4).
     pub mode: UpstreamDefects,
+    /// The C library's own functions ([`Globals::original_rounding`]), not the correctly rounded
+    /// ones.
+    pub glibc: bool,
     /// ANTS-40 corrected (the zero and negative voxels left out of N4's log image), with the
     /// default mode only: an explicit opt-in of the Rust interface. `false` (the program's
     /// command line, always): FreeSurfer's behaviour in both modes (FS-1335, rule C until
@@ -332,7 +334,7 @@ pub fn n4_correct(
     p.iterations = s.iterations.clone();
     p.convergence_threshold = 0.0;
     p.upstream_defects = s.mode;
-    p.glibc_math = s.mode.reproduce();
+    p.glibc_math = s.glibc;
     let keep = s.mode.reproduce() || !s.correct_zeros;
     p.keep_nonpositive = Some(keep);
     let result = n4_bias_field(
@@ -367,7 +369,7 @@ pub fn n4_correct(
         s.threads,
     )
     .map_err(filter_error)?;
-    let glibc = s.mode.reproduce();
+    let glibc = s.glibc;
     for (f, &a) in field.iter_mut().zip(&image.data) {
         let x = f64::from(*f);
         let b = if glibc {

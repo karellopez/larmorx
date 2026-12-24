@@ -8,8 +8,6 @@
 //! ([`super::template`]) makes the brain's surface, which masks it, and the other surfaces and
 //! labels asked for ([`label_voxels`], 7336-7415).
 
-use std::io::Write;
-
 use larmorx_core::cfmt;
 use larmorx_core::defects::{FS_1665, FS_1666};
 use larmorx_freesurfer_core::globals::Globals;

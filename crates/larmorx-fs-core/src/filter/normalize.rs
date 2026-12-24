@@ -158,7 +158,7 @@ impl Process {
         }
         self.direct_needs_voxels(c, "the control volume")?;
         let bytes = self.control_bytes(c);
-        let mut out = Vec::with_capacity(n[0] * n[1] * n[2]);
+        let mut out = larmorx_core::pages::room(n[0] * n[1] * n[2]);
         for z in 0..n[2] as i64 {
             for y in 0..n[1] as i64 {
                 for x in 0..n[0] as i64 {
@@ -296,7 +296,7 @@ impl Process {
         }
         let n: usize = extents(src).iter().product();
         let mut odd = false;
-        let mut all = Vec::with_capacity(n);
+        let mut all = larmorx_core::pages::room(n);
         for i in 0..n {
             let v = v.get(i);
             if v > -2147483648.0 && v < 2147483648.0 {

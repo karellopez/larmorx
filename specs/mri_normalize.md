@@ -65,7 +65,7 @@ table says so).
 | `-conform`, `-noconform` | | conforming on, off | `interpolating and embedding volume to be 256^3...`, `not interpolating and embedding volume to be 256^3...` |
 | `-aseg`, `-segmentation` | `<name>` | the segmentation | `using segmentation for initial intensity normalization` |
 | `-gentle` | | the gentle 3-D passes | `performing kinder gentler normalization...` |
-| `-label` | `<label>` | reads the label at once | `reading control points from label file <label>`; unread: `<program>: could not read label from <label>` (status 255) |
+| `-label` | `<label>` | reads the label at once | `reading control points from label file <label>`; unread: `<program>: could not read label from <label>` (status 255); for a file that is not there the C library's `perror` line comes first, then `error: Invalid argument` before that message **(observed)** |
 | `-lonly`, `-label_only`, `-labelonly` | `<label>` | as `-label`, and file points only, no 1-D normalisation | `only applying control points from label file <label>` |
 | `-file_only`, `-fonly`, `-fileonly` | `<name>` | the control-point file, file points only, no 1-D normalisation | `using control points from file <name>...`, `only using file control points...` |
 | `-seed` | `<n>` | the random seed (C's `atol`) | `setting seed for random number genererator to <atoi(n)>` |
@@ -114,7 +114,7 @@ the segmentation's type) and the intensity volume V, with `b` = intensity below 
 truncated):
 
 1. C binarised at 1 (0 and 1); its signed distance transform (label 1, no distance limit) times
-   -1; the non-maximum suppression of that (threshold 0, both directions); C replaced by the
+   -1; the non-maximum suppression of that (threshold 0, direction 1); C replaced by the
    suppression binarised at 1 (0 and 1).
 2. The histogram of V over C's label 1 (256 bins), smoothed with sigma 2 into a copy; the highest
    peak in bins 1 to the last; `peak` = that bin's value truncated to `int`; `thresh = peak - b`.
@@ -223,11 +223,11 @@ below are the library modules' (`specs/freesurfer-volume.md`, `freesurfer-filter
   input's (`MRImatchDimensions`: equal extents and sizes within `FLT_EPSILON`), `resampling
   renormalization volume`, resampled trilinearly onto the input (`r.mgz` written in the working
   folder). A uchar control volume of its geometry: its voxels equal to `renorm_val` (110 unless
-  set) marked 1 (`c.mgz`), eroded `-erode` times (`e.mgz`), the file's or label's points added
-  (with `-f` or a label); the bias field built from the input and those points (`b.mgz`); with a
+  set) marked 1 (`c.mgz`), eroded `-erode` times (`e.mgz`), a label's points added (**`-f`'s file is never read in this program**: no
+  message, no point); `c.mgz` and `e.mgz` have the renormalisation volume's header (no command line of this run); the bias field built from the input and those points (`b.mgz`); with a
   bias sigma above 0, `smoothing bias field with sigma=%2.3f` and the field smoothed by a
   Gaussian of that sigma (in voxels) along the three axes (`bs.mgz`); the input divided by the
-  field and scaled to 110; `writing normalized volume to <output>`, written; status 0.
+  field and scaled to 110 (`MRIapplyBiasCorrectionSameGeometry`, `specs/freesurfer-filter.md` §26); `writing normalized volume to <output>`, written; status 0.
 - **`-surface`** (one or more): `-f`'s file or the label's points first, then one gentle 3-D pass
   with those points only into a new volume (else `Copying mri_dst from mri_src`, a copy). For each
   surface in the order given: read (unread: `<program>: could not surface <name>`, status 255),
@@ -258,8 +258,8 @@ below are the library modules' (`specs/freesurfer-volume.md`, `freesurfer-filter
 - **`-r <control> <bias>`** (after `-conform` and `-mask` below): the bias (unread: `<program>:
   could not read bias volume <name>`, status 252) and control volumes read (`<program>: could not
   read control volume <name>`, 252), the control volume binarised at 1 (0 and 128), the product
-  of the bias and the input, its mean over the 128 voxels `m`: `mean in wm is %2.0f, scaling by
-  %2.2f` (`m`, `110 / m`), the product scaled by `110 / m` (as a float), written; status 0.
+  of the bias and the input **in this order** (a volume of the bias's type and header: no command line in the output), its mean over the 128 voxels `m`: `mean in wm is %2.0f, scaling by
+  %2.2f` (`m`, `110 / m`), the product scaled by `110 / m` (the quotient in double, then a float), written; status 0.
 
 ### 3.3 The normalisation
 
@@ -271,9 +271,9 @@ below are the library modules' (`specs/freesurfer-volume.md`, `freesurfer-filter
    and 1) and made uchar (no scaling), the mean `m` of the input in it (`mean in wm is %2.0f,
    scaling by %2.2f`), the input scaled by `110 / m` into the result; the white-matter outliers
    removed from the control volume (§2.3, `intensity_below / 2` truncated to an integer); the bias
-   field built from the result and filled by the soap bubble (50 iterations, change 1), and applied
+   field built from the result with sigma 0 (`performing soap bubble smoothing, sigma = 0...`), then filled by the soap bubble (50 iterations, change 1), and applied
    to the result in place.
-3. `-grad <t>`: the input smoothed by a Gaussian of 0.5 voxels, its Sobel gradient's magnitude
+3. `-grad <t>`: the input smoothed by a Gaussian of 0.5 voxels (`MRIgaussian1d(0.5, -1)`, `MRIconvolveGaussian` into a new volume of the input's type), its Sobel gradient's magnitude
    (`m.mgz`) at or above `t` marked 1 in a uchar volume (`nc.mgz`): the voxels that cannot be
    control points (replacing `-atlas`'s mask).
 4. The input made float (no scaling); when conformed, its negative voxels set to 0.
@@ -282,17 +282,18 @@ below are the library modules' (`specs/freesurfer-volume.md`, `freesurfer-filter
    <name> must be conformed` (253); `aseg read with width <w> (src width <w>)`; resampled by
    nearest neighbour onto the input when its extent or type differs (`************** resampling
    aseg to account for mismatch with source image ***************`; a resampling that fails:
-   FS-1017).
+   FreeSurfer has no segmentation then and goes on as without `-aseg`, step 9, status 0, as `reproduce` does; by default FS-1017's error).
 6. `normalizing image...` (verbose, the default). The timer starts. `-f`'s control points read
    (`specs/freesurfer-filter.md`'s control-point file); `-w`'s control-point volume name kept.
 7. Without `-l`: with the gentle pass with control points on (the default) and a file or label:
    `Doing gentle normalization with control points/label`, one gentle 3-D pass from the input with
-   those points only (intensities `above` and `below / 2`) into a new result; else `NOT doing
+   those points only (intensities `above` and `below / 2`) into a new result (**this pass scales the input itself in place**, `specs/freesurfer-filter.md` §26: whatever takes
+   the input later, the copy of step 9 or the 1-D normalisation, takes the scaled one); else `NOT doing
    gentle normalization with control points/label` and a copy of the input.
 8. With `-aseg`: `processing with aseg`; a clone of the segmentation with its labels 2 and 41
    copied as control points; `removing outliers in the aseg WM...` (§2.2, from the result of 7,
    `intensity_below` truncated); binarised at 1 (0 and 1) and made uchar; the file's or label's
-   points added; with `-interior`, §2.4 (`1.25 below`, the segmentation given); `Building bias
+   points added with value 1, each tested on the input (as step 7 left it: `MRI=0, skipping!!!!!` where it is not above 0); with `-interior`, §2.4 (`1.25 below`, the segmentation given); `Building bias
    image`; with a bias sigma above 0, `Smoothing with sigma %g` and the field smoothed; `-c`'s
    volume (`Writing output control points volume to <name>`); `Applying bias correction`: the
    result divided by the field and scaled to 110 in place.
@@ -300,13 +301,13 @@ below are the library modules' (`specs/freesurfer-volume.md`, `freesurfer-filter
    `-lonly`, `-fonly`): `MRInormInit(): `, `MRInormalize(): ` and the 1-D normalisation of the
    input into the result (`specs/freesurfer-filter.md`), which, when it fails, prints `1d
    normalization failed - trying no1d...` and continues as `-no1d`. With `-no1d`: with file points
-   only and SNR off, or `-gentle` with a file, the result so far (a copy when there is none); else
+   only and SNR off, or `-gentle` with a file (with SNR on too), the result so far (a copy when there is none); else
    with SNR off and `-interior`, `computing initial normalization using surface interiors`: a uchar
    control volume of the input's geometry, §2.4 (no segmentation) on the result so far, the bias
    field built, smoothed (bias sigma above 0) and the input divided by it into the result (after a
    failed 1-D pass: FS-1017); else with SNR off and no `-l`, a copy of the input; with SNR on,
    `computing initial normalization using SNR...` and the high-signal normalisation of the input
-   (`specs/freesurfer-filter.md`) into the result. No result: `<program>: could not allocate
+   (`specs/freesurfer-filter.md`) into the result so far (in its type: bytes after `-l` of a volume of bytes). No result: `<program>: could not allocate
    volume` (252).
 10. Unless file points only: one gentle 3-D pass of the result in place (intensities `above`,
     `below / 2`).
@@ -325,7 +326,7 @@ below are the library modules' (`specs/freesurfer-volume.md`, `freesurfer-filter
     (7), rounded to the nearest second, as minutes and seconds; status 0.
 
 **FS-1017** (rule B): where a step gives no volume and FreeSurfer goes on with none (`-conform`'s
-conforming or a resampling that fails, `-mask_orig`'s volume unread, `-no1d` with `-interior`
+conforming or a resampling that fails (but the segmentation's in §3.3 step 5, which does not crash), `-mask_orig`'s volume unread, `-no1d` with `-interior`
 after a failed 1-D pass, `-r` or `-l` without their names), FreeSurfer crashes; both modes end
 with `mri_normalize: <step> gave no volume (FreeSurfer crashes here)` (standard error, status 1).
 

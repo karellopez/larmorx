@@ -29,7 +29,7 @@
 #![allow(clippy::needless_range_loop)]
 
 use larmorx_core::defects::FS_113;
-use larmorx_core::math::{self, Libm};
+use larmorx_core::math::{self};
 use larmorx_freesurfer_core::diag;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_UNSUPPORTED, Fatal};
@@ -711,7 +711,7 @@ pub fn anisotropic_scale(mris: &mut Mris, sx: f32, sy: f32, sz: f32) -> i32 {
 /// and every product in float, as FreeSurfer writes them.
 pub fn rotate(g: &Globals, mris: &mut Mris, alpha: f32, beta: f32, gamma: f32) {
     dist::free_dists_but_not_orig(mris);
-    let libm = Libm::quiet(g.mode());
+    let libm = g.libm_quiet();
     let (sa, sb, sg) = (libm.sinf(alpha), libm.sinf(beta), libm.sinf(gamma));
     let (ca, cb, cg) = (libm.cosf(alpha), libm.cosf(beta), libm.cosf(gamma));
     // the products and sums in the official build's operand order (its object code: GCC

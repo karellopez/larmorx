@@ -3,8 +3,8 @@
 **Closed to FreeSurfer clean-room implementers** (source-derived: it names FreeSurfer's functions).
 Written by track D's spec writer (FreeSurfer's foundations, queue item 3.1-08, 2026-11-12) for the
 replicas (`larmorx-freesurfer`, `reproduce`) and for whoever writes the missing glibc-exact
-functions. larmorx's **default** stays correctly rounded everywhere (CLAUDE.md rule 5); the question
-here is only what `reproduce` (the bit-for-bit mode the parity checks use) needs: where FreeSurfer's
+functions. larmorx's **default** is correctly rounded (CLAUDE.md rule 5) but in three programs since
+2026-12-23 (§8); the question here is only what `reproduce` (the bit-for-bit mode the parity checks use) needs: where FreeSurfer's
 results depend on glibc 2.35's own last bits, a replica needs glibc's function, and where they do
 not, the correctly rounded one gives FreeSurfer's results too. Every claim below is measured (the
 tools: `validation/investigations/freesurfer-libm-inventory/`, closed, and the open shim
@@ -312,3 +312,34 @@ contiguous, so no block is empty: no `0/0`), `mri_robust_template`. Both are str
 distinguishable keys: every correct sort gives the same arrangement, and no spec of libstdc++'s sort
 is needed (unlike FSL-22's). **`bsearch`** (`mrisComputeDefectMRILogUnlikelihood_wkr`) only tests
 whether a face number is in a sorted list: any correct binary search.
+
+## 8. Whose functions the programs take: `--rounding` (2026-12-23)
+
+The user's decision: `mri_watershed`, `mris_fix_topology` and `mris_register` compute with the C library's
+functions by default, as FreeSurfer's build does, and an option turns that off. `--rounding auto|exact|original`
+(before the family; `LARMORX_ROUNDING`; `larmorx_core::math::Rounding`) is one choice for every program:
+
+| | `fix` (the default mode) | `reproduce` |
+|---|---|---|
+| `auto` (the default) | the three programs: the C library's; the others: exactly rounded | the C library's |
+| `exact` | exactly rounded | exactly rounded (the defects reproduced, the last bits not FreeSurfer's) |
+| `original` | the C library's | the C library's |
+
+- **Why these three.** Each searches, and goes on from the better of two nearly equal results, so one last bit
+  moves its end: `tanh`, `tanhf` and `atan2f` in the skull strip (Dice 0.990 to 1.000 with FreeSurfer's own
+  brain), `logf`, `acosf` and `tanhf` in the topology fixer (another retessellation on 12 of 36 recorded
+  steps), `atan2f` in the registration (0.02 to 0.79 mm on average over a hemisphere). In the other programs a
+  last bit stays one.
+- **How it reaches the code.** A program makes its globals from its settings (`Globals::of`; the three programs
+  `Globals::of_original_rounding`), and each site asks the run for its functions: `Globals::libm` (with GLIBC-07's
+  witness), `libm_quiet`, `original_rounding`; `libm_original` where the port takes glibc's in both modes unless
+  `exact` is asked for (the nonlinear area and distance terms of the surface deformations, `mris_jacobian`'s
+  `log10f`, `mris_register`'s multi-scale weights). `validation/tests/test_freesurfer_rounding.py` names a site that
+  chooses by the mode alone.
+- **GLIBC-07's notice** is given only where the choice follows the mode (exactly rounded with `fix`, the C library's
+  with `reproduce`): the three programs do not name it by default, nor does a run with the other choice asked for.
+- **What it does not reach:** the functions exactly rounded in both modes by earlier decisions (`tan`, `asin`,
+  `acos`, `atan`, `atan2`, `hypot`: no version with glibc's bits exists), the hash of the STL reader's points and
+  the `atan2f` of `fastApproxAtan2f`'s slow path (`FREESURFER_fastApproxAtan2f_use_atanf2`, which no program sets),
+  glibc's always.
+- The clean rooms take no part in it.

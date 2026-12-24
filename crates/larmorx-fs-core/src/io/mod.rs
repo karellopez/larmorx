@@ -25,7 +25,7 @@
 //! ([`niiread`], part 15, §97 to §99; the header's fields in [`niiheader`]), with the defects §86.4,
 //! §89.4, §92.4, §94.4 and §99.4 index; ANALYZE pairs and series ([`analyze`], [`analyzewrite`],
 //! part 16, §101 and §102), COR folders ([`cor`], §104), bshort and bfloat volumes ([`bvolume`], §105; part
-//! 19), volumes read whole ([`conformed`] with [`mriread`], parts 30 and 31) and GCA morphs read as volumes (`gcamorph`, part 33, §142). The rest of the
+//! 19), volumes read whole ([`conformed`] with [`mriread`], parts 30 and 31) and GCA morphs read as volumes ([`morphs`], part 33, §142). The rest of the
 //! registration files ([`regfile`], §75) is here too; the text colour tables, labels and point sets
 //! (parts 9 to 12) are [`crate::labels`].
 //! FreeSurfer runs none of these parts on threads (§1, §10, §19, §25, §34, §40, §48, §56, §84, §88,
@@ -46,11 +46,11 @@ pub mod conformed;
 pub mod cor;
 pub mod cstream;
 pub mod ctabbin;
+pub mod curv;
 pub mod dicomid;
 pub mod dti;
 pub mod format;
 pub mod fstags;
-mod gcamorph;
 pub mod gii;
 pub mod gz;
 pub mod image;
@@ -59,6 +59,7 @@ pub mod matlab;
 pub mod matread;
 pub mod mgh;
 pub mod mghwrite;
+pub mod morphs;
 pub mod mosaic;
 pub mod mriread;
 pub mod mriwrite;
@@ -76,6 +77,7 @@ pub mod slots;
 pub mod swapbuf;
 pub mod tags;
 mod tailgz;
+pub mod transform;
 pub mod tsv;
 pub mod whole;
 pub mod xfmfile;

@@ -37,6 +37,8 @@ enum Kind {
         readable: bool,
         writable: bool,
     },
+    /// A whole file read into memory at its opening ([`CFile::open_whole`]): `bytes[at..]` not yet read.
+    Memory { bytes: Vec<u8>, at: usize },
     /// A directory opened for reading: every read fails with `EISDIR`.
     Dir,
 }
@@ -159,6 +161,38 @@ impl CFile {
         }))
     }
 
+    /// `fopen(name, "rb")` with the whole file read at once: the same stream to its reader, and the bytes not yet
+    /// read are there to look at ([`CFile::rest`]). Where that one read fails, the stream is an ordinary one.
+    pub fn open_whole(name: &[u8]) -> Result<CFile, i32> {
+        let mut f = CFile::open(name, b"rb")?;
+        if let Kind::File { file, .. } = &mut f.kind {
+            let size = file.metadata().map_or(0, |m| m.len()) as usize;
+            let mut bytes = Vec::with_capacity(size + 1);
+            if file.read_to_end(&mut bytes).is_err() {
+                return CFile::open(name, b"rb");
+            }
+            f.kind = Kind::Memory { bytes, at: 0 };
+        }
+        Ok(f)
+    }
+
+    /// The bytes not yet read of a file read whole ([`CFile::open_whole`]; none of another stream).
+    pub fn rest(&self) -> &[u8] {
+        match &self.kind {
+            Kind::Memory { bytes, at } => &bytes[*at..],
+            _ => &[],
+        }
+    }
+
+    /// `n` of the bytes [`CFile::rest`] shows, read (all of them when there are fewer).
+    pub fn skip(&mut self, n: usize) {
+        if let Kind::Memory { bytes, at } = &mut self.kind {
+            let n = n.min(bytes.len() - *at);
+            *at += n;
+            self.pos += n as u64;
+        }
+    }
+
     fn with(kind: Kind) -> CFile {
         CFile {
             kind,
@@ -242,6 +276,7 @@ impl CFile {
                     }
                 }
             }
+            Kind::Memory { bytes, at } => Ok(bytes.len() - *at),
             Kind::Dir => Err(EISDIR),
         }
     }
@@ -303,15 +338,16 @@ impl CFile {
                     break;
                 }
                 Ok(_) => {
-                    let Kind::File {
-                        buf, start, end, ..
-                    } = &mut self.kind
-                    else {
-                        unreachable!("only a file fills");
+                    let (from, at) = match &mut self.kind {
+                        Kind::File {
+                            buf, start, end, ..
+                        } => (&buf[..*end], start),
+                        Kind::Memory { bytes, at } => (&bytes[..], at),
+                        Kind::Dir => unreachable!("a folder does not fill"),
                     };
-                    let n = (*end - *start).min(out.len() - got);
-                    out[got..got + n].copy_from_slice(&buf[*start..*start + n]);
-                    *start += n;
+                    let n = (from.len() - *at).min(out.len() - got);
+                    out[got..got + n].copy_from_slice(&from[*at..*at + n]);
+                    *at += n;
                     got += n;
                 }
                 Err(e) => {
@@ -380,12 +416,11 @@ impl CFile {
                 self.eof = true;
                 Ok(None)
             }
-            Ok(_) => {
-                let Kind::File { buf, start, .. } = &self.kind else {
-                    unreachable!("only a file fills");
-                };
-                Ok(Some(buf[*start]))
-            }
+            Ok(_) => Ok(Some(match &self.kind {
+                Kind::File { buf, start, .. } => buf[*start],
+                Kind::Memory { bytes, at } => bytes[*at],
+                Kind::Dir => unreachable!("a folder does not fill"),
+            })),
             Err(e) => {
                 self.error = true;
                 Err(e)
@@ -395,11 +430,16 @@ impl CFile {
 
     /// The byte [`CFile::peek`] saw, read.
     pub fn advance(&mut self) {
-        if let Kind::File { start, end, .. } = &mut self.kind
-            && *start < *end
-        {
-            *start += 1;
-            self.pos += 1;
+        match &mut self.kind {
+            Kind::File { start, end, .. } if *start < *end => {
+                *start += 1;
+                self.pos += 1;
+            }
+            Kind::Memory { bytes, at } if *at < bytes.len() => {
+                *at += 1;
+                self.pos += 1;
+            }
+            _ => {}
         }
     }
 
@@ -462,7 +502,7 @@ impl CFile {
                     }
                 }
             }
-            Kind::Dir => Err((0, EBADF)),
+            Kind::Memory { .. } | Kind::Dir => Err((0, EBADF)),
         };
         match r {
             Ok(()) => {
@@ -514,6 +554,9 @@ impl CFile {
             *start = 0;
             *end = 0;
             self.pos = pos;
+        } else if let Kind::Memory { bytes, at } = &mut self.kind {
+            *at = (pos as usize).min(bytes.len());
+            self.pos = *at as u64;
         }
         self.eof = eof;
         Ok(())

@@ -108,7 +108,8 @@ pub fn read_intensities(p: &mut Process, files: &[Vec<u8>], place: &Place) -> Re
             Ok(fh) => fh,
             Err(e) => {
                 p.errno = e.raw_os_error().unwrap_or(2);
-                let mut t = b"mri_ca_register: could not open intensity tracking file ".to_vec();
+                let mut t = p.progname.clone();
+                t.extend_from_slice(b": could not open intensity tracking file ");
                 t.extend_from_slice(file);
                 p.error_printf(codes::NO_FILE, &t);
                 p.flush();
@@ -135,18 +136,20 @@ pub fn read_intensities(p: &mut Process, files: &[Vec<u8>], place: &Place) -> Re
                     (l.unwrap_or(pl), s.unwrap_or(ps), o.unwrap_or(po))
                 }
                 _ => {
+                    let program = String::from_utf8_lossy(&p.progname).into_owned();
                     return Err(ri_error(
                         p,
                         format!(
-                            "mri_ca_register: could not read a label, scale and offset from line {n} of {name}"
+                            "{program}: could not read a label, scale and offset from line {n} of {name}"
                         ),
                     ));
                 }
             };
             if !(0..=MAX_LABEL as i32).contains(&l) {
+                let program = String::from_utf8_lossy(&p.progname).into_owned();
                 return Err(ri_error(
                     p,
-                    format!("mri_ca_register: label {l} out of range in {name}"),
+                    format!("{program}: label {l} out of range in {name}"),
                 ));
             }
             scale[l as usize] = s;
@@ -176,7 +179,8 @@ pub fn read_intensities(p: &mut Process, files: &[Vec<u8>], place: &Place) -> Re
     })
 }
 
-/// The atlas in `-write_gca`'s layout (spec §4.11 items 1 to 4), big-endian.
+/// The atlas in `-write_gca`'s layout (spec §4.11 items 1 to 4), big-endian; with the labels beside
+/// each class where the atlas was read with them (`mri_ca_label`).
 pub fn gca_bytes(atlas: &Atlas) -> Vec<u8> {
     let mut b = Vec::with_capacity(64 << 20);
     let fl = |b: &mut Vec<u8>, v: f32| b.extend_from_slice(&v.to_be_bytes());
@@ -191,7 +195,15 @@ pub fn gca_bytes(atlas: &Atlas) -> Vec<u8> {
         it(&mut b, d as i32);
     }
     it(&mut b, atlas.ninputs as i32);
-    it(&mut b, atlas.flags | 1);
+    let beside = atlas.neighbours.as_ref();
+    it(
+        &mut b,
+        if beside.is_some() {
+            atlas.flags
+        } else {
+            atlas.flags | 1
+        },
+    );
     let n = atlas.ninputs;
     let ncov = atlas.ncov();
     for node in 0..atlas.nodes() {
@@ -208,6 +220,16 @@ pub fn gca_bytes(atlas: &Atlas) -> Vec<u8> {
             }
             for &v in &atlas.class_cov[c * ncov..(c + 1) * ncov] {
                 fl(&mut b, v);
+            }
+            if let Some(nb) = beside {
+                for side in nb.start[6 * c..=6 * c + 6].windows(2) {
+                    let of = side[0] as usize..side[1] as usize;
+                    it(&mut b, of.len() as i32);
+                    for i in of {
+                        it(&mut b, i32::from(nb.label[i]));
+                        fl(&mut b, nb.prior[i]);
+                    }
+                }
             }
         }
     }
@@ -264,6 +286,11 @@ pub fn write_gca(p: &mut Process, atlas: &Atlas, name: &[u8], place: &Place) {
     m.extend_from_slice(name);
     m.extend_from_slice(b"...");
     line(p, m);
+    write_atlas(p, atlas, name, place);
+}
+
+/// The atlas written, without a line about it ([`write_gca`]).
+pub fn write_atlas(p: &mut Process, atlas: &Atlas, name: &[u8], place: &Place) {
     let bytes = gca_bytes(atlas);
     let zlib = name.windows(4).any(|w| w == b".gcz");
     let ok = std::fs::File::create(place.path(name)).is_ok_and(|fh| {
@@ -381,6 +408,7 @@ mod tests {
                 })
                 .collect(),
             prior_total: vec![30; 16],
+            neighbours: None,
         }
     }
 

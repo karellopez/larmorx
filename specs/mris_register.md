@@ -1,7 +1,8 @@
 # `mris_register` (FreeSurfer 8.2.0): behaviour spec
 
 Status: recon-all's call and every option (queue items 3.5-13 and 3.5-14; relays 78, 79 and 81 of track C). Written by the replica's author as the spec writer: behaviour, maths, conventions and messages, for the
-clean room, which works from this file, the library modules' specs and black-box runs of the official program only:
+clean room, which works from this file, the library modules' specs and black-box runs of the official program only. **For recon-all's call the clean room follows
+`specs/freesurfer-mris-register.md`** (program level: the method as mathematics, what is free, the judging rule); this file is its "options spec":
 
 - `specs/mrisp_paint.md` §3: the map on the sphere, its reading and its sampling at a surface's vertices ("sampling
   A" below);
@@ -108,7 +109,8 @@ the version, then two blanks and the version.
    from label <name>`.
 3. `-rotate`. `-c`: reports `reading source curvature from <f>`.
 4. The template. Reports `reading template parameterization from <template>...`; the map read (none: `mris_register: could not
-   open template file <name>`, an error). For each surface k (0 the inflated, 1 the sulcal depth, 2 the smoothed white one)
+   open template file <name>`, an error). A TIFF's pages hold the map's rows from the last to the first (`specs/freesurfer-io.md`'s stripped pages: the first row
+   of a top-left page is row 511). For each surface k (0 the inflated, 1 the sulcal depth, 2 the smoothed white one)
    frame 3k is a mean, 3k + 1 its variance.
    **With `-1`** instead: reports `reading spherical surface <template>...`, reads it; the two letters before the first `.` of its
    last name part are its hemisphere (no `.`: `mris_register: could no scan hemi from <name>`, an error); a map of `nint(256 s)`
@@ -123,7 +125,9 @@ the version, then two blanks and the version.
    parameterized sphere from now on), its metric properties; more negative faces than `nint(0.8 faces)`: prints `!!!!!!!!!
    everted surface detected - correcting !!!!!!!!!!!!!!` (two blanks before `everted`) and everted back.
 6. The original positions `<hemi>.smoothwm` beside the surface (their distances, areas and angles are what the
-   registration keeps; a failure: prints `ERROR <n> from MRISreadOriginalProperties().`, status 1), the canonical ones
+   registration keeps; a failure: prints `ERROR <n> from MRISreadOriginalProperties().`, status 1). **`orig_area` of every scale below is the sphere's own total area** at this
+   moment (its faces' sum), not the original surface's: the area and distance scales are 1 but for the fourth decimal (**observed**: 125659.05 over 125663.70), so the
+   original distances and areas are compared unscaled. Then the canonical positions
    `<hemi>.sphere` (`mris_register: could not read canon surface <name>`, an error). `-reverse` mirrors both. `-sreg`'s positions.
 
 ## 3. The registration
@@ -141,7 +145,7 @@ blank at its end), the parameters' log, `--------------------`.
    rigidly align the surface`), 0 with `-inflated`, else 1.
 4. For each surface k up to 2 (or `-nsurfaces` - 1; without `-curv` only up to the first aligned one):
    a. Its curvature: with a file's name prints `<k> Reading <hemi>.<name>`, reads it (`MRISregister: could not read curvature file
-      '<name>'`, an error); else prints `<k> Reading <surface>`, reads that surface's positions (`MRISregister: could not read
+      '<name>'`, an error that ends the program with status **0** and no output, FS-1752; status 1 by default); else prints `<k> Reading <surface>`, reads that surface's positions (`MRISregister: could not read
       surface file <name>`, an error), and takes the mean curvature on the surface's largest neighbourhood, the positions and the
       neighbourhood of 1 then put back. Normalized (minus its mean, over its standard deviation; each normalization prints
       `curvature mean = %2.3f, std = %2.3f`), `-trinarize`d. This is the surface's curvature `C`.
@@ -343,6 +347,8 @@ files)**.
 - FS-1588: `-annot` without a colour table: compared with memory never set. An error, both modes.
 - FS-1589: `-keep-label` with a vertex the surface does not have: prints `ERROR: MRISlabel2Mask(): label vertex <n> is >= nvertices <m>`,
   then crashes (139). Default: status 1.
+- FS-1752: a curvature file of the registration that cannot be read (`?h.sulc` missing): the error is reported, nothing is written and the status is 0 **(observed)**. Default (rule A): the
+  same message, status 1; `reproduce`: 0.
 - FS-1590: `-inflated` with averages other than 256 × 4^k: FreeSurfer's rounds never end. Here the last round is the last with at least 256
   averages (or the first), both modes.
 - FS-1760: with long-range distances (`-vnum`, `-multi_scale`) FreeSurfer writes the current distances over other vertices': on small
@@ -373,8 +379,9 @@ files)**.
 Black-box, against the official program (never with `-v`, `-w`, never with `DIAG` in the environment):
 
 1. recon-all's call on the 24 recorded hemispheres: the replica gives FreeSurfer's file bit for bit; for a clean room, the
-   distance between the two registered spheres vertex by vertex, against the replica's default mode (correctly rounded functions)
-   and FreeSurfer's own spread (§9.1). **One recorded hemisphere has two outcomes** (§9.1): there a clean room is compared with both.
+   distance between the two registered spheres vertex by vertex, beside FreeSurfer's own spread (§9.1) and the distance the replica
+   takes from it with the exactly rounded functions alone (`--rounding exact`: 0.02 to 0.79 mm on average over the twelve classic
+   hemispheres). A clean room keeps its own arithmetic. **One recorded hemisphere has two outcomes** (§9.1): there a clean room is compared with both.
 2. The small subject of `tests/mris_register_golden/common.rs` (162 vertices): every option of §1, the variables of §4 and the
    failures (`validation/probes/fs-register/prog.py --extra`'s cases).
 
@@ -382,14 +389,14 @@ Black-box, against the official program (never with `-v`, `-w`, never with `DIAG
 
 Measured by the spec writer for `mris_sphere` (`specs/freesurfer-mris-sphere.md` §6.4, `validation/investigations/freesurfer-mris-sphere-compare/`; 2026-12-22 and
 23), so what follows is the spread of the pair of programs: the twelve recorded hemispheres, recon-all's call of `mris_register` on
-FreeSurfer's own spheres made with other `-seed`s, which lie 0.5 to 3.5 mm (mean over the vertices, after the best rotation) from each other. **(observed)**:
+FreeSurfer's own spheres made with four other `-seed`s, which lie 0.4 to 3.5 mm (mean over the vertices, after the best rotation) from each other. **(observed)**:
 
-- **On eleven of the twelve** the registered spheres lie 0.24 to 1.2 mm from each other on average (0.66 over all pairs; 95th percentile 0.6 to 3.2 mm), 98.2 % of
-  the vertices keep their `aparc` label, 95.6 % their `aparc.a2009s` label. The registration takes most of a sphere's change back.
+- **On eleven of the twelve** the registered spheres lie 0.19 to 1.6 mm from each other on average (0.64 over all pairs; 95th percentile 0.5 to 3.7 mm), 98.2 % of
+  the vertices keep their `aparc` label, 95.7 % their `aparc.a2009s` label. The registration takes most of a sphere's change back.
 - **On ds005454-sub-16's right hemisphere there are two outcomes.** §4c's search ends at (-4.0, 1.0, 12.0) degrees with error 236,636 in the recorded run and at (6.0, -4.0, 20.0),
-  (6.5, -2.0, 19.0) and (7.0, -4.0, 20.0) with 231,862, 229,136 and 235,749 for seeds 1, 2 and 3; the registered spheres of these three lie 1.5 to 2.4 mm from each other and 18.3
-  to 19.6 mm from the recorded one. The recorded outcome fits the atlas less well (rank correlation of the sulcal depth over the cortex 0.642 against 0.677 to 0.714). `docs/findings/fs-mris-register-another-minimum.md`.
-- So the two local minima of the error over the rotations differ by 1 to 3 %, less than the change of the error between two spheres of one head: which one the
+  (6.5, -2.0, 19.0), (7.0, -4.0, 20.0) and (5.5, -4.0, 20.5) with 231,862, 229,136, 235,749 and 233,396 for seeds 1 to 4; the registered spheres of these four lie 1.5 to 3.4 mm from each other and 18.3
+  to 19.6 mm from the recorded one. The recorded outcome fits the atlas less well (rank correlation of the sulcal depth over the cortex 0.642 against 0.666 to 0.714). `docs/findings/fs-mris-register-another-minimum.md`.
+- So the two local minima of the error over the rotations differ by 0.4 to 3 %, less than the change of the error between two spheres of one head: which one the
   search (its first grid is coarse, then only around the best) ends in hangs on the input's last digits. **For a clean room**: a finer or a repeated first search is a
   FREE improvement only where it ends in the outcome of lower error; it is judged by the correlation with the atlas as well as by the distance to FreeSurfer.
 - Bit-equal at 1 and 4 threads on all twelve.

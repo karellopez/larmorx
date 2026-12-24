@@ -200,6 +200,10 @@ BOTH16 = BOTH15 + "," + BOTH5 + ",FS-645,FS-441"
 #: Part 33: a warp volume without its geometries (FS-855, memory contents), a grid no memory holds (FS-851), compressed data
 #: damaged after the nodes (FS-854), and the MGH reader's of part 6 (§142)
 BOTH33 = BOTH15 + ",FS-851,FS-854,FS-855"
+#: Part 24's curvature and annotation files as volumes (§119): numbers a cut file ends, vertex numbers outside the volume
+BOTH24 = BOTH15 + ",FS-49,FS-167,FS-53"
+#: Part 35: TIFF pages beyond the pages read, separate planes, fields a page lacks (memory contents), a looping chain (§148)
+BOTH35 = BOTH15 + ",FS-814,FS-863,FS-867,FS-871,FS-873"
 #: Parts 32 and 40: numbers past the volume's axes (FS-843, FS-937), a given volume of another type or fewer frames
 #: (FS-845, FS-844), a tensor volume's rows (FS-166), points without a vertex (FS-850), volumes without voxels (FS-58).
 #: Parts 34, 36, 38 and 39: a morph of spacing 0 or without nodes (FS-857, FS-861, FS-933), a linear file of the morph's type
@@ -8682,6 +8686,186 @@ class Gen:
             L.append(f"ro4 {' '.join(map(str, o))} {self.vol32(r)}")
         return [Batch("iro4", "iro4", alarm10(L), both=BOTH32)]
 
+    # -- §119: curvature files and annotations as volumes; §148: TIFF images ------------------------------------
+
+    def ival(self) -> list[Batch]:
+        """§119: curvature files (new format, old, cut, other counts of values per vertex) and annotations (tables of both
+        versions, none, another tag; vertices out of order or outside) read by ``MRIread``."""
+        r = self.rng("ival")
+        L = []
+        be = lambda *v: struct.pack(f">{len(v)}i", *v)  # noqa: E731
+        names = [("unknown", 25, 5, 25), ("a b", 25, 100, 40), ("c", 125, 100, 160)]
+        for _ in range(200):
+            n = r.randint(1, 12)
+            if r.random() < 0.5:
+                name = r.choice(["w/lh.curv", "w/rh.sulc", "w/x.curv", "w/lh.thickness"])
+                v = [f32bits(round(r.gauss(0, 2), 3)) for _ in range(n)]
+                if r.random() < 0.15:
+                    v[r.randrange(n)] = r.choice(self.NONF30)
+                k = n if r.random() < 0.95 else r.choice([0, -1, n + 2])
+                d = b"\xff\xff\xff" + be(k, 2 * n, r.choice([1] * 12 + [0, 2])) + struct.pack(f">{n}I", *v)  # fmt: skip
+                if r.random() < 0.1:
+                    d = b"\0\0" + bytes([n]) + b"\0\0\x04" + b"".join(struct.pack(">h", r.randint(-500, 500)) for _ in range(n))  # fmt: skip
+            else:
+                name = r.choice(["w/lh.aparc.annot", "w/x.annot"])
+                c = [a + 256 * b + 65536 * e for _, a, b, e in names] + [0, 77]
+                e = [(i, r.choice(c)) for i in range(n)]
+                if r.random() < 0.15:
+                    r.shuffle(e)
+                if r.random() < 0.08:
+                    e[r.randrange(n)] = (r.choice([n, n + 3]), 5)
+                t = [be(len(x[0]) + 1) + x[0].encode() + b"\0" + be(*x[1:], 0) for x in names]
+                f = be(6) + b"c.txt\0"
+                table = r.choice([be(1, -2, 3) + f + be(3) + b"".join(be(i) + x for i, x in enumerate(t)), be(1, 3) + f + b"".join(t), b"", be(2, 0)])  # fmt: skip
+                d = be(n) + b"".join(be(*x) for x in e) + table
+            if r.random() < 0.08:
+                d = d[: r.randrange(len(d))]
+            L.append(f"mrr 1 1 {xs(name.encode())} {self.file15(r, name, d)}")
+        return [Batch("ival", "ival", alarm10(L), both=BOTH24, slot=SLOT6)]
+
+    @staticmethod
+    def lzw(b: bytes) -> bytes:
+        """TIFF's LZW: codes from 9 bits, the highest bit first, a clear code before and an end code after (TIFF 6.0, section 13)."""
+        out, bits, have = bytearray(), 0, 0
+
+        def put(code: int, width: int) -> None:
+            nonlocal bits, have
+            bits, have = bits << width | code, have + width
+            while have >= 8:
+                have -= 8
+                out.append(bits >> have & 255)
+                bits &= (1 << have) - 1
+
+        table = {bytes([i]): i for i in range(256)}
+        width, nxt, w = 9, 258, b""
+        put(256, 9)
+        for i in range(len(b)):
+            c = b[i : i + 1]
+            if w + c in table:
+                w += c
+                continue
+            put(table[w], width)
+            table[w + c] = nxt
+            nxt += 1
+            if nxt == 511:
+                width = 10
+            w = c
+        if w:
+            put(table[w], width)
+            nxt += 1
+            if nxt == 511:
+                width = 10
+        put(257, width)
+        if have:
+            out.append(bits << (8 - have) & 255)
+        return bytes(out)
+
+    @classmethod
+    def packed(cls, b: bytes, how: int, row: int) -> bytes:
+        if how == 5:
+            return cls.lzw(b)
+        if how in (8, 32946):
+            return zlib.compress(b)
+        if how == 32773:  # PackBits, each row by itself, as literal runs
+            return b"".join(bytes([len(b[i : i + row]) - 1]) + b[i : i + row] for i in range(0, len(b), row))  # fmt: skip
+        return b
+
+    def tiff(self, r: random.Random, pages: list[dict], e: str = "<") -> bytes:
+        """A TIFF file (TIFF 6.0): each page's fields, then its strips or tiles, then its directory."""
+        out = (b"II*\0" if e == "<" else b"MM\0*") + b"\0\0\0\0"
+        link = 4
+        for q in pages:
+            w, h, n, bits, how = q["w"], q["h"], q.get("n", 1), q["bits"], q.get("how", 1)
+            row = (w * n * bits + 7) // 8
+            data = q["data"]
+            per = q.get("rows", h)
+            offs, sizes = [], []
+            for y in range(0, h, per):
+                b = self.packed(data[y * row : min(h, y + per) * row], how, row)
+                offs.append(len(out))
+                sizes.append(len(b))
+                out += b + b"\0" * (len(b) % 2)
+            f: dict[int, tuple[int, list[int]]] = {256: (3, [w]), 257: (3, [h]), 258: (3, [bits] * n), 259: (3, [how]), 262: (3, [2 if n > 1 else 1]), 273: (4, offs),
+                                                   274: (3, [q.get("way", 1)]), 277: (3, [n]), 278: (4, [per]), 279: (4, sizes)}  # fmt: skip
+            if "res" in q:
+                f[282], f[283], f[296] = (5, [q["res"][0], 10]), (5, [q["res"][1], 10]), (3, [q["res"][2]])  # fmt: skip
+            if "plane" in q:
+                f[284] = (3, [q["plane"]])
+            if "form" in q:
+                f[339] = (3, [q["form"]] * n)
+            for t in q.get("drop", ()):
+                f.pop(t, None)
+            blob: dict[int, bytes] = {}
+            for t, (kind, v) in sorted(f.items()):
+                b = struct.pack(f"{e}{len(v)}{'H' if kind == 3 else 'I'}", *v)
+                if len(b) > 4:
+                    blob[t] = struct.pack(f"{e}I", len(out))
+                    out += b + b"\0" * (len(b) % 2)
+                else:
+                    blob[t] = b + b"\0" * (4 - len(b))
+            here = len(out)
+            out = out[:link] + struct.pack(f"{e}I", here) + out[link + 4 :]
+            out += struct.pack(f"{e}H", len(f))
+            for t, (kind, v) in sorted(f.items()):
+                out += struct.pack(f"{e}HHI", t, kind, len(v) // (2 if kind == 5 else 1)) + blob[t]
+            link = len(out)
+            out += b"\0\0\0\0"
+        return out
+
+    def page(self, r: random.Random, e: str, bits: int, n: int, w: int, h: int, form: int) -> dict:
+        k = w * n * h
+        if bits == 32 and form == 3:
+            d = struct.pack(f"{e}{k}f", *(round(r.gauss(0, 50), 3) for _ in range(k)))
+        elif bits == 64:
+            d = struct.pack(f"{e}{k}d", *(round(r.gauss(0, 50), 3) for _ in range(k)))
+        elif bits in (16, 32):
+            d = struct.pack(f"{e}{k}{'h' if bits == 16 else 'i'}", *(r.randint(-300, 3000) for _ in range(k)))  # fmt: skip
+        else:
+            d = r.randbytes((w * n * bits + 7) // 8 * h)
+        return {"w": w, "h": h, "n": n, "bits": bits, "data": d}
+
+    def itif(self) -> list[Batch]:
+        """§148: TIFF images read by ``MRIread``: one to three pages of 8, 16 and 32 bits (whole numbers and floats, the tag that says so there or
+        not), bits, doubles and colours; four codecs; strips; both orientations and one it refuses; resolutions; pages asked for by the name."""
+        r = self.rng("itif")
+        L = []
+        for _ in range(240):
+            e = r.choice("<<>")
+            w, h = r.randint(1, 9), r.randint(1, 7)
+            bits, n, form = r.choice([(8, 1, 1), (8, 1, 1), (16, 1, 2), (32, 1, 3), (32, 1, 3), (32, 1, 3), (32, 1, 2), (8, 3, 1), (8, 4, 1), (1, 1, 1), (64, 1, 3)])  # fmt: skip
+            how, way = (
+                r.choice([1, 1, 5, 32773, 8, 32946, 32946]),
+                r.choice([1, 1, 4, 4, 4, 1, 4, 3]),
+            )
+            pages = []
+            for _ in range(r.choice([1, 1, 2, 3])):
+                q = self.page(r, e, bits, n, w, h, form)
+                q |= {"how": how, "way": way, "rows": r.choice([h, h, 1, 2])}
+                if r.random() < 0.6:
+                    q["res"] = (
+                        r.choice([254, 100, 720]),
+                        r.choice([254, 100]),
+                        r.choice([1, 2, 2, 3]),
+                    )
+                if r.random() < 0.6:
+                    q["form"] = r.choice([form, form, 2])
+                if r.random() < 0.5:
+                    q["plane"] = 1
+                pages.append(q)
+            if r.random() < 0.05:
+                pages.append(self.page(r, e, bits, n, w + 1, h, form))
+            d = self.tiff(r, pages, e)
+            if r.random() < 0.05:
+                d = d[: r.randrange(len(d))]
+            name = r.choice(["w/a.tif", "w/a.tiff", "w/A.TIF"])
+            k = len(pages) - 1
+            ask = name + r.choice([""] * 6 + ["#0", f"#{k}", f"#0:{k}", f"#{k}", "#4" if r.random() < 0.5 else ""])  # fmt: skip
+            p = "+gdiag=10000000 " if r.random() < 0.06 else ""
+            L.append(
+                f"{p}mrr {r.choice([1, 1, 1, 0])} 1 {xs(ask.encode())} {self.file15(r, name, d)}"
+            )
+        return [Batch("itif", "itif", alarm10(L), both=BOTH35, slot=SLOT6)]
+
     def irules32(self) -> list[Batch]:
         """Fixed cases of §138, §140 and §160: each signed permutation of one volume, each type, given volumes that do and
         do not fit, two labels with and without points in common, each order of four."""
@@ -9243,6 +9427,8 @@ GROUPS = [
     "ireo",
     "iro4",
     "irules32",
+    "ival",
+    "itif",
 ]
 
 # ---- running ------------------------------------------------------------------------------------

@@ -34,7 +34,7 @@ fn main() {
                 _ => UpstreamDefects::Reproduce,
             };
             let n = a[4].parse().expect("a thread count");
-            print!("{}", common::cases_text(Path::new(&a[2]), mode, n));
+            print!("{}", common::cases_text(Path::new(&a[2]), mode, n, "auto"));
         }
         _ => {
             eprintln!(

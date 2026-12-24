@@ -25,9 +25,9 @@ use larmorx_freesurfer_core::matrix_ops::matrix_inverse;
 use larmorx_freesurfer_core::run::Settings;
 use larmorx_freesurfer_core::sse::{add64, div64, mul64};
 use larmorx_freesurfer_core::utils::nint;
+use larmorx_freesurfer_filter::conv::mri_gaussian_smooth;
 use larmorx_freesurfer_filter::fft::mri_fft_gaussian;
 use larmorx_freesurfer_filter::fmri::{fmri_covariance, fmri_frame};
-use larmorx_freesurfer_filter::gauss::mri_gaussian_smooth_in_place;
 use larmorx_freesurfer_io::colortab::ctab_read_ascii;
 use larmorx_freesurfer_io::identify::{MRI_VOLUME_TYPE_UNKNOWN, string_to_type};
 use larmorx_freesurfer_io::mriio::{mri_read_header, mri_read_volume, mri_write, mri_write_type};
@@ -40,7 +40,7 @@ use larmorx_freesurfer_mri::voxel::{mri_get_vox_val, mri_set_vox_val};
 use larmorx_freesurfer_surf::curvfile::write_curvature;
 use larmorx_freesurfer_surf::surfmri::copy_mri;
 use larmorx_freesurfer_volume::arith::{Pair, Tri, mri_abs, mri_divide, mri_scalar_mul};
-use larmorx_freesurfer_volume::frames::{mri_const, mri_randn};
+use larmorx_freesurfer_volume::frames::mri_randn;
 use larmorx_freesurfer_volume::mri2ops::mri_index_no;
 use larmorx_freesurfer_volume::resize::mri_seq_change_type;
 use larmorx_freesurfer_volume::synth::{self, Field};
@@ -316,7 +316,7 @@ fn synthesize(
 ) -> Result<Made, Fatal> {
     let dims = o.dim;
     let constant = |g: &mut Globals, r: &mut Run, dims: [i32; 4], v: f64| {
-        mri_const(g, r.out, r.err, dims, v as f32, None).map(|m| m.unwrap_new())
+        synth::constant(g, r.out, r.err, dims, v as f32)
     };
     let pdf = o.pdfname.clone();
     // the grid of the distributions made on one: the template's, else the options'
@@ -519,7 +519,7 @@ fn sphere(g: &mut Globals, r: &mut Run, o: &Options) -> Result<Mri, Fatal> {
 
 /// `--pdf delta` (FS-2003).
 fn delta(g: &mut Globals, r: &mut Run, o: &Options) -> Result<Mri, Fatal> {
-    let mut m = mri_const(g, r.out, r.err, o.dim, o.delta_off_value as f32, None)?.unwrap_new();
+    let mut m = synth::constant(g, r.out, r.err, o.dim, o.delta_off_value as f32)?;
     let at = o.delta_crsf.unwrap_or(o.dim.map(|d| d / 2));
     let _ = writeln!(
         r.out,
@@ -591,7 +591,7 @@ fn cube(g: &mut Globals, r: &mut Run, o: &Options) -> Result<Mri, Fatal> {
             return Err(Fatal::Exit(1));
         }
     }
-    let mut m = mri_const(g, r.out, r.err, o.dim, 0.0, None)?.unwrap_new();
+    let mut m = synth::constant(g, r.out, r.err, o.dim, 0.0)?;
     [m.vg.xsize, m.vg.ysize, m.vg.zsize, m.tr] = o.res;
     let v = o.value_a as f32;
     let mut set = |c: i32, row: i32, s: i32| mri_set_vox_val(g, r.err, &mut m, c, row, s, 0, v, 0);
@@ -698,8 +698,8 @@ fn smooth(g: &mut Globals, r: &mut Run, o: &Options, made: &mut Made) -> Result<
     } else {
         let _ = writeln!(r.out, "Smoothing");
         let std = f64::from(o.gstd);
-        let vol = &mut made.vol;
-        if !mri_gaussian_smooth_in_place(g, r.out, r.err, vol, std, o.gmnnorm)? {
+        let vol = Pair::Same(&mut made.vol);
+        if mri_gaussian_smooth(g, r.out, r.err, vol, std, o.gmnnorm)?.is_null() {
             skipped(g, r, "--nogmnnorm smooths with --fft only")?;
         }
     }

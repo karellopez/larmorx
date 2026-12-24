@@ -33,7 +33,6 @@ use std::path::Path;
 use larmorx_core::defects::{
     FS_877, FS_878, FS_879, FS_880, FS_921, FS_922, FS_923, FS_925, FS_927,
 };
-use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::alloc::{CALLOC_LIMIT, ENOMEM};
 use larmorx_freesurfer_core::cscan::Scanf;
 use larmorx_freesurfer_core::cstd::{fmt_f, note_glibc07};
@@ -325,7 +324,7 @@ fn activate(
     err: &mut dyn Write,
     ae: &mut Ae,
 ) -> Result<(), Fatal> {
-    let libm = Libm::new(g.mode());
+    let libm = g.libm();
     matrix_multiply(
         g,
         out,

@@ -356,7 +356,7 @@ whose window holds none is not written. Without `dst`, a float volume of the sou
 **`MRIstd(src, dst, mean, wsize)`** (half-width `wsize / 2`, frame 0): each voxel the square root of
 `Σ (v - m)² / n` over the window's voxels in the volume (the same order), `m` the mean volume's voxel at the window's
 centre (a mean volume must be given), the squares added in single precision as `square + sum`, the root of the float
-quotient; 0 when `n` is 0. **`MRIstdNonzero`**: the same over the window's voxels that are not zero
+quotient; 0 when `n` is 0; without `dst` one frame. **`MRIstdNonzero`**: the same over the window's voxels that are not zero
 (`|v| < FLT_EPSILON`, `<float.h>`'s), and voxels whose mean is zero left as they are. Both: without `dst`, a float
 volume with the source's header; a `dst` that is not float: `MRIstd: dst must be MRI_FLOAT` and `dst` returned
 unchanged.
@@ -401,8 +401,8 @@ are not written, nor is anything for an extent below 3 along a filtered axis. Ou
 - A uchar source (frame 0, read directly) is summed in integers; its destination must be float
   (else `MRIxSobel: unsupported src or dst type (<src> or <dst>)`, or y, z, and `NULL`). Another
   source is read by `MRIgetVoxVal` (frame 0) in single precision, `2m` as `m + m`, `/ 8` as
-  `· 0.125`; NaN bits: x's first sum `(2m + t) + b`, its second `(t + 2m) + b`, the others
-  `b + (2m + t)`; y's and z's `(2 middle + right) + left`. A destination smaller, without the
+  `· 0.125`; NaN bits, x's sum of each column made once as the filter goes along a row: column 0's `(2m + t) + b`, column 1's `(t + 2m) + b`, columns 2
+  and on `b + (2m + t)`; y's and z's `(2 middle + right) + left`. A destination smaller, without the
   frame, or not float for such a source: FS-555.
 - **`MRIsobel(src, grad, mag)`**: x, y, z into frames 0, 1, 2 of `grad` (without one: a float volume
   of 3 frames with the source's header; a failing filter prints its message and the others run);
@@ -645,7 +645,8 @@ clusterwise p-values (0 unless a caller sets them).
 - **Pruning by distance** (`clustPruneByDistance(list, d)`): a cluster is dropped when another
   cluster's largest member lies closer than `d` (single precision: `sqrtf(dx² + dy² + dz²)`, added in
   that order) to its own and that other cluster's `maxval` is larger; the kept ones in order, or
-  `NULL` when none is kept. **By size**: those whose `nmembers * voxsize >= threshold`.
+  `NULL` when none is kept. **By size** (`clustPruneBySize`): those whose `nmembers * voxsize >= threshold`, an empty list (not `NULL`)
+  when none is.
 - **To a volume** (`clustClusterList2Vol(list, tvol, frame, ValOption)`): a volume of `tvol`'s
   extent, type and header, with `tvol`'s frames when `ValOption` is not 0, else one frame; zero
   except at the members: with `ValOption` 1 their values of every frame, otherwise the cluster's
@@ -769,7 +770,7 @@ mrisegments`, a negative `m` (with slots) with `MRIsegmentAlloc: could not alloc
   the volume: FS-582.
 - **The rest.** `MRIsegmentToImage(src, dst, seg, s)`: `src`'s frame-0 values copied at segment
   `s`'s voxels (all segments for `s < 0`) into `dst` (a clone of `src` when none); for `s >= count`
-  the destination after `MRIsegmentToImage: invalid segment #<s>`. `MRIsetSegmentValue(mri, seg, s,
+  the destination after `MRIsegmentToImage: invalid segment #<s>` (no new line at its end, nor in `MRIsegmentFill`'s). `MRIsetSegmentValue(mri, seg, s,
   v)` (FS-579 outside the table). `MRIsegmentFill(seg, s, mri, v)` (a clone of the segmented volume
   when none; `NULL` after `MRIsegmentFill: invalid segment #<s>` outside `[0, count)`).
   `MRIsegmentMax`: the first not-ignored segment with the most voxels (above 0) or -1;
@@ -810,9 +811,10 @@ Control values: `CONTROL_NONE` 0, `CONTROL_MARKED` 1, `CONTROL_TMP` 2, `CONTROL_
   becomes `CONTROL_NBR`; each `CONTROL_NBR` voxel (in the float version, its value converted to a
   byte; in the 16-bit version, the work volume's byte at that column: FS-585 for an `int` control)
   takes the mean of its `CONTROL_MARKED` neighbours' destination values (summed in single precision
-  in slice, row, column order; divided by `(float) n`; `nint` for 16-bit, truncated for byte). The
-  layers stop when one changes nothing or every voxel outside the control points has a value. At
-  the end the control volume's `CONTROL_TMP` voxels become `CONTROL_NONE`.
+  in slice, row, column order; divided by `(float) n`; `nint` for 16-bit, truncated for byte). A layer counts the
+  voxels that got a value (a mean of at least one marked neighbour), and the counts are taken from the number of voxels whose control value (as the
+  byte above) is 0: the layers stop after one that gives no value, also when a voxel marked `CONTROL_TMP` from the start was in it, or when nothing is
+  left. At the end the control volume's `CONTROL_TMP` voxels become `CONTROL_NONE`.
 - **The soap bubble** (`MRIsoapBubble(src, ctrl, dst, niter, min_change)`, the destination may be
   the source): no iteration copies the source. A missing destination is a copy of the source; a given one is worked on
   as it is (the source's values are then not read: only its extent); a
@@ -825,7 +827,8 @@ Control values: `CONTROL_NONE` 0, `CONTROL_MARKED` 1, `CONTROL_TMP` 2, `CONTROL_
     points' own, not the one wider by 2; since the work copy is older than the first phase, what that phase wrote
     outside the pass's box is undone by the pass's copy back):
     each voxel that is not a control point gets in the work copy the 3 x 3 x 3 mean of the
-    destination (`float` sum / 27.0f); the change is `|sum / 27.0 - work value|` in double
+    destination (`float` sum / 27.0f); the change is `|sum / 27.0 - work value|`, the work value the one before this pass (in the first pass
+    the copy made before the first means), in double
     precision, kept as the largest (stored as single precision); the work copy is copied into the
     destination (every voxel and frame), the box grows by one voxel, and the passes stop after one
     whose largest change (the first phase's included in the first pass) is below `min_change`,
@@ -838,6 +841,9 @@ Control values: `CONTROL_NONE` 0, `CONTROL_MARKED` 1, `CONTROL_TMP` 2, `CONTROL_
   - *Other types*: `niter` passes per frame, the control value converted to a byte, each other
     voxel's work value `nint(sum / 27.0f)` of the destination's 27 bytes (the volumes' bytes: FS-585
     for wider types), the work copy copied into the destination after each pass.
+  - *Diagnostics* (`DIAG_SHOW` with `DIAG_VERBOSE`; the morphs' frames 7 to 9 print them, `specs/freesurfer-io.md` §142): before each pass
+    `soap bubble iteration <i from 1> of <niter>` on standard error; float, after each pass `iter <i from 0>: max change <%f>` on
+    standard output.
 
 ## 25. Validation plan (part 5)
 
@@ -892,7 +898,7 @@ is x86-64's conversion to `int` (FS-17 beyond its range).
 - **The peaks** (`MRInormFindPeaks(mni, inputs, outputs)`): each window's histogram smoothed with
   sigma (`HISTOsmooth`, one smoothed histogram reused), its last peak between bins 3 and `nbins - 3`
   (`HISTOfindLastPeakInRegion`, window 7, 15 %); a window without one is left out; the others give
-  `input = y + dy / 2` and `output = ` the unsmoothed histogram's bin value at the peak. Then the
+  `input = y + dy / 2` (in single precision, not a whole division: `y + 3.5` for a window of 7 rows) and `output = ` the unsmoothed histogram's bin value at the peak. Then the
   check below, and each kept output becomes `wm / output` (single precision).
 - **The peak check** (`MRInormCheckPeaks(mni, inputs, outputs, n)`): 0 peaks when `n < (above +
   below) / 3`. The maximum gradient is `mni`'s (1 when `|g| < FLT_EPSILON`). The candidates are the
@@ -917,15 +923,16 @@ is x86-64's conversion to `int` (FS-17 beyond its range).
   equal to 1 count and stay; others (unless `not_control` marks them) with truncated values within
   `[wm - 1.5 below, wm + 1.5 above]` (double precision, truncated, then kept as a byte: FS-592) and a
   window of half-width `ceil(3 / xsize)` within them become 128, else 0; then, among voxels whose
-  value truncates to 0, those within `[wm - below, wm + above]` (single precision, then bytes) with a
+  value truncates to 0 (but those `not_control` marks), those within `[wm - below, wm + above]` (single precision, then bytes) with a
   window of `ceil(2 / xsize)` become 128. Then the outlier removal (2 neighbours), the file's points
-  (255), the count, and the volume binarised (`>= 1` to 1, else 0).
+  (255), the count, and the volume binarised (`>= 1` to 1, else 0). With the diagnostic voxel inside the volume, before the field is built: `(<x>, <y>, <z>) is a control point (T1=%2.0f)`, or
+  `... is NOT a control point (T1=%2.0f)`, on standard output (the three-dimensional search and the pruning print this line too, and the search `val <v> - setting (<x>, <y>, <z>) as a control point` when that voxel becomes one).
 - **Outlier removal** (`min_nbrs`): in scan order, each voxel above 0 whose 3 x 3 x 3 neighbourhood
   (clamped: an edge voxel counts itself again) holds fewer than `min_nbrs + 1` voxels above 0 is
   set to 0 (later voxels see it).
 - **Control points from a file** (`MRI3dUseFileControlPoints(mri, fname)`): nothing for `nofile`
   (any case); the points of `MRIreadControlPoints` (none when it fails); `FS_THRESH_CTRL` (`%f`; 0
-  when unset; FS-593 when not a number), `thresholding control points at <%2.1f>` when above 0; for
+  when unset; FS-593 when not a number), `thresholding control points at %2.1f` (`... at 60.0`, no brackets) when above 0; for
   tkregister coordinates each point whose voxel (the position rounded) is at most the threshold is
   reported `unlikely control point <i> - (<x>, <y>, <z>) = <v>` (`%2.1f` of the position, `%2.0f`
   of the voxel at the truncated position) and, with `FS_THRESH_CTRL` set, `FS_THRESH_CTRL detected
@@ -934,13 +941,13 @@ is x86-64's conversion to `int` (FS-17 beyond its range).
   (`MRIsurfaceRASToVoxel`, or `MRIworldToVoxel` for scanner coordinates; another flag: the error
   `MRI3dUseFileControlPoints has bad useRealRAS flag <n>` ends the program) rounded.
 - **From a label** (`MRI3dUseLabelControlPoints(mri, label)`): the label's points (made voxel
-  coordinates by `LabelToVoxel` unless they are) rounded; `read in <n> label control points`.
+  coordinates by `LabelToVoxel` unless they are) rounded; `read in <n> label control points`; returns 0.
 - **Adding them** (`MRInormAddFileControlPoints(ctrl, value, mri)`): each point inside the control
   volume: when `mri` is given and its voxel is not above 0, `control point <i> @ (<x>, <y>, <z>),
   MRI=<truncated>, skipping!!!!!` (rejected); else the control voxel becomes `value`'s low byte
   (counted when it was 0). A point outside: `control point <i> @ (<x>, <y>, <z>) not in volume,
   skipping!!!!!` (rejected). With rejections the error `!!!!! <n> control points rejected for being
-  out of bounds !!!!!!` (FS-595/596) and, once per run, `volume size (<w>, <h>, <d>)`. Returns the
+  out of bounds !!!!!!` (FS-595/596) and, once per run, the error `volume size (<w>, <h>, <d>)` (each with a new line of its own). Returns the
   count.
 - **The bias image** (`MRIbuildBiasImage(src, ctrl, bias, sigma)`; a new volume whatever `bias`
   is): `building Voronoi diagram...`; a clone of the source with the control points' Voronoi diagram
@@ -1570,7 +1577,7 @@ and destination: every read of "the source" below sees the volume as it is then)
    Each of the segment's voxels (in its order) whose volume value is at least 5: the two searches
    of step 2 in the volume itself with the limit `TOO_THIN + 1 = 3` (`nd <= 3`); while `up + down
    <= 2`: when `up <= down` the voxel `(x, nint(y + up + 1.5), z)` must lie in the volume (else the
-   error `ERROR: MRIthickenThinWMStrands: invalid x,y,z!` and the voxel's loop ends); when it is
+   error `ERROR: MRIthickenThinWMStrands: invalid x,y,z!`, a new line in its text, and this voxel is done: the next follows); when it is
    inside the T1's extent and 0 in the volume, `up` is to grow and the voxel `(x, nint(y + up +
    0.5), z)` becomes 200 in the volume and in `thin` when the T1 there is below `wm_hi` (counted);
    when `up >= down` the same downwards (`y - down - 1.5`, `y - down - 0.5`; no extent test beyond
@@ -1582,14 +1589,17 @@ and destination: every read of "the source" below sees the volume as it is then)
    of its 3 x 3 x 3 (itself included) that is not 0 in the volume but 0 in `thin`, becomes 210
    (`NBHD_FILL`) in both (counted). Then the planar holes (`MRIfillPlanarHoles(mri, thin, mri,
    ...)`).
-5. `  <n %2d> segments, <total> filled`; the segments' done marks cleared. With both diagnostics:
+5. `  <n %2d> segments, <total> filled` (the planar holes are not in the total); the segments' done marks cleared. With both diagnostics:
    `thin.mgh`.
 
 **`MRIcomputeClassStatisticsSeg(norm, seg, ...)`**: the white matter (labels 2, 41, 251 to 255) and
 the cortex (3, 42) masks of `seg` (`MRImatchSegs`), `norm`'s statistics over each (§20's
 `MRIsegStats`): `wmstats  n=<%6d>, mean=<g>, std=<g>, min=<g>, max=<g>`, then `ctxstats n=...`. An
-empty class prints `ERROR: could not find any WM voxels` (`CTX`) and ends there (its mean and
+empty class prints `ERROR: could not find any WM voxels` (`CTX`), returns 1 and ends there (else 0; its mean and
 deviation 0; for an empty white matter the cortex's are never set: FS-1231).
+
+**Other voxel types**: `mri_segment`, the only caller of `MRIthickenThinWMStrands`, always gives volumes of bytes. FreeSurfer's rules for others are not wanted: an
+error in both modes.
 
 Defects (behaviour; `larmorx_core::defects`): FS-1216, FS-1217, FS-1218, FS-1225, FS-1231 as
 above; their switches in `specs/mri_segment.md` §6.

@@ -285,7 +285,7 @@ pub fn to_parameterization(
     let c = average_radius(mris) as f32;
     let (ud, vd) = dims(&mrisp.ip);
     let (uw, vw) = (ud as usize, vd as usize);
-    let libm = Libm::quiet(g.mode());
+    let libm = g.libm_quiet();
     let n = usize::try_from(mris.nvertices).unwrap_or(0);
     let keep = moved.is_none();
     // the frame as [v][u], the count of each pixel's vertices, each vertex's pixel
@@ -568,7 +568,7 @@ pub fn blur(
         make = !g.notices.reproduce();
     }
     if make {
-        tables.make(&Libm::quiet(g.mode()), (ud, vd), klen, width);
+        tables.make(&g.libm_quiet(), (ud, vd), klen, width);
         (tables.key, tables.width) = (Some(key), width);
     }
     let frames = if fno < 0 {
@@ -781,7 +781,7 @@ impl<'a> Sampler<'a> {
                 cols: mrisp.ip.cols,
                 rows: mrisp.ip.rows,
                 use_atan2f,
-                libm: Libm::quiet(g.mode()),
+                libm: g.libm_quiet(),
             },
             lo: &image[lo],
             hi: hi.map(|r| &image[r]),

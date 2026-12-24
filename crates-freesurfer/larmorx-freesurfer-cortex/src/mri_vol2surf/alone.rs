@@ -6,8 +6,6 @@
 //! (a volume along the normals), `--vol2surf` (the sampling without a subject's folder),
 //! `--norm-pointset` (a normal as a point set), `--closest-vertex`.
 
-use std::io::Write;
-
 use larmorx_core::cfmt;
 use larmorx_core::defects::{FS_1986, FS_1988, FS_1989, FS_1994};
 use larmorx_freesurfer_core::globals::Globals;

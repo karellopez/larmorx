@@ -366,7 +366,12 @@ def clean_cases(ctx: core.Context, rec: dict) -> list[dict]:
     out = []
     for r in rec["results"]:
         lines = next(
-            (re.match(r"(\d+) lines", k) for k in r["measured"] if re.match(r"\d+ lines", k)), None
+            (
+                re.match(r"(\d+) lines", k)
+                for k in r.get("measured", {})
+                if re.match(r"\d+ lines", k)
+            ),
+            None,
         )
         head = head_of(r["case"].removeprefix("calls-"))
         n = f"{lines.group(1)} command lines: " if lines else ""

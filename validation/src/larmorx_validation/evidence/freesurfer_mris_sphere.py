@@ -443,7 +443,11 @@ def clean_cases(ctx: core.Context, rec: dict) -> list[dict]:
         name, n = (
             r["case"],
             next(
-                (re.match(r"(\d+) lines", k) for k in r["measured"] if re.match(r"\d+ lines", k)),
+                (
+                    re.match(r"(\d+) lines", k)
+                    for k in r.get("measured", {})
+                    if re.match(r"\d+ lines", k)
+                ),
                 None,
             ),
         )
@@ -452,7 +456,7 @@ def clean_cases(ctx: core.Context, rec: dict) -> list[dict]:
         far = next(
             (
                 v
-                for k, v in {**r["measured"], **r.get("reported", {})}.items()
+                for k, v in {**r.get("measured", {}), **r.get("reported", {})}.items()
                 if "mm" in k and isinstance(v, int | float)
             ),
             None,

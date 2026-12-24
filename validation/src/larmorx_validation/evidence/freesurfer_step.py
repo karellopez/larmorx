@@ -94,12 +94,14 @@ def _original(
 ) -> None:
     """FreeSurfer's own output of the step, from the run that made it."""
     from larmorx_validation.evidence.common import oracles
+    from larmorx_validation.freesurfer.files import same_result
 
     here = recording(run).select(step)
     rec = recording(side.recording or run)
     st = rec.select(step)
     for rel in inputs.values():
-        if st.before[rel] != here.before[rel]:
+        mine, theirs = here.before[rel], st.before[rel]
+        if mine != theirs and not same_result(rec.blob(theirs), recording(run).blob(mine))[0]:
             raise ValueError(f"{rel}: another input in {rec.name} than in {run}")
     swap = dict(side.args)
     argv = [swap.get(a, a).replace(rec.subjects_dir, "<subjects>") for a in st.argv]

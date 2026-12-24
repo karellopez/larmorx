@@ -4,6 +4,8 @@
 An open comparison tool (``README.md``; the specs are ``specs/freesurfer-mris-place-surface.md`` and ``specs/mris_place_surface.md``). It holds
 no FreeSurfer code: the official program is run, never read, through the oracle-output cache (``docs/validation/oracle-cache.md``).
 
+- ``recorded``: **the judging rule** (the spec's §5): recon-all's calls on the recorded heads, each on the recorded inputs, by a candidate: every
+  coordinate, face, tag and line of the 36 placements, every value of the maps, beside the recording (FreeSurfer is not run);
 - ``job``: recon-all's three placements of one hemisphere of a recorded head, each on what the one before it left (white.preaparc, white,
   pial), and the thickness, by FreeSurfer's program or by any command that takes the same arguments;
 - ``queue``: the band's jobs, one a line;
@@ -17,6 +19,7 @@ FreeSurfer's licence check would print the licence file.
 from __future__ import annotations
 
 import argparse
+import difflib
 import json
 import re
 import shlex
@@ -35,6 +38,7 @@ sys.path.insert(0, str(HERE.parent / "freesurfer-mris-inflate-compare"))
 import inflate as inf  # noqa: E402  (its folder; it puts the sphere tool's folder on the path)
 import sphere as sp  # noqa: E402
 from compare import HEADS, official_env, perturb_mgz, ws  # noqa: E402
+from larmorx_validation.freesurfer import files as fsfiles  # noqa: E402
 
 BAND_FILE = HERE / "band.json"
 SHARED = ["--adgws-in", "../surf/autodet.gw.stats.{h}.dat", "--seg", "aseg.presurf.mgz", "--threads", "{n}", "--wm", "wm.mgz", "--invol", "brain.finalsurfs.mgz", "--{h}"]  # fmt: skip
@@ -49,6 +53,13 @@ CALLS = {
 }  # fmt: skip
 NEEDS = {"surf": ("{h}.orig", "autodet.gw.stats.{h}.dat"), "mri": ("brain.finalsurfs.mgz", "wm.mgz", "aseg.presurf.mgz"),
          "label": ("{h}.cortex.label", "{h}.cortex+hipamyg.label", "{h}.aparc.annot")}  # fmt: skip
+
+
+#: recon-all's maps, on the finished surfaces
+MAPS = ("curv", "area", "curv.pial", "area.pial", "thickness")
+#: what a line holds that is the run's own, not the answer's
+OWN = ((r"host=\S*,", "host=<host>,"), (r"finished in \S+ min", "finished in <t> min"), (r"(VMPeak = |VmPeak +)\d+", r"\1<kB>"), (r"vno start=\d+, stop=\d+", "vno start=<a>, stop=<b>"),
+       (r"thread:\d+", "thread:<n>"), (r"positioning took \S+ minutes", "positioning took <t> minutes"), (r"(#ET# mris_place_surface +)\S+ minutes", r"\1<t> minutes"))  # fmt: skip
 
 
 def folder(head: str, hemi: str, variant: str, who: str) -> Path:
@@ -87,6 +98,71 @@ def job(args: argparse.Namespace) -> int:
     shutil.rmtree(sub / "mri")
     (home / "DONE").write_text(time.strftime("%Y-%m-%dT%H:%M:%S\n"))
     return 0
+
+
+def plain(text: str, subject: Path) -> tuple[list[str], list[str]]:
+    """The lines of standard output and of standard error (a recording holds both), without what is the run's own."""
+    for real, name in ((str(subject), "<subject>"), (str(subject.parent), "<subjects>")):
+        text = text.replace(real, name)
+    for pattern, name in OWN:
+        text = re.sub(pattern, name, text)
+    lines = [x.rstrip() for x in text.split("\n") if "larmorx: upstream defect" not in x]
+    late = [x for x in lines if x.endswith("more than 2 sigmas from mean.")]
+    return [x for x in lines if x not in late], late
+
+
+def recording(head: str, h: str, call: str) -> tuple[list[str], str]:
+    """recon-all's own call that made ``?h.<call>`` (four threads), and what its log holds of it."""
+    log = (sp.recorded(head) / "scripts" / "recon-all.log").read_text(errors="replace")
+    made = f"../surf/{h}.{call}"
+    for m in re.finditer(r"\nmris_place_surface ([^\n]*)\n", log):
+        argv = m.group(1).split()
+        if argv[-1] == made or ("--o" in argv and argv[argv.index("--o") + 1] == made):
+            return argv, log[m.end() : log.index("\n@#@FSTIME", m.end()) + 1]
+    raise SystemExit(f"{head}: no call that makes {made}")
+
+
+def recorded(args: argparse.Namespace) -> int:
+    good = total = 0
+    for head in args.heads.split(","):
+        for h in args.hemis.split(","):
+            for call in args.calls.split(","):
+                argv, text = recording(head, h, call)
+                sub = inf.fresh(ws() / "oracles" / "inputs" / "fs-place-surface-compare" / "recorded" / f"{head}-{h}-{call}") / HEADS[head]  # fmt: skip
+                needs = dict(NEEDS) if call not in MAPS else {"mri": ()}
+                needs["surf"] = [
+                    *needs.get("surf", ()),
+                    "{h}.white.preaparc",
+                    "{h}.white",
+                    "{h}.pial",
+                ]
+                for kind, names in needs.items():
+                    (sub / kind).mkdir(parents=True)
+                    for name in names:
+                        file = name.replace("{h}", h)
+                        shutil.copyfile(sp.recorded(head) / kind / file, sub / kind / file)
+                out = sub / "surf" / f"{h}.{call}"
+                out.unlink(missing_ok=True)
+                env = {**official_env(4, sub.parent), "SUBJECTS_DIR": str(sub.parent)}
+                p = subprocess.run([*shlex.split(args.candidate), *argv], cwd=sub / "mri", env=env, capture_output=True, text=True, errors="replace", timeout=2 * 3600)  # fmt: skip
+                theirs = plain(text, sp.recorded(head))
+                mine = plain(p.stdout, sub)[0], plain(p.stderr, sub)[1]
+                same = fsfiles.compare(sp.recorded(head) / "surf" / out.name, out, fsfiles.Context(any_directory=True), name=out.name) if out.is_file() else None  # fmt: skip
+                said = (
+                    "no file"
+                    if same is None
+                    else ""
+                    if same.same
+                    else f"{same.verdict} {same.detail[:200]}"
+                )
+                good += inf.verdict(f"{head} {h} {call}", [(out.name, said)], (theirs[0] == mine[0], theirs[1] == mine[1]), (0, p.returncode))  # fmt: skip
+                if args.show and theirs[0] != mine[0]:
+                    print("\n".join(list(difflib.unified_diff(theirs[0], mine[0], "FreeSurfer", "candidate", lineterm="", n=0))[2:14]))  # fmt: skip
+                total += 1
+                if not args.keep:
+                    shutil.rmtree(sub.parent)
+    print(f"{good} of {total} equal")
+    return 0 if good == total else 1
 
 
 def queue(args: argparse.Namespace) -> int:
@@ -160,6 +236,18 @@ def tables(args: argparse.Namespace) -> int:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)  # fmt: skip
     sub = ap.add_subparsers(required=True)
+    c = sub.add_parser("recorded")
+    c.add_argument(
+        "--candidate",
+        required=True,
+        help="a command line that takes mris_place_surface's arguments",
+    )
+    c.add_argument("--heads", default=",".join(HEADS))
+    c.add_argument("--hemis", default="lh,rh")
+    c.add_argument("--calls", default="white.preaparc,white,pial.T1," + ",".join(MAPS))
+    c.add_argument("--show", action="store_true", help="the first lines that differ")
+    c.add_argument("--keep", action="store_true", help="keep the folders")
+    c.set_defaults(run=recorded)
     j = sub.add_parser("job")
     j.add_argument("--head", required=True)
     j.add_argument("--hemi", required=True)

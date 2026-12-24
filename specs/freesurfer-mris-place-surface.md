@@ -113,6 +113,8 @@ all of them** (CLAUDE.md, "Full completeness for every tool"): until then the ot
 1. the 36 recorded placements (six heads, both hemispheres, `white.preaparc`, `white`, `pial.T1`, each from the recorded surface before it): every coordinate, every face, the file's tags, the lines of standard output (time, memory and thread numbers hidden);
 2. recon-all's maps on the recorded surfaces (`--curv-map`, `--area-map`, `--thickness`): every value.
 
+**The tool**: `validation/investigations/freesurfer-mris-place-surface-compare/placement.py recorded --candidate '<command line>'` (open; 96 calls in all, `--heads`, `--hemis`, `--calls` for a part).
+
 In `reproduce`; in the default mode a difference only where a corrected defect says so (on the recorded placements none is met: FS-1861 needs two vertices within 0.01 mm at a box's border).
 
 **Why no looser way**: a last bit of the input moves the pial surface by 0.14 mm on average (§4), so a wrong term hides easily behind limits taken from that spread; equality is the only sharp test here, and §8 shows that it can be met. PLAN.md §11.3's first threshold for the thickness (0.05 mm on average) lies *below* the spread: FreeSurfer itself does not meet it.

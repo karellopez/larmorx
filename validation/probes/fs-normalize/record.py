@@ -192,7 +192,7 @@ def main(argv: list[str] | None = None) -> int:
         "recon-all's call on a T2-weighted image; "
         "`-g 1 -seed 1234 -mprage nu.mgz T1.mgz` and `-seed 1234 -mprage -aseg aseg.presurf.mgz "
         "-mask brainmask.mgz norm.mgz brain.mgz`), rebuilt and run by the replay tool "
-        "(`docs/validation/freesurfer-replay.md`) at one thread:",
+        f"(`docs/validation/freesurfer-replay.md`) at {a.replay_threads} thread{'s' if a.replay_threads > 1 else ''}:",
         "",
     ]
     for mode, v in r.items():
@@ -243,15 +243,25 @@ def main(argv: list[str] | None = None) -> int:
             f"{m['freesurfer_mib']:.0f} MiB."
         )
     if payload["speed"]:
-        lines += ["", "## Speed", "",
-                  "`validation/probes/fs-speed/time_steps.py`: recon-all's calls, the programs one after the other in turns in one memory box, the "
-                  f"same thread count on every side, the medians in seconds a call. {a.speed_note}", "",
-                  "| call | " + " | ".join(f"{n} thread{'s' if n > 1 else ''}: FreeSurfer, replica, clean room" for n in (1, 4, 8)) + " |",
-                  "|---|---|---|---|"]  # fmt: skip
+        counts = sorted({int(n) for r in payload["speed"] for n in r["threads"]})
+        lines += [
+            "",
+            "## Speed",
+            "",
+            "`validation/probes/fs-speed/time_steps.py`: recon-all's calls, the programs in turns in one memory box, "
+            f"the same thread count on every side, the medians in seconds a call. {a.speed_note}",
+            "",
+            "| call | "
+            + " | ".join(
+                f"{n} thread{'s' if n > 1 else ''}: FreeSurfer, replica, clean room" for n in counts
+            )
+            + " |",
+            "|---|" + "---|" * len(counts),
+        ]
         for r in payload["speed"]:
             cells = []
-            for n in ("1", "4", "8"):
-                x = r["threads"].get(n)
+            for n in counts:
+                x = r["threads"].get(str(n))
                 cells.append(
                     f"{x['official_s']}, {x['port_s']}, {x.get('clean_s', '–')}" if x else ""
                 )

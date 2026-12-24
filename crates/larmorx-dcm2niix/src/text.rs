@@ -48,6 +48,11 @@ impl Text {
         self.0.extend_from_slice(bytes);
     }
 
+    /// Only the first `len` bytes stay.
+    pub fn truncate(&mut self, len: usize) {
+        self.0.truncate(len);
+    }
+
     /// Every `from` becomes `to`.
     pub fn replace(&mut self, from: u8, to: u8) {
         for b in &mut self.0 {
@@ -76,6 +81,12 @@ impl Text {
 impl std::fmt::Display for Text {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&String::from_utf8_lossy(&self.0))
+    }
+}
+
+impl From<&str> for Text {
+    fn from(s: &str) -> Text {
+        Text(s.as_bytes().to_vec())
     }
 }
 

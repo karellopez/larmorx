@@ -5005,6 +5005,82 @@ defects! {
         "dcm2niix reads a number of a list as 0 when a blank stands before the separator in front of it (a pixel spacing of 0.5 \\0.5, a position of -10 \\-20 \\30: DICOM allows the blanks); corrected: the number";
     DCM_24 = "DCM-24", "dcm2niix", true,
         "dcm2niix loses the in-plane acceleration of a Siemens image accelerated in the plane and between slices (0021,1009 or 0051,1011 = p2s4): it takes a factor only with nothing after it; corrected: both factors";
+    DCM_25 = "DCM-25", "dcm2niix", true,
+        "dcm2niix joins GE's internal sequence name (0019,109e) to itself when a file tells it more than once (EPIEPI), past 65 characters into the text after it; corrected: the name once";
+    DCM_26 = "DCM-26", "dcm2niix", true,
+        "dcm2niix decodes only a part of a compressed file of several frames: the first frame of a lossy JPEG file, the first volume of a lossless one, and run lengths on through the bytes of the next frames; the rest of the image is memory never set, or the program crashes; corrected: every frame";
+    DCM_27 = "DCM-27", "dcm2niix", true,
+        "dcm2niix takes an image in Philips' run lengths (PMSCT_RLE1) for an uncompressed one when its compressed bytes happen to be as many as the image's: noise; corrected: decoded, where the bytes hold exactly the image";
+    DCM_28 = "DCM-28", "dcm2niix", true,
+        "dcm2niix takes uncompressed, run-length and lossless JPEG colours stored as luminance and chrominance (0028,0004: YBR_FULL) for red, green and blue, and refuses uncompressed ones of which two pixels share a chrominance (YBR_FULL_422); corrected: red, green and blue";
+    DCM_29 = "DCM-29", "dcm2niix", true,
+        "dcm2niix leaves the colours of a run-length or lossy JPEG image as triplets when the file calls them planar (0028,0006: 1), and then takes them for planes: the colours are mixed up; corrected: planes";
+    DCM_30 = "DCM-30", "dcm2niix", true,
+        "dcm2niix does not look whether a JPEG image has the size, colours and bits its file tells: another size gives a garbled image and memory past its end, 8 bits in a file of 16 half an image; corrected: 8 bits made 16, an error for the rest";
+    DCM_31 = "DCM-31", "dcm2niix", true,
+        "dcm2niix reads a damaged lossless JPEG image (no end mark, data that end too soon, more than four Huffman tables, a negative length) past its memory: garbage, a crash or no end; larmorx stops at the data's end in both modes, noted";
+    DCM_32 = "DCM-32", "dcm2niix", true,
+        "dcm2niix ignores the point transform of a lossless JPEG image (its lowest bits left out): the values are too small and begin at a wrong level; corrected: shifted back";
+    DCM_33 = "DCM-33", "dcm2niix", true,
+        "dcm2niix takes the Huffman tables of a lossless JPEG image in the order they come, not as its scan says, and colours stored one after the other for interleaved ones: garbage; corrected: the scan's tables, an error for separate colours";
+    DCM_34 = "DCM-34", "dcm2niix", true,
+        "dcm2niix reads run lengths that end too soon past their memory, and writes Philips' own that decode to more than the image past its image; larmorx stops at the data's end in both modes and leaves 0, noted";
+    DCM_35 = "DCM-35", "dcm2niix", true,
+        "dcm2niix makes the voxels of an image of twelve bits a voxel (0028,0100: 12) sixteen times too large, with four bits of the voxel beside them, and of every first of two only the lowest eight bits; corrected: as DICOM lays the bits out";
+    DCM_36 = "DCM-36", "dcm2niix", true,
+        "dcm2niix keeps an image of more than 32767 voxels in a direction with a negative size and a garbled matrix; corrected: an error, as NIfTI cannot hold it";
+    DCM_37 = "DCM-37", "dcm2niix", true,
+        "dcm2niix does not turn voxels of one byte stored as big-endian words (OW in an explicit big-endian file): each two neighbours are exchanged; corrected";
+    DCM_38 = "DCM-38", "dcm2niix", true,
+        "dcm2niix makes floats of memory never set of a colour image whose series' scales differ; corrected: the colours stay";
+    DCM_39 = "DCM-39", "dcm2niix", true,
+        "dcm2niix puts only the first of a file's several mosaics into an image that has room for all (the rest is memory never set), and makes an image without voxels of a mosaic too small for its slices; corrected: every mosaic, an error for the second";
+    DCM_40 = "DCM-40", "dcm2niix", true,
+        "dcm2niix takes the colours of every lossy JPEG image for luminance and chrominance, also where the image says they are red, green and blue (its components' names, Adobe's mark): wrong colours; corrected";
+    DCM_41 = "DCM-41", "dcm2niix", true,
+        "dcm2niix takes the missing number of a pixel spacing (0028,0030) of one number, or none, from memory never set; larmorx takes it as not told (0, which the program then calls a voxel size to check) in both modes, noted";
+    DCM_42 = "DCM-42", "dcm2niix", true,
+        "dcm2niix takes a file into an image although another image has it already, when the first file of the second image is like it; larmorx leaves it in the first";
+    DCM_43 = "DCM-43", "dcm2niix", true,
+        "dcm2niix sorts more slices than there are files by their place, when each file of a series holds one slice at several times; larmorx keeps the files' order, in both modes, noted";
+    DCM_44 = "DCM-44", "dcm2niix", true,
+        "dcm2niix takes a folder's files as the disk lists them: which of two files with the same numbers is used, which series comes first and which image's name gets a letter change from disk to disk; larmorx takes them by name";
+    DCM_45 = "DCM-45", "dcm2niix", true,
+        "dcm2niix sorts and scales the slices of every series by the frames of the folder's last file, when that is a multi-frame file; larmorx uses each file's own";
+    DCM_46 = "DCM-46", "dcm2niix", true,
+        "dcm2niix ends (a division by 0) when it stretches the values of an image that has none above 0 (-l y); larmorx leaves the image as it is, in both modes, noted";
+    DCM_47 = "DCM-47", "dcm2niix", true,
+        "dcm2niix sets the slices of a tilted gantry straight by a rule of signs that fails for descending and feet-first series, and puts an image tilted the other way some millimetres off; larmorx moves each slice by what its position says";
+    DCM_48 = "DCM-48", "dcm2niix", true,
+        "dcm2niix rounds the values of an image of floats to whole numbers when it straightens its slices or makes them even; larmorx keeps them";
+    DCM_49 = "DCM-49", "dcm2niix", true,
+        "dcm2niix writes the new distance of slices it made even into the matrix's third row where its third column is meant, so sagittal and coronal images keep the old distance; larmorx writes the column";
+    DCM_50 = "DCM-50", "dcm2niix", true,
+        "dcm2niix applies the scales of one part of a multi-frame file (an echo, a phase) to the file's first slices, which may be other parts', where every slice has a scale of its own; larmorx applies each slice's";
+    DCM_51 = "DCM-51", "dcm2niix", true,
+        "dcm2niix copies as many bytes from every file of a series as the first one has, past the end of a file with fewer volumes; larmorx says that the dimensions differ";
+    DCM_52 = "DCM-52", "dcm2niix", true,
+        "dcm2niix deletes the images of the series that are not converted when it is told to convert some or to list them (-n) and to overwrite (-w 1); larmorx deletes only what it replaces";
+    DCM_53 = "DCM-53", "dcm2niix", true,
+        "dcm2niix converts the multi-frame files of a folder it is only to search (-q); larmorx converts none";
+    DCM_54 = "DCM-54", "dcm2niix", true,
+        "dcm2niix does not say when an image cannot be written (its name is too long, the disk is full); larmorx says it and ends with an error";
+    DCM_55 = "DCM-55", "dcm2niix", true,
+        "dcm2niix gives the image of a tilted gantry a matrix whose slices follow one another at the distance between their planes, which is shorter than the bed's step, so only the first slice lies in its place; larmorx writes the step the slices' positions tell";
+    DCM_56 = "DCM-56", "dcm2niix", true,
+        "dcm2niix leaves the image of regions drawn on a series (_ROI) empty when the series has several volumes; larmorx fills it, one volume each";
+    DCM_57 = "DCM-57", "dcm2niix", true,
+        "dcm2niix scales a Philips series twice when its files have scales of their own: each file by its shown scale, then all by the precise scale of the first; larmorx applies each file's precise scale";
+    DCM_58 = "DCM-58", "dcm2niix", true,
+        "dcm2niix gives the gantry tilt it finds from the slices' positions to the first file only, so the distances of a series whose files do not tell their tilt seem uneven and its slices are sorted anew and misplaced; larmorx gives it to every file";
+    DCM_59 = "DCM-59", "dcm2niix", true,
+        "dcm2niix writes a 4D image with the slices of its volumes mixed when a series' numbers run by slice or in no order (it puts them right for GE and Philips when they run by slice); larmorx puts each file at its place, its volume by its time";
+    DCM_60 = "DCM-60", "dcm2niix", true,
+        "dcm2niix drops the rest of a Siemens CT series from the first slice that lies nearer than the one before it (a rule for slices with drawings, which the scanner appends), also where the slices are in another order; larmorx drops only slices whose place is taken";
+    DCM_61 = "DCM-61", "dcm2niix", true,
+        "dcm2niix, as FreeSurfer builds it, adds the name endings of all images of one file together (the second echo is _e1_e2) and hands the first image's gradients on to the others; larmorx gives each image its own";
+    DCM_62 = "DCM-62", "dcm2niix", true,
+        "dcm2niix crashes on a series whose study date or time is \"nan\": such a file is not even like itself, and an image is made of an empty list; larmorx converts each of these files alone, in both modes, noted";
 }
 
 /// The register entry with ID `id`.

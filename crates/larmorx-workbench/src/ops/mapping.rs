@@ -346,16 +346,13 @@ fn ribbon(
     let [nx, ny, _] = grid.dims;
     let parts = how.parts as usize;
     let each = parts * parts * parts;
-    // where a voxel's points are, from its middle
-    let shifts: Vec<[f32; 3]> = (0..each)
-        .map(|i| {
-            let part = |k: usize| (k as f32 + 0.5) / parts as f32 - 0.5;
-            [
-                part(i % parts),
-                part(i / parts % parts),
-                part(i / (parts * parts)),
-            ]
-        })
+    // Where a voxel's points are: from its corner half of its three divided sides, then as many of each side
+    // as the point's number (`validation/investigations/workbench-cleanroom/points.py`: Workbench's bits).
+    let side: [[f32; 3]; 3] =
+        std::array::from_fn(|c| std::array::from_fn(|r| grid.matrix[r][c] / parts as f32));
+    let half: [f32; 3] = std::array::from_fn(|r| (side[0][r] + side[1][r] + side[2][r]) * 0.5);
+    let numbers: Vec<[f32; 3]> = (0..each)
+        .map(|i| [i % parts, i / parts % parts, i / (parts * parts)].map(|k| k as f32))
         .collect();
     // the voxels asked about for a vertex, by their first, then second, then third index, and how often
     // each of their points is inside
@@ -377,12 +374,12 @@ fn ribbon(
             }
         }
         for voxel in voxels.iter() {
-            for s in &shifts {
-                let p = moved(
-                    &grid.matrix,
-                    std::array::from_fn(|k| voxel[k] as f32 + s[k]),
-                );
-                (0..3).for_each(|k| inside.points[k].push(p[k]));
+            let corner = moved(&grid.matrix, voxel.map(|v| v as f32 - 0.5));
+            for n in &numbers {
+                for k in 0..3 {
+                    let p = corner[k] + half[k] + side[0][k] * n[0] + side[1][k] * n[1] + side[2][k] * n[2];
+                    inside.points[k].push(p);
+                }
             }
         }
         let full = inside.points[0].len().next_multiple_of(LANES);
@@ -423,9 +420,8 @@ fn ribbon(
                 if let Some(bell) = &bell {
                     w *= bell.weight(v, bell.distances[at]);
                 }
-                if w != 0.0 {
-                    row.push((at as u32, w));
-                }
+                                // (a voxel that counts 0 is one of them all the same: one that is no number spoils the mean)
+                row.push((at as u32, w));
             }
         },
     );
@@ -452,8 +448,8 @@ const MOST: f32 = 2_147_483_000.0;
 struct Bell {
     /// Each vertex's width.
     widths: Vec<f32>,
-    /// Of the voxels' middles from the surface.
-    distances: Vec<f32>,
+        /// Of the voxels' middles from the surface.
+        distances: Vec<f32>,
 }
 
 impl Bell {
@@ -483,9 +479,9 @@ impl Bell {
             ..Limits::default()
         };
         let distances = signed_distances(surface, grid, &limits, far, report)?;
-        Ok(Bell {
+                Ok(Bell {
             widths,
-            distances: distances.values,
+                        distances: distances.values,
         })
     }
 
@@ -554,10 +550,10 @@ fn at_points(
             Flat::AsFound
         };
         let tree = Nearest::new(&surface.points, &surface.triangles, flat);
-        let spots = tree.all(&points);
+                        let spots = tree.all(&points);
         for v in 0..n {
             for i in start[v] as usize..start[v + 1] as usize {
-                weights[i] *= bell.weight(v, spots[i].distance);
+                                                weights[i] *= bell.weight(v, spots[i].distance);
             }
         }
     }

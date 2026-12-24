@@ -7,6 +7,7 @@ use std::collections::BinaryHeap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use larmorx_core::defects;
+use larmorx_core::wide::{self, Kernel};
 use rayon::prelude::*;
 
 use crate::nearest::{Flat, Nearest, Spot};
@@ -126,7 +127,9 @@ pub fn signed_distances(
                 *v = fill;
             }
         });
-        if limits.approximate > limits.exact {
+        if limits.approximate > limits.exact
+            && !passes(&shape, limits, &mut values, &mut state)
+        {
             ways(&shape, limits, &list, &mut values, &mut state);
         }
         if let Some(normals) = &asked.normals {
@@ -640,6 +643,174 @@ impl Ord for Next {
     }
 }
 
+/// The approximate distances where the exact ones keep inside and outside apart, which is nearly always: then
+/// every other voxel's distance is the least sum of an exact one and steps, whatever the order they are taken
+/// in, and two passes over the volume find it, one along the rows, the columns and the planes and one back.
+/// `false`: the order may matter ([`ways`]), and nothing was changed.
+///
+/// Why two passes: the steps of a shortest way can be put into any order, those that lead forwards first; on
+/// a grid with right angles all of them lead into one octant, so no way leaves the volume.
+fn passes(shape: &Shape, limits: &Limits, values: &mut [f32], state: &mut [u8]) -> bool {
+    let steps = steps(shape, limits.neighbourhood);
+    let longest = steps.iter().fold(0.0f32, |a, s| a.max(s.length));
+    let right = (0..3).all(|k| {
+        let (a, b) = (k, (k + 1) % 3);
+        dot(shape.steps[a], shape.steps[b]).abs() <= 1e-6 * shape.lengths[a] * shape.lengths[b]
+    });
+        let widest = values
+        .par_iter()
+        .zip(&*state)
+        .map(|(v, &s)| if s == EXACT { v.abs() } else { 0.0 })
+        .reduce(|| 0.0, f32::max);
+    // (Inside and outside are never a step apart; every voxel looked at has an exact distance; and all voxels
+    // a step away from those are reached: else the other way's offers show.)
+    if !right
+        || !(widest + longest <= limits.approximate)
+        || !(limits.exact >= longest)
+        || !limits.approximate.is_finite()
+        || state.par_iter().any(|&s| s == SEEN)
+        || !state.par_iter().any(|&s| s == EXACT)
+    {
+        return false;
+    }
+    let [nx, ny, nz] = shape.dims.map(|d| d as usize);
+    let mut found: Vec<f32> = values
+        .par_iter()
+        .zip(&*state)
+        .map(|(&v, &s)| if s == EXACT { v } else { f32::INFINITY })
+        .collect();
+    let row = |j: usize, k: usize| (k * ny + j) * nx;
+    for back in [false, true] {
+        // the steps that lead to a row from rows before it (after it, on the way back)
+        let ahead: Vec<&Step> = steps
+            .iter()
+            .filter(|s| {
+                let [_, y, z] = s.by;
+                (z, y) != (0, 0) && ((z, y) > (0, 0)) != back
+            })
+            .collect();
+        let beside = shape.lengths[0] as f32;
+        let apart = limits.neighbourhood as usize + 1;
+        // rows of one wave need none of each other
+        for wave in 0..ny + apart * (nz - 1) {
+            let rows: Vec<(usize, usize)> = (0..nz)
+                .filter_map(|k| {
+                    let j = wave.checked_sub(apart * k).filter(|&j| j < ny)?;
+                    Some(if back { (ny - 1 - j, nz - 1 - k) } else { (j, k) })
+                })
+                .collect();
+            let all = &found;
+            let state = &*state;
+            let made: Vec<Vec<f32>> = rows
+                .par_iter()
+                .with_min_len(4)
+                .map(|&(j, k)| {
+                    let from: Vec<(&[f32], i64, f32)> = ahead
+                        .iter()
+                        .filter_map(|s| {
+                            let (y, z) = (j as i64 - s.by[1], k as i64 - s.by[2]);
+                            let there = (0..ny as i64).contains(&y) && (0..nz as i64).contains(&z);
+                            there.then(|| {
+                                let at = row(y as usize, z as usize);
+                                (&all[at..at + nx], s.by[0], s.length)
+                            })
+                        })
+                        .collect();
+                    let at = row(j, k);
+                    wide::run(Row {
+                        old: &all[at..at + nx],
+                        state: &state[at..at + nx],
+                        from: &from,
+                        beside,
+                        back,
+                    })
+                })
+                .collect();
+            for (&(j, k), new) in rows.iter().zip(made) {
+                let at = row(j, k);
+                found[at..at + nx].copy_from_slice(&new);
+            }
+        }
+    }
+    let limit = limits.approximate;
+    let there = |i: usize| found[i].abs() <= limit;
+    // an outside that touches an inside: what comes first decides
+    let mixed = (0..found.len()).into_par_iter().any(|i| {
+        there(i)
+            && [1, nx, nx * ny].iter().zip([i % nx + 1 < nx, i / nx % ny + 1 < ny, i / (nx * ny) + 1 < nz]).any(
+                |(step, holds)| {
+                    let j = i + step;
+                    holds
+                        && there(j)
+                        && (state[i] != EXACT || state[j] != EXACT)
+                        && (found[i] < 0.0) != (found[j] < 0.0)
+                },
+            )
+    });
+    if mixed {
+        return false;
+    }
+    values
+        .par_iter_mut()
+        .zip(&mut *state)
+        .zip(&found)
+        .for_each(|((v, s), &f)| {
+            if *s != EXACT && f.abs() <= limit {
+                *v = f;
+                *s = FAR;
+            }
+        });
+    true
+}
+
+/// One row of a pass: the least of its own values, those of rows before it and those beside it, plus the
+/// steps, by size; each keeps the sign of where it comes from.
+struct Row<'a> {
+    old: &'a [f32],
+    state: &'a [u8],
+    /// The rows, how far along them a step goes, and its length.
+    from: &'a [(&'a [f32], i64, f32)],
+    beside: f32,
+    back: bool,
+}
+
+/// The one of two values that is nearer to 0, `b` after a step.
+#[inline(always)]
+fn closer(a: f32, b: f32, step: f32) -> f32 {
+    let far = b.abs() + step;
+    if far < a.abs() { far.copysign(b) } else { a }
+}
+
+impl Kernel for Row<'_> {
+    type Out = Vec<f32>;
+
+    #[inline(always)]
+    fn run<const BYTES: usize>(self) -> Vec<f32> {
+        let n = self.old.len();
+        let mut new = self.old.to_vec();
+        for &(row, by, step) in self.from {
+            let (to, from) = if by >= 0 { (by as usize, 0) } else { (0, -by as usize) };
+            let count = n.saturating_sub(to + from);
+            for (a, &b) in new[to..][..count].iter_mut().zip(&row[from..][..count]) {
+                *a = closer(*a, b, step);
+            }
+        }
+        // (an exact distance stays)
+        for ((a, &old), &s) in new.iter_mut().zip(self.old).zip(self.state) {
+            *a = if s == EXACT { old } else { *a };
+        }
+        let mut last = f32::INFINITY;
+        for i in 0..n {
+            let i = if self.back { n - 1 - i } else { i };
+            if self.state[i] != EXACT {
+                new[i] = closer(new[i], last, self.beside);
+            }
+            last = new[i];
+        }
+        new
+    }
+}
+
 /// The approximate distances, from voxel to voxel: outwards, then inwards.
 ///
 /// The order is Workbench's to the last voxel, worked out from its answers where the exact and the
@@ -712,6 +883,61 @@ fn ways(shape: &Shape, limits: &Limits, list: &[u32], values: &mut [f32], state:
         for (v, (&o, &s)) in values.iter_mut().zip(offers.iter().zip(&*state)) {
             if s < EXACT && o < f32::INFINITY {
                 *v = sign * o;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Voxels around a wavy sheet and a ball, with exact distances in a band around them.
+    fn band(shape: &Shape, wide: f32, case: usize) -> (Vec<f32>, Vec<u8>, Vec<u32>) {
+        let n = shape.dims.iter().product::<i64>() as usize;
+        let (mut values, mut state, mut list) = (vec![0.0; n], vec![UNSEEN; n], Vec::new());
+        for i in 0..n {
+            let v = shape.of(i);
+            let p: [f64; 3] = std::array::from_fn(|k| v[k] as f64 * shape.lengths[k]);
+            let to = |c: [f64; 3], r: f64| length(minus(p, c)) - r;
+            let d = if case.is_multiple_of(2) {
+                to([14.0, 13.0, 12.0], 6.0 + case as f64 * 0.37)
+            } else {
+                to([9.0, 9.0, 10.0], 4.0).min(to([20.0, 18.0, 9.0], 5.0 + case as f64 * 0.2))
+            } as f32;
+            if d.abs() < wide {
+                (values[i], state[i]) = (d, EXACT);
+                list.push(i as u32);
+            }
+        }
+        (values, state, list)
+    }
+
+    #[test]
+    fn two_passes_give_what_the_ways_give() {
+        for case in 0..12 {
+            let sizes = [[1.0, 1.0, 1.0], [1.2, 0.8, 1.0], [0.9, 1.0, 2.1]][case % 3];
+            let mut matrix = crate::matrix::IDENTITY;
+            (0..3).for_each(|k| matrix[k][k] = sizes[k]);
+            let grid = Grid {
+                dims: [27 - case, 25, 12 + case],
+                matrix,
+            };
+            let shape = Shape::new(&grid);
+            let limits = Limits {
+                exact: 6.7,
+                approximate: [20.0, 14.0, 17.5, 30.0][case % 4],
+                neighbourhood: 1 + (case % 2) as i32,
+                winding: Winding::EvenOdd,
+            };
+            let (values, state, list) = band(&shape, 7.5, case);
+            let (mut a, mut s) = (values.clone(), state.clone());
+            ways(&shape, &limits, &list, &mut a, &mut s);
+            let (mut b, mut t) = (values, state);
+            assert!(passes(&shape, &limits, &mut b, &mut t), "case {case}");
+            for i in 0..a.len() {
+                let same = (a[i] - b[i]).abs() < 1e-4 && (s[i] >= EXACT) == (t[i] >= EXACT);
+                assert!(same, "case {case}, {:?}: {} {}, {} {}", shape.of(i), a[i], s[i], b[i], t[i]);
             }
         }
     }

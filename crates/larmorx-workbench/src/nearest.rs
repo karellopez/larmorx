@@ -1135,6 +1135,7 @@ mod tests {
                     points: &asked,
                     some: &some,
                     rounding: 1.5e-6 * size,
+                    limit: f32::INFINITY,
                 };
                 assert!(wide::run_at(w, search) == found);
             }

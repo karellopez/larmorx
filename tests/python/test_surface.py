@@ -66,7 +66,9 @@ def test_a_bent_map_is_laid_back():
     assert over(done.sphere.points, faces) == 0 == done.turned_over_left
     assert 0 < done.area_mean < done.area_95 and 0 < done.shape_mean < done.shape_95
     assert np.allclose(done.rotation @ done.rotation.T, np.eye(3))
-    assert "2562 vertices, agreement 1.000" in repr(done) and repr(done.sphere).endswith("CortexRight)")
+    assert "2562 vertices, agreement 1.000" in repr(done) and repr(done.sphere).endswith(
+        "CortexRight)"
+    )
 
 
 def test_threads_files_and_the_command_line_agree(sphere, tmp_path):

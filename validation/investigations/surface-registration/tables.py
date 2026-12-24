@@ -214,8 +214,8 @@ def function_table(files: dict[str, str], methods: dict[str, str], keep=None) ->
             continue
         r = load(files[what])["pairs"]
         v = {m: statistics.mean(each({"pairs": r[m]}, key, keep).values()) for m in methods}
-        best = max(x for m, x in v.items() if m != "rotation")
-        cells = [f"**{x:.4f}**" if x == best else f"{x:.4f}" for x in v.values()]
+        best = f"{max(x for m, x in v.items() if m != 'rotation'):.4f}"
+        cells = [f"**{best}**" if f"{x:.4f}" == best else f"{x:.4f}" for x in v.values()]
         rows.append([text, *cells])
     return table(["pairs' mean (higher is better)", *methods.values()], rows)
 
@@ -456,6 +456,16 @@ def block() -> str:
         f"### What more or less distortion buys (larmorx at other prices; without {ODD})",
         ladder(results),
     ]
+    if have("two-new"):
+        names = {"ours": METHODS["ours"], "two-f": "with the curvature as a second map"}
+        files = {"film": "function-film-two", "follow": "function-follow-two"}
+        parts += [
+            "### The curvature as a second map (`own_reference.py`), less the sulcal depth alone",
+            f"On the {len(TABLE)} new people of the record's table; the variant was chosen on the six heads.",
+            compared(ROWS, load("ours-new"), load("two-new")),
+            f"By function, {len(FILM)} people who saw the same film:",
+            function_table(files, names),
+        ]
     parts += ["### How far apart two registrations put the same point", spread()]
     parts += ["### Speed", timing()]
     return "\n\n".join(parts)
@@ -473,8 +483,9 @@ def main() -> None:
             *LADDER,
             "timing",
             *(f"distance-{a}-{b}" for a, b in DISTANCES),
-            *(f"function-film-{n}" for n in ("all", "msm")),
-            *(f"function-follow-{n}" for n in ("film18", "six", "msm")),
+            *(f"function-film-{n}" for n in ("all", "msm", "two")),
+            *(f"function-follow-{n}" for n in ("film18", "six", "msm", "two")),
+            "two-new",
         }
         for f in sorted((WORK / "results").glob("*.json")):
             if f.stem in known:

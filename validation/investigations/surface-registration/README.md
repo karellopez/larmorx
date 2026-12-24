@@ -246,6 +246,36 @@ Each cell: FreeSurfer 8.2.0 / MSM (fMRIPrep's) / larmorx, gentle / larmorx.
 | MSM (fMRIPrep's) | 0.791 | 0.634 | 0.245 | 0.141 | 6.02 | 0.385 | 0.126 | 0.243 |
 | larmorx, gentle | 0.818 | 0.674 | 0.247 | 0.139 | 5.87 | 0.379 | 0.128 | 0.250 |
 
+### The curvature as a second map (`own_reference.py`), less the sulcal depth alone
+
+On the 26 new people of the record's table; the variant was chosen on the six heads.
+
+|  | mean difference | standard error | better for | beyond two standard errors |
+| --- | --- | --- | --- | --- |
+| folds: agreement with the standard's | -0.0089 | 0.0010 | 0 of 26 | worse |
+| folds: agreement between two heads (sulcal depth) | -0.0073 | 0.0020 | 0 of 26 | worse |
+| folds: the same for the curvature | +0.0610 | 0.0020 | 26 of 26 | better |
+| not seen: thickness, between two heads | +0.0032 | 0.0023 | 25 of 26 |  |
+| not seen: grey-white contrast, between two heads | +0.0008 | 0.0025 | 25 of 26 |  |
+| not seen: distance of the same point in the head (mm) | +0.0323 | 0.0099 | 6 of 26 | worse |
+| not seen: amount of cortex at each point, from the average's | -0.0067 | 0.0007 | 26 of 26 | better |
+| parcels of `aparc` that agree (drawn with FreeSurfer's) | +0.0006 | 0.0049 | 3 of 26 |  |
+| parcels of `aparc.a2009s` (the same) | +0.0017 | 0.0046 | 10 of 26 |  |
+| area changed, mean (1 = doubled or halved) | -0.0005 | 0.0011 | 10 of 26 |  |
+| area changed, 95 % below | -0.0123 | 0.0035 | 20 of 26 | better |
+| area changed, 99 % below | -0.0355 | 0.0057 | 22 of 26 | better |
+| shape changed, mean | +0.0035 | 0.0017 | 11 of 26 | worse |
+| shape changed, 95 % below | -0.0291 | 0.0041 | 25 of 26 | better |
+| shape changed, 99 % below | -0.0756 | 0.0071 | 26 of 26 | better |
+
+By function, 18 people who saw the same film:
+
+| pairs' mean (higher is better) | larmorx | with the curvature as a second map |
+| --- | --- | --- |
+| the film: two people's series at the places it drives | **0.0873** | **0.0873** |
+| the film: over the whole cortex | **0.0333** | 0.0332 |
+| one map a head (how closely each place follows the whole cortex) | 0.1378 | **0.1391** |
+
 ### How far apart two registrations put the same point
 
 |  | hemispheres | mean (mm) | 95 % below | largest |

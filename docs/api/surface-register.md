@@ -27,7 +27,8 @@ place out anew where one of the person's own triangles lies turned over or is pr
 arrive with such places (thin spikes of the cortex, pressed into a point); in the result no triangle is
 turned over, unless the surface has handles, which is said in a warning.
 
-The result does not depend on the number of threads, and is the same on every platform.
+The result does not depend on the number of threads. Its bits are the same on Linux and on Windows (x64); the
+cross-platform checks compare the six platforms.
 
 ## Python
 

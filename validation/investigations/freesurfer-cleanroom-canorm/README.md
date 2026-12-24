@@ -23,7 +23,7 @@ Every command inside a memory box (`scripts/orchestration/boxed.sh 7 ...`), with
 ## Results (the reference machine, relay 44, 2026-12-24)
 
 - **The six recorded heads**: `norm.mgz` and `ctrl_pts.mgz` recon-all's, every voxel, and all 112 or 113 lines.
-- **The probe**: seeds 1, 2 and 3: 100, 97 and 103 of 115 calls FreeSurfer's (exit status, both streams, every file); the
+- **The probe** (before its calls with a refused option were left out): seeds 1, 2 and 3: 100, 97 and 103 of 115 calls FreeSurfer's (exit status, both streams, every file); the
   others are calls where FreeSurfer's result is what its memory held, or where it crashes. By default a difference always
   names its defect.
 - **`small.py`** and **`heads.py changed`**: no call that differs, but those of undefined memory

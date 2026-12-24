@@ -1,12 +1,12 @@
 # Parity: FreeSurfer mri_ca_normalize: the clean room
 
-**All cases agree.** 211 cases on the `standard` tier: 200 pass, 0 rejected by both, 11 expected divergences, 0 failures.
+**All cases agree.** 216 cases on the `standard` tier: 202 pass, 0 rejected by both, 14 expected divergences, 0 failures.
 
 - **Validated:** larmorx freesurfer mri_ca_normalize (the clean room, crates/larmorx-fs-atlas)
 - **Reference:** FreeSurfer 8.2.0's mri_ca_normalize, on the same input (oracle cache), and recon-all's recorded step
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
 - **Generated:** 2026-12-24 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-mri-ca-normalize-clean-room --tier standard`
-- **Original programs:** 204 runs: 138 from the oracle cache, 66 run; cache `<workspace>/oracles/cache`, mode `use`
+- **Original programs:** 205 runs: 187 from the oracle cache, 18 run; cache `<workspace>/oracles/cache`, mode `use`
 
 ## Thresholds
 
@@ -22,10 +22,11 @@
 
 | Category | Cases | Pass | Both reject | Expected divergence | Fail |
 |---|---|---|---|---|---|
+| difftest | 4 | 2 | 0 | 2 | 0 |
 | heads | 30 | 30 | 0 | 0 | 0 |
-| probe | 115 | 106 | 0 | 9 | 0 |
+| probe | 112 | 103 | 0 | 9 | 0 |
 | recorded | 6 | 6 | 0 | 0 | 0 |
-| small | 59 | 57 | 0 | 2 | 0 |
+| small | 63 | 60 | 0 | 3 | 0 |
 | threads | 1 | 1 | 0 | 0 | 0 |
 
 ## Expected divergences
@@ -43,12 +44,15 @@
 | `probe-104` | FS-1462: FreeSurfer's result is what its memory held |
 | `small-int` | FS-22: FreeSurfer's result is what its memory held |
 | `small-aseg-int` | FS-22: FreeSurfer's result is what its memory held |
+| `small-read-passes` | FS-53: FreeSurfer's result is what its memory held |
+| `difftest/aseg-and-seg` | corrected: FS-338, FS-587 |
+| `difftest/no-white-peak` | corrected: FS-01, FS-286, GLIBC-07 |
 
 ## Environment
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (c7fbb47e6f4e) |
+| larmorx | 0.1.0rc1 (e86848b031c7) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -93,7 +97,7 @@ A program-level clean room that rounds where FreeSurfer's rounding decides, so e
 | `heads-file` | pass | 3/3 | `-f control.dat -sigma 3 -n 2 -c c.mgz -mask brainmask.mgz nu.mgz {atlas} transforms/talairach.lta norm.mgz` on ds00000… |
 | `heads-file-only` | pass | 3/3 | `-fonly control.dat -mask brainmask.mgz nu.mgz {atlas} transforms/talairach.lta norm.mgz` on ds005454, changed by a seed |
 | `heads-tissues` | pass | 3/3 | `-flash fp.txt -tr 20 -alpha 30 -te 3 -c c.mgz -mask brainmask.mgz nu.mgz {atlas} transforms/talairach.lta norm.mgz` on… |
-| `heads-edits` | pass | 3/3 | `-noedit 1 -dilate 2 -debug_voxel 120 110 130 -n 1 -mask brainmask.mgz nu.mgz {atlas} transforms/talairach.lta norm.mgz… |
+| `heads-edits` | pass | 3/3 | `-noedit 1 -dilate 2 -n 1 -mask brainmask.mgz nu.mgz {atlas} transforms/talairach.lta norm.mgz` on ds005003, changed by… |
 | `heads-t2` | pass | 3/3 | `-amask aseg.mgz t2.mgz 120 -c c.mgz nu.mgz {atlas} transforms/talairach.lta norm.mgz` on ds004173, changed by a seed |
 | `heads-float` | pass | 3/3 | `-c c.mgz -mask brainmask.mgz float.mgz {atlas} transforms/talairach.lta norm.mgz` on ds000005, changed by a seed |
 | `heads-short` | pass | 3/3 | `-c c.mgz -mask brainmask.mgz short.mgz {atlas} transforms/talairach.lta norm.mgz` on ds002422, changed by a seed |
@@ -168,9 +172,6 @@ A program-level clean room that rounds where FreeSurfer's rounding decides, so e
 | `probe-065` | pass | 2/2 | `-r ctrl_in.mgz -c ctrl.mgz -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
 | `probe-066` | pass | 3/3 | `-r nothere.mgz -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
 | `probe-067` | pass | 3/3 | `-W -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
-| `probe-068` | pass | 3/3 | `-debug_voxel 16 16 16 -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
-| `probe-069` | pass | 3/3 | `-debug_voxel 16 16 16 -c ctrl.mgz -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
-| `probe-070` | pass | 3/3 | `-debug_node 4 4 4 -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
 | `probe-071` | pass | 3/3 | `-tr 20 -te 3 -alpha 30 -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
 | `probe-072` | pass | 3/3 | `-example in.mgz aseg.mgz -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
 | `probe-073` | pass | 3/3 | `-example in.mgz nothere.mgz -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
@@ -263,15 +264,23 @@ A program-level clean room that rounds where FreeSurfer's rounding decides, so e
 | `small-flash-example` | pass | 3/3 | `-example in.mgz aseg.mgz -mask mask.mgz flash20.mgz atlas_flash.gca init.lta out.mgz` |
 | `small-tissues` | pass | 3/3 | `-flash tissue.txt -c c.mgz -mask mask.mgz flash20.mgz atlas.gca init.lta out.mgz` |
 | `small-read-w` | pass | 2/2 | `-r ctrl_in.mgz -W -nsamples ns.mgz -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
-| `small-read-passes` | pass | 2/2 | `-r ctrl_in.mgz -n 4 -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
+| `small-read-passes` | expected-divergence | 2/2 | `-r ctrl_in.mgz -n 4 -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
 | `small-long-sides` | pass | 2/2 | `-long aseg.mgz -lh -c c.mgz -nsamples ns.mgz -n 2 -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
 | `small-long-aseg` | pass | 3/3 | `-long asegshort.mgz -aseg aseg.mgz 0.5 -novar -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
 | `small-both-files` | pass | 3/3 | `-f control.dat -fonly control.dat -sigma 1.5 -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
+| `small-long-w` | pass | 2/2 | `-long aseg.mgz -W -n 1 -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
+| `small-aseg-and-seg` | pass | 3/3 | `-aseg aseg.mgz 0.5 -seg nothere.mgz -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
+| `small-broad` | pass | 2/2 | `-c c.mgz broad.mgz atlas.gca init.lta out.mgz` |
+| `small-dark-bytes` | pass | 3/3 | `-c c.mgz darkbytes.mgz atlas.gca init.lta out.mgz` |
+| `small-broad-bytes` | pass | 3/3 | `-c c.mgz broadbytes.mgz atlas.gca init.lta out.mgz` |
 | `small-passes-6` | pass | 3/3 | `-n 6 -c c.mgz -mask mask.mgz noise1.mgz atlas.gca init.lta out.mgz` |
 | `small-wide` | pass | 3/3 | `-extra_norm -0.2 -prior 0.9 -c c.mgz -mask mask.mgz noise2.mgz atlas.gca init.lta out.mgz` |
 | `small-odd-seg-width` | pass | 3/3 | `-seg segw.mgz inw.mgz atlas.gca init.lta out.mgz` |
 | `small-odd-seg-height` | pass | 3/3 | `-seg segh.mgz inh.mgz atlas.gca init.lta out.mgz` |
 | `small-odd-seg-depth` | pass | 3/3 | `-seg segd.mgz ind.mgz atlas.gca init.lta out.mgz` |
 | `small-seg-real` | pass | 3/3 | `-seg aseg_float.mgz -mask mask.mgz real1.mgz atlas.gca init.lta out.mgz` |
-| `small-outside-voxel` | pass | 3/3 | `-debug_voxel 40 3 3 -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
 | `threads` | pass | 12/12 | 1, 2, 3 and 8 threads |
+| `difftest/aseg-and-seg` | expected-divergence | 1/1 | random testing: reproduce: FreeSurfer's |
+| `difftest/broad-real` | pass | 1/1 | random testing: reproduce: FreeSurfer's |
+| `difftest/long-w` | pass | 1/1 | random testing: reproduce: FreeSurfer's |
+| `difftest/no-white-peak` | expected-divergence | 1/1 | random testing: reproduce: FreeSurfer's |

@@ -27,5 +27,6 @@ pub mod model;
 pub mod program;
 pub mod samples;
 pub mod search;
+pub mod snapshots;
 
 pub use program::{Options, run};

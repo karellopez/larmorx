@@ -331,7 +331,7 @@ pub fn every(atlas: &Atlas, likely: &[u32], near: &Near) -> (Samples, usize) {
                     let node = [at[0], at[1], atlas.node_of_prior(z, 2)];
                     let class = atlas
                         .class_of(atlas.node_index(node[0], node[1], node[2]), label)
-                        .or_else(|| nearest_class(atlas, node, label));
+                        .or_else(|| crate::model::nearest_class(atlas, node, label));
                     without += usize::from(class.is_none());
                     let prior = atlas.prior_value[i as usize];
                     out.push(atlas, [x, y, z], label, prior, class);
@@ -346,28 +346,4 @@ pub fn every(atlas: &Atlas, likely: &[u32], near: &Near) -> (Samples, usize) {
         without += n;
     }
     (all, without)
-}
-
-/// The class of `label` with a positive variance at the node nearest to `node`.
-fn nearest_class(atlas: &Atlas, node: [usize; 3], label: u16) -> Option<usize> {
-    let mut best: Option<(usize, usize)> = None;
-    let [nx, ny, nz] = atlas.node_dims;
-    for x in 0..nx {
-        for y in 0..ny {
-            for z in 0..nz {
-                let d = x.abs_diff(node[0]).pow(2)
-                    + y.abs_diff(node[1]).pow(2)
-                    + z.abs_diff(node[2]).pow(2);
-                if best.is_some_and(|b| b.0 <= d) {
-                    continue;
-                }
-                if let Some(c) = atlas.class_of(atlas.node_index(x, y, z), label)
-                    && atlas.class_cov[c * atlas.ncov()] > 0.0
-                {
-                    best = Some((d, c));
-                }
-            }
-        }
-    }
-    best.map(|b| b.1)
 }

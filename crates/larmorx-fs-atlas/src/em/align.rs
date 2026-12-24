@@ -81,7 +81,16 @@ impl Classes {
                 let at = [0, 1, 2].map(|a| nodes[a][usize::from(samples.point[a][i])]);
                 let n = atlas.node_index(at[0], at[1], at[2]);
                 match atlas.class_of(n, samples.label[i]) {
-                    Some(_) if !changed => n as u32,
+                    // (the sample's own, unless the atlas changed or the node has several of its label)
+                    Some(c)
+                        if !changed
+                            && atlas.class_mean[c * atlas.ninputs].to_bits()
+                                == samples.mean[i].to_bits()
+                            && atlas.class_cov[c * atlas.ncov()].to_bits()
+                                == samples.variance[i].to_bits() =>
+                    {
+                        n as u32
+                    }
                     _ => u32::MAX,
                 }
             })
@@ -133,8 +142,12 @@ impl Write for Shared {
     }
 }
 
-/// The lines of one step of the minimiser.
-fn step_lines(step: i32, value: f32, at: &[f32]) -> Vec<u8> {
+/// What a step of an alignment is shown to: the transform, the step's number and its number within the
+/// minimiser's round, from 1.
+pub type Shown<'a> = &'a mut dyn FnMut(&mut Process, &Rows, (i32, i32)) -> Result<(), Stop>;
+
+/// The first line of one step of the minimiser, and those after a snapshot of it.
+fn step_lines(step: i32, value: f32, at: &[f32]) -> (Vec<u8>, Vec<u8>) {
     let row = |r: usize| {
         let v: Vec<String> = at[1 + 4 * r..5 + 4 * r]
             .iter()
@@ -143,14 +156,17 @@ fn step_lines(step: i32, value: f32, at: &[f32]) -> Vec<u8> {
         format!("( {})\n", v.join(", "))
     };
     let blank = " ".repeat(22);
-    format!(
-        "dfp_em_step_func: {step:03}: -log(p) = {}\nafter pass:transform: {}{blank}{}{blank}{}",
-        f("%2.1f", f64::from(value)),
+    let first = format!(
+        "dfp_em_step_func: {step:03}: -log(p) = {}\n",
+        f("%2.1f", f64::from(value))
+    );
+    let rest = format!(
+        "after pass:transform: {}{blank}{}{blank}{}",
         row(0),
         row(1),
         row(2)
-    )
-    .into_bytes()
+    );
+    (first.into_bytes(), rest.into_bytes())
 }
 
 /// The transform with the columns of its 3 x 3 part made orthonormal one after the other
@@ -435,6 +451,7 @@ impl Alignment<'_> {
         grid: Grid<'_, V>,
         l: &Rows,
         first: i32,
+        shown: Shown<'_>,
     ) -> Result<Option<Aligned>, Stop> {
         // every sample again and again: the volume in the order they stand in
         let mut room = Vec::new();
@@ -449,7 +466,7 @@ impl Alignment<'_> {
             cost: &|m| self.cost(grid, m),
             gradient: &|l, g| self.gradient(grid, l, g),
         }
-        .run(p, l, first)
+        .run(p, l, first, shown)
     }
 }
 
@@ -467,14 +484,20 @@ pub struct Several<'a> {
 }
 
 impl Several<'_> {
-    pub fn run(&self, p: &mut Process, l: &Rows, first: i32) -> Result<Option<Aligned>, Stop> {
+    pub fn run(
+        &self,
+        p: &mut Process,
+        l: &Rows,
+        first: i32,
+        shown: Shown<'_>,
+    ) -> Result<Option<Aligned>, Stop> {
         Minimiser {
             tolerance: self.tolerance,
             rigid: self.rigid,
             cost: &|m| -self.judge.value(m, &mut Vec::new()) as f32,
             gradient: &|(l, m), g| self.gradient(l, m, g),
         }
-        .run(p, l, first)
+        .run(p, l, first, shown)
     }
 
     /// The gradient, its terms added in the samples' order in single precision.
@@ -583,7 +606,13 @@ impl Minimiser<'_> {
     /// The alignment with its lines. A rigid one ends each time with the transform's axes made
     /// orthonormal and begins again as long as that made the value larger (FreeSurfer's test of a gain
     /// has the sign of a log probability: observed, up to five times).
-    fn run(&self, p: &mut Process, l: &Rows, first: i32) -> Result<Option<Aligned>, Stop> {
+    fn run(
+        &self,
+        p: &mut Process,
+        l: &Rows,
+        first: i32,
+        shown: Shown<'_>,
+    ) -> Result<Option<Aligned>, Stop> {
         let mut all = Aligned {
             transform: *l,
             value: single::inverse(l).map_or(f32::INFINITY, |m| (self.cost)(&m)),
@@ -597,7 +626,7 @@ impl Minimiser<'_> {
                 Some(&super::program::matrix(&all.transform)),
                 5,
             );
-            let Some(mut one) = self.rounds(p, &all.transform, first + all.steps)? else {
+            let Some(mut one) = self.rounds(p, &all.transform, first + all.steps, shown)? else {
                 return Ok(None);
             };
             if self.rigid {
@@ -628,7 +657,13 @@ impl Minimiser<'_> {
     }
 
     /// One alignment: rounds of the minimiser as long as each gains.
-    fn rounds(&self, p: &mut Process, l: &Rows, first: i32) -> Result<Option<Aligned>, Stop> {
+    fn rounds(
+        &self,
+        p: &mut Process,
+        l: &Rows,
+        first: i32,
+        shown: Shown<'_>,
+    ) -> Result<Option<Aligned>, Stop> {
         let mut at = parameters(l);
         let cost = |x: &[f32]| single::inverse(&transform(x)).map(|m| (self.cost)(&m));
         let mut value = cost(&at).unwrap_or(f32::INFINITY);
@@ -646,6 +681,8 @@ impl Minimiser<'_> {
             // one place in their order
             let text = Shared::default();
             let lost: Cell<Option<usize>> = Cell::new(None);
+            let mut failed: Option<Stop> = None;
+            let mut count = 0;
             // in both modes: FreeSurfer's rounds end with the best point and the best value, as the
             // default's do (every line and transform of its runs on 53 option sets; with FS-37's
             // other reading, the last value, a round more would follow)
@@ -659,7 +696,15 @@ impl Minimiser<'_> {
                 let mut step = |_: i32, v: f32, x: &[f32]| {
                     let now = first + steps;
                     steps += 1;
-                    text.add(&step_lines(now, v, x));
+                    count += 1;
+                    let (before, after) = step_lines(now, v, x);
+                    text.add(&before);
+                    if lost.get().is_none() && failed.is_none() {
+                        // (what was said until here, then the snapshot's own lines)
+                        p.put_out(&text.take());
+                        failed = shown(p, &transform(x), (now, count)).err();
+                    }
+                    text.add(&after);
                     log.push(format!(
                         "{:03}: rms = {}",
                         now + 1,
@@ -692,6 +737,9 @@ impl Minimiser<'_> {
                 )?;
             }
             inner.flush();
+            if let Some(stop) = failed {
+                return Err(stop);
+            }
             let mut said = text.take();
             if let Some(n) = lost.get() {
                 said.truncate(n);

@@ -5,7 +5,9 @@
 use std::io::Write;
 use std::time::Instant;
 
-use larmorx_core::defects::{FS_335, FS_1380, FS_1383, FS_1387, FS_1394, FS_1488, UpstreamDefects};
+use larmorx_core::defects::{
+    FS_335, FS_1380, FS_1383, FS_1387, FS_1394, FS_1444, FS_1488, UpstreamDefects,
+};
 use larmorx_fs_core::maths::matrix::{MATRIX_REAL, Matrix};
 use larmorx_fs_core::mri::lta::{Lta, lta_type};
 use larmorx_fs_core::mri::types;
@@ -24,6 +26,7 @@ use super::files::{self, Placed};
 use super::help::HELP;
 use super::samples::{self, Samples, Thinning};
 use super::search::{EveryCandidate, Finder, Ranges, Search, halved};
+use super::snapshots::Snapshots;
 use super::{change, exvivo, flash, intensity, model};
 use crate::gca::Atlas;
 use crate::mgh::Place;
@@ -343,6 +346,15 @@ fn register(
     }
     let likely = model::most_likely(&atlas);
     let near = model::Near::new(&atlas, &likely, s.unknown_spacing);
+    let snapshots = (s.snapshots != 0).then(|| Snapshots {
+        every: s.snapshots,
+        base: base_name(out_name),
+        place,
+        geometry: geometry(&atlas, atlas_name),
+    });
+    if let Some(w) = &snapshots {
+        w.target(p, &atlas, &likely, &input)?;
+    }
     let ventricles = exvivo::ventricles(p, s.vent_spacing, &atlas, &likely)?;
     marks.mark("the most likely labels");
     let origin = model::centre(
@@ -434,12 +446,19 @@ fn register(
         );
         let first = value(p, kind, &atlas, &thinned, clamp, &input, &l, extent);
         if pass == 0 {
+            let shown = snapshots.as_ref().filter(|w| w.every > 0);
+            if let Some(w) = shown.filter(|_| !s.no_intensity_scale) {
+                w.before(p, &input, &l)?;
+            }
             let scales = if s.no_intensity_scale {
                 vec![s.intensity_scale as f32; atlas.ninputs]
             } else {
                 scale_of(p, &atlas, &likely, &input)?
             };
             intensity::multiply(&mut input, &scales);
+            if let Some(w) = shown {
+                w.after(p, (&atlas, &thinned), &input, &l)?;
+            }
             if let Some(name) = &s.mean_file {
                 files::mean_image(p, &atlas, &input, name, place)?;
             }
@@ -450,6 +469,16 @@ fn register(
         marks.mark("the intensities");
         p.flush();
         let from = (spacing, pass, first);
+        let mut shown = |p: &mut Process, l: &Rows, step: i32, after: After| match &snapshots {
+            None => Ok(()),
+            Some(w) => {
+                let what = (&atlas, &thinned);
+                match after {
+                    After::Translation => w.centred(p, what, &input, l, step),
+                    After::Scan => w.searched(p, what, &input, l, step),
+                }
+            }
+        };
         if kind == Criterion::Mean && atlas.ninputs == 1 {
             let spacing = f64::from(atlas.prior_spacing);
             with_voxels(&input, |v| match v {
@@ -457,12 +486,12 @@ fn register(
                     let grid = Grid::new(data, extent);
                     let search = Search::new(&thinned, spacing, clamp, true, grid, origin);
                     bench(&search, &l, s.max_angle);
-                    search_pass(p, s, &search, from, &mut l, &mut step)
+                    search_pass(p, s, &search, from, (&mut l, &mut step), &mut shown)
                 }
                 Voxels::Values(data) => {
                     let grid = Grid::new(data, extent);
                     let search = Search::new(&thinned, spacing, clamp, false, grid, origin);
-                    search_pass(p, s, &search, from, &mut l, &mut step)
+                    search_pass(p, s, &search, from, (&mut l, &mut step), &mut shown)
                 }
             })?;
         } else {
@@ -471,7 +500,7 @@ fn register(
             let judge = Judge::new(kind, &thinned, at, clamp, &frames, extent, mode);
             judge.gauss.note(p);
             let search = EveryCandidate { judge, origin };
-            search_pass(p, s, &search, from, &mut l, &mut step)?;
+            search_pass(p, s, &search, from, (&mut l, &mut step), &mut shown)?;
         }
         marks.mark("the search");
         // §4.7: this pass's alignment, whose result is not kept (FS-1371)
@@ -493,8 +522,18 @@ fn register(
                 &l,
                 step,
                 (&log_name, place),
+                snapshots.as_ref(),
             )?;
             step += done.steps;
+            if snapshots.is_some() && done.transform != l {
+                p.note(
+                    &FS_1444,
+                    "the transform of a pass with -w (FreeSurfer keeps the alignment's result it otherwise discards)",
+                );
+                if p.mode().reproduce() {
+                    l = done.transform;
+                }
+            }
         }
         line(p, "Resulting transform:");
         show(p, &l);
@@ -521,6 +560,9 @@ fn register(
         stars(p, 38);
         line(p, format!("those with gc cannot be found = {without}"));
         stars(p, 38);
+    }
+    if let Some(w) = &snapshots {
+        w.every_sample(p, (&atlas, &all), &input, &l, step - 1)?;
     }
     if s.exvivo {
         exvivo::update(p, s, &mut atlas, &input, &l)?;
@@ -550,9 +592,13 @@ fn register(
         &l,
         step,
         (&log_name, place),
+        snapshots.as_ref(),
     )?;
     marks.mark("the last alignment");
     l = done.transform;
+    if let Some(w) = &snapshots {
+        w.last(p, &input, &l, step + done.steps)?;
+    }
     line(p, "final transform:");
     show(p, &l);
     line(p, "");
@@ -979,14 +1025,21 @@ fn value(
     }))
 }
 
+/// What a snapshot of the search is taken after.
+enum After {
+    Translation,
+    Scan,
+}
+
 /// One pass's search (§4.6), its lines printed; `l` becomes the best transform.
+#[allow(clippy::type_complexity)]
 fn search_pass(
     p: &mut Process,
     s: &Settings,
     search: &dyn Finder,
     (spacing, pass, first): (i32, i32, f64),
-    l: &mut Rows,
-    step: &mut i32,
+    (l, step): (&mut Rows, &mut i32),
+    shown: &mut dyn FnMut(&mut Process, &Rows, i32, After) -> Result<(), Stop>,
 ) -> Result<(), End> {
     let mut now = search.value(l);
     if pass == 0 && s.start.is_none() {
@@ -1022,6 +1075,7 @@ fn search_pass(
             ),
         );
         *step += 1;
+        shown(p, l, *step, After::Translation)?;
     }
     let tolerance = s.tol.unwrap_or(0.001);
     let least = if spacing >= 8 { 0.025 } else { 0.1 };
@@ -1073,6 +1127,7 @@ fn search_pass(
             r = r.halved();
         }
         *step += 1;
+        shown(p, l, *step, After::Scan)?;
         held = now;
         let new = now;
         let least_good = old + (tolerance * old).abs();
@@ -1178,7 +1233,14 @@ fn align(
     l: &Rows,
     step: i32,
     (log_name, place): (&[u8], &Place),
+    snapshots: Option<&Snapshots<'_>>,
 ) -> Result<Aligned, End> {
+    let mut shown = |p: &mut Process, l: &Rows, (step, count): (i32, i32)| match snapshots {
+        Some(w) if w.every > 0 && count % w.every == 0 => {
+            w.aligning(p, (atlas, set), input, l, step)
+        }
+        _ => Ok(()),
+    };
     line(
         p,
         format!(
@@ -1235,7 +1297,7 @@ fn align(
             dt,
             rigid: s.rigid,
         }
-        .run(p, l, step)?
+        .run(p, l, step, &mut shown)?
     } else {
         let run = Alignment {
             atlas,
@@ -1249,8 +1311,8 @@ fn align(
             rigid: s.rigid,
         };
         with_voxels(input, |v| match v {
-            Voxels::Bytes(data) => run.run(p, Grid::new(data, extent), l, step),
-            Voxels::Values(data) => run.run(p, Grid::new(data, extent), l, step),
+            Voxels::Bytes(data) => run.run(p, Grid::new(data, extent), l, step, &mut shown),
+            Voxels::Values(data) => run.run(p, Grid::new(data, extent), l, step, &mut shown),
         })?
     };
     let Some(done) = done else {

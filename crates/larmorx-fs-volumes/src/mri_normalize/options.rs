@@ -8,14 +8,16 @@ use larmorx_fs_core::clib::{atof, atoi, strerror};
 use larmorx_fs_core::labels::label::Label;
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::sse::narrow;
-use larmorx_fs_core::strings::stricmp;
+use larmorx_fs_core::strings::{file_name_only, stricmp};
 use larmorx_fs_core::{Process, Stop};
 
 use super::atlas::Brain;
-use super::{PROGRAM, failed};
+use super::{PROGRAM, failed, within};
 use crate::text::{doubles, floats};
 use crate::transform::apart;
 
+/// The most surfaces of a command line.
+const SURFACES: usize = 10;
 /// What stands for a name that is not there.
 const NONE: &[u8] = b"(null)";
 
@@ -53,6 +55,13 @@ pub(super) struct Options {
     pub above: f32,
     pub below: f32,
     pub steepest: f32,
+    pub surfaces: Vec<within::Given>,
+    /// How deep inside a surface a control point lies, mm.
+    pub least_distance: f64,
+    /// `-mask_sigma`: the smoothing, and the gradient a control point stays below.
+    pub mask_sigma: [f32; 2],
+    /// `-mask_orig`: a volume, and the value a control point needs there.
+    pub mask_original: Option<(Option<Vec<u8>>, f32)>,
 }
 
 impl Default for Options {
@@ -85,6 +94,10 @@ impl Default for Options {
             above: 25.0,
             below: 10.0,
             steepest: 1.0,
+            surfaces: Vec::new(),
+            least_distance: 2.5,
+            mask_sigma: [0.0; 2],
+            mask_original: None,
         }
     }
 }
@@ -376,9 +389,11 @@ fn option(p: &mut Process, o: &mut Options, act: Act, g: &Given) -> Result<(), S
         Act::MaskSigma => {
             let what =
                 "smoothing input volume with sigma = %2.3f mm and thresholding at %2.0f for mask\n";
-            p.put_out(&floats(what, &[g.single(0), g.single(1)]));
+            o.mask_sigma = [g.single(0), g.single(1)];
+            p.put_out(&floats(what, &o.mask_sigma));
         }
         Act::MaskOriginal => {
+            o.mask_original = Some((g.name(0), g.single(1)));
             let what = "removing control points that are below %2.3f in ";
             told(p, &floats(what, &[g.single(1)]), g.shown(0), b"\n");
         }
@@ -390,9 +405,26 @@ fn option(p: &mut Process, o: &mut Options, act: Act, g: &Given) -> Result<(), S
             };
             let what =
                 format!("retaining {kind} points that are at least %2.3fmm from the boundary\n");
-            p.put_out(&doubles(&what, &[g.number(0)]));
+            o.least_distance = g.number(0);
+            p.put_out(&doubles(&what, &[o.least_distance]));
         }
-        Act::Surface => return Err(not_yet(p, "normalize inside a surface (-surface)")),
+        Act::Surface => {
+            if o.surfaces.len() == SURFACES {
+                let text = format!("too many surfaces ({SURFACES}) specified");
+                p.error_exit(codes::NO_MEMORY, text.as_bytes())?;
+            }
+            let to = g.shown(1);
+            let Some(read) = p.transform_read(to)? else {
+                let what = [PROGRAM.as_bytes(), b":could not load xform from ", to].concat();
+                p.error_exit(codes::NO_FILE, &what)?;
+                return Err(Stop::Exit(codes::NO_FILE & 0xff));
+            };
+            let moved = file_name_only(to) != b"identity.nofile";
+            o.surfaces.push(within::Given {
+                name: g.shown(0).to_vec(),
+                transform: moved.then_some(read),
+            });
+        }
         Act::Interior => {
             let names = [g.shown(0), b" and ", g.shown(1)].concat();
             told(p, b"using surfaces ", &names, b" to compute wm interior\n");

@@ -40,6 +40,7 @@ pub mod cxx;
 pub mod fs_temp_file;
 pub mod getfullpath;
 pub mod input;
+pub mod interior;
 pub mod itk_image;
 pub mod labels;
 pub mod lta_convert;

@@ -13,14 +13,14 @@
 //!   side has: a voxel that is given to a side adds one to its neighbours' counts, and a pass looks only
 //!   at the voxels whose counts are large enough.
 
-use larmorx_core::defects::{FS_1291, FS_1296, FS_1297, FS_1301};
+use larmorx_core::defects::{FS_1291, FS_1296, FS_1297, FS_1300, FS_1301};
 use larmorx_fs_core::mri::Mri;
 use larmorx_fs_core::mri::volume::Region;
 use larmorx_fs_core::{Process, Stop};
 
 use super::options::Options;
 use super::{CRASHED, ON, extents};
-use crate::bits::Bits;
+use crate::bits::{Bits, along};
 
 /// The value of the background's own fill.
 const BACKGROUND: u8 = 255;
@@ -86,13 +86,6 @@ impl Fill {
             false => self.on.clone().others(),
         }
     }
-}
-
-/// The free voxels of a word that a fill reaches along the row from some of them, towards the higher bits.
-#[inline(always)]
-fn along(free: u64, from: u64) -> u64 {
-    // (a carry runs from the first of them to the end of its run)
-    ((free.wrapping_add(from) ^ free) | from) & free
 }
 
 /// `fill_brain`: the fill spread over free voxels, in sweeps from one corner of the volume and from the
@@ -398,6 +391,8 @@ struct Blocks {
     past: bool,
     /// Whether one was read that differs from the row's last.
     read_past: bool,
+    /// Whether a row or a slice was asked for that the volume does not have (FS-1300).
+    read_out: bool,
 }
 
 impl Blocks {
@@ -416,6 +411,7 @@ impl Blocks {
             axes: if reproduce { 2 } else { 3 },
             past: reproduce,
             read_past: false,
+            read_out: false,
         }
     }
 
@@ -429,8 +425,9 @@ impl Blocks {
         let mut block = 0;
         for n in 0..4 {
             let (y, z) = (y + (n & 1), z + (n >> 1));
-            // (a row or a slice that is not there reads as 0: FS-1300)
+            // (a row or a slice that is not there reads as 0)
             if y >= h || z >= d {
+                self.read_out = true;
                 continue;
             }
             let near = u8::from(on.has([x, y, z]));
@@ -561,6 +558,9 @@ fn mend(p: &mut Process, fill: &mut Fill) -> Result<(), Stop> {
             &FS_1297,
             "a side that touches itself across the slices is mended too",
         );
+    }
+    if blocks.read_out {
+        p.note(&FS_1300, "a row or a slice that is not there reads as 0");
     }
     if blocks.read_past {
         p.note(

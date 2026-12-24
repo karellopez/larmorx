@@ -15,6 +15,7 @@ mod options;
 mod passes;
 mod points;
 mod search;
+mod within;
 
 use std::time::Instant;
 
@@ -73,6 +74,9 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     }
     if job.o.renorm.is_some() {
         return job.renormalize(p, src, output);
+    }
+    if !job.o.surfaces.is_empty() {
+        return job.within_surfaces(p, src, output);
     }
     job.normalize(p, src, output, outside)
 }

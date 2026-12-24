@@ -104,7 +104,7 @@ Sizes in lines of the original, comments included.
 - **The truth**, where larmorx corrects the program: `check_corrected.py`, on made files whose voxels are known and on two public sets that hold one image in many forms; `check_series.py`, every slice at the place its file gives it; `check_sidecars.py`, the authors' own sidecars; `tests/truth.rs`, slices and volumes measured at known times, Philips' values, a person whose name must not come out.
 - **The other formats**: `check_formats.py`, readers that others wrote, on every public set, also with the rows left as they are (`-y n`).
 - **The command**: `compare_command.py`, random calls beside the program's; `crates/larmorx-dcm2niix/tests/command.rs` on every platform.
-- **The compressor**: miniz itself, from the program's own source, on 4,500 made data sets at levels 1 to 10 (`compare_deflate.py`), 1,500 of them large and parsed on four threads.
+- **The compressor**: miniz itself, from the program's own source, on 6,600 made data sets at levels 1 to 10 (`compare_deflate.py`), 3,600 of them large and parsed on two to eight threads; and the public sets compressed on three threads beside the program.
 - **On every platform**: `crates/larmorx-dcm2niix/tests/header_golden.rs` and `image_golden.rs`, 480 files each, and `series_golden.rs`, 240 folders under five sets of options, 120 of them with sidecars, and 40 of them in every other format, big endian and renamed, all made by the tests themselves, whose hashes are the program's own; `truth.rs`.
 
 The tools and their commands: [`validation/investigations/dcm2niix/README.md`](../validation/investigations/dcm2niix/README.md).

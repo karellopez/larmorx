@@ -1134,18 +1134,7 @@ impl ImageStore for FileStore {
             return larmorx_core::parallel::with_threads(n_threads, || {
                 let (header, samples) =
                     itk_image::read(path, format, notices).map_err(|e| read_error(name, e))?;
-                Ok(ItkImage {
-                    geometry: header.geometry(),
-                    voxels: samples.into_voxels(header.components),
-                    intent_code: match header.pixel {
-                        PixelKind::Vector
-                        | PixelKind::CovariantVector
-                        | PixelKind::VariableLengthVector => INTENT_VECTOR,
-                        _ => 0,
-                    },
-                    meta: header.meta(),
-                    series: header.series(),
-                })
+                Ok(header.with_voxels(samples))
             })
             .map_err(|e| ReadError::Failed {
                 name: name.to_owned(),

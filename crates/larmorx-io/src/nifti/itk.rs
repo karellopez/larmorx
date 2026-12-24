@@ -83,7 +83,7 @@ type M44 = [[f32; 4]; 4];
 
 const INTENT_SYMMATRIX: i32 = 1005;
 const INTENT_DISPVECT: i32 = 1006;
-const INTENT_VECTOR: i32 = 1007;
+pub(crate) const INTENT_VECTOR: i32 = 1007;
 const INTENT_GENMATRIX: i32 = 1004;
 
 /// nifti_clib's `NIFTI_VERSION`: whether the magic string marks a NIfTI header.

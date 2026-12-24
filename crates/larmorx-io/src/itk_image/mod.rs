@@ -21,7 +21,7 @@ use larmorx_core::defects::{self, Notices};
 use rayon::prelude::*;
 
 use crate::dicom::cond::{errno_of, os_text};
-use crate::nifti::itk::{GeometrySource, ItkGeometry, ItkMeta, ItkVoxels};
+use crate::nifti::itk::{GeometrySource, ItkGeometry, ItkImage, ItkMeta, ItkVoxels};
 
 mod biorad;
 mod bmp;
@@ -287,6 +287,22 @@ impl Header {
                 .collect(),
             source: GeometrySource::Default,
             flipped: Vec::new(),
+        }
+    }
+
+    /// The image: the header and its voxels, as the NIfTI reader gives them.
+    pub fn with_voxels(&self, samples: Samples) -> ItkImage {
+        ItkImage {
+            geometry: self.geometry(),
+            voxels: samples.into_voxels(self.components),
+            intent_code: match self.pixel {
+                Pixel::Vector | Pixel::CovariantVector | Pixel::VariableLengthVector => {
+                    crate::nifti::itk::INTENT_VECTOR
+                }
+                _ => 0,
+            },
+            meta: self.meta(),
+            series: self.series(),
         }
     }
 

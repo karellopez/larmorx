@@ -10,8 +10,8 @@
 //! - **Outputs** (`-o`): the resampled image, `Linear[file,<invert>]` (the chain collapsed to
 //!   one affine transform), `CompositeTransform[file]` (the chain as ANTs holds it) and
 //!   `DisplacementField[file]` (or `[file,1]`: the chain as a displacement field on the
-//!   reference grid), in ITK's text, MATLAB and HDF5 transform formats and as NIfTI vector
-//!   images. Not supported (an error says so): MINC transform files (`.xfm`).
+//!   reference grid), in ITK's text, MATLAB and HDF5 transform formats and as vector
+//!   images. ANTs' build has no reader or writer of MINC transform files (`.xfm`): both fail.
 //!
 //! The options are read, checked and converted in ANTs' order, with its messages on its streams
 //! under `--verbose 1`; larmorx explains an error on standard error without it too, where ANTs
@@ -2101,7 +2101,7 @@ fn write_transform_output<R: Compute, const D: usize>(
     if field && extension == ".xfm" {
         return Err(refuse(
             log,
-            &format!("{path}: MINC transform files (.xfm) are not supported"),
+            &format!("{path}: ANTs has no writer for MINC transform files (.xfm) and aborts"),
         ));
     }
     let mode = job.ctx.notices.mode();

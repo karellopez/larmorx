@@ -62,7 +62,7 @@ impl Neighbours {
         self.vertices.len()
     }
 
-        /// The same in Workbench's order (observed: it decides where no length is known): first the neighbours
+    /// The same in Workbench's order (observed: it decides where no length is known): first the neighbours
     /// with lower numbers, then the others as the triangles' edges name them.
     pub fn as_named(&self, triangles: &[[i32; 3]]) -> Neighbours {
         let mut out = self.clone();

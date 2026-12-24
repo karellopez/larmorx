@@ -6,6 +6,7 @@ use super::run::Run;
 use crate::metric::Metric;
 use crate::ops;
 use crate::ops::dilate::{Dilation, Method};
+use crate::ops::distance::{Limits, Winding};
 use crate::ops::resample::{self, Areas, Meshes};
 use crate::report::{Failure, Report};
 use crate::surface::Surface;
@@ -60,6 +61,73 @@ pub static COMMANDS: &[Entry] = &[
             help: "Every value where the mask is 0, negative or no number becomes 0; the others stay as they are.",
         },
         metric_mask,
+    ),
+    (
+        Command {
+            switch: "-create-signed-distance-volume",
+            title: "MAKE A VOLUME OF THE DISTANCES TO A SURFACE",
+            params: &[
+                (Kind::Surface, "surface", "the surface"),
+                (
+                    Kind::Text,
+                    "refspace",
+                    "a volume with the voxels to use, of which only the header is read",
+                ),
+                (
+                    Kind::VolumeOut,
+                    "outvol",
+                    "output - the distances in millimetres, negative inside",
+                ),
+            ],
+            options: &[
+                Opt {
+                    switch: "-roi-out",
+                    help: "also which voxels got a distance",
+                    params: &[(
+                        Kind::VolumeOut,
+                        "roi-vol",
+                        "output - 1 where they did, else 0",
+                    )],
+                    options: &[],
+                },
+                Opt {
+                    switch: "-fill-value",
+                    help: "the value of the voxels without a distance",
+                    params: &[(Kind::Number, "value", "the value (default 0)")],
+                    options: &[],
+                },
+                Opt {
+                    switch: "-exact-limit",
+                    help: "how far distances are exact",
+                    params: &[(Kind::Number, "dist", "in millimetres (default 5)")],
+                    options: &[],
+                },
+                Opt {
+                    switch: "-approx-limit",
+                    help: "how far they go on, from voxel to voxel",
+                    params: &[(Kind::Number, "dist", "in millimetres (default 20)")],
+                    options: &[],
+                },
+                Opt {
+                    switch: "-approx-neighborhood",
+                    help: "how many voxels a step may go along each axis",
+                    params: &[(Kind::Integer, "num", "the number (default 2)")],
+                    options: &[],
+                },
+                Opt {
+                    switch: "-winding",
+                    help: "how the inside is told",
+                    params: &[(
+                        Kind::Text,
+                        "method",
+                        "EVEN_ODD (default), NEGATIVE, NONZERO or NORMALS",
+                    )],
+                    options: &[],
+                },
+            ],
+            help: "Up to the exact limit, and a voxel beyond it, the distance is that of the nearest place of the surface; farther voxels get theirs by steps between voxels, a little too long. The inside is where a ray crosses the surface an odd number of times, or by one of the other methods.",
+        },
+        create_signed_distance_volume,
     ),
     (
         Command {
@@ -455,6 +523,34 @@ fn metric_mask(run: &mut Run) -> Result<(), Failure> {
     }
     let out = run.work(|report| ops::mask::mask(metric, &mask, column, report))??;
     run.write_metric(run.given.text(2).to_owned(), &out)
+}
+
+fn create_signed_distance_volume(run: &mut Run) -> Result<(), Failure> {
+    let surface = run.surface(run.given.text(0).to_owned())?;
+    let grid = run.grid(run.given.text(1).to_owned())?;
+    let given = &run.given;
+    let number =
+        |option: &str, usual: f32| given.option(option).map_or(usual, |o| o.number(0) as f32);
+    let limits = Limits {
+        winding: Winding::named(given.option("-winding").map_or("EVEN_ODD", |o| o.text(0)))?,
+        exact: number("-exact-limit", 5.0),
+        approximate: number("-approx-limit", 20.0),
+        neighbourhood: given
+            .option("-approx-neighborhood")
+            .map_or(2, |o| o.integer(0) as i32),
+    };
+    let fill = number("-fill-value", 0.0);
+    let out = run
+        .work(|report| ops::distance::signed_distances(&surface, &grid, &limits, fill, report))??;
+    let mut outputs = vec![(run.given.place(2), run.given.text(2).to_owned(), out.values)];
+    if let Some(o) = run.given.option("-roi-out") {
+        let region = out.known.iter().map(|&k| f32::from(u8::from(k))).collect();
+        outputs.push((o.place(0), o.text(0).to_owned(), region));
+    }
+    outputs.sort_by_key(|o| o.0);
+    outputs
+        .into_iter()
+        .try_for_each(|(_, name, values)| run.write_volume(name, &grid, &values))
 }
 
 fn metric_dilate(run: &mut Run) -> Result<(), Failure> {

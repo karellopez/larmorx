@@ -497,7 +497,7 @@ impl Straight {
         let square = dot(line, line);
         let beside = |v: u32| {
             let p = minus(at(v), a);
-                        // (to the straight line between the two, not beyond them)
+            // (to the straight line between the two, not beyond them)
             let x = if square > 0.0 {
                 (dot(p, line) / square).clamp(0.0, 1.0)
             } else {
@@ -527,10 +527,12 @@ impl Straight {
             let passes = passed || (v != from && good[v as usize]);
             let here = beside(v);
             for &(next, length) in steps.edges(v as usize) {
-                let cost =
-                    cost + f64::from(length) * (1.0 + (here + beside(next)) / (2.0 * ground.corrected_edge));
+                let cost = cost
+                    + f64::from(length)
+                        * (1.0 + (here + beside(next)) / (2.0 * ground.corrected_edge));
                 let known = &mut self.known[next as usize];
-                if known.2 != self.now || cost < known.0 {*known = (cost, passes, self.now);
+                if known.2 != self.now || cost < known.0 {
+                    *known = (cost, passes, self.now);
                     self.open.push(Reverse((Cost(cost + left(next)), next)));
                 }
             }

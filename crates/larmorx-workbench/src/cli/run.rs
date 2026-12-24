@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 
 use larmorx_core::defects;
 use larmorx_core::parallel::{resolve_threads, with_threads};
+use larmorx_fs_core::clib::time::Zone;
+use larmorx_fs_core::timedate::unix_seconds;
 use rayon::prelude::*;
 
 use super::grammar::{Command, Given, Kind};
@@ -15,11 +17,12 @@ use crate::gifti::{self, Refusal};
 use crate::matrix::Matrix;
 use crate::metadata::Metadata;
 use crate::metric::Metric;
-use crate::nifti::Header;
+use crate::nifti::{Header, compressed};
+use crate::nifti_out::{self, Stored};
 use crate::ops::affine::{Spaces, parse};
 use crate::report::{Failure, Level, Report};
 use crate::surface::Surface;
-use crate::volume::Volume;
+use crate::volume::{Grid, Volume};
 
 /// A run of a command.
 pub struct Run<'a> {
@@ -33,6 +36,8 @@ pub struct Run<'a> {
     pub least: Option<Level>,
     /// The command line, for the outputs; `None`: they do not say how they were made.
     pub provenance: Option<String>,
+    /// How volumes are stored.
+    pub stored: Stored,
     /// How the inputs were made, in the order they were read: an entry of theirs each.
     parents: String,
     /// Files that were read before their turn, in the order of their turns.
@@ -131,6 +136,7 @@ impl<'a> Run<'a> {
             n_threads: 1,
             least: Some(Level::Info),
             provenance: None,
+            stored: Stored::default(),
             parents: String::new(),
             ahead: VecDeque::new(),
             err,
@@ -285,6 +291,22 @@ impl<'a> Run<'a> {
         grid
     }
 
+    /// A volume's grid, by its header.
+    pub fn grid(&mut self, name: String) -> Result<Grid, Failure> {
+        self.nameless(&name);
+        let path = self.path(&name);
+        let grid = Header::read(&name, &path, &mut self.report).map(|h| {
+            let grid = Grid {
+                dims: h.grid_dims(),
+                matrix: h.matrix(&mut self.report),
+            };
+            h.close(&mut self.report);
+            grid
+        });
+        self.say();
+        grid
+    }
+
     /// The entries that say how an output was made.
     fn made(&self) -> Metadata {
         let mut m = Metadata::default();
@@ -303,20 +325,8 @@ impl<'a> Run<'a> {
         m
     }
 
-    /// Writes a GIFTI file; `kind`: what it is, and its usual endings.
-    fn write_gifti(
-        &mut self,
-        name: &str,
-        kind: (&str, &[&str]),
-        write: impl FnOnce(&mut dyn Write, &Metadata, &mut Report) -> std::io::Result<()> + Send,
-    ) -> Result<(), Failure> {
-        if !kind.1.iter().any(|e| name.ends_with(e)) {
-            self.report.warn(format!(
-                "{} file '{name}' should be saved ending in {}, see wb_command -gifti-help",
-                kind.0,
-                kind.1.join(" or ")
-            ));
-        }
+    /// Where an output goes, after its name and what is there were checked.
+    fn writable(&mut self, name: &str) -> Result<PathBuf, Failure> {
         self.say();
         if name.is_empty() {
             return Err(Failure::new("Name of file for writing is empty."));
@@ -335,6 +345,24 @@ impl<'a> Run<'a> {
                 "File is not writable due its permissions.",
             ));
         }
+        Ok(path)
+    }
+
+    /// Writes a GIFTI file; `kind`: what it is, and its usual endings.
+    fn write_gifti(
+        &mut self,
+        name: &str,
+        kind: (&str, &[&str]),
+        write: impl FnOnce(&mut dyn Write, &Metadata, &mut Report) -> std::io::Result<()> + Send,
+    ) -> Result<(), Failure> {
+        if !kind.1.iter().any(|e| name.ends_with(e)) {
+            self.report.warn(format!(
+                "{} file '{name}' should be saved ending in {}, see wb_command -gifti-help",
+                kind.0,
+                kind.1.join(" or ")
+            ));
+        }
+        let path = self.writable(name)?;
         let mut to = path;
         if !name.is_ascii() {
             self.report
@@ -356,6 +384,43 @@ impl<'a> Run<'a> {
             self.work(|report| write(&mut file, &made, report).and_then(|()| file.flush()))?;
         self.say();
         done.map_err(|e| Failure::of_file(name, &format!("Error while writing: {e}")))
+    }
+
+    /// Writes a volume of one map.
+    pub fn write_volume(
+        &mut self,
+        name: String,
+        grid: &Grid,
+        values: &[f32],
+    ) -> Result<(), Failure> {
+        if !name.ends_with(".nii.gz") && !name.ends_with(".nii") {
+            self.report.warn(format!(
+                "volume file '{name}' should be saved ending in .nii.gz or .nii, other formats are not supported"
+            ));
+        }
+        let path = self.writable(&name)?;
+        let zipped = compressed(&name);
+        let Ok(file) = File::create(&path) else {
+            return Err(Failure(format!(
+                "failed to open {} '{name}', unable to create file",
+                if zipped { "compressed file" } else { "file" }
+            )));
+        };
+        let (made, stored, date) = (self.made(), self.stored, now());
+        let mut file = BufWriter::with_capacity(1 << 16, file);
+        let done = self.work(|report| {
+            let to = nifti_out::Output {
+                grid,
+                stored,
+                metadata: &made,
+                date: &date,
+                zipped,
+            };
+            to.write(&mut file, values, report)
+                .and_then(|()| file.flush())
+        })?;
+        self.say();
+        done.map_err(|e| Failure::of_file(&name, &format!("Error while writing: {e}")))
     }
 
     pub fn write_metric(&mut self, name: String, metric: &Metric) -> Result<(), Failure> {
@@ -406,6 +471,28 @@ fn plainer(name: &str) -> String {
         .bytes()
         .map(|b| if b.is_ascii() { char::from(b) } else { '_' })
         .collect()
+}
+
+/// The local time, as volumes have it.
+fn now() -> String {
+    let given = |name: &str| std::env::var_os(name).map(|v| v.to_string_lossy().into_owned());
+    let (zone, folder) = (given("TZ"), given("TZDIR"));
+    let zone = Zone::from_tz(
+        zone.as_deref().map(str::as_bytes),
+        folder.as_deref().map(str::as_bytes),
+    );
+    let t = zone.localtime(unix_seconds(std::time::SystemTime::now()));
+    t.map_or_else(String::new, |t| {
+        format!(
+            "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}",
+            i64::from(t.year) + 1900,
+            t.mon + 1,
+            t.mday,
+            t.hour,
+            t.min,
+            t.sec
+        )
+    })
 }
 
 /// The program, as the outputs name it.

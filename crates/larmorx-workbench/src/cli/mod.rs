@@ -13,6 +13,7 @@ use std::path::PathBuf;
 use larmorx_core::cli::{Overrides, omp_num_threads};
 use larmorx_core::defects::{self, UpstreamDefects};
 
+use crate::nifti_out::Stored;
 use crate::report::{Failure, Report};
 use commands::COMMANDS;
 use globals::{Globals, INFORMATION};
@@ -23,10 +24,7 @@ use run::Run;
 pub const TOOLS: &[&str] = &["wb_command"];
 
 /// Commands that the replica has and the clean room gets later.
-const LATER: [&str; 2] = [
-    "-create-signed-distance-volume",
-    "-volume-to-surface-mapping",
-];
+const LATER: [&str; 1] = ["-volume-to-surface-mapping"];
 
 /// The status of every failure.
 pub const FAILED: u8 = 255;
@@ -169,6 +167,10 @@ fn operation(
         run.provenance = Some(command_line(args));
     }
     run.n_threads = settings.n_threads;
+    run.stored = Stored {
+        datatype: globals.datatype,
+        range: globals.range,
+    };
     run.read_ahead(command)?;
     action(run)
 }

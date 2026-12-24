@@ -147,6 +147,6 @@ golden cases hold it whole). Text files are `%lf`; `--fwhmdat` and `--fwhmvolmn`
 
 ## 7. Validation plan
 
-- `validation/investigations/freesurfer-mri-fwhm-probe/compare.py`: 150 calls, calls drawn at random, three on a head's functional series.
+- `validation/investigations/freesurfer-mri-fwhm-probe/compare.py`: 149 calls, calls drawn at random, three on a head's functional series.
 - The golden cases (`tests/mri_fwhm_golden/`: closed): 22 calls.
 - FreeSurfer's smoothing runs on its OpenMP threads: its values do not depend on the count, and neither may the clean room's.

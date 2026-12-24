@@ -591,6 +591,9 @@ class Judge:
                 raise Killed
             if memory_of(lx.notices):
                 bad, said = [x for x in bad if x.startswith(("exit", "files"))], []
+            if (bad or said) and "FS-53" in lx.notices:
+                # (the head's file does not fit the call's small ones: FreeSurfer reads past them, another value every run)
+                return [-3, ["the head's files do not fit the call's others"], [], "", ""]
             seeded = f"with FREESURFER_SEED={seed}: the clock seeds it otherwise" if seed else ""
             return [
                 fs.code,

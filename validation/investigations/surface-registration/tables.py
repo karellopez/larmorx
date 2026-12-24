@@ -680,6 +680,19 @@ def block() -> str:
             f"By function, {len(FILM)} people who saw the same film:",
             function_table(files, names),
         ]
+    if have("combined-drawn"):
+        names = ("freesurfer", "ours", "two", "combined")
+        hand = {m: load(f"{m}-drawn") for m in names}
+        METHODS.update(two="with the curvature as a second map", combined="with all three")
+        parts += [
+            "### More of the standard than its average sulcal depth (`own_standard.py`; an experiment)",
+            f"On the {len(DRAWN)} people with hand-drawn parcels. *All three*: the standard's folds weighted by how "
+            "alike they are between people, the amount of cortex and the curvature as further maps.",
+            drawn_table(hand),
+            "All three less the sulcal depth alone:",
+            drawn_compared(hand["ours"], hand["combined"]),
+        ]
+        del METHODS["two"], METHODS["combined"]
     parts += ["### How far apart two registrations put the same point", spread()]
     parts += ["### Speed", timing()]
     return "\n\n".join(parts)
@@ -701,6 +714,8 @@ def main() -> None:
             *(f"function-follow-{n}" for n in ("film18", "six", "msm", "two")),
             "two-new",
             *(f"{m}-{n}" for m in METHODS for n in ("drawn", "drawn6")),
+            "two-drawn",
+            "combined-drawn",
             "arriving-turned",
             "arriving-wrong",
         }

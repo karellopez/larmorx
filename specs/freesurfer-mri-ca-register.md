@@ -1421,9 +1421,14 @@ copy rules and class means, the too-bright rule and the order keeping; FREE: how
 Not used by recon-all or fMRIPrep. The same function as §4.9, but no morph has been found, so **each structure is first moved onto the image by an affine of its own**, found by a least-squares search (S. Periaswamy and H. Farid (2003), *Elastic registration in the presence of intensity variations*, IEEE Trans Med
 Imaging 22:865-874: one affine and one contrast scale for the whole structure, no smoothness term). Everything not named here is §4.9's, its messages included.
 
-**Before step 3.1** two byte volumes on the image's grid, 0 at the start of a frame's pass... `S`, a structure, and `N`, its voxels' labels, **which keep their voxels from one label to the next** (MUST: where a rule below leaves a voxel alone, it still holds what an earlier label wrote).
+**Checked** (relay 49, the spec writer's model `validation/investigations/freesurfer-mri-ca-label-spec-check/linear.cpp`, closed): with the atlas as `mri_ca_label -align` prepares it (`specs/mri_ca_label.md` §4.2: its means averaged twice first), every line of FreeSurfer's program from `renormalizing input #0` to the last structure is
+equal, matrices to five decimals and voxel counts included (**observed**: §9a.1 below).
 
-**The structure's volume with context `c`** (`B(S, N, l, c)`), each voxel `v` (its prior point and node-grid point through the transform, §3.3 and §3.4; the most probable label the later stored of equal ones):
+**Two volumes** of the image's type and grid, both 0 at the start: `S`, a structure, and `N`, its voxels' labels, **which keep their voxels from one label to the next** (MUST: where a rule below leaves a voxel alone, it still holds what an earlier label wrote).
+
+**The voxel's place in the atlas, exactly (MUST)**: the atlas voxel `((L_i1 ⊗ x ⊕ L_i2 ⊗ y) ⊕ L_i3 ⊗ z) ⊕ L_i4` per axis, **every product and sum in single precision**, over the spacing, `nint`. (With the sums in double one voxel of a structure of 19,000 falls on the other side, and the matrices of the white matter and of the left cerebellum change in the third decimal.)
+
+**The structure's volume with context `c`** (`B(S, N, l, c)`), each voxel `v` (its prior point and node-grid point as just said, §3.3; the most probable label the later stored of equal ones):
 1. outside the prior grid: `S` 0 (`N` alone); a prior point without labels: both alone; a most probable label other than `l`: both 0; no class of `l` at the node-grid point: both alone; else `S` the mean of that class (stored in the image's type: rounded, 0 to 255 for bytes) and `N` `l`.
 2. For `c > 0`: every voxel that is 0 in `S` after 1 and has a voxel above 0 (as 1 left them) within `c` on every axis (a cube of `2 c + 1`), whose own most probable label, of whatever kind, has a prior of at least 0.25 and a class at the node-grid point: `S` that class's mean, `N` that label (all judged on the state after 1).
 
@@ -1450,6 +1455,8 @@ Imaging 22:865-874: one affine and one contrast scale for the whole structure, n
    After the 30th round it ends without a line.
 
 **What else differs from §4.9:** step 3.5's share is 0.03 (`peak_threshold=0.030000`); step 3.6 rejects a label (not 4, 43) whose overlap is not above 0.001: `overlap = %g, overlap_threshold = %g`, `insufficient overlap %2.4f in histograms - rejecting`.
+
+**9a.1 The runs compared**: `mri_ca_label -align norm.mgz transforms/talairach.lta <RB_all_2020-01-02.gca> out.mgz` with `EXIT_AFTER_INT` set, which ends the program after the first renormalisation (status 0; 27 minutes beside other jobs, FreeSurfer's one thread): RUNS_9A.
 
 **Where the time goes**: the box's samples and the 13 x 13 sums (182 products a voxel) in every round, 27 labels: about a minute and a half in a plain model at one thread. The sums must be made in the voxels' order for the same bits; the samples and the 13 numbers of each voxel may be made on any number of threads, and the 91 different sums side by side (the
 matrix is symmetric), each in order.

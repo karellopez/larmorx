@@ -520,8 +520,9 @@ def atlas_folder(rec: Path, d: Path) -> None:
     save(d / "one_left_ventricle.mgz", frames[0].astype(np.uint8), seg.affine)
     norm = np.asarray(nib.load(str(rec / "norm.mgz")).dataobj)
     cor_folder(d / "sub" / "mri" / "T1", norm, cor_info(seg.affine))
-    # there, though empty: the morph's name goes up from it
+    # the morph's name goes up from this folder, so it must be there; a file in it, so that the cache's key sees it
     (d / "sub" / "mri" / "transforms").mkdir()
+    (d / "sub" / "mri" / "transforms" / "note.txt").write_text("the morph lies elsewhere\n")
     for name in ("atl", "one"):
         old_morph(d / f"{name}.m3d", 29)
 

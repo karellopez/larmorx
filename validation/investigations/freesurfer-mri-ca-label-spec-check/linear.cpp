@@ -45,6 +45,22 @@ static void read_atlas(const char *f) {
   for (Node &n : nodes) { int k = i4(); i4(); n.c.resize(k); for (Class &c : n.c) { c.label = i4(); c.mean = f4(); f4(); for (int s = 0; s < 6; s++) { int m = i4(); at += 8 * (size_t)m; } } }
   for (Point &p : points) { int k = i4(); p.total = i4(); for (int j = 0; j < k; j++) { int l = i4(); p.l.push_back({l, f4()}); } }
 }
+static float prior_at(int x, int y, int z, int l) {  // a label's prior at a node's own prior point
+  const Point &pt = points[((size_t)2 * x * PY + 2 * y) * PZ + 2 * z]; float pr = pt.total > 0 ? 0.1f / pt.total : 1e-10f;
+  for (auto &q : pt.l) if (q.first == l) pr = std::fabs((double)q.second) < 1e-15 ? 1e-10f : q.second;
+  return pr;
+}
+static void smooth_means() {  // specs/mri_ca_label.md §4.2 item 2, once
+  std::vector<Node> out = nodes;
+  for (int x = 0; x < NX; x++) for (int y = 0; y < NY; y++) for (int z = 0; z < NZ; z++) for (Class &c : out[((size_t)x * NY + y) * NZ + z].c) {
+    if (!c.label) continue;
+    double w = 0, m = 0;
+    for (int a = std::max(0, x - 1); a <= std::min(NX - 1, x + 1); a++) for (int b = std::max(0, y - 1); b <= std::min(NY - 1, y + 1); b++) for (int d = std::max(0, z - 1); d <= std::min(NZ - 1, z + 1); d++)
+      for (const Class &k : nodes[((size_t)a * NY + b) * NZ + d].c) if (k.label == c.label) { float p = prior_at(a, b, d, c.label), q = p * k.mean; w += p; m += q; }
+    if (std::fabs(w) >= 1e-15) c.mean = m / w;
+  }
+  nodes = out;
+}
 typedef std::vector<uint8_t> Bytes;
 static size_t vox(int x, int y, int z) { return ((size_t)z * H + y) * W + x; }
 static uint8_t byte(double v) { v = std::min(255.0, std::max(0.0, v)); return (uint8_t)(int)(v + 0.5); }
@@ -81,7 +97,7 @@ static std::vector<int> any;  // the number of labels of the prior point
 static void locate(const M4 &L) {
   place.resize((size_t)W * H * D); any.assign(place.size(), 0);
   for (int z = 0; z < D; z++) for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
-    double t[3]; for (int i = 0; i < 3; i++) t[i] = (float)((((double)L.m[i][0] * x + (double)L.m[i][1] * y) + (double)L.m[i][2] * z) + (double)L.m[i][3]);
+    double t[3]; for (int i = 0; i < 3; i++) { float a = L.m[i][0] * (float)x, b = L.m[i][1] * (float)y, c = L.m[i][2] * (float)z; a = a + b; a = a + c; t[i] = a + L.m[i][3]; }
     int e[3] = {PX, PY, PZ}, p[3]; Place &q = place[vox(x, y, z)]; q = {true, 0, 0, false, 0};
     for (int i = 0; i < 3; i++) { double v = t[i] / 2; p[i] = (int)(v < 0 ? v - 0.5 : v + 0.5); if (p[i] < 0 || p[i] >= e[i]) q.in = false; p[i] = clamp(p[i], 0, e[i] - 1); }
     const Point &pt = points[((size_t)p[0] * PY + p[1]) * PZ + p[2]]; any[vox(x, y, z)] = pt.l.size(); if (pt.l.empty()) continue;
@@ -159,7 +175,7 @@ int main(int argc, char **argv) {
   std::string d = argv[1]; FILE *p = fopen((d + "/dims.txt").c_str(), "r"); if (!p || fscanf(p, "%d %d %d", &W, &H, &D) != 3) return 3; fclose(p);
   auto matrix = [&](const char *f) { M4 m; FILE *q = fopen((d + f).c_str(), "r"); for (int i = 0; i < 16; i++) if (!q || fscanf(q, "%f", &m.m[i / 4][i % 4]) != 1) exit(3); fclose(q); return m; };
   M4 L = matrix("/affine.txt"), grid = matrix("/grid.txt"), start = times(inverse(grid), grid);
-  Bytes image = slurp(d + "/norm.u8"); read_atlas(argv[2]); locate(L);
+  Bytes image = slurp(d + "/norm.u8"); read_atlas(argv[2]); smooth_means(); smooth_means(); locate(L);
   int least = *std::min_element(image.begin(), image.end()), most = *std::max_element(image.begin(), image.end());
   Bytes edge(image.size(), 0);
   for (int z = 0; z < D; z++) for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { int v = image[vox(x, y, z)]; auto far = [&](int a, int b, int c) { return std::abs(image[vox(clamp(a, 0, W - 1), clamp(b, 0, H - 1), clamp(c, 0, D - 1))] - v) >= 15; };
@@ -188,8 +204,7 @@ int main(int argc, char **argv) {
       size_t i = vox(x, y, z); double q[3]; through(back, x, y, z, q); if (byte((float)line(s, q[0], q[1], q[2])) < 1) continue;
       if (!image[i] || edge[i]) continue; count++; double b = (image[i] - (double)(float)least) / size; h[clamp((int)(b + 0.5), 0, 255)]++; }
     for (int z = 0; z < NZ; z++) for (int y = 0; y < NY; y++) for (int x = 0; x < NX; x++) for (const Class &c : nodes[((size_t)x * NY + y) * NZ + z].c) if (c.label == l) {
-      const Point &pt = points[((size_t)2 * x * PY + 2 * y) * PZ + 2 * z]; float pr = pt.total > 0 ? 0.1f / pt.total : 1e-10f; for (auto &q : pt.l) if (q.first == l) pr = std::fabs((double)q.second) < 1e-15 ? 1e-10f : q.second;
-      int b = clamp((int)(c.mean < 0 ? c.mean - 0.5 : c.mean + 0.5), 0, 255); g[b] = g[b] + pr; }
+      float pr = prior_at(x, y, z, l); int b = clamp((int)(c.mean < 0 ? c.mean - 0.5 : c.mean + 0.5), 0, 255); g[b] = g[b] + pr; }
     int gp = peak(g); shares(g); if (gp < 0) continue; printf("gca peak = %2.5f (%2.0f)\n", g[gp], (double)gp);
     std::map<int, std::pair<int, int>> window = {{16, {80, 110}}, {28, {80, 110}}, {60, {80, 110}}, {11, {50, 100}}, {50, {50, 100}}, {3, {40, 95}}, {42, {40, 95}}, {13, {75, 135}}, {52, {75, 135}}, {10, {75, 120}}, {49, {75, 120}}, {17, {50, 90}}, {53, {50, 90}}, {18, {50, 90}}, {54, {50, 90}},
       {2, {90, 130}}, {41, {90, 130}}, {12, {60, 107}}, {51, {60, 107}}, {4, {0, 55}}, {43, {0, 55}}, {14, {0, 55}}, {15, {0, 55}}};

@@ -116,6 +116,7 @@ def prep(args: argparse.Namespace) -> int:
     values["border_low"] = float(stats["pial_border_low" if pial else "gray_mean"])
     values |= {"pial": pial, "left": h == "lh", "vavgs": 5, "averages": 16 if pial else 4, "last_averages": 2 if pial else 0,
                "intensity": F(0.2), "curv": 1, "nspring": F(0.3), "tspring": F(0.3), "repulse": 0 if pial else 5, "surf_repulse": 5 if pial else 0,
+               "smooth": 5 if args.which == "white.preaparc" else 0, "midline": args.which == "white.preaparc",
                "close": F(max(0.01, 0.01 * float(F(F(F(grid[3]) + F(grid[4])) + F(grid[5]))) / 3)), "pin": pial,
                "width": t1.shape[0], "height": t1.shape[1], "depth": t1.shape[2], "xsize": F(head["delta"][0]), "vsize": float(min(head["delta"]))}  # fmt: skip
     values |= {k: float(x) for k, x in (a.split("=") for a in args.set)}

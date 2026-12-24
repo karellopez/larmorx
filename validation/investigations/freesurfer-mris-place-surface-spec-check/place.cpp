@@ -15,6 +15,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <initializer_list>
 #include <map>
 #include <string>
 #include <vector>
@@ -284,7 +285,77 @@ static bool cuts(Table &t, int f, const V3 *q) {  // does the triangle of face f
   for (I3 i : list) for (int g : *t.at(i[0], i[1], i[2])) if (seen[g] != stamp) { seen[g] = stamp; const int *w = &face[3 * g]; V3 u[3] = {p[w[0]], p[w[1]], p[w[2]]}; if (triangles(q, u)) return true; }
   return false;
 }
-static int crossings() { Table t(1, p); for (int f = 0; f < nf; f++) put(t, f, true); int c = 0; for (int f = 0; f < nf; f++) { const int *q = &face[3 * f]; V3 u[3] = {p[q[0]], p[q[1]], p[q[2]]}; c += cuts(t, f, u); } return c; }
+static int crossings(std::vector<char> &on) {  // how many faces cut others; their corners
+  Table t(1, p); for (int f = 0; f < nf; f++) put(t, f, true);
+  for (int v = 0; v < nv; v++) if (!still[v]) on[v] = 0;
+  int c = 0; for (int f = 0; f < nf; f++) { const int *q = &face[3 * f]; V3 u[3] = {p[q[0]], p[q[1]], p[q[2]]}; if (cuts(t, f, u)) { c++; for (int k = 0; k < 3; k++) on[q[k]] = 1; } }
+  return c;
+}
+static void remove_crossings() {  // surfio §154.6 without holes, §146.1's bubble
+  std::vector<char> on(nv, 0); int num = crossings(on); if (!num) return;
+  printf("removing intersecting faces\n");
+  int old = nv, least = nv, stuck = 0; std::vector<V3> kept = p, q(nv);
+  for (int k = 0; num > 0; k++) {
+    if (num >= old) { stuck++; printf("step %d with no progress (num=%d, old_num=%d)\n", stuck, num, old); if (stuck > 15) break; }
+    else { stuck = 0; if (num < least) least = num, kept = p; }
+    old = num; printf("%03d: %d intersecting\n", k, num);
+    for (int turn = 0; turn < 100; turn++) {
+      for (int v = 0; v < nv; v++) { if (still[v] || !on[v]) continue; V3 s = p[v]; f32 c = 1; for (int j = 0; j < n1[v]; j++) { int w = nb[v][j]; if (still[w]) continue; c++; s = s + p[w]; } q[v] = {s.x / c, s.y / c, s.z / c}; }
+      for (int v = 0; v < nv; v++) if (!still[v] && on[v]) p[v] = q[v];
+    }
+    if (k > 100) break;
+    num = crossings(on);
+  }
+  if (num > least) { p = kept; num = crossings(on); }
+  printf("terminating search with %d intersecting\n", num);
+}
+// ------------------------------------------------------------------ the vertices that must not move (options spec §4), the first placement's
+static int nearest(const f64 *q) { int e[3] = {W, H, D}, a[3]; for (int i = 0; i < 3; i++) { a[i] = (int)(q[i] < 0 ? q[i] - 0.5 : q[i] + 0.5); a[i] = std::min(std::max(a[i], 0), e[i] - 1); } return seg[((size_t)a[2] * H + a[1]) * W + a[0]]; }
+static int facing(const f64 *q, int label) {  // the axis across which the label's border mostly lies: 0, 1, 2, or -1 when two are alike
+  int c[3] = {(int)q[0], (int)q[1], (int)q[2]}, e[3] = {W, H, D}; f64 s[3] = {0, 0, 0};
+  auto at = [&](int x, int y, int z) { int a[3] = {x, y, z}; for (int i = 0; i < 3; i++) a[i] = std::min(std::max(a[i], 0), e[i] - 1); return seg[((size_t)a[2] * H + a[1]) * W + a[0]]; };
+  for (int x = -3; x <= 3; x++) for (int y = -3; y <= 3; y++) for (int z = -3; z <= 3; z++) {
+    int a[3] = {c[0] + x, c[1] + y, c[2] + z}; for (int i = 0; i < 3; i++) a[i] = std::min(std::max(a[i], 0), e[i] - 1);
+    if (at(a[0], a[1], a[2]) != label) continue;
+    for (int i = 0; i < 3; i++) for (int g = -1; g <= 1; g += 2) { int b[3] = {a[0], a[1], a[2]}; b[i] += g; if (at(b[0], b[1], b[2]) != label) s[i]++; }
+  }
+  for (int i = 0; i < 3; i++) if (s[i] > s[(i + 1) % 3] && s[i] > s[(i + 2) % 3]) return i;
+  return -1;
+}
+static bool one_of(int l, std::initializer_list<int> a) { for (int x : a) if (l == x) return true; return false; }
+static void freeze() {
+  const bool left = par["left"]; const int own_white = left ? 2 : 41, own_gray = left ? 3 : 42, their_white = left ? 41 : 2; int before = 0, groups = 0;
+  auto beside = [&](int l) { return l == their_white || one_of(l, {4, 43, 30, 62, 85, 31, 63, 14, 26, 58, 11, 50, 13, 52, 49, 10, 16, 28, 60}) || (l >= 251 && l <= 255); };
+  auto sick = [](int l) { return one_of(l, {25, 57, 77, 78, 79, 87, 88, 89}); };
+  auto putamen = [](int l) { return l == 12 || l == 51; };
+  std::vector<char> m(nv, 0); std::vector<f32> area(nv, 0);
+  for (int v = 0; v < nv; v++) before += still[v];
+  printf("#FML0# MRISripMidline(): nripped=%d\n", before);
+  for (int v = 0; v < nv; v++) {
+    if (still[v]) { m[v] = 1; continue; }
+    f64 q[3]; auto place = [&](f64 a, f64 up) { voxel(p[v].x + a * n[v].x, p[v].y + a * n[v].y, p[v].z + a * n[v].z + up, q); return nearest(q); };
+    auto take = [&](bool value) { m[v] = 1; dep[v] = 0; if (value) { f64 r[3]; voxel(p[v].x, p[v].y, p[v].z, r); val[v] = sample(targets, r); } };
+    for (f64 a = 0; a <= 2; a += 0.5) { int l = place(a, 0); if (a > 0 && l == own_gray) break; if (beside(l) || one_of(l, {25, 57, 77, 78, 79, 81, 82})) take(true); }
+    for (f64 a = 0; a <= 2; a += 0.5) { int l = place(-a, 0); if (a < 1 && sick(l)) m[v] = 1; if ((putamen(l) || one_of(l, {26, 58, 138, 139})) && facing(q, l) == 0) { take(l != 26 && l != 58); break; } }
+    for (f64 a = 0; a <= 2; a += 0.5) { int l = place(-a, 0); if (a < 1.1 && (l == own_white || l == own_gray)) break; if (beside(l) || (a < 1.1 && putamen(l))) { if ((l == 4 || l == 43) && a > 1) break; take(true); } }
+    int c = 0; bool close = false; for (f64 a = 0; a <= 10; a += 0.5) if (putamen(place(0, a))) { c++; if (a < 1.5) close = true; }
+    if (close && (f64)c / 21.0 > 0.5) { int l = place(0, 0); if (facing(q, l) == 1) take(true); }
+  }
+  for (int turn = 0; turn < 6; turn++) {  // three times wider, three times narrower
+    std::vector<char> a = m; for (int v = 0; v < nv; v++) if (!still[v]) for (int j = 0; j < n1[v]; j++) a[v] = turn < 3 ? std::max(a[v], m[nb[v][j]]) : std::min(a[v], m[nb[v][j]]); m = a; }
+  for (int f = 0; f < nf; f++) for (int c = 0; c < 3; c++) area[face[3 * f + c]] += farea[f];
+  std::vector<char> done(nv, 0);
+  for (int v = 0; v < nv; v++) {
+    if (still[v] || !m[v] || done[v]) continue;
+    std::vector<int> g = {v}; done[v] = 1; for (size_t i = 0; i < g.size(); i++) for (int j = 0; j < n1[g[i]]; j++) { int w = nb[g[i]][j]; if (!still[w] && m[w] && !done[w]) done[w] = 1, g.push_back(w); }
+    f64 s = 0; for (int w : g) s += (f32)(area[w] / 3.0); if (s < 1) continue; groups++;
+    if (g.size() < 5) { printf("removing %d vertices from ripped group in thread:0\n", (int)g.size()); for (int w : g) m[w] = 0; }
+  }
+  int marked = 0, all = 0; for (int v = 0; v < nv; v++) { marked += m[v]; if (m[v]) still[v] = 1; all += still[v]; }
+  printf("#FML# MRISripMidline(): nmarked=%d, nmarked2=0, nripped=%d\n", marked, all);
+  int c = 0; for (int v = 0; v < nv; v++) { if (still[v]) continue; for (f64 a = -2; a <= 2; a += 0.5) { f64 q[3]; voxel(p[v].x + a * n[v].x, p[v].y + a * n[v].y, p[v].z + a * n[v].z, q); if (nearest(q) == 247) { still[v] = 1; c++; break; } } }
+  printf("MRISripSegs(): -2 2 0.5 ripped %d\n", c);
+}
 // ------------------------------------------------------------------ the gradient (options spec §9.2)
 static void intensity_term(f64 w, f64 sigma0) {
   for (int v = 0; v < nv; v++) {
@@ -423,11 +494,12 @@ static void step(f32 dt, f32 most, Table &t) {
       for (int f : at[v]) put(t, f, true);
     }
 }
+static int number = 0;  // the steps of all scales
 static void positioning(int averages, f64 sigma) {
   f64 dt = 0.5; int halvings = 0, limit = par.count("steps") ? (int)par["steps"] : 100;
   std::fill(o.begin(), o.end(), V3{0, 0, 0}); metric(); f32 area0 = total;
   Table fixed(1, other); { static std::vector<V3> both; both = other; both.insert(both.end(), p.begin(), p.end()); fixed = Table(1, both); vertices_into(fixed, other); }
-  f64 r0 = rms_error(), e0 = sse(area0); printf("000: dt: 0.0000, sse=%2.1f, rms=%2.3f\n", e0, r0);
+  f64 r0 = rms_error(), e0 = sse(area0); printf("000: dt: 0.0000, sse=%2.1f, rms=%2.3f\n", (f32)e0, (f32)r0);
   for (int k = 0; k < limit; k++) {
     Table t(1, p); vertices_into(t, p); Table faces(1, p); for (int f = 0; f < nf; f++) put(faces, f, true);
     std::fill(d.begin(), d.end(), V3{0, 0, 0});
@@ -443,7 +515,7 @@ static void positioning(int averages, f64 sigma) {
         if (r > r0) { printf("   RMS increased, rejecting step\n"); p = before; metric(); done = halvings > 2; }
       }
     } while (!done);
-    printf("%3.3d: dt: %2.4f, sse=%2.1f, rms=%2.3f (%2.3f%%)\n", k + 1, used, e, r, 100 * (r0 - r) / r0); fflush(stdout);
+    printf("%3.3d: dt: %2.4f, sse=%2.1f, rms=%2.3f (%2.3f%%)\n", ++number, used, (f32)e, (f32)r, 100 * (r0 - r) / r0); fflush(stdout);
     fprintf(stderr, "## step %d: %d refused, %d turned\n", k + 1, refused, turned);
     if (halvings > 2) { printf("  maximum number of reductions reached, breaking from loop\n"); break; }
     e0 = e; r0 = r;
@@ -471,15 +543,20 @@ int main(int argc, char **argv) {
   std::vector<int> seen2(nv, -1);
   for (int v = 0; v < nv; v++) { seen2[v] = v; for (int w : nb[v]) seen2[w] = v; std::vector<int> more; for (int j = 0; j < n1[v]; j++) for (int i = 0; i < n1[nb[v][j]]; i++) { int w = nb[nb[v][j]][i]; if (seen2[w] != v) seen2[w] = v, more.push_back(w); } n2[v] = n1[v] + more.size(); nb[v].insert(nb[v].end(), more.begin(), more.end()); }
   auto points = [&](const char *f) { auto b = slurp(f); std::vector<V3> q(nv); memcpy(q.data(), b.data(), b.size()); return q; };
-  metric(); white = points("white.f32"); other = points("other.f32");
+  metric();
+  for (int k = 0; k < (int)par["smooth"]; k++) { std::vector<V3> q = p; for (int v = 0; v < nv; v++) { V3 s = p[v]; for (int j = 0; j < n1[v]; j++) s = s + p[nb[v][j]]; f32 c = n1[v] + 1; q[v] = {s.x / c, s.y / c, s.z / c}; } p = q; }
+  metric(); remove_crossings(); metric();  // the quality lines make the normals anew
+  if (par["pin"]) white = points("white.f32"), other = points("other.f32"); else white = other = p;
   { auto b = slurp("still.u8"); still.assign(b.begin(), b.end()); }
+  if (par["midline"]) freeze();
   f64 sigma = 2; int averages = par["averages"], last = par["last_averages"], scale = 0;
   for (; averages >= last; averages /= 2, sigma /= 2, scale++) {
     if (par.count("scales") && scale >= par["scales"]) break;
     printf("Iteration %d =========================================\nn_averages=%d, current_sigma=%g\n", scale, averages, sigma);
+    if (par["midline"]) freeze();
     find_targets(sigma); positioning(averages, sigma); if (!averages) break;
   }
   if (par["pin"]) { auto b = slurp("pin.u8"); for (int v = 0; v < nv; v++) if (!b[v]) p[v] = white[v]; }
-  int cut = crossings(); printf("## %d faces cut others, %d pairs in one plane\n", cut, flat_pairs);
-  FILE *f = fopen((dir + "/out.f32").c_str(), "wb"); fwrite(p.data(), 12, nv, f); fclose(f);
+  remove_crossings(); printf("## %d pairs of faces in one plane\n", flat_pairs);
+  FILE *f = fopen((dir + "/out.f32").c_str(), "wb"); fwrite(p.data(), 12, nv, f); fclose(f); f = fopen((dir + "/still.out").c_str(), "wb"); fwrite(still.data(), 1, nv, f); fclose(f);
 }

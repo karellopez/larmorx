@@ -3,15 +3,16 @@
 
 CLOSED TO FREESURFER CLEAN-ROOM IMPLEMENTERS (it reads the replica's probe results).
 
-Reads ``replay.py``'s output (recon-all's 24 recorded calls), ``pieces.py``'s (FreeSurfer's library
+Reads ``replay.py``'s output (recon-all's 24 recorded calls, with ``reproduce`` and by default),
+``pieces.py``'s (FreeSurfer's library
 function by function), ``prog.py --compare``'s (the golden cases, the official program against the
-port), ``--extra``'s and ``--writes``', ``default_distance.py``'s results (the default beside
-FreeSurfer's own spread), the memory figures of ``tests/parity/test_memory_peak.py`` (its printed
+port), ``--extra``'s and ``--writes``', ``default_distance.py``'s results (the exactly rounded functions
+beside FreeSurfer's own spread), the memory figures of ``tests/parity/test_memory_peak.py`` (its printed
 line), the timings (lines ``threads <n> round <k>: FreeSurfer <s> s <u> user <m> kB | port ... | load
 <l>``) and the golden values, and writes the record with the commit it was made from (a clean one:
 a record stamped ``-dirty`` is redone).
 
-    python -P validation/probes/fs-register/record.py --replay <log> --pieces <log> --golden-log <log> \\
+    python -P validation/probes/fs-register/record.py --replay <log> --replay-fix <log> --pieces <log> --golden-log <log> \\
         --extra-log <log> --held-log <log> --writes-log <log> --distance <jsonl> --memory <log> --times <log> \\
         --golden <sha> --golden-fix <sha> --beside "<what else ran during the timings>"
 """
@@ -67,7 +68,7 @@ def same(rows: list[dict]) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    for name in ("replay", "pieces", "golden-log", "extra-log", "writes-log", "distance", "memory",
+    for name in ("replay", "replay-fix", "pieces", "golden-log", "extra-log", "writes-log", "distance", "memory",
                  "times", "held-log"):  # fmt: skip
         ap.add_argument(f"--{name}", type=Path, required=True)
     ap.add_argument("--golden", required=True)
@@ -81,10 +82,14 @@ def main(argv: list[str] | None = None) -> int:
         return p.read_text(encoding="utf-8")
 
     replay = read(a.replay)
-    calls = [
-        {"run": m[0], "hemi": m[1], "surface": m[2], "messages": m[3], "seconds": int(m[4])}
-        for m in CALL.findall(replay)
-    ]
+
+    def recorded(text: str) -> list[dict]:
+        return [
+            {"run": m[0], "hemi": m[1], "surface": m[2], "messages": m[3], "seconds": int(m[4])}
+            for m in CALL.findall(text)
+        ]
+
+    calls, default = recorded(replay), recorded(read(a.replay_fix))
     one_thread = len(re.findall(r"-1thread: inputs and results the SAME as", replay))
     pieces = read(a.pieces)
     golden_text = read(a.golden_log)
@@ -115,8 +120,12 @@ def main(argv: list[str] | None = None) -> int:
                 "loads": [t[5] for t in rows],
             }
         )
-    reproduced = sum(c["surface"] == "REPRODUCED" for c in calls)
-    messages = sum(c["messages"] == "SAME" for c in calls)
+
+    def counted(rows: list[dict]) -> str:
+        good = sum(c["surface"] == "REPRODUCED" for c in rows)
+        said = sum(c["messages"] == "SAME" for c in rows)
+        return f"**{good} of {len(rows)} reproduced**, the messages the same in {said}"
+
     payload = {
         "name": NAME,
         "tool": "mris_register (FreeSurfer 8.2.0)",
@@ -130,6 +139,7 @@ def main(argv: list[str] | None = None) -> int:
         "reference": "FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mris_register), its "
         "library, and its recon-all runs' recorded calls (oracles/freesurfer-8.2.0/runs/)",
         "calls": calls,
+        "calls_default": default,
         "one_thread_recordings_the_same": one_thread,
         "pieces": next((x for x in pieces.splitlines() if x.startswith("PIECES ")), ""),
         "golden_sha256": {"reproduce": a.golden, "fix": a.golden_fix, "official": official},
@@ -159,11 +169,11 @@ def main(argv: list[str] | None = None) -> int:
         "## recon-all's calls",
         "",
         "`mris_register -curv -threads N ?h.sphere ?h.folding.atlas.acfb40.noaparc.i12.2016-08-02.tif "
-        "?h.sphere.reg` with `reproduce` at one thread on each recorded hemisphere (`replay.py`), the "
-        "registered sphere compared byte for byte (the line of the user and the date and the command "
-        f"lines aside): **{reproduced} of {len(calls)} reproduced** ({len({c['run'] for c in calls})} runs, "
-        f"both streams), the messages the same in {messages}. The {one_thread} recordings made at one "
-        "thread have the same inputs and results as the ones at four.",
+        "?h.sphere.reg` on each recorded hemisphere (`replay.py`), the registered sphere compared byte for "
+        "byte (the line of the user and the date and the command lines aside), "
+        f"{len({c['run'] for c in calls})} runs, both streams: with `reproduce` {counted(calls)}; by "
+        f"default (`fix`: no defect is corrected on this call) {counted(default)}. The {one_thread} "
+        "recordings made at one thread have the same inputs and results as the ones at four.",
         "",
         "FreeSurfer's library called function by function (`pieces.py`: the map of a surface, its blurs, "
         "the way back, the correlation's error and gradient, the best rotation): "
@@ -184,12 +194,13 @@ def main(argv: list[str] | None = None) -> int:
         f"- `-w`, every file left compared (`--writes`): {same(writes)} "
         f"({sum(w['files'] for w in writes)} files).",
         "",
-        "## The default's distance",
+        "## With the exactly rounded functions (`--rounding exact`)",
         "",
-        "The default differs from FreeSurfer's result on recon-all's call only in the last bit of some "
-        "values of the C library's functions (no defect is corrected there). The registration is an "
-        "optimization with many turns: one last bit anywhere moves its end. Each row: the default's "
-        "distance from FreeSurfer's `?h.sphere.reg`, vertex by vertex, beside FreeSurfer's own when ONE "
+        "By default mris_register computes with the C library's own functions, as FreeSurfer's build does (the "
+        "user's decision of 2026-12-23). `--rounding exact` takes the exactly rounded ones, which differ from "
+        "them in the last bit of some values. The registration is an optimization with many turns: one last "
+        "bit anywhere moves its end. Each row: that result's distance (the default's until 2026-12-23) "
+        "from FreeSurfer's `?h.sphere.reg`, vertex by vertex, beside FreeSurfer's own when ONE "
         "vertex of the input, or 1 % of them, moves by one last bit (three draws each), and the share of "
         "vertices whose `aparc` label (the official `mris_ca_label` on each sphere) changes "
         "(`default_distance.py`):",

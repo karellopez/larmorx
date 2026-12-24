@@ -74,6 +74,9 @@ ENV_FAMILIES = {
     "python": (),
     # FreeSurfer's programs (larmorx_validation.freesurfer, 2026-11-12): all in FAMILY_ONLY_ENV
     "freesurfer": (),
+    # Connectome Workbench's wb_command (2026-12-23): OpenMP's, which other families name too, so a run
+    # that names no family keeps its key
+    "workbench": ("OMP_", "GOMP_"),
 }
 #: The variables FreeSurfer 8.2.0's compiled programs and libraries read besides those its family
 #: names below (since 2026-11-13): every name a ``getenv`` call of its C and C++ source spells

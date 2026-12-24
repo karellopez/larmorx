@@ -27,7 +27,7 @@ use std::io::Write;
 use larmorx_core::cfmt;
 use larmorx_core::defects::{FS_901, FS_903, FS_904, FS_905, FS_906, FS_907};
 use larmorx_core::glibc_qsort::qsort;
-use larmorx_core::math::{Libm, acos};
+use larmorx_core::math::acos;
 use larmorx_freesurfer_core::cscan::Bytes;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::Fatal;
@@ -456,7 +456,7 @@ pub fn set_surface_val_to_cluster_no(surf: &mut Mris) -> f32 {
 /// they differ in the last bit on some arguments). FS-903: a cluster number beyond the list (or negative) is left
 /// alone (FreeSurfer reads outside the list). 0.
 pub fn set_surface_val_to_cwp(g: &mut Globals, surf: &mut Mris, scs: &[SurfClusterSum]) -> f32 {
-    let libm = Libm::quiet(g.mode());
+    let libm = g.libm_quiet();
     for vtx in 0..nverts(surf) {
         let c = surf.vertex(vtx).undefval;
         let val = if c == 0 {

@@ -62,6 +62,7 @@ pub mod ripremove;
 pub mod shape;
 pub mod shrink;
 pub mod smooth_sphere;
+mod spacing;
 mod spherefaces;
 pub mod sse;
 pub mod terms;

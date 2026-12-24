@@ -48,6 +48,7 @@ use std::io::Write;
 use larmorx_core::cfmt;
 use larmorx_core::cscan::sscanf_f64;
 use larmorx_core::defects::{FS_1127, FS_1128, FS_1129, FS_1130, FS_1131};
+use larmorx_freesurfer_core::cstdout;
 use larmorx_freesurfer_core::diag::diag_init;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::histo::{
@@ -79,9 +80,6 @@ pub const NAME: &str = "mri_make_uchar";
 
 /// `DEFAULT_DESIRED_WHITE_MATTER_VALUE` (`mrinorm.h`).
 const DESIRED_WHITE_MATTER_VALUE: f64 = 110.0;
-/// glibc's buffer of a standard output that is a pipe or a file (`st_blksize`): what a crash
-/// loses of what was printed since the last flush.
-const STDOUT_BUFFER: usize = 4096;
 /// The status of a process ended by `SIGSEGV`, as a shell reports it.
 const SEGFAULT: i32 = 139;
 
@@ -116,7 +114,7 @@ impl Default for Options {
 /// until the end, so that a crash in `reproduce` loses what FreeSurfer's would (nothing is
 /// flushed before the end but by a full buffer).
 pub struct Run<'a, 'b> {
-    pub out: &'a mut Vec<u8>,
+    pub out: &'a mut dyn Write,
     pub err: &'a mut dyn Write,
     pub env: &'b Environment,
     pub dir: Option<&'b std::path::Path>,
@@ -126,16 +124,18 @@ pub struct Run<'a, 'b> {
 /// settings, the two streams; the exit status. The notices of the run follow on standard error
 /// (`larmorx: ...`).
 pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    let mut g = Globals::new(settings.mode);
+    let mut g = Globals::of(settings);
     g.threads = larmorx_freesurfer_core::romp::run_threads(settings.threads);
     // the process's own standard error, as the C library's perror sees it
     g.stderr.read_write = system::stderr_read_write();
-    let mut buf: Vec<u8> = Vec::new();
+    let streams = cstdout::streams(&g, out);
     let status = {
         let mut terr = log::TrackedErr::new(&g, &mut *err);
+        let mut cerr = streams.err(&mut terr);
+        let mut cout = streams.out();
         let mut r = Run {
-            out: &mut buf,
-            err: &mut terr,
+            out: &mut cout,
+            err: &mut cerr,
             env: &settings.env,
             dir: settings.dir.as_deref(),
         };
@@ -146,13 +146,7 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
     };
     // a crash loses what the C library had not written yet (full buffers are written as they
     // fill)
-    let keep = if i32::from(status) == SEGFAULT && g.notices.reproduce() {
-        buf.len() / STDOUT_BUFFER * STDOUT_BUFFER
-    } else {
-        buf.len()
-    };
-    let _ = out.write_all(&buf[..keep]);
-    let _ = out.flush();
+    streams.finish(i32::from(status) == SEGFAULT && g.notices.reproduce());
     g.notices.print(err);
     status
 }

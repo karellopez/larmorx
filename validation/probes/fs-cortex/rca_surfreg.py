@@ -22,6 +22,18 @@ from harness import FS_HOME, Call, Spec, main, steps, workspace
 
 PROGRAM = "rca-surfreg"
 FREESURFER = str(workspace() / FS_HOME)
+#: one hemisphere's command line on the golden inputs, not run
+DRY = [
+    "--s",
+    "reg",
+    "--nolog",
+    "--tif-path",
+    "atlas",
+    "--tif-name",
+    "t.mgh",
+    "--lh",
+    "--dontrun",
+]
 PARTS = ("sphere", "curv", "sulc", "smoothwm", "inflated.H")
 
 
@@ -43,12 +55,23 @@ def calls(record: Path, n: int) -> list[Call]:
     return out
 
 
+def expert_files(name: str, folder: Path) -> None:
+    """The expert options that ``fsr-getxopts`` does not give as they are written (FS-1835, FS-1278)."""
+    (folder / "lone.txt").write_text("mris_register -n\n")
+    (folder / "slash.txt").write_text("mris_register -a\\tb -c\n")
+
+
 SPEC = Spec(
     program=PROGRAM,
     calls=calls,
     time_calls=lambda record: calls(record, 0),
     time_runs=["ds000228-sub-pixar008-v8"],
-    extra=[("own-log", ["--s", "reg", "--lh", "--dontrun"])],
+    extra=[
+        ("own-log", ["--s", "reg", "--lh", "--dontrun"]),
+        ("lone-option", [*DRY, "-expert", "lone.txt"]),
+        ("backslash-option", [*DRY, "-expert", "slash.txt"]),
+    ],
+    extra_inputs=expert_files,
     script=True,
 )
 

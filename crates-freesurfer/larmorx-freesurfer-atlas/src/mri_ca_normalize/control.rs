@@ -21,8 +21,6 @@
 // FreeSurfer's index loops kept as written (several arrays indexed together)
 #![allow(clippy::needless_range_loop)]
 
-use std::io::Write;
-
 use larmorx_core::defects::{FS_1461, FS_1462, FS_1463, FS_1469, FS_1472};
 use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::diag::{DIAG_SHOW, verbose_on};

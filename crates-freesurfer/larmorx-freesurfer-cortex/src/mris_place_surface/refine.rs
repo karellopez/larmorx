@@ -759,7 +759,7 @@ pub fn refine_targets(
     }
 
     // `getTarget`
-    let libm = Libm::quiet(g.mode());
+    let libm = g.libm_quiet();
     let least = Least {
         p: 1.0 / libm.pow(10.0, f64::from(min_p)),
         third: 1.0 / libm.pow(10.0, f64::from(min_p) / 3.0),

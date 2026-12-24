@@ -256,3 +256,8 @@ checked for track C: unchanged.
 - `globals.rs`: `GcamCalls` and `gcam_call` (`include/gcamorph.h` 50 and the counters' definitions it
   declares: `gcamLogLikelihoodEnergy_nCalls` and `_tsec` and the nine others, 0 at start), shared by the
   copies of the globals that threads take; `mri_ca_register` prints them at its end.
+
+## Relay 83 (track A)
+
+- `cstdout.rs` (moved here from the topology crate, track C's relay 68; no FreeSurfer code): a program's standard output passed on
+  when the C library would write it, for every program; on a terminal line by line (`by_lines`).

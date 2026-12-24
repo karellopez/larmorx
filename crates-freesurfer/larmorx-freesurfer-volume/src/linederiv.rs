@@ -210,7 +210,7 @@ mod tests {
                         }
                     }
                 }
-                let libm = Libm::quiet(g.mode());
+                let libm = g.libm_quiet();
                 for sigma in [0.0, 0.25, 0.5, 1.0, 2.0, 4.0] {
                     let l = LineDerivative::new(&libm, &m, sigma).unwrap();
                     assert_eq!(l.sigma(), sigma);

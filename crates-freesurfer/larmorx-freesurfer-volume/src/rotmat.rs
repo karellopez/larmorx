@@ -14,7 +14,7 @@
 use std::f64::consts::PI;
 use std::io::Write;
 
-use larmorx_core::math::{self, Libm};
+use larmorx_core::math::{self};
 use larmorx_freesurfer_core::cstd::note_glibc07;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::Fatal;
@@ -77,7 +77,7 @@ pub fn mri_angles2rot_mat(
     angles: &[f64; 3],
 ) -> Result<Matrix, Fatal> {
     let (gamma, beta, alpha) = (angles[0], angles[1], angles[2]);
-    let libm = Libm::new(g.mode());
+    let libm = g.libm();
     let cs = |x: f64| (nan_of(libm.cos(x), x), nan_of(libm.sin(x), x));
     let (cg, sg) = cs(gamma);
     let (cb, sb) = cs(beta);
@@ -135,7 +135,7 @@ pub fn tranform_affine_params2_matrix(
     t.set_relt(1, 4, p[0] as f32);
     t.set_relt(2, 4, p[1] as f32);
     t.set_relt(3, 4, p[2] as f32);
-    let libm = Libm::new(g.mode());
+    let libm = g.libm();
     let cs = |x: f64| {
         let a = sse::div64(sse::mul64(x, PI), 180.0);
         (nan_of(libm.cos(a), a), nan_of(libm.sin(a), a))
@@ -236,7 +236,7 @@ pub fn tranform_extract_affine_params(
     mul_into_left(g, out, err, &mut q, &pm, false)?;
     let r0 = r.clone();
     matrix_multiply(g, out, err, Some(&pm), Some(&r0), Some(&mut r))?;
-    let libm = Libm::new(g.mode());
+    let libm = g.libm();
     let pow2 = |x: f64| nan_of(libm.pow(x, 2.0), x);
     // atan2 of two floats is C++'s float overload (atan2f), its result times 180 in float, then
     // divided by pi in double (the official build's object code)

@@ -115,11 +115,11 @@ jobs:
         run: cargo fmt --all --check
       - name: clippy (crates-gpl)
         working-directory: crates-gpl
-        run: cargo clippy -p larmorx-gpl-tedana -p larmorx-gpl-cli -p larmorx-gpl-gsl --all-targets --locked -- -D warnings
+        run: cargo clippy -p larmorx-gpl-tedana -p larmorx-gpl-workbench -p larmorx-gpl-cli -p larmorx-gpl-gsl --all-targets --locked -- -D warnings
       - name: cargo test (crates-gpl)
         working-directory: crates-gpl
         run: |
-          cargo test -p larmorx-gpl-tedana -p larmorx-gpl-cli -p larmorx-gpl-gsl --locked --no-fail-fast 2>&1 | tee cargo-test.log || {
+          cargo test -p larmorx-gpl-tedana -p larmorx-gpl-workbench -p larmorx-gpl-cli -p larmorx-gpl-gsl --locked --no-fail-fast 2>&1 | tee cargo-test.log || {
             "$(command -v python || command -v python3)" ../scripts/ci_cargo_failures.py cargo-test.log
             exit 1
           }

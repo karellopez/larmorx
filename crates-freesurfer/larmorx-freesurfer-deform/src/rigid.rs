@@ -18,7 +18,6 @@ use std::io::Write;
 use std::path::Path;
 
 use larmorx_core::defects::{FS_1583, FS_1761, FS_1769};
-use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::cstd::{fmt_f, format_double};
 use larmorx_freesurfer_core::diag::{DIAG_SHOW, DIAG_WRITE};
 use larmorx_freesurfer_core::globals::Globals;
@@ -161,7 +160,7 @@ pub fn find_min_sse(
         );
         stride = 1;
     }
-    let libm = Libm::quiet(g.mode());
+    let libm = g.libm_quiet();
     let sincos = |a: f32| (libm.sinf(a), libm.cosf(a));
     let abs = parms.abs_norm != 0;
     let per = xyz.len().div_ceil(PARTS);

@@ -63,6 +63,17 @@ impl Folder {
 
     /// A program's exit status, standard output and standard error; `@name` is a file here.
     fn run(&self, program: &str, line: &str, mode: UpstreamDefects) -> (i32, String, String) {
+        self.run_on(1, program, line, mode)
+    }
+
+    /// [`Folder::run`] on so many threads.
+    fn run_on(
+        &self,
+        threads: usize,
+        program: &str,
+        line: &str,
+        mode: UpstreamDefects,
+    ) -> (i32, String, String) {
         let args: Vec<Vec<u8>> = line
             .split_whitespace()
             .map(|w| match w.strip_prefix('@') {
@@ -72,7 +83,9 @@ impl Folder {
             .collect();
         let (out, err) = (Sink::default(), Sink::default());
         let streams = (Box::new(out.clone()), Box::new(err.clone()));
-        let env = Environment::from_pairs([("FSLOUTPUTTYPE", "NIFTI_GZ")]);
+        let threads = threads.to_string();
+        let variables = [("FSLOUTPUTTYPE", "NIFTI_GZ"), ("OMP_NUM_THREADS", &threads)];
+        let env = Environment::from_pairs(variables);
         let status = larmorx_fs_volumes::run(program, &args, env, mode, streams.0, streams.1);
         let text = |s: Sink| String::from_utf8_lossy(&s.0.lock().unwrap()).replace('\0', "");
         (status.unwrap(), text(out), text(err))
@@ -669,4 +682,117 @@ fn frames_of_several_volumes() {
     let (_, _, _) = run("@a.mgh --rusage @u --o @o.mgh", Fix);
     let usage = String::from_utf8(f.read("u")).unwrap();
     assert!(usage.starts_with("utimesec    ") && usage.lines().count() == 16);
+}
+
+/// A ball of white matter in one of grey matter, brighter towards the last row, with a strand and a
+/// voxel of a vessel.
+fn head([x, y, z]: [usize; 3]) -> u8 {
+    let far = [x, y, z]
+        .map(|c| (2 * c as i32 - 39).pow(2))
+        .iter()
+        .sum::<i32>();
+    let noise = ((x * 7 + y * 13 + z * 29) % 5) as i32;
+    let level = match far {
+        _ if [x, y, z] == [20, 20, 20] => 190,
+        0..460 => 100,
+        _ if (y, z) == (20, 20) && far < 900 => 96,
+        460..900 => 66,
+        900..1300 => 20,
+        _ => 0,
+    };
+    let bright = if level > 0 {
+        y as i32 / 4 + noise - 5
+    } else {
+        0
+    };
+    (level + bright) as u8
+}
+
+/// The same voxels in `o.mgh` in the copy of the loops for every width of vectors there is.
+fn same_at_every_width(f: &Folder, program: &str, line: &str) {
+    let made = larmorx_core::wide::widths().map(|width| {
+        larmorx_core::wide::limit(width);
+        assert_eq!(f.run(program, line, Fix).0, 0);
+        f.voxels("o.mgh", 64_000)
+    });
+    let made: Vec<_> = made.collect();
+    assert!(made.iter().all(|m| *m == made[0]), "{line}");
+}
+
+#[test]
+fn a_head_made_even() {
+    let f = Folder::new();
+    f.volume("t1.mgh", [40; 3], head);
+    let white = |v: [usize; 3]| if (95..120).contains(&head(v)) { 41 } else { 0 };
+    f.volume("aseg.mgh", [40; 3], white);
+    let line = "-seed 1 -mprage -aseg @aseg.mgh @t1.mgh @o.mgh";
+    let (status, out, err) = f.run("mri_normalize", line, Fix);
+    assert_eq!(status, 0, "{out}{err}");
+    assert!(
+        out.contains("control points removed\nBuilding bias image\n"),
+        "{out}"
+    );
+    // the white matter, from the first row of it to the last
+    let made = f.voxels("o.mgh", 64_000);
+    let at = |y: usize| f64::from(made[(20 * 40 + y) * 40 + 18]);
+    for y in [11, 16, 24, 28] {
+        assert!((at(y) - 110.0).abs() <= 5.0, "{y}: {}", at(y));
+    }
+    // one answer for any number of threads, and by the library's functions (a voxel to tell of)
+    for more in ["", "-d 1000 0 0 "] {
+        for line in [
+            "-no1d -mprage",
+            "-no1d -gentle -n 1",
+            "-mprage -aseg @aseg.mgh",
+        ] {
+            let line = format!("{more}-seed 1 {line} @t1.mgh @o.mgh");
+            assert_eq!(f.run("mri_normalize", &line, Fix).0, 0);
+            let one = f.read("o.mgh")[..284 + 64_000].to_vec();
+            let four = f.run_on(4, "mri_normalize", &line.replace("-d 1000 0 0 ", ""), Fix);
+            assert_eq!(four.0, 0);
+            assert!(one == f.read("o.mgh")[..284 + 64_000], "{line}");
+        }
+    }
+    same_at_every_width(
+        &f,
+        "mri_normalize",
+        "-seed 1 -aseg @aseg.mgh @t1.mgh @o.mgh",
+    );
+    let (status, _, err) = f.run("mri_normalize", "-surface a b @t1.mgh @o.mgh", Fix);
+    assert_eq!(status, 1);
+    assert_eq!(
+        err,
+        "larmorx does not normalize inside a surface (-surface) yet\n"
+    );
+    assert_eq!(f.run("mri_normalize", "-sigma", Reproduce).0, 1);
+}
+
+#[test]
+fn the_white_matter_of_a_head() {
+    let f = Folder::new();
+    f.volume("t1.mgh", [40; 3], head);
+    let line = "-wsizemm 9 -mprage -dat @d @t1.mgh @o.mgh";
+    let (status, out, err) = f.run("mri_segment", line, Fix);
+    assert_eq!(status, 0, "{out}{err}");
+    let made = f.voxels("o.mgh", 64_000);
+    let at = |[x, y, z]: [usize; 3]| made[(z * 40 + y) * 40 + x];
+    // white matter keeps its value; the vessel, the grey matter and the rim are none
+    assert_eq!(at([18, 18, 18]), head([18, 18, 18]));
+    assert_eq!([at([20, 20, 20]), at([20, 6, 20]), at([1, 1, 1])], [0; 3]);
+    let said = String::from_utf8(f.read("d")).unwrap();
+    assert!(
+        said.starts_with("WM: ") && said.lines().count() == 4,
+        "{said}"
+    );
+    let four = f.run_on(4, "mri_segment", line, Fix);
+    assert_eq!((four.0, f.voxels("o.mgh", 64_000)), (0, made));
+    // the library's histograms (diagnostics asked for) give the same labels
+    let made = f.voxels("o.mgh", 64_000);
+    same_at_every_width(&f, "mri_segment", line);
+    let line = "-diag-write -wsizemm 9 -mprage -dat @d @t1.mgh @o.mgh";
+    assert_eq!(f.run("mri_segment", line, Fix).0, 0);
+    assert_eq!(f.voxels("o.mgh", 64_000), made);
+    let (status, _, err) = f.run("mri_segment", "-nseg", Fix);
+    assert!(status == 1 && err.contains("FS-1219"), "{err}");
+    assert_eq!(f.run("mri_segment", "-nseg", Reproduce).0, 139);
 }

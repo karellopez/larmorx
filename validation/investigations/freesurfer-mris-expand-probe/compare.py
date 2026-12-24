@@ -389,6 +389,7 @@ PROBE = Probe(
     volatile=tuple(p for p, _ in TIMES[:3]),
     mask=mask,
     refused=("-w",),
+    drawn=drawn,
 )
 
 if __name__ == "__main__":

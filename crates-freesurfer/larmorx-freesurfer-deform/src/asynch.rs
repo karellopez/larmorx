@@ -67,7 +67,7 @@ const MIN_NBR_DIST: f64 = 0.01;
 const NO_TURN: u32 = u32::MAX;
 /// The farthest (mm, along an axis) that a corner of a face near one of a vertex's can be from the
 /// vertex: the box of the vertex's faces is less than two of [`TAME`] voxels long, the near face's
-/// one.
+/// one (of a table of 1 mm: times its resolution above that).
 const NEAR_REACH: f32 = 3.0 * TAME as f32 + 4.0;
 /// The bits of a vertex number in a rank.
 const VNO_BITS: u32 = 25;
@@ -368,6 +368,25 @@ fn without_near_neighbours(
     (od, true, close)
 }
 
+/// The box of the voxels, `res` mm wide, of FreeSurfer's table around a box in mm (`x / res + 1000`;
+/// a little widened, as [`vox_box`]'s, and by the division's rounding). Two faces its lists show to
+/// each other share one: at any other width than the table's, two faces apart that `tri_tri_intersect`
+/// takes for crossing ones could be missed.
+#[inline]
+fn voxels(lo: P, hi: P, res: f32) -> VoxBox {
+    if res == 1.0 {
+        return vox_box(lo, hi);
+    }
+    vox_box(lo.map(|x| x / res - 1e-4), hi.map(|x| x / res + 1e-4))
+}
+
+/// Whether a box leaves the table (1,000 voxels to each side; at 1 mm no coordinate does, [`FAR`]).
+#[inline]
+fn beyond(lo: P, hi: P, res: f32) -> bool {
+    let out = |x: f32| (x / res).abs() >= 999.0 || res.is_nan();
+    res != 1.0 && (lo.into_iter().any(out) || hi.into_iter().any(out))
+}
+
 /// The distance between two points, in `float`.
 #[inline]
 fn distance(a: P, b: P) -> f32 {
@@ -511,6 +530,7 @@ impl Ctx<'_> {
     ) -> Result<(), Fatal> {
         let topo = self.topo;
         let o = self.turns[v as usize].at[1];
+        let near_reach = NEAR_REACH * self.res.max(1.0);
         let mut rank = [0u32; LANES];
         s.batch.n = 0;
         for (&(w, h), rank) in part.iter().zip(&mut rank) {
@@ -527,7 +547,7 @@ impl Ctx<'_> {
             s.batch.put(h, hc, p, o);
         }
         if self.tame {
-            s.batch.planes(NEAR_REACH);
+            s.batch.planes(near_reach);
         }
         let mut again = [false; LANES];
         for g in own {
@@ -551,7 +571,7 @@ impl Ctx<'_> {
                     done |= 1 << now;
                     let p: [P; 3] = std::array::from_fn(|k| t[k].at[usize::from(now >> k & 1)]);
                     s.batch.out = [0; LANES];
-                    s.batch.one_side_for_certain(&p, o, NEAR_REACH);
+                    s.batch.one_side_for_certain(&p, o, near_reach);
                     for ((out, b), &when) in out.iter_mut().zip(&s.batch.out).zip(&when) {
                         *out |= b * u32::from(when == now);
                     }
@@ -628,16 +648,15 @@ impl Ctx<'_> {
                 fno: f,
                 corners,
                 p,
-                vox: vox_box(a, b),
+                vox: voxels(a, b, self.res),
             });
         }
-        self.grid.near(vox_box(lo, hi), &mut s.near);
+        self.grid.near(voxels(lo, hi, self.res), &mut s.near);
         // the farthest a near face can be from the vertex, along an axis
         let reach = (0..3)
             .map(|k| (hi[k] - new[k]).max(new[k] - lo[k]))
             .fold(0.0, f32::max)
-            + TAME as f32
-            + 2.0;
+            + (TAME as f32 + 2.0) * self.res.max(1.0);
         let mut next = 0;
         while next < s.near.len() {
             let b = &mut *s.batch;
@@ -956,7 +975,7 @@ impl Stepper {
         let nf = topo.corners.len();
         self.boxes.resize(nf, VoxBox::default());
         let fps = par::parts(threads, nf);
-        let reach = &self.reach;
+        let (reach, res) = (&self.reach, self.res);
         let large = par::run_parts(&fps, par::cut(&mut self.boxes, &fps), |lo, _, bs| {
             let (mut large, mut tame) = (false, true);
             for (i, b) in bs.iter_mut().enumerate() {
@@ -969,8 +988,8 @@ impl Stepper {
                         z[k] = z[k].max(r.1[k]);
                     }
                 }
-                *b = vox_box(a, z);
-                large |= b.count() > MAX_BOX;
+                *b = voxels(a, z, res);
+                large |= b.count() > MAX_BOX || beyond(a, z, res);
                 tame &= b.tame();
             }
             (large, tame)

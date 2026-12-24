@@ -241,6 +241,80 @@ pub(crate) fn row_values(m: &Mri, f: i32, y: usize, z: usize, out: &mut [f32]) -
     true
 }
 
+/// `MRIgetVoxVal` of row `(y, z)` of frame `f` of any volume, into `out` (the volume's width).
+pub(crate) fn get_row(
+    p: &mut Process,
+    m: &Mri,
+    f: i32,
+    y: usize,
+    z: usize,
+    out: &mut [f32],
+) -> Result<(), Stop> {
+    if plain(m, f) && row_values(m, f, y, z, out) {
+        return Ok(());
+    }
+    for (x, o) in out.iter_mut().enumerate() {
+        *o = p.mri_get_vox_val(m, x as i32, y as i32, z as i32, f, 0)?;
+    }
+    Ok(())
+}
+
+/// `MRIsetVoxVal` of row `(y, z)` of frame `f`: the whole row where every value is one the type rounds without a
+/// question (a number, for an `int` within its range), one by one elsewhere.
+pub(crate) fn put_row(
+    p: &mut Process,
+    m: &mut Mri,
+    f: i32,
+    y: usize,
+    z: usize,
+    values: &[f32],
+) -> Result<(), Stop> {
+    fn put<const N: usize>(b: &mut [u8], from: usize, v: &[f32], one: impl Fn(f32) -> [u8; N]) {
+        for (o, &v) in b.as_chunks_mut::<N>().0[from..].iter_mut().zip(v) {
+            *o = one(v);
+        }
+    }
+    // (halves away from 0, in double precision)
+    let near = |v: f32, lo: f32, hi: f32| {
+        let x = f64::from(v.clamp(lo, hi));
+        if x < 0.0 { x - 0.5 } else { x + 0.5 }
+    };
+    let numbers = || values.iter().fold(true, |ok, v| ok & !v.is_nan());
+    let [w, h, _] = extents(m);
+    let from = (z * h + y) * w;
+    let kind = m.kind;
+    let whole = plain(m, f)
+        && match kind {
+            types::FLOAT => true,
+            types::UCHAR | types::SHORT | types::USHRT => numbers(),
+            types::INT => values
+                .iter()
+                .fold(true, |ok, v| ok & (v.abs() < 2_147_483_520.0)),
+            _ => false,
+        };
+    if whole {
+        let b = frame_mut(m, f);
+        match kind {
+            types::FLOAT => put(b, from, values, f32::to_le_bytes),
+            types::UCHAR => put(b, from, values, |v| [near(v, 0.0, 255.0) as u8]),
+            types::SHORT => put(b, from, values, |v| {
+                (near(v, -32768.0, 32767.0) as i16).to_le_bytes()
+            }),
+            types::USHRT => put(b, from, values, |v| {
+                (near(v, 0.0, 65535.0) as u16).to_le_bytes()
+            }),
+            _ => put(b, from, values, |v| {
+                (near(v, -2_147_483_648.0, 2_147_483_648.0) as i32).to_le_bytes()
+            }),
+        }
+        return Ok(());
+    }
+    for (x, &v) in values.iter().enumerate() {
+        p.mri_set_vox_val(m, x as i32, y as i32, z as i32, f, v, 0)?;
+    }
+    Ok(())
+}
+
 /// Frame `f` of a [`plain`] volume as floats, columns fastest ([`row_values`]); `None` for a volume that is
 /// not plain or whose type has no values.
 pub(crate) fn values(m: &Mri, f: i32) -> Option<Vec<f32>> {
@@ -248,7 +322,7 @@ pub(crate) fn values(m: &Mri, f: i32) -> Option<Vec<f32>> {
         return None;
     }
     let [w, h, d] = extents(m);
-    let mut out = vec![0.0; w * h * d];
+    let mut out = larmorx_core::pages::zeros::<f32>(w * h * d);
     for z in 0..d {
         for y in 0..h {
             if !row_values(m, f, y, z, &mut out[(z * h + y) * w..][..w]) {
@@ -354,7 +428,7 @@ pub(crate) fn box_extreme_into(
 
 /// [`box_extreme_into`] a new volume.
 pub(crate) fn box_extreme(v: &[u8], n: [usize; 3], largest: bool, threads: usize) -> Vec<u8> {
-    let mut out = vec![0u8; v.len()];
+    let mut out = larmorx_core::pages::zeros::<u8>(v.len());
     box_extreme_into(v, n, largest, &mut out, threads);
     out
 }

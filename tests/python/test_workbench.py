@@ -1,0 +1,295 @@
+# SPDX-License-Identifier: Apache-2.0
+"""``lx.workbench``: its GIFTI files, and its commands with a stand-in program written by the test and, where
+it is built, with ``larmorx-gpl``'s replica of ``wb_command``."""
+
+from __future__ import annotations
+
+import base64
+import json
+import os
+import shutil
+import sys
+import zlib
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+import larmorx as lx
+from larmorx import _replica
+from larmorx import workbench as wb
+
+STUB = """\
+import json, os, shutil, sys
+from pathlib import Path
+
+here = Path(__file__).parent
+args = sys.argv[1:]
+with open(here / "calls.jsonl", "a", encoding="utf-8") as f:
+    f.write(json.dumps({"args": args, "defects": os.environ.get("LARMORX_UPSTREAM_DEFECTS"),
+                        "threads": os.environ.get("OMP_NUM_THREADS")}) + "\\n")
+if args == ["--version"]:
+    print("larmorx-gpl 9.9.9")
+    sys.exit(0)
+assert args[:2] == ["workbench", "wb_command"], args
+if (here / "fail.txt").exists():
+    sys.stderr.write("\\nWhile running:\\nwb_command -x\\n\\nERROR: something is wrong\\n\\n")
+    sys.exit(255)
+outs = [a for a in args if a.startswith("out.")]
+shutil.copyfile(args[3], outs[0])
+sys.stderr.write("\\nWARNING: a message\\n\\n")
+sys.stderr.write("larmorx-gpl: upstream defect WB-02 (wb_command) corrected: 1 character "
+                 "[LARMORX_UPSTREAM_DEFECTS=reproduce gives wb_command's result]\\n")
+"""
+
+
+@pytest.fixture
+def stub(tmp_path, monkeypatch) -> Path:
+    """A stand-in for ``larmorx-gpl``."""
+    at = tmp_path / "a stub"
+    at.mkdir()
+    script = at / "stub.py"
+    script.write_text(STUB, encoding="utf-8")
+    if os.name == "nt":
+        program = at / "larmorx-gpl.cmd"
+        text = f'@echo off\r\n"{sys.executable}" "{script}" %*\r\nexit /b %ERRORLEVEL%\r\n'
+        program.write_bytes(text.encode("utf-8"))
+    else:
+        program = at / "larmorx-gpl"
+        program.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{script}" "$@"\n', "utf-8")
+        program.chmod(0o755)
+    monkeypatch.setenv("LARMORX_GPL_BIN", str(program))
+    return at
+
+
+def last_call(stub: Path) -> dict:
+    lines = (stub / "calls.jsonl").read_text(encoding="utf-8").splitlines()
+    return [c for c in map(json.loads, lines) if c["args"][:1] == ["workbench"]][-1]
+
+
+def octahedron(radius: float = 100.0) -> wb.Surface:
+    points = np.array([[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]])
+    triangles = [(0, 2, 4), (2, 1, 4), (1, 3, 4), (3, 0, 4), (2, 0, 5), (1, 2, 5), (3, 1, 5), (0, 3, 5)]  # fmt: skip
+    return wb.Surface(points * radius, np.array(triangles), "CortexLeft", {"Name": "octahedron"})
+
+
+def test_files(tmp_path):
+    metric = wb.Metric(np.arange(6.0).reshape(3, 2), ("a", "b & <c>"), "CortexRight", {"x": "é"})
+    metric.save(tmp_path / "m.func.gii")
+    again = wb.Metric.load(tmp_path / "m.func.gii")
+    assert np.array_equal(again.data, metric.data) and again.data.dtype == np.float32
+    assert again.names == metric.names and again.structure == "CortexRight"
+    assert dict(again.metadata) == {"x": "é", "AnatomicalStructurePrimary": "CortexRight"}
+    assert not again.data.flags.writeable
+    surface = octahedron()
+    surface.save(tmp_path / "s.surf.gii")
+    read = wb.Surface.load(tmp_path / "s.surf.gii")
+    assert np.array_equal(read.coordinates, surface.coordinates) and read.structure == "CortexLeft"
+    assert np.array_equal(read.triangles, surface.triangles) and read.triangles.dtype == np.int32
+    assert wb.Metric(np.arange(4)).data.shape == (4, 1) and wb.Metric(np.arange(4)).names == ("#1",)
+
+
+def test_files_of_other_programs(tmp_path):
+    values = np.arange(6, dtype=">f4").reshape(3, 2)
+    values.tofile(tmp_path / "raw.bin")
+    zipped = base64.b64encode(zlib.compress(values.tobytes(order="F"))).decode()
+    forms = {
+        "ASCII": ("RowMajorOrder", "0 1 2 3 4 5", ""),
+        "Base64Binary": ("RowMajorOrder", base64.b64encode(values.tobytes()).decode(), ""),
+        "GZipBase64Binary": ("ColumnMajorOrder", zipped, ""),
+        "ExternalFileBinary": ("RowMajorOrder", "", "raw.bin"),
+    }
+    for encoding, (order, text, external) in forms.items():
+        (tmp_path / "t.func.gii").write_text(
+            f'<GIFTI Version="1.0" NumberOfDataArrays="1"><DataArray Intent="NIFTI_INTENT_NONE" DataType="NIFTI_TYPE_FLOAT32" ArrayIndexingOrder="{order}" Dimensionality="2" Dim0="3" Dim1="2" '
+            f'Encoding="{encoding}" Endian="BigEndian" ExternalFileName="{external}" ExternalFileOffset="0"><MetaData/><Data>{text}</Data></DataArray></GIFTI>'
+        )
+        read = wb.Metric.load(tmp_path / "t.func.gii")
+        assert np.array_equal(read.data, values), encoding
+        assert read.names == ("#1", "#2") and read.structure is None
+
+
+def test_wrong_values(tmp_path):
+    with pytest.raises(ValueError, match="3 dimensions"):
+        wb.Metric(np.zeros((2, 2, 2)))
+    with pytest.raises(ValueError, match="1 names for 2 columns"):
+        wb.Metric(np.zeros((2, 2)), ("a",))
+    with pytest.raises(ValueError, match="three columns"):
+        wb.Surface(np.zeros((4, 2)), np.zeros((1, 3)))
+    (tmp_path / "x.gii").write_text("no xml")
+    with pytest.raises(ValueError, match="no valid GIFTI file"):
+        wb.Metric.load(tmp_path / "x.gii")
+    wb.Metric(np.zeros(3)).save(tmp_path / "m.func.gii")
+    with pytest.raises(ValueError, match="no surface"):
+        wb.Surface.load(tmp_path / "m.func.gii")
+
+
+def test_metric_mask_call(stub, tmp_path):
+    mask = tmp_path / "with space" / "mask.shape.gii"
+    mask.parent.mkdir()
+    wb.Metric(np.ones(3)).save(mask)
+    with pytest.warns(lx.UpstreamDefectWarning, match="WB-02"):
+        r = wb.metric_mask(np.arange(3.0), mask, column="a b", out=tmp_path / "kept.func.gii", n_threads=3, provenance=False)  # fmt: skip
+    call = last_call(stub)
+    assert call["args"][2:] == ["-metric-mask", "in.func.gii", str(mask), "out.func.gii", "-column", "a b", "-disable-provenance"]  # fmt: skip
+    assert call["defects"] == "fix" and call["threads"] == "3"
+    assert np.array_equal(r.data[:, 0], [0, 1, 2]) and r.log == "\nWARNING: a message\n\n"
+    assert r.implementation is not None and (tmp_path / "kept.func.gii").exists()
+    with pytest.warns(lx.UpstreamDefectWarning):
+        wb.metric_mask(np.arange(3.0), mask, column=2, upstream_defects="reproduce")
+    call = last_call(stub)
+    assert call["args"][-2:] == ["-column", "2"] and call["defects"] == "reproduce"
+
+
+def test_surface_calls(stub, tmp_path):
+    ball = octahedron()
+    for name in ("one.nii", "two.nii", "a.txt"):
+        (tmp_path / name).write_text("x")
+    one, two = tmp_path / "one.nii", tmp_path / "two.nii"
+    with pytest.warns(lx.UpstreamDefectWarning):
+        r = wb.surface_apply_affine(ball, np.eye(3, 4), flirt=(one, two))
+    assert last_call(stub)["args"][2:] == ["-surface-apply-affine", "in.surf.gii", "affine.txt", "out.surf.gii", "-flirt", str(one), str(two)]  # fmt: skip
+    assert np.array_equal(r.coordinates, ball.coordinates)
+    with pytest.warns(lx.UpstreamDefectWarning):
+        wb.surface_apply_affine(ball, tmp_path / "a.txt")
+    assert last_call(stub)["args"][4] == str(tmp_path / "a.txt")
+    with pytest.warns(lx.UpstreamDefectWarning):
+        wb.surface_sphere_project_unproject(ball, ball, ball, provenance=False)
+    assert last_call(stub)["args"][2:] == ["-surface-sphere-project-unproject", "in.surf.gii", "to.surf.gii", "from.surf.gii", "out.surf.gii", "-disable-provenance"]  # fmt: skip
+    for bad in (np.eye(3), np.full((3, 4), np.nan)):
+        with pytest.raises(ValueError, match="affine"):
+            wb.surface_apply_affine(ball, bad)
+
+
+def test_failures(stub):
+    with pytest.raises(FileNotFoundError, match="no such file"):
+        wb.metric_mask("nosuch.func.gii", np.ones(3))
+    with pytest.raises(ValueError, match="n_threads"):
+        wb.metric_mask(np.ones(3), np.ones(3), n_threads=-1)
+    with pytest.raises(ValueError, match="upstream_defects"):
+        wb.metric_mask(np.ones(3), np.ones(3), upstream_defects="x")  # type: ignore[arg-type]
+    (stub / "fail.txt").write_text("")
+    with pytest.raises(lx.ReplicaError, match="something is wrong"):
+        wb.metric_mask(np.ones(3), np.ones(3))
+
+
+def test_without_the_program(monkeypatch):
+    monkeypatch.delenv("LARMORX_GPL_BIN", raising=False)
+    monkeypatch.setenv("PATH", "")
+    monkeypatch.setattr(_replica, "search_dirs", list)
+    with pytest.raises(lx.ReplicaNotFoundError, match="larmorx-gpl"):
+        wb.metric_mask(np.ones(3), np.ones(3))
+    with pytest.raises((NotImplementedError, ValueError, lx.ReplicaError)):
+        wb.metric_mask(np.ones(3), np.ones(3), implementation="clean-room")
+
+
+BUILT = Path(__file__).resolve().parents[2] / "crates-gpl/target/release" / ("larmorx-gpl.exe" if os.name == "nt" else "larmorx-gpl")  # fmt: skip
+PROGRAM = os.environ.get("LARMORX_GPL_BIN") or (
+    str(BUILT) if BUILT.exists() else shutil.which("larmorx-gpl")
+)
+
+
+@pytest.mark.skipif(not PROGRAM, reason="larmorx-gpl is not built")
+def test_the_replica(monkeypatch, tmp_path):
+    monkeypatch.setenv("LARMORX_GPL_BIN", str(PROGRAM))
+    values = np.array([[1, 10], [2, 20], [np.nan, 30], [4, 40]], np.float32)
+    metric = wb.Metric(values, ("one", "two"), "CortexLeft")
+    kept = tmp_path / "kept.func.gii"
+    masked = wb.metric_mask(metric, [1, 0, 1, -1] @ np.eye(4), column="two", out=kept, n_threads=1)
+    assert np.array_equal(masked.data, [[10], [0], [30], [0]]) and masked.names == ("two",)
+    assert masked.structure == "CortexLeft"
+    assert masked.metadata["Provenance"].startswith("wb_command -metric-mask in.func.gii")
+    assert np.array_equal(wb.Metric.load(kept).data, masked.data)
+    ball = octahedron()
+    moved = wb.surface_apply_affine(ball, np.array([[2, 0, 0, 1], [0, 1, 0, 2], [0, 0, 1, 3.0]]))
+    assert np.array_equal(moved.coordinates, ball.coordinates * [2, 1, 1] + [1, 2, 3])
+    turned = wb.Surface(ball.coordinates[:, [1, 2, 0]], ball.triangles, "CortexRight")
+    sphere = wb.surface_sphere_project_unproject(octahedron(1), ball, turned, provenance=False)
+    assert np.array_equal(sphere.coordinates, turned.coordinates)
+    assert sphere.structure == "CortexRight" and "Provenance" not in sphere.metadata
+    with pytest.raises(lx.ReplicaError, match="same number of vertices"):
+        wb.metric_mask(metric, np.ones(3))
+
+
+@pytest.mark.skipif(not PROGRAM, reason="larmorx-gpl is not built")
+def test_signed_distance(monkeypatch, tmp_path):
+    monkeypatch.setenv("LARMORX_GPL_BIN", str(PROGRAM))
+    ball = octahedron(6)
+    affine = np.diag([-2.0, 2, 2, 1])
+    affine[:3, 3] = [10, -10, -10]
+    grid = lx.Image(np.zeros((11, 11, 11, 2), np.float32), affine)
+    kept = tmp_path / "kept.nii.gz"
+    d = wb.create_signed_distance_volume(ball, grid, exact_limit=3, approx_limit=4, fill_value=-50, roi=True, out=kept)  # fmt: skip
+    assert d.distance.shape == (11, 11, 11) and np.array_equal(d.distance.affine, affine)
+    x, y, z = np.abs(np.indices((11, 11, 11)) - 5.0) * 2
+    # outside, over a face, the distance to its plane; inside, less it
+    plane = ((x + y + z) - 6) / np.sqrt(3)
+    over = (np.minimum(np.minimum(x, y), z) - plane / np.sqrt(3) >= 0) & (np.abs(plane) <= 3)
+    assert over.sum() > 20 and np.allclose(d.distance.data[over], plane[over], atol=1e-5)
+    assert d.roi is not None and set(np.unique(d.roi.data)) == {0, 1}
+    assert np.array_equal(d.distance.data == -50, d.roi.data == 0) and (d.roi.data == 0).any()
+    assert np.array_equal(lx.io.load(kept).data, d.distance.data) and d.implementation is not None
+    turned = wb.Surface(ball.coordinates, ball.triangles[:, ::-1])
+    inside_out = wb.create_signed_distance_volume(turned, kept, winding="NORMALS", exact_limit=3, approx_limit=0)  # fmt: skip
+    assert inside_out.roi is None
+    assert np.allclose(inside_out.distance.data[over], -plane[over], atol=1e-5)
+
+
+@pytest.mark.skipif(not PROGRAM, reason="larmorx-gpl is not built")
+def test_surfaces_on_one_mesh(monkeypatch, tmp_path):
+    monkeypatch.setenv("LARMORX_GPL_BIN", str(PROGRAM))
+    ball = octahedron(10)
+    matrix = np.array([[2, 0.5, 0, 1], [0, 1, 0, 2], [0, 0, 1, 3.0], [0, 0, 0, 1]])
+    moved = wb.surface_apply_affine(ball, matrix)
+    found = wb.surface_affine_regression(ball, moved, out=tmp_path / "a.txt")
+    assert np.allclose(found.matrix, matrix, atol=1e-6) and found.implementation is not None
+    assert np.array_equal(np.loadtxt(tmp_path / "a.txt"), found.matrix)
+    again = wb.surface_apply_affine(ball, found)
+    assert np.allclose(again.coordinates, moved.coordinates, atol=1e-5)
+    sphere = wb.surface_modify_sphere(ball, 2.5)
+    assert np.array_equal(sphere.coordinates, octahedron(2.5).coordinates)
+    off = wb.Surface(ball.coordinates + np.arange(1, 4), ball.triangles, "CortexLeft")
+    centred = wb.surface_modify_sphere(off, 2.5, recenter=True, provenance=False)
+    assert np.allclose(centred.coordinates, sphere.coordinates, atol=1e-6)
+    flat = wb.Surface(ball.coordinates * [1, 1, 0], ball.triangles)
+    with pytest.raises(lx.ReplicaError, match="lies in a plane"):
+        wb.surface_affine_regression(flat, ball)
+    with pytest.raises(ValueError, match="4 x 4"):
+        wb.Affine(np.eye(3))
+
+
+@pytest.mark.skipif(not PROGRAM, reason="larmorx-gpl is not built")
+def test_other_meshes_and_regions(monkeypatch, tmp_path):
+    monkeypatch.setenv("LARMORX_GPL_BIN", str(PROGRAM))
+    ball = octahedron()
+    # the same sphere with a vertex more, in the middle of its first face
+    middle = ball.coordinates[[0, 2, 4]].mean(0)
+    points = np.vstack([ball.coordinates, middle / np.linalg.norm(middle) * 100])
+    finer = wb.Surface(points, np.vstack([ball.triangles[1:], [[0, 2, 6], [2, 4, 6], [4, 0, 6]]]))
+    values = wb.Metric(np.array([[1.0, 2, 4, 8, 16, 32]]).T, ("v",), "CortexLeft")
+    up = wb.metric_resample(values, ball, finer, "BARYCENTRIC", valid_roi=True)
+    assert np.allclose(up.data[:, 0], [1, 2, 4, 8, 16, 32, 7]) and up.names == ("v",)
+    assert up.valid is not None and (up.valid.data == 1).all() and up.structure == "CortexLeft"
+    region = np.array([1, 0, 0, 0, 0, 1.0])
+    some = wb.metric_resample(values, ball, finer, "BARYCENTRIC", current_roi=region, valid_roi_out=tmp_path / "v.func.gii")  # fmt: skip
+    assert np.array_equal(some.data[:, 0], [1, 0, 0, 0, 0, 32, 1])
+    assert np.array_equal(wb.Metric.load(tmp_path / "v.func.gii").data[:, 0], [1, 0, 0, 0, 0, 1, 1])
+    down = wb.metric_resample(up, finer, ball, "ADAP_BARY_AREA", area_surfs=(finer, ball))
+    assert down.valid is None and 1 < down.data[0, 0] < 7
+    same = wb.metric_resample(up, finer, ball, "ADAP_BARY_AREA", area_metrics=(np.ones(7), np.ones(6)), largest=True)  # fmt: skip
+    assert np.array_equal(same.data[:, 0], values.data[:, 0])
+    with pytest.raises(lx.ReplicaError, match="no vertex area data"):
+        wb.metric_resample(values, ball, finer, "ADAP_BARY_AREA")
+    shape = wb.Surface(ball.coordinates * [1, 2, 3], ball.triangles, "CortexRight")
+    out = wb.surface_resample(shape, ball, finer)
+    assert np.allclose(out.coordinates[6], np.array([100, 200, 300]) / 3, atol=1e-4)
+    assert np.array_equal(out.triangles, finer.triangles) and out.structure == "CortexRight"
+    # one vertex of the six left out, and the opposite ones
+    roi = np.array([1, 1, 1, 1, 1, 0.0])
+    assert np.array_equal(wb.metric_fill_holes(ball, roi).data[:, 0], roi)
+    two = np.array([0, 0, 1, 1, 1, 1.0])
+    areas = np.array([1, 5, 1, 1, 1, 1.0])
+    filled = wb.metric_fill_holes(ball, two, corrected_areas=areas)
+    assert np.array_equal(filled.data[:, 0], [1, 0, 1, 1, 1, 1])
+    left = wb.metric_remove_islands(ball, 1 - two, corrected_areas=areas)
+    assert np.array_equal(left.data[:, 0], [0, 1, 0, 0, 0, 0])

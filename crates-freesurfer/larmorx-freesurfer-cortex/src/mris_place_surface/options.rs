@@ -10,8 +10,6 @@
 //! white surface's lowest border intensity), FS-1556 (`--outvol` without `--wm`), FS-1560 (long
 //! paths from `--s`).
 
-use std::io::Write;
-
 use larmorx_core::cfmt;
 use larmorx_core::defects::{FS_1553, FS_1554, FS_1555, FS_1556};
 use larmorx_freesurfer_core::cmdargs::{cmd_arg_n_err, cmd_single_dash};

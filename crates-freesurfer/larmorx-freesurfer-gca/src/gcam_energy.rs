@@ -481,7 +481,7 @@ fn gcam_jacobian_energy_work(
     uflow: &AtomicBool,
 ) -> f64 {
     let thick = mri.map_or(1.0, |m| f64::from(m.thick));
-    let libm = Libm::quiet(g.mode());
+    let libm = g.libm_quiet();
     let (gx, gy, gz) = (g.gx, g.gy, g.gz);
     let column = |i: i32, s: &mut f64, text: &mut String| {
         for j in 0..gcam.height {
@@ -631,7 +631,7 @@ fn gcam_log_likelihood_energy_work(
     if gcam.ninputs != 1 {
         return ll_energy_inputs(g, out, err, gcam, gca, mri);
     }
-    let libm = Libm::quiet(g.mode());
+    let libm = g.libm_quiet();
     let (gx, gy, gz) = (g.gx, g.gy, g.gz);
     let bytes = VolumeSampler::new(mri);
     let labels = NodeLabels::new(gcam, g.threads);
@@ -694,7 +694,7 @@ fn ll_energy_inputs(
     gca: &Gca,
     mri: &Mri,
 ) -> Result<f64, Fatal> {
-    let libm = Libm::quiet(g.mode());
+    let libm = g.libm_quiet();
     let (gx, gy, gz) = (g.gx, g.gy, g.gz);
     let ninputs = gcam.ninputs;
     if g.threads > 1 {

@@ -35,6 +35,7 @@ use std::io::Write;
 use larmorx_core::cfmt;
 use larmorx_core::defects::{FS_1140, FS_1479, FS_1558, FS_1559, FS_1560, FS_1865, FS_1866};
 use larmorx_freesurfer_core::cstd::fmt_f;
+use larmorx_freesurfer_core::cstdout;
 use larmorx_freesurfer_core::diag::{DIAG_SHOW, diag_init};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_NOFILE, Fatal, NO_ERROR};
@@ -84,7 +85,6 @@ use super::refine::refine_targets;
 use super::rip;
 use super::stats;
 use super::targets::{cbv_zero, cover_seg};
-use crate::stdout::Stdout;
 
 /// The program's name as `argv[0]` gives it (recon-all runs it by name).
 pub const NAME: &str = "mris_place_surface";
@@ -104,7 +104,7 @@ pub type Probe<'a> = &'a mut dyn FnMut(&Mris, i32);
 
 /// The streams and the environment of a run.
 pub struct Run<'a, 'p> {
-    pub out: &'a mut Stdout,
+    pub out: &'a mut dyn Write,
     pub err: &'a mut dyn Write,
     /// The environment the program sees (`--sd` sets `SUBJECTS_DIR` in it).
     pub env: Environment,
@@ -132,7 +132,7 @@ impl Run<'_, '_> {
 
 /// `mris_place_surface`'s entry point: its original arguments (without the program's name), the
 /// settings, the two streams; the exit status. The notices of the run follow on standard error.
-/// Standard output is written when the run ends; a crash or an abort (`reproduce`) loses what
+/// Standard output is passed on as the C library would write it; a crash or an abort (`reproduce`) loses what
 /// FreeSurfer had not written out (all but its full 4,096-byte buffers after its last flush).
 pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     run_probed(args, settings, out, err, None, Trace::default())
@@ -147,16 +147,18 @@ pub fn run_probed<'p>(
     probe: Option<Probe<'p>>,
     trace: Trace<'p>,
 ) -> u8 {
-    let mut g = Globals::new(settings.mode);
+    let mut g = Globals::of(settings);
     g.threads = larmorx_freesurfer_core::romp::run_threads(settings.threads);
     g.stderr.read_write = system::stderr_read_write();
     g.comm = larmorx_freesurfer_core::random::comm_of(NAME);
-    let mut cout = Stdout::default();
+    let streams = cstdout::streams(&g, out);
     let (status, lost) = {
         let mut terr = log::TrackedErr::new(&g, &mut *err);
+        let mut cerr = streams.err(&mut terr);
+        let mut cout = streams.out();
         let mut r = Run {
             out: &mut cout,
-            err: &mut terr,
+            err: &mut cerr,
             env: settings.env.clone(),
             dir: settings.dir.as_deref(),
             lost: false,
@@ -175,13 +177,7 @@ pub fn run_probed<'p>(
         }
         (status, r.lost || crash)
     };
-    let text = if lost && g.notices.reproduce() {
-        cout.before_a_crash()
-    } else {
-        cout.whole()
-    };
-    let _ = out.write_all(text);
-    let _ = out.flush();
+    streams.finish(lost && g.notices.reproduce());
     g.notices.print(err);
     status
 }

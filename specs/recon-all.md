@@ -1,7 +1,7 @@
 # `recon-all`, its helpers and `mri_seg_diff`: behaviour (FreeSurfer 8.2.0)
 
-Status: the calls, the checks, the records and every step (sections 1 to 9); **the longitudinal stream (`-base`, `-long`) and `-restart` are
-not specified yet** (each program of a step has its own spec). Behaviour only, from the public command line, the documentation
+Status: the calls, the checks, the records, every step (sections 1 to 9) and the longitudinal stream's start (section 9a); each program of a step has
+its own spec. Behaviour only, from the public command line, the documentation
 and black-box runs. Program level: a clean room makes its own design and is judged on what a caller sees.
 
 ## 1. What it is
@@ -196,6 +196,37 @@ ended, and one that fails stops recon-all then.
    annotation of the last 8, the first 14 once more with their `.thresh` form, two annotations and two tables of them. A label the average subject does not have is an error.
 12. `-label-v1`, `-label-exvivo-ec-avg`, `-lgi` (||), `-qcache` (||: `mris_preproc`, then `mri_surf2surf --prune` for each measure and width), `-vno-check` (||), `-subfields`, `-termscript <program>` (each run in the subjects folder with the subject as its argument).
 
+## 9a. The longitudinal stream
+
+A **base** is an unbiased average of a person's time points; a time point is then run again from it, as the subject `<tp>.long.<base>`. Both start with a script of their own, whose lines and commands go
+to standard output, the log and the list of commands, and into `scripts/rca-base-init.log` (this name for both).
+
+**`-base <base> -tp <tp1> -tp <tp2> ...`**, before `-motioncor` (which does nothing then; `-nobase-init` leaves this out): title `Longitudinal Base Subject Creation`, `rca-base-init -base <base> -tp ... -log -cf -sf <x>`. In the base's folder:
+
+1. `base-tps`: the time points' names, a line each. Each later one's `mri/rawavg.mgz` is compared with the first one's (`mri_diff --notallow-pix --notallow-geo`); when a grid differs, a warning and a pause of ten seconds.
+2. One time point: `make_upright <tp>/mri/norm.mgz mri/norm_template.mgz mri/transforms/<tp>_to_<base>.lta`, then `mri_convert -rt cubic -at <that lta> <tp>/mri/orig.mgz mri/orig.mgz`. Several: `mri_robust_template --mov <each norm.mgz> --lta
+   <each <tp>_to_<base>.lta> --template mri/norm_template.mgz --average 1 --sat 4.685`, then the same program on each `orig.mgz` (`-base-invol <name>`: another volume) with `--average 1 --ixforms <the ltas> --noit --template mri/orig.mgz`. `-base-affine`: the first
+   writes `<tp>_to_<base>_norm.lta` and `norm1_template.mgz`; an affine one on each `T1.mgz` starts from them (`--ixforms ... --affine`, `<tp>_to_<base>_affine.lta`, `head_template.mgz`); a third on `norm.mgz` starts from those and gives the usual names.
+3. The transforms back: `mri_concatenate_lta -invert1 <tp>_to_<base>.lta identity.nofile <base>_to_<tp>.lta` for each. `touch/base.touch`.
+4. `mri/brainmask_template.mgz` (`-noskullstrip` leaves it out): the union of the time points' `brainmask.mgz` (`mri_robust_template --average 0 --ixforms <the ltas> --noit --finalnearest`; one time point: `mri_convert -at <lta> -rt nearest`).
+
+A base then runs every step as any subject, but its brain mask is `T1.mgz` masked by `brainmask_template.mgz` (deletions kept, then the 255s carried over), `-gcareg` and `-canorm` use that mask, `-normalization` keeps `ctrl_vol.mgz` and
+`bias_vol.mgz`, and `-pctsurfcon` is left out. `make_upright <in> <out> <lta>`: the image and its left-right mirror (`mri_convert --left-right-reverse-pix`) registered to each other (`mri_robust_register --satit`), half of the way applied to the image.
+
+**`-long <tp> <base>`**, first of all steps. `-addtp` first adds the time point to a finished base: `mri_add_new_tp <base> <tp>` registers its `norm.mgz` to the base's (`mri_robust_register --sat 4.685`; a base made with `-base-affine`: the brains, the heads affinely, the
+brains again), writes the median of all of them with the new one (`mri/norm.with_<tp>.mgz`) and its summed squared difference to the base's (`.ssd.txt`), adds the name to `base-tps` and makes the transform back. Refused when the time point is in the list already.
+Then `rca-long-tp-init -long <tp> <base> -s <subject> -log -cf -sf <x>` (`-uselongbasectrlvol`, `-hemi <h>`, `-dontrun`), in the subject's folder, each file `(new)`:
+
+1. `scripts/long.base`, `long.cross`, `long.base-tps`. The time point's `tmp/control.dat` mapped into the base's space (`mri_map_cpdat -in -lta -out`; not with `-uselongbasectrlvol`), when it has one.
+2. `longmc -long <tp> <base> -s <subject>`: `orig.mgz` and `rawavg.mgz` in the base's space, always made. One run: `mri_convert -at <lta> -odt uchar -rt cubic <tp>/mri/orig/001.mgz orig.mgz`, and without `-odt` for `rawavg.mgz`. Several: each run's own `.lta` followed by the time point's
+   (`mri_concatenate_lta`, `<run>-to-base.lta` beside the run), `mri_robust_template --ixforms --average 1 --noit --iscalein`, `mri_convert -odt uchar`. `-conf2hires` keeps the time point's voxels in `rawavg.mgz`, its header moved. `RCA_LONGMC_FORCE_UPDATE` 0 or `-no-force-update`: only what is older. Its log: `scripts/longmc.log`.
+3. Copies of the base's files: `mri/brainmask.mgz` (as `brainmask_<base>.mgz`), `mri/transforms/talairach.lta`, `mri/aseg.mgz` (`aseg_<base>.mgz`), `surf/<h>.white` (as `<h>.orig` and `<h>.orig_white`), `<h>.pial` (`<h>.orig_pial`), `<h>.sphere`. `FS_RCA_LONG_TP_INIT_CP_FORCE` 1: always.
+
+`-long-samseg <base> <subject>`: only the surfaces of 3. With `-dontrun` the commands are printed, but the folders, the three names and the touch files are made. What the later steps do otherwise for such a subject: no tessellation, topology or sphere; the surfaces start from `orig_white` and `orig_pial`; the base's atlas warp
+(`talairach.m3z`), segmentations and annotations are where the registrations and labellings start; `filled.mgz` is the base's.
+
+`-restart <file>`: a developer's flag. When the file is missing, everything runs, and after the segmentation's labels the folder the script stands in goes into it (`tar cvf`); when it is there, every step before that place is left out and the file is unpacked in `mri/`.
+
 ## 10. How to check a clean room
 
 Black box, without the replica's probes: run the official `recon-all -dontrun` and the clean room's on an empty subject folder,
@@ -209,4 +240,4 @@ and the clean room then run every step, the ones that fail among them, and the l
 
 ## 11. Corrected by default
 
-FS-1805 to FS-1836 (`larmorx.upstream_defects()`): each with a notice; `reproduce` gives the original's result.
+FS-1805 to FS-1839 and FS-2080 to FS-2085 (`larmorx.upstream_defects()`): each with a notice; `reproduce` gives the original's result.

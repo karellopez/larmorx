@@ -25,7 +25,6 @@ use std::io::Write;
 
 use larmorx_core::cfmt;
 use larmorx_core::defects::{FS_1551, FS_1552};
-use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::diag::{DIAG_SHOW, diag_break};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{Fatal, NO_ERROR};
@@ -1150,7 +1149,7 @@ pub fn compute_border_values(
         hemisphere: mris.hemisphere,
         name,
     };
-    let libm = Libm::quiet(g.mode());
+    let libm = g.libm_quiet();
     let mut scales = Vec::new();
     let mut s = a.sigma;
     while s <= 10.0 * a.sigma && scales.len() < 8 {

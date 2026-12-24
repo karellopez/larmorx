@@ -2,10 +2,11 @@
 //! larmorx's own command-line options, as the tools' command lines receive them.
 //!
 //! `larmorx [--n-threads N] [--implementation auto|replica|clean-room] [--upstream-defects
-//! fix|reproduce] <family> <tool> <the original's arguments>` (the user's decision of
-//! 2026-11-11): the options stand between `larmorx` and the family, so they never clash with an
-//! original program's options, and they carry the Python API's names (`n_threads`,
-//! `implementation`, `upstream_defects`). Each one given wins over the environment variable it
+//! fix|reproduce] [--rounding auto|exact|original] <family> <tool> <the original's arguments>`
+//! (the user's decisions of 2026-11-11 and, for `--rounding`, 2026-12-23): the options stand
+//! between `larmorx` and the family, so they never clash with an original program's options, and
+//! they carry the Python API's names (`n_threads`, `implementation`, `upstream_defects`,
+//! `rounding`). Each one given wins over the environment variable it
 //! replaces, which keeps working; a tool's command line receives them explicitly, as
 //! [`Overrides`] (or in its settings table), and the process environment is never changed.
 //!
@@ -14,17 +15,29 @@
 //! licence families (`larmorx-nc`, `larmorx-gpl`, and every later one, as `larmorx-freesurfer`),
 //! which depend on this crate and never on `larmorx_cli`. Each program says what its
 //! `--implementation` takes ([`ImplementationOption`]): a replica program runs its replicas
-//! only, so it takes `replica` and refuses the rest ([`ReplicaOnly`]).
+//! only, so it takes `replica` and refuses the rest ([`ReplicaOnly`]). `--rounding` is
+//! FreeSurfer's exact replicas' ([`FreesurferReplicas`]); every other program takes its `auto`,
+//! which changes nothing, and refuses the rest.
 
 use crate::defects::{BadMode, UpstreamDefects};
+use crate::math::rounding::{self, Rounding};
 
 /// larmorx's own options, in the order `--help` lists them.
-pub const OPTIONS: [&str; 3] = ["--n-threads", "--implementation", "--upstream-defects"];
+pub const OPTIONS: [&str; 4] = [
+    "--n-threads",
+    "--implementation",
+    "--upstream-defects",
+    "--rounding",
+];
 
 /// What a program's `--implementation` takes.
 pub trait ImplementationOption: Sized {
     /// The values, as the messages name them (`auto, replica or clean-room`).
     const VALUES: &'static str;
+
+    /// Whether the program's tools take `--rounding exact` and `original` ([`Rounding`]); `auto`
+    /// is every program's.
+    const TAKES_ROUNDING: bool = false;
 
     /// The value written after `--implementation`, or the message of the usage error.
     fn from_option(value: &str) -> Result<Self, String>;
@@ -57,6 +70,20 @@ impl ImplementationOption for ReplicaOnly {
     }
 }
 
+/// `--implementation` in a program that runs FreeSurfer's exact replicas (`larmorx-freesurfer`,
+/// `larmorx-nc-tkregister2`): [`ReplicaOnly`]'s, and `--rounding` as asked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FreesurferReplicas;
+
+impl ImplementationOption for FreesurferReplicas {
+    const VALUES: &'static str = ReplicaOnly::VALUES;
+    const TAKES_ROUNDING: bool = true;
+
+    fn from_option(value: &str) -> Result<Self, String> {
+        ReplicaOnly::from_option(value).map(|ReplicaOnly| FreesurferReplicas)
+    }
+}
+
 /// The options [`parse`] read; `None` where one was not given (its environment variable then
 /// decides, as before).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -67,6 +94,8 @@ pub struct Given<I> {
     pub implementation: Option<I>,
     /// `--upstream-defects fix|reproduce` (D13).
     pub upstream_defects: Option<UpstreamDefects>,
+    /// `--rounding auto|exact|original`.
+    pub rounding: Option<Rounding>,
 }
 
 impl<I> Default for Given<I> {
@@ -75,16 +104,18 @@ impl<I> Default for Given<I> {
             n_threads: None,
             implementation: None,
             upstream_defects: None,
+            rounding: None,
         }
     }
 }
 
 impl<I> Given<I> {
-    /// What the tools' command lines receive: the thread count and D13's mode.
+    /// What the tools' command lines receive: the thread count, D13's mode and the rounding.
     pub fn overrides(&self) -> Overrides {
         Overrides {
             n_threads: self.n_threads,
             upstream_defects: self.upstream_defects,
+            rounding: self.rounding,
         }
     }
 }
@@ -105,6 +136,7 @@ pub fn parse<I: ImplementationOption>(args: &[String]) -> Result<(Given<I>, usiz
         let values = match name {
             "--n-threads" => N_THREADS_VALUES,
             "--implementation" => I::VALUES,
+            "--rounding" => rounding::VALUES,
             _ => UPSTREAM_DEFECTS_VALUES,
         };
         let value = match inline {
@@ -132,6 +164,16 @@ pub fn parse<I: ImplementationOption>(args: &[String]) -> Result<(Given<I>, usiz
                 }
                 g.implementation = Some(I::from_option(value)?);
             }
+            "--rounding" => {
+                if g.rounding.is_some() {
+                    return Err(twice());
+                }
+                let r = Rounding::parse(value).ok_or_else(wrong)?;
+                if r != Rounding::Auto && !I::TAKES_ROUNDING {
+                    return Err(rounding_refused(r));
+                }
+                g.rounding = Some(r);
+            }
             _ => {
                 if g.upstream_defects.is_some() {
                     return Err(twice());
@@ -141,6 +183,16 @@ pub fn parse<I: ImplementationOption>(args: &[String]) -> Result<(Given<I>, usiz
         }
     }
     Ok((g, i))
+}
+
+/// The message of `--rounding exact` or `original` given to a program whose tools have no such
+/// choice.
+fn rounding_refused(r: Rounding) -> String {
+    format!(
+        "--rounding {r}: only FreeSurfer's exact replicas have this choice, and larmorx-freesurfer \
+         runs them (larmorx-freesurfer --rounding {r} freesurfer <program> ...); here \
+         --rounding takes auto (or is left out)"
+    )
 }
 
 /// `arg` as one of [`OPTIONS`]: its name, and the value written after `=`.
@@ -187,6 +239,9 @@ pub struct Overrides {
     /// `--upstream-defects fix|reproduce`: D13's mode. `None`: [`crate::defects::ENV`]
     /// (`LARMORX_UPSTREAM_DEFECTS`).
     pub upstream_defects: Option<UpstreamDefects>,
+    /// `--rounding auto|exact|original`. `None`: [`rounding::ENV`] (`LARMORX_ROUNDING`), which
+    /// the programs that have the choice read.
+    pub rounding: Option<Rounding>,
 }
 
 impl Overrides {
@@ -219,6 +274,9 @@ impl Overrides {
         if let Some(mode) = self.upstream_defects {
             env.push((crate::defects::ENV, Some(mode.name().to_owned())));
         }
+        if let Some(r) = self.rounding {
+            env.push((rounding::ENV, Some(r.name().to_owned())));
+        }
         env
     }
 }
@@ -236,6 +294,7 @@ mod tests {
         let given = Overrides {
             n_threads: Some(0),
             upstream_defects: Some(UpstreamDefects::Reproduce),
+            rounding: Some(Rounding::Exact),
         };
         assert!(!given.is_empty());
         assert_eq!(given.n_threads_or(|| panic!("not read")), 0);
@@ -244,12 +303,13 @@ mod tests {
             given.environment(),
             [
                 ("OMP_NUM_THREADS", None),
-                ("LARMORX_UPSTREAM_DEFECTS", Some("reproduce".to_owned()))
+                ("LARMORX_UPSTREAM_DEFECTS", Some("reproduce".to_owned())),
+                ("LARMORX_ROUNDING", Some("exact".to_owned()))
             ]
         );
         let three = Overrides {
             n_threads: Some(3),
-            upstream_defects: None,
+            ..Overrides::default()
         };
         assert_eq!(
             three.environment(),
@@ -280,13 +340,15 @@ mod tests {
                 n_threads: Some(0),
                 implementation: Some(ReplicaOnly),
                 upstream_defects: Some(UpstreamDefects::Reproduce),
+                rounding: None,
             }
         );
         assert_eq!(
             g.overrides(),
             Overrides {
                 n_threads: Some(0),
-                upstream_defects: Some(UpstreamDefects::Reproduce)
+                upstream_defects: Some(UpstreamDefects::Reproduce),
+                rounding: None,
             }
         );
         for refused in ["auto", "clean-room", "original"] {
@@ -327,6 +389,55 @@ mod tests {
         assert_eq!(
             parse::<ReplicaOnly>(&a(&["--help"])),
             Ok((Given::default(), 0))
+        );
+    }
+
+    /// `--rounding`: every program takes `auto`; `exact` and `original` only one that runs
+    /// FreeSurfer's exact replicas.
+    #[test]
+    fn rounding_is_freesurfers_replicas_choice() {
+        for (value, r) in [
+            ("auto", Rounding::Auto),
+            ("exact", Rounding::Exact),
+            ("original", Rounding::Original),
+        ] {
+            let (g, k) =
+                parse::<FreesurferReplicas>(&a(&["--rounding", value, "freesurfer"])).unwrap();
+            assert_eq!((g.rounding, k), (Some(r), 2));
+            assert_eq!(g.overrides().rounding, Some(r));
+            let other = parse::<ReplicaOnly>(&a(&[&format!("--rounding={value}"), "fsl"]));
+            if r == Rounding::Auto {
+                assert_eq!(other.unwrap().0.rounding, Some(r));
+            } else {
+                let e = other.unwrap_err();
+                assert!(
+                    e.starts_with(&format!(
+                        "--rounding {value}: only FreeSurfer's exact replicas have this choice"
+                    )),
+                    "{e}"
+                );
+            }
+        }
+        assert_eq!(
+            parse::<FreesurferReplicas>(&a(&["--rounding", "x"])).unwrap_err(),
+            "--rounding must be auto, exact or original, not 'x'"
+        );
+        assert_eq!(
+            parse::<FreesurferReplicas>(&a(&["--rounding"])).unwrap_err(),
+            "--rounding needs a value: auto, exact or original"
+        );
+        assert_eq!(
+            parse::<FreesurferReplicas>(&a(&["--rounding=auto", "--rounding=exact"])).unwrap_err(),
+            "--rounding is given twice"
+        );
+        let (g, _) = parse::<FreesurferReplicas>(&a(&["--implementation", "replica"])).unwrap();
+        assert_eq!(g.implementation, Some(FreesurferReplicas));
+        assert!(
+            parse::<FreesurferReplicas>(&a(&["--implementation", "auto"]))
+                .unwrap_err()
+                .starts_with(
+                    "--implementation auto: this program runs the bit-exact replicas only"
+                )
         );
     }
 

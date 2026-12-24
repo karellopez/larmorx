@@ -4,10 +4,10 @@
 Two images per release (D5), each for linux/amd64 and linux/arm64, built on each architecture's
 own runner from the release's own Linux wheels: `ghcr.io/karellopez/larmorx:<v>` (larmorx with
 its `[prep]` dependencies, without the replica packages: commercial use allowed) and `:<v>-all`
-(also larmorx-gpl and larmorx-nc, labelled non-commercial). `latest` and `latest-all` follow
+(also larmorx-gpl, larmorx-nc and larmorx-nc-tkregister2, labelled non-commercial). `latest` and `latest-all` follow
 final releases only. The release workflow runs the steps in this order:
 
-`stage`  the build context: this architecture's three wheels of the version, the companions'
+`stage`  the build context: this architecture's four wheels of the version, the companions'
          sdists, `docker/README.txt`; anything missing, of another version or there twice is an
          error.
 `build`  both images with `docker buildx` (the docker-container builder, BuildKit pinned by
@@ -16,8 +16,8 @@ final releases only. The release workflow runs the steps in this order:
          records each image's manifest and config digests. Nothing is pushed.
 `check`  inside each loaded image: its labels; `smoke.py --installed --image ...` as root and as
          an unprivileged user on a read-only file system (as Apptainer runs it); the default
-         command; `pip freeze` (the -all image: larmorx's set plus exactly larmorx-nc and
-         larmorx-gpl); the golden tests and `tests/python/test_smoke.py` of the checkout.
+         command; `pip freeze` (the -all image: larmorx's set plus exactly larmorx-nc,
+         larmorx-gpl and larmorx-nc-tkregister2); the golden tests and `tests/python/test_smoke.py` of the checkout.
 `compare` (after both architectures) each image's packages the same on both (a difference is a
          warning: PyPI changed between the two builds).
 `index`  (after both architectures) one OCI layout with every blob and, per image, a
@@ -72,9 +72,15 @@ ARCHES = {"amd64": "x86_64", "arm64": "aarch64"}
 #: The images: Dockerfile target -> (tag suffix, OCI licence expression, companions installed).
 IMAGES = {
     "larmorx": ("", "Apache-2.0", False),
-    "larmorx-all": ("-all", "Apache-2.0 AND GPL-3.0-only AND LicenseRef-FSL", True),
+    "larmorx-all": (
+        "-all",
+        "Apache-2.0 AND GPL-3.0-only AND LicenseRef-FSL AND LicenseRef-FreeSurfer-CorTechs",
+        True,
+    ),
 }
-COMPANIONS = ("larmorx-nc", "larmorx-gpl")
+COMPANIONS = ("larmorx-nc", "larmorx-gpl", "larmorx-nc-tkregister2")
+#: Their names in file names.
+DISTS = tuple(c.replace("-", "_") for c in COMPANIONS)
 INDEX = "application/vnd.oci.image.index.v1+json"
 MANIFEST = "application/vnd.oci.image.manifest.v1+json"
 DOCKER_MANIFEST = "application/vnd.docker.distribution.manifest.v2+json"
@@ -156,7 +162,7 @@ def stage(version: str, arch: str, wheels: list[Path], sdists: Path, out: Path) 
     if arch not in ARCHES:
         raise ContainerError(f"unknown architecture {arch!r} (one of {', '.join(ARCHES)})")
     machine = ARCHES[arch]
-    found: dict[str, list[Path]] = {d: [] for d in ("larmorx", "larmorx_nc", "larmorx_gpl")}
+    found: dict[str, list[Path]] = {d: [] for d in ("larmorx", *DISTS)}
     for folder in wheels:
         for path in sorted(folder.glob("*.whl")):
             dist, _, rest = path.name.partition(f"-{version}-")
@@ -168,7 +174,7 @@ def stage(version: str, arch: str, wheels: list[Path], sdists: Path, out: Path) 
             raise ContainerError(
                 f"{dist} {version}: one Linux {machine} wheel needed, found {len(paths)}: {names}"
             )
-    sources = [sdists / f"{d}-{version}.tar.gz" for d in ("larmorx_nc", "larmorx_gpl")]
+    sources = [sdists / f"{d}-{version}.tar.gz" for d in DISTS]
     for path in sources:
         if not path.is_file():
             raise ContainerError(f"{path.name} not found in {sdists}")
@@ -458,11 +464,11 @@ def check(version: str, out: Path, checkout: Path) -> int:
                     f"{image}: {companion} {'installed' if companions else 'absent'}",
                 )
         sources = _docker_run([name], ["ls", "/opt/larmorx/source"])
-        want_sources = sorted(f"{d}-{version}.tar.gz" for d in ("larmorx_gpl", "larmorx_nc"))
+        want_sources = sorted(f"{d}-{version}.tar.gz" for d in DISTS)
         got_sources = sorted(sources.stdout.split()) if sources.returncode == 0 else []
         checks.check(
             got_sources == (want_sources if companions else []),
-            f"{image}: /opt/larmorx/source/ {'holds the two sdists' if companions else 'absent'}",
+            f"{image}: /opt/larmorx/source/ {"holds the companions' sdists" if companions else 'absent'}",
             str(got_sources),
         )
         # the golden tests and the installed package's smoke tests, the checkout read-only;
@@ -490,7 +496,7 @@ def check(version: str, out: Path, checkout: Path) -> int:
         want = {f"{c}=={version}" for c in COMPANIONS}
         checks.check(
             extra == want and freezes["larmorx"] <= freezes["larmorx-all"],
-            "larmorx-all: larmorx's packages and exactly larmorx-nc and larmorx-gpl",
+            f"larmorx-all: larmorx's packages and exactly {', '.join(COMPANIONS)}",
             f"added {sorted(extra)}, removed {sorted(freezes['larmorx'] - freezes['larmorx-all'])}",
         )
     return checks.end()

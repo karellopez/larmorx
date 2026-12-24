@@ -39,6 +39,24 @@ starts no other agent.
 
 ## The order from here
 
+**THE PLAN (the user, 2026-12-23: "Perfect. that sounds well to me, please save this plan to keep track"; it replaces the order of 2026-12-10 and the roadmap table of 2026-11-12 below, which stay as history).** A program is
+**complete** when its replica and its clean room each do everything the original does (CLAUDE.md, "What complete means"); family completeness is not the goal now.
+
+| Step | What | State |
+|---|---|---|
+| **1. FreeSurfer's replicas complete** (now) | `recon-all` with `-long`, `-base`, `-restart` and a log that grows; the rare options of `mri_ca_register`, `mri_fill` (`-atlas`), `mris_curvature` (`-param`), `mris_place_surface` (`--mm-refine`) and `bbregister` (its four programs from the PATH); **DICOM reading through dcm2niix** (queue 3.7-17: some 66 programs read DICOM by it); **a table per program** of every option, value and file format of the original beside both ports, made by a script and published: it decides what is complete | under way: `recon-all`'s `-long`, `-base`, `-restart` and its growing log are there, two programs of the longitudinal stream are being written; `mris_place_surface --mm-refine` done; **dcm2niix part 1 of 8** (the headers), the images under way; the rest of the rare options and `bbregister`'s four programs with track G |
+| **2. The tools fMRIPrep still needs, and the gaps elsewhere** (beside step 1) | **Connectome Workbench**: about a dozen commands (metric-resample, -dilate, -mask, -fill-holes, -remove-islands, volume-to-surface-mapping, create-signed-distance-volume, surface-sphere-project-unproject, -resample, -apply-affine, -affine-regression, -modify-sphere, the CIFTI ones), replica in `larmorx-gpl` and clean room; the next free agent; **MSM**: the patent check first, then a clean room only; **ImageMath** (some 120 operations), **the ANTs programs' file formats** (NRRD, MetaImage, MGH, MINC, ...) and other gaps; AFNI's own format and sub-brick selectors | **Workbench: ten of thirteen commands** as replicas, the last three under way; the MSM patent check done (2026-12-23: a method of our own instead, step 3b); **ImageMath 82 of 154 operations**, `antsApplyTransforms` in 2D and 4D next; a table by a script of what every ANTs program lacks ([completeness/ants.md](completeness/ants.md)); AFNI's format to start |
+| **3. larmorprepx** | first the volume part (anatomy, functional images, field maps, confounds), compared with the 23 recorded fMRIPrep runs, all without surfaces; then the surface part (cortex mask, fsLR registration, MSM, CIFTI and other surface outputs), compared with new recordings; it is finished only with both. Then **a report better than fMRIPrep's** (interactive, linked plots, a verdict with its reason by measured limits, a group page, traceability, one file that works offline, the numbers as data): a pilot page for the user first | after Workbench has begun |
+| **3b. A surface registration of our own** (the user, 2026-12-23: "we should just develop and test against MSM and other tools ... be practical regarding our software, scientific papers can come afterwards") | in place of MSM, never on top of it ([msm-patents.md](msm-patents.md)): a short look at the published methods, a test bench (the folds, maps the method never saw, distortion, time; beside FreeSurfer's registration and MSM as its authors' program), a first method, then better ones as the numbers show. It becomes larmorprepx's way where fMRIPrep runs MSM once it is as good or better; until then an installed MSM or none. A paper may follow | **the bench and a first method are there** (2026-12-23, `crates/larmorx-surface-registration`): at MSM's distortion it agrees better in seconds instead of half an hour, on six heads and on a seventh never used for its settings; next: twenty other heads, a map of function, the command |
+| **4. FreeSurfer version 8** | the 14 programs of the queue's track N (SynthStrip, SynthSeg, SynthMorph, the limbic networks; their scripts and small programs), the networks run in Rust with FreeSurfer's own trained weights, and `rca-surfreg --josa`; replica and clean room of each: then both streams of `recon-all` are complete | after fMRIPrep is matched |
+| **5. Clean rooms of the rest** | ANTs and ITK, the field maps, the resampler and nitransforms, the confounds, fMRIPrep's Python steps; FNIRT, `applywarp`, `convertwarp` and `fugue` as replica and clean room, with FLIRT's `-warp`, `epi_reg` and `flirt_average` | after step 4 |
+| **6. The end** | the final validation phase, the speeds on a quiet machine, release 0.1.0 | |
+
+**The clean rooms run through every step** (three agents and the spec writer), built for speed, audited at every merge: now `mri_ca_label`, `mri_normalize`, `mri_segment`; then the other slow programs (`mris_sphere`, `mris_register`,
+`mris_fix_topology`, `mris_ca_label`, `mris_place_surface`); then the smaller ones and what the written ones lack. The website's evidence pages for FreeSurfer (after the replicas) and random testing for its programs go on beside.
+**Every agent runs on Opus 5.6 at extra high effort** (the user, the same day).
+**The incomplete programs, one by one:** the decision log, 2026-12-23, and the workspace's `ORCHESTRATOR-FOLLOWUPS.md`.
+
 **From 2026-12-10 (the user; decision log, "2026-12-09 and 10").** The goal: every recon-all program, classic and v8,
 with a replica faster than FreeSurfer and a clean room considerably faster. **Three agents at once, continuously**:
 two replica slots in recon-all's order (wave 3.2's end, 3.3 the atlas programs, 3.4 the first surfaces, 3.5, 3.6 the
@@ -343,6 +361,13 @@ reset on, **one agent at a time**, to save usage:
   **Next:** `-long` and `-base`, `-restart`, one shared standard output so that recon-all's log grows (3.7-06); FreeSurfer's rounding by default with an option in `mri_watershed`, `mris_fix_topology` and `mris_register`, the
   package `larmorx-nc-tkregister2`; `--mm-refine` and a head with a real T2w; random-testing descriptors for the FreeSurfer programs (one of them has one); the clean rooms of `mri_ca_label`, `mri_normalize` and
   `mri_segment`, and the library's surfaces (`larmorx-fs-surf`).
+- **Batch 173 (2026-12-23 and 24), the first under the plan above:** FreeSurfer's replicas: `recon-all`'s longitudinal stream (`-long`, `-base`), `-restart` and a log that grows while a program runs (track A; the last programs of that stream follow); `--rounding auto|exact|original`, FreeSurfer's
+  own rounding by default in `mri_watershed`, `mris_fix_topology` and `mris_register`, the package `larmorx-nc-tkregister2`, and the whole classic stream with larmorx's programs (`reproduce`) giving FreeSurfer's files on **all six heads** (track C); `mris_place_surface`'s `--mm-refine` (track D);
+  `mris_expand` complete, random testing for eleven of the programs (the orchestrator's trial of seven of them: 8,449 calls, none different; track G); **the defect register whole**, 908 rows, and **dcm2niix's reading of DICOM headers** (36,989 public headers field by field; part 1 of 8; track F). Workbench:
+  ten of the thirteen commands fMRIPrep runs (track W). ANTs: ImageMath 82 of 154 operations and a table by a script of what every program lacks (track I). Clean rooms: **`mri_ca_label`** whole, FreeSurfer's labels voxel for voxel in every run compared, four heads changed for the check among them (26 minutes to
+  15 s at 1 thread), `mri_normalize` and `mri_segment` (40 to 80 s to about 3), the surfaces' library (`larmorx-fs-surf`), pages of 2 MiB; `mri_ca_register`'s trial r40 recorded. Specifications: the rules of `mris_register`, `mris_inflate` and `mris_fix_topology`. **A surface registration of our own** in MSM's place: the
+  bench and the first method (track M). No program holds standard error's lock any more (a panic in a thread hung it). Every speed is a first estimate on a busy machine. **Next:** the longitudinal stream's last programs; dcm2niix's images; the Python functions of the replicas from one description; Workbench's last three
+  commands; `antsApplyTransforms` in 2D and 4D; `mri_ca_register`'s trial r44; `mris_inflate`'s and `mri_fill`'s clean rooms; the surface registration on other heads.
 - **Continuity:** every chain's brief, NOTES and handoffs are in the orchestrator session's scratch folder
   (named in the workspace's ORCHESTRATOR-STATE.md), mirrored hourly into `<workspace>/archive/orchestration-notes/`
   and the USB disk (the scratch folder is cleared at boot); each worktree stays until its part is merged.
@@ -2713,7 +2738,9 @@ results and `cbrtf_glibc`'s alike.
   ANALYZE, bshort and bfloat volumes (2026-12-23, relay 8; records [freesurfer-edit-wm](validation/freesurfer-edit-wm.md),
   [freesurfer-calc](validation/freesurfer-calc.md), [freesurfer-formats](validation/freesurfer-formats.md)); `mri_segstats` without
   a surface's areas and `mri_concat` (2026-12-23, relay 9; records [freesurfer-segstats](validation/freesurfer-segstats.md),
-  [freesurfer-concat](validation/freesurfer-concat.md)). Left:
+  [freesurfer-concat](validation/freesurfer-concat.md)); `mri_normalize` without `-surface`, `-interior` and `-atlas`, and
+  `mri_segment` (2026-12-23, relay 10; records [freesurfer-normalize](validation/freesurfer-normalize.md),
+  [freesurfer-segment](validation/freesurfer-segment.md)). Left:
   - *replicas:* `--implementation replica` says that `larmorx-freesurfer` is not released: one line per tool in
     `crates/larmorx-cli/src/freesurfer.rs` when it is.
 

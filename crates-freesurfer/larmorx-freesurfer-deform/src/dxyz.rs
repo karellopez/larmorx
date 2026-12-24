@@ -920,6 +920,7 @@ pub fn nonlinear_distance_term(
     if fzero(f64::from(l_dist)) {
         return NO_ERROR;
     }
+    let libm = g.libm_original();
     let norm = div(1.0, mris.avg_nbrs);
     let scale = if mris.patch != 0 {
         1.0
@@ -977,10 +978,7 @@ pub fn nonlinear_distance_term(
             y = [mul(y[0], len), mul(y[1], len), mul(y[2], len)];
             if !fzero(f64::from(d0)) {
                 let ratio = div(dt, d0);
-                let k = div(
-                    1.0,
-                    add(1.0, larmorx_core::math::expf_glibc(mul(-1.0, ratio))),
-                );
+                let k = div(1.0, add(1.0, libm.expf(mul(-1.0, ratio))));
                 e = mul(e, k);
             }
             y = [mul(y[0], e), mul(y[1], e), mul(y[2], e)];

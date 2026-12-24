@@ -28,7 +28,7 @@
 
 use std::sync::Arc;
 
-use larmorx_core::math::{acos, exp_glibc, log_glibc};
+use larmorx_core::math::{Libm, acos};
 use larmorx_core::thinlist::ThinList;
 use larmorx_freesurfer_core::diag::{self, DIAG_SHOW, DIAG_WRITE};
 use larmorx_freesurfer_core::globals::Globals;
@@ -756,7 +756,7 @@ impl Mesh {
         let nonlinear = if fzero(w(parms.l_nlarea)) {
             0.0
         } else {
-            self.nonlinear_area(threads, scale, sg.neg_area_k)
+            self.nonlinear_area(threads, scale, sg.neg_area_k, &g.libm_original())
         };
         let mut springs = 0.0f64;
         if !dzero(w(parms.l_spring)) {
@@ -857,7 +857,7 @@ impl Mesh {
     }
 
     /// `mrisComputeNonlinearAreaSSE` ([`crate::areaterms::nonlinear_area_sse`]) of the areas.
-    fn nonlinear_area(&self, threads: usize, scale: f64, k: f64) -> f64 {
+    fn nonlinear_area(&self, threads: usize, scale: f64, k: f64, libm: &Libm) -> f64 {
         let m = crate::areaterms::max_neg_ratio(k);
         let partials = par::map_ranges(threads, &self.face_ranges, &self.area, |area, lo, hi| {
             let mut sse = 0.0f64;
@@ -865,8 +865,8 @@ impl Mesh {
                 let x = scale * f64::from(a);
                 let x = if -m < x { x } else { -m };
                 let ratio = if m < x { m } else { x };
-                let e = exp_glibc(k * ratio);
-                sse += log_glibc(1.0 + e) / k - ratio;
+                let e = libm.exp(k * ratio);
+                sse += libm.log(1.0 + e) / k - ratio;
             }
             sse
         });
@@ -1452,7 +1452,8 @@ impl Mesh {
         let done = st.fresh && self.serves(parms) && fzero(f64::from(parms.l_angle)) && {
             let threads = g.threads.max(1);
             self.distance_pull(threads, mris, parms, &mut st);
-            self.area_pulls(threads, mris, parms, sg.neg_area_k, &mut st);
+            let libm = g.libm_original();
+            self.area_pulls(threads, mris, parms, (sg.neg_area_k, &libm), &mut st);
             self.correlation_pull(g, io, mris, parms, &mut st)?
                 && !st
                     .grad
@@ -1536,7 +1537,7 @@ impl Mesh {
         threads: usize,
         mris: &Mris,
         parms: &IntegrationParms,
-        k: f64,
+        (k, libm): (f64, &Libm),
         st: &mut Steps,
     ) {
         st.corners();
@@ -1559,7 +1560,7 @@ impl Mesh {
                     } else {
                         area
                     };
-                    let w = l_nlarea / (1.0 + exp_glibc(k * ratio));
+                    let w = l_nlarea / (1.0 + libm.exp(k * ratio));
                     let delta = w * (area - f64::from(origs[f]));
                     let [p0, p1, p2] = faces[f].map(|v| pos[v as usize]);
                     let axn = cross(minus(p1, p0), norms[f]);

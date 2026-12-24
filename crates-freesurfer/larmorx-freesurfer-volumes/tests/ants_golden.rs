@@ -175,6 +175,7 @@ fn the_rust_interface_can_correct_ants_40() {
             shrink: 2,
             threads: 1,
             mode,
+            glibc: mode.reproduce(),
             correct_zeros,
         };
         let out = n4_correct(&mut g, &image, None, &s)

@@ -6822,6 +6822,35 @@ def test_mris_inflate_clean_room_needs_no_more_memory_than_freesurfer(tmp_path, 
     assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
 
 
+#: ``mris_place_surface``'s clean room (2026-12-24): the placements and the thickness on a made head of 128 voxels a side.
+MRIS_PLACE_SURFACE_CASES = [("first", 1, ""), ("pial", 4, ""), ("pial", 1, "--mmvol h/mri/T2.mgz T2"), ("thickness", 1, "")]  # fmt: skip
+
+
+@pytest.mark.parametrize(("way", "threads", "more"), MRIS_PLACE_SURFACE_CASES)
+def test_mris_place_surface_clean_room_needs_no_more_memory_than_freesurfer(
+    tmp_path, way, threads, more
+):
+    """FreeSurfer's ``mris_place_surface`` against its clean room through the Python entry point, on a made
+    head whose surfaces have 16,386 vertices."""
+    suite = pytest.importorskip("larmorx_validation.parity.freesurfer_place")
+    if why := suite.available():
+        pytest.skip(why)
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    suite.make(tmp_path / "h", seed=3, size=128, steps=6, second=True, folds=0.1)
+    words = "--thickness h/surf/lh.orig h/surf/lh.white0 20 5 lh.map"
+    if way != "thickness":
+        words = suite.less(suite.bare(suite.on("h", way, more)), "--rip-label", "--pin-medial-wall")
+        words = f"{words} --no-rip-midline".replace("--threads 1", f"--threads {threads}")
+    call = ["mris_place_surface", *words.split()]
+    code, theirs, _ = _original_peak_of(call, tmp_path)
+    cmd = [sys.executable, "-m", "larmorx", "freesurfer", *call]
+    mine_code, mib, entry, _ = larmorx_peak(cmd, dict(os.environ), tmp_path, theirs, lambda: None)
+    assert code == mine_code == 0
+    print(f"mris_place_surface {way} {more} ({threads}): larmorx {mib:.1f} MiB, FreeSurfer {theirs:.1f}")  # fmt: skip
+    assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
+
+
 #: ``mris_ca_label`` (queue item 3.5-17, track G's relay 3): recon-all's cortical parcellation (Desikan-Killiany,
 #: left hemisphere) on ds000005 sub-01 (classic), one thread; the annotation compared with FreeSurfer's
 #: (``reproduce``).

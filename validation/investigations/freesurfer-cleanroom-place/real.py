@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import difflib
+import re
 import shlex
 import shutil
 import subprocess
@@ -43,6 +44,16 @@ CALLS = {
     "t2": ("pial.T1", "--mmvol t2.mgz T2 --mm_min_inside 90 --mm_max_inside 220 --mm_min_outside 100 --mm_max_outside 180"),
     "turned": ("white", "--neg-sign --no-intensity-proc --n_averages 1"),
 }  # fmt: skip
+
+
+#: What the program prints that is the run's own: its hour, memory and threads.
+OWN = (r"VMPeak = \d+", r"VmPeak +\d+", r"finished in \S+ min", r"took \S+ minutes", r"#ET# mris_place_surface +\S+", r"vno start=\d+, stop=\d+", r"thread:\d+", r"\bt ?= ?[-+.e\d]+")  # fmt: skip
+
+
+def policy(threads: int) -> oracle_cache.Policy:
+    return oracle_cache.Policy(
+        threads=threads, family="freesurfer", formats="freesurfer", volatile=OWN
+    )
 
 
 def subject(args: argparse.Namespace, name: str, call: str) -> Path:
@@ -83,19 +94,23 @@ def run(name: str, args: argparse.Namespace) -> bool:
     given = [p for p in sorted(fs.rglob("*")) if p.is_file()]
     env = {**official_env(args.threads, fs.parent), "SUBJECTS_DIR": str(fs.parent)}
     t0 = time.monotonic()
-    a = oracle_cache.run(["mris_place_surface", *argv], env=env, cwd=fs / "mri", outputs=[fs], policy=pl.sp.policy(args.threads), timeout=4 * 3600, runner="fs-place-cleanroom-real", inputs=given)  # fmt: skip
+    a = oracle_cache.run(["mris_place_surface", *argv], env=env, cwd=fs / "mri", outputs=[fs], policy=policy(args.threads), timeout=4 * 3600, runner="fs-place-cleanroom-real", inputs=given)  # fmt: skip
     t1 = time.monotonic()
     if args.fs_only:
         print(f"{name}: FreeSurfer's status {a.returncode}, {t1 - t0:.0f} s", flush=True)
         return True
     mine = subject(args, f"{name}-mine", call)
-    env = {**official_env(args.threads, mine.parent), "SUBJECTS_DIR": str(mine.parent), "LARMORX_UPSTREAM_DEFECTS": args.mode}  # fmt: skip
+    argv[argv.index("--threads") + 1] = str(args.own_threads)
+    env = {**official_env(args.own_threads, mine.parent), "SUBJECTS_DIR": str(mine.parent), "LARMORX_UPSTREAM_DEFECTS": args.mode}  # fmt: skip
     t2 = time.monotonic()
     b = subprocess.run([*shlex.split(args.candidate), *argv], cwd=mine / "mri", env=env, capture_output=True, text=True, errors="replace")  # fmt: skip
     t3 = time.monotonic()
     said = [] if a.returncode == b.returncode else [f"status {a.returncode} and {b.returncode}"]
     for what, x, y in (("output", a.stdout, b.stdout), ("error", a.stderr, b.stderr)):
-        x, y = (pl.plain(mask(t), d) for t, d in ((x, fs), (y, mine)))
+        x, y = (
+            pl.plain(re.sub(r"--threads \d+", "--threads <n>", mask(t)), d)
+            for t, d in ((x, fs), (y, mine))
+        )
         x, y = [*x[0], *x[1]], [*y[0], *y[1]]
         lines = list(difflib.unified_diff(x, y, "FreeSurfer", "candidate", lineterm="", n=0))[2:]
         if lines:
@@ -121,7 +136,13 @@ def main() -> int:
     ap.add_argument("--only", default="", help="names, with commas")
     ap.add_argument("--head", default="ds005454-sub-16")
     ap.add_argument("--hemi", default="lh")
-    ap.add_argument("--threads", type=int, default=4)
+    ap.add_argument(
+        "--threads",
+        type=int,
+        default=1,
+        help="FreeSurfer's: above one it runs twice before the cache keeps it",
+    )
+    ap.add_argument("--own-threads", type=int, default=4, help="the candidate's")
     ap.add_argument("--mode", default="reproduce")
     ap.add_argument("--lines", type=int, default=12)
     ap.add_argument("--fs-only", action="store_true", help="only FreeSurfer's runs, for the cache")

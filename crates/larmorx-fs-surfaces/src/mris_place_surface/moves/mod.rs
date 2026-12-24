@@ -29,8 +29,8 @@ mod plain;
 
 /// The longest move of a vertex in one step, mm.
 const LONGEST: f32 = 0.3;
-/// Closer than this two vertices do not come nearer (1 % of the voxels, where these are larger than 1 mm).
-const TOUCHING: f32 = 0.01;
+/// Closer than this two vertices do not come nearer, in a volume of voxels no larger than 1 mm.
+pub(super) const TOUCHING: f32 = 0.01;
 /// The parts of the surface's box, per axis, whose insides do not see each other.
 const PARTS: usize = 4;
 
@@ -42,6 +42,8 @@ pub(crate) struct Tries {
     done: Vec<Try>,
     /// Each vertex's turn in the try under way; the last number for those that stay.
     turn: Vec<u32>,
+    /// Closer than this two vertices do not come nearer.
+    touching: f32,
 }
 
 struct Try {
@@ -52,6 +54,14 @@ struct Try {
 const NEVER: u32 = u32::MAX;
 
 impl Tries {
+    /// For a volume of voxels `size` mm wide on average.
+    pub fn new(size: f64) -> Tries {
+        Tries {
+            touching: TOUCHING.max((0.01 * size) as f32),
+            ..Tries::default()
+        }
+    }
+
     /// A new step from where the surface is.
     pub fn begin(&mut self, s: &Shape) {
         self.start.clone_from(&s.at);
@@ -149,15 +159,15 @@ fn way(p: &Four, o: &Four) -> Bounds {
     }
 }
 
-/// The vertices that may find a neighbour closer than [`TOUCHING`] when their turn comes. A neighbour is then where it was or where its step
+/// The vertices that may find a neighbour closer than `touching` when their turn comes. A neighbour is then where it was or where its step
 /// ends, unless it is such a vertex itself, whose step may be turned aside.
-fn tight(s: &Shape, step: &[Four]) -> Vec<bool> {
+fn tight(s: &Shape, step: &[Four], touching: f32) -> Vec<bool> {
     let far = |v: usize, q: [f32; 3]| {
         let p = &s.at[v];
         let e = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
         (e[0] * e[0] + e[1] * e[1] + e[2] * e[2]).sqrt()
     };
-    const NEAR: f32 = TOUCHING + 1e-3;
+    let near = touching + 1e-3;
     let mut tight = vec![false; step.len()];
     each(s.threads, pieces(&mut tight, 4096), |(first, tight)| {
         for (i, tight) in tight.iter_mut().enumerate() {
@@ -165,8 +175,8 @@ fn tight(s: &Shape, step: &[Four]) -> Vec<bool> {
             *tight = !s.is_ripped(v)
                 && s.rings.within(v, 1).iter().any(|&w| {
                     let (q, o) = (&s.at[w as usize], &step[w as usize]);
-                    far(v, [q[0], q[1], q[2]]) <= NEAR
-                        || far(v, [q[0] + o[0], q[1] + o[1], q[2] + o[2]]) <= NEAR
+                    far(v, [q[0], q[1], q[2]]) <= near
+                        || far(v, [q[0] + o[0], q[1] + o[1], q[2] + o[2]]) <= near
                 });
         }
     });
@@ -179,7 +189,7 @@ fn tight(s: &Shape, step: &[Four]) -> Vec<bool> {
             let u = v as usize;
             if !tight[u]
                 && !s.is_ripped(u)
-                && far(u, [q[0], q[1], q[2]]) <= NEAR + step[w as usize][3]
+                && far(u, [q[0], q[1], q[2]]) <= near + step[w as usize][3]
             {
                 tight[u] = true;
                 open.push(v);
@@ -530,7 +540,7 @@ impl Turn<'_> {
                 let q = self.places.get(w);
                 let e = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
                 let far = ((e[0] * e[0] + e[1] * e[1]) + e[2] * e[2]).sqrt();
-                if far <= TOUCHING {
+                if far <= self.tries.touching {
                     let e = if far > 0.0 { e.map(|c| c / far) } else { e };
                     let c = (e[0] * d[0] + e[1] * d[1]) + e[2] * d[2];
                     if c > 0.0 {
@@ -621,7 +631,7 @@ pub(crate) fn step(
         tries.turn[v as usize] = turn as u32;
     }
     // a step turned aside by a vertex too near ends elsewhere, no further away
-    let tight = tight(s, &step);
+    let tight = tight(s, &step, tries.touching);
     for (v, _) in tight.iter().enumerate().filter(|(_, t)| **t) {
         let p = [s.at[v][0], s.at[v][1], s.at[v][2]];
         ways[v] = Bounds { low: p, high: p }.grown(step[v][3] + 1e-3);
@@ -844,7 +854,7 @@ mod tests {
                 let mut s = start.clone();
                 s.threads = threads;
                 let (mut pulled, mut refused) = (pull.clone(), vec![false; pull.len()]);
-                let mut tries = Tries::default();
+                let mut tries = Tries::new(1.0);
                 tries.begin(&s);
                 for (k, dt) in [0.5, 0.25, 0.125].into_iter().enumerate() {
                     step(&mut s, &mut tries, &mut pulled, &mut refused, dt);

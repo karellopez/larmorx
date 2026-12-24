@@ -47,6 +47,8 @@ pub(crate) struct Field<'a, T> {
     pub way: &'a Way,
     /// The volume's smallest voxel size, mm.
     pub voxel: f64,
+    /// And its mean voxel size.
+    pub mean: f64,
 }
 
 #[inline(always)]

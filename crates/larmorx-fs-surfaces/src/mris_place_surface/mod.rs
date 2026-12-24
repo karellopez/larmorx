@@ -258,6 +258,10 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         let g = &brain.geom;
         (g.xsize, g.xsize.min(g.ysize).min(g.zsize))
     };
+    let mean = {
+        let g = &brain.geom;
+        (f64::from(g.xsize) + f64::from(g.ysize) + f64::from(g.zsize)) / 3.0
+    };
     let mut wm = None;
     if let Some(name) = &o.white_matter {
         say(p, &[b"Reading in wm volume ", name]);
@@ -320,6 +324,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         way,
         voxel,
         smallest: smallest.into(),
+        mean,
     };
     match &volumes {
         Volumes::Bytes(v) => run.hold(p, &mut s, &v.first)?,
@@ -546,6 +551,8 @@ struct Placement<'a> {
     way: Way,
     voxel: f32,
     smallest: f64,
+    /// The voxels' mean size, mm.
+    mean: f64,
 }
 
 impl Placement<'_> {
@@ -641,6 +648,7 @@ impl Placement<'_> {
             volume: volumes.second.as_ref().unwrap_or(&volumes.first),
             way: &{ self.way },
             voxel: self.smallest,
+            mean: self.mean,
         };
         let other = (terms.other_repulsion > 0.0).then(|| Other {
             normal: pull::normals(s, &self.other),

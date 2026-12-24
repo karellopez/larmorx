@@ -166,7 +166,7 @@ pub(crate) fn position<T: Voxel>(
     p.put_out(format!("000: dt: 0.0000, sse={sse}, rms={rms}\n").as_bytes());
     let mut dt = FIRST;
     let mut halvings = 0;
-    let mut tries = Tries::default();
+    let mut tries = Tries::new(field.mean);
     for _ in 0..STEPS {
         *count += 1;
         // T:other

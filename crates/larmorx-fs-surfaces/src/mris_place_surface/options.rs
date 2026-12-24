@@ -438,6 +438,10 @@ pub(crate) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> 
             "--spring" => {
                 let v = value(p)?;
                 weight(p, "spring", &v, &mut o.weights.spring);
+                // (its first step is FreeSurfer's, its later ones are not yet)
+                if o.weights.spring != Some(0.0) {
+                    return Err(later(p, "a weight of --spring above 0"));
+                }
             }
             "--spring_nzr" => {
                 let v = value(p)?;

@@ -273,7 +273,7 @@ def condensed(result: dict) -> dict:
 
     def add(key: str, name: str, value: float) -> None:
         sums = out.setdefault(key, {})
-        for who_ in ("", *people(name)):
+        for who_ in ("", *sorted(people(name))):
             s = sums.setdefault(who_, [0.0, 0])
             s[0], s[1] = s[0] + value, s[1] + 1
 

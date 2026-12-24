@@ -353,10 +353,10 @@ All three less the sulcal depth alone:
 | --- | --- | --- | --- |
 | FreeSurfer's `mris_register` (its recordings) | 513 | 281 |  |
 | MSM (it has one thread) | 1852 |  |  |
-| larmorx, the whole program with its files | 2.90 | 1.79 | 1.68 |
-| larmorx, the registration alone | 2.27 | 1.17 | 1.07 |
+| larmorx, the whole program with its files | 1.79 | 1.02 | 0.94 |
+| larmorx, the registration alone | 1.14 | 0.45 | 0.36 |
 
-Seconds a hemisphere, means. First estimates: the machine (32 logical processors) had a load of 40 from other jobs.
+Seconds a hemisphere, means. First estimates: the machine (32 logical processors) had a load of 35 from other jobs.
 
 <!-- end of the tables -->
 

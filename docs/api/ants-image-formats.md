@@ -134,7 +134,7 @@ is the computer's memory, larmorx writes zeros.
 | ITK-156 | the time points of a MINC file are channels; a file with one refused | the volumes of a series |
 | ITK-157 | MINC files in the format of HDF5 1.10 or later refused | read |
 | ITK-158 | any file beside a `visu_pars` read as Bruker's voxels; a Bruker spectrum without its slope and offset; a Bruker image as MetaImage: a crash | the file's own format; scaled; written |
-| ITK-159 | JPEG 2000: signed samples read as unsigned, 16-bit colours mixed; other types than unsigned integers written as a file without a picture | their values; an error |
+| ITK-159 | JPEG 2000: signed samples read as unsigned, 16-bit colours mixed; other types than unsigned integers, and pictures of a few pixels, written as a file without a picture | their values; an error; written |
 
 ## How it was checked
 

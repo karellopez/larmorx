@@ -120,6 +120,49 @@ fn resolutions(w: usize, h: usize) -> usize {
     (w.min(h).max(2).ilog2() as usize).min(6)
 }
 
+/// What stands before the picture in the codestream of a gray one of `bits` a sample (none: what OpenJPEG makes of a type
+/// it was not told).
+fn head((w, h): (usize, usize), bits: u32, signed: bool, writer: Writer) -> Vec<u8> {
+    let mut out = vec![0xff, 0x4f];
+    let mut segment = |marker: u8, body: &[u8]| {
+        out.extend_from_slice(&[0xff, marker]);
+        out.extend_from_slice(&(body.len() as u16 + 2).to_be_bytes());
+        out.extend_from_slice(body);
+    };
+    let levels = resolutions(w, h) - 1;
+    let mut size = vec![0, 0];
+    for v in [w, h, 0, 0, w, h, 0, 0] {
+        size.extend_from_slice(&(v as u32).to_be_bytes());
+    }
+    let depth = bits.wrapping_sub(1) as u8 | u8::from(signed) << 7;
+    size.extend_from_slice(&[0, 1, depth, 1, 1]);
+    segment(0x51, &size);
+    segment(0x52, &[0, 0, 0, 1, 0, levels as u8, 4, 4, 0, 1]);
+    let mut steps = vec![(GUARD << 5) as u8, (bits << 3) as u8];
+    for _ in 0..levels {
+        steps.extend([1, 1, 2].map(|gain| ((bits + gain) << 3) as u8));
+    }
+    segment(0x5c, &steps);
+    segment(0x64, &[&[0, 1], writer.comment()].concat());
+    out
+}
+
+/// The codestream OpenJPEG leaves when it cannot write the picture: its header and its end.
+pub fn without_picture(size: (usize, usize), bits: u32, writer: Writer) -> Vec<u8> {
+    let mut out = head(size, bits, false, writer);
+    out.extend_from_slice(&[0xff, 0xd9]);
+    out
+}
+
+/// Whether the OpenJPEG that ITK carries has room for the picture of this codestream (of [`encode`]): it gives a tile 1.3
+/// times its samples' bytes and nine.
+pub fn has_room(stream: &[u8], size: (usize, usize), bits: u32, writer: Writer) -> bool {
+    // The tile's header (14 bytes) and the end of the stream (2) stand around the packets.
+    let packets = stream.len() - head(size, bits, false, writer).len() - 16;
+    let room = ((size.0 * size.1) as f64 * f64::from(bits) * 0.1625) as usize;
+    packets <= room + 9
+}
+
 /// The codestream of a gray picture of `bits` a sample.
 pub fn encode(
     samples: &[i32],
@@ -215,25 +258,7 @@ pub fn encode(
         packets.append(&mut body);
     }
 
-    let mut out = vec![0xff, 0x4f];
-    let mut segment = |marker: u8, body: &[u8]| {
-        out.extend_from_slice(&[0xff, marker]);
-        out.extend_from_slice(&(body.len() as u16 + 2).to_be_bytes());
-        out.extend_from_slice(body);
-    };
-    let mut size = vec![0, 0];
-    for v in [w, h, 0, 0, w, h, 0, 0] {
-        size.extend_from_slice(&(v as u32).to_be_bytes());
-    }
-    size.extend_from_slice(&[0, 1, (bits - 1) as u8 | u8::from(signed) << 7, 1, 1]);
-    segment(0x51, &size);
-    segment(0x52, &[0, 0, 0, 1, 0, levels as u8, 4, 4, 0, 1]);
-    let mut steps = vec![(GUARD << 5) as u8, (bits << 3) as u8];
-    for _ in 0..levels {
-        steps.extend([1, 1, 2].map(|gain| ((bits + gain) << 3) as u8));
-    }
-    segment(0x5c, &steps);
-    segment(0x64, &[&[0, 1], writer.comment()].concat());
+    let mut out = head((w, h), bits, signed, writer);
     out.extend_from_slice(&[0xff, 0x90, 0, 10, 0, 0]);
     out.extend_from_slice(&(packets.len() as u32 + 14).to_be_bytes());
     out.extend_from_slice(&[0, 1, 0xff, 0x93]);
@@ -254,7 +279,7 @@ pub fn boxed(codestream: &[u8], (w, h): (usize, usize), bits: u32) -> Vec<u8> {
     let mut header = b"\0\0\0\x16ihdr".to_vec();
     header.extend_from_slice(&(h as u32).to_be_bytes());
     header.extend_from_slice(&(w as u32).to_be_bytes());
-    header.extend_from_slice(&[0, 1, (bits - 1) as u8, 7, 0, 0]);
+    header.extend_from_slice(&[0, 1, bits.wrapping_sub(1) as u8, 7, 0, 0]);
     header.extend_from_slice(b"\0\0\0\x0fcolr\x01\0\0\0\0\0\x11");
     add(b"jp2h", &header);
     add(b"jp2c", codestream);

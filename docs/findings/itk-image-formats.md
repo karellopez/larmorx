@@ -48,8 +48,12 @@ file (parity suite `ants-image-formats`, record
 - **`.nia`**, NIfTI's text header: nifti_clib writes it, and `is_nifti_file`, which ITK asks before
   reading, looks for the binary header's magic only. ANTs crashes on its own file.
 - **JPEG 2000 of any other type than unsigned integers** (ITK-159): `JPEG2000ImageIO` checks the type and the dimensions in
-  `WriteImageInformation`, which nobody calls. A float image becomes a file of 256 bits a sample without a picture, now and
-  then without its end; a volume its first slice (ITK-146). Nothing reads the first, ANTs included.
+  `WriteImageInformation`, which nobody calls. A float image becomes a file of 256 bits a sample without a picture, or, by what
+  the memory held (from about 40 by 30 pixels), with an empty one; a volume its first slice (ITK-146). Nothing reads the first, ANTs
+  included; `reproduce` writes it without a picture.
+- **JPEG 2000 of a few pixels** (ITK-159): OpenJPEG gives the code of a picture 1.3 times its bytes and nine more; the code of
+  4 by 4, 5 by 5 or 8 by 8 pixels of noise is longer, `opj_encode` fails and ITK goes on: a file of the header and the end,
+  exit status 0. (GDCM's room is four bytes a pixel: there ANTs ends.)
 
 ## Values that are not in the file
 

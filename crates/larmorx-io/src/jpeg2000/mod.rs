@@ -11,7 +11,7 @@ mod tile;
 mod wavelet;
 
 pub use codestream::{Precision, Size, read_size};
-pub use encode::{Writer, boxed, encode};
+pub use encode::{Writer, boxed, encode, has_room, without_picture};
 
 /// Why a file is refused, in OpenJPEG's words where it has some.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -231,6 +231,24 @@ mod tests {
         let b = encode(&signed, (20, 9), 16, true, Writer::Gdcm).unwrap();
         let p = decode(&b).unwrap();
         assert!(p.size.components[0].signed && p.planes[0].values == signed);
+    }
+
+    #[test]
+    fn a_small_picture_has_no_room_in_itk() {
+        // Noise costs more than its samples; a flat picture next to nothing.
+        let mut state = 1u32;
+        let mut noise = || {
+            state = state.wrapping_mul(1_103_515_245).wrapping_add(12345);
+            (state >> 16 & 255) as i32
+        };
+        let noise: Vec<i32> = (0..64).map(|_| noise()).collect();
+        for (samples, room) in [(noise, false), (vec![9; 64], true)] {
+            let s = encode(&samples, (8, 8), 8, false, Writer::Itk).expect("a stream");
+            assert_eq!(has_room(&s, (8, 8), 8, Writer::Itk), room);
+        }
+        let empty = without_picture((4, 4), 0, Writer::Itk);
+        assert_eq!((empty.len(), empty[42]), (109, 0xff));
+        assert!(decode(&empty).is_err());
     }
 
     #[test]

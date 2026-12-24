@@ -50,7 +50,7 @@ image, `.jp2` files where a codestream should stand, bits other than the header'
 - **Writing** is not there yet; larmorx refuses the name `.dcm`. What ANTs writes, seen with ImageMath's `Byte` (the only
   pixel type its programs reach the writer with: floats and signed types are refused):
   - an image of 2 dimensions as a secondary capture, one of 3 as a multi-frame grayscale byte secondary capture, of a series the
-    first volume alone; always in lossless JPEG 2000, one codestream a frame (GDCM's OpenJPEG, every pass kept);
+    first volume alone (of an oblique one nothing: "Invalid direction cosines"); always in lossless JPEG 2000, one codestream a frame (GDCM's OpenJPEG, every pass kept);
   - 40 elements: new identifiers from GDCM's root for the file, the study, the series and the frame of reference, the
     time of writing, empty patient elements, the rescale of 0 and 1; in 3D the spacing and the orientation in
     functional groups, the position nowhere; in 2D neither spacing nor position (a nominal scanned spacing of 1);

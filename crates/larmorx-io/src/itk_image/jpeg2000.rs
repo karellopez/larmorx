@@ -166,7 +166,8 @@ pub(super) fn read(path: &Path, notices: &mut Notices) -> Result<(Header, Sample
 /// `JPEG2000ImageIO::Write`: a gray picture without loss, the first slice of a volume (ITK-146).
 ///
 /// ITK checks neither the dimensions nor the type of the image it writes (`WriteImageInformation` does, and nobody
-/// calls it): of any other type it writes a file without a picture, which is not reproduced (**ITK-159**).
+/// calls it): of any other type it writes a file without a picture, and so it does when the picture's code is longer than
+/// the room it gave it, which happens to small ones (**ITK-159**).
 pub(super) fn write(name: &str, image: &Image<'_>, notices: &mut Notices) -> Result<()> {
     let bad = |why: &str| {
         failed(
@@ -181,9 +182,12 @@ pub(super) fn write(name: &str, image: &Image<'_>, notices: &mut Notices) -> Res
             let what = format!("'{name}' holds unsigned 8-bit or 16-bit integers only");
             notices.add(
                 &defects::ITK_159,
-                format!("{what}: refused; ITK writes a file without a picture"),
+                format!("{what}; ITK writes a file without a picture"),
             );
-            return bad("JPEG 2000 writer only supports unsigned char/unsigned short int");
+            if !notices.reproduce() {
+                return bad("JPEG 2000 writer only supports unsigned char/unsigned short int");
+            }
+            0
         }
     };
     match image.components {
@@ -211,16 +215,35 @@ pub(super) fn write(name: &str, image: &Image<'_>, notices: &mut Notices) -> Res
             return bad("opj_setup_encoder returns false");
         }
     }
-    let samples: Vec<i32> = if bits == 8 {
+    let writer = jpeg2000::Writer::Itk;
+    let samples: Vec<i32> = if bits == 0 {
+        Vec::new()
+    } else if bits == 8 {
         data.iter().map(|v| i32::from(*v)).collect()
     } else {
         (data.as_chunks::<2>().0.iter())
             .map(|b| i32::from(u16::from_le_bytes([b[0], b[1]])))
             .collect()
     };
-    let stream = match jpeg2000::encode(&samples, size, bits, false, jpeg2000::Writer::Itk) {
-        Ok(s) => s,
-        Err(e) => return bad(&e.0),
+    let stream = if bits == 0 {
+        jpeg2000::without_picture(size, bits, writer)
+    } else {
+        match jpeg2000::encode(&samples, size, bits, false, writer) {
+            Ok(s) if jpeg2000::has_room(&s, size, bits, writer) => s,
+            Ok(s) => {
+                let what = format!("'{name}': the code of so small a picture has no room in ITK");
+                notices.add(
+                    &defects::ITK_159,
+                    format!("{what}, which writes a file without it"),
+                );
+                if notices.reproduce() {
+                    jpeg2000::without_picture(size, bits, writer)
+                } else {
+                    s
+                }
+            }
+            Err(e) => return bad(&e.0),
+        }
     };
     let file = if ending == ".jp2" {
         jpeg2000::boxed(&stream, size, bits)

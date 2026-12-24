@@ -18,6 +18,8 @@ PNG, JPEG, TIFF, LSM, BioRad and NIfTI's text header, DICOM, MINC, JPEG 2000, GE
 
 from __future__ import annotations
 
+import dataclasses
+
 from larmorx_validation.parity import ants_dicom_files as dicom_files
 from larmorx_validation.parity import ants_jpeg2000_files as wavelets
 from larmorx_validation.parity import ants_minc_files as minc_files
@@ -328,6 +330,9 @@ def minc() -> list[AntsCase]:
     for name in (*minc_files.GREY.split(), *minc_files.SERIES.split(), *minc_files.COMPONENTS.split(), *minc_files.REFUSED.split()):  # fmt: skip
         image = f"{{gen:fmt/x_{name if '.' in name else name + '.mnc'}}}"
         kw = {"tier": "smoke" if name in MINC_QUICK else "standard"}
+        if name in minc_files.SERIES.split():
+            # A series by default (ITK-156) and one image of channels to ITK.
+            kw["one_mode"] = ("ITK-02", "ITK-124")
         refused = name in minc_files.REFUSED.split()
         if refused:
             kw["expect"] = "error"
@@ -381,9 +386,12 @@ def jpeg2000() -> list[AntsCase]:
             kw["expect"] = "error"
         if name in wavelets.MEMORY:
             kw["undefined_values"] = "ITK-147, ITK-159: samples ITK never fills"
+        # (Colours laid out as ITK does not read them, where larmorx's default refuses colours anyway.)
+        scalar = {"silent_ok": ("ITK-147", "ITK-124")} if name in wavelets.COLOURS else {}
         cid = name.replace(".", "-")
         what = f"JPEG 2000 file {name}"
-        out.append(math("jpeg2000", cid, f"{what}, doubled", "2", ".nii.gz", "m", image, "2", **kw))
+        doubled = math("jpeg2000", cid, f"{what}, doubled", "2", ".nii.gz", "m", image, "2", **kw)
+        out.append(dataclasses.replace(doubled, **scalar))
         if name in wavelets.COLOURS:
             args = ("-d", "2", "-e", "4", "-i", image, "-r", image, "-u", "float", "-o", "{out}")
             channels = f"{what}, its colours as channels"
@@ -414,38 +422,24 @@ def jpeg2000() -> list[AntsCase]:
             reason=why,
         )
     )
-    junk = "ITK-159: ITK writes a file without a picture for any type but unsigned 8-bit and 16-bit integers"
     for ending in (".jp2", ".j2k"):
         name = ending[1:]
         for dim, image in (("2", F2), ("3", F3), ("4", F4)):
             what = f"8-bit integers in {dim}D as {ending}: the first slice"
             out.append(math("jpeg2000", f"write-{name}-{dim}d", what, dim, ending, "Byte", image))
-        what = f"32-bit floats as {ending}"
-        out.append(
-            math(
-                "jpeg2000",
-                f"write-{name}-float",
-                what,
-                "2",
-                ending,
-                "m",
-                F2,
-                "2",
-                expect="divergence",
-                reason=junk,
-            )
-        )
+        what = f"32-bit floats as {ending}: a file without a picture (ITK-159)"
+        out.append(math("jpeg2000", f"write-{name}-float", what, "2", ending, "m", F2, "2"))
     why = "larmorx does not write DICOM yet (docs/findings/itk-dicom-study.md)"
-    what = "an 8-bit series as .dcm"
+    what = "an 8-bit volume as .dcm (of a tiny one ANTs writes beside its memory, of an oblique series nothing)"
     out.append(
         math(
             "write",
-            "dcm-uchar-4d",
+            "dcm-uchar-3d",
             what,
-            "4",
+            "3",
             ".dcm",
             "Byte",
-            F4,
+            "{gen:thin-3-slices}",
             expect="divergence",
             reason=why,
             nondeterministic="its identifiers are made of the time",

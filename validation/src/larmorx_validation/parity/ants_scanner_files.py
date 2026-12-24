@@ -26,8 +26,10 @@ GE = [
     "bare5/s1",
     "ct5/s2",
     "plane5/s1",
+    # Cut short: of version 4 ITK takes the file's last bytes, wherever they are.
+    "cut4/s1",
 ]
-GE_REFUSED = ["words4/s1", "cut4/s1", "cut5/s1", "small5/s1"]
+GE_REFUSED = ["words4/s1", "cut5/s1", "small5/s1"]
 BRUKER = [
     "slices",
     "volumes",

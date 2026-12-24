@@ -14,6 +14,9 @@ import pytest
 
 import larmorx as lx
 
+#: the clean rooms, whatever replicas this machine has installed
+pytestmark = pytest.mark.usefixtures("no_replica")
+
 VARIABLES = ("FS_TMPDIR", "TMPDIR", "TMP", "TEMP", "TEMPDIR")
 
 
@@ -78,8 +81,8 @@ def test_fs_temp_file_with_a_base_that_cannot_be_used(
     assert Path(made).parent == folder / "there"
 
 
-def test_there_is_no_replica_yet() -> None:
-    with pytest.raises(NotImplementedError, match="larmorx-freesurfer"):
+def test_without_the_replica_s_package() -> None:
+    with pytest.raises(lx.ReplicaNotFoundError, match="larmorx-freesurfer"):
         lx.freesurfer.getfullpath("x", implementation="replica")
-    with pytest.raises(NotImplementedError, match="larmorx-freesurfer"):
+    with pytest.raises(lx.ReplicaNotFoundError, match="larmorx-freesurfer"):
         lx.freesurfer.fs_temp_file(implementation="replica")

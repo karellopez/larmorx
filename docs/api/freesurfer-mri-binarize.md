@@ -11,9 +11,10 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 
 It has **a clean room** (`crates/larmorx-fs-volumes`, Apache-2.0) in `pip install larmorx`, written from
 [`specs/mri_binarize.md`](../../specs/mri_binarize.md) and runs of FreeSurfer's program only
-([PROVENANCE](../../crates/larmorx-fs-volumes/PROVENANCE.md)). `implementation="auto"` (the default) and `"clean-room"`
-run it. Its replica belongs to a package of its own, `larmorx-freesurfer`, which is not released yet: until then
-`"replica"` raises `NotImplementedError` in Python and ends the command with exit status 127.
+([PROVENANCE](../../crates/larmorx-fs-volumes/PROVENANCE.md)). `implementation="clean-room"` runs it. `"replica"` runs
+FreeSurfer's exact replica, the program of a package of its own, `larmorx-freesurfer` (built from `crates-freesurfer/`
+until its first release), and `"auto"` (the default) takes the replica where that program is found. Without it
+`"replica"` raises `larmorx.ReplicaNotFoundError` in Python and ends the command with exit status 127.
 
 With `upstream_defects="reproduce"` it gives FreeSurfer's exit status, output, messages and files on every case compared
 ([the record](../validation/freesurfer-binarize.md)). By default it differs only where a defect below is corrected.
@@ -25,7 +26,7 @@ comparison](../validation/freesurfer-formats.md)).
 
 ## Python
 
-`lx.freesurfer.mri_binarize(image, output=None, *, minimum=None, maximum=None, min_of_mean=None, max_of_mean=None, top_percent=None, match=(), structures=None, inside=1, outside=0, mask=None, mask_threshold=0.5, merge=None, absolute=False, frame=None, zero_edges=False, dilate=0, erode=0, erode_neighbours="corner", remove_islands=False, fill_holes=False, fix_topology=False, bounding_box=None, replace=None, uint8=False, n_threads=1, implementation="auto", upstream_defects="fix")`
+`lx.freesurfer.mri_binarize(image, output=None, *, minimum=None, maximum=None, min_of_mean=None, max_of_mean=None, top_percent=None, match=(), structures=None, inside=1, outside=0, mask=None, mask_threshold=0.5, merge=None, absolute=False, frame=None, zero_edges=False, dilate=0, erode=0, erode_neighbours="corner", remove_islands=False, fill_holes=False, fix_topology=False, bounding_box=None, replace=None, uint8=False, n_threads=1, implementation="auto", rounding="auto", upstream_defects="fix")`
 
 ```python
 import larmorx as lx
@@ -69,7 +70,8 @@ of bytes with `uint8=True`; with `replace` alone, of the image's type.
 | `--dilate-vertex`, `--dilate-vertex-sum` | | the disk around a vertex of a surface, so many edges wide or with so much area (or of another measure): programs of their own |
 | `--help`; `--version`, `--all-info` | | FreeSurfer's texts |
 | `LARMORX_UPSTREAM_DEFECTS`, `--upstream-defects` | `upstream_defects` | `fix` (default) or `reproduce` |
-| `LARMORX_IMPLEMENTATION`, `--implementation` | `implementation` | `auto` or `clean-room` |
+| `LARMORX_IMPLEMENTATION`, `--implementation` | `implementation` | `auto`, `replica` or `clean-room` |
+| `LARMORX_ROUNDING`, `--rounding` | `rounding` | the replica's alone: `auto` (default), `exact` or `original` ([architecture](../architecture.md)) |
 
 ## Defects of FreeSurfer's `mri_binarize`
 

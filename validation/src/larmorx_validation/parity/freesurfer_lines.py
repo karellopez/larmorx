@@ -91,10 +91,9 @@ class Folder:
 
 def undated(b: bytes) -> bytes:
     """A file's content with the dates a program writes hidden: that in a transform file's second
-    line, that in a surface file's first, and those of the command lines in a volume's tags. :meth:`Folder.written` gives every
+    line or a surface file's first, and those of the command lines in a volume's tags. :meth:`Folder.written` gives every
     file so; a file of a recording is compared with one of them through this function too."""
-    b = re.sub(rb"(?m)^(# created by .* on ).*$", rb"\1*", gifti(content(b)))
-    b = re.sub(rb"\A(\xff\xff\xfecreated by .* on ).*", rb"\1*", b)
+    b = re.sub(rb"(?m)^((?:# |\xff\xff\xfe)created by .* on ).*$", rb"\1*", gifti(content(b)))
     return re.sub(rb"TimeStamp: [\d/:-]+-GMT", b"TimeStamp: *", b)
 
 
@@ -334,12 +333,18 @@ class Lines:
                threshold="reported", detail=counts)  # fmt: skip
 
 
+def folder_then(head: Path) -> str:
+    """A recorded head's folder when it was recorded: its files name it (a run may have been moved
+    since: ds000256's T2 head, 2026-12-24)."""
+    from larmorx_validation.freesurfer.recording import Recording
+
+    return f"{Recording(head.parents[1]).step(1).env['SUBJECTS_DIR']}/{head.name}"
+
+
 def recon_all_log(head: Path) -> str:
-    """recon-all's log of a recorded head, the head's folder named as it lies now (a recording is moved to its
-    place when it has ended)."""
+    """recon-all's log of a recorded head, the head's folder as it is named now."""
     log = (head / "scripts" / "recon-all.log").read_text(encoding="utf-8", errors="replace")
-    here = re.escape("/".join(head.parts[-3:]))
-    return re.sub(rf"/\S*/{here}(?=[/\s])", lambda _: str(head), log)
+    return log.replace(f"{folder_then(head)}/", f"{head}/")
 
 
 def logged_calls(head: Path, program: str) -> list[list[str]]:

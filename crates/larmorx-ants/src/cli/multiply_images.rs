@@ -17,8 +17,9 @@
 //! - no output name (`MultiplyImages 3 a.nii b.nii`) aborts ANTs ("missing output filename",
 //!   then `throw;`); larmorx exits 1.
 //!
-//! Only scalar images are supported (ANTs also multiplies vector and tensor images component
-//! by component), in 2, 3 or 4 dimensions (ANTs also accepts 1).
+//! Images of several components (vectors, tensors) are multiplied component by component where ANTs
+//! has them: 2 or 3 components in 2D, 3, 6 or 7 in 3D, 2, 3, 4, 6 or 7 in 4D; any other number is
+//! read as one gray value (ITK-124: refused by default). 2, 3 or 4 dimensions (ANTs also accepts 1).
 
 use std::io::Write;
 
@@ -26,7 +27,12 @@ use larmorx_core::cli::Overrides;
 use larmorx_core::defects::{self, EXIT_BAD_MODE, Notices, UpstreamDefects};
 
 use super::cstd::{StrictNumber, atof, stoi, strict_f32};
-use crate::image::{AntsImage, FileStore, ImageStore, ReadError, from_itk};
+use larmorx_io::nifti::itk::{ItkComponents, ItkImage};
+
+use crate::image::{
+    AntsImage, FileStore, ImageStore, ReadError, component_order, components, convert_voxels,
+    converted, default_alpha, from_itk, geometry_in, planes,
+};
 use crate::image_math::Operand;
 use crate::multiply_images::multiply_images;
 
@@ -34,7 +40,7 @@ const USAGE: &str = "\
 Usage:
 MultiplyImages ImageDimension img1.nii img2.nii product.nii {smoothing}
  2nd image file may also be floating point numerical value, and program will act accordingly -- i.e. read as a number.
- Program handles vector and tensor images as well (larmorx: scalar images only)
+ Program handles vector and tensor images as well 
 ";
 
 /// Runs `MultiplyImages` on files, in the D13 mode of `LARMORX_UPSTREAM_DEFECTS`; returns the
@@ -140,6 +146,13 @@ fn multiply(
                 .into(),
         );
     }
+    let per_voxel = components(&raw);
+    if matches!(
+        (dim, per_voxel),
+        (_, 3) | (2 | 4, 2) | (4, 4) | (3 | 4, 6 | 7)
+    ) {
+        return multiply_components(argv, &raw, dim, store, n_threads, notices);
+    }
     let first: AntsImage<f32> =
         from_itk(raw, &argv[2], dim, n_threads, notices).map_err(|e| e.to_string())?;
     // The second operand: an image if ITK's reader reads it, else a number (`atof`).
@@ -154,40 +167,16 @@ fn multiply(
         }
         Err(_) => None,
     };
+    let mut number = atof(&argv[3]) as f32;
     if second.is_none() && strict_f32(&argv[3]) == StrictNumber::NotANumber {
-        // ANTS-27: neither an image nor a number; ANTs multiplies by atof of the name.
-        let value = atof(&argv[3]) as f32;
-        if notices.fix() {
-            notices.add(
-                &defects::ANTS_27,
-                format!(
-                    "'{}' is neither a readable image nor a number: an error; ANTs multiplies \
-                     by {value}",
-                    argv[3]
-                ),
-            );
-            return Err(format!(
-                "larmorx: MultiplyImages: cannot read '{}' as an image, and it is not a number \
-                 ({}=reproduce multiplies by {value}, as ANTs does)",
-                argv[3],
-                defects::ENV
-            ));
-        }
-        notices.add(
-            &defects::ANTS_27,
-            format!(
-                "'{}' is neither a readable image nor a number: multiplied by {value}, as ANTs \
-                 does",
-                argv[3]
-            ),
-        );
+        number = not_a_number(&argv[3], notices)?;
     }
     let operand = match &second {
         Some(i) => Operand::Image {
             data: &i.data,
             size: i.size(),
         },
-        None => Operand::Scalar(atof(&argv[3]) as f32),
+        None => Operand::Scalar(number),
     };
     let (product, product_notices) = multiply_images(
         &first.data,
@@ -202,4 +191,175 @@ fn multiply(
     store
         .save(&argv[4], &output.into(), n_threads)
         .map_err(|e| format!("larmorx: cannot write '{}': {e}", argv[4]))
+}
+
+/// The components `order` of `image` (the file `name`) as `dim`-dimensional float images.
+fn component_images(
+    image: &ItkImage,
+    name: &str,
+    dim: usize,
+    notices: &mut Notices,
+) -> Result<Vec<AntsImage<f32>>, String> {
+    let geometry = geometry_in(&image.geometry, name, dim, notices).map_err(|e| e.to_string())?;
+    let whole: usize = image.geometry.size.iter().product();
+    let count: usize = geometry.size.iter().product();
+    Ok(component_order(image)
+        .into_iter()
+        .map(|c| AntsImage {
+            data: convert_voxels::<f32>(
+                planes(&image.voxels, whole, count, &[c]),
+                count,
+                notices.mode(),
+            )
+            .0,
+            geometry: geometry.clone(),
+            meta: Default::default(),
+        })
+        .collect())
+}
+
+/// The product of a vector or tensor image, component by component (`itk::Vector<float, N>`), with
+/// an image of as many components, with one image or with a number.
+///
+/// ANTs reads the second image into the first one's pixel type: a scalar image multiplies every
+/// component of 2 or 3, but of 4 the last one by ITK's default alpha (1, or the largest value of
+/// an integer type), and of 6 or 7 none can be read, so the file's name is taken for a number, 0
+/// (ANTS-214). By default a scalar image multiplies every component, and another number of
+/// components than the first image's is an error.
+fn multiply_components(
+    argv: &[String],
+    raw: &ItkImage,
+    dim: usize,
+    store: &mut dyn ImageStore,
+    n_threads: usize,
+    notices: &mut Notices,
+) -> Result<(), String> {
+    let first = component_images(raw, &argv[2], dim, notices)?;
+    let n = first.len();
+    let mut number = atof(&argv[3]) as f32;
+    let second: Option<Vec<AntsImage<f32>>> = match store.load(&argv[3], n_threads, notices) {
+        Ok(other) => {
+            let m = components(&other);
+            let differ = m != n && !(m == 1 && n <= 3);
+            if differ {
+                let what = format!(
+                    "'{}' has {m} value(s) per voxel, '{}' {n}",
+                    argv[3], argv[2]
+                );
+                if notices.fix() && m != 1 {
+                    notices.add(
+                        &defects::ANTS_214,
+                        format!("{what}: an error; ANTs converts them as colours, or multiplies by the name as a number"),
+                    );
+                    return Err(format!("larmorx: MultiplyImages: {what} (ANTS-214)"));
+                }
+                notices.add(
+                    &defects::ANTS_214,
+                    if notices.fix() {
+                        format!("{what}: every component is multiplied by it; ANTs multiplies the last by its default alpha, or all by 0")
+                    } else {
+                        format!("{what}: converted as colours, or the name taken for a number, as in ANTs")
+                    },
+                );
+            }
+            if m == n {
+                Some(component_images(&other, &argv[3], dim, notices)?)
+            } else if m == 1 && notices.fix() {
+                let one = component_images(&other, &argv[3], dim, notices)?;
+                Some(vec![one[0].clone(); n])
+            } else if n <= 4 {
+                let whole: usize = other.geometry.size.iter().product();
+                let order = component_order(&other);
+                let voxels = converted(
+                    &planes(&other.voxels, whole, whole, &order),
+                    whole,
+                    m,
+                    n,
+                    default_alpha(&argv[3]),
+                );
+                let as_first = ItkImage {
+                    voxels,
+                    intent_code: 0,
+                    ..other
+                };
+                Some(component_images(&as_first, &argv[3], dim, notices)?)
+            } else {
+                None
+            }
+        }
+        Err(ReadError::Unsupported { name, message })
+            if strict_f32(&argv[3]) == StrictNumber::NotANumber =>
+        {
+            return Err(format!("larmorx: {name}: {message}"));
+        }
+        Err(_) => {
+            if strict_f32(&argv[3]) == StrictNumber::NotANumber {
+                number = not_a_number(&argv[3], notices)?;
+            }
+            None
+        }
+    };
+    let mut data = Vec::with_capacity(n * first[0].len());
+    for (c, image) in first.iter().enumerate() {
+        let operand = match &second {
+            Some(s) => Operand::Image {
+                data: &s[c].data,
+                size: s[c].size(),
+            },
+            None => Operand::Scalar(number),
+        };
+        let (product, more) = multiply_images(
+            &image.data,
+            image.size(),
+            operand,
+            n_threads,
+            notices.mode(),
+        )
+        .map_err(|e| format!("larmorx: MultiplyImages: {e}"))?;
+        if c == 0 {
+            notices.extend(more);
+        }
+        data.extend(product);
+    }
+    let output = AntsImage {
+        data,
+        geometry: first[0].geometry.clone(),
+        meta: Default::default(),
+    };
+    store
+        .save_components(
+            &argv[4],
+            &output.into(),
+            n,
+            ItkComponents::Vector,
+            n_threads,
+        )
+        .map_err(|e| format!("larmorx: cannot write '{}': {e}", argv[4]))
+}
+
+/// ANTS-27: a second argument that is neither a readable image nor a number. ANTs multiplies by
+/// `atof` of the name.
+fn not_a_number(name: &str, notices: &mut Notices) -> Result<f32, String> {
+    let value = atof(name) as f32;
+    if notices.fix() {
+        notices.add(
+            &defects::ANTS_27,
+            format!(
+                "'{name}' is neither a readable image nor a number: an error; ANTs multiplies by \
+                 {value}"
+            ),
+        );
+        return Err(format!(
+            "larmorx: MultiplyImages: cannot read '{name}' as an image, and it is not a number \
+             ({}=reproduce multiplies by {value}, as ANTs does)",
+            defects::ENV
+        ));
+    }
+    notices.add(
+        &defects::ANTS_27,
+        format!(
+            "'{name}' is neither a readable image nor a number: multiplied by {value}, as ANTs does"
+        ),
+    );
+    Ok(value)
 }

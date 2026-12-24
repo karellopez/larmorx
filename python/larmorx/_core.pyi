@@ -721,13 +721,15 @@ def ants_program(
     n_threads: int = 1,
     upstream_defects: str = "fix",
 ) -> tuple[int, str, str, dict[str, Any]]:
-    """Run ``ImageMath``, ``ThresholdImage``, ``MultiplyImages``, ``SmoothImage``, ``N4BiasFieldCorrection``,
+    """Run ``ImageMath``, ``antsApplyTransforms``, ``ThresholdImage``, ``MultiplyImages``, ``SmoothImage``, ``N4BiasFieldCorrection``,
     ``DenoiseImage``, ``ResampleImageBySpacing``, ``ResampleImage``, ``antsRegistration``,
     ``antsAI``, ``antsAffineInitializer`` or ``Atropos`` with ``args`` on in-memory ``inputs``
     (by placeholder name; a string value is a file the name stands for; other names are files);
     writes to ``outputs`` names (one ending in ``*`` is every name it begins) are returned:
     ``(exit_code, stdout, stderr, {name: (data, ras_affine, descrip)})``, a text file's value its
-    text. The program runs in
+    text (``antsApplyTransforms``' images with ``(intent_code, spacing, origin)`` after those three,
+    every axis of its grid). An input image may end in its NIfTI intent, a fifth element: with 1005 or
+    1007 the last axis of its data holds the components of a tensor or a vector. The program runs in
     the D13 mode ``upstream_defects``; its notices are lines of ``stderr``."""
 
 def ants_file_program(
@@ -1089,6 +1091,33 @@ def mri_hmc_world(
     """``ras``, ``itk`` (``(N, 4, 4)``) and ``fd`` (``(N,)``) of mcflirt-convention matrices and
     motion parameters computed by the ``larmorx-nc`` replica, for the series at ``series``
     registered to the reference at ``reference`` (``None``: the series' grid)."""
+
+# --- larmorx's own surface registration (larmorx/surface) --------------------------------------
+
+def surface_read(path: Path) -> tuple[tuple[np.ndarray, np.ndarray], str]:
+    """A GIFTI file's surface: ``((points, faces), structure)``, float64 and int64
+    (:func:`larmorx.surface.read_surface`)."""
+
+def surface_read_map(path: Path) -> np.ndarray:
+    """A GIFTI map's values, float64 (:func:`larmorx.surface.read_map`)."""
+
+def surface_write_sphere(path: Path, points: np.ndarray, faces: np.ndarray, structure: str) -> None:
+    """Writes a sphere's GIFTI file (:meth:`larmorx.surface.Surface.save_sphere`)."""
+
+def surface_register(
+    person: tuple[np.ndarray, np.ndarray],
+    maps: list[np.ndarray],
+    reference: tuple[np.ndarray, np.ndarray],
+    reference_maps: list[np.ndarray],
+    weight: np.ndarray | None,
+    importance: list[float],
+    distortion: str,
+    prices: tuple[float, float, float] | None,
+    finest: int,
+    rotation: bool,
+    n_threads: int,
+) -> dict[str, Any]:
+    """:func:`larmorx.surface.register` on arrays: a dict of its results."""
 
 # --- sdcflows' field-map estimation, ported (larmorx/sdcflows) ---------------------------------
 

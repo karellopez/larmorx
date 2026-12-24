@@ -26,6 +26,24 @@ static f32 mean_of(const HISTOGRAM *g)  // over the bins with at least a hundred
   return s / c;
 }
 static int near_int(f64 x) { return (int)(x < 0 ? x - 0.5 : x + 0.5); }
+static void intensities(const Defect &d, HISTOGRAM *&W, HISTOGRAM *&G)  // §4.5: white and gray around the defect
+{
+  // two steps of two rings from the hull
+  std::vector<char> seen(before.size(), 0);
+  std::vector<int> around;
+  for (int v : d.hull) for (int u : nb2[v]) for (int w : nb2[u]) if (!seen[w] && !in[w]) seen[w] = 1, around.push_back(w);
+  W = HISTOalloc(256); G = HISTOalloc(256);
+  int count = 0;
+  for (int v : around) if (!in[v]) { W->counts[std::min(255, std::max(0, near_int(white[v])))]++; G->counts[std::min(255, std::max(0, near_int(gray[v])))]++; count++; }
+  for (HISTOGRAM *g : {W, G}) {
+    g->bin_size = 1;
+    for (int b = 0; b < 256; b++) { g->bins[b] = b; if (g->counts[b] == 0) g->counts[b] = 0.1; g->counts[b] /= (f32)count; }
+    HISTOGRAM *raw = HISTOcopy(g, NULL);
+    raw->bin_size = 1;
+    HISTOsmooth(raw, g, 2.0);
+    HISTOfree(&raw);
+  }
+}
 static f64 volume_term(size_t i, int last_face)
 {
   const Defect &d = D[i];
@@ -40,21 +58,8 @@ static f64 volume_term(size_t i, int last_face)
   drop(spherical, 0.01f);
   drop(original, 0.75f);
   for (size_t a = 0; a < d.in.size(); a++) if (inverted[d.in[a]]) keep[a] = 0;
-  // the intensities around: two steps of two rings from the hull
-  std::vector<char> seen(before.size(), 0);
-  std::vector<int> around;
-  for (int v : d.hull) for (int u : nb2[v]) for (int w : nb2[u]) if (!seen[w] && !in[w]) seen[w] = 1, around.push_back(w);
-  HISTOGRAM *W = HISTOalloc(256), *G = HISTOalloc(256);
-  int count = 0;
-  for (int v : around) if (!in[v]) { W->counts[std::min(255, std::max(0, near_int(white[v])))]++; G->counts[std::min(255, std::max(0, near_int(gray[v])))]++; count++; }
-  for (HISTOGRAM *g : {W, G}) {
-    g->bin_size = 1;
-    for (int b = 0; b < 256; b++) { g->bins[b] = b; if (g->counts[b] == 0) g->counts[b] = 0.1; g->counts[b] /= (f32)count; }
-    HISTOGRAM *raw = HISTOcopy(g, NULL);
-    raw->bin_size = 1;
-    HISTOsmooth(raw, g, 2.0);
-    HISTOfree(&raw);
-  }
+  HISTOGRAM *W, *G;
+  intensities(d, W, G);
   f32 wm = mean_of(W), gm = mean_of(G);
   auto at_bin = [](const HISTOGRAM *g, f64 x) { return logf(g->counts[std::min(255, std::max(0, near_int(x)))]); };
   // the defect's box at half a millimetre
@@ -128,6 +133,7 @@ static f64 volume_term(size_t i, int last_face)
   HISTOfree(&W); HISTOfree(&G);
   return ws / wc + gs / gc;
 }
+#ifndef NO_FITNESS_MAIN
 int main(int argc, char **argv)
 {
   if (argc != 5 || !statistics(argv[1], argv[2], argv[3], false)) return 1;
@@ -179,3 +185,4 @@ int main(int argc, char **argv)
   }
   return 0;
 }
+#endif

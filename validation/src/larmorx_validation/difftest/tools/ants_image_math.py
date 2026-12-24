@@ -88,11 +88,39 @@ MORE = {
     "TimeSeriesMask": (4,),
     "TimeSeriesSimpleSubtraction": (4,),
     "AverageOverDimension": (4,),
+    # tables, perfusion and labels (2026-12-24)
+    "TimeSeriesToMatrix": (4,),
+    "ComputeTimeSeriesLeverage": (4,),
+    "ThreeTissueConfounds": (4,),
+    "TimeSeriesInterpolationSubtraction": (4,),
+    "PASL": (3, 4),
+    "pCASL": (3, 4),
+    "MTR": (3,),
+    "LabelStats": (2, 3, 4),
+    "LabelThickness": (2, 3, 4),
+    "LabelSurfaceArea": (2, 3, 4),
+    "RemoveLabelInterfaces": (2, 3, 4),
+    "ClusterThresholdVariate": (2, 3, 4),
+    "CorrelationVoting": (2, 3),
+    "PureTissueN4WeightMask": (2, 3, 4),
+}
+#: Of these, the ones that write a table: what they add to the output's name, and its ending.
+TABLES = {
+    "TimeSeriesToMatrix": "o.csv",
+    "ComputeTimeSeriesLeverage": "o.csv",
+    "ThreeTissueConfounds": "o_compcorr.csv",
+    "LabelStats": "o.csv",
 }
 #: Of these, the ones that print their result and write nothing.
 PRINTS = ("PearsonCorrelation",)
 #: Of these, the ones whose images are labels.
-LABELS = ("MajorityVoting",)
+LABELS = (
+    "MajorityVoting",
+    "LabelStats",
+    "LabelThickness",
+    "LabelSurfaceArea",
+    "RemoveLabelInterfaces",
+)
 #: Values as drawn: no offset, no special or extreme values.
 PLAIN = {"specials": 0.0, "extreme": 0.0, "scaling": 0.0}
 OPERATIONS = (
@@ -140,7 +168,7 @@ def _operands(d: gen.Draw, op: str, main: dict, inputs: dict) -> list[str]:
         if d.chance("operand on another grid", 0.1):
             inputs[name] = _ants.image(d.child(name), len(main["shape"]), **kw)
         else:
-            inputs[name] = _ants.same_grid(main, d.child(name))
+            inputs[name] = _ants.same_grid(main, d.child(name), **kw)
         return "{in:" + name + "}"
 
     def opt(name: str, values) -> list[str]:
@@ -315,6 +343,30 @@ def _more(d: gen.Draw, op: str, main: dict, other_image, opt) -> list[str]:
         return opt("mean", (None, "0", "1"))
     if op == "AverageOverDimension":
         return [str(d.integer("axis", 0, 3))]
+    if op in ("TimeSeriesToMatrix", "ThreeTissueConfounds"):
+        return ["{in:mask}", *(("1", "1") if op == "ThreeTissueConfounds" else ())]
+    if op == "ComputeTimeSeriesLeverage":
+        return [number("neighbours", "2", "4", "5", "30")]
+    if op == "TimeSeriesInterpolationSubtraction":
+        return opt("interpolation", (None, "linear", "bspline", ("bspline", "1"), ("linear", "0")))
+    if op in ("PASL", "pCASL"):
+        return [number("first is control", "0", "1")]
+    if op == "MTR":
+        return [other_image(), *([other_image("mask")] if d.chance("mask", 0.4) else [])]
+    if op == "LabelStats":
+        return [other_image()] if d.chance("values", 0.7) else []
+    if op in ("LabelThickness", "RemoveLabelInterfaces"):
+        return []
+    if op == "LabelSurfaceArea":
+        return opt("radius", (None, "1", "2", "3"))
+    if op == "ClusterThresholdVariate":
+        return [other_image("mask"), *opt("smallest", (None, "1", "5", "300"))]
+    if op == "CorrelationVoting":
+        images = [other_image(f"b{k}") for k in range(2)]
+        labels = [other_image(f"l{k}", contents=("labels",), **PLAIN) for k in range(2)]
+        return [*images, *labels, number("radius", "1", "2", "3")]
+    if op == "PureTissueN4WeightMask":
+        return [other_image(f"b{k}") for k in range(d.integer("images", 0, 2))]
     raise ValueError(op)
 
 
@@ -339,13 +391,13 @@ def draw(d: gen.Draw) -> dict:
         kw = {"contents": ("labels",), "weights": None} | PLAIN
     main = _ants.image(d.child("a"), ndim, **kw)
     inputs = {"a": main}
-    if op == "TimeSeriesMask":
+    if op in ("TimeSeriesMask", "TimeSeriesToMatrix", "ThreeTissueConfounds"):
         inputs["mask"] = _ants.mask_of(main, d.child("mask"))
     operands = _operands(d, op, main, inputs)
     return {
         "groups": [
             required("dimension", str(dim)),
-            required("output", "{out}"),
+            required("output", ("{out:o.csv}" if op in TABLES else "{out}")),
             required("operation", op),
             *([required("threshold", "0.2")] if op == "MostLikely" else []),
             required("image", "{in:a}"),
@@ -360,6 +412,8 @@ def case(recipe: dict, impl: str, **kw):
     operation = recipe["options"][0]
     if operation in PRINTS:
         kw |= {"outputs": (), "stdout": True}
+    if operation in TABLES:
+        kw |= {"outputs": ("{out:" + TABLES[operation] + "}",)}
     return _ants.ants_case(recipe, "ImageMath", **kw)
 
 

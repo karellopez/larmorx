@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """What the wrappers of :mod:`larmorx.freesurfer` share: the choice of the implementation, the run
-of a clean room in this process, the data it needs, and volumes written for it and read back."""
+of a clean room in this process or of the replica's program, the data it needs, and volumes written
+for it and read back."""
 
 from __future__ import annotations
 
@@ -14,9 +15,19 @@ from collections.abc import Mapping, Sequence
 import numpy as np
 
 from larmorx import _core, _defects, _fetch, _replica
+from larmorx._replica import Implementation, RoundingName, Selected
 from larmorx.image import Image, as_image
 
-__all__ = ["check_implementation", "environment", "messages", "read_volume", "run", "volume"]
+__all__ = [
+    "check_implementation",
+    "choose",
+    "environment",
+    "messages",
+    "read_volume",
+    "run",
+    "run_chosen",
+    "volume",
+]
 
 #: The variables of this process that say where data are and which time zone the log's dates are in;
 #: no other reaches a run (CLAUDE.md rule 6).
@@ -29,24 +40,43 @@ _ENVIRONMENT = (
     "TZ",
 )
 
+#: The variables of this process that the replica's program gets besides: what a program needs to
+#: start and to name its user, its home and its temporary folder.
+_SYSTEM = frozenset(
+    {
+        "PATH", "PATHEXT", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "LD_LIBRARY_PATH",
+        "DYLD_LIBRARY_PATH", "USER", "USERNAME", "LOGNAME", "USERPROFILE", "HOMEDRIVE", "HOMEPATH",
+        "APPDATA", "TMPDIR", "TMP", "TEMP", "LANG", "LC_ALL", "LC_CTYPE",
+    }
+)  # fmt: skip
+
 #: NumPy types that an MGH volume holds, with the format's codes; others are written as float32.
 _MGH_TYPES = {"uint8": 0, "int32": 1, "float32": 3, "int16": 4, "uint16": 10}
 
 _log = logging.getLogger("larmorx")
 
 
-def check_implementation(tool: str, implementation: str) -> None:
-    """``ValueError`` unless ``implementation`` is a known name; ``NotImplementedError`` for
-    ``"replica"`` when ``tool`` has a clean room only."""
+def choose(tool: str, implementation: str) -> Selected | None:
+    """The replica of ``tool`` to run, or ``None`` to run its clean room (:func:`._replica.select`).
+    ``NotImplementedError`` for ``"replica"`` when it has a clean room only, and for
+    ``"clean-room"`` when it has a replica only."""
     name = _replica.implementation_name(implementation)
     if name not in _replica.IMPLEMENTATIONS:
         raise ValueError(f"implementation must be 'auto', 'replica' or 'clean-room', not {name!r}")
     why = _core.freesurfer_no_replica(tool)
-    if name == "replica" and why is not None:
+    if why is None:
+        return _replica.select("freesurfer", tool, name)
+    if name == "replica":
         raise NotImplementedError(
             f"freesurfer {tool} has no replica: {why}. larmorx has its clean room: "
             "implementation='auto' or 'clean-room'"
         )
+    return None
+
+
+def check_implementation(tool: str, implementation: str) -> None:
+    """The errors of :func:`choose`, before anything is written."""
+    choose(tool, implementation)
 
 
 def environment(upstream_defects: str, variables: Sequence[str] = ()) -> list[tuple[str, str]]:
@@ -56,9 +86,10 @@ def environment(upstream_defects: str, variables: Sequence[str] = ()) -> list[tu
     return [*env, (_defects.ENV, upstream_defects)]
 
 
-def messages(tool: str, code: int, out: str, err: str, *, above: int = 0) -> None:
+def messages(tool: str, code: int, out: str, err: str, *, above: int = 0) -> str:
     """A run's defect notices as warnings of the wrapper's caller (``above``: the functions between
-    the wrapper and this one); :class:`RuntimeError` with its messages unless it exited with 0."""
+    the wrapper and this one); the other lines of its standard error. :class:`RuntimeError` with its
+    messages unless it exited with 0."""
     said = []
     for line in err.splitlines():
         notice = _defects.parse_line(line)
@@ -69,6 +100,7 @@ def messages(tool: str, code: int, out: str, err: str, *, above: int = 0) -> Non
     if code != 0:
         text = "\n".join([*out.splitlines(), *said]).strip()
         raise RuntimeError(f"larmorx freesurfer {tool} failed with exit code {code}:\n{text}")
+    return "".join(f"{line}\n" for line in said)
 
 
 def run(
@@ -76,6 +108,8 @@ def run(
     args: Sequence[str],
     *,
     upstream_defects: str,
+    implementation: str = "clean-room",
+    rounding: RoundingName = "auto",
     cwd: str | None = None,
     n_threads: int = 1,
     variables: Sequence[str] = (),
@@ -83,22 +117,91 @@ def run(
     atlas_dir: str | None = None,
     download: bool = True,
 ) -> str:
-    """Runs the clean room of ``tool`` with FreeSurfer's arguments in this process (without the
-    GIL): its standard output. ``variables`` name this process's variables that the tool reads
-    besides :data:`_ENVIRONMENT`; ``settings`` are variables given to it. The data it needs are
-    fetched first (``download``). Its defect notices become warnings; :class:`RuntimeError` with its
-    messages unless it exits with 0."""
-    env = [*environment(upstream_defects, variables), *(settings or {}).items()]
-    if n_threads > 0:
-        env.append(("OMP_NUM_THREADS", str(n_threads)))
-    args = list(args)
-    if download:
-        needed = _core.freesurfer_data(tool, args, env, cwd, atlas_dir)
-        if needed is not None:
-            _fetch.fetch(*needed, say=_log.info)
-    code, out, err = _core.freesurfer_run(tool, args, env, cwd, atlas_dir)
-    messages(tool, code, out, err, above=1)
+    """Runs ``tool`` with FreeSurfer's arguments: its standard output. The clean room runs in this
+    process (without the GIL), the replica as its program (:func:`choose`). ``variables`` name this
+    process's variables that the tool reads besides :data:`_ENVIRONMENT`; ``settings`` are
+    variables given to it. The data a clean room needs are fetched first (``download``). Its defect
+    notices become warnings; :class:`RuntimeError` with its messages unless it exits with 0."""
+    out, _, _ = run_chosen(
+        tool,
+        args,
+        choose(tool, implementation),
+        upstream_defects=upstream_defects,
+        rounding=rounding,
+        cwd=cwd,
+        n_threads=n_threads,
+        variables=variables,
+        settings=settings,
+        atlas_dir=atlas_dir,
+        download=download,
+        above=2,
+    )
     return out
+
+
+def run_chosen(
+    tool: str,
+    args: Sequence[str],
+    chosen: Selected | None,
+    *,
+    upstream_defects: str,
+    rounding: str = "auto",
+    cwd: str | None = None,
+    n_threads: int = 1,
+    variables: Sequence[str] = (),
+    settings: Mapping[str, str] | None = None,
+    atlas_dir: str | None = None,
+    download: bool = True,
+    above: int = 1,
+) -> tuple[str, str, Implementation]:
+    """:func:`run` with the implementation chosen: the standard output, the standard error without
+    the defects' notices, and what ran."""
+    _defects.check(upstream_defects)
+    _replica.check_rounding(rounding)
+    if n_threads < 0:
+        raise ValueError(f"n_threads must be 0 (every processor) or positive, not {n_threads}")
+    args = list(args)
+    if chosen is None:
+        if rounding != "auto":
+            raise ValueError(
+                f"rounding={rounding!r}: only FreeSurfer's exact replicas have this choice, and the "
+                f"clean room of {tool} runs here (implementation='replica' runs the other)"
+            )
+        env = [*environment(upstream_defects, variables), *(settings or {}).items()]
+        if n_threads > 0:
+            env.append(("OMP_NUM_THREADS", str(n_threads)))
+        if download:
+            needed = _core.freesurfer_data(tool, args, env, cwd, atlas_dir)
+            if needed is not None:
+                _fetch.fetch(*needed, say=_log.info)
+        code, out, err = _core.freesurfer_run(tool, args, env, cwd, atlas_dir)
+        said = messages(tool, code, out, err, above=above)
+        return out, said, _replica.CLEAN_ROOM
+    kept = _SYSTEM | {n.upper() for n in (*_ENVIRONMENT, *variables)}
+    try:
+        process = _replica.run(
+            chosen,
+            args,
+            cwd=cwd or os.getcwd(),
+            n_threads=n_threads,
+            upstream_defects=upstream_defects,
+            rounding=rounding,
+            env=settings,
+            exclude=lambda name: name.upper() not in kept,
+        )
+    except _replica.ReplicaError as e:
+        # FreeSurfer's programs say what is wrong on either stream; the notices are warnings here too
+        said = messages(tool, 0, e.stdout, e.stderr, above=above)
+        text = "\n".join([*e.stdout.splitlines()[-20:], *said.splitlines()[-20:]]).strip()
+        raise _replica.ReplicaError(
+            f"larmorx freesurfer {tool} failed with exit code {e.returncode}:\n{text}",
+            command=e.command,
+            returncode=e.returncode,
+            stderr=e.stderr,
+            stdout=e.stdout,
+        ) from None
+    said = messages(tool, 0, process.stdout, process.stderr, above=above)
+    return process.stdout, said, chosen.implementation()
 
 
 def _nifti_name(path: str) -> str | None:

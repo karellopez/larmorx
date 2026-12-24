@@ -3000,7 +3000,8 @@ for NaN or a quotient beyond the `int` range: by default NaN gives 0 and beyond 
   to `nbins - 1`, none when `high + 1` is not below it): the result's count at `high` (the same value for every such bin:
   these writes never reach bin `high`; FS-499 below when `high` lies outside the result's allocation) plus the bin's
   number (in `float`), the value the bin's number. The result's bin count becomes the histogram's. The
-  histograms are indexed by intensity (bin `i` is read as intensity `i`, whatever the volume's minimum); **FS-499**
+  histograms are indexed by intensity (bin `i` is read as intensity `i`, whatever the volume's minimum). **A count written just behind the last bin** (`high` above
+  the bin count: a volume whose smallest value is above 0) is read back by `MRIhistoEqualize` for the voxels of that intensity, the same every time: both modes do so (**observed** by the clean room, item 468). **FS-499**
   (both modes, noted): a read of a bin outside a histogram's allocation (a negative `low`, `high` past it, a given
   result of fewer bins) gives 0, a write there is dropped, where FreeSurfer reads memory contents and writes memory it
   does not own (**(observed)**: `vhist`; `vrules23`, limits 0 to 9, 0 to 300 (lowered to 9), 2 to 6, 5 to 3, 0 to 12;

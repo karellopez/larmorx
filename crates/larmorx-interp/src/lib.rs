@@ -799,7 +799,12 @@ impl Ord for OrderedF64 {
 const SINC_RADIUS: i64 = 3;
 
 fn window(w: Window, a: f64) -> f64 {
-    let r = SINC_RADIUS as f64;
+    window_of(w, a, SINC_RADIUS)
+}
+
+/// The window function of `radius` (`HammingWindowFunction<VRadius>` and the others).
+fn window_of(w: Window, a: f64, radius: i64) -> f64 {
+    let r = radius as f64;
     let pi = std::f64::consts::PI;
     match w {
         Window::Cosine => math::cos(a * (pi / (2.0 * r))),

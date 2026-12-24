@@ -2,8 +2,7 @@
 """FreeSurfer's ``mri_cc`` (FreeSurfer 8.2.0): the corpus callosum in a segmentation, in parts.
 
 A clean room (``crates/larmorx-fs-volumes``, Apache-2.0, written from ``specs/mri_cc.md``);
-``implementation="replica"`` raises ``NotImplementedError`` until the package of FreeSurfer's replicas is
-released.
+``implementation="replica"`` runs FreeSurfer's exact replica, the program ``larmorx-freesurfer``.
 """
 
 from __future__ import annotations
@@ -16,7 +15,7 @@ from typing import Any
 
 from larmorx import _defects
 from larmorx._defects import UpstreamDefectsName
-from larmorx._replica import ImplementationName
+from larmorx._replica import ImplementationName, RoundingName
 from larmorx.freesurfer import _run
 from larmorx.image import Image
 
@@ -36,6 +35,7 @@ def mri_cc(
     skip: int = 0,
     force: bool = False,
     implementation: ImplementationName = "auto",
+    rounding: RoundingName = "auto",
     upstream_defects: UpstreamDefectsName = "fix",
     n_threads: int = 1,
 ) -> Image:
@@ -107,7 +107,14 @@ def mri_cc(
         if named is None:
             named = f"out-{os.path.basename(str(target))}"
         words = [*options, "-o", named, "-sdir", folder, "subject"]
-        _run.run("mri_cc", words, upstream_defects=upstream_defects, n_threads=n_threads)
+        _run.run(
+            "mri_cc",
+            words,
+            upstream_defects=upstream_defects,
+            implementation=implementation,
+            rounding=rounding,
+            n_threads=n_threads,
+        )
         made = os.path.join(mri, named)
         if target is not None and os.path.dirname(named) == "":
             shutil.move(made, target)

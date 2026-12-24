@@ -24,13 +24,21 @@ how = "LARMORX's own"
 validation = "[{nifti-io.cases} files](record:nifti-io), data bit-identical to nibabel; [4–8× faster](repo:docs/benchmarks/nifti-io.md) on compressed writes with threads"
 
 [[tool]]
+id = "surface-register"
+title = "Surface registration (in MSM's place)"
+eco = "larmorx"
+use = ["larmorx surface register", "lx.surface.register"]
+how = "LARMORX's own"
+validation = "[measured beside FreeSurfer's registration and MSM](record:surface-register) on forty people never used to choose its prices; `experimental`"
+
+[[tool]]
 id = "ants-apply-transforms"
-title = "antsApplyTransforms"
+title = "antsApplyTransforms (2D, 3D and 4D; scalars, series, channels, vectors, tensors)"
 eco = "ants"
 page = "/evidence/ants-apply-transforms/"
 use = ["larmorx ants antsApplyTransforms", "lx.ants.apply_transforms"]
 how = "replica (ANTs/ITK)"
-validation = "[{ants-apply-transforms.cases} cases](record:ants-apply-transforms): {ants-apply-transforms.identical} of {ants-apply-transforms.compared} compared bit-identical to ANTs, the rest differ only through glibc's maths; B-spline transforms included; data panel: [{ants-apply-transforms-panel.identical} of {ants-apply-transforms-panel.compared}](record:ants-apply-transforms-panel) as built, all with correctly rounded maths (fMRIPrep's 421 calls in fMRIPrep's fourteen runs)"
+validation = "[{ants-apply-transforms.cases} cases](record:ants-apply-transforms): {ants-apply-transforms.identical} of {ants-apply-transforms.compared} compared bit-identical to ANTs, the rest differ only through glibc's maths; B-spline transforms included, vectors and tensors through a chain checked against ANTs' own collapsed transform; data panel: [{ants-apply-transforms-panel.identical} of {ants-apply-transforms-panel.compared}](record:ants-apply-transforms-panel) as built, all with correctly rounded maths (fMRIPrep's 421 calls in fMRIPrep's fourteen runs)"
 
 [[tool]]
 id = "itk-hdf5"
@@ -61,12 +69,12 @@ validation = "[{ants-denoise.identical} of {ants-denoise.compared}](record:ants-
 
 [[tool]]
 id = "ants-image-math"
-title = "ImageMath (82 of its 154 operations: every one the pipelines call, and those on values, votes, grids and time series)"
+title = "ImageMath (104 of its 154 operations: every one the pipelines call, and those on values, votes, grids, time series, perfusion and labels)"
 eco = "ants"
 page = "/evidence/ants-programs/"
 use = ["larmorx ants ImageMath", "lx.ants.image_math", "lx.ants.image_math_outputs"]
 how = "replica"
-validation = "[{ants-image-math.cases} cases](record:ants-image-math): values bit-identical in {ants-image-math.identical} of {ants-image-math.compared}, headers in {ants-image-math.headers} of {ants-image-math.compared}; ANTS-17, -22 and -23 corrected, checked against known results; ANTS-167, -169, -175, -180, -184 and ITK-118 against NumPy and SciPy; data panel: [{ants-image-math-panel.identical} of {ants-image-math-panel.compared}](record:ants-image-math-panel) bit-identical"
+validation = "[{ants-image-math.cases} cases](record:ants-image-math): values bit-identical in {ants-image-math.identical} of {ants-image-math.compared}, headers in {ants-image-math.headers} of {ants-image-math.compared}; ANTS-17, -22 and -23 corrected, checked against known results; ANTS-167, -169, -175, -180, -184, -196, -197, -199 to -203, -207 to -209, -212 and ITK-118 against NumPy, SciPy or known answers; data panel: [{ants-image-math-panel.identical} of {ants-image-math-panel.compared}](record:ants-image-math-panel) bit-identical"
 
 [[tool]]
 id = "ants-programs"
@@ -144,11 +152,11 @@ validation = "replica: [{tedana-t2smap-replica.pass} of {tedana-t2smap-replica.c
 
 [[tool]]
 id = "workbench"
-title = "Connectome Workbench's wb_command (create-signed-distance-volume, metric-fill-holes, metric-mask, metric-remove-islands, metric-resample, surface-affine-regression, surface-apply-affine, surface-modify-sphere, surface-resample, surface-sphere-project-unproject)"
+title = "Connectome Workbench's wb_command (create-signed-distance-volume, metric-dilate, metric-fill-holes, metric-mask, metric-remove-islands, metric-resample, surface-affine-regression, surface-apply-affine, surface-apply-warpfield, surface-modify-sphere, surface-resample, surface-sphere-project-unproject, volume-to-surface-mapping)"
 eco = "workbench"
 use = ["larmorx workbench wb_command", "larmorx-gpl workbench wb_command", "lx.workbench"]
-how = "replica in `larmorx-gpl` (GNU GPL version 3), `experimental` (2026-12-23: Workbench 2.2.1's command line, help, messages and GIFTI files, NIfTI volumes written, and ten commands with every option and failure; WB-01 to WB-20 corrected by default, each with `reproduce`)"
-validation = "[{workbench-create-signed-distance-volume.pass} of {workbench-create-signed-distance-volume.compared}](record:workbench-create-signed-distance-volume), [{workbench-metric-fill-holes.pass} of {workbench-metric-fill-holes.compared}](record:workbench-metric-fill-holes), [{workbench-metric-mask.pass} of {workbench-metric-mask.compared}](record:workbench-metric-mask), [{workbench-metric-remove-islands.pass} of {workbench-metric-remove-islands.compared}](record:workbench-metric-remove-islands), [{workbench-metric-resample.pass} of {workbench-metric-resample.compared}](record:workbench-metric-resample), [{workbench-surface-affine-regression.pass} of {workbench-surface-affine-regression.compared}](record:workbench-surface-affine-regression), [{workbench-surface-apply-affine.pass} of {workbench-surface-apply-affine.compared}](record:workbench-surface-apply-affine), [{workbench-surface-modify-sphere.pass} of {workbench-surface-modify-sphere.compared}](record:workbench-surface-modify-sphere), [{workbench-surface-resample.pass} of {workbench-surface-resample.compared}](record:workbench-surface-resample) and [{workbench-surface-sphere-project-unproject.pass} of {workbench-surface-sphere-project-unproject.compared}](record:workbench-surface-sphere-project-unproject) groups of command lines: the same exit status, messages and files, byte for byte, with `reproduce`; by default the same, or the defect named; fMRIPrep's calls on three recorded heads"
+how = "replica in `larmorx-gpl` (GNU GPL version 3), `experimental` (2026-12-24: Workbench 2.2.1's command line, help, messages and GIFTI files, NIfTI volumes read and written, and the thirteen commands fMRIPrep runs with every option and failure; WB-01 to WB-24 corrected by default, each with `reproduce`)"
+validation = "[{workbench-create-signed-distance-volume.pass} of {workbench-create-signed-distance-volume.compared}](record:workbench-create-signed-distance-volume), [{workbench-metric-dilate.pass} of {workbench-metric-dilate.compared}](record:workbench-metric-dilate), [{workbench-metric-fill-holes.pass} of {workbench-metric-fill-holes.compared}](record:workbench-metric-fill-holes), [{workbench-metric-mask.pass} of {workbench-metric-mask.compared}](record:workbench-metric-mask), [{workbench-metric-remove-islands.pass} of {workbench-metric-remove-islands.compared}](record:workbench-metric-remove-islands), [{workbench-metric-resample.pass} of {workbench-metric-resample.compared}](record:workbench-metric-resample), [{workbench-surface-affine-regression.pass} of {workbench-surface-affine-regression.compared}](record:workbench-surface-affine-regression), [{workbench-surface-apply-affine.pass} of {workbench-surface-apply-affine.compared}](record:workbench-surface-apply-affine), [{workbench-surface-apply-warpfield.pass} of {workbench-surface-apply-warpfield.compared}](record:workbench-surface-apply-warpfield), [{workbench-surface-modify-sphere.pass} of {workbench-surface-modify-sphere.compared}](record:workbench-surface-modify-sphere), [{workbench-surface-resample.pass} of {workbench-surface-resample.compared}](record:workbench-surface-resample), [{workbench-surface-sphere-project-unproject.pass} of {workbench-surface-sphere-project-unproject.compared}](record:workbench-surface-sphere-project-unproject) and [{workbench-volume-to-surface-mapping.pass} of {workbench-volume-to-surface-mapping.compared}](record:workbench-volume-to-surface-mapping) groups of command lines: the same exit status, messages and files, byte for byte, with `reproduce`; by default the same, or the defect named; fMRIPrep's calls on three recorded heads and three functional series"
 
 [[tool]]
 id = "confounds"
@@ -275,8 +283,14 @@ reference = "nibabel"
 status = "`validated`"
 
 [[record]]
+id = "surface-register"
+larmorx = "`lx.surface.register`, `larmorx surface register` (LARMORX's own method)"
+reference = "FreeSurfer's `mris_register` (as OpenNeuro's processing left it) and MSM (fMRIPrep 25.2.6's image), beside it on the same people: no original"
+status = "`experimental`"
+
+[[record]]
 id = "ants-apply-transforms"
-larmorx = "`lx.ants.apply_transforms`, `larmorx ants antsApplyTransforms` (double, and single precision as `--float 1`; B-spline transforms since A5 part 3)"
+larmorx = "`lx.ants.apply_transforms`, `larmorx ants antsApplyTransforms` (double, and single precision as `--float 1`; B-spline transforms since A5 part 3; `-d 2`, `-d 4` and every `-e` since 2026-12-24)"
 reference = "antsApplyTransforms (ANTs 2.6.5 binary, as built and with CORE-MATH preloaded; ANTsPy in-process if the binary is missing)"
 status = "`validated` Data panel: [ants-apply-transforms-panel](record:ants-apply-transforms-panel), {ants-apply-transforms-panel.cases} cases."
 
@@ -425,6 +439,12 @@ reference = "Connectome Workbench 2.2.1's official Linux program, run beside lar
 status = "`experimental` ({workbench-create-signed-distance-volume.pass} of {workbench-create-signed-distance-volume.compared} groups of lines identical)"
 
 [[record]]
+id = "workbench-metric-dilate"
+larmorx = "`lx.workbench.metric_dilate` and `larmorx workbench wb_command -metric-dilate` (the replica, `crates-gpl/larmorx-gpl-workbench`, GNU GPL version 3)"
+reference = "Connectome Workbench 2.2.1's official Linux program, run beside larmorx in a folder made for the case"
+status = "`experimental` ({workbench-metric-dilate.pass} of {workbench-metric-dilate.compared} groups of lines identical)"
+
+[[record]]
 id = "workbench-metric-fill-holes"
 larmorx = "`lx.workbench.metric_fill_holes` and `larmorx workbench wb_command -metric-fill-holes` (the replica, `crates-gpl/larmorx-gpl-workbench`, GNU GPL version 3)"
 reference = "Connectome Workbench 2.2.1's official Linux program, run beside larmorx in a folder made for the case"
@@ -461,6 +481,12 @@ reference = "Connectome Workbench 2.2.1's official Linux program, run beside lar
 status = "`experimental` ({workbench-surface-apply-affine.pass} of {workbench-surface-apply-affine.compared} groups of lines identical)"
 
 [[record]]
+id = "workbench-surface-apply-warpfield"
+larmorx = "`lx.workbench.surface_apply_warpfield` and `larmorx workbench wb_command -surface-apply-warpfield` (the replica, `crates-gpl/larmorx-gpl-workbench`, GNU GPL version 3)"
+reference = "Connectome Workbench 2.2.1's official Linux program, run beside larmorx in a folder made for the case"
+status = "`experimental` ({workbench-surface-apply-warpfield.pass} of {workbench-surface-apply-warpfield.compared} groups of lines identical)"
+
+[[record]]
 id = "workbench-surface-modify-sphere"
 larmorx = "`lx.workbench.surface_modify_sphere` and `larmorx workbench wb_command -surface-modify-sphere` (the replica, `crates-gpl/larmorx-gpl-workbench`, GNU GPL version 3)"
 reference = "Connectome Workbench 2.2.1's official Linux program, run beside larmorx in a folder made for the case"
@@ -477,6 +503,12 @@ id = "workbench-surface-sphere-project-unproject"
 larmorx = "`lx.workbench.surface_sphere_project_unproject` and `larmorx workbench wb_command -surface-sphere-project-unproject` (the replica, `crates-gpl/larmorx-gpl-workbench`, GNU GPL version 3)"
 reference = "Connectome Workbench 2.2.1's official Linux program, run beside larmorx in a folder made for the case"
 status = "`experimental` ({workbench-surface-sphere-project-unproject.pass} of {workbench-surface-sphere-project-unproject.compared} groups of lines identical)"
+
+[[record]]
+id = "workbench-volume-to-surface-mapping"
+larmorx = "`lx.workbench.volume_to_surface_mapping` and `larmorx workbench wb_command -volume-to-surface-mapping` (the replica, `crates-gpl/larmorx-gpl-workbench`, GNU GPL version 3)"
+reference = "Connectome Workbench 2.2.1's official Linux program, run beside larmorx in a folder made for the case"
+status = "`experimental` ({workbench-volume-to-surface-mapping.pass} of {workbench-volume-to-surface-mapping.compared} groups of lines identical)"
 
 [[record]]
 id = "tedana-t2smap-replica"
@@ -522,7 +554,7 @@ status = "`validated` ({numpy-linalg.expected} expected divergence: exactly 45°
 
 [[record]]
 id = "ants-image-math"
-larmorx = "`lx.ants.image_math` and its typed wrappers, `larmorx ants ImageMath` (arithmetic, `Neg`, `TruncateImageIntensity`, `Normalize`, `RescaleImage`, `G`, `Laplacian`, `Grad`, `UnsharpMask`, `MD`, `ME`, `MO`, `MC`, `GD`, `GE`, `GO`, `GC`, `FillHoles`, `PadImage`, `GetLargestComponent`, `D`, `MaurerDistance`, `ExtractContours`, `ThresholdAtMean`, `ReplaceVoxelValue`, and the operations on values, votes, grids and time series, [listed here](repo:docs/api/ants-image-math.md))"
+larmorx = "`lx.ants.image_math` and its typed wrappers, `larmorx ants ImageMath` (arithmetic, `Neg`, `TruncateImageIntensity`, `Normalize`, `RescaleImage`, `G`, `Laplacian`, `Grad`, `UnsharpMask`, `MD`, `ME`, `MO`, `MC`, `GD`, `GE`, `GO`, `GC`, `FillHoles`, `PadImage`, `GetLargestComponent`, `D`, `MaurerDistance`, `ExtractContours`, `ThresholdAtMean`, `ReplaceVoxelValue`, and the operations on values, votes, grids, time series, perfusion and labels, [listed here](repo:docs/api/ants-image-math.md))"
 reference = "ImageMath (ANTs 2.6.5 binary)"
 status = "`validated` Data panel: [ants-image-math-panel](record:ants-image-math-panel), {ants-image-math-panel.cases} cases."
 
@@ -1028,3 +1060,32 @@ id = "freesurfer-segment"
 larmorx = "`lx.freesurfer.mri_segment` and `larmorx freesurfer mri_segment` (clean room, `crates/larmorx-fs-volumes`)"
 reference = "FreeSurfer 8.2.0's `mri_segment`, run beside larmorx in a folder made for the case"
 status = "`experimental` ({freesurfer-segment.pass} of {freesurfer-segment.compared} cases identical)"
+
+
+[[tool]]
+id = "freesurfer-fill"
+title = "FreeSurfer's mri_fill (the white matter as two hemispheres)"
+eco = "freesurfer"
+use = ["larmorx freesurfer mri_fill", "lx.freesurfer.mri_fill"]
+how = "clean room, `experimental` (2026-12-23: every option, message, exit status and failure case of `specs/mri_fill.md` but `-topofix` and `-atlas`'s ventricles; without a segmentation about two seeded volumes in a hundred get another fill by some voxels; the replica in `larmorx-freesurfer`, not released yet; FS-1291 to FS-1302 corrected by default)"
+validation = "[{freesurfer-fill.pass} of {freesurfer-fill.compared}](record:freesurfer-fill) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; recon-all's `filled.mgz` and `ponscc.cut.log` of 12 recordings: every byte"
+
+[[tool]]
+id = "freesurfer-cc"
+title = "FreeSurfer's mri_cc (the corpus callosum in a segmentation, in five parts)"
+eco = "freesurfer"
+use = ["larmorx freesurfer mri_cc", "lx.freesurfer.mri_cc"]
+how = "clean room, `experimental` (2026-12-23: every option, message, exit status and failure case of `specs/mri_cc.md` but the volumes its diagnostic variables write; the replica in `larmorx-freesurfer`, not released yet; FS-1201 to FS-1215 corrected by default)"
+validation = "[{freesurfer-cc.pass} of {freesurfer-cc.compared}](record:freesurfer-cc) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; recon-all's `aseg.auto.mgz` and `cc_up.lta` of 12 recordings: every byte"
+
+[[record]]
+id = "freesurfer-cc"
+larmorx = "`lx.freesurfer.mri_cc` and `larmorx freesurfer mri_cc` (clean room, `crates/larmorx-fs-volumes`)"
+reference = "FreeSurfer 8.2.0's `mri_cc`, run beside larmorx in a folder made for the case"
+status = "`experimental` ({freesurfer-cc.pass} of {freesurfer-cc.compared} cases identical)"
+
+[[record]]
+id = "freesurfer-fill"
+larmorx = "`lx.freesurfer.mri_fill` and `larmorx freesurfer mri_fill` (clean room, `crates/larmorx-fs-volumes`)"
+reference = "FreeSurfer 8.2.0's `mri_fill`, run beside larmorx in a folder made for the case"
+status = "`experimental` ({freesurfer-fill.pass} of {freesurfer-fill.compared} cases identical)"

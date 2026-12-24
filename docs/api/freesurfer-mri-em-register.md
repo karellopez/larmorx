@@ -21,11 +21,12 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 Apache-2.0). It was written from
 [`specs/freesurfer-mri-em-register.md`](../../specs/freesurfer-mri-em-register.md), a description of what
 the whole program does, by an author who never read FreeSurfer's source
-([PROVENANCE](../../crates/larmorx-fs-atlas/PROVENANCE.md)), and is built for speed. A replica will be in
-its own package, `larmorx-freesurfer`, which is not released yet.
+([PROVENANCE](../../crates/larmorx-fs-atlas/PROVENANCE.md)), and is built for speed.
 
-`implementation="auto"` (the default) and `"clean-room"` run it. `"replica"` raises
-`NotImplementedError` in Python and ends the command with exit status 127, both saying why.
+`implementation="clean-room"` runs it. `"replica"` runs FreeSurfer's exact replica, the program of a
+package of its own, `larmorx-freesurfer` (built from `crates-freesurfer/` until its first release),
+and `"auto"` (the default) takes the replica where that program is found. Without it `"replica"`
+raises `larmorx.ReplicaNotFoundError` in Python and ends the command with exit status 127.
 
 Its transforms are FreeSurfer's to the last digit of the file: on six heads with seven versions of each,
 for both of recon-all's calls, and on 53 sets of options on a small atlas
@@ -37,7 +38,7 @@ result is the same at any thread count and on every processor.
 
 ### Python (`mri_em_register`)
 
-`lx.freesurfer.mri_em_register(image, atlas, output=None, *, mask=None, skull=False, unknown_spacing=None, transform=None, spacing=None, scales=None, max_angle=None, max_scale=None, max_translation=None, angle_steps=None, scale_steps=None, tolerance=None, rigid=False, clamp=None, prior=None, use_variance=True, intensity_scale=None, implementation="auto", upstream_defects="fix", n_threads=1)`
+`lx.freesurfer.mri_em_register(image, atlas, output=None, *, mask=None, skull=False, unknown_spacing=None, transform=None, spacing=None, scales=None, max_angle=None, max_scale=None, max_translation=None, angle_steps=None, scale_steps=None, tolerance=None, rigid=False, clamp=None, prior=None, use_variance=True, intensity_scale=None, implementation="auto", rounding="auto", upstream_defects="fix", n_threads=1)`
 
 ```python
 import larmorx as lx
@@ -124,7 +125,8 @@ A run that fails raises `RuntimeError` with the program's messages, and a missin
 | `-help`, `-u`, `-?`, fewer than three names | (command line only) | FreeSurfer's help, exit status 1 |
 | `--version` | (command line only) | FreeSurfer's version line |
 | `LARMORX_UPSTREAM_DEFECTS`, `--upstream-defects` | `upstream_defects` | `fix` (default) or `reproduce` |
-| `LARMORX_IMPLEMENTATION`, `--implementation` | `implementation` | `auto` or `clean-room` |
+| `LARMORX_IMPLEMENTATION`, `--implementation` | `implementation` | `auto`, `replica` or `clean-room` |
+| `LARMORX_ROUNDING`, `--rounding` | `rounding` | the replica's alone: `auto` (default), `exact` or `original` ([architecture](../architecture.md)) |
 
 Options without an effect in FreeSurfer 8.2.0 (`-nomap`, `-rusage`, `-center`, `-noscale`, `-transonly`,
 `-num`, `-levels`, `-reduce`, `-tr`, `-te`, `-alpha` with this kind of atlas, `-debug_voxel`,

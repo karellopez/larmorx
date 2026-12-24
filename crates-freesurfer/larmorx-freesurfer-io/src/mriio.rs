@@ -1054,6 +1054,7 @@ fn write_unsupported(mtype: i32) -> Option<&'static str> {
     use crate::identify::*;
     Some(match mtype {
         GENESIS_FILE => "GENESIS",
+        GE_LX_FILE => "GE LX",
         SIEMENS_FILE => "SIEMENS",
         SDT_FILE => "SDT",
         OTL_FILE => "OTL",
@@ -2361,5 +2362,28 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Every format FreeSurfer refuses to write has its name in the message (`mri_convert -ot <name>` against
+    /// the official program, 2026-12-24).
+    #[test]
+    fn formats_that_cannot_be_written_are_named() {
+        use crate::identify::*;
+        for (t, name) in [
+            (GENESIS_FILE, "GENESIS"),
+            (GE_LX_FILE, "GE LX"),
+            (SIEMENS_FILE, "SIEMENS"),
+            (SDT_FILE, "SDT"),
+            (OTL_FILE, "OTL"),
+            (RAW_FILE, "RAW"),
+            (SIGNA_FILE, "SIGNA"),
+            (DICOM_FILE, "DICOM"),
+            (SIEMENS_DICOM_FILE, "SIEMENS DICOM"),
+            (BRUKER_FILE, "BRUKER"),
+            (XIMG_FILE, "XIMG"),
+        ] {
+            assert_eq!(super::write_unsupported(t), Some(name));
+        }
+        assert_eq!(super::write_unsupported(MRI_MGH_FILE), None);
     }
 }

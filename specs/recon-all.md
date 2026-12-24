@@ -66,9 +66,15 @@ the fill, the tessellation and the first surfaces off, `-topofit 2` the sphere t
 | `recon-config.yaml`, `unknown-args.txt` | the parameters, and the other arguments one a line | written again |
 | `expert-options` | the file of `-expert`, kept for later runs; a new one needs `-xopts-overwrite`, `-xopts-clean` removes it | |
 | `seed-<pons, cc, lh, rh, ws>.crs.man.dat` | the points of `-pons-crs` and the others, kept for later runs | |
+| `proc.status`, `cpuinfo` | with the environment's `SET_FS_CMD_TIMING` (any value), at the end of a run without an error: copies of Linux's `/proc/self/status` and `/proc/cpuinfo`, mode 664 | written again |
 
 With `-autorecon-hemi <h>` the log, the status and the commands go to `recon-all-<h>.log`, `recon-all-status-<h>.log` and
 `recon-all-<h>.cmd`. `-hemi` keeps the usual names.
+
+`-show-edits` writes into the log, between a line of dashes with `Subject <s> has the following edits...` and `<n> edits were found for subject <s>`, one line for each thing a person gave or changed: the control
+points (`<numpoints> control points declared in file <f>`), the seed points of the pons, the callosum, both hemispheres and the watershed (`Manually specified seed CRS for <what> in file <f>`), the expert
+options and the global ones, `talairach.xfm` when it differs from `talairach.auto.xfm`, and `tmp/cw256`. Then `mri_compile_edits <s> <s>/mri/edits.mgz` runs (not with `-dontrun`), its output also in
+`tmp/compile_edits`; the number it finds is added to `<n>`. The run goes on with the steps asked for.
 
 `-clean` moves what a person edited to `trash`, each file with its line `mv -f <file> <trash>`; `-clean-<what>` one kind of
 it. `-superclean` removes everything but `mri/orig`. `-dontrun` prints every command without running it (the folders and

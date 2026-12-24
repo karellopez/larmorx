@@ -825,6 +825,46 @@ fn a_head_made_even() {
     assert_eq!(f.run("mri_normalize", "-sigma", Reproduce).0, 1);
 }
 
+/// What `mri_normalize` says of the voxel of `-d` at the end of each search: one line a search, whichever
+/// part of larmorx writes it (the answers are FreeSurfer's program's, for the same volumes).
+#[test]
+fn a_voxel_told_of_once_a_search() {
+    let f = Folder::new();
+    f.volume("t1.mgh", [40; 3], head);
+    let white = |v: [usize; 3]| if (95..120).contains(&head(v)) { 41 } else { 0 };
+    f.volume("aseg.mgh", [40; 3], white);
+    // (a voxel of white matter: whether it is a point, and its value then)
+    let of_white: [(&str, &[(&str, u8)]); 6] = [
+        ("-no1d -gentle -n 0", &[("NOT ", 101)]),
+        ("-no1d -n 0", &[("NOT ", 101)]),
+        ("-gentle", &[("NOT ", 101), ("NOT ", 110), ("NOT ", 110)]),
+        ("-no1d -n 2", &[("NOT ", 101), ("NOT ", 110), ("", 110)]),
+        ("-no1d -aseg @aseg.mgh -n 0", &[("NOT ", 109)]),
+        ("-no1d -gentle -aseg @aseg.mgh", &[("NOT ", 109); 3]),
+    ];
+    for (way, theirs) in of_white {
+        for ([x, y, z], outside) in [([18, 20, 20], false), ([1, 1, 1], true)] {
+            let line = format!("-seed 1 -mprage -d {x} {y} {z} {way} @t1.mgh @o.mgh");
+            let (status, out, err) = f.run("mri_normalize", &line, Fix);
+            assert_eq!(status, 0, "{line}: {err}");
+            let told = out.lines().filter(|l| l.contains("a control point (T1="));
+            let mut told: Vec<_> = told.map(str::to_owned).collect();
+            let theirs = theirs.iter().map(|&(not, value)| {
+                // (outside the head no voxel is a point)
+                let (not, value) = if outside { ("NOT ", 0) } else { (not, value) };
+                format!("({x}, {y}, {z}) is {not}a control point (T1={value:2})")
+            });
+            let mut theirs: Vec<_> = theirs.collect();
+            told.sort_unstable();
+            theirs.sort_unstable();
+            assert_eq!(told, theirs, "{line}");
+        }
+    }
+    let line = "-seed 1 -mprage -no1d -gentle -d 100 0 0 @t1.mgh @o.mgh";
+    let (_, out, _) = f.run("mri_normalize", line, Fix);
+    assert!(!out.contains("a control point (T1="), "{out}");
+}
+
 #[test]
 fn the_white_matter_of_a_head() {
     let f = Folder::new();

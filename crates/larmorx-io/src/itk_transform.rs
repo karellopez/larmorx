@@ -768,8 +768,18 @@ pub fn write_itk_transform_parts(
 /// reader does: grid from the header (see [`nifti::itk::itk_geometry`]), vectors in LPS
 /// (ANTs writes them so, with intent `NIFTI_INTENT_VECTOR`; fields with intent
 /// `NIFTI_INTENT_DISPVECT` are converted from RAS).
+///
+/// Defects corrected (a scaled field, ITK-121); [`read_displacement_field_notices`] takes the mode.
 pub fn read_displacement_field(path: &Path) -> Result<DisplacementField, TransformFileError> {
-    let image = nifti::itk::read_itk_image(path, 1)?;
+    read_displacement_field_notices(path, &mut Notices::new(UpstreamDefects::Fix))
+}
+
+/// [`read_displacement_field`] with D13's mode and notices in `notices`.
+pub fn read_displacement_field_notices(
+    path: &Path,
+    notices: &mut Notices,
+) -> Result<DisplacementField, TransformFileError> {
+    let image = nifti::itk::read_itk_image_notices(path, None, 1, notices)?;
     let g = &image.geometry;
     if g.ndim != 3 || image.voxels.len() != 3 * g.size.iter().product::<usize>() {
         return Err(format_err(
@@ -818,14 +828,25 @@ pub fn read_displacement_field(path: &Path) -> Result<DisplacementField, Transfo
 pub fn read_displacement_field_parts(
     path: &Path,
 ) -> Result<Vec<ItkTransformParts>, TransformFileError> {
-    let image = nifti::itk::read_itk_image(path, 1)?;
-    let g = &image.geometry;
-    let d = g.ndim;
+    read_displacement_field_parts_notices(path, &mut Notices::new(UpstreamDefects::Fix))
+}
+
+/// [`read_displacement_field_parts`] with D13's mode and notices in `notices` (ITK-121).
+pub fn read_displacement_field_parts_notices(
+    path: &Path,
+    notices: &mut Notices,
+) -> Result<Vec<ItkTransformParts>, TransformFileError> {
+    let header = nifti::read_header(path)?;
+    let d = nifti::itk::itk_geometry(&header)
+        .map_err(|e| format_err(path, e.to_string()))?
+        .ndim;
     if d == 3 {
         return Ok(transform_to_parts(&Transform::DisplacementField(
-            read_displacement_field(path)?,
+            read_displacement_field_notices(path, notices)?,
         )));
     }
+    let image = nifti::itk::read_itk_image_notices(path, None, 1, notices)?;
+    let g = &image.geometry;
     let n: usize = g.size.iter().product();
     if !(2..=4).contains(&d) || image.voxels.len() != d * n {
         return Err(format_err(
@@ -912,7 +933,7 @@ pub fn read_itk_transform_parts(
         .unwrap_or("")
         .to_ascii_lowercase();
     if name.ends_with(".nii") || name.ends_with(".nii.gz") {
-        return read_displacement_field_parts(path);
+        return read_displacement_field_parts_notices(path, notices);
     }
     let io = |source| TransformFileError::Io {
         path: path.to_path_buf(),

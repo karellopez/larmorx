@@ -2,8 +2,7 @@
 """FreeSurfer's ``mri_fill`` (FreeSurfer 8.2.0): the white matter as two hemispheres.
 
 A clean room (``crates/larmorx-fs-volumes``, Apache-2.0, written from ``specs/mri_fill.md``);
-``implementation="replica"`` raises ``NotImplementedError`` until the package of FreeSurfer's replicas is
-released.
+``implementation="replica"`` runs FreeSurfer's exact replica, the program ``larmorx-freesurfer``.
 """
 
 from __future__ import annotations
@@ -15,7 +14,7 @@ from typing import Any, Literal
 
 from larmorx import _defects
 from larmorx._defects import UpstreamDefectsName
-from larmorx._replica import ImplementationName
+from larmorx._replica import ImplementationName, RoundingName
 from larmorx.freesurfer import _run
 from larmorx.image import Image
 
@@ -36,6 +35,7 @@ def mri_fill(
     colour_table: str | os.PathLike[str] | None = None,
     planes_file: str | os.PathLike[str] | None = None,
     implementation: ImplementationName = "auto",
+    rounding: RoundingName = "auto",
     upstream_defects: UpstreamDefectsName = "fix",
     n_threads: int = 1,
 ) -> Image:
@@ -101,6 +101,6 @@ def mri_fill(
             if output is None
             else os.path.abspath(os.fspath(output))
         )
-        _run.run("mri_fill", [*options, source, out], upstream_defects=upstream_defects,
+        _run.run("mri_fill", [*options, source, out], upstream_defects=upstream_defects, implementation=implementation, rounding=rounding,
                  n_threads=n_threads)  # fmt: skip
         return _run.read_volume(out)

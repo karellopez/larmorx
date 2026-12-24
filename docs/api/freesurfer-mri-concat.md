@@ -11,9 +11,10 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 
 It has **a clean room** (`crates/larmorx-fs-volumes`, Apache-2.0) in `pip install larmorx`, written from
 [`specs/mri_concat.md`](../../specs/mri_concat.md) and runs of FreeSurfer's program only
-([PROVENANCE](../../crates/larmorx-fs-volumes/PROVENANCE.md)). `implementation="auto"` (the default) and `"clean-room"`
-run it. Its replica belongs to a package of its own, `larmorx-freesurfer`, which is not released yet: until then
-`"replica"` raises `NotImplementedError` in Python and ends the command with exit status 127.
+([PROVENANCE](../../crates/larmorx-fs-volumes/PROVENANCE.md)). `implementation="clean-room"` runs it. `"replica"` runs
+FreeSurfer's exact replica, the program of a package of its own, `larmorx-freesurfer` (built from `crates-freesurfer/`
+until its first release), and `"auto"` (the default) takes the replica where that program is found. Without it
+`"replica"` raises `larmorx.ReplicaNotFoundError` in Python and ends the command with exit status 127.
 
 With `upstream_defects="reproduce"` it gives FreeSurfer's exit status, output, messages and files on every case compared
 ([the record](../validation/freesurfer-concat.md)). By default it differs only where a defect below is corrected, and in the
@@ -26,7 +27,7 @@ NIfTI, COR folders, ANALYZE, bshort and bfloat, and a surface's files of one num
 
 ## Python
 
-`lx.freesurfer.mri_concat(images, output=None, *, reduction=None, pairs=None, matrix=None, weights=None, frame=None, multiply=None, add=None, repeat=None, mask=None, prune=False, keep_datatype=False, n_threads=1, implementation="auto", upstream_defects="fix")`
+`lx.freesurfer.mri_concat(images, output=None, *, reduction=None, pairs=None, matrix=None, weights=None, frame=None, multiply=None, add=None, repeat=None, mask=None, prune=False, keep_datatype=False, n_threads=1, implementation="auto", rounding="auto", upstream_defects="fix")`
 
 ```python
 import larmorx as lx
@@ -69,7 +70,8 @@ It returns an `Image` of `float32` (or of the last image's type with `keep_datat
 | `--help`, `--version`, `--all-info` | | FreeSurfer's texts |
 | `OMP_NUM_THREADS`, `--n-threads` | `n_threads` | the threads: the same values for any count |
 | `LARMORX_UPSTREAM_DEFECTS`, `--upstream-defects` | `upstream_defects` | `fix` (default) or `reproduce` |
-| `LARMORX_IMPLEMENTATION`, `--implementation` | `implementation` | `auto` or `clean-room` |
+| `LARMORX_IMPLEMENTATION`, `--implementation` | `implementation` | `auto`, `replica` or `clean-room` |
+| `LARMORX_ROUNDING`, `--rounding` | `rounding` | the replica's alone: `auto` (default), `exact` or `original` ([architecture](../architecture.md)) |
 
 ## Defects of FreeSurfer's `mri_concat`
 

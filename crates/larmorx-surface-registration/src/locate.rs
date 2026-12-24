@@ -143,6 +143,7 @@ mod tests {
             &Surface {
                 points: ico.points.clone(),
                 faces: ico.levels[4].faces.clone(),
+                ..Surface::default()
             },
             "test",
         )
@@ -190,6 +191,7 @@ mod tests {
             &Surface {
                 points,
                 faces: ico.levels[3].faces.clone(),
+                ..Surface::default()
             },
             "test",
         )

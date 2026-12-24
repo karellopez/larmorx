@@ -2,8 +2,8 @@
  "name": "freesurfer-mri-fill",
  "tool": "mri_fill (FreeSurfer 8.2.0)",
  "status": "experimental",
- "larmorx_commit": "6b32db819e09",
- "generated": "2026-11-25",
+ "larmorx_commit": "d84e63c88ce0",
+ "generated": "2026-12-24",
  "platform": "Linux x86_64",
  "replica": "crates-freesurfer/larmorx-freesurfer-volumes (src/mri_fill/) on larmorx-freesurfer-volume (the Talairach resamplings, the planes, masks and labels), larmorx-freesurfer-filter (the distance transform, the Voronoi diagram, the largest connected component, MRIsegment), the larmorx-freesurfer program",
  "reference": "FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mri_fill) and its recon-all runs' recorded mri_fill steps (oracles/freesurfer-8.2.0/runs/)",
@@ -29,7 +29,7 @@
    },
    "seconds": {
     "recorded": 538.4,
-    "replayed": 496.9
+    "replayed": 661.0
    }
   },
   "fix": {
@@ -53,18 +53,18 @@
    },
    "seconds": {
     "recorded": 538.4,
-    "replayed": 508.7
+    "replayed": 666.7
    }
   }
  },
  "program": [
   {
    "seed": 1,
-   "cases": 111,
+   "cases": 148,
    "verdicts": {
-    "identical": 108,
-    "fix-identical": 60,
-    "fix-explained": 48,
+    "identical": 145,
+    "fix-identical": 71,
+    "fix-explained": 74,
     "reproduce-skip": 3,
     "fix-skip": 3
    },
@@ -73,11 +73,11 @@
   },
   {
    "seed": 2,
-   "cases": 111,
+   "cases": 148,
    "verdicts": {
-    "identical": 108,
-    "fix-identical": 59,
-    "fix-explained": 49,
+    "identical": 145,
+    "fix-identical": 65,
+    "fix-explained": 80,
     "reproduce-skip": 3,
     "fix-skip": 3
    },
@@ -88,42 +88,83 @@
    "seed": 1,
    "cases": 0,
    "verdicts": {},
-   "heads": 18,
+   "heads": 22,
    "heads_verdicts": {
-    "identical": 18,
-    "fix-identical": 15,
-    "fix-explained": 3
+    "identical": 22,
+    "fix-explained": 12,
+    "fix-identical": 10
    }
   }
  ],
  "golden_sha256": {
-  "reproduce": "ec22af2bfebe2c0a95509cf74b3fa75b45929cee850be0dc8aff378c2403edf5",
-  "fix": "23ad50df36543734ae8503e53ce4ea80e8a25b365750565e02449d33fa49c08b"
+  "reproduce": "859e66091384e4b7e91201962b8d931e6aa4e92512d8ce17e31dd0fc1beef314",
+  "fix": "96981d6944936e231eec1ab2de77abb20b9244863656dee1fc84e6d82ae7d69f"
  },
  "memory": [
   {
    "case": "mri_fill aseg",
    "mode": "reproduce",
-   "larmorx_mib": 525.1,
+   "larmorx_mib": 527.4,
    "freesurfer_mib": 945.1
   },
   {
    "case": "mri_fill aseg",
    "mode": "fix",
-   "larmorx_mib": 525.6,
+   "larmorx_mib": 527.1,
    "freesurfer_mib": 945.1
   },
   {
    "case": "mri_fill noseg",
    "mode": "reproduce",
-   "larmorx_mib": 146.5,
+   "larmorx_mib": 147.0,
    "freesurfer_mib": 154.8
   },
   {
    "case": "mri_fill noseg",
    "mode": "fix",
-   "larmorx_mib": 147.2,
+   "larmorx_mib": 146.2,
    "freesurfer_mib": 154.8
+  }
+ ],
+ "atlas_times": [
+  {
+   "threads": 1,
+   "rounds": 1,
+   "load": 26.361328125,
+   "freesurfer": {
+    "seconds": 85.44,
+    "peak_mib": 944.7
+   },
+   "larmorx": {
+    "seconds": 59.95,
+    "peak_mib": 526.5
+   }
+  },
+  {
+   "threads": 4,
+   "rounds": 1,
+   "load": 24.63134765625,
+   "freesurfer": {
+    "seconds": 83.86,
+    "peak_mib": 943.1
+   },
+   "larmorx": {
+    "seconds": 50.11,
+    "peak_mib": 526.3
+   }
+  },
+  {
+   "threads": 8,
+   "rounds": 1,
+   "load": 26.14111328125,
+   "freesurfer": {
+    "seconds": 75.81,
+    "peak_mib": 945.5
+   },
+   "larmorx": {
+    "seconds": 56.32,
+    "peak_mib": 527.7
+   }
   }
  ]
 }

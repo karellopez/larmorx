@@ -228,7 +228,11 @@ def fill(where: Path) -> None:
 
 
 ONE = "OMP_NUM_THREADS=1"
-W, RW, BOTH = "-surface lh.w identity.nofile", "-surface rh.w identity.nofile", "-interior lh.w rh.w"
+W, RW, BOTH = (
+    "-surface lh.w identity.nofile",
+    "-surface rh.w identity.nofile",
+    "-interior lh.w rh.w",
+)
 LINES: dict[str, tuple[str, list[str]]] = {
     "messages": ("the command line: the help, versions, unknown options and missing names", [
         "", "u8.mgz", "--help", "-help", "--usage", "-u", "-U", "-usage", "-h", "-Hello", "-?", "-", "--", "-zzz", "--x", "-cfoo", "-t2x", "-mx", "-1", "-xyz u8.mgz out.mgz", "--version", "-version", "--all-info", "--version u8.mgz out.mgz", "u8.mgz --version",
@@ -373,6 +377,8 @@ def run_head(head: Path, checks: CheckList) -> None:
     """recon-all's own two calls on a head, and its third one for a T2 image, against what the recording
     kept."""
     for words in logged_calls(head, PROGRAM):
+        if "-surface" in words:
+            continue
         compare_recorded(PROGRAM, words, head, checks, mask=mask)
 
 

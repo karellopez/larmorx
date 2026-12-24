@@ -7946,7 +7946,7 @@ A morph (§142) maps atlas voxels to image voxels. These functions resample a vo
    interpolation, every frame, into `dst` when given). The output has the atlas geometry's extent (a given `dst` of
    another extent: `invalid input MRI size for GCAMmorphToAtlas()`, the program ends with status 252), the source's
    type and frames, and the atlas geometry made shear-free (§16's shears folded into the direction cosines, the centre
-   and the voxel sizes) as its geometry. With `MGH_TAL` set the line `INFO: adding MGH tal offset (-7.4, 24.9, -18.9)
+   and the voxel sizes) as its geometry (the cached voxel-to-RAS matrices made anew too: every later conversion of a voxel uses the new grid's coordinates). With `MGH_TAL` set the line `INFO: adding MGH tal offset (-7.4, 24.9, -18.9)
    to xform` is printed and the offsets (-7.42, 24.88, -18.85) are added to every sampled point. Each atlas voxel `(x,
    y, z)` (x slowest, then y, then z) takes its point in the image from the morph's nodes: the voxel divided by the
    spacing (single precision); outside `[0, extent)` of the node grid on an axis, or when one of the eight surrounding
@@ -8041,7 +8041,7 @@ A morph (§142) maps atlas voxels to image voxels. These functions resample a vo
    inv_gcam...(<w>, <h>, <d>)` (the image extent) and a new morph of that many nodes whose image is the old atlas and
    atlas the old image. When the morph has no inverse yet, the header of the volume its image geometry names is read
    (`MRIreadHeader`): none gives `ERROR: reading <name>` and no morph (FS-936); else `GCAMfillInverse: Must invert
-   gcam explicitely! ` and the inverse is made on it (§154). Each node `(x, y, z)` of the image grid then takes the
+   gcam explicitely! ` (a blank, then a line end) and the inverse is made on it (§154). Each node `(x, y, z)` of the image grid then takes the
    three index volumes' values there as its original and current positions, and the same values truncated to integers
    as its node coordinates (out of the integer range or NaN: FS-17). Index volumes made before for an image of another extent are read at the place their
    own rows and slices give the voxel `(x, y, z)` (past their end memory contents). The new morph's spacing is 1, its type voxels,

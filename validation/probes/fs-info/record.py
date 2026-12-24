@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""mri_info's validation record from the replica's runs: ``docs/validation/freesurfer-mri-info.{json,md}``.
+"""mri_info's validation record from the replica's runs: ``docs/validation/freesurfer-mri-info-replica.{json,md}``.
 
 CLOSED TO FREESURFER CLEAN-ROOM IMPLEMENTERS (it reads the replica's probe results).
 
@@ -24,7 +24,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
-NAME = "freesurfer-mri-info"
+NAME = "freesurfer-mri-info-replica"
 CALLS = {
     "rawavg": "`mri_info mri/rawavg.mgz` (recon-all, its output in `recon-all.log`)",
     "orig": "`mri_info mri/orig.mgz` (recon-all, its output in `recon-all.log`, also read for the "

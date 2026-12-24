@@ -1024,12 +1024,12 @@ title = "FreeSurfer's mris_place_surface (the white and pial surfaces placed on 
 eco = "freesurfer"
 use = ["larmorx-freesurfer freesurfer mris_place_surface"]
 how = "replica in `larmorx-freesurfer`, `experimental` (2026-12-23: every option, message, exit status and failure case; recon-all's calls and its `-T2pial` and `-FLAIRpial`, which fMRIPrep asks for when a head has a T2w or FLAIR image; the defects its other options reach corrected by default, with their switches); the clean room later"
-validation = "[{freesurfer-mris-place-surface.pass} of {freesurfer-mris-place-surface.compared}](record:freesurfer-mris-place-surface) compared cases are FreeSurfer's to the last bit: every recorded call of recon-all on six heads in both streams with `reproduce` and by default, at one and four threads, every option on a small head, eight calls recon-all does not make on a real one"
+validation = "[{freesurfer-mris-place-surface.pass} of {freesurfer-mris-place-surface.compared}](record:freesurfer-mris-place-surface) compared cases are FreeSurfer's to the last bit: every recorded call of recon-all on six heads in both streams, and on a seventh given its T2w image (`-T2pial`), with `reproduce` and by default, at one and four threads, every option on a small head, eight calls recon-all does not make on a real one"
 
 [[record]]
 id = "freesurfer-mris-place-surface"
 larmorx = "`larmorx-freesurfer freesurfer mris_place_surface` (replica, `crates-freesurfer/larmorx-freesurfer-cortex`)"
-reference = "FreeSurfer 8.2.0's `mris_place_surface`: recon-all's recorded steps on six heads, and the official program run on the same inputs"
+reference = "FreeSurfer 8.2.0's `mris_place_surface`: recon-all's recorded steps on seven heads, one with a T2w image, and the official program run on the same inputs"
 status = "`experimental` ({freesurfer-mris-place-surface.pass} of {freesurfer-mris-place-surface.compared} compared cases bit-identical)"
 
 

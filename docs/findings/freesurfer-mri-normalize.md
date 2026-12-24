@@ -193,6 +193,11 @@ equal FreeSurfer's (provenance aside) in every run. The same thread count on bot
   track A). The control points' search (`normalize.rs`) is at FreeSurfer's speed on the T1 call
   and about 3 s slower on the brain call.
 
+- **Relay 82** (2026-12-24): the growth of the `float` Voronoi diagram (three calls a run, 16.7 million voxels each, a quarter of the T1 call's
+  time): each voxel of a layer adds its value to its neighbours' sums, in the order of the places, instead of every voxel looking at its 27
+  neighbours twice; each thread has some of the slices (`norm.rs`, `grow_float`; `tests/voronoi_growth.rs` compares it with the full scans).
+  2.1 / 1.9 / 2.3 s at one thread, 0.7 / 0.7 / 1.3 at four (load about 50); the T1 call 27.1 and 19.7 s.
+
 ## 5. The control points and the brain mask (relay 61)
 
 The same outputs (every hash test, debug and release, plain and under the AArch64 NaN emulation, and

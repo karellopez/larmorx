@@ -213,6 +213,49 @@ impl VnlRandom {
         (hi + lo) * (upper - lower) + lower
     }
 
+    /// `out.len()` times `drand64(0, 1)`, each rounded to `float`: the numbers and the state after them
+    /// are those of as many calls, in a tenth of the time (relay 82 of track D of FreeSurfer's port:
+    /// `MRISsampleDistances` draws a hundred million). A draw of the generator is `x[k] = x[k - 24] -
+    /// x[k - 37] - borrow` in 32 bits; here the words lie in one line, and the borrow is the
+    /// subtraction's own instead of two comparisons no processor can guess.
+    pub fn fill_drand32_unit(&mut self, out: &mut [f32]) {
+        /// The numbers made at a time.
+        const NUMBERS: usize = 256;
+        const WORDS: usize = 2 * NUMBERS;
+        // (words given above 32 bits: the first draws' comparisons see all their bits)
+        if self.mz_array.iter().any(|&w| w > 0xffff_ffff) {
+            for o in out {
+                *o = self.drand64(0.0, 1.0) as f32;
+            }
+            return;
+        }
+        let mut x = [0u32; ARRAY_SIZE + WORDS];
+        for part in out.chunks_mut(NUMBERS) {
+            // the last 37 words, the oldest (the next to be replaced) first
+            for (k, w) in x[..ARRAY_SIZE].iter_mut().enumerate() {
+                *w = self.mz_array[(self.mz_array_position + k) % ARRAY_SIZE] as u32;
+            }
+            let words = 2 * part.len();
+            let mut borrow = self.mz_borrow != 0;
+            for k in ARRAY_SIZE..ARRAY_SIZE + words {
+                let (d, a) = x[k - MZ_PREVIOUS1].overflowing_sub(x[k - ARRAY_SIZE]);
+                let (d, b) = d.overflowing_sub(u32::from(borrow));
+                x[k] = d;
+                borrow = a | b;
+            }
+            self.mz_borrow = u64::from(borrow);
+            // each word where the draw that made it puts it
+            for (k, &w) in x[words..ARRAY_SIZE + words].iter().enumerate() {
+                self.mz_array[(self.mz_array_position + words + k) % ARRAY_SIZE] = u64::from(w);
+            }
+            self.mz_array_position = (self.mz_array_position + words) % ARRAY_SIZE;
+            let made = x[ARRAY_SIZE..ARRAY_SIZE + words].as_chunks::<2>().0;
+            for (o, [hi, lo]) in part.iter_mut().zip(made) {
+                *o = (f64::from(*hi) / MAX32 + f64::from(*lo) / (MAX32 * MAX32)) as f32;
+            }
+        }
+    }
+
     /// `normal()`: a standard normal number by Marsaglia's polar method on `drand32(-1, 1)`
     /// pairs, the second of each pair cached for the next call. `log` is the C library's
     /// logarithm (module documentation).
@@ -266,6 +309,36 @@ mod tests {
         (0x1, 0x99cc_2a15_916d_41ae),
         (0xffff_ffff_ffff_ffff, 0x1213_7c15_b6f2_5623),
     ];
+
+    /// [`VnlRandom::fill_drand32_unit`]: the numbers of as many `drand64(0, 1)`, and the same state
+    /// after them, for every length around its steps, from positions and borrows of all kinds, and
+    /// from words above 32 bits.
+    #[test]
+    fn many_at_once_are_the_same() {
+        let mut one = VnlRandom::new(1234);
+        let mut many = one.clone();
+        let mut wide = [0u64; super::ARRAY_SIZE];
+        for (k, w) in wide.iter_mut().enumerate() {
+            *w = (k as u64 * 0x1234_5678_9abc) ^ 0xf0f0;
+        }
+        for round in 0..3 {
+            for n in (0..80).chain([255, 256, 257, 511, 512, 513, 1000, 2049]) {
+                let expected: Vec<u32> = (0..n)
+                    .map(|_| (one.drand64(0.0, 1.0) as f32).to_bits())
+                    .collect();
+                let mut got = vec![0.0f32; n];
+                many.fill_drand32_unit(&mut got);
+                let got: Vec<u32> = got.iter().map(|x| x.to_bits()).collect();
+                assert_eq!(got, expected, "{n} numbers, round {round}");
+                // an odd number of words between two fills
+                assert_eq!(many.lrand32(), one.lrand32());
+            }
+            if round == 1 {
+                one = VnlRandom::from_array(&wide);
+                many = one.clone();
+            }
+        }
+    }
 
     /// The probe's fixed sequence (`vnl_sequence` in `validation/probes/fs-random`): 1,000
     /// `lrand32`, 500 `drand64(0, 1)`, 200 `normal64` and 200 `normal`, 300

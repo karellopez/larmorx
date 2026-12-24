@@ -8,7 +8,7 @@ copy of the head, with the same thread count; the surfaces' coordinates and the 
 <step>: a recorded white.preaparc, white or pial placement (`freesurfer-replay steps <run>`); its own
 options come first, then <options>, then `--o`. <folder>: the copy's (made when missing).
 
---second: a T2 (`T2syn.mgz`) or FLAIR (`FLsyn.mgz`) made from the head's T1 (no recorded head has one): the
+--second: a T2 (`T2syn.mgz`) or FLAIR (`FLsyn.mgz`) made from the head's T1 (ds000005 has neither; ds000256's recorded run has a T2w image of its own): the
 T1's contrast turned round in the brain (T2 = 245 - 1.25 T1; FLAIR = 30 + 1.9 T1 - 0.0135 T1^2), fluid 5 mm
 around it (225 and 18), seeded noise of 4; the placement then starts from the recorded pial.T1, as
 recon-all's -T2pial and -FLAIRpial do: `--mmvol T2syn.mgz T2`.

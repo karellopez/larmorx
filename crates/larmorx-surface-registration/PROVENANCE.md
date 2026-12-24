@@ -24,6 +24,10 @@ primal-dual solver.
 | `energy` | an elastic energy that is infinite at a fold, to keep an image registration one to one | Droske and Rumpf, *A variational approach to nonrigid morphological image registration*, SIAM Journal on Applied Mathematics 64:668-687, 2004 |
 | `energy` | the sum of the squared stretches from the edges' squares and the cotangents of the opposite angles | Pinkall and Polthier, *Computing discrete minimal surfaces and their conjugates*, Experimental Mathematics 2:15-36, 1993 |
 | `energy`, `register` | Gauss-Newton steps, halved until the energy falls enough | textbook; Armijo, Pacific Journal of Mathematics 16, 1966 |
+| `lesion` | what a lesion hides counts nothing in the fit: cost-function masking | Brett, Leff, Rorden and Ashburner, *Spatial normalization of brain images with focal lesions using cost function masking*, NeuroImage 14:486-500, 2001 |
+| `metric` (an experiment) | the price begins from the cortex's own distances, not from the sphere's | Fischl, Sereno, Tootell and Dale, 1999 (above) |
+| `metric` | a deformation measured by its metric tensor, a person's against the average person's | Thompson, Woods, Mega and Toga, *Mathematical/computational challenges in creating deformable and probabilistic atlases of the human brain*, Human Brain Mapping 9:81-92, 2000 |
+| `register` | the standard's folds weighed by how alike they are between people (`Input::weight` of the reference) | Fischl, Sereno, Tootell and Dale, 1999 (above) |
 | `solve` | conjugate gradients with a block-diagonal preconditioner, stopped early | Hestenes and Stiefel, 1952; Dembo, Eisenstat and Steihaug, SIAM Journal on Numerical Analysis 19, 1982 |
 | `icosphere` | nested meshes of the sphere from an icosahedron | Baumgardner and Frederickson, SIAM Journal on Numerical Analysis 22:1107-1115, 1985 |
 | `locate` | the walk to the triangle that holds a point | Devillers, Pion and Teillaud, *Walking in a triangulation*, International Journal of Foundations of Computer Science 13:181-199, 2002 |

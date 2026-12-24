@@ -278,10 +278,16 @@ mod tests {
                 -p[1] * p[2],
                 1.0 - p[2] * p[2],
             ];
-            assert!((0..6).all(|k| (m[k] - plain[k]).abs() < 0.03), "{m:?} {plain:?}");
+            assert!(
+                (0..6).all(|k| (m[k] - plain[k]).abs() < 0.03),
+                "{m:?} {plain:?}"
+            );
         }
         let own = Measured::new(&ico, &mesh(&ico.points, &ico), &m, None, 3).unwrap();
-        for (f, v) in sides(&ico, 4, &ico.points, &own, &own, 1.0).iter().enumerate() {
+        for (f, v) in sides(&ico, 4, &ico.points, &own, &own, 1.0)
+            .iter()
+            .enumerate()
+        {
             let [a, b, c] = ico.levels[4].faces[f].map(|v| ico.points[v as usize]);
             let (e1, e2) = (sub(b, a), sub(c, a));
             let plain = [dot(e1, e1), dot(e1, e2), dot(e2, e2)];
@@ -304,7 +310,9 @@ mod tests {
         let back = |p: V3| {
             let s = on.find(p, 0);
             let c = faces[s.face as usize].map(|v| ico.points[v as usize]);
-            unit(std::array::from_fn(|k| (0..3).map(|i| s.weight[i] * c[i][k]).sum()))
+            unit(std::array::from_fn(|k| {
+                (0..3).map(|i| s.weight[i] * c[i][k]).sum()
+            }))
         };
         let (mut far, mut plainly) = (0.0, 0.0);
         let found = sides(&ico, 4, &ico.points, &own, &average, 1.0);

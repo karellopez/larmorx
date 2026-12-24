@@ -12,6 +12,7 @@
 // (the lanes' loops go by the lanes' numbers: that is what the compiler makes one operation of)
 #![allow(clippy::needless_range_loop)]
 
+use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 
 use larmorx_core::wide::{self, Kernel};
@@ -120,8 +121,16 @@ impl Tries {
         moved(list, &self.turn, self.turn[now as usize], t);
     }
 
-    /// Whether the table shows face `g`, now at `u`, to a face at `t` that vertex `now` moves.
-    fn share_a_voxel(&self, t: &Triangle, g: &[u32; 3], u: &Triangle, now: u32) -> bool {
+    /// Whether the table shows face `g`, now at `u`, to a face at `t` that vertex `now` moves; `unseen`: it does not although it would,
+    /// had no try been taken back.
+    fn share_a_voxel(
+        &self,
+        t: &Triangle,
+        g: &[u32; 3],
+        u: &Triangle,
+        now: u32,
+        unseen: &Cell<bool>,
+    ) -> bool {
         let (mut a, mut b) = (Vec::new(), Vec::new());
         voxels_of(t, &mut a);
         self.voxels(g, u, now, &mut b);
@@ -129,7 +138,7 @@ impl Tries {
         if !shown && !self.done.is_empty() {
             voxels_of(u, &mut b);
             if a.iter().any(|v| b.contains(v)) {
-                self.unseen.store(true, Relaxed);
+                unseen.set(true);
             }
         }
         shown
@@ -492,6 +501,8 @@ struct Turn<'a> {
     tries: &'a Tries,
     /// The faces of nearly no area at the step's start: all that share a voxel with them are ahead of them.
     tiny: &'a [bool],
+    /// The faces that cannot lose their area in this step.
+    kept: &'a [bool],
     /// The vertices with a neighbour that may come too near.
     tight: &'a [bool],
     /// The vertices none of whose faces has anything ahead or can lose its area.
@@ -554,6 +565,58 @@ impl Shrunk {
 /// What a turn did: the step made, and whether a face was in the way.
 type Made = ([f32; 3], bool);
 
+/// Up to sixteen pairs of faces with their corners beside each other's: a vertex's own face as the ways from the vertex to its two other
+/// corners, the other face's three corners seen from the vertex too.
+struct Pairs {
+    own: [Triple<[f32; LANES]>; 2],
+    other: [Triple<[f32; LANES]>; 3],
+}
+
+/// Which pairs a plane keeps apart: that of one of the two, with the other wholly on one side of it by more than [`CLEAR`]. FreeSurfer's
+/// test looks at these two planes first and says "no" to such a pair, so nothing else needs to be asked.
+struct ApartNow<'a>(&'a Pairs);
+
+/// A distance from a plane that no rounding makes 0, mm.
+const CLEAR: f32 = 1e-3;
+
+impl Kernel for ApartNow<'_> {
+    type Out = u32;
+    #[inline(always)]
+    fn run<const BYTES: usize>(self) -> u32 {
+        let many = |t: &Triple<[f32; LANES]>| [Many(t[0]), Many(t[1]), Many(t[2])];
+        let [a, b] = self.0.own.each_ref().map(many);
+        let [u, v, w] = self.0.other.each_ref().map(many);
+        let n = cross(a, b);
+        let m = cross(less(v, u), less(w, u));
+        let (long_n, long_m) = (dot(&n, &n), dot(&m, &m));
+        let on_n = [dot(&n, &u), dot(&n, &v), dot(&n, &w)];
+        let from = dot(&m, &u);
+        let on_m = [from, from.sub(dot(&m, &a)), from.sub(dot(&m, &b))];
+        const LEAST: f32 = (4.0 * TINY * TINY) as f32;
+        let mut apart = [0u8; LANES];
+        for l in 0..LANES {
+            let beside = |d: &[Many; 3], long: f32| {
+                let (x, y, z) = (d[0].0[l], d[1].0[l], d[2].0[l]);
+                let low = if x < y { x } else { y };
+                let low = if z < low { z } else { low };
+                let high = if x > y { x } else { y };
+                let high = if z > high { z } else { high };
+                let clear = CLEAR * CLEAR * long;
+                ((low > 0.0) & (low * low > clear)) | ((high < 0.0) & (high * high > clear))
+            };
+            // (a face of nearly no area has no plane, and is in the plane of everything: FreeSurfer's own test decides)
+            let planes = (long_n.0[l] > LEAST) & (long_m.0[l] > LEAST);
+            let one = beside(&on_n, long_n.0[l]) | beside(&on_m, long_m.0[l]);
+            apart[l] = u8::from(planes & one);
+        }
+        let mut bits = 0;
+        for (l, a) in apart.iter().enumerate() {
+            bits |= u32::from(*a) << l;
+        }
+        bits
+    }
+}
+
 impl Turn<'_> {
     /// Moves vertex `v`; `shrunk`: the faces that lost their area in this step.
     fn take(&self, v: u32, shrunk: &mut Shrunk) -> Made {
@@ -561,12 +624,7 @@ impl Turn<'_> {
         let o = &self.step[v as usize];
         let mut d = [o[0], o[1], o[2]];
         let star = self.s.mesh.corners().of(v as usize);
-        let alone = !shrunk.may_reach(&p) || {
-            let all = star
-                .iter()
-                .fold(Bounds::NONE, |b, c| b.and(&self.boxes[c.face()]));
-            shrunk.meet(&all).next().is_none()
-        };
+        let alone = self.is_alone(v, &p, shrunk);
         if self.open[v as usize] && alone {
             self.places.set(v, [p[0] + d[0], p[1] + d[1], p[2] + d[2]]);
             return (d, false);
@@ -597,11 +655,16 @@ impl Turn<'_> {
         let moved = |f: usize, to: [f32; 3]| {
             faces[f].map(|w| if w == v { to } else { self.places.get(w) }.map(f64::from))
         };
-        let blocked = star.iter().any(|c| {
-            let f = c.face();
-            let t = moved(f, q);
-            self.meets(f, &t, v, if alone { None } else { Some(&*shrunk) })
-        });
+        let unseen = Cell::new(false);
+        let blocked = self.meets_ahead(v, q, &|w| self.places.get(w), &unseen)
+            || star.iter().any(|c| {
+                let f = c.face();
+                (!alone || (!self.tiny[f] && !self.kept[f]))
+                    && self.meets(f, &moved(f, q), v, (!alone).then_some(&*shrunk), &unseen)
+            });
+        if unseen.get() {
+            self.tries.unseen.store(true, Relaxed);
+        }
         if blocked {
             return ([0.0; 3], true);
         }
@@ -610,7 +673,7 @@ impl Turn<'_> {
             let f = c.face();
             let t = moved(f, q);
             let known = |f: u32| shrunk.faces.iter().any(|(g, _)| *g == f);
-            if !self.tiny[f] && is_tiny(&t) && !known(f as u32) {
+            if !self.kept[f] && !self.tiny[f] && is_tiny(&t) && !known(f as u32) {
                 let b = self.tries.whole_voxels(&faces[f], self.boxes[f]);
                 shrunk.add(f as u32, b, self.reach);
             }
@@ -618,20 +681,89 @@ impl Turn<'_> {
         (d, false)
     }
 
-    /// Whether face `f`, with vertex `v` moved at `t`, meets one it shares no corner with.
+    /// Whether a face of vertex `v`, moved to `q`, meets one of those that could be in its way, the other vertices where `at` says.
     #[inline(always)]
-    fn meets(&self, f: usize, t: &Triangle, v: u32, shrunk: Option<&Shrunk>) -> bool {
+    fn meets_ahead(
+        &self,
+        v: u32,
+        q: [f32; 3],
+        at: &impl Fn(u32) -> [f32; 3],
+        unseen: &Cell<bool>,
+    ) -> bool {
+        let faces = self.s.mesh.faces();
+        let mut pairs = Pairs {
+            own: [[[0.0; LANES]; 3]; 2],
+            other: [[[0.0; LANES]; 3]; 3],
+        };
+        let mut who = [[0u32; 2]; LANES];
+        let mut n = 0;
+        let look = |pairs: &Pairs, who: &[Pair]| {
+            let apart = wide::run(ApartNow(pairs));
+            who.iter().enumerate().any(|(l, &[f, g])| {
+                if apart >> l & 1 == 1 {
+                    return false;
+                }
+                let place = |w: u32| if w == v { q } else { at(w) }.map(f64::from);
+                let t = faces[f as usize].map(place);
+                let other = &faces[g as usize];
+                let u = other.map(place);
+                triangle_meets(&t, &Plane::of(&t), &u)
+                    && self.tries.share_a_voxel(&t, other, &u, v, unseen)
+            })
+        };
+        for c in self.s.mesh.corners().of(v as usize) {
+            let (f, k) = (c.face(), c.place());
+            let ahead = self.ahead.of(f);
+            if ahead.is_empty() {
+                continue;
+            }
+            let own = [1, 2].map(|i| {
+                let p = at(faces[f][(k + i) % 3]);
+                [p[0] - q[0], p[1] - q[1], p[2] - q[2]]
+            });
+            for &g in ahead {
+                for (to, own) in pairs.own.iter_mut().zip(&own) {
+                    for k in 0..3 {
+                        to[k][n] = own[k];
+                    }
+                }
+                for (to, &w) in pairs.other.iter_mut().zip(&faces[g as usize]) {
+                    let p = at(w);
+                    for k in 0..3 {
+                        to[k][n] = p[k] - q[k];
+                    }
+                }
+                who[n] = [f as u32, g];
+                n += 1;
+                if n == LANES {
+                    if look(&pairs, &who) {
+                        return true;
+                    }
+                    n = 0;
+                }
+            }
+        }
+        n > 0 && look(&pairs, &who[..n])
+    }
+
+    /// Whether face `f`, with vertex `v` moved at `t`, meets one that was not known to be in its way before the step: one that has lost its
+    /// area, or any where it has lost its own.
+    fn meets(
+        &self,
+        f: usize,
+        t: &Triangle,
+        v: u32,
+        shrunk: Option<&Shrunk>,
+        unseen: &Cell<bool>,
+    ) -> bool {
         let faces = self.s.mesh.faces();
         let plane = Plane::of(t);
         let test = |g: u32| {
             let other = &faces[g as usize];
             let u = self.places.corners(other);
-            triangle_meets(t, &plane, &u) && self.tries.share_a_voxel(t, other, &u, v)
+            triangle_meets(t, &plane, &u) && self.tries.share_a_voxel(t, other, &u, v, unseen)
         };
         let ahead = self.ahead.of(f);
-        if ahead.iter().any(|&g| test(g)) {
-            return true;
-        }
         let new = |g: u32| !ahead.contains(&g) && !share_a_corner(&faces[f], &faces[g as usize]);
         if let Some(shrunk) = shrunk
             && shrunk.meet(&around(t)).any(|g| new(g) && test(g))
@@ -646,6 +778,107 @@ impl Turn<'_> {
             found = found || (new(g) && test(g));
         });
         found
+    }
+
+    /// What the vertices between the parts will do if those before them do what is expected of them: `guess`, where each comes to lie;
+    /// `None` where only its turn can tell.
+    fn ahead_of_time(&self, list: &[u32], guess: &[Four], found: &mut [Option<bool>]) {
+        let faces = self.s.mesh.faces();
+        each(self.s.threads, pieces(found, 512), |(first, found)| {
+            for (found, &v) in found.iter_mut().zip(&list[first..]) {
+                let i = v as usize;
+                if self.open[i] || self.tight[i] {
+                    *found = (!self.tight[i]).then_some(false);
+                    continue;
+                }
+                let own = self.tries.turn[i];
+                let at = |w: u32| {
+                    let turn = self.tries.turn[w as usize];
+                    if turn >= self.border && turn < own {
+                        let g = &guess[w as usize];
+                        [g[0], g[1], g[2]]
+                    } else {
+                        self.places.get(w)
+                    }
+                };
+                let (p, o) = (self.places.get(v), &self.step[i]);
+                let q = [p[0] + o[0], p[1] + o[1], p[2] + o[2]];
+                let place = |w: u32| if w == v { q } else { at(w) }.map(f64::from);
+                let shrinks = self.s.mesh.corners().of(i).iter().any(|c| {
+                    let f = c.face();
+                    !self.kept[f] && !self.tiny[f] && is_tiny(&faces[f].map(place))
+                });
+                let unseen = Cell::new(false);
+                *found = (!shrinks)
+                    .then(|| self.meets_ahead(v, q, &at, &unseen))
+                    .filter(|_| !unseen.get());
+            }
+        });
+    }
+
+    /// Moves the vertices between the parts, one after the other: each does what was found ahead of time unless one it looks at did
+    /// something else.
+    fn border(&self, list: &[u32], refused: &[bool], shrunk: &mut Shrunk, made: &mut Vec<Made>) {
+        let s = self.s;
+        made.reserve(list.len());
+        if s.threads <= 1 {
+            made.extend(list.iter().map(|&v| self.take(v, shrunk)));
+            return;
+        }
+        // (a vertex that a face held back at the last step is held back again more often than not)
+        let mut guess = vec![[0f32; 4]; s.vertices()];
+        for &v in list {
+            let (p, o) = (self.places.get(v), &self.step[v as usize]);
+            guess[v as usize] = if refused[v as usize] && !self.open[v as usize] {
+                [p[0], p[1], p[2], 0.0]
+            } else {
+                [p[0] + o[0], p[1] + o[1], p[2] + o[2], 0.0]
+            };
+        }
+        let mut found = vec![None; list.len()];
+        self.ahead_of_time(list, &guess, &mut found);
+        let mut stale = vec![false; s.vertices()];
+        for (&v, found) in list.iter().zip(&found) {
+            let i = v as usize;
+            let p = self.places.get(v);
+            let done = match found {
+                Some(blocked) if !stale[i] && self.is_alone(v, &p, shrunk) => {
+                    let o = &self.step[i];
+                    if *blocked {
+                        ([0.0; 3], true)
+                    } else {
+                        self.places.set(v, [p[0] + o[0], p[1] + o[1], p[2] + o[2]]);
+                        ([o[0], o[1], o[2]], false)
+                    }
+                }
+                _ => self.take(v, shrunk),
+            };
+            made.push(done);
+            let (now, g) = (self.places.get(v), &guess[i]);
+            if (0..3).any(|k| now[k].to_bits() != g[k].to_bits()) {
+                // (all that look at this vertex)
+                for &w in s.rings.within(i, 1) {
+                    stale[w as usize] = true;
+                }
+                for c in s.mesh.corners().of(i) {
+                    for &g in self.ahead.of(c.face()) {
+                        for &w in &s.mesh.faces()[g as usize] {
+                            stale[w as usize] = true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Whether no face that lost its area in this step may come near those of vertex `v`, at `p`.
+    #[inline(always)]
+    fn is_alone(&self, v: u32, p: &[f32; 3], shrunk: &Shrunk) -> bool {
+        !shrunk.may_reach(p) || {
+            let star = self.s.mesh.corners().of(v as usize).iter();
+            let all = star.fold(Bounds::NONE, |b, c| b.and(&self.boxes[c.face()]));
+            shrunk.meet(&all).next().is_none()
+        }
     }
 }
 
@@ -766,6 +999,7 @@ pub(crate) fn step(
         close: &close,
         tries,
         tiny: &tiny,
+        kept: &kept,
         tight: &tight,
         open: &open,
         reach,
@@ -793,7 +1027,8 @@ pub(crate) fn step(
             made_border[0].1.add(f, b, reach);
         }
     }
-    run(&border[0], &mut made_border[0]);
+    let (made_there, shrunk) = &mut made_border[0];
+    turn.border(&border[0], refused, shrunk, made_there);
     // T:mv-turns
     if is_away.into_inner() {
         tries.away = true;

@@ -64,16 +64,6 @@ fn needs_voxels(p: &mut Process, who: &str) -> End {
     fatal(p, codes::BAD_PARM, text.as_bytes())
 }
 
-/// `m (x, y, z, 1)`, each sum in double precision.
-#[inline(always)]
-fn place_wide(m: &Rows, v: [f32; 3]) -> [f32; 3] {
-    [0, 1, 2].map(|r| {
-        let [a, b, c, d] = m[r].map(f64::from);
-        let [x, y, z] = v.map(f64::from);
-        (a * x + b * y + c * z + d) as f32
-    })
-}
-
 impl Space {
     /// The ways between `head` and `atlas` by `t`, whose inverse has been made.
     pub fn new(p: &mut Process, atlas: &Atlas, head: &Mri, t: Transform) -> Result<Space, End> {
@@ -192,7 +182,7 @@ impl Space {
     pub fn place(&self, point: [i32; 3]) -> [f32; 3] {
         let v = point.map(|v| v as f32);
         match &self.back {
-            Back::Linear(m) => place_wide(m, v),
+            Back::Linear(m) => single::place(m, v),
             Back::Morph(to_template, morph) => {
                 let at = single::place(to_template, v).map(|v| c_int(f64::from(v)));
                 let grid = morph.grid();

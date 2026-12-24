@@ -10,7 +10,8 @@ use crate::maps::{Field, LevelMap, moments, pyramid};
 use crate::rotation::{Matrix, Search, search, turn};
 use crate::solve::Solver;
 use crate::surface::Surface;
-use crate::vec3::{V3, add, cross, dot, scale, unit};
+use crate::untangle::{Untangled, untangle};
+use crate::vec3::{V3, add, scale, unit};
 use crate::{Error, fill, sum};
 
 /// One mesh of the way from coarse to fine.
@@ -128,8 +129,9 @@ pub struct Registration {
     /// coarse stages.
     pub starts: Vec<(f64, f64)>,
     pub reports: Vec<Report>,
-    /// How many of the person's vertices were moved afterwards to turn triangles back.
-    pub unfolded: usize,
+    /// The last pass on the person's own mesh: the triangles it found turned over (a sphere may
+    /// arrive with some) and laid out anew.
+    pub untangled: Untangled,
 }
 
 fn check(input: &Input, name: &str) -> Result<(), Error> {
@@ -315,7 +317,7 @@ fn run(person: &Input, reference: &Input, options: &Options) -> Result<Registrat
         );
         scale(unit(p), 100.0)
     });
-    let unfolded = unfold(&mut points, &person.sphere.points, &mesh.faces);
+    let untangled = untangle(&mut points, &mesh.faces);
     Ok(Registration {
         sphere: Surface {
             points,
@@ -325,88 +327,8 @@ fn run(person: &Input, reference: &Input, options: &Options) -> Result<Registrat
         rotated,
         starts: starts.iter().map(|s| s.1).zip(energies).collect(),
         reports,
-        unfolded,
+        untangled,
     })
-}
-
-/// Turns back the triangles that the movement turned over: narrow ones of the person's mesh that
-/// cross a border of the last mesh, where its movement changes. The vertices around such a triangle
-/// move to the middle of their neighbours, over a patch that grows until fewer triangles lie turned
-/// over than before; where no patch helps they stay. Triangles that were turned over on the person's
-/// sphere already (a surface may arrive with some, in places squeezed to a point) are carried along
-/// as they are. How many vertices moved.
-fn unfold(points: &mut [V3], before: &[V3], faces: &[[u32; 3]]) -> usize {
-    // as a file of single-precision numbers will hold them
-    let held = |p: V3| p.map(|v| f64::from(v as f32));
-    let over = |points: &[V3], f: usize| {
-        let [a, b, c] = faces[f].map(|v| held(points[v as usize]));
-        dot(a, cross(b, c)) <= 0.0
-    };
-    let new: Vec<usize> = (0..faces.len())
-        .into_par_iter()
-        .with_min_len(4096)
-        .filter(|&f| over(points, f) && !over(before, f))
-        .collect();
-    if new.is_empty() {
-        return 0;
-    }
-    // each vertex's triangles
-    let mut first = vec![0u32; points.len() + 1];
-    faces
-        .iter()
-        .flatten()
-        .for_each(|&v| first[v as usize + 1] += 1);
-    (0..points.len()).for_each(|v| first[v + 1] += first[v]);
-    let mut place = first.clone();
-    let mut around = vec![0u32; faces.len() * 3];
-    for (f, face) in faces.iter().enumerate() {
-        for &v in face {
-            around[place[v as usize] as usize] = f as u32;
-            place[v as usize] += 1;
-        }
-    }
-    let triangles = |v: u32| &around[first[v as usize] as usize..first[v as usize + 1] as usize];
-    let touching = |patch: &[u32]| {
-        let mut t: Vec<u32> = patch.iter().flat_map(|&v| triangles(v)).copied().collect();
-        t.sort_unstable();
-        t.dedup();
-        t
-    };
-    let mut moved = vec![false; points.len()];
-    for f in new {
-        if !over(points, f) {
-            continue;
-        }
-        let mut patch = faces[f].to_vec();
-        'growing: for _ in 0..6 {
-            let near = touching(&patch);
-            let count = |points: &[V3]| near.iter().filter(|&&t| over(points, t as usize)).count();
-            let start = count(points);
-            let kept: Vec<V3> = patch.iter().map(|&v| points[v as usize]).collect();
-            for _ in 0..20 {
-                for &v in &patch {
-                    // in a closed mesh each neighbour follows the vertex in one triangle
-                    let sum = triangles(v).iter().fold([0.0; 3], |s, &t| {
-                        let t = faces[t as usize];
-                        let k = t.iter().position(|&u| u == v).unwrap_or(0);
-                        add(s, points[t[(k + 1) % 3] as usize])
-                    });
-                    points[v as usize] = scale(unit(sum), 100.0);
-                }
-                if !over(points, f) && count(points) < start {
-                    patch.iter().for_each(|&v| moved[v as usize] = true);
-                    break 'growing;
-                }
-            }
-            for (&v, p) in patch.iter().zip(kept) {
-                points[v as usize] = p;
-            }
-            patch = near.iter().flat_map(|&t| faces[t as usize]).collect();
-            patch.sort_unstable();
-            patch.dedup();
-        }
-    }
-    moved.iter().filter(|&&m| m).count()
 }
 
 /// The next level's positions: each new vertex half way between the ends of its edge.
@@ -492,6 +414,7 @@ fn descend(
 mod tests {
     use super::*;
     use crate::rotation::matrix;
+    use crate::vec3::{cross, dot};
     use larmorx_core::fnv::{FNV64_OFFSET, fnv1a_64};
 
     /// A bumpy map: polynomials of the position, so that every platform makes the same numbers.
@@ -603,7 +526,7 @@ mod tests {
             let [a, b, c] = f.map(|v| done.sphere.points[v as usize]);
             assert!(dot(a, cross(b, c)) > 0.0, "nothing is turned over");
         }
-        assert_eq!(done.unfolded, 0);
+        assert_eq!(done.untangled, Untangled::default());
         // a higher price: less movement, less agreement
         let stiff = run_on(&h, &quick(2.0));
         let (a, b) = (&done.reports[3].after, &stiff.reports[3].after);
@@ -635,44 +558,6 @@ mod tests {
             0x143c_3cba_3017_1505,
             "the result changed"
         );
-    }
-
-    #[test]
-    fn a_triangle_of_the_person_turned_over_by_the_movement_is_turned_back() {
-        let ico = Icosphere::new(4);
-        let faces = &ico.levels[4].faces;
-        let before: Vec<V3> = ico.points.iter().map(|&p| scale(p, 100.0)).collect();
-        let mut points = before.clone();
-        let over = |points: &[V3]| {
-            faces
-                .iter()
-                .filter(|f| {
-                    let [a, b, c] = f.map(|v| points[v as usize]);
-                    dot(a, cross(b, c)) <= 0.0
-                })
-                .count()
-        };
-        let ring = ico.levels[4].ring[700];
-        points[700] = add(
-            scale(points[ring[0] as usize], 1.4),
-            scale(points[700], -0.4),
-        );
-        points[700] = scale(unit(points[700]), 100.0);
-        assert!(over(&points) > 0);
-        assert!(unfold(&mut points, &before, faces) > 0);
-        assert_eq!(over(&points), 0);
-        // one that was turned over before is carried along
-        let mut still = before.clone();
-        still[700] = scale(
-            unit(add(
-                scale(before[ring[0] as usize], 1.4),
-                scale(before[700], -0.4),
-            )),
-            100.0,
-        );
-        let kept = still.clone();
-        assert_eq!(unfold(&mut still, &kept, faces), 0);
-        assert_eq!(still, kept);
     }
 
     #[test]

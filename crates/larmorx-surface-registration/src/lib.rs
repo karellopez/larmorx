@@ -33,6 +33,7 @@ pub mod register;
 pub mod rotation;
 pub mod solve;
 pub mod surface;
+pub mod untangle;
 mod vec3;
 
 pub use register::{Input, Options, Registration, register};

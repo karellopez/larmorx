@@ -126,7 +126,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             r.seconds
         );
     }
-    println!("vertices moved to unfold {}", done.unfolded);
+    let u = done.untangled;
+    println!("turned over {} moved {} left {}", u.found, u.moved, u.left);
     println!("seconds {seconds:.3}");
     done.sphere.write_sphere(Path::new(out), &structure)?;
     Ok(())

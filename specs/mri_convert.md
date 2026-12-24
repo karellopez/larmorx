@@ -410,7 +410,8 @@ implementers) compares the replica with FreeSurfer's code case by case: 1,000 ca
    (2x, 2y, 2z)'s positions, original and saved positions, the two sums of positions, the nearest
    voxel, prior, area, area1, area2, orig_area1, orig_area2, invalid flag, status and label (every
    other node field as a new morph has it); the image and atlas geometries, type, status, input count,
-   affine matrix and determinant copied, the spacing doubled.
+   affine matrix and determinant copied, the spacing doubled; the morph's elasticity (`exp_k`) 0, as a new morph has it (**observed** in the file). The two geometries' names are copied over a new morph's `unknown`
+   (512 bytes each in the file): a name shorter than that word leaves the word's end after its NUL byte **(observed)**.
 6. An outline input (`.otl`): needs `--in_like` or `--in_k_count` (else the error line
    `parcellation read: must specifya volume depth with either in_like or in_k_count`, status 1:
    the words run together as printed) and `--color_file` (else `parcellation read: must specify

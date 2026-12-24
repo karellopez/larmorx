@@ -17,6 +17,7 @@ use larmorx_fs_surf::threads::{each, pieces};
 
 use super::grid::{Grid, Way};
 use super::inside::{self, Distances};
+use super::spread;
 use super::still::tissue;
 use super::targets::Target;
 use super::{refuse, text};
@@ -199,9 +200,7 @@ impl Second {
         };
         let mut said = Said::default();
         if self.contrast == Contrast::T2 {
-            let fit = p.histo_robust_gaussian_fit(&mut h.clone(), 0.2)?;
-            said.mean = fit.offset.unwrap_or(0.0);
-            said.spread = fit.sigma.unwrap_or(0.0);
+            (said.mean, said.spread) = spread::robust_fit(p, &h, 0.2)?;
             if !(h.bin_size > 0.0) {
                 h.bin_size = 1.0;
             }
@@ -262,14 +261,8 @@ impl Second {
             dy: 2 * half + 1,
             dz: 2 * half + 1,
         };
-        let mut side = |label: i32| {
-            p.mri_histogram_label_region(&self.volume, &self.labels, &region, label, 0)?
-                .ok_or(Stop::Exit(1))
-        };
-        let (mut h, other) = (side(3)?, side(42)?);
-        for (c, o) in h.counts.iter_mut().zip(&other.counts) {
-            *c += o;
-        }
+        let (volume, labels) = ((&self.volume, &self.grid), (&self.labels, &self.seen));
+        let h = spread::histogram(p, volume, labels, &region)?;
         let mut near = false;
         if self.contrast == Contrast::Flair {
             let c = q.map(|c| c as i64);

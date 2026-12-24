@@ -38,6 +38,7 @@ mod prepare;
 mod profile;
 mod pull;
 mod quality;
+mod spread;
 mod stats;
 mod still;
 mod targets;

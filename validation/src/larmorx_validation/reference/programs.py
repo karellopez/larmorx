@@ -207,8 +207,11 @@ def described(repo: Path, entries: list[dict]) -> list[dict]:
             "python": f"lx.freesurfer.{d.function}",
             "does": d.does,
             "api": d.page,
-            "records": {"replica": list(d.records)},
-            "next_release": ["replica"],
+            "records": {
+                "replica": list(d.records),
+                **({"clean-room": [d.clean_room["record"]]} if d.clean_room else {}),
+            },
+            "next_release": ["replica", *(["clean-room"] if d.clean_room else [])],
         }
         for d in wrappers.descriptions(repo)
         if ("freesurfer", d.program) not in named

@@ -223,6 +223,10 @@ def _hemisphere(program: Program, given: Mapping[str, Any]) -> str:
     said = given.get("hemisphere")
     if said in ("lh", "rh"):
         return said
+    # (FreeSurfer's own flags `-lh` and `-rh`, which count more than every name; the last one given)
+    for h in ("rh", "lh"):
+        if given.get(h) is True:
+            return h
     for a in program.arguments:
         value = given.get(a.name)
         if isinstance(value, Surface) and value.hemisphere:

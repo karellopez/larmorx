@@ -786,18 +786,6 @@ next_release = ["replica", "clean-room"]
 
 [[program]]
 group = "freesurfer"
-name = "mris_inflate"
-command = "larmorx freesurfer mris_inflate"
-python = "lx.freesurfer.mris_inflate"
-does = "Inflates a cortical surface and gives its sulcal depth."
-api = "docs/api/freesurfer-mris-inflate.md"
-records = { clean-room = ["freesurfer-inflate"] }
-ports = ["clean-room"]
-next_release = ["clean-room"]
-
-
-[[program]]
-group = "freesurfer"
 name = "mri_edit_wm_with_aseg"
 command = "larmorx freesurfer mri_edit_wm_with_aseg"
 python = "lx.freesurfer.mri_edit_wm_with_aseg"
@@ -878,9 +866,8 @@ command = "larmorx freesurfer mri_cc"
 python = "lx.freesurfer.mri_cc"
 does = "Labels the corpus callosum in a segmentation, in five parts."
 api = "docs/api/freesurfer-mri-cc.md"
-records = { clean-room = ["freesurfer-cc"] }
-ports = ["clean-room"]
-next_release = ["clean-room"]
+records = { replica = ["freesurfer-mri-cc"], clean-room = ["freesurfer-cc"] }
+next_release = ["replica", "clean-room"]
 
 [[program]]
 group = "freesurfer"
@@ -889,6 +876,5 @@ command = "larmorx freesurfer mri_fill"
 python = "lx.freesurfer.mri_fill"
 does = "Fills the white matter's two hemispheres, each with a value of its own."
 api = "docs/api/freesurfer-mri-fill.md"
-records = { clean-room = ["freesurfer-fill"] }
-ports = ["clean-room"]
-next_release = ["clean-room"]
+records = { replica = ["freesurfer-mri-fill"], clean-room = ["freesurfer-fill"] }
+next_release = ["replica", "clean-room"]

@@ -58,6 +58,15 @@ def test_a_name_in_the_current_folder(tmp_path, monkeypatch):
     assert done.output.samefile(tmp_path / "lh.out") and done.sulcal_depth.samefile(tmp_path / "lh.sulc")  # fmt: skip
 
 
+def test_the_hemisphere_by_its_flag(tmp_path):
+    """``rh=True`` counts more than the surface's own side and the file's name: the depth is there."""
+    given = octahedron(4)
+    assert inflate(given, steps=1, rh=True).sulcal_depth.shape == (len(given.vertices),)
+    lx.freesurfer.write_surface(given, tmp_path / "lh.in")
+    done = inflate(tmp_path / "lh.in", tmp_path / "out", steps=1, rh=True)
+    assert done.sulcal_depth == tmp_path / "rh.sulc" and done.sulcal_depth.is_file()
+
+
 def test_the_sphere_and_the_mean():
     given = octahedron(4)
     plain = inflate(given, steps=1).sulcal_depth

@@ -12610,7 +12610,7 @@ def _(ctx: Context) -> dict[str, Any]:
     memory = lx.freesurfer.mris_inflate(given, steps=2, n_threads=2, **room)
     again = lx.freesurfer.mris_inflate(memory.output, ctx.dir / "rh.out", rh=True, steps=1, averages=2, dist=0.2, sulc="depth", scale=0, n_threads=3, **room)  # fmt: skip
     kept = lx.freesurfer.read_values(again.sulcal_depth)
-    return {"coordinates": memory.output.vertices, "faces": memory.output.faces, "sulc": memory.sulcal_depth, "again": lx.freesurfer.read_surface(again.output).vertices, "kept": kept}  # fmt: skip
+    return {"coordinates": memory.output.vertices, "faces": memory.output.faces, "sulc": memory.sulcal_depth, "again": lx.freesurfer.read_surface(again.output).vertices, "depth": kept, "kept": kept}  # fmt: skip
 
 
 @case("cli.freesurfer.mri_binarize", covers=("cli:freesurfer mri_binarize",))

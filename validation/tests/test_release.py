@@ -47,6 +47,17 @@ third_party = load("third_party")
 pe_imports = load("pe_imports")
 
 
+def test_every_package_carries_the_notice_as_it_is_now():
+    """The companion packages' copies of NOTICE (their own tests say it too, after a whole build:
+    batch 174's run found the newest package's copy old after half an hour)."""
+    names = subprocess.run(
+        ["git", "ls-files", "*LICENSES/NOTICE-larmorx.txt"], cwd=ROOT, capture_output=True, text=True, check=True
+    ).stdout.split()  # fmt: skip
+    assert len(names) >= 4
+    notice = (ROOT / "NOTICE").read_bytes()
+    assert [n for n in names if (ROOT / n).read_bytes() != notice] == []
+
+
 def test_one_version_everywhere():
     """The three workspaces, their locks and the [all] pins hold one version."""
     assert set_version.check() == []

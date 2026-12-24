@@ -145,7 +145,9 @@ impl<'a> Moved<'a> {
                     atlas.node_of_prior(p / pz % py, 1),
                     atlas.node_of_prior(p % pz, 2),
                 );
-                if let Some(c) = atlas.class_of(n, best.label) {
+                // (of several classes of the unknown label, after `-lh` and the like, the last)
+                let classes = atlas.class_start[n] as usize..atlas.class_start[n + 1] as usize;
+                if let Some(c) = classes.rev().find(|&c| atlas.class_label[c] == best.label) {
                     best.mean = stores.stored(atlas.class_mean[c * atlas.ninputs]) as f32;
                 }
                 best
@@ -257,12 +259,12 @@ impl<'a> Moved<'a> {
     /// The affine that moves `values` onto the image (the search of §4.9a), from `self.start`.
     fn search(&self, p: &mut Process, values: &[f32], from: &Matrix) -> Result<Matrix, Stop> {
         let [w, h, d] = self.region.n;
-        let get = |x: i64, y: i64, z: i64| -> f64 {
+        let get = |x: i64, y: i64, z: i64| -> f32 {
             // (past the volume's faces FreeSurfer reads other memory: 0)
             if x < 0 || y < 0 || z < 0 || x >= w as i64 || y >= h as i64 || z >= d as i64 {
                 return 0.0;
             }
-            f64::from(values[(z as usize * h + y as usize) * w + x as usize])
+            values[(z as usize * h + y as usize) * w + x as usize]
         };
         let voxels: Vec<([f32; 3], [f64; 13])> = (0..d)
             .into_par_iter()
@@ -273,6 +275,7 @@ impl<'a> Moved<'a> {
                         return None;
                     }
                     let (x, y, z) = ((o % w) as i64, (o / w) as i64, z as i64);
+                    // (in single precision: an image of real numbers shows it)
                     let slope = [
                         (get(x + 1, y, z) - get(x - 1, y, z)) / 2.0,
                         (get(x, y + 1, z) - get(x, y - 1, z)) / 2.0,
@@ -287,9 +290,9 @@ impl<'a> Moved<'a> {
                     let mut k = [0.0; 13];
                     for a in 0..3 {
                         for b in 0..3 {
-                            k[3 * a + b] = q[b] * slope[a];
+                            k[3 * a + b] = q[b] * f64::from(slope[a]);
                         }
-                        k[9 + a] = slope[a];
+                        k[9 + a] = f64::from(slope[a]);
                     }
                     k[12] = -f64::from(v);
                     Some((at.map(|v| v as f32), k))

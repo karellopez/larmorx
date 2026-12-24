@@ -101,7 +101,9 @@ fn node(a: &Atlas, window: &Window, n: usize) -> Node {
             });
             class.training += by;
             let add = |s: &mut f32, v: f32| {
-                *s = (f64::from(*s) + by * f64::from(v)) as f32;
+                // (the training times the value in single precision: a real atlas's likelihoods show it)
+                let own = a.class_ntrain[c] as f32 * v;
+                *s = (f64::from(*s) + w * f64::from(own)) as f32;
             };
             for (s, &v) in class.mean.iter_mut().zip(&a.class_mean[c * inputs..]) {
                 add(s, v);

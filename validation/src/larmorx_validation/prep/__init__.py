@@ -199,9 +199,8 @@ def cmd(args: argparse.Namespace) -> int:
                     )
                     with open(args.json, "a", encoding="utf-8") as f:
                         for r in new:
-                            f.write(
-                                json.dumps({"mode": mode, **asdict(r)}, default=str) + os.linesep
-                            )
+                            row = {"mode": mode, "larmorx": commit, **asdict(r)}
+                            f.write(json.dumps(row, default=str) + "\n")
     finally:
         if kept is None:
             shutil.rmtree(scratch, ignore_errors=True)

@@ -53,7 +53,7 @@ file (parity suite `ants-image-formats`, record
 
 - **Memory read as voxels** (ITK-136, ITK-140): VTK, GIPL, MRC and MGH readers do not look at how
   much they read, so the end of a file cut short is what the memory held; TIFF files of 32-bit
-  integers are never copied at all. *Corrected:* refused.
+  integers are never copied at all. *Corrected:* the short files are refused, the integers read.
 - **MetaImage text data** (ITK-126) of several channels: one value per voxel is read.
 - **Stimulate's `LWORD`** (ITK-128): the search for `WORD` finds it inside `LWORD`.
 - **TIFF pages after a thumbnail** (ITK-141): the page's place is counted with the pages left out, so

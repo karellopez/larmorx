@@ -131,8 +131,15 @@ aseg = lx.ants.apply_transforms(aseg_path, boldref_path, [xfm_txt], interpolatio
 | `ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS` (or `NSLOTS`, as ITK reads them) | `n_threads=1` (0 = all CPUs) | the result does not depend on it |
 | `LARMORX_UPSTREAM_DEFECTS` | `upstream_defects` | `fix` (default) or `reproduce` ([Upstream defects](#upstream-defects-d13)) |
 
-Not supported yet (the command line says so): image files other than NIfTI, and MINC transform
-files (`.xfm`).
+Images and displacement fields may be NIfTI or [another of ITK's formats](ants-image-formats.md); not
+yet MINC, JPEG 2000, DICOM, Bruker and GE Signa files. MINC transform files (`.xfm`) are refused as in
+ANTs, whose build has no reader or writer of them.
+
+**The order of `-t A -t B`.** ANTs applies the last transform first *to the image*, which means that an
+output point `x` takes its value from the input at `B(A(x))`: the point goes through `A`, then through
+`B`. (Measured on ANTs, not assumed: images holding each voxel's own coordinate, sent through the chain,
+give `B A` to 4e-16.) So a warp to the template after an affine is written `-t warp -t affine`, with the
+template as the reference.
 
 ### Examples of `antsApplyTransforms`
 
@@ -189,7 +196,8 @@ do not call the platform's maths are bit-identical to ANTs as built, the 65 that
 correctly rounded maths, headers and printed text included. The 52 transform-output cases write
 ANTs' files: text and MATLAB byte for byte, NIfTI fields bit for bit, HDF5 dataset for dataset.
 The corrected order of a chain's rotations (ANTS-187, ITK-120) is checked against ANTs itself, through
-the one affine transform it collapses the chain to. All 14 of fMRIPrep's
+the one affine transform it collapses the chain to, and against the mapping measured from ANTs' own
+resampling ([below](#how-far-antss-directions-are-off)). All 14 of fMRIPrep's
 `--float 1` outputs in the ds000005 oracle run are byte-identical to fMRIPrep's own
 ([stage record](../validation/fmriprep-stages.md)). Compared with ANTs' defects reproduced
 (`LARMORX_UPSTREAM_DEFECTS=reproduce`); the record's "D13 fix pass" lists what larmorx's
@@ -338,6 +346,25 @@ a line on standard error) names the entry wherever it changed the result
 | ITK-123 | a `Rigid3DTransform` file, which ITK writes, is not read | read |
 | ITK-124 | a vector or tensor image read as a scalar image (`-e 0`, `-e 3`) gives one gray value of its first three or four components | an error |
 | ANTS-03, ITK-02, ITK-08 | as for every ANTs program ([ImageMath](ants-image-math.md#upstream-defects-d13)) | as there |
+
+### How far ANTs's directions are off
+
+The vectors and tensors of a chain of two rotations (ANTS-187, ITK-120), beside the truth: the mapping
+is measured from ANTs, by sending images of each voxel's own coordinate through the chain, and a
+direction of the input must be seen turned by its inverse. The error grows with the product of the two
+angles, so a warp's small local turns after a rigid step hardly show it, and two large rotations do
+(`validation/investigations/ants-directions/chain_truth.py`):
+
+| Each rotation | ANTs, vectors | ANTs, tensors | larmorx, both |
+|---|---|---|---|
+| 5° | 0.37° | 0.39° | 0.00° |
+| 10° | 1.48° | 1.51° | 0.00° |
+| 20° | 6.02° | 5.63° | 0.00° |
+| 35° | 18.70° | 15.12° | 0.00° |
+
+Without any convention of rotations: a rod drawn in an image along the vectors' direction and moved as
+a picture by ANTs' chain (35° and 40°) lies 21.3° beside the direction ANTs gives the vectors, and 1.2°
+beside larmorx's (the voxels' own coarseness).
 
 ## Deliberate and known differences
 

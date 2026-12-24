@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Phantoms whose correct result is known independently, for the corrections decided on
-2026-10-23 (rule A: ANTS-17, ANTS-22, ANTS-23, ANTS-32). Each ``expect_*`` function is an
+2026-10-23 (rule A: ANTS-17, ANTS-22, ANTS-23, ANTS-32) and of ImageMath's operations on
+values, grids and time series (2026-12-23). Each ``expect_*`` function is an
 ``AntsCase.fix_expect``: it computes the methodically correct output another way (SciPy's
 morphology, NumPy, or the ANTs oracle itself on an input where the defect does not arise) and
 compares larmorx's default output with it, bit for bit.
@@ -280,3 +281,89 @@ __all__ = [
     "expect_pad",
     "expect_sigma_in_voxels",
 ]
+
+
+# ------------------------------------------------------------------------------------------------
+# ImageMath's operations on values, grids and time series (2026-12-23)
+
+
+def _near(got: np.ndarray, expected: np.ndarray, what: str, rtol: float = 1e-6):
+    """Values computed in another order or precision: within ``rtol`` of the largest."""
+    if got.shape != expected.shape:
+        return False, f"{what}: shape {got.shape}, expected {expected.shape}", None
+    scale = float(np.abs(expected).max()) or 1.0
+    worst = float(np.abs(got.astype(np.float64) - expected).max()) / scale
+    return worst <= rtol, f"{what}: at most {worst:.1e} of its largest value away", worst
+
+
+def _check_p_values(dof: float, args: list[str], outputs: list[Path], _tmp: Path):
+    from scipy import stats
+
+    t = _load(args[3]).astype(np.float64)
+    expected = np.where(t == 0, 0.0, stats.t.sf(np.abs(t), dof))
+    # SLATEC's incomplete beta function loses a few digits for very many degrees of freedom
+    # (2e-6 of the largest p-value at 100,000), in ANTs and here alike.
+    rtol = 1e-6 if dof < 1000 else 1e-5
+    what = f"SciPy's p-values, {dof:g} degrees of freedom"
+    return _near(_load(outputs[0]), expected, what, rtol)
+
+
+def expect_p_values(dof: float):
+    """ANTS-167: the one-sided p-value of every t."""
+    return partial(_check_p_values, dof)
+
+
+def _check_mean_along(axis: int, args: list[str], outputs: list[Path], _tmp: Path):
+    data = _load(args[3]).astype(np.float64)
+    return _near(_load(outputs[0]), data.mean(axis), f"NumPy's mean along axis {axis}")
+
+
+def expect_mean_along(axis: int):
+    """ANTS-180: the mean along an axis."""
+    return partial(_check_mean_along, axis)
+
+
+def expect_halves(args: list[str], outputs: list[Path], _tmp: Path) -> tuple[bool, str, object]:
+    """ANTS-184: the even and the odd volumes, twice the repetition time apart."""
+    import nibabel as nib
+
+    data, tr = _load(args[3]), float(nib.load(args[3]).header.get_zooms()[3])
+    n = data.shape[3] // 2 * 2
+    for k, path in enumerate(outputs):
+        ok, detail, value = _compare(path, data[..., k:n:2], f"half {k}")
+        if not ok:
+            return ok, detail, value
+        zoom = float(nib.load(path).header.get_zooms()[3])
+        if zoom != 2 * tr:
+            return False, f"half {k}: a repetition time of {zoom}, not {2 * tr}", zoom
+    return True, "the even and the odd volumes, each with twice the repetition time", 0
+
+
+def expect_shares(args: list[str], outputs: list[Path], _tmp: Path) -> tuple[bool, str, object]:
+    """ANTS-169: the share of the label images that have label 1 (the first output)."""
+    labels = np.stack([_load(a) for a in args[3:]])
+    return _near(_load(outputs[0]), (labels == 1).mean(0), "the share with label 1")
+
+
+def _check_shift(shift: int, axis: int, args: list[str], outputs: list[Path], _tmp: Path):
+    return _compare(outputs[0], np.roll(_load(args[3]), shift, axis), "NumPy's roll")
+
+
+def expect_shift(shift: int, axis: int):
+    """ANTS-175: a cyclic shift, backwards for a negative number."""
+    return partial(_check_shift, shift, axis)
+
+
+def _check_projected_origin(axis: int, args: list[str], outputs: list[Path], _tmp: Path):
+    import nibabel as nib
+
+    a, b = nib.load(args[3]), nib.load(outputs[0])
+    index = np.zeros(4)
+    index[axis], index[3] = (a.shape[axis] - 1) / 2, 1
+    away = float(np.abs(a.affine @ index - b.affine[:, 3]).max())
+    return away < 1e-3, f"the origin is {away:.1e} mm from the middle of the projected axis", away
+
+
+def expect_projected_origin(axis: int):
+    """ITK-118: the projection's origin is the middle of the projected range."""
+    return partial(_check_projected_origin, axis)

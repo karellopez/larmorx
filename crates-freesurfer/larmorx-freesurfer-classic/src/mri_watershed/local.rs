@@ -29,8 +29,6 @@
 //!   share of the grey matter's histogram 0/0, and every count becomes 2^63. By default nothing
 //!   is subtracted then.
 
-use std::io::Write;
-
 use larmorx_core::defects::{FS_1661, FS_1662, FS_1663};
 use larmorx_freesurfer_core::affine::AffineMatrix;
 use larmorx_freesurfer_core::globals::Globals;

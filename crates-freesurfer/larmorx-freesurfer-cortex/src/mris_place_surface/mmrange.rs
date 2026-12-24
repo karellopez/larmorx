@@ -11,7 +11,6 @@
 //! tried with the library's own steps, and the first smallest of those is FreeSurfer's. The
 //! white matter's histogram and the cumulative ones, which nobody reads, are not made.
 
-use larmorx_core::math::Libm;
 use larmorx_core::wide;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::histo::{
@@ -395,7 +394,7 @@ fn fit(s: &mut Scratch, h: &Histogram, max_percentile: f64) -> Result<Option<(f6
     }
 
     // the nearest ones, exactly
-    let libm = Libm::new(g.mode());
+    let libm = g.libm();
     let (mut best, mut best_sigma) = (-1.0f64, 0.0f64);
     for sigma in std::iter::once(first).chain(rest.map(|t| t.0)) {
         let (mut scale, mut n) = (0.0f64, 0i32);

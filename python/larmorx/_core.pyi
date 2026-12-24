@@ -70,8 +70,8 @@ def freesurfer_run(
     """Run the clean room of FreeSurfer's ``tool`` (``talairach_avi``, ``getfullpath``, ...) with
     FreeSurfer's arguments in this process (without the GIL): ``(exit code, standard output,
     standard error)``. ``env`` stands for the process environment (never read or changed);
-    relative names start in ``cwd`` (``mri_ca_register``, ``mri_em_register``
-    and ``talairach_avi`` only; ``None``: the current folder);
+    relative names start in ``cwd`` (``mri_ca_label``, ``mri_ca_register``,
+    ``mri_em_register`` and ``talairach_avi`` only; ``None``: the current folder);
     ``atlas_dir`` is the folder of the tool's atlases. ``KeyError`` for another tool."""
 
 def freesurfer_header(
@@ -720,13 +720,14 @@ def ants_program(
     outputs: list[str],
     n_threads: int = 1,
     upstream_defects: str = "fix",
-) -> tuple[int, str, str, dict[str, tuple[np.ndarray, np.ndarray, bytes]]]:
+) -> tuple[int, str, str, dict[str, Any]]:
     """Run ``ImageMath``, ``ThresholdImage``, ``MultiplyImages``, ``SmoothImage``, ``N4BiasFieldCorrection``,
     ``DenoiseImage``, ``ResampleImageBySpacing``, ``ResampleImage``, ``antsRegistration``,
     ``antsAI``, ``antsAffineInitializer`` or ``Atropos`` with ``args`` on in-memory ``inputs``
     (by placeholder name; a string value is a file the name stands for; other names are files);
-    writes to ``outputs`` names are returned:
-    ``(exit_code, stdout, stderr, {name: (data, ras_affine, descrip)})``. The program runs in
+    writes to ``outputs`` names (one ending in ``*`` is every name it begins) are returned:
+    ``(exit_code, stdout, stderr, {name: (data, ras_affine, descrip)})``, a text file's value its
+    text. The program runs in
     the D13 mode ``upstream_defects``; its notices are lines of ``stderr``."""
 
 def ants_file_program(

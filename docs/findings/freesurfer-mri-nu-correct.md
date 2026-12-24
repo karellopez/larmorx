@@ -36,13 +36,10 @@ volume), with a larmorx line saying so; the probe runs the official script with 
   writes (`fs::error`, `fs::warning`: `std::cerr` is tied to `std::cout`, so `ErrorPrintf` and
   `ErrorExit` flush standard output first; observed: `mri_binarize`'s options before `error:
   mghRead(...): could not open file` for a missing mask). `Sh::run_merged` keeps larmorx's notice
-  lines out of the pipe (they go to the script's standard error). The ports of
-  `AntsN4BiasFieldCorrectionFs` and `mri_mask` write their standard output at their end (a buffer
-  `Cout` that models what a crash loses): with an error message of theirs in the pipe the order
-  is not reproduced (N4 on an input holding NaNs: `NaN found at voxel ...` comes before `error:
-  WARNING: <n> NaNs found` in FreeSurfer's log, after it in the port's; a larmorx line says so;
-  the probe's 2 such cases are `UNMODELLED`). Track C's item: write `Cout`'s flushed part through
-  at each flush.
+  lines out of the pipe (they go to the script's standard error). Until relay 83 the
+  ports of `AntsN4BiasFieldCorrectionFs` and `mri_mask` wrote their standard output at their end, so an error message
+  of theirs came first (N4 on an input holding NaNs: 2 cases not reproduced). They pass it on as the C library does now
+  (fs.core's `cstdout`): identical.
 - **A program a signal ends**: tcsh prints `Segmentation fault ` (`Abort `, `Floating exception `,
   `Bus error `, `Killed `), a blank at the end where `(core dumped)` would go, after the pipeline;
   status 128 + the signal. A ported program's status 139 (134, ...) stands for FreeSurfer's crash.
@@ -99,9 +96,9 @@ pairs (numbers of 20 orders of magnitude, signs, `nan`, `inf`, zeros, several wo
 
 ## Validation (relay 62)
 
-- Probe (`check.py`, 85 cases: 83 recorded and 2 heavy): `reproduce` 81 identical, 4 not
-  reproduced (N4 on two threads, FS-1332; `--debug`; the two NaN inputs' stream order), 0
-  different; the default 74 identical, 7 explained by a notice, 4 not reproduced, 0 unexplained.
+- Probe (`check.py`, 85 cases: 83 recorded and 2 heavy): `reproduce` 83 identical, 2 not
+  reproduced (N4 on two threads, FS-1332; `--debug`), 0 different; the default 74 identical, 9 explained by a
+  notice, 2 not reproduced, 0 unexplained (run again in relay 83; relay 62: 81 and 4, the two NaN inputs' stream order).
 - recon-all's 18 recorded steps (one thread): `reproduce` 18 of 18 (`orig_nu.mgz`, `nu.mgz` byte
   for byte but FreeSurfer's provenance; the log: only `uname -a`'s kernel, which changed since the
   recordings); the default 12 of 18 (ds000005 and ds000228: N4's correctly rounded functions'

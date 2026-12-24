@@ -303,17 +303,19 @@ WAITS = re.compile(r"FStagsIO::skip_tag\(\): tag=.*failed to calloc")
 def compare(line: str, where: Path) -> tuple[str, str]:
     """:func:`compare_once`; a difference where FreeSurfer's own runs differ, or that waits for the
     library, is counted by that name."""
-    problem, how = compare_once(line, where)
+    got = runs(line, where)
+    problem, how = compare_once(got)
     if not problem:
         return problem, how
     words = shlex.split(line)
     if any("=" in w for w in words[:1]):
         return problem, how
-    # (what differs by chance may agree twice)
-    answers = []
+    # (what differs by chance may agree twice; the first run, the one compared, is one of them)
+    answers = [got[0][0]]
     for _ in range(8):
         with capped():
-            answers.append(official("mri_info", words, where, {}))
+            code, *texts = official("mri_info", words, where, {})
+        answers.append((code, *map(without_time, texts)))
         files_written(where)
         if answers[-1] != answers[0]:
             return "", "FreeSurfer's own runs differ"
@@ -322,9 +324,10 @@ def compare(line: str, where: Path) -> tuple[str, str]:
     return problem, how
 
 
-def compare_once(line: str, where: Path) -> tuple[str, str]:
-    """What is wrong with larmorx's answers to a line (empty: nothing), and how it was compared."""
-    theirs, same, default, said, named = runs(line, where)
+def compare_once(got: tuple) -> tuple[str, str]:
+    """What is wrong with larmorx's answers to a line (:func:`runs`; empty: nothing), and how it was
+    compared."""
+    theirs, same, default, said, named = got
     if theirs[0][0] < 0 and -theirs[0][0] not in CRASHES:
         return f"FreeSurfer was stopped by signal {-theirs[0][0]}: no answer to compare", ""
     if theirs[0][0] < 0:

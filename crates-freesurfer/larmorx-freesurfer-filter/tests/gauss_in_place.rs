@@ -1,19 +1,23 @@
 // SPDX-License-Identifier: LicenseRef-FreeSurfer
 // Part of larmorx-freesurfer (FreeSurfer's licence; see crates-freesurfer/LICENSE). Copyright
 // 2026 Karel Lopez Vilaret.
-//! `gauss::mri_gaussian_smooth_in_place` gives the bytes of `conv::mri_gaussian_smooth` (the port of
-//! `MRIgaussianSmoothNI` line by line): odd extents, one voxel along an axis, two frames, voxels of
-//! other sizes, narrow and wide kernels (one so narrow that its weights are no numbers), zeros of both signs and very small values, values it hands
-//! over (not a number, infinite, very large), a volume of bytes, at one and more threads and in every
+//! `MRIgaussianSmoothNI`'s fast way (the crate's `gauss.rs`) gives the bytes of its lines one by one
+//! (the way the diagnostic lines take, `MatrixMultiply` for each line): odd extents, one voxel along
+//! an axis, two frames, voxels of other sizes, narrow and wide kernels (one so narrow that its
+//! weights are no numbers), one axis or two alone, the mixture of two Gaussians, zeros of both signs
+//! and very small values, values the fast way refuses (not a number, infinite, very large), volumes
+//! of bytes, short and unsigned short numbers up to their ends, at one and more threads and in every
 //! width of vectors of this machine.
 
 use larmorx_core::defects::UpstreamDefects;
 use larmorx_core::wide;
+use larmorx_freesurfer_core::diag::DIAG_VERBOSE;
 use larmorx_freesurfer_core::globals::Globals;
-use larmorx_freesurfer_filter::conv::mri_gaussian_smooth;
-use larmorx_freesurfer_filter::gauss::mri_gaussian_smooth_in_place;
+use larmorx_freesurfer_filter::conv::{Smni, mri_gaussian_smooth, mri_gaussian_smooth_ni};
 use larmorx_freesurfer_mri::copy::mri_copy;
-use larmorx_freesurfer_mri::mri::{MRI_FLOAT, MRI_UCHAR, Mri, mri_alloc_sequence};
+use larmorx_freesurfer_mri::mri::{
+    MRI_FLOAT, MRI_SHORT, MRI_UCHAR, MRI_USHRT, Mri, mri_alloc_sequence,
+};
 use larmorx_freesurfer_volume::arith::Pair;
 
 fn volume(g: &mut Globals, (w, h, d, nf): (i32, i32, i32, i32), mtype: i32, odd: u32) -> Mri {
@@ -29,6 +33,18 @@ fn volume(g: &mut Globals, (w, h, d, nf): (i32, i32, i32, i32), mtype: i32, odd:
     };
     if mtype == MRI_UCHAR {
         c.fill_with(|| next() as u8);
+        return m;
+    }
+    if mtype != MRI_FLOAT {
+        // blocks at both ends of the type's range (the clipping) among the others
+        for (i, b) in c.as_chunks_mut::<2>().0.iter_mut().enumerate() {
+            *b = match i / 23 % 5 {
+                0 => i16::MIN.to_le_bytes(),
+                1 => i16::MAX.to_le_bytes(),
+                2 => [255, 255],
+                _ => (next() as u16).to_le_bytes(),
+            };
+        }
         return m;
     }
     for (i, b) in c.as_chunks_mut::<4>().0.iter_mut().enumerate() {
@@ -56,7 +72,7 @@ fn the_bytes_are_those_of_the_lines_one_by_one() {
         (17, 13, 11, 2),
         (40, 1, 9, 1),
         (1, 6, 33, 1),
-        (64, 50, 34, 1),
+        (33, 20, 14, 1),
     ];
     let mut compared = 0;
     for (k, &size) in sizes.iter().enumerate() {
@@ -66,35 +82,56 @@ fn the_bytes_are_those_of_the_lines_one_by_one() {
             (MRI_FLOAT, f32::NEG_INFINITY.to_bits()),
             (MRI_FLOAT, 3e30f32.to_bits()),
             (MRI_UCHAR, 0),
+            (MRI_SHORT, 0),
+            (MRI_USHRT, 0),
         ] {
-            if k > 0 && odd != 0 {
+            if k > 0 && (odd != 0 || mtype == MRI_USHRT) {
                 continue;
             }
-            for std in [1e-25, 0.3, 1.7, 12.0] {
+            let mixture = Smni {
+                cw1: 0.75,
+                cstd2: 3.0,
+                rw1: 0.5,
+                rstd2: 2.5,
+                sw1: 0.9,
+                sstd2: 4.0,
+            };
+            for (std, smni) in [
+                ([1e-25; 3], Smni::default()),
+                ([0.3; 3], Smni::default()),
+                ([1.7; 3], Smni::default()),
+                ([12.0; 3], Smni::default()),
+                ([1.7, 0.0, 0.0], Smni::default()),
+                ([0.0, 0.9, 2.0], Smni::default()),
+                ([0.0, 0.0, 1.2], Smni::default()),
+                ([1.2, 2.0, 0.0], mixture),
+                ([1.2, 2.0, 1.7], mixture),
+            ] {
                 let mut g = Globals::new(UpstreamDefects::Reproduce);
                 let (mut o, mut e) = (Vec::new(), Vec::new());
                 let mut src = volume(&mut g, size, mtype, odd);
                 (src.vg.xsize, src.vg.ysize, src.vg.zsize) = (1.0, 0.75, 2.5);
-                let copy = |g: &mut Globals| {
-                    mri_copy(g, &mut Vec::new(), &mut Vec::new(), &src, None)
+                let mut smoothed = |g: &mut Globals| {
+                    let mut m = mri_copy(g, &mut o, &mut e, &src, None)
                         .expect("a copy")
-                        .into_new()
-                        .expect("a copy")
+                        .unwrap_new();
+                    let p = Pair::Same(&mut m);
+                    mri_gaussian_smooth_ni(g, &mut o, &mut e, p, std[0], std[1], std[2], &smni)
+                        .expect("smoothed");
+                    m.chunk
                 };
-                let mut want = copy(&mut g);
-                mri_gaussian_smooth(&mut g, &mut o, &mut e, Pair::Same(&mut want), std, 1)
-                    .expect("smoothed");
+                g.gdiag_no = 1;
+                let diag = g.gdiag;
+                g.gdiag |= DIAG_VERBOSE;
+                let want = smoothed(&mut g);
+                (g.gdiag_no, g.gdiag) = (0, diag);
                 for threads in [1, 3] {
                     for width in wide::widths() {
                         wide::limit(width);
                         g.threads = threads;
-                        let mut got = copy(&mut g);
-                        let done =
-                            mri_gaussian_smooth_in_place(&mut g, &mut o, &mut e, &mut got, std, 1);
-                        assert!(done.expect("smoothed"));
                         assert!(
-                            got.chunk == want.chunk,
-                            "{size:?} {mtype} {odd:x} {std} {threads} {width:?}"
+                            smoothed(&mut g) == want,
+                            "{size:?} {mtype} {odd:x} {std:?} {threads} {width:?}"
                         );
                         compared += 1;
                     }
@@ -103,12 +140,13 @@ fn the_bytes_are_those_of_the_lines_one_by_one() {
         }
     }
     wide::limit(wide::Width::Avx512);
-    assert!(compared >= 88);
+    // (16 volumes, nine kernels, two numbers of threads, in each width the processor has: one on ARM)
+    assert_eq!(compared, 16 * 9 * 2 * wide::widths().count());
     // `norm` 0 is refused, as there
     let mut g = Globals::new(UpstreamDefects::Reproduce);
     let mut m = volume(&mut g, (4, 4, 4, 1), MRI_FLOAT, 0);
     let mut o = Vec::new();
-    let done = mri_gaussian_smooth_in_place(&mut g, &mut o, &mut Vec::new(), &mut m, 1.0, 0);
-    assert!(!done.expect("no failure"));
+    let done = mri_gaussian_smooth(&mut g, &mut o, &mut Vec::new(), Pair::Same(&mut m), 1.0, 0);
+    assert!(done.expect("no failure").is_null());
     assert!(!o.is_empty());
 }

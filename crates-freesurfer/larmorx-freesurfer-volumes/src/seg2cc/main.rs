@@ -491,8 +491,7 @@ pub fn main(sh: &mut Sh, args: &[String]) -> Flow {
 /// (`error_exit`: `ERROR: <cmd>`, status 1).
 fn step(sh: &mut Sh, lf: &Log, cmd: &[String]) -> Flow {
     sh.tee_echo(lf, cmd);
-    let (status, out) = sh.fs_time(&cmd[0], &cmd[1..]);
-    let t = sh.tee(lf, &out);
+    let (status, t) = sh.tee_program(lf, &cmd[0], &cmd[1..], true);
     if status != 0 || t != 0 {
         let mut words = vec!["ERROR:".to_owned()];
         words.extend(cmd.iter().cloned());

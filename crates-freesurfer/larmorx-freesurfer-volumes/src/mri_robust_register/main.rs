@@ -136,7 +136,7 @@ const STRLEN: usize = 1024;
 /// `mri_robust_register`'s entry point: its original arguments (without the program's name), the
 /// settings, the two streams; the exit status. The notices of the run follow on standard error.
 pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    let mut g = Globals::new(settings.mode);
+    let mut g = Globals::of(settings);
     g.stderr.read_write = system::stderr_read_write();
     let stdin = std::io::stdin();
     let mut input = stdin.lock();

@@ -474,6 +474,7 @@ PROBE = Probe(
     cases=cases,
     inputs={"small": make_small, "big": make_big},
     refused=("--debug",),
+    drawn=drawn,
 )
 
 if __name__ == "__main__":

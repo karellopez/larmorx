@@ -11,7 +11,7 @@ foundations, track E, relay 47, 2026-12-23) from FreeSurfer 8.2.0's source, blac
 | §1 Where it runs, §2 The reading path | READY: the options spec's §2 to §4c checked by a model (§5.3) |
 | §3 What must hold and what is free | written; **the orchestrator's word wanted on the frees (§3.3)** |
 | §4 The random numbers | READY |
-| §5 FreeSurfer's own spread | first numbers (@@STATE@@); the next relay completes them |
+| §5 FreeSurfer's own spread | first numbers (two runs on eight hemispheres of twelve; the others under way); the next relay completes them |
 | §6 The judging rule | **a FIRST DESIGN, not to be used**: its measures are there and tried on FreeSurfer's own runs, its limits wait for §5 |
 | §7 The speed plan | first estimates |
 | §8 What is left to do | the plan of the next relays |
@@ -96,14 +96,44 @@ it might as well have given, and a program cannot come near it by being nearly t
 ## 5. FreeSurfer's own spread
 
 **The tool**: `validation/investigations/freesurfer-mris-fix-topology-compare/topology.py` (open; its README has every command). Its runs are recon-all's call with another seed (`s1` to `s5`) or the last bit of 1 % of the original surface's vertices changed (`e1`), each with `-verbose_low`, which makes the program say the terms of each defect's first and
-kept patch and changes no number **(observed)**. They were made with larmorx's replica under `reproduce`, which gives FreeSurfer's files bit for bit @@PROOF@@.
+kept patch and changes no number **(observed)**. They were made with larmorx's replica under `reproduce`, which gives FreeSurfer's files bit for bit in every one of the runs compared (seed 1 on three hemispheres; seed 1234 on all twelve, recorded).
 
-@@SPREAD@@
+### 5.1 What the search brings
+
+Over the first eleven runs (331 defects): a defect's search takes 29 generations on average, 23 for the smallest, 38 for those of 200 to 1,000 vertices. It lifts the fitness by about 6 (from about -93 to -87): 1.1 by the curvatures' term, 0.6 by the faces', 0.4 by the vertices', 0.1 by the normals', and 4 by the volume's (0.4, times ten). A finished patch holds a quarter
+to a third of a small defect's vertices, a tenth of a large one's: **most of a large defect is folded surface that goes away**.
+
+### 5.2 How far two runs lie apart
+
+FIRST NUMBERS, from two runs a hemisphere (the seeds 1234 and 1): the spread is the deviation of a defect's fitness between runs; "patches apart" the mean distance between a run's patch and the recorded one (the tool's README says how it is measured; two samplings of one surface lie 0.02 mm apart by it (observed)).
+
+| hemisphere | defects | fitness: first patch, kept | its spread between runs | patches apart, mm: mean, largest | vertices in one surface more than in the other |
+|---|---|---|---|---|---|
+| ds000005-sub-01 lh | 15 | -98.3, -88.4 | 1.19 | 0.115, 0.32 | 16 |
+| ds000005-sub-01 rh | 15 | -88.6, -82.6 | 0.30 | 0.116, 0.19 | 5 |
+| ds000228-sub-pixar008 lh | 28 | -92.9, -84.8 | 2.36 | 0.098, 0.17 | 31 |
+| ds000228-sub-pixar008 rh | 27 | -92.3, -84.3 | 0.57 | 0.117, 0.30 | 28 |
+| ds002422-sub-02 lh | 35 | -99.9, -93.5 | 0.71 | 0.162, 0.60 | 105 |
+| ds002422-sub-02 rh | 40 | -84.6, -80.7 | 1.56 | 0.127, 0.97 | 196 |
+| ds005003-sub-RS001 lh | 28 | -83.7, -78.9 | 0.72 | 0.140, 0.33 | 143 |
+| ds005454-sub-16 lh | 15 | -103.6, -96.9 | 0.46 | 0.140, 0.49 | 67 |
+
+| defects of | how many | gained by the search | spread between runs: median, root mean square | patches apart, mm: median, 90 % below |
+|---|---|---|---|---|
+| fewer than 20 vertices | 42 | 4.9 | 0.15, 0.65 | 0.043, 0.10 |
+| 20 to 49 | 69 | 5.9 | 0.30, 1.55 | 0.103, 0.17 |
+| 50 to 199 | 59 | 7.6 | 0.38, 0.86 | 0.142, 0.20 |
+| 200 to 999 | 25 | 7.2 | 0.43, 0.70 | 0.193, 0.33 |
+| 1,000 or more | 8 | 6.8 | 0.64, 3.18 | 0.254, 0.71 |
+| all | 203 | 6.4 | 0.31, 1.26 | 0.111, 0.21 |
+
+**What it says so far.** Half the defects reach the same fitness within a third of a unit whatever the draws, a twentieth of what the search gains; a few find another kind of patch altogether (the root mean square is four times the median). Two such patches lie a tenth of a millimetre apart in the middle, which is less than the surfaces that grow from them move
+afterwards. The vertices and faces outside the defects are the same in every run, bit for bit. **The search's draws matter little where the defect is small and much where it is large**: a clean room that searches the large ones better will be seen there.
 
 ### 5.3 The measure itself, and the check of the text
 
 A program written from the options spec's §2 to §4c alone (**closed** to the clean room: by this text's own writer) gives, before the search, the three defect files of the twelve recorded hemispheres byte for byte and every line with a number, and after it, **from nothing but the finished surface, the five terms of each defect's patch** as
-the run itself said them: @@FITTEXT@@ **(observed)**. So the measure is FreeSurfer's own, and any program's surface can be held against it. It found seven places where the options spec could be read wrongly; they are corrected there.
+the run itself said them: of 630 defects in 21 runs 582 in all five terms to the fourth decimal; the others differ by at most 0.06 in a fitness of about -90, most of them large ones by a thousandth in the volume term, where a few voxels lie at the same distance from two faces **(observed)**. So the measure is FreeSurfer's own, and any program's surface can be held against it. It found seven places where the options spec could be read wrongly; they are corrected there.
 
 ## 6. The judging rule: a first design
 

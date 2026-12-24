@@ -14,6 +14,7 @@
 //! programs run one after the other in one process (`recon-all`'s replica) or side by side in
 //! tests each start from FreeSurfer's initial values.
 
+use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -21,8 +22,10 @@ use std::time::Instant;
 
 use larmorx_core::defects::{Notices, UpstreamDefects};
 use larmorx_core::drand48::Drand48;
+use larmorx_core::math::{Libm, Rounding, rounding};
 
 use crate::random::Random;
+use crate::run::Settings;
 use crate::utils::LogicReports;
 use crate::xdebug::XDebug;
 
@@ -170,6 +173,11 @@ pub struct Globals {
     pub threads: usize,
     /// D13's choice and the notices of the defects that changed this run's results.
     pub notices: Notices,
+    /// `--rounding`'s choice for this run ([`Globals::of`]); `Auto` for a run without settings.
+    pub rounding: Rounding,
+    /// What `Rounding::Auto` means with `fix` in this program: the C library's own functions
+    /// ([`Globals::of_original_rounding`]) instead of the exactly rounded ones.
+    pub original_rounding_by_default: bool,
 }
 
 /// The functions whose calls gcamorph.h counts, in the order `mri_ca_register` prints them.
@@ -387,7 +395,67 @@ impl Globals {
             stderr: StderrState::default(),
             threads: 1,
             notices: Notices::new(mode),
+            rounding: Rounding::Auto,
+            original_rounding_by_default: false,
         }
+    }
+
+    /// The globals of a program run with `settings`: D13's mode, and larmorx's `--rounding`,
+    /// which the settings' environment holds (`larmorx_core::math::rounding::ENV`; the command
+    /// line refuses another value before the program starts, here it counts as `auto`).
+    pub fn of(settings: &Settings) -> Self {
+        let rounding = settings.env.get(rounding::ENV).map(OsString::as_os_str);
+        Globals {
+            rounding: Rounding::from_value(rounding).unwrap_or_default(),
+            ..Globals::new(settings.mode)
+        }
+    }
+
+    /// [`Globals::of`] for a program that computes with the C library's own functions unless
+    /// `--rounding exact` is asked for (the user's decision of 2026-12-23: `mri_watershed`,
+    /// `mris_fix_topology` and `mris_register`, whose searches end elsewhere for a last bit).
+    pub fn of_original_rounding(settings: &Settings) -> Self {
+        Globals {
+            original_rounding_by_default: true,
+            ..Globals::of(settings)
+        }
+    }
+
+    /// New globals for a part of this run: FreeSurfer's initial values, this run's mode and
+    /// rounding.
+    pub fn renewed(&self) -> Self {
+        Globals {
+            rounding: self.rounding,
+            original_rounding_by_default: self.original_rounding_by_default,
+            ..Globals::new(self.mode())
+        }
+    }
+
+    /// Whether this run's exponentials, logarithms, powers and the like are the C library's own
+    /// (glibc 2.35's, as FreeSurfer's build calls them) instead of the exactly rounded ones: what
+    /// `--rounding` says, else `reproduce` or the program's own default.
+    pub fn original_rounding(&self) -> bool {
+        self.rounding
+            .is_original(self.notices.reproduce() || self.original_rounding_by_default)
+    }
+
+    /// The C library's functions of this run. The witness of GLIBC-07 looks only where the
+    /// choice of the functions is D13's (exactly rounded with `fix`, the C library's with
+    /// `reproduce`): a run asked for the other combination corrects and reproduces nothing by it.
+    pub fn libm(&self) -> Libm {
+        let original = self.original_rounding();
+        Libm::of(original, original == self.notices.reproduce())
+    }
+
+    /// [`Globals::libm`] without the witness.
+    pub fn libm_quiet(&self) -> Libm {
+        Libm::of(self.original_rounding(), false)
+    }
+
+    /// The C library's own functions in both modes, exactly rounded only for `--rounding exact`:
+    /// for the sites where larmorx takes FreeSurfer's with `fix` too. Without the witness.
+    pub fn libm_original(&self) -> Libm {
+        Libm::of(self.rounding.is_original(true), false)
     }
 
     /// D13's choice.
@@ -399,6 +467,7 @@ impl Globals {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::run::Environment;
 
     #[test]
     fn freesurfer_initial_values() {
@@ -411,5 +480,46 @@ mod tests {
         );
         assert!(!g.exceptions && g.error_log.is_none());
         assert_eq!(g.mode(), UpstreamDefects::Fix);
+    }
+
+    /// Which functions a run computes with, for every mode, `--rounding` and kind of program; the
+    /// witness only where the choice is D13's.
+    #[test]
+    fn the_rounding_of_a_run() {
+        use UpstreamDefects::{Fix, Reproduce};
+        for (value, mode, by_default, original, watch, always) in [
+            (None, Fix, false, false, true, true),
+            (None, Reproduce, false, true, true, true),
+            (None, Fix, true, true, false, true),
+            (None, Reproduce, true, true, true, true),
+            (Some("auto"), Fix, true, true, false, true),
+            (Some("exact"), Fix, false, false, true, false),
+            (Some("exact"), Fix, true, false, true, false),
+            (Some("exact"), Reproduce, true, false, false, false),
+            (Some("original"), Fix, false, true, false, true),
+            (Some("original"), Reproduce, false, true, true, true),
+        ] {
+            let settings = Settings {
+                mode,
+                env: Environment::from_pairs(value.map(|v| (rounding::ENV, v))),
+                ..Settings::default()
+            };
+            let g = if by_default {
+                Globals::of_original_rounding(&settings)
+            } else {
+                Globals::of(&settings)
+            };
+            for g in [&g, &g.renewed()] {
+                let case = (value, mode, by_default);
+                assert_eq!(g.mode(), mode, "{case:?}");
+                assert_eq!(g.original_rounding(), original, "{case:?}");
+                let l = g.libm();
+                assert_eq!((l.is_glibc(), l.watching()), (original, watch), "{case:?}");
+                let l = g.libm_quiet();
+                assert_eq!((l.is_glibc(), l.watching()), (original, false), "{case:?}");
+                let l = g.libm_original();
+                assert_eq!((l.is_glibc(), l.watching()), (always, false), "{case:?}");
+            }
+        }
     }
 }

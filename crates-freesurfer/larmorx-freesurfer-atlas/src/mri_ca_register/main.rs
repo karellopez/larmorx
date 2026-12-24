@@ -40,8 +40,8 @@ use larmorx_core::defects::{
     FS_271, FS_1347, FS_1348, FS_1358, FS_1359, FS_1360, FS_1361, FS_1362, FS_1409, FS_1410,
     FS_1411, FS_1419, FS_1420, FS_1421, FS_1423, FS_1471, FS_1477, FS_1483,
 };
-use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::cstd::{atof, atoi, fmt_f, note_glibc07};
+use larmorx_freesurfer_core::cstdout;
 use larmorx_freesurfer_core::diag::{DIAG_WRITE, diag_init, verbose_on};
 use larmorx_freesurfer_core::globals::{Globals, gcam_call};
 use larmorx_freesurfer_core::help_xml::output_help_xml;
@@ -141,7 +141,6 @@ use larmorx_freesurfer_volume::ltawrite::{lta_read, lta_write};
 use larmorx_freesurfer_volume::mrihisto::mri_histogram;
 use larmorx_freesurfer_volume::mriset::{mri_dilate, mri_mask};
 use larmorx_freesurfer_volume::sample::{SAMPLE_TRILINEAR, sample_volume};
-use larmorx_freesurfer_volumes::mri_mask::main::Cout;
 
 /// The program's name as `argv[0]` gives it (recon-all runs it by name).
 pub const NAME: &str = "mri_ca_register";
@@ -374,7 +373,7 @@ pub fn default_parms() -> GcamParms {
 
 /// The streams and the environment of a run.
 pub struct Run<'a, 'b> {
-    pub out: &'a mut Cout,
+    pub out: &'a mut dyn Write,
     pub err: &'a mut dyn Write,
     pub env: &'b Environment,
     pub dir: Option<&'b Path>,
@@ -385,7 +384,7 @@ pub struct Run<'a, 'b> {
 /// `mri_ca_register`'s entry point: its original arguments (without the program's name), the
 /// settings, the two streams; the exit status. The notices of the run follow on standard error.
 pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    let mut g = Globals::new(settings.mode);
+    let mut g = Globals::of(settings);
     g.stderr.read_write = system::stderr_read_write();
     let status = run_with(
         &mut g,
@@ -413,12 +412,14 @@ pub fn run_with(
 ) -> u8 {
     larmorx_freesurfer_gca::register_io();
     g.threads = larmorx_freesurfer_core::romp::run_threads(threads);
-    let mut cout = Cout::new(g);
+    let streams = cstdout::streams(g, out);
     let status = {
         let mut terr = log::TrackedErr::new(g, &mut *err);
+        let mut cerr = streams.err(&mut terr);
+        let mut cout = streams.out();
         let mut r = Run {
             out: &mut cout,
-            err: &mut terr,
+            err: &mut cerr,
             env,
             dir,
             threads,
@@ -428,13 +429,7 @@ pub fn run_with(
             Err(f) => f.status(),
         }
     };
-    let keep = if matches!(status, 134 | 136 | 139) && g.notices.reproduce() {
-        cout.kept_by_crash()
-    } else {
-        cout.buf.len()
-    };
-    let _ = out.write_all(&cout.buf[..keep]);
-    let _ = out.flush();
+    streams.finish(matches!(status, 134 | 136 | 139) && g.notices.reproduce());
     status
 }
 
@@ -628,7 +623,7 @@ fn remove_bright_stuff(
         );
     }
     // dilate it by 0.5 cm
-    let libm = Libm::new(g.mode());
+    let libm = g.libm();
     let vol = sse::mul(sse::mul(mri.xsize, mri.ysize), mri.zsize);
     let five_mm = nint(
         g,
@@ -2526,7 +2521,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
             "mapping GCA into {}-dimensional FLASH space...",
             mri_inputs.nframes
         );
-        let flm = Libm::quiet(g.mode());
+        let flm = g.libm_quiet();
         gca = gca_create_flash_gca_from_parameter_gca(
             g,
             r.out,
@@ -2584,7 +2579,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
                 "mapping {}-dimensional flash atlas into {ninputs}-dimensional input space",
                 gca.ninputs
             );
-            let flm = Libm::quiet(g.mode());
+            let flm = g.libm_quiet();
             gca = gca_create_flash_gca_from_flash_gca(
                 g, r.out, r.err, &flm, &gca, &trs, &fas, &tes, -1,
             )?;
@@ -2659,7 +2654,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     }
     if let Some(fname) = o.tissue_parms_fname.clone() {
         // the FLASH forward model
-        let flm = Libm::quiet(g.mode());
+        let flm = g.libm_quiet();
         gca_renormalize_to_flash(
             g,
             r.out,

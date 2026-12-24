@@ -19,7 +19,7 @@ use std::path::PathBuf;
 use larmorx_freesurfer_core::ctime;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::run::{Program, Settings};
-use larmorx_freesurfer_volumes::script::{Flow, Sh};
+use larmorx_freesurfer_volumes::script::{Flow, Log, Sh};
 
 pub mod fsr_getxopts;
 pub mod label_cortex;
@@ -48,13 +48,13 @@ pub fn run(sh: &mut Sh, prog: &str, args: &[String]) -> u8 {
     status
 }
 
-/// `prog args |& ...`: a program's two streams in one pipe and its status: a compiled program's as
-/// [`Sh::run_merged_in`] orders them (its standard output through the C library's buffer), a script's as
-/// it writes them. larmorx's own notice lines go to the script's standard error.
-pub fn run_piped(sh: &mut Sh, prog: &str, args: &[String]) -> (u8, Vec<u8>) {
+/// `prog args |& tee -a $LF`: a program's two streams in one pipe, on standard output and in the log as
+/// they come: its status and `tee`'s: a compiled program's as [`Sh::run_merged_live`] orders them (its standard
+/// output through the C library's buffer), a script's as it writes them. larmorx's own notice lines go to
+/// the script's standard error.
+pub fn run_piped(sh: &mut Sh, lf: &Log, prog: &str, args: &[String]) -> (u8, u8) {
     if !["fscalc", "mri_mergelabels"].contains(&prog) {
-        let t = tables();
-        return sh.run_merged_in(&t, prog, args);
+        return sh.tee_merged(lf, &tables(), prog, args, false);
     }
     let pipe = RefCell::new(Vec::new());
     let status = with(sh, prog, args, &mut Both(&pipe), &mut Both(&pipe));
@@ -67,14 +67,13 @@ pub fn run_piped(sh: &mut Sh, prog: &str, args: &[String]) -> (u8, Vec<u8>) {
         }
     }
     let _ = sh.err.write_all(&notes);
-    (status, bytes)
+    let t = sh.tee(lf, &bytes);
+    (status, t)
 }
 
-/// `fs_time prog args |& ...`: a program's two streams in one pipe, its status, and the lines of
-/// `fs_time`.
-pub fn run_timed(sh: &mut Sh, prog: &str, args: &[String]) -> (u8, Vec<u8>) {
-    let t = tables();
-    sh.fs_time_merged_in(&t, prog, args)
+/// `fs_time prog args |& tee -a $LF`: the same with the lines of `fs_time`.
+pub fn run_timed(sh: &mut Sh, lf: &Log, prog: &str, args: &[String]) -> (u8, u8) {
+    sh.tee_merged(lf, &tables(), prog, args, true)
 }
 
 /// `ln -sf <target> <name>` in the script's folder (GNU ln): a symbolic link in the place of what is

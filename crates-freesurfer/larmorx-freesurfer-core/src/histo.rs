@@ -87,7 +87,6 @@ use std::io::Write;
 use std::path::Path;
 
 use larmorx_core::defects::{FS_18, FS_19, FS_20, FS_21, FS_22, FS_23, FS_24, FS_50, FS_51};
-use larmorx_core::math::Libm;
 
 use crate::affine::float_to_int;
 use crate::cscan::ERANGE;
@@ -539,7 +538,7 @@ pub fn histo_clear_bins_in_place(h: &mut Histogram, min_val: i32, max_val: i32) 
 
 /// `HISTOsmooth`'s kernel: `len` weights (at most 2000), normalised to sum 1 in `float`.
 fn smooth_kernel(g: &mut Globals, sigma: f32) -> Vec<f32> {
-    let libm = Libm::new(g.mode());
+    let libm = g.libm();
     let mut len = nint(g, f64::from(8.0f32 * sigma)) + 1;
     if (len / 2) * 2 == len {
         len += 1;
@@ -1721,7 +1720,7 @@ pub fn histo_robust_gaussian_fit(
     h: &mut Histogram,
     max_percentile: f64,
 ) -> Result<(i32, Option<f64>, Option<f64>), Fatal> {
-    let libm = Libm::new(g.mode());
+    let libm = g.libm();
     let erange = std::cell::Cell::new(false);
     let exp = |x: f64| {
         let y = libm.exp(x);
@@ -1968,7 +1967,7 @@ pub fn histo_abs(
 /// `HISTOgetEntropy(h)`: `-sum p log p` over the bins with a count above 0, `p` the count over
 /// [`histo_total`] (in `double`).
 pub fn histo_get_entropy(g: &mut Globals, h: &Histogram) -> f64 {
-    let libm = Libm::new(g.mode());
+    let libm = g.libm();
     let total = f64::from(histo_total(g, h));
     let mut entropy = 0.0f64;
     for &c in &h.counts[..h.n()] {

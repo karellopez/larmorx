@@ -7,17 +7,32 @@
 //! error (larmorx's notices left out) and outputs' digests, against the value FreeSurfer 8.2.0's
 //! official program gives on the same inputs (`validation/probes/fs-register/prog.py --golden`,
 //! Linux x64) with `reproduce`, and against the port's own Linux x64 value with the default; the
-//! first case at 1 and 4 threads (one answer; release builds).
+//! first case at 1 and 4 threads (one answer; release builds), and the case no defect touches with
+//! each `--rounding`.
 
 #[path = "mris_register_golden/common.rs"]
 mod common;
 
 use larmorx_core::defects::UpstreamDefects;
+use sha2::{Digest, Sha256};
 
 /// Recorded 2026-12-22 by `prog.py --golden` from the official program on Linux x64.
 const OFFICIAL_SHA256: &str = "62a3dc8e8e698a098ea12157e02d1dd30f828c05b2cd0332a973f4cbcdf94d82";
-/// The port's default on Linux x64 (the correctly rounded maths).
-const FIX_SHA256: &str = "b1b686aa553e3b3936ce0158b588465fc0302a644257153cb767e95f4e3a3537";
+/// The port's default on Linux x64 (the C library's own functions since 2026-12-23).
+const FIX_SHA256: &str = "3bbe0d6f69076544b22c53560ab948b6256b53e3ce227f90e3e46f7961faf9fd";
+/// [`UNTOUCHED`] with `--rounding exact` on Linux x64.
+const EXACT_SHA256: &str = "6f9d0445ed581c27b7e02aa78e5028f2112d835db485180edc48ddf3bf22d86e";
+
+/// The case whose run meets no defect that the default corrects (`-dist 0` with two fields added).
+const UNTOUCHED: usize = 4;
+
+/// [`UNTOUCHED`]'s text with `mode` and `--rounding`'s value.
+fn untouched(mode: UpstreamDefects, rounding: &'static str) -> String {
+    let dir = tempfile::tempdir().expect("a folder");
+    let mut c = common::cases().swap_remove(UNTOUCHED);
+    c.env.push(rounding);
+    common::run_case(dir.path(), &c, mode, None)
+}
 
 #[test]
 fn reproduce_gives_the_official_outputs() {
@@ -35,6 +50,20 @@ fn fix_gives_the_recorded_outputs() {
         common::cases_digest(dir.path(), UpstreamDefects::Fix, None),
         FIX_SHA256
     );
+}
+
+/// FreeSurfer's registration by default where no defect is corrected (the C library's own
+/// functions), another one with the exactly rounded functions, in both modes.
+#[test]
+fn the_rounding_decides_the_registration() {
+    let (fix, reproduce) = (UpstreamDefects::Fix, UpstreamDefects::Reproduce);
+    let freesurfer = untouched(reproduce, "LARMORX_ROUNDING=auto");
+    assert_eq!(untouched(fix, "LARMORX_ROUNDING=auto"), freesurfer);
+    let exact = untouched(fix, "LARMORX_ROUNDING=exact");
+    assert_ne!(exact, freesurfer);
+    let digest = Sha256::digest(exact.as_bytes());
+    let digest: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+    assert_eq!(digest, EXACT_SHA256);
 }
 
 /// Release builds only: two more runs would take a debug build past its few seconds.

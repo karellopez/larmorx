@@ -10,6 +10,7 @@ and quirks. The typed functions (:func:`truncate_image_intensity`, :func:`image_
 from __future__ import annotations
 
 import os
+from dataclasses import dataclass, field
 from typing import Any
 
 import numpy as np
@@ -22,17 +23,20 @@ from larmorx.image import Image
 __all__ = [
     "ARITHMETIC",
     "ImageMathError",
+    "ImageMathOutputs",
     "add_to_zero",
     "image_arithmetic",
     "image_math",
     "image_math_operations",
+    "image_math_outputs",
     "negative_image",
     "normalize_image",
     "rescale_image",
     "truncate_image_intensity",
 ]
 
-_OUTPUT = "lx-output.nii.gz"
+_STEM, _EXTENSION = "lx-output", ".nii.gz"
+_OUTPUT = _STEM + _EXTENSION
 
 
 class ImageMathError(RuntimeError):
@@ -56,6 +60,74 @@ def _operand(value: Any, index: int, inputs: dict[str, Any]) -> str:
     return name
 
 
+@dataclass(frozen=True)
+class ImageMathOutputs:
+    """What an ImageMath operation writes and prints (:func:`image_math_outputs`)."""
+
+    #: The images by what the operation adds to the output's name: ``""`` for the output
+    #: itself, ``"0001"``, ``"0002"``, ... (``AverageLabels``), ``"0"``, ``"1"``, ...
+    #: (``CoordinateComponentImages``, ``SplitAlternatingTimeSeries``), ``"_Mask"``
+    #: (``MajorityVoting`` with a fraction).
+    images: dict[str, Image] = field(default_factory=dict)
+    #: The text file it writes (``ConvertImageToFile``, ``CountVoxelDifference``), else empty.
+    text: str = ""
+    #: What it prints (``PearsonCorrelation``, ``MinMaxMean``, ``Where``, ``total``, ...).
+    printed: str = ""
+
+
+def _run(
+    operation: str,
+    operands: tuple[Any, ...],
+    output: str,
+    dimension: int,
+    n_threads: int,
+    upstream_defects: UpstreamDefectsName,
+) -> tuple[ImageMathOutputs, str]:
+    """Run the operation in memory: its outputs, and what it said on standard error."""
+    check(upstream_defects)
+    inputs: dict[str, Any] = {}
+    args = [str(int(dimension)), output, operation]
+    args += [_operand(v, i, inputs) for i, v in enumerate(operands)]
+    code, out, err, produced = _core.ants_program(
+        "ImageMath", args, inputs, [_STEM + "*"], n_threads, upstream_defects
+    )
+    for line in err.splitlines():
+        warning = parse_line(line)
+        if warning is not None:
+            import warnings
+
+            warnings.warn(warning, stacklevel=3)
+    if code != 0:
+        message = "\n".join(s for s in (err.strip(), out.strip()) if s)
+        raise ImageMathError(message or f"ImageMath {operation} failed")
+    images, text = {}, ""
+    for name, value in sorted(produced.items()):
+        if isinstance(value, str):
+            text = value
+        else:
+            data, affine, _descrip = value
+            images[name.removeprefix(_STEM).removesuffix(_EXTENSION)] = Image(data, affine)
+    return ImageMathOutputs(images, text, out), err
+
+
+def image_math_outputs(
+    operation: str,
+    *operands: Any,
+    dimension: int = 3,
+    n_threads: int = 1,
+    upstream_defects: UpstreamDefectsName = "fix",
+) -> ImageMathOutputs:
+    """:func:`image_math` for an operation that writes several images or a text file, or
+    prints its result: everything it writes and prints, as :class:`ImageMathOutputs`.
+
+    ``image_math_outputs("PearsonCorrelation", a, b).printed``,
+    ``image_math_outputs("SplitAlternatingTimeSeries", asl, dimension=4).images["0"]``.
+    """
+    output = _STEM if operation == "CoordinateComponentImages" else _OUTPUT
+    outputs, _ = _run(operation, operands, output, dimension, n_threads, upstream_defects)
+    return outputs
+
+
 def image_math(
     operation: str,
     *operands: Any,
@@ -74,31 +146,24 @@ def image_math(
 
     Returns the image the operation writes (in the type ANTs writes, usually float32), with
     the geometry ANTs gives it. Raises :class:`ImageMathError` with the program's messages
-    when it fails or writes nothing. See :func:`image_math_operations` for the operations.
+    when it fails or writes nothing. See :func:`image_math_operations` for the operations, and
+    :func:`image_math_outputs` for those that write several images or text, or print.
 
     ANTs' defects are corrected as on the command line; ``upstream_defects="reproduce"`` gives
     ANTs' result (``LARMORX_UPSTREAM_DEFECTS=reproduce``), and an
     :class:`~larmorx.UpstreamDefectWarning` names each defect that changed the result
     (``docs/api/ants-image-math.md``).
     """
-    check(upstream_defects)
-    inputs: dict[str, Any] = {}
-    args = [str(int(dimension)), _OUTPUT, operation]
-    args += [_operand(v, i, inputs) for i, v in enumerate(operands)]
-    code, out, err, outputs = _core.ants_program(
-        "ImageMath", args, inputs, [_OUTPUT], n_threads, upstream_defects
-    )
-    for line in err.splitlines():
-        warning = parse_line(line)
-        if warning is not None:
-            import warnings
-
-            warnings.warn(warning, stacklevel=2)
-    if code != 0 or _OUTPUT not in outputs:
-        message = "\n".join(s for s in (err.strip(), out.strip()) if s)
-        raise ImageMathError(message or f"ImageMath {operation} wrote no image")
-    data, affine, _descrip = outputs[_OUTPUT]
-    return Image(data, affine)
+    outputs, said = _run(operation, operands, _OUTPUT, dimension, n_threads, upstream_defects)
+    if "" not in outputs.images:
+        why = (
+            f"ImageMath {operation} wrote no image under the output's own name; "
+            "lx.ants.image_math_outputs returns everything it writes and prints"
+        )
+        raise ImageMathError(
+            "\n".join(s for s in (said.strip(), outputs.printed.strip(), why) if s)
+        )
+    return outputs.images[""]
 
 
 # --- arithmetic --------------------------------------------------------------------------------

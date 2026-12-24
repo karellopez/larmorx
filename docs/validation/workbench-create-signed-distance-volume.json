@@ -1,0 +1,312 @@
+{
+ "environment": {
+  "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
+  "larmorx": "0.1.0rc1",
+  "larmorx_commit": "77a1a383936b",
+  "larmorx_testdata_commit": "52e371aab0ac",
+  "logical_cpus": 32,
+  "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
+  "packages": {
+   "numpy": "2.3.5"
+  },
+  "platform": "Linux x86_64",
+  "python": "3.12.16"
+ },
+ "oracle_cache": {
+  "differences": 0,
+  "fresh": {
+   "ended by a signal, SIGSEGV (never stored)": 6,
+   "never cached: a line drawn with its own files": 420,
+   "not storable: its output out holds a temporary path (lx-workbench_39ikto4b)": 1,
+   "not storable: its output out.gz holds a temporary path (lx-workbench_39ikto4b)": 1,
+   "not storable: its output out.nii holds a temporary path (lx-workbench_39ikto4b)": 3,
+   "not storable: its output out.nii.gz holds a temporary path (lx-workbench_39ikto4b)": 7,
+   "not storable: its output out.nii.gz holds a temporary path (lx-workbench_3affioiq)": 286,
+   "not storable: its output out.nii.gz holds a temporary path (lx-workbench_3tb458bu)": 4,
+   "not storable: its output out.nii.gz holds a temporary path (lx-workbench_4dp_hoxx)": 14,
+   "not storable: its output out.nii.gz holds a temporary path (lx-workbench_hbj3veqw)": 56,
+   "not storable: its output out.nii.gz holds a temporary path (lx-workbench_hdq6n0l3)": 74,
+   "not storable: its output out.nii.gz holds a temporary path (lx-workbench_mrlr7zs3)": 27,
+   "not storable: its output out.nii.gz holds a temporary path (lx-workbench_mzoc3z2o)": 4,
+   "not storable: its output out.nii.gz holds a temporary path (lx-workbench_nc1aexen)": 7,
+   "not storable: its output out.nii.gz holds a temporary path (lx-workbench_p3_cxigz)": 62,
+   "not storable: its output out.nii.gz holds a temporary path (lx-workbench_uarskl7r)": 1,
+   "not storable: its output out.nii.gz holds a temporary path (lx-workbench_xl5tbnbk)": 4,
+   "not storable: its output out.nii.gz holds a temporary path (lx-workbench_ydhigfce)": 6,
+   "not storable: its output two.nii.gz holds a temporary path (lx-workbench_39ikto4b)": 1
+  },
+  "location": "<workspace>/oracles/cache",
+  "mode": "use",
+  "ran": 984,
+  "saved_seconds": 4.4,
+  "served": 61
+ },
+ "reference": "Connectome Workbench 2.2.1, the official Linux build (GCC 9.4), one thread, in a folder made for the case",
+ "results": [
+  {
+   "case": "calls",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "7 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 7
+   },
+   "seconds": 3.291,
+   "status": "pass"
+  },
+  {
+   "case": "surfaces",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "27 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 24
+   },
+   "seconds": 6.438,
+   "status": "pass"
+  },
+  {
+   "case": "files",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "3 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 3
+   },
+   "seconds": 0.323,
+   "status": "pass"
+  },
+  {
+   "case": "winding",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "80 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 66
+   },
+   "seconds": 32.978,
+   "status": "pass"
+  },
+  {
+   "case": "grids",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "76 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 76
+   },
+   "seconds": 19.889,
+   "status": "pass"
+  },
+  {
+   "case": "limits",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "67 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 67
+   },
+   "seconds": 18.671,
+   "status": "pass"
+  },
+  {
+   "case": "neighbourhood",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "21 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 21
+   },
+   "seconds": 7.82,
+   "status": "pass"
+  },
+  {
+   "case": "fill",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "8 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 8
+   },
+   "seconds": 1.766,
+   "status": "pass"
+  },
+  {
+   "case": "types",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "288 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 280
+   },
+   "seconds": 72.544,
+   "status": "pass"
+  },
+  {
+   "case": "outputs",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "19 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 19
+   },
+   "seconds": 5.739,
+   "status": "pass"
+  },
+  {
+   "case": "arguments",
+   "category": "lines",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "17 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 17
+   },
+   "seconds": 1.99,
+   "status": "pass"
+  },
+  {
+   "case": "random-smoke",
+   "category": "random",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "20 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 17
+   },
+   "seconds": 8.802,
+   "status": "pass"
+  },
+  {
+   "case": "random-standard",
+   "category": "random",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "400 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 345
+   },
+   "seconds": 42.463,
+   "status": "pass"
+  },
+  {
+   "case": "real-adult",
+   "category": "real",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "4 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 4
+   },
+   "seconds": 202.713,
+   "status": "pass"
+  },
+  {
+   "case": "real-child",
+   "category": "real",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "4 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 4
+   },
+   "seconds": 216.257,
+   "status": "pass"
+  },
+  {
+   "case": "real-moved",
+   "category": "real",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "measured": {
+    "4 lines": 0
+   },
+   "reason": "",
+   "reported": {
+    "how they compare": 4
+   },
+   "seconds": 195.173,
+   "status": "pass"
+  }
+ ],
+ "suite": "workbench-create-signed-distance-volume",
+ "summary": {
+  "both-error": 0,
+  "expected-divergence": 0,
+  "fail": 0,
+  "pass": 16,
+  "skipped": 0
+ },
+ "tier": "standard"
+}

@@ -952,7 +952,7 @@ class Gen(vol.Gen23):
             nv = len(m[0])
             v = self.values(r, nv, 0.04)
             if r.random() < 0.2:
-                v = [float(round(x)) for x in v]
+                v = [float(round(x)) if math.isfinite(x) else x for x in v]
             ops = [f"curv {self.one(v)}"]
             if r.random() < 0.12:
                 ops += [f"rip {r.randrange(nv)}" for _ in range(r.choice([1, 2]))]

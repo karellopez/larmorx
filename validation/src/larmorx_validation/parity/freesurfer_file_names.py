@@ -60,14 +60,17 @@ def available() -> str:
     return ""
 
 
-def official(program: str, args: list[str], where: Path, env: dict[str, str]) -> Answer:
+def official(
+    program: str, args: list[str], where: Path, env: dict[str, str], seconds: float = 60
+) -> Answer:
+    """FreeSurfer's answer; no status when the program did not end in ``seconds``."""
     home = freesurfer_env()
     env = {"PATH": f"{home['FREESURFER_HOME']}/bin:/usr/bin:/bin", "LC_ALL": "C",
            "FS_DISABLE_LANG": "1", **home, **env}  # fmt: skip
     policy = oracle_cache.Policy(threads=1, family="freesurfer",
                                  never="the key does not hold the folder's files")  # fmt: skip
     done = oracle_cache.run([program, *args], env=env, cwd=where, outputs=[], policy=policy,
-                            timeout=180, runner=SUITE, inputs=[])  # fmt: skip
+                            timeout=seconds, runner=SUITE, inputs=[])  # fmt: skip
     # (as the bytes are: a carriage return stays one)
     out, err = (b.decode("utf-8", "replace") for b in (done.stdout_bytes, done.stderr_bytes))
     return done.returncode, out, err

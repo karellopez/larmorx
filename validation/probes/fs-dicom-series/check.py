@@ -61,7 +61,7 @@ SETS: dict[str, list[str]] = {
         "mri_convert -it siemens_dicom @ o.mgz",
         "NII_RESCALE_OFF=1 mri_convert @ o.mgz",
         "mri_convert --no-rescale-dicom --bvec-scanner @ o.mgz",
-        "mri_convert -c @ o.mgz",
+        "mri_convert -vs 4 4 4 @ o.mgz",
         "mri_convert --out_orientation RAS -odt float @ o.nii",
         "mri_convert --first-dicom f.txt @ o.mgz",
         "mri_convert --split @ o.mgz",
@@ -86,6 +86,8 @@ SETS: dict[str, list[str]] = {
         "mri_convert -f 0 @ o.mgz",
         "mri_convert --mid-frame @ o.mgz",
         "mri_convert -vs 2 2 2 @ o.mgz",
+        # (256 voxels a side for every frame: too large for a series of many)
+        "mri_convert -c @ o.mgz",
     ],
     # other programs that read volumes, each through MRIread and its kin
     "programs": [
@@ -351,7 +353,8 @@ def main() -> int:
     ap.add_argument("--threads", type=int, default=1)
     ap.add_argument("--scratch", type=Path, default=Path(tempfile.gettempdir()))
     ap.add_argument("--show", type=int, default=30)
-    ap.add_argument("--json", type=Path)
+    ap.add_argument("--json", type=Path, help="the counts, written after every call")
+    ap.add_argument("--go-on", action="store_true", help="leave out the calls --json has already")
     args = ap.parse_args()
     qa = workspace() / "oracles" / "inputs" / "dcm2niix" / "qa"
     tops = args.data or sorted(p for p in qa.iterdir() if p.is_dir())
@@ -359,32 +362,40 @@ def main() -> int:
     calls = [c for s in args.set or [] for c in SETS[s]] + (args.call or [])
     calls = calls or SETS["plain"]
     args.port = args.port.resolve()
-    cases = [(c, f) for c in calls for f in files]
-    counts: dict[str, collections.Counter] = {c: collections.Counter() for c in calls}
+    counts: dict[str, collections.Counter] = {}
     noted: collections.Counter = collections.Counter()
+    if args.go_on and args.json and args.json.is_file():
+        before = json.loads(args.json.read_text(encoding="utf-8"))
+        counts = {c: collections.Counter(n) for c, n in before["calls"].items() if c in calls}
+        noted.update(before["defects_noted"])
     shown = 0
-    with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
-        results = pool.map(lambda c: case(*c, args), cases)
-        for (call, file), (end, other, notes) in zip(cases, results, strict=True):
-            counts[call][end] += 1
-            noted.update(set(notes))
-            tell = end in ("different", "crash_not_here", "crash_known", "never_set")
-            if tell and shown < args.show:
-                shown += 1
-                print(f"{end}: {call.replace('@', str(file))}", flush=True)
-                for line in other[:4]:
-                    print("    ", line)
-    total = sum(counts.values(), collections.Counter())
-    summary = {
-        "mode": "fix" if args.fix else "reproduce",
-        "files": len(files),
-        "calls": {c: dict(sorted(n.items())) for c, n in counts.items()},
-        "all": dict(sorted(total.items())),
-        "defects_noted": dict(sorted(noted.items())),
-    }
+    summary: dict = {}
+    total: collections.Counter = collections.Counter()
+    for call in [c for c in calls if c not in counts]:
+        ended: collections.Counter = collections.Counter()
+        with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
+            results = pool.map(lambda f, c=call: case(c, f, args), files)
+            for file, (end, other, notes) in zip(files, results, strict=True):
+                ended[end] += 1
+                noted.update(set(notes))
+                tell = end in ("different", "crash_not_here", "crash_known", "never_set")
+                if tell and shown < args.show:
+                    shown += 1
+                    print(f"{end}: {call.replace('@', str(file))}", flush=True)
+                    for line in other[:4]:
+                        print("    ", line.encode("ascii", "backslashreplace").decode())
+        counts[call] = ended
+        total = sum(counts.values(), collections.Counter())
+        summary = {
+            "mode": "fix" if args.fix else "reproduce",
+            "files": len(files),
+            "calls": {c: dict(sorted(n.items())) for c, n in counts.items()},
+            "all": dict(sorted(total.items())),
+            "defects_noted": dict(sorted(noted.items())),
+        }
+        if args.json:
+            args.json.write_text(json.dumps(summary, indent=1) + "\n", encoding="utf-8")
     print(json.dumps(summary, indent=1))
-    if args.json:
-        args.json.write_text(json.dumps(summary, indent=1) + "\n", encoding="utf-8")
     return int(bool(total["different"] or total["crash_not_here"]))
 
 

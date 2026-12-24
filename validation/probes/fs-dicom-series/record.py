@@ -138,7 +138,7 @@ def main() -> int:
         ),
         row("`mri_convert`, made-up series", d["made"]["all"]),
         f"| the seeded cases, on every platform (`tests/fs_dicom_series_official.rs`) | {ncases} | {ncases - int(skipped)} | "
-        f"{skipped} | | 0 |",
+        f"{skipped}, with memory contents | | 0 |",
         "",
         "A second DICOM series in one run crashes FreeSurfer (FS-2106): so do `mri_mask`, `mri_diff`, `mri_segstats` with two DICOM files and "
         "`mri_concat` with one, which it reads twice.",

@@ -25,11 +25,11 @@ from larmorx_validation.parity.freesurfer_calc import odd_values
 from larmorx_validation.parity.freesurfer_convert import geometry, lta, turned
 from larmorx_validation.parity.freesurfer_file_names import available, larmorx
 from larmorx_validation.parity.freesurfer_lines import (
+    TIMES,
     Lines,
     folder,
     ids,
     recon_all_log,
-    times_of_calls,
     undated,
 )
 from larmorx_validation.parity.harness import SKIPPED, Case, CheckList, Outcome, Suite
@@ -342,6 +342,21 @@ def run_recorded(checks: CheckList) -> None:
             checks(f"{mode}: the recorded log's {len(b)} lines", code == 0 and a == b, metric="lines", value=len(b), threshold="all", detail=part)  # fmt: skip
 
 
+def times() -> list[str]:
+    """The lines of the record on the time of the calls (``coreg_time.py``'s results)."""
+    path = TIMES.with_name("coreg-time.json")
+    if not path.exists():
+        return []
+    found = json.loads(path.read_text(encoding="utf-8"))
+    out = ["", "**Time** in seconds on recorded heads, the program's start, reading and writing included, each program on the same count of threads "
+           f"(a first estimate: the machine's load was {found['load']:.0f}):", "", "| Call | Threads | FreeSurfer | larmorx | |", "|---|---|---|---|---|"]  # fmt: skip
+    for what, row in found["calls"].items():
+        for threads, t in row["threads"].items():
+            a, b = (t[who][0] / 1000 for who in ("freesurfer", "larmorx"))
+            out.append(f"| {what} | {threads} | {a:.1f} | {b:.2f} | {a / b:.0f} times faster |")
+    return out
+
+
 def run_case(case: Case, checks: CheckList) -> None:
     if why := available():
         raise Outcome(SKIPPED, why)
@@ -387,6 +402,6 @@ def suite() -> Suite:
             f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines (every option, schema of parameters, mask, dither, separation and output, with values that are no numbers, missing ones and names of nothing), "
             "seeded pairs of volumes of a made-up head with options drawn in twos and threes, fMRIPrep's call on three recorded heads with their functional runs, and recon-all's on a head with a T2-weighted image: exit status, "
             "both streams (every step of the search with its cost) and every file written.",
-            *times_of_calls("coreg-time.json"),
+            *times(),
         ],
     )

@@ -12631,6 +12631,30 @@ def _(ctx: Context) -> dict[str, Any]:
         return _fs_lines(ctx, "mri_vol2vol", lines, hide)
 
 
+@case("cli.freesurfer.mri_coreg", covers=("cli:freesurfer mri_coreg",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mri_coreg``: registrations with every set of parameters, with and without the
+    dithers, the smoothing and the brute force, masks, first registrations, the files written, the options
+    that are programs of their own, the defects FS-1320, FS-1327 and FS-1749, messages."""
+    _convert_inputs(ctx.dir)
+    (ctx.dir / "FreeSurferColorLUT.txt").write_text("0 Unknown 0 0 0 0\n", newline="\n")
+    pairs = "\n".join(
+        f"{k} {k % 3} {k % 2} {k} {k} {k % 3 + 1} {k % 2} {k - 2}.5" for k in range(6)
+    )
+    (ctx.dir / "p.txt").write_text(pairs + "\n", newline="\n")
+    hide = r"cwd|cmdline|sysname|hostname|machine|user|OptTimeSec|OptTimeMin|mri_coreg RunTimeSec|# created by"  # fmt: skip
+    ends = "--mov float.mgh --ref other.mgh --lta out.lta --threads 1 --sep 2"
+    quick = f"{ends} --nitersmax 1 --linmintol 0.1 --bf-nsamp 2 --bf-lim 3 --sat 95"
+    lines = [
+        quick, f"!{quick}", f"{quick} --dof 12 --regdat out.dat --params out.txt --final-cost out2.txt --log-cost out3.txt", f"{quick} --ras2ras --no-bf", f"!{quick} --ras2ras --no-bf", f"{quick} --2dz --no-dither", f"{quick} --xytrans+zrot+xyscale+xyshear --no-smooth", f"{quick} --zscale --mov-oob --seed 7",
+        f"{ends} --init-cost-only out.txt", f"!{ends} --init-cost-only out.txt", f"{quick} --no-bf --ref-mask mask.mgz --mov-mask mask.mgz --movout out.mgh", f"{quick} --no-bf --init-reg t.lta --init-reg-save out2.lta", f"{quick} --init-cost-only out.txt --centroid --ref-fwhm 3", f"{ends} --init-reg-save-only out.lta --rot 3 4 5 --scale 1 1.125 1 --shear 0.125 0 0",
+        "--mat2par t.lta", "--mat2par-vox t.lta", "--mat2rot t.lta out.lta", "--par2mat 1 2 3 4 5 6 1 1 1 0 0 0 float.mgh other.mgh out.lta", "--lrrev t.lta out.lta", "--rms 50 out.txt t.lta t.lta", "--landmarks p.txt stvp RAS float.mgh other.mgh out.lta out.json", "--landmarks-2d p.txt stvp TKR float.mgh other.mgh out.lta", "!--landmarks t.lta stvp VOX float.mgh other.mgh out.lta",
+        "", "--help", "--foo", "--mov", "--mov float.mgh --lta out.lta", f"{ends} --checkopts --debug --sep 3", f"{ends} --trans 900 0 0", f"{ends} --sep 0",
+    ]  # fmt: skip
+    with mock.patch.dict(os.environ, {"FREESURFER_HOME": ".", "SUBJECTS_DIR": "."}):
+        return _fs_lines(ctx, "mri_coreg", lines, hide)
+
+
 @case("cli.freesurfer.mri_pretess", covers=("cli:freesurfer mri_pretess",))
 def _(ctx: Context) -> dict[str, Any]:
     """``larmorx freesurfer mri_pretess``: white matter and a label, the corners left, the edits, the

@@ -2,7 +2,7 @@
 //! The programs that write volumes and transforms on small files made here. The whole comparison with FreeSurfer's programs is the parity suites'
 //! (`freesurfer-lta-convert`, `freesurfer-add-xform`, `freesurfer-make-uchar`, `freesurfer-mask`,
 //! `freesurfer-pretess`, `freesurfer-edit-wm`, `freesurfer-calc`, `freesurfer-binarize`, `freesurfer-ants-n4`, `freesurfer-ants-denoise`,
-//! `freesurfer-vol2vol`, `freesurfer-rare-formats`); these are their rules in short, for every
+//! `freesurfer-vol2vol`, `freesurfer-coreg`, `freesurfer-rare-formats`); these are their rules in short, for every
 //! platform.
 
 use std::io::Write;
@@ -116,7 +116,7 @@ impl Folder {
         let streams = (Box::new(out.clone()), Box::new(err.clone()));
         let threads = threads.to_string();
         let mut variables = vec![("FSLOUTPUTTYPE", "NIFTI_GZ"), ("OMP_NUM_THREADS", &threads)];
-        if program == "mri_vol2vol" {
+        if ["mri_vol2vol", "mri_coreg"].contains(&program) {
             variables.extend([("FREESURFER_HOME", "."), ("SUBJECTS_DIR", ".")]);
         }
         let env = Environment::from_pairs(variables);
@@ -1264,6 +1264,83 @@ fn a_volume_on_another_grid() {
     let alone = "--mov @a.mgh --crop 1 --downsample 1 1 1 --disp @x.mgh";
     assert_eq!(run(alone, Reproduce).0, 139);
     assert_eq!(run(alone, Fix).0, 1);
+}
+
+#[test]
+fn two_volumes_of_a_head_registered() {
+    let f = Folder::new();
+    // the same head, moved by two voxels along the columns, in another contrast
+    f.volume("ref.mgh", [40; 3], head);
+    let moved = |[x, y, z]: [usize; 3]| 200 - head([(x + 2).min(39), y, z]);
+    f.volume("mov.mgh", [40; 3], moved);
+    f.text("FreeSurferColorLUT.txt", "0 Unknown 0 0 0 0\n");
+    let ends = "--mov @mov.mgh --ref @ref.mgh --lta @o.lta";
+    let quick = "--sep 4 --bf-lim 6 --bf-nsamp 6 --nitersmax 2 --ftol 0.001 --linmintol 0.05";
+    let register = |line: &str, threads: usize, mode| {
+        let (status, out, err) = f.run_on(threads, "mri_coreg", line, mode);
+        assert_eq!(status, 0, "{line}: {out}{err}");
+        // (the seconds, the folder and the count of threads are not the result)
+        let told = |l: &&str| {
+            !["Opt", "mri_coreg Run", "cwd", "nthreads", "user"]
+                .iter()
+                .any(|s| l.starts_with(s))
+        };
+        let out: Vec<String> = out.lines().filter(told).map(str::to_owned).collect();
+        let text = String::from_utf8(f.read("o.lta")).unwrap();
+        let rows = text.lines().skip_while(|l| *l != "1 4 4").skip(1).take(4);
+        let numbers = rows.flat_map(|l| l.split_whitespace().map(|v| v.parse::<f64>().unwrap()));
+        (out, numbers.collect::<Vec<f64>>())
+    };
+    let (out, m) = register(&format!("{ends} {quick}"), 1, Fix);
+    // (the head is round, so its turn is free: its middle is looked for)
+    let maps = |m: &[f64], from: [f64; 3], to: [f64; 3]| {
+        let at = |r: usize| (0..3).map(|c| m[4 * r + c] * from[c]).sum::<f64>() + m[4 * r + 3];
+        let near = (0..3).all(|r| (at(r) - to[r]).abs() < 0.6);
+        assert!(near, "{m:?}");
+    };
+    maps(&m, [18.0, 20.0, 20.0], [20.0; 3]);
+    // the same on every count of threads and in every width of vectors
+    assert_eq!(
+        register(&format!("{ends} {quick}"), 3, Fix),
+        (out.clone(), m.clone())
+    );
+    for width in larmorx_core::wide::widths() {
+        larmorx_core::wide::limit(width);
+        assert_eq!(
+            register(&format!("{ends} {quick}"), 1, Fix),
+            (out.clone(), m.clone())
+        );
+    }
+    // between scanner coordinates, where FreeSurfer writes the voxels' matrix (FS-1749): the columns run
+    // from the head's right to its left
+    let line = format!("{ends} {quick} --ras2ras");
+    assert_eq!(
+        register(&line, 1, Reproduce).1,
+        register(&format!("{ends} {quick}"), 1, Reproduce).1
+    );
+    let scanner = register(&line, 1, Fix).1;
+    maps(&scanner, [2.0, 0.0, 0.0], [0.0; 3]);
+    // its parameters back from the file, one of a mirror's, the distance between two
+    let (status, out, _) = f.run("mri_coreg", "--mat2par @o.lta", Fix);
+    assert!(status == 0 && out.split_whitespace().count() == 12, "{out}");
+    let (status, out, _) = f.run("mri_coreg", "--rms 50 nofile @o.lta @o.lta", Fix);
+    assert_eq!((status, &out[..]), (0, "rms         0.0000000000\n"));
+    // what cannot be done
+    let run = |line: &str| f.run("mri_coreg", line, Fix);
+    assert!(
+        run("--mov @mov.mgh --lta @o.lta")
+            .1
+            .ends_with("ERROR: must spec --ref\n")
+    );
+    assert_eq!(run("--ftol").0, 255);
+    let (status, out, _) = run(&format!("{ends} --trans 500 0 0 --sep 4"));
+    assert_eq!(status, 1);
+    assert!(
+        out.ends_with("ERROR: mov and ref do not overlap\n"),
+        "{out}"
+    );
+    let (status, _, err) = run(&format!("{ends} --sep 0"));
+    assert!(status == 1 && err.contains("FS-1323"), "{err}");
 }
 
 #[test]

@@ -6798,6 +6798,10 @@ FS_WRITERS_CASES = [
     ("mri_vol2vol", "--mov bytes.mgz --targ float.mgh --regheader --nearest --o out.mgh"),
     ("mri_vol2vol", "--mov float.mgh --targ bytes.mgz --regheader --rot 3 4 5 --o out.mgh"),
     ("mri_vol2vol", "--mov bytes.mgz --downsample 2 2 2 --o out.mgh"),
+    (
+        "mri_coreg",
+        "--mov few.mgz --ref float.mgh --lta out.lta --sep 4 --no-bf --nitersmax 1 --linmintol 1",
+    ),
 ]
 
 

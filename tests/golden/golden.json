@@ -1,6 +1,6 @@
 {
  "about": "SHA-256 of larmorx's outputs on Linux x86_64 for the golden cases in registry.py; every platform must reproduce them (docs/validation/golden.md). Written by scripts/record_golden.py; do not edit by hand.",
- "recorded": {"commit": "184786f7c3cf5eb7499cff22fab35258c650e5e7", "date": "2026-12-24", "numpy": "2.3.5", "parity": "skipped", "platform": "Linux x86_64", "python": "3.12.16"},
+ "recorded": {"commit": "8a53fe21f3d8455770c8dbfe7d842cd910d2dc20", "date": "2026-12-24", "numpy": "2.3.5", "parity": "skipped", "platform": "Linux x86_64", "python": "3.12.16"},
  "cases": {
   "cli.afni.3dAutomask": {
    "depth:data": {"dtype": "<i2", "sample": "00000000020000000000020000000000", "sha256": "5eb371e03027e458585e506ca5feeb8a4a1673ee77a63e6a8442b5b23c1c3c85", "shape": [24, 20, 16], "sum": "2792.0"},
@@ -1101,6 +1101,34 @@
    "unknown:status": {"dtype": "<f8", "sample": "000000000000f03f", "sha256": "6c3c396ed6b5c36dcae172271f462051b1266b851e92df3deea8ac65478fd712", "shape": [], "sum": "1.0"},
    "unknown:stderr": {"bytes": 20, "sha256": "56ed5d6fa046c7e71cf56751bda45d23bffa722fdb66d49199716bbfc2dea6f3"},
    "unknown:stdout": {"bytes": 57, "sha256": "6ceafa325ead97a52708f2b331bf1679a0d0095b088c5f1cab462dadecc9994f"}
+  },
+  "cli.freesurfer.mri_ca_label.options": {
+   "a.mgh": {"bytes": 64, "sha256": "790867c942015103ba20431bc3a5a656170b0e70ab9ae93f983b8c2eaeb6ed95"},
+   "b.label_intensities.txt": {"bytes": 64, "sha256": "21768b0495dcbeeefb1f1fd5d8b59813f61583b83acdcf47635d9ea166981144"},
+   "b.mgh": {"bytes": 64, "sha256": "98d0293eada6696e267ca67fce21f57ca6a83e9d075e218fed3ae88ba8d58539"},
+   "c.mgh": {"bytes": 64, "sha256": "84307e104c2ce37dbf8db1ff4f08e83706f020510c8b6e815b771a3c462ead7a"},
+   "e.mgh": {"bytes": 64, "sha256": "053d9f115f5163bcb55b2c923ee661b95fb3ed366a4b7e4b4ccfe6fc5fa38256"},
+   "images:status": {"dtype": "<f8", "sample": "0000000000000000", "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc", "shape": [], "sum": "0.0"},
+   "images:stderr": {"bytes": 0, "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
+   "images:stdout": {"bytes": 1248, "sha256": "292858886beefedebc8849ab14bf3de31d67e0421b49b309e12fd27028d1bf34"},
+   "l.mgz": {"bytes": 64, "sha256": "a74bed527fbd3b42d0886ff98b27588afb3949f8fb7bb7a3ae2802ecd197f830"},
+   "likeliest:status": {"dtype": "<f8", "sample": "0000000000000000", "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc", "shape": [], "sum": "0.0"},
+   "likeliest:stderr": {"bytes": 0, "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
+   "likeliest:stdout": {"bytes": 302, "sha256": "4a2fc22c5265bfdd0357f5c41a2c194d659c684840ccd0de4e1b42bd5a9ea19b"},
+   "m.mgh": {"bytes": 64, "sha256": "d3becde27687a8eae7a8d400319b4f981f320690f4f2b8e1015b9cfcaf469c58"},
+   "matched:status": {"dtype": "<f8", "sample": "0000000000000000", "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc", "shape": [], "sum": "0.0"},
+   "matched:stderr": {"bytes": 0, "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
+   "matched:stdout": {"bytes": 1585, "sha256": "775a3dbc7a23748dcd7cecff82f66770b8287297bac1264acf0faa4f30cefe08"},
+   "p.mgz": {"bytes": 64, "sha256": "c380a79fa07bccb4284fc8561630c5026e06f7d3c75bf1a72cab6edffeb2b687"},
+   "p000.mgz": {"bytes": 64, "sha256": "e72397e8735e5dacfbf9092afb6cbf0c44ad6c3d2254048fb4455775e8493b97"},
+   "tissue:status": {"dtype": "<f8", "sample": "0000000000000000", "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc", "shape": [], "sum": "0.0"},
+   "tissue:stderr": {"bytes": 0, "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
+   "tissue:stdout": {"bytes": 1286, "sha256": "432dfd583701e4899854958fdcd32394f0b26c762fcf54daf071f4f99be972ab"},
+   "w.mgz": {"bytes": 64, "sha256": "cfd0e8208c2e6b7468caf082ad2ac2bde8311eeee37a25a559bc239c8b5baf78"},
+   "white.gca": {"bytes": 64, "sha256": "773a79ab6e49762ec28cfccf05e6d28a59730bcff6f6c592f00322e9f0caca33"},
+   "white:status": {"dtype": "<f8", "sample": "0000000000000000", "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc", "shape": [], "sum": "0.0"},
+   "white:stderr": {"bytes": 0, "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
+   "white:stdout": {"bytes": 5759, "sha256": "a41434cb8bc0e88e32d9187771486d6f11bcfa7260c346b4c4e81fa4045a1fd7"}
   },
   "cli.freesurfer.mri_ca_register": {
    "absent:status": {"dtype": "<f8", "sample": "0000000000e06f40", "sha256": "729bef532e854760af95391c84e7ba32d372f3384227e6d952a809b8b7f35eb5", "shape": [], "sum": "255.0"},

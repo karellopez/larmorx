@@ -238,6 +238,10 @@ def example(ctx: core.Context, ex_id: str, call: str, entry, sides: list[Side], 
     scale = max(float(np.percentile(x["values"], 99)) for x in [clean, *own])
     for x in diffs:
         x["map"]["scale"] = 0.0 if x["same"] else scale
+        if x is clean:
+            # the vertex the page opens with: one that faces the reader, where the two spheres differ most
+            towards = surface.normals(ball["fs"], faces) @ surface.camera(hemi, "lateral")[2]
+            start = int(np.argmax(np.where(towards > 0.75, x["values"], -1.0)))
         same, m = x.pop("same"), x["map"]
         x.pop("values", None)
         if x["kind"] == "variability":
@@ -281,7 +285,7 @@ def example(ctx: core.Context, ex_id: str, call: str, entry, sides: list[Side], 
              "(370,000 pairs, the same for every sphere), as a share of those distances; no sphere can keep them all. Area error: the average of |log2| of each face's change of area. "
              f"The measures are the specification's ([its open tool](repo:{COMPARE}/README.md))."}  # fmt: skip
     # the stills
-    default = {"output": "position", "shape": "own", "paint": "folds", "side": "lateral", "vertex": int(clean["map"]["at"]),
+    default = {"output": "position", "shape": "own", "paint": "folds", "side": "lateral", "vertex": start,
                "panels": ["in", "fs", "replica-fix", "clean-fix"], "diffs": ["replica-fix-fs", "clean-fix-fs", *(x["id"] for x in own)],
                "compare": {"a": "fs", "b": "clean-fix"}}  # fmt: skip
     rot = surface.camera(hemi, "lateral")
@@ -341,7 +345,7 @@ def example(ctx: core.Context, ex_id: str, call: str, entry, sides: list[Side], 
         "chain": None,
         "tables": [table],
         "metrics_note": f"Δ is A − B in millimetres, over the {n_coord:,} coordinates (x, y, z of every vertex) as the files store them, on a sphere of radius 100 mm. Two spheres may also differ by "
-        "a turn of the whole sphere, which the next program undoes, so the maps and the averages above give the distance along the sphere after the best rotation.",
+        "a turn of the whole sphere, which the next program undoes; so the maps and the first three columns give the distance along the sphere after the best rotation, and the last two compare the files' numbers as they stand.",
         "provenance": common.provenance(info, f"{TOOL}/{entry.case}", [{"dataset": ds[0], "subject": ds[1], "licence": ds[2]}],
                                         [f"FreeSurfer's other runs: kept from the specification's comparison (`oracles/{KEPT}/{head}`), made with `{COMPARE}/sphere.py`"]),
         "order": order,

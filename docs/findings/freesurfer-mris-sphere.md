@@ -253,3 +253,21 @@ as recorded (`validation/probes/fs-speed/time_steps.py`, printed by its `--table
 | ds000005-sub-01-classic 0113-mri_label2label | 13.7, 2.8 | 6.6, 1.4 | 8.7, 2.1 |
 | ds000005-sub-01-classic 0085-mris_curvature_stats | 3.4, 1.8 | 3.1, 1.5 |  |
 | ds000005-sub-01-classic 0102-mris_anatomical_stats | 5.3, 2.1 | 3.6, 1.4 |  |
+
+## 13. The gaps the specification's reader found (relay 83, 2026-12-24)
+
+The spec writer's open tool (`validation/investigations/freesurfer-mris-sphere-compare/sphere.py diagnostics`: 20 calls with `-v`, `-w`,
+`-debug` and `-expand` beside a program that makes FreeSurfer's library calls) found 5 of 20 calls different; now 20 of 20 are equal.
+
+- **The status line's RMS angle error** (`-debug`). `mris_sphere` never measures the triangles' angles on the sphere: the line compares those of the
+  input surface with the original's. Only their signs move: each projection onto the sphere (`mrisOrientEllipsoid`) negates the three angles of a face
+  whose cached normal points inwards at the new positions, and nothing turns them back but the next such projection. The compact mesh of the
+  integration (`fs.deform`'s `trial.rs`) leaves the faces' angles alone, so its lines kept the old signs (10.4 for 10.6 degrees). A `SPHERE`'s mesh is
+  now left out when `Gdiag` shows the lines; `mris_register`'s (`PARAMETERIZED_SPHERE`) is as it was. No coordinate was ever different.
+- **`-expand` with `-w`**: `MRISexpandSurface` writes each vertex's distance to its target (`<base>.target_dist.0.mgz`, beside the surface with its
+  hemisphere, as every curvature file) and the surface at its targets (`<base>.targets.0`, in the current folder). Its log lines go to `parms->fp`, which nothing has
+  opened yet: no parameters (`mrisLogIntegrationParms` returns on a null file) and, with `-debug` before `-w`, a crash in `mrisLogStatus`: **FS-1882**.
+- **FS-976 refused too much**: the sum of the counts asked for may pass 32,767; only that many neighbours *stored* overflow the vertex's `short`. A ring asked
+  for more than it holds is taken whole. The room for a vertex's list is now at most the 20,000 vertices the walk can visit.
+- **FS-1751**: an output that cannot be written ends with status 1 by default. `mris_inflate` (**FS-1883**) and `mris_smooth` (**FS-1884**) do the same as FreeSurfer's
+  `mris_sphere`, seen with the official programs, and are corrected alike.

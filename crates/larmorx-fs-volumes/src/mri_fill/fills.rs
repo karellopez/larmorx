@@ -381,27 +381,32 @@ impl Block {
         }
     }
 
-    /// How often, along x and along y, the difference of a voxel that is off is the opposite of the last
-    /// such voxel's.
+    /// How often, along an axis, the difference of a voxel that is off is the opposite of the one kept:
+    /// the last such voxel's before a change (0 where it had none).
+    fn changes_along(&self, fill: &Grid<'_>, axis: usize) -> i32 {
+        let (mut kept, mut n) = (0, 0);
+        for v in self.voxels().filter(|&v| i32::from(fill.at(v)) < ON) {
+            let d = self.across(fill, v, axis).signum();
+            if d * kept < 0 {
+                n += 1;
+            } else {
+                kept = d;
+            }
+        }
+        n
+    }
+
     fn changes(&self, fill: &Grid<'_>) -> i32 {
-        (0..2)
-            .map(|axis| {
-                let (mut last, mut n) = (0, 0);
-                for v in self.voxels().filter(|&v| i32::from(fill.at(v)) < ON) {
-                    let d = self.across(fill, v, axis);
-                    n += i32::from(d.signum() * last < 0);
-                    last = d.signum();
-                }
-                n
-            })
-            .sum()
+        self.changes_along(fill, 0) + self.changes_along(fill, 1)
     }
 
     /// Sets the voxel whose blocks have the fewest changes then; false when there is none.
     fn mend(&self, fill: &mut Grid<'_>, value: u8) -> bool {
+        // (the first axis with a change is mended, by a voxel with a difference along it)
+        let axis = usize::from(self.changes_along(fill, 0) == 0);
         let mut best: Option<([i32; 3], i32)> = None;
         for v in self.voxels().collect::<Vec<_>>() {
-            if i32::from(fill.at(v)) >= ON || (0..2).all(|a| self.across(fill, v, a) == 0) {
+            if i32::from(fill.at(v)) >= ON || self.across(fill, v, axis) == 0 {
                 continue;
             }
             if (0..3).any(|k| v[k] >= fill.e[k]) {

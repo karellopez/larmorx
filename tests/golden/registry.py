@@ -1647,7 +1647,7 @@ def _(ctx: Context) -> dict[str, Any]:
         posterior = ints(830 + k, regions.shape, 0, 64) / 64
         lx.save(_course_volume(posterior, np.float32), ctx.out(names[k]))
     priors = (ctx.out(f"prior{k}.nii") for k in (1, 2, 3))
-    cli("ants", "ImageMath", "3", ctx.out(names[0]), "Check3TissueLabeling", *priors, *map(ctx.out, names[1:]))  # fmt: skip
+    cli("--n-threads", "1", "ants", "ImageMath", "3", ctx.out(names[0]), "Check3TissueLabeling", *priors, *map(ctx.out, names[1:]))  # fmt: skip
     return {name: Nifti(ctx.out(name)) for name in names}
 
 
@@ -1926,7 +1926,7 @@ def _(ctx: Context) -> dict[str, Any]:
     for name, (kind, image, extra) in calls.items():
         path = ctx.out(f"{name}.nii")
         cli(
-            "ants", "antsApplyTransforms", "-d", "3", "-e", kind, "-i", ctx.file(image),
+            "--n-threads", "1", "ants", "antsApplyTransforms", "-d", "3", "-e", kind, "-i", ctx.file(image),
             "-r", ctx.file("apply_reference.nii"), "-o", path, *extra, *chain,
         )  # fmt: skip
         out[name] = Nifti(path)
@@ -1950,7 +1950,7 @@ def _(ctx: Context) -> dict[str, Any]:
     for name, (kind, image, transforms) in calls.items():
         path = ctx.out(f"{name}.nii")
         cli(
-            "ants", "antsApplyTransforms", "-d", "3", "-e", kind, "-i", ctx.file(image),
+            "--n-threads", "1", "ants", "antsApplyTransforms", "-d", "3", "-e", kind, "-i", ctx.file(image),
             "-r", ctx.file("apply_reference.nii"), "-o", path, *transforms,
             upstream_defects=REPRODUCE,
         )  # fmt: skip
@@ -1981,13 +1981,24 @@ def _(ctx: Context) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for name, (d, *args) in calls.items():
         path = ctx.out(f"{name}.nii")
-        cli("ants", "antsApplyTransforms", "-d", d, *args, "-o", path)
+        cli("--n-threads", "1", "ants", "antsApplyTransforms", "-d", d, *args, "-o", path)
         out[name] = Nifti(path)
     field, linear = ctx.out("field.nii"), ctx.out("linear.txt")
     cli(
         "ants", "antsApplyTransforms", "-d", "2", *flat, *chain, "-o", f"DisplacementField[{field}]"
     )
-    cli("ants", "antsApplyTransforms", "-d", "2", *turn, *chain[2:], "-o", f"Linear[{linear},1]")
+    cli(
+        "--n-threads",
+        "1",
+        "ants",
+        "antsApplyTransforms",
+        "-d",
+        "2",
+        *turn,
+        *chain[2:],
+        "-o",
+        f"Linear[{linear},1]",
+    )
     return {**out, "field": Nifti(field), "linear": File(linear)}
 
 
@@ -1999,7 +2010,7 @@ def _(ctx: Context) -> dict[str, Any]:
     for name in APPLY_CLASSES:
         f = ctx.file(f"apply_{name}.txt")
         both, inverse = ctx.out(f"{name}.txt"), ctx.out(f"{name}-inverse.txt")
-        run = ("ants", "antsApplyTransforms", "-d", name[-1])
+        run = ("--n-threads", "1", "ants", "antsApplyTransforms", "-d", name[-1])
         cli(*run, "-t", f, "-t", f"[{f},1]", "-o", f"CompositeTransform[{both}]")
         cli(*run, "-t", f"[{f},1]", "-o", f"Linear[{inverse}]")
         out[name], out[f"{name}.inverse"] = File(both), File(inverse)

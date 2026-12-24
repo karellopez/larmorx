@@ -10,9 +10,15 @@ setting.
   `LARMORX_CALABEL_TIMES=1` it writes the time of its parts on standard error.
 - **`small.py --candidate '<command>' [--only <names>] [--show] [--jobs 4] [--mode fix|reproduce]`**: an atlas of 64³ voxels
   counted over ten training heads, two heads, a morph and an affine made by seeded random numbers and plain arithmetic;
-  FreeSurfer's program beside the candidate on 124 command lines (the options, the inputs' types, the failures): every file
+  FreeSurfer's program beside the candidate on 158 command lines (the options, the inputs' types, the failures): every file
   byte by byte (the date in the volumes' command line apart), both streams (times and memory masked), the exit status.
-  FreeSurfer takes 30 to 60 s a case once, then the cache answers; one run of the script at a time (a lock).
+  FreeSurfer takes 30 to 60 s a case once, then the cache answers. Where FreeSurfer crashes, its lines count as far as it
+  had written them.
+- **`heads.py fs|compare --candidate '<command>' [--only <names>] [--keep <folder>] [--jobs 3]`**: the options on the six
+  recorded heads with FreeSurfer's own atlas (recon-all's, one of 117 MB with labels above 100, and one of T1 and proton
+  density made from recon-all's: FreeSurfer 8.2.0 ships none). Each head's image is changed by the case's own seed (a ramp
+  of 6 %, noise of 1.5), so nothing can be fitted to it beforehand. FreeSurfer takes 5 minutes to 2 hours a case once, at one
+  thread; two at once need a box of 10 GiB. What was compared is kept with `--keep`.
 - **`again.py --candidate '<command>' --out <folder> [--match <text>] [--jobs 4]`**: every labelling that FreeSurfer has already
   made for the trials of `mri_ca_register` (`oracles/inputs/fs-ca-register/<head>/<run>/label`), made again by the candidate:
   six heads, each with some seventy morphs. FreeSurfer's program does not run.
@@ -34,11 +40,17 @@ it.
   nearest voxel lies just past the volume's far face is left out of the morph's inverse; the atlas's histograms are summed
   with z outermost; the distance from a class is in single precision throughout; and the first labelling adds the
   prior's logarithm in single precision and rounds the sum to it.
-- **`small.py`** (relay 42, 2026-12-24): 117 of 124 the same with `--mode reproduce`. The others: `-align` with an affine, `-f`,
-  `-gsmooth` (twice), `-wmsa` and `-sa-aqueduct` (not made yet) and a file that is no atlas (FreeSurfer crashes). `-write_probs`' images, real numbers that show the last
+- **`small.py`** (relay 43, 2026-12-24): 156 of 158 the same with `--mode reproduce`. The others: `-bigventricles` with
+  `-align` and an affine (not made yet) and a file that is no atlas (FreeSurfer crashes). `-write_probs`' images, real numbers that show the last
   digit of every posterior, are FreeSurfer's bit for bit; they showed that every logarithm of a prior is the C library's
   single-precision `logf`, and an atlas computed by the FLASH equation that the peak of a too bright pallidum is a
   single-precision number.
+- **`heads.py`** (relay 43, 2026-12-24): what reads the whole atlas or the whole image does not show on a small atlas. The
+  options that were FreeSurfer's on every small case gave other labels on real heads: the means over the atlas were weighted
+  without the training counts (`-e`, `-expand`), `-n` counted one pass too few, `-mri` was made before a side was taken out,
+  `-wm` changed the ventral diencephalon, `-bigventricles`' label means have the priors alone as weights, and four roundings
+  (an ill-conditioned class's variance, `-regularize 0.3`, the FLASH angle, the smoothed atlas's products) showed in the
+  likelihoods' last digits. All cases are FreeSurfer's now, every file and line.
 - Peak memory about 1.0 GiB, FreeSurfer's 2.0 GiB.
 - Speed, **first estimates on a busy machine** (load about 28 on 32 threads; ds005454): 15.3, 9.9 and 8.1 s at 1, 4 and 8
   threads. FreeSurfer's program: 1,558, 1,758 and 1,944 s (the orchestrator's figures).

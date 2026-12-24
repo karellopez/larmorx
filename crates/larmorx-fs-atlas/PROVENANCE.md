@@ -144,6 +144,9 @@ oracle-output cache.
 | the random orders: the generator's words two at a time, only the voxels asked about followed (`ca/order.rs`, with `larmorx_core::vnl_random`; FREE) | §4.12 | 41 |
 | labels from another segmentation, white matter beside the putamen (`ca/insert.rs`) | §5.11, §5.12 | 41 |
 | the ventricles grown and their holes filled, white matter from another segmentation, the edges of pallidum and cortex, dysplasias, the images of how likely the labels are (`ca/more.rs`) | §5.4, §5.6 to §5.8, §5.10, §5.13, §5.15 | 42 |
+| the structures moved onto the image by an affine of their own (`ca/moved.rs`; the least squares' matrix summed and inverted once a structure: FREE) | `specs/freesurfer-mri-ca-register.md` §4.9a | 43 |
+| the atlas smoothed by a Gaussian (`ca/gaussian.rs`), scaled by other subjects' histograms (`ca/acquisition.rs`; `label_scales.dat` is read from FreeSurfer's installation, never shipped) and by the image's (`ca/sequence.rs`) | §5.20, §5.19, §5.17 | 43 |
+| the hypointensities found once more (`ca/wmsa.rs`), the aqueduct (`ca/aqueduct.rs`), the input weighted by its second derivative (`ca/laplacian.rs`) | §5.9, §5.14, §5.2 | 43 |
 | the atlas's brightness by example, list and FLASH equation, the input scaled (`mri_em_register`'s `em/change.rs`, `em/flash.rs`, `em/intensity.rs`), its histogram matched, resampled (the library's `volume/`) | §4.2 | 42 |
 
 Observed in FreeSurfer's runs, where the spec does not say it (HANDOFF 282 to 300): the means' smoothing and their

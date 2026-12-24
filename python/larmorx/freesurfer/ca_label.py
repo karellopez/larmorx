@@ -96,13 +96,14 @@ def mri_ca_label(
     recon-all's call is ``align=True, prior=0.5, relabel_unlikely=(9, 0.3)``.
 
     - ``align``: the atlas's brightness is first matched to the head's, structure by structure
-      (``-align``; with a morph only).
+      (``-align``).
     - ``prior``: how much the structures beside a voxel count (``-prior``; FreeSurfer's default is 1).
     - ``relabel_unlikely``: a window's size and a prior: labels rarer than that prior at their place are
       given up where the window's voxels gain by it (``-relabel_unlikely``).
     - ``neighbours=False``: each voxel by itself (``-nogibbs``); ``hippocampus=False``: without the
       rules about the hippocampus and the amygdala (``-nohippo``); ``hypointensities=False``: none
-      labelled (``-nowmsa``); ``max_passes``: over the voxels (``-n``).
+      labelled (``-nowmsa``); ``max_passes``: over the voxels, the first one
+      counted (``-n`` with one less: FreeSurfer's number is of the passes after the first).
     - ``hemisphere`` (``"left"`` or ``"right"``: the other one's structures taken out of the atlas,
       ``-lh`` and ``-rh``), ``cerebellum=False`` (``-nocerebellum``).
     - ``label_intensities``: files of an earlier run's, whose scales are applied to the atlas
@@ -150,7 +151,7 @@ def mri_ca_label(
         if given:
             args.append(option)
     if max_passes is not None:
-        args += ["-n", str(int(max_passes))]
+        args += ["-n", str(int(max_passes) - 1)]
     for path in label_intensities:
         args += ["-ri", _existing(path, "label intensities")]
     args += [os.fspath(v) for v in options]

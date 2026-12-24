@@ -84,3 +84,15 @@ impl Window {
         }
     }
 }
+
+/// The `len` bytes at `at` of a file; `None` where it does not hold them all.
+pub(crate) fn held(path: &Path, at: u64, len: usize) -> Option<Vec<u8>> {
+    let mut file = File::open(path).ok()?;
+    if file.metadata().ok()?.len() < at + len as u64 {
+        return None;
+    }
+    file.seek(SeekFrom::Start(at)).ok()?;
+    let mut bytes = vec![0; len];
+    file.read_exact(&mut bytes).ok()?;
+    Some(bytes)
+}

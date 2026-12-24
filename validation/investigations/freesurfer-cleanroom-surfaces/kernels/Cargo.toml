@@ -1,0 +1,16 @@
+[package]
+name = "fs-surfaces-kernels"
+description = "The loops tried for the pass over a surface's neighbours, side by side"
+version = "0.0.1"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+# Its own workspace: a validation tool, never part of larmorx's build.
+[workspace]
+
+[dependencies]
+larmorx-core = { path = "../../../../crates/larmorx-core" }
+
+[profile.release]
+debug = false

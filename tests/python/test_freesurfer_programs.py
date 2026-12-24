@@ -25,6 +25,9 @@ STUB = """\
 import json, os, shutil, sys
 from pathlib import Path
 
+# (a line ends as the real program's, on Windows too)
+for stream in (sys.stdout, sys.stderr):
+    stream.reconfigure(newline="\\n")
 here = Path(__file__).parent
 args = sys.argv[1:]
 with open(here / "calls.jsonl", "a", encoding="utf-8") as f:

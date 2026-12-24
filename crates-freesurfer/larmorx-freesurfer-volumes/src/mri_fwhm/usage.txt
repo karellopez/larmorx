@@ -1,0 +1,50 @@
+
+   --i inputvol  : input volume
+   --o outputvol : save input after smoothing
+   --save-detrended : detrend output when saving
+   --save-unmasked  : do not mask outputvol
+   --smooth-only    : smooth and save, do not compute fwhm (--so)
+
+   --mask maskvol : binary mask
+   --mask-thresh absthresh : threshold for mask (default is .5)
+   --auto-mask rthresh : compute mask
+   --nerode n : erode mask n times prior to computing fwhm
+   --mask-inv : invert mask
+   --out-mask outmask : save final mask
+
+   --X x.mat : matlab4 detrending matrix
+   --detrend order : polynomial detrending (default 0)
+   --sqr : compute square of input before smoothing
+
+   --fwhm fwhm : smooth BY fwhm before measuring (--fwhm{crs})
+   --gstd gstd : same as --fwhm but specified as the stddev
+   --median width : perform median filtering instead of gaussian
+   --fwhmc, --fwhmr, --fwhms to control each axis separately
+   --fwhmf fwhmf FWHM to apply to the frames (in units of TR)
+   --tr TR : set the TR value (can be helpful with --fwhmf)
+   --g2 w1 fwhm2 : gaussian mixture (w1*g1 + (1-w1)*g2)
+   --g2{crs} w1{crs} fwhm2{crs} : assign a mixture model to given axis
+
+   --to-fwhm tofwhm : smooth TO fwhm
+   --to-fwhm-tol tolerance : smooth to fwhm +/- tol (def .5mm)
+   --to-fwhm-nmax nitersmax : maximum number of iterations (def 20)
+   --to-fwhm-file file : save to-fwhm params in file
+
+   --sum sumfile : summary/log
+   --dat datfile : only the final fwhm estimate (base on mean ar1)
+   --fwhmdat fwhmdatfile : compute and save the fwhm of each dim (based on mean ar1)
+   --fwhmvolmn fwhmvolmnfile : compute and save the fwhm of each dim (based on fwhmvol)
+   --fwhmvol fwhmvol : Save 3 frame map of the FWHM at each voxel.
+
+   --synth 
+   --synth-frames nframes : default is 10 
+
+   --nframesmin n : require at least this many frames
+   --ispm : input is spm-analyze. Set --i to stem.
+   --in_nspmzeropad nz : zero-padding for spm-analyze
+   --threads nthreads : Set OPEN MP threads
+   --debug     turn on debugging
+   --checkopts don't run anything, just check options and exit
+   --help      print out information on how to use this program
+   --version   print out version and exit
+

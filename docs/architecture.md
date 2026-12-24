@@ -44,7 +44,7 @@ How the code is organised and the conventions every tool follows. The plan behin
                      reflective method, approx_derivative, the covariance)
    larmorx-surface-registration  larmorx's own registration of cortical surfaces on the sphere, in
                      MSM's place: nested icosahedral meshes, a continuous energy that cannot fold,
-                     Gauss-Newton steps (not yet in the programs; an example runs it)
+                     Gauss-Newton steps; `larmorx surface register`, `lx.surface.register`
    (next)            larmorx-mesh
 ```
 

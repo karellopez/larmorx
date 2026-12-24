@@ -77,12 +77,15 @@ CRASHES = {
 class OutputScenario:
     """One antsApplyTransforms call writing a transform output. ``args`` use ``{out}`` for the
     output directory, ``{t:name}`` for a catalog transform, ``{in:path}`` for a catalog file and
-    ``{gen:name}`` for a file the case writes."""
+    ``{gen:name}`` for a file the case writes, ``{image:name}`` for a generated image and
+    ``{class:name}`` for a transform file of one of ITK's classes
+    (:mod:`~larmorx_validation.parity.ants_apply_transforms_kinds`)."""
 
     args: tuple[str, ...]
     outputs: tuple[str, ...]
     tier: str = "smoke"
     expect_error: bool = False
+    dimension: str = "3"
 
 
 def scenarios() -> list[tuple[str, str, str, OutputScenario]]:
@@ -491,6 +494,14 @@ def _expand(arg: str, out: Path, tmp: Path) -> str:
             return str(td.get(T[value]))
         if key == "in":
             return str(td.get(value))
+        if key == "image":
+            from larmorx_validation.parity import ants_inputs
+
+            return str(ants_inputs.path(value))
+        if key == "class":
+            from larmorx_validation.parity import ants_apply_transforms_kinds
+
+            return str(ants_apply_transforms_kinds.write_class(value, tmp))
         if key == "gen-bspline":
             from larmorx_validation.parity import ants_bspline_transforms
 
@@ -510,7 +521,7 @@ def _expand(arg: str, out: Path, tmp: Path) -> str:
 
 
 def _args(s: OutputScenario, out: Path, tmp: Path) -> list[str]:
-    return ["-d", "3", *(_expand(a, out, tmp) for a in s.args)]
+    return ["-d", s.dimension, *(_expand(a, out, tmp) for a in s.args)]
 
 
 def _run_ants(args: list[str], *, correctly_rounded: bool = False) -> tuple[int, str]:
@@ -569,7 +580,7 @@ def _h5_content(path: Path) -> list:
 
 def _arrays(path: Path) -> np.ndarray | None:
     """The values a transform output holds, for the fix pass."""
-    if path.suffix == ".h5":
+    if path.suffix in (".h5", ".hdf5"):
         vals = [np.frombuffer(v, np.float64) for _, k, _, v in _h5_content(path) if k == "float8"]
         vals += [np.frombuffer(v, np.float32) for _, k, _, v in _h5_content(path) if k == "float4"]
         return np.concatenate(vals) if vals else np.zeros(0)
@@ -584,7 +595,7 @@ def _compare_file(checks: CheckList, name: str, a: Path, b: Path) -> None:
     if not b.exists():
         checks(f"{name}: written", False, detail="larmorx wrote no file")
         return
-    if name.endswith(".h5"):
+    if name.endswith((".h5", ".hdf5")):
         from larmorx import _core
 
         same = _h5_content(a) == _h5_content(b)
@@ -596,7 +607,17 @@ def _compare_file(checks: CheckList, name: str, a: Path, b: Path) -> None:
         # larmorx's file names larmorx as the system (/OSName, /OSVersion); ITK's names the
         # machine and stamps the time. The layout is compared by replaying ITK's file through
         # larmorx's writer with ITK's strings and times (A4 part 1).
-        replay = _core.itk_h5_replay(str(a))
+        try:
+            replay = _core.itk_h5_replay(str(a))
+        except ValueError as e:
+            # A class ITK writes and does not read back (4D displacement fields are not among the
+            # transforms it registers): larmorx's reader refuses it alike.
+            checks(
+                f"{name}: a class ITK cannot read back",
+                "unknown transform type" in str(e),
+                detail=str(e).split(": ", 1)[-1],
+            )
+            return
         n = replay["differing_bytes"]
         checks(
             f"{name}: bytes, ITK's strings and object times",

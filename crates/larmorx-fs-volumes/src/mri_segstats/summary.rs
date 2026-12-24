@@ -145,6 +145,11 @@ fn header(p: &mut Process, o: &Options, about: &About, head: &Head) -> Vec<u8> {
     if let Some(name) = &o.colours {
         file(p, &mut to, "ColorTable", " ", name);
     }
+    if let Some(name) = &o.atlas {
+        named(&mut to, "ColorTableFromGCA ", name);
+        let time = p.file_time_stamp(name).unwrap_or(b"(null)".to_vec());
+        named(&mut to, "GCATimeStamp ", &time);
+    }
     if let Some(name) = &o.mask {
         named(&mut to, "MaskVolFile  ", name);
         let time = p.file_time_stamp(name).unwrap_or(b"(null)".to_vec());

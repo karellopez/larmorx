@@ -21,6 +21,8 @@
 - :func:`mris_calc`, :func:`mris_calc_stats`: arithmetic on the values of volumes and curvature
   files, and their statistics.
 - :func:`mri_edit_wm_with_aseg`: the white matter edited by the subcortical labels;
+- :func:`mri_cc`: the corpus callosum labelled in a segmentation, in parts;
+- :func:`mri_fill`: the white matter as two hemispheres, each filled with a value of its own;
   :func:`mri_fix_entorhinal_wm`, :func:`mri_fix_amygdala_junction`: two of its edits alone.
 - :func:`ants_n4_bias_field_correction_fs`, :func:`ants_denoise_image_fs`: a volume without its slow
   variation of intensity (N4), and denoised.
@@ -51,9 +53,11 @@ from larmorx.freesurfer._programs import *  # noqa: F403
 from larmorx.freesurfer.ca_label import CaLabelResult, mri_ca_label
 from larmorx.freesurfer.ca_register import CaRegisterResult, LabelIntensity, mri_ca_register
 from larmorx.freesurfer.calc import CalcStatistics, mris_calc, mris_calc_stats
+from larmorx.freesurfer.cc import mri_cc
 from larmorx.freesurfer.concat import mri_concat
 from larmorx.freesurfer.em_register import EmRegisterResult, mri_em_register
 from larmorx.freesurfer.files import fs_temp_file, getfullpath
+from larmorx.freesurfer.fill import mri_fill
 from larmorx.freesurfer.formats import (
     Annotation,
     Label,
@@ -113,9 +117,11 @@ __all__ = [
     "mri_binarize",
     "mri_ca_label",
     "mri_ca_register",
+    "mri_cc",
     "mri_concat",
     "mri_edit_wm_with_aseg",
     "mri_em_register",
+    "mri_fill",
     "mri_fix_amygdala_junction",
     "mri_fix_entorhinal_wm",
     "mri_info",

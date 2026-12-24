@@ -20,7 +20,7 @@ With `upstream_defects="reproduce"` it gives FreeSurfer's exit status, output, m
 ([the record](../validation/freesurfer-segstats.md)); recon-all's tables of 12 recorded runs are the same in every digit,
 in both modes. By default it differs only where a defect below is corrected.
 
-**Not there yet** (one line says so, exit status 1): `--annot` and `--slabel` (the areas of a surface), `--ctab-gca`, and
+**Not there yet** (one line says so, exit status 1): `--annot` and `--slabel` (the areas of a surface), and
 the brain's volumes when the subject has no `stats/brainvol.stats` or with `--no-cached` (they are measured on its
 surfaces; recon-all has written the file by then).
 
@@ -28,7 +28,7 @@ surfaces; recon-all has written the file by then).
 3,375 voxels around it. larmorx makes one pass for all labels; a border voxel's share is worked out once, and the sums
 around it slide from voxel to voxel. recon-all's `wmparc.stats` takes about half a second instead of more than a minute;
 [the record](../validation/freesurfer-segstats.md) has the times on 1, 4 and 8 threads. **Formats.** `.mgz`, `.mgh`,
-NIfTI, COR folders, ANALYZE, bshort and bfloat.
+NIfTI, COR folders, ANALYZE, bshort and bfloat, and a surface's files of one number a vertex (`lh.thickness`, `lh.area`, ...).
 
 ## Python
 
@@ -65,6 +65,7 @@ decimals of FreeSurfer's table.
 | `--id <label> ...` | `labels` | the labels to report |
 | `--excludeid <label> ...`, `--exclude`; `--excl-ctxgmwm` | `exclude` | labels left out (2, 3, 41 and 42) |
 | `--ctab <file>`, `--ctab-default` | `colour_table` | the labels' names |
+| `--ctab-gca <atlas>` | | the labels of an atlas (`.gca`), with their names in `FreeSurferColorLUT.txt` (FS-1117: a label it lacks is an error) |
 | `--empty`, `--nonempty` | `empty` | labels without a voxel too |
 | `--replace <a> <b>`, `--replace-file <file>`, `--gtm-default-seg-merge`, `--gtm-default-seg-merge-choroid` | `replace` | labels replaced first |
 | `--seg-erode <n>` | `erode` | labels shrunk first |

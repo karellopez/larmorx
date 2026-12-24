@@ -20,7 +20,8 @@ until its first release), and `"auto"` (the default) takes the replica where tha
 With `upstream_defects="reproduce"` it gives FreeSurfer's exit status, output, messages and files on every case compared
 ([the record](../validation/freesurfer-normalize.md)). By default it differs only where a defect below is corrected.
 
-**Not yet:** `-surface` and `-interior` (they need larmorx's surfaces) and `-atlas`: one line says so, exit status 1.
+**Not yet:** `-surface` and `-interior` (they need larmorx's surfaces): one line says so, exit status 1; with `-d`, some of
+the lines about the voxel within the passes.
 recon-all and fMRIPrep use none of them.
 
 **Speed.** recon-all's two calls take some 3 seconds each on one thread, FreeSurfer's a minute or more. The field of the
@@ -54,6 +55,7 @@ Volumes are files or images in memory. It returns the head as an `Image` of byte
 | `-mprage`, `-mgh_mprage`; `-washu_mprage` | `scan="mprage"`, `"washu-mprage"` | control points up to 15, or 22, below 110 (without them 10) |
 | `-aseg <v>`, `-segmentation <v>` | `segmentation` | the first division from the middle of the labels' white matter (2 and 41) |
 | `-mask <v>` | `mask` | the voxels where it is 0 become 0 first |
+| `-atlas <atlas> <transform> <n>` | | control points only where an atlas (`.gca`) has brain, or within `n` voxels of it |
 | `-f <file>`; `-fonly <file>`, `-file_only`, `-fileonly` | `control_points`; `only_control_points=True` | control points that a person set, with those found or alone |
 | `-label <file>`; `-lonly <file>`, `-label_only`, `-labelonly` | | the same from a label |
 | `-no-gentle-cp`, `-gentle-cp` | | whether a first division uses a person's points alone |

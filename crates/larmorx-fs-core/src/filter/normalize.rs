@@ -542,7 +542,8 @@ impl Process {
                 continue;
             }
             let r = &mni.regions[i];
-            inputs.push(r.y.wrapping_add(r.dy / 2) as f32);
+            // the window's middle, half a row included (observed: windows of 7 rows)
+            inputs.push(sse::add32(r.y as f32, r.dy as f32 / 2.0));
             outputs.push(h.bins.get(peak as usize).copied().unwrap_or(0.0));
         }
         let n = inputs.len() as i32;
@@ -664,6 +665,7 @@ impl Process {
         let n = extents(src);
         let mut bad = self.outside_limits(src, limits[0], limits[1])?;
         spread(&mut bad, n, half, threads);
+        let (told, mut set) = (self.told_voxel(n), false);
         let mut count = 0;
         for (i, (c, &bad)) in control.iter_mut().zip(&bad).enumerate() {
             if *c > 0 || left_out.is_some_and(|l| l[i]) {
@@ -671,8 +673,46 @@ impl Process {
             }
             *c = if bad == 0 { FOUND } else { 0 };
             count += i32::from(bad == 0);
+            if bad == 0 && Some(i) == told {
+                set = true;
+            }
+        }
+        if set {
+            // the number told is the window's last one, not the voxel's own (observed)
+            let [x, y, z] = self.gvoxel;
+            let last: [i32; 3] =
+                std::array::from_fn(|k| (self.gvoxel[k] as usize + half).min(n[k] - 1) as i32);
+            let v = self.mri_get_vox_val(src, last[0], last[1], last[2], 0, 0)?;
+            let v = self.to_int(f64::from(v));
+            self.put_out(
+                format!("val {v} - setting ({x}, {y}, {z}) as a control point\n").as_bytes(),
+            );
         }
         Ok(Some(count))
+    }
+
+    /// The diagnostic voxel's place in a volume, when it lies inside.
+    pub(crate) fn told_voxel(&self, [w, h, d]: [usize; 3]) -> Option<usize> {
+        let [x, y, z] = self.gvoxel.map(|c| usize::try_from(c).ok());
+        let (x, y, z) = (x?, y?, z?);
+        (x < w && y < h && z < d).then_some((z * h + y) * w + x)
+    }
+
+    /// The line about the diagnostic voxel after a gentle search.
+    fn told_gently(&mut self, src: &Mri, control: &[u8], n: [usize; 3]) -> Result<(), Stop> {
+        if let Some(&on) = self.told_voxel(n).and_then(|i| control.get(i)) {
+            let [x, y, z] = self.gvoxel;
+            let v = self.mri_get_vox_val(src, x, y, z, 0, 0)?;
+            let not = if on > 0 { "" } else { "NOT " };
+            self.put_out(
+                format!(
+                    "({x}, {y}, {z}) is {not}a control point (T1={})\n",
+                    text("%2.0f", v.into())
+                )
+                .as_bytes(),
+            );
+        }
+        Ok(())
     }
 
     /// `MRInormFindControlPointsInWindow(src, wm, above, below, ctrl, whalf_mm, debug, &n, scan_type, not_control)`: `ctrl` the caller's (none:
@@ -792,6 +832,7 @@ impl Process {
         for b in &mut v {
             *b = u8::from(*b >= 1);
         }
+        self.told_gently(src, &v, n)?;
         self.put_control(c, n, v)?;
         Ok(made)
     }
@@ -845,7 +886,7 @@ impl Process {
             if threshold > 0.0 {
                 self.put_out(
                     format!(
-                        "thresholding control points at <{}>\n",
+                        "thresholding control points at {}\n",
                         text("%2.1f", threshold.into())
                     )
                     .as_bytes(),

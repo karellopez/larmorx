@@ -6,14 +6,18 @@ no FreeSurfer code: the official program is run, never read, through the oracle-
 
 - ``job``: recon-all's call on one hemisphere of a recorded head, with another seed or a noise in the input, by FreeSurfer's program or by any
   command that takes the same arguments;
-- ``queue``: the band's jobs, one a line;
+- ``white``: recon-all's next steps on a finished run (``LATER``: an even mesh, no crossings, the intensities, the first white surface);
+- ``queue``: the band's jobs, one a line (``--white``: those of ``white``);
 - ``same``: a run's files against the recorded ones or another run's, byte for byte (the surface's provenance aside);
 - ``fitness``: the program's own measure of each kept patch, computed again from the finished surface by a prebuilt program (``PROGRAM``), beside
   what the run said;
 - ``tables``: the same, summed up as the spec prints it;
-- ``band``: what the runs of each hemisphere differ by, defect by defect (``band.json`` with ``--write``).
+- ``band``: what the runs of each hemisphere said, defect by defect (``band.json`` with ``--write``); the distances between them, the judging rule,
+  its limits and a candidate's trial: ``rule.py``.
 
-Variants: ``r``: the recorded input and seed; ``s<k>``: the seed ``k``; ``e<k>``: one last bit in 1 % of the original surface's vertices.
+Variants: ``r``: the recorded input and seed; ``s<k>``: the seed ``k``; ``e<k>``: one last bit in 1 % of the original surface's vertices; and
+other searches than recon-all's, to try the judging rule with (``rule.py``): ``w<k>``: three generations only, ``b<k>``: thirty patches a
+generation instead of ten, both with the seed ``k``; ``n0``: ``-int`` (the program's last step left out).
 Every run adds ``-verbose_low``: each defect's lines then say what the program's own measure of a patch is (the option changes no number: ``same``).
 No call sets a diagnostic level: FreeSurfer's licence check would print the licence file.
 """
@@ -35,7 +39,6 @@ import nibabel as nib
 import numpy as np
 from scipy import sparse
 from scipy.sparse import csgraph
-from scipy.spatial import cKDTree
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "freesurfer-mris-inflate-compare"))
@@ -46,10 +49,19 @@ from compare import HEADS, official_env, ws  # noqa: E402
 
 #: recon-all's call, made in the subject's ``scripts`` folder
 ARGS = ["-threads", "{n}", "-mgz", "-sphere", "qsphere.nofix", "-inflated", "inflated.nofix", "-orig", "orig.nofix", "-out", "orig.premesh", "-ga", "-seed", "{seed}"]  # fmt: skip
+OTHER = {"w": ["-niters", "3"], "b": ["-patches", "30"], "n": ["-int"]}
 NEEDS = {"surf": ("qsphere.nofix", "inflated.nofix", "orig.nofix"), "mri": ("brain.mgz", "wm.mgz")}
 BAND_FILE = HERE / "band.json"
 #: The program that measures a finished surface's patches (closed source, prebuilt: README.md)
 PROGRAM = ws() / "oracles" / "freesurfer-8.2.0-unit" / "probes" / "fs_topology_fitness"
+#: recon-all's steps from the corrected surface to the first white one: where, the call
+LATER = (
+    ("scripts", ["mris_remesh", "--remesh", "--iters", "3", "--input", "{surf}/{h}.orig.premesh", "--output", "{surf}/{h}.orig"]),
+    ("scripts", ["mris_remove_intersection", "../surf/{h}.orig", "../surf/{h}.orig"]),
+    ("mri", ["mris_autodet_gwstats", "--o", "../surf/autodet.gw.stats.{h}.dat", "--i", "brain.finalsurfs.mgz", "--wm", "wm.mgz", "--surf", "../surf/{h}.orig.premesh"]),
+    ("mri", ["mris_place_surface", "--adgws-in", "../surf/autodet.gw.stats.{h}.dat", "--wm", "wm.mgz", "--threads", "{n}", "--invol", "brain.finalsurfs.mgz", "--{h}", "--i", "../surf/{h}.orig", "--o", "../surf/{h}.white.preaparc", "--white", "--seg", "aseg.presurf.mgz", "--nsmooth", "5"]),
+)  # fmt: skip
+VOLUMES = ("brain.finalsurfs.mgz", "wm.mgz", "aseg.presurf.mgz")
 LEFT = ("orig.premesh", "defect_labels", "defect_borders", "defect_chull")
 
 
@@ -79,8 +91,9 @@ def job(args: argparse.Namespace) -> int:
     k = int(re.sub(r"\D", "", variant) or 0)
     if variant.startswith("e"):
         sp.nudge(sub / "surf" / f"{h}.orig.nofix", k)
-    seed = str(k) if variant.startswith("s") else "1234"
+    seed = str(k) if variant[0] in "swb" else "1234"
     argv = [a.replace("{n}", str(args.threads)).replace("{seed}", seed) for a in ARGS]
+    argv += OTHER.get(variant[0], [])
     argv += [*(["-verbose_low"] if args.verbose else []), HEADS[head], h]
     log = home / "run.log"
     if args.who == "fs":
@@ -98,11 +111,40 @@ def job(args: argparse.Namespace) -> int:
     return 0
 
 
+def white(args: argparse.Namespace) -> int:
+    """The run's corrected surface as recon-all goes on with it, by FreeSurfer's programs or by ``--later``'s (a command each program's name follows)."""
+    head, h = args.head, args.hemi
+    home = folder(head, h, args.variant, args.who)
+    if (home / "WHITE").is_file():
+        return 0
+    if not (home / "DONE").is_file():
+        raise SystemExit(f"{home}: not finished")
+    sub = home / HEADS[head]
+    (sub / "mri").mkdir(exist_ok=True)
+    for name in VOLUMES:
+        shutil.copyfile(sp.recorded(head) / "mri" / name, sub / "mri" / name)
+    log = home / "white.log"
+    for where, call in LATER:
+        argv = [a.replace("{surf}", str(sub / "surf")).replace("{h}", h).replace("{n}", str(args.threads)) for a in call]  # fmt: skip
+        if not args.later:
+            sp.official(sub, where, argv, args.threads, log)
+            continue
+        env = {**official_env(args.threads, home), "SUBJECTS_DIR": str(home)}
+        with log.open("a") as fh:
+            done = subprocess.run([*shlex.split(args.later), *argv], cwd=sub / where, env=env, stdout=fh, stderr=subprocess.STDOUT, timeout=3600)  # fmt: skip
+        if done.returncode != 0:
+            raise SystemExit(f"{argv[0]}: status {done.returncode} ({log})")
+    shutil.rmtree(sub / "mri")
+    (home / "WHITE").write_text(time.strftime("%Y-%m-%dT%H:%M:%S\n"))
+    return 0
+
+
 def queue(args: argparse.Namespace) -> int:
     for variant in args.variants.split(","):
         for head in args.heads.split(","):
             for h in sp.HEMIS:
-                if not (folder(head, h, variant, args.who) / "DONE").is_file():
+                home = folder(head, h, variant, args.who)
+                if not (home / ("WHITE" if args.white else "DONE")).is_file():
                     print(f"--head {head} --hemi {h} --variant {variant} --who {args.who}")
     return 0
 
@@ -233,23 +275,6 @@ class Corrected:
         return np.concatenate(out), np.concatenate(w)
 
 
-def apart(a: Corrected, b: Corrected) -> list[dict]:
-    """Per defect: both patches' areas, the mean distance between them (half over each), the distance 95 % of them stay within, the largest."""
-    out: list[dict] = []
-    for d in range(1, a.count + 1):
-        (p, w), (q, x) = a.points(d), b.points(d)
-        areas = [round(float(w.sum()), 2), round(float(x.sum()), 2)]
-        if not len(p) or not len(q):
-            out.append({"area": areas, "mean": None})
-            continue
-        r = np.concatenate([cKDTree(q).query(p)[0], cKDTree(p).query(q)[0]])
-        s = np.concatenate([w / w.sum(), x / x.sum()]) / 2
-        order = np.argsort(r)
-        within = r[order][np.searchsorted(np.cumsum(s[order]), 0.95)]
-        out.append({"area": areas, "mean": round(float((r * s).sum()), 4), "p95": round(float(within), 4), "largest": round(float(r.max()), 4)})  # fmt: skip
-    return out
-
-
 def scored(head: str, h: str, premesh: Path) -> list[dict]:
     """Per defect the terms of its patch in a finished surface, from the surface alone."""
     given = sp.recorded(head)
@@ -305,7 +330,8 @@ def seconds(log: Path) -> float | None:
 
 
 def band(args: argparse.Namespace) -> int:
-    """Every finished run beside the recorded surface: the defects' own numbers and the distances."""
+    """Every finished run beside the recorded surface: what it said of each defect, its counts, the vertices outside the defects (how far the
+    patches and the white surfaces lie apart: ``rule.py measure``)."""
     got = json.loads(BAND_FILE.read_text()) if BAND_FILE.is_file() else {}
     for head in args.heads.split(","):
         for h in sp.HEMIS:
@@ -322,10 +348,18 @@ def band(args: argparse.Namespace) -> int:
                 n = ref.outside
                 moved = np.linalg.norm(run.xyz[:n] - ref.xyz[:n], axis=1) if same else np.array([np.nan])  # fmt: skip
                 got[key] = {
-                    "defects": spoken(home / "run.log"),
+                    # the terms of the first and the kept patch stay in the run's log
+                    "defects": [
+                        {
+                            "vertices": s["vertices"],
+                            "generations": s["generations"],
+                            "first": {"fitness": s["first"]["fitness"]},
+                            "kept": {"fitness": s["kept"]["fitness"]},
+                        }
+                        for s in spoken(home / "run.log")
+                    ],
                     "counts": [len(run.xyz), len(run.faces)],
                     "outside": [int((moved > 0).sum()), round(float(moved.max()), 4)],
-                    "apart": apart(ref, run) if same else None,
                     "seconds": seconds(home / "run.log"),
                 }
                 print(f"{key}: {len(got[key]['defects'])} defects, outside them {got[key]['outside']} moved", flush=True)  # fmt: skip
@@ -337,40 +371,38 @@ def band(args: argparse.Namespace) -> int:
 
 
 def tables(args: argparse.Namespace) -> int:
-    """``band.json`` as the spec's section 5 prints it: per hemisphere, and pooled by the defects' sizes."""
+    """``band.json`` and ``rule.py``'s ``spread.json`` as the spec's section 5 prints them: per hemisphere, and pooled by the defects' sizes."""
     got = json.loads(BAND_FILE.read_text())
+    pairs = json.loads((HERE / "spread.json").read_text())
     want = args.variants.split(",")
-    print("| hemisphere | runs | defects | fitness: first patch, kept | its spread between runs | patches apart, mm: mean, largest defect | vertices, most less fewest |")  # fmt: skip
+    print("| hemisphere | defects | fitness: first patch, kept | its spread between runs | patches apart, mm: mean, the farthest defect | white surfaces apart near the defects, mm: the same | vertices, most less fewest |")  # fmt: skip
     print("|---|---|---|---|---|---|---|")
-    sizes, spread, gain, away = [], [], [], []
+    sizes, spread, gain, away, pale = [], [], [], [], []
     for head in args.heads.split(","):
         for h in sp.HEMIS:
             runs = [got[k] for v in want if (k := f"{head} {h} {v}") in got]
-            if len(runs) < 2:
-                continue
             kept = np.array([[d["kept"]["fitness"] for d in r["defects"]] for r in runs])
             first = np.array([[d["first"]["fitness"] for d in r["defects"]] for r in runs])
             size = np.array([d["vertices"] for d in runs[0]["defects"]])
             sd = kept.std(0, ddof=1)
-            # a run of the recorded seed is the recorded surface itself
-            far = np.array([[np.nan if a["mean"] is None else a["mean"] for a in r["apart"]] for r in runs])  # fmt: skip
-            far = far[(np.nan_to_num(far) > 0).any(1)]
-            mm = np.nanmean(far, 0)
+            d = np.array(
+                list(pairs[f"{head} {h}"]["pairs"].values()), float
+            )  # pairs of runs, defects, the four distances
+            mm, w = d[..., 0].mean(0), d[..., 2].mean(0)
             n = [r["counts"][0] for r in runs]
-            print(f"| {head} {h} | {len(runs)} | {len(size)} | {first.mean():.1f}, {kept.mean():.1f} | {np.sqrt((sd**2).mean()):.2f} | {np.nanmean(mm):.3f}, {np.nanmax(mm):.2f} | {max(n) - min(n)} |")  # fmt: skip
+            print(f"| {head} {h} | {len(size)} | {first.mean():.1f}, {kept.mean():.1f} | {np.sqrt((sd**2).mean()):.2f} | {mm.mean():.3f}, {mm.max():.2f} | {w.mean():.3f}, {w.max():.2f} | {max(n) - min(n)} |")  # fmt: skip
             sizes += list(size)
             spread += list(sd)
             gain += list((kept - first).mean(0))
             away += list(mm)
-    s, d, g, m = (np.array(x) for x in (sizes, spread, gain, away))
-    print("\n| defects of | how many | fitness gained by the search | its spread between runs: median, root mean square | patches apart, mm: median, 90 % below |")  # fmt: skip
-    print("|---|---|---|---|---|")
-    for lo, hi in ((0, 20), (20, 50), (50, 200), (200, 1000), (1000, 10**9)):
+            pale += list(w)
+    s, d, g, m, w = (np.array(x) for x in (sizes, spread, gain, away, pale))
+    print("\n| defects of | how many | fitness gained by the search | its spread between runs: median, root mean square | patches apart, mm: median, 90 % below | white surfaces apart, mm: median, 90 % below |")  # fmt: skip
+    print("|---|---|---|---|---|---|")
+    for lo, hi in ((0, 20), (20, 50), (50, 200), (200, 1000), (1000, 10**9), (0, 10**9)):
         k = (s >= lo) & (s < hi)
-        if k.any():
-            name = f"{lo} to {hi - 1} vertices" if hi < 10**9 else f"{lo} vertices or more"
-            print(f"| {name} | {int(k.sum())} | {g[k].mean():.2f} | {np.median(d[k]):.2f}, {np.sqrt((d[k] ** 2).mean()):.2f} | {np.nanmedian(m[k]):.3f}, {np.nanpercentile(m[k], 90):.3f} |")  # fmt: skip
-    print(f"| all | {len(s)} | {g.mean():.2f} | {np.median(d):.2f}, {np.sqrt((d**2).mean()):.2f} | {np.nanmedian(m):.3f}, {np.nanpercentile(m, 90):.3f} |")  # fmt: skip
+        name = "all" if hi - lo == 10**9 else f"{lo} to {hi - 1} vertices" if hi < 10**9 else f"{lo} vertices or more"  # fmt: skip
+        print(f"| {name} | {int(k.sum())} | {g[k].mean():.1f} | {np.median(d[k]):.2f}, {np.sqrt((d[k] ** 2).mean()):.2f} | {np.median(m[k]):.3f}, {np.percentile(m[k], 90):.2f} | {np.median(w[k]):.3f}, {np.percentile(w[k], 90):.2f} |")  # fmt: skip
     return 0
 
 
@@ -390,7 +422,16 @@ def main() -> int:
     q.add_argument("--variants", required=True)
     q.add_argument("--who", default="fs")
     q.add_argument("--heads", default=",".join(HEADS))
+    q.add_argument("--white", action="store_true")
     q.set_defaults(run=queue)
+    w = sub.add_parser("white")
+    w.add_argument("--head", required=True)
+    w.add_argument("--hemi", required=True)
+    w.add_argument("--variant", required=True)
+    w.add_argument("--who", default="fs")
+    w.add_argument("--later", help="in place of FreeSurfer's programs: a command that takes a program's name and its arguments")  # fmt: skip
+    w.add_argument("--threads", type=int, default=1)
+    w.set_defaults(run=white)
     f = sub.add_parser("fitness")
     f.add_argument("--variants", required=True)
     f.add_argument("--who", default="fs")

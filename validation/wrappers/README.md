@@ -40,6 +40,7 @@ When the program gets its clean room, its entry in `CLEAN_ROOMS` is all the func
 | `[options]` | its options: the spellings, separated by `, ` (the first one is used and names the argument) |
 | `[also]` | files it writes without an option that names them |
 | `[left_out]` | the options the function does not have, and why |
+| `[clean_room]` | once the program has its clean room: `crate`; `record`, its own; `about`: what it gives beside FreeSurfer's results, its speed, what it does not do yet |
 
 An argument is `"<kind>: <text>."`, or a table with that as its `is` and
 

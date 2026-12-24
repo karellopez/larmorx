@@ -365,3 +365,9 @@ here); `include/macros.h`'s `MAX`; the official build's operand orders from the 
   `MRIchangeType`'s unscaled copy likewise. Tests: `the_threaded_vol2vol_gives_one_threads_voxels`,
   `the_threaded_lrswap_gives_one_threads_clone`, `byte_fast_paths_give_the_general_loops_bytes`,
   `the_buffer_voxelwise_gives_the_loops_voxels`.
+- Relay 8 of track G (2026-12-23, for `mri_fill -atlas`), three new files: `src/morph3d.rs`: `utils/mrimorph.cpp` `m3dalloc` (2055-2080),
+  `MRIapplyInverse3DMorph` (2629-2668), `MRIsample3Dmorph` (2729-2775), `MRI3Dwrite` (4155-4186), `MRI3DreadSmall` (4198-4240),
+  `include/mrimorph.h` `MORPH_3D`, `M3D_MAGIC` (changes: FS-2070; the nodes held with the width innermost; the slices on `g.threads` threads, FreeSurfer's loop is serial).
+  `src/mriprob.rs`: `utils/mriprob.cpp` `MRIapplyBayesLaw` (29-63), `MRIcomputeConditionalProbabilities` (64-98) (its 65,536 values once each).
+  `src/growlabel.rs`: `utils/mriset.cpp` `MRIgrowLabel` (2691-2789), `MRIturnOnFG` (2795-2826), `findLabel` (2829-2866), `MRIturnOffBG` (2874-2902)
+  (the passes visit only the voxels not met yet: `Front`, larmorx's own; its test walks the box as FreeSurfer does).

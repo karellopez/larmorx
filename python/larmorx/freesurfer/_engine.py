@@ -251,6 +251,10 @@ def _hemisphere(program: Program, given: Mapping[str, Any]) -> str:
     said = given.get("hemisphere")
     if said in ("lh", "rh"):
         return said
+    # (FreeSurfer's own flags `-lh` and `-rh`, which count more than every name; the last one given)
+    for h in ("rh", "lh"):
+        if given.get(h) is True:
+            return h
     for a in program.arguments:
         value = given.get(a.name)
         if isinstance(value, Surface) and value.hemisphere:
@@ -323,7 +327,8 @@ def call[R: ProgramResult](program: Program, result: type[R], given: dict[str, A
             program.tool,
             words,
             chosen,
-            cwd=folder,
+            # (a clean room runs in this process, in its folder: every name above is absolute)
+            cwd=None if chosen is None else folder,
             settings=settings,
             n_threads=options["n_threads"],
             rounding=options["rounding"],

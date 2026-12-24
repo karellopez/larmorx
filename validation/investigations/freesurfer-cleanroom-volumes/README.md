@@ -65,6 +65,16 @@ threads, by FreeSurfer's programs and larmorx's (`results/white-time.json`):
     scripts/orchestration/boxed.sh 8 python -P validation/investigations/freesurfer-cleanroom-volumes/white_time.py \
         <a recorded head's mri folder> target/release/larmorx
 
+**`fill_time.py`** and **`cc_time.py`**: the same for recon-all's calls of `mri_fill` and `mri_cc` (`results/fill-time.json`,
+`results/cc-time.json`), with the same arguments.
+
+**`cc_slices.py`**: what `mri_cc -a 0` does with each sagittal slice of white matter, by volumes of slices of chosen shapes
+(`boxes`) or of heads (`heads`): it showed which slices FreeSurfer leaves whole and where its cut of the fornix starts, where
+`specs/mri_cc.md` could be read in two ways:
+
+    scripts/orchestration/boxed.sh 10 python -P validation/investigations/freesurfer-cleanroom-volumes/cc_slices.py \
+        heads 1 6 target/release/larmorx
+
 **`seeded.py`**: more seeded lines of a suite through larmorx's command, with a time limit for each run and the lines
 that differ kept with their volumes; `paths` makes the volumes for the search of `mri_edit_wm_with_aseg` alone:
 

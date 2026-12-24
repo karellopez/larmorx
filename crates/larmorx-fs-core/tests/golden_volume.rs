@@ -303,11 +303,11 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
     (
         "part10c.fix",
-        "e9383ae410dc37f88ab78653883fd1d3bc028884bce54da54ab628ed39f00b40",
+        "829b3b996ca872948368f2a8642f5a83a596283426931ae93cfa8394ab7d57a6",
     ),
     (
         "part10c.reproduce",
-        "4dda0a62e8665c8d22b32d3b607b67cef03683cfdd59c1c9f42ce250b8186972",
+        "853eb6c28e38a09c1b6ae8aa285040c853b793287c7868763208aa7588c7ae03",
     ),
     (
         "part11a.fix",

@@ -24,6 +24,7 @@ mod resample;
 mod sdcflows;
 mod skimage;
 mod stream;
+mod surface;
 mod tedana;
 
 /// Runs the `larmorx` command line with `argv` (program name first).
@@ -123,6 +124,7 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     replica::register(m)?;
     resample::register(m)?;
     sdcflows::register(m)?;
+    surface::register(m)?;
     tedana::register(m)?;
     Ok(())
 }

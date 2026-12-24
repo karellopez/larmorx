@@ -17,7 +17,7 @@ use crate::shape::{Four, Shape};
 use crate::threads::each;
 
 /// The vertices of a block.
-const BLOCK: usize = 4096;
+pub const BLOCK: usize = 4096;
 /// The passes a tile does by itself.
 const DEEP: usize = 8;
 
@@ -270,18 +270,24 @@ impl Arrangement {
         }
     }
 
+    /// Each place's neighbours: where its list begins in one flat list of places; the end of the last one closes it.
+    pub(crate) fn lists(&self) -> (Vec<u32>, &[u32]) {
+        let n = self.order.old_of().len();
+        let mut start = vec![0u32; n + 1];
+        for r in &self.runs {
+            for i in 0..r.count {
+                start[(r.first + i) as usize] = r.at + i * r.near;
+            }
+        }
+        start[n] = self.near.len() as u32;
+        (start, &self.near)
+    }
+
     /// The tiles, made when several threads first want them.
     fn tiles(&self) -> &[Tile] {
         self.tiles.get_or_init(|| {
             let n = self.order.old_of().len();
-            // where each vertex's list begins, and how long it is
-            let mut start = vec![0u32; n + 1];
-            for r in &self.runs {
-                for i in 0..r.count {
-                    start[(r.first + i) as usize] = r.at + i * r.near;
-                }
-            }
-            start[n] = self.near.len() as u32;
+            let (start, _) = self.lists();
             let list =
                 |v: u32| &self.near[start[v as usize] as usize..start[v as usize + 1] as usize];
             let mut place = vec![u32::MAX; n];
@@ -332,6 +338,12 @@ impl Arrangement {
                 })
                 .collect()
         })
+    }
+
+    /// `passes` averages of a vector per vertex over the first ring (`MRISaverageGradients`, §104.1), in this arrangement's order; every
+    /// number is one.
+    pub fn average(&self, values: &mut Vec<Four>, passes: usize, threads: usize) {
+        self.smooth::<Reciprocal>(values, passes, threads);
     }
 
     /// `passes` means over the first ring of values in this arrangement's order.

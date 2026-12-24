@@ -127,7 +127,7 @@ frame average without input volume`; `--etiv` without `--subject`: `need subject
 `--supratent` without `--surf-ctx-vol`: `need --surf-ctx-vol  with --supratent` (two spaces); a
 colour table and `--ctab-gca`: `cannot specify ctab and gca`; `--surf-ctx-vol` without a subject:
 `need --subject with --surf-ctx-vol`; `--totalgray` without `--surf-ctx-vol`: `need --surf-ctx-vol
-with --totalgray`; `--ctab-out` without a colour table: `need an input ctab to create output
+with --totalgray`; `--ctab-out` without `--ctab` or `--ctab-default` (`--ctab-gca` is not enough **(observed)**): `need an input ctab to create output
 ctab`; the same name for both: `output ctab is the same as input`; then the mask sign defaults to
 `abs`; `--euler` without a subject: `need subject with --euler`. The usage (no argument, `--help`,
 `--usage`, `-h`, `-u`) is the help text of FreeSurfer's `mri_segstats.help.xml` as

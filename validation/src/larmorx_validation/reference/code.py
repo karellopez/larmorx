@@ -1315,7 +1315,7 @@ def ports(repo: Path, group: str, program: str) -> list[Port] | None:
         out = [Port("replica", pk["name"], note.group(1) if note else pk["licence"])]
         rooms = (repo / "crates/larmorx-cli/src/freesurfer.rs").read_text(encoding="utf-8")
         table = rooms[rooms.index("const CLEAN_ROOMS") : rooms.index("pub const TOOLS")]
-        if re.search(rf'(?:volumes\(|tool: )"{re.escape(program)}"', table):
+        if re.search(rf'(?:\w+\(|tool: )"{re.escape(program)}"', table):
             out.append(Port("clean-room", "larmorx", "Apache-2.0"))
         return out
     for m in re.finditer(r"Replica \{(.*?)\n    \}", text, re.S):

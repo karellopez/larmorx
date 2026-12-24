@@ -19,14 +19,16 @@ until its first release), and `"auto"` (the default) takes the replica where tha
 With `upstream_defects="reproduce"` it gives FreeSurfer's exit status, output, messages and files on every case compared
 ([the record](../validation/freesurfer-binarize.md)). By default it differs only where a defect below is corrected.
 
-**Not there yet:** `--surf`, `--fix-vol-topo`, `--dilate-vertex` and `--dilate-vertex-sum`, which need FreeSurfer's
-surfaces: a line says so, exit status 1. **Speed.** recon-all's call takes some fifteen times less of the processor's time
+**Not there yet** (a line says so, exit status 1): `--dilate-vertex` and `--dilate-vertex-sum`, `--surf-smooth`, and `--surf`
+where the mask touches itself by an edge or a corner alone (FreeSurfer moves the surface's vertices there):
+`--fix-vol-topo` first, most of the time, gives a mask that does not. `--fix-vol-topo` counts the surface's parts 64 voxels at
+a time where FreeSurfer makes a surface at each of its steps. **Speed.** recon-all's call takes some fifteen times less of the processor's time
 than FreeSurfer's, reading and writing included. **Formats.** `.mgz`, `.mgh` and NIfTI files, ANALYZE pairs, COR folders, bshort and bfloat slices ([the
 comparison](../validation/freesurfer-formats.md)).
 
 ## Python
 
-`lx.freesurfer.mri_binarize(image, output=None, *, minimum=None, maximum=None, min_of_mean=None, max_of_mean=None, top_percent=None, match=(), structures=None, inside=1, outside=0, mask=None, mask_threshold=0.5, merge=None, absolute=False, frame=None, zero_edges=False, dilate=0, erode=0, erode_neighbours="corner", remove_islands=False, fill_holes=False, bounding_box=None, replace=None, uint8=False, n_threads=1, implementation="auto", rounding="auto", upstream_defects="fix")`
+`lx.freesurfer.mri_binarize(image, output=None, *, minimum=None, maximum=None, min_of_mean=None, max_of_mean=None, top_percent=None, match=(), structures=None, inside=1, outside=0, mask=None, mask_threshold=0.5, merge=None, absolute=False, frame=None, zero_edges=False, dilate=0, erode=0, erode_neighbours="corner", remove_islands=False, fill_holes=False, fix_topology=False, bounding_box=None, replace=None, uint8=False, n_threads=1, implementation="auto", rounding="auto", upstream_defects="fix")`
 
 ```python
 import larmorx as lx
@@ -58,6 +60,8 @@ of bytes with `uint8=True`; with `replace` alone, of the image's type.
 | `--zero-edges`, `--zero-slice-edges` | `zero_edges` | the outermost voxels, or slices, out |
 | `--dilate`; `--erode-face`, `--erode-edge`, `--erode-corner`, `--erode2d`, `--erode-edges` | `dilate`; `erode`, `erode_neighbours` | the mask grown, shrunk |
 | `--remove-islands`, `--fill-holes` | `remove_islands`, `fill_holes` | the largest island only; its holes filled |
+| `--fix-vol-topo` | `fix_topology` | voxels added until the mask's surface is one sphere |
+| `--surf <s>`, `--reverse` | | the mask's surface, its faces turned over |
 | `--bb`, `--crop` | `bounding_box` | cropped to the mask with a pad |
 | `--replace`, `--replaceonly`, `--no-transitive-replace`; `--replace-nn`, `--replaceonly-nn` | `replace` | labels replaced, one after the other or at once; by the nearest other label |
 | `--bincol`; `--uchar` | `uint8` | the columns' numbers in the mask; bytes |
@@ -82,4 +86,8 @@ of bytes with `uint8=True`; with `replace` alone, of the image's type.
 - **FS-1023**: more than 1,000 labels write over other settings. All are kept.
 - **FS-1024**: `--dilate-vertex` with too few values prints another option's usage. Its own.
 - **FS-1025**: a step that gives no volume (`--remove-islands` with `--binval 0`) crashes it. An error, exit status 1.
+- **FS-1021**: `--fix-vol-topo` crashes on a mask that is one sphere already. It stays as it is.
+- **FS-1022**: `--fix-vol-topo` can lose the mask's first voxel. It is kept as the others.
+- **FS-1027**: `--fix-vol-topo` holds on to 1.25 GB of address space at each of its steps, and ends without a file, exit status
+  0, or crashes, when there is no more. It holds nothing.
 - **FS-495**, **FS-496**: a `--pct` outside 0 to 100 reads other memory. The largest value.

@@ -306,6 +306,33 @@ impl Process {
         )
     }
 
+    /// FS-163, `reproduce`: how much of a row of `len` bytes at `o` lies in the destination.
+    /// FreeSurfer writes the rest behind the volume's memory, which changes no voxel of it
+    /// (**(observed)**, `copy` with a seed of the orchestrator's: rows of 3 into 2 x 1 x 3).
+    fn kept_of_row(&mut self, d: &Mri, o: u64, len: u64) -> usize {
+        let n = d.voxels.as_ref().map_or(0, |v| v.len() as u64);
+        if o + len > n {
+            self.note(
+                &FS_163,
+                "the last rows' end behind the destination's voxels, left out",
+            );
+        }
+        n.saturating_sub(o).min(len) as usize
+    }
+
+    /// Where a row of the source's goes in the destination, and how many of its bytes: refused by
+    /// default when it does not fit, and in both modes when the destination has no such row.
+    fn placed(&mut self, d: &Mri, t: i64, y: i64, len: u64) -> Option<(usize, usize)> {
+        if let Some(o) = Self::row_offset(d, t, y, len) {
+            return Some((o as usize, len as usize));
+        }
+        if !self.mode().reproduce() {
+            return None;
+        }
+        let o = Self::row_offset(d, t, y, 0)?;
+        Some((o as usize, self.kept_of_row(d, o, len)))
+    }
+
     /// The byte offset of row `y` of slice index `t` in a volume, when the row's `len` bytes
     /// lie inside its tables and buffer.
     fn row_offset(m: &Mri, t: i64, y: i64, len: u64) -> Option<u64> {
@@ -343,13 +370,9 @@ impl Process {
                     "a tensor volume copied as FreeSurfer copies it: the first width bytes only",
                 );
                 let n = w as usize;
-                let s = src.voxels.as_ref().expect("voxels")[..n].to_vec();
-                let dv = d.voxels.as_mut().expect("voxels");
-                if dv.len() >= n {
-                    dv[..n].copy_from_slice(&s);
-                } else {
-                    return self.too_small();
-                }
+                let n = self.kept_of_row(d, 0, n as u64);
+                let s = &src.voxels.as_ref().expect("voxels")[..n];
+                d.voxels.as_mut().expect("voxels")[..n].copy_from_slice(s);
                 return Ok(());
             }
             self.note(&FS_166, "a tensor volume's rows copied where they belong");
@@ -364,14 +387,11 @@ impl Process {
                 let t = z + f * i64::from(depth);
                 for y in 0..i64::from(h) {
                     let so = Self::row_offset(src, t, y, len).expect("the source's own row");
-                    let Some(dof) = Self::row_offset(d, t, y, len) else {
+                    let Some((o, n)) = self.placed(d, t, y, len) else {
                         return self.too_small();
                     };
-                    let row = src.voxels.as_ref().expect("voxels")
-                        [so as usize..(so + len) as usize]
-                        .to_vec();
-                    d.voxels.as_mut().expect("voxels")[dof as usize..(dof + len) as usize]
-                        .copy_from_slice(&row);
+                    let row = &src.voxels.as_ref().expect("voxels")[so as usize..so as usize + n];
+                    d.voxels.as_mut().expect("voxels")[o..o + n].copy_from_slice(row);
                 }
             }
         }
@@ -390,7 +410,7 @@ impl Process {
                 for y in 0..h {
                     let t = i64::from(z) + i64::from(f) * ddepth;
                     let len = w.max(0) as u64 * dsize;
-                    let Some(row) = Self::row_offset(d, t, i64::from(y), len) else {
+                    let Some((row, kept)) = self.placed(d, t, i64::from(y), len) else {
                         return self.too_small();
                     };
                     for x in 0..w {
@@ -398,9 +418,11 @@ impl Process {
                             continue;
                         };
                         let bytes = self.convert(src, so, d.kind)?;
-                        let o = (row + x as u64 * dsize) as usize;
-                        d.voxels.as_mut().expect("voxels")[o..o + bytes.len()]
-                            .copy_from_slice(&bytes);
+                        let o = x as usize * dsize as usize;
+                        if o + bytes.len() <= kept {
+                            d.voxels.as_mut().expect("voxels")[row + o..row + o + bytes.len()]
+                                .copy_from_slice(&bytes);
+                        }
                     }
                 }
             }

@@ -615,6 +615,17 @@ evidence = "/evidence/nifti-io/"
 records = { own = ["nifti-io"] }
 ports = ["own"]
 
+[[program]]
+group = "larmorx"
+name = "surface register"
+command = "larmorx surface register"
+python = "lx.surface.register"
+does = "Lays a person's cortex, drawn on a sphere, over a standard one until the folds of both agree: LARMORX's own method, in MSM's place."
+api = "docs/api/surface-register.md"
+records = { own = ["surface-register"] }
+ports = ["own"]
+next_release = ["own"]
+
 # ------------------------------------------------------------------------------------- FreeSurfer
 
 [[program]]
@@ -821,9 +832,9 @@ group = "workbench"
 name = "wb_command"
 command = "larmorx workbench wb_command"
 python = "lx.workbench"
-does = "Measures every voxel's signed distance to a surface, resamples values and surfaces between meshes, masks values and cleans regions, and moves surfaces and spheres by affine transforms and registrations."
+does = "Takes a volume's values to a surface, measures every voxel's signed distance to one, resamples values and surfaces between meshes, fills, masks and cleans them, and moves surfaces and spheres by affine transforms, warps and registrations."
 api = "docs/api/workbench.md"
-records = { replica = ["workbench-create-signed-distance-volume", "workbench-metric-fill-holes", "workbench-metric-mask", "workbench-metric-remove-islands", "workbench-metric-resample", "workbench-surface-affine-regression", "workbench-surface-apply-affine", "workbench-surface-modify-sphere", "workbench-surface-resample", "workbench-surface-sphere-project-unproject"] }
+records = { replica = ["workbench-create-signed-distance-volume", "workbench-metric-dilate", "workbench-metric-fill-holes", "workbench-metric-mask", "workbench-metric-remove-islands", "workbench-metric-resample", "workbench-surface-affine-regression", "workbench-surface-apply-affine", "workbench-surface-apply-warpfield", "workbench-surface-modify-sphere", "workbench-surface-resample", "workbench-surface-sphere-project-unproject", "workbench-volume-to-surface-mapping"] }
 next_release = ["replica"]
 
 
@@ -845,4 +856,25 @@ python = "lx.freesurfer.mri_segment"
 does = "Finds the white matter of a normalised head."
 api = "docs/api/freesurfer-mri-segment.md"
 records = { replica = ["freesurfer-mri-segment"], clean-room = ["freesurfer-segment"] }
+next_release = ["replica", "clean-room"]
+
+
+[[program]]
+group = "freesurfer"
+name = "mri_cc"
+command = "larmorx freesurfer mri_cc"
+python = "lx.freesurfer.mri_cc"
+does = "Labels the corpus callosum in a segmentation, in five parts."
+api = "docs/api/freesurfer-mri-cc.md"
+records = { replica = ["freesurfer-mri-cc"], clean-room = ["freesurfer-cc"] }
+next_release = ["replica", "clean-room"]
+
+[[program]]
+group = "freesurfer"
+name = "mri_fill"
+command = "larmorx freesurfer mri_fill"
+python = "lx.freesurfer.mri_fill"
+does = "Fills the white matter's two hemispheres, each with a value of its own."
+api = "docs/api/freesurfer-mri-fill.md"
+records = { replica = ["freesurfer-mri-fill"], clean-room = ["freesurfer-fill"] }
 next_release = ["replica", "clean-room"]

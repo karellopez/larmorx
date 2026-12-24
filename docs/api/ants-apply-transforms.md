@@ -164,29 +164,32 @@ larmorx ants antsApplyTransforms -d 3 -i t1w.nii.gz -r t1w.nii.gz -t identity -n
 ### Ports of `antsApplyTransforms`
 
 **The replica: status `validated`** against antsApplyTransforms itself (its
-[record](../validation/ants-apply-transforms.md), 2026-10-22). The record covers 258 cases:
-- every interpolator;
+[record](../validation/ants-apply-transforms.md), 2026-12-24). The record covers 550 cases:
+- every interpolator, in 2D, 3D and 4D;
+- every kind of image `-e` names, in every dimension ANTs has it for;
 - every transform type and file format, `.h5` files written by ITK (linear, inverted, float,
   six types in one composite, a dense group of nine affines, a float field) and by larmorx
-  included, and B-spline transforms (antsRegistration's `BSpline` stage output, A5 part 3: text,
-  MATLAB and HDF5 files, float coefficients, inside composites and chains, the inverse refused);
+  included, B-spline transforms (antsRegistration's `BSpline` stage output: text,
+  MATLAB and HDF5 files, float coefficients, inside composites and chains, the inverse refused), and
+  every class of linear transform ITK reads, forward and inverted, in each dimension;
 - awkward geometries, output types and time series;
 - real fMRIPrep derivatives;
-- all of them again with `--float 1`, ANTs' single-precision pipeline;
-- the transform outputs, every form and format, and the errors around them.
+- the 3D scalar cases again with `--float 1`, ANTs' single-precision pipeline;
+- the transform outputs, every form and format, in 2D, 3D and 4D, and the errors around them;
+- ANTs' menus, messages and `--verbose` text.
 
-All 258 agree (20 of them errors both programs report; 4 expected divergences, where ANTs
-crashes and larmorx refuses, ANTS-48). Of the 200 resampling cases compared, 185 are
-byte-identical to the unmodified ANTs program, among them all 102 `--float 1` cases; the other
-15 (two of them through fMRIPrep's `.h5` composite, one through a B-spline transform with
-Lanczos) differ only where ITK calls the platform's `exp`, `log`, `sin` or `cos` (Gaussian and
-windowed sinc in double), by at most about 1e-15 relative ([why](../findings/platform-math.md)).
-With correctly rounded maths preloaded into ANTs, all 200 are byte-identical. The 40 cases of
-B-spline transforms (A5 part 3: text, MATLAB and HDF5 files, float coefficients, composites,
-chains, interpolators, time series, `--float 1`, the transform outputs, and the inverses both
-programs refuse) all agree. The 46 transform-output cases (`-o Linear[...]`,
-`-o CompositeTransform[...]`, `-o DisplacementField[...]`) write ANTs's files: text and MATLAB
-byte for byte, NIfTI fields bit for bit, HDF5 dataset for dataset. All 14 of fMRIPrep's
+All 550 agree: 492 pass, 53 are errors both programs report, 5 are expected divergences (ANTs
+crashes and larmorx refuses, ANTS-48, or larmorx refuses a class whose file loses its geometry,
+ITK-125). Of the 200 cases of 3D scalar images and series, 185 are byte-identical to the unmodified
+ANTs program, among them all 102 `--float 1` cases; the other 15 differ only where ITK calls the
+platform's `exp`, `log`, `sin` or `cos` (Gaussian and windowed sinc in double), by at most about 1e-15
+relative ([why](../findings/platform-math.md)). With correctly rounded maths preloaded into ANTs, all
+200 are byte-identical. Of the other kinds, dimensions and classes, 240 cases compared: the 175 that
+do not call the platform's maths are bit-identical to ANTs as built, the 65 that do to ANTs with
+correctly rounded maths, headers and printed text included. The 52 transform-output cases write
+ANTs' files: text and MATLAB byte for byte, NIfTI fields bit for bit, HDF5 dataset for dataset.
+The corrected order of a chain's rotations (ANTS-187, ITK-120) is checked against ANTs itself, through
+the one affine transform it collapses the chain to. All 14 of fMRIPrep's
 `--float 1` outputs in the ds000005 oracle run are byte-identical to fMRIPrep's own
 ([stage record](../validation/fmriprep-stages.md)). Compared with ANTs' defects reproduced
 (`LARMORX_UPSTREAM_DEFECTS=reproduce`); the record's "D13 fix pass" lists what larmorx's

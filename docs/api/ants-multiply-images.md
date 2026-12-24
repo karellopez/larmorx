@@ -74,7 +74,7 @@ larmorx ants MultiplyImages 3 t1w.nii.gz 0.5 half.nii.gz
 ### Ports of `MultiplyImages`
 
 **The replica: status `validated`** against MultiplyImages itself (its
-[record](../validation/ants-multiply-images.md), 2026-10-12): 15 cases, 12 compared, 3 rejected
+[record](../validation/ants-multiply-images.md), 2026-12-24): 27 cases, 23 compared, 4 rejected
 by both alike; every compared case bit-identical, with ANTs' exact header bytes. Compared with
 ANTs' defects reproduced (`LARMORX_UPSTREAM_DEFECTS=reproduce`); the record's "D13 fix pass" lists
 what larmorx's default changes.

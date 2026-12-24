@@ -155,7 +155,7 @@ larmorx ants ImageMath 3 filled.nii.gz FillHoles mask.nii.gz 2
 **The replica: status `validated`** for the operations the pipelines call and `experimental` for
 those on values, votes, grids, time series, perfusion and labels (2026-12-23 and 24; the final validation phase's evidence
 is to come), against ImageMath itself (its [record](../validation/ants-image-math.md),
-2026-12-23): 649 cases, 552 outputs compared, 546 bit-identical, 65 rejected by both alike (or
+2026-12-24): 764 cases, 612 with outputs compared, 606 bit-identical, 94 rejected by both alike (or
 that ANTs cannot run); every output has ANTs' exact header bytes, and every text file and printed
 line its exact characters. Of the 6 others, 4 are `^`, where ANTs calls glibc's `powf`, which is
 not correctly rounded; larmorx's is, so up to 35 of 35,840 voxels differ by one ulp

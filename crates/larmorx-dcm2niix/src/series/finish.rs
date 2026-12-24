@@ -105,9 +105,14 @@ impl Work<'_> {
         let volumes = i32::from(image.h.dim[4]);
         let (headers, log) = (&mut self.headers, &mut self.log);
         let found = gradients::find(&order, headers, frames, volumes, direction, options, log);
-        if let Some(gradients) = &found.gradients
-            && self.beside_image(&image.h, gradients)
+        let mut tables = found.gradients.as_ref();
+        if let Some(gradients) = tables
+            && !self.beside_image(&image.h, gradients)
         {
+            // (Beside NIfTI those found take the empty ones' place.)
+            tables = found.empty.as_ref().filter(|_| self.notices.reproduce());
+        }
+        if let Some(gradients) = tables {
             let separator = if options.sidecar.written() { ' ' } else { '\t' };
             let done = self.output.gradients(&at, gradients, separator);
             image.failed |= self.written(&at, done).is_err();

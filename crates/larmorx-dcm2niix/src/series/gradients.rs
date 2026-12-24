@@ -57,6 +57,8 @@ impl Gradients {
 #[derive(Clone, Debug, Default)]
 pub(super) struct Found {
     pub gradients: Option<Gradients>,
+    /// The empty tables the original writes before it looks at the gradients themselves.
+    pub empty: Option<Gradients>,
     /// The volume that comes to each place, where computed ones stood among the measured.
     pub order: Option<Vec<usize>>,
     /// Computed volumes, now the last ones.
@@ -121,6 +123,7 @@ pub(super) fn find(
             assumed: true,
             ..Gradients::default()
         });
+        out.empty.clone_from(&out.gradients);
     }
     if told < 1 || (told < 2 && files.len() < 2) {
         return out;

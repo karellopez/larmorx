@@ -105,6 +105,8 @@ def alike(a: Path, b: Path) -> bool:
     if a.suffix == ".txt":  # its line begins with its own path
         own = [re.sub(rb"^.*?/tmp\w+/[abc]/", b"OUT/", whole(p.read_bytes())) for p in (a, b)]
         return own[0] == own[1]
+    if a.suffix == ".nhdr":  # it names the file with the voxels
+        return whole(a.read_bytes()) == whole(b.read_bytes())
     return filecmp.cmp(a, b, False) or (a.suffix == ".nii" and header(a) == header(b))
 
 
@@ -141,6 +143,12 @@ def never_set(a: bytes, b: bytes, noted: list[str]) -> bool:
 
 # A line whose test reads memory never set (DCM-21).
 ORDER = b"Warning: Unable to determine slice order from CSA tag MosaicRefAcqTimes"
+
+
+# The same in JNIfTI files, as text and in binary form.
+ORDER_TOLD = re.compile(
+    rb'"SliceType":\t"[^"]*"|(?<=SliceTypeSU)(\x00|[\x04\x05](?:seq|alt2?)[+-])'
+)
 
 
 def whole(text: bytes) -> bytes:
@@ -192,6 +200,7 @@ def compare(folder: Path, options: str, args: argparse.Namespace) -> tuple:
                 same = same and not (name.endswith(".json") and never_set(a, b, ours[3]))
                 if any("DCM-21" in x for x in ours[3]):  # the order of the slices (slice_code)
                     same = same and not (a[:122] == b[:122] and a[123:] == b[123:])
+                    same = same and ORDER_TOLD.sub(b"", a) != ORDER_TOLD.sub(b"", b)
                 where = next(
                     (i for i, (x, y) in enumerate(zip(a, b, strict=False)) if x != y),
                     min(len(a), len(b)),

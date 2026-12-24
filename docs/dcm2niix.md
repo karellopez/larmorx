@@ -5,11 +5,11 @@ Many people begin with the scanner's files. larmorx reads them with a port of **
 - **everyone**: `larmorx dcm2niix <the program's own arguments>` and `lx.dcm2niix(...)`, the whole program: NIfTI, sidecars, gradient tables, names by pattern, every format it writes;
 - **FreeSurfer's programs**, which read every DICOM file through their own copy of it (66 programs wait for it: `docs/freesurfer/queue.md`, 3.7-17).
 
-This page is the port's design and plan, and where it stands. Terms and origins: [`crates/larmorx-dcm2niix/PROVENANCE.md`](../crates/larmorx-dcm2niix/PROVENANCE.md).
+This page is the port's design and plan, and where it stands; for those who use it: [`docs/api/dcm2niix.md`](api/dcm2niix.md). Terms and origins: [`crates/larmorx-dcm2niix/PROVENANCE.md`](../crates/larmorx-dcm2niix/PROVENANCE.md).
 
 ## Where it stands (2026-12-24)
 
-Parts 1, 2, 3 and 5 are done: a folder of DICOM files becomes its images with their BIDS sidecars. `larmorx_dcm2niix::series::convert` finds the files, groups them, puts them in order, stacks their voxels, turns the image and hands it on, as a NIfTI file (`.nii`, or `.nii.gz` with the program's own compressor) with its gradient tables and its sidecar, or in memory; with FreeSurfer's switch it gives what FreeSurfer's programs get. `read_header`, `read_image` and `read_image_into` do the same for one file. No other format and no command yet.
+Parts 1, 2, 3, 5 and 6 are done, and of part 7 the command: `larmorx dcm2niix` takes the program's own arguments and does what it does, in every format it writes. `larmorx_dcm2niix::series::convert` finds the files, groups them, puts them in order, stacks their voxels, turns the image and hands it on, as a NIfTI, NRRD, MGH or JNIfTI file, compressed or not, with its gradient tables and its sidecar, or in memory; with FreeSurfer's switch it gives what FreeSurfer's programs get. `read_header`, `read_image` and `read_image_into` do the same for one file. No Python function yet, and no Philips PAR/REC or ECAT files, no JPEG 2000 or JPEG-LS voxels.
 
 **Whole folders against the program**, the defects reproduced: the names of the files made, every byte of them (images, `.bval`, `.bvec`, `.mvec`), every line printed and the exit status (`compare_series.py`).
 
@@ -19,10 +19,14 @@ Parts 1, 2, 3 and 5 are done: a folder of DICOM files becomes its images with th
 | 2,400 folders of made-up series, and each 1,200 of them as one folder | the release, six sets of options | 14,412 | 71,032 | 0 |
 | the 49 public validation sets, with their **sidecars** | the release, eight sets of options (`-b y -b o -b i -ba -bi -bv -t`, names by `%h` and `%v`) | 392 | 7,817 | 0 |
 | the 49 public validation sets, **compressed** | the release, `-z i` at levels 1, 6 and 9 | 147 | 2,188 | 0 |
+| the 49 public validation sets, in the **other formats** | the release, fifteen sets of options (`-e y -e o -e j -e b`, compressed and not; `--big-endian y`; `-r y`; `--progress`) | @FMR@ | @FMF@ | 0 |
+| 2,000 folders of made-up series, half of them telling much more, in the other formats | the release, eight sets of options | @MSR@ | @MSF@ | 0 |
 | 3,000 folders of made-up series that **tell much more** (`--told`: every element the reader knows, Siemens' protocol with every key, texts with accents, quotes and control characters) | the release, five sets of options with sidecars | 15,000 | 53,228 | 0 |
 | the public sets, up to three files of each folder | FreeSurfer's side, the release, three sets of the wrapper's options | 147 | 2,884 images | 0 |
 | ... the same files | FreeSurfer 8.2.0's own library | 49 | 854 images | 0 |
 | made-up series, one file each | FreeSurfer's side: the release (two sets of options) and FreeSurfer 8.2.0's own library | 3,600 | 3,745 images | 0 |
+
+**The command, call by call** (`compare_command.py`): @CMDN@ calls with random arguments, right and wrong ones in every order, with and without a settings file: the exit status, every line on both streams and every file left are the program's in @CMDS@; in @CMDC@ the program crashes, in @CMDM@ its answer hangs on memory it never set (told by a second run), and @CMDD@.
 
 In 9 of the public runs the program crashes (one set in compressed multi-frame files, DCM-26); where something in its answer hangs on memory it never set (16 public runs, 140 made ones), told by a second run with other memory, only that is left out. The folders are read with the disk's own order, as the program does.
 
@@ -46,6 +50,7 @@ The last two rows are part 1's, headers only. A value the program never sets (me
 **By default, with the defects corrected**, checked against what the files themselves say:
 
 - **The sidecars tell what the files tell** (`check_sidecars.py`; [`dcm2niix-sidecar.md`](findings/dcm2niix-sidecar.md)). Against the 373 sidecars the authors of dcm2niix keep with their sets, the keys fMRIPrep reads: `RepetitionTime` 320 of 320 (the program ported: 310; ten 3D EPI series), `PhaseEncodingDirection` 240 of 240 (224), `TotalReadoutTime` 218 of 218 (218), `EffectiveEchoSpacing` 212 of 212, `MultibandAccelerationFactor` 76 of 76 (66), `ParallelReductionFactorInPlane` 173 of 173, `EchoTime` 316 of 316, `SliceTiming` 223 of 227: the other four are impossible times that larmorx leaves out. Every sidecar is JSON, also of made-up series whose texts no program should trip over: 1,981 of 1,981 (the program: 1,088 of 1,725). The anonymous form holds nothing of the person (`check_anonymous.py`).
+- **The other formats hold the same images** for readers that others wrote (`check_formats.py`: ITK, pynrrd, nibabel, the JNIfTI authors' own; [`dcm2niix-formats.md`](findings/dcm2niix-formats.md)): @READ@
 - **Every slice lies where its file puts it.** `check_series.py` looks for each slice, with its scaled values, at the voxel its position falls on. In 3,000 made-up folders whose files agree with one another, in every order: 39,720 of 39,720 slices (the program: 27,945), and in the images of tilted gantries that are set straight 64,596 of 64,596 voxels. In the public sets 5,297 of 5,397 sampled slices (the program: 5,143); the other 100 are 20 slices at uneven distances, which NIfTI cannot say, and 80 of GE's reversed volumes, turned as the program turns them.
 - Of the 449 images of the public sets 33 change: 28 in one computed-tomography set, of tilted gantries or with drawn regions (10 more there hang on memory the program never set, eight of them tilted), one Philips series whose files have scales of their own, and 4 in colour ([`dcm2niix-series.md`](findings/dcm2niix-series.md)).
 - 1,388 of the 36,989 headers change: the in-plane acceleration of 630 Siemens files (DCM-24), GE table positions that were never told in 422 (DCM-11), a flag of 328 phase images (DCM-09), and 8 files for the rest ([`dcm2niix-headers.md`](findings/dcm2niix-headers.md)).
@@ -63,7 +68,7 @@ The last two rows are part 1's, headers only. A value the program never sets (me
 | 2 `read_header` | a file | everything the program keeps of it, its messages, the defects that mattered | the header only, read in pieces of 64 KiB to 1 MiB; the voxels are never touched | one per file; the results in the files' order |
 | 3 `group`, `order` | all headers | the series one after the other, each a list of files in the image's order | the headers, once | one: a sort |
 | 4 `image` (`read_image_into` for each file) | a series | the voxels in their final place, the NIfTI header, the gradients, the slices' times | each file once, straight into its place in the image; frames of a file in the disk's order, each to its own place; a frame passes through a buffer of its own only where it changes form (a mosaic's tiles, triplets of colours, scales); no second copy but where the image is turned | one per file |
-| 5 `Output` | an image, its gradients, its sidecar, what the series told | a file or memory: `Folder` (NIfTI, compressed or not, gradient tables, sidecars), `Memory`, or the caller's own; later NRRD, MGH, JNIfTI | the image once; gzip as a stream, straight into the file | one per series: a gzip stream is one stream, so its bytes do not depend on the threads |
+| 5 `Output` | an image, its gradients, its sidecar, what the series told | a file or memory: `Folder` (NIfTI, NRRD, MGH, JNIfTI, compressed or not, gradient tables, sidecars), `Memory`, or the caller's own | the image once; compressed, base 64 and in the other byte order as a stream, straight into the file | an image's parts are compressed side by side, with the bytes of one thread (`larmorx_core::miniz::deflate`) |
 
 - **One answer for any thread count.** Files are read side by side but their messages are kept with each file and printed in the files' order; every sum is over whole numbers or within one file.
 - **Messages** are the program's own, with their stream, kept in order (`Messages`): the command line prints them, the Python wrapper gives them, FreeSurfer's programs print them.
@@ -82,8 +87,8 @@ Sizes in lines of the original, comments included.
 | 3 (done) | series: finding files, grouping, ordering, stacking, uneven slices and gantry tilt, slice times, gradients, regions, cropping, 16-bit scaling, names by pattern, guessed BIDS names; an uncompressed NIfTI image comes out | 6,900 | 2 |
 | 4 | FreeSurfer's side (`crates-freesurfer/`): `DICOMRead3`, the scale factors, the series' information, `mri_convert`'s options, each of the 66 programs' DICOM input | 1,100 | 3 |
 | 5 (done) | the BIDS sidecar with the rest of GE's and Siemens' protocol texts, the slice times' own defects, `%h` and `%v` names, `-t` | 1,600 | 3 |
-| 6 (begun) | the other formats: gzip at every level with miniz's own bytes (done: `larmorx_core::miniz::deflate`), pigz, NRRD, MGH, JNIfTI; renaming, big endian, the settings file | 1,700 | 3 |
-| 7 | `larmorx dcm2niix` and `lx.dcm2niix`: every argument, message and exit status; the pages, records, golden and random tests | 700 | 5, 6 |
+| 6 (done) | the other formats: gzip at every level with miniz's own bytes (this release never calls pigz), NRRD, MGH, JNIfTI as text and binary; renaming, big endian, the settings file | 1,700 | 3 |
+| 7 (the command done) | `larmorx dcm2niix`: every argument, message and exit status; then `lx.dcm2niix`, the record, the Python golden cases, random testing, the memory test and the site's page | 700 | 5, 6 |
 | 8 | Philips PAR/REC and ECAT 7 files, which the program reads too | 1,400 | 7 |
 | 9 | JPEG 2000 and JPEG-LS voxels, which dcm2niix's own releases read and FreeSurfer's build does not (from permissive code: OpenJPEG, two-clause BSD; CharLS, three-clause BSD) | | 7 |
 
@@ -97,8 +102,10 @@ FreeSurfer's programs read DICOM after part 4, everyone after part 7.
 - **Uninitialised memory.** The harness is built twice, its unset memory filled with zeros and with a pattern: a field that differs between the two was never set by the program. A third build with the address sanitizer names the places.
 - **The data.** 49 public validation sets of dcm2niix's authors (github.com/neurolabusc, BSD or CC0 licences: `validation/investigations/dcm2niix/dcm_qa.tsv`, each at a fixed commit with its SHA-256), 54,627 files of Siemens (VB to XA), GE, Philips, Canon, Toshiba, United Imaging, Bruker, Mediso and others; nibabel's samples; headers made from nothing and real ones with faults (`made_up.py`), small images in every form the program decodes, with what their voxels are (`made_voxels.py`), and folders of small series of every maker, order and contradiction (`made_series.py`). Four of the authors' repositories name no licence and are not used.
 - **The truth**, where larmorx corrects the program: `check_corrected.py`, on made files whose voxels are known and on two public sets that hold one image in many forms; `check_series.py`, every slice at the place its file gives it; `check_sidecars.py`, the authors' own sidecars; `tests/truth.rs`, slices and volumes measured at known times, Philips' values, a person whose name must not come out.
-- **The compressor**: miniz itself, from the program's own source, on 7,500 made data sets at levels 1 to 10 (`compare_deflate.py`).
-- **On every platform**: `crates/larmorx-dcm2niix/tests/header_golden.rs` and `image_golden.rs`, 480 files each, and `series_golden.rs`, 240 folders under five sets of options, 120 of them with sidecars, all made by the tests themselves, whose hashes are the program's own; `truth.rs`.
+- **The other formats**: `check_formats.py`, readers that others wrote, on every public set, also with the rows left as they are (`-y n`).
+- **The command**: `compare_command.py`, random calls beside the program's; `crates/larmorx-dcm2niix/tests/command.rs` on every platform.
+- **The compressor**: miniz itself, from the program's own source, on @DEF@ made data sets at levels 1 to 10 (`compare_deflate.py`), @DEFT@ of them large and parsed on four threads.
+- **On every platform**: `crates/larmorx-dcm2niix/tests/header_golden.rs` and `image_golden.rs`, 480 files each, and `series_golden.rs`, 240 folders under five sets of options, 120 of them with sidecars, and 40 of them in every other format, big endian and renamed, all made by the tests themselves, whose hashes are the program's own; `truth.rs`.
 
 The tools and their commands: [`validation/investigations/dcm2niix/README.md`](../validation/investigations/dcm2niix/README.md).
 

@@ -389,7 +389,8 @@ def _resolve_place(prep: Prepared, name: str, rest: str) -> Path:
 def _pairs(prep: Prepared, *, storing: bool) -> list[tuple[bytes, bytes]]:
     """``(this run's text, placeholder)`` pairs, longest text first: the places, the inputs
     (and the files beside them) and, when ``storing``, the inputs' file names long enough not
-    to be met by chance (replaying knows every input's name)."""
+    to be met by chance (replaying knows every input's name). Inputs of one name (a subject's
+    ``orig.mgz`` beside another's): the first of them stands for the name, in every run."""
     pairs: list[tuple[str, str]] = [(str(p), n) for n, p in prep.places]
     if prep.home is not None:
         pairs.append((str(prep.home), "home"))
@@ -400,8 +401,11 @@ def _pairs(prep: Prepared, *, storing: bool) -> list[tuple[bytes, bytes]]:
         name = item.path.name
         if not storing or (len(name) >= 5 and "." in name):
             pairs.append((name, f"in{i}name"))
-    out = [(t.encode(), _OPEN + n.encode() + _CLOSE) for t, n in pairs if len(t) >= 2]
-    return sorted(set(out), key=lambda x: -len(x[0]))
+    out: dict[object, tuple[bytes, bytes]] = {}
+    for t, n in pairs:
+        if len(t) >= 2:
+            out.setdefault(t if storing else (t, n), (t.encode(), _OPEN + n.encode() + _CLOSE))
+    return sorted(out.values(), key=lambda x: (-len(x[0]), x))
 
 
 def _to_placeholders(data: bytes, prep: Prepared) -> bytes:

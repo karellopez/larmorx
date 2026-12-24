@@ -521,3 +521,52 @@ def test_image_math_outputs():
     with pytest.warns(lx.UpstreamDefectWarning, match="ANTS-169"):
         shares = lx.ants.image_math_outputs("AverageLabels", *labels).images
     np.testing.assert_allclose(shares["0001"].data, 2 / 3, rtol=1e-6)
+
+
+def test_image_math_tables_and_labels():
+    """The operations that write tables, a log and a table, or over their inputs."""
+    rng = np.random.default_rng(31)
+    affine = np.diag([2.0, 2.0, 2.0, 1.0])
+    labels = np.zeros((8, 8, 6), np.uint8)
+    labels[1:4, 1:7, 1:5], labels[4:7, 1:7, 1:5] = 1, 2
+    values = rng.uniform(1, 9, labels.shape).astype(np.float32)
+    stats = lx.ants.image_math_outputs("LabelStats", (labels, affine), (values, affine)).text
+    rows = [line.split(",") for line in stats.splitlines()]
+    assert rows[0] == ["x", "y", "z", "t", "label", "mass", "volume", "count"]
+    assert [r[4] for r in rows[1:]] == ["1", "2"] and rows[1][7] == "72"
+    assert float(rows[2][5]) == pytest.approx(values[labels == 2].sum(), rel=1e-4)
+
+    moved = np.roll(labels, 1, axis=1)
+    both = lx.ants.image_math_outputs("DiceAndMinDistSum", (labels, affine), (moved, affine))
+    assert both.text.startswith("Label Name,Dice,RO,")
+    assert sorted(both.images) == ["dice", "mds"]
+    assert float(both.text.splitlines()[1].split(",")[1]) == pytest.approx(10 / 12, abs=1e-6)
+
+    faces = lx.ants.image_math_outputs(
+        "EnumerateLabelInterfaces", (labels, affine), "lx-output-colors.nii.gz"
+    ).images
+    assert sorted(faces) == ["", "-colors", "face"]
+    assert faces["face"].shape == (3, 3) and set(np.unique(faces["-colors"].data)) == {0, 1, 2}
+
+    # Called 2 and 1 against the priors: renamed, and the posteriors with them.
+    priors = [np.where(labels == k, 0.9, 0.05).astype(np.float32) for k in (1, 2, 3)]
+    posteriors = [np.full(labels.shape, k, np.float32) for k in (1, 2, 3)]
+    called = np.array([0, 2, 1], np.uint8)[labels]
+    out = lx.ants.image_math_outputs(
+        "Check3TissueLabeling", *((a, affine) for a in (called, *priors, *posteriors))
+    ).images
+    assert sorted(out) == ["", "1", "2"]
+    assert np.array_equal(out[""].data, labels)
+    assert (out["1"].data == 2).all() and (out["2"].data == 1).all()
+
+    series = (rng.uniform(100, 200, (*labels.shape, 12)).astype(np.float32), affine)
+    table = lx.ants.image_math_outputs("TimeSeriesToMatrix", series, (labels, affine), dimension=4)
+    lines = table.text.splitlines()
+    assert len(lines) == 13 and lines[0].startswith("V0,V1,") and lines[0].endswith("V143")
+    parts = lx.ants.image_math_outputs(
+        "CompCorrAuto", series, ((labels > 0).astype(np.uint8), affine), 2, dimension=4
+    )
+    assert parts.text.startswith("GlobalSignal,CompCorrVec1,CompCorrVec2\n")
+    assert sorted(parts.images) == ["_corrected", "_variance"]
+    with pytest.raises(lx.ants.ImageMathError, match="mask with a voxel"):
+        lx.ants.image_math_outputs("TimeSeriesToMatrix", series, (labels * 0, affine), dimension=4)

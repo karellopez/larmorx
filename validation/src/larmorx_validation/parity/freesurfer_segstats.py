@@ -18,6 +18,7 @@ import numpy as np
 
 from larmorx_validation.parity import freesurfer_mgh as mgh
 from larmorx_validation.parity.freesurfer_file_names import available, larmorx
+from larmorx_validation.parity.freesurfer_gca import gca
 from larmorx_validation.parity.freesurfer_lines import Lines, folder, times_on_threads
 from larmorx_validation.parity.freesurfer_mri_info import recorded
 from larmorx_validation.parity.harness import SKIPPED, Case, CheckList, Outcome, Suite
@@ -26,7 +27,7 @@ SUITE = "freesurfer-segstats"
 PROGRAM = "mri_segstats"
 #: The defects by which FreeSurfer answers from memory that is not the file's, or goes on until there is
 #: no memory left (FS-493).
-MEMORY = ("FS-167", "FS-469", "FS-493", "FS-1103", "FS-1116")
+MEMORY = ("FS-1117", "FS-167", "FS-469", "FS-493", "FS-1103", "FS-1116")
 
 
 def mask(text: str) -> str:
@@ -215,6 +216,21 @@ def fill(where: Path) -> None:
     (where / "fs").mkdir()
     (where / "fs/FreeSurferColorLUT.txt").write_text(LUT)
     fill_subject(where, rng, seg, image)
+    for name, b in atlases().items():
+        (where / name).write_bytes(b)
+
+
+def atlases() -> dict[str, bytes]:
+    """Atlases for their labels' colours: of both layouts, with labels the colour table lacks or that
+    its program has no room for, and damaged ones."""
+
+    def labels(at: np.ndarray) -> list[int]:
+        return [0] if at.sum() < 8 else ([2, 3] if at[0] < 8 else [41, 42, 120, 4])
+
+    return {
+        "a.gca": gca(labels), "four.gca": gca(labels, version=4.0), "untagged.gca": gca(labels, tags=False), "lacks.gca": gca(lambda at: [2, 5]), "large.gca": gca(lambda at: [2, 1002]),
+        "cut.gca": gca(labels)[:900], "seven.gca": gca(labels, version=7.0), "text.gca": b"hello\n",
+    }  # fmt: skip
 
 
 S = "--seg seg.mgz --sum x"
@@ -253,6 +269,8 @@ LINES: dict[str, tuple[str, list[str]]] = {
         "--xfm2etiv t.xfm nofile", "--xfm2etiv t.xfm y", "--xfm2etiv t.xfm no/y", "--xfm2etiv missing.xfm y", "--xfm2etiv reg.lta y", "--seg missing.mgz --xfm2etiv t.xfm y", "--sum-in in.stats", "--sum-in none.stats", "--sum-in missing.stats", "--sum-in in.stats --foo",
         *(f"--rescale-by-seg {i}.mgz {s}.mgz {t} y.mgz {o}" for i, s, t, o in (("u", "seg", "100", "2 41"), ("f", "seg", "50", "3"), ("three", "segf", "110", "2 3 4"), ("i", "segb", "1e3", "2"), ("u", "seg", "100", "999"), ("u", "seg", "100", "--foo"), ("u", "seg", "x", "2"), ("u", "seg", "100", "2 x"), ("u", "seg", "0", "2"), ("missing", "seg", "100", "2"), ("u", "missing", "100", "2"), ("u", "seg", "100", "2 --seg x"), ("odd", "seg", "100", "2"))), "--rescale-by-seg u.mgz seg.mgz 100 no/y.mgz 2",
         *(f"{SUB} --qa-stats {s} {o}" for s in ("s", "bare", "odd", "nobody") for o in ("y", "no/y")), "--qa-stats s y"]),
+    "atlas": ("the colours of an atlas's labels", [
+        *(f"FREESURFER_HOME={h} {S} --in u.mgz --ctab-gca {a}{o}" for h in ("fs", "no") for a in (*atlases(), "missing.gca", "dir") for o in ("", " --empty")), *(f"FREESURFER_HOME=fs --seg table.mgz --sum x --ctab-gca a.gca {o}" for o in ("", "--id 2 3", "--ctab lut.txt", "--mask mask.mgz", "--seed 77"))]),
     "output": ("the outputs' names", [
         "--seg seg.mgz --sum no/x", "--seg seg.mgz --sum dir", "--seg seg.mgz --sum lut.txt", "--seg missing.mgz --sum lut.txt", "--seg seg.mgz --in u.mgz --avgwf no/y --sum lut.txt", "--seg seg.mgz --o y --sum x", "--seg ./seg.mgz --sum ./x --in ./u.mgz --mask ./mask.mgz --pv ./u.mgz --ctab ./lut.txt --brainmask missing", "--seg seg.mgz --in u.mgz --avgwf lut.txt --ctab lut.txt"]),
 }  # fmt: skip
@@ -392,7 +410,7 @@ def suite() -> Suite:
         ],
         cases=cases,
         run_case=run_case,
-        notes="The clean room was written from `specs/mri_segstats.md` and runs of FreeSurfer's program. `--annot`, `--slabel` (a surface's areas), `--ctab-gca` and the brain's volumes computed without the subject's cache are not there yet: one line says so.",
+        notes="The clean room was written from `specs/mri_segstats.md` and runs of FreeSurfer's program. `--annot`, `--slabel` (a surface's areas) and the brain's volumes computed without the subject's cache are not there yet: one line says so.",
         highlights=lambda results: [
             f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines (every option, kind of segmentation and input, the partial volumes, waveforms, a subject's volumes and holes, the failures), "
             "seeded segmentations with seeded options, and recon-all's `aseg.stats`, `wmparc.stats` and `vsinus.stats` of 12 recordings: every digit.",

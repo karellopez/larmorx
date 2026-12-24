@@ -54,7 +54,7 @@ fn cast<R: Real>(v: f64) -> R {
 /// The generic-label interpolation at `c`. Only the labels among the voxels the linear
 /// interpolator reads (the corners of the cell, clamped to the image) can have a non-zero
 /// value and win, so only those are evaluated, in ascending order.
-fn generic_label<R: Real, const D: usize>(
+pub fn generic_label<R: Real, const D: usize>(
     image: &Image<R, D>,
     c: &[R; D],
     floor: &IndexFloor,

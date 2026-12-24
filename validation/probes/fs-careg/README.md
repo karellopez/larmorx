@@ -184,3 +184,7 @@ the label intensities files and the morphs compared.
   runs of them that end take seconds; one hung four hours in the orchestrator's check of relay 78).
   A hang is never cached (the cache keeps no timed-out run). Its test:
   `python -P -m pytest -q -p no:cacheprovider validation/probes/fs-careg/test_program.py`.
+- 2026-12-23 (relay 84): `program.py` cases `dist`, `area`, `map`, `likelihood`, `likelihood-only`, `terms`, `terms-node`,
+  `terms-W`, `terms-blur` and the two-input `renorm2-term-map`, `renorm2-term-likelihood` (`-dist`, `-area`, `-map`, `-likelihood`:
+  the last options without a port); `--pins` also prints `small-terms-node`'s hashes. All identical in `reproduce` at 1 and 4 threads;
+  `--cases heads --runs ds000005` (one level, one step) identical in both modes at 4 threads after the change.

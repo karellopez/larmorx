@@ -24,6 +24,7 @@ from larmorx_validation.parity.freesurfer_lines import (
     times,
     undated,
 )
+from larmorx_validation.parity.freesurfer_morph import matrix_to, morph
 from larmorx_validation.parity.freesurfer_mri_info import COLOURS, recorded
 from larmorx_validation.parity.harness import (
     SKIPPED,
@@ -95,12 +96,38 @@ def transforms() -> dict[str, str]:
     }  # fmt: skip
 
 
+def morphs() -> dict[str, bytes]:
+    """GCA morphs between the two grids: onto the input's, from it (to be inverted), with every tag,
+    without geometries, of coordinates, coarse, folded, of another grid, and damaged ones."""
+
+    def bent(m: np.ndarray):
+        def at(v: np.ndarray) -> np.ndarray:
+            wave = np.sin(v[:, [1, 2, 0]] * [0.7, 0.9, 0.5]) * [0.8, -0.6, 0.7]
+            return v @ m[:3, :3].T + m[:3, 3] + np.round(wave * 64) / 64
+
+        return at
+
+    there, back = bent(matrix_to(THERE, HERE)), bent(matrix_to(HERE, THERE))
+    labels = np.arange(9 * 8 * 7) % 60
+    other = ((3, 3, 3), (1, 1, 1), AXIAL, (0, 0, 0))
+    whole = morph(THERE, HERE, moved=there)
+    return {
+        "on.m3z": whole, "on.m3d": morph(THERE, HERE, moved=there, packed=False), "from.m3z": morph(HERE, THERE, moved=back), "same.m3z": morph(HERE, HERE), "tags.m3z": morph(THERE, HERE, moved=there, labels=labels, affine=VOXELS),
+        "coarse.m3z": morph(THERE, HERE, 2, moved=there), "coarsefrom.m3z": morph(HERE, THERE, 2, moved=back), "bare.m3z": morph(None, None, size=SHAPE), "nosrc.m3z": morph(None, HERE, moved=there), "ofras.m3z": morph(THERE, HERE, moved=lambda v: v * 1.5 - 4, kind=1),
+        "notype.m3z": morph(THERE, HERE, moved=there, kind=None), "fold.m3z": morph(THERE, HERE, moved=lambda v: np.where(v[:, :1] > 5, 9 - v, v)), "other.m3z": morph(other, HERE), "version.m3z": morph(THERE, HERE, version=2.0), "cut.m3z": whole[: len(whole) // 2],
+        "cut.m3d": morph(THERE, HERE, moved=there, packed=False)[:4000], "small.m3z": morph(THERE, HERE, moved=there, size=(4, 3, 5)), "nan.m3z": morph(THERE, HERE, moved=lambda v: np.where(v[:, :1] == 3, np.nan, v)),
+        "zeros.m3z": morph(THERE, HERE, moved=lambda v: v * 0),
+    }  # fmt: skip
+
+
 def fill(where: Path) -> None:
     rng = np.random.default_rng(21)
     for d in ("sub", "dir", "dir.mgz"):
         (where / d).mkdir()
     for name, text in transforms().items():
         (where / name).write_text(text, newline="")
+    for name, b in morphs().items():
+        (where / name).write_bytes(b)
 
     def here(data, g=HERE, **more) -> bytes:
         return mgh.mgh(data, voxel=g[1], axes=g[2], centre=g[3], **more)
@@ -218,6 +245,8 @@ LINES: dict[str, tuple[str, list[str]]] = {
         *(f"-xform {t} {e} bytes.mgz {m}.mgz out.mgz" for t in ("nosrc.lta", "nodst.lta", "none.lta", "a.xfm", "t.dat", "f.fslmat", "ras.lta") for m in ("far", "m") for e in ("-lta_src far.mgz", "-lta_dst bytes.mgz", "-lta_src far.mgz -lta_dst bytes.mgz",
           "-src bytes.mgz -dst far.mgz", "-src bytes.mgz -dst bytes.mgz")), *(f"FSLOUTPUTTYPE=NIFTI -xform f.fslmat -src {a}.mgz -dst {b}.mgz bytes.mgz {m}.mgz out.mgz" for a, b, m in (("far", "bytes", "far"), ("bytes", "bytes", "m"))),
         "USE_AVERAGE305=1 -xform a.xfm -src far.mgz bytes.mgz far.mgz out.mgz", *(f"-xform ras.lta {a} bytes.mgz far.mgz out.mgz" for a in AFTER)]),
+    "morphs": ("a GCA morph onto the volume, or inverted to meet it", [*(f"-xform {t} {v}.mgz {m}.mgz out.mgz" for v, m in (("bytes", "far"), ("frames", "farf"), ("float", "m")) for t in (*morphs(), "missing.m3z")),
+        *(f"-xform {t} {a} bytes.mgz farf.mgz out.mgz" for t in ("on.m3z", "from.m3z") for a in AFTER), "-xform on.m3z -T 0.5 bytes.mgz far.mgz bytes.nii.gz", "-xform on.m3z -lta_src far.mgz -lta_dst bytes.mgz bytes.mgz far.mgz out.mgz"]),
     "singular": ("a transform between voxels that does not invert, with each later step", [f"-xform {t} {a} bytes.mgz far.mgz out.mgz" for t in ("nearly.lta", "nearlyras.lta") for a in AFTER]),
     "files": ("the inputs and outputs that cannot be read or written, and in place", [
         *(f"{v} m.mgz out.mgz" for v in ("missing.mgz", "cut.mgz", "text.mgz", "dir", "a.xfm", "bytes.nosuch")), *(f"bytes.mgz {v} out.mgz" for v in ("missing.mgz", "cut.mgz", "text.mgz", "dir", "a.xfm")),
@@ -234,7 +263,7 @@ def draw(rng: np.random.Generator) -> str:
     for options, p in (
         (["-T {:.2f}", "-T {:.2f} -abs", "-invert", "-invert -T {:.2f}", "-samseg", "-lh", "-rh", "-rh -no_cerebellum"], 0.55), (BOXES, 0.35), (["-dilate 1", "-erode 1", "-dilate 2 -erode 1", "-erode 2"], 0.3),
         (["-oval {:.2f}", "-transfer {:.2f}", "-transfer 1", "-oval 3"], 0.3), (["-keep_mask_deletion_edits"], 0.1), (["-bgnoise {:.2f} 1", "-bgnoise 9 0"], 0.12), (["-no-allow-diff-geom"], 0.08),
-        ([f"-xform {t}" for t in ("ras.lta", "vox.lta", "back.lta", "backvox.lta", "same.lta", "unit.lta", "chain.lta", "phys.lta", "tk.lta", "identity.nofile")], 0.25),
+        ([f"-xform {t}" for t in ("ras.lta", "vox.lta", "back.lta", "backvox.lta", "same.lta", "unit.lta", "chain.lta", "phys.lta", "tk.lta", "identity.nofile", "on.m3z", "from.m3z", "coarse.m3z")], 0.25),
     ):  # fmt: skip
         if rng.random() < p:
             words.append(str(rng.choice(options)).format(rng.normal() * 3))
@@ -390,7 +419,6 @@ def suite() -> Suite:
         ],
         cases=cases,
         run_case=run_case,
-        notes="The clean room was written from `specs/mri_mask.md` and runs of FreeSurfer's program. A mask moved by a GCA morph waits for the "
-        "library's reader. Where recon-all kept no input of a call of its v8 stream, a volume like it stands for it.",
+        notes="The clean room was written from `specs/mri_mask.md` and runs of FreeSurfer's program. Where recon-all kept no input of a call of its v8 stream, a volume like it stands for it.",
         highlights=highlights,
     )

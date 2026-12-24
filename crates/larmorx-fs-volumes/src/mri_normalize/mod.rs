@@ -8,6 +8,7 @@
 //! nothing special; the library's functions (`larmorx_fs_core::filter`) do the others.
 
 mod alone;
+mod atlas;
 mod field;
 mod middle;
 mod options;
@@ -33,8 +34,6 @@ use options::Options;
 use passes::Passes;
 
 const PROGRAM: &str = "mri_normalize";
-/// The first words of the bias field's making.
-const BUILDING: &[u8] = b"building Voronoi";
 /// The white matter's intensity.
 const TARGET: f32 = 110.0;
 
@@ -54,6 +53,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     };
     let threads = thread_count(p.env.get("OMP_NUM_THREADS"));
     let mut job = Job {
+        outside: o.brain.is_some(),
         points: None,
         o,
         reader: Reader::default(),
@@ -63,6 +63,10 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     let what = [b"could not open source file ", &input[..]].concat();
     let mut src = job.needed(p, Some(input), codes::NO_FILE, &what)?;
     src.cmdlines.push(command);
+    let outside = match job.o.brain.take() {
+        Some(mut brain) => Some(brain.outside(p, &src, threads)?),
+        None => None,
+    };
     if let Some(label) = job.o.label.take() {
         p.mri_3d_use_label_points(&mut src, &label)?;
         job.points = Some(label.points().len() as u64);
@@ -70,7 +74,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     if job.o.renorm.is_some() {
         return job.renormalize(p, src, output);
     }
-    job.normalize(p, src, output)
+    job.normalize(p, src, output, outside)
 }
 
 /// The program's settings and what its steps share.
@@ -80,6 +84,8 @@ struct Job {
     /// The control points of a label or a file: how many.
     points: Option<u64>,
     threads: usize,
+    /// Whether an atlas leaves voxels out.
+    outside: bool,
 }
 
 /// What a step gave; the end of the program where FreeSurfer goes on without a volume.
@@ -169,22 +175,20 @@ impl Job {
             return Ok(());
         }
         let ([above, below], to) = (limits, Dst::Src);
-        let told = points::is_point(p, m, limits, left_out, threads)?;
-        let (made, out, err) = points::told_apart(p, |p| {
-            p.mri_3d_gentle_normalize(
-                m, None, TARGET, to, above, below, false, sigma, left_out, threads,
-            )
-        });
-        // (what the search says of the diagnostic voxel comes before the field is built)
-        let at = out.windows(BUILDING.len()).position(|w| w == BUILDING);
-        let (search, field) = out.split_at(at.unwrap_or(0));
-        p.put_out(&[search, told.as_bytes(), field].concat());
-        p.put_err(&err);
-        made.map(|_| ())
+        p.mri_3d_gentle_normalize(
+            m, None, TARGET, to, above, below, false, sigma, left_out, threads,
+        )?;
+        Ok(())
     }
 
     /// §3.3.
-    fn normalize(&mut self, p: &mut Process, mut src: Mri, output: &[u8]) -> Result<i32, Stop> {
+    fn normalize(
+        &mut self,
+        p: &mut Process,
+        mut src: Mri,
+        output: &[u8],
+        outside: Option<Mri>,
+    ) -> Result<i32, Stop> {
         let mut conformed = p.mri_conformed(&src.geom);
         if self.o.conform && !conformed {
             p.put_out(b"unconformed source detected - conforming...\n");
@@ -207,7 +211,7 @@ impl Job {
         }
         let left_out = match self.o.gradient {
             t if t > 0.0 => Some(self.steep(p, &mut src, t)?),
-            _ => None,
+            _ => outside,
         };
         let left_out = left_out.as_ref();
         if let Some(floats) = p.mri_change_type(&src, types::FLOAT, 0.0, 255.0, 1)? {
@@ -228,7 +232,7 @@ impl Job {
         let start = Instant::now();
         if let Some(name) = self.o.points.clone() {
             let name = given(p, "the control points", name)?;
-            let n = points::of_file(p, &mut src, &name)?;
+            let n = p.mri_3d_use_file_points(&mut src, &name)?;
             self.points = Some(n.max(0) as u64);
         }
         let [control_name, bias_name] = self.o.written.clone();
@@ -388,18 +392,21 @@ impl Job {
         }
         let (w, of) = (labels.geom.width, src.geom.width);
         p.put_out(format!("aseg read with width {w} (src width {of})\n").as_bytes());
-        if extents(&labels) == extents(src) && labels.kind == src.kind {
-            return Ok(Some(Labels::Volume(labels)));
+        let as_it_is = extents(&labels) == extents(src) && labels.kind == src.kind;
+        if !as_it_is {
+            p.put_out(b"************** resampling aseg to account for mismatch with source image ***************\n");
         }
-        p.put_out(b"************** resampling aseg to account for mismatch with source image ***************\n");
         // (on one grid the nearest voxel is the voxel itself; the header of `-c`'s volume is the
-        // resampling's own)
+        // segmentation's, or the resampling's own)
         if passes::serve(self, p, src)
             && self.o.control_out.is_none()
-            && passes::same_grid(&labels.geom, &src.geom)
+            && (as_it_is || passes::same_grid(&labels.geom, &src.geom))
             && let Some(white) = passes::labelled(&labels, WHITE)
         {
             return Ok(Some(Labels::White(white)));
+        }
+        if as_it_is {
+            return Ok(Some(Labels::Volume(labels)));
         }
         let made = p.mri_resample(&labels, src, sample_type::NEAREST)?;
         if made.is_none() && p.mode().reproduce() {

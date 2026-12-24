@@ -152,7 +152,7 @@ impl Maps<'_> {
 /// `GCAcomputeConditionalDensity(gc, vals, ninputs, label)`, noting in `uflow` when its `exp`
 /// would set `errno` to `ERANGE` (an underflow to 0).
 #[allow(clippy::too_many_arguments)]
-fn conditional_density(
+pub(crate) fn conditional_density(
     g: &mut Globals,
     out: &mut dyn Write,
     err: &mut dyn Write,

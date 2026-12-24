@@ -3,8 +3,7 @@
 ``mri_segment`` (FreeSurfer 8.2.0).
 
 Clean rooms (``crates/larmorx-fs-volumes``, Apache-2.0, each written from ``specs/<program>.md``);
-``implementation="replica"`` raises ``NotImplementedError`` until the package of FreeSurfer's replicas is
-released.
+``implementation="replica"`` runs FreeSurfer's exact replicas, the program ``larmorx-freesurfer``.
 """
 
 from __future__ import annotations
@@ -15,7 +14,7 @@ from typing import Any
 
 from larmorx import _defects
 from larmorx._defects import UpstreamDefectsName
-from larmorx._replica import ImplementationName
+from larmorx._replica import ImplementationName, RoundingName
 from larmorx.freesurfer import _run
 from larmorx.image import Image
 
@@ -62,6 +61,7 @@ def mri_normalize(
     gentle: bool = False,
     prune: bool = False,
     implementation: ImplementationName = "auto",
+    rounding: RoundingName = "auto",
     upstream_defects: UpstreamDefectsName = "fix",
     n_threads: int = 1,
 ) -> Image:
@@ -133,7 +133,7 @@ def mri_normalize(
                 options += [option, _run.volume(volume, folder, nifti=True, name=name)]
         source = _run.volume(image, folder, nifti=True, name="image.mgh")
         out = _result(output, folder)
-        _run.run("mri_normalize", [*options, source, out], upstream_defects=upstream_defects,
+        _run.run("mri_normalize", [*options, source, out], upstream_defects=upstream_defects, implementation=implementation, rounding=rounding,
                  n_threads=n_threads)  # fmt: skip
         return _run.read_volume(out)
 
@@ -159,6 +159,7 @@ def mri_segment(
     keep_edits: bool = False,
     statistics_file: str | os.PathLike[str] | None = None,
     implementation: ImplementationName = "auto",
+    rounding: RoundingName = "auto",
     upstream_defects: UpstreamDefectsName = "fix",
     n_threads: int = 1,
 ) -> Image:
@@ -224,6 +225,6 @@ def mri_segment(
         options += ["-dat", os.path.abspath(os.fspath(log))]
         source = _run.volume(image, folder, nifti=True, name="image.mgh")
         out = _result(output, folder)
-        _run.run("mri_segment", [*options, source, out], upstream_defects=upstream_defects,
+        _run.run("mri_segment", [*options, source, out], upstream_defects=upstream_defects, implementation=implementation, rounding=rounding,
                  n_threads=n_threads)  # fmt: skip
         return _run.read_volume(out)

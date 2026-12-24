@@ -109,3 +109,6 @@ Run inside a memory box (`scripts/orchestration/boxed.sh 24 ...`), with
 and FS-1568 can be corrected one by one, and compares the fitness of the patch each defect's search ends with; its `--report`
 sums it up against the search's own spread (two other seeds). `rule-d.jsonl` holds the runs of
 2026-12-23 (one line each); the answer, no better patches, is in the findings' section 8.
+
+FS-627 changes the fitness itself (the distribution that the patch's normals are compared with), so its patches are compared term by term:
+`rule_d.py --terms --report --out rule-d-627.jsonl` (the runs of 2026-12-24; section 9: no better patches either).

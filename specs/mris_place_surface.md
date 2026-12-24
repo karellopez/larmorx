@@ -172,6 +172,7 @@ maxima and the targets' positions.
 
 At each scale of §5, `--subiters` times (1), the surface is moved towards its targets. `n` below is the scale's count of
 averages (4, 2, 1, 0 or 16, 8, 4, 2), `s` its smoothing. Lengths in mm, in the surface's own coordinates.
+**What follows says what is computed; how, operation by operation, so that every bit is FreeSurfer's: `specs/freesurfer-mris-place-surface.md` §8.**
 
 Weights in recon-all's calls: white surface: intensity 0.2, repulsion 5, curvature 1, normal and tangential springs 0.3;
 pial surface: intensity 0.2, curvature 1, springs 0.3, repulsion from the other surface 5, repulsion 0. Without
@@ -235,12 +236,12 @@ at where the others are at that moment:
 The order: the surface's bounding box, grown by the steps, is cut into 4 x 4 x 4 equal parts. First, part by part, the
 vertices all of whose faces, whatever their corners do in this step, stay more than 2 % of a part's side (and 0.01 mm)
 away from the part's borders; then all the others. Within a group by vertex number. (A vertex of a part never sees another
-part's, so the parts can be done in any order or side by side.) A clean room may choose another order or test: the result is
-judged on the whole surface.
+part's, so the parts can be done in any order or side by side.) **The order is part of the answer**: the result is judged by
+equality (`specs/freesurfer-mris-place-surface.md` §5; its §8.6 has the arithmetic).
 
-FS-1861 is a mistake of this step, corrected by default. FS-1862 is another, kept: after a step taken back (its error rose), the
-next, shorter try looks for some faces where the step taken back had put them, so two faces can now and then pass through each
-other; seeing them brings nothing to the finished surfaces, so a clean room may simply test the faces where they are.
+FS-1861 is a mistake of this step, corrected by default. FS-1862 is another, kept in both modes: after a step taken back (its error
+rose), the next, shorter try looks for some faces where the step taken back had put them, so two faces can now and then pass
+through each other; seeing them brings nothing to the finished surfaces. A clean room keeps it too (equality).
 
 ### 9.4 The errors
 
@@ -257,7 +258,7 @@ The repulsion from the other surface, the normal spring and the curvature do not
 ### 9.5 After the last scale
 
 `--pin-medial-wall`: the vertices outside the label take the white surface's positions. `Removing intersections`
-(`specs/mris_remove_intersection.md`; frozen vertices move too). `#ET# mris_place_surface <minutes> minutes`, two empty
+(`specs/mris_remove_intersection.md`; frozen vertices neither move nor count in the means **(observed**: `specs/freesurfer-mris-place-surface.md` §8.8)). `#ET# mris_place_surface <minutes> minutes`, two empty
 lines, `Writing output to <file>`: the surface; `ERROR: writing to <file>` and status 1 when it cannot be written, and
 after an STL file has been written. Then `--ripflag-out` (one value a vertex), `--local-max` (1 where the target is a local
 maximum, §5.2) and `--target` (the surface of the last targets' positions), each announced; `#VMPC# mris_place_surfaces
@@ -265,9 +266,9 @@ VmPeak  <kB>`, `mris_place_surface done`, status 0.
 
 ### 9.6 Validation plan (for the clean room)
 
-The recorded placements of six heads (both hemispheres, white twice and pial): the distance of the clean room's surface
-from FreeSurfer's, vertex by vertex, beside the distance between FreeSurfer's surfaces from the volume and from the volume with
-1 % of its voxels changed by 1 (§9.7); no intersecting faces; the thickness made from the two.
+The recorded placements of six heads (both hemispheres, white twice and pial): every coordinate and every line FreeSurfer's
+(`specs/freesurfer-mris-place-surface.md` §5, with the open tool); the options recon-all does not give by black-box runs on one
+hemisphere, the same way.
 
 ### 9.7 FreeSurfer's own variation (observed)
 

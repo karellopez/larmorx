@@ -217,8 +217,7 @@ applied to the image). The first writes the file of intensities (its §4.9 step 
 **both together**, which is what stays: per label computed in either, the scale the product of the two scales, the offset `second scale x first offset + second offset` (0 here), the peak the second's; a label only one of them
 computed keeps that one's (`<label> <name> %2.2f %2.1f %2.0f`, labels in increasing order). `EXIT_AFTER_INT` set ends the program with status 0 after a file (the first's: its §4.9); `-write_renorm` writes the atlas here. Then `-regularize_mean v` (0.5): each class's means **but the unknown label's (0)** become `v` times
 the label's mean over the atlas (weighted by the label's prior at each node) plus `1 - v` times themselves; `-save_gca` writes the atlas here. Then the voxels are labelled again as §4.4
-(the independent labelling of §4.6 stays the first one). With a linear transform each structure is first aligned to the image
-(`-align` of the registration program, its §4.9's linear form).
+(the independent labelling of §4.6 stays the first one). **With a linear transform** each structure is first aligned to the image by a search of its own: `specs/freesurfer-mri-ca-register.md` §4.9a (written and checked by a model, relay 49).
 
 ### 4.6 Labels unlikely at their place (`-relabel_unlikely w p`; MUST)
 
@@ -577,7 +576,8 @@ the three passes of §4.10, the four windows of §4.6 and the last labels (819,2
 
 **The other five recorded heads (relay 45): 0 voxels of difference in the last labels of each.** So with §4.12's orders the text gives FreeSurfer's labels on all six.
 
-What it does not cover: the options of §5, `-align` with a linear transform, atlases of several inputs, images of other sizes.
+`-align` with a linear transform: `linear.cpp` there (`specs/freesurfer-mri-ca-register.md` §4.9a), FreeSurfer's lines.
+What it does not cover: the options of §5, atlases of several inputs, images of other sizes.
 
 ## 8. The speed plan
 

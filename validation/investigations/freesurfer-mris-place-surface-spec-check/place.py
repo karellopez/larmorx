@@ -18,7 +18,7 @@ import nibabel as nib
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import volumes  # noqa: E402
+import volumes
 
 F = np.float32
 #: the segmentation's putamen, caudate, claustrum and accumbens

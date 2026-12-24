@@ -1456,7 +1456,7 @@ equal, matrices to five decimals and voxel counts included (**observed**: §9a.1
 
 **What else differs from §4.9:** step 3.5's share is 0.03 (`peak_threshold=0.030000`); step 3.6 rejects a label (not 4, 43) whose overlap is not above 0.001: `overlap = %g, overlap_threshold = %g`, `insufficient overlap %2.4f in histograms - rejecting`.
 
-**9a.1 The runs compared**: `mri_ca_label -align norm.mgz transforms/talairach.lta <RB_all_2020-01-02.gca> out.mgz` with `EXIT_AFTER_INT` set, which ends the program after the first renormalisation (status 0; 27 minutes beside other jobs, FreeSurfer's one thread): RUNS_9A.
+**9a.1 The runs compared**: `mri_ca_label -align norm.mgz transforms/talairach.lta <RB_all_2020-01-02.gca> out.mgz` with `EXIT_AFTER_INT` set, which ends the program after the first renormalisation (status 0; 27 minutes beside other jobs, FreeSurfer's one thread): on ds000005-sub-01 (274 lines) and ds005003-sub-RS001 (273 lines) the model's lines are FreeSurfer's, every one.
 
 **Where the time goes**: the box's samples and the 13 x 13 sums (182 products a voxel) in every round, 27 labels: about a minute and a half in a plain model at one thread. The sums must be made in the voxels' order for the same bits; the samples and the 13 numbers of each voxel may be made on any number of threads, and the 91 different sums side by side (the
 matrix is symmetric), each in order.

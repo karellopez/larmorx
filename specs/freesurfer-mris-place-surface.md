@@ -153,7 +153,7 @@ product in float: `((M_i1 ⊗ x ⊕ M_i2 ⊗ y) ⊕ M_i3 ⊗ z) ⊕ M_i4`.
 
 1. `d` = 0, 0.5, ... 2: for `d > 0` it ends at this hemisphere's cortex. A label of the options spec's list 1 *takes* the vertex; the search goes on.
 2. `d` = 0, 0.5, ... 2 inwards (`L(-d)`): for `d < 1` a lesion or hypointensity (25, 57, 77 to 79, 87 to 89) marks it. A putamen, accumbens or claustrum whose border faces the first voxel axis takes it (an accumbens: marks it, its distance 0) and ends this search.
-3. `d` as before inwards: for `d < 1.1` it ends at this hemisphere's white matter or cortex. A label of list 3, or for `d < 1.1` the putamen, takes it, but a lateral ventricle with `d > 1` ends the search.
+3. `d` as before inwards: for `d < 1.1` it ends at this hemisphere's white matter or cortex. A label of list 3 (list 1 without the lesions and hypointensities), or for `d < 1.1` the putamen, takes it, but a lateral ventricle with `d > 1` ends the search.
 4. The 21 points `Q(p_x, p_y, p_z + d)`, `d` = 0 to 10 by 0.5: more than half putamen, one of them with `d < 1.5`, and the border of the label at the vertex's own voxel facing the second axis: taken.
 
 *Taken*: marked, its distance 0 and **its target value the volume `VT` at the vertex** (`V(Q(p))`). A vertex unmarked again below keeps that value: if §8.3 then finds nothing for it, it counts as "an earlier target".
@@ -201,7 +201,7 @@ The lines print `sse` and `rms` in float (`sse=%2.1f`), the line of a halving in
 
 1. `o = dt ⊗ d` (`dt` in float), its length `|o|` (float, then double); above 0.3f times `0.3f / |o|` (double). For **every** vertex the box between `p` and `p ⊕ o`; the box of all of them, cut into 4 equal lengths `len` per axis (float), with the verge `(float)(len × 0.02) ⊕ 0.01f`.
 2. A point's cell per axis: `min(3, (int)((x ⊖ verge ⊖ lo) ⊘ len))` and the same with `⊕ verge`; different on an axis: no cell. A face's cell: that of the low corner of its three vertices' boxes and of the high one when they are the same; a vertex's: its faces' when all have the same one. The vertices not still, by cell (x slowest, then y, then z), within it by number; then those without a cell, by number.
-3. For each vertex in turn: its faces are taken out of the table (as they lie now); for each neighbour in `N1`, still ones too, `δ = p_j ⊖ p` (float, where they are now), when `|δ| <= 0.01f`: `δ ⊘ |δ|`, `c = δ · o`, and when `c > 0`, `o ⊖ c ⊗ δ` (a vertex of a cell whose step would then end in another: FS-1861; it was not met in the 36 placements). Then, face by face with the vertex at `p ⊕ o`: does it cut a face listed in the
+3. For each vertex in turn: its faces are taken out of the table (as they lie now); for each neighbour in `N1`, still ones too, `δ = p_j ⊖ p` (float, where they are now), when `|δ| <= 0.01f` (on a volume of larger voxels 1 % of their mean size: options spec §9.3): `δ ⊘ |δ|`, `c = δ · o`, and when `c > 0`, `o ⊖ c ⊗ δ` (a vertex of a cell whose step would then end in another: FS-1861; it was not met in the 36 placements). Then, face by face with the vertex at `p ⊕ o`: does it cut a face listed in the
    table's buckets it passes (surfio §136.4, §136.6, faces that share a corner left out)? One does: `o = 0`, refused; none: no longer refused. `p ⊕ o`; `d = o`; its faces are put back into the table where they lie now.
 
 ### 8.7 The errors

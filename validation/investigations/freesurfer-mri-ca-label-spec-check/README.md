@@ -16,4 +16,4 @@ FreeSurfer's own random orders (seed -1); with other seeds, how much the order o
 ## The renormalisation with a linear transform (relay 49, 2026-12-24)
 
 `linear.cpp`: `specs/freesurfer-mri-ca-register.md` §4.9a, what `mri_ca_label -align <image> <affine> <atlas> <out>` does from `renormalizing input #0` to the last structure (built with `../freesurfer-volume-probe/build.sh`, which brings ITK's `vnl_qr`; its input
-files are named at its head). FreeSurfer's run ends there with `EXIT_AFTER_INT=1`. RESULTS_LINEAR One thing the text had left open: the atlas voxel's sums are single precision throughout (in double: one voxel of 19,233 in one structure, the third decimal of three matrices).
+files are named at its head). FreeSurfer's run ends there with `EXIT_AFTER_INT=1`. **ds000005-sub-01 (274 lines) and ds005003-sub-RS001 (273): 0 lines differ**, matrices to five decimals and voxel counts included. One thing the text had left open: the atlas voxel's sums are single precision throughout (in double: one voxel of 19,233 in one structure, the third decimal of three matrices).

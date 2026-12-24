@@ -41,6 +41,8 @@ fc = importlib.util.module_from_spec(_spec)
 sys.modules["fill_compare"] = fc
 _spec.loader.exec_module(fc)
 Case = fc.Case
+#: Defects whose cases are counted, not compared: FreeSurfer reads or prints memory it does not own or never set.
+MEMORY = fc.NOT_COMPARABLE | {"FS-1053"}
 
 POLICY = fc.oracle_cache.Policy(
     threads=1, family="freesurfer", formats="freesurfer", volatile=(r"TimeStamp: \S+",)
@@ -377,8 +379,8 @@ def main() -> int:
                     if not r["differ"]
                     else ("noted" if m == "fix" and r["notices"] else "DIFFERENT")
                 )
-                if r["differ"] and fc.NOT_COMPARABLE & set(row[modes[0]]["notices"]):
-                    word = "not compared (FreeSurfer reads memory it does not own)"
+                if r["differ"] and MEMORY & set(row[modes[0]]["notices"]):
+                    word = "not compared (memory FreeSurfer does not own or never set)"
                 if word == "DIFFERENT" and (row["official_exit"] or 0) >= 128 and r["notices"]:
                     word = "a clear error where FreeSurfer crashes"
                 count[f"{m} {word}"] += 1

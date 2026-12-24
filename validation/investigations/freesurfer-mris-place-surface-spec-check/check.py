@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import difflib
 import io
 import re
 import shutil
@@ -70,6 +71,8 @@ def main() -> int:
                 with contextlib.redirect_stdout(said):
                     off = place.compare(one)
                 print(f"{head} {said.getvalue().strip()}; {differ} of {len(theirs)} lines differ", flush=True)  # fmt: skip
+                if differ:
+                    print("\n".join(list(difflib.unified_diff(theirs, mine, "FreeSurfer", "model", lineterm="", n=0))[2:12]), flush=True)  # fmt: skip
                 bad += bool(off or differ)
                 shutil.rmtree(out)
     print("CHECK: " + ("equal" if not bad else f"{bad} placements differ"))

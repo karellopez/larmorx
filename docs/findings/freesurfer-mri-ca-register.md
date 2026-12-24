@@ -1406,6 +1406,9 @@ files that only the diagnostic flags write (`DIAG_VERBOSE`), and the terms no op
 - `gcamMapTerm`'s loop is parallel only where `ROMP_level` is `experimental`: one thread in the official build's default. Its
   matrices belong to the thread that calls it (`tid` is read before the loop and `firstprivate`), so in the experimental mode all
   threads would share them.
+- `gcamMapTerm` and `gcamMapEnergy` sum the input's density under every class of the node's atlas position; the class's prior is printed
+  for the debugged node and used nowhere, though a maximum a posteriori term would weigh with it. Kept (rule C: the option's weight is 0
+  unless a user gives one; read from the source, its effect not measured).
 - `gcamLikelihoodTerm` keeps one cube of voxels for all nodes: `MRIextractInto` leaves the part of a cube before the
   volume's first voxel as it was, so a node at the volume's edge sees the cube before it there (already blurred). Kept in both modes
   (rule C: only nodes within four `sigma` of the edge, outside the head).

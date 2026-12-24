@@ -385,7 +385,7 @@ def run_head(head: Path, checks: CheckList) -> None:
 def cases(tier: str) -> list[Case]:
     if available():
         return []
-    heads = [h for h in recorded() if h.parent.parent.name.endswith(("-classic", "-v8"))]
+    heads = [h for h in recorded() if h.parent.parent.name.endswith(("-classic", "-v8", "-t2pial"))]
     heads = heads[:1] if tier == "smoke" else heads
     what = "recon-all's calls on a recorded head"
     return LINES_OF.cases(tier) + [

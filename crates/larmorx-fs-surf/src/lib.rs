@@ -29,6 +29,7 @@ pub mod columns;
 pub mod distance;
 pub mod energy;
 mod forms;
+pub mod globe;
 pub mod lanes;
 mod links;
 mod measure;

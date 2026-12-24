@@ -403,6 +403,12 @@ impl Shape {
     }
 
     /// The faces' normals and areas (§41), signed (§42) where the kind of surface has an inside.
+    /// The faces' areas, mm².
+    pub fn measure_face_areas(&mut self) -> Vec<f32> {
+        self.measure_faces(false);
+        self.face.iter().map(|f| f[3]).collect()
+    }
+
     pub(crate) fn measure_faces(&mut self, signed: bool) {
         let mut to = std::mem::take(&mut self.face);
         let jobs = pieces(&mut to, 4096);

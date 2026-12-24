@@ -1,0 +1,190 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The distances to a vertex's neighbours along the sphere against those wanted, sixteen vertices side by side.
+//!
+//! On unit vectors the offset to a neighbour is the chord `c`, and the angle is `2 asin(c / 2)`: `c` times a series in `c²`, good to a
+//! float's last digits below [`FAR`], which every pair of near vertices is; a pack with a farther one is done again with the arc sine
+//! itself. The pull's direction is the same offset over the same `c`.
+
+// a loop over the sixteen says so: several rows are read and written at the same place
+#![allow(clippy::needless_range_loop)]
+
+use larmorx_core::math::asin;
+
+use super::{Energy, Near, Pairs};
+use crate::lanes::{LANES, Many, Number, Triple, less};
+use crate::patches::{Places, lists, row, turn};
+use crate::shape::Four;
+
+/// The square of the chord up to which the series is enough.
+const FAR: f32 = 0.5;
+/// `2 asin(c / 2) / c` in powers of `c²`.
+const SERIES: [f32; 6] = [
+    1.0,
+    1.0 / 24.0,
+    3.0 / 640.0,
+    5.0 / 7168.0,
+    35.0 / 294_912.0,
+    63.0 / 2_883_584.0,
+];
+
+/// The fours of the vertices at some places.
+#[inline(always)]
+pub(super) fn fetch(from: &Near, places: &[Places], to: &mut [Four]) {
+    for (to, &i) in to.iter_mut().zip(places.as_flattened()) {
+        *to = from[usize::from(i)];
+    }
+}
+
+/// A pack's sums: of the squares, of the sizes, the pull; the largest square of a chord.
+struct Sums {
+    squares: Many,
+    sizes: Many,
+    pull: Triple<Many>,
+    far: Many,
+}
+
+#[inline(always)]
+fn dot(a: Triple<Many>, b: Triple<Many>) -> Many {
+    a[0].mul(b[0]).add(a[1].mul(b[1])).add(a[2].mul(b[2]))
+}
+
+/// 1 over the root of numbers of 0 and more; 0 has a very large one.
+#[inline(always)]
+fn root(x: Many) -> Many {
+    let mut r = [0f32; LANES];
+    for i in 0..LANES {
+        r[i] = 1.0 / if x.0[i] > 1e-30 { x.0[i] } else { 1e-30 }.sqrt();
+    }
+    Many(r)
+}
+
+#[inline(always)]
+fn size(x: Many) -> Many {
+    Many(x.0.map(f32::abs))
+}
+
+#[inline(always)]
+fn larger(a: Many, b: Many) -> Many {
+    let mut r = [0f32; LANES];
+    for i in 0..LANES {
+        r[i] = if a.0[i] > b.0[i] { a.0[i] } else { b.0[i] };
+    }
+    Many(r)
+}
+
+#[inline(always)]
+fn rows<const PULL: bool>(q: &[Vec<f32>; 3], wanted: &[[f32; LANES]], p: Triple<Many>) -> Sums {
+    let none = Many([0.0; LANES]);
+    let mut s = Sums {
+        squares: none,
+        sizes: none,
+        pull: [none; 3],
+        far: none,
+    };
+    let of = |k: usize| Many([SERIES[k]; LANES]);
+    for (r, wanted) in wanted.iter().enumerate() {
+        let y = less(row(q, r + 1), p);
+        let x = dot(y, y);
+        let over = root(x);
+        let mut series = of(5);
+        for k in (0..5).rev() {
+            series = series.mul(x).add(of(k));
+        }
+        let e = x.mul(over).mul(series).sub(Many(*wanted));
+        s.squares = s.squares.add(e.mul(e));
+        s.far = larger(s.far, x);
+        if PULL {
+            let by = e.mul(over);
+            for k in 0..3 {
+                s.pull[k] = s.pull[k].add(y[k].mul(by));
+            }
+        } else {
+            s.sizes = s.sizes.add(size(e));
+        }
+    }
+    s
+}
+
+/// The same sums for one vertex, whatever the distances.
+fn one(q: &[Vec<f32>; 3], wanted: &[[f32; LANES]], i: usize) -> [f64; 5] {
+    let of = |r: usize| {
+        [
+            q[0][r * LANES + i],
+            q[1][r * LANES + i],
+            q[2][r * LANES + i],
+        ]
+    };
+    let p = of(0);
+    let mut s = [0f64; 5];
+    for (r, wanted) in wanted.iter().enumerate() {
+        let y: [f64; 3] = std::array::from_fn(|k| f64::from(of(r + 1)[k]) - f64::from(p[k]));
+        let c = (y[0] * y[0] + y[1] * y[1] + y[2] * y[2]).sqrt();
+        let e = 2.0 * asin((c / 2.0).min(1.0)) - f64::from(wanted[i]);
+        s[0] += e * e;
+        s[1] += e.abs();
+        if c > 0.0 {
+            for k in 0..3 {
+                s[k + 2] += y[k] / c * e;
+            }
+        }
+    }
+    s
+}
+
+/// The sums over a patch's pairs, and the pull times `by` (without its part along the radius) added to `to`.
+#[inline(always)]
+pub(super) fn look<const PULL: bool>(
+    pairs: &Pairs,
+    at: &Near,
+    by: f32,
+    to: &mut [Four],
+    e: &mut Energy,
+) {
+    let mut fours = vec![[0f32; 4]; (pairs.most + 1) * LANES];
+    let mut q = lists(pairs.most + 1);
+    let (mut squares, mut sizes) = ([0f64; LANES], [0f64; LANES]);
+    for pack in &pairs.packs {
+        let r = pack.at as usize..(pack.at + pack.rows) as usize;
+        let fours = &mut fours[..(r.len() + 1) * LANES];
+        fetch(at, &[pack.own], &mut fours[..LANES]);
+        fetch(at, &pairs.near[r.clone()], &mut fours[LANES..]);
+        turn(fours, q.each_mut().map(|l| &mut l[..]));
+        let wanted = &pairs.wanted[r];
+        let p = row(&q, 0);
+        let mut s = rows::<PULL>(&q, wanted, p);
+        let count = pack.count as usize;
+        if s.far.0.iter().any(|&x| x > FAR) {
+            for i in 0..count {
+                let t = one(&q, wanted, i);
+                s.squares.0[i] = t[0] as f32;
+                s.sizes.0[i] = t[1] as f32;
+                for k in 0..3 {
+                    s.pull[k].0[i] = t[k + 2] as f32;
+                }
+            }
+        }
+        // (a place without a vertex holds the first one again)
+        for i in count..LANES {
+            s.squares.0[i] = 0.0;
+            s.sizes.0[i] = 0.0;
+        }
+        for i in 0..LANES {
+            squares[i] += f64::from(s.squares.0[i]);
+        }
+        for i in 0..LANES {
+            sizes[i] += f64::from(s.sizes.0[i]);
+        }
+        if PULL {
+            let along = dot(s.pull, p);
+            let g = [0, 1, 2].map(|k| s.pull[k].sub(p[k].mul(along)).times(by));
+            for (l, &i) in pack.own.iter().enumerate().take(count) {
+                let to = &mut to[usize::from(i)];
+                for k in 0..3 {
+                    to[k] += g[k].0[l];
+                }
+            }
+        }
+    }
+    e.distance = squares.iter().sum();
+    e.off = sizes.iter().sum();
+}

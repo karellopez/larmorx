@@ -24,7 +24,8 @@ mod options;
 mod sphere;
 
 use inflation::Inflation;
-use options::{Options, parse, text};
+pub(crate) use options::text;
+use options::{Options, parse};
 
 const PROGRAM: &str = "mris_inflate";
 const HELP: &[u8] = include_bytes!("help.txt");

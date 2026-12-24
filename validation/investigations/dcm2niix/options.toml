@@ -78,8 +78,8 @@ filename = { what = "`-f`", state = "done" }
 [environment]
 HOME = { what = "where the settings file lies", state = "done" }
 PATH = { what = "where pigz is looked for, to no effect: its name is forgotten before it is used", state = "done" }
-MGH_DCMUNPACK_IMAGELIST = { what = "FreeSurfer's build only: where the list of a series' files goes", state = "open: part 4" }
-DCM2NIIXFSWRAPPER_DEBUG = { what = "FreeSurfer's build only: what it finds of a diffusion series", state = "open: part 4" }
+MGH_DCMUNPACK_IMAGELIST = { what = "FreeSurfer's build only: where the list of a series' files goes", state = "open: FreeSurfer's mri_probedicom alone asks for it" }
+DCM2NIIXFSWRAPPER_DEBUG = { what = "FreeSurfer's build only: `yes` tells how the first six gradients are turned", state = "done" }
 
 [build]
 USE_JNIFTI = { what = "JNIfTI and BJNIfTI (on)", state = "done" }

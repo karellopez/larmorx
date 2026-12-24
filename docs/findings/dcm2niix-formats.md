@@ -28,7 +28,22 @@ dcm2niix v1.0.20241211, the version in FreeSurfer 8.2.0, read in its own release
 | DCM-98 | `--xml`, 3D Slicer's question, is answered with a first line without its quotes: no XML | main_console.cpp 240 | A |
 | DCM-99 | MGH files have the wrong byte order where the program is built with GCC, the usual compiler on Linux: it asks for `__LITTLE_ENDIAN__`, a name Clang defines and GCC does not. The first number, the version, reads as 16,777,216, and FreeSurfer refuses the file. `reproduce` writes what the oracle, built with GCC, writes | 4,485, 4,538, 4,548 | A |
 
-READERS
+## What readers find
+
+`check_formats.py` on the 49 public validation sets, the options `-b n -f %s_%r`: how many images of the other format are the NIfTI image, for a reader somebody else wrote.
+
+| Files | larmorx: 488 images | dcm2niix: 449 images | what is wrong with the rest of dcm2niix's |
+|---|---:|---:|---|
+| `.mgh` | 468 | 0 | refused (the byte order); 81 replaced by another of their name; 19 in colour |
+| `.mgz` | 468 | 0 | refused (`gzip -t`: crc error); 82 replaced; 19 in colour |
+| `.jnii`, base 64 | 488 | 235 | 81 replaced, 47 more hold another image of their name; 52 without their gradients; 19 colour images refused; 15 hang on memory never set |
+| `.jnii`, compressed | 488 | 225 | the same |
+| `.bnii` | 488 | 6 | the axes mixed in nearly all |
+| `.bnii`, compressed | 488 | 225 | as `.jnii` |
+| `.nrrd` | 488 | 351 | 71 called diffusion images; 13 colour images refused; 10 with gradients that point elsewhere; 3 single volumes without theirs |
+| `.nhdr` with `.raw.gz` | 488 | 341 | the same |
+
+The 20 of larmorx's that are missing in MGH are in colour; the program refuses them too. With `-y n` (the rows as in the files, the image's axes right-handed) larmorx's are the same 488 again. "Values": images that hang on memory the program never set, another in each run. FreeSurfer's `mri_info` reads a `.mgz` of larmorx with its sizes, `TR: 7750.00 msec`, `TE: 52.00 msec` and `flip angle: 90.00 degrees`, and finds no MGH file in the program's.
 
 **`-z y` never calls pigz.** The program looks for `pigz` when it sets its options, finds it, and clears its name some lines below (`setDefaultOpts`, 10,407 and 10,421): in this release `-z y`, `-z o` and `-z i` are the same internal compressor, miniz, with the same bytes. Nothing of pigz is missing here.
 

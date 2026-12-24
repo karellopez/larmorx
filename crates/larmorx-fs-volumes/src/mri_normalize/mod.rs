@@ -527,15 +527,18 @@ impl Job {
                 given(p, "the 1-D normalisation", None::<Mri>)?;
             }
             let mut control = crate::voxels::like(p, &src, types::UCHAR, 1)?;
-            let mut to = given(p, "the first normalisation", result.or(Some(src)))?;
-            self.from_interiors(p, &to, &mut control, None)?;
-            let bias = p.mri_build_bias_image(&mut to, &mut control, 0.0, self.threads)?;
+            // (the field is that of the result so far, and divides the input)
+            let mut so_far = result;
+            let from = so_far.as_mut().unwrap_or(&mut src);
+            self.from_interiors(p, from, &mut control, None)?;
+            let bias = p.mri_build_bias_image(from, &mut control, 0.0, self.threads)?;
+            drop(so_far);
             let mut bias = given(p, "the bias field", bias)?;
             if self.o.sigma > 0.0 {
                 self.smooth(p, &mut bias)?;
             }
-            p.mri_apply_bias_correction(&mut to, &mut bias, Dst::Src, TARGET)?;
-            return Ok(to);
+            p.mri_apply_bias_correction(&mut src, &mut bias, Dst::Src, TARGET)?;
+            return Ok(src);
         } else if !self.o.longitudinal {
             return Ok(src);
         }

@@ -296,8 +296,7 @@ impl Job {
     fn mask(&mut self, p: &mut Process, m: &mut Mri, control: &mut Bits) -> Result<(), Stop> {
         let [sigma, most] = self.o.mask_sigma;
         if sigma > 0.0 {
-            let kernel = p.mri_gaussian_1d(sigma, -1)?;
-            let smooth = p.mri_convolve_gaussian(m, Dst::New, &kernel, self.threads)?;
+            let smooth = p.mri_gaussian_smooth(m, sigma.into(), 1, Dst::New, self.threads)?;
             let mut smooth = given(p, "the smoothing", own(smooth))?;
             let mut size = like(p, &smooth, types::FLOAT, 1)?;
             p.mri_sobel(&mut smooth, None, Some(&mut size), self.threads)?;
@@ -548,7 +547,7 @@ fn edges(
         let first = three(&inwards, place(start));
         let mut at_point = start.map(|v| v as f32);
         let (mut q, mut walked, mut steps) = (start, 0.0, 0);
-        while walked < FARTHEST {
+        while walked <= FARTHEST {
             walked += step;
             steps += 1;
             if steps == STEPS {

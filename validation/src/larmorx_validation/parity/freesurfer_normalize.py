@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import re
 import struct
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
@@ -24,7 +25,9 @@ from larmorx_validation.parity.freesurfer_gca import gca
 from larmorx_validation.parity.freesurfer_inflate import sphere, surface
 from larmorx_validation.parity.freesurfer_lines import (
     Lines,
+    compare_lines,
     compare_recorded,
+    folder,
     logged_calls,
     times_on_threads,
 )
@@ -309,12 +312,63 @@ def draw(rng: np.random.Generator, where: Path) -> str:
     return " ".join([env, "-seed 1234", *(o for o, q in options.items() if rng.random() < q), "r.mgz rout.mgz"])  # fmt: skip
 
 
+def draw_inside(rng: np.random.Generator, where: Path) -> str:
+    """A head with two surfaces in it, and a line that makes it even by their inside."""
+    shape = tuple(int(n) for n in rng.integers(24, 60, 3))
+    size = (1.0, 1.0, 1.0) if rng.random() < 0.6 else tuple(float(s) for s in np.round(rng.uniform(0.6, 1.6, 3), 2))  # fmt: skip
+    centre = (0, 0, 0) if rng.random() < 0.5 else tuple(float(c) for c in np.round(rng.normal(size=3) * 5, 1))  # fmt: skip
+    v, labels = head(rng, shape)
+    kind = int(rng.choice([mgh.UCHAR, mgh.FLOAT, mgh.SHORT], p=[0.25, 0.65, 0.1]))
+    v = v if kind == mgh.FLOAT else np.clip(np.round(v), 0, 255)
+    how = {"voxel": size, "centre": centre}
+    mgh.write(where / "r.mgz", mgh.mgh(v, kind=kind, **how))
+    mgh.write(where / "rseg.mgz", mgh.mgh(labels, kind=int(rng.choice([mgh.UCHAR, mgh.INT])), **how))  # fmt: skip
+    (where / "r.dat").write_text(points(rng, 4, min(shape) / 5), encoding="utf-8")
+    wide = [n * s / 2 for n, s in zip(shape, size, strict=True)]
+    own = geometry(shape, size, centre) if rng.random() < 0.7 else b""
+    for side, name in ((-1, "lh.r"), (1, "rh.r")):
+        r = min(wide) * rng.uniform(0.35, 0.8)
+        at = [side * wide[0] * rng.uniform(0.1, 0.5), rng.normal() * 2, rng.normal() * 2]
+        (where / name).write_bytes(surface(*ball(rng, r, at, int(rng.integers(1, 5)))) + own)
+    options = {
+        "-aseg rseg.mgz": 0.4, "-nonmax_suppress 0": 0.6, f"-min_dist {rng.choice([0, 0.5, 0.9, 1, 1.3, 2, 3])}": 0.8, f"-sigma {rng.uniform(0.3, 4):.2f}": 0.8, "-erode 1": 0.15, "-T2": 0.2, f"-mask_sigma {rng.uniform(0.4, 2):.2f} {rng.uniform(5, 40):.0f}": 0.1,
+        "-f r.dat": 0.15, "-checknorm r.mgz 70 140": 0.1, "-mask_orig rseg.mgz 2": 0.1, "-w c.mgz b.mgz": 0.1,
+    }  # fmt: skip
+    chosen = [o for o, q in options.items() if rng.random() < q]
+    inside = "-surface lh.r identity.nofile" + (" -surface rh.r identity.nofile" if rng.random() < 0.8 else "")  # fmt: skip
+    if rng.random() < 0.2:
+        few = [o for o in chosen if o.startswith(("-aseg", "-sigma", "-f", "-w"))]
+        chosen, inside = [*few, "-no1d", "-n 1"], "-interior lh.r rh.r"
+    env = f"OMP_NUM_THREADS={rng.choice([1, 1, 2, 4])}"
+    return " ".join([env, "-seed 1234", *chosen, inside, "r.mgz rout.mgz"])
+
+
+def mask_threads(text: str) -> str:
+    """The voxel that FreeSurfer's threads name first when several are no numbers hidden too (FS-841)."""
+    return re.sub(r"NaN found at voxel \(.*?\)", "NaN found at voxel *", mask(text))
+
+
+def run_inside(count: int, seed: int, checks: CheckList) -> None:
+    """Seeded volumes with surfaces in them."""
+    rng = np.random.default_rng(seed)
+    how: Counter[str] = Counter()
+    wrong: list[str] = []
+    with folder(lambda where: None) as at:
+        for _ in range(count):
+            line = draw_inside(rng, at.where)
+            at.freeze()
+            wrong += compare_lines(PROGRAM, [line], at, how, mask=mask_threads, memory=MEMORY)
+    checks(f"{count} seeded volumes with surfaces", not wrong, metric="count", value=len(wrong),
+           threshold=0, detail="; ".join(wrong[:5])[:2000])  # fmt: skip
+    detail = ", ".join(f"{k} {v}" for k, v in sorted(how.items()) if k)
+    checks("how they compare", True, metric="lines", value=how["the same"], threshold="reported",
+           detail=detail)  # fmt: skip
+
+
 def run_head(head: Path, checks: CheckList) -> None:
-    """recon-all's own two calls on a head, against what the recording kept. (With a T2 image it makes a
-    third one, with -surface, which larmorx does not have yet.)"""
+    """recon-all's own two calls on a head, and its third one for a T2 image, against what the recording
+    kept."""
     for words in logged_calls(head, PROGRAM):
-        if "-surface" in words:
-            continue
         compare_recorded(PROGRAM, words, head, checks, mask=mask)
 
 
@@ -326,6 +380,8 @@ def run_case(case: Case, checks: CheckList) -> None:
         raise Outcome(SKIPPED, why)
     if case.payload[0] == "recorded":
         run_head(Path(case.payload[1]), checks)
+    elif case.payload[0] == "inside":
+        run_inside(*case.payload[1], checks)
     else:
         LINES_OF.run(case, checks)
 
@@ -335,8 +391,10 @@ def cases(tier: str) -> list[Case]:
         return []
     heads = [h for h in recorded() if "1thread" not in str(h)]
     heads = heads[:1] if tier == "smoke" else heads
-    what = "recon-all's two calls on a recorded head"
-    return LINES_OF.cases(tier) + [
+    what = "recon-all's calls on a recorded head"
+    seeded = (24, 5) if tier == "smoke" else (400, 5)
+    inside = Case("random-surfaces", "random", "seeded volumes with surfaces", ("inside", seeded))
+    return [*LINES_OF.cases(tier), inside] + [
         Case(f"calls-{h.parent.parent.name}", "recorded", what, ("recorded", str(h))) for h in heads
     ]
 
@@ -361,10 +419,8 @@ def suite() -> Suite:
         run_case=run_case,
         notes="The clean room was written from `specs/mri_normalize.md` and runs of FreeSurfer's program.",
         highlights=lambda results: [
-            f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines (every option but those below, kind of volume, segmentation, control points, and the failures), seeded heads with seeded options: exit status, both streams and every file written.",
-            "Recon-all's two calls on 12 recordings, against what the recordings kept: every byte of the volumes, in both modes, on one thread and on four.",
-            "",
-            "**Not yet:** `-surface` and `-interior` (they need surfaces): one line says so, status 1.",
+            f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines (every option, kind of volume, segmentation, control points, and the failures), seeded heads with seeded options: exit status, both streams and every file written.",
+            "Recon-all's two calls on 13 recordings, and its call for a T2 image on the one that has it, against what the recordings kept: every byte of the volumes, in both modes, on one thread and on four.",
             *times_on_threads("mri_normalize T1", "white-time.json"),
             *times_on_threads("mri_normalize brain", "white-time.json"),
         ],

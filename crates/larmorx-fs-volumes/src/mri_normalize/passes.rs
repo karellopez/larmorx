@@ -341,12 +341,6 @@ pub(super) fn along_rows(
         p.put_err(b" supposed to be reproducible but seed not set\n");
     }
     let n = n.clamp(0, rows.len().min(scales.len()) as i32) as usize;
-    // a peak lies in the middle of its window: between two rows of one with an odd number of them (the
-    // library gives the row before)
-    let odd = windows.regions.first().is_some_and(|r| r.dy % 2 != 0);
-    if odd && rows.first().is_some_and(|y| y.fract() == 0.0) {
-        rows.iter_mut().for_each(|y| *y += 0.5);
-    }
     let (rows, scales) = (&rows[..n], &scales[..n]);
     let Ok(bends) = open_spline(rows, scales, 0.0, 0.0, &mut Notices::default()) else {
         let what = b"MRIsplineNormalize: no spline through these points";

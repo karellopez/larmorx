@@ -18,7 +18,7 @@ use only; [licensing](../licensing.md)), which larmorx runs as a program of its 
 
 ## Python
 
-`lx.freesurfer.mris_inflate(surface, output=None, *, steps=None, averages=None, target_height=None, dist=None, spring_norm=None, spring=None, nspring=None, tspring=None, curv=None, angle=None, area=None, sphere=None, explode=None, dt=None, momentum=None, lm=False, tol=None, avgs=None, nbrs=None, sulc=None, save_sulc=None, mm=False, scale=None, lh=False, rh=False, talairach=False, name=None, rusage=None, n_threads=1, implementation="auto", rounding="auto", upstream_defects="fix")`
+`lx.freesurfer.mris_inflate(surface, output=None, *, steps=None, averages=None, target_height=None, dist=None, spring_norm=None, spring=None, nspring=None, tspring=None, curv=None, angle=None, area=None, sphere=None, explode=None, dt=None, momentum=None, lm=False, tol=None, avgs=None, nbrs=None, sulc=None, save_sulc=None, mm=False, scale=None, lh=False, rh=False, talairach=False, rusage=None, n_threads=1, implementation="auto", rounding="auto", upstream_defects="fix")`
 
 ```python
 import larmorx as lx
@@ -75,13 +75,12 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `-lh` | `lh=True` | The surface is of the left hemisphere, whatever its name says. |
 | `-rh` | `rh=True` | The surface is of the right hemisphere, whatever its name says. |
 | `-T` | `talairach=True` | First moves the surface to Talairach space, where it knows its transform. |
-| `-name` | `name` | The name that the run's log and snapshots start with. |
 | `-rusage` | `rusage` | A file for what the run used of the machine. |
 | `<surface>` | `surface` | The surface; its name says the hemisphere (`lh.smoothwm`). |
 | `<output>` | `output` | The inflated surface. The sulcal depth is written beside it, as `<hemisphere>.<sulc>`. Without a name it comes back in memory. |
 | `-threads` | `n_threads` | |
 | `-seed`, `-error_ratio`, `-dt_inc`, `-dt_dec`, `-hvariable`, `-b`, `-e` | | Read, and without an effect on anything. |
-| `-v`, `-w` | | A vertex to report on, and snapshots, while the program runs. |
+| `-v`, `-w`, `-name` | | A vertex to report on, and snapshots and their name, while the program runs. |
 | `--help`, `--usage`, `-h`, `-u`, `-?`, `--version` | | FreeSurfer's texts. |
 | `--n-threads`, `OMP_NUM_THREADS` | `n_threads` | The threads, 0 every processor; the result does not depend on it. |
 | `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto` or `replica`. |

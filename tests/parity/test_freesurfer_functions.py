@@ -58,9 +58,11 @@ def voxels(path: Path) -> np.ndarray:
     return fs._run.read_volume(str(path)).data
 
 
-def test_mri_normalize() -> None:
-    r = fs.mri_normalize(HEAD / "mri/nu.mgz", max_gradient=1, seed=1234, mprage=True, **FAITHFUL)
-    assert np.array_equal(r.output.data, voxels(HEAD / "mri/T1.mgz"))
+def test_mri_watershed() -> None:
+    atlas = Path(os.environ["FREESURFER_HOME"]) / "average/RB_all_withskull_2020_01_02.gca"
+    lta = HEAD / "mri/transforms/talairach_with_skull.lta"
+    r = fs.mri_watershed(HEAD / "mri/T1.mgz", t1=True, brain_atlas=(atlas, lta), **FAITHFUL)
+    assert np.array_equal(r.output.data, voxels(HEAD / "mri/brainmask.auto.mgz"))
     assert r.implementation.package == "larmorx-freesurfer"
 
 

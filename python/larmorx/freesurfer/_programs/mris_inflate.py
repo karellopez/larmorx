@@ -46,7 +46,6 @@ PROGRAM = Program(
         Argument("lh", "-lh", "flag"),
         Argument("rh", "-rh", "flag"),
         Argument("talairach", "-T", "flag"),
-        Argument("name", "-name", "str"),
         Argument("rusage", "-rusage", "file"),
         Argument("surface", None, "surface"),
         Argument("output", None, "surface", out=True, main=True),
@@ -103,7 +102,6 @@ def mris_inflate(
     lh: bool = False,
     rh: bool = False,
     talairach: bool = False,
-    name: str | None = None,
     rusage: PathLike | None = None,
     n_threads: int = 1,
     implementation: ImplementationName = "auto",
@@ -180,8 +178,6 @@ def mris_inflate(
         ``-rh``. The surface is of the right hemisphere, whatever its name says.
     talairach
         ``-T``. First moves the surface to Talairach space, where it knows its transform.
-    name
-        ``-name``. The name that the run's log and snapshots start with.
     rusage
         ``-rusage``. A file for what the run used of the machine.
     n_threads

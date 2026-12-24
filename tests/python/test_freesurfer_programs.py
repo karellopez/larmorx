@@ -43,10 +43,8 @@ if mode == "nothing":
     sys.exit(0)
 sys.stderr.write("larmorx: upstream defect FS-1016 (FreeSurfer) corrected: a detail "
                  "[LARMORX_UPSTREAM_DEFECTS=reproduce gives FreeSurfer's result]\\na word\\n")
-if tool == "mri_normalize":
+if tool == "mri_watershed":
     shutil.copyfile(a[-2], a[-1])
-    if "-C" in a:
-        shutil.copyfile(a[-2], a[a.index("-C") + 1])
 elif tool == "mri_mask":
     shutil.copyfile(a[-3], a[-1])
 elif tool == "mri_nu_correct.mni":
@@ -119,20 +117,19 @@ def tetrahedron(hemisphere: str | None = "rh") -> fs.Surface:
 def test_a_volume_in_memory(program: Path) -> None:
     data, affine = head()
     with pytest.warns(lx.UpstreamDefectWarning, match="FS-1016") as said:
-        r = fs.mri_normalize((data, affine), max_gradient=1, seed=1234, mprage=True, gentle_cp=False,
-                             aseg=(data, affine), control_points=True, n_threads=3)  # fmt: skip
+        r = fs.mri_watershed((data, affine), t1=True, brain_atlas=("atlas.gca", np.eye(4)), preflooding_height=20,
+                             seed_points=[(1, 2, 3), (3, 2, 1)], xmask=(data, affine), n_threads=3)  # fmt: skip
     assert said[0].filename == __file__
     (call,) = calls(program)
     a = call["args"]
-    assert a[:2] == ["freesurfer", "mri_normalize"]
+    assert a[:2] == ["freesurfer", "mri_watershed"]
     folder = Path(a[-2]).parent
-    assert a[2:] == ["-mprage", "-aseg", str(folder / "aseg.mgh"), "-g", "1.0", "-no-gentle-cp",
-                     "-C", str(folder / "out" / "control_points.mgh"), "-seed", "1234",
+    assert a[2:] == ["-T1", "-brain_atlas", os.path.abspath("atlas.gca"), str(folder / "brain_atlas-1.lta"), "-h", "20",
+                     "-s", "1", "2", "3", "-s", "3", "2", "1", "-xmask", str(folder / "xmask.mgh"),
                      str(folder / "image.mgh"), str(folder / "out" / "output.mgh")]  # fmt: skip
     assert Path(call["cwd"]).resolve() == folder.resolve() and not folder.exists()
     assert np.array_equal(r.output.data, data) and np.allclose(r.output.affine, affine)
-    assert np.array_equal(r.control_points.data, data)
-    assert r.log == "mri_normalize says\n" and r.messages == "a word\n"
+    assert r.log == "mri_watershed says\n" and r.messages == "a word\n"
     i = r.implementation
     assert (i.kind, i.package, i.version, i.licence) == ("replica", "larmorx-freesurfer", "9.9.9", "LicenseRef-FreeSurfer")  # fmt: skip
 
@@ -143,12 +140,14 @@ def test_files_are_named_and_not_read(program: Path, tmp_path: Path, monkeypatch
     source = tmp_path / "with space" / "in.nii"
     source.parent.mkdir()
     lx.save(head(), source)
-    r = fs.mri_normalize("with space/in.nii", "out.mgz", surfaces=[("lh.white", "identity.nofile"), ("rh.white", "a.lta")])  # fmt: skip
+    r = fs.mri_watershed("with space/in.nii", "out.mgz", brain_atlas=("a.gca", "identity.nofile"), shk_br_surf=(2, "lh.brain"),
+                         masks=[(source, "one.mgz"), (head(), "two.mgz")])  # fmt: skip
     a = calls(program)[0]["args"]
-    assert a[2:] == ["-surface", str(tmp_path / "lh.white"), "identity.nofile", "-surface", str(tmp_path / "rh.white"),
-                     str(tmp_path / "a.lta"), str(source), str(tmp_path / "out.mgz")]  # fmt: skip
+    folder = Path(a[9]).parent
+    assert a[2:] == ["-brain_atlas", str(tmp_path / "a.gca"), "identity.nofile", "-mask", str(source), str(tmp_path / "one.mgz"),
+                     "-mask", str(folder / "masks-1-0.mgh"), str(tmp_path / "two.mgz"), "-shk_br_surf", "2", str(tmp_path / "lh.brain"),
+                     str(source), str(tmp_path / "out.mgz")]  # fmt: skip
     assert r.output == tmp_path / "out.mgz" and r.output.read_bytes() == source.read_bytes()
-    assert r.control_points is None
 
 
 @pytest.mark.filterwarnings("ignore::larmorx.UpstreamDefectWarning")
@@ -234,14 +233,14 @@ def test_a_hand_written_function_runs_the_replica(program: Path) -> None:
 
 def test_what_can_go_wrong(program: Path, tmp_path: Path) -> None:
     (program / "mode.txt").write_text("fail", encoding="utf-8")
-    with pytest.raises(lx.ReplicaError, match=r"mri_normalize failed with exit code 3:\nmri_normalize says\nERROR: what is wrong") as e:  # fmt: skip
-        fs.mri_normalize(head())
+    with pytest.raises(lx.ReplicaError, match=r"mri_watershed failed with exit code 3:\nmri_watershed says\nERROR: what is wrong") as e:  # fmt: skip
+        fs.mri_watershed(head())
     assert e.value.returncode == 3 and isinstance(e.value, RuntimeError)
     (program / "mode.txt").write_text("nothing", encoding="utf-8")
     with pytest.raises(RuntimeError, match="without its output"):
-        fs.mri_normalize(head())
+        fs.mri_watershed(head())
     with pytest.raises(FileNotFoundError):
-        fs.mri_normalize(tmp_path / "absent.mgz")
+        fs.mri_watershed(tmp_path / "absent.mgz")
     with pytest.raises(ValueError, match="hemisphere must be one of 'lh', 'rh'"):
         fs.mris_anatomical_stats("sub-01", "left")
     with pytest.raises(ValueError, match="trans takes 3 values"):
@@ -255,18 +254,18 @@ def test_what_can_go_wrong(program: Path, tmp_path: Path) -> None:
     with pytest.raises(TypeError, match="a surface is a file's name"):
         fs.mris_inflate(3)
     with pytest.raises(ValueError, match="n_threads"):
-        fs.mri_normalize(head(), n_threads=-1)
+        fs.mri_watershed(head(), n_threads=-1)
     for name in ("rounding", "upstream_defects", "implementation"):
         with pytest.raises(ValueError, match=name):
-            fs.mri_normalize(head(), **{name: "x"})
-    with pytest.raises(NotImplementedError, match="no clean room of freesurfer mri_normalize yet"):
-        fs.mri_normalize(head(), implementation="clean-room")
+            fs.mri_watershed(head(), **{name: "x"})
+    with pytest.raises(NotImplementedError, match="no clean room of freesurfer mri_watershed yet"):
+        fs.mri_watershed(head(), implementation="clean-room")
 
 
 def test_without_the_package(no_replica) -> None:
     for implementation in ("auto", "replica"):
         with pytest.raises(lx.ReplicaNotFoundError, match="larmorx-freesurfer"):
-            fs.mri_normalize(head(), implementation=implementation)
+            fs.mri_watershed(head(), implementation=implementation)
     data, affine = head()
     assert fs.mri_mask((data, affine), (data, affine)).data.shape == data.shape  # the clean room
     with pytest.raises(lx.ReplicaNotFoundError, match="larmorx-freesurfer"):

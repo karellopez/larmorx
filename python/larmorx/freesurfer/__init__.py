@@ -22,9 +22,9 @@
   variation of intensity (N4), and denoised.
 - :func:`lta_convert`: a linear transform from one program's file to another's.
 
-- :func:`mri_normalize`, :func:`mri_nu_correct_mni`, :func:`mris_inflate`, :func:`mri_coreg`,
-  :func:`mris_anatomical_stats`: a head's white matter at one intensity, a head without its slow
-  variation of intensity, a surface inflated, two volumes registered, the cortex measured.
+- :func:`mri_watershed`, :func:`mri_nu_correct_mni`, :func:`mris_inflate`, :func:`mri_coreg`,
+  :func:`mris_anatomical_stats`: a head without its skull, a head without its slow variation of
+  intensity, a surface inflated, two volumes registered, the cortex measured.
 - :class:`Surface`, :class:`StatsTable`, :func:`read_surface`, :func:`read_values`,
   :func:`read_stats`, :func:`write_surface`, :func:`write_values`: what these programs read and write
   beside volumes.

@@ -48,7 +48,6 @@ output = { is = "surface: The inflated surface. The sulcal depth is written besi
 "-lh" = "flag: The surface is of the left hemisphere, whatever its name says."
 "-rh" = "flag: The surface is of the right hemisphere, whatever its name says."
 "-T" = { is = "flag: First moves the surface to Talairach space, where it knows its transform.", name = "talairach" }
-"-name" = "str: The name that the run's log and snapshots start with."
 "-rusage" = "file: A file for what the run used of the machine."
 
 [also]
@@ -57,5 +56,5 @@ sulcal_depth = { is = "values: The sulcal depth of each vertex; `None` when it i
 [left_out]
 "-threads" = "`n_threads`"
 "-seed, -error_ratio, -dt_inc, -dt_dec, -hvariable, -b, -e" = "read, and without an effect on anything"
-"-v, -w" = "a vertex to report on, and snapshots, while the program runs"
+"-v, -w, -name" = "a vertex to report on, and snapshots and their name, while the program runs"
 "--help, --usage, -h, -u, -?, --version" = "FreeSurfer's texts"

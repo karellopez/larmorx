@@ -182,6 +182,7 @@ pub mod ribbonseg;
 pub(crate) mod rings;
 pub mod ripmidline;
 pub mod sampdist;
+pub(crate) mod sampfast;
 pub mod sampled;
 pub mod scanf;
 pub mod sclust;

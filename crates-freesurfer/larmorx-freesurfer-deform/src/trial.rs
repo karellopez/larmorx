@@ -15,8 +15,9 @@
 //! every number is the same, bit for bit; the surface's own properties are computed when the
 //! integration ends or something else asks for them ([`refresh`]).
 //!
-//! It serves a parameterized sphere whose error has the area, distance, spring and correlation
-//! terms of one field only ([`Mesh::of`] gives none otherwise), and it gives no answer (the
+//! It serves a parameterized sphere (since relay 82 of track D also `mris_sphere`'s sphere, whose
+//! vertices keep their distances to the sampled neighbours of 7 rings) whose error has the area,
+//! distance, spring and correlation terms of one field only ([`Mesh::of`] gives none otherwise), and it gives no answer (the
 //! surface's own functions then run) where these would do more than compute: a face without an
 //! area, a vertex whose normal vanishes (FreeSurfer moves it at random), a position at the
 //! origin, a value that is not a number.
@@ -42,6 +43,7 @@ use larmorx_freesurfer_surf::{dist, facenorm, mp, par, valmarks};
 
 use crate::averages::{Averager, Lane};
 use crate::corr::{D_DIST, DEFAULT_STD};
+use crate::far;
 use crate::parms::{INTEGRATE_LINE_MINIMIZE, IntegrationParms};
 
 /// An area (square millimetres) below which a face's corners are looked at one by one.
@@ -60,6 +62,11 @@ pub struct Mesh {
     /// Each vertex's unripped neighbours (none for a ripped vertex) with their original distances.
     off: Vec<u32>,
     nbr: Vec<(u32, f32)>,
+    /// How many of them, the first ones, are within 1 hop; empty: all.
+    near: Vec<u32>,
+    /// The surface's status is a sphere's, not a parameterized one's: its distance error's scale
+    /// leaves the negative area out.
+    sphere: bool,
     rip: Vec<bool>,
     curv: Vec<f32>,
     sampler: Option<Arc<PairSampler>>,
@@ -299,10 +306,13 @@ impl Mesh {
             parms.l_shrinkwrap,
             parms.l_expandwrap,
         ];
-        if mris.status != MrisStatus::PARAMETERIZED_SPHERE
+        let sphere = mris.status == MrisStatus::SPHERE;
+        if !(sphere || mris.status == MrisStatus::PARAMETERIZED_SPHERE)
             || mris.patch != 0
             || mris.noscale != 0
-            || parms.projection != 3
+            // (the surface's status says onto what it is projected, not these: an ellipsoid's is
+            // `mris_sphere`'s, whose surface is a sphere; the line's longest step is the same)
+            || !(parms.projection == 3 || (sphere && parms.projection == 1))
             || parms.integration_type != INTEGRATE_LINE_MINIMIZE
             || others.iter().any(|&w| w != 0.0)
             || parms.flags & crate::corr::IP_USE_MULTIFRAMES != 0
@@ -346,11 +356,16 @@ impl Mesh {
         let mut off = Vec::with_capacity(nv + 1);
         let mut nbr = Vec::with_capacity(6 * nv + 12);
         off.push(0u32);
+        let far = (0..nv).any(|v| mris.topology(v).vtotal != mris.topology(v).vnum);
+        // (the spring's energy and pull are of the nearest neighbours only)
+        if far && !(sphere && dzero(f64::from(parms.l_spring))) {
+            return None;
+        }
+        let mut near = Vec::with_capacity(if far { nv } else { 0 });
         for vno in 0..nv {
             let (v, vt) = (mris.vertex(vno), mris.topology(vno));
-            if vt.vtotal != vt.vnum {
-                return None;
-            }
+            let first = nbr.len();
+            let mut within = 0u32;
             if !rip[vno] {
                 let n = usize::try_from(vt.vtotal).ok()?;
                 let list = vt.v.as_deref().unwrap_or(&[]).get(..n)?;
@@ -366,7 +381,13 @@ impl Mesh {
                         return None;
                     }
                     nbr.push((j as u32, o));
+                    if k < usize::try_from(vt.vnum).unwrap_or(0) {
+                        within = (nbr.len() - first) as u32;
+                    }
                 }
+            }
+            if far {
+                near.push(within);
             }
             off.push(u32::try_from(nbr.len()).ok()?);
         }
@@ -383,6 +404,8 @@ impl Mesh {
             face_ranges,
             off,
             nbr,
+            near,
+            sphere,
             rip,
             curv,
             sampler: None,
@@ -507,7 +530,12 @@ impl Mesh {
         let dist = if dzero(f64::from(parms.l_dist)) && !spring {
             0.0
         } else {
-            self.distances(threads, f64::from(self.scale(mris).sqrt()), spring)
+            let neg = if self.sphere {
+                self.negative_areas(threads).0
+            } else {
+                0.0
+            };
+            self.distances(threads, self.dist_scale(mris, neg), spring)
         };
         self.errors(g, sg, io, mris, parms, dist)
     }
@@ -515,6 +543,40 @@ impl Mesh {
     /// `orig_area / total_area` in `float`: a parameterized sphere's total is the sphere's.
     fn scale(&self, mris: &Mris) -> f32 {
         mris.orig_area / sphere_area(mris.radius)
+    }
+
+    /// `mrisComputeDistanceError`'s scale of the distances, for a surface of the negative area `neg`.
+    fn dist_scale(&self, mris: &Mris, neg: f32) -> f64 {
+        let total = sphere_area(mris.radius);
+        let scale = if self.sphere && neg < total {
+            mris.orig_area / (total - neg)
+        } else {
+            mris.orig_area / total
+        };
+        f64::from(scale.sqrt())
+    }
+
+    /// The areas in [`Mesh::area`] below 0: their sum, negated, and their faces' original areas'
+    /// (`mrisOrientEllipsoid`'s, over FreeSurfer's ranges).
+    fn negative_areas(&self, threads: usize) -> (f32, f32) {
+        let orig = &self.orig_area;
+        let sums = par::map_ranges(threads, &self.face_ranges, &self.area, |area, lo, hi| {
+            let (mut n, mut o) = (0.0f64, 0.0f64);
+            for (&a, &og) in area[lo..hi].iter().zip(&orig[lo..hi]) {
+                // (an area here is never 0)
+                if a < 0.0 {
+                    n += f64::from(-a);
+                    o += f64::from(og);
+                }
+            }
+            (n, o)
+        });
+        let neg: Vec<f64> = sums.iter().map(|s| s.0).collect();
+        let neg_orig: Vec<f64> = sums.iter().map(|s| s.1).collect();
+        (
+            romp_total(0.0, &neg) as f32,
+            romp_total(0.0, &neg_orig) as f32,
+        )
     }
 
     /// The error of the areas in [`Mesh::area`], the distances' sum `dist` (with a spring weight
@@ -671,9 +733,13 @@ impl Mesh {
         let ranges = romp_partials(0, n as i32);
         let (pos, off, nbr, rip) = (&self.pos, &self.off, &self.nbr, &self.rip);
         let one = |vno: usize, squares: &mut f64| -> f64 {
+            let list = &nbr[off[vno] as usize..off[vno + 1] as usize];
+            if list.len() >= far::MANY && !spring {
+                return far::error(pos, pos[vno], list, dist_scale);
+            }
             let v = Sphere::of(pos[vno]);
             let mut v_sse = 0.0f64;
-            for &(j, orig) in &nbr[off[vno] as usize..off[vno + 1] as usize] {
+            for &(j, orig) in list {
                 let d = v.distance(pos[j as usize]);
                 let delta = dist_scale * f64::from(d) - f64::from(orig);
                 v_sse += delta * delta;
@@ -1089,24 +1155,9 @@ impl Mesh {
         if ok.contains(&false) {
             return false;
         }
-        // the areas' sums over FreeSurfer's ranges
-        let area = &self.area;
-        let orig = &self.orig_area;
-        let sums = par::map_ranges(threads, &self.face_ranges, area, |area, lo, hi| {
-            let (mut n, mut o) = (0.0f64, 0.0f64);
-            for (&a, &og) in area[lo..hi].iter().zip(&orig[lo..hi]) {
-                // (an area here is never 0)
-                if a < 0.0 {
-                    n += f64::from(-a);
-                    o += f64::from(og);
-                }
-            }
-            (n, o)
-        });
-        let neg: Vec<f64> = sums.iter().map(|s| s.0).collect();
-        let neg_orig: Vec<f64> = sums.iter().map(|s| s.1).collect();
+        let (neg, neg_orig) = self.negative_areas(threads);
         // the distances, and their mean
-        let (nbr, noff) = (&self.nbr, &self.off);
+        let (nbr, noff, near) = (&self.nbr, &self.off, &self.near);
         let ends: Vec<(usize, usize)> = vs
             .iter()
             .map(|&(lo, hi)| (noff[lo] as usize, noff[hi] as usize))
@@ -1118,6 +1169,10 @@ impl Mesh {
                 if a == b {
                     continue;
                 }
+                if b - a >= far::MANY {
+                    far::fill(pos, pos[vno], &nbr[a..b], &mut out[a - first..b - first]);
+                    continue;
+                }
                 let v = Sphere::of(pos[vno]);
                 for (o, &(j, _)) in out[a - first..b - first].iter_mut().zip(&nbr[a..b]) {
                     *o = v.distance(pos[j as usize]);
@@ -1126,8 +1181,17 @@ impl Mesh {
         });
         let ranges = romp_partials(0, pos.len() as i32);
         let sums = par::map_ranges(threads, &ranges, &st.dist, |dist, lo, hi| {
-            let d = &dist[noff[lo] as usize..noff[hi] as usize];
-            (d.iter().fold(0.0f64, |s, &d| s + f64::from(d)), d.len())
+            if near.is_empty() {
+                let d = &dist[noff[lo] as usize..noff[hi] as usize];
+                return (d.iter().fold(0.0f64, |s, &d| s + f64::from(d)), d.len());
+            }
+            let (mut sum, mut count) = (0.0f64, 0usize);
+            for vno in lo..hi {
+                let (a, n) = (noff[vno] as usize, near[vno] as usize);
+                sum = dist[a..a + n].iter().fold(sum, |s, &d| s + f64::from(d));
+                count += n;
+            }
+            (sum, count)
         });
         let total: Vec<f64> = sums.iter().map(|s| s.0).collect();
         let count: Vec<f64> = sums.iter().map(|s| s.1 as f64).collect();
@@ -1136,8 +1200,7 @@ impl Mesh {
             return false;
         }
         st.avg_dist = avg;
-        mris.neg_area = romp_total(0.0, &neg) as f32;
-        mris.neg_orig_area = romp_total(0.0, &neg_orig) as f32;
+        (mris.neg_area, mris.neg_orig_area) = (neg, neg_orig);
         mris.total_area = sphere_area(mris.radius);
         mris.avg_vertex_dist = avg;
         true
@@ -1155,7 +1218,8 @@ impl Mesh {
         let Some(st) = self.steps.as_ref().filter(|s| s.fresh) else {
             return Ok(None);
         };
-        let scale = f64::from(self.scale(mris).sqrt());
+        // (the surface's negative area is of these arrays: [`Mesh::properties`] left it there)
+        let scale = self.dist_scale(mris, mris.neg_area);
         let (nbr, off, dist) = (&self.nbr, &self.off, &st.dist);
         let ranges = romp_partials(0, self.pos.len() as i32);
         let sums = par::map_ranges(g.threads.max(1), &ranges, dist, |dist, lo, hi| {
@@ -1245,7 +1309,16 @@ impl Mesh {
                 }
                 let p = pos[vno];
                 let mut d = [0.0f32; 3];
-                for (&dt, &(j, orig)) in dist[a..b].iter().zip(&nbr[a..b]) {
+                let many = b - a >= far::MANY;
+                if many {
+                    d = far::pull(pos, p, &nbr[a..b], &dist[a..b], scale);
+                }
+                let (dist, nbr) = if many {
+                    (&[][..], &[][..])
+                } else {
+                    (&dist[a..b], &nbr[a..b])
+                };
+                for (&dt, &(j, orig)) in dist.iter().zip(nbr) {
                     let delta = dt - orig / scale;
                     let y = minus(pos[j as usize], p);
                     let sq = y[0] * y[0] + y[1] * y[1] + y[2] * y[2];
@@ -1437,14 +1510,14 @@ pub(crate) fn onto(p: [f64; 3], r: f64) -> [f32; 3] {
 }
 
 /// A vertex as the sphere's distances see it: its unit vector and its length.
-struct Sphere {
+pub(crate) struct Sphere {
     unit: [f64; 3],
     len: f32,
 }
 
 impl Sphere {
     #[inline(always)]
-    fn of([x, y, z, len]: [f32; 4]) -> Sphere {
+    pub(crate) fn of([x, y, z, len]: [f32; 4]) -> Sphere {
         let inv = 1.0 / len;
         Sphere {
             unit: [x * inv, y * inv, z * inv].map(f64::from),
@@ -1455,7 +1528,7 @@ impl Sphere {
     /// The distance to another vertex: the angle between the two (`XYZApproxAngle_knownLength`)
     /// times this one's length.
     #[inline(always)]
-    fn distance(&self, [x, y, z, len]: [f32; 4]) -> f32 {
+    pub(crate) fn distance(&self, [x, y, z, len]: [f32; 4]) -> f32 {
         let u = &self.unit;
         let dot = ((u[0] * f64::from(x) + u[1] * f64::from(y)) + f64::from(z) * u[2]) as f32;
         let norm = if dot.abs() > len { dot.abs() } else { len };

@@ -8,7 +8,6 @@
 //! `mrisTessellateDefect` (11543-11618).
 
 use larmorx_core::defects::{FS_1565, FS_1566, FS_1569, FS_1570};
-use larmorx_core::math;
 use larmorx_freesurfer_core::cstd::{fmt_f, format_double};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::histo::Histogram;
@@ -54,13 +53,9 @@ fn fzero(x: f64) -> bool {
     x.abs() < f64::from(f32::EPSILON)
 }
 
-/// The C library's `exp` of a `double` (glibc's with `reproduce`).
+/// The C library's `exp` of a `double` (the run's: [`Globals::libm`]).
 fn exp_d(g: &Globals, x: f64) -> f64 {
-    if g.notices.reproduce() {
-        math::exp_glibc(x)
-    } else {
-        math::exp(x)
-    }
+    g.libm_quiet().exp(x)
 }
 
 /// `printf("%2.4e", x)`.

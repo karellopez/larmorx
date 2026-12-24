@@ -1,0 +1,104 @@
+# `wb_command -create-signed-distance-volume` (Connectome Workbench 2.2.1): behaviour spec
+
+Status: complete. Written by the replica's author (track W, relay 2) as the spec writer. The command
+line, the files (volumes in its §9) and the messages are `specs/wb-command.md`'s; this file has what the
+command adds.
+
+`-create-signed-distance-volume <surface> <refspace> <outvol> [-roi-out <roi-vol>] [-fill-value <value>]
+[-exact-limit <dist>] [-approx-limit <dist>] [-approx-neighborhood <num>] [-winding <method>]`
+
+How far the middle of each voxel is from a surface, in millimetres, negative inside it. fMRIPrep makes
+one from the white and one from the pial surface of each hemisphere, in the T1w's grid, with the default
+options; the cortical ribbon is where the two signs differ.
+
+## 1. The arguments
+
+- `<refspace>` is a text for the parser: a NIfTI volume whose header alone is read, after the surface.
+  Its first three dimensions (1 for those it does not have) and its matrix (`specs/wb-command.md` §9)
+  are the output's.
+- Defaults: fill 0, exact 5, approximate 20, neighbourhood 2, `EVEN_ODD`. The distances and the fill
+  value are taken as `float`, the neighbourhood as the lower 32 bits of the number.
+- After the volume's header, in this order: a method that is none of `EVEN_ODD`, `NEGATIVE`,
+  `NONZERO`, `NORMALS`: `unrecognized winding method`; an exact limit of 0 or below: `exact limit must
+  be positive`; a neighbourhood below 1: `approximate neighborhood must be at least 1`.
+- An approximate limit below the exact one only turns the approximation off.
+- A volume that does not fit into memory: `std::bad_alloc` and a longer text about memory (not compared).
+
+## 2. The exact distance
+
+The distance of a point to the surface is the one to the nearest point of any triangle. Its sign:
+
+- `EVEN_ODD`: a ray goes up (+z) from the point. Inside when it crosses an odd number of triangles.
+- `NEGATIVE`, `NONZERO`: a triangle whose normal looks up counts -1, one whose normal looks down +1
+  (vertices in counter-clockwise order seen from outside: a normal out of the surface; a point inside a
+  closed surface sums to -1). Inside when the sum is negative, or not 0. A vertical triangle does not
+  count. A ray through an edge or a vertex counts as beside it on one side, the same for all triangles
+  that share it: by x, "less than" and "not less than", then by the height of the edge there.
+- `NORMALS`: the sign of the vector from the nearest point to the point along the nearest triangle's
+  normal; on an edge, along the sum of the normals of its two triangles (of the first two, where it has
+  more). At a vertex: of its triangles, the one whose normal is most nearly parallel to the line from
+  the triangle's centre to the point gives the sign; then the triangle that this line crosses first,
+  coming from the point, replaces it.
+
+A distance counts when it is below the limit in use (not equal).
+
+**Which voxels.** Two ways, by cost: with *b* = exact limit + the smallest voxel spacing, the first when
+2.9 times the number of voxels is above (number of vertices) times b³ over the product of the voxel's
+three heights:
+
+1. Every voxel within *b* of a vertex, with the larger of the two limits; so exact distances beyond the
+   exact limit are kept where they are known. Then, from each voxel within the exact limit, its six
+   neighbours that were not looked at, and so on outwards: one voxel past the exact limit is still exact.
+2. Every voxel, with the exact limit.
+
+fMRIPrep's calls go the first way. A clean room may compute more voxels exactly than Workbench only where
+that keeps it within §5.
+
+**WB-11** (`specs/wb-surface-sphere-project-unproject.md`): a triangle whose first two vertices are at one
+place is taken for a half-line. Corrected: its edges.
+
+**WB-14**: with `NORMALS`, at a vertex all of whose triangles have no area, and no other triangle in the
+way, the distance is 0. Corrected: positive.
+
+**WB-15**: with `NORMALS`, on an edge that has one triangle (the border of an open surface) Workbench
+uses memory it never wrote: it crashes or takes some other normal. The one triangle's normal alone is
+used, with the notice, in both modes.
+
+**WB-19**: a surface with 50 or more triangles at one place crashes. It gets its answer, with the
+notice, in both modes.
+
+## 3. The approximate distance
+
+Only when the approximate limit is above the exact one. The steps: from a voxel to every other one within
+the cube of the neighbourhood, but only the shortest in each direction ((1,1,0), not (2,2,0)), each with
+its length in millimetres.
+
+Outwards first: from the exact voxels, a voxel without an exact distance gets the least sum of a value
+and a step, as long as the sum's size does not exceed the approximate limit; the way goes on from the
+voxel with the least value that is not final yet, begins at positive exact values that have a neighbour
+(by a face) without one, and passes through voxels reached by a step no longer than 1.01 times the
+longest of the three voxel steps. Then inwards, the same with negative values (the greatest sum), over
+voxels that the way outwards did not make final. (So a voxel far inside that the first pass touched by a
+long step from outside, without passing through it, gets its inside value.)
+
+Voxels that no way reaches have the fill value.
+
+## 4. The outputs
+
+`<outvol>`: one map, type Anatomy. `<roi-vol>`: 1 where the value is final (exact, or passed through by a
+way), else 0. Written in the order of the command line.
+
+## 5. Judging a clean room
+
+The replica gives Workbench's values bit for bit, whatever its number of threads, so Workbench's own
+spread is 0. For a clean room, proposed: exact voxels within 1e-3 mm, their signs the same but for voxels
+within 1e-3 mm of the surface; approximate voxels within 1e-3 mm where Workbench's are; the region equal
+but for a thousandth of its border's voxels; on the suite's lines and on three recorded heads, both
+hemispheres, with a conformed grid, a 0.9 mm one and an oblique one. The ribbon that fMRIPrep makes of
+the two volumes: the same voxels.
+
+Speed (first estimates, busy machine, 123,004 vertices, 160 x 192 x 192 voxels, default options):
+Workbench 28.7 s on one thread and 8.8 s on four; with 256 x 256 x 256 voxels 48.9, 16.8 and, on eight,
+10.7 s. Nearly all of it is §2, voxel by voxel; neighbouring
+voxels have the same or a neighbouring nearest triangle, and a ray along a volume's own axis crosses the
+same triangles for its whole column. §3 is serial.

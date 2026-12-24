@@ -181,6 +181,7 @@ impl Process {
             ftype::BSHORT => self.bvolume_read(&a.file, volume, types::SHORT),
             ftype::BFLOAT => self.bvolume_read(&a.file, volume, types::FLOAT),
             ftype::BHDR => self.bhdr_read(&a.file, volume),
+            ftype::CURV => self.curv_read(&a.file, volume),
             k => {
                 let mut m = b"mri_read(): larmorx does not read ".to_vec();
                 m.extend_from_slice(type_to_string(k));

@@ -9,12 +9,13 @@
 //!
 //! The first word is compared as awk compares it: as numbers when both are numbers (`1.0` is `01`).
 //! What tcsh does to an option's own text when the script keeps it (braces, `~`, `=N` expanded, a
-//! backslash sequence in the printed line) is reproduced; by default the options are printed as
-//! written (FS-1277, FS-1278).
+//! backslash sequence in the printed line, an only option `-n`, which its `echo` takes for its own)
+//! is reproduced; by default the options are printed as written (FS-1277, FS-1278; for the scripts
+//! that take the options from it FS-1835).
 
 use std::io::Write;
 
-use larmorx_core::defects::FS_1277;
+use larmorx_core::defects::{FS_1277, FS_1835};
 use larmorx_freesurfer_core::run::Settings;
 use larmorx_freesurfer_volumes::csh::{Shell, split_output};
 use larmorx_freesurfer_volumes::script::{Flow, Sh};
@@ -39,7 +40,7 @@ fn main(sh: &mut Sh, args: &[String]) -> Flow {
     for a in args {
         sh.check_name("the argument", a);
     }
-    let words = options(sh, &args[0], &args[1..])?;
+    let words = found(sh, &args[0], &args[1..])?;
     sh.say(&words.join(" "));
     Ok(())
 }
@@ -52,9 +53,33 @@ fn number(w: &str) -> Option<f64> {
     if plain { w.parse().ok() } else { None }
 }
 
-/// The options of `key` in `files`, a word each (what a script takes from `` `fsr-getxopts key
-/// files` ``).
+/// What a script takes from `` `fsr-getxopts key files` ``: the options of `key`, a word each, as the
+/// line passes through the script's `echo`. An only option `-n` is lost there (FS-1835: given by
+/// default).
 pub fn options(sh: &mut Sh, key: &str, files: &[String]) -> Flow<Vec<String>> {
+    let all = found(sh, key, files)?;
+    if all == ["-n"] {
+        let how = if sh.reproduce() {
+            "is lost, as in FreeSurfer"
+        } else {
+            "is given (FreeSurfer's fsr-getxopts loses it)"
+        };
+        sh.notice(
+            &FS_1835,
+            format!("{NAME}: the only option of {key}, -n, {how}"),
+        );
+        return Ok(if sh.reproduce() { Vec::new() } else { all });
+    }
+    let line = sh.echo_bytes(&[all.join(" ")]);
+    Ok(if sh.reproduce() {
+        split_output(&String::from_utf8_lossy(&line))
+    } else {
+        all
+    })
+}
+
+/// The options of `key` in `files`, a word each.
+fn found(sh: &mut Sh, key: &str, files: &[String]) -> Flow<Vec<String>> {
     let mut all = Vec::new();
     for file in files {
         if !sh.exists(file) {

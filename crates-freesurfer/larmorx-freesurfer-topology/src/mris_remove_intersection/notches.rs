@@ -13,8 +13,6 @@
 //! pial surface also `-f <pial>:annot=<ocn> `), `-c <point set>`, an empty line; status 0. A
 //! missing `<ocn>` prints as `(null)` (glibc's `%s` of `NULL`), and no volume is written.
 
-use std::io::Write;
-
 use larmorx_core::defects::{FS_1513, FS_1514};
 use larmorx_freesurfer_core::cstd::{fmt_f, format_double};
 use larmorx_freesurfer_core::globals::Globals;

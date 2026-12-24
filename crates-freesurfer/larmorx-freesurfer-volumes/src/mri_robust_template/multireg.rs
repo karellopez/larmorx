@@ -42,7 +42,6 @@ use larmorx_core::defects::{
     FS_1081, FS_1082, FS_1084, FS_1085, FS_1086, FS_1087, FS_1088, FS_1089, FS_1090, FS_1091,
     FS_1092, FS_1093, FS_1094, FS_1095,
 };
-use larmorx_core::math::Libm;
 use larmorx_core::vnl_fixed;
 use larmorx_core::vnl_matrix::{
     VnlMatrix, matlab_print_long, matlab_print_long_diag, matlab_print_long_vector,
@@ -1097,7 +1096,7 @@ impl MultiRegistration {
         for &x in &self.intensities {
             mint = mul64(mint, x);
         }
-        let libm = Libm::new(g.mode());
+        let libm = g.libm();
         mint = libm.pow(mint, div64(1.0, nin as f64));
         note_glibc07(g, &libm, "pow");
         let f = div64(1.0, mint);

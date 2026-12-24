@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """The standalone programs of one platform, as archives for the GitHub Release.
 
-Three archives per platform (`.tar.gz`; `.zip` for Windows), made from the program wheels the
+Four archives per platform (`.tar.gz`; `.zip` for Windows), made from the program wheels the
 release built and tested (the same files: `larmorx_cli` (built for this only, not published),
-`larmorx_nc`, `larmorx_gpl`), each with a top folder of its own name and a README.txt:
+`larmorx_nc`, `larmorx_gpl`, `larmorx_nc_tkregister2`), each with a top folder of its own name and a README.txt:
 
 - `larmorx-<version>-<target>`: `bin/larmorx` and `bin/lx` (Unix: a symbolic link to
   `larmorx`, so the archive holds one copy of the program; Windows: `bin\\larmorx.exe` and
@@ -17,14 +17,17 @@ release built and tested (the same files: `larmorx_cli` (built for this only, no
   Rust translation), which the FSL Licence requires in every copy;
 - `larmorx-gpl-<version>-<target>`: `bin/larmorx-gpl` and its wheel's licence files (`LICENSE`,
   `NOTICE`, `LICENSES/`; under `source/` the program's own source); the release's
-  `larmorx_gpl-<version>.tar.gz` is its Corresponding Source.
+  `larmorx_gpl-<version>.tar.gz` is its Corresponding Source;
+- `larmorx-nc-tkregister2-<version>-<target>`: `bin/larmorx-nc-tkregister2` and its wheel's licence
+  files (`LICENSE`, the FreeSurfer/CorTechs agreement every copy carries; `NOTICE`, `LICENSES/`;
+  under `source/` the source of its modifications).
 
 The companions' wheels also give their SBOM (`sbom/`). The entries are sorted, owned by 0 and
 dated by `--epoch` (default: `SOURCE_DATE_EPOCH`, else 0), so the same files give the same bytes.
 
 Usage:
     python -P scripts/release/archives.py --version 0.1.0rc1 --target x86_64-unknown-linux-gnu \\
-        --wheels <dir with the three program wheels> --out <dir>
+        --wheels <dir with the four program wheels> --out <dir>
 """
 
 from __future__ import annotations
@@ -56,6 +59,7 @@ PROGRAMS = {
     "larmorx": ("larmorx_cli", "larmorx"),
     "larmorx-nc": ("larmorx_nc", "larmorx-nc"),
     "larmorx-gpl": ("larmorx_gpl", "larmorx-gpl"),
+    "larmorx-nc-tkregister2": ("larmorx_nc_tkregister2", "larmorx-nc-tkregister2"),
 }
 #: The licence files that stay at an archive's top; the rest of a wheel's go under source/.
 TOP = re.compile(r"^(LICENSE|NOTICE|LICENSES/.+)$")
@@ -73,7 +77,8 @@ written in Python (larmorx sdcflows, larmorprepx) need `pip install larmorx`.
 
 The FSL replicas (larmorx-nc, non-commercial use only) and tedana's t2smap replica (larmorx-gpl,
 GNU GPL version 3) are separate programs with their own archives; larmorx runs them when they are
-on the PATH (or named by LARMORX_NC_BIN, LARMORX_GPL_BIN).
+on the PATH (or named by LARMORX_NC_BIN, LARMORX_GPL_BIN). FreeSurfer's tkregister2_cmdl
+(larmorx-nc-tkregister2, non-commercial research and education only) is one more.
 
 Licence: Apache-2.0 (LICENSE); the works it includes and their licences: NOTICE and LICENSES/
 (the Rust crates it is built with: LICENSES/third-party-rust.txt).
@@ -109,6 +114,27 @@ Licence: the GNU General Public License version 3 only (LICENSE); tedana's code,
 is distributed under the GPL version 3 (NOTICE). LICENSES/ holds the other works' texts (the Rust
 crates it is built with: LICENSES/third-party-rust.txt); source/ holds this program's own source.
 Its complete Corresponding Source is the release's larmorx_gpl-{version}.tar.gz.
+Documentation: https://karellopez.github.io/larmorx_documentation/
+""",
+    "larmorx-nc-tkregister2": """\
+larmorx-nc-tkregister2 {version}: FreeSurfer's tkregister2_cmdl as a standalone program ({target})
+
+FOR NON-COMMERCIAL INTERNAL RESEARCH AND EDUCATIONAL PURPOSES BY NOT-FOR-PROFIT ENTITIES ONLY,
+not for research sponsored by a commercial entity, not for the evaluation or treatment of
+patients, without any warranty: the FreeSurfer/CorTechs Software License Agreement (LICENSE;
+larmorx-nc-tkregister2 --license prints it).
+
+This product includes FreeSurfer developed by CorTechs Labs, Inc. and The General Hospital
+Corporation. bin/larmorx-nc-tkregister2 is a modified version (a translation to Rust) of one
+FreeSurfer 8.2.0 program, tkregister2_cmdl; it is not the original software:
+    larmorx-nc-tkregister2 freesurfer tkregister2_cmdl --help
+larmorx's bbregister runs it when it is beside its own program, on the PATH or named by
+LARMORX_NC_TKREGISTER2_BIN; `pip install larmorx-nc-tkregister2` installs the same program.
+
+Licences: LICENSE (the agreement), NOTICE and LICENSES/ (FreeSurfer's licence for its library and the
+other works it includes; the Rust crates it is built with: LICENSES/third-party-rust.txt). source/
+holds the source of the modifications; the release's larmorx_nc_tkregister2-{version}.tar.gz is the
+complete source distribution.
 Documentation: https://karellopez.github.io/larmorx_documentation/
 """,
 }
@@ -165,9 +191,11 @@ def wheel_parts(wheel: Path, dist: str, version: str) -> dict[str, dict[str, Ent
                     parts[part][info.filename[len(prefix) :]] = entry
     # A wheel built from a companion's sdist holds its licence files under the companion's
     # directory (crates-nc/..., the staged pyproject's paths): the archive drops that prefix.
-    lic = parts["licenses"]
-    tops = {p.split("/", 1)[0] for p in lic}
-    if len(tops) == 1 and all("/" in p for p in lic):
+    # (larmorx-nc-tkregister2's directory is two names deep.)
+    while (lic := parts["licenses"]) and all("/" in p for p in lic):
+        tops = {p.split("/", 1)[0] for p in lic}
+        if len(tops) != 1:
+            break
         (top,) = tops
         parts["licenses"] = {p[len(top) + 1 :]: e for p, e in lic.items()}
     return parts
@@ -181,7 +209,7 @@ def program(parts: dict[str, dict[str, Entry]], name: str, windows: bool) -> Ent
 
 
 def build(version: str, target: str, wheels: Path) -> list[Archive]:
-    """The three archives of one platform."""
+    """The four archives of one platform."""
     if target not in TARGETS:
         raise ValueError(f"{target!r} is not a release target ({', '.join(TARGETS)})")
     windows = "windows" in target
@@ -273,7 +301,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--version", required=True, help="the release's version (PEP 440)")
     parser.add_argument("--target", required=True, choices=TARGETS)
-    parser.add_argument("--wheels", type=Path, required=True, help="the three program wheels")
+    parser.add_argument("--wheels", type=Path, required=True, help="the four program wheels")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--epoch", type=int, default=int(os.environ.get("SOURCE_DATE_EPOCH", 0)))
     args = parser.parse_args(argv)

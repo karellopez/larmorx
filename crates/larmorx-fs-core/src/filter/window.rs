@@ -165,7 +165,7 @@ impl Slab {
         let first = z.saturating_sub(k);
         let count = (z + k + 1).min(d) - first;
         let mut s = Slab {
-            v: vec![0.0; w * h * count],
+            v: larmorx_core::pages::zeros(w * h * count),
             first,
             n: [w, h, count],
         };

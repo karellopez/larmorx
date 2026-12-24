@@ -7,8 +7,6 @@
 //! option FreeSurfer does not know is passed over in silence. Each option prints what it sets on
 //! standard error in two columns (`cprints`, `cprintd`, `cprintf`).
 
-use std::io::Write;
-
 use larmorx_core::defects::{FS_1623, FS_1632, FS_1633};
 use larmorx_freesurfer_core::cstd::{atof, atoi};
 use larmorx_freesurfer_core::globals::Globals;

@@ -44,12 +44,16 @@ __all__ = [
     "CLEAN_ROOM",
     "IMPLEMENTATIONS",
     "ORIGINAL",
+    "ROUNDINGS",
+    "ROUNDING_ENV",
     "Implementation",
     "ImplementationName",
     "Replica",
     "ReplicaError",
     "ReplicaNotFoundError",
+    "RoundingName",
     "Selected",
+    "check_rounding",
     "find",
     "implementation_name",
     "registry",
@@ -67,6 +71,19 @@ IMPLEMENTATIONS = ("auto", "replica", "clean-room")
 
 #: ``"original"``: the old spelling of ``"clean-room"`` (a ``DeprecationWarning``).
 ImplementationName = Literal["auto", "replica", "clean-room", "original"]
+
+#: The values of a wrapper's ``rounding`` argument, for a tool whose replica has the choice
+#: (FreeSurfer's programs): whose last bits the exponentials, logarithms, sines and the like have.
+#: ``"exact"``: the exactly rounded functions; ``"original"``: those of the C library the original
+#: was built with; ``"auto"``: the original's with ``upstream_defects="reproduce"`` and in the
+#: programs whose searches end elsewhere for one last bit, exact in the others (the user's
+#: decision of 2026-12-23, ``docs/architecture.md``).
+ROUNDINGS = ("auto", "exact", "original")
+
+RoundingName = Literal["auto", "exact", "original"]
+
+#: The environment variable of ``--rounding`` (``larmorx_core::math::rounding::ENV``).
+ROUNDING_ENV = "LARMORX_ROUNDING"
 
 #: larmorx's own package directory: a warning about a deprecated value names the caller's line
 #: outside it.
@@ -87,6 +104,13 @@ def implementation_name(implementation: str, *, warn: bool = True) -> str:
             )
         return "clean-room"
     return implementation
+
+
+def check_rounding(rounding: str) -> str:
+    """``rounding`` if it is one of :data:`ROUNDINGS`; else ``ValueError``."""
+    if rounding not in ROUNDINGS:
+        raise ValueError(f"rounding must be 'auto', 'exact' or 'original', not {rounding!r}")
+    return rounding
 
 
 @dataclass(frozen=True)
@@ -287,6 +311,7 @@ def run(
     cwd: str | os.PathLike[str],
     n_threads: int = 1,
     upstream_defects: str | None = None,
+    rounding: str | None = None,
     env: Mapping[str, str | None] | None = None,
     exclude: Callable[[str], bool] | None = None,
 ) -> subprocess.CompletedProcess[str]:
@@ -302,7 +327,9 @@ def run(
     ``OMP_NUM_THREADS`` (AFNI's variable): it is set to ``n_threads``, or removed for 0 (all
     logical CPUs). Their results do not depend on it. They take D13's choice (``"fix"`` or
     ``"reproduce"``, ``docs/api/upstream-defects.md``) from ``LARMORX_UPSTREAM_DEFECTS``, as the
-    original's command line does: it is set to ``upstream_defects`` unless that is ``None``.
+    original's command line does: it is set to ``upstream_defects`` unless that is ``None``. A
+    replica whose tool has the choice takes ``rounding`` (:data:`ROUNDINGS`) the same way, from
+    :data:`ROUNDING_ENV`.
     """
     r = selected.replica
     command = [selected.program, r.family, r.tool, *args]
@@ -318,6 +345,8 @@ def run(
         child_env.pop("OMP_NUM_THREADS", None)
     if upstream_defects is not None:
         child_env[_defects.ENV] = upstream_defects
+    if rounding is not None:
+        child_env[ROUNDING_ENV] = check_rounding(rounding)
     if selected.program is None:
         process = _run_builtin(r, list(args), cwd=cwd, env=child_env)
     else:

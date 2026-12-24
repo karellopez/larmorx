@@ -443,7 +443,7 @@ pub fn mri_fft_gaussian(
         let _ = write!(out, "FFT : 1D -\nFFT Error: length < cMinLength\n");
         return Err(Fatal::Exit(1));
     }
-    let libm = Libm::new(g.mode());
+    let libm = g.libm();
     let plan = Plan::new(&libm, n);
     let mut work = [vec![0.0f32; n], vec![0.0f32; n]];
     let reproduce = g.notices.reproduce();

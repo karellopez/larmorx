@@ -1,0 +1,20 @@
+Information options:
+   -help                       show this help info
+   -arguments-help             explain the format of subcommand help info
+   -global-options             display options that can be added to any command
+   -parallel-help              details on how wb_command uses parallelization
+   -cifti-help                 explain the cifti file format and related terms
+   -gifti-help                 explain the gifti file format (metric, surface)
+   -volume-help                explain volume files, including label volumes
+   -version                    show extended version information
+   -list-commands              list all processing subcommands
+   -list-deprecated-commands   list deprecated subcommands
+   -all-commands-help          show all processing subcommands and their help
+                                  info - VERY LONG
+
+To get the help information of a processing subcommand, run it without any
+   additional arguments.
+
+If the first argument is not recognized, all processing commands that start
+   with the argument are displayed.
+

@@ -35,10 +35,12 @@ from larmorx.ants.components import (
 from larmorx.ants.denoise import DenoiseResult, denoise_image
 from larmorx.ants.image_math import (
     ImageMathError,
+    ImageMathOutputs,
     add_to_zero,
     image_arithmetic,
     image_math,
     image_math_operations,
+    image_math_outputs,
     negative_image,
     normalize_image,
     rescale_image,
@@ -106,6 +108,7 @@ __all__ = [
     "GrubbsRosner",
     "HistogramParzenWindows",
     "ImageMathError",
+    "ImageMathOutputs",
     "IntensityPointSetMetric",
     "JointShapeAndOrientationProbability",
     "LogEuclideanGaussian",
@@ -140,6 +143,7 @@ __all__ = [
     "image_arithmetic",
     "image_math",
     "image_math_operations",
+    "image_math_outputs",
     "laplacian",
     "largest_component",
     "maurer_distance",

@@ -22,7 +22,7 @@ compiles it, with the fs.maths probe's guard allocator). The probe is only run, 
 |---|---|
 | `candidate/` | `fs-io-candidate batch <file>`: the probe's commands and print forms over the clean room (its own Cargo workspace, a validation tool outside larmorx's build); it makes the probe's fixture in `fx` of its working folder before the first line and removes it after the last (Unix only: the fixture's modes and links); each line on a process state of its own, `LARMORX_UPSTREAM_DEFECTS` the mode, the defect notices of a line on its standard error |
 | `speed/` | the timing batches (`mk.py <folder>` writes them, `run.sh <probe> <candidate>` in that folder times them in a memory box and checks that the result lines agree; `cpu.sh <probe> <candidate> <batch>` gives each side's CPU seconds, steadier than wall times on a loaded machine); `fs-io-candidate time <what> <n> <file>...` times one call inside the process, on a file of one's own, with the notices it gives (`THREADS`: the threads of the voxels' reading and writing); `time same <n> <file>...` compares the volume, header, messages and notices read on 1 thread and on 2, 3 and `THREADS`, and with `n` above 1 the four formats' files written |
-| `again.py` | `compare.py` with twelve more runs, the addresses drawn anew, of a line it would call unexplained: one whose answers vary is a memory line (the four runs of `compare.py` see the same addresses). The same arguments |
+| `again.py` | `compare.py` with twelve more runs, the addresses drawn anew, and six under the guard allocator with other fillings (0 among them), of a line it would call unexplained: one whose answers vary is a memory line (the four runs of `compare.py` see the same addresses and two fillings). The same arguments, after `--module <m>` for fs.maths, fs.mri or fs.volume |
 | `matlab_files.py` | part 5's readers on `.mat` files SciPy's writer makes (run, not read: an independent source of files), compared with what was written |
 | `../../../crates/larmorx-fs-core/tests/io_cmd/` | the commands themselves (the probe's grammar and print forms), shared with the crate's golden cases (`tests/golden_io.rs`); the candidate includes the folder by path |
 
@@ -438,6 +438,47 @@ since relay 3, are identical.
 (Relay 7, 2026-12-23: the frames 7, 8 and 9, a node's coordinates carried onto the image through fs.filter's Voronoi diagram and soap bubble; the seed 909 gives none unexplained but
 the same line either.) The one unexplained line of `irules33` is where FreeSurfer stops at its licence check, which larmorx does not make. The golden groups `ana16`, `cor19` and
 `morph33` (460 lines) were compared with the probe as well: no other difference but FreeSurfer's crashes and one line of memory contents.
+
+**Parts 32 and 40 (§138, §140, §160: a volume's axes and dimensions reordered, a label's overlap; relay 8, the probe of 2026-12-22):**
+
+| Group | Calls | Seed | reproduce | fix |
+|---|---|---|---|---|
+| ireo | 240 | 7 | 238 / 0 / 0 / 1 / 1 / **0** | 169 / 0 / 0 / 1 / 70 / **0** |
+|  | 240 | 13 | 240 / 0 / 0 / 0 / 0 / **0** | 146 / 0 / 0 / 0 / 94 / **0** |
+|  | 240 | 101 | 239 / 0 / 0 / 1 / 0 / **0** | 154 / 0 / 0 / 1 / 85 / **0** |
+| iro4 | 120 | 7 | 120 / 0 / 0 / 0 / 0 / **0** | 102 / 0 / 0 / 0 / 18 / **0** |
+|  | 120 | 13 | 120 / 0 / 0 / 0 / 0 / **0** | 106 / 0 / 0 / 0 / 14 / **0** |
+|  | 120 | 101 | 120 / 0 / 0 / 0 / 0 / **0** | 88 / 0 / 0 / 0 / 32 / **0** |
+| irules32 | 170 | 7, 13 | 164 / 2 / 0 / 4 / 0 / **0** | 147 / 2 / 0 / 4 / 17 / **0** |
+
+**Parts 34, 36, 38 and 39 (§144 to §158, transforms: linear arrays and GCA morphs)**, relays 8 and 9. Each cell: identical / a corrected defect noted (in
+`reproduce`: a defect allowed in both modes) / memory lines and crashes / the bytes after a name's end / unexplained.
+
+| Group | Calls | Seed | reproduce | fix |
+|---|---|---|---|---|
+| itrl | 400 | 7 | 370 / 1 / 24 / 5 / **0** | 181 / 190 / 25 / 4 / **0** |
+|  | | 13 | 373 / 1 / 24 / 2 / **0** | 184 / 190 / 24 / 2 / **0** |
+|  | | 101 | 366 / 0 / 23 / 11 / **0** | 187 / 181 / 23 / 9 / **0** |
+| itrm | 400 | 7 | 373 / 0 / 27 / 0 / **0** | 202 / 166 / 32 / 0 / **0** |
+|  | | 13 | 377 / 0 / 23 / 0 / **0** | 215 / 160 / 25 / 0 / **0** |
+|  | | 101 | 372 / 0 / 28 / 0 / **0** | 216 / 152 / 32 / 0 / **0** |
+| itrc | 200 | 7, 13, 101 | all identical | 133, 150, 153 / 67, 50, 47 / 0 / 0 / **0** |
+| igcw | 400 | 7, 13, 101 | all identical | 307, 309, 306 / 93, 91, 94 / 0 / 0 / **0** |
+| irules34 | 800 | any | 759 / 0 / 34 / 7 / **0** | 574 / 185 / 34 / 7 / **0** |
+
+"The bytes after a name's end": the probe prints a geometry's 1,024-byte name field; where a shorter name was copied over a longer one FreeSurfer keeps the
+rest of the older one after the name's NUL. A morph's geometries keep them, as its file holds 512 of them; a linear array's keep the name alone (every such line is an
+array taken to voxels by volumes without a name): no file of an array holds those bytes. `compare.py` counts these lines as unexplained.
+
+**A head's morph** (`talairach.m3z` of a recorded head, 128 nodes a side, over its `nu.mgz`): the volume taken onto the atlas and back onto the image is FreeSurfer's
+`mri_convert -at` and `-ait`, every byte of the header, the voxels and what follows them. `fs-io-candidate time morph <n> <morph> <volume>` gives the times.
+
+**What an allowance may hide:** a line where the candidate notes a defect that is allowed in both modes is not compared further. Of all modules' such lines at seed 7
+(fs.io, fs.maths, fs.mri, fs.volume), those that are neither memory nor a crash were read one by one (relay 9): one group was a real difference, the cubic
+B-spline onto the atlas (interpolation 5), built since.
+
+**A surface's value files (§119)**, `lh.thickness` and its like read by `mri_read`: 68 calls of our own (whole, cut, of two values a vertex, the older format, a
+missing file, a folder, frame lists) and the golden group `values24`: identical in `reproduce` but for four lines whose number FreeSurfer takes from memory (FS-49).
 
 A recorded head's `talairach.m3z` (128 nodes a side): the displacements and the fields 3, 7, 9, 16, 19 and 24 are FreeSurfer's, bit for bit, on 1 and 4 threads (the first of them on 8 too).
 

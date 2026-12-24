@@ -1,11 +1,10 @@
 # `mris_place_surface` (FreeSurfer 8.2.0): behaviour spec
 
-Status: **in part** (queue items 3.5-07 to 3.5-11, track D as the spec writer): the command line, the three map modes, the
-statistics, the volume's preprocessing, the vertices that must not move and the target intensities (relay 78), the
-positioning and the output (relay 79), the targets on a T2 or FLAIR volume, the point sets, `--fit`, `--hinge` and
-`--spring_nzr` (relay 80, §10); the refinement on several volumes (`--mm-refine`) follows (§10.6). Behaviour, maths,
-conventions and messages only, for the clean room, which works from this file, the library modules' specs and black-box runs of the official
-program:
+Status: **complete** (queue items 3.5-07 to 3.5-11, track D as the spec writer, relays 78 to 81): the command line, the
+three map modes, the statistics, the volume's preprocessing, the vertices that must not move, the target intensities, the
+positioning and the output; §10: the targets on other volumes (`--mmvol`, `--mm-refine`), the point sets, `--fit`,
+`--hinge` and `--spring_nzr`. Behaviour, maths, conventions and messages only, for the clean room, which works from this
+file, the library modules' specs and black-box runs of the official program:
 
 - `specs/freesurfer-io.md` (volumes, labels), `specs/freesurfer-surfio.md` (surfaces, vertex positions, annotations, the
   conversion of a surface's tkregister RAS to a volume's voxels, the metric properties, the neighbourhoods, the second
@@ -154,7 +153,7 @@ scale, every triangle larger than the mean area plus `z` deviations to the mean.
 
 ## 6. The defects (`larmorx_core::defects`)
 
-FS-1140, FS-1235, FS-1464, FS-1478 to FS-1480, FS-1549 to FS-1560, FS-1860 to FS-1876: their texts there.
+FS-1140, FS-1235, FS-1464, FS-1478 to FS-1480, FS-1549 to FS-1560, FS-1860 to FS-1881: their texts there.
 
 ## 7. Threads
 
@@ -382,6 +381,58 @@ contain inconsistent values (<n> in, <n> out)`.
 10.1 and 10.3 against black-box runs on one head: the distance between the surfaces beside §9.7's; `--fit` likewise. 10.4 with a T2
 volume: the targets (`--target`) and the surface, beside FreeSurfer's own with 1 % of the T2's voxels changed by 1.
 
-### 10.6 `--mm-refine`
+### 10.6 `--mm-refine <n> <kind> <volume> ...`: the pial surface's targets on several volumes
 
-To be written with the replica's (relay 81). recon-all does not use it.
+`<n>` pairs, `<kind>` `T1`, `T2` or `FLAIR` (any case; another: `ERROR: mmvol must be either t2 or flair weighted`, status 1); of two
+of one kind the last counts. No pipeline of FreeSurfer's or fMRIPrep's calls it. Sets `--pial` and the weights, averages and
+tolerance's rule of `--mmvol` (§10.4), and is used instead of it when both are given. `--mm-min-p-grey <g>` (20): `P = 10^-g` and
+`Q = 10^(-g / 3)`. Needs `--seg` (labels of `aseg` or `aparc+aseg`) and volumes of the input volume's size (FS-1877).
+
+At each scale, before the positioning:
+
+**The white matter and the vessels**, two volumes of 0 and 1. With a T2 (else a FLAIR) volume of intensity `b`, and `a` the T1 volume's
+(the input volume's when no T1 is given): white matter where `1.3 a > b`, `a + b >= 180`, `a > 80` and `b > 80`; a vessel where (`k a > b` and
+`a + b < 180`), or both are under `m`, or both above 110; `k` 1.4 and `m` 80 for a T2, 1 and 50 for a FLAIR. With a T1 alone: white matter
+where the segmentation is 2 or 41, no vessels.
+
+**Each vertex's cortex**, for each volume: the intensities at a half, a quarter and a sixth of the way from the vertex `p` to its
+white place `q`, those between 30 and 300 where the white matter's volume is under 0.3, of the vertex and of all those up to nine links
+away: their mean `M` and standard deviation `s`.
+
+**Which vertices move.** A vertex is frozen (it keeps its place) unless both hold:
+
+- it is more than 1 mm from `q`;
+- of the four points 0.5, 1, 1.5 and 2 mm along its normal, at least one is nearest to one of its neighbours (one link), to vertex 0, or to
+  nothing within about 10 mm: with none, another fold lies just ahead. The vertex itself is not looked at, nor the vertices frozen before the
+  scale (§4, or the scale before), nor those frozen so far in this pass, vertices in increasing order (FS-1879).
+
+**The line.** From `p`, in the first volume's voxels (T1, T2, FLAIR in that order), along the normal there (unit length in voxels):
+places `i` = 0, 1, ... at `(i - 12) * 0.4` voxels, read to `i` = 24, and on (to 60) while the place before has a likeness above `P`; two
+places in a row of likeness 0 after one above 0.5 end it. At each place: the slope `S`, the mean over the volumes of the absolute smoothed
+derivative along the normal (scale 0.3); the likeness `L`, the sum over the volumes of `(1 - w) exp(-(v - M)^2 / (2 s))`, `v` the volume's
+intensity and `w` the white matter's there (linear interpolation; `s`, not its square: FS-1881); `w`, the vessels' value `u` and the nearest
+label.
+
+**The target.** From `i` = 1 to 12, and on while the place before has a likeness above `P` (to 59), keep the best slope so far (0 at first,
+the target `p` itself). At each place:
+
+- *a structure is met*: the label is 8, 16, 17, 47 or 53; or it is not 2 or 41, `w < 0.1` here, and at the next place `u > 0.1` and `w < 0.01`;
+- else *the other hemisphere is met*: the next label and the last label that was not 0 are both above 1000 and more than 900 apart, or are 3
+  and 42;
+- the place is looked at when its slope beats the best and its likeness is above `P`; or a structure is met; or the other hemisphere is, and
+  1.5 times the slope beats the best, or the best is under 5 with fewer than three places of label 0 since the last label;
+- looked at, it becomes the target when its label is not 2 or 41 and either the cortex ends well inside it (going back from it, the
+  likeness never falls and no vessel, `u >= 0.1`, is met, until a place of likeness above `Q` or the line's start), or a structure is met
+  and the likeness just inside is above 0.0001;
+- a structure or the other hemisphere ends the search.
+
+What lies past the places read counts as 0 (FreeSurfer finds there what earlier vertices left: FS-1878).
+
+Then `<out>.target` is written, the surface with its vertices at their targets (each scale writes over it; FS-1558), and the surface is
+positioned towards them (§9, `--location`).
+
+Prints, after `Computing pial target locations using multimodal (<c>)`: `UseMMRefine, num vols<n>`; `<c> 2 flair` (`c` 1 with a T2, 2 with a
+FLAIR, -1 with neither); each kind's number (T1 0, T2 1, FLAIR 2); ` getTarget `, ` number of steps 12`, ` step 0.4`, ` gradient sigma 0.3`,
+` Min P Grey  <g>`, ` min p <P> <Q>`, ` ps size 61 images size <n>`, ` holi `; for each volume ` hi ` and ` ah <x> 0` (FS-1880).
+
+Validation: as §10.4's, on a head with a T1 and a T2 or FLAIR volume.

@@ -379,8 +379,9 @@ files)**.
 Black-box, against the official program (never with `-v`, `-w`, never with `DIAG` in the environment):
 
 1. recon-all's call on the 24 recorded hemispheres: the replica gives FreeSurfer's file bit for bit; for a clean room, the
-   distance between the two registered spheres vertex by vertex, against the replica's default mode (correctly rounded functions)
-   and FreeSurfer's own spread (§9.1). **One recorded hemisphere has two outcomes** (§9.1): there a clean room is compared with both.
+   distance between the two registered spheres vertex by vertex, beside FreeSurfer's own spread (§9.1) and the distance the replica
+   takes from it with the exactly rounded functions alone (`--rounding exact`: 0.02 to 0.79 mm on average over the twelve classic
+   hemispheres). A clean room keeps its own arithmetic. **One recorded hemisphere has two outcomes** (§9.1): there a clean room is compared with both.
 2. The small subject of `tests/mris_register_golden/common.rs` (162 vertices): every option of §1, the variables of §4 and the
    failures (`validation/probes/fs-register/prog.py --extra`'s cases).
 

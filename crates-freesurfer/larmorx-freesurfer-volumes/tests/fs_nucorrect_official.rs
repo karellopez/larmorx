@@ -18,17 +18,18 @@ mod cases;
 use larmorx_core::defects::UpstreamDefects;
 use sha2::{Digest, Sha256};
 
-/// Recorded 2026-12-10 by `check.py` from the official script: every case but the heavy ones
+/// Recorded 2026-12-23 by `check.py` from the official script (two cases more than on 2026-12-10 are
+/// reproduced: the order of a failing program's lines): every case but the heavy ones
 /// (`full`), and the quick ones a debug build runs; their counts and those not reproduced.
-const OFFICIAL_SHA256: &str = "4b2e74769a4476494f8decb52b64e002468bbeb827c878860b0da8337656a9f2";
+const OFFICIAL_SHA256: &str = "c5cad3f59a031c3555395cead84a2a241e9eac6768184de5e06ab1d4a8814f99";
 const N: usize = 83;
-const UNMODELLED: usize = 4;
+const UNMODELLED: usize = 2;
 const OFFICIAL_SHA256_QUICK: &str =
     "cb3f412ab11fea138bcaec4fab96896be3560b1f14d34dcf05017a1ded0fefc3";
 const N_QUICK: usize = 48;
 const UNMODELLED_QUICK: usize = 0;
 /// The default's values on Linux x64 (`print_digests`).
-const FIX_SHA256: &str = "0ebb609e14ee82e0cb974b4cd10c45a10727d24b8a0301cf3e7e2d85aca615fe";
+const FIX_SHA256: &str = "07ae085a842b09366219af93efe2f8e4ce8dd2911e5593aa0f70ab0022110e0e";
 const FIX_SHA256_QUICK: &str = "a84969c23a4cfdf613ca4a280dd51cb12e80c3c52076f74fe9e60acdbcd93d39";
 
 fn hex(h: Sha256) -> String {

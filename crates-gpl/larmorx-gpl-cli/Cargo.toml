@@ -1,6 +1,6 @@
 [package]
 name = "larmorx-gpl-cli"
-description = "The larmorx-gpl command line: bit-exact replicas of GPL-family tools (tedana's t2smap) with the original programs' arguments"
+description = "The larmorx-gpl command line: bit-exact replicas of GPL-family tools (tedana's t2smap, Connectome Workbench's wb_command) with the original programs' arguments"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -17,6 +17,7 @@ path = "src/main.rs"
 [dependencies]
 larmorx-core.workspace = true
 larmorx-gpl-tedana.workspace = true
+larmorx-gpl-workbench.workspace = true
 
 [dev-dependencies]
 flate2.workspace = true

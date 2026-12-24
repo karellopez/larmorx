@@ -21,7 +21,6 @@
 use std::io::Write;
 
 use larmorx_core::defects::{FS_1650, FS_1652, FS_1653};
-use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::affine::float_to_int;
 use larmorx_freesurfer_core::cstd::{double_to_int_x86, note_glibc07};
 use larmorx_freesurfer_core::globals::Globals;
@@ -597,7 +596,7 @@ pub fn pre_char_sorting(
             v.rad_brain as i32
         );
     }
-    let libm = Libm::new(g.mode());
+    let libm = g.libm();
     v.estimated_size = (4.19 * libm.pow(v.rad_brain, 3.0)) as u64;
     note_glibc07(g, &libm, "pow");
     let _ = write!(

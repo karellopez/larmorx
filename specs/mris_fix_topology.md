@@ -17,7 +17,8 @@ works from this file, the library modules' specs and black-box runs of the offic
 Conventions: as `specs/freesurfer-surfio.md` §1: `float` arithmetic is single precision with one rounding per
 operation in the order written, `double` likewise, no fused operations; "(float)" or "(double)" marks the precision of
 an expression where it matters; a `float` widened to `double` is exact. `log` of a `double` is the C library's `log`;
-`log` of a `float` is the C library's `logf` (larmorx: correctly rounded by default; glibc 2.35's bits in `reproduce`).
+`log` of a `float` is the C library's `logf` (glibc 2.35's last bits in the official program and in the replica; a clean room keeps its
+own arithmetic).
 "Prints" is standard output (buffered: a pipe or file gets it in 4,096-byte blocks and at the end), "reports" is
 standard error (unbuffered). **(observed)** marks text taken from runs of the official program.
 

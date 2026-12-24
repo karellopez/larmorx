@@ -80,13 +80,24 @@ impl Libm {
         }
     }
 
+    /// glibc 2.35's functions (`glibc`) or the correctly rounded ones, whatever the mode (a
+    /// program that [`super::Rounding`] lets choose), with the witness (`watch`) or without it.
+    pub fn of(glibc: bool, watch: bool) -> Libm {
+        Libm {
+            glibc,
+            watch,
+            differed: AtomicBool::new(false),
+        }
+    }
+
     /// Whether the functions are glibc's (`reproduce`).
     #[inline]
     pub fn is_glibc(&self) -> bool {
         self.glibc
     }
 
-    /// The mode this [`Libm`] was made for.
+    /// The mode this [`Libm`] was made for (one made by [`Libm::of`]: the mode with its
+    /// functions).
     pub fn mode(&self) -> UpstreamDefects {
         if self.glibc {
             UpstreamDefects::Reproduce
@@ -268,6 +279,18 @@ mod tests {
             Libm::new(UpstreamDefects::Reproduce),
         );
         assert!(!fix.is_glibc() && rep.is_glibc());
+        for (glibc, watch) in [(false, false), (false, true), (true, false), (true, true)] {
+            let l = Libm::of(glibc, watch);
+            assert_eq!(
+                (l.is_glibc(), l.watching(), l.differed()),
+                (glibc, watch, false)
+            );
+            let same = if glibc { &rep } else { &fix };
+            for k in 0..200 {
+                let x = f64::from(k) * 0.37 - 30.0;
+                assert_eq!(l.exp(x).to_bits(), same.exp(x).to_bits());
+            }
+        }
         assert_eq!(fix.mode(), UpstreamDefects::Fix);
         assert_eq!(rep.mode(), UpstreamDefects::Reproduce);
         // seeded arguments: every result the chosen function's, and the witness set exactly

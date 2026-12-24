@@ -24,7 +24,9 @@ use super::search::{Ranges, Search, halved};
 use super::{intensity, model};
 use crate::gca::Atlas;
 use crate::mgh::Place;
+use crate::model::{NO_LEFT, NO_RIGHT};
 use crate::program::base_name;
+use crate::renorm::{self, Scales};
 
 /// A run's options outside FreeSurfer's command line (larmorx's own).
 #[derive(Clone, Debug)]
@@ -258,6 +260,15 @@ fn register(
             return Err(cannot_open(p, "GCA", atlas_name));
         }
     };
+    if s.no_right {
+        crate::model::remove_hemisphere(&mut atlas, &crate::model::RIGHT_LABELS, NO_RIGHT);
+    }
+    if s.no_left {
+        crate::model::remove_hemisphere(&mut atlas, &crate::model::LEFT_LABELS, NO_LEFT);
+    }
+    if s.no_cerebellum {
+        crate::model::remove_cerebellum(&mut atlas);
+    }
     if s.novar {
         for t in crate::model::regularize_covariances(&mut atlas, 1.0) {
             line(p, t);
@@ -267,6 +278,9 @@ fn register(
         for t in model::repair_variances(&mut atlas) {
             line(p, t);
         }
+    }
+    if !s.label_scales.is_empty() {
+        renorm::apply_scales(&mut atlas, &Scales::of_labels(&s.label_scales));
     }
     marks.mark("the variances");
     // the inputs, each with the mask (§3.1, §3.2)
@@ -341,6 +355,9 @@ fn register(
             affine::single::scales(sizes)
         }
     };
+    if s.blur != 0.0 {
+        intensity::blur(&mut input, s.blur);
+    }
     let likely = model::most_likely(&atlas);
     let near = model::Near::new(&atlas, &likely, s.unknown_spacing);
     let extent = [input.geom.width, input.geom.height, input.geom.depth].map(|v| v as usize);

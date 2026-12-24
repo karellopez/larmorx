@@ -5,7 +5,6 @@
 //! (`mri_volsynth.cpp` 556-1117). The options are read in order; a number that does not scan leaves
 //! its setting (`sscanf`); `--hsynth` runs at once and ends the program.
 
-use std::io::Write;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use larmorx_core::cfmt;

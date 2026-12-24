@@ -622,6 +622,23 @@ in [`validation/investigations/freesurfer-cleanroom-io/`](../../validation/inves
 - **Memory and speed:** FreeSurfer keeps 264 bytes a node and computes every volume at least six times; larmorx keeps 40 and computes them once
   (first estimates beside other jobs, one thread each: 3.1 s and 556 MiB in FreeSurfer's library, 0.44 to 0.6 s and 150 MiB in larmorx; 0.35 s on 8 threads).
 
+## Parts 34, 36, 38 and 39 (§144 to §158: transforms, GCA morphs): what the probe showed beyond the spec's text
+
+- **The comparison:** `itrl`, `itrm`, `itrc`, `igcw` and `irules34` (2,200 calls) with the seeds 7, 13 and 101 in both modes: every line, but for the bytes after the end of
+  a name in a linear array's geometry (2 to 11 lines a seed; no file holds them).
+- **The cubic B-spline onto the atlas** (interpolation 5, `mri_convert -at <morph> -rt cubic`): FreeSurfer makes the source's cubic B-spline coefficients and samples them;
+  §157's text says such a sample gives no value. Seen because a golden case differed: the comparison allows any difference on a line that notes FS-931. Bit for bit since.
+- **A format of -1** given to the warp volume's writer ends the program (`[ERROR] unknown dataformat`, status 1); 4 to 7 write frames of 0.
+- **The message of a morph without its inverse** is `TransformSample: gcam has not been inverted!` for all three samplers.
+- **A composition's mismatch** prints the image's geometry as `LTAdumpVolGeom` does (`valid  1`, `width  5`, ...), not as an `.lta` file holds it.
+- **`TransformInvertReplace` with a volume of another extent** than the inverse's reads the index volumes by their own rows.
+- **A NIfTI file's conversion to displacements** is told before the header's orientation is looked at.
+- **Copies:** a morph's copy has its geometries' names assigned onto `unknown` (`\0nknown` after an empty name), so its file differs in those bytes from the file it was read from.
+- **A head:** `mri_convert -at` and `-ait` of a recorded head's `nu.mgz` with its `talairach.m3z`: every byte. First estimates beside other jobs (load about 31), one thread:
+  FreeSurfer 4.4 s and 46 s of processor time a program; larmorx's calls: the morph read 0.24 s, onto the atlas 0.73 s (0.25 s on 4 threads, 0.14 s on 8), the inverse 12.8 s (4.8 and 3.3 s; nearly
+  all of it the three soap bubbles), back onto the image 0.72 s (0.22 and 0.14 s).
+- **Not known:** the header fields the resampled volume keeps beside its geometry (TR and the like are 0 in `mri_convert`'s output here, as in larmorx's; other fields were not looked at).
+
 ## A `.mat` file whose name length is -1 (FS-1720)
 
 - **What:** a version 4 `.mat` file with the name length -1 (a damaged header) makes FreeSurfer allocate no byte for the name (`length + 1` is 0) and ask the system
@@ -643,3 +660,15 @@ in [`validation/investigations/freesurfer-cleanroom-io/`](../../validation/inves
 - `MRIchangeType` of an integer volume to float and `MRIlimits` work on whole rows of the processor's vectors now: a scaled ANALYZE volume of 256 voxels a
   side is read in 0.16 s where FreeSurfer's library takes 1.0 (first estimates, one thread). Of -0 and +0 the first met stays, in FreeSurfer's order of the voxels.
 - The voxels of a compressed volume read on 8 threads take 0.75 MiB less (30,208 KiB for a 256-voxel head: within 10 % and 8 MiB of FreeSurfer's).
+
+## Transforms used by the atlas programs (§144 to §158): what the probe showed beyond the spec's text
+
+- **`TransformAlloc(type)`** makes an array whose own type stays voxel to voxel, whatever the type asked for; only the transform says the type. `TransformCompose` into a
+  new transform therefore gives an array of type 0 for a register.dat source.
+- **The last error's code** of a transform file that cannot be opened: -5 for an `.lta`, -4 for a register.dat.
+- **`TransformConcat`**'s errors are of code -4 (exit status 252).
+- **A folder in an `.xfm`'s place** opens, and its first read fails: the message is the one of an empty file, after `Is a directory`.
+
+## A median of two NaNs
+
+`median` of an even count adds the second middle to the first: of two NaNs the second one's bits stay (300 lists on the fs.core probe, all identical since).

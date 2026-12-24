@@ -3,8 +3,6 @@
 //! blobs of both images, the correspondence matrix, the pairs, the landmarks and the landmark
 //! transform (`lx.ants.blob_alignment`).
 
-use std::collections::HashMap;
-
 use larmorx_ants::ai_blobs::{self, BlobAlignment, BlobFailure, LandmarkKind};
 use larmorx_ants::cli::ai::terminate_text;
 use larmorx_ants::cli::registration::to_image;
@@ -108,12 +106,7 @@ fn ants_blob_alignment<'py>(
     upstream_defects: &str,
 ) -> PyResult<Bound<'py, pyo3::types::PyTuple>> {
     let mode = crate::defects::mode_from_py(upstream_defects)?;
-    let mut store = MemoryStore {
-        inputs: HashMap::new(),
-        aliases: HashMap::new(),
-        outputs: HashMap::new(),
-        capture: Vec::new(),
-    };
+    let mut store = MemoryStore::default();
     for (name, value) in [("fixed", fixed), ("moving", moving)] {
         if let Ok(path) = value.extract::<String>() {
             store.aliases.insert(name.to_owned(), path);

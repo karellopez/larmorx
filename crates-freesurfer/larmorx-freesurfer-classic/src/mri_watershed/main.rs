@@ -40,6 +40,7 @@ use larmorx_core::defects::{
     Defect, FS_1654, FS_1655, FS_1659, FS_1667, FS_1668, FS_1669, FS_1670, FS_1671,
 };
 use larmorx_freesurfer_core::cstd::atoi;
+use larmorx_freesurfer_core::cstdout;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::help_xml::output_help_xml;
 use larmorx_freesurfer_core::log::{self, ERROR_UNSUPPORTED, Fatal};
@@ -67,7 +68,6 @@ use larmorx_freesurfer_volume::conformed::mri_conformed;
 use larmorx_freesurfer_volume::mriset::mri_mask;
 use larmorx_freesurfer_volume::resize::mri_change_type;
 use larmorx_freesurfer_volume::xform::mri_get_resample_matrix;
-use larmorx_freesurfer_volumes::mri_mask::main::Cout;
 
 use super::atlas::make_atlas_maps;
 use super::strip::mri_strip_skull;
@@ -110,7 +110,7 @@ pub struct Options {
 /// The program's streams, environment and working directory. Standard output is kept until the
 /// end (FreeSurfer's buffer: a crash in `reproduce` loses what it would).
 pub struct Run<'a, 'b> {
-    pub out: &'a mut Cout,
+    pub out: &'a mut dyn Write,
     pub err: &'a mut dyn Write,
     pub env: &'b Environment,
     pub dir: Option<&'b std::path::Path>,
@@ -145,15 +145,17 @@ pub type UnitHook = fn(&mut dyn Write, &str, i32, &StripParms, &MriVariables, &M
 /// `mri_watershed`'s entry point: its original arguments (without the program's name), the
 /// settings, the two streams; the exit status. The notices of the run follow on standard error.
 pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    let mut g = Globals::new(settings.mode);
+    let mut g = Globals::of_original_rounding(settings);
     g.threads = larmorx_freesurfer_core::romp::run_threads(settings.threads);
     g.stderr.read_write = system::stderr_read_write();
-    let mut cout = Cout::new(&g);
+    let streams = cstdout::streams(&g, out);
     let status = {
         let mut terr = log::TrackedErr::new(&g, &mut *err);
+        let mut cerr = streams.err(&mut terr);
+        let mut cout = streams.out();
         let mut r = Run {
             out: &mut cout,
-            err: &mut terr,
+            err: &mut cerr,
             env: &settings.env,
             dir: settings.dir.as_deref(),
             hook: None,
@@ -166,13 +168,7 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
             Err(f) => f.status(),
         }
     };
-    let keep = if [SEGFAULT, ABORT].contains(&i32::from(status)) && g.notices.reproduce() {
-        cout.kept_by_crash()
-    } else {
-        cout.buf.len()
-    };
-    let _ = out.write_all(&cout.buf[..keep]);
-    let _ = out.flush();
+    streams.finish([SEGFAULT, ABORT].contains(&i32::from(status)) && g.notices.reproduce());
     g.notices.print(err);
     status
 }

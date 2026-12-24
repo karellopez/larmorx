@@ -5,8 +5,6 @@
 //! cortex labels): the surface moved into the white matter and into the cortex along its normals, and
 //! the vertices that count (the cortex label, the masks, a label). Only the positions are kept.
 
-use std::io::Write;
-
 use larmorx_core::defects::{FS_1928, FS_1935, FS_1936};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::Fatal;

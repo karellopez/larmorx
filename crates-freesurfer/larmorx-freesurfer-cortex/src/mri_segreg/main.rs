@@ -22,7 +22,6 @@ use larmorx_core::defects::{
     FS_1929, FS_1930, FS_1931, FS_1932, FS_1933, FS_1934, FS_1938, FS_1939, FS_2050, FS_2051,
     FS_2052,
 };
-use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::cstd::{fmt_f, format_double};
 use larmorx_freesurfer_core::diag::diag_init;
 use larmorx_freesurfer_core::fs_vnl::FsFunctions;
@@ -793,7 +792,7 @@ fn grid_search(
     st: &mut State,
 ) -> Result<(), Fatal> {
     let (lo, hi, step) = o.preopt;
-    let libm = Libm::quiet(g.mode());
+    let libm = g.libm_quiet();
     let all = libm.pow((hi - lo) / step + 1.0, 6.0);
     // (int): beyond the type's range and for a NaN, x86-64's INT_MIN
     let all = if all.is_nan() || all.abs() >= 2_147_483_648.0 {

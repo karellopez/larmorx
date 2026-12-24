@@ -21,6 +21,7 @@
 #![allow(clippy::needless_range_loop)]
 
 mod barrier;
+pub mod ca;
 pub mod cli;
 pub mod descent;
 pub mod diag;

@@ -9,8 +9,6 @@
 //! Defects: FS-1464 (`--fill-lat-vents`' neighbourhood never used), FS-1557 (its working volumes
 //! written into the current folder).
 
-use std::io::Write;
-
 use larmorx_core::cfmt;
 use larmorx_core::defects::{FS_1464, FS_1557};
 use larmorx_freesurfer_core::globals::Globals;
@@ -23,11 +21,9 @@ use larmorx_freesurfer_mri::mri::{
 use larmorx_freesurfer_mri::voxel::{mri_get_vox_val, mri_set_vox_val};
 use larmorx_freesurfer_surf::ripmidline::{GRAY_CSF, GRAY_WHITE};
 use larmorx_freesurfer_volume::arith::Pair;
-use larmorx_freesurfer_volume::labels::mri_clip_bright_wm;
+use larmorx_freesurfer_volume::brightwm::{clip_bright_wm, find_bright_non_wm};
 use larmorx_freesurfer_volume::morph::DeMorphBinVol;
-use larmorx_freesurfer_volume::mri2ops::{
-    BRIGHT_BORDER_LABEL, BRIGHT_LABEL, mri_find_bright_non_wm,
-};
+use larmorx_freesurfer_volume::mri2ops::{BRIGHT_BORDER_LABEL, BRIGHT_LABEL};
 use larmorx_freesurfer_volume::mriset::mri_mask;
 
 use super::main::{NAME, Run};
@@ -95,8 +91,8 @@ pub fn preprocess(
     } else {
         Vec::new()
     };
-    mri_clip_bright_wm(g, r.out, r.err, &mut invol, &wm)?;
-    let Some(labeled) = mri_find_bright_non_wm(g, r.out, r.err, &invol, &wm)? else {
+    clip_bright_wm(g, r.out, r.err, &mut invol, &wm)?;
+    let Some(labeled) = find_bright_non_wm(g, r.out, r.err, &invol, &wm)? else {
         return Err(Fatal::Exit(1));
     };
     drop(wm);

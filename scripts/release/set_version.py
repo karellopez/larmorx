@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Set or check the one version of larmorx's packages (larmorx, larmorx-gpl, larmorx-nc, and
-larmorx-freesurfer, not published yet).
+"""Set or check the one version of larmorx's packages (larmorx, larmorx-gpl, larmorx-nc,
+larmorx-nc-tkregister2 of the same workspace, and larmorx-freesurfer, not published yet).
 
 The version lives in the Cargo workspaces (`Cargo.toml`, `crates-gpl/Cargo.toml`,
 `crates-nc/Cargo.toml`, `crates-freesurfer/Cargo.toml`: `[workspace.package] version` and the
 `version` of every path dependency in `[workspace.dependencies]`), in their `Cargo.lock` files (the entries of the
 crates that take the workspace's version) and in the main package's `[all]` extra, which pins the
-two companions to the same release; and, once it exists, in `CITATION.cff` (`version`, with
+three companions to the same release; and, once it exists, in `CITATION.cff` (`version`, with
 `date-released` set when the version is). Cargo writes it in its own form (`0.1.0-rc.1`); PyPI, the
 wheels and the release's tag use PEP 440's (`0.1.0rc1`, tag `v0.1.0rc1`); maturin converts the
 first into the second, and `larmorx_core::VERSION` holds the second (its build script).
@@ -42,7 +42,7 @@ WORKSPACES = {
     "larmorx-freesurfer": ROOT / "crates-freesurfer",
 }
 #: The companions the `[all]` extra pins.
-COMPANIONS = ("larmorx-nc", "larmorx-gpl")
+COMPANIONS = ("larmorx-nc", "larmorx-gpl", "larmorx-nc-tkregister2")
 #: The citation file (relay 5a writes it); its `version` is the release's, PEP 440 form.
 CITATION = "CITATION.cff"
 

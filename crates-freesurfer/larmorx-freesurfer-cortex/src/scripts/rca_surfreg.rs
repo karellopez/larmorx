@@ -408,8 +408,7 @@ fn hemisphere(sh: &mut Sh, r: &Run, h: &str) -> Flow {
     if !r.o.run {
         return Ok(());
     }
-    let (status, text) = run_timed(sh, &cmd[0], &cmd[1..]);
-    let t = sh.tee(lf, &text);
+    let (status, t) = run_timed(sh, lf, &cmd[0], &cmd[1..]);
     if status != 0 || t != 0 {
         sh.signal_line(status);
         return error_exit(sh);

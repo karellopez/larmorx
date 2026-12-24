@@ -317,10 +317,18 @@ class Lines:
                threshold="reported", detail=counts)  # fmt: skip
 
 
+def log_of(head: Path) -> str:
+    """recon-all's log of a recorded head, the head's folder named as it lies now (a recording is moved to its
+    place when it has ended)."""
+    log = (head / "scripts" / "recon-all.log").read_text(encoding="utf-8", errors="replace")
+    here = re.escape("/".join(head.parts[-3:]))
+    return re.sub(rf"/\S*/{here}(?=[/\s])", lambda _: str(head), log)
+
+
 def logged_calls(head: Path, program: str) -> list[list[str]]:
     """recon-all's own calls of a program on a recorded head, from its log: their arguments, the
     files of the head's ``mri`` folder by their whole names."""
-    log = (head / "scripts" / "recon-all.log").read_text(encoding="utf-8", errors="replace")
+    log = log_of(head)
     calls = re.findall(
         rf"^ ?(?:/\S*/)?{re.escape(program)} (.*(?:-|/|\.mgz).*)$", log, re.MULTILINE
     )
@@ -334,7 +342,7 @@ def logged_calls(head: Path, program: str) -> list[list[str]]:
 
 def said_in_log(head: Path, program: str, last: str) -> list[str]:
     """What the recorded call of a program that writes ``last`` said (both streams), from the head's log."""
-    log = (head / "scripts" / "recon-all.log").read_text(encoding="utf-8", errors="replace")
+    log = log_of(head)
     call = re.search(rf"(?m)^ ?(?:/\S*/)?{re.escape(program)} .*{re.escape(last)} *$", log)
     return log[call.end() :].split("@#@FSTIME", 1)[0].splitlines() if call else []
 

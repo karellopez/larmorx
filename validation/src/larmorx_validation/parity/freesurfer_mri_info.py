@@ -33,7 +33,7 @@ import numpy as np
 from larmorx_validation.oracle_cache.store import workspace
 from larmorx_validation.parity import freesurfer_mgh as mgh
 from larmorx_validation.parity.freesurfer_file_names import Answer, available, larmorx, official
-from larmorx_validation.parity.freesurfer_lines import CRASHES, capped
+from larmorx_validation.parity.freesurfer_lines import CRASHES, capped, log_of
 from larmorx_validation.parity.freesurfer_morph import morph
 from larmorx_validation.parity.harness import (
     SKIPPED,
@@ -547,7 +547,7 @@ def recorded() -> list[Path]:
 
 def logged(head: Path, volume: str) -> str:
     """recon-all's log from what ``mri_info mri/<volume>`` printed on."""
-    log = (head / "scripts" / "recon-all.log").read_text(encoding="utf-8", errors="replace")
+    log = log_of(head)
     return log[log.index("\n", log.index(f"\n{volume} ====") + 1) + 1 :]
 
 

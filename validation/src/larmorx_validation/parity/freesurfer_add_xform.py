@@ -161,6 +161,10 @@ def fill_random(rng: np.random.Generator):
 
 def run_recorded(head: Path, checks: CheckList) -> None:
     calls = logged_calls(head, PROGRAM)
+    raw = (head / "scripts" / "recon-all.log").read_text(encoding="utf-8", errors="replace")
+    # (the file names the transform where it lay when it was recorded: a head that was moved since is compared
+    # up to its scan parameters, its 256 x 256 x 256 bytes included)
+    end = None if f"{head}/" in raw else 284 + 256**3 + 20
 
     def copy(where: Path) -> None:
         for words in calls:
@@ -180,7 +184,7 @@ def run_recorded(head: Path, checks: CheckList) -> None:
             mine = at.written().get(name, b"")
             checks(
                 f"{name}: the recording's file",
-                code == 0 and mine == whole,
+                code == 0 and mine[:end] == whole[:end],
                 detail=f"{len(mine)} / {len(whole)}",
             )
 

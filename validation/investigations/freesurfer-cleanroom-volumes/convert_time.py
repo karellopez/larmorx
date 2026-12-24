@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Time of ``mri_convert``'s calls in recon-all and fMRIPrep, and of its slowest options, on a recorded head's
 volumes, reading and writing included: by the clock and of the processor, FreeSurfer's one run and the median of
-larmorx's three, into ``results/convert-time.json`` (the record of the suite ``freesurfer-convert`` reads it).
+larmorx's three, into ``results/convert-time.json``.
 FreeSurfer's program works on one thread; larmorx's is timed on 1, 4 and 8. Each output is compared with
 FreeSurfer's. Everything is written into a temporary folder.
 

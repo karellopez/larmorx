@@ -473,3 +473,24 @@ inside), times `(float)(100 / s_x)` for a white surface, `(float)(5 / s_x)` for 
 
 Made after all the options and the checks, from `<SUBJECTS_DIR>/<subject>/mri/brain.finalsurfs.mgz`, `mri/wm.mgz` and `surf/<hemi>.orig`, by `specs/mris_autodet_gwstats.md` §5 and §6 with its starting values, its lines from `Auto detecting stats` on. A file that does not read ends the program with status 1 after the reader's lines (without `--s` the subject's name is `(null)`, so it always does). The limits given one by one are
 replaced, and nothing is rounded: a file's numbers have six decimals, these are the ones computed (the ten limits double, the means single). The white surface's `border_low`: FS-1555.
+
+## 16. The exact arithmetic of `--mm-refine` (MUST)
+
+The options spec's §10.6 says what is looked for. §9.1 holds (the scales, `I`, the gradient, the errors, the step); the targets are made here, anew at each scale. `V_1`, `V_2`, ... are the volumes given, `K` of them, in the order T1, T2, FLAIR; `q` the *white* place, `N1` the neighbours in the list's order.
+
+1. **`W` and `U`**, two volumes of 0 and 1. `a` is the T1 given, else `I`; `b` the T2, else the FLAIR; both in single precision. `W` where `1.3 × a > b` (double), `a ⊕ b >= 180`, `a > 80` and `b > 80`. `U` where `f ⊗ a > b` and `a ⊕ b < 180`, or both below `m`, or both above 110 (T2: `f` 1.4f, `m` 80; FLAIR: 1 and 50). A T1 alone: `W` where the segmentation is 2 or 41, `U` nowhere.
+2. **Each vertex's cortex**, for each `V_k`: its own values are, for `i` = 2, 4, 6, the samples `V_k(Q(p ⊖ (δ ⊘ i)))`, `δ = p ⊖ q`, that lie above 30 and below 300 where `W`'s sample is below 0.3. Over the own values of the vertex and of all those up to nine links away (ring after ring as §11, 2 makes them; still ones too), in that order: `M = Σ v / count` (double), `s = sqrt(Σ ((float)v - M)² / count)`; both kept in float.
+   Without any value they are no numbers, and neither is a likeness below: nothing that asks for one holds.
+3. **Which vertices move**, by number, together with 4 and 5. At its turn the vertex counts as still, whatever it was before the scale (a vertex outside `--rip-label` can move). It moves when `(δ_x ⊗ δ_x ⊕ δ_y ⊗ δ_y) ⊕ δ_z ⊗ δ_z > 1` and not all four points `(float)(p + (k / 2) × n / |n|)`, `k` = 1 to 4 (double), are *another's*: the nearest vertex to the point, among those not still at that moment that were not still at the scale's
+   start (`MHTfindClosestVertexNoXYZ`, surfio §148.2, on a table with cubes of 10 mm), has a number above 0 and is not in `N1`. (None found is not another's.) A vertex that moves is not still any more from here on.
+4. **The line.** In the voxels of `V_1`: `c = Q(p)`, `u = Q(p ⊕ n) - c` divided by its length (the length in float); place `i` is `x_i = (float)(c + (u × (i - 12)) × 0.4f)` per axis. At each: `u_i` and `w_i`, the samples of `U` and `W` (float); `l_i`, the segmentation's rounded voxel; the slope `S_i = Σ_k |D_k| / K`, `D_k` the derivative of `V_k` along `u` (volume spec §28) at the scale 0.3f; the likeness
+   `L_i = Σ_k (1 - w) × (float)exp(-(v - M)² / (2 ⊗ s))`, `v` and `w` the samples in double; both sums kept in float. Read are the places 0 to 24, and on while `L_{i-1} > P` up to 60; the reading ends at the second place in a row whose likeness is exactly 0 once one was above 0.5. `P = 1 / 10^g`, `Q' = 1 / 10^(g / 3)` (double).
+5. **The target**, for a vertex that moves; it is `p` at first, the best slope `B` 0, the last label `r` 0, the empty places `z` 0. For `i = 1, 2, ...` while `i <= 12`, or `L_{i-1} > P` and `i < 60`:
+   - *met* and *crossed* as the options spec's *structure* and *other hemisphere*, from `l_i`, `w_i`, `u_{i+1}`, `w_{i+1}`, `l_{i+1}` and `r`; crossed is asked only when not met. `l_i = 0`: `z + 1`.
+   - Looked at when `S_i > B` and `L_i > P`; or met; or crossed and `1.5 × S_i > B`; or crossed, `z < 3` and `B < 5`.
+   - Looked at: from `j = i` backwards: `ok = (L_{j-1} >= L_j and u_j < 0.1)`, then `j - 1`; again while `j > 0`, `ok` and `L_{j-1} < Q'` (the first time in any case). **Taken** when `L_{j-1} > Q'` (0 for `j = 0`), or `ok`, or met and `L_{i-1} > 0.0001`; never where `l_i` is 2 or 41. So the place just before the one where the likeness fell can still take it, when it is above `Q'`.
+   - Taken: `B = S_i`, the target `x_i` through **`V_1`'s own** tkregister matrix from voxels to places (float products), not the surface's geometry.
+   - Met or crossed: the search ends. `l_i` not 0: `r = l_i`, `z = 0`.
+
+   `u`, `w` and `l` of a place not read for this vertex are 0 by default; `reproduce`: what the vertices before it left there, over the whole scale (FS-1878). `S` and `L` are 0 there in both modes.
+6. `<out>.target` holds the targets of the scale just made (still vertices at their own places); then §9.1's positioning.

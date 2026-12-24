@@ -874,11 +874,12 @@ static void shrink_faces(f64 z) {  // --shrink
   }
   printf("iter = %d\n", rounds); metric(); said("Post:", s);
 }
+static M4 own;  // from the scanner's coordinates to the surface's own
 static int run(int argc, char **argv) {
   if (argc != 2) return 2;
   dir = argv[1];
   { auto t = slurp("param.txt"); t.push_back(0); char *s = t.data(), name[64]; f64 v; int k; while (sscanf(s, "%63s %lf%n", name, &v, &k) == 2) par[name] = v, s += k; }
-  { auto t = slurp("geometry.txt"); t.push_back(0); char *s = t.data(); f32 g[2][18]; for (int i = 0; i < 36; i++) g[i / 18][i % 18] = strtof(s, &s); M = times(inverse(scanner(g[0], true)), times(scanner(g[1], true), inverse(scanner(g[1], false)))); }
+  { auto t = slurp("geometry.txt"); t.push_back(0); char *s = t.data(); f32 g[2][18]; for (int i = 0; i < 36; i++) g[i / 18][i % 18] = strtof(s, &s); M = times(inverse(scanner(g[0], true)), times(scanner(g[1], true), inverse(scanner(g[1], false)))); own = times(scanner(g[1], false), inverse(scanner(g[1], true))); }
   W = par["width"]; H = par["height"]; D = par["depth"]; xsize = par["xsize"]; vsize = par["vsize"];
   auto bytes = [](const char *f) { auto b = slurp(f); return Bytes(b.begin(), b.end()); };
   targets = bytes("targets.u8"); moves = bytes("moves.u8"); targets0 = targets; for (auto &v : targets0) if (v == 255) v = 0;
@@ -886,7 +887,8 @@ static int run(int argc, char **argv) {
   if (par.count("alt_low")) special = slurp("special.u8");
   if (par["mm"]) { library::read(dir + "/surf", dir + "/second.mgz"); second = library::values(library::second); auto b = slurp("first.u8"); for (char c : b) first.push_back((unsigned char)c); b = slurp("raw.u8"); for (char c : b) plain.push_back((unsigned char)c); }
   if (par["cover"]) library::read(dir + "/surf", dir + "/first.mgz");
-  if (par["tps"]) { if (!par["mm"]) library::read(dir + "/surf", ""); auto t = slurp("points.txt"); t.push_back(0); char *s = t.data(), *e; for (;;) { f32 v = strtof(s, &e); if (e == s) break; points_given.push_back(v); s = e; } }
+  if (par["tps"]) { if (!par["mm"]) library::read(dir + "/surf", ""); auto t = slurp("points.txt"); t.push_back(0); char *s = t.data(), *e; for (;;) { f32 v = strtof(s, &e); if (e == s) break; points_given.push_back(v); s = e; }
+    if (par["tps_scanner"]) for (size_t i = 0; i < points_given.size(); i += 3) { f32 q[3]; for (int k = 0; k < 3; k++) { q[k] = 0; for (int j = 0; j < 4; j++) { f32 x = own[k][j] * (j < 3 ? (f32)points_given[i + j] : 1.0f); q[k] = q[k] + x; } } for (int k = 0; k < 3; k++) points_given[i + k] = q[k]; } }
   { auto b = slurp("seg.i32"); seg.resize(b.size() / 4); memcpy(seg.data(), b.data(), b.size()); }
   {
     auto b = slurp("surf"); size_t k = 3; while (!(b[k] == '\n' && b[k + 1] == '\n')) k++; k += 2;

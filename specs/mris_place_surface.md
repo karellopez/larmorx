@@ -412,7 +412,7 @@ of one kind the last counts. No pipeline of FreeSurfer's or fMRIPrep's calls it.
 tolerance's rule of `--mmvol` (§10.4), and is used instead of it when both are given. `--mm-min-p-grey <g>` (20): `P = 10^-g` and
 `Q = 10^(-g / 3)`. Needs `--seg` (labels of `aseg` or `aparc+aseg`) and volumes of the input volume's size (FS-1877).
 
-At each scale, before the positioning:
+At each scale, before the positioning (every operation, exact: the program-level text's §16; the outline here):
 
 **The white matter and the vessels**, two volumes of 0 and 1. With a T2 (else a FLAIR) volume of intensity `b`, and `a` the T1 volume's
 (the input volume's when no T1 is given): white matter where `1.3 a > b`, `a + b >= 180`, `a > 80` and `b > 80`; a vessel where (`k a > b` and
@@ -446,7 +446,7 @@ the target `p` itself). At each place:
 - the place is looked at when its slope beats the best and its likeness is above `P`; or a structure is met; or the other hemisphere is, and
   1.5 times the slope beats the best, or the best is under 5 with fewer than three places of label 0 since the last label;
 - looked at, it becomes the target when its label is not 2 or 41 and either the cortex ends well inside it (going back from it, the
-  likeness never falls and no vessel, `u >= 0.1`, is met, until a place of likeness above `Q` or the line's start), or a structure is met
+  likeness never falls and no vessel, `u >= 0.1`, is met, until a place of likeness above `Q` or the line's start; a place above `Q` just before the first fall counts too), or a structure is met
   and the likeness just inside is above 0.0001;
 - a structure or the other hemisphere ends the search.
 
@@ -459,4 +459,4 @@ Prints, after `Computing pial target locations using multimodal (<c>)`: `UseMMRe
 FLAIR, -1 with neither); each kind's number (T1 0, T2 1, FLAIR 2); ` getTarget `, ` number of steps 12`, ` step 0.4`, ` gradient sigma 0.3`,
 ` Min P Grey  <g>`, ` min p <P> <Q>`, ` ps size 61 images size <n>`, ` holi `; for each volume ` hi ` and ` ah <x> 0` (FS-1880).
 
-Validation: as §10.4's, on a head with a T1 and a T2 or FLAIR volume.
+Validation: a head with a T1 and a T2 or FLAIR volume beside the official program: the surface and `<out>.target`, every coordinate (the model of §16 gives both).

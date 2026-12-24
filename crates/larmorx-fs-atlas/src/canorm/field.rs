@@ -238,9 +238,15 @@ pub fn from_segmentation(p: &mut Process, head: &Mri, seg: &Mri) -> Result<Mri, 
             *b += o;
         }
     }
-    let mut mask = p.mri_alloc(g.width, g.height, g.depth, types::UCHAR, 1, true)?;
+    // (of the segmentation's type, which decides how the control points' search reads it: FS-587)
+    let mut mask = p.mri_alloc(g.width, g.height, g.depth, seg.kind, 1, true)?;
     p.mri_copy_header(seg, Some(&mut mask))?;
-    mask.voxels = Some(both);
+    mask.nframes = 1;
+    let mut stored = Vec::with_capacity(both.len() * mask.bytes_per_vox as usize);
+    for v in both {
+        intensity::store(&mut stored, f32::from(v), seg.kind);
+    }
+    mask.voxels = Some(stored);
     let opened = p.mri_open(&mut mask, Dst::New)?;
     let mut opened = whole(opened, mask.clone());
     p.mri_open(&mut mask, Dst::Src)?;
@@ -282,8 +288,9 @@ pub fn from_segmentation(p: &mut Process, head: &Mri, seg: &Mri) -> Result<Mri, 
         threads,
     )?;
     let mut from = marked(&mask);
+    let values = intensity::values(&mask);
     for (o, m) in from.iter_mut().enumerate() {
-        *m &= SEGMENTED.contains(&(labels[o] as i32));
+        *m &= nint(values[o]) == 0 || SEGMENTED.contains(&(labels[o] as i32));
     }
     debug_assert_eq!(from.len(), dims.iter().product::<usize>());
     let frames = intensity::frames(&out);

@@ -263,9 +263,8 @@ impl<const D: usize> Patches<'_, D> {
     /// points along the axes are in it, so this is `IsInside` for every patch index).
     fn inside(&self, space: &larmorx_registration::Space<D>, c: &[i64; D]) -> bool {
         let r = self.options.radius;
-        (0..D).all(|k| {
-            c[k] - r >= space.start[k] && c[k] + r < space.start[k] + space.size[k] as i64
-        })
+        (0..D)
+            .all(|k| c[k] - r >= space.start[k] && c[k] + r < space.start[k] + space.size[k] as i64)
     }
 
     /// `PatchCorrelation` of the patches about `fc` (fixed) and `mc` (moving): ANTs' value
@@ -673,7 +672,7 @@ pub fn align<const D: usize>(
         PatchOptions::ANTS_AI,
         n_threads,
     )
-        .map_err(BlobFailure::Uncaught)?;
+    .map_err(BlobFailure::Uncaught)?;
     let (m, other) = if notices.fix() {
         (both.oriented, both.ants)
     } else {

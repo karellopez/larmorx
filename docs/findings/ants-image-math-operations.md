@@ -4,8 +4,8 @@ What the operations ported from 2026-12-23 on really do, by family; those ported
 [ants-image-programs.md](ants-image-programs.md), [ants-gaussian-filters.md](ants-gaussian-filters.md)
 and [ants-morphology.md](ants-morphology.md). Line numbers are at the tags `ANTs-v2.6.5`
 (`Examples/ImageMath_Templates.hxx` unless another file is named) and `ITK-v5.4.5`. The parity
-record is [ants-image-math](../validation/ants-image-math.md); which operations are still to come
-is in [completeness/ants.md](../completeness/ants.md).
+record is [ants-image-math](../validation/ants-image-math.md); the state of every operation is in
+[completeness/ants.md](../completeness/ants.md) (all are ported since 2026-12-25).
 
 ## Operations that do nothing
 
@@ -16,6 +16,8 @@ operation's whole purpose, nothing is left of it, and the program exits 0:
   for `Where` and `nvols`, do not even compute) and print nothing (ANTS-164). *Verified.* `MinMaxMean`
   still aborts on an image whose sum is 0, because ITK's moments calculator throws.
 - **`PCASLQuantifyCBF`** is in the dispatch table with its call commented out (ANTS-182).
+- **`Demons`** returns before it computes anything (`ImageMetrics`, 12623; ANTS-229), and **`PH`**
+  (`PrintHeader`, 9146) has its output lines commented out (ANTS-230).
 
 *larmorx:* the first four print what the commented lines printed (minimum, maximum and mean on
 one line; one index per line and the count; the number of volumes; the value);
@@ -201,3 +203,111 @@ ITK 4's threading.
 - **`ROIStatistics`** (11038) interpolates the value image at each voxel's own point, but its
   interpolator's points are in float (`LinearInterpolateImageFunction<ImageType, float>`): the position
   is off by up to 10⁻⁵ voxels, and the test for a value is `> 10⁻⁹` (ANTS-213).
+
+## Fronts (2026-12-25)
+
+- **The two propagations.** `PropagateLabelsThroughMask` (8625) runs ITK's
+  `FastMarchingImageFilterBase`, `oldPropagateLabelsThroughMask` (8336) ANTs' own older filter: they
+  differ at the image's border, where the speed is 0 and in what a refused voxel holds. Each runs over
+  the whole image once per label; larmorx's fronts cost only the voxels they cover, with the same answer.
+  The heap is `std::priority_queue`'s, move for move: among equal times its order decides which
+  neighbours are alive when a time is computed, and so the last bits.
+- **The border** (ITK-160). `UpdateNeighbors` moves to a neighbour along an axis only from a voxel that
+  is on neither end of that axis. A label that starts at the image's border stays there.
+- **No handles** (ITK-161). The components compared on the two sides of a voxel are those of the alive
+  points given at the start; no voxel that becomes alive ever joins one, so they are all "component 0"
+  and two separate fronts never merge: topology 2 is nearly topology 1.
+- **The refused voxels** (ANTS-215). ANTs' filter marks a voxel its topology check refuses with a
+  negative time, and the operation then takes the smallest time over the labels: the label gets the
+  voxel all the same.
+- **The extension** (ITK-162). `FastMarchingExtensionImageFilterBase` walks its alive points from their
+  beginning to their beginning: the inside of the label (its voxels that are not on its contour) holds
+  memory. *Shown without larmorx:* three runs of ANTs with memory filled differently (`MALLOC_PERTURB_`)
+  differ there and nowhere else.
+- **`FastMarchingSegmentation`** prints that it is disabled, and returns.
+
+## Filters
+
+- **`Canny`** hands its `sigma` to `SetVariance` (ANTS-227).
+- **`PoissonDiffusion`** (9343) repeats a Gaussian and puts the sources back; its convergence is
+  `lastmean - mean`, not the size of it, so the first iteration that lowers the mean ends
+  the loop (ANTS-228). The voxels from 0.2 to 1e9 are sources, whatever the image's range. *The limits are kept.*
+- **`Sharpen`** divides by the Laplacian's range (ITK-163); the mean and the range of the input come
+  back afterwards.
+- **`PeronaMalik`** takes `0.4 / 2^(D+1)` for its time step, where the filter's own warning asks for
+  less with small voxels; the filter's conductance and flows are in double, its image in float.
+  `m_K` is stored in float.
+- **`InPaint`** (13326) treats every value of 0 and below as a hole.
+
+## Vectors, displacement fields and transforms
+
+- **The kind of an image.** ITK reads vectors, displacement fields (NIfTI intent 1006) and tensors
+  (1005) differently: a displacement field's first two components change sign (LPS), a vector's do not.
+  Every other image read as vectors is converted as a colour (ANTS-216): one value goes to three
+  components, but to a colour with alpha for four, whose alpha is ITK's default; two values are gray and
+  alpha, multiplied.
+- **`vmresample`** (ANTS-217): `VectorMath`'s branch tests for `mresample`, which its caller never
+  gives it.
+- **`ReplicateDisplacement`** (10531; ANTS-218) and **`ITKTensorToFSL`** (ANTS-226) leave one number
+  unset: the vectors' new component, and the fourth coordinate of the origin. Both are 0 in larmorx,
+  in both modes.
+- **`InvId`** interpolates in single precision (`TCoordRep` is float), and so do the points it adds.
+- **`KinematicTensor`** (14434; ANTS-225). `EvaluateDeformationGradientTensorAtIndex` differentiates
+  along the voxel axes and adds the identity; the vectors are physical. In an image in RAS+ x and y have
+  the wrong sign, so a stretch of 10 % along x comes out as a compression of 10 %. *Shown without
+  larmorx:* a linear field on a turned grid, whose tensor is known, comes out right in the default and
+  wrong in ANTs.
+- **`Lipschitz`** compares every pair of voxels. *Kept*; a pair costs no root and no division here unless
+  it can be the largest.
+- **`ReflectionMatrix`** (339) checks its axis and then writes the identity (ANTS-219).
+
+## Tensors
+
+`TensorFunctions` (6044) computes with `Tensor/TensorFunctions.h` on single-precision tensors, in
+vnl's symmetric eigensystem.
+
+- **What counts as background** (ANTS-220). `IsRealTensor` tests the elements off the diagonal: a tensor
+  exactly along the image's axes gives 0 for its direction, colour and radial diffusivity. Tensors in
+  m²/s are all below its norm of 1e-9. Real tensors in mm²/s are not concerned.
+- **Turning tensors** (ANTS-221). `vnl_symmetric_eigensystem` gives the eigenvectors as columns, ITK's
+  `ComputeEigenAnalysis` as rows; ANTs takes the rows' matrix for the columns'. For a diagonal direction
+  matrix the errors cancel except in the signs. *Shown without larmorx:* `R D Rᵀ` in NumPy.
+- **`ValidTensor`** (ANTS-222) multiplies by a matrix it never filled.
+- **`SmoothTensorImage`** (6011; ANTS-223) runs a filter for one axis once. The
+  logarithms and exponentials are `antsApplyTransforms -e 2`'s.
+- **Ranks** (ANTS-224): the eigenvalue's rank is compared with 0, 1 and 2 and "else" is the mean.
+- The colours are truncated to bytes; an anisotropy above 1 (a negative eigenvalue) wraps in ANTs and is
+  255 here (ANTS-06).
+
+## Metrics, tables and headers
+
+- **The metrics** (12623) are `antsRegistration`'s at the identity, in double over float images. Mattes'
+  bins are at least 5 whatever is asked for. A window of radius 0 has a variance of 0 up to rounding
+  (ANTS-232). The products of the local correlation are taken in the images' float before the sums.
+- **`ConvertImageSetToEigenvectors`** (11771; ANTS-231): the matrix is never sized. As its help
+  describes: per label, the images' means and the eigenvectors of `X·Xᵀ + 0.001·I`
+  (`GetCovMatEigenvectors`, which takes no mean away).
+- **`TimeSeriesRegionCorr`** (3199) reads outside a series that is shorter than the label image; larmorx
+  refuses it.
+- **`TimeSeriesRegionSCCA`** (3024) calls `SparseCCA`'s object, never lets it compute, and reads its
+  empty vector of correlations: it crashes as soon as there are two regions. With one region the matrix
+  is one zero. Nothing says what it should compute (its sparsity is 1, and with more voxels than time
+  points every canonical correlation is 1), so more regions are an error here (rule B).
+- **`CompareHeadersAndImages`** (6802) repairs the second header where the two differ by a little.
+- **Random voxels**: `RandomlySampleImageSetToCSV` (11674) and `MatchBlobs` let ITK seed its generator
+  from the clock. With the clock held, larmorx's files are ANTs' byte for byte
+  (`validation/investigations/ants-clock-seed/`).
+
+## Blobs and landmark files
+
+- **`BlobDetector`** (13911) is `antsAI`'s detector ([ants-ai.md](ants-ai.md)): it crashes with more
+  than one thread, and has the same defects (ANTS-60, -111, -112, -116). One image's
+  blobs are written as their scale (`0.5 + σ`, truncated) at their centre, two images' as the pair's
+  number; a pair whose distances to fewer than three others agree is taken out of the images again, but
+  not out of the printed list.
+- **`MatchBlobs`** (14176): a correlation of 0 lets ANTs pair the first two blobs for ever (ANTS-111),
+  a run that never ends when they are no pair; larmorx stops. A patch radius of 0 never ends either: an
+  error here. Its two tables go to the working folder (ANTS-234).
+- **`ConvertLandmarkFile`** (1250) is a tool on `itk::ants::LabeledPointSetFileReader/Writer`: the
+  reader's defects are antsRegistration's (ANTS-62, -63). The writer begins its VTK files with
+  `#vtk DataFile` (ANTS-233): VTK's own readers refuse them, ANTs' reader does not look.

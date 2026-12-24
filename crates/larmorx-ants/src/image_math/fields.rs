@@ -55,7 +55,11 @@ impl Field {
 
     /// A new image of `components` values per voxel on the same grid (no dictionary).
     pub fn derived(&self, data: Vec<f32>, components: usize) -> Field {
-        assert_eq!(data.len(), self.voxels() * components, "voxel count mismatch");
+        assert_eq!(
+            data.len(),
+            self.voxels() * components,
+            "voxel count mismatch"
+        );
         Field {
             image: AntsImage {
                 data,
@@ -343,9 +347,7 @@ fn ants_gradient<const D: usize>(field: &Field, grid: &Space<D>, voxel: usize) -
         let before = beside(-2, previous);
         let weight = 1.0f32 / (12.0f32 * 1.0f32 * grid.spacing[i] as f32);
         for j in 0..D {
-            f.push(
-                weight * (-after[j] + 8.0f32 * next[j] - 8.0f32 * previous[j] + before[j]),
-            );
+            f.push(weight * (-after[j] + 8.0f32 * next[j] - 8.0f32 * previous[j] + before[j]));
         }
         f[i * D + i] += 1.0;
     }
@@ -449,7 +451,9 @@ fn strain_tensor<const D: usize>(f: &[[f64; D]; D], strain: Strain) -> Vec<f32> 
         std::array::from_fn(|i| {
             std::array::from_fn(|j| {
                 (0..D)
-                    .map(|k| e.values[k].max(0.0).sqrt() * e.vectors[i * D + k] * e.vectors[j * D + k])
+                    .map(|k| {
+                        e.values[k].max(0.0).sqrt() * e.vectors[i * D + k] * e.vectors[j * D + k]
+                    })
                     .sum()
             })
         })
@@ -463,8 +467,8 @@ fn strain_tensor<const D: usize>(f: &[[f64; D]; D], strain: Strain) -> Vec<f32> 
         }
         Strain::Eulerian => {
             let b: Vec<f64> = left().iter().flatten().copied().collect();
-            let inverse = larmorx_core::vnl_svd::vnl_inverse(&b, D)
-                .unwrap_or_else(|| vec![f64::NAN; D * D]);
+            let inverse =
+                larmorx_core::vnl_svd::vnl_inverse(&b, D).unwrap_or_else(|| vec![f64::NAN; D * D]);
             std::array::from_fn(|i| {
                 std::array::from_fn(|j| (identity(i, j) - inverse[i * D + j]) / 2.0)
             })
@@ -520,13 +524,24 @@ mod tests {
         let field = affine_field(&f);
         let n = field.voxels();
         let c: Vec<Vec<f64>> = (0..3)
-            .map(|i| (0..3).map(|j| (0..3).map(|k| f[k][i] * f[k][j]).sum()).collect())
+            .map(|i| {
+                (0..3)
+                    .map(|j| (0..3).map(|k| f[k][i] * f[k][j]).sum())
+                    .collect()
+            })
             .collect();
         let b: Vec<Vec<f64>> = (0..3)
-            .map(|i| (0..3).map(|j| (0..3).map(|k| f[i][k] * f[j][k]).sum()).collect())
+            .map(|i| {
+                (0..3)
+                    .map(|j| (0..3).map(|k| f[i][k] * f[j][k]).sum())
+                    .collect()
+            })
             .collect();
         let upper = [(0, 0), (0, 1), (0, 2), (1, 1), (1, 2), (2, 2)];
-        for (strain, truth) in [(Strain::RightCauchyGreen, &c), (Strain::LeftCauchyGreen, &b)] {
+        for (strain, truth) in [
+            (Strain::RightCauchyGreen, &c),
+            (Strain::LeftCauchyGreen, &b),
+        ] {
             let t = kinematic_tensor(&field, strain, UpstreamDefects::Fix, 2).unwrap();
             for (e, (i, j)) in upper.iter().enumerate() {
                 for v in 0..n {
@@ -538,7 +553,10 @@ mod tests {
         for (strain, truth) in [(Strain::RightStretch, &c), (Strain::LeftStretch, &b)] {
             let t = kinematic_tensor(&field, strain, UpstreamDefects::Fix, 1).unwrap();
             let u = |i: usize, j: usize| {
-                let e = upper.iter().position(|p| *p == (i.min(j), i.max(j))).unwrap();
+                let e = upper
+                    .iter()
+                    .position(|p| *p == (i.min(j), i.max(j)))
+                    .unwrap();
                 f64::from(t[e * n])
             };
             for i in 0..3 {
@@ -559,8 +577,8 @@ mod tests {
         back.image.data.fill(-0.25);
         let floor = IndexFloor::new(UpstreamDefects::Fix);
         let e = inverse_identity(&forward, &back, &floor, 2).unwrap();
-        assert!(e.iter().all(|&v| v < 0.5));
-        assert_eq!(e.iter().filter(|&&v| v < 1e-6).count(), 60);
+        // At the border, too: a point is inside the image until half a voxel beyond its last ones.
+        assert!(e.iter().all(|&v| v < 1e-6));
     }
 
     #[test]

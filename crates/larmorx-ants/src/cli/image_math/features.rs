@@ -30,9 +30,8 @@ fn oriented(
     c: crate::ai_blobs::Correspondence,
     pairs: impl Fn(&[f32]) -> Vec<Pair>,
 ) -> Vec<f32> {
-    let key = |p: Vec<Pair>| -> Vec<(usize, usize)> {
-        p.iter().map(|p| (p.first, p.second)).collect()
-    };
+    let key =
+        |p: Vec<Pair>| -> Vec<(usize, usize)> { p.iter().map(|p| (p.first, p.second)).collect() };
     if c.ants != c.oriented && key(pairs(&c.ants)) != key(pairs(&c.oriented)) {
         ctx.notices.add(
             &defects::ANTS_116,
@@ -78,7 +77,9 @@ fn run_detector(ctx: &mut Context<'_>) -> Result<(), OpError> {
     let image: AntsImage<f32> = ctx.read(&fn1)?;
     let n_threads = ctx.n_threads;
     let failed = |e: larmorx_image::FilterError| {
-        OpError::crash(format!("larmorx: BlobDetector: {e} (ANTs aborts: ITK throws)"))
+        OpError::crash(format!(
+            "larmorx: BlobDetector: {e} (ANTs aborts: ITK throws)"
+        ))
     };
     let blobs = features::detect_blobs(&image, count, "first", &mut ctx.notices, n_threads)
         .map_err(failed)?;
@@ -105,9 +106,8 @@ fn run_detector(ctx: &mut Context<'_>) -> Result<(), OpError> {
         blobs: [&blobs, &blobs2],
     };
     let reproduce = !ctx.fix();
-    let choose = |m: &[f32], exhausted: bool| {
-        features::best_pairs(candidates, m, wanted, exhausted)
-    };
+    let choose =
+        |m: &[f32], exhausted: bool| features::best_pairs(candidates, m, wanted, exhausted);
     let m = oriented(ctx, both, |m| choose(m, reproduce));
     let most = m.iter().fold(m[0], |a, &v| if v > a { v } else { a });
     let _ = writeln!(
@@ -219,7 +219,11 @@ fn run_match(ctx: &mut Context<'_>) -> Result<(), OpError> {
     }
     let n_threads = ctx.n_threads;
     let both = features::correspondence(&image, &image2, (&blobs, &blobs2), radius, n_threads)
-        .map_err(|e| OpError::crash(format!("larmorx: MatchBlobs: {e} (ANTs aborts: ITK throws)")))?;
+        .map_err(|e| {
+            OpError::crash(format!(
+                "larmorx: MatchBlobs: {e} (ANTs aborts: ITK throws)"
+            ))
+        })?;
     let candidates = Candidates {
         images: [&image, &image2],
         blobs: [&blobs, &blobs2],
@@ -285,7 +289,10 @@ fn run_match(ctx: &mut Context<'_>) -> Result<(), OpError> {
         },
     );
     let tables = if fix { prefix.as_str() } else { "" };
-    ctx.write_text(&format!("{tables}temp_corrmat.csv"), &table(&m, blobs2.len()))?;
+    ctx.write_text(
+        &format!("{tables}temp_corrmat.csv"),
+        &table(&m, blobs2.len()),
+    )?;
     if pairs.is_empty() {
         return Err(OpError::crash(
             "larmorx: MatchBlobs: no pair of blobs (ANTs aborts here: an empty table)",
@@ -345,7 +352,9 @@ fn read_landmarks<const D: usize>(
         ctx.notices.add(
             &defects::ANTS_62,
             if fix {
-                format!("'{name}' ends with a newline: no extra point; ANTs reads the last one twice")
+                format!(
+                    "'{name}' ends with a newline: no extra point; ANTs reads the last one twice"
+                )
             } else {
                 format!("'{name}' ends with a newline: the last point is read twice, as in ANTs")
             },
@@ -363,10 +372,7 @@ fn read_landmarks<const D: usize>(
     }
     // Labels are `long` here; the reader keeps their low 32 bits.
     let labels = read.set.labels.unwrap_or_default();
-    Ok((
-        read.set.points,
-        labels.iter().map(|&l| l as i32).collect(),
-    ))
+    Ok((read.set.points, labels.iter().map(|&l| l as i32).collect()))
 }
 
 /// The points and their labels, written as text or as a VTK file.
@@ -420,7 +426,9 @@ fn convert_landmarks<const D: usize>(ctx: &mut Context<'_>) -> Result<(), OpErro
             } else {
                 "#vtk DataFile Version 2.0\n"
             });
-            text.push_str("File written by itkLabeledPointSetFileWriter\nASCII\nDATASET POLYDATA\n");
+            text.push_str(
+                "File written by itkLabeledPointSetFileWriter\nASCII\nDATASET POLYDATA\n",
+            );
             let _ = writeln!(text, "POINTS {} float", points.len());
             for p in &points {
                 text.push_str(&coordinates(p));

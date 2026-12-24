@@ -72,7 +72,9 @@ fn run_canny(ctx: &mut Context<'_>) -> Result<(), OpError> {
         ctx.notices.add(
             &defects::ANTS_227,
             if ctx.fix() {
-                format!("the image is smoothed with the sigma {sigma}; ANTs takes it for the variance")
+                format!(
+                    "the image is smoothed with the sigma {sigma}; ANTs takes it for the variance"
+                )
             } else {
                 format!("the image is smoothed with the variance {sigma}, as in ANTs")
             },
@@ -96,8 +98,7 @@ fn run_perona_malik(ctx: &mut Context<'_>) -> Result<(), OpError> {
         )));
     }
     let image: AntsImage<f32> = ctx.read(&name)?;
-    let out =
-        filters::perona_malik(image.view(), iterations as u64, conductance, ctx.n_threads)?;
+    let out = filters::perona_malik(image.view(), iterations as u64, conductance, ctx.n_threads)?;
     ctx.write(&output, image.derived(out))?;
     Ok(())
 }

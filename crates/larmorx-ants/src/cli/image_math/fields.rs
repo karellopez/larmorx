@@ -196,7 +196,14 @@ impl Context<'_> {
             return Ok(());
         }
         self.store
-            .save_components(name, &image.into(), components, kind, how, &mut self.notices)
+            .save_components(
+                name,
+                &image.into(),
+                components,
+                kind,
+                how,
+                &mut self.notices,
+            )
             .map_err(|e| OpError::crash(format!("larmorx: cannot write '{name}': {e}")))
     }
 
@@ -308,8 +315,7 @@ fn run_resample(ctx: &mut Context<'_>) -> Result<(), OpError> {
     let mut stretched = g.clone();
     stretched.size = second.image.size().to_vec();
     for k in 0..ctx.dim {
-        stretched.spacing[k] =
-            g.spacing[k] * g.size[k] as f64 / second.image.size()[k] as f64;
+        stretched.spacing[k] = g.spacing[k] * g.size[k] as f64 / second.image.size()[k] as f64;
     }
     let mut data = Vec::with_capacity(first.image.data.len());
     let floor = IndexFloor::new(ctx.notices.mode());
@@ -340,7 +346,10 @@ fn run_extract_component(ctx: &mut Context<'_>) -> Result<(), OpError> {
     let field = ctx.read_field(&name, Voxel::Channels)?;
     if which >= field.components {
         return Err(OpError::Reported {
-            message: format!(" input image {name} only has {} components ", field.components),
+            message: format!(
+                " input image {name} only has {} components ",
+                field.components
+            ),
             to_stderr: false,
         });
     }
@@ -368,9 +377,8 @@ fn run_compose(ctx: &mut Context<'_>) -> Result<(), OpError> {
     let output = ctx.output().to_owned();
     let names = ctx.argv[4..].to_vec();
     let mut images: Vec<AntsImage<f32>> = Vec::with_capacity(names.len());
-    let failed = |why: String| {
-        OpError::crash(format!("Failed to compose vector image: larmorx: {why}"))
-    };
+    let failed =
+        |why: String| OpError::crash(format!("Failed to compose vector image: larmorx: {why}"));
     for (i, name) in names.iter().enumerate() {
         let Some(image) = ctx.try_read(name)? else {
             return Err(failed(format!("Input {i} not set! ('{name}')")));
@@ -463,7 +471,9 @@ fn run_set_time_spacing(ctx: &mut Context<'_>) -> Result<(), OpError> {
 /// 0: the field does not move in time.
 fn run_replicate(ctx: &mut Context<'_>) -> Result<(), OpError> {
     if ctx.argc() <= 6 {
-        return Err(ctx.too_few("a vector image, a number of replications, a spacing and an origin"));
+        return Err(
+            ctx.too_few("a vector image, a number of replications, a spacing and an origin")
+        );
     }
     let output = ctx.output().to_owned();
     let name = ctx.required(4)?.to_owned();

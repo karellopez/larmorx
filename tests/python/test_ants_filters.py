@@ -129,8 +129,7 @@ def test_operations_and_errors():
     assert {"m", "addtozero", "TruncateImageIntensity", "Normalize"} <= set(ops)
     with pytest.raises(lx.ants.ImageMathError, match="not found"):
         lx.ants.image_math("Bogus", ramp())
-    with pytest.raises(lx.ants.ImageMathError, match="not supported yet"):
-        lx.ants.image_math("Canny", ramp(), 1, 0, 1)
+    assert len(ops) == len(set(ops))
 
 
 # --- Gaussian group -----------------------------------------------------------------------------
@@ -521,6 +520,57 @@ def test_image_math_outputs():
     with pytest.warns(lx.UpstreamDefectWarning, match="ANTS-169"):
         shares = lx.ants.image_math_outputs("AverageLabels", *labels).images
     np.testing.assert_allclose(shares["0001"].data, 2 / 3, rtol=1e-6)
+
+
+def test_image_math_vectors_and_tensors():
+    """Vectors, displacement fields and tensors keep their kind from one operation to the next."""
+    rng = np.random.default_rng(17)
+    affine = np.diag([2.0, 2.0, 2.0, 1.0])
+    parts = [lx.Image(rng.normal(size=(6, 5, 4)).astype(np.float32), affine) for _ in range(3)]
+    vectors = lx.ants.image_math("FuseNImagesIntoNDVectorField", *parts)
+    # NIfTI's layout: the components on the fifth axis.
+    assert vectors.data.shape == (6, 5, 4, 1, 3)
+    np.testing.assert_array_equal(vectors.data[..., 0, 1], parts[1].data)
+    twice = lx.ants.image_math("vm", vectors, 2)
+    np.testing.assert_array_equal(twice.data, 2 * vectors.data)
+    second = lx.ants.image_math("ExtractVectorComponent", twice, 2)
+    np.testing.assert_array_equal(second.data, 2 * parts[2].data)
+
+    values = rng.uniform(0.1, 1, (6, 5, 4, 6)) * (3e-3, 2e-4, 2e-4, 2e-3, 2e-4, 1e-3)
+    upper = values.astype(np.float32)
+    tensors = lx.ants.image_math("4DTensorTo3DTensor", lx.Image(upper, affine))
+    mean = lx.ants.image_math("TensorMeanDiffusion", tensors)
+    np.testing.assert_allclose(mean.data, upper[..., [0, 3, 5]].mean(-1), rtol=1e-6)
+    xy = lx.ants.image_math("ExtractComponentFrom3DTensor", tensors, "xy")
+    np.testing.assert_array_equal(xy.data, upper[..., 1])
+    with pytest.raises(lx.ants.ImageMathError, match="ANTS-224"):
+        lx.ants.image_math("TensorEigenvalue", tensors, 3)
+    # Tensors are no vectors (ANTs takes their first values for a colour's).
+    with pytest.raises(lx.ants.ImageMathError, match="ANTS-216"):
+        lx.ants.image_math("vm", tensors, 2)
+
+
+def test_image_math_transforms_and_several_tables():
+    """A transform comes back as ITK's text, several tables by what is added to the name."""
+    volume = ramp()
+    text = lx.ants.image_math_outputs("ReflectionMatrix", volume, 0).text
+    assert text.startswith("#Insight Transform File V1.0")
+    parameters = [x for x in text.splitlines() if x.startswith("Parameters:")][0].split()[1:]
+    assert [float(x) for x in parameters[:9]] == [-1, 0, 0, 0, 1, 0, 0, 0, 1]
+
+    rng = np.random.default_rng(23)
+    mask = np.ones((5, 5, 5), np.float32)
+    mask[3:] = 2
+    images = [image(rng.normal(size=mask.shape)) for _ in range(4)]
+    with pytest.warns(lx.UpstreamDefectWarning, match="ANTS-231"):
+        tables = lx.ants.image_math_outputs(
+            "ConvertImageSetToEigenvectors", 2, image(mask), *images
+        )
+    names = ["avg_for_labels.csv", "evecs_for_label1.csv", "evecs_for_label2.csv"]
+    assert sorted(tables.texts) == names
+    assert all(len(t.splitlines()) >= 4 for t in tables.texts.values())
+    printed = lx.ants.image_math_outputs("Mattes", images[0], images[0]).printed
+    assert float(printed) < 0
 
 
 def test_image_math_tables_and_labels():

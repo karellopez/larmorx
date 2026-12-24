@@ -174,7 +174,8 @@ MEMORY = "ITK never writes the values of the voxels inside a label (ITK-162)"
 add(f"{P}/extension-inside", P, "a label with an inside, which is memory in ANTs (ITK-162)", "FastMarchingExtension", gen("front-speed"), gen("front-one"), gen("front-values"), undefined_values=MEMORY, fix_expect=_check_inside)  # fmt: skip
 add(f"{P}/extension-labels", P, "values above 1.001 beside the label", "FastMarchingExtension", gen("front-speed"), gen("front-seeds"), gen("front-values"), undefined_values=MEMORY)  # fmt: skip
 add(f"{P}/extension-few", P, "two operands: nothing, exit 0", "FastMarchingExtension", gen("front-speed"), gen("front-one"), expect="error")  # fmt: skip
-add(f"{P}/disabled", P, "FastMarchingSegmentation: ANTs prints that it is disabled", "FastMarchingSegmentation", gen("front-speed"), gen("front-seeds"), expect="error")  # fmt: skip
+for _d, _n, _ in DIMS:
+    add(f"{P}/disabled-{_d}d", P, "FastMarchingSegmentation: ANTs prints that it is disabled", "FastMarchingSegmentation", gen(f"front-speed{_n}"), gen(f"front-seeds{_n}"), dim=_d, expect="error")  # fmt: skip
 add(f"{P}/tissues", P, "a real segmentation grown through a real brain mask", OP, T1_MASK, DSEG, "20", tier="standard")  # fmt: skip
 add(f"{P}/tissues-strict", P, "the same with its topology kept", OP, T1_MASK, DSEG, "20", "1", tier="standard")  # fmt: skip
 
@@ -229,7 +230,13 @@ add(f"{R}/sharpen-voxels", R, "differences between voxels, whatever the spacing"
 add(f"{R}/sharpen-flat", R, "a constant image: NaN in ITK (ITK-163)", "Sharpen", gen("filter-flat"))
 add(f"{R}/canny-default-lower", R, "-1 for the default threshold; a sigma of 0", "Canny", gen("filter-image"), "0", "-1", "20")  # fmt: skip
 add(f"{R}/canny-crossed", R, "a lower threshold above the upper one", "Canny", gen("filter-image"), "1", "20", "5")  # fmt: skip
-add(f"{R}/diffusion-default", R, "one step, a conductance of 0.25", "PeronaMalik", gen("filter-image"))
+add(
+    f"{R}/diffusion-default",
+    R,
+    "one step, a conductance of 0.25",
+    "PeronaMalik",
+    gen("filter-image"),
+)
 add(f"{R}/diffusion-still", R, "a conductance of 0: nothing moves", "PeronaMalik", gen("filter-image"), "2", "0")  # fmt: skip
 add(f"{R}/diffusion-fraction", R, "2.7 steps: two", "PeronaMalik", gen("filter-image"), "2.7", "2")
 add(f"{R}/diffusion-flat", R, "a constant image", "PeronaMalik", gen("filter-flat"), "3")

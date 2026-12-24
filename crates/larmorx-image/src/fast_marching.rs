@@ -168,7 +168,9 @@ impl<'a> Front<'a> {
         let d = size.len();
         let n: usize = size.iter().product();
         if !(1..=MAX).contains(&d) || spacing.len() != d {
-            return Err(FilterError::invalid("a front needs an image of 1 to 4 axes"));
+            return Err(FilterError::invalid(
+                "a front needs an image of 1 to 4 axes",
+            ));
         }
         if speed.len() != n {
             return Err(FilterError::SizeMismatch {
@@ -284,8 +286,8 @@ impl<'a> Front<'a> {
                     let Some(q) = self.beside(p, &at, a, up) else {
                         continue;
                     };
-                    let inside = self.label[q] == ALIVE
-                        || (!alive_only && self.label[q] == INITIAL_TRIAL);
+                    let inside =
+                        self.label[q] == ALIVE || (!alive_only && self.label[q] == INITIAL_TRIAL);
                     if inside && self.component[q] != 0 {
                         own = self.join(own, self.component[q]);
                     }
@@ -643,13 +645,12 @@ fn well_composed_2d(alive: &[bool; 27]) -> bool {
     let outside = |places: &[usize; 9]| places.map(|p| if p == 4 { alive[4] } else { !alive[p] });
     let c1 = |n: &[bool; 9]| !n[0] && n[1] && n[3] && !n[4] && !n[8];
     let c2 = |n: &[bool; 9]| !n[0] && n[1] && n[3] && !n[4] && n[8] && (n[5] || n[7]);
-    let c3 = |n: &[bool; 9]| {
-        !n[0] && n[1] && n[3] && !n[4] && !n[5] && n[6] && !n[7] && n[8]
-    };
-    let c4 = |n: &[bool; 9]| {
-        !n[0] && n[1] && n[3] && !n[4] && !n[5] && !n[6] && !n[7] && n[8]
-    };
-    ROTATIONS.iter().map(outside).all(|n| !(c1(&n) || c2(&n) || c3(&n) || c4(&n)))
+    let c3 = |n: &[bool; 9]| !n[0] && n[1] && n[3] && !n[4] && !n[5] && n[6] && !n[7] && n[8];
+    let c4 = |n: &[bool; 9]| !n[0] && n[1] && n[3] && !n[4] && !n[5] && !n[6] && !n[7] && n[8];
+    ROTATIONS
+        .iter()
+        .map(outside)
+        .all(|n| !(c1(&n) || c2(&n) || c3(&n) || c4(&n)))
         && REFLECTIONS.iter().map(outside).all(|n| !(c3(&n) || c4(&n)))
 }
 
@@ -684,8 +685,7 @@ fn well_composed_3d(alive: &[bool; 27]) -> bool {
                 let n = first.map(|p| inside(p + shift));
                 // Two opposite corners alone in one state.
                 !(0..4).any(|i| {
-                    n[2 * i] == n[2 * i + 1]
-                        && (0..8).all(|j| j / 2 == i || n[j] != n[2 * i])
+                    n[2 * i] == n[2 * i + 1] && (0..8).all(|j| j / 2 == i || n[j] != n[2 * i])
                 })
             })
         })
@@ -718,12 +718,22 @@ mod tests {
     #[test]
     fn a_front_leaves_the_border_when_corrected() {
         let speed = [1.0f32; 25];
-        let mut f = front(&[5, 5], &speed, Marching::Itk { fix: true }, TopologyCheck::Nothing);
+        let mut f = front(
+            &[5, 5],
+            &speed,
+            Marching::Itk { fix: true },
+            TopologyCheck::Nothing,
+        );
         f.run(&[], &[0], 100.0).unwrap();
         assert_eq!((f.time[4], f.time[20]), (4.0, 4.0));
         assert!(f.border);
         // ITK-160: from the corner no neighbour is reached.
-        let mut f = front(&[5, 5], &speed, Marching::Itk { fix: false }, TopologyCheck::Nothing);
+        let mut f = front(
+            &[5, 5],
+            &speed,
+            Marching::Itk { fix: false },
+            TopologyCheck::Nothing,
+        );
         f.run(&[], &[0], 100.0).unwrap();
         assert!(f.time[1..].iter().all(|&t| t == f32::MAX) && f.border);
         let mut f = front(&[5, 5], &speed, Marching::Ants, TopologyCheck::Nothing);
@@ -749,7 +759,10 @@ mod tests {
         assert_eq!(alive(fixed, TopologyCheck::Strict), 8);
         assert_eq!(alive(fixed, TopologyCheck::NoHandles), 9);
         // ITK-161: no component, so no merging.
-        assert_eq!(alive(Marching::Itk { fix: false }, TopologyCheck::NoHandles), 8);
+        assert_eq!(
+            alive(Marching::Itk { fix: false }, TopologyCheck::NoHandles),
+            8
+        );
     }
 
     #[test]

@@ -1624,7 +1624,12 @@ IMAGE_MATH_MORE: dict[str, tuple[str, str, tuple[str, ...], tuple[str, ...] | No
     "PeronaMalik": ("3", "out.nii", ("anat.nii", "3", "0.5"), ("out.nii",)),
     "Convolve": ("3", "out.nii", ("anat.nii", "course_labels.nii"), ("out.nii",)),
     "InPaint": ("3", "out.nii", ("probability.nii", "3"), ("out.nii",)),
-    "PoissonDiffusion": ("3", "out.nii", ("probability.nii", "mask.nii", "1", "1", "8"), ("out.nii",)),
+    "PoissonDiffusion": (
+        "3",
+        "out.nii",
+        ("probability.nii", "mask.nii", "1", "1", "8"),
+        ("out.nii",),
+    ),
     # vectors and transforms
     "vm": ("3", "out.nii", ("apply_vectors.nii", "apply_vectors.nii"), ("out.nii",)),
     "v+": ("2", "out.nii", ("apply_plane_vectors.nii", "1.5"), ("out.nii",)),
@@ -1740,7 +1745,9 @@ def _image_math_more(op: str) -> None:
         if written is None:
             return {"stdout": stdout}
         return {
-            file: Nifti(ctx.out(file)) if file.endswith((".nii", ".nii.gz")) else File(ctx.out(file))
+            file: Nifti(ctx.out(file))
+            if file.endswith((".nii", ".nii.gz"))
+            else File(ctx.out(file))
             for file in written
         }
 

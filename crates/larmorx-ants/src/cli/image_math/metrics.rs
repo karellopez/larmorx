@@ -57,9 +57,8 @@ fn run_metric(ctx: &mut Context<'_>) -> Result<(), OpError> {
         }
         "Mattes" => {
             let bins = ctx.integer_or(6, 32)?;
-            let bins = usize::try_from(bins).map_err(|_| {
-                OpError::crash(format!("larmorx: {op}: {bins} bins (ANTs aborts)"))
-            })?;
+            let bins = usize::try_from(bins)
+                .map_err(|_| OpError::crash(format!("larmorx: {op}: {bins} bins (ANTs aborts)")))?;
             // ITK holds the number in its bounds.
             (Metric::Mattes { bins: bins.max(5) }, 7)
         }
@@ -91,9 +90,15 @@ fn run_metric(ctx: &mut Context<'_>) -> Result<(), OpError> {
     let fixed = fixed.ok_or_else(|| missing(&fn1))?;
     let moving = moving.ok_or_else(|| missing(&fn2))?;
     let floor = IndexFloor::new(ctx.notices.mode());
-    let (value, warnings) =
-        image_metric(&fixed, &moving, mask.as_ref(), metric, &floor, ctx.n_threads)
-            .map_err(|e| OpError::crash(format!("larmorx: {op}: {e} (ANTs aborts: ITK throws)")))?;
+    let (value, warnings) = image_metric(
+        &fixed,
+        &moving,
+        mask.as_ref(),
+        metric,
+        &floor,
+        ctx.n_threads,
+    )
+    .map_err(|e| OpError::crash(format!("larmorx: {op}: {e} (ANTs aborts: ITK throws)")))?;
     floor.notice(&mut ctx.notices, "values of the moving image");
     for w in warnings {
         let _ = write!(ctx.err, "{w}");

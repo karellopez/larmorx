@@ -269,7 +269,10 @@ mod tests {
             let p = propagate_labels(v, &labels, operation, TopologyCheck::Nothing, 100.0, FIX)
                 .unwrap();
             // The middle voxel is as far from both: the smaller label.
-            assert_eq!(&p.labels[9..18], [0.0, 1.0, 1.0, 1.0, 1.0, 2.0, 2.0, 2.0, 0.0]);
+            assert_eq!(
+                &p.labels[9..18],
+                [0.0, 1.0, 1.0, 1.0, 1.0, 2.0, 2.0, 2.0, 0.0]
+            );
             assert_eq!(p.labels[0], 0.0);
         }
     }

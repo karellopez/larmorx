@@ -197,6 +197,7 @@ add(f"{C}/spacing-default", C, "a spacing of 1", "SetTimeSpacingWarp", V)
 add(f"{C}/replicate-2d", C, "a 2D field three times (the new component is memory in ANTs, ANTS-218)", "ReplicateDisplacement", gen("field-2d"), "3", "2.5", "1", dim="2")  # fmt: skip
 add(f"{C}/replicate-3d", C, "a 3D field twice", "ReplicateDisplacement", V, "2", "2.5", "0")  # fmt: skip
 add(f"{C}/replicate-4d", C, "a 4D field: NIfTI holds no vectors in five dimensions", "ReplicateDisplacement", gen("field-4d"), "2", "2.5", "0", dim="4", expect="error")  # fmt: skip
+add(f"{C}/replicate-4d-mha", C, "a 4D field, to a format that holds five dimensions", "ReplicateDisplacement", gen("field-4d"), "2", "2.5", "0", dim="4", out="o.mha")  # fmt: skip
 add(f"{C}/replicate-few", C, "too few operands: nothing, exit 0", "ReplicateDisplacement", V, "2", expect="error")  # fmt: skip
 
 M = "displacement-measures"
@@ -350,7 +351,9 @@ add(f"{Y}/from-5", Y, "five volumes: ANTs aborts", "4DTensorTo3DTensor", FIVE, s
 add(f"{Y}/from-3d", Y, "a 3D image: nothing, exit 0", "4DTensorTo3DTensor", gen("field-scalar"), expect="error")  # fmt: skip
 add(f"{Y}/fsl", Y, "FSL's volumes on a grid whose determinant is positive", "FSLTensorToITK", VOL, stdout=True)  # fmt: skip
 add(f"{Y}/fsl-las", Y, "a negative determinant, not mirrored; NaN among them", "FSLTensorToITK", LASV, stdout=True)  # fmt: skip
-add(f"{Y}/fsl-7", Y, "seven volumes: ANTs aborts", "FSLTensorToITK", B0, stdout=True, expect="error")
+add(
+    f"{Y}/fsl-7", Y, "seven volumes: ANTs aborts", "FSLTensorToITK", B0, stdout=True, expect="error"
+)
 add(f"{Y}/fsl-3d", Y, "a 3D image: ANTs aborts", "FSLTensorToITK", gen("field-scalar"), expect="error")  # fmt: skip
 for name, image in (("oblique", T), ("odd", ODD), ("ras", RAS)):
     add(f"{Y}/to-fsl-{name}", Y, "to FSL's volumes (their time offset is memory in ANTs, ANTS-226)", "ITKTensorToFSL", image, stdout=True)  # fmt: skip
@@ -363,7 +366,9 @@ CASES.append(
     AntsCase(
         **{
             **_elements.__dict__,
-            "copies": tuple((f"e{e}.nii.gz", gen(f"element-{e}")) for e in ("xx", "xy", "xz", "yy", "yz", "zz")),  # fmt: skip
+            "copies": tuple(
+                (f"e{e}.nii.gz", gen(f"element-{e}")) for e in ("xx", "xy", "xz", "yy", "yz", "zz")
+            ),  # fmt: skip
         }
     )
 )

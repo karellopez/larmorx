@@ -116,7 +116,11 @@ impl Grid {
                     let v = first + x;
                     for a in 0..self.d {
                         let c = if a == 0 { x } else { at[a] };
-                        let up = v + if c + 1 < self.size[a] { self.stride[a] } else { 0 };
+                        let up = v + if c + 1 < self.size[a] {
+                            self.stride[a]
+                        } else {
+                            0
+                        };
                         let down = v - if c > 0 { self.stride[a] } else { 0 };
                         let half = f64::from(image[up] - image[down]) / f64::from(-2.0f32);
                         let g = half * self.scale[a];

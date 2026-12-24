@@ -7,10 +7,9 @@ operations: `lx.ants.image_arithmetic`, `add_to_zero`, `negative_image`,
 `morphological_erode`, `morphological_open`, `morphological_close`, `grayscale_dilate`,
 `grayscale_erode`, `grayscale_open`, `grayscale_close`, `fill_holes`, `pad_image`,
 `largest_component`, `distance_map`, `maurer_distance`, `extract_contours`,
-`threshold_at_mean`, `replace_voxel_value`. Command line `larmorx ants ImageMath`. The
-operations of ANTs 2.6.5's `ImageMath` that fMRIPrep, sMRIPrep and sdcflows call, and, since
-2026-12-23, the program's other operations family by family; every operation, with its state, is
-in [completeness/ants.md](../completeness/ants.md).
+`threshold_at_mean`, `replace_voxel_value`. Command line `larmorx ants ImageMath`. Every
+operation of ANTs 2.6.5's `ImageMath`, in every dimension it has it for (since 2026-12-25); each with
+its state is in [completeness/ants.md](../completeness/ants.md).
 
 The port comes first, then the program's section, the source of its reference page on the
 documentation site (`python -m larmorx_validation reference`), with its options table checked
@@ -38,10 +37,10 @@ evidence: ants-programs
 
 `ImageMath` applies one operation to an image (and to a second image or numbers): arithmetic,
 intensity clipping and scaling, Gaussian filters, binary and grayscale morphology, hole filling,
-padding, connected components and distance maps.
+padding, connected components, distance maps, filters, diffusion tensors, displacement fields,
+metrics between two images, tables, time series and perfusion.
 
-The implemented operations (the others answer "not supported yet";
-[the list of every operation](../completeness/ants.md)):
+The operations ([the list with each one's state](../completeness/ants.md)):
 
 | Group | Operations |
 |---|---|
@@ -56,13 +55,20 @@ The implemented operations (the others answer "not supported yet";
 | time series | `nvols`, `TimeSeriesMask`, `TimeSeriesAssemble`, `TimeSeriesDisassemble`, `TimeSeriesSubset`, `TimeSeriesSimpleSubtraction`, `SplitAlternatingTimeSeries`, `AverageOverDimension`, `PCASLQuantifyCBF`, `TimeSeriesInterpolationSubtraction`, `SliceTimingCorrection` |
 | tables of a series | `TimeSeriesToMatrix`, `ComputeTimeSeriesLeverage`, `ThreeTissueConfounds`, `CompCorrAuto` |
 | perfusion and magnetization transfer | `PASL`, `pCASL`, `PASLQuantifyCBF`, `MTR` |
+| labels grown by fast marching | `PropagateLabelsThroughMask`, `oldPropagateLabelsThroughMask`, `FastMarchingExtension` (`FastMarchingSegmentation` is disabled in ANTs) |
+| filters | `Sharpen`, `Canny`, `PeronaMalik`, `Convolve`, `InPaint`, `PoissonDiffusion` |
+| vectors and displacement fields | `vm`, `v+`, `v-`, `vmresample`, `ExtractVectorComponent`, `ComponentToVector`, `FuseNImagesIntoNDVectorField`, `SetTimeSpacingWarp`, `ReplicateDisplacement`, `InvId`, `Lipschitz`, `KinematicTensor` |
+| transforms | `ReflectionMatrix`, `MakeAffineTransform` |
+| diffusion tensors | `4DTensorTo3DTensor`, `ComponentTo3DTensor`, `FSLTensorToITK`, `ITKTensorToFSL`, `ExtractComponentFrom3DTensor`, `SmoothTensorImage`, `TensorColor`, `TensorFA`, `TensorFADenominator`, `TensorFANumerator`, `TensorIOTest`, `TensorMeanDiffusion`, `TensorRadialDiffusion`, `TensorAxialDiffusion`, `TensorEigenvalue`, `TensorToVector`, `TensorToVectorComponent`, `TensorMask`, `TensorToPhysicalSpace`, `TensorToLocalSpace`, `ValidTensor` |
+| metrics between two images | `NeighborhoodCorrelation`, `NormalizedCorrelation`, `Demons`, `Mattes` |
+| tables of images and regions | `ConvertImageSetToMatrix`, `RandomlySampleImageSetToCSV`, `ConvertImageSetToEigenvectors`, `TimeSeriesRegionCorr`, `TimeSeriesRegionSCCA` |
+| headers | `CompareHeadersAndImages`, `PH` |
+| features | `BlobDetector`, `MatchBlobs`, `ConvertLandmarkFile` |
 | labels | `LabelStats`, `ROIStatistics`, `LabelThickness`, `LabelSurfaceArea`, `DiceAndMinDistSum`, `RemoveLabelInterfaces`, `EnumerateLabelInterfaces`, `ClusterThresholdVariate`, `STAPLE`, `CorrelationVoting`, `Check3TissueLabeling`, `PureTissueN4WeightMask` |
 
-They run in the dimensions ANTs has them for: 2, 3 and 4, but `SetOrGetPixel` and
-`AverageLabels`, `STAPLE` and `Check3TissueLabeling` in 2 and 3, `TileImages` in 2,
-`TriPlanarView`, `PASL`, `pCASL` and `PASLQuantifyCBF` in 3 and 4, `MTR` in 3, and the time series
-and their tables in 4 only. The Gaussian and morphology operations and `NeighborhoodStats` work in all of the
-image's dimensions (a 4D image along time too).
+They run in the dimensions ANTs has them for, which the completeness page lists: most in 2, 3 and 4,
+the tensors in 3, the time series and their tables in 4. The Gaussian and morphology operations and
+`NeighborhoodStats` work in all of the image's dimensions (a 4D image along time too).
 
 ### Python (`ImageMath`)
 
@@ -83,9 +89,16 @@ upstream_defects="fix")`, with the same arguments. It returns an `lx.ants.ImageM
   itself, `"0001"`, `"0002"` for `AverageLabels`, `"0"`, `"1"` for `CoordinateComponentImages`
   and `SplitAlternatingTimeSeries`, `"1000"` and on for `TimeSeriesDisassemble`, `"_Mask"` for
   `MajorityVoting` with a fraction;
-- `text`: the text file's content (`ConvertImageToFile`, `CountVoxelDifference`);
+- `text`: the text file's content (`ConvertImageToFile`, `CountVoxelDifference`, a transform of
+  `ReflectionMatrix` or `MakeAffineTransform` as ITK's text);
+- `texts`: every text file by what the operation adds to the output's name, where there are several;
 - `printed`: what the operation prints (`PearsonCorrelation`, `MinMaxMean`, `Where`, `nvols`,
-  `total`, `mean`).
+  `total`, `mean`, `Mattes`, `PH`).
+
+An image of vectors or tensors has its components on the array's fifth axis, as in a NIfTI file
+(`(x, y, z, 1, 3)` for a field, `(x, y, z, 1, 6)` for tensors). ITK tells displacement
+fields, vectors and tensors apart by the NIfTI file's intent; the images `lx.ants` returns carry it,
+and a nibabel image passed in keeps its own.
 
 In-memory images are placed by their affine (the spatial axes) and their header's
 repetition time (a fourth axis; spacing 1 without a header); files are read as ITK reads
@@ -298,7 +311,7 @@ command line's operands in its order. `d` is the dimension.
 | `TimeSeriesSimpleSubtraction a [mean=0]` | float32 | volume `2k` minus `2k + 1`, or the mean of the pairs |
 | `SplitAlternatingTimeSeries a` | float32, two series | `out0.nii.gz` and `out1.nii.gz` |
 | `AverageOverDimension a axis` | float32, 3D | the mean along an axis |
-| `TimeSeriesToMatrix a mask` | a table (`.csv`) | a row per volume, a column `V0`, `V1`, ... per voxel of the mask (0.5 and more) |
+| `TimeSeriesToMatrix a mask` | a table (`.csv`) or an image (`.mha`) | the table: a row per volume, a column `V0`, `V1`, ... per voxel of the mask (0.5 and more); the image: a column per volume |
 | `ComputeTimeSeriesLeverage a k` | a table | each volume's mean distance from the mean volume, and that distance's difference from its `k` neighbours', over its own |
 | `ThreeTissueConfounds a labels [csf=3] [wm=1]` | `<out>_compcorr.csv` | the mean signals: global (labels above 0), CSF, white matter |
 | `CompCorrAuto a labels [n=4]` | `<out>_compcorr.csv`, `<out>_corrected`, `<out>_variance` | label 1 is the brain: its mean signal and `n` principal components of its 5 % most variable voxels (not taken about their means); its normalized series without them; its standard deviation |
@@ -320,6 +333,62 @@ command line's operands in its order. `d` is the dimension.
 | `Check3TissueLabeling prior1 prior2 prior3 posterior1 posterior2 posterior3` | writes over the output (the segmentation) and the posteriors | labels 1, 2 and 3 renamed so that they overlap best with the largest prior |
 | `PureTissueN4WeightMask p1 p2 ...` | float32 | `Σᵢ pᵢ · Πⱼ≠ᵢ (1 − pⱼ)` |
 
+### Fronts, filters, metrics, tables and features
+
+| Operation and operands | What it writes | Notes |
+|---|---|---|
+| `PropagateLabelsThroughMask speed labels [stop=100] [topology=0]` | float32 | each label grown by fast marching through the voxels whose speed is above 0; the earliest front wins. Topology 1: no label may change its topology; 2: no handles |
+| `oldPropagateLabelsThroughMask speed labels [stop=100] [topology=0]` | float32, `_speed`, `_label` | the same with ANTs' older filter; the arrival times and the last label's front |
+| `FastMarchingExtension speed label values` | float32 | the values on the label's contour carried through the image; inside the label its own values |
+| `Sharpen a [spacing=1]` | float32 | the image minus its Laplacian, back to the image's mean and range |
+| `Canny a sigma lower upper` | float32 | edges: 1 |
+| `PeronaMalik a iterations [conductance=0.25]` | float32 | anisotropic diffusion |
+| `Convolve a kernel [normalize=1]` | float32 | |
+| `InPaint a iterations [reach]` | float32 | voxels of 0 filled from their neighbours |
+| `PoissonDiffusion a labels [sigma=1] [label=1] [iterations=500] [threshold=1e-10]` | float32 | the image diffused inside the label |
+| `NeighborhoodCorrelation a b [radius=5] [mask]`, `NormalizedCorrelation a b [mask]`, `Mattes a b [bins=32] [mask]`, `Demons a b [mask]` | prints | ANTs' registration metrics at the identity |
+| `ConvertImageSetToMatrix rows mask a b ...` | float32, 2D, or a `.csv` | the images' values in the mask, a row (1) or a column (0) per image |
+| `RandomlySampleImageSetToCSV n a b ...` | a `.csv` | the seed is fixed (`ANTS_RANDOM_SEED` sets it); ANTs takes the clock |
+| `ConvertImageSetToEigenvectors n mask a b ...` | a `.csv` per label | the images' means and the first `n` eigenvectors |
+| `TimeSeriesRegionCorr labels series [smallest=3]` | float32, 2D | the regions' correlations; the series is a matrix, a row per time point |
+| `TimeSeriesRegionSCCA labels series` | float32, 2D | zeros for one region; an error for more, where ANTs crashes |
+| `CompareHeadersAndImages a b` | float32 | `b` with the errors of its header repaired by `a`'s |
+| `PH a` | prints | the size, spacing, origin and direction |
+| `BlobDetector a n [b out_b n_match [radius=20] [tolerance=0.02]]` | float32 (two images) | the `n` strongest blobs, each as its scale σ (rounded) at its centre; with a second image, the pairs of blobs that match, by number |
+| `MatchBlobs a landmarks b [n] [radius=5] [tolerance=0.02]` | `<prefix>lm1`, `lm2`, `conf2`, two tables | the landmarks of `a` found in `b` |
+| `ConvertLandmarkFile in` | `.txt` or `.vtk` | points with labels from a text, VTK or image file |
+
+### Vectors, displacement fields, transforms and tensors
+
+| Operation and operands | What it writes | Notes |
+|---|---|---|
+| `vm a b`, `v+ a b`, `v- a b` | vectors | `b` a vector image or a number |
+| `vmresample a b` | vectors | `b` stretched over `a`'s extent, on `a`'s grid |
+| `ExtractVectorComponent v k` | float32 | component `k`, from 0 |
+| `ComponentToVector *components` | vectors | `*` stands for `x`, `y`, `z` |
+| `FuseNImagesIntoNDVectorField x y [z]` | vectors | |
+| `SetTimeSpacingWarp field s` | vectors | the last axis' spacing |
+| `ReplicateDisplacement field n spacing origin` | vectors, `d + 1` dimensions | `n` copies along a new axis, whose component is 0 |
+| `InvId field inverse` | float32 | the distance (mm) each point is off after both |
+| `Lipschitz field` | float32 | the field's largest stretching from each voxel; the maximum is printed |
+| `KinematicTensor field which` | nine components, or a tensor | the deformation gradient (`d`), Lagrangian (`l`) and Eulerian (`e`) strain, the Cauchy-Green tensors (`rc`, `lc`), the stretches (`rs`, `ls`) |
+| `ReflectionMatrix a axis` | a transform (`.mat`, `.txt`) | reflects about the image's centre of mass |
+| `MakeAffineTransform 1` | a transform | the identity |
+| `4DTensorTo3DTensor a` | tensors | six volumes (the upper triangle) or seven (b = 0 first) |
+| `ComponentTo3DTensor prefix extension` | tensors | from `<prefix>xx<extension>`, `xy`, ... |
+| `FSLTensorToITK a`, `ITKTensorToFSL t` | tensors; 4D | FSL's six volumes, mirrored in x where the image's determinant is positive |
+| `ExtractComponentFrom3DTensor t which` | float32 | `xx`, `xy`, `xz`, `yy`, `yz`, `zz` |
+| `SmoothTensorImage t sigma` | tensors | the tensors' logarithms smoothed by a Gaussian (mm) |
+| `TensorFA`, `TensorFANumerator`, `TensorFADenominator`, `TensorMeanDiffusion`, `TensorRadialDiffusion`, `TensorAxialDiffusion t` | float32 | |
+| `TensorEigenvalue t k` | float32 | 0 the smallest, 2 the largest |
+| `TensorColor t [mask]` | RGB | the main direction's colour, times the fractional anisotropy |
+| `TensorToVector t k` | vectors | the direction of eigenvalue `k` (2 the largest) |
+| `TensorToVectorComponent t k` | float32 | 0 to 2: a component of the main direction; 3 to 8: an element of the tensor |
+| `TensorMask t mask [md=0]` | tensors | outside the mask 0, or isotropic |
+| `TensorToPhysicalSpace t`, `TensorToLocalSpace t` | tensors | between the image's axes and the physical ones |
+| `ValidTensor t` | tensors | the eigenvalues' absolute values |
+| `TensorIOTest t` | tensors | the image it read |
+
 What ANTs really does in each, with the source's lines:
 [findings/ants-image-math-operations.md](../findings/ants-image-math-operations.md).
 
@@ -331,7 +400,6 @@ What ANTs really does in each, with the source's lines:
 | dimension not 2, 3 or 4 | " Dimension d is not supported ", exit 1 | same |
 | dimension not a number | aborts (`std::stoi` throws) | message, exit 1 |
 | unknown operation (case-sensitive) | " Operation op not found or not supported for dimension d", exit 1 | same |
-| operation ANTs has but larmorx not yet | – | "not supported yet", exit 1 |
 | missing input file | " file f does not exist . ", then a crash (SIGSEGV) | the message, then exit 1 |
 | an operation that reports an error and returns | exit 0 | exit 1 (ANTS-04) |
 | `ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS` (or `NSLOTS`, as ITK reads them) | threads | threads (results do not depend on it) |
@@ -367,7 +435,14 @@ and sources in [findings/ants-image-programs.md](../findings/ants-image-programs
 - `Neg`, `TruncateImageIntensity`, `Normalize`, `RemoveLabelInterfaces`, `EnumerateLabelInterfaces`,
   `ClusterThresholdVariate` and `CompCorrAuto` keep the input's `descrip` in the output
   header (they write the image they read); most others do not.
-- **Not supported yet:** `TimeSeriesToMatrix`'s other output format, MetaImage (`.mha`).
+- **Random numbers**: `RandomlySampleImageSetToCSV` and `MatchBlobs` draw voxels with a generator ANTs
+  seeds from the clock, so no two of its runs agree. larmorx takes the same seed every time, or
+  `ANTS_RANDOM_SEED`'s; with ANTs' seed its answer is ANTs' byte for byte
+  (`validation/investigations/ants-clock-seed/`).
+- **Fronts**: a label's contour is where ITK's marching starts; voxels of speed 0 and below are never
+  entered. The labels' order is the order of arrival, ties by the voxels' order in memory.
+- **The blob detector** crashes in ANTs with more than one thread (ANTS-60 of the register); larmorx
+  gives ANTs' answer of one thread for any number of them.
 - **Gaussian operations** ([findings](../findings/ants-gaussian-filters.md)): the recursive
   filters need at least 4 voxels along every axis (ITK throws; larmorx exits 1) and treat
   the image edges as extending to infinity; a sigma ≤ 0 becomes 0.5 for `Laplacian` and
@@ -463,6 +538,32 @@ the entry wherever it changed the result, in both modes
 | ANTS-211 | `EnumerateLabelInterfaces` puts `face` before the whole path, so it aborts for an output in a folder | before the file's name |
 | ANTS-212 | `Check3TissueLabeling` mixes the posteriors up when all three labels change, and leaves the labels when the first one stays | all renamed |
 | ANTS-213 | `ROIStatistics` reads the values at single-precision positions: voxels of 0 count as voxels with a value | at the voxels |
+| ANTS-62 | a landmark text file whose last point's line ends with a new line has that point twice | once |
+| ANTS-63 | of a binary VTK file's labels only the first few are read, the others are memory | all read |
+| ANTS-111, ANTS-112, ANTS-116 | the blobs' defects of [antsAI](ants-ai.md#upstream-defects-d13), in `BlobDetector` and `MatchBlobs` | corrected as there |
+| ANTS-215 | `oldPropagateLabelsThroughMask` labels the voxels its topology check refuses all the same | they stay 0 |
+| ANTS-216 | the operations on vectors take the values of any image for a colour's: a scalar image gives its value to the first components and a default alpha to the last of 4 | a scalar image gives its value to every component; any other number of values is an error |
+| ANTS-217 | `vmresample` writes vectors of zeros | the resampled field; an error for a number |
+| ANTS-218 | `ReplicateDisplacement` never sets the component along the new axis: memory (`reproduce`: 0) | 0 |
+| ANTS-219 | `ReflectionMatrix` with an axis the image does not have writes the identity | an error |
+| ANTS-220 | the eigenvalue operations take a tensor along the image's axes, or a small one, for background: 0 | computed |
+| ANTS-221 | `TensorToPhysicalSpace` and `TensorToLocalSpace` turn the tensors into wrong directions (right in an image in RAS+) | `R D Rᵀ` |
+| ANTS-222 | `ValidTensor` writes zeros | the tensors with their eigenvalues' absolute values |
+| ANTS-223 | `SmoothTensorImage` smooths along the first axis only | along all three |
+| ANTS-224 | `TensorEigenvalue` with a rank above 2 gives the mean, with −1 the radial diffusivity; `TensorToVector` reads memory | an error |
+| ANTS-225 | `KinematicTensor`: derivatives along the image's axes, halved at the border, transposed; the right stretch for the left | the tensors its help names |
+| ANTS-226 | `ITKTensorToFSL` never sets the time offset: memory (`reproduce`: 0) | 0 |
+| ANTS-227 | `Canny` takes its sigma for a variance | the sigma |
+| ANTS-228 | `PoissonDiffusion` stops at the first iteration that lowers the mean | when the mean no longer changes |
+| ANTS-229, ANTS-230 | `Demons` and `PH` print nothing, exit 0 | they print their answer |
+| ANTS-231 | `ConvertImageSetToEigenvectors` crashes for every input | the tables its help describes |
+| ANTS-232 | `NeighborhoodCorrelation` with a radius of 0 prints rounding errors | an error |
+| ANTS-233 | `ConvertLandmarkFile`'s VTK files begin with `#vtk`, which no VTK program reads; 4D points are written wrongly | `# vtk`; all four coordinates, a point a line |
+| ANTS-234 | `MatchBlobs` writes its tables into the working folder under fixed names | beside the other outputs, after their prefix |
+| ITK-160 | the fronts of `PropagateLabelsThroughMask` and `FastMarchingExtension` never leave the image's border | they do |
+| ITK-161 | topology 2 takes separate parts of a region for one, which never merge | they merge |
+| ITK-162 | `FastMarchingExtension` never writes the values inside the label: memory (`reproduce`: 0) | their own values |
+| ITK-163 | `Sharpen` makes a constant image NaN | unchanged |
 | ITK-118 | `Project` moves the origin by the axis' number instead of its length (10⁹ mm for the first axis) | the middle of the projected range |
 | ITK-119 | `stack2` writes the identity direction | the first image's |
 | ITK-02 | a file with more dimensions than the operation's (a 4D series read in 3D) is read with an identity direction | the file's direction of its first `D` axes, where they do not reach into the others (every NIfTI time series) |

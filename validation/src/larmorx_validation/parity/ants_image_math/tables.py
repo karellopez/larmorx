@@ -153,6 +153,7 @@ def _check_leverage(k: int, args, outputs, _tmp):
 M = "series-matrix"
 add(f"{M}/mask", M, "a mask with fractions (0.5 and more is inside)", "TimeSeriesToMatrix", S, "{gen:tables-fractions}", out="o.csv")  # fmt: skip
 add(f"{M}/two-dots", M, "a name with another dot: ANTs takes the extension from the first one and writes nothing (ANTS-194)", "TimeSeriesToMatrix", S, MASK, out="run-1.bold.csv", outputs=("run-1.bold.csv",), expect="error")  # fmt: skip
+add(f"{M}/image", M, "the matrix as an image: a column per volume", "TimeSeriesToMatrix", S, "{gen:tables-fractions}", out="o.mha")  # fmt: skip
 add(f"{M}/other-extension", M, "neither .csv nor .mha: nothing is written, exit 0", "TimeSeriesToMatrix", S, MASK, out="o.txt", outputs=("o.txt",), expect="error")  # fmt: skip
 add(f"{M}/empty-mask", M, "an empty mask: nothing is written, exit 0", "TimeSeriesToMatrix", S, "{gen:tables-empty}", out="o.csv", expect="error")  # fmt: skip
 add(f"{M}/oblique", M, "an oblique series in a mask of fractions", "TimeSeriesToMatrix", SERIES, "{gen:series-mask}", out="o.csv")  # fmt: skip

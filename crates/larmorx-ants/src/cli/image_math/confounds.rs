@@ -11,6 +11,7 @@ use super::values::{file_start, split_name};
 use super::{Context, OpError, Operation};
 use crate::image::AntsImage;
 use crate::image_math::confounds::{self, Series};
+use crate::image_math::grids::default_geometry;
 
 const TIME: &[usize] = &[4];
 
@@ -130,19 +131,29 @@ fn run_matrix(ctx: &mut Context<'_>) -> Result<(), OpError> {
     let mask = ctx.read_long_required(&mask_name);
     ctx.dim = d;
     let mask: AntsImage<f32> = mask?;
-    if !table {
-        return Err(OpError::unsupported(
-            "larmorx: TimeSeriesToMatrix: MetaImage files (.mha) are not supported yet; name a .csv file",
-        ));
-    }
     let volume = image.size()[..3].to_vec();
     check_grid(ctx, &mask_name, mask.size(), &volume, false)?;
     let inside = voxels(&mask, &volume, |v| v >= 0.5);
     if inside.is_empty() {
         return Err(ctx.too_few("a mask with a voxel of at least 0.5"));
     }
-    let text = confounds::matrix_csv(series(&image), &inside, ctx.n_threads)?;
-    ctx.write_text(&output, &text)
+    let series = series(&image);
+    if table {
+        let text = confounds::matrix_csv(series, &inside, ctx.n_threads)?;
+        return ctx.write_text(&output, &text);
+    }
+    // An image: a column per volume, a row per voxel of the mask.
+    let times = series.times();
+    let out = AntsImage {
+        data: inside
+            .iter()
+            .flat_map(|&v| (0..times).map(move |t| series.at(v, t) as f32))
+            .collect::<Vec<f32>>(),
+        geometry: default_geometry(&[times, inside.len()]),
+        meta: Default::default(),
+    };
+    ctx.write(&output, out)?;
+    Ok(())
 }
 
 /// `ComputeTimeSeriesLeverage`: `ImageMath 4 out.csv ComputeTimeSeriesLeverage series k`.

@@ -171,8 +171,6 @@ for size, what in ((None, "three voxels"), ("0", "none"), ("7", "seven")):
 add(f"{T}/regions-few", T, "no series: nothing, exit 0", "TimeSeriesRegionCorr", L, dim="2", expect="error")  # fmt: skip
 
 
-
-
 @builder("region-one")
 def _(t):
     """One region of 40 voxels, called 3."""
@@ -229,16 +227,27 @@ blobs(f"{K}/no-number", K, "no number of blobs: ANTs aborts", "BlobDetector", ge
 blobs(f"{K}/boldref", K, "a real BOLD reference", "BlobDetector", BOLDREF, "50", tier="standard")
 
 
-@builder("blobs-landmarks-2d")
-def _(t):
-    """Five landmarks in the 2D image."""
-    d = np.zeros(B2)
-    for k, at in enumerate(((12, 12), (50, 15), (30, 30), (15, 48), (52, 50)), 1):
-        d[at] = k
-    put_series(d, t, affine=UNIT)
+def _landmarks(shape, *at) -> np.ndarray:
+    d = np.zeros(shape)
+    for k, p in enumerate(at, 1):
+        d[p] = k
+    return d
 
 
-blobs(f"{K}/match-2d", K, "landmarks looked for in a tenth of another image's voxels (ANTs' seed is the clock's)", "MatchBlobs", gen("blobs-2d"), gen("blobs-landmarks-2d"), gen("blobs-moved-2d"), "20", "5", "0.3", dim="2", out="o", outputs=("olm1.nii.gz", "olm2.nii.gz", "oconf2.nii.gz"), own_folder=True, undefined_values="ANTs seeds its generator from the clock")  # fmt: skip
+for _n, _s, _at in (
+    ("-2d", B2, ((12, 12), (50, 15), (30, 30), (15, 48), (52, 50))),
+    ("", B3, ((12, 12, 12), (30, 15, 20), (20, 30, 28), (15, 28, 12), (32, 30, 30))),
+    ("-4d", B4, ((4, 4, 3, 2), (7, 5, 6, 5), (5, 7, 4, 4))),
+):
+    _put(f"blobs-landmarks{_n}", "Landmarks in the image.", functools.partial(_landmarks, _s, *_at), affine=UNIT)  # fmt: skip
+
+SEED = "ANTs seeds its generator from the clock"
+for dim, n, numbers in (
+    ("2", "-2d", ("20", "5", "0.3")),
+    ("3", "", ("20", "3", "0.3")),
+    ("4", "-4d", ("4", "1", "0.8")),
+):
+    blobs(f"{K}/match-{dim}d", K, "landmarks looked for in a tenth of another image's voxels (ANTs' seed is the clock's)", "MatchBlobs", gen(f"blobs{n}"), gen(f"blobs-landmarks{n}"), gen(f"blobs-moved{n}"), *numbers, dim=dim, out="o", outputs=("olm1.nii.gz", "olm2.nii.gz", "oconf2.nii.gz"), own_folder=True, undefined_values=SEED, silent_ok=("ANTS-116", "ANTS-234"))  # fmt: skip
 
 P = "landmark-files"
 TEXT = "0 0 0 0\n1.5 2.25 -3 1\n4 5 6 2\n-7.123456789 8e10 0.001 -3\n0 0 0 0"
@@ -247,7 +256,12 @@ SCALARS = "\nPOINT_DATA 3\nSCALARS s long 1\nLOOKUP_TABLE default\n1 2 -7\n"
 INPUTS = (
     ("text", "p.txt", TEXT, "a text file of four numbers a line"),
     ("newline", "p.txt", TEXT + "\n", "a text file that ends with a new line after its last point"),
-    ("newline-point", "p.txt", "1 2 3 4\n5 6 7 8\n", "without the zeros of ANTs' files at its end: the last point twice in ANTs (ANTS-62)"),  # fmt: skip
+    (
+        "newline-point",
+        "p.txt",
+        "1 2 3 4\n5 6 7 8\n",
+        "without the zeros of ANTs' files at its end: the last point twice in ANTs (ANTS-62)",
+    ),  # fmt: skip
     ("vtk", "p.vtk", VTK + SCALARS, "a VTK file"),
     ("vtk-bare", "p.vtk", VTK, "a VTK file without labels"),
 )

@@ -325,7 +325,12 @@ fn run_compare_headers(ctx: &mut Context<'_>) -> Result<(), OpError> {
     let first: AntsImage<f32> = ctx.read(&fn1)?;
     let (a, b) = (&first.geometry, &mut second.geometry);
     let mut apart = 0.0f32;
-    for (x, y) in a.direction.iter().flatten().zip(b.direction.iter().flatten()) {
+    for (x, y) in a
+        .direction
+        .iter()
+        .flatten()
+        .zip(b.direction.iter().flatten())
+    {
         let d = (x - y) as f32;
         apart += d * d;
     }
@@ -337,7 +342,11 @@ fn run_compare_headers(ctx: &mut Context<'_>) -> Result<(), OpError> {
         }
     }
     let wrong_sign = |x: f64, y: f64| (x > 0.0 && y <= 0.0) || (x < 0.0 && y >= 0.0);
-    if a.origin.iter().zip(&b.origin).any(|(&x, &y)| wrong_sign(x, y)) {
+    if a.origin
+        .iter()
+        .zip(&b.origin)
+        .any(|(&x, &y)| wrong_sign(x, y))
+    {
         for (&x, y) in a.origin.iter().zip(&mut b.origin) {
             if (x > 0.0 && *y < 0.0) || (x < 0.0 && *y > 0.0) {
                 *y *= -1.0;

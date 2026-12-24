@@ -42,7 +42,10 @@ pub fn detect_blobs(
     notices: &mut Notices,
     n_threads: usize,
 ) -> Result<Vec<Blob>, FilterError> {
-    by_dimension!(image.dim(), detect_in(image, count, which, notices, n_threads))
+    by_dimension!(
+        image.dim(),
+        detect_in(image, count, which, notices, n_threads)
+    )
 }
 
 fn detect_in<const D: usize>(
@@ -324,7 +327,12 @@ mod tests {
         }
         let pairs = best_pairs(c, &m, 10.0, false);
         assert_eq!(pairs.len(), 5);
-        assert!(pairs.iter().enumerate().all(|(k, p)| (p.first, p.second) == (k, k)));
+        assert!(
+            pairs
+                .iter()
+                .enumerate()
+                .all(|(k, p)| (p.first, p.second) == (k, k))
+        );
         let kept = consistent(&distance_ratios(c, &pairs), 5, 0.02, 3.0);
         assert_eq!(kept, [true, true, true, true, false]);
         // ANTS-111: with no correlation left, the first two blobs again and again.

@@ -48,7 +48,10 @@ impl<'a> Rows<'a> {
                 if a == 0 {
                     [self.row(voxel, &[]); 2]
                 } else {
-                    [self.row(voxel, &[(a, false)]), self.row(voxel, &[(a, true)])]
+                    [
+                        self.row(voxel, &[(a, false)]),
+                        self.row(voxel, &[(a, true)]),
+                    ]
                 }
             })
             .collect()
@@ -294,7 +297,12 @@ mod tests {
         for (v, &e) in one.iter().enumerate() {
             assert_eq!(e == 1.0, v % 20 == 10, "{v}");
         }
-        assert!(canny_edges(&image, &size, 1.0, 100.0, 1).unwrap().iter().all(|&e| e == 0.0));
+        assert!(
+            canny_edges(&image, &size, 1.0, 100.0, 1)
+                .unwrap()
+                .iter()
+                .all(|&e| e == 0.0)
+        );
     }
 
     #[test]

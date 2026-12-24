@@ -84,7 +84,9 @@ pub enum ItkWriteError {
     TooLarge { axis: usize, size: usize },
     #[error("ITK images have 1 to 7 dimensions, not {0}")]
     BadNdim(usize),
-    #[error("Can not store a vector image of more than 4 dimensions in a Nifti file. Dimension={0}")]
+    #[error(
+        "Can not store a vector image of more than 4 dimensions in a Nifti file. Dimension={0}"
+    )]
     VectorDimensions(usize),
     #[error("{0}: not a NIfTI file name (ITK's NIfTI writer needs .nii, .nii.gz, .hdr or .img)")]
     BadFileName(String),

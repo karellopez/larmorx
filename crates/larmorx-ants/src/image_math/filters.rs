@@ -180,7 +180,11 @@ pub fn poisson_diffusion(
             }
         }
         // `GetMean` of a label that is not there: 0.
-        let mean = if count > 0.0 { (sum / count) as f32 } else { 0.0 };
+        let mean = if count > 0.0 {
+            (sum / count) as f32
+        } else {
+            0.0
+        };
         change = mean - last;
         last = mean;
         for (o, &v) in data.iter_mut().zip(input.data) {
@@ -234,11 +238,16 @@ mod tests {
             iterations: 5000,
             threshold: 0.0,
         };
-        let v = VolumeRef::new(&data, &[n, m], &[1.0, 1.0]);
+        let size = [n, m];
+        let v = VolumeRef::new(&data, &size, &[1.0, 1.0]);
         let p = poisson_diffusion(v, &region, &options, UpstreamDefects::Fix, 1).unwrap();
         for x in 0..n {
             let expected = 1.0 + x as f32 / (n - 1) as f32;
-            assert!((p.data[n + x] - expected).abs() < 0.06, "{x}: {}", p.data[n + x]);
+            assert!(
+                (p.data[n + x] - expected).abs() < 0.06,
+                "{x}: {}",
+                p.data[n + x]
+            );
         }
     }
 }

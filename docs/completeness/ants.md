@@ -2,7 +2,7 @@
 
 Everything ANTs 2.6.5's programs do (on ITK 5.4.5), beside what larmorx does of it. Made by
 `validation/investigations/completeness/ants.py` from the originals' source, the parity
-suites' cases and runs of both programs; larmorx v0.1.0rc1-4890-gd4eeff398. Not edited by hand.
+suites' cases and runs of both programs; larmorx v0.1.0rc1-4901-g1ee054534-dirty. Not edited by hand.
 
 The image formats are those the oracle's build registers: BMP, BioRad, Bruker2dseq, GDCM, GE4, GE5, Gipl, HDF5, JPEG, JPEG2000, LSM, MGH, MINC, MRC, Meta, Nifti, Nrrd, PNG, Stimulate, TIFF, VTK.
 
@@ -27,7 +27,7 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 
 | Program | Items | Complete | Open | same | cases | both fail | dead | memory | empty | differs | refused | fails | missing | unproved | no case |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| ImageMath | 717 | 585 | 132 | 273 | 237 | 0 | 67 | 8 | 0 | 0 | 6 | 0 | 126 | 0 | 0 |
+| ImageMath | 717 | 702 | 15 | 273 | 354 | 0 | 67 | 8 | 0 | 0 | 6 | 0 | 0 | 5 | 4 |
 | ThresholdImage | 183 | 183 | 0 | 128 | 12 | 0 | 39 | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | MultiplyImages | 59 | 59 | 0 | 52 | 5 | 0 | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | SmoothImage | 63 | 63 | 0 | 49 | 9 | 0 | 5 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -40,12 +40,12 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | antsAffineInitializer | 58 | 58 | 0 | 50 | 4 | 0 | 4 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | antsApplyTransforms | 159 | 157 | 2 | 56 | 86 | 0 | 15 | 0 | 0 | 0 | 0 | 0 | 0 | 2 | 0 |
 | antsRegistration | 168 | 168 | 0 | 49 | 114 | 0 | 5 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| **all** | 1888 | 1750 | 138 | 948 | 620 | 0 | 170 | 12 | 0 | 0 | 6 | 0 | 126 | 2 | 4 |
+| **all** | 1888 | 1867 | 21 | 948 | 737 | 0 | 170 | 12 | 0 | 0 | 6 | 0 | 0 | 7 | 8 |
 
 
 ## ImageMath
 
-### ImageMath: operations (245 of 371 complete)
+### ImageMath: operations (362 of 371 complete)
 
 | Item | In the original | larmorx | Detail |
 |---|---|---|---|
@@ -61,18 +61,18 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | `-`, 2D | ImageMath_Templates.hxx:5583, ImageMath, 182 lines | cases | 1 cases |
 | `-`, 3D | ImageMath_Templates.hxx:5583, ImageMath, 182 lines | cases | 2 cases |
 | `-`, 4D | ImageMath_Templates.hxx:5583, ImageMath, 182 lines | cases | 1 cases |
-| `vm`, 2D | ImageMath_Templates.hxx:5821, VImageMath, 139 lines | missing | ANTs writes o.nii.gz |
-| `vm`, 3D | ImageMath_Templates.hxx:5821, VImageMath, 139 lines | missing | ANTs writes o.nii.gz |
-| `vm`, 4D | ImageMath_Templates.hxx:5821, VImageMath, 139 lines | missing | ANTs writes o.nii.gz |
-| `vmresample`, 2D | ImageMath_Templates.hxx:5821, VImageMath, 139 lines | missing | ANTs writes o.nii.gz |
-| `vmresample`, 3D | ImageMath_Templates.hxx:5821, VImageMath, 139 lines | missing | ANTs writes o.nii.gz |
-| `vmresample`, 4D | ImageMath_Templates.hxx:5821, VImageMath, 139 lines | missing | ANTs writes o.nii.gz |
-| `v+`, 2D | ImageMath_Templates.hxx:5821, VImageMath, 139 lines | missing | ANTs writes o.nii.gz |
-| `v+`, 3D | ImageMath_Templates.hxx:5821, VImageMath, 139 lines | missing | ANTs writes o.nii.gz |
-| `v+`, 4D | ImageMath_Templates.hxx:5821, VImageMath, 139 lines | missing | ANTs writes o.nii.gz |
-| `v-`, 2D | ImageMath_Templates.hxx:5821, VImageMath, 139 lines | missing | ANTs writes o.nii.gz |
-| `v-`, 3D | ImageMath_Templates.hxx:5821, VImageMath, 139 lines | missing | ANTs writes o.nii.gz |
-| `v-`, 4D | ImageMath_Templates.hxx:5821, VImageMath, 139 lines | missing | ANTs writes o.nii.gz |
+| `vm`, 2D | ImageMath_Templates.hxx:5821, VImageMath, 139 lines | cases | 3 cases |
+| `vm`, 3D | ImageMath_Templates.hxx:5821, VImageMath, 139 lines | cases | 3 cases |
+| `vm`, 4D | ImageMath_Templates.hxx:5821, VImageMath, 139 lines | cases | 3 cases |
+| `vmresample`, 2D | ImageMath_Templates.hxx:5821, VImageMath, 139 lines | cases | 1 cases |
+| `vmresample`, 3D | ImageMath_Templates.hxx:5821, VImageMath, 139 lines | cases | 3 cases |
+| `vmresample`, 4D | ImageMath_Templates.hxx:5821, VImageMath, 139 lines | cases | 1 cases |
+| `v+`, 2D | ImageMath_Templates.hxx:5821, VImageMath, 139 lines | cases | 1 cases |
+| `v+`, 3D | ImageMath_Templates.hxx:5821, VImageMath, 139 lines | cases | 5 cases |
+| `v+`, 4D | ImageMath_Templates.hxx:5821, VImageMath, 139 lines | cases | 1 cases |
+| `v-`, 2D | ImageMath_Templates.hxx:5821, VImageMath, 139 lines | cases | 1 cases |
+| `v-`, 3D | ImageMath_Templates.hxx:5821, VImageMath, 139 lines | cases | 1 cases |
+| `v-`, 4D | ImageMath_Templates.hxx:5821, VImageMath, 139 lines | cases | 1 cases |
 | `/`, 2D | ImageMath_Templates.hxx:5583, ImageMath, 182 lines | cases | 1 cases |
 | `/`, 3D | ImageMath_Templates.hxx:5583, ImageMath, 182 lines | cases | 5 cases |
 | `/`, 4D | ImageMath_Templates.hxx:5583, ImageMath, 182 lines | cases | 1 cases |
@@ -112,15 +112,15 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | `G`, 2D | ImageMath_Templates.hxx:8161, SmoothImage, 60 lines | cases | 1 cases |
 | `G`, 3D | ImageMath_Templates.hxx:8161, SmoothImage, 60 lines | cases | 13 cases |
 | `G`, 4D | ImageMath_Templates.hxx:8161, SmoothImage, 60 lines | cases | 1 cases |
-| `Convolve`, 2D | ImageMath_Templates.hxx:13282, ConvolveImage, 44 lines | missing | ANTs writes o.nii.gz |
-| `Convolve`, 3D | ImageMath_Templates.hxx:13282, ConvolveImage, 44 lines | missing | ANTs writes o.nii.gz |
-| `Convolve`, 4D | ImageMath_Templates.hxx:13282, ConvolveImage, 44 lines | missing | ANTs writes o.nii.gz |
-| `PeronaMalik`, 2D | ImageMath_Templates.hxx:13232, PMSmoothImage, 50 lines | missing | ANTs writes o.nii.gz |
-| `PeronaMalik`, 3D | ImageMath_Templates.hxx:13232, PMSmoothImage, 50 lines | missing | ANTs writes o.nii.gz |
-| `PeronaMalik`, 4D | ImageMath_Templates.hxx:13232, PMSmoothImage, 50 lines | missing | ANTs writes o.nii.gz |
-| `InPaint`, 2D | ImageMath_Templates.hxx:13326, InPaint, 122 lines | missing | ANTs writes o.nii.gz |
-| `InPaint`, 3D | ImageMath_Templates.hxx:13326, InPaint, 122 lines | missing | ANTs writes o.nii.gz |
-| `InPaint`, 4D | ImageMath_Templates.hxx:13326, InPaint, 122 lines | missing | ANTs writes o.nii.gz |
+| `Convolve`, 2D | ImageMath_Templates.hxx:13282, ConvolveImage, 44 lines | cases | 2 cases |
+| `Convolve`, 3D | ImageMath_Templates.hxx:13282, ConvolveImage, 44 lines | cases | 6 cases |
+| `Convolve`, 4D | ImageMath_Templates.hxx:13282, ConvolveImage, 44 lines | cases | 2 cases |
+| `PeronaMalik`, 2D | ImageMath_Templates.hxx:13232, PMSmoothImage, 50 lines | cases | 1 cases |
+| `PeronaMalik`, 3D | ImageMath_Templates.hxx:13232, PMSmoothImage, 50 lines | cases | 12 cases |
+| `PeronaMalik`, 4D | ImageMath_Templates.hxx:13232, PMSmoothImage, 50 lines | cases | 1 cases |
+| `InPaint`, 2D | ImageMath_Templates.hxx:13326, InPaint, 122 lines | cases | 1 cases |
+| `InPaint`, 3D | ImageMath_Templates.hxx:13326, InPaint, 122 lines | cases | 7 cases |
+| `InPaint`, 4D | ImageMath_Templates.hxx:13326, InPaint, 122 lines | cases | 1 cases |
 | `D`, 2D | ImageMath_Templates.hxx:8801, DistanceMap, 37 lines | cases | 1 cases |
 | `D`, 3D | ImageMath_Templates.hxx:8801, DistanceMap, 37 lines | cases | 11 cases |
 | `D`, 4D | ImageMath_Templates.hxx:8801, DistanceMap, 37 lines | cases | 1 cases |
@@ -136,27 +136,27 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | `Laplacian`, 2D | ImageMath_Templates.hxx:9235, LaplacianImage, 53 lines | cases | 1 cases |
 | `Laplacian`, 3D | ImageMath_Templates.hxx:9235, LaplacianImage, 53 lines | cases | 32 cases |
 | `Laplacian`, 4D | ImageMath_Templates.hxx:9235, LaplacianImage, 53 lines | cases | 2 cases |
-| `Canny`, 2D | ImageMath_Templates.hxx:9288, CannyImage, 55 lines | missing | ANTs writes o.nii.gz |
-| `Canny`, 3D | ImageMath_Templates.hxx:9288, CannyImage, 55 lines | missing | ANTs writes o.nii.gz |
-| `Canny`, 4D | ImageMath_Templates.hxx:9288, CannyImage, 55 lines | missing | ANTs writes o.nii.gz |
+| `Canny`, 2D | ImageMath_Templates.hxx:9288, CannyImage, 55 lines | cases | 2 cases |
+| `Canny`, 3D | ImageMath_Templates.hxx:9288, CannyImage, 55 lines | cases | 11 cases |
+| `Canny`, 4D | ImageMath_Templates.hxx:9288, CannyImage, 55 lines | cases | 2 cases |
 | `LabelSurfaceArea`, 2D | ImageMath_Templates.hxx:5229, LabelSurfaceArea, 60 lines | cases | 1 cases |
 | `LabelSurfaceArea`, 3D | ImageMath_Templates.hxx:5229, LabelSurfaceArea, 60 lines | cases | 2 cases |
 | `LabelSurfaceArea`, 4D | ImageMath_Templates.hxx:5229, LabelSurfaceArea, 60 lines | cases | 1 cases |
-| `PH`, 2D | ImageMath_Templates.hxx:9146, PrintHeader, 34 lines | missing | **ANTs writes and prints nothing**, exit 0 |
-| `PH`, 3D | ImageMath_Templates.hxx:9146, PrintHeader, 34 lines | missing | **ANTs writes and prints nothing**, exit 0 |
-| `PH`, 4D | ImageMath_Templates.hxx:9146, PrintHeader, 34 lines | missing | **ANTs writes and prints nothing**, exit 0 |
+| `PH`, 2D | ImageMath_Templates.hxx:9146, PrintHeader, 34 lines | cases | 1 cases |
+| `PH`, 3D | ImageMath_Templates.hxx:9146, PrintHeader, 34 lines | cases | 1 cases |
+| `PH`, 4D | ImageMath_Templates.hxx:9146, PrintHeader, 34 lines | cases | 1 cases |
 | `CenterImage2inImage1`, 2D | ImageMath_Templates.hxx:2262, CenterImage2inImage1, 87 lines | cases | 1 cases |
 | `CenterImage2inImage1`, 3D | ImageMath_Templates.hxx:2262, CenterImage2inImage1, 87 lines | cases | 3 cases |
 | `CenterImage2inImage1`, 4D | ImageMath_Templates.hxx:2262, CenterImage2inImage1, 87 lines | cases | 1 cases |
 | `Byte`, 2D | ImageMath_Templates.hxx:11388, ByteImage, 28 lines | cases | 1 cases |
 | `Byte`, 3D | ImageMath_Templates.hxx:11388, ByteImage, 28 lines | cases | 6 cases |
 | `Byte`, 4D | ImageMath_Templates.hxx:11388, ByteImage, 28 lines | cases | 1 cases |
-| `ReflectionMatrix`, 2D | ImageMath_Templates.hxx:339, ReflectionMatrix, 63 lines | missing | ANTs writes o.mat |
-| `ReflectionMatrix`, 3D | ImageMath_Templates.hxx:339, ReflectionMatrix, 63 lines | missing | ANTs writes o.mat |
-| `ReflectionMatrix`, 4D | ImageMath_Templates.hxx:339, ReflectionMatrix, 63 lines | missing | ANTs writes o.mat |
-| `MakeAffineTransform`, 2D | ImageMath_Templates.hxx:402, MakeAffineTransform, 27 lines | missing | ANTs writes o.mat |
-| `MakeAffineTransform`, 3D | ImageMath_Templates.hxx:402, MakeAffineTransform, 27 lines | missing | ANTs writes o.mat |
-| `MakeAffineTransform`, 4D | ImageMath_Templates.hxx:402, MakeAffineTransform, 27 lines | missing | ANTs writes o.mat |
+| `ReflectionMatrix`, 2D | ImageMath_Templates.hxx:339, ReflectionMatrix, 63 lines | cases | 1 cases |
+| `ReflectionMatrix`, 3D | ImageMath_Templates.hxx:339, ReflectionMatrix, 63 lines | cases | 5 cases |
+| `ReflectionMatrix`, 4D | ImageMath_Templates.hxx:339, ReflectionMatrix, 63 lines | cases | 1 cases |
+| `MakeAffineTransform`, 2D | ImageMath_Templates.hxx:402, MakeAffineTransform, 27 lines | cases | 1 cases |
+| `MakeAffineTransform`, 3D | ImageMath_Templates.hxx:402, MakeAffineTransform, 27 lines | cases | 1 cases |
+| `MakeAffineTransform`, 4D | ImageMath_Templates.hxx:402, MakeAffineTransform, 27 lines | cases | 1 cases |
 | `ClosestSimplifiedHeaderMatrix`, 2D | ImageMath_Templates.hxx:291, ClosestSimplifiedHeaderMatrix, 48 lines | cases | 1 cases |
 | `ClosestSimplifiedHeaderMatrix`, 3D | ImageMath_Templates.hxx:291, ClosestSimplifiedHeaderMatrix, 48 lines | cases | 4 cases |
 | `ClosestSimplifiedHeaderMatrix`, 4D | ImageMath_Templates.hxx:291, ClosestSimplifiedHeaderMatrix, 48 lines | cases | 1 cases |
@@ -172,36 +172,36 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | `DiceAndMinDistSum`, 2D | ImageMath_Templates.hxx:9920, DiceAndMinDistSum, 333 lines | cases | 1 cases |
 | `DiceAndMinDistSum`, 3D | ImageMath_Templates.hxx:9920, DiceAndMinDistSum, 333 lines | cases | 5 cases |
 | `DiceAndMinDistSum`, 4D | ImageMath_Templates.hxx:9920, DiceAndMinDistSum, 333 lines | cases | 1 cases |
-| `Lipschitz`, 2D | ImageMath_Templates.hxx:10253, Lipschitz, 130 lines | missing | ANTs writes o.nii.gz |
-| `Lipschitz`, 3D | ImageMath_Templates.hxx:10253, Lipschitz, 130 lines | missing | ANTs writes o.nii.gz |
-| `Lipschitz`, 4D | ImageMath_Templates.hxx:10253, Lipschitz, 130 lines | missing | ANTs writes o.nii.gz |
-| `InvId`, 2D | ImageMath_Templates.hxx:10427, InvId, 104 lines | missing | ANTs writes o.nii.gz |
-| `InvId`, 3D | ImageMath_Templates.hxx:10427, InvId, 104 lines | missing | ANTs writes o.nii.gz |
-| `InvId`, 4D | ImageMath_Templates.hxx:10427, InvId, 104 lines | missing | ANTs writes o.nii.gz |
+| `Lipschitz`, 2D | ImageMath_Templates.hxx:10253, Lipschitz, 130 lines | cases | 1 cases |
+| `Lipschitz`, 3D | ImageMath_Templates.hxx:10253, Lipschitz, 130 lines | cases | 1 cases |
+| `Lipschitz`, 4D | ImageMath_Templates.hxx:10253, Lipschitz, 130 lines | cases | 1 cases |
+| `InvId`, 2D | ImageMath_Templates.hxx:10427, InvId, 104 lines | cases | 1 cases |
+| `InvId`, 3D | ImageMath_Templates.hxx:10427, InvId, 104 lines | cases | 2 cases |
+| `InvId`, 4D | ImageMath_Templates.hxx:10427, InvId, 104 lines | cases | 1 cases |
 | `ShiftImageSlicesInTime`, 2D | ImageMath_Templates.hxx:10629, ShiftImageSlicesInTime, 41 lines | cases | 1 cases |
 | `ShiftImageSlicesInTime`, 3D | ImageMath_Templates.hxx:10629, ShiftImageSlicesInTime, 41 lines | cases | 3 cases |
 | `ShiftImageSlicesInTime`, 4D | ImageMath_Templates.hxx:10629, ShiftImageSlicesInTime, 41 lines | cases | 2 cases |
 | `ReplicateImage`, 2D | ImageMath_Templates.hxx:10670, ReplicateImage, 92 lines | cases | 1 cases |
 | `ReplicateImage`, 3D | ImageMath_Templates.hxx:10670, ReplicateImage, 92 lines | cases | 1 cases |
 | `ReplicateImage`, 4D | ImageMath_Templates.hxx:10670, ReplicateImage, 92 lines | cases | 1 cases |
-| `ReplicateDisplacement`, 2D | ImageMath_Templates.hxx:10531, ReplicateDisplacement, 98 lines | missing | ANTs writes o.nii.gz |
-| `ReplicateDisplacement`, 3D | ImageMath_Templates.hxx:10531, ReplicateDisplacement, 98 lines | missing | ANTs writes o.nii.gz |
-| `ReplicateDisplacement`, 4D | ImageMath_Templates.hxx:10531, ReplicateDisplacement, 98 lines | missing | **ANTs fails on it**: signal 6: ITK ERROR: NiftiImageIO(0x59163263c9d0): Can not store a vector image of more than 4 dimensions in a Nifti file. Dimension=5 |
+| `ReplicateDisplacement`, 2D | ImageMath_Templates.hxx:10531, ReplicateDisplacement, 98 lines | cases | 1 cases |
+| `ReplicateDisplacement`, 3D | ImageMath_Templates.hxx:10531, ReplicateDisplacement, 98 lines | cases | 1 cases |
+| `ReplicateDisplacement`, 4D | ImageMath_Templates.hxx:10531, ReplicateDisplacement, 98 lines | unproved | 1 cases: ANTs fails whatever it is given; larmorx's default does it |
 | `GetLargestComponent`, 2D | ImageMath_Templates.hxx:429, GetLargestComponent, 138 lines | cases | 1 cases |
 | `GetLargestComponent`, 3D | ImageMath_Templates.hxx:429, GetLargestComponent, 138 lines | cases | 70 cases |
 | `GetLargestComponent`, 4D | ImageMath_Templates.hxx:429, GetLargestComponent, 138 lines | cases | 1 cases |
-| `ExtractVectorComponent`, 2D | ImageMath_Templates.hxx:10383, ExtractVectorComponent, 44 lines | missing | ANTs writes o.nii.gz |
-| `ExtractVectorComponent`, 3D | ImageMath_Templates.hxx:10383, ExtractVectorComponent, 44 lines | missing | ANTs writes o.nii.gz |
-| `ExtractVectorComponent`, 4D | ImageMath_Templates.hxx:10383, ExtractVectorComponent, 44 lines | missing | ANTs writes o.nii.gz |
+| `ExtractVectorComponent`, 2D | ImageMath_Templates.hxx:10383, ExtractVectorComponent, 44 lines | cases | 1 cases |
+| `ExtractVectorComponent`, 3D | ImageMath_Templates.hxx:10383, ExtractVectorComponent, 44 lines | cases | 3 cases |
+| `ExtractVectorComponent`, 4D | ImageMath_Templates.hxx:10383, ExtractVectorComponent, 44 lines | cases | 1 cases |
 | `ThresholdAtMean`, 2D | ImageMath_Templates.hxx:794, ThresholdAtMean, 59 lines | cases | 1 cases |
 | `ThresholdAtMean`, 3D | ImageMath_Templates.hxx:794, ThresholdAtMean, 59 lines | cases | 4 cases |
 | `ThresholdAtMean`, 4D | ImageMath_Templates.hxx:794, ThresholdAtMean, 59 lines | cases | 2 cases |
 | `SetTimeSpacing`, 2D | ImageMath_Templates.hxx:853, SetTimeSpacing, 29 lines | cases | 1 cases |
 | `SetTimeSpacing`, 3D | ImageMath_Templates.hxx:853, SetTimeSpacing, 29 lines | cases | 1 cases |
 | `SetTimeSpacing`, 4D | ImageMath_Templates.hxx:853, SetTimeSpacing, 29 lines | cases | 2 cases |
-| `SetTimeSpacingWarp`, 2D | ImageMath_Templates.hxx:882, SetTimeSpacingWarp, 30 lines | missing | ANTs writes o.nii.gz |
-| `SetTimeSpacingWarp`, 3D | ImageMath_Templates.hxx:882, SetTimeSpacingWarp, 30 lines | missing | ANTs writes o.nii.gz |
-| `SetTimeSpacingWarp`, 4D | ImageMath_Templates.hxx:882, SetTimeSpacingWarp, 30 lines | missing | ANTs writes o.nii.gz |
+| `SetTimeSpacingWarp`, 2D | ImageMath_Templates.hxx:882, SetTimeSpacingWarp, 30 lines | cases | 1 cases |
+| `SetTimeSpacingWarp`, 3D | ImageMath_Templates.hxx:882, SetTimeSpacingWarp, 30 lines | cases | 3 cases |
+| `SetTimeSpacingWarp`, 4D | ImageMath_Templates.hxx:882, SetTimeSpacingWarp, 30 lines | cases | 1 cases |
 | `FlattenImage`, 2D | ImageMath_Templates.hxx:912, FlattenImage, 54 lines | cases | 1 cases |
 | `FlattenImage`, 3D | ImageMath_Templates.hxx:912, FlattenImage, 54 lines | cases | 4 cases |
 | `FlattenImage`, 4D | ImageMath_Templates.hxx:912, FlattenImage, 54 lines | cases | 1 cases |
@@ -238,9 +238,9 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | `CoordinateComponentImages`, 2D | ImageMath_Templates.hxx:2099, CoordinateComponentImages, 53 lines | cases | 1 cases |
 | `CoordinateComponentImages`, 3D | ImageMath_Templates.hxx:2099, CoordinateComponentImages, 53 lines | cases | 1 cases |
 | `CoordinateComponentImages`, 4D | ImageMath_Templates.hxx:2099, CoordinateComponentImages, 53 lines | cases | 1 cases |
-| `Sharpen`, 2D | ImageMath_Templates.hxx:2152, SharpenImage, 35 lines | missing | ANTs writes o.nii.gz |
-| `Sharpen`, 3D | ImageMath_Templates.hxx:2152, SharpenImage, 35 lines | missing | ANTs writes o.nii.gz |
-| `Sharpen`, 4D | ImageMath_Templates.hxx:2152, SharpenImage, 35 lines | missing | ANTs writes o.nii.gz |
+| `Sharpen`, 2D | ImageMath_Templates.hxx:2152, SharpenImage, 35 lines | cases | 1 cases |
+| `Sharpen`, 3D | ImageMath_Templates.hxx:2152, SharpenImage, 35 lines | cases | 10 cases |
+| `Sharpen`, 4D | ImageMath_Templates.hxx:2152, SharpenImage, 35 lines | cases | 1 cases |
 | `UnsharpMask`, 2D | ImageMath_Templates.hxx:2187, UnsharpMaskImage, 75 lines | cases | 1 cases |
 | `UnsharpMask`, 3D | ImageMath_Templates.hxx:2187, UnsharpMaskImage, 75 lines | cases | 4 cases |
 | `UnsharpMask`, 4D | ImageMath_Templates.hxx:2187, UnsharpMaskImage, 75 lines | cases | 1 cases |
@@ -253,9 +253,9 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | `stack2`, 2D | ImageMath_Templates.hxx:5063, Stack2Images, 50 lines | cases | 1 cases |
 | `stack2`, 3D | ImageMath_Templates.hxx:5063, Stack2Images, 50 lines | cases | 2 cases |
 | `stack2`, 4D | ImageMath_Templates.hxx:5063, Stack2Images, 50 lines | cases | 1 cases |
-| `CompareHeadersAndImages`, 2D | ImageMath_Templates.hxx:6802, CompareHeadersAndImages, 693 lines | missing | ANTs writes o.nii.gz |
-| `CompareHeadersAndImages`, 3D | ImageMath_Templates.hxx:6802, CompareHeadersAndImages, 693 lines | missing | ANTs writes o.nii.gz |
-| `CompareHeadersAndImages`, 4D | ImageMath_Templates.hxx:6802, CompareHeadersAndImages, 693 lines | missing | ANTs writes o.nii.gz |
+| `CompareHeadersAndImages`, 2D | ImageMath_Templates.hxx:6802, CompareHeadersAndImages, 693 lines | cases | 1 cases |
+| `CompareHeadersAndImages`, 3D | ImageMath_Templates.hxx:6802, CompareHeadersAndImages, 693 lines | cases | 14 cases |
+| `CompareHeadersAndImages`, 4D | ImageMath_Templates.hxx:6802, CompareHeadersAndImages, 693 lines | cases | 1 cases |
 | `CountVoxelDifference`, 2D | ImageMath_Templates.hxx:9851, CountVoxelDifference, 69 lines | cases | 1 cases |
 | `CountVoxelDifference`, 3D | ImageMath_Templates.hxx:9851, CountVoxelDifference, 69 lines | cases | 2 cases |
 | `CountVoxelDifference`, 4D | ImageMath_Templates.hxx:9851, CountVoxelDifference, 69 lines | cases | 1 cases |
@@ -265,9 +265,9 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | `ReplaceVoxelValue`, 2D | ImageMath_Templates.hxx:9549, ReplaceVoxelValue, 46 lines | cases | 2 cases |
 | `ReplaceVoxelValue`, 3D | ImageMath_Templates.hxx:9549, ReplaceVoxelValue, 46 lines | cases | 3 cases |
 | `ReplaceVoxelValue`, 4D | ImageMath_Templates.hxx:9549, ReplaceVoxelValue, 46 lines | cases | 1 cases |
-| `PoissonDiffusion`, 2D | ImageMath_Templates.hxx:9343, PoissonDiffusion, 148 lines | missing | ANTs writes o.nii.gz |
-| `PoissonDiffusion`, 3D | ImageMath_Templates.hxx:9343, PoissonDiffusion, 148 lines | missing | ANTs writes o.nii.gz |
-| `PoissonDiffusion`, 4D | ImageMath_Templates.hxx:9343, PoissonDiffusion, 148 lines | missing | ANTs writes o.nii.gz |
+| `PoissonDiffusion`, 2D | ImageMath_Templates.hxx:9343, PoissonDiffusion, 148 lines | cases | 1 cases |
+| `PoissonDiffusion`, 3D | ImageMath_Templates.hxx:9343, PoissonDiffusion, 148 lines | cases | 6 cases |
+| `PoissonDiffusion`, 4D | ImageMath_Templates.hxx:9343, PoissonDiffusion, 148 lines | cases | 1 cases |
 | `EnumerateLabelInterfaces`, 2D | ImageMath_Templates.hxx:9595, EnumerateLabelInterfaces, 256 lines | same | with an output in the current folder; ANTs aborts for one in another |
 | `EnumerateLabelInterfaces`, 3D | ImageMath_Templates.hxx:9595, EnumerateLabelInterfaces, 256 lines | same | with an output in the current folder; ANTs aborts for one in another |
 | `EnumerateLabelInterfaces`, 4D | ImageMath_Templates.hxx:9595, EnumerateLabelInterfaces, 256 lines | same | with an output in the current folder; ANTs aborts for one in another |
@@ -280,30 +280,30 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | `CorrelationUpdate`, 2D | ImageMath_Templates.hxx:12016, CorrelationUpdate, 82 lines | cases | 1 cases |
 | `CorrelationUpdate`, 3D | ImageMath_Templates.hxx:12016, CorrelationUpdate, 82 lines | cases | 5 cases |
 | `CorrelationUpdate`, 4D | ImageMath_Templates.hxx:12016, CorrelationUpdate, 82 lines | cases | 1 cases |
-| `ConvertImageSetToMatrix`, 2D | ImageMath_Templates.hxx:11475, ConvertImageSetToMatrix, 199 lines | missing | ANTs writes o.csv |
-| `ConvertImageSetToMatrix`, 3D | ImageMath_Templates.hxx:11475, ConvertImageSetToMatrix, 199 lines | missing | ANTs writes o.csv |
-| `ConvertImageSetToMatrix`, 4D | ImageMath_Templates.hxx:11475, ConvertImageSetToMatrix, 199 lines | missing | ANTs writes o.csv |
-| `RandomlySampleImageSetToCSV`, 2D | ImageMath_Templates.hxx:11674, RandomlySampleImageSetToCSV, 97 lines | missing | ANTs writes o.csv |
-| `RandomlySampleImageSetToCSV`, 3D | ImageMath_Templates.hxx:11674, RandomlySampleImageSetToCSV, 97 lines | missing | ANTs writes o.csv |
-| `RandomlySampleImageSetToCSV`, 4D | ImageMath_Templates.hxx:11674, RandomlySampleImageSetToCSV, 97 lines | missing | ANTs writes o.csv |
-| `ConvertImageSetToEigenvectors`, 2D | ImageMath_Templates.hxx:11771, ConvertImageSetToEigenvectors, 192 lines | missing | **ANTs fails on it**: signal 11: |
-| `ConvertImageSetToEigenvectors`, 3D | ImageMath_Templates.hxx:11771, ConvertImageSetToEigenvectors, 192 lines | missing | **ANTs fails on it**: signal 11: |
-| `ConvertImageSetToEigenvectors`, 4D | ImageMath_Templates.hxx:11771, ConvertImageSetToEigenvectors, 192 lines | missing | **ANTs fails on it**: signal 11: |
+| `ConvertImageSetToMatrix`, 2D | ImageMath_Templates.hxx:11475, ConvertImageSetToMatrix, 199 lines | cases | 4 cases |
+| `ConvertImageSetToMatrix`, 3D | ImageMath_Templates.hxx:11475, ConvertImageSetToMatrix, 199 lines | cases | 5 cases |
+| `ConvertImageSetToMatrix`, 4D | ImageMath_Templates.hxx:11475, ConvertImageSetToMatrix, 199 lines | cases | 4 cases |
+| `RandomlySampleImageSetToCSV`, 2D | ImageMath_Templates.hxx:11674, RandomlySampleImageSetToCSV, 97 lines | cases | 1 cases |
+| `RandomlySampleImageSetToCSV`, 3D | ImageMath_Templates.hxx:11674, RandomlySampleImageSetToCSV, 97 lines | cases | 1 cases |
+| `RandomlySampleImageSetToCSV`, 4D | ImageMath_Templates.hxx:11674, RandomlySampleImageSetToCSV, 97 lines | cases | 1 cases |
+| `ConvertImageSetToEigenvectors`, 2D | ImageMath_Templates.hxx:11771, ConvertImageSetToEigenvectors, 192 lines | unproved | 1 cases: ANTs fails whatever it is given; larmorx's default does it |
+| `ConvertImageSetToEigenvectors`, 3D | ImageMath_Templates.hxx:11771, ConvertImageSetToEigenvectors, 192 lines | unproved | 1 cases: ANTs fails whatever it is given; larmorx's default does it |
+| `ConvertImageSetToEigenvectors`, 4D | ImageMath_Templates.hxx:11771, ConvertImageSetToEigenvectors, 192 lines | unproved | 1 cases: ANTs fails whatever it is given; larmorx's default does it |
 | `ConvertVectorToImage`, 2D | ImageMath_Templates.hxx:1461, ConvertVectorToImage, 61 lines | cases | 1 cases |
 | `ConvertVectorToImage`, 3D | ImageMath_Templates.hxx:1461, ConvertVectorToImage, 61 lines | cases | 1 cases |
 | `ConvertVectorToImage`, 4D | ImageMath_Templates.hxx:1461, ConvertVectorToImage, 61 lines | cases | 1 cases |
 | `ExtractContours`, 2D | ImageMath_Templates.hxx:8291, ExtractContours, 34 lines | cases | 1 cases |
 | `ExtractContours`, 3D | ImageMath_Templates.hxx:8291, ExtractContours, 34 lines | cases | 9 cases |
 | `ExtractContours`, 4D | ImageMath_Templates.hxx:8291, ExtractContours, 34 lines | cases | 1 cases |
-| `PropagateLabelsThroughMask`, 2D | ImageMath_Templates.hxx:8625, itkPropagateLabelsThroughMask, 176 lines | missing | ANTs writes o.nii.gz |
-| `PropagateLabelsThroughMask`, 3D | ImageMath_Templates.hxx:8625, itkPropagateLabelsThroughMask, 176 lines | missing | ANTs writes o.nii.gz |
-| `PropagateLabelsThroughMask`, 4D | ImageMath_Templates.hxx:8625, itkPropagateLabelsThroughMask, 176 lines | missing | ANTs writes o.nii.gz |
-| `FastMarchingExtension`, 2D | ImageMath_Templates.hxx:8514, FastMarchingExtension, 111 lines | missing | ANTs writes o.nii.gz |
-| `FastMarchingExtension`, 3D | ImageMath_Templates.hxx:8514, FastMarchingExtension, 111 lines | missing | ANTs writes o.nii.gz |
-| `FastMarchingExtension`, 4D | ImageMath_Templates.hxx:8514, FastMarchingExtension, 111 lines | missing | ANTs writes o.nii.gz |
-| `FastMarchingSegmentation`, 2D | ImageMath_Templates.hxx:8325, FastMarchingSegmentation, 11 lines | missing | ANTs prints: o.nii.gz7 This function has been disabled --- see PropagateLabelsThroughMask |
-| `FastMarchingSegmentation`, 3D | ImageMath_Templates.hxx:8325, FastMarchingSegmentation, 11 lines | missing | ANTs prints: o.nii.gz7 This function has been disabled --- see PropagateLabelsThroughMask |
-| `FastMarchingSegmentation`, 4D | ImageMath_Templates.hxx:8325, FastMarchingSegmentation, 11 lines | missing | ANTs prints: o.nii.gz7 This function has been disabled --- see PropagateLabelsThroughMask |
+| `PropagateLabelsThroughMask`, 2D | ImageMath_Templates.hxx:8625, itkPropagateLabelsThroughMask, 176 lines | cases | 5 cases |
+| `PropagateLabelsThroughMask`, 3D | ImageMath_Templates.hxx:8625, itkPropagateLabelsThroughMask, 176 lines | cases | 10 cases |
+| `PropagateLabelsThroughMask`, 4D | ImageMath_Templates.hxx:8625, itkPropagateLabelsThroughMask, 176 lines | cases | 3 cases |
+| `FastMarchingExtension`, 2D | ImageMath_Templates.hxx:8514, FastMarchingExtension, 111 lines | cases | 1 cases |
+| `FastMarchingExtension`, 3D | ImageMath_Templates.hxx:8514, FastMarchingExtension, 111 lines | cases | 3 cases |
+| `FastMarchingExtension`, 4D | ImageMath_Templates.hxx:8514, FastMarchingExtension, 111 lines | cases | 1 cases |
+| `FastMarchingSegmentation`, 2D | ImageMath_Templates.hxx:8325, FastMarchingSegmentation, 11 lines | no case |  |
+| `FastMarchingSegmentation`, 3D | ImageMath_Templates.hxx:8325, FastMarchingSegmentation, 11 lines | unproved | 1 cases: ANTs fails whatever it is given; larmorx's default does it |
+| `FastMarchingSegmentation`, 4D | ImageMath_Templates.hxx:8325, FastMarchingSegmentation, 11 lines | no case |  |
 | `TruncateImageIntensity`, 2D | ImageMath_Templates.hxx:966, TruncateImageIntensity, 154 lines | cases | 1 cases |
 | `TruncateImageIntensity`, 3D | ImageMath_Templates.hxx:966, TruncateImageIntensity, 154 lines | cases | 49 cases |
 | `TruncateImageIntensity`, 4D | ImageMath_Templates.hxx:966, TruncateImageIntensity, 154 lines | cases | 1 cases |
@@ -328,53 +328,53 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | `Translate`, 2D | ImageMath_Templates.hxx:12893, Translate, 41 lines | cases | 1 cases |
 | `Translate`, 3D | ImageMath_Templates.hxx:12893, Translate, 41 lines | cases | 4 cases |
 | `Translate`, 4D | ImageMath_Templates.hxx:12893, Translate, 41 lines | cases | 1 cases |
-| `NeighborhoodCorrelation`, 2D | ImageMath_Templates.hxx:12623, ImageMetrics, 145 lines | missing | ANTs prints: -0.127678 |
-| `NeighborhoodCorrelation`, 3D | ImageMath_Templates.hxx:12623, ImageMetrics, 145 lines | missing | ANTs prints: -0.0455864 |
-| `NeighborhoodCorrelation`, 4D | ImageMath_Templates.hxx:12623, ImageMetrics, 145 lines | missing | ANTs prints: -0.016808 |
-| `NormalizedCorrelation`, 2D | ImageMath_Templates.hxx:12623, ImageMetrics, 145 lines | missing | ANTs prints: -4.19061e-06 |
-| `NormalizedCorrelation`, 3D | ImageMath_Templates.hxx:12623, ImageMetrics, 145 lines | missing | ANTs prints: -0.00020146 |
-| `NormalizedCorrelation`, 4D | ImageMath_Templates.hxx:12623, ImageMetrics, 145 lines | missing | ANTs prints: -1.16247e-05 |
-| `Demons`, 2D | ImageMath_Templates.hxx:12623, ImageMetrics, 145 lines | missing | **ANTs writes and prints nothing**, exit 0 |
-| `Demons`, 3D | ImageMath_Templates.hxx:12623, ImageMetrics, 145 lines | missing | **ANTs writes and prints nothing**, exit 0 |
-| `Demons`, 4D | ImageMath_Templates.hxx:12623, ImageMetrics, 145 lines | missing | **ANTs writes and prints nothing**, exit 0 |
-| `Mattes`, 2D | ImageMath_Templates.hxx:12623, ImageMetrics, 145 lines | missing | ANTs prints: -0.183607 |
-| `Mattes`, 3D | ImageMath_Templates.hxx:12623, ImageMetrics, 145 lines | missing | ANTs prints: -0.0141241 |
-| `Mattes`, 4D | ImageMath_Templates.hxx:12623, ImageMetrics, 145 lines | missing | ANTs prints: -0.00141733 |
+| `NeighborhoodCorrelation`, 2D | ImageMath_Templates.hxx:12623, ImageMetrics, 145 lines | cases | 2 cases |
+| `NeighborhoodCorrelation`, 3D | ImageMath_Templates.hxx:12623, ImageMetrics, 145 lines | cases | 8 cases |
+| `NeighborhoodCorrelation`, 4D | ImageMath_Templates.hxx:12623, ImageMetrics, 145 lines | cases | 2 cases |
+| `NormalizedCorrelation`, 2D | ImageMath_Templates.hxx:12623, ImageMetrics, 145 lines | cases | 2 cases |
+| `NormalizedCorrelation`, 3D | ImageMath_Templates.hxx:12623, ImageMetrics, 145 lines | cases | 9 cases |
+| `NormalizedCorrelation`, 4D | ImageMath_Templates.hxx:12623, ImageMetrics, 145 lines | cases | 2 cases |
+| `Demons`, 2D | ImageMath_Templates.hxx:12623, ImageMetrics, 145 lines | cases | 1 cases |
+| `Demons`, 3D | ImageMath_Templates.hxx:12623, ImageMetrics, 145 lines | cases | 1 cases |
+| `Demons`, 4D | ImageMath_Templates.hxx:12623, ImageMetrics, 145 lines | cases | 1 cases |
+| `Mattes`, 2D | ImageMath_Templates.hxx:12623, ImageMetrics, 145 lines | cases | 2 cases |
+| `Mattes`, 3D | ImageMath_Templates.hxx:12623, ImageMetrics, 145 lines | cases | 8 cases |
+| `Mattes`, 4D | ImageMath_Templates.hxx:12623, ImageMetrics, 145 lines | cases | 2 cases |
 | `MinMaxMean`, 2D | ImageMath_Templates.hxx:12934, MinMaxMean, 230 lines | cases | 1 cases |
 | `MinMaxMean`, 3D | ImageMath_Templates.hxx:12934, MinMaxMean, 230 lines | cases | 1 cases |
 | `MinMaxMean`, 4D | ImageMath_Templates.hxx:12934, MinMaxMean, 230 lines | cases | 1 cases |
 | `PureTissueN4WeightMask`, 2D | ImageMath_Templates.hxx:13164, PureTissueN4WeightMask, 68 lines | cases | 1 cases |
 | `PureTissueN4WeightMask`, 3D | ImageMath_Templates.hxx:13164, PureTissueN4WeightMask, 68 lines | cases | 3 cases |
 | `PureTissueN4WeightMask`, 4D | ImageMath_Templates.hxx:13164, PureTissueN4WeightMask, 68 lines | cases | 1 cases |
-| `BlobDetector`, 2D | ImageMath_Templates.hxx:13911, BlobDetector, 265 lines | missing | ANTs writes o.nii.gz |
-| `BlobDetector`, 3D | ImageMath_Templates.hxx:13911, BlobDetector, 265 lines | missing | ANTs writes o.nii.gz |
-| `BlobDetector`, 4D | ImageMath_Templates.hxx:13911, BlobDetector, 265 lines | missing | ANTs writes o.nii.gz |
-| `MatchBlobs`, 2D | ImageMath_Templates.hxx:14176, MatchBlobs, 258 lines | missing | ANTs writes o.nii.gzconf2.nii.gz, o.nii.gzlm1.nii.gz, o.nii.gzlm2.nii.gz, temp_corrmat.csv, temp_distmat2.csv |
-| `MatchBlobs`, 3D | ImageMath_Templates.hxx:14176, MatchBlobs, 258 lines | missing | ANTs writes o.nii.gzconf2.nii.gz, o.nii.gzlm1.nii.gz, o.nii.gzlm2.nii.gz, temp_corrmat.csv, temp_distmat2.csv |
-| `MatchBlobs`, 4D | ImageMath_Templates.hxx:14176, MatchBlobs, 258 lines | missing | **ANTs fails on it**: exit 124: stopped after 120 s |
+| `BlobDetector`, 2D | ImageMath_Templates.hxx:13911, BlobDetector, 265 lines | cases | 6 cases |
+| `BlobDetector`, 3D | ImageMath_Templates.hxx:13911, BlobDetector, 265 lines | cases | 7 cases |
+| `BlobDetector`, 4D | ImageMath_Templates.hxx:13911, BlobDetector, 265 lines | cases | 3 cases |
+| `MatchBlobs`, 2D | ImageMath_Templates.hxx:14176, MatchBlobs, 258 lines | cases | 1 cases |
+| `MatchBlobs`, 3D | ImageMath_Templates.hxx:14176, MatchBlobs, 258 lines | no case |  |
+| `MatchBlobs`, 4D | ImageMath_Templates.hxx:14176, MatchBlobs, 258 lines | no case |  |
 | `Project`, 2D | ImageMath_Templates.hxx:12837, Project, 56 lines | cases | 1 cases |
 | `Project`, 3D | ImageMath_Templates.hxx:12837, Project, 56 lines | cases | 12 cases |
 | `Project`, 4D | ImageMath_Templates.hxx:12837, Project, 56 lines | cases | 1 cases |
-| `ComponentToVector`, 2D | ImageMath_Templates.hxx:5960, ComponentToVector, 51 lines | missing | ANTs writes o.nii.gz |
-| `ComponentToVector`, 3D | ImageMath_Templates.hxx:5960, ComponentToVector, 51 lines | missing | ANTs writes o.nii.gz |
-| `ComponentToVector`, 4D | ImageMath_Templates.hxx:5960, ComponentToVector, 51 lines | missing | ANTs writes o.nii.gz |
+| `ComponentToVector`, 2D | ImageMath_Templates.hxx:5960, ComponentToVector, 51 lines | cases | 1 cases |
+| `ComponentToVector`, 3D | ImageMath_Templates.hxx:5960, ComponentToVector, 51 lines | cases | 2 cases |
+| `ComponentToVector`, 4D | ImageMath_Templates.hxx:5960, ComponentToVector, 51 lines | cases | 1 cases |
 | `TileImages`, 2D | ImageMath_Templates.hxx:1120, TileImages, 130 lines | cases | 3 cases |
-| `TimeSeriesRegionCorr`, 2D | ImageMath_Templates.hxx:3199, TimeSeriesRegionCorr, 135 lines | missing | ANTs writes o.nii.gz |
-| `TimeSeriesRegionSCCA`, 2D | ImageMath_Templates.hxx:3024, TimeSeriesRegionSCCA, 175 lines | missing | **ANTs fails on it**: signal 11: |
+| `TimeSeriesRegionCorr`, 2D | ImageMath_Templates.hxx:3199, TimeSeriesRegionCorr, 135 lines | cases | 3 cases |
+| `TimeSeriesRegionSCCA`, 2D | ImageMath_Templates.hxx:3024, TimeSeriesRegionSCCA, 175 lines | cases | 1 cases |
 | `AverageLabels`, 2D | ImageMath_Templates.hxx:12377, AverageLabels, 79 lines | dead | ImageMath_Templates.hxx:12420: the images it averages into are never stored (ANTS-169); larmorx's default does it |
 | `AverageLabels`, 3D | ImageMath_Templates.hxx:12377, AverageLabels, 79 lines | cases | 1 cases |
 | `Check3TissueLabeling`, 2D | ImageMath_Templates.hxx:13569, Check3TissueLabeling, 342 lines | cases | 1 cases |
 | `Check3TissueLabeling`, 3D | ImageMath_Templates.hxx:13569, Check3TissueLabeling, 342 lines | cases | 6 cases |
-| `oldPropagateLabelsThroughMask`, 2D | ImageMath_Templates.hxx:8336, PropagateLabelsThroughMask, 178 lines | missing | ANTs writes o.nii.gz, o_label.nii.gz, o_speed.nii.gz |
-| `oldPropagateLabelsThroughMask`, 3D | ImageMath_Templates.hxx:8336, PropagateLabelsThroughMask, 178 lines | missing | ANTs writes o.nii.gz, o_label.nii.gz, o_speed.nii.gz |
+| `oldPropagateLabelsThroughMask`, 2D | ImageMath_Templates.hxx:8336, PropagateLabelsThroughMask, 178 lines | cases | 5 cases |
+| `oldPropagateLabelsThroughMask`, 3D | ImageMath_Templates.hxx:8336, PropagateLabelsThroughMask, 178 lines | cases | 5 cases |
 | `SetOrGetPixel`, 2D | ImageMath_Templates.hxx:1635, SetOrGetPixel, 109 lines | cases | 2 cases |
 | `SetOrGetPixel`, 3D | ImageMath_Templates.hxx:1635, SetOrGetPixel, 109 lines | cases | 4 cases |
 | `STAPLE`, 2D | ImageMath_Templates.hxx:12314, STAPLE, 63 lines | cases | 1 cases |
 | `STAPLE`, 3D | ImageMath_Templates.hxx:12314, STAPLE, 63 lines | cases | 3 cases |
-| `KinematicTensor`, 2D | ImageMath_Templates.hxx:14434, KinematicTensor, 158 lines | missing | ANTs writes o.nii.gz |
-| `KinematicTensor`, 3D | ImageMath_Templates.hxx:14434, KinematicTensor, 158 lines | missing | ANTs writes o.nii.gz |
-| `ConvertLandmarkFile`, 3D | ImageMath_Templates.hxx:1250, ConvertLandmarkFile, 44 lines | missing | ANTs writes o.vtk |
-| `ConvertLandmarkFile`, 4D | ImageMath_Templates.hxx:1250, ConvertLandmarkFile, 44 lines | missing | ANTs writes o.vtk |
+| `KinematicTensor`, 2D | ImageMath_Templates.hxx:14434, KinematicTensor, 158 lines | cases | 7 cases |
+| `KinematicTensor`, 3D | ImageMath_Templates.hxx:14434, KinematicTensor, 158 lines | cases | 14 cases |
+| `ConvertLandmarkFile`, 3D | ImageMath_Templates.hxx:1250, ConvertLandmarkFile, 44 lines | cases | 12 cases |
+| `ConvertLandmarkFile`, 4D | ImageMath_Templates.hxx:1250, ConvertLandmarkFile, 44 lines | cases | 2 cases |
 | `PASLQuantifyCBF`, 3D | ImageMath_Templates.hxx:3334, PASLQuantifyCBF, 87 lines | dead | itkImageSource.hxx:266: its filter has no method for ITK 5's threads (ANTS-203); larmorx's default does it |
 | `PASLQuantifyCBF`, 4D | ImageMath_Templates.hxx:3334, PASLQuantifyCBF, 87 lines | dead | itkImageSource.hxx:266: its filter has no method for ITK 5's threads (ANTS-203); larmorx's default does it |
 | `PASL`, 3D | ImageMath_Templates.hxx:3805, PASL, 195 lines | cases | 1 cases |
@@ -383,29 +383,29 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | `pCASL`, 4D | ImageMath_Templates.hxx:4000, pCASL, 193 lines | cases | 3 cases |
 | `TriPlanarView`, 3D | ImageMath_Templates.hxx:1294, TriPlanarView, 167 lines | cases | 5 cases |
 | `TriPlanarView`, 4D | ImageMath_Templates.hxx:1294, TriPlanarView, 167 lines | cases | 1 cases |
-| `4DTensorTo3DTensor`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | missing | ANTs writes o.nii.gz |
-| `ComponentTo3DTensor`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | missing | ANTs writes o.nii.gz |
-| `FuseNImagesIntoNDVectorField`, 3D | ImageMath_Templates.hxx:5765, FuseNImagesIntoNDVectorField, 56 lines | missing | ANTs writes o.nii.gz |
-| `ExtractComponentFrom3DTensor`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | missing | ANTs writes o.nii.gz |
-| `FSLTensorToITK`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | missing | ANTs writes o.nii.gz |
-| `ITKTensorToFSL`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | missing | ANTs writes o.nii.gz |
+| `4DTensorTo3DTensor`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | cases | 2 cases |
+| `ComponentTo3DTensor`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | cases | 1 cases |
+| `FuseNImagesIntoNDVectorField`, 3D | ImageMath_Templates.hxx:5765, FuseNImagesIntoNDVectorField, 56 lines | cases | 1 cases |
+| `ExtractComponentFrom3DTensor`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | cases | 6 cases |
+| `FSLTensorToITK`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | cases | 2 cases |
+| `ITKTensorToFSL`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | cases | 3 cases |
 | `MTR`, 3D | ImageMath_Templates.hxx:4193, MTR, 58 lines | cases | 2 cases |
-| `SmoothTensorImage`, 3D | ImageMath_Templates.hxx:6011, SmoothTensorImage, 33 lines | missing | ANTs writes o.nii.gz |
-| `TensorAxialDiffusion`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | missing | ANTs writes o.nii.gz |
-| `TensorColor`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | missing | ANTs writes o.nii.gz |
-| `TensorEigenvalue`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | missing | ANTs writes o.nii.gz |
-| `TensorFA`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | missing | ANTs writes o.nii.gz |
-| `TensorFANumerator`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | missing | ANTs writes o.nii.gz |
-| `TensorFADenominator`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | missing | ANTs writes o.nii.gz |
-| `TensorIOTest`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | missing | ANTs writes o.nii.gz |
-| `TensorMask`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | missing | ANTs writes o.nii.gz |
-| `TensorMeanDiffusion`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | missing | ANTs writes o.nii.gz |
-| `TensorRadialDiffusion`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | missing | ANTs writes o.nii.gz |
-| `TensorToLocalSpace`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | missing | ANTs writes o.nii.gz |
-| `TensorToPhysicalSpace`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | missing | ANTs writes o.nii.gz |
-| `TensorToVectorComponent`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | missing | ANTs writes o.nii.gz |
-| `TensorToVector`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | missing | ANTs writes o.nii.gz |
-| `ValidTensor`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | missing | ANTs writes o.nii.gz |
+| `SmoothTensorImage`, 3D | ImageMath_Templates.hxx:6011, SmoothTensorImage, 33 lines | cases | 3 cases |
+| `TensorAxialDiffusion`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | cases | 3 cases |
+| `TensorColor`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | cases | 5 cases |
+| `TensorEigenvalue`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | cases | 8 cases |
+| `TensorFA`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | cases | 5 cases |
+| `TensorFANumerator`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | cases | 3 cases |
+| `TensorFADenominator`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | cases | 3 cases |
+| `TensorIOTest`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | cases | 1 cases |
+| `TensorMask`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | cases | 3 cases |
+| `TensorMeanDiffusion`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | cases | 3 cases |
+| `TensorRadialDiffusion`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | cases | 3 cases |
+| `TensorToLocalSpace`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | cases | 3 cases |
+| `TensorToPhysicalSpace`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | cases | 3 cases |
+| `TensorToVectorComponent`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | cases | 9 cases |
+| `TensorToVector`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | cases | 5 cases |
+| `ValidTensor`, 3D | ImageMath_Templates.hxx:6044, TensorFunctions, 758 lines | cases | 3 cases |
 | `AverageOverDimension`, 4D | ImageMath_Templates.hxx:2983, AverageOverDimension, 41 lines | cases | 5 cases |
 | `CompCorrAuto`, 4D | ImageMath_Templates.hxx:4251, CompCorrAuto, 295 lines | cases | 4 cases |
 | `ComputeTimeSeriesLeverage`, 4D | ImageMath_Templates.hxx:3502, ComputeTimeSeriesLeverage, 136 lines | cases | 7 cases |
@@ -419,7 +419,7 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | `TimeSeriesInterpolationSubtraction`, 4D | ImageMath_Templates.hxx:2701, TimeSeriesInterpolationSubtraction, 104 lines | cases | 6 cases |
 | `TimeSeriesSimpleSubtraction`, 4D | ImageMath_Templates.hxx:2644, TimeSeriesSimpleSubtraction, 57 lines | cases | 3 cases |
 | `TimeSeriesSubset`, 4D | ImageMath_Templates.hxx:2567, TimeSeriesSubset, 77 lines | cases | 3 cases |
-| `TimeSeriesToMatrix`, 4D | ImageMath_Templates.hxx:3638, TimeSeriesToMatrix, 167 lines | cases | 2 cases |
+| `TimeSeriesToMatrix`, 4D | ImageMath_Templates.hxx:3638, TimeSeriesToMatrix, 167 lines | cases | 3 cases |
 
 ### ImageMath: operations named only by the help (4 of 4 complete)
 
@@ -2194,9 +2194,8 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 
 ## Where larmorx's code answers "not supported"
 
-- `crates/larmorx-ants/src/cli/image_math/confounds.rs:135`: larmorx: TimeSeriesToMatrix: MetaImage files (.mha) are not supported yet; name a .csv file
 - `crates/larmorx-ants/src/cli/image_math/grids.rs:60`: larmorx: {op}: {kind} spacing is not supported and may result in undefined behavior. (ANTs aborts: ITK throws)
-- `crates/larmorx-ants/src/cli/image_math/mod.rs:689`: larmorx: ImageMath operation '{op}' is not supported yet (supported: {})
+- `crates/larmorx-ants/src/cli/image_math/mod.rs:723`: larmorx: ImageMath operation '{op}' is not supported yet (supported: {})
 - `crates/larmorx-ants/src/cli/image_math/morphology.rs:82`: larmorx: {}: a radius of {rad} is not supported ({what})
 - `crates/larmorx-ants/src/cli/registration.rs:395`: MINC transform files (--minc 1) are not supported yet
 - `crates/larmorx-ants/src/cli/registration.rs:2274`: MINC transform files (--minc 1) are not supported yet

@@ -303,10 +303,7 @@ fn run_smooth(ctx: &mut Context<'_>) -> Result<(), OpError> {
     let name = ctx.required(4)?.to_owned();
     let sigma = f64::from(ctx.number(5)? as f32);
     let mut field = ctx.read_tensors(&name)?;
-    let _ = writeln!(
-        ctx.out,
-        "Returning Log(D) for log-euclidean math ops"
-    );
+    let _ = writeln!(ctx.out, "Returning Log(D) for log-euclidean math ops");
     let mode = ctx.notices.mode();
     ctx.notices.add(
         &defects::ANTS_223,
@@ -389,7 +386,10 @@ fn check_which(ctx: &mut Context<'_>, which: u32, count: u32) -> Result<(), OpEr
     }
     ctx.notices.add(
         &defects::ANTS_224,
-        format!("{given} is none of 0 to {}: another number is computed, as in ANTs", count - 1),
+        format!(
+            "{given} is none of 0 to {}: another number is computed, as in ANTs",
+            count - 1
+        ),
     );
     Ok(())
 }
@@ -445,9 +445,7 @@ fn run_vector_component(ctx: &mut Context<'_>) -> Result<(), OpError> {
 fn mask_of(ctx: &mut Context<'_>, field: &Field) -> Result<Vec<f32>, OpError> {
     let name = ctx.required(5)?.to_owned();
     let mask: AntsImage<f32> = ctx.read(&name)?;
-    Ok(ctx
-        .aligned(&name, &mask, field.image.size())?
-        .into_owned())
+    Ok(ctx.aligned(&name, &mask, field.image.size())?.into_owned())
 }
 
 /// `TensorColor`: `ImageMath 3 out TensorColor tensors [mask]`: an image of RGB bytes.

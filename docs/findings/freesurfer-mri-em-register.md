@@ -195,3 +195,25 @@ any count.
 - **Memory**: ds000005's `-skull` call, the port's peak resident set 515 MB at 4 and 8 threads (FreeSurfer's
   `#VMPC#` VmPeak 813,552 kB on the recorded run); the memory entry of `tests/parity/test_memory_peak.py` is relay
   58's.
+
+## 7. The searches in lanes (relay 83, 2026-12-24)
+
+Four fifths of the program's time went into one loop: the samples' log probability (some 3,000 samples) at each of the
+91,125 transforms of a search. It went through the samples once for each transform. Now 64 transforms go through them
+together, one a lane, in the processor's widest vectors (`src/mri_em_register/grid.rs` with `larmorx_core::wide`, the
+audited helper of 2026-12-22):
+
+- Each lane makes the same operations in the same order (the row's `float` sums, `nint`, the `double` density, the ranges'
+  sums and their total), so every mean has the same bits, in every vector (`tests/em_grid.rs`: SSE2, AVX2, AVX-512, counts
+  around the lanes' and the ranges', samples outside, a variance of 0, a mean that is no number, a coordinate past an
+  `int`).
+- The memory was as slow as the arithmetic: a transform's 3,000 voxels lie all over the head. A sample's voxels under 64
+  similar transforms lie side by side, and are now read one after the other.
+- What had to be avoided for the compiler to use the lanes: the conversion to `int` that checks its range (made one by one:
+  the whole part is taken from the low bits of a sum with 1.5 x 2^52), comparisons joined with `&&`, masks narrowed in
+  place (AVX2's masked stores are slow on AMD's processors).
+- One sample at one transform (`examples/fs_em_grid_time.rs`, 3,000 samples in 256^3 bytes, the least of 15, load 48): 60 to
+  170 ns one by one, 11 to 18 in SSE2's vectors, 7 to 10 in AVX2's, 2.7 to 3.8 in AVX-512's.
+- The program, recon-all's `-skull` call on ds000005 at 4 threads (both builds in turn, two rounds, load 45): 122 and 115 s
+  before, 40 and 35 s now; 311 s of processor time before, 57 now. The transform and the log are the same.
+- What is left: the EM alignment's gradient (two fifths), the samples' choice (a sixth, on one thread).

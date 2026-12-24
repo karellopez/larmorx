@@ -134,7 +134,9 @@ def is_tie(choices: list[Choice], mine: np.ndarray, theirs: np.ndarray, limit: f
     """Whether both answers are among the choices, and there is a choice at all."""
 
     def among(x: np.ndarray) -> bool:
-        return any(bool((np.abs(c.value - x) <= c.slack + limit).all()) for c in choices)
+        with np.errstate(all="ignore"):
+            near = [(c.value == x) | (np.abs(c.value - x) <= c.slack + limit) for c in choices]
+        return any(bool(n.all()) for n in near)
 
     several = any(c.slack > 0 or bool((c.value != choices[0].value).any()) for c in choices)
     return several and among(mine) and among(theirs)
@@ -216,7 +218,7 @@ class Mesh:
 
 
 def _apart(a: dict[int, float], b: dict[int, float]) -> bool:
-    return any(abs(a.get(v, 0) - b.get(v, 0)) > 1e-3 for v in {*a, *b})
+    return any(abs(a.get(v, 0) - b.get(v, 0)) > 1e-7 for v in {*a, *b})
 
 
 def on_sphere(points: np.ndarray, radius: float = 100.0) -> np.ndarray:
@@ -225,19 +227,29 @@ def on_sphere(points: np.ndarray, radius: float = 100.0) -> np.ndarray:
     return p / np.sqrt((p**2).sum(1, keepdims=True, dtype=np.float32)) * np.float32(radius)
 
 
+def at_places(mesh: Mesh, p: np.ndarray, value: Callable[[dict[int, float]], np.ndarray]) -> list[Choice]:  # fmt: skip
+    """The values at a point's nearest places on a surface, each with how far it moves when the point does by
+    :data:`EQUAL` along an axis: next to nothing, but on a sliver, whose weights rest on its height."""
+    found = [value(w) for w in mesh.places(p)]
+    moved = [value(w) for d in (*np.eye(3), *-np.eye(3)) for w in mesh.places(p + EQUAL * d)]
+    choices = []
+    for v in found:
+        near = [np.abs(m - v).max() for m in moved]
+        # (the same place moved, not another one)
+        choices.append(Choice(v, float(max((x for x in near if x < 100 * min(near) + 1e-9), default=0))))  # fmt: skip
+    return choices
+
+
 def projected(line: Line) -> Choices:
     """``-surface-sphere-project-unproject``: the triangles of *project-to* nearest to a vertex."""
     sphere, to, back = (line.gifti(n).surface() for n in line.params[:3])
     p, onto, places = on_sphere(sphere[0]), Mesh(on_sphere(to[0]), to[1]), on_sphere(back[0]).astype(float)  # fmt: skip
 
-    def choices(v: int, _: int, __: np.ndarray) -> list[Choice]:
-        found = []
-        for w in onto.places(p[v]):
-            q = sum(x * places[k] for k, x in w.items())
-            found.append(Choice(q / np.sqrt((q**2).sum()) * 100))
-        return found
+    def place(w: dict[int, float]) -> np.ndarray:
+        q = sum(x * places[k] for k, x in w.items())
+        return q / np.sqrt((q**2).sum()) * 100
 
-    return choices
+    return lambda v, c, theirs: at_places(onto, p[v].astype(float), place)
 
 
 def resampled(line: Line) -> Choices:
@@ -255,15 +267,21 @@ def resampled(line: Line) -> Choices:
     def column(row: np.ndarray, c: int) -> np.ndarray:
         return row if c < 0 else row[c : c + 1]
 
+    def mean(w: dict[int, float]) -> np.ndarray:
+        kept = {k: x for k, x in w.items() if keep[k]}
+        total = sum(kept.values()) or 1.0
+        return sum((x * values[k] for k, x in kept.items()), np.zeros(values.shape[1])) / total
+
     def direct(v: int, c: int, _: np.ndarray) -> list[Choice]:
+        p = b.points[v].astype(float)
+        if not largest:
+            return at_places(a, p, lambda w: column(mean(w), c))
         found = []
-        for w in a.places(b.points[v]):
-            w = {k: x for k, x in w.items() if keep[k]}
-            total = sum(w.values())
-            if largest and w:
-                found += [Choice(column(values[k], c)) for k, x in w.items() if x >= max(w.values()) * (1 - EQUAL)]  # fmt: skip
-            else:
-                found.append(Choice(column(sum((x * values[k] for k, x in w.items()), np.zeros(values.shape[1])) / (total or 1), c)))  # fmt: skip
+        for w in a.places(p):
+            kept = {k: x for k, x in w.items() if keep[k]}
+            most = max(kept.values(), default=0) * (1 - EQUAL)
+            found += [Choice(column(values[k], c)) for k, x in kept.items() if x >= most]
+            found += [] if kept else [Choice(column(np.zeros(values.shape[1]), c))]
         return found
 
     def around(v: int) -> np.ndarray:
@@ -281,22 +299,28 @@ def resampled(line: Line) -> Choices:
         return found.columns()[v]
 
     def shared(v: int, c: int, theirs: np.ndarray) -> list[Choice]:
+        # a vertex is resampled from its nearest triangle's data or, when others share theirs with it, from those, and
+        # each data vertex gives its whole area away: a vertex of either mesh that stands as near to two triangles of
+        # the other one decides that one way or the other, for its neighbours too. Any answer is a mean (with -largest,
+        # one) of the vertex's own data
+        ones = [{*w} for w in a.near(b.points[v])]
+        own, either = set().union(*ones), any(w != ones[0] for w in ones)
         near = around(v)
-        if largest:
-            if not len(near) or not (x := weights_of(v, near.tolist())).max() > 0:
-                return [Choice(np.zeros(1))]
-            return [Choice(column(values[k], c)) for k in near[x >= x.max() * (1 - EQUAL)]]
-        # a vertex is resampled from its nearest triangle's data or, when others share theirs with it, from those: a
-        # data vertex that stands as near to two triangles decides it either way, for its neighbours too. Any answer
-        # is a mean of the vertex's own data
-        places = a.places(b.points[v])
-        own, either = {k for w in places for k in w}, len(places) > 1
         for k in near:
-            ones = [set(w) for w in b.near(a.points[k])]
+            ones = [{*w} for w in b.near(a.points[k])]
             either |= any(w != ones[0] for w in ones)
             if any(v in w for w in ones):
                 own.add(int(k))
+        for k in np.flatnonzero(((b.points - b.points[v]) ** 2).sum(1) <= reach**2):
+            ones = [{*w} for w in a.near(b.points[k])]
+            either |= any(w != ones[0] for w in ones)
         own = [k for k in own if keep[k]]
+        if largest:
+            if either:
+                return [Choice(column(values[k], c)) for k in own]
+            if not len(near) or not (x := weights_of(v, near.tolist())).max() > 0:
+                return [Choice(np.zeros(1))]
+            return [Choice(column(values[k], c)) for k in near[x >= x.max() * (1 - EQUAL)]]
         if not either or not own:
             return []
         low, high = values[own].min(0), values[own].max(0)

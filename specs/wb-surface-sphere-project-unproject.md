@@ -45,11 +45,11 @@ the whole half-line from there through the third vertex for the triangle. Vertic
 that line go to a wrong place or to NaN. Corrected: a triangle without an inside is its edges. The
 notice gives the number of vertices whose place changes.
 
-**WB-25**: of the other triangles without an inside (the last two vertices at one place, three on one line) Workbench takes nearly
-all as their edges too, because their height comes out as 0 or its direction as no right angle. In a few in a thousand the rounding
-of single precision passes for a height, and the triangle is then taken for a half-plane: a point can be "nearest" to it at its
-distance from that plane, far from the triangle itself. Corrected: its edges, whenever a triangle's height is no more than a
-millionth of its longest side. The notice as for WB-11.
+**WB-25**: of the other triangles without an inside (the last two vertices at one place, three on one line) Workbench
+takes nearly all as their edges too, because their height comes out as 0 or its direction as no right angle. In a few
+in a thousand the rounding of single precision passes for a height, and the triangle is then taken for a half-plane: a
+point can be "nearest" to it at its distance from that plane, far from the triangle itself. Corrected: its edges,
+whenever a triangle's height is no more than a millionth of its longest side. The notice as for WB-11.
 
 ## 3. The output
 
@@ -59,9 +59,9 @@ but for the structure, which is *unproject-from*'s (`AnatomicalStructurePrimary`
 
 ## 4. Judging a clean room
 
-Decided 2026-12-24 (`specs/wb-command.md` §10): every coordinate within 1e-3 mm, on the suite's lines and on fMRIPrep's call with three recorded heads, both
-hemispheres. A tie: two triangles of *project-to* equally near that are no neighbours there (a fold); the answer must then be
-that of one of them. The replica gives Workbench's files byte for byte; Workbench's own spread is 0: it computes this on one
-thread. Speed: 123,004 vertices
-against 327,680 triangles take it 2.7 s on any number of threads (busy machine); the nearest triangle
-of neighbouring vertices is the same or a neighbour, which a clean room can use.
+Decided 2026-12-24 (`specs/wb-command.md` §10): every coordinate within 1e-3 mm, on the suite's lines and on
+fMRIPrep's call with three recorded heads, both hemispheres. A tie: two triangles of *project-to* equally near that
+are no neighbours there (a fold); the answer must then be that of one of them. The replica gives Workbench's files
+byte for byte; Workbench's own spread is 0: it computes this on one thread. Speed: 123,004 vertices against 327,680
+triangles take it 2.7 s on any number of threads (busy machine); the nearest triangle of neighbouring vertices is the
+same or a neighbour, which a clean room can use.

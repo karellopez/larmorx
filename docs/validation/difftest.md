@@ -221,12 +221,18 @@ difference: 17,114 agree, 632 name a correction that changed nothing on that cal
 ## Workbench's commands
 
 The suites of `wb_command` already draw lines with files made for them, so a command's descriptor is one line
-(`METRIC_MASK = line_tool("metric-mask")`) and its recipe the drawn line and its seed. With `reproduce` nothing may differ; by
-default a difference without a notice is a finding. Shrinking takes options away; the files stay the seed's, so a permanent case holds
-as long as its command's `draw` function stays as it is. A clean room's descriptor is `line_tool("metric-mask",
-implementation="clean-room")`: it is judged by value (`specs/wb-command.md` §10).
+(`METRIC_MASK = line_tool("metric-mask")`) and its recipe the drawn line and its seed. With `reproduce` nothing may
+differ; by default a difference without a notice is a finding. Shrinking takes options away; the files stay the
+seed's, so a permanent case holds as long as its command's `draw` function stays as it is. A clean room's descriptor
+is `line_tool("metric-mask", implementation="clean-room")`: it is judged by value (`specs/wb-command.md` §10).
 
-@TRIALS@
+The first trials (2026-12-24, seeds 20261224 and 20261224b, two cases at a time, half an hour each): 74,783 calls. The
+first one (41,688) found 14 differences of two kinds: the sign of a NaN that `-gaussian` gives a vertex without a
+thickness (11 calls; the compiler's order of two factors), and, in 3, a triangle whose corners lie on one line and
+that rounding gives an inside (WB-25): the replica's index left it out when it was far away, with `reproduce`, and did
+not name it by default. All corrected (`validation/difftest/cases/workbench-*`, `triage.toml`); the second one
+(33,095) has no difference. *Notice*: 12 calls where WB-11 changes weights but no digit of the file. *Undefined*: 3
+(WB-15).
 
 ## Memory and time limits; heavy cases
 

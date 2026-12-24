@@ -49,7 +49,13 @@ three heights:
 1. Every voxel within *b* of a vertex, with the larger of the two limits; so exact distances beyond the
    exact limit are kept where they are known. Then, from each voxel within the exact limit, its six
    neighbours that were not looked at, and so on outwards: one voxel past the exact limit is still exact.
-2. Every voxel, with the exact limit.
+2. Every voxel, with the exact limit; only those that get a distance count as looked at below.
+
+The voxels looked at form a *list*, which §3 goes through: in the first way those within *b* of a vertex, by the third
+index, then the second, then the first, and behind them the further ones that got an exact distance, in the order they
+were found in (from the first voxel of the list on; the neighbours by the first index up, down, the second up, down,
+the third up, down); in the second way those with an exact distance, by their indices as above. With an approximate
+limit of at least *b*, as by default, every voxel of the list has an exact distance, and its order does not matter.
 
 fMRIPrep's calls go the first way. A clean room may compute more voxels exactly than Workbench only where
 that keeps it within §5.
@@ -76,18 +82,20 @@ its length in millimetres.
 
 Outwards first:
 
-1. Every exact voxel, positive or negative, offers its value plus a step to each voxel around it that is not exact. A voxel
-   takes an offer when the sum's size does not exceed the approximate limit and it is less than what the voxel has from
-   this pass.
-2. The way begins at the positive exact voxels that have a neighbour (by a face) without an exact distance, and goes on from
-   the voxel on it with the least value: that value is final, and the voxel offers it plus a step to every voxel around
-   that is neither exact nor final. A step no longer than 1.01 times the longest of the three voxel steps also puts the voxel it
-   leads to on the way, with the least value offered to it by then, even when this very step's offer was not the least.
+1. Every voxel of the list, in its order, that has a value (an exact one, positive or negative, or one that a voxel
+   before it offered it in this pass) offers its value plus a step to each voxel around it that has no exact distance.
+   A voxel takes an offer when the sum's size does not exceed the approximate limit and it is less than what the voxel
+   has from this pass.
+2. The way begins at the voxels of the list with a positive value that have a neighbour (by a face) that was not
+   looked at. It goes on from the voxel on it with the least value: that value is final, and the voxel offers it plus
+   a step to every voxel around that is neither exact nor final. A step no longer than 1.01 times the longest of the
+   three voxel steps also puts the voxel it leads to on the way, with the least value offered to it by then, even when
+   this very step's offer was not the least.
 
-Then inwards, the same with every value's sign turned (so from the negative exact values, with the greatest sum), over voxels
-that the way outwards did not make final; what the first pass offered them does not count. (So a voxel far inside that a long
-step from outside touched in the first pass, without the way passing through it, gets its inside value; when the way
-inwards does not reach it, it keeps the outer one and is not in the region.)
+Then inwards, the same with every value's sign turned (so from the negative exact values, with the greatest sum), over
+voxels that the way outwards did not make final; what the first pass offered them does not count. (So a voxel far
+inside that a long step from outside touched in the first pass, without the way passing through it, gets its inside
+value; when the way inwards does not reach it, it keeps the outer one and is not in the region.)
 
 Voxels that no way reaches have the fill value.
 
@@ -98,13 +106,13 @@ way), else 0. Written in the order of the command line.
 
 ## 5. Judging a clean room
 
-Decided 2026-12-24 (`specs/wb-command.md` §10): every voxel within 1e-3 mm of Workbench's value, exact and approximate ones alike, so its sign may differ
-only within 1e-3 mm of the surface; the region of `-roi-out` the same; in a volume of whole numbers a value may fall on the
-next one. With `NORMALS` a sign is a tie where two places of the surface are equally near, or at a vertex two triangles
-equally parallel. On the suite's lines and on three recorded heads, both hemispheres, with a conformed grid, a 0.9 mm one and
-an oblique one. The ribbon that fMRIPrep makes of the two volumes: the same voxels, but for those whose middle lies on a
-surface (within 1e-5 mm). The replica gives Workbench's values bit for bit, whatever its number of threads: Workbench's
-own spread is 0.
+Decided 2026-12-24 (`specs/wb-command.md` §10): every voxel within 1e-3 mm of Workbench's value, exact and approximate
+ones alike, so its sign may differ only within 1e-3 mm of the surface; the region of `-roi-out` the same; in a volume
+of whole numbers a value may fall on the next one. With `NORMALS` a sign is a tie where two places of the surface are
+equally near, or at a vertex two triangles equally parallel. On the suite's lines and on three recorded heads, both
+hemispheres, with a conformed grid, a 0.9 mm one and an oblique one. The ribbon that fMRIPrep makes of the two
+volumes: the same voxels, but for those whose middle lies on a surface (within 1e-5 mm). The replica gives Workbench's
+values bit for bit, whatever its number of threads: Workbench's own spread is 0.
 
 Speed (first estimates, busy machine, 123,004 vertices, 160 x 192 x 192 voxels, default options):
 Workbench 28.7 s on one thread and 8.8 s on four; with 256 x 256 x 256 voxels 48.9, 16.8 and, on eight,

@@ -71,15 +71,17 @@ spread as in any sum (a region keeps them out).
 ## 4. The outputs
 
 *metric-out*: *metric-in*'s structure, and each column's name and palette. *roi-out*: one column without a
-name: 1 where a new vertex has a weight, 0 elsewhere; its structure is *metric-in*'s.
+name: 1 where a new vertex has a weight (also when the areas made it 0; with `-largest` it then has the value of the
+lowest of its vertices), 0 elsewhere; its structure is *metric-in*'s.
 
 ## 5. Judging a clean room
 
-Decided 2026-12-24 (`specs/wb-command.md` §10): each value within 1e-5 of the column's range, *roi-out* the same, on the suite's lines and three recorded heads.
-Ties: two triangles equally near (a folded sphere); in `ADAP_BARY_AREA` also a current vertex as near to two triangles of
-the new sphere, which decides step 2 one way or the other for the new vertices around it (the answer is then still a mean of
-the new vertex's own data); with `-largest`, two equal weights. The replica gives Workbench's files byte for byte,
-whatever the number of threads: Workbench's own spread is 0.
+Decided 2026-12-24 (`specs/wb-command.md` §10): each value within 1e-5 of the column's range, *roi-out* the same, on
+the suite's lines and three recorded heads. Ties: two triangles equally near (a folded sphere); in `ADAP_BARY_AREA`
+also a vertex of either mesh as near to two triangles of the other one, which decides step 2 or a sum of step 3 one
+way or the other for the new vertices around it (the answer is then still a mean of the new vertex's own data); with
+`-largest`, two equal weights. The replica gives Workbench's files byte for byte, whatever the number of threads:
+Workbench's own spread is 0.
 
 Speed (first estimates, busy machine, 123,004 vertices to
 163,842, two columns): Workbench 6.6 s on one thread and 3.9 s on four. Two searches for the nearest

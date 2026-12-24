@@ -46,6 +46,7 @@ label table, triangles, order of the arrays. A mirroring matrix does not turn th
 Volumes: their headers' messages appear twice for each file (its two matrices are made one after the
 other).
 
-**Judging a clean room.** Decided 2026-12-24 (`specs/wb-command.md` §10): every coordinate within 1e-4 mm, some ten times the rounding of the
-arithmetic above; the replica gives them bit for bit. A singular or not finite matrix: the same vertices are finite. Speed: 123,004 vertices take Workbench 0.5 s on any
-number of threads, nearly all of it reading and writing.
+**Judging a clean room.** Decided 2026-12-24 (`specs/wb-command.md` §10): every coordinate within 1e-4 mm, some ten
+times the rounding of the arithmetic above; the replica gives them bit for bit. A singular or not finite matrix: the
+same vertices are finite. Speed: 123,004 vertices take Workbench 0.5 s on any number of threads, nearly all of it
+reading and writing.

@@ -9,17 +9,18 @@ here with GCC 14.3 (`scripts/build_workbench_oracle.sh`).
 
 - 2.2.1 (July 2026) is the newest release. fMRIPrep 25.2.6's image has 2.0.1 (conda-forge, GCC 13.3, Qt 6.8.3).
   Between the two, of the thirteen commands' own files, eight are unchanged; changed:
-  `-surface-sphere-project-unproject` (17 lines, all of them help texts), `-metric-resample` and `-surface-resample` (6 each,
-  help texts), `-volume-to-surface-mapping` (135), `-metric-dilate` (943: the options about maps, and one loop for all three
-  methods in the place of three). The geodesic distances got new entry points and the same searches. **The numbers are the same**:
-  [workbench-versions.md](workbench-versions.md).
+  `-surface-sphere-project-unproject` (17 lines, all of them help texts), `-metric-resample` and `-surface-resample`
+  (6 each, help texts), `-volume-to-surface-mapping` (135), `-metric-dilate` (943: the options about maps, and one
+  loop for all three methods in the place of three). The geodesic distances got new entry points and the same
+  searches. **The numbers are the same**: [workbench-versions.md](workbench-versions.md).
 - The workspace's clone of the development branch has the same thirteen files as 2.2.1.
 - 2.2.1 reads GIFTI and palettes with Qt's `QXmlSimpleReader` (qt5compat), not with a parser of its own: the encoding,
   the entities, the messages and their line and column numbers are Qt's. The replica translates that parser
   (`src/qt/qxml.rs`, from qt5compat 6.9.1, the version the official build carries).
 - A CMake build of 2.2.1 with Qt 6.12 and GCC 14.3 gives the same values as the official build on 542 of the 547
-  chosen lines. The other five: its help says `Commit Date: unknown` (4 lines; it is built from an archive), and its zlib
-  1.3.2 does not report a cut `.gz` volume when it closes it (1.2.11's does). Its compressed bytes differ (another zlib), so it is compared by value (`LARMORX_WORKBENCH_ORACLE=gcc14`).
+  chosen lines. The other five: its help says `Commit Date: unknown` (4 lines; it is built from an archive), and its
+  zlib 1.3.2 does not report a cut `.gz` volume when it closes it (1.2.11's does). Its compressed bytes differ
+  (another zlib), so it is compared by value (`LARMORX_WORKBENCH_ORACLE=gcc14`).
 
 ## Defects
 
@@ -53,42 +54,44 @@ here with GCC 14.3 (`scripts/build_workbench_oracle.sh`).
 | WB-25 | c | `SignedDistanceHelper::unsignedDistToTri` | the y axis is what is left of the second side without its part along x, normalized: for corners on one line it is the rounding of that subtraction. `sanity == 0` or `abs(xhat.dot(yhat)) > 0.01` send most such triangles to their edges; the rest have an axis nearly at right angles by chance, all three "inside" tests compare with 0, and the point counts as over the face |
 | WB-26 | c | `GeodesicHelperBase` | the unfolding turns the far vertex about the edge along the direction from the edge to the base vertex; that direction is 0 when the base vertex is on the edge's line, so the far vertex's height is lost |
 
-**WB-25 was found by random testing** (2026-12-24, 3 of 41,688 calls): measured on 20,000 drawn triangles of each kind, 0.2 % of those
-with their last two corners at one place and 0.9 % of those with three corners in a row (drawn, so not exactly in a row) pass the two
-tests. The replica had it wrong in one way (its fast index left such a triangle out when it was far, with `reproduce`) and did
-not name it by default. **WB-26 was found by the checker by value** (`parity/workbench_ties.py`), whose ways along the surface are
-worked out from the specification: at one of 1,490 vertices looked at Workbench's distance was shorter than any way there is.
+**WB-25 was found by random testing** (2026-12-24, 3 of 41,688 calls): measured on 20,000 drawn triangles of each
+kind, 0.2 % of those with their last two corners at one place and 0.9 % of those with three corners in a row (drawn,
+so not exactly in a row) pass the two tests. The replica had it wrong in one way (its fast index left such a triangle
+out when it was far, with `reproduce`) and did not name it by default. **WB-26 was found by the checker by value**
+(`parity/workbench_ties.py`), whose ways along the surface are worked out from the specification: at one of 1,490
+vertices looked at Workbench's distance was shorter than any way there is.
 
 WB-11 cannot come from the spheres fMRIPrep uses, which have no such triangle; a registration that collapses an edge
 gives one.
 
-fMRIPrep's own calls meet none of WB-12 to WB-26, but for WB-20, whose condition (two parts of a region whose areas differ by
-less than 1 mm² around the largest) a real cortex does not have, and WB-17, which needs a flat surface.
+fMRIPrep's own calls meet none of WB-12 to WB-26, but for WB-20, whose condition (two parts of a region whose areas
+differ by less than 1 mm² around the largest) a real cortex does not have, and WB-17, which needs a flat surface.
 
 ## Kept as it is
 
-- `-create-signed-distance-volume`: the choice between marking voxels around vertices and looking at every one, by cost, changes
-  which voxels are exact, so a value beyond the exact limit can change with the number of voxels far away.
+- `-create-signed-distance-volume`: the choice between marking voxels around vertices and looking at every one, by
+  cost, changes which voxels are exact, so a value beyond the exact limit can change with the number of voxels far
+  away.
 - The same command: a voxel that a long step of the way outwards touched, without the way passing through it, keeps that
   value when the way inwards does not reach it, and is 0 in `-roi-out`.
 - `-nifti-output-range` goes through `float`; `NiftiIO::convertWrite` takes `::floor(double)` of its `long double` sum (the
   header is inside `namespace caret`, without `std::`'s overloads), so whole numbers above 2^53 are rounded first.
 - `FLOAT128` volumes hold x86's 80-bit `long double` in 16 bytes, not IEEE's 128-bit number.
-- `-metric-dilate -data-roi` without `-bad-vertex-roi`: a vertex of value 0 *outside* the region is bad and gets a value too; the
-  help says that only vertices with data are. The HCP's pipelines and fMRIPrep mask afterwards.
-- `-metric-dilate`: with a region the mean is a `double` sum over `float` weights computed once; without one, `float` sums in one
-  pass. The two differ in the last bits for the same vertices and weights. NaN as the distance passes the check (`distance < 0`)
-  and reaches the neighbours alone.
-- `-ribbon-constrained -gaussian`: the distances come from the signed distance's algorithm with the exact limit 3 times the
-  largest sigma and its *default* approximate limit of 20 mm (the call gives one argument fewer than its comment suggests: the
-  first 3 sigma is the fill value). Voxels beyond 3 of the largest sigma so have approximate distances; their weights are below
-  0.011 of a voxel on the surface.
+- `-metric-dilate -data-roi` without `-bad-vertex-roi`: a vertex of value 0 *outside* the region is bad and gets a
+  value too; the help says that only vertices with data are. The HCP's pipelines and fMRIPrep mask afterwards.
+- `-metric-dilate`: with a region the mean is a `double` sum over `float` weights computed once; without one, `float`
+  sums in one pass. The two differ in the last bits for the same vertices and weights. NaN as the distance passes the
+  check (`distance < 0`) and reaches the neighbours alone.
+- `-ribbon-constrained -gaussian`: the distances come from the signed distance's algorithm with the exact limit 3
+  times the largest sigma and its *default* approximate limit of 20 mm (the call gives one argument fewer than its
+  comment suggests: the first 3 sigma is the fill value). Voxels beyond 3 of the largest sigma so have approximate
+  distances; their weights are below 0.011 of a voxel on the surface.
 - `-interpolate` leaves `-gaussian`'s distances exact (`SignedDistanceHelper::dist` at each point).
 - `-myelin-style` with sigma 0 divides 0 by 0: every value is NaN.
 - `validateSpline` runs for volumes of one slice too, whose splines are never used: it reads one value before a row of one
   (`data[length - 2]`); larmorx only gives the warning about values that are no numbers.
-- Of two NaN in one sum the official build keeps the accumulator's in the ribbon's means and in the dilation, and the new one's in
-  `-interpolate`'s: the compiler's order of operands. Seen only with NaN of either sign in one volume.
+- Of two NaN in one sum the official build keeps the accumulator's in the ribbon's means and in the dilation, and the
+  new one's in `-interpolate`'s: the compiler's order of operands. Seen only with NaN of either sign in one volume.
 - `int tempindex`: more than 2^31 voxels overflow; larmorx refuses such a volume.
 - A mask of several columns: only the first counts, silently.
 - `hasNodeCorrespondence` accepts triangles turned over: two spheres of one mesh with opposite orientation.
@@ -135,11 +138,12 @@ thread:
 | the same, a mean, 1 column | 5185 / 2790 | 3984 / 1692 | 4126 / 1632 | |
 | `-surface-apply-warpfield` | 739 / 558 | 742 / 725 | 1088 / 666 | 70 / 36 |
 
-**A call that waits.** In the child's chain of 2026-12-24 (load 60) larmorx's `-metric-mask` of 60 columns took 24 and 27 s, once. Looked
-at the same day: the program's processor time is 1.4 to 1.5 s in every one of 29 runs and its wall time 0.8 to 1.4 s at a load of 45, also
-beside 6 GB of other writing (Workbench 1.9 to 2.5 s); traced, its longest single wait in the system is 15 ms. In a memory box that is full
-of written files that are not yet on the disk it takes 1.8 to 2.3 s: the system holds back whoever writes there. So it was the box and
-the disk: the program writes its 33 MB in one go.
+**A call that waits.** In the child's chain of 2026-12-24 (load 60) larmorx's `-metric-mask` of 60 columns took 24 and
+27 s, once. Looked at the same day: the program's processor time is 1.4 to 1.5 s in every one of 29 runs and its wall
+time 0.8 to 1.4 s at a load of 45, also beside 6 GB of other writing (Workbench 1.9 to 2.5 s); traced, its longest
+single wait in the system is 15 ms. In a memory box that is full of written files that are not yet on the disk it
+takes 1.8 to 2.3 s: the system holds back whoever writes there. So it was the box and the disk: the program writes its
+33 MB in one go.
 
 Workbench uses its threads in the signed distance, the resamplers' searches, the ribbon, the means of each map and the
 dilation, and runs everything else on one. Most of
@@ -149,15 +153,17 @@ threads without other bytes; reading takes 49 (XML 32, base64 and inflating 17, 
 
 **Where the speed of the distance comes from** (`src/quick.rs`, `src/winding.rs`), the answers bit for bit the original's:
 
-- The nearest triangle: a tree of eight boxes a node, searched from the last answer's triangle, with each triangle's plane
-  worked out once. The original's search visits every triangle of a leaf nearer than its best distance so far, so a triangle
-  that has the smallest distance of all, in a leaf nearer than that, is what it finds; where rounding leaves this open, or two
-  triangles share the distance and it matters which, its own search answers (0 of 354,000 voxels of a head).
-- The side: a volume whose third, second or first axis is vertical needs one look at the crossed triangles for each column, not
-  one ray through the octree for each voxel; other volumes a grid in the x-y plane. Where rounding says "crossed" beyond the
-  triangle's own range, the octree decides, as the original's boxes would.
-- The octree: grown level by level and in parallel. The original inserts one triangle after the other and splits a leaf at the
-  first multiple of 50 whose test passes; the children then get every triangle in the same order, so the tree is the same.
+- The nearest triangle: a tree of eight boxes a node, searched from the last answer's triangle, with each triangle's
+  plane worked out once. The original's search visits every triangle of a leaf nearer than its best distance so far,
+  so a triangle that has the smallest distance of all, in a leaf nearer than that, is what it finds; where rounding
+  leaves this open, or two triangles share the distance and it matters which, its own search answers (0 of 354,000
+  voxels of a head).
+- The side: a volume whose third, second or first axis is vertical needs one look at the crossed triangles for each
+  column, not one ray through the octree for each voxel; other volumes a grid in the x-y plane. Where rounding says
+  "crossed" beyond the triangle's own range, the octree decides, as the original's boxes would.
+- The octree: grown level by level and in parallel. The original inserts one triangle after the other and splits a
+  leaf at the first multiple of 50 whose test passes; the children then get every triangle in the same order, so the
+  tree is the same.
 
 **Where the speed of the mapping and the dilation comes from** (`src/ribbon.rs`, `src/geodesic.rs`, `src/dilation.rs`):
 

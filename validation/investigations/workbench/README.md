@@ -19,10 +19,10 @@ Tools on the suites `workbench-*` (`larmorx_validation.parity.workbench`), all w
   `--by-value` judges it as a clean room's chain: the files that nothing reads after them, but for proven ties;
 - `by_value.py <command> [--lines n] [--seed n]`: the proof of ties put to the test. It works a vertex's answer out from the
   specification alone, in double precision, and asks whether Workbench's own is among the answers it allows (@BYVALUE@);
-- `shaken.py <share> <program> ...`: a stand-in for a clean room: another `wb_command` whose files' numbers are shaken by at most
-  `share` of the largest one. As `LARMORX_WORKBENCH_BIN` (a one-line script that names it) it shows that the checker lets last bits
-  pass and nothing more. 2026-12-24, the multiband head's chain: shaken by 1e-7, 0 of 32 calls wrong; by 1e-6, one (two voxels of the
-  ribbon, moved by more than 1e-5 mm); by 1e-4, @SHAKEN4@;
+- `shaken.py <share> <program> ...`: a stand-in for a clean room: another `wb_command` whose files' numbers are shaken
+  by at most `share` of the largest one. As `LARMORX_WORKBENCH_BIN` (a one-line script that names it) it shows that
+  the checker lets last bits pass and nothing more. 2026-12-24, the multiband head's chain: shaken by 1e-7, 0 of 32
+  calls wrong; by 1e-6, one (two voxels of the ribbon, moved by more than 1e-5 mm); by 1e-4, @SHAKEN4@;
 - `versions.py <head>` and `versions_lines.py [suites]`: fMRIPrep's Workbench 2.0.1 against 2.2.1
   ([workbench-versions.md](../../../docs/findings/workbench-versions.md)).
 

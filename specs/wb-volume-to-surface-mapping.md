@@ -112,14 +112,14 @@ that holds a ball of the thickness's radius around the vertex.
 
 ## 6. Judging a clean room
 
-Decided 2026-12-24 (`specs/wb-command.md` §10), on the suite's lines and three functional series: `-enclosing` the same; `-trilinear`, `-cubic` and
-`-myelin-style` within 1e-5 of the column's range; `-ribbon-constrained` within 1e-4 of it; the same vertices without
-data. In the files of §4.4 the same voxels and weights (to their six digits). Ties: a point of a voxel that stands on a face
-of the polyhedron may fall either way, so a weight may differ by as many points as stand on faces (1 / n^3 each) and the
-value by what they can move it; a place exactly at the end of the volume (0.01 voxels beyond the outermost centre) has a value
-or 0; for `-myelin-style` a voxel exactly at one of the two limits; after `-dilate-missing` those of `-metric-dilate`. At most 1
-vertex, and 1 voxel in a table of weights, in 1,000. The replica gives Workbench's files byte for byte, whatever the number of
-threads.
+Decided 2026-12-24 (`specs/wb-command.md` §10), on the suite's lines and three functional series: `-enclosing` the
+same; `-trilinear`, `-cubic` and `-myelin-style` within 1e-5 of the column's range; `-ribbon-constrained` within 1e-4
+of it; the same vertices without data. In the files of §4.4 the same voxels and weights (to their six digits). Ties: a
+point of a voxel that stands on a face of the polyhedron may fall either way, so a weight may differ by as many points
+as stand on faces (1 / n^3 each) and the value by what they can move it; a place exactly at the end of the volume
+(0.01 voxels beyond the outermost centre) has a value or 0; for `-myelin-style` a voxel exactly at one of the two
+limits; after `-dilate-missing` those of `-metric-dilate`. At most 1 vertex, and 1 voxel in a table of weights, in
+1,000. The replica gives Workbench's files byte for byte, whatever the number of threads.
 
 Speed (first estimates, busy machine; 123,004 vertices, 240 volumes of 50 x 54 x 39 voxels): fMRIPrep's call: Workbench
 21.4 s on one thread, 10.8 s on eight; most of it is the polyhedra (12 s on one thread, asked point by point), then

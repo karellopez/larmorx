@@ -22,4 +22,5 @@ sMRIPrep has an interface for it; none of fMRIPrep 25.2's workflows runs it.
    bounding box of the warpfield`, and nothing is written.
 5. *out-surf*: *in-surf* with the new coordinates, everything else kept (`wb-command.md` §7.2).
 
-Judging a clean room. Decided 2026-12-24 (`specs/wb-command.md` §10): every coordinate within 1e-4 mm, on the suite's lines. Most of the time is the files.
+Judging a clean room. Decided 2026-12-24 (`specs/wb-command.md` §10): every coordinate within 1e-4 mm, on the suite's
+lines. Most of the time is the files.

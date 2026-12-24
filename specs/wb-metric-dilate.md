@@ -32,20 +32,20 @@ Values that are no numbers are good values, and spread.
 
 ## 3. Ways along the surface
 
-The distance of two vertices is the shortest way over steps of two kinds: along an edge (its length), and across an edge
-from one of the two vertices opposite it to the other, straight over its two triangles laid into one plane, when that
-line crosses the edge between its ends. An edge of more than two triangles counts for the first two.
-**WB-26**: when the first of the two vertices lies on the edge's own line (its triangle has no height), Workbench counts only the
-part of that step that runs along the edge, so the vertex across seems nearer than it is. Corrected: the whole step. The notice
-gives the number of vertices whose value changes.
+The distance of two vertices is the shortest way over steps of two kinds: along an edge (its length), and across an
+edge from one of the two vertices opposite it to the other, straight over its two triangles laid into one plane, when
+that line crosses the edge between its ends. An edge of more than two triangles counts for the first two. **WB-26**:
+when the first of the two vertices lies on the edge's own line (its triangle has no height), Workbench counts only the
+part of that step that runs along the edge, so the vertex across seems nearer than it is. Corrected: the whole step.
+The notice gives the number of vertices whose value changes.
 
 `-corrected-areas` (areas averaged over the subjects of a group surface): each step's length times (sqrt(A1) + sqrt(A2)) /
 (sqrt(a1) + sqrt(a2)), A the given areas of its two ends, a the surface's own (a third of each triangle around).
 
 ## 4. The new value of a bad vertex
 
-The *nearest* good vertex at most *distance* away, else the nearest of the good ones that an edge joins to it: "no matter how
-small *distance* is". Without one the value is 0. d is its distance.
+The *nearest* good vertex at most *distance* away, else the nearest of the good ones that an edge joins to it: "no
+matter how small *distance* is". Without one the value is 0. d is its distance.
 
 - `-nearest`: its value. (Of two equally near ones, which is taken depends on Workbench's order of search.)
 - otherwise a **weighted mean** of the good vertices within a reach r, each weighted by its area / (d_i / d)^e, with d_i /
@@ -68,10 +68,10 @@ With `-bad-vertex-roi` and not `-match-maps` the same vertices and weights serve
 
 ## 6. Judging a clean room
 
-Decided 2026-12-24 (`specs/wb-command.md` §10): values within 1e-4 of the column's range, but for ties: two vertices equally near, a vertex exactly as far as
-*distance* or the reach, two slopes equally steep (a value counts when some pair of good vertices within *distance* gives it
-with the slope of Workbench's pair). At most 1 vertex in 1,000 on real surfaces. The replica gives Workbench's files byte for
-byte, whatever the number of threads.
+Decided 2026-12-24 (`specs/wb-command.md` §10): values within 1e-4 of the column's range, but for ties: two vertices
+equally near, a vertex exactly as far as *distance* or the reach, two slopes equally steep (a value counts when some
+pair of good vertices within *distance* gives it with the slope of Workbench's pair). At most 1 vertex in 1,000 on
+real surfaces. The replica gives Workbench's files byte for byte, whatever the number of threads.
 
 Speed (first estimates, busy machine; 123,004 vertices, 240 columns): fMRIPrep's call: Workbench 142 s on one thread, 26 s
 on eight, because it searches anew for every column; columns with zeros at the same places need one search.

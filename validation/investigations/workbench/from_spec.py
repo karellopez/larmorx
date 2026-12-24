@@ -11,7 +11,7 @@ from math import gcd
 
 import numpy as np
 from larmorx_validation import oracle_cache
-from larmorx_validation.parity import workbench, workbench_values
+from larmorx_validation.parity import workbench, workbench_ties, workbench_values
 from larmorx_validation.parity.workbench_content import Gifti, Volume
 from larmorx_validation.parity.workbench_ties import Line, Mesh, Ways, nearest, on_sphere
 
@@ -41,8 +41,8 @@ def resampled(line: Line) -> tuple[np.ndarray, np.ndarray]:
     out, has = np.zeros((len(weights), values.shape[1])), np.zeros(len(weights), bool)
     for n, one in enumerate(weights):
         one = {c: w / given[c] * areas[0][c] if given[c] else 0.0 for c, w in one.items() if keep[c]}  # fmt: skip
-        total = sum(one.values())
-        if not one or not total:
+        total = sum(one.values()) or 1.0
+        if not one:
             continue
         has[n] = True
         if "-largest" in line.options:
@@ -102,24 +102,25 @@ class Distance:
         across = [np.cross(axes[1], axes[2]), np.cross(axes[2], axes[0]), np.cross(axes[0], axes[1])]  # fmt: skip
         heights = [abs(a @ c) / np.sqrt((c**2).sum()) for a, c in zip(axes, across, strict=True)]
         ball = self.exact + sizes.min()
-        index = np.stack(np.meshgrid(*map(np.arange, self.dims), indexing="ij"), -1).reshape(-1, 3)
+        # (the first index runs fastest)
+        index = np.array(list(np.ndindex(*self.dims[::-1])))[:, ::-1]
         faces = [*np.eye(3, dtype=int), *-np.eye(3, dtype=int)]
         if 2.9 * np.prod(self.dims) > len(self.points) * ball**3 / np.prod(heights):
             most = max(self.exact, self.limit)
             middles = index @ self.form[:3, :3].T + self.form[:3, 3]
             close = [bool((((self.points - m) ** 2).sum(1) <= ball**2).any()) for m in middles]
-            todo = [v for v in map(tuple, index[close].tolist()) if self.ask(v, most)]
-            while todo:
-                v = todo.pop()
-                if abs(self.values[v]) > self.exact:
+            self.order = [v for v in map(tuple, index[close].tolist()) if self.ask(v, most) or True]
+            for v in self.order:
+                # (the list grows while it is gone through)
+                if not self.final[v] or abs(self.values[v]) > self.exact:
                     continue
                 for s in faces:
                     w = tuple(int(x) for x in np.add(v, s))
                     if self._inside(w) and not self.asked[w] and self.ask(w, most):
-                        todo.append(w)
+                        self.order.append(w)
         else:
-            for v in map(tuple, index.tolist()):
-                self.ask(v, self.exact)
+            self.order = [v for v in map(tuple, index.tolist()) if self.ask(v, self.exact)]
+            self.asked = self.final.copy()
         if self.limit > self.exact:
             some = [
                 tuple(x - self.around for x in k) for k in np.ndindex(*[2 * self.around + 1] * 3)
@@ -151,11 +152,13 @@ class Distance:
             return beside
 
         queue = []
-        for v in map(tuple, np.argwhere(exact).tolist()):
+        for v in self.order:
+            if not exact[v] and not reached[v]:
+                continue
             d = float(self.values[v] * sign)
             around(v, d)
             faced = [tuple(int(x) for x in np.add(v, s)) for s in faces]
-            if d > 0 and any(self._inside(w) and not exact[w] for w in faced):
+            if d > 0 and any(self._inside(w) and not self.asked[w] for w in faced):
                 queue.append((d, v))
         heapq.heapify(queue)
         done = np.zeros(self.dims, bool)
@@ -176,7 +179,7 @@ def main() -> None:
     args = parser.parse_args()
     command = workbench.commands()[f"workbench-{args.command}"]
     oracle_cache.begin_case("from-spec")
-    rng, how, worst = np.random.default_rng(args.seed), Counter(), 0.0
+    rng, how, worst, ties = np.random.default_rng(args.seed), Counter(), 0.0, 0
     for i in range(args.lines):
         drawn: list[str] = []
         at = workbench.Folder(lambda where, drawn=drawn: drawn.append(command.draw(rng, where)))
@@ -201,6 +204,12 @@ def main() -> None:
                 mine, has = resampled(line)
                 limits = workbench_values.within(theirs, workbench_values.SHARE["metric-resample"])
                 far = workbench_values.beyond(mine, theirs, limits)
+                choices = workbench_ties.resampled(line)
+                for v, c in np.argwhere(far):
+                    x, y = (z[v, c : c + 1].astype(float) for z in (mine, theirs))
+                    far[v, c] = not workbench_ties.is_tie(choices(int(v), int(c), y), x, y, float(limits[c]))  # fmt: skip
+                    ties += not far[v, c]
+                    mine[v, c] = theirs[v, c]
                 worst = max(worst, float(np.nanmax(np.abs(mine - theirs) / np.maximum(limits, 1e-30))))  # fmt: skip
                 name, region = line.options.get("-valid-roi-out", [""])[0], has
                 other = Gifti.of(files[name].raw).columns()[:, 0] > 0 if name else has
@@ -219,7 +228,9 @@ def main() -> None:
                 print(f"[{i}] {wrong} of {far.size} numbers, {regions} of the region: {drawn[0]}"[:300])  # fmt: skip
         finally:
             at.close()
-    print(args.command, dict(how), f"the largest difference {worst:.2g} of the threshold")
+    print(
+        args.command, dict(how), f"the largest difference {worst:.2g} of the threshold; {ties} ties"
+    )
 
 
 if __name__ == "__main__":

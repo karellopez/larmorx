@@ -89,12 +89,11 @@ A command has parameters in a fixed order, inputs before outputs, and options, e
 
 ## 4. Messages
 
-Standard error gets `<empty line><Level>: <text><empty line><empty line>`, that is a line feed, the
-level's word, the text, two line feeds. Levels, from the most to the least serious: `SEVERE`,
-`WARNING`, `INFO`, `CONFIG`, `FINE`, `FINER`, `FINEST`; the default prints the first three. The words
-printed are `SEVERE`, `WARNING`, `Info`, `Config`, `Fine`, `Finer`, `Finest`. `-logging <level>` prints that level and the ones before it;
-`OFF` prints none, `ALL` all; another word: `unrecognized logging level: '<x>'`. Errors are always
-printed.
+Standard error gets `<empty line><Level>: <text><empty line><empty line>`, that is a line feed, the level's word, the
+text, two line feeds. Levels, from the most to the least serious: `SEVERE`, `WARNING`, `INFO`, `CONFIG`, `FINE`,
+`FINER`, `FINEST`; the default prints the first three. The words printed are `SEVERE`, `WARNING`, `Info`, `Config`,
+`Fine`, `Finer`, `Finest`. `-logging <level>` prints that level and the ones before it; `OFF` prints none, `ALL` all;
+another word: `unrecognized logging level: '<x>'`. Errors are always printed.
 
 ## 5. Provenance
 
@@ -276,8 +275,8 @@ An array without rows is counted in `NumberOfDataArrays` and not written.
 
 ## 9. NIfTI headers
 
-A volume is a NIfTI-1 (`n+1`) or NIfTI-2 (`n+2`) single file of either byte order; `.gz` in its name:
-through zlib, which reads uncompressed files too. Extensions are read over; one with an impossible size ends them. What is refused,
+A volume is a NIfTI-1 (`n+1`) or NIfTI-2 (`n+2`) single file of either byte order; `.gz` in its name: through zlib,
+which reads uncompressed files too. Extensions are read over; one with an impossible size ends them. What is refused,
 in this order (`<x>` the name as given; *in form* means after `error reading NIfTI file <x>: ` and in §6's form):
 
 | What | Text |
@@ -294,17 +293,17 @@ in this order (`<x>` the name as given; *in form* means after `error reading NIf
 | the binary data type | `file uses the binary datatype, which is unsupported: <x>` |
 | not compressed, and shorter than its data say | `nifti file is truncated: <x>` |
 
-WARNINGs, before the last two: `datatype disagrees with bitpix in file '<x>'` (the type counts), and for a NIfTI-1 file whose
-`vox_offset` is below 352, which has no extensions then: `in file '<x>', vox_offset is <n>, nifti standard specifies
-that it should be at least 352, assuming malformed file with no extender`.
+WARNINGs, before the last two: `datatype disagrees with bitpix in file '<x>'` (the type counts), and for a NIfTI-1
+file whose `vox_offset` is below 352, which has no extensions then: `in file '<x>', vox_offset is <n>, nifti standard
+specifies that it should be at least 352, assuming malformed file with no extender`.
 
-**The matrix from indices to millimetres** (`float`): the sform's rows when its code is not 0; else the
-qform (NIfTI's quaternion with a, b, c, d in `float`; a = 0 when b² + c² + d² is between 1 and 1.01,
-and no qform above, with the WARNING `found quaternion with length greater than 1 in file '<x>'`; each row times the three voxel sizes, the third column's sign
-turned when `pixdim[0]` is negative); else the voxel sizes on the diagonal, with
-the WARNING `no sform or qform code found, using ANALYZE coordinates for file '<x>'`. Then by
-the spatial unit: metres times 1000, micrometres times 0.001 (every element but the last one),
-millimetres or none as they are, another one with the WARNING `unrecognized spatial unit in file '<x>'`.
+**The matrix from indices to millimetres** (`float`): the sform's rows when its code is not 0; else the qform (NIfTI's
+quaternion with a, b, c, d in `float`; a = 0 when b² + c² + d² is between 1 and 1.01, and no qform above, with the
+WARNING `found quaternion with length greater than 1 in file '<x>'`; each row times the three voxel sizes, the third
+column's sign turned when `pixdim[0]` is negative); else the voxel sizes on the diagonal, with the WARNING `no sform
+or qform code found, using ANALYZE coordinates for file '<x>'`. Then by the spatial unit: metres times 1000,
+micrometres times 0.001 (every element but the last one), millimetres or none as they are, another one with the
+WARNING `unrecognized spatial unit in file '<x>'`.
 
 WARNINGs about headers that contradict themselves, in this order: `sform and qform are flipped in file
 '<x>'` (a qform is there, and the sign of the determinant's handedness is not `pixdim[0]`'s);
@@ -428,17 +427,19 @@ the recorded heads and the chain below:
    volume its header and Caret's extension, all as content (numbers in texts to six digits); `-metric-mask`,
    `-metric-fill-holes`, `-metric-remove-islands`, `-enclosing`; and every list of vertices or voxels with or without data
    (`-valid-roi-out`, `-bad-vertices-out`, `-roi-out`).
-2. **Numbers** by the threshold in each command's file. A share is one of the range of the column's finite values (and at
-   least a millionth of the largest one). Millimetres are meant for a surface of a head's size, whose largest coordinate is
-   between 10 and 100 mm; smaller and larger ones have thresholds in proportion. NaN and infinity stand where Workbench's do.
+2. **Numbers** by the threshold in each command's file. A share is one of the range of the column's finite values (and
+   at least a millionth of the largest one). Millimetres are meant for a surface of a head's size, whose largest
+   coordinate is between 10 and 100 mm; smaller and larger ones have thresholds in proportion. NaN and infinity stand
+   where Workbench's do.
 3. **A tie** is a place where Workbench's answer rests on a choice between equal things: two distances equal within 1e-5
    mm, two slopes or two weights equal within 1e-5 of their size; so also a point that stands within 1e-5 mm of a face. A
    vertex beyond the threshold counts as a tie only when the checker proves it: both answers are among those that the choice
    allows. On a real surface at most 1 vertex in 1,000 may be one. Every other difference fails.
-4. **The chain.** fMRIPrep's calls one after the other, with the clean room's commands alone, each reading what the one before
-   wrote, on three heads (`validation/investigations/workbench/chain.py <head> --by-value`): the last files within 1e-3 of
-   each column's range but for vertices that get data from a proven tie, the same vertices without data, and the same voxels
-   in the ribbon between the two surfaces (but for voxels whose middle lies on one, within 1e-5 mm).
+4. **The chain.** fMRIPrep's calls one after the other, with the clean room's commands alone, each reading what the
+   one before wrote, on three heads (`validation/investigations/workbench/chain.py <head> --by-value`): the last files
+   within 1e-3 of each column's range but for vertices that get data from a proven tie, the same vertices without
+   data, and the same voxels in the ribbon between the two surfaces (but for voxels whose middle lies on one, within
+   1e-5 mm).
 
 Not compared: the words of the help (that there is one is); the texts of what is no valid GIFTI file, palette or extension
 after `File is not a valid GIFTI file:`, `Failed to parse Palette XML:` and `Failed to parse caret volume extension:`;

@@ -4276,7 +4276,7 @@ defects! {
     FS_2106 = "FS-2106", "FreeSurfer", true,
         "a program that reads a second DICOM series in one run takes the first one's images again after freeing them: it crashes or reads memory contents; larmorx reads each series by itself (reproduce: status 134), noted";
     FS_2107 = "FS-2107", "FreeSurfer", true,
-        "the scale factor MGH's scanners put in each DICOM file's comment is undone by its place in a list: a series in which some files tell none gets other slices' factors, one whose files hold a volume each reads past the list's end, and a series of one file is not corrected at all; larmorx gives every slice its own file's factor by default (reproduce: FreeSurfer's, with 1 where it reads past the end), noted";
+        "the scale factor MGH's scanners put in the comment of a DICOM file is not undone for a series of one file, and goes to other slices when the factors told are not one for each slice; larmorx gives every slice its own file's factor by default (reproduce: FreeSurfer's), noted";
     FS_2108 = "FS-2108", "FreeSurfer", true,
         "an option in mri_convert's --dcm2niix-opts without '=', or a comma in the folder of --dcm2niix-outdir, crashes the program (status 139); larmorx says which option has no value, status 1, and takes the folder's name whole (reproduce: status 139), noted";
     FS_2109 = "FS-2109", "FreeSurfer", true,
@@ -4305,6 +4305,10 @@ defects! {
         "mri_convert --no-rescale-dicom (or FS_RESCALE_DICOM=0) does nothing for the default DICOM reader: the values come out scaled all the same, and only NII_RESCALE_OFF, which no text names, turns it off; larmorx leaves the values as they are by default (reproduce: scaled), noted";
     FS_2121 = "FS-2121", "FreeSurfer", true,
         "mri_convert --bvec-scanner (or FS_DESIRED_BVEC_SPACE=1) does nothing for the default DICOM reader: the gradient directions stay along the image's axes; larmorx gives scanner directions by default (reproduce: the image's), noted";
+    FS_2122 = "FS-2122", "FreeSurfer", true,
+        "mri_convert --dcm2niix-opts f=<pattern>: %f, the name of the folder of the files, gives nothing; larmorx gives the folder's name by default (reproduce: nothing), noted";
+    FS_2123 = "FS-2123", "FreeSurfer", true,
+        "a DICOM series with fewer scale factors of MGH's scanners than slices (files without one, or files that hold a volume each): the slices past the last factor are divided by memory contents; larmorx gives every slice its own file's factor by default (reproduce: 1 there), noted";
     FS_1578 = "FS-1578", "FreeSurfer", true,
         "mris_fix_topology -save builds each file name (the folder, a slash and the file's own name) in a 500-byte buffer: a folder name long enough to make a name of 500 bytes or more overflows it (undefined behaviour); larmorx writes the whole name in both modes, noted";
     FS_1579 = "FS-1579", "FreeSurfer", true,

@@ -13,10 +13,10 @@
 //! file's comment. [`crate::mriio_series`] makes volumes of them.
 //!
 //! Defects (`docs/findings/freesurfer-dicom.md`): FS-2106 (a second series in one run), FS-2107
-//! (the scale factors), FS-2108 (options without a value), FS-2109 (options beside a single file),
+//! and FS-2123 (the scale factors), FS-2108 (options without a value), FS-2109 (options beside a single file),
 //! FS-2110 (nothing converted), FS-2111 (its information asked for), FS-2113 (the older loaders'
 //! options), FS-2114 (the list's name),
-//! FS-2115 (long paths), FS-2117 (the information's `AcquisitionType`).
+//! FS-2115 (long paths), FS-2117 (the information's `AcquisitionType`), FS-2122 (`%f`).
 
 use std::borrow::Cow;
 use std::io;
@@ -25,6 +25,7 @@ use std::path::{Path, PathBuf};
 use larmorx_core::cfmt;
 use larmorx_core::defects::{
     FS_2106, FS_2107, FS_2108, FS_2109, FS_2110, FS_2111, FS_2113, FS_2114, FS_2115, FS_2117,
+    FS_2122, FS_2123,
 };
 use larmorx_dcm2niix::series::{
     Conflict, Converted, Folder, Gradients, Options, Output, Series, Sidecar, Stack, Which, convert,
@@ -69,13 +70,18 @@ pub struct Given {
 /// Takes the images of the series; writes what the options ask for beside them.
 struct Kept {
     beside: Folder,
+    /// Its name as it was given.
+    shown: Shown,
     /// Whether names are looked for on the disk: something will be written, or FreeSurfer would look.
     names: bool,
+    /// Whether an image was given a name: FreeSurfer has looked for files of that name by then.
+    named: bool,
     images: Vec<(Series, Image)>,
 }
 
 impl Output for Kept {
     fn place(&mut self, name: &str, conflict: Conflict, log: &mut Messages) -> Option<PathBuf> {
+        self.named = true;
         if self.names {
             self.beside.place(name, conflict, log)
         } else {
@@ -96,7 +102,13 @@ impl Output for Kept {
     }
 
     fn text(&mut self, path: &Path, text: &[u8]) -> io::Result<()> {
-        self.beside.text(path, text)
+        let mut text = self.shown.line(text).into_owned();
+        // (the compiler of FreeSurfer's own copy)
+        let (theirs, built) = (b"  GCC14.3.0 ", b"  GCC8.4.0 ");
+        if let Some(at) = text.windows(theirs.len()).position(|w| w == theirs) {
+            text.splice(at..at + theirs.len(), built.iter().copied());
+        }
+        self.beside.text(path, &text)
     }
 
     fn dataset(&mut self, folder: &Path, files: &[(&str, String)]) -> io::Result<()> {
@@ -109,6 +121,7 @@ impl Output for Kept {
 }
 
 /// Paths as they were given, for the messages: what stands for each in the run's own folder.
+#[derive(Clone, Default)]
 struct Shown(Vec<(Vec<u8>, Vec<u8>)>);
 
 impl Shown {
@@ -179,7 +192,17 @@ impl Reader<'_, '_> {
                 "b" if yes(v) => create = true,
                 "b" => {}
                 "ba" => o.anonymous = !v.starts_with(['n', 'N']),
-                "f" => v.clone_into(&mut o.name),
+                "f" => {
+                    v.clone_into(&mut o.name);
+                    if v.contains("%f") || v.contains("%F") {
+                        self.g
+                            .notices
+                            .add(&FS_2122, "the folder's name in dcm2niix's option f=");
+                        if self.g.notices.reproduce() {
+                            o.name = v.replace("%f", "").replace("%F", "");
+                        }
+                    }
+                }
                 "i" => o.ignore_derived = yes(v),
                 "m" if no(v) => o.stack = Stack::Never,
                 "m" if yes(v) || v.starts_with('1') => o.stack = Stack::Always,
@@ -303,7 +326,7 @@ impl Reader<'_, '_> {
         let from = set.list.clone().unwrap_or(folder);
         self.long(&from, "the folder of the DICOM files");
         let path = resolve(self.dir, file);
-        let mut shown = Shown(Vec::new());
+        let mut shown = Shown::default();
         shown.add(&path, file);
         if set.single_file {
             self.say(&format!("[INFO] converting single dicom {file} ..."));
@@ -346,6 +369,8 @@ impl Reader<'_, '_> {
             path
         } else {
             let input = resolve(self.dir, &from);
+            // (a list names its files itself)
+            shown = Shown::default();
             shown.add(&input, &from);
             let list = input.is_file();
             wanted.options.single_file = list;
@@ -375,12 +400,18 @@ impl Reader<'_, '_> {
         shown.add(&beside, &wanted.outdir);
         let mut kept = Kept {
             beside: Folder::new(beside),
+            shown: shown.clone(),
             names: wanted.options.sidecar != Sidecar::None
                 || wanted.options.text
                 || self.g.notices.reproduce(),
+            named: false,
             images: Vec::new(),
         };
         let mut done = convert(&input, &wanted.options, &mut kept);
+        if kept.named && self.g.notices.reproduce() {
+            // (`errno` since: the next error of the program prints it)
+            self.g.errno = ENOENT;
+        }
         let messages = std::mem::take(&mut done.messages);
         self.niix_messages(&messages, Some(&done), &shown);
         self.g.notices.extend(std::mem::take(&mut done.notices));
@@ -458,12 +489,17 @@ impl Reader<'_, '_> {
     fn given(&mut self, series: Series, image: Image, done: &Converted) -> Given {
         let Image { header, voxels } = image;
         let begins = series.begins;
-        let first = if series.files.first() == Some(&begins) {
-            series.header
-        } else {
-            // (the slices were put in order by their places since)
-            done.headers[begins].clone()
+        // (as it was before the image told more of it; the echo is the image's own)
+        let quiet = Prefs {
+            freesurfer: true,
+            defects: self.g.notices.mode(),
+            ..Prefs::default()
         };
+        let mut first = read_header(&done.files[begins], &quiet).header;
+        if series.files.len() == 1 {
+            let own = &series.header;
+            (first.te, first.tr, first.echo_num) = (own.te, own.tr, own.echo_num);
+        }
         let scales = self.scales(&series.files, &header, done);
         Given {
             header,
@@ -496,8 +532,9 @@ impl Reader<'_, '_> {
         if told.len() == slices && kept.len() == slices {
             return kept;
         }
+        let short = !kept.is_empty() && kept.len() < slices;
         self.g.notices.add(
-            &FS_2107,
+            if short { &FS_2123 } else { &FS_2107 },
             format!(
                 "scale factors in {} of the {} files of an image of {slices} slices",
                 told.iter().flatten().count(),
@@ -505,10 +542,9 @@ impl Reader<'_, '_> {
             ),
         );
         if self.g.notices.reproduce() {
-            // (past the end of FreeSurfer's list: memory contents, 1 here)
             let mut kept = kept;
-            if !kept.is_empty() {
-                kept.resize(slices.max(kept.len()), 1.0);
+            if short {
+                kept.resize(slices, 1.0); // (memory contents there)
             }
             return kept;
         }
@@ -714,5 +750,7 @@ fn protocol(file: &[u8], alt: bool) -> Vec<u8> {
     out
 }
 
+/// Linux's number for a file that is not there.
+const ENOENT: i32 = 2;
 /// `TMPSTRLEN`.
 const PIECE: usize = 10_000;

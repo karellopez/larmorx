@@ -407,7 +407,8 @@ class Replays:
                         env=env,
                         cwd=cwd,
                         capture_output=True,
-                        timeout=timeout,
+                        # (twice FreeSurfer's limit on a head: other work shares the machine)
+                        timeout=timeout if head is None else 2 * timeout,
                     )
                     done = core.Completed([], p.returncode, p.stdout, p.stderr)
                 if done.timed_out:

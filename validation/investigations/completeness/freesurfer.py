@@ -117,6 +117,13 @@ class Try:
     hand: calls.Hand | None = None
 
 
+class Killed(Exception):
+    """A run the memory box ended."""
+
+
+KILLED = "the memory box ended it beside others"
+
+
 class Judge:
     """Calls and what became of them."""
 
@@ -497,6 +504,8 @@ class Judge:
                 return said("yes", "" if t.text in row.detail else shown(t.text))
             if code == 0:
                 return said("differs", f"{'; '.join(bad or text)[:200]} ({shown(t.text)})")
+            if code == -5:
+                return said("differs", KILLED)
             none = none and code == -3
             slow = slow or (line if code == -4 else "")
             if code > 0:
@@ -545,12 +554,19 @@ class Judge:
             except Exception as e:
                 return [-1, [f"{type(e).__name__}: {str(e)[:120]}"], [], "", ""]
             bad, said = r.last
+            if 137 in (fs.code, lx.code):
+                raise Killed
             if memory_of(lx.notices):
                 bad, said = [x for x in bad if x.startswith(("exit", "files"))], []
             return [fs.code, bad, said, last_line(lx if fs.code == 0 else fs), ""]
 
         name = f"{t.call.key}:{t.edit or ''}" if t.call else f"hand:{t.hand.inputs}:{t.hand.words}"
-        return self.once(f"head:{program}:{name}", ask)
+        try:
+            return self.once(f"head:{program}:{name}", ask)
+        except (
+            Killed
+        ):  # several large runs at once in one memory box: asked again alone, never kept
+            return [-5, [], [], "", ""]
 
     def twin_by_hand(self, program: str, h: calls.Hand, limit: float) -> list:
         kind = f"{h.inputs}-head"
@@ -773,6 +789,10 @@ def main() -> int:
             )
             if a.heads:
                 mine = list(pool.map(lambda x: j.on_a_head(*x), zip(items, mine, strict=True)))
+                mine = [
+                    j.on_a_head(i, r) if r.head_detail == KILLED else r
+                    for i, r in zip(items, mine, strict=True)
+                ]
             rows += mine
             n = {s: sum(r.state == s for r in mine) for s in page.STATES}
             n |= {f"head {s}": sum(r.head == s for r in mine) for s in page.HEAD if s != "-"}

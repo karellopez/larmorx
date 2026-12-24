@@ -27,7 +27,7 @@ from scipy import sparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "freesurfer-mris-sphere-compare"))
 
-from sphere import fs_home, official_env  # noqa: E402
+from sphere import fs_home, official_env
 
 
 def first_energies(folder: Path, words: list[str]) -> tuple[list[float], dict[str, float]]:

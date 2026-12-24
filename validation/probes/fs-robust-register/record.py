@@ -200,6 +200,7 @@ def main(argv: list[str] | None = None) -> int:
                 "different": p["reproduce_differ"],
                 "skipped": p["skipped"],
                 "not_ported": p.get("not_ported", 0),
+                "not_run": p.get("not_run", 0),
                 "fs1075_defined_identical": p.get("fs1075_defined_identical", 0),
                 "fs1075_defined_different": p.get("fs1075_defined_differ", 0),
                 "fix_different_with_notice": p["fix_differ"] - p["fix_differ_without_notice"],
@@ -325,7 +326,9 @@ def main(argv: list[str] | None = None) -> int:
         "it 4 of the 40 differ in their last printed digits, glibc's `hypot`). Exit "
         "status, both streams and every file written, case by case; counted apart: the cases "
         "whose result in FreeSurfer is undefined (`check.py`'s `SKIP`) and the paths not ported "
-        f"yet ({NOT_PORTED_YET}):",
+        f"yet ({NOT_PORTED_YET}). Cases with `--debug` are not run: with a debug option the official "
+        "program would print the licence file (the rule of 2026-12-24, "
+        "`larmorx_validation.licence_words`), so larmorx's side of it is held by its own tests:",
         "",
     ]
     for p in payload["probe"]:
@@ -338,7 +341,8 @@ def main(argv: list[str] | None = None) -> int:
         lines.append(
             f"- {p['set']}: {p['cases']} cases; `reproduce` {p['identical']} identical, "
             f"{p['different']} different, {p['skipped']} undefined{half}, {p['not_ported']} not "
-            f"ported; `fix` {p['fix_different_with_notice']} different with a notice, "
+            f"ported, {p['not_run']} not run; `fix` {p['fix_different_with_notice']} different "
+            "with a notice, "
             f"{p['fix_different_without_notice']} without."
         )
     lines += [
@@ -347,12 +351,7 @@ def main(argv: list[str] | None = None) -> int:
         "random half-way outputs; the official program never served from the cache (FS-1075: its "
         "half-way geometry is memory it has freed). The test-mode family (`--family test`): every "
         "test number, unknown ones, byte, short and float images, a 2-D image, a file that does "
-        "not read. The debug-output family (`--family debug`, relay 49): `--debug` with names in a "
-        "folder that does not exist, without an extension or of one only, `--initorient`, "
-        "`--nomulti`, `--verbose 0`, no symmetry, the half-way images' means, 2-D pairs, the "
-        "entropy images, resliced and reordered sources, every Powell cost, the seeded family's "
-        "random options; the official program's standard input `/dev/null` (each key press "
-        "fails at once), the port's an empty one.",
+        "not read.",
     ]
     lines += [
         "",
@@ -365,7 +364,8 @@ def main(argv: list[str] | None = None) -> int:
         "Powell registration with `--cost NCC`; on 16^3 byte images `--cost MI` and `--cost SB`; "
         "four of the test mode; two of the debug output, a robust registration with `--satit` "
         "and a half-way image, `--cost MI`), on every platform: `reproduce` "
-        f"`{a.golden}` (the official program's value on the same inputs, `check.py --golden`), "
+        f"`{a.golden}` (the official program's value on the same inputs, recorded on 2026-11-25, "
+        "before the two of the debug output stopped being run), "
         f"`fix` `{a.golden_fix}`"
         + (
             f"; the Powell half-way outputs' two cases (FS-1075: the port's value in both modes) "

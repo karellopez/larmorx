@@ -75,7 +75,7 @@ def main(argv: list[str] | None = None) -> int:
     for p in a.probe:
         d = json.loads(p.read_text(encoding="utf-8"))
         probes.append({k: d.get(k, 0) for k in ("seed", "family", "preload", "cases",
-                       "reproduce_equal", "reproduce_differ", "skipped", "not_ported", "fix_differ",
+                       "reproduce_equal", "reproduce_differ", "skipped", "not_ported", "not_run", "fix_differ",
                        "fix_differ_without_notice", "official_sha256_skip",
                        "pade_reference_cases")})  # fmt: skip
     rebuild = None
@@ -192,14 +192,16 @@ def main(argv: list[str] | None = None) -> int:
         "calls on two and three inputs, the random target with and without `--seed`, `--inittp` 0, "
         "inside and past the inputs, `--fixtp`, the mean space, the global iterations, every average, "
         "every model, `--nomulti`, `--leastsquares`, double precision, subsampling, `--highit`, float "
-        "images, `--finalnearest`, `--cras`, `--frobnorm-thresh`, `--res-thresh`, `--debug`), inputs "
+        "images, `--finalnearest`, `--cras`, `--frobnorm-thresh`, `--res-thresh`), inputs "
         "of other voxel sizes, orientations, types and 2-D, empty images, one 4-D input with its mask, "
         "every output (LTAs, `--vox2vox`, the mapped inputs, one 4-D image, the moved headers, "
         "intensity files, weights, `--conform`, outputs that cannot be written), the test mode; then "
         "seeded sets of two to four head-like images of every type, extent and orientation (MGZ and "
         "NIfTI) with random options. Exit status, both streams and every file written, case by "
         "case; counted apart: the cases whose result in FreeSurfer is undefined (`check.py`'s "
-        "`SKIP`) and the paths not ported yet:",
+        "`SKIP`) and the paths not ported yet. Cases with `--debug` are not run: with a debug option "
+        "the official program would print the licence file (the rule of 2026-12-24, "
+        "`larmorx_validation.licence_words`), so larmorx's side of it is held by its own tests:",
         "",
     ]
     for p in probes:
@@ -213,7 +215,8 @@ def main(argv: list[str] | None = None) -> int:
         md.append(
             f"- seed {p['seed']}{fam}: {p['cases']} cases; `reproduce` {p['reproduce_equal']} "
             f"identical{pade}, {p['reproduce_differ']} different, {p['skipped']} undefined, "
-            f"{p['not_ported']} not ported; `fix` {p['fix_differ'] - p['fix_differ_without_notice']} "
+            f"{p['not_ported']} not ported, {p['not_run']} not run; "
+            f"`fix` {p['fix_differ'] - p['fix_differ_without_notice']} "
             f"different with a notice, {p['fix_differ_without_notice']} without."
         )
     if rebuild:

@@ -99,7 +99,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     a = ap.parse_args(argv)
     keys = ("seed", "family", "cases", "reproduce_equal", "reproduce_differ", "skipped",
-            "skipped_but_identical", "not_ported", "fix_differ", "fix_differ_without_notice",
+            "skipped_but_identical", "not_ported", "not_run", "fix_differ", "fix_differ_without_notice",
             "official_sha256_skip")  # fmt: skip
     probes = [
         {k: json.loads(p.read_text(encoding="utf-8")).get(k, 0) for k in keys} for p in a.probe
@@ -188,10 +188,13 @@ def main(argv: list[str] | None = None) -> int:
         "with a small atlas written in the atlas format (with and without neighbour statistics, as a "
         "parameter atlas and as FLASH atlases of one and two sequences; inputs carrying their TR, "
         "flip angle and TE), then seeded combinations of options; the official program at one thread "
-        "through the oracle-output cache. Exit status, both streams and every file written (the "
-        "snapshots' volumes and TIFF views, `exvivo.gca`), case by case; counted apart: the cases "
+        "through the oracle-output cache. Exit status, both streams and every file written "
+        "(`exvivo.gca` among them), case by case; counted apart: the cases "
         "whose result in FreeSurfer is undefined (`check.py`'s `SKIP`: memory contents, runs that "
-        "never end; some of them identical anyway):",
+        "never end; some of them identical anyway). Cases with `-diag`, `-debug_voxel`, `-v` or `-w` "
+        "are not run: with a debug, diagnostic or watch option the official program would print the "
+        "licence file (the rule of 2026-12-24, `larmorx_validation.licence_words`), so larmorx's side "
+        "of them is held by its own tests:",
         "",
     ]
     for p in probes:
@@ -204,8 +207,8 @@ def main(argv: list[str] | None = None) -> int:
         md.append(
             f"- {what}: {p['cases']} cases; `reproduce` {p['reproduce_equal']} identical, "
             f"{p['reproduce_differ']} different, {p['skipped']} undefined "
-            f"({p['skipped_but_identical']} of them identical anyway), {p['not_ported']} not ported; "
-            f"`fix` {p['fix_differ'] - p['fix_differ_without_notice']} different with a notice, "
+            f"({p['skipped_but_identical']} of them identical anyway), {p['not_ported']} not ported, "
+            f"{p['not_run']} not run; `fix` {p['fix_differ'] - p['fix_differ_without_notice']} different with a notice, "
             f"{p['fix_differ_without_notice']} without."
         )
     md += [
@@ -216,8 +219,8 @@ def main(argv: list[str] | None = None) -> int:
         "probe's small atlas and head (the default path, `-uns` with `-mask`, `-lh -var`, `-renorm "
         "-robust`, `-t` with an `.xfm` output, `-exvivo`'s atlas update, a two-sequence FLASH atlas "
         "mapped to other sequences, `-w`'s snapshots), on every platform and at 1 and 3 threads: "
-        f"`reproduce` `{a.golden}` (the official program's value on the same inputs, `check.py "
-        f"--golden`), `fix` `{a.golden_fix}`.",
+        f"`reproduce` `{a.golden}` (the official program's value on the same inputs, recorded on "
+        f"2026-12-10, before the case of `-w` stopped being run), `fix` `{a.golden_fix}`.",
         "",
         "## Memory",
         "",

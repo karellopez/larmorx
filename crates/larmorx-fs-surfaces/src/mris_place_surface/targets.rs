@@ -2,6 +2,7 @@
 //! The intensity each vertex shall stand at (`specs/freesurfer-mris-place-surface.md` §8.3): along the vertex's normal the image is
 //! followed to where it falls steepest between the two tissues; the intensity there is the vertex's target.
 
+use larmorx_core::wide::{self, Kernel};
 use larmorx_fs_core::Process;
 use larmorx_fs_surf::shape::{Four, Shape};
 use larmorx_fs_surf::threads::{each, pieces};
@@ -136,18 +137,148 @@ pub(crate) fn find<T: Voxel>(
         s.threads,
         jobs.collect(),
         |((first, targets), (_, found))| {
-            for (i, (t, f)) in targets.iter_mut().zip(found).enumerate() {
-                let v = first + i;
-                if !s.is_ripped(v) {
-                    *f = one(s, other, image, rules, &wider, v, t);
-                }
-            }
+            wide::run(Piece {
+                s,
+                other,
+                image,
+                rules,
+                wider: &wider,
+                first,
+                targets,
+                found,
+            });
         },
     );
     tell(p, s, targets, &found, still, &sigma);
 }
 
+/// The searches of some vertices.
+struct Piece<'a, 'b, T> {
+    s: &'a Shape,
+    other: &'a [Four],
+    image: &'a Image<'b, T>,
+    rules: &'a Rules,
+    wider: &'a [(f64, Weights)],
+    first: usize,
+    targets: &'a mut [Target],
+    found: &'a mut [Search],
+}
+
+impl<T: Voxel> Kernel for Piece<'_, '_, T> {
+    type Out = ();
+    #[inline(always)]
+    fn run<const BYTES: usize>(self) {
+        for (i, (t, f)) in self.targets.iter_mut().zip(self.found).enumerate() {
+            let v = self.first + i;
+            if !self.s.is_ripped(v) {
+                *f = one(self.s, self.other, self.image, self.rules, self.wider, v, t);
+            }
+        }
+    }
+}
+
+/// A vertex's normal as a line through the volume. (Methods, not closures: only what is inlined is compiled for wide vectors.)
+struct Line<'a, 'b, T> {
+    image: &'a Image<'b, T>,
+    at: [f32; 3],
+    normal: [f32; 3],
+    /// The normal's direction in voxels.
+    along: [f64; 3],
+}
+
+impl<'a, 'b, T: Voxel> Line<'a, 'b, T> {
+    /// `None` where the normal has no length.
+    #[inline(always)]
+    fn new(image: &'a Image<'b, T>, at: &Four, normal: &Four) -> Option<Line<'a, 'b, T>> {
+        let mut line = Line {
+            image,
+            at: [at[0], at[1], at[2]],
+            normal: [normal[0], normal[1], normal[2]],
+            along: [0.0; 3],
+        };
+        let (a, b) = (image.way.single(line.at), line.place(1.0));
+        let u: [f32; 3] = std::array::from_fn(|k| (b[k] - f64::from(a[k])) as f32);
+        let long = ((u[0] * u[0] + u[1] * u[1]) + u[2] * u[2]).sqrt();
+        if long < f32::EPSILON {
+            return None;
+        }
+        line.along = u.map(|c| f64::from(c / long));
+        Some(line)
+    }
+
+    /// The voxel point `t` mm outwards, reckoned in single precision.
+    #[inline(always)]
+    fn place(&self, t: f32) -> [f64; 3] {
+        let (p, n) = (&self.at, &self.normal);
+        let q = [p[0] + n[0] * t, p[1] + n[1] * t, p[2] + n[2] * t];
+        self.image.way.single(q).map(f64::from)
+    }
+
+    /// The same in double precision.
+    #[inline(always)]
+    fn between(&self, t: f64) -> [f64; 3] {
+        let (p, n) = (self.at.map(f64::from), self.normal.map(f64::from));
+        let q = [p[0] + n[0] * t, p[1] + n[1] * t, p[2] + n[2] * t];
+        self.image.way.of(q)
+    }
+
+    #[inline(always)]
+    fn slope(&self, q: [f64; 3], w: &Weights) -> f64 {
+        self.image.slopes.slope(q, self.along, w)
+    }
+
+    /// How far the image keeps falling, inwards and outwards, a quarter of a voxel short of where it stops; `gone`: how far the vertex
+    /// has gone already.
+    #[inline(always)]
+    fn bracket(&self, w: &Weights, rules: &Rules, gone: f64) -> (f32, f32) {
+        let half = self.image.voxel / 2.0;
+        let here = self.slope(self.place(0.0), w);
+        let mut ends = [0f32; 2];
+        for (outwards, end) in [false, true].into_iter().zip(&mut ends) {
+            let mut t = 0f32;
+            while f64::from(t.abs()) < rules.farthest {
+                let q = self.place(t);
+                let v = self.image.volume.at(q);
+                let other = if outwards {
+                    v < rules.limits.border_low
+                } else {
+                    v > rules.limits.border_high
+                };
+                if f64::from(t.abs()) + gone > rules.farthest || other {
+                    break;
+                }
+                let slope = if t == 0.0 { here } else { self.slope(q, w) };
+                if slope >= 0.0 {
+                    break;
+                }
+                t = if outwards { t + half } else { t - half };
+            }
+            *end = t;
+        }
+        (ends[0] + half / 2.0, ends[1] - half / 2.0)
+    }
+
+    /// The slope's steepness at the scale's own smoothing. The point 0.1 mm further is often, to the last bit, the next one looked at: the
+    /// last four are kept.
+    #[inline(always)]
+    fn steepness(
+        &self,
+        q: [f64; 3],
+        w: &Weights,
+        known: &mut ([([f64; 3], f64); 4], usize),
+    ) -> f64 {
+        if let Some((_, s)) = known.0.iter().find(|(k, _)| *k == q) {
+            return *s;
+        }
+        let s = self.slope(q, w).abs();
+        known.0[known.1 % 4] = (q, s);
+        known.1 += 1;
+        s
+    }
+}
+
 /// One vertex's search.
+#[inline(always)]
 fn one<T: Voxel>(
     s: &Shape,
     other: &[Four],
@@ -160,62 +291,17 @@ fn one<T: Voxel>(
     let l = &rules.limits;
     let mut search = Search::default();
     let (at, n, o) = (s.at[v], s.normal[v], other[v]);
-    let place = |t: f32| {
-        image
-            .way
-            .single([at[0] + n[0] * t, at[1] + n[1] * t, at[2] + n[2] * t])
-            .map(f64::from)
-    };
-    let between = |t: f64| {
-        let q = std::array::from_fn(|k| f64::from(at[k]) + f64::from(n[k]) * t);
-        image.way.of(q)
-    };
-    // the normal in voxels
-    let u = {
-        let (a, b) = (image.way.single([at[0], at[1], at[2]]), place(1.0));
-        let u: [f32; 3] = std::array::from_fn(|k| (b[k] - f64::from(a[k])) as f32);
-        let long = ((u[0] * u[0] + u[1] * u[1]) + u[2] * u[2]).sqrt();
-        if long < f32::EPSILON {
-            return search;
-        }
-        u.map(|c| f64::from(c / long))
+    let Some(line) = Line::new(image, &at, &n) else {
+        return search;
     };
     let gone = {
         let d: [f64; 3] = std::array::from_fn(|k| f64::from(at[k] - o[k]) * f64::from(n[k]));
         ((d[0] + d[1]) + d[2]).abs()
     };
-    let half = image.voxel / 2.0;
-    // how far the image keeps falling, inwards and outwards
-    let bracket = |w: &Weights| {
-        let mut t = 0f32;
-        while f64::from(t) > -rules.farthest {
-            let q = place(t);
-            if f64::from(t.abs()) + gone > rules.farthest
-                || image.slopes.slope(q, u, w) >= 0.0
-                || image.volume.at(q) > l.border_high
-            {
-                break;
-            }
-            t -= half;
-        }
-        let from = t + half / 2.0;
-        t = 0.0;
-        while f64::from(t) < rules.farthest {
-            let q = place(t);
-            if f64::from(t.abs()) + gone > rules.farthest
-                || image.slopes.slope(q, u, w) >= 0.0
-                || image.volume.at(q) < l.border_low
-            {
-                break;
-            }
-            t += half;
-        }
-        (from, t - half / 2.0)
-    };
     let mut way = (0.0, -1.0);
     let mut sigma = rules.sigma;
     for (now, w) in wider {
-        way = bracket(w);
+        way = line.bracket(w, rules, gone);
         if way.0 <= 0.0 || way.1 >= 0.0 {
             sigma = *now;
             break;
@@ -225,6 +311,7 @@ fn one<T: Voxel>(
     target.sigma = sigma as f32;
 
     let own = &wider[0].1;
+    let mut known = ([([f64::NAN; 3], 0f64); 4], 0);
     let mut smallest = (DARK * 10.0, 0f32);
     // the last taken: how steep, how bright, where
     let mut best: Option<(f64, f64, f32)> = None;
@@ -233,11 +320,12 @@ fn one<T: Voxel>(
     while t <= way.1 {
         let here = t;
         t = (f64::from(t) + 0.1) as f32;
-        let inner = image.volume.at(between(f64::from(here) - 0.1));
+        let before = line.between(f64::from(here) - 0.1);
+        let inner = image.volume.at(before);
         if !(inner >= l.border_low && inner < l.inside_high) {
             continue;
         }
-        let q = place(here);
+        let q = line.place(here);
         let value = image.volume.at(q);
         if value < smallest.0 {
             smallest = (value, here);
@@ -248,35 +336,36 @@ fn one<T: Voxel>(
         {
             break;
         }
-        let slope = |q| image.slopes.slope(q, u, own).abs();
-        let after = between(f64::from(here) + 0.1);
-        let outer = if rules.kind == Kind::Pial && image.volume.at(after) < l.border_low {
-            0.0
-        } else {
-            slope(after)
-        };
-        let steep = slope(q);
-        let in_range = value >= l.border_low && value <= l.border_high;
-        if !in_range {
+        // what is no place for a border needs no slope
+        if value < l.border_low || value > l.border_high {
             continue;
         }
-        let further = || image.volume.at(place(here + 1.0));
-        if steep > outer && steep > slope(between(f64::from(here) - 0.1)) {
-            let w = further();
-            if w >= l.outside_low
-                && w <= l.border_high.min(l.outside_high)
-                && (!peak || best.is_none_or(|b| steep > b.0))
-            {
+        let outside = image.volume.at(line.place(here + 1.0));
+        let for_peak = outside >= l.outside_low && outside <= l.border_high.min(l.outside_high);
+        let for_slope =
+            outside >= l.outside_low && outside <= l.border_high && outside < l.outside_high;
+        if !(for_peak || (for_slope && !peak)) {
+            continue;
+        }
+        let steep = line.steepness(q, own, &mut known);
+        if peak && best.is_some_and(|b| steep <= b.0) {
+            continue;
+        }
+        if for_peak {
+            let after = line.between(f64::from(here) + 0.1);
+            let outer = if rules.kind == Kind::Pial && image.volume.at(after) < l.border_low {
+                0.0
+            } else {
+                line.steepness(after, own, &mut known)
+            };
+            if steep > outer && steep > line.steepness(before, own, &mut known) {
                 peak = true;
                 best = Some((steep, value, here));
                 continue;
             }
         }
-        if !peak && steep > best.map_or(0.0, |b| b.0) {
-            let w = further();
-            if w >= l.outside_low && w <= l.border_high && w < l.outside_high {
-                best = Some((steep, value, here));
-            }
+        if !peak && for_slope && steep > best.map_or(0.0, |b| b.0) {
+            best = Some((steep, value, here));
         }
     }
     if rules.kind == Kind::Pial
@@ -289,7 +378,7 @@ fn one<T: Voxel>(
         let mut t = from;
         let mut all = true;
         while all && f64::from(t) < end {
-            let w = image.volume.at(place(t));
+            let w = image.volume.at(line.place(t));
             all = w >= l.outside_high && w <= l.border_high;
             t = (f64::from(t) + 0.1) as f32;
         }

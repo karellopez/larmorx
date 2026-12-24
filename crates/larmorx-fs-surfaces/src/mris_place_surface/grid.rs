@@ -15,7 +15,13 @@ pub(crate) trait Voxel: Copy + Send + Sync + PartialEq {
     fn number(self) -> f64;
     /// The nearest number a voxel can hold.
     fn of(v: f32) -> Self;
+    /// The voxels at the corners of eight cells, each cell by its first voxel's place: the four of the lower side on the first axis in the
+    /// order of [`Grid::at`]'s sum, then those behind them. `row` and `slice`: the places from one voxel to the next on the other axes.
+    fn corners(voxels: &[Self], at: &[u32; 8], row: usize, slice: usize) -> [Eight; 8];
 }
+
+/// Eight numbers.
+pub(crate) type Eight = [f64; 8];
 
 impl Voxel for u8 {
     #[inline(always)]
@@ -24,6 +30,41 @@ impl Voxel for u8 {
     }
     fn of(v: f32) -> u8 {
         v as u8
+    }
+    #[inline(always)]
+    fn corners(voxels: &[u8], at: &[u32; 8], row: usize, slice: usize) -> [Eight; 8] {
+        // (two neighbours in one load)
+        let two = |i: usize| match voxels.get(i..i + 2) {
+            Some(&[a, b]) => u32::from(u16::from_le_bytes([a, b])),
+            _ => 0,
+        };
+        let mut words = [[0u32; 8]; 4];
+        for l in 0..8 {
+            let i = at[l] as usize;
+            words[0][l] = two(i);
+            words[1][l] = two(i + slice);
+            words[2][l] = two(i + row);
+            words[3][l] = two(i + row + slice);
+        }
+        #[inline(always)]
+        fn bytes(w: &[u32; 8], shift: u32) -> Eight {
+            let mut b = [0i32; 8];
+            for l in 0..8 {
+                b[l] = ((w[l] >> shift) & 255) as i32;
+            }
+            eight(|l| f64::from(b[l]))
+        }
+        let [a, b, c, d] = &words;
+        [
+            bytes(a, 0),
+            bytes(b, 0),
+            bytes(c, 0),
+            bytes(d, 0),
+            bytes(a, 8),
+            bytes(b, 8),
+            bytes(c, 8),
+            bytes(d, 8),
+        ]
     }
 }
 
@@ -34,6 +75,86 @@ impl Voxel for f32 {
     }
     fn of(v: f32) -> f32 {
         v
+    }
+    #[inline(always)]
+    fn corners(voxels: &[f32], at: &[u32; 8], row: usize, slice: usize) -> [Eight; 8] {
+        let one = |by: usize| {
+            eight(|l| {
+                let v = voxels.get(at[l] as usize + by);
+                f64::from(v.copied().unwrap_or(0.0))
+            })
+        };
+        let rows = [0, slice, row, row + slice];
+        [
+            one(rows[0]),
+            one(rows[1]),
+            one(rows[2]),
+            one(rows[3]),
+            one(rows[0] + 1),
+            one(rows[1] + 1),
+            one(rows[2] + 1),
+            one(rows[3] + 1),
+        ]
+    }
+}
+
+/// Eight numbers, each by its own place: a loop the compiler makes one operation of.
+#[inline(always)]
+fn eight(f: impl Fn(usize) -> f64) -> Eight {
+    let mut r = [0.0; 8];
+    for (l, r) in r.iter_mut().enumerate() {
+        *r = f(l);
+    }
+    r
+}
+
+/// Eight coordinates on one axis: the voxel below each, how far it is behind that one and before the next, and which need a look of their
+/// own (before the first voxel, not before the last) or are next to a voxel's centre.
+struct Axis {
+    low: [u32; 8],
+    far: Eight,
+    near: Eight,
+    aside: [u64; 8],
+    whole: [u64; 8],
+}
+
+impl Axis {
+    #[inline(always)]
+    fn new(q: &Eight, size: usize) -> Axis {
+        let last = size as f64 - 1.0;
+        let mut aside = [0u64; 8];
+        for l in 0..8 {
+            aside[l] = u64::from(!((q[l] >= 0.0) & (q[l] < last)));
+        }
+        let c = eight(|l| if q[l] > 0.0 { q[l] } else { 0.0 });
+        let c = eight(|l| if c[l] < last { c[l] } else { 0.0 });
+        // the whole number below: the nearest one, read off the last bits of a sum with 2^52, less one where it is above. (A conversion
+        // to an integer would be made one by one.)
+        const TWO_52: f64 = 4_503_599_627_370_496.0;
+        let sum = eight(|l| c[l] + TWO_52);
+        let nearest = eight(|l| sum[l] - TWO_52);
+        let mut bits = [0u64; 8];
+        for l in 0..8 {
+            bits[l] = sum[l].to_bits().wrapping_sub(u64::from(nearest[l] > c[l]));
+        }
+        let mut low = [0u32; 8];
+        for l in 0..8 {
+            low[l] = bits[l] as u32;
+        }
+        let below = eight(|l| nearest[l] - if nearest[l] > c[l] { 1.0 } else { 0.0 });
+        let far = eight(|l| c[l] - below[l]);
+        let near = eight(|l| 1.0 - far[l]);
+        let mut whole = [0u64; 8];
+        for l in 0..8 {
+            whole[l] = u64::from(far[l] < EPSILON);
+        }
+        Axis {
+            low,
+            far,
+            near,
+            aside,
+            whole,
+        }
     }
 }
 
@@ -57,6 +178,16 @@ impl<T: Voxel> Grid<T> {
             (Some(v), types::FLOAT) if v.len() >= 4 * n => {
                 let numbers = v.as_chunks::<4>().0[..n].iter();
                 numbers.map(|b| of(f32::from_le_bytes(*b))).collect()
+            }
+            (Some(v), types::INT) if v.len() >= 4 * n => {
+                let numbers = v.as_chunks::<4>().0[..n].iter();
+                numbers.map(|b| of(i32::from_le_bytes(*b) as f32)).collect()
+            }
+            (Some(v), types::SHORT) if v.len() >= 2 * n => {
+                let numbers = v.as_chunks::<2>().0[..n].iter();
+                numbers
+                    .map(|b| of(f32::from(i16::from_le_bytes(*b))))
+                    .collect()
             }
             _ => {
                 let mut all = Vec::with_capacity(n);
@@ -147,6 +278,50 @@ impl<T: Voxel> Grid<T> {
         sum
     }
 
+    /// The volume at eight points: [`Grid::at`] of each, side by side.
+    #[inline(always)]
+    pub fn at_eight(&self, q: &[Eight; 3]) -> Eight {
+        // (the axes one by one, not in a loop: the compiler would go through the points in that loop's order)
+        let x = Axis::new(&q[0], self.size[0]);
+        let y = Axis::new(&q[1], self.size[1]);
+        let z = Axis::new(&q[2], self.size[2]);
+        let mut aside = [0u64; 8];
+        for l in 0..8 {
+            aside[l] =
+                x.aside[l] | y.aside[l] | z.aside[l] | (x.whole[l] & y.whole[l] & z.whole[l]);
+        }
+        let (nx, ny) = (self.size[0] as u32, self.size[1] as u32);
+        let mut at = [0u32; 8];
+        for l in 0..8 {
+            at[l] = (z.low[l] * ny + y.low[l]) * nx + x.low[l];
+        }
+        let v = T::corners(&self.voxels, &at, self.size[0], self.size[0] * self.size[1]);
+        #[inline(always)]
+        fn term(x: &Eight, y: &Eight, z: &Eight, v: &Eight) -> Eight {
+            eight(|l| x[l] * y[l] * z[l] * v[l])
+        }
+        #[inline(always)]
+        fn plus(a: Eight, b: Eight) -> Eight {
+            eight(|l| a[l] + b[l])
+        }
+        let mut sum = term(&x.near, &y.near, &z.near, &v[0]);
+        sum = plus(sum, term(&x.near, &y.near, &z.far, &v[1]));
+        sum = plus(sum, term(&x.near, &y.far, &z.near, &v[2]));
+        sum = plus(sum, term(&x.near, &y.far, &z.far, &v[3]));
+        sum = plus(sum, term(&x.far, &y.near, &z.near, &v[4]));
+        sum = plus(sum, term(&x.far, &y.near, &z.far, &v[5]));
+        sum = plus(sum, term(&x.far, &y.far, &z.near, &v[6]));
+        sum = plus(sum, term(&x.far, &y.far, &z.far, &v[7]));
+        if aside.iter().fold(0, |a, b| a | b) != 0 {
+            for l in 0..8 {
+                if aside[l] != 0 {
+                    sum[l] = self.at([q[0][l], q[1][l], q[2][l]]);
+                }
+            }
+        }
+        sum
+    }
+
     /// The volume's slope along `u` (a unit vector in voxels) at a point, smoothed by the weights `w`.
     #[inline(always)]
     pub fn slope(&self, q: [f64; 3], u: [f64; 3], w: &Weights) -> f64 {
@@ -160,10 +335,25 @@ impl<T: Voxel> Grid<T> {
             }
         });
         let (mut up, mut down) = (0f64, 0f64);
-        for &(d, weight) in &w.each {
-            let far = u.map(|c| d * c);
-            up += weight * self.at([q[0] + far[0], q[1] + far[1], q[2] + far[2]]);
-            down += weight * self.at([q[0] - far[0], q[1] - far[1], q[2] - far[2]]);
+        for four in w.each.chunks(4) {
+            // four distances to either side (the last ones again where there are fewer)
+            let mut d = [0f64; 8];
+            for l in 0..4 {
+                d[l] = four[l.min(four.len() - 1)].0;
+                d[l + 4] = d[l];
+            }
+            let along = |q: f64, u: f64| {
+                eight(|l| {
+                    let far = d[l] * u;
+                    if l < 4 { q + far } else { q - far }
+                })
+            };
+            let at = [along(q[0], u[0]), along(q[1], u[1]), along(q[2], u[2])];
+            let v = self.at_eight(&at);
+            for (l, (_, weight)) in four.iter().enumerate() {
+                up += weight * v[l];
+                down += weight * v[l + 4];
+            }
         }
         (up / w.sum - down / w.sum) / (2.0 * w.distance)
     }
@@ -281,6 +471,11 @@ mod tests {
             p.mri_sample_volume(&m, q[0], q[1], q[2], &mut want)
                 .unwrap();
             assert_eq!(g.at(q).to_bits(), want.to_bits(), "{q:?}");
+            let turned = std::array::from_fn(|l| q[l % 3]);
+            let eight = g.at_eight(&[[q[0]; 8], [q[1]; 8], turned]);
+            for l in 0..8 {
+                assert_eq!(eight[l].to_bits(), g.at([q[0], q[1], turned[l]]).to_bits());
+            }
             let u = [0.6, -0.48, 0.64];
             p.mri_sample_volume_derivative_scale(
                 &m, q[0], q[1], q[2], u[0], u[1], u[2], &mut want, 0.7,

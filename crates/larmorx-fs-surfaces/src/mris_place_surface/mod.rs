@@ -10,9 +10,7 @@
 use std::time::Instant;
 
 use larmorx_fs_core::labels::Label;
-use larmorx_fs_core::mri::Mri;
 use larmorx_fs_core::process::codes;
-use larmorx_fs_core::volume::Dst;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::shape::{Four, Shape, columns, fours};
 use larmorx_fs_surf::threads::team;
@@ -24,6 +22,7 @@ mod grid;
 mod moves;
 mod options;
 mod position;
+mod prepare;
 mod pull;
 mod quality;
 mod stats;
@@ -34,6 +33,7 @@ use annotation::Annotation;
 use grid::{Grid, Voxel, Way};
 use options::{Kind, Options, parse};
 use position::Scale;
+use prepare::Prepared;
 use pull::{Field, Other, Terms};
 use stats::Stats;
 use still::{Midline, Segmentation};
@@ -44,9 +44,6 @@ const HELP: &[u8] = include_bytes!("help.txt");
 
 /// The voxels frozen by hand.
 const FROZEN: i32 = 247;
-/// What the volume's preparation numbers bright voxels outside the white matter, and their border.
-const BRIGHT: i32 = 130;
-const BRIGHT_BORDER: i32 = 100;
 /// The scales: how often the targets and the movement are repeated, and the first smoothing, mm.
 const SCALES: usize = 4;
 const FIRST_SIGMA: f64 = 2.0;
@@ -193,30 +190,60 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         p.put_out(b"Not reading in aparc\n");
     }
     say(p, &[b"Reading in input volume ", volume]);
+    // T:v-before
     let mut brain = needed(p.mri_read_whole(volume)?)?;
+    // T:v-read
     let segmentation = match &o.segmentation {
         None => None,
         Some(name) => {
             say(p, &[b"Reading in seg volume ", name]);
             let m = needed(p.mri_read_whole(name)?)?;
+            // T:v-read
             Some(Segmentation {
                 grid: Grid::new(p, &m, |v| v)?,
                 way: Way::new(p, &surface.geometry, &m)?,
             })
         }
     };
-    let mut other_volume = None;
+    // T:v-seg
+    let way = Way::new(p, &surface.geometry, &brain)?;
+    let (voxel, smallest) = {
+        let g = &brain.geom;
+        (g.xsize, g.xsize.min(g.ysize).min(g.zsize))
+    };
+    let mut wm = None;
     if let Some(name) = &o.white_matter {
         say(p, &[b"Reading in wm volume ", name]);
-        let mut wm = needed(p.mri_read_whole(name)?)?;
-        other_volume = prepare(p, &mut brain, &mut wm, kind, &stats)?;
+        wm = Some(needed(p.mri_read_whole(name)?)?);
     }
-    if let Some(name) = &o.volume_out {
-        p.mri_write(&mut brain, name, 0)?;
-        if o.volume_only {
-            return Ok(0);
+    let volumes = match (&mut wm, &o.volume_out) {
+        (Some(wm), None) => prepare::prepare(p, &mut brain, wm, kind, &stats)?,
+        (wm, out) => {
+            // (the volume is wanted as FreeSurfer writes it)
+            let targets = match wm {
+                Some(wm) => prepare::by_steps(p, &mut brain, wm, kind, &stats)?,
+                None => None,
+            };
+            if let Some(name) = out {
+                p.mri_write(&mut brain, name, 0)?;
+                if o.volume_only {
+                    return Ok(0);
+                }
+            }
+            let movement = Grid::new(p, &brain, u8::of)?;
+            match targets {
+                None => Prepared {
+                    first: movement,
+                    second: None,
+                },
+                Some(t) => Prepared {
+                    first: Grid::new(p, &t, u8::of)?,
+                    second: Some(movement),
+                },
+            }
         }
-    }
+    };
+    drop((brain, wm));
 
     // T:volumes
     // the vertices that stay
@@ -235,14 +262,9 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         segmentation,
         white: white.unwrap_or_else(|| s.at.clone()),
         other: repelling.clone().unwrap_or_else(|| s.at.clone()),
-        way: Way::new(p, &surface.geometry, &brain)?,
-        voxel: brain.geom.xsize,
-        smallest: brain
-            .geom
-            .xsize
-            .min(brain.geom.ysize)
-            .min(brain.geom.zsize)
-            .into(),
+        way,
+        voxel,
+        smallest: smallest.into(),
     };
     p.put_out(b"Ripping frozen voxels\n");
     if let Some(name) = o.movable.as_ref().filter(|_| o.still) {
@@ -286,20 +308,12 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         p.put_out(b"INFO: rip surface needed but not specified, so using input surface\n");
         held = None;
     }
-    let deep = Prepared {
-        first: Grid::<u8>::new(p, other_volume.as_ref().unwrap_or(&brain), u8::of)?,
-        second: match &other_volume {
-            Some(_) => Some(Grid::<u8>::new(p, &brain, u8::of)?),
-            None => None,
-        },
-    };
-    drop((brain, other_volume));
     run.hold(
         p,
         &mut s,
         held,
         held_regions.as_ref().or(regions.as_ref()),
-        &deep.first,
+        &volumes.first,
     )?;
 
     // T:still
@@ -331,7 +345,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         )
         .as_bytes(),
     );
-    team(threads, || run.place(p, &mut s, &deep, &terms))?;
+    team(threads, || run.place(p, &mut s, &volumes, &terms))?;
 
     if let Some(label) = &o.pinned {
         p.put_out(b"Pinning medial wall to white surface\n");
@@ -397,53 +411,6 @@ fn within(label: &Label, n: usize) -> Vec<bool> {
         }
     }
     inside
-}
-
-/// The volume made simple (`specs/mris_place_surface.md` §3): the white matter no brighter than 110, bright voxels outside it out of the
-/// way. For the pial surface a second volume, the targets', is made, where these are 255.
-fn prepare(
-    p: &mut Process,
-    brain: &mut Mri,
-    wm: &mut Mri,
-    kind: Kind,
-    stats: &Stats,
-) -> Result<Option<Mri>, Stop> {
-    p.mri_clip_bright_wm(brain, wm)?;
-    let mut bright = p.mri_find_bright_non_wm(brain, wm)?;
-    match kind {
-        Kind::White => {
-            p.put_out(b"Masking bright non-wm for white surface\n");
-            p.mri_mask(brain, &mut bright, Dst::Src, BRIGHT, 0.0)?;
-            p.mri_mask(brain, &mut bright, Dst::Src, BRIGHT_BORDER, 0.0)?;
-            Ok(None)
-        }
-        Kind::Pial => {
-            p.put_out(
-                format!(
-                    "Masking bright non-wm for pial surface mid_gray = {}\n",
-                    text("%g", stats.middle_gray)
-                )
-                .as_bytes(),
-            );
-            p.mri_mask(
-                brain,
-                &mut bright,
-                Dst::Src,
-                BRIGHT_BORDER,
-                stats.middle_gray as f32,
-            )?;
-            let mut targets = brain.clone();
-            p.mri_mask(&mut targets, &mut bright, Dst::Src, BRIGHT, 255.0)?;
-            p.mri_mask(brain, &mut bright, Dst::Src, BRIGHT, 0.0)?;
-            Ok(Some(targets))
-        }
-    }
-}
-
-/// The volumes of a placement: the targets' and, when it is another, the movement's.
-struct Prepared<T> {
-    first: Grid<T>,
-    second: Option<Grid<T>>,
 }
 
 /// A placement under way.

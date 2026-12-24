@@ -663,3 +663,118 @@ pub(crate) fn step(
     let at = at.collect();
     s.place(at);
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use larmorx_fs_surf::Mesh;
+
+    use super::*;
+
+    /// A ball of `n` rings of `n` vertices and two poles, some 0.7 mm from one to the next, crumpled by `noise` mm.
+    fn ball(n: u32, noise: f32, draw: &mut impl FnMut() -> f32) -> Shape {
+        let (rings, around) = (n, n);
+        let at = |r: u32, a: u32| 1 + r * around + a % around;
+        let mut faces = Vec::new();
+        for a in 0..around {
+            faces.push([0, at(0, a), at(0, a + 1)]);
+            faces.push([1 + rings * around, at(rings - 1, a + 1), at(rings - 1, a)]);
+            for r in 0..rings - 1 {
+                faces.push([at(r, a), at(r + 1, a), at(r + 1, a + 1)]);
+                faces.push([at(r, a), at(r + 1, a + 1), at(r, a + 1)]);
+            }
+        }
+        let radius = n as f32 * 0.7 / 6.0;
+        // (a point on a circle by a rational formula: no function that differs between machines)
+        let circle = |t: f32| {
+            let quarter = (t * 4.0).floor();
+            let u = t * 4.0 - quarter;
+            let d = 1.0 + u * u;
+            let (c, s) = ((1.0 - u * u) / d, 2.0 * u / d);
+            match quarter as i32 % 4 {
+                0 => (c, s),
+                1 => (-s, c),
+                2 => (-c, -s),
+                _ => (s, -c),
+            }
+        };
+        let mut places = vec![[0.0, 0.0, radius, 0.0]];
+        for r in 0..rings {
+            let (z, wide) = circle((r + 1) as f32 / (2 * (rings + 1)) as f32);
+            for a in 0..around {
+                let (x, y) = circle(a as f32 / around as f32);
+                places.push([x * wide * radius, y * wide * radius, z * radius, 0.0]);
+            }
+        }
+        places.push([0.0, 0.0, -radius, 0.0]);
+        for p in &mut places {
+            for c in &mut p[..3] {
+                *c += noise * (draw() - 0.5);
+            }
+        }
+        Shape::new(Arc::new(Mesh::new(places.len(), faces)), places, 1)
+    }
+
+    /// Three tries of a step on crumpled balls, beside the plain way, on one thread and on three.
+    #[test]
+    fn beside_the_plain_step() {
+        let mut state = 11u32;
+        let mut draw = || {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (state >> 8) as f32 / (1 << 24) as f32
+        };
+        let (mut blocked, mut moved) = (0, 0);
+        for case in 0..24 {
+            let n = [9, 14, 40][case % 3];
+            let noise = [0.1, 0.5, 1.2, 0.0][case % 4];
+            let mut start = ball(n, noise, &mut draw);
+            for v in 0..start.vertices() {
+                if draw() < 0.05 {
+                    start.rip(v);
+                }
+                // (some so near each other that their faces have no area)
+                if v > 9 && draw() < 0.01 {
+                    let p = start.at[v - 1];
+                    start.at[v] = [p[0] + 0.004 * draw(), p[1], p[2], 0.0];
+                }
+            }
+            let pull: Vec<Four> = (0..start.vertices())
+                .map(|v| {
+                    let size = if start.is_ripped(v) { 0.0 } else { 2.0 };
+                    let d = [0; 3].map(|_| size * (draw() - 0.5));
+                    [d[0], d[1], d[2], 0.0]
+                })
+                .collect();
+            let mut want = start.clone();
+            let (mut pulled, mut refused) = (pull.clone(), vec![false; pull.len()]);
+            let mut listing = plain::Listing::new();
+            listing.fill(&want);
+            let mut steps = Vec::new();
+            for dt in [0.5, 0.25, 0.125] {
+                want.place(start.at.clone());
+                plain::step(&mut want, &mut listing, &mut pulled, &mut refused, dt);
+                steps.push((want.at.clone(), pulled.clone(), refused.clone()));
+                blocked += refused.iter().filter(|r| **r).count();
+                moved += pulled.iter().filter(|d| d[0] != 0.0).count();
+            }
+            for threads in [1, 3] {
+                let mut s = start.clone();
+                s.threads = threads;
+                let (mut pulled, mut refused) = (pull.clone(), vec![false; pull.len()]);
+                let mut tries = Tries::default();
+                tries.begin(&s);
+                for (k, dt) in [0.5, 0.25, 0.125].into_iter().enumerate() {
+                    step(&mut s, &mut tries, &mut pulled, &mut refused, dt);
+                    assert!(
+                        s.at == steps[k].0,
+                        "case {case}, try {k}, {threads} threads"
+                    );
+                    assert!(pulled == steps[k].1 && refused == steps[k].2);
+                    tries.take_back(&mut s);
+                }
+            }
+        }
+        assert!(blocked > 1000 && moved > 10_000, "{blocked} {moved}");
+    }
+}

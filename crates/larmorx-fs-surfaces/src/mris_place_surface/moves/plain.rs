@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! One step of the vertices, one after the other, no face through another (`specs/freesurfer-mris-place-surface.md` §8.6).
+//! The step as the specification words it (`specs/freesurfer-mris-place-surface.md` §8.6), with a table of the faces that is taken apart and
+//! put together vertex by vertex: what [`super::step`] is tested beside.
 
 use larmorx_fs_surf::crossing::{
     Triangle, Voxel, corners, share_a_corner, triangles_meet, voxels_of,
@@ -7,12 +8,12 @@ use larmorx_fs_surf::crossing::{
 use larmorx_fs_surf::shape::{Four, Shape};
 
 /// The longest move of a vertex in one step, mm.
-pub(crate) const LONGEST: f32 = 0.3;
+const LONGEST: f32 = 0.3;
 /// Closer than this two vertices do not come nearer (1 % of the voxels, where these are larger than 1 mm).
 const TOUCHING: f32 = 0.01;
 
 /// The faces listed by the voxels they pass, as they were when they were listed.
-pub(crate) struct Listing {
+pub(super) struct Listing {
     low: Voxel,
     size: [usize; 3],
     cells: Vec<Vec<u32>>,
@@ -108,7 +109,7 @@ fn steps(pull: &[Four], dt: f32) -> Vec<Four> {
 }
 
 /// The order of the moves: the surface's box in 4 x 4 x 4 parts, part by part the vertices that see none of another's, then the others.
-pub(crate) fn order(s: &Shape, step: &[Four]) -> Vec<u32> {
+fn order(s: &Shape, step: &[Four]) -> Vec<u32> {
     const PARTS: usize = 4;
     let n = s.vertices();
     let boxes: Vec<[[f32; 3]; 2]> = (0..n)
@@ -170,7 +171,7 @@ pub(crate) fn order(s: &Shape, step: &[Four]) -> Vec<u32> {
 }
 
 /// Moves every vertex that may by `dt` times its pull, which becomes the step it made; `refused`: those a face held back.
-pub(crate) fn step(
+pub(super) fn step(
     s: &mut Shape,
     listing: &mut Listing,
     pull: &mut [Four],

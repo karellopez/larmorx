@@ -6,6 +6,7 @@ from larmorx.freesurfer._programs.bbregister import BbregisterResult, bbregister
 from larmorx.freesurfer._programs.mri_convert import MriConvertResult, mri_convert
 from larmorx.freesurfer._programs.mri_coreg import MriCoregResult, mri_coreg
 from larmorx.freesurfer._programs.mri_label2label import MriLabel2labelResult, mri_label2label
+from larmorx.freesurfer._programs.mri_label2vol import MriLabel2volResult, mri_label2vol
 from larmorx.freesurfer._programs.mri_nu_correct_mni import (
     MriNuCorrectMniResult,
     mri_nu_correct_mni,
@@ -21,6 +22,7 @@ from larmorx.freesurfer._programs.mri_robust_template import (
 from larmorx.freesurfer._programs.mri_surf2surf import MriSurf2surfResult, mri_surf2surf
 from larmorx.freesurfer._programs.mri_vol2surf import MriVol2surfResult, mri_vol2surf
 from larmorx.freesurfer._programs.mri_vol2vol import MriVol2volResult, mri_vol2vol
+from larmorx.freesurfer._programs.mri_volsynth import MriVolsynthResult, mri_volsynth
 from larmorx.freesurfer._programs.mri_watershed import MriWatershedResult, mri_watershed
 from larmorx.freesurfer._programs.mris_anatomical_stats import (
     MrisAnatomicalStatsResult,
@@ -34,12 +36,14 @@ __all__ = [
     "MriConvertResult",
     "MriCoregResult",
     "MriLabel2labelResult",
+    "MriLabel2volResult",
     "MriNuCorrectMniResult",
     "MriRobustRegisterResult",
     "MriRobustTemplateResult",
     "MriSurf2surfResult",
     "MriVol2surfResult",
     "MriVol2volResult",
+    "MriVolsynthResult",
     "MriWatershedResult",
     "MrisAnatomicalStatsResult",
     "MrisConvertResult",
@@ -48,12 +52,14 @@ __all__ = [
     "mri_convert",
     "mri_coreg",
     "mri_label2label",
+    "mri_label2vol",
     "mri_nu_correct_mni",
     "mri_robust_register",
     "mri_robust_template",
     "mri_surf2surf",
     "mri_vol2surf",
     "mri_vol2vol",
+    "mri_volsynth",
     "mri_watershed",
     "mris_anatomical_stats",
     "mris_convert",

@@ -275,6 +275,28 @@ def test_mri_label2label(tmp_path: Path) -> None:
     assert np.array_equal(again.output.vertices, recorded.vertices)
 
 
+def test_mri_label2vol(tmp_path: Path) -> None:
+    labels = [HEAD / f"label/lh.{n}.label" for n in ("BA1_exvivo", "V1_exvivo")]
+    given = {"identity": True, "fillthresh": 0.3, "hemisphere": "lh", "subject": "sub-01"}
+    norm = HEAD / "mri/norm.mgz"
+    r = fs.mri_label2vol(norm, labels=labels, proj=("frac", 0, 1, 0.1), hits=True, **given, **IN)
+    said = "--temp {head}/mri/norm.mgz --label {head}/label/lh.BA1_exvivo.label --identity"
+    said += " --label {head}/label/lh.V1_exvivo.label --fillthresh 0.3 --hemi lh --subject sub-01"
+    command(tmp_path, "mri_label2vol", f"{said} --proj frac 0 1 0.1 --o o.mgz --hits h.mgz")
+    assert np.array_equal(r.output.data, voxels(tmp_path / "o.mgz"))
+    assert np.array_equal(r.hits.data, voxels(tmp_path / "h.mgz"))
+    assert sorted(np.unique(r.output.data)) == [0, 1, 2]
+
+
+def test_mri_volsynth(tmp_path: Path) -> None:
+    given = {"dim": (20, 18, 16, 2), "res": (2, 2, 3, 2), "seed": 53, "fwhm": 5}
+    r = fs.mri_volsynth(pdf="gaussian", **given, **FAITHFUL)
+    said = "--dim 20 18 16 2 --res 2 2 3 2 --pdf gaussian --seed 53 --fwhm 5 --o o.mgh"
+    command(tmp_path, "mri_volsynth", said)
+    assert np.array_equal(r.output.data, voxels(tmp_path / "o.mgh"))
+    assert r.output.data.shape == (20, 18, 16, 2) and r.output.data.any()
+
+
 def test_mri_robust_register(tmp_path: Path) -> None:
     nu, t1 = HEAD / "mri/nu.mgz", HEAD / "mri/T1.mgz"
     given = {"satit": True, "iscale": True, "maxsize": 64}

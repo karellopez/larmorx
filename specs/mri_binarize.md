@@ -106,7 +106,7 @@ and end the program with the status of their write (0 when written):
   --dilate-vertex-sum vno surf measure target outmask`, status 1) and `--dilate-vertex vno surf
   radius outmask` (fewer than four: the usage line, status 1; FS-1024: FreeSurfer prints
   `USAGE: --dilate-vertex-sum vno surf radius outmask`, larmorx `--dilate-vertex`): the surface read
-  (`specs/freesurfer-surfio.md`, unread: status 1), the measure read unless `nofile` or `area`
+  (`specs/freesurfer-surfio.md`, unread: status 1), the measure read unless `nofile` or `area` (these two words exactly so: the case counts, unlike the options' own names)
   (status 1 unread), the target `pi * r * r` (`double`, `pi` times `r` first) or the number;
   `MRISdilateVertexToSum`'s mask (`specs/freesurfer-surfio.md`) written (none: status 1).
 

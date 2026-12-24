@@ -373,6 +373,8 @@ CASES = {
     "gsmooth-tissue": "-gsmooth 5 -w 1 step -write_likelihood lk.mgz -flash t.mgh h.m3z pd.gca o.mgh",
     "gsmooth-align": f"-gsmooth 2 -w 1 step -write_renorm r.gca {CALL} {END}",
     "wmsa": f"-wmsa {END}",
+    "histo-norm": f"-histo-norm {END}",
+    "histo-norm-align": f"-histo-norm -write_renorm r.gca {CALL} {END}",
     "far": "-write_likelihood lk.mgz -write_probs pb x.mgh h.m3z a.gca o.mgh",
     "flash-parms": f"-flash_parms fp.txt -a 1 {END}",
     "conform": f"-conform {END}",
@@ -439,6 +441,29 @@ def read(d: Path, p: subprocess.CompletedProcess | object) -> dict[str, str | by
             data = f.read_bytes()
             data = gzip.decompress(data) if f.suffix == ".mgz" else data
             data = data.replace(str(d).encode(), b"<folder>")
+            if f.name == "ca_label.label_intensities.txt":
+                # (FS-1354: the labels that label_scales.dat does not list are memory, but for the first ones)
+                listed = {
+                    *range(35),
+                    41,
+                    42,
+                    43,
+                    44,
+                    46,
+                    47,
+                    50,
+                    51,
+                    52,
+                    53,
+                    54,
+                    58,
+                    59,
+                    60,
+                    63,
+                    78,
+                    79,
+                }
+                data = b"\n".join(v for v in data.splitlines() if int(v.split()[0]) in listed)
             out[f.name] = re.sub(rb"TimeStamp: \S+", b"TimeStamp", data)
     return out
 

@@ -21,7 +21,7 @@ use super::moved::Moved;
 use super::order::Orders;
 use super::table::{Form, Table, forms};
 use super::unlikely::Unlikely;
-use super::{edits, gaussian, insert, laplacian, map, model, pieces};
+use super::{acquisition, edits, gaussian, insert, laplacian, map, model, pieces};
 use crate::cli::From;
 use crate::diag::Marks;
 use crate::em::cli::f;
@@ -623,6 +623,10 @@ fn label(
     }
     for t in repair_variances(&mut atlas) {
         line(p, t);
+    }
+    if s.by_subjects {
+        let priors = renorm::class_priors(&atlas);
+        acquisition::normalize(p, &mut atlas, &output.like, &priors, place)?;
     }
     if s.linear_labels {
         p.errno = 0;

@@ -96,6 +96,8 @@ pub struct Settings {
     /// `-f`; `-gsmooth` (mm).
     pub weigh: bool,
     pub gaussian: Option<f64>,
+    /// `-histo-norm`.
+    pub by_subjects: bool,
     /// The first option given whose method is not made yet.
     pub later: Option<String>,
 }
@@ -158,6 +160,7 @@ impl Default for Settings {
             hypo_priors: None,
             weigh: false,
             gaussian: None,
+            by_subjects: false,
             later: None,
         }
     }
@@ -656,7 +659,7 @@ fn option(
             format!("using surfaces ?h.{} in directory {}", text(1), text(0))
         }
         "HISTO-NORM" => {
-            later = true;
+            s.by_subjects = true;
             "using prior subject histograms for initial GCA renormalization".into()
         }
         "CONFORM" => {

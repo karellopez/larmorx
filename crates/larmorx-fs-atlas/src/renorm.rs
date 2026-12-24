@@ -184,6 +184,16 @@ impl Scales {
         }
     }
 
+    /// The scale 1 for `n` labels.
+    pub fn ones(n: usize) -> Scales {
+        Scales {
+            scale: vec![1.0; n],
+            offset: vec![0.0; n],
+            peak: vec![0.0; n],
+            computed: vec![false; n],
+        }
+    }
+
     /// The scales of a few labels (`-lscale`), 1 for every other; a scale of 0 is 1.
     pub fn of_labels(given: &[(i32, f64)]) -> Scales {
         let n = usize::from(u16::MAX) + 1;
@@ -635,40 +645,8 @@ pub fn align(
             );
             continue;
         }
-        // 3.7: the fit (`specs/freesurfer-maths.md` §5.6's linear fit): the best starts at the
-        // correlation of scale 1, offset 0; a strictly larger value wins; the grid accumulated in
-        // double from 0.025 by 0.01 while at most 4 (each sum rounded: the exact values decide
-        // which bin `nint(i a)` takes at a half); the winner stored in single precision
-        let corr = |a: f64| -> f64 {
-            let mut v = 0.0f64;
-            for i in 0..256 {
-                let j = nint(i as f64 * a);
-                if (0..256).contains(&j) {
-                    v += at.counts[i] as f64 * mr.counts[j as usize] as f64;
-                }
-            }
-            for i in 0..256 {
-                let j = nint(i as f64 / a);
-                if (0..256).contains(&j) {
-                    v += mr.counts[i] as f64 * at.counts[j as usize] as f64;
-                }
-            }
-            v
-        };
-        let mut best_a = 1.0f64;
-        let mut best_v = corr(1.0);
-        let mut a = 0.025f64;
-        while a <= 4.0 {
-            let v = corr(a);
-            if crate::diag::switch("LARMORX_CAREG_FITDUMP").is_some() && (0.5..1.7).contains(&a) {
-                eprintln!("fitdump {l} a {a:.3} v {v:.6}");
-            }
-            if v > best_v {
-                best_v = v;
-                best_a = a;
-            }
-            a += 0.01;
-        }
+        // 3.7: the fit, the winner stored in single precision
+        let best_a = linear_fit(&at.counts, &mr.counts);
         let best_a = f64::from(best_a as f32);
         let name = label_name(l);
         let val = f64::from(sc.peak[l as usize] as f32 * best_a as f32);
@@ -938,6 +916,50 @@ pub fn align(
     // step 11: the class means, the order kept
     apply_scales(atlas, &sc);
     Ok(sc)
+}
+
+/// The scale of the first histogram that makes it most like the second (`specs/freesurfer-maths.md` §5.6's
+/// linear fit, the offset 0): the best starts at the correlation of scale 1; a strictly larger value wins;
+/// the grid accumulated in double from 0.025 by 0.01 while at most 4 (each sum rounded: the exact values
+/// decide which bin `nint(i a)` takes at a half).
+pub(crate) fn linear_fit(first: &[f32], second: &[f32]) -> f64 {
+    let n = first.len();
+    let corr = |a: f64| -> f64 {
+        let mut v = 0.0f64;
+        for (i, &c) in first.iter().enumerate() {
+            let j = nint(i as f64 * a);
+            if (0..n as i64).contains(&j) {
+                v += f64::from(c) * f64::from(second[j as usize]);
+            }
+        }
+        for (i, &c) in second.iter().enumerate() {
+            let j = nint(i as f64 / a);
+            if (0..n as i64).contains(&j) {
+                v += f64::from(c) * f64::from(first[j as usize]);
+            }
+        }
+        v
+    };
+    let mut best = (corr(1.0), 1.0f64);
+    let mut a = 0.025f64;
+    while a <= 4.0 {
+        let v = corr(a);
+        if v > best.0 {
+            best = (v, a);
+        }
+        a += 0.01;
+    }
+    best.1
+}
+
+/// A histogram's counts made shares of their sum.
+pub(crate) fn densities(counts: &mut Vec<f32>) {
+    let mut h = Histo {
+        counts: std::mem::take(counts),
+        pos: Vec::new(),
+    };
+    h.density();
+    *counts = h.counts;
 }
 
 /// The label intensities' file of `<base>` (§3.6).

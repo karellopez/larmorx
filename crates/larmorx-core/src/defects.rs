@@ -4395,6 +4395,8 @@ defects! {
         "mri_ca_register -renorm_map and -cross-sequence: the scale of a label the label loop never reached (an atlas label above the label above 100 that ended it, in the first frame) and the mode printed for an inferior lateral ventricle the atlas has no class of are values FreeSurfer never computed (memory contents); larmorx scales such a label by 1 and prints the label's mode over the atlas, with a notice";
     FS_1354 = "FS-1354", "FreeSurfer", true,
         "mri_ca_register -histo-norm (the atlas renormalized by matching label histograms of a library of subjects): the labels without a histogram in the library get a scale and an offset FreeSurfer never computed (memory contents), which it writes into the label intensities file (those lines differ from run to run) and applies to the atlas's classes of those labels (recon-all's atlas has six such labels); larmorx gives them scale 1 and offset 0 (no renormalization), with a notice (reproduce: 0 and 0, what FreeSurfer's runs show for those labels)";
+    FS_1355 = "FS-1355", "FreeSurfer", true,
+        "choosing the acquisition whose subjects are most like the input (mri_ca_label and mri_ca_register -histo-norm): the first subject of the list is left out of its acquisition's average";
     FS_1356 = "FS-1356", "FreeSurfer", true,
         "mri_ca_register -histo-norm with a label histogram library (label_scales.dat) that ends early or does not parse: FreeSurfer reads through a null pointer or keeps values it never read; larmorx stops with a clear error in both modes";
     FS_1357 = "FS-1357", "FreeSurfer", true,

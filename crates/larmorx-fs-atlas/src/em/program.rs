@@ -44,7 +44,7 @@ pub struct Options {
     pub place: Place,
 }
 
-pub(super) fn line(p: &mut Process, text: impl AsRef<[u8]>) {
+pub(crate) fn line(p: &mut Process, text: impl AsRef<[u8]>) {
     p.put_out(text.as_ref());
     p.put_out(b"\n");
 }

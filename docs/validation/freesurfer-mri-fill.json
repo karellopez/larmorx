@@ -2,7 +2,7 @@
  "name": "freesurfer-mri-fill",
  "tool": "mri_fill (FreeSurfer 8.2.0)",
  "status": "experimental",
- "larmorx_commit": "a9b665722cc0",
+ "larmorx_commit": "d84e63c88ce0",
  "generated": "2026-12-24",
  "platform": "Linux x86_64",
  "replica": "crates-freesurfer/larmorx-freesurfer-volumes (src/mri_fill/) on larmorx-freesurfer-volume (the Talairach resamplings, the planes, masks and labels), larmorx-freesurfer-filter (the distance transform, the Voronoi diagram, the largest connected component, MRIsegment), the larmorx-freesurfer program",
@@ -64,10 +64,9 @@
    "verdicts": {
     "identical": 145,
     "fix-identical": 71,
-    "fix-explained": 72,
+    "fix-explained": 74,
     "reproduce-skip": 3,
-    "fix-skip": 3,
-    "fix-unexplained": 2
+    "fix-skip": 3
    },
    "heads": 0,
    "heads_verdicts": {}

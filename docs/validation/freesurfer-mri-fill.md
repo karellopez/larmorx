@@ -1,6 +1,6 @@
 # Validation: FreeSurfer's `mri_fill` (replica)
 
-Status `experimental`. Generated 2026-12-24 on Linux x86_64 from commit `a9b665722cc0` with `validation/probes/fs-fill/record.py` (queue items 3.2-34 to 3.2-37; the whole program).
+Status `experimental`. Generated 2026-12-24 on Linux x86_64 from commit `d84e63c88ce0` with `validation/probes/fs-fill/record.py` (queue items 3.2-34 to 3.2-37; the whole program).
 
 - **Replica:** crates-freesurfer/larmorx-freesurfer-volumes (src/mri_fill/) on larmorx-freesurfer-volume (the Talairach resamplings, the planes, masks and labels), larmorx-freesurfer-filter (the distance transform, the Voronoi diagram, the largest connected component, MRIsegment), the larmorx-freesurfer program (`larmorx-freesurfer [--upstream-defects reproduce|fix] freesurfer mri_fill ...`).
 - **Reference:** FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mri_fill) and its recon-all runs' recorded mri_fill steps (oracles/freesurfer-8.2.0/runs/).
@@ -16,7 +16,7 @@ recon-all's call in both streams (`-a ../scripts/ponscc.cut.log -xform transform
 
 `validation/investigations/freesurfer-mri-fill-probe/compare.py` with the replica as the candidate: every option (with its values, without them), the segmentation's path and the fill without a segmentation on synthetic heads of 2 mm voxels (two hemispheres, a bridge, a brainstem), seeds inside and outside, `-lhonly`, `-rhonly`, `-topofix`, `-auto-man`, `-fillonly`, `-pointset`, `float` white matter (NaNs and infinities by their bits, kept with `FS_LEAVE_NANS`), two frames, 1 mm, 2^3 and one-slice volumes, unreadable inputs and unwritable outputs; `-atlas` (the ventricles filled from an atlas; FreeSurfer ships none: made atlases and morphs, near the identity, coarse, with NaNs and infinities, cut short, volumes that do not fit); exit status, standard output and error and every file written compared:
 
-- seed 1: 148 cases; `reproduce` 145 identical, 0 different, 3 counted (FreeSurfer reads or writes memory it does not own: FS-53, FS-1300); `fix` 71 identical, 72 different with a notice, 2 without.
+- seed 1: 148 cases; `reproduce` 145 identical, 0 different, 3 counted (FreeSurfer reads or writes memory it does not own: FS-53, FS-1300); `fix` 71 identical, 74 different with a notice, 0 without.
 - seed 2: 148 cases; `reproduce` 145 identical, 0 different, 3 counted (FreeSurfer reads or writes memory it does not own: FS-53, FS-1300); `fix` 65 identical, 80 different with a notice, 0 without.
 - With `--heads`, options recon-all does not give (the fill without a segmentation, `-ccmask -T 3`, `-topofix`, `-lhonly`, `-rhonly -rval 120`, `-C`/`-P` seeds with the logs and `-D`, `-CV`, `-fillonly -rhv`, `-auto-man` with `-ctab`, `-atlas` with an atlas made from the head's own segmentation, with and without `-segmentation`) on two recorded heads (22 calls): `reproduce` 22 identical, 0 different; `fix` 10 identical, 12 with a notice, 0 without.
 

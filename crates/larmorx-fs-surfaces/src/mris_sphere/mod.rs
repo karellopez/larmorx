@@ -392,7 +392,7 @@ fn unfold(p: &mut Process, d: &mut Descent, original: &[Four], o: &Options, side
         seed: o.seed as u64,
     };
     let rings = d.globe.measure(original, reach);
-    let mut wanted = rings.total();
+    let wanted = rings.total();
     d.globe.keep(&rings);
     let near = rings.whole_rings(1, d.globe);
     drop(rings);
@@ -400,7 +400,7 @@ fn unfold(p: &mut Process, d: &mut Descent, original: &[Four], o: &Options, side
         distance: 1.0,
         ..Weights::default()
     };
-    let error = |d: &mut Descent, wanted: f64| {
+    let error = |d: &mut Descent| {
         text(
             "%2.2f",
             distance_error(&d.globe.look(&d.at, &distances, None), wanted),
@@ -409,7 +409,7 @@ fn unfold(p: &mut Process, d: &mut Descent, original: &[Four], o: &Options, side
     p.put_out(b"  mrisRemoveNegativeArea()\n");
     flatten(d, o.averages, 30, 0.5, None);
     for (epoch, weight) in [(1, 0.1), (2, 1.0)] {
-        let e = error(d, wanted);
+        let e = error(d);
         p.put_out(format!("pass 1: epoch {epoch} of 3 starting distance error %{e}\n").as_bytes());
         p.flush();
         let w = Weights {
@@ -419,14 +419,14 @@ fn unfold(p: &mut Process, d: &mut Descent, original: &[Four], o: &Options, side
         };
         d.sweep(&w, o.averages, o.steps, o.tolerance);
     }
-    let e = error(d, wanted);
+    let e = error(d);
     p.put_out(format!("unfolding complete - removing small folds...\nstarting distance error %{e}\nremoving remaining folds...\n").as_bytes());
     let q = d.globe.mean_neighbours;
-    wanted = near.total();
-    d.globe.keep(&near);
+    let all = d.globe.keep(&near);
     d.globe.mean_neighbours = q;
     flatten(d, o.averages.min(32), o.steps, 0.01, Some(10.0));
-    let e = error(d, wanted);
+    d.globe.keep_again(all);
+    let e = error(d);
     p.put_out(
         format!(
             "final distance error %{e}\nMRISunfold() return, current seed {}\n",

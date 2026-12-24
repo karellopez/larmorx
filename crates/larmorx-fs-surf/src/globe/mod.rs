@@ -23,7 +23,7 @@ use crate::patches::{Pack, Places};
 use crate::shape::Four;
 use crate::threads::{each, pieces};
 
-pub use reach::{Reach, Rings7};
+pub use reach::{Kept, Reach, Rings7};
 
 /// The vertices a patch can name: every 16-bit place is inside, so that no loop asks.
 const ROOM: usize = 1 << 16;
@@ -324,9 +324,9 @@ impl Globe {
         )
     }
 
-    /// The mean of a vector per vertex over the first ring, `passes` times.
+    /// The mean of a vector per vertex over the first ring, `passes` times ([`Arrangement::blur`]).
     pub fn average(&self, way: &mut Vec<Four>, passes: usize) {
-        self.arrangement.average(way, passes, self.threads);
+        self.arrangement.blur(way, passes, self.threads);
     }
 }
 

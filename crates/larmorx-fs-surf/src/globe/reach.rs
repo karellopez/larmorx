@@ -11,7 +11,6 @@ use super::{Globe, Pairs, Patch, Places16};
 use crate::average::BLOCK;
 use crate::lanes::LANES;
 use crate::patches::Pack;
-use crate::rings::Found;
 use crate::shape::Four;
 use crate::threads::each;
 
@@ -39,6 +38,12 @@ pub struct Rings7 {
     distance: Vec<f32>,
 }
 
+/// The distances a globe kept, set aside.
+pub struct Kept {
+    pairs: Vec<Pairs>,
+    mean_neighbours: f64,
+}
+
 /// A stream of numbers (Steele, Lea and Flood's splitmix64).
 struct Stream(u64);
 
@@ -56,9 +61,10 @@ impl Stream {
         z ^ z >> 31
     }
 
-    /// One of `n`.
+    /// One of `n`, the first and the last half as often as the others: FreeSurfer rounds a number from 0 to `n - 1`. A ring's list begins
+    /// on the same side of every vertex, so this is part of where the neighbours lie, not of the chance.
     fn below(&mut self, n: usize) -> usize {
-        ((self.next() >> 32) * n as u64 >> 32) as usize
+        ((self.next() >> 32) * (2 * n as u64 - 2) + (1 << 32) >> 33) as usize
     }
 }
 
@@ -67,113 +73,149 @@ fn length(p: &Four, q: &Four) -> f32 {
     (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt()
 }
 
+/// What a search knows of a vertex: a number that grows from search to search, with the ring added; the way there along the edges.
+#[derive(Clone, Copy, Debug, Default)]
+struct Seen {
+    ring: u32,
+    along: f32,
+}
+
 /// The search around one vertex after the other.
 struct Search<'a> {
     start: &'a [u32],
     near: &'a [u32],
+    /// The edges to them as parts of a path.
+    edge: &'a [f32],
     at: &'a [Four],
     reach: Reach,
     /// The cosines of the angles two drawn vertices are at least apart, each three quarters of the one before.
-    apart: Vec<f32>,
-    found: Found,
-    /// Of each vertex found: its ring and its distance along the edges.
-    ring: Vec<u8>,
-    along: Vec<f32>,
+    apart: &'a [f32],
+    seen: Vec<Seen>,
+    /// The number of this search's vertex; its rings count on from there.
+    now: u32,
     /// The vertices found, and where each ring ends.
     all: Vec<u32>,
     ends: Vec<usize>,
+    /// Of a ring: the directions its vertices are seen in, and the cosine of the angle to the nearest one drawn.
+    toward: [Vec<f32>; 3],
+    nearest: Vec<f32>,
 }
 
 impl Search<'_> {
-    fn list(&self, v: u32) -> &[u32] {
-        &self.near[self.start[v as usize] as usize..self.start[v as usize + 1] as usize]
-    }
-
-    /// The least way to `w` by an edge from a neighbour of ring `r`.
-    fn by_edge(&self, w: u32, r: u8, from: f32) -> f32 {
-        let p = &self.at[w as usize];
-        let mut best = from;
-        for &u in self.list(w) {
-            if self.ring[u as usize] == r {
-                let d = length(p, &self.at[u as usize]) / LONGER + self.along[u as usize];
-                best = if d < best { d } else { best };
-            }
-        }
-        best
-    }
-
-    /// The rings around `v`.
+    /// The rings around `v`: the next ring is found from the last one's edges, with the least way there; then the ways along the ring's own
+    /// edges are looked at, in the ring's order.
     fn walk(&mut self, v: u32) {
+        let step = self.reach.rings as u32 + 1;
+        if self.now > u32::MAX - 2 * step {
+            self.seen.fill(Seen::default());
+            self.now = 0;
+        }
+        self.now += step;
+        let now = self.now;
         self.all.clear();
-        self.ends.clear();
-        self.found.begin();
-        self.found.first(v);
         self.all.push(v);
-        self.ring[v as usize] = 0;
-        self.along[v as usize] = 0.0;
+        self.ends.clear();
         self.ends.push(1);
+        self.seen[v as usize] = Seen {
+            ring: now,
+            along: 0.0,
+        };
+        let p = self.at[v as usize];
         let mut from = 0;
-        for r in 1..=self.reach.rings as u8 {
+        for r in 1..=self.reach.rings as u32 {
             let end = self.all.len();
             for i in from..end {
                 let u = self.all[i] as usize;
-                for k in self.start[u] as usize..self.start[u + 1] as usize {
-                    let w = self.near[k];
-                    if self.found.first(w) {
-                        self.ring[w as usize] = r;
+                let far = self.seen[u].along;
+                let edges = self.start[u] as usize..self.start[u + 1] as usize;
+                for (&w, &e) in self.near[edges.clone()].iter().zip(&self.edge[edges]) {
+                    let s = &mut self.seen[w as usize];
+                    let d = e + far;
+                    if s.ring < now {
+                        *s = Seen {
+                            ring: now + r,
+                            along: d,
+                        };
                         self.all.push(w);
+                    } else if s.ring == now + r && d < s.along {
+                        s.along = d;
                     }
                 }
             }
             from = end;
-            for i in end..self.all.len() {
-                let w = self.all[i];
-                self.along[w as usize] = if r <= 2 {
-                    length(&self.at[v as usize], &self.at[w as usize])
-                } else {
-                    self.by_edge(w, r - 1, f32::MAX)
-                };
+            if r <= 2 {
+                // (straight to the first two rings)
+                for &w in &self.all[end..] {
+                    self.seen[w as usize].along = length(&p, &self.at[w as usize]);
+                }
             }
-            for i in end..self.all.len() {
-                let w = self.all[i];
-                let d = self.by_edge(w, r, self.along[w as usize]);
-                self.along[w as usize] = d;
+            for &w in &self.all[end..] {
+                let mut best = self.seen[w as usize].along;
+                let edges = self.start[w as usize] as usize..self.start[w as usize + 1] as usize;
+                for (&u, &e) in self.near[edges.clone()].iter().zip(&self.edge[edges]) {
+                    let s = self.seen[u as usize];
+                    let d = e + s.along;
+                    if s.ring == now + r && d < best {
+                        best = d;
+                    }
+                }
+                self.seen[w as usize].along = best;
             }
             self.ends.push(self.all.len());
         }
-        // (the next search sees none of these rings)
-        for &w in &self.all {
-            self.ring[w as usize] = u8::MAX;
-        }
     }
 
-    /// `count` vertices of the ring `list`, apart as seen from `v`.
-    fn draw(&self, v: u32, list: &[u32], random: &mut Stream, taken: &mut Vec<(usize, [f32; 3])>) {
-        taken.clear();
+    /// `each` vertices of ring `ring` of `v`, apart as seen from there: their places in the ring. Every draw but of one taken already counts
+    /// as a try; more tries for a vertex than the ring has make the angle smaller, for the rest of the ring.
+    fn draw(
+        &mut self,
+        v: u32,
+        ring: std::ops::Range<usize>,
+        random: &mut Stream,
+        taken: &mut Vec<usize>,
+    ) {
         let p = self.at[v as usize];
-        let toward = |w: u32| {
+        let n = ring.len();
+        for t in &mut self.toward {
+            t.clear();
+        }
+        for &w in &self.all[ring] {
             let q = &self.at[w as usize];
             let l = length(&p, q);
             let by = if l > 0.0 { 1.0 / l } else { 0.0 };
-            [(q[0] - p[0]) * by, (q[1] - p[1]) * by, (q[2] - p[2]) * by]
-        };
+            for (k, t) in self.toward.iter_mut().enumerate() {
+                t.push((q[k] - p[k]) * by);
+            }
+        }
+        // (one drawn already is nearer than any angle)
+        const TAKEN: f32 = 4.0;
+        self.nearest.clear();
+        self.nearest.resize(n, -2.0);
+        taken.clear();
         let (mut tries, mut angle) = (0, 0);
         while taken.len() < self.reach.each {
-            let i = random.below(list.len());
-            if taken.iter().any(|t| t.0 == i) {
+            let i = random.below(n);
+            let c = self.nearest[i];
+            if c == TAKEN {
                 continue;
             }
-            let u = toward(list[i]);
-            let most = self.apart.get(angle).copied().unwrap_or(2.0);
-            let near = |t: &(usize, [f32; 3])| t.1[0] * u[0] + t.1[1] * u[1] + t.1[2] * u[2] > most;
             tries += 1;
-            if !taken.iter().any(near) {
-                taken.push((i, u));
-                tries = 0;
-            } else if tries > list.len() {
-                angle += 1;
-                tries = 0;
+            if c > self.apart.get(angle).copied().unwrap_or(2.0) {
+                if tries > n {
+                    angle += 1;
+                    tries = 0;
+                }
+                continue;
             }
+            tries = 0;
+            taken.push(i);
+            let [x, y, z] = &self.toward;
+            let u = [x[i], y[i], z[i]];
+            for (((c, x), y), z) in self.nearest.iter_mut().zip(x).zip(y).zip(z) {
+                let d = x * u[0] + y * u[1] + z * u[2];
+                *c = if d > *c { d } else { *c };
+            }
+            self.nearest[i] = TAKEN;
         }
     }
 }
@@ -191,25 +233,46 @@ impl Globe {
         let apart: Vec<f32> = (0..60)
             .map(|k| cos(first * 0.75f64.powi(k)) as f32)
             .collect();
+        let mut edge = vec![0f32; near.len()];
+        let mut lists: Vec<(usize, &mut [f32])> = Vec::new();
+        let mut rest = &mut edge[..];
+        for v in (0..n).step_by(BLOCK) {
+            let end = start[(v + BLOCK).min(n)] - start[v];
+            let (block, more) = rest.split_at_mut(end as usize);
+            lists.push((v, block));
+            rest = more;
+        }
+        each(self.threads, lists, |(first, to): (usize, &mut [f32])| {
+            for v in first..(first + BLOCK).min(n) {
+                let r = start[v] as usize..start[v + 1] as usize;
+                let base = start[first] as usize;
+                for (to, &w) in to[r.start - base..r.end - base].iter_mut().zip(&near[r]) {
+                    *to = length(&at[v], &at[w as usize]) / LONGER;
+                }
+            }
+        });
         let jobs: Vec<_> = parts.iter_mut().enumerate().collect();
         each(self.threads, jobs, |(k, part): (usize, &mut Rings7)| {
             let mut s = Search {
                 start: &start,
                 near,
+                edge: &edge,
                 at: &at,
                 reach,
-                apart: apart.clone(),
-                found: Found::new(n),
-                ring: vec![u8::MAX; n],
-                along: vec![0.0; n],
+                apart: &apart,
+                seen: vec![Seen::default(); n],
+                now: 0,
                 all: Vec::with_capacity(512),
                 ends: Vec::with_capacity(reach.rings + 1),
+                toward: Default::default(),
+                nearest: Vec::new(),
             };
             let mut taken = Vec::with_capacity(reach.each);
             for v in (k * BLOCK) as u32..((k + 1) * BLOCK).min(n) as u32 {
                 part.start.push(part.near.len() as u32);
                 s.walk(v);
-                let ends = |r: usize| s.ends.get(r).copied().unwrap_or(s.all.len());
+                let (ends, whole) = (s.ends.clone(), s.all.len());
+                let ends = |r: usize| ends.get(r).copied().unwrap_or(whole);
                 for &w in &s.all[1..ends(reach.whole)] {
                     part.near.push(w);
                     part.distance.push(length(&at[v as usize], &at[w as usize]));
@@ -220,17 +283,17 @@ impl Globe {
                     if reach.each == 0 || r < reach.whole {
                         continue;
                     }
-                    let list = &s.all[ends(r - 1)..ends(r)];
-                    if list.len() <= reach.each {
-                        part.near.extend_from_slice(list);
-                        part.distance
-                            .extend(list.iter().map(|&w| s.along[w as usize]));
-                        continue;
+                    let ring = ends(r - 1)..ends(r);
+                    taken.clear();
+                    if ring.len() <= reach.each {
+                        taken.extend(0..ring.len());
+                    } else {
+                        s.draw(v, ring.clone(), &mut random, &mut taken);
                     }
-                    s.draw(v, list, &mut random, &mut taken);
-                    for &(i, _) in &taken {
-                        part.near.push(list[i]);
-                        part.distance.push(s.along[list[i] as usize]);
+                    for &i in &taken {
+                        let w = s.all[ring.start + i];
+                        part.near.push(w);
+                        part.distance.push(s.seen[w as usize].along);
                     }
                 }
             }
@@ -247,15 +310,29 @@ impl Globe {
         all.settled(self.threads)
     }
 
-    /// The distances `rings` kept from now on.
-    pub fn keep(&mut self, rings: &Rings7) {
+    /// The distances `rings` kept from now on; those kept until now.
+    pub fn keep(&mut self, rings: &Rings7) -> Kept {
         let n = self.vertices();
+        let patches = self.patches.iter_mut();
+        let before = Kept {
+            pairs: patches.map(|p| std::mem::take(&mut p.pairs)).collect(),
+            mean_neighbours: self.mean_neighbours,
+        };
         self.mean_neighbours = rings.near.len() as f64 / n as f64;
         let by = (1.0 / self.scale.length()) as f32;
         let patches: Vec<_> = self.patches.iter_mut().enumerate().collect();
         each(self.threads, patches, |(k, patch): (usize, &mut Patch)| {
             patch.pack(k, n, rings, by);
         });
+        before
+    }
+
+    /// Distances kept before kept again.
+    pub fn keep_again(&mut self, kept: Kept) {
+        for (p, pairs) in self.patches.iter_mut().zip(kept.pairs) {
+            p.pairs = pairs;
+        }
+        self.mean_neighbours = kept.mean_neighbours;
     }
 
     /// Whether every patch has room for its neighbours.

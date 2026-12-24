@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The distances to a vertex's neighbours along the sphere against those wanted, sixteen vertices side by side.
 //!
-//! On unit vectors the offset to a neighbour is the chord `c`, and the angle is `2 asin(c / 2)`: `c` times a series in `c²`, good to a
-//! float's last digits below [`FAR`], which every pair of near vertices is; a pack with a farther one is done again with the arc sine
-//! itself. The pull's direction is the same offset over the same `c`.
+//! On unit vectors the offset to a neighbour is the chord `c`. **Up to an angle whose cosine is 0.99 the distance is the chord itself**, as
+//! FreeSurfer has it (`specs/freesurfer-surfio.md` §20: `sqrt(2 (1 - cos))`), which nearly every pair of near vertices is: one root a pair.
+//! Beyond it is the angle, `2 asin(c / 2)`: `c` times a series in `c²`, good to a float's last digits below [`FAR`], the arc sine itself
+//! for what is farther still. The pull's direction is the same offset over the same `c`.
 
 // a loop over the sixteen says so: several rows are read and written at the same place
 #![allow(clippy::needless_range_loop)]
@@ -15,6 +16,8 @@ use crate::lanes::{LANES, Many, Number, Triple, less};
 use crate::patches::{Places, lists, row, turn};
 use crate::shape::Four;
 
+/// The square of the chord up to which the chord is the distance: `2 (1 - 0.99)`.
+const NEAR: f32 = 0.02;
 /// The square of the chord up to which the series is enough.
 const FAR: f32 = 0.5;
 /// `2 asin(c / 2) / c` in powers of `c²`.
@@ -48,16 +51,6 @@ fn dot(a: Triple<Many>, b: Triple<Many>) -> Many {
     a[0].mul(b[0]).add(a[1].mul(b[1])).add(a[2].mul(b[2]))
 }
 
-/// 1 over the root of numbers of 0 and more; 0 has a very large one.
-#[inline(always)]
-fn root(x: Many) -> Many {
-    let mut r = [0f32; LANES];
-    for i in 0..LANES {
-        r[i] = 1.0 / if x.0[i] > 1e-30 { x.0[i] } else { 1e-30 }.sqrt();
-    }
-    Many(r)
-}
-
 #[inline(always)]
 fn size(x: Many) -> Many {
     Many(x.0.map(f32::abs))
@@ -72,8 +65,28 @@ fn larger(a: Many, b: Many) -> Many {
     Many(r)
 }
 
+/// The angle of chords `c` whose squares are `x`, where they are above [`NEAR`].
 #[inline(always)]
-fn rows<const PULL: bool>(q: &[Vec<f32>; 3], wanted: &[[f32; LANES]], p: Triple<Many>) -> Sums {
+fn angle(c: Many, x: Many) -> Many {
+    let of = |k: usize| Many([SERIES[k]; LANES]);
+    let mut series = of(5);
+    for k in (0..5).rev() {
+        series = series.mul(x).add(of(k));
+    }
+    let mut a = c.mul(series);
+    for i in 0..LANES {
+        a.0[i] = if x.0[i] <= NEAR { c.0[i] } else { a.0[i] };
+    }
+    a
+}
+
+/// The sums over some rows, with every distance a chord or, `ANGLES`, an angle beyond.
+#[inline(always)]
+fn rows<const PULL: bool, const ANGLES: bool>(
+    q: &[Vec<f32>; 3],
+    wanted: &[[f32; LANES]],
+    p: Triple<Many>,
+) -> Sums {
     let none = Many([0.0; LANES]);
     let mut s = Sums {
         squares: none,
@@ -81,22 +94,22 @@ fn rows<const PULL: bool>(q: &[Vec<f32>; 3], wanted: &[[f32; LANES]], p: Triple<
         pull: [none; 3],
         far: none,
     };
-    let of = |k: usize| Many([SERIES[k]; LANES]);
     for (r, wanted) in wanted.iter().enumerate() {
         let y = less(row(q, r + 1), p);
         let x = dot(y, y);
-        let over = root(x);
-        let mut series = of(5);
-        for k in (0..5).rev() {
-            series = series.mul(x).add(of(k));
-        }
-        let e = x.mul(over).mul(series).sub(Many(*wanted));
+        let c = x.sqrt();
+        let d = if ANGLES { angle(c, x) } else { c };
+        let e = d.sub(Many(*wanted));
         s.squares = s.squares.add(e.mul(e));
         s.far = larger(s.far, x);
         if PULL {
-            let by = e.mul(over);
+            // (no offset pulls nowhere)
+            let mut by = [0f32; LANES];
+            for i in 0..LANES {
+                by[i] = e.0[i] / if c.0[i] > 1e-15 { c.0[i] } else { 1e-15 };
+            }
             for k in 0..3 {
-                s.pull[k] = s.pull[k].add(y[k].mul(by));
+                s.pull[k] = s.pull[k].add(y[k].mul(Many(by)));
             }
         } else {
             s.sizes = s.sizes.add(size(e));
@@ -119,7 +132,12 @@ fn one(q: &[Vec<f32>; 3], wanted: &[[f32; LANES]], i: usize) -> [f64; 5] {
     for (r, wanted) in wanted.iter().enumerate() {
         let y: [f64; 3] = std::array::from_fn(|k| f64::from(of(r + 1)[k]) - f64::from(p[k]));
         let c = (y[0] * y[0] + y[1] * y[1] + y[2] * y[2]).sqrt();
-        let e = 2.0 * asin((c / 2.0).min(1.0)) - f64::from(wanted[i]);
+        let d = if c * c <= f64::from(NEAR) {
+            c
+        } else {
+            2.0 * asin((c / 2.0).min(1.0))
+        };
+        let e = d - f64::from(wanted[i]);
         s[0] += e * e;
         s[1] += e.abs();
         if c > 0.0 {
@@ -151,8 +169,11 @@ pub(super) fn look<const PULL: bool>(
         turn(fours, q.each_mut().map(|l| &mut l[..]));
         let wanted = &pairs.wanted[r];
         let p = row(&q, 0);
-        let mut s = rows::<PULL>(&q, wanted, p);
+        let mut s = rows::<PULL, false>(&q, wanted, p);
         let count = pack.count as usize;
+        if s.far.0.iter().any(|&x| x > NEAR) {
+            s = rows::<PULL, true>(&q, wanted, p);
+        }
         if s.far.0.iter().any(|&x| x > FAR) {
             for i in 0..count {
                 let t = one(&q, wanted, i);

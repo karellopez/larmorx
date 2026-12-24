@@ -12,9 +12,10 @@ use larmorx_core::defects::{self, Notices};
 
 use super::folder::fault;
 use super::image::{DONE, FAILED, Told, VolumeTimes, Work, shown};
+use super::name::file_name;
 use super::output::Series;
 use super::{Conflict, Format, Which};
-use crate::message::text;
+use crate::message::{Messages, text};
 use crate::par::with_extension;
 use crate::{DicomHeader, EcatRead, Image, ParRead, read_ecat, read_par};
 
@@ -175,7 +176,11 @@ impl Work<'_> {
             options.conflict
         };
         let Ok((at, endings)) = self.path_of(i, conflict, true) else {
-            self.log.error(text!["Failed to save ECAT as ''\n"]);
+            let (log, notices) = (&mut Messages::default(), &mut Notices::default());
+            let name = file_name(&self.headers[i], options, self.parent, true, log, notices).name;
+            let at = self.output.path(&name);
+            self.log
+                .error(text!["Failed to save ECAT as '", shown(&at), "'\n"]);
             return FAILED;
         };
         if fix && options.which == Which::List {

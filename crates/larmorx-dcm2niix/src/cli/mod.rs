@@ -279,6 +279,10 @@ impl Output for Told {
         self.folder.ready_to_read(input, log)
     }
 
+    fn path(&self, name: &str) -> PathBuf {
+        self.folder.path(name)
+    }
+
     fn place(&mut self, name: &str, conflict: Conflict, log: &mut Messages) -> Option<PathBuf> {
         self.folder.place(name, conflict, log)
     }

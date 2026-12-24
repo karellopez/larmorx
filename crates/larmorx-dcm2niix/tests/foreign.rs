@@ -330,7 +330,8 @@ fn a_survey_and_two_maps() {
             .chunks(20)
             .map(<[i16]>::to_vec)
             .collect();
-        (found.sort(), wanted.sort());
+        found.sort();
+        wanted.sort();
         assert_eq!(found, wanted);
     }
     // Two kinds without a name are two images.

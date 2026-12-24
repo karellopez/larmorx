@@ -12,7 +12,7 @@ use larmorx_core::defects::Notices;
 
 use super::files::{self, Picture};
 use super::image::VolumeTimes;
-use super::name::{file_free, make_folders, path_in};
+use super::name::{file_free, joined, make_folders, path_in};
 use super::{Conflict, Gradients, Options};
 use crate::message::{Messages, text};
 use crate::{DicomHeader, Image, NiftiHeader};
@@ -57,6 +57,11 @@ pub trait Output: Send {
     /// As [`Output::ready`].
     fn ready_to_read(&mut self, input: &Path, log: &mut Messages) -> Result<(), Refused> {
         self.ready(input, log)
+    }
+
+    /// The path an image named `name` has where nothing else has it.
+    fn path(&self, name: &str) -> PathBuf {
+        name.into()
     }
 
     /// The path (without extension) of the image named `name`; `None`: it is not to be written.
@@ -169,6 +174,10 @@ impl Output for Folder {
             return Err(Refused::NoFolder);
         }
         Ok(())
+    }
+
+    fn path(&self, name: &str) -> PathBuf {
+        joined(&self.folder, name)
     }
 
     fn place(&mut self, name: &str, conflict: Conflict, log: &mut Messages) -> Option<PathBuf> {

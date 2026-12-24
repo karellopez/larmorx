@@ -543,6 +543,17 @@ fn there(path: &Path, kinds: &[&str]) -> bool {
     paths.any(|path| std::fs::File::open(path).is_ok())
 }
 
+/// The path of the image `name` in a folder.
+pub(super) fn joined(folder: &Path, name: &str) -> PathBuf {
+    let mut path = OsString::from(folder);
+    let ends = folder.as_os_str().as_encoded_bytes().last() == Some(&(MAIN_SEPARATOR as u8));
+    if !folder.as_os_str().is_empty() && !ends && !name.starts_with(MAIN_SEPARATOR) {
+        path.push(MAIN_SEPARATOR.to_string());
+    }
+    path.push(name);
+    path.into()
+}
+
 /// The path of an image named `name` in `folder`, whose own folders are made; what is there
 /// already is left, replaced or avoided. `None`: nothing is to be written.
 pub(super) fn path_in(
@@ -552,13 +563,7 @@ pub(super) fn path_in(
     log: &mut Messages,
     notices: &mut Notices,
 ) -> Option<PathBuf> {
-    let mut path = OsString::from(folder);
-    let ends = folder.as_os_str().as_encoded_bytes().last() == Some(&(MAIN_SEPARATOR as u8));
-    if !folder.as_os_str().is_empty() && !ends && !name.starts_with(MAIN_SEPARATOR) {
-        path.push(MAIN_SEPARATOR.to_string());
-    }
-    path.push(name);
-    let path = PathBuf::from(path);
+    let path = joined(folder, name);
     if name.contains(MAIN_SEPARATOR)
         && let Some(parent) = path.parent()
     {

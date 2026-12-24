@@ -7,11 +7,91 @@ use larmorx_fs_core::mri::types;
 use rayon::prelude::*;
 
 use super::cli::f;
+use super::criteria::{determinant_and_inverse, matrix};
 use crate::gca::Atlas;
 
-/// §4.2 item 3 for an atlas of one input: the average variance added to the singular and the
-/// ill-conditioned classes; the two lines printed.
+/// The average variance of each input over the classes with enough data (§4.2 item 3).
+fn average_variances(atlas: &Atlas) -> Vec<f64> {
+    let (n, ncov) = (atlas.ninputs, atlas.ncov());
+    let enough = 2.5 * (ncov + n) as f64;
+    let (mut sums, mut count) = (vec![0f64; n], 0usize);
+    for (tri, &training) in atlas.class_cov.chunks(ncov).zip(&atlas.class_ntrain) {
+        let taken = if training == 0 {
+            determinant_and_inverse(&matrix(tri, n, true), n).0 > 1.0
+        } else {
+            f64::from(training) * n as f64 > enough
+        };
+        if taken {
+            let mut k = 0;
+            for (r, s) in sums.iter_mut().enumerate() {
+                *s += f64::from(tri[k]);
+                k += n - r;
+            }
+            count += 1;
+        }
+    }
+    sums.iter().map(|s| s / count.max(1) as f64).collect()
+}
+
+/// The line about the average variances, and the least determinant a covariance may have.
+fn average_line(means: &[f64]) -> (String, f64) {
+    let least = means.iter().product::<f64>() / 10f64.powi(means.len() as i32);
+    let roots: String = means.iter().map(|v| f("%2.1f ", v.sqrt())).collect();
+    let text = format!(
+        "average std = {roots}  using min determinant for regularization = {}",
+        f("%2.1f", least)
+    );
+    (text, least)
+}
+
+/// `v` added to every variance; the line about the averages before.
+pub fn add_to_variances(atlas: &mut Atlas, v: f32) -> String {
+    let (n, ncov) = (atlas.ninputs, atlas.ncov());
+    let (text, _) = average_line(&average_variances(atlas));
+    for tri in atlas.class_cov.chunks_mut(ncov) {
+        let mut k = 0;
+        for r in 0..n {
+            tri[k] += v;
+            k += n - r;
+        }
+    }
+    text
+}
+
+/// §4.2 item 3 for an atlas of several inputs.
+fn repair_covariances(atlas: &mut Atlas) -> [String; 2] {
+    let (n, ncov) = (atlas.ninputs, atlas.ncov());
+    let means = average_variances(atlas);
+    let (text, least) = average_line(&means);
+    let few = 2.0 * (ncov + n) as f64;
+    let (mut singular, mut ill) = (0usize, 0usize);
+    for (tri, &training) in atlas.class_cov.chunks_mut(ncov).zip(&atlas.class_ntrain) {
+        let det = f64::from(determinant_and_inverse(&matrix(tri, n, true), n).0);
+        if det <= 0.0 {
+            singular += 1;
+        } else if (f64::from(training) * (n as f64) < few && det < 0.1) || det < least {
+            ill += 1;
+        } else {
+            continue;
+        }
+        let mut k = 0;
+        for (r, m) in means.iter().enumerate() {
+            tri[k] += *m as f32;
+            k += n - r;
+        }
+    }
+    [
+        text,
+        format!("{singular} singular and {ill} ill-conditioned covariance matrices regularized"),
+    ]
+}
+
+/// §4.2 item 3: the average variance added to the singular and the ill-conditioned classes; the two
+/// lines printed.
 pub fn repair_variances(atlas: &mut Atlas) -> [String; 2] {
+    if atlas.ninputs > 1 {
+        return repair_covariances(atlas);
+    }
     // N = n (n + 1) / 2 + n for one input
     const N: f64 = 2.0;
     let (mut sum, mut n) = (0.0f64, 0usize);
@@ -60,6 +140,23 @@ pub fn most_likely(atlas: &Atlas) -> Vec<u32> {
                 }
             }
             at
+        })
+        .collect()
+}
+
+/// Each prior point's label of the largest prior, the first of equal ones (0 without labels).
+pub fn most_likely_first(atlas: &Atlas) -> Vec<u16> {
+    atlas
+        .prior_start
+        .windows(2)
+        .map(|w| {
+            let (mut best, mut label) = (0f32, 0);
+            for i in w[0] as usize..w[1] as usize {
+                if atlas.prior_value[i] > best {
+                    (best, label) = (atlas.prior_value[i], atlas.prior_label[i]);
+                }
+            }
+            label
         })
         .collect()
 }
@@ -151,6 +248,11 @@ impl Near {
 /// A label's mean and mode over its classes (§4.3 item 1), each class weighted by the label's prior
 /// at its node's own prior point; the mode the first of the highest whole-number bins (0..255).
 pub fn mean_and_mode(atlas: &Atlas, label: u16) -> (f64, i32) {
+    mean_and_mode_of(atlas, label, 0)
+}
+
+/// [`mean_and_mode`] of one of several inputs.
+pub fn mean_and_mode_of(atlas: &Atlas, label: u16, input: usize) -> (f64, i32) {
     let mut bins = [0f32; 256];
     let (mut sum, mut weight) = (0.0f64, 0.0f64);
     let [nx, ny, nz] = atlas.node_dims;
@@ -164,7 +266,7 @@ pub fn mean_and_mode(atlas: &Atlas, label: u16) -> (f64, i32) {
                 };
                 let point = atlas.prior_index(px, py, atlas.prior_of_node(z, 2));
                 let w = atlas.prior_weight(point, label);
-                let mean = atlas.class_mean[c * atlas.ninputs];
+                let mean = atlas.class_mean[c * atlas.ninputs + input];
                 bins[mean.round().clamp(0.0, 255.0) as usize] += w;
                 sum += f64::from(w) * f64::from(mean);
                 weight += f64::from(w);
@@ -181,24 +283,49 @@ pub fn mean_and_mode(atlas: &Atlas, label: u16) -> (f64, i32) {
     (mean, at)
 }
 
+/// The prior point nearest to each voxel's place on each axis, for a grid of `extent` voxels of
+/// `sizes` with the atlas's middle.
+pub fn nearest_points(atlas: &Atlas, extent: [usize; 3], sizes: [f32; 3]) -> [Vec<usize>; 3] {
+    [0, 1, 2].map(|a| {
+        let n = atlas.prior_dims[a];
+        let g = &atlas.geometry;
+        let whole = [g.width, g.height, g.depth][a] as f32;
+        (0..extent[a])
+            .map(|v| {
+                // (in single precision, which decides the halves: observed)
+                let place = (v as f32 - extent[a] as f32 / 2.0) * sizes[a] + whole / 2.0;
+                let p = (f64::from(place) / f64::from(atlas.prior_spacing)).round();
+                (p.max(0.0) as usize).min(n - 1)
+            })
+            .collect()
+    })
+}
+
+/// The atlas's mean of one input at a prior point: over its labels, prior times class mean.
+pub fn mean_at(atlas: &Atlas, p: [usize; 3], input: usize) -> f32 {
+    let node = [0, 1, 2].map(|a| atlas.node_of_prior(p[a], a));
+    let n = atlas.node_index(node[0], node[1], node[2]);
+    let point = atlas.prior_index(p[0], p[1], p[2]);
+    let mut v = 0.0f32;
+    for i in atlas.prior_start[point] as usize..atlas.prior_start[point + 1] as usize {
+        if let Some(c) = atlas.class_of(n, atlas.prior_label[i]) {
+            v += atlas.prior_value[i] * atlas.class_mean[c * atlas.ninputs + input];
+        }
+    }
+    v
+}
+
 /// The centre of mass of the atlas's mean image on a grid of the input's `extent` and voxel `sizes`
 /// with the atlas's middle (§4.6; for other grids than the atlas's: observed): a voxel holds the sum
 /// over the labels of its nearest prior point of prior times class mean, as the input's type `kind`
 /// stores it (a byte a whole number of 0..255, a float the number itself: observed).
 pub fn centre(atlas: &Atlas, extent: [usize; 3], sizes: [f32; 3], kind: i32) -> [f64; 3] {
     // how many voxels of each axis have a prior point as their nearest, and the sum of their places
+    let points = nearest_points(atlas, extent, sizes);
     let axes: [Vec<(f64, f64)>; 3] = [0, 1, 2].map(|a| {
-        let n = atlas.prior_dims[a];
-        let g = &atlas.geometry;
-        let whole = [g.width, g.height, g.depth][a] as f32;
-        let mut out = vec![(0.0, 0.0); n];
-        for v in 0..extent[a] {
-            // the voxel's place in the atlas, the two volumes' middles together (in single precision,
-            // which decides the halves: observed)
-            let place = (v as f32 - extent[a] as f32 / 2.0) * sizes[a] + whole / 2.0;
-            let p = (f64::from(place) / f64::from(atlas.prior_spacing)).round();
-            let p = p.max(0.0) as usize;
-            let (count, sum) = &mut out[p.min(n - 1)];
+        let mut out = vec![(0.0, 0.0); atlas.prior_dims[a]];
+        for (v, &p) in points[a].iter().enumerate() {
+            let (count, sum) = &mut out[p];
             *count += 1.0;
             *sum += v as f64;
         }
@@ -210,16 +337,8 @@ pub fn centre(atlas: &Atlas, extent: [usize; 3], sizes: [f32; 3], kind: i32) -> 
     let slab = |x: usize| -> [f64; 4] {
         let mut sum = [0.0f64; 4];
         for y in 0..ny {
-            let node = [atlas.node_of_prior(x, 0), atlas.node_of_prior(y, 1)];
             for z in 0..nz {
-                let point = atlas.prior_index(x, y, z);
-                let n = atlas.node_index(node[0], node[1], atlas.node_of_prior(z, 2));
-                let mut v = 0.0f32;
-                for i in atlas.prior_start[point] as usize..atlas.prior_start[point + 1] as usize {
-                    if let Some(c) = atlas.class_of(n, atlas.prior_label[i]) {
-                        v += atlas.prior_value[i] * atlas.class_mean[c * atlas.ninputs];
-                    }
-                }
+                let v = mean_at(atlas, [x, y, z], 0);
                 let v = f64::from(match kind {
                     types::UCHAR => v.round().clamp(0.0, 255.0),
                     types::FLOAT => v,
@@ -258,35 +377,46 @@ pub fn count_labels(atlas: &Atlas, likely: &[u32], labels: [u16; 2]) -> [usize; 
     out
 }
 
-/// The line `bounding unknown intensity as < ... or > ... ` (§4.4).
+/// The line `bounding unknown intensity as < ... or > ... ` (§4.4; the options spec's §4a for several
+/// inputs).
 pub fn unknown_bounds(atlas: &Atlas) -> String {
-    let (mut lo, mut hi) = (100_000.0f64, -100_000.0f64);
+    let (n, ncov) = (atlas.ninputs, atlas.ncov());
+    let (mut lo, mut hi) = (vec![100_000.0f64; n], vec![-100_000.0f64; n]);
     let [nx, ny, nz] = atlas.node_dims;
     for x in 0..nx {
         for y in 0..ny {
             for z in 0..nz {
-                let n = atlas.node_index(x, y, z);
+                let node = atlas.node_index(x, y, z);
                 let point = atlas.prior_index(
                     atlas.prior_of_node(x, 0),
                     atlas.prior_of_node(y, 1),
                     atlas.prior_of_node(z, 2),
                 );
-                for c in atlas.class_start[n] as usize..atlas.class_start[n + 1] as usize {
+                for c in atlas.class_start[node] as usize..atlas.class_start[node + 1] as usize {
                     let label = atlas.class_label[c];
                     if label == 0 || atlas.prior_weight(point, label) < 0.1 {
                         continue;
                     }
-                    let mean = f64::from(atlas.class_mean[c * atlas.ninputs]);
-                    let var = f64::from(atlas.class_cov[c * atlas.ncov()]);
-                    lo = lo.min(mean);
-                    hi = hi.max(mean + 0.5 * var);
+                    let tri = &atlas.class_cov[c * ncov..(c + 1) * ncov];
+                    let spread = if n == 1 {
+                        f64::from(tri[0])
+                    } else {
+                        let det = determinant_and_inverse(&matrix(tri, n, true), n).0;
+                        larmorx_core::math::pow(f64::from(det), 1.0 / n as f64)
+                    };
+                    for r in 0..n {
+                        let mean = f64::from(atlas.class_mean[c * n + r]);
+                        lo[r] = lo[r].min(mean);
+                        hi[r] = hi[r].max(mean + 0.5 * spread);
+                    }
                 }
             }
         }
     }
+    let text = |v: &[f64]| v.iter().map(|&v| f("%2.1f ", v)).collect::<String>();
     format!(
         "bounding unknown intensity as < {}or > {}",
-        f("%2.1f ", lo),
-        f("%2.1f ", hi)
+        text(&lo),
+        text(&hi)
     )
 }

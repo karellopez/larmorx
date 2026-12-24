@@ -16,8 +16,176 @@ use rayon::prelude::*;
 
 use super::affine::{self, Mat, single};
 use super::cli::Rows;
+use super::criteria::{self, Criterion, Judge};
 use super::criterion::{Best, Bricks, Columns, Grid, Group, Room, Single, Voxel};
 use super::samples::Samples;
+
+/// What a pass's search asks of its criterion.
+pub trait Finder {
+    /// The criterion of the transform `l` (input voxels to atlas voxels).
+    fn value(&self, l: &Rows) -> f32;
+
+    /// One round of the translation search ([`Search::translate`]).
+    fn translate(
+        &self,
+        l: &Rows,
+        range: (f64, f64),
+        steps: i32,
+        now: f32,
+    ) -> Option<([f64; 3], Rows, f32)>;
+
+    /// One scan of the nine-parameter search ([`Search::scan`]); `say` prints what it tells.
+    fn scan(
+        &self,
+        l: &Rows,
+        r: &Ranges,
+        now: f32,
+        say: &mut dyn FnMut(String),
+    ) -> Option<(Rows, f32)>;
+}
+
+impl<V: Voxel> Finder for Search<'_, V> {
+    fn value(&self, l: &Rows) -> f32 {
+        Search::value(self, l)
+    }
+
+    fn translate(
+        &self,
+        l: &Rows,
+        range: (f64, f64),
+        steps: i32,
+        now: f32,
+    ) -> Option<([f64; 3], Rows, f32)> {
+        Search::translate(self, l, range, steps, now)
+    }
+
+    fn scan(
+        &self,
+        l: &Rows,
+        r: &Ranges,
+        now: f32,
+        _: &mut dyn FnMut(String),
+    ) -> Option<(Rows, f32)> {
+        Search::scan(self, l, r, now)
+    }
+}
+
+/// A search that looks at every candidate, for the criteria without a bound to leave one by
+/// ([`super::criteria`]).
+pub struct EveryCandidate<'a> {
+    pub judge: Judge<'a>,
+    pub origin: [f64; 3],
+}
+
+impl EveryCandidate<'_> {
+    /// The largest of the values above `now`, the earliest among equal ones; `better` hears of each
+    /// one larger than all before it.
+    fn best(values: &[f32], now: f32, mut better: impl FnMut(usize)) -> Option<(usize, f32)> {
+        let mut best: Option<(usize, f32)> = None;
+        for (o, &v) in values.iter().enumerate() {
+            if v > best.map_or(now, |b| b.1) {
+                best = Some((o, v));
+                better(o);
+            }
+        }
+        best
+    }
+}
+
+impl Finder for EveryCandidate<'_> {
+    fn value(&self, l: &Rows) -> f32 {
+        single::inverse(l).map_or(f32::NEG_INFINITY, |m| self.judge.value(&m, &mut Vec::new()))
+    }
+
+    fn translate(
+        &self,
+        l: &Rows,
+        range: (f64, f64),
+        steps: i32,
+        now: f32,
+    ) -> Option<([f64; 3], Rows, f32)> {
+        let grid = translations(range, steps);
+        let n = grid.len();
+        let shift = |o: usize| [o / n / n, o / n % n, o % n].map(|i| grid[i]);
+        let make = |o: usize| single::mul(&single::translation(shift(o)), l);
+        let values = criteria::values(&self.judge, n * n * n, |o| single::inverse(&make(o)));
+        Self::best(&values, now, |_| ()).map(|(o, v)| (shift(o), make(o), v))
+    }
+
+    fn scan(
+        &self,
+        l: &Rows,
+        r: &Ranges,
+        now: f32,
+        say: &mut dyn FnMut(String),
+    ) -> Option<(Rows, f32)> {
+        let c = Candidates::new(r, self.origin);
+        let make = |o: usize| c.transform(o, l);
+        let values = criteria::values(&self.judge, c.len(), |o| single::inverse(&make(o)));
+        let told = self.judge.kind == Criterion::Tissues;
+        Self::best(&values, now, |o| {
+            if told && let Some(m) = single::inverse(&make(o)) {
+                let mut at = Vec::new();
+                self.judge.places.voxels(&m, self.judge.extent, &mut at);
+                let [g, w, fluid] = self.judge.tissues(&at).map(|v| v as f32 as i32);
+                say(format!("current estimates G={g}, W={w}, F={fluid}"));
+            }
+        })
+        .map(|(o, v)| (make(o), v))
+    }
+}
+
+/// The translations of a round on one axis: `steps` steps over `range`, the step in single precision
+/// (observed in the last digits of FreeSurfer's translations).
+fn translations(range: (f64, f64), steps: i32) -> Vec<f64> {
+    let step = f64::from(((range.1 - range.0) / f64::from(steps)) as f32);
+    (0..=steps).map(|i| range.0 + f64::from(i) * step).collect()
+}
+
+/// The candidates of one scan: every pair of scales and turns with every translation, the scales
+/// outermost.
+struct Candidates {
+    scales: Vec<Rows>,
+    turns: Vec<Rows>,
+    moves: Vec<[f64; 3]>,
+    /// How many values the grids of the scales and of the angles have on each axis.
+    steps: (usize, usize),
+}
+
+impl Candidates {
+    fn new(r: &Ranges, origin: [f64; 3]) -> Candidates {
+        let scale = values(r.scale.0, r.scale.1, r.scale_steps);
+        // (one step of angles is no turn)
+        let angle = if r.angle_steps > 1 {
+            values(r.angle.0, r.angle.1, r.angle_steps)
+        } else {
+            vec![0.0]
+        };
+        let shift = values(r.shift.0, r.shift.1, r.shift_steps);
+        Candidates {
+            scales: triples(scale.len())
+                .map(|t| single::about(origin, &single::scales(t.map(|i| scale[i]))))
+                .collect(),
+            turns: triples(angle.len())
+                .map(|t| single::about(origin, &single::rotation(t.map(|i| angle[i]))))
+                .collect(),
+            moves: triples(shift.len()).map(|t| t.map(|i| shift[i])).collect(),
+            steps: (scale.len(), angle.len()),
+        }
+    }
+
+    fn len(&self) -> usize {
+        self.scales.len() * self.turns.len() * self.moves.len()
+    }
+
+    /// The transform of candidate `o` before `l`.
+    fn transform(&self, o: usize, l: &Rows) -> Rows {
+        let (pair, k) = (o / self.moves.len(), o % self.moves.len());
+        let (s, t) = (pair / self.turns.len(), pair % self.turns.len());
+        let turned = single::mul(&single::mul(&self.scales[s], &self.turns[t]), l);
+        single::mul(&single::translation(self.moves[k]), &turned)
+    }
+}
 
 /// A search's samples and image.
 pub struct Search<'a, V> {
@@ -116,9 +284,7 @@ impl<'a, V: Voxel> Search<'a, V> {
         steps: i32,
         now: f32,
     ) -> Option<([f64; 3], Rows, f32)> {
-        // (the step in single precision: observed in the last digits of FreeSurfer's translations)
-        let step = f64::from(((range.1 - range.0) / f64::from(steps)) as f32);
-        let grid: Vec<f64> = (0..=steps).map(|i| range.0 + f64::from(i) * step).collect();
+        let grid = translations(range, steps);
         let m = affine::inverse(&affine::wide(l))?;
         let n = grid.len();
         let shift = |o: usize| [o / n / n, o / n % n, o % n].map(|i| grid[i]);
@@ -142,27 +308,9 @@ impl<'a, V: Voxel> Search<'a, V> {
     /// One scan of the nine-parameter search around `l` (whose criterion is `now`): the best
     /// candidate, if better than `l`, with its criterion.
     pub fn scan(&self, l: &Rows, r: &Ranges, now: f32) -> Option<(Rows, f32)> {
-        let scale = values(r.scale.0, r.scale.1, r.scale_steps);
-        // (one step of angles is no turn)
-        let angle = if r.angle_steps > 1 {
-            values(r.angle.0, r.angle.1, r.angle_steps)
-        } else {
-            vec![0.0]
-        };
-        let shift = values(r.shift.0, r.shift.1, r.shift_steps);
-        let (ns, na) = (scale.len(), angle.len());
-        let o = self.origin;
-        let scales: Vec<Rows> = triples(ns)
-            .map(|t| single::about(o, &single::scales(t.map(|i| scale[i]))))
-            .collect();
-        let turns: Vec<Rows> = triples(na)
-            .map(|t| single::about(o, &single::rotation(t.map(|i| angle[i]))))
-            .collect();
-        let moves: Vec<[f64; 3]> = triples(shift.len()).map(|t| t.map(|i| shift[i])).collect();
-        let place = |o: usize| {
-            let (pair, k) = (o / moves.len(), o % moves.len());
-            (pair / turns.len(), pair % turns.len(), k)
-        };
+        let c = Candidates::new(r, self.origin);
+        let (scales, turns, moves) = (&c.scales, &c.turns, &c.moves);
+        let (ns, na) = c.steps;
         // the pairs of scales and angles, those near the middle of the grids first: the best sum rises
         // early, and the others end sooner
         let away = |i: usize, n: usize| -> i64 {
@@ -199,13 +347,9 @@ impl<'a, V: Voxel> Search<'a, V> {
                 })
                 .collect();
             let volume = (self.grid, &self.bricks);
-            columns.scan(volume, &groups, &moves, best, margin, room, found);
+            columns.scan(volume, &groups, moves, best, margin, room, found);
         });
-        let make = |o: usize| {
-            let (s, t, k) = place(o);
-            let turned = single::mul(&single::mul(&scales[s], &turns[t]), l);
-            single::mul(&single::translation(moves[k]), &turned)
-        };
+        let make = |o: usize| c.transform(o, l);
         self.decide(near, now, make).map(|(_, l, v)| (l, v))
     }
 

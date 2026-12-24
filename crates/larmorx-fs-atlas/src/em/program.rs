@@ -5,23 +5,26 @@
 use std::io::Write;
 use std::time::Instant;
 
-use larmorx_core::defects::{FS_1383, FS_1488, UpstreamDefects};
+use larmorx_core::defects::{FS_1380, FS_1383, FS_1387, FS_1394, FS_1488, UpstreamDefects};
 use larmorx_fs_core::maths::matrix::{MATRIX_REAL, Matrix};
-use larmorx_fs_core::mri::lta::lta_type;
+use larmorx_fs_core::mri::lta::{Lta, lta_type};
 use larmorx_fs_core::mri::types;
 use larmorx_fs_core::mri::volume::Mri;
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::volume::ltawrite::{FileOutputs, TransformOutputs};
+use larmorx_fs_core::volume::{Dst, VolOut};
 use larmorx_fs_core::{Environment, Process, Stop};
 
 use super::affine;
-use super::align::{Aligned, Alignment, Classes};
+use super::align::{Aligned, Alignment, Classes, Several};
 use super::cli::{self, Parsed, Rows, Settings, f};
-use super::criterion::{Grid, Single, Voxel};
+use super::criteria::{Criterion, Gaussians, Judge};
+use super::criterion::{Grid, Single};
+use super::files::{self, Placed};
 use super::help::HELP;
 use super::samples::{self, Samples, Thinning};
-use super::search::{Ranges, Search, halved};
-use super::{intensity, model};
+use super::search::{EveryCandidate, Finder, Ranges, Search, halved};
+use super::{change, exvivo, flash, intensity, model};
 use crate::gca::Atlas;
 use crate::mgh::Place;
 use crate::model::{NO_LEFT, NO_RIGHT};
@@ -38,13 +41,13 @@ pub struct Options {
     pub place: Place,
 }
 
-fn line(p: &mut Process, text: impl AsRef<[u8]>) {
+pub(super) fn line(p: &mut Process, text: impl AsRef<[u8]>) {
     p.put_out(text.as_ref());
     p.put_out(b"\n");
 }
 
 /// `<before><name><after>` and a new line.
-fn named(p: &mut Process, before: &str, name: &[u8], after: &str) {
+pub(super) fn named(p: &mut Process, before: &str, name: &[u8], after: &str) {
     p.put_out(before.as_bytes());
     p.put_out(name);
     p.put_out(after.as_bytes());
@@ -68,15 +71,9 @@ impl Marks {
 }
 
 /// A run that ends early: the exit status.
-enum End {
+pub enum End {
     Status(i32),
     Stop(Stop),
-}
-
-impl From<Stop> for End {
-    fn from(s: Stop) -> End {
-        End::Stop(s)
-    }
 }
 
 /// Runs the program on `argv` (`argv[0]` the program's name) and returns its exit status.
@@ -117,27 +114,13 @@ pub fn run(
     if s.names.len() < 3 {
         return help(&mut p);
     }
-    if let Some(o) = s.unsupported.first() {
+    if s.contrast && !p.mode().reproduce() {
+        p.note(
+            &FS_1383,
+            "-contrast ends with an error (FreeSurfer says it is no longer supported, then crashes)",
+        );
         p.flush();
-        let why = if o == "CONTRAST" {
-            p.note(
-                &FS_1383,
-                "-contrast ends with an error (FreeSurfer says it is no longer supported, then crashes)",
-            );
-            "is no longer supported"
-        } else {
-            "is not supported yet"
-        };
-        let o = o.to_ascii_lowercase();
-        p.put_err(format!("mri_em_register: -{o} {why}\n").as_bytes());
-        return 1;
-    }
-    if s.names
-        .last()
-        .is_some_and(|n| n.to_ascii_lowercase().ends_with(b"xfm"))
-    {
-        p.flush();
-        p.put_err(b"mri_em_register: an .xfm output is not supported yet\n");
+        p.put_err(b"mri_em_register: -contrast is no longer supported\n");
         return 1;
     }
     let threads = options
@@ -159,7 +142,7 @@ pub fn run(
 }
 
 /// Prints a C-style fatal error and gives its exit status.
-fn fatal(p: &mut Process, code: i32, text: &[u8]) -> End {
+pub(super) fn fatal(p: &mut Process, code: i32, text: &[u8]) -> End {
     p.error_printf(code, text);
     p.flush();
     End::Status(larmorx_fs_core::messages::exit_status(code))
@@ -207,7 +190,7 @@ fn stars(p: &mut Process, n: usize) {
 }
 
 /// A volume's file name from the call's folder.
-fn file_name(name: &[u8], place: &Place) -> Vec<u8> {
+pub(super) fn file_name(name: &[u8], place: &Place) -> Vec<u8> {
     match place.0 {
         Some(_) => larmorx_fs_core::env::os_bytes(place.path(name).as_os_str()),
         None => name.to_vec(),
@@ -249,7 +232,18 @@ fn register(
     // the atlas (§3.3) and its model (§4.2)
     named(p, "reading '", atlas_name, "'...");
     let since = Instant::now();
-    let read = Atlas::read(atlas_name, place);
+    let read = if s.exvivo {
+        Atlas::read_with_neighbours(atlas_name, place)
+    } else {
+        Atlas::read(atlas_name, place)
+    };
+    if let Ok(a) = &read
+        && a.kind == flash::KIND_FLASH
+    {
+        for t in sequences_read(a) {
+            line(p, t);
+        }
+    }
     took(p, "GCAread", since);
     marks.mark("the atlas read");
     let mut atlas = match read {
@@ -260,6 +254,17 @@ fn register(
             return Err(cannot_open(p, "GCA", atlas_name));
         }
     };
+    let mut clamp = s.clamp.unwrap_or(6.0);
+    if atlas.ninputs > 1 && s.clamp.is_none() {
+        line(p, "disabling robust clamp for multispectral data");
+        clamp = 2000.0;
+    }
+    if s.baby {
+        change::rescale(p, &mut atlas, change::FLUID, (240.0f64 / 190.0) as f32);
+    }
+    if s.exvivo {
+        change::rescale(p, &mut atlas, change::GRAY, (180.0f64 / 140.0) as f32);
+    }
     if s.no_right {
         crate::model::remove_hemisphere(&mut atlas, &crate::model::RIGHT_LABELS, NO_RIGHT);
     }
@@ -274,48 +279,18 @@ fn register(
             line(p, t);
         }
     }
-    if atlas.ninputs == 1 {
-        for t in model::repair_variances(&mut atlas) {
-            line(p, t);
-        }
+    for t in model::repair_variances(&mut atlas) {
+        line(p, t);
     }
     if !s.label_scales.is_empty() {
         renorm::apply_scales(&mut atlas, &Scales::of_labels(&s.label_scales));
     }
-    marks.mark("the variances");
-    // the inputs, each with the mask (§3.1, §3.2)
-    let mut volume: Option<Mri> = None;
-    for name in inputs {
-        named(p, "reading '", name, "'...");
-        let Some(mut v) = p.mri_read(
-            &file_name(name, place),
-            larmorx_fs_core::io::ftype::UNKNOWN,
-            true,
-        )?
-        else {
-            p.errno = 0;
-            return Err(cannot_open(p, "input volume", name));
-        };
-        if let Some(mask_name) = &s.mask {
-            let read = p.mri_read(
-                &file_name(mask_name, place),
-                larmorx_fs_core::io::ftype::UNKNOWN,
-                true,
-            )?;
-            let Some(mask) = read else {
-                p.errno = 0;
-                return Err(cannot_open(p, "mask volume", mask_name));
-            };
-            for _ in 0..5 {
-                line(p, "MRImask(): AllowDiffGeom = 1");
-            }
-            masked(&mut v, &mask);
-        }
-        volume.get_or_insert(v);
+    if let Some(name) = &s.renorm {
+        change::renorm_file(p, &mut atlas, name, place)?;
     }
-    let Some(mut input) = volume else {
-        return Ok(1);
-    };
+    marks.mark("the variances");
+    let (mut input, sequences) = read_inputs(p, s, inputs, place)?;
+    atlas = to_the_inputs(p, s, atlas, &mut input, &sequences)?;
     if atlas.ninputs != inputs.len() {
         p.errno = 0;
         let t = format!(
@@ -325,12 +300,16 @@ fn register(
         );
         return Err(fatal(p, codes::BAD_PARM, t.as_bytes()));
     }
-    if atlas.ninputs != 1 {
-        p.flush();
-        p.put_err(b"mri_em_register: an atlas of more than one input is not supported yet\n");
-        return Ok(1);
+    if !s.exvivo {
+        line(p, "freeing gibbs priors...done.");
     }
-    line(p, "freeing gibbs priors...done.");
+    if let Some([t1, seg]) = &s.example {
+        change::example(p, &mut atlas, (t1, seg), place)?;
+    }
+    if let Some(name) = &s.tissue_file {
+        change::tissue_file(p, &mut atlas, name, (input.tr, input.flip_angle), place)?;
+    }
+    input = moved(p, s, input)?;
     // the output's centre, from the input before its intensities change (§3.5)
     marks.mark("the input and the mask");
     let mut lta = match (&s.array, intensity::middle(&input, 70)) {
@@ -358,9 +337,13 @@ fn register(
     if s.blur != 0.0 {
         intensity::blur(&mut input, s.blur);
     }
+    let extent = [input.geom.width, input.geom.height, input.geom.depth].map(|v| v as usize);
+    for one in &s.insertions {
+        change::insert(p, &mut atlas, one, &l, extent);
+    }
     let likely = model::most_likely(&atlas);
     let near = model::Near::new(&atlas, &likely, s.unknown_spacing);
-    let extent = [input.geom.width, input.geom.height, input.geom.depth].map(|v| v as usize);
+    let ventricles = exvivo::ventricles(p, s.vent_spacing, &atlas, &likely)?;
     marks.mark("the most likely labels");
     let origin = model::centre(
         &atlas,
@@ -374,6 +357,33 @@ fn register(
     let mut align_tolerance = s.tol.unwrap_or(1e-5);
     let mut step = 0;
     let bounds = model::unknown_bounds(&atlas);
+    let kind = if s.exvivo {
+        Criterion::Tissues
+    } else if s.robust {
+        Criterion::Robust
+    } else if s.by_variance {
+        Criterion::Variance
+    } else {
+        Criterion::Mean
+    };
+    if s.contrast || s.samples.is_some() {
+        // (FreeSurfer's program ends here, with a message for -contrast alone)
+        if s.contrast {
+            p.error_printf(
+                codes::UNSUPPORTED,
+                b"GCAfindContrastSamples: no longer supported",
+            );
+        } else {
+            p.note(
+                &FS_1387,
+                "-samples writes each scale's samples (FreeSurfer first writes samples it does not have and crashes)",
+            );
+        }
+        if p.mode().reproduce() {
+            p.flush();
+            return Err(End::Status(139));
+        }
+    }
     for pass in 0..s.scales.max(0) {
         line(p, &bounds);
         let how = Thinning {
@@ -382,7 +392,7 @@ fn register(
         };
         let (thinned, text) = {
             let mut draw = || p.random_number(0.0, 1.0).unwrap_or(0.0);
-            samples::thinned(&atlas, &near, how, &mut draw)
+            samples::thinned(&atlas, &near, how, ventricles.as_ref(), &mut draw)
         };
         marks.mark("the thinned samples");
         line(p, text);
@@ -396,6 +406,14 @@ fn register(
             ),
         );
         stars(p, 48);
+        if let Some(name) = &s.samples {
+            let v = Placed::at_their_points(&atlas, &thinned, extent)
+                .own_labels(extent.iter().product());
+            let geometry = geometry(&atlas, atlas_name);
+            let m = files::volume(p, &input, Some(&geometry), files::Voxels::Bytes(v))?;
+            files::write(p, m, name, place)?;
+            line(p, "samples written");
+        }
         line(p, "register_mri: find_optimal_transform");
         line(
             p,
@@ -404,75 +422,73 @@ fn register(
                 thinned.len()
             ),
         );
-        let clamp = s.clamp;
-        let first = value(&atlas, &thinned, clamp, &input, &l, extent);
+        let first = value(p, kind, &atlas, &thinned, clamp, &input, &l, extent);
         if pass == 0 {
-            let scale = if s.no_intensity_scale {
-                s.intensity_scale as f32
+            let scales = if s.no_intensity_scale {
+                vec![s.intensity_scale as f32; atlas.ninputs]
             } else {
-                match intensity::scale(p, &atlas, &likely, &input)? {
-                    Ok(v) => v,
-                    Err(status) => {
-                        p.flush();
-                        return Err(End::Status(status));
-                    }
-                }
+                scale_of(p, &atlas, &likely, &input)?
             };
-            intensity::multiply(&mut input, scale);
+            intensity::multiply(&mut input, &scales);
+            if let Some(name) = &s.mean_file {
+                files::mean_image(p, &atlas, &input, name, place)?;
+            }
             if s.start.is_none() {
                 line(p, format!("initial log_p = {}", f("%2.3f", first)));
             }
         }
         marks.mark("the intensities");
         p.flush();
-        with_voxels(&input, |v| match v {
-            Voxels::Bytes(data) => search(
-                p,
-                s,
-                &atlas,
-                &thinned,
-                (spacing, pass, first as f32),
-                origin,
-                Grid::new(data, extent),
-                &mut l,
-                &mut step,
-            ),
-            Voxels::Values(data) => search(
-                p,
-                s,
-                &atlas,
-                &thinned,
-                (spacing, pass, first as f32),
-                origin,
-                Grid::new(data, extent),
-                &mut l,
-                &mut step,
-            ),
-        });
+        let from = (spacing, pass, first as f32);
+        if kind == Criterion::Mean && atlas.ninputs == 1 {
+            let spacing = f64::from(atlas.prior_spacing);
+            with_voxels(&input, |v| match v {
+                Voxels::Bytes(data) => {
+                    let grid = Grid::new(data, extent);
+                    let search = Search::new(&thinned, spacing, clamp, true, grid, origin);
+                    bench(&search, &l, s.max_angle);
+                    search_pass(p, s, &search, from, &mut l, &mut step)
+                }
+                Voxels::Values(data) => {
+                    let grid = Grid::new(data, extent);
+                    let search = Search::new(&thinned, spacing, clamp, false, grid, origin);
+                    search_pass(p, s, &search, from, &mut l, &mut step)
+                }
+            })?;
+        } else {
+            let frames = intensity::frames(&input);
+            let (at, mode) = (atlas.prior_spacing, p.mode());
+            let judge = Judge::new(kind, &thinned, at, clamp, &frames, extent, mode);
+            judge.gauss.note(p);
+            let search = EveryCandidate { judge, origin };
+            search_pass(p, s, &search, from, &mut l, &mut step)?;
+        }
         marks.mark("the search");
         // §4.7: this pass's alignment, whose result is not kept (FS-1371)
-        stars(p, 47);
-        line(
-            p,
-            format!("Computing MAP estimate using {} samples...", thinned.len()),
-        );
-        stars(p, 47);
-        let done = align(
-            p,
-            s,
-            &atlas,
-            &thinned,
-            0.0,
-            align_tolerance,
-            &input,
-            &l,
-            step,
-            (&log_name, place),
-        )?;
-        step += done.steps;
+        if !s.exvivo {
+            stars(p, 47);
+            line(
+                p,
+                format!("Computing MAP estimate using {} samples...", thinned.len()),
+            );
+            stars(p, 47);
+            let done = align(
+                p,
+                s,
+                &atlas,
+                &thinned,
+                0.0,
+                align_tolerance,
+                &input,
+                &l,
+                step,
+                (&log_name, place),
+            )?;
+            step += done.steps;
+        }
         line(p, "Resulting transform:");
         show(p, &l);
-        let after = value(&atlas, &thinned, clamp, &input, &l, extent);
+        let after = value(p, kind, &atlas, &thinned, clamp, &input, &l, extent);
         line(
             p,
             format!(
@@ -495,6 +511,10 @@ fn register(
         line(p, format!("those with gc cannot be found = {without}"));
         stars(p, 38);
     }
+    if s.exvivo {
+        exvivo::update(p, s, &mut atlas, &input, &l)?;
+        crate::options::write_atlas(p, &atlas, b"exvivo.gca", place);
+    }
     line(p, "transform before final EM align:");
     show(p, &l);
     line(p, "");
@@ -513,7 +533,7 @@ fn register(
         s,
         &atlas,
         &all,
-        s.clamp,
+        clamp,
         1e-7,
         &input,
         &l,
@@ -536,6 +556,10 @@ fn register(
         x.src.valid = 1;
         x.dst = geometry(&atlas, atlas_name);
     }
+    let by_name = out_name.to_ascii_lowercase().ends_with(b"xfm");
+    if by_name {
+        l = to_ras(p, &mut lta, &input, &atlas)?;
+    }
     let mut status = 0;
     let mut to = Beside(place, FileOutputs::default());
     if p.lta_write_to(&lta, out_name, &mut to)? != 0 {
@@ -544,6 +568,24 @@ fn register(
             "an output that cannot be written ends with status 1 (FreeSurfer: 0)",
         );
         status = i32::from(!p.mode().reproduce());
+    }
+    if by_name {
+        line(p, "converting xform back to voxel...");
+    }
+    if s.placed_samples.is_some() || s.norm.is_some() {
+        let mut placed = Placed::new(&atlas, &all, &l, extent);
+        if let Some(name) = &s.placed_samples {
+            placed_samples(p, &placed, &input, (name, out_name), &lta, place)?;
+        }
+        if let Some(output) = &s.norm {
+            let how = files::Normalisation {
+                output,
+                samples: s.norm_samples.as_deref(),
+                points: s.control_points.as_deref(),
+                share: s.share,
+            };
+            files::normalise(p, &how, &mut placed, &mut input, &l, place)?;
+        }
     }
     marks.mark("the output");
     let seconds = start.elapsed().as_secs_f64();
@@ -558,6 +600,278 @@ fn register(
     );
     took(p, "registration", start);
     Ok(status)
+}
+
+/// The lines an atlas of FLASH images is read with: its sequences.
+fn sequences_read(atlas: &Atlas) -> Vec<String> {
+    let mut out = vec![format!(
+        "reading {} MR parameters out of GCA header...",
+        atlas.ninputs
+    )];
+    for (i, [tr, angle, te]) in atlas.mr.iter().enumerate() {
+        let degrees = 360.0 * f64::from(*angle) / (2.0 * std::f64::consts::PI);
+        out.push(format!(
+            "input {i}: TR={} msec, FA={} deg, TE={} msec",
+            f("%2.1f", f64::from(*tr)),
+            f("%2.1f", degrees),
+            f("%2.1f", f64::from(*te))
+        ));
+    }
+    out
+}
+
+/// The inputs, each with its masks (§3.1, §3.2), as the frames of one volume of the first's type, and
+/// their sequences as their files give them.
+fn read_inputs(
+    p: &mut Process,
+    s: &Settings,
+    names: &[Vec<u8>],
+    place: &Place,
+) -> Result<(Mri, Vec<flash::Sequence>), End> {
+    let read = |p: &mut Process, name: &[u8]| -> Result<Option<Mri>, End> {
+        let there = file_name(name, place);
+        Ok(p.mri_read(&there, larmorx_fs_core::io::ftype::UNKNOWN, true)?)
+    };
+    let mut volume: Option<Mri> = None;
+    let mut sequences = Vec::with_capacity(names.len());
+    for name in names {
+        named(p, "reading '", name, "'...");
+        let Some(mut v) = read(p, name)? else {
+            p.errno = 0;
+            return Err(cannot_open(p, "input volume", name));
+        };
+        sequences.push([v.tr, v.flip_angle as f32, v.te]);
+        if let Some(mask_name) = &s.mask {
+            let Some(mask) = read(p, mask_name)? else {
+                p.errno = 0;
+                return Err(cannot_open(p, "mask volume", mask_name));
+            };
+            for _ in 0..5 {
+                line(p, "MRImask(): AllowDiffGeom = 1");
+            }
+            masked(&mut v, &mask);
+        }
+        if let Some((t2_name, aparc_name, threshold)) = &s.t2 {
+            let Some(t2) = read(p, t2_name)? else {
+                p.errno = 0;
+                p.note(
+                    &FS_1380,
+                    "the T2 volume's name in its message (FreeSurfer's is the mask's)",
+                );
+                let told = if p.mode().reproduce() {
+                    s.mask.as_deref().unwrap_or(b"(null)")
+                } else {
+                    t2_name
+                };
+                return Err(cannot_open(p, "T2 mask volume", told));
+            };
+            let aparc = match aparc_name {
+                Some(name) => {
+                    let Some(m) = read(p, name)? else {
+                        p.errno = 0;
+                        return Err(cannot_open(p, "aparc+aseg volume", name));
+                    };
+                    Some(m)
+                }
+                None => None,
+            };
+            if let Some(status) = crate::t2mask::mask(p, &mut v, &t2, aparc.as_ref(), *threshold)? {
+                return Err(End::Status(status));
+            }
+            if aparc.is_none() {
+                p.error_printf(codes::BAD_PARM, b"MRIfree: null pointer");
+            }
+        }
+        match &mut volume {
+            None => volume = Some(v),
+            Some(all) => {
+                let bytes = all.voxels.get_or_insert_default();
+                if v.kind == all.kind {
+                    bytes.extend_from_slice(v.voxels.as_deref().unwrap_or(&[]));
+                } else {
+                    for x in intensity::values(&v) {
+                        intensity::store(bytes, x, all.kind);
+                    }
+                }
+                all.nframes += 1;
+            }
+        }
+    }
+    let Some(mut all) = volume else {
+        return Err(End::Status(1));
+    };
+    if let Some(v) = s.alpha {
+        all.flip_angle = v;
+    }
+    if let Some(v) = s.tr {
+        all.tr = v as f32;
+    }
+    if let Some(v) = s.te {
+        all.te = v as f32;
+    }
+    Ok((all, sequences))
+}
+
+/// The input's scales on the atlas (§4.3), or the end of the program.
+fn scale_of(p: &mut Process, atlas: &Atlas, likely: &[u32], input: &Mri) -> Result<Vec<f32>, End> {
+    match intensity::scale(p, atlas, likely, input)? {
+        Ok(v) => Ok(v),
+        Err(status) => {
+            p.flush();
+            Err(End::Status(status))
+        }
+    }
+}
+
+/// An atlas of tissue parameters or of FLASH images brought to the inputs' sequences (the options
+/// spec's §2a), any other as it is.
+fn to_the_inputs(
+    p: &mut Process,
+    s: &Settings,
+    mut atlas: Atlas,
+    input: &mut Mri,
+    sequences: &[flash::Sequence],
+) -> Result<Atlas, End> {
+    let parameters = s.flash || atlas.kind == flash::KIND_PARAMETERS;
+    if !parameters && atlas.kind != flash::KIND_FLASH {
+        return Ok(atlas);
+    }
+    if parameters {
+        atlas = flash::from_parameters(p, &atlas, sequences, s.shown)?;
+        let text = model::add_to_variances(&mut atlas, 1.0);
+        line(p, text);
+        for t in model::repair_variances(&mut atlas) {
+            line(p, t);
+        }
+    } else if !s.nomap && !flash::same(&atlas, sequences) {
+        atlas = flash::from_flash(p, &atlas, sequences)?;
+        for t in model::repair_variances(&mut atlas) {
+            line(p, t);
+        }
+    }
+    if atlas.ninputs != input.nframes.max(1) as usize {
+        p.errno = 0;
+        let t = format!(
+            "mri_em_register: must specify {} inputs, not {} for this atlas\n",
+            atlas.ninputs, input.nframes
+        );
+        return Err(fatal(p, codes::BAD_PARM, t.as_bytes()));
+    }
+    if parameters && atlas.ninputs > 1 {
+        flash::unit_means(&mut atlas);
+        p.mri_normalize_sequence(input, 100.0)?;
+    } else {
+        let likely = model::most_likely(&atlas);
+        let scales = scale_of(p, &atlas, &likely, input)?;
+        intensity::multiply(input, &scales);
+    }
+    if s.novar {
+        for t in crate::model::regularize_covariances(&mut atlas, 1.0) {
+            line(p, t);
+        }
+    }
+    Ok(atlas)
+}
+
+/// The input moved (`-d`) and turned (`-r`: about z, then x, then y).
+fn moved(p: &mut Process, s: &Settings, mut input: Mri) -> Result<Mri, End> {
+    let some = |v: f64| v.abs() >= f64::from(f32::EPSILON);
+    let new = |v: VolOut, old: Mri| match v {
+        VolOut::New(m) => m,
+        _ => old,
+    };
+    let [dx, dy, dz] = s.moves;
+    if s.moves.iter().any(|&v| some(v)) {
+        line(
+            p,
+            format!(
+                "translating second volume by ({}, {}, {})",
+                f("%2.1f", dx),
+                f("%2.1f", dy),
+                f("%2.1f", dz)
+            ),
+        );
+        let v = p.mri_translate(&mut input, Dst::New, dx, dy, dz)?;
+        input = new(v, input);
+    }
+    for (a, name) in [(2, 'Z'), (0, 'X'), (1, 'Y')] {
+        let degrees = s.turns[a] as f32;
+        if !some(f64::from(degrees)) {
+            continue;
+        }
+        line(
+            p,
+            format!(
+                "rotating second volume by {} degrees around {name} axis",
+                f("%2.1f", f64::from(degrees))
+            ),
+        );
+        let angle = f64::from(degrees).to_radians() as f32;
+        let v = p.mri_rotate_axis(&mut input, Dst::New, angle, a as i32 + 1)?;
+        input = new(v, input);
+    }
+    Ok(input)
+}
+
+/// The output's transform made one between the volumes' world coordinates, its lines printed; the
+/// transform between their voxels as it comes back from there.
+fn to_ras(p: &mut Process, lta: &mut Lta, input: &Mri, atlas: &Atlas) -> Result<Rows, End> {
+    line(p, "converting xform to RAS...");
+    line(p, "initial:");
+    let shown = lta.xforms[0].m_l.clone();
+    p.matrix_print(Some(false), shown.as_ref(), 5);
+    let g = geometry(atlas, b"");
+    let template = p.mri_from_vol_geom(&g, types::UCHAR, 1, true)?;
+    p.lta_voxel_to_ras_xform(lta, Some(input), Some(&template))?;
+    line(p, "final:");
+    let shown = lta.xforms[0].m_l.clone();
+    p.matrix_print(Some(false), shown.as_ref(), 5);
+    let mut back = lta.clone();
+    p.lta_ras_to_voxel_xform(&mut back, Some(input), Some(&template))?;
+    let mut l = affine::single::IDENTITY;
+    if let Some(m) = &back.xforms[0].m_l {
+        for (r, row) in l.iter_mut().enumerate() {
+            for (c, v) in row.iter_mut().enumerate() {
+                *v = m.at(r as i32 + 1, c as i32 + 1);
+            }
+        }
+    }
+    Ok(l)
+}
+
+/// `-fsamples`: the samples' labels and their posteriors on the input's grid.
+fn placed_samples(
+    p: &mut Process,
+    placed: &Placed<'_>,
+    input: &Mri,
+    (name, out_name): (&[u8], &[u8]),
+    lta: &Lta,
+    place: &Place,
+) -> Result<(), End> {
+    let mut values = base_name(out_name);
+    values.extend_from_slice(b".pvals.mgz");
+    let text = [
+        b"writing transformed samples to ".as_slice(),
+        name,
+        b" and pvals to ",
+        &values,
+        b"...",
+    ]
+    .concat();
+    line(p, text);
+    let frames = intensity::frames(input);
+    let v = placed.own_labels(frames[0].len());
+    let m = files::volume(p, input, None, files::Voxels::Bytes(v))?;
+    named(p, "writing samples to ", name, "");
+    files::write(p, m, name, place)?;
+    line(p, "samples written");
+    let gauss = Gaussians::new(placed.samples, p.mode().reproduce());
+    let v = placed.posteriors(&frames, &gauss);
+    let there = lta.xforms.first().map(|x| x.dst.clone());
+    let m = files::volume(p, input, there.as_ref(), files::Voxels::Reals(vec![v]))?;
+    named(p, "writing sample pvals to ", &values, "");
+    files::write(p, m, &values, place)?;
+    Ok(())
 }
 
 /// The atlas's geometry for the output's `dst` block.
@@ -626,7 +940,10 @@ fn with_voxels<T>(m: &Mri, f: impl FnOnce(Voxels<'_>) -> T) -> T {
 }
 
 /// The criterion of `l` over `set`.
+#[allow(clippy::too_many_arguments)]
 fn value(
+    p: &Process,
+    kind: Criterion,
     atlas: &Atlas,
     set: &Samples,
     clamp: f64,
@@ -634,10 +951,16 @@ fn value(
     l: &Rows,
     extent: [usize; 3],
 ) -> f64 {
-    let exact = Single::new(set, f64::from(atlas.prior_spacing), clamp);
     let Some(m) = affine::single::inverse(l) else {
         return f64::NEG_INFINITY;
     };
+    if kind != Criterion::Mean || atlas.ninputs > 1 {
+        let frames = intensity::frames(input);
+        let (at, mode) = (atlas.prior_spacing, p.mode());
+        let judge = Judge::new(kind, set, at, clamp, &frames, extent, mode);
+        return f64::from(judge.value(&m, &mut Vec::new()));
+    }
+    let exact = Single::new(set, f64::from(atlas.prior_spacing), clamp);
     f64::from(with_voxels(input, |v| match v {
         Voxels::Bytes(data) => exact.value(Grid::new(data, extent), &m),
         Voxels::Values(data) => exact.value(Grid::new(data, extent), &m),
@@ -645,21 +968,14 @@ fn value(
 }
 
 /// One pass's search (§4.6), its lines printed; `l` becomes the best transform.
-#[allow(clippy::too_many_arguments)]
-fn search<V: Voxel>(
+fn search_pass(
     p: &mut Process,
     s: &Settings,
-    atlas: &Atlas,
-    set: &Samples,
+    search: &dyn Finder,
     (spacing, pass, first): (i32, i32, f32),
-    origin: [f64; 3],
-    grid: Grid<'_, V>,
     l: &mut Rows,
     step: &mut i32,
-) {
-    let whole = size_of::<V>() == 1;
-    let spacing_voxels = f64::from(atlas.prior_spacing);
-    let search = Search::new(set, spacing_voxels, s.clamp, whole, grid, origin);
+) -> Result<(), End> {
     // (with a starting transform the first call is held against the criterion before the intensities
     // were scaled: observed)
     let mut now = if pass == 0 && s.start.is_some() {
@@ -701,9 +1017,6 @@ fn search<V: Voxel>(
         );
         *step += 1;
     }
-    if let Some(n) = crate::diag::text("LARMORX_EMREG_BENCH").and_then(|v| v.parse().ok()) {
-        bench(&search, l, n, s.max_angle);
-    }
     let tolerance = s.tol.unwrap_or(0.001);
     let least = if spacing >= 8 { 0.025 } else { 0.1 };
     let scale_steps = s.scale_steps.unwrap_or(if spacing >= 16 { 5 } else { 3 });
@@ -738,7 +1051,8 @@ fn search<V: Voxel>(
         };
         for _ in 0..2 {
             if !without.contains(&(*l, r)) {
-                match search.scan(l, &r, now) {
+                let mut say = |t: String| line(p, t);
+                match search.scan(l, &r, now, &mut say) {
                     Some((better, v)) => (*l, now) = (better, v),
                     None => without.push((*l, r)),
                 }
@@ -759,7 +1073,18 @@ fn search<V: Voxel>(
             ),
         );
         show(p, l);
-        if new < least_good {
+        if new.is_nan() {
+            p.note(
+                &FS_1394,
+                "a criterion that is not a number: a call of the search without improvement (FreeSurfer's never ends)",
+            );
+            if p.mode().reproduce() {
+                p.flush();
+                p.put_err(b"mri_em_register: the search's criterion is not a number (FreeSurfer's search never ends)\n");
+                return Err(End::Status(1));
+            }
+        }
+        if new < least_good || new.is_nan() {
             k *= 0.25;
             if k < least {
                 line(p, format!("min search scale {} reached", f("%f", least)));
@@ -779,12 +1104,17 @@ fn search<V: Voxel>(
             break;
         }
     }
+    Ok(())
 }
 
 /// A diagnostic (`LARMORX_EMREG_BENCH=<n>`): the least time of `n` scans of each of three sizes, on
 /// standard error, around the transform whose twelve numbers are in `LARMORX_EMREG_AT`; the program
 /// ends there.
-fn bench<V: Voxel>(search: &Search<'_, V>, l: &Rows, n: usize, max_angle: f64) {
+fn bench(search: &dyn Finder, l: &Rows, max_angle: f64) {
+    let Some(n) = crate::diag::text("LARMORX_EMREG_BENCH").and_then(|v| v.parse::<usize>().ok())
+    else {
+        return;
+    };
     let mut l = *l;
     let at = crate::diag::text("LARMORX_EMREG_AT").unwrap_or_default();
     let at = at.split_whitespace().filter_map(|v| v.parse().ok());
@@ -805,7 +1135,7 @@ fn bench<V: Voxel>(search: &Search<'_, V>, l: &Rows, n: usize, max_angle: f64) {
         let (mut least, mut found) = (f64::INFINITY, None);
         for _ in 0..n {
             let since = Instant::now();
-            found = search.scan(&l, &r, now);
+            found = search.scan(&l, &r, now, &mut |_| ());
             least = least.min(since.elapsed().as_secs_f64());
         }
         let best = found.map(|f| f.1);
@@ -868,27 +1198,43 @@ fn align(
     line(p, format!("nsamples {}", set.len()));
     line(p, "Quasinewton: input matrix");
     show(p, l);
-    let exact = &Single::new(set, f64::from(atlas.prior_spacing), clamp);
     let g = &input.geom;
     let extent = [g.width, g.height, g.depth].map(|v| v as usize);
     let sizes = [g.xsize, g.ysize, g.zsize];
     let outside = input.outside_val as f32;
-    let classes = &Classes::new(atlas, set);
-    let run = Alignment {
-        atlas,
-        samples: set,
-        exact,
-        sizes,
-        outside,
-        tolerance,
-        dt: s.dt * s.weights.intensity,
-        classes,
-        rigid: s.rigid,
+    let dt = s.dt * s.weights.intensity;
+    let done = if atlas.ninputs > 1 {
+        let frames = intensity::frames(input);
+        let (at, mode) = (atlas.prior_spacing, p.mode());
+        let judge = &Judge::new(Criterion::Mean, set, at, clamp, &frames, extent, mode);
+        Several {
+            atlas,
+            samples: set,
+            judge,
+            sizes,
+            outside,
+            tolerance,
+            dt,
+            rigid: s.rigid,
+        }
+        .run(p, l, step)?
+    } else {
+        let run = Alignment {
+            atlas,
+            samples: set,
+            exact: &Single::new(set, f64::from(atlas.prior_spacing), clamp),
+            sizes,
+            outside,
+            tolerance,
+            dt,
+            classes: &Classes::new(atlas, set, s.exvivo),
+            rigid: s.rigid,
+        };
+        with_voxels(input, |v| match v {
+            Voxels::Bytes(data) => run.run(p, Grid::new(data, extent), l, step),
+            Voxels::Values(data) => run.run(p, Grid::new(data, extent), l, step),
+        })?
     };
-    let done = with_voxels(input, |v| match v {
-        Voxels::Bytes(data) => run.run(p, Grid::new(data, extent), l, step),
-        Voxels::Values(data) => run.run(p, Grid::new(data, extent), l, step),
-    })?;
     let Some(done) = done else {
         // the C library's last failure is an exponential that became 0
         p.errno = 34;

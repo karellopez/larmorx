@@ -1,0 +1,508 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The options that change the atlas before the search (`specs/mri_em_register.md` §2, §2b, §3): a
+//! tissue class's intensities rescaled (`-baby`, `-exvivo`), the labels' intensities taken from a file
+//! (`-renorm`), from an example head (`-example`) or from tissue parameters (`-flash_parms`), and
+//! structures put in by hand (`-insert`).
+
+use std::io::{BufReader, Cursor};
+
+use larmorx_core::cscan::{is_c_space, strtof, strtol10};
+use larmorx_core::defects::{
+    FS_1377, FS_1378, FS_1384, FS_1386, FS_1390, FS_1391, FS_1392, FS_1447,
+};
+use larmorx_fs_core::mri::volume::Mri;
+use larmorx_fs_core::process::codes;
+use larmorx_fs_core::strings::fgetl;
+use larmorx_fs_core::volume::cma;
+use larmorx_fs_core::{Process, Stop};
+
+use super::cli::{Insertion, Rows, f};
+use super::program::{End, line, named};
+use super::{flash, intensity};
+use crate::gca::{Atlas, Neighbours};
+use crate::mgh::Place;
+use crate::names::label_name;
+
+/// The labels an example or a file may name.
+const LABELS: usize = 5308;
+/// The characters of a line read at once from a list of labels.
+const PIECE: usize = 199;
+
+/// A tissue class: the labels its mode is taken from, and those its scale is given to.
+#[derive(Clone, Copy)]
+pub struct Tissue {
+    name: &'static str,
+    counted: fn(f64) -> bool,
+    scaled: fn(f64) -> bool,
+}
+
+pub const FLUID: Tissue = Tissue {
+    name: "csf",
+    counted: cma::is_csf_class,
+    scaled: cma::is_fluid,
+};
+pub const GRAY: Tissue = Tissue {
+    name: "gm",
+    counted: cma::is_gray_class,
+    scaled: cma::is_gray_matter,
+};
+
+/// The mode of the classes of some labels: 256 bins of whole intensities, each node's first class of
+/// each label counted with its prior at the node's own prior point; the first bin of the largest count.
+fn mode(p: &mut Process, atlas: &Atlas, counted: &dyn Fn(u16) -> bool) -> i32 {
+    let mut bins = [0f32; 256];
+    let (mut far, [nx, ny, nz]) = (false, atlas.node_dims);
+    for z in 0..nz {
+        let pz = atlas.prior_of_node(z, 2);
+        for y in 0..ny {
+            let py = atlas.prior_of_node(y, 1);
+            for x in 0..nx {
+                let n = atlas.node_index(x, y, z);
+                let range = atlas.class_start[n] as usize..atlas.class_start[n + 1] as usize;
+                for c in range.clone() {
+                    let label = atlas.class_label[c];
+                    if !counted(label) || atlas.class_label[range.start..c].contains(&label) {
+                        continue;
+                    }
+                    let point = atlas.prior_index(atlas.prior_of_node(x, 0), py, pz);
+                    let prior = atlas.prior_weight(point, label);
+                    for v in &atlas.class_mean[c * atlas.ninputs..(c + 1) * atlas.ninputs] {
+                        let bin = v.round();
+                        if (0.0..256.0).contains(&bin) {
+                            bins[bin as usize] += prior;
+                        } else {
+                            far = true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if far {
+        p.note(
+            &FS_1377,
+            "class means outside 0 to 255 left out of a label's mode",
+        );
+    }
+    let (mut most, mut at) = (0f32, None);
+    for (b, &v) in bins.iter().enumerate() {
+        if v > most {
+            (most, at) = (v, Some(b as i32));
+        }
+    }
+    at.unwrap_or_else(|| {
+        p.note(&FS_1378, "the mode of a label no class counts is 0");
+        0
+    })
+}
+
+/// A tissue class's intensities made `to_white` times what the white matter's are to it.
+pub fn rescale(p: &mut Process, atlas: &mut Atlas, tissue: Tissue, to_white: f32) {
+    let white = mode(p, atlas, &|l| cma::is_white_class(f64::from(l)));
+    let own = mode(p, atlas, &|l| (tissue.counted)(f64::from(l)));
+    let (white, own) = (white as f32, own as f32);
+    let scale = to_white * white / own;
+    line(
+        p,
+        format!(
+            "current wm/{} ratio = {} ({}/{}), scaling by {}",
+            tissue.name,
+            f("%2.2f", f64::from(white / own)),
+            f("%2.0f", f64::from(white)),
+            f("%2.0f", f64::from(own)),
+            f("%2.3f", f64::from(scale))
+        ),
+    );
+    let n = atlas.ninputs;
+    for (&l, means) in atlas.class_label.iter().zip(atlas.class_mean.chunks_mut(n)) {
+        if (tissue.scaled)(f64::from(l)) {
+            means.iter_mut().for_each(|v| *v *= scale);
+        }
+    }
+}
+
+/// The lines of a list: comments from `#` on and blank lines left out.
+fn lines_of(bytes: &[u8]) -> Vec<Vec<u8>> {
+    let mut r = BufReader::new(Cursor::new(bytes));
+    let mut out = Vec::new();
+    while let Some(text) = fgetl(&mut r, PIECE) {
+        out.push(text);
+    }
+    out
+}
+
+/// The numbers a line begins with, as `%e %e ...` reads them.
+fn numbers<const N: usize>(text: &[u8]) -> [Option<f32>; N] {
+    let mut out = [None; N];
+    let mut at = 0;
+    for v in &mut out {
+        while text.get(at).is_some_and(|&c| is_c_space(c)) {
+            at += 1;
+        }
+        let (n, used) = strtof(&text[at..]);
+        if used == 0 {
+            break;
+        }
+        *v = Some(n);
+        at += used;
+    }
+    out
+}
+
+/// `-renorm`'s file: labels and the intensities the atlas shall have there.
+pub fn renorm_file(
+    p: &mut Process,
+    atlas: &mut Atlas,
+    name: &[u8],
+    place: &Place,
+) -> Result<(), End> {
+    let bytes = match std::fs::read(place.path(name)) {
+        Ok(b) => b,
+        Err(e) => {
+            p.errno = e.raw_os_error().unwrap_or(2);
+            let text = [b"mri_em_register: could not read ".as_slice(), name].concat();
+            return Err(super::program::fatal(p, codes::NO_FILE, &text));
+        }
+    };
+    let rows = lines_of(&bytes);
+    named(
+        p,
+        &format!("reading {} labels from ", rows.len()),
+        name,
+        "...",
+    );
+    let mut wanted = Vec::new();
+    let mut before: Option<(f32, f32)> = None;
+    for (k, row) in rows.iter().enumerate() {
+        let [label, value] = numbers::<2>(row);
+        if label.is_none() || value.is_none() {
+            let defect = if before.is_some() { &FS_1384 } else { &FS_1386 };
+            p.note(
+                defect,
+                "a line without a label and an intensity in the list of -renorm",
+            );
+            if !p.mode().reproduce() {
+                p.errno = 0;
+                let mut text = format!(
+                    "mri_em_register: could not read a label and an intensity from line {} of ",
+                    k + 1
+                )
+                .into_bytes();
+                text.extend_from_slice(name);
+                p.flush();
+                p.put_err(&text);
+                p.put_err(b"\n");
+                return Err(End::Status(1));
+            }
+        }
+        let (l, v) = before.unwrap_or((0.0, 0.0));
+        let now = (label.unwrap_or(l), value.unwrap_or(v));
+        before = Some(now);
+        wanted.push((now.0 as i32, now.1));
+    }
+    renormalize(p, atlas, &wanted)
+}
+
+/// The atlas renormalised so that each label has the intensity given for it.
+fn renormalize(p: &mut Process, atlas: &mut Atlas, wanted: &[(i32, f32)]) -> Result<(), End> {
+    if atlas.ninputs > 1 {
+        p.errno = 0;
+        return Err(super::program::fatal(
+            p,
+            codes::UNSUPPORTED,
+            b"GCArenormalizeIntensities: can only renormalize scalars",
+        ));
+    }
+    let mut scales = Vec::with_capacity(wanted.len());
+    for &(label, value) in wanted {
+        let mut scale = 1f32;
+        let own = u16::try_from(label).ok();
+        if value > 0.0 {
+            let mut now = own.map_or(0, |l| mode(p, atlas, &|k| k == l)) as f32;
+            if now <= 0.0 {
+                // (a label the atlas lacks takes the left lateral ventricle's mean)
+                now = super::model::mean_and_mode(atlas, 4).0 as f32;
+            }
+            if now > 0.0 {
+                line(
+                    p,
+                    format!(
+                        "rescaling {} from {} --> {}",
+                        label_name(label),
+                        f("%2.0f", f64::from(now)),
+                        f("%2.0f", f64::from(value))
+                    ),
+                );
+                scale = value / now;
+            }
+        }
+        scales.push(scale);
+    }
+    for (l, mean) in atlas.class_label.iter().zip(&mut atlas.class_mean) {
+        let label = i32::from(*l);
+        if let Some(k) = wanted.iter().position(|w| w.0 == label) {
+            if label == 0 && *mean < 1.0 {
+                *mean = wanted[k].1 / 3.0;
+            } else {
+                *mean *= scales[k];
+            }
+        }
+    }
+    Ok(())
+}
+
+/// `-example`: the labels' intensities in an example head with its segmentation.
+pub fn example(
+    p: &mut Process,
+    atlas: &mut Atlas,
+    (t1, seg): (&[u8], &[u8]),
+    place: &Place,
+) -> Result<(), End> {
+    let mut read = |name: &[u8], what: &str| -> Result<Mri, End> {
+        let there = super::program::file_name(name, place);
+        match p.mri_read(&there, larmorx_fs_core::io::ftype::UNKNOWN, true)? {
+            Some(m) => Ok(m),
+            None => {
+                p.errno = 0;
+                let mut text =
+                    format!("mri_em_register: could not read example {what} from ").into_bytes();
+                text.extend_from_slice(name);
+                Err(super::program::fatal(p, codes::NO_FILE, &text))
+            }
+        }
+    };
+    let mut seg = read(seg, "segmentation")?;
+    let t1 = read(t1, "T1")?;
+    line(p, "scaling atlas intensities using specified examples...");
+    p.mri_erase_border_planes(&mut seg, 1)?;
+    let (labels, values) = (intensity::values(&seg), intensity::values(&t1));
+    let [w, h, d] = [seg.geom.width, seg.geom.height, seg.geom.depth].map(|v| v.max(0) as usize);
+    let mut slices = d;
+    if h != d {
+        p.note(
+            &FS_1390,
+            "the slices of -example's segmentation (FreeSurfer reads as many as it has rows)",
+        );
+        if p.mode().reproduce() {
+            slices = d.min(h);
+        }
+    }
+    let same = [t1.geom.width, t1.geom.height, t1.geom.depth]
+        == [seg.geom.width, seg.geom.height, seg.geom.depth];
+    let (mut count, mut sum) = (vec![0f32; LABELS], vec![0f32; LABELS]);
+    for x in 0..w {
+        for y in 0..h {
+            for z in 0..slices {
+                let o = (z * h + y) * w + x;
+                let l = labels[o] as i32;
+                if l < 0 {
+                    p.note(&FS_1391, "a negative label in -example's segmentation");
+                }
+                let Some(l) = usize::try_from(l).ok().filter(|&l| l < LABELS) else {
+                    line(p, format!("GCArenormalizeToExample: bad label {l}"));
+                    continue;
+                };
+                count[l] += 1.0;
+                sum[l] += if same {
+                    values[o]
+                } else {
+                    p.mri_get_vox_val(&t1, x as i32, y as i32, z as i32, 0, 0)?
+                };
+            }
+        }
+    }
+    let mut wanted = Vec::new();
+    for l in 0..LABELS as i32 {
+        let (n, total) = (count[l as usize], sum[l as usize]);
+        let value = if l == 0 || n <= 10.0 {
+            0.0
+        } else if n > 20.0 {
+            let hist = p.mri_histogram_label(&t1, &seg, l, 256)?;
+            let peak = p.histo_find_highest_peak_in_region(&hist, 0, hist.nbins);
+            if peak >= 0 { hist.bin(peak) } else { 0.0 }
+        } else {
+            total / n
+        };
+        wanted.push((l, value));
+    }
+    renormalize(p, atlas, &wanted)
+}
+
+/// `-flash_parms`' file: labels with their T1 and PD, whose FLASH signals for the input's sequence
+/// become the atlas's intensities. A file that does not read leaves the atlas as it is.
+pub fn tissue_file(
+    p: &mut Process,
+    atlas: &mut Atlas,
+    name: &[u8],
+    (tr, angle): (f32, f64),
+    place: &Place,
+) -> Result<(), End> {
+    let bytes = match std::fs::read(place.path(name)) {
+        Ok(b) => b,
+        Err(e) => {
+            p.errno = e.raw_os_error().unwrap_or(2);
+            let text = b"GCArenormalizeToFlash: could not open tissue parms file ";
+            p.error_printf(codes::NO_FILE, &[text.as_slice(), name].concat());
+            return Ok(());
+        }
+    };
+    let rows = lines_of(&bytes);
+    if rows.len() > 1000 {
+        p.note(
+            &FS_1447,
+            "more than 1000 lines in -flash_parms' file, all kept",
+        );
+    }
+    let mut wanted = Vec::with_capacity(rows.len());
+    for (k, row) in rows.iter().enumerate() {
+        let (label, used) = strtol10(row);
+        let values = numbers::<2>(&row[used..]);
+        let (true, [Some(t1), Some(pd)]) = (used > 0, values) else {
+            p.errno = 0;
+            let mut text =
+                format!("GCArenormalizeToFlash: could not parse {k}th line ").into_bytes();
+            text.extend_from_slice(row);
+            text.extend_from_slice(b" in ");
+            text.extend_from_slice(name);
+            p.error_printf(codes::BAD_FILE, &text);
+            return Ok(());
+        };
+        let v = flash::signal(f64::from(t1), f64::from(pd), f64::from(tr), angle);
+        wanted.push((label as i32, v as f32));
+    }
+    renormalize(p, atlas, &wanted)
+}
+
+/// `-insert`: a structure put into the atlas around a voxel of the input, which `l` (input voxels to
+/// atlas voxels) maps there.
+pub fn insert(p: &mut Process, atlas: &mut Atlas, one: &Insertion, l: &Rows, extent: [usize; 3]) {
+    line(p, one.text());
+    let label = one.label as u16;
+    if (0..3).any(|a| {
+        let (lo, hi) = (
+            i64::from(one.at[a]) - i64::from(one.half),
+            i64::from(one.at[a]) + i64::from(one.half),
+        );
+        lo < -500 || hi > extent[a] as i64 + 499
+    }) {
+        p.note(
+            &FS_1392,
+            "an insertion reaching far outside the volume clamped to it",
+        );
+    }
+    let clamped = |a: usize, o: i32| (one.at[a].saturating_add(o)).clamp(0, extent[a] as i32 - 1);
+    // the changed grid points keep their new entries here until all are known
+    for xk in -one.half..=one.half {
+        for yk in -one.half..=one.half {
+            for zk in -one.half..=one.half {
+                let at = [clamped(0, xk), clamped(1, yk), clamped(2, zk)].map(|v| v as f32);
+                let place = super::affine::single::place(l, at);
+                let point = grid_point(place, atlas.prior_spacing, atlas.prior_dims);
+                let node = grid_point(place, atlas.node_spacing, atlas.node_dims);
+                let (Some(point), Some(node)) = (point, node) else {
+                    continue;
+                };
+                add_class(p, atlas, node, label, one.intensity as f32);
+                add_prior(p, atlas, point, label);
+            }
+        }
+    }
+}
+
+/// The grid point an atlas place belongs to.
+fn grid_point(place: [f32; 3], spacing: f32, dims: [usize; 3]) -> Option<[usize; 3]> {
+    let v = place.map(|v| (f64::from(v) / f64::from(spacing)).round());
+    (0..3)
+        .all(|a| v[a] >= 0.0 && v[a] < dims[a] as f64)
+        .then(|| v.map(|v| v as usize))
+}
+
+/// A class of `label` added to a node that has none.
+fn add_class(p: &mut Process, atlas: &mut Atlas, at: [usize; 3], label: u16, mean: f32) {
+    let n = atlas.node_index(at[0], at[1], at[2]);
+    if atlas.class_of(n, label).is_some() {
+        return;
+    }
+    line(
+        p,
+        format!(
+            "inserting label {} at node ({}, {}, {})",
+            label_name(i32::from(label)),
+            at[0],
+            at[1],
+            at[2]
+        ),
+    );
+    let (inputs, ncov) = (atlas.ninputs, atlas.ncov());
+    let c = atlas.class_start[n + 1] as usize;
+    let total = atlas.node_total[n];
+    atlas.class_label.insert(c, label);
+    splice(&mut atlas.class_mean, c * inputs, inputs, mean);
+    splice(&mut atlas.class_cov, c * ncov, ncov, 25.0);
+    atlas.class_ntrain.insert(c, total);
+    atlas.node_total[n] = total.saturating_mul(2);
+    atlas.class_start[n + 1..].iter_mut().for_each(|v| *v += 1);
+    if let Some(old) = atlas.neighbours.take() {
+        // the new class's neighbours: the node's labels and its own, equally likely
+        let of = atlas.class_start[n] as usize..atlas.class_start[n + 1] as usize;
+        let labels = atlas.class_label[of].to_vec();
+        let share = (1.0 / labels.len() as f64) as f32;
+        let mut new = Neighbours {
+            start: vec![0],
+            ..Default::default()
+        };
+        let old_classes = (old.start.len() - 1) / 6;
+        for k in 0..old_classes + 1 {
+            for s in 0..6 {
+                if k == c {
+                    new.label.extend_from_slice(&labels);
+                    new.prior.extend(std::iter::repeat_n(share, labels.len()));
+                } else {
+                    let from = 6 * (if k < c { k } else { k - 1 }) + s;
+                    let of = old.start[from] as usize..old.start[from + 1] as usize;
+                    new.label.extend_from_slice(&old.label[of.clone()]);
+                    new.prior.extend_from_slice(&old.prior[of]);
+                }
+                new.start.push(new.label.len() as u32);
+            }
+        }
+        atlas.neighbours = Some(new);
+    }
+}
+
+fn splice(v: &mut Vec<f32>, at: usize, n: usize, with: f32) {
+    v.splice(at..at, std::iter::repeat_n(with, n));
+}
+
+/// `label` the only one of a prior point that has not seen it.
+fn add_prior(p: &mut Process, atlas: &mut Atlas, at: [usize; 3], label: u16) {
+    let point = atlas.prior_index(at[0], at[1], at[2]);
+    let of = atlas.prior_start[point] as usize..atlas.prior_start[point + 1] as usize;
+    if atlas.prior_label[of.clone()].contains(&label) {
+        return;
+    }
+    line(
+        p,
+        format!(
+            "inserting label {} at prior ({}, {}, {})",
+            label_name(i32::from(label)),
+            at[0],
+            at[1],
+            at[2]
+        ),
+    );
+    let (had, start) = (of.len() as i64, of.start);
+    atlas.prior_label.splice(of.clone(), [label]);
+    atlas.prior_value.splice(of, [1.0]);
+    atlas.prior_start[point + 1..]
+        .iter_mut()
+        .for_each(|v| *v = (i64::from(*v) + 1 - had) as u32);
+    debug_assert_eq!(atlas.prior_start[point] as usize, start);
+}
+
+/// The errors of [`larmorx_fs_core`] as this program's.
+impl From<Stop> for End {
+    fn from(s: Stop) -> End {
+        End::Stop(s)
+    }
+}

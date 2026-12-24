@@ -15,6 +15,7 @@ use larmorx_fs_core::{Process, Stop};
 
 use super::affine::single;
 use super::cli::{Rows, f};
+use super::criteria::{Judge, determinant_and_inverse, matrix};
 use super::criterion::{Grid, LANES, Single, Voxel, nearest};
 use super::samples::Samples;
 use crate::gca::Atlas;
@@ -66,7 +67,8 @@ fn inverse(variance: f32) -> f32 {
 }
 
 impl Classes {
-    pub fn new(atlas: &Atlas, samples: &Samples) -> Classes {
+    /// `changed`: the atlas's classes are not the samples' any more.
+    pub fn new(atlas: &Atlas, samples: &Samples, changed: bool) -> Classes {
         let nodes = [0, 1, 2].map(|a| {
             (0..atlas.prior_dims[a])
                 .map(|p| atlas.node_of_prior(p, a))
@@ -79,8 +81,8 @@ impl Classes {
                 let at = [0, 1, 2].map(|a| nodes[a][usize::from(samples.point[a][i])]);
                 let n = atlas.node_index(at[0], at[1], at[2]);
                 match atlas.class_of(n, samples.label[i]) {
-                    Some(_) => n as u32,
-                    None => u32::MAX,
+                    Some(_) if !changed => n as u32,
+                    _ => u32::MAX,
                 }
             })
             .collect();
@@ -445,8 +447,152 @@ impl Alignment<'_> {
         } else {
             grid
         };
+        Minimiser {
+            tolerance: self.tolerance,
+            rigid: self.rigid,
+            cost: &|x| self.cost(grid, x),
+            gradient: &|x, g| self.gradient(grid, x, g),
+        }
+        .run(p, l, first)
+    }
+}
+
+/// An alignment to an atlas of several inputs (the options spec's §4a, "The EM alignment").
+pub struct Several<'a> {
+    pub atlas: &'a Atlas,
+    pub samples: &'a Samples,
+    /// The samples' mean log probability, with the alignment's clamp.
+    pub judge: &'a Judge<'a>,
+    pub sizes: [f32; 3],
+    pub outside: f32,
+    pub tolerance: f64,
+    pub dt: f64,
+    pub rigid: bool,
+}
+
+impl Several<'_> {
+    pub fn run(&self, p: &mut Process, l: &Rows, first: i32) -> Result<Option<Aligned>, Stop> {
+        Minimiser {
+            tolerance: self.tolerance,
+            rigid: self.rigid,
+            cost: &|x| {
+                let m = single::inverse(&transform(x))?;
+                Some(-self.judge.value(&m, &mut Vec::new()))
+            },
+            gradient: &|x, g| self.gradient(x, g),
+        }
+        .run(p, l, first)
+    }
+
+    /// The gradient, its terms added in the samples' order in single precision.
+    fn gradient(&self, x: &[f32], out: &mut [f32]) {
+        let l = transform(x);
+        let Some(m) = single::inverse(&l) else {
+            return;
+        };
+        let all: Vec<Option<([f32; 9], f64)>> = (0..self.samples.len())
+            .into_par_iter()
+            .with_min_len(PIECE)
+            .map(|i| self.term(i, &l, &m))
+            .collect();
+        let (mut sum, mut det, mut had) = ([0f32; 9], 0.0f64, 0usize);
+        for (t, d) in all.iter().flatten() {
+            sum.iter_mut().zip(t).for_each(|(s, t)| *s += t);
+            det += d;
+            had += 1;
+        }
+        let n = (self.atlas.ninputs * self.samples.len()) as f64;
+        let scale = (self.dt / (det / had.max(1) as f64 * n)) as f32;
+        for r in 0..3 {
+            for c in 0..3 {
+                out[1 + 4 * r + c] = scale * sum[3 * r + c];
+            }
+        }
+    }
+
+    /// One sample's term and the determinant of its class's inverse covariance; none outside.
+    fn term(&self, i: usize, l: &Rows, m: &Rows) -> Option<([f32; 9], f64)> {
+        let (atlas, n) = (self.atlas, self.atlas.ninputs);
+        let extent = self.judge.extent;
+        let at = single::place(
+            m,
+            [0, 1, 2].map(|a| f32::from(self.samples.point[a][i]) * atlas.prior_spacing),
+        );
+        if (0..3).any(|a| !(at[a] >= 0.0 && at[a] <= (extent[a] - 1) as f32)) {
+            return None;
+        }
+        let voxel = [0, 1, 2].map(|a| nearest(at[a], extent[a] as i32).0 as usize);
+        let there = single::place(l, voxel.map(|v| v as f32));
+        let node = [0, 1, 2].map(|a| {
+            let p = nearest(there[a] / atlas.prior_spacing, i32::MAX).0.max(0) as usize;
+            atlas.node_of_prior(p.min(atlas.prior_dims[a] - 1), a)
+        });
+        let class = atlas.class_of(
+            atlas.node_index(node[0], node[1], node[2]),
+            self.samples.label[i],
+        );
+        let (mean, spread, det) = match class {
+            Some(c) => {
+                let ncov = atlas.ncov();
+                let tri = &atlas.class_cov[c * ncov..(c + 1) * ncov];
+                let (_, spread) = determinant_and_inverse(&matrix(tri, n, true), n);
+                let det = f64::from(determinant_and_inverse(&spread, n).0);
+                (atlas.class_mean[c * n..(c + 1) * n].to_vec(), spread, det)
+            }
+            None => {
+                let unit = (0..n * n).map(|k| f32::from(u8::from(k % (n + 1) == 0)));
+                (vec![0.0; n], unit.collect(), 0.0)
+            }
+        };
+        let stride = [1, extent[0], extent[0] * extent[1]];
+        let here = voxel[0] + voxel[1] * stride[1] + voxel[2] * stride[2];
+        let mut out = [0f32; 9];
+        let off: Vec<f32> = (0..n)
+            .map(|k| mean[k] - self.judge.frames[k][here])
+            .collect();
+        for r in 0..n {
+            let frame = &self.judge.frames[r];
+            let slope = [0, 1, 2].map(|a| {
+                let v = voxel[a];
+                let after = if v + 1 < extent[a] {
+                    frame[here + stride[a]]
+                } else {
+                    self.outside
+                };
+                let before = if v > 0 {
+                    frame[here - stride[a]]
+                } else {
+                    self.outside
+                };
+                (after - before) / (2.0 * self.sizes[a])
+            });
+            for c in 0..3 {
+                let mut row = 0f32;
+                for (j, d) in off.iter().enumerate() {
+                    row += spread[r * n + j] * (d * voxel[c] as f32);
+                }
+                for (a, s) in slope.iter().enumerate() {
+                    out[3 * a + c] += s * row;
+                }
+            }
+        }
+        Some((out, det))
+    }
+}
+
+/// L-BFGS in rounds over a transform's twelve numbers.
+struct Minimiser<'a> {
+    tolerance: f64,
+    rigid: bool,
+    /// What is minimised; none for a transform without an inverse.
+    cost: &'a dyn Fn(&[f32]) -> Option<f32>,
+    gradient: &'a dyn Fn(&[f32], &mut [f32]),
+}
+
+impl Minimiser<'_> {
+    fn run(&self, p: &mut Process, l: &Rows, first: i32) -> Result<Option<Aligned>, Stop> {
         let mut at = parameters(l);
-        let mut value = self.cost(grid, &at).unwrap_or(f32::INFINITY);
+        let mut value = (self.cost)(&at).unwrap_or(f32::INFINITY);
         let mut log = Vec::new();
         let mut steps = 0;
         for round in 1..=ROUNDS {
@@ -488,7 +634,7 @@ impl Alignment<'_> {
                     &mut iterations,
                     &mut value,
                     &mut |x: &[f32]| {
-                        self.cost(grid, x).unwrap_or_else(|| {
+                        (self.cost)(x).unwrap_or_else(|| {
                             // a transform without an inverse ends the program there
                             if lost.get().is_none() {
                                 lost.set(Some(text.length()));
@@ -496,7 +642,7 @@ impl Alignment<'_> {
                             f32::INFINITY
                         })
                     },
-                    &mut |x: &[f32], g: &mut [f32]| self.gradient(grid, x, g),
+                    &mut |x: &[f32], g: &mut [f32]| (self.gradient)(x, g),
                     Some(&mut step),
                     None,
                 )?;

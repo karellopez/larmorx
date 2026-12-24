@@ -23,44 +23,58 @@ fn line(p: &mut Process, text: &str) {
     p.put_out(b"\n");
 }
 
-/// The input's scale (§4.3 items 1 to 6), its lines printed; the exit status when there is no white
-/// matter peak.
+/// The input's scale (§4.3 items 1 to 6), one for each of its frames, its lines printed; the exit
+/// status when there is no white matter peak.
 pub fn scale(
     p: &mut Process,
     atlas: &Atlas,
     likely: &[u32],
     input: &Mri,
-) -> Result<Result<f32, i32>, Stop> {
+) -> Result<Result<Vec<f32>, i32>, Stop> {
     let mut marks = super::program::Marks::new();
     // 1. the atlas's modes (the right hemisphere's labels for an atlas without the left)
     let left = atlas.flags & 0x20 == 0;
     let (white, gray) = if left { (2u16, 3u16) } else { (41, 42) };
-    let (mean, w) = model::mean_and_mode(atlas, white);
-    let mean = if left {
-        mean
-    } else {
-        p.note(
-            &FS_1385,
-            "the right hemisphere's white matter mean printed (FreeSurfer's was never set)",
+    let n = atlas.ninputs;
+    let mut whites = Vec::with_capacity(n);
+    let (mut most, mut like) = (f32::NEG_INFINITY, 0);
+    for r in 0..n {
+        let (mean, w) = model::mean_and_mode_of(atlas, white, r);
+        let mean = if left {
+            mean
+        } else {
+            p.note(
+                &FS_1385,
+                "the right hemisphere's white matter mean printed (FreeSurfer's was never set)",
+            );
+            if p.mode().reproduce() { 0.0 } else { mean }
+        };
+        line(
+            p,
+            &format!(
+                "resetting wm mean[{r}]: {} --> {}",
+                f("%2.0f", mean),
+                f("%2.0f", f64::from(w))
+            ),
         );
-        if p.mode().reproduce() { 0.0 } else { mean }
-    };
+        let (_, g) = model::mean_and_mode_of(atlas, gray, r);
+        let shown = f("%2.0f", f64::from(g));
+        line(p, &format!("resetting gm mean[{r}]: {shown} --> {shown}"));
+        if (w - g) as f32 > most {
+            (most, like) = ((w - g) as f32, r);
+        }
+        whites.push(w);
+    }
     line(
         p,
-        &format!(
-            "resetting wm mean[0]: {} --> {}",
-            f("%2.0f", mean),
-            f("%2.0f", f64::from(w))
-        ),
+        &format!("input volume #{} is the most T1-like", like + 1),
     );
-    let (_, g) = model::mean_and_mode(atlas, gray);
-    let g = f("%2.0f", f64::from(g));
-    line(p, &format!("resetting gm mean[0]: {g} --> {g}"));
-    line(p, "input volume #1 is the most T1-like");
+    let parts = if n > 1 { split(p, input)? } else { Vec::new() };
+    let part = |r: usize| if n > 1 { &parts[r] } else { input };
     marks.mark("  modes");
     // 2. the real-data threshold, from the smoothed input's histogram
     let extent = [input.geom.width, input.geom.height, input.geom.depth].map(|v| v.max(0) as usize);
-    let smooth = smoothed(input, extent);
+    let smooth = smoothed(part(like), extent);
     let (lo, hi) = smooth
         .par_chunks(1 << 16)
         .map(|c| {
@@ -156,102 +170,120 @@ pub fn scale(
         centre[2] - b.dz / 2,
     );
     // 4. the white matter's peak in the box, where the smoothed input reaches the threshold
-    line(p, "MRImask(): AllowDiffGeom = 1");
-    line(
-        p,
-        &format!(
-            "mean wm in atlas = {}, using box ({},{},{}) --> ({}, {},{}) to find MRI wm",
-            f("%2.0f", f64::from(w)),
-            b.x,
-            b.y,
-            b.z,
-            b.x + b.dx - 1,
-            b.y + b.dy - 1,
-            b.z + b.dz - 1
-        ),
-    );
-    let inside = box_of(p, input, &smooth, threshold, &b)?;
-    drop(smooth);
-    let mut h = match p.mri_histogram_region(&inside, 0, None, &b)? {
-        Returned::New(h) => h,
-        _ => Histogram::new(256),
-    };
-    drop(inside);
-    for i in 0..h.nbins {
-        if h.bin(i) <= threshold {
-            h.set_count(i, 0.0);
-        }
-    }
-    p.histo_clear_zero_bin(&mut h);
-    if conformed(input) {
-        p.histo_clear_bins(&mut h, Output::First, 0, 50)?;
-        p.histo_clear_bins(&mut h, Output::First, 241, 255)?;
-    }
-    let peak = p.histo_find_last_peak(&h, 14, 0.15);
-    let shown = value_at(p, &h, peak, "WARNING");
-    line(
-        p,
-        &format!("before smoothing, mri peak at {}", shown as i32),
-    );
-    let mut s = smooth_histogram(p, &mut h)?;
-    let peak = p.histo_find_last_peak(&s, 7, 0.15);
-    let mut peak = value_at(p, &s, peak, "WARNING2");
-    marks.mark("  peak");
-    // 5. the fit's check
-    let mut widest = 10.0;
-    if let Some(v) = p
-        .env
-        .get("FS_HISTO_STD_THRESH")
-        .map(larmorx_fs_core::clib::atof)
-    {
-        let given = f("%2.1f", v);
+    let mut scales = Vec::with_capacity(n);
+    for (r, &w) in whites.iter().enumerate() {
+        line(p, "MRImask(): AllowDiffGeom = 1");
         line(
             p,
-            &format!("FS_HISTO_STD_THRESH found in the environment resetting from 10 to {given}"),
+            &format!(
+                "mean wm in atlas = {}, using box ({},{},{}) --> ({}, {},{}) to find MRI wm",
+                f("%2.0f", f64::from(w)),
+                b.x,
+                b.y,
+                b.z,
+                b.x + b.dx - 1,
+                b.y + b.dy - 1,
+                b.z + b.dz - 1
+            ),
         );
-        widest = v;
-    }
-    let fit = p.histo_robust_gaussian_fit(&mut s, 0.3)?;
-    let (m, d) = (fit.offset.unwrap_or(0.0), fit.sigma.unwrap_or(0.0));
-    line(
-        p,
-        &format!(
-            "robust fit to distribution - {} +- {}",
-            f("%2.0f", m),
-            f("%2.1f", d)
-        ),
-    );
-    let g = &input.geom;
-    if g.xsize < 0.9 && g.ysize < 0.9 && g.zsize < 0.9 {
-        widest *= 2.0;
-    }
-    if d > widest * m / f64::from(w) {
-        line(p, "distribution too broad for accurate scaling - disabling");
-        peak = w as f32;
-    }
-    // 6. the scale
-    if peak == 0.0 {
-        p.errno = 0;
-        p.error_printf(
-            codes::BAD_PARM,
-            b"GCAhistoScaleImageIntensities: could not find wm peak",
+        let own = part(r);
+        let inside = box_of(p, own, &smooth, threshold, &b)?;
+        let mut h = match p.mri_histogram_region(&inside, 0, None, &b)? {
+            Returned::New(h) => h,
+            _ => Histogram::new(256),
+        };
+        drop(inside);
+        if n == 1 {
+            for i in 0..h.nbins {
+                if h.bin(i) <= threshold {
+                    h.set_count(i, 0.0);
+                }
+            }
+        }
+        p.histo_clear_zero_bin(&mut h);
+        if conformed(own) {
+            p.histo_clear_bins(&mut h, Output::First, 0, 50)?;
+            p.histo_clear_bins(&mut h, Output::First, 241, 255)?;
+        }
+        // (another input than the T1-like one: its highest peak)
+        let find = |p: &mut Process, h: &Histogram, size: i32| {
+            if r == like {
+                p.histo_find_last_peak(h, size, 0.15)
+            } else {
+                p.histo_find_highest_peak_in_region(h, 1, h.nbins)
+            }
+        };
+        let peak = find(p, &h, 14);
+        let shown = value_at(p, &h, peak, "WARNING");
+        line(
+            p,
+            &format!("before smoothing, mri peak at {}", shown as i32),
         );
-        return Ok(Err(larmorx_fs_core::messages::exit_status(codes::BAD_PARM)));
+        let mut s = smooth_histogram(p, &mut h)?;
+        let peak = find(p, &s, 7);
+        let mut peak = value_at(p, &s, peak, "WARNING2");
+        marks.mark("  peak");
+        // 5. the fit's check
+        let mut widest = 10.0;
+        if let Some(v) = p
+            .env
+            .get("FS_HISTO_STD_THRESH")
+            .map(larmorx_fs_core::clib::atof)
+        {
+            let given = f("%2.1f", v);
+            line(
+                p,
+                &format!(
+                    "FS_HISTO_STD_THRESH found in the environment resetting from 10 to {given}"
+                ),
+            );
+            widest = v;
+        }
+        let fit = p.histo_robust_gaussian_fit(&mut s, 0.3)?;
+        let (m, d) = (fit.offset.unwrap_or(0.0), fit.sigma.unwrap_or(0.0));
+        line(
+            p,
+            &format!(
+                "robust fit to distribution - {} +- {}",
+                f("%2.0f", m),
+                f("%2.1f", d)
+            ),
+        );
+        let g = &own.geom;
+        if g.xsize < 0.9 && g.ysize < 0.9 && g.zsize < 0.9 {
+            widest *= 2.0;
+        }
+        if d > widest * m / f64::from(w) {
+            line(p, "distribution too broad for accurate scaling - disabling");
+            peak = w as f32;
+        }
+        // 6. the scale
+        if peak == 0.0 {
+            p.errno = 0;
+            p.error_printf(
+                codes::BAD_PARM,
+                b"GCAhistoScaleImageIntensities: could not find wm peak",
+            );
+            return Ok(Err(larmorx_fs_core::messages::exit_status(codes::BAD_PARM)));
+        }
+        let scale = w as f32 / peak;
+        line(
+            p,
+            &format!(
+                "after smoothing, mri peak at {}, scaling input intensities by {}",
+                peak as i32,
+                f("%2.3f", f64::from(scale))
+            ),
+        );
+        scales.push(scale);
     }
-    let scale = w as f32 / peak;
-    line(
-        p,
-        &format!(
-            "after smoothing, mri peak at {}, scaling input intensities by {}",
-            peak as i32,
-            f("%2.3f", f64::from(scale))
-        ),
-    );
-    line(
-        p,
-        &format!("scaling channel 0 by {}", f("%g", f64::from(scale))),
-    );
-    Ok(Ok(scale))
+    for (r, &scale) in scales.iter().enumerate() {
+        line(
+            p,
+            &format!("scaling channel {r} by {}", f("%g", f64::from(scale))),
+        );
+    }
+    Ok(Ok(scales))
 }
 
 /// A peak's bin value; 0 after the warning for a bin outside the histogram.
@@ -330,16 +362,56 @@ fn voxel(bytes: &[u8], kind: i32, i: usize) -> f32 {
     }
 }
 
+/// Each frame of the volume as `f32` values.
+pub fn frames(m: &Mri) -> Vec<Vec<f32>> {
+    (0..m.nframes.max(1) as usize)
+        .map(|k| frame_values(m, k))
+        .collect()
+}
+
+/// A volume's frames as volumes of their own.
+fn split(p: &mut Process, m: &Mri) -> Result<Vec<Mri>, Stop> {
+    let g = &m.geom;
+    let bytes = m.voxels.as_deref().unwrap_or(&[]);
+    let one = bytes.len() / m.nframes.max(1) as usize;
+    (0..m.nframes.max(1) as usize)
+        .map(|k| {
+            let mut out = p.mri_alloc_header(g.width, g.height, g.depth, m.kind, 1)?;
+            out.geom = m.geom.clone();
+            out.outside_val = m.outside_val;
+            out.voxels = Some(bytes[k * one..(k + 1) * one].to_vec());
+            Ok(out)
+        })
+        .collect()
+}
+
+/// A value added to a volume's bytes in its type: whole numbers rounded, a byte cut to 0..255.
+pub fn store(to: &mut Vec<u8>, v: f32, kind: i32) {
+    match kind {
+        types::UCHAR => to.push(v.round().clamp(0.0, 255.0) as u8),
+        types::SHORT => to.extend_from_slice(&(v.round() as i16).to_le_bytes()),
+        types::USHRT => to.extend_from_slice(&(v.round() as u16).to_le_bytes()),
+        types::INT => to.extend_from_slice(&(v.round() as i32).to_le_bytes()),
+        _ => to.extend_from_slice(&v.to_le_bytes()),
+    }
+}
+
 /// The volume's first frame as `f32` values.
 pub fn values(m: &Mri) -> Vec<f32> {
+    frame_values(m, 0)
+}
+
+/// One frame of the volume as `f32` values.
+fn frame_values(m: &Mri, frame: usize) -> Vec<f32> {
     let n = (m.geom.width.max(0) as usize)
         * (m.geom.height.max(0) as usize)
         * (m.geom.depth.max(0) as usize);
     let bytes = m.voxels.as_deref().unwrap_or(&[]);
+    let first = frame * n;
     let mut out = vec![0f32; n];
     out.par_chunks_mut(1 << 16).enumerate().for_each(|(k, o)| {
         for (i, v) in o.iter_mut().enumerate() {
-            *v = voxel(bytes, m.kind, (k << 16) + i);
+            *v = voxel(bytes, m.kind, first + (k << 16) + i);
         }
     });
     out
@@ -496,8 +568,8 @@ fn box_of(
 /// `-b`: the volume convolved with a Gaussian of `sigma` voxels, stored in its own type.
 pub fn blur(m: &mut Mri, sigma: f64) {
     let extent = [m.geom.width, m.geom.height, m.geom.depth].map(|v| v.max(0) as usize);
-    let mut v = values(m);
-    crate::image::blur_in_type(&mut v, extent, 1, sigma, m.kind);
+    let mut v = frames(m).concat();
+    crate::image::blur_in_type(&mut v, extent, m.nframes.max(1) as usize, sigma, m.kind);
     let bytes: Vec<u8> = match m.kind {
         types::UCHAR => v.iter().map(|&v| v as u8).collect(),
         types::SHORT => v.iter().flat_map(|&v| (v as i16).to_le_bytes()).collect(),
@@ -511,14 +583,20 @@ pub fn blur(m: &mut Mri, sigma: f64) {
 
 /// Every voxel times `scale` in the volume's own type (§4.3 item 7): a byte's product cut to 0..255
 /// and truncated, other whole numbers rounded.
-pub fn multiply(m: &mut Mri, scale: f32) {
-    if scale == 1.0 {
-        return;
-    }
-    let kind = m.kind;
+pub fn multiply(m: &mut Mri, scales: &[f32]) {
+    let (kind, frames) = (m.kind, m.nframes.max(1) as usize);
     let Some(v) = m.voxels.as_deref_mut() else {
         return;
     };
+    let one = (v.len() / frames).max(1);
+    for (v, &scale) in v.chunks_mut(one).zip(scales) {
+        if scale != 1.0 {
+            multiply_by(v, scale, kind);
+        }
+    }
+}
+
+fn multiply_by(v: &mut [u8], scale: f32, kind: i32) {
     match kind {
         types::UCHAR => {
             let table: Vec<u8> = (0..256)

@@ -13,8 +13,13 @@
 
 pub mod affine;
 pub mod align;
+pub mod change;
 pub mod cli;
+pub mod criteria;
 pub mod criterion;
+pub mod exvivo;
+pub mod files;
+pub mod flash;
 pub mod head;
 pub mod help;
 pub mod intensity;

@@ -11,9 +11,10 @@ use larmorx_fs_core::maths::Returned;
 use larmorx_fs_core::maths::matrix::Matrix;
 use larmorx_fs_core::{Process, Stop};
 
-use super::cost::{Cost, Measure, Points, Way};
+use super::cost::{Cost, Measure};
 use super::failed;
 use super::options::Options;
+use super::samples::{Points, Way};
 use crate::text::doubles;
 use crate::transform::{inverse, product};
 

@@ -441,6 +441,38 @@ impl crate::wide::Kernel for Log1pInPlace<'_> {
     }
 }
 
+/// [`log2`] of every value of `x`, in place, with exactly [`log2`]'s bits for each (speed: its fast path
+/// four or eight at a time, as [`exp_in_place`]; [`log2`] itself for the others).
+pub fn log2_in_place(x: &mut [f64]) {
+    crate::wide::run(Log2InPlace { x, glibc: false });
+}
+
+/// [`log2_glibc`] of every value of `x`, in place, with exactly [`log2_glibc`]'s bits for each (speed:
+/// its main path four or eight at a time; [`log2_glibc`] itself next to 1 and for numbers that are not
+/// normal).
+pub fn log2_glibc_in_place(x: &mut [f64]) {
+    crate::wide::run(Log2InPlace { x, glibc: true });
+}
+
+struct Log2InPlace<'a> {
+    x: &'a mut [f64],
+    glibc: bool,
+}
+
+impl crate::wide::Kernel for Log2InPlace<'_> {
+    type Out = ();
+
+    #[inline(always)]
+    fn run<const BYTES: usize>(self) {
+        match (BYTES, self.glibc) {
+            (64, false) => log2::log2_in_place::<8>(self.x),
+            (_, false) => log2::log2_in_place::<4>(self.x),
+            (64, true) => log2_glibc::log2_glibc_in_place::<8>(self.x),
+            (_, true) => log2_glibc::log2_glibc_in_place::<4>(self.x),
+        }
+    }
+}
+
 /// The kernels compiled with FMA enabled. AUDIT (unsafe): each call is guarded by
 /// `is_x86_feature_detected!("fma")` in `dispatch!`. Calling a `#[target_feature]` function
 /// requires `unsafe` only because the feature must be present, and the guard ensures it.
@@ -715,8 +747,8 @@ mod tests {
         }
     }
 
-    /// [`super::log1p_in_place`] and [`super::exp_in_place`] in every copy this processor has: the
-    /// scalar functions' bits for every value, over each range of the fast paths and its boundaries,
+    /// [`super::log1p_in_place`], [`super::exp_in_place`], [`super::log2_in_place`] and
+    /// [`super::log2_glibc_in_place`] in every copy this processor has: the scalar functions' bits for every value, over each range of the fast paths and its boundaries,
     /// special values and random bit patterns, at every offset from the lanes' blocks.
     #[test]
     fn in_place_copies_are_the_scalar_functions() {
@@ -758,8 +790,16 @@ mod tests {
                 crate::wide::run_at(w, super::Log1pInPlace(&mut l));
                 let mut e = v[off..].to_vec();
                 crate::wide::run_at(w, super::ExpInPlace(&mut e));
+                let mut two = v[off..].to_vec();
+                let x = &mut two[..];
+                crate::wide::run_at(w, super::Log2InPlace { x, glibc: false });
+                let mut glibc = v[off..].to_vec();
+                let x = &mut glibc[..];
+                crate::wide::run_at(w, super::Log2InPlace { x, glibc: true });
                 for (f, got, name) in [
-                    (super::log1p as Scalar, &l, "log1p"),
+                    (super::log2 as Scalar, &two, "log2"),
+                    (super::log2_glibc, &glibc, "log2_glibc"),
+                    (super::log1p, &l, "log1p"),
                     (super::exp, &e, "exp"),
                 ] {
                     for (&x, &y) in v[off..].iter().zip(got) {

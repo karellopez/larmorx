@@ -130,6 +130,83 @@ pub fn log2(x: f64) -> f64 {
     log2_refine(x, ub)
 }
 
+/// [`log2`]'s fast path for `N` values at once, written lane by lane (no branches) so that it
+/// vectorises: the same operations in the same order as [`log2`]'s, so each lane's result has its bits.
+/// A lane is `false` in the second array when [`log2`] itself must give it: not a normal number above 0,
+/// a power of two, or the rounding test fails (its accurate path).
+#[inline(always)]
+fn fast<const N: usize>(x: &[f64; N]) -> ([f64; N], [bool; N]) {
+    const L2H: f64 = f64::from_bits(0x3ff7154800000000);
+    const L2L: f64 = f64::from_bits(0xbe9ad47a2f472159);
+    const EPS: f64 = 2.64e-22;
+    let mut out = [0f64; N];
+    let mut ok = [false; N];
+    for l in 0..N {
+        let bits = x[l].to_bits();
+        let t = bits & (!0u64 >> 12);
+        let normal = bits.wrapping_sub(1 << 52) < (0x7ff << 52) - (1 << 52);
+        // the exponent, from the bits of 2^52 + (it + 1023)
+        let ed = f64::from_bits(((bits >> 52) & 0x7ff) | 0x4330_0000_0000_0000)
+            - (4_503_599_627_370_496.0 + 1023.0);
+        let (c0, c1) = B[(t >> (52 - 5)) as usize & 31];
+        let d = (t & (!0u64 >> 17)) as i64;
+        let j = t
+            .wrapping_add(u64::from(c0) << 33)
+            .wrapping_add((i64::from(c1).wrapping_mul(d >> 16)) as u64)
+            >> (52 - 10);
+        let tf = f64::from_bits(t | 0x3ffu64 << 52);
+        // (at most 32: cut there for the compiler)
+        let i1 = ((j >> 5) as usize).min(32);
+        let i2 = (j & 0x1f) as usize;
+        let r = R1[i1] * R2[i2];
+        let o = r * tf;
+        let dxl = r.mul_add(tf, -o);
+        let dxh = o - L2H;
+        let dx = dxh + dxl;
+        let dx2 = dx * dx;
+        let f = dx2 * ((C[0] + dx * C[1]) + dx2 * (C[2] + dx * C[3]));
+        let lt = (L1[i1][1] + L2[i2][1]) + ed;
+        let lh = lt + dxh;
+        let mut ll = (lt - lh) + dxh;
+        ll += ((L1[i1][0] + L2[i2][0]) + dxl) + dxh * L2L;
+        ll += f;
+        let lb = lh + (ll - EPS);
+        let ub = lh + (ll + EPS);
+        ok[l] = normal & (t != 0) & (lb == ub);
+        out[l] = lb;
+    }
+    (out, ok)
+}
+
+/// [`log2`] of every value of `x`, in place, with exactly [`log2`]'s bits: `N` values at a time through
+/// [`fast`], [`log2`] itself for the lanes it leaves and the last `len % N` values.
+#[inline(always)]
+pub fn log2_in_place<const N: usize>(x: &mut [f64]) {
+    let (chunks, rest) = x.as_chunks_mut::<N>();
+    for c in chunks {
+        let v = *c;
+        let (r, ok) = fast(&v);
+        *c = r;
+        if ok != [true; N] {
+            for l in 0..N {
+                if !ok[l] {
+                    c[l] = left(v[l]);
+                }
+            }
+        }
+    }
+    for v in rest {
+        *v = left(*v);
+    }
+}
+
+/// [`log2`] of a lane that [`fast`] leaves: rare, so kept out of the loop's code.
+#[cold]
+#[inline(never)]
+fn left(x: f64) -> f64 {
+    super::log2(x)
+}
+
 /// C `fasttwosum(x, y, &e)`: `(s, e)`.
 #[inline(always)]
 fn fasttwosum(x: f64, y: f64) -> (f64, f64) {

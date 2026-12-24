@@ -9,8 +9,8 @@ use larmorx_fs_core::volume::Dst;
 use larmorx_fs_core::{Process, Stop};
 use rayon::prelude::*;
 
-use super::cost::Reference;
 use super::dither::Stream;
+use super::samples::Reference;
 use super::{log, tell};
 use crate::text::{doubles, floats};
 use crate::voxels::{PIECE, frame, in_pieces, like};
@@ -287,7 +287,7 @@ mod tests {
         }
         // (a zero below 0 beside the others: the order of the C library)
         let v = [0.0, -0.0, 0.0, -0.0, 1.0, 2.0f32];
-        let got = percentile(&mut p, &v, [1, 1, 6], 50.0, 1);
+        let got = percentile(&mut p, &v, [1, 1, 6], 34.0, 1);
         assert_eq!(got.to_bits(), 0);
     }
 }

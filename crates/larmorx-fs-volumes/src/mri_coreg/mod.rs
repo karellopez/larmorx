@@ -10,6 +10,7 @@ mod alone;
 mod cost;
 mod dither;
 mod options;
+mod samples;
 mod search;
 mod volumes;
 
@@ -37,9 +38,10 @@ use crate::input::Reader;
 use crate::text::doubles;
 use crate::transform::inverse;
 use alone::{in_place_inverse, subject};
-use cost::{Cost, Filter, Measure, Moving, Points, TERMS};
+use cost::{Cost, Filter, Measure, TERMS};
 use dither::Stream;
 use options::{Options, Schema};
+use samples::{Moving, Points};
 use search::{Search, matrix_of};
 use volumes::Making;
 
@@ -112,7 +114,7 @@ fn tell(
     reproduce
 }
 
-/// The natural logarithm, exponential and base-2 logarithm of the mode: glibc's with `reproduce`.
+/// The natural logarithm: glibc's with `reproduce`.
 fn log(p: &Process, x: f64) -> f64 {
     let glibc = p.mode().reproduce();
     if glibc {
@@ -120,14 +122,6 @@ fn log(p: &Process, x: f64) -> f64 {
     } else {
         math::log(x)
     }
-}
-
-fn log2_correct(x: f64) -> f64 {
-    math::log2(x)
-}
-
-fn log2_reproduced(x: f64) -> f64 {
-    math::log2_glibc(x)
 }
 
 fn numbers(format: &str, values: &[f64]) -> Vec<u8> {
@@ -467,12 +461,7 @@ fn run(p: &mut Process, o: &Options, start: Instant) -> Result<i32, Stop> {
     let filter = filter(p);
     let glibc = p.mode().reproduce();
     let mut search = Search {
-        measure: Measure {
-            moving: &moving_bytes,
-            filters: [filter; 2],
-            log2: if glibc { log2_reproduced } else { log2_correct },
-            threads,
-        },
+        measure: Measure::new(&moving_bytes, [filter; 2], glibc, threads),
         frames: search::frames(p, &of_moving, &of_reference)?,
         all: parameters,
         fitted,
@@ -608,9 +597,8 @@ fn finish(
         if let Some(subject) = &o.subject {
             line.extend([b"--s ", &subject[..], b" --surfs "].concat());
         }
-        line.push(b'\n');
         p.put_out(&line);
     }
-    p.put_out(b"\nmri_coreg done\n\n");
+    p.put_out(b"\n\nmri_coreg done\n\n");
     Ok(0)
 }

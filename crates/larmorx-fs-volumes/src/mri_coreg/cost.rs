@@ -1,513 +1,143 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The cost of a registration (`specs/mri_coreg.md` §6): the normalized mutual information of the two
-//! volumes' bytes, from their smoothed joint histogram.
+//! volumes' bytes, from their joint histogram ([`super::samples`]), smoothed.
 //!
-//! What decides the bits is the order of the sums: each bin adds its samples in the order of a column
-//! chunk (columns, rows, slices), the 32 chunks' histograms are added in their order, and a row's
-//! filter, a bin's total and the entropies add in the order of their index. Everything before a sum is
-//! free, so
-//!
-//! - what does not change from one registration to the next is computed once for a separation: the
-//!   samples' places in the reference, and the reference's bin there ([`Points`]);
-//! - the moving volume holds, at each voxel, the eight bytes that a sample between it and its
-//!   neighbours takes ([`Moving`]): one look into memory a sample;
-//! - eight samples are computed side by side, and eight that lie where the moving volume is 0 add their
-//!   eight ones at once where that is the same number (no rounding on the way);
-//! - a chunk keeps the parts of its histogram that it touched.
+//! The order of the sums decides the bits: a row's filter, a bin's total and the entropies add in the
+//! order of their index. So several outputs of a filter are made side by side, each with its own sum, the
+//! logarithms are taken many at a time, and the three long sums run beside each other. What an evaluation
+//! needs of memory is kept for the next one.
 
+use std::sync::Mutex;
+
+use larmorx_core::math::{log2_glibc_in_place, log2_in_place};
 use larmorx_core::wide::{self, Kernel};
-use larmorx_fs_core::maths::matrix::Matrix;
 use rayon::prelude::*;
 
-use super::dither::Stream;
+use super::samples::{BINS, BLOCK, CHUNKS, Histogram, Moving, Part, Points, Way};
 
-/// The samples computed side by side.
-const LANES: usize = 8;
-/// The bins of either volume.
-const BINS: usize = 256;
-/// The chunks of columns, each with its own histogram.
-const CHUNKS: usize = 32;
-/// The bins one mark stands for.
-const BLOCK: usize = 8;
 /// The filter's terms, and the bins after it.
 pub const TERMS: usize = 29;
 const WIDE: usize = BINS + TERMS - 1;
 
-/// The places of the samples of some columns: (column, row, slice), each with the reference's bin.
-#[derive(Default)]
-struct Chunk {
-    at: [Vec<f64>; 3],
-    bin: Vec<u8>,
-    /// Of each [`LANES`] samples: their bin, when they have one alone.
-    alone: Vec<Option<u8>>,
-}
-
-/// The samples of the reference at one separation.
-pub struct Points {
-    chunks: Vec<Chunk>,
-}
-
-/// The reference's bytes, columns fastest.
-pub struct Reference {
-    pub bytes: Vec<u8>,
-    pub size: [usize; 3],
-}
-
-impl Reference {
-    /// The bytes interpolated at a place inside the volume.
-    #[inline]
-    fn at(&self, at: [f64; 3]) -> f64 {
-        let low = at.map(|v| v as usize);
-        let up: [usize; 3] = std::array::from_fn(|k| low[k] + usize::from(at[k] > low[k] as f64));
-        let d: [f64; 3] = std::array::from_fn(|k| at[k] - low[k] as f64);
-        let [w, h, _] = self.size;
-        let byte = |c: usize, r: usize, z: usize| f64::from(self.bytes[(z * h + r) * w + c]);
-        let mut sum = 0.0;
-        for (c, wc) in [(low[0], 1.0 - d[0]), (up[0], d[0])] {
-            for (r, wr) in [(low[1], 1.0 - d[1]), (up[1], d[1])] {
-                for (z, ws) in [(low[2], 1.0 - d[2]), (up[2], d[2])] {
-                    sum += wc * wr * ws * byte(c, r, z);
-                }
-            }
-        }
-        sum
-    }
-}
-
-impl Points {
-    /// The samples every `sep` voxels, moved by `sep` times the numbers of the coordinates' field.
-    pub fn new(of: &Reference, sep: usize, field: Option<&Stream>, threads: usize) -> Points {
-        let [w, h, d] = of.size;
-        let steps = w.div_ceil(sep).div_ceil(CHUNKS);
-        let last = of.size.map(|n| (n - 1) as f64);
-        let one = |k: usize| {
-            let mut chunk = Chunk::default();
-            let mut row = vec![0f32; 3 * d];
-            let to = ((k + 1) * steps * sep).min(w);
-            let mut draws = field.map(|f| f.at((k * steps * sep * h * d * 3) as u64));
-            for c in (k * steps * sep..to).step_by(sep) {
-                for r in (0..h).step_by(sep) {
-                    if let Some(draws) = &mut draws {
-                        draws.go_to(((c * h + r) * d * 3) as u64);
-                        draws.fill(&mut row);
-                    }
-                    for s in (0..d).step_by(sep) {
-                        let mut at = [c as f64, r as f64, s as f64];
-                        if draws.is_some() {
-                            for (k, v) in at.iter_mut().enumerate() {
-                                *v += sep as f64 * f64::from(row[3 * s + k]);
-                                if *v > last[k] {
-                                    *v = last[k];
-                                }
-                            }
-                        }
-                        let bin = (of.at(at) + 0.5) as u8;
-                        chunk.at.iter_mut().zip(at).for_each(|(to, v)| to.push(v));
-                        chunk.bin.push(bin);
-                    }
-                }
-            }
-            let groups = chunk.bin.chunks(LANES);
-            chunk.alone = groups
-                .map(|g| g.iter().all(|b| *b == g[0]).then_some(g[0]))
-                .collect();
-            chunk
-        };
-        Points {
-            chunks: on_threads(threads, CHUNKS, one),
-        }
-    }
-}
-
-/// `one` of 0 to `n - 1`, on threads, in their order.
-fn on_threads<T: Send>(threads: usize, n: usize, one: impl Fn(usize) -> T + Sync) -> Vec<T> {
-    let all = || (0..n).into_par_iter().with_max_len(1).map(&one).collect();
-    if threads > 1
-        && let Ok(all) = larmorx_core::parallel::with_threads(threads, all)
-    {
-        return all;
-    }
-    (0..n).map(one).collect()
-}
-
-/// The moving volume: at each voxel its byte and those of its seven upper neighbours, in the order of
-/// the interpolation's terms (the slice's neighbour first, the column's last).
-pub struct Moving {
-    eight: Vec<u64>,
-    size: [usize; 3],
-}
-
-impl Moving {
-    /// Of a volume's bytes, columns fastest.
-    pub fn new(bytes: &[u8], size: [usize; 3], threads: usize) -> Moving {
-        let [w, h, d] = size;
-        let mut eight = vec![0u64; bytes.len()];
-        let row = |y: usize, z: usize| {
-            // (a neighbour outside the volume has no weight: its value is never seen)
-            let inside = y < h && z < d;
-            let from = if inside { (z * h + y) * w } else { 0 };
-            &bytes[from..from + if inside { w } else { 0 }]
-        };
-        let one = |(z, slice): (usize, &mut [u64])| {
-            for (y, out) in slice.chunks_mut(w).enumerate() {
-                for (k, r) in [row(y, z), row(y, z + 1), row(y + 1, z), row(y + 1, z + 1)]
-                    .into_iter()
-                    .enumerate()
-                {
-                    for (o, &v) in out.iter_mut().zip(r) {
-                        *o |= u64::from(v) << (8 * k);
-                    }
-                    for (o, &v) in out.iter_mut().zip(r.get(1..).unwrap_or_default()) {
-                        *o |= u64::from(v) << (32 + 8 * k);
-                    }
-                }
-            }
-        };
-        let done = threads > 1
-            && larmorx_core::parallel::with_threads(threads, || {
-                eight.par_chunks_mut(w * h).enumerate().for_each(one);
-            })
-            .is_ok();
-        if !done {
-            eight.chunks_mut(w * h).enumerate().for_each(one);
-        }
-        Moving { eight, size }
-    }
-}
-
-/// The touched parts of a chunk's histogram: the block's number and its bins; and the samples inside
-/// the moving volume.
-struct Part {
-    blocks: Vec<(u32, [f64; BLOCK])>,
-    hits: usize,
-}
-
-/// One chunk's histogram while it is made: a row of [`BINS`] for each of the moving volume's bins and
-/// one more, which nobody reads.
-struct Histogram {
-    bins: Vec<f64>,
-    touched: Vec<u8>,
-}
-
-/// More than `(BINS + 1) BINS`: a power of two, by which the places are cut (they never lie beyond).
-const ROOM: usize = 2 * BINS * BINS;
-
-impl Histogram {
-    fn new() -> Histogram {
-        Histogram {
-            bins: vec![0.0; ROOM],
-            touched: vec![0; ROOM / BLOCK],
-        }
-    }
-
-    #[inline(always)]
-    fn add(&mut self, bin: usize, v: f64) {
-        self.bins[bin % ROOM] += v;
-        self.touched[bin % ROOM / BLOCK] = 1;
-    }
-
-    /// The touched blocks taken out.
-    fn take(&mut self) -> Vec<(u32, [f64; BLOCK])> {
-        let mut blocks = Vec::new();
-        let marks = self.touched[..BINS * BINS / BLOCK].as_chunks_mut::<8>().0;
-        for (k, eight) in marks.iter_mut().enumerate() {
-            if u64::from_ne_bytes(*eight) == 0 {
-                continue;
-            }
-            for (m, mark) in eight.iter_mut().enumerate() {
-                if std::mem::take(mark) != 0 {
-                    let block = 8 * k + m;
-                    let from = &mut self.bins[block * BLOCK..][..BLOCK];
-                    let mut v = [0.0; BLOCK];
-                    v.copy_from_slice(from);
-                    from.fill(0.0);
-                    blocks.push((block as u32, v));
-                }
-            }
-        }
-        self.bins[BINS * BINS..][..BINS].fill(0.0);
-        blocks
-    }
-}
-
-/// How the samples are mapped: `V2V`'s first three rows, and what the search asks of them.
-#[derive(Clone, Copy)]
-pub struct Way {
-    pub rows: [[f64; 4]; 3],
-    /// Samples outside the moving volume count as 0.
-    pub outside: bool,
-}
-
-impl Way {
-    /// `flat`: the third coordinate is not looked at.
-    pub fn new(m: &Matrix, outside: bool, flat: bool) -> Way {
-        let mut rows = [1, 2, 3].map(|r| [1, 2, 3, 4].map(|c| f64::from(m.at(r, c))));
-        if flat {
-            rows[2] = [0.0; 4];
-        }
-        Way { rows, outside }
-    }
-}
-
-struct Samples<'a> {
-    chunk: &'a Chunk,
-    moving: &'a Moving,
-    way: Way,
-    to: &'a mut Histogram,
-}
-
-impl Kernel for Samples<'_> {
-    type Out = usize;
-
-    #[inline(always)]
-    fn run<const BYTES: usize>(self) -> usize {
-        let Samples {
-            chunk,
-            moving,
-            way,
-            to,
-        } = self;
-        let [w, h, _] = moving.size;
-        let last = moving.size.map(|n| (n - 1) as f64);
-        let mut hits = 0;
-        let mut at = [[0f64; LANES]; 3];
-        let mut k = 0;
-        for (group, bins) in chunk.bin.chunks(LANES).enumerate() {
-            let n = bins.len();
-            for (a, from) in at.iter_mut().zip(&chunk.at) {
-                match from[k..].first_chunk::<LANES>() {
-                    Some(from) => *a = *from,
-                    None => from[k..].iter().zip(a).for_each(|(v, a)| *a = *v),
-                }
-            }
-            k += n;
-            let mut p = [[0f64; LANES]; 3];
-            for (p, m) in p.iter_mut().zip(&way.rows) {
-                for l in 0..LANES {
-                    p[l] = m[0] * at[0][l] + m[1] * at[1][l] + m[2] * at[2][l] + m[3];
-                }
-            }
-            let mut inside = [0u64; LANES];
-            for l in 0..LANES {
-                let x = (p[0][l] >= 0.0) & (p[0][l] <= last[0]);
-                let y = (p[1][l] >= 0.0) & (p[1][l] <= last[1]);
-                let z = (p[2][l] >= 0.0) & (p[2][l] <= last[2]);
-                inside[l] = u64::from(x & y & z);
-            }
-            let count: usize = inside[..n].iter().sum::<u64>() as usize;
-            hits += count;
-            let mut eight = [0u64; LANES];
-            let mut d = [[0f64; LANES]; 3];
-            let mut any = 0;
-            if count > 0 {
-                let mut low = [[0i32; LANES]; 3];
-                for a in 0..3 {
-                    for l in 0..LANES {
-                        let v = if inside[l] == 1 { p[a][l] } else { 0.0 };
-                        low[a][l] = v as i32;
-                        d[a][l] = v - f64::from(low[a][l]);
-                    }
-                }
-                for l in 0..LANES {
-                    let [x, y, z] = [0, 1, 2].map(|a| low[a][l] as usize);
-                    let v = moving.eight[(z * h + y) * w + x];
-                    // (0 for a sample outside)
-                    eight[l] = v & inside[l].wrapping_neg();
-                    any |= eight[l];
-                }
-            }
-            if any == 0 {
-                // nothing but zeros: ones for the moving volume's first bin
-                let ones = if way.outside { n } else { count };
-                if let Some(bin) = chunk.alone[group] {
-                    let bin = usize::from(bin);
-                    let (v, all) = (to.bins[bin], to.bins[bin] + ones as f64);
-                    if (v.to_bits() ^ all.to_bits()) >> 52 == 0 {
-                        // (the exponent stays: every one of the sums is exact)
-                        to.add(bin, ones as f64);
-                    } else {
-                        (0..ones).for_each(|_| to.add(bin, 1.0));
-                    }
-                } else {
-                    for l in 0..n {
-                        if way.outside || inside[l] == 1 {
-                            to.add(usize::from(bins[l]), 1.0);
-                        }
-                    }
-                }
-                continue;
-            }
-            let mut sum = [0f64; LANES];
-            for t in 0..8 {
-                for l in 0..LANES {
-                    let [x, y, z] = [d[0][l], d[1][l], d[2][l]];
-                    let x = if t & 4 == 0 { 1.0 - x } else { x };
-                    let y = if t & 2 == 0 { 1.0 - y } else { y };
-                    let z = if t & 1 == 0 { 1.0 - z } else { z };
-                    // (a byte as a number: the last bits of 2^52 + v)
-                    let v = f64::from_bits((eight[l] >> (8 * t) & 255) | 0x4330_0000_0000_0000)
-                        - 4_503_599_627_370_496.0;
-                    sum[l] += x * y * z * v;
-                }
-            }
-            let mut row = [0i32; LANES];
-            let mut more = [0f64; LANES];
-            for l in 0..LANES {
-                row[l] = sum[l] as i32;
-                more[l] = sum[l] - f64::from(row[l]);
-            }
-            for l in 0..n {
-                if way.outside || inside[l] == 1 {
-                    let bin = row[l] as usize * BINS + usize::from(bins[l]);
-                    to.add(bin, 1.0 - more[l]);
-                    to.add(bin + BINS, more[l]);
-                }
-            }
-        }
-        hits
-    }
-}
-
 /// The filter along an axis of the histogram: a Gaussian whose terms' sum is 1.
 pub type Filter = [f64; TERMS];
 
-/// The base-2 logarithm of a mode.
-pub type Log2 = fn(f64) -> f64;
+/// A row or a column of the histogram after its filter.
+type Line = [f64; WIDE];
 
-/// A cost's settings that stay.
+/// A cost's settings that stay, and its memory.
 pub struct Measure<'a> {
-    pub moving: &'a Moving,
-    pub filters: [Filter; 2],
-    pub log2: Log2,
-    pub threads: usize,
+    moving: &'a Moving,
+    filters: [Filter; 2],
+    /// The C library's logarithm.
+    glibc: bool,
+    threads: usize,
+    histograms: Mutex<Vec<Histogram>>,
+    parts: Vec<Part>,
+    /// The filtered rows (0 where nothing fell), then the columns, and `v log2 v` of these.
+    rows: Vec<(Line, bool)>,
+    columns: Vec<Line>,
+    terms: Vec<Line>,
 }
 
-/// `v` for every value.
-#[inline(always)]
-fn each<const N: usize>(f: impl FnMut(usize) -> f64) -> [f64; N] {
-    std::array::from_fn(f)
-}
+/// The filter's outputs made side by side: several vectors, each with its own sum on the way.
+const SIDE: usize = 32;
 
-/// The rows of the histogram, each filtered along its bins.
+/// Some rows of the histogram, the chunks' parts added, each filtered along its bins.
 struct Rows<'a> {
     parts: &'a [Part],
-    rows: std::ops::Range<usize>,
+    first: usize,
     filter: &'a Filter,
+    to: &'a mut [(Line, bool)],
 }
 
 impl Kernel for Rows<'_> {
-    type Out = Vec<Option<[f64; WIDE]>>;
+    type Out = ();
 
     #[inline(always)]
-    fn run<const BYTES: usize>(self) -> Self::Out {
+    fn run<const BYTES: usize>(self) {
         const PAD: usize = TERMS - 1;
-        const EIGHT: usize = 8;
-        let n = self.rows.len();
-        let blocks = [self.rows.start, self.rows.end].map(|r| (r * BINS / BLOCK) as u32);
-        let mut bins = vec![[0f64; BINS]; n];
-        let mut touched = vec![false; n];
-        for part in self.parts {
-            let from = part.blocks.partition_point(|b| b.0 < blocks[0]);
-            for (block, v) in part.blocks[from..].iter().take_while(|b| b.0 < blocks[1]) {
-                let at = (block - blocks[0]) as usize * BLOCK;
-                touched[at / BINS] = true;
-                let to = &mut bins[at / BINS][at % BINS..][..BLOCK];
-                to.iter_mut().zip(v).for_each(|(a, b)| *a += b);
-            }
+        const BLOCKS: usize = BINS / BLOCK;
+        // where each part's blocks of the next row begin
+        let mut at = [0; CHUNKS];
+        let start = (self.first * BLOCKS) as u32;
+        for (at, part) in at.iter_mut().zip(self.parts) {
+            *at = part.blocks.partition_point(|b| b.0 < start);
         }
-        let mut out = Vec::with_capacity(n);
-        for (row, touched) in bins.iter().zip(touched) {
-            if !touched {
-                out.push(None);
+        for (r, (to, full)) in (self.first..).zip(self.to) {
+            // (zeros on both sides add nothing)
+            let mut row = [0f64; BINS + 2 * PAD + SIDE];
+            *full = false;
+            for (at, part) in at.iter_mut().zip(self.parts) {
+                while let Some((block, v)) = part.blocks.get(*at) {
+                    let (of, block) = (*block as usize / BLOCKS, *block as usize % BLOCKS);
+                    if of != r {
+                        break;
+                    }
+                    let bins = &mut row[PAD + block * BLOCK..][..BLOCK];
+                    for l in 0..BLOCK {
+                        bins[l] += v[l];
+                    }
+                    *full = true;
+                    *at += 1;
+                }
+            }
+            if !*full {
                 continue;
             }
-            // (zeros on both sides add nothing)
-            let mut wide = [0f64; BINS + 2 * PAD + EIGHT];
-            wide[PAD..PAD + BINS].copy_from_slice(row);
-            let mut made = [0f64; WIDE + EIGHT];
-            for (k, to) in made.as_chunks_mut::<EIGHT>().0.iter_mut().enumerate() {
-                let mut sum = [0f64; EIGHT];
+            for (k, to) in to.chunks_mut(SIDE).enumerate() {
+                let mut sum = [0f64; SIDE];
                 for t in (0..TERMS).rev() {
                     let g = self.filter[t];
-                    if let Some(from) = wide[EIGHT * k + PAD - t..].first_chunk::<EIGHT>() {
-                        for l in 0..EIGHT {
+                    if let Some(from) = row[SIDE * k + PAD - t..].first_chunk::<SIDE>() {
+                        for l in 0..SIDE {
                             sum[l] += from[l] * g;
                         }
                     }
                 }
-                *to = sum;
+                to.copy_from_slice(&sum[..to.len()]);
             }
-            let mut row = [0f64; WIDE];
-            row.copy_from_slice(&made[..WIDE]);
-            out.push(Some(row));
         }
-        out
     }
 }
 
 /// Some columns of the histogram, filtered along the other bins, each with `FLT_EPSILON` added.
 struct Columns<'a> {
-    rows: &'a [Option<[f64; WIDE]>],
-    columns: std::ops::Range<usize>,
+    rows: &'a [(Line, bool)],
+    first: usize,
     filter: &'a Filter,
+    to: &'a mut [Line],
 }
 
-/// A column of the filtered histogram.
-type Column = [f64; WIDE];
-
 impl Kernel for Columns<'_> {
-    type Out = Vec<Column>;
+    type Out = ();
 
     #[inline(always)]
-    fn run<const BYTES: usize>(self) -> Self::Out {
-        const EIGHT: usize = 8;
-        let mut out = vec![[0f64; WIDE]; self.columns.len()];
-        for (group, to) in out.chunks_mut(EIGHT).enumerate() {
-            let first = self.columns.start + group * EIGHT;
+    fn run<const BYTES: usize>(self) {
+        for (group, to) in self.to.chunks_mut(SIDE).enumerate() {
+            let first = self.first + group * SIDE;
+            // the rows' pieces under these columns, one after the other
+            let mut piece = [[0f64; SIDE]; BINS];
+            for (to, (row, full)) in piece.iter_mut().zip(self.rows) {
+                if *full {
+                    let n = SIDE.min(WIDE - first);
+                    to[..n].copy_from_slice(&row[first..first + n]);
+                }
+            }
             for m in 0..WIDE {
-                let mut sum = [0f64; EIGHT];
-                for k in m.saturating_sub(TERMS - 1)..(m + 1).min(BINS) {
-                    let g = self.filter[m - k];
-                    let Some(row) = &self.rows[k] else { continue };
-                    if let Some(from) = row[first..].first_chunk::<EIGHT>() {
-                        for l in 0..EIGHT {
-                            sum[l] += from[l] * g;
-                        }
-                    } else {
-                        for (s, v) in sum.iter_mut().zip(&row[first..]) {
-                            *s += v * g;
-                        }
+                let mut sum = [0f64; SIDE];
+                let from = m.saturating_sub(TERMS - 1);
+                for (k, row) in piece[from..(m + 1).min(BINS)].iter().enumerate() {
+                    let g = self.filter[m - from - k];
+                    for l in 0..SIDE {
+                        sum[l] += row[l] * g;
                     }
                 }
-                for (column, s) in to.iter_mut().zip(sum) {
+                for (column, s) in to.iter_mut().zip(&sum) {
                     column[m] = s + f64::from(f32::EPSILON);
                 }
             }
         }
-        out
-    }
-}
-
-/// Some columns' bins divided by the total, with `v log2 v` of each.
-struct Entropies<'a> {
-    columns: &'a mut [Column],
-    total: f64,
-    log2: Log2,
-}
-
-impl Kernel for Entropies<'_> {
-    type Out = Vec<Column>;
-
-    #[inline(always)]
-    fn run<const BYTES: usize>(self) -> Self::Out {
-        let mut out = Vec::with_capacity(self.columns.len());
-        for column in self.columns {
-            for v in column.iter_mut() {
-                *v /= self.total;
-            }
-            out.push(each(|m| column[m] * (self.log2)(column[m])));
-        }
-        out
     }
 }
 
@@ -518,75 +148,110 @@ pub struct Cost {
     pub hits: usize,
 }
 
-impl Measure<'_> {
+/// The histograms the threads take and give back.
+type Spare<'a> = &'a Mutex<Vec<Histogram>>;
+
+fn borrowed(spare: Spare) -> Histogram {
+    let kept = spare.lock().ok().and_then(|mut all| all.pop());
+    kept.unwrap_or_else(Histogram::new)
+}
+
+fn returned(spare: Spare, histogram: Histogram) {
+    if let Ok(mut all) = spare.lock() {
+        all.push(histogram);
+    }
+}
+
+/// `f` of each job, on the threads of the pool when there are several.
+fn each<J: Send>(threads: usize, jobs: impl Iterator<Item = J>, f: impl Fn(J) + Sync) {
+    if threads > 1 {
+        let jobs: Vec<J> = jobs.collect();
+        jobs.into_par_iter().with_max_len(1).for_each(&f);
+    } else {
+        jobs.for_each(f);
+    }
+}
+
+impl<'a> Measure<'a> {
+    pub fn new(moving: &'a Moving, filters: [Filter; 2], glibc: bool, threads: usize) -> Self {
+        let zeros = |n: usize| vec![[0f64; WIDE]; n];
+        Measure {
+            moving,
+            filters,
+            glibc,
+            threads: threads.clamp(1, CHUNKS),
+            histograms: Mutex::default(),
+            parts: std::iter::repeat_with(Part::default).take(CHUNKS).collect(),
+            rows: vec![([0.0; WIDE], false); BINS],
+            columns: zeros(WIDE),
+            terms: zeros(WIDE),
+        }
+    }
+
     /// The cost of a registration.
-    pub fn cost(&self, points: &Points, way: Way) -> Cost {
-        let threads = self.threads.min(CHUNKS);
-        if threads > 1
-            && let Ok(cost) = larmorx_core::parallel::with_threads(threads, || {
-                self.measured(points, way, threads)
-            })
-        {
-            return cost;
+    pub fn cost(&mut self, points: &Points, way: Way) -> Cost {
+        let threads = self.threads;
+        if threads > 1 {
+            let work = || self.measured(points, way, threads);
+            if let Ok(cost) = larmorx_core::parallel::with_threads(threads, work) {
+                return cost;
+            }
         }
         self.measured(points, way, 1)
     }
 
-    fn measured(&self, points: &Points, way: Way, threads: usize) -> Cost {
-        let one = |to: &mut Histogram, chunk: &Chunk| {
-            let hits = wide::run(Samples {
-                chunk,
-                moving: self.moving,
-                way,
-                to,
-            });
-            Part {
-                blocks: to.take(),
-                hits,
-            }
-        };
-        let parts: Vec<Part> = if threads > 1 {
-            let chunks = points.chunks.par_iter().with_max_len(1);
-            chunks.map_init(Histogram::new, one).collect()
+    fn logarithms(&self, v: &mut [f64]) {
+        if self.glibc {
+            log2_glibc_in_place(v);
         } else {
-            let mut to = Histogram::new();
-            points.chunks.iter().map(|c| one(&mut to, c)).collect()
-        };
+            log2_in_place(v);
+        }
+    }
+
+    fn measured(&mut self, points: &Points, way: Way, threads: usize) -> Cost {
+        let mut parts = std::mem::take(&mut self.parts);
+        let (moving, spare) = (self.moving, &self.histograms);
+        each(threads, parts.iter_mut().enumerate(), |(k, part)| {
+            let mut histogram = borrowed(spare);
+            histogram.count(points, k, moving, way, part);
+            returned(spare, histogram);
+        });
         let hits = parts.iter().map(|p| p.hits).sum();
-        // the rows, then the columns, some for each thread
-        let share = |n: usize| {
-            let each = n.div_ceil(threads).next_multiple_of(8);
-            (0..n.div_ceil(each)).map(move |k| k * each..((k + 1) * each).min(n))
-        };
-        let rows = |rows| {
+        let share = |n: usize| n.div_ceil(threads).next_multiple_of(8);
+        let n = share(BINS);
+        each(threads, self.rows.chunks_mut(n).enumerate(), |(k, to)| {
             wide::run(Rows {
                 parts: &parts,
-                rows,
+                first: k * n,
                 filter: &self.filters[0],
-            })
-        };
-        let rows: Vec<_> = in_parts(threads, share(BINS).collect(), rows);
-        let columns = |columns| {
+                to,
+            });
+        });
+        self.parts = parts;
+        let n = share(WIDE);
+        let mut columns = std::mem::take(&mut self.columns);
+        each(threads, columns.chunks_mut(n).enumerate(), |(k, to)| {
             wide::run(Columns {
-                rows: &rows,
-                columns,
+                rows: &self.rows,
+                first: k * n,
                 filter: &self.filters[1],
-            })
-        };
-        let mut columns: Vec<Column> = in_parts(threads, share(WIDE).collect(), columns);
+                to,
+            });
+        });
         let mut total = 0.0;
         for v in columns.iter().flatten() {
             total += v;
         }
-        let count = columns.len().div_ceil(threads);
-        let terms = |columns: &mut [Column]| {
-            wide::run(Entropies {
-                columns,
-                total,
-                log2: self.log2,
-            })
-        };
-        let terms: Vec<Column> = in_parts(threads, columns.chunks_mut(count).collect(), terms);
+        let mut terms = std::mem::take(&mut self.terms);
+        let both = columns.chunks_mut(n).zip(terms.chunks_mut(n));
+        each(threads, both, |(columns, terms)| {
+            for (column, terms) in columns.iter_mut().zip(terms) {
+                column.iter_mut().for_each(|v| *v /= total);
+                terms.copy_from_slice(column);
+                self.logarithms(terms);
+                terms.iter_mut().zip(column).for_each(|(t, v)| *t *= *v);
+            }
+        });
         // (three sums of their own order, side by side)
         let (mut joint, mut of_rows, mut of_columns) = (0.0, [0f64; WIDE], [0f64; WIDE]);
         for ((column, terms), to) in columns.iter().zip(&terms).zip(&mut of_columns) {
@@ -598,22 +263,221 @@ impl Measure<'_> {
             *to = sum;
             of_rows.iter_mut().zip(column).for_each(|(a, b)| *a += b);
         }
-        let entropy = |of: &[f64]| of.iter().fold(0.0, |sum, &v| sum + v * (self.log2)(v));
+        (self.columns, self.terms) = (columns, terms);
+        let entropy = |of: &Line| {
+            let mut logarithms = *of;
+            self.logarithms(&mut logarithms);
+            of.iter()
+                .zip(&logarithms)
+                .fold(0.0, |sum, (v, l)| sum + v * l)
+        };
         let cost = -(entropy(&of_rows) + entropy(&of_columns)) / (joint + f64::from(f32::EPSILON));
         Cost { cost, hits }
     }
 }
 
-/// `f` of each part, on threads when there are several, the results after each other.
-fn in_parts<I: Send, T: Send>(
-    threads: usize,
-    parts: Vec<I>,
-    f: impl Fn(I) -> Vec<T> + Sync,
-) -> Vec<T> {
-    if threads > 1 {
-        let all: Vec<Vec<T>> = parts.into_par_iter().with_max_len(1).map(&f).collect();
-        all.into_iter().flatten().collect()
-    } else {
-        parts.into_iter().flat_map(f).collect()
+#[cfg(test)]
+mod tests {
+    use super::super::samples::Reference;
+    use super::*;
+    use larmorx_core::wide::{Width, limit, widths};
+
+    /// A smooth head of bytes in a volume, columns fastest.
+    fn head(size: [usize; 3]) -> Vec<u8> {
+        let mut out = Vec::new();
+        for z in 0..size[2] {
+            for y in 0..size[1] {
+                for x in 0..size[0] {
+                    let at = [x, y, z];
+                    let r: f64 = (0..3)
+                        .map(|k| (2.4 * at[k] as f64 / size[k] as f64 - 1.2).powi(2))
+                        .sum();
+                    let more = ((x * 7 + y * 3 + z) % 11) as f64;
+                    out.push(if r < 1.0 {
+                        (240.0 - 150.0 * r + more) as u8
+                    } else {
+                        0
+                    });
+                }
+            }
+        }
+        out
+    }
+
+    const ROWS: [[f64; 4]; 3] = [
+        [0.31987, -0.00854, -0.00289, -8.67298],
+        [-0.00267, -0.18773, 0.25913, 28.06096],
+        [-0.00673, -0.20235, -0.14666, 59.17636],
+    ];
+
+    /// The cost as its text says it, one operation after the other.
+    fn plain(
+        reference: &Reference,
+        moving: &[u8],
+        size: [usize; 3],
+        sep: usize,
+        way: Way,
+        filter: &Filter,
+    ) -> Cost {
+        let [w, h, d] = reference.size;
+        let trilinear = |bytes: &[u8], size: [usize; 3], at: [f64; 3]| {
+            let low = at.map(f64::floor);
+            let mut sum = 0.0;
+            for t in 0..8 {
+                let (mut weight, mut place) = (1.0, 0);
+                let mut stride = 1;
+                for k in 0..3 {
+                    let up = t >> (2 - k) & 1 == 1;
+                    let more = at[k] - low[k];
+                    weight *= if up { more } else { 1.0 - more };
+                    let v = if up { at[k].ceil() } else { low[k] };
+                    place += v as usize * stride;
+                    stride *= size[k];
+                }
+                sum += weight * f64::from(bytes[place]);
+            }
+            sum
+        };
+        let mut all = vec![[0f64; BINS]; BINS];
+        let mut hits = 0;
+        let steps = w.div_ceil(sep).div_ceil(CHUNKS) * sep;
+        for from in (0..w).step_by(steps) {
+            let mut one = vec![[0f64; BINS]; BINS];
+            for c in (from..(from + steps).min(w)).step_by(sep) {
+                for r in (0..h).step_by(sep) {
+                    for s in (0..d).step_by(sep) {
+                        let at = [c, r, s].map(|v| v as f64);
+                        let to = way
+                            .rows
+                            .map(|m| m[0] * at[0] + m[1] * at[1] + m[2] * at[2] + m[3]);
+                        let inside = (0..3).all(|k| to[k] >= 0.0 && to[k] <= (size[k] - 1) as f64);
+                        hits += usize::from(inside);
+                        if !inside && !way.outside {
+                            continue;
+                        }
+                        let v = if inside {
+                            trilinear(moving, size, to)
+                        } else {
+                            0.0
+                        };
+                        let j = (trilinear(&reference.bytes, reference.size, at) + 0.5) as usize;
+                        let i = v as usize;
+                        one[i][j] += 1.0 - (v - i as f64);
+                        if i < 255 {
+                            one[i + 1][j] += v - i as f64;
+                        }
+                    }
+                }
+            }
+            for (a, b) in all.iter_mut().flatten().zip(one.iter().flatten()) {
+                *a += b;
+            }
+        }
+        let filtered = |v: &[f64]| -> Vec<f64> {
+            let one = |n: usize| {
+                let from = n.saturating_sub(TERMS - 1)..=n.min(BINS - 1);
+                from.fold(0.0, |sum, k| sum + v[k] * filter[n - k])
+            };
+            (0..WIDE).map(one).collect()
+        };
+        let rows: Vec<Vec<f64>> = all.iter().map(|r| filtered(r)).collect();
+        let mut h: Vec<Vec<f64>> = (0..WIDE)
+            .map(|c| filtered(&rows.iter().map(|r| r[c]).collect::<Vec<_>>()))
+            .collect();
+        h.iter_mut()
+            .flatten()
+            .for_each(|v| *v += f64::from(f32::EPSILON));
+        let total = h.iter().flatten().fold(0.0, |a, b| a + b);
+        h.iter_mut().flatten().for_each(|v| *v /= total);
+        let log2 = larmorx_core::math::log2;
+        let entropy = |v: &mut dyn Iterator<Item = f64>| v.fold(0.0, |sum, v| sum + v * log2(v));
+        let joint = entropy(&mut h.iter().flatten().copied());
+        let columns = entropy(&mut h.iter().map(|c| c.iter().fold(0.0, |a, b| a + b)));
+        let rows = entropy(&mut (0..WIDE).map(|r| h.iter().fold(0.0, |a, c| a + c[r])));
+        let cost = -(rows + columns) / (joint + f64::from(f32::EPSILON));
+        Cost { cost, hits }
+    }
+
+    fn filter() -> Filter {
+        let g: Filter = std::array::from_fn(|k| 1.0 / (1.0 + (k as f64 - 14.0).powi(2)));
+        let sum: f64 = g.iter().sum();
+        g.map(|v| v / sum)
+    }
+
+    #[test]
+    fn the_cost_is_that_of_one_sum_after_the_other() {
+        let (size, full) = ([20, 17, 9], [37, 40, 45]);
+        let bytes = head(size);
+        let moving = Moving::new(&bytes, size, 2);
+        let reference = Reference {
+            bytes: head(full),
+            size: full,
+        };
+        let turned = [
+            [0.6, 0.02, -0.03, -1.5],
+            [-0.01, -0.02, 0.5, -0.7],
+            [0.03, -0.24, 0.01, 8.6],
+        ];
+        for sep in [1, 2, 3, 4, 7] {
+            for outside in [false, true] {
+                let way = Way {
+                    rows: turned,
+                    outside,
+                };
+                let right = plain(&reference, &bytes, size, sep, way, &filter());
+                assert!(right.hits > 0);
+                for threads in [1, 3] {
+                    let points = Points::new(&reference, sep, None, threads);
+                    let mut measure = Measure::new(&moving, [filter(); 2], false, threads);
+                    for width in widths() {
+                        limit(width);
+                        // (twice: the memory of the first is used again)
+                        for _ in 0..2 {
+                            let got = measure.cost(&points, way);
+                            let what = (sep, outside, threads, width);
+                            assert_eq!(got.hits, right.hits, "{what:?}");
+                            assert_eq!(got.cost.to_bits(), right.cost.to_bits(), "{what:?}");
+                        }
+                    }
+                    limit(Width::Avx512);
+                }
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "a timing"]
+    fn speed() {
+        let (size, full) = ([64, 64, 34], [256; 3]);
+        let moving = Moving::new(&head(size), size, 1);
+        let reference = Reference {
+            bytes: head(full),
+            size: full,
+        };
+        let points = Points::new(&reference, 4, None, 1);
+        let way = Way {
+            rows: ROWS,
+            outside: false,
+        };
+        for threads in [1, 4] {
+            let mut measure = Measure::new(&moving, [filter(); 2], true, threads);
+            let mut least = [f64::MAX; 2];
+            for _ in 0..100 {
+                let start = std::time::Instant::now();
+                std::hint::black_box(measure.cost(&points, way));
+                least[0] = least[0].min(start.elapsed().as_secs_f64() * 1e6);
+                let start = std::time::Instant::now();
+                let mut histogram = borrowed(&measure.histograms);
+                for (k, part) in measure.parts.iter_mut().enumerate() {
+                    histogram.count(&points, k, &moving, way, part);
+                }
+                returned(&measure.histograms, histogram);
+                least[1] = least[1].min(start.elapsed().as_secs_f64() * 1e6);
+            }
+            eprintln!(
+                "a cost {:.0} us on {threads} threads, its samples {:.0} us on one",
+                least[0], least[1]
+            );
+        }
     }
 }

@@ -190,7 +190,8 @@ fn command(
         let own = env!("CARGO_PKG_VERSION");
         format!("larmorx {own}, a port of Chris Rorden's dcm2niiX version {VERSION}")
     } else {
-        format!("Chris Rorden's dcm2niiX version {VERSION}  GCC14.3.0 x86-64")
+        let build = crate::Prefs::default().build();
+        format!("Chris Rorden's dcm2niiX version {VERSION}{build}")
     };
     printer.say(format!("{made_by} ({bits}-bit {})\n", system()));
     let n_threads = omp_num_threads(settings.get("OMP_NUM_THREADS"));

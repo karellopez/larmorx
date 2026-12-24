@@ -130,6 +130,9 @@ def par(path: Path, args: argparse.Namespace, count: collections.Counter) -> lis
             step = step / np.linalg.norm(step) if np.linalg.norm(step) > 0.1 else None
             precise = (voxels[n] * row["slope"] + row["intercept"]) / (row["slope"] * row["scale"])
             found = False
+            # (Philips' precise slope beside an intercept is a difference of two floats, 0.007 % off:
+            # kept, docs/findings/dcm2niix-series.md.)
+            share = 3e-4 if row["intercept"] else 1e-4
             for name, affine, data, im in held:
                 mm = np.linalg.norm(affine[:3, :2], axis=0)
                 if abs(np.linalg.det(affine)) < 1e-9:
@@ -143,7 +146,7 @@ def par(path: Path, args: argparse.Namespace, count: collections.Counter) -> lis
                     continue
                 values = data[near[0], near[1], near[2]]  # pixel, volume
                 off = np.abs(values - precise.reshape(-1, 1)).max(0)
-                for v in np.flatnonzero(off <= 1e-4 * np.abs(precise).max() + 1e-6):
+                for v in np.flatnonzero(off <= share * np.abs(precise).max() + 1e-6):
                     found = True
                     of = (
                         "echo",
@@ -160,6 +163,7 @@ def par(path: Path, args: argparse.Namespace, count: collections.Counter) -> lis
                 wrong.append(f"slice {int(row['slice'])} (row {n + 1}) is not where it belongs")
             else:
                 count["slices at their place"] += 1
+        count["files with every slice at its place"] += not wrong
         wrong += [
             f"{name} volume {v} holds several" for (name, v), k in volumes.items() if len(k) > 1
         ]
@@ -247,7 +251,9 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("folders", nargs="+", type=Path)
     ap.add_argument("--program", action="store_true", help="dcm2niix itself")
-    ap.add_argument("--oracle", type=Path, default=WORKSPACE / "oracles/dcm2niix-1.0.20241211-codecs")
+    ap.add_argument(
+        "--oracle", type=Path, default=WORKSPACE / "oracles/dcm2niix-1.0.20241211-codecs"
+    )
     ap.add_argument("--port", type=Path, default=WORKTREE / "target/release/examples/convert")
     ap.add_argument("--command", help="larmorx's command, in place of --port's example")
     ap.add_argument("--scratch", type=Path, default=Path(tempfile.gettempdir()))

@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import math
 import random
+import shutil
 import struct
 from pathlib import Path
 
@@ -41,6 +42,10 @@ TOP = """# === DATA DESCRIPTION FILE ===========================================
 # === GENERAL INFORMATION ========================================================
 #
 """
+
+
+# Whether some files are such that the program never ends (DCM-113, 117).
+ENDLESS = True
 
 
 def line(key: str, value: object) -> str:
@@ -99,7 +104,7 @@ class Scan:
                 "no voxels", "short voxels", "nan", "two TR", "mixes", "long line",
             ]  # fmt: skip
             self.changes = {c for c in odd if r.random() < 0.06}
-            if r.random() < 0.003:
+            if ENDLESS and r.random() < 0.003:
                 self.changes.add("zero byte")  # (the program never ends)
 
     def turn(self) -> np.ndarray:
@@ -339,7 +344,7 @@ def ecat(at: Path, name: str, r: random.Random, clean: bool) -> str:
     frames = r.choice(
         [1, 1, 2, 3, 5, 12, 30, 32, 40, 70] if clean else [1, 1, 1, 2, 3, 5, 8, 30, 32, 40, 63, 70]
     )
-    if not clean and r.random() < 0.01:
+    if not clean and ENDLESS and r.random() < 0.01:
         frames = r.choice([31, 62])  # (the program never ends)
     scaled = r.random() < 0.5 and (data == 6 or not clean)
 
@@ -412,6 +417,28 @@ def ecat(at: Path, name: str, r: random.Random, clean: bool) -> str:
         out = out[: r.choice([400, 700, 1100, 1600, 2000, len(out) - 700])]
     (at / f"{name}.{'v' if clean or r.random() < 0.8 else 'ecat'}").write_bytes(bytes(out))
     return f"ECAT type {kind} data {data} {big} {x}x{y}x{z} frames {frames} scaled {scaled} deleted {sorted(deleted)}"
+
+
+def samples(source: Path, at: Path) -> list[Path]:
+    """nibabel's PAR files (``nibabel/tests/data``), each in a folder of its own with its voxels, or made ones
+    of the size the file tells where nibabel keeps none."""
+    out = []
+    for path in sorted(source.glob("*.PAR")):
+        its = at / path.stem
+        its.mkdir(parents=True)
+        shutil.copy(path, its)
+        _, lines = rows(path)
+        x, y, bits = lines[0]["size"]
+        rec = path.with_suffix(".REC")
+        if rec.is_file() and rec.stat().st_size == len(lines) * x * y * bits // 8:
+            shutil.copy(rec, its)
+        else:
+            base = np.random.default_rng(7).integers(0, 200 if bits == 8 else 3000, (y, x))
+            most, dtype = (256, "u1") if bits == 8 else (32768, "<i2")
+            stack = [((base + n) % most).astype(dtype).tobytes() for n in range(len(lines))]
+            (its / rec.name).write_bytes(b"".join(stack))
+        out.append(its)
+    return out
 
 
 def folder(at: Path, i: int, seed: int, clean: bool, kind: str | None = None) -> str:

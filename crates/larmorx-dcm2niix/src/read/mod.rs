@@ -61,6 +61,15 @@ impl Prefs {
     pub(crate) fn newer_codecs(&self) -> bool {
         !(self.refuse_newer || self.freesurfer)
     }
+
+    /// How the original's own build names itself behind its version: its decoders, compiler and processor.
+    pub(crate) fn build(&self) -> &'static str {
+        if self.newer_codecs() {
+            "  (JP2:OpenJPEG) (JP-LS:CharLS) GCC14.3.0 x86-64"
+        } else {
+            "  GCC14.3.0 x86-64"
+        }
+    }
 }
 
 /// What reading one file gives.

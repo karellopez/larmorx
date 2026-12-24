@@ -57,6 +57,8 @@ OURS = re.compile(
     rb"larmorx \S+, a port of (Chris Rorden's dcm2niiX version v1\.0\.20241211) [^\n]*|larmorx (\(dcm2niix\))"
     rb"|(v1\.0\.20241211) \(larmorx [^)\n]*\)|larmorx \S+ \((dcm2niix v1\.0\.20241211)\)"
 )
+# How the program's build names itself behind its version.
+BUILD = re.compile(rb"  (?:\(JP2:OpenJPEG\) \(JP-LS:CharLS\) )?GCC14\.3\.0 x86-64")
 # How long a run may take, s: some made files keep the program going for ever (DCM-113, 117).
 PATIENCE = [1800.0]
 # How the program and larmorx are run (the parity suite puts the oracle cache's way in its place).
@@ -107,6 +109,8 @@ def run(
         done = START(command, capture_output=True, env=env, timeout=PATIENCE[0])
     except subprocess.TimeoutExpired:
         return "no end", [], [], []
+    if done.returncode is None:  # (as the oracle cache tells it)
+        return "no end", [], [], []
 
     def lines(text: bytes) -> list[bytes]:
         text = said(OWN.sub(rb"\1\2\3\4", whole(text.replace(bytes(out), b"OUT"))))
@@ -121,7 +125,11 @@ def run(
 
 def said(text: bytes) -> bytes:
     """What larmorx says of itself by default, and the program of itself, alike."""
-    text = re.sub(rb"(dcm2niiX version v1\.0\.20241211) (?: \(JP2:OpenJPEG\) \(JP-LS:CharLS\))? *\S+ \S+ \([^)\n]*\)", rb"\1", text)
+    text = re.sub(
+        rb"(dcm2niiX version v1\.0\.20241211) (?: \(JP2:OpenJPEG\) \(JP-LS:CharLS\))? *\S+ \S+ \([^)\n]*\)",
+        rb"\1",
+        text,
+    )
     return OURS.sub(lambda m: m[1] or m[3] or m[4] or b"dcm2niix", text)
 
 
@@ -139,7 +147,7 @@ def alike(a: Path, b: Path) -> bool:
         own = [
             re.sub(rb"^.*?/tmp\w+/(?:c\d/)?[abc]/", b"OUT/", whole(p.read_bytes())) for p in (a, b)
         ]
-        return own[0] == own[1] or own[0].replace(b"  GCC14.3.0 x86-64", b"") == said(own[1])
+        return own[0] == own[1] or BUILD.sub(b"", own[0]) == said(own[1])
     if a.suffix in (".nhdr", ".nrrd"):  # the first names the file with the voxels
         return whole(a.read_bytes()) == said(whole(b.read_bytes()))
     image = a.name.endswith((".nii", ".nii.gz"))

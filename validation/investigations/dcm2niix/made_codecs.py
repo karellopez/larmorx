@@ -59,11 +59,20 @@ def pieces(r: random.Random, frames: list[bytes], several: bool) -> bytes:
     for frame in frames:
         offsets.append(len(out))
         # (The program takes a piece of 24 bytes or fewer for the table of the frames' places.)
-        cuts = sorted(r.sample(range(26, len(frame) - 26, 2), 2)) if several and len(frame) > 120 else []
+        cuts = (
+            sorted(r.sample(range(26, len(frame) - 26, 2), 2))
+            if several and len(frame) > 120
+            else []
+        )
         for a, b in zip([0, *cuts], [*cuts, len(frame)], strict=True):
             out += item(frame[a:b])
     table = item(struct.pack(f"<{len(offsets)}I", *offsets) if r.random() < 0.5 else b"")
-    return struct.pack("<HH2sHI", 0x7FE0, 0x10, b"OB", 0, 0xFFFFFFFF) + table + out + struct.pack("<HHI", 0xFFFE, 0xE0DD, 0)
+    return (
+        struct.pack("<HH2sHI", 0x7FE0, 0x10, b"OB", 0, 0xFFFFFFFF)
+        + table
+        + out
+        + struct.pack("<HHI", 0xFFFE, 0xE0DD, 0)
+    )
 
 
 def picture(r: random.Random, shape: tuple, bits: int, signed: bool) -> np.ndarray:
@@ -74,7 +83,11 @@ def picture(r: random.Random, shape: tuple, bits: int, signed: bool) -> np.ndarr
     out = np.zeros(shape)
     for c in range(shape[2]):
         a, b = g.uniform(-1, 1, 2)
-        out[..., c] = 0.5 + 0.3 * np.sin(a * x / 3 + b * y / 4) + g.normal(0, r.choice([0, 0.002, 0.2]), shape[:2])
+        out[..., c] = (
+            0.5
+            + 0.3 * np.sin(a * x / 3 + b * y / 4)
+            + g.normal(0, r.choice([0, 0.002, 0.2]), shape[:2])
+        )
     out[: shape[0] // 3, : shape[1] // 2] = g.integers(0, 2)
     values = np.clip(np.rint(out * top), 0, top).astype(np.int64)
     return values - (1 << (bits - 1)) if signed else values
@@ -103,7 +116,9 @@ def folder(at: Path, i: int, seed: int) -> str:
         kind = "jls"
     else:
         quality = r.choice([5, 20]) if code == 91 else 0
-        mode = r.randrange(2) | r.randrange(7) << 1 | 16 * (r.random() < 0.2) | 32 * (r.random() < 0.2)
+        mode = (
+            r.randrange(2) | r.randrange(7) << 1 | 16 * (r.random() < 0.2) | 32 * (r.random() < 0.2)
+        )
         kind = "jp2" if r.random() < 0.2 else "j2k"
     several = r.random() < 0.12
     truth = []
@@ -114,9 +129,25 @@ def folder(at: Path, i: int, seed: int) -> str:
         for one in its:
             # (JPEG-LS keeps the bits of a number below 0.)
             kept = one & ((1 << bits) - 1) if code < 90 else one
-            data = kept.astype("<u2" if bits > 8 and code < 90 else "<i2" if bits > 8 else "u1").tobytes()
-            command = [ORACLE / "bin/encode", kind, columns, rows, n, bits, int(signed and code >= 90), quality, mode]
-            coded.append(subprocess.run([str(c) for c in command], input=data, capture_output=True, check=True).stdout)
+            data = kept.astype(
+                "<u2" if bits > 8 and code < 90 else "<i2" if bits > 8 else "u1"
+            ).tobytes()
+            command = [
+                ORACLE / "bin/encode",
+                kind,
+                columns,
+                rows,
+                n,
+                bits,
+                int(signed and code >= 90),
+                quality,
+                mode,
+            ]
+            coded.append(
+                subprocess.run(
+                    [str(c) for c in command], input=data, capture_output=True, check=True
+                ).stdout
+            )
         uid = f"1.2.3.{seed}.{i}"
         ordered = r.random() < 0.3
         elements = [
@@ -135,12 +166,18 @@ def folder(at: Path, i: int, seed: int) -> str:
             element(0x28, 0x100, "US", 8 if bits == 8 else 16), element(0x28, 0x101, "US", bits),
             element(0x28, 0x102, "US", bits - 1), element(0x28, 0x103, "US", int(signed)),
         ]  # fmt: skip
-        meta = element(2, 2, "UI", "1.2.840.10008.5.1.4.1.1.4") + element(2, 3, "UI", f"{uid}.{k + 1}")
+        meta = element(2, 2, "UI", "1.2.840.10008.5.1.4.1.1.4") + element(
+            2, 3, "UI", f"{uid}.{k + 1}"
+        )
         meta += element(2, 0x10, "UI", f"{SYNTAX}{code}")
         head = b"\0" * 128 + b"DICM" + struct.pack("<HH2sHI", 2, 0, b"UL", 4, len(meta)) + meta
         (at / f"{k + 1}.dcm").write_bytes(head + b"".join(elements) + pieces(r, coded, several))
     exact = quality == 0
-    np.savez(at.parent / f"{at.name}.npz", voxels=np.stack(truth), error=0 if exact else quality if code < 90 else -1)
+    np.savez(
+        at.parent / f"{at.name}.npz",
+        voxels=np.stack(truth),
+        error=0 if exact else quality if code < 90 else -1,
+    )
     return (
         f"{kind} {code} {bits} bits signed {signed} colours {n} {columns}x{rows} files {files} frames {frames}"
         f" quality {quality} mode {mode} pieces {several}"
@@ -157,41 +194,49 @@ def damage(at: Path, r: random.Random) -> None:
         path.write_bytes(bytes(data))
 
 
-def check(args: argparse.Namespace) -> int:
+def judged(folder: Path, command: list[str], scratch: Path) -> tuple[dict[str, int], list[str]]:
+    """How many of the series made below ``folder`` a command converts to their own voxels, and which not."""
     import nibabel as nib
 
-    if args.program:
-        command = [str(ORACLE / "bin/dcm2niix")]
-    else:
-        command = shlex.split(args.command) if args.command else [str(args.port)]
-    count = {"folders": 0, "right": 0, "without an image": 0, "wrong": 0}
-    for truth in sorted(args.folder.glob("*.npz")):
+    count, wrong = {"folders": 0, "right": 0, "without an image": 0, "wrong": 0}, []
+    for truth in sorted(folder.glob("*.npz")):
         its = np.load(truth)
-        with tempfile.TemporaryDirectory(dir=args.scratch) as out:
-            given = ["-b", "n", "-z", "n", "-y", "n", "-f", "x", "-o", out, str(truth.with_suffix(""))]
+        with tempfile.TemporaryDirectory(dir=scratch) as out:
+            options = ["-b", "n", "-z", "n", "-y", "n", "-f", "x", "-o"]
             env = dict(os.environ) | {"HOME": out, "LARMORX_UPSTREAM_DEFECTS": "fix"}
-            subprocess.run([*command, *given], capture_output=True, env=env)
+            its_folder = str(truth.with_suffix(""))
+            subprocess.run([*command, *options, out, its_folder], capture_output=True, env=env)
             images = sorted(Path(out).glob("*.nii"))
             count["folders"] += 1
             if len(images) != 1:
                 count["without an image"] += 1
+                wrong.append(f"{truth.stem}: {len(images)} images")
                 continue
             data = np.asarray(nib.load(images[0]).dataobj)
-        if data.dtype.names:
-            data = np.stack([data[c] for c in "RGB"], -1)
-        else:
-            data = data[..., None]
-        found = data.reshape(*data.shape[:2], -1, data.shape[-1]).transpose(2, 1, 0, 3).astype(np.int64)
+        colours = data.dtype.names
+        data = np.stack([data[c] for c in "RGB"], -1) if colours else data[..., None]
+        found = data.reshape(*data.shape[:2], -1, data.shape[-1]).transpose(2, 1, 0, 3)
         want, error = its["voxels"], int(its["error"])
         same = found.shape == want.shape
-        off = np.abs(found - want).max() if same else -1
+        off = np.abs(found.astype(np.int64) - want).max() if same else -1
         # (What JPEG 2000 with loss should give nobody tells: the two programs are compared.)
         right = same and (off <= error or error < 0)
         count["right" if right else "wrong"] += 1
         if not right:
-            print(truth.stem, "shape" if not same else f"off by {off}")
-    print(count)
-    return int(count["wrong"] + count["without an image"] > 0)
+            wrong.append(
+                f"{truth.stem}: another shape" if not same else f"{truth.stem}: off by {off}"
+            )
+    return count, wrong
+
+
+def check(args: argparse.Namespace) -> int:
+    if args.program:
+        command = [str(ORACLE / "bin/dcm2niix")]
+    else:
+        command = shlex.split(args.command) if args.command else [str(args.port)]
+    count, wrong = judged(args.folder, command, args.scratch)
+    print(*wrong, count, sep="\n")
+    return int(bool(wrong))
 
 
 def fixtures() -> None:
@@ -206,10 +251,14 @@ def fixtures() -> None:
         ("NEAR_SAMPLES", "jls", 3, 8, 2, 2), ("J2K_12", "j2k", 1, 12, 0, 4), ("J2K_COLOUR", "j2k", 3, 8, 0, 4),
         ("JP2_16", "jp2", 1, 16, 0, 4),
     ]:  # fmt: skip
-        values = np.where(y < 4, 40 + 9 * c, (x * x * 37 + y * 211 * (c + 1) + x * y * 5) * (1 << bits >> 8))
+        values = np.where(
+            y < 4, 40 + 9 * c, (x * x * 37 + y * 211 * (c + 1) + x * y * 5) * (1 << bits >> 8)
+        )
         data = (values % (1 << bits))[..., :n].astype("<u2" if bits > 8 else "u1").tobytes()
         command = [ORACLE / "bin/encode", kind, 12, 10, n, bits, 0, quality, mode]
-        coded = subprocess.run([str(v) for v in command], input=data, capture_output=True, check=True).stdout
+        coded = subprocess.run(
+            [str(v) for v in command], input=data, capture_output=True, check=True
+        ).stdout
         lines = [coded.hex()[i : i + 96] for i in range(0, len(coded) * 2, 96)]
         print(f'const {name}: &str = "\\\n' + "\\\n".join(lines) + '";')
 

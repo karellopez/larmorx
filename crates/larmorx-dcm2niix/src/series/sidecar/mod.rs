@@ -553,7 +553,7 @@ impl Sidecar<'_> {
     pub fn line(&self, at: &Path, last: &Path) -> Vec<u8> {
         let (d, h) = (self.header, self.image);
         let made_by = if self.options.prefs.defects.reproduce() {
-            "  GCC14.3.0 x86-64".to_owned() // the original's build
+            self.options.prefs.build().to_owned()
         } else {
             format!(" (larmorx {})", env!("CARGO_PKG_VERSION"))
         };

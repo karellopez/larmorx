@@ -1,6 +1,6 @@
 # dcm2niix (`larmorx dcm2niix`, `lx.dcm2niix`)
 
-`larmorx dcm2niix` and `lx.dcm2niix` turn the scanner's files into NIfTI images with their BIDS sidecars and gradient tables. They are a replica of **dcm2niix** (Chris Rorden and others), the program most pipelines begin with, in the version v1.0.20241211 that FreeSurfer 8.2.0 carries.
+`larmorx dcm2niix` and `lx.dcm2niix` turn the scanner's files into NIfTI images with their BIDS sidecars and gradient tables: DICOM files, Philips' PAR/REC and ECAT 7 (emission images). They are a replica of **dcm2niix** (Chris Rorden and others), the program most pipelines begin with, in the version v1.0.20241211 that FreeSurfer 8.2.0 carries.
 
 **On the command line the options are dcm2niix's own, spelled as there.** Put `larmorx` in front of a command you know:
 
@@ -99,6 +99,7 @@ By default larmorx corrects what the program gets wrong and says so in a line (`
 - **Diffusion series** keep their gradients in every format, and point the right way in NRRD (DCM-84, 87).
 - **The slices of a tilted gantry**, uneven slices and series given in another order lie where the files say (DCM-42 to 62).
 - **Sidecars** are JSON whatever a text holds, with slice times to the microsecond and the right repetition time for 3D EPI (DCM-64 to 80).
+- **Philips PAR/REC and ECAT files**: places, times, names, see above.
 - **Names of files** have one plain letter for each marked one, whichever way the scanner writes them: `Schädel` gives `Schadel`, `Übersicht` `Ubersicht`, `Fuß` `Fuss`; a letter of another alphabet is a `_`, one for each. The program gives `SchA_del`, `A_bersicht` or `Obersicht`, and `Fu_` (DCM-100, 101).
 - **A wrong option ends the run** with status 1 and a message; the program goes on, or ends with 0 (DCM-96).
 
@@ -106,7 +107,13 @@ Different on purpose: `-u` does not ask the internet for a newer release; the se
 
 As in the program, a computed-tomography series of a tilted gantry is not the same to the last unit in every format: 1 voxel in 77,000 differs by one between NIfTI and NRRD or MGH, where the values' offset goes in before the slices are set straight, not after.
 
-**Not read yet:** JPEG 2000 and JPEG-LS voxels (this version of the program, as FreeSurfer builds it, does not either), Philips PAR/REC and ECAT 7 files.
+## Files it reads
+
+- **DICOM**, with or without the preamble, in every transfer syntax dcm2niix's own releases decode: uncompressed (implicit, explicit, big endian), run lengths (DICOM's and Philips' own), lossy and lossless JPEG, JPEG-LS, JPEG 2000. Not: the whole file deflated, high-throughput JPEG 2000, video: the message names a program that unpacks them.
+- **Philips PAR/REC**, versions 3 to 4.2: name the folder, the `.PAR` or the `.REC` file. Every slice lies where its own line says, scans of part of a stack, surveys of several directions and release 11's coronal scans too; volumes have their repetition time; a series of several echoes, or of magnitude and phase, is an image of each (DCM-104 to 116: the program goes wrong there).
+- **ECAT 7** (`.v`, or any such file in a folder): the frames in the order of their numbers, each with its own scale, duration and beginning in the sidecar; the file's place in the scanner is not known, so the image is centred, as SPM begins (DCM-117 to 123).
+
+A volume with a scale of its own (Philips) is an image of its own, as in the program: `a`, `b`, ... behind the name.
 
 ## Rust
 

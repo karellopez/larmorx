@@ -222,7 +222,9 @@ def main() -> int:
     ap.add_argument("--show", type=int, default=20)
     ap.add_argument("--unset", action="store_true", help="show what the program never set too")
     ap.add_argument("--scratch", type=Path, default=Path(tempfile.gettempdir()))
-    ap.add_argument("--oracle", type=Path, default=WORKSPACE / "oracles/dcm2niix-1.0.20241211-codecs")
+    ap.add_argument(
+        "--oracle", type=Path, default=WORKSPACE / "oracles/dcm2niix-1.0.20241211-codecs"
+    )
     ap.add_argument("--port", type=Path, default=WORKTREE / "target/release/examples/convert")
     ap.add_argument("--command", help="larmorx's command, in place of --port's example")
     args = ap.parse_args()

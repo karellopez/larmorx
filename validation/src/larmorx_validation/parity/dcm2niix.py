@@ -8,6 +8,11 @@ command as it is installed:
   files compressed also unpacked, ``--unpack``), five sets of options each;
 - ``made``: folders of small series made from a seed (``made_series.py``): every maker, order and
   contradiction, with what scanners tell beside an image, and some with damaged files;
+- ``samples``: nibabel's PAR files of Philips scanners, most with made voxels;
+- ``foreign``: folders of made PAR/REC and ECAT 7 files (``made_foreign.py``), a third as scanners write them,
+  a third with contradictions, a third damaged; by default every slice of the first third, and of the
+  samples, stands where its own line puts it, for nibabel's formula (``check_foreign.py``);
+- ``codecs``: made series in JPEG 2000 and JPEG-LS (``made_codecs.py``), whose voxels are known;
 - ``command``: calls with random arguments, right and wrong ones, with and without a settings file
   (``compare_command.py``): the exit status, every line, every file left;
 - ``function``: ``lx.dcm2niix``'s files and images in memory against the command's files
@@ -64,6 +69,18 @@ SMALL = ("dcm_qa_rgb", "dcm_qa_seg", "dcm_qa_parametermap", "dcm_qa_12bit", "dcm
 #: Folders of made series and calls: (cases, in each) by tier.
 FOLDERS = {"smoke": (2, 25), "standard": (18, 100)}
 CALLS = {"smoke": (2, 50), "standard": (20, 250)}
+FOREIGN = {"smoke": (2, 30), "standard": (12, 120)}
+CODECS = {"smoke": (1, 30), "standard": (4, 150)}
+SAMPLES = "nibabel/nibabel/tests/data"
+#: The option sets of PAR/REC and ECAT files.
+OTHER = (
+    "-b y -ba n -v 1 -f %p_%s_%t",
+    "-b y -ba n -f %i_%n_%g_%d -m n",
+    "-e y -b y -f %p_%s",
+    "-z i -c hello --ignore_trigger_times -f %f_%p",
+    "-b o -y n -p n -x y -f %d_%s",
+    "-e o -z 3 -f %p",
+)
 WHY = "the program takes a folder's files as the disk lists them"
 
 
@@ -148,6 +165,54 @@ def made_folders(at: Path, seed: int, count: int) -> list[Path]:
     return out
 
 
+def placed(folders: list[Path], scratch: Path, count: Counter) -> list[str]:
+    """Where the slices of PAR files and the frames of ECAT files stand by default, against their own words."""
+    check = tool("check_foreign")
+    args = settings(scratch, fix=True)
+    args.program = args.verbose = False
+    wrong = []
+    for folder in folders:
+        for path in sorted(p for p in folder.iterdir() if p.is_file()):
+            one = check.par if path.suffix.lower() == ".par" else check.ecat
+            if path.suffix.lower() == ".rec":
+                continue
+            wrong += [f"{folder.name}/{path.name}: {x}" for x in one(path, args, count)[:2]]
+    return wrong
+
+
+def foreign(at: Path, seed: int, folders: int, count: Counter) -> list[str]:
+    """Folders of made PAR/REC and ECAT files."""
+    make = tool("made_foreign")
+    patience = tool("compare_series").PATIENCE
+    before, patience[0] = patience[0], 15  # (some files keep the program going for ever)
+    wrong, clean = [], []
+    try:
+        for i in range(folders):
+            folder = at / f"{i:03d}"
+            make.folder(folder, i, seed, clean=i % 3 == 0)
+            if i % 3 == 0:
+                clean.append(folder)
+            if i % 3 == 2:
+                make.damage(folder, random.Random(seed * 1000 + i))
+            options = OTHER[i % len(OTHER)]
+            wrong += series(folder, options, at, ("reproduce", "fix"), count)
+    finally:
+        patience[0] = before
+    return wrong + placed(clean, at, count)
+
+
+def codecs(at: Path, seed: int, folders: int, count: Counter) -> list[str]:
+    """Made series in JPEG 2000 and JPEG-LS."""
+    make = tool("made_codecs")
+    wrong = []
+    for i in range(folders):
+        make.folder(at / f"{i:03d}", i, seed)
+        wrong += series(at / f"{i:03d}", "-b y -v 1", at, ("reproduce",), count)
+    found, more = make.judged(at, settings(at).command.split(), at)
+    count["series with their own voxels"] += found["right"]
+    return wrong + more
+
+
 def calls(at: Path, seed: int, count: int) -> tuple[list[str], Counter]:
     """Random calls of the command, by both."""
     command = tool("compare_command")
@@ -212,6 +277,20 @@ def run_case(case: Case, checks: CheckList) -> None:
                 options = MADE[i % len(MADE)]
                 wrong += series(folder, options, at, ("reproduce", "fix"), count)
             report(checks, "files and lines", wrong, count)
+        elif kind == "samples":
+            source = workspace() / what[0]
+            if not source.is_dir():
+                raise Outcome(SKIPPED, "nibabel's own files are not here")
+            folders = tool("made_foreign").samples(source, at / "samples")
+            wrong = []
+            for options in OTHER[:3]:
+                for folder in folders:
+                    wrong += series(folder, options, at, ("reproduce", "fix"), count)
+            wrong += placed(folders, at, count)
+            report(checks, "files, lines and places", wrong, count)
+        elif kind in ("foreign", "codecs"):
+            wrong = (foreign if kind == "foreign" else codecs)(at / "made", *what, count)
+            report(checks, "files, lines and places", wrong, count)
         elif kind == "command":
             wrong, how = calls(at, *what)
             report(checks, "calls that differ", wrong, how)
@@ -232,6 +311,9 @@ def cases(tier: str) -> list[Case]:
                 continue
             what = f"the public set {name}{', unpacked' if kind else ''}, {len(OPTIONS)} sets of options, both modes, and `lx.dcm2niix`"
             out.append(Case(f"public-{name}{kind}", "public", what, ("public", f"{place}/{name}")))
+    if in_tier("smoke", tier):
+        what = "nibabel's 32 PAR files, three sets of options, both modes, every slice's place"
+        out.append(Case("samples-nibabel", "samples", what, ("samples", SAMPLES)))
     for at in ("smoke", "standard"):
         if not in_tier(at, tier):
             continue
@@ -243,6 +325,22 @@ def cases(tier: str) -> list[Case]:
         for seed in range(first, first + m):
             what = f"{given} calls with random arguments (seed {seed})"
             out.append(Case(f"command-{seed}", "command", what, ("command", 8_000 + seed, given)))
+        for kind, tiers, what in (
+            (
+                "foreign",
+                FOREIGN,
+                "folders of made PAR/REC and ECAT 7 files (seed {}), both modes, every slice's place",
+            ),
+            (
+                "codecs",
+                CODECS,
+                "made series in JPEG 2000 and JPEG-LS (seed {}), their voxels known",
+            ),
+        ):
+            n, folders_ = tiers[at]
+            for seed in range(first, first + n):
+                its = f"{folders_} {what.format(seed)}"
+                out.append(Case(f"{kind}-{seed}", kind, its, (kind, 6_000 + seed, folders_)))
         what = f"`lx.dcm2niix` on {folders // 5} folders of made series, three sets of options, both modes"
         out.append(
             Case(f"function-{at}", "function", what, ("function", 9_000 + first, folders // 5))
@@ -271,6 +369,18 @@ def highlights(results) -> list[str]:
         out.append(
             f"**Folders of made series:** {told('made', 'runs', 'files', 'the program crashed', 'hang on memory it never set')}; by default {total['made']['corrected']:,} runs differ, each with its defect named."
         )
+    for kind, name in (
+        ("samples", "nibabel's PAR files of Philips scanners"),
+        ("foreign", "Folders of made PAR/REC and ECAT 7 files"),
+    ):
+        if kind in total:
+            out.append(
+                f"**{name}:** {told(kind, 'runs', 'files', 'the program crashed', 'hang on memory it never set')}; by default {told(kind, 'slices', 'slices at their place', 'frames')} (each against its own line in the file)."
+            )
+    if "codecs" in total:
+        out.append(
+            f"**JPEG 2000 and JPEG-LS:** {told('codecs', 'runs', 'files', 'series with their own voxels')}."
+        )
     if "command" in total:
         c = total["command"]
         out.append(
@@ -284,7 +394,7 @@ def suite() -> Suite:
         name=SUITE,
         title="dcm2niix: DICOM files to images",
         tool="`larmorx dcm2niix` and `lx.dcm2niix` (the port, crates/larmorx-dcm2niix)",
-        reference="dcm2niix v1.0.20241211, built from its own release (scripts/build_dcm2niix_oracle.sh), run beside larmorx on the same folder",
+        reference="dcm2niix v1.0.20241211, built from its own release with JPEG 2000 and JPEG-LS (scripts/build_dcm2niix_codecs_oracle.sh), run beside larmorx on the same folder",
         thresholds=[
             (
                 "exit status, every line printed, every byte of the files",

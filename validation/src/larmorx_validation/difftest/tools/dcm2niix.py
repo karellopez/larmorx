@@ -3,7 +3,8 @@
 :mod:`larmorx_validation.parity.dcm2niix`, whose tools make the data and compare).
 
 A case is a folder of small series made from a seed (``made_series.py``: plain, with everything scanners
-tell, or that with damaged bytes) and one of two things:
+tell, or that with damaged bytes; ``made_foreign.py``: PAR/REC and ECAT 7 files, half of them damaged;
+``made_codecs.py``: JPEG 2000 and JPEG-LS) and one of two things:
 
 - **a call** (``compare_command.py``): random arguments, right and wrong ones, a settings file or none, the
   folder, one of its files, or none; with ``reproduce`` the exit status, every line and every file;
@@ -28,7 +29,7 @@ from larmorx_validation.difftest.tools import _ants
 from larmorx_validation.parity import dcm2niix as suite
 from larmorx_validation.parity.harness import EXPECTED, Case, CheckList, Outcome
 
-KINDS = ("plain", "told", "damaged")
+KINDS = ("plain", "told", "damaged", "foreign", "codecs")
 #: The options of a conversion, with values they take.
 VALID = {
     "-a": ("y",), "-b": ("y", "o", "y"), "-ba": ("n",), "-c": ("a comment", "", "Café"), "-d": ("0", "1", "9"),
@@ -40,7 +41,7 @@ VALID = {
 
 
 def draw(d: gen.Draw) -> dict:
-    kind = d.choice("data", KINDS, (0.35, 0.4, 0.25))
+    kind = d.choice("data", KINDS, (0.25, 0.3, 0.2, 0.2, 0.05))
     rng = random.Random(d.seed())
     extra = {"seed": d.seed(), "kind": kind, "what": d.choice("what", ("call", "conversion"))}
     if extra["what"] == "call":
@@ -61,8 +62,18 @@ def case(recipe: dict, impl: str, *, cid=None, description=None, case_prefix=Non
 
 
 def _data(at: Path, extra: dict) -> Path:
-    make = suite.tool("made_series")
     folder = at / "made" / "scan"
+    if extra["kind"] == "codecs":
+        suite.tool("made_codecs").folder(folder, 0, extra["seed"])
+        return folder
+    if extra["kind"] == "foreign":
+        make = suite.tool("made_foreign")
+        make.ENDLESS = False  # (no file that keeps the program going for ever)
+        make.folder(folder, 0, extra["seed"], clean=False)
+        if extra["seed"] % 2:
+            make.damage(folder, random.Random(extra["seed"]))
+        return folder
+    make = suite.tool("made_series")
     make.folder(folder, 0, extra["seed"], clean=False, told=extra["kind"] != "plain")
     if extra["kind"] == "damaged":
         make.damage(folder, random.Random(extra["seed"]))

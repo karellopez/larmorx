@@ -34,7 +34,9 @@ def images(command: list[str], folder: Path, options: str, scratch: Path) -> int
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--oracle", type=Path, default=WORKSPACE / "oracles/dcm2niix-1.0.20241211-codecs")
+    ap.add_argument(
+        "--oracle", type=Path, default=WORKSPACE / "oracles/dcm2niix-1.0.20241211-codecs"
+    )
     ap.add_argument("--port", type=Path, default=WORKTREE / "target/release/examples/convert")
     ap.add_argument("--scratch", type=Path, default=Path(tempfile.gettempdir()))
     args = ap.parse_args()

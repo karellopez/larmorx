@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""``python -P originals.py fs|msm|spread [--jobs N] [head ...]``: the two registrations compared
+"""``python -P originals.py fs|msm|spread|weighted [--jobs N] [head ...]``: the two registrations compared
 with, on fsLR's sphere, as sMRIPrep 0.19.2 (fMRIPrep 25.2.6) makes them.
 
 - ``fs``: FreeSurfer's recorded registration (``mris_register``, to fsaverage), carried to fsLR by
@@ -11,6 +11,8 @@ with, on fsLR's sphere, as sMRIPrep 0.19.2 (fMRIPrep 25.2.6) makes them.
   start sphere moved by one unit in its last place, up or down at random) and ``turn`` (its start
   sphere turned by one degree about an axis): how far MSM's own answer moves. Without names: the
   left hemispheres of three heads (each run takes half an hour).
+- ``weighted``: MSM again with its own ``--inweight`` (its help: weights the person's vertices in the
+  similarity): the heads of ``lesions.py``, 0 in the lesion. fMRIPrep gives it none.
 
 Every program runs from fMRIPrep 25.2.6's image, as a black box, on one thread, through the
 oracle cache. Heads by name or by group (``new``, ``msm-table``, ``msm-film``; none: the six recorded
@@ -106,7 +108,10 @@ def msm(head: str, hemi: str, kind: str = "msm") -> None:
     work.mkdir(parents=True)
     sphere = d / "msm-start" / "start.surf.gii"
     _, faces = read_surface(sphere)
-    if kind != "msm":
+    more = []
+    if kind == "msm-weighted":
+        more = [f"--inweight={d / 'outside.shape.gii'}"]
+    elif kind != "msm":
         sphere = changed(sphere, kind.removeprefix("msm-"), hemi)
     args = [
         f"--conf={CONF}",
@@ -115,6 +120,7 @@ def msm(head: str, hemi: str, kind: str = "msm") -> None:
         f"--out={work / (hemi + '.')}",
         f"--refdata={ref_sulc(hemi)}",
         f"--refmesh={ref_sphere(hemi)}",
+        *more,
         "--verbose",
     ]
     done = in_image("msm", args, work)
@@ -138,12 +144,13 @@ def one(job: tuple[str, str, str]) -> str:
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("step", choices=("fs", "msm", "spread"))
+    p.add_argument("step", choices=("fs", "msm", "spread", "weighted"))
     p.add_argument("heads", nargs="*")
     p.add_argument("--jobs", type=int, default=3)
     p.add_argument("--hemis", nargs="+", default=list(HEMIS), choices=HEMIS)
     a = p.parse_args()
-    steps = {"fs": ["fs"], "msm": ["start", "msm"], "spread": ["msm-bit", "msm-turn"]}[a.step]
+    steps = {"fs": ["fs"], "msm": ["start", "msm"], "spread": ["msm-bit", "msm-turn"]}
+    steps = (steps | {"weighted": ["msm-weighted"]})[a.step]
     heads, hemis = named(a.heads), a.hemis
     if a.step == "spread" and not a.heads:
         heads, hemis = SPREAD, ("L",)

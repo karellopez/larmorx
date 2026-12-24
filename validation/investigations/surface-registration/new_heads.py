@@ -24,6 +24,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 from common import HERE, WORK, save_json
 
@@ -210,8 +211,9 @@ def choose() -> None:
         print(name, v["age"], v["group"], "film" if v["film"] else "", v["msm"])
 
 
-def fetch(names: list[str]) -> None:
-    whole = json.loads(LIST.read_text(encoding="utf-8"))
+def fetch_into(chosen: Path, names: list[str]) -> None:
+    """Fetches the files of the list ``chosen`` and notes or compares their SHA-256 in it."""
+    whole = json.loads(chosen.read_text(encoding="utf-8"))
     for name in names or whole["heads"]:
         head = whole["heads"][name]
         out = WORK / "downloads" / name
@@ -228,9 +230,9 @@ def fetch(names: list[str]) -> None:
             for key, value in pool.map(one, head["files"]):
                 assert sums.setdefault(key, value) == value, f"{name}: {key} changed"
         head["freesurfer"] = (out / "build-stamp.txt").read_text().strip()
-        save_json(LIST, whole)
+        save_json(chosen, whole)
         print("fetched", name, head["freesurfer"], flush=True)
 
 
 if __name__ == "__main__":
-    choose() if sys.argv[1] == "choose" else fetch(sys.argv[2:])
+    choose() if sys.argv[1] == "choose" else fetch_into(LIST, sys.argv[2:])

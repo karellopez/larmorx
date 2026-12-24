@@ -4,7 +4,7 @@
 //! `-volume-to-surface-mapping` (`AlgorithmVolumeToSurfaceMapping`).
 
 use larmorx_core::cfmt::ostream;
-use larmorx_core::defects::{WB_19, WB_23, WB_24, WB_26, WB_40};
+use larmorx_core::defects::{WB_19, WB_23, WB_24, WB_40};
 use larmorx_core::math::Libm;
 use larmorx_core::parallel::{resolve_threads, with_threads};
 use rayon::prelude::*;
@@ -524,9 +524,9 @@ impl RibbonJob {
             let bad = as_metric(&mapped.bad);
             let given: Vec<&[f32]> = mapped.columns.iter().map(Vec::as_slice).collect();
             let (new, changed) = dilated(request, job.env.mode, &given, &Bad::Region(&bad));
-            if changed > 0 {
+            for (defect, changed) in changed {
                 let what = if changed == 1 { "vertex" } else { "vertices" };
-                events.defect(&WB_26, format!("{changed} {what}"));
+                events.defect(defect, format!("{changed} {what}"));
             }
             mapped.columns = new;
             mapped.with_palettes = true;

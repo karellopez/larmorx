@@ -21,6 +21,7 @@ from pathlib import Path
 
 import numpy as np
 
+from larmorx_validation.parity import workbench_single
 from larmorx_validation.parity.workbench_content import Gifti, Volume
 
 #: Two distances (in mm) are equal when they differ by this; two slopes or weights, by this share.
@@ -199,8 +200,33 @@ class Mesh:
         t = self.corners
         return float(np.mean([np.sqrt(((t[:, i] - t[:, j]) ** 2).sum(1)).mean() for i, j in ((0, 1), (1, 2), (2, 0))]))  # fmt: skip
 
+    @cached_property
+    def reaching(self) -> tuple[np.ndarray, workbench_single.Triangles] | None:
+        """The triangles whose corners lie on one line and that the original takes for a half-line or a half-plane (WB-11,
+        WB-25), as single precision sees them."""
+        t = self.corners
+        a, b, c = t[:, 1] - t[:, 0], t[:, 2] - t[:, 0], t[:, 2] - t[:, 1]
+        longest = np.max([(s**2).sum(1) for s in (a, b, c)], 0)
+        thin = np.flatnonzero((np.cross(a, b) ** 2).sum(1) <= 1e-12 * longest**2)
+        if not len(thin):
+            return None
+        with np.errstate(all="ignore"):
+            single = workbench_single.Triangles(self.points, self.triangles[thin])
+        return (thin, single) if not single.flat.all() else None
+
+    def _beyond(self, p: np.ndarray) -> list[tuple[float, dict[int, float]]]:
+        """The places of :attr:`reaching` triangles inside which the original finds a point, with their distances."""
+        if self.reaching is None:
+            return []
+        numbers, single = self.reaching
+        with np.errstate(all="ignore"):
+            far, places, on = single.nearest(p.astype(np.float32))
+            some = np.flatnonzero((on == workbench_single.INSIDE) & ~np.isnan(far))
+            return [(float(far[k]), {int(v): float(w) for v, w in zip(self.triangles[numbers[k]], single.shares(k, places[k], on[k]), strict=True) if w != 0}) for k in some]  # fmt: skip
+
     def near(self, p: np.ndarray) -> list[dict[int, float]]:
-        """The weights of the vertices at a point's nearest place, for each triangle that is as near."""
+        """The weights of the vertices at a point's nearest place, for each triangle that is as near. (Where only
+        ``reproduce`` differs from the default: a half-line counts beside the triangles that are as near.)"""
         p = p.astype(float)
         away = np.sqrt(((self.middles - p) ** 2).sum(1))
         if not np.isfinite(away).any():
@@ -208,8 +234,10 @@ class Mesh:
         # (no triangle farther than the nearest middle, less its own size, can be as near)
         some = np.flatnonzero(away - self.sizes <= np.nanmin(away) + EQUAL)
         distance, weights = nearest(p, self.corners[some])
-        close = np.flatnonzero(distance <= np.nanmin(distance) + EQUAL)
-        return [{int(v): float(w) for v, w in zip(self.triangles[some[k]], weights[k], strict=True) if w > 0} for k in close]  # fmt: skip
+        beyond = self._beyond(p)
+        least = min([float(np.nanmin(distance)), *(far for far, _ in beyond)]) + EQUAL
+        found = [{int(v): float(w) for v, w in zip(self.triangles[some[k]], weights[k], strict=True) if w > 0} for k in np.flatnonzero(distance <= least)]  # fmt: skip
+        return found + [w for far, w in beyond if far <= least]
 
     def places(self, p: np.ndarray) -> list[dict[int, float]]:
         """:meth:`near` without the triangles whose nearest place is one already there."""
@@ -221,13 +249,14 @@ class Mesh:
 
 
 def _apart(a: dict[int, float], b: dict[int, float]) -> bool:
-    return any(abs(a.get(v, 0) - b.get(v, 0)) > 1e-7 for v in {*a, *b})
+    return not all(abs(a.get(v, 0) - b.get(v, 0)) <= 1e-7 for v in {*a, *b})
 
 
-def on_sphere(points: np.ndarray, radius: float = 100.0) -> np.ndarray:
-    """Vertices brought to a distance from the origin."""
+def on_sphere(points: np.ndarray, *, once: bool = False) -> np.ndarray:
+    """Vertices brought to a distance of 100 from the origin; ``once``: by one factor, as the resampling commands do."""
     p = points.astype(np.float32)
-    return p / np.sqrt((p**2).sum(1, keepdims=True, dtype=np.float32)) * np.float32(radius)
+    length = np.sqrt(workbench_single.dot(p, p))[:, None]
+    return p * (np.float32(100) / length) if once else p / length * np.float32(100)
 
 
 def at_places(mesh: Mesh, p: np.ndarray, value: Callable[[dict[int, float]], np.ndarray]) -> list[Choice]:  # fmt: skip
@@ -237,7 +266,7 @@ def at_places(mesh: Mesh, p: np.ndarray, value: Callable[[dict[int, float]], np.
     moved = [value(w) for d in (*np.eye(3), *-np.eye(3)) for w in mesh.places(p + EQUAL * d)]
     choices = []
     for v in found:
-        near = [np.abs(m - v).max() for m in moved]
+        near = [x for m in moved if (x := np.abs(m - v).max()) == x] or [0.0]
         # (the same place moved, not another one)
         choices.append(Choice(v, float(max((x for x in near if x < 100 * min(near) + 1e-9), default=0))))  # fmt: skip
     return choices
@@ -263,7 +292,7 @@ def resampled(line: Line) -> Choices:
     if roi := line.options.get("-current-roi"):
         keep = line.gifti(roi[0]).columns()[:, 0] > 0
     round_ = "-bypass-sphere-check" not in line.options
-    a, b = (Mesh(on_sphere(s[0]) if round_ else s[0], s[1]) for s in (current, new))
+    a, b = (Mesh(on_sphere(s[0], once=True) if round_ else s[0], s[1]) for s in (current, new))
     reach = 2 * max(a.mean_side, b.mean_side)
     largest = "-largest" in line.options
 
@@ -346,6 +375,7 @@ class Ways:
     points: np.ndarray
     triangles: np.ndarray
     given: np.ndarray | None = None
+    _neighbours: dict[int, list[int]] = field(default_factory=dict)
 
     @cached_property
     def areas(self) -> np.ndarray:
@@ -370,15 +400,29 @@ class Ways:
 
     @cached_property
     def mean_edge(self) -> float:
-        """The edges' mean length."""
+        """The edges' mean length, of those that have one."""
         p, (e, _) = self.points.astype(float), self.edges
-        return float(np.sqrt(((p[e[:, 0]] - p[e[:, 1]]) ** 2).sum(1)).mean())
+        length = np.sqrt(((p[e[:, 0]] - p[e[:, 1]]) ** 2).sum(1))
+        return float(length[np.isfinite(length)].mean())
 
     @cached_property
-    def steps(self):
-        """The steps as a sparse matrix of lengths."""
-        from scipy.sparse import csr_matrix
+    def _all(self) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """The steps that have a length: their two ends, their lengths, and whether each is an edge."""
+        ends, sizes = self._ends, self._lengths
+        ok = np.isfinite(sizes) & (ends[:, 0] != ends[:, 1])
+        return ends[ok], sizes[ok], np.arange(len(ok))[ok] < len(self.edges[0])
 
+    @property
+    def _ends(self) -> np.ndarray:
+        return self._steps[0]
+
+    @property
+    def _lengths(self) -> np.ndarray:
+        return self._steps[1]
+
+    @cached_property
+    def _steps(self) -> tuple[np.ndarray, np.ndarray]:
+        """The steps, over the edges and then across them: their two ends and their lengths."""
         p, (e, far) = self.points.astype(float), self.edges
         a, b = p[e[:, 0]], p[e[:, 1]]
         length = np.sqrt(((b - a) ** 2).sum(1))
@@ -399,14 +443,13 @@ class Ways:
             own, other = np.sqrt(self.areas), np.sqrt(self.given.astype(float))
             with np.errstate(all="ignore"):
                 sizes = sizes * (other[rows] + other[columns]) / (own[rows] + own[columns])
-        ok = np.isfinite(sizes) & (rows != columns)
-        ends = np.sort(np.stack([rows, columns], 1)[ok], 1)
-        order = np.lexsort((sizes[ok], ends[:, 1], ends[:, 0]))
-        ends, sizes = ends[order], np.maximum(sizes[ok][order], 1e-30)
-        first = np.r_[True, (ends[1:] != ends[:-1]).any(1)] if len(ends) else np.zeros(0, bool)
-        n = len(self.points)
-        half = csr_matrix((sizes[first], (ends[first, 0], ends[first, 1])), (n, n))
-        return half + half.T
+        return np.stack([rows, columns], 1), sizes
+
+    @cached_property
+    def steps(self):
+        """The steps as a sparse matrix of lengths."""
+        ends, sizes, _ = self._all
+        return _joined(ends, sizes, len(self.points))
 
     def distances(self, v: int, limit: float = np.inf) -> np.ndarray:
         """The distance of a vertex to every other one (infinite beyond ``limit``)."""
@@ -414,10 +457,95 @@ class Ways:
 
         return dijkstra(self.steps, indices=v, limit=limit)
 
-    def neighbours(self, v: int) -> np.ndarray:
-        """The vertices an edge joins to ``v``."""
-        e = self.edges[0]
-        return np.concatenate([e[e[:, 0] == v, 1], e[e[:, 1] == v, 0]])
+    def neighbours(self, v: int) -> list[int]:
+        """The vertices an edge joins to ``v``: those with a lower number, then the others as its triangles name them."""
+        if v not in self._neighbours:
+            around = self.triangles[(self.triangles == v).any(1)]
+            named = [int(w) for t in around for w in np.roll(t, -int(np.flatnonzero(t == v)[0]))[1:]]  # fmt: skip
+            self._neighbours[v] = sorted({w for w in named if w < v}) + [w for w in dict.fromkeys(named) if w > v]  # fmt: skip
+        return self._neighbours[v]
+
+    @cached_property
+    def lost(self) -> bool:
+        """Whether an edge has no length (WB-27)."""
+        return bool(np.isnan(self._lengths[: len(self.edges[0])]).any())
+
+    def edge_distances(self, v: int) -> np.ndarray:
+        """The distances of a vertex's neighbours along the surface: none to one whose edge has no length."""
+        found = self.distances(v)
+        with np.errstate(all="ignore"):
+            for a, b in ((0, 1), (1, 0)):
+                e = self.edges[0]
+                at = np.flatnonzero((e[:, a] == v) & np.isnan(self._lengths[: len(e)]))
+                found[e[at, b]] = np.nan
+        return found
+
+    def _by_the_list(self, v: int, end: int) -> list[int]:
+        """The vertices between two of them when no cost has a number (WB-27)."""
+        waits, before = [v], {v: -1}
+        while waits:
+            at, last = waits[0], waits.pop()
+            if waits:
+                waits[0] = last
+            if at == end:
+                break
+            for w in self.neighbours(at):
+                if w not in before:
+                    before[w] = at
+                    waits.append(w)
+        way, at = [], before.get(end, -1)
+        while at not in (-1, v):
+            way.append(at)
+            at = before[at]
+        return way
+
+    def hidden(self, v: int, ends: np.ndarray, good: np.ndarray, reach: float) -> tuple[np.ndarray, np.ndarray]:  # fmt: skip
+        """For each of some good vertices whether the way to it from ``v`` along the straight line passes another good
+        one: for certain not, and perhaps not (the ways with and without one cost the same, within :data:`EQUAL`)."""
+        from scipy.sparse.csgraph import dijkstra
+
+        if self.lost:
+            open_ = np.array([not any(good[w] for w in self._by_the_list(v, int(k))) for k in ends], bool)  # fmt: skip
+            return open_, open_.copy()
+        two, sizes, is_edge = self._all
+        two, sizes, p = two[is_edge], sizes[is_edge], self.points.astype(float)
+        mean = float(sizes.mean())
+        # (a way that costs no more than the direct ones stays near: these vertices are enough)
+        near = np.isfinite(self.distances(v, 3 * reach + 2 * mean))
+        kept = near[two].all(1)
+        number = np.cumsum(near) - 1
+        two, sizes, p, inside = number[two[kept]], sizes[kept], p[near], good[near]
+        start = int(number[v])
+        sure, perhaps = np.zeros(len(ends), bool), np.zeros(len(ends), bool)
+        for k, end in enumerate(number[ends]):
+            along = p[end] - p[start]
+            length = (along**2).sum()
+            with np.errstate(all="ignore"):
+                at = np.clip(np.nan_to_num((p - p[start]) @ along / length), 0, 1)
+            off = np.sqrt(((p - p[start] - at[:, None] * along) ** 2).sum(1))
+            costs = sizes * (1 + (off[two[:, 0]] + off[two[:, 1]]) / (2 * mean))
+            good_ones = np.flatnonzero(inside & (np.arange(len(p)) != end) & (np.arange(len(p)) != start))  # fmt: skip
+            clear = np.ones(len(p), bool)
+            clear[good_ones] = False
+            both = clear[two].all(1)
+            without = dijkstra(_joined(two[both], costs[both], len(p)), indices=start)[end]
+            there, back = dijkstra(_joined(two, costs, len(p)), indices=[start, end])
+            over = (there + back)[good_ones].min(initial=np.inf)
+            sure[k] = without < over - EQUAL or not np.isfinite(min(without, over))
+            perhaps[k] = without <= over + EQUAL
+        return sure, perhaps
+
+
+def _joined(ends: np.ndarray, sizes: np.ndarray, n: int):
+    """Steps between vertices as a sparse matrix, of several between two the shortest."""
+    from scipy.sparse import csr_matrix
+
+    ends = np.sort(ends, 1)
+    order = np.lexsort((sizes, ends[:, 1], ends[:, 0]))
+    ends, sizes = ends[order], np.maximum(sizes[order], 1e-30)
+    first = np.r_[True, (ends[1:] != ends[:-1]).any(1)] if len(ends) else np.zeros(0, bool)
+    half = csr_matrix((sizes[first], (ends[first, 0], ends[first, 1])), (n, n))
+    return half + half.T
 
 
 @dataclass
@@ -432,10 +560,12 @@ class Dilation:
     method: str = ""
     exponent: float = 6.0
     legacy: bool = False
+    _good: np.ndarray = field(default_factory=lambda: np.zeros(0, bool))
 
     def choices(self, v: int, c: int, theirs: np.ndarray) -> list[Choice]:
         """The answers for column ``c`` of vertex ``v``."""
         good, bad = (w[:, min(c, w.shape[1] - 1)] for w in (self.good, self.bad))
+        self._good = good
         x = self.values[:, c].astype(float)
         if not bad[v]:
             return [Choice(x[v : v + 1])]
@@ -446,15 +576,29 @@ class Dilation:
         if d.min(initial=np.inf) <= self.distance + EQUAL:
             found += self._by_method(v, d, x, theirs)
         if not d.min(initial=np.inf) <= self.distance - EQUAL:
-            around = np.full(len(d), np.inf)
-            near = self.ways.neighbours(v)
-            around[near] = np.where(good[near], self.ways.distances(v)[near], np.inf)
-            if np.isfinite(around.min(initial=np.inf)):
+            near = [w for w in self.ways.neighbours(v) if good[w]]
+            far = self.ways.edge_distances(v)
+            if not near:
+                found.append(Choice(np.zeros(1)))
+            elif np.isnan(far[near[0]]):
+                found += self._without_a_distance(near[0], d, x)
+            else:
+                around = np.full(len(d), np.inf)
+                around[near] = np.where(np.isnan(far[near]), np.inf, far[near])
                 near_only = np.where(np.isfinite(d), d, around)
                 found += self._by_method(v, near_only, x, theirs, float(around.min()))
-            else:
-                found.append(Choice(np.zeros(1)))
         return found
+
+    def _without_a_distance(self, w: int, d: np.ndarray, x: np.ndarray) -> list[Choice]:
+        """The answer when the nearest good vertex is a neighbour whose edge has no length."""
+        if self.method:
+            return [Choice(x[w : w + 1])]
+        if self.legacy or np.isfinite(self._ratio):
+            return [Choice(np.zeros(1))]
+        area = self.ways.areas if self.ways.given is None else self.ways.given.astype(float)
+        inside = d <= self._most
+        total = area[inside].sum()
+        return [Choice(np.array([float((area * x)[inside].sum() / total) if total else 0.0]))]
 
     def _by_method(self, v: int, d: np.ndarray, x: np.ndarray, theirs: np.ndarray, least: float | None = None) -> list[Choice]:  # fmt: skip
         least = float(d.min()) if least is None else least
@@ -462,37 +606,89 @@ class Dilation:
         if self.method == "-nearest":
             return first
         if self.method == "-linear":
-            some = np.flatnonzero(d <= self.distance + EQUAL)
-            i, j = np.triu_indices(len(some), 1)
-            i, j = some[i], some[j]
-            with np.errstate(all="ignore"):
-                slope = np.abs(x[i] - x[j]) / (d[i] + d[j])
-                between = x[i] + (x[j] - x[i]) * d[i] / (d[i] + d[j])
-            scale = 3e-6 * max(np.abs(x[some]).max(initial=0), 1e-30)
-            steep = slope[np.abs(between - theirs[0]) <= scale]
-            as_steep = (np.abs(slope[:, None] - steep) <= EQUAL * steep).any(1) if len(steep) <= 1000 else []  # fmt: skip
-            return [Choice(between[k : k + 1]) for k in np.flatnonzero(as_steep)] + first
+            return self._between(v, d, x) or first
         reach = self._reach(least)
         area = self.ways.areas if self.ways.given is None else self.ways.given.astype(float)
         inside, border = d <= reach + EQUAL, np.abs(d - reach) <= EQUAL
+        x, area, ratio = x[inside], area[inside], d[inside] / least if least > 0 else np.zeros(inside.sum())
         with np.errstate(all="ignore"):
-            w = np.where(inside, area / np.maximum(d / least, 0.9) ** self.exponent if least > 0 else area, 0)  # fmt: skip
-        total = w.sum()
-        if not total > 0:
-            return [Choice(np.zeros(1))]
-        value = float((w[inside] * x[inside]).sum() / total)
-        moved = float((w[border] * np.abs(x[border] - value)).sum() / max(total - w[border].sum(), 1e-30))  # fmt: skip
-        return [Choice(np.array([value]), moved)]
+            # (a ratio of distances is known to a few last places of single precision, which a large exponent shows; none
+            # is below the nearest one's)
+            w, *ends = (area / np.maximum(r, 0.9) ** self.exponent for r in (ratio, np.where(ratio > 1, np.maximum(ratio * (1 - 8 * UNIT), 1), ratio), np.where(ratio > 1, ratio * (1 + 8 * UNIT), ratio)))  # fmt: skip
+            total = w.sum()
+            if total == 0:
+                return [Choice(np.zeros(1))]
+            # (each product in single precision, which the largest values exceed)
+            value = float((x.astype(np.float32) * w.astype(np.float32)).astype(float).sum() / total)
+        low, high = np.minimum(*ends), np.maximum(*ends)
+        low, high = (np.where(border[inside], f(0, w), w) for f, w in ((np.minimum, low), (np.maximum, high)))  # fmt: skip
+        if not np.isfinite(x).all() or not np.isfinite(high).all() or (low == high).all():
+            return [Choice(np.array([value]))]
+        least_mean, most_mean = span(x, low, high)
+        return [Choice(np.array([value]), max(value - least_mean, most_mean - value, 0.0))]
+
+    def _between(self, v: int, d: np.ndarray, x: np.ndarray) -> list[Choice]:
+        """``-linear``: between the two vertices with the steepest slope, of those that no good one hides."""
+        some = np.flatnonzero(d <= self.distance + EQUAL)
+        some = some[np.argsort(d[some], kind="stable")]
+        if not len(some):
+            return []
+        sure, perhaps = self.ways.hidden(v, some, self._good, float(d[some].max()))
+        sure &= d[some] <= self.distance - EQUAL
+        some, sure = some[perhaps], sure[perhaps]
+        value = x[some].astype(np.float32)
+        # (a way over steps without a length is 0)
+        far = np.where(d[some] < 1e-20, 0, d[some]).astype(np.float32)
+        with np.errstate(all="ignore"):
+            slope = np.abs(value[:, None].astype(float) - value) / (far[:, None].astype(float) + far)
+            # (from the vertex of the row, to that of the column)
+            between = value[:, None] + (value - value[:, None]) * far[:, None] / (far[:, None] + far)  # fmt: skip
+        # a pair counts when it can be the steepest: steeper than those of the vertices that are there for certain, and
+        # than what these make with its own two
+        height = np.where(np.isnan(slope), -1, slope)
+        np.fill_diagonal(height, -1)
+        beside = np.where(sure, height, -1).max(1, initial=-1)
+        certain = beside[sure].max(initial=-1)
+        most = np.maximum(np.maximum(beside[:, None], beside), max(certain, 0))
+        steep = (height >= 0) & (height >= most * (1 - EQUAL))
+        if (certain == np.inf) or np.isinf(height[steep]).any():
+            # of infinite slopes the first one counts: by the nearer vertex, then by the other
+            infinite = np.isinf(height)
+            first = np.where(infinite & sure, far, np.inf).min(1, initial=np.inf)
+            nearer = np.minimum(first, far)[sure & np.isfinite(first)].min(initial=np.inf)
+            low, high = np.minimum(far[:, None], far), np.maximum(far[:, None], far)
+            of_low = np.where(far[:, None] <= far, first[:, None], first)
+            of_high = np.where(far[:, None] <= far, first, first[:, None])
+            later = (nearer < low - EQUAL) | (of_low < high - EQUAL) | (of_high < low - EQUAL)
+            steep &= ~(infinite & later)
+        # (from the nearer vertex to the other: either way round where they are as near, which only an infinite value shows)
+        steep &= far[:, None] <= far + EQUAL
+        found = [Choice(np.array([v], float)) for v in np.unique(between[steep], equal_nan=True)]
+        # with fewer than two vertices, or none that differ: the nearest one's value
+        if sure.sum() < 2 or certain < 0:
+            found += [Choice(x[k : k + 1]) for k in np.flatnonzero(d <= d.min() + EQUAL)]
+        return found
+
+    @property
+    def _most(self) -> float:
+        return max(2 * self.distance, 2 * self.ways.mean_edge) if np.isfinite(self.distance) else self.distance  # fmt: skip
+
+    @property
+    def _ratio(self) -> float:
+        """How far beyond the nearest one a mean reaches: infinite where only its upper end counts."""
+        with np.errstate(all="ignore"):
+            ratio = np.power(49.0, 1 / np.float64(self.exponent - 2)) if self.exponent > 2 else np.inf  # fmt: skip
+        return np.inf if ratio >= 100 else max(float(ratio), 1.1)
 
     def _reach(self, d: float) -> float:
-        e, m = self.exponent, self.ways.mean_edge
-        with np.errstate(all="ignore"):
-            if self.legacy:
-                ratio = np.power(10.0, 1 / np.float64(e))
-                return d * (1.5 if not 1 <= ratio <= 1.5 else max(ratio, 1.1))
-            most = max(2 * self.distance, 2 * m)
-            ratio = np.power(49.0, 1 / np.float64(e - 2)) if e > 2 else np.inf
-        return most if ratio >= 100 else max(min(max(ratio, 1.1) * d, most), 1.5 * m)
+        if self.legacy:
+            with np.errstate(all="ignore"):
+                ratio = np.power(10.0, 1 / np.float64(self.exponent))
+            return d * (1.5 if not 1 <= ratio <= 1.5 else max(ratio, 1.1))
+        if self._ratio == np.inf:
+            return self._most
+        end = np.inf if np.isnan(self._most) else self._most
+        return max(min(self._ratio * d, end), 1.5 * self.ways.mean_edge)
 
 
 def dilated(line: Line) -> Choices:
@@ -677,14 +873,25 @@ def means(x: np.ndarray, share: np.ndarray, sure: np.ndarray, on: np.ndarray) ->
         counts = np.repeat(sure[None].astype(float), len(grid), 0)
         counts[:, free] += grid
         return [Choice(np.array([v])) for v in np.unique(mean(counts), equal_nan=True)]
-    order = np.argsort(x)
-    # the least mean has all the points of the voxels below some value and none of those above; the greatest the others
-    below = np.tril(np.ones((len(x) + 1, len(x)), bool), -1)[:, np.argsort(order)]
-    ends = np.concatenate([mean(sure + on * below), mean(sure + on * ~below)])
+    low, high = span(x, sure * share, (sure + on) * share)
     if not sure.any():
-        ends = np.append(ends, 0.0)
-    low, high = float(np.min(ends)), float(np.max(ends))
+        low, high = min(low, 0.0), max(high, 0.0)
     return [Choice(np.array([(low + high) / 2]), (high - low) / 2)]
+
+
+def span(x: np.ndarray, low: np.ndarray, high: np.ndarray) -> tuple[float, float]:
+    """The least and the greatest mean of values when each one's weight is anything from ``low`` to ``high``: the least one
+    gives those below some value all they can have and the others as little as they can, the greatest one the reverse."""
+    order = np.argsort(x)
+    x, low, high = x[order], low[order], high[order]
+
+    def sums(first: np.ndarray, rest: np.ndarray) -> np.ndarray:
+        """The sums with the first 0, 1, ... from ``first`` and the others from ``rest``."""
+        return np.r_[0, np.cumsum(first)] + np.r_[np.cumsum(rest[::-1])[::-1], 0]
+
+    with np.errstate(all="ignore"):
+        ends = [sums(a * x, b * x) / sums(a, b) for a, b in ((high, low), (low, high))]
+    return float(np.nanmin(ends[0])), float(np.nanmax(ends[1]))
 
 
 def _above(points: np.ndarray, t: np.ndarray, sizes: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -694,11 +901,12 @@ def _above(points: np.ndarray, t: np.ndarray, sizes: np.ndarray) -> tuple[np.nda
     vertical but for rounding counts for a point above or below it as it likes."""
     x, y = points.T[:2]
     inside = np.zeros(len(points), bool)
-    for (x1, y1, _), (x2, y2, _) in zip(t, np.roll(t, -1, 0), strict=True):
-        if x1 == x2:
-            continue
-        across = (min(x1, x2) < x) & (x <= max(x1, x2))
-        inside ^= across & (y1 + (y2 - y1) / (x2 - x1) * (x - x1) > y)
+    for ends in zip(t, np.roll(t, -1, 0), strict=True):
+        # (an edge always the same way round, so that both of its triangles have the same answer)
+        (x1, y1, _), (x2, y2, _) = sorted(ends, key=lambda p: p[0])
+        if x1 != x2:
+            across = (x1 < x) & (x <= x2)
+            inside ^= across & ((y1 - y2) / (x1 - x2) * (x - x2) + y2 > y)
     normal = np.cross(t[1] - t[0], t[2] - t[0])
     size = np.sqrt((normal**2).sum())
     if size == 0:

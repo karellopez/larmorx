@@ -38,7 +38,7 @@ After every file is read:
 A column for each map and component, the components of a map together, or for the chosen map alone. *metric-out* has
 *surface*'s structure. A column's name is the map's, then ` component <c>` (from 0) when voxels have several, then
 ` trilinear`, ` enclosing voxel`, ` cubic`, ` ribbon constrained`, ` myelin style`; nothing with `-interpolate`. So a
-map without a name gives a name that begins with a blank.
+map without a name gives a name that begins with a blank, and with `-interpolate` an empty `Name`.
 
 ## 3. `-trilinear`, `-enclosing`, `-cubic`
 
@@ -50,7 +50,8 @@ The value at each vertex (`wb-command.md` §9.2).
 
 The solid between the triangles around the vertex on *inner-surf* and the same ones on *outer-surf*: the two caps, and
 a side face over each edge opposite the vertex. A side face has four corners that lie in no plane; the two ways to
-cut it into two triangles are both looked at, and a point between them counts half.
+cut it into two triangles are both looked at, and a point between them counts half, as soon as one side face has it
+between its cuts and whatever the other faces say.
 
 `-thin-columns`: each triangle gives the vertex only the quarter next to it: the corners are the vertex, the
 midpoints of its two edges and the triangle's centroid, so the polyhedra of neighbours share faces and do not overlap.
@@ -92,7 +93,8 @@ ribbon`). Everything is `float`, sums are added from left to right.
 ### 4.2 The weights
 
 The box of voxels looked at for a vertex: from the least to the greatest index, along each axis, of the vertex and its
-neighbours on both surfaces, half a voxel wider, inside the volume. **WB-23**: an index beyond a 32-bit integer makes
+neighbours on both surfaces, half a voxel wider, inside the volume (it begins with the vertex's own inner place, so a place
+that is no number at a neighbour is passed over). **WB-23**: an index beyond a 32-bit integer makes
 the box empty; corrected: the box ends where the volume does.
 
 Each voxel of the box (with `-volume-roi`, only one whose value in the region's first map is above 0) is asked at
@@ -109,7 +111,9 @@ the number of points inside, a half one as a half, over n^3.
 
 ### 4.3 The values
 
-The weighted mean of the voxels. A vertex whose weights add up to 0 has no data: its value is 0, and 1 in
+The weighted mean of the voxels with a point inside; one whose weight the region or the bell made 0 stays among them, in
+the tables of §4.4 too, so an infinite value there still spoils the mean. A vertex whose weights add up to 0 has no
+data: its value is 0, and 1 in
 `-bad-vertices-out` (a metric of one column without a name, *surface*'s structure; 0 elsewhere).
 
 `-interpolate <method>`: instead, the mean over the *points* inside the polyhedron, each with weight 2 (1 between the
@@ -135,7 +139,10 @@ column (all settings at their defaults).
 For each vertex the voxels of *ribbon-roi*'s first map above 0 whose centre is, from the vertex, less than half the
 thickness along the vertex's normal and less than the thickness across it. The normal is the sum of the unit normals
 of the vertex's triangles, brought to length 1. Weights: exp(-r^2 / (2 sigma^2)), r the distance to the vertex, divided
-by their sum; the value is the weighted sum, 0 without a voxel. *sigma* 0 gives NaN.
+by their sum; the value is the weighted sum, 0 without a voxel. *sigma* 0 gives NaN. The voxels' places come from
+*ribbon-roi*'s own header, which may differ from *volume*'s by a thousandth. A thickness or a normal that is no number (the
+vertex of a triangle with such a corner) lets no voxel in. The box of indices that is looked at ends as in §4.2, WB-23
+included.
 
 `-legacy-bug`: without the condition across the normal; the voxels are instead those of the smallest box of indices
 that holds a ball of the thickness's radius around the vertex.
@@ -144,9 +151,11 @@ that holds a ball of the thickness's radius around the vertex.
 
 Decided 2026-12-24 (`specs/wb-command.md` §10), on the suite's lines and three functional series: `-enclosing` the
 same; `-trilinear`, `-cubic` and `-myelin-style` within 1e-5 of the column's range; `-ribbon-constrained` within 1e-4
-of it; the same vertices without data. In the files of §4.4 the same voxels and weights (to their six digits). Ties: a
-point of a voxel that stands on a face of the polyhedron may fall either way, so a weight may differ by as many points
-as stand on faces (1 / n^3 each) and the value by what they can move it; a place exactly at the end of the volume
+of it; the same vertices without data. In the files of §4.4 the same voxels and weights (to their six digits). Ties: a point of a voxel that stands on a face of the polyhedron may fall either way (within 1e-5 mm; or in the face's plane
+and, seen from above, in its outline, both within half a last place of single precision, 2^-24 times the numbers that
+the point's coordinates are added up from: so also a point above or below a face that is vertical but for rounding, as
+those of `-thin-columns` often are where vertices stand at whole numbers). A weight is then one of those that these
+points can give, from none to all of them by halves, and the value one of the means that such weights give; a place exactly at the end of the volume
 (0.01 voxels beyond the outermost centre) has a value or 0; for `-myelin-style` a voxel exactly at one of the two
 limits; after `-dilate-missing` those of `-metric-dilate`. At most 1 vertex, and 1 voxel in a table of weights, in
 1,000. The replica gives Workbench's files byte for byte, whatever the number of threads.

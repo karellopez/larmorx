@@ -27,8 +27,8 @@ After the three files are read, in this order:
 
 ## 2. What it computes
 
-1. The vertices of the three spheres are brought to a distance of 100 from the origin (divided by
-   their length, then times 100).
+1. The vertices of the three spheres are brought to a distance of 100 from the origin (each coordinate divided by
+   the length, then times 100, in `float`).
 2. For each vertex p of *sphere-in*: the point q of *project-to*'s triangles nearest to p (a straight
    distance, not one along the sphere), and q's weights in its triangle: for a point inside, each
    vertex's share is the area of the triangle that q makes with the two others; on an edge, by the
@@ -62,7 +62,9 @@ but for the structure, which is *unproject-from*'s (`AnatomicalStructurePrimary`
 Decided 2026-12-24 (`specs/wb-command.md` §10): every coordinate within 1e-3 mm, on the suite's lines and on
 fMRIPrep's call with three recorded heads, both hemispheres. A tie: two triangles of *project-to* equally near that
 are no neighbours there (a fold); the answer must then be that of one of them. The replica gives Workbench's files
-byte for byte; Workbench's own spread is 0: it computes this on one thread. Speed: 123,004 vertices against 327,680
+byte for byte. With `reproduce` also a vertex as near, within 1e-5 mm, to the half-line of WB-11 as to the triangle beside
+it, as those between the half-line's two places are: which one counts hangs on the order of the search (§5.3), and
+either one's answer is accepted; beyond its second place only the half-line's is. Workbench's own spread is 0: it computes this on one thread. Speed: 123,004 vertices against 327,680
 triangles take it 2.7 s on any number of threads (busy machine); the nearest triangle of neighbouring vertices is the
 same or a neighbour, which a clean room can use.
 

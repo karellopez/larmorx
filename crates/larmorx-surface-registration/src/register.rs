@@ -10,7 +10,7 @@ use crate::maps::{Field, LevelMap, moments, pyramid};
 use crate::metric::{Measured, sides};
 use crate::rotation::{self, Matrix, Search, around, matrix, nearest, search, turn, within};
 use crate::solve::Solver;
-use crate::surface::Surface;
+use crate::surface::{Change, Surface, change};
 use crate::untangle::{Untangled, untangle};
 use crate::vec3::{V3, add, dot, scale, sub, unit};
 use crate::{Error, fill, sum};
@@ -207,6 +207,8 @@ pub struct Registration {
     /// The last pass on the person's own mesh: the triangles it found turned over (a sphere may
     /// arrive with some) and laid out anew.
     pub untangled: Untangled,
+    /// How far the person's triangles changed, from the sphere as it arrived.
+    pub change: Change,
 }
 
 fn check(input: &Input, name: &str) -> Result<(), Error> {
@@ -507,7 +509,9 @@ fn run(person: &Input, reference: &Input, options: &Options) -> Result<Registrat
         scale(unit(p), 100.0)
     });
     let untangled = untangle(&mut points, &mesh.faces);
+    let change = change(&person.sphere.points, &points, &person.sphere.faces);
     Ok(Registration {
+        change,
         sphere: Surface {
             points,
             faces: person.sphere.faces.clone(),

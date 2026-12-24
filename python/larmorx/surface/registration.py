@@ -141,7 +141,9 @@ def read_map(path: str | os.PathLike[str]) -> np.ndarray:
     return _core.surface_read_map(Path(path))
 
 
-def lesion_weight(mask: Any, white: Any, pial: Any, *, margin: float = 0.0) -> np.ndarray:
+def lesion_weight(
+    mask: Any, white: Any, pial: Any, *, margin: float = 0.0, n_threads: int = 1
+) -> np.ndarray:
     """How much each vertex counts beside a lesion: what :func:`register` takes as ``weight``.
 
     Parameters
@@ -156,12 +158,14 @@ def lesion_weight(mask: Any, white: Any, pial: Any, *, margin: float = 0.0) -> n
     margin
         How far around the lesion the cortex counts nothing either, in mm along the surface (default 0: the mask
         as it was drawn).
+    n_threads
+        Worker threads (0 = all logical CPUs). The result does not depend on it.
 
     Returns
     -------
     numpy.ndarray
         One number a vertex: 0 where the cortex between the two surfaces meets the lesion, or lies within
-        ``margin`` of such a place; 1 elsewhere.
+        ``margin`` of such a place; 1 elsewhere, so 1 everywhere when the lesion lies in the other half of the brain.
     """
     image = as_image(mask)
     data = np.asarray(image.data)
@@ -174,7 +178,14 @@ def lesion_weight(mask: Any, white: Any, pial: Any, *, margin: float = 0.0) -> n
     # (what is not a number is not the lesion: some programs write it outside of the brain)
     lesion = np.ascontiguousarray(((data < 0) | (data > 0)).ravel(order="F"))
     affine = np.asarray(image.affine, dtype=np.float64)
-    return _core.surface_lesion_weight(lesion, shape[:3], affine, *surfaces, float(margin))
+    threads = _threads(n_threads)
+    return _core.surface_lesion_weight(lesion, shape[:3], affine, *surfaces, float(margin), threads)
+
+
+def _threads(n: int) -> int:
+    if int(n) < 0:
+        raise ValueError(f"n_threads is 0 (all logical CPUs) or more, not {n}")
+    return int(n)
 
 
 def _as_surface(value: Any, read=_core.surface_read) -> Surface:
@@ -312,8 +323,6 @@ def register(
     importance = [float(v) for v in importance]
     if len(importance) > len(own) or not all(0 <= v < np.inf for v in importance):
         raise ValueError("importance is a number of 0 or more for each map")
-    if int(n_threads) < 0:
-        raise ValueError(f"n_threads is 0 (all logical CPUs) or more, not {n_threads}")
     out = _core.surface_register(
         _arrays(person),
         own,
@@ -325,7 +334,7 @@ def register(
         prices,
         int(finest),
         bool(rotation),
-        int(n_threads),
+        _threads(n_threads),
     )
     lines = out.pop("warnings").splitlines()
     if strict and lines:

@@ -86,12 +86,13 @@ fn marked<T: Default + PartialOrd>(v: T) -> bool {
 
 /// Each vertex's weight: 0 where the cortex between `white` and `pial` (one half of the person's brain,
 /// the same mesh, in the mask's own coordinates) meets the lesion, or lies within `margin` mm of such a place
-/// along the surface half way between them; 1 elsewhere.
+/// along the surface half way between them; 1 elsewhere. `n_threads`: 0 for every logical CPU.
 pub fn weight(
     mask: &Mask,
     white: &Surface,
     pial: &Surface,
     margin: f64,
+    n_threads: usize,
 ) -> Result<Vec<f64>, Error> {
     if white.points.len() != pial.points.len() || white.faces != pial.faces {
         return Err(Error::Input(
@@ -109,9 +110,11 @@ pub fn weight(
         add(scale(a, 1.0 - t), scale(b, t))
     };
     let mut hidden = vec![false; n];
-    fill(&mut hidden, |v| {
-        DEPTHS.iter().any(|&t| mask.at(between(v, t)))
-    });
+    larmorx_core::parallel::with_threads(n_threads, || {
+        fill(&mut hidden, |v| {
+            DEPTHS.iter().any(|&t| mask.at(between(v, t)))
+        });
+    })?;
     if margin > 0.0 {
         let middle: Vec<V3> = (0..n).map(|v| between(v, 0.5)).collect();
         grow(&middle, &white.faces, &mut hidden, margin);
@@ -181,8 +184,8 @@ mod tests {
     #[test]
     fn the_cortex_in_the_mask_is_hidden_and_a_margin_around_it() {
         let (mask, white, pial) = case();
-        let bare = weight(&mask, &white, &pial, 0.0).unwrap();
-        let wide = weight(&mask, &white, &pial, 5.0).unwrap();
+        let bare = weight(&mask, &white, &pial, 0.0, 2).unwrap();
+        let wide = weight(&mask, &white, &pial, 5.0, 2).unwrap();
         let mut counts = [0; 2];
         for (v, p) in white.points.iter().enumerate() {
             let inside = p[2] > 0.0 && p[0].abs() < 5.4 && p[1].abs() < 2.7;
@@ -205,9 +208,9 @@ mod tests {
         let mut other = pial.clone();
         other.points.pop();
         let mesh = "the white and the pial surface are not on one mesh";
-        assert_eq!(says(weight(&mask, &white, &other, 0.0)), mesh);
+        assert_eq!(says(weight(&mask, &white, &other, 0.0, 2)), mesh);
         assert_eq!(
-            says(weight(&mask, &white, &pial, -1.0)),
+            says(weight(&mask, &white, &pial, -1.0, 2)),
             "the lesion's margin is a number of mm, 0 or more, not -1"
         );
         let blank = Mask::new(

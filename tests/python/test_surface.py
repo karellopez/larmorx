@@ -338,7 +338,7 @@ def test_a_lesions_mask_becomes_a_weight(sphere, tmp_path):
     bare = lx.surface.lesion_weight(mask, *there, margin=0)
     assert set(np.unique(bare)) == {0.0, 1.0}
     assert (bare[pial[:, 2] > 42.0] == 0).all() and (bare[pial[:, 2] < 38.0] == 1).all()
-    wide = lx.surface.lesion_weight((data, affine), *there, margin=12.0)
+    wide = lx.surface.lesion_weight((data, affine), *there, margin=12.0, n_threads=3)
     assert (wide <= bare).all() and (wide == 0).sum() > (bare == 0).sum()
     assert np.array_equal(lx.surface.lesion_weight(mask, *there), bare)
     # a voxel that is not a number is not the lesion, in an array and in a file

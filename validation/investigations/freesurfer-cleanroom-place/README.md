@@ -36,3 +36,5 @@ The candidate program is `../freesurfer-cleanroom-surfaces/candidate`.
 - 2026-12-24, `real.py` on ds005454-sub-16's left hemisphere (95,160 vertices), `reproduce`, FreeSurfer on one thread, the clean room on four: 11 of 11 equal,
   every line, coordinate and file: `volume`, `search`, `first-peak`, `regions`, `pial-peak`, `places`, `flair`, `t2`, `fit`, `forces`, `turned`. FreeSurfer's
   seconds, a first estimate on a busy machine: 63 to 555, the T2 volume's 1,363 and the FLAIR's 1,393; the clean room's 4 to 39, 70 and 44.
+  On the final code of that day 14 of 14 equal: the eleven again, and `spring` (`--spring`), `midline` (`--rip-midline` of a pial surface), `both` (a T2 volume
+  beside a weight of the intensities; FreeSurfer 928 s).

@@ -15,6 +15,7 @@
 pub mod arith;
 pub mod aseg2vol;
 pub mod bspline;
+mod bytes;
 pub mod cma;
 pub mod combine;
 pub mod conform;

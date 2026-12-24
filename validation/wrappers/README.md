@@ -14,7 +14,8 @@ A description says behaviour in our own words (a clean-room implementer may read
 
 ## A new program
 
-1. Write `freesurfer/<program>.toml` (below). Take the options from `specs/<program>.md`; every one of its table is an
+1. `python -m larmorx_validation wrappers --draft <program>` begins `freesurfer/<program>.toml` (below) from the program's
+   specification; write its texts anew, in our own words. Take the options from `specs/<program>.md`; every one of its table is an
    argument, or in `[left_out]` with the reason.
 2. Add the program's name to `TOOLS` in `crates/larmorx-cli/src/freesurfer.rs` (the family's list, which the help and the
    pages use). `REPLICAS` in `crates/larmorx-cli/src/replica.rs` has a line for every program of `crates-freesurfer/`.

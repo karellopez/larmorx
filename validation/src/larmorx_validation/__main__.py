@@ -522,6 +522,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "validation/wrappers/; --check fails on a difference (larmorx_validation.wrappers)",
     )
     wr.add_argument("--check", action="store_true", help="write nothing; fail on a difference")
+    wr.add_argument("--draft", metavar="PROGRAM", help="begin a program's description from its specification")  # fmt: skip
     wr.set_defaults(func=cmd_wrappers)
     rf = sub.add_parser(
         "reference",

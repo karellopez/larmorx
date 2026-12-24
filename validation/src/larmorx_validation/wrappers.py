@@ -8,7 +8,8 @@ what each field is):
 - ``python/larmorx/freesurfer/_programs/__init__.py``: every function;
 - ``docs/api/freesurfer-<program>.md``: the program's page.
 
-``python -m larmorx_validation wrappers`` writes them; ``--check`` writes nothing and fails when one
+``--draft <program>`` begins a description from the program's specification. ``python -m
+larmorx_validation wrappers`` writes the files; ``--check`` writes nothing and fails when one
 differs from its description (``validation/tests/test_wrappers.py`` runs it, and compares each
 description with the program's specification, ``specs/<program>.md``).
 """
@@ -613,7 +614,68 @@ def stale(repo: Path = REPO) -> list[str]:
     return sorted([*wrong, *(here - set(files))])
 
 
+def draft(program: str, repo: Path = REPO) -> str:
+    """The beginning of a description: the options of the specification's tables (their first column,
+    under a head that starts with ``option``), a guess at each kind from its values, and the table's
+    words to be written anew."""
+    spec = f"specs/{program}.md"
+    text = (repo / spec).read_text(encoding="utf-8")
+    does = re.search(r"\n\n([A-Z].*?\.)\s", text, re.S)
+    lines = [
+        "# SPDX-License-Identifier: Apache-2.0",
+        f"# The Python function lx.freesurfer.{function_name(program)} and its page, written by",
+        f"# `{COMMAND}` (validation/wrappers/README.md says what each field is).",
+        f'program = "{program}"',
+        'title = "TODO"',
+        'does = "TODO."',
+        'about = """',
+        f'TODO ({" ".join(does[1].split())[:200] if does else ""})"""',
+        f'spec = "{spec}"',
+        f'records = ["freesurfer-{function_name(program).replace("_", "-")}"]',
+        'returns = "TODO (`output`)."',
+        'example = """\nTODO\n"""\n',
+        "[arguments]",
+        'image = "volume: TODO."',
+        'output = { is = "volume: TODO.", out = true, main = true }\n',
+        "[options]",
+    ]
+    inside = False
+    for line in text.splitlines():
+        if not line.startswith("|"):
+            inside = False
+            continue
+        cells = [c.strip() for c in re.split(r"(?<!\\)\|", line)[1:-1]]
+        if cells[0].lower().startswith("option"):
+            inside = True
+        elif inside and not set(cells[0]) <= {"-", ":", " "}:
+            codes = re.findall(r"`([^`]+)`", cells[0])
+            names = [c.split()[0] for c in codes]
+            values = re.findall(r"<([^>]+)>", " ".join([*codes[:1], *cells[1:2]]))
+            kinds = {
+                "n": "int",
+                "f": "float",
+                "x": "float",
+                "name": "file",
+                "v": "volume",
+                "vol": "volume",
+            }
+            kind = " ".join(kinds.get(v, "str") for v in values) or "flag"
+            said = " ".join(cells[1:]).replace("\\", "").replace('"', "'")
+            if names:
+                lines.append(f'"{", ".join(names)}" = "{kind}: TODO {said[:160].rstrip(".")}."')
+    lines += ["\n[left_out]", '"--help, --usage, --version" = "FreeSurfer\'s texts"', ""]
+    return "\n".join(lines)
+
+
 def main(args) -> int:
+    if args.draft:
+        path = REPO / DESCRIPTIONS / f"{args.draft}.toml"
+        if path.exists():
+            print(f"error: {path.name} is there", file=sys.stderr)
+            return 1
+        path.write_text(draft(args.draft), encoding="utf-8", newline="\n")
+        print(f"written: {DESCRIPTIONS}/{path.name}; write its texts anew, then {COMMAND}")
+        return 0
     try:
         return _main(args)
     except DescriptionError as e:

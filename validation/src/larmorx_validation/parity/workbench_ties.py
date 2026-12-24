@@ -855,7 +855,7 @@ class Ribbon:
         share = self.share(v, found.voxels)
         some = (found.inside > 0) | (found.on_face > 0)
         x, share, sure, on = x[some], share[some], found.inside[some], found.on_face[some]
-        reached = means(x, share, sure, on)
+        reached = means(x, share / self.n**3, sure, on)
         if (
             np.isnan(theirs).all()
             and "-gaussian" in self.line.options

@@ -2,7 +2,7 @@
  "environment": {
   "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
   "larmorx": "0.1.0rc1",
-  "larmorx_commit": "8d1a7783d86f",
+  "larmorx_commit": "5e0aab31ee86",
   "larmorx_testdata_commit": "c9e326c56e38",
   "logical_cpus": 32,
   "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
@@ -18,34 +18,34 @@
    "ended by a signal, SIGSEGV (never stored)": 2,
    "never cached: a line drawn with its own files": 421,
    "not in the cache yet": 152,
-   "not storable: its output a.nii holds a temporary path (lx-workbench__rusp794)": 1,
-   "not storable: its output bad.func.gii holds a temporary path (lx-workbench___x8u8yl)": 2,
-   "not storable: its output bad.func.gii holds a temporary path (lx-workbench_adzzgty7)": 20,
-   "not storable: its output bad.func.gii holds a temporary path (lx-workbench_dtweehc1)": 2,
-   "not storable: its output bad.func.gii holds a temporary path (lx-workbench_h27m4ucv)": 66,
-   "not storable: its output bad.func.gii holds a temporary path (lx-workbench_mszlb4i9)": 25,
-   "not storable: its output bad.func.gii holds a temporary path (lx-workbench_rvyqgvto)": 2,
-   "not storable: its output bad.func.gii holds a temporary path (lx-workbench_t4ju0acx)": 103,
-   "not storable: its output coarse.mid.surf.gii holds a temporary path (lx-workbench__rusp794)": 1,
-   "not storable: its output out.func.gii holds a temporary path (lx-workbench_1zfrmz0i)": 6,
-   "not storable: its output out.func.gii holds a temporary path (lx-workbench___x8u8yl)": 10,
-   "not storable: its output out.func.gii holds a temporary path (lx-workbench__rusp794)": 2,
-   "not storable: its output out.func.gii holds a temporary path (lx-workbench__u9jyzbl)": 61,
-   "not storable: its output out.func.gii holds a temporary path (lx-workbench_c26p0ixl)": 60,
-   "not storable: its output out.func.gii holds a temporary path (lx-workbench_dtweehc1)": 10,
-   "not storable: its output out.func.gii holds a temporary path (lx-workbench_f2n42c9t)": 153,
-   "not storable: its output out.func.gii holds a temporary path (lx-workbench_h27m4ucv)": 23,
-   "not storable: its output out.func.gii holds a temporary path (lx-workbench_hdyfk6ev)": 42,
-   "not storable: its output out.func.gii holds a temporary path (lx-workbench_iz743hdd)": 243,
-   "not storable: its output out.func.gii holds a temporary path (lx-workbench_mszlb4i9)": 2,
-   "not storable: its output out.func.gii holds a temporary path (lx-workbench_mzx1ip9q)": 19,
-   "not storable: its output out.func.gii holds a temporary path (lx-workbench_p5h4lzo4)": 10,
-   "not storable: its output out.func.gii holds a temporary path (lx-workbench_q1ykae7v)": 13,
-   "not storable: its output out.func.gii holds a temporary path (lx-workbench_rvyqgvto)": 10,
-   "not storable: its output out.func.gii holds a temporary path (lx-workbench_t4ju0acx)": 2,
-   "not storable: its output out.func.gii holds a temporary path (lx-workbench_zsdymm49)": 2,
-   "not storable: its output out.gii holds a temporary path (lx-workbench__rusp794)": 1,
-   "not storable: its output out.shape.gii holds a temporary path (lx-workbench__rusp794)": 1,
+   "not storable: its output a.nii holds a temporary path (lx-workbench_8yy94o6c)": 1,
+   "not storable: its output bad.func.gii holds a temporary path (lx-workbench_0l797di0)": 20,
+   "not storable: its output bad.func.gii holds a temporary path (lx-workbench_1hacqz00)": 2,
+   "not storable: its output bad.func.gii holds a temporary path (lx-workbench_ax71j5h_)": 2,
+   "not storable: its output bad.func.gii holds a temporary path (lx-workbench_do_s6m4x)": 25,
+   "not storable: its output bad.func.gii holds a temporary path (lx-workbench_ofv44dr_)": 103,
+   "not storable: its output bad.func.gii holds a temporary path (lx-workbench_rdhv2jp0)": 66,
+   "not storable: its output bad.func.gii holds a temporary path (lx-workbench_uwb5jitx)": 2,
+   "not storable: its output coarse.mid.surf.gii holds a temporary path (lx-workbench_8yy94o6c)": 1,
+   "not storable: its output out.func.gii holds a temporary path (lx-workbench_1hacqz00)": 10,
+   "not storable: its output out.func.gii holds a temporary path (lx-workbench_5abo3gr5)": 61,
+   "not storable: its output out.func.gii holds a temporary path (lx-workbench_5q28qlrk)": 10,
+   "not storable: its output out.func.gii holds a temporary path (lx-workbench_63vtdy5_)": 42,
+   "not storable: its output out.func.gii holds a temporary path (lx-workbench_6dr7ywbk)": 2,
+   "not storable: its output out.func.gii holds a temporary path (lx-workbench_6mwb3mkk)": 153,
+   "not storable: its output out.func.gii holds a temporary path (lx-workbench_8yy94o6c)": 2,
+   "not storable: its output out.func.gii holds a temporary path (lx-workbench_ax71j5h_)": 10,
+   "not storable: its output out.func.gii holds a temporary path (lx-workbench_do_s6m4x)": 2,
+   "not storable: its output out.func.gii holds a temporary path (lx-workbench_hdol0zkm)": 6,
+   "not storable: its output out.func.gii holds a temporary path (lx-workbench_n9w2yiqy)": 19,
+   "not storable: its output out.func.gii holds a temporary path (lx-workbench_nvox5rda)": 243,
+   "not storable: its output out.func.gii holds a temporary path (lx-workbench_ofv44dr_)": 2,
+   "not storable: its output out.func.gii holds a temporary path (lx-workbench_rdhv2jp0)": 23,
+   "not storable: its output out.func.gii holds a temporary path (lx-workbench_sqvg8zbb)": 60,
+   "not storable: its output out.func.gii holds a temporary path (lx-workbench_uwb5jitx)": 10,
+   "not storable: its output out.func.gii holds a temporary path (lx-workbench_x9zlo6oq)": 13,
+   "not storable: its output out.gii holds a temporary path (lx-workbench_8yy94o6c)": 1,
+   "not storable: its output out.shape.gii holds a temporary path (lx-workbench_8yy94o6c)": 1,
    "the case runs it again (served once 3 runs agree)": 1
   },
   "location": "<workspace>/oracles/cache",
@@ -69,7 +69,7 @@
    "reported": {
     "how they compare": 7
    },
-   "seconds": 5.921,
+   "seconds": 4.552,
    "status": "pass"
   },
   {
@@ -85,7 +85,7 @@
    "reported": {
     "how they compare": 153
    },
-   "seconds": 53.796,
+   "seconds": 76.159,
    "status": "pass"
   },
   {
@@ -101,7 +101,7 @@
    "reported": {
     "how they compare": 242
    },
-   "seconds": 89.094,
+   "seconds": 126.553,
    "status": "pass"
   },
   {
@@ -117,7 +117,7 @@
    "reported": {
     "how they compare": 58
    },
-   "seconds": 22.571,
+   "seconds": 27.155,
    "status": "pass"
   },
   {
@@ -133,7 +133,7 @@
    "reported": {
     "how they compare": 60
    },
-   "seconds": 23.265,
+   "seconds": 33.878,
    "status": "pass"
   },
   {
@@ -149,7 +149,7 @@
    "reported": {
     "how they compare": 37
    },
-   "seconds": 13.658,
+   "seconds": 22.861,
    "status": "pass"
   },
   {
@@ -165,7 +165,7 @@
    "reported": {
     "how they compare": 93
    },
-   "seconds": 75.953,
+   "seconds": 96.498,
    "status": "pass"
   },
   {
@@ -181,7 +181,7 @@
    "reported": {
     "how they compare": 22
    },
-   "seconds": 28.3,
+   "seconds": 33.26,
    "status": "pass"
   },
   {
@@ -197,7 +197,7 @@
    "reported": {
     "how they compare": 42
    },
-   "seconds": 40.059,
+   "seconds": 48.763,
    "status": "pass"
   },
   {
@@ -213,7 +213,7 @@
    "reported": {
     "how they compare": 110
    },
-   "seconds": 87.866,
+   "seconds": 103.578,
    "status": "pass"
   },
   {
@@ -229,7 +229,7 @@
    "reported": {
     "how they compare": 30
    },
-   "seconds": 16.867,
+   "seconds": 24.325,
    "status": "pass"
   },
   {
@@ -245,7 +245,7 @@
    "reported": {
     "how they compare": 21
    },
-   "seconds": 12.048,
+   "seconds": 14.978,
    "status": "pass"
   },
   {
@@ -261,7 +261,7 @@
    "reported": {
     "how they compare": 52
    },
-   "seconds": 29.98,
+   "seconds": 38.41,
    "status": "pass"
   },
   {
@@ -277,7 +277,7 @@
    "reported": {
     "how they compare": 11
    },
-   "seconds": 5.323,
+   "seconds": 7.076,
    "status": "pass"
   },
   {
@@ -293,7 +293,7 @@
    "reported": {
     "how they compare": 41
    },
-   "seconds": 17.87,
+   "seconds": 18.38,
    "status": "pass"
   },
   {
@@ -309,7 +309,7 @@
    "reported": {
     "how they compare": 20
    },
-   "seconds": 9.866,
+   "seconds": 6.308,
    "status": "pass"
   },
   {
@@ -325,7 +325,7 @@
    "reported": {
     "how they compare": 392
    },
-   "seconds": 59.408,
+   "seconds": 98.75,
    "status": "pass"
   },
   {
@@ -341,7 +341,7 @@
    "reported": {
     "how they compare": 8
    },
-   "seconds": 158.757,
+   "seconds": 139.265,
    "status": "pass"
   },
   {
@@ -357,7 +357,7 @@
    "reported": {
     "how they compare": 8
    },
-   "seconds": 182.732,
+   "seconds": 171.275,
    "status": "pass"
   },
   {
@@ -373,7 +373,7 @@
    "reported": {
     "how they compare": 8
    },
-   "seconds": 412.733,
+   "seconds": 384.387,
    "status": "pass"
   },
   {
@@ -383,7 +383,10 @@
    "checks_total": 1,
    "failed_checks": [],
    "reason": "",
-   "seconds": 0.551,
+   "reported": {
+    "how they compare": "the same"
+   },
+   "seconds": 0.128,
    "status": "pass"
   }
  ],

@@ -1117,9 +1117,8 @@ impl Work<'_> {
         first: (usize, Messages),
     ) -> Option<Vec<u8>> {
         let size = one.voxels.len();
-        let mut all = Vec::new();
         let bytes = size.checked_mul(order.len())?;
-        if all.try_reserve_exact(bytes).is_err() {
+        if Vec::<u8>::new().try_reserve_exact(bytes).is_err() {
             self.log.error(text![
                 "Not enough memory for an image of ",
                 bytes,
@@ -1127,7 +1126,7 @@ impl Work<'_> {
             ]);
             return None;
         }
-        all.resize(bytes, 0);
+        let mut all = vec![0; bytes]; // pages the system clears when they are first written
         let (headers, files, options) = (&self.headers, self.files, self.options);
         let h = &one.header;
         let alike =

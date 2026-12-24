@@ -10,7 +10,8 @@ prints and the exit status. ``--data`` names folders to convert; with ``--each``
 them that holds files (the default for the public validation sets: their top folders).
 
 The program runs twice, the second time with its memory filled with a pattern: what differs between the
-two was never set by the program, and is counted apart. ``--options "-m y -x y"`` adds arguments (may be
+two was never set by the program, and is counted apart. The outputs are best kept in memory (``--scratch
+/dev/shm/<a folder>``): each folder's go as soon as it is compared, and at most ``--room`` GB are there. ``--options "-m y -x y"`` adds arguments (may be
 given several times: each a run of its own); ``--fix`` compares larmorx's corrected answer and
 tells which defects changed it. Exit status 1 when something differs.
 
@@ -25,6 +26,7 @@ from __future__ import annotations
 import argparse
 import collections
 import concurrent.futures
+import contextlib
 import filecmp
 import os
 import re
@@ -32,6 +34,8 @@ import shlex
 import subprocess
 import sys
 import tempfile
+import threading
+from collections.abc import Iterator
 from pathlib import Path
 
 WORKTREE = Path(__file__).resolve().parents[3]
@@ -41,6 +45,28 @@ OWN = re.compile(
     rb"(Conversion required [\d.]+ seconds|Chris Rorden's dcm2niiX|Advanced feature: |undocumented )"
     rb"[^\n]*\n"
 )
+
+
+class Room:
+    """At most so many bytes of outputs at a time; what needs more than half of them runs alone."""
+
+    def __init__(self, most: int) -> None:
+        self.most, self.used, self.changed = most, 0, threading.Condition()
+
+    @contextlib.contextmanager
+    def of(self, folder: Path) -> Iterator[None]:
+        # Two or three outputs beside one another, each larger than its files (floats, tilted images).
+        need = 5 * sum(p.stat().st_size for p in folder.rglob("*") if p.is_file())
+        need = self.most if need > self.most // 2 else need
+        with self.changed:
+            self.changed.wait_for(lambda: self.used + need <= self.most)
+            self.used += need
+        try:
+            yield
+        finally:
+            with self.changed:
+                self.used -= need
+                self.changed.notify_all()
 
 
 def run(command: list[str], folder: Path, out: Path, perturb: int = 0) -> tuple:
@@ -78,7 +104,7 @@ def first(a: list[bytes], b: list[bytes]) -> str:
 
 def compare(folder: Path, options: str, args: argparse.Namespace) -> tuple:
     given = shlex.split(options)
-    with tempfile.TemporaryDirectory(dir=args.scratch) as scratch:
+    with args.room.of(folder), tempfile.TemporaryDirectory(dir=args.scratch) as scratch:
         at = Path(scratch)
         program = [str(args.oracle / "bin/dcm2niix"), "-b", "n", "-z", "n", *given]
         port = [str(args.port), "--threads", str(args.threads)]
@@ -100,7 +126,9 @@ def compare(folder: Path, options: str, args: argparse.Namespace) -> tuple:
             for name in other:
                 same = name in filled and filecmp.cmp(made[name], filled[name], False)
                 a, b = made[name].read_bytes(), found[name].read_bytes()
-                where = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
+                where = next(
+                    (i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b))
+                )
                 what = f"{name} byte {where} of {len(a)} ({len(b)})"
                 (different if same else unset).append(what)
             for i, what in ((0, "status"), (1, "printed"), (2, "errors")):
@@ -117,7 +145,11 @@ def freesurfer(folder: Path, options: str, args: argparse.Namespace) -> tuple:
     chosen = []
     for at in below:
         its = sorted(p for p in at.iterdir() if p.is_file() and p.name[0] != ".")
-        its = [p for p in its if p.suffix not in (".json", ".md", ".sh", ".py", ".txt", ".bval", ".bvec")]
+        its = [
+            p
+            for p in its
+            if p.suffix not in (".json", ".md", ".sh", ".py", ".txt", ".bval", ".bvec")
+        ]
         n = args.per_folder
         if len(its) > n:
             its = [its[round(i * (len(its) - 1) / max(n - 1, 1))] for i in range(n)]
@@ -166,8 +198,12 @@ def main() -> int:
     ap.add_argument("--threads", type=int, default=1)
     ap.add_argument("--jobs", type=int, default=3)
     ap.add_argument("--scratch", type=Path, default=Path(tempfile.gettempdir()))
+    ap.add_argument(
+        "--room", type=float, default=4, help="GB of outputs in the scratch folder at a time"
+    )
     ap.add_argument("--show", type=int, default=6, help="differences to show of a folder")
     args = ap.parse_args()
+    args.room = Room(int(args.room * 1e9))
     qa = WORKSPACE / "oracles/inputs/dcm2niix/qa"
     data = args.data or sorted(p for p in qa.iterdir() if p.is_dir())
     if args.each:

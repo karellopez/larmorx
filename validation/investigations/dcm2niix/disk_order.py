@@ -46,6 +46,7 @@ def main() -> int:
     for folder in args.data or sorted(p for p in qa.iterdir() if p.is_dir()):
         files = sorted(p for p in folder.rglob("*") if p.is_file() and p.name[0] != ".")
         files = [p for p in files if p.stat().st_size > 300 and p.name != "DICOMDIR"]
+
         # As the program's own search: part 10 files, or a bare data set.
         def dicom(p: Path) -> bool:
             head = p.open("rb").read(256)
@@ -65,8 +66,12 @@ def main() -> int:
         names_change += len(moved)
         sets += bool(other or moved)
         if other or moved:
-            print(f"{folder.name}: {len(first)} images, {len(other & set(first.values()))} with other bytes, {len(moved)} names with another image")
-    print(f"{total} images; {bytes_change} have other bytes, {names_change} names go to another image, in {sets} sets")
+            print(
+                f"{folder.name}: {len(first)} images, {len(other & set(first.values()))} with other bytes, {len(moved)} names with another image"
+            )
+    print(
+        f"{total} images; {bytes_change} have other bytes, {names_change} names go to another image, in {sets} sets"
+    )
     return 0
 
 

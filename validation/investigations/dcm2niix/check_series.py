@@ -48,7 +48,9 @@ def slices(folder: Path, args: argparse.Namespace) -> list[dict]:
     chosen = []
     for at in [folder, *sorted(p for p in folder.rglob("*") if p.is_dir())]:
         found = sorted(p for p in at.iterdir() if p.is_file() and p.name[0] != ".")
-        found = [p for p in found if p.suffix not in (".json", ".md", ".sh", ".py", ".bval", ".bvec")]
+        found = [
+            p for p in found if p.suffix not in (".json", ".md", ".sh", ".py", ".bval", ".bvec")
+        ]
         n = args.per_folder
         if len(found) > n:
             found = [found[round(i * (len(found) - 1) / (n - 1))] for i in range(n)]
@@ -86,7 +88,8 @@ def slices(folder: Path, args: argparse.Namespace) -> list[dict]:
                 "origin": position * ras,
                 "along": turn[:3] / np.linalg.norm(turn[:3]) * size[0] * ras,
                 "down": turn[3:] / np.linalg.norm(turn[3:]) * size[1] * ras,
-                "pixels": pixels.reshape(y, x).astype(float) if f["bitsStored"] != "12" or f["isSigned"] != "1"
+                "pixels": pixels.reshape(y, x).astype(float)
+                if f["bitsStored"] != "12" or f["isSigned"] != "1"
                 else ((pixels.reshape(y, x).astype(int) + 2048) % 4096 - 2048).astype(float),
                 "scale": (number(f["intenScale"]), number(f["intenIntercept"])),
                 "philips": number(f["intenScalePhilips"]) if f["manufacturer"] == "3" else 0,
@@ -100,7 +103,9 @@ def slices(folder: Path, args: argparse.Namespace) -> list[dict]:
 def image(path: Path) -> dict | None:
     b = path.read_bytes()
     dim = struct.unpack("<8h", b[40:56])
-    kind = {4: "<i2", 512: "<u2", 16: "<f4", 2: "u1", 8: "<i4"}.get(struct.unpack("<h", b[70:72])[0])
+    kind = {4: "<i2", 512: "<u2", 16: "<f4", 2: "u1", 8: "<i4"}.get(
+        struct.unpack("<h", b[70:72])[0]
+    )
     if kind is None:
         return None
     n = [max(d, 1) for d in dim[1:6]]
@@ -211,7 +216,9 @@ def check(folder: Path, program: list[str], known: list[dict], args: argparse.Na
             its = images.get(s["series"]) or [i for some in images.values() for i in some]
             whole = [im for p, im in its if im and not BESIDE.search(p.stem)]
             answers = {holds(im, s, at, values) for im in whole}
-            best = next((a for a in ("yes", "other values", "elsewhere", "no") if a in answers), "no image")
+            best = next(
+                (a for a in ("yes", "other values", "elsewhere", "no") if a in answers), "no image"
+            )
             told[best] += 1
             if best not in ("yes", "no image") and args.verbose:
                 print("   ", best, s["name"])

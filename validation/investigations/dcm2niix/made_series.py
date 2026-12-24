@@ -34,7 +34,18 @@ sys.path.append(str(Path(__file__).parent))
 from made_up import Writer
 from made_voxels import csa_of, directions, number
 
-MAKERS = ["SIEMENS", "GE MEDICAL SYSTEMS", "Philips Medical Systems", "TOSHIBA", "Canon Medical", "UIH", "Bruker", "Hitachi", "Mediso", "Nobody"]
+MAKERS = [
+    "SIEMENS",
+    "GE MEDICAL SYSTEMS",
+    "Philips Medical Systems",
+    "TOSHIBA",
+    "Canon Medical",
+    "UIH",
+    "Bruker",
+    "Hitachi",
+    "Mediso",
+    "Nobody",
+]
 
 # The keys files are told apart by: element, representation, two values.
 KEYS = {
@@ -50,8 +61,18 @@ KEYS = {
     "maker": (0x00080070, b"LO", "", "Elscint"),
     "derived": (0x00080008, b"CS", "ORIGINAL\\PRIMARY\\M\\ND", "DERIVED\\SECONDARY\\M\\ND"),
     "phase": (0x00080008, b"CS", "ORIGINAL\\PRIMARY\\M\\ND", "ORIGINAL\\PRIMARY\\P\\ND"),
-    "real": (0x00080008, b"CS", "ORIGINAL\\PRIMARY\\M_FFE\\M\\FFE", "ORIGINAL\\PRIMARY\\R_FFE\\R\\FFE"),
-    "imaginary": (0x00080008, b"CS", "ORIGINAL\\PRIMARY\\M\\NONE", "ORIGINAL\\PRIMARY\\IMAGINARY\\NONE"),
+    "real": (
+        0x00080008,
+        b"CS",
+        "ORIGINAL\\PRIMARY\\M_FFE\\M\\FFE",
+        "ORIGINAL\\PRIMARY\\R_FFE\\R\\FFE",
+    ),
+    "imaginary": (
+        0x00080008,
+        b"CS",
+        "ORIGINAL\\PRIMARY\\M\\NONE",
+        "ORIGINAL\\PRIMARY\\IMAGINARY\\NONE",
+    ),
     "echo number": (0x00180086, b"IS", "1", "2"),
     "echo time": (0x00180081, b"DS", "3.5", "7"),
     "repetition time": (0x00180080, b"DS", "2000", "2100"),
@@ -133,7 +154,22 @@ def protocol_ge(r: random.Random, slices: int) -> bytes:
 
 def siemens_text(r: random.Random) -> bytes:
     """The series header with the protocol's text."""
-    file = r.choice(["tfl", "ep2d_bold", "ep2d_diff", "tse_vfl", "gre_field_mapping", "gre", "tse", "resolve", "b1map", "haste", "ep2d_se", "fairest"])
+    file = r.choice(
+        [
+            "tfl",
+            "ep2d_bold",
+            "ep2d_diff",
+            "tse_vfl",
+            "gre_field_mapping",
+            "gre",
+            "tse",
+            "resolve",
+            "b1map",
+            "haste",
+            "ep2d_se",
+            "fairest",
+        ]
+    )
     lines = [
         "### ASCCONV BEGIN ###",
         f'tSequenceFileName = ""%SiemensSeq%\\{file}""',
@@ -149,7 +185,9 @@ def siemens_text(r: random.Random) -> bytes:
     ]
     out = b"SV10\4\3\2\1" + struct.pack("<II", 2, 77)
     for name, items in (("Other", [b"1.5\0"]), ("MrPhoenixProtocol", ["\n".join(lines).encode()])):
-        out += name.encode().ljust(64, b"\0") + struct.pack("<I4sIII", 1, b"UN\0\0", 0, len(items), 77)
+        out += name.encode().ljust(64, b"\0") + struct.pack(
+            "<I4sIII", 1, b"UN\0\0", 0, len(items), 77
+        )
         for item in items:
             out += struct.pack("<IIII", len(item), len(item), 77, len(item))
             out += item.ljust((len(item) + 3) // 4 * 4, b"\0")
@@ -173,13 +211,23 @@ def series(r: random.Random, study: dict, n: int, plain: bool = False) -> list[F
     tilted = kind == "CT" and r.random() < 0.5
     if tilted:  # the bed moves aslant to the slices' plane
         slant = r.choice([1, -1]) * np.tan(np.radians(r.uniform(3, 28))) * spacing[2]
-        step = step + slant * np.array(down) + (r.random() < 0.1 and not study["clean"]) * 0.7 * slant * np.array(across)
+        step = (
+            step
+            + slant * np.array(down)
+            + (r.random() < 0.1 and not study["clean"]) * 0.7 * slant * np.array(across)
+        )
     places = np.arange(slices, dtype=float)
     irregular = not plain and not study["clean"] and slices > 2 and r.random() < 0.12
     if irregular:
         places = np.sort(places + np.array([r.choice([0, 0, 0.4, 1.5]) for _ in places]).cumsum())
     order = [(v, s) for v in range(volumes) for s in range(slices)]
-    how = "volumes" if plain else r.choice(["volumes"] * 5 + ["slices", "slices", "backwards", "interleaved", "mixed", "none"])
+    how = (
+        "volumes"
+        if plain
+        else r.choice(
+            ["volumes"] * 5 + ["slices", "slices", "backwards", "interleaved", "mixed", "none"]
+        )
+    )
     if how == "slices":
         order.sort(key=lambda o: (o[1], o[0]))
     elif how == "backwards":
@@ -191,7 +239,9 @@ def series(r: random.Random, study: dict, n: int, plain: bool = False) -> list[F
     if not plain and not study["clean"] and len(order) > 3 and r.random() < 0.08:  # one is missing
         order.pop(r.randrange(len(order)))
     diffusion = not plain and volumes > 1 and kind == "MR" and r.random() < 0.5
-    weights = [0 if v == 0 or r.random() < 0.2 else r.choice([700, 1000, 2000]) for v in range(volumes)]
+    weights = [
+        0 if v == 0 or r.random() < 0.2 else r.choice([700, 1000, 2000]) for v in range(volumes)
+    ]
     turns = [np.array([r.gauss(0, 1) for _ in range(3)]) for _ in range(volumes)]
     turns = [t / np.linalg.norm(t) if r.random() < 0.9 else 0 * t for t in turns]
     scales = not plain and r.random() < (0.5 if philips or kind == "PT" else 0.1)
@@ -202,13 +252,28 @@ def series(r: random.Random, study: dict, n: int, plain: bool = False) -> list[F
     ti, tr = r.choice([0, 800]), r.choice([2000, 9.5, 0])
     protocol = r.choice(["t1_mprage", "ep2d bold/rest", "Caf\xe9 [DTI]", "", "AX T2 FLAIR"])
     sequence = r.choice(["*tfl3d1", "ep_b1000", "_fl2d1", "epfid2d1_64", "*tir2d1", ""])
-    image_type = r.choice(["ORIGINAL\\PRIMARY\\M\\ND", "ORIGINAL\\PRIMARY\\M_FFE\\M\\FFE", "DERIVED\\PRIMARY\\ADC", "ORIGINAL\\PRIMARY\\P\\ND"])
+    image_type = r.choice(
+        [
+            "ORIGINAL\\PRIMARY\\M\\ND",
+            "ORIGINAL\\PRIMARY\\M_FFE\\M\\FFE",
+            "DERIVED\\PRIMARY\\ADC",
+            "ORIGINAL\\PRIMARY\\P\\ND",
+        ]
+    )
     private = siemens_text(r) if siemens and r.random() < 0.6 else b""
     block = protocol_ge(r, slices) if ge and r.random() < 0.8 else b""
     mosaic = not plain and siemens and kind == "MR" and slices > 1 and r.random() < 0.3
     tilt_told = r.random() < 0.7
     epi = r.random() < 0.5
-    version = {"S": ["syngo MR B17", "syngo MR E11", "syngo MR XA30"], "G": ["27\\LX\\MR Software release:RX27.0_R02_1831.a", "28\\LX\\MR29.1_EA_2039.g", "30\\LX\\SIGNA_LX1.MR30.0_R01_2236.d", "DV24"]}.get(maker[0], ["5.1.7", "V6"])
+    version = {
+        "S": ["syngo MR B17", "syngo MR E11", "syngo MR XA30"],
+        "G": [
+            "27\\LX\\MR Software release:RX27.0_R02_1831.a",
+            "28\\LX\\MR29.1_EA_2039.g",
+            "30\\LX\\SIGNA_LX1.MR30.0_R01_2236.d",
+            "DV24",
+        ],
+    }.get(maker[0], ["5.1.7", "V6"])
     software = r.choice(version)
     began = r.choice([101010.0, 235950.0, 80000.0])
     files = []
@@ -350,7 +415,9 @@ def series(r: random.Random, study: dict, n: int, plain: bool = False) -> list[F
             f.set(0x60000050, b"SS", [1, 1])
             f.set(0x60000100, b"US", 1)
             f.set(0x60000102, b"US", 0)
-            f.set(0x60003000, b"OW", rng.integers(0, 256, (y * x + 15) // 16 * 2, np.uint8).tobytes())
+            f.set(
+                0x60003000, b"OW", rng.integers(0, 256, (y * x + 15) // 16 * 2, np.uint8).tobytes()
+            )
         f.set(0x7FE00010, b"OW", pixels.tobytes())
         files.append(f)
         if not plain and r.random() < 0.01:
@@ -396,7 +463,9 @@ def frames_file(r: random.Random, study: dict, n: int) -> File:
         inner = e(0x0020, 0x9057, b"UL", w.number(b"UL", z + 1))
         inner += e(0x0020, 0x9157, b"UL", w.number(b"UL", 1, z + 1))
         item = w.sequence(0x0020, 0x9111, [inner])
-        item += w.sequence(0x0020, 0x9113, [e(0x0020, 0x0032, b"DS", text([0, 0, 2.0 * z]).encode())])
+        item += w.sequence(
+            0x0020, 0x9113, [e(0x0020, 0x0032, b"DS", text([0, 0, 2.0 * z]).encode())]
+        )
         items.append(item)
     f.set(0x52009230, b"SQ", items)
     rng = np.random.default_rng([study["seed"], n])
@@ -480,7 +549,9 @@ def main() -> None:
     args.folder.mkdir(parents=True, exist_ok=True)
     with open(args.folder / "about.txt", "w") as about:
         for i in range(args.count):
-            print(f"{i:05d}", folder(args.folder / f"{i:05d}", i, args.seed, args.clean), file=about)
+            print(
+                f"{i:05d}", folder(args.folder / f"{i:05d}", i, args.seed, args.clean), file=about
+            )
 
 
 if __name__ == "__main__":

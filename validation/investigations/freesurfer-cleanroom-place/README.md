@@ -33,5 +33,6 @@ The candidate program is `../freesurfer-cleanroom-surfaces/candidate`.
   quality lines give every corner 90 degrees and every hinge no number there. By default 5 more differ, as they should: the repulsion's weight
   given on the command line is used (FS-1866: 2), volumes that are none of bytes (FS-1233: 3).
 - 2026-12-24, the golden head: 7 of 7 the same.
-- 2026-12-24, `real.py` on ds005454-sub-16's left hemisphere, `reproduce`: `volume`, `search`, `first-peak`, `regions`, `pial-peak`, `places`, `turned`, `fit`,
-  `forces`, `flair`, `t2`: see the notes of the relay for the last run.
+- 2026-12-24, `real.py` on ds005454-sub-16's left hemisphere (95,160 vertices), `reproduce`, FreeSurfer on one thread, the clean room on four: 11 of 11 equal,
+  every line, coordinate and file: `volume`, `search`, `first-peak`, `regions`, `pial-peak`, `places`, `flair`, `t2`, `fit`, `forces`, `turned`. FreeSurfer's
+  seconds, a first estimate on a busy machine: 63 to 555, the T2 volume's 1,363 and the FLAIR's 1,393; the clean room's 4 to 39, 70 and 44.

@@ -960,15 +960,20 @@ class Case:
 
 CASES: dict[str, Case] = {}
 
+#: What a terminal with FreeSurfer set up holds: its programs find tables, subjects and threads by them.
+_FREESURFER_VARIABLES = ("FREESURFER_HOME", "FREESURFER", "SUBJECTS_DIR", "FS_OVERRIDE", "FSFAST_HOME", "FIX_VERTEX_AREA", "OMP_NUM_THREADS")  # fmt: skip
+
 
 def _without_replicas(fn: Callable[[Context], dict[str, Any]]) -> Callable:
     """``fn`` where no program of FreeSurfer's replicas can be found: these cases are the clean
-    rooms', whatever this machine has installed."""
+    rooms', whatever this machine has installed; and without FreeSurfer's own variables, which a case sets
+    itself where it needs them."""
 
     @functools.wraps(fn)
     def run(ctx: Context) -> dict[str, Any]:
         saved_env, saved_dirs = dict(os.environ), _replica.search_dirs
-        os.environ.pop("LARMORX_FREESURFER_BIN", None)
+        for name in ("LARMORX_FREESURFER_BIN", *_FREESURFER_VARIABLES):
+            os.environ.pop(name, None)
         os.environ["PATH"] = ""
         _replica.search_dirs = list
         try:

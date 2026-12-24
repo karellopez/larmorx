@@ -156,8 +156,10 @@ def main() -> int:
         place("made up, their files agreeing with one another", d["places-made"]),
         place("the public sets, up to 24 files a folder", d["places"]),
         "",
-        "The made-up slices larmorx has not are those of volumes computed from others (a mean of a diffusion series), which dcm2niix leaves out. Of the "
-        "public ones: slices at uneven distances, which no volume can hold, and GE's reversed volumes, turned as dcm2niix turns them.",
+        "The slices larmorx has not: volumes computed from others (a mean of a diffusion series), which dcm2niix leaves out; in the public sets also GE's reversed "
+        "volumes, turned as dcm2niix turns them (48), slices at uneven distances, which no volume can hold (6), and series that give no volume, with an error (87): "
+        "localizers in three planes, which FreeSurfer's settings stack (`--dcm2niix-no-ForceStackSameSeries` gives a volume of each plane), and a gantry tilted along the rows. "
+        "The straightened voxels counted wrong lie at the edge of a CT's field of view, where dcm2niix takes the nearer value rather than one between it and the filling.",
         "",
         f"`gradients.py`, {off['gradients']['series']} diffusion series whose files tell their directions: in the axes the table names, the largest angle between a direction and "
         f"the files' own is {ours:.2f} degrees; FreeSurfer's {worst[4]:.2f} ({worst[0]}, FS-2119).",

@@ -61,7 +61,8 @@ Not ported: `DCM2NIIXFSWRAPPER_DEBUG=yes` (five lines on the first six gradients
 `places.py` looks for each slice of a series at the voxels its own position falls on, with its values. The numbers are in
 `docs/validation/freesurfer-dicom-series.md`: on series whose files agree with one another larmorx by default has every slice in its place but those of
 computed diffusion volumes, which dcm2niix leaves out; FreeSurfer has about two of three, mostly for dcm2niix's own defects (the order of
-slices, tilted gantries) and FS-2124.
+slices, tilted gantries) and FS-2124. In the public sets the rest is named there too: GE's reversed volumes, uneven slices, localizers in three planes
+(FreeSurfer's settings stack all slices of a series, so dcm2niix gives up: `Unable to equalize slice distances`; an error, FS-2110).
 
 The order of a scale factor and a file's own scale is a convention where both are told: FreeSurfer divides the stored value where the whole
 image has one scale and the scaled value where every file has another (dcm2niix has applied it by then). Kept: no scanner is known that tells both.

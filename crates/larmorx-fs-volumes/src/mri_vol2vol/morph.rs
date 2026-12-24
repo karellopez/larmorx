@@ -4,9 +4,8 @@
 
 use larmorx_core::defects::{FS_930, FS_931, FS_1191, FS_1192};
 use larmorx_fs_core::io::transform::{Map, Transform};
-use larmorx_fs_core::maths::matrix::Matrix;
 use larmorx_fs_core::mri::{Mri, VolGeom, types};
-use larmorx_fs_core::sse::{mul32, widen};
+use larmorx_fs_core::sse::widen;
 use larmorx_fs_core::volume::VolOut;
 use larmorx_fs_core::{Process, Stop};
 use rayon::prelude::*;
@@ -14,6 +13,7 @@ use rayon::prelude::*;
 use super::options::Options;
 use super::registration::{subject_folder, times};
 use super::{ABORTED, OVERFLOW, say, tell};
+use crate::regrid::{self, Points};
 use crate::voxels::{Reading, like};
 
 /// FreeSurfer's room for the morph's name.
@@ -24,8 +24,6 @@ pub fn apply(
     p: &mut Process,
     o: &Options,
     input: &mut Mri,
-    template: &Mri,
-    r: &Matrix,
     method: i32,
     threads: usize,
 ) -> Result<Mri, Stop> {
@@ -43,7 +41,7 @@ pub fn apply(
     let morph = p.gcam_read(&name)?.ok_or(Stop::Exit(1))?;
     let mut morph = Transform::of_morph(morph);
     let mut out = if o.inverse_morph {
-        back(p, input, template, r, &mut morph, method)?
+        back(p, input, &mut morph, method, threads)?
     } else {
         say(p, "Applying morph to input");
         match p.transform_apply_type(&mut morph, input, None, method)? {
@@ -63,10 +61,9 @@ pub fn apply(
 fn back(
     p: &mut Process,
     input: &Mri,
-    _template: &Mri,
-    _r: &Matrix,
     morph: &mut Transform,
     method: i32,
+    threads: usize,
 ) -> Result<Mri, Stop> {
     let image = p.transform_src_geometry(morph)?;
     let new = |p: &mut Process, kind: i32, frames: i32| -> Result<Mri, Stop> {
@@ -88,24 +85,28 @@ fn back(
     let mut sampler = Sampler::default();
     let (itself, n) = coronal(p, input)?;
     let spacing = g.spacing as f32;
+    let words = |k: usize| {
+        let index = index[k].voxels.as_deref().unwrap_or_default();
+        index.as_chunks::<4>().0
+    };
+    let points = Back {
+        index: [words(0), words(1), words(2)],
+        spacing,
+        itself,
+        n: n.map(|n| n as f32),
+        size: [image.width as usize, image.height as usize],
+    };
+    if points.index[0].len() == out.vox_per_vol as usize
+        && regrid::by_points(input, &mut out, &points, (method, true), threads)
+    {
+        return Ok(out);
+    }
     let (w, h) = (image.width as usize, image.height as usize);
     for x in 0..image.width {
         for y in 0..image.height {
             for z in 0..image.depth {
-                let mut at = [0f32; 3];
-                for (at, index) in at.iter_mut().zip(index) {
-                    let k = (z as usize * h + y as usize) * w + x as usize;
-                    let words = index.voxels.as_deref().unwrap_or_default();
-                    let word = words.as_chunks::<4>().0[k];
-                    *at = mul32(f32::from_le_bytes(word), spacing);
-                }
-                let mut to = [0f64; 3];
-                for ((to, row), n) in to.iter_mut().zip(itself).zip(n) {
-                    let [a, b, c, d] = row;
-                    let v = ((a * at[0] + b * at[1]) + c * at[2]) + d;
-                    let v = if v < 0.0 { 0.0 } else { v };
-                    *to = widen(if v >= n as f32 { (n - 1) as f32 } else { v });
-                }
+                let k = (z as usize * h + y as usize) * w + x as usize;
+                let to = points.at(k).map(widen);
                 for f in 0..input.nframes {
                     let v = sampler.sample(p, input, to, f, method)?;
                     p.mri_set_vox_val(&mut out, x, y, z, f, v, 0)?;
@@ -147,6 +148,38 @@ impl Sampler {
             self.last = Some(v);
         }
         Ok(v as f32)
+    }
+}
+
+/// The atlas's places of the image's voxels.
+struct Back<'a> {
+    /// The inverse's volumes: a voxel's place in the grid of nodes.
+    index: [&'a [[u8; 4]]; 3],
+    spacing: f32,
+    itself: [[f32; 4]; 3],
+    n: [f32; 3],
+    size: [usize; 2],
+}
+
+impl Back<'_> {
+    fn at(&self, k: usize) -> [f32; 3] {
+        let at = self.index.map(|v| f32::from_le_bytes(v[k]) * self.spacing);
+        [0, 1, 2].map(|k| {
+            let [a, b, c, d] = self.itself[k];
+            let v = ((a * at[0] + b * at[1]) + c * at[2]) + d;
+            let v = if v < 0.0 { 0.0 } else { v };
+            if v >= self.n[k] { self.n[k] - 1.0 } else { v }
+        })
+    }
+}
+
+impl Points for Back<'_> {
+    fn row(&self, y: usize, z: usize, to: &mut [[f32; 3]]) {
+        let [w, h] = self.size;
+        let start = (z * h + y) * w;
+        to.iter_mut()
+            .enumerate()
+            .for_each(|(x, to)| *to = self.at(start + x));
     }
 }
 

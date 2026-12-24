@@ -7,11 +7,12 @@ use std::time::Instant;
 use larmorx_core::cscan::{sscanf_f64, sscanf_i32};
 use larmorx_core::defects::{FS_1184, FS_1188, FS_1189, FS_1190};
 use larmorx_fs_core::io::cstream::CFile;
-use larmorx_fs_core::io::transform::Transform;
+use larmorx_fs_core::io::transform::{Map, Transform};
 use larmorx_fs_core::maths::matrix::Matrix;
 use larmorx_fs_core::mri::lta::lta_type;
 use larmorx_fs_core::mri::names::interp_string;
 use larmorx_fs_core::mri::{Lta, Mri, VolGeom, types};
+use larmorx_fs_core::romp::thread_count;
 use larmorx_fs_core::sse::narrow;
 use larmorx_fs_core::volume::ltachain::LtaInto;
 use larmorx_fs_core::volume::sample::sample_type;
@@ -24,6 +25,7 @@ use super::registration::read_array;
 use super::{CRASHED, PROGRAM, error, peak, print, say, say_all, tell};
 use crate::formats::AnyFormat;
 use crate::input::Reader;
+use crate::regrid::{self, Points};
 use crate::text::floats;
 use crate::transform::{inverse, product};
 
@@ -496,6 +498,7 @@ impl Chain {
         direction: i32,
     ) -> Result<(), Stop> {
         let start = Instant::now();
+        let threads = thread_count(p.env.get("OMP_NUM_THREADS"));
         let m = &self.volume;
         let size = [m.geom.width, m.geom.height, m.geom.depth];
         let rows = |m: &Matrix| [1, 2, 3].map(|r| [1, 2, 3, 4].map(|c| m.at(r, c)));
@@ -506,6 +509,13 @@ impl Chain {
         } else {
             None
         };
+        if self.map.is_none() {
+            let points = Chained::new(first, self.morph.as_ref(), last);
+            if points.whole() && regrid::by_points(m, out, &points, (self.method, false), threads) {
+                told(p, start);
+                return Ok(());
+            }
+        }
         let mut values = vec![0f32; m.nframes.max(0) as usize];
         let mut sampler = Sampler::default();
         let mut shift = 0f32;
@@ -561,9 +571,116 @@ impl Chain {
                 }
             }
         }
-        let seconds = start.elapsed().as_secs_f32();
-        p.put_out(&floats("MRIvol2volGCAM: t=%6.4f\n", &[seconds]));
+        told(p, start);
         Ok(())
+    }
+}
+
+fn told(p: &mut Process, start: Instant) {
+    let seconds = start.elapsed().as_secs_f32();
+    p.put_out(&floats("MRIvol2volGCAM: t=%6.4f\n", &[seconds]));
+}
+
+/// The chain's points without a shift map: through a matrix, the morph's nodes and another matrix.
+struct Chained {
+    first: [[f32; 4]; 3],
+    nodes: Option<Nodes>,
+    last: Option<[[f32; 4]; 3]>,
+}
+
+/// A morph's nodes: their places in the image, NaN for one that has none.
+struct Nodes {
+    at: Vec<[f64; 3]>,
+    size: [usize; 3],
+    spacing: f32,
+    whole: bool,
+}
+
+impl Chained {
+    fn new(
+        first: [[f32; 4]; 3],
+        morph: Option<&Transform>,
+        last: Option<[[f32; 4]; 3]>,
+    ) -> Chained {
+        const LOST: u8 = 2;
+        let nodes = morph.and_then(|t| match &t.map {
+            Map::Morph(g) => Some(Nodes {
+                whole: (0..g.len()).all(|i| {
+                    let node = g.node(i);
+                    node.invalid == LOST || node.now.iter().all(|v| v.is_finite())
+                }),
+                at: (0..g.len())
+                    .map(|i| {
+                        let node = g.node(i);
+                        let lost = node.invalid == LOST;
+                        if lost { [f64::NAN; 3] } else { node.now }
+                    })
+                    .collect(),
+                size: g.grid().map(|n| n.max(0) as usize),
+                spacing: g.spacing as f32,
+            }),
+            Map::Array(_) => None,
+        });
+        Chained { first, nodes, last }
+    }
+
+    /// Whether every node that has a place has one of finite numbers.
+    fn whole(&self) -> bool {
+        self.nodes.as_ref().is_none_or(|n| n.whole)
+    }
+}
+
+impl Nodes {
+    /// The image's place of a voxel of the atlas between its eight nodes; NaN where it has none.
+    fn place(&self, q: [f32; 3]) -> [f32; 3] {
+        let [_, h, d] = self.size;
+        let mut low = [0usize; 3];
+        let mut high = [0usize; 3];
+        let mut over = [0f32; 3];
+        for k in 0..3 {
+            let c = q[k] / self.spacing;
+            if !(c >= 0.0 && c < self.size[k] as f32) {
+                return [f32::NAN; 3];
+            }
+            low[k] = c as usize;
+            high[k] = (low[k] + 1).min(self.size[k] - 1);
+            over[k] = c - low[k] as f32;
+        }
+        let under = over.map(|v| 1.0 - v);
+        let mut sum = [0f64; 3];
+        for i in 0..8 {
+            let up = [i & 4 != 0, i & 2 != 0, i & 1 != 0];
+            let [x, y, z] = [0, 1, 2].map(|k| if up[k] { high[k] } else { low[k] });
+            let [a, b, c] = [0, 1, 2].map(|k| if up[k] { over[k] } else { under[k] });
+            let weight = f64::from(a * b * c);
+            let node = &self.at[(x * h + y) * d + z];
+            for (sum, v) in sum.iter_mut().zip(node) {
+                *sum += v * weight;
+            }
+        }
+        sum.map(|v| v as f32)
+    }
+}
+
+impl Points for Chained {
+    fn row(&self, y: usize, z: usize, to: &mut [[f32; 3]]) {
+        let (y, z) = (y as f64, z as f64);
+        for (x, to) in to.iter_mut().enumerate() {
+            let x = x as f64;
+            *to = self.first.map(|[a, b, c, d]| {
+                let sum = f64::from(a) * x + f64::from(b) * y;
+                ((sum + f64::from(c) * z) + f64::from(d)) as f32
+            });
+        }
+        if let Some(nodes) = &self.nodes {
+            to.iter_mut().for_each(|q| *q = nodes.place(*q));
+        }
+        if let Some(last) = &self.last {
+            for q in to {
+                let [x, y, z] = *q;
+                *q = last.map(|[a, b, c, d]| ((a * x + b * y) + c * z) + d);
+            }
+        }
     }
 }
 

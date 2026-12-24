@@ -223,6 +223,7 @@ fn check(p: &mut Process, o: &mut Options) -> Result<i32, Stop> {
     )?;
     if o.keep_precision {
         o.precision = moving_header(p, o)?.kind;
+        o.precision_name = None;
     }
     if o.mni152 {
         registration::mni152(p, o)?;
@@ -483,7 +484,7 @@ fn run(p: &mut Process, mut o: Options, method: i32) -> Result<i32, Stop> {
         p.copy_pulse_parameters(&input, &mut template);
     }
     let mut out = if o.morph {
-        morph::apply(p, &o, &mut input, &template, &r, method, threads)?
+        morph::apply(p, &o, &mut input, method, threads)?
     } else {
         resampled(
             p,

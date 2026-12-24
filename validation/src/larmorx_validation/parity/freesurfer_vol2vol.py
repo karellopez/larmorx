@@ -187,7 +187,7 @@ LINES: dict[str, tuple[str, list[str]]] = {
 #: The morphs that hold every node.
 MORPHS = [t for t in masks.morphs() if not t.startswith("cut")]
 GCAM = [(m, s, g, d, v) for m, s, g, d, v in (
-    ("there.mgz", "0", "on.m3z", "0", "0"), ("there2.mgz", "0", "on.m3z", "0", "0"), ("there.mgz", "0", "coarse.m3z", "0", "0"), ("there.mgz", "0", "missing.m3z", "0", "0"), ("missing.mgz", "0", "on.m3z", "0", "0"),
+    ("there.mgz", "0", "on.m3z", "0", "0"), ("there2.mgz", "0", "on.m3z", "0", "0"), *(("there.mgz", "0", g, "0", "0") for g in MORPHS if g != "on.m3z"), ("thereu.mgz", "0", "on.m3z", "0", "0"), ("there.mgz", "0", "missing.m3z", "0", "0"), ("missing.mgz", "0", "on.m3z", "0", "0"),
     ("a.mgz", "0", "0", "t.lta", "0"), ("a.mgz", "0", "0", "v.lta", "0"), ("t.mgz", "0", "0", "t.lta", "0"), ("ob.mgz", "0", "0", "t.lta", "0"), ("a.mgz", "0", "0", "0", "0"), ("a.mgz", "0", "0", "missing.lta", "0"),
     ("a.mgz", "t.lta", "0", "back.lta", "0"), ("a.mgz", "t.lta", "0", "tt.lta", "0"), ("t.mgz", "t.lta", "0", "back.lta", "0"), ("t.mgz", "t.lta", "0", "same.lta", "0"), ("a.mgz", "same.lta", "0", "t.lta", "0"), ("ob.mgz", "t.lta", "0", "t.lta", "0"), ("a.mgz", "t.lta", "0", "same.lta", "0"), ("a.mgz", "missing.lta", "0", "t.lta", "0"), ("a.mgz", "nosrc.lta", "0", "t.lta", "0"),
     ("a.mgz", "t.lta", "on.m3z", "0", "0"), ("there.mgz", "g-ras.lta", "on.m3z", "0", "0"), ("there.mgz", "g-vox.lta", "on.m3z", "0", "0"), ("there.mgz", "0", "on.m3z", "g-ras.lta", "0"), ("there.mgz", "0", "on.m3z", "t.lta", "0"), ("there.mgz", "0", "on.m3z", "0", "therev.mgz"), ("a.mgz", "0", "0", "t.lta", "vsm.mgz"), ("a.mgz", "0", "0", "t.lta", "vsmbig.mgz"), ("a.mgz", "0", "0", "t.lta", "vsm0.mgz"), ("a.mgz", "0", "0", "t.lta", "missing.mgz"),

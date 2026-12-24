@@ -11,6 +11,7 @@
 //! - [`unlikely`], [`edits`], [`gibbs`], [`pieces`]: the steps after it (§4.6 to §4.11);
 //! - [`insert`]: labels from another segmentation, white matter beside the putamen (§5.11, §5.12);
 //! - [`more`]: what the rarer options add (§5);
+//! - [`moved`]: the renormalisation's structures under a linear transform (§4.5's last sentence);
 //! - [`order`]: the random orders of the visits (§4.12);
 //! - [`program`]: the run and its messages in order (§6.1).
 //!
@@ -25,6 +26,7 @@ pub mod insert;
 pub mod map;
 pub mod model;
 pub mod more;
+pub mod moved;
 pub mod order;
 pub mod pieces;
 pub mod program;

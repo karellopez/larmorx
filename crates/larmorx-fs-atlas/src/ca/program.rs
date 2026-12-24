@@ -17,6 +17,7 @@ use super::cli::{self, Alone, Parsed, Settings};
 use super::field::Field;
 use super::gibbs::Gibbs;
 use super::more;
+use super::moved::Moved;
 use super::order::Orders;
 use super::table::{Form, Table, forms};
 use super::unlikely::Unlikely;
@@ -580,9 +581,6 @@ fn label(
         named(p, "reading transform from ", transform);
     }
     let (point, morph) = place_in_atlas(p, transform, place, &atlas, dims)?;
-    if s.align && !morph {
-        return Ok(unsupported(p, "-align with a linear transform"));
-    }
     if let Some(name) = crate::diag::text("LARMORX_CALABEL_MAP") {
         let b: Vec<u8> = point.iter().flat_map(|v| v.to_le_bytes()).collect();
         let _ = std::fs::write(name, b);
@@ -638,6 +636,7 @@ fn label(
             table,
             image,
             point,
+            morph,
             weights,
             stores,
             sizes,
@@ -697,6 +696,8 @@ struct Labelling<'a> {
     image: Image,
     /// Each voxel's prior point.
     point: Vec<u32>,
+    /// Whether a morph gave them.
+    morph: bool,
     /// The prior of each class's label at its node ([`renorm::class_priors`]).
     weights: Vec<f32>,
     stores: Stores,
@@ -808,16 +809,25 @@ fn label_with(
             let mut before: Option<renorm::Scales> = None;
             let mut structures = None;
             for _ in 0..2 {
-                let found = Structures::new(
-                    &of.atlas,
-                    &of.image,
-                    &of.point,
-                    of.stores,
-                    structures.take(),
-                );
-                let sc = renorm::align(p, &mut of.atlas, &found, &of.weights, (&base, place))
-                    .map_err(End::Status)?;
-                structures = Some(found);
+                let files = (&base[..], place);
+                let sc = if of.morph {
+                    let mut found = Structures::new(
+                        &of.atlas,
+                        &of.image,
+                        &of.point,
+                        of.stores,
+                        structures.take(),
+                    );
+                    let sc = renorm::align(p, &mut of.atlas, &mut found, &of.weights, files);
+                    structures = Some(found);
+                    sc
+                } else {
+                    let like = &of.output.like;
+                    let start = p.mri_get_voxel_to_voxel_xform(like, like)?;
+                    let mut found = Moved::new(&of.atlas, &of.image, &of.point, of.stores, start);
+                    renorm::align(p, &mut of.atlas, &mut found, &of.weights, files)
+                }
+                .map_err(End::Status)?;
                 marks.mark("a renormalisation");
                 if p.env.get("EXIT_AFTER_INT").is_some() {
                     return Ok(0);

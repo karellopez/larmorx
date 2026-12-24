@@ -123,7 +123,7 @@ def inputs(d: Path, name: str) -> list[Path]:
 # ------------------------------------------------------------------------------------ atlases made from FreeSurfer's
 
 
-def atlas_made(name: str, change) -> Path:  # noqa: ANN001
+def atlas_made(name: str, change) -> Path:
     """An atlas made of FreeSurfer's, class by class (kept beside the cases)."""
     out = calabel.ws() / "oracles" / "inputs" / "fs-ca-label-heads" / "atlases" / f"{name}.gca"
     if not out.is_file():

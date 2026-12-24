@@ -144,7 +144,7 @@ impl Histo {
 }
 
 /// The alignment list (§4.9 step 3) and its windows.
-const ALIGN: [i32; 27] = [
+pub(crate) const ALIGN: [i32; 27] = [
     4, 43, 52, 13, 53, 17, 41, 2, 3, 42, 50, 11, 8, 47, 7, 46, 18, 54, 10, 49, 12, 51, 16, 60, 28,
     14, 15,
 ];
@@ -210,10 +210,89 @@ impl Scales {
 pub struct Structures {
     /// Per prior point the structure of its voxels (its place in [`ALIGN`] from 1, 0 for none).
     of_point: Vec<u8>,
-    /// The bin size.
-    b: f64,
+    bins: Bins,
     /// Per aligned structure the histogram's counts and their sum.
     counts: Vec<(Vec<f32>, usize)>,
+}
+
+/// The bins of an image's histograms (§4.9 step 2).
+#[derive(Clone, Copy)]
+pub(crate) struct Bins {
+    least: f64,
+    /// (held in single precision)
+    pub size: f64,
+}
+
+impl Bins {
+    pub fn new(data: &[f32], stores: Stores) -> Bins {
+        let (vmin, vmax) = data
+            .par_chunks(4096)
+            .map(|c| {
+                c.iter()
+                    .fold((f32::INFINITY, f32::NEG_INFINITY), |(a, b), &v| {
+                        (a.min(v), b.max(v))
+                    })
+            })
+            .reduce(
+                || (f32::INFINITY, f32::NEG_INFINITY),
+                |a, b| (a.0.min(b.0), a.1.max(b.1)),
+            );
+        let (least, most) = (f64::from(vmin), f64::from(vmax));
+        let mut size = ((most - least) / 255.0) as f32 as f64;
+        if stores.whole_bins() && size < 1.0 {
+            size = 1.0;
+        }
+        Bins { least, size }
+    }
+
+    pub fn of(&self, v: f32) -> usize {
+        nint((f64::from(v) - self.least) / self.size).clamp(0, 255) as usize
+    }
+}
+
+/// A border voxel (§4.9 step 1): a face neighbour differs by 15 or more.
+pub(crate) fn is_border(data: &[f32], [w, h, d]: [usize; 3], o: usize) -> bool {
+    let wh = w * h;
+    let (x, y, z) = (o % w, (o / w) % h, o / wh);
+    let v = data[o];
+    [
+        if x > 0 { o - 1 } else { o },
+        if x + 1 < w { o + 1 } else { o },
+        if y > 0 { o - w } else { o },
+        if y + 1 < h { o + w } else { o },
+        if z > 0 { o - wh } else { o },
+        if z + 1 < d { o + wh } else { o },
+    ]
+    .into_iter()
+    .any(|q| (data[q] - v).abs() >= 15.0)
+}
+
+/// Where the renormalisation finds each structure's voxels: through a map of the image to the atlas
+/// ([`Structures`]), or by moving each one onto the image ([`crate::ca::moved`]).
+pub trait Find {
+    /// The size of the histograms' bins.
+    fn bin(&self) -> f64;
+    /// A histogram whose peak holds less of it is no structure's (step 3.5).
+    fn least_share(&self) -> f64 {
+        0.01
+    }
+    /// What the histograms of the atlas and of the image share at least (step 3.6).
+    fn least_overlap(&self) -> Option<f64> {
+        None
+    }
+    /// The histogram of structure `k` of the alignment list, with how many voxels it counts; `sc`: the
+    /// scales of the structures before it. `Err`: the program's status.
+    fn counts(&mut self, p: &mut Process, k: usize, sc: &Scales) -> Result<(Vec<f32>, usize), i32>;
+}
+
+impl Find for Structures {
+    fn bin(&self) -> f64 {
+        self.bins.size
+    }
+
+    fn counts(&mut self, _: &mut Process, k: usize, _: &Scales) -> Result<(Vec<f32>, usize), i32> {
+        Ok(self.counts[k].clone())
+    }
 }
 
 /// The voxel type of the input, as far as the renormalisation asks.
@@ -243,7 +322,7 @@ impl Stores {
     }
 
     /// A class mean as the input's type holds it.
-    fn stored(self, m: f32) -> f64 {
+    pub(crate) fn stored(self, m: f32) -> f64 {
         let m = f64::from(m);
         match self {
             Stores::Bytes => m.round().clamp(0.0, 255.0),
@@ -316,48 +395,15 @@ impl Structures {
             .for_each(|(s, &k)| *s = if white(k) { k } else { 0 });
         let twice = erode(&s, input.dims);
         drop(s);
-        let (vmin, vmax) = data
-            .par_chunks(4096)
-            .map(|c| {
-                c.iter()
-                    .fold((f32::INFINITY, f32::NEG_INFINITY), |(a, b), &v| {
-                        (a.min(v), b.max(v))
-                    })
-            })
-            .reduce(
-                || (f32::INFINITY, f32::NEG_INFINITY),
-                |a, b| (a.0.min(b.0), a.1.max(b.1)),
-            );
-        let (vmin, vmax) = (f64::from(vmin), f64::from(vmax));
-        // the bin size held in single precision (step 2)
-        let mut b = ((vmax - vmin) / 255.0) as f32 as f64;
-        if stores.whole_bins() && b < 1.0 {
-            b = 1.0;
-        }
-        let bin_of = |v: f64| -> usize { nint((v - vmin) / b).clamp(0, 255) as usize };
-        // a border voxel (step 1): a face neighbour differs by 15 or more
-        let border = |o: usize| {
-            let (x, y, z) = (o % w, (o / w) % h, o / wh);
-            let v = data[o];
-            [
-                if x > 0 { o - 1 } else { o },
-                if x + 1 < w { o + 1 } else { o },
-                if y > 0 { o - w } else { o },
-                if y + 1 < h { o + w } else { o },
-                if z > 0 { o - wh } else { o },
-                if z + 1 < d { o + wh } else { o },
-            ]
-            .into_iter()
-            .any(|q| (data[q] - v).abs() >= 15.0)
-        };
+        let bins = Bins::new(data, stores);
         let whole = (0..d)
             .into_par_iter()
             .map(|z| {
                 let mut n = vec![[0u32; 256]; ALIGN.len()];
                 for o in z * wh..(z + 1) * wh {
                     let k = if white(once[o]) { twice[o] } else { once[o] };
-                    if k != 0 && data[o] != 0.0 && !border(o) {
-                        n[k as usize - 1][bin_of(f64::from(data[o]))] += 1;
+                    if k != 0 && data[o] != 0.0 && !is_border(data, input.dims, o) {
+                        n[k as usize - 1][bins.of(data[o])] += 1;
                     }
                 }
                 n
@@ -371,7 +417,7 @@ impl Structures {
             .unwrap_or_else(|| vec![[0u32; 256]; ALIGN.len()]);
         Structures {
             of_point,
-            b,
+            bins,
             counts: whole
                 .iter()
                 .map(|n| {
@@ -420,9 +466,9 @@ pub fn renormalize(
         p,
         "Starting GCAmapRenormalizeWithAlignment() without scales",
     );
-    let structures = Structures::new(atlas, input, inv, stores, None);
+    let mut structures = Structures::new(atlas, input, inv, stores, None);
     let weights = class_priors(atlas);
-    align(p, atlas, &structures, &weights, (base, place))?;
+    align(p, atlas, &mut structures, &weights, (base, place))?;
     line(
         p,
         format!(
@@ -438,7 +484,7 @@ pub fn renormalize(
 pub fn align(
     p: &mut Process,
     atlas: &mut Atlas,
-    structures: &Structures,
+    structures: &mut dyn Find,
     weights: &[f32],
     (base, place): (&[u8], &Place),
 ) -> Result<Scales, i32> {
@@ -458,7 +504,8 @@ pub fn align(
         computed: vec![false; nlabels],
     };
     line(p, "renormalizing input #0");
-    let b = structures.b;
+    let b = structures.bin();
+    let least_share = structures.least_share();
     // the atlas's histograms (step 3.3), every label's in one walk over the nodes: the sums of
     // single-precision priors, the nodes with z outermost and x innermost (a printed peak shows it)
     let mut histos: Vec<Option<Vec<f32>>> = vec![None; nlabels];
@@ -480,11 +527,11 @@ pub fn align(
     };
     for (k, &l) in ALIGN.iter().enumerate() {
         // 3.1, 3.2: the structure's histogram
+        let (counts, n) = structures.counts(p, k, &sc)?;
         let mut mr = Histo {
-            counts: structures.counts[k].0.clone(),
+            counts,
             pos: (0..256).map(|i| (i + 1) as f64 * b).collect(),
         };
-        let n = structures.counts[k].1;
         if let Some(ls) = crate::diag::switch("LARMORX_CAREG_RENORM_DUMP") {
             // a diagnostic (relay 36): the structure's MR histogram's counts
             let ls = ls.to_string_lossy().into_owned();
@@ -547,11 +594,12 @@ pub fn align(
             continue;
         }
         let share = m.map_or(0.0, |m| mr.counts[m] as f64);
-        if m.is_none() || share < 0.01 {
+        if m.is_none() || share < least_share {
             line(
                 p,
                 format!(
-                    "uniform distribution in MR -rejecting arbitrary fit (label #{l}), peak_threshold=0.010000, h_mri->counts[{}]={}",
+                    "uniform distribution in MR -rejecting arbitrary fit (label #{l}), peak_threshold={}, h_mri->counts[{}]={}",
+                    f("%.6f", least_share),
                     m.map_or(-1, |v| v as i64),
                     f("%.6f", share)
                 ),
@@ -567,6 +615,26 @@ pub fn align(
             .filter(|&i| mr.counts[i] > 0.025)
             .map(|i| at.counts[i] as f64)
             .sum();
+        if let Some(least) = structures.least_overlap().filter(|_| !matches!(l, 4 | 43))
+            && overlap <= least
+        {
+            line(
+                p,
+                format!(
+                    "overlap = {}, overlap_threshold = {}",
+                    f("%g", overlap),
+                    f("%g", least)
+                ),
+            );
+            line(
+                p,
+                format!(
+                    "insufficient overlap {} in histograms - rejecting",
+                    f("%2.4f", overlap)
+                ),
+            );
+            continue;
+        }
         // 3.7: the fit (`specs/freesurfer-maths.md` §5.6's linear fit): the best starts at the
         // correlation of scale 1, offset 0; a strictly larger value wins; the grid accumulated in
         // double from 0.025 by 0.01 while at most 4 (each sum rounded: the exact values decide

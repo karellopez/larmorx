@@ -9,6 +9,7 @@ use super::element::Fragments;
 use super::image::Image;
 use super::jpeg::Problem;
 use super::pixel::{Colour, Format, Scalar};
+use crate::jpeg2000;
 
 /// Why the pixels of a file are not read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -218,13 +219,81 @@ pub(super) fn jpeg(
     Ok((out, split))
 }
 
-/// `JPEG2000Codec::GetHeaderInfo`.
-pub(super) fn jpeg2000_header(_data: &[u8]) -> Option<Format> {
-    None
+/// The codestream of a frame up to its last end marker (its byte `0xd9`), out of the `.jp2` file some hold.
+fn codestream(data: &[u8]) -> Option<&[u8]> {
+    let end = data.iter().rposition(|b| *b == 0xd9)? + 1;
+    let data = &data[..end];
+    if data.starts_with(&jpeg2000::SIGNATURE) {
+        // A palette is not looked up.
+        return jpeg2000::codestream_of(data)
+            .ok()
+            .filter(|(_, b)| !b.palette)
+            .map(|(s, _)| s);
+    }
+    Some(data)
 }
 
-pub(super) fn jpeg2000(_image: &Image<'_>, _stream: &Fragments<'_>, _length: usize) -> Decoded {
-    Err(Failure::NotYet("JPEG 2000"))
+/// `check_comp_valid`: three samples a pixel are alike.
+fn alike(size: &jpeg2000::Size) -> bool {
+    let c = &size.components;
+    c.len() != 3 || c[1] == c[0] && c[2] == c[0]
+}
+
+/// The format of samples of these bits.
+fn format_of(p: jpeg2000::Precision, samples: usize) -> Format {
+    let mut f = Format::of(match p.bits {
+        0..=8 => Scalar::U8,
+        9..=16 => Scalar::U16,
+        _ => Scalar::U32,
+    });
+    f.set_stored(p.bits as u16);
+    f.signed = p.signed;
+    f.samples = samples as u16;
+    f
+}
+
+/// `JPEG2000Codec::GetHeaderInfo`.
+pub(super) fn jpeg2000_header(data: &[u8]) -> Option<Format> {
+    let size = jpeg2000::read_size(codestream(data)?).ok()?;
+    let samples = size.components.len();
+    (alike(&size) && matches!(samples, 1 | 3)).then(|| format_of(size.components[0], samples))
+}
+
+/// `JPEG2000Codec::Decode`: one codestream in all fragments of a single frame, or one in each fragment.
+pub(super) fn jpeg2000(image: &Image<'_>, stream: &Fragments<'_>, length: usize) -> Decoded {
+    let one = |data: &[u8]| -> Option<Vec<u8>> {
+        let jpeg2000::Picture { size, planes, .. } = jpeg2000::decode(codestream(data)?).ok()?;
+        let fits = |p: &jpeg2000::Plane| [p.width as u32, p.height as u32] == image.dims[..2];
+        if !alike(&size) || !planes.iter().all(fits) {
+            return None;
+        }
+        let wide = usize::from(format_of(size.components[0], 1).allocated / 8);
+        let mut out = vec![0; planes.iter().map(|p| p.values.len()).sum::<usize>() * wide];
+        for (k, p) in planes.iter().enumerate() {
+            let step = planes.len() * wide;
+            for (to, v) in out.chunks_exact_mut(step).zip(&p.values) {
+                to[k * wide..][..wide].copy_from_slice(&v.to_le_bytes()[..wide]);
+            }
+        }
+        Some(out)
+    };
+    let mut out = if image.three {
+        if stream.parts.len() != image.dims[2] as usize {
+            return Err(Failure::Broken);
+        }
+        let mut all = Vec::with_capacity(length);
+        for part in parts(stream) {
+            all.extend(one(part).ok_or(Failure::Broken)?);
+        }
+        all
+    } else {
+        one(&stream.joined()).ok_or(Failure::Broken)?
+    };
+    if out.len() < length {
+        return Err(Failure::Broken);
+    }
+    out.truncate(length);
+    Ok(out)
 }
 
 pub(super) fn jpeg_ls(_image: &Image<'_>, _stream: &Fragments<'_>, _length: usize) -> Decoded {

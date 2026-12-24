@@ -1,0 +1,180 @@
+// SPDX-License-Identifier: Apache-2.0 AND BSD-2-Clause
+//! JPEG 2000 (ISO/IEC 15444-1): codestreams and `.jp2` files, read as OpenJPEG reads them. ITK carries two versions of
+//! OpenJPEG, one for its own `.jp2` and `.j2k` files and one within GDCM for DICOM files; the standard fixes every step of
+//! the lossless mode, and both round the lossy one alike.
+
+mod block;
+mod codestream;
+mod mq;
+mod tile;
+mod wavelet;
+
+pub use codestream::{Precision, Size, read_size};
+
+/// Why a file is refused, in OpenJPEG's words where it has some.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("{0}")]
+pub struct Error(pub String);
+
+pub(crate) type Result<T> = std::result::Result<T, Error>;
+
+fn fail<T>(message: impl Into<String>) -> Result<T> {
+    Err(Error(message.into()))
+}
+
+/// The first bytes of a `.jp2` file: its signature box.
+pub const SIGNATURE: [u8; 12] = *b"\0\0\0\x0cjP  \r\n\x87\n";
+
+/// What a `.jp2` file says beside its codestream.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Boxes {
+    /// `EnumCS` of the first colour specification: 16 sRGB, 17 gray, 18 sYCC.
+    pub colour: Option<u32>,
+    /// The components are entries of a palette.
+    pub palette: bool,
+}
+
+/// The codestream of a `.jp2` file and what its boxes say (`jp2.c`).
+pub fn codestream_of(b: &[u8]) -> Result<(&[u8], Boxes)> {
+    if !b.starts_with(&SIGNATURE) {
+        return fail("The signature box must be the first box in the file.");
+    }
+    let mut out = Boxes::default();
+    let mut header = false;
+    let mut at = 0;
+    while let Some(head) = b.get(at..at + 8) {
+        let short = u32::from_be_bytes([head[0], head[1], head[2], head[3]]);
+        let (start, size) = match short {
+            0 => (at + 8, b.len() - at),
+            1 => match b.get(at + 8..at + 16) {
+                Some(v) => (
+                    at + 16,
+                    v.iter().fold(0u64, |n, b| n << 8 | u64::from(*b)) as usize,
+                ),
+                None => return fail("Stream error while reading JP2 Header box"),
+            },
+            n => (at + 8, n as usize),
+        };
+        let Some(end) = at.checked_add(size).filter(|e| *e >= start) else {
+            return fail("bad placed box");
+        };
+        match &head[4..8] {
+            b"jp2c" => {
+                if !header {
+                    return fail("bad placed jpeg codestream");
+                }
+                return Ok((&b[start..end.min(b.len())], out));
+            }
+            b"jp2h" => {
+                let Some(inside) = b.get(start..end) else {
+                    return fail("Stream error while reading JP2 Header box");
+                };
+                boxes(inside, &mut out);
+                header = true;
+            }
+            _ => {}
+        }
+        at = end;
+    }
+    fail("a JP2 file without a codestream")
+}
+
+fn boxes(mut b: &[u8], out: &mut Boxes) {
+    while b.len() >= 8 {
+        let size = u32::from_be_bytes([b[0], b[1], b[2], b[3]]) as usize;
+        let size = if size == 0 { b.len() } else { size };
+        let Some(body) = b.get(8..size) else {
+            return;
+        };
+        match &b[4..8] {
+            b"colr" if out.colour.is_none() && body.first() == Some(&1) => {
+                out.colour = body
+                    .get(3..7)
+                    .map(|v| u32::from_be_bytes([v[0], v[1], v[2], v[3]]));
+            }
+            b"pclr" => out.palette = true,
+            _ => {}
+        }
+        b = &b[size..];
+    }
+}
+
+/// A component's samples: those of the columns and rows its step leaves in the image.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Plane {
+    pub precision: Precision,
+    pub width: usize,
+    pub height: usize,
+    pub values: Vec<i32>,
+}
+
+/// A decoded picture.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Picture {
+    pub size: Size,
+    pub planes: Vec<Plane>,
+    /// The codestream has its end marker.
+    pub ended: bool,
+    /// Some precinct has no code-block, some tile stands in several parts, the main header holds the packet headers.
+    pub vacant: bool,
+    pub split: bool,
+    pub packed: bool,
+}
+
+/// Decodes a codestream.
+pub fn decode(b: &[u8]) -> Result<Picture> {
+    let stream = codestream::read(b)?;
+    let size = stream.size.clone();
+    let ceil = |v: u32, d: u32| v.div_ceil(d) as usize;
+    let mut planes: Vec<Plane> = size
+        .components
+        .iter()
+        .map(|&p| {
+            let width = ceil(size.x[1], p.dx) - ceil(size.x[0], p.dx);
+            let height = ceil(size.y[1], p.dy) - ceil(size.y[0], p.dy);
+            (p, width, height)
+        })
+        .map(|(precision, width, height)| Plane {
+            precision,
+            width,
+            height,
+            values: Vec::new(),
+        })
+        .collect();
+    let all: usize = planes
+        .iter()
+        .map(|p| p.width.saturating_mul(p.height))
+        .fold(0, usize::saturating_add);
+    if all > 1 << 33 {
+        return fail("an image too large");
+    }
+    for p in &mut planes {
+        p.values = vec![0; p.width * p.height];
+    }
+    let mut vacant = false;
+    for index in 0..stream.tiles.len() {
+        if !stream.tiles[index].seen {
+            continue;
+        }
+        for (part, p) in tile::decode(&stream, index)?.into_iter().zip(&mut planes) {
+            vacant |= part.vacant;
+            let across = (part.x[1] - part.x[0]).max(0) as usize;
+            if across == 0 {
+                continue;
+            }
+            let x = part.x[0] as usize - ceil(size.x[0], p.precision.dx);
+            let y = part.y[0] as usize - ceil(size.y[0], p.precision.dy);
+            for (j, row) in part.values.chunks_exact(across).enumerate() {
+                p.values[(y + j) * p.width + x..][..across].copy_from_slice(row);
+            }
+        }
+    }
+    Ok(Picture {
+        size,
+        planes,
+        ended: stream.ended,
+        vacant,
+        split: stream.split,
+        packed: stream.packed,
+    })
+}

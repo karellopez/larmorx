@@ -32,6 +32,7 @@ mod gdcm;
 mod gipl;
 mod hdf5;
 mod jpeg;
+mod jpeg2000;
 mod meta;
 mod mgh;
 mod minc;
@@ -665,6 +666,7 @@ pub fn read_header(path: &Path, format: Format, notices: &mut Notices) -> Result
         Format::Gipl => gipl::read_header(path),
         Format::Hdf5 => hdf5::read_header(path),
         Format::Jpeg => jpeg::read_header(path),
+        Format::Jpeg2000 => jpeg2000::read_header(path, notices),
         Format::Png => png::read_header(path),
         Format::Meta => meta::read_header(path),
         Format::Mgh => mgh::read_header(path),
@@ -687,6 +689,7 @@ pub fn read(path: &Path, format: Format, notices: &mut Notices) -> Result<(Heade
         Format::Gipl => gipl::read(path, notices),
         Format::Hdf5 => hdf5::read(path),
         Format::Jpeg => jpeg::read(path, notices),
+        Format::Jpeg2000 => jpeg2000::read(path, notices),
         Format::Png => png::read(path),
         Format::Meta => meta::read(path, notices),
         Format::Mgh => mgh::read(path, notices),

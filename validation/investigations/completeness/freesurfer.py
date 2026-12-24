@@ -122,6 +122,8 @@ class Killed(Exception):
 
 
 KILLED = "the memory box ended it beside others"
+#: The seed both programs get when a call on a head differs (without one FreeSurfer draws from the clock).
+SEED = "1234"
 
 
 class Judge:
@@ -507,9 +509,10 @@ class Judge:
             seen += 1
             if seen > 3:
                 break
-            code, bad, text, line, _ = self.twin(i.program, t)
+            code, bad, text, line, seeded = self.twin(i.program, t)
             if code == 0 and not bad and not text:
-                return said("yes", "" if t.text in row.detail else shown(t.text))
+                how = "" if t.text in row.detail else shown(t.text)
+                return said("yes", f"{how} [{line}]".strip() if seeded == "seed" else how)
             if code == 0:
                 return said("differs", f"{'; '.join(bad or text)[:200]} ({shown(t.text)})")
             if code == -5:
@@ -546,15 +549,20 @@ class Judge:
             try:
                 if t.hand is not None:
                     return self.twin_by_hand(program, t.hand, limit)
-                fs, lx, _ = r.run(
-                    t.call,
-                    program,
-                    self.candidate("replica"),
-                    limit,
-                    t.edit,
-                    exe,
-                    head=self.head,
-                )
+                for seed in ("", SEED):
+                    fs, lx, _ = r.run(
+                        t.call,
+                        program,
+                        self.candidate("replica"),
+                        limit,
+                        t.edit,
+                        exe,
+                        head=self.head,
+                        seed=seed,
+                    )
+                    # (a difference may be the clock's: random numbers no seed was given for)
+                    if fs.code != 0 or 137 in (fs.code, lx.code) or not any(r.last):
+                        break
             except LookupError as e:
                 return [-3, [str(e)[:120]], [], "", ""]
             except (subprocess.TimeoutExpired, TimeoutError):
@@ -566,7 +574,14 @@ class Judge:
                 raise Killed
             if memory_of(lx.notices):
                 bad, said = [x for x in bad if x.startswith(("exit", "files"))], []
-            return [fs.code, bad, said, last_line(lx if fs.code == 0 else fs), ""]
+            seeded = f"with FREESURFER_SEED={seed}: the clock seeds it otherwise" if seed else ""
+            return [
+                fs.code,
+                bad,
+                said,
+                seeded or last_line(lx if fs.code == 0 else fs),
+                "seed" if seeded else "",
+            ]
 
         name = f"{t.call.key}:{t.edit or ''}" if t.call else f"hand:{t.hand.inputs}:{t.hand.words}"
         try:

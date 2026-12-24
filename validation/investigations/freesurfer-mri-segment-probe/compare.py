@@ -74,7 +74,8 @@ NOT_COMPARABLE = frozenset(
 POLICY = oracle_cache.Policy(
     threads=1, family="freesurfer", formats="freesurfer", volatile=(r"TimeStamp: \S+",)
 )
-STAMP = re.compile(r"TimeStamp: \S+")
+#: The time and the kernel (a cached run may be from before an update of the machine).
+STAMP = re.compile(r"(TimeStamp|PlatformVersion): \S+")
 TIMING = re.compile(r"^(white matter segmentation took) .* minutes$", re.M)
 #: Never a diagnostic setting on the official program (its own options or the variables).
 DIAG_ARG = re.compile(r"^--?diag", re.I)
@@ -389,7 +390,7 @@ def heads(ws: Path) -> tuple[Path, list[Case]]:
 def mask(text: str, port: bool, folder: Path) -> str:
     """The messages without what differs between the sides: the time (``--all-info``'s report
     and the timing line), the case's folder, the candidate's notices."""
-    text = STAMP.sub("TimeStamp: <time>", text)
+    text = STAMP.sub(r"\1: <masked>", text)
     text = TIMING.sub(r"\1 <time> minutes", text)
     text = text.replace(str(folder), "<folder>")
     if port:

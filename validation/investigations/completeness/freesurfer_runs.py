@@ -342,11 +342,12 @@ class Replays:
 
     def run(self, call: Call, program: str, candidate: list[str], timeout: float,
             edit: Edit | None = None, official: Path | None = None, again: bool = False,
-            head: Head | None = None) -> tuple[Side, Side, tuple]:  # fmt: skip
+            head: Head | None = None, seed: str = "") -> tuple[Side, Side, tuple]:  # fmt: skip
         """FreeSurfer's side, the candidate's, and what the entry says changes from run to run. ``edit``: other words
         for the call, on its inputs, which FreeSurfer (``official``) then runs too. ``again``: where larmorx's result is not the
         stored one, FreeSurfer runs once more (``self.varies`` says what that showed). ``head``: the call's small files
-        replaced by that head's (``self.replaced``: how many), which FreeSurfer then runs on too."""
+        replaced by that head's (``self.replaced``: how many), which FreeSurfer then runs on too. ``seed``: both programs draw
+        their random numbers from it (``FREESURFER_SEED``) and not from the clock."""
         entry = self.store.read(call.key)
         if entry is None:
             raise LookupError(call.key)
@@ -362,6 +363,8 @@ class Replays:
                 args = [rerun._fill(a, values) for a in entry["template"]]
                 env = {k: rerun._fill(v, values) for k, v in entry.get("rerun_env", {}).items()}
                 env.setdefault("USER", "probe")
+                if seed:
+                    env["FREESURFER_SEED"] = seed
                 env.setdefault("HOME", str(prep.home) if getattr(prep, "home", None) else str(root))
                 cwd = Path(values["cwd"]) if entry["parts"].get("cwd") else root
                 if head is not None:

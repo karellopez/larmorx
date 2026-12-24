@@ -1043,16 +1043,19 @@ def mapped(line: Line) -> Choices:
 
         def cylinder(v: int, c: int, _: np.ndarray) -> list[Choice]:
             normal = normals[(triangles == v).any(1)].sum(0)
-            normal = normal / np.sqrt((normal**2).sum())
+            length = np.sqrt((normal**2).sum())
+            normal = normal if length == 0 else normal / length
             away = centres - points[v].astype(float)
             along = np.abs(away @ normal)
             r = (away**2).sum(1)
             across = np.sqrt(np.maximum(r - along**2, 0))
             wide = thickness[v]
             ends = [(along, wide / 2), (across, wide)]
-            if "-legacy-bug" in line.options:
-                # (the box of indices around a ball: how far beyond its end a voxel stands)
-                reach = wide * np.sqrt((back[:3, :3] ** 2).sum(1))
+            old = "-legacy-bug" in line.options
+            if old or length == 0:
+                # (the box of indices around a ball: how far beyond its end a voxel stands. A vertex without a normal has
+                # no other limit)
+                reach = wide * (1 if old else np.sqrt(5) / 2) * np.sqrt((back[:3, :3] ** 2).sum(1))
                 middle = back[:3, :3] @ points[v] + back[:3, 3]
                 ends[1] = ((np.abs(voxels - middle) - reach).max(1), 0)
             maybe = np.logical_and.reduce([d <= limit + EQUAL for d, limit in ends])

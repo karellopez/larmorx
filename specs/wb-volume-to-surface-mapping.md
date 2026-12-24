@@ -140,11 +140,13 @@ column (all settings at their defaults).
 
 For each vertex the voxels of *ribbon-roi*'s first map above 0 whose centre is, from the vertex, less than half the
 thickness along the vertex's normal and less than the thickness across it. The normal is the sum of the unit normals
-of the vertex's triangles, brought to length 1. Weights: exp(-r^2 / (2 sigma^2)), r the distance to the vertex, divided
-by their sum; the value is the weighted sum, 0 without a voxel. *sigma* 0 gives NaN. The voxels' places come from
-*ribbon-roi*'s own header, which may differ from *volume*'s by a thousandth. A thickness or a normal that is no number (the
-vertex of a triangle with such a corner) lets no voxel in. The box of indices that is looked at ends as in §4.2, WB-23
-included.
+of the vertex's triangles, brought to length 1. Weights: exp(-r^2 / (2 sigma^2)), r the distance to the vertex,
+divided by their sum; the value is the weighted sum, 0 without a voxel. *sigma* 0 gives NaN. The voxels' places come
+from *ribbon-roi*'s own header, which may differ from *volume*'s by a thousandth. A thickness or a normal that is no
+number (the vertex of a triangle with such a corner) lets no voxel in. The box of indices that is looked at reaches,
+along each axis, sqrt(5) / 2 times the thickness from the vertex's index (times the voxels in a millimetre at right
+angles to the other two axes), and ends as in §4.2, WB-23 included. At a vertex without a triangle the normal is 0,
+and every voxel of the box counts.
 
 `-legacy-bug`: without the condition across the normal; the voxels are instead those of the smallest box of indices
 that holds a ball of the thickness's radius around the vertex.

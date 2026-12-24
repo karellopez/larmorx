@@ -15,8 +15,8 @@ setting.
   FreeSurfer takes 30 to 60 s a case once, then the cache answers. Where FreeSurfer crashes, its lines count as far as it
   had written them.
 - **`heads.py fs|compare --candidate '<command>' [--only <names>] [--keep <folder>] [--jobs 3]`**: the options on the six
-  recorded heads with FreeSurfer's own atlas (recon-all's, one of 117 MB with labels above 100, and one of T1 and proton
-  density made from recon-all's: FreeSurfer 8.2.0 ships none). Each head's image is changed by the case's own seed (a ramp
+  recorded heads with FreeSurfer's own atlas (recon-all's, and two made from it: one with the brain stem under
+  a number above 100, one of T1 and proton density, of which FreeSurfer 8.2.0 ships none). Each head's image is changed by the case's own seed (a ramp
   of 6 %, noise of 1.5), so nothing can be fitted to it beforehand. FreeSurfer takes 5 minutes to 2 hours a case once, at one
   thread; two at once need a box of 10 GiB. What was compared is kept with `--keep`.
 - **`again.py --candidate '<command>' --out <folder> [--match <text>] [--jobs 4]`**: every labelling that FreeSurfer has already

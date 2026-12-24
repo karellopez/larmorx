@@ -2,7 +2,7 @@
 //! `-renormalize_iter`, `-cross-sequence` and `-cross-sequence-new` (`specs/mri_ca_label.md` §5.17): the
 //! atlas's intensities scaled by the image's histograms, label by label or by tissue.
 
-use larmorx_core::defects::FS_1352;
+use larmorx_core::defects::{FS_1352, FS_1353};
 use larmorx_fs_core::maths::histo::Histogram;
 use larmorx_fs_core::maths::{Output, Returned};
 use larmorx_fs_core::{Process, Stop};
@@ -229,6 +229,13 @@ pub(crate) fn by_label(
         );
         sc.scale[usize::from(l)] = f64::from(scale);
         if l > 100 && p.mode().reproduce() {
+            // (FreeSurfer's loop ends here: the scales of the labels after it are memory, 1 here)
+            if labels.last().is_some_and(|&last| last > l) {
+                p.note(
+                    &FS_1353,
+                    "a label the loop over the labels never reached: scaled by 1",
+                );
+            }
             ended = true;
             break;
         }

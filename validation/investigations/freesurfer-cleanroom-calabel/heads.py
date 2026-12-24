@@ -36,7 +36,7 @@ from small import calabel, oracle_cache  # noqa: E402
 N = 256
 CALL = "-relabel_unlikely 9 .3 -prior 0.5 -align"
 END = "norm.mgz t.m3z {atlas} o.mgz"
-#: Each case: the head, and the arguments ({atlas}: FreeSurfer's atlas; {many}: :func:`many`; {pd}: :func:`tissue_bytes`).
+#: Each case: the head, and the arguments ({atlas}: FreeSurfer's atlas; {stem}: :func:`stem_bytes`; {pd}: :func:`tissue_bytes`).
 CASES = {
     "plain": ("ds000005", END),
     "edges": ("ds000228", f"-e 1 -w 1 step {END}"),
@@ -58,8 +58,8 @@ CASES = {
     "right-histogram": ("ds002422", f"-rh -h -relabel_unlikely 5 .1 -w 1 step -write_likelihood lk.mgz {END}"),
     "gaussian": ("ds005454", f"-gsmooth 3 -w 1 step -write_likelihood lk.mgz -relabel_unlikely 5 .1 {END}"),
     "subjects": ("ds002422", f"-histo-norm -w 1 step -write_likelihood lk.mgz {END}"),
-    "iterate": ("ds000228", "-renormalize_iter 9 1 -w 1 step -save_gca q.gca -write_likelihood lk.mgz norm.mgz t.m3z {many} o.mgz"),
-    "cross-sequence": ("ds004173", "-cross-sequence -save_gca q.gca -write_likelihood lk.mgz norm.mgz t.lta {many} o.mgz"),
+    "iterate": ("ds000228", "-renormalize_iter 9 1 -w 1 step -save_gca q.gca -write_likelihood lk.mgz norm.mgz t.m3z {stem} o.mgz"),
+    "cross-sequence": ("ds004173", "-cross-sequence -save_gca q.gca -write_likelihood lk.mgz norm.mgz t.m3z {stem} o.mgz"),
     "tissues": ("ds005454", f"-cross-sequence-new -w 1 step -save_gca q.gca -write_likelihood lk.mgz {END}"),
     "aqueduct": ("ds004173", "-sa-aqueduct seg.mgz norm.mgz o.mgz"),
     "aqueduct-other": ("ds000228", "-sa-aqueduct seg.mgz bm.mgz o.mgz"),
@@ -166,13 +166,40 @@ def tissue_bytes(b: bytes) -> bytes:
     return b"".join([*out, bytes(tail)])
 
 
-def many() -> Path:
-    """The one atlas of FreeSurfer's with labels above 100 (the vermis, the pons, the head's tissues)."""
-    return Path(calabel.careg.fill(["{atlas}"])[0]).parent / "aseg+spmhead+vermis+pons.ixi.gca"
+def stem_bytes(b: bytes) -> bytes:
+    """The brain stem under a number above 100 (the pons, 174), which FreeSurfer's loop over the labels needs to end
+    (FS-1352); the last label, so that no scale is left to memory (FS-1353: FreeSurfer's one atlas with such labels
+    leaves two to it)."""
+    out, o = bytearray(b), 44
+    head = struct.unpack(">fff3i3i2i", b[:44])
+
+    def rename(at: int) -> None:
+        if struct.unpack_from(">i", out, at)[0] == 16:
+            struct.pack_into(">i", out, at, 174)
+
+    for _ in range(head[6] * head[7] * head[8]):
+        o += 8
+        for _ in range(struct.unpack_from(">i", b, o - 8)[0]):
+            rename(o)
+            o += 12
+            for _ in range(6):
+                n = struct.unpack_from(">i", b, o)[0]
+                for k in range(n):
+                    rename(o + 4 + 8 * k)
+                o += 4 + 8 * n
+    for _ in range(head[3] * head[4] * head[5]):
+        o += 8
+        for _ in range(struct.unpack_from(">i", b, o - 8)[0]):
+            rename(o)
+            o += 8
+    return bytes(out)
 
 
 def fill(args: str) -> list[str]:
-    made = {"{pd}": lambda: atlas_made("pd", tissue_bytes), "{many}": many}
+    made = {
+        "{pd}": lambda: atlas_made("pd", tissue_bytes),
+        "{stem}": lambda: atlas_made("stem", stem_bytes),
+    }
     out = [str(made[w]()) if w in made else w for w in args.split()]
     return calabel.careg.fill(out)
 

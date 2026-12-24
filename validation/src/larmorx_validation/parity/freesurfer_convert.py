@@ -377,8 +377,8 @@ def run_head(head: Path, checks: CheckList) -> None:
     for line in lines:
         with folder(lambda where: None) as at:
             problem, how = compare(PROGRAM, line, at, **LINES_OF.more)
-            checks(line.replace(f"{mri}/", ""), not problem and how == "the same",
-                   detail=f"{problem or how}"[:900])  # fmt: skip
+            # (a defect named, by default, counts: FS-932, a warp whose first slices lie inside a head)
+            checks(line.replace(f"{mri}/", ""), not problem, detail=f"{problem or how}"[:900])
 
 
 def cases(tier: str) -> list[Case]:

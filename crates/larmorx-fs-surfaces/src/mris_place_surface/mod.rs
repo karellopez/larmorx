@@ -280,11 +280,11 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         stats: &stats,
         options: &o,
         segmentation: labels.as_ref(),
-        whole: o.second.is_some(),
+        whole: o.second.is_some() || (o.midline && kind == Kind::Pial),
     };
     let mut whole = None;
     let volumes = match (&mut wm, &o.volume_out) {
-        (Some(wm), None) if o.second.is_none() => prepare::prepare(p, &mut brain, wm, &asked)?,
+        (Some(wm), None) if !asked.whole => prepare::prepare(p, &mut brain, wm, &asked)?,
         (Some(wm), out) => {
             let made = prepare::by_steps(p, &mut brain, wm, &asked, out.as_deref())?;
             whole = made.whole;
@@ -308,6 +308,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
             Volumes::new(p, &brain, None)?
         }
     };
+    // (a volume that was not made ready holds no marks)
     let whole = whole.or_else(|| o.second.is_some().then(|| brain.clone()));
     drop((brain, wm));
 
@@ -335,9 +336,14 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         smallest: smallest.into(),
         mean,
     };
-    match &volumes {
-        Volumes::Bytes(v) => run.hold(p, &mut s, &v.first)?,
-        Volumes::Numbers(v) => run.hold(p, &mut s, &v.first)?,
+    match (&volumes, &whole) {
+        // (the midline of a pial surface: the volume `--outvol` writes, with the bright voxels as they were: observed)
+        (_, Some(m)) if o.midline && kind == Kind::Pial => {
+            let unmarked = Grid::new(p, m, |v| v)?;
+            run.hold(p, &mut s, &unmarked)?;
+        }
+        (Volumes::Bytes(v), _) => run.hold(p, &mut s, &v.first)?,
+        (Volumes::Numbers(v), _) => run.hold(p, &mut s, &v.first)?,
     }
     let begun = s.at.clone();
     if o.smooth_late && o.smooth > 0 {

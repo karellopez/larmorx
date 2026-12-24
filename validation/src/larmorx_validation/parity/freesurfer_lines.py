@@ -342,7 +342,9 @@ def compare_recorded(
     # (after the voxels and five numbers come the tags, with the command line of either)
     count = int(np.prod(np.frombuffer(kept, ">i4", 7)[1:5]))
     end = 284 + count * {0: 1, 1: 4, 3: 4, 4: 2}[int(np.frombuffer(kept, ">i4", 7)[5])] + 20
-    call = " ".join(w.replace(f"{head}/mri/", "") for w in words)
+    # (files are named without this machine's folders)
+    plain = [w.replace(f"{head}/mri/", "") for w in words]
+    call = " ".join(re.sub(r"^/.*/freesurfer/8\.2\.0/", "$FREESURFER_HOME/", w) for w in plain)
     log = [mask(line) for line in said_in_log(head, program, Path(words[-1]).name)]
     for mode, threads in (("reproduce", 1), ("fix", 4)):
         with folder(lambda where: None) as at:

@@ -67,7 +67,8 @@ def of_a_head(rng: np.random.Generator, volume: np.ndarray, middle: tuple[int, .
 
 
 def main() -> int:
-    kind, seed, count, larmorx = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[4]
+    kind, seed, count = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+    larmorx = str(Path(sys.argv[4]).resolve())
     rng = np.random.default_rng(seed)
     home = freesurfer_env()
     env = {"PATH": f"{home['FREESURFER_HOME']}/bin:/usr/bin:/bin", "LC_ALL": "C", "FS_DISABLE_LANG": "1", "OMP_NUM_THREADS": "1", "NO_AVERAGE305": "1", **home}  # fmt: skip

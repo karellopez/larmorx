@@ -2,7 +2,7 @@
  "environment": {
   "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
   "larmorx": "0.1.0rc1",
-  "larmorx_commit": "77b900105816",
+  "larmorx_commit": "6f93e6b07eda",
   "larmorx_testdata_commit": "c9e326c56e38",
   "logical_cpus": 32,
   "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
@@ -38,7 +38,7 @@
    "reported": {
     "how they compare": 42
    },
-   "seconds": 1.443,
+   "seconds": 1.229,
    "status": "pass"
   },
   {
@@ -54,7 +54,7 @@
    "reported": {
     "how they compare": 2
    },
-   "seconds": 0.787,
+   "seconds": 0.757,
    "status": "pass"
   },
   {
@@ -68,9 +68,9 @@
    },
    "reason": "",
    "reported": {
-    "how they compare": 57
+    "how they compare": 53
    },
-   "seconds": 10.33,
+   "seconds": 6.354,
    "status": "pass"
   },
   {
@@ -84,9 +84,9 @@
    },
    "reason": "",
    "reported": {
-    "how they compare": 27
+    "how they compare": 8
    },
-   "seconds": 9.108,
+   "seconds": 3.517,
    "status": "pass"
   },
   {
@@ -100,9 +100,9 @@
    },
    "reason": "",
    "reported": {
-    "how they compare": 27
+    "how they compare": 26
    },
-   "seconds": 2.756,
+   "seconds": 1.581,
    "status": "pass"
   },
   {
@@ -118,7 +118,7 @@
    "reported": {
     "how they compare": 15
    },
-   "seconds": 1.788,
+   "seconds": 1.086,
    "status": "pass"
   },
   {
@@ -134,7 +134,7 @@
    "reported": {
     "how they compare": 24
    },
-   "seconds": 5.819,
+   "seconds": 3.183,
    "status": "pass"
   },
   {
@@ -150,7 +150,7 @@
    "reported": {
     "how they compare": 500
    },
-   "seconds": 261.682,
+   "seconds": 62.91,
    "status": "pass"
   },
   {
@@ -164,9 +164,9 @@
    },
    "reason": "",
    "reported": {
-    "how they compare": 269
+    "how they compare": 163
    },
-   "seconds": 163.503,
+   "seconds": 28.546,
    "status": "pass"
   },
   {
@@ -180,7 +180,7 @@
     "-a cut.log -xform transforms/talairach.lta -segmentation aseg.presurf.mgz -ctab $FREESURFER_HOME/SubCorticalMassLUT.txt wm.mgz filled.mgz (reproduce, 1 threads): the recorded volume, every byte": 0
    },
    "reason": "",
-   "seconds": 4.893,
+   "seconds": 3.777,
    "status": "pass"
   },
   {
@@ -194,7 +194,7 @@
     "-a cut.log -xform transforms/talairach.lta -segmentation aseg.presurf.mgz -ctab $FREESURFER_HOME/SubCorticalMassLUT.txt wm.mgz filled.mgz (reproduce, 1 threads): the recorded volume, every byte": 0
    },
    "reason": "",
-   "seconds": 8.336,
+   "seconds": 4.28,
    "status": "pass"
   },
   {
@@ -208,7 +208,7 @@
     "-a cut.log -xform transforms/talairach.lta -segmentation aseg.presurf.mgz -ctab $FREESURFER_HOME/SubCorticalMassLUT.txt wm.mgz filled.mgz (reproduce, 1 threads): the recorded volume, every byte": 0
    },
    "reason": "",
-   "seconds": 6.553,
+   "seconds": 3.535,
    "status": "pass"
   },
   {
@@ -222,7 +222,7 @@
     "-a cut.log -xform transforms/talairach.lta -segmentation aseg.presurf.mgz -ctab $FREESURFER_HOME/SubCorticalMassLUT.txt wm.mgz filled.mgz (reproduce, 1 threads): the recorded volume, every byte": 0
    },
    "reason": "",
-   "seconds": 8.626,
+   "seconds": 5.803,
    "status": "pass"
   },
   {
@@ -236,7 +236,7 @@
     "-a cut.log -xform transforms/talairach.lta -segmentation aseg.presurf.mgz -ctab $FREESURFER_HOME/SubCorticalMassLUT.txt wm.mgz filled.mgz (reproduce, 1 threads): the recorded volume, every byte": 0
    },
    "reason": "",
-   "seconds": 6.312,
+   "seconds": 4.927,
    "status": "pass"
   },
   {
@@ -250,7 +250,7 @@
     "-a cut.log -xform transforms/talairach.lta -segmentation aseg.presurf.mgz -ctab $FREESURFER_HOME/SubCorticalMassLUT.txt wm.mgz filled.mgz (reproduce, 1 threads): the recorded volume, every byte": 0
    },
    "reason": "",
-   "seconds": 6.07,
+   "seconds": 3.396,
    "status": "pass"
   },
   {
@@ -264,7 +264,7 @@
     "-a cut.log -xform transforms/talairach.lta -segmentation aseg.presurf.mgz -ctab $FREESURFER_HOME/SubCorticalMassLUT.txt wm.mgz filled.mgz (reproduce, 1 threads): the recorded volume, every byte": 0
    },
    "reason": "",
-   "seconds": 7.576,
+   "seconds": 3.788,
    "status": "pass"
   },
   {
@@ -278,7 +278,7 @@
     "-a cut.log -xform transforms/talairach.lta -segmentation aseg.presurf.mgz -ctab $FREESURFER_HOME/SubCorticalMassLUT.txt wm.mgz filled.mgz (reproduce, 1 threads): the recorded volume, every byte": 0
    },
    "reason": "",
-   "seconds": 5.773,
+   "seconds": 3.276,
    "status": "pass"
   },
   {
@@ -292,7 +292,7 @@
     "-a cut.log -xform transforms/talairach.lta -segmentation aseg.presurf.mgz -ctab $FREESURFER_HOME/SubCorticalMassLUT.txt wm.mgz filled.mgz (reproduce, 1 threads): the recorded volume, every byte": 0
    },
    "reason": "",
-   "seconds": 7.32,
+   "seconds": 3.959,
    "status": "pass"
   },
   {
@@ -306,7 +306,7 @@
     "-a cut.log -xform transforms/talairach.lta -segmentation aseg.presurf.mgz -ctab $FREESURFER_HOME/SubCorticalMassLUT.txt wm.mgz filled.mgz (reproduce, 1 threads): the recorded volume, every byte": 0
    },
    "reason": "",
-   "seconds": 5.066,
+   "seconds": 3.606,
    "status": "pass"
   },
   {
@@ -320,7 +320,7 @@
     "-a cut.log -xform transforms/talairach.lta -segmentation aseg.presurf.mgz -ctab $FREESURFER_HOME/SubCorticalMassLUT.txt wm.mgz filled.mgz (reproduce, 1 threads): the recorded volume, every byte": 0
    },
    "reason": "",
-   "seconds": 6.046,
+   "seconds": 4.782,
    "status": "pass"
   },
   {
@@ -334,7 +334,7 @@
     "-a cut.log -xform transforms/talairach.lta -segmentation aseg.presurf.mgz -ctab $FREESURFER_HOME/SubCorticalMassLUT.txt wm.mgz filled.mgz (reproduce, 1 threads): the recorded volume, every byte": 0
    },
    "reason": "",
-   "seconds": 3.93,
+   "seconds": 3.165,
    "status": "pass"
   },
   {
@@ -348,7 +348,7 @@
     "-a cut.log -xform transforms/talairach.lta -segmentation aseg.presurf.mgz -ctab $FREESURFER_HOME/SubCorticalMassLUT.txt wm.mgz filled.mgz (reproduce, 1 threads): the recorded volume, every byte": 0
    },
    "reason": "",
-   "seconds": 5.428,
+   "seconds": 3.891,
    "status": "pass"
   }
  ],

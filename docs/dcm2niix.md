@@ -18,8 +18,8 @@ Parts 1, 2, 3 and 5 are done: a folder of DICOM files becomes its images with th
 | the 49 public validation sets, whole | the release, ten sets of options (`-a -c -d -f -i -j -l -m -n -p -q -v -x -y -z 3`, `--terse`) | 490 | 6,865 | 0 |
 | 2,400 folders of made-up series, and each 1,200 of them as one folder | the release, six sets of options | 14,412 | 71,032 | 0 |
 | the 49 public validation sets, with their **sidecars** | the release, eight sets of options (`-b y -b o -b i -ba -bi -bv -t`, names by `%h` and `%v`) | 392 | 7,817 | 0 |
-| the 49 public validation sets, **compressed** | the release, `-z i` at levels 1, 6 and 9 | GZRUNS | GZFILES | 0 |
-| 3,000 folders of made-up series that **tell much more** (`--told`: every element the reader knows, Siemens' protocol with every key, texts with accents, quotes and control characters) | the release, five sets of options with sidecars | 15,000 | TOLDFILES | 0 |
+| the 49 public validation sets, **compressed** | the release, `-z i` at levels 1, 6 and 9 | 147 | 2,188 | 0 |
+| 3,000 folders of made-up series that **tell much more** (`--told`: every element the reader knows, Siemens' protocol with every key, texts with accents, quotes and control characters) | the release, five sets of options with sidecars | 15,000 | 53,228 | 0 |
 | the public sets, up to three files of each folder | FreeSurfer's side, the release, three sets of the wrapper's options | 147 | 2,884 images | 0 |
 | ... the same files | FreeSurfer 8.2.0's own library | 49 | 854 images | 0 |
 | made-up series, one file each | FreeSurfer's side: the release (two sets of options) and FreeSurfer 8.2.0's own library | 3,600 | 3,745 images | 0 |

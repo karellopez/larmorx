@@ -181,8 +181,10 @@ def compare(folder: Path, options: str, args: argparse.Namespace) -> tuple:
         if set(made) != set(found) or other or theirs[:3] != ours[:3]:
             again = run(program, folder, at / "c", 165)
             filled = files(at / "c")
+            steady = set(made) == set(filled)  # or which images there are hangs on memory never set
             for name in sorted(set(made) ^ set(found)):
-                different.append(f"{name} only {'the program' if name in made else 'larmorx'}")
+                what = f"{name} only {'the program' if name in made else 'larmorx'}"
+                (different if steady else unset).append(what)
             for name in other:
                 same = name in filled and alike(made[name], filled[name])
                 a, b = made[name].read_bytes(), found[name].read_bytes()

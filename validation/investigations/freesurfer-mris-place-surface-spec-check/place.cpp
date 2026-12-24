@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // One placement of recon-all's (mris_place_surface), written from specs/mris_place_surface.md, specs/freesurfer-mris-place-surface.md
-// §8 and the library texts they name by those texts' own writer: CLOSED to the clean room (README.md). Plain loops, one thread, every
+// §8 to §13 and the library texts they name by those texts' own writer: CLOSED to the clean room (README.md). Plain loops, one thread, every
 // operation in the type the text names. Built with ../freesurfer-volume-probe/build.sh: the fits' inverse is ITK 4.13.2's vnl_qr<float>.
 //
 //   place <folder>
@@ -8,7 +8,7 @@
 // The folder (place.py makes it): param.txt (name and value a line), geometry.txt (eighteen numbers for the volume, then for the surface: extent, sizes, cosines, centre), targets.u8, moves.u8,
 // seg.i32 (x fastest), surf (the input surface), white.f32, other.f32 (positions the vertices are pinned to, and repelled from), still.u8 (1:
 // frozen at the start), pin.u8 (1: inside the label). For `mm` 1 (T2) or 2 (FLAIR), §9 of the text: second.mgz (the second volume), first.u8 (the
-// input volume as `--outvol` writes it), and the distance volumes and histograms are FreeSurfer's own functions, called by name (library.hpp; their texts are elsewhere). It writes out.f32, and prints what FreeSurfer prints, with a few words of its own after "##".
+// input volume as `--outvol` writes it), and the distance volumes and histograms are FreeSurfer's own functions, called by name (library.hpp; their texts are elsewhere). For `tps`: points.txt; `stop`: stop.u8, the mask; `alt_low`: special.u8 (1: the label's vertices). It writes out.f32, and prints what FreeSurfer prints, with a few words of its own after "##".
 #include "library.hpp"
 
 #include <algorithm>
@@ -128,13 +128,35 @@ static bool across(int l) {
   for (int i = 0; i < 16; i++) if (l == (par["left"] ? R[i] : L[i])) return true;
   return false;
 }
+static Bytes stop; static std::vector<char> special;  // --stopmask; --alt-border-low's vertices
+// --first-peak-d1 (1), -d2 (2), both (3): the first steep fall of the samples in place of the steepest
+static void first_peaks(const std::vector<f32> &t, const std::vector<f32> &s, int kind, f64 inside_hi, f64 border_hi, f64 border_low, f64 outside_low, f64 outside_hi, f64 &best, f64 &most, f64 &where, bool &peak) {
+  const int m = s.size(), half = 7; std::vector<f32> a(m + 1, 0), b(m + 1, 0); f32 top = 0;
+  for (int i = 0; i < m; i++) { top = std::max(top, s[i]); if (i > 0 && i < m - 1) a[i] = s[i + 1] - s[i - 1]; }
+  for (int i = 1; i < m - 1; i++) b[i] = a[i + 1] - a[i - 1];
+  if (!(best > 0 && top / 1.15 > best)) return;
+  int i, k; f32 deep = 0, mean = 1;
+  auto around = [&](const std::vector<f32> &z) { mean = 0; int c = 0; const int hi = std::min(i + half + 1, m); for (k = std::max(0, i - half); k < hi; k++) { mean += z[k]; c++; if (z[k] < z[i]) break; } mean /= c; };
+  for (i = 0; i < m; i++) { if (a[i] > 0) continue; deep = a[i]; around(a); if (deep < 0 && k > i + half) break; }
+  if (i < m - half && deep / mean > 1.5) { best = s[i]; most = fabs(a[i]); where = t[i]; peak = true; return; }
+  if (!(kind & 2)) return;
+  for (i = 0; i < m; i++) {
+    if (b[i] >= 0) continue;
+    deep = b[i]; around(b); if (i == 0 || i + 1 >= m) { printf("## a second difference at an end (not modelled)\n"); exit(4); }
+    f64 now = s[i], next = s[i + 1], before = s[i - 1]; if (before > inside_hi || before < border_low || next > outside_hi || next < outside_low || now > border_hi || now < border_low) continue;
+    if (deep < 0 && k > i + half && (k >= m || s[k])) break;
+  }
+  if (i < m - half && deep / mean > 1.5) { most = a[i]; int j; for (j = i + 1; j < m; j++) if (most > a[j]) break; if (j < m) i = j - 1; best = s[i]; most = fabs(a[i]); where = t[i]; peak = true; }
+}
 static void find_targets(f64 sigma) {
-  const f64 inside_hi = par["inside_hi"], border_hi = par["border_hi"], border_low = par["border_low"], outside_low = par["outside_low"], outside_hi = par["outside_hi"];
-  const bool pial = par["pial"]; const f32 step = xsize / 2, far = 10;
+  const f64 inside_hi = par["inside_hi"], border_hi = par["border_hi"], everywhere = par["border_low"], outside_low = par["outside_low"], outside_hi = par["outside_hi"];
+  const bool pial = par["pial"]; const f32 step = xsize / 2, far = par.count("cbv") ? 2 * par["cbv"] : 10; const int first_peak = par["first_peak"];
+  auto stopped = [](const f64 *q) { return !stop.empty() && sample(stop, q) > 0.5; };
   int wider = 0, frozen = 0, missing = 0, always = 0, out = 0, in = 0, peaks = 0, slopes = 0, least = 0, changed = 0, count = 0; f64 mean = 0, mean_in = 0, mean_out = 0, border = 0;
   std::fill(mark.begin(), mark.end(), 0);
   for (int v = 0; v < nv; v++) {
     if (still[v]) { targ[v] = p[v]; frozen++; continue; }
+    const f64 border_low = !special.empty() && special[v] ? par["alt_low"] : everywhere;
     f64 q[3], r[3]; voxel(p[v].x, p[v].y, p[v].z, q); voxel(p[v].x + n[v].x, p[v].y + n[v].y, p[v].z + n[v].z, r);
     f32 nx = r[0] - q[0], ny = r[1] - q[1], nz = r[2] - q[2], l = sqrtf((nx * nx + ny * ny) + nz * nz);
     if (fabsf(l) < 1.1920928955078125e-07f) continue;
@@ -144,24 +166,27 @@ static void find_targets(f64 sigma) {
     for (s = sigma; s <= 10 * sigma; s *= 2) {
       f32 t;
       auto place = [&](f32 t) { voxel(p[v].x + n[v].x * t, p[v].y + n[v].y * t, p[v].z + n[v].z * t, q); };
-      for (t = 0; t > -far; t -= step) { if (fabsf(t) + gone > far) break; place(t); if (slope(targets0, q, nx, ny, nz, s) >= 0) break; if (sample(targets, q) > border_hi) break; }
+      for (t = 0; t > -far; t -= step) { if (fabsf(t) + gone > far) break; place(t); if (slope(targets0, q, nx, ny, nz, s) >= 0) break; if (sample(targets, q) > border_hi || stopped(q)) break; }
       inner = t + step / 2;
-      for (t = 0; t < far; t += step) { if (fabsf(t) + gone > far) break; place(t); if (slope(targets0, q, nx, ny, nz, s) >= 0) break; if (sample(targets, q) < border_low) break; }
+      for (t = 0; t < far; t += step) { if (fabsf(t) + gone > far) break; place(t); if (slope(targets0, q, nx, ny, nz, s) >= 0) break; if (sample(targets, q) < border_low || stopped(q)) break; }
       outer = t - step / 2;
       if (inner <= 0 || outer >= 0) break;
     }
     if (inner > 0 && outer < 0) s = sigma;
     val2[v] = s; if (s > sigma) wider++;
     f64 best = -10, most = 0, where = 0, low = 10000, low_at = 0, next = 0; bool peak = false;
+    std::vector<f32> at_, seen_;  // the search's places and intensities
     for (f32 t = inner; t <= outer; t += 0.1) {
       auto place = [&](f64 a) { voxel(p[v].x + n[v].x * a, p[v].y + n[v].y * a, p[v].z + n[v].z * a, q); };
       auto near = [&](f32 a) { voxel(p[v].x + n[v].x * a, p[v].y + n[v].y * a, p[v].z + n[v].z * a, q); };
+      if (first_peak) near(t), at_.push_back(t), seen_.push_back(sample(targets, q));
       place(t - 0.1); f64 before = sample(targets, q);
       if (!(before < inside_hi && before >= border_low)) continue;
       near(t); f64 now = sample(targets, q); if (now < low) low = now, low_at = t;
       place(t + 0.1); f64 after_slope = slope(targets0, q, nx, ny, nz, sigma);
       place(t - 0.1); f64 before_slope = slope(targets0, q, nx, ny, nz, sigma);
       near(t); f64 here = slope(targets0, q, nx, ny, nz, sigma);
+      if (!pial && first_peak && now > before && next > now) break;
       if (inside(q)) { auto k = [](f64 a) { return (int)(a < 0 ? a - 0.5 : a + 0.5); }; if (across(seg[((size_t)k(q[2]) * H + k(q[1])) * W + k(q[0])])) break; }
       if (pial) { place(t + 0.1); next = sample(targets, q); if (next < border_low) after_slope = 0; }
       if (fabs(here) > fabs(before_slope) && fabs(here) > fabs(after_slope) && now <= border_hi && now >= border_low) {
@@ -172,6 +197,7 @@ static void find_targets(f64 sigma) {
         if (next >= outside_low && next <= border_hi && next < outside_hi) where = t, most = fabs(here), best = now;
       }
     }
+    if (first_peak) first_peaks(at_, seen_, first_peak, inside_hi, border_hi, border_low, outside_low, outside_hi, best, most, where, peak);
     if (pial && !peak && where > 0) {
       bool gray = true;
       for (f32 t = where; t < where + 2; t += 0.1) { voxel(p[v].x + n[v].x * t, p[v].y + n[v].y * t, p[v].z + n[v].z * t, q); f64 a = sample(targets, q); if (a < outside_hi || a > border_hi) { gray = false; break; } }
@@ -359,7 +385,11 @@ static void freeze() {
   }
   int marked = 0, all = 0, sicks = 0; for (int v = 0; v < nv; v++) { marked += m[v]; sicks += ill[v]; if (m[v]) still[v] = 1; all += still[v]; }
   printf("#FML# MRISripMidline(): nmarked=%d, nmarked2=%d, nripped=%d\n", marked, sicks, all);
-  int c = 0; for (int v = 0; v < nv; v++) { if (still[v]) continue; for (f64 a = -2; a <= 2; a += 0.5) { f64 q[3]; voxel(p[v].x + a * n[v].x, p[v].y + a * n[v].y, p[v].z + a * n[v].z, q); if (nearest(q) == 247) { still[v] = 1; c++; break; } } }
+  int c = 0;
+  if (par["bg"]) for (int v = 0; v < nv; v++) { if (still[v]) continue; for (f64 a = -2; a <= 2; a += 0.5) { f64 q[3]; voxel(p[v].x + a * n[v].x, p[v].y + a * n[v].y, p[v].z + a * n[v].z, q); if (one_of(nearest(q), {12, 51, 11, 50, 138, 139, 26, 58})) { still[v] = 1; c++; break; } } }
+  if (par["bg"]) printf("MRISripBasalGanglia(): 0 -2 2 0.5 ripped %d\n", c);
+  auto held = [&](int l) { return l == 247 || (par["wmsa"] && l >= 77 && l <= 79) || (par["lesion"] && (l == 25 || l == 57)); };
+  c = 0; for (int v = 0; v < nv; v++) { if (still[v]) continue; for (f64 a = -2; a <= 2; a += 0.5) { f64 q[3]; voxel(p[v].x + a * n[v].x, p[v].y + a * n[v].y, p[v].z + a * n[v].z, q); if (held(nearest(q))) { still[v] = 1; c++; break; } } }
   printf("MRISripSegs(): -2 2 0.5 ripped %d\n", c);
 }
 // ------------------------------------------------------------------ the gradient (options spec §9.2)
@@ -737,6 +767,8 @@ static int run(int argc, char **argv) {
   W = par["width"]; H = par["height"]; D = par["depth"]; xsize = par["xsize"]; vsize = par["vsize"];
   auto bytes = [](const char *f) { auto b = slurp(f); return Bytes(b.begin(), b.end()); };
   targets = bytes("targets.u8"); moves = bytes("moves.u8"); targets0 = targets; for (auto &v : targets0) if (v == 255) v = 0;
+  if (par["stop"]) stop = bytes("stop.u8");
+  if (par.count("alt_low")) special = slurp("special.u8");
   if (par["mm"]) { library::read(dir + "/surf", dir + "/second.mgz"); second = library::values(library::second); auto b = slurp("first.u8"); for (char c : b) first.push_back((unsigned char)c); }
   if (par["tps"]) { if (!par["mm"]) library::read(dir + "/surf", ""); auto t = slurp("points.txt"); t.push_back(0); char *s = t.data(), *e; for (;;) { f32 v = strtof(s, &e); if (e == s) break; points_given.push_back(v); s = e; } }
   { auto b = slurp("seg.i32"); seg.resize(b.size() / 4); memcpy(seg.data(), b.data(), b.size()); }

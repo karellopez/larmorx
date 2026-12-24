@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-"""``specs/freesurfer-mris-place-surface.md`` §9 to §12, the calls recon-all's three placements do not make: the model beside FreeSurfer
+"""``specs/freesurfer-mris-place-surface.md`` §9 to §12 and §14, the calls recon-all's three placements do not make: the model beside FreeSurfer
 8.2.0's own program (closed: README.md).
 
-    more.py --model <binary> --work <folder> [recorded limits flair edges points fit]
+    more.py --model <binary> --work <folder> [recorded limits flair edges points fit longitudinal sick peaks peak myelin]
 
 ``recorded``: the surfaces recon-all ``-T2pial`` left of ds000256-sub-CTS203, both hemispheres (the recordings are only read, a copy is
 worked on). The others run the official program through the oracle cache, on one hemisphere of that copy (``FLAIR.mgz`` and the points
@@ -23,6 +23,7 @@ from pathlib import Path
 
 import nibabel as nib
 import numpy as np
+from scipy import ndimage
 
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "freesurfer-mri-ca-register-compare")]
@@ -33,6 +34,9 @@ from larmorx_validation import oracle_cache  # noqa: E402
 RUN = "freesurfer-8.2.0/runs/ds000256-sub-CTS203-classic-t2pial/subjects/sub-CTS203"
 IN = careg.ws() / "oracles" / "inputs" / "fs-place-surface-more"
 HEAD = IN / "head"
+SICK = (
+    IN / "sick"
+)  # the same with lesions and hypointensities in its segmentation, a label and a mask
 LINES = re.compile(r"^\d{3}: |^rms = |RMS incr|^mean border|maximum number|^#SI|intersect|^#@%|^#@#|surface locations|^\((?:box|region)|^Changed|^edge len")  # fmt: skip
 VOLATILE = (
     *careg.VOLATILE,
@@ -86,7 +90,27 @@ def head() -> None:
     (HEAD / "points.txt").write_text("\n".join(" ".join(f"{c:.9g}" for c in x) for x in q) + "\n")
     given = [{"coordinates": dict(zip("xyz", x, strict=True)), "legacy_stat": 1} for x in q]
     (HEAD / "points.json").write_text(json.dumps({"data_type": "fs_pointset", "points": given, "vox2ras": "tkreg", "version": 1}))  # fmt: skip
+    lesions()
     (IN / "DONE").write_text("made by more.py\n")
+
+
+def lesions() -> None:
+    shutil.copytree(HEAD, SICK, dirs_exist_ok=True)
+    im = nib.load(HEAD / "mri" / "aseg.presurf.mgz")
+    seg = np.asarray(im.dataobj).astype(np.int32)
+    p = place.surface(HEAD / "surf" / "rh.white.preaparc")[0]
+    rng = np.random.default_rng(23)
+    grid = np.indices(seg.shape).reshape(3, -1).T
+    for k, v in enumerate(rng.choice(len(p), 40, replace=False).tolist()):
+        at = np.array([128 - p[v, 0], 128 - p[v, 2], 128 + p[v, 1]]) + rng.normal(0, 2, 3)
+        near = ((grid - at) ** 2).sum(1) <= rng.uniform(1.5, 5) ** 2
+        seg[tuple(grid[near].T)] = (25, 57, 77, 78, 79)[k % 5]
+    nib.save(nib.MGHImage(seg, im.affine, im.header), SICK / "mri" / "aseg.presurf.mgz")
+    mask = ndimage.binary_dilation(np.isin(np.asarray(im.dataobj), (51, 49, 53)), iterations=6)
+    nib.save(nib.MGHImage(mask.astype(np.uint8), im.affine), SICK / "mri" / "stop.mgz")
+    some = np.flatnonzero((p[:, 1] > -30) & (p[:, 1] < 25))
+    rows = "".join(f"{v} {p[v, 0]:.3f} {p[v, 1]:.3f} {p[v, 2]:.3f} 0\n" for v in some)
+    (SICK / "label" / "rh.myelin.label").write_text(f"#!ascii label\n{len(some)}\n{rows}")
 
 
 def official(case: str, args: list[str]) -> tuple[Path, str]:
@@ -109,15 +133,15 @@ def official(case: str, args: list[str]) -> tuple[Path, str]:
     return d / "out.surf", p.stdout
 
 
-def call(hemi: str, kind: str) -> list[str]:
+def call(hemi: str, kind: str, head: Path) -> list[str]:
     """The options of recon-all's own calls."""
-    h, s, m, a = hemi, HEAD / "surf", HEAD / "mri", HEAD / "label"
+    h, s, m, a = hemi, head / "surf", head / "mri", head / "label"
     first = ["--adgws-in", s / f"autodet.gw.stats.{h}.dat", "--seg", m / "aseg.presurf.mgz", "--threads", "1", "--wm", m / "wm.mgz"]  # fmt: skip
     first += ["--invol", m / "brain.finalsurfs.mgz", f"--{h}", "--nsmooth", "0", "--o", "out.surf", "--aparc", a / f"{h}.aparc.annot"]  # fmt: skip
     if kind == "white":
         first += ["--i", s / f"{h}.white.preaparc", "--white", "--rip-label", a / f"{h}.cortex.label", "--rip-bg", "--rip-surf", s / f"{h}.white.preaparc"]  # fmt: skip
     else:
-        first += ["--i", s / f"{h}.pial.T1", "--pial", "--rip-label", a / f"{h}.cortex+hipamyg.label", "--pin-medial-wall", a / f"{h}.cortex.label"]  # fmt: skip
+        first += ["--i", s / (f"{h}.white" if kind == "pial.T1" else f"{h}.pial.T1"), "--pial", "--rip-label", a / f"{h}.cortex+hipamyg.label", "--pin-medial-wall", a / f"{h}.cortex.label"]  # fmt: skip
         first += ["--white-surf", s / f"{h}.white", "--repulse-surf", s / f"{h}.white"]
     return [str(x) for x in first]
 
@@ -136,7 +160,7 @@ def recorded_lines(hemi: str) -> str:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)  # fmt: skip
-    ap.add_argument("cases", nargs="*", default=["recorded", "limits", "flair", "edges", "points", "fit"])  # fmt: skip
+    ap.add_argument("cases", nargs="*", default=["recorded", "limits", "flair", "edges", "points", "fit", "longitudinal", "sick", "peaks", "peak", "myelin"])  # fmt: skip
     ap.add_argument("--model", required=True)
     ap.add_argument("--work", required=True)
     args = ap.parse_args()
@@ -154,13 +178,23 @@ def main() -> int:
         "points": ("rh", "white", ["tps=0.5", "tps_hops=3", "tps_fill=1", "tps_by_angle=1", "tps_angle=60", "tps_by_distance=1", "tps_distance=0.5"],
                    ["--tps", "0.5", str(HEAD / "points.json"), "3", "1", "1", "60", "1", "0.5"]),
         "fit": ("rh", "white", fits.split(), []),
+        "longitudinal": ("rh", "pial.T1", ["cbv=3.5"], ["--max-cbv-dist", "3.5", "--blend-surf", ".25", str(s / "rh.pial.T2")]),
+        "sick": ("rh", "white", [], ["--rip-wmsa", "--rip-lesion"]),
+        "peaks": ("rh", "white", ["first_peak=3"], ["--first-peak-d1", "--first-peak-d2"]),
+        "peak": ("rh", "pial.T1", ["first_peak=1"], ["--first-peak-d1"]),
+        "myelin": ("rh", "white", [], ["--alt-border-low", str(SICK / "label" / "rh.myelin.label"), "0.6", "--stopmask", str(SICK / "mri" / "stop.mgz")]),
+    }  # fmt: skip
+    extra = {
+        "longitudinal": {"blend": (0.25, s / "rh.pial.T2")},
+        "sick": {"numbers": (247, 77, 78, 79, 25, 57)},
+        "myelin": {"low": (SICK / "label" / "rh.myelin.label", 0.6), "stop": SICK / "mri" / "stop.mgz"},
     }  # fmt: skip
     bad = 0
     for name, (hemi, which, changed, more) in cases.items():
         if name.split("-")[0] not in args.cases:
             continue
-        out = Path(args.work) / name
-        place.prep(argparse.Namespace(subject=str(HEAD), hemi=hemi, which=which, out=str(out), set=changed))  # fmt: skip
+        out, folder = Path(args.work) / name, SICK if name == "sick" else HEAD
+        place.prep(argparse.Namespace(subject=str(folder), hemi=hemi, which=which, out=str(out), set=changed, more=extra.get(name, {})))  # fmt: skip
         shutil.copyfile(HEAD / "points.txt", out / "points.txt")
         env = {**os.environ, **careg.freesurfer_env(), "OMP_NUM_THREADS": "1"}
         run = subprocess.run([args.model, str(out)], capture_output=True, text=True, env=env)
@@ -172,7 +206,7 @@ def main() -> int:
             white = s / "rh.white.preaparc"
             theirs, text = official(name, ["--threads", "1", "--fit", str(white), str(m / "brain.finalsurfs.mgz"), str(s / "rh.white"), "0.4", "50000", "100000", "2", "2", "out.surf"])  # fmt: skip
         else:
-            theirs, text = official(name, call(hemi, which) + more)
+            theirs, text = official(name, call(hemi, which, folder) + more)
         p, q = place.surface(theirs)[0], np.fromfile(out / "out.f32", "<f4").reshape(-1, 3)
         a, b = lines(text), lines(run.stdout)
         wrong = sum(x != y for x, y in zip(a, b, strict=False)) + abs(len(a) - len(b))

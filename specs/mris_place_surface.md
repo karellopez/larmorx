@@ -138,7 +138,7 @@ outward (voxels of 255 read as 0 there) and `I(d)` the intensity:
    its two neighbours' and `border_low <= I <= border_hi`; it is taken when `I` 1 mm further out is in `[outside_low,
    min(border_hi, outside_hi)]` and it is the first or larger than the last taken. Until one is taken, the largest `|D|`
    with `I` in the border's range and that intensity in range (below `outside_hi`) is kept.
-3. `--first-peak-d1` and `-d2` (the white surface): where the brightest sample is over 1.15 times the target's, the first
+3. `--first-peak-d1` and `-d2` (a pial surface too; exact: the program-level text's §13.6): where the brightest sample is over 1.15 times the target's, the first
    negative peak of the samples' first difference (then of the second) that exceeds 1.5 times the mean around it (7
    samples each way).
 4. The pial surface without a local maximum and a target outside: when everything from it to 2 mm further is between

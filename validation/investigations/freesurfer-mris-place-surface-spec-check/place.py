@@ -54,20 +54,25 @@ def normals(p: np.ndarray, faces: np.ndarray) -> np.ndarray:
     return unit(total)
 
 
-def frozen(p: np.ndarray, faces: np.ndarray, seg: np.ndarray, to_voxel, names: list[bytes], annot: np.ndarray, still: np.ndarray, basal: bool) -> tuple[int, int]:  # type: ignore[no-untyped-def]  # fmt: skip
+def frozen(p: np.ndarray, faces: np.ndarray, seg: np.ndarray, to_voxel, names: list[bytes], annot: np.ndarray, still: np.ndarray, basal: bool, more: dict) -> tuple[int, int]:  # type: ignore[no-untyped-def]  # fmt: skip
     """The basal ganglia's vertices, then those at a voxel of 247 (options spec §4)."""
     n = normals(p, faces)
     near = np.stack([seg[tuple(to_voxel(p.astype(float) + d * n.astype(float)).T)] for d in np.arange(-2, 2.1, 0.5)])  # fmt: skip
     first = np.zeros(len(p), bool)
     if basal:
         regions = [names.index(r) for r in (b"medialorbitofrontal", b"rostralanteriorcingulate", b"insula")]  # fmt: skip
+        if more.get("lof"):
+            regions.append(names.index(b"lateralorbitofrontal"))
         first = np.isin(annot, regions) & np.isin(near, BASAL).any(0) & ~still
-    second = (near == 247).any(0) & ~still & ~first
+    second = np.isin(near, more.get("numbers", (247,))).any(0) & ~still & ~first
     still |= first | second
     return int(first.sum()), int(second.sum())
 
 
 def prep(args: argparse.Namespace) -> int:
+    """``args.more``, recon-all's optional calls: ``restore`` (``--restore-255``), ``lof`` (``--rip-bg-lof``), ``numbers`` (the segmentation
+    numbers held still), ``blend`` (weight, surface), ``stop`` (``--stopmask``'s file), ``low`` (``--alt-border-low``'s label and factor)."""
+    more = getattr(args, "more", {})
     s, h, out = Path(args.subject), args.hemi, Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     pial = args.which.startswith("pial.")
@@ -79,16 +84,24 @@ def prep(args: argparse.Namespace) -> int:
     img = nib.load(str(s / "mri" / "brain.finalsurfs.mgz"))
     t1, wm = (np.asarray(nib.load(str(s / "mri" / f)).dataobj) for f in ("brain.finalsurfs.mgz", "wm.mgz"))  # fmt: skip
     seg = np.asarray(nib.load(str(s / "mri" / "aseg.presurf.mgz")).dataobj).astype(np.int32)
-    v = volumes.prepared(t1, wm, "pial" if pial else "white", float(stats["MID_GRAY"]))
+    v = volumes.prepared(
+        t1, wm, "pial" if pial else "white", float(stats["MID_GRAY"]), more.get("restore", False)
+    )
     for name in ("targets", "moves"):
         v[name].ravel(order="F").tofile(out / f"{name}.u8")
     seg.ravel(order="F").astype("<i4").tofile(out / "seg.i32")
     p, faces, grid = surface(s / "surf" / f"{h}.{given}")
-    (out / "surf").write_bytes((s / "surf" / f"{h}.{given}").read_bytes())
+    whole = (s / "surf" / f"{h}.{given}").read_bytes()
+    if "blend" in more:
+        w, other = F(more["blend"][0]), surface(Path(more["blend"][1]))[0]
+        p = w * other + F(1.0 - more["blend"][0]) * p
+        at = whole.index(b"\n\n") + 10
+        whole = whole[:at] + p.astype(">f4").tobytes() + whole[at + p.nbytes :]
+    (out / "surf").write_bytes(whole)
     head = img.header
     own = [*t1.shape, *head["delta"], *head["Mdc"].ravel(), *head["Pxyz_c"]]
     (out / "geometry.txt").write_text(" ".join(f"{float(x):.9g}" for x in [*own, *grid]) + "\n")
-    white = surface(s / "surf" / f"{h}.white")[0] if second else p
+    white = surface(s / "surf" / f"{h}.white")[0] if pial else p
     white.astype("<f4").tofile(out / "white.f32")
     white.astype("<f4").tofile(out / "other.f32")
     if second:
@@ -110,9 +123,11 @@ def prep(args: argparse.Namespace) -> int:
         still[inside] = False
         said.append(f"MRISripNotLabel() ripped {int(still.sum())}/{len(p)} vertices")
         annot, _, names = nib.freesurfer.read_annot(str(s / "label" / f"{h}.aparc.annot"))
-        a, b = frozen(p, faces, seg, to_voxel, names, annot, still, basal=not pial)
+        a, b = frozen(p, faces, seg, to_voxel, names, annot, still, basal=not pial, more=more)
         said += [f"basal ganglia {a}", f"247 {b}"]
     still.astype(np.uint8).tofile(out / "still.u8")
+    if "stop" in more:
+        np.asarray(nib.load(str(more["stop"])).dataobj).astype(np.uint8).ravel(order="F").tofile(out / "stop.u8")  # fmt: skip
     pin = np.ones(len(p), np.uint8)
     if pial:
         pin[:] = 0
@@ -130,6 +145,14 @@ def prep(args: argparse.Namespace) -> int:
         values |= {"mm": second, "averages": 4, "last_averages": 2, "intensity": 0, "location": 0.5, "repulse": F(0.025), "nspring": 1, "curv": 0.5}  # fmt: skip
         limits = (110, 300, 130, 300) if second == 1 else (50, 200, 10, 50)
         values |= {f"mm_{k}": x for k, x in zip(("min_inside", "max_inside", "min_outside", "max_outside"), limits, strict=True)}  # fmt: skip
+    if "stop" in more:
+        values["stop"] = 1
+    if "low" in more:
+        special = np.zeros(len(p), np.uint8)
+        special[[int(x.split()[0]) for x in Path(more["low"][0]).read_text().splitlines()[2:]]] = 1
+        special.tofile(out / "special.u8")
+        f = more["low"][1]
+        values["alt_low"] = f * float(F(stats["gray_mean"])) + (1 - f) * float(F(stats["white_mean"]))  # fmt: skip
     single = (
         "location",
         "tps",

@@ -15,8 +15,9 @@ foundations, track E, relays 48 to 50, 2026-12-23 and 24) from FreeSurfer 8.2.0'
 | §6 The speed plan | first estimates |
 | §7 What is left to do | `--mm-refine` and the smaller options |
 | §8 The exact arithmetic of recon-all's three placements | READY: **a model of the text gives FreeSurfer's surfaces bit for bit** (§8.8) |
-| §9 A T2 or FLAIR volume (`--mmvol`: `-T2pial`, `-FLAIRpial`) | READY: the model bit for bit (§13) |
-| §10 The edges' forces, §11 the point set, §12 `--fit` | READY: the model bit for bit (§13) |
+| §9 A T2 or FLAIR volume (`--mmvol`: `-T2pial`, `-FLAIRpial`) | READY: the model bit for bit (§14) |
+| §10 The edges' forces, §11 the point set, §12 `--fit` | READY: the model bit for bit (§14) |
+| §13 recon-all's other calls: version 8's stream, longitudinal, lesions, `--stopmask`, high myelin, `--first-peak-d1` | READY: the model bit for bit (§14) |
 
 **Whoever implements it must not open** FreeSurfer's source, the replica crates (`crates-freesurfer/`), the findings `docs/findings/freesurfer-*.md`, `docs/freesurfer/`, the closed probes and models (`validation/probes/fs-*`, `validation/investigations/freesurfer-mris-place-surface-spec-check/`), nor `docs/parts/`. Allowed: this file, the other specs, the papers, FreeSurfer's documentation and black-box runs of the
 official program.
@@ -132,7 +133,7 @@ In `reproduce`; in the default mode a difference only where a corrected defect s
 
 ## 7. What is left to do
 
-The options recon-all does not give in its three plain calls: **a T2 or FLAIR volume (§9), the edges' forces (§10), the point set (§11) and `--fit` (§12) have their exact text and its check.** Left with the options spec's text alone, not checked by a model: `--mm-refine` (its §10.6), and of its §4 and §5 lesions, the overlay, `--rip-bg-lof`, `--stopmask`, `--alt-border-low`, `--first-peak-d1`, `--cover-seg`, `--shrink`, the statistics detected without `--adgws-in`. **The program is complete only with all of them**; a clean room that
+The options recon-all does not give in its three plain calls: **a T2 or FLAIR volume (§9), the edges' forces (§10), the point set (§11), `--fit` (§12) and what recon-all adds to its calls when asked, version 8's stream among it (§13), have their exact text and its check (§14).** Left with the options spec's text alone, not checked by a model: `--mm-refine` (its §10.6), and of its §3 to §5 the overlay, `--rip-projection`, `--smooth-after-rip`, `--fill-lat-vents`, `--neg-sign`, `--cbv-zero`, `--cover-seg`, `--shrink`, the statistics detected without `--adgws-in`. **The program is complete only with all of them**; a clean room that
 has some alone answers the others with a clear error and status 1, and is not called finished.
 
 ## 8. The exact arithmetic of recon-all's three placements (MUST)
@@ -351,16 +352,62 @@ The options spec's §10.3 says what each step is for. The mapping is made anew f
 The options spec's §10.2 with these: no vertex is still; a vertex's neighbours in use are its **one** ring (the repulsion of §8.5's 4 and `R` of §8.7 leave out only those, and `R`'s buckets are as wide as the mean distance to them); the targets are the places read. The gradient: §9.1's location with the first weight, no averages, §10's spring and hinge, the repulsion with its weight; nothing else. With a location weight no step is halved or taken back: ten steps of `dt` 0.5
 each time, their numbers going on; the first line's `rms` is 0 and the first step's share `-inf%`. `sse = R + location × Σ |p ⊖ target|²`. The surface is written as the last step leaves it: no crossing faces are removed, before or after.
 
-## 13. The check of §9 to §12
+## 13. recon-all's other calls of the program: exact (MUST)
 
-**The model** (`validation/investigations/freesurfer-mris-place-surface-spec-check/`, closed; `more.py`; relay 50, 2026-12-24) beside FreeSurfer's program, every coordinate and every line with numbers; vertices and lines that differ:
+What recon-all adds to its three calls when it is asked for something, or runs version 8's stream. §8 holds but for what is said here.
+
+### 13.1 Version 8's stream
+
+Its calls are `white.preaparc` with `--restore-255 --rip-bg --rip-bg-no-annot --rip-bg-lof --outvol`, `white` with `--restore-255 --rip-bg-lof --outvol`, `pial.T1` with `--restore-255`.
+
+- **`--restore-255`** (a white surface; for the pial one it changes nothing): the voxels that are 255 in the input volume **as read** are 110 in the finished volume, whatever the labels 100 and 130 made of them. Line, after the masks': `Restoring 255->110 <their count>`.
+- **`--rip-bg` with `--rip-bg-no-annot`**: §8.2's rule for every vertex not still, of whatever region (`--rip-bg-lof` then changes nothing). In the first placement it runs with the midline, before the first scale and again at each: the midline, the basal ganglia, 247, each on what the one before left. Line: `MRISripBasalGanglia(): <1 with the annotation, else 0> -2 2 0.5 ripped <n>`.
+- **`--rip-bg-lof`** with the annotation: a fourth region, `lateralorbitofrontal`. Line: `Ripping lateralorbitofrontal`.
+
+### 13.2 A longitudinal time point
+
+- **`--blend-surf <w> <surface>`** (0.25): right after the reading, each coordinate `(w ⊗ theirs) ⊕ (w' ⊗ own)`, `w'` = `1 - w` rounded to single precision; everything of §8.1 follows on these positions.
+- **`--max-cbv-dist <d>`** (3.5): every 10 of §8.3's bracket is `2d` (single precision): inwards while `t > -2d`, outwards while `t < 2d`, both ended where `|t| + g > 2d`.
+
+### 13.3 Lesions: `--rip-wmsa`, `--rip-lesion`
+
+§8.2's rule for 247 with 77, 78 and 79, and with 25 and 57: a number of the list at any of the nine distances holds the vertex still. (`Ripping WMSA voxels`, `Ripping Lesion voxels`; the list is gone through number by number, each line's `ripped` counts its own; the result does not depend on the order.)
+
+### 13.4 `--stopmask <volume>`
+
+Both sides of the bracket (§8.3, 2) also end where the mask's trilinear sample at the point is above 0.5, looked at after the intensity's own limit. Nothing else looks at it.
+
+### 13.5 `--alt-border-low <label> <f>` (recon-all's high myelin)
+
+For the label's vertices `border_low` is `f × gray_mean + (1 - f) × white_mean` (double) everywhere in §8.3. Lines before the scales: `CBVO High Myelin`, `CBVO Reading label <file>`, `CBVO Creating mask <vertices>`, `AltBorderLowFactor = %g, AltBorderLow = %g`.
+
+### 13.6 `--first-peak-d1`, `--first-peak-d2`
+
+1. *In the search* (§8.3, 3), a white surface: after the slopes, before the other hemisphere's tissue: when `v > v'` and `w' > v`, the search ends; `w'` is the last intensity 1 mm further out that was sampled for this vertex, at an earlier place (0 before any).
+2. *After it*, for a white or a pial surface, before §8.3's 4. The samples: `s_i = VT` (float) at every place `t_i` of the search, those with `v'` out of range too, the place where the search ended included; `m` of them. `a_i = s_{i+1} ⊖ s_{i-1}`, 0 at both ends. Only when a value was taken (above 0) and the largest `s_i / 1.15` (double) is above it.
+3. For `i` = 0, 1, ... with `a_i <= 0`: from `max(0, i - 7)` up to `i + 7` (and `m - 1`) the `a` are added (float) until one is **below `a_i`** (it is still added); `mean` = the sum over their count (float). The first `i` with `a_i < 0` where none was below it and `i + 7` was reached is the peak. When there is one, `i < m - 7`, and `a_i ⊘ mean > 1.5`: the value becomes `s_i`, its place `t_i`, its slope `|a_i|`, and it
+   counts as a local maximum.
+4. Otherwise, with `--first-peak-d2`: the same on `b_i = a_{i+1} ⊖ a_{i-1}` (0 at both ends), over the `i` with `b_i < 0`, whose `s_i` lies in [`border_low`, `border_hi`], `s_{i-1}` in [`border_low`, `inside_hi`], `s_{i+1}` in [`outside_low`, `outside_hi`] (and `s_{i+8}`, where the search has it, is not 0). When found: from that `i`, going out, while no `a_j` (`j > i`) is below `a_i`; the place before the first that is (all of them passed: `i` itself) is taken.
+
+## 14. The check of §9 to §13
+
+**The model** (`validation/investigations/freesurfer-mris-place-surface-spec-check/`, closed; `more.py`, and `check.py --v8` for the first row; relay 50, 2026-12-24) beside FreeSurfer's program, every coordinate and every line with numbers; vertices and lines that differ:
 
 | Call | Vertices | Differ | Lines | Differ |
 |---|---|---|---|---|
-| recon-all `-T2pial`, recorded (ds000256-sub-CTS203, both hemispheres) | 213,164 | 0 | 68 | 0 |
+| version 8's stream, recorded (six heads, both hemispheres, the three placements) | 4,854,750 | 0 | 2,922 | 0 |
+| recon-all `-T2pial`, recorded (ds000256-sub-CTS203, both hemispheres) | 213,164 | 0 | 67 | 0 |
+| the same with other limits (90 to 220, 100 to 180; right) | 102,366 | 0 | 31 | 0 |
 | a FLAIR made from the T1 (left) | 110,798 | 0 | 28 | 0 |
 | `--spring_nzr 200000 --hinge 100000`, white (right) | 102,366 | 0 | 101 | 0 |
-| `--tps`, 143 points around three holes, three rings, both prunings, white (right) | 102,366 | 0 | 53 | 0 |
-| `--fit`, two times, all four weights (right) | 102,366 | 0 | 82 | 0 |
+| `--tps`, 143 points around three holes, three rings, both prunings, white (right) | 102,366 | 0 | 51 | 0 |
+| `--fit`, two times, all four weights (right) | 102,366 | 0 | 85 | 0 |
+| `--blend-surf .25 --max-cbv-dist 3.5`, pial (right) | 102,366 | 0 | 102 | 0 |
+| `--rip-wmsa --rip-lesion`, 40 made lesions, white (right) | 102,366 | 0 | 51 | 0 |
+| `--alt-border-low` on 52,860 vertices and `--stopmask`, white (right) | 102,366 | 0 | 51 | 0 |
+| `--first-peak-d1 --first-peak-d2`, white (right) | 102,366 | 0 | 46 | 0 |
+| `--first-peak-d1`, pial (right) | 102,366 | 0 | 82 | 0 |
 
-Not met: a point set in scanner coordinates, a vertex whose white place is its own, a cube without cortex, voxels of another size than 1 mm.
+The volumes version 8's stream leaves (`mrisps.wpa.mgz`, `mrisps.white.mgz`, six heads): 0 voxels differ. The five white surfaces of the made calls are not recon-all's own (8,732 to 94,649 vertices lie elsewhere): the options were at work.
+
+Not met: a point set in scanner coordinates, a vertex whose white place is its own, a cube without cortex, voxels of another size than 1 mm, `--first-peak-d2`'s second difference at an end of the search.

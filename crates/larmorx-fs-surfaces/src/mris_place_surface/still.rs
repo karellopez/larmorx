@@ -425,11 +425,12 @@ impl Midline {
             }
             group.sort_unstable();
             let area: f64 = group.iter().map(|&v| f64::from(s.area[v as usize])).sum();
-            let this = number;
-            number += 1;
+            // (a group of less than 1 mm² is let alone, and has no number)
             if area < 1.0 {
                 continue;
             }
+            let this = number;
+            number += 1;
             if group.len() < 5 {
                 p.put_out(
                     format!(

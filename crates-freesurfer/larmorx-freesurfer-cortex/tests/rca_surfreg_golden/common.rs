@@ -103,7 +103,7 @@ fn cases() -> Vec<Case> {
         c("--version", ""),
         c("--foo x", ""),
         c("--s reg", "").env("-SUBJECTS_DIR"),
-        c("--s reg", "").env("-FREESURFER_HOME"),
+        c("--s reg --log lf.log", "").env("-FREESURFER_HOME"),
     ];
     v.extend(
         [

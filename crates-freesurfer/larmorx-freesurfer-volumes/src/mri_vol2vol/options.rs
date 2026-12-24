@@ -92,7 +92,7 @@ pub struct Options {
     pub xfm: Option<Matrix>,
     pub rfsl: Option<Matrix>,
     pub rfsl2: Option<Matrix>,
-    pub fsh: String,
+    pub fsh: Option<String>,
     pub subjects_dir: Option<String>,
     pub talxfmfile: String,
     /// `subject` (a C string; `None`: `NULL`).
@@ -146,8 +146,20 @@ pub struct Options {
     pub targ: Option<Mri>,
 }
 
+/// `$FREESURFER_HOME`, where a file of the installation is needed (by default; with `reproduce` at the
+/// start, as FreeSurfer: FS-2023): not set, `ERROR: FREESURFER_HOME undefined.` and status 1.
+pub fn installed(r: &mut Run, home: Option<&str>) -> Result<String, Fatal> {
+    match home {
+        Some(h) => Ok(h.to_owned()),
+        None => {
+            let _ = writeln!(r.out, "ERROR: FREESURFER_HOME undefined.");
+            Err(Fatal::Exit(1))
+        }
+    }
+}
+
 impl Options {
-    pub fn new(fsh: String) -> Options {
+    pub fn new(fsh: Option<String>) -> Options {
         Options {
             debug: false,
             gdiagno: -1,
@@ -414,7 +426,8 @@ pub fn load_rtal(
     o: &mut Options,
     talres: i32,
 ) -> Result<Matrix, Fatal> {
-    let rtalfile = format!("{}/average/mni305.cor.subfov{talres}.reg", o.fsh);
+    let fsh = installed(r, o.fsh.as_deref())?;
+    let rtalfile = format!("{fsh}/average/mni305.cor.subfov{talres}.reg");
     let mut reg = Register {
         subject: o.subject.take(),
         ..Register::default()
@@ -1020,10 +1033,11 @@ pub fn check_options(g: &mut Globals, r: &mut Run, o: &mut Options) -> Result<()
         o.targvolfile = Some(tmp);
     }
     if o.fstal {
+        let fsh = installed(r, o.fsh.as_deref())?;
         let tmp = if o.fstalres > 0 {
-            format!("{}/average/mni305.cor.subfov{}.mgz", o.fsh, o.fstalres)
+            format!("{fsh}/average/mni305.cor.subfov{}.mgz", o.fstalres)
         } else {
-            format!("{}/average/mni305.cor.mgz", o.fsh)
+            format!("{fsh}/average/mni305.cor.mgz")
         };
         if fixed_buffer(g, &tmp, 2000, "the target's name") {
             return Err(overflow_abort(r));
@@ -1093,13 +1107,8 @@ pub fn check_options(g: &mut Globals, r: &mut Run, o: &mut Options) -> Result<()
     }
     if o.targ_mni152 {
         if o.regfile.is_none() {
-            let rf = format!(
-                "{}/average/mni152.register.dat",
-                r.env
-                    .get("FREESURFER_HOME")
-                    .map(|v| v.to_string_lossy().into_owned())
-                    .unwrap_or_else(|| "(null)".to_owned())
-            );
+            let fsh = installed(r, o.fsh.as_deref())?;
+            let rf = format!("{fsh}/average/mni152.register.dat");
             if fixed_buffer(g, &rf, 2000, "the registration's name") {
                 return Err(overflow_abort(r));
             }

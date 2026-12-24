@@ -44,7 +44,14 @@ pub struct Fsenv<C> {
     pub desired_bvec_space: i32,
 }
 
-fn var(env: &Environment, name: &str) -> Option<String> {
+/// FS-2023: whether a program that reads this record only for the subjects' folder goes without it: by
+/// default where there is no installation (`FREESURFER_HOME` not set); with `reproduce` never.
+pub fn goes_without(g: &Globals, env: &Environment) -> bool {
+    !g.notices.reproduce() && env.get("FREESURFER_HOME").is_none()
+}
+
+/// An environment variable's value.
+pub fn var(env: &Environment, name: &str) -> Option<String> {
     env.get(name).map(|v| v.to_string_lossy().into_owned())
 }
 

@@ -37,8 +37,8 @@ struct Across {
 /// straight line does not cross the edge.
 ///
 /// `s` is laid into the plane of the edge and `r`, across from `r`. In single precision this gives
-/// Workbench's lengths bit for bit (`validation/investigations/workbench-cleanroom/across.py`: 28,000 pairs of
-/// triangles). Where `r` lies on the edge's own line there is no such plane, and the direction across is what
+/// Workbench's lengths bit for bit (`validation/investigations/workbench-cleanroom/across.py`: 150,000 pairs
+/// of triangles, and 390,000 whose line passes close to an end). Where `r` lies on the edge's own line there is no such plane, and the direction across is what
 /// the rounding leaves, or nothing (WB-26): the length then comes from the two heights.
 fn across(p: [f32; 3], q: [f32; 3], r: [f32; 3], s: [f32; 3]) -> Option<(f32, Option<f32>)> {
     let minus = |a: [f32; 3], b: [f32; 3]| -> [f32; 3] { std::array::from_fn(|k| a[k] - b[k]) };
@@ -54,12 +54,14 @@ fn across(p: [f32; 3], q: [f32; 3], r: [f32; 3], s: [f32; 3]) -> Option<(f32, Op
     let beside: [f32; 3] = std::array::from_fn(|k| to_r[k] - xr * along[k]);
     let foot: [f32; 3] = std::array::from_fn(|k| p[k] + xs * along[k]);
     let (hr, hs, out) = (size(beside), size(minus(s, foot)), unit(beside));
+    let laid: [f32; 3] = std::array::from_fn(|k| foot[k] - hs * out[k]);
+    let part = hr / (hr + hs);
+    let crossing: [f32; 3] = std::array::from_fn(|k| to_r[k] + (laid[k] - r[k]) * part);
+    let crossing = dot(crossing, along);
     // (no number, where neither has a height, counts as a crossing)
-    let crossing = (xr * hs + xs * hr) / (hr + hs);
     if crossing <= 0.0 || crossing >= length {
         return None;
     }
-    let laid: [f32; 3] = std::array::from_fn(|k| foot[k] - hs * out[k]);
     let found = size(minus(r, laid));
     let (x, h) = (f64::from(xr) - f64::from(xs), f64::from(hr) + f64::from(hs));
     let whole = (x * x + h * h).sqrt();

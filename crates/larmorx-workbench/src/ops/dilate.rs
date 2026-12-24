@@ -497,8 +497,9 @@ impl Straight {
         let square = dot(line, line);
         let beside = |v: u32| {
             let p = minus(at(v), a);
+                        // (to the straight line between the two, not beyond them)
             let x = if square > 0.0 {
-                dot(p, line) / square
+                (dot(p, line) / square).clamp(0.0, 1.0)
             } else {
                 0.0
             };

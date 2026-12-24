@@ -11,10 +11,12 @@ surfaces and are compared with the files recon-all kept. No option that sets a d
 
 from __future__ import annotations
 
+import base64
 import os
 import re
 import shutil
 import struct
+import zlib
 from pathlib import Path
 from typing import Any
 
@@ -77,6 +79,62 @@ def surface(at: np.ndarray, faces: np.ndarray, size: float | None = None) -> byt
     return b + struct.pack(">ii", 2, 0) + struct.pack(">i", 20) + text
 
 
+def quadrangles(at: np.ndarray, quads: np.ndarray) -> bytes:
+    """A surface file of quadrangles, floats for the positions."""
+    three = lambda v: b"".join(int(x).to_bytes(3, "big") for x in np.ravel(v))  # noqa: E731
+    return b"\xff\xff\xfd" + three([len(at), len(quads)]) + at.astype(">f4").tobytes() + three(quads)
+
+
+def box(rng: np.random.Generator, n: int) -> tuple[np.ndarray, np.ndarray]:
+    """A cube's six sides of ``n`` x ``n`` squares, with folds: a closed surface of quadrangles, their numbers in any order."""
+    place: dict[tuple[int, ...], int] = {}
+    quads = []
+    for axis in range(3):
+        for side in (0, n):
+            for i in range(n):
+                for j in range(n):
+                    corners = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]
+                    corners = corners if side else corners[::-1]
+                    around = [tuple(np.roll([side, a, b], axis)) for a, b in corners]
+                    quads.append([place.setdefault(p, len(place)) for p in around])
+    at = np.array(list(place), float) - n / 2
+    at *= (30 + 6 * np.sin(at @ rng.normal(size=(3, 3))).sum(1) / 3)[:, None] / np.linalg.norm(at, axis=1, keepdims=True)
+    order = rng.permutation(len(at))
+    return at[np.argsort(order)], order[np.array(quads)]
+
+
+def gifti(at: np.ndarray, faces: np.ndarray, more: str = "") -> bytes:
+    """A GIFTI surface of a left hemisphere, ``more`` among its positions' metadata."""
+    data = lambda a: base64.b64encode(zlib.compress(a.tobytes())).decode()  # noqa: E731
+    array = lambda intent, kind, a, meta: (  # noqa: E731
+        f'<DataArray Intent="NIFTI_INTENT_{intent}" DataType="NIFTI_TYPE_{kind}" ArrayIndexingOrder="RowMajorOrder" Dimensionality="2" Dim0="{len(a)}" Dim1="3" '
+        f'Encoding="GZipBase64Binary" Endian="LittleEndian" ExternalFileName="" ExternalFileOffset=""><MetaData>{meta}</MetaData>'
+        f"<Data>{data(a)}</Data></DataArray>"
+    )
+    side = "<MD><Name>AnatomicalStructurePrimary</Name><Value>CortexLeft</Value></MD>"
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE GIFTI SYSTEM "http://www.nitrc.org/frs/download.php/115/gifti.dtd">\n<GIFTI Version="1.0" NumberOfDataArrays="2">'
+        + array("POINTSET", "FLOAT32", at.astype("<f4"), side + more) + array("TRIANGLE", "INT32", faces.astype("<i4"), "") + "</GIFTI>"
+    ).encode()  # fmt: skip
+
+
+def texts(at: np.ndarray, faces: np.ndarray) -> dict[str, bytes]:
+    """The surface in the text forms and STL."""
+    n, m = len(at), len(faces)
+    rows = lambda a, form: "".join(form.format(*r) + "\n" for r in a)  # noqa: E731
+    ends = lambda k: " " if k % 2 == 0 and k < n - 1 else "\n"  # noqa: E731
+    geo = f"1 {n} {m} {3 * m}\n1 {m}\n" + "".join("{:.6e} {:.6e} {:.6e}".format(*p) + ends(k) for k, p in enumerate(at))
+    corner = lambda v: "vertex {:.6f} {:.6f} {:.6f}\n".format(*at[v])  # noqa: E731
+    numbered = lambda a: np.column_stack([np.arange(1, len(a) + 1), a])  # noqa: E731
+    return {
+        "asc": f"#!ascii\n{n} {m}\n" + rows(at, "{:.6f}  {:.6f}  {:.6f}  0") + rows(faces, "{} {} {} 0"),
+        "vtk": f"# vtk DataFile Version 1.0\nvtk output\nASCII\nDATASET POLYDATA\nPOINTS {n} float\n" + rows(at, "{:.9f} {:.9f} {:.9f}") + f"POLYGONS {m} {4 * m}\n" + rows(faces, "3 {} {} {} "),
+        "geo": geo + rows(faces + 1, "{} {} -{}"),
+        "tri": f"{n}\n" + rows(at, "{:.4f} {:.4f} {:.4f} 0 0 1") + f"{m}\n" + rows(numbered(faces + 1), "{} {} {} {}"),
+        "stl": "solid x\n" + "".join("facet normal 0 0 1\nouter loop\n" + "".join(map(corner, t)) + "endloop\nendfacet\n" for t in faces) + "endsolid x\n",
+    }  # fmt: skip
+
+
 def folded(rng: np.random.Generator, times: int, fold: float, noise: float) -> tuple[Any, Any]:
     """A sphere of about 40 mm with folds and noise."""
     p, f = sphere(times)
@@ -100,11 +158,21 @@ def fill(where: Path) -> None:
     far = b.copy()
     far[3] = 1e30
     files = {
-        "lh.a": surface(a, f), "rh.b": surface(b, g), "plain": surface(b, g), "lh.fine": surface(b, g, 0.7), "lh.usual": surface(b, g, 1.0), "lh.less": surface(b, g, 0.3),
+        "lh.a": surface(a, f), "rh.b": surface(b, g), "lh.b": surface(b, g), "plain": surface(b, g), "lh.fine": surface(b, g, 0.7), "lh.usual": surface(b, g, 1.0), "lh.less": surface(b, g, 0.3),
         "lh.double": surface(double, g), "lh.flat": surface(flat, f), "lh.nan": surface(odd, g), "lh.far": surface(far, g), "lh.tiny": surface(*[x if k else x * 1e-3 for k, x in enumerate(sphere(1))]),
         "lh.round": surface(sphere(2)[0] * 100, g), "lh.big": surface(b * 50, g), "lh.apart": surface(np.vstack([b, b + 200]), np.vstack([g, g + len(b)])),
         "lh.open": surface(b, g[3:]), "lh.lone": surface(np.vstack([b, [[1, 2, 3]]]), g), "lh.cut": surface(b, g)[:900], "lh.text": b"hello\n",
     }  # fmt: skip
+    for form, text in texts(b, g).items():
+        files[f"lh.b.{form}"] = text.encode()
+    # the same with vertices and faces taken out
+    cut = [r.rsplit(" ", 1) for r in files["lh.b.asc"].decode().splitlines()[2:]]
+    for name, gone in (("taken", {5, 6, 40}), ("torn", {len(b) + 7, len(b) + 90})):
+        files[f"lh.{name}.asc"] = (f"{len(b)} {len(g)}\n" + "".join(f"{r} {int(k in gone)}\n" for k, (r, _) in enumerate(cut))).encode()
+    files["lh.g.gii"] = gifti(b, g)
+    files["rh.group.gii"] = gifti(b, g, "<MD><Name>TAG_GROUP_AVG_SURFACE_AREA</Name><Value>82000</Value></MD>")
+    c, q = box(rng, 9)
+    files["lh.quads"], files["rh.few"] = quadrangles(c, q), quadrangles(*box(rng, 3))
     for name, content in files.items():
         (where / name).write_bytes(content)
 
@@ -116,6 +184,7 @@ VALUES = {
     "threads": ("3", "1"), "name": ("abc", "a.b"), "sulc": ("depth", "d.mgz"), "a": ("0", "-1", "1", "3", "40", "x"), "n": ("0", "1", "7", "-3", "x"), "nbrs": ("1", "2", "3"), "scale": ("0", "1", "x"), "scale_brain": ("0",),
 }  # fmt: skip
 SURFACES = ("a", "fine", "usual", "less", "double", "flat", "nan", "far", "tiny", "round", "big", "apart", "open", "lone")  # fmt: skip
+FORMS = ("asc", "vtk", "geo", "tri", "stl")
 LINES: dict[str, tuple[str, list[str]]] = {
     "messages": ("the command line: the help, versions, unknown options, missing names and values", [
         "", "--help", "-help", "--usage", "-h", "-u", "-U", "-?", "-", "--", "-zzz", "--x", "lh.a", f"- {A}", f"-zzz {A}", "--version", "-version", "--all-info", f"--version {A}", f"-n 1 {A} --version", "-n", "-f", "-dist", "-sulc", "-scale",
@@ -132,6 +201,11 @@ LINES: dict[str, tuple[str, list[str]]] = {
     "files": ("names, and what cannot be read or written", [
         "-n 1 plain out", "-n 1 rh.b out", "-n 1 lh.a sub/x.y.z", "-n 1 ./lh.a ./out.lh", "-n 1 missing lh.out", "-n 1 lh.cut lh.out", "-n 1 lh.text lh.out", "-n 1 sub lh.out", "-n 1 lh.a no/lh.out", "-n 1 lh.a sub", "-n 1 lh.a lh.a", "-n 1 -sulc a/b lh.a lh.out",
         "-n 1 -sulc x.mgz lh.a sub/lh.out", "-n 1 '' lh.out", "-n 1 lh.a ''", "-n 1 -rusage no/use.txt lh.a lh.out"]),
+    "forms": ("surfaces of quadrangles, in GIFTI and in text, read and written", [
+        *(f"-n 2 lh.b.{e} lh.out" for e in FORMS), "-n 2 lh.g.gii lh.out", "-n 2 rh.group.gii lh.out.gii", *(f"-n 1 lh.b lh.out.{e}" for e in ("gii", *FORMS)), *(f"-n 1 -scale 0 rh.b x.out.{e}" for e in ("gii", "stl")),
+        *(f"-n 1 -sulc d.{e} lh.fine lh.out" for e in ("gii", "asc", "vtk", "nii", "mgz")), "FS_GII=.gii -n 1 lh.fine lh.out", "lh.quads lh.out", "-n 3 rh.few lh.out", "-n 3 -a 2 rh.few lh.out.gii",
+        *(f"-n 2 {o} lh.quads lh.out" for o in ("-a 0", "-nbrs 1", "-nbrs 3", "-spring 0.2 -curv 0.3", "-sphere 0.5", "-lm", "-avgs 2", "-tspring 0.3 -nspring 0.2")),
+        "-n 2 lh.taken.asc lh.out", "-n 2 lh.taken.asc lh.out.gii", *(f"{o} lh.torn.asc lh.out.asc" for o in ("-n 1", "-n 3 -a 2", "-n 0", "-sphere 0.5 -n 1", "-lm -n 1", "-n 1 -scale 0")), "-n 2 lh.torn.asc lh.out"]),
 }  # fmt: skip
 #: Seeded surfaces of each tier, each with one line: their count and seed.
 RANDOM = {"smoke": (40, 1), "standard": (600, 2)}

@@ -323,8 +323,10 @@ dependencies = [
 name = "larmorx-fs-surf"
 version = "0.1.0-rc.1"
 dependencies = [
+ "flate2",
  "larmorx-core",
  "larmorx-fs-core",
+ "larmorx-io",
  "rayon",
  "sha2",
  "tempfile",

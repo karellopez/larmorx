@@ -15,6 +15,9 @@ impl Inflation {
     pub fn make_sphere(&mut self, p: &mut Process) -> Result<(), Stop> {
         let radius = f64::from(RADIUS);
         p.put_out(b"Entering MRISinflateToSphere()\n");
+        if self.quadrangles {
+            self.shape.remove_triangle_links(p);
+        }
         self.shape.measure(p)?;
         self.shape.store();
         let mut off = self.off_sphere();

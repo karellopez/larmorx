@@ -67,6 +67,8 @@ pub(crate) struct Inflation {
     pub done: i32,
     /// The environment asks for the energies' parts (`FREESURFER_logSSE`), and how often they were told.
     told: Option<i32>,
+    /// The file's faces are pairs that make quadrangles.
+    pub quadrangles: bool,
     /// The stress from which a vertex is torn (`-explode`).
     explode: Option<f64>,
 }
@@ -94,6 +96,7 @@ impl Inflation {
             done: 0,
             told: None,
             explode: o.explode,
+            quadrangles: false,
             shape,
         }
     }
@@ -189,6 +192,9 @@ impl Inflation {
     /// §3: the inflation.
     pub fn inflate(&mut self, p: &mut Process) -> Result<(), Stop> {
         let s = &mut self.shape;
+        if self.quadrangles {
+            s.remove_triangle_links(p);
+        }
         s.measure(p)?;
         s.set_original();
         s.measure_original_distances(p)?;

@@ -403,8 +403,8 @@ fn cases() -> Vec<(&'static str, String, &'static str)> {
         ),
         (
             "several",
-            format!("{PIAL} --mm-refine 2 T1 @brain.mgh T2 @t2.mgh"),
-            "b1333eeaa3d81db8",
+            format!("{PIAL} --white-surf @lh.orig --mm-refine 2 T1 @brain.mgh T2 @t2.mgh"),
+            "b861a37fa5743beb",
         ),
         (
             "cover",

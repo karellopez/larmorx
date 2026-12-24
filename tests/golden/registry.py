@@ -12656,7 +12656,7 @@ def _(ctx: Context) -> dict[str, Any]:
         "--curv-map lh.orig 2 3 lh.out", "--area-map lh.orig lh.out", "--thickness lh.orig lh.outer 4 2 lh.out", "--zzz", "--white --i lh.orig", "--nsmooth",
         f"{pial} --mmvol t2.mgh T2 --mm_max_inside 130 --local-max out.mgh", f"{same} --i lh.orig --white --n_averages 1 --first-peak-d1 --first-peak-d2 --hinge 50 --spring_nzr 20 --stopmask wm.mgh --local-max out.mgh",
         "--fit lh.orig brain.mgh lh.outer 0.3 100 50 1 1 lh.out",
-        f"{pial} --mm-refine 2 T1 brain.mgh T2 t2.mgh --n_averages 2 --target out.mgh", f"{same} --i lh.orig --white --n_averages 1 --shrink 0.4 --tps 0.6 points.json 2 1 1 70 1 0.2 --tps-mask out.mgh", f"{pial} --cover-seg aseg.mgh --n_averages 2", f"{same} --i lh.orig --white --cbv-zero --n_averages 1",
+        f"{pial} --white-surf lh.orig --mm-refine 2 T1 brain.mgh T2 t2.mgh --n_averages 2 --target out.mgh", f"{same} --i lh.orig --white --n_averages 1 --shrink 0.4 --tps 0.6 points.json 2 1 1 70 1 0.2 --tps-mask out.mgh", f"{pial} --cover-seg aseg.mgh --n_averages 2", f"{same} --i lh.orig --white --cbv-zero --n_averages 1",
         "--s head lh orig x --white --n_averages 1 --involname brain.mgh --segvolname aseg.mgh --adgws-out out.mgh",
     ]  # fmt: skip
     own = r"(?m)^(cd |setenv |mris_place_surface --).*\n|(VMPeak|VmPeak|host=|finished in|positioning took|#ET#|vno start| t=|\bt = ).*"

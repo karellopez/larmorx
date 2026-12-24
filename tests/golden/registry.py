@@ -12637,7 +12637,9 @@ def _(ctx: Context) -> dict[str, Any]:
     dithers, the smoothing and the brute force, masks, first registrations, the files written, the options
     that are programs of their own, the defects FS-1320, FS-1327 and FS-1749, messages."""
     _convert_inputs(ctx.dir)
-    (ctx.dir / "FreeSurferColorLUT.txt").write_text("0 Unknown 0 0 0 0\n", newline="\n")
+    (ctx.dir / "FreeSurferColorLUT.txt").write_text(
+        "0 Unknown 0 0 0 0\n2 WM 9 9 9 0\n", newline="\n"
+    )
     pairs = "\n".join(
         f"{k} {k % 3} {k % 2} {k} {k} {k % 3 + 1} {k % 2} {k - 2}.5" for k in range(6)
     )

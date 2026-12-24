@@ -15,7 +15,8 @@ from larmorx_validation.freesurfer import blackbox
 
 #: What a program prints when it does not know an option.
 UNKNOWN = re.compile(
-    r"unknown|unrecogni[sz]ed|not recogni[sz]ed|not known|invalid option|illegal option|bad option|not a valid|no such option",
+    r"unknown|unrecogni[sz]ed|not recogni[sz]ed|not known|invalid option|illegal option|bad option|not a valid|no such option"
+    r"|did you really mean --",
     re.I,
 )
 ASKED = (("--help",), ("-help",), ("--usage",), ("-u",), ())
@@ -56,7 +57,7 @@ def named(said: list[str]) -> list[Named]:
     found: dict[str, Named] = {}
     for ln in "\n".join(said).splitlines():
         m = re.match(rf"\s*((?:{_OPTION}(?:\s*(?:,|/|\||\bor\b)\s*)?)+)(.*)", ln)
-        if not m:
+        if not m or m[2].startswith("("):  # (`-log10(...)`: a formula)
             continue
         # the values' words: up to a colon or a wide gap
         rest = re.split(r"\s{2,}|\s:\s?|:\s|\s-\s", m[2].strip() + "  ", maxsplit=1)[0]

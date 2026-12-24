@@ -287,7 +287,12 @@ def words_of(source: Path, options: list[Option]) -> list[tuple[Option, str, int
     out, seen = [], set()
     for m in re.finditer(rf'{COMPARE}\s*\(\s*(?:StrLower\()?(\w+)\)?\s*,\s*"([^"\s]+)"', text):
         o = owner.get(m[1])
-        if o is None or m[1] in ("option", "argv") or (o.names, m[2]) in seen:
+        if (
+            o is None
+            or m[1] in ("option", "argv")
+            or (o.names, m[2]) in seen
+            or m[2] in ("./", "/")
+        ):
             continue
         seen.add((o.names, m[2]))
         out.append((o, m[2], text.count("\n", 0, m.start()) + 1))

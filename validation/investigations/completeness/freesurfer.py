@@ -634,6 +634,8 @@ def clean_state(got: list) -> tuple[str, str]:
 
 def last_line(s: runs.Side) -> str:
     lines = [ln for ln in (s.out + "\n" + s.err).splitlines() if ln.strip() and " ru_" not in ln]
+    if s.code and (named := [ln for ln in lines if helps.UNKNOWN.search(ln)]):
+        lines = named  # (the usage may follow the line that says what was wrong)
     return (
         re.sub(r"(?<![\w.])/(?:[A-Za-z0-9._+~-]+/)+", "", lines[-1].strip())[:200] if lines else ""
     )
@@ -663,12 +665,30 @@ def probed(folder: Path) -> dict[str, list[tuple[list[str], int, bool]]]:
 
 
 def clean_programs(main: Path) -> set[str]:
-    """The FreeSurfer programs the main package has a clean room of (its own list says which)."""
-    r = subprocess.run(
-        [str(main), "freesurfer"], capture_output=True, text=True, timeout=60, env={}, check=False
-    )
-    listed = re.search(r"available: ([^)]*)\)", r.stderr + r.stdout)
-    return set(listed[1].split(", ")) if listed else set()
+    """The FreeSurfer programs the main package has a clean room of (asked for one it has not, it says so)."""
+
+    def has(program: str) -> bool:
+        r = subprocess.run(
+            [
+                str(main),
+                "--implementation",
+                "clean-room",
+                "freesurfer",
+                program,
+                "--no-such-option",
+            ],
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=60,
+            env={},
+            stdin=subprocess.DEVNULL,
+            check=False,
+        )
+        said = r.stderr + r.stdout
+        return "has no clean-room" not in said and "available: " not in said
+
+    return {p for p in calls.ORDER if has(p)}
 
 
 def items_of(program: str, source: Path) -> list[Item]:

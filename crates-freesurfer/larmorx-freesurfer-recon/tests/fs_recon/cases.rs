@@ -1991,6 +1991,12 @@ pub fn long_name_cases() -> Vec<Case> {
         ("longmc", "-long t1 b4 -no-force-update -force-update"),
         ("longmc", "-long t1 b1 --no-log"),
         ("longmc", "-long t1 b1 --tmpdir x"),
+        ("longmc", "-long t1 b1 -debug"),
+        ("longmc", "-long t1 b1 --debug"),
+        ("rca-long-tp-init", "-long t1 b1 -nolog -debug"),
+        ("rca-long-tp-init", "-long t1 b1 -nolog --debug"),
+        ("rca-base-init", "-base n1 -tp t1 -nolog -debug"),
+        ("rca-base-init", "-base n1 -tp t1 -nolog --debug"),
     ]
     .iter()
     .map(|(prog, a)| c(prog, a).file("fail.txt", ""))

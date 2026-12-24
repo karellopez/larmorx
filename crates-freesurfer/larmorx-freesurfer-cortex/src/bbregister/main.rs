@@ -38,6 +38,7 @@ use larmorx_freesurfer_volumes::script::{Flow, Log, Sh};
 use larmorx_freesurfer_volumes::seg2cc::main::{asks, dollar0};
 
 use super::options::{self, Options};
+use crate::fslregister::fsl::Found;
 
 /// The script's name.
 pub const NAME: &str = "bbregister";
@@ -278,7 +279,11 @@ pub(crate) fn outside(sh: &mut Sh, prog: &str, args: &[String], merged: bool) ->
     let ours = if prog == "tkregister2_cmdl" {
         tkregister2(sh)
     } else {
-        crate::fslregister::fsl::program(sh, prog)
+        match crate::fslregister::fsl::program(sh, prog) {
+            Found::At(path, before) => Some((path, before)),
+            Found::ByName => None,
+            Found::Nowhere => return missing(sh),
+        }
     };
     let found = ours.or_else(|| which(sh, prog).map(|p| (p, Vec::new())));
     let Some((path, before)) = found else {

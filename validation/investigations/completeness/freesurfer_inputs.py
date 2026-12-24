@@ -286,12 +286,41 @@ def head(ws: Path, d: Path) -> None:
     (d / "xopts.txt").write_text("mri_cc -force\n", encoding="utf-8")
 
 
+def fslregister(ws: Path, d: Path) -> None:
+    """The made subject of ``fslregister``'s own probe (BET needs a volume of some size)."""
+    import importlib.util
+
+    where = Path(__file__).resolve().parents[1] / "freesurfer-fslregister-probe/compare.py"
+    spec = importlib.util.spec_from_file_location("fslregister_probe", where)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.make_small(ws, d)
+
+
+def points(ws: Path, d: Path) -> None:
+    """Two subjects of small volumes with their transforms to MNI305 and their control points."""
+    for name in ("s", "fsaverage"):
+        (d / name / "mri/transforms").mkdir(parents=True)
+        (d / name / "tmp").mkdir()
+        x = np.arange(16**3, dtype=np.uint8).reshape(16, 16, 16)
+        affine = np.array(
+            [[-1.0, 0, 0, 8], [0, 0, 1, -8], [0, -1, 0, 8 if name == "s" else 9], [0, 0, 0, 1]]
+        )
+        nb.save(nb.MGHImage(x, affine), d / name / "mri/orig.mgz")
+        (d / name / "mri/transforms/talairach.xfm").write_text(XFM, encoding="utf-8")
+        for q in (d / name / "tmp/control.dat", d / f"{name}.dat"):
+            q.write_text("1 2 3\n-4 5.5 6\ninfo\nnumpoints 2\nuseRealRAS 1\n", encoding="utf-8")
+    (d / "list.txt").write_text("s\nfsaverage\n", encoding="utf-8")
+
+
 INPUTS: dict[str, Callable[[Path, Path], None]] = {
     "nothing": nothing,
     "volumes": volumes,
     "formats": formats,
     "gifti-subject": gifti_subject,
     "head": head,
+    "points": points,
+    "fslregister": fslregister,
     "normalize": normalize,
     "plain-subject": plain_subject,
     "feat": feat,

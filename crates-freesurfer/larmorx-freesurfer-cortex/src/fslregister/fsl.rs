@@ -44,13 +44,24 @@ fn larmorx(sh: &mut Sh, variable: &str, name: &str) -> Option<String> {
     beside.or_else(|| which(sh, name))
 }
 
-/// The program for `prog` (`flirt.fsl`, `bet`, ...) and the words it takes before the original's arguments. `None`: no name of
-/// FSL's, or none found (the caller then looks for the name itself).
-pub fn program(sh: &mut Sh, prog: &str) -> Option<(String, Vec<String>)> {
+/// Where a program of FSL's was found.
+pub enum Found {
+    /// The program, and the words it takes before the original's arguments.
+    At(String, Vec<String>),
+    /// By the name the script says, in `PATH` (`reproduce`; a name that is none of FSL's).
+    ByName,
+    /// Nowhere (FreeSurfer's `bet.fsl` alone, which does nothing without FSL, counts for nothing: FS-2236).
+    Nowhere,
+}
+
+/// The program for `prog` (`flirt.fsl`, `bet`, ...).
+pub fn program(sh: &mut Sh, prog: &str) -> Found {
     let base = prog.strip_suffix(".fsl").unwrap_or(prog);
-    let &(tool, needs, ours) = TOOLS.iter().find(|t| t.0 == base)?;
+    let Some(&(tool, needs, ours)) = TOOLS.iter().find(|t| t.0 == base) else {
+        return Found::ByName;
+    };
     if sh.reproduce() {
-        return None;
+        return Found::ByName;
     }
     let fsl = sh.var("FSLDIR").is_some_and(|d| !d.is_empty());
     if tool == "bet" && (!fsl || prog == tool) {
@@ -64,7 +75,7 @@ pub fn program(sh: &mut Sh, prog: &str) -> Option<(String, Vec<String>)> {
     if (fsl || !needs)
         && let Some(p) = which(sh, &format!("{tool}.fsl"))
     {
-        return Some((p, Vec::new()));
+        return Found::At(p, Vec::new());
     }
     let home = sh
         .var("FSLDIR")
@@ -72,17 +83,17 @@ pub fn program(sh: &mut Sh, prog: &str) -> Option<(String, Vec<String>)> {
         .map(|d| format!("{d}/bin/{tool}{}", std::env::consts::EXE_SUFFIX))
         .filter(|p| sh.path(p).is_file());
     if let Some(p) = home.or_else(|| which(sh, tool)) {
-        return Some((p, Vec::new()));
+        return Found::At(p, Vec::new());
     }
     if !ours {
-        return None;
+        return Found::ByName;
     }
     for (variable, name) in [("LARMORX_NC_BIN", "larmorx-nc"), ("LARMORX_BIN", "larmorx")] {
         if let Some(p) = larmorx(sh, variable, name) {
-            return Some((p, vec!["fsl".to_owned(), tool.to_owned()]));
+            return Found::At(p, vec!["fsl".to_owned(), tool.to_owned()]);
         }
     }
-    None
+    Found::Nowhere
 }
 
 /// A schedule file of FSL's: FreeSurfer's copy (`$FREESURFER_HOME/bin/<copy>`), else by default the one of the user's FSL

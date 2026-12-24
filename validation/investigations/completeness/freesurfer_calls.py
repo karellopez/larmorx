@@ -177,7 +177,17 @@ RB_ALL = "@FS@/average/RB_all_2020-01-02.gca"
 #: A short registration.
 BBR = "--init-reg reg.dat --s a --mov func.mgh --t2 --reg o.dat --tol 1e-3 --tol1d 1e-2 --nmax 2 --nsub 5"
 
+#: The user's own FSL, which some of FreeSurfer's scripts start (`bet`, the MNI152 brains).
+FSL = str(Path.home() / "fsl")
+WITH_FSL = (
+    ("FSLDIR", FSL),
+    ("PATH", f"@FS@/bin:{FSL}/bin:/usr/bin:/bin"),
+    ("FSLOUTPUTTYPE", "NIFTI"),
+)
+
 CALLS: dict[str, tuple[Hand, ...]] = {
+    "mri_map_cpdat": H("points", "--slf list.txt --out o.dat", "--tomni305 s --in s.dat --out o.dat", "--frommni305 s --in s.dat --out o.dat"),
+    "fslregister": H("fslregister", "--s a --mov func.mgz --reg out.dat --no-trans --maxangle 0 --betref", env=WITH_FSL),
     "avi2talxfm": H("volumes", "in.mgz like.mgz vox2vox.txt out.xfm"),
     "extract_talairach_avi_QA.awk": H("volumes", "avi.txt"),
     "fs_temp_dir": H("nothing", "--base .", "-b .", "--scratch") + H("nothing", "", env=(("FS_TMPDIR", "."),)),
@@ -219,7 +229,7 @@ CALLS: dict[str, tuple[Hand, ...]] = {
         *H("golden:bbregister", f"{BBR} --fsvol orig", f"{BBR} --tolf 0.01", f"{BBR} --fsl-dof 9"),
         *H("golden:bbregister", f"{BBR} --fslmat o.mat", env=(("FSLOUTPUTTYPE", "NIFTI"),)),
         *H("golden:bbregister", f"{BBR} --rand-init 1", memory=True, note="drawn from the clock: the status compared"),
-        *H("feat", f"{BBR} --feat run.feat".replace("--mov func.mgh ", "")),
+        *H("feat", f"{BBR} --feat run.feat".replace("--mov func.mgh ", ""), env=WITH_FSL),
     ),
     "mri_convert": H("volumes", "-i in.mgz -o out.mgz", "--input_volume in.mgz --output_volume out.mgz"),
 }  # fmt: skip
@@ -301,12 +311,12 @@ VALUES: dict[str, dict[str, tuple[str, ...]]] = {
     "mri_em_register": {"-t2mask": ("@vol@ 10",), "-rusage": ("ru.dat",), "-samples": ("samples.mgz",)},
     "mri_ca_normalize": {"-t2mask": ("@vol@ 10",), "-flash": ("+parms.txt",)},
     "mri_ca_register": {
-        "-samples": ("samples.mgz",), "-tl": ("@gca@",), "-rusage": ("ru.dat",), "-t2mask": ("@vol@ 10",),
+        "-level": ("@lta@ @lta@",), "-samples": ("samples.mgz",), "-tl": ("@gca@",), "-rusage": ("ru.dat",), "-t2mask": ("@vol@ 10",),
         "-amask": ("@vol@ @vol@ 10",), "-example": ("@vol@ @vol@",), "-fsamples": ("samples.mgz",),
         "-isamples": ("samples.mgz",), "-nsamples": ("samples.mgz",), "-flash_parms": ("+parms.txt",),
         "-write_mean": ("mean.mgz",), "-norm": ("norm.mgz",), "-f": ("+pts.label",),
     },
-    "mri_ca_label": {"-tl": ("@gca@",), "-l": ("@vol@ @lta@",)},
+    "mri_ca_label": {"-tl": ("@gca@",), "-l": ("@vol@ @lta@",), "-flash_params": ("",)},
     "mri_cc": {"-norm": ("norm.mgz",)},
     "mris_fix_topology": {
         "-wm": ("wm",), "-rusage": ("ru.dat",), "-defect": ("defects",), "-brain": ("brain",), "-surf": ("surf",),
@@ -385,7 +395,9 @@ DEAD["mris_ca_label"] = {
 }
 
 SAME_ANYWAY["mri_segstats"] = {"--sum-in": "it prints the table it read and ends with status 1"}
-OPEN["bbregister"] = {"--feat": "it needs FSL's installation (`FSLDIR`)"}
+DEAD["fslregister"] = {
+    "--betfunc": "it starts `betfunc`, a program FSL 6 does not have: both stop with `ERROR: bet mov`"
+}
 OPEN["mri_convert"] |= dict.fromkeys(
     ("-ot gelx", "-ot lx"), "FreeSurfer refuses it, and larmorx does with another message"
 )

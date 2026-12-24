@@ -38,19 +38,26 @@ bbr = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(bbr)
 
 
-def at(*words: str, mov: str = "func.mgz", s: str = "a", reg: str = "out.dat") -> list[str]:
-    return ["--s", s, "--mov", mov, "--reg", reg, *words]
+def at(
+    *words: str, mov: str = "func.mgz", s: str = "a", reg: str = "out.dat", own: bool = False
+) -> list[str]:
+    """A call; its temporary folder has a fixed name (``own``: the script's, with its process number): what a run that
+    fails leaves there holds the folder's name, and the number's length would change the files'."""
+    return ["--s", s, "--mov", mov, "--reg", reg, *(() if own else TMP), *words]
+
+
+TMP = ("--tmp", "keep", "--cleanup")
 
 
 #: One short run of FLIRT (the schedules of the full search take their time).
 SHORT = ("--no-trans", "--maxangle", "0")
 SMALL: list[tuple[str, list[str]]] = [
-    ("plain", at()),
+    ("plain", at(own=True)),
     ("bbregister", at("--niters", "1", "--maxangle", "90", "--tmp", "keep", "--dof", "9", "--fsvol", "brainmask.mgz", "--nobetmov")),
     ("bbregister-swap", at("--niters", "1", "--nobetmov", "--allow-swap", "--trans", "--nolog", mov="turned.nii.gz")),
     ("mni152reg", at("--dof", "12", "--tmp", "keep", "--cleanup", "--lta", "out.lta", mov="func.nii.gz")),
     # the first matrix
-    ("noinitxfm", at("--noinitxfm", *SHORT)),
+    ("noinitxfm", at("--noinitxfm", *SHORT, own=True)),
     ("initxfm", at("--noinitxfm", "--initxfm", *SHORT)),
     ("initfslmat", at("--initfslmat", "init.mat", *SHORT)),
     ("initfslmat-trans", at("--initfslmat", "init.mat")),
@@ -130,7 +137,7 @@ SMALL: list[tuple[str, list[str]]] = [
                                         "--initfslmat", "--fslmat", "--template-out", "--frame", "--reg", "--lta", "--bbr", "--segreg", "--tmp", "--verbose")],
 ]  # fmt: skip
 BIG: list[tuple[str, list[str]]] = [
-    ("plain", at("--lta", "out.lta", mov="bold.nii.gz", s="sub-01")),
+    ("plain", at("--lta", "out.lta", mov="bold.nii.gz", s="sub-01", own=True)),
 ]
 
 WITH_FSL: list[tuple[str, list[str]]] = [

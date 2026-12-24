@@ -566,7 +566,7 @@ status = "`validated` Data panel: [ants-threshold-image-panel](record:ants-thres
 
 [[record]]
 id = "ants-image-formats"
-larmorx = "every ANTs program on ITK's image formats beside NIfTI: MetaImage, NRRD, HDF5, MGH, VTK, GIPL, MRC, Stimulate, TIFF, LSM, PNG, JPEG, BMP, BioRad"
+larmorx = "every ANTs program on ITK's image formats beside NIfTI: MetaImage, NRRD, HDF5, MGH, VTK, GIPL, MRC, Stimulate, TIFF, LSM, PNG, JPEG, BMP, BioRad, MINC, JPEG 2000; read only: DICOM, GE Signa, Bruker"
 reference = "the ANTs 2.6.5 binaries (ITK 5.4.5's readers and writers)"
 status = "`validated`"
 

@@ -8,7 +8,7 @@ use std::io::{BufReader, Cursor};
 
 use larmorx_core::cscan::{is_c_space, strtof, strtol10};
 use larmorx_core::defects::{
-    FS_333, FS_1377, FS_1378, FS_1384, FS_1386, FS_1390, FS_1391, FS_1392, FS_1447,
+    FS_333, FS_336, FS_1377, FS_1378, FS_1384, FS_1386, FS_1390, FS_1391, FS_1392, FS_1447,
 };
 use larmorx_fs_core::mri::volume::Mri;
 use larmorx_fs_core::process::codes;
@@ -94,7 +94,23 @@ fn mode(p: &mut Process, atlas: &Atlas, counted: &dyn Fn(u16) -> bool) -> i32 {
 }
 
 /// A tissue class's intensities made `to_white` times what the white matter's are to it.
-pub fn rescale(p: &mut Process, atlas: &mut Atlas, tissue: Tissue, to_white: f32) {
+pub fn rescale(
+    p: &mut Process,
+    atlas: &mut Atlas,
+    tissue: Tissue,
+    to_white: f32,
+) -> Result<(), End> {
+    if atlas.ninputs > 1 {
+        p.note(
+            &FS_336,
+            "a tissue's intensities rescaled in an atlas of several inputs",
+        );
+        if p.mode().reproduce() {
+            p.flush();
+            p.put_err(b"*** stack smashing detected ***: terminated\n");
+            return Err(End::Status(134));
+        }
+    }
     let white = mode(p, atlas, &|l| cma::is_white_class(f64::from(l)));
     let own = mode(p, atlas, &|l| (tissue.counted)(f64::from(l)));
     let (white, own) = (white as f32, own as f32);
@@ -115,6 +131,7 @@ pub fn rescale(p: &mut Process, atlas: &mut Atlas, tissue: Tissue, to_white: f32
             means.iter_mut().for_each(|v| *v *= scale);
         }
     }
+    Ok(())
 }
 
 /// The lines of a list: comments from `#` on and blank lines left out.

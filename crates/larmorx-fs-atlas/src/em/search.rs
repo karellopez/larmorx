@@ -23,7 +23,7 @@ use super::samples::Samples;
 /// What a pass's search asks of its criterion.
 pub trait Finder {
     /// The criterion of the transform `l` (input voxels to atlas voxels).
-    fn value(&self, l: &Rows) -> f32;
+    fn value(&self, l: &Rows) -> f64;
 
     /// One round of the translation search ([`Search::translate`]).
     fn translate(
@@ -31,22 +31,22 @@ pub trait Finder {
         l: &Rows,
         range: (f64, f64),
         steps: i32,
-        now: f32,
-    ) -> Option<([f64; 3], Rows, f32)>;
+        now: f64,
+    ) -> Option<([f64; 3], Rows, f64)>;
 
     /// One scan of the nine-parameter search ([`Search::scan`]); `say` prints what it tells.
     fn scan(
         &self,
         l: &Rows,
         r: &Ranges,
-        now: f32,
+        now: f64,
         say: &mut dyn FnMut(String),
-    ) -> Option<(Rows, f32)>;
+    ) -> Option<(Rows, f64)>;
 }
 
 impl<V: Voxel> Finder for Search<'_, V> {
-    fn value(&self, l: &Rows) -> f32 {
-        Search::value(self, l)
+    fn value(&self, l: &Rows) -> f64 {
+        f64::from(Search::value(self, l))
     }
 
     fn translate(
@@ -54,19 +54,19 @@ impl<V: Voxel> Finder for Search<'_, V> {
         l: &Rows,
         range: (f64, f64),
         steps: i32,
-        now: f32,
-    ) -> Option<([f64; 3], Rows, f32)> {
-        Search::translate(self, l, range, steps, now)
+        now: f64,
+    ) -> Option<([f64; 3], Rows, f64)> {
+        Search::translate(self, l, range, steps, now as f32).map(|(t, l, v)| (t, l, f64::from(v)))
     }
 
     fn scan(
         &self,
         l: &Rows,
         r: &Ranges,
-        now: f32,
+        now: f64,
         _: &mut dyn FnMut(String),
-    ) -> Option<(Rows, f32)> {
-        Search::scan(self, l, r, now)
+    ) -> Option<(Rows, f64)> {
+        Search::scan(self, l, r, now as f32).map(|(l, v)| (l, f64::from(v)))
     }
 }
 
@@ -80,8 +80,8 @@ pub struct EveryCandidate<'a> {
 impl EveryCandidate<'_> {
     /// The largest of the values above `now`, the earliest among equal ones; `better` hears of each
     /// one larger than all before it.
-    fn best(values: &[f32], now: f32, mut better: impl FnMut(usize)) -> Option<(usize, f32)> {
-        let mut best: Option<(usize, f32)> = None;
+    fn best(values: &[f64], now: f64, mut better: impl FnMut(usize)) -> Option<(usize, f64)> {
+        let mut best: Option<(usize, f64)> = None;
         for (o, &v) in values.iter().enumerate() {
             if v > best.map_or(now, |b| b.1) {
                 best = Some((o, v));
@@ -93,8 +93,8 @@ impl EveryCandidate<'_> {
 }
 
 impl Finder for EveryCandidate<'_> {
-    fn value(&self, l: &Rows) -> f32 {
-        single::inverse(l).map_or(f32::NEG_INFINITY, |m| self.judge.value(&m, &mut Vec::new()))
+    fn value(&self, l: &Rows) -> f64 {
+        single::inverse(l).map_or(f64::NEG_INFINITY, |m| self.judge.value(&m, &mut Vec::new()))
     }
 
     fn translate(
@@ -102,8 +102,8 @@ impl Finder for EveryCandidate<'_> {
         l: &Rows,
         range: (f64, f64),
         steps: i32,
-        now: f32,
-    ) -> Option<([f64; 3], Rows, f32)> {
+        now: f64,
+    ) -> Option<([f64; 3], Rows, f64)> {
         let grid = translations(range, steps);
         let n = grid.len();
         let shift = |o: usize| [o / n / n, o / n % n, o % n].map(|i| grid[i]);
@@ -116,9 +116,9 @@ impl Finder for EveryCandidate<'_> {
         &self,
         l: &Rows,
         r: &Ranges,
-        now: f32,
+        now: f64,
         say: &mut dyn FnMut(String),
-    ) -> Option<(Rows, f32)> {
+    ) -> Option<(Rows, f64)> {
         let c = Candidates::new(r, self.origin);
         let make = |o: usize| c.transform(o, l);
         let values = criteria::values(&self.judge, c.len(), |o| single::inverse(&make(o)));
@@ -127,7 +127,7 @@ impl Finder for EveryCandidate<'_> {
             if told && let Some(m) = single::inverse(&make(o)) {
                 let mut at = Vec::new();
                 self.judge.voxels(&m, &mut at);
-                let [g, w, fluid] = self.judge.tissues(&at).map(|v| v as f32 as i32);
+                let [g, w, fluid] = self.judge.tissues(&at).map(|v| v as f64 as i32);
                 say(format!("current estimates G={g}, W={w}, F={fluid}"));
             }
         })

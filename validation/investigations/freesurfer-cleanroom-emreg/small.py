@@ -437,6 +437,7 @@ CASES = {
     "nsamples-alone": "-steps 2 -nsamples ns.mgh h.mgh",
     # the atlas changed
     "baby": "-steps 2 -baby h.mgh",
+    "baby-two": "-steps 2 -baby h.mgh h2.mgh @v.gca",
     "renorm": "-steps 2 -renorm r.txt h.mgh",
     "renormalize-bad": "-steps 2 -renormalize rbad.txt h.mgh",
     "renorm-missing": "-steps 2 -renorm none.txt h.mgh",
@@ -592,7 +593,7 @@ def case(name: str, root: Path, candidate: str, threads: int, show: int) -> tupl
             )
         got[who] = read(d, p, given, argv[-1])
     a, b = got["fs"], got["candidate"]
-    if a["status"] == "139":
+    if a["status"] in ("134", "139"):
         # a crash loses what the C library had not written yet: what there is must begin the candidate's
         told = a["output"][: a["output"].rfind("\n") + 1]
         b["output"] = a["output"] if b["output"].startswith(told) else b["output"]

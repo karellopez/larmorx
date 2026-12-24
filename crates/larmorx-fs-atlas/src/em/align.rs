@@ -471,7 +471,7 @@ impl Several<'_> {
         Minimiser {
             tolerance: self.tolerance,
             rigid: self.rigid,
-            cost: &|m| -self.judge.value(m, &mut Vec::new()),
+            cost: &|m| -self.judge.value(m, &mut Vec::new()) as f32,
             gradient: &|(l, m), g| self.gradient(l, m, g),
         }
         .run(p, l, first)

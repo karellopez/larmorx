@@ -260,10 +260,10 @@ fn register(
         clamp = 2000.0;
     }
     if s.baby {
-        change::rescale(p, &mut atlas, change::FLUID, (240.0f64 / 190.0) as f32);
+        change::rescale(p, &mut atlas, change::FLUID, (240.0f64 / 190.0) as f32)?;
     }
     if s.exvivo {
-        change::rescale(p, &mut atlas, change::GRAY, (180.0f64 / 140.0) as f32);
+        change::rescale(p, &mut atlas, change::GRAY, (180.0f64 / 140.0) as f32)?;
     }
     if s.no_right {
         crate::model::remove_hemisphere(&mut atlas, &crate::model::RIGHT_LABELS, NO_RIGHT);
@@ -449,7 +449,7 @@ fn register(
         }
         marks.mark("the intensities");
         p.flush();
-        let from = (spacing, pass, first as f32);
+        let from = (spacing, pass, first);
         if kind == Criterion::Mean && atlas.ninputs == 1 {
             let spacing = f64::from(atlas.prior_spacing);
             with_voxels(&input, |v| match v {
@@ -475,13 +475,13 @@ fn register(
         }
         marks.mark("the search");
         // §4.7: this pass's alignment, whose result is not kept (FS-1371)
+        stars(p, 47);
+        line(
+            p,
+            format!("Computing MAP estimate using {} samples...", thinned.len()),
+        );
+        stars(p, 47);
         if !s.exvivo {
-            stars(p, 47);
-            line(
-                p,
-                format!("Computing MAP estimate using {} samples...", thinned.len()),
-            );
-            stars(p, 47);
             let done = align(
                 p,
                 s,
@@ -504,8 +504,9 @@ fn register(
             format!(
                 "\npass {}, spacing {spacing}: log(p) = {} (old={})",
                 pass + 1,
-                f("%2.3f", after),
-                f("%2.3f", first)
+                // (in single precision here, whatever the search keeps: observed)
+                f("%2.3f", f64::from(after as f32)),
+                f("%2.3f", f64::from(first as f32))
             ),
         );
         spacing /= 2;
@@ -969,7 +970,7 @@ fn value(
         let frames = intensity::frames(input);
         let (at, mode) = (atlas.prior_spacing, p.mode());
         let judge = Judge::new(kind, set, at, clamp, &frames, extent, mode);
-        return f64::from(judge.value(&m, &mut Vec::new()));
+        return judge.value(&m, &mut Vec::new());
     }
     let exact = Single::new(set, f64::from(atlas.prior_spacing), clamp);
     f64::from(with_voxels(input, |v| match v {
@@ -983,7 +984,7 @@ fn search_pass(
     p: &mut Process,
     s: &Settings,
     search: &dyn Finder,
-    (spacing, pass, first): (i32, i32, f32),
+    (spacing, pass, first): (i32, i32, f64),
     l: &mut Rows,
     step: &mut i32,
 ) -> Result<(), End> {
@@ -1002,7 +1003,7 @@ fn search_pass(
                 p,
                 format!(
                     "max log p = {} @ ({}, {}, {})",
-                    f("%12.6f", f64::from(now)),
+                    f("%12.6f", now),
                     f("%4.3f", by[0]),
                     f("%4.3f", by[1]),
                     f("%4.3f", by[2])
@@ -1017,7 +1018,7 @@ fn search_pass(
                 f("%2.1f", f64::from(l[0][3])),
                 f("%2.1f", f64::from(l[1][3])),
                 f("%2.1f", f64::from(l[2][3])),
-                f("%4.3f", f64::from(now))
+                f("%4.3f", now)
             ),
         );
         *step += 1;
@@ -1073,7 +1074,7 @@ fn search_pass(
         }
         *step += 1;
         held = now;
-        let (new, old) = (f64::from(now), f64::from(old));
+        let new = now;
         let least_good = old + (tolerance * old).abs();
         line(
             p,

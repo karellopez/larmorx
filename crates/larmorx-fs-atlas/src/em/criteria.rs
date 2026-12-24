@@ -274,20 +274,22 @@ impl<'a> Judge<'a> {
     }
 
     /// The criterion under the inverse transform `m`.
-    pub fn value(&self, m: &Rows, room: &mut Vec<u32>) -> f32 {
+    pub fn value(&self, m: &Rows, room: &mut Vec<u32>) -> f64 {
         self.voxels(m, room);
         match self.kind {
-            Criterion::Mean => self.mean(room),
-            Criterion::Robust => self.robust(room),
-            Criterion::Variance => self.variance(room),
-            Criterion::Tissues => apart(self.tissues(room)) as f32,
+            Criterion::Mean => f64::from(self.mean(room)),
+            Criterion::Robust => f64::from(self.robust(room)),
+            Criterion::Variance => f64::from(self.variance(room)),
+            // (the one that is not in single precision: observed)
+            Criterion::Tissues => apart(self.tissues(room)),
         }
     }
 
-    /// The samples' voxels as this criterion takes them (the count of deviations leaves out a sample
-    /// beyond the outermost voxels' centres, the others take its nearest voxel: observed).
+    /// The samples' voxels as this criterion takes them (the count of deviations and the tissues' means
+    /// leave out a sample beyond the outermost voxels' centres, the others take its nearest voxel:
+    /// observed).
     pub fn voxels(&self, m: &Rows, out: &mut Vec<u32>) {
-        let strict = self.kind == Criterion::Robust;
+        let strict = matches!(self.kind, Criterion::Robust | Criterion::Tissues);
         self.places.voxels(m, self.extent, strict, out);
     }
 
@@ -389,13 +391,13 @@ pub fn values(
     judge: &Judge<'_>,
     n: usize,
     inverse: impl Fn(usize) -> Option<Rows> + Sync,
-) -> Vec<f32> {
-    let mut out = vec![0f32; n];
+) -> Vec<f64> {
+    let mut out = vec![0f64; n];
     out.par_chunks_mut(256)
         .enumerate()
         .for_each_init(Vec::new, |room, (k, out)| {
             for (j, v) in out.iter_mut().enumerate() {
-                *v = inverse(256 * k + j).map_or(f32::NEG_INFINITY, |m| judge.value(&m, room));
+                *v = inverse(256 * k + j).map_or(f64::NEG_INFINITY, |m| judge.value(&m, room));
             }
         });
     out

@@ -359,6 +359,7 @@ def example(ctx: core.Context, ex_id: str, call: str, entry, sides: list[Side], 
 
 def examples(ctx: core.Context) -> tuple[list[dict], list]:
     a, sa = full_call(ctx, "ds000005-sub-01", "lh")
+    g, sg = full_call(ctx, "ds005003-sub-RS001", "lh")
     q, sq = quick_call(ctx, "ds000005-sub-01", "lh")
     exs = [
         example(ctx, "full-ds000005", "full", a, sa, "ds000005-sub-01", "lh", title="recon-all's full call: the left hemisphere of ds000005 unfolded onto a sphere",
@@ -368,6 +369,10 @@ def examples(ctx: core.Context) -> tuple[list[dict], list]:
                 "seed gives another sphere, as good as the first: that is the measure for the clean room.",
                 shows="The replica gives FreeSurfer's sphere, every coordinate of every vertex. The clean room finds a sphere of its own, {clean:.2f} mm from FreeSurfer's on average; FreeSurfer's own "
                 "runs with another seed lie {own} mm from it. Neighbouring vertices are about 1 mm apart."),
+        example(ctx, "full-ds005003", "full", g, sg, "ds005003-sub-RS001", "lh", title="The full call on a hemisphere with a glioma",
+                command="mris_sphere -seed 1234 lh.inflated lh.sphere", limit=1.654,
+                summary="This hemisphere holds a frontal tumour of about 70 ml, so its folds are not a healthy brain's. The program knows nothing of that: it unfolds the surface it is given.",
+                shows="The replica gives FreeSurfer's sphere, every coordinate. The clean room's lies {clean:.2f} mm from it on average; FreeSurfer's own runs with another seed lie {own} mm from it."),
         example(ctx, "quick-ds000005", "quick", q, sq, "ds000005-sub-01", "lh", title="recon-all's quick call: the same hemisphere before its holes are repaired",
                 command="mris_sphere -q -p 6 -a 128 -seed 1234 lh.inflated.nofix lh.qsphere.nofix", limit=0.5449,
                 summary="Earlier in recon-all the surface still has holes and handles, places where the white matter was cut wrongly. The quick call lays that surface out roughly; faces that stay folded on "
@@ -375,7 +380,7 @@ def examples(ctx: core.Context) -> tuple[list[dict], list]:
                 shows="The replica gives FreeSurfer's sphere, every coordinate. The clean room's lies {clean:.2f} mm from it on average; FreeSurfer's own answer moves {own} mm when the last bit of 1 % of "
                 "the input's vertices changes."),
     ]  # fmt: skip
-    return exs, [a, q]
+    return exs, [a, g, q]
 
 
 # --------------------------------------------------------------------------------- the records

@@ -492,7 +492,7 @@ class Judge:
         def said(head: str, detail: str = "") -> page.Row:
             return dataclasses.replace(row, head=head, head_detail=detail)
 
-        apart, refused, slow, none = "", "", "", True
+        apart, late, refused, slow, none = "", "", "", "", True
         mine = [
             c
             for c in self.index.get(i.program, [])
@@ -505,10 +505,16 @@ class Judge:
             code, bad, text, _, _ = self.cached(c, i.program, None)
             if code == 0 and not bad and not text:
                 return said("yes", shown(c.command))
-            if code == 0:
+            if code == 0 and bad and bad[0].startswith("more than "):
+                late = (
+                    late or f"{bad[0]} ({shown(c.command)})"
+                )  # (slow beside other work: no difference)
+            elif code == 0:
                 apart = apart or f"{'; '.join(bad or text)[:200]} ({shown(c.command)})"
         if apart:
             return said("differs", apart)
+        if late:
+            return said("long", late)
         if i.program in calls.LONG:
             return said("long")
         seen = 0

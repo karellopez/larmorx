@@ -46,7 +46,7 @@ The clean room is judged by value: the same exit status, messages, files and met
 computed, and coordinates within 0.001 mm and values within a hundred-thousandth of their range elsewhere
 ([`specs/wb-command.md`](../../specs/wb-command.md), section 10). It passes on every chosen line of the seven commands
 (1,075), on several thousand drawn ones, and on three recorded heads, both hemispheres. On triangles its numbers are
-Workbench's to the last bit in nearly all cases. First estimates of its speed, on a busy computer: 3 to 14 times as fast as
+Workbench's to the last bit in nearly all cases. First estimates of its speed, on a busy computer: 2 to 12 times as fast as
 Workbench at the same number of threads.
 
 The replica: with `upstream_defects="reproduce"` it gives Workbench's exit status, messages and files, byte for byte, on every case

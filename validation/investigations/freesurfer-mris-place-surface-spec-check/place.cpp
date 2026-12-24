@@ -328,15 +328,16 @@ static void freeze() {
   auto beside = [&](int l) { return l == their_white || one_of(l, {4, 43, 30, 62, 85, 31, 63, 14, 26, 58, 11, 50, 13, 52, 49, 10, 16, 28, 60}) || (l >= 251 && l <= 255); };
   auto sick = [](int l) { return one_of(l, {25, 57, 77, 78, 79, 87, 88, 89}); };
   auto putamen = [](int l) { return l == 12 || l == 51; };
-  std::vector<char> m(nv, 0); std::vector<f32> area(nv, 0);
+  std::vector<char> m(nv, 0); std::vector<f32> area(nv, 0); static std::vector<char> ill(nv, 0);  // the vertices beside a lesion (counted only)
+  for (int v = 0; v < nv; v++) if (!still[v]) ill[v] = 0;
   for (int v = 0; v < nv; v++) before += still[v];
   printf("#FML0# MRISripMidline(): nripped=%d\n", before);
   for (int v = 0; v < nv; v++) {
     if (still[v]) { m[v] = 1; continue; }
     f64 q[3]; auto place = [&](f64 a, f64 up) { voxel(p[v].x + a * n[v].x, p[v].y + a * n[v].y, p[v].z + a * n[v].z + up, q); return nearest(q); };
     auto take = [&](bool value) { m[v] = 1; dep[v] = 0; if (value) { f64 r[3]; voxel(p[v].x, p[v].y, p[v].z, r); val[v] = sample(targets, r); } };
-    for (f64 a = 0; a <= 2; a += 0.5) { int l = place(a, 0); if (a > 0 && l == own_gray) break; if (beside(l) || one_of(l, {25, 57, 77, 78, 79, 81, 82})) take(true); }
-    for (f64 a = 0; a <= 2; a += 0.5) { int l = place(-a, 0); if (a < 1 && sick(l)) m[v] = 1; if ((putamen(l) || one_of(l, {26, 58, 138, 139})) && facing(q, l) == 0) { take(l != 26 && l != 58); break; } }
+    for (f64 a = 0; a <= 2; a += 0.5) { int l = place(a, 0); if (a > 0 && l == own_gray) break; if (beside(l) || one_of(l, {25, 57, 77, 78, 79, 81, 82})) { take(true); if (sick(l)) ill[v] = 1; } }
+    for (f64 a = 0; a <= 2; a += 0.5) { int l = place(-a, 0); if (a < 1 && sick(l)) m[v] = ill[v] = 1; if ((putamen(l) || one_of(l, {26, 58, 138, 139})) && facing(q, l) == 0) { take(l != 26 && l != 58); break; } }
     for (f64 a = 0; a <= 2; a += 0.5) { int l = place(-a, 0); if (a < 1.1 && (l == own_white || l == own_gray)) break; if (beside(l) || (a < 1.1 && putamen(l))) { if ((l == 4 || l == 43) && a > 1) break; take(true); } }
     int c = 0; bool close = false; for (f64 a = 0; a <= 10; a += 0.5) if (putamen(place(0, a))) { c++; if (a < 1.5) close = true; }
     if (close && (f64)c / 21.0 > 0.5) { int l = place(0, 0); if (facing(q, l) == 1) take(true); }
@@ -351,8 +352,8 @@ static void freeze() {
     f64 s = 0; for (int w : g) s += (f32)(area[w] / 3.0); if (s < 1) continue; groups++;
     if (g.size() < 5) { printf("removing %d vertices from ripped group in thread:0\n", (int)g.size()); for (int w : g) m[w] = 0; }
   }
-  int marked = 0, all = 0; for (int v = 0; v < nv; v++) { marked += m[v]; if (m[v]) still[v] = 1; all += still[v]; }
-  printf("#FML# MRISripMidline(): nmarked=%d, nmarked2=0, nripped=%d\n", marked, all);
+  int marked = 0, all = 0, sicks = 0; for (int v = 0; v < nv; v++) { marked += m[v]; sicks += ill[v]; if (m[v]) still[v] = 1; all += still[v]; }
+  printf("#FML# MRISripMidline(): nmarked=%d, nmarked2=%d, nripped=%d\n", marked, sicks, all);
   int c = 0; for (int v = 0; v < nv; v++) { if (still[v]) continue; for (f64 a = -2; a <= 2; a += 0.5) { f64 q[3]; voxel(p[v].x + a * n[v].x, p[v].y + a * n[v].y, p[v].z + a * n[v].z, q); if (nearest(q) == 247) { still[v] = 1; c++; break; } } }
   printf("MRISripSegs(): -2 2 0.5 ripped %d\n", c);
 }

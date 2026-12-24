@@ -165,7 +165,7 @@ vertices is unmarked. The marked vertices become still.
 
 ### 8.3 The targets
 
-`σ` is the scale's smoothing (2, 1, 0.5, ...), `h = xsize ⊘ 2`, `VT0` is `VT` with 0 for 255. `S(q, σ)` = `MRIsampleVolumeDerivativeScale` (volume spec §28) of `VT0` at `q` along `u`: the unit direction (float) from `Q(p)` to `Q(p ⊕ n)` (the difference in double, rounded). For each vertex not still:
+`σ` is the scale's smoothing (2, 1, 0.5, ...), `h = xsize ⊘ 2`, `VT0` is `VT` with 0 for 255. `S(q, σ)` = `MRIsampleVolumeDerivativeScale` (volume spec §28) of `VT0` at `q` along `u`: the unit direction (float) from `Q(p)` to `Q(p ⊕ n)` (the difference in double, rounded; shorter than 2^-23: the vertex is passed over, everything as it was). For each vertex not still:
 
 1. `g = |(o · n)|`, `o` = `p` less its *other* position, each difference in float, the products in double.
 2. **The bracket**, for `s = σ, 2σ, 4σ, 8σ` until found: inwards `t = 0, -h, -2h, ...` (float, `t ⊖ h`) while `t > -10`: it ends where `|t| + g > 10`, where `S(Q(x(t)), s) >= 0`, or where `VT(Q(x(t))) > border_hi`; `a = t ⊕ h ⊘ 2`. Outwards `t = 0, h, ...` while `t < 10`: it ends likewise, or where `VT < border_low`; `b = t ⊖ h ⊘ 2`. **Here `x(t) = p ⊕ n ⊗ t` in float.** Found when `a <= 0` or `b >= 0`. Not found:
@@ -175,10 +175,10 @@ vertices is unmarked. The marked vertices become still.
    - *A peak*: `|D| > |D-|`, `|D| > |D+|`, `border_low <= v <= border_hi`. With `w = VT(t ⊕ 1)`: taken when `outside_low <= w <= min(border_hi, outside_hi)` and no peak was taken yet or `|D|` exceeds **the last taken value's** (which may be the largest slope below).
    - *Otherwise*, while no peak is taken: `|D|` above the last taken, `v` in the same range, and `outside_low <= w <= border_hi`, `w < outside_hi`: taken as the largest slope.
 4. Pial, no peak, a slope at `t0 > 0`: when `VT` at `t0`, `t0 + 0.1`, ... below `t0 + 2` (`t` in float) is everywhere between `outside_hi` and `border_hi`, it is given up.
-5. Taken: the value (at least `border_low`), the distance. Not: the smallest `v` met (at least `border_low`) and its `t`. None met: distance 0; a value of 0 or more from before stays the target, -1 leaves the vertex without one.
+5. Taken (and its value above 0): the value (at least `border_low`), the distance. Not: the smallest `v` met, when below 1000 (at least `border_low`), and its `t`. None met: distance 0; a value of 0 or more from before stays the target, -1 leaves the vertex without one.
 6. Five averages over the vertices with a target: `(v ⊕ Σ v_j) ⊘ c` over `N1`, in list order.
 
-`mean border=...`: the means over the counts; `mean absolute distance = %2.2f +- %2.2f`: of `|t|` over the targets above 0 (float sums); `<n> vertices more than 2 sigmas from mean.` (standard error): those with `|t|` at least `mean + 2 σ` whose share among themselves and `N1` is above a quarter.
+The lines this step prints: §8.9.
 
 ### 8.4 The positioning's frame
 
@@ -192,7 +192,7 @@ The lines print `sse` and `rms` in float (`sse=%2.1f`), the line of a halving in
 1. **Intensity** (target `T >= 0`): `I = VM(Q(p))`; `q` the vertex's smoothing from §8.3 (the scale's when 0); `k = min(q / 2, half the smallest voxel size)`; for `t = k, 2k, ...` (added) `<= 2q`: weights `w = exp(-t t / (2 q q))`, the samples `VM(Q(p + t n))` and `VM(Q(p - t n))` (double); the two weighted means; `s` = the sign of half their difference (-1 when it is below 2^-23 in size); `c = 0.2f × clamp(T - I, -5, 5) × s`; `d ⊕ (float)(n × c)`.
 2. **The other surface** (pial; not a refused vertex): the table of the *other* positions of the vertices not still, 1 mm; over the vertex's bucket in order, `j`'s normal `m_j` on the other surface (surfio §97), `h = (δx ⊗ m_x ⊕ δy ⊗ m_y) ⊕ δz ⊗ m_z`, `δ = p ⊖ other_j`; `h > 1`: left out; `c = 5 (1 - h)^4` (double), each component `(float)(s + c n)`; the sum added.
 3. **The averages** (surfio §104.3).
-4. **Repulsion** (white): over the vertex's bucket in order, neither itself nor in `N2`: `δ = p ⊖ p_j`, `l = |δ|` (float), `r = (float)(l + 0.25)`, `c = 4 / r^7` (the seven factors multiplied in float), `δ ⊘ l`, each component `(float)(s + c δ)`; the sum times `5 / count`.
+4. **Repulsion** (white): over the vertex's bucket in order, neither itself nor in `N2`: `δ = p ⊖ p_j`, `l = |δ|` (float), `r = (float)(l + 0.25)`, `c = 4 / r^7` (the seven factors multiplied in float), `δ ⊘ l` (`l` below 2^-23: divided by 1), each component `(float)(s + c δ)`; the sum times `5 / count`.
 5. **Normal spring**: `m` the mean of `p_j ⊖ p` over `N1`'s vertices not still (float sums, `⊘ count`), `c = m · n` (float); `(float)((0.3f × c) × n)`.
 6. **Curvature**: the tangent planes of surfio §94; for every `j` in `N2` (still ones too) `δ = p_j ⊖ p`, `h = δ · n`, `x = e1 · δ`, `y = e2 · δ` (float), the row `(x ⊗ x, y ⊗ y, x, y, 1)`; `X⁺ = (XᵀX)⁻¹Xᵀ` (`specs/freesurfer-maths.md` §17, float products, §8.8's inverse); `e` the fifth of `X⁺ h`; `d ⊕ e ⊗ n`.
 7. **Tangential spring**: `(float)(0.3f × (m ⊖ c ⊗ n))`.
@@ -216,3 +216,19 @@ The lines print `sse` and `rms` in float (`sse=%2.1f`), the line of a halving in
 Pial: the vertices outside `--pin-medial-wall`'s label take the white positions. The crossing faces removed (surfio §154.6: **still vertices do not move and are left out of the means**).
 
 **The model** (`validation/investigations/freesurfer-mris-place-surface-spec-check/`, closed: by this text's own writer; plain loops, one thread, one and a half to four minutes a placement): CHECK_8_8
+
+### 8.9 The lines of a placement
+
+A run of the official program on a recorded head shows them all (standard output; they are the same at every thread count but for the ones named last). What the numbers are:
+
+- **`Area`, `Corner`, `Edge`, `Hinge`** (after the first removal of crossings): surfio's `MRISprettyPrintSurfQualityStats`, on the surface with no vertex still.
+- **`vertex <k>: xyz = ... oxyz = ... wxzy = ... pxyz = ... `**: `k` half the count of vertices; its position, the *other* one, the *white* one, and the pial one (0 without `--repulse-surf`), `%g`.
+- **`#FML0# MRISripMidline(): nripped=`** the still vertices before, **`#FML# ... nmarked=, nmarked2=, nripped=`** the marked ones; those that met a lesion or hypointensity (25, 57, 77 to 79 in step 1; 87 to 89 too in step 2), counted whether their mark stays or not, the still ones keeping theirs from scale to scale; the still ones after; `removing <n> vertices from ripped group in thread:<t>` in between, one for each group taken out.
+- **`Starting MRISripSegs() d = (-2 2 0.5) segnos: 247 `**: the numbers' list grows by one 247 at every scale of the first placement (`247 247 ` at the first scale, and so on) and the vertices are looked at once for each.
+- **`#SI# sigma=%g had to be increased for %d vertices, nripped=%d`**: those whose `s` is above `σ`; the still ones.
+- **`mean border=%2.1f, %d (%d) missing vertices, mean dist %2.1f [%2.1f (%%%2.1f)->%2.1f (%%%2.1f))]`**: the mean of the targets (taken ones and smallest values, over their count `c`); the vertices of case 5 without any value `m`, and those of them without a target from before; the sum of the taken distances over `c - m`; the mean of the taken distances at or below 0, without their sign, and their share of the taken ones in percent; the same of those above 0.
+- **`%%%2.0f local maxima, %%%2.0f large gradients and %%%2.0f min vals, %d gradients ignored`**: the peaks, the largest slopes, the smallest values, each in percent of **all** vertices; those given up in 4.
+- **The first placement and `white`**: `Finding expansion regions`, `mean absolute distance = %2.2f +- %2.2f` (of `|t|` over the vertices not still with a target above 0; the sums in float), and on standard error `<n> vertices more than 2 sigmas from mean.`: those with `|t|` at least the mean and twice the deviation whose share among themselves and their `N1` with a target above 0 (still ones too) is above a quarter.
+- **The positioning's block**: the options and weights as `%g` and `%2.3f`; `tol=1.0e-04, sigma=<σ>, host=<the host name's first five letters>, nav=<n>, nbrs=2, ...`; a list of settings that never change.
+
+Differ from run to run: the host's name, the minutes, `VMPeak`/`VmPeak`, the threads' numbers and shares (`vno start`, `stop`), the paths.

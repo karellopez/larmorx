@@ -8,6 +8,7 @@
 
 mod alone;
 mod cost;
+mod fill;
 mod morph;
 mod options;
 mod registration;
@@ -22,7 +23,6 @@ use larmorx_fs_core::mri::names::{interp_code, precision_string};
 use larmorx_fs_core::mri::{Mri, Region, VolGeom, types};
 use larmorx_fs_core::romp::thread_count;
 use larmorx_fs_core::sse::{div64, mul32, mul64, narrow, widen};
-use larmorx_fs_core::volume::fill::FillOut;
 use larmorx_fs_core::volume::{Dst, VolOut};
 use larmorx_fs_core::{Process, Stop};
 
@@ -379,11 +379,18 @@ fn volumes(p: &mut Process, o: &Options) -> Result<(Mri, Mri), Stop> {
         let name = name.ok_or(Stop::Exit(1))?;
         reader.read_named(p, name)?.ok_or(Stop::Exit(1))
     };
-    let of_array = |p: &mut Process, mut m: Mri, inverted: bool| -> Result<Mri, Stop> {
+    // (the volume that is read, on the grid of one of the array's ends)
+    let of_array = |p: &mut Process, m: &Mri, inverted: bool| -> Result<Mri, Stop> {
         let t = o.array.as_ref().and_then(|a| a.xforms.first());
         let g: Option<&VolGeom> = t.map(|t| if inverted { &t.src } else { &t.dst });
-        p.use_vol_geom(g.ok_or(Stop::Exit(1))?, &mut m)?;
-        Ok(m)
+        let g = VolGeom {
+            fname: m.geom.fname.clone(),
+            ..g.ok_or(Stop::Exit(1))?.clone()
+        };
+        let mut like = p.mri_alloc_header(g.width, g.height, g.depth, m.kind, m.nframes)?;
+        p.mri_copy_header(m, Some(&mut like))?;
+        p.use_vol_geom(&g, &mut like)?;
+        Ok(like)
     };
     if o.inverted {
         say(p, "\nInvert!");
@@ -391,8 +398,7 @@ fn volumes(p: &mut Process, o: &Options) -> Result<(Mri, Mri), Stop> {
         let template = if o.moving.is_some() {
             header(p, o.moving.as_ref())?
         } else {
-            let like = header(p, o.target.as_ref())?;
-            of_array(p, like, true)?
+            of_array(p, &input, true)?
         };
         return Ok((input, template));
     }
@@ -404,8 +410,7 @@ fn volumes(p: &mut Process, o: &Options) -> Result<(Mri, Mri), Stop> {
     let template = if o.target.is_some() {
         header(p, o.target.as_ref())?
     } else {
-        let like = header(p, o.moving.as_ref())?;
-        of_array(p, like, false)?
+        of_array(p, &input, false)?
     };
     Ok((input, template))
 }
@@ -674,18 +679,7 @@ fn resampled(
         let (conserve, by) = (i32::from(o.conserve), o.upsample);
         let text = format!("Running MRIvol2VolFill(), DoConserve={conserve}, US={by}");
         say(p, &text);
-        let lta = p.transform_regdat2lta(template, input, Some(r))?;
-        let g = &template.geom;
-        if [g.width, g.height, g.depth].iter().any(|&n| n < 1) {
-            // (FreeSurfer has made the output already, and makes another: what is said of its size)
-            let (kind, frames) = (template.kind, input.nframes);
-            p.mri_alloc_sequence(g.width, g.height, g.depth, kind, frames)?;
-        }
-        let filled = p.mri_vol2vol_fill(input, None, &lta, by, conserve, FillOut::New)?;
-        let VolOut::New(out) = filled else {
-            return Err(Stop::Exit(1));
-        };
-        return Ok(out);
+        return fill::fill(p, input, template, r, (by, o.conserve), threads);
     }
     let mut out = crate::voxels::like(p, template, template.kind, input.nframes)?;
     say(p, "Resampling");
@@ -843,14 +837,13 @@ fn saved(
         return Err(ABORTED);
     }
     say_all(p, &[b"INFO: writing registration to ", &file]);
-    let mut lta = p.lta_create(
-        Some(input),
-        Some(template),
-        Some(r),
-        lta_type::LINEAR_VOX_TO_VOX,
-    )?;
+    let mut lta = p.lta_alloc(1, None)?;
     lta.kind = lta_type::REGISTER_DAT;
-    lta.xforms[0].kind = lta.kind;
+    let t = &mut lta.xforms[0];
+    t.kind = lta.kind;
+    t.m_l = Some(r.clone());
+    p.get_vol_geom(&input.geom, &mut t.src);
+    p.get_vol_geom(&template.geom, &mut t.dst);
     lta.fscale = 1.0;
     lta.subject = subject.unwrap_or_default().to_vec();
     p.lta_change_type(&mut lta, lta_type::LINEAR_VOX_TO_VOX)?;

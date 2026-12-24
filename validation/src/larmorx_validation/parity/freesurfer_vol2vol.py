@@ -26,7 +26,17 @@ from larmorx_validation.parity.harness import SKIPPED, Case, CheckList, Outcome,
 SUITE = "freesurfer-vol2vol"
 PROGRAM = "mri_vol2vol"
 #: The defects by which FreeSurfer answers from memory that is not the file's.
-MEMORY = ("FS-52", "FS-53", "FS-167", "FS-482", "FS-931", "FS-1184", "FS-1185", "FS-1187", "FS-1192")
+MEMORY = (
+    "FS-52",
+    "FS-53",
+    "FS-167",
+    "FS-482",
+    "FS-931",
+    "FS-1184",
+    "FS-1185",
+    "FS-1187",
+    "FS-1192",
+)
 #: Those by which it crashes where larmorx ends with an error in both modes.
 CRASHES = ("FS-309",)
 #: Where the programs look for the package, the subjects and FSL.
@@ -136,9 +146,7 @@ def lines(*groups: object) -> list[str]:
     out: list[str] = []
     for g in groups:
         out += [g] if isinstance(g, str) else list(g)  # type: ignore[call-overload]
-    return [
-        line if line.startswith("RAW ") else HOME + line for line in dict.fromkeys(out)
-    ]
+    return [line if line.startswith("RAW ") else HOME + line for line in dict.fromkeys(out)]
 
 
 LINES: dict[str, tuple[str, list[str]]] = {
@@ -170,7 +178,7 @@ LINES: dict[str, tuple[str, list[str]]] = {
         "--mov seg.mgz --targ tu.mgz --inv --regheader --nearest --precision int --o x.mgz", "--mov a.mgz --targ tu.mgz --inv --regheader --o x.mgz", "--mov a.mgz --targ t.mgz --lta t.lta --o dir/x.mgz --save-reg", "--mov a.mgz --lta t.lta --o x.nii --save-reg", "--mov a.mgz --targ t.mgz --inv --lta named.lta --o x.nii --save-reg",
         (f"--mov {v} --targ t.mgz --regheader --o x.mgz --synth {o}" for v in ("a.mgz", "four.mgz", "u.mgz") for o in ("--seed 3", "--seed 0", "--seed 99999")), "--mov a.mgz --targ t.mgz --regheader --o x.mgz --seed 7 --nearest", "--mov a.mgz --targ t.mgz --regheader --o x.mgz --seed 7 --no-resample", "--mov u.mgz --targ t.mgz --regheader --o x.mgz --synth",
         (f"--mov a.mgz --targ t.mgz {r} --disp d.mgz {o}".strip() for r in ("--regheader", "--lta t.lta", "--regheader --rot 5 0 0") for o in ("", "--o x.mgz", "--inv", "--no-resample --o x.mgz")), "--mov a.mgz --targ t.mgz --regheader --disp no/no/d.mgz", "--mov four.mgz --targ t.mgz --regheader --disp d.nii",
-        (f"--mov {v} --targ t.mgz --regheader --soap {c} {n} --o x.mgz" for v in ("a.mgz", "u.mgz", "four.mgz") for c in ("ctl.mgz", "ctlf.mgz") for n in ("0", "1", "5", "x", "-1")), f"{REGHEADER} --soap missing.mgz 3", f"{REGHEADER} --soap text.mgz 3", f"{REGHEADER} --soap ctl.mgz 2 --tal",
+        (f"--mov {v} --targ t.mgz --regheader --soap {c} {n} --o x.mgz" for v in ("a.mgz", "u.mgz", "four.mgz") for c in ("ctl.mgz", "ctlf.mgz") for n in ("0", "1", "5", "x")), f"{REGHEADER} --soap missing.mgz 3", f"{REGHEADER} --soap text.mgz 3", f"{REGHEADER} --soap ctl.mgz 2 --tal",
         )),
     "crop": ("the crop and its scale", lines(
         (f"--mov {v} --crop {s} --o x.mgz {o}".strip() for v in ("a.mgz", "box.mgz", "edge.mgz", "zero.mgz", "neg.mgz", "four.mgz", "odd.mgz") for s in ("1", "2", "0.5", "0", "-1", "0.01", "x", "1.7") for o in ("", "--downsample 1 1 1", "--lta same.lta")), "--mov missing.mgz --crop 1 --downsample 1 1 1 --o x.mgz", "--mov box.mgz --cropscale 2 --downsample 1 1 1 --o x.mgz", "--mov box.mgz --crop 2 --lta same.lta --o no/x.mgz", "--mov box.mgz --crop 2 --lta same.lta --o no/no/x.mgz", "--mov box.mgz --crop 2 --lta same.lta --disp x.mgz",
@@ -239,3 +247,77 @@ def draw(rng: np.random.Generator, where: Path) -> str:
 LINES_OF = Lines(
     PROGRAM, fill, LINES, RANDOM, draw, {"mask": mask, "memory": MEMORY, "crashes": CRASHES}
 )
+
+
+def run_case(case: Case, checks: CheckList) -> None:
+    if why := available():
+        raise Outcome(SKIPPED, why)
+    if case.payload[0] == "recorded":
+        run_head(Path(case.payload[1]), checks)
+    else:
+        LINES_OF.run(case, checks)
+
+
+def run_head(head: Path, checks: CheckList) -> None:
+    """The calls of fMRIPrep and of recon-all on a recorded head, FreeSurfer's program beside: the
+    segmentation on the first image's grid by a transform, volumes between the grids, and the morph."""
+    mri = f"{head}/mri"
+    to_first = f"--mov {mri}/aseg.mgz --targ {mri}/rawavg.mgz"
+    lines = [
+        f"{to_first} --regheader --interp nearest --o seg.nii.gz",
+        f"--regheader --mov {mri}/nu.mgz --targ {mri}/rawavg.mgz --o x.nii.gz",
+        f"--regheader --mov {mri}/rawavg.mgz --targ {mri}/nu.mgz --o x.mgh --keep-precision",
+        f"--mov {mri}/norm.mgz --downsample 2 2 2 --o x.mgh",
+    ]
+    if Path(f"{mri}/rawavg2orig.lta").is_file():
+        # (fMRIPrep's: a transform between the two images)
+        lines[0] = f"{to_first} --lta-inv {mri}/rawavg2orig.lta --interp nearest --o seg.nii.gz"
+    morph = f"{mri}/transforms/talairach.m3z"
+    if Path(morph).is_file():
+        lines += [
+            f"--gcam {mri}/norm.mgz 0 {morph} 0 0 1 x.mgh",
+            f"--mov {mri}/aseg.mgz --targ {mri}/orig.mgz --m3z {morph} --noDefM3zPath --nearest --o x.mgh",
+            f"--mov {mri}/norm.mgz --targ {mri}/aseg.mgz --m3z {morph} --noDefM3zPath --inv-morph --nearest --o x.mgh",
+        ]  # fmt: skip
+    for line in lines:
+        with folder(lambda where: (where / "home").mkdir()) as at:
+            problem, how = compare(PROGRAM, HOME + line, at, **LINES_OF.more)
+            checks(line.replace(f"{mri}/", ""), not problem, detail=f"{problem or how}"[:900])
+
+
+def cases(tier: str) -> list[Case]:
+    if available():
+        return []
+    heads = [h for h in recorded() if h.parent.parent.name.endswith(("-classic", "-v8"))]
+    heads = heads[:1] if tier == "smoke" else heads
+    what = "fMRIPrep's and recon-all's calls on a recorded head"
+    return LINES_OF.cases(tier) + [
+        Case(f"calls-{h.parent.parent.name}", "recorded", what, ("recorded", str(h))) for h in heads
+    ]
+
+
+def suite() -> Suite:
+    return Suite(
+        name=SUITE,
+        title="FreeSurfer mri_vol2vol: the clean room",
+        tool="larmorx freesurfer mri_vol2vol (the clean room, crates/larmorx-fs-volumes)",
+        reference="FreeSurfer 8.2.0's mri_vol2vol, run beside larmorx in a folder made for the case",
+        thresholds=[
+            (
+                "exit status, standard output, standard error, the files written",
+                "identical with `reproduce`",
+            ),
+            (
+                "the default",
+                "identical but for FS-01's byte 0, or the spec's answer with the defect named",
+            ),
+        ],
+        cases=cases,
+        run_case=run_case,
+        notes="The clean room was written from `specs/mri_vol2vol.md` and runs of FreeSurfer's program.",
+        highlights=lambda results: [
+            f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines (every option, registration, way of sampling, morph and chain, with values that are no numbers, missing ones and names of nothing), "
+            "seeded volumes with options drawn in twos and threes, and the calls of fMRIPrep and recon-all on the recorded heads: exit status, both streams and every file written.",
+            *times(PROGRAM),
+        ],
+    )

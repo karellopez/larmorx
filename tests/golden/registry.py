@@ -11243,6 +11243,53 @@ def _(ctx: Context) -> dict[str, Any]:
     }
 
 
+@case(
+    "py.freesurfer.labels",
+    covers=(
+        "lx.freesurfer.read_annotation",
+        "lx.freesurfer.read_label",
+        "lx.freesurfer.write_annotation",
+        "lx.freesurfer.write_label",
+    ),
+)
+def _(ctx: Context) -> dict[str, Any]:
+    """A label and an annotation written and read again."""
+    fs = lx.freesurfer
+    rng = np.random.default_rng(84)
+    label = fs.Label(rng.permutation(200)[:30], rng.integers(-720, 720, (30, 3)) / 8, rng.integers(0, 9, 30) / 8)  # fmt: skip
+    fs.write_label(label, ctx.dir / "rh.l.label")
+    colors = {k: (int(k) * 7, 200 - k, 25 * (k % 3), 0) for k in (0, 1, 2, 5)}
+    regions = rng.choice([-1, *colors], 200)
+    fs.write_annotation(
+        fs.Annotation(regions, {k: f"region {k}" for k in colors}, colors), ctx.dir / "rh.a.annot"
+    )
+    a, b = fs.read_label(ctx.dir / "rh.l.label"), fs.read_annotation(ctx.dir / "rh.a.annot")
+    return {
+        "label": np.frombuffer((ctx.dir / "rh.l.label").read_bytes(), np.uint8),
+        "annotation": np.frombuffer((ctx.dir / "rh.a.annot").read_bytes(), np.uint8),
+        "vertices": a.vertices,
+        "positions": a.positions,
+        "values": a.values,
+        "regions": b.regions,
+        "text": f"{a.head} {b.names} {b.colors}",
+    }
+
+
+@case("py.io.mgh")
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.save`` and ``lx.load`` of FreeSurfer's volumes, each type and several frames."""
+    rng = np.random.default_rng(85)
+    out: dict[str, Any] = {}
+    affine = [[-1.5, 0, 0.25, 10], [0, 0.5, 2, -7], [0.25, -1, 0.5, 3], [0, 0, 0, 1]]
+    for kind in ("uint8", "int16", "uint16", "int32", "float32", "float64"):
+        data = rng.integers(0, 250, (7, 6, 5, 2)).astype(kind)
+        lx.save((data, np.array(affine, dtype=float)), ctx.dir / f"{kind}.mgh")
+        img = lx.load(ctx.dir / f"{kind}.mgh")
+        out[kind] = np.frombuffer((ctx.dir / f"{kind}.mgh").read_bytes(), np.uint8)
+        out[f"{kind} read"], out[f"{kind} affine"] = img.data, img.affine
+    return out
+
+
 # ---- ``mri_info``'s clean room (``specs/mri_info.md``)
 
 

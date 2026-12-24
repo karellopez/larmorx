@@ -10,6 +10,7 @@ not read here.
 from __future__ import annotations
 
 import gzip
+import math
 import os
 import struct
 from typing import TYPE_CHECKING, Any
@@ -98,7 +99,7 @@ def write_mgh(image: Any, path: PathLike, *, dtype: Any = None, compression_leve
         raise ValueError(f"an MGH volume has three or four dimensions, not the shape {data.shape}")
     data = storable(data).reshape(*data.shape[:3], -1, order="F")
     axes = [[float(v) for v in image.affine[:3, a]] for a in range(3)]
-    sizes = [sum(v * v for v in axis) ** 0.5 for axis in axes]
+    sizes = [math.sqrt(sum(v * v for v in axis)) for axis in axes]
     if not all(0 < s < float("inf") for s in sizes):
         raise ValueError(f"the image's affine gives voxel sizes {sizes}")
     centre = [

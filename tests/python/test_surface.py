@@ -304,6 +304,21 @@ def test_wrong_arguments_are_named(sphere, tmp_path):
         call(tmp_path / "none.surf.gii", m, (points, faces), m)
     with pytest.raises(ValueError, match="weights are not one number from 0 to 1"):
         call(*good, weight=np.full(len(m), 2.0))
+    with pytest.raises(ValueError, match="n_threads is 0"):
+        call(*good, n_threads=-1)
+    # a map that says nothing, and surfaces that are no sphere
+    with pytest.raises(ValueError, match="map 1 says nothing"):
+        call((points, faces), np.ones(len(m)), (points, faces), m)
+    with pytest.raises(ValueError, match="the reference's sphere: map 1 says nothing"):
+        call((points, faces), m, (points, faces), np.ones(len(m)))
+    with pytest.raises(ValueError, match="one of them is more than 0"):
+        call(*good, importance=[0.0])
+    with pytest.raises(ValueError, match="not a sphere around the origin"):
+        call((points * [60.0, 80.0, 50.0], faces), m, (points, faces), m)
+    with pytest.raises(ValueError, match="triangles face inwards"):
+        call((points, faces[:, ::-1]), m, (points, faces), m)
+    with pytest.raises(ValueError, match="the reference's sphere: not a closed surface"):
+        call((points, faces), m, (points, faces[:-3]), m)
 
 
 def test_a_lesions_mask_becomes_a_weight(sphere, tmp_path):

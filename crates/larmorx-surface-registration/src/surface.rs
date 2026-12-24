@@ -19,6 +19,11 @@ const SHAPE: i32 = 2005;
 const INT32: i32 = 8;
 const FLOAT32: i32 = 16;
 const FLOAT64: i32 = 64;
+/// How much farther from the origin than its nearest vertex a sphere's farthest may lie, as a share. (Of
+/// 764 spheres of FreeSurfer's, 5.0 to 8.2.0, none reaches a millionth.)
+const ROUND: f64 = 0.01;
+/// The share of a sphere's triangles that may arrive turned over. (Of the same 764 the most is 0.04.)
+const TANGLED: f64 = 0.25;
 /// The name GIFTI files give the part of the brain under.
 const PART: &str = "AnatomicalStructurePrimary";
 
@@ -215,6 +220,53 @@ impl Surface {
         }
         if self.points.iter().flatten().any(|v| !v.is_finite()) {
             return bad("a position is not a number");
+        }
+        Ok(())
+    }
+
+    /// That it is a sphere around the origin, as every registration needs it: any other surface has a
+    /// place on the sphere for each vertex too, and would be moved without a word.
+    pub fn check_sphere(&self, name: &str) -> Result<(), Error> {
+        self.check(name)?;
+        let bad = |m: String| Err(Error::Input(format!("{name}: {m}")));
+        if self
+            .faces
+            .iter()
+            .any(|[a, b, c]| a == b || b == c || c == a)
+        {
+            return bad("a triangle names the same vertex twice".to_owned());
+        }
+        let far = |p: &V3| dot(*p, *p).sqrt();
+        let (low, high) = self
+            .points
+            .iter()
+            .map(far)
+            .fold((f64::INFINITY, 0.0f64), |(low, high), r| {
+                (low.min(r), high.max(r))
+            });
+        if low <= 0.0 || high / low > 1.0 + ROUND {
+            return bad(format!(
+                "not a sphere around the origin: its vertices lie between {low:.1} and {high:.1} mm \
+                 from it. The sphere before any registration is needed (FreeSurfer's ?h.sphere)"
+            ));
+        }
+        let [over] = crate::sum(self.faces.len(), |f| {
+            let [a, b, c] = self.faces[f].map(|v| unit(self.points[v as usize]));
+            [f64::from(u8::from(dot(a, cross(b, c)) <= 0.0))]
+        });
+        let all = self.faces.len() as f64;
+        if over > 0.75 * all {
+            return bad(
+                "its triangles face inwards: the sphere is mirrored, or the order of each triangle's \
+                 vertices is"
+                    .to_owned(),
+            );
+        }
+        if over > TANGLED * all {
+            return bad(format!(
+                "{over} of {all} triangles lie turned over: the positions and the triangles are not one \
+                 sphere's"
+            ));
         }
         Ok(())
     }

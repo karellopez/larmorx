@@ -309,6 +309,8 @@ def register(
     importance = [float(v) for v in importance]
     if len(importance) > len(own) or not all(0 <= v < np.inf for v in importance):
         raise ValueError("importance is a number of 0 or more for each map")
+    if int(n_threads) < 0:
+        raise ValueError(f"n_threads is 0 (all logical CPUs) or more, not {n_threads}")
     out = _core.surface_register(
         _arrays(person),
         own,

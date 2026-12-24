@@ -207,9 +207,11 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     }
     s.measure(p)?;
     s.remove_crossings(p);
+    let before = s.at.clone();
     s.measure(p)?;
     // T:surface
-    quality::tell(p, &s);
+    quality::tell(p, &s, &before);
+    drop(before);
     // T:quality
 
     let beside = |p: &mut Process, name: &Option<Vec<u8>>, what: &str| match name {
@@ -638,6 +640,13 @@ impl Placement<'_> {
                 Kind::Pial if self.second.is_some() => 4,
                 Kind::Pial => 16,
             });
+        // (a spring is never stronger than 1; a white surface's tangential one may be: observed)
+        let mut terms = *terms;
+        terms.normal_spring = terms.normal_spring.min(1.0);
+        if self.kind == Kind::Pial {
+            terms.tangential_spring = terms.tangential_spring.min(1.0);
+        }
+        let terms = &terms;
         p.put_out(format!("n_averages {averages}\n").as_bytes());
         // (the slopes are taken of the volume with 0 for 255, when it is one of bytes: the same one where there is none)
         let first = &volumes.first;

@@ -30,13 +30,18 @@ fn degrees(dot: f64) -> f64 {
     math::acos(dot) * 180.0 / std::f64::consts::PI
 }
 
-/// The lines, for a surface whose faces are measured.
-pub(crate) fn tell(p: &mut Process, s: &Shape) {
-    tell_after(p, s, Some(&s.at));
+/// The lines, for a surface whose faces are measured. The corners and the folds are those of the vertices at `before`, where they
+/// stood when they were measured: only a surface whose faces had no area has been moved since (observed).
+pub(crate) fn tell(p: &mut Process, s: &Shape, before: &[Four]) {
+    lines(p, s, Some(before), before);
 }
 
 /// The same with the corners between the sides as they ran when the vertices were at `before`; without that they had no direction yet.
 pub(crate) fn tell_after(p: &mut Process, s: &Shape, before: Option<&[Four]>) {
+    lines(p, s, before, &s.at);
+}
+
+fn lines(p: &mut Process, s: &Shape, before: Option<&[Four]>, folded: &[Four]) {
     let faces = s.mesh.faces();
     let at = |v: u32| &s.at[v as usize];
     let areas: Vec<f64> = s.face.iter().map(|f| f64::from(f[3])).collect();
@@ -44,6 +49,7 @@ pub(crate) fn tell_after(p: &mut Process, s: &Shape, before: Option<&[Four]>) {
     let mut normals = vec![[0f64; 3]; faces.len()];
     each(s.threads, pieces(&mut normals, PIECE), |(first, to)| {
         for (n, f) in to.iter_mut().zip(&faces[first..]) {
+            let at = |v: u32| &folded[v as usize];
             let (a, b) = (less(at(f[1]), at(f[0])), less(at(f[2]), at(f[1])));
             let c = [
                 a[1] * b[2] - a[2] * b[1],

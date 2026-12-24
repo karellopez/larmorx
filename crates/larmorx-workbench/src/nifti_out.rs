@@ -15,9 +15,11 @@ use crate::palette::Palette;
 use crate::report::Report;
 use crate::volume::Grid;
 
-/// The types a volume can be written in: the word, NIfTI's code, bytes of a value, the least and the
-/// greatest whole number.
-pub const TYPES: [(&str, i16, usize, Option<(i128, i128)>); 11] = [
+/// A type's word, NIfTI's code, bytes of a value, the least and the greatest whole number.
+pub type Kind = (&'static str, i16, usize, Option<(i128, i128)>);
+
+/// The types a volume can be written in.
+pub const TYPES: [Kind; 11] = [
     ("INT8", 256, 1, Some((-(1 << 7), (1 << 7) - 1))),
     ("UINT8", 2, 1, Some((0, (1 << 8) - 1))),
     ("INT16", 4, 2, Some((-(1 << 15), (1 << 15) - 1))),
@@ -223,7 +225,7 @@ fn header(
         put(184, &f64::from(scaling.1).to_le_bytes());
         put(240, about);
         for (i, c) in codes.iter().enumerate() {
-            put(344 + 4 * i, &(*c as i32).to_le_bytes());
+            put(344 + 4 * i, &i32::to_le_bytes(*c));
         }
         for (i, v) in place.iter().enumerate() {
             put(352 + 8 * i, &f64::from(*v).to_le_bytes());

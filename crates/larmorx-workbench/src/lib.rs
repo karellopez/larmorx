@@ -2,6 +2,8 @@
 //! Connectome Workbench's surface commands, written anew (a clean room: `PROVENANCE.md`): the thirteen
 //! commands of `wb_command` that fMRIPrep runs, in memory first and as a command line over that.
 #![forbid(unsafe_code)]
+// (`!(a < b)` is meant where a number may be NaN)
+#![allow(clippy::neg_cmp_op_on_partial_ord)]
 
 pub mod base64;
 pub mod caret;

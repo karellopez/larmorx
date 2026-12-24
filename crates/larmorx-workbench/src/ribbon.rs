@@ -187,6 +187,11 @@ impl Inside {
     }
 }
 
+#[inline(always)]
+fn lanes_of(v: &[f32]) -> std::slice::Iter<'_, [f32; LANES]> {
+    v.as_chunks::<LANES>().0.iter()
+}
+
 /// Turns the bits of a triangle's cuts for each point whose ray crosses it; whether there is one near.
 #[inline(always)]
 fn crossed(face: &Face, points: &[Vec<f32>; 3], bits: &mut [u32]) -> bool {
@@ -213,11 +218,11 @@ fn crossed(face: &Face, points: &[Vec<f32>; 3], bits: &mut [u32]) -> bool {
     let (dx, dy) = (-normal[0] / normal[2], -normal[1] / normal[2]);
     let cuts = u32::from(face.cuts);
     let [x, y, z] = points;
-    let lanes = bits.chunks_exact_mut(LANES).zip(
-        x.chunks_exact(LANES)
-            .zip(y.chunks_exact(LANES))
-            .zip(z.chunks_exact(LANES)),
-    );
+    let lanes = bits
+        .as_chunks_mut::<LANES>()
+        .0
+        .iter_mut()
+        .zip(lanes_of(x).zip(lanes_of(y)).zip(lanes_of(z)));
     let mut near = false;
     for (bits, ((x, y), z)) in lanes {
         let mut any = false;

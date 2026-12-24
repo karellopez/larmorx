@@ -480,7 +480,7 @@ inside), times `(float)(100 / s_x)` for a white surface, `(float)(5 / s_x)` for 
 ### 15.6 The statistics without `--adgws-in`
 
 Made after all the options and the checks, from `<SUBJECTS_DIR>/<subject>/mri/brain.finalsurfs.mgz`, `mri/wm.mgz` and `surf/<hemi>.orig`, by `specs/mris_autodet_gwstats.md` §5 and §6 with its starting values, its lines from `Auto detecting stats` on. A file that does not read ends the program with status 1 after the reader's lines (without `--s` the subject's name is `(null)`, so it always does). The limits given one by one are
-replaced, and nothing is rounded: a file's numbers have six decimals, these are the ones computed (the ten limits double, the means single). The white surface's `border_low`: FS-1555.
+replaced, and nothing is rounded: a file's numbers have six decimals, these are the ones computed (the ten limits double, the means single) (**observed**: `--adgws-out` then writes, byte for byte, the file `mris_autodet_gwstats` makes of the same three files; a `--white_border_hi` given is gone). The white surface's `border_low`: FS-1555.
 
 ## 16. The exact arithmetic of `--mm-refine` (MUST)
 

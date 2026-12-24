@@ -25,11 +25,8 @@ import tomllib
 from collections import Counter
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[2]
-TOOLS = HERE.parent / "dcm2niix"
-sys.path.append(str(HERE))
-sys.path.append(str(TOOLS))
+sys.path.append(str(Path(__file__).resolve().parent))
+sys.path.append(str(Path(__file__).resolve().parents[1] / "dcm2niix"))
 import completeness_table as table
 import made_codecs
 import made_foreign
@@ -39,6 +36,8 @@ import options as known
 from completeness_table import Row
 from larmorx_validation.parity import dcm2niix as suite
 
+ROOT = Path(__file__).resolve().parents[3]
+TOOLS = ROOT / "validation/investigations/dcm2niix"
 table.STATES["on purpose"] = (
     True,
     "larmorx answers in a way of its own, on purpose (the detail says how)",

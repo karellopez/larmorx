@@ -7,6 +7,9 @@
 //! cases are those of the three programs' own tests that end with status 0. (The scripts' tests:
 //! `fs_scripts_official.rs`, `fs_nucorrect_official.rs`; the surface programs': beside theirs.)
 
+// (the programs' cases share helpers, which each takes for itself)
+#![allow(clippy::duplicate_mod)]
+
 #[path = "fs_coreg/cases.rs"]
 mod coreg;
 #[path = "fs_label2vol/cases.rs"]

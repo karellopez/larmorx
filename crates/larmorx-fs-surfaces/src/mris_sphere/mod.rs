@@ -2,27 +2,34 @@
 //! `mris_sphere` (`specs/freesurfer-mris-sphere.md`, the command line and the messages in `specs/mris_sphere.md`): a closed cortical
 //! surface spread over a sphere so that the distances along the cortex change as little as possible (Fischl, Sereno, Dale 1999).
 //!
-//! A program-level clean room: what is lowered and in which order is FreeSurfer's, how it is computed is this module's own
-//! ([`larmorx_fs_surf::globe`]), judged by the whole program's spheres against FreeSurfer's own spread (the spec's §6.3).
+//! **Two ways.** recon-all's calls, and those that only change their numbers of steps, averages or neighbours, are a program-level clean
+//! room: what is lowered and in which order is FreeSurfer's, how it is computed is this module's own ([`larmorx_fs_surf::globe`]),
+//! judged by the whole program's spheres against FreeSurfer's own spread (the spec's §6.3). Every other option, a surface the globe cannot
+//! take, and any call that asks for the energies (`FREESURFER_logSSE`) go through [`literal`]: the specification operation by operation,
+//! FreeSurfer's sphere bit for bit, at FreeSurfer's pace.
 
 use std::time::Instant;
 
 use larmorx_core::defects::FS_1751;
 use larmorx_fs_core::process::codes;
-use larmorx_fs_core::{Process, Stop};
+use larmorx_fs_core::{Process, Stop, sse};
 use larmorx_fs_surf::globe::{Energy, Globe, Reach, Scale, Weights, unit};
-use larmorx_fs_surf::shape::{Four, Shape, columns, fours};
+use larmorx_fs_surf::shape::{Four, Shape, columns, fours, set};
 use larmorx_fs_surf::threads::team;
-use larmorx_fs_surf::{Hemisphere, Surface, positions, read, write};
+use larmorx_fs_surf::{Hemisphere, Mesh, Rings, Surface, kind, positions, read, write};
 
 mod blow;
 mod descend;
 mod folds;
+mod literal;
 mod options;
+mod through;
 
+use crate::mris_inflate::inflation::Inflation;
 use crate::mris_inflate::text;
 use descend::{By, Descent, levels};
-use options::{Options, help, parse};
+use literal::Unfolding;
+use options::{Options, Way, help, parse};
 
 const PROGRAM: &str = "mris_sphere";
 const HELP: &[u8] = include_bytes!("help.txt");
@@ -39,7 +46,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         return Ok(0);
     }
     p.diag_init();
-    let (o, names) = parse(p, left.get(1..).unwrap_or_default())?;
+    let (mut o, names) = parse(p, left.get(1..).unwrap_or_default())?;
     let [input, output] = names else {
         return Err(help(p));
     };
@@ -49,6 +56,11 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     };
     p.put_out(b"version: 8.2.0\n");
     p.put_out(format!("available threads: {threads}\n").as_bytes());
+    options::base(p, &o, output)?;
+    options::check_rings(p, &o)?;
+    if o.inflating.expansion > 0.0 && p.mode().fix() {
+        o.missing.get_or_insert("-expand".into());
+    }
     if let Some(what) = &o.missing {
         let t = format!("mris_sphere: larmorx does not do {what} yet");
         p.error_exit(codes::UNSUPPORTED, t.as_bytes())?;
@@ -66,15 +78,34 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         return Ok(1);
     };
     surface.commands.push(command);
-    let done = team(threads, || spread(p, &mut surface, &o, threads))?;
+    let ordinary = ordinary(p, &o, &surface);
+    // (disturbed vertices come first)
+    let original = if o.quick || !ordinary {
+        None
+    } else {
+        let Some(original) = read_original(p, &surface, &o)? else {
+            return Ok(1);
+        };
+        Some(original)
+    };
+    let done = team(threads, || {
+        if ordinary && spread(p, &mut surface, original.as_deref(), &o, threads)? {
+            return Ok(0);
+        }
+        spread_literally(p, &mut surface, original, &o, threads)
+    })?;
     if done != 0 {
         return Ok(done);
     }
-    p.put_err(&[b"writing spherical brain to ", &output[..], b"\n"].concat());
-    if !o.keep_geometry {
-        surface.geometry.valid = 0;
+    options::end_of_rings(p, &o)?;
+    let mut wrote = 0;
+    if !o.load {
+        p.put_err(&[b"writing spherical brain to ", &output[..], b"\n"].concat());
+        if !o.keep_geometry {
+            surface.geometry.valid = 0;
+        }
+        wrote = write::mris_write(p, &surface, output)?;
     }
-    let wrote = write::mris_write(p, &surface, output)?;
     let hours = started.elapsed().as_secs_f64() / 3600.0;
     p.put_err(
         format!(
@@ -101,6 +132,177 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     Ok(1)
 }
 
+/// Whether the globe can do it: a surface of triangles, all of them there, and no option it does not know.
+fn ordinary(p: &Process, o: &Options, surface: &Surface) -> bool {
+    let told = [
+        "FREESURFER_logSSE",
+        "VDIAG1",
+        "VDIAG2",
+        "MRIS_SPHERE_NEW_BEHAVIOR",
+    ];
+    o.weights == Options::weights(o.quick)
+        && o.way == Way::Line
+        && o.inflate == o.quick
+        && o.inflating == Options::inflating(o.quick)
+        && o.hops == if o.quick { 1 } else { 2 }
+        && (o.passes == 1 || o.quick)
+        && o.smooth <= 0
+        && o.rotate == [0.0; 3]
+        && !(o.talairach || o.mirror || o.own_radius || o.load)
+        && o.disturb == 0.0
+        && o.transform.is_none()
+        && o.radius == 100.0
+        && surface.kind != kind::QUADRANGLE
+        && surface.ripped.is_none()
+        && p.gdiag == 0
+        && p.gdiag_no < 0
+        && !told.iter().any(|name| p.env.is_set(name))
+}
+
+/// The unfolding operation by operation; the vertices on the sphere, or an exit status after a message.
+fn spread_literally(
+    p: &mut Process,
+    surface: &mut Surface,
+    original: Option<Vec<Four>>,
+    o: &Options,
+    threads: usize,
+) -> Result<i32, Stop> {
+    let mut s = Shape::measured(p, surface, threads)?;
+    if o.disturb.abs() >= f64::from(f32::EPSILON) {
+        p.put_err(b"disturbing vertex positions...\n");
+        s.disturb(p, o.disturb)?;
+    }
+    if !o.quick {
+        let original = match original {
+            Some(original) => original,
+            None => match read_original(p, surface, o)? {
+                Some(original) => original,
+                None => return Ok(1),
+            },
+        };
+        s.take_original(p, original)?;
+    }
+    if o.smooth > 0 {
+        p.put_err(b"smoothing...\n");
+        s.save(p, set::TEMPORARY)?;
+        s.back(p, set::ORIGINAL)?;
+        s.average_positions(o.smooth);
+        s.set_original();
+        s.back(p, set::TEMPORARY)?;
+    }
+    if o.rotate.iter().any(|a| a.abs() >= f32::EPSILON) {
+        p.put_err(b"rotating...\n");
+        let [a, b, g] = o
+            .rotate
+            .map(|a| (2.0 * std::f64::consts::PI * f64::from(a) / 360.0) as f32);
+        s.rotate(p, a, b, g);
+        write_now(p, surface, &s, b"rot")?;
+    }
+    if o.talairach {
+        p.put_err(b"talairach...\n");
+        crate::mris_inflate::to_talairach(p, surface, &mut s)?;
+        write_now(p, surface, &s, b"tal")?;
+    }
+    if let Some(files) = &o.transform {
+        p.flush();
+        p.put_err(b"xform...\n");
+        through::move_through(p, surface, &mut s, files)?;
+        write_now(p, surface, &s, b"xfm")?;
+    }
+    if o.mirror {
+        p.put_out(b"Left-right reversing input\n");
+        p.put_out(b"Reversing face order\n");
+        s.mirror();
+    }
+    // (the box is the one before a rotation, as FreeSurfer's)
+    let far = |k: usize| f64::from((s.bounds.high[k] - s.bounds.low[k]).abs());
+    let extent = [0, 1, 2].map(far).into_iter().fold(0.0, f64::max);
+    if extent > EXTENT {
+        let by = (EXTENT / extent) as f32;
+        p.put_out(format!("scaling brain by {}...\n", text("%2.3f", by.into())).as_bytes());
+        s.scale_around_centre([by; 3]);
+    }
+    let mut radius = o.radius;
+    if o.own_radius {
+        radius = (f64::from(s.totals.area) / (4.0 * std::f64::consts::PI)).sqrt();
+        let r = text("%2.3f", radius);
+        p.put_out(format!("setting target radius to be {r} to match surface areas\n").as_bytes());
+    }
+    let mut run = Inflation::on_the_way(p, s);
+    run.quadrangles = surface.kind == kind::QUADRANGLE;
+    if o.inflate && !o.load {
+        literal::inflate(p, &mut run, o, radius)?;
+    }
+    p.put_err(b"projecting onto sphere...\n");
+    run.shape.project_onto_sphere(radius);
+    p.put_err(b"surface projected - minimizing metric distortion...\n");
+    run.shape.set_hops(p, o.hops)?;
+    let folded = run.shape.faces_inside_out() as i64;
+    let allowed = p.nint(0.8 * run.shape.face.len() as f64);
+    let everted = folded > i64::from(allowed);
+    if everted {
+        tell_everted(p, folded, allowed);
+        run.shape.evert();
+    }
+    p.flush();
+    let named = p.gdiag_no >= 0 || p.env.is_set("VDIAG1") || p.env.is_set("VDIAG2");
+    let listed = run.quadrangles || everted || o.mirror;
+    let mut u = Unfolding::new(run, o, surface.hemisphere);
+    if o.quick && !o.load {
+        u.tell_tessellation(p)?;
+    }
+    if !named && !listed {
+        u.arrange();
+    }
+    if !o.quick {
+        u.unfold(p)?;
+    } else if !o.load {
+        u.unfold_quickly(p)?;
+    }
+    if o.unfold {
+        u.smooth_folds(p)?;
+    }
+    surface.centre = u.run.shape.bounds.centre;
+    let (at, mesh) = u.finish();
+    surface.position = columns(&at);
+    if let Some(mesh) = mesh {
+        surface.mesh = mesh;
+    }
+    Ok(0)
+}
+
+/// The surface as it is now, under a name of its own in its folder.
+fn write_now(p: &mut Process, surface: &Surface, s: &Shape, name: &[u8]) -> Result<(), Stop> {
+    let mut now = surface.clone();
+    now.position = columns(&s.at);
+    write::mris_write(p, &now, name)?;
+    Ok(())
+}
+
+/// The original surface's positions; none, after a message, when they cannot be read.
+fn read_original(
+    p: &mut Process,
+    surface: &Surface,
+    o: &Options,
+) -> Result<Option<Vec<Four>>, Stop> {
+    p.put_err(b"reading original vertex positions...\n");
+    let mut original = surface.clone();
+    if positions::read_vertex_positions(p, &mut original, &o.original)? != 0 {
+        let t = [
+            b"MRISreadOriginalProperties: could not read surface file ",
+            &o.original[..],
+        ]
+        .concat();
+        p.error_printf(codes::BAD_FILE, &t);
+        return Ok(None);
+    }
+    Ok(Some(fours(&original.position)))
+}
+
+fn tell_everted(p: &mut Process, folded: i64, allowed: i32) {
+    p.put_out(format!("!!!!!!!!!  everted surface detected (countNegativeFaces:{folded} > allowedNegativeFaces:{allowed}) - correcting !!!!!!!!!!!!!!\n").as_bytes());
+}
+
 /// The faces' areas, mm².
 fn areas(surface: &Surface, at: &[Four]) -> Vec<f32> {
     let mut s = Shape::bare(surface.mesh.clone(), at.to_vec());
@@ -111,31 +313,19 @@ fn sum(areas: &[f32]) -> f64 {
     areas.iter().map(|&a| f64::from(a)).sum()
 }
 
-/// The surface's vertices put on the sphere; 0, or the exit status after a message.
+/// The surface's vertices put on the sphere; false, with nothing said, for a surface that is not closed around every vertex. `original`:
+/// the positions whose distances are to be kept, none for the quick call.
 fn spread(
     p: &mut Process,
     surface: &mut Surface,
+    original: Option<&[Four]>,
     o: &Options,
     threads: usize,
-) -> Result<i32, Stop> {
+) -> Result<bool, Stop> {
+    // (said once it is sure that the surface can be done this way)
+    let mut said = Said::default();
     let mut at = fours(&surface.position);
     let first = areas(surface, &at);
-    let original = if o.quick {
-        None
-    } else {
-        p.put_err(b"reading original vertex positions...\n");
-        let mut original = surface.clone();
-        if positions::read_vertex_positions(p, &mut original, &o.original)? != 0 {
-            let t = [
-                b"MRISreadOriginalProperties: could not read surface file ",
-                &o.original[..],
-            ]
-            .concat();
-            p.error_printf(codes::BAD_FILE, &t);
-            return Ok(1);
-        }
-        Some(fours(&original.position))
-    };
     // the size and the centre
     let extent = {
         let mut s = Shape::bare(surface.mesh.clone(), at.clone());
@@ -147,7 +337,10 @@ fn spread(
     let mut scaled = first;
     if extent > EXTENT {
         let by = (EXTENT / extent) as f32;
-        p.put_out(format!("scaling brain by {}...\n", text("%2.3f", by.into())).as_bytes());
+        said.out(&format!(
+            "scaling brain by {}...\n",
+            text("%2.3f", by.into())
+        ));
         for q in &mut at {
             *q = q.map(|c| c * by);
         }
@@ -165,12 +358,11 @@ fn spread(
     };
     centred(&mut at, c);
     if o.quick {
-        p.put_err(b"inflating...\n");
-        p.flush();
+        said.err("inflating...\n");
         let Some((blown, told)) = blow::inflate(&surface.mesh, &at, blow::STEPS, threads) else {
-            return refuse(p);
+            return Ok(false);
         };
-        tell_inflation(p, &told);
+        said.out(&tell_inflation(&told));
         at = blown;
         for q in &mut at {
             *q = q.map(|c| c * 0.5);
@@ -178,23 +370,23 @@ fn spread(
         let c = blow::centre(&at);
         centred(&mut at, c);
     }
-    p.put_err(b"projecting onto sphere...\n");
+    said.err("projecting onto sphere...\n");
     let mut on: Vec<Four> = at.iter().map(|&q| unit(q)).collect();
     if on.iter().flatten().any(|c| !c.is_finite()) {
-        return refuse(p);
+        return Ok(false);
     }
-    p.put_err(b"surface projected - minimizing metric distortion...\n");
-    p.flush();
+    said.err("surface projected - minimizing metric distortion...\n");
     let faces = original.as_ref().map_or(scaled, |at| areas(surface, at));
     let Some(mut globe) = Globe::new(&surface.mesh, &on, &faces, scale, threads) else {
-        return refuse(p);
+        return Ok(false);
     };
+    said.tell(p);
     let count = surface.mesh.faces().len();
     let start = globe.arrangement.order.arranged(&on);
     let folded = globe.look_at_all(&start, &Weights::default()).folded;
     let allowed = p.nint(0.8 * count as f64);
     let start = if folded as i64 > i64::from(allowed) {
-        p.put_out(format!("!!!!!!!!!  everted surface detected (countNegativeFaces:{folded} > allowedNegativeFaces:{allowed}) - correcting !!!!!!!!!!!!!!\n").as_bytes());
+        tell_everted(p, folded as i64, allowed);
         for q in &mut on {
             q[0] = -q[0];
         }
@@ -204,9 +396,12 @@ fn spread(
     };
     let mut d = Descent::new(&mut globe, start);
     if let Some(original) = original {
-        unfold(p, &mut d, &original, o, surface.hemisphere)?;
+        unfold(p, &mut d, original, o, surface.hemisphere)?;
     } else {
-        tell_tessellation(p, surface, &on, &scale);
+        let at: Vec<Four> = on.iter().map(|q| q.map(|c| c * o.radius as f32)).collect();
+        let by = scale.by * scale.by;
+        let areas: Vec<f64> = signed_areas(&surface.mesh, &at).map(|a| a * by).collect();
+        tell_tessellation(p, &Rings::new(&surface.mesh, threads), &at, &areas);
         quick(p, &mut d, o);
     }
     let (end, steps) = (d.at, d.steps);
@@ -226,19 +421,36 @@ fn spread(
         ];
     }
     surface.position = columns(&end);
-    Ok(0)
+    surface.centre = blow::centre(&end);
+    Ok(true)
 }
 
-/// A surface that is not closed around every vertex.
-fn refuse(p: &mut Process) -> Result<i32, Stop> {
-    p.error_exit(
-        codes::BAD_FILE,
-        b"mris_sphere: the surface has a vertex without a face or without a normal",
-    )?;
-    Ok(1)
+/// Lines kept until they are to be said, each for its stream.
+#[derive(Default)]
+struct Said(Vec<(bool, String)>);
+
+impl Said {
+    fn out(&mut self, t: &str) {
+        self.0.push((false, t.to_owned()));
+    }
+
+    fn err(&mut self, t: &str) {
+        self.0.push((true, t.to_owned()));
+    }
+
+    fn tell(self, p: &mut Process) {
+        for (error, t) in self.0 {
+            if error {
+                p.put_err(t.as_bytes());
+            } else {
+                p.put_out(t.as_bytes());
+            }
+        }
+        p.flush();
+    }
 }
 
-fn tell_inflation(p: &mut Process, told: &[f64]) {
+fn tell_inflation(told: &[f64]) -> String {
     let three = |v: f64| text("%2.3f", f64::from(v as f32));
     let mut t =
         "Entering MRISinflateToSphere()\ninflating to sphere (rms error < 2.00)\n".to_owned();
@@ -253,9 +465,7 @@ fn tell_inflation(p: &mut Process, told: &[f64]) {
             )
         };
     }
-    t += "\nspherical inflation complete.\n";
-    p.put_out(t.as_bytes());
-    p.flush();
+    t + "\nspherical inflation complete.\n"
 }
 
 /// The mean, the deviation, the least and the greatest of some numbers.
@@ -269,37 +479,9 @@ fn statistics(v: impl Iterator<Item = f64> + Clone) -> [f64; 4] {
     [mean, spread.sqrt(), low, high]
 }
 
-/// The lines about the vertices' distances and the faces' areas (`specs/freesurfer-surfio.md` §94).
-fn tell_tessellation(p: &mut Process, surface: &Surface, on: &[Four], scale: &Scale) {
-    let radius = scale.radius;
-    let at: Vec<Four> = on.iter().map(|q| q.map(|c| c * radius as f32)).collect();
-    let near = surface.mesh.neighbours();
-    let far = |v: usize, w: u32| {
-        let (a, b) = (at[v], at[w as usize]);
-        let d: [f64; 3] = std::array::from_fn(|k| f64::from(a[k] - b[k]));
-        (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt()
-    };
-    let pairs = (0..at.len()).flat_map(|v| near.of(v).iter().map(move |&w| (v, w)));
-    let [mean, spread, low, high] = statistics(pairs.clone().map(|(v, w)| far(v, w)));
-    let (v, w) = pairs
-        .fold(((0, 0), -1.0), |(at, m), (v, w)| {
-            let d = far(v, w);
-            if d > m { ((v, w), d) } else { (at, m) }
-        })
-        .0;
-    let two = |v: f64| text("%2.2f", v);
-    let line = |what: &str, s: [f64; 4]| {
-        format!(
-            "{what} {} +- {} ({}-->{})",
-            two(s[0]),
-            two(s[1]),
-            two(s[2]),
-            two(s[3])
-        )
-    };
-    let mut t = line("vertex spacing", [mean, spread, low, high]);
-    t += &format!(" (max @ vno {v} --> {w})\n");
-    let signed = surface.mesh.faces().iter().map(|f| {
+/// The faces' areas on a sphere around 0, below 0 for one turned over.
+fn signed_areas<'a>(mesh: &'a Mesh, at: &'a [Four]) -> impl Iterator<Item = f64> + 'a {
+    mesh.faces().iter().map(|f| {
         let [a, b, c] = f.map(|v| at[v as usize].map(f64::from));
         let (u, v): ([f64; 3], [f64; 3]) = (
             std::array::from_fn(|k| b[k] - a[k]),
@@ -313,12 +495,42 @@ fn tell_tessellation(p: &mut Process, surface: &Surface, on: &[Four], scale: &Sc
         let area = 0.5 * (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
         let out: f64 = (0..3).map(|k| n[k] * (a[k] + b[k] + c[k])).sum();
         if out < 0.0 { -area } else { area }
+    })
+}
+
+/// The lines about the vertices' distances and the faces' areas (`specs/freesurfer-surfio.md` §94), and about the neighbours too far away
+/// when a face is larger than 20 mm².
+pub(super) fn tell_tessellation(p: &mut Process, near: &Rings, at: &[Four], areas: &[f64]) {
+    let far = |v: usize, w: u32| {
+        let (a, b) = (at[v], at[w as usize]);
+        let d: [f32; 3] = std::array::from_fn(|k| b[k] - a[k]);
+        (d[2] * d[2] + (d[0] * d[0] + d[1] * d[1])).sqrt()
+    };
+    let pairs = (0..at.len()).flat_map(|v| near.within(v, 1).iter().map(move |&w| (v, w)));
+    let spacing = statistics(pairs.clone().map(|(v, w)| f64::from(far(v, w))));
+    let ((v, w), _) = pairs.fold(((0, 0), -1.0), |(at, m), (v, w)| {
+        let d = far(v, w);
+        if d > m { ((v, w), d) } else { (at, m) }
     });
-    t += &(line(
-        "face area",
-        statistics(signed.map(|a| a * scale.by * scale.by)),
-    ) + "\n");
+    let two = |v: f64| text("%2.2f", v);
+    let line = |what: &str, s: [f64; 4]| {
+        let [mean, spread, low, high] = s.map(two);
+        format!("{what} {mean} +- {spread} ({low}-->{high})")
+    };
+    let mut t = line("vertex spacing", spacing);
+    t += &format!(" (max @ vno {v} --> {w})\n");
+    let area = statistics(areas.iter().copied());
+    t += &(line("face area", area) + "\n");
     p.put_err(t.as_bytes());
+    if area[3] > 20.0 {
+        for &w in near.within(v, 1) {
+            let d = far(v, w);
+            if d > 20.0 {
+                let d = text("%2.1f", d.into());
+                p.put_out(format!("\t{v} --> {w} = {d} mm\n").as_bytes());
+            }
+        }
+    }
 }
 
 /// The quick call's descent (§4.8).
@@ -327,7 +539,7 @@ fn quick(p: &mut Process, d: &mut Descent, o: &Options) {
     d.stand_still();
     for (k, sharpness) in [10f32, 40.0, 160.0, 640.0].into_iter().enumerate() {
         let w = Weights {
-            sharp: o.sharp,
+            sharp: 1.0,
             sharpness,
             ..Weights::default()
         };
@@ -354,10 +566,11 @@ fn quick(p: &mut Process, d: &mut Descent, o: &Options) {
                 }
             }
             let after = d.energy(&w);
-            let falls = (before - after) / before;
+            // (0 / 0 is printed with x86-64's sign on every processor)
+            let falls = sse::div64(sse::sub64(before, after), before);
             // (FreeSurfer counts the steps of the integrations by the line alone)
             let steps = d.steps - start;
-            let each = falls / steps as f64;
+            let each = sse::div64(falls, steps as f64);
             p.put_out(
                 format!(
                     "pass {pass} complete, delta sse/iter = {}/{steps} = {}\n",
@@ -388,7 +601,9 @@ fn unfold(
     o: &Options,
     side: Hemisphere,
 ) -> Result<(), Stop> {
-    p.put_out(parameters(o, side, p.random_seed()).as_bytes());
+    let t = format!("MRISunfold() max_passes = {} -------\n", o.passes);
+    let t = t + &literal::settings(p, o, 2, side) + "--------------------\n";
+    p.put_out(t.as_bytes());
     p.flush();
     // (the first draw asks for a seed when none was given; the neighbours are drawn from streams of their own)
     p.random_number(0.0, 1.0)?;
@@ -416,14 +631,15 @@ fn unfold(
         )
     };
     p.put_out(b"  mrisRemoveNegativeArea()\n");
+    // (FreeSurfer makes at most `-n` here, 25; this engine was judged with 30, and most hemispheres need fewer)
     flatten(d, o.averages, 30, 0.5, None);
     for (epoch, weight) in [(1, 0.1), (2, 1.0)] {
         let e = error(d);
         p.put_out(format!("pass 1: epoch {epoch} of 3 starting distance error %{e}\n").as_bytes());
         p.flush();
         let w = Weights {
-            distance: weight * o.distance,
-            area: o.area,
+            distance: weight,
+            area: 1.0,
             ..Weights::default()
         };
         d.sweep(&w, o.averages, o.steps, o.tolerance);
@@ -465,30 +681,4 @@ fn flatten(d: &mut Descent, averages: i32, steps: i32, tolerance: f64, sharpness
         };
         d.sweep(&w, averages, steps, tolerance);
     }
-}
-
-/// The lines about the parameters (`specs/mris_sphere.md` §7, `specs/mris_inflate.md` §7).
-fn parameters(o: &Options, side: Hemisphere, seed: i64) -> String {
-    let mut weights = String::new();
-    for (name, w) in [("nlarea", o.sharp), ("area", o.area), ("dist", o.distance)] {
-        if w != 0.0 {
-            weights += &format!(", l_{name}={}", text("%2.3f", w));
-        }
-    }
-    let host: String = std::env::var("HOST")
-        .unwrap_or_else(|_| "unknown".into())
-        .chars()
-        .take(5)
-        .collect();
-    format!(
-        "MRISunfold() max_passes = {} -------\ntol={}, sigma=0.0, host={host:>5}, nav={}, nbrs=2{weights}\nusing quadratic fit line minimization\ncomplete_dist_mat 0\nrms 0\nsmooth_averages 0\nremove_neg 0\nico_order 0\nwhich_surface 0\ntarget_radius 0.000000\nnfields 0\nscale 1.000000\ndesired_rms_height -1.000000\nmomentum 0.900000\nnbhd_size {}\nmax_nbrs {}\nniterations {}\nnsurfaces 0\nSURFACES 3\nflags 0 (0)\nuse curv 0\nno sulc 0\nno rigid align 0\nmris->nsize 2\nmris->hemisphere {}\nrandomSeed {}\n\n--------------------\n",
-        o.passes,
-        text("%2.1e", o.tolerance),
-        o.averages,
-        o.rings,
-        o.each,
-        o.steps,
-        side.code(),
-        seed,
-    )
 }

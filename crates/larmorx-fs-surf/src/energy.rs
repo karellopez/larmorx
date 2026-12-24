@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The sums of squared errors a surface's movement lowers (`specs/mris_inflate.md` §5), and the term whose fit is one: the
-//! curvature's (§4). Every sum runs in the file's order.
+//! curvature's (§4). Every sum runs in the file's order, the distances' in 128 pieces.
 
 use larmorx_core::defects::{FS_1303, FS_1306};
+use larmorx_core::wide;
 use larmorx_fs_core::clib::printf::sprintf_f64;
 use larmorx_fs_core::maths::matrix::{MATRIX_REAL, Matrix};
 use larmorx_fs_core::process::{Process, Stop, codes};
 
+use crate::distance::{GROUP, Look, lengths_of};
 use crate::real::{Exact, Plain, Real, less, three};
 use crate::shape::{Distances, Four, Shape, form};
 use crate::terms::plane_of;
-use crate::threads::{each, pieces};
+use crate::threads::{each, pieces, ranges};
 
 type E = Exact;
 
@@ -28,12 +30,18 @@ pub struct Weights {
     /// The faces' area, where it is negative.
     pub area: f32,
     pub parea: f32,
+    /// The penalty of folded faces, and how sharp it is.
+    pub nonlinear_area: f32,
+    pub sharpness: f64,
+    pub nonlinear_distance: f32,
     pub spring: f64,
     pub normal_spring: f64,
     pub tangential_spring: f64,
     pub normalized_spring: f64,
     pub curvature: f64,
     pub sphere: f64,
+    /// Hollows pushed out (a movement alone: no energy counts it).
+    pub convexity: f64,
 }
 
 /// The parts of an energy, each before its weight.
@@ -41,10 +49,14 @@ pub struct Weights {
 pub struct Energy {
     pub area: f64,
     pub negative_area: f64,
+    pub nonlinear_area: f64,
+    pub nonlinear_distance: f64,
     pub distance: f64,
     pub spring: f64,
     pub tangential_spring: f64,
     pub sphere: f64,
+    /// An original distance of 0 was met, which the program may have to name each time.
+    pub care: bool,
 }
 
 impl Energy {
@@ -57,11 +69,14 @@ impl Energy {
         t
     }
 
-    /// Each weight and its part: area, negative area, distances, springs, tangential springs, curvature, sphere.
-    pub fn parts(&self, w: &Weights) -> [(f64, f64); 7] {
+    /// Each weight and its part: area, negative area, folded faces' penalty, nonlinear distances, distances, springs, tangential
+    /// springs, curvature, sphere.
+    pub fn parts(&self, w: &Weights) -> [(f64, f64); 9] {
         [
             (w.parea.into(), self.area),
             (w.area.into(), self.negative_area),
+            (w.nonlinear_area.into(), self.nonlinear_area),
+            (w.nonlinear_distance.into(), self.nonlinear_distance),
             (w.distance.into(), self.distance),
             (w.spring, self.spring),
             (w.tangential_spring, self.tangential_spring),
@@ -90,8 +105,25 @@ impl Shape {
         {
             (e.area, e.negative_area) = self.face_errors(p)?;
         }
+        if f64::from(w.nonlinear_area).abs() >= f64::from(f32::EPSILON) {
+            e.nonlinear_area = self.sharp_area_error(p, w.sharpness);
+        }
+        if !is_none(w.nonlinear_distance.into()) {
+            e.nonlinear_distance = self.sharp_distance_error(p);
+        }
         if !is_none(w.distance.into()) {
-            e.distance = self.distance_error(p)?;
+            let quick = if self.pending { self.look() } else { None };
+            e.distance = match quick {
+                Some(e) => e,
+                None => {
+                    if self.pending {
+                        self.measure_distances(p)?;
+                    }
+                    let (error, none) = self.distance_error(p)?;
+                    e.care = none;
+                    error
+                }
+            };
         }
         let area = if self.is_patch() {
             1.0
@@ -157,15 +189,61 @@ impl Shape {
         Ok((all, negative))
     }
 
-    /// The distances against the original ones (`mrisComputeDistanceError`).
-    fn distance_error(&self, p: &mut Process) -> Result<f64, Stop> {
-        let scale = f64::from(match self.kind {
-            _ if self.is_patch() => 1.0,
-            form::PARAMETERIZED_SPHERE => {
-                E::sqrt(E::div(self.totals.original_area, self.totals.area))
+    /// The scale of the distances in the energies: a sphere's folded faces are no part of its area here, as they are for the pull.
+    pub(crate) fn energy_distance_scale(&self) -> f64 {
+        let t = &self.totals;
+        let whole = E::sqrt(E::div(t.original_area, t.area));
+        E::wide(if self.is_patch() {
+            1.0
+        } else if self.kind != form::PARAMETERIZED_SPHERE && t.negative_area < t.area {
+            E::sqrt(E::div(t.original_area, E::sub(t.area, t.negative_area)))
+        } else {
+            whole
+        })
+    }
+
+    /// The distances' error at the present places, the distances worked out on the way; `None` when a place asks for more care.
+    fn look(&self) -> Option<f64> {
+        let was = self.original_distance.values()?;
+        let round = matches!(self.kind, form::SPHERE | form::PARAMETERIZED_SPHERE);
+        if !round || self.ripped.is_some() || self.original_distance.without.is_some() {
+            return None;
+        }
+        let scale = self.energy_distance_scale();
+        let length = &lengths_of(&self.at)[..];
+        let mut sums = vec![0f64; self.vertices()];
+        let odd = std::sync::atomic::AtomicBool::new(false);
+        each(self.threads, pieces(&mut sums, 1024), |(first, sums)| {
+            for (j, to) in sums.chunks_mut(GROUP).enumerate() {
+                // (the last vertices with some that were done already)
+                let v = first + j * GROUP;
+                let from = v.min(self.vertices().saturating_sub(GROUP));
+                let look = Look {
+                    s: self,
+                    length,
+                    was,
+                    first: from,
+                    scale,
+                    far: FAR,
+                };
+                let four = if self.vertices() < GROUP {
+                    None
+                } else {
+                    wide::run(look)
+                };
+                let Some(four) = four else {
+                    odd.store(true, std::sync::atomic::Ordering::Relaxed);
+                    return;
+                };
+                to.copy_from_slice(&four[v - from..][..to.len()]);
             }
-            _ => self.distance_scale(),
         });
+        (!odd.into_inner()).then(|| self.in_pieces(|v, part| E::add64(part, sums[v])))
+    }
+
+    /// The distances against the original ones (`mrisComputeDistanceError`), and whether an original one is 0.
+    fn distance_error(&self, p: &mut Process) -> Result<(f64, bool), Stop> {
+        let scale = self.energy_distance_scale();
         let of = |l: &Distances, v: usize, i: usize| match l.values() {
             Some(x) if l.has(v) => x[i],
             _ => 0.0,
@@ -207,16 +285,13 @@ impl Shape {
                 }
             }
         });
-        if sums.iter().any(|s| s.1) {
+        let none = sums.iter().any(|s| s.1);
+        if none {
             self.tell_no_distances(p, &of)?;
         }
-        let mut total = 0.0;
-        for v in self.in_file_order() {
-            if !self.is_ripped(v) {
-                total = E::add64(total, sums[v].0);
-            }
-        }
-        Ok(total)
+        // (a hundred and twenty-eight pieces, as FreeSurfer's reproducible sums)
+        let total = self.in_pieces(|v, part| E::add64(part, sums[v].0));
+        Ok((total, none))
     }
 
     /// The original distances that are 0, told one by one once there are more than a surface may have; the end after a hundred.
@@ -283,7 +358,7 @@ impl Shape {
             &FS_1303,
             format!("the list of original distances of 0: {how}"),
         );
-        p.put_out(b">>> dump of head zeroes \n");
+        p.put_err(b">>> dump of head zeroes \n");
         let mut lines = 0;
         for v in self.in_file_order() {
             let places = self.rings.places(v, self.rings.used(v));
@@ -291,14 +366,13 @@ impl Shape {
                 let i = if reproduce { i - j + failed } else { i };
                 let inside = i < self.rings.start[v + 1] as usize;
                 if inside && is_none(f64::from(of(&self.original_distance, v, i))) {
+                    lines += 1;
                     let line = format!(
-                        "v[{}]->dist_orig[{}] = {}\n",
+                        "v[{}]->dist_orig[{j}] = {}!!!!, count_dist_orig_zeros:{lines}\n",
                         self.file_number(v),
-                        if reproduce { failed } else { j },
                         text(b"%f", of(&self.original_distance, v, i).into())
                     );
-                    p.put_out(line.as_bytes());
-                    lines += 1;
+                    p.put_err(line.as_bytes());
                     if lines > 30 {
                         return;
                     }
@@ -322,10 +396,12 @@ impl Shape {
         total
     }
 
-    fn tangential_energy(&self, area: f32) -> f64 {
+    pub(crate) fn tangential_energy(&self, area: f32) -> f64 {
+        let area = E::wide(area);
         let mut total = 0.0;
         for v in self.in_file_order().filter(|&v| !self.is_ripped(v)) {
             let (p, n) = (three(&self.at[v]), three(&self.normal[v]));
+            let mut sum = 0.0;
             for &w in self.rings.within(v, 1) {
                 let x = less::<E>(three(&self.at[w as usize]), p);
                 let c = E::add(
@@ -337,10 +413,20 @@ impl Shape {
                     E::add(E::mul(x[0], x[0]), E::mul(x[1], x[1])),
                     E::mul(x[2], x[2]),
                 );
-                total = E::add64(total, E::wide(far));
+                sum = E::add64(sum, E::wide(far));
             }
+            total = E::add64(total, E::mul64(area, sum));
         }
-        E::mul64(E::wide(area), total)
+        total
+    }
+
+    /// A sum over the vertices there are, in the file's order, in a hundred and twenty-eight pieces: `add` a vertex's part to a piece.
+    fn in_pieces(&self, add: impl Fn(usize, f64) -> f64) -> f64 {
+        let file: Vec<usize> = self.in_file_order().collect();
+        ranges(file.len()).fold(0.0, |total, r| {
+            let there = file[r].iter().filter(|&&v| !self.is_ripped(v));
+            E::add64(total, there.fold(0.0, |part, &v| add(v, part)))
+        })
     }
 
     /// How far the vertices are from a sphere around the centre of the box.

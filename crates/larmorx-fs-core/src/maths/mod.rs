@@ -188,6 +188,11 @@ impl Process {
         if self.mode().reproduce() { b } else { a }
     }
 
+    /// Whether that notice was made: only the mode's own function is needed then.
+    pub fn glibc07_noted(&self) -> bool {
+        self.noted(&GLIBC_07)
+    }
+
     /// A float function of the C library (`expf`, `sinf`, `cosf`) as [`Process::libm`].
     pub fn libmf(&mut self, name: &str, x: f32, cr: fn(f32) -> f32, glibc: fn(f32) -> f32) -> f32 {
         let (a, b) = (cr(x), glibc(x));
@@ -213,7 +218,8 @@ impl Process {
         }
     }
 
-    pub(crate) fn note_glibc07(&mut self, name: &str) {
+    /// The notice of a function of the C library whose last bit is not the correctly rounded one's.
+    pub fn note_glibc07(&mut self, name: &str) {
         if self.mode().reproduce() {
             self.note(
                 &GLIBC_07,

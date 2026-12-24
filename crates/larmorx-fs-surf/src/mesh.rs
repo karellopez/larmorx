@@ -195,6 +195,15 @@ impl Mesh {
         Mesh::new(self.vertices, self.faces.clone()).with_lists(&lists)
     }
 
+    /// The mesh with its faces' corners in another order (each face the same three vertices); the neighbours' lists stay as they are.
+    pub(crate) fn with_corners(&self, faces: Vec<[u32; 3]>) -> Mesh {
+        let near = self.neighbours().clone();
+        Mesh {
+            neighbours: OnceLock::from(near),
+            ..Mesh::new(self.vertices, faces)
+        }
+    }
+
     /// The mesh with each vertex's neighbours in the order an icosahedron's reader lists them (§89): around its faces in
     /// order, the other two corners in the face's order.
     pub(crate) fn listed_by_faces(self) -> Mesh {

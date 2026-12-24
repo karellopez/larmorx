@@ -13274,6 +13274,41 @@ def _(ctx: Context) -> dict[str, Any]:
     return out
 
 
+@case("cli.freesurfer.mris_sphere", covers=("cli:freesurfer mris_sphere",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mris_sphere``: recon-all's two calls, the same operation by operation (every energy told), other steps and
+    terms, a mirror and a radius, messages."""
+    out: dict[str, Any] = {}
+    energies = "FREESURFER_logSSE"
+    lines = [
+        "-seed 1234 lh.a lh.out", "-q -p 6 -a 128 -seed 1234 lh.a lh.out", "+-seed 1 -a 4 lh.b lh.out", "+-q -seed 1 -a 4 -in 20 lh.b lh.out", "-seed 1 -lm -n 2 -a 1 lh.b lh.out", "-seed 1 -m 0.5 -n 2 -a 1 -curv 0.2 -parea 0.1 -angle 0.1 lh.b lh.out",
+        "-seed 1 -n 1 -a 0 -left-right-reverse -radius 60 -no-vol-geom lh.b lh.out", "-seed 1 -a 0 -n 1 -nldist 0.5 lh.b lh.out", "", "-zzz", "-a", "!-a", "-w 3 lh.b lh.out", "lh.none lh.out",
+    ]  # fmt: skip
+    with _fs_files(ctx):
+        for seed, name in enumerate(("lh.a", "lh.b", "lh.smoothwm"), 2):
+            at, faces = _fs_octahedron(6, seed)
+            head = b"\xff\xff\xfecreated by larmorx\n\n" + np.array([len(at), len(faces)], ">i4").tobytes()  # fmt: skip
+            (ctx.dir / name).write_bytes(head + at.astype(">f4").tobytes() + faces.astype(">i4").tobytes())  # fmt: skip
+        for k, line in enumerate(lines):
+            globals_ = ["--n-threads", "2", *(["--upstream-defects", "reproduce"] if line[:1] == "!" else [])]  # fmt: skip
+            words = line.lstrip("!+").split()
+            os.environ.pop(energies, None)
+            if line[:1] == "+":
+                os.environ[energies] = "1"
+            code, *streams = _core.cli_main(["larmorx", *globals_, "freesurfer", "mris_sphere", *words], [], None)  # fmt: skip
+            hidden = r"VmPeak +\d+|took .*|FSRUNTIME@.*"
+            streams = [re.sub(hidden, "", s) for s in streams]
+            out.update(_status_outputs(f"{k}", (code, *streams)))
+            path = ctx.dir / "lh.out"
+            if path.is_file():
+                b = path.read_bytes()
+                at = b.index(b"\n\n") + 2
+                many = 8 + 12 * sum(np.frombuffer(b, ">i4", 2, at))
+                out[f"{k}:sphere"] = np.frombuffer(b[at : at + int(many)], np.uint8)
+                path.unlink()
+    return out
+
+
 @case("py.freesurfer.mris_inflate", covers=("lx.freesurfer.mris_inflate",))
 def _(ctx: Context) -> dict[str, Any]:
     """``lx.freesurfer.mris_inflate`` of a surface in memory, and of a file to files."""
@@ -13284,6 +13319,17 @@ def _(ctx: Context) -> dict[str, Any]:
     again = lx.freesurfer.mris_inflate(memory.output, ctx.dir / "rh.out", rh=True, steps=1, averages=2, dist=0.2, sulc="depth", scale=0, n_threads=3, **room)  # fmt: skip
     kept = lx.freesurfer.read_values(again.sulcal_depth)
     return {"coordinates": memory.output.vertices, "faces": memory.output.faces, "sulc": memory.sulcal_depth, "again": lx.freesurfer.read_surface(again.output).vertices, "depth": kept, "kept": kept}  # fmt: skip
+
+
+@case("py.freesurfer.mris_sphere", covers=("lx.freesurfer.mris_sphere",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mris_sphere`` of a surface in memory, and of a file to files."""
+    at, faces = _fs_octahedron(6, 1)
+    given = lx.freesurfer.Surface(at.astype(np.float32), faces.astype(np.int32), "lh")
+    room: dict[str, Any] = {"implementation": "clean-room"}
+    memory = lx.freesurfer.mris_sphere(given, quick=True, averages=4, seed=1, n_threads=2, **room)
+    again = lx.freesurfer.mris_sphere(memory.output, ctx.dir / "rh.out", quick=True, averages=1, steps=2, seed=3, neighbors=(3, 4), radius=50, inflation_steps=3, n_threads=3, **room)  # fmt: skip
+    return {"coordinates": memory.output.vertices, "faces": memory.output.faces, "again": lx.freesurfer.read_surface(again.output).vertices}  # fmt: skip
 
 
 @case("cli.freesurfer.mri_binarize", covers=("cli:freesurfer mri_binarize",))

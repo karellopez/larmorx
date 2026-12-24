@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::read;
+use larmorx_fs_surf::rings::ALL;
 use larmorx_fs_surf::shape::{Distances, Four, Shape};
 
 use super::args::{Line, bad};
@@ -88,7 +89,11 @@ fn measures(bytes: &Bytes, l: &mut Line, s: &Shape) {
             i32::from(s.is_ripped(v)),
             i32::from(s.border[v]),
             i32::from(s.inverted[v]),
-            i32::from(r.used(v)),
+            i32::from(if r.used(v) == ALL {
+                r.known(v)
+            } else {
+                r.used(v)
+            }),
             i32::from(r.known(v)),
         ] {
             flags.byte(i);
@@ -133,6 +138,31 @@ fn measures(bytes: &Bytes, l: &mut Line, s: &Shape) {
         }
         normal.three(&s.face[f]);
         oarea.float(s.face_original_area[f]);
+    }
+    lists.iter().for_each(|b| bytes.put(l, &b.0));
+}
+
+/// LISTS.
+fn lists(bytes: &Bytes, l: &mut Line, s: &Shape) {
+    let s = &s.restored();
+    let r = &s.rings;
+    l.puti(i64::from(s.sampled));
+    l.putf(s.mean_neighbours);
+    let mut lists: [List; 3] = Default::default();
+    let [counts, near, odist] = &mut lists;
+    for v in 0..s.vertices() {
+        let used = r.places(v, r.used(v));
+        counts.int(used.len() as i32);
+        r.within(v, r.used(v))
+            .iter()
+            .for_each(|&w| near.int(w as i32));
+        if let Some(x) = s
+            .original_distance
+            .values()
+            .filter(|_| s.original_distance.has(v))
+        {
+            x[used].iter().for_each(|&x| odist.float(x));
+        }
     }
     lists.iter().for_each(|b| bytes.put(l, &b.0));
 }
@@ -296,6 +326,22 @@ pub(super) fn smp(p: &mut Process, l: &mut Line, bytes: &Bytes) -> Result<(), St
                 s.project_onto_sphere(r);
             }
             "meanr" => l.putd(s.mean_radius()),
+            "lists" => lists(bytes, l, &s),
+            "seed" => {
+                let v = l.geti();
+                p.set_random_seed(v.into());
+            }
+            "sampled" => {
+                let (n, k) = (l.geti(), l.geti());
+                s.sample_at_each_distance(p, n, k)?;
+                l.puti(0);
+            }
+            "samplec" => {
+                let n = l.geti();
+                let c: Vec<i32> = (0..=n).map(|_| l.geti()).collect();
+                s.sample_distances(p, &c, n)?;
+                l.puti(0);
+            }
             "negf" => l.puti(s.faces_inside_out() as i64),
             "zeroneg" => {
                 s.zero_negative_areas();

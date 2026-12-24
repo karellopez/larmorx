@@ -18,7 +18,7 @@ use larmorx_fs_surf::{Hemisphere, Mesh, Surface, kind, names, read, terms, value
 
 mod explode;
 mod fast;
-mod inflation;
+pub(crate) mod inflation;
 mod line;
 mod log;
 mod options;
@@ -237,7 +237,11 @@ fn save_depth(
 }
 
 /// `-T`: the vertices moved to Talairach space (`MRIStalairachTransform`), when the surface has a transform.
-fn to_talairach(p: &mut Process, surface: &Surface, shape: &mut Shape) -> Result<(), Stop> {
+pub(crate) fn to_talairach(
+    p: &mut Process,
+    surface: &Surface,
+    shape: &mut Shape,
+) -> Result<(), Stop> {
     let Some(t) = &surface.talairach else {
         return Ok(());
     };

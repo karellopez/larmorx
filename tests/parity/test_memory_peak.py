@@ -6898,6 +6898,17 @@ def test_freesurfer_writers_clean_rooms_need_no_more_memory_than_freesurfer(
     assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
 
 
+def _ring(n: int = 400, m: int = 300) -> tuple[np.ndarray, np.ndarray]:
+    """A closed surface of ``n`` times ``m`` vertices, by default 120,000, about a hemisphere's: a ring."""
+    i, j = (a.ravel() for a in np.meshgrid(np.arange(n), np.arange(m), indexing="ij"))
+    a, b = 2 * np.pi * i / n, 2 * np.pi * j / m
+    r = 45 + (18 + np.sin(9 * a)) * np.cos(b)
+    at = np.stack([r * np.cos(a), r * np.sin(a), 18 * np.sin(b)], 1)
+    p, q, s, t = (((i + x) % n) * m + (j + y) % m for x, y in ((0, 0), (1, 0), (1, 1), (0, 1)))
+    faces = np.concatenate([np.stack([p, q, s], 1), np.stack([p, s, t], 1)])
+    return at, faces
+
+
 #: ``mris_inflate``'s clean room (2026-12-23), the calls of recon-all with a step a pass: the numbers it keeps are the same for sixty.
 MRIS_INFLATE_CASES = [
     ("-n 1 lh.big lh.out", 1),
@@ -6915,13 +6926,7 @@ def test_mris_inflate_clean_room_needs_no_more_memory_than_freesurfer(tmp_path, 
         pytest.skip(why)
     if not Path("/usr/bin/time").is_file():
         pytest.skip("/usr/bin/time was not found")
-    n, m = 400, 300
-    i, j = (a.ravel() for a in np.meshgrid(np.arange(n), np.arange(m), indexing="ij"))
-    a, b = 2 * np.pi * i / n, 2 * np.pi * j / m
-    r = 45 + (18 + np.sin(9 * a)) * np.cos(b)
-    at = np.stack([r * np.cos(a), r * np.sin(a), 18 * np.sin(b)], 1)
-    p, q, s, t = (((i + x) % n) * m + (j + y) % m for x, y in ((0, 0), (1, 0), (1, 1), (0, 1)))
-    faces = np.concatenate([np.stack([p, q, s], 1), np.stack([p, s, t], 1)])
+    at, faces = _ring()
     (tmp_path / "lh.big").write_bytes(suite.surface(at, faces, 1.0))
     call = ["mris_inflate", "-threads", str(threads), *line.split()]
     code, theirs, _ = _original_peak_of(call, tmp_path)
@@ -6930,6 +6935,38 @@ def test_mris_inflate_clean_room_needs_no_more_memory_than_freesurfer(tmp_path, 
     assert code == mine_code == 0
     print(f"mris_inflate {line} ({threads}): larmorx {mib:.1f} MiB, FreeSurfer {theirs:.1f}")
     assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
+
+
+#: ``mris_sphere``'s clean room (2026-12-24): recon-all's two calls on a closed surface a third as large as a hemisphere, one step at each number
+#: of averages (the lists it keeps are the same for twenty-five).
+MRIS_SPHERE_CLEAN_CASES = [
+    "-seed 1234 -n 1 -a 1 -remove_negative 0",
+    "-q -p 6 -n 1 -a 1 -seed 1234",
+]
+
+
+@pytest.mark.parametrize("options", MRIS_SPHERE_CLEAN_CASES)
+def test_mris_sphere_clean_room_needs_no_more_memory_than_freesurfer(tmp_path, options):
+    """FreeSurfer's ``mris_sphere`` on one thread against its clean room through the Python entry point, on a closed
+    surface of 40,000 vertices, a third of a hemisphere's: on eight threads, and operation by operation on one."""
+    suite = pytest.importorskip("larmorx_validation.parity.freesurfer_inflate")
+    if why := suite.available():
+        pytest.skip(why)
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    at, faces = _ring(200, 200)
+    for name in ("lh.big", "lh.smoothwm"):
+        (tmp_path / name).write_bytes(suite.surface(at, faces, 1.0))
+    words = [*options.split(), "lh.big", "lh.out"]
+    code, theirs, _ = _original_peak_of(["mris_sphere", "-threads", "1", *words], tmp_path)
+    assert code == 0
+    for threads, variables in ((8, {}), (1, {"FREESURFER_logSSE": "1"})):
+        cmd = [sys.executable, "-m", "larmorx", "freesurfer", "mris_sphere", "-threads", str(threads), *words]  # fmt: skip
+        env = {**os.environ, **variables}
+        mine_code, mib, entry, _ = larmorx_peak(cmd, env, tmp_path, theirs, lambda: None)
+        assert mine_code == 0
+        print(f"mris_sphere {options} ({threads}): larmorx {mib:.1f} MiB, FreeSurfer {theirs:.1f}")
+        assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"
 
 
 #: ``mris_ca_label`` (queue item 3.5-17, track G's relay 3): recon-all's cortical parcellation (Desikan-Killiany,

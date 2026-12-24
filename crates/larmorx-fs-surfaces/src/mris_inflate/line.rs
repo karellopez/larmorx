@@ -13,19 +13,37 @@ const REACH: f64 = (122f32 / 10.0) as f64;
 
 impl Inflation {
     /// The energy of the surface moved `t` along the gradient; the positions are put back.
-    fn energy_at(&mut self, p: &mut Process, gradient: &[Four], t: f64) -> Result<f64, Stop> {
+    pub fn energy_at(&mut self, p: &mut Process, gradient: &[Four], t: f64) -> Result<f64, Stop> {
         let kept = self.shape.at.clone();
         self.shape.place(moved(&kept, gradient, t));
-        self.shape.measure(p)?;
+        if self.project {
+            self.shape.project_back_to_measure();
+        }
+        if self.only_distances_error(p) {
+            self.shape.measure_for_look(p)?;
+        } else {
+            let distances = self.needs_distances();
+            self.shape.measure_for_steps(p, distances)?;
+        }
         let e = self.energy(p)?;
         self.shape.at = kept;
         Ok(e)
     }
 
+    /// The vertices moved `t` along the gradient.
+    pub fn step_along(&mut self, gradient: &[Four], t: f64) {
+        let at = moved(&self.shape.at, gradient, t);
+        self.shape.place(at);
+    }
+
     /// One step of the length that gives the lowest energy of the few tried.
     pub fn line_step(&mut self, p: &mut Process, gradient: &[Four]) -> Result<f64, Stop> {
         let (mut most, mut sum, mut n) = (0f64, 0f64, 0i32);
-        for d in gradient {
+        for v in self.shape.in_file_order() {
+            if self.shape.is_ripped(v) {
+                continue;
+            }
+            let d = &gradient[v];
             let q = f64::from(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
             sum += q;
             n += 1;
@@ -36,9 +54,17 @@ impl Inflation {
         if most.abs() < f64::from(f32::EPSILON) {
             return Ok(0.0);
         }
-        let longest = 100.0 * REACH / most;
-        let shortest = 0.001 / (sum / f64::from(n));
-        let here = self.energy(p)?;
+        let mean = sum / f64::from(n);
+        let longest = if self.project {
+            REACH / mean
+        } else {
+            100.0 * REACH / most
+        };
+        let shortest = 0.001 / mean;
+        let here = match self.known {
+            Some(e) => e,
+            None => self.energy(p)?,
+        };
         let (mut best, mut lowest) = (0.0, here);
         let mut t = shortest;
         while t < longest {
@@ -58,7 +84,10 @@ impl Inflation {
             tried[k].1 = self.energy_at(p, gradient, tried[k].0)?;
         }
         let fit = lowest_of(p, &tried)?;
-        tried.push((0.0, here));
+        // (without a parabola nobody asks whether staying is better)
+        if fit.is_some() {
+            tried.push((0.0, here));
+        }
         if let Some((a, b)) = fit
             && a.is_finite()
             && a.abs() >= f32::EPSILON

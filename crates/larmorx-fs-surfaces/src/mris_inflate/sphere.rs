@@ -4,16 +4,16 @@
 use larmorx_fs_core::{Process, Stop};
 
 use super::inflation::{Inflation, still};
-use super::options::{RADIUS, text};
+use super::options::text;
 
 impl Inflation {
     /// How far the vertices are from the sphere: the root of the mean of the squares, mm.
     fn off_sphere(&mut self) -> f64 {
-        (self.shape.sphere_error(RADIUS) / self.shape.vertices() as f64).sqrt()
+        (self.shape.sphere_error(self.radius) / self.shape.vertices() as f64).sqrt()
     }
 
     pub fn make_sphere(&mut self, p: &mut Process) -> Result<(), Stop> {
-        let radius = f64::from(RADIUS);
+        let radius = f64::from(self.radius);
         p.put_out(b"Entering MRISinflateToSphere()\n");
         if self.quadrangles {
             self.shape.remove_triangle_links(p);
@@ -50,8 +50,10 @@ impl Inflation {
                 let (s, w, watch) = (&mut self.shape, self.weights, &mut self.watch);
                 s.pull_to_distances(&mut d, w.distance);
                 watch.distances(p, s, &d, w.distance)?;
-                s.pull_to_sphere(&mut d, w.sphere, RADIUS);
-                watch.sphere(p, s, &d, w.sphere);
+                s.pull_to_sphere(&mut d, w.sphere, self.radius);
+                watch.sphere(p, s, &d, w.sphere, self.radius);
+                s.push_hollows(&mut d, w.convexity);
+                watch.hollow(p, s, w.convexity);
                 s.tangential_springs(&mut d, w.tangential_spring);
                 watch.averaged(p, s, &mut d, averages);
                 s.springs(&mut d, w.spring);

@@ -517,6 +517,24 @@ impl Shape {
     /// `MRIScomputeMetricProperties` (§38): normals, box, distances at the hops in use, faces, vertices' areas, totals, the
     /// orientation. The vertices without a normal move first.
     pub fn measure(&mut self, p: &mut Process) -> Result<(), Stop> {
+        self.measure_what(p, true, true)
+    }
+
+    /// The measures a descent looks at, the same numbers in less time: normals, distances (when `distances`), faces and their totals; the
+    /// mean distance between neighbours and, on a surface that is whole, the vertices' areas stay as they were. The vertices without a
+    /// normal move as in [`Shape::measure`].
+    pub fn measure_for_steps(&mut self, p: &mut Process, distances: bool) -> Result<(), Stop> {
+        self.measure_what(p, distances, false)
+    }
+
+    /// [`Shape::measure_for_steps`] for an energy alone: the distances' errors are added up without keeping the distances.
+    pub fn measure_for_look(&mut self, p: &mut Process) -> Result<(), Stop> {
+        self.measure_what(p, false, false)?;
+        self.pending = true;
+        Ok(())
+    }
+
+    fn measure_what(&mut self, p: &mut Process, distances: bool, all: bool) -> Result<(), Stop> {
         type E = Exact;
         self.forget_distances();
         let ripped: Vec<(usize, Four)> = self.ripped.as_ref().map_or_else(Vec::new, |r| {
@@ -525,14 +543,20 @@ impl Shape {
         });
         self.measure_normals(p, false);
         self.measure_bounds();
-        self.measure_distances(p)?;
+        if distances {
+            self.measure_distances(p)?;
+        }
         // (the vertices' areas and the mean vertex area are those of the faces before they have a sign)
         let round = matches!(self.kind, form::ELLIPSOID..=form::SPHERICAL_PATCH);
         self.measure_faces(round);
-        self.measure_areas(false);
+        if all || self.ripped_faces.is_some() {
+            self.measure_areas(false);
+        }
         let total = E::narrow(self.over_faces(|f| Some(E::wide(self.face[f][3].abs_if(true)))));
-        self.totals.vertex_area = E::wide(E::div(total, self.vertices() as f32));
-        self.measure_mean_distance();
+        if all {
+            self.totals.vertex_area = E::wide(E::div(total, self.vertices() as f32));
+            self.measure_mean_distance();
+        }
         self.totals.area = total;
         self.sum_signed(round);
         if matches!(self.kind, form::SPHERE..=form::RIGID_BODY) {

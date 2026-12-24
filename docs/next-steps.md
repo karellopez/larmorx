@@ -2765,8 +2765,9 @@ results and `cbrtf_glibc`'s alike.
   `mris_inflate` (record [freesurfer-inflate](validation/freesurfer-inflate.md), [API](api/freesurfer-mris-inflate.md)): equality, its rule: 24 of 24 recorded
   calls; every format, option and message but the snapshots of `-explode` (they need the surface's curvatures). `mris_sphere` (2026-12-24): the
   engine and the program are written; 36 spheres of each of recon-all's two calls lie as near to FreeSurfer's as its seeds do to each other
-  ([numbers](../validation/investigations/freesurfer-cleanroom-surfaces/README.md)). Next: the judged trial of 72 runs with what comes after
-  the sphere (`--after`), then its command, Python wrapper, page, suite and record.
+  ([numbers](../validation/investigations/freesurfer-cleanroom-surfaces/README.md)). The judged trial of 72 runs with
+  what comes after the sphere passed on 2026-12-24 (every condition), and `mris_sphere` is a command of larmorx with its suite and record; every option but
+  `-w`, `-debug` and `-expand` gives FreeSurfer's sphere bit for bit. Next: `mris_register` (the first page of its design is in the chain's NOTES).
 
 ## Deferred (decide later)
 

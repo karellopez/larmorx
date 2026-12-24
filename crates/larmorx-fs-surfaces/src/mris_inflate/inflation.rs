@@ -62,6 +62,12 @@ pub(crate) struct Inflation {
     pub momentum: f64,
     /// Steps by line minimization.
     pub line: bool,
+    /// The radius of the sphere wanted, mm.
+    pub radius: f32,
+    /// The vertices go back onto their sphere after every move.
+    pub project: bool,
+    /// The energy as last worked out, when working it out again would say nothing.
+    pub known: Option<f64>,
     smooth: i32,
     hops: i32,
     /// The steps made so far.
@@ -97,6 +103,9 @@ impl Inflation {
             dt: o.dt,
             momentum: o.momentum,
             line: o.line,
+            radius: RADIUS,
+            project: false,
+            known: None,
             smooth: o.smooth,
             hops: o.hops,
             done: 0,
@@ -105,6 +114,15 @@ impl Inflation {
             quadrangles: false,
             shape,
         }
+    }
+
+    /// A surface on its way elsewhere: nothing set.
+    pub fn on_the_way(p: &Process, shape: Shape) -> Inflation {
+        let o = Options {
+            weights: Weights::default(),
+            ..Options::default()
+        };
+        Inflation::new(p, shape, &o, 0)
     }
 
     /// §2: the neighbours, the measures kept as the original ones, the surface as large as it was.
@@ -120,16 +138,32 @@ impl Inflation {
         Ok(())
     }
 
+    /// Whether an energy or a term reads the distances to the neighbours.
+    pub fn needs_distances(&self) -> bool {
+        let w = &self.weights;
+        w.distance != 0.0 || w.nonlinear_distance != 0.0 || w.spring != 0.0 || !self.project
+    }
+
+    /// Whether the energy alone reads the distances, and nobody asks to be told them.
+    pub fn only_distances_error(&self, p: &Process) -> bool {
+        let w = &self.weights;
+        let others = w.nonlinear_distance != 0.0 || w.spring != 0.0;
+        self.project && w.distance != 0.0 && !others && !p.env.is_set("FREESURFER_logSSE")
+    }
+
     /// The energy of the surface as it is: its value when a step needs it; what the environment asks to be told.
     pub fn energy(&mut self, p: &mut Process) -> Result<f64, Stop> {
-        let e = self.shape.energy(p, &self.weights, RADIUS)?;
+        let e = self.shape.energy(p, &self.weights, self.radius)?;
         self.watch
             .curvature_energy(p, &self.shape, self.weights.curvature)?;
         let e_total = e.total(&self.weights);
+        self.known = None;
         if self.told.is_some() || p.env.is_set("FREESURFER_logSSE") {
             let k = self.told.unwrap_or(0) + 1;
             self.told = Some(k);
             self.tell(p, k, &e);
+        } else if self.project && !e.care && self.watch.of(&self.shape).is_none() {
+            self.known = Some(e_total);
         }
         Ok(e_total)
     }
@@ -138,35 +172,37 @@ impl Inflation {
     fn tell(&self, p: &mut Process, call: i32, e: &Energy) {
         let s = &self.shape;
         let f = |v: f64| text("%f", v);
-        let mut t = format!("logSSE:{call} ");
+        let mut t = format!("logSSE:{call} \n");
         if self.weights.distance != 0.0 {
-            let there = |d: &larmorx_fs_surf::shape::Distances| d.has(0);
-            let has = there(&s.distance);
-            t += &format!(" dist_avail:{}", f(f64::from(u8::from(has))));
-            for i in s.rings.places(0, s.rings.used(0)) {
+            let has = s.distance.has(s.in_file_order().next().unwrap_or(0));
+            t += &format!(" dist_avail:{}\n", f(f64::from(u8::from(has))));
+            let first = s.in_file_order().next().unwrap_or(0);
+            for i in s.rings.places(first, s.rings.used(first)) {
                 let of = |d: &larmorx_fs_surf::shape::Distances| match d.values() {
-                    Some(v) if d.has(0) => f(v[i].into()),
+                    Some(v) if d.has(first) => f(v[i].into()),
                     _ => f(0.0),
                 };
                 t += &format!(
-                    " dist_n:{} dist_orig_n:{}",
+                    " dist_n:{}\n dist_orig_n:{}\n",
                     of(&s.distance),
                     of(&s.original_distance)
                 );
             }
-        }
-        for (what, v) in [
-            ("patch", f64::from(u8::from(s.is_patch()))),
-            ("status", s.kind.into()),
-            ("orig_area", s.totals.original_area.into()),
-            ("total_area", s.totals.area.into()),
-            ("neg_area", s.totals.negative_area.into()),
-        ] {
-            t += &format!(" mris->{what}:{}", f(v));
+            for (what, v) in [
+                ("patch", f64::from(u8::from(s.is_patch()))),
+                ("status", s.kind.into()),
+                ("orig_area", s.totals.original_area.into()),
+                ("total_area", s.totals.area.into()),
+                ("neg_area", s.totals.negative_area.into()),
+            ] {
+                t += &format!(" mris->{what}:{}\n", f(v));
+            }
         }
         let names = [
             "sse_area",
             "sse_neg_area",
+            "sse_nl_area",
+            "sse_nl_dist",
             "sse_dist",
             "sse_spring",
             "sse_tspring",
@@ -174,8 +210,8 @@ impl Inflation {
             "sse_sphere",
         ];
         for ((l, e), name) in e.parts(&self.weights).into_iter().zip(names) {
-            if l != 0.0 {
-                t += &format!("new {name} : {} ", f(l * e));
+            if l * e != 0.0 {
+                t += &format!("new {name} : {} \n", f(l * e));
             }
         }
         t += &format!("new sum = {} \n", f(e.total(&self.weights)));

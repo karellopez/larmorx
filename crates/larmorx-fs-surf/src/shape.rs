@@ -60,8 +60,6 @@ pub struct Distances {
     pub(crate) without: Option<Vec<bool>>,
     /// The hops they were computed for (0: none).
     pub hops: i32,
-    /// The rings that may hold something other than 0.
-    pub(crate) written: u8,
 }
 
 impl Distances {
@@ -112,6 +110,10 @@ pub struct Shape {
     pub original_kind: i32,
     /// Marked a patch, whatever the kind.
     pub patch: bool,
+    /// Neighbours far away were chosen ([`crate::sample`]; `vtotalsMightBeTooBig`).
+    pub sampled: bool,
+    /// The file's faces are pairs that make quadrangles.
+    pub quadrangles: bool,
     /// A sphere's radius, mm.
     pub radius: f64,
     /// The neighbours in use and known, in hops (`nsize`, `max_nsize`).
@@ -132,7 +134,9 @@ pub struct Shape {
     /// The faces' unit normals and, beside them, their areas (below 0: inside out).
     pub face: Vec<Four>,
     pub face_original_area: Vec<f32>,
-    /// The faces' angles and the original ones, when a program computed them (0 otherwise).
+    /// The faces' angles and the original ones, when a program computed them (0 otherwise). They stay those of the place where
+    /// [`Shape::measure_triangles`] was last asked for: other measures and moves leave them, a projection onto a sphere turns the
+    /// signs of the faces it turns round.
     pub angle: Option<Vec<[f32; 3]>>,
     pub original_angle: Option<Vec<[f32; 3]>>,
     /// The distances to the neighbours, and the original ones.
@@ -142,8 +146,10 @@ pub struct Shape {
     pub bounds: Box3,
     /// The threads the measures may use; the results are the same for every count.
     pub threads: usize,
-    /// A list of distances no longer wanted, for the next, and the rings it holds.
-    pub(crate) spare: Option<(Vec<f32>, u8)>,
+    /// The distances are those of the present places but nobody worked them out: an energy does so on its way ([`Shape::measure_for_look`]).
+    pub(crate) pending: bool,
+    /// A list of distances no longer wanted, for the next.
+    pub(crate) spare: Option<Vec<f32>>,
     pub(crate) sets: BTreeMap<i32, Vec<Four>>,
     pub(crate) ripped: Option<Vec<bool>>,
     pub(crate) ripped_faces: Option<Vec<bool>>,
@@ -175,6 +181,7 @@ impl Shape {
     /// The shape of a surface with nothing measured; what its file took out is ripped, and it is a patch then.
     pub fn of(s: &Surface, threads: usize) -> Shape {
         let mut shape = Shape::new(s.mesh.clone(), fours(&s.position), threads);
+        shape.quadrangles = s.kind == crate::kind::QUADRANGLE;
         if let Some(r) = &s.ripped {
             if r.cuts() {
                 shape.patch = true;
@@ -215,6 +222,8 @@ impl Shape {
             kind: form::SURFACE,
             original_kind: 0,
             patch: false,
+            sampled: false,
+            quadrangles: false,
             radius: 0.0,
             hops: 1,
             hops_known: 1,
@@ -234,6 +243,7 @@ impl Shape {
             totals: Totals::default(),
             bounds: Box3::default(),
             threads: threads.max(1),
+            pending: false,
             spare: None,
             sets: BTreeMap::new(),
             ripped: None,
@@ -273,7 +283,7 @@ impl Shape {
     }
 
     /// The vertices in the file's order.
-    pub(crate) fn in_file_order(&self) -> impl Iterator<Item = usize> + '_ {
+    pub fn in_file_order(&self) -> impl Iterator<Item = usize> + '_ {
         let new = self.order.as_ref().map(|o| o.new_of());
         (0..self.vertices()).map(move |v| new.map_or(v, |n| n[v] as usize))
     }
@@ -375,7 +385,6 @@ impl Distances {
                 .as_ref()
                 .map(|w| old_of.iter().map(|&v| w[v as usize]).collect()),
             hops: self.hops,
-            written: self.written,
         }
     }
 }

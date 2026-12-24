@@ -1038,6 +1038,20 @@ status = "`experimental` ({freesurfer-inflate.pass} of {freesurfer-inflate.compa
 
 
 [[tool]]
+id = "freesurfer-sphere"
+title = "FreeSurfer's mris_sphere (a cortical surface spread over a sphere)"
+eco = "freesurfer"
+use = ["larmorx freesurfer mris_sphere"]
+how = "clean room, `experimental` (2026-12-24: recon-all's two calls on a way of its own, as near to FreeSurfer's spheres as FreeSurfer's seeds are to each other; every other option operation by operation, FreeSurfer's own numbers; not yet `-w`, `-debug` and `-expand`; the replica in `larmorx-freesurfer`, not released yet; FS-1531 to FS-1535, FS-1537 to FS-1540, FS-1751 corrected by default)"
+validation = "[{freesurfer-sphere.pass} of {freesurfer-sphere.compared}](record:freesurfer-sphere) cases: every option with the same exit status, output (every energy), messages and sphere with `reproduce`, by default the same or the defect named; recon-all's calls on the recorded heads bit for bit operation by operation, and near on the fast way"
+
+[[record]]
+id = "freesurfer-sphere"
+larmorx = "`larmorx freesurfer mris_sphere` (clean room, `crates/larmorx-fs-surfaces`)"
+reference = "FreeSurfer 8.2.0's `mris_sphere`, run beside larmorx in a folder made for the case; recon-all's own files"
+status = "`experimental` ({freesurfer-sphere.pass} of {freesurfer-sphere.compared} cases)"
+
+[[tool]]
 id = "freesurfer-edit-wm"
 title = "FreeSurfer's mri_edit_wm_with_aseg (the white matter edited by the subcortical labels)"
 eco = "freesurfer"

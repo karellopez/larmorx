@@ -238,9 +238,9 @@ fn ends() {
         "unknown option -zzz\n"
     );
     assert!(
-        run("-I @lh.inflated @lh.out", Fix)
+        run("-expand 0.1 -I @lh.inflated @lh.out", Fix)
             .2
-            .contains("does not do -I yet")
+            .contains("does not do -expand yet")
     );
     assert_eq!(run("@lh.inflated", Fix).0, 1);
     // the seed from the variable, or none

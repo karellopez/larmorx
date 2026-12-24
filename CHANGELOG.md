@@ -173,6 +173,9 @@ The changes on `main` since 0.1.0rc1, for the next release.
   of a surface program: the inflated surface and the sulcal depth, every coordinate and depth FreeSurfer's, in about a
   second a hemisphere instead of half a minute on the same busy machine; every surface format FreeSurfer reads and writes
   (GIFTI, VTK, text, quadrangles, STL, ...), the lines about a vertex, the log and the snapshots.
+- FreeSurfer's `mris_sphere` (a cortical surface spread over a sphere) in the main package, a clean room: recon-all's two calls in
+  4 and 18 seconds a hemisphere on one thread (a busy machine) instead of one to six minutes and five to thirty, their spheres as
+  near to FreeSurfer's as FreeSurfer's own seeds are to each other; every other option gives FreeSurfer's sphere bit for bit.
 - **FreeSurfer's `mri_normalize` and `mri_segment`** (`larmorx freesurfer <program>`, `lx.freesurfer.<program>`): clean
   rooms of the programs that make a head's white matter even (`T1.mgz`, `brain.mgz`) and find it (`wm.seg.mgz`), with
   FreeSurfer's results, every byte. recon-all's calls take some three seconds each instead of 40 to 80, on one thread.

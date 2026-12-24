@@ -148,7 +148,7 @@ class Runs:
 def words_of(line: str) -> tuple[list[str], dict[str, str]]:
     """A line's arguments, and the variables set before them."""
     words, env = shlex.split(line), {}
-    while words and re.match(r"[A-Z_0-9]+=", words[0]):
+    while words and re.match(r"[A-Z][A-Za-z_0-9]*=", words[0]):
         name, value = words.pop(0).split("=", 1)
         env[name] = value
     return words, env

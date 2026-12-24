@@ -9,6 +9,9 @@ line is compared (the creator's line, the time stamps and the resource usage asi
 ``golden.py --told <folder>``: the cases of ``tests/inflate_told.rs`` (``-v``, ``-w``; the folder made with ``FS_SURFACES_TOLD_DUMP``) beside
 ``fs_inflate_diagnostics``, a prebuilt program that makes the calls of the specification with FreeSurfer's library. FreeSurfer's own program is
 never run with those two options: its licence check would print the licence file.
+
+``golden.py --sphere <folder>``: the cases of ``tests/sphere_literal.rs`` (the folder made with ``FS_SURFACES_SPHERE_DUMP``) beside
+FreeSurfer's ``mris_sphere``: the status, every line, every energy it computes among them, and the sphere, with ``reproduce``.
 """
 
 from __future__ import annotations
@@ -56,9 +59,39 @@ def beside_the_library(folder: Path) -> int:
     return 1 if wrong else 0
 
 
+def spheres(folder: Path) -> int:
+    hidden = ("VmPeak", "FSRUNTIME@", "spherical transformation took", "available threads")
+    steady = lambda t: "".join(x for x in t.splitlines(True) if not any(h in x for h in hidden))  # noqa: E731
+    wrong = 0
+    for case in sorted(folder.iterdir()):
+        words, mode, status, out, err = (case / "said").read_bytes().decode().split("\n=====\n")
+        with tempfile.TemporaryDirectory() as made:
+            at = Path(made)
+            for f in ("lh.i", "lh.smoothwm"):
+                shutil.copyfile(case / f, at / f)
+            line = [*words.split(), f"{made}/lh.i", f"{made}/lh.o"]
+            env = {"USER": "someone", "FREESURFER_logSSE": "1"}
+            with capped():
+                code, *streams = official("mris_sphere", line, at, env)
+            theirs = [steady(s.replace(made, "<dir>")) for s in streams]
+            mine = [out, "".join(x for x in err.splitlines(True) if not x.startswith("larmorx: "))]
+            bad = ["status"] if (code if code >= 0 else 128 - code) != int(status) else []
+            bad += [n for n, a, b in zip(("output", "errors"), theirs, mine, strict=True) if a != b]
+            a, b = at / "lh.o", case / "lh.o"
+            same = a.is_file() == b.is_file()
+            if not same or (a.is_file() and told(a.read_bytes()) != told(b.read_bytes())):
+                bad.append("the sphere")
+        # (the default corrects a defect there: only a difference is expected)
+        wrong += bool(bad) and mode == "reproduce"
+        print(case.name, mode, repr(words), ", ".join(bad) or "the same")
+    return 1 if wrong else 0
+
+
 def main() -> int:
     if sys.argv[1] == "--told":
         return beside_the_library(Path(sys.argv[2]))
+    if sys.argv[1] == "--sphere":
+        return spheres(Path(sys.argv[2]))
     wrong = 0
     for case in sorted(Path(sys.argv[1]).iterdir()):
         words, out, err = (case / "said").read_bytes().decode().split("\n=====\n")

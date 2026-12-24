@@ -839,7 +839,10 @@ pub fn mri_build_voronoi_diagram(
             );
             grown = true;
         }
-        while !grown {
+        loop {
+            if grown {
+                break;
+            }
             let mut nchanged = 0i32;
             let mut next: Vec<usize> = Vec::new();
             for &p in &frontier {

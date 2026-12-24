@@ -441,11 +441,11 @@ impl Walks {
                 let x = (v[0][i] * v[0][i] + v[1][i] * v[1][i] + v[2][i] * v[2][i]).sqrt();
                 l[i] = if x > SHORT { x } else { f32::NAN };
             }
-            for k in 0..3 {
+            for (v, to) in v.iter_mut().zip(&mut self.dir) {
                 for i in 0..AT_ONCE {
-                    v[k][i] /= l[i];
+                    v[i] /= l[i];
                 }
-                self.dir[k].extend_from_slice(&v[k][..part.len()]);
+                to.extend_from_slice(&v[..part.len()]);
             }
         }
     }
@@ -605,8 +605,8 @@ impl Draws {
             };
             self.state[i] = TAKEN;
             self.taken.push(i);
-            for k in 0..3 {
-                self.dir[k].push(dir[k][i]);
+            for (to, from) in self.dir.iter_mut().zip(&dir) {
+                to.push(from[i]);
             }
             self.v.push(verts[i]);
             self.d.push(dist[i]);

@@ -64,13 +64,16 @@ fn tube(seed: u64, n: i32, m: i32) -> Vec<u8> {
     b
 }
 
+/// What a case does to its surface before the calls.
+type Change<'a> = &'a dyn Fn(&mut Mris);
+
 struct Case<'a> {
     what: &'a str,
     file: &'a [u8],
     status: MrisStatus,
     /// The hops the neighbourhood is grown to, then reset to.
     hops: (i32, i32),
-    change: &'a dyn Fn(&mut Mris),
+    change: Change<'a>,
     at_once: bool,
 }
 
@@ -194,7 +197,7 @@ fn both_ways_give_the_same_properties() {
 fn other_surfaces_take_the_copy() {
     let file = tube(3, 11, 14);
     let nan = f32::from_bits(0x7fc0_0021);
-    let changes: [(&str, &dyn Fn(&mut Mris)); 8] = [
+    let changes: [(&str, Change); 8] = [
         ("a ripped vertex", &|m| m.vertex_mut(30).ripflag = 1),
         ("a ripped face", &|m| m.face_mut(12).ripflag = 1),
         ("a NaN white coordinate", &|m| m.vertex_mut(9).whitey = nan),

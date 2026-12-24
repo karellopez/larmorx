@@ -32,7 +32,7 @@ from typing import Any
 import numpy as np
 
 from larmorx_validation import address_space
-from larmorx_validation.parity.freesurfer_file_names import Answer, larmorx, official
+from larmorx_validation.parity.freesurfer_file_names import Answer, larmorx, official, watching
 from larmorx_validation.parity.harness import Case, CheckList, in_tier
 
 #: Notices that change only the byte 0 of an error line.
@@ -236,6 +236,13 @@ def compare(
     ``kept`` those that larmorx names and keeps by default. ``aborts``: what FreeSurfer says when it
     aborts is compared too. ``near``: how the default's files may differ from FreeSurfer's without a
     defect named (the words for it, or an empty text when they differ by more)."""
+    words, env = words_of(line)
+    if word := watching(words, env):
+        # (FreeSurfer's program is not started: larmorx's answer has nothing to be compared with)
+        for mode in ("reproduce", "fix"):
+            larmorx(program, words, at.where, env, mode)
+            at.written()
+        return "", f"not asked of FreeSurfer ({word.lower()})"
     r = run(program, line, at, mask)
     if r.theirs[0][0] is None and not any(d in ENDLESS for d in ids(r.named)):
         # (no defect says that it never ends: a busy machine; asked once more with time enough)

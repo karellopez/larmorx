@@ -32,7 +32,13 @@ import numpy as np
 
 from larmorx_validation.oracle_cache.store import workspace
 from larmorx_validation.parity import freesurfer_mgh as mgh
-from larmorx_validation.parity.freesurfer_file_names import Answer, available, larmorx, official
+from larmorx_validation.parity.freesurfer_file_names import (
+    Answer,
+    available,
+    larmorx,
+    official,
+    watching,
+)
 from larmorx_validation.parity.freesurfer_lines import CRASHES, capped, recon_all_log
 from larmorx_validation.parity.freesurfer_morph import morph
 from larmorx_validation.parity.harness import (
@@ -303,6 +309,8 @@ WAITS = re.compile(r"FStagsIO::skip_tag\(\): tag=.*failed to calloc")
 def compare(line: str, where: Path) -> tuple[str, str]:
     """:func:`compare_once`; a difference where FreeSurfer's own runs differ, or that waits for the
     library, is counted by that name."""
+    if word := watching(shlex.split(line), {}):
+        return "", f"not asked of FreeSurfer ({word.lower()})"
     got = runs(line, where)
     problem, how = compare_once(got)
     if not problem:

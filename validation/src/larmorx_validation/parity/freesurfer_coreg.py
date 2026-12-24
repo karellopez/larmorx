@@ -4,9 +4,9 @@
 
 Each line runs in a folder of small volumes of one made-up head, registrations, points and a subject
 (:mod:`~larmorx_validation.parity.freesurfer_lines`): chosen lines for every option, its values that are
-no numbers and its failures, and seeded pairs of volumes with options drawn in twos and threes. No line
-raises FreeSurfer's diagnostic level (``--diag`` with a number above 0): the program then prints the
-licence file.
+no numbers and its failures, and seeded pairs of volumes with options drawn in twos and threes. FreeSurfer's
+program is never started with ``--debug`` or ``--diag``, which can print the licence file: larmorx's answers to
+them are written from the text and compared with nothing.
 """
 
 from __future__ import annotations
@@ -232,7 +232,7 @@ def draw(rng: np.random.Generator, where: Path) -> str:
     mask = "--ref-mask rr.mgz"
     options = {
         f"--dof {rng.choice([3, 6, 7, 9, 12])}": 0.4, "--zscale": 0.05, "--2dz": 0.05, "--xytrans+zrot": 0.05, f"--seed {rng.integers(-99, 99999)}": 0.3, "--no-dither": 0.1, "--no-coord-dither": 0.1, "--no-intensity-dither": 0.1, "--no-smooth": 0.15, "--mov-oob": 0.15, f"--sat {rng.uniform(80, 99.9):.2f}": 0.2, mask: 0.2,
-        "--no-cras0": 0.1, "--centroid": 0.15, f"--rot {rng.normal() * 5:.2f} {rng.normal() * 5:.2f} {rng.normal() * 5:.2f}": 0.2, f"--ref-fwhm {rng.uniform(0.5, 6):.1f}": 0.1, "--ras2ras": 0.1, "--regdat o.dat": 0.3, "--params p.txt": 0.2, "--log-cost l.txt": 0.2, "--no-bf": 0.2, "--conf-ref": 0.02, "--debug": 0.05,
+        "--no-cras0": 0.1, "--centroid": 0.15, f"--rot {rng.normal() * 5:.2f} {rng.normal() * 5:.2f} {rng.normal() * 5:.2f}": 0.2, f"--ref-fwhm {rng.uniform(0.5, 6):.1f}": 0.1, "--ras2ras": 0.1, "--regdat o.dat": 0.3, "--params p.txt": 0.2, "--log-cost l.txt": 0.2, "--no-bf": 0.2, "--conf-ref": 0.02,
     }  # fmt: skip
     chosen = [o for o, q in options.items() if rng.random() < q]
     seps = " ".join(f"--sep {n}" for n in rng.choice([2, 3, 4, 5, 6, 8], int(rng.integers(1, 3))))
@@ -396,8 +396,8 @@ def suite() -> Suite:
         ],
         cases=cases,
         run_case=run_case,
-        notes="The clean room was written from `specs/mri_coreg.md` and runs of FreeSurfer's program. No line raises "
-        "FreeSurfer's diagnostic level (`--diag`), which makes the program print its licence file.",
+        notes="The clean room was written from `specs/mri_coreg.md` and runs of FreeSurfer's program. FreeSurfer's program "
+        "is never started with `--debug` or `--diag`, which can print its licence file: these are compared with nothing.",
         highlights=lambda results: [
             f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines (every option, schema of parameters, mask, dither, separation and output, with values that are no numbers, missing ones and names of nothing), "
             "seeded pairs of volumes of a made-up head with options drawn in twos and threes, fMRIPrep's call on three recorded heads with their functional runs, and recon-all's on a head with a T2-weighted image: exit status, "

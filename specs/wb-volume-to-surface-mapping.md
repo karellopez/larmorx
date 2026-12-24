@@ -71,11 +71,12 @@ n x n x n evenly spread points, the middles of its n x n x n parts (n: `-voxel-s
 the number of points inside, a half one as a half, over n^3.
 
 - `-weighted`: times the region's value.
-- `-gaussian <scale>`: times exp(-(d / s)^2 / 2), s the vertex's thickness (the distance between its places on the
-  two surfaces) times *scale*, d the distance of the voxel's centre to *surface*: exact up to 3 times the largest s,
+- `-gaussian <scale>`: times exp(-(d / s)^2 / 2), s the vertex's thickness (the distance between its places on the two
+  surfaces) times *scale*, d the distance of the voxel's centre to *surface*: exact up to 3 times the largest s,
   farther ones as `specs/wb-create-signed-distance-volume.md` approximates them (exact limit 3 times the largest s,
-  approximate limit 20 mm, 3 times the largest s for the rest). When the largest s is 0: `exact limit must be
-  positive`.
+  approximate limit 20 mm, 3 times the largest s for the rest). At a vertex whose own s is 0 every voxel away from the
+  surface counts 0, and one whose middle lies on it NaN, and so the vertex. When the largest s is 0: `exact limit must
+  be positive`.
 
 ### 4.3 The values
 

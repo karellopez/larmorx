@@ -81,7 +81,8 @@ class Line:
     def words(self, *without: str, **more: list[str]) -> list[str]:
         """The line again, without some options and with others (``roi_out=["x"]`` for ``-roi-out x``)."""
         found = [f"-{self.command}", *self.params]
-        for name, args in self.options.items():
+        # (behind an option of the command itself no option of -ribbon-constrained may follow)
+        for name, args in sorted(self.options.items(), key=lambda o: o[0] != "-subvol-select"):
             if name not in without:
                 found += [name, *args]
         for name, args in more.items():
@@ -135,7 +136,7 @@ def is_tie(choices: list[Choice], mine: np.ndarray, theirs: np.ndarray, limit: f
 
     def among(x: np.ndarray) -> bool:
         with np.errstate(all="ignore"):
-            near = [(c.value == x) | (np.abs(c.value - x) <= c.slack + limit) for c in choices]
+            near = [(c.value == x) | (np.abs(c.value - x) <= c.slack + limit) | ((c.value != c.value) & (x != x)) for c in choices]  # fmt: skip
         return any(bool(n.all()) for n in near)
 
     several = any(c.slack > 0 or bool((c.value != choices[0].value).any()) for c in choices)
@@ -314,16 +315,20 @@ def resampled(line: Line) -> Choices:
         for k in np.flatnonzero(((b.points - b.points[v]) ** 2).sum(1) <= reach**2):
             ones = [{*w} for w in a.near(b.points[k])]
             either |= any(w != ones[0] for w in ones)
+        # (with a region one of the ways may leave the vertex without data)
+        none = [np.zeros(values.shape[1])] if any(not keep[k] for k in own) else []
         own = [k for k in own if keep[k]]
         if largest:
-            if either:
-                return [Choice(column(values[k], c)) for k in own]
-            if not len(near) or not (x := weights_of(v, near.tolist())).max() > 0:
+            if not own:
                 return [Choice(np.zeros(1))]
+            if either or not (x := weights_of(v, near.tolist())).max(initial=0) > 0:
+                # (weights that an area made 0 are equal)
+                return [Choice(column(x, c)) for x in [*values[own], *none]]
             return [Choice(column(values[k], c)) for k in near[x >= x.max() * (1 - EQUAL)]]
         if not either or not own:
             return []
-        low, high = values[own].min(0), values[own].max(0)
+        data = np.array([*values[own], *none])
+        low, high = data.min(0), data.max(0)
         return [Choice(column((low + high) / 2, c), float(column((high - low) / 2, c).max()))]
 
     return shared if line.params[3] == "ADAP_BARY_AREA" else direct
@@ -621,10 +626,17 @@ class Ribbon:
         x = self.values[..., c // parts, c % parts][tuple(found.voxels.T)]
         share = self.share(v, found.voxels)
         w, t = found.inside * share, found.on_face * share
-        some = (w != 0) | (t != 0)
+        some = (found.inside > 0) | (found.on_face > 0)
         x, w, t = x[some], w[some], t[some]
         total, moved = w.sum(), t.sum()
-        value = float((w * x).sum() / total) if total > 0 else 0.0
+        value = float((w * x).sum() / total) if total != 0 else 0.0
+        if (
+            np.isnan(theirs).all()
+            and "-gaussian" in self.line.options
+            and self.inner[v].tolist() == self.outer[v].tolist()
+        ):
+            # (without a thickness the bell is 0 / 0 where a voxel's middle lies on the surface, by the last bit)
+            return [Choice(theirs), Choice(np.array([value]))]
         if not moved > 0:
             return [Choice(np.array([value]))] if "-interpolate" not in self.line.options else []
         if total - moved <= 0:

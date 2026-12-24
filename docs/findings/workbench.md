@@ -86,6 +86,9 @@ differ by less than 1 mm² around the largest) a real cortex does not have, and 
   times the largest sigma and its *default* approximate limit of 20 mm (the call gives one argument fewer than its
   comment suggests: the first 3 sigma is the fill value). Voxels beyond 3 of the largest sigma so have approximate
   distances; their weights are below 0.011 of a voxel on the surface.
+- `-gaussian` at a vertex whose two surfaces meet divides by a width of 0: a voxel exactly on the surface there gives 0 / 0,
+  and the vertex is NaN. (With FreeSurfer's surfaces the two meet all over the medial wall, but there the polyhedra
+  are empty.)
 - `-interpolate` leaves `-gaussian`'s distances exact (`SignedDistanceHelper::dist` at each point).
 - `-myelin-style` with sigma 0 divides 0 by 0: every value is NaN.
 - `validateSpline` runs for volumes of one slice too, whose splines are never used: it reads one value before a row of one

@@ -25,6 +25,7 @@ use larmorx_fs_surf::{Columns, Surface, positions, read, write};
 mod annotation;
 mod buckets;
 mod contrast;
+mod edges;
 mod freeze;
 mod grid;
 mod inside;
@@ -43,6 +44,7 @@ mod targets;
 
 use annotation::Annotation;
 use contrast::Second;
+use edges::Edges;
 use freeze::{Freeze, within};
 use grid::{Grid, Voxel, Way};
 use options::{Kind, Map, Options, parse};
@@ -323,6 +325,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         Volumes::Bytes(v) => run.hold(p, &mut s, &v.first)?,
         Volumes::Numbers(v) => run.hold(p, &mut s, &v.first)?,
     }
+    let begun = s.at.clone();
     if o.smooth_late && o.smooth > 0 {
         let n = o.smooth;
         p.put_out(format!("Smoothing surface after ripping with {n} iterations\n").as_bytes());
@@ -368,7 +371,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
             of(Some(&s.at)),
             of(Some(&run.other)),
             of(Some(&run.white)),
-            of(Some(&s.at)
+            of(Some(&begun)
                 .filter(|_| kind == Kind::Pial)
                 .map(Vec::as_slice)),
             s.vertices()
@@ -430,18 +433,15 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         say(p, &[b"ERROR: writing to ", output]);
         return Ok(1);
     }
-    let flags = |of: &dyn Fn(usize) -> bool| -> Vec<f32> {
-        let on = (0..s.vertices()).map(of);
-        on.map(|f| f32::from(u8::from(f))).collect()
-    };
+    let flags = |of: &dyn Fn(usize) -> bool| (0..s.vertices()).map(of).collect::<Vec<bool>>();
     let mut failed = false;
     if let Some(name) = &o.still_out {
         say(p, &[b"Writing ripflagout to ", name]);
-        failed |= write_flags(p, &flags(&|v| s.is_ripped(v)), name)? != 0;
+        failed |= write_flags(p, &flags(&|v| s.is_ripped(v)), types::FLOAT, name)? != 0;
     }
     if let Some(name) = &o.peaks_out {
         say(p, &[b"Writing LocalMaxFoundFlag to ", name]);
-        failed |= write_flags(p, &flags(&|v| run.targets[v].peak), name)? != 0;
+        failed |= write_flags(p, &flags(&|v| run.targets[v].peak), types::INT, name)? != 0;
     }
     if let Some(name) = &o.targets_out {
         say(p, &[b"writing surface targets to ", name]);
@@ -464,9 +464,13 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
 }
 
 /// A number per vertex as a volume of one row, by the volumes' own writer.
-fn write_flags(p: &mut Process, flags: &[f32], name: &[u8]) -> Result<i32, Stop> {
-    let mut m = p.mri_alloc(flags.len() as i32, 1, 1, types::FLOAT, 1, true)?;
-    m.voxels = Some(flags.iter().flat_map(|f| f.to_le_bytes()).collect());
+fn write_flags(p: &mut Process, flags: &[bool], kind: i32, name: &[u8]) -> Result<i32, Stop> {
+    let mut m = p.mri_alloc(flags.len() as i32, 1, 1, kind, 1, true)?;
+    let number = |f: &bool| match kind {
+        types::INT => i32::from(*f).to_le_bytes(),
+        _ => f32::from(u8::from(*f)).to_le_bytes(),
+    };
+    m.voxels = Some(flags.iter().flat_map(number).collect());
     p.mri_write(&mut m, name, 0)
 }
 
@@ -581,6 +585,9 @@ impl Placement<'_> {
             intensity: w.intensity.unwrap_or(usual.0),
             location: w.location.unwrap_or(usual.1),
             curvature: w.curvature.unwrap_or(usual.2),
+            spring: w.spring.unwrap_or(0.0),
+            stretch: w.stretch.unwrap_or(0.0),
+            hinge: w.hinge.unwrap_or(0.0),
             tangential_spring: w.tangential_spring.unwrap_or(springs.0),
             normal_spring: w.normal_spring.unwrap_or(usual.3),
             repulsion: given.0,
@@ -645,6 +652,11 @@ impl Placement<'_> {
                 .white(p, self.o.border_factor, self.o.border_low_given),
             Kind::Pial => self.stats.pial(),
         };
+        let edges = (terms.stretch > 0.0 || terms.hinge > 0.0).then(|| {
+            let edges = Edges::new(s);
+            let long = edges.resting_length(s);
+            (edges, long)
+        });
         let stop = match &self.o.stop {
             Some(m) => Some((Grid::new(p, m, |v| v)?, Way::new(p, &self.geometry, m)?)),
             None => None,
@@ -716,9 +728,10 @@ impl Placement<'_> {
             let g = |w: f32| text("%g", w.into());
             p.put_out(
                 format!(
-                    "Positioning Surface: tspring = {}, nspring = {}, spring = 0, niters = 100 l_repulse = {}, l_surf_repulse = {}, checktol = {}\n",
+                    "Positioning Surface: tspring = {}, nspring = {}, spring = {}, niters = 100 l_repulse = {}, l_surf_repulse = {}, checktol = {}\n",
                     g(terms.tangential_spring),
                     g(terms.normal_spring),
+                    g(terms.spring),
                     g(terms.repulsion),
                     g(terms.other_repulsion),
                     i32::from(self.second.is_some())
@@ -740,6 +753,7 @@ impl Placement<'_> {
                         shorten: self.second.is_some(),
                     },
                     other.as_ref(),
+                    edges.as_ref(),
                     &mut self.refused,
                     self.side,
                     &mut steps,

@@ -8,6 +8,7 @@ use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::patches::Patches;
 use larmorx_fs_surf::shape::Shape;
 
+use super::edges::Edges;
 use super::grid::Voxel;
 use super::moves::{self, Tries};
 use super::packs::Packs;
@@ -112,6 +113,7 @@ pub(crate) fn position<T: Voxel>(
     targets: &[Target],
     scale: Scale,
     other: Option<&Other>,
+    edges: Option<&(Edges, f32)>,
     refused: &mut [bool],
     side: i32,
     count: &mut i32,
@@ -130,13 +132,14 @@ pub(crate) fn position<T: Voxel>(
     p.put_out(format!("Entering MRISpositionSurface()\n  max_mm = 0.3\n  MAX_REDUCTIONS = 2, REDUCTION_PCT = 0.5\n  parms->check_tol = {shorten}, niterations = 100\n").as_bytes());
     p.put_out(
         format!(
-            "tol={}, sigma={}, host={}, nav={}, nbrs=2{}{}{}{}{}{}{}\nmom=0.00, dt=0.50\n",
+            "tol={}, sigma={}, host={}, nav={}, nbrs=2{}{}{}{}{}{}{}{}\nmom=0.00, dt=0.50\n",
             text("%2.1e", TOLERANCE),
             text("%2.1f", scale.sigma),
             String::from_utf8_lossy(&host[..host.len().min(5)]),
             scale.averages,
             weight("repulse", terms.repulsion),
             weight("surf_repulse", terms.other_repulsion),
+            weight("spring", terms.spring),
             weight("tspring", terms.tangential_spring),
             weight("nspring", terms.normal_spring),
             weight("intensity", terms.intensity),
@@ -180,6 +183,8 @@ pub(crate) fn position<T: Voxel>(
                 other,
                 refused,
                 averages: scale.averages,
+                edges,
+                step: *count - 1,
             },
         )?;
         // T:pull

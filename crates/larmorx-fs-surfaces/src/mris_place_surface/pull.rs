@@ -13,6 +13,7 @@ use larmorx_fs_surf::shape::{Four, Shape};
 use larmorx_fs_surf::threads::{each, pieces};
 
 use super::buckets::Buckets;
+use super::edges::{self, Edges};
 use super::grid::{Grid, Voxel, Way, eight, gauss};
 use super::packs::{MOST, Packs, ZERO, dots, fetch, fetch_own, many};
 use super::targets::Target;
@@ -24,6 +25,10 @@ pub(crate) struct Terms {
     /// Towards the targets' places.
     pub location: f32,
     pub curvature: f32,
+    /// Towards the neighbours' mean, the springs with a resting length, the hinges between faces.
+    pub spring: f32,
+    pub stretch: f32,
+    pub hinge: f32,
     pub tangential_spring: f32,
     pub normal_spring: f32,
     pub repulsion: f32,
@@ -94,6 +99,9 @@ pub(crate) struct Sources<'a, T> {
     /// The vertices a face held back at their last step.
     pub refused: &'a [bool],
     pub averages: i32,
+    /// The surface's edges and their mean length, when a force of theirs is asked for; the step's number.
+    pub edges: Option<&'a (Edges, f32)>,
+    pub step: i32,
 }
 
 /// Every free vertex's pull; 0 for the still ones.
@@ -183,6 +191,23 @@ pub(crate) fn pull<T: Voxel>(
     });
     // T:pull-image
     average(s, of.packs, &mut to, of.averages);
+    if terms.spring != 0.0 {
+        draw_together(s, terms.spring, &mut to);
+    }
+    if let Some((edges, resting)) = of.edges {
+        if terms.stretch > 0.0 {
+            let cost = edges.stretch(p, s, *resting, terms.stretch, &mut to);
+            let what = format!(
+                "spring_nzr cost L0={}, ",
+                super::text("%g", (*resting).into())
+            );
+            edges::tell(p, of.step, &what, terms.stretch, cost);
+        }
+        if terms.hinge > 0.0 {
+            let cost = edges.open(p, s, terms.hinge, &mut to);
+            edges::tell(p, of.step, "hinge cost ", terms.hinge, cost);
+        }
+    }
     // T:pull-average
     let near = (terms.repulsion > 0.0).then(|| Buckets::new(&s.at, 1.0, |v| !s.is_ripped(v)));
     let mut odd: Vec<Vec<u32>> = vec![Vec::new(); s.vertices().div_ceil(PIECE)];
@@ -216,6 +241,30 @@ pub(crate) fn pull<T: Voxel>(
         sheet(s, v, terms, e, &mut to[v]);
     }
     Ok(to)
+}
+
+/// The pull of every free vertex towards the middle of its free neighbours.
+fn draw_together(s: &Shape, weight: f32, pulls: &mut [Four]) {
+    for (v, d) in pulls.iter_mut().enumerate() {
+        if s.is_ripped(v) {
+            continue;
+        }
+        let (mut sum, mut n) = ([0f32; 3], 0f32);
+        for &w in s.rings.within(v, 1) {
+            if !s.is_ripped(w as usize) {
+                let e = less(&s.at[w as usize], &s.at[v]);
+                for k in 0..3 {
+                    sum[k] += e[k];
+                }
+                n += 1.0;
+            }
+        }
+        if n > 0.0 {
+            for k in 0..3 {
+                d[k] += weight * (sum[k] / n);
+            }
+        }
+    }
 }
 
 /// The longest way towards a target's place, mm.
@@ -853,7 +902,19 @@ pub(crate) fn errors<T: Voxel>(
         }
     }
     let [r, spring, missed] = sums;
-    let mut sum = (f64::from(terms.repulsion) * r + f64::from(terms.tangential_spring) * spring)
+    let drawn = if terms.spring == 0.0 {
+        0.0
+    } else {
+        let free = (0..n).filter(|&v| !s.is_ripped(v));
+        let far = free.flat_map(|v| s.rings.within(v, 1).iter().map(move |&w| (v, w as usize)));
+        let square = |(v, w): (usize, usize)| {
+            let e = less(&s.at[v], &s.at[w]);
+            f64::from(dot(e, e))
+        };
+        scale * f64::from(terms.spring) * far.map(square).sum::<f64>()
+    };
+    let mut sum = drawn
+        + (f64::from(terms.repulsion) * r + f64::from(terms.tangential_spring) * spring)
         + f64::from(terms.intensity) * missed;
     // (how far from the targets' places counts in place of the intensities missed, when it has a weight)
     if terms.location != 0.0 {

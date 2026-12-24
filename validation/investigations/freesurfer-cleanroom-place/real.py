@@ -1,0 +1,136 @@
+# SPDX-License-Identifier: Apache-2.0
+"""``mris_place_surface`` with the options recon-all does not give, on one recorded head: FreeSurfer's official program beside a candidate, every
+line and every file. The head's files are copied first; FreeSurfer's run goes through the oracle-output cache, never with a diagnostic level
+or ``--debug-vertex`` (its licence check would print the licence file).
+
+    python -P real.py --candidate '<command line>' [--only <name>] [--head ds005454-sub-16] [--hemi lh] [--threads 4] [--fs-only]
+"""
+
+from __future__ import annotations
+
+import argparse
+import difflib
+import shlex
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import nibabel as nib
+import nibabel.freesurfer as nf
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "freesurfer-mris-place-surface-compare"))
+
+import placement as pl  # noqa: E402
+from compare import official_env, ws  # noqa: E402
+from larmorx_validation import oracle_cache  # noqa: E402
+from larmorx_validation.freesurfer import files as fsfiles  # noqa: E402
+from larmorx_validation.parity.freesurfer_place import mask  # noqa: E402
+
+HOME = ws() / "oracles" / "inputs" / "fs-place-cleanroom-real"
+#: name: (recon-all's call it adds to, the options more)
+CALLS = {
+    "volume": ("white.preaparc", "--restore-255 --fill-lat-vents 2 1 3 --outvol ../mri/x.mgh --rip-wmsa --rip-lesion --white_border_low_factor 0.9 --subiters 2 --adgws-out ../surf/x.dat --ripflag-out ../surf/x.rip.mgh"),
+    "search": ("white.preaparc", "--stopmask stop.mgz --alt-border-low ../label/{h}.cortex.label 0.6 --max-cbv-dist 3 --rip-overlay ../surf/{h}.overlay.mgz --local-max ../surf/x.max.mgh --target ../surf/{h}.x.target"),
+    "first-peak": ("white.preaparc", "--first-peak-d1 --first-peak-d2 --local-max ../surf/x.max.mgh --target ../surf/{h}.x.target"),
+    "regions": ("white", "--rip-midline --rip-bg-lof --rip-projection -3 3 0.4 --blend-surf 0.25 ../surf/{h}.orig --nsmooth 2 --smooth-after-rip --ripflag-out ../surf/x.rip.mgh"),
+    "pial-peak": ("pial.T1", "--first-peak-d1 --rip-midline --blend-surf 0.25 ../surf/{h}.orig --target ../surf/{h}.x.target"),
+    "places": ("pial.T1", "--location 0.3 --n_averages 3 --curv 0.7"),
+    "flair": ("pial.T1", "--mmvol flair.mgz FLAIR --target ../surf/{h}.x.target"),
+    "t2": ("pial.T1", "--mmvol t2.mgz T2 --mm_min_inside 90 --mm_max_inside 220 --mm_min_outside 100 --mm_max_outside 180"),
+    "turned": ("white", "--neg-sign --no-intensity-proc --n_averages 1"),
+}  # fmt: skip
+
+
+def subject(args: argparse.Namespace, name: str, call: str) -> Path:
+    """A copy of the head's files the call reads, and the made ones."""
+    head, h = args.head, args.hemi
+    sub = HOME / name / pl.HEADS[head]
+    shutil.rmtree(sub.parent, ignore_errors=True)
+    needs = dict(pl.NEEDS)
+    needs["surf"] = [*needs["surf"], "{h}.white.preaparc", "{h}.white", "{h}.sulc"]
+    for kind, names in needs.items():
+        (sub / kind).mkdir(parents=True)
+        for n in names:
+            f = n.replace("{h}", h)
+            shutil.copyfile(pl.sp.recorded(head) / kind / f, sub / kind / f)
+    (sub / "surf" / f"{h}.{call}").unlink(missing_ok=True)
+    sulc = nf.read_morph_data(sub / "surf" / f"{h}.sulc")
+    overlay = (sulc > np.percentile(sulc, 97)).astype(np.float32).reshape(-1, 1, 1)
+    nib.save(nib.MGHImage(overlay, np.eye(4)), sub / "surf" / f"{h}.overlay.mgz")
+    brain = nib.load(sub / "mri" / "brain.finalsurfs.mgz")
+    t1 = np.asarray(brain.dataobj).astype(np.float32)
+    # contrasts like a FLAIR's and a T2's, from the T1; a mask: fluid and what is darker
+    flair = np.where(t1 > 5, np.clip(118 - 1.1 * np.abs(t1 - 68), 4, 200), 0)
+    t2 = np.where(t1 > 5, np.clip(330 - 2.0 * t1, 60, 320), 0)
+    for file, data, kind in (("flair", flair, np.uint8), ("t2", t2, np.int16), ("stop", t1 < 45, np.uint8)):  # fmt: skip
+        image = nib.MGHImage(np.asarray(data).astype(kind), brain.affine, brain.header)
+        image.set_data_dtype(kind)
+        nib.save(image, sub / "mri" / f"{file}.mgz")
+    return sub
+
+
+def run(name: str, args: argparse.Namespace) -> bool:
+    call, more = CALLS[name]
+    argv, _ = pl.recording(args.head, args.hemi, call)
+    argv = list(argv)
+    argv[argv.index("--threads") + 1] = str(args.threads)
+    argv += more.replace("{h}", args.hemi).split()
+    fs = subject(args, f"{name}-fs", call)
+    given = [p for p in sorted(fs.rglob("*")) if p.is_file()]
+    env = {**official_env(args.threads, fs.parent), "SUBJECTS_DIR": str(fs.parent)}
+    t0 = time.monotonic()
+    a = oracle_cache.run(["mris_place_surface", *argv], env=env, cwd=fs / "mri", outputs=[fs], policy=pl.sp.policy(args.threads), timeout=4 * 3600, runner="fs-place-cleanroom-real", inputs=given)  # fmt: skip
+    t1 = time.monotonic()
+    if args.fs_only:
+        print(f"{name}: FreeSurfer's status {a.returncode}, {t1 - t0:.0f} s", flush=True)
+        return True
+    mine = subject(args, f"{name}-mine", call)
+    env = {**official_env(args.threads, mine.parent), "SUBJECTS_DIR": str(mine.parent), "LARMORX_UPSTREAM_DEFECTS": args.mode}  # fmt: skip
+    t2 = time.monotonic()
+    b = subprocess.run([*shlex.split(args.candidate), *argv], cwd=mine / "mri", env=env, capture_output=True, text=True, errors="replace")  # fmt: skip
+    t3 = time.monotonic()
+    said = [] if a.returncode == b.returncode else [f"status {a.returncode} and {b.returncode}"]
+    for what, x, y in (("output", a.stdout, b.stdout), ("error", a.stderr, b.stderr)):
+        x, y = (pl.plain(mask(t), d) for t, d in ((x, fs), (y, mine)))
+        x, y = [*x[0], *x[1]], [*y[0], *y[1]]
+        lines = list(difflib.unified_diff(x, y, "FreeSurfer", "candidate", lineterm="", n=0))[2:]
+        if lines:
+            said.append(f"standard {what}: {len([k for k in lines if k[0] == '-'])} lines")
+            print("\n".join(lines[: args.lines]))
+    names = [{str(p.relative_to(d)) for p in d.rglob("*") if p.is_file()} for d in (fs, mine)]
+    if names[0] != names[1]:
+        said.append(f"files {sorted(names[0] ^ names[1])}")
+    known = {str(p.relative_to(fs)) for p in given}
+    for file in sorted((names[0] & names[1]) - known):
+        same = fsfiles.compare(fs / file, mine / file, fsfiles.Context(any_directory=True), name=Path(file).name)  # fmt: skip
+        if not same.same:
+            said.append(f"{file}: {same.verdict} {same.detail[:200]}")
+    print(f"{name}: {'equal' if not said else '; '.join(said)} ({len(names[0] - known)} files; {t1 - t0:.0f} s and {t3 - t2:.0f} s)", flush=True)  # fmt: skip
+    return not said
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    ap.add_argument("--candidate", default="")
+    ap.add_argument("--only", default="", help="names, with commas")
+    ap.add_argument("--head", default="ds005454-sub-16")
+    ap.add_argument("--hemi", default="lh")
+    ap.add_argument("--threads", type=int, default=4)
+    ap.add_argument("--mode", default="reproduce")
+    ap.add_argument("--lines", type=int, default=12)
+    ap.add_argument("--fs-only", action="store_true", help="only FreeSurfer's runs, for the cache")
+    args = ap.parse_args()
+    names = args.only.split(",") if args.only else list(CALLS)
+    good = sum(run(n, args) for n in names)
+    print(f"{good} of {len(names)} equal")
+    return 0 if good == len(names) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

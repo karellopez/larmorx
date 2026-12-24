@@ -29,6 +29,9 @@ pub(crate) struct Weights {
     pub intensity: Option<f32>,
     pub location: Option<f32>,
     pub curvature: Option<f32>,
+    pub spring: Option<f32>,
+    pub stretch: Option<f32>,
+    pub hinge: Option<f32>,
     pub tangential_spring: Option<f32>,
     pub normal_spring: Option<f32>,
     /// Between the surface's own vertices, and from the other surface.
@@ -233,9 +236,6 @@ const LATER: &[&str] = &[
     "--cover-seg",
     "--cover_seg",
     "--location-mov-len",
-    "--spring",
-    "--spring_nzr",
-    "--hinge",
     "--shrink",
     "--tps",
     "--tps-debug",
@@ -434,6 +434,18 @@ pub(crate) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> 
             "--location" => {
                 let v = value(p)?;
                 weight(p, "location", &v, &mut o.weights.location);
+            }
+            "--spring" => {
+                let v = value(p)?;
+                weight(p, "spring", &v, &mut o.weights.spring);
+            }
+            "--spring_nzr" => {
+                let v = value(p)?;
+                weight(p, "spring_nzr", &v, &mut o.weights.stretch);
+            }
+            "--hinge" => {
+                let v = value(p)?;
+                weight(p, "hinge", &v, &mut o.weights.hinge);
             }
             "--mmvol" => {
                 let v = several(p, 2, &mut rest)?;

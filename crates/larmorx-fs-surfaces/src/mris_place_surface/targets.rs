@@ -186,6 +186,9 @@ pub(crate) fn find<T: Voxel>(
                         v,
                         t,
                     );
+                } else {
+                    // (a vertex that stays is its own target: observed)
+                    t.at = [s.at[v][0], s.at[v][1], s.at[v][2]];
                 }
             }
         },

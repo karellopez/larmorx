@@ -29,6 +29,8 @@ VOLATILE = (
     r"\b0x[0-9a-fA-F]+\b",
     r"(?i)(?<=elapsed time)(\s*\(stage \d+\))?\s*:\s*[0-9.eE+-]+(\s*s(ec)?)?",
     r"(?i)(?<=total elapsed time)\s*:\s*[0-9.eE+-]+",
+    r"(?i)(?<=time elapsed)\s*:\s*[0-9.eE+-]+",
+    r"(?m)^\d{6}-\d\d:\d\d:\d\d,\d+(?= nipype\.)",  # nipype's log lines begin with the time
     r"(?<=Elapsed = )[0-9.]+(?= sec)",
     r"(?i)(?<=cpu time)\s*[=:]\s*[0-9.eE+-]+",
     r"(?i)(?<=clock time)\s*[=:]\s*[0-9.eE+-]+",

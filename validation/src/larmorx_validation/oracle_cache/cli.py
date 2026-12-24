@@ -173,7 +173,7 @@ def cmd_disputes(args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_resolve(args: argparse.Namespace) -> int:
+def cmd_resolve(args: argparse.Namespace, store: Store | None = None) -> int:
     """A dispute found to be no difference of the result (something that changes from run to
     run the comparison did not mask, fixed since): the entry is served again. The dispute's
     record stays, and the resolution is logged next to it (``findings.jsonl``) and in the
@@ -182,7 +182,7 @@ def cmd_resolve(args: argparse.Namespace) -> int:
 
     from larmorx_validation.oracle_cache.store import now
 
-    store = _store(args)
+    store = store or _store(args)
     status = 0
     for prefix in args.keys:
         found = [e for e in store.entries() if e["key"].startswith(prefix) and e.get("disputed")]
@@ -213,6 +213,11 @@ def cmd_resolve(args: argparse.Namespace) -> int:
             entry = store.read(entry["key"])
             dispute = entry.pop("disputed")
             event = {"date": now(), "event": "resolved", "reason": args.reason, "dispute": dispute}
+            if args.take_fresh:
+                record = store.root / "disputes" / entry["key"] / Path(dispute["record"]).name
+                kept = json.loads(record.read_text(encoding="utf-8"))
+                entry["result"] = kept["fresh"]  # the stored one stays in the dispute's record
+                event["took"] = "the fresh result"
             entry.setdefault("history", []).append(event)
             store.write(entry)
         with (store.root / "findings.jsonl").open("a", encoding="utf-8") as f:
@@ -221,14 +226,14 @@ def cmd_resolve(args: argparse.Namespace) -> int:
     return status
 
 
-def cmd_explain(args: argparse.Namespace) -> int:
+def cmd_explain(args: argparse.Namespace, store: Store | None = None) -> int:
     """Why a dispute stands: the entry stays unserved (every call of it runs the original anew),
     the reason is kept in the entry and logged (``findings.jsonl``)."""
     import json
 
     from larmorx_validation.oracle_cache.store import now
 
-    store = _store(args)
+    store = store or _store(args)
     status = 0
     for prefix in args.keys:
         found = [e for e in store.entries() if e["key"].startswith(prefix) and e.get("disputed")]
@@ -307,6 +312,12 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
         action="store_true",
         help="compare the dispute's two kept results again by today's rules first (nothing runs), "
         "and resolve it only if nothing differs any more",
+    )
+    r.add_argument(
+        "--take-fresh",
+        action="store_true",
+        help="the dispute's fresh result takes the entry's place (the stored one was the run that "
+        "should not have had this key); the dispute's record keeps both",
     )
     r.add_argument("--timeout", type=float, default=4 * 3600)
     r.set_defaults(oracle_func=cmd_resolve)

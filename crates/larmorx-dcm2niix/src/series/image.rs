@@ -141,8 +141,10 @@ impl Work<'_> {
         let delay = |v: usize| frames.trigger_delay_time.get(v).copied().unwrap_or(0.0);
         let scale = |list: &[f32], v: usize| list.get(v * slices).copied().unwrap_or(0.0);
         let is = |list: &[bool], v: usize| list.get(v).copied().unwrap_or(false);
+        let kind = |v: usize| frames.kind.get(v);
         let parts = numbered(n, |a, b| {
-            (labelled || nearly(delay(a), delay(b)))
+            kind(a) == kind(b)
+                && (labelled || nearly(delay(a), delay(b)))
                 && scale(&frames.inten_intercept, a) == scale(&frames.inten_intercept, b)
                 && scale(&frames.inten_scale, a) == scale(&frames.inten_scale, b)
                 && is(&frames.is_real, a) == is(&frames.is_real, b)
@@ -417,12 +419,7 @@ impl Work<'_> {
             return FAILED;
         };
         let mut h = header;
-        if !options.comment.is_empty() {
-            h.aux_file = [0; 24];
-            let comment = options.comment.as_bytes();
-            let n = comment.len().min(23);
-            h.aux_file[..n].copy_from_slice(&comment[..n]);
-        }
+        comment(&options.comment, &mut h);
         if freesurfer {
             self.log
                 .out(text!["load Image ", shown(&self.files[i]), "\n"]);
@@ -544,6 +541,16 @@ pub(super) struct Made {
     /// ... Philips' precise one.
     pub precise: bool,
     pub stack: Stacked,
+}
+
+/// `-c`: the comment asked for takes the place of the file's own.
+pub(super) fn comment(text: &str, h: &mut crate::NiftiHeader) {
+    if text.is_empty() {
+        return;
+    }
+    let n = text.len().min(23);
+    h.aux_file = [0; 24];
+    h.aux_file[..n].copy_from_slice(&text.as_bytes()[..n]);
 }
 
 /// Numbers from 1 on: a volume has the number of the last one before it that is its like.

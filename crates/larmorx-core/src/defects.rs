@@ -5265,6 +5265,42 @@ defects! {
         "dcm2niix estimates a gantry's tilt from the first and the last file of a series: with files in another order, or slices that run down the bed, the angle is another one (152.5 degrees for -27.5) and its image is set straight by it; larmorx takes the slice farthest from the first, whichever way they run";
     DCM_103 = "DCM-103", "dcm2niix", true,
         "dcm2niix keeps 32 bits of a series' number that is filled up with zeros in a file's name (-f %5s): 2614947004 becomes -1680020292, where %s gives it whole; larmorx writes it whole";
+    DCM_104 = "DCM-104", "dcm2niix", true,
+        "dcm2niix tells an image of several volumes from a Philips PAR/REC file no repetition time (it takes it from memory it never set: 0, as a rule), though it read or measured it; larmorx tells it";
+    DCM_105 = "DCM-105", "dcm2niix", true,
+        "dcm2niix keeps the scan's technique (FEEPI) as the patient's ID of a Philips PAR/REC file, in names (-f %i) and sidecars; larmorx keeps none: the file tells none";
+    DCM_106 = "DCM-106", "dcm2niix", true,
+        "dcm2niix keeps the first five words of a name in a PAR file, doubles the end of a word of 50 letters or more, and writes a name of more than 65 letters on into the texts behind it (the sequence's variant, the accession number); larmorx keeps every word, up to 65 letters, and leaves the others alone";
+    DCM_107 = "DCM-107", "dcm2niix", true,
+        "dcm2niix does not find the number of b-values in a PAR file of Philips' release 11, which spells it Diffusion with a capital letter: a diffusion scan's volumes all fall on one, and nothing is converted; larmorx reads both spellings";
+    DCM_108 = "DCM-108", "dcm2niix", true,
+        "dcm2niix cannot tell the volumes of a PAR file apart when its numbers do not (a diffusion scan of version 4.0 or before, several mixes): nothing is converted; larmorx takes the slices that come again for the next volume";
+    DCM_109 = "DCM-109", "dcm2niix", true,
+        "dcm2niix turns the image of a PAR file by the direction it tells for its slices even where they lie across it (coronal scans that Philips' release 11 calls transverse): every voxel but the middle at a wrong place; larmorx takes the direction the slices' own positions show";
+    DCM_110 = "DCM-110", "dcm2niix", true,
+        "dcm2niix puts the image of a PAR file around the centre of the scan's whole stack, though the file holds a part of its slices: moved by up to half the stack; larmorx puts every slice where its line tells";
+    DCM_111 = "DCM-111", "dcm2niix", true,
+        "dcm2niix makes one image of the stacks of several directions in a PAR file (a survey), as if all slices were parallel; larmorx makes an image of each stack";
+    DCM_112 = "DCM-112", "dcm2niix", true,
+        "dcm2niix puts every kind of image it has no name for into the place of the real ones: with two of them (T1 and T2 maps) in a PAR file nothing is converted; larmorx makes an image of each kind";
+    DCM_113 = "DCM-113", "dcm2niix", true,
+        "dcm2niix never ends on a PAR file with an empty line of another kind (a zero byte), and crashes on one that tells no number of volumes; larmorx reads on, in both modes, noted";
+    DCM_114 = "DCM-114", "dcm2niix", true,
+        "dcm2niix forgets --ignore_trigger_times for a PAR/REC file: the volumes of different trigger times become images of their own; larmorx joins them as asked";
+    DCM_115 = "DCM-115", "dcm2niix", true,
+        "dcm2niix measures the distance and the direction of the slices of a PAR file from its first line, though another slice may come first (versions 3 and 4.0): a wrong or no thickness; larmorx measures from the first slice";
+    DCM_116 = "DCM-116", "dcm2niix", true,
+        "dcm2niix fills the volumes of a PAR file of a scan that was stopped with the slices of the next ones when all together make whole volumes: slices at wrong places; larmorx says that slices are missing";
+    DCM_117 = "DCM-117", "dcm2niix", true,
+        "dcm2niix never ends on an ECAT file whose last list of frames is full (31, 62, ... frames); larmorx stops at the last frame, in both modes";
+    DCM_118 = "DCM-118", "dcm2niix", true,
+        "dcm2niix takes the frames of an ECAT file as its list has them, the deleted ones too; larmorx takes them by their numbers and leaves the deleted ones out";
+    DCM_119 = "DCM-119", "dcm2niix", true,
+        "dcm2niix says nothing of an ECAT file that ends before its last frame: no image and no word; larmorx says so";
+    DCM_120 = "DCM-120", "dcm2niix", true,
+        "dcm2niix reads the gantry's tilt of an ECAT file with its bytes in the wrong order and warns of a number that is none; larmorx tells the right one";
+    DCM_121 = "DCM-121", "dcm2niix", true,
+        "dcm2niix converts every ECAT file it finds, also in a search alone (-q) and when other series are asked for (-n), and forgets the comment (-c) and the file for each volume (-z 3); larmorx does as asked";
 }
 
 /// The register entry with ID `id`.

@@ -166,6 +166,10 @@ impl Load<'_> {
                 Some(Source::Twelve(bytes(wanted)))
             }
             _ if words => Some(Source::Whole(bytes(wanted))),
+            _ if self.volumes.is_some_and(|v| !v.stored.is_empty()) => {
+                let stored_at = self.volumes.map(|v| v.stored.clone());
+                Some(Source::Chosen(stored.file, stored_at.unwrap_or_default()))
+            }
             _ => {
                 stored.file.seek(SeekFrom::Start(start)).ok()?;
                 Some(Source::Plain(stored.file))

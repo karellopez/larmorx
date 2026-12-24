@@ -13,6 +13,7 @@ use larmorx_core::defects::{self, Notice, Notices};
 use larmorx_core::parallel::with_threads;
 use rayon::prelude::*;
 
+use super::foreign;
 use super::group::Grouping;
 use super::image::{DONE, FAILED, Work};
 use super::order::{by_number, scales_vary};
@@ -88,7 +89,15 @@ pub(super) fn is_dicomdir(name: &OsStr) -> bool {
 type Found = Vec<(PathBuf, Vec<usize>)>;
 
 /// The files of a folder and those below it down to `depth`, hidden ones and `DICOMDIR` left out.
-fn search(folder: &OsStr, depth: u32, order: FileOrder, at: &[usize], found: &mut Found) {
+/// `others`: those that are neither DICOM nor PAR files, but large enough for ECAT.
+fn search(
+    folder: &OsStr,
+    depth: u32,
+    order: FileOrder,
+    at: &[usize],
+    found: &mut Found,
+    others: &mut Vec<PathBuf>,
+) {
     for (name, place) in names(folder, order) {
         let path = below(folder, &name);
         let Ok(kind) = fs::metadata(&path) else {
@@ -99,9 +108,14 @@ fn search(folder: &OsStr, depth: u32, order: FileOrder, at: &[usize], found: &mu
         }
         let at = [at, &[place]].concat();
         if kind.is_dir() && depth > 0 {
-            search(&path, depth - 1, order, &at, found);
-        } else if kind.is_file() && !is_dicomdir(&name) && is_dicom(Path::new(&path)) != Kind::No {
-            found.push((path.into(), at));
+            search(&path, depth - 1, order, &at, found, others);
+        } else if kind.is_file() && !is_dicomdir(&name) {
+            let path = PathBuf::from(path);
+            if is_dicom(&path) != Kind::No || foreign::is_par(&path) {
+                found.push((path, at));
+            } else if kind.len() >= foreign::LEAST {
+                others.push(path);
+            }
         }
     }
 }
@@ -245,6 +259,13 @@ impl Run<'_> {
             return status;
         }
         let parent = last_part(&folder).to_vec();
+        if file && foreign::is_ecat(input) {
+            return self.foreign(input, &parent, |work| work.ecat(0)).unwrap_or(FAILED);
+        }
+        if file && let Some(par) = foreign::pair(input) {
+            let convert = |work: &mut Work| Some(work.par(0));
+            return self.foreign(&par, &parent, convert).unwrap_or(FAILED);
+        }
         if file && self.options.single_file {
             let list = input
                 .extension()
@@ -346,9 +367,30 @@ impl Run<'_> {
 
     fn folder(&mut self, folder: &OsStr, depth: u32, parent: &[u8]) -> i32 {
         let progress = Progress::begin(self.options.progress, &mut self.log);
-        let mut found = Vec::new();
-        search(folder, depth, self.order, &[], &mut found);
+        let (mut found, mut others) = (Vec::new(), Vec::new());
+        search(folder, depth, self.order, &[], &mut found, &mut others);
+        let mut ended = Ended::default();
+        for path in others.into_iter().filter(|path| foreign::begins_ecat(path)) {
+            if self.options.search != Search::No {
+                self.notices
+                    .add(&defects::DCM_121, "a search that finds an ECAT file");
+                if self.notices.fix() {
+                    continue;
+                }
+            }
+            match self.foreign(&path, parent, |work| work.ecat(0)) {
+                Some(DONE) => ended.converted = 1,
+                Some(_) => ended.failed |= self.notices.fix(),
+                None => {}
+            }
+        }
         if found.is_empty() {
+            if ended.converted > 0 {
+                return if ended.failed { SOME_FAILED } else { DONE };
+            }
+            if ended.failed {
+                return FAILED;
+            }
             if depth > 0 {
                 self.log.error(text![
                     "Unable to find any DICOM images in ",
@@ -361,7 +403,26 @@ impl Run<'_> {
             return NO_FILES;
         }
         let (files, places) = found.into_iter().unzip();
-        self.files(files, places, parent, progress)
+        self.files_after(ended, files, places, parent, progress)
+    }
+
+    /// Converts a file that is no DICOM one; `None`: it is none that can be.
+    fn foreign(
+        &mut self,
+        path: &Path,
+        parent: &[u8],
+        convert: impl FnOnce(&mut Work) -> Option<i32>,
+    ) -> Option<i32> {
+        let files = [path.to_path_buf()];
+        let headers = vec![DicomHeader::default()];
+        let before = self.headers.len();
+        let status = self.work(&files, headers, parent, convert);
+        if status.is_some() {
+            self.found.extend(files);
+        } else {
+            self.headers.truncate(before);
+        }
+        status
     }
 
     fn single(&mut self, file: &Path, parent: &[u8]) -> i32 {
@@ -428,6 +489,18 @@ impl Run<'_> {
         files: Vec<PathBuf>,
         places: Vec<Vec<usize>>,
         parent: &[u8],
+        progress: Progress,
+    ) -> i32 {
+        self.files_after(Ended::default(), files, places, parent, progress)
+    }
+
+    /// ... where other files were converted before (`ended`).
+    fn files_after(
+        &mut self,
+        mut ended: Ended,
+        files: Vec<PathBuf>,
+        places: Vec<Vec<usize>>,
+        parent: &[u8],
         mut progress: Progress,
     ) -> i32 {
         let options = self.options;
@@ -445,15 +518,30 @@ impl Run<'_> {
         progress.found(&mut self.log);
         let n = files.len();
         let ended = self.work(&files, Vec::with_capacity(files.len()), parent, |work| {
-            let mut ended = Ended::default();
             work.output.told(&mut work.log);
             let mut before = Volumes::default();
             for batch in files.chunks(AT_ONCE) {
-                let read: Vec<(HeaderRead, bool)> = batch
+                let read: Vec<Option<(HeaderRead, bool)>> = batch
                     .par_iter()
-                    .map(|file| read_guarded(file, options))
+                    .map(|file| {
+                        let par = foreign::is_par(file) && is_dicom(file) == Kind::No;
+                        (!par).then(|| read_guarded(file, options))
+                    })
                     .collect();
-                for (read, failed) in read {
+                for read in read {
+                    let Some((read, failed)) = read else {
+                        let i = work.headers.len();
+                        work.headers.push(DicomHeader::default());
+                        if options.search != Search::No {
+                            work.notices
+                                .add(&defects::DCM_53, "a search that finds a PAR file");
+                        }
+                        if options.search == Search::No || work.notices.reproduce() {
+                            ended.note(work.par(i), 1);
+                        }
+                        work.output.told(&mut work.log);
+                        continue;
+                    };
                     ended.failed |= failed;
                     before = work.take(read, before, &mut ended);
                     progress.read(work.headers.len() - 1, n, &mut work.log);
@@ -488,7 +576,7 @@ impl Run<'_> {
 }
 
 /// A fault of larmorx itself, told as an error of the file it happened in.
-fn fault(file: &Path, cause: &(dyn Any + Send)) -> Vec<u8> {
+pub(super) fn fault(file: &Path, cause: &(dyn Any + Send)) -> Vec<u8> {
     let cause = match (cause.downcast_ref::<&str>(), cause.downcast_ref::<String>()) {
         (Some(cause), _) => *cause,
         (_, Some(cause)) => cause,
@@ -537,7 +625,7 @@ impl Ended {
 
 impl Work<'_> {
     /// Converts one series. A fault of larmorx ends that series alone.
-    fn guarded(&mut self, files: Vec<usize>, frames: &Volumes) -> i32 {
+    pub(super) fn guarded(&mut self, files: Vec<usize>, frames: &Volumes) -> i32 {
         let i = files[0];
         let done = catch_unwind(AssertUnwindSafe(|| self.convert(files, frames)));
         done.unwrap_or_else(|cause| {

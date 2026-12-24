@@ -213,10 +213,20 @@ impl Work<'_> {
         times: &VolumeTimes,
         at: &Path,
     ) -> Result<(), ()> {
-        let options = self.options;
-        if options.which == Which::List {
+        if self.options.which == Which::List {
             return Ok(());
         }
+        self.write_sidecar(i, h, times, at)
+    }
+
+    pub(super) fn write_sidecar(
+        &mut self,
+        i: usize,
+        h: &NiftiHeader,
+        times: &VolumeTimes,
+        at: &Path,
+    ) -> Result<(), ()> {
+        let options = self.options;
         if options.sidecar == super::Sidecar::Nothing {
             self.log.out(text![
                 "Input-only mode: no BIDS/NIfTI output generated for '",
@@ -336,9 +346,24 @@ impl Work<'_> {
                 conflict = Conflict::AddLetter;
             }
         }
+        let (mut at, endings) = self.path_of(i, conflict, self.alone)?;
+        if chosen && options.sidecar == super::Sidecar::Only {
+            at = self.own_place(at);
+        }
+        if chosen { Ok((at, endings)) } else { Err(DONE) }
+    }
+
+    /// The path of an image named by the header `i`, and its name's endings.
+    pub(super) fn path_of(
+        &mut self,
+        i: usize,
+        conflict: Conflict,
+        alone: bool,
+    ) -> Result<(PathBuf, String), i32> {
+        let options = self.options;
         let (log, notices) = (&mut self.log, &mut self.notices);
         let d = &self.headers[i];
-        let name = file_name(d, options, self.parent, self.alone, log, notices);
+        let name = file_name(d, options, self.parent, alone, log, notices);
         if let Some((folder, functional)) = &name.dataset {
             let files = dataset(*functional, notices.fix());
             let done = self.output.dataset(Path::new(folder), &files);
@@ -348,15 +373,7 @@ impl Work<'_> {
         let at = self
             .output
             .reserve(&name.name, conflict, options, log, notices);
-        let mut at = at.ok_or(FAILED)?;
-        if chosen && options.sidecar == super::Sidecar::Only {
-            at = self.own_place(at);
-        }
-        if chosen {
-            Ok((at, name.endings))
-        } else {
-            Err(DONE)
-        }
+        Ok((at.ok_or(FAILED)?, name.endings))
     }
 
     /// Without images beside them, sidecars of one name follow one another in one file: the original
@@ -407,7 +424,7 @@ impl Work<'_> {
     }
 
     /// `-n -1`: the series' number and name.
-    fn list(&mut self, i: usize, part: Option<Part>, at: &Path) {
+    pub(super) fn list(&mut self, i: usize, part: Option<Part>, at: &Path) {
         let decimal = self.number(i, part).1;
         let decimal = decimal.map_or(String::new(), |n| format!(".{n}"));
         self.log.out(text![
@@ -469,11 +486,14 @@ impl Work<'_> {
     /// Slope and intercept go into the voxels where a format has no place for them: NRRD keeps
     /// what is no whole number as the values' range, MGH cannot (the original leaves it out).
     fn without_scale(&mut self, image: &mut Shaped) {
+        self.without_scale_of(&mut image.h, &mut image.voxels);
+    }
+
+    pub(super) fn without_scale_of(&mut self, h: &mut NiftiHeader, voxels: &mut Vec<u8>) {
         let format = self.options.format;
         if format == Format::Nifti {
             return;
         }
-        let Shaped { h, voxels, .. } = image;
         reshape::whole_scale(h, voxels);
         let scaled = !same(h.scl_slope, 1.0) || !same(h.scl_inter, 0.0);
         if format == Format::Mgh && scaled && format.refuses(h.datatype).is_none() {
@@ -788,7 +808,7 @@ impl Work<'_> {
         })
     }
 
-    fn save(
+    pub(super) fn save(
         &mut self,
         i: usize,
         path: &Path,
@@ -802,7 +822,7 @@ impl Work<'_> {
     }
 
     /// Hands an image to the output. `i`: the file its header is of.
-    fn save_whole(
+    pub(super) fn save_whole(
         &mut self,
         i: usize,
         path: &Path,

@@ -658,6 +658,12 @@ pub struct Volumes {
     pub is_phase: Vec<bool>,
     pub is_real: Vec<bool>,
     pub is_imaginary: Vec<bool>,
+    /// Each volume's kind, where the original's flags (phase, real, imaginary) do not tell two apart:
+    /// volumes of two kinds are two images. Larmorx's own.
+    pub kind: Vec<i32>,
+    /// The frames of the file that make this image, ascending, where it holds others; `slice_order`
+    /// counts among them. Larmorx's own.
+    pub stored: Vec<u32>,
     /// The de-identification method codes.
     pub deid_codes: Vec<DeidCode>,
 }

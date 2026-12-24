@@ -173,6 +173,8 @@ impl Stored {
 enum Source {
     /// Stored as they are, one after the other from here on.
     Plain(File),
+    /// ... these of them.
+    Chosen(File, Vec<u32>),
     /// The bytes of all frames, in memory; missing ones are 0.
     Whole(Vec<u8>),
     /// One bit a voxel, 12 bits a voxel.
@@ -472,6 +474,12 @@ impl<'a> Load<'a> {
         match source {
             Source::Plain(file) => {
                 let read = file.read_exact(out);
+                self.readable(read)?;
+            }
+            Source::Chosen(file, stored) => {
+                let at = stored.get(i).map_or(0, |&n| u64::from(n) * out.len() as u64);
+                let read = file.seek(SeekFrom::Start(at));
+                let read = read.and_then(|_| file.read_exact(out));
                 self.readable(read)?;
             }
             Source::Whole(all) => {

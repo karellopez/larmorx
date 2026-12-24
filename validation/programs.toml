@@ -612,6 +612,17 @@ evidence = "/evidence/nifti-io/"
 records = { own = ["nifti-io"] }
 ports = ["own"]
 
+[[program]]
+group = "larmorx"
+name = "surface register"
+command = "larmorx surface register"
+python = "lx.surface.register"
+does = "Lays a person's cortex, drawn on a sphere, over a standard one until the folds of both agree: LARMORX's own method, in MSM's place."
+api = "docs/api/surface-register.md"
+records = { own = ["surface-register"] }
+ports = ["own"]
+next_release = ["own"]
+
 # ------------------------------------------------------------------------------------- FreeSurfer
 
 [[program]]

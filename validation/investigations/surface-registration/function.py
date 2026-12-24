@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import csv
 import itertools
+import warnings
 from functools import lru_cache
 
 import nibabel as nb
@@ -98,7 +99,7 @@ def nuisance(path) -> np.ndarray:
     return np.c_[np.ones(len(x)), x]
 
 
-@lru_cache(maxsize=2)
+@lru_cache(maxsize=1)
 def volumes(head: str) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     bold, confounds = files(head)
     image = nb.load(bold)
@@ -106,7 +107,7 @@ def volumes(head: str) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     return np.asarray(image.dataobj, np.float32), np.linalg.inv(image.affine), x
 
 
-@lru_cache(maxsize=4)
+@lru_cache(maxsize=2)
 def series(head: str, hemi: str) -> np.ndarray:
     """Each vertex's series (vertices, time), cleaned, mean 0 and spread 1 (0 where there is none)."""
     data, inverse, x = volumes(head)
@@ -142,22 +143,27 @@ def film(methods: list[str], heads: list[str]) -> dict:
     for hemi in HEMIS:
         mask = target(hemi)[1]
         kept = {}
-        for m in methods:
-            rows, known = [], []
-            for h in heads:
+        rows, known = {m: [] for m in methods}, {m: [] for m in methods}
+        for h in heads:
+            own = series(h, hemi)
+            for m in methods:
                 corner, weight, cortex = on_standard(h, hemi, m)
-                s = np.einsum("ijk,ij->ik", series(h, hemi)[corner], weight)[mask]
+                s = np.einsum("ijk,ij->ik", own[corner[mask]], weight[mask])
                 spread = np.linalg.norm(s, axis=1)
-                known.append(cortex[mask] & (spread > 0))
-                rows.append((s / np.maximum(spread, 1e-12)[:, None]).astype(np.float32))
+                known[m].append(cortex[mask] & (spread > 0))
+                rows[m].append((s / np.maximum(spread, 1e-12)[:, None]).astype(np.float32))
+        for m in methods:
             pairs = {}
             for i, j in itertools.combinations(range(len(heads)), 2):
-                r = np.einsum("ij,ij->i", rows[i], rows[j])
-                pairs[f"{heads[i]} {heads[j]} {hemi}"] = np.where(known[i] & known[j], r, np.nan)
+                r = np.einsum("ij,ij->i", rows[m][i], rows[m][j])
+                both = known[m][i] & known[m][j]
+                pairs[f"{heads[i]} {heads[j]} {hemi}"] = np.where(both, r, np.nan)
             kept[m] = pairs
             print("film", hemi, m, round(float(np.nanmean(list(pairs.values()))), 4), flush=True)
         # the places the film drives, the same for every registration
-        level = np.mean([np.nanmean(list(p.values()), axis=0) for p in kept.values()], axis=0)
+        with np.errstate(invalid="ignore"), warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)  # (places no pair has)
+            level = np.mean([np.nanmean(list(p.values()), axis=0) for p in kept.values()], axis=0)
         driven = level >= np.nanquantile(level, 1 - SHARE)
         for m, pairs in kept.items():
             for k, r in pairs.items():

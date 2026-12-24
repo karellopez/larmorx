@@ -537,8 +537,10 @@ name = "larmorx-workbench"
 version = "0.1.0-rc.1"
 dependencies = [
  "bytemuck",
+ "crc32fast",
  "flate2",
  "larmorx-core",
+ "larmorx-fs-core",
  "rayon",
  "tempfile",
 ]

@@ -276,6 +276,219 @@ impl Vals {
     }
 }
 
+/// The mark of a voxel reached in the present layer by no voxel yet; each that reaches it adds 1.
+const REACHED: u8 = 100;
+
+/// The growth of a `float` Voronoi diagram ([`mri_build_voronoi_diagram`]) from the voxels
+/// marked `CONTROL_NBR`, in a volume of `dims` voxels whose index tables are the identity, on up to
+/// `threads` threads.
+///
+/// A voxel's value is the mean of its neighbours in the last layer, summed in the order of their
+/// places. Here each voxel of the last layer, in the order of the places, adds its value to the
+/// sums of the neighbours that have none: each sum is made in the same order, in the voxel's own
+/// place of `vals` (0 until then), and its count in its mark. A voxel on the volume's border counts a
+/// neighbour beyond it as the border's own, so its sum is made from its neighbours as before.
+/// Each thread has some of the volume's slices and writes only there: the same at any count.
+fn grow_float(
+    threads: usize,
+    dims: [usize; 3],
+    marks: &mut [u8],
+    vals: &mut [f32],
+    total: &mut i32,
+    line: &mut dyn FnMut(i32, i32),
+) {
+    /// The fewest voxels of a layer a thread is started for.
+    const SHARE: usize = 4096;
+    let [w, h, d] = dims;
+    let slice = w * h;
+    let n = slice * d;
+    // (each slice's bits are in words of their own, or there is one thread)
+    let threads = if slice % 64 == 0 { threads.max(1) } else { 1 };
+    // the last layer's voxels and values, in the order of the places
+    let mut layer: Vec<(u32, f32)> = (0..n)
+        .filter(|&p| marks[p] == CONTROL_NBR as u8)
+        .map(|p| (p as u32, vals[p]))
+        .collect();
+    // the voxels reached, a bit each: read in that order
+    let mut reached = vec![0u64; n.div_ceil(64)];
+    loop {
+        // the slices where each thread's share of the layer begins
+        let t = (layer.len() / SHARE).clamp(1, threads);
+        let mut cuts: Vec<usize> = (1..t)
+            .map(|k| layer[k * layer.len() / t].0 as usize / slice)
+            .filter(|&z| z > 0)
+            .collect();
+        cuts.insert(0, 0);
+        cuts.push(d);
+        cuts.dedup();
+        let mut slabs = Vec::with_capacity(t);
+        let (mut m, mut v, mut r) = (&mut marks[..n], &mut vals[..n], &mut reached[..]);
+        for c in cuts.windows(2) {
+            let size = (c[1] - c[0]) * slice;
+            let (a, b, e);
+            (a, m) = m.split_at_mut(size);
+            (b, v) = v.split_at_mut(size);
+            (e, r) = r.split_at_mut(size.div_ceil(64));
+            slabs.push(Slab {
+                dims,
+                from: c[0],
+                to: c[1],
+                marks: a,
+                vals: b,
+                reached: e,
+            });
+        }
+        let layer_now = &layer;
+        let grown: Vec<Vec<(u32, f32)>> = if slabs.len() == 1 {
+            slabs.into_iter().map(|s| s.grow(layer_now)).collect()
+        } else {
+            std::thread::scope(|sc| {
+                let handles: Vec<_> = slabs
+                    .into_iter()
+                    .map(|s| sc.spawn(move || s.grow(layer_now)))
+                    .collect();
+                handles
+                    .into_iter()
+                    .map(|h| h.join().unwrap_or_else(|e| std::panic::resume_unwind(e)))
+                    .collect()
+            })
+        };
+        let mut next = grown.concat();
+        for (p, x) in &mut next {
+            let p = *p as usize;
+            let c = [p % w, (p / w) % h, p / slice];
+            if !off_border(dims, c) {
+                *x = border_mean(dims, c, marks, vals);
+                vals[p] = *x;
+            }
+        }
+        layer = next;
+        let nchanged = layer.len() as i32;
+        *total = total.wrapping_sub(nchanged);
+        line(nchanged, *total);
+        if !(nchanged > 0 && *total > 0) {
+            break;
+        }
+    }
+}
+
+/// Whether a voxel's 27 neighbours are all in the volume.
+#[inline(always)]
+fn off_border([w, h, d]: [usize; 3], [x, y, z]: [usize; 3]) -> bool {
+    x > 0 && x + 1 < w && y > 0 && y + 1 < h && z > 0 && z + 1 < d
+}
+
+/// The mean of a border voxel's marked neighbours, each position clamped to the volume.
+fn border_mean([w, h, d]: [usize; 3], [x, y, z]: [usize; 3], marks: &[u8], vals: &[f32]) -> f32 {
+    let near = |a: usize, k: usize, n: usize| (a + k).saturating_sub(1).min(n - 1);
+    let (mut mean, mut count) = (0.0f32, 0i32);
+    for zk in 0..3 {
+        for yk in 0..3 {
+            for xk in 0..3 {
+                let j = (near(z, zk, d) * h + near(y, yk, h)) * w + near(x, xk, w);
+                if marks[j] == CONTROL_MARKED as u8 {
+                    count += 1;
+                    mean += vals[j];
+                }
+            }
+        }
+    }
+    mean / count as f32
+}
+
+/// Some slices of a growing diagram ([`grow_float`]), one thread's.
+struct Slab<'a> {
+    dims: [usize; 3],
+    /// The first slice, and the one after the last.
+    from: usize,
+    to: usize,
+    marks: &'a mut [u8],
+    vals: &'a mut [f32],
+    reached: &'a mut [u64],
+}
+
+impl Slab<'_> {
+    /// The voxels here that the layer reaches, with their values (a border voxel's still to be
+    /// made): marked `CONTROL_NBR`, and the layer's own `CONTROL_MARKED`.
+    fn grow(self, layer: &[(u32, f32)]) -> Vec<(u32, f32)> {
+        const NONE: u8 = CONTROL_NONE as u8;
+        let Slab {
+            dims,
+            from,
+            to,
+            marks,
+            vals,
+            reached,
+        } = self;
+        let [w, h, _] = dims;
+        let slice = w * h;
+        let first = from * slice;
+        // the layer's voxels in these slices and in the one before and after them
+        let at = |z: usize| layer.partition_point(|l| (l.0 as usize) < z * slice);
+        let near = &layer[at(from.saturating_sub(1))..at(to + 1)];
+        for &(p, v) in near {
+            let p = p as usize;
+            let (x, y, z) = (p % w, (p / w) % h, p / slice);
+            let slices = z.saturating_sub(1).max(from)..(z + 2).min(to);
+            if x > 0 && x + 1 < w && y > 0 && y + 1 < h {
+                for zz in slices {
+                    for yy in y - 1..y + 2 {
+                        let j = (zz * h + yy) * w + x - 1 - first;
+                        let (m, s) = (&mut marks[j..j + 3], &mut vals[j..j + 3]);
+                        let mut bits = 0u64;
+                        for k in 0..3 {
+                            // written always, changed only where the voxel has no value yet:
+                            // which have cannot be guessed
+                            let none = m[k] == NONE;
+                            let new = none || m[k] >= REACHED;
+                            s[k] = if new { s[k] + v } else { s[k] };
+                            bits |= u64::from(new) << k;
+                            m[k] = if none {
+                                REACHED + 1
+                            } else {
+                                m[k] + u8::from(new)
+                            };
+                        }
+                        let at = j % 64;
+                        reached[j / 64] |= bits << at;
+                        if at > 61 {
+                            reached[j / 64 + 1] |= bits >> (64 - at);
+                        }
+                    }
+                }
+                continue;
+            }
+            for zz in slices {
+                for yy in y.saturating_sub(1)..(y + 2).min(h) {
+                    for xx in x.saturating_sub(1)..(x + 2).min(w) {
+                        let j = (zz * h + yy) * w + xx - first;
+                        if marks[j] == NONE || marks[j] >= REACHED {
+                            vals[j] += v;
+                            reached[j / 64] |= 1 << (j % 64);
+                            marks[j] = marks[j].max(REACHED) + 1;
+                        }
+                    }
+                }
+            }
+        }
+        for &(p, _) in &layer[at(from)..at(to)] {
+            marks[p as usize - first] = CONTROL_MARKED as u8;
+        }
+        let mut next = Vec::with_capacity(near.len());
+        for (i, bits) in reached.iter_mut().enumerate() {
+            while *bits != 0 {
+                let j = 64 * i + bits.trailing_zeros() as usize;
+                *bits &= *bits - 1;
+                // (a border voxel's sum is made again: its marked neighbours count otherwise)
+                vals[j] /= f32::from(marks[j] - REACHED);
+                marks[j] = CONTROL_NBR as u8;
+                next.push(((first + j) as u32, vals[j]));
+            }
+        }
+        next
+    }
+}
+
 fn replace(v: &mut [i32], a: i32, b: i32) {
     for x in v.iter_mut() {
         if *x == a {
@@ -603,7 +816,30 @@ pub fn mri_build_voronoi_diagram(
                 && z > 0
                 && (z as isize) < di - 1
         };
-        loop {
+        // relay 82 of track D (speed): a `float` diagram's growth with each voxel's 27 neighbours
+        // looked at once instead of twice, the same values
+        let mut grown = false;
+        if let Vals::F(v) = &mut dv
+            && identity
+            && tmp0.is_empty()
+            && marked.iter().all(|&m| m < REACHED)
+            // (far from the largest `float`, and no NaN: plain sums and quotients)
+            && v.iter().all(|x| x.abs() <= 1e30)
+        {
+            let mut line = |nchanged: i32, total: i32| {
+                voronoi_line(g, err, ver, nchanged, total, nchanged);
+            };
+            grow_float(
+                g.threads,
+                [ec.w, ec.h, ec.d],
+                marked,
+                v,
+                &mut total,
+                &mut line,
+            );
+            grown = true;
+        }
+        while !grown {
             let mut nchanged = 0i32;
             let mut next: Vec<usize> = Vec::new();
             for &p in &frontier {

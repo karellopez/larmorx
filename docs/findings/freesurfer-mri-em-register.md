@@ -216,4 +216,6 @@ audited helper of 2026-12-22):
   170 ns one by one, 11 to 18 in SSE2's vectors, 7 to 10 in AVX2's, 2.7 to 3.8 in AVX-512's.
 - The program, recon-all's `-skull` call on ds000005 at 4 threads (both builds in turn, two rounds, load 45): 122 and 115 s
   before, 40 and 35 s now; 311 s of processor time before, 57 now. The transform and the log are the same.
+- recon-all's two calls on the six recorded heads (2 threads, `reproduce`, 33 to 58 s each under load): 12 of 12 transforms the recordings', to the last
+  digit of the file.
 - What is left: the EM alignment's gradient (two fifths), the samples' choice (a sixth, on one thread).

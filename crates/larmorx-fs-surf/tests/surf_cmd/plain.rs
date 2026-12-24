@@ -57,7 +57,9 @@ pub fn contents(name: &str, b: Vec<u8>) -> Vec<u8> {
     if name.ends_with(".gii") {
         return gifti(&b);
     }
-    if name.ends_with(".mgz") || name.ends_with(".gz") {
+    // (a surface under such a name is not packed)
+    let packed = b.starts_with(&[0x1f, 0x8b]);
+    if packed && (name.ends_with(".mgz") || name.ends_with(".gz")) {
         let mut v = Vec::new();
         let _ = flate2::read::MultiGzDecoder::new(&b[..]).read_to_end(&mut v);
         return v;

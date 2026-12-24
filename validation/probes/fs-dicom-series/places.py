@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import collections
+import json
 import re
 import subprocess
 import sys
@@ -62,6 +63,7 @@ def main() -> int:
     ap.add_argument("--port", type=Path, default=PORT)
     ap.add_argument("--scratch", type=Path, default=Path(tempfile.gettempdir()))
     ap.add_argument("--show", type=int, default=20, help="slices of larmorx's to name")
+    ap.add_argument("--json", type=Path)
     args = ap.parse_args()
     args.oracle = WORKSPACE / "oracles" / "dcm2niix-1.0.20241211"
     qa = workspace() / "oracles" / "inputs" / "dcm2niix" / "qa"
@@ -110,6 +112,11 @@ def main() -> int:
     for name, told in totals.items():
         n = sum(v for k, v in told.items() if "voxels" not in k)
         print(f"{name}: {told['yes']} of {n} slices in their place; {dict(told)}")
+    if args.json:
+        args.json.write_text(
+            json.dumps({name: dict(told) for name, told in totals.items()}, indent=1) + "\n",
+            encoding="utf-8",
+        )
     return 0
 
 

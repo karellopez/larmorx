@@ -67,12 +67,35 @@ SETS: dict[str, list[str]] = {
         "mri_convert --split @ o.mgz",
         "mri_convert -ro @ --in_info",
     ],
+    # other programs that read volumes, each through MRIread and its kin
+    "programs": [
+        "mri_binarize --i @ --min 10 --o o.mgz",
+        "mri_concat @ --mean --o o.mgz",
+        "mri_convert --no-dcm2niix @ o.mgz",
+        "mri_diff @ @",
+        "mri_vol2vol --mov @ --targ @ --regheader --o o.mgz",
+        "mri_vol2vol --mov @ --targ $FREESURFER_HOME/average/mni305.cor.mgz --regheader --o o.mgz",
+        "mri_mask @ @ o.mgz",
+        "mris_calc -o o.mgz @ mul 2",
+        "mri_segstats --i @ --seg @ --sum s.txt",
+        "mri_normalize -n 1 @ o.mgz",
+        "lta_convert --inlta identity.nofile --src @ --trg $FREESURFER_HOME/average/mni305.cor.mgz --outlta o.lta",
+        "mri_info --vox2ras --tr --te --ti --flip_angle --dim --res --orientation @",
+        "mri_robust_register --mov @ --dst $FREESURFER_HOME/average/mni305.cor.mgz --lta o.lta --satit --maxit 1",
+        "mri_coreg --mov @ --ref $FREESURFER_HOME/average/mni305.cor.mgz --reg o.lta --dof 3 --ftol .1 --linmintol .1 --nitersmax 1 --sep 8",
+        "AntsDenoiseImageFs -i @ -o o.mgz",
+        "mri_add_xform_to_header none.xfm @ o.mgz",
+        "mri_fill @ o.mgz",
+        "mri_pretess @ 255 @ o.mgz",
+        "mri_edit_wm_with_aseg @ @ @ o.mgz",
+    ],
 }
 
 #: Defects of dcm2niix that end it, or read memory it does not own (docs/findings/dcm2niix-*.md).
 MEMORY = {"DCM-13", "DCM-17", "DCM-19", "DCM-22", "DCM-26", "DCM-31"}
-#: Memory contents in FreeSurfer's own part: the scale factors past the last one told.
-CONTENTS = {"FS-2123"}
+#: Memory contents in FreeSurfer's own part: the scale factors past the last one told; a voxel outside
+#: a volume (what mri_fill and mri_normalize do with several frames, whatever the file's format).
+CONTENTS = {"FS-2123", "FS-53"}
 NOT_DICOM = (".json", ".md", ".sh", ".py", ".txt", ".bval", ".bvec", ".pdf", ".zip", ".nii", ".gz")
 
 
@@ -139,6 +162,23 @@ def where(a: object, b: object) -> str:
     return f"byte {at} of {len(a)} ({len(b)}), {n} bytes differ{more}"
 
 
+#: What a run says of itself: its program's place, its folder, the moment, the time and memory it took, a
+#: field that no constructor of FreeSurfer's sets.
+OWN = [
+    (rb"^\S*/(mri_\w+|mris_\w+|lta_convert|Ants\w+) ", rb"\1 "),
+    (rb"^(#VMPC# \S+ VmPeak|valid   :) .*", rb"\1 <M>"),
+    (rb"\d+ minutes and \d+ seconds", b"<T>"),
+    (rb"(created by|CreationTime|TimeStamp:?|timestamp|cmdline) .*", rb"\1 <T>"),
+]
+
+
+def plain(text: bytes, folder: Path) -> bytes:
+    text = text.replace(str(folder).encode(), b"<DIR>")
+    for pattern, by in OWN:
+        text = re.sub(pattern, by, text, flags=re.M)
+    return text
+
+
 class Side:
     """One program's run: its status, its lines, its files."""
 
@@ -149,14 +189,14 @@ class Side:
         self.status = status
         self.noted = re.findall(rb"(?:FS|DCM)-\d+(?= \()", sep + notes)
         self.noted = [x.decode() for x in self.noted]
-        # (the program names itself with its path)
-        program = re.compile(rb"^\S*/(mri_\w+) ", re.M)
-        out = program.sub(rb"\1 ", out)
-        # (a field that no constructor of FreeSurfer's sets)
-        self.out = re.sub(rb"^valid   : -?\d+$", b"valid   : <M>", out, flags=re.M).splitlines()
+        out, errors = (plain(b, folder) for b in (out, errors))
+        self.out = out.splitlines()
         self.err = errors.splitlines()
         its = sorted(p for p in folder.rglob("*") if p.is_file())
         self.files = {str(p.relative_to(folder)): content(p) for p in its}
+        for name, data in self.files.items():
+            if name.endswith((".lta", ".dat", ".txt", ".log")):
+                self.files[name] = plain(data, folder)
 
     def differs(self, other: Side) -> list[str]:
         out = []
@@ -235,7 +275,9 @@ def larmorx(call: list[str], folder: Path, mode: str, args: argparse.Namespace) 
 
 
 def case(call: str, file: Path, args: argparse.Namespace) -> tuple[str, list[str], list[str]]:
+    home = str(workspace() / FS_HOME)
     words = [w.replace("@", str(file)) for w in shlex.split(call)]
+    words = [w.replace("$FREESURFER_HOME", home) for w in words]
     with tempfile.TemporaryDirectory(dir=args.scratch) as scratch:
         at = Path(scratch)
         theirs = official(words, at / "a")
@@ -249,7 +291,7 @@ def case(call: str, file: Path, args: argparse.Namespace) -> tuple[str, list[str
         if args.fix:
             return ("noted" if ours.noted else "different"), other, ours.noted
         if crash:
-            known = MEMORY.intersection(ours.noted)
+            known = (MEMORY | CONTENTS).intersection(ours.noted)
             return ("crash_known" if known else "crash_not_here"), other, ours.noted
         if CONTENTS.intersection(ours.noted):
             return "never_set", other, ours.noted

@@ -15,6 +15,7 @@ the nearest direction of the files."""
 from __future__ import annotations
 
 import argparse
+import json
 import struct
 import subprocess
 import sys
@@ -26,7 +27,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from check import FS_HOME, PORT, freesurfer_env, workspace  # noqa: E402
+from check import FS_HOME, PORT, freesurfer_env, workspace
 
 
 def element(data: bytes, group: int, number: int, kind: bytes) -> bytes | None:
@@ -48,7 +49,9 @@ def told(folder: Path) -> dict[int, dict]:
         if data[128:132] != b"DICM" or not number:
             continue
         maker = element(data, 0x0008, 0x0070, b"LO") or b""
-        its = out.setdefault(int(number), {"file": path, "maker": maker.decode().strip(), "v": set()})
+        its = out.setdefault(
+            int(number), {"file": path, "maker": maker.decode().strip(), "v": set()}
+        )
         v = element(data, 0x0018, 0x9089, b"FD")
         if v is not None and len(v) == 24:
             x, y, z = struct.unpack("<3d", v)
@@ -63,10 +66,12 @@ def main() -> int:
     ap.add_argument("--official", action="store_true", help="FreeSurfer's own program")
     ap.add_argument("--port", type=Path, default=PORT)
     ap.add_argument("--scratch", type=Path, default=Path(tempfile.gettempdir()))
+    ap.add_argument("--json", type=Path)
     args = ap.parse_args()
     qa = workspace() / "oracles" / "inputs" / "dcm2niix" / "qa"
     tops = args.data or sorted(p for p in qa.iterdir() if p.is_dir())
-    wrong = 0
+    wrong = series = 0
+    rows = []
     for top in tops:
         for folder in [top, *sorted(p for p in top.rglob("*") if p.is_dir())]:
             for number, its in told(folder).items():
@@ -96,9 +101,16 @@ def main() -> int:
                 cosine = np.abs(given @ truth.T) / np.linalg.norm(given, axis=1)[:, None]
                 angle = float(np.degrees(np.arccos(np.clip(cosine.max(axis=1), 0, 1))).max())
                 wrong += angle > 1
+                series += 1
                 name = folder.relative_to(qa) if qa in folder.parents else folder
+                rows.append([str(name), its["maker"], space, len(b), round(angle, 2)])
                 print(f"{its['maker']:22.22s} {space:8s} {len(b):4d} {angle:7.2f} {name} {number}")
     print(f"series with a direction more than 1 degree off: {wrong}")
+    if args.json:
+        args.json.write_text(
+            json.dumps({"series": series, "off": wrong, "by": rows}, indent=1) + "\n",
+            encoding="utf-8",
+        )
     return 0
 
 

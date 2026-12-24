@@ -12,6 +12,7 @@ use larmorx_core::defects::{FS_2098, FS_2100};
 use larmorx_freesurfer_core::cstd::{double_to_int_x86, fmt_f, format_double};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::Fatal;
+use larmorx_freesurfer_core::sse;
 use larmorx_freesurfer_mri::mri::{
     MRI_FLOAT, MRI_FLOAT_COMPLEX, MRI_INT, Mri, mri_alloc_sequence, mri_copy_header,
 };
@@ -125,9 +126,12 @@ pub struct Found {
     pub count: i32,
 }
 
-/// `100*(v1-v2)/((v1+v2)/2.0)`.
+/// `100*(v1-v2)/((v1+v2)/2.0)`: not a number for two zeros, with the sign the official build gives it.
 fn percent(a: f64, b: f64) -> f64 {
-    100.0 * (a - b) / ((a + b) / 2.0)
+    sse::div64(
+        sse::mul64(100.0, sse::sub64(a, b)),
+        sse::div64(sse::add64(a, b), 2.0),
+    )
 }
 
 fn pg(x: f64) -> String {
@@ -198,8 +202,8 @@ pub fn compare(
                         let (v1, v2) = (f64::from(sa.values[i]), f64::from(sb.values[i]));
                         i += 1;
                         let at = [c, y, s, f];
-                        let mut diff = v1 - v2;
-                        let square = diff * diff;
+                        let mut diff = sse::sub64(v1, v2);
+                        let square = sse::mul64(diff, diff);
                         if v1 != 0.0 && v2 != 0.0 {
                             nonzero = nonzero.wrapping_add(1);
                         }
@@ -216,13 +220,13 @@ pub fn compare(
                                 pg(v2)
                             );
                         }
-                        squares += square;
-                        error += square;
+                        squares = sse::add64(squares, square);
+                        error = sse::add64(error, square);
                         if o.abs_diff {
                             diff = diff.abs();
                         }
                         if o.diff_abs {
-                            diff = (v1.abs() - v2.abs()).abs();
+                            diff = sse::sub64(v1.abs(), v2.abs()).abs();
                         }
                         if o.diff_pct {
                             diff = percent(v1, v2);
@@ -231,7 +235,7 @@ pub fn compare(
                             put(g, r, m, at, diff, mode)?;
                         }
                         if wanted_sum && !o.rss {
-                            sum += diff;
+                            sum = sse::add64(sum, diff);
                         }
                         if let Some(m) = labels.as_mut() {
                             let v = if diff == 0.0 {
@@ -249,7 +253,7 @@ pub fn compare(
                             put(g, r, m, [c, y, s, 0], error.sqrt(), mode)?;
                         }
                         if wanted_sum {
-                            sum += error.sqrt();
+                            sum = sse::add64(sum, error.sqrt());
                         }
                     }
                 }
@@ -282,7 +286,7 @@ pub fn compare(
         let _ = writeln!(r.out, "{} sum of squared differences", fmt_f(squares, 0, 6));
     }
     if o.rms {
-        let rms = (squares / f64::from(nonzero)).sqrt();
+        let rms = sse::div64(squares, f64::from(nonzero)).sqrt();
         let _ = writeln!(r.out, "{} root mean squared differences", fmt_f(rms, 0, 6));
     }
     let _ = writeln!(r.out, "diffcount {count}");
@@ -344,7 +348,7 @@ fn average(
     } else {
         ours as f64
     };
-    let mean = sum / n;
+    let mean = sse::div64(sum, n);
     if o.debug {
         let shown = if g.notices.reproduce() {
             i64::from(theirs)

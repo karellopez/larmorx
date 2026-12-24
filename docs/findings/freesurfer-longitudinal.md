@@ -50,6 +50,9 @@ The behaviour: `specs/freesurfer-longitudinal.md`. Relay 84 of track A, 2026-12-
   can have them too.
 - A volume with voxels that are not numbers never reaches `mri_diff`: `MRIread` makes them 0 (its warning).
 
+- `mri_diff --diffpct` of two voxels that are 0 is not a number, and with it the difference volume, the mean of `--avg-diff` (`-nan`) and, where no voxel is above 0 in both volumes, `--rms`. Kept. Its
+  sign is the official build's on every platform (`larmorx_freesurfer_core::sse`; found by the NaN trap run: on AArch64 the port would have printed `nan`).
+
 ## What a crash keeps (fs.io)
 
 `IsDICOM` and `IsSiemensDICOM` call `fflush(stdout)`, and `mri_identify` reaches them for every name whose extension does not

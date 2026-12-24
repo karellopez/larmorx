@@ -54,7 +54,8 @@ class Look:
             files = corrected
             self.how["(lines with a defect of Workbench's, corrected)"] += 1
         line = workbench_ties.Line.of(words, at.given)
-        role = {} if code else workbench_values._roles(line)
+        # (without its arguments a command prints its help)
+        role = {} if code or len(line.params) < 3 else workbench_values._roles(line)
         role = {n: r for n, r in role.items() if r in ("metric", "surface") and n in files}
         if not role:
             self.how["(lines without an answer to look at)"] += 1

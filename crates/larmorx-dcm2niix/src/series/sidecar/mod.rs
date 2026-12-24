@@ -171,6 +171,9 @@ fn year(year: i32) -> String {
 
 /// Date and time of day of the original: from the text it writes of the two numbers.
 fn moment(d: &DicomHeader) -> Option<(String, String)> {
+    if !d.acquisition_time.is_finite() {
+        return None; // (`inf` stands behind blanks, and is not read back.)
+    }
     let time = cfmt::f(d.acquisition_time, 5);
     let line = format!("{:+08}+{time:0>12}", c_long(d.acquisition_date));
     let line = &line.as_bytes()[..line.len().min(63)];

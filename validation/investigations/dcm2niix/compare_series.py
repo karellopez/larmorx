@@ -28,6 +28,7 @@ import collections
 import concurrent.futures
 import contextlib
 import filecmp
+import gzip
 import os
 import re
 import shlex
@@ -108,6 +109,12 @@ def alike(a: Path, b: Path) -> bool:
     if a.suffix == ".nhdr":  # it names the file with the voxels
         return whole(a.read_bytes()) == whole(b.read_bytes())
     return filecmp.cmp(a, b, False) or (a.suffix == ".nii" and header(a) == header(b))
+
+
+def unpacked(path: Path) -> bytes:
+    """A file's bytes; a compressed image's own."""
+    data = path.read_bytes()
+    return gzip.decompress(data) if path.name.endswith(".nii.gz") else data
 
 
 def header(path: Path) -> tuple[bytes, bytes]:
@@ -196,7 +203,7 @@ def compare(folder: Path, options: str, args: argparse.Namespace) -> tuple:
                 (different if steady else unset).append(what)
             for name in other:
                 same = name in filled and alike(made[name], filled[name])
-                a, b = made[name].read_bytes(), found[name].read_bytes()
+                a, b = (unpacked(its[name]) for its in (made, found))
                 same = same and not (name.endswith(".json") and never_set(a, b, ours[3]))
                 if any("DCM-21" in x for x in ours[3]):  # the order of the slices (slice_code)
                     same = same and not (a[:122] == b[:122] and a[123:] == b[123:])

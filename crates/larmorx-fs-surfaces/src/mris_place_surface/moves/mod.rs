@@ -24,7 +24,6 @@ use larmorx_fs_surf::lanes::{LANES, Many, Number, Triple, cross, less};
 use larmorx_fs_surf::shape::{Four, Shape};
 use larmorx_fs_surf::threads::{each, pieces};
 
-#[cfg(test)]
 mod plain;
 
 /// The longest move of a vertex in one step, mm.
@@ -42,6 +41,10 @@ pub(crate) struct Tries {
     turn: Vec<u32>,
     /// Closer than this two vertices do not come nearer.
     touching: f32,
+    /// FreeSurfer's way with the turns after a vertex turned away from its part (FS-1861).
+    lost: bool,
+    /// Such a vertex was met.
+    away: bool,
     /// A face was not seen in the way, since the table had it where a try taken back had put it.
     unseen: AtomicBool,
 }
@@ -55,8 +58,9 @@ const NEVER: u32 = u32::MAX;
 
 impl Tries {
     /// For a surface on a volume whose three voxel sizes make `across` mm together.
-    pub fn new(across: f64) -> Tries {
+    pub fn new(across: f64, lost: bool) -> Tries {
         Tries {
+            lost,
             touching: (0.01 * across / 3.0).max(0.01) as f32,
             ..Tries::default()
         }
@@ -129,6 +133,11 @@ impl Tries {
             }
         }
         shown
+    }
+
+    /// Whether a vertex was turned away from its part (FS-1861).
+    pub fn is_away(&self) -> bool {
+        self.away
     }
 
     /// Whether two faces were moved through each other for that reason (FS-1862).
@@ -218,7 +227,7 @@ fn tight(s: &Shape, step: &[Four], touching: f32) -> Vec<bool> {
 
 /// The order of the moves: part by part the vertices that see none of another part's, then the others, each list by number. The verge
 /// grows with the distance `touching`, so with the volume's voxels (observed: 1.3 mm).
-fn order(s: &Shape, ways: &[Bounds], touching: f32) -> Vec<Vec<u32>> {
+fn order(s: &Shape, ways: &[Bounds], touching: f32) -> (plain::Parts, Vec<Vec<u32>>) {
     let all = ways.iter().fold(Bounds::NONE, |a, b| a.and(b));
     let long: [f32; 3] = std::array::from_fn(|k| (all.high[k] - all.low[k]) / PARTS as f32);
     let verge = long.map(|l| (f64::from(l) * 0.02) as f32 + touching);
@@ -263,7 +272,12 @@ fn order(s: &Shape, ways: &[Bounds], touching: f32) -> Vec<Vec<u32>> {
             .push(v as u32);
         }
     }
-    lists
+    let parts = plain::Parts {
+        low: all.low,
+        long,
+        verge,
+    };
+    (parts, lists)
 }
 
 /// For each face, the faces that could be in its way.
@@ -486,6 +500,11 @@ struct Turn<'a> {
     reach: f32,
     /// Each face's box for the whole step.
     boxes: &'a [Bounds],
+    parts: &'a plain::Parts,
+    /// The first turn of a vertex of no part.
+    border: u32,
+    /// A vertex was turned away from its part: the step is made again in the plain way.
+    is_away: &'a AtomicBool,
 }
 
 /// The faces that lost their area in this step, each with the whole voxels it can come into.
@@ -565,6 +584,11 @@ impl Turn<'_> {
                         for k in 0..3 {
                             d[k] -= c * e[k];
                         }
+                        let end = [p[0] + d[0], p[1] + d[1], p[2] + d[2]];
+                        let (from, to) = (self.parts.part(&p), self.parts.part(&end));
+                        if self.tries.turn[v as usize] < self.border && from != to {
+                            self.is_away.store(true, Relaxed);
+                        }
                     }
                 }
             }
@@ -642,7 +666,9 @@ pub(crate) fn step(
             *to = way(&s.at[first + i], &step[first + i]);
         }
     });
-    let lists = order(s, &ways, tries.touching);
+    let (parts, lists) = order(s, &ways, tries.touching);
+    let is_away = AtomicBool::new(false);
+    let first_border = lists[..lists.len() - 1].iter().map(Vec::len).sum::<usize>() as u32;
     // (a still vertex's step counts for the order alone)
     let mut step = step;
     for v in (0..step.len()).filter(|&v| s.is_ripped(v)) {
@@ -744,6 +770,9 @@ pub(crate) fn step(
         open: &open,
         reach,
         boxes: &boxes,
+        parts: &parts,
+        border: first_border,
+        is_away: &is_away,
     };
     let mut made: Vec<(Vec<Made>, Shrunk)> = lists.iter().map(|_| Default::default()).collect();
     let run = |list: &[u32], (made, shrunk): &mut (Vec<Made>, Shrunk)| {
@@ -752,11 +781,11 @@ pub(crate) fn step(
             made.push(turn.take(v, shrunk));
         }
     };
-    let (parts, border) = lists.split_at(PARTS * PARTS * PARTS);
-    let (made_parts, made_border) = made.split_at_mut(parts.len());
+    let (cells, border) = lists.split_at(PARTS * PARTS * PARTS);
+    let (made_parts, made_border) = made.split_at_mut(cells.len());
     each(
         threads,
-        parts.iter().zip(made_parts.iter_mut()).collect(),
+        cells.iter().zip(made_parts.iter_mut()).collect(),
         |(list, made)| run(list, made),
     );
     for (_, shrunk) in made_parts.iter() {
@@ -766,6 +795,16 @@ pub(crate) fn step(
     }
     run(&border[0], &mut made_border[0]);
     // T:mv-turns
+    if is_away.into_inner() {
+        tries.away = true;
+        let mut listing = plain::Listing::new();
+        listing.after(s, &tries.start, &tries.done);
+        let how = (dt, tries.touching, tries.lost);
+        tries.turn = plain::step(s, &mut listing, pull, refused, how);
+        let at = s.at.clone();
+        s.place(at);
+        return;
+    }
     for (list, (made, _)) in lists.iter().zip(&made) {
         for (&v, (d, blocked)) in list.iter().zip(made) {
             pull[v as usize] = [d[0], d[1], d[2], 0.0];
@@ -868,7 +907,13 @@ mod tests {
             let mut steps = Vec::new();
             for dt in [0.5, 0.25, 0.125] {
                 want.place(start.at.clone());
-                plain::step(&mut want, &mut listing, &mut pulled, &mut refused, dt);
+                plain::step(
+                    &mut want,
+                    &mut listing,
+                    &mut pulled,
+                    &mut refused,
+                    (dt, 0.01, false),
+                );
                 steps.push((want.at.clone(), pulled.clone(), refused.clone()));
                 blocked += refused.iter().filter(|r| **r).count();
                 moved += pulled.iter().filter(|d| d[0] != 0.0).count();
@@ -877,7 +922,7 @@ mod tests {
                 let mut s = start.clone();
                 s.threads = threads;
                 let (mut pulled, mut refused) = (pull.clone(), vec![false; pull.len()]);
-                let mut tries = Tries::new(3.0);
+                let mut tries = Tries::new(3.0, false);
                 tries.begin(&s);
                 for (k, dt) in [0.5, 0.25, 0.125].into_iter().enumerate() {
                     step(&mut s, &mut tries, &mut pulled, &mut refused, dt);

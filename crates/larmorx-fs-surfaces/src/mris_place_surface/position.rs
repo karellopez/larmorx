@@ -4,7 +4,7 @@
 
 use std::time::Instant;
 
-use larmorx_core::defects::{FS_910, FS_1862};
+use larmorx_core::defects::{FS_910, FS_1861, FS_1862};
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::patches::Patches;
 use larmorx_fs_surf::shape::{Four, Shape};
@@ -177,7 +177,7 @@ pub(crate) fn position<T: Voxel>(
     p.put_out(format!("000: dt: 0.0000, sse={sse}, rms={rms}\n").as_bytes());
     let mut dt = FIRST;
     let mut halvings = 0;
-    let mut tries = Tries::new(field.across);
+    let mut tries = Tries::new(field.across, p.mode().reproduce());
     for _ in 0..scale.steps {
         *count += 1;
         // T:other
@@ -298,6 +298,14 @@ pub(crate) fn position<T: Voxel>(
             "every vertex's neighbours found"
         };
         p.note(&FS_910, how);
+    }
+    if tries.is_away() {
+        let how = if p.mode().reproduce() {
+            "the turns that FreeSurfer loses or gives twice"
+        } else {
+            "its turn before those of the vertices of no part"
+        };
+        p.note(&FS_1861, how);
     }
     if tries.is_blind() {
         p.note(

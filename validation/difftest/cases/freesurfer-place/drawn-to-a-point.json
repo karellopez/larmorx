@@ -1,7 +1,7 @@
 {
  "defect": null,
  "description": "random testing: the answer",
- "expect": "divergence",
+ "expect": "pass",
  "found": {
   "detail": "the answer: 'SUBJECTS_DIR=. --adgws-in r/surf/autodet.gw.stats.lh.dat --threads 1 --invol r/mri/brain.finalsurfs.mgz --lh --seg r/mri/aseg.presurf.mgz --wm r/mri/wm.mgz --i r/surf/lh.orig --o lh.out --white --nsmooth 0 --rip-label r/label/lh.cortex.label --rip-bg --rip-surf r/surf/lh.white0 --aparc ",
   "n": 489,
@@ -22,7 +22,7 @@
  "implementations": [
   "clean-room"
  ],
- "reason": "a surface of 18 vertices that the removal of its crossings draws to one point (within 0.000001 mm): the normals of five vertices are not FreeSurfer's; no real surface comes near it",
+ "reason": "a surface of 18 vertices that the removal of its crossings draws to one point (within 0.000001 mm): FreeSurfer measures it four times, and the normals change again at the second",
  "recipe": {
   "extra": {
    "head": {
@@ -80,7 +80,7 @@
   "tool": "freesurfer-place"
  },
  "rule": null,
- "status": "open",
+ "status": "fixed",
  "suite": "freesurfer-place",
  "tier": "smoke",
  "tool": "freesurfer-place"

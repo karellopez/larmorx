@@ -91,7 +91,7 @@ CONFORMED = np.array([[-1.0, 0, 0], [0, 0, 1], [0, -1, 0]])
 
 
 def make(home: Path, seed: int, size: int = 48, voxel: float = 1.0, axes: np.ndarray = CONFORMED, kind: type = np.uint8, steps: int = 4,
-         noise: float = 0.15, folds: float = 0.12, crush: bool = False, regions: bool = False, second: bool = False) -> None:  # fmt: skip
+         noise: float = 0.15, folds: float = 0.12, crush: bool = False, regions: bool = False, second: bool = False, close: bool = False) -> None:  # fmt: skip
     """A subject of one left hemisphere in `home`."""
     r = np.random.default_rng(seed)
     for d in ("mri", "surf", "label"):
@@ -172,6 +172,19 @@ def make(home: Path, seed: int, size: int = 48, voxel: float = 1.0, axes: np.nda
         at[pick] = at[pick - 1] + 1e-3 * (r.random((25, 3)) - 0.5)
         pick = r.integers(6, len(v), 25)
         at[pick] += 1.6 * (r.random((25, 3)) - 0.5)
+    if close:
+        # a third of the vertices some thousandths of a millimetre from a neighbour, each on its own edge: nothing crosses
+        r3 = np.random.default_rng(seed)
+        at = at.astype(np.float32).astype(float)
+        beside: dict[int, list[int]] = {}
+        for i, j, k in f:
+            beside.setdefault(int(i), []).append(int(j))
+            beside.setdefault(int(j), []).append(int(k))
+            beside.setdefault(int(k), []).append(int(i))
+        for k in r3.choice(len(at), len(at) // 3, replace=False):
+            w = beside[k][r3.integers(len(beside[k]))]
+            d = at[k] - at[w]
+            at[k] = at[w] + float(r3.uniform(0.001, 0.02)) * d / max(np.linalg.norm(d), 1e-9)
     m = nib.load(home / "mri" / "brain.finalsurfs.mgz").header
     info = {"head": np.array([2, 0, 20], np.int32), "valid": "1  # volume info valid", "filename": "../mri/filled.mgz", "volume": m["dims"][:3],
             "voxelsize": m["delta"], "xras": m["Mdc"][0], "yras": m["Mdc"][1], "zras": m["Mdc"][2], "cras": m["Pxyz_c"]}  # fmt: skip

@@ -63,6 +63,7 @@ TOOLS: dict[str, tuple[str, str]] = {
     "confounds-nipype": ("confounds", "NIPYPE"),
     "confounds-fmriprep": ("confounds", "FMRIPREP"),
     "freesurfer-talairach": ("freesurfer_talairach", "TOOL"),
+    "freesurfer-mri-ca-normalize": ("freesurfer_canorm_clean_room", "TOOL"),
     # FreeSurfer's programs by their black-box probes (difftest/probes.py): a line here, a line there
     "freesurfer-mri-watershed": ("freesurfer_probes", "MRI_WATERSHED"),
     "freesurfer-mris-ca-label": ("freesurfer_probes", "MRIS_CA_LABEL"),

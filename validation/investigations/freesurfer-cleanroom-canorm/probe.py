@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """The open probe (``../freesurfer-mri-ca-normalize-probe/compare.py``) for the clean room, in a work folder of its own.
 
-    python -P probe.py --candidate '<program> --upstream-defects {mode}' [--seed 1] [--n 30] [--heads] [--only 1,2]
-        [--jobs 2] [--keep] [--json <file>] < /dev/null
+python -P probe.py --candidate '<program> --upstream-defects {mode}' [--seed 1] [--n 30] [--heads] [--only 1,2]
+    [--jobs 2] [--keep] [--json <file>] < /dev/null
 """
 
 from __future__ import annotations

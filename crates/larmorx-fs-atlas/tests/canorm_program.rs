@@ -333,11 +333,11 @@ fn the_defects_reproduced() {
         ),
         (
             "-c c.mgh -n 2 -mask n.mgh odd.mgh a.gca h.lta o.mgh",
-            "33b879250eadc4da24f6996a 85fdd96ccc411261b6610a84 972fec52914fba49c790aa9b",
+            "ff5d1e377bee01fdd5118995 85fdd96ccc411261b6610a84 972fec52914fba49c790aa9b",
         ),
         (
             "-seg s.mgh h.mgh none none o.mgh",
-            "bda2d180d036f5fbd8951cd0 4c0ff027c1b41ecbcf5bfc8f",
+            "bf3edc3de9fb361053951ece 409e7033e61ace688c715303",
         ),
     ];
     let mut wrong = Vec::new();

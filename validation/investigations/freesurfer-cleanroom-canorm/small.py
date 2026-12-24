@@ -20,7 +20,7 @@ import nibabel as nib
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from heads import probe  # noqa: E402
+from heads import probe
 
 REST = "atlas.gca init.lta out.mgz"
 MASK = "-mask mask.mgz"
@@ -132,9 +132,7 @@ def inputs(d: Path) -> None:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(
-        description=__doc__, formatter_class=argparse.RawTextHelpFormatter
-    )
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--candidate", required=True)
     ap.add_argument("--only")
     ap.add_argument("--jobs", type=int, default=3)
@@ -155,7 +153,9 @@ def main() -> int:
         row = probe.run_case(number, case, root, work, env, args.candidate.split(), modes, ctx, "fs-canorm-small")  # fmt: skip
         got = probe.verdict(row, modes, probe.NOT_COMPARABLE)
         bad = got["reproduce"] == "different" or got["fix"] == "fix-unexplained"
-        text = f"{number:3d} {name}: status {row['official_exit']}, {got['reproduce']}, {got['fix']}"
+        text = (
+            f"{number:3d} {name}: status {row['official_exit']}, {got['reproduce']}, {got['fix']}"
+        )
         if got["reproduce"] != "identical":
             text += f"\n    {row['reproduce']['differ']} {row['reproduce']['notices']}"
         if got["fix"] == "fix-unexplained":

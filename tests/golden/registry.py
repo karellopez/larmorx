@@ -11678,7 +11678,9 @@ def _(ctx: Context) -> dict[str, Any]:
     return out
 
 
-def _cal_runs(ctx: Context, runs: Sequence[tuple[str, list[str]]]) -> dict[str, Any]:
+def _cal_runs(
+    ctx: Context, runs: Sequence[tuple[str, list[str]]], tool: str = "mri_ca_label"
+) -> dict[str, Any]:
     """Runs of the command line in the case's folder: their statuses and texts, and the files they wrote."""
     given = {f.name for f in ctx.dir.iterdir()}
     saved_dir, saved_env = os.getcwd(), dict(os.environ)
@@ -11689,11 +11691,11 @@ def _cal_runs(ctx: Context, runs: Sequence[tuple[str, list[str]]]) -> dict[str, 
     out: dict[str, Any] = {}
     try:
         for name, argv in runs:
-            code, *streams = _core.cli_main(["larmorx", "--n-threads", "2", "freesurfer", "mri_ca_label", *argv], [], None)  # fmt: skip
+            code, *streams = _core.cli_main(["larmorx", "--n-threads", "2", "freesurfer", tool, *argv], [], None)  # fmt: skip
             texts = [_car_text(t, *folders) for t in streams]
             texts[0] = "\n".join(
                 s for s in texts[0].split("\n")
-                if not s.startswith(("hostname ", "sysname ", "machine ", "mri_ca_label ru_", "mri_ca_label utimesec", "mri_ca_label stimesec", "mri_ca_label took"))
+                if not s.startswith(("hostname ", "sysname ", "machine ", "mri_ca_label ru_", "mri_ca_label utimesec", "mri_ca_label stimesec", "mri_ca_label took", "normalization took"))
             )  # fmt: skip
             out.update(_status_outputs(name, (code, *texts)))
     finally:
@@ -11815,6 +11817,37 @@ def _(ctx: Context) -> dict[str, Any]:
         ("aqueduct", ["-sa-aqueduct", "stem.mgh", "light.mgh", "f.mgh"]),
     ]  # fmt: skip
     return _cal_runs(ctx, runs)
+
+
+@case("cli.freesurfer.mri_ca_normalize", covers=("cli:freesurfer mri_ca_normalize",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx --n-threads 2 freesurfer mri_ca_normalize`` (``crates/larmorx-fs-atlas``, ``src/canorm``) in
+    recon-all's form with the control points written; through a morph with the samples written; from a
+    segmentation, alone and before the atlas; an odd extent; a missing atlas, an option without its value, the
+    help and no arguments."""
+    head, _ = _cal_files(ctx.dir)
+    lta = "type = 0\nnxforms = 1\nmean = 0 0 0\nsigma = 1\n1 4 4\n1 0 0 1\n0 1 0 -1\n0 0 1 0\n0 0 0 1\n"
+    (ctx.dir / "head.lta").write_bytes(lta.encode())
+    x = np.indices((32, 32, 32))[0]
+    # (brighter towards one side)
+    uneven = np.clip(head.astype(np.int64) * (230 + 2 * x) // 256, 0, 255).astype(np.uint8)
+    _car_mgh(ctx.dir / "uneven.mgh", uneven)
+    _car_mgh(ctx.dir / "odd.mgh", uneven[:31, :, :31])
+    _car_mgh(ctx.dir / "brain.mgh", (110 * (head > 20)).astype(np.uint8))
+    _car_mgh(ctx.dir / "seg.mgh", np.where(head > 90, np.where(x > 16, 2, 41), 0).astype(np.uint8))
+    tail = ["atlas.gca", "head.lta"]
+    runs = [
+        ("recon-all", ["-c", "c.mgh", "-mask", "brain.mgh", "uneven.mgh", *tail, "a.mgh"]),
+        ("morph", ["-n", "2", "-prior", ".4", "-fsamples", "f.mgh", "uneven.mgh", "atlas.gca", "head.m3z", "b.mgh"]),
+        ("segmentation", ["-seg", "seg.mgh", "uneven.mgh", "none", "none", "d.mgh"]),
+        ("both", ["-aseg", "seg.mgh", ".5", "-novar", "-extra_norm", ".1", "-n", "1", "uneven.mgh", *tail, "e.mgh"]),
+        ("odd", ["-n", "1", "odd.mgh", *tail, "g.mgh"]),
+        ("absent", ["uneven.mgh", "absent.gca", "head.lta", "x.mgh"]),
+        ("no-value", ["-mask"]),
+        ("help", ["-u"]),
+        ("no-argument", []),
+    ]  # fmt: skip
+    return _cal_runs(ctx, runs, "mri_ca_normalize")
 
 
 @case("py.freesurfer.mri_ca_label", covers=("lx.freesurfer.mri_ca_label",))

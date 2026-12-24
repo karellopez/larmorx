@@ -214,7 +214,9 @@ def one(name: str, args: argparse.Namespace) -> tuple[bool, str]:
         good = True
     text = f"{name}: status {row['official_exit']}, {said} ({time.monotonic() - since:.0f} s)"
     if fix["differ"]:
-        text += f"\n    fix: {'; '.join(fix['differ'])} [{', '.join(fix['notices']) or 'NO NOTICE'}]"
+        text += (
+            f"\n    fix: {'; '.join(fix['differ'])} [{', '.join(fix['notices']) or 'NO NOTICE'}]"
+        )
     return good, text
 
 

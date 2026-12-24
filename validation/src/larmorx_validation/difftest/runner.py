@@ -129,6 +129,16 @@ UNDEFINED_DEFECTS: dict[str, str] = {
     "FSL-268": "prelude's percentile sort over NaN magnitudes runs outside its values (memory)",
     "FSL-269": "prelude's sort of slice differences over NaN phases runs outside them (memory)",
     # FreeSurfer's programs (difftest/probes.py): a line for each defect whose original output is memory's
+    "FS-22": "a histogram's bin outside its arrays is read (memory)",
+    "FS-52": "a voxel outside a volume is read (memory)",
+    "FS-53": "a frame outside a volume is read or written (memory)",
+    "FS-615": "a T2 mask without a segmentation: a crash at the first bright voxel",
+    "FS-1462": "mri_ca_normalize counts intensities past its histogram's end (memory)",
+    "FS-1463": "mri_ca_normalize reads a histogram without a peak before its first bin (memory)",
+    "FS-1467": "mri_ca_normalize -long with a label of 1000 or more writes past its tables (memory)",
+    "FS-1472": "mri_ca_normalize with several inputs copies means past the class's (memory)",
+    "FS-1474": "mri_ca_normalize reads the environment for an option's missing values (memory)",
+    "FS-1477": "mri_ca_normalize -renorm with a bad first line uses numbers never set (memory)",
     "FS-1676": "a matrix that cannot be inverted: the file's name in the message is what memory held",
 }
 

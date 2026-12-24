@@ -44,6 +44,9 @@ CALLS = {
     "t2": ("pial.T1", "--mmvol t2.mgz T2 --mm_min_inside 90 --mm_max_inside 220 --mm_min_outside 100 --mm_max_outside 180"),
     "fit": ("", "--fit ../surf/{h}.orig brain.finalsurfs.mgz ../surf/{h}.white 0.3 1000 5000 0.5 1 ../surf/{h}.x.fit"),
     "forces": ("white", "--hinge 100000 --spring_nzr 200000 --n_averages 2"),
+    "spring": ("white", "--spring 0.3 --n_averages 2"),
+    "both": ("pial.T1", "--mmvol t2.mgz T2 --mm_min_inside 90 --mm_max_inside 220 --mm_min_outside 100 --mm_max_outside 180 --intensity 0.1"),
+    "midline": ("pial.T1", "--rip-midline --n_averages 4"),
     "turned": ("white", "--neg-sign --no-intensity-proc --n_averages 1"),
 }  # fmt: skip
 

@@ -107,6 +107,7 @@ pub(crate) fn program(p: &mut Process, args: &[Vec<u8>], threads: usize) -> Resu
             way: &Way::new(p, &surface.geometry, brain)?,
             voxel: g.xsize.min(g.ysize).min(g.zsize).into(),
             mean: (f64::from(g.xsize) + f64::from(g.ysize) + f64::from(g.zsize)) / 3.0,
+            bounded: p.mode().reproduce(),
         };
         let scale = Scale {
             sigma: 0.0,

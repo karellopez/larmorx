@@ -352,7 +352,8 @@ pub fn share_a_corner(a: &[u32; 3], b: &[u32; 3]) -> bool {
 impl Shape {
     /// `MRISremoveIntersections` (§154.6, no hole filled): the vertices of faces that cut others drawn to the middle of their neighbours
     /// until none does, or for 102 rounds. Vertices taken out neither move nor count. Its lines go to standard output.
-    pub fn remove_crossings(&mut self, p: &mut Process) {
+    /// Gives the vertices of the faces that still cross, in the order of their numbers (FreeSurfer leaves them marked).
+    pub fn remove_crossings(&mut self, p: &mut Process) -> Vec<u32> {
         let marked = |at: &[Four]| {
             let crosses = crossing_faces(&self.mesh, at, self.threads);
             let mut of: Vec<u32> = Vec::new();
@@ -367,7 +368,7 @@ impl Shape {
         };
         let (mut count, mut moving) = marked(&self.at);
         if count == 0 {
-            return;
+            return Vec::new();
         }
         p.put_out(b"removing intersecting faces\n");
         let mut at = self.at.clone();
@@ -405,10 +406,11 @@ impl Shape {
         }
         if count > least {
             at = best;
-            count = marked(&at).0;
+            (count, moving) = marked(&at);
         }
         p.put_out(format!("terminating search with {count} intersecting\n").as_bytes());
         self.place(at);
+        moving
     }
 
     /// `passes` times the listed vertices moved to the mean of themselves and their first neighbours (§146.1).

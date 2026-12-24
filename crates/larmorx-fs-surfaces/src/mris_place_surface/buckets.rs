@@ -7,6 +7,9 @@
 use larmorx_core::wide::{self, Kernel};
 use larmorx_fs_surf::shape::Four;
 
+/// How many cubes FreeSurfer's table has on an axis.
+const SIDE: i32 = 2000;
+
 /// Vertices listed by cube, those of one cube in the order of their numbers.
 pub(crate) struct Buckets {
     width: f32,
@@ -15,6 +18,8 @@ pub(crate) struct Buckets {
     start: Vec<u32>,
     items: Vec<u32>,
     height: Vec<i32>,
+    /// Whether a point outside FreeSurfer's table finds nothing (FS-910).
+    bounded: bool,
 }
 
 /// The cube of a point, in single precision.
@@ -61,12 +66,27 @@ impl Kernel for Cubes<'_> {
 impl Buckets {
     /// The listed ones of the points `at` in cubes `width` mm wide.
     pub fn new(at: &[Four], width: f32, listed: impl Fn(usize) -> bool) -> Buckets {
+        Buckets::make(at, width, listed, false)
+    }
+
+    /// The same in FreeSurfer's table of 2,000 cubes on each axis: what lies outside is kept at its edge, and nothing is found
+    /// around a point outside (FS-910).
+    pub fn bounded(at: &[Four], width: f32, listed: impl Fn(usize) -> bool) -> Buckets {
+        Buckets::make(at, width, listed, true)
+    }
+
+    fn make(at: &[Four], width: f32, listed: impl Fn(usize) -> bool, bounded: bool) -> Buckets {
         let mut cubes = vec![[0i32; 3]; at.len()];
         wide::run(Cubes {
             at,
             width,
             to: &mut cubes,
         });
+        if bounded {
+            for c in cubes.iter_mut().flatten() {
+                *c = (*c).clamp(0, SIDE - 1);
+            }
+        }
         let mut low = [i32::MAX; 2];
         let mut high = [i32::MIN; 2];
         for c in &cubes {
@@ -112,6 +132,7 @@ impl Buckets {
             start,
             items,
             height,
+            bounded,
         }
     }
 
@@ -131,10 +152,16 @@ impl Buckets {
             .flat_map(|c| self.cube(c))
     }
 
+    /// Whether FreeSurfer's table does not reach to a point.
+    pub fn is_beyond(&self, p: &Four) -> bool {
+        !cube(p, self.width).iter().all(|c| (0..SIDE).contains(c))
+    }
+
     #[inline(always)]
     fn cube(&self, c: [i32; 3]) -> impl Iterator<Item = u32> + '_ {
         let [i, j] = [0, 1].map(|k| usize::try_from(i64::from(c[k]) - i64::from(self.low[k])));
         let column = match (i, j) {
+            _ if self.bounded && !c.iter().all(|c| (0..SIDE).contains(c)) => 0..0,
             (Ok(i), Ok(j)) if i < self.size[0] && j < self.size[1] => {
                 let c = i * self.size[1] + j;
                 self.start[c] as usize..self.start[c + 1] as usize

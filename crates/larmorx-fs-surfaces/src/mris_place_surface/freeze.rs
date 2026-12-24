@@ -2,7 +2,7 @@
 //! The vertices that keep their places, found in FreeSurfer's order (`specs/mris_place_surface.md` §4): an overlay, a label, then on the
 //! placed surface or another one the midline, the basal ganglia and the segmentation's numbers. The searches are in [`super::still`].
 
-use larmorx_core::defects::{FS_1480, FS_2251};
+use larmorx_core::defects::{FS_1480, FS_2251, FS_2253};
 use larmorx_fs_core::labels::Label;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::read;
@@ -32,6 +32,8 @@ pub(crate) struct Freeze<'a> {
     /// The labels no vertex may stand at, each as often as FreeSurfer's list holds it.
     labels: Vec<i32>,
     midline: Midline,
+    /// The vertices still marked where the input's crossings were not all removed, until the first scale is done (FS-2253).
+    pub marked: Vec<u32>,
 }
 
 /// Which of `n` vertices a label holds.
@@ -49,7 +51,13 @@ pub(crate) fn within(label: &Label, n: usize) -> Vec<bool> {
 }
 
 impl<'a> Freeze<'a> {
-    pub fn new(o: &'a Options, kind: Kind, side: i32, regions: Option<Annotation>) -> Freeze<'a> {
+    pub fn new(
+        o: &'a Options,
+        kind: Kind,
+        side: i32,
+        regions: Option<Annotation>,
+        marked: Vec<u32>,
+    ) -> Freeze<'a> {
         Freeze {
             o,
             kind,
@@ -57,6 +65,7 @@ impl<'a> Freeze<'a> {
             regions,
             labels: Vec::new(),
             midline: Midline::default(),
+            marked,
         }
     }
 
@@ -116,8 +125,17 @@ impl<'a> Freeze<'a> {
         if let Some(name) = &o.movable {
             say(p, &[b"Ripping vertices not in label ", name]);
             let label = needed(read_label(p, name, true)?)?;
+            let mut inside = within(&label, n);
+            if self.marked.iter().any(|&v| !inside[v as usize]) {
+                if p.mode().reproduce() {
+                    for &v in &self.marked {
+                        inside[v as usize] = true;
+                    }
+                }
+                p.note(&FS_2253, "as if the label held them");
+            }
             let mut count = 0;
-            for (v, inside) in within(&label, n).iter().enumerate() {
+            for (v, inside) in inside.iter().enumerate() {
                 if !inside {
                     s.rip(v);
                     count += 1;

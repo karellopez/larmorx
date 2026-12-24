@@ -206,7 +206,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         p.put_out(b"Not smoothing input surface\n");
     }
     s.measure(p)?;
-    s.remove_crossings(p);
+    let marked = s.remove_crossings(p);
     let before = s.at.clone();
     s.measure(p)?;
     // T:surface
@@ -321,7 +321,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         stats: &stats,
         targets: vec![Target::NONE; s.vertices()],
         refused: vec![false; s.vertices()],
-        freeze: Freeze::new(&o, kind, side, regions),
+        freeze: Freeze::new(&o, kind, side, regions, marked),
         second: None,
         low: None,
         left: Vec::new(),
@@ -664,6 +664,7 @@ impl Placement<'_> {
             way: &{ self.way },
             voxel: self.smallest,
             mean: self.mean,
+            bounded: p.mode().reproduce(),
         };
         let other = (terms.other_repulsion > 0.0).then(|| Other {
             normal: pull::normals(s, &self.other),
@@ -815,6 +816,7 @@ impl Placement<'_> {
             for t in &mut self.targets {
                 t.distance = 0.0;
             }
+            self.freeze.marked.clear();
             sigma /= 2.0;
             number += 1;
             if averages == 0 {

@@ -4,7 +4,7 @@
 
 use std::time::Instant;
 
-use larmorx_core::defects::FS_1862;
+use larmorx_core::defects::{FS_910, FS_1862};
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::patches::Patches;
 use larmorx_fs_surf::shape::{Four, Shape};
@@ -278,6 +278,14 @@ pub(crate) fn position<T: Voxel>(
         )
         .as_bytes(),
     );
+    if stand.beyond {
+        let how = if p.mode().reproduce() {
+            "nothing found around a vertex farther out than the table of the vertices reaches"
+        } else {
+            "every vertex's neighbours found"
+        };
+        p.note(&FS_910, how);
+    }
     if tries.is_blind() {
         p.note(
             &FS_1862,

@@ -50,6 +50,8 @@ pub(crate) struct Field<'a, T> {
     pub voxel: f64,
     /// And its mean voxel size.
     pub mean: f64,
+    /// Whether the errors find a vertex's neighbours only as far as FreeSurfer's table reaches (FS-910).
+    pub bounded: bool,
 }
 
 #[inline(always)]
@@ -833,6 +835,8 @@ pub(crate) struct Errors {
 pub(crate) struct Stand {
     pub places: Vec<Four>,
     pub values: Vec<f64>,
+    /// FreeSurfer's table did not reach to a free vertex (FS-910).
+    pub beyond: bool,
 }
 
 /// The errors where the surface is now, and what the next pull takes from there.
@@ -846,7 +850,11 @@ pub(crate) fn errors<T: Voxel>(
     stand: &mut Stand,
 ) -> Errors {
     let n = s.vertices();
-    let Stand { places, values } = stand;
+    let Stand {
+        places,
+        values,
+        beyond,
+    } = stand;
     places.resize(n, [0.0; 4]);
     values.resize(n, 0.0);
     let scale = f64::from(first_area / s.totals.area);
@@ -914,7 +922,13 @@ pub(crate) fn errors<T: Voxel>(
                 });
         }
         // cubes as wide as the neighbours in use are far, on average
-        let near = Buckets::new(&s.at, (sum / count as f64) as f32, |v| !s.is_ripped(v));
+        let make = if field.bounded {
+            Buckets::bounded
+        } else {
+            Buckets::new
+        };
+        let near = make(&s.at, (sum / count as f64) as f32, |v| !s.is_ripped(v));
+        *beyond |= free().any(|v| near.is_beyond(&s.at[v]));
         // T:er-buckets
         each(s.threads, pieces(&mut parts, PIECE), |(first, parts)| {
             for (i, part) in parts.iter_mut().enumerate() {

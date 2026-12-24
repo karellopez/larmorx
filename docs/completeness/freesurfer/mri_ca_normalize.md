@@ -17,7 +17,7 @@ edited by hand.
 | `-fsamples` (word) | mri_ca_normalize.cpp:718 | same | `mri_ca_normalize -fsamples fs.mgz -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
 | `--help` | mri_ca_normalize.cpp:724 | same | `mri_ca_normalize --help` |
 | `--usage` | mri_ca_normalize.cpp:724 | same | `mri_ca_normalize --usage` |
-| `-t2mask` (float, word) | mri_ca_normalize.cpp:728 | dead | alone it reads the aparc+aseg volume only `-amask` gives: a crash (FS-616, utils/mri2.cpp:4028); both end alike: `mri_ca_normalize -t2mask @vol@ 10 flash25.mgz atlas_flash.gca init.lta out.mgz` |
+| `-t2mask` (float, word) | mri_ca_normalize.cpp:728 | dead | given without `-amask`, always a crash (FS-616); both end alike: `mri_ca_normalize -t2mask @vol@ 10 flash25.mgz atlas_flash.gca init.lta out.mgz` |
 | `-extra_norm` (float) | mri_ca_normalize.cpp:736 | same | `mri_ca_normalize -extra_norm 0.2 -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |
 | `-amask` (float, word, word) | mri_ca_normalize.cpp:744 | same | `mri_ca_normalize -amask aseg.mgz t2.mgz 150 in.mgz atlas.gca init.lta out.mgz` |
 | `-mask` (word) | mri_ca_normalize.cpp:753 | same | `mri_ca_normalize -mask mask.mgz in.mgz atlas.gca init.lta out.mgz` |

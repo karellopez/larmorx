@@ -219,7 +219,7 @@ OPEN: dict[str, dict[str, str]] = {
     "mri_robust_template": {"--test": "a test mode of its authors: it writes many files of its own names"},
     "mri_normalize": {"-ATLAS": "it needs a whole head beside FreeSurfer's atlas"},
     "mri_nu_correct.mni": {
-        "--mask-dilate": "with N4 the script gives a wrong option (`-x`) for the mask, with N3 it starts MNI's `nu_correct`",
+        "--mask-dilate": "with N4 always refused (`unexpected argument '-x'`), with N3 it starts MNI's `nu_correct`",
     }
     | dict.fromkeys(
         ("--ants-n3", "--no-ants-n4"), "it starts MNI's own `nu_correct` (N3, Perl), which is not part of larmorx"
@@ -237,32 +237,32 @@ SAME_ANYWAY: dict[str, dict[str, str]] = {
     }
 }
 
-#: Values that cannot work: program -> name (or "name value") -> why, with the line.
-GE = "FreeSurfer crashes on every GE Genesis and GE Signa LX series (FS-680, utils/mriio.cpp); by default larmorx reads them"
+#: Values that cannot work: program -> name (or "name value") -> why (what a user sees, and the defect's number: the pages are open to the clean rooms).
+GE = "FreeSurfer crashes on every GE Genesis and GE Signa LX series (FS-680); by default larmorx reads them"
 DEAD: dict[str, dict[str, str]] = {
     "mri_convert": {
         **dict.fromkeys(("-it ge", "-it genesis", "-it gelx", "-it lx"), GE),
-        **dict.fromkeys(("-roi", "--roi"), "an ROI is read from GE Genesis files only (mri_convert.cpp:1911), which FreeSurfer cannot read (FS-680)"),
-        **dict.fromkeys(("-it pgm", "-it ppm", "-it pbm"), "FreeSurfer has no reader of it (utils/imageio.cpp:1497)"),
+        **dict.fromkeys(("-roi", "--roi"), "an ROI is read from GE Genesis files only, which FreeSurfer cannot read (FS-680)"),
+        **dict.fromkeys(("-it pgm", "-it ppm", "-it pbm"), "FreeSurfer has no reader of it"),
     },
-    "seg2cc": {"--expert": "the script names a variable it never set, `XOptsFiles` (scripts/seg2cc:234)"},
+    "seg2cc": {"--expert": "it always stops with `XOptsFiles: Undefined variable.`"},
     **{
-        p: {n: "alone it reads the aparc+aseg volume only `-amask` gives: a crash (FS-616, utils/mri2.cpp:4028)"}
+        p: {n: "given without `-amask`, always a crash (FS-616)"}
         for p, n in (("mri_ca_normalize", "-t2mask"), ("mri_ca_register", "-T2MASK"))
     },
     "mri_em_register": {
-        "-t2mask": "alone it reads the aparc+aseg volume only `-amask` gives: a crash (FS-616, utils/mri2.cpp:4028)",
-        "-samples": "it writes its samples before it has any: a crash (FS-1387, mri_em_register.cpp)",
+        "-t2mask": "given without `-amask`, always a crash (FS-616)",
+        "-samples": "always a crash (FS-1387)",
     },
     "mrisp_paint": {
-        "-NFRAMES": "it prints `NOT IMPLEMENTED YET` and ends with status 1 (mrisp_paint.cpp:296)",
-        "-COORDS pial": "no parameterization takes the pial coordinates: `unsupported which_vertices` (utils/mrisp.cpp)",
+        "-NFRAMES": "it prints `NOT IMPLEMENTED YET` and ends with status 1",
+        "-COORDS pial": "always refused: `unsupported which_vertices`",
     },
-    "mris_register": {"-vector": "it prints the fields and ends with status 1 (mris_register.cpp:727)"},
-    "mri_vol2surf": {"--surf inflated": "refused by design: `--inflated` is the option for it (mri_vol2surf.cpp:1015)"},
+    "mris_register": {"-vector": "it prints a list and ends with status 1"},
+    "mri_vol2surf": {"--surf inflated": "refused by design: `--inflated` is the option for it"},
     "recon-all": dict.fromkeys(
         ("-hippo-subfields", "-hippocampal-subfields-T1", "-hippocampal-subfields-T1T2", "-hippocampal-subfields-T2"),
-        "it says that the subfields are scripts of their own now and ends with status 1 (scripts/recon-all:8090)",
+        "it says that the subfields are scripts of their own now and ends with status 1",
     ),
 }  # fmt: skip
 
@@ -359,16 +359,14 @@ def values(program: str, name: str, takes: tuple[str, ...], word: str) -> list[t
 
 DEAD["mris_convert"] = dict.fromkeys(
     ("lh.out.mgh", "lh.out.mgz"),
-    "FreeSurfer writes a surface as a volume but reads no volume as a surface (utils/mrisurf_io.cpp:2563)",
+    "FreeSurfer writes a surface as a volume but reads no volume as a surface",
 )
 
 DEAD["mris_ca_label"] = {
-    "-ml-annot": "FreeSurfer stops at an assertion of its own on every icosahedron (FS-1681)"
+    "-ml-annot": "always a failed assertion (FS-1681); by default larmorx writes the annotation"
 }
 
-SAME_ANYWAY["mri_segstats"] = {
-    "--sum-in": "it prints the table it read and ends with status 1, by design: mri_segstats.cpp:1946"
-}
+SAME_ANYWAY["mri_segstats"] = {"--sum-in": "it prints the table it read and ends with status 1"}
 OPEN["bbregister"] = {"--feat": "it needs FSL's installation (`FSLDIR`)"}
 OPEN["mri_convert"] |= dict.fromkeys(
     ("-ot gelx", "-ot lx"), "FreeSurfer refuses it, and larmorx does with another message"

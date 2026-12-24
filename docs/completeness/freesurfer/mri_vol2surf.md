@@ -108,5 +108,5 @@ edited by hand.
 | `--mapmethod nnfr` | mri_vol2surf.cpp:702 | same | `mri_vol2surf --mov bold.mgh --reg reg.dat --hemi lh --trgsubject other --mapmethod nnfr --nohash --cortex --surfreg sphere.reg --o o.mgh` |
 | `--out_type w` | mri_vol2surf.cpp:803 | same | `mri_vol2surf --mov bold.mgh --reg reg.dat --hemi lh --o o.w --out_type w` |
 | `--out_type paint` | mri_vol2surf.cpp:803 | same | `mri_vol2surf --mov bold.mgh --reg reg.dat --hemi lh --o lh.o --out_type paint --frame 2 --cortex` |
-| `--surf inflated` | mri_vol2surf.cpp:1015 | dead | refused by design: `--inflated` is the option for it (mri_vol2surf.cpp:1015); both end alike: `mri_vol2surf --surf inflated --vol2surf bold.mgh subj/surf/lh.white 0 0 none to.lta novsm 5 o.mgh` |
+| `--surf inflated` | mri_vol2surf.cpp:1015 | dead | refused by design: `--inflated` is the option for it; both end alike: `mri_vol2surf --surf inflated --vol2surf bold.mgh subj/surf/lh.white 0 0 none to.lta novsm 5 o.mgh` |
 | `--mapmethod nnf` | mri_vol2surf.cpp:1031 | same | `mri_vol2surf --mov bold.mgh --reg reg.dat --hemi lh --trgsubject other --mapmethod nnf --o o.mgh` |

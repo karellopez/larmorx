@@ -13,7 +13,7 @@ from pathlib import Path
 #: state -> (whether it is complete, what it means). ``None``: it can never be compared.
 STATES: dict[str, tuple[bool | None, str]] = {
     "same": (True, "FreeSurfer accepted the call, and larmorx gave the same exit status, files and text"),
-    "dead": (True, "no value of it can work in FreeSurfer: the source says why (the line is given), and larmorx says no alike"),
+    "dead": (True, "no value of it can work in FreeSurfer (why is said), and larmorx says no alike"),
     "differs": (False, "FreeSurfer accepted the call; larmorx's result is another one"),
     "refused": (False, "FreeSurfer does it; larmorx answers that it is not ported yet"),
     "not shown": (False, "nothing tried so far was accepted by FreeSurfer (what it said is given), or nothing was tried yet"),
@@ -49,7 +49,11 @@ class Row:
 
 
 #: Names of this machine that a program's text may hold (a public page never does).
-PRIVATE = {getpass.getuser(): "<user>", socket.gethostname(): "<machine>", str(Path.home()): "<home>"}
+PRIVATE = {
+    getpass.getuser(): "<user>",
+    socket.gethostname(): "<machine>",
+    str(Path.home()): "<home>",
+}
 
 
 def cell(text: object) -> str:

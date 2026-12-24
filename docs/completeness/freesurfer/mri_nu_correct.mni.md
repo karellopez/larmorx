@@ -17,7 +17,7 @@ edited by hand.
 | `--i` (word) | mri_nu_correct.mni:264 | same | `mri_nu_correct.mni --i nu/orig.mgz --o o2/nu.mgz --uchar nu/talairach.xfm --ants-n4` |
 | `--o` (word) | mri_nu_correct.mni:269 | same | `mri_nu_correct.mni --i nu/orig.mgz --o o2/nu.mgz --uchar nu/talairach.xfm --ants-n4` |
 | `--mask` (word) | mri_nu_correct.mni:274 | same | `mri_nu_correct.mni --i nu/orig.mgz --o o/x.mgz --n 0 --uchar nu/talairach.xfm --mask nu/mask.mgz --no-cleanup` |
-| `--mask-dilate` (word) | mri_nu_correct.mni:279 | not shown | with N4 the script gives a wrong option (`-x`) for the mask, with N3 it starts MNI's `nu_correct` (exit 1: error: unexpected argument '-x' (`mri_nu_correct.mni --i u8.mgz --o o.mgz --n 1 --ants-n4 --mask mask.mgz --mask-dilate 1`)) |
+| `--mask-dilate` (word) | mri_nu_correct.mni:279 | not shown | with N4 always refused (`unexpected argument '-x'`), with N3 it starts MNI's `nu_correct` (exit 1: error: unexpected argument '-x' (`mri_nu_correct.mni --i u8.mgz --o o.mgz --n 1 --ants-n4 --mask mask.mgz --mask-dilate 1`)) |
 | `--ants4-threads-nondetermistic` (word) | mri_nu_correct.mni:284 | same | `mri_nu_correct.mni --i u8.mgz --o o.mgz --n 1 --ants-n4 --ants4-threads-nondetermistic 1` |
 | `--ants-n3` | mri_nu_correct.mni:291 | same | `mri_nu_correct.mni --i u8.mgz --o o.mgz --n 1 --ants-n3 --no-ants-n3 --ants-n4` |
 | `--no-ants-n3` | mri_nu_correct.mni:294 | same | `mri_nu_correct.mni --i u8.mgz --o o.mgz --n 1 --ants-n3 --no-ants-n3 --ants-n4` |

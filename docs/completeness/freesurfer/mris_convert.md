@@ -90,6 +90,6 @@ edited by hand.
 | `lh.out.vtk` | utils/mrisurf_io.cpp:2542 | same | `mris_convert lh.out.vtk ./lh.back.asc` |
 | `lh.out.stl` | utils/mrisurf_io.cpp:2542 | same | `mris_convert lh.out.stl ./lh.back.asc` |
 | `lh.out.gii` | utils/mrisurf_io.cpp:2542 | same | `mris_convert lh.out.gii ./lh.back.asc` |
-| `lh.out.mgh` | utils/mrisurf_io.cpp:2542 | dead | FreeSurfer writes a surface as a volume but reads no volume as a surface (utils/mrisurf_io.cpp:2563); both end alike: `mris_convert lh.out.mgh ./lh.back.asc` |
-| `lh.out.mgz` | utils/mrisurf_io.cpp:2542 | dead | FreeSurfer writes a surface as a volume but reads no volume as a surface (utils/mrisurf_io.cpp:2563); both end alike: `mris_convert lh.out.mgz ./lh.back.asc` |
+| `lh.out.mgh` | utils/mrisurf_io.cpp:2542 | dead | FreeSurfer writes a surface as a volume but reads no volume as a surface; both end alike: `mris_convert lh.out.mgh ./lh.back.asc` |
+| `lh.out.mgz` | utils/mrisurf_io.cpp:2542 | dead | FreeSurfer writes a surface as a volume but reads no volume as a surface; both end alike: `mris_convert lh.out.mgz ./lh.back.asc` |
 | `lh.plain` | utils/mrisurf_io.cpp:2542 | same | `mris_convert lh.plain ./lh.back.asc` |

@@ -233,8 +233,8 @@ edited by hand.
 | `-il` (word) | mri_convert.cpp:1363 | same | `mri_convert -il like8.mgz a.mgz out.mgz` |
 | `--in_like` (word) | mri_convert.cpp:1363 | same | `mri_convert --in_like mask.mgz in.mgz out.mgz` |
 | `--first-dicom` (word) | mri_convert.cpp:1368 | same | `mri_convert --no-dcm2niix --first-dicom first.txt mosaic/a01 o.mgh` |
-| `-roi` | mri_convert.cpp:1377 | dead | an ROI is read from GE Genesis files only (mri_convert.cpp:1911), which FreeSurfer cannot read (FS-680); both end alike: `mri_convert -roi in.mgz out.nii.gz` |
-| `--roi` | mri_convert.cpp:1377 | dead | an ROI is read from GE Genesis files only (mri_convert.cpp:1911), which FreeSurfer cannot read (FS-680); both end alike: `mri_convert --roi in.mgz out.nii.gz` |
+| `-roi` | mri_convert.cpp:1377 | dead | an ROI is read from GE Genesis files only, which FreeSurfer cannot read (FS-680); both end alike: `mri_convert -roi in.mgz out.nii.gz` |
+| `--roi` | mri_convert.cpp:1377 | dead | an ROI is read from GE Genesis files only, which FreeSurfer cannot read (FS-680); both end alike: `mri_convert --roi in.mgz out.nii.gz` |
 | `-fp` | mri_convert.cpp:1381 | same | `mri_convert -fp in.mgz out.mgz` |
 | `--fill_parcellation` | mri_convert.cpp:1381 | same | `mri_convert --fill_parcellation in.mgz out.mgz` |
 | `-zo` | mri_convert.cpp:1386 | same | `mri_convert -zo in.mgz out.mgz` |
@@ -379,10 +379,10 @@ edited by hand.
 | `-it mgz` | mri_identify.cpp:165 | same | `mri_convert -it mgz in.mgz out.mgz` |
 | `-it gca` | mri_identify.cpp:166 | same | `mri_convert -it gca w/a.gcz back.mgz` |
 | `-it signa` | mri_identify.cpp:167 | same | `mri_convert -it signa w/I.002 back.mgz` |
-| `-it ge` | mri_identify.cpp:168 | dead | FreeSurfer crashes on every GE Genesis and GE Signa LX series (FS-680, utils/mriio.cpp); by default larmorx reads them; both end alike: `mri_convert -it ge w/e1e2s3i4 back.mgz` |
-| `-it genesis` | mri_identify.cpp:168 | dead | FreeSurfer crashes on every GE Genesis and GE Signa LX series (FS-680, utils/mriio.cpp); by default larmorx reads them; both end alike: `mri_convert -it genesis w/e1e2s3i4 back.mgz` |
-| `-it gelx` | mri_identify.cpp:169 | dead | FreeSurfer crashes on every GE Genesis and GE Signa LX series (FS-680, utils/mriio.cpp); by default larmorx reads them; both end alike: `mri_convert -it gelx w/e1e2s3i4 back.mgz` |
-| `-it lx` | mri_identify.cpp:169 | dead | FreeSurfer crashes on every GE Genesis and GE Signa LX series (FS-680, utils/mriio.cpp); by default larmorx reads them; both end alike: `mri_convert -it lx w/e1e2s3i4 back.mgz` |
+| `-it ge` | mri_identify.cpp:168 | dead | FreeSurfer crashes on every GE Genesis and GE Signa LX series (FS-680); by default larmorx reads them; both end alike: `mri_convert -it ge w/e1e2s3i4 back.mgz` |
+| `-it genesis` | mri_identify.cpp:168 | dead | FreeSurfer crashes on every GE Genesis and GE Signa LX series (FS-680); by default larmorx reads them; both end alike: `mri_convert -it genesis w/e1e2s3i4 back.mgz` |
+| `-it gelx` | mri_identify.cpp:169 | dead | FreeSurfer crashes on every GE Genesis and GE Signa LX series (FS-680); by default larmorx reads them; both end alike: `mri_convert -it gelx w/e1e2s3i4 back.mgz` |
+| `-it lx` | mri_identify.cpp:169 | dead | FreeSurfer crashes on every GE Genesis and GE Signa LX series (FS-680); by default larmorx reads them; both end alike: `mri_convert -it lx w/e1e2s3i4 back.mgz` |
 | `-it bshort` | mri_identify.cpp:170 | same | `mri_convert -it bshort bs_000.bshort back.mgz` |
 | `-it bfloat` | mri_identify.cpp:171 | same | `mri_convert -it bfloat bf_000.bfloat back.mgz` |
 | `-it bhdr` | mri_identify.cpp:172 | same | `mri_convert -it bhdr out.bhdr back.mgz` |
@@ -408,9 +408,9 @@ edited by hand.
 | `-it tiff` | mri_identify.cpp:186 | same | `mri_convert -it tiff in.tiff back.mgz` |
 | `-it jpg` | mri_identify.cpp:186 | same | `mri_convert -it jpg w/h.x back.mgz` |
 | `-it jpeg` | mri_identify.cpp:186 | same | `mri_convert -it jpeg w/h.x back.mgz` |
-| `-it pgm` | mri_identify.cpp:187 | dead | FreeSurfer has no reader of it (utils/imageio.cpp:1497); both end alike: `mri_convert -it pgm in.pgm back.mgz` |
-| `-it ppm` | mri_identify.cpp:187 | dead | FreeSurfer has no reader of it (utils/imageio.cpp:1497); both end alike: `mri_convert -it ppm in.ppm back.mgz` |
-| `-it pbm` | mri_identify.cpp:187 | dead | FreeSurfer has no reader of it (utils/imageio.cpp:1497); both end alike: `mri_convert -it pbm w/p.pbm back.mgz` |
+| `-it pgm` | mri_identify.cpp:187 | dead | FreeSurfer has no reader of it; both end alike: `mri_convert -it pgm in.pgm back.mgz` |
+| `-it ppm` | mri_identify.cpp:187 | dead | FreeSurfer has no reader of it; both end alike: `mri_convert -it ppm in.ppm back.mgz` |
+| `-it pbm` | mri_identify.cpp:187 | dead | FreeSurfer has no reader of it; both end alike: `mri_convert -it pbm w/p.pbm back.mgz` |
 | `-it rgb` | mri_identify.cpp:187 | same | `mri_convert -it rgb w/i.rgb back.mgz` |
 | `-it curv` | mri_identify.cpp:189 | same | `mri_convert -it curv lh.curv back.mgz` |
 | `-it gii` | mri_identify.cpp:190 | same | `mri_convert -it gii out.gii back.mgz` |

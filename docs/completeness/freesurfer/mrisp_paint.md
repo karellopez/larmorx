@@ -19,7 +19,7 @@ edited by hand.
 | `--version` | mrisp_paint.cpp:275 | same | `mrisp_paint --version map.tif lh.round lh.o24` |
 | `-COORDS` (word) | mrisp_paint.cpp:279 | same | `mrisp_paint -COORDS WHITE 'map.tif#4' lh.far lh.o17` |
 | `-SDIR` (word) | mrisp_paint.cpp:290 | same | `mrisp_paint -sdir . -variance subj lh 1 'map.tif#2' lh.round lh.o19` |
-| `-NFRAMES` (int) | mrisp_paint.cpp:296 | dead | it prints `NOT IMPLEMENTED YET` and ends with status 1 (mrisp_paint.cpp:296); both end alike: `mrisp_paint -NFRAMES 1 bad.mgh lh.ball lh.o9` |
+| `-NFRAMES` (int) | mrisp_paint.cpp:296 | dead | it prints `NOT IMPLEMENTED YET` and ends with status 1; both end alike: `mrisp_paint -NFRAMES 1 bad.mgh lh.ball lh.o9` |
 | `-variance` (int, word, word) | mrisp_paint.cpp:303 | same | `mrisp_paint -sdir . -variance subj lh 1 'map.tif#2' lh.round lh.o19` |
 | `-a` (int) | mrisp_paint.cpp:319 | same | `mrisp_paint -a 5 'map.tif#2' lh.round lh.o1` |
 | `-f` (int) | mrisp_paint.cpp:324 | same | `mrisp_paint -f 3 map.tif lh.ball lh.o3` |

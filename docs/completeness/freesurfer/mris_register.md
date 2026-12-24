@@ -24,7 +24,7 @@ edited by hand.
 | `-nonorm` | mris_register.cpp:706 | same | `mris_register -a 4 -n 2 -nonorm lh.sphere t.mgh lh.r0` |
 | `-vsmooth` | mris_register.cpp:711 | same | `mris_register -vsmooth -a 4 -n 2 -addframe 1 1 0 0 p/surf/lh.sphere t.mgh lh.r0` |
 | `-sigma` (float) | mris_register.cpp:716 | same | `mris_register -a 4 -n 2 -sigma 1 p/surf/lh.sphere t.mgh lh.r0` |
-| `-vector` | mris_register.cpp:727 | dead | it prints the fields and ends with status 1 (mris_register.cpp:727); both end alike: `mris_register -vector -a 4 -n 2 -addframe 1 1 0 0 p/surf/lh.sphere t.mgh lh.r0` |
+| `-vector` | mris_register.cpp:727 | dead | it prints a list and ends with status 1; both end alike: `mris_register -vector -a 4 -n 2 -addframe 1 1 0 0 p/surf/lh.sphere t.mgh lh.r0` |
 | `-annot` (word) | mris_register.cpp:743 | same | `mris_register -a 4 -n 2 -annot aparc.annot lh.sphere t.mgh lh.r0` |
 | `-keep-label` (word) | mris_register.cpp:749 | same | `mris_register -a 4 -n 2 -keep-label cortex.label lh.sphere t.mgh lh.r0` |
 | `-init` | mris_register.cpp:755 | same | `mris_register -a 4 -n 2 -init lh.sphere t.mgh lh.r0` |

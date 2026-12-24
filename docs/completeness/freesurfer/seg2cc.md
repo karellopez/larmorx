@@ -20,7 +20,7 @@ edited by hand.
 | `--n` (word) | seg2cc:213 | same | `seg2cc --s s --n norm --ctab @FS@/FreeSurferColorLUT.txt --threads 2 --nolog --nocleanup` |
 | `--ctab` (word) | seg2cc:218 | same | `seg2cc --s s --n norm --ctab @FS@/FreeSurferColorLUT.txt --threads 2 --nolog --nocleanup` |
 | `--threads` (word) | seg2cc:223 | same | `seg2cc --s s --n norm --ctab @FS@/FreeSurferColorLUT.txt --threads 2 --nolog --nocleanup` |
-| `--expert` (word) | seg2cc:228 | dead | the script names a variable it never set, `XOptsFiles` (scripts/seg2cc:234); both end alike: `seg2cc --expert` |
+| `--expert` (word) | seg2cc:228 | dead | it always stops with `XOptsFiles: Undefined variable.`; both end alike: `seg2cc --expert` |
 | `-lh` | seg2cc:237 | same | `seg2cc --s s -lh` |
 | `-lh-only` | seg2cc:237 | same | `seg2cc --s s -lh-only` |
 | `--lh-only` | seg2cc:237 | same | `seg2cc --s s --lh-only --rh-only` |

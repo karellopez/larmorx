@@ -59,7 +59,7 @@ edited by hand.
 | `-MASK` (word) | mri_ca_register.cpp:1905 | same | `mri_ca_register -mask small.mgh -T small.lta small.mgh small.gca out.m3z` | near | cwd/out.m3z: 640 of 640 nodes moved, by 0.982 voxels on average, at most 2.93; 28432 vs 28432 bytes (decompressed) |
 | `-THREADS` (int) | mri_ca_register.cpp:1911 | same | `mri_ca_register -threads 1 -T small.lta small.mgh small.gca out.m3z` | near | cwd/out.m3z: 640 of 640 nodes moved, by 0.982 voxels on average, at most 2.93; 28432 vs 28432 bytes (decompressed) |
 | `-RUSAGE` (word) | mri_ca_register.cpp:1919 | same | `mri_ca_register -RUSAGE ru.dat small.mgh small.gca out.m3z` | near | cwd/out.m3z: 640 of 640 nodes moved, by 0.927 voxels on average, at most 2.31; 28432 vs 26816 bytes (decompressed) |
-| `-T2MASK` (float, word) | mri_ca_register.cpp:1925 | dead | alone it reads the aparc+aseg volume only `-amask` gives: a crash (FS-616, utils/mri2.cpp:4028); both end alike: `mri_ca_register -T2MASK @vol@ 10 small.mgh small.gca out.m3z` | - |  |
+| `-T2MASK` (float, word) | mri_ca_register.cpp:1925 | dead | given without `-amask`, always a crash (FS-616); both end alike: `mri_ca_register -T2MASK @vol@ 10 small.mgh small.gca out.m3z` | - |  |
 | `-AMASK` (float, word, word) | mri_ca_register.cpp:1933 | same | `mri_ca_register -AMASK @vol@ @vol@ 10 small.mgh small.gca out.m3z` | refused | mri_ca_register: -AMASK is not supported yet |
 | `-DIAG` (word) | mri_ca_register.cpp:1942 | diagnostic |  | - |  |
 | `-TR` (float) | mri_ca_register.cpp:1951 | same | `mri_ca_register -TR 0.5 small.mgh small.gca out.m3z` | near | cwd/out.m3z: 640 of 640 nodes moved, by 0.927 voxels on average, at most 2.31; 28432 vs 26816 bytes (decompressed) |

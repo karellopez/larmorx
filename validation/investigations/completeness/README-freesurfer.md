@@ -10,7 +10,7 @@ value and file format). Track G, relays 8 and 9.
 | `freesurfer.py` | the driver: the rows, the calls asked for each, the judgement, the pages (`--write`), the open rows (`--list-open`) |
 | `freesurfer_options.py` | the options read from each program's own parser (seven shapes: `strcasecmp(option, "--x")`, `stricmp(option, "x")` with a `switch` on the letter, `tcsh`'s `case`, `argparse`, `CommandLineInterface`, Python) |
 | `freesurfer_runs.py` | the evidence: a call of the oracle-output cache given to larmorx on the same inputs, compared with what FreeSurfer wrote (status, files, text) |
-| `freesurfer_calls.py` | what is typed by hand: the programs' order, values where a kind of value does not say enough (`VALUES`), whole calls (`CALLS`), what cannot work in FreeSurfer with its line (`DEAD`), why a row is open (`OPEN`) |
+| `freesurfer_calls.py` | what is typed by hand: the programs' order, values where a kind of value does not say enough (`VALUES`), whole calls (`CALLS`), what cannot work in FreeSurfer (`DEAD`: said as a user sees it, with the defect's number, for the pages are open to the clean rooms), why a row is open (`OPEN`) |
 | `freesurfer_inputs.py` | the inputs of those calls |
 | `freesurfer_table.py` | the states and the pages |
 
@@ -54,7 +54,7 @@ minute or two. `--only a,b` looks at some programs (without `--write`: the pages
 - A program larmorx-freesurfer registers goes into `ORDER` (`freesurfer_calls.py`); `validation/tests/test_completeness_freesurfer.py`
   fails until it is there and has its line in the page. Its probe's calls are found by themselves once they went through the cache.
 - `--only <program> --list-open` says what is open. A row *not shown* wants a value (`VALUES`) or a whole call (`CALLS`) that
-  FreeSurfer accepts; if none can exist, `DEAD` with the line of the source that says why.
+  FreeSurfer accepts; if none can exist, `DEAD` with why.
 - *differs* prints what differs. FreeSurfer's results that hold its memory or the clock: `MEMORY_LINES` (`freesurfer_runs.py`),
   with the defect's number.
 - No diagnostic setting is ever given to an official program (its licence check would print the licence file): those options are

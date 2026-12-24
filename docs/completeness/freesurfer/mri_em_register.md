@@ -32,7 +32,7 @@ edited by hand.
 | `-exvivo` | mri_em_register.cpp:1745 | same | `mri_em_register -exvivo -scales 0 -t i.lta h.mgh n.gca o.lta` | refused | mri_em_register: -exvivo is not supported yet |
 | `-baby` | mri_em_register.cpp:1750 | same | `mri_em_register -s 1 -baby in.mgz atlas.gca out.lta` | refused | mri_em_register: -baby is not supported yet |
 | `-insert` (int, int, int, int, int, int) | mri_em_register.cpp:1755 | same | `mri_em_register -s 1 -insert 17 90 16 16 16 1 in.mgz atlas_mrf.gca out.lta` | refused | mri_em_register: -insert is not supported yet |
-| `-t2mask` (float, word) | mri_em_register.cpp:1778 | dead | alone it reads the aparc+aseg volume only `-amask` gives: a crash (FS-616, utils/mri2.cpp:4028); both end alike: `mri_em_register -t2mask @vol@ 10 -scales 0 h.mgh a.gca o.lta` | - |  |
+| `-t2mask` (float, word) | mri_em_register.cpp:1778 | dead | given without `-amask`, always a crash (FS-616); both end alike: `mri_em_register -t2mask @vol@ 10 -scales 0 h.mgh a.gca o.lta` | - |  |
 | `-amask` (float, word, word) | mri_em_register.cpp:1786 | same | `mri_em_register -s 1 -amask aseg.mgz t2.mgz 150 in.mgz atlas.gca out.lta` | refused | mri_em_register: -amask is not supported yet |
 | `-threads` (int) | mri_em_register.cpp:1795 | same | `mri_em_register -threads 1 -scales 0 h.mgh a.gca o.lta` | same |  |
 | `-mask` (word) | mri_em_register.cpp:1806 | same | `mri_em_register -s 1 -t ident.lta -mask mask.mgz in.mgz atlas.gca out.lta` | same |  |
@@ -49,7 +49,7 @@ edited by hand.
 | `-te` (float) | mri_em_register.cpp:1881 | same | `mri_em_register -steps 2 -tr 30 -te 5 -alpha 20 e1.mgh nq.gca o.lta` | near | cwd/o.lta: 3 of 30 lines differ, numbers by at most 13.9594; the first, line 9: '9.963467717170715e-01 5.395699292421341e-02 -2.085779309272 |
 | `-alpha` (float) | mri_em_register.cpp:1887 | same | `mri_em_register -steps 2 -tr 30 -te 5 -alpha 20 e1.mgh nq.gca o.lta` | near | cwd/o.lta: 3 of 30 lines differ, numbers by at most 13.9594; the first, line 9: '9.963467717170715e-01 5.395699292421341e-02 -2.085779309272 |
 | `-example` (word, word) | mri_em_register.cpp:1893 | same | `mri_em_register -s 1 -example in.mgz aseg.mgz in.mgz atlas.gca out.lta` | refused | mri_em_register: -example is not supported yet |
-| `-samples` (word) | mri_em_register.cpp:1902 | dead | it writes its samples before it has any: a crash (FS-1387, mri_em_register.cpp); both end alike: `mri_em_register -samples samples.mgz -scales 0 h.mgh a.gca o.lta` | - |  |
+| `-samples` (word) | mri_em_register.cpp:1902 | dead | always a crash (FS-1387); both end alike: `mri_em_register -samples samples.mgz -scales 0 h.mgh a.gca o.lta` | - |  |
 | `-fsamples` (word) | mri_em_register.cpp:1908 | same | `mri_em_register -s 1 -fsamples fs.mgz in.mgz atlas.gca out.lta` | refused | mri_em_register: -fsamples is not supported yet |
 | `-isamples` (word) | mri_em_register.cpp:1908 | same | `mri_em_register -steps 2 -isamples fs.mgz f.mgh a.gca o.lta` | refused | mri_em_register: -isamples is not supported yet |
 | `-nsamples` (word) | mri_em_register.cpp:1915 | same | `mri_em_register -steps 2 -nsamples ns.mgh h.mgh a.gca o.lta` | refused | mri_em_register: -nsamples is not supported yet |

@@ -139,7 +139,7 @@ What recon-all (classic and version 8), fMRIPrep and sMRIPrep start, by the prep
 | State | Complete | Meaning |
 |---|---|---|
 | same | yes | FreeSurfer accepted the call, and larmorx gave the same exit status, files and text |
-| dead | yes | no value of it can work in FreeSurfer: the source says why (the line is given), and larmorx says no alike |
+| dead | yes | no value of it can work in FreeSurfer (why is said), and larmorx says no alike |
 | differs | no | FreeSurfer accepted the call; larmorx's result is another one |
 | refused | no | FreeSurfer does it; larmorx answers that it is not ported yet |
 | not shown | no | nothing tried so far was accepted by FreeSurfer (what it said is given), or nothing was tried yet |

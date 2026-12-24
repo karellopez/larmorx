@@ -431,10 +431,10 @@ A row here says that both scripts read the option alike: after it, every variabl
 | `-openmp` (word) | recon-all:8068 | same | `recon-all -autorecon2-volonly -openmp 8 -subjid tp1` |
 | `-itkthreads` (word) | recon-all:8078 | same | `recon-all -s tp1 -parallel -itkthreads 3` |
 | `-subfields` | recon-all:8084 | same | `recon-all -no-v8 -s s1 -curvHK -subfields` |
-| `-hippo-subfields` | recon-all:8090 | dead | it says that the subfields are scripts of their own now and ends with status 1 (scripts/recon-all:8090); both end alike: `recon-all -s tp1 -hippo-subfields` |
-| `-hippocampal-subfields-T1` | recon-all:8090 | dead | it says that the subfields are scripts of their own now and ends with status 1 (scripts/recon-all:8090); both end alike: `recon-all -no-v8 -s s1 -curvHK -hippocampal-subfields-T1` |
-| `-hippocampal-subfields-T1T2` | recon-all:8090 | dead | it says that the subfields are scripts of their own now and ends with status 1 (scripts/recon-all:8090); both end alike: `recon-all -no-v8 -s s1 -curvHK -hippocampal-subfields-T1T2` |
-| `-hippocampal-subfields-T2` | recon-all:8090 | dead | it says that the subfields are scripts of their own now and ends with status 1 (scripts/recon-all:8090); both end alike: `recon-all -no-v8 -s s1 -curvHK -hippocampal-subfields-T2` |
+| `-hippo-subfields` | recon-all:8090 | dead | it says that the subfields are scripts of their own now and ends with status 1; both end alike: `recon-all -s tp1 -hippo-subfields` |
+| `-hippocampal-subfields-T1` | recon-all:8090 | dead | it says that the subfields are scripts of their own now and ends with status 1; both end alike: `recon-all -no-v8 -s s1 -curvHK -hippocampal-subfields-T1` |
+| `-hippocampal-subfields-T1T2` | recon-all:8090 | dead | it says that the subfields are scripts of their own now and ends with status 1; both end alike: `recon-all -no-v8 -s s1 -curvHK -hippocampal-subfields-T1T2` |
+| `-hippocampal-subfields-T2` | recon-all:8090 | dead | it says that the subfields are scripts of their own now and ends with status 1; both end alike: `recon-all -no-v8 -s s1 -curvHK -hippocampal-subfields-T2` |
 | `-brainstem-structures` | recon-all:8114 | same | `recon-all -s tp1 -all -brainstem-structures` |
 | `-cubic` | recon-all:8129 | same | `recon-all -no-v8 -s s1 -curvHK -cubic` |
 | `-nocubic` | recon-all:8132 | same | `recon-all -no-v8 -s s1 -curvHK -nocubic` |

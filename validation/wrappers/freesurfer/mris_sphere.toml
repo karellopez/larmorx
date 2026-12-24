@@ -2,83 +2,82 @@
 # The Python function lx.freesurfer.mris_sphere and its page, written by
 # `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
 program = "mris_sphere"
-title = "a surface unfolded onto a sphere"
-does = "Unfolds an inflated surface of the cortex onto a sphere, with as little change of its distances and areas as it can."
+title = "a surface of the cortex spread over a sphere"
+does = "Spreads a closed surface of the cortex over a sphere, and keeps the distances along it as well as a sphere allows."
 about = """
-The inflated surface is pushed onto a sphere of 100 mm; then its vertices slide on it, against folded triangles first and then towards
-the distances and areas of the original surface (`?h.smoothwm`), which is read from the surface's folder. The sphere is where
-subjects are compared (`mris_register`).
-
-recon-all runs it twice a hemisphere: quickly (`quick`) for the topology's correction, which gives `?h.qsphere.nofix`, and in full, which
-gives `?h.sphere`."""
+An inflated surface goes onto a sphere of radius 100 mm and unfolds there: a term for the distances to some of each vertex's
+neighbours and one for the triangles' areas move the vertices, coarsely first, and the last folds are smoothed out. recon-all
+runs it twice a hemisphere: quickly (`quick=True, max_passes=6, averages=128, seed=1234`) on `?h.inflated.nofix`, where the
+places that stay folded show the holes of the surface that `mris_fix_topology` repairs; and in full (`seed=1234`) on
+`?h.inflated`, which gives `?h.sphere`, the start of the registration to the average brain. The full call also reads the
+surface before its inflation, `?h.smoothwm`, beside the input."""
 spec = "specs/mris_sphere.md"
 records = ["freesurfer-mris-sphere"]
-returns = "The sphere (`output`), vertex for vertex the surface's."
+returns = "The sphere (`output`): the input's vertices and triangles, in the same order."
 example = """
-r = lx.freesurfer.mris_sphere("surf/lh.inflated", "surf/lh.sphere", seed=1234, n_threads=4)              # recon-all's call
-r = lx.freesurfer.mris_sphere("surf/lh.inflated.nofix", quick=True, passes=6, averages=128, seed=1234)   # its quick one
-r.output.vertices                                                                                        # 100 mm from the centre
+r = lx.freesurfer.mris_sphere("surf/lh.inflated", "surf/lh.sphere", seed=1234)             # recon-all's full call
+r = lx.freesurfer.mris_sphere("surf/lh.inflated.nofix", quick=True, max_passes=6, averages=128, seed=1234)
+r.output.vertices.shape
 """
 
 [arguments]
-surface = "surface: The inflated surface; its name says the hemisphere. In memory it has no folder, so only `quick` can use it."
+surface = "surface: The inflated surface; its name says the hemisphere (`lh.inflated`)."
 output = { is = "surface: The sphere.", out = true, main = true }
 
 [options]
-"-q" = { is = "flag: The quick form: triangles unfolded, distances left; it reads no other surface.", name = "quick" }
-"-seed" = "int: The seed of the random choice of the distances that are compared (recon-all: 1234); the clock without it."
-"-O" = { is = "str: The original surface's name in the surface's folder (`smoothwm`).", name = "original" }
-"-P" = { is = "int: How many passes the unfolding makes (1; 3 with `quick`).", name = "passes" }
-"-A" = { is = "int: Over how many neighbours the movement is averaged at first (1024; 32 with `quick`).", name = "averages" }
-"-N" = { is = "int: The steps of each round (25).", name = "steps" }
-"-I" = { is = "flag: Inflates the surface to a sphere first, as `quick` does.", name = "inflate" }
-"-L" = { is = "flag: Reads and prepares only, and writes nothing.", name = "load_only" }
-"-RADIUS" = "float: The sphere's radius (100 mm)."
-"-RA" = { is = "flag: The radius of the sphere that has the surface's area.", name = "area_radius" }
-"-dist" = "float: The weight of the distances between neighbours (1)."
-"-area" = "float: The weight of the triangles' areas (1)."
-"-curv" = "float: The weight of the curvature (0)."
+"-q" = { is = "flag: The quick form: the surface is inflated to a sphere first, only folded triangles are pushed apart, and folds may stay.", name = "quick" }
+"-p" = { is = "int: How many times the unfolding is repeated at most (1; 3 in the quick form, on which it has no effect).", name = "max_passes" }
+"-a" = { is = "int: How many times the first steps are averaged over neighbours (1024; 32 in the quick form).", name = "averages" }
+"-n" = { is = "int: The steps at each number of averages (25).", name = "steps" }
+"-tol" = "float: How little the error must fall for a stage to end (0.5; 0.1 in the quick form)."
+"-seed" = "int: The seed that draws the neighbours; without it, another sphere at every run."
+"-O" = { is = "str: The surface whose distances and areas are kept, by its name without the hemisphere (`smoothwm`).", name = "original" }
+"-vnum, -distances" = { is = "int int: How many rings of neighbours the distances are drawn from, and how many vertices of each (7 and 8).", name = "neighbors" }
+"-nbrs" = "int: How many rings around a vertex are taken whole (2; 1 in the quick form)."
+"-remove_negative" = "int: 0 leaves the triangles that stay folded (1; 0 in the quick form)."
+"-dist" = "float: The weight of the distances (1; 0 in the quick form)."
+"-area" = "float: The weight of the triangles' areas (1; 0 in the quick form)."
+"-NLAREA" = "float: The weight of a term that pushes folded triangles apart (0; 1 in the quick form)."
+"-PAREA" = "float: The weight of the areas' part along the sphere (0)."
+"-NLDIST" = "float: The weight of a term for distances that became too short or too long (0)."
+"-angle" = "float: The weight of the triangles' angles (0)."
+"-curv" = "float: The weight of a term that makes the curvature even (0)."
 "-spring" = "float: The weight of springs between neighbours (0)."
 "-tspring" = "float: The weight of the springs' part along the surface (0)."
-"-angle" = "float: The weight of the triangles' angles (0)."
-"-NLAREA" = "float: The weight of the areas that counts folded triangles most (0; 1 with `quick`)."
-"-PAREA" = "float: The weight of the areas compared as a whole (0)."
-"-NLDIST" = "float: The weight of the distances that counts the short ones most (0)."
-"-vnum, -distances" = { is = "int int: The distances that are compared: over so many rings of neighbours, and so many vertices a ring (7 and 8).", name = "distances" }
-"-nbrs" = "int: How many rings of neighbours the vertices next to each other are (2)."
-"-tol" = "float: The tolerance: how small a gain ends a round (0.5; 0.1 with `quick`)."
-"-dt" = "float: The size of a step (0.05)."
-"-B" = { is = "float: Multiplies the step.", name = "step_scale" }
-"-M" = { is = "float: Steps with this momentum instead of the search for each step's length.", name = "momentum" }
-"-lm" = "flag: Each step's length is searched for by halving."
-"-adaptive" = "flag: Steps that grow while the error falls."
-"-error_ratio" = "float: The rise of the error at which such a step is cut (1.03)."
-"-dt_inc" = "float: The growth of such a step (1.01)."
-"-dt_dec" = "float: Its cut (0.99)."
-"-remove_negative" = "int: Smooths away the triangles that are still folded at the end (1), or not (0)."
-"-avgs" = { is = "int: Smooths the original surface so many times before its distances are measured (0).", name = "smooth_original" }
-"-rotate" = "float float float: Turns the surface first, by three angles (degrees)."
-"-talairach" = { is = "flag: First moves the surface to Talairach space, where it knows its transform.", off = "-notal" }
-"-T" = { is = "transform volume: Moves the surface through a transform first, with the volume it belongs to.", name = "transform" }
-"-left-right-reverse" = "flag: Mirrors the surface first."
-"-D" = { is = "float: Shakes the vertices by so many mm first.", name = "disturb" }
-"-S" = { is = "float: A scale of the brain that the unfolding counts with (1).", name = "scale" }
-"-in" = { is = "int: The steps of the inflation (1000; 300 with `quick`).", name = "inflation_steps" }
-"-iavgs" = { is = "int: Its averages (0).", name = "inflation_averages" }
-"-itol" = { is = "float: Its tolerance (1).", name = "inflation_tolerance" }
-"-idt" = { is = "float: Its step (0.9).", name = "inflation_dt" }
-"-sphere" = { is = "float: The inflation's weight of the pull towards the sphere (0.025).", name = "inflation_sphere" }
-"-spring_norm" = { is = "float: Its weight of the springs, relative to the surface's size (1).", name = "inflation_spring_norm" }
-"-ispring" = { is = "float: Its weight of plain springs (0).", name = "inflation_spring" }
-"-itspring" = { is = "float: Its weight of the springs' part along the surface (0).", name = "inflation_tspring" }
-"-iarea" = { is = "float: Its weight of the triangles' areas (0).", name = "inflation_area" }
-"-inlarea" = { is = "float: The same, folded triangles most (0).", name = "inflation_nlarea" }
-"-convex" = { is = "float: Its weight of a push outwards where the surface is hollow (1).", name = "inflation_convexity" }
-"-expand" = { is = "float: Its weight of a push outwards everywhere (0).", name = "inflation_expansion" }
-"-remove-vol-geom, -no-vol-geom" = { is = "flag: Writes the sphere without the geometry of its volume.", name = "remove_vol_geom" }
+"-RADIUS" = "float: The sphere's radius in mm (100)."
+"-RA" = { is = "flag: The radius of the sphere that has the surface's own area.", name = "area_radius" }
+"-lm" = "flag: Each step's length is found by a binary search."
+"-m" = { is = "float: Steps with this momentum, each of one length.", name = "momentum" }
+"-adaptive" = "flag: Steps whose length grows and shrinks with the error."
+"-dt" = "float: The length of a step (0.05)."
+"-B" = { is = "float: With adaptive steps: the shortest step, as a part of `-dt` (1).", name = "shortest_step" }
+"-error_ratio" = "float: With adaptive steps: how much the error may grow before a step is taken back (1.03)."
+"-dt_inc" = "float: With adaptive steps: how a step grows after a good one (1.01)."
+"-dt_dec" = "float: With adaptive steps: how it shrinks after a bad one (0.99)."
+"-i" = { is = "flag: The surface is inflated to a sphere first, as in the quick form.", name = "inflate" }
+"-in" = { is = "int: The inflation's steps (1000; 300 in the quick form).", name = "inflation_steps" }
+"-iavgs" = { is = "int: The inflation's averages (0).", name = "inflation_averages" }
+"-idt" = { is = "float: The length of the inflation's steps (0.9).", name = "inflation_dt" }
+"-itol" = { is = "float: The inflation's tolerance (1).", name = "inflation_tol" }
+"-iarea" = { is = "float: The inflation's weight of the areas (0).", name = "inflation_area" }
+"-inlarea" = { is = "float: The inflation's weight of the folded triangles (0).", name = "inflation_nlarea" }
+"-ispring" = { is = "float: The inflation's weight of the springs (0).", name = "inflation_spring" }
+"-itspring" = { is = "float: The inflation's weight of the springs along the surface (0).", name = "inflation_tspring" }
+"-spring_norm" = "float: The inflation's weight of springs relative to the surface's size (1)."
+"-convex" = "float: The inflation's weight of a term that pushes hollows out (1)."
+"-sphere" = "float: The inflation's weight of the pull to a sphere (0.025)."
+"-expand" = "float: The inflation's weight of an outward push."
+"-avgs" = "int: How many times the original surface is smoothed before it is measured (0)."
+"-rotate" = "float float float: Turns the surface first by these angles in degrees."
+"-T" = { is = "transform volume: Moves the surface first by a transform, whose space the volume gives.", name = "transform" }
+"-talairach" = { is = "flag: Moves the surface first to Talairach space, where it knows its transform.", off = "-notal" }
+"-left-right-reverse" = "flag: Mirrors the surface first, left to right."
+"-D" = { is = "float: Moves every vertex by chance first, by up to this many mm.", name = "disturb" }
+"-remove-vol-geom, -no-vol-geom" = "flag: The sphere without the geometry of the volume the surface comes from."
 
 [left_out]
-"-openmp, -threads" = "`n_threads`"
-"-R, -rusage" = "read, and without an effect on anything"
-"-debug, -V, -W, -name" = "what the program says or writes while it runs"
-"--help, --usage, --version, -?, -H, -U" = "FreeSurfer's texts"
+"-threads, -openmp" = "`n_threads`"
+"-rusage, -R, -S" = "read, and without an effect on the sphere"
+"-L" = "nothing is unfolded and nothing written"
+"-V, -W, -name, -debug" = "a vertex to report on, snapshots and their name, and more messages, while the program runs"
+"--help, --usage, -h, -u, -?, --version" = "FreeSurfer's texts"

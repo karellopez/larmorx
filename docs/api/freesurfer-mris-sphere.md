@@ -1,14 +1,14 @@
 <!-- Written by `python -m larmorx_validation wrappers` from validation/wrappers/freesurfer/mris_sphere.toml: edit that. -->
-# mris_sphere (a surface unfolded onto a sphere)
+# mris_sphere (a surface of the cortex spread over a sphere)
 
-`lx.freesurfer.mris_sphere` (command line `larmorx freesurfer mris_sphere`) is FreeSurfer 8.2.0's `mris_sphere`. Unfolds an inflated surface of the cortex onto a sphere, with as little change of its distances and areas as it can.
+`lx.freesurfer.mris_sphere` (command line `larmorx freesurfer mris_sphere`) is FreeSurfer 8.2.0's `mris_sphere`. Spreads a closed surface of the cortex over a sphere, and keeps the distances along it as well as a sphere allows.
 
-The inflated surface is pushed onto a sphere of 100 mm; then its vertices slide on it, against folded triangles first and then towards
-the distances and areas of the original surface (`?h.smoothwm`), which is read from the surface's folder. The sphere is where
-subjects are compared (`mris_register`).
-
-recon-all runs it twice a hemisphere: quickly (`quick`) for the topology's correction, which gives `?h.qsphere.nofix`, and in full, which
-gives `?h.sphere`.
+An inflated surface goes onto a sphere of radius 100 mm and unfolds there: a term for the distances to some of each vertex's
+neighbours and one for the triangles' areas move the vertices, coarsely first, and the last folds are smoothed out. recon-all
+runs it twice a hemisphere: quickly (`quick=True, max_passes=6, averages=128, seed=1234`) on `?h.inflated.nofix`, where the
+places that stay folded show the holes of the surface that `mris_fix_topology` repairs; and in full (`seed=1234`) on
+`?h.inflated`, which gives `?h.sphere`, the start of the registration to the average brain. The full call also reads the
+surface before its inflation, `?h.smoothwm`, beside the input.
 
 It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 
@@ -21,14 +21,14 @@ use only; [licensing](../licensing.md)), which larmorx runs as a program of its 
 
 ## Python
 
-`lx.freesurfer.mris_sphere(surface, output=None, *, quick=False, seed=None, original=None, passes=None, averages=None, steps=None, inflate=False, load_only=False, radius=None, area_radius=False, dist=None, area=None, curv=None, spring=None, tspring=None, angle=None, nlarea=None, parea=None, nldist=None, distances=None, nbrs=None, tol=None, dt=None, step_scale=None, momentum=None, lm=False, adaptive=False, error_ratio=None, dt_inc=None, dt_dec=None, remove_negative=None, smooth_original=None, rotate=None, talairach=None, transform=None, left_right_reverse=False, disturb=None, scale=None, inflation_steps=None, inflation_averages=None, inflation_tolerance=None, inflation_dt=None, inflation_sphere=None, inflation_spring_norm=None, inflation_spring=None, inflation_tspring=None, inflation_area=None, inflation_nlarea=None, inflation_convexity=None, inflation_expansion=None, remove_vol_geom=False, n_threads=1, implementation="auto", rounding="auto", upstream_defects="fix")`
+`lx.freesurfer.mris_sphere(surface, output=None, *, quick=False, max_passes=None, averages=None, steps=None, tol=None, seed=None, original=None, neighbors=None, nbrs=None, remove_negative=None, dist=None, area=None, nlarea=None, parea=None, nldist=None, angle=None, curv=None, spring=None, tspring=None, radius=None, area_radius=False, lm=False, momentum=None, adaptive=False, dt=None, shortest_step=None, error_ratio=None, dt_inc=None, dt_dec=None, inflate=False, inflation_steps=None, inflation_averages=None, inflation_dt=None, inflation_tol=None, inflation_area=None, inflation_nlarea=None, inflation_spring=None, inflation_tspring=None, spring_norm=None, convex=None, sphere=None, expand=None, avgs=None, rotate=None, transform=None, talairach=None, left_right_reverse=False, disturb=None, remove_vol_geom=False, n_threads=1, implementation="auto", rounding="auto", upstream_defects="fix")`
 
 ```python
 import larmorx as lx
 
-r = lx.freesurfer.mris_sphere("surf/lh.inflated", "surf/lh.sphere", seed=1234, n_threads=4)              # recon-all's call
-r = lx.freesurfer.mris_sphere("surf/lh.inflated.nofix", quick=True, passes=6, averages=128, seed=1234)   # its quick one
-r.output.vertices                                                                                        # 100 mm from the centre
+r = lx.freesurfer.mris_sphere("surf/lh.inflated", "surf/lh.sphere", seed=1234)             # recon-all's full call
+r = lx.freesurfer.mris_sphere("surf/lh.inflated.nofix", quick=True, max_passes=6, averages=128, seed=1234)
+r.output.vertices.shape
 ```
 
 Volumes are files (`.mgz`, `.mgh` and NIfTI are read as they are) or images in memory, surfaces files or `lx.freesurfer.Surface`, values
@@ -52,63 +52,62 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 
 | `mris_sphere` | Python | Meaning |
 |---|---|---|
-| `-q` | `quick=True` | The quick form: triangles unfolded, distances left; it reads no other surface. |
-| `-seed` | `seed` | The seed of the random choice of the distances that are compared (recon-all: 1234); the clock without it. |
-| `-O` | `original` | The original surface's name in the surface's folder (`smoothwm`). |
-| `-P` | `passes` | How many passes the unfolding makes (1; 3 with `quick`). |
-| `-A` | `averages` | Over how many neighbours the movement is averaged at first (1024; 32 with `quick`). |
-| `-N` | `steps` | The steps of each round (25). |
-| `-I` | `inflate=True` | Inflates the surface to a sphere first, as `quick` does. |
-| `-L` | `load_only=True` | Reads and prepares only, and writes nothing. |
-| `-RADIUS` | `radius` | The sphere's radius (100 mm). |
-| `-RA` | `area_radius=True` | The radius of the sphere that has the surface's area. |
-| `-dist` | `dist` | The weight of the distances between neighbours (1). |
-| `-area` | `area` | The weight of the triangles' areas (1). |
-| `-curv` | `curv` | The weight of the curvature (0). |
+| `-q` | `quick=True` | The quick form: the surface is inflated to a sphere first, only folded triangles are pushed apart, and folds may stay. |
+| `-p` | `max_passes` | How many times the unfolding is repeated at most (1; 3 in the quick form, on which it has no effect). |
+| `-a` | `averages` | How many times the first steps are averaged over neighbours (1024; 32 in the quick form). |
+| `-n` | `steps` | The steps at each number of averages (25). |
+| `-tol` | `tol` | How little the error must fall for a stage to end (0.5; 0.1 in the quick form). |
+| `-seed` | `seed` | The seed that draws the neighbours; without it, another sphere at every run. |
+| `-O` | `original` | The surface whose distances and areas are kept, by its name without the hemisphere (`smoothwm`). |
+| `-vnum`, `-distances` | `neighbors` | How many rings of neighbours the distances are drawn from, and how many vertices of each (7 and 8). |
+| `-nbrs` | `nbrs` | How many rings around a vertex are taken whole (2; 1 in the quick form). |
+| `-remove_negative` | `remove_negative` | 0 leaves the triangles that stay folded (1; 0 in the quick form). |
+| `-dist` | `dist` | The weight of the distances (1; 0 in the quick form). |
+| `-area` | `area` | The weight of the triangles' areas (1; 0 in the quick form). |
+| `-NLAREA` | `nlarea` | The weight of a term that pushes folded triangles apart (0; 1 in the quick form). |
+| `-PAREA` | `parea` | The weight of the areas' part along the sphere (0). |
+| `-NLDIST` | `nldist` | The weight of a term for distances that became too short or too long (0). |
+| `-angle` | `angle` | The weight of the triangles' angles (0). |
+| `-curv` | `curv` | The weight of a term that makes the curvature even (0). |
 | `-spring` | `spring` | The weight of springs between neighbours (0). |
 | `-tspring` | `tspring` | The weight of the springs' part along the surface (0). |
-| `-angle` | `angle` | The weight of the triangles' angles (0). |
-| `-NLAREA` | `nlarea` | The weight of the areas that counts folded triangles most (0; 1 with `quick`). |
-| `-PAREA` | `parea` | The weight of the areas compared as a whole (0). |
-| `-NLDIST` | `nldist` | The weight of the distances that counts the short ones most (0). |
-| `-vnum`, `-distances` | `distances` | The distances that are compared: over so many rings of neighbours, and so many vertices a ring (7 and 8). |
-| `-nbrs` | `nbrs` | How many rings of neighbours the vertices next to each other are (2). |
-| `-tol` | `tol` | The tolerance: how small a gain ends a round (0.5; 0.1 with `quick`). |
-| `-dt` | `dt` | The size of a step (0.05). |
-| `-B` | `step_scale` | Multiplies the step. |
-| `-M` | `momentum` | Steps with this momentum instead of the search for each step's length. |
-| `-lm` | `lm=True` | Each step's length is searched for by halving. |
-| `-adaptive` | `adaptive=True` | Steps that grow while the error falls. |
-| `-error_ratio` | `error_ratio` | The rise of the error at which such a step is cut (1.03). |
-| `-dt_inc` | `dt_inc` | The growth of such a step (1.01). |
-| `-dt_dec` | `dt_dec` | Its cut (0.99). |
-| `-remove_negative` | `remove_negative` | Smooths away the triangles that are still folded at the end (1), or not (0). |
-| `-avgs` | `smooth_original` | Smooths the original surface so many times before its distances are measured (0). |
-| `-rotate` | `rotate` | Turns the surface first, by three angles (degrees). |
-| `-talairach`; `-notal` | `talairach=True`; `False` | First moves the surface to Talairach space, where it knows its transform. |
-| `-T` | `transform` | Moves the surface through a transform first, with the volume it belongs to. |
-| `-left-right-reverse` | `left_right_reverse=True` | Mirrors the surface first. |
-| `-D` | `disturb` | Shakes the vertices by so many mm first. |
-| `-S` | `scale` | A scale of the brain that the unfolding counts with (1). |
-| `-in` | `inflation_steps` | The steps of the inflation (1000; 300 with `quick`). |
-| `-iavgs` | `inflation_averages` | Its averages (0). |
-| `-itol` | `inflation_tolerance` | Its tolerance (1). |
-| `-idt` | `inflation_dt` | Its step (0.9). |
-| `-sphere` | `inflation_sphere` | The inflation's weight of the pull towards the sphere (0.025). |
-| `-spring_norm` | `inflation_spring_norm` | Its weight of the springs, relative to the surface's size (1). |
-| `-ispring` | `inflation_spring` | Its weight of plain springs (0). |
-| `-itspring` | `inflation_tspring` | Its weight of the springs' part along the surface (0). |
-| `-iarea` | `inflation_area` | Its weight of the triangles' areas (0). |
-| `-inlarea` | `inflation_nlarea` | The same, folded triangles most (0). |
-| `-convex` | `inflation_convexity` | Its weight of a push outwards where the surface is hollow (1). |
-| `-expand` | `inflation_expansion` | Its weight of a push outwards everywhere (0). |
-| `-remove-vol-geom`, `-no-vol-geom` | `remove_vol_geom=True` | Writes the sphere without the geometry of its volume. |
-| `<surface>` | `surface` | The inflated surface; its name says the hemisphere. In memory it has no folder, so only `quick` can use it. |
+| `-RADIUS` | `radius` | The sphere's radius in mm (100). |
+| `-RA` | `area_radius=True` | The radius of the sphere that has the surface's own area. |
+| `-lm` | `lm=True` | Each step's length is found by a binary search. |
+| `-m` | `momentum` | Steps with this momentum, each of one length. |
+| `-adaptive` | `adaptive=True` | Steps whose length grows and shrinks with the error. |
+| `-dt` | `dt` | The length of a step (0.05). |
+| `-B` | `shortest_step` | With adaptive steps: the shortest step, as a part of `-dt` (1). |
+| `-error_ratio` | `error_ratio` | With adaptive steps: how much the error may grow before a step is taken back (1.03). |
+| `-dt_inc` | `dt_inc` | With adaptive steps: how a step grows after a good one (1.01). |
+| `-dt_dec` | `dt_dec` | With adaptive steps: how it shrinks after a bad one (0.99). |
+| `-i` | `inflate=True` | The surface is inflated to a sphere first, as in the quick form. |
+| `-in` | `inflation_steps` | The inflation's steps (1000; 300 in the quick form). |
+| `-iavgs` | `inflation_averages` | The inflation's averages (0). |
+| `-idt` | `inflation_dt` | The length of the inflation's steps (0.9). |
+| `-itol` | `inflation_tol` | The inflation's tolerance (1). |
+| `-iarea` | `inflation_area` | The inflation's weight of the areas (0). |
+| `-inlarea` | `inflation_nlarea` | The inflation's weight of the folded triangles (0). |
+| `-ispring` | `inflation_spring` | The inflation's weight of the springs (0). |
+| `-itspring` | `inflation_tspring` | The inflation's weight of the springs along the surface (0). |
+| `-spring_norm` | `spring_norm` | The inflation's weight of springs relative to the surface's size (1). |
+| `-convex` | `convex` | The inflation's weight of a term that pushes hollows out (1). |
+| `-sphere` | `sphere` | The inflation's weight of the pull to a sphere (0.025). |
+| `-expand` | `expand` | The inflation's weight of an outward push. |
+| `-avgs` | `avgs` | How many times the original surface is smoothed before it is measured (0). |
+| `-rotate` | `rotate` | Turns the surface first by these angles in degrees. |
+| `-T` | `transform` | Moves the surface first by a transform, whose space the volume gives. |
+| `-talairach`; `-notal` | `talairach=True`; `False` | Moves the surface first to Talairach space, where it knows its transform. |
+| `-left-right-reverse` | `left_right_reverse=True` | Mirrors the surface first, left to right. |
+| `-D` | `disturb` | Moves every vertex by chance first, by up to this many mm. |
+| `-remove-vol-geom`, `-no-vol-geom` | `remove_vol_geom=True` | The sphere without the geometry of the volume the surface comes from. |
+| `<surface>` | `surface` | The inflated surface; its name says the hemisphere (`lh.inflated`). |
 | `<output>` | `output` | The sphere. Without a name it comes back in memory. |
-| `-openmp`, `-threads` | `n_threads` | |
-| `-R`, `-rusage` | | Read, and without an effect on anything. |
-| `-debug`, `-V`, `-W`, `-name` | | What the program says or writes while it runs. |
-| `--help`, `--usage`, `--version`, `-?`, `-H`, `-U` | | FreeSurfer's texts. |
+| `-threads`, `-openmp` | `n_threads` | |
+| `-rusage`, `-R`, `-S` | | Read, and without an effect on the sphere. |
+| `-L` | | Nothing is unfolded and nothing written. |
+| `-V`, `-W`, `-name`, `-debug` | | A vertex to report on, snapshots and their name, and more messages, while the program runs. |
+| `--help`, `--usage`, `-h`, `-u`, `-?`, `--version` | | FreeSurfer's texts. |
 | `--n-threads`, `OMP_NUM_THREADS` | `n_threads` | The threads, 0 every processor; the result does not depend on it. |
 | `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto` or `replica`. |
 | `--rounding`, `LARMORX_ROUNDING` | `rounding` | `auto`, `exact` or `original`: whose last bits the exponentials, sines and the like have ([architecture](../architecture.md)). |

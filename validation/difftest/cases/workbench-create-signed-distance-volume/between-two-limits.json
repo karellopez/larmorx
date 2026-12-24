@@ -1,0 +1,61 @@
+{
+ "defect": "WB-40",
+ "description": "the defect's own case: two limits close to each other",
+ "expect": "pass",
+ "found": {
+  "detail": "1323 of 2448 voxels keep what a step offered them",
+  "n": 0,
+  "seed": "relay 5",
+  "shrink_moves": [],
+  "signature": [
+   "corrected (WB-40)"
+  ]
+ },
+ "id": "between-two-limits",
+ "implementations": [
+  "replica"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "seed": 184
+  },
+  "features": {
+   "extreme": false
+  },
+  "groups": [
+   {
+    "args": [
+     "drawn.surf.gii",
+     "drawn.nii.gz",
+     "out.nii.gz",
+     "-exact-limit",
+     "4.89",
+     "-approx-limit",
+     "6.9",
+     "-approx-neighborhood",
+     "3",
+     "-roi-out",
+     "roi.nii.gz"
+    ],
+    "name": "words",
+    "optional": false
+   }
+  ],
+  "inputs": {},
+  "n": 0,
+  "options": [
+   "-approx-limit",
+   "-approx-neighborhood",
+   "-exact-limit",
+   "-roi-out"
+  ],
+  "seed": "relay 5",
+  "tool": "workbench-create-signed-distance-volume"
+ },
+ "rule": "A",
+ "status": "register",
+ "suite": "workbench-create-signed-distance-volume",
+ "tier": "smoke",
+ "tool": "workbench-create-signed-distance-volume"
+}

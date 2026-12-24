@@ -18,6 +18,9 @@ from larmorx_validation.parity.workbench_content import Gifti
 
 SUITES = ("metric-dilate", "volume-to-surface-mapping", "metric-resample", "surface-resample", "surface-sphere-project-unproject")  # fmt: skip
 
+#: The defects of Workbench's that the proof of ties knows how to repeat.
+REPEATED = {"WB-11", "WB-25", "WB-27"}
+
 
 def among(choices: list[workbench_ties.Choice], x: np.ndarray, limit: float) -> bool:
     """Whether an answer is among the choices."""
@@ -46,8 +49,8 @@ class Look:
         words = [f"-{name}", *text.split()]
         (code, _, _, files), _ = at.run(words, "official")
         (_, _, _, corrected), notices = at.run(words, "fix")
-        if {*workbench.ids(notices)} - {"WB-27"}:
-            # (the specification says what is right; a defect of Workbench's is not repeated here)
+        if {*workbench.ids(notices)} - REPEATED:
+            # (the specification says what is right; these defects of Workbench's are not repeated here)
             files = corrected
             self.how["(lines with a defect of Workbench's, corrected)"] += 1
         line = workbench_ties.Line.of(words, at.given)

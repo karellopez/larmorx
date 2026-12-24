@@ -11,3 +11,6 @@ bytemuck = { workspace = true, features = ["extern_crate_alloc"] }
 flate2.workspace = true
 larmorx-core.workspace = true
 rayon.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -12,7 +12,7 @@ from contextlib import contextmanager
 
 import numpy as np
 
-from larmorx import _defects, _replica
+from larmorx import _core, _defects, _replica
 from larmorx._replica import Implementation
 from larmorx.image import Image
 from larmorx.workbench._files import Metric, MetricLike, PathLike, Surface, SurfaceLike
@@ -29,18 +29,15 @@ class Call:
         _defects.check(upstream_defects)
         if n_threads < 0:
             raise ValueError("n_threads must be 0 (every logical CPU) or a number of threads")
-        selected = _replica.select("workbench", TOOL, implementation)
-        if selected is None:
-            raise NotImplementedError(
-                "larmorx has no clean room of wb_command yet: implementation must be 'auto' or "
-                "'replica'"
-            )
-        self._selected = selected
+        self._selected = _replica.select("workbench", TOOL, implementation)
+        self._any = _replica.implementation_name(implementation, warn=False) == "auto"
         self._defects = upstream_defects
         self._threads = n_threads
         self._provenance = provenance
         self._folder = ""
-        self.implementation: Implementation = selected.implementation()
+        self.implementation: Implementation = (
+            _replica.CLEAN_ROOM if self._selected is None else self._selected.implementation()
+        )
         self.log = ""
 
     @contextmanager
@@ -98,22 +95,42 @@ class Call:
 
     def run(self, command: str, args: Sequence[str]) -> None:
         """Runs ``wb_command -<command> <args>``; the original's defects it met become warnings."""
-        options = [] if self._provenance else ["-disable-provenance"]
-        process = _replica.run(
-            self._selected,
-            [f"-{command}", *args, *options],
-            cwd=self._folder,
-            n_threads=self._threads,
-            upstream_defects=self._defects,
-        )
+        words = [f"-{command}", *args]
+        if not self._provenance:
+            words.append("-disable-provenance")
+        if self._selected is None:
+            said = self._clean_room(command, words)
+        else:
+            said = _replica.run(
+                self._selected,
+                words,
+                cwd=self._folder,
+                n_threads=self._threads,
+                upstream_defects=self._defects,
+            ).stderr
         lines = []
-        for line in process.stderr.splitlines(keepends=True):
+        for line in said.splitlines(keepends=True):
             notice = _defects.parse_line(line)
             if notice is None:
                 lines.append(line)
             else:
                 warnings.warn(notice, stacklevel=4)
         self.log = "".join(lines)
+
+    def _clean_room(self, command: str, words: list[str]) -> str:
+        """Runs the clean room, in this process; what it said."""
+        if f"-{command}" not in _core.workbench_commands():
+            if self._any:
+                # (raises: it is not installed, and says how to install it)
+                _replica.select("workbench", TOOL, "replica")
+            raise NotImplementedError(
+                f"larmorx's clean room of wb_command has no -{command} yet: implementation must be "
+                "'auto' or 'replica'"
+            )
+        code, _, said = _core.workbench_run(words, self._folder, self._threads, self._defects)
+        if code != 0:
+            raise ValueError(f"wb_command -{command}: {said.rpartition('ERROR: ')[2].strip()}")
+        return said
 
     def keep(self, name: str, out: PathLike | None) -> str:
         """The output file, copied to ``out`` when it is given; its whole name in the folder."""

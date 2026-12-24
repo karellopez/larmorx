@@ -48,6 +48,18 @@ def replica_find(family: str, tool: str, dirs: list[str]) -> Path | None:
     ``PATH``), or ``None`` (not found, or built in); ``ValueError`` if the variable names no
     file, ``KeyError`` if the tool has no replica."""
 
+def workbench_commands() -> list[str]:
+    """The commands of ``wb_command`` that larmorx's clean room has (``-metric-mask``, ...)."""
+
+def workbench_run(
+    args: list[str],
+    cwd: str | None = None,
+    n_threads: int = 0,
+    upstream_defects: str = "fix",
+) -> tuple[int, str, str]:
+    """Run the clean room's ``wb_command`` with these arguments in this process:
+    ``(exit status, standard output, standard error)``; relative names start in ``cwd``."""
+
 def tedana_t2smap_cleanroom(
     args: list[str],
     env: list[tuple[str, str]],

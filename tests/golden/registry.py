@@ -1121,20 +1121,13 @@ def image_math_operations() -> list[str]:
 #: clean-room original came on 2026-11-08 (its cases below). ``lx.tedana.t2smap`` ran tedana's
 #: t2smap with only its replica (``larmorx-gpl``, since 2026-11-08, its cases in ``crates-gpl``)
 #: until its clean-room original was wired in on 2026-11-12 (its cases below). Since 2026-12-23
-#: ``lx.workbench``'s functions run Connectome Workbench's commands with only their replicas.
+#: ``lx.workbench``'s functions whose commands of Connectome Workbench have no clean room yet.
 REPLICA_ONLY_FUNCTIONS: dict[str, str] = {
     "lx.workbench.create_signed_distance_volume": "workbench wb_command -create-signed-distance-volume",
     "lx.workbench.metric_dilate": "workbench wb_command -metric-dilate",
     "lx.workbench.metric_fill_holes": "workbench wb_command -metric-fill-holes",
-    "lx.workbench.metric_mask": "workbench wb_command -metric-mask",
     "lx.workbench.metric_remove_islands": "workbench wb_command -metric-remove-islands",
-    "lx.workbench.metric_resample": "workbench wb_command -metric-resample",
-    "lx.workbench.surface_affine_regression": "workbench wb_command -surface-affine-regression",
-    "lx.workbench.surface_apply_affine": "workbench wb_command -surface-apply-affine",
     "lx.workbench.surface_apply_warpfield": "workbench wb_command -surface-apply-warpfield",
-    "lx.workbench.surface_modify_sphere": "workbench wb_command -surface-modify-sphere",
-    "lx.workbench.surface_resample": "workbench wb_command -surface-resample",
-    "lx.workbench.surface_sphere_project_unproject": "workbench wb_command -surface-sphere-project-unproject",
     "lx.workbench.volume_to_surface_mapping": "workbench wb_command -volume-to-surface-mapping",
 }
 
@@ -11787,6 +11780,125 @@ def _(ctx: Context) -> dict[str, Any]:
     moved = lx.freesurfer.mri_binarize(ctx.dir / "seg.mgh", replace={2: 3, 3: 41})
     memory = lx.freesurfer.mri_binarize((grid, affine), minimum=40, erode=1, erode_neighbours="face", bounding_box=1, n_threads=2)  # fmt: skip
     return {"labels": labels.data, "moved": moved.data, "memory": memory.data, "affine": memory.affine}  # fmt: skip
+
+
+def _workbench_ball(n: int, rng: np.random.Generator, shaken: float = 0.0) -> lx.workbench.Surface:
+    """An octahedron whose triangles are divided ``n`` times, its vertices moved a little, on a sphere of
+    radius 100 (whole numbers and square roots alone)."""
+    seen: dict[tuple[int, int, int], int] = {}
+    triangles = []
+    for x, y, z in ((x, y, z) for x in (1, -1) for y in (1, -1) for z in (1, -1)):
+
+        def at(i: int, j: int, x: int = x, y: int = y, z: int = z) -> int:
+            return seen.setdefault((x * (n - i - j), y * i, z * j), len(seen))
+
+        for i in range(n):
+            for j in range(n - i):
+                some = [(at(i, j), at(i + 1, j), at(i, j + 1))]
+                if i + j < n - 1:
+                    some.append((at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)))
+                triangles += some if x * y * z > 0 else [(a, c, b) for a, b, c in some]
+    points = np.array(list(seen), float) + rng.integers(-64, 65, (len(seen), 3)) / 64 * shaken
+    points *= 100 / np.sqrt((points * points).sum(1, keepdims=True))
+    return lx.workbench.Surface(points.astype(np.float32), np.array(triangles), "CortexLeft")
+
+
+_WORKBENCH_CLEAN = {"implementation": "clean-room", "n_threads": 2, "provenance": False}
+
+
+@case("py.workbench.surfaces", covers=("lx.workbench.metric_mask", "lx.workbench.surface_affine_regression", "lx.workbench.surface_apply_affine", "lx.workbench.surface_modify_sphere"))  # fmt: skip
+def _(ctx: Context) -> dict[str, Any]:
+    """The clean room of Workbench's simple commands: a mask with NaN and -0 on both sides, an affine from
+    millimetres and one of FLIRT's between two volumes, the affine between two surfaces, a sphere moved to
+    the origin and given another radius."""
+    rng, wb = np.random.default_rng(31), lx.workbench
+    ball = _workbench_ball(6, rng, 0.25)
+    n = len(ball.coordinates)
+    values = rng.integers(-500, 500, (n, 3)).astype(np.float32) / 16
+    values[::7, 1], values[1::7, 2] = np.nan, -0.0
+    masked = wb.metric_mask(values, rng.integers(-1, 2, n) * 0.5, **_WORKBENCH_CLEAN)
+    affine = np.array([[0.9, 0.1, -0.02, 3], [-0.1, 1.05, 0.03, -7.5], [0.01, 0.02, 0.97, 10]])
+    moved = wb.surface_apply_affine(ball, affine, **_WORKBENCH_CLEAN)
+    volumes = [
+        lx.Image(np.zeros(shape, np.uint8), np.array(m, float))
+        for shape, m in (
+            ((9, 11, 7), [[-2, 0, 0, 9], [0, 2, 0, -8], [0, 0, 3, 7], [0, 0, 0, 1]]),
+            ((8, 8, 8), [[1, 0.25, 0, -4], [-0.25, 1, 0, 5], [0, 0, 1, 6], [0, 0, 0, 1]]),
+        )
+    ]
+    flirt = wb.surface_apply_affine(
+        ball, affine, flirt=(volumes[0], volumes[1]), **_WORKBENCH_CLEAN
+    )
+    sphere = wb.surface_modify_sphere(moved, 42.5, recenter=True, **_WORKBENCH_CLEAN)
+    return {
+        "masked": np.nan_to_num(masked.data, nan=1e9),
+        "moved": moved.coordinates,
+        "flirt": flirt.coordinates,
+        "affine": np.array(wb.surface_affine_regression(ball, flirt, **_WORKBENCH_CLEAN).matrix),
+        "sphere": sphere.coordinates,
+    }
+
+
+def _workbench_meshes(mode: str) -> dict[str, Any]:
+    """Values, a surface and a sphere taken to another mesh; one triangle has two corners at one place."""
+    rng, wb = np.random.default_rng(32), lx.workbench
+    fine, coarse = _workbench_ball(11, rng, 0.2), _workbench_ball(7, rng, 0.3)
+    joined = coarse.coordinates.copy()
+    joined[coarse.triangles[20, 0]] = joined[coarse.triangles[20, 1]]
+    coarse = wb.Surface(joined, coarse.triangles, "CortexLeft")
+    n = len(fine.coordinates)
+    shapes = [
+        wb.Surface(s.coordinates * np.float32([0.5, 0.75, 0.25]), s.triangles, "CortexLeft")
+        for s in (fine, coarse)
+    ]
+    how = {**_WORKBENCH_CLEAN, "upstream_defects": mode}
+    values = rng.integers(-4000, 4000, (n, 2)).astype(np.float32) / 32
+    region = rng.integers(0, 4, n) > 0
+    down = wb.metric_resample(values, fine, coarse, "ADAP_BARY_AREA", area_surfs=(shapes[0], shapes[1]), current_roi=region, valid_roi=True, **how)  # fmt: skip
+    up = wb.metric_resample(down.data, coarse, fine, "BARYCENTRIC", largest=True, **how)
+    surface = wb.surface_resample(shapes[1], coarse, fine, **how)
+    after = _workbench_ball(7, np.random.default_rng(33), 0.6)
+    after = wb.Surface(after.coordinates, coarse.triangles, "CortexRight")
+    moved = wb.surface_sphere_project_unproject(fine, coarse, after, **how)
+    assert down.valid is not None
+    return {"down": down.data, "valid": down.valid.data, "up": up.data, "surface": surface.coordinates, "moved": moved.coordinates}  # fmt: skip
+
+
+@case("py.workbench.meshes", covers=("lx.workbench.metric_resample", "lx.workbench.surface_resample", "lx.workbench.surface_sphere_project_unproject"))  # fmt: skip
+def _(ctx: Context) -> dict[str, Any]:
+    """The clean room of Workbench's commands from one mesh to another, a triangle without an inside taken
+    for its edges (WB-11 corrected)."""
+    return _workbench_meshes("fix")
+
+
+@case("py.workbench.meshes.reproduce")
+def _(ctx: Context) -> dict[str, Any]:
+    """The same with Workbench's half-line in that triangle's place (WB-11)."""
+    return _workbench_meshes(REPRODUCE)
+
+
+@case("cli.workbench.wb_command", covers=("cli:workbench wb_command",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx workbench wb_command``'s clean room: a file it writes, byte for byte (its own compressor), and
+    a line that is refused."""
+    rng = np.random.default_rng(34)
+    ball = _workbench_ball(5, rng, 0.25)
+    n = len(ball.coordinates)
+    ball.save(ctx.dir / "in.surf.gii")
+    values = rng.integers(-500, 500, (n, 2)).astype(np.float32) / 16
+    lx.workbench.Metric(values, ("one", "a <b>"), "CortexLeft").save(ctx.dir / "in.func.gii")
+    line = ("--n-threads", "2", "workbench", "wb_command")
+    files = [str(ctx.dir / f) for f in ("in.func.gii", "in.func.gii", "out.func.gii")]
+    cli(*line, "-metric-mask", *files, "-disable-provenance")
+    spheres = [str(ctx.dir / f) for f in ("in.surf.gii", "out.surf.gii")]
+    cli(*line, "-surface-modify-sphere", spheres[0], "50", spheres[1], "-disable-provenance")
+    refused, _ = cli_status(*line, "-metric-mask", *files, "-column", "3")
+    return {
+        "metric": (ctx.dir / "out.func.gii").read_bytes(),
+        "surface": (ctx.dir / "out.surf.gii").read_bytes(),
+        "hints": cli(*line, "-completion", "-metric-mask", "a").encode(),
+        "refused": str(refused).encode(),
+    }
 
 
 @case("py.workbench.files", covers=("lx.workbench.Metric.load", "lx.workbench.Metric.save", "lx.workbench.Surface.load", "lx.workbench.Surface.save"))  # fmt: skip

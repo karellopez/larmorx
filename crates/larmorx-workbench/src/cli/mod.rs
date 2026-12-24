@@ -22,6 +22,16 @@ use run::Run;
 /// The programs of `larmorx workbench`.
 pub const TOOLS: &[&str] = &["wb_command"];
 
+/// Commands that the replica has and the clean room gets later.
+const LATER: [&str; 6] = [
+    "-create-signed-distance-volume",
+    "-metric-dilate",
+    "-metric-fill-holes",
+    "-metric-remove-islands",
+    "-surface-apply-warpfield",
+    "-volume-to-surface-mapping",
+];
+
 /// The status of every failure.
 pub const FAILED: u8 = 255;
 
@@ -130,6 +140,11 @@ fn operation(
     }
     let alone = changed.args.len() == 1;
     let Some((command, action)) = COMMANDS.iter().find(|(c, _)| c.switch == switch) else {
+        if LATER.contains(&switch.as_str()) {
+            return Err(Failure(format!(
+                "larmorx's clean room of wb_command does not have {switch} yet. The replica has it: pip install larmorx-gpl, or install larmorx[all]"
+            )));
+        }
         if !alone {
             return Err(Failure(format!("Command \"{switch}\" not found.")));
         }

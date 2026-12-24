@@ -6700,14 +6700,14 @@ def test_mris_place_surface_replica_needs_no_more_memory_than_freesurfer(
             assert c.same, f"mris_place_surface {name} ({mode}): {c.verdict} {c.detail}"
 
 
-def _original_peak_of(call: list[str], where: Path) -> tuple[int, float, str]:
-    """A FreeSurfer program run in a folder: its exit status, peak memory (MiB) and output. Never
-    stored: the cache's key does not hold the folder's files."""
+def _original_peak_of(call: list[str], where: Path, **more: str) -> tuple[int, float, str]:
+    """A FreeSurfer program run in a folder (``more``: variables): its exit status, peak memory (MiB)
+    and output. Never stored: the cache's key does not hold the folder's files."""
     from larmorx_validation.freesurfer_unit import freesurfer_env
 
     home = freesurfer_env()
     folder = f"{home['FREESURFER_HOME']}/bin"
-    env = {"PATH": f"{folder}:/usr/bin:/bin", "LC_ALL": "C", "FS_DISABLE_LANG": "1", **home}
+    env = {"PATH": f"{folder}:/usr/bin:/bin", "LC_ALL": "C", "FS_DISABLE_LANG": "1", **home, **more}
     policy = oracle_cache.Policy(
         threads=1, family="freesurfer", never="its folder is not in the key"
     )
@@ -6794,6 +6794,10 @@ FS_WRITERS_CASES = [
     ("mri_convert", "bytes.mgz -rl float.mgh -rt cubic out.mgh"),
     ("mri_convert", "float.mgh -at t.xfm out.mgh"),
     ("mri_convert", "bytes.mgz --fwhm 2 out.mgh"),
+    ("mri_convert", "bytes.mgz out.mnc"),
+    ("mri_vol2vol", "--mov bytes.mgz --targ float.mgh --regheader --nearest --o out.mgh"),
+    ("mri_vol2vol", "--mov float.mgh --targ bytes.mgz --regheader --rot 3 4 5 --o out.mgh"),
+    ("mri_vol2vol", "--mov bytes.mgz --downsample 2 2 2 --o out.mgh"),
 ]
 
 
@@ -6823,9 +6827,11 @@ def test_freesurfer_writers_clean_rooms_need_no_more_memory_than_freesurfer(
     (tmp_path / "s" / "mri").mkdir(parents=True)
     (tmp_path / "t.xfm").write_text(suite.transforms()["tal.xfm"])
     call = [program, *line.split()]
-    code, theirs, _ = _original_peak_of(call, tmp_path)
+    more = {"SUBJECTS_DIR": str(tmp_path)} if program == "mri_vol2vol" else {}
+    code, theirs, _ = _original_peak_of(call, tmp_path, **more)
     cmd = [sys.executable, "-m", "larmorx", "freesurfer", *call]
-    mine_code, mib, entry, _ = larmorx_peak(cmd, dict(os.environ), tmp_path, theirs, lambda: None)
+    env = dict(os.environ) | more | ({"FREESURFER_HOME": str(tmp_path)} if more else {})
+    mine_code, mib, entry, _ = larmorx_peak(cmd, env, tmp_path, theirs, lambda: None)
     assert code == mine_code == 0
     print(f"{program} {line}: larmorx {mib:.1f} MiB, FreeSurfer {theirs:.1f}")
     assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, FreeSurfer {theirs:.1f}"

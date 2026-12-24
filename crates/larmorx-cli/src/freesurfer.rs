@@ -60,10 +60,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     volumes("mri_binarize"),
     CleanRoom {
         tool: "mri_ca_label",
-        no_replica: Some(
-            "the replicas of FreeSurfer's programs get their own package, larmorx-freesurfer, \
-             which is not released yet",
-        ),
+        no_replica: None,
         run: mri_ca_label,
         // the atlas is an argument, a file the caller has
         data: |_| None,
@@ -507,7 +504,7 @@ mod tests {
     #[test]
     fn mri_ca_label_answers() {
         let tool = "mri_ca_label";
-        assert!(no_replica(tool).is_some_and(|w| w.contains("larmorx-freesurfer")));
+        assert!(no_replica(tool).is_none());
         let (code, out, err) = capture(tool, &["--version"], &[]);
         assert_eq!((code, err.as_str()), (0, ""));
         assert!(out.starts_with("mri_ca_label"), "{out}");

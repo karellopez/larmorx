@@ -4,6 +4,7 @@
 pub mod affine;
 pub mod mask;
 pub mod project;
+pub mod region;
 pub mod regression;
 pub mod resample;
 pub mod sphere;

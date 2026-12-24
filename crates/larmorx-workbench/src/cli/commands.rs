@@ -1,14 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The commands: what each takes, reads, does and writes.
 
-use super::grammar::{Command, Kind, Opt};
+use super::grammar::{Command, Kind, Opt, Param};
 use super::run::Run;
+use crate::metric::Metric;
 use crate::ops;
 use crate::ops::resample::{Areas, Meshes, Method};
-use crate::report::Failure;
+use crate::report::{Failure, Report};
+use crate::surface::Surface;
 
 /// A command and what it does with its arguments.
 pub type Entry = (Command, fn(&mut Run) -> Result<(), Failure>);
+
+/// What the commands about a region of a surface take.
+const REGION: &[Param] = &[
+    (Kind::Surface, "surface", "the surface"),
+    (Kind::Metric, "metric-in", "the region: values above 0"),
+    (Kind::MetricOut, "metric-out", "output - the region changed"),
+];
+
+/// Areas of the vertices that are not the surface's own.
+const AREAS: &[Opt] = &[Opt {
+    switch: "-corrected-areas",
+    help: "the vertices' areas from a metric, for a group's mean surface",
+    params: &[(
+        Kind::Metric,
+        "area-metric",
+        "the areas, in its first column",
+    )],
+    options: &[],
+}];
 
 /// Every command larmorx's clean room has, by its switch.
 pub static COMMANDS: &[Entry] = &[
@@ -38,6 +59,26 @@ pub static COMMANDS: &[Entry] = &[
             help: "Every value where the mask is 0, negative or no number becomes 0; the others stay as they are.",
         },
         metric_mask,
+    ),
+    (
+        Command {
+            switch: "-metric-fill-holes",
+            title: "FILL THE HOLES OF A REGION OF A SURFACE",
+            params: REGION,
+            options: AREAS,
+            help: "What is outside the region falls into parts that no edge joins. The one with the largest area stays outside; the others are holes and become part of the region. The output is 1 inside and 0 outside.",
+        },
+        metric_fill_holes,
+    ),
+    (
+        Command {
+            switch: "-metric-remove-islands",
+            title: "KEEP THE LARGEST PART OF A REGION OF A SURFACE",
+            params: REGION,
+            options: AREAS,
+            help: "The region falls into parts that no edge joins. The output is 1 in the one with the largest area and 0 elsewhere.",
+        },
+        metric_remove_islands,
     ),
     (
         Command {
@@ -299,6 +340,26 @@ fn metric_mask(run: &mut Run) -> Result<(), Failure> {
     run.write_metric(run.given.text(2).to_owned(), &out)
 }
 
+/// The surface, the regions and the areas of a command about regions, done by `change`.
+fn region(
+    run: &mut Run,
+    change: fn(&Surface, Metric, Option<&Metric>, &mut Report) -> Result<Metric, Failure>,
+) -> Result<(), Failure> {
+    let surface = run.surface(run.given.text(0).to_owned())?;
+    let metric = run.metric(run.given.text(1).to_owned())?;
+    let areas = run.metric_of("-corrected-areas")?;
+    let out = run.work(|report| change(&surface, metric, areas.as_ref(), report))??;
+    run.write_metric(run.given.text(2).to_owned(), &out)
+}
+
+fn metric_fill_holes(run: &mut Run) -> Result<(), Failure> {
+    region(run, ops::region::fill_holes)
+}
+
+fn metric_remove_islands(run: &mut Run) -> Result<(), Failure> {
+    region(run, ops::region::remove_islands)
+}
+
 fn surface_affine_regression(run: &mut Run) -> Result<(), Failure> {
     let source = run.surface(run.given.text(0).to_owned())?;
     let target = run.surface(run.given.text(1).to_owned())?;
@@ -381,14 +442,7 @@ fn metric_resample(run: &mut Run) -> Result<(), Failure> {
     let current = run.surface(run.given.text(1).to_owned())?;
     let new = run.surface(run.given.text(2).to_owned())?;
     let areas = resampling_areas(run)?;
-    let region = match run
-        .given
-        .option("-current-roi")
-        .map(|o| o.text(0).to_owned())
-    {
-        Some(name) => Some(run.metric(name)?),
-        None => None,
-    };
+    let region = run.metric_of("-current-roi")?;
     let (method, areas) = resampling_method(run, areas)?;
     if metric.vertices != current.points.len() {
         return Err(Failure::new(

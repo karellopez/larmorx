@@ -22,6 +22,8 @@ CALLS = {
     "sphere": "-surface-sphere-project-unproject L.sphere.reg.surf.gii L.fsaverage.surf.gii L.fsLR.surf.gii out.surf.gii",
     "resample, 2 columns": "-metric-resample L.maps.shape.gii L.sphere.reg.surf.gii L.fsLR.surf.gii ADAP_BARY_AREA out.shape.gii -area-surfs L.white.surf.gii L.fsaverage.surf.gii -current-roi L.roi.shape.gii",
     "resample, 60 columns": "-metric-resample bold.func.gii L.sphere.reg.surf.gii L.fsLR.surf.gii ADAP_BARY_AREA out.func.gii -area-surfs L.white.surf.gii L.fsaverage.surf.gii -current-roi L.roi.shape.gii",
+    "fill holes": "-metric-fill-holes L.white.surf.gii L.roi.shape.gii out.shape.gii",
+    "remove islands": "-metric-remove-islands L.white.surf.gii L.roi.shape.gii out.shape.gii",
     "surface resample": "-surface-resample L.white.surf.gii L.sphere.reg.surf.gii L.fsLR.surf.gii BARYCENTRIC out.surf.gii",
 }
 

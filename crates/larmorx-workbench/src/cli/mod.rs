@@ -23,11 +23,9 @@ use run::Run;
 pub const TOOLS: &[&str] = &["wb_command"];
 
 /// Commands that the replica has and the clean room gets later.
-const LATER: [&str; 6] = [
+const LATER: [&str; 4] = [
     "-create-signed-distance-volume",
     "-metric-dilate",
-    "-metric-fill-holes",
-    "-metric-remove-islands",
     "-surface-apply-warpfield",
     "-volume-to-surface-mapping",
 ];
@@ -173,6 +171,7 @@ fn operation(
         run.provenance = Some(command_line(args));
     }
     run.n_threads = settings.n_threads;
+    run.read_ahead(command)?;
     action(run)
 }
 

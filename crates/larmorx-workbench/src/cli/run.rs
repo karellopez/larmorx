@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 //! One command's run: its files read and written, its messages printed as they come.
 
+use std::collections::VecDeque;
 use std::fs::File;
 use std::io::{BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 
 use larmorx_core::defects;
-use larmorx_core::parallel::with_threads;
+use larmorx_core::parallel::{resolve_threads, with_threads};
+use rayon::prelude::*;
 
-use super::grammar::Given;
-use crate::gifti::{self, Gifti, Refusal};
+use super::grammar::{Command, Given, Kind};
+use crate::gifti::{self, Refusal};
 use crate::matrix::Matrix;
 use crate::metadata::Metadata;
 use crate::metric::Metric;
@@ -32,7 +34,87 @@ pub struct Run<'a> {
     pub provenance: Option<String>,
     /// How the inputs were made, in the order they were read: an entry of theirs each.
     parents: String,
+    /// Files that were read before their turn, in the order of their turns.
+    ahead: VecDeque<Ahead>,
     pub err: &'a mut dyn Write,
+}
+
+/// A surface or a metric.
+enum Loaded {
+    Surface(Surface),
+    Metric(Metric),
+}
+
+/// A file that was read before its turn.
+struct Ahead {
+    kind: Kind,
+    name: String,
+    /// What there is to say of it.
+    report: Report,
+    file: Result<Loaded, Failure>,
+}
+
+/// Where the file `name` is, for a run in the folder `dir`.
+fn place(dir: Option<&Path>, name: &str) -> PathBuf {
+    dir.map_or_else(|| PathBuf::from(name), |d| d.join(name))
+}
+
+/// Checks a file's name before it is read.
+fn readable(dir: Option<&Path>, name: &str) -> Result<PathBuf, Failure> {
+    if name.is_empty() {
+        return Err(Failure::new("Name of file for reading is empty."));
+    }
+    if name.starts_with("http://") || name.starts_with("https://") {
+        return Err(Failure::of_file(
+            name,
+            "larmorx opens no network connection: fetch the file first.",
+        ));
+    }
+    let path = place(dir, name);
+    match std::fs::metadata(&path) {
+        Err(_) => Err(Failure::of_file(name, "File does not exist.")),
+        Ok(m) if m.is_dir() => Err(Failure::of_file(
+            name,
+            "Filename is a directory, not a file.",
+        )),
+        Ok(_) => Ok(path),
+    }
+}
+
+/// Reads the surface or the metric in the file `name`.
+fn load(
+    dir: Option<&Path>,
+    kind: Kind,
+    name: &str,
+    report: &mut Report,
+) -> Result<Loaded, Failure> {
+    let path = readable(dir, name)?;
+    let mut bytes = Vec::new();
+    let read = File::open(&path).and_then(|mut f| {
+        bytes.reserve_exact(f.metadata().map_or(0, |m| m.len() as usize) + 1);
+        f.read_to_end(&mut bytes)
+    });
+    if read.is_err() {
+        return Err(Failure::of_file(
+            name,
+            "File is not readable due its permissions.",
+        ));
+    }
+    let folder = path.parent().unwrap_or(Path::new("")).to_owned();
+    let made = gifti::read(bytes, &folder, report).and_then(|g| {
+        Ok(if kind == Kind::Surface {
+            Loaded::Surface(Surface::from_gifti(g)?)
+        } else {
+            Loaded::Metric(Metric::from_gifti(g, name, report)?)
+        })
+    });
+    made.map_err(|e| match e {
+        Refusal::Invalid(why) => {
+            Failure::of_file(name, &format!("File is not a valid GIFTI file: {why}"))
+        }
+        Refusal::File(why) => Failure::of_file(name, &why),
+        Refusal::Words(why) => Failure(why),
+    })
 }
 
 impl<'a> Run<'a> {
@@ -45,6 +127,7 @@ impl<'a> Run<'a> {
             least: Some(Level::Info),
             provenance: None,
             parents: String::new(),
+            ahead: VecDeque::new(),
             err,
         }
     }
@@ -69,63 +152,49 @@ impl<'a> Run<'a> {
 
     /// Where a file is.
     pub fn path(&self, name: &str) -> PathBuf {
-        match &self.dir {
-            Some(d) => d.join(name),
-            None => PathBuf::from(name),
-        }
+        place(self.dir.as_deref(), name)
     }
 
-    /// Checks a file's name before it is read.
-    fn readable(&self, name: &str) -> Result<PathBuf, Failure> {
-        if name.is_empty() {
-            return Err(Failure::new("Name of file for reading is empty."));
+    /// Reads the surfaces and metrics that the line names side by side; each is handed out, with its
+    /// messages, when its turn comes ([`Run::file`]).
+    pub fn read_ahead(&mut self, command: &Command) -> Result<(), Failure> {
+        let names = self.given.files(command);
+        if names.len() < 2 || resolve_threads(self.n_threads) < 2 {
+            return Ok(());
         }
-        if name.starts_with("http://") || name.starts_with("https://") {
-            return Err(Failure::of_file(
+        let mode = self.report.notices.mode();
+        let dir = &self.dir;
+        let read = |(kind, name): (Kind, String)| {
+            let mut report = Report::new(mode);
+            let file = load(dir.as_deref(), kind, &name, &mut report);
+            Ahead {
+                kind,
                 name,
-                "larmorx opens no network connection: fetch the file first.",
-            ));
-        }
-        let path = self.path(name);
-        match std::fs::metadata(&path) {
-            Err(_) => Err(Failure::of_file(name, "File does not exist.")),
-            Ok(m) if m.is_dir() => Err(Failure::of_file(
-                name,
-                "Filename is a directory, not a file.",
-            )),
-            Ok(_) => Ok(path),
-        }
-    }
-
-    /// A GIFTI file and what is made of it.
-    fn gifti<T: Send>(
-        &mut self,
-        name: &str,
-        make: impl FnOnce(Gifti, &mut Report) -> Result<T, Refusal> + Send,
-    ) -> Result<T, Failure> {
-        let path = self.readable(name)?;
-        let mut bytes = Vec::new();
-        let read = File::open(&path).and_then(|mut f| {
-            bytes.reserve_exact(f.metadata().map_or(0, |m| m.len() as usize) + 1);
-            f.read_to_end(&mut bytes)
-        });
-        if read.is_err() {
-            return Err(Failure::of_file(
-                name,
-                "File is not readable due its permissions.",
-            ));
-        }
-        let folder = path.parent().unwrap_or(Path::new("")).to_owned();
-        let made =
-            self.work(|report| gifti::read(bytes, &folder, report).and_then(|g| make(g, report)))?;
-        self.say();
-        made.map_err(|e| match e {
-            Refusal::Invalid(why) => {
-                Failure::of_file(name, &format!("File is not a valid GIFTI file: {why}"))
+                report,
+                file,
             }
-            Refusal::File(why) => Failure::of_file(name, &why),
-            Refusal::Words(why) => Failure(why),
+        };
+        self.ahead = with_threads(self.n_threads, || {
+            names.into_par_iter().map(read).collect::<Vec<_>>()
         })
+        .map_err(|e| Failure(e.to_string()))?
+        .into();
+        Ok(())
+    }
+
+    /// The next file, a surface or a metric.
+    fn file(&mut self, kind: Kind, name: &str) -> Result<Loaded, Failure> {
+        let ahead = self.ahead.pop_front();
+        let file = if let Some(a) = ahead.filter(|a| a.kind == kind && a.name == name) {
+            self.report.messages.extend(a.report.messages);
+            self.report.notices.extend(a.report.notices.into_vec());
+            a.file
+        } else {
+            let dir = self.dir.clone();
+            self.work(|report| load(dir.as_deref(), kind, name, report))?
+        };
+        self.say();
+        file
     }
 
     /// Keeps how an input was made.
@@ -136,13 +205,23 @@ impl<'a> Run<'a> {
     }
 
     pub fn metric(&mut self, name: String) -> Result<Metric, Failure> {
-        let m = self.gifti(&name, |g, report| Metric::from_gifti(g, &name, report))?;
+        let Loaded::Metric(m) = self.file(Kind::Metric, &name)? else {
+            return Err(Failure::new("no metric"));
+        };
         self.parent(&name, m.provenance.as_deref());
         Ok(m)
     }
 
+    /// The metric that an option of one parameter names, when it is given.
+    pub fn metric_of(&mut self, option: &str) -> Result<Option<Metric>, Failure> {
+        let name = self.given.option(option).map(|o| o.text(0).to_owned());
+        name.map(|n| self.metric(n)).transpose()
+    }
+
     pub fn surface(&mut self, name: String) -> Result<Surface, Failure> {
-        let s = self.gifti(&name, |g, _| Surface::from_gifti(g))?;
+        let Loaded::Surface(s) = self.file(Kind::Surface, &name)? else {
+            return Err(Failure::new("no surface"));
+        };
         self.parent(&name, s.provenance());
         Ok(s)
     }

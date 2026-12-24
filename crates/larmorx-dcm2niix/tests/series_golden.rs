@@ -15,6 +15,8 @@ mod series;
 #[path = "shared/show.rs"]
 #[allow(dead_code)]
 mod show;
+#[path = "shared/told.rs"]
+mod told;
 
 use std::borrow::Cow;
 use std::fmt::Write as _;
@@ -23,8 +25,8 @@ use std::path::{Path, PathBuf};
 
 use larmorx_core::defects::UpstreamDefects;
 use larmorx_dcm2niix::series::{
-    Conflict, Converted, Folder, Gradients, Memory, Options, Output, Range16, Series, Stack,
-    convert,
+    Conflict, Converted, Folder, Gradients, Memory, Options, Output, Range16, Series, Sidecar,
+    Stack, convert,
 };
 use larmorx_dcm2niix::{Image, Messages, NiftiHeader, Prefs, Stream};
 use sha2::{Digest, Sha256};
@@ -32,10 +34,12 @@ use sha2::{Digest, Sha256};
 const FOLDERS: usize = 120;
 
 /// Defects whose answer is memory the program never set, or a crash.
-const MEMORY: [&str; 4] = ["DCM-18", "DCM-43", "DCM-46", "DCM-51"];
+const MEMORY: [&str; 8] = [
+    "DCM-11", "DCM-18", "DCM-21", "DCM-43", "DCM-46", "DCM-51", "DCM-69", "DCM-73",
+];
 
 /// The options of each run, as the program takes them (`golden.py`) and here.
-fn runs() -> [(&'static str, Options); 3] {
+fn runs() -> [(&'static str, Options); 5] {
     let prefs = Prefs {
         defects: UpstreamDefects::Reproduce,
         ..Prefs::default()
@@ -72,6 +76,28 @@ fn runs() -> [(&'static str, Options); 3] {
                 philips_precise: false,
                 volumes_apart: true,
                 name: "%s_%m_%z".into(),
+                ..usual.clone()
+            },
+        ),
+        (
+            // -b o -ba n -f %s_%r
+            "sidecars",
+            Options {
+                sidecar: Sidecar::Only,
+                anonymous: false,
+                name: "%s_%r".into(),
+                ..usual.clone()
+            },
+        ),
+        (
+            // -b y -y n -m y -c seen_twice -f %h
+            "sidecars guessed",
+            Options {
+                sidecar: Sidecar::Beside,
+                turn_rows: false,
+                stack: Stack::Always,
+                comment: "seen_twice".into(),
+                name: "%h".into(),
                 ..usual
             },
         ),
@@ -97,20 +123,44 @@ fn listing(i: usize, folder: &Path, out: &Path, done: &Converted) -> String {
             text.push('\n');
         }
     }
-    let mut files: Vec<_> = std::fs::read_dir(out).unwrap().flatten().collect();
-    files.sort_by_key(|f| f.file_name());
-    for file in files {
-        let bytes = std::fs::read(file.path()).unwrap();
-        let name = file.file_name().to_string_lossy().into_owned();
+    let mut files = Vec::new();
+    below(out, &mut files);
+    let named = |path: &PathBuf| {
+        let name = path.strip_prefix(out).unwrap().to_string_lossy();
+        name.replace('\\', "/")
+    };
+    files.sort_by_key(named);
+    for path in files {
+        let name = named(&path);
+        let mut bytes = std::fs::read(&path).unwrap();
+        if name.ends_with(".json") || name.ends_with(".md") {
+            // (Larmorx's own version is not the test's.)
+            let text = String::from_utf8(bytes).unwrap();
+            bytes = text.replace(env!("CARGO_PKG_VERSION"), "VERSION").into();
+        }
         writeln!(text, "{name} {} {:016x}", bytes.len(), show::mixed(&bytes)).unwrap();
     }
     text
 }
 
+fn below(folder: &Path, files: &mut Vec<PathBuf>) {
+    for file in std::fs::read_dir(folder).unwrap().flatten() {
+        if file.path().is_dir() {
+            below(&file.path(), files);
+        } else {
+            files.push(file.path());
+        }
+    }
+}
+
 fn make(folder: &Path, i: usize) {
+    write(folder, series::folder(i));
+}
+
+fn write(folder: &Path, files: Vec<(String, Vec<u8>)>) {
     std::fs::create_dir(folder).unwrap();
     let mut list = String::new();
-    for (name, bytes) in series::folder(i) {
+    for (name, bytes) in files {
         let path = folder.join(name);
         std::fs::write(&path, bytes).unwrap();
         writeln!(list, "{}", path.display()).unwrap();
@@ -125,6 +175,12 @@ fn the_program_and_the_port_give_the_same_series() {
     let folder = |i: usize| scratch.path().join(format!("in{i:03}"));
     (0..FOLDERS).for_each(|i| make(&folder(i), i));
     for (name, options) in runs() {
+        if name == "sidecars" {
+            for i in 0..FOLDERS {
+                std::fs::remove_dir_all(folder(i)).unwrap();
+                write(&folder(i), series::told_folder(i));
+            }
+        }
         let (mut text, mut listed) = (String::new(), 0);
         for i in 0..FOLDERS {
             let out = scratch.path().join("out");
@@ -140,7 +196,7 @@ fn the_program_and_the_port_give_the_same_series() {
         }
         writeln!(found, "{name} {listed} {}", hash(&text)).unwrap();
         if let Some(keep) = std::env::var_os("LARMORX_DCM_KEEP") {
-            let keep = Path::new(&keep);
+            let keep = Path::new(&keep).join(name);
             for i in 0..FOLDERS {
                 let to = keep.join(format!("in{i:03}"));
                 std::fs::create_dir_all(&to).unwrap();
@@ -156,7 +212,12 @@ fn the_program_and_the_port_give_the_same_series() {
     for i in 0..FOLDERS {
         let out = scratch.path().join("out");
         std::fs::create_dir(&out).unwrap();
-        let done = convert(&folder(i), &Options::default(), &mut Folder::new(&out));
+        let options = Options {
+            sidecar: Sidecar::Beside,
+            anonymous: i % 2 == 0,
+            ..Options::default()
+        };
+        let done = convert(&folder(i), &options, &mut Folder::new(&out));
         text += &listing(i, &folder(i), &out, &done);
         std::fs::remove_dir_all(&out).unwrap();
     }
@@ -265,10 +326,12 @@ fn a_fault_is_one_series() {
     assert!(!faulty.0.images.is_empty() && faulty.0.images.len() < memory.images.len());
 }
 
-/// The first three: the program's own.
+/// All but the last: the program's own.
 const EXPECTED: &str = "\
 series 120 0f0bf2dc06c668a8afdf2753d76ef1e59477413aa58a041cd79c632ce61d3338
 series stacked 120 6130c7c72392ade66e80cf3dac8084817a7f7ba0baa479f4a4ebbe169076707e
 series apart 120 29a3f2415a82dedf6ae4e7b9838426bbe54797ac0d41e3fc1e08dcb320528095
-corrected 120 be6f93b6b2dc487f53677bb4680788661d24c82021da9074862391c9167bae61
+sidecars 120 6208812ff6320b52e2545e02ab081e7cc8a2797eff672967bbf6d61b822cf0c5
+sidecars guessed 120 7ec72c0c9ed11ac205462cb09ec89cdb8abcda756f4d520c92ba28185ea7007c
+corrected 120 467d9a90638293a851eeb67ca0ef4cd181c2a34d44a42fa79547d75cc271ccfa
 ";

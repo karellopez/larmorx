@@ -322,11 +322,34 @@ impl Work<'_> {
             let _ = self.written(Path::new(folder), done);
         }
         let at = self.output.place(&name.name, conflict, &mut self.log);
-        let at = at.ok_or(FAILED)?;
+        let mut at = at.ok_or(FAILED)?;
+        if chosen && options.sidecar == super::Sidecar::Only {
+            at = self.own_place(at);
+        }
         if chosen {
             Ok((at, name.endings))
         } else {
             Err(DONE)
+        }
+    }
+
+    /// Without images beside them, sidecars of one name follow one another in one file: the original
+    /// looks for images only.
+    fn own_place(&mut self, at: PathBuf) -> PathBuf {
+        if self.placed.insert(at.clone()) {
+            return at;
+        }
+        self.notices.add(
+            &defects::DCM_79,
+            "-b o and a name that two images of the run have",
+        );
+        let mut letters = ('a'..='z').map(|letter| with(&at, &letter.to_string()));
+        match letters.find(|p| !self.placed.contains(p)) {
+            Some(free) if self.notices.fix() => {
+                self.placed.insert(free.clone());
+                free
+            }
+            _ => at,
         }
     }
 

@@ -3,6 +3,7 @@
 //! `saveDcm2NiiCore`, `nii_dicom_batch.cpp`): what is known before the files are put in order
 //! ([`super::arrange`]) and the image is turned and written ([`super::finish`]).
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use larmorx_core::defects::{self, Notices};
@@ -59,6 +60,8 @@ pub(super) struct Work<'a> {
     pub output: &'a mut dyn Output,
     pub log: Messages,
     pub notices: Notices,
+    /// The paths given to sidecars that have no image beside them.
+    pub placed: &'a mut HashSet<PathBuf>,
     /// Files of the folders before this one.
     pub before: usize,
     /// What FreeSurfer is told of the image before it from the same files.

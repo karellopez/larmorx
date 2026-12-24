@@ -553,3 +553,29 @@ pub(super) fn make_folders(folder: &Path) {
     std::os::unix::fs::DirBuilderExt::mode(&mut maker, 0o700);
     let _ = maker.create(folder);
 }
+
+#[cfg(test)]
+mod tests {
+    use larmorx_core::defects::UpstreamDefects::{Fix, Reproduce};
+
+    use super::*;
+
+    #[test]
+    fn folders_of_a_study() {
+        for (told, theirs, ours, same) in [
+            ("lab^my_study", "lab/my_study", "lab/my_study", true),
+            ("lab_my-study", "lab/mystudy", "lab/mystudy", true),
+            ("..^..^etc", "../../etc", "etc", false),
+            ("a:b_ c.", "a:b/ c.", "a_b/ c", false),
+            ("", "", "", true),
+        ] {
+            let folders = study_folders(&Text::from(told));
+            for (mode, want) in [(Reproduce, theirs), (Fix, ours)] {
+                let mut notices = Notices::new(mode);
+                let path = study_path(&folders, &mut notices);
+                assert_eq!(path.replace(MAIN_SEPARATOR, "/"), want);
+                assert_eq!(notices.as_slice().is_empty(), same);
+            }
+        }
+    }
+}

@@ -74,7 +74,7 @@ fn method(name: &Text, fix: bool) -> String {
     for row in PARTS.iter().copied().chain(rest) {
         let mut found = row.iter().filter(|(part, _)| name.contains(part));
         let of = if fix && row.len() > 1 && row[1].0.starts_with(row[0].0) {
-            found.last()
+            found.next_back()
         } else {
             found.next()
         };
@@ -126,7 +126,7 @@ impl Json<'_> {
         let before = name.as_bytes().last() == Some(&b's');
         let iterations = beside(name, 'i', 33, before);
         let subsets = beside(name, 's', 32, before);
-        let all = [b'i', b's'].map(|letter| all_beside(name, letter, before));
+        let all = (*b"is").map(|letter| all_beside(name, letter, before));
         if words != corrected || all != [iterations, subsets] {
             self.notices
                 .add(&defects::DCM_71, "a reconstruction's name in the sidecar");
@@ -270,7 +270,7 @@ mod tests {
                 beside(&name, 's', 32, before),
             ];
             assert_eq!(found, theirs);
-            assert_eq!([b'i', b's'].map(|l| all_beside(&name, l, before)), all);
+            assert_eq!((*b"is").map(|l| all_beside(&name, l, before)), all);
         }
     }
 }

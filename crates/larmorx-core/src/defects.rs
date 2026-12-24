@@ -5083,6 +5083,8 @@ defects! {
         "dcm2niix says that slice times are corrupted (longer than the repetition time) and writes them into the sidecar all the same; larmorx takes the order the protocol tells, or leaves them out";
     DCM_78 = "DCM-78", "dcm2niix", true,
         "dcm2niix takes slice times from the files' times of day (Siemens' files of one slice, United Imaging) through numbers of seven digits, up to 8 ms off, gives a volume that passes midnight times of a day, compares seconds with a repetition time in milliseconds, and mixes them with times an XA scanner's files do not tell; larmorx counts in microseconds, across midnight";
+    DCM_79 = "DCM-79", "dcm2niix", true,
+        "dcm2niix writes the sidecars of two images of one name into the same file when it makes no images (-b o); larmorx keeps them apart as it does with images, by a letter";
 }
 
 /// The register entry with ID `id`.

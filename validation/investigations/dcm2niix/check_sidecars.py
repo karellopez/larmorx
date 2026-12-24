@@ -8,12 +8,16 @@ version of its day with the options of its ``batch.sh``. This script makes the s
 the same options, by larmorx corrected and by the program ported, and compares the keys fMRIPrep, sdcflows
 and SDC tools read (times, phase encoding, readout, acceleration) with those of the reference of the same
 name; every sidecar must be JSON that names no key twice.
+
+``--made FOLDER ...``: folders of made-up series instead (``made_series.py --told``), which have texts no
+program should trip over: how many of their sidecars are JSON, by larmorx and by the program ported.
 """
 
 from __future__ import annotations
 
 import argparse
 import collections
+import concurrent.futures
 import json
 import os
 import re
@@ -101,6 +105,31 @@ def alike(a: object, b: object, least: float = 1e-14) -> bool:
     return a == b
 
 
+def made_up(folders: list[Path], args: argparse.Namespace) -> int:
+    """How many sidecars of made-up series are JSON."""
+    counts = collections.Counter()
+
+    def one(folder: Path, who: str, more: list[str]) -> collections.Counter:
+        its = collections.Counter()
+        with tempfile.TemporaryDirectory(dir=args.scratch) as out:
+            command = [str(args.port), *more, "-b", "o", "-ba", "n", "-f", "%s_%r", "-o", out]
+            subprocess.run([*command, str(folder)], capture_output=True, check=False)
+            for path in Path(out).rglob("*.json"):
+                told = read(path)
+                its[f"{who}: made"] += 1
+                its[f"{who}: no JSON"] += told is None
+                its[f"{who}: a key twice"] += "(twice)" in (told or {})
+        return its
+
+    whom = (("larmorx", []), ("program", ["--reproduce", "y"]))
+    with concurrent.futures.ThreadPoolExecutor(3) as pool:
+        jobs = [pool.submit(one, folder, *who) for folder in folders for who in whom]
+        for job in jobs:
+            counts.update(job.result())
+    print(dict(counts))
+    return int(bool(counts["larmorx: no JSON"] or counts["larmorx: a key twice"]))
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--qa", type=Path, default=WORKSPACE / "oracles/inputs/dcm2niix/qa")
@@ -108,9 +137,12 @@ def main() -> int:
     ap.add_argument("--port", type=Path, default=WORKTREE / "target/release/examples/convert")
     ap.add_argument("--scratch", type=Path, default=Path(tempfile.gettempdir()))
     ap.add_argument("--show", type=int, default=2, help="differences to show of a set and key")
+    ap.add_argument("--made", nargs="+", type=Path, help="folders of made-up series")
     args = ap.parse_args()
+    if args.made:
+        return made_up(args.made, args)
     found = {who: collections.defaultdict(collections.Counter) for who in ("larmorx", "program")}
-    sidecars = collections.Counter()
+    sidecars, changed = collections.Counter(), collections.Counter()
     for folder in sorted(p for p in args.qa.iterdir() if (p / "Ref").is_dir()):
         if (args.sets and folder.name not in args.sets) or not (folder / "batch.sh").is_file():
             continue
@@ -125,6 +157,9 @@ def main() -> int:
             sidecars[f"{who}: made"] += len(its)
             sidecars[f"{who}: no JSON"] += sum(v is None for v in its.values())
             sidecars[f"{who}: a key twice"] += sum("(twice)" in (v or {}) for v in its.values())
+        for name in made["larmorx"].keys() & made["program"].keys():
+            ours, theirs = (made[who][name] or {} for who in ("larmorx", "program"))
+            changed.update(k for k in ours.keys() | theirs.keys() if ours.get(k) != theirs.get(k))
         lines = collections.defaultdict(list)
         for path in sorted((folder / "Ref").rglob("*.json")):
             ref = read(path)
@@ -157,6 +192,9 @@ def main() -> int:
         if a or b:
             print(f"{key}: {a['the same']} | {a['other']}, {b['the same']} | {b['other']}")
     print(dict(sidecars))
+    print(
+        "keys that larmorx's corrections change, in how many sidecars:", dict(changed.most_common())
+    )
     return int(bool(sidecars["larmorx: no JSON"] or sidecars["larmorx: a key twice"]))
 
 

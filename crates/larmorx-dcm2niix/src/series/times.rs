@@ -912,6 +912,19 @@ mod tests {
     }
 
     #[test]
+    fn times_of_files() {
+        let near = |a: &[f32], b: &[f32]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 0.01);
+        // Over a minute's end, over midnight.
+        for times in [[100_059.95, 100_100.02, 100_100.1], [235_959.95, 0.02, 0.1]] {
+            assert!(near(&from_times_of_day(&times), &[0.0, 70.0, 150.0]));
+        }
+        // The original: to 1/128 s, and a day.
+        let told = from_times_of_day_as_told(&[100_059.95, 100_100.02, 100_100.1]);
+        assert_eq!(told, [0.0, 70.31, 148.44]);
+        assert!(from_times_of_day_as_told(&[235_959.95, 0.02])[0] > 1e6);
+    }
+
+    #[test]
     fn releases() {
         for (text, prefix, number, revision) in [
             (

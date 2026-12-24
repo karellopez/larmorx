@@ -3,6 +3,7 @@
 //! `nii_loadDirOneDirAtATime`, `singleDICOM`, `searchDirForDICOM`, `nii_dicom_batch.cpp`).
 
 use std::any::Any;
+use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -159,6 +160,7 @@ pub fn convert(input: &Path, options: &Options, output: &mut dyn Output) -> Conv
         notices: Notices::new(options.prefs.defects),
         found: Vec::new(),
         headers: Vec::new(),
+        placed: HashSet::new(),
     };
     let status = with_threads(options.n_threads, || run.input(input));
     let status = status.unwrap_or_else(|e| {
@@ -182,6 +184,7 @@ struct Run<'a> {
     notices: Notices,
     found: Vec<PathBuf>,
     headers: Vec<DicomHeader>,
+    placed: HashSet<PathBuf>,
 }
 
 impl Run<'_> {
@@ -329,6 +332,7 @@ impl Run<'_> {
             output: self.output,
             log: std::mem::take(&mut self.log),
             notices: std::mem::replace(&mut self.notices, Notices::new(self.options.prefs.defects)),
+            placed: &mut self.placed,
             before: self.headers.len(),
             told: super::image::Told::default(),
         };

@@ -6,6 +6,7 @@
 //! ([`json`]), times are written as ISO 8601 wants them, and the software named is larmorx.
 
 mod emission;
+mod encoding;
 mod json;
 mod siemens;
 
@@ -18,15 +19,11 @@ use self::json::Json;
 use super::Options;
 use super::image::{VolumeTimes, shown};
 use crate::code::{
-    ASL_GE_3DCASL, ASL_GE_3DPCASL, ASL_GE_CONTINUOUS, ASL_GE_PSEUDOCONTINUOUS, ASL_GE_PULSED,
     GE_CYCLING_2TR, GE_CYCLING_3TR, GE_CYCLING_ALLTR, GE_CYCLING_SPOFF, GE_EPI_EPI2,
-    GE_POLARITY_FLIPPED, GE_POLARITY_UNFLIPPED, Manufacturer, Modality,
-    PARTIAL_FOURIER_COMBINATION, PARTIAL_FOURIER_FREQUENCY, PARTIAL_FOURIER_PHASE,
-    PARTIAL_FOURIER_SLICE_SELECT, SPOILING_GRADIENT, SPOILING_NONE, SPOILING_RF,
-    SPOILING_RF_AND_GRADIENT, SPOILING_UNKNOWN,
+    GE_POLARITY_FLIPPED, GE_POLARITY_UNFLIPPED, Manufacturer, Modality, SPOILING_GRADIENT,
+    SPOILING_NONE, SPOILING_RF, SPOILING_RF_AND_GRADIENT, SPOILING_UNKNOWN,
 };
-use crate::header::{MAX_DEID_CODES, MAX_EPI_3D};
-use crate::matrix::nearly;
+use crate::header::MAX_DEID_CODES;
 use crate::message::{Messages, text};
 use crate::read::{atof, atoi};
 use crate::{DicomHeader, NiftiHeader, Prefs, Text, read_header};
@@ -235,8 +232,8 @@ impl Sidecar<'_> {
         if d.interp_3d > 1 {
             out.whole("Interpolation3D", i64::from(d.interp_3d));
         }
-        preparation(&mut out, told.preparation);
-        labelling(&mut out, &d);
+        out.preparation(told.preparation);
+        out.perfusion_told(&d);
         let matrix = self.encoding(&mut out, &d);
         self.readout(&mut out, &mut d, matrix, told.phase_oversampling);
         self.direction(&mut out, &d);
@@ -518,232 +515,6 @@ impl Sidecar<'_> {
         }
     }
 
-    /// The encoding steps; the size of the image along the phase-encoding axis.
-    fn encoding(&self, out: &mut Json, d: &DicomHeader) -> i32 {
-        let mr = d.modality == Modality::Mr;
-        if d.number_of_excitations > 1.0 {
-            out.positive("NumberOfExcitations", f64::from(d.number_of_excitations));
-        }
-        let mut together = d.csa.multi_band_factor;
-        if together < 2 && mr {
-            let of_times = self.together(d);
-            if of_times > 1 {
-                out.notices.add(
-                    &defects::DCM_76,
-                    "slices measured at once that only their times tell",
-                );
-                if out.notices.fix() {
-                    together = of_times;
-                }
-            }
-        }
-        if together > 1 && mr {
-            out.count("MultibandAccelerationFactor", together);
-        }
-        out.positive("PercentPhaseFOV", f64::from(d.phase_field_of_view));
-        out.positive("PercentSampling", f64::from(d.percent_sampling));
-        if d.echo_train_length > 1 {
-            out.count("EchoTrainLength", d.echo_train_length);
-        }
-        let direction = match d.partial_fourier_direction {
-            PARTIAL_FOURIER_PHASE => "PHASE",
-            PARTIAL_FOURIER_FREQUENCY => "FREQUENCY",
-            PARTIAL_FOURIER_SLICE_SELECT => "SLICE_SELECT",
-            PARTIAL_FOURIER_COMBINATION => "COMBINATION",
-            _ => "",
-        };
-        if !direction.is_empty() {
-            out.word("PartialFourierDirection", direction);
-        }
-        let steps = d.phase_encoding_steps;
-        if steps > 0 && d.is_partial_fourier && d.manufacturer == Manufacturer::Philips {
-            out.word("PartialFourierEnabled", "YES");
-            out.count("PhaseEncodingStepsNoPartialFourier", steps);
-        } else {
-            out.count("PhaseEncodingSteps", steps);
-        }
-        out.count("FrequencyEncodingSteps", d.frequency_encoding_steps);
-        let slab = d.phase_encoding_steps_out_of_plane;
-        out.count("PhaseEncodingStepsOutOfPlane", slab);
-        if mr {
-            out.count("AcquisitionMatrixPE", d.phase_encoding_lines);
-        }
-        let [x, y] = [self.image.dim[1], self.image.dim[2]].map(i32::from);
-        let matrix = match d.phase_encoding_rc {
-            _ if x < 1 || y < 1 => d.phase_encoding_lines,
-            _ if x == y => y,
-            b'C' => y,
-            b'R' => x,
-            _ => d.phase_encoding_lines,
-        };
-        if mr {
-            out.count("ReconMatrixPE", matrix);
-        }
-        matrix
-    }
-
-    /// The slices' times, where they are told.
-    fn slice_times<'b>(&self, d: &'b DicomHeader) -> Option<&'b [f32]> {
-        let slices = usize::try_from(self.image.dim[3]).unwrap_or(0);
-        let times = &d.csa.slice_timing;
-        let elsewhere = [Modality::Ct, Modality::Pt].contains(&d.modality);
-        let told = slices > 1 && times[1] >= 0.0 && times[0] >= 0.0;
-        (told && !elsewhere && !d.is_3d_acq).then(|| &times[..slices.min(MAX_EPI_3D)])
-    }
-
-    /// How many slices are measured at a time, where that is the same at every time.
-    fn together(&self, d: &DicomHeader) -> i32 {
-        let Some(times) = self.slice_times(d) else {
-            return 1;
-        };
-        let at = |t: f32| times.iter().filter(|&&x| nearly(x, t)).count();
-        let n = at(times[0]);
-        let even = n < times.len() && times.iter().all(|&t| at(t) == n);
-        if even { n as i32 } else { 1 }
-    }
-
-    /// What tells how far echo-planar images are distorted.
-    fn readout(&self, out: &mut Json, d: &mut DicomHeader, matrix: i32, oversampling: f32) {
-        let of = |v: f32| f64::from(v);
-        let compressed = d.parallel_acquisition_technique.contains("CSENSE");
-        if d.accel_factor_pe > 1.0 && d.manufacturer == Manufacturer::Philips && compressed {
-            d.compressed_sensing_factor = d.accel_factor_pe;
-            d.accel_factor_pe = 1.0;
-            d.parallel_acquisition_technique = Text::new();
-        }
-        let mut bandwidth = d.bandwidth_per_pixel_phase_encode;
-        if bandwidth == 0.0 {
-            bandwidth = of(d.csa.bandwidth_per_pixel_phase_encode);
-        }
-        out.positive("BandwidthPerPixelPhaseEncode", bandwidth);
-        if d.accel_factor_pe > 1.0 {
-            out.number("ParallelReductionFactorInPlane", of(d.accel_factor_pe));
-        }
-        let technique = &d.parallel_acquisition_technique;
-        out.text("ParallelAcquisitionTechnique", technique);
-        if d.accel_factor_oop > 1.0 {
-            out.positive("ParallelReductionFactorOutOfPlane", of(d.accel_factor_oop));
-        }
-        if d.compressed_sensing_factor > 1.0 {
-            let factor = of(d.compressed_sensing_factor);
-            out.positive("CompressedSensingFactor", factor);
-        }
-        if d.manufacturer == Manufacturer::Siemens {
-            // Boost, gain, sharp.
-            let kinds = ["_DRB_", "_DRG_", "_DRS_"];
-            let told = |t: &Text| kinds.iter().any(|kind| t.contains(kind));
-            d.is_deep_learning = told(&d.image_type) || told(&d.image_type_text);
-        }
-        if d.is_deep_learning {
-            out.flag("DeepLearning", true);
-            out.text("DeepLearningDetails", &d.deep_learning_text);
-        }
-        let mut spacing = 0.0;
-        if matrix > 0 && bandwidth > 0.0 {
-            spacing = 1.0 / (bandwidth * f64::from(matrix));
-        }
-        out.positive("WaterFatShift", of(d.water_fat_shift));
-        let shift = d.imaging_frequency > 0.0 && d.water_fat_shift != 0.0;
-        if spacing == 0.0 && shift && d.echo_train_length > 0 && matrix > 1 {
-            let train = f64::from(d.echo_train_length.wrapping_add(1));
-            let actual = (of(d.water_fat_shift) / (d.imaging_frequency * 3.4 * train)) as f32;
-            let readout = actual * d.echo_train_length as f32;
-            let effective = readout / (matrix - 1) as f32;
-            out.positive("EstimatedEffectiveEchoSpacing", of(effective));
-            out.number("EstimatedTotalReadoutTime", of(readout));
-        }
-        if d.effective_echo_spacing_ge > 0 && matrix > 1 && d.accel_factor_pe > 0.0 {
-            // The authors' formula, with GE (`GE/README.md` of the original).
-            let round: f32 = if d.is_partial_fourier { 4.0 } else { 2.0 };
-            let lines = 1.0 / round * d.phase_encoding_lines as f32 / d.accel_factor_pe;
-            let lines = lines.ceil() * round;
-            let step = f64::from(d.effective_echo_spacing_ge);
-            let readout = ((of(lines) - 1.0) * step * 0.000_001) as f32;
-            spacing = of(readout / d.phase_encoding_lines.wrapping_sub(1) as f32);
-        }
-        out.positive("EffectiveEchoSpacing", spacing);
-        let mut factor = 1.0;
-        if d.accel_factor_pe > 1.0 {
-            factor /= of(d.accel_factor_pe);
-        }
-        if oversampling > 0.0 {
-            factor *= 1.0 + of(oversampling);
-        }
-        let mut derived = (bandwidth * factor * f64::from(matrix)) as f32;
-        if derived != 0.0 {
-            derived = 1.0 / derived;
-        }
-        out.positive("DerivedVendorReportedEchoSpacing", of(derived));
-        let uih = d.manufacturer == Manufacturer::Uih;
-        if !uih {
-            out.positive("AcquisitionDuration", d.acquisition_duration);
-        }
-        if uih && spacing <= 0.0 {
-            out.positive("TotalReadoutTime", d.acquisition_duration / 1000.0);
-        } else if matrix > 0 && spacing > 0.0 {
-            out.number("TotalReadoutTime", spacing * (f64::from(matrix) - 1.0));
-        }
-        out.positive("PixelBandwidth", of(d.pixel_bandwidth));
-        if d.manufacturer == Manufacturer::Siemens && d.dwell_time > 0 {
-            out.number("DwellTime", f64::from(d.dwell_time) * 1e-9);
-        }
-    }
-
-    /// Along which axis of the image, and which way, the phase is encoded: of 2D images and of
-    /// echo-planar 3D ones, for which the original leaves it out.
-    fn direction(&self, out: &mut Json, d: &DicomHeader) {
-        let axis = match d.phase_encoding_rc {
-            b'C' => 'j',
-            b'R' => 'i',
-            _ => return,
-        };
-        if d.is_3d_acq {
-            let bands = d.bandwidth_per_pixel_phase_encode > 0.0
-                || d.csa.bandwidth_per_pixel_phase_encode > 0.0;
-            // (Trains of spin echoes, SPACE and its kin, are not distorted.)
-            let train = d.echo_train_length > 1 && !d.scanning_sequence.contains("SE");
-            if !bands && !train {
-                return;
-            }
-            out.notices.add(
-                &defects::DCM_74,
-                "the phase encoding of an echo-planar 3D series",
-            );
-            if out.notices.reproduce() {
-                return;
-            }
-        }
-        let positive = d.csa.phase_encoding_direction_positive;
-        if positive < 0 {
-            out.word("PhaseEncodingAxis", &axis.to_string());
-            return;
-        }
-        // The image's rows run the other way than the files', unless they are kept (`-y n`).
-        let turned = axis == 'j' && self.options.turn_rows;
-        let minus = match positive {
-            0 => !turned,
-            1 => turned,
-            _ => false,
-        };
-        let sign = if minus { "-" } else { "" };
-        out.word("PhaseEncodingDirection", &format!("{axis}{sign}"));
-    }
-
-    fn slices(&self, out: &mut Json, d: &DicomHeader) {
-        if let Some(times) = self.slice_times(d) {
-            let times: Vec<f64> = times.iter().map(|&t| f64::from(t) / 1000.0).collect();
-            out.list("SliceTiming", &times, true);
-        }
-        let most = d.orient[1..]
-            .iter()
-            .fold(0.0f32, |a, v| if a > v.abs() { a } else { v.abs() });
-        if !nearly(most, 0.0) {
-            let of: Vec<f64> = d.orient[1..].iter().map(|&v| f64::from(v)).collect();
-            out.list("ImageOrientationPatientDICOM", &of, true);
-        }
-        out.text("ImageOrientationText", &d.image_orientation_text);
-    }
-
     fn end(&self, out: &mut Json, d: &DicomHeader) {
         match d.phase_encoding_rc {
             b'C' => out.word("InPlanePhaseEncodingDirectionDICOM", "COL"),
@@ -933,44 +704,56 @@ fn coils(out: &mut Json, d: &DicomHeader) {
     }
 }
 
-/// The time between two labellings; the original gives ms where BIDS asks for seconds.
-fn preparation(out: &mut Json, ms: f32) {
-    let mut time = f64::from(ms);
-    if time > 0.0 {
-        out.notices.add(
-            &defects::DCM_70,
-            "RepetitionTimePreparation of a labelled perfusion series",
-        );
-        if out.notices.fix() {
-            time /= 1000.0;
-        }
-    }
-    out.positive("RepetitionTimePreparation", time);
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-/// Perfusion as public elements and GE's tell it.
-fn labelling(out: &mut Json, d: &DicomHeader) {
-    let ms = |v: i32| f64::from(v as f32) / 1000.0;
-    if d.post_label_delay > 0 {
-        out.positive("PostLabelingDelay", ms(d.post_label_delay));
+    #[test]
+    fn moments() {
+        let at = |date: f64, time: f64| {
+            let d = DicomHeader {
+                acquisition_date: date,
+                acquisition_time: time,
+                ..DicomHeader::default()
+            };
+            (moment(&d), moment_iso(&d))
+        };
+        let told = |day: &str, time: &str| Some((day.to_owned(), time.to_owned()));
+        let ours = |day: Option<&str>, time: &str| Some((day.map(str::to_owned), time.to_owned()));
+        let (a, b) = at(20_240_102.0, 81_105.024_567);
+        assert_eq!(a, told("2024-01-02", "08:11:5.024570"));
+        assert_eq!(b, ours(Some("2024-01-02"), "08:11:05.024567"));
+        // A minute that is not over.
+        let (a, b) = at(20_240_102.0, 235_959.999_999);
+        assert_eq!(a, told("2024-01-02", "23:59:60.000000"));
+        assert_eq!(b, ours(Some("2024-01-02"), "23:59:59.999999"));
+        // Neither a date nor a time.
+        let (a, b) = at(2024.0, 101_010.0);
+        assert_eq!(a, told("   2-02-04", "10:10:10.000000"));
+        assert_eq!(b, ours(None, "10:10:10.000000"));
+        assert_eq!(at(20_240_102.0, 1e9).1, None);
     }
-    for (kinds, name) in [
-        (ASL_GE_CONTINUOUS | ASL_GE_3DCASL, "CASL"),
-        (ASL_GE_PSEUDOCONTINUOUS | ASL_GE_3DPCASL, "PCASL"),
-        (ASL_GE_PULSED, "PASL"),
-    ] {
-        if d.asl_flags & kinds != 0 {
-            out.word("ArterialSpinLabelingType", name);
-        }
-    }
-    if d.duration_label_pulse_ge > 0 {
-        let duration = f64::from(d.duration_label_pulse_ge) / 1000.0;
-        out.positive("LabelingDuration", duration);
-        out.positive("PostLabelingDelay", f64::from(d.ti) / 1000.0);
-        out.positive(
-            "NumberOfPointsPerArm",
-            f64::from(d.number_of_points_per_arm),
+
+    #[test]
+    fn parts_of_a_type() {
+        let of = |text: &str, by: u8| -> Vec<String> {
+            let its = parts(&Text::from_c(text.as_bytes()), by).into_iter();
+            its.map(|p| String::from_utf8(p).unwrap()).collect()
+        };
+        assert_eq!(
+            of("ORIGINAL_PRIMARY__M_", b'_'),
+            ["ORIGINAL", "PRIMARY", "M"]
         );
-        out.positive("NumberOfArms", f64::from(d.number_of_arms));
+        assert_eq!(of("\\a\\b", b'\\'), ["", "a", "b"]);
+        assert_eq!(of("", b'_'), [""]);
+    }
+
+    #[test]
+    fn whole_numbers_of_x86() {
+        assert_eq!(
+            [2.9, -2.9, 3e9, f64::NAN].map(c_int),
+            [2, -2, i32::MIN, i32::MIN]
+        );
+        assert_eq!([2.9, -1e19, 1e19].map(c_long), [2, i64::MIN, i64::MIN]);
     }
 }

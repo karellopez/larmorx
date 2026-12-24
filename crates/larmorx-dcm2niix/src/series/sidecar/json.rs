@@ -34,12 +34,13 @@ fn latin(b: u8, out: &mut Vec<u8>) {
     }
 }
 
-/// Whether bytes are UTF-8, perhaps cut within its last character.
+/// Whether bytes are UTF-8, perhaps cut within its last character (one accent at the end alone is ISO
+/// 8859-1's).
 fn is_utf8(bytes: &[u8]) -> bool {
     match std::str::from_utf8(bytes) {
         Ok(_) => true,
         // (`error_len` is `None` where the end comes too early.)
-        Err(e) => e.error_len().is_none() && e.valid_up_to() > 0,
+        Err(e) => e.error_len().is_none() && !bytes[..e.valid_up_to()].is_ascii(),
     }
 }
 
@@ -272,5 +273,78 @@ fn short(b: u8, out: &mut Vec<u8>) {
         12 => out.extend(b"\\f"),
         b'\r' => out.extend(b"\\r"),
         _ => out.extend(format!("\\u{b:04x}").bytes()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use larmorx_core::defects::UpstreamDefects::{self, Fix, Reproduce};
+
+    use super::*;
+
+    /// The text of a sidecar put together by `what`, and the defects that mattered.
+    fn made(mode: UpstreamDefects, what: impl FnOnce(&mut Json)) -> (String, Vec<&'static str>) {
+        let (mut log, mut notices) = (Messages::default(), Notices::new(mode));
+        let mut json = Json::new(&mut log, &mut notices);
+        what(&mut json);
+        let text = json.finish();
+        let ids = notices.as_slice().iter().map(|n| n.defect.id).collect();
+        (String::from_utf8_lossy(&text).into_owned(), ids)
+    }
+
+    fn of(mode: UpstreamDefects, value: &[u8]) -> (String, Vec<&'static str>) {
+        let (text, ids) = made(mode, |json| json.text("K", &Text::from_c(value)));
+        let value = text.strip_prefix("{\n\t\"K\": \"").unwrap();
+        (value.strip_suffix("\"\n}\n").unwrap().to_owned(), ids)
+    }
+
+    #[test]
+    fn texts() {
+        for (value, theirs, ours, ids) in [
+            (
+                &b"a \"b\" \\c"[..],
+                "a \\\"b\\\" \\\\c",
+                "a \\\"b\\\" \\\\c",
+                vec![],
+            ),
+            (b"a\tb\r\n", "a\\9b\\r\\n", "a\\tb\\r\\n", vec!["DCM-64"]),
+            (
+                b"a\x07b\x1bc\x0b",
+                "ab\x1bc\\\\",
+                "a\\u0007b\\u001bc\\u000b",
+                vec!["DCM-64"],
+            ),
+            (b"Caf\xe9", "Caf\u{e9}", "Caf\u{e9}", vec![]),
+            ("Café".as_bytes(), "Caf\u{c3}\u{a9}", "Café", vec!["DCM-65"]),
+            // Cut within its last character.
+            (
+                &"Café é".as_bytes()[..7],
+                "Caf\u{c3}\u{a9} \u{c3}",
+                "Café ",
+                vec!["DCM-65"],
+            ),
+        ] {
+            assert_eq!(of(Reproduce, value), (theirs.to_owned(), ids.clone()));
+            assert_eq!(of(Fix, value), (ours.to_owned(), ids));
+        }
+    }
+
+    #[test]
+    fn numbers() {
+        let what = |json: &mut Json| {
+            json.positive("a", 0.0);
+            json.positive("b", 1.0 / 3.0);
+            json.number("c", f64::INFINITY);
+            json.list("d", &[1.0, 2.5], false);
+            json.whole("b", 7);
+            json.known("e", f64::NAN);
+            json.known("f", 0.1);
+        };
+        let theirs = "{\n\t\"b\": 0.333333,\n\t\"c\": inf,\n\t\"d\": [\n\t\t1,\n\t\t2.5,\n\t],\n\t\"b\": 7,\n\t\"f\": 0.1\n}\n";
+        let ours = "{\n\t\"d\": [\n\t\t1,\n\t\t2.5\t],\n\t\"b\": 7,\n\t\"f\": 0.1\n}\n";
+        let (text, ids) = made(Reproduce, what);
+        assert_eq!((text.as_str(), ids), (theirs, vec!["DCM-69", "DCM-68"]));
+        let (text, ids) = made(Fix, what);
+        assert_eq!((text.as_str(), ids), (ours, vec!["DCM-69", "DCM-68"]));
     }
 }

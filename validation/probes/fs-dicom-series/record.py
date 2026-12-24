@@ -50,6 +50,11 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("folder", type=Path)
     ap.add_argument("--commit", required=True)
+    ap.add_argument(
+        "--golden-commit",
+        default="",
+        help="that of the seeded cases and random testing, when it is later",
+    )
     a = ap.parse_args()
     d = {f: json.loads((a.folder / f"{f}.json").read_text(encoding="utf-8")) for f in FILES}
     golden = (a.folder / "golden.log").read_text(encoding="utf-8")
@@ -77,6 +82,7 @@ def main() -> int:
         "date": datetime.date.today().isoformat(),
         "platform": f"{platform.system()} {platform.machine()}",
         "golden": {
+            "commit": a.golden_commit or a.commit,
             "cases": ncases,
             "skipped": int(skipped),
             "OFFICIAL_SHA256": official,
@@ -134,7 +140,12 @@ def main() -> int:
         "# Validation: FreeSurfer's programs on DICOM series (replicas)",
         "",
         f"Status `experimental`. Generated {rec['date']} on {rec['platform']} from commit `{a.commit}` with "
-        "`validation/probes/fs-dicom-series/record.py`.",
+        "`validation/probes/fs-dicom-series/record.py`"
+        + (
+            f"; the seeded cases and random testing from `{a.golden_commit}`."
+            if a.golden_commit
+            else "."
+        ),
         "",
         "Every FreeSurfer program that is given a DICOM file reads its whole series with dcm2niix. In larmorx: "
         "crates-freesurfer/larmorx-freesurfer-io on the main package's port of dcm2niix (`docs/dcm2niix.md`); behaviour "

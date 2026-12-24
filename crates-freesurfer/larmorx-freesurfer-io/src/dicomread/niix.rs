@@ -502,6 +502,7 @@ impl Reader<'_, '_> {
             };
             self.dump(dump, first, &set, &shown)?;
         }
+        self.g.dicom.reader.niix.no_image = images.is_empty();
         if images.is_empty() {
             self.none(file);
         }

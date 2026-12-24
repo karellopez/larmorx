@@ -4612,7 +4612,7 @@ explanation = "Second trial: a made series of one slice that is left out makes a
 [[difference]]
 tool = "freesurfer-mri-convert-dicom"
 implementation = "replica"
-signature = ["fix, without a notice: file o.mgz"]
+signature = ["fix, without a notice: file o.mgz", "fix, without a notice: file o.nii.gz"]
 status = "open"
 explanation = "Second trial: a series of single-slice files with scales of their own beside a multi-frame file that comes last: the original gives every file the scale its frames' memory holds (DCM-45); larmorx's default gives each file its own scale, which is right, but does not say so. For track F (crates/larmorx-dcm2niix): seed 1587181521 of the probe."
 
@@ -4628,7 +4628,7 @@ tool = "freesurfer-mri-convert-dicom"
 implementation = "replica"
 signature = ["fix, without a notice: stdout", "reproduce: stdout"]
 status = "explained"
-explanation = "First trial: the messages of `--no-dcm2niix` where two files are equal in everything FreeSurfer compares: it reads a time from memory it never set (FS-2125, found here, named since), and dcm2niix's print of GE's protocol block (`v=1` and more), a text without an end, runs into the memory behind it (masked by the probe since; reported to track F). The half-hour trial: a warning about slice times read from memory by the first look at a file, whose notice was lost where the series then gives no image (DCM-21; kept since), and a line of larmorx's own with `reproduce` where a damaged tilt would make too many rows (DCM-36; for track F, seed 1025156814 of the probe)."
+explanation = "First trial: the messages of `--no-dcm2niix` where two files are equal in everything FreeSurfer compares: it reads a time from memory it never set (FS-2125, found here, named since), and dcm2niix's print of GE's protocol block (`v=1` and more), a text without an end, runs into the memory behind it (masked by the probe since; reported to track F). The half-hour trial: a warning about slice times read from memory by the first look at a file, whose notice was lost where the series then gives no image (DCM-21; kept since), and a line of larmorx's own with `reproduce` where a damaged tilt would make too many rows (DCM-36; for track F, seed 1025156814 of the probe). The last trial: with `x=i` the default leaves out a line about slice times without a notice (for track F, seed 1316415446)."
 
 [[difference]]
 tool = "freesurfer-mri-convert-dicom"
@@ -4643,7 +4643,7 @@ tool = "freesurfer-mri-convert-dicom"
 implementation = "replica"
 signature = ["reproduce: file o.mgh", "reproduce: files left", "reproduce: stderr", "reproduce: exit status"]
 status = "fixed"
-explanation = "The half-hour trial, four calls of FreeSurfer's older loaders and one of dcm2niix, all on damaged files: an element of an unknown representation (`UN`) is told when it is freed (`FreeElementData: 21 unrecognized`); a b-value stored as text is read as a number all the same; the centre of a first file without its place is memory (FS-2126, named since). The other one: a mosaic whose count is damaged crashes the original, larmorx says that the sizes differ (for track F, seed 1360597709 of the probe)."
+explanation = "The last trial: `--in_info -ro` of a series that gives no image crashes FreeSurfer (FS-2110; status 1 before with `reproduce`), and a volume of no frames has tags from memory (FS-441). The half-hour trial, four calls of FreeSurfer's older loaders and one of dcm2niix, all on damaged files: an element of an unknown representation (`UN`) is told when it is freed (`FreeElementData: 21 unrecognized`); a b-value stored as text is read as a number all the same; the centre of a first file without its place is memory (FS-2126, named since). The other one: a mosaic whose count is damaged crashes the original, larmorx says that the sizes differ (for track F, seed 1360597709 of the probe)."
 
 [[difference]]
 tool = "freesurfer-mri-info-dicom"

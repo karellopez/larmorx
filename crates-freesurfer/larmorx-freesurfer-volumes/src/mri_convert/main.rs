@@ -221,6 +221,7 @@ fn dicom_settings(g: &mut Globals, o: &Options, argv: &[String]) {
         protocol_alt: d.do_siemens_ascii_alt_dump != 0,
         loader_options: given.cloned().collect(),
         converted: false,
+        no_image: false,
     };
 }
 

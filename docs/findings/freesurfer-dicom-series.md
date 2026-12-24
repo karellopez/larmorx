@@ -33,7 +33,7 @@ wrapper, the factors, `seriesInfoDump`, `DumpSiemensAscii`, `DumpSiemensAsciiAlt
   as `[k + t * depth]`. Mosaics, multi-frame files and series with a file without comment read past the vector.
 - **FS-2108**: `v = strchr(nextOpt, '='); v++` of `NULL`.
 - **FS-2109**: `if (DCM2NIIX_OnlySingleFile)` returns before `DCM2NIIX_OPTS` is made.
-- **FS-2110**: `mrifsStruct_vector == NULL`, or empty (the compiler takes the unset `mri` for `NULL`): status 1, no word.
+- **FS-2110**: `mrifsStruct_vector == NULL`, or empty (the compiler takes the unset `mri` for `NULL`): status 1, no word; in `MRIreadInfo`'s own copy of `mri_read` it does not: a crash (`mri_convert --dcm2niix-opts b=i --in_info -ro`).
 - **FS-2111**: `seriesInfoDump(fp, &(*mrifsStruct_vector)[0])` without looking.
 - **FS-2112**: `DICOMReadFirstDicomFile` is written by the older loaders alone.
 - **FS-2113**: `SDCMListFile` is asked by the older loaders alone. `--sdcmlist` names the files of a series, whoever reads them: followed by default (rule A);

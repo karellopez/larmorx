@@ -348,6 +348,8 @@ pub struct Dcm2niix {
     /// Images were converted before in this run: FreeSurfer keeps them in its list, their voxels
     /// freed.
     pub converted: bool,
+    /// The last series gave no image, though dcm2niix ended well (files only looked at, derived ones left out).
+    pub no_image: bool,
 }
 
 impl Default for DicomReader {

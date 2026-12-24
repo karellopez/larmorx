@@ -156,6 +156,7 @@ UNDEFINED_DEFECTS: dict[str, str] = {
     "DCM-73": "an acceleration between slices that was never set (memory)",
     "FS-2103": "an image of a DICOM series written after it was freed (memory)",
     "FS-2123": "slices past the last scale factor (memory)",
+    "FS-441": "the tags of a volume without frames (memory)",
     "FS-2125": "the older DICOM loader's sorting time (memory never written)",
     "FS-2126": "the oldest DICOM loader's place of a file that does not tell it (memory never written)",
     "FS-2144": "the older DICOM loaders' directions of a file that does not tell them (another file's, or memory)",

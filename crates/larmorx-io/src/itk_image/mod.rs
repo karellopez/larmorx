@@ -15,6 +15,7 @@
 //!
 //! Ported from ITK v5.4.5 (Apache-2.0) and the libraries it bundles; see `PROVENANCE.md`.
 
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use larmorx_core::defects::{self, Notices};
@@ -772,20 +773,18 @@ fn gz_bytes(path: &Path) -> std::io::Result<Vec<u8>> {
 
 /// zlib data of `data` (`deflateInit(level)`, one stream).
 fn deflate(data: &[u8], level: u32) -> Vec<u8> {
-    use std::io::Write;
     let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::new(level));
     z.write_all(data).expect("writing into memory");
     z.finish().expect("writing into memory")
 }
 
-/// gzip data of `data` with NrrdIO's plain header (no time, no name, the system Unix).
-fn gzip(data: &[u8], level: u32) -> Vec<u8> {
-    use std::io::Write;
+/// Writes gzip data of `data` with NrrdIO's plain header (no time, no name, the system Unix).
+fn gzip_into(f: &mut impl std::io::Write, data: &[u8], level: u32) -> std::io::Result<()> {
     let mut z = flate2::GzBuilder::new()
         .operating_system(3)
-        .write(Vec::new(), flate2::Compression::new(level));
-    z.write_all(data).expect("writing into memory");
-    z.finish().expect("writing into memory")
+        .write(f, flate2::Compression::new(level));
+    z.write_all(data)?;
+    z.finish().map(|_| ())
 }
 
 /// `SpatialOrientationAdapter::FromDirectionCosines` of a 3D image as three letters: for each
@@ -870,12 +869,20 @@ fn copy_voxels(
 
 /// Writes a whole file (`OpenFileForWriting`).
 fn write_file(path: &Path, format: Format, parts: &[&[u8]]) -> Result<()> {
-    use std::io::Write;
+    write_with(path, format, |f| {
+        parts.iter().try_for_each(|p| f.write_all(p))
+    })
+}
+
+/// Writes a file piece by piece, so that nothing as large as the image is held twice.
+fn write_with(
+    path: &Path,
+    format: Format,
+    write: impl FnOnce(&mut std::io::BufWriter<std::fs::File>) -> std::io::Result<()>,
+) -> Result<()> {
     let run = || -> std::io::Result<()> {
-        let mut f = std::fs::File::create(path)?;
-        for p in parts {
-            f.write_all(p)?;
-        }
+        let mut f = std::io::BufWriter::new(std::fs::File::create(path)?);
+        write(&mut f)?;
         f.flush()
     };
     run().or_else(|e| {

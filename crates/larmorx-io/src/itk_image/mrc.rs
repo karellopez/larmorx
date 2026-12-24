@@ -3,6 +3,7 @@
 //! `MRCHeaderObject`. A header of 1,024 bytes, an extended header, and the voxels; always three
 //! dimensions when read, no direction.
 
+use std::borrow::Cow;
 use std::path::Path;
 
 use larmorx_core::defects::Notices;
@@ -132,10 +133,14 @@ pub(super) fn read(path: &Path, notices: &mut Notices) -> Result<(Header, Sample
 /// `min_max_element` (pairs compared first, so a NaN is met as ITK meets it) and the mean, as the
 /// floats of the header.
 fn statistics<T: super::Sample + PartialOrd + Into<f64>>(data: &[u8]) -> [f32; 3] {
-    let v: Vec<T> = data
-        .chunks_exact(size_of::<T>())
-        .map(bytemuck::pod_read_unaligned)
-        .collect();
+    // (The bytes are an image's own values, in place; copied only if they do not stand as such.)
+    let v: Cow<'_, [T]> = match bytemuck::try_cast_slice(data) {
+        Ok(v) => Cow::Borrowed(v),
+        Err(_) => data
+            .chunks_exact(size_of::<T>())
+            .map(bytemuck::pod_read_unaligned)
+            .collect(),
+    };
     let (mut lo, mut hi) = (v[0], v[0]);
     let (pairs, last) = v[1..].as_chunks::<2>();
     for p in pairs {

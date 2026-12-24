@@ -6,8 +6,8 @@
 //! stands in the file; space directions and origin are turned to LPS from the RAS and LAS spaces.
 //! Files are written with gzip data (level 2), the image's dictionary as key/value pairs.
 
-use std::borrow::Cow;
 use std::io::Read;
+use std::io::Write;
 use std::path::Path;
 
 use larmorx_core::cfmt;
@@ -1197,16 +1197,21 @@ pub(super) fn write(name: &str, image: &Image<'_>) -> Result<()> {
     let data_path = format!("{}.{suffix}", name.strip_suffix(".nhdr").unwrap_or(name));
     let folder = data_path.rfind(['/', '\\']).map_or(0, |i| i + 1);
     let head = header_text(image, detached.then_some(&data_path[folder..]));
-    let data = if image.compress {
-        Cow::Owned(super::gzip(image.data, 2))
-    } else {
-        Cow::Borrowed(image.data)
+    let data = |f: &mut std::io::BufWriter<std::fs::File>| {
+        if image.compress {
+            super::gzip_into(f, image.data, 2)
+        } else {
+            f.write_all(image.data)
+        }
     };
     if detached {
         write_file(Path::new(name), Format::Nrrd, &[&head])?;
-        write_file(Path::new(&data_path), Format::Nrrd, &[&data])
+        super::write_with(Path::new(&data_path), Format::Nrrd, data)
     } else {
-        write_file(Path::new(name), Format::Nrrd, &[&head, &data])
+        super::write_with(Path::new(name), Format::Nrrd, |f| {
+            f.write_all(&head)?;
+            data(f)
+        })
     }
 }
 

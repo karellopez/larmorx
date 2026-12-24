@@ -84,6 +84,18 @@ pub enum Storage {
     Chunked { chunk: u64, level: u32 },
 }
 
+fn write_at(file: &mut std::fs::File, addr: u64, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::{Seek, SeekFrom, Write};
+    file.seek(SeekFrom::Start(addr))?;
+    file.write_all(bytes)
+}
+
+/// What [`Writer::emit`] gives: the file's size, then its pieces.
+enum Piece<'a> {
+    Size(u64),
+    At(u64, &'a [u8]),
+}
+
 /// The type of an array's elements ([`Writer::write_array`]), little-endian.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Element {
@@ -146,6 +158,8 @@ pub struct Writer {
     gheap: GlobalHeap,
     btrees: Vec<ChunkBTree>,
     raw: Vec<(u64, Vec<u8>)>,
+    /// The file the raw data go straight to ([`Writer::into_file`]), and what went wrong there.
+    file: Option<(std::fs::File, std::io::Result<()>)>,
     dense: Vec<Dense>,
     deflate: Deflate,
 }
@@ -170,11 +184,31 @@ impl Writer {
             gheap: GlobalHeap::default(),
             btrees: Vec::new(),
             raw: Vec::new(),
+            file: None,
             dense: Vec::new(),
             deflate,
         };
         w.new_group(MAX_COMPACT);
         w
+    }
+
+    /// A writer whose raw data (chunks, contiguous values) go into `file` as they come and are not
+    /// held; [`Writer::finish_file`] writes the rest.
+    pub fn into_file(time: u32, file: std::fs::File) -> Writer {
+        let mut w = Writer::new(time);
+        w.file = Some((file, Ok(())));
+        w
+    }
+
+    fn put_raw(&mut self, addr: u64, bytes: Vec<u8>) {
+        match &mut self.file {
+            None => self.raw.push((addr, bytes)),
+            Some((file, state)) => {
+                if state.is_ok() {
+                    *state = write_at(file, addr, &bytes);
+                }
+            }
+        }
     }
 
     /// The root group.
@@ -386,7 +420,7 @@ impl Writer {
         desc.extend_from_slice(&(value.len() as u32).to_le_bytes());
         desc.extend_from_slice(&id.addr.to_le_bytes());
         desc.extend_from_slice(&id.index.to_le_bytes());
-        self.raw.push((addr, desc));
+        self.put_raw(addr, desc);
         self.objs[d]
             .oh
             .rewrite(li, Native::Layout(WLayout::Contiguous { addr, size: 16 }));
@@ -417,7 +451,7 @@ impl Writer {
             Storage::Contiguous => {
                 let size = (n * esize) as u64;
                 let addr = self.space.alloc(Mem::Draw, size);
-                self.raw.push((addr, values.bytes(0, n)));
+                self.put_raw(addr, values.bytes(0, n));
                 self.objs[d]
                     .oh
                     .rewrite(li, Native::Layout(WLayout::Contiguous { addr, size }));
@@ -486,7 +520,7 @@ impl Writer {
             if n > 0 {
                 let size = bytes.len() as u64;
                 let addr = self.space.alloc(Mem::Draw, size);
-                self.raw.push((addr, bytes.to_vec()));
+                self.put_raw(addr, bytes.to_vec());
                 self.objs[d]
                     .oh
                     .rewrite(li, Native::Layout(WLayout::Contiguous { addr, size }));
@@ -545,13 +579,42 @@ impl Writer {
             mask,
             addr,
         };
-        self.raw.push((addr, z));
+        self.put_raw(addr, z);
         self.btrees[tree].insert(&mut self.space, &rec);
     }
 
     /// `H5Fclose`: releases the free space, then writes everything at its address. Returns
     /// the file's bytes.
-    pub fn finish(mut self) -> Vec<u8> {
+    pub fn finish(self) -> Vec<u8> {
+        let mut out = Vec::new();
+        let run = self.emit(&mut |piece| {
+            match piece {
+                Piece::Size(n) => out = vec![0u8; n as usize],
+                Piece::At(addr, bytes) => {
+                    let a = addr as usize;
+                    out[a..a + bytes.len()].copy_from_slice(bytes);
+                }
+            }
+            Ok(())
+        });
+        run.expect("writing into memory");
+        out
+    }
+
+    /// [`Writer::finish`] for a writer made by [`Writer::into_file`].
+    pub fn finish_file(mut self) -> std::io::Result<()> {
+        let (mut file, state) = self.file.take().expect("a writer into a file");
+        state?;
+        self.emit(&mut |piece| match piece {
+            Piece::Size(n) => file.set_len(n),
+            Piece::At(addr, bytes) => write_at(&mut file, addr, bytes),
+        })
+    }
+
+    fn emit(
+        mut self,
+        put: &mut dyn FnMut(Piece<'_>) -> std::io::Result<()>,
+    ) -> std::io::Result<()> {
         // H5F__flush_phase1 releases the aggregators; flushing the metadata cache then gives
         // real file space to what has a temporary address: the free-space section infos (as
         // their headers are flushed, in address order), then the heaps' direct blocks (at the
@@ -567,31 +630,27 @@ impl Writer {
         }
         self.space.close();
         let eoa = self.space.eoa;
-        let mut out = vec![0u8; eoa as usize];
-        let mut put = |addr: u64, bytes: &[u8]| {
-            let a = addr as usize;
-            out[a..a + bytes.len()].copy_from_slice(bytes);
-        };
+        put(Piece::Size(eoa))?;
         for obj in &self.objs {
             for (addr, image) in obj.oh.serialize() {
-                put(addr, &image);
+                put(Piece::At(addr, &image))?;
             }
         }
         for c in &self.gheap.collections {
-            put(c.addr, &c.image);
+            put(Piece::At(c.addr, &c.image))?;
         }
         for t in &self.btrees {
             for (addr, image) in t.serialize() {
-                put(addr, &image);
+                put(Piece::At(addr, &image))?;
             }
         }
         for d in &self.dense {
             for (addr, image) in d.serialize() {
-                put(addr, &image);
+                put(Piece::At(addr, &image))?;
             }
         }
-        for (addr, bytes) in &self.raw {
-            put(*addr, bytes);
+        for (addr, bytes) in std::mem::take(&mut self.raw) {
+            put(Piece::At(addr, &bytes))?;
         }
         // Superblock version 2.
         let mut sb = Vec::with_capacity(SUPERBLOCK as usize);
@@ -603,7 +662,6 @@ impl Writer {
         sb.extend_from_slice(&self.objs[0].oh.addr().to_le_bytes());
         let sum = crate::checksum::metadata(&sb);
         sb.extend_from_slice(&sum.to_le_bytes());
-        put(0, &sb);
-        out
+        put(Piece::At(0, &sb))
     }
 }

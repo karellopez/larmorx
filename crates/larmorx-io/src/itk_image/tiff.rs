@@ -17,6 +17,8 @@
 //!   alpha values in turn.
 //! - **ITK-143.** A 2D image written as LSM lacks the Zeiss block, and so its spacing.
 
+use std::borrow::Cow;
+use std::io::{Seek, SeekFrom, Write};
 use std::path::Path;
 
 use larmorx_core::defects::{self, Notices};
@@ -24,7 +26,7 @@ use rayon::prelude::*;
 
 use super::{
     Component, Dictionary, Format, Header, Image, Pixel, Result, Samples, failed, file_bytes,
-    has_extension, one_slice_only, swap_elements, unsupported, write_file,
+    has_extension, one_slice_only, swap_elements, unsupported, write_with,
 };
 
 /// The Zeiss tag and the size of its block.
@@ -844,35 +846,16 @@ pub(super) fn write(
         _ => None,
     };
     let per_strip = if lsm { rows } else { ((1 << 20) / line).max(1) };
-    let packed: Vec<Vec<Vec<u8>>> = image
-        .data
-        .par_chunks(line * rows)
-        .take(pages)
-        .map(|page| {
-            page.chunks(line * per_strip)
-                .map(|strip| {
-                    if !image.compress {
-                        return strip.to_vec();
-                    }
-                    let mut out = Vec::new();
-                    strip.chunks(line).for_each(|r| pack_bits(r, &mut out));
-                    out
-                })
-                .collect()
-        })
-        .collect();
-    let mut out: Vec<u8> = vec![b'I', b'I', 42, 0, 0, 0, 0, 0];
-    let mut link = 4;
-    for (page, strips) in packed.iter().enumerate() {
-        let mut offsets = Vec::new();
-        for s in strips {
-            offsets.push(out.len() as u32);
-            out.extend_from_slice(s);
-        }
-        let counts: Vec<u32> = strips.iter().map(|s| s.len() as u32).collect();
-        if out.len() % 2 == 1 {
-            out.push(0);
-        }
+    let pack = |page: &[u8]| -> Vec<Vec<u8>> {
+        page.chunks(line * per_strip)
+            .map(|strip| {
+                let mut out = Vec::new();
+                strip.chunks(line).for_each(|r| pack_bits(r, &mut out));
+                out
+            })
+            .collect()
+    };
+    let entries = |page: usize, offsets: &[u32], counts: &[u32]| -> Vec<Entry> {
         // In the order libtiff lays the values out; the directory is sorted by tag.
         let mut e = vec![Entry::short_long(256, w), Entry::short_long(257, rows)];
         if !lsm {
@@ -904,8 +887,8 @@ pub(super) fn write(
         if n == 3 && !lsm {
             e.push(Entry::shorts(297, &[page as u16, pages as u16]));
         }
-        e.push(Entry::longs(279, &counts));
-        e.push(Entry::longs(273, &offsets));
+        e.push(Entry::longs(279, counts));
+        e.push(Entry::longs(273, offsets));
         if c > 3 {
             let mut extra = vec![0u16; c - 3];
             extra[0] = 1;
@@ -930,37 +913,83 @@ pub(super) fn write(
                 bytes: zeiss(image),
             });
         }
-        let at = out.len();
-        out[link..link + 4].copy_from_slice(&(at as u32).to_le_bytes());
-        let mut data_at = at + 2 + 12 * e.len() + 4;
-        let mut tail: Vec<u8> = Vec::new();
-        let mut lines: Vec<(u16, Vec<u8>)> = Vec::new();
-        for v in &e {
-            let mut l = Vec::with_capacity(12);
-            l.extend_from_slice(&v.tag.to_le_bytes());
-            l.extend_from_slice(&v.kind.to_le_bytes());
-            l.extend_from_slice(&v.count.to_le_bytes());
-            if v.bytes.len() <= 4 {
-                l.extend_from_slice(&v.bytes);
-                l.resize(12, 0);
+        e
+    };
+    // A few pages are packed at a time, side by side, and written in their order.
+    let batch = 2 * rayon::current_num_threads();
+    let all: Vec<&[u8]> = image.data.chunks(line * rows).take(pages).collect();
+    write_with(Path::new(name), format, |f| {
+        f.write_all(&[b'I', b'I', 42, 0, 0, 0, 0, 0])?;
+        let (mut at, mut link) = (8usize, 4u64);
+        for (first, some) in all.chunks(batch).enumerate() {
+            let packed: Vec<Vec<Cow<'_, [u8]>>> = if image.compress {
+                some.par_iter()
+                    .map(|page| pack(page).into_iter().map(Cow::Owned).collect())
+                    .collect()
             } else {
-                // Values start at even places; the last one's padding is not written.
-                if data_at % 2 == 1 {
-                    data_at += 1;
-                    tail.push(0);
+                some.iter()
+                    .map(|page| page.chunks(line * per_strip).map(Cow::Borrowed).collect())
+                    .collect()
+            };
+            for (k, strips) in packed.iter().enumerate() {
+                let page = first * batch + k;
+                let mut offsets = Vec::new();
+                for s in strips {
+                    offsets.push(at as u32);
+                    f.write_all(s)?;
+                    at += s.len();
                 }
-                l.extend_from_slice(&(data_at as u32).to_le_bytes());
-                tail.extend_from_slice(&v.bytes);
-                data_at += v.bytes.len();
+                let counts: Vec<u32> = strips.iter().map(|s| s.len() as u32).collect();
+                if at % 2 == 1 {
+                    f.write_all(&[0])?;
+                    at += 1;
+                }
+                let e = entries(page, &offsets, &counts);
+                // The page before (or the header) names this one's directory.
+                f.seek(SeekFrom::Start(link))?;
+                f.write_all(&(at as u32).to_le_bytes())?;
+                f.seek(SeekFrom::End(0))?;
+                let (directory, next) = directory(at, &e);
+                f.write_all(&directory)?;
+                link = (at + next) as u64;
+                at += directory.len();
             }
-            lines.push((v.tag, l));
         }
-        lines.sort_by_key(|l| l.0);
-        out.extend_from_slice(&(e.len() as u16).to_le_bytes());
-        lines.iter().for_each(|l| out.extend_from_slice(&l.1));
-        link = out.len();
-        out.extend_from_slice(&[0; 4]);
-        out.append(&mut tail);
+        Ok(())
+    })
+}
+
+/// The bytes of a directory that starts at `at`, its values after it, and where in it the offset of
+/// the next directory stands.
+fn directory(at: usize, e: &[Entry]) -> (Vec<u8>, usize) {
+    let mut data_at = at + 2 + 12 * e.len() + 4;
+    let mut tail: Vec<u8> = Vec::new();
+    let mut lines: Vec<(u16, Vec<u8>)> = Vec::new();
+    for v in e {
+        let mut l = Vec::with_capacity(12);
+        l.extend_from_slice(&v.tag.to_le_bytes());
+        l.extend_from_slice(&v.kind.to_le_bytes());
+        l.extend_from_slice(&v.count.to_le_bytes());
+        if v.bytes.len() <= 4 {
+            l.extend_from_slice(&v.bytes);
+            l.resize(12, 0);
+        } else {
+            // Values start at even places; the last one's padding is not written.
+            if data_at % 2 == 1 {
+                data_at += 1;
+                tail.push(0);
+            }
+            l.extend_from_slice(&(data_at as u32).to_le_bytes());
+            tail.extend_from_slice(&v.bytes);
+            data_at += v.bytes.len();
+        }
+        lines.push((v.tag, l));
     }
-    write_file(Path::new(name), format, &[&out])
+    lines.sort_by_key(|l| l.0);
+    let mut out = (e.len() as u16).to_le_bytes().to_vec();
+    lines.iter().for_each(|l| out.extend_from_slice(&l.1));
+    let next = out.len();
+    out.extend_from_slice(&[0; 4]);
+    out.append(&mut tail);
+    (out, next)
 }

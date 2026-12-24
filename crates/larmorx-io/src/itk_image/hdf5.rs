@@ -14,7 +14,7 @@ use larmorx_hdf5::write::{Element, Writer};
 use larmorx_hdf5::{Datatype, File, FloatType};
 
 use super::{
-    Component, Dictionary, Format, Header, Image, Result, Samples, Value, failed, write_file,
+    Component, Dictionary, Format, Header, Image, Result, Samples, Value, failed, write_with,
 };
 
 const VERSION: &str = "5.4.5";
@@ -208,18 +208,20 @@ fn stored(c: Component) -> (&'static str, Element) {
 
 pub(super) fn write(name: &str, image: &Image<'_>) -> Result<()> {
     let path = Path::new(name);
-    match layout(image) {
-        Ok(bytes) => write_file(path, Format::Hdf5, &[&bytes]),
-        Err(e) => wrong(path, e),
-    }
+    let mut stored = Ok(());
+    write_with(path, Format::Hdf5, |f| {
+        let mut w = Writer::into_file(0, f.get_ref().try_clone()?);
+        stored = layout(&mut w, image);
+        w.finish_file()
+    })?;
+    stored.or_else(|e| wrong(path, e))
 }
 
-fn layout(image: &Image<'_>) -> larmorx_hdf5::Result<Vec<u8>> {
+fn layout(w: &mut Writer, image: &Image<'_>) -> larmorx_hdf5::Result<()> {
     let g = image.geometry;
     let n = image.ndim() as u64;
     let le = |v: &[f64]| -> Vec<u8> { v.iter().flat_map(|x| x.to_le_bytes()).collect() };
     let (type_name, element) = stored(image.component);
-    let mut w = Writer::new(0);
     let root = w.root();
     w.write_string(root, "ITKVersion", VERSION.as_bytes())?;
     w.write_string(root, "HDFVersion", HDF5_VERSION.as_bytes())?;
@@ -228,10 +230,10 @@ fn layout(image: &Image<'_>) -> larmorx_hdf5::Result<Vec<u8>> {
     let f64s = |w: &mut Writer, name: &str, dims: &[u64], v: &[f64]| {
         w.write_array(group, name, Element::F64, dims, &le(v), None)
     };
-    f64s(&mut w, "Origin", &[n], &image.origin())?;
+    f64s(w, "Origin", &[n], &image.origin())?;
     let axes: Vec<f64> = (0..image.ndim()).flat_map(|i| image.axis(i)).collect();
-    f64s(&mut w, "Directions", &[n, n], &axes)?;
-    f64s(&mut w, "Spacing", &[n], &g.spacing)?;
+    f64s(w, "Directions", &[n, n], &axes)?;
+    f64s(w, "Spacing", &[n], &g.spacing)?;
     let size: Vec<u8> = g
         .size
         .iter()
@@ -288,5 +290,5 @@ fn layout(image: &Image<'_>) -> larmorx_hdf5::Result<Vec<u8>> {
         };
         w.write_array(meta, &key, element, &[1], &bytes, None)?;
     }
-    Ok(w.finish())
+    Ok(())
 }

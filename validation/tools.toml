@@ -533,12 +533,6 @@ reference = "ThresholdImage (ANTs 2.6.5 binary)"
 status = "`validated` Data panel: [ants-threshold-image-panel](record:ants-threshold-image-panel)."
 
 [[record]]
-id = "ants-image-formats"
-larmorx = "every ANTs program on ITK's image formats beside NIfTI: MetaImage, NRRD, VTK, GIPL, Stimulate, MRC, MGH, HDF5, BMP, PNG, JPEG, TIFF, LSM, BioRad"
-reference = "the ANTs 2.6.5 binaries (ITK 5.4.5's readers and writers)"
-status = "`validated`"
-
-[[record]]
 id = "ants-multiply-images"
 larmorx = "`lx.ants.multiply_images`, `larmorx ants MultiplyImages`"
 reference = "MultiplyImages (ANTs 2.6.5 binary)"

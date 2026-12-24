@@ -319,7 +319,9 @@ pub(super) fn write(name: &str, image: &Image<'_>, notices: &mut Notices) -> Res
         out.extend_from_slice(&v.to_be_bytes());
     }
     if compressed(name) {
-        out = super::gzip(&out, 6);
+        return super::write_with(Path::new(name), Format::Mgh, |f| {
+            super::gzip_into(f, &out, 6)
+        });
     }
     write_file(Path::new(name), Format::Mgh, &[&out])
 }

@@ -5,13 +5,14 @@
 //! **ITK-134.** ITK writes the header of an image of 32-bit integers and then throws ("Pixel Type
 //! Unknown"): neither writing nor reading them works, though the format has the types.
 
+use std::io::Write;
 use std::path::Path;
 
 use larmorx_core::defects::{self, Notices};
 
 use super::{
     Component, Dictionary, Format, Header, Image, Result, Samples, copy_voxels, failed, gz_bytes,
-    swap_elements, write_file,
+    swap_elements,
 };
 
 const MAGIC: u32 = 0xefff_e9b0;
@@ -131,7 +132,7 @@ pub(super) fn write(name: &str, image: &Image<'_>, notices: &mut Notices) -> Res
     integers(image.component, name, notices, "written")?;
     let g = image.geometry;
     let origin = image.origin();
-    let mut head = Vec::with_capacity(HEADER);
+    let mut head = Vec::with_capacity(HEADER + image.data.len());
     for i in 0..4 {
         // `unsigned short`: the low 16 bits.
         head.extend_from_slice(&(*g.size.get(i).unwrap_or(&1) as u16).to_be_bytes());
@@ -147,12 +148,13 @@ pub(super) fn write(name: &str, image: &Image<'_>, notices: &mut Notices) -> Res
     }
     head.resize(252, 0);
     head.extend_from_slice(&MAGIC.to_be_bytes());
-    let mut data = image.data.to_vec();
-    swap_elements(&mut data, image.component.size());
-    if name.ends_with(".gz") {
-        head.append(&mut data);
-        write_file(Path::new(name), Format::Gipl, &[&super::gzip(&head, 6)])
-    } else {
-        write_file(Path::new(name), Format::Gipl, &[&head, &data])
-    }
+    head.extend_from_slice(image.data);
+    swap_elements(&mut head[HEADER..], image.component.size());
+    super::write_with(Path::new(name), Format::Gipl, |f| {
+        if name.ends_with(".gz") {
+            super::gzip_into(f, &head, 6)
+        } else {
+            f.write_all(&head)
+        }
+    })
 }

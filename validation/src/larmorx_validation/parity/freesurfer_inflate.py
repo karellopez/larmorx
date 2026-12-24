@@ -82,7 +82,9 @@ def surface(at: np.ndarray, faces: np.ndarray, size: float | None = None) -> byt
 def quadrangles(at: np.ndarray, quads: np.ndarray) -> bytes:
     """A surface file of quadrangles, floats for the positions."""
     three = lambda v: b"".join(int(x).to_bytes(3, "big") for x in np.ravel(v))  # noqa: E731
-    return b"\xff\xff\xfd" + three([len(at), len(quads)]) + at.astype(">f4").tobytes() + three(quads)
+    return (
+        b"\xff\xff\xfd" + three([len(at), len(quads)]) + at.astype(">f4").tobytes() + three(quads)
+    )
 
 
 def box(rng: np.random.Generator, n: int) -> tuple[np.ndarray, np.ndarray]:
@@ -98,7 +100,9 @@ def box(rng: np.random.Generator, n: int) -> tuple[np.ndarray, np.ndarray]:
                     around = [tuple(np.roll([side, a, b], axis)) for a, b in corners]
                     quads.append([place.setdefault(p, len(place)) for p in around])
     at = np.array(list(place), float) - n / 2
-    at *= (30 + 6 * np.sin(at @ rng.normal(size=(3, 3))).sum(1) / 3)[:, None] / np.linalg.norm(at, axis=1, keepdims=True)
+    at *= (30 + 6 * np.sin(at @ rng.normal(size=(3, 3))).sum(1) / 3)[:, None] / np.linalg.norm(
+        at, axis=1, keepdims=True
+    )
     order = rng.permutation(len(at))
     return at[np.argsort(order)], order[np.array(quads)]
 
@@ -123,7 +127,9 @@ def texts(at: np.ndarray, faces: np.ndarray) -> dict[str, bytes]:
     n, m = len(at), len(faces)
     rows = lambda a, form: "".join(form.format(*r) + "\n" for r in a)  # noqa: E731
     ends = lambda k: " " if k % 2 == 0 and k < n - 1 else "\n"  # noqa: E731
-    geo = f"1 {n} {m} {3 * m}\n1 {m}\n" + "".join("{:.6e} {:.6e} {:.6e}".format(*p) + ends(k) for k, p in enumerate(at))
+    geo = f"1 {n} {m} {3 * m}\n1 {m}\n" + "".join(
+        "{:.6e} {:.6e} {:.6e}".format(*p) + ends(k) for k, p in enumerate(at)
+    )
     corner = lambda v: "vertex {:.6f} {:.6f} {:.6f}\n".format(*at[v])  # noqa: E731
     numbered = lambda a: np.column_stack([np.arange(1, len(a) + 1), a])  # noqa: E731
     return {
@@ -168,9 +174,14 @@ def fill(where: Path) -> None:
     # the same with vertices and faces taken out
     cut = [r.rsplit(" ", 1) for r in files["lh.b.asc"].decode().splitlines()[2:]]
     for name, gone in (("taken", {5, 6, 40}), ("torn", {len(b) + 7, len(b) + 90})):
-        files[f"lh.{name}.asc"] = (f"{len(b)} {len(g)}\n" + "".join(f"{r} {int(k in gone)}\n" for k, (r, _) in enumerate(cut))).encode()
+        files[f"lh.{name}.asc"] = (
+            f"{len(b)} {len(g)}\n"
+            + "".join(f"{r} {int(k in gone)}\n" for k, (r, _) in enumerate(cut))
+        ).encode()
     files["lh.g.gii"] = gifti(b, g)
-    files["rh.group.gii"] = gifti(b, g, "<MD><Name>TAG_GROUP_AVG_SURFACE_AREA</Name><Value>82000</Value></MD>")
+    files["rh.group.gii"] = gifti(
+        b, g, "<MD><Name>TAG_GROUP_AVG_SURFACE_AREA</Name><Value>82000</Value></MD>"
+    )
     c, q = box(rng, 9)
     files["lh.quads"], files["rh.few"] = quadrangles(c, q), quadrangles(*box(rng, 3))
     for name, content in files.items():
@@ -319,7 +330,8 @@ def suite() -> Suite:
         cases=cases,
         run_case=run_case,
         notes="The clean room was written from `specs/freesurfer-mris-inflate.md`, `specs/mris_inflate.md` and runs of FreeSurfer's program. "
-        "Never run: `-v` and `-w` (FreeSurfer's licence check would print the licence file); larmorx refuses `-w` for now.",
+        "Never run here: `-v` and `-w` (FreeSurfer's licence check would print the licence file). They are compared with a prebuilt program that makes the same calls of "
+        "FreeSurfer's library: 17 calls in `validation/investigations/freesurfer-mris-inflate-compare` and the cases of `crates/larmorx-fs-surfaces/tests/inflate_told.rs`, all the same.",
         highlights=lambda results: [
             f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines (every option, kind of surface and failure), seeded surfaces with seeded options, "
             "and recon-all's four calls on the recorded heads, on 1 to 8 threads: exit status, both streams and every file written.",

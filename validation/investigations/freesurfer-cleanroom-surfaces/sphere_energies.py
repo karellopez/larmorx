@@ -65,7 +65,19 @@ def scale() -> None:
         start[::7] += rng.normal(0, 6, start[::7].shape)
         nf.write_geometry(folder / "surf" / "lh.start", start, faces)
         start = nf.read_geometry(folder / "surf" / "lh.start")[0]
-        words = ["-vnum", "3", "0", "-a", "0", "-remove_negative", "0", "-seed", "1", "surf/lh.start", "surf/lh.out"]
+        words = [
+            "-vnum",
+            "3",
+            "0",
+            "-a",
+            "0",
+            "-remove_negative",
+            "0",
+            "-seed",
+            "1",
+            "surf/lh.start",
+            "surf/lh.out",
+        ]
         _, theirs = first_energies(folder, words)
     n = len(white)
     a, b, c = (start[faces[:, k]].astype(float) for k in range(3))
@@ -85,7 +97,11 @@ def scale() -> None:
     apart = np.linalg.norm((white[i] - white[j]).astype(float), axis=1)
     chord = np.linalg.norm(ball[i] - ball[j], axis=1)
     # (the chord itself up to a cosine of 0.99)
-    now = np.where(np.arccos(np.clip(1 - chord**2 / 2e4, -1, 1)) < math.acos(0.99), chord, 200 * np.arcsin(chord / 200))
+    now = np.where(
+        np.arccos(np.clip(1 - chord**2 / 2e4, -1, 1)) < math.acos(0.99),
+        chord,
+        200 * np.arcsin(chord / 200),
+    )
     print(f"FreeSurfer: the distances' energy {1e6 * theirs['sse_dist']:.6g} of {len(i)} pairs; {folded:.1f} mm2 of the sphere's {4 * math.pi * 1e4:.0f} are folded")  # fmt: skip
     for area_, what in ((area, "as scaled to 75 mm"), (area / by**2, "as read")):
         for less, whole in ((0.0, "the whole sphere"), (folded, "the sphere less its folded area")):

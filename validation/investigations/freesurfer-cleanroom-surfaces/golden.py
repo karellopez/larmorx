@@ -26,8 +26,16 @@ from larmorx_validation.parity.freesurfer_lines import capped
 
 
 def beside_the_library(folder: Path) -> int:
-    program = workspace() / "oracles" / "freesurfer-8.2.0-unit" / "probes" / "fs_inflate_diagnostics"
-    env = {"PATH": "/usr/bin:/bin", "LC_ALL": "C", "USER": "someone", "HOST": "here", "OMP_NUM_THREADS": "1"}
+    program = (
+        workspace() / "oracles" / "freesurfer-8.2.0-unit" / "probes" / "fs_inflate_diagnostics"
+    )
+    env = {
+        "PATH": "/usr/bin:/bin",
+        "LC_ALL": "C",
+        "USER": "someone",
+        "HOST": "here",
+        "OMP_NUM_THREADS": "1",
+    }
     steady = lambda t: "".join(  # noqa: E731
         x for x in t.splitlines(True) if not x.startswith(("mris_inflate ", "inflation took"))
     )

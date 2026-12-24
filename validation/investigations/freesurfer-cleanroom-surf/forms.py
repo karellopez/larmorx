@@ -132,7 +132,9 @@ class Gen(loop.Gen):
             n = r.choice(["surf/lh.white", "surf/rh.pial", "x"])
             e = ["gii", "stl", "asc", "vtk", "geo", "tri", "ico", "gii"][k % 8]
             b = tri(m, tail(r, r.choice([0, 1]), 1, ("a b",)))
-            L.append(f"{SIDE}{WHEN}srw {files((n, b))} {xs(n)} {r.choice([0, 1])} {xs('lh.o.' + e)}")
+            L.append(
+                f"{SIDE}{WHEN}srw {files((n, b))} {xs(n)} {r.choice([0, 1])} {xs('lh.o.' + e)}"
+            )
         return [Batch("sforms", "sforms", L, both=loop.VALUES + ",FS-117,FS-141,FS-142,FS-143,FS-144,FS-145,FS-146,FS-150,FS-151,FS-152,FS-153,FS-154,"
                       "FS-157,FS-158,FS-159,FS-160,FS-361,FS-362", guards=False)]  # fmt: skip
 

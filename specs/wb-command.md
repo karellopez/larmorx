@@ -489,11 +489,11 @@ after `File is not a valid GIFTI file:`, `Failed to parse Palette XML:` and `Fai
 the compressed bytes; the values of `ProgramProvenance` and `WorkingDirectory`, and the date.
 
 **Where it lives** (decided 2026-12-24): the crate `crates/larmorx-workbench` (Apache-2.0) in the main package;
-`implementation="clean-room"` in `lx.workbench` and in `larmorx workbench wb_command`; `auto` takes the clean room
-where it has the command. In memory first: a metric, a surface or a volume goes in and the same come out, and the
-command line is a thin layer over that, because the surface registration and larmorprepx call it so. It can build on
-`larmorx-io` (GIFTI, NIfTI) and `larmorx-core` (zlib, exact and correctly rounded functions, loops in the
-processor's widest vectors, threads).
+`implementation="clean-room"` in `lx.workbench` and in `larmorx workbench wb_command`; `auto` takes the replica where
+its program is found and the clean room elsewhere, as for the other families. In memory first: a metric, a surface or
+a volume goes in and the same come out, and the command line is a thin layer over that, because the surface
+registration and larmorprepx call it so. It can build on `larmorx-io` (GIFTI, NIfTI) and `larmorx-core` (zlib, exact
+and correctly rounded functions, loops in the processor's widest vectors, threads).
 
 Speed: Workbench's compute one file at a time and compress on one core: a file with many columns
 leaves much to gain (decompression, base64 and compression are most of the time).

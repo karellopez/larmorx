@@ -878,12 +878,20 @@ def means(x: np.ndarray, share: np.ndarray, sure: np.ndarray, on: np.ndarray) ->
     face, all times its ``share``: every one of them, or what lies between the least and the greatest one where they are
     very many."""
 
+    if not len(x):
+        return [Choice(np.zeros(1))]
+
     def mean(counts: np.ndarray) -> np.ndarray:
         w = counts * share
         total = w.sum(-1)
         with np.errstate(all="ignore"):
-            # (a voxel without a point does not count, whatever its value)
-            return np.where(total == 0, 0.0, np.where(counts > 0, w * x, 0).sum(-1) / total)
+            # (a voxel without a point does not count, whatever its value; the sum grows in single precision, which the
+            # largest values exceed)
+            sums = np.cumsum(np.where(counts > 0, w * x, 0), -1)
+            last, over = sums[..., -1], np.abs(sums) > np.finfo(np.float32).max
+            beyond = np.take_along_axis(sums, over.argmax(-1)[..., None], -1)[..., 0]
+            last = np.where(over.any(-1) & np.isfinite(last), np.copysign(np.inf, beyond), last)
+            return np.where(total == 0, 0.0, last / total)
 
     free = np.flatnonzero(on > 0)
     if not len(free):

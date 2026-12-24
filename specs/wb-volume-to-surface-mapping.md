@@ -112,10 +112,11 @@ the number of points inside, a half one as a half, over n^3.
 
 ### 4.3 The values
 
-The weighted mean of the voxels with a point inside; one whose weight the region or the bell made 0 stays among them, in
-the tables of §4.4 too, so an infinite value there still spoils the mean. A vertex whose weights add up to 0 has no
-data: its value is 0, and 1 in
-`-bad-vertices-out` (a metric of one column without a name, *surface*'s structure; 0 elsewhere).
+The weighted mean of the voxels with a point inside, added up in their order in `float` (so values near the largest
+one give an infinite sum), and divided by the sum of the weights; one whose weight the region or the bell made 0 stays
+among them, in the tables of §4.4 too, so an infinite value there still spoils the mean. A vertex whose weights add up
+to 0 has no data: its value is 0, and 1 in `-bad-vertices-out` (a metric of one column without a name, *surface*'s
+structure; 0 elsewhere).
 
 `-interpolate <method>`: instead, the mean over the *points* inside the polyhedron, each with weight 2 (1 between the
 two cuts of a side face), of the volume's value at the point (§9.2 of the frame). `-weighted`: times the region's value

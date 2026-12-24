@@ -57,13 +57,14 @@ def replays(mode: str, d: Path) -> list[dict]:
     return rows
 
 
-def speed(head: str, log: Path) -> dict:
+def speed(head: str, log: Path, call: str) -> dict:
+    """The medians of one of recon-all's calls (``skull``, ``uns``) in a log of time_em_register.sh."""
     per: dict[int, dict[str, list[float]]] = {}
     for line in log.read_text(encoding="utf-8").splitlines():
         m = re.match(
             r"\d+ (\w+) threads=(\d+) \| official rc=0 ([\d.]+) \| port rc=0 ([\d.]+) \| same", line
         )
-        if not m:
+        if not m or m.group(1) != call:
             continue
         t = int(m.group(2))
         per.setdefault(t, {"official": [], "port": []})
@@ -71,6 +72,7 @@ def speed(head: str, log: Path) -> dict:
         per[t]["port"].append(float(m.group(4)))
     return {
         "head": head,
+        "call": call,
         "threads": {
             str(t): {
                 "runs": len(v["port"]),
@@ -119,7 +121,7 @@ def main(argv: list[str] | None = None) -> int:
     speeds = []
     for s in a.speed:
         head, _, log = s.partition(":")
-        speeds.append(speed(head, Path(log)))
+        speeds += [r for c in ("skull", "uns") if (r := speed(head, Path(log), c))["threads"]]
     rec = {
         "tool": "mri_em_register",
         "upstream": "FreeSurfer 8.2.0",
@@ -239,8 +241,8 @@ def main(argv: list[str] | None = None) -> int:
         "",
         "## Speed",
         "",
-        "`validation/probes/fs-speed/time_em_register.sh`: recon-all's `-uns 3 -mask` call, both "
-        "programs alternating in one memory box, the same thread count on both sides (FreeSurfer's "
+        "`validation/probes/fs-speed/time_em_register.sh`: recon-all's two calls (`-skull`, and "
+        "`-uns 3 -mask`), both programs alternating in one memory box, the same thread count on both sides (FreeSurfer's "
         "`OMP_NUM_THREADS`), medians in seconds (other agents ran beside them)"
         + (f"; {a.measured}" if a.measured else "")
         + ":",
@@ -249,10 +251,11 @@ def main(argv: list[str] | None = None) -> int:
     for s in speeds:
         parts = [
             f"{t} thread{'s' if t != '1' else ''}: FreeSurfer {v['official_median_s']} s, larmorx "
-            f"{v['port_median_s']} s ({v['runs']} runs)"
+            f"{v['port_median_s']} s ({v['runs']} run{'s' if v['runs'] != 1 else ''})"
             for t, v in s["threads"].items()
         ]
-        md.append(f"- {s['head']}: " + "; ".join(parts) + ".")
+        name = {"skull": "`-skull`", "uns": "`-uns 3 -mask`"}[s["call"]]
+        md.append(f"- {s['head']}, {name}: " + "; ".join(parts) + ".")
     md += [
         "",
         "## Defects",

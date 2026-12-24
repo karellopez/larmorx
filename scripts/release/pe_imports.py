@@ -2,7 +2,8 @@
 """The DLLs Windows programs and extensions import: none of the C runtime's (``+crt-static``).
 
 The MSVC builds link Windows' C runtime statically (``.cargo/config.toml``), so the ``.exe``
-programs (``larmorx``, ``lx``, ``larmorx-nc``, ``larmorx-gpl``) and the extension
+programs (``larmorx``, ``lx``, ``larmorx-nc``, ``larmorx-gpl``,
+``larmorx-nc-tkregister2``) and the extension
 (``larmorx/_core.pyd``) must not import the Visual C++ runtime (``VCRUNTIME140.dll``,
 ``VCRUNTIME140_1.dll``, ``MSVCP140.dll``, ...) or the Universal CRT (``ucrtbase.dll``,
 ``api-ms-win-crt-*.dll``), which a clean Windows may lack. This script reads each file's import

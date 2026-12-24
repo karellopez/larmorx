@@ -444,7 +444,7 @@ pub fn mri_fdr2vwth(
                 .wrapping_mul(vol.vg.depth),
         );
     }
-    let libm = Libm::new(g.mode());
+    let libm = g.libm();
     let mut p = Vec::new();
     for it in vols.iter() {
         let vol = &*it.vol;
@@ -477,7 +477,7 @@ pub fn mri_fdr2vwth(
     }
     *vwth = fdr2vwth(&mut p, fdr);
     // log10's own witness: only where the other choice changes what is printed or returned
-    let libm10 = Libm::new(g.mode());
+    let libm10 = g.libm();
     if debug {
         let shown = |l: f64| larmorx_core::cfmt::f(-l, 6);
         let (cr, gl) = (shown(log10(*vwth)), shown(log10_glibc(*vwth)));

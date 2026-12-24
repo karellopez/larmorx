@@ -145,7 +145,7 @@ impl<'a> Sh<'a> {
         };
         Sh {
             name,
-            g: Globals::new(settings.mode),
+            g: Globals::of(settings),
             threads: settings.threads,
             env: settings.env.clone(),
             cwd,
@@ -270,6 +270,7 @@ impl<'a> Sh<'a> {
     pub fn echo(&mut self, words: &[String]) {
         let b = self.echo_bytes(words);
         let _ = self.out.write_all(&b);
+        let _ = self.out.flush();
     }
 
     /// `echo "line"` (one word).
@@ -289,6 +290,7 @@ impl<'a> Sh<'a> {
     /// opened: `tee: <name>: <reason>` and status 1 (standard output still written).
     pub fn tee(&mut self, lf: &Log, text: &[u8]) -> u8 {
         let _ = self.out.write_all(text);
+        let _ = self.out.flush();
         match self.log_path(lf) {
             None => 0,
             Some(p) => match append_to(&p, text) {
@@ -299,6 +301,85 @@ impl<'a> Sh<'a> {
                 }
             },
         }
+    }
+
+    /// What `f` gives to its sink on standard output and at the end of the log, as it comes (`... |& tee -a $LF` of
+    /// a program that runs for minutes: the log grows): what `f` returns, and `tee`'s status.
+    pub fn teeing<T>(
+        &mut self,
+        lf: &Log,
+        f: impl FnOnce(&mut Self, &mut dyn FnMut(&[u8])) -> T,
+    ) -> (T, u8) {
+        let (mut file, why) = match self.log_path(lf) {
+            None => (None, None),
+            Some(p) => match open_to_add(&p) {
+                Ok(f) => (Some(f), None),
+                Err(e) => (None, Some(open_reason(&p, &e))),
+            },
+        };
+        // (the shell's own stream is lent to the sink)
+        let out = std::mem::replace(&mut self.out, Box::leak(Box::new(std::io::sink())));
+        let end = f(self, &mut |b| {
+            let _ = out.write_all(b);
+            let _ = out.flush();
+            if let Some(f) = &mut file {
+                let _ = f.write_all(b);
+            }
+        });
+        self.out = out;
+        match why {
+            None => (end, 0),
+            Some(why) => {
+                let _ = writeln!(self.err, "tee: {}: {why}", lf.name);
+                (end, 1)
+            }
+        }
+    }
+
+    /// `prog args |& tee -a $LF` (`timed`: under `fs_time`), the programs of `tables`: the program's status and `tee`'s.
+    pub fn tee_merged(
+        &mut self,
+        lf: &Log,
+        tables: &[&[Program]],
+        prog: &str,
+        args: &[String],
+        timed: bool,
+    ) -> (u8, u8) {
+        self.teeing(lf, |sh, sink| {
+            let mut go = |sh: &mut Self| sh.run_merged_live(tables, prog, args, false, &mut *sink);
+            if !timed {
+                return go(sh);
+            }
+            let (status, tail) = sh.fs_time_with(prog, args.len(), go);
+            sink(tail.as_bytes());
+            status
+        })
+    }
+
+    /// `prog args | tee -a $LF` (`timed`: under `fs_time`), a program of this crate, its standard error the script's:
+    /// the program's status and `tee`'s.
+    pub fn tee_program(&mut self, lf: &Log, prog: &str, args: &[String], timed: bool) -> (u8, u8) {
+        self.teeing(lf, |sh, sink| {
+            let go = |sh: &mut Self| {
+                let settings = sh.settings();
+                let status = match crate::PROGRAMS.iter().find(|p| p.name == prog) {
+                    Some(p) => (p.run)(args, &settings, &mut Given(&mut *sink), &mut *sh.err),
+                    None => {
+                        let _ = writeln!(sh.err, "{prog}: Command not found.");
+                        1
+                    }
+                };
+                let _ = sh.err.flush();
+                status
+            };
+            if !timed {
+                let mut go = go;
+                return go(sh);
+            }
+            let (status, tail) = sh.fs_time_with(prog, args.len(), go);
+            sink(tail.as_bytes());
+            status
+        })
     }
 
     /// `echo words | tee -a $LF`.
@@ -649,25 +730,17 @@ impl<'a> Sh<'a> {
                     1
                 }
             };
-            if alone {
-                std::panic::catch_unwind(std::panic::AssertUnwindSafe(go)).unwrap_or(134)
-            } else {
-                go()
-            }
+            larmorx_freesurfer_core::cstdout::by_lines(false, || {
+                if alone {
+                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(go)).unwrap_or(134)
+                } else {
+                    go()
+                }
+            })
         };
         let mut p = pipe.into_inner();
         p.end();
         (to.into_inner())(&p.bytes);
-        // a program that writes its standard output at its end (the C library's buffer kept
-        // whole for what a crash loses): the order of its two streams in the pipe, when it printed
-        // C++ error messages, is not FreeSurfer's
-        if HOLDS_STDOUT.contains(&prog) && p.cerr && p.out_bytes > 0 {
-            let _ = writeln!(
-                self.err,
-                "larmorx: {}: the order of {prog}'s standard output and its error messages in the pipe is not reproduced (it writes its standard output at its end)",
-                self.name
-            );
-        }
         let _ = self.err.write_all(&p.notes);
         let _ = self.err.flush();
         status
@@ -761,20 +834,7 @@ impl<'a> Sh<'a> {
         }
     }
 
-    /// `fs_time prog args...` (module documentation): the command's status and everything on
-    /// standard output.
-    pub fn fs_time(&mut self, prog: &str, args: &[String]) -> (u8, Vec<u8>) {
-        let mut out = Vec::new();
-        let status = self.fs_time_with(prog, args.len(), |sh| {
-            let (status, b) = sh.run(prog, args);
-            out = b;
-            status
-        });
-        out.extend_from_slice(status.1.as_bytes());
-        (status.0, out)
-    }
-
-    /// [`Sh::fs_time`] around `run`, which runs `prog` with its `nargs` arguments: its status, and the
+    /// `fs_time prog args...` (module documentation) around `run`, which runs `prog` with its `nargs` arguments: its status, and the
     /// lines `fs_time` adds after its output.
     pub fn fs_time_with(
         &mut self,
@@ -843,76 +903,6 @@ impl<'a> Sh<'a> {
         if load && let Some(l) = load_averages() {
             let dt2 = self.date_stamp();
             out.push_str(&format!("@#@FSLOADPOST {dt2} {prog} N {nargs} {l}\n"));
-        }
-        (status, out)
-    }
-
-    /// `fs_time prog args... |& ...`: as [`Sh::fs_time`], with the programs of `tables` and the
-    /// command's two streams in the pipe (track F's relay 5, for `rca-surfreg`).
-    pub fn fs_time_merged_in(
-        &mut self,
-        tables: &[&[Program]],
-        prog: &str,
-        args: &[String],
-    ) -> (u8, Vec<u8>) {
-        // fs_time's setenvs reach the command
-        if self.var("FS_TIME_ALLOW").is_none() {
-            self.env.set("FS_TIME_ALLOW", "1");
-        }
-        if self.var("FSTIME_LOAD").is_none() {
-            self.env.set("FSTIME_LOAD", "1");
-        }
-        let gnu_time = cfg!(target_os = "linux") && Path::new("/usr/bin/time").exists();
-        if self.var("FS_TIME_ALLOW").as_deref() == Some("0") || !gnu_time {
-            return self.run_merged_in(tables, prog, args);
-        }
-        let load = self.var("FSTIME_LOAD").as_deref() != Some("0");
-        let loads = if load { load_averages() } else { None };
-        let dt = self.date_stamp();
-        let before = Usage::now();
-        let t0 = Instant::now();
-        let (status, mut out) = self.run_merged_in(tables, prog, args);
-        let elapsed = t0.elapsed();
-        let after = Usage::now();
-        if status != 0 {
-            out.extend_from_slice(
-                format!("Command exited with non-zero status {status}\n").as_bytes(),
-            );
-        }
-        let nargs = args.len();
-        let (u, s) = (
-            after.utime.saturating_sub(before.utime),
-            after.stime.saturating_sub(before.stime),
-        );
-        // ticks of 1/100 s
-        let hund = |t: u64| format!("{}.{:02}", t / 100, t % 100);
-        let r_ms = elapsed.as_millis() as u64;
-        let pct = match ((u + s) * 10 * 100).checked_div(r_ms) {
-            Some(p) => format!("{p}%"),
-            None => "?%".to_owned(),
-        };
-        let upt = match &loads {
-            Some(l) => format!("L {l}"),
-            None => String::new(),
-        };
-        let line = format!(
-            "@#@FSTIME  {dt} {prog} N {nargs} e {}.{:02} S {} U {} P {pct} M {} F {} R {} W 0 c {} w {} I {} O {} {upt}\n",
-            elapsed.as_secs(),
-            elapsed.subsec_millis() / 10,
-            hund(s),
-            hund(u),
-            after.hwm_kb,
-            after.majflt.saturating_sub(before.majflt),
-            after.minflt.saturating_sub(before.minflt),
-            after.nvcsw.saturating_sub(before.nvcsw),
-            after.vcsw.saturating_sub(before.vcsw),
-            after.read_blocks.saturating_sub(before.read_blocks),
-            after.write_blocks.saturating_sub(before.write_blocks),
-        );
-        out.extend_from_slice(line.as_bytes());
-        if load && let Some(l) = load_averages() {
-            let dt2 = self.date_stamp();
-            out.extend_from_slice(format!("@#@FSLOADPOST {dt2} {prog} N {nargs} {l}\n").as_bytes());
         }
         (status, out)
     }
@@ -1079,28 +1069,7 @@ struct Pipe {
     note: Option<bool>,
     /// larmorx's notice lines.
     notes: Vec<u8>,
-    /// Whether a C++ error message came, and how many bytes of standard output.
-    cerr: bool,
-    out_bytes: usize,
 }
-
-/// The ported programs that write their standard output only at their end.
-const HOLDS_STDOUT: [&str; 14] = [
-    "AntsDenoiseImageFs",
-    "AntsN4BiasFieldCorrectionFs",
-    "mri_ca_label",
-    "mri_ca_normalize",
-    "mri_ca_register",
-    "mri_cc",
-    "mri_coreg",
-    "mri_edit_wm_with_aseg",
-    "mri_em_register",
-    "mri_fill",
-    "mri_mask",
-    "mri_pretess",
-    "mri_segment",
-    "mri_watershed",
-];
 
 const PIPE_BUFFER: usize = 4096;
 const NOTE: &[u8] = b"larmorx: ";
@@ -1111,7 +1080,6 @@ const CERR: [&[u8]; 2] = [b"error: ", b"warning: "];
 
 impl Pipe {
     fn put_out(&mut self, b: &[u8]) {
-        self.out_bytes += b.len();
         self.out.extend_from_slice(b);
         while self.out.len() >= PIPE_BUFFER {
             let rest = self.out.split_off(PIPE_BUFFER);
@@ -1137,7 +1105,6 @@ impl Pipe {
                     }
                     let note = l.starts_with(NOTE);
                     if CERR.iter().any(|p| l.starts_with(p)) {
-                        self.cerr = true;
                         self.flush_out();
                     }
                     let l = std::mem::take(&mut self.line);
@@ -1211,16 +1178,33 @@ fn open_reason(path: &Path, e: &std::io::Error) -> String {
     }
 }
 
-/// Appends `text` to `path` (created when missing).
-fn append_to(path: &Path, text: &[u8]) -> std::io::Result<()> {
+/// A stream that gives what is written to it to a sink.
+struct Given<'a>(&'a mut dyn FnMut(&[u8]));
+
+impl Write for Given<'_> {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+        (self.0)(b);
+        Ok(b.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Opens `path` to add to it (created when missing).
+fn open_to_add(path: &Path) -> std::io::Result<std::fs::File> {
     if std::fs::metadata(path).is_ok_and(|m| m.is_dir()) {
         return Err(std::io::Error::from(std::io::ErrorKind::IsADirectory));
     }
-    let mut f = std::fs::OpenOptions::new()
+    std::fs::OpenOptions::new()
         .append(true)
         .create(true)
-        .open(path)?;
-    f.write_all(text)
+        .open(path)
+}
+
+/// Appends `text` to `path` (created when missing).
+fn append_to(path: &Path, text: &[u8]) -> std::io::Result<()> {
+    open_to_add(path)?.write_all(text)
 }
 
 /// The three load averages as procps' `uptime` prints them (`%.2f`, C locale), from
@@ -1474,6 +1458,52 @@ impl Big {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A program that prints a buffer's worth of lines, looks at the log it goes to, and ends.
+    fn slow(args: &[String], _: &Settings, out: &mut dyn Write, _: &mut dyn Write) -> u8 {
+        let g = Globals::new(larmorx_core::defects::UpstreamDefects::Fix);
+        let streams = larmorx_freesurfer_core::cstdout::streams(&g, out);
+        {
+            let mut o = streams.out();
+            for k in 0..1000 {
+                let _ = writeln!(o, "line {k}");
+            }
+        }
+        let so_far = std::fs::read_to_string(&args[0]).expect("the log");
+        std::fs::write(&args[1], so_far.lines().next().unwrap_or("")).expect("written");
+        streams.finish(false);
+        0
+    }
+
+    /// The first lines of a program are in the log while it runs.
+    #[test]
+    fn the_log_grows_while_a_program_runs() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let settings = Settings {
+            threads: 1,
+            mode: larmorx_core::defects::UpstreamDefects::Fix,
+            env: Environment::default(),
+            dir: Some(dir.path().to_path_buf()),
+        };
+        let name = |n: &str| dir.path().join(n).to_string_lossy().into_owned();
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let mut sh = Sh::new("test", &settings, &mut out, &mut err);
+        let lf = Log {
+            name: name("log"),
+            fixed: None,
+        };
+        let table = [Program {
+            name: "slow",
+            run: slow,
+        }];
+        let args = [name("log"), name("seen")];
+        let ends = sh.tee_merged(&lf, &[&table], "slow", &args, false);
+        assert_eq!(ends, (0, 0));
+        assert_eq!(std::fs::read_to_string(name("seen")).unwrap(), "line 0");
+        let log = std::fs::read(name("log")).unwrap();
+        assert_eq!(log, out);
+        assert!(log.ends_with(b"line 999\n"));
+    }
 
     #[test]
     fn canonical_names() {

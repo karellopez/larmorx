@@ -671,6 +671,7 @@ PROBE = Probe(
     mask=mask,
     mask_files=mask,
     refused=("--debug",),
+    drawn=drawn,
 )
 
 if __name__ == "__main__":

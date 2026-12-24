@@ -36,8 +36,8 @@ use std::path::Path;
 
 use larmorx_core::cfmt;
 use larmorx_core::defects::{FS_1315, FS_1322, FS_1323, FS_1324, FS_1325};
-use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::cname::STRLEN;
+use larmorx_freesurfer_core::cstdout;
 use larmorx_freesurfer_core::diag::diag_init;
 use larmorx_freesurfer_core::fsenv::fsenv_getenv;
 use larmorx_freesurfer_core::globals::Globals;
@@ -68,7 +68,6 @@ use super::options::{
     CmdArgs, RunInfo, check_options, dump_options, or_null, parse_commandline, usage_exit,
 };
 use super::standalone::{change_type, crash, read_volume, refuse, set_subject, write_lta};
-use crate::mri_mask::main::Cout;
 
 /// The program's name as `argv[0]` gives it (fMRIPrep and `bbregister` run it by name).
 pub const NAME: &str = "mri_coreg";
@@ -94,7 +93,7 @@ pub struct Run<'a, 'b> {
 /// settings, the two streams; the exit status. The notices of the run follow on standard error
 /// (`larmorx: ...`).
 pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    let mut g = Globals::new(settings.mode);
+    let mut g = Globals::of(settings);
     g.stderr.read_write = system::stderr_read_write();
     let status = run_with(
         &mut g,
@@ -109,9 +108,9 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
     status
 }
 
-/// The program on `g`, its environment, directory and threads: standard output kept as the C
-/// library buffers it (a crash's status in `reproduce` keeps only what FreeSurfer's buffer had
-/// written out: what was flushed and the full buffers after it), then written to `out`.
+/// The program on `g`, its environment, directory and threads: standard output passed on
+/// to `out` as the C library would write it (a crash's status in `reproduce` loses what FreeSurfer's buffer
+/// still held).
 pub fn run_with(
     g: &mut Globals,
     args: &[String],
@@ -121,12 +120,14 @@ pub fn run_with(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> u8 {
-    let mut cout = Cout::new(g);
+    let streams = cstdout::streams(g, out);
     let status = {
         let mut terr = log::TrackedErr::new(g, &mut *err);
+        let mut cerr = streams.err(&mut terr);
+        let mut cout = streams.out();
         let mut r = Run {
             out: &mut cout,
-            err: &mut terr,
+            err: &mut cerr,
             env,
             dir,
             threads,
@@ -136,13 +137,7 @@ pub fn run_with(
             Err(f) => f.status(),
         }
     };
-    let keep = if matches!(status, 134 | 136 | 139) && g.notices.reproduce() {
-        cout.kept_by_crash()
-    } else {
-        cout.buf.len()
-    };
-    let _ = out.write_all(&cout.buf[..keep]);
-    let _ = out.flush();
+    streams.finish(matches!(status, 134 | 136 | 139) && g.notices.reproduce());
     status
 }
 
@@ -364,7 +359,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         };
         apply_mask(g, r, &mut ref_vol, &m)?;
     }
-    let libm = Libm::quiet(g.mode());
+    let libm = g.libm_quiet();
     if c.smooth_ref != 0 {
         let k = libm.log(256.0).sqrt();
         let std = [c.fwhmc / k, c.fwhmr / k, c.fwhms / k];

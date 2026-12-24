@@ -38,6 +38,8 @@ PROGRAMS: dict[str, list[str]] = {
     "mri_make_uchar": ["{i} t.xfm {o}"],
     "mri_mask": ["{i} wm.mgz {o}", "-T 0.5 brain.mgz {i} {o}", "-BB 1 {i} wm.mgz {o}"],
     "mri_pretess": ["{i} wm brain.mgz {o}", "wm.mgz wm {i} {o}"],
+    "mri_normalize": ["-seed 1 -no1d -n 1 {i} {o}", "-seed 1 -n 0 -aseg {i} -mask {i} brain.mgz {o}"],
+    "mri_segment": ["-n 0 {i} {o}"],
     "AntsDenoiseImageFs": ["-i {i} -o {o}"],
     "AntsN4BiasFieldCorrectionFs": ["-i {i} -o {o} -t 2 -d uchar", "-i brain.mgz -m {i} -o {o} -t 2"],
 }  # fmt: skip
@@ -114,11 +116,12 @@ def lines(program: str) -> list[str]:
 def mask(text: str) -> str:
     """What differs from run to run in the programs' streams hidden."""
     text = re.sub(r"\S+ seconds", "* seconds", edit.mask(text))
+    text = re.sub(r"(segmentation took )\d+\.\d", r"\1*", text)
     return re.sub(r"(?m)^(FreeSurfer|create|modif).*(\d\d:\d\d:\d\d).*$", r"\1 *", text)
 
 
 #: (FS-58: a volume of a header alone written by its name, a crash of FreeSurfer's)
-MEMORY = ("FS-52", "FS-53", "FS-58", "FS-167", "FS-504", "FS-1236")
+MEMORY = ("FS-52", "FS-53", "FS-58", "FS-167", "FS-504", "FS-597", "FS-600", "FS-1236")
 
 
 def run_case(case: Case, checks: CheckList) -> None:

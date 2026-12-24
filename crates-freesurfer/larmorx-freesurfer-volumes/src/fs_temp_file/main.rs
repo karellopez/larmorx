@@ -43,7 +43,7 @@ pub const HELP_XML: &[u8] = include_bytes!("fs_temp_file.help.xml");
 /// settings, the two streams; the exit status. The notices of the run follow on standard error
 /// (`larmorx: ...`).
 pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    let mut g = Globals::new(settings.mode);
+    let mut g = Globals::of(settings);
     // the process's own standard error, as the C library's perror sees it
     g.stderr.read_write = system::stderr_read_write();
     let status = {

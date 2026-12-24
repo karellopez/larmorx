@@ -2,7 +2,7 @@
  "name": "freesurfer-mri-volsynth",
  "tool": "mri_volsynth (FreeSurfer 8.2.0)",
  "status": "experimental",
- "larmorx_commit": "f2b7b33b5437",
+ "larmorx_commit": "9ebb08d94071",
  "generated": "2026-12-23",
  "platform": "Linux x86_64",
  "replica": "crates-freesurfer/larmorx-freesurfer-volumes (src/mri_volsynth/: the program) on larmorx-freesurfer-volume (synth: the random fields, the shapes), larmorx-freesurfer-filter (fft: the Fourier smoothing; gauss: the smoothing in space) and larmorx_core::ranlux (the clean room of the random numbers and distributions FreeSurfer takes from GSL), the larmorx-freesurfer program",
@@ -29,8 +29,8 @@
   "default_same_files": 0,
   "default_largest_difference": "",
   "forms": {
-   "constant": 12,
    "noise": 12,
+   "constant": 12,
    "indices": 6,
    "chi2": 6,
    "F-ratio": 6,
@@ -1659,25 +1659,25 @@
   {
    "case": "mri_volsynth ds000005",
    "mode": "reproduce",
-   "larmorx_mib": 77.5,
+   "larmorx_mib": 78.9,
    "freesurfer_mib": 70.6
   },
   {
    "case": "mri_volsynth ds000005",
    "mode": "fix",
-   "larmorx_mib": 77.5,
+   "larmorx_mib": 79.4,
    "freesurfer_mib": 70.6
   },
   {
    "case": "mri_volsynth ds004173",
    "mode": "reproduce",
-   "larmorx_mib": 77.2,
+   "larmorx_mib": 78.7,
    "freesurfer_mib": 70.4
   },
   {
    "case": "mri_volsynth ds004173",
    "mode": "fix",
-   "larmorx_mib": 77.5,
+   "larmorx_mib": 78.9,
    "freesurfer_mib": 70.4
   }
  ],
@@ -1687,17 +1687,17 @@
     "threads": 1,
     "calls": 6,
     "rounds": 3,
-    "freesurfer_s": 64.1,
-    "port_s": 15.27,
+    "freesurfer_s": 64.45,
+    "port_s": 14.57,
     "port_faster_in_every_call": false,
     "call_medians_s": {
      "freesurfer": [
-      0.487,
-      25.902
+      0.497,
+      24.79
      ],
      "port": [
-      0.474,
-      6.979
+      0.189,
+      6.689
      ]
     },
     "exit_ok": true
@@ -1706,17 +1706,17 @@
     "threads": 4,
     "calls": 6,
     "rounds": 3,
-    "freesurfer_s": 49.39,
-    "port_s": 15.49,
-    "port_faster_in_every_call": true,
+    "freesurfer_s": 42.5,
+    "port_s": 11.91,
+    "port_faster_in_every_call": false,
     "call_medians_s": {
      "freesurfer": [
-      0.52,
-      24.596
+      0.383,
+      21.984
      ],
      "port": [
-      0.462,
-      7.035
+      0.172,
+      5.54
      ]
     },
     "exit_ok": true
@@ -1725,22 +1725,22 @@
     "threads": 8,
     "calls": 6,
     "rounds": 3,
-    "freesurfer_s": 44.76,
-    "port_s": 14.9,
+    "freesurfer_s": 38.93,
+    "port_s": 11.61,
     "port_faster_in_every_call": false,
     "call_medians_s": {
      "freesurfer": [
-      0.509,
-      24.056
+      0.372,
+      21.715
      ],
      "port": [
-      0.475,
-      7.182
+      0.157,
+      5.543
      ]
     },
     "exit_ok": true
    }
   ],
-  "beside": "up to 40 jobs of other work (a first estimate; load 34 to 39 on 32 threads)"
+  "beside": "up to 40 jobs of other work (a first estimate; load 28 to 31 on 32 threads)"
  }
 }

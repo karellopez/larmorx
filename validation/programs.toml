@@ -70,13 +70,13 @@ summary = "Its NIfTI reader and writer. The larmorprepx pipeline is planned."
 id = "freesurfer"
 name = "FreeSurfer"
 original = "FreeSurfer 8.2.0"
-summary = "`mri_em_register` and `mri_ca_register`, recon-all's affine and nonlinear registrations to its atlas, and `talairach_avi`, its Talairach step. recon-all's other programs are being ported: a replica in its own package, `larmorx-freesurfer`, and a clean room built for speed."
+summary = "`mri_em_register` and `mri_ca_register`, recon-all's affine and nonlinear registrations to its atlas, `mri_ca_label`, its labels of the brain's structures, and `talairach_avi`, its Talairach step. recon-all's other programs are being ported: a replica in its own package, `larmorx-freesurfer`, and a clean room built for speed."
 
 [[group]]
 id = "workbench"
 name = "Workbench"
-original = "Connectome Workbench and MSM"
-planned = "Surface tools compatible with Connectome Workbench and MSM."
+original = "Connectome Workbench 2.2.1"
+summary = "`wb_command`'s surface commands that fMRIPrep runs, one after the other: ten of thirteen so far, from the signed distance to a surface to data resampled between meshes. A surface registration like MSM's is planned."
 
 # ------------------------------------------------------------------------------------------- ANTs
 
@@ -627,6 +627,17 @@ next_release = ["clean-room"]
 
 [[program]]
 group = "freesurfer"
+name = "mri_ca_label"
+command = "larmorx freesurfer mri_ca_label"
+python = "lx.freesurfer.mri_ca_label"
+does = "Labels every voxel of a registered head with its brain structure: recon-all's subcortical labels."
+api = "docs/api/freesurfer-mri-ca-label.md"
+records = { clean-room = ["freesurfer-mri-ca-label-clean-room"] }
+ports = ["clean-room"]
+next_release = ["clean-room"]
+
+[[program]]
+group = "freesurfer"
 name = "mri_em_register"
 command = "larmorx freesurfer mri_em_register"
 python = "lx.freesurfer.mri_em_register"
@@ -827,5 +838,40 @@ python = "lx.freesurfer.mri_concat"
 does = "Puts volumes' frames one after the other, and makes means, sums and other numbers of each voxel's frames."
 api = "docs/api/freesurfer-mri-concat.md"
 records = { clean-room = ["freesurfer-concat"] }
+ports = ["clean-room"]
+next_release = ["clean-room"]
+
+# ------------------------------------------------------------------------------------- Workbench
+
+[[program]]
+group = "workbench"
+name = "wb_command"
+command = "larmorx workbench wb_command"
+python = "lx.workbench"
+does = "Measures every voxel's signed distance to a surface, resamples values and surfaces between meshes, masks values and cleans regions, and moves surfaces and spheres by affine transforms and registrations."
+api = "docs/api/workbench.md"
+records = { replica = ["workbench-create-signed-distance-volume", "workbench-metric-fill-holes", "workbench-metric-mask", "workbench-metric-remove-islands", "workbench-metric-resample", "workbench-surface-affine-regression", "workbench-surface-apply-affine", "workbench-surface-modify-sphere", "workbench-surface-resample", "workbench-surface-sphere-project-unproject"] }
+next_release = ["replica"]
+
+
+[[program]]
+group = "freesurfer"
+name = "mri_normalize"
+command = "larmorx freesurfer mri_normalize"
+python = "lx.freesurfer.mri_normalize"
+does = "Makes the white matter of a head 110 everywhere."
+api = "docs/api/freesurfer-mri-normalize.md"
+records = { clean-room = ["freesurfer-normalize"] }
+ports = ["clean-room"]
+next_release = ["clean-room"]
+
+[[program]]
+group = "freesurfer"
+name = "mri_segment"
+command = "larmorx freesurfer mri_segment"
+python = "lx.freesurfer.mri_segment"
+does = "Finds the white matter of a normalised head."
+api = "docs/api/freesurfer-mri-segment.md"
+records = { clean-room = ["freesurfer-segment"] }
 ports = ["clean-room"]
 next_release = ["clean-room"]

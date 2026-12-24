@@ -32,9 +32,9 @@ use std::io::Write;
 use std::path::Path;
 
 use larmorx_core::defects::{FS_271, FS_1425, FS_1434, FS_1803};
-use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::affine::float_to_int;
 use larmorx_freesurfer_core::cstd::{atof, atoi};
+use larmorx_freesurfer_core::cstdout;
 use larmorx_freesurfer_core::diag::{DIAG_VERBOSE, DIAG_WRITE, diag_init};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::help_xml::output_help_xml;
@@ -109,7 +109,6 @@ use larmorx_freesurfer_volume::ltaread::transform_file_name_type;
 use larmorx_freesurfer_volume::mrihisto::mri_histo_equalize;
 use larmorx_freesurfer_volume::mriset::mri_threshold_mask;
 use larmorx_freesurfer_volume::mrivoxel::mri_voxel_gradient_dir_2nd_derivative;
-use larmorx_freesurfer_volumes::mri_mask::main::Cout;
 
 use super::aqueduct::mri_aqueduct_seg;
 use super::bigvent::mri_expand_ventricles;
@@ -336,7 +335,7 @@ impl Default for Options {
 /// `mri_ca_label`'s entry point: its original arguments (without the program's name), the
 /// settings, the two streams; the exit status. The notices of the run follow on standard error.
 pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    let mut g = Globals::new(settings.mode);
+    let mut g = Globals::of(settings);
     g.stderr.read_write = system::stderr_read_write();
     let status = run_with(
         &mut g,
@@ -364,12 +363,14 @@ pub fn run_with(
 ) -> u8 {
     larmorx_freesurfer_gca::register_io();
     g.threads = larmorx_freesurfer_core::romp::run_threads(threads);
-    let mut cout = Cout::new(g);
+    let streams = cstdout::streams(g, out);
     let status = {
         let mut terr = log::TrackedErr::new(g, &mut *err);
+        let mut cerr = streams.err(&mut terr);
+        let mut cout = streams.out();
         let mut r = Run {
             out: &mut cout,
-            err: &mut terr,
+            err: &mut cerr,
             env,
             dir,
             threads,
@@ -379,13 +380,7 @@ pub fn run_with(
             Err(f) => f.status(),
         }
     };
-    let keep = if matches!(status, 134 | 136 | 139) && g.notices.reproduce() {
-        cout.kept_by_crash()
-    } else {
-        cout.buf.len()
-    };
-    let _ = out.write_all(&cout.buf[..keep]);
-    let _ = out.flush();
+    streams.finish(matches!(status, 134 | 136 | 139) && g.notices.reproduce());
     status
 }
 
@@ -1258,7 +1253,7 @@ fn atlas_histogram(g: &mut Globals, r: &mut Run, name: Option<&String>) -> Resul
 /// derivative as bytes (`lap.mgz`), written in the run's folder; the program ends there, status 1.
 fn filter_input(g: &mut Globals, r: &mut Run, mri: &mut Mri) -> Result<Fatal, Fatal> {
     // (FreeSurfer smooths the input first and does not use it)
-    let tanhf = if g.notices.reproduce() {
+    let tanhf = if g.original_rounding() {
         larmorx_core::math::tanhf_glibc
     } else {
         larmorx_core::math::tanhf
@@ -1442,7 +1437,7 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
         mri_erase_border_planes(g, r.err, &mut seg, 1)?;
         gca_renormalize_to_example(g, r.out, r.err, &mut gca, &seg, &t1, o.ggca.label)?;
     }
-    let libm = Libm::quiet(g.mode());
+    let libm = g.libm_quiet();
     if let Some(fname) = &o.tissue_parms_fname {
         gca_renormalize_to_flash(
             g,
@@ -1755,7 +1750,7 @@ fn map_to_inputs(
     ninputs: usize,
     [trs, fas, tes]: [&[f64]; 3],
 ) -> Result<(), Fatal> {
-    let libm = Libm::quiet(g.mode());
+    let libm = g.libm_quiet();
     if gca.gtype == GCA_FLASH {
         let nf = mri_inputs.nframes.max(0) as usize;
         let other = |a: &[f64], b: &[f64]| {

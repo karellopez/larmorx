@@ -12,8 +12,6 @@
 
 #![allow(non_upper_case_globals)]
 
-use std::io::Write;
-
 use larmorx_core::defects::{FS_1296, FS_1297, FS_1300, FS_1302};
 use larmorx_freesurfer_core::diag::{DIAG_SHOW, DIAG_VERBOSE};
 use larmorx_freesurfer_core::globals::Globals;

@@ -720,9 +720,9 @@ pub fn matrix_log(
     let n = a.cols;
     if n == 1 {
         let x = a.at(0, 0);
-        // glibc's log with `reproduce`, the correctly rounded one by default (x86-64's default NaN
-        // for a negative number, as glibc's)
-        let l = if g.notices.reproduce() {
+        // the C library's own log (with `reproduce`), or the correctly rounded one (x86-64's
+        // default NaN for a negative number, as glibc's)
+        let l = if g.original_rounding() {
             math::log_glibc(x)
         } else {
             let r = math::log(x);

@@ -15,8 +15,10 @@ $B band --variants s1,s2 --who mine --write                                     
 
 - `--who fs`: FreeSurfer's program; any other name: the runs of `--command` (kept apart by that name). Folders: `<workspace>/oracles/inputs/fs-topology-compare/<head>/`. The recorded heads are read only, copied first.
 - Every run adds `-verbose_low`. No call sets a diagnostic level: the official program's licence check would print the licence file.
-- **A patch's place**: points a tenth of a millimetre apart over both patches; from each the nearest point of the other; the mean over both areas, the distance 95 % stay within, the largest. Two different triangulations of one surface lie about 0.03 mm apart by it.
+- **A patch's place**: points a tenth of a millimetre apart over both patches; from each the nearest point of the other; the mean over both areas, the distance 95 % stay within, the largest. Two samplings of one surface lie 0.02 mm apart by it (observed).
 
 ## Results
 
-@@BAND@@
+- 2026-12-23 (relay 47 of the spec writer), runs by larmorx's replica under `reproduce`: `same --variants r`: every run of recon-all's own seed gives the recorded files (with `-verbose_low` too); `same --who fs --against replica --variants s1,r`: FreeSurfer's program gives the replica's files with the seed 1 on three hemispheres and with 1234 on one.
+- `fitness` on 21 runs (630 defects): 582 in all five terms as the run said; the largest difference of a fitness 0.06.
+- `band.json`, `tables`: the spread (`specs/freesurfer-mris-fix-topology.md` §5): eight hemispheres with two runs so far; five more variants under way (`oracles/logs/fs-topology-band-2026-12-23.log`).

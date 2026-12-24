@@ -9,7 +9,7 @@ library only and nothing installed outside the work folder:
 1. the machine: system, release, machine type, Python; on Windows whether Visual C++'s runtime
    DLLs are installed system-wide (only for the record: the release's programs need none);
 2. a fresh venv in `<work>/venv` (`python -m venv`, then its pip upgraded);
-3. `pip install --only-binary larmorx,larmorx-nc,larmorx-gpl "larmorx[all]==<version>"` from PyPI
+3. `pip install --only-binary <our packages> "larmorx[all]==<version>"` from PyPI
    (retried while PyPI's CDN catches up), or from the wheels in `--find-links DIR` (their
    dependencies still from PyPI), then `pip check`;
 4. the release's source tree, for its tests and release scripts (the golden tests also read the
@@ -18,7 +18,7 @@ library only and nothing installed outside the work folder:
    tag);
 5. `scripts/release/smoke.py --installed` in the venv (the packages' versions, every program's
    `--version`, larmorx-nc's FSL data, the binaries' platform checks) and, unless
-   `--no-archives`, `--archives` on this platform's three standalone archives, downloaded from
+   `--no-archives`, `--archives` on this platform's four standalone archives, downloaded from
    the GitHub Release (or taken from `--archives DIR`);
 6. the test group and `pytest tests/python tests/golden` on the installed packages, with
    LARMORX_NC_BIN and LARMORX_GPL_BIN at the installed programs (the golden suite: every
@@ -53,7 +53,8 @@ import zipfile
 from pathlib import Path
 
 REPOSITORY = "https://github.com/karellopez/larmorx"
-PACKAGES = "larmorx,larmorx-nc,larmorx-gpl"
+NAMES = ("larmorx", "larmorx-nc", "larmorx-gpl", "larmorx-nc-tkregister2")
+PACKAGES = ",".join(NAMES)
 WINDOWS = os.name == "nt"
 
 
@@ -75,14 +76,17 @@ def target_triple() -> str:
 
 def archive_names(version: str, triple: str) -> list[str]:
     ext = ".zip" if "windows" in triple else ".tar.gz"
-    return [f"{p}-{version}-{triple}{ext}" for p in ("larmorx", "larmorx-nc", "larmorx-gpl")]
+    return [f"{p}-{version}-{triple}{ext}" for p in NAMES]
 
 
 def work_env(work: Path, environ: dict[str, str]) -> dict[str, str]:
     """The environment of every step: ``environ`` without the variables that would change
     what runs, with the temporary files and pip's cache in ``work`` (made here)."""
     env = dict(environ, PIP_DISABLE_PIP_VERSION_CHECK="1", PYTHONUTF8="1")
-    for name in ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV", "LARMORX_NC_BIN", "LARMORX_GPL_BIN"):
+    for name in (
+        "PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV", "LARMORX_NC_BIN", "LARMORX_GPL_BIN",
+        "LARMORX_NC_TKREGISTER2_BIN",
+    ):  # fmt: skip
         env.pop(name, None)
     tmp, cache = work / "tmp", work / "pip-cache"
     tmp.mkdir(parents=True, exist_ok=True)

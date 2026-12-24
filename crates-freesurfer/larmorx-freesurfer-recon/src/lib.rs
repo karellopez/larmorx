@@ -17,6 +17,7 @@ pub mod csvprint;
 pub mod fs_check_os;
 pub mod fs_check_version;
 pub mod fsr_checkxopts;
+pub mod longitudinal;
 pub mod mri_seg_diff;
 pub mod rca_config;
 pub mod rca_config2csh;
@@ -61,6 +62,30 @@ pub const PROGRAMS: &[Program] = &[
     Program {
         name: csvprint::NAME,
         run: csvprint::run,
+    },
+    Program {
+        name: longitudinal::rca_long_tp_init::NAME,
+        run: longitudinal::rca_long_tp_init::run,
+    },
+    Program {
+        name: longitudinal::rca_base_init::NAME,
+        run: longitudinal::rca_base_init::run,
+    },
+    Program {
+        name: longitudinal::longmc::NAME,
+        run: longitudinal::longmc::run,
+    },
+    Program {
+        name: longitudinal::mri_add_new_tp::NAME,
+        run: longitudinal::mri_add_new_tp::run,
+    },
+    Program {
+        name: longitudinal::make_upright::NAME,
+        run: longitudinal::make_upright::run,
+    },
+    Program {
+        name: longitudinal::fname2stem::NAME,
+        run: longitudinal::fname2stem::run,
     },
     Program {
         name: recon_all::NAME,

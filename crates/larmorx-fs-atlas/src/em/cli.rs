@@ -49,6 +49,14 @@ pub struct Settings {
     pub array: Option<Lta>,
     /// `-novar`.
     pub novar: bool,
+    /// The labels taken out of the atlas (`-lh`, `-rh`, `-nocerebellum`).
+    pub no_right: bool,
+    pub no_left: bool,
+    pub no_cerebellum: bool,
+    /// `-lscale`: the labels' scales.
+    pub label_scales: Vec<(i32, f64)>,
+    /// `-b`: the input's blur.
+    pub blur: f64,
     /// `-threads`.
     pub threads: Option<i32>,
     /// `-n`, `-dt`, `-m`: printed by the alignments.
@@ -125,6 +133,11 @@ impl Default for Settings {
             start: None,
             array: None,
             novar: false,
+            no_right: false,
+            no_left: false,
+            no_cerebellum: false,
+            label_scales: Vec::new(),
+            blur: 0.0,
             threads: None,
             iterations: 25,
             dt: 5e-6,
@@ -341,7 +354,7 @@ fn option(
             String::new()
         }
         "LSCALE" => {
-            later = true;
+            s.label_scales.push((int(0), num(1)));
             let label = label_name(int(0));
             format!("scaling label {label} by {}", f("%2.2f", num(1)))
         }
@@ -368,11 +381,11 @@ fn option(
             )
         }
         "LH" => {
-            later = true;
+            s.no_right = true;
             "removing right hemisphere labels".to_owned()
         }
         "RH" => {
-            later = true;
+            s.no_left = true;
             "removing left hemisphere labels".to_owned()
         }
         "EXVIVO" => {
@@ -437,7 +450,7 @@ fn option(
             "aligning to atlas containing skull, setting unknown_nbr_spacing = 5".to_owned()
         }
         "NOCEREBELLUM" => {
-            later = true;
+            s.no_cerebellum = true;
             "removing cerebellum from atlas".to_owned()
         }
         "RIGID" => {
@@ -597,7 +610,7 @@ fn option(
             String::new()
         }
         "B" => {
-            later = num(0) != 0.0;
+            s.blur = num(0);
             format!("blurring input image with sigma={}", f("%2.3f", num(0)))
         }
         // the diagnostic number: nothing visible

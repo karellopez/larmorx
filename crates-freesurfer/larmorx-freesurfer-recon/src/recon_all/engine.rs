@@ -7,7 +7,7 @@
 
 use std::io::Write;
 
-use larmorx_core::defects::{FS_1829, FS_1835};
+use larmorx_core::defects::{FS_1829, FS_1835, FS_2085};
 use larmorx_freesurfer_volumes::csh::split_output;
 use larmorx_freesurfer_volumes::script::{Flow, Sh};
 
@@ -235,10 +235,25 @@ impl Recon<'_, '_> {
         self.error_exit()
     }
 
-    /// The step's command (under `fs_time`), its output into the file `to` instead of the log.
+    /// The step's command (under `fs_time`), its output into the file `to` instead of the log. FreeSurfer's file is
+    /// left empty with `-dontrun`, and else holds `fs_time`'s lines, written over the program's (FS-2085).
     pub(super) fn go_into(&mut self, to: &str) -> Flow {
+        let reproduce = self.sh.reproduce();
+        let note = |r: &mut Self, what: &str, own: &str| {
+            let how = if reproduce {
+                format!("{what}, as in FreeSurfer")
+            } else {
+                format!("{own} (FreeSurfer's: {what})")
+            };
+            r.sh.notice(&FS_2085, format!("recon-all: {to}: {how}"));
+        };
         if !self.v.on("RunIt") {
-            return Ok(());
+            note(self, "emptied by -dontrun", "left as it is by -dontrun");
+            return if reproduce {
+                write_file(self.sh, to, "")
+            } else {
+                Ok(())
+            };
         }
         let cmd = self.v.words("cmd").to_vec();
         let mut text = Vec::new();
@@ -250,7 +265,26 @@ impl Recon<'_, '_> {
             let mut run = run;
             (run(self.sh), String::new())
         };
-        text.extend_from_slice(tail.as_bytes());
+        if !tail.is_empty() {
+            note(
+                self,
+                "the times written over the program's lines",
+                "the program's lines, then the times",
+            );
+        }
+        if tail.is_empty() || !reproduce {
+            text.extend_from_slice(tail.as_bytes());
+        } else {
+            // `time` opens the file anew and empties it; `fs_time`'s last line goes on behind the program's
+            let k = tail.find("@#@FSLOADPOST").unwrap_or(tail.len());
+            let (first, last) = tail.as_bytes().split_at(k);
+            let at = text.len();
+            text = first.to_vec();
+            if !last.is_empty() {
+                text.resize(text.len().max(at + last.len()), 0);
+                text[at..at + last.len()].copy_from_slice(last);
+            }
+        }
         write_file(self.sh, to, &String::from_utf8_lossy(&text))?;
         if status == 0 {
             return Ok(());

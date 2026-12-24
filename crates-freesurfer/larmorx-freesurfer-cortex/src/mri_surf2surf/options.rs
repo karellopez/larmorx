@@ -6,8 +6,6 @@
 //! order the program compares them, two of which do their own work and end it (`--proj-norm`,
 //! `--proj-surf`); the settings' checks and their report.
 
-use std::io::Write;
-
 use larmorx_core::defects::{FS_1911, FS_1913, FS_1915};
 use larmorx_freesurfer_core::cmdargs::cmd_nth_is_arg;
 use larmorx_freesurfer_core::cscan::{Bytes, Call};

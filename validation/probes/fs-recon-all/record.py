@@ -49,6 +49,11 @@ SETS = {
     "fails in a third of them, a quarter with -dontrun; the same",
     "random-surfaces": "the same for the steps on the surfaces",
     "random-last": "the same for the groups of steps and the last ones",
+    "long": "the scripts of the longitudinal stream's start (rca-long-tp-init, rca-base-init, longmc, mri_add_new_tp, make_upright, "
+    "fname2stem) with stand-ins for their programs: every option, message and failure; the status, both streams, every file and its mode",
+    "long-runs": "recon-all -base, -long, -long-samseg, -addtp and -restart with stand-ins: a base made, a time point from it, both again "
+    "after edits, a failure at their programs; the same",
+    "random-long": "random calls of -base and -long with the steps' flags, a program that fails in a third of them; the same",
     "calls": "recon-all's calls: sMRIPrep's and the reference runs', the longitudinal stream's, every refusal; the "
     "status, the messages and every variable of the script once its checks are done",
     "flags": "every flag of recon-all by each of its names and every parameter, in both streams; the same",
@@ -89,6 +94,7 @@ def main() -> int:
     sets = {k: joined(a.folder, k) for k in SETS}
     played = json.loads((a.folder / "recorded-steps.json").read_text())
     printed = json.loads((a.folder / "recorded-dontrun.json").read_text())
+    prep = json.loads((a.folder / "smriprep.json").read_text())
     real = json.loads((a.folder / "segdiff.json").read_text())
     lines = [x.lstrip(".") for x in a.memory.read_text().splitlines()]
     memory = [x for x in lines if x.startswith("mri_seg_diff ")]
@@ -104,6 +110,7 @@ def main() -> int:
         "sets": sets,
         "recorded_runs_played": played,
         "recorded_subjects_dontrun": printed,
+        "smriprep_calls": prep,
         "mri_seg_diff_on_heads": real,
         "memory": memory,
     }
@@ -132,23 +139,25 @@ def main() -> int:
     seen = sum(r["steps"] for r in played)
     calls = sum(sum(n for k, n in r["counts"].items() if k != "commands") for r in printed)
     alike = sum(r["counts"].get("identical", 0) for r in printed)
+    fails = {r["scenario"]["fail"] for r in prep if r["scenario"].get("fail")}
+    prep_calls = sum(r["calls"] for r in prep)
+    prep_same = sum(not r["different"] for r in prep)
     text = f"""# Validation: FreeSurfer's `recon-all`, its helpers and `mri_seg_diff` (replica)
 
 Status `experimental`. Generated {day} on Linux x86_64 from commit `{stamp}` with
-`validation/probes/fs-recon-all/record.py` (queue items 3.7-01 to 3.7-05 and 3.7-07 to 3.7-13).
+`validation/probes/fs-recon-all/record.py` (queue items 3.7-01 to 3.7-13).
 
 - **Replica:** `crates-freesurfer/larmorx-freesurfer-recon`, the larmorx-freesurfer program (`larmorx-freesurfer
   [--upstream-defects reproduce|fix] freesurfer recon-all ...`).
 - **Reference:** FreeSurfer 8.2.0's official scripts and `mri_seg_diff` (Ubuntu 22.04, `/bin/tcsh` 6.21.00).
-- **Not in this record:** the longitudinal stream (`-base`, `-long`) and `-restart`: recon-all's port stops before it writes anything when a call asks
-  for one, and names it. The programs themselves: each has its own record; whole heads with larmorx's programs:
-  `validation/investigations/freesurfer-whole-stream`.
+- **Not in this record:** the programs themselves: each has its own record; whole heads with larmorx's programs:
+  `validation/investigations/freesurfer-whole-stream`. Four programs of the longitudinal stream have no port yet (`mri_concatenate_lta`, `mri_diff`,
+  `mri_map_cpdat`, `mri_fuse_segmentations`): recon-all runs the user's own or names them and stops.
 
 ## Against the official programs
 
 `reproduce` must give FreeSurfer's result; the default may differ only where it names a defect it corrects. "Not
-reproduced": tcsh's trace of its own lines (`-debug`, `-verbose`, `-echo`), the place of an error message among a failing
-program's lines, for the programs that write theirs at their end, and the links of `-curvHK -parallel`, which FreeSurfer now and then loses (FS-1833). In the whole runs (all sets but the last three) every file's mode is compared too.
+reproduced": tcsh's trace of its own lines (`-debug`, `-verbose`, `-echo`), a name with a blank, which FreeSurfer splits, and the links of `-curvHK -parallel`, which FreeSurfer now and then loses (FS-1833). In the whole runs (all sets but the last three) every file's mode is compared too.
 
 | Set | What is compared | Cases | `reproduce` identical | not reproduced | different | default identical | different, with a notice | without |
 |---|---|---|---|---|---|---|---|---|
@@ -168,6 +177,13 @@ recorded session's language made `0,00000`: FS-1679.)
 
 `-dontrun` on the finished recorded subjects (`recorded.py dontrun`: every name, link and time), twelve calls each, sMRIPrep's among them, against
 the official script: {alike} of {calls} identical, output and folder.
+
+## sMRIPrep's calls one after the other
+
+sMRIPrep (0.20) runs recon-all in nine calls and, before each, looks at the subject's files and their times to leave out what is there. Its own interface asked for the
+calls, once on a subject FreeSurfer's script works on and once on larmorx's (`smriprep_calls.py`, the programs replaced by stand-ins): {len(prep)} scenarios (one image or two, a T2 or a FLAIR image,
+voxels under 1 mm, a wide field of view, both streams, everything again on the finished subject, a failure at one of {len(fails)} programs and a second run that goes on), {prep_calls} calls with
+`reproduce`: {prep_same} of {len(prep)} scenarios the same, each call's command, status, streams, files and modes. The default goes on where FreeSurfer 8.2.0 stops for images with voxels under 1 mm (FS-1834).
 
 ## `mri_seg_diff` on the recorded heads
 

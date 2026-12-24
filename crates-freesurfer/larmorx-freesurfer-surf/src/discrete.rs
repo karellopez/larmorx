@@ -28,7 +28,6 @@
 use std::io::Write;
 
 use larmorx_core::defects::{FS_372, FS_373};
-use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::cstd::fmt_f;
 use larmorx_freesurfer_core::diag;
 use larmorx_freesurfer_core::globals::Globals;
@@ -66,7 +65,7 @@ pub fn acosf(g: &Globals, x: f32) -> f32 {
     if x.is_nan() {
         return f32::from_bits(x.to_bits() | 0x0040_0000);
     }
-    Libm::quiet(g.mode()).acosf(x)
+    g.libm_quiet().acosf(x)
 }
 
 // ---- fs.surf's helpers (mrisurf_topology.cpp, mrisurf_vals.cpp) -------------------------------

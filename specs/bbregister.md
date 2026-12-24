@@ -62,7 +62,7 @@ seconds).
 The temporary folder `<the result's folder>/tmp.bbregister.<process>` is made (its parents too), `tmp <folder>` printed. The log is `<result without .dat or .lta>.log`; one that is there is first renamed `.old`. `Log file is <log>`, then in the log only
 `Logfile for bbregister`, then to the log the date, an empty line, `setenv SUBJECTS_DIR <dir>`, `cd <folder>`, the script and its arguments, an empty line, the version, `uname -a`, `FREESURFER_HOME <dir>`.
 
-1. `mri_convert <mov> <tmp>/template.mgh [--frame <n>] [--mid-frame]` (or `--template-out`'s name). With `--fwhm`: `Smoothing template by <mm>`, `mri_fwhm --so --fwhm <mm> --i <template> --o <template>`.
+1. `mri_convert <mov> <tmp>/template.mgh [--frame <n>] [--mid-frame]` (or `--template-out`'s name). With `--fwhm`: `Smoothing template by <mm>`, `mri_fwhm --so --fwhm <mm> --i <template> --o <template>` (the program of that name in `PATH`: larmorx has none).
 2. The first registration, `<tmp>/reg.init.dat` (with `--int`, of the intermediate volume, `<tmp>/reg.intermediate.dat`):
    - `fslregister --s <s> --mov <v> --reg <r> --niters 1 --maxangle 90 --tmp <tmp>/fslregister --dof <n> --fsvol <name>.mgz --nobetmov|--betmov [--allow-swap --trans] [--nolog]`;
    - `spmregister --s <s> --mov <v> --reg <r> --tmp <tmp>/spmregister [--nolog] [--nii]`;

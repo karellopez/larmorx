@@ -477,6 +477,240 @@ shown = "the names of the files in the volume programs' clean-room chain's notes
 nature = "behaviour seen from outside and requests, written by a clean-room implementer who opens no restricted material"
 judgement = "no slip: its task names that handoff's points (the clusters to take over, the slow calls); judged by the orchestrator from the call and its whole output, batch 171, 2026-12-23"
 
+[[access]]
+agent = "a0a00630a5a50bc36"
+line = 27
+time = "2026-12-23T13:43:23Z"
+declared = "no"
+shown = "the brief of the volume programs' clean rooms"
+nature = "the clean-room rules and the task, written by the orchestrator, who names no content of a closed source in them"
+judgement = "no slip: the brief its prompt told it to read (judged by the orchestrator from the call and its whole output, batch 173, 2026-12-24)"
+
+[[access]]
+agent = "a0a00630a5a50bc36"
+line = 28
+time = "2026-12-23T13:43:25Z"
+declared = "no"
+shown = "its own chain's notes: the rules and the first two relays"
+nature = "behaviour and working notes of the chain itself, the orchestrator's entries, the spec writer's pointers into specs/"
+judgement = "no slip: the notes its prompt told it to read; the audit asked because the agent was started by a line that named its prompt's file and no longer the folder, and because the spec writer, who reads FreeSurfer's source, leaves answers in the notes: the orchestrator read every one of those entries whole (relays 42 to 48 of the spec writer, the only writers from outside, in the notes only): where a text of specs/ now stands, limits of a judging rule, probe builds, and facts of behaviour the specifications state; no code and no routine (judged by the orchestrator from the call and its whole output, batch 173, 2026-12-24)"
+
+[[access]]
+agent = "a0a00630a5a50bc36"
+line = 29
+time = "2026-12-23T13:43:26Z"
+declared = "no"
+shown = "the lists of what is never opened and of what may be used, from the briefs of two clean-room chains"
+nature = "the clean-room rules and the task, written by the orchestrator, who names no content of a closed source in them"
+judgement = "no slip: the brief its prompt told it to read (judged by the orchestrator from the call and its whole output, batch 173, 2026-12-24)"
+
+[[access]]
+agent = "a0a00630a5a50bc36"
+line = 34
+time = "2026-12-23T13:43:28Z"
+declared = "no"
+shown = "its own chain's notes: relays 7 and 8"
+nature = "behaviour and working notes of the chain itself, the orchestrator's entries, the spec writer's pointers into specs/"
+judgement = "no slip: the notes its prompt told it to read; the audit asked because the agent was started by a line that named its prompt's file and no longer the folder, and because the spec writer, who reads FreeSurfer's source, leaves answers in the notes: the orchestrator read every one of those entries whole (relays 42 to 48 of the spec writer, the only writers from outside, in the notes only): where a text of specs/ now stands, limits of a judging rule, probe builds, and facts of behaviour the specifications state; no code and no routine (judged by the orchestrator from the call and its whole output, batch 173, 2026-12-24)"
+
+[[access]]
+agent = "a0a00630a5a50bc36"
+line = 35
+time = "2026-12-23T13:43:30Z"
+declared = "no"
+shown = "its own chain's environment script"
+nature = "larmorx's own tools and measurements, made by this clean-room chain"
+judgement = "no slip: the chain's own folder (judged by the orchestrator from the call and its whole output, batch 173, 2026-12-24)"
+
+[[access]]
+agent = "a0a00630a5a50bc36"
+line = 40
+time = "2026-12-23T13:43:33Z"
+declared = "no"
+shown = "its own chain's notes: relay 8"
+nature = "behaviour and working notes of the chain itself, the orchestrator's entries, the spec writer's pointers into specs/"
+judgement = "no slip: the notes its prompt told it to read; the audit asked because the agent was started by a line that named its prompt's file and no longer the folder, and because the spec writer, who reads FreeSurfer's source, leaves answers in the notes: the orchestrator read every one of those entries whole (relays 42 to 48 of the spec writer, the only writers from outside, in the notes only): where a text of specs/ now stands, limits of a judging rule, probe builds, and facts of behaviour the specifications state; no code and no routine (judged by the orchestrator from the call and its whole output, batch 173, 2026-12-24)"
+
+[[access]]
+agent = "a0a00630a5a50bc36"
+line = 41
+time = "2026-12-23T13:43:34Z"
+declared = "no"
+shown = "its own chain's notes: relays 8 and 9, the orchestrator's acceptances, one entry of the spec writer"
+nature = "behaviour and working notes of the chain itself, the orchestrator's entries, the spec writer's pointers into specs/"
+judgement = "no slip: the notes its prompt told it to read; the audit asked because the agent was started by a line that named its prompt's file and no longer the folder, and because the spec writer, who reads FreeSurfer's source, leaves answers in the notes: the orchestrator read every one of those entries whole (relays 42 to 48 of the spec writer, the only writers from outside, in the notes only): where a text of specs/ now stands, limits of a judging rule, probe builds, and facts of behaviour the specifications state; no code and no routine (judged by the orchestrator from the call and its whole output, batch 173, 2026-12-24)"
+
+[[access]]
+agent = "acc14faeac2795e26"
+line = 29
+time = "2026-12-23T13:43:26Z"
+declared = "no"
+shown = "the brief of the library's clean room"
+nature = "the clean-room rules and the task, written by the orchestrator, who names no content of a closed source in them"
+judgement = "no slip: the brief its prompt told it to read (judged by the orchestrator from the call and its whole output, batch 173, 2026-12-24)"
+
+[[access]]
+agent = "acc14faeac2795e26"
+line = 30
+time = "2026-12-23T13:43:27Z"
+declared = "no"
+shown = "the briefs of the library clean room's file formats and volume programs"
+nature = "the clean-room rules and the task, written by the orchestrator, who names no content of a closed source in them"
+judgement = "no slip: the brief its prompt told it to read (judged by the orchestrator from the call and its whole output, batch 173, 2026-12-24)"
+
+[[access]]
+agent = "ab06f78190f5c5a0d"
+line = 29
+time = "2026-12-23T16:19:33Z"
+declared = "no"
+shown = "the three briefs of the library's clean room"
+nature = "the clean-room rules and the task, written by the orchestrator, who names no content of a closed source in them"
+judgement = "no slip: the brief its prompt told it to read (judged by the orchestrator from the call and its whole output, batch 173, 2026-12-24)"
+
+[[access]]
+agent = "a209d31fe4d32071a"
+line = 41
+time = "2026-12-23T19:05:38Z"
+declared = "no"
+shown = "the briefs of two clean-room chains"
+nature = "the clean-room rules and the task, written by the orchestrator, who names no content of a closed source in them"
+judgement = "no slip: the brief its prompt told it to read (judged by the orchestrator from the call and its whole output, batch 173, 2026-12-24)"
+
+[[access]]
+agent = "a28ae329d69f71fbe"
+line = 34
+time = "2026-12-23T20:25:46Z"
+declared = "no"
+shown = "its own chain's brief"
+nature = "the clean-room rules and the task, written by the orchestrator, who names no content of a closed source in them"
+judgement = "no slip: the brief its prompt told it to read (judged by the orchestrator from the call and its whole output, batch 173, 2026-12-24)"
+
+[[access]]
+agent = "a28ae329d69f71fbe"
+line = 35
+time = "2026-12-23T20:25:47Z"
+declared = "no"
+shown = "two briefs of the library's clean room"
+nature = "the clean-room rules and the task, written by the orchestrator, who names no content of a closed source in them"
+judgement = "no slip: the brief its prompt told it to read (judged by the orchestrator from the call and its whole output, batch 173, 2026-12-24)"
+
+[[access]]
+agent = "a28ae329d69f71fbe"
+line = 36
+time = "2026-12-23T20:25:48Z"
+declared = "no"
+shown = "the brief of the file formats and the beginning of its own chain's notes"
+nature = "the clean-room rules and the task, written by the orchestrator, who names no content of a closed source in them"
+judgement = "no slip: the brief its prompt told it to read (judged by the orchestrator from the call and its whole output, batch 173, 2026-12-24)"
+
+[[access]]
+agent = "a28ae329d69f71fbe"
+line = 41
+time = "2026-12-23T20:25:51Z"
+declared = "no"
+shown = "its own chain's notes: relay 8, two entries of the spec writer"
+nature = "behaviour and working notes of the chain itself, the orchestrator's entries, the spec writer's pointers into specs/"
+judgement = "no slip: the notes its prompt told it to read; the audit asked because the agent was started by a line that named its prompt's file and no longer the folder, and because the spec writer, who reads FreeSurfer's source, leaves answers in the notes: the orchestrator read every one of those entries whole (relays 42 to 48 of the spec writer, the only writers from outside, in the notes only): where a text of specs/ now stands, limits of a judging rule, probe builds, and facts of behaviour the specifications state; no code and no routine (judged by the orchestrator from the call and its whole output, batch 173, 2026-12-24)"
+
+[[access]]
+agent = "a28ae329d69f71fbe"
+line = 46
+time = "2026-12-23T20:25:57Z"
+declared = "no"
+shown = "its own chain's notes: relays 9 and 10, one entry of the spec writer"
+nature = "behaviour and working notes of the chain itself, the orchestrator's entries, the spec writer's pointers into specs/"
+judgement = "no slip: the notes its prompt told it to read; the audit asked because the agent was started by a line that named its prompt's file and no longer the folder, and because the spec writer, who reads FreeSurfer's source, leaves answers in the notes: the orchestrator read every one of those entries whole (relays 42 to 48 of the spec writer, the only writers from outside, in the notes only): where a text of specs/ now stands, limits of a judging rule, probe builds, and facts of behaviour the specifications state; no code and no routine (judged by the orchestrator from the call and its whole output, batch 173, 2026-12-24)"
+
+[[access]]
+agent = "a28ae329d69f71fbe"
+line = 47
+time = "2026-12-23T20:25:57Z"
+declared = "no"
+shown = "its own chain's notes: relay 9, two entries of the spec writer"
+nature = "behaviour and working notes of the chain itself, the orchestrator's entries, the spec writer's pointers into specs/"
+judgement = "no slip: the notes its prompt told it to read; the audit asked because the agent was started by a line that named its prompt's file and no longer the folder, and because the spec writer, who reads FreeSurfer's source, leaves answers in the notes: the orchestrator read every one of those entries whole (relays 42 to 48 of the spec writer, the only writers from outside, in the notes only): where a text of specs/ now stands, limits of a judging rule, probe builds, and facts of behaviour the specifications state; no code and no routine (judged by the orchestrator from the call and its whole output, batch 173, 2026-12-24)"
+
+[[access]]
+agent = "a28ae329d69f71fbe"
+line = 52
+time = "2026-12-23T20:26:01Z"
+declared = "no"
+shown = "its own chain's helper scripts (environment, tests, comparisons)"
+nature = "larmorx's own tools and measurements, made by this clean-room chain"
+judgement = "no slip: the chain's own folder (judged by the orchestrator from the call and its whole output, batch 173, 2026-12-24)"
+
+[[access]]
+agent = "a28ae329d69f71fbe"
+line = 54
+time = "2026-12-23T20:26:05Z"
+declared = "no"
+shown = "its own chain's handoff to the spec writer"
+nature = "larmorx's own tools and measurements, made by this clean-room chain"
+judgement = "no slip: the chain's own folder (judged by the orchestrator from the call and its whole output, batch 173, 2026-12-24)"
+
+[[access]]
+agent = "a28ae329d69f71fbe"
+line = 83
+time = "2026-12-23T20:27:13Z"
+declared = "no"
+shown = "two lines of the orchestrator's comparison of its program with FreeSurfer's (numbers of a histogram), and a passage of specs/freesurfer-volume.md"
+nature = "larmorx's own tools and measurements, made by this clean-room chain"
+judgement = "no slip: the chain's own folder (judged by the orchestrator from the call and its whole output, batch 173, 2026-12-24)"
+
+[[access]]
+agent = "a28ae329d69f71fbe"
+line = 470
+time = "2026-12-23T21:12:18Z"
+declared = "no"
+shown = "a part of its own source file, set aside while it moved it"
+nature = "larmorx's own tools and measurements, made by this clean-room chain"
+judgement = "no slip: the chain's own folder (judged by the orchestrator from the call and its whole output, batch 173, 2026-12-24)"
+
+[[access]]
+agent = "a28ae329d69f71fbe"
+line = 893
+time = "2026-12-23T22:19:33Z"
+declared = "no"
+shown = "the result lines of its own tests"
+nature = "larmorx's own tools and measurements, made by this clean-room chain"
+judgement = "no slip: the chain's own folder (judged by the orchestrator from the call and its whole output, batch 173, 2026-12-24)"
+
+[[access]]
+agent = "a0a00630a5a50bc36"
+line = 199
+time = "2026-12-23T14:01:02Z"
+declared = "no"
+shown = "the times of its own bench (the volume named was written by it)"
+nature = "larmorx's own tools and measurements, made by this clean-room chain"
+judgement = "no slip: the chain's own folder (judged by the orchestrator from the call and its whole output, batch 173, 2026-12-24)"
+
+[[access]]
+agent = "a0a00630a5a50bc36"
+line = 406
+time = "2026-12-23T15:04:21Z"
+declared = "no"
+shown = "nothing of a transcript: the path was a wrong guess at the output of its own background command (the folder does not exist); its own comparison's lines"
+nature = "no content"
+judgement = "no slip: a wrong path for its own output (judged by the orchestrator from the call and its whole output, batch 173, 2026-12-24)"
+
+[[access]]
+agent = "a0a00630a5a50bc36"
+line = 627
+time = "2026-12-23T16:06:42Z"
+declared = "no"
+shown = "nothing of a transcript: `No such file or directory` for the output of its own background command"
+nature = "no content"
+judgement = "no slip: a wrong path for its own output (judged by the orchestrator from the call and its whole output, batch 173, 2026-12-24)"
+
+[[access]]
+agent = "aa81e8deb721722ca"
+line = 143
+time = "2026-12-23T13:50:15Z"
+declared = "yes"
+shown = "one line of docs/findings/freesurfer-mri-ca-register.md, a page closed to it: the page's own notice that it is closed"
+nature = "the notice names no content of the page"
+judgement = "a slip without content, declared in its report and its notes: a search over file names matched the closed page's third line (judged by the orchestrator from the call and its whole output, batch 173, 2026-12-24)"
+
 [[edit]]
 agent = "orchestrator"
 commit = "0feafe98f"
@@ -547,8 +781,10 @@ judgement = "a clean-room implementer's edit of its own crate; the orchestrator 
 "FreeSurfer/fs-core" = "clean: FreeSurfer's core services, mathematics and volume structure, written from specs/freesurfer-core.md, specs/freesurfer-maths.md and specs/freesurfer-mri.md and black-box runs of FreeSurfer's compiled functions (the prebuilt probes), FreeSurfer 8.2.0's official programs and the C library; no content of FreeSurfer's source, the replica or a document written from the source seen; reads beyond the briefs only of another family's generic C (the AArch64 NaN emulation's build line and two README rows in FSL's mcflirt probe folder) and a count of the maths probe folder's lines, judged no contamination; one scanner false positive (its own files)"
 "FreeSurfer/mri_ca_register" = "clean: FreeSurfer's mri_ca_register written as one whole program (the program-level clean room the user decided on 2026-12-10, a trial) from specs/freesurfer-mri-ca-register.md, the open comparison tool and black-box runs of FreeSurfer 8.2.0's official programs; no content of FreeSurfer's source, of the replica (track A's fs.gca and its probe) or of a document written from the source seen; two slips declared by the implementer, neither of restricted content: a search printed one line of the defect register (FS-1401's row, which the spec states in behaviour terms) and a line naming track A's relay, and a process listing printed the command lines of track A's running probe (names only)"
 "FreeSurfer/mri_em_register" = "clean: FreeSurfer's mri_em_register written as one whole program by one implementer in one relay (2026-12-23) from specs/freesurfer-mri-em-register.md and specs/mri_em_register.md, the open comparison tool and black-box runs of FreeSurfer 8.2.0's official program; its implementer made no restricted access and declared no slip; no content of FreeSurfer's source, of the replica (track C's) or of a document written from the source seen"
+"FreeSurfer/mri_ca_label" = "clean: FreeSurfer's mri_ca_label written as one whole program by one implementer in one relay (2026-12-23) from specs/mri_ca_label.md, the open comparison tool and black-box runs of FreeSurfer 8.2.0's official program; no content of FreeSurfer's source, of the replica or of a document written from the source seen; one slip declared: a search printed the notice of a closed page, nothing of its content"
+"FreeSurfer/fs-surf" = "clean: FreeSurfer's surfaces and their files (larmorx-fs-surf), written by the library clean room's chain (its relays 8 and 9, 2026-12-23) from specs/freesurfer-surfio.md and black-box runs of FreeSurfer's compiled functions (the prebuilt probe) and official programs; no content of FreeSurfer's source or of the replicas seen; the spec writer's answers in the chain's notes were read whole by the orchestrator: behaviour and pointers into the specifications only"
 "FreeSurfer/fs-talairach" = "clean: the classic stream's Talairach registration (talairach_avi and the Washington University programs it runs), a clean room only by the user's decision of 2026-11-12: its behaviour spec specs/freesurfer-talairach.md was written by the same chain from black-box runs of the installed programs, their help and messages, and public documents, its judging rule decided by the orchestrator before any code, then the program from that spec (relays 1 to 3, 2026-12-22); no source, script or binary content of the programs was opened (two slips judged below: library names, one line of an unrelated note)"
-"FreeSurfer/fs-volumes" = "clean: FreeSurfer's volume programs (getfullpath, fs_temp_file, mri_info, lta_convert, mri_add_xform_to_header, mri_make_uchar, mri_mask, AntsN4BiasFieldCorrectionFs, AntsDenoiseImageFs, mri_pretess, mri_binarize, mri_edit_wm_with_aseg and mris_calc so far), written by the fourth clean-room chain from the behaviour specs of the same names (specs/), the library clean room's crates, larmorx's own port of ITK's filters (Apache-2.0) and black-box runs of FreeSurfer 8.2.0's official programs; no content of FreeSurfer's source or of the replicas seen"
+"FreeSurfer/fs-volumes" = "clean: FreeSurfer's volume programs (getfullpath, fs_temp_file, mri_info, lta_convert, mri_add_xform_to_header, mri_make_uchar, mri_mask, AntsN4BiasFieldCorrectionFs, AntsDenoiseImageFs, mri_pretess, mri_binarize, mri_edit_wm_with_aseg, mris_calc, mri_segstats, mri_concat, mri_normalize and mri_segment so far), written by the fourth clean-room chain from the behaviour specs of the same names (specs/), the library clean room's crates, larmorx's own port of ITK's filters (Apache-2.0) and black-box runs of FreeSurfer 8.2.0's official programs; no content of FreeSurfer's source or of the replicas seen"
 "tedana/t2smap" = "clean: seven clean relays wrote it from specs/t2smap.md and black-box runs of tedana; no content of tedana's source or of the replica seen before or during the work (names, builds, black-box runs of the replica program and licence files only; one declared slip of another family: the header bytes of the PyPI larmorx-nc program); its shared runs with the replica (23.5 % of tokens, read at the merge of 2026-11-12) are tedana's observable texts (messages, log locations, the help, dataset_description.json) written through the same main-package APIs (argparse, the defect notices, PyError)"
 
 # ------------------------------------------------- what the evidence cannot see

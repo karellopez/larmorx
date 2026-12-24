@@ -154,14 +154,17 @@ def words_of(line: str) -> tuple[list[str], dict[str, str]]:
     return words, env
 
 
-def run(program: str, line: str, at: Folder, mask: Callable[[str], str] = str) -> Runs:
-    """The three answers to a line; ``mask`` hides what differs from run to run in the streams."""
+def run(
+    program: str, line: str, at: Folder, mask: Callable[[str], str] = str, seconds: float = 60
+) -> Runs:
+    """The three answers to a line; ``mask`` hides what differs from run to run in the streams;
+    ``seconds``: FreeSurfer's time limit."""
     words, env = words_of(line)
     out, notices = [], []
     for who in ("freesurfer", "reproduce", "fix"):
         if who == "freesurfer":
             with capped():
-                code, *texts = official(program, words, at.where, env)
+                code, *texts = official(program, words, at.where, env, seconds)
         else:
             (code, *texts), said = larmorx(program, words, at.where, env, who)
             notices.append(said)
@@ -178,6 +181,8 @@ CAP = "4G"
 CRASHES = (4, 6, 7, 8, 11)
 
 
+#: The time limit, in seconds, of a run asked once more because it did not end in the usual one.
+PATIENCE = 900
 #: The defects by which a FreeSurfer program never ends.
 ENDLESS = ("FS-1162", "FS-1740")
 
@@ -230,6 +235,9 @@ def compare(
     aborts is compared too. ``near``: how the default's files may differ from FreeSurfer's without a
     defect named (the words for it, or an empty text when they differ by more)."""
     r = run(program, line, at, mask)
+    if r.theirs[0][0] is None and not any(d in ENDLESS for d in ids(r.named)):
+        # (no defect says that it never ends: a busy machine; asked once more with time enough)
+        r = run(program, line, at, mask, PATIENCE)
     if (m := PENDING.search(r.reproduce[0][2])) and PENDING.search(r.default[0][2]):
         return "", m.group()
     code = r.theirs[0][0]
@@ -336,6 +344,47 @@ def logged_calls(head: Path, program: str) -> list[list[str]]:
         if words not in out:
             out.append(words)
     return out
+
+
+def said_in_log(head: Path, program: str, last: str) -> list[str]:
+    """What the recorded call of a program that writes ``last`` said (both streams), from the head's log."""
+    log = (head / "scripts" / "recon-all.log").read_text(encoding="utf-8", errors="replace")
+    call = re.search(rf"(?m)^ ?(?:/\S*/)?{re.escape(program)} .*{re.escape(last)} *$", log)
+    return log[call.end() :].split("@#@FSTIME", 1)[0].splitlines() if call else []
+
+
+def compare_recorded(
+    program: str, words: list[str], head: Path, checks: CheckList, *, mask: Callable[[str], str] = str
+) -> None:  # fmt: skip
+    """larmorx's answer to one of recon-all's calls on a head (its last word the output) against the volume
+    that the recording kept, in both modes, on one thread and on four: the header and every voxel; and
+    what it says against the log of the recording. FreeSurfer is not run again."""
+    kept = undated((head / "mri" / words[-1]).read_bytes())
+    # (after the voxels and five numbers come the tags, with the command line of either)
+    count = int(np.prod(np.frombuffer(kept, ">i4", 7)[1:5]))
+    end = 284 + count * {0: 1, 1: 4, 3: 4, 4: 2}[int(np.frombuffer(kept, ">i4", 7)[5])] + 20
+    call = " ".join(w.replace(f"{head}/mri/", "") for w in words)
+    log = [mask(line) for line in said_in_log(head, program, Path(words[-1]).name)]
+    for mode, threads in (("reproduce", 1), ("fix", 4)):
+        with folder(lambda where: None) as at:
+            env = {"OMP_NUM_THREADS": str(threads)}
+            (code, out, _), named = larmorx(program, [*words[:-1], "out.mgz"], at.where, env, mode)
+            mine = at.written().get("out.mgz", b"")
+        differ = -1
+        if len(mine) >= end:
+            a, b = (np.frombuffer(v[:end], np.uint8) for v in (mine, kept))
+            differ = int(np.count_nonzero(a != b))
+        notes = f"; {', '.join(sorted(set(ids(named))))}" if named else ""
+        checks(f"{call} ({mode}, {threads} threads): the recorded volume, every byte",
+               code == 0 and differ == 0, metric="bytes that differ", value=differ, threshold=0,
+               detail=f"status {code}{notes}")  # fmt: skip
+        out = out.replace(f"{head}/mri/", "")
+        lines = [
+            mask(line) for line in out.splitlines() if not line.startswith("writing output to")
+        ]
+        rest = iter(log)
+        missing = next((line for line in lines if line and not any(line == s for s in rest)), "")
+        checks(f"{call} ({mode}): the recorded output's lines", not missing, detail=missing[:300])
 
 
 #: The times that ``writers_time.py`` measured.

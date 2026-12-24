@@ -39,6 +39,7 @@ if TYPE_CHECKING:
         skimage,
         tedana,
         transforms,
+        workbench,
     )
     from larmorx._defects import UpstreamDefectWarning
     from larmorx._replica import Implementation, ReplicaError, ReplicaNotFoundError
@@ -62,6 +63,7 @@ _SUBMODULES = frozenset(
         "skimage",
         "tedana",
         "transforms",
+        "workbench",
     }
 )
 _NAMES = {
@@ -100,6 +102,7 @@ __all__ = [
     "skimage",
     "tedana",
     "transforms",
+    "workbench",
 ]
 
 

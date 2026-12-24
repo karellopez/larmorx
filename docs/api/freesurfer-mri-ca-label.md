@@ -1,0 +1,162 @@
+# mri_ca_label (every voxel of a head labelled with its brain structure)
+
+`lx.freesurfer.mri_ca_label` (command line `larmorx freesurfer mri_ca_label`) gives every voxel of a head
+the brain structure it belongs to, as FreeSurfer 8.2.0's `mri_ca_label` does: the hippocampus, the
+thalamus, the ventricles and the others, the cortex and the white matter among them. recon-all's classic
+stream runs it once per subject, on the head that `mri_ca_register` has registered to the atlas. The
+result, `aseg.auto_noCCseg.mgz`, holds the subcortical labels. FreeSurfer's program takes 20 to 35
+minutes for it.
+
+The method is Fischl et al.'s (2002, "Whole brain segmentation: automated labeling of neuroanatomical
+structures in the human brain", Neuron 33:341-355). A voxel takes the structure that is most likely by
+three things together: how bright the voxel is, how often each structure was at that place in the
+atlas's training heads, and which structures lie beside it. Rules about single structures and small
+stray pieces follow.
+
+It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
+
+## Ports
+
+`mri_ca_label` has one port in `pip install larmorx`, **the clean room** (`crates/larmorx-fs-atlas`,
+Apache-2.0). It was written from [`specs/mri_ca_label.md`](../../specs/mri_ca_label.md), a description
+of what the whole program does, by an author who never read FreeSurfer's source
+([PROVENANCE](../../crates/larmorx-fs-atlas/PROVENANCE.md)), and is built for speed. A replica will be in
+its own package, `larmorx-freesurfer`, which is not released yet.
+
+`implementation="auto"` (the default) and `"clean-room"` run it. `"replica"` raises
+`NotImplementedError` in Python and ends the command with exit status 127, both saying why.
+
+Its labels are FreeSurfer's, voxel for voxel: on six heads with four versions of each, after every step
+of the method, with thirteen other morphs of each head, and with the options below on a small atlas
+([the record](../validation/freesurfer-mri-ca-label-clean-room.md)). FreeSurfer visits the voxels in random
+orders that it draws from a fixed seed, and the labels depend on them: the clean room visits them in the
+same orders. The result is the same at any thread count and on every processor.
+
+## `mri_ca_label`
+
+### Python (`mri_ca_label`)
+
+`lx.freesurfer.mri_ca_label(image, transform, atlas, output=None, *, align=False, prior=None, relabel_unlikely=None, neighbours=True, hippocampus=True, hypointensities=True, hemisphere=None, cerebellum=True, max_passes=None, label_intensities=(), mask=None, implementation="auto", upstream_defects="fix", n_threads=1)`
+
+```python
+import larmorx as lx
+
+atlas = "/usr/local/freesurfer/average/RB_all_2020-01-02.gca"
+# recon-all's call, from the subject's mri folder
+r = lx.freesurfer.mri_ca_label(
+    "norm.mgz",
+    "transforms/talairach.m3z",
+    atlas,
+    "aseg.auto_noCCseg.mgz",
+    align=True,
+    prior=0.5,
+    relabel_unlikely=(9, 0.3),
+    n_threads=8,
+)
+r.labels.data             # each voxel's structure, FreeSurfer's label numbers
+r.label_intensities[17]   # how the left hippocampus's brightness was matched: name, scale, offset, peak
+r.files                   # {"labels": ..., "label_intensities": ...}
+```
+
+`image` and `mask` are paths or in-memory images (an `lx.Image`, a nibabel image, an `(array, affine)`
+pair). `.mgh` and `.mgz` files are read as they are. Any other file is loaded with `lx.load` and its
+first volume used. `transform` is a morph of `mri_ca_register` (`.m3z`), a linear transform from voxels to
+voxels (`.lta`), or `None` for an image already on the atlas's grid. `atlas` is a `.gca` or `.gcz` file:
+FreeSurfer's data, which larmorx does not ship.
+
+With `output`, an `.mgz` or `.mgh` file, the call writes the labels there and, with `align`, the label
+intensities beside it (`<name>.label_intensities.txt`). The folder is created. Without `output` nothing
+is written.
+
+The result is a `CaLabelResult`:
+
+| Field | What |
+|---|---|
+| `labels` | each voxel's structure on the head's grid, an `lx.Image` |
+| `label_intensities` | per label how its brightness in the atlas was matched to the head's; empty without `align` |
+| `log` | the program's standard output |
+| `files` | the files written, by what they hold |
+| `implementation` | what computed the result (the clean room) |
+
+A run that fails raises `RuntimeError` with the program's messages, and a missing input
+`FileNotFoundError`.
+
+### Options of `mri_ca_label`
+
+`None` leaves FreeSurfer's default. Option names are read without case, as FreeSurfer reads them.
+
+| `mri_ca_label` | Python | Notes |
+|---|---|---|
+| `<input>` | `image` | the head, one volume |
+| `<transform>` | `transform` | a morph, a linear transform from voxels to voxels, or `none` |
+| `<atlas>` | `atlas` | the atlas, `.gca` or `.gcz`, of one contrast |
+| `<output>` | `output` | the labels, whole numbers with FreeSurfer's colour table |
+| `-align`, `-align-after`, `-align-cross-sequence` | `align` | the atlas's brightness first matched to the head's, structure by structure; with a morph only |
+| `-prior <v>` | `prior` | how much the structures beside a voxel count (1; recon-all: 0.5) |
+| `-relabel_unlikely <size> <p>` | `relabel_unlikely` | labels rarer than `p` at their place given up where a window of that size gains by it |
+| `-nogibbs` | `neighbours=False` | each voxel by itself |
+| `-n <n>` | `max_passes` | the most passes over the voxels (200) |
+| `-nohippo` | `hippocampus=False` | without the rules about the hippocampus and the amygdala |
+| `-nowmsa` | `hypointensities=False` | no white matter hypointensities labelled |
+| `-lh`, `-rh` | `hemisphere` | `"left"` or `"right"`: the other side's structures taken out of the atlas |
+| `-nocerebellum` | `cerebellum=False` | brain stem and cerebellum taken out of the atlas |
+| `-ri <file>`, `-read_intensities <file>` | `label_intensities` | an earlier run's label intensities applied to the atlas; of several files the means |
+| `-m <file>` | `mask` | labels where it is below 1 set to 0 |
+| `-r <file>` | (command line only) | labels to start from: only the passes among the neighbours follow |
+| `-a <n>`, `-regularize <v>`, `-regularize_mean <v>`, `-novar`, `-lscale <label> <v>` | (command line only) | the atlas's means smoothed, its variances and means drawn together, one variance for all, a label's means scaled |
+| `-vent_topo_dist <v>`, `-vent_topo_volume_thresh1 <v>`, `-vent_topo_volume_thresh2 <v>` | (command line only) | which small pieces of the ventricles stay |
+| `-insert-from-seg <file> <label> ...`, `-cblum-from-seg <file>` | (command line only) | the labels named, or the cerebellum's, taken from another segmentation |
+| `-insert-wm-bet-putctx <n>` | (command line only) | white matter put between putamen and cortex |
+| `-sa-insert-from-seg`, `-sa-cblum-from-seg`, `-sa-insert-wm-bet-putctx` | (command line only) | the same three on a file of labels, and nothing else |
+| `-w <n> <stem>`, `-pregibbs <file>` | (command line only) | the labels after the steps written as volumes |
+| `-write_renorm <file>`, `-read_renorm <file>`, `-save_gca <file>` | (command line only) | the atlas with its brightness matched, written or read |
+| `-tr`, `-te`, `-alpha` | (command line only) | written into the output's header |
+| `-sd <folder>`, `-rusage <file>` | (command line only) | FreeSurfer's subjects folder; the resources used written to a file |
+| `-threads <n>`, `OMP_NUM_THREADS`, `--n-threads` | `n_threads` | the result does not depend on it. Without any of them the command uses every logical CPU |
+| `--help`, `--usage`, `-u`, `-?`, fewer than four names | (command line only) | FreeSurfer's help |
+| `--version`, `--all-info` | (command line only) | FreeSurfer's version lines |
+| `LARMORX_UPSTREAM_DEFECTS`, `--upstream-defects` | `upstream_defects` | `fix` (default) or `reproduce` |
+| `LARMORX_IMPLEMENTATION`, `--implementation` | `implementation` | `auto` or `clean-room` |
+
+Options without an effect in FreeSurfer 8.2.0 (`-pthresh`, `-niter`, `-no_old_renormalize`,
+`-nobigventricles`, `-debug_voxel`, `-debug_node`, `-debug_prior`, `-debug_label`, `-v`) are accepted with
+FreeSurfer's messages. `-l` ends the command with FreeSurfer's message that it is not supported.
+
+**Not supported yet**, each ending the command with a message and exit status 1: `-align` with a linear
+transform, an atlas or inputs of several contrasts, a linear transform of another kind than voxels to
+voxels, `-wm`, `-fwm`, `-surf`, `-fcd`, `-vent-fix`, `-sa-vent-fix`, `-sa-aqueduct`, `-tl`, `-e`, `-expand`,
+`-bigventricles`, `-wmsa`, `-normpd`, `-histo-norm`, `-conform`, `-gsmooth`, `-example`, `-heq`, `-h`, `-f`, `-mri`,
+`-renormalize`, `-renormalize_iter`, `-cross-sequence`, `-flash`, `-flash_parms`, `-write_probs`,
+`-write_likelihood` and `-wmsa_probs`. recon-all's classic stream uses none of them.
+
+### Examples of `mri_ca_label`
+
+recon-all's call, from the subject's `mri` folder:
+
+```bash
+larmorx --n-threads 8 freesurfer mri_ca_label -relabel_unlikely 9 .3 -prior 0.5 -align norm.mgz transforms/talairach.m3z $FREESURFER_HOME/average/RB_all_2020-01-02.gca aseg.auto_noCCseg.mgz
+```
+
+The labels keep FreeSurfer's colour table where `FREESURFER_HOME` names a FreeSurfer installation (the
+table is `FreeSurferColorLUT.txt` there).
+
+### Defects of FreeSurfer's program
+
+Corrected by default. `upstream_defects="reproduce"` (`--upstream-defects reproduce`) gives FreeSurfer's
+behaviour where it has one ([the register](upstream-defects.md)). recon-all's call meets none of them.
+
+- **FS-271**: an option without its value. FreeSurfer reads past the end of the command line. Here the
+  command ends with a message.
+- **FS-332**: `-insert-wm-bet-putctx`. FreeSurfer's output loses its colour table and its command lines
+  after an error message. Here it keeps them.
+- **FS-01**: FreeSurfer writes a zero byte after the text of an error. Here there is none.
+
+A file that is no atlas ends the command with a message. FreeSurfer's program crashes on some of them.
+
+## Speed and memory
+
+First measurements on one head (ds005454), beside many other jobs on the machine (2026-12-23): 15, 10 and
+8 seconds at 1, 4 and 8 threads, where FreeSurfer's program takes about half an hour at any thread count.
+The two will be timed in turns on a machine doing nothing else.
+
+The clean room's peak memory is about 1.0 GiB, FreeSurfer's 2.0 GiB.

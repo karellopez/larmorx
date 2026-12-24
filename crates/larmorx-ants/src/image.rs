@@ -488,6 +488,11 @@ pub trait ImageStore {
 
     /// Writes `image` to `name`.
     fn save(&mut self, name: &str, image: &OutputImage, n_threads: usize) -> Result<(), String>;
+
+    /// Writes the text file `name` (the tables and matrices some operations write).
+    fn save_text(&mut self, name: &str, text: &str) -> Result<(), String> {
+        std::fs::write(name, text).map_err(|e| e.to_string())
+    }
 }
 
 /// ANTs' `ReadImage<itk::Image<T, dim>>(target, name)` from `store`.

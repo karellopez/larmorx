@@ -49,6 +49,8 @@ REPO = HERE.parents[2]
 sys.path.insert(0, str(REPO / "validation" / "src"))
 
 from larmorx_validation import oracle_cache  # noqa: E402
+from larmorx_validation.freesurfer import blackbox  # noqa: E402
+from larmorx_validation.freesurfer.blackbox import Case, Probe  # noqa: E402
 from larmorx_validation.freesurfer.files import same_result  # noqa: E402
 from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env  # noqa: E402
 from larmorx_validation.oracle_cache.store import workspace  # noqa: E402
@@ -387,6 +389,44 @@ def vertices(a: Path, b: Path) -> str:
         return "no annotation"
 
 
+def random_words(rng: np.random.Generator) -> list[str]:
+    """A call at random with the atlas ``random.gcs``."""
+    return [*(CORTEX if rng.random() < 0.6 else []), *(ASEG if rng.random() < 0.6 else []),
+            *(["-novar"] if rng.random() < 0.1 else []), "-minarea", f"{rng.choice([0.02, 0.1, 0.3, 0.7])}",
+            "-seed", str(int(rng.integers(1, 99999))), "-p", "p.mgz", *POS, "random.gcs", OUT]  # fmt: skip
+
+
+def random_atlas(ws: Path, path: Path, seed: int) -> None:
+    """A small atlas at random: its labels, inputs, flags, and what is odd in it."""
+    rng = np.random.default_rng([seed, 1])
+    labs = sorted(rng.choice(9, size=int(rng.integers(3, 10)), replace=False).tolist())
+    make_atlas(ws, path, seed, int(rng.integers(1, 4)), names=labs, few=rng.random() < 0.15,
+               flags=int(rng.random() < 0.3), odd=float(rng.choice([0.0, 0.05, 0.3])))  # fmt: skip
+
+
+def drawn(rng: np.random.Generator) -> Case:
+    """A call at random with an atlas drawn for it, for random testing (``docs/validation/difftest.md``)."""
+    words = random_words(rng)
+    seed = int(rng.integers(2**31))
+
+    def prepare(d: Path) -> None:
+        random_atlas(blackbox.workspace(), d / "random.gcs", seed)
+
+    return Case("", words, prepare=prepare)
+
+
+PROBE = Probe(
+    program="mris_ca_label",
+    cases=lambda n, seed: [blackbox.random_case(PROBE, k) for k in range(seed, seed + n)],
+    inputs={"small": lambda ws, d: make_small(ws, d)},
+    volatile=(TOOK,),
+    mask=mask,
+    refused=("-v",),
+    what_differs=lambda name, a, b: vertices(a, b) if name.endswith(".annot") else None,
+    drawn=drawn,
+)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--candidate", required=True)
@@ -417,11 +457,7 @@ def main() -> int:
         cases += [(f"big-{n}", w, "big", None) for n, w in BIG]
     for k in range(a.random):
         seed = a.seed + k
-        rng = np.random.default_rng(seed)
-        words = [*(CORTEX if rng.random() < 0.6 else []), *(ASEG if rng.random() < 0.6 else []),
-                 *(["-novar"] if rng.random() < 0.1 else []), "-minarea", f"{rng.choice([0.02, 0.1, 0.3, 0.7])}",
-                 "-seed", str(int(rng.integers(1, 99999))), "-p", "p.mgz", *POS, "random.gcs", OUT]  # fmt: skip
-        cases.append((f"random-{seed}", words, "small", seed))
+        cases.append((f"random-{seed}", random_words(np.random.default_rng(seed)), "small", seed))
     bad = 0
     for name, words, inputs, seed in cases:
         if only and name not in only:
@@ -431,10 +467,7 @@ def main() -> int:
             d = root / f"{name}-{side}"
             shutil.copytree(root / inputs, d, copy_function=lambda s, t: Path(t).hardlink_to(s))
             if seed is not None:
-                rng = np.random.default_rng([seed, 1])
-                labs = sorted(rng.choice(9, size=int(rng.integers(3, 10)), replace=False).tolist())
-                make_atlas(ws, d / "random.gcs", seed, int(rng.integers(1, 4)), names=labs, few=rng.random() < 0.15,
-                           flags=int(rng.random() < 0.3), odd=float(rng.choice([0.0, 0.05, 0.3])))  # fmt: skip
+                random_atlas(ws, d / "random.gcs", seed)
             given = {str(p.relative_to(d)) for p in d.rglob("*") if p.is_file()}
             args = [w.replace("@FS@", str(fs)).replace("@DIR@", str(d)) for w in words]
             if side == "fs":

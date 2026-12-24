@@ -398,6 +398,7 @@ pub fn placed_cases() -> Vec<Case> {
     v.extend(edge_cases());
     v.extend(point_cases());
     v.extend(multimodal_cases());
+    v.extend(refine_cases());
     v
 }
 
@@ -488,6 +489,25 @@ fn multimodal_cases() -> Vec<Case> {
     .collect()
 }
 
+/// The targets on several volumes (`--mm-refine`).
+fn refine_cases() -> Vec<Case> {
+    [
+        "--no-rip --white-surf lh.vgsmall --mm-refine 1 T2 t2.mgh",
+        "--no-rip --white-surf lh.vgsmall --mm-refine 2 t1 t1b.mgh flair flair.mgh --mm-min-p-grey 5 --seg aparc.mgh",
+        "--no-rip --white-surf lh.vgsmall --mm-refine 1 t1 t1b.mgh --mm-min-p-grey 9.5",
+        "--white-surf lh.vgsmall --mm-refine 3 flair flair.mgh t2 t2.mgh t1 t1b.mgh --seg aparc.mgh --rip-label lh.cortex.label --pin-medial-wall lh.cortex.label --aparc lh.aparc.annot",
+        "--no-rip --i lh.vgfold --mm-refine 1 t2 t2.mgh --location .1 --seg aparc.mgh",
+    ]
+    .iter()
+    .map(|a| {
+        c(
+            &format!("{MMVOL} {a} --target lh.targ"),
+            "lh.out lh.targ lh.out.target",
+        )
+    })
+    .collect()
+}
+
 /// A few of them, for the builds without optimization: recon-all's pial call, a target location,
 /// the second outputs.
 pub fn few_placed_cases() -> Vec<Case> {
@@ -498,17 +518,21 @@ pub fn few_placed_cases() -> Vec<Case> {
             || (has("--location") && has("--intensity") && !has("--mm-weights"))
             || has("--ripflag-out")
             || (has("--mmvol") && has("--hinge"))
+            || (has("--mm-refine") && has("--pin-medial-wall"))
     };
     all.into_iter().filter(wanted).collect()
 }
 
 /// The placements the default is hashed on: recon-all's first call and the cases of the
-/// positioning's own corrections (FS-1558, FS-1863, FS-1865, FS-1866, FS-1871).
+/// positioning's own corrections (FS-1558, FS-1863, FS-1865, FS-1866, FS-1871, FS-1878).
 pub fn fix_placed_cases() -> Vec<Case> {
     let mut v: Vec<Case> = placed_cases()
         .into_iter()
         .enumerate()
-        .filter(|(k, c)| *k == 0 || c.args.iter().any(|a| a == "nodir/r.mgh"))
+        .filter(|(k, c)| {
+            let has = |x: &str| c.args.iter().any(|a| a == x);
+            *k == 0 || has("nodir/r.mgh") || (has("--mm-refine") && has("lh.vgfold"))
+        })
         .map(|(_, c)| c)
         .collect();
     for args in [
@@ -769,6 +793,22 @@ pub fn write_inputs(dir: &Path) {
         b.extend(&tag);
         w(name, &b);
     }
+    // (pressed to within 0.6 mm and turned inside out: each side ahead of the other)
+    let mut b = std::fs::read(dir.join("lh.vgbumpy")).expect("written above");
+    for v in 0..n as usize {
+        let at = text + 8 + 12 * v + 8;
+        let z = f32::from_be_bytes(b[at..at + 4].try_into().expect("four bytes"));
+        b[at..at + 4].copy_from_slice(&(z * -0.078125).to_be_bytes());
+    }
+    w("lh.vgfold", &b);
+    // (the cube, smaller: a white surface more than 1 mm from every vertex)
+    let mut b = std::fs::read(dir.join("lh.vgcube")).expect("written above");
+    for k in 0..3 * n as usize {
+        let at = text + 8 + 4 * k;
+        let x = f32::from_be_bytes(b[at..at + 4].try_into().expect("four bytes"));
+        b[at..at + 4].copy_from_slice(&(x * 0.625).to_be_bytes());
+    }
+    w("lh.vgsmall", &b);
     // a T2 and a FLAIR of the same head: outside it bright in the one, dark in the other
     let noise = |c: i32, r: i32, s: i32| (c * 7 + r * 13 + s * 29) % 13 - 6;
     let of_t1 = |outside: i32, k: i32, f: &dyn Fn(i32) -> i32| {
@@ -783,6 +823,27 @@ pub fn write_inputs(dir: &Path) {
     };
     w("t2.mgh", &of_t1(235, 1, &|v| 250 - v * 27 / 20));
     w("flair.mgh", &of_t1(22, 2, &|v| 20 + v));
+    // the segmentation with its cortex numbered by hemisphere and region, 16 bits a voxel
+    let parts = |c: i32, r: i32, s: i32| match aseg(c, r, s) {
+        3 => 1000 + (c + r) / 8,
+        42 => 2030,
+        l => i32::from(l),
+    };
+    let mut wide = t1[..284].to_vec();
+    wide[23] = 4;
+    for s in 0..32 {
+        for r in 0..32 {
+            for c in 0..32 {
+                let l = if c + r + s > 60 && aseg(c, r, s) == 3 {
+                    2010
+                } else {
+                    parts(c, r, s)
+                };
+                wide.extend_from_slice(&(l as i16).to_be_bytes());
+            }
+        }
+    }
+    w("aparc.mgh", &wide);
     // points beside the surface: four (two of them nearest to one vertex), and a ring whose middle
     // is a hole among the vertices it pulls
     let bumpy = std::fs::read(dir.join("lh.bumpy")).expect("written before");
@@ -876,6 +937,9 @@ pub fn mask(out: &str, err: &str) -> String {
             t.push_str("<t>\n");
         } else if l.starts_with("writing curvature file ") {
             t.push_str("writing curvature file <name>\n");
+        } else if l.starts_with(" ah ") {
+            // (`--mm-refine`: what the memory before a list holds, FS-1880)
+            t.push_str(" ah <memory>\n");
         } else {
             t.push_str(l);
         }

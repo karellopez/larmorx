@@ -515,6 +515,12 @@ EXTENSION_FROM_WHOLE_PATH = (
     "rca-config2csh",
     "recon-all",
     "vertexvol",
+    "fname2stem",
+    "longmc",
+    "make_upright",
+    "mri_add_new_tp",
+    "rca-base-init",
+    "rca-long-tp-init",
 )
 
 

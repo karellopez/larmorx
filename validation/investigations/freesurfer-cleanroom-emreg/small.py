@@ -198,6 +198,13 @@ CASES = {
     "area": "-steps 2 -nscales 2 -area 1.5 h.mgh",
     "nlarea": "-steps 2 -nscales 2 -nlarea 2 h.mgh",
     "intensity": "-steps 2 -nscales 2 -intensity 3 -skull h.mgh",
+    "lh": "-steps 3 -lh h.mgh",
+    "rh": "-steps 3 -rh h.mgh",
+    "lh-skull": "-steps 3 -lh -skull g.mgh",
+    "nocerebellum": "-steps 3 -nocerebellum h.mgh",
+    "lscale": "-steps 3 -lscale 2 0.9 -lscale 3 1.3 h.mgh",
+    "blur": "-steps 3 -b 1.5 h.mgh",
+    "blur-float": "-steps 3 -b 0.8 f.mgh",
     "messages-only": "-steps 3 -dist 2 -center -noscale -transonly -num 2 -area 1 -nlarea 2 -levels 3 -intensity 2 "
     "-reduce 2 -debug_label 17 -v 0 -nomap -tr 20 -te 3 -alpha 30 h.mgh",
 }

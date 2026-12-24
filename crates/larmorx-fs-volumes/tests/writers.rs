@@ -116,8 +116,13 @@ impl Folder {
         let streams = (Box::new(out.clone()), Box::new(err.clone()));
         let threads = threads.to_string();
         let mut variables = vec![("FSLOUTPUTTYPE", "NIFTI_GZ"), ("OMP_NUM_THREADS", &threads)];
+        // (a computer without FreeSurfer, but where its own answer is asked for)
+        let folder = self.0.path().to_str().unwrap().to_owned();
         if ["mri_vol2vol", "mri_coreg"].contains(&program) {
-            variables.extend([("FREESURFER_HOME", "."), ("SUBJECTS_DIR", ".")]);
+            if mode == Reproduce {
+                variables.push(("FREESURFER_HOME", &folder));
+            }
+            variables.push(("SUBJECTS_DIR", &folder));
         }
         let env = Environment::from_pairs(variables);
         let status = larmorx_fs_volumes::run(program, &args, env, mode, streams.0, streams.1);
@@ -1307,8 +1312,13 @@ fn a_volume_on_another_grid() {
     assert_eq!(found, [63.0, 78.0, 63.0, 123.0]);
     let (status, _, err) = f.run("mri_vol2vol", &format!("{line} --inv"), Fix);
     assert!(status == 1 && err.contains("FS-2194"), "{err}");
-    // what cannot be done
+    // what cannot be done (FreeSurfer's folder is asked for where a file of it is read: FS-2023)
     let run = |line: &str, mode| f.run("mri_vol2vol", line, mode);
+    let atlas = run("--mov @a.mgh --s s --tal --o @x.mgh", Fix);
+    assert_eq!(
+        (atlas.0, &atlas.1[..]),
+        (1, "ERROR: FREESURFER_HOME undefined.\n")
+    );
     let (status, out, _) = run("--mov @a.mgh --regheader --o @x.mgh", Fix);
     assert_eq!(status, 1);
     assert!(
@@ -1381,6 +1391,16 @@ fn two_volumes_of_a_head_registered() {
     assert!(status == 0 && out.split_whitespace().count() == 12, "{out}");
     let (status, out, _) = f.run("mri_coreg", "--rms 50 nofile @o.lta @o.lta", Fix);
     assert_eq!((status, &out[..]), (0, "rms         0.0000000000\n"));
+    // against a subject's volumes, without FreeSurfer's folder (its program crashes there: FS-1315)
+    std::fs::create_dir_all(f.path("s/mri")).unwrap();
+    f.volume("s/mri/brainmask.mgz", [40; 3], head);
+    f.volume("s/mri/aparc+aseg.mgz", [40; 3], |v| u8::from(head(v) > 30));
+    let (status, out, err) = f.run(
+        "mri_coreg",
+        &format!("--mov @mov.mgh --s s --lta @o.lta {quick}"),
+        Fix,
+    );
+    assert!(status == 0 && err.contains("FS-1315"), "{out}{err}");
     // what cannot be done
     let run = |line: &str| f.run("mri_coreg", line, Fix);
     assert!(

@@ -63,9 +63,9 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         }
     }
     p.diag_init();
-    if p.env.get("FREESURFER_HOME").is_none() {
-        say(p, "ERROR: FREESURFER_HOME undefined.");
-        return Ok(1);
+    if p.mode().reproduce() {
+        // (by default only where a file of it is read: FS-2023)
+        registration::package_folder(p)?;
     }
     let args = words.get(1..).unwrap_or_default();
     if args.is_empty() {
@@ -152,8 +152,8 @@ fn header(p: &mut Process, name: Option<&Vec<u8>>) -> Result<Mri, Stop> {
 
 /// The checks after the options (§3): the way of sampling.
 fn check(p: &mut Process, o: &mut Options) -> Result<i32, Stop> {
-    if p.env.get("SUBJECTS_DIR").is_none() {
-        return Err(error(p, &[b"ERROR: SUBJECTS_DIR undefined."]));
+    if p.mode().reproduce() {
+        registration::subjects(p)?;
     }
     let refuse = |p: &mut Process, when: bool, what: &[u8]| -> Result<(), Stop> {
         if when { Err(error(p, &[what])) } else { Ok(()) }
@@ -178,7 +178,7 @@ fn check(p: &mut Process, o: &mut Options) -> Result<i32, Stop> {
         b"ERROR: cannot specify a --tal and --fstarg.",
     )?;
     if let Some(name) = o.subject_target.clone() {
-        let folder = subject_folder(p, o);
+        let folder = subject_folder(p, o)?;
         let mut target = checked_path(p, &[&folder, b"/mri/", &name])?;
         if std::fs::File::open(larmorx_fs_core::files::path_of(&target)).is_err() {
             target = [&folder[..], b"/mri/orig"].concat();
@@ -187,7 +187,7 @@ fn check(p: &mut Process, o: &mut Options) -> Result<i32, Stop> {
         o.target = Some(target);
     }
     if o.talairach {
-        let home = p.env.get("FREESURFER_HOME").unwrap_or(b"(null)").to_vec();
+        let home = registration::package_folder(p)?;
         let end = format!("/average/mni305.cor.subfov{}.mgz", o.talairach_size);
         o.target = Some(checked_path(p, &[&home, end.as_bytes()])?);
     }

@@ -136,33 +136,27 @@ fn check(p: &mut Process, o: &mut Options) -> Result<(), Stop> {
     }
     if let Some(subject) = &o.subject {
         o.reference.get_or_insert(b"brainmask.mgz".to_vec());
-        let folder = environment.as_ref().map(|e| e.subjects_dir.clone());
         for name in [&mut o.reference, &mut o.reference_mask] {
             let Some(name) = name else { continue };
             if p.fio_file_exists_readable(name) != 0 {
                 continue;
             }
-            let whole = folder.as_ref().map(|folder| {
-                let folder = folder.as_deref().unwrap_or(b"(null)");
-                [folder, b"/", subject, b"/mri/", name].concat()
-            });
-            let (reproduced, ending) = match whole {
-                Some(whole) if whole.len() < 3000 => {
-                    *name = whole;
-                    continue;
-                }
-                Some(_) => (
-                    ABORTED,
-                    &b"*** buffer overflow detected ***: terminated\n"[..],
-                ),
-                None => (CRASHED, &b""[..]),
-            };
-            if tell(p, &FS_1315, "FreeSurfer's crash", "an error") {
-                p.put_err(ending);
-                return Err(reproduced);
+            // (the names need the subjects' folder and nothing of FreeSurfer's own)
+            let right = "the subject's volumes in SUBJECTS_DIR";
+            if environment.is_none() && tell(p, &FS_1315, "FreeSurfer's crash", right) {
+                return Err(CRASHED);
             }
-            let what = "ERROR: the subject's volumes cannot be named";
-            return Err(failed(p, what));
+            let folder = p.env.get("SUBJECTS_DIR").unwrap_or(b"(null)");
+            let whole = [folder, b"/", subject, b"/mri/", name].concat();
+            if whole.len() >= 3000 {
+                if tell(p, &FS_1315, "FreeSurfer's crash", "an error") {
+                    p.put_err(b"*** buffer overflow detected ***: terminated\n");
+                    return Err(ABORTED);
+                }
+                let what = "ERROR: the subject's name is too long";
+                return Err(failed(p, what));
+            }
+            *name = whole;
         }
     }
     if o.reference.is_none() {

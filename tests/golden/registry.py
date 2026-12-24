@@ -12780,6 +12780,36 @@ def _(ctx: Context) -> dict[str, Any]:
         return _fs_lines(ctx, "mri_coreg", lines, hide)
 
 
+@case("py.freesurfer.mri_vol2vol", covers=("lx.freesurfer.mri_vol2vol",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mri_vol2vol``: labels by a transform's inverse, an image in memory turned and filled."""
+    _convert_inputs(ctx.dir)
+    _fs_inputs(ctx.dir)
+    grid = np.arange(8 * 9 * 10, dtype=np.float32).reshape(8, 9, 10) % 89
+    affine = np.array([[-2.0, 0, 0, 9], [0, 0, 1.5, -8], [0, -1, 0, 7], [0, 0, 0, 1]])
+    ends = (ctx.dir / "seg.mgh", ctx.dir / "other.mgh")
+    labels = lx.freesurfer.mri_vol2vol(*ends, lta=ctx.dir / "t.lta", interp="nearest")
+    turned = lx.freesurfer.mri_vol2vol((grid, affine), ctx.dir / "float.mgh", regheader=True, rot=(3, 4, 5), n_threads=2)  # fmt: skip
+    filled = lx.freesurfer.mri_vol2vol((grid, affine), downsample=(2, 3, 1))
+    return {"labels": labels.data, "turned": turned.data, "filled": filled.data, "affine": filled.affine}  # fmt: skip
+
+
+@case("py.freesurfer.mri_coreg", covers=("lx.freesurfer.mri_coreg",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mri_coreg``: an image in memory, moved by two voxels, back onto a file's volume, on two
+    threads."""
+    _fs_inputs(ctx.dir)
+    x, y, z = np.indices((20, 18, 16))
+    far = (2 * x - 19) ** 2 + (2 * y - 17) ** 2 + (2 * z - 15) ** 2
+    ball = np.where(far < 200, 220 - far // 2, 0) + (x * 7 + y * 5 + z * 3) % 11 * (far < 200)
+    affine = np.array([[-2.0, 0, 0, 20], [0, 0, 2, -18], [0, -2, 0, 16], [0, 0, 0, 1]])
+    settings = dict(dof=6, separations=[4], nitersmax=1, linmintol=0.125, bf_nsamp=4, bf_lim=6.0, sat=99.0, n_threads=2)  # fmt: skip
+    moved = np.roll(ball, 2, axis=0).astype(np.float32)
+    memory = lx.freesurfer.mri_coreg((moved, affine), (ball.astype(np.uint8), affine), params=True, final_cost=True, **settings)  # fmt: skip
+    file = lx.freesurfer.mri_coreg(ctx.dir / "float.mgh", ctx.dir / "other.mgh", bf=False, **settings)  # fmt: skip
+    return {"memory": memory.output.matrix, "params": memory.params, "file": file.output.matrix}
+
+
 @case("cli.freesurfer.mri_pretess", covers=("cli:freesurfer mri_pretess",))
 def _(ctx: Context) -> dict[str, Any]:
     """``larmorx freesurfer mri_pretess``: white matter and a label, the corners left, the edits, the

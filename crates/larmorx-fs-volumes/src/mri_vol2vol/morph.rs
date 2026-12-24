@@ -31,7 +31,7 @@ pub fn apply(
     let name = if o.morph_file_as_given {
         o.morph_file.clone()
     } else {
-        let folder = subject_folder(p, o);
+        let folder = subject_folder(p, o)?;
         [&folder[..], b"/mri/transforms/", &o.morph_file].concat()
     };
     if name.len() >= NAME && tell(p, &FS_1191, "FreeSurfer's end", "the whole name") {

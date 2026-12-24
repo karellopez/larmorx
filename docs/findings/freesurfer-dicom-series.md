@@ -36,8 +36,9 @@ wrapper, the factors, `seriesInfoDump`, `DumpSiemensAscii`, `DumpSiemensAsciiAlt
 - **FS-2110**: `mrifsStruct_vector == NULL`, or empty (the compiler takes the unset `mri` for `NULL`): status 1, no word.
 - **FS-2111**: `seriesInfoDump(fp, &(*mrifsStruct_vector)[0])` without looking.
 - **FS-2112**: `DICOMReadFirstDicomFile` is written by the older loaders alone.
-- **FS-2113** (kept, rule C: the options say which loader they are for). `--sdcmlist` waits for a way to give dcm2niix's port a list of files.
-- **FS-2114**: `isExt(indir, ".txt")` decides whether the list is one. **FS-2115**: `strcpy` into `indir[512]`, `outdir[512]`, `filename[512]`.
+- **FS-2113**: `SDCMListFile` is asked by the older loaders alone. `--sdcmlist` names the files of a series, whoever reads them: followed by default (rule A);
+  the others say how an older loader reads (kept, rule C).
+- **FS-2114**: `isExt(indir, ".txt")` decides whether the list is one; by default any file that is no DICOM file is (rule A). **FS-2115**: `strcpy` into `indir[512]`, `outdir[512]`, `filename[512]`.
 - **FS-2116**: `DT_RGB` has no volume type (the branch is `#if 0`): `NULL` in the vector.
 - **FS-2117**: `(is3DAcq) ? "3D" : ((is3DAcq) ? "2D" : "unknown")`.
 - **FS-2118**: `if (mri != NULL && mri->ti < 0) mri->ti = 0` stands in the branch of `DICOM_FILE` only (noted in 376 of the 1,432 public runs).
@@ -53,8 +54,7 @@ wrapper, the factors, `seriesInfoDump`, `DumpSiemensAscii`, `DumpSiemensAsciiAlt
 - `errno` is 2 after any conversion (dcm2niix looks for files of the image's name), so the next error message of the program begins with
   `No such file or directory`: `reproduce` alone.
 
-Not ported: `DCM2NIIXFSWRAPPER_DEBUG=yes` (five lines on the first six gradients' signs; they want what dcm2niix's port does not tell); `isDumpNotConvert` with
-`MGH_DCMUNPACK_IMAGELIST`, which only `mri_probedicom` reaches (a program of its own, not ported). A single DICOM file whose name ends in `.txt` is taken for a list.
+Not ported: `isDumpNotConvert` with `MGH_DCMUNPACK_IMAGELIST`, which only `mri_probedicom` reaches (a program of its own, not ported).
 
 ## What it is worth: every slice where its file puts it
 

@@ -57,8 +57,11 @@ def made(
     def prepare(d: Path) -> None:
         r = random.Random(seed)
         with tempfile.TemporaryDirectory(dir=d) as t:
-            at = Path(t) / "made"
-            made_series.folder(at, seed % 1000, seed // 1000, kind == "clean", kind == "told")
+            at, k = Path(t) / "made", seed
+            while not at.exists() or not any(at.iterdir()):  # (a series of one slice may miss it)
+                at = Path(t) / f"made-{k}"
+                made_series.folder(at, k % 1000, k // 1000, kind == "clean", kind == "told")
+                k += 1
             if kind == "damaged":
                 made_series.damage(at, r)
             files = sorted(at.iterdir())
@@ -210,6 +213,7 @@ def mask(text: str) -> str:
 def mask_files(text: str) -> str:
     # (a candidate tells its own name and version where the original tells the converter's)
     text = re.sub(r'("ConversionSoftware(?:Version)?": )"[^"]*"', r'\1"<S>"', text)
+    text = re.sub(r"(ConvVers:\t)[^\t]*", r"\1<S>", text)
     text = re.sub(r"\(dcm2niix[^)]*\)|dcm2niix\w* v[\w.]+[^\n]*", "<S>", text)
     return re.sub(r"(created by|CreationTime|TimeStamp:?|timestamp|cmdline) .*", r"\1 <T>", text)
 

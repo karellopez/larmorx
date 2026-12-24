@@ -27,6 +27,7 @@ import os
 import platform
 import re
 import shlex
+import shutil
 import socket
 import stat
 import subprocess
@@ -211,12 +212,17 @@ def run_head(args: argparse.Namespace) -> int:
     threads = str(args.threads or int(command[command.index("-openmp") + 1]))
     for option in ("-openmp", "-itkthreads"):
         command[command.index(option) + 1] = threads
-    t1 = Path(args.t1w).resolve() if args.t1w else Path(rec.info["T1w"])
-    sha = hashlib.sha256(t1.read_bytes()).hexdigest()
-    if not args.t1w and sha != rec.info["T1w sha256"]:
-        print(f"{t1} is not the recording's T1w")
-        return 1
-    command[command.index("-i") + 1] = str(t1)
+    t1, sha = "none (-base, -long)", "none"
+    if "-i" in command:
+        t1 = Path(args.t1w).resolve() if args.t1w else Path(rec.info["T1w"])
+        sha = hashlib.sha256(t1.read_bytes()).hexdigest()
+        if not args.t1w and sha != rec.info["T1w sha256"]:
+            print(f"{t1} is not the recording's T1w")
+            return 1
+        command[command.index("-i") + 1] = str(t1)
+    for other in rec.info.get("reads", "").split():
+        # (the longitudinal stream's other subjects: copies, the recorded ones are only read)
+        shutil.copytree(other, subjects / Path(other).name, symlinks=True)
     treeinfo = json.loads((tree / "TREE.json").read_text())
     now = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
     info = [

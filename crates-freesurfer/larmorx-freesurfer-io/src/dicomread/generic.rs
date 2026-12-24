@@ -13,7 +13,7 @@ use std::path::Path;
 use larmorx_core::cfmt;
 use larmorx_core::cscan::{sscanf_f32, sscanf_f64};
 use larmorx_core::defects::{
-    FS_2019, FS_2134, FS_2139, FS_2140, FS_2141, FS_2142, FS_2143, FS_2144,
+    FS_2019, FS_2125, FS_2134, FS_2139, FS_2140, FS_2141, FS_2142, FS_2143, FS_2144,
 };
 use larmorx_freesurfer_core::cname::CName;
 use larmorx_freesurfer_core::cstd::{atof, atoi};
@@ -50,6 +50,8 @@ struct Info {
     study_time: Vec<u8>,
     series_time: Vec<u8>,
     acquisition_time: Vec<u8>,
+    /// (0008,0032): the acquisition's own time (FS-2125).
+    acquired: Option<f32>,
     transfer_syntax: Vec<u8>,
     slice_thickness: f64,
     xsize: f64,
@@ -258,7 +260,8 @@ fn read_info(r: &mut Reader, file: &str, i: &mut Info, number: i32) -> Result<bo
             none
         };
     }
-    // (larmorx's own questions: FS-2140, FS-2142)
+    // (larmorx's own questions: FS-2125, FS-2140, FS-2142)
+    i.acquired = r.quiet(0x8, 0x32).and_then(|v| sscanf_f32(v.text()));
     i.signed = r.quiet(0x28, 0x103).is_some_and(|v| v.us() == 1);
     i.images = r.quiet(0x28, 0x8).map_or(1, |v| atoi(v.text()));
     if r.var("FS_LOAD_DWI").as_deref() == Some("0") {
@@ -346,9 +349,25 @@ fn compare(r: &mut Reader, a: &Info, b: &Info) -> i32 {
     if c != 0 {
         return c;
     }
-    // (a time that is no number: memory FreeSurfer never set)
-    let time = |i: &Info| sscanf_f32(&i.acquisition_time).unwrap_or(0.0);
-    let c = by(time(a), time(b));
+    // FreeSurfer asks the acquisition's time under the series time's element, one for the whole series; where
+    // that is no number it compares memory it never set (0 here).
+    let time = |i: &Info| sscanf_f32(&i.acquisition_time);
+    let theirs = time(a).zip(time(b)).map(|(a, b)| by(a, b));
+    let own = by(a.acquired.unwrap_or(0.0), b.acquired.unwrap_or(0.0));
+    if theirs != Some(own) {
+        r.g.notices.add(
+            &FS_2125,
+            format!(
+                "{} and {} differ in no more than their acquisition times",
+                a.file, b.file
+            ),
+        );
+    }
+    let c = if r.g.notices.reproduce() {
+        theirs.unwrap_or(0)
+    } else {
+        own
+    };
     if c != 0 {
         return c;
     }

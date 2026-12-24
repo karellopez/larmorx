@@ -110,6 +110,9 @@ pub struct StdioFile {
     next: usize,
     /// Whether `buf` holds what was written.
     pending: bool,
+    /// The file's own position; `None`: not asked for since it moved in a way only the system knows.
+    place: Option<u64>,
+    append: bool,
 }
 
 /// The size of a stream's buffer: a disk block, C's own.
@@ -204,6 +207,8 @@ impl ZnzFile {
                     buf: Vec::new(),
                     next: 0,
                     pending: false,
+                    place: None,
+                    append: a,
                 }),
                 defects: Notices::default(),
             })
@@ -537,7 +542,10 @@ impl StdioFile {
                     self.eof = true;
                     break;
                 }
-                Ok(n) => got += if straight { n } else { 0 },
+                Ok(n) => {
+                    self.place = self.place.map(|at| at + n as u64);
+                    got += if straight { n } else { 0 };
+                }
                 Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
                 Err(_) => {
                     self.error = true;
@@ -560,9 +568,12 @@ impl StdioFile {
         if !self.pending {
             // (what was read ahead was not asked for)
             let ahead = self.ahead();
-            if ahead != 0 && self.file.seek(SeekFrom::Current(-ahead)).is_err() {
-                self.error = true;
-                return 0;
+            if ahead != 0 {
+                self.place = self.file.seek(SeekFrom::Current(-ahead)).ok();
+                if self.place.is_none() {
+                    self.error = true;
+                    return 0;
+                }
             }
             self.forget();
             self.pending = true;
@@ -573,11 +584,21 @@ impl StdioFile {
         self.pending = true;
         if buf.len() < ROOM {
             self.buf.extend_from_slice(buf);
-        } else if self.file.write_all(buf).is_err() {
+        } else if !self.put(buf) {
             self.error = true;
             return 0;
         }
         nmemb
+    }
+
+    /// Writes into the file itself; whether it took everything.
+    fn put(&mut self, buf: &[u8]) -> bool {
+        let done = self.file.write_all(buf).is_ok();
+        self.place = self
+            .place
+            .filter(|_| done && !self.append)
+            .map(|at| at + buf.len() as u64);
+        done
     }
 
     /// Bytes read ahead of what was asked for.
@@ -600,9 +621,11 @@ impl StdioFile {
         if !self.pending {
             return 0;
         }
-        let written = self.file.write_all(&self.buf);
+        let buf = std::mem::take(&mut self.buf);
+        let written = self.put(&buf);
+        self.buf = buf;
         self.forget();
-        if written.is_err() {
+        if !written {
             self.error = true;
             return -1;
         }
@@ -616,9 +639,10 @@ impl StdioFile {
         } else {
             -self.ahead()
         };
-        self.file
-            .stream_position()
-            .map_or(-1, |at| at as i64 + more)
+        if self.place.is_none() {
+            self.place = self.file.stream_position().ok();
+        }
+        self.place.map_or(-1, |at| at as i64 + more)
     }
 
     /// `fseek`: 0 or -1.
@@ -635,7 +659,8 @@ impl StdioFile {
             return -1;
         }
         match self.file.seek(target) {
-            Ok(_) => {
+            Ok(at) => {
+                self.place = Some(at);
                 self.forget();
                 self.eof = false;
                 0
@@ -1834,8 +1859,16 @@ mod tests {
     fn plain_streams() {
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("p.bin");
-        std::fs::write(&p, data(10)).unwrap();
+        std::fs::write(&p, data(4)).unwrap();
         let mut c = Captured::default();
+        // (what is appended goes to the end, wherever the stream stood)
+        let mut f = ZnzFile::open(p.as_os_str().as_encoded_bytes(), b"a", false).unwrap();
+        assert_eq!(f.tell(), 4);
+        assert_eq!(f.seek(1, Whence::Set), 0);
+        assert_eq!(f.write(&data(10)[4..], 1, 6, &mut c), 6);
+        assert_eq!((f.flush(), f.tell()), (0, 10));
+        assert_eq!(f.close(), 0);
+        assert_eq!(std::fs::read(&p).unwrap(), data(10));
         let mut f = ZnzFile::open(p.as_os_str().as_encoded_bytes(), b"rb", false).unwrap();
         assert_eq!(f.seek(3, Whence::Set), 0);
         assert_eq!(f.tell(), 3);

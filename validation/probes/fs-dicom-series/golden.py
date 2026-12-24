@@ -2,7 +2,7 @@
 """The official programs' SHA-256 for crates-freesurfer/larmorx-freesurfer-volumes/tests/
 fs_dicom_series_official.rs: small seeded DICOM series, each read by one call.
 
-    python -P validation/probes/fs-dicom-series/golden.py [--n 240] [--scratch FOLDER]
+    python -P validation/probes/fs-dicom-series/golden.py [--n 250] [--scratch FOLDER]
 
 CLOSED TO FREESURFER CLEAN-ROOM IMPLEMENTERS. The example ``fs_dicom_series_probe`` makes the cases'
 folders; the official program runs in each; the example then compares and prints the constants."""

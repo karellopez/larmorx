@@ -4584,3 +4584,48 @@ signature = ["reproduce: exit status", "reproduce: stdout", "reproduce: stderr"]
 status = "fixed"
 explanation = "`--ar2` of one frame ends FreeSurfer's program only when some voxel lies two or more from every face; in a volume of one slice nothing reads the missing variance, the program says `MRIfree: null pointer` and prints means that are not numbers. larmorx ended there too (one case of 13,200)."
 link = "validation/difftest/cases/freesurfer-mri-fwhm/ar2-one-slice.json"
+
+# ---------------------------------------------------------------- FreeSurfer's programs on DICOM series (track A, relay 86, 2026-12-24)
+
+[[difference]]
+tool = "freesurfer-mri-info-dicom"
+implementation = "replica"
+signature = ["reproduce: stdout"]
+status = "fixed"
+explanation = "A damaged pixel spacing that reads as infinite: `voxel sizes` is printed six characters wide at least, so FreeSurfer's `inf` has three blanks before it; larmorx's had none."
+link = "validation/difftest/cases/freesurfer-mri-info-dicom/infinite-voxel-size.json"
+
+[[difference]]
+tool = "freesurfer-mri-convert-dicom"
+implementation = "replica"
+signature = ["fix, without a notice: file N.descN.txt", "fix, without a notice: file N.descN_Raw.txt", "fix, without a notice: file N.descN_ph.txt", "fix, without a notice: file a/N.txt", "fix, without a notice: file descN_N.txt"]
+status = "harness"
+explanation = "First trial: the text file of `t=y` tells the converter's name and version, larmorx's own by default. The probe masks it."
+
+[[difference]]
+tool = "freesurfer-mri-convert-dicom"
+implementation = "replica"
+signature = ["exception"]
+status = "harness"
+explanation = "Second trial: a made series of one slice that is left out makes an empty folder. The probe takes the next series."
+
+[[difference]]
+tool = "freesurfer-mri-convert-dicom"
+implementation = "replica"
+signature = ["fix, without a notice: file o.mgz"]
+status = "open"
+explanation = "Second trial: a series of single-slice files with scales of their own beside a multi-frame file that comes last: the original gives every file the scale its frames' memory holds (DCM-45); larmorx's default gives each file its own scale, which is right, but does not say so. For track F (crates/larmorx-dcm2niix): seed 1587181521 of the probe."
+
+[[difference]]
+tool = "freesurfer-mri-convert-dicom"
+implementation = "replica"
+signature = ["reproduce: files left"]
+status = "open"
+explanation = "Second trial: a damaged trigger time beyond an int in a sidecar's name: the original's conversion gives -2147483648, larmorx's 2147483647 with `reproduce`. For track F (crates/larmorx-dcm2niix): seed 1726924873 of the probe."
+
+[[difference]]
+tool = "freesurfer-mri-convert-dicom"
+implementation = "replica"
+signature = ["fix, without a notice: stdout", "reproduce: stdout"]
+status = "explained"
+explanation = "First trial: the messages of `--no-dcm2niix` where two files are equal in everything FreeSurfer compares: it reads a time from memory it never set (FS-2125, found here, named since), and dcm2niix's print of GE's protocol block (`v=1` and more), a text without an end, runs into the memory behind it (reported to track F)."

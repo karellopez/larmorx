@@ -276,7 +276,7 @@ impl Work<'_> {
         let d = &self.headers[i];
         let mut decimal = part.map_or(-1, |p| p.wanted);
         if d.echo_num > 1 && decimal <= 0 {
-            decimal = d.echo_num + 1;
+            decimal = d.echo_num.wrapping_add(1);
         }
         let mut number = f64::from(d.series_uid_crc);
         if decimal > 0 {

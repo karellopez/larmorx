@@ -561,7 +561,7 @@ impl Work<'_> {
         let numbers: Vec<i32> = order.iter().map(|&i| self.headers[i].image_num).collect();
         let (first, last) = (numbers[0], numbers[numbers.len() - 1]);
         let n = order.len() as i32;
-        let range = first.abs_diff(last) as i32 + 1;
+        let range = (first.abs_diff(last) as i32).wrapping_add(1);
         if range > 1 && range != n {
             let slices = self.headers[order[0]].locations_in_acquisition;
             if slices > 0 && n % slices != 0 {

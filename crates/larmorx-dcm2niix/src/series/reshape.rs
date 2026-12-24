@@ -334,6 +334,17 @@ pub(super) fn straighten(
     ]);
     let more = (rows_per_mm * highest).abs().ceil() as i32;
     let rows = y + usize::try_from(more).unwrap_or(0);
+    if i16::try_from(rows).is_err() {
+        notices.add(&defects::DCM_36, format!("a tilted image of {rows} rows"));
+        log.out(text![
+            "Gantry tilt of ",
+            G(f64::from(tilt)),
+            " degrees: an image of ",
+            rows,
+            " rows cannot be kept\n"
+        ]);
+        return None;
+    }
     h.dim[2] = rows as i16;
     if notices.fix() {
         let mut m = upright(&h.sform());

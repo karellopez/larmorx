@@ -30,6 +30,7 @@ dcm2niix v1.0.20241211, the version in FreeSurfer 8.2.0, read in its own release
 | DCM-59 | the slices of the volumes are mixed: see below | 8,445 | 0 | same | A |
 | DCM-60 | a Siemens CT series is cut where a slice lies nearer than the one before it | 5,978 | 0 | same | A |
 | DCM-61 | FreeSurfer's build: the endings of a multi-frame file's images add up (`_e1_e2`), and the first image's gradients pass to the others | 3,960, 8,868 | FreeSurfer's | same | A |
+| DCM-62 | a study's date or time that reads as `nan` (a damaged file): the file is not even like itself, an image is made of an empty list, and the program crashes (11 of 12 made-up series so changed; the twelfth, an XA scanner's, is grouped by its study) | 9,204, 10,060 | 0 | same | memory |
 
 (a) With their files listed by name, backwards and shuffled, the program gives other bytes for 6 images, and 15 names go to another image (`disk_order.py`): duplicates of one number and time, of which the first is kept, and the letters that keep equal names apart. larmorx's answer is the one by name.
 

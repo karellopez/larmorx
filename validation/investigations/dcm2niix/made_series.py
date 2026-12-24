@@ -10,7 +10,7 @@ multi-frame files beside single ones, diffusion directions, positron emission fr
 all makers. In half of the folders one key of some files is another (echo, repetition, flip angle, coil,
 protocol, series or study number, date, kind of image, ...).
 
-``--clean``: only series whose files agree with one another, in any order: every slice of them must be
+``--damaged``: some bytes of some files are changed after. ``--clean``: only series whose files agree with one another, in any order: every slice of them must be
 found at its place (``check_series.py``).
 
 ``--keys``: instead, one folder for each key and each maker: ten slices of which five have another
@@ -513,6 +513,21 @@ def folder(at: Path, i: int, seed: int, clean: bool) -> str:
     return "; ".join(study["about"])
 
 
+def damage(at: Path, r: random.Random) -> None:
+    """Changes some bytes of some files: numbers, lengths, tags."""
+    files = sorted(at.glob("*.dcm"))
+    for path in r.sample(files, max(1, len(files) // 2)):
+        data = bytearray(path.read_bytes())
+        for _ in range(r.randint(1, 6)):
+            k = r.randrange(132, len(data))
+            digits = [i for i in range(k, min(k + 400, len(data))) if 48 <= data[i] < 58]
+            if digits and r.random() < 0.7:  # another number
+                data[r.choice(digits)] = r.choice(b"0123456789-.eE")
+            else:
+                data[k] = r.choice([0, 255, r.randrange(256), data[k] ^ 1 << r.randrange(8)])
+        path.write_bytes(bytes(data))
+
+
 def keys(out: Path) -> None:
     """One folder for each key and maker."""
     for maker in MAKERS[:3]:
@@ -541,6 +556,7 @@ def main() -> None:
     ap.add_argument("--count", type=int, default=1000)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--keys", action="store_true")
+    ap.add_argument("--damaged", action="store_true", help="some bytes of some files changed")
     ap.add_argument("--clean", action="store_true", help="series without contradictions")
     args = ap.parse_args()
     if args.keys:

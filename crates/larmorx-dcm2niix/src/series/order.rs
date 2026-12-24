@@ -230,8 +230,9 @@ pub(super) fn follow_places(
         }
         if labelled {
             // Slices, then phases, then control and label, then repeats.
-            let repeats = told.wrapping_sub(1).wrapping_mul(2 * n.phases);
-            volume = (phase + label * n.phases).wrapping_add(repeats);
+            let repeats = told.wrapping_sub(1).wrapping_mul(n.phases.wrapping_mul(2));
+            let of_phase = phase.wrapping_add(label * n.phases);
+            volume = of_phase.wrapping_add(repeats);
         }
         if by_image {
             volume = d.image_num;

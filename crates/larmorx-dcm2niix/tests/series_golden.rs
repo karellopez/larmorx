@@ -194,6 +194,33 @@ fn threads_and_memory() {
     assert!(images > 24);
 }
 
+/// Files whose study date is no number are not even like themselves (the program crashes).
+#[test]
+fn a_date_that_is_no_number() {
+    let scratch = tempfile::tempdir().unwrap();
+    let mut files = 0;
+    for (name, mut bytes) in series::folder(0) {
+        let at = bytes.windows(4).position(|w| w == [8, 0, 0x20, 0]).unwrap() + 8;
+        bytes[at..at + 8].copy_from_slice(b"nan     ");
+        std::fs::write(scratch.path().join(name), bytes).unwrap();
+        files += 1;
+    }
+    for defects in [UpstreamDefects::Fix, UpstreamDefects::Reproduce] {
+        let prefs = Prefs {
+            defects,
+            ..Prefs::default()
+        };
+        let options = Options {
+            prefs,
+            ..Options::default()
+        };
+        let mut memory = Memory::default();
+        let done = convert(scratch.path(), &options, &mut memory);
+        assert_eq!((done.status, memory.images.len()), (0, files));
+        assert!(done.notices.iter().any(|n| n.defect.id == "DCM-62"));
+    }
+}
+
 /// The first three: the program's own.
 const EXPECTED: &str = "\
 series 120 0f0bf2dc06c668a8afdf2753d76ef1e59477413aa58a041cd79c632ce61d3338

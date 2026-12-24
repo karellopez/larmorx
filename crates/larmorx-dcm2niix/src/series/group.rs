@@ -121,8 +121,17 @@ impl<'a> Grouping<'a> {
             headers[i].converted_to_nii = 1;
             group.files.push(i);
         }
+        if group.files.is_empty() {
+            // Not even like itself: a date or time that is no number.
+            notices.add(
+                &defects::DCM_62,
+                "a study's date and time that are no number",
+            );
+            headers[first].converted_to_nii = 1;
+            group.files.push(first);
+        }
         let mosaic = headers[first].csa.mosaic_slices > 1;
-        if varies.orientation && mosaic && !group.files.is_empty() {
+        if varies.orientation && mosaic {
             log.warning(text![
                 "Saving mosaics with non-parallel slices as 3D (issue 481)\n"
             ]);

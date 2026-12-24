@@ -31,7 +31,7 @@ from larmorx_validation.freesurfer.recording import Recording  # noqa: E402
 MASKS = [
     (r"VMPeak = \d+", "VMPeak = #"),
     (r"VmPeak +\d+", "VmPeak #"),
-    (r"[0-9.]+ +minutes", "# minutes"),
+    (r" *[0-9.]+ +minutes", " # minutes"),
     (r"finished in +[0-9.]+ min", "finished in # min"),
     (r"host= *\S+,", "host=#,"),
     (r"--threads \d+", "--threads #"),

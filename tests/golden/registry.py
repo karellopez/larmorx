@@ -11819,32 +11819,32 @@ def _(ctx: Context) -> dict[str, Any]:
     masked = wb.metric_mask(values, rng.integers(-1, 2, n) * 0.5, **_WORKBENCH_CLEAN)
     affine = np.array([[0.9, 0.1, -0.02, 3], [-0.1, 1.05, 0.03, -7.5], [0.01, 0.02, 0.97, 10]])
     moved = wb.surface_apply_affine(ball, affine, **_WORKBENCH_CLEAN)
-    volumes = [
-        lx.Image(np.zeros(shape, np.uint8), np.array(m, float))
-        for shape, m in (
-            ((9, 11, 7), [[-2, 0, 0, 9], [0, 2, 0, -8], [0, 0, 3, 7], [0, 0, 0, 1]]),
-            ((8, 8, 8), [[1, 0.25, 0, -4], [-0.25, 1, 0, 5], [0, 0, 1, 6], [0, 0, 0, 1]]),
-        )
-    ]
-    flirt = wb.surface_apply_affine(
-        ball, affine, flirt=(volumes[0], volumes[1]), **_WORKBENCH_CLEAN
-    )
+    volumes = (ctx.dir / "one.nii", ctx.dir / "two.nii.gz")
+    for name, shape, m in (
+        (volumes[0], (9, 11, 7), [[-2, 0, 0, 9], [0, 2, 0, -8], [0, 0, 3, 7], [0, 0, 0, 1]]),
+        (volumes[1], (8, 8, 8), [[1, 0.25, 0, -4], [-0.25, 1, 0, 5], [0, 0, 1, 6], [0, 0, 0, 1]]),
+    ):
+        lx.Image(np.zeros(shape, np.uint8), np.array(m, float)).save(name)
+    flirt = wb.surface_apply_affine(ball, affine, flirt=volumes, **_WORKBENCH_CLEAN)
+    found = wb.surface_affine_regression(ball, flirt, implementation="clean-room", n_threads=2)
     sphere = wb.surface_modify_sphere(moved, 42.5, recenter=True, **_WORKBENCH_CLEAN)
     return {
         "masked": np.nan_to_num(masked.data, nan=1e9),
         "moved": moved.coordinates,
         "flirt": flirt.coordinates,
-        "affine": np.array(wb.surface_affine_regression(ball, flirt, **_WORKBENCH_CLEAN).matrix),
+        "affine": np.array(found.matrix),
         "sphere": sphere.coordinates,
     }
 
 
 def _workbench_meshes(mode: str) -> dict[str, Any]:
-    """Values, a surface and a sphere taken to another mesh; one triangle has two corners at one place."""
+    """Values, a surface and a sphere taken to another mesh; some triangles have two corners at one
+    place."""
     rng, wb = np.random.default_rng(32), lx.workbench
     fine, coarse = _workbench_ball(11, rng, 0.2), _workbench_ball(7, rng, 0.3)
     joined = coarse.coordinates.copy()
-    joined[coarse.triangles[20, 0]] = joined[coarse.triangles[20, 1]]
+    for t in coarse.triangles[[3, 17, 44, 71, 88, 99]]:
+        joined[t[0]] = joined[t[1]]
     coarse = wb.Surface(joined, coarse.triangles, "CortexLeft")
     n = len(fine.coordinates)
     shapes = [
@@ -11866,14 +11866,14 @@ def _workbench_meshes(mode: str) -> dict[str, Any]:
 
 @case("py.workbench.meshes", covers=("lx.workbench.metric_resample", "lx.workbench.surface_resample", "lx.workbench.surface_sphere_project_unproject"))  # fmt: skip
 def _(ctx: Context) -> dict[str, Any]:
-    """The clean room of Workbench's commands from one mesh to another, a triangle without an inside taken
-    for its edges (WB-11 corrected)."""
+    """The clean room of Workbench's commands from one mesh to another, triangles without an inside taken
+    for their edges (WB-11 corrected)."""
     return _workbench_meshes("fix")
 
 
 @case("py.workbench.meshes.reproduce")
 def _(ctx: Context) -> dict[str, Any]:
-    """The same with Workbench's half-line in that triangle's place (WB-11)."""
+    """The same with Workbench's half-line in such a triangle's place (WB-11)."""
     return _workbench_meshes(REPRODUCE)
 
 

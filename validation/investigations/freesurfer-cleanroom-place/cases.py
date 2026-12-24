@@ -84,7 +84,7 @@ def ball(steps: int) -> tuple[np.ndarray, np.ndarray]:
     for _ in range(steps):
         middle: dict[tuple[int, int], int] = {}
 
-        def half(a: int, b: int) -> int:
+        def half(a: int, b: int, middle: dict[tuple[int, int], int] = middle) -> int:
             key = (min(a, b), max(a, b))
             if key not in middle:
                 p = v[a] + v[b]
@@ -103,7 +103,9 @@ def ball(steps: int) -> tuple[np.ndarray, np.ndarray]:
 def radius(u: np.ndarray, base: float, folds: float) -> np.ndarray:
     """A folded ball: the distance of its surface in the directions `u`."""
     x, y, z = u.T
-    return base * (1 + folds * (4 * x * y * (3 * z * z - 1) + 6 * x * z * (x * x - 3 * y * y) + y * z))
+    return base * (
+        1 + folds * (4 * x * y * (3 * z * z - 1) + 6 * x * z * (x * x - 3 * y * y) + y * z)
+    )
 
 
 CONFORMED = np.array([[-1.0, 0, 0], [0, 0, 1], [0, -1, 0]])
@@ -118,7 +120,7 @@ def make(home: Path, seed: int, size: int = 48, voxel: float = 1.0, axes: np.nda
     side = size * voxel
     base = 0.3 * side
     affine = np.eye(4)
-    affine[:3, :3] = axes.T * voxel if False else (axes * voxel)
+    affine[:3, :3] = axes * voxel
     affine[:3, 3] = np.array([3.0, -7.0, 11.0]) - affine[:3, :3] @ np.full(3, size / 2)
     # where each voxel lies from the middle, in the surface's own axes (its coordinates run along the conformed directions)
     grid = np.stack(np.meshgrid(*[np.arange(size)] * 3, indexing="ij"), -1).astype(float) - size / 2
@@ -154,7 +156,11 @@ def make(home: Path, seed: int, size: int = 48, voxel: float = 1.0, axes: np.nda
     if kind is np.uint8:
         t1 = np.clip(np.round(t1), 0, 255)
     t1 = t1.astype(kind)
-    for name, data in (("brain.finalsurfs", t1), ("wm", wm.astype(np.uint8)), ("aseg.presurf", seg)):
+    for name, data in (
+        ("brain.finalsurfs", t1),
+        ("wm", wm.astype(np.uint8)),
+        ("aseg.presurf", seg),
+    ):
         nib.save(nib.MGHImage(data, affine), home / "mri" / f"{name}.mgz")
     # the surface: near the white one, a little rough
     v, f = ball(steps)
@@ -175,10 +181,14 @@ def make(home: Path, seed: int, size: int = 48, voxel: float = 1.0, axes: np.nda
     (home / "surf" / "autodet.gw.stats.lh.dat").write_text(STATS.format(114.4, 62.0, 50.2, 61.7))
     inside = np.where(v[:, 0] < 0.55)[0]
     lines = [f"{i}  {at[i, 0]:.3f}  {at[i, 1]:.3f}  {at[i, 2]:.3f} 0.0000000000" for i in inside]
-    text = "\n".join(["#!ascii label  , from subject  vox2ras=TkReg", str(len(inside)), *lines]) + "\n"
+    text = (
+        "\n".join(["#!ascii label  , from subject  vox2ras=TkReg", str(len(inside)), *lines]) + "\n"
+    )
     (home / "label" / "lh.cortex.label").write_text(text)
     names = ["unknown", "insula", "medialorbitofrontal", "rostralanteriorcingulate", "precentral"]
-    colours = np.array([[25, 5, 25, 0], [255, 192, 32, 0], [35, 75, 50, 0], [80, 20, 140, 0], [60, 20, 220, 0]])
+    colours = np.array(
+        [[25, 5, 25, 0], [255, 192, 32, 0], [35, 75, 50, 0], [80, 20, 140, 0], [60, 20, 220, 0]]
+    )
     of = np.where(v[:, 1] > 0.3, 1, np.where(v[:, 1] < -0.5, 2, 4))
     nf.write_annot(str(home / "label" / "lh.aparc.annot"), of, np.c_[colours, colours @ [1, 256, 65536, 0]], names, fill_ctab=False)  # fmt: skip
 
@@ -266,7 +276,11 @@ def run(name: str, args: argparse.Namespace) -> bool:
     given = [p for p in sorted((fs / "head").rglob("*")) if p.is_file()]
     a = oracle_cache.run(["mris_place_surface", *argv], env=env, cwd=fs / "head" / "mri", outputs=[fs], policy=pl.sp.policy(1), timeout=3600, runner="fs-place-cleanroom", inputs=given)  # fmt: skip
     mine = top / "mine"
-    env = {**official_env(1, mine), "SUBJECTS_DIR": str(mine), "LARMORX_UPSTREAM_DEFECTS": args.mode}
+    env = {
+        **official_env(1, mine),
+        "SUBJECTS_DIR": str(mine),
+        "LARMORX_UPSTREAM_DEFECTS": args.mode,
+    }
     b = subprocess.run([*shlex.split(args.candidate), *argv], cwd=mine / "head" / "mri", env=env, capture_output=True, text=True, errors="replace", timeout=3600)  # fmt: skip
     out = [pl.plain(x.stdout, d / "head")[0] for x, d in ((a, fs), (b, mine))]
     err = [pl.plain(x.stderr, d / "head") for x, d in ((a, fs), (b, mine))]
@@ -281,20 +295,30 @@ def run(name: str, args: argparse.Namespace) -> bool:
     if names[0] != names[1]:
         said.append(f"files {sorted(names[0] ^ names[1])}")
     for file in sorted(names[0] & names[1]):
-        same = fsfiles.compare(fs / file, mine / file, fsfiles.Context(any_directory=True), name=Path(file).name)
+        same = fsfiles.compare(
+            fs / file, mine / file, fsfiles.Context(any_directory=True), name=Path(file).name
+        )
         if not same.same:
             said.append(f"{file}: {same.verdict} {same.detail[:160]}")
     print(f"{name}: {'equal' if not said else '; '.join(said)}", flush=True)
     if said and args.show:
-        for x, y in ((out[0], out[1]), (sum(err[0], []), sum(err[1], []))):
-            print("\n".join(list(difflib.unified_diff(x, y, "FreeSurfer", "candidate", lineterm="", n=0))[2 : 2 + args.lines]))
+        for x, y in ((out[0], out[1]), ([*err[0][0], *err[0][1]], [*err[1][0], *err[1][1]])):
+            print(
+                "\n".join(
+                    list(difflib.unified_diff(x, y, "FreeSurfer", "candidate", lineterm="", n=0))[
+                        2 : 2 + args.lines
+                    ]
+                )
+            )
     if not said and not args.keep:
         shutil.rmtree(top)
     return not said
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument("--candidate", required=True)
     ap.add_argument("--only", default="")
     ap.add_argument("--mode", default="reproduce")

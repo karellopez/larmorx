@@ -70,7 +70,13 @@ def main() -> int:
         print(case.name, ", ".join(bad) or "the same")
         a, b = theirs.splitlines(), said.splitlines()
         if "--show" in sys.argv and a != b:
-            print("\n".join(list(difflib.unified_diff(a, b, "FreeSurfer", "larmorx", lineterm="", n=0))[2:12]))
+            print(
+                "\n".join(
+                    list(difflib.unified_diff(a, b, "FreeSurfer", "larmorx", lineterm="", n=0))[
+                        2:12
+                    ]
+                )
+            )
         shutil.rmtree(at)
     return 1 if wrong else 0
 

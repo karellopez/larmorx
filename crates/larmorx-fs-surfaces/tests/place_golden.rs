@@ -249,7 +249,8 @@ fn plain(text: &str, dir: &str) -> String {
         .lines()
         .filter(|l| !own.iter().any(|o| l.starts_with(o)))
     {
-        let line = line.replace(dir, "<dir>");
+        // (the head's files stand behind the system's own separator)
+        let line = line.replace(dir, "<dir>").replace("<dir>\\", "<dir>/");
         let cut = |from: &str| line.split(from).next().unwrap_or_default().to_owned() + from;
         let marks = [
             "VMPeak",

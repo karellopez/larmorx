@@ -74,7 +74,16 @@ HEADS: dict[str, dict] = {
     # (found by random testing: the removal of the crossings draws all the vertices together; it ends with crossings left; a search
     # passes the volume's last slices)
     "point": {"size": 32, "steps": 1, "crush": True, "seed": 1033702541},
-    "knot": {"size": 28, "steps": 1, "crush": True, "noise": 0.4, "folds": 0.03, "voxel": 1.3, "kind": np.int16, "seed": 1977267116},
+    "knot": {
+        "size": 28,
+        "steps": 1,
+        "crush": True,
+        "noise": 0.4,
+        "folds": 0.03,
+        "voxel": 1.3,
+        "kind": np.int16,
+        "seed": 1977267116,
+    },
     "edge": {"size": 28, "steps": 4, "noise": 0.9, "folds": 0.22, "voxel": 0.7, "seed": 243342031},
 }
 BASE = "--adgws-in {h}/surf/autodet.gw.stats.lh.dat --threads 1 --invol {h}/mri/brain.finalsurfs.mgz --lh"
@@ -361,7 +370,7 @@ def suite() -> Suite:
         notes="The clean room was written from `specs/freesurfer-mris-place-surface.md`, `specs/mris_place_surface.md` and runs of FreeSurfer's program. "
         "Equality is the rule: one last digit of the input moves FreeSurfer's own pial surface by 0.14 mm on average, so nothing looser would show a wrong term.",
         highlights=lambda results: [
-            f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines on nine made heads (voxels of 0.8 to 1.5 mm, oblique volumes, volumes of whole and of real numbers, surfaces that cross themselves), "
+            f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines on {len(HEADS)} made heads (voxels of {min(h.get('voxel', 1.0) for h in HEADS.values()):g} to {max(h.get('voxel', 1.0) for h in HEADS.values()):g} mm, oblique volumes, volumes of whole and of real numbers, surfaces that cross themselves), "
             "seeded heads with seeded options, and recon-all's calls on the recorded heads: exit status, both streams and every file written.",
         ],
     )

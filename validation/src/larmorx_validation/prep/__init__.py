@@ -113,7 +113,7 @@ def table(rows: Sequence[Row]) -> str:
 
 
 def add_arguments(p: argparse.ArgumentParser) -> None:
-    p.add_argument("--run", nargs="+", required=True, help="recorded runs, or 'all'")
+    p.add_argument("--run", nargs="+", default=[], help="recorded runs, or 'all'")
     p.add_argument("--steps", nargs="+", help="steps (default: all but the long ones); 'all'")
     p.add_argument("--list", action="store_true", help="list the steps and stop")
     p.add_argument(
@@ -130,11 +130,16 @@ def add_arguments(p: argparse.ArgumentParser) -> None:
     p.add_argument("--upstream-defects", choices=("reproduce", "fix"), default="reproduce")
     p.add_argument("--threads", type=int, default=4)
     p.add_argument("--keep", help="keep larmorprepx's files in this folder")
+    p.add_argument(
+        "--report", nargs="+", help="run nothing: write the record from these --json files"
+    )
+    p.add_argument("--out", default="docs/validation", help="the folder of --report's record")
     p.add_argument("--json", help="add the rows, with every number, to this file (one per line)")
 
 
 def cmd(args: argparse.Namespace) -> int:
     from larmorx.pipelines.larmorprepx.settings import FMRIPREP_25_2_6, Settings, Versions
+    from larmorx_validation.environment import _git_commit
     from larmorx_validation.prep.record import Recorded, again, all_runs
     from larmorx_validation.prep.steps import STEPS
 
@@ -142,6 +147,11 @@ def cmd(args: argparse.Namespace) -> int:
     if args.list:
         for s in STEPS:
             print(f"{s.name:20} {s.covers}{' (long)' if s.long else ''}")
+        return 0
+    if args.report:
+        from larmorx_validation.prep.report import write
+
+        print(write([Path(f) for f in args.report], Path(args.out)))
         return 0
     wanted = args.steps or [s.name for s in STEPS if not s.long]
     wanted = names if wanted == ["all"] else wanted
@@ -154,6 +164,7 @@ def cmd(args: argparse.Namespace) -> int:
         n_threads=args.threads,
         versions=FMRIPREP_25_2_6 if reproduce else Versions(),
     )
+    commit = os.environ.get("LARMORX_COMMIT") or _git_commit(Path(__file__).parents[4])
     rows: list[Row] = []
     kept = Path(args.keep).absolute() if args.keep else None
     scratch = kept or Path(tempfile.mkdtemp(prefix="larmorprepx-"))

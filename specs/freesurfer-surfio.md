@@ -1990,7 +1990,9 @@ and `(int)(nVFMultiplier * m)` faces (never fewer than the counts; FS-02 for a p
 `int` range), `n` and `m` in use, type `MRIS_TRIANGULAR_SURFACE` (3). Per vertex three floats, set
 as `MRISsetXYZ` does, its face count 0; then a coordinate whose size is beyond 10000, or that is not
 finite, ends the program: `<program>: vertex <v> x coordinate <value>!` (`y`, `z`; `%f`;
-`ERROR_BADFILE`, exit status 251), the first in x, y, z order. Per face three `int`s; a vertex
+`ERROR_BADFILE`, exit status 251), the first in x, y, z order (a program with a valid licence leaves `errno` at 0 there, so
+the message stands alone; behind the side door, as the probes run, `errno`'s text of the search for `<name>.gii`, §86, comes first **(observed)**: `mris_inflate` and the probe on the
+same file). Per face three `int`s; a vertex
 number below 0 or not below the vertex count ends the program: `f[<f>]->v[<k>] = <v> - out of
 range!` and its newline (exit status 251); then each of the face's three vertices counts the face
 (one byte: FS-147, `mrisReadTriangleFile(<file>): vertex <v> is in more than 255 faces`, `NULL`, by

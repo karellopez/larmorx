@@ -8,6 +8,7 @@
 //! change places after a pass instead of one being copied into the other.
 
 use larmorx_core::defects::{FS_583, FS_585, FS_586};
+use larmorx_core::parallel::resolve_threads;
 use larmorx_core::wide::{self, Kernel};
 
 use super::{Elem, F32, I16, U8, each, extents, frame, frame_mut, map, plain};
@@ -40,8 +41,25 @@ enum Store {
     Truncate,
 }
 
-/// `out[x] += rows[..][x + dx]` for the 3 (or 5) columns `dx` of each row in turn, then the mean over 27: a row of the soap
-/// bubble's pass.
+/// A pass's largest change, and how large its values are.
+#[derive(Clone, Copy, Debug, Default)]
+struct Change {
+    most: f32,
+    largest: f32,
+}
+
+impl Change {
+    fn or(self, other: Change) -> Change {
+        let more = |a: f32, b: f32| if b > a { b } else { a };
+        Change {
+            most: more(self.most, other.most),
+            largest: more(self.largest, other.largest),
+        }
+    }
+}
+
+/// A row of the soap bubble's pass: the mean over the 27 voxels around each one, `rows[..][x + dx]` for the 3 columns `dx` of each row
+/// in turn; a control point keeps its value.
 struct Mean27<'a> {
     /// The nine rows, a column before and one after the voxels included.
     rows: &'a [&'a [[u8; 4]]; 9],
@@ -49,94 +67,339 @@ struct Mean27<'a> {
     old: &'a [[u8; 4]],
     control: &'a [u8],
     out: &'a mut [[u8; 4]],
+    /// Whether the changes are FreeSurfer's to the last digit (against the mean in double), or in single precision.
+    exact: bool,
+}
+
+impl Mean27<'_> {
+    /// `T` voxels from `x` on: every loop of a length the compiler knows.
+    #[inline(always)]
+    fn block<const T: usize>(&mut self, x: usize, change: &mut Change) {
+        let mut sum = [0f32; T];
+        for r in self.rows {
+            for dx in 0..3 {
+                let v: &[[u8; 4]; T] = r[x + dx..x + dx + T].try_into().expect("a block");
+                for (s, v) in sum.iter_mut().zip(v) {
+                    *s += f32::from_le_bytes(*v);
+                }
+            }
+        }
+        let old: &[[u8; 4]; T] = self.old[x..x + T].try_into().expect("a block");
+        let c: &[u8; T] = self.control[x..x + T].try_into().expect("a block");
+        let out: &mut [[u8; 4]; T] = (&mut self.out[x..x + T]).try_into().expect("a block");
+        let (mut far, mut large) = ([0f32; T], [0f32; T]);
+        for i in 0..T {
+            let was = f32::from_le_bytes(old[i]);
+            let new = if c[i] == MARKED { was } else { sum[i] / 27.0 };
+            out[i] = new.to_le_bytes();
+            far[i] = (new - was).abs();
+            large[i] = new.abs();
+        }
+        if self.exact {
+            for i in 0..T {
+                let was = f32::from_le_bytes(old[i]);
+                let d = (f64::from(sum[i]) / 27.0 - f64::from(was)).abs() as f32;
+                far[i] = if c[i] == MARKED { 0.0 } else { d };
+            }
+        }
+        // (a NaN is no change)
+        let most = |v: &[f32; T], from: f32| {
+            let mut m = [from; 16];
+            for part in v.chunks(16) {
+                for (m, &v) in m.iter_mut().zip(part) {
+                    *m = if v > *m { v } else { *m };
+                }
+            }
+            m.into_iter().fold(from, |a, b| if b > a { b } else { a })
+        };
+        change.most = most(&far, change.most);
+        change.largest = most(&large, change.largest);
+    }
 }
 
 impl Kernel for Mean27<'_> {
-    /// The largest change.
-    type Out = f32;
+    type Out = Change;
     #[inline(always)]
-    fn run<const BYTES: usize>(self) -> f32 {
-        const T: usize = 32;
+    fn run<const BYTES: usize>(mut self) -> Change {
         let w = self.out.len();
-        let mut most = 0f32;
+        let mut change = Change::default();
         let mut x = 0;
+        while x + 64 <= w {
+            self.block::<64>(x, &mut change);
+            x += 64;
+        }
+        while x + 16 <= w {
+            self.block::<16>(x, &mut change);
+            x += 16;
+        }
         while x < w {
-            let n = T.min(w - x);
-            let mut sum = [0f32; T];
-            for r in self.rows {
-                for dx in 0..3 {
-                    for (s, v) in sum[..n].iter_mut().zip(&r[x + dx..x + dx + n]) {
-                        *s += f32::from_le_bytes(*v);
+            self.block::<1>(x, &mut change);
+            x += 1;
+        }
+        change
+    }
+}
+
+/// Some passes of the soap bubble over a volume, several at a time: a slice goes through all of them while it is in the processor's own memory.
+struct Passes<'a> {
+    n: [usize; 3],
+    control: &'a [u8],
+    exact: bool,
+}
+
+/// A slice of a pass: the voxels' values around it, the part it changes.
+struct SliceOf<'a> {
+    /// The slices before, at and after it as they were (the edge's own standing for one past it).
+    around: [&'a [[u8; 4]]; 3],
+    /// The values a change is measured from, when they are not the slice's before.
+    old: Option<&'a [[u8; 4]]>,
+    z: usize,
+    part: &'a [std::ops::Range<usize>; 3],
+}
+
+impl Passes<'_> {
+    fn slice(&self, s: &SliceOf, out: &mut [[u8; 4]]) -> Change {
+        let [w, h, _] = self.n;
+        let (x0, x1) = (s.part[0].start, s.part[0].end);
+        let old = s.old.unwrap_or(s.around[1]);
+        let control = &self.control[s.z * w * h..][..w * h];
+        let mut change = Change::default();
+        for y in s.part[1].clone() {
+            let rows: [&[[u8; 4]]; 9] = std::array::from_fn(|k| {
+                let y = (y + k % 3).saturating_sub(1).min(h - 1);
+                &s.around[k / 3][y * w..(y + 1) * w]
+            });
+            let mut some = |refs: &[&[[u8; 4]]; 9], x: std::ops::Range<usize>| {
+                let here = y * w + x.start..y * w + x.end;
+                let line = &mut out[here.clone()];
+                change = change.or(wide::run(Mean27 {
+                    rows: refs,
+                    old: &old[here.clone()],
+                    control: &control[here.clone()],
+                    out: line,
+                    exact: self.exact,
+                }));
+                for (x, o) in line.iter_mut().enumerate() {
+                    if f32::from_le_bytes(*o).is_nan() && control[here.start + x] != MARKED {
+                        let s = refs
+                            .iter()
+                            .flat_map(|r| (0..3).map(move |k| r[x + k]))
+                            .fold(0.0, |s, v| sse::add32(s, f32::from_le_bytes(v)));
+                        *o = sse::div32(s, 27.0).to_le_bytes();
+                    }
+                }
+            };
+            // the voxels with a column on each side, then the row's ends, whose own column stands for the one past them
+            let inside = x0.max(1)..x1.min(w - 1);
+            if !inside.is_empty() {
+                let r = inside.start - 1..inside.end + 1;
+                some(&rows.map(|row| &row[r.clone()]), inside);
+            }
+            let ends = [0, w - 1];
+            for &x in &ends[..if w > 1 { 2 } else { 1 }] {
+                if (x0..x1).contains(&x) {
+                    let three =
+                        rows.map(|row| [row[x.saturating_sub(1)], row[x], row[(x + 1).min(w - 1)]]);
+                    some(&three.each_ref().map(|t| &t[..]), x..x + 1);
+                }
+            }
+        }
+        change
+    }
+
+    /// The passes over the parts `parts`, one after the other, from `from` into `to`, which has the same values outside the parts; each
+    /// pass's change.
+    fn run(
+        &self,
+        from: &[[u8; 4]],
+        to: &mut [[u8; 4]],
+        parts: &[[std::ops::Range<usize>; 3]],
+        threads: usize,
+    ) -> Vec<Change> {
+        let [w, h, d] = self.n;
+        let slice = w * h;
+        let last = parts.len() - 1;
+        // each thread takes a slab, and does again what its neighbours do for the slices around it
+        let share = d.div_ceil(resolve_threads(threads)).max(1);
+        let jobs = to.chunks_mut(share * slice).enumerate().collect();
+        let changes = map(threads, jobs, |(k, out): (usize, &mut [[u8; 4]])| {
+            let mine = k * share..((k + 1) * share).min(d);
+            // the last three slices of every pass but the last
+            let mut kept = vec![vec![[0u8; 4]; 3 * slice]; last];
+            let mut changes = vec![Change::default(); parts.len()];
+            for step in mine.start.saturating_sub(last)..mine.end + last {
+                for (p, part) in parts.iter().enumerate() {
+                    let more = last - p;
+                    let Some(z) = step.checked_sub(p) else { break };
+                    if z < mine.start.saturating_sub(more) || z >= (mine.end + more).min(d) {
+                        continue;
+                    }
+                    let (before, after) = kept.split_at_mut(p);
+                    let of = |z: usize| -> &[[u8; 4]] {
+                        match before.last() {
+                            Some(kept) => &kept[z % 3 * slice..][..slice],
+                            None => &from[z * slice..][..slice],
+                        }
+                    };
+                    let around = [of(z.saturating_sub(1)), of(z), of((z + 1).min(d - 1))];
+                    let out = match after.first_mut() {
+                        Some(kept) => {
+                            let out = &mut kept[z % 3 * slice..][..slice];
+                            out.copy_from_slice(around[1]);
+                            out
+                        }
+                        None => &mut out[(z - mine.start) * slice..][..slice],
+                    };
+                    if !part[2].contains(&z) {
+                        continue;
+                    }
+                    let old = None;
+                    let s = SliceOf {
+                        around,
+                        old,
+                        z,
+                        part,
+                    };
+                    let change = self.slice(&s, out);
+                    if mine.contains(&z) {
+                        changes[p] = changes[p].or(change);
                     }
                 }
             }
-            let (old, c, out) = (
-                &self.old[x..x + n],
-                &self.control[x..x + n],
-                &mut self.out[x..x + n],
-            );
-            let mut change = [0f32; T];
-            for i in 0..n {
-                let was = f32::from_le_bytes(old[i]);
-                let on = c[i] == MARKED;
-                let new = sum[i] / 27.0;
-                let d = (f64::from(sum[i]) / 27.0 - f64::from(was)).abs() as f32;
-                out[i] = if on { was } else { new }.to_le_bytes();
-                change[i] = if on { 0.0 } else { d };
+            changes
+        });
+        changes
+            .into_iter()
+            .fold(vec![Change::default(); parts.len()], |all, c| {
+                all.into_iter().zip(c).map(|(a, b)| a.or(b)).collect()
+            })
+    }
+}
+
+/// A slice's control points for the means of their 5 x 5 x 5 neighbourhoods: the values, +0 for every other voxel, each row with two
+/// columns more on each side (the edge's own), and how many there are in the 5 x 5 around each voxel.
+struct Marked {
+    values: Vec<f32>,
+    count: Vec<u8>,
+}
+
+impl Marked {
+    fn new(w: usize, h: usize) -> Marked {
+        Marked {
+            values: vec![0.0; (w + 4) * h],
+            count: vec![0; w * h],
+        }
+    }
+
+    fn fill(&mut self, v: &[[u8; 4]], control: &[u8], w: usize) {
+        let h = control.len() / w;
+        let mut across = vec![0u8; w * h];
+        let mut marks = vec![0u8; w + 4];
+        let ends = |row: usize, k: usize| row + k.saturating_sub(2).min(w - 1);
+        for y in 0..h {
+            let row = y * w;
+            let to = &mut self.values[y * (w + 4)..][..w + 4];
+            for ((to, v), &c) in to[2..]
+                .iter_mut()
+                .zip(&v[row..row + w])
+                .zip(&control[row..])
+            {
+                let on = u32::from(c == MARKED).wrapping_neg();
+                *to = f32::from_bits(u32::from_le_bytes(*v) & on);
             }
-            for d in change {
-                most = if d > most { d } else { most };
+            for (m, &c) in marks[2..].iter_mut().zip(&control[row..row + w]) {
+                *m = u8::from(c == MARKED);
             }
-            x += n;
+            for k in [0, 1, w + 2, w + 3] {
+                let i = ends(0, k) + 2;
+                (to[k], marks[k]) = (to[i], marks[i]);
+            }
+            for (x, n) in across[row..row + w].iter_mut().enumerate() {
+                let m: &[u8; 5] = marks[x..x + 5].try_into().expect("five");
+                *n = m[0] + m[1] + m[2] + m[3] + m[4];
+            }
+        }
+        for y in 0..h {
+            let to = &mut self.count[y * w..(y + 1) * w];
+            to.fill(0);
+            for k in 0..5 {
+                let row = (y + k).saturating_sub(2).min(h - 1) * w;
+                for (to, &n) in to.iter_mut().zip(&across[row..row + w]) {
+                    *to += n;
+                }
+            }
+        }
+    }
+}
+
+/// The means of a row's control points within two voxels: into the voxels that are none and have one.
+struct Mean125<'a> {
+    /// The 25 rows' values, two columns before and two after the voxels included; the five slices' counts.
+    rows: &'a [&'a [f32]; 25],
+    counts: &'a [&'a [u8]; 5],
+    control: &'a [u8],
+    out: &'a mut [[u8; 4]],
+}
+
+impl Mean125<'_> {
+    #[inline(always)]
+    fn block<const T: usize>(&mut self, x: usize, most: &mut f32) {
+        let mut sum = [0f32; T];
+        for r in self.rows {
+            for dx in 0..5 {
+                let v: &[f32; T] = r[x + dx..x + dx + T].try_into().expect("a block");
+                for (s, v) in sum.iter_mut().zip(v) {
+                    *s += *v;
+                }
+            }
+        }
+        let mut count = [0u8; T];
+        for c in self.counts {
+            let c: &[u8; T] = c[x..x + T].try_into().expect("a block");
+            for (n, c) in count.iter_mut().zip(c) {
+                *n += *c;
+            }
+        }
+        let c: &[u8; T] = self.control[x..x + T].try_into().expect("a block");
+        let out: &mut [[u8; 4]; T] = (&mut self.out[x..x + T]).try_into().expect("a block");
+        let mut far = [0f32; T];
+        for i in 0..T {
+            let was = f32::from_le_bytes(out[i]);
+            let takes = (c[i] != MARKED) & (count[i] != 0);
+            let mean = sum[i] / f32::from(count[i].max(1));
+            let new = if takes { mean } else { was };
+            far[i] = (new - was).abs();
+            out[i] = if takes { mean.to_le_bytes() } else { out[i] };
+        }
+        for d in far {
+            *most = if d > *most { d } else { *most };
+        }
+    }
+}
+
+impl Kernel for Mean125<'_> {
+    /// The largest change.
+    type Out = f32;
+    #[inline(always)]
+    fn run<const BYTES: usize>(mut self) -> f32 {
+        let w = self.out.len();
+        let (mut most, mut x) = (0f32, 0);
+        while x + 64 <= w {
+            self.block::<64>(x, &mut most);
+            x += 64;
+        }
+        while x + 16 <= w {
+            self.block::<16>(x, &mut most);
+            x += 16;
+        }
+        while x < w {
+            self.block::<1>(x, &mut most);
+            x += 1;
         }
         most
     }
 }
 
-/// The sums and counts of the control points of a row's 5 x 5 x 5 neighbourhoods.
-struct Near5<'a> {
-    /// The 25 rows' values and marks, two columns before and two after the voxels included.
-    rows: &'a [(&'a [[u8; 4]], &'a [u8])],
-    sum: &'a mut [f32],
-    count: &'a mut [f32],
-}
-
-impl Kernel for Near5<'_> {
-    type Out = ();
-    #[inline(always)]
-    fn run<const BYTES: usize>(self) {
-        const T: usize = 32;
-        let w = self.sum.len();
-        let mut x = 0;
-        while x < w {
-            let n = T.min(w - x);
-            let (mut sum, mut count) = ([0f32; T], [0i32; T]);
-            for (v, c) in self.rows {
-                let (v, c) = (&v[x..x + n + 4], &c[x..x + n + 4]);
-                if !c.contains(&MARKED) {
-                    continue;
-                }
-                for dx in 0..5 {
-                    for i in 0..n {
-                        let on = i32::from(c[i + dx] == MARKED);
-                        // (a term of +0 changes no sum that began at +0)
-                        sum[i] += f32::from_bits(
-                            u32::from_le_bytes(v[i + dx]) & on.wrapping_neg() as u32,
-                        );
-                        count[i] += on;
-                    }
-                }
-            }
-            self.sum[x..x + n].copy_from_slice(&sum[..n]);
-            for (o, c) in self.count[x..x + n].iter_mut().zip(count) {
-                *o = c as f32;
-            }
-            x += n;
-        }
-    }
-}
-
-/// The box a pass works in, grown a voxel a pass: first and one past the last voxel along each axis. (Without a control point FreeSurfer's box
 /// is turned inside out; it opens as it grows.)
 #[derive(Clone, Copy)]
 struct Bounds {
@@ -171,14 +434,6 @@ impl Bounds {
             self.lo[k] -= 1;
             self.hi[k] += 1;
         }
-    }
-}
-
-/// Columns `from..to` of a row with `by` more on each side, the edge voxel standing for one past the row.
-fn wider<T: Copy>(row: &[T], from: usize, to: usize, by: usize, out: &mut Vec<T>) {
-    out.clear();
-    for x in from as i64 - by as i64..(to + by) as i64 {
-        out.push(row[x.clamp(0, row.len() as i64 - 1) as usize]);
     }
 }
 
@@ -872,6 +1127,7 @@ impl Process {
             self.mri_bounding_box(v.b(), 0, &mut b)?;
             let mut bounds = Bounds::of(&b, 0);
             let mut most = 0f32;
+            let shown = self.bubble_shown();
             for f in 0..frames {
                 let (b_volume, d) = v.b_and_d();
                 let (control, map) = (frame(b_volume, 0), F32::all_mut(frame_mut(d, f)));
@@ -884,9 +1140,11 @@ impl Process {
                     &mut most,
                     niter,
                     min_change,
+                    // (a frame's last change is where the next one's begin)
+                    shown || frames > 1,
                     threads,
                 );
-                if self.bubble_shown() {
+                if shown {
                     for (i, change) in passes.into_iter().enumerate() {
                         self.put_err(
                             format!("soap bubble iteration {} of {niter}\n", i + 1).as_bytes(),
@@ -999,6 +1257,9 @@ fn truncated(m: f32) -> [u8; 1] {
     [double_to_int(f64::from(m), true).0 as u8]
 }
 
+/// The passes of the float soap bubble made together.
+const TOGETHER: usize = 6;
+
 /// One frame of the float soap bubble, and each pass's largest change; `box0` the control points' box, `bounds` and `most` carried from frame to frame.
 #[allow(clippy::too_many_arguments)]
 fn bubble_float(
@@ -1010,6 +1271,7 @@ fn bubble_float(
     most: &mut f32,
     niter: i32,
     min_change: f32,
+    exact: bool,
     threads: usize,
 ) -> Vec<f32> {
     let [w, h, _] = n;
@@ -1019,69 +1281,66 @@ fn bubble_float(
     let near = |c: usize, k: usize, by: usize, e: usize| (c + k).saturating_sub(by).min(e - 1);
     // the means of the control points within two voxels
     let area = Bounds::of(box0, 2).within(n);
+    let share = n[2].div_ceil(resolve_threads(threads)).max(1);
+    let source = &work;
     let first = map(
         threads,
-        v.chunks_mut(slice)
-            .enumerate()
-            .filter(|(z, _)| area[2].contains(z))
-            .collect(),
-        |(z, out): (usize, &mut [[u8; 4]])| {
+        v.chunks_mut(share * slice).enumerate().collect(),
+        |(k, out): (usize, &mut [[u8; 4]])| {
             let mut most = 0f32;
+            let mine = k * share..k * share + out.len() / slice;
             let (x0, x1) = (area[0].start, area[0].end);
-            let m = x1 - x0;
-            let (mut sum, mut count) = (vec![0f32; m], vec![0f32; m]);
-            let mut wide_rows: Vec<(Vec<[u8; 4]>, Vec<u8>)> = vec![Default::default(); 25];
-            let inside = x0 >= 2 && x1 + 2 <= w;
-            let mut at = [0; 25];
-            for y in area[1].clone() {
-                let mut any = false;
-                for (k, (values, marks)) in wide_rows.iter_mut().enumerate() {
-                    let row = (near(z, k / 5, 2, n[2]) * h + near(y, k % 5, 2, h)) * w;
-                    at[k] = row;
-                    if inside {
-                        any |= control[row + x0 - 2..row + x1 + 2].contains(&MARKED);
+            // the five slices around the present one
+            let mut five: [(usize, Marked); 5] =
+                std::array::from_fn(|_| (usize::MAX, Marked::new(w, h)));
+            for z in area[2].start.max(mine.start)..area[2].end.min(mine.end) {
+                let around: [usize; 5] = std::array::from_fn(|k| near(z, k, 2, n[2]));
+                for &z in &around {
+                    let (held, m) = &mut five[z % 5];
+                    if *held != z {
+                        let r = z * slice..(z + 1) * slice;
+                        m.fill(&source[r.clone()], &control[r], w);
+                        *held = z;
+                    }
+                }
+                let marks = &control[z * slice..][..slice];
+                for y in area[1].clone() {
+                    let row = y * w + x0..y * w + x1;
+                    let counts = around.map(|z| &five[z % 5].1.count[row.clone()]);
+                    if counts.iter().all(|c| c.iter().all(|&c| c == 0)) {
                         continue;
                     }
-                    wider(&control[row..row + w], x0, x1, 2, marks);
-                    wider(&work[row..row + w], x0, x1, 2, values);
-                    any |= marks.contains(&MARKED);
-                }
-                if !any {
-                    continue;
-                }
-                let rows: [(&[[u8; 4]], &[u8]); 25] = std::array::from_fn(|k| {
-                    if inside {
-                        let r = at[k] + x0 - 2..at[k] + x1 + 2;
-                        (&work[r.clone()], &control[r])
-                    } else {
-                        (&wide_rows[k].0[..], &wide_rows[k].1[..])
+                    let rows: [&[f32]; 25] = std::array::from_fn(|k| {
+                        let at = near(y, k % 5, 2, h) * (w + 4);
+                        &five[around[k / 5] % 5].1.values[at + x0..at + x1 + 4]
+                    });
+                    let line = &mut out[(z - mine.start) * slice..][row.clone()];
+                    let d = wide::run(Mean125 {
+                        rows: &rows,
+                        counts: &counts,
+                        control: &marks[row],
+                        out: line,
+                    });
+                    most = if d > most { d } else { most };
+                    for (x, o) in line.iter_mut().enumerate() {
+                        let count: u8 = counts.iter().map(|c| c[x]).sum();
+                        if !f32::from_le_bytes(*o).is_nan()
+                            || marks[y * w + x0 + x] == MARKED
+                            || count == 0
+                        {
+                            continue;
+                        }
+                        // in FreeSurfer's order, whose first NaN stays
+                        let mut s = 0.0;
+                        for i in 0..125 {
+                            let at = near(y, i / 5 % 5, 2, h) * w + near(x0 + x, i % 5, 2, w);
+                            let at = around[i / 25] * slice + at;
+                            if control[at] == MARKED {
+                                s = sse::add32(s, f32::from_le_bytes(source[at]));
+                            }
+                        }
+                        *o = sse::div32(s, f32::from(count)).to_le_bytes();
                     }
-                });
-                wide::run(Near5 {
-                    rows: &rows,
-                    sum: &mut sum,
-                    count: &mut count,
-                });
-                for x in x0..x1 {
-                    let i = y * w + x;
-                    if control[z * slice + i] == MARKED || count[x - x0] == 0.0 {
-                        continue;
-                    }
-                    let mut mean = sum[x - x0] / count[x - x0];
-                    if mean.is_nan() {
-                        let terms = rows
-                            .iter()
-                            .flat_map(|(v, c)| (0..5).map(move |k| (v[x - x0 + k], c[x - x0 + k])));
-                        let s = terms
-                            .filter(|t| t.1 == MARKED)
-                            .fold(0.0, |s, t| sse::add32(s, f32::from_le_bytes(t.0)));
-                        mean = sse::div32(s, count[x - x0]);
-                    }
-                    let d = (mean - f32::from_le_bytes(out[i])).abs();
-                    if d > most {
-                        most = d;
-                    }
-                    out[i] = mean.to_le_bytes();
                 }
             }
             most
@@ -1093,106 +1352,94 @@ fn bubble_float(
         }
     }
     let begin = bounds.within(n);
-    let mut in_work = false;
     let mut changes_of = Vec::new();
-    for pass in 0..niter {
-        let (from, to): (&mut [[u8; 4]], &mut [[u8; 4]]) = if in_work {
-            (&mut work, v)
-        } else {
-            (v, &mut work)
-        };
-        let b = bounds.within(n);
-        let old_from_work = pass == 0;
-        let changes = {
-            let from = &*from;
-            map(
-                threads,
-                to.chunks_mut(slice)
-                    .enumerate()
-                    .filter(|(z, _)| b[2].contains(z))
-                    .collect(),
-                |(z, out): (usize, &mut [[u8; 4]])| {
-                    let (x0, x1) = (b[0].start, b[0].end);
-                    let mut rows: [Vec<[u8; 4]>; 9] = Default::default();
-                    let mut most = 0f32;
-                    let mut before = Vec::new();
-                    for y in b[1].clone() {
-                        // the nine rows with a column more on each side: the volume's own where they lie inside it
-                        let at: [usize; 9] = std::array::from_fn(|k| {
-                            (near(z, k / 3, 1, n[2]) * h + near(y, k % 3, 1, h)) * w
-                        });
-                        let inside = x0 > 0 && x1 < w;
-                        if !inside {
-                            for (r, at) in rows.iter_mut().zip(at) {
-                                wider(&from[at..at + w], x0, x1, 1, r);
-                            }
-                        }
-                        let refs: [&[[u8; 4]]; 9] = std::array::from_fn(|k| {
-                            if inside {
-                                &from[at[k] + x0 - 1..at[k] + x1 + 1]
-                            } else {
-                                &rows[k][..]
-                            }
-                        });
-                        let i = z * slice + y * w;
-                        // the work copy is older than the first means
-                        let old = if old_from_work {
-                            before.clear();
-                            before.extend_from_slice(&out[y * w + x0..y * w + x1]);
-                            &before[..]
-                        } else {
-                            &from[i + x0..i + x1]
-                        };
-                        let line = &mut out[y * w + x0..y * w + x1];
-                        let d = wide::run(Mean27 {
-                            rows: &refs,
-                            old,
-                            control: &control[i + x0..i + x1],
-                            out: line,
-                        });
-                        for (x, o) in line.iter_mut().enumerate() {
-                            if f32::from_le_bytes(*o).is_nan() && control[i + x0 + x] != MARKED {
-                                let s = refs
-                                    .iter()
-                                    .flat_map(|r| (0..3).map(move |k| r[x + k]))
-                                    .fold(0.0, |s, v| sse::add32(s, f32::from_le_bytes(v)));
-                                *o = sse::div32(s, 27.0).to_le_bytes();
-                            }
-                        }
-                        most = if d > most { d } else { most };
-                    }
-                    most
-                },
-            )
-        };
-        for d in changes {
-            if d > *most {
-                *most = d;
-            }
-        }
-        if pass == 0 {
-            // what the first means wrote outside the pass's box is undone by FreeSurfer's copy of the work volume
-            for z in area[2].clone() {
-                for y in area[1].clone() {
-                    for x in area[0].clone() {
-                        if !(begin[0].contains(&x)
-                            && begin[1].contains(&y)
-                            && begin[2].contains(&z))
-                        {
-                            let i = z * slice + y * w + x;
-                            from[i] = to[i];
-                        }
-                    }
+    // the first pass by itself: its changes are measured from the volume before the first means, the copy
+    let mut all = Passes {
+        n,
+        control,
+        exact: true,
+    };
+    let changes = {
+        let from = &*v;
+        let jobs = (work.chunks_mut(slice).enumerate())
+            .filter(|(z, _)| begin[2].contains(z))
+            .collect();
+        map(threads, jobs, |(z, out): (usize, &mut [[u8; 4]])| {
+            let old = out.to_vec();
+            let of = |z: usize| &from[z * slice..][..slice];
+            let s = SliceOf {
+                around: [of(z.saturating_sub(1)), of(z), of((z + 1).min(n[2] - 1))],
+                old: Some(&old),
+                z,
+                part: &begin,
+            };
+            all.slice(&s, out)
+        })
+    };
+    let change = changes.into_iter().fold(Change::default(), Change::or);
+    if change.most > *most {
+        *most = change.most;
+    }
+    // what the first means wrote outside the pass's box is undone by FreeSurfer's copy of the work volume
+    for z in area[2].clone() {
+        for y in area[1].clone() {
+            for x in area[0].clone() {
+                if !(begin[0].contains(&x) && begin[1].contains(&y) && begin[2].contains(&z)) {
+                    let i = z * slice + y * w + x;
+                    v[i] = work[i];
                 }
             }
         }
-        in_work = !in_work;
-        bounds.grow();
-        changes_of.push(*most);
-        if *most < min_change {
-            break;
-        }
+    }
+    bounds.grow();
+    changes_of.push(*most);
+    let mut in_work = true;
+    let mut done = 1;
+    let ends = |most: f32| most < min_change;
+    if ends(*most) {
+        done = niter;
+    } else {
         *most = 0.0;
+    }
+    // (a volume that changes little stops soon: few passes together at first)
+    let mut together = if min_change > 0.0 { 2 } else { TOGETHER };
+    while done < niter {
+        let many = together.min((niter - done) as usize);
+        together = (2 * together).min(TOGETHER);
+        let (from, to): (&[[u8; 4]], &mut [[u8; 4]]) =
+            if in_work { (&work, v) } else { (v, &mut work) };
+        let mut parts = Vec::with_capacity(many);
+        let mut b = Bounds { ..*bounds };
+        for _ in 0..many {
+            parts.push(b.within(n));
+            b.grow();
+        }
+        all.exact = exact;
+        let mut changes = all.run(from, to, &parts, threads);
+        // (single precision leaves open which side of the limit a change is on)
+        let open = |c: &Change| (c.most - min_change).abs() <= c.largest * f32::EPSILON * 2.0;
+        if !exact && min_change > 0.0 && changes.iter().any(open) {
+            all.exact = true;
+            changes = all.run(from, to, &parts, threads);
+        }
+        let end = changes.iter().position(|c| ends(c.most));
+        let made = end.map_or(many, |k| k + 1);
+        if made < many {
+            // the passes after the last one were not to be made
+            to.copy_from_slice(from);
+            all.run(from, to, &parts[..made], threads);
+        }
+        for c in &changes[..made] {
+            bounds.grow();
+            changes_of.push(c.most);
+        }
+        *most = end.map_or(0.0, |k| changes[k].most);
+        in_work = !in_work;
+        done = if end.is_some() {
+            niter
+        } else {
+            done + made as i32
+        };
     }
     if in_work {
         v.copy_from_slice(&work);

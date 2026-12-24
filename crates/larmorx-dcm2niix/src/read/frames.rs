@@ -7,6 +7,7 @@ use larmorx_core::defects;
 use super::Reader;
 use crate::code::{ASL_PHILIPS_CONTROL, ASL_PHILIPS_LABEL, Manufacturer};
 use crate::header::{MAX_DIMENSIONS, MAX_FRAMES};
+use crate::matrix::nearly;
 use crate::message::{G, text};
 use crate::tags;
 
@@ -83,11 +84,6 @@ impl Position {
         };
         (square(1) + square(2) + square(3)).sqrt()
     }
-}
-
-/// GE's tolerance for equal numbers.
-pub(super) fn nearly(a: f32, b: f32) -> bool {
-    f64::from((a - b).abs()) <= 0.0001
 }
 
 impl Reader<'_> {

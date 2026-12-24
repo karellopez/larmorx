@@ -102,7 +102,8 @@ official code, 94 s in the port (release build, one thread, reading the volumes 
 - **FS-558 (rule D).** Using the gray variance changes `mri_segment`'s `wm.seg.mgz` wherever the two
   variances differ; whether that improves the white-matter segmentation is to be measured at
   `mri_segment`'s port (the recorded heads' `wm.seg.mgz` against the final `wm.mgz` edits and the
-  surfaces), so both modes keep FreeSurfer's computation until then (`fixed_by_default` false).
+  surfaces). Measured 2026-12-24 on the six heads (`validation/investigations/freesurfer-rule-d/`): 4 to 10 % of the
+  white matter changes, away from the final surfaces on all six, towards the atlas's labels on five: no clear gain, kept in both modes (rule C).
 - **`MRIconvolveGaussian`'s progress range** divides by the frame count before anything else
   (`(nstart - nend) / nframes`, integer): a volume without frames crashes (SIGFPE), FS-550.
 - **`MRIreduce` of one slice**: `MRIreduce1d(mtmp1, mri_dst, kernel, KERNEL_SIZE, MRI_HEIGHT)` with

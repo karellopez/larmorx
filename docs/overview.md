@@ -46,7 +46,7 @@ Licences decide what may be translated and where the translation may go
 | Connectome Workbench | GPL-2.0-or-later | `larmorx-gpl` | main package |
 | tedana (its `t2smap`) | LGPL-2.1 | `larmorx-gpl` (GPL-3.0 under LGPL-2.1's section 3, since 2026-11-08) | main package (since 2026-11-12) |
 | FSL | FSL Licence (non-commercial) | `larmorx-nc` | main package |
-| FreeSurfer | FreeSurfer Software License 1.0 | `larmorx-freesurfer` | not planned (see below) |
+| FreeSurfer | FreeSurfer Software License 1.0 | `larmorx-freesurfer` (not released yet) | main package, a program at a time |
 | MSM_HOCR | non-commercial; parts may not be redistributed; parts patented | **not allowed** | main package (planned) |
 
 - The main package, `larmorx`, stays Apache-2.0, so anyone, companies included, can use it

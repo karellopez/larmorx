@@ -236,6 +236,7 @@ CLEANROOM_CRATES = (
     "crates/larmorx-fs-atlas/",
     "crates/larmorx-fs-classic/",
     "crates/larmorx-fs-surf/",
+    "crates/larmorx-fs-surfaces/",
     "crates/larmorx-fs-volumes/",
     "crates/larmorx-surface-registration/",
 )
@@ -577,50 +578,56 @@ def _classify_repo(rel: str, op: str) -> Class:
         return Class("register", "R12", None)
     # FreeSurfer's preparation (2026-11-12): the inventory, cards, queue and findings come from its source
     if (
-        rel.startswith(
-            (
-                "docs/freesurfer/",
-                "validation/investigations/freesurfer-inventory/",
-                "validation/investigations/freesurfer-unit-oracle/",
-                # the recorder of the reference runs (written after reading the inventory; its README documents
-                # recon-all's steps): run, never read (FreeSurfer's preparation, 2026-11-12)
-                "validation/investigations/freesurfer-oracle/",
-                # the spec writer's own models and inventories of FreeSurfer's borrowed pieces (track D, 2026-11-12):
-                # closed to the clean-room implementers of specs/ranlux.md and specs/burkardt-spline.md; the probe
-                # folder freesurfer-ranlux-probe/ holds calls only and stays open
-                "validation/investigations/freesurfer-ranlux-spec-check/",
-                # track E's model of specs/freesurfer-mris-sphere.md (2026-12-23): closed to the surface programs' clean rooms
-                "validation/investigations/freesurfer-mris-sphere-spec-check/",
-                "validation/investigations/freesurfer-spline-spec-check/",
-                # track E's model of specs/freesurfer-mri-em-register.md (2026-12-22): closed to that program's clean room,
-                # whose open tool runs its score.py
-                "validation/investigations/freesurfer-mri-em-register-spec-check/",
-                # track E's model of specs/mri_ca_label.md (2026-12-23): closed to that program's clean room
-                "validation/investigations/freesurfer-mri-ca-label-spec-check/",
-                # track E's model of specs/freesurfer-mris-register.md (2026-12-23): closed to the surface programs' clean rooms
-                "validation/investigations/freesurfer-mris-register-spec-check/",
-                # track E's model of specs/freesurfer-mris-inflate.md (2026-12-23): closed to the surface programs' clean rooms
-                "validation/investigations/freesurfer-mris-inflate-spec-check/",
-                # track E's models of specs/freesurfer-mris-curvature.md, -smooth.md and mris_fix_topology.md (2026-12-23): closed to the surface programs' clean rooms
-                "validation/investigations/freesurfer-mris-curvature-spec-check/",
-                "validation/investigations/freesurfer-mris-fix-topology-spec-check/",
-                "validation/investigations/freesurfer-libm-inventory/",
-                # track D's replica checks (written by the replicas' author, who read GSL, Burkardt and FreeSurfer):
-                # closed to FreeSurfer's clean-room implementers (2026-11-13); the FreeSurfer probes (fs-*,
-                # x87-extended) are closed by the probe rule's family (_probe_family)
-                "validation/investigations/freesurfer-gsl-replica-check/",
-                "validation/investigations/freesurfer-spline-replica-check/",
-                "validation/investigations/freesurfer-surfio/",
-                # track A's checks of fs.core (they run the replica): closed (2026-11-13)
-                "validation/investigations/freesurfer-core/",
-                # the replay tool and the unit oracle's harness, written from FreeSurfer's source: a FreeSurfer
-                # clean-room implementer runs them (black box) but never reads them (2026-11-12)
-                "validation/src/larmorx_validation/freesurfer/",
-                "validation/src/larmorx_validation/freesurfer_unit.py",
+        (
+            rel.startswith(
+                (
+                    "docs/freesurfer/",
+                    "validation/investigations/freesurfer-inventory/",
+                    "validation/investigations/freesurfer-unit-oracle/",
+                    # the recorder of the reference runs (written after reading the inventory; its README documents
+                    # recon-all's steps): run, never read (FreeSurfer's preparation, 2026-11-12)
+                    "validation/investigations/freesurfer-oracle/",
+                    # the spec writer's own models and inventories of FreeSurfer's borrowed pieces (track D, 2026-11-12):
+                    # closed to the clean-room implementers of specs/ranlux.md and specs/burkardt-spline.md; the probe
+                    # folder freesurfer-ranlux-probe/ holds calls only and stays open
+                    "validation/investigations/freesurfer-ranlux-spec-check/",
+                    # track E's model of specs/freesurfer-mris-sphere.md (2026-12-23): closed to the surface programs' clean rooms
+                    "validation/investigations/freesurfer-mris-sphere-spec-check/",
+                    "validation/investigations/freesurfer-spline-spec-check/",
+                    # track E's model of specs/freesurfer-mri-em-register.md (2026-12-22): closed to that program's clean room,
+                    # whose open tool runs its score.py
+                    "validation/investigations/freesurfer-mri-em-register-spec-check/",
+                    # track E's model of specs/mri_ca_label.md (2026-12-23): closed to that program's clean room
+                    "validation/investigations/freesurfer-mri-ca-label-spec-check/",
+                    # track E's model of specs/freesurfer-mris-register.md (2026-12-23): closed to the surface programs' clean rooms
+                    "validation/investigations/freesurfer-mris-register-spec-check/",
+                    # track E's model of specs/freesurfer-mris-inflate.md (2026-12-23): closed to the surface programs' clean rooms
+                    "validation/investigations/freesurfer-mris-inflate-spec-check/",
+                    # track E's models of specs/freesurfer-mris-curvature.md, -smooth.md and mris_fix_topology.md (2026-12-23): closed to the surface programs' clean rooms
+                    "validation/investigations/freesurfer-mris-curvature-spec-check/",
+                    "validation/investigations/freesurfer-mris-fix-topology-spec-check/",
+                    "validation/investigations/freesurfer-mris-ca-label-spec-check/",  # track E's model of specs/mris_ca_label.md (2026-12-23): closed to the surface programs' clean rooms
+                    "validation/investigations/freesurfer-mris-place-surface-spec-check/",  # track E's model of specs/freesurfer-mris-place-surface.md section 8 (2026-12-24): closed to them too
+                    "validation/investigations/freesurfer-mri-fill-spec-check/",  # track E's models of specs/mri_fill.md sections 4.5 and 6 (2026-12-24): closed to the volume programs' clean room
+                    "validation/investigations/freesurfer-libm-inventory/",
+                    # track D's replica checks (written by the replicas' author, who read GSL, Burkardt and FreeSurfer):
+                    # closed to FreeSurfer's clean-room implementers (2026-11-13); the FreeSurfer probes (fs-*,
+                    # x87-extended) are closed by the probe rule's family (_probe_family)
+                    "validation/investigations/freesurfer-gsl-replica-check/",
+                    "validation/investigations/freesurfer-spline-replica-check/",
+                    "validation/investigations/freesurfer-surfio/",
+                    # track A's checks of fs.core (they run the replica): closed (2026-11-13)
+                    "validation/investigations/freesurfer-core/",
+                    # the replay tool and the unit oracle's harness, written from FreeSurfer's source: a FreeSurfer
+                    # clean-room implementer runs them (black box) but never reads them (2026-11-12)
+                    "validation/src/larmorx_validation/freesurfer/",
+                    "validation/src/larmorx_validation/freesurfer_unit.py",
+                )
             )
+            or re.match(r"^docs/findings/freesurfer-[^/]+\.md$", rel)
         )
-        or re.match(r"^docs/findings/freesurfer-[^/]+\.md$", rel)
-    ) and not rel.endswith("-clean-room.md"):
+        and not rel.endswith("-clean-room.md")
+    ):
         return restricted("R11", "FreeSurfer", op, rel)
     # the spec writer's models of specs/glibc-random.md and glibc-qsort.md (track D, 2026-11-12 and 13; it read glibc's
     # random.c and msort.c): closed

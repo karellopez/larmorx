@@ -5,10 +5,10 @@
 - **Validated:** larmorx-gpl workbench wb_command -surface-apply-affine (the replica, crates-gpl/larmorx-gpl-workbench)
 - **Reference:** Connectome Workbench 2.2.1, the official Linux build (GCC 9.4), one thread, in a folder made for the case
 - **Test data:** larmorx-testdata `52e371aab0ac`, tier `standard`
-- **Generated:** 2026-12-23 on Linux x86_64, with `python -m larmorx_validation parity workbench-surface-apply-affine --tier standard`
-- **Original programs:** 350 runs: 62 from the oracle cache, 288 run (210 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
+- **Generated:** 2026-12-24 on Linux x86_64, with `python -m larmorx_validation parity workbench-surface-apply-affine --tier standard`
+- **Original programs:** 372 runs: 14 from the oracle cache, 358 run (210 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
-**Compared:** 134 chosen lines and the drawn ones; each in both modes: exit status, both streams and every file, byte for byte.
+**Compared:** 156 chosen lines and the drawn ones; each in both modes: exit status, both streams and every file, byte for byte.
 
 ## Thresholds
 
@@ -29,7 +29,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (77a1a383936b) |
+| larmorx | 0.1.0rc1 (217e53b9eb08) |
 | larmorx-testdata | 52e371aab0ac |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |

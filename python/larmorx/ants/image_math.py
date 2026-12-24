@@ -37,6 +37,14 @@ __all__ = [
 
 _STEM, _EXTENSION = "lx-output", ".nii.gz"
 _OUTPUT = _STEM + _EXTENSION
+#: The operations whose output is a table: their output's name ends in ``.csv``.
+_TABLES = {
+    "ComputeTimeSeriesLeverage",
+    "DiceAndMinDistSum",
+    "LabelStats",
+    "ROIStatistics",
+    "TimeSeriesToMatrix",
+}
 
 
 class ImageMathError(RuntimeError):
@@ -60,6 +68,15 @@ def _operand(value: Any, index: int, inputs: dict[str, Any]) -> str:
     return name
 
 
+def _read(value: Any) -> Any:
+    """An image in memory: a path is read (an operation that writes over it must not)."""
+    if isinstance(value, (str, os.PathLike)):
+        from larmorx.io import load
+
+        return load(value)
+    return value
+
+
 @dataclass(frozen=True)
 class ImageMathOutputs:
     """What an ImageMath operation writes and prints (:func:`image_math_outputs`)."""
@@ -67,9 +84,12 @@ class ImageMathOutputs:
     #: The images by what the operation adds to the output's name: ``""`` for the output
     #: itself, ``"0001"``, ``"0002"``, ... (``AverageLabels``), ``"0"``, ``"1"``, ...
     #: (``CoordinateComponentImages``, ``SplitAlternatingTimeSeries``), ``"_Mask"``
-    #: (``MajorityVoting`` with a fraction).
+    #: (``MajorityVoting`` with a fraction), ``"_corrected"`` (``CompCorrAuto``), ``"face"``
+    #: (``EnumerateLabelInterfaces``, which puts it before the name). An operation that takes
+    #: names for further outputs gets them as ``lx-output<key>.nii.gz``.
     images: dict[str, Image] = field(default_factory=dict)
-    #: The text file it writes (``ConvertImageToFile``, ``CountVoxelDifference``), else empty.
+    #: The text file it writes (``ConvertImageToFile``, ``LabelStats``), else empty; the table of
+    #: ``DiceAndMinDistSum``, which writes a log too.
     text: str = ""
     #: What it prints (``PearsonCorrelation``, ``MinMaxMean``, ``Where``, ``total``, ...).
     printed: str = ""
@@ -87,9 +107,19 @@ def _run(
     check(upstream_defects)
     inputs: dict[str, Any] = {}
     args = [str(int(dimension)), output, operation]
-    args += [_operand(v, i, inputs) for i, v in enumerate(operands)]
+    if operation == "Check3TissueLabeling" and len(operands) == 7:
+        # It reads its output and its last three operands, and writes over them.
+        labels, *operands = operands  # type: ignore[assignment]
+        inputs[output] = memory_image(_read(labels))
+        args += [_operand(v, i, inputs) for i, v in enumerate(operands[:3])]
+        for k, v in enumerate(operands[3:], 1):
+            name = f"{_STEM}{k}{_EXTENSION}"
+            inputs[name] = memory_image(_read(v))
+            args.append(name)
+    else:
+        args += [_operand(v, i, inputs) for i, v in enumerate(operands)]
     code, out, err, produced = _core.ants_program(
-        "ImageMath", args, inputs, [_STEM + "*"], n_threads, upstream_defects
+        "ImageMath", args, inputs, [_STEM + "*", f"face{_STEM}*"], n_threads, upstream_defects
     )
     for line in err.splitlines():
         warning = parse_line(line)
@@ -106,7 +136,8 @@ def _run(
             text = value
         else:
             data, affine, _descrip = value
-            images[name.removeprefix(_STEM).removesuffix(_EXTENSION)] = Image(data, affine)
+            key = name.replace(_STEM, "", 1).removesuffix(_EXTENSION)
+            images[key] = Image(data, affine)
     return ImageMathOutputs(images, text, out), err
 
 
@@ -121,9 +152,18 @@ def image_math_outputs(
     prints its result: everything it writes and prints, as :class:`ImageMathOutputs`.
 
     ``image_math_outputs("PearsonCorrelation", a, b).printed``,
-    ``image_math_outputs("SplitAlternatingTimeSeries", asl, dimension=4).images["0"]``.
+    ``image_math_outputs("SplitAlternatingTimeSeries", asl, dimension=4).images["0"]``,
+    ``image_math_outputs("LabelStats", labels, t1w).text``.
+
+    ``Check3TissueLabeling`` writes over the images it is given on the command line; here its
+    operands are the labels, the three priors and the three posteriors, and what it would write
+    comes back as ``images[""]`` (the labels) and ``images["1"]`` to ``["3"]`` (the posteriors).
     """
-    output = _STEM if operation == "CoordinateComponentImages" else _OUTPUT
+    output = _OUTPUT
+    if operation == "CoordinateComponentImages":
+        output = _STEM
+    elif operation in _TABLES:
+        output = f"{_STEM}.csv"
     outputs, _ = _run(operation, operands, output, dimension, n_threads, upstream_defects)
     return outputs
 

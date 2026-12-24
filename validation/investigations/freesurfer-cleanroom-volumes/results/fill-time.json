@@ -1,0 +1,40 @@
+{
+ "calls": {
+  "mri_fill": {
+   "call": "mri_fill -a cut.log -xform transforms/talairach.lta -segmentation aseg.presurf.mgz -ctab SubCorticalMassLUT.txt wm.mgz out.mgz",
+   "load": 64.7197265625,
+   "threads": {
+    "1": {
+     "freesurfer": [
+      61024.656486930326,
+      59308.474
+     ],
+     "larmorx": [
+      1710.9530710149556,
+      1494.6929999999945
+     ]
+    },
+    "4": {
+     "freesurfer": [
+      64456.649953033775,
+      61506.40100000001
+     ],
+     "larmorx": [
+      1285.436128033325,
+      1675.2959999999941
+     ]
+    },
+    "8": {
+     "freesurfer": [
+      49934.65651804581,
+      46763.621
+     ],
+     "larmorx": [
+      4326.97015395388,
+      1379.754000000025
+     ]
+    }
+   }
+  }
+ }
+}

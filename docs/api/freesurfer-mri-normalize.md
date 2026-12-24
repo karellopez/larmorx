@@ -12,14 +12,16 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 
 It has **a clean room** (`crates/larmorx-fs-volumes`, Apache-2.0) in `pip install larmorx`, written from
 [`specs/mri_normalize.md`](../../specs/mri_normalize.md) and runs of FreeSurfer's program only
-([PROVENANCE](../../crates/larmorx-fs-volumes/PROVENANCE.md)). `implementation="auto"` (the default) and `"clean-room"`
-run it. Its replica belongs to a package of its own, `larmorx-freesurfer`, which is not released yet: until then
-`"replica"` raises `NotImplementedError` in Python and ends the command with exit status 127.
+([PROVENANCE](../../crates/larmorx-fs-volumes/PROVENANCE.md)). `implementation="clean-room"` runs it. `"replica"` runs
+FreeSurfer's exact replica, the program of a package of its own, `larmorx-freesurfer` (built from `crates-freesurfer/`
+until its first release), and `"auto"` (the default) takes the replica where that program is found. Without it
+`"replica"` raises `larmorx.ReplicaNotFoundError` in Python and ends the command with exit status 127.
 
 With `upstream_defects="reproduce"` it gives FreeSurfer's exit status, output, messages and files on every case compared
 ([the record](../validation/freesurfer-normalize.md)). By default it differs only where a defect below is corrected.
 
-**Not yet:** `-surface` and `-interior` (they need larmorx's surfaces) and `-atlas`: one line says so, exit status 1.
+**Not yet:** `-surface` and `-interior` (they need larmorx's surfaces): one line says so, exit status 1; with `-d`, some of
+the lines about the voxel within the passes.
 recon-all and fMRIPrep use none of them.
 
 **Speed.** recon-all's two calls take some 3 seconds each on one thread, FreeSurfer's a minute or more. The field of the
@@ -30,7 +32,7 @@ ANALYZE pairs, COR folders, bshort and bfloat slices.
 
 ## Python
 
-`lx.freesurfer.mri_normalize(image, output=None, *, scan=None, segmentation=None, mask=None, control_points=None, only_control_points=False, one_dimensional=True, max_gradient=None, passes=2, above=None, below=None, sigma=None, gentle=False, prune=False, implementation="auto", upstream_defects="fix", n_threads=1)`
+`lx.freesurfer.mri_normalize(image, output=None, *, scan=None, segmentation=None, mask=None, control_points=None, only_control_points=False, one_dimensional=True, max_gradient=None, passes=2, above=None, below=None, sigma=None, gentle=False, prune=False, implementation="auto", rounding="auto", upstream_defects="fix", n_threads=1)`
 
 ```python
 import larmorx as lx
@@ -53,6 +55,7 @@ Volumes are files or images in memory. It returns the head as an `Image` of byte
 | `-mprage`, `-mgh_mprage`; `-washu_mprage` | `scan="mprage"`, `"washu-mprage"` | control points up to 15, or 22, below 110 (without them 10) |
 | `-aseg <v>`, `-segmentation <v>` | `segmentation` | the first division from the middle of the labels' white matter (2 and 41) |
 | `-mask <v>` | `mask` | the voxels where it is 0 become 0 first |
+| `-atlas <atlas> <transform> <n>` | | control points only where an atlas (`.gca`) has brain, or within `n` voxels of it |
 | `-f <file>`; `-fonly <file>`, `-file_only`, `-fileonly` | `control_points`; `only_control_points=True` | control points that a person set, with those found or alone |
 | `-label <file>`; `-lonly <file>`, `-label_only`, `-labelonly` | | the same from a label |
 | `-no-gentle-cp`, `-gentle-cp` | | whether a first division uses a person's points alone |
@@ -74,7 +77,8 @@ Volumes are files or images in memory. It returns the head as an `Image` of byte
 | `-d <c> <r> <s>` | | tells of a voxel; what FreeSurfer tells of it within the passes is not complete yet |
 | `--help`, `--usage`, `-u`, `-?`; `--version`, `--all-info` | | FreeSurfer's texts |
 | `LARMORX_UPSTREAM_DEFECTS`, `--upstream-defects` | `upstream_defects` | `fix` (default) or `reproduce` |
-| `LARMORX_IMPLEMENTATION`, `--implementation` | `implementation` | `auto` or `clean-room` |
+| `LARMORX_IMPLEMENTATION`, `--implementation` | `implementation` | `auto`, `replica` or `clean-room` |
+| `LARMORX_ROUNDING`, `--rounding` | `rounding` | the replica's alone: `auto` (default), `exact` or `original` ([architecture](../architecture.md)) |
 
 `FS_THRESH_CTRL` (control points in dark voxels), `RAN` (noise), `NO_AVERAGE305` and `WRITE_CONTROL_POINTS` work as in
 FreeSurfer.

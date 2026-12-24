@@ -45,11 +45,15 @@ here with GCC 14.3 (`scripts/build_workbench_oracle.sh`).
 | WB-18 | c | `SurfaceResamplingHelper::computeWeightsAdapBaryArea` | `currentAreas / correctionSum` with a sum of 0 |
 | WB-19 | a | `SignedDistanceHelperBase::addTriangle` | the split test passes for triangles at one point, and a box between two neighbouring `float`s is its own child: endless recursion |
 | WB-20 | c | `AlgorithmMetricFillHoles`, `AlgorithmMetricRemoveIslands` | `float thisArea = (int)areas[i].first` |
+| WB-21 | a | `AlgorithmMetricDilate` | the loop over all columns sets `badNodeMap = columnNum`, which is -1 there, not `thisCol`: `columnDataPointers[-1]` |
+| WB-22 | a | `AlgorithmMetricDilate` | the comparison of the numbers of maps stands in the block that has just thrown for the number of vertices |
+| WB-23 | a | `RibbonMappingHelper`, `precomputeWeightsMyelin` | `(int)ceil(...)`, `(int)floor(...) + 1` of any `float`: 0x80000000 on x86-64 |
+| WB-24 | a | `precomputeWeightsMyelin` | `thickness->getValuePointerForColumn(0)[node]` for every vertex of the surface |
 
 WB-11 cannot come from the spheres fMRIPrep uses, which have no such triangle; a registration that collapses an edge
 gives one.
 
-fMRIPrep's own calls meet none of WB-12 to WB-20, but for WB-20, whose condition (two parts of a region whose areas differ by
+fMRIPrep's own calls meet none of WB-12 to WB-24, but for WB-20, whose condition (two parts of a region whose areas differ by
 less than 1 mm² around the largest) a real cortex does not have, and WB-17, which needs a flat surface.
 
 ## Kept as it is
@@ -61,7 +65,21 @@ less than 1 mm² around the largest) a real cortex does not have, and WB-17, whi
 - `-nifti-output-range` goes through `float`; `NiftiIO::convertWrite` takes `::floor(double)` of its `long double` sum (the
   header is inside `namespace caret`, without `std::`'s overloads), so whole numbers above 2^53 are rounded first.
 - `FLOAT128` volumes hold x86's 80-bit `long double` in 16 bytes, not IEEE's 128-bit number.
-- `-metric-dilate -match-maps` uses the selected column, -1 without `-column`: for the relay that ports it.
+- `-metric-dilate -data-roi` without `-bad-vertex-roi`: a vertex of value 0 *outside* the region is bad and gets a value too; the
+  help says that only vertices with data are. The HCP's pipelines and fMRIPrep mask afterwards.
+- `-metric-dilate`: with a region the mean is a `double` sum over `float` weights computed once; without one, `float` sums in one
+  pass. The two differ in the last bits for the same vertices and weights. NaN as the distance passes the check (`distance < 0`)
+  and reaches the neighbours alone.
+- `-ribbon-constrained -gaussian`: the distances come from the signed distance's algorithm with the exact limit 3 times the
+  largest sigma and its *default* approximate limit of 20 mm (the call gives one argument fewer than its comment suggests: the
+  first 3 sigma is the fill value). Voxels beyond 3 of the largest sigma so have approximate distances; their weights are below
+  0.011 of a voxel on the surface.
+- `-interpolate` leaves `-gaussian`'s distances exact (`SignedDistanceHelper::dist` at each point).
+- `-myelin-style` with sigma 0 divides 0 by 0: every value is NaN.
+- `validateSpline` runs for volumes of one slice too, whose splines are never used: it reads one value before a row of one
+  (`data[length - 2]`); larmorx only gives the warning about values that are no numbers.
+- Of two NaN in one sum the official build keeps the accumulator's in the ribbon's means and in the dilation, and the new one's in
+  `-interpolate`'s: the compiler's order of operands. Seen only with NaN of either sign in one volume.
 - `int tempindex`: more than 2^31 voxels overflow; larmorx refuses such a volume.
 - A mask of several columns: only the first counts, silently.
 - `hasNodeCorrespondence` accepts triangles turned over: two spheres of one mesh with opposite orientation.
@@ -73,7 +91,7 @@ less than 1 mm² around the largest) a real cortex does not have, and WB-17, whi
 
 ## Arithmetic
 
-Everything in the three commands is `float`, as written: `Vector3D` (each operation rounded), sums in `double` only in
+Everything in these commands is `float`, as written: `Vector3D` (each operation rounded), sums in `double` only in
 `MatrixFunctions` products, no contraction into fused operations on x86-64. `FloatMatrix::inverse` of a 4 x 4 matrix
 reduces the 4 x 8 matrix with `rref_big` (forward, then back from the last pivot), not the plain Gauss-Jordan of
 narrower ones: the last bit differs for dense matrices. Qt prints -0 as `0` and rounds exact ties away from zero, unlike
@@ -97,8 +115,19 @@ thread:
 | `-metric-fill-holes`; `-metric-remove-islands` is the same work | 353 / 357 | 847 / 217 | 761 / 150 | 111 / 21 |
 | `-surface-affine-regression` | 259 / 130 | 266 / 85 | 317 / 80 | 66 / 28 |
 | `-surface-modify-sphere` | 583 / 430 | 621 / 406 | 553 / 401 | 56 / 20 |
+| `-volume-to-surface-mapping`, fMRIPrep's, 240 volumes of 50 x 54 x 39 voxels (load 45 to 60 from here on) | 21442 / 5768 | 12310 / 2935 | 10788 / 2014 | 502 / 232 |
+| the same, 1 volume | 12853 / 1561 | 5408 / 978 | 4039 / 688 | |
+| the same, `-thin-columns -gaussian 0.8` | 29805 / 2451 | 8903 / 1021 | 6004 / 857 | 472 / 185 |
+| the same, `-interpolate TRILINEAR` | 13684 / 1492 | 4974 / 722 | 3453 / 563 | |
+| `-trilinear`, 240 volumes | 6943 / 5931 | 6949 / 2598 | 7333 / 2021 | |
+| `-cubic`, 240 volumes | 10501 / 9553 | 9723 / 4097 | 11210 / 3743 | 387 / 226 (8 threads) |
+| `-myelin-style`, 1 volume | 2060 / 548 | 1759 / 719 | 1946 / 525 | |
+| `-metric-dilate`, fMRIPrep's, 240 columns | 142115 / 5863 | 44742 / 3314 | 25847 / 3909 | 569 / 264 |
+| the same, a mean, 1 column | 5185 / 2790 | 3984 / 1692 | 4126 / 1632 | |
+| `-surface-apply-warpfield` | 739 / 558 | 742 / 725 | 1088 / 666 | 70 / 36 |
 
-Workbench uses its threads in the signed distance and the resamplers' searches, and runs everything else on one. Most of
+Workbench uses its threads in the signed distance, the resamplers' searches, the ribbon, the means of each map and the
+dilation, and runs everything else on one. Most of
 larmorx's time in the small commands is deflate at level 6 (`larmorx_core::zlib`, a translation of zlib 1.2.11 for the same
 bytes): of 380 ms of `-surface-apply-affine`, 297 are the larger array's one zlib stream, which cannot be shared among
 threads without other bytes; reading takes 49 (XML 32, base64 and inflating 17, in one pass each).
@@ -114,3 +143,18 @@ threads without other bytes; reading takes 49 (XML 32, base64 and inflating 17, 
   triangle's own range, the octree decides, as the original's boxes would.
 - The octree: grown level by level and in parallel. The original inserts one triangle after the other and splits a leaf at the
   first multiple of 50 whose test passes; the children then get every triangle in the same order, so the tree is the same.
+
+**Where the speed of the mapping and the dilation comes from** (`src/ribbon.rs`, `src/geodesic.rs`, `src/dilation.rs`):
+
+- The ribbon: the original asks each of a voxel's 27 points against each of some 36 triangles. In a volume with a vertical
+  axis (any fMRIPrep makes) the points above each other share the outline test: it is made once for each column of points,
+  eight triangles at a time in the processor's widest vectors, and a point then only compares its height with the planes of
+  the few triangles that are left. In a turned volume every point has its own test, still eight at a time.
+- The weights are kept as a voxel's number and a `float` (8 bytes; the original's have 32) in one list.
+- `-gaussian`: the volume of distances is only made when a voxel's exact distance is not certain to be what it would hold
+  (`near_distances`); else each weight's voxel is measured alone.
+- `-interpolate`: the points' places in voxels, the region's values and the bell are worked out once, not for every map.
+- The dilation: without a region the original searches anew for every column. Columns that are 0 at the same vertices (all
+  volumes of a run, where the ribbon meets no voxel) share one search: 240 for one.
+- A volume's maps are read one ahead of their conversion; a scaled value is worked out in `double` when that settles the
+  original's 80-bit result (`source.rs`, `scaled`), else in 80 bits.

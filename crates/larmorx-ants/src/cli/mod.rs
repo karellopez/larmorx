@@ -24,6 +24,7 @@ pub mod resample_image;
 pub mod resample_image_by_spacing;
 pub mod smooth_image;
 pub mod threshold_image;
+pub(crate) mod transforms;
 
 use std::io::Write;
 use std::path::Path;

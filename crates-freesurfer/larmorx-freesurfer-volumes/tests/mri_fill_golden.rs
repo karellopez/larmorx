@@ -15,12 +15,12 @@ use larmorx_core::defects::UpstreamDefects;
 use sha2::{Digest, Sha256};
 
 /// Recorded 2026-11-25 by `prog.py --golden` from the official program on Linux x64 (the port's
-/// `reproduce` gives the same): eight cases.
-const OFFICIAL_SHA256: &str = "ec22af2bfebe2c0a95509cf74b3fa75b45929cee850be0dc8aff378c2403edf5";
+/// `reproduce` gives the same): ten cases.
+const OFFICIAL_SHA256: &str = "859e66091384e4b7e91201962b8d931e6aa4e92512d8ce17e31dd0fc1beef314";
 /// The port's default on Linux x64 (`cases_digest(Fix)`): `-lhonly` without a segmentation
 /// refills only the left hemisphere (FS-1301), an error for `-rval` without its value (FS-1292),
-/// status 1 for the unwritten output (FS-1299).
-const FIX_SHA256: &str = "23ad50df36543734ae8503e53ce4ea80e8a25b365750565e02449d33fa49c08b";
+/// status 1 for the unwritten output (FS-1299), an error for the morph cut short (FS-2070).
+const FIX_SHA256: &str = "96981d6944936e231eec1ab2de77abb20b9244863656dee1fc84e6d82ae7d69f";
 
 fn cases_digest(mode: UpstreamDefects) -> String {
     let dir = tempfile::tempdir().expect("a folder");

@@ -5,10 +5,10 @@
 
 What it shows: the replica `crates-freesurfer/larmorx-freesurfer-recon` gives the official programs' results with
 `--upstream-defects reproduce`, case by case, and by default differs only where it names a defect. Queue items 3.7-01 to 3.7-13
-(track A, relays 81 to 83).
+(track A, relays 81 to 84).
 
 - `check.py <set>` (`helpers`, `records`, `steps`; printed with `-dontrun`: `volumes`, `surfaces`, `last`; real runs: `runs`, `surface-runs`,
-  `last-runs`, `long`, `long-runs`, `random-runs`, `random-surfaces`, `random-last`, `random-long`, each of the last four also with `:<seed>`): whole runs. The cases, the folder each runs in and the canonical text of a run
+  `last-runs`, `long`, `long-runs`, `edits`, `random-runs`, `random-surfaces`, `random-last`, `random-long`, each of the last four also with `:<seed>`): whole runs. The cases, the folder each runs in and the canonical text of a run
   come from the crate's example `fs_recon_probe` (`tests/fs_recon/cases.rs`), the same for both sides. Every run has a
   `/tmp` of its own (`bwrap`), because the script leaves files there. In the real runs both sides run with the same stand-ins for the
   programs of the steps (`tests/fs_recon/stand_in.rs`; the official script finds them first on its `PATH`), so whole streams take seconds.
@@ -27,7 +27,7 @@ What it shows: the replica `crates-freesurfer/larmorx-freesurfer-recon` gives th
 ```bash
 source scripts/orchestration/env.sh
 (cd crates-freesurfer && cargo build --release -p larmorx-freesurfer-recon -p larmorx-freesurfer-cli --bins --examples)
-for s in helpers records steps volumes surfaces last runs surface-runs last-runs random-runs random-surfaces random-last long long-runs random-long; do scripts/orchestration/boxed.sh 10 python -P validation/probes/fs-recon-all/check.py $s --show --json <out>/$s.json; done
+for s in helpers records steps volumes surfaces last runs surface-runs last-runs random-runs random-surfaces random-last long long-runs edits random-long; do scripts/orchestration/boxed.sh 10 python -P validation/probes/fs-recon-all/check.py $s --show --json <out>/$s.json; done
 for s in steps dontrun; do scripts/orchestration/boxed.sh 10 python -P validation/probes/fs-recon-all/recorded.py $s --json <out>/recorded-$s.json; done
 for s in calls flags random; do scripts/orchestration/boxed.sh 8 python -P validation/probes/fs-recon-all/variables.py $s --json <out>/$s.json; done
 scripts/orchestration/boxed.sh 10 python -P validation/probes/fs-recon-all/smriprep_calls.py --json <out>/smriprep.json

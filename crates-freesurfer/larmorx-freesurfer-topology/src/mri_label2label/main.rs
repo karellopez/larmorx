@@ -84,11 +84,13 @@ use larmorx_freesurfer_surf::labelmap::{
 use larmorx_freesurfer_surf::labelsurf::{
     label_dilate, label_erode, label_remove_holes_surf, mris_label_invert, mris_label2mask,
 };
+use larmorx_freesurfer_surf::look::read_to_look;
 use larmorx_freesurfer_surf::metric::average_radius;
 use larmorx_freesurfer_surf::mht::Mht;
 use larmorx_freesurfer_surf::mhtfind::VertexPositions;
 use larmorx_freesurfer_surf::mp::{compute_metric_properties, scale_brain};
 use larmorx_freesurfer_surf::mris::Mris;
+use larmorx_freesurfer_surf::nearest::VertexGrid;
 use larmorx_freesurfer_surf::props::find_closest_vertex;
 use larmorx_freesurfer_surf::readwrite;
 use larmorx_freesurfer_surf::surfvals::{SurfVals, load_surf_vals};
@@ -171,6 +173,18 @@ fn read_surface(
 ) -> Result<Option<Mris>, Fatal> {
     let dir = r.dir;
     readwrite::read(g, sg, &mut io(r), dir, name, true)
+}
+
+/// [`read_surface`] for the mapping, which reads the vertices, their normals and their neighbours
+/// alone (`look::read_to_look`: the same ones, without the rest of `MRISread`'s work).
+fn read_to_map(
+    g: &mut Globals,
+    sg: &mut SurfGlobals,
+    r: &mut Run,
+    name: &str,
+) -> Result<Option<Mris>, Fatal> {
+    let dir = r.dir;
+    read_to_look(g, sg, &mut io(r), dir, name, true)
 }
 
 /// `MRIread(name)`.
@@ -724,7 +738,7 @@ fn surface_mapping(
             Some(f) => f.clone(),
         };
         let _ = writeln!(r.out, "Reading source registration \n {name}");
-        let Some(mut s) = read_surface(g, sg, r, &name)? else {
+        let Some(mut s) = read_to_map(g, sg, r, &name)? else {
             return Err(fail(r, &format!("ERROR: could not read {name}")));
         };
         {
@@ -771,7 +785,7 @@ fn surface_mapping(
     let (mut trg_surf, mut trg_reg) = if trgsubject != "ico" {
         let name = format!("{sd}/{trgsubject}/surf/{trghemi}.{}", o.trgsurface);
         let _ = writeln!(r.out, "Reading target surface \n {name}");
-        let Some(ts) = read_surface(g, sg, r, &name)? else {
+        let Some(ts) = read_to_map(g, sg, r, &name)? else {
             return Err(fail(r, &format!("ERROR: could not read {name}")));
         };
         let name = match &o.trgsurfregfile {
@@ -780,7 +794,7 @@ fn surface_mapping(
             Some(f) => f.clone(),
         };
         let _ = writeln!(r.out, "Reading target registration \n {name}");
-        let Some(mut treg) = read_surface(g, sg, r, &name)? else {
+        let Some(mut treg) = read_to_map(g, sg, r, &name)? else {
             return Err(fail(r, &format!("ERROR: could not read {name}")));
         };
         if ts.nvertices != treg.nvertices {
@@ -834,9 +848,9 @@ fn surface_mapping(
             o.hashres,
         )?);
     }
-    // the tables' surfaces' positions, for the many searches (the same answers)
-    let trg_pos = trg_hash.as_ref().and_then(|h| h.vertex_positions(&trg_reg));
-    let src_pos = src_hash.as_ref().and_then(|h| h.vertex_positions(&src));
+    // the tables' surfaces by small cells, for the many searches (the same answers)
+    let trg_pos = trg_hash.as_ref().and_then(|h| Nearby::new(h, &trg_reg));
+    let src_pos = src_hash.as_ref().and_then(|h| Nearby::new(h, &src));
     if o.useprojfrac {
         let fname = format!("{sd}/{srcsubject}/surf/{srchemi}.thickness");
         let _ = writeln!(r.out, "Reading thickness {fname}");
@@ -1260,24 +1274,45 @@ fn surface_mapping(
     Ok(trglabel)
 }
 
-/// `MHTfindClosestVertexNo2(mht, mris, mris_for_v, vertex vno)`: through the table's surface's
-/// positions taken beforehand when there are some (`Mht::find_closest_vertex_no_xyz_at`, the same
-/// answer: the probe is the vertex's current position, as the table's position set; `vno` is
-/// always one of `mris_for_v`'s here).
+/// A table's surface for many searches: its vertices' positions taken once, and the vertices by
+/// small cells of space (`nearest::VertexGrid`), which looks at some dozens of vertices where the
+/// table's 16 mm buckets hold thousands.
+struct Nearby {
+    at: VertexPositions,
+    grid: VertexGrid,
+}
+
+impl Nearby {
+    /// `None` for a table of another set of positions than the current ones.
+    fn new(h: &Mht, mris: &Mris) -> Option<Nearby> {
+        (h.which() == CURRENT_VERTICES).then_some(())?;
+        Some(Nearby {
+            at: h.vertex_positions(mris)?,
+            grid: VertexGrid::new(mris),
+        })
+    }
+}
+
+/// `MHTfindClosestVertexNo2(mht, mris, mris_for_v, vertex vno)`:
+/// through [`Nearby`] when there is one (`VertexGrid::closest_in_table`, the same answer: the probe
+/// is the vertex's current position, as the table's position set; `vno` is always one of
+/// `mris_for_v`'s here).
 #[allow(clippy::too_many_arguments)]
 fn closest_no2(
     g: &mut Globals,
     r: &mut Run,
     h: &Mht,
-    pos: Option<&VertexPositions>,
+    near: Option<&Nearby>,
     mris: &Mris,
     mris_for_v: &Mris,
     vno: i32,
 ) -> Result<(i32, f32), Fatal> {
-    match pos {
-        Some(pos) if h.which() == CURRENT_VERTICES && (0..mris_for_v.nvertices).contains(&vno) => {
+    match near {
+        Some(near) if (0..mris_for_v.nvertices).contains(&vno) => {
             let v = mris_for_v.vertex(vno as usize);
-            h.find_closest_vertex_no_xyz_at(g, r.err, mris, pos, [v.x, v.y, v.z])
+            let (p, res) = ([v.x, v.y, v.z], f64::from(h.vres()));
+            near.grid
+                .closest_in_table(g, r.err, mris, (h, &near.at), res, p)
         }
         _ => h.find_closest_vertex_no2(g, r.out, r.err, mris, mris_for_v, vno),
     }

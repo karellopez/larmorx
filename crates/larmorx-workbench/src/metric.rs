@@ -14,7 +14,7 @@ use crate::report::Report;
 #[derive(Clone, Debug, Default)]
 pub struct Column {
     pub name: String,
-    /// Its colour settings; `None`: the defaults for its values ([`Column::settings`]).
+    /// Its colour settings, when its file has them ([`Column::settings`]).
     pub palette: Option<Palette>,
     pub values: Vec<f32>,
 }
@@ -144,8 +144,12 @@ impl Metric {
             .iter()
             .map(|c| {
                 let mut entries = Metadata::default();
-                entries.set(NAME, c.name.as_str());
-                entries.set(PALETTE, c.settings().text());
+                if !c.name.is_empty() {
+                    entries.set(NAME, c.name.as_str());
+                }
+                if let Some(p) = &c.palette {
+                    entries.set(PALETTE, p.text());
+                }
                 Given {
                     intent: NORMAL,
                     dims: vec![self.vertices],

@@ -38,7 +38,6 @@ pub fn project_unproject(
     let points = scaled(&sphere.points);
     let (before, after) = (scaled(&to.points), scaled(&from.points));
     let triangles = &to.triangles;
-    let find = |flat| Nearest::new(&before, triangles, flat).all(&points);
     let place = |s: &Spot| {
         let corners = triangles[s.triangle as usize].map(|v| after[v as usize].map(f64::from));
         let p: [f64; 3] = std::array::from_fn(|k| {
@@ -52,23 +51,30 @@ pub fn project_unproject(
     let places = |spots: &[Spot]| -> Vec<[f32; 3]> {
         spots.par_iter().with_min_len(SOME).map(place).collect()
     };
-    let mut out = places(&find(Flat::Edges));
-    // WB-11: triangles that Workbench takes for half-lines
-    if triangles
-        .iter()
-        .any(|t| before[t[0] as usize] == before[t[1] as usize])
-    {
-        let other = places(&find(Flat::HalfLine));
-        let changed = out
-            .iter()
-            .zip(&other)
-            .filter(|(a, b)| !a.iter().zip(*b).all(|(x, y)| (x - y).abs() <= 1e-3))
-            .count();
+    let tree = Nearest::new(&before, triangles, Flat::Edges);
+    if tree.crowded() {
+        report.defect(
+            &defects::WB_19,
+            "a surface has 50 or more triangles at one place",
+        );
+    }
+    let mut out = places(&tree.all(&points));
+    if tree.odd() {
+        let tree = Nearest::new(&before, triangles, Flat::AsFound);
+        let spots = tree.all(&points);
+        let other = places(&spots);
+        let apart =
+            |a: &[f32; 3], b: &[f32; 3]| !a.iter().zip(b).all(|(x, y)| (x - y).abs() <= 1e-4);
+        let changed = out.iter().zip(&other).filter(|(a, b)| apart(a, b)).count();
         if changed > 0 {
-            report.defect(
-                &defects::WB_11,
-                format!("{changed} vertices go to another place"),
-            );
+            for (defect, n) in [&defects::WB_11, &defects::WB_25]
+                .into_iter()
+                .zip(tree.beyond(&spots))
+            {
+                if n > 0 {
+                    report.defect(defect, format!("{changed} vertices go to another place"));
+                }
+            }
             if !report.fix() {
                 out = other;
             }

@@ -12,10 +12,12 @@
 //!
 //! **Which numbers.** A triangle has a frame of its own in single precision: its first corner, the
 //! direction to its second one, and the direction across to its third. A point goes to its foot in that
-//! frame; inside the triangle the shares are the areas between the foot and two corners each, outside
-//! they follow from the foot on the nearest edge. Workbench's own numbers on triangles as thin as a
-//! thousandth of their length show this arithmetic (measured 2026-12-24 with the official program: equal
-//! to 1e-6, where exact geometry is 7e-3 away), so on these too the answers are the same.
+//! frame. Inside the triangle the shares are the areas between the foot and two corners each; outside
+//! they follow from the nearest place of an edge. A triangle whose frame has no right angle to a
+//! hundredth, because it is all but a line, is its three edges. This arithmetic, with the order in which
+//! edges are asked, was worked out from the official program's answers alone (2026-12-24: 44,000
+//! triangles, thin and flat ones among them, at points around them, on their edges and at their corners;
+//! `validation/investigations/workbench-cleanroom/triangle.py`): it gives Workbench's shares bit for bit.
 //!
 //! The answer is the triangle at the least distance, of equal ones the one with the lowest number: it
 //! depends neither on the order of the points nor on the threads.
@@ -52,8 +54,10 @@ struct Frame {
     corner: V3,
     along: V3,
     across: V3,
-    second: f32,
-    third: [f32; 2],
+    /// The three corners in the frame.
+    places: [V2; 3],
+    /// The two directions are at right angles, to a hundredth.
+    right: bool,
 }
 
 /// The boxes of eight nodes of the level below: their least and greatest coordinates.
@@ -71,11 +75,11 @@ const EMPTY: Node = Node {
 /// How a triangle without an inside counts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Flat {
-    /// As its edges, which are its longest one.
+    /// As its edges.
     Edges,
-    /// As its edges too, but as the half-line from its first two corners through the third when those two
-    /// are at one place, as Workbench has it (WB-11).
-    HalfLine,
+    /// As Workbench has it: as its edges too, but where its frame passes for a right one as a half-line
+    /// (its first two corners at one place, WB-11) or a half-plane (WB-25).
+    AsFound,
 }
 
 /// A surface's triangles, ready to be asked for the nearest one.
@@ -87,8 +91,8 @@ pub struct Nearest<'a> {
     levels: Vec<Vec<Node>>,
     /// Triangles without an inside.
     flat: Vec<u32>,
-    /// Triangles that count as half-lines: they are in no leaf.
-    half_lines: Vec<u32>,
+    /// Those of them that count as half-lines or half-planes: they are in no leaf.
+    open: Vec<u32>,
 }
 
 /// The place on a surface nearest to a point.
@@ -102,6 +106,7 @@ pub struct Spot {
 }
 
 type V3 = [f32; 3];
+type V2 = [f32; 2];
 
 #[inline(always)]
 fn sub(a: V3, b: V3) -> V3 {
@@ -127,52 +132,129 @@ fn unit(a: V3) -> (V3, f32) {
     if l > 0.0 {
         (a.map(|v| v / l), l)
     } else {
-        ([0.0; 3], 0.0)
+        ([0.0; 3], l)
     }
+}
+
+fn dot2(a: V2, b: V2) -> f32 {
+    a[0] * b[0] + a[1] * b[1]
+}
+
+fn unit2(a: V2) -> (V2, f32) {
+    let l = dot2(a, a).sqrt();
+    if l > 0.0 {
+        (a.map(|v| v / l), l)
+    } else {
+        ([0.0; 2], l)
+    }
+}
+
+/// The edges in the order they are asked: of two that are equally near the first one counts.
+const EDGES: [(usize, usize); 3] = [(2, 0), (0, 1), (1, 2)];
+
+/// The share of the edge's first corner `a` at a place on it.
+fn share(at: V3, a: V3, b: V3) -> f32 {
+    let (along, side) = unit(sub(b, a));
+    dot(sub(b, at), along) / side
+}
+
+/// Both corners' shares.
+fn shares(i: usize, j: usize, first: f32) -> V3 {
+    let mut out = [0.0; 3];
+    out[i] = first;
+    out[j] = 1.0 - first;
+    out
 }
 
 impl Frame {
     fn of([a, b, c]: [V3; 3]) -> Frame {
-        let (along, second) = unit(sub(b, a));
-        let to = sub(c, a);
-        let x = dot(to, along);
-        let (across, y) = unit([
-            to[0] - along[0] * x,
-            to[1] - along[1] * x,
-            to[2] - along[2] * x,
-        ]);
+        let (second, third) = (sub(b, a), sub(c, a));
+        let (along, _) = unit(second);
+        let x = dot(third, along);
+        let (across, height) = unit(std::array::from_fn(|k| third[k] - along[k] * x));
+        let place = |v: V3| [dot(v, along), dot(v, across)];
         Frame {
             corner: a,
             along,
             across,
-            second,
-            third: [x, y],
+            places: [[0.0; 2], place(second), place(third)],
+            // (written so that numbers that are none do not make it wrong)
+            right: height != 0.0 && !(dot(along, across).abs() > 0.01),
         }
     }
 
-    /// A point's place in the frame, and its foot in the triangle's plane.
-    fn foot(&self, p: V3) -> ([f32; 2], V3) {
-        let to = sub(p, self.corner);
-        let (x, y) = (dot(to, self.along), dot(to, self.across));
-        (
-            [x, y],
-            std::array::from_fn(|k| self.corner[k] + self.along[k] * x + self.across[k] * y),
-        )
+    /// A place in the frame as one in space.
+    fn point(&self, at: V2) -> V3 {
+        std::array::from_fn(|k| self.corner[k] + (self.along[k] * at[0] + self.across[k] * at[1]))
     }
 
-    /// Whether a place in the frame is inside the triangle.
-    fn holds(&self, [x, y]: [f32; 2]) -> bool {
-        let [cx, cy] = self.third;
-        y > 0.0 && cy * x - cx * y > 0.0 && (cx - self.second) * y - cy * (x - self.second) > 0.0
+    /// The place of the triangle nearest to `p`, and the three shares there; `c`: its corners.
+    fn nearest(&self, p: V3, c: &[V3; 3]) -> (V3, V3) {
+        let to = sub(p, self.corner);
+        let x = [dot(to, self.along), dot(to, self.across)];
+        let mut best: Option<(f32, V3, V3)> = None;
+        for (i, j) in EDGES {
+            let (a, b, k) = (self.places[i], self.places[j], self.places[3 - i - j]);
+            let (n, side) = unit2([a[0] - b[0], a[1] - b[1]]);
+            let from = [x[0] - b[0], x[1] - b[1]];
+            let across = [k[0] - b[0], k[1] - b[1]];
+            let t = dot2(across, n);
+            let inwards = [across[0] - n[0] * t, across[1] - n[1] * t];
+            if !(dot2(from, inwards) < 0.0) {
+                continue;
+            }
+            // the point is on the outer side of this edge
+            let t = dot2(from, n);
+            let (place, at, share) = if t <= 0.0 {
+                (b, c[j], 0.0)
+            } else if t >= side {
+                (a, c[i], 1.0)
+            } else {
+                let at = self.point([b[0] + n[0] * t, b[1] + n[1] * t]);
+                return (at, shares(i, j, share(at, c[i], c[j])));
+            };
+            let far = [x[0] - place[0], x[1] - place[1]];
+            let far = dot2(far, far);
+            if best.is_none_or(|b| far < b.0) {
+                best = Some((far, at, shares(i, j, share)));
+            }
+        }
+        if let Some((_, at, shares)) = best {
+            return (at, shares);
+        }
+        let q = self.point(x);
+        let to = c.map(|c| sub(c, q));
+        let area = |i: usize, j: usize| {
+            let n = cross(to[i], to[j]);
+            dot(n, n).sqrt()
+        };
+        let areas = [area(1, 2), area(0, 2), area(0, 1)];
+        let all = areas[0] + areas[1] + areas[2];
+        (q, areas.map(|a| a / all))
     }
 }
 
-/// The share of `b` at the place of the edge from `a` to `b` nearest to `p`.
-fn share(p: V3, a: V3, b: V3) -> f32 {
-    let side = sub(b, a);
-    let s = dot(sub(p, a), side) / dot(side, side);
-    // (an edge without a length is its first end)
-    if s > 0.0 { s.min(1.0) } else { 0.0 }
+/// The place of a triangle's edges nearest to `p`, and the three shares there.
+fn nearest_edge(p: V3, c: &[V3; 3]) -> (V3, V3) {
+    let mut best = (f32::INFINITY, c[0], [f32::NAN; 3]);
+    for (i, j) in EDGES {
+        let (n, side) = unit(sub(c[i], c[j]));
+        let t = dot(sub(p, c[j]), n);
+        let (at, first) = if t <= 0.0 {
+            (c[j], 0.0)
+        } else if t >= side {
+            (c[i], 1.0)
+        } else {
+            let at = std::array::from_fn(|k| c[j][k] + n[k] * t);
+            (at, share(at, c[i], c[j]))
+        };
+        let r = sub(p, at);
+        let far = dot(r, r);
+        if far < best.0 {
+            best = (far, at, shares(i, j, first));
+        }
+    }
+    (best.1, best.2)
 }
 
 /// The place of a point along the curve: ten bits of each coordinate, one after the other (Morton).
@@ -226,9 +308,9 @@ impl Leaf {
             self.along[k][i] = f.along[k];
             self.across[k][i] = f.across[k];
         }
-        self.second[i] = f.second;
-        self.third[0][i] = f.third[0];
-        self.third[1][i] = f.third[1];
+        self.second[i] = f.places[1][0];
+        self.third[0][i] = f.places[2][0];
+        self.third[1][i] = f.places[2][1];
         self.triangle[i] = triangle;
     }
 }
@@ -272,12 +354,13 @@ impl<'a> Nearest<'a> {
         let thin: Vec<u32> = (0..triangles.len() as u32)
             .into_par_iter()
             .with_min_len(1 << 14)
-            .filter(|&t| longest(corners(t)).is_some())
+            .filter(|&t| longest(corners(t)).1)
             .collect();
-        let halved = |&t: &u32| flat == Flat::HalfLine && corners(t)[0] == corners(t)[1];
-        let half_lines: Vec<u32> = thin.iter().copied().filter(halved).collect();
+        // (their frame passes for one of a triangle with an inside)
+        let passes = |&t: &u32| flat == Flat::AsFound && Frame::of(corners(t)).right;
+        let open: Vec<u32> = thin.iter().copied().filter(passes).collect();
         let mut order = sorted(&middles);
-        order.retain(|t| half_lines.binary_search(t).is_err());
+        order.retain(|t| open.binary_search(t).is_err());
         let (leaves, boxes): (Vec<Leaf>, Vec<Box3>) = order
             .par_chunks(LANES)
             .with_min_len(1 << 10)
@@ -285,16 +368,14 @@ impl<'a> Nearest<'a> {
                 let mut leaf = NO_TRIANGLES;
                 for (i, &t) in some.iter().enumerate() {
                     let c = corners(t);
-                    let ends = thin.binary_search(&t).ok().and_then(|_| longest(c));
-                    let frame = match ends {
-                        None => Frame::of(c),
-                        // (without an inside: its longest edge)
-                        Some((a, b)) => Frame {
-                            across: [0.0; 3],
-                            third: [0.0; 2],
-                            ..Frame::of([c[a], c[b], c[b]])
-                        },
-                    };
+                    let mut frame = Frame::of(c);
+                    if !frame.right || thin.binary_search(&t).is_ok() {
+                        // (its longest edge)
+                        let (a, b) = longest(c).0;
+                        frame = Frame::of([c[a], c[b], c[b]]);
+                        frame.across = [0.0; 3];
+                        frame.places[2] = [0.0; 2];
+                    }
                     leaf.put(i, t, &frame);
                 }
                 (leaf, around(some.iter().flat_map(|&t| corners(t))))
@@ -331,7 +412,7 @@ impl<'a> Nearest<'a> {
             leaves,
             levels,
             flat: thin,
-            half_lines,
+            open,
         }
     }
 
@@ -340,51 +421,65 @@ impl<'a> Nearest<'a> {
         &self.flat
     }
 
+    /// Whether Workbench would take one of them for something else than its edges.
+    pub fn odd(&self) -> bool {
+        let corners = |t: &u32| self.triangles[*t as usize].map(|v| self.points[v as usize]);
+        self.flat.iter().any(|t| Frame::of(corners(t)).right)
+    }
+
+    /// How many of the places lie on half-lines (WB-11) and on half-planes (WB-25).
+    pub fn beyond(&self, spots: &[Spot]) -> [usize; 2] {
+        let mut out = [0; 2];
+        for s in spots
+            .iter()
+            .filter(|s| self.open.binary_search(&s.triangle).is_ok())
+        {
+            let [a, b, _] = self.triangles[s.triangle as usize];
+            out[usize::from(self.points[a as usize] != self.points[b as usize])] += 1;
+        }
+        out
+    }
+
+    /// Whether Workbench's own search never ends on this surface (WB-19): 50 triangles or more at one
+    /// place, nearly all of them nothing but that place (observed: some that only touch it do no harm).
+    pub fn crowded(&self) -> bool {
+        let corners = |t: &u32| self.triangles[*t as usize].map(|v| self.points[v as usize]);
+        let mut places: Vec<V3> = self
+            .flat
+            .iter()
+            .map(corners)
+            .filter(|c| c[0] == c[1] && c[0] == c[2])
+            .map(|c| c[0])
+            .collect();
+        if places.len() < 30 {
+            return false;
+        }
+        places.sort_unstable_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        places.chunk_by(|a, b| a == b).any(|some| {
+            let touching = |t: &&[i32; 3]| t.iter().any(|&v| self.points[v as usize] == some[0]);
+            some.len() >= 30 && {
+                let all = self.triangles.iter().filter(touching).count();
+                all >= 50 && 4 * some.len() >= 3 * all
+            }
+        })
+    }
+
     /// The place nearest to `p` in triangle `t`.
     pub fn within(&self, p: V3, t: u32) -> Spot {
         let c = self.triangles[t as usize].map(|v| self.points[v as usize]);
-        let flat =
-            self.flat.binary_search(&t).is_ok() && self.half_lines.binary_search(&t).is_err();
-        let mut foot = p;
-        if !flat {
-            let frame = Frame::of(c);
-            let (place, q) = frame.foot(p);
-            foot = q;
-            if frame.holds(place) || (frame.second == 0.0 && place[1] > 0.0) {
-                let to = c.map(|c| sub(c, q));
-                let area = |i: usize, j: usize| {
-                    let n = cross(to[i], to[j]);
-                    dot(n, n).sqrt()
-                };
-                let areas = [area(1, 2), area(0, 2), area(0, 1)];
-                let all = areas[0] + areas[1] + areas[2];
-                let r = sub(p, q);
-                return Spot {
-                    triangle: t,
-                    weights: areas.map(|a| a / all),
-                    distance: dot(r, r).sqrt(),
-                };
-            }
-        }
-        // on the edge nearest to the foot
-        let mut best = (f32::INFINITY, [f32::NAN; 3], [0.0; 3]);
-        for (i, j) in [(0, 1), (1, 2), (2, 0)] {
-            let s = share(foot, c[i], c[j]);
-            let (along, side) = unit(sub(c[j], c[i]));
-            let at: V3 = std::array::from_fn(|k| c[i][k] + along[k] * (s * side));
-            let r = sub(foot, at);
-            let far = dot(r, r);
-            if far < best.0 {
-                let mut weights = [0.0; 3];
-                weights[i] = 1.0 - s;
-                weights[j] = s;
-                best = (far, weights, at);
-            }
-        }
-        let r = sub(p, best.2);
+        let frame = Frame::of(c);
+        let edges = !frame.right
+            || (self.flat.binary_search(&t).is_ok() && self.open.binary_search(&t).is_err());
+        let (at, weights) = if edges {
+            nearest_edge(p, &c)
+        } else {
+            frame.nearest(p, &c)
+        };
+        let r = sub(p, at);
         Spot {
             triangle: t,
-            weights: best.1,
+            // (the last bits can take a share below 0: it is none)
+            weights: weights.map(|w| if w < 0.0 { 0.0 } else { w }),
             distance: dot(r, r).sqrt(),
         }
     }
@@ -417,7 +512,11 @@ impl<'a> Nearest<'a> {
         let mut best = NOWHERE;
         for t in some {
             let s = self.within(p, t);
-            if s.distance < best.distance || (s.distance == best.distance && t < best.triangle) {
+            let first = best.weights[0].is_nan() && best.distance.is_nan();
+            if (first && !s.distance.is_nan())
+                || s.distance < best.distance
+                || (s.distance == best.distance && t < best.triangle)
+            {
                 best = s;
             }
         }
@@ -429,11 +528,11 @@ impl<'a> Nearest<'a> {
 const NOWHERE: Spot = Spot {
     triangle: 0,
     weights: [f32::NAN; 3],
-    distance: f32::INFINITY,
+    distance: f32::NAN,
 };
 
-/// The two corners farthest from each other, when a triangle has no inside.
-fn longest(c: [V3; 3]) -> Option<(usize, usize)> {
+/// The two corners farthest from each other, and whether the triangle has no inside.
+fn longest(c: [V3; 3]) -> ((usize, usize), bool) {
     let side = |i: usize, j: usize| {
         let d = sub(c[j], c[i]);
         dot(d, d)
@@ -442,11 +541,12 @@ fn longest(c: [V3; 3]) -> Option<(usize, usize)> {
     let most = sides
         .into_iter()
         .fold(sides[0], |a, b| if b.0 > a.0 { b } else { a });
+    let ends = (most.1, most.2);
     // twice the area is the height times the longest side; what single precision makes 0, or loses in
     // its rounding, is worked out in double precision
     let n = cross(sub(c[1], c[0]), sub(c[2], c[0]));
     if dot(n, n) > 1e-8 * most.0 * most.0 {
-        return None;
+        return (ends, false);
     }
     let c = c.map(|p| p.map(f64::from));
     let d = |i: usize, j: usize| -> [f64; 3] { std::array::from_fn(|k| c[j][k] - c[i][k]) };
@@ -456,9 +556,9 @@ fn longest(c: [V3; 3]) -> Option<(usize, usize)> {
         u[2] * v[0] - u[0] * v[2],
         u[0] * v[1] - u[1] * v[0],
     ];
-    let w = d(most.1, most.2);
+    let w = d(ends.0, ends.1);
     let square = |a: [f64; 3]| a.iter().map(|v| v * v).sum::<f64>();
-    (square(n).sqrt() <= FLAT * square(w)).then_some((most.1, most.2))
+    (ends, square(n).sqrt() <= FLAT * square(w))
 }
 
 /// The search for some points, given by their numbers in the order of the curve.
@@ -508,12 +608,17 @@ impl Kernel for Search<'_> {
                     continue;
                 }
                 let far = distances(p, &tree.levels[level as usize - 1][at as usize]);
+                let below = match level {
+                    1 => tree.leaves.len(),
+                    l => tree.levels[l as usize - 2].len(),
+                } as u32;
                 // the nearest of them goes onto the stack last
                 let from = stack.len();
                 for (k, &d) in far.iter().enumerate() {
-                    if d <= best.bound {
+                    let child = at * LANES as u32 + k as u32;
+                    if d <= best.bound && child < below {
                         let mut j = stack.len();
-                        stack.push((d, level - 1, at * LANES as u32 + k as u32));
+                        stack.push((d, level - 1, child));
                         while j > from && stack[j - 1].0 < d {
                             stack.swap(j - 1, j);
                             j -= 1;
@@ -522,7 +627,7 @@ impl Kernel for Search<'_> {
                 }
             }
             let near = best.near.iter().filter(|n| n.0 <= best.bound).map(|n| n.1);
-            out.push(tree.nearest_of(p, near.chain(tree.half_lines.iter().copied())));
+            out.push(tree.nearest_of(p, near.chain(tree.open.iter().copied())));
         }
         out
     }
@@ -695,7 +800,7 @@ mod tests {
         // Workbench's half-line: beyond its end too, and nothing at the end itself
         let points = [[1.0, 2.0, 0.3], [1.0, 2.0, 0.3], [2.5, 0.7, 1.1]];
         let triangles = [[0, 1, 2]];
-        let tree = Nearest::new(&points, &triangles, Flat::HalfLine);
+        let tree = Nearest::new(&points, &triangles, Flat::AsFound);
         assert_eq!(tree.all(&[[9.0, -3.0, 5.0]])[0].weights, [0.5, 0.5, 0.0]);
         assert_eq!(tree.all(&[[0.0, 3.0, 0.0]])[0].weights[2], 0.0);
     }

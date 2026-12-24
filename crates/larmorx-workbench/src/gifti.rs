@@ -803,11 +803,8 @@ fn cdata(text: &str, out: &mut String, report: &mut Report) {
     out.push_str("]]>");
 }
 
-/// Adds a `MetaData` element at a depth; nothing without entries.
+/// Adds a `MetaData` element at a depth.
 fn write_metadata(entries: &Metadata, depth: usize, out: &mut String, report: &mut Report) {
-    if entries.is_empty() {
-        return;
-    }
     let pad = "   ".repeat(depth);
     out.push_str(&format!("{pad}<MetaData>\n"));
     for (name, value) in entries.iter() {
@@ -856,7 +853,9 @@ pub fn write(
         all.set(HIERARCHY, h.text());
         write_metadata(&all, 1, &mut text, report);
     } else {
-        write_metadata(metadata, 1, &mut text, report);
+        if !metadata.is_empty() {
+            write_metadata(metadata, 1, &mut text, report);
+        }
         table(&mut text, report);
     }
     // an array without rows is counted, not written

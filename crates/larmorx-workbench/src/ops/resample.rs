@@ -191,14 +191,24 @@ impl Meshes<'_> {
         let back = self.method == Method::AdaptiveArea;
         let different =
             halved(current, &self.current.triangles) || (back && halved(new, &self.new.triangles));
+        let fix = report.fix();
         let made = |flat: Flat| {
-            let forward = Nearest::new(current, &self.current.triangles, flat).all(new);
-            let back = back.then(|| Nearest::new(new, &self.new.triangles, flat).all(current));
-            self.gathered(&forward, back.as_deref(), shares.as_ref(), report.fix())
+            let forward = Nearest::new(current, &self.current.triangles, flat);
+            let back = back.then(|| Nearest::new(new, &self.new.triangles, flat));
+            let crowded = forward.crowded() || back.as_ref().is_some_and(Nearest::crowded);
+            let (forward, back) = (forward.all(new), back.map(|b| b.all(current)));
+            let made = self.gathered(&forward, back.as_deref(), shares.as_ref(), fix);
+            (made, crowded)
         };
-        let mut out = made(Flat::Edges);
+        let (mut out, crowded) = made(Flat::Edges);
+        if crowded {
+            report.defect(
+                &defects::WB_19,
+                "a surface has 50 or more triangles at one place",
+            );
+        }
         if different {
-            let other = made(Flat::HalfLine);
+            let (other, _) = made(Flat::AsFound);
             let same = |v: &usize| {
                 let (a, b) = (out.weights.of(*v), other.weights.of(*v));
                 a.len() == b.len()

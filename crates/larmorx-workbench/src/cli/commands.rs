@@ -358,11 +358,6 @@ fn resampling_method(
     mut areas: Vec<(Areas, Areas)>,
 ) -> Result<(Method, Option<(Areas, Areas)>), Failure> {
     let method = Method::named(run.given.text(3))?;
-    if areas.len() > 1 {
-        return Err(Failure::new(
-            "only one of -area-surfs and -area-metrics can be specified",
-        ));
-    }
     if method == Method::Barycentric && !areas.is_empty() {
         let which = if run.given.has("-area-surfs") {
             "-area-surfs"
@@ -371,6 +366,11 @@ fn resampling_method(
         };
         run.report.info(format!(
             "This method does not use area correction, {which} is not needed"
+        ));
+    }
+    if areas.len() > 1 {
+        return Err(Failure::new(
+            "only one of -area-surfs and -area-metrics can be specified",
         ));
     }
     Ok((method, areas.pop()))

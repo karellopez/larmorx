@@ -17,6 +17,7 @@ parser's own errors and of the help are not compared) and files, and in each fil
 
 from __future__ import annotations
 
+import posixpath
 import re
 from collections.abc import Callable
 from pathlib import Path
@@ -99,7 +100,8 @@ def _programs() -> tuple[str, str]:
 def _file(line: Line, name: str, a: bytes, b: bytes) -> tuple[str, int]:
     """One file."""
     try:
-        role = _roles(line).get(name, "same")
+        roles = {posixpath.normpath(k): v for k, v in _roles(line).items()}
+        role = roles.get(name, "same")
     except (IndexError, KeyError):
         role = "same"
     if (q := Gifti.of(b)) is not None:
@@ -205,13 +207,14 @@ def _judged(line: Line, far: np.ndarray, a: np.ndarray, b: np.ndarray, limits: n
     if prover is None or len(vertices) > 1000:
         return text, 0
     try:
-        choices = prover(line)
-        for v in vertices:
-            for c in [-1] if whole else np.flatnonzero(far[v]):
-                at = slice(None) if whole else slice(c, c + 1)
-                x, y = a[v, at].astype(float), b[v, at].astype(float)
-                if not is_tie(choices(int(v), int(c), y), x, y, float(np.max(limits[at]))):
-                    return f"{text}; no tie at vertex {v}, column {c}: {x} / {y}", 0
+        with np.errstate(all="ignore"):
+            choices = prover(line)
+            for v in vertices:
+                for c in [-1] if whole else np.flatnonzero(far[v]):
+                    at = slice(None) if whole else slice(c, c + 1)
+                    x, y = a[v, at].astype(float), b[v, at].astype(float)
+                    if not is_tie(choices(int(v), int(c), y), x, y, float(np.max(limits[at]))):
+                        return f"{text}; no tie at vertex {v}, column {c}: {x} / {y}", 0
     except (OSError, ValueError, KeyError, IndexError, np.linalg.LinAlgError) as e:
         return f"{text}; no proof: {type(e).__name__}: {e}", 0
     return "", len(vertices)

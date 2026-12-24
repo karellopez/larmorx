@@ -93,6 +93,7 @@ def main() -> None:
     args = parser.parse_args()
     command = workbench.commands()[f"workbench-{args.command}"]
     oracle_cache.begin_case("by-value")
+    np.seterr(all="ignore")
     look = Look(args.seed, args.vertices)
     if args.head:
         lines = [x.replace("@", side) for x in command.real for side in "LR"]

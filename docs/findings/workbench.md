@@ -37,7 +37,6 @@ here with GCC 14.3 (`scripts/build_workbench_oracle.sh`).
 | WB-09 | a | `GiftiDataArray::readFromText` | `vtkBase64Utilities::Decode` writes whole groups of 3 bytes, up to the text's end, into a buffer of the array's size |
 | WB-10 | f | `MetricFile::validateDataArraysAfterReading` | `std::vector::resize` of a negative count: the exception's text is the message |
 | WB-11 | c | `SignedDistanceHelper::unsignedDistToTri` | with `v0 == v1` the x axis is 0, `sanity` tests the y axis only, and the "inside" test passes for the whole half-plane, here a half-line |
-
 | WB-12 | a | `NiftiIO::clamp` | `TO(in)` of NaN; `max() < in` compares with the type's maximum rounded up to `double`, so 2^63 and 2^64 pass |
 | WB-13 | c | `MathFunctions::matrixToQuatern` | the dot products of the columns are tested without `abs` |
 | WB-14 | c | `SignedDistanceHelper::computeSign` | `curSign` stays 0 at a vertex all of whose triangles fail `normalVector` |
@@ -61,8 +60,9 @@ out when it was far, with `reproduce`) and did not name it by default. **WB-26 w
 (`parity/workbench_ties.py`), whose ways along the surface are worked out from the specification: at one of 1,490
 vertices looked at Workbench's distance was shorter than any way there is.
 
-WB-11 cannot come from the spheres fMRIPrep uses, which have no such triangle; a registration that collapses an edge
-gives one.
+WB-11, WB-25 and WB-26 need a triangle whose corners lie on one line. None of the 84 million triangles of 330 surfaces has a
+height below a millionth of its longest side (white, pial, inflated and spherical surfaces of all recorded runs, smriprep's
+atlases, fsLR's spheres; 2026-12-24); a registration that collapses an edge gives one.
 
 fMRIPrep's own calls meet none of WB-12 to WB-26, but for WB-20, whose condition (two parts of a region whose areas
 differ by less than 1 mm² around the largest) a real cortex does not have, and WB-17, which needs a flat surface.

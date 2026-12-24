@@ -53,6 +53,8 @@ def test_places(tmp_path, line, limit):
     assert judge(tmp_path, line, theirs, theirs) == ("", 0)
     assert judge(tmp_path, line, surface(moved(HEAD, 0.8 * limit), TRIANGLES), theirs) == ("", 0)
     assert "beyond the threshold" in judge(tmp_path, line, surface(moved(HEAD, 1.3 * limit), TRIANGLES), theirs)[0]  # fmt: skip
+    elsewhere = line.replace("out.gii", "<DIR>/dir/../out.gii")
+    assert judge(tmp_path, elsewhere, surface(moved(HEAD, 0.8 * limit), TRIANGLES), theirs) == ("", 0)  # fmt: skip
     # a surface a tenth of a head's size: a tenth of the threshold
     small = surface(HEAD / 100, TRIANGLES)
     assert judge(tmp_path, line, surface(moved(HEAD / 100, 0.9 * limit), TRIANGLES), small)[0]

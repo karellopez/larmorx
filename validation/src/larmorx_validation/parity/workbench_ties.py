@@ -62,8 +62,8 @@ class Line:
 
     @classmethod
     def of(cls, words: list[str], at: Path) -> Line:
-        """The line ``words``."""
-        words = list(words)
+        """The line ``words`` (``<DIR>``: the folder)."""
+        words = [w.replace("<DIR>/", "") for w in words]
         takes = {}
         line = cls("", at)
         while words:

@@ -150,6 +150,7 @@ pub const TOOLS: &[&str] = &[
     "mris_calc",
     "mris_convert",
     "mris_inflate",
+    "recon-all",
     "talairach_avi",
 ];
 

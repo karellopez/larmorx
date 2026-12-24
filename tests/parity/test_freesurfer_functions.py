@@ -49,7 +49,7 @@ def head(tmp_path_factory):
     global HEAD, T1, BRAIN, ASEG, IN
     subjects = tmp_path_factory.mktemp("subjects")
     HEAD = subjects / RECORDED.name
-    for part in ("surf", "label", "stats", "mri/transforms"):
+    for part in ("surf", "label", "stats", "mri/transforms", "mri/orig"):
         shutil.copytree(RECORDED / part, HEAD / part)
     for volume in (RECORDED / "mri").glob("*.mgz"):
         shutil.copyfile(volume, HEAD / "mri" / volume.name)
@@ -323,6 +323,19 @@ def test_mri_robust_template(tmp_path: Path) -> None:
             fs.lta_convert(p, implementation="clean-room").matrix for p in (a, tmp_path / b)
         ]
         assert np.array_equal(*matrices)
+
+
+def test_recon_all(tmp_path: Path) -> None:
+    """recon-all's first steps on the recorded head's image, against the volume it made; and the steps
+    the first two parts would take."""
+    given = {"v8": False, "openmp": 2, "subjects_dir": tmp_path, **FAITHFUL}
+    raw = HEAD / "mri/orig/001.mgz"
+    r = fs.recon_all("new", images=[lx.load(raw)], flags=["-motioncor"], **given)
+    assert r.folder == tmp_path / "new" and "finished without error" in r.log
+    assert np.array_equal(voxels(r.folder / "mri/orig.mgz"), voxels(HEAD / "mri/orig.mgz"))
+    r = fs.recon_all("new", autorecon1=True, autorecon2=True, dontrun=True, **given)
+    steps = [line for line in r.log.splitlines() if line.startswith("#@# ")]
+    assert len(steps) > 25 and any("Tessellate lh" in s for s in steps), steps
 
 
 #: The hand-written functions: a call of each, and what is compared of its result.

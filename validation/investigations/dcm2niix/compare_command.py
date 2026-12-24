@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import collections
 import concurrent.futures
+import gzip
 import os
 import random
 import re
@@ -28,8 +29,10 @@ import sys
 import tempfile
 from pathlib import Path
 
+import numpy as np
+
 sys.path.insert(0, str(Path(__file__).parent))
-from compare_series import ascii_only, larmorx, never_set, whole
+from compare_series import ORDER, ascii_only, larmorx, named, never_set, whole
 
 WORKTREE = Path(__file__).resolve().parents[3]
 WORKSPACE = Path(os.environ.get("LARMORX_WORKSPACE", WORKTREE.parent))
@@ -116,10 +119,10 @@ def run(
             (at / folder).mkdir()
         # (A copy of the data: without ``-o`` the images go beside them. The files are made in one order, as
         # the disk may list them by it.)
-        named = [p for p in data if any(str(p) in a for a in command)]
-        for folder in named:
+        used = [p for p in data if any(str(p) in a for a in command)]
+        for folder in used:
             shutil.copytree(folder, at / "data" / folder.name)
-        for folder in named:
+        for folder in used:
             command = [a.replace(str(folder), str(at / "data" / folder.name)) for a in command]
         if settings is not None:
             (at / "own/.dcm2nii.ini").write_text(settings)
@@ -133,7 +136,7 @@ def run(
         ]
         errors, notice, notes = streams[1].partition(b"larmorx: upstream defect ")
         left = {
-            whole(os.fsencode(p.relative_to(at))): whole(
+            named(whole(os.fsencode(p.relative_to(at)))): whole(
                 p.read_bytes().replace(os.fsencode(at), b"AT")
             )
             if p.is_file()
@@ -143,6 +146,19 @@ def run(
         return done.returncode, streams[0], errors, left, (notice + notes).decode()
 
 
+def settled(name: bytes, data: bytes, noted: str) -> bytes:
+    """An image whose numbers that are none have no sign, and without the order of its slices where that
+    hangs on memory never set (DCM-21)."""
+    if not name.endswith((b".nii", b".nii.gz")):
+        return data
+    data = bytearray(gzip.decompress(data) if name.endswith(b".gz") else data)
+    its = np.frombuffer(data, "<f4", 88)
+    its[np.isnan(its)] = np.nan
+    if "DCM-21" in noted and len(data) > 122:
+        data[122] = 0
+    return bytes(data)
+
+
 def difference(a: tuple, b: tuple, text: bool = False) -> str:
     """The first thing that differs; ``text``: the streams are text (:func:`ascii_only`)."""
     if a[0] != b[0]:
@@ -150,6 +166,8 @@ def difference(a: tuple, b: tuple, text: bool = False) -> str:
     for which in (1, 2):
         x, y = (ascii_only(v[which]) if text else v[which] for v in (a, b))
         x, y = x.splitlines(), y.splitlines()
+        if "DCM-21" in b[4]:  # (a line whose test reads memory never set)
+            x, y = ([line for line in v if line != ORDER] for v in (x, y))
         for i in range(max(len(x), len(y))):
             p, q = (v[i] if i < len(v) else b"(nothing)" for v in (x, y))
             if p != q:
@@ -157,6 +175,11 @@ def difference(a: tuple, b: tuple, text: bool = False) -> str:
     if set(a[3]) != set(b[3]):
         return f"files only one makes: {sorted(set(a[3]) ^ set(b[3]))[:4]}"
     other = [n for n in a[3] if a[3][n] != b[3][n]]
+    other = [
+        n
+        for n in other
+        if not (a[3][n] and b[3][n] and settled(n, a[3][n], b[4]) == settled(n, b[3][n], b[4]))
+    ]
     noted = b[4].splitlines()
     other = [
         n
@@ -179,7 +202,9 @@ def judge(
     text = bool(getattr(args, "command", None))
     what = difference(theirs, ours, text)
     kind = "same"
-    if what:
+    if what and "DCM-41" in ours[4]:  # (a voxel's size from memory never set)
+        kind = "never set"
+    elif what:
         kind = "crashed" if theirs[0] < 0 else "different"
         for perturb in (True, False, False):
             if kind == "different":

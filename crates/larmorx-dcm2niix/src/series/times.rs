@@ -236,7 +236,10 @@ impl Timing<'_> {
         }
         let ours = from_times_of_day(&times);
         let xa = of_files && self.first().is_xa10a;
-        if xa || ours != from_times_of_day_as_told(&times) {
+        // (The original compares seconds with a repetition time in ms: they never seem too long.)
+        let (least, most) = range(&ours);
+        let long = most - least > self.first().tr;
+        if xa || long || ours != from_times_of_day_as_told(&times) {
             self.notices
                 .add(&defects::DCM_78, "slice times from the files' times of day");
         }

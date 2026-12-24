@@ -1,0 +1,71 @@
+{
+ "defect": "DCM-102",
+ "description": "a gantry's tilt told by the farthest slice, noted (DCM-102)",
+ "expect": "pass",
+ "found": {
+  "detail": "152.5 for -27.5 degrees",
+  "n": 7348,
+  "seed": "20261224",
+  "shrink_moves": [],
+  "signature": [
+   "fix, without a notice"
+  ]
+ },
+ "id": "tilt-of-files-in-no-order",
+ "implementations": [
+  "replica"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "kind": "plain",
+   "seed": 926457130,
+   "what": "conversion"
+  },
+  "features": {
+   "data": "plain",
+   "extreme": false,
+   "what": "conversion"
+  },
+  "groups": [
+   {
+    "args": [
+     "-l",
+     "y"
+    ],
+    "name": "-l",
+    "optional": true
+   },
+   {
+    "args": [
+     "-w",
+     "1"
+    ],
+    "name": "-w",
+    "optional": true
+   },
+   {
+    "args": [
+     "-d",
+     "1"
+    ],
+    "name": "-d",
+    "optional": true
+   }
+  ],
+  "inputs": {},
+  "n": 7348,
+  "options": [
+   "-d",
+   "-l",
+   "-w"
+  ],
+  "seed": "20261224",
+  "tool": "dcm2niix"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "dcm2niix",
+ "tier": "smoke",
+ "tool": "dcm2niix"
+}

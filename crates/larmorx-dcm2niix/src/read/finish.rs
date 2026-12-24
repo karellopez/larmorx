@@ -39,6 +39,12 @@ impl Reader<'_> {
         self.times();
         self.slices();
         self.check_voxel_size();
+        if self.sampling_alone && self.d.percent_sampling != 0.0 {
+            self.notices.add(
+                &defects::DCM_04,
+                "a percent sampling (0018,0093) without a percent phase field of view",
+            );
+        }
         self.reject_colours();
         self.mosaics();
         self.names();

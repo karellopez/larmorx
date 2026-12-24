@@ -42,7 +42,9 @@ pub(super) fn empty_matters(tag: u32, v: &mut Value) -> bool {
         | t::TEMPORAL_POSITION_INDEX
         | t::DIMENSION_INDEX_POINTER
         | t::ASL_PULSE_TRAIN_DURATION
-        | t::DIFFUSION_DIRECTIONALITY => true,
+        | t::DIFFUSION_DIRECTIONALITY
+        | t::SLICE_ORIENT
+        | t::Z_THICK => true,
         _ => false,
     }
 }
@@ -424,11 +426,15 @@ impl Reader<'_> {
             t::PERCENT_SAMPLING => {
                 self.d.percent_sampling = v.text_f32();
                 // The original goes on into the next element's case (DCM-04).
+                self.sampling_alone = true;
                 if self.notices.reproduce() {
                     self.d.phase_field_of_view = self.d.percent_sampling;
                 }
             }
-            t::PHASE_FIELD_OF_VIEW => self.d.phase_field_of_view = v.text_f32(),
+            t::PHASE_FIELD_OF_VIEW => {
+                self.d.phase_field_of_view = v.text_f32();
+                self.sampling_alone = false;
+            }
             t::PIXEL_BANDWIDTH => self.d.pixel_bandwidth = v.text_f32(),
             t::ACQUISITION_MATRIX => {
                 if len == 8 {
@@ -828,6 +834,7 @@ impl Reader<'_> {
 
     /// (0008,9208): one file can hold magnitude and phase.
     fn complex_component(&mut self, v: &mut Value) {
+        self.deep_learning_frame();
         // Philips' private frames can say REAL of a magnitude image.
         if self.private_frame || v.len < 2 {
             return;
@@ -865,6 +872,7 @@ impl Reader<'_> {
 
     /// (0020,0032): the slice's position.
     fn image_position(&mut self, v: &mut Value) {
+        self.deep_learning_frame();
         if self.private_frame {
             v.text_numbers(&mut self.frames.position_private.0);
             return;

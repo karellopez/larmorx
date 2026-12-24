@@ -138,7 +138,8 @@ def alike(a: Path, b: Path) -> bool:
         return own[0] == own[1] or own[0].replace(b"  GCC14.3.0 x86-64", b"") == said(own[1])
     if a.suffix in (".nhdr", ".nrrd"):  # the first names the file with the voxels
         return whole(a.read_bytes()) == said(whole(b.read_bytes()))
-    return filecmp.cmp(a, b, False) or (a.suffix == ".nii" and header(a) == header(b))
+    image = a.name.endswith((".nii", ".nii.gz"))
+    return filecmp.cmp(a, b, False) or (image and header(a) == header(b))
 
 
 def unpacked(path: Path) -> bytes:
@@ -149,7 +150,7 @@ def unpacked(path: Path) -> bytes:
 
 def header(path: Path) -> tuple[bytes, bytes]:
     """An image: its header, where no number (``nan``) has no sign, and its voxels."""
-    data = path.read_bytes()
+    data = unpacked(path)
     its = np.frombuffer(data[:352], "<f4").copy()
     its[np.isnan(its)] = np.nan
     return its.tobytes(), data[352:]
@@ -189,8 +190,9 @@ ORDER_TOLD = re.compile(
 
 
 def whole(text: bytes) -> bytes:
-    """A number too large for an ``int``, as x86 turns it and as larmorx does."""
-    return text.replace(b"-2147483648", b"2147483647")
+    """A number too large for an ``int``, as x86 turns it and as larmorx's clamps do; and what is no number
+    without its sign."""
+    return text.replace(b"-2147483648", b"2147483647").replace(b"-nan", b"nan")
 
 
 def ascii_only(text: bytes) -> bytes:

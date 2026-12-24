@@ -67,6 +67,16 @@ def _dir() -> Path:
     return Path(tempfile.mkdtemp(prefix="lx-ants-inputs-"))
 
 
+#: The case modules that build inputs of their own.
+BUILDER_MODULES = (
+    "known_results",
+    "ants_apply_transforms_kinds",
+    "ants_image_math.tables",
+    "ants_image_math.perfusion",
+    "ants_image_math.labels",
+)
+
+
 def path(name: str) -> Path:
     """The file of input ``name``, built on first use. A name starting ``dt:`` is an input of a
     random or permanent case of the differential tests, built from its recipe
@@ -77,6 +87,12 @@ def path(name: str) -> Path:
         return inputs.path(name)
     target = _dir() / f"{name}.nii.gz"
     if not target.exists():
+        if name not in BUILDERS:
+            # A worker process of the harness knows a case and not the module that made it.
+            import importlib
+
+            for module in BUILDER_MODULES:
+                importlib.import_module(f"larmorx_validation.parity.{module}")
         if name not in BUILDERS:
             raise KeyError(f"unknown generated input {name!r}")
         BUILDERS[name][1](target)

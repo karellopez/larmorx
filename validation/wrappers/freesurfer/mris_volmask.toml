@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mris_volmask and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mris_volmask"
+title = "the voxels between the surfaces: the cortical ribbon"
+does = "Labels every voxel of a subject by where it lies between the surfaces: white matter, cortex, or outside."
+about = """
+A voxel belongs to the cortex when its centre lies between the white and the outer surface of a hemisphere. recon-all runs it once a head, with
+its own numbers for the four parts (2 and 3, 41 and 42); `ribbon.mgz` is what the segmentation is corrected with."""
+spec = "specs/mris_volmask.md"
+records = ["freesurfer-mris-volmask"]
+returns = "The files it wrote into the subject's `mri` folder."
+subjects = true
+example = """
+r = lx.freesurfer.mris_volmask("sub-01", aseg_name="aseg.presurf", label_left_white=2, label_left_ribbon=3, label_right_white=41,
+                               label_right_ribbon=42, save_ribbon=True, subjects_dir="derivatives/freesurfer")      # recon-all's call
+lx.load(r.ribbon).data
+"""
+
+[arguments]
+subject = "str: The subject's name in the folder of the subjects."
+
+[options]
+"--label_left_white" = "int: The number of the left hemisphere's white matter (20)."
+"--label_left_ribbon" = "int: The number of its cortex (10)."
+"--label_right_white" = "int: The number of the right hemisphere's white matter (120)."
+"--label_right_ribbon" = "int: The number of its cortex (110)."
+"--label_background" = "int: The number of everything else (0)."
+"--aseg_name" = "str: The volume whose grid is used, by its name in the subject's `mri` (`aseg`)."
+"--surf_white" = "str: The white surfaces' name (`white`)."
+"--surf_pial" = "str: The outer surfaces' name (`pial`)."
+"--out_root" = { is = "str: The name of the files it writes (`ribbon`).", name = "name" }
+"--save_ribbon" = "flag: Also writes each hemisphere's cortex as a mask."
+"--save_distance" = "flag: Also writes how far each voxel lies from each surface."
+"--cap_distance" = "float: The largest distance that is measured, in voxels (3)."
+"--edit_aseg" = "flag: Corrects the segmentation by the surfaces instead (`aseg.ribbon.mgz`)."
+"--lh-only" = "flag: The left hemisphere alone."
+"--rh-only" = "flag: The right hemisphere alone."
+"--parallel" = "flag: The surfaces side by side."
+
+[also]
+ribbon = { is = "volume: The four parts.", path = "{subjects_dir}/{subject}/mri/{name|ribbon}.mgz" }
+lh_ribbon = { is = "volume: The left hemisphere's cortex; `None` without `save_ribbon`.", path = "{subjects_dir}/{subject}/mri/lh.{name|ribbon}.mgz" }
+rh_ribbon = { is = "volume: The right hemisphere's.", path = "{subjects_dir}/{subject}/mri/rh.{name|ribbon}.mgz" }
+
+[left_out]
+"--sd" = "`subjects_dir`"
+"--verbose" = "what the program says while it runs"
+"--help, --usage" = "FreeSurfer's texts"

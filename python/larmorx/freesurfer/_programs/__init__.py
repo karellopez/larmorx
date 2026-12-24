@@ -3,6 +3,11 @@
 """FreeSurfer's programs whose functions are written from their descriptions."""
 
 from larmorx.freesurfer._programs.bbregister import BbregisterResult, bbregister
+from larmorx.freesurfer._programs.mri_brainvol_stats import (
+    MriBrainvolStatsResult,
+    mri_brainvol_stats,
+)
+from larmorx.freesurfer._programs.mri_ca_normalize import MriCaNormalizeResult, mri_ca_normalize
 from larmorx.freesurfer._programs.mri_convert import MriConvertResult, mri_convert
 from larmorx.freesurfer._programs.mri_coreg import MriCoregResult, mri_coreg
 from larmorx.freesurfer._programs.mri_label2label import MriLabel2labelResult, mri_label2label
@@ -19,7 +24,10 @@ from larmorx.freesurfer._programs.mri_robust_template import (
     MriRobustTemplateResult,
     mri_robust_template,
 )
+from larmorx.freesurfer._programs.mri_segreg import MriSegregResult, mri_segreg
 from larmorx.freesurfer._programs.mri_surf2surf import MriSurf2surfResult, mri_surf2surf
+from larmorx.freesurfer._programs.mri_surf2volseg import MriSurf2volsegResult, mri_surf2volseg
+from larmorx.freesurfer._programs.mri_tessellate import MriTessellateResult, mri_tessellate
 from larmorx.freesurfer._programs.mri_vol2surf import MriVol2surfResult, mri_vol2surf
 from larmorx.freesurfer._programs.mri_vol2vol import MriVol2volResult, mri_vol2vol
 from larmorx.freesurfer._programs.mri_volsynth import MriVolsynthResult, mri_volsynth
@@ -28,20 +36,33 @@ from larmorx.freesurfer._programs.mris_anatomical_stats import (
     MrisAnatomicalStatsResult,
     mris_anatomical_stats,
 )
+from larmorx.freesurfer._programs.mris_ca_label import MrisCaLabelResult, mris_ca_label
 from larmorx.freesurfer._programs.mris_convert import MrisConvertResult, mris_convert
+from larmorx.freesurfer._programs.mris_curvature import MrisCurvatureResult, mris_curvature
+from larmorx.freesurfer._programs.mris_euler_number import MrisEulerNumberResult, mris_euler_number
+from larmorx.freesurfer._programs.mris_expand import MrisExpandResult, mris_expand
 from larmorx.freesurfer._programs.mris_fix_topology import MrisFixTopologyResult, mris_fix_topology
 from larmorx.freesurfer._programs.mris_inflate import MrisInflateResult, mris_inflate
+from larmorx.freesurfer._programs.mris_label2annot import MrisLabel2annotResult, mris_label2annot
 from larmorx.freesurfer._programs.mris_place_surface import (
     MrisPlaceSurfaceResult,
     mris_place_surface,
 )
 from larmorx.freesurfer._programs.mris_register import MrisRegisterResult, mris_register
+from larmorx.freesurfer._programs.mris_remesh import MrisRemeshResult, mris_remesh
+from larmorx.freesurfer._programs.mris_remove_intersection import (
+    MrisRemoveIntersectionResult,
+    mris_remove_intersection,
+)
 from larmorx.freesurfer._programs.mris_smooth import MrisSmoothResult, mris_smooth
 from larmorx.freesurfer._programs.mris_sphere import MrisSphereResult, mris_sphere
+from larmorx.freesurfer._programs.mris_volmask import MrisVolmaskResult, mris_volmask
 from larmorx.freesurfer._programs.recon_all import ReconAllResult, recon_all
 
 __all__ = [
     "BbregisterResult",
+    "MriBrainvolStatsResult",
+    "MriCaNormalizeResult",
     "MriConvertResult",
     "MriCoregResult",
     "MriLabel2labelResult",
@@ -49,21 +70,34 @@ __all__ = [
     "MriNuCorrectMniResult",
     "MriRobustRegisterResult",
     "MriRobustTemplateResult",
+    "MriSegregResult",
     "MriSurf2surfResult",
+    "MriSurf2volsegResult",
+    "MriTessellateResult",
     "MriVol2surfResult",
     "MriVol2volResult",
     "MriVolsynthResult",
     "MriWatershedResult",
     "MrisAnatomicalStatsResult",
+    "MrisCaLabelResult",
     "MrisConvertResult",
+    "MrisCurvatureResult",
+    "MrisEulerNumberResult",
+    "MrisExpandResult",
     "MrisFixTopologyResult",
     "MrisInflateResult",
+    "MrisLabel2annotResult",
     "MrisPlaceSurfaceResult",
     "MrisRegisterResult",
+    "MrisRemeshResult",
+    "MrisRemoveIntersectionResult",
     "MrisSmoothResult",
     "MrisSphereResult",
+    "MrisVolmaskResult",
     "ReconAllResult",
     "bbregister",
+    "mri_brainvol_stats",
+    "mri_ca_normalize",
     "mri_convert",
     "mri_coreg",
     "mri_label2label",
@@ -71,18 +105,29 @@ __all__ = [
     "mri_nu_correct_mni",
     "mri_robust_register",
     "mri_robust_template",
+    "mri_segreg",
     "mri_surf2surf",
+    "mri_surf2volseg",
+    "mri_tessellate",
     "mri_vol2surf",
     "mri_vol2vol",
     "mri_volsynth",
     "mri_watershed",
     "mris_anatomical_stats",
+    "mris_ca_label",
     "mris_convert",
+    "mris_curvature",
+    "mris_euler_number",
+    "mris_expand",
     "mris_fix_topology",
     "mris_inflate",
+    "mris_label2annot",
     "mris_place_surface",
     "mris_register",
+    "mris_remesh",
+    "mris_remove_intersection",
     "mris_smooth",
     "mris_sphere",
+    "mris_volmask",
     "recon_all",
 ]

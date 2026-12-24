@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mri_tessellate and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mri_tessellate"
+title = "a surface around the voxels of one value"
+does = "Makes a surface of triangles that follows the sides of a volume's voxels of one value."
+about = """
+recon-all makes the first surface of each hemisphere with it, around the filled white matter (`?h.orig.nofix`), which is then smoothed,
+unfolded and corrected."""
+spec = "specs/mri_tessellate.md"
+records = ["freesurfer-mri-tessellate"]
+returns = "The surface (`output`)."
+example = """
+r = lx.freesurfer.mri_tessellate("mri/filled-pretess255.mgz", 255, "surf/lh.orig.nofix")      # recon-all's call
+r = lx.freesurfer.mri_tessellate("mri/aseg.mgz", 17)                                          # the left hippocampus, in memory
+r.output.faces
+"""
+
+[arguments]
+image = "volume: The volume."
+value = "int: The value of the voxels the surface goes around (recon-all: 255 for the left hemisphere, 127 for the right one)."
+output = { is = "surface: The surface.", out = true, main = true }
+
+[options]
+"-A" = { is = "flag: Goes around the voxels of every value, wherever it changes.", name = "all_values" }
+"-H" = { is = "flag: The same for the hippocampus's values, in scanner coordinates.", name = "hippocampus" }
+"-N" = { is = "flag: Writes the surface in scanner coordinates.", name = "scanner_coordinates" }
+"-new" = { is = "flag: Another way of FreeSurfer's to make the surface, which numbers its vertices otherwise.", name = "new", off = "-no-new" }
+"-maxv, -max_vertices" = { is = "int: The most vertices it may have.", name = "max_vertices" }
+
+[left_out]
+"-seed" = "read, and without an effect on anything"
+"-help, -usage, -version, -?, -U" = "FreeSurfer's texts"

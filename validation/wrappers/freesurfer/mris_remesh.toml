@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mris_remesh and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mris_remesh"
+title = "a surface with other triangles"
+does = "Makes the triangles of a surface even in size, or fewer or more of them, without changing its shape."
+about = """
+Long edges are cut, short ones closed, neighbours exchanged and the vertices moved along the surface, a few times over. One of `remesh`, `nvert`,
+`edge_len` and `desired_face_area` says what is wanted.
+
+recon-all runs it once a hemisphere after the topology's correction: `?h.orig` from `?h.orig.premesh`."""
+spec = "specs/mris_remesh.md"
+records = ["freesurfer-mris-remesh"]
+returns = "The surface (`output`)."
+example = """
+r = lx.freesurfer.mris_remesh("surf/lh.orig.premesh", "surf/lh.orig", remesh=True, iters=3)       # recon-all's call
+r = lx.freesurfer.mris_remesh("surf/lh.pial", nvert=10000)                                       # a coarse one, in memory
+len(r.output.vertices)
+"""
+
+[options]
+"--input, -i" = { is = "surface: The surface.", name = "surface", main = true }
+"--output, -o" = { is = "surface: The surface with its new triangles.", name = "output", out = true, main = true }
+"--remesh" = "flag: Edges of about the mean length it has."
+"--nvert" = "int: About so many vertices."
+"--edge-len" = "float: Edges of about this length (mm)."
+"--desired-face-area" = "float: Triangles of about this area (square mm)."
+"--iters" = "int: How many times over (5; recon-all: 3)."
+
+[left_out]
+"-h, --help" = "FreeSurfer's text"

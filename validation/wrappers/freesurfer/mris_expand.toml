@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mris_expand and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mris_expand"
+title = "a surface moved outwards, such as the one in the middle of the cortex"
+does = "Moves a surface outwards by a distance, or by a part of the cortex's thickness, without letting it pass through itself."
+about = """
+sMRIPrep, and so fMRIPrep, makes the surface in the middle of the cortex with it: half the thickness from the white one. The thickness, the outer surface
+and the sphere are read from the surface's folder."""
+spec = "specs/mris_expand.md"
+records = ["freesurfer-mris-expand"]
+returns = "The moved surface (`output`)."
+example = """
+r = lx.freesurfer.mris_expand("surf/lh.white", 0.5, "surf/lh.midthickness", thickness=True)      # fMRIPrep's call
+r = lx.freesurfer.mris_expand("surf/lh.white", 1.0)                                              # 1 mm outwards, in memory
+"""
+
+[arguments]
+surface = "surface: The surface; for `thickness` a file in the subject's folder."
+distance = "float: How far: mm, or with `thickness` a part of the cortex's thickness."
+output = { is = "surface: The moved surface.", out = true, main = true }
+
+[options]
+"-thickness" = "flag: The distance is a part of the cortex's thickness."
+"-tmap" = { is = "overlay: Another part for each vertex.", name = "parts" }
+"-thickness_name" = "str: The thickness's name in the surface's folder (`thickness`)."
+"-pial" = { is = "str: The outer surface's name in the surface's folder (`pial`).", name = "pial_name" }
+"-label" = "label: Only the vertices of this label move."
+"-intensity" = "float volume: A vertex stops where this volume falls to the number."
+"-navgs" = { is = "int int: Over how many neighbours the movement is averaged at first and at the end (16 and 0).", name = "averages" }
+"-N" = { is = "int: Goes in so many stages (1).", name = "stages" }
+"-A" = { is = "int: Smooths the surface so many times after each (0).", name = "smoothing" }
+"-T" = { is = "float: The size of a step (0.25).", name = "dt" }
+"-nbrs" = "int: How many rings of neighbours the curvature and the distances are measured on (2)."
+"-O" = { is = "str: The surface whose areas and angles are kept, by its name.", name = "original" }
+"-S" = { is = "float: The weight of springs between neighbours (0.05).", name = "spring" }
+"-location" = "float: The weight of the pull to where the vertex should go (1)."
+"-nspring" = "float: The weight of the springs' part along the normal (0)."
+"-tspring" = "float: The weight of their part along the surface (0)."
+"-spring_norm" = "float: The weight of springs relative to the surface's size (0)."
+"-curv" = "float: The weight of a smooth curvature (0)."
+"-angle" = "float: The weight of the triangles' angles (0)."
+"-convex" = "float: The weight of a push outwards where the surface is hollow (0)."
+"-norm" = "float: The weight of even normals (0)."
+"-max_spring" = "float: The weight of the longest springs (0)."
+
+[left_out]
+"-wd" = "random parts for `-tmap random`: use the command line"
+"-pangle, -nltspring, -surf_repulse, -R" = "read, and without an effect on anything"
+"-V, -W" = "a vertex to report on, and snapshots while the program runs"
+"-?, -U" = "FreeSurfer's texts"

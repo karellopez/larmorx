@@ -85,8 +85,9 @@ class Argument:
 class Also:
     """A file that a program writes without being asked by an option: ``path`` with ``{folder}``
     (the main output's), ``{hemi}``, ``{subjects_dir}``, ``{name}`` or ``{name|default}`` for an
-    argument's value, and ``{name:folder}`` for the folder of an input's file: with the main output in
-    memory the program gets a copy of that input, and nothing is written beside the original."""
+    argument's value, and ``{name:folder}`` and ``{name:file}`` for the folder and the whole name of an
+    input's file: with the main output in memory the program gets a copy of that input, and nothing is
+    written beside the original."""
 
     name: str
     kind: str
@@ -146,10 +147,21 @@ def _read_transform(path: str) -> LinearTransform:
         return lta_convert(path, implementation="clean-room")
 
 
+def _read_surface(path: str) -> Surface:
+    """A surface; one of quadrangles, as ``mri_tessellate`` writes, through ``mris_convert``, which halves
+    them as every program of FreeSurfer's does that reads such a file."""
+    if not formats.is_of_triangles(path):
+        tool, converted = "mris_convert", f"{path}.gii"
+        chosen = _run.choose(tool, "auto")
+        _run.run_chosen(tool, [path, converted], chosen, upstream_defects="reproduce")
+        path = converted
+    return formats.read_surface(path)
+
+
 #: How an output is read into memory.
 _READ: dict[str, Callable[[str], Any]] = {
     "volume": _run.read_volume,
-    "surface": formats.read_surface,
+    "surface": _read_surface,
     "values": formats.read_values,
     "overlay": formats.read_overlay,
     "label": formats.read_label,
@@ -272,13 +284,13 @@ def _hemisphere(program: Program, given: Mapping[str, Any]) -> str | None:
 
 
 #: A place in :class:`Also`'s ``path``.
-_PLACE = re.compile(r"\{(\w+(?::folder)?)(?:\|([^}]*))?\}")
+_PLACE = re.compile(r"\{(\w+(?::folder|:file)?)(?:\|([^}]*))?\}")
 
 
 def _beside(program: Program) -> set[str]:
     """The inputs beside whose files ``program`` writes."""
     said = {m[1] for also in program.also for m in _PLACE.finditer(also.path)}
-    return {name.removesuffix(":folder") for name in said if name.endswith(":folder")}
+    return {name.partition(":")[0] for name in said if ":" in name}
 
 
 def _place(path: str, given: Mapping[str, Any], known: Mapping[str, str]) -> str:
@@ -310,7 +322,7 @@ def call[R: ProgramResult](program: Program, result: type[R], given: dict[str, A
         files = _Files(folder, said or "lh")
         mains = [given[a.name] for a in program.arguments if a.out and a.main]
         unnamed = any(v is None or v is True for v in mains)
-        beside = _beside(program)
+        beside, kinds = _beside(program), {a.name: a.kind for a in program.arguments}
         for name in beside if unnamed else ():
             # (a program that writes beside its input, and a caller who named no file)
             if _is_path(given[name]):
@@ -345,8 +357,8 @@ def call[R: ProgramResult](program: Program, result: type[R], given: dict[str, A
                 path = os.path.join(files.outputs, files.name(kind, a.name))
                 if not memory:
                     path = _absolute(value)
-                elif kind == "folder":
-                    raise ValueError(f"{a.name}: name the folder; it cannot come back in memory")
+                elif kind in ("file", "folder"):
+                    raise ValueError(f"{a.name}: name the {kind}; it cannot come back in memory")
                 outputs[a.name] = (kind, path, memory)
                 words += [a.option, *from_, path] if a.option else [path]
             elif a.kind == "flag":
@@ -359,19 +371,22 @@ def call[R: ProgramResult](program: Program, result: type[R], given: dict[str, A
                 for k, v in enumerate(many):
                     words += _words(a, v, files, f"{a.name}-{k}" if len(many) > 1 else a.name)
         main = next(iter(outputs.values()), None)
-        folders = {
-            f"{n}:folder": os.path.dirname(_absolute(given[n])) if _is_path(given[n]) else folder
+        inputs = {
+            n: _absolute(given[n]) if _is_path(given[n])
+            else os.path.join(folder, files.name(kinds[n], n))
             for n in beside
-        }
+        }  # fmt: skip
         known = {
-            **folders,
+            **{f"{n}:folder": os.path.dirname(path) for n, path in inputs.items()},
+            **{f"{n}:file": path for n, path in inputs.items()},
             "folder": os.path.dirname(main[1]) if main else files.outputs,
             "hemi": files.hemisphere,
             "subjects_dir": settings.get("SUBJECTS_DIR", ""),
         }
         for also in program.also:
-            in_memory = main is not None and main[2]
-            outputs[also.name] = (also.kind, _place(also.path, given, known), in_memory)
+            # (in the temporary folder: beside a main output in memory, or beside such an input)
+            path = _place(also.path, given, known)
+            outputs[also.name] = (also.kind, path, path.startswith(folder + os.sep))
         out, err, implementation = _run.run_chosen(
             program.tool,
             words,
@@ -401,5 +416,7 @@ def call[R: ProgramResult](program: Program, result: type[R], given: dict[str, A
                     )
                 found[name] = None
             else:
-                found[name] = _READ[kind](path) if memory and kind in _READ else Path(path)
+                # (what no reader reads, beside an input that was in memory: nothing to give back)
+                read = _READ.get(kind, lambda path: None)
+                found[name] = read(path) if memory else Path(path)
     return result(**found, log=out, messages=err, implementation=implementation)

@@ -5,11 +5,13 @@ script that records its arguments and environment and writes the outputs)."""
 
 from __future__ import annotations
 
+import base64
 import inspect
 import json
 import os
 import subprocess
 import sys
+import zlib
 from pathlib import Path
 
 import numpy as np
@@ -362,6 +364,44 @@ def test_surfaces_and_values_are_written_as_they_were_read(tmp_path: Path) -> No
         fs.write_surface(fs.Surface(s.vertices[:3], s.faces), tmp_path / "c")
     with pytest.raises(ValueError, match="one value a vertex"):
         fs.write_values(np.zeros((2, 2)), tmp_path / "c")
+
+
+GIFTI = """<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE GIFTI SYSTEM "http://www.nitrc.org/frs/download.php/115/gifti.dtd">
+<GIFTI Version="1.0" NumberOfDataArrays="2">{arrays}
+</GIFTI>
+"""
+ARRAY = """
+<DataArray Intent="NIFTI_INTENT_{intent}" DataType="NIFTI_TYPE_{type}" ArrayIndexingOrder="{order}MajorOrder"
+ Dimensionality="2" Dim0="{shape[0]}" Dim1="{shape[1]}" Encoding="{encoding}" Endian="{endian}Endian">
+<MetaData><MD><Name><![CDATA[AnatomicalStructurePrimary]]></Name><Value><![CDATA[CortexRight]]></Value></MD></MetaData>
+<Data>{data}</Data></DataArray>"""
+
+
+@pytest.mark.parametrize("encoding", ["ASCII", "Base64Binary", "GZipBase64Binary"])
+@pytest.mark.parametrize("endian", ["Little", "Big"])
+def test_a_gifti_surface(tmp_path: Path, encoding: str, endian: str) -> None:
+    s = tetrahedron()
+    arrays = ""
+    for intent, a, order in (("TRIANGLE", s.faces, "ColumnMajor"), ("POINTSET", s.vertices, "RowMajor")):  # fmt: skip
+        order = order.removesuffix("Major")
+        flat = a.ravel(order="F" if order == "Column" else "C")
+        raw = flat.astype(flat.dtype.newbyteorder("<" if endian == "Little" else ">")).tobytes()
+        raw = zlib.compress(raw) if encoding[0] == "G" else raw
+        data = " ".join(map(str, flat)) if encoding == "ASCII" else base64.b64encode(raw).decode()
+        kind = "INT32" if a.dtype == np.int32 else "FLOAT32"
+        arrays += ARRAY.format(intent=intent, type=kind, order=order, shape=a.shape, encoding=encoding, endian=endian, data=data)  # fmt: skip
+    path = tmp_path / "s.surf.gii"
+    path.write_text(GIFTI.format(arrays=arrays), encoding="utf-8")
+    r = fs.read_surface(path)
+    assert np.array_equal(r.vertices, s.vertices) and np.array_equal(r.faces, s.faces)
+    assert (r.vertices.dtype, r.faces.dtype, r.hemisphere) == (np.float32, np.int32, "rh")
+    path.write_text(GIFTI.format(arrays=""), encoding="utf-8")
+    with pytest.raises(ValueError, match="0 arrays of the intent POINTSET"):
+        fs.read_surface(path)
+    path.write_text("no xml", encoding="utf-8")
+    with pytest.raises(ValueError, match="is not a GIFTI file"):
+        fs.read_surface(path)
 
 
 def test_labels_and_annotations(tmp_path: Path) -> None:

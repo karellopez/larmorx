@@ -1,0 +1,95 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mri_segreg and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mri_segreg"
+title = "a volume registered to a subject by the white surface, from a start close by"
+does = "Registers a volume to a subject by its white surface: along it the image must change from white to gray matter."
+about = """
+The step of `bbregister` that does its work: it begins from a registration that is already close, and finds the shift and turn at which the image is brightest
+on one side of the surface and darker on the other, vertex by vertex. `bbregister` finds the start itself, and is what fMRIPrep runs."""
+spec = "specs/mri_segreg.md"
+records = ["freesurfer-mri-segreg"]
+returns = "The registration (`output`), and the measures asked for."
+subjects = true
+example = """
+r = lx.freesurfer.mri_segreg("sub-01_task-rest_boldref.nii.gz", init_reg="start.lta", contrast_t2=True,
+                             subjects_dir="derivatives/freesurfer")
+r.output.matrix                                  # from the volume's scanner coordinates to the anatomy's
+"""
+
+[options]
+"--mov" = { is = "volume: The volume.", name = "moving", main = true }
+"--out-reg" = { is = "transform: The registration.", name = "output", out = true, main = true }
+"--init-reg, --reg" = { is = "transform: The registration it begins from, a file that names the subject (`register.dat`, `.lta`).", name = "init_reg" }
+"--regheader" = "str: Begins from the scanner coordinates of the volume and of this subject instead."
+"--s" = { is = "str: The subject, instead of the one `init_reg` names.", name = "subject" }
+"--T1" = { is = "flag: White matter is brighter than gray matter, as in a T1-weighted image.", name = "contrast_t1" }
+"--T2, --bold" = { is = "flag: White matter is darker, as in a T2-weighted or a BOLD image (it is).", name = "contrast_t2" }
+"--dof" = "int: What may change: 6 (shift and turn), 9 (sizes too), 12 (angles too), 3 (the shift alone)."
+"--surf" = "str: The surface, by its name in the subject's folder (`white`)."
+"--lh-only" = "flag: The left hemisphere alone."
+"--rh-only" = "flag: The right hemisphere alone."
+"--label" = "label: Only the vertices of this label count."
+"--no-cortex-label" = "flag: The vertices outside the cortex count too."
+"--mask" = { is = "flag: Leaves the regions out where the image is distorted most.", off = "--no-mask" }
+"--lh-mask" = "overlay: Leaves the left hemisphere's vertices out where this is 0."
+"--rh-mask" = "overlay: Leaves the right hemisphere's vertices out where this is 0."
+"--gm-proj-frac" = "float: Where the gray matter is read: a part of the cortex's thickness outwards (0.5)."
+"--gm-proj-abs" = "float: Or so many mm outwards."
+"--wm-proj-frac" = "float: Where the white matter is read: a part of the thickness inwards."
+"--wm-proj-abs" = "float: Or so many mm inwards (2)."
+"--interp" = "str: How the volume is read between its voxels: `trilinear`, `nearest`, `cubic` or `sinc`."
+"--exclude-zero-voxels" = { is = "flag: Vertices where the volume is 0, or ends, do not count (they do not).", off = "--include-zero-voxels" }
+"--frame" = "int: The frame of a volume of several (0)."
+"--mid-frame" = "flag: The frame in the middle."
+"--abs" = { is = "flag: The volume's values without their sign.", off = "--no-abs" }
+"--fwhm" = "float: Smooths the volume first (mm)."
+"--vsm" = "volume: A map of the shifts that a distorted image needs, in voxels."
+"--vsm-pedir" = "int: Their axis: 1, 2 or 3, or below 0 for the other direction."
+"--vsm-scale" = "float: Multiplies them."
+"--vsm-reg" = "transform: The registration of the map to the volume."
+"--target-volume" = "volume: The anatomical volume, instead of the subject's `orig.mgz`."
+"--rot" = "float float float: Turns the start by three angles first (degrees)."
+"--trans" = "float float float: Moves it first (mm)."
+"--scale" = "float float float: Changes its sizes first."
+"--shear" = "float float float: Changes its angles first."
+"--rot-rand" = "float: Turns it by chance, up to so many degrees."
+"--trans-rand" = "float: Moves it by chance, up to so many mm."
+"--noise" = "float: Adds noise of this standard deviation to the volume."
+"--seed" = "int: The seed of these random numbers."
+"--brute" = "float float float: Tries every shift and turn in a grid first: from, to and step (mm and degrees)."
+"--brute_trans" = "float float float: Another grid for the shifts."
+"--subsamp-brute" = "int: Every so many vertices count in that search (100)."
+"--1dpreopt" = { is = "float float float: Tries one of the parameters alone first: from, to and step.", name = "preopt" }
+"--preopt-dim" = "int: Which one, from 0 to 5 (2)."
+"--preopt-only" = "flag: Ends after that search."
+"--nsub, --subsamp, --skip" = { is = "int: Every so many vertices count (1).", name = "nsub" }
+"--nmax" = "int: The most rounds of the search (36)."
+"--tol" = "float: How small a gain ends it (1e-8)."
+"--tol1d" = "float: The same along one direction (1e-8)."
+"--slope" = "float: How fast the cost of a vertex rises with a wrong contrast (0.5)."
+"--c0, --offset" = { is = "float: The contrast at which it rises, in percent (0).", name = "offset" }
+"--gm-gt-wm" = "float: Gray matter is brighter, and this slope."
+"--wm-gt-gm" = "float: White matter is brighter, and this slope."
+"--penalty-abs" = { is = "flag: Another cost: the contrast's size, whatever its sign.", name = "penalty_abs" }
+"--ignore-neg" = { is = "flag: Another: vertices with the wrong sign do not count.", name = "ignore_neg" }
+"--targ-con" = "overlay overlay: The contrast each vertex should have, left and right."
+"--o" = { is = "volume: The volume on the anatomical volume's grid.", name = "resampled", out = true }
+"--sum" = { is = "text: What was done and found; beside the registration's file without a name.", name = "summary", out = true }
+"--cur-reg" = { is = "transform: The best registration so far, while it runs.", out = true }
+"--mincost" = { is = "text: The least cost, and the mean intensities and the contrast there.", out = true }
+"--initcost" = { is = "text: The same at the start.", out = true }
+"--param" = { is = "text: The parameters found.", out = true }
+"--rms" = { is = "text: How far the vertices moved (mm).", out = true }
+"--relcost" = { is = "text: The cost at the end by the costs around it.", out = true }
+"--cost-eval" = { is = "text: The cost at every step of the search.", out = true }
+"--preopt-file" = { is = "text: The costs of the first search.", out = true }
+
+[left_out]
+"--sd" = "`subjects_dir`"
+"--surf-cost, --surf-con, --init-surf-cost, --init-surf-cost-only, --surf-cost-diff" = "the first parts of names for one map a hemisphere: use the command line"
+"--cf, --profile, --debug" = "for looking at its work"
+"--tx-mmd, --az-mmd, --n1dmin, --cost" = "read, and without an effect on anything, like the four of the first kind between the two"
+"--tril, --neare" = "`interp`"
+"--9" = "`dof=9`"
+"--help, --version" = "FreeSurfer's texts"

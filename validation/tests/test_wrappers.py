@@ -27,7 +27,8 @@ def _bare(option: str) -> str:
 
 def _table_options(spec: str) -> set[str]:
     """The options named in the first column of a specification's tables of options (the tables whose
-    head's first cell is ``option``), without their dashes and values."""
+    head's first cell is ``option``), without their dashes and values. In a cell that names one with its
+    dash, a word without one is something else (a default); ``-f...`` is every option with that letter."""
     out, inside = set(), False
     for line in spec.splitlines():
         if not line.startswith("|"):
@@ -37,8 +38,9 @@ def _table_options(spec: str) -> set[str]:
         if first.lower() == "option":
             inside = True
         elif inside and not set(first) <= {"-", ":", " "}:
-            for code in re.findall(r"`([^`]+)`", first):
-                word = code.split()[0]
+            words = [code.split()[0].rstrip(".") for code in re.findall(r"`([^`]+)`", first)]
+            dashed = [w for w in words if w.startswith("-")]
+            for word in dashed or words:
                 if re.fullmatch(r"-*[A-Za-z0-9?][\w+.?-]*", word):
                     out.add(_bare(word))
     return out

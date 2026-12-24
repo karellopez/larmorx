@@ -276,7 +276,7 @@ def read(path: Path) -> Description:
     for name, value in d.get("also", {}).items():
         kind, text, more = _is(f"{where}: {name}", value)
         desc.also.append(Also(add(name, fields), kind, text, **more))
-        for place in re.findall(r"\{(\w+):folder\}", desc.also[-1].path):
+        for place in re.findall(r"\{(\w+):(?:folder|file)\}", desc.also[-1].path):
             if not any(a.name == place and not a.out for a in desc.arguments):
                 raise DescriptionError(f"{where}: {name}: {place!r} is no input")
     if not desc.arguments:

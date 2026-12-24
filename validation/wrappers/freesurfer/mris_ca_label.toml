@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mris_ca_label and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mris_ca_label"
+title = "the cortex divided into named regions"
+does = "Gives each vertex of the cortex the name of its region, by an atlas of labelled brains."
+about = """
+The atlas knows, for each place of the registered sphere, which regions lie there how often, how the cortex folds in each, and which regions lie
+side by side. Each vertex takes the likeliest one, and then again with its neighbours' until nothing changes; islands of a region go
+to what surrounds them.
+
+recon-all runs it three times a hemisphere: `?h.aparc.annot` (34 regions), `?h.aparc.a2009s.annot` and `?h.aparc.DKTatlas.annot`."""
+spec = "specs/mris_ca_label.md"
+records = ["freesurfer-mris-ca-label"]
+returns = "The annotation (`output`): each vertex's region, with the regions' names and colours."
+subjects = true
+example = """
+atlas = "average/lh.DKaparc.atlas.acfb40.noaparc.i12.2016-08-02.gcs"                          # in FreeSurfer's folder
+r = lx.freesurfer.mris_ca_label("sub-01", "lh", "sub-01/surf/lh.sphere.reg", atlas, cortex="sub-01/label/lh.cortex.label",
+                                aseg="sub-01/mri/aseg.presurf.mgz", seed=1234, subjects_dir="derivatives/freesurfer")
+r.output.names
+"""
+
+[arguments]
+subject = "str: The subject's name in the folder of the subjects."
+hemisphere = { is = "str: The hemisphere.", choices = ["lh", "rh"] }
+sphere = "surface: The subject's registered sphere, a file (`lh.sphere.reg`)."
+atlas = "file: The atlas, a `.gcs` of FreeSurfer's."
+output = { is = "annotation: The regions.", out = true, main = true }
+
+[options]
+"-l" = { is = "label: The cortex's label: vertices outside it get no region.", name = "cortex" }
+"-aseg" = "volume: The brain's segmentation, by which the midline is found."
+"-seed" = "int: The seed of the random order of the vertices (recon-all: 1234)."
+"-orig" = { is = "str: The surface whose folding is measured, by its name in the subject's folder (`smoothwm`).", name = "surface" }
+"-surf_dir" = { is = "str: The folder of the surfaces in the subject's (`surf`).", name = "surf_folder" }
+"-minarea" = "float: The islands smaller than this part of their region's area go (0.1)."
+"-f" = { is = "int: How many times each vertex takes the region most of its neighbours have (10).", name = "mode_filter" }
+"-nbrs" = "int: How many rings of neighbours the curvature is measured on (2)."
+"-r" = { is = "annotation: Starts from this annotation instead of the atlas's first answer.", name = "start" }
+"-long" = { is = "flag: With `start`: improves it with the atlas.", name = "refine" }
+"-novar" = "flag: Every region of the atlas gets the same spread."
+"-t" = { is = "file: Another table of names and colours.", name = "color_table" }
+"-p" = { is = "overlay: Of each vertex's region, three values: how likely it is, how well the folding fits it, and how often it lies there.", name = "probability", out = true }
+
+[left_out]
+"-sdir" = "`subjects_dir`"
+"-ml-annot" = "the likeliest region at every place of the atlas, a program of its own: use the command line"
+"-v, -w" = "a vertex to report on, and snapshots while the program runs"
+"--help, --usage, --version, -h, -u" = "FreeSurfer's texts"

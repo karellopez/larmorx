@@ -57,9 +57,9 @@ An argument is `"<kind>: <text>."`, or a table with that as its `is` and
 | `choices` | the values it takes |
 
 A file of `[also]` has its `path`: `{folder}` is the folder of the main output, `{hemi}` the hemisphere, `{subjects_dir}` the
-folder of the subjects, `{name}` or `{name|default}` an argument's value, and `{name:folder}` the folder of an input's file, for a
-program that writes beside its input (with its output in memory it gets a copy of that input, so nothing is written beside the
-original).
+folder of the subjects, `{name}` or `{name|default}` an argument's value, and `{name:folder}` and `{name:file}` the folder and the
+whole name of an input's file, for a program that writes beside its input: with its output in memory it gets a copy of that input, so
+nothing is written beside the original; what it writes beside an input that was in memory comes back in memory.
 
 The kinds: `flag`; `int`, `float`, `str`; `volume`, `surface`, `values` (one a vertex), `overlay` (one a vertex or
 several, in a volume), `transform`,

@@ -433,6 +433,163 @@ def test_mris_place_surface(tmp_path: Path) -> None:
     assert 0 < r.ripflag.mean() < 0.3 < r.local_max.mean() <= 1
 
 
+def fs_home(name: str) -> Path:
+    return Path(os.environ["FREESURFER_HOME"]) / name
+
+
+def test_mri_ca_normalize() -> None:
+    """recon-all's call."""
+    lta = HEAD / "mri/transforms/talairach.lta"
+    r = fs.mri_ca_normalize(
+        HEAD / "mri/nu.mgz",
+        fs_home("average/RB_all_2020-01-02.gca"),
+        lta,
+        mask=BRAIN,
+        control_points=True,
+        **FAITHFUL,
+    )
+    assert np.array_equal(r.output.data, voxels(HEAD / "mri/norm.mgz"))
+    assert np.array_equal(r.control_points.data, voxels(HEAD / "mri/ctrl_pts.mgz"))
+
+
+def test_mri_surf2volseg() -> None:
+    """recon-all's call for the 34 regions of the cortex."""
+    sides = {}
+    for h, offset in (("lh", 1000), ("rh", 2000)):
+        sides[f"{h}_white"] = HEAD / f"surf/{h}.white"
+        sides[f"{h}_pial"] = HEAD / f"surf/{h}.pial"
+        sides[f"{h}_cortex_mask"] = HEAD / f"label/{h}.cortex.label"
+        sides[f"{h}_annot"] = (HEAD / f"label/{h}.aparc.annot", offset)
+    r = fs.mri_surf2volseg(HEAD / "mri/aseg.mgz", label_cortex=True, **sides, **IN)
+    assert np.array_equal(r.output.data, voxels(HEAD / "mri/aparc+aseg.mgz"))
+
+
+def test_mris_ca_label() -> None:
+    """recon-all's call for them."""
+    atlas = fs_home("average/lh.DKaparc.atlas.acfb40.noaparc.i12.2016-08-02.gcs")
+    r = fs.mris_ca_label(
+        "sub-01",
+        "lh",
+        HEAD / "surf/lh.sphere.reg",
+        atlas,
+        cortex=HEAD / "label/lh.cortex.label",
+        aseg=ASEG,
+        seed=1234,
+        probability=True,
+        **IN,
+    )
+    recorded = fs.read_annotation(HEAD / "label/lh.aparc.annot")
+    assert np.array_equal(r.output.regions, recorded.regions)
+    assert r.output.names == recorded.names
+    assert r.probability.shape == (len(recorded.regions), 3)
+
+
+def test_mris_volmask() -> None:
+    """recon-all's call, under another name."""
+    r = fs.mris_volmask(
+        "sub-01",
+        aseg_name="aseg.presurf",
+        label_left_white=2,
+        label_left_ribbon=3,
+        label_right_white=41,
+        label_right_ribbon=42,
+        save_ribbon=True,
+        name="again",
+        **IN,
+    )
+    assert r.ribbon == HEAD / "mri/again.mgz" and r.rh_ribbon == HEAD / "mri/rh.again.mgz"
+    assert np.array_equal(voxels(r.ribbon), voxels(HEAD / "mri/ribbon.mgz"))
+    assert np.array_equal(voxels(r.lh_ribbon), voxels(HEAD / "mri/lh.ribbon.mgz"))
+
+
+def test_mri_tessellate(tmp_path: Path) -> None:
+    """The left hippocampus, against the command: a file of quadrangles, halved when read."""
+    r = fs.mri_tessellate(HEAD / "mri/aseg.mgz", 17, **FAITHFUL)
+    command(tmp_path, "mri_tessellate", "{head}/mri/aseg.mgz 17 lh.hippocampus")
+    command(tmp_path, "mris_convert", "lh.hippocampus lh.hippocampus.gii")
+    commanded = fs.read_surface(tmp_path / "lh.hippocampus.gii")
+    assert np.array_equal(r.output.faces, commanded.faces) and len(commanded.faces) > 1000
+    assert r.output.vertices.tobytes() == commanded.vertices.tobytes()
+    with pytest.raises(ValueError, match="mris_convert makes"):
+        fs.read_surface(tmp_path / "lh.hippocampus")
+
+
+def test_mris_remesh_and_remove_intersection() -> None:
+    """recon-all's two calls between the topology's correction and the white surface, in memory."""
+    even = fs.mris_remesh(HEAD / "surf/lh.orig.premesh", remesh=True, iters=3, **FAITHFUL).output
+    r = fs.mris_remove_intersection(even, **FAITHFUL)
+    recorded = fs.read_surface(HEAD / "surf/lh.orig")
+    assert np.array_equal(r.output.faces, recorded.faces)
+    assert r.output.vertices.tobytes() == recorded.vertices.tobytes()
+
+
+def test_mris_euler_number() -> None:
+    holes = {
+        name: int(
+            fs.mris_euler_number(HEAD / f"surf/lh.{name}", holes_file=True, **FAITHFUL).holes_file
+        )
+        for name in ("orig.nofix", "orig")
+    }
+    assert holes["orig"] == 0 < holes["orig.nofix"]
+
+
+@pytest.mark.parametrize("memory", [False, True])
+def test_mris_curvature(tmp_path: Path, memory: bool) -> None:
+    """recon-all's call on the white surface: files beside it, or arrays."""
+    name = "lh.white.preaparc"
+    copy = shutil.copyfile(HEAD / "surf" / name, tmp_path / name)
+    surface = fs.read_surface(copy) if memory else copy
+    r = fs.mris_curvature(surface, write=True, seed=1234, **FAITHFUL)
+    if memory:
+        assert os.listdir(tmp_path) == [name]
+        mean, gaussian = r.mean, r.gaussian
+    else:
+        assert (r.mean, r.gaussian) == (tmp_path / f"{name}.H", tmp_path / f"{name}.K")
+        mean, gaussian = fs.read_values(r.mean), fs.read_values(r.gaussian)
+    assert np.array_equal(mean, fs.read_values(HEAD / f"surf/{name}.H"))
+    assert np.array_equal(gaussian, fs.read_values(HEAD / f"surf/{name}.K"))
+    assert r.maximum is None
+
+
+def test_mris_label2annot() -> None:
+    """recon-all's call for the Brodmann areas."""
+    names = [f"BA{n}" for n in ("1", "2", "3a", "3b", "4a", "4p", "6", "44", "45")]
+    names += ["V1", "V2", "MT", "perirhinal", "entorhinal"]
+    r = fs.mris_label2annot(
+        "sub-01",
+        "lh",
+        ctab=fs_home("average/colortable_BA.txt"),
+        labels=[HEAD / f"label/lh.{n}_exvivo.label" for n in names],
+        maxstatwinner=True,
+        nhits=True,
+        **IN,
+    )
+    recorded = fs.read_annotation(HEAD / "label/lh.BA_exvivo.annot")
+    assert np.array_equal(r.output.regions, recorded.regions) and r.output.names == recorded.names
+    assert r.nhits.max() > 1
+
+
+def test_mri_brainvol_stats() -> None:
+    table = HEAD / "stats/brainvol.stats"
+    recorded = table.read_bytes()
+    table.unlink()
+    assert fs.mri_brainvol_stats("sub-01", **IN).table == table
+    assert table.read_bytes() == recorded
+    assert fs.read_stats(table).measures["MaskVol"].value > 1e6
+
+
+def test_mris_expand(tmp_path: Path) -> None:
+    """sMRIPrep's call for the surface in the middle of the cortex, in a few large steps, against the command."""
+    white = HEAD / "surf/lh.white"
+    r = fs.mris_expand(white, 0.5, thickness=True, averages=(1, 1), dt=1, **FAITHFUL)
+    said = "-thickness -navgs 1 1 -t 1 {head}/surf/lh.white 0.5 lh.midthickness"
+    command(tmp_path, "mris_expand", said)
+    commanded = fs.read_surface(tmp_path / "lh.midthickness")
+    assert r.output.vertices.tobytes() == commanded.vertices.tobytes()
+    moved = np.linalg.norm(r.output.vertices - fs.read_surface(white).vertices, axis=1)
+    assert 0.5 < moved.mean() < 2
+
+
 #: The hand-written functions: a call of each, and what is compared of its result.
 BOTH = {
     "mri_mask": lambda **k: fs.mri_mask(T1, BRAIN, **k).data,

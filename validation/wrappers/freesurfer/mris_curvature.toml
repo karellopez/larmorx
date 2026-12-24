@@ -1,0 +1,61 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mris_curvature and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mris_curvature"
+title = "how a surface bends at each vertex"
+does = "Measures how a surface bends at each vertex: its mean and Gaussian curvatures, and others made from them."
+about = """
+The program writes its files beside the surface's, with an ending for each (`lh.white.H`, `lh.white.K`); given a surface in memory the values come back
+in memory. recon-all runs it twice a hemisphere: on the white surface, and on the inflated one, whose mean curvature is the first map that spheres are
+registered by."""
+spec = "specs/mris_curvature.md"
+records = ["freesurfer-mris-curvature"]
+returns = "One value a vertex for each kind asked for."
+example = """
+r = lx.freesurfer.mris_curvature("surf/lh.white.preaparc", write=True)                     # recon-all's call: lh.white.preaparc.H and .K
+r = lx.freesurfer.mris_curvature(lx.freesurfer.read_surface("surf/lh.white"), write=True)
+r.mean, r.gaussian                                                                         # arrays
+"""
+
+[arguments]
+surface = "surface: The surface; its name begins with the hemisphere (`lh.white`)."
+
+[options]
+"-w" = { is = "flag: The mean and the Gaussian curvature.", name = "write" }
+"-max" = { is = "flag: The larger of the two principal curvatures.", name = "larger" }
+"-min" = { is = "flag: The smaller one.", name = "smaller" }
+"-diff" = { is = "flag: How far the two lie apart.", name = "between" }
+"-ratio, -defect" = { is = "flag: The one by the other.", name = "quotient" }
+"-contrast" = { is = "flag: Their difference by their sum.", name = "by_sum" }
+"-stretch" = { is = "flag: How far each vertex's neighbours lie from where they were on `?h.smoothwm` beside the surface.", name = "stretched" }
+"-neg" = { is = "flag: The curvature at folded triangles.", name = "folded" }
+"-A" = { is = "int: Averages the values over neighbours so many times (0).", name = "averages" }
+"-N" = { is = "flag: Brings the values to a mean of 0 and a standard deviation of 1.", name = "normalize" }
+"-median" = "flag: Does so by the median."
+"-thresh" = "float: Cuts the values off at the level that this part of the vertices stays below (0.999)."
+"-nbrs" = "int: How many rings of neighbours the curvature is measured on (2)."
+"-distances, -vnum" = { is = "int int: Also takes neighbours further away: up to so many rings, so many of each.", name = "distances" }
+"-distance" = { is = "float: Or all within so many mm, on a sphere.", name = "within" }
+"-seed" = "int: The seed of the random choice of those neighbours (recon-all: 1234)."
+"-param" = { is = "file: Reads the values from a map on the sphere instead (an atlas's `.tif`, or a file of `mrisp_paint`).", name = "map" }
+"-P" = { is = "flag: The surface is a patch.", name = "patch" }
+"-suffix" = "str: Put into the files' names before the ending."
+
+[also]
+mean = { is = "values: The mean curvature.", path = "{surface:file}{suffix|}.H" }
+gaussian = { is = "values: The Gaussian curvature.", path = "{surface:file}{suffix|}.K" }
+maximum = { is = "values: The larger principal curvature.", path = "{surface:file}{suffix|}.max" }
+minimum = { is = "values: The smaller one.", path = "{surface:file}{suffix|}.min" }
+difference = { is = "values: Their distance.", path = "{surface:file}{suffix|}.diff" }
+ratio = { is = "values: Their ratio.", path = "{surface:file}{suffix|}.ratio" }
+contrast = { is = "values: Their difference by their sum.", path = "{surface:file}{suffix|}.contrast" }
+stretch = { is = "values: The stretch.", path = "{surface:file}{suffix|}.stretch" }
+negative = { is = "values: The curvature at folded triangles.", path = "{surface:file}{suffix|}.neg" }
+parameterized = { is = "values: The values read from `map`.", path = "{surface:file}{suffix|}.param" }
+
+[left_out]
+"-mgz, -mgh, --mgz, --mgh" = "the same values as volumes"
+"-curvs, -H, -K, -k1, -k2, -k1k2" = "programs of their own: one curvature of another way of measuring, as a volume; use the command line"
+"-nparam" = "a frame of `map` other than the first: use the command line"
+"-V" = "a vertex to report on"
+"--help, --usage, -?, -U, --version" = "FreeSurfer's texts"

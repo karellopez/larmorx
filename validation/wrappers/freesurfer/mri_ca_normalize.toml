@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mri_ca_normalize and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mri_ca_normalize"
+title = "a head's intensities brought to an atlas's"
+does = "Brings the intensities of a head to those of a labelled atlas, structure by structure."
+about = """
+Points that surely lie in one of the brain's larger structures are chosen through the atlas and its registration (`mri_em_register`), and the
+slow variation of intensity between what they show and what the atlas expects is taken out, in three passes from the whole brain to small
+regions.
+
+recon-all runs it once a head: `norm.mgz`, its result, is what the structures are labelled on (`mri_ca_register`, `mri_ca_label`) and
+what the white surface's program reads."""
+spec = "specs/mri_ca_normalize.md"
+records = ["freesurfer-mri-ca-normalize"]
+returns = "The normalized volume (`output`)."
+example = """
+atlas = "average/RB_all_2020-01-02.gca"                                                            # in FreeSurfer's folder
+r = lx.freesurfer.mri_ca_normalize("mri/nu.mgz", atlas, "mri/transforms/talairach.lta", "mri/norm.mgz",
+                                   mask="mri/brainmask.mgz", control_points="mri/ctrl_pts.mgz")    # recon-all's call
+"""
+
+[arguments]
+image = "volume: The head (`nu.mgz`)."
+atlas = "file: The atlas, a `.gca` of FreeSurfer's."
+transform = "file: The registration of the head to it, `.lta` or `.m3z`."
+output = { is = "volume: The normalized volume.", out = true, main = true }
+
+[options]
+"-mask" = "volume: The brain: voxels where it is 0 become 0."
+"-dilate, -dilate_mask" = { is = "int: Widens this mask by so many voxels first.", name = "dilate" }
+"-noedit" = { is = "int: What was taken out of the mask by hand (its voxels of 1) stays in the head (1), or not (0).", name = "keep_edits" }
+"-t2mask" = "volume float: A T2-weighted volume and a value: only voxels above it are used."
+"-amask" = { is = "volume volume float: The same with the regions of the brain (`aparc+aseg.mgz`) first.", name = "t2mask_regions" }
+"-N" = { is = "int: How many passes, and into how many parts along each axis a structure is cut in the last one (3).", name = "regions" }
+"-prior" = "float: How sure the atlas must be of a point's structure (0.6)."
+"-extra_norm" = "float: Lets the points' intensities lie further from the atlas's, by this part."
+"-aseg" = { is = "volume float: Begins with the white matter of this segmentation; the number is printed alone.", name = "aseg" }
+"-seg" = { is = "volume: Uses the white matter of this segmentation instead of the atlas.", name = "seg" }
+"-long" = { is = "volume: Takes the points in the structures of this segmentation, of another time point.", name = "longitudinal" }
+"-F" = { is = "file: Points of the white matter set by hand (`control.dat`), used beside the atlas's.", name = "manual_points" }
+"-fonly" = { is = "file: The same, alone.", name = "manual_points_only" }
+"-sigma" = "float: How smooth the variation of intensity is with such points (4)."
+"-R" = { is = "volume: Reads the points from this volume.", name = "read_control_points" }
+"-C" = { is = "volume: The points that were used.", name = "control_points", out = true }
+"-fsamples" = { is = "volume: The points of the last pass, with their structures.", name = "samples", out = true }
+"-nsamples" = { is = "volume: The points of every pass, moved to the head.", name = "samples_transformed", out = true }
+"-lh" = "flag: The left hemisphere alone."
+"-rh" = "flag: The right hemisphere alone."
+"-nocerebellum" = "flag: Leaves the cerebellum and the brain stem out."
+"-novar" = "flag: Every structure of the atlas gets the same spread of intensities."
+"-renorm, -renormalize" = { is = "file: Another file of the atlas's intensities.", name = "renormalize" }
+"-example" = "volume volume: The atlas's intensities from an example: a head and its segmentation."
+"-flash" = "file: The atlas's intensities from the tissues' physical properties, for the FLASH sequence."
+"-tr" = "float: The image's repetition time (ms), in place of its header's."
+"-te" = "float: Its echo time (ms)."
+"-alpha" = { is = "float: Its flip angle (degrees).", name = "flip_angle" }
+
+[left_out]
+"-P" = "printed, and without an effect on anything"
+"-W, -diag, -debug_voxel, -debug_node, -V" = "files and lines for looking at its work while it runs"
+"--help, --usage, --version, -?, -H, -U" = "FreeSurfer's texts"

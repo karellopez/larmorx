@@ -21,6 +21,8 @@ Parts 1, 2 and 3 are done: a folder of DICOM files becomes its images. `larmorx_
 | ... the same files | FreeSurfer 8.2.0's own library | 49 | 854 images | 0 |
 | made-up series, one file each | FreeSurfer's side: the release (two sets of options) and FreeSurfer 8.2.0's own library | 3,600 | 3,745 images | 0 |
 
+In 9 of the public runs the program crashes (one set in compressed multi-frame files, DCM-26); where something in its answer hangs on memory it never set (16 public runs; multi-frame files in the made ones), told by a second run with other memory, only that is left out. The folders are read with the disk's own order, as the program does.
+
 **One file at a time** (`compare_headers.py`): every field of the program's structures (floating point by its bits), every message, the 348 bytes of the NIfTI header, and every slice's voxels as loaded, with the scales applied, and with slices and rows turned as a series is.
 
 | Files | As | Read | The same | Different | The program crashed |
@@ -51,7 +53,7 @@ The last two rows are part 1's, headers only. A value the program never sets (me
 
 | Step | Takes | Gives | Data | Threads |
 |---|---|---|---|---|
-| 1 `search` (`series/folder.rs`) | a folder or a file, a depth | the DICOM files, by name (the original takes them as the disk lists them: DCM-44; `reproduce` too) | names only | one |
+| 1 `search` (`series/folder.rs`) | a folder or a file, a depth | the DICOM files, by name (the original, and `reproduce`, take them as the disk lists them: DCM-44) | names only | one |
 | 2 `read_header` | a file | everything the program keeps of it, its messages, the defects that mattered | the header only, read in pieces of 64 KiB to 1 MiB; the voxels are never touched | one per file; the results in the files' order |
 | 3 `group`, `order` | all headers | the series one after the other, each a list of files in the image's order | the headers, once | one: a sort |
 | 4 `image` (`read_image_into` for each file) | a series | the voxels in their final place, the NIfTI header, the gradients, the slices' times | each file once, straight into its place in the image; frames of a file in the disk's order, each to its own place; a frame passes through a buffer of its own only where it changes form (a mosaic's tiles, triplets of colours, scales); no second copy but where the image is turned | one per file |

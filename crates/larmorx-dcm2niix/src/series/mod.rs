@@ -2,6 +2,24 @@
 //! From a folder of DICOM files to images: the files found ([`find`]), those that belong together
 //! ([`group`]), their order ([`order`]), the image they make ([`image`]) and where it goes
 //! ([`Output`]). [`convert`] does it all.
+//!
+//! ```no_run
+//! use larmorx_dcm2niix::series::{Folder, Memory, Options, convert};
+//!
+//! let options = Options {
+//!     name: "%s_%p".into(),
+//!     ..Options::default()
+//! };
+//! // Into files ...
+//! let done = convert("dicom".as_ref(), &options, &mut Folder::new("nifti"));
+//! assert_eq!(done.status, 0);
+//! // ... or into memory.
+//! let mut images = Memory::default();
+//! convert("dicom".as_ref(), &options, &mut images);
+//! for saved in &images.images {
+//!     println!("{} {:?}", saved.name, saved.image.header.dim);
+//! }
+//! ```
 
 mod arrange;
 mod finish;

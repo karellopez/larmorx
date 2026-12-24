@@ -2,12 +2,13 @@
 //! DICOM to NIfTI: a port of dcm2niix v1.0.20241211 (Chris Rorden and others, BSD-3-Clause;
 //! `NOTICE`, `PROVENANCE.md`), the version inside FreeSurfer 8.2.0, from its own release.
 //!
-//! So far one file at a time. [`read_header`] gives everything dcm2niix keeps of a file's header
+//! [`series::convert`] makes a folder of files into images: found, grouped, put in order, stacked and
+//! turned as dcm2niix does, uncompressed so far, with their gradients. For one file, [`read_header`] gives everything dcm2niix keeps of a file's header
 //! ([`DicomHeader`], with each field's DICOM element), what differs between the frames of a
 //! multi-frame file ([`Volumes`]), what the program would print and the defects that mattered.
 //! [`read_image`] gives its voxels and their NIfTI header: as they are stored, from run lengths or
-//! from JPEG, a mosaic as its slices. Nothing is global: any number of files can be read side by
-//! side, each answer is its own.
+//! from JPEG, a mosaic as its slices. Nothing is global: any number of files and folders can be read
+//! side by side, each answer is its own.
 //!
 //! The crate's plan, in parts: `docs/dcm2niix.md`.
 

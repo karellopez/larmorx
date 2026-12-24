@@ -1985,7 +1985,16 @@ def _(ctx: Context) -> dict[str, Any]:
         out[name] = Nifti(path)
     field, linear = ctx.out("field.nii"), ctx.out("linear.txt")
     cli(
-        "ants", "antsApplyTransforms", "-d", "2", *flat, *chain, "-o", f"DisplacementField[{field}]"
+        "--n-threads",
+        "1",
+        "ants",
+        "antsApplyTransforms",
+        "-d",
+        "2",
+        *flat,
+        *chain,
+        "-o",
+        f"DisplacementField[{field}]",
     )
     cli(
         "--n-threads",

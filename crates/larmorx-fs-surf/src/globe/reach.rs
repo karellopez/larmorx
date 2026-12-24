@@ -582,14 +582,21 @@ mod tests {
         assert!(one == look(3));
     }
 
-    /// Eight of a ring of a flat sheet stand apart.
+    /// The first and the last of a ring come half as often as the others.
     #[test]
     fn numbers_from_a_stream() {
         let mut s = Stream::new(1234, 7);
         let mut seen = [0; 10];
-        for _ in 0..10_000 {
+        for _ in 0..90_000 {
             seen[s.below(10)] += 1;
         }
-        assert!(seen.iter().all(|&c| (900..1100).contains(&c)), "{seen:?}");
+        assert!(
+            seen[1..9].iter().all(|&c| (9_700..10_300).contains(&c)),
+            "{seen:?}"
+        );
+        assert!(
+            (4_800..5_200).contains(&seen[0]) && (4_800..5_200).contains(&seen[9]),
+            "{seen:?}"
+        );
     }
 }

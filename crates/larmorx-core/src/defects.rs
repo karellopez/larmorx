@@ -607,6 +607,8 @@ defects! {
         "-volume-to-surface-mapping -myelin-style does not compare the thickness metric's number of vertices with the surface's: missing ones are read from the memory behind it";
     WB_25 = "WB-25", "wb_command", true,
         "a triangle whose corners lie on one line can get an inside from the rounding of single precision: it then counts as a half-plane, and points far from it get its distance, side or weights";
+    WB_26 = "WB-26", "wb_command", true,
+        "distances along a surface from a vertex that lies on the line of the edge across from it, straight over that edge, count only their part along the edge: the vertex beyond it seems nearer than it is";
     SDC_12 = "SDC-12", "sdcflows", true,
         "ReorientImageAndMetadata checks the upper-cased orientation code but reorients to the code as given, so a lower-case one fails in nibabel";
     SDC_14 = "SDC-14", "sdcflows", true,

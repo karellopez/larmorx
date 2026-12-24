@@ -556,7 +556,8 @@ class Ribbon:
             centres = voxels @ self.form[:3, :3].T + self.form[:3, 3]
             d = np.array([nearest(p, t)[0].min() for p in centres])
             found *= np.exp(-((d / wide) ** 2) / 2)
-        return found
+        # (a share that single precision does not hold is none)
+        return found.astype(np.float32).astype(float)
 
     def choices(self, v: int, c: int, theirs: np.ndarray) -> list[Choice]:
         """The answer where points on faces fall either way."""
@@ -644,7 +645,12 @@ def mapped(line: Line) -> Choices:
             r = (away**2).sum(1)
             across = np.sqrt(np.maximum(r - along**2, 0))
             wide = thickness[v]
-            ends = [(along, wide / 2)] + ([] if "-legacy-bug" in line.options else [(across, wide)])
+            ends = [(along, wide / 2), (across, wide)]
+            if "-legacy-bug" in line.options:
+                # (the box of indices around a ball: how far beyond its end a voxel stands)
+                reach = wide * np.sqrt((back[:3, :3] ** 2).sum(1))
+                middle = back[:3, :3] @ points[v] + back[:3, 3]
+                ends[1] = ((np.abs(voxels - middle) - reach).max(1), 0)
             maybe = np.logical_and.reduce([d <= limit + EQUAL for d, limit in ends])
             sure = np.logical_and.reduce([d <= limit - EQUAL for d, limit in ends])
             c += first

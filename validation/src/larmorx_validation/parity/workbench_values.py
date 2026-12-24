@@ -93,7 +93,7 @@ def _programs() -> tuple[str, str]:
     from larmorx_validation.parity import workbench
 
     found = workbench.official()
-    return "", str(found[0]) if found else ""
+    return "wb_command", str(found[0]) if found else "wb_command"
 
 
 def _file(line: Line, name: str, a: bytes, b: bytes) -> tuple[str, int]:
@@ -122,6 +122,12 @@ def _file(line: Line, name: str, a: bytes, b: bytes) -> tuple[str, int]:
         if why := unlike_volumes(u, v, _programs()):
             return why, 0
         return _volume(line, role, u, v)
+    if b"<GIFTI" in b:
+        # (no XML, by a defect of the original's: the same text around the same values)
+        from larmorx_validation.parity.workbench import masked
+
+        a, b = (masked(x, p, True) for x, p in zip((a, b), _programs(), strict=True))
+        return ("" if a == b else "another text"), 0
     texts = [x.decode("utf-8", "replace") for x in (a, b)]
     if role == "affine":
         return _affine(line, *texts), 0
@@ -206,7 +212,7 @@ def _judged(line: Line, far: np.ndarray, a: np.ndarray, b: np.ndarray, limits: n
                 x, y = a[v, at].astype(float), b[v, at].astype(float)
                 if not is_tie(choices(int(v), int(c), y), x, y, float(np.max(limits[at]))):
                     return f"{text}; no tie at vertex {v}, column {c}: {x} / {y}", 0
-    except (ValueError, KeyError, IndexError, np.linalg.LinAlgError) as e:
+    except (OSError, ValueError, KeyError, IndexError, np.linalg.LinAlgError) as e:
         return f"{text}; no proof: {type(e).__name__}: {e}", 0
     return "", len(vertices)
 

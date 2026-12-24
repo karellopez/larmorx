@@ -1,0 +1,313 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The checker by value for clean rooms of ``wb_command``'s commands (``parity/workbench_values.py``): an answer changed
+on purpose passes just within each threshold and fails just beyond it, ties count when they are ties, and nothing else
+does. Every file is made here; no original program runs."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+pytest.importorskip("scipy")
+
+from larmorx_validation.parity import workbench_ties, workbench_values
+from larmorx_validation.parity.workbench_files import (
+    array,
+    ball,
+    gifti,
+    surface,
+    write,
+)
+from larmorx_validation.parity.workbench_mapping_lines import volume
+
+RNG = np.random.default_rng(5)
+POINTS, TRIANGLES = ball(4)
+HEAD = POINTS * 80
+OUT = "out.gii"
+
+
+def judge(at: Path, words: str, mine, theirs, **more: tuple) -> tuple[str, int]:
+    """The verdict on one output, and on further ones (``name=(mine, theirs)``)."""
+    files = {OUT: (mine, theirs), **{k.replace("_", "."): v for k, v in more.items()}}
+    a, b = ({k: v[i].encode() if isinstance(v[i], str) else v[i] for k, v in files.items()} for i in (0, 1))  # fmt: skip
+    return workbench_values.judge(words.split(), at, (0, "", "", a), (0, "", "", b))
+
+
+def moved(points: np.ndarray, much: float) -> np.ndarray:
+    """One vertex moved along x."""
+    return points + np.where(np.arange(points.size).reshape(points.shape) == 9, much, 0)
+
+
+@pytest.mark.parametrize(
+    ("line", "limit"),
+    [
+        ("-surface-apply-affine a m.txt out.gii", 1e-4),
+        ("-surface-apply-warpfield a w.nii out.gii", 1e-4),
+        ("-surface-modify-sphere a 80 out.gii -recenter", 1e-4),
+    ],
+)
+def test_places(tmp_path, line, limit):
+    theirs = surface(HEAD, TRIANGLES)
+    assert judge(tmp_path, line, theirs, theirs) == ("", 0)
+    assert judge(tmp_path, line, surface(moved(HEAD, 0.8 * limit), TRIANGLES), theirs) == ("", 0)
+    assert "beyond the threshold" in judge(tmp_path, line, surface(moved(HEAD, 1.3 * limit), TRIANGLES), theirs)[0]  # fmt: skip
+    # a surface a tenth of a head's size: a tenth of the threshold
+    small = surface(HEAD / 100, TRIANGLES)
+    assert judge(tmp_path, line, surface(moved(HEAD / 100, 0.9 * limit), TRIANGLES), small)[0]
+    assert "triangles" in judge(tmp_path, line, surface(HEAD, TRIANGLES[:, [1, 2, 0]]), theirs)[0]
+    other = surface(HEAD, TRIANGLES, entries={"x": "y"})
+    assert "metadata" in judge(tmp_path, line, other, theirs)[0]
+
+
+def test_the_same_numbers(tmp_path):
+    v = RNG.normal(size=len(POINTS)).astype("f4")
+    theirs, near = gifti(array(v)), gifti(array(np.nextafter(v, np.float32(9))))
+    for line in ("-metric-mask a b out.gii", "-metric-fill-holes s a out.gii", "-metric-remove-islands s a out.gii", "-volume-to-surface-mapping v s out.gii -enclosing"):  # fmt: skip
+        assert judge(tmp_path, line, theirs, theirs) == ("", 0)
+        assert judge(tmp_path, line, near, theirs) == ("file out.gii: values", 0)
+    line = "-volume-to-surface-mapping v s out.gii -trilinear"
+    assert judge(tmp_path, line, near, theirs) == ("", 0)
+
+
+@pytest.mark.parametrize(
+    ("line", "share"),
+    [
+        ("-metric-resample a s t BARYCENTRIC out.gii", 1e-5),
+        ("-metric-dilate a s 5 out.gii", 1e-4),
+        ("-volume-to-surface-mapping v s out.gii -cubic", 1e-5),
+        ("-volume-to-surface-mapping v s out.gii -ribbon-constrained i o", 1e-4),
+        ("-volume-to-surface-mapping v s out.gii -myelin-style r t 1", 1e-5),
+    ],
+)
+def test_values(tmp_path, line, share):
+    # (two columns, each with its own range; what is no number must be none)
+    v = np.stack([np.linspace(-1, 1, 50), np.linspace(0, 1000, 50)])
+    v[0, 4] = np.nan
+    theirs = gifti(*map(array, v))
+
+    def changed(column: int, much: float) -> str:
+        w = v.copy()
+        w[column, 20] += much
+        return gifti(*map(array, w))
+
+    for column, wide in ((0, 2), (1, 1000)):
+        assert judge(tmp_path, line, changed(column, 0.9 * share * wide), theirs) == ("", 0)
+        assert "vertex 20" in judge(tmp_path, line, changed(column, 1.2 * share * wide), theirs)[0]
+    w = v.copy()
+    w[0, 4] = 0
+    assert "vertex 4" in judge(tmp_path, line, gifti(*map(array, w)), theirs)[0]
+    region = [gifti(array(np.arange(50) < k)) for k in (20, 21)]
+    assert "file roi.gii: values" in judge(tmp_path, f"{line} -valid-roi-out roi.gii", theirs, theirs, roi_gii=(region[0], region[1]))[0]  # fmt: skip
+
+
+def test_the_nearest_of_two(tmp_path):
+    # (a grid of squares: many vertices are as near as others)
+    n = 9
+    grid = np.array([[x, y, 0.0] for y in range(n) for x in range(n)])
+    squares = [(y * n + x, y * n + x + 1, y * n + x + n, y * n + x + n + 1) for y in range(n - 1) for x in range(n - 1)]  # fmt: skip
+    mesh = np.array([t for a, b, c, d in squares for t in ((a, b, d), (a, d, c))])
+    v = np.arange(1.0, n * n + 1)
+    middle = n * n // 2
+    v[[middle, middle + 1, middle - 1]] = 0
+    write(tmp_path, {"s.surf.gii": surface(grid, mesh), "a.func.gii": gifti(array(v))})
+    line = "-metric-dilate a.func.gii s.surf.gii 5 out.gii"
+
+    def with_value(x: float) -> str:
+        w = v.copy()
+        w[[middle + 1, middle - 1]] = v[[middle + 2, middle - 2]]
+        w[middle] = x
+        return gifti(array(w))
+
+    above, below, beside = v[middle + n], v[middle - n], v[middle + 2]
+    assert judge(tmp_path, f"{line} -nearest", with_value(above), with_value(below)) == ("", 1)
+    problem, _ = judge(tmp_path, f"{line} -nearest", with_value(beside), with_value(below))
+    assert "no tie at vertex 40" in problem
+    # along a slope: up and down, and across, are not as steep
+    choices = workbench_ties.dilated(workbench_ties.Line.of(f"{line} -linear".split(), tmp_path))
+    found = [float(c.value[0]) for c in choices(middle, 0, np.array([41.0]))]
+    assert 41.0 in found
+    problem, _ = judge(tmp_path, f"{line} -linear", with_value(30.0), with_value(41.0))
+    assert "no tie" in problem
+
+
+def test_a_real_surface_has_few_ties(tmp_path, monkeypatch):
+    v = np.arange(1.0, len(POINTS) + 1)
+    v[::3] = 0
+    write(tmp_path, {"s.surf.gii": surface(np.rint(HEAD / 9), TRIANGLES), "a.func.gii": gifti(array(v))})  # fmt: skip
+    line = workbench_ties.Line.of(["-metric-dilate", "a.func.gii", "s.surf.gii", "30", "out.gii", "-nearest"], tmp_path)  # fmt: skip
+    choices = workbench_ties.dilated(line)
+    answers = {k: [float(c.value[0]) for c in choices(k, 0, np.zeros(1))] for k in range(0, len(v), 3)}  # fmt: skip
+    first, last = v.copy(), v.copy()
+    for k, found in answers.items():
+        first[k], last[k] = min(found), max(found)
+    ties = int((first != last).sum())
+    assert ties > 3
+    files = [gifti(array(x)) for x in (first, last)]
+    assert judge(tmp_path, " ".join(line.words()), *files) == ("", ties)
+    monkeypatch.setattr(workbench_values, "REAL", 10)
+    assert f"{ties} of {len(v)} vertices beyond" in judge(tmp_path, " ".join(line.words()), *files)[0]  # fmt: skip
+
+
+def test_a_fold(tmp_path):
+    # (a sphere whose triangles all stand there twice, the second time turned round: a vertex has two places)
+    back = np.concatenate([TRIANGLES, TRIANGLES])
+    away = np.concatenate([POINTS, POINTS @ np.diag([-1.0, -1, 1])])
+    write(tmp_path, {"a.gii": surface(HEAD, TRIANGLES), "p.gii": surface(np.concatenate([HEAD, HEAD]), np.concatenate([TRIANGLES, TRIANGLES + len(POINTS)])), "u.gii": surface(away * 100, np.concatenate([TRIANGLES, TRIANGLES + len(POINTS)]))})  # fmt: skip
+    assert len(back) == 2 * len(TRIANGLES)
+    line = "-surface-sphere-project-unproject a.gii p.gii u.gii out.gii"
+    one, other = POINTS * 100, POINTS @ np.diag([-1.0, -1, 1]) * 100
+    ties = int((np.abs(one - other).max(1) > 1e-3).sum())
+    mixed = [surface(p, TRIANGLES) for p in (one, other)]
+    assert judge(tmp_path, line, mixed[0], mixed[1]) == ("", ties)
+    assert "no tie" in judge(tmp_path, line, surface(moved(one, 0.01), TRIANGLES), mixed[0])[0]
+    assert judge(tmp_path, line, surface(moved(one, 8e-4), TRIANGLES), mixed[0]) == ("", 0)
+
+
+def test_the_largest_weight(tmp_path):
+    # a new vertex in the middle of an edge has two largest weights
+    n = len(POINTS)
+    a, b, c = TRIANGLES[0]
+    middle = POINTS[a] + POINTS[b]
+    new = np.concatenate([POINTS, [middle / np.sqrt((middle**2).sum())]]) * 100
+    more = np.concatenate([TRIANGLES[1:], [[a, n, c], [n, b, c]]])
+    v = np.arange(1.0, n + 1)
+    write(tmp_path, {"a.gii": gifti(array(v)), "s.gii": surface(POINTS * 100, TRIANGLES), "t.gii": surface(new, more)})  # fmt: skip
+    line = "-metric-resample a.gii s.gii t.gii BARYCENTRIC out.gii -largest"
+    answers = {k: gifti(array(np.append(v, v[k]))) for k in (a, b, c)}
+    assert judge(tmp_path, line, answers[a], answers[b]) == ("", 1)
+    assert "no tie" in judge(tmp_path, line, answers[c], answers[b])[0]
+
+
+FORM = np.diag([2.0, 2, 2, 1])
+
+
+def column_files(at: Path) -> tuple[np.ndarray, str]:
+    """A flat sheet with its inner side on the middles of voxels, and the line that maps a volume to it."""
+    n = 6
+    grid = np.array([[2 * x + 1.3, 2 * y + 0.9, 4.0] for y in range(n) for x in range(n)])
+    squares = [(y * n + x, y * n + x + 1, y * n + x + n, y * n + x + n + 1) for y in range(n - 1) for x in range(n - 1)]  # fmt: skip
+    mesh = np.array([t for a, b, c, d in squares for t in ((a, b, d), (a, d, c))])
+    values = RNG.normal(size=(8, 8, 8))
+    write(at, {"v.nii": volume(values, form=FORM), "i.gii": surface(grid, mesh), "o.gii": surface(grid + np.array([0, 0, 3]), mesh), "m.gii": surface(grid + np.array([0, 0, 1.5]), mesh)})  # fmt: skip
+    return values, "-volume-to-surface-mapping v.nii m.gii out.gii -ribbon-constrained i.gii o.gii -voxel-subdiv 1 -output-weights-text w.txt"  # fmt: skip
+
+
+def test_points_on_a_face(tmp_path):
+    values, words = column_files(tmp_path)
+    ribbon = workbench_ties.Ribbon(workbench_ties.Line.of(words.split(), tmp_path))
+    n, v = len(ribbon.inner), 14
+    columns = [ribbon.column(k) for k in range(n)]
+    on = columns[v].on_face
+    # the inner side holds voxels' middles, the outer one none
+    assert on.any() and set(columns[v].voxels[on > 0][:, 2]) == {2}
+
+    def answer(at: int, weights: np.ndarray) -> tuple[str, str]:
+        means, table = [], []
+        for k, c in enumerate(columns):
+            w = weights if k == at else np.where(c.on_face > 0, 0, c.inside)
+            x = values[tuple(c.voxels.T)]
+            means.append((w * x).sum() / w.sum() if w.sum() else 0)
+            some = [(*c.voxels[i], w[i]) for i in np.flatnonzero(w)]
+            table.append(", ".join(map(str, [k, len(some), *[f"{x:g}" for s in some for x in s]])))
+        return gifti(array(np.array(means))), "\n".join(table) + "\n"
+
+    outside = np.where(on > 0, 0, columns[v].inside)
+    theirs = answer(v, outside)
+    # (one of the points on the face counts for the other program)
+    k = int(np.flatnonzero(on > 0)[0])
+    tie = outside.copy()
+    tie[k] = 1
+    mine = answer(v, tie)
+    assert judge(tmp_path, words, mine[0], theirs[0], w_txt=(mine[1], theirs[1])) == ("", 2)
+    # a point away from every face is a mistake
+    wrong = outside.copy()
+    wrong[np.flatnonzero((on == 0) & (outside > 0))[0]] = 0
+    mine = answer(v, wrong)
+    assert "no tie" in judge(tmp_path, words, mine[0], theirs[0], w_txt=(theirs[1], theirs[1]))[0]
+    assert "the weight of vertex 14" in judge(tmp_path, words, theirs[0], theirs[0], w_txt=(mine[1], theirs[1]))[0]  # fmt: skip
+
+
+def test_distances(tmp_path):
+    write(tmp_path, {"s.gii": surface(POINTS * 5, TRIANGLES), "r.nii": volume(np.zeros((7, 7, 7)), form=FORM)})  # fmt: skip
+    line = "-create-signed-distance-volume s.gii r.nii out.gii -roi-out roi.nii"
+    d = RNG.normal(size=(7, 7, 7)) * 4
+    d[3, 3, 3], d[1, 1, 1] = 4e-4, -0.005
+
+    def changed(at: tuple[int, int, int], x: float) -> bytes:
+        w = d.copy()
+        w[at] = x
+        return volume(w, form=FORM)
+
+    theirs, region = volume(d, form=FORM), volume(d > 0, "uint8", form=FORM)
+    same = {"roi_nii": (region, region)}
+    assert judge(tmp_path, line, theirs, theirs, **same) == ("", 0)
+    assert judge(tmp_path, line, changed((1, 2, 3), d[1, 2, 3] + 9e-4), theirs, **same) == ("", 0)
+    assert "voxel 1, 2, 3" in judge(tmp_path, line, changed((1, 2, 3), d[1, 2, 3] + 1.1e-3), theirs, **same)[0]  # fmt: skip
+    # a sign may turn on the surface only
+    assert judge(tmp_path, line, changed((3, 3, 3), -4e-4), theirs, **same) == ("", 0)
+    assert "voxel 1, 2, 3" in judge(tmp_path, line, changed((1, 2, 3), -d[1, 2, 3]), theirs, **same)[0]  # fmt: skip
+    more = volume(d > -0.01, "uint8", form=FORM)
+    assert "file roi.nii: values" in judge(tmp_path, line, theirs, theirs, roi_nii=(more, region))[0]  # fmt: skip
+    assert "header" in judge(tmp_path, line, volume(d, form=FORM * 1.001), theirs, **same)[0]
+
+
+def test_a_volume_of_whole_numbers(tmp_path):
+    # (a number that falls between two may be stored as either)
+    line = "-create-signed-distance-volume s.gii r.nii out.gii -nifti-output-datatype INT16"
+    d = np.arange(27).reshape(3, 3, 3)
+    theirs = volume(d, "int16", form=FORM, slope=(0.5, 0))
+    d = d.copy()
+    d[1, 1, 1] += 1
+    assert judge(tmp_path, line, volume(d, "int16", form=FORM, slope=(0.5, 0)), theirs) == ("", 0)
+    d[1, 1, 1] += 1
+    assert judge(tmp_path, line, volume(d, "int16", form=FORM, slope=(0.5, 0)), theirs)[0]
+
+
+def test_an_affine(tmp_path):
+    write(tmp_path, {"s.gii": surface(HEAD, TRIANGLES), "flat.gii": surface(HEAD * [1, 1, 0], TRIANGLES)})  # fmt: skip
+    m = np.array([[1.01, 0.02, 0, 3], [0.1, 0.9, 0, -50], [0, 0, 1, 0], [0, 0, 0, 1]])
+
+    def text(m: np.ndarray) -> str:
+        return "".join("  ".join(f"{x:.10f}" for x in row) + "\n" for row in m)
+
+    line = "-surface-affine-regression s.gii t.gii out.gii"
+    more, much = m.copy(), m.copy()
+    more[0, 0] += 1e-5
+    much[0, 1] += 5e-5
+    assert judge(tmp_path, line, text(more), text(m)) == ("", 0)
+    assert "numbers" in judge(tmp_path, line, text(much), text(m))[0]
+    assert "no affine" in judge(tmp_path, line, "1 0 0", text(m))[0]
+    assert judge(tmp_path, line.replace("s.gii", "flat.gii"), text(much), text(m)) == ("", 0)
+
+
+def test_messages_and_files(tmp_path):
+    def answer(code: int, err: str, **files: bytes) -> tuple:
+        return code, "", err, files
+
+    def error(text: str) -> str:
+        return f"\nWhile running:\nwb_command -x\n\nERROR: {text}\n\n"
+
+    words = ["-metric-mask", "a", "b", OUT]
+    file = "NAME OF FILE: a.gii\nPATH TO FILE: m\n   "
+    pairs = {
+        "": (error(f"{file}File is not a valid GIFTI file: tag mismatch\nline 3"), error(f"{file}File is not a valid GIFTI file: letter is expected")),
+        "err": (error(f"{file}File does not exist."), error(f"{file}File is not readable due its permissions.")),
+    }  # fmt: skip
+    for found, (a, b) in pairs.items():
+        assert workbench_values.judge(words, tmp_path, answer(255, a), answer(255, b))[0][:3] == found  # fmt: skip
+    warned = "\nWARNING: something\n\n"
+    assert workbench_values.judge(words, tmp_path, answer(0, ""), answer(0, warned))[0][:3] == "err"
+    assert workbench_values.judge(words, tmp_path, answer(0, ""), answer(255, ""))[0][:6] == "status"  # fmt: skip
+    assert workbench_values.judge(words, tmp_path, answer(0, "", x=b"1"), answer(0, ""))[0][:5] == "files"  # fmt: skip
+
+
+def test_palettes_by_their_content(tmp_path):
+    def with_palette(text: str) -> str:
+        return gifti(array(np.arange(5), names={"Name": "a", "PaletteColorMapping": text}))
+
+    line = "-metric-mask a b out.gii"
+    one = "<PaletteColorMapping Version='1'><ScaleMode>MODE_USER_SCALE</ScaleMode><UserScaleValues>-1.000000 0 0 2.5</UserScaleValues></PaletteColorMapping>"  # fmt: skip
+    assert judge(tmp_path, line, with_palette(one.replace("-1.000000", "\n -1 ")), with_palette(one)) == ("", 0)  # fmt: skip
+    assert "PaletteColorMapping" in judge(tmp_path, line, with_palette(one.replace("2.5", "2.6")), with_palette(one))[0]  # fmt: skip

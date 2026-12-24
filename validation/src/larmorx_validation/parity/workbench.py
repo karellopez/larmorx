@@ -358,11 +358,11 @@ def compare(command: Command, line: str, at: Folder, *, by_value: bool = False) 
     return "default: " + problem, ""
 
 
-def compare_lines(command: Command, lines: Iterable[str], at: Folder, how: Counter[str]) -> list[str]:  # fmt: skip
+def compare_lines(command: Command, lines: Iterable[str], at: Folder, how: Counter[str], *, by_value: bool = False) -> list[str]:  # fmt: skip
     """:func:`compare` of several lines: what is wrong, and the count of each way in ``how``."""
     wrong = []
     for line in lines:
-        problem, answer = compare(command, line, at)
+        problem, answer = compare(command, line, at, by_value=by_value)
         how[answer or "wrong"] += 1
         if problem:
             wrong.append(f"{line!r}: {problem}")

@@ -4,14 +4,14 @@
 //! `-volume-to-surface-mapping` (`AlgorithmVolumeToSurfaceMapping`).
 
 use larmorx_core::cfmt::ostream;
-use larmorx_core::defects::{WB_19, WB_23, WB_24};
+use larmorx_core::defects::{WB_19, WB_23, WB_24, WB_26};
 use larmorx_core::math::Libm;
 use larmorx_core::parallel::{resolve_threads, with_threads};
 use rayon::prelude::*;
 
 use super::create_signed_distance_volume::distances_from;
 use super::{Call, Command, Data};
-use crate::dilation::{Bad, Dilation, Method as DilationMethod, Request};
+use crate::dilation::{Bad, Method as DilationMethod, Request, dilated};
 use crate::fileinfo::check_writable;
 use crate::files::metric::MetricFile;
 use crate::files::output;
@@ -521,10 +521,14 @@ impl RibbonJob {
                 old_cutoff: false,
                 data: None,
             };
-            let dilation = Dilation::new(request, Libm::quiet(job.env.mode));
             let bad = as_metric(&mapped.bad);
             let given: Vec<&[f32]> = mapped.columns.iter().map(Vec::as_slice).collect();
-            mapped.columns = dilation.columns(&given, &Bad::Region(&bad));
+            let (new, changed) = dilated(request, job.env.mode, &given, &Bad::Region(&bad));
+            if changed > 0 {
+                let what = if changed == 1 { "vertex" } else { "vertices" };
+                events.defect(&WB_26, format!("{changed} {what}"));
+            }
+            mapped.columns = new;
             mapped.with_palettes = true;
         }
         Ok(mapped)

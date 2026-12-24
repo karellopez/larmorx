@@ -11,7 +11,7 @@ use larmorx_core::defects::{Defect, UpstreamDefects, WB_11, WB_25};
 use rayon::prelude::*;
 
 use crate::heap::MinHeap;
-use crate::maths::{Vec3, add, cross, dot, length, normalize, not_below, scale, sub};
+use crate::maths::{Vec3, add, cross, dot, is_thin, length, normalize, not_below, scale, sub};
 
 /// A leaf is looked at for splitting whenever its count of triangles reaches a multiple of this.
 const SPLIT_AT: usize = 50;
@@ -499,22 +499,6 @@ struct Edge {
 }
 
 const EDGES: [(usize, usize, usize); 3] = [(0, 2, 1), (1, 0, 2), (2, 1, 0)];
-
-/// Whether a triangle has no inside but for the rounding of single precision: its height is at most a
-/// millionth of its longest edge.
-fn is_thin(corners: [Vec3; 3]) -> bool {
-    let [a, b, c] = corners.map(|v| v.map(f64::from));
-    let minus = |a: [f64; 3], b: [f64; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-    let square = |v: [f64; 3]| v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
-    let (u, v) = (minus(b, a), minus(c, a));
-    let across = [
-        u[1] * v[2] - u[2] * v[1],
-        u[2] * v[0] - u[0] * v[2],
-        u[0] * v[1] - u[1] * v[0],
-    ];
-    let longest = square(u).max(square(v)).max(square(minus(c, b)));
-    square(across) <= 1e-12 * longest * longest
-}
 
 impl Frame {
     /// The frame of a triangle.

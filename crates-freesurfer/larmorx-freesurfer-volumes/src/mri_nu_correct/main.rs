@@ -40,7 +40,7 @@
 //! `sources.csh`'s macOS branch (`SetUpFreeSurfer.csh`), the texts of `date` in locales other
 //! than C.
 
-use larmorx_core::defects::{FS_1343, FS_1344};
+use larmorx_core::defects::{FS_1343, FS_1344, FS_2233};
 use larmorx_freesurfer_core::help_xml::output_help;
 use larmorx_freesurfer_core::run::Settings;
 
@@ -361,7 +361,16 @@ pub fn main(sh: &mut Sh, args: &[String]) -> Flow {
                 numnc.clone(),
             ];
             if let Some(m) = &maskvol {
-                cmd.push(s("-x"));
+                // FS-2233: the program's option for a mask is `-m`; FreeSurfer's script gives `-x`, which it refuses
+                sh.notice(
+                    &FS_2233,
+                    if sh.reproduce() {
+                        "mri_nu_correct.mni --mask with N4: the mask is given as -x, which AntsN4BiasFieldCorrectionFs does not know: status 1, as in FreeSurfer"
+                    } else {
+                        "mri_nu_correct.mni --mask with N4: the mask is given to AntsN4BiasFieldCorrectionFs (FreeSurfer's script always ends here, with status 1)"
+                    },
+                );
+                cmd.push(s(if sh.reproduce() { "-x" } else { "-m" }));
                 cmd.push(m.clone());
             }
             if o.char_convert {

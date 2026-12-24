@@ -4873,6 +4873,8 @@ defects! {
         "mri_normalize -surface with -r writes its control points and its bias field over the two volumes that -r names to be read; larmorx leaves them as they are";
     FS_1747 = "FS-1747", "FreeSurfer", true,
         "mri_vol2vol --crop, or --soap, with --disp and no --o writes to no name and crashes (status 139) after its work; corrected: ERROR: No output volume supplied., status 1, before it";
+    FS_1748 = "FS-1748", "FreeSurfer", true,
+        "mri_binarize --surf <name>.stl with --surf-smooth writes beside the smoothed triangles the normals that they had before the smoothing; larmorx writes the normals of the triangles written";
     FS_1648 = "FS-1648", "FreeSurfer", true,
         "mris_label2annot takes a label's vertex number equal to the surface's number of vertices (one past the last) for a vertex and writes outside its memory (an abort, or what it holds of the first vertex changed, as its memory falls); larmorx ends with the program's own message for a vertex out of range and status 1 by default (reproduce: the point left out)";
     FS_1649 = "FS-1649", "FreeSurfer", true,

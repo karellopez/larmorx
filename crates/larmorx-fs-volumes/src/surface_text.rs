@@ -9,21 +9,26 @@ use larmorx_fs_core::io::errno_of;
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::names::{file_name_type, format};
-use larmorx_fs_surf::shape::{Shape, fours};
+use larmorx_fs_surf::shape::{Four, Shape, fours};
 use larmorx_fs_surf::surface::Surface;
 use larmorx_fs_surf::write::mris_write;
 
 use crate::text::floats;
 
-/// `MRISwrite(surface, name)`: the status.
-pub fn write(p: &mut Process, s: &Surface, name: &[u8]) -> Result<i32, Stop> {
+/// `MRISwrite(surface, name)`: the status. `normals`: those that STL gets, the triangles' own when none are given.
+pub fn write(
+    p: &mut Process,
+    s: &Surface,
+    name: &[u8],
+    normals: Option<Vec<Four>>,
+) -> Result<i32, Stop> {
     let (who, content) = match file_name_type(p, name) {
         format::ASCII => ("MRISwriteAscii", ascii(s)),
         format::GEO => ("MRISwriteGeo", geo(s)),
         format::ICO => ("MRISwriteICO", ico(s)),
         format::VTK => ("MRISwriteVTK", vtk(s)),
         format::STL => {
-            let content = stl(p, s);
+            let content = stl(p, s, normals);
             // (an answer, no error code: 1 when it is written)
             let written = std::fs::write(path_of(name), content);
             return Ok(i32::from(written.is_ok()));
@@ -105,13 +110,16 @@ fn ico(s: &Surface) -> Vec<u8> {
     out
 }
 
-fn stl(p: &mut Process, s: &Surface) -> Vec<u8> {
-    let mut shape = Shape::bare(s.mesh.clone(), fours(&s.position));
-    shape.measure_triangles(p);
+fn stl(p: &mut Process, s: &Surface, normals: Option<Vec<Four>>) -> Vec<u8> {
+    let normals = normals.unwrap_or_else(|| {
+        let mut shape = Shape::bare(s.mesh.clone(), fours(&s.position));
+        shape.measure_triangles(p);
+        shape.face
+    });
     let mut out = b"freesurfer mesh".to_vec();
     out.resize(80, 0);
     out.extend((s.mesh.faces().len() as u32).to_le_bytes());
-    for (face, normal) in s.mesh.faces().iter().zip(&shape.face) {
+    for (face, normal) in s.mesh.faces().iter().zip(&normals) {
         let corners = face.iter().flat_map(|&v| s.position.at(v as usize));
         for v in normal[..3].iter().copied().chain(corners) {
             out.extend(v.to_le_bytes());

@@ -22,10 +22,14 @@ from larmorx_validation.parity.workbench_files import (
 )
 from larmorx_validation.parity.workbench_mapping_lines import volume
 
-RNG = np.random.default_rng(5)
 POINTS, TRIANGLES = ball(4)
 HEAD = POINTS * 80
 OUT = "out.gii"
+
+
+def drawn(seed: int = 5) -> np.random.Generator:
+    """Numbers of a test's own: they do not depend on which tests ran before it in the same process."""
+    return np.random.default_rng(seed)
 
 
 def judge(at: Path, words: str, mine, theirs, **more: tuple) -> tuple[str, int]:
@@ -64,7 +68,7 @@ def test_places(tmp_path, line, limit):
 
 
 def test_the_same_numbers(tmp_path):
-    v = RNG.normal(size=len(POINTS)).astype("f4")
+    v = drawn().normal(size=len(POINTS)).astype("f4")
     theirs, near = gifti(array(v)), gifti(array(np.nextafter(v, np.float32(9))))
     for line in ("-metric-mask a b out.gii", "-metric-fill-holes s a out.gii", "-metric-remove-islands s a out.gii", "-volume-to-surface-mapping v s out.gii -enclosing"):  # fmt: skip
         assert judge(tmp_path, line, theirs, theirs) == ("", 0)
@@ -185,19 +189,20 @@ def test_the_largest_weight(tmp_path):
 FORM = np.diag([2.0, 2, 2, 1])
 
 
-def column_files(at: Path) -> tuple[np.ndarray, str]:
+def column_files(at: Path, seed: int) -> tuple[np.ndarray, str]:
     """A flat sheet with its inner side on the middles of voxels, and the line that maps a volume to it."""
     n = 6
     grid = np.array([[2 * x + 1.3, 2 * y + 0.9, 4.0] for y in range(n) for x in range(n)])
     squares = [(y * n + x, y * n + x + 1, y * n + x + n, y * n + x + n + 1) for y in range(n - 1) for x in range(n - 1)]  # fmt: skip
     mesh = np.array([t for a, b, c, d in squares for t in ((a, b, d), (a, d, c))])
-    values = RNG.normal(size=(8, 8, 8))
+    values = drawn(seed).normal(size=(8, 8, 8))
     write(at, {"v.nii": volume(values, form=FORM), "i.gii": surface(grid, mesh), "o.gii": surface(grid + np.array([0, 0, 3]), mesh), "m.gii": surface(grid + np.array([0, 0, 1.5]), mesh)})  # fmt: skip
     return values, "-volume-to-surface-mapping v.nii m.gii out.gii -ribbon-constrained i.gii o.gii -voxel-subdiv 1 -output-weights-text w.txt"  # fmt: skip
 
 
-def test_points_on_a_face(tmp_path):
-    values, words = column_files(tmp_path)
+@pytest.mark.parametrize("seed", range(6))
+def test_points_on_a_face(tmp_path, seed):
+    values, words = column_files(tmp_path, seed)
     ribbon = workbench_ties.Ribbon(workbench_ties.Line.of(words.split(), tmp_path))
     n, v = len(ribbon.inner), 14
     columns = [ribbon.column(k) for k in range(n)]
@@ -234,7 +239,7 @@ def test_points_on_a_face(tmp_path):
 def test_distances(tmp_path):
     write(tmp_path, {"s.gii": surface(POINTS * 5, TRIANGLES), "r.nii": volume(np.zeros((7, 7, 7)), form=FORM)})  # fmt: skip
     line = "-create-signed-distance-volume s.gii r.nii out.gii -roi-out roi.nii"
-    d = RNG.normal(size=(7, 7, 7)) * 4
+    d = drawn().normal(size=(7, 7, 7)) * 4
     d[3, 3, 3], d[1, 1, 1] = 4e-4, -0.005
 
     def changed(at: tuple[int, int, int], x: float) -> bytes:

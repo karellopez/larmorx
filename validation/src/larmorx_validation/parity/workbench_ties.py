@@ -25,6 +25,8 @@ from larmorx_validation.parity.workbench_content import Gifti, Volume
 
 #: Two distances (in mm) are equal when they differ by this; two slopes or weights, by this share.
 EQUAL = 1e-5
+#: Half the last place of single precision, as a share.
+UNIT = 2.0**-24
 GLOBAL = {"-disable-provenance": 0, "-logging": 1, "-simd": 1, "-nifti-output-datatype": 1, "-nifti-output-range": 2,
           "-cifti-output-datatype": 1, "-cifti-output-range": 2, "-cifti-read-memory": 0}  # fmt: skip
 _AREAS = {"-area-surfs": 2, "-area-metrics": 2, "-bypass-sphere-check": 0}
@@ -520,8 +522,8 @@ def dilated(line: Line) -> Choices:
 
 @dataclass
 class Column:
-    """The voxels of a vertex's polyhedron: their indices, how many of their points are inside (a half one counts a
-    half), and how many of those points stand on a face."""
+    """The voxels of a vertex's polyhedron: their indices, how many of their points are inside for certain (a half one
+    counts a half), and how many stand on a face, so that rounding decides about them."""
 
     voxels: np.ndarray
     inside: np.ndarray
@@ -543,6 +545,7 @@ class Ribbon:
         self.form = self.volume.matrix()
         self.n = int(o.get("-voxel-subdiv", ["3"])[0])
         self.roi = self.line.volume(o["-volume-roi"][0]).values()[:, :, :, 0, 0] if "-volume-roi" in o else None  # fmt: skip
+        self._last: tuple[int, Column] | None = None
 
     def _faces(self, v: int) -> tuple[np.ndarray, list[np.ndarray]]:
         """The caps' triangles, and each side face's two cuts, two triangles each."""
@@ -565,6 +568,11 @@ class Ribbon:
 
     def column(self, v: int) -> Column:
         """The voxels of vertex ``v`` that the region lets in."""
+        if self._last is None or self._last[0] != v:
+            self._last = v, self._column(v)
+        return self._last[1]
+
+    def _column(self, v: int) -> Column:
         around = np.unique(self.triangles[(self.triangles == v).any(1)])
         places = np.concatenate([[self.inner[v], self.outer[v]], self.inner[around], self.outer[around]]).astype(float)  # fmt: skip
         back = np.linalg.inv(self.form)
@@ -578,13 +586,16 @@ class Ribbon:
             return Column(voxels, np.zeros(len(voxels)), np.zeros(len(voxels)))
         part = (np.arange(self.n) + 0.5) / self.n - 0.5
         parts = np.stack(np.meshgrid(part, part, part, indexing="ij"), -1).reshape(-1, 3)
-        points = (voxels[:, None] + parts).reshape(-1, 3) @ self.form[:3, :3].T + self.form[:3, 3]
+        places = (voxels[:, None] + parts).reshape(-1, 3)
+        points = places @ self.form[:3, :3].T + self.form[:3, 3]
+        # (the largest numbers a coordinate is added up from)
+        sizes = np.abs(places) @ np.abs(self.form[:3, :3]).T + np.abs(self.form[:3, 3])
         caps, sides = self._faces(v)
         count = np.zeros(len(points), bool)
         between = np.zeros(len(points), bool)
         on = np.zeros(len(points), bool)
         for t in caps:
-            hit, touch = _above(points, t)
+            hit, touch = _above(points, t, sizes)
             count ^= hit
             on |= touch
         for cuts in sides:
@@ -592,13 +603,13 @@ class Ribbon:
             for cut in cuts:
                 one = np.zeros(len(points), bool)
                 for t in cut:
-                    hit, touch = _above(points, t)
+                    hit, touch = _above(points, t, sizes)
                     one ^= hit
                     on |= touch
                 two.append(one)
             between |= two[0] != two[1]
             count ^= two[0]
-        inside = np.where(between, 0.5, count).reshape(len(voxels), -1).sum(1)
+        inside = np.where(on, 0, np.where(between, 0.5, count)).reshape(len(voxels), -1).sum(1)
         return Column(voxels, inside, on.reshape(len(voxels), -1).sum(1))
 
     def share(self, v: int, voxels: np.ndarray) -> np.ndarray:
@@ -625,29 +636,62 @@ class Ribbon:
         found = self.column(v)
         x = self.values[..., c // parts, c % parts][tuple(found.voxels.T)]
         share = self.share(v, found.voxels)
-        w, t = found.inside * share, found.on_face * share
         some = (found.inside > 0) | (found.on_face > 0)
-        x, w, t = x[some], w[some], t[some]
-        total, moved = w.sum(), t.sum()
-        value = float((w * x).sum() / total) if total != 0 else 0.0
+        x, share, sure, on = x[some], share[some], found.inside[some], found.on_face[some]
+        reached = means(x, share, sure, on)
         if (
             np.isnan(theirs).all()
             and "-gaussian" in self.line.options
             and self.inner[v].tolist() == self.outer[v].tolist()
         ):
             # (without a thickness the bell is 0 / 0 where a voxel's middle lies on the surface, by the last bit)
-            return [Choice(theirs), Choice(np.array([value]))]
+            return [Choice(theirs), *reached]
+        if "-interpolate" not in self.line.options:
+            return reached
+        # (the values at the points themselves are not worked out here: how far those on faces can move their mean)
+        moved, total = (on * share).sum(), (sure * share).sum()
         if not moved > 0:
-            return [Choice(np.array([value]))] if "-interpolate" not in self.line.options else []
-        if total - moved <= 0:
-            return [Choice(theirs, float(np.ptp(x)) + abs(value))]
-        if "-interpolate" in self.line.options:
-            return [Choice(theirs, float(np.ptp(x)) * moved / (total - moved))]
-        return [Choice(np.array([value]), float((t * np.abs(x - value)).sum() / (total - moved)))]
+            return []
+        wide = float(np.ptp(x))
+        return [Choice(theirs, wide * moved / total if total > 0 else wide + float(np.abs(x).max()))]  # fmt: skip
 
 
-def _above(points: np.ndarray, t: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Whether a ray upwards from each point crosses a triangle, and whether the point stands on it."""
+def means(x: np.ndarray, share: np.ndarray, sure: np.ndarray, on: np.ndarray) -> list[Choice]:
+    """The means of voxels' values ``x`` when each has its ``sure`` points and any number, by halves, of those ``on`` a
+    face, all times its ``share``: every one of them, or what lies between the least and the greatest one where they are
+    very many."""
+
+    def mean(counts: np.ndarray) -> np.ndarray:
+        w = counts * share
+        total = w.sum(-1)
+        with np.errstate(all="ignore"):
+            # (a voxel without a point does not count, whatever its value)
+            return np.where(total == 0, 0.0, np.where(counts > 0, w * x, 0).sum(-1) / total)
+
+    free = np.flatnonzero(on > 0)
+    if not len(free):
+        return [Choice(np.array([float(mean(sure))]))]
+    if np.prod(2.0 * on[free] + 1) <= 4096:
+        steps = [np.arange(2 * int(on[k]) + 1) / 2 for k in free]
+        grid = np.stack(np.meshgrid(*steps, indexing="ij"), -1).reshape(-1, len(free))
+        counts = np.repeat(sure[None].astype(float), len(grid), 0)
+        counts[:, free] += grid
+        return [Choice(np.array([v])) for v in np.unique(mean(counts), equal_nan=True)]
+    order = np.argsort(x)
+    # the least mean has all the points of the voxels below some value and none of those above; the greatest the others
+    below = np.tril(np.ones((len(x) + 1, len(x)), bool), -1)[:, np.argsort(order)]
+    ends = np.concatenate([mean(sure + on * below), mean(sure + on * ~below)])
+    if not sure.any():
+        ends = np.append(ends, 0.0)
+    low, high = float(np.min(ends)), float(np.max(ends))
+    return [Choice(np.array([(low + high) / 2]), (high - low) / 2)]
+
+
+def _above(points: np.ndarray, t: np.ndarray, sizes: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Whether a ray upwards from each point crosses a triangle, and whether rounding decides about it: the point stands on
+    the triangle, within :data:`EQUAL`; or it lies in the triangle's plane and, seen from above, in its outline, both
+    within single precision's last place of the numbers that a place is added up from (``sizes``). So a triangle that is
+    vertical but for rounding counts for a point above or below it as it likes."""
     x, y = points.T[:2]
     inside = np.zeros(len(points), bool)
     for (x1, y1, _), (x2, y2, _) in zip(t, np.roll(t, -1, 0), strict=True):
@@ -664,9 +708,21 @@ def _above(points: np.ndarray, t: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     touch = (np.abs(height) <= EQUAL) & ((points >= low) & (points <= high)).all(1)
     for k in np.flatnonzero(touch):
         touch[k] = nearest(points[k], t[None])[0][0] <= EQUAL
+    # (single precision's last places, at right angles to the plane and seen from above)
+    most = np.maximum(sizes, np.abs(t).max(0))
+    in_plane = np.abs(height) <= UNIT * (most @ np.abs(normal / size))
+    for k in np.flatnonzero(in_plane & ~touch):
+        touch[k] = _beside(points[k, :2], t[:, :2]) <= UNIT * (most[k, 0] + most[k, 1])
     if abs(normal[2]) <= 1e-12 * size:
         return np.zeros(len(points), bool), touch
     return inside & ((height < 0) if normal[2] > 0 else (height > 0)), touch
+
+
+def _beside(p: np.ndarray, t: np.ndarray) -> float:
+    """How far a point of a plane is from a triangle there (0: inside)."""
+    flat = np.zeros((1, 3, 3))
+    flat[0, :, :2] = t
+    return float(nearest(np.append(p, 0.0), flat)[0][0])
 
 
 def mapped(line: Line) -> Choices:

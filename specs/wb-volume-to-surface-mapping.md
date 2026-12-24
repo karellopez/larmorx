@@ -60,6 +60,35 @@ when the point lies below its plane and inside its outline seen along z; a verti
 edge exactly on the ray counts by "less than" against "not less than", so that a point on the border of two faces
 belongs to one. (A vertex of a mesh's border has an open polyhedron, for which the same count is taken.)
 
+**The test bit for bit** (a model that gives Workbench's counts: `validation/investigations/workbench/bits.py
+ribbon`). Everything is `float`, sums are added from left to right.
+
+- *The triangles*, by their corners in this order, which decides between equal pivots below. For each triangle of the
+  vertex, turned so that it begins at the vertex p, with a and b its next corners; ' marks the outer surface: the caps
+  (p, b, a) and (p', a', b'); the side face a, b, b', a', cut one way into (a, b, b') and (a, b', a'), the other way into (a, b, a')
+  and (b, b', a'). With `-thin-columns`, h = (p + a) / 2, k = (b + p) / 2 and the centre m = (u + v + w) / 3 with u, v, w the
+  corners as the file has them: the caps (p, k, m), (p, m, h), (p', h', m'), (p', m', k'), and two side faces: h, m, m',
+  h' and m, k, k', m', each cut as above.
+- *The plane* z = A x + B y + C of a triangle: the three equations A x + B y + C = z, one a corner, are solved by
+  elimination over the whole system. Column by column (x, y, 1, and z where one of these has no pivot): among the rows
+  without a pivot yet, the element of the largest size, the first of equal ones, is the pivot; its row changes places
+  with the first of the rows without one. A column whose elements there are all 0 is passed over. The row is
+  divided by the pivot; then from every other row, those with a pivot too, this row times the row's element in
+  the column is subtracted, element by element. A, B and C are the last elements of the first, second and third row. When their
+  sum is no finite number the triangle is never hit.
+- *A point (x, y, z) is under a triangle* when z is not at or above x A + y B + C, and an odd number of its edges pass
+  above it in y. An edge does when one of its ends has a first coordinate below x and the other has not, and (y1 - y2) / (x1 -
+  x2) * (x - x2) + y2 is above y, with 1 the end of the lower x and 2 the other one.
+- *A point of the solid*: when for any side face the numbers of triangles it is under differ, by being even or odd, between the two
+  cuts, it is half inside, whatever the other faces are. Else it is inside when the triangles of the caps and of one cut
+  of each side face that it is under are odd in number.
+- *The points of a voxel* (i, j, k): s1, s2, s3 are the matrix's three columns, each divided by n. The voxel's corner is the matrix's
+  place of (i - 1/2, j - 1/2, k - 1/2), each coordinate the three products and the offset added from left to right; to it
+  is added (s1 / 2 + s2 / 2) + s3 / 2. The point (a, b, c), each from 0 to n - 1, is ((corner + s1 a) + s2 b) + s3 c.
+- *The box of voxels* (§4.2): the vertices' indices are the products of the inverse matrix (`wb-command.md` §9) and the place, added
+  from left to right with the offset last; the first voxel is the least one - 0.5 rounded up, the last one the greatest + 0.5
+  rounded down.
+
 ### 4.2 The weights
 
 The box of voxels looked at for a vertex: from the least to the greatest index, along each axis, of the vertex and its

@@ -22,7 +22,7 @@ Of each hemisphere:
 
 Of each pair of heads (15 a hemisphere), where both have cortex:
 
-- ``sulc``, ``curv``: the correlation of the two heads' folds;
+- ``sulc``, ``curv``: the correlation of the two heads' folds (the curvature without its extreme values);
 - ``thickness``, ``contrast`` (the grey-white contrast): the same for maps no method saw, after
   what each head's own folding explains of them is taken away (a second-degree fit on its sulcal
   depth and curvature). Without that they rise with any better match of folds, the wrong ones
@@ -90,7 +90,12 @@ def unfolded(values: np.ndarray, sulc: np.ndarray, curv: np.ndarray, known: np.n
 
 @lru_cache
 def head_of(head: str, hemi: str):
-    return load_head(head, hemi)
+    """A head with its curvature's extreme values cut (one vertex in two hundred at each end): a spike of
+    the surface has some a hundred times the others', and one of them would decide a correlation."""
+    h = load_head(head, hemi)
+    curv = h.maps["curv"]
+    h.maps["curv"] = np.clip(curv, *np.percentile(curv[h.maps["cortex"]], [0.5, 99.5]))
+    return h
 
 
 @lru_cache

@@ -10,12 +10,15 @@
 //! seen from the centre keeps its side. The patch's border stays. First every vertex inside goes to
 //! the middle of its neighbours (Tutte, *How to draw a graph*, Proceedings of the London
 //! Mathematical Society 13, 1963), which gives an order without folds where the border bulges
-//! outwards; then the triangles are brought towards one size and shape by the price of
+//! outwards. Then the triangles are brought towards one size and shape by the price of
 //! [`crate::energy`], a vertex at a time, with the area in its denominator replaced by a positive
 //! number near it while some triangle is still turned over (Escobar, Rodriguez, Montenegro,
 //! Montero and Gonzalez-Yuste, *Simultaneous untangling and smoothing of tetrahedral meshes*,
-//! Computer Methods in Applied Mechanics and Engineering 192, 2003). A patch that does not open
-//! grows by a ring of vertices and is tried again.
+//! Computer Methods in Applied Mechanics and Engineering 192, 2003). When none is, the patch is
+//! relaxed by the same price, which now lets nothing turn over again: a sound triangle takes its own
+//! shape and size back as well as it can, a flat one becomes as large as single precision needs and
+//! no larger (a spike is most often a fault of the surface: it shall not take room from the cortex
+//! beside it). A patch that does not open grows by a ring of vertices and is tried again.
 
 use rayon::prelude::*;
 
@@ -24,6 +27,8 @@ use crate::vec3::{V3, cross, dot, frame, scale, sub, unit};
 /// A triangle whose smallest height (mm on the sphere of radius 100) is not above this counts as
 /// turned over: about a dozen steps of single precision, so that a file and a turn keep its side.
 const FLAT: f64 = 1e-4;
+/// The height (mm) a flat triangle is given, when there is room.
+const OPEN: f64 = 1e-2;
 /// A patch grows at most this many rings.
 const RINGS: usize = 12;
 /// At most this many vertices are laid out at once.
@@ -216,7 +221,9 @@ pub fn untangle(points: &mut [V3], faces: &[[u32; 3]]) -> Untangled {
             }
             patch = all;
         }
-        let place = patch.clone();
+        // the first ring is part of the patch from the start: it makes room
+        let place = around.filled(faces, patch, &mut seen);
+        patch = corners(faces, &around.touching(&place));
         let mut opened = false;
         for _ in 0..RINGS {
             patch = around.filled(faces, patch, &mut seen);
@@ -255,6 +262,16 @@ pub fn untangle(points: &mut [V3], faces: &[[u32; 3]]) -> Untangled {
     done
 }
 
+/// What a triangle of a drawing should be.
+#[derive(Clone, Copy)]
+struct Aim {
+    /// Of each corner's opposite side: the sum of the squared stretches is these times the sides'
+    /// squares.
+    side: [f64; 3],
+    /// Twice its area.
+    twice: f64,
+}
+
 /// A patch in the plane that touches the sphere at its middle.
 struct Drawing {
     middle: V3,
@@ -263,8 +280,42 @@ struct Drawing {
     at: Vec<P2>,
     inside: usize,
     faces: Vec<[u32; 3]>,
+    aims: Vec<Aim>,
     /// Each inside vertex's triangles, and which corner it is.
     around: Vec<Vec<(u32, u8)>>,
+}
+
+/// Twice a triangle's area in the plane, below 0 when it is turned over.
+fn twice([a, b, c]: [P2; 3]) -> f64 {
+    (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+}
+
+/// A triangle with equal sides and twice this area.
+fn even(twice: f64) -> Aim {
+    // each cotangent is 1 / sqrt(3)
+    let side = [1.0 / (3.0f64.sqrt() * twice); 3];
+    Aim { side, twice }
+}
+
+/// What a triangle that lies like this should be: itself (the right way round), or, when it is flat, a
+/// small one with equal sides.
+fn aim(p: [P2; 3]) -> Aim {
+    let sides: [P2; 3] =
+        std::array::from_fn(|k| [0, 1].map(|x| p[(k + 2) % 3][x] - p[(k + 1) % 3][x]));
+    let dot = |a: P2, b: P2| a[0] * b[0] + a[1] * b[1];
+    let area = twice(p).abs();
+    let longest = sides.iter().map(|&s| dot(s, s)).fold(0.0, f64::max).sqrt();
+    // (the plane is that of a sphere of radius 1)
+    let height = OPEN / 100.0;
+    if area <= 0.1 * height * longest || longest <= height {
+        // (its side is 2 h / sqrt(3))
+        return even(2.0 * height * height / 3.0f64.sqrt());
+    }
+    Aim {
+        // the cotangent of the corner's angle over twice the area
+        side: std::array::from_fn(|k| -dot(sides[(k + 1) % 3], sides[(k + 2) % 3]) / (area * area)),
+        twice: area,
+    }
 }
 
 impl Drawing {
@@ -289,11 +340,15 @@ impl Drawing {
                 (d > 50.0).then(|| axes.map(|e| dot(p, e) / d))
             })
             .collect::<Option<Vec<P2>>>()?;
-        let place = |v: u32| match patch.binary_search(&v) {
+        let index = |v: u32| match patch.binary_search(&v) {
             Ok(i) => i as u32,
             Err(_) => (patch.len() + border.binary_search(&v).unwrap_or(0)) as u32,
         };
-        let faces: Vec<[u32; 3]> = near.iter().map(|&t| faces[t as usize].map(place)).collect();
+        let faces: Vec<[u32; 3]> = near.iter().map(|&t| faces[t as usize].map(index)).collect();
+        let aims = faces
+            .iter()
+            .map(|f| aim(f.map(|v| at[v as usize])))
+            .collect();
         let mut around = vec![Vec::new(); patch.len()];
         for (t, f) in faces.iter().enumerate() {
             for (k, &v) in f.iter().enumerate() {
@@ -308,42 +363,55 @@ impl Drawing {
             at,
             inside: patch.len(),
             faces,
+            aims,
             around,
         })
     }
 
-    /// Twice a triangle's area, below 0 when it is turned over.
-    fn twice(&self, f: [u32; 3]) -> f64 {
-        let [a, b, c] = f.map(|v| self.at[v as usize]);
-        (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+    /// The lowest of the triangles' areas over the ones they should have.
+    fn lowest(&self) -> f64 {
+        let ratio = |(f, a): (&[u32; 3], &Aim)| twice(f.map(|v| self.at[v as usize])) / a.twice;
+        let each = self.faces.iter().zip(&self.aims).map(ratio);
+        each.fold(f64::INFINITY, f64::min)
     }
 
     /// The inside vertices' new places on the sphere, or `None` when the patch does not open.
     fn open(mut self) -> Option<Vec<V3>> {
         // (what the vertices inside do does not change this sum)
-        let whole: f64 = self.faces.iter().map(|&f| self.twice(f)).sum();
+        let whole: f64 = self
+            .faces
+            .iter()
+            .map(|f| twice(f.map(|v| self.at[v as usize])))
+            .sum();
         if whole.is_nan() || whole <= 0.0 {
             return None;
         }
+        // every triangle of one size with equal sides, until none is turned over
+        let own = self.aims.clone();
+        self.aims.fill(even(whole / own.len() as f64));
         self.middles();
-        let one = whole / self.faces.len() as f64;
         for sweep in 0..SWEEPS {
-            let low = self
-                .faces
-                .iter()
-                .map(|&f| self.twice(f) / one)
-                .fold(f64::INFINITY, f64::min);
-            // enough: no triangle below a fiftieth of the middle size
+            let low = self.lowest();
             if low >= 0.02 && sweep > 0 {
                 break;
             }
             let near = if low > 0.0 { 0.0 } else { 0.5 * (0.01 - low) };
-            for v in 0..self.inside {
-                self.step(v, one, near);
-            }
+            (0..self.inside).for_each(|v| {
+                self.step(v, near);
+            });
         }
-        if self.faces.iter().any(|&f| self.twice(f) <= 0.0) {
+        if self.lowest() <= 0.0 {
             return None;
+        }
+        // each triangle what it should be, until nothing changes much
+        self.aims = own;
+        let mut before = f64::INFINITY;
+        for _ in 0..SWEEPS {
+            let price: f64 = (0..self.inside).map(|v| self.step(v, 0.0)).sum();
+            if before - price < 1e-3 * price {
+                break;
+            }
+            before = price;
         }
         let (m, [e0, e1]) = (self.middle, self.axes);
         let on = |p: &P2| {
@@ -407,18 +475,17 @@ impl Drawing {
     }
 
     /// The price of the triangles about `v` with `v` at `p`, its slope and its (never negative)
-    /// matrix. `one` is twice the area every triangle would have, `near` how far below 0 areas are
-    /// still given a finite price.
-    fn price(&self, v: usize, p: P2, one: f64, near: f64) -> (f64, P2, [f64; 3]) {
-        // the squared edges of a triangle with equal sides and twice the area `one`, added up:
-        // 2 sqrt(3) one; the sum of the squared stretches is then 2 of them over that
-        let size = 1.0 / (3.0f64.sqrt() * one);
+    /// matrix. `near`: how far below 0 areas are still given a finite price.
+    fn price(&self, v: usize, p: P2, near: f64) -> (f64, P2, [f64; 3]) {
         let (mut e, mut g, mut h) = (0.0, [0.0; 2], [0.0; 3]);
         for &(t, k) in &self.around[v] {
             let f = self.faces[t as usize];
+            let Aim { side, twice: one } = self.aims[t as usize];
+            let k = usize::from(k);
+            let (wa, wb, wc) = (side[k], side[(k + 1) % 3], side[(k + 2) % 3]);
             let (b, c) = (
-                self.at[f[(k as usize + 1) % 3] as usize],
-                self.at[f[(k as usize + 2) % 3] as usize],
+                self.at[f[(k + 1) % 3] as usize],
+                self.at[f[(k + 2) % 3] as usize],
             );
             let (pb, pc, bc) = (
                 [p[0] - b[0], p[1] - b[1]],
@@ -435,32 +502,28 @@ impl Drawing {
                 return (f64::INFINITY, g, h);
             }
             let x1 = x / r;
-            let m = (square(pb) + square(pc) + square(bc)) * size + j * j + 1.0;
-            let m1 = [
-                2.0 * size * (pb[0] + pc[0]) + 2.0 * j * n[0],
-                2.0 * size * (pb[1] + pc[1]) + 2.0 * j * n[1],
-            ];
+            let m = wc * square(pb) + wb * square(pc) + wa * square(bc) + j * j + 1.0;
+            let m1 = [0, 1].map(|x| 2.0 * (wc * pb[x] + wb * pc[x]) + 2.0 * j * n[x]);
+            let size = 2.0 * (wb + wc);
             let i = 0.5 / x;
             let s = [x1 * n[0] / x, x1 * n[1] / x];
             e += i * m;
             g[0] += i * (m1[0] - m * s[0]);
             g[1] += i * (m1[1] - m * s[1]);
-            h[0] +=
-                i * (4.0 * size + 2.0 * n[0] * n[0] - 2.0 * m1[0] * s[0] + 2.0 * m * s[0] * s[0]);
+            h[0] += i * (size + 2.0 * n[0] * n[0] - 2.0 * m1[0] * s[0] + 2.0 * m * s[0] * s[0]);
             h[1] += i * (2.0 * n[0] * n[1] - m1[0] * s[1] - m1[1] * s[0] + 2.0 * m * s[0] * s[1]);
-            h[2] +=
-                i * (4.0 * size + 2.0 * n[1] * n[1] - 2.0 * m1[1] * s[1] + 2.0 * m * s[1] * s[1]);
+            h[2] += i * (size + 2.0 * n[1] * n[1] - 2.0 * m1[1] * s[1] + 2.0 * m * s[1] * s[1]);
         }
         (e, g, h)
     }
 
-    /// One Newton step of vertex `v`, halved until the price falls.
-    fn step(&mut self, v: usize, one: f64, near: f64) {
+    /// One Newton step of vertex `v`, halved until the price falls; the price of its triangles then.
+    fn step(&mut self, v: usize, near: f64) -> f64 {
         let p = self.at[v];
-        let (e, g, h) = self.price(v, p, one, near);
+        let (e, g, h) = self.price(v, p, near);
         let det = h[0] * h[2] - h[1] * h[1];
         if !(e.is_finite() && det > 0.0) {
-            return;
+            return e;
         }
         let d = [
             -(h[2] * g[0] - h[1] * g[1]) / det,
@@ -470,12 +533,14 @@ impl Drawing {
         let mut length = 1.0;
         for _ in 0..30 {
             let q = [p[0] + length * d[0], p[1] + length * d[1]];
-            if self.price(v, q, one, near).0 <= e + 1e-4 * length * fall {
+            let lower = self.price(v, q, near).0;
+            if lower <= e + 1e-4 * length * fall {
                 self.at[v] = q;
-                return;
+                return lower;
             }
             length *= 0.5;
         }
+        e
     }
 }
 

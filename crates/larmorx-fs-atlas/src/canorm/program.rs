@@ -21,7 +21,7 @@ use rayon::prelude::*;
 use super::cli::{self, CRASHED, Name, Parsed, Settings, crash, read_volume, stop, with_name};
 use super::field::{self, How};
 use super::help::HELP;
-use super::mask::Mask;
+use super::mask::{Bits, Mask};
 use super::points::{Finder, Head, Points, STRUCTURES, discard_unlikely};
 use super::space::Space;
 use super::spread::Control;
@@ -349,24 +349,16 @@ fn long_control(p: &mut Process, seg: Mri) -> Result<Mri, End> {
     let g = seg.geom.clone();
     let labels = intensity::values(&seg);
     let mut out = vec![0f32; labels.len()];
+    let dims = [g.width, g.height, g.depth].map(|v| v.max(0) as usize);
     for label in STRUCTURES.map(f32::from) {
-        let mut one = p.mri_alloc(g.width, g.height, g.depth, types::UCHAR, 1, true)?;
-        one.voxels = Some(labels.iter().map(|&l| u8::from(l == label)).collect());
-        for _ in 0..2 {
-            let v = p.mri_erode(&mut one, Dst::New)?;
-            one = whole(v, one);
-        }
+        let one = Bits::of(&labels, dims, |l| l == label)
+            .narrower()
+            .narrower();
         if p.gdiag != 0 {
             line(p, "MRImask(): AllowDiffGeom = 1");
         }
-        for (o, _) in one
-            .voxels
-            .iter()
-            .flatten()
-            .enumerate()
-            .filter(|&(_, &m)| m != 0)
-        {
-            out[o] = label;
+        for (out, _) in out.iter_mut().zip(one.each()).filter(|v| v.1) {
+            *out = label;
         }
     }
     let mut m = p.mri_alloc(g.width, g.height, g.depth, seg.kind, 1, true)?;

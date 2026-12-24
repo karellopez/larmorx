@@ -12,6 +12,7 @@ use larmorx_fs_core::volume::{Dst, VolOut};
 use rayon::prelude::*;
 
 use super::cli::{Name, WHITE, crash};
+use super::mask::Bits;
 use super::points::{Head, Points};
 use super::space::{Space, nint};
 use super::spread::{Control, Past, Region, Smooth};
@@ -279,50 +280,41 @@ pub fn from_segmentation(
     frames: &mut Vec<Vec<f32>>,
     seg: &Mri,
 ) -> Result<(), End> {
+    let mut marks = crate::diag::Marks::new("LARMORX_CANORM_TIMES");
     let labels = intensity::values(seg);
     let g = &seg.geom;
-    let mut both = vec![0u8; labels.len()];
-    for label in [2.0f32, 41.0] {
-        let mut one = p.mri_alloc(g.width, g.height, g.depth, types::UCHAR, 1, true)?;
-        one.voxels = Some(labels.iter().map(|&l| u8::from(l == label)).collect());
-        for _ in 0..2 {
-            let v = p.mri_erode(&mut one, Dst::New)?;
-            one = whole(v, one);
-        }
-        for (b, o) in both.iter_mut().zip(one.voxels.iter().flatten()) {
-            *b += o;
-        }
-    }
-    // (of the segmentation's type, which decides how the control points' search reads it: FS-587)
-    let mut mask = p.mri_alloc(g.width, g.height, g.depth, seg.kind, 1, true)?;
-    p.mri_copy_header(seg, Some(&mut mask))?;
-    mask.nframes = 1;
-    let mut stored = Vec::with_capacity(both.len() * mask.bytes_per_vox as usize);
-    for v in both {
-        intensity::store(&mut stored, f32::from(v), seg.kind);
-    }
-    mask.voxels = Some(stored);
-    let opened = p.mri_open(&mut mask, Dst::New)?;
-    let mut opened = whole(opened, mask.clone());
-    p.mri_open(&mut mask, Dst::Src)?;
-    if opened.voxels != mask.voxels {
+    let [left, right] = [2.0f32, 41.0].map(|l| {
+        Bits::of(&labels, extent(seg), |v| v == l)
+            .narrower()
+            .narrower()
+    });
+    let (opened, kept) = left.joined(&right).opened();
+    if opened != kept {
         p.note(
             &FS_338,
             "the segmentation's white matter opened (FreeSurfer keeps what lies outside the eroded voxels' box)",
         );
-        if !p.mode().reproduce() {
-            std::mem::swap(&mut opened, &mut mask);
-        }
     }
-    drop(opened);
+    let mask = if p.mode().reproduce() { kept } else { opened };
+    let from = mask.each();
+    marks.mark("  opened");
+    // (of the segmentation's type, which decides how the control points' search reads it: FS-587)
+    let mut mask = p.mri_alloc(g.width, g.height, g.depth, seg.kind, 1, true)?;
+    p.mri_copy_header(seg, Some(&mut mask))?;
+    mask.nframes = 1;
+    let mut stored = Vec::with_capacity(from.len() * mask.bytes_per_vox as usize);
+    for &v in &from {
+        intensity::store(&mut stored, f32::from(u8::from(v)), seg.kind);
+    }
+    mask.voxels = Some(stored);
     let marked =
         |m: &Mri| -> Vec<bool> { intensity::values(m).iter().map(|&v| v >= 1.0).collect() };
     let mut control = Control::new(extent(head));
-    let from = marked(&mask);
     let mut first = frames.clone();
     for frame in &mut first {
         from_mask(p, head, frame, &from, &mut control)?;
     }
+    marks.mark("  the first field");
     let mut out = head.clone();
     out.voxels = Some(stored_as(&first, head.kind));
     let threads = rayon::current_num_threads();
@@ -336,6 +328,7 @@ pub fn from_segmentation(
         threads,
     )?;
     drop(out);
+    marks.mark("  the gentle search");
     let mut from = marked(&mask);
     let values = intensity::values(&mask);
     for (o, m) in from.iter_mut().enumerate() {
@@ -344,6 +337,7 @@ pub fn from_segmentation(
     for frame in &mut first {
         from_mask(p, head, frame, &from, &mut control)?;
     }
+    marks.mark("  the second field");
     *frames = first;
     Ok(())
 }

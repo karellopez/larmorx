@@ -5,6 +5,8 @@
 
 use std::path::Path;
 
+use larmorx_core::defects::Notices;
+
 use super::protocol;
 use crate::code::{GE_POLARITY_UNFLIPPED, Manufacturer, Modality};
 use crate::matrix::nearly;
@@ -347,7 +349,13 @@ fn philips(d: &mut DicomHeader, files: usize, verbose: i32, log: &mut Messages) 
 }
 
 /// The sequence's name of the protocol joins the procedure step's description.
-fn describe_ge(d: &mut DicomHeader, path: &Path, verbose: i32, log: &mut Messages) {
+fn describe_ge(
+    d: &mut DicomHeader,
+    path: &Path,
+    verbose: i32,
+    log: &mut Messages,
+    notices: &mut Notices,
+) {
     if d.modality != Modality::Mr {
         return;
     }
@@ -355,7 +363,7 @@ fn describe_ge(d: &mut DicomHeader, path: &Path, verbose: i32, log: &mut Message
         log.warning(text!["Missing GE protocol data block (0025,101B)\n"]);
         return;
     }
-    if let Some(p) = protocol::ge(path, d, verbose, log) {
+    if let Some(p) = protocol::ge(path, d, verbose, log, notices) {
         let sequence = p.sequence.as_bytes();
         let len = d.procedure_step_description.len();
         let room = (ROOM - 1).checked_sub(len).unwrap_or(usize::MAX);
@@ -364,8 +372,15 @@ fn describe_ge(d: &mut DicomHeader, path: &Path, verbose: i32, log: &mut Message
     }
 }
 
-fn ge(d: &mut DicomHeader, files: usize, path: &Path, verbose: i32, log: &mut Messages) {
-    describe_ge(d, path, verbose, log);
+fn ge(
+    d: &mut DicomHeader,
+    files: usize,
+    path: &Path,
+    verbose: i32,
+    log: &mut Messages,
+    notices: &mut Notices,
+) {
+    describe_ge(d, path, verbose, log, notices);
     let internal = &d.phase_encoding_direction_displayed_uih;
     let name = if internal.is_empty() {
         &d.pulse_sequence_name
@@ -480,6 +495,7 @@ pub(super) fn guess(
     files: usize,
     verbose: i32,
     log: &mut Log,
+    notices: &mut Notices,
 ) -> bool {
     let kind = match d.modality {
         Modality::Pt => "PET",
@@ -504,7 +520,7 @@ pub(super) fn guess(
     match d.manufacturer {
         Manufacturer::Siemens => siemens(d, files, path, verbose, log),
         Manufacturer::Philips => philips(d, files, verbose, log),
-        Manufacturer::Ge => ge(d, files, path, verbose, log),
+        Manufacturer::Ge => ge(d, files, path, verbose, log, notices),
         _ => {}
     }
     let folder = &d.csa.bids_data_type;

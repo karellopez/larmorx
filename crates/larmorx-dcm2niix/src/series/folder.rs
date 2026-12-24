@@ -264,7 +264,7 @@ impl Run<'_> {
                 .foreign(input, &parent, |work| work.ecat(0))
                 .unwrap_or(FAILED);
         }
-        if file && let Some(par) = foreign::pair(input) {
+        if file && let Some(par) = foreign::pair(input, &mut self.notices) {
             let convert = |work: &mut Work| Some(work.par(0));
             return self.foreign(&par, &parent, convert).unwrap_or(FAILED);
         }

@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use larmorx_core::defects::UpstreamDefects;
+use larmorx_core::defects::{self, Notices, UpstreamDefects};
 use larmorx_core::miniz::{InflateStream, MZ_DEFAULT_WINDOW_BITS, MZ_STREAM_END, MZ_SYNC_FLUSH};
 
 use crate::DicomHeader;
@@ -206,7 +206,13 @@ pub(super) struct Ge {
 }
 
 /// The protocol of a GE file, where it can be read.
-pub(super) fn ge(path: &Path, d: &DicomHeader, verbose: i32, log: &mut Messages) -> Option<Ge> {
+pub(super) fn ge(
+    path: &Path,
+    d: &DicomHeader,
+    verbose: i32,
+    log: &mut Messages,
+    notices: &mut Notices,
+) -> Option<Ge> {
     let [at, len] = [d.protocol_block_start_ge, d.protocol_block_length_ge];
     if at < 0 || len < 20 {
         return None;
@@ -263,6 +269,10 @@ pub(super) fn ge(path: &Path, d: &DicomHeader, verbose: i32, log: &mut Messages)
         }
     }
     if verbose > 1 {
+        // (The original prints up to a zero byte, which the text need not hold.)
+        if !p.bytes.contains(&0) {
+            notices.add(&defects::DCM_127, "the protocol of a GE scanner, printed");
+        }
         log.out(text![
             "GE Protocol Block ",
             path.as_os_str().as_encoded_bytes(),

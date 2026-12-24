@@ -46,20 +46,52 @@ pub(crate) fn with_extension(path: &Path, extension: &str) -> PathBuf {
     }
 }
 
+/// The file `path`, or the one beside it that has its name, with the extension `extension` in whatever
+/// letters.
+pub(crate) fn beside(path: &Path, extension: &str) -> Option<PathBuf> {
+    let its = |p: &Path| {
+        p.extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case(extension))
+    };
+    if its(path) {
+        return Some(path.into());
+    }
+    let above = path.parent().filter(|p| !p.as_os_str().is_empty());
+    let files = std::fs::read_dir(above.unwrap_or(Path::new("."))).ok()?;
+    let names = files
+        .flatten()
+        .map(|file| path.with_file_name(file.file_name()));
+    names
+        .filter(|p| its(p) && p.file_stem() == path.file_stem() && p.is_file())
+        .min()
+}
+
 /// The voxels' file of a PAR file.
-fn voxels_of(path: &Path) -> PathBuf {
+fn voxels_of(path: &Path, notices: &mut Notices) -> PathBuf {
     let upper = with_extension(path, "REC");
     if cfg!(windows) || upper.exists() {
-        upper
-    } else {
-        with_extension(path, "rec")
+        return upper;
     }
+    let lower = with_extension(path, "rec");
+    if !lower.exists()
+        && let Some(file) = beside(path, "rec")
+    {
+        notices.add(
+            &defects::DCM_128,
+            "a REC file with an extension of large and small letters",
+        );
+        if notices.fix() {
+            return file;
+        }
+    }
+    lower
 }
 
 /// Reads a PAR file.
 pub fn read_par(path: &Path, prefs: &Prefs) -> ParRead {
+    let mut notices = Notices::new(prefs.defects);
     let mut out = ParRead {
-        voxels: voxels_of(path),
+        voxels: voxels_of(path, &mut notices),
         ..ParRead::default()
     };
     let Ok(bytes) = std::fs::read(path) else {
@@ -70,7 +102,7 @@ pub fn read_par(path: &Path, prefs: &Prefs) -> ParRead {
         voxels: out.voxels.as_os_str().as_encoded_bytes(),
         prefs,
         log: Messages::default(),
-        notices: Notices::new(prefs.defects),
+        notices,
     };
     out.images = reader.images(&bytes).unwrap_or_default();
     out.messages = reader.log;

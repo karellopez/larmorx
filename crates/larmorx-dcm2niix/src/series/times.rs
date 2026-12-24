@@ -587,7 +587,7 @@ impl Timing<'_> {
         if d.protocol_block_length_ge < 19 {
             return;
         }
-        let Some(p) = protocol::ge(path, d, 0, log) else {
+        let Some(p) = protocol::ge(path, d, 0, log, self.notices) else {
             d.csa.slice_timing[0] = -1.0;
             log.warning(text![
                 "Unable to estimate slice times: issue decoding GE protocol block.\n"

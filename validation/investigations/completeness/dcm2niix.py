@@ -45,6 +45,8 @@ table.STATES["on purpose"] = (
 PAGE = ROOT / "docs/completeness/dcm2niix.md"
 P = "dcm2niix"
 OUT = ["-o", "out"]
+#: How many runs that give a file prove a row, and how many files are made for one at most.
+ENOUGH, MOST = 3, 8
 #: The values of each option (``None``: it takes none).
 VALUES: dict[str, list[str] | None] = {
     "-a": ["y", "n"], "-b": ["y", "n", "o", "i"], "-ba": ["y", "n"], "-bi": ["M2"], "-bv": ["A"],
@@ -126,26 +128,29 @@ class Probe:
         self.judge = suite.tool("compare_command").judge
 
     def __call__(self, runs: list[tuple[list[str], str | None, list[Path]]]) -> tuple[str, str]:
-        """The state and its detail: every run the same, or why not."""
+        """The state and its detail: the first :data:`ENOUGH` runs that give a file, of all that are there;
+        where none does, every run."""
         kinds: Counter = Counter()
-        statuses, wrong = Counter(), ""
+        statuses, wrong, good = Counter(), "", 0
         for given, own, data in runs:
             kind, what, status, _ = self.judge([*given, *map(str, data)], own, data, self.args)
             kinds[kind] += 1
-            statuses[status] += 1
+            statuses[status] += kind == "same"
             wrong = wrong or (what if kind == "different" else "")
-        told = f"{len(runs)} runs" if len(runs) > 1 else "1 run"
-        told += (
-            ""
-            if set(statuses) <= {0}
-            else f", status {', '.join(str(s) for s in sorted(statuses))}"
-        )
+            good += kind == "same" and status == 0
+            if good >= ENOUGH:
+                break
+        n = sum(kinds.values())
+        told = f"{n} run" + "s" * (n > 1)
+        ends = sorted(s for s, k in statuses.items() if k)
+        told += "" if set(ends) <= {0} else f", status {', '.join(str(s) for s in ends)}"
+        odd = kinds["crashed"] + kinds["never set"]
+        told += f"; {odd} more crash or show memory never set" if odd and kinds["same"] else ""
         if kinds["different"]:
             return "differs", f"{told}: {wrong}"
         if kinds["same"]:
-            failed = all(s for s in statuses if s != 0) and 0 not in statuses
-            return "both fail" if failed else "same", told
-        return "memory", f"{told}: its answer hangs on memory it never set, or it crashes"
+            return "same" if good else "both fail", told
+        return "memory", f"{told}: the program crashes, or its answer hangs on memory it never set"
 
 
 def samples(at: Path) -> dict[str, list[Path]]:
@@ -240,20 +245,26 @@ def options_rows(at: Path, probe: Probe) -> list:
 
 def syntax_rows(at: Path) -> list:
     """The transfer syntaxes and the forms of voxels in them."""
-    found: dict[str, dict[tuple, bytes]] = {}
-    for i in range(2500):
+    found: dict[str, dict[tuple, list[bytes]]] = {}
+
+    def keep(uid: str, form: tuple, data: bytes) -> None:
+        its = found.setdefault(uid, {}).setdefault(form, [])
+        if len(its) < MOST:
+            its.append(data)
+
+    for i in range(4000):
         data, _ = made_voxels.made(i, 4711)
         uid = syntax_of(data)
         form = tuple(short(data, e, uid) for e in (0x100, 0x101, 0x103, 0x02, 0x06))
         if uid.endswith((".57", ".70")) and form[1] < 8:
             form = (form[0], 0, *form[2:])  # (two to seven bits: one row)
-        found.setdefault(uid, {}).setdefault(form, data)
-    for i in range(160):
+        keep(uid, form, data)
+    for i in range(300):
         made_codecs.folder(at / "codecs" / f"{i:03d}", i, 4712)
         data = (at / "codecs" / f"{i:03d}" / "1.dcm").read_bytes()
         uid = syntax_of(data)
         form = tuple(short(data, e, uid) for e in (0x100, 0x101, 0x103, 0x02, 0x06))
-        found.setdefault(uid, {}).setdefault(form, data)
+        keep(uid, form, data)
     out = []
     like = {".92": ".90", ".93": ".91", ".201": ".90", ".202": ".90", ".203": ".91", ".51": ".50"}
     for uid, name in SYNTAXES.items():
@@ -261,26 +272,21 @@ def syntax_rows(at: Path) -> list:
         if own is None:
             tail = next((t for t in like if uid.endswith(t)), None)
             other = uid[: -len(tail)] + like[tail] if tail else "1.2.840.10008.1.2.1"
-            own = {f: with_syntax(d, uid) for f, d in list(found[other].items())[:3]}
-        its = [alone(at / "syntax", f"{uid}-{k}", d) for k, d in enumerate(own.values())]
+            own = {f: [with_syntax(d, uid) for d in ds] for f, ds in found[other].items()}
+        firsts = [ds[k] for k in range(MOST) for ds in own.values() if k < len(ds)]
+        its = [alone(at / "syntax", f"{uid}-{k}", d) for k, d in enumerate(firsts[:MOST])]
         runs = [([*OUT, "-v", "1"], None, [d]) for d in its]
         out.append(("transfer syntaxes of DICOM", f"{name} (`{uid}`)", "", runs))
     for uid, forms in sorted(found.items()):
-        for k, ((bits, stored, signed, samples, planar), data) in enumerate(sorted(forms.items())):
+        for k, ((bits, stored, signed, samples, planar), its) in enumerate(sorted(forms.items())):
             item = f"{SYNTAXES[uid]}: {bits} bits" + (
                 f", {stored or '2 to 7'} stored" if stored != bits else ""
             )
             item += ", with a sign" if signed else ""
             item += (", colour by planes" if planar else ", colour") if samples == 3 else ""
-            folder = alone(at / "forms", f"{uid}-{k}", data)
-            out.append(
-                (
-                    "forms of voxels",
-                    item,
-                    "",
-                    [([*OUT], None, [folder]), ([*OUT, "-y", "n"], None, [folder])],
-                )
-            )
+            folders = [alone(at / "forms", f"{uid}-{k}-{n}", d) for n, d in enumerate(its)]
+            runs = [([*OUT, *more], None, [f]) for f in folders for more in ([], ["-y", "n"])]
+            out.append(("forms of voxels", item, "", runs))
     return out
 
 
@@ -291,7 +297,7 @@ def other_rows(at: Path) -> list:
 
     def note(item: str, folder: Path) -> None:
         its = seen.setdefault(item, [])
-        if len(its) < 3 and folder not in its:
+        if len(its) < MOST and folder not in its:
             its.append(folder)
 
     for i in range(700):

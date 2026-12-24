@@ -5379,6 +5379,10 @@ defects! {
         "dcm2niix refuses a compressed image that lies in several pieces of its file, as DICOM allows (JPEG, JPEG 2000, JPEG-LS); larmorx puts them together";
     DCM_126 = "DCM-126", "dcm2niix", true,
         "dcm2niix takes the values below 0 of a JPEG-LS image of 9 to 15 bits (but 12) for large ones: -1 in ten bits is 1023; larmorx gives them their sign";
+    DCM_127 = "DCM-127", "dcm2niix", true,
+        "dcm2niix -v 2 prints a GE scanner's protocol without its end (the text has none in the file): what memory held may follow it; larmorx prints the protocol alone, in both modes, noted";
+    DCM_128 = "DCM-128", "dcm2niix", true,
+        "dcm2niix given a PAR or REC file whose extension has large and small letters (x.Par, x.Rec) ends without an image, and without a word; larmorx finds both files";
 }
 
 /// The register entry with ID `id`.

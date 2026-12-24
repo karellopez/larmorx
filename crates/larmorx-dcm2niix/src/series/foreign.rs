@@ -16,7 +16,7 @@ use super::name::file_name;
 use super::output::Series;
 use super::{Conflict, Format, Which};
 use crate::message::{Messages, text};
-use crate::par::with_extension;
+use crate::par::{beside, with_extension};
 use crate::{DicomHeader, EcatRead, Image, ParRead, read_ecat, read_par};
 
 /// The least size of a file that may be ECAT's.
@@ -44,7 +44,7 @@ pub(super) fn is_ecat(path: &Path) -> bool {
 }
 
 /// The PAR file of one that is named by itself, where both of its files are there.
-pub(super) fn pair(path: &Path) -> Option<PathBuf> {
+pub(super) fn pair(path: &Path, notices: &mut Notices) -> Option<PathBuf> {
     if !is_par(path) && !is(path, "rec") {
         return None;
     }
@@ -52,8 +52,25 @@ pub(super) fn pair(path: &Path) -> Option<PathBuf> {
         let mut its = names.map(|n| with_extension(path, n)).into_iter();
         its.find(|p| p.is_file())
     };
-    there(["REC", "rec"])?;
-    there(["PAR", "par"])
+    let (par, rec) = (there(["PAR", "par"]), there(["REC", "rec"]));
+    // The original looks for extensions of large or of small letters, and thinks to have found a PAR file
+    // where it has found a REC file.
+    let odd = |path: &Path| {
+        let its = path.extension().unwrap_or_default();
+        its != its.to_ascii_uppercase() && its != its.to_ascii_lowercase()
+    };
+    let meant = beside(path, "par").filter(|par| beside(par, "rec").is_some());
+    if (odd(path) || par.is_none() || rec.is_none()) && meant.is_some() {
+        notices.add(
+            &defects::DCM_128,
+            "a PAR or REC file with an extension of large and small letters",
+        );
+        if notices.fix() {
+            return meant;
+        }
+    }
+    rec?;
+    Some(par.unwrap_or_else(|| with_extension(path, "par")))
 }
 
 impl Work<'_> {

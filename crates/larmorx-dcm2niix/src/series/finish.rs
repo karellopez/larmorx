@@ -259,7 +259,8 @@ impl Work<'_> {
         let options = self.options;
         let path = self.files[i].clone();
         let (d, log) = (&mut self.headers[i], &mut self.log);
-        let wanted = guess::guess(d, &path, order.len(), options.prefs.verbose, log);
+        let verbose = options.prefs.verbose;
+        let wanted = guess::guess(d, &path, order.len(), verbose, log, &mut self.notices);
         if options.ignore_derived && !wanted {
             // (The last file whose voxels were loaded.)
             let last = if options.sidecar.images() {

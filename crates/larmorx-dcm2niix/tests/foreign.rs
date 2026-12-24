@@ -419,3 +419,39 @@ foreign 80 dd7768290d3ad0a1745e118b5b9af94c69febf5cd4a1585c5e66cd919cc97c61
 foreign nrrd 80 a00c5f34cb6a842cab1a22faf193c8450982cbfeaf1040abf667db806481fcc8
 corrected 80 0cb29494429f8d89d0b55e303ae723df4291da1ffe4c63dbe729c64d07c08f0d
 ";
+
+/// A file given by its name whose extension has large and small letters: both files are found, whichever is
+/// given and whatever the other's letters; the program ends without an image.
+#[test]
+fn extensions_of_large_and_small_letters() {
+    let files = par(&Scan::default());
+    let [text, voxels] = [&files[0].1, &files[1].1];
+    for (names, given) in [
+        (["a.b.Par", "a.b.rec"], 0),
+        (["a.b.Par", "a.b.REC"], 1),
+        (["a.b.PAR", "a.b.Rec"], 0),
+        (["a.b.Par", "a.b.Rec"], 1),
+    ] {
+        let scratch = tempfile::tempdir().unwrap();
+        let folder = scratch.path();
+        let other = |name: &str| (name.to_owned(), b"another file".to_vec());
+        let its = [text, voxels].into_iter().zip(names);
+        let mut all: Vec<_> = its.map(|(b, name)| (name.to_owned(), b.clone())).collect();
+        all.extend([other("a.Par"), other("a.c.Rec"), other("a.b.txt")]);
+        write(folder, &all);
+        // (Where the letters of a name do not count the program finds the files too.)
+        let blind = folder.join("A.B.TXT").exists();
+        for defects in [UpstreamDefects::Fix, UpstreamDefects::Reproduce] {
+            let mut memory = Memory::default();
+            let done = convert(&folder.join(names[given]), &options(defects), &mut memory);
+            let fixed = defects == UpstreamDefects::Fix || blind;
+            assert_eq!(
+                memory.images.len(),
+                usize::from(fixed),
+                "{names:?} {defects:?}"
+            );
+            assert_eq!(done.status == 0, fixed, "{names:?} {defects:?}");
+            assert!(blind || ids(&done).contains(&"DCM-128"), "{names:?}");
+        }
+    }
+}

@@ -163,17 +163,19 @@ fn numbers<const N: usize>(text: &[u8]) -> [Option<f32>; N] {
 }
 
 /// `-renorm`'s file: labels and the intensities the atlas shall have there.
+/// (`dots`: what the program says after the file's name.)
 pub fn renorm_file(
     p: &mut Process,
     atlas: &mut Atlas,
     name: &[u8],
+    dots: &str,
     place: &Place,
 ) -> Result<(), End> {
     let bytes = match std::fs::read(place.path(name)) {
         Ok(b) => b,
         Err(e) => {
             p.errno = e.raw_os_error().unwrap_or(2);
-            let text = [b"mri_em_register: could not read ".as_slice(), name].concat();
+            let text = [p.progname.as_slice(), b": could not read ", name].concat();
             return Err(super::program::fatal(p, codes::NO_FILE, &text));
         }
     };
@@ -182,7 +184,7 @@ pub fn renorm_file(
         p,
         &format!("reading {} labels from ", rows.len()),
         name,
-        "...",
+        dots,
     );
     let mut wanted = Vec::new();
     let mut before: Option<(f32, f32)> = None;
@@ -196,11 +198,14 @@ pub fn renorm_file(
             );
             if !p.mode().reproduce() {
                 p.errno = 0;
-                let mut text = format!(
-                    "mri_em_register: could not read a label and an intensity from line {} of ",
-                    k + 1
-                )
-                .into_bytes();
+                let mut text = p.progname.clone();
+                text.extend_from_slice(
+                    format!(
+                        ": could not read a label and an intensity from line {} of ",
+                        k + 1
+                    )
+                    .as_bytes(),
+                );
                 text.extend_from_slice(name);
                 p.flush();
                 p.put_err(&text);
@@ -277,8 +282,8 @@ pub fn example(
             Some(m) => Ok(m),
             None => {
                 p.errno = 0;
-                let mut text =
-                    format!("mri_em_register: could not read example {what} from ").into_bytes();
+                let mut text = p.progname.clone();
+                text.extend_from_slice(format!(": could not read example {what} from ").as_bytes());
                 text.extend_from_slice(name);
                 Err(super::program::fatal(p, codes::NO_FILE, &text))
             }

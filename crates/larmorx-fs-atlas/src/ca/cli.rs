@@ -68,6 +68,21 @@ pub struct Settings {
     pub white_by_putamen: i32,
     pub subjects_dir: Option<Vec<u8>>,
     pub usage_file: Option<Vec<u8>>,
+    /// `-example` (the T1, the segmentation), `-renormalize`, `-flash_parms`, `-flash`: the atlas's
+    /// intensities.
+    pub example: Option<[Vec<u8>; 2]>,
+    pub renormalize: Option<Vec<u8>>,
+    pub tissue_file: Option<Vec<u8>>,
+    pub flash: bool,
+    /// `-conform`.
+    pub conform: bool,
+    /// `-expand`; `-wm`, `-fwm` (the voxels stay).
+    pub expand: bool,
+    pub white: Option<(Vec<u8>, bool)>,
+    /// `-write_probs`, `-write_likelihood`, `-wmsa_probs`: the names without `.mgz`.
+    pub shares: Option<Vec<u8>>,
+    pub likelihood: Option<Vec<u8>>,
+    pub hypo_priors: Option<Vec<u8>>,
     /// The first option given whose method is not made yet.
     pub later: Option<String>,
 }
@@ -111,6 +126,16 @@ impl Default for Settings {
             white_by_putamen: 0,
             subjects_dir: None,
             usage_file: None,
+            example: None,
+            renormalize: None,
+            tissue_file: None,
+            flash: false,
+            conform: false,
+            expand: false,
+            white: None,
+            shares: None,
+            likelihood: None,
+            hypo_priors: None,
             later: None,
         }
     }
@@ -573,11 +598,11 @@ fn option(
             "checking for focal cortical dysplasias".into()
         }
         "WM" => {
-            later = true;
+            s.white = Some((values[0].clone(), false));
             format!("inserting white matter segmentation from {}", text(0))
         }
         "FWM" => {
-            later = true;
+            s.white = Some((values[0].clone(), true));
             format!("inserting fixed white matter segmentation from {}", text(0))
         }
         "SURF" => {
@@ -589,7 +614,7 @@ fn option(
             "using prior subject histograms for initial GCA renormalization".into()
         }
         "CONFORM" => {
-            later = true;
+            s.conform = true;
             "resampling input volume(s) to be 256^3 and 1mm^3".into()
         }
         "WMSA" => {
@@ -605,15 +630,15 @@ fn option(
             "handling expanded ventricles...".into()
         }
         "WRITE_PROBS" => {
-            later = true;
+            s.shares = Some(values[0].clone());
             format!("writing label probabilities to {}", text(0))
         }
         "WRITE_LIKELIHOOD" => {
-            later = true;
+            s.likelihood = Some(values[0].clone());
             format!("writing image likelihoods unders labeling to {}", text(0))
         }
         "WMSA_PROBS" => {
-            later = true;
+            s.hypo_priors = Some(values[0].clone());
             format!("Writing WMSA probabilities to file {}", text(0))
         }
         "TL" => {
@@ -621,11 +646,11 @@ fn option(
             format!("using gca {} to label thin temporal lobe...", text(0))
         }
         "EXPAND" => {
-            later = true;
+            s.expand = true;
             "expanding ventricles in postprocessing...".into()
         }
         "EXAMPLE" => {
-            later = true;
+            s.example = Some([values[0].clone(), values[1].clone()]);
             format!(
                 "using {} and {} as example T1 and segmentations respectively.",
                 text(0),
@@ -659,18 +684,18 @@ fn option(
             )
         }
         "RENORMALIZE" => {
-            later = true;
+            s.renormalize = Some(values[0].clone());
             format!(
                 "renormalizing using predicted intensity values in {}",
                 text(0)
             )
         }
         "FLASH" => {
-            later = true;
+            s.flash = true;
             "using FLASH forward model to predict intensity values...".into()
         }
         "FLASH_PARMS" => {
-            later = true;
+            s.tissue_file = Some(values[0].clone());
             format!(
                 "using FLASH forward model and tissue parms in {} to predict intensity values...",
                 text(0)

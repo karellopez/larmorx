@@ -98,10 +98,12 @@ def training() -> list[np.ndarray]:
     return out
 
 
-def atlas_bytes() -> bytes:
-    """Version 5.0 with the labels beside each class."""
+def atlas_bytes(tissue: bool = False) -> bytes:
+    """Version 5.0 with the labels beside each class; ``tissue``: each class's T1 and proton density in place of
+    its intensity."""
     heads = training()
-    b = [struct.pack(">fff3i3i2i", 5.0, 2.0, 4.0, 32, 32, 32, 16, 16, 16, 1, 0)]
+    inputs = 2 if tissue else 1
+    b = [struct.pack(">fff3i3i2i", 5.0, 2.0, 4.0, 32, 32, 32, 16, 16, 16, inputs, 0)]
     steps = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))
     padded = [np.pad(h, 1, mode="edge") for h in heads]
     for x in range(16):
@@ -119,14 +121,11 @@ def atlas_bytes() -> bytes:
                 b.append(struct.pack(">2i", len(labels), own.size))
                 for k in labels:
                     m, v = CLASSES[k]
-                    b.append(
-                        struct.pack(
-                            ">iff",
-                            k,
-                            m + ((x + 2 * y + 3 * z + k) % 5) / 2.0,
-                            v + (x + y * z) % 7,
-                        )
-                    )
+                    m, v = m + ((x + 2 * y + 3 * z + k) % 5) / 2.0, v + (x + y * z) % 7
+                    if tissue:
+                        b.append(struct.pack(">i5f", k, 3600 - 26 * m, 1400 - 3 * m, 90 * v, 5 * v, 40 * v))  # fmt: skip
+                    else:
+                        b.append(struct.pack(">iff", k, m, v))
                     here = own == k
                     for side in beside:
                         seen, count = np.unique(side[here], return_counts=True)
@@ -145,7 +144,7 @@ def atlas_bytes() -> bytes:
                     struct.pack(">if", int(a), float(c) / own.size)
                     for a, c in zip(seen, count, strict=True)
                 )
-    b.append(struct.pack(">5i", 0xAB2C, 2, 1, 0, 3))
+    b.append(struct.pack(">5i", 0xAB2C, 2, 1, 2 if tissue else 0, 3))
     b.append(struct.pack(">12f", -1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0))
     b.append(struct.pack(">3i3f", N, N, N, 1.0, 1.0, 1.0))
     return b"".join(b)
@@ -182,14 +181,16 @@ def lines_bytes(lines: list[str]) -> bytes:
     return b"".join(struct.pack(">iq", 3, len(s) + 1) + s.encode() + b"\0" for s in lines)
 
 
-def volume_bytes(v: np.ndarray, kind: int = 0) -> bytes:
+def volume_bytes(
+    v: np.ndarray, kind: int = 0, sequence: tuple[float, float, float] = (2000.0, 0.15, 3.0)
+) -> bytes:
     """An MGH file of the values as bytes (0), numbers of 32 bits (1), shorts (4) or floats (3)."""
     w, h, d = v.shape
     b = struct.pack(">7ih", 1, w, h, d, 1, kind, 0, 1)
     b += struct.pack(">15f", 1, 1, 1, -1, 0, 0, 0, 0, -1, 0, 1, 0, 0.5, -0.25, 0.0)
     b = b.ljust(284, b"\0")
     b += v.transpose(2, 1, 0).astype({0: ">u1", 1: ">i4", 4: ">i2", 3: ">f4"}[kind]).tobytes()
-    return b + struct.pack(">4f", 2000.0, 0.15, 3.0, 0.0)
+    return b + struct.pack(">4f", *sequence, 0.0)
 
 
 def geometry(name: str) -> bytes:
@@ -243,7 +244,18 @@ def _make() -> None:
             "i.txt": b"2 Left_Cerebral_White_Matter 1.04 0.0 107\n3 Left_Cerebral_Cortex 0.95 1.0 61\n17 Left_Hippocampus 0.97 0.0 70\n",
             "j.txt": b"2 Left_Cerebral_White_Matter 1.02 0.0 107\n3 Left_Cerebral_Cortex 0.99 0.0 61\n17 Left_Hippocampus 0.99 2.0 70\n",
         })  # fmt: skip
-        _MORE.update({"p.m3z": gzip.compress(morph_bytes(1.15), 4, mtime=0)})
+        rng = np.random.default_rng(17)
+        # a segmentation of the white matter that takes some of the voxels around it, by its values
+        white = np.where(np.isin(k, (2, 41)), 110, 0)
+        near = np.isin(k, (3, 42, 17, 53, 18, 54)) & (rng.integers(0, 6, size=k.shape) == 0)
+        white = np.where(near, rng.integers(0, 256, size=k.shape), white)
+        _MORE.update({
+            "p.m3z": gzip.compress(morph_bytes(1.15), 4, mtime=0), "wm.mgh": volume_bytes(white),
+            "pd.gca": atlas_bytes(tissue=True), "t.mgh": volume_bytes(v, sequence=(20.0, 0.5, 3.0)),
+            "x.mgh": volume_bytes(np.clip(v * 2, 0, 255)),
+            "r.txt": b"# label, intensity\n2 112\n41 109.5\n3 60\n42 61\n17 0\n53 78\n4 28\n\n",
+            "fp.txt": b"2 790 1050\n41 790 1050\n3 1250 980\n42 1250 980\n4 2900 1100\n43 2900 1100\n",
+        })  # fmt: skip
 
 
 def named(d: Path, argv: list[str]) -> list[Path]:
@@ -309,6 +321,33 @@ CASES = {
     "identity": "h.mgh none a.gca o.mgh",
     "threads": f"-threads 3 {END}",
     "nothing": f"-pthresh 0.5 -niter 3 -no_old_renormalize -nobigventricles -tr 20 -te 3 -alpha 30 -v 0 {END}",
+    "example": f"-example g.mgh k.mgh -save_gca q.gca {END}",
+    "example-align": f"-example g.mgh k.mgh -write_renorm r.gca {CALL} {END}",
+    "renormalize": f"-renormalize r.txt {END}",
+    "renormalize-align": f"-RENORM r.txt -write_renorm r.gca {CALL} {END}",
+    "renormalize-missing": f"-renormalize none.txt {END}",
+    "flash-no-tissue": f"-flash {END}",
+    "flash": "-flash -save_gca q.gca t.mgh h.m3z pd.gca o.mgh",
+    "flash-align": f"-flash -write_renorm r.gca {CALL} t.mgh h.m3z pd.gca o.mgh",
+    "tissue-atlas": "t.mgh h.m3z pd.gca o.mgh",
+    "far": "-write_likelihood lk.mgz -write_probs pb x.mgh h.m3z a.gca o.mgh",
+    "flash-parms": f"-flash_parms fp.txt -a 1 {END}",
+    "conform": f"-conform {END}",
+    "likelihood": f"-write_likelihood lk.mgz {CALL} {END}",
+    "likelihood-plain": f"-write_likelihood lk.mgz {END}",
+    "likelihood-no-type": f"-write_likelihood lk {END}",
+    "probs": f"-write_probs pb {CALL} {END}",
+    "probs-plain": f"-write_probs pb {END}",
+    "expand": f"-expand {CALL} {END}",
+    "expand-plain": f"-expand {END}",
+    "wm": f"-wm wm.mgh {CALL} {END}",
+    "wm-plain": f"-wm wm.mgh {END}",
+    "fwm": f"-fwm wm.mgh {CALL} {END}",
+    "fwm-plain": f"-fwm wm.mgh {END}",
+    "mri": f"-mri ml.mgh {END}",
+    "heq": f"-heq g.mgh {END}",
+    "letter-f": f"-f {END}",
+    "wmsa-probs": f"-wmsa_probs wp {END}",
     "alone-insert": "-sa-insert-from-seg seg.mgh 8 47 k.mgh o.mgh",
     "alone-cerebellum": "-sa-cblum-from-seg seg.mgh k.mgh o.mgh",
     "alone-putamen": "-sa-insert-wm-bet-putctx k.mgh 2 o.mgh",

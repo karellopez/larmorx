@@ -10,6 +10,7 @@
 //! - [`field`]: the posterior of a label among its neighbours, and the first labelling (§4.3, §4.4);
 //! - [`unlikely`], [`edits`], [`gibbs`], [`pieces`]: the steps after it (§4.6 to §4.11);
 //! - [`insert`]: labels from another segmentation, white matter beside the putamen (§5.11, §5.12);
+//! - [`more`]: what the rarer options add (§5);
 //! - [`order`]: the random orders of the visits (§4.12);
 //! - [`program`]: the run and its messages in order (§6.1).
 //!
@@ -23,6 +24,7 @@ pub mod help;
 pub mod insert;
 pub mod map;
 pub mod model;
+pub mod more;
 pub mod order;
 pub mod pieces;
 pub mod program;

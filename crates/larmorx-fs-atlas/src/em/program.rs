@@ -304,7 +304,7 @@ fn register(
         }
     }
     if let Some(name) = &s.renorm {
-        change::renorm_file(p, &mut atlas, name, place)?;
+        change::renorm_file(p, &mut atlas, name, "...", place)?;
     }
     marks.mark("the variances");
     let (mut input, sequences) = read_inputs(p, s, inputs, place)?;

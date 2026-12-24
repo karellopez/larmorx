@@ -68,10 +68,12 @@ atlases, fsLR's spheres; 2026-12-24); a registration that collapses an edge give
 
 **WB-27 was found by writing the specification** (2026-12-24, asked what a vertex without a place gives): one such
 vertex on a sphere of 578 changes the values of 75 others with `-linear` and a distance of 40 mm. The other methods
-take no mean of lengths. **WB-40 was found by the clean room** (2026-12-24): 552 of 22,440 voxels around a ball of 100
-mm in 8 mm voxels with the limits 15 and 45; 3,714 of 21,840 around one of 10 mm in 1 mm voxels with the limits 1 and
-3. Of the suite's chosen lines 283 of 613 meet it, most with the limits 3 and 6. With the default limits (5 and 20)
-and fMRIPrep's calls it does not occur: the chain on a recorded head gives the same files with both modes.
+take no mean of lengths.
+
+**WB-40 was found by the clean room** (2026-12-24): 552 of 22,440 voxels around a ball of 100 mm in 8 mm voxels, limits
+15 and 45; 3,714 of 21,840 around one of 10 mm in 1 mm voxels, limits 1 and 3. 283 of the suite's 613 chosen lines meet
+it, most with the limits 3 and 6. With the default limits (5 and 20) and fMRIPrep's calls it does not occur: the chain on
+a recorded head gives the same files with both modes.
 
 fMRIPrep's own calls meet none of WB-12 to WB-40, but for WB-20, whose condition (two parts of a region whose areas
 differ by less than 1 mm² around the largest) a real cortex does not have, and WB-17, which needs a flat surface.

@@ -1,6 +1,6 @@
 {
  "about": "SHA-256 of larmorx's outputs on Linux x86_64 for the golden cases in registry.py; every platform must reproduce them (docs/validation/golden.md). Written by scripts/record_golden.py; do not edit by hand.",
- "recorded": {"commit": "6204d581773b6c14f56097f356cd265d570c5302", "date": "2026-12-24", "numpy": "2.3.5", "parity": "skipped", "platform": "Linux x86_64", "python": "3.12.16"},
+ "recorded": {"commit": "b448527e55c10aef6423538f2ad46cc020c17b20", "date": "2026-12-24", "numpy": "2.3.5", "parity": "skipped", "platform": "Linux x86_64", "python": "3.12.16"},
  "cases": {
   "cli.afni.3dAutomask": {
    "depth:data": {"dtype": "<i2", "sample": "00000000020000000000020000000000", "sha256": "5eb371e03027e458585e506ca5feeb8a4a1673ee77a63e6a8442b5b23c1c3c85", "shape": [24, 20, 16], "sum": "2792.0"},
@@ -1091,6 +1091,19 @@
    "plain .spr voxels": {"bytes": 30720, "sha256": "bd4f66756469b4ba580e37f4f3d7c027922c30040c84c16f74e7d105a5644d93"},
    "plain .tif": {"bytes": 34791, "sha256": "6771cbda56b175e8108d06eaa7f26d72578ee90d73af05062dd0ee4bf19a08b2"},
    "plain .vtk": {"bytes": 31092, "sha256": "04d74160c5e62db810c56e1db1e84fe91d6fd57494acee15fb6cb2eb18e755ce"}
+  },
+  "cli.ants.image_formats.more": {
+   "DICOM plain:data": {"dtype": "<f4", "sample": "0000e0c000008442000062420000524200002c42000014420000dc410000ce42", "sha256": "898043c065e7f5cb313601d78e61f668d3b183c9b6ec3eb4d39dcb35b7c9a320", "shape": [24, 20, 1], "sum": "23180.0"},
+   "DICOM plain:header": {"bytes": 352, "sha256": "a8d97a77cc80cb97d927a8dab6864299a39050053809d8c771b187918d7a0344"},
+   "DICOM wavelets:data": {"dtype": "<f4", "sample": "0000e0c000009b42000085420000764200004a4200003042000002420000f142", "sha256": "69e05eb730ab2796fe011d61c7af60b0a6634556e428ec18805bca6b2ddbc26e", "shape": [24, 20, 1], "sum": "27284.5"},
+   "DICOM wavelets:header": {"bytes": 352, "sha256": "a8d97a77cc80cb97d927a8dab6864299a39050053809d8c771b187918d7a0344"},
+   "DICOM's elements, keep": {"bytes": 671, "sha256": "001e001647bdb7ec074bc90680d5ddbd40ea13ab3e473575421ea60995852763"},
+   "DICOM's elements, remove": {"bytes": 627, "sha256": "54089fef60d10c41e0bc29f01f87de9e81f02cee5333c4614ea87b3e23187c8c"},
+   "JPEG 2000": {"bytes": 843, "sha256": "eacfae57ca87aa37a7fb6e38c4366c465d0f38a7c7d1c440313ce3bbe3a17080"},
+   "JPEG 2000 read:data": {"dtype": "<f4", "sample": "0000e0c000009b42000085420000764200004a4200003042000002420000f142", "sha256": "69e05eb730ab2796fe011d61c7af60b0a6634556e428ec18805bca6b2ddbc26e", "shape": [24, 20, 1], "sum": "27284.5"},
+   "JPEG 2000 read:header": {"bytes": 352, "sha256": "a8d97a77cc80cb97d927a8dab6864299a39050053809d8c771b187918d7a0344"},
+   "MINC:data": {"dtype": "<f4", "sample": "472da63b6fb8853d55a3f13f417ee43c98b8cf3cd7bef03f177e9a3deff2ba3b", "sha256": "21778fb759d5813917a595041003c1916ddcbb5a5d0b245b7ee8f71a8e61bb26", "shape": [24, 20, 16], "sum": "3598.393462244072"},
+   "MINC:header": {"bytes": 352, "sha256": "0e4d5e758e9f79e393e1149d090bf7e26c07e672e64c83c5589a87c57fde107f"}
   },
   "cli.fetch": {
    "files": {"bytes": 23, "sha256": "7685b6780134a884bc239c749deaeef99abeabe6fbcee60a8ad6ad6b917a5d4c"},

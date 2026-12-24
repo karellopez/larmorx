@@ -488,8 +488,13 @@ def clean_cases(ctx: core.Context, rec: dict) -> list[dict]:
         case = {"id": name, "category": "recon-all" if r["category"] == "recorded" else r["category"],
                 "description": (f"{n.group(1)} command lines: " if n else "") + what.get(name, ""), "command": "",
                 "results": {"clean-room": {"outcome": r["status"], "verdict": verdict, "checks": f"{r['checks_passed']}/{r['checks_total']}", "reason": why}}}  # fmt: skip
-        if name.endswith("ds000005-sub-01-classic") and near:
-            case["example"] = "full-ds000005" if "full" in name else "quick-ds000005"
+        shown = {
+            "near-full-ds000005-sub-01-classic": "full-ds000005",
+            "near-quick-ds000005-sub-01-classic": "quick-ds000005",
+            "near-full-ds005003-sub-RS001-classic": "full-ds005003",
+        }
+        if name in shown:
+            case["example"] = shown[name]
         out.append(case)
     return out
 

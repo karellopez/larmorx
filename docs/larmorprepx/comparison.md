@@ -8,14 +8,30 @@ What a T1w image goes through in larmorprepx, compared with what fMRIPrep record
 - **fMRIPrep against itself**: some participants were recorded twice, with the same images and anatomical options and another number of threads (6 or 8, then 4). That difference is the yardstick: ANTs' results depend on its threads, and its `DenoiseImage` differs from one run to the next.
 
 "exact" is the same value in every voxel. `r` is the correlation of all voxels, Dice the overlap of a mask or of each label (1 grey matter, 2 white matter, 3 fluid; Atropos' `labels`: 2 grey, 3 white), and mm how far a
-transform moves points of the brain from where the other transform puts them (mean, 95th percentile). larmorx gives ANTs' one-thread result whatever its own thread count, so it cannot be equal to a run of ANTs on
+transform moves points of the brain from where the other transform puts them (mean, 95th percentile). In square brackets: the distance from the participant's second recording. larmorx gives ANTs' one-thread result whatever its own thread count, so it cannot be equal to a run of ANTs on
 several threads.
+
+## What the numbers say
+
+- **Everything that is not an ANTs program on several threads is exact**: the reference's grid and the conformed images, the average of several T1w images, the brain mask and Atropos' labels, FAST's
+  tissues (the replica), the outputs in the template's space, and the derivatives' names, data and headers. The JSON files hold fMRIPrep's fields and larmorprepx's own.
+- **On fMRIPrep's own input the registrations end next to fMRIPrep's**: the normalisation 0.03 and 0.05 mm away on average. fMRIPrep's two recordings of one participant are 0.06 to 0.18 mm apart.
+- **The whole chain is as close to fMRIPrep as fMRIPrep is to itself.** For ds005003-sub-RS001, a head with a large tumour and the only participant here with both a chain and two recordings, each result
+  of the `reproduce` chain is at least as near to one of the two recordings as they are to each other. Its normalisation is 0.25 mm from the first and 0.12 mm from the second; they are 0.17 mm apart. Two recordings show
+  one distance, not a distribution: more participants, and more recordings of one, will say more.
+- **The defaults do not move away**: with the clean rooms and the defects corrected the normalisations end 0.09 and 0.11 mm from fMRIPrep's. The tissues differ a little more than with `reproduce`, because N4 is corrected
+  (ANTS-38 to 40) and FAST's clean room is not bit-exact (alone it changes 41 and 186 voxels' labels in the two heads).
+- **The fluid's map has the lowest correlation everywhere**, also between fMRIPrep's two recordings (0.98 to 0.996): it is a thin rim whose voxels are mostly partial.
+
+## How to run it
 
 ```
 python -m larmorx_validation prep --run ds005003-sub-RS001                    # the quick steps, a table on the screen
 python -m larmorx_validation prep --run ds005003-sub-RS001 --steps chain --implementation clean-room --upstream-defects fix --beside
 python -m larmorx_validation prep --list                                      # the steps
 ```
+
+## The tables
 
 <!-- tables -->
 

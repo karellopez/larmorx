@@ -81,6 +81,9 @@ pub struct Energy {
     /// The squares of the distances' differences, and their sizes, mm² and mm of the original surface.
     pub distance: f64,
     pub off: f64,
+    /// Of the differences by the distances, and of the distances' squares: for the scale, which the folded area changes.
+    by: f64,
+    far: f64,
     /// The folded faces' `(area - original area)²`, mm⁴; the sharp penalty.
     pub area: f64,
     pub sharp: f64,
@@ -214,7 +217,8 @@ impl Kernel for Look<'_> {
         }
         let mut e = Energy::default();
         let distances = weights.distance != 0.0;
-        let faces = all || weights.area != 0.0 || weights.sharp != 0.0;
+        // (the folded area is part of the distances' scale)
+        let faces = all || distances || weights.area != 0.0 || weights.sharp != 0.0;
         match pull {
             Some(to) => {
                 to.fill([0.0; 4]);
@@ -371,10 +375,19 @@ fn look(
     for e in energies {
         sum.distance += e.distance;
         sum.off += e.off;
+        sum.by += e.by;
+        sum.far += e.far;
         sum.area += e.area;
         sum.sharp += e.sharp;
         sum.folded += e.folded;
         sum.folded_area += e.folded_area;
+    }
+    // FreeSurfer's energy compares with a sphere less its folded area, though its pull does not: folding costs a little of every
+    // distance (observed: `validation/investigations/freesurfer-cleanroom-surfaces/README.md`)
+    let sphere = 4.0 * std::f64::consts::PI;
+    if sum.folded_area < sphere {
+        let more = (sphere / (sphere - sum.folded_area)).sqrt() - 1.0;
+        sum.distance += more * (2.0 * sum.by + more * sum.far);
     }
     sum.distance *= scale.area();
     sum.off *= scale.length();

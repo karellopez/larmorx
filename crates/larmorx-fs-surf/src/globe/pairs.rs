@@ -38,10 +38,13 @@ pub(super) fn fetch(from: &Near, places: &[Places], to: &mut [Four]) {
     }
 }
 
-/// A pack's sums: of the squares, of the sizes, the pull; the largest square of a chord.
+/// A pack's sums: of the differences' squares and sizes, of the differences by the distances and of the distances' squares; the pull; the
+/// largest square of a chord.
 struct Sums {
     squares: Many,
     sizes: Many,
+    by: Many,
+    far_squares: Many,
     pull: Triple<Many>,
     far: Many,
 }
@@ -91,6 +94,8 @@ fn rows<const PULL: bool, const ANGLES: bool>(
     let mut s = Sums {
         squares: none,
         sizes: none,
+        by: none,
+        far_squares: none,
         pull: [none; 3],
         far: none,
     };
@@ -101,6 +106,8 @@ fn rows<const PULL: bool, const ANGLES: bool>(
         let d = if ANGLES { angle(c, x) } else { c };
         let e = d.sub(Many(*wanted));
         s.squares = s.squares.add(e.mul(e));
+        s.by = s.by.add(e.mul(d));
+        s.far_squares = s.far_squares.add(d.mul(d));
         s.far = larger(s.far, x);
         if PULL {
             // (no offset pulls nowhere)
@@ -119,7 +126,7 @@ fn rows<const PULL: bool, const ANGLES: bool>(
 }
 
 /// The same sums for one vertex, whatever the distances.
-fn one(q: &[Vec<f32>; 3], wanted: &[[f32; LANES]], i: usize) -> [f64; 5] {
+fn one(q: &[Vec<f32>; 3], wanted: &[[f32; LANES]], i: usize) -> [f64; 7] {
     let of = |r: usize| {
         [
             q[0][r * LANES + i],
@@ -128,7 +135,7 @@ fn one(q: &[Vec<f32>; 3], wanted: &[[f32; LANES]], i: usize) -> [f64; 5] {
         ]
     };
     let p = of(0);
-    let mut s = [0f64; 5];
+    let mut s = [0f64; 7];
     for (r, wanted) in wanted.iter().enumerate() {
         let y: [f64; 3] = std::array::from_fn(|k| f64::from(of(r + 1)[k]) - f64::from(p[k]));
         let c = (y[0] * y[0] + y[1] * y[1] + y[2] * y[2]).sqrt();
@@ -140,6 +147,8 @@ fn one(q: &[Vec<f32>; 3], wanted: &[[f32; LANES]], i: usize) -> [f64; 5] {
         let e = d - f64::from(wanted[i]);
         s[0] += e * e;
         s[1] += e.abs();
+        s[5] += e * d;
+        s[6] += d * d;
         if c > 0.0 {
             for k in 0..3 {
                 s[k + 2] += y[k] / c * e;
@@ -161,6 +170,7 @@ pub(super) fn look<const PULL: bool>(
     let mut fours = vec![[0f32; 4]; (pairs.most + 1) * LANES];
     let mut q = lists(pairs.most + 1);
     let (mut squares, mut sizes) = ([0f64; LANES], [0f64; LANES]);
+    let (mut by_distance, mut far) = ([0f64; LANES], [0f64; LANES]);
     for pack in &pairs.packs {
         let r = pack.at as usize..(pack.at + pack.rows) as usize;
         let fours = &mut fours[..(r.len() + 1) * LANES];
@@ -179,6 +189,8 @@ pub(super) fn look<const PULL: bool>(
                 let t = one(&q, wanted, i);
                 s.squares.0[i] = t[0] as f32;
                 s.sizes.0[i] = t[1] as f32;
+                s.by.0[i] = t[5] as f32;
+                s.far_squares.0[i] = t[6] as f32;
                 for k in 0..3 {
                     s.pull[k].0[i] = t[k + 2] as f32;
                 }
@@ -188,12 +200,20 @@ pub(super) fn look<const PULL: bool>(
         for i in count..LANES {
             s.squares.0[i] = 0.0;
             s.sizes.0[i] = 0.0;
+            s.by.0[i] = 0.0;
+            s.far_squares.0[i] = 0.0;
         }
         for i in 0..LANES {
             squares[i] += f64::from(s.squares.0[i]);
         }
         for i in 0..LANES {
             sizes[i] += f64::from(s.sizes.0[i]);
+        }
+        for i in 0..LANES {
+            by_distance[i] += f64::from(s.by.0[i]);
+        }
+        for i in 0..LANES {
+            far[i] += f64::from(s.far_squares.0[i]);
         }
         if PULL {
             for (l, &i) in pack.own.iter().enumerate().take(count) {
@@ -214,4 +234,6 @@ pub(super) fn look<const PULL: bool>(
     }
     e.distance = squares.iter().sum();
     e.off = sizes.iter().sum();
+    e.by = by_distance.iter().sum();
+    e.far = far.iter().sum();
 }

@@ -156,18 +156,10 @@ impl<'a> Descent<'a> {
             } else {
                 (two, one)
             };
-            for p in [near, far] {
-                if p.1 < found.1 {
-                    found = p;
-                }
-            }
             if let Some(t) = lowest((0.0, e), near, far)
-                && t > 0.2 * near.0
-                && t < 2.0 * far.0
+                && (0.2 * near.0..2.0 * far.0).contains(&t)
             {
-                found.0 = t;
-            } else {
-                found.0 = 0.0;
+                found = (t, near.1.min(far.1).min(e));
             }
         }
         if found.0 == 0.0 {
@@ -177,7 +169,7 @@ impl<'a> Descent<'a> {
             return None;
         }
         let there = self.step(w, found.0);
-        if there <= e {
+        if there <= found.1 {
             *last = Some(found.0 * mean);
             return Some(there);
         }
@@ -202,7 +194,10 @@ impl<'a> Descent<'a> {
     /// pull's mean length.
     fn far(&mut self, w: &Weights, e: f64, mean: f64) -> f64 {
         let (first, last) = (0.001 / mean, 12.2 / mean);
-        let look = |d: &mut Self, t: f64| d.globe.look_along(&d.at, &d.way, t, w).total(w);
+        let look = |d: &mut Self, t: f64| {
+            let e = d.globe.look_along(&d.at, &d.way, t, w);
+            e.total(w)
+        };
         let (mut best, mut low) = (0.0, e);
         let mut t = first;
         while t < last {

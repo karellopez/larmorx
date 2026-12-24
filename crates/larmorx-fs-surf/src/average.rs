@@ -398,7 +398,7 @@ struct Terms {
 }
 
 /// The weight of the terms left out.
-const LEFT_OUT: f64 = 2e-4;
+const LEFT_OUT: f64 = 1e-7;
 /// The averages from which the sum is shorter than the averages themselves.
 const MANY: usize = 100;
 

@@ -12616,7 +12616,7 @@ def _(ctx: Context) -> dict[str, Any]:
     changed, the crop, what follows the resampling, a morph and its inverse, a chain, a warp, a point, the
     defects FS-1177, FS-1181 and FS-1747, messages."""
     _convert_inputs(ctx.dir)
-    hide = r"#VMPC# mri_vol2vol VmPeak|SynthSeed|MRIvol2volGCAM: t="
+    hide = r"# created by|#VMPC# mri_vol2vol VmPeak|SynthSeed|MRIvol2volGCAM: t="
     ends = "--mov float.mgh --targ other.mgh"
     lines = [
         f"{ends} --regheader --o out.mgh", "--mov seg.mgh --targ other.mgh --lta t.lta --interp nearest --o out.nii.gz", f"{ends} --lta-inv t.lta --cubic --o out.mgh --save-reg", f"{ends} --reg t.lta --inv --precision short --o out.mgh", "--mov frames.mgz --lta t.lta --keep-precision --o out.mgh --reg-final out.dat",

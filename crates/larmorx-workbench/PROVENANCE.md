@@ -1,0 +1,26 @@
+# Provenance: larmorx-workbench
+
+**Clean-room implementation. No Connectome Workbench code was used.**
+
+Connectome Workbench is distributed under the GNU GPL (version 2 or later), so larmorx's main package carries a clean
+room of the commands of `wb_command` that fMRIPrep runs (CLAUDE.md rule 1, `docs/licensing.md`); the exact replica is the
+`larmorx-gpl` package's. This crate was written from 2026-12-24 by implementers who never opened Workbench's source
+(`reference_src/workbench/`, `tags/workbench-*`, the official build's folder `oracles/workbench-*/build/`, its repository
+on the web), Qt's (`tags/qt5compat-*`, `tags/qtbase-*`), the replica (`crates-gpl/`), the findings written from the source
+(`docs/findings/workbench.md`, the restricted sections of `docs/findings/upstream-defects.md`), `docs/parts/`, or what the
+replica's author wrote to judge a clean room (`parity/workbench_ties.py`, `workbench_values.py`, `workbench_content.py`,
+`validation/investigations/workbench/from_spec.py`: run, never read). Its only inputs were:
+
+| Input | What it gave |
+|---|---|
+| `specs/wb-command.md` and the thirteen `specs/wb-<command>.md` (Workbench 2.2.1) | the behaviour: the command line, files, messages, what each command computes, the thresholds it is judged by |
+| `docs/api/workbench.md`, `docs/findings/workbench-versions.md`, the texts of `larmorx_core::defects` for WB-01 to WB-26 | the options in words, the defects by what one sees of them |
+| Black-box runs of the official program 2.2.1 for Linux (`oracles/workbench-2.2.1/official/`): its answers to small files made for a question | what the XML reader accepts (references, line ends, declarations, attributes given twice), palettes' texts one by one, label tables, completion hints; marked "(observed)" in the code |
+| The suites' open modules (`larmorx_validation.parity.workbench*`: command lines and the small files they run on), `lines.py`, `chain.py`, `timing.py` | the lines the crate is judged on |
+| Published descriptions: XML 1.0 (W3C), RFC 1950, 1951, 1952 and 4648, the GIFTI format 1.0, the NIfTI-1 and NIfTI-2 headers, Unicode's character data | the file formats |
+| larmorx's own Apache-2.0 code: `larmorx-core`, `larmorx-io` | C's number formats, vectors, threads, notices, gzip |
+
+## Choices of its own
+
+- `deflate`: a compressor for arrays of 4-byte numbers (codes by frequency, runs of one number, copies of the upper three
+  bytes of whole numbers), textbook methods (Huffman 1952; RFC 1951). The compressed bytes differ from Workbench's.

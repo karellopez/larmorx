@@ -18,6 +18,7 @@
 //! | `mri_cc` | `specs/mri_cc.md` | [`mri_cc`] |
 //! | `mri_concat` | `specs/mri_concat.md` | [`mri_concat`] |
 //! | `mri_convert` | `specs/mri_convert.md` | [`mri_convert`] |
+//! | `mri_coreg` | `specs/mri_coreg.md` | [`mri_coreg`] |
 //! | `mri_edit_wm_with_aseg` | `specs/mri_edit_wm_with_aseg.md` | [`mri_edit_wm_with_aseg`] |
 //! | `mri_fill` | `specs/mri_fill.md` | [`mri_fill`] |
 //! | `mri_info` | `specs/mri_info.md` | [`mri_info`] |
@@ -51,6 +52,7 @@ pub mod mri_binarize;
 pub mod mri_cc;
 pub mod mri_concat;
 pub mod mri_convert;
+pub mod mri_coreg;
 pub mod mri_edit_wm_with_aseg;
 pub mod mri_fill;
 pub mod mri_info;
@@ -95,6 +97,7 @@ pub const PROGRAMS: &[(&str, Body)] = &[
     ("mri_cc", mri_cc::program),
     ("mri_concat", mri_concat::program),
     ("mri_convert", mri_convert::program),
+    ("mri_coreg", mri_coreg::program),
     ("mri_edit_wm_with_aseg", mri_edit_wm_with_aseg::program),
     ("mri_fill", mri_fill::program),
     ("mri_info", mri_info::program),

@@ -12028,7 +12028,7 @@ def _(ctx: Context) -> dict[str, Any]:
     _convert_inputs(ctx.dir)
     hide = r"         <Value><!\[CDATA\["  # (a GIFTI file's user and hour)
     out = _fs_lines(ctx, "mri_convert", [
-        "a.nrrd out.mgh", "a.HEAD out.mgh", "float.mgh out.gii", "float.mgh out.mnc", "float.mgh out.gdf -gis out", "float.mgh made.gii", "made.gii out.mgh", "float.mgh made.mnc", "made.mnc out.mgh", "float.mgh made.gdf -gis made", "made.gdf out.mgh", "t.m3z out.m3d -ds2", "a.nrrd#1 out.mgh", "cor out.mgh",
+        "a.nrrd out.mgh", "a.BRIK out.mgh", "float.mgh out.gii", "float.mgh out.mnc", "float.mgh out.gdf -gis out", "float.mgh made.gii", "made.gii out.mgh", "float.mgh made.mnc", "made.mnc out.mgh", "float.mgh made.gdf -gis made", "made.gdf out.mgh", "t.m3z out.m3d -ds2", "a.nrrd#1 out.mgh", "cor out.mgh",
     ], hide)  # fmt: skip
     ball = [f"--noverbose --i mask.mgz --min 1 --surf out.{end}" for end in ("tri", "ico", "asc", "geo", "vtk", "stl")]  # fmt: skip
     return out | {f"surface {k}": v for k, v in _fs_lines(ctx, "mri_binarize", ball).items()}
@@ -12048,7 +12048,7 @@ def _(ctx: Context) -> dict[str, Any]:
         f"{ends} --regheader --fill-average --o out.mgh", "--mov frames.mgz --downsample 2 3 1 --o out.mgh", f"{ends} --regheader --fill-conserve --fill-upsample 1 --o out.mgh", f"{ends} --regheader --vsm float.mgh 1 --o out.mgh", f"{ends} --lta t.lta --no-resample --slice-reverse --slice-bias 0.5 --o out.mgh",
         "--mov mask.mgz --crop 2 --lta t.lta --o out.mgh", "!--mov mask.mgz --crop 2 --lta t.lta --o out.mgh", "--mov mask.mgz --crop 1.5 --o out.mgh", "!--mov mask.mgz --crop 1.5 --o out.mgh", "--mov mask.mgz --crop 1 --disp out.mgh", "!--mov mask.mgz --crop 1 --disp out.mgh",
         f"{ends} --regheader --soap mask.mgz 3 --o out.mgh", f"{ends} --regheader --seed 5 --o out.mgh", "--mov seg.mgh --targ float.mgh --m3z t.m3z --noDefM3zPath --nearest --filter --o out.mgh", "--mov float.mgh --targ seg.mgh --m3z t.m3z --noDefM3zPath --inv-morph --nearest --o out.mgh",
-        "--gcam frames.mgz t.lta t.m3z 0 0 1 out.mgh", "--gcam float.mgh 0 0 t.lta 0 0 out.mgh", "--vsm-pedir 1 --gcam float.mgh 0 t.m3z 0 float.mgh 1 out.mgh", "--spm-warp float.mgh 0 float.mgh 1 out.mgh", "--map-point 1 2 3 1 t.lta 3 out.txt", "--map-point-inv-lta 1 2 3 2 t.lta 2 nofile",
+        "--vg-thresh 99 --gcam frames.mgz t.lta t.m3z 0 0 1 out.mgh", "--vg-thresh 99 --gcam float.mgh 0 0 t.lta 0 0 out.mgh", "--vsm-pedir 1 --gcam float.mgh 0 t.m3z 0 float.mgh 1 out.mgh", "--spm-warp float.mgh 0 float.mgh 1 out.mgh", "--map-point 1 2 3 1 t.lta 3 out.txt", "--map-point-inv-lta 1 2 3 2 t.lta 2 nofile",
         "", "--foo", "--mov", f"{ends} --o out.mgh", "--mov none.mgh --targ other.mgh --regheader --o out.mgh", f"{ends} --lta none.lta --o out.mgh", f"{ends} --regheader --o no/no/out.mgh",
     ]  # fmt: skip
     with mock.patch.dict(os.environ, {"FREESURFER_HOME": ".", "SUBJECTS_DIR": "."}):

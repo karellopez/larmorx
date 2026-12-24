@@ -354,7 +354,7 @@ pub(super) fn write(p: &mut Process, m: &mut Mri, name: &[u8]) -> Result<i32, St
         p.error_exit(codes::BAD_PARM, text)?;
         return Ok(codes::BAD_PARM);
     }
-    let values = values_of(p, m, fix);
+    let values = Numbers::of(p, m, fix);
     let range = limits(p, m, &values, fix);
     let mut all = names();
     let dims = if frames == 1 { 3 } else { 4 };
@@ -401,7 +401,7 @@ pub(super) fn write(p: &mut Process, m: &mut Mri, name: &[u8]) -> Result<i32, St
             for x in 0..w {
                 for y in 0..h {
                     for z in 0..d {
-                        let value = values[((f * d + z) * h + y) * w + x];
+                        let value = values.at(((f * d + z) * h + y) * w + x);
                         v.set_voxel_value(&[x, y, z, f][..dims], value);
                     }
                 }
@@ -427,57 +427,68 @@ pub(super) fn write(p: &mut Process, m: &mut Mri, name: &[u8]) -> Result<i32, St
     Ok(0)
 }
 
-/// Every voxel as a number, in the volume's order.
-fn values_of(p: &mut Process, m: &Mri, fix: bool) -> Vec<f64> {
-    let bytes = m.voxels.as_deref().unwrap_or_default();
-    match m.kind {
-        types::UCHAR => bytes.iter().map(|&b| f64::from(b)).collect(),
-        types::SHORT => {
-            let of = bytes.as_chunks::<2>().0.iter();
-            of.map(|b| f64::from(i16::from_le_bytes(*b))).collect()
+/// The voxels as numbers, in the volume's order.
+struct Numbers<'a> {
+    kind: i32,
+    bytes: &'a [u8],
+    count: usize,
+    /// FS-746: of 64-bit voxels, the columns whose first halves are read as rows of 32-bit ones.
+    halves: Option<usize>,
+}
+
+impl<'a> Numbers<'a> {
+    fn of(p: &mut Process, m: &'a Mri, fix: bool) -> Self {
+        let bytes = m.voxels.as_deref().unwrap_or_default();
+        let long = m.kind == types::LONG;
+        if long {
+            let (values, halves) = ("their values", "the rows' first halves");
+            p.note(&FS_746, if fix { values } else { halves });
         }
-        types::INT => {
-            let of = bytes.as_chunks::<4>().0.iter();
-            of.map(|b| f64::from(i32::from_le_bytes(*b))).collect()
+        let size = match m.kind {
+            types::UCHAR => 1,
+            types::SHORT => 2,
+            types::LONG => 8,
+            _ => 4,
+        };
+        Numbers {
+            kind: m.kind,
+            bytes,
+            count: bytes.len() / size,
+            halves: (long && !fix).then_some(m.geom.width.max(1) as usize),
         }
-        types::LONG => {
-            p.note(
-                &FS_746,
-                if fix {
-                    "their values"
-                } else {
-                    "the rows' first halves"
-                },
-            );
-            if fix {
-                let of = bytes.as_chunks::<8>().0.iter();
-                let clamped = of
-                    .map(|b| i64::from_le_bytes(*b).clamp(i32::MIN.into(), i32::MAX.into()) as f64);
-                return clamped.collect();
-            }
-            let row = 8 * m.geom.width.max(1) as usize;
-            let halves = bytes.chunks(row).flat_map(|row| {
-                let first = &row[..row.len() / 2];
-                first
-                    .as_chunks::<4>()
-                    .0
-                    .iter()
-                    .map(|b| f64::from(i32::from_le_bytes(*b)))
-            });
-            halves.collect()
+    }
+
+    fn word<const N: usize>(&self, k: usize) -> [u8; N] {
+        self.bytes.as_chunks::<N>().0[k]
+    }
+
+    fn at(&self, k: usize) -> f64 {
+        match self.kind {
+            types::UCHAR => f64::from(self.bytes[k]),
+            types::SHORT => f64::from(i16::from_le_bytes(self.word(k))),
+            types::INT => f64::from(i32::from_le_bytes(self.word(k))),
+            types::LONG => match self.halves {
+                // (a row of 64-bit voxels is two rows long)
+                Some(w) => f64::from(i32::from_le_bytes(self.word(k / w * 2 * w + k % w))),
+                None => {
+                    let v = i64::from_le_bytes(self.word(k));
+                    v.clamp(i32::MIN.into(), i32::MAX.into()) as f64
+                }
+            },
+            _ => f64::from(f32::from_le_bytes(self.word(k))),
         }
-        _ => {
-            let of = bytes.as_chunks::<4>().0.iter();
-            of.map(|b| f64::from(f32::from_le_bytes(*b))).collect()
-        }
+    }
+
+    fn iter(&self) -> impl Iterator<Item = f64> + '_ {
+        (0..self.count).map(|k| self.at(k))
     }
 }
 
 /// The least and the largest value.
-fn limits(p: &mut Process, m: &Mri, values: &[f64], fix: bool) -> [f64; 2] {
+fn limits(p: &mut Process, m: &Mri, values: &Numbers, fix: bool) -> [f64; 2] {
     let whole = matches!(m.kind, types::INT | types::LONG);
     let single = |v: f64| if whole && fix { v } else { f64::from(v as f32) };
-    let Some(&first) = values.first() else {
+    let Some(first) = values.iter().next() else {
         return [0.0; 2];
     };
     let mut first = single(first);
@@ -491,15 +502,11 @@ fn limits(p: &mut Process, m: &Mri, values: &[f64], fix: bool) -> [f64; 2] {
             },
         );
         if fix {
-            first = values
-                .iter()
-                .copied()
-                .find(|v| !v.is_nan())
-                .unwrap_or(first);
+            first = values.iter().find(|v| !v.is_nan()).unwrap_or(first);
         }
     }
     let mut ends = [first; 2];
-    for &v in values {
+    for v in values.iter() {
         let v = single(v);
         if v < ends[0] {
             ends[0] = v;
@@ -510,7 +517,7 @@ fn limits(p: &mut Process, m: &Mri, values: &[f64], fix: bool) -> [f64; 2] {
     }
     let exact = values
         .iter()
-        .fold([f64::INFINITY, f64::NEG_INFINITY], |[a, b], &v| {
+        .fold([f64::INFINITY, f64::NEG_INFINITY], |[a, b], v| {
             [a.min(v), b.max(v)]
         });
     if whole && exact.map(|v| f64::from(v as f32)) != exact {

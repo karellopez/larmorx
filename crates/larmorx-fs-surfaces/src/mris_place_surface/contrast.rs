@@ -480,6 +480,7 @@ impl Second {
                 targets[v].at = own(&s.at[v]);
                 continue;
             }
+            let stays = matches!(end, End::Itself);
             targets[v].at = match end {
                 End::Itself => own(&s.at[v]),
                 End::Inside(q) => {
@@ -495,6 +496,12 @@ impl Second {
                 End::None if self.found[v] => own(&s.at[v]),
                 End::None => own(&self.first[v]),
             };
+            // (with a weight of the intensities the first volume is drawn towards this one's values: FS-2195)
+            if !stays {
+                let q = targets[v].at.map(f64::from);
+                targets[v].value = self.grid.at(self.way.of(q)) as f32;
+            }
+            targets[v].sigma = 2.0;
         }
         p.put_out(
             format!(

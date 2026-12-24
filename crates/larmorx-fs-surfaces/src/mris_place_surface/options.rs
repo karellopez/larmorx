@@ -290,8 +290,10 @@ pub(crate) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> 
         };
         let mut value = |p: &mut Process| several(p, 1, &mut rest).map(|mut v| v.remove(0));
         let weight = |p: &mut Process, what: &str, v: &[u8], w: &mut Option<f32>| {
-            // (what is no number is 0: observed)
-            let v = sscanf_f64(v).unwrap_or(0.0) as f32;
+            // (what is no number is 0; three of them keep what they had, and count as given all the same: observed)
+            let keeps = matches!(what, "repulse" | "surf_repulse" | "location");
+            let kept = if keeps { w.unwrap_or(0.0) } else { 0.0 };
+            let v = sscanf_f64(v).map_or(kept, |v| v as f32);
             *w = Some(v);
             p.put_out(format!("l_{what} = {}\n", text("%2.3f", v.into())).as_bytes());
         };
@@ -440,10 +442,6 @@ pub(crate) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> 
             "--spring" => {
                 let v = value(p)?;
                 weight(p, "spring", &v, &mut o.weights.spring);
-                // (its first step is FreeSurfer's, its later ones are not yet)
-                if o.weights.spring != Some(0.0) {
-                    return Err(later(p, "a weight of --spring above 0"));
-                }
             }
             "--spring_nzr" => {
                 let v = value(p)?;
@@ -511,13 +509,6 @@ pub(crate) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> 
                 return Err(REFUSED);
             }
         }
-    }
-    // (its later scales are not FreeSurfer's yet)
-    if o.second.is_some() && o.weights.intensity.is_some_and(|w| w != 0.0) {
-        return Err(later(
-            p,
-            "--mmvol with a weight of --intensity other than 0",
-        ));
     }
     Ok(o)
 }

@@ -29,8 +29,6 @@ mod plain;
 
 /// The longest move of a vertex in one step, mm.
 const LONGEST: f32 = 0.3;
-/// Closer than this two vertices do not come nearer, in a volume of voxels no larger than 1 mm.
-pub(super) const TOUCHING: f32 = 0.01;
 /// The parts of the surface's box, per axis, whose insides do not see each other.
 const PARTS: usize = 4;
 
@@ -56,10 +54,10 @@ struct Try {
 const NEVER: u32 = u32::MAX;
 
 impl Tries {
-    /// For a volume of voxels `size` mm wide on average.
-    pub fn new(size: f64) -> Tries {
+    /// For a surface on a volume whose three voxel sizes make `across` mm together.
+    pub fn new(across: f64) -> Tries {
         Tries {
-            touching: TOUCHING.max((0.01 * size) as f32),
+            touching: (0.01 * across / 3.0).max(0.01) as f32,
             ..Tries::default()
         }
     }
@@ -879,7 +877,7 @@ mod tests {
                 let mut s = start.clone();
                 s.threads = threads;
                 let (mut pulled, mut refused) = (pull.clone(), vec![false; pull.len()]);
-                let mut tries = Tries::new(1.0);
+                let mut tries = Tries::new(3.0);
                 tries.begin(&s);
                 for (k, dt) in [0.5, 0.25, 0.125].into_iter().enumerate() {
                     step(&mut s, &mut tries, &mut pulled, &mut refused, dt);

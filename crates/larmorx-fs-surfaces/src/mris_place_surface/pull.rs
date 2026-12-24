@@ -48,8 +48,8 @@ pub(crate) struct Field<'a, T> {
     pub way: &'a Way,
     /// The volume's smallest voxel size, mm.
     pub voxel: f64,
-    /// And its mean voxel size.
-    pub mean: f64,
+    /// The three voxel sizes of the volume the surface's file names, together.
+    pub across: f64,
     /// Whether the errors find a vertex's neighbours only as far as FreeSurfer's table reaches (FS-910).
     pub bounded: bool,
 }
@@ -102,6 +102,8 @@ pub(crate) struct Sources<'a, T> {
     pub targets: &'a [Target],
     /// The scale's smoothing, for a target that has none of its own.
     pub sigma: f64,
+    /// The surface's area when the scale began.
+    pub first_area: f32,
     pub other: Option<&'a Other>,
     /// The vertices a face held back at their last step.
     pub refused: &'a [bool],
@@ -221,7 +223,12 @@ pub(crate) fn pull<T: Voxel>(
         }
     }
     if terms.spring != 0.0 {
-        draw_together(s, terms.spring, &mut to);
+        draw_together(
+            s,
+            terms.spring,
+            (of.first_area / s.totals.area).sqrt(),
+            &mut to,
+        );
     }
     if let Some((edges, resting)) = of.edges {
         if terms.stretch > 0.0 {
@@ -285,7 +292,7 @@ pub(crate) fn pull<T: Voxel>(
 }
 
 /// The pull of every free vertex towards the middle of its free neighbours.
-fn draw_together(s: &Shape, weight: f32, pulls: &mut [Four]) {
+fn draw_together(s: &Shape, weight: f32, scale: f32, pulls: &mut [Four]) {
     for (v, d) in pulls.iter_mut().enumerate() {
         if s.is_ripped(v) {
             continue;
@@ -302,7 +309,7 @@ fn draw_together(s: &Shape, weight: f32, pulls: &mut [Four]) {
         }
         if n > 0.0 {
             for k in 0..3 {
-                d[k] += weight * (sum[k] / n);
+                d[k] += weight * (scale * sum[k] / n);
             }
         }
     }
@@ -956,20 +963,21 @@ pub(crate) fn errors<T: Voxel>(
         }
     }
     let [r, spring, missed] = sums;
-    let drawn = if terms.spring == 0.0 {
-        0.0
-    } else {
-        let free = (0..n).filter(|&v| !s.is_ripped(v));
-        let far = free.flat_map(|v| s.rings.within(v, 1).iter().map(move |&w| (v, w as usize)));
-        let square = |(v, w): (usize, usize)| {
-            let e = less(&s.at[v], &s.at[w]);
-            f64::from(dot(e, e))
-        };
-        scale * f64::from(terms.spring) * far.map(square).sum::<f64>()
-    };
-    let mut sum = drawn
-        + (f64::from(terms.repulsion) * r + f64::from(terms.tangential_spring) * spring)
-        + f64::from(terms.intensity) * missed;
+    let mut drawn = 0f64;
+    if terms.spring != 0.0 {
+        for v in (0..n).filter(|&v| !s.is_ripped(v)) {
+            let square = |&w: &u32| {
+                let l = length(less(&s.at[w as usize], &s.at[v]));
+                f64::from(l * l)
+            };
+            drawn += scale * s.rings.within(v, 1).iter().map(square).sum::<f64>();
+        }
+    }
+    let mut sum = f64::from(terms.repulsion) * r;
+    if terms.spring != 0.0 {
+        sum += f64::from(terms.spring) * drawn;
+    }
+    sum = (sum + f64::from(terms.tangential_spring) * spring) + f64::from(terms.intensity) * missed;
     // (how far from the targets' places counts in place of the intensities missed, when it has a weight)
     if terms.location != 0.0 {
         let (mut far, mut count) = (0f64, 0usize);

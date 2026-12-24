@@ -177,7 +177,7 @@ pub(crate) fn position<T: Voxel>(
     p.put_out(format!("000: dt: 0.0000, sse={sse}, rms={rms}\n").as_bytes());
     let mut dt = FIRST;
     let mut halvings = 0;
-    let mut tries = Tries::new(field.mean);
+    let mut tries = Tries::new(field.across);
     for _ in 0..scale.steps {
         *count += 1;
         // T:other
@@ -192,6 +192,7 @@ pub(crate) fn position<T: Voxel>(
                 terms,
                 targets,
                 sigma: scale.sigma,
+                first_area,
                 other,
                 refused,
                 averages: scale.averages,
@@ -236,14 +237,17 @@ pub(crate) fn position<T: Voxel>(
                 }
                 break (now, used);
             }
-            let by_rms = now.rms > last.rms - GAIN;
+            // (beside a second volume by its share, else by itself)
+            let by_share = scale.shorten && (last.rms - now.rms) / last.rms < PLACES;
+            let by_rms = !scale.shorten && now.rms > last.rms - GAIN;
             let by_sum = 100.0 * (last.sum - now.sum) / last.sum < TOLERANCE;
-            if !by_rms && !by_sum {
+            if !by_share && !by_rms && !by_sum {
                 break (now, used);
             }
             dt *= 0.5;
             halvings += 1;
-            let why = format!("0 {} {}", i32::from(by_sum), i32::from(by_rms));
+            let why = [by_share, by_sum, by_rms].map(i32::from);
+            let why = format!("{} {} {}", why[0], why[1], why[2]);
             tell_halving(p, (&now, &last), halvings, dt, &why);
             if now.rms.partial_cmp(&last.rms) != Some(std::cmp::Ordering::Greater) {
                 break (now, used);

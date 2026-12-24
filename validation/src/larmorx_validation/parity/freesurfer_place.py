@@ -184,11 +184,13 @@ LINES: dict[str, tuple[str, list[str]]] = {
         *(on("b", w, f"--stopmask b/mri/{m}.mgz") for w in ("first", "pial") for m in ("wm", "stop")), on("a", "first", "--stopmask none.mgz"), on("b", "first", "--neg-sign"), on("b", "pial", "--neg-sign"),
         *(on("b", w, "--alt-border-low b/label/lh.cortex.label 0.4") for w in ("first", "pial")), on("a", "first", "--alt-border-low none.label 0.5"), on("a", "first", "--alt-border-low a/label/lh.cortex.label x"), on("a", "first", "--alt-border-low a/label/lh.cortex.label 1.3 --first-peak-d1")]),
     "forces": ("springs of other kinds, and hinges between faces", [
+        on("a", "first", "--spring 0.4"), on("b", "first", "--spring 1.7"), on("b", "pial", "--spring 0.3 --tspring 0.2"), on("a", "second", "--spring 0.6 --hinge 50"),
         *(on("a", "first", m) for m in ("--spring_nzr 200", "--hinge 100", "--spring_nzr 200 --hinge 100 --n_averages 1")), on("crushed", "first", "--spring_nzr 100 --hinge 100 --n_averages 1"), on("b", "second", "--hinge 1000 --spring_nzr 500"), on("b", "second", "--smooth-after-rip --nsmooth 2 --spring_nzr 100 --n_averages 1"), on("a", "pial", "--hinge 50 --n_averages 2"), on("a", "pial", "--spring 0 --spring_nzr -1 --hinge -2")]),
     "fit": ("a surface moved by its edges' forces alone", [
         *(f"--fit {h}/surf/lh.orig {h}/mri/brain.finalsurfs.mgz {h}/surf/lh.white0 {w} lh.out" for h, w in (("a", "0.5 100 200 5 2"), ("a", "0 100 0 5 1"), ("a", "0 0 0 0 0"), ("a", "0.3 0 0 0 1"), ("b", "0.2 1000 500 2 1"), ("a", "0 0 300 0 1"), ("a", "x y z 5 1"), ("a", "0.5 0 0 0 x"))),
         "--threads 2 --fit a b c d e f g h", "--fit none a/mri/wm.mgz x 0 0 0 0 1 lh.out", "--fit a/surf/lh.orig none.mgz x 0 0 0 0 0 lh.out", "--fit a/surf/lh.orig none.mgz x 0 1 0 0 1 lh.out", "--fit a/surf/lh.orig a/mri/wm.mgz x 0.1 1 0 0 1 no/lh.out"]),
     "contrast": ("the pial surface on a T2 or a FLAIR volume", [
+        on("small", "pial", "--mmvol small/mri/T2.mgz T2 --intensity 0.2"), on("two", "pial", "--mmvol two/mri/T2.mgz T2 --intensity 0.3 --location 0"), *(on("small", "pial", f"--mmvol small/mri/T2.mgz T2 --{w} x") for w in ("location", "repulse", "surf-repulse")),
         *(on(h, "pial", f"--mmvol {h}/mri/{v}.mgz {v} --target lh.target") for h in ("small", "two") for v in ("T2",)), on("small", "pial", "--mmvol small/mri/T2.mgz t2 --mm_min_inside 90 --mm_max_inside 250 --mm_min_outside 140 --mm_max_outside 290 --outvol out.mgz"),
         on("small", "pial", "--nspring 0.7 --mmvol small/mri/T2.mgz T2 --curv 0.9 --n_averages 3 --repulse 0.5 --surf-repulse 2 --location 0.3"), less(on("small", "pial", "--mmvol small/mri/T2.mgz T2"), "--rip-label"), on("small", "pial", "--location 0.3"), on("small", "first", "--location 0.2 --intensity 0"),
         on("small", "first", "--mmvol small/mri/T2.mgz T2"), on("small", "pial", "--mmvol none.mgz T2"), "--mmvol x T3", "--mmvol x", less(on("small", "pial", "--mmvol small/mri/T2.mgz T2"), "--wm")]),
@@ -212,12 +214,10 @@ CHOICES: tuple[tuple[str, float], ...] = (
     ("--no-rip", 0.03), ("--no-rip-midline", 0.05), ("--no-rip-freeze", 0.05), ("--no-rip-bg", 0.05), ("--rip-midline", 0.12), ("--rip-bg --aparc r/label/lh.aparc.annot", 0.06), ("--rip-bg --rip-bg-no-annot", 0.05), ("--rip-bg-lof", 0.05),
     ("--rip-wmsa", 0.05), ("--rip-lesion", 0.05), ("--rip-projection -{0.0:3.0} {0.0:3.0} 0.5", 0.05), ("--rip-label r/label/lh.cortex.label", 0.05), ("--rip-surf r/surf/lh.white0", 0.05), ("--rip-overlay r/surf/lh.overlay.mgz", 0.15),
     ("--no-intensity-proc", 0.04), ("--restore-255", 0.06), ("--fill-lat-vents {1:4} {1:3} {1:4}", 0.05), ("--stopmask r/mri/stop.mgz", 0.06), ("--alt-border-low r/label/lh.cortex.label {0.3:1.3}", 0.05), ("--neg-sign", 0.03),
-    ("--first-peak-d1", 0.06), ("--first-peak-d2", 0.06), ("--hinge {0.0:200.0}", 0.05), ("--spring_nzr {0.0:200.0}", 0.05), ("--location {0.0:0.5}", 0.04),
+    ("--first-peak-d1", 0.06), ("--first-peak-d2", 0.06), ("--hinge {0.0:200.0}", 0.05), ("--spring_nzr {0.0:200.0}", 0.05), ("--location {0.0:0.5}", 0.04), ("--spring {0.0:1.3}", 0.05),
     *((f"--{name} {{{low}:{high}}}", 0.02) for name, low, high in (("white_border_hi", 95.0, 125.0), ("white_border_low", 50.0, 80.0), ("white_outside_low", 40.0, 60.0), ("white_inside_hi", 105.0, 125.0), ("white_outside_hi", 90.0, 120.0), ("pial_border_hi", 45.0, 65.0), ("pial_border_low", 15.0, 40.0), ("pial_outside_low", 5.0, 20.0), ("pial_inside_hi", 80.0, 110.0), ("pial_outside_hi", 35.0, 60.0), ("white_border_low_factor", 0.5, 1.3))),
     ("--ripflag-out rip.mgz", 0.3), ("--local-max max.mgz", 0.3), ("--target lh.target", 0.3), ("--outvol out.mgz", 0.15), ("--adgws-out out.dat", 0.05),
 )  # fmt: skip
-#: Not beside a second volume, whose later scales are not FreeSurfer's with it yet (refused by name).
-NOT_WITH_A_SECOND = "--intensity"
 
 
 def spelled(choice: str, number: Callable[[float, float, bool], float]) -> str:
@@ -254,9 +254,7 @@ def draw(rng: np.random.Generator, where: Path) -> str:
             ),
         )
         for c, chance in CHOICES
-        if rng.random() < chance
-        and (how["regions"] or "overlay" not in c)
-        and not (second and c.startswith(NOT_WITH_A_SECOND))
+        if rng.random() < chance and (how["regions"] or "overlay" not in c)
     ]
     if second:
         more.append("--mmvol r/mri/T2.mgz T2")

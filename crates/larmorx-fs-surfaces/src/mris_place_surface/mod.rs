@@ -211,6 +211,12 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     s.measure(p)?;
     // T:surface
     quality::tell(p, &s, &before);
+    if s.at != before {
+        // (each of the four lines measures the surface anew: a neighbour of a vertex that was pushed away has its new normal then)
+        for _ in 0..3 {
+            s.measure(p)?;
+        }
+    }
     drop(before);
     // T:quality
 
@@ -265,10 +271,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         let g = &brain.geom;
         (g.xsize, g.xsize.min(g.ysize).min(g.zsize))
     };
-    let mean = {
-        let g = &brain.geom;
-        (f64::from(g.xsize) + f64::from(g.ysize) + f64::from(g.zsize)) / 3.0
-    };
+    let across = across(&surface.geometry);
     let mut wm = None;
     if let Some(name) = &o.white_matter {
         say(p, &[b"Reading in wm volume ", name]);
@@ -334,7 +337,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         way,
         voxel,
         smallest: smallest.into(),
-        mean,
+        across,
     };
     match (&volumes, &whole) {
         // (the midline of a pial surface: the volume `--outvol` writes, with the bright voxels as they were: observed)
@@ -534,6 +537,14 @@ fn read_label(p: &mut Process, name: &[u8], subject: bool) -> Result<Option<Labe
 }
 
 /// The end of a call at which FreeSurfer's program crashes: its status, or an error's by default.
+/// The three voxel sizes of the volume a surface's file names, together, mm.
+fn across(g: &VolGeom) -> f64 {
+    if g.valid == 0 {
+        return 3.0;
+    }
+    f64::from((g.xsize + g.ysize) + g.zsize)
+}
+
 fn crash(p: &mut Process, what: &str) -> Stop {
     if p.mode().reproduce() {
         Stop::Exit(SEGMENTATION_FAULT)
@@ -569,7 +580,7 @@ struct Placement<'a> {
     voxel: f32,
     smallest: f64,
     /// The voxels' mean size, mm.
-    mean: f64,
+    across: f64,
 }
 
 impl Placement<'_> {
@@ -652,6 +663,7 @@ impl Placement<'_> {
         // (a spring is never stronger than 1; a white surface's tangential one may be: observed)
         let mut terms = *terms;
         terms.normal_spring = terms.normal_spring.min(1.0);
+        terms.spring = terms.spring.min(1.0);
         if self.kind == Kind::Pial {
             terms.tangential_spring = terms.tangential_spring.min(1.0);
         }
@@ -672,7 +684,7 @@ impl Placement<'_> {
             volume: volumes.second.as_ref().unwrap_or(&volumes.first),
             way: &{ self.way },
             voxel: self.smallest,
-            mean: self.mean,
+            across: self.across,
             bounded: p.mode().reproduce(),
         };
         let other = (terms.other_repulsion > 0.0).then(|| Other {

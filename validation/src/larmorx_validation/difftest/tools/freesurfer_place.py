@@ -53,8 +53,6 @@ def draw(d: gen.Draw) -> dict:
         name = choice.split(" {")[0]
         if not d.chance(name, chance) or ("overlay" in choice and not head["regions"]):
             continue
-        if head["second"] and choice.startswith(suite.NOT_WITH_A_SECOND):
-            continue
 
         def number(low: float, high: float, whole: bool, name: str = name) -> float:
             if whole:

@@ -17,9 +17,9 @@ use super::{Bits, Block, MOST, Parser, Sink, WINDOW, hash_of, room};
 /// hundredth of that.)
 const PART: usize = 1 << 16;
 /// Parts for each thread in a round: a run of one value takes a fraction of the time of noise.
-const EACH: usize = 4;
+const EACH: usize = 2;
 /// The most parts of a round: each takes up to half a megabyte.
-const MOST_PARTS: usize = 32;
+const MOST_PARTS: usize = 16;
 
 /// A literal or a match as a number: a byte, or a length less 3 with a distance less 1 above it.
 type Token = u32;
@@ -123,13 +123,17 @@ impl Threads {
     }
 
     pub fn take(&mut self, data: &[u8], parser: &mut Parser, block: &mut Block, out: &mut Vec<u8>) {
-        self.held.extend_from_slice(data);
-        while self.held.len() - self.place >= self.n * PART + MOST {
-            self.round(self.n, parser, block, out);
+        // (A round's worth at a time: no more is held than two of them.)
+        for data in data.chunks(self.n * PART) {
+            self.held.reserve_exact(data.len());
+            self.held.extend_from_slice(data);
+            while self.held.len() - self.place >= self.n * PART + MOST {
+                self.round(self.n, parser, block, out);
+            }
+            let done = self.place.saturating_sub(WINDOW + 2);
+            self.held.drain(..done);
+            self.place -= done;
         }
-        let done = self.place.saturating_sub(WINDOW + 2);
-        self.held.drain(..done);
-        self.place -= done;
     }
 
     /// The end of the data: what is left for one thread, after the parts that are worth several.
@@ -187,6 +191,7 @@ impl Threads {
             .into_par_iter()
             .map(|(k, mut own)| {
                 let mut tokens = Tokens::default();
+                tokens.all.reserve_exact(PART / 2);
                 if k > 0 {
                     own.pass(stream(warm(k)), &held[warm(k)..begin(k)]);
                 }

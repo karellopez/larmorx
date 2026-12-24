@@ -106,6 +106,8 @@ pub(super) const SEGFAULT: i32 = 139;
 pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
     let mut g = Globals::of(settings);
     g.threads = larmorx_freesurfer_core::romp::run_threads(settings.threads);
+    // (named in the line of a run without a seed)
+    g.comm = larmorx_freesurfer_core::random::comm_of(NAME);
     // the process's own standard error, as the C library's perror sees it
     g.stderr.read_write = larmorx_freesurfer_core::system::stderr_read_write();
     let streams = cstdout::streams(&g, out);

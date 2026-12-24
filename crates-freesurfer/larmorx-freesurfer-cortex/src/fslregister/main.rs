@@ -254,7 +254,7 @@ struct Run {
     lf: Log,
 }
 
-fn check(sh: &mut Sh, o: Opts, home: Option<&str>) -> Flow<Run> {
+fn check(sh: &mut Sh, mut o: Opts, home: Option<&str>) -> Flow<Run> {
     let fail = |sh: &mut Sh, text: String| {
         sh.say(&format!("ERROR: {text}"));
         Err(1)
@@ -284,10 +284,22 @@ fn check(sh: &mut Sh, o: Opts, home: Option<&str>) -> Flow<Run> {
             continue;
         }
         found[k] = fsl::schedule(sh, home, copy, own);
-        // (by default the search without its file is FLIRT's own, which FSL has changed alike since)
-        if found[k].is_none() && (sh.reproduce() || k == 0) {
+        if found[k].is_some() {
+            continue;
+        }
+        if sh.reproduce() {
             let name = home.map_or_else(|| copy.to_owned(), |h| format!("{h}/bin/{copy}"));
             return fail(sh, format!("cannot find {name}"));
+        }
+        // by default: the search without its file is FLIRT's own, which FSL has changed alike since; without the other the
+        // run over translations alone is left out
+        if k == 0 {
+            o.trans = false;
+            let _ = writeln!(
+                sh.err,
+                "larmorx: {NAME}: no first run over translations alone, so the registration may be worse: its schedule, FSL's \
+                 xyztrans.sch, is neither in $FREESURFER_HOME/bin nor in $FSLDIR/etc/flirtsch"
+            );
         }
     }
     let tmp = o

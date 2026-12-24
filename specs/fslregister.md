@@ -39,7 +39,7 @@ status 1. Then, in this order, status 1: `ERROR: must spec a subject id`; `ERROR
 movput vol`; `ERROR: cannot find <v>`; `ERROR: must spec an output reg file`; `ERROR: cannot specify both --initxfm and --initfslmat`;
 `ERROR: cannot find <schedule>` for the two schedule files (`$FREESURFER_HOME/bin/fsl.5.0.2.xyztrans.sch` with `--trans`,
 `$FREESURFER_HOME/bin/flirt.newdefault.20080811.sch`; both FSL's; larmorx's default takes the user's FSL's `etc/flirtsch/xyztrans.sch` for the
-first and FLIRT's own search for the second when FreeSurfer's are not there).
+first (without it the first run is left out, said on standard error) and FLIRT's own search for the second when FreeSurfer's are not there).
 
 ## 2. `fslregister`: the steps
 

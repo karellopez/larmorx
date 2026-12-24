@@ -44,6 +44,9 @@ replica, larmorx's clean room), `reproduce` takes the script's own name from `PA
 - **FS-2236.** `bet.fsl` and `fslswapdim.fsl` are FSL's shell scripts: they start `${FSLDIR}/bin/remove_ext`, `imtest`, `bet2`, `fslswapdim_exe`. Without `FSLDIR` `bet.fsl` prints five errors and ends with status 0, its output not
   written: `--betmov` registers the whole head. `fslswapdim.fsl` ends with status 1 there, so a volume of a positive determinant ends the script. `--betref` runs `bet`, not `bet.fsl`.
 - The schedule files are FSL's: `fsl.5.0.2.xyztrans.sch` is `etc/flirtsch/xyztrans.sch` with a comment more; `flirt.newdefault.20080811.sch` is a search FSL gave FreeSurfer in 2008 and has in FLIRT since (its own comment).
-  larmorx ships neither.
+  larmorx ships neither. Measured on ds000005's BOLD reference (FreeSurfer's FLIRT 5.5): with and without the 2008 file the same matrix, digit for digit; without the first run over translations another minimum, turned by 7 degrees about the
+  z axis, with every FLIRT (5.5, 6.0.7, larmorx-nc's replica of 6.0.7.23, whose matrix is FSL's own). So the default without FreeSurfer's and FSL's files says that the first run is missing and the result may be worse.
+- Without any program of FreeSurfer's or FSL's (`PATH=/usr/bin:/bin`): the script ran whole with larmorx-nc's FLIRT (7 s) and with the clean rooms of FLIRT and BET (`--betmov`, 17 s), `tkregister2_cmdl` larmorx-nc's (it asks for
+  `FREESURFER_HOME`, a folder that may be empty).
 - `lta_convert`'s two streams share the log's pipe: its C++ lines are flushed one by one, its C lines wait (`LtaOut` in `src/bbregister/main.rs`); FreeSurfer's order in the log follows from that.
 - Kept: `--initfslmat` turns `--initxfm` off, so the error for both needs `--initxfm` after it; `--niters` gives FLIRT two `-init` (the last counts); `$movvol`'s folder must be writable (the temporary folder stands in it).

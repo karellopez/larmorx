@@ -10,6 +10,8 @@ spec writer (track G relay 10, 2026-12-24). The driver, its verdicts and its opt
   `~/fsl` the calls that need it (`fsl-*`: FreeSurfer's `bet.fsl` and `fslswapdim.fsl` start its programs).
 - `compare.py --mni152reg --candidate '<command line>'`: `mni152reg` on made volumes in the place of FSL's MNI152 brains.
 
+By default a candidate of larmorx's goes on where `FREESURFER_HOME` is not set (`no-home`, listed as DIFFERS without a notice: FS-2023, decided so).
+
 Both sides start FreeSurfer's own copy of FLIRT and `tkregister2_cmdl` (in `PATH`).
 
 ```bash

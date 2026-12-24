@@ -7,7 +7,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
-use larmorx_core::defects::{FS_1874, FS_1875};
+use larmorx_core::defects::{FS_1874, FS_1875, FS_2254};
 use larmorx_fs_core::maths::histo::Histogram;
 use larmorx_fs_core::maths::{Output, Returned};
 use larmorx_fs_core::mri::geom::VolGeom;
@@ -451,6 +451,7 @@ impl Second {
                 cortex: [&cortex[side as usize & 1], &cortex[1 - (side as usize & 1)]],
                 far: f64::from(*most) * voxel - 2.0,
                 short: AtomicBool::new(false),
+                outside: AtomicBool::new(false),
                 side,
                 step,
                 voxel,
@@ -463,7 +464,11 @@ impl Second {
                     }
                 }
             });
-            if *most >= MOST || !look.short.into_inner() {
+            let (short, outside) = (look.short.into_inner(), look.outside.into_inner());
+            if *most >= MOST || !short {
+                if outside {
+                    p.note(&FS_2254, "the intensity 0 and the last voxel's label there");
+                }
                 break;
             }
             self.measure_cortex(p, surface, MOST)?;
@@ -513,6 +518,8 @@ struct Look<'a> {
     /// How far those maps are sure of themselves, mm, and whether one was asked for more.
     far: f64,
     short: AtomicBool,
+    /// A place past the volume's end was asked for (FS-2254).
+    outside: AtomicBool,
     side: i32,
     step: f64,
     voxel: f64,
@@ -520,7 +527,11 @@ struct Look<'a> {
 
 impl Look<'_> {
     fn label(&self, q: [f64; 3]) -> i32 {
-        self.second.seen.nearest(self.second.way.of(q)) as i32
+        let q = self.second.way.of(q);
+        if !self.second.seen.holds(q) {
+            self.outside.store(true, Ordering::Relaxed);
+        }
+        self.second.seen.nearest(q) as i32
     }
 
     fn value(&self, q: [f64; 3]) -> f64 {

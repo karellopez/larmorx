@@ -130,6 +130,25 @@ UNDEFINED_DEFECTS: dict[str, str] = {
     "FSL-269": "prelude's sort of slice differences over NaN phases runs outside them (memory)",
     # FreeSurfer's programs (difftest/probes.py): a line for each defect whose original output is memory's
     "FS-1676": "a matrix that cannot be inverted: the file's name in the message is what memory held",
+    # (DICOM series, freesurfer-dicom-series-probe)
+    "DCM-11": "a GE table position that no element told (memory)",
+    "DCM-13": "a header value at the end of a piece of the file (memory)",
+    "DCM-17": "ICE dimensions of a single item: a crash",
+    "DCM-18": "a frame's scale and echo time that were never set (memory)",
+    "DCM-19": "a Siemens image header read past its end (memory)",
+    "DCM-21": "slice times that were never set (memory)",
+    "DCM-22": "a Siemens header's number without an end mark (memory)",
+    "DCM-26": "a compressed file of several frames decoded in part (memory)",
+    "DCM-31": "a damaged lossless JPEG image read past its data (memory)",
+    "DCM-43": "a sort of more slices than there are files (memory)",
+    "DCM-46": "a division by 0: a crash",
+    "DCM-51": "files with fewer volumes than the first one, read past their end (memory)",
+    "DCM-62": "a study date or time that is no number: a crash",
+    "DCM-69": "a sidecar with text that was never set (memory)",
+    "DCM-73": "an acceleration between slices that was never set (memory)",
+    "FS-2103": "an image of a DICOM series written after it was freed (memory)",
+    "FS-2123": "slices past the last scale factor (memory)",
+    "FS-2139": "the older DICOM loader's b-value and field of view (memory never written)",
 }
 
 #: A refusal that names its defect (``... an error (ANTS-160)``): larmorx refuses a class (a)

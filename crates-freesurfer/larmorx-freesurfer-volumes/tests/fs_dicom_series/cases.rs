@@ -17,7 +17,7 @@ use super::series;
 
 /// `@` is the DICOM file, `@1` the same with no other file beside it; `NAME=value` before the program
 /// sets a variable.
-pub const CALLS: [&str; 24] = [
+pub const CALLS: [&str; 25] = [
     "mri_convert --dcm2niix-dicom-flist in/list.txt @ o.mgh",
     "mri_convert --dcm2niix-dicom-flist in/list.txt --dcm2niix-no-ForceStackSameSeries @ o.mgh",
     "mri_convert --dcm2niix-dicom-flist in/list.txt --dcm2niix-opts v=1 @ o.mgh",
@@ -42,6 +42,7 @@ pub const CALLS: [&str; 24] = [
     "mri_convert --dcm2niix-dicom-flist in/list.txt -it siemens_dicom --dcm2niix-opts x=y,v=n,m=o @ o.mgh",
     "mri_convert --in_like @1 @1 o.mgh",
     "mri_convert --dcm2niix-dicom-flist in/list.txt --dcm2niix-outdir a,b @ o.mgh",
+    "DCM2NIIXFSWRAPPER_DEBUG=yes mri_convert --dcm2niix-dicom-flist in/list.txt --dcm2niix-opts v=1 @ o.mgh",
 ];
 
 /// Defects after which FreeSurfer's answer is memory contents (dcm2niix's and its own part's), and
@@ -102,6 +103,9 @@ fn fnv(b: &[u8]) -> u64 {
 
 /// An MGH volume without the command lines it keeps.
 fn volume(data: &[u8]) -> Vec<u8> {
+    if data.len() < 284 {
+        return data.to_vec(); // (a crash left it)
+    }
     let int = |at: usize| i32::from_be_bytes(data[at..at + 4].try_into().expect("4 bytes"));
     let size = match int(20) {
         0 => 1,

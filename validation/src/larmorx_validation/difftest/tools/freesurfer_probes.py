@@ -28,6 +28,17 @@ MRI_SURF2SURF = probe_tool("mri_surf2surf", "freesurfer-mri-surf2surf-probe", ti
 MRI_SEGREG = probe_tool("mri_segreg", "freesurfer-mri-segreg-probe", timeout=600)
 BBREGISTER = probe_tool("bbregister", "freesurfer-bbregister-probe", timeout=900)
 MRIS_VOLMASK = probe_tool("mris_volmask", "freesurfer-mris-volmask-probe", timeout=300)
+DICOM = "freesurfer-dicom-series-probe"
+MRI_CONVERT_DICOM = probe_tool(
+    "mri_convert",
+    DICOM,
+    attribute="MRI_CONVERT",
+    name="freesurfer-mri-convert-dicom",
+    timeout=120,
+)
+MRI_INFO_DICOM = probe_tool(
+    "mri_info", DICOM, attribute="MRI_INFO", name="freesurfer-mri-info-dicom", timeout=60, weight=0.3
+)
 TALAIRACH_AFD = probe_tool(
     "talairach_afd", SMALL, attribute="TALAIRACH_AFD", timeout=60, weight=0.2
 )

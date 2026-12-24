@@ -56,17 +56,11 @@ pub(super) fn each(
         g.notices
             .add(&FS_2104, format!("the images are {}", names.join(", ")));
     }
-    // What FreeSurfer writes of the last one only, or not at all.
-    let others = [
-        o.force_out_type_flag,
-        o.split_frames,
-        o.ascii_flag,
-        o.out_stat_table_flag,
-    ];
-    if others.iter().any(|&f| f != 0) {
-        g.notices
-            .add(&FS_2103, format!("{} images, each written", images.len()));
-    }
+    // (FreeSurfer tells of the last image alone, under the output's own name)
+    g.notices.add(
+        &FS_2103,
+        format!("{} images, each one converted and told", images.len()),
+    );
     for (mri, name) in images.into_iter().zip(names) {
         let own = Options {
             out_name: name,

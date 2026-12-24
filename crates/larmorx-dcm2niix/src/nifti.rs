@@ -28,7 +28,14 @@ macro_rules! nifti_header {
             /// The header as a little-endian file holds it.
             pub fn to_bytes(&self) -> [u8; 348] {
                 let mut out = Vec::with_capacity(348);
-                $(self.$f.put(&mut out);)*
+                $(self.$f.put(&mut out, false);)*
+                out.try_into().unwrap_or([0; 348])
+            }
+
+            /// The header with the highest byte of every number first.
+            pub fn to_big_endian(&self) -> [u8; 348] {
+                let mut out = Vec::with_capacity(348);
+                $(self.$f.put(&mut out, true);)*
                 out.try_into().unwrap_or([0; 348])
             }
         }
@@ -36,14 +43,15 @@ macro_rules! nifti_header {
 }
 
 trait Put {
-    fn put(&self, out: &mut Vec<u8>);
+    /// `big`: the highest byte first.
+    fn put(&self, out: &mut Vec<u8>, big: bool);
 }
 
 macro_rules! put {
     ($($t:ty)*) => {$(
         impl Put for $t {
-            fn put(&self, out: &mut Vec<u8>) {
-                out.extend_from_slice(&self.to_le_bytes());
+            fn put(&self, out: &mut Vec<u8>, big: bool) {
+                out.extend(if big { self.to_be_bytes() } else { self.to_le_bytes() });
             }
         }
     )*};
@@ -51,9 +59,9 @@ macro_rules! put {
 put!(u8 i16 i32 f32);
 
 impl<T: Put, const N: usize> Put for [T; N] {
-    fn put(&self, out: &mut Vec<u8>) {
+    fn put(&self, out: &mut Vec<u8>, big: bool) {
         for v in self {
-            v.put(out);
+            v.put(out, big);
         }
     }
 }
@@ -165,5 +173,10 @@ mod tests {
         assert_eq!(b[280..284], 1.5f32.to_le_bytes());
         assert_eq!(&b[344..], b"n+1\0");
         assert_eq!((h.slice_bytes(), h.image_bytes()), (8192, 245760));
+        let b = h.to_big_endian();
+        assert_eq!(b[0..4], 348i32.to_be_bytes());
+        assert_eq!(b[38..44], [b'r', 0, 0, 3, 0, 64]);
+        assert_eq!(b[280..284], 1.5f32.to_be_bytes());
+        assert_eq!(&b[344..], b"n+1\0");
     }
 }

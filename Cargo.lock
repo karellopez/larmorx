@@ -250,6 +250,7 @@ dependencies = [
  "larmorx-afni-replica",
  "larmorx-ants",
  "larmorx-core",
+ "larmorx-dcm2niix",
  "larmorx-fs-atlas",
  "larmorx-fs-classic",
  "larmorx-fs-core",

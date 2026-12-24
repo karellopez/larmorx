@@ -97,15 +97,23 @@ pub struct GzFile {
     notices: Notices,
 }
 
-/// A stdio stream on a plain file (`fopen`, `fread`, `fwrite`, `fseek`, `ftell`, `feof`).
+/// A stdio stream on a plain file (`fopen`, `fread`, `fwrite`, `fseek`, `ftell`, `feof`), with a buffer
+/// of a disk block, as C's: many files are read and written number by number.
 pub struct StdioFile {
     file: std::fs::File,
     readable: bool,
     writable: bool,
-    append: bool,
     eof: bool,
     error: bool,
+    /// Bytes written and not yet in the file, or read ahead of `next`.
+    buf: Vec<u8>,
+    next: usize,
+    /// Whether `buf` holds what was written.
+    pending: bool,
 }
+
+/// The size of a stream's buffer: a disk block, C's own.
+const ROOM: usize = 4096;
 
 enum Inner {
     Plain(StdioFile),
@@ -191,9 +199,11 @@ impl ZnzFile {
                     file,
                     readable: r,
                     writable: w,
-                    append: a,
                     eof: false,
                     error: false,
+                    buf: Vec::new(),
+                    next: 0,
+                    pending: false,
                 }),
                 defects: Notices::default(),
             })
@@ -379,7 +389,7 @@ impl ZnzFile {
     /// `znztell`.
     pub fn tell(&mut self) -> i64 {
         match &mut self.inner {
-            Inner::Plain(p) => p.file.stream_position().map_or(-1, |v| v as i64),
+            Inner::Plain(p) => p.ftell(),
             Inner::Gz(g) => g.gztell(),
         }
     }
@@ -463,13 +473,7 @@ impl ZnzFile {
     /// `znzflush`: `fflush`, or `gzflush(Z_SYNC_FLUSH)`.
     pub fn flush(&mut self) -> i32 {
         match &mut self.inner {
-            Inner::Plain(p) => {
-                if p.file.flush().is_ok() {
-                    0
-                } else {
-                    -1
-                }
-            }
+            Inner::Plain(p) => p.fflush(),
             Inner::Gz(g) => g.gzflush(),
         }
     }
@@ -484,7 +488,7 @@ impl ZnzFile {
     pub fn close_with_notices(self) -> (i32, Notices) {
         let mut notices = self.defects;
         match self.inner {
-            Inner::Plain(mut p) => (if p.file.flush().is_ok() { 0 } else { -1 }, notices),
+            Inner::Plain(mut p) => (p.fflush(), notices),
             Inner::Gz(g) => {
                 let (r, n) = g.gzclose_with_notices();
                 notices.extend(n.into_vec());
@@ -504,14 +508,36 @@ impl StdioFile {
             self.error = true;
             return 0;
         }
+        if self.pending && self.fflush() != 0 {
+            return 0;
+        }
         let mut got = 0;
         while got < buf.len() {
-            match self.file.read(&mut buf[got..]) {
+            let ahead = &self.buf[self.next..];
+            if !ahead.is_empty() {
+                let n = ahead.len().min(buf.len() - got);
+                buf[got..got + n].copy_from_slice(&ahead[..n]);
+                self.next += n;
+                got += n;
+                continue;
+            }
+            // what is left of a large piece goes straight to its place
+            let straight = buf.len() - got >= ROOM;
+            let read = if straight {
+                self.file.read(&mut buf[got..])
+            } else {
+                self.next = 0;
+                self.buf.resize(ROOM, 0);
+                let read = self.file.read(&mut self.buf);
+                self.buf.truncate(*read.as_ref().unwrap_or(&0));
+                read
+            };
+            match read {
                 Ok(0) => {
                     self.eof = true;
                     break;
                 }
-                Ok(n) => got += n,
+                Ok(n) => got += if straight { n } else { 0 },
                 Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
                 Err(_) => {
                     self.error = true;
@@ -531,21 +557,78 @@ impl StdioFile {
             self.error = true;
             return 0;
         }
-        let _ = self.append;
-        match self.file.write_all(buf) {
-            Ok(()) => nmemb,
-            Err(_) => {
+        if !self.pending {
+            // (what was read ahead was not asked for)
+            let ahead = self.ahead();
+            if ahead != 0 && self.file.seek(SeekFrom::Current(-ahead)).is_err() {
                 self.error = true;
-                0
+                return 0;
             }
+            self.forget();
+            self.pending = true;
         }
+        if self.buf.len() + buf.len() > ROOM && self.fflush() != 0 {
+            return 0;
+        }
+        self.pending = true;
+        if buf.len() < ROOM {
+            self.buf.extend_from_slice(buf);
+        } else if self.file.write_all(buf).is_err() {
+            self.error = true;
+            return 0;
+        }
+        nmemb
+    }
+
+    /// Bytes read ahead of what was asked for.
+    fn ahead(&self) -> i64 {
+        if self.pending {
+            0
+        } else {
+            (self.buf.len() - self.next) as i64
+        }
+    }
+
+    fn forget(&mut self) {
+        self.buf.clear();
+        self.next = 0;
+        self.pending = false;
+    }
+
+    /// `fflush`: 0 or -1.
+    pub fn fflush(&mut self) -> i32 {
+        if !self.pending {
+            return 0;
+        }
+        let written = self.file.write_all(&self.buf);
+        self.forget();
+        if written.is_err() {
+            self.error = true;
+            return -1;
+        }
+        0
+    }
+
+    /// `ftell`: the position, or -1.
+    pub fn ftell(&mut self) -> i64 {
+        let more = if self.pending {
+            self.buf.len() as i64
+        } else {
+            -self.ahead()
+        };
+        self.file
+            .stream_position()
+            .map_or(-1, |at| at as i64 + more)
     }
 
     /// `fseek`: 0 or -1.
     pub fn fseek(&mut self, offset: i64, whence: Whence) -> i64 {
+        if self.fflush() != 0 {
+            return -1;
+        }
         let target = match whence {
             Whence::Set => SeekFrom::Start(offset.max(0) as u64),
-            Whence::Cur => SeekFrom::Current(offset),
+            Whence::Cur => SeekFrom::Current(offset.saturating_sub(self.ahead())),
             Whence::End => SeekFrom::End(offset),
         };
         if whence == Whence::Set && offset < 0 {
@@ -553,11 +636,18 @@ impl StdioFile {
         }
         match self.file.seek(target) {
             Ok(_) => {
+                self.forget();
                 self.eof = false;
                 0
             }
             Err(_) => -1,
         }
+    }
+}
+
+impl Drop for StdioFile {
+    fn drop(&mut self) {
+        self.fflush();
     }
 }
 
@@ -1666,6 +1756,78 @@ mod tests {
         assert_eq!(out.len(), 101);
         assert!(out[..100].iter().all(|&b| b == 0));
         assert_eq!(out[100], 7);
+    }
+
+    /// Reads, writes and seeks of every size in one stream, against bytes and a position kept beside it.
+    #[test]
+    fn a_plain_stream_keeps_its_place_through_its_buffer() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("rw.bin");
+        let mut c = Captured::default();
+        let mut state = 7u64;
+        let mut draw = |n: u64| {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (state >> 33) % n
+        };
+        for _ in 0..20 {
+            let mut bytes = data(draw(20_000) as usize);
+            std::fs::write(&p, &bytes).unwrap();
+            let mut at = 0usize;
+            let mut f = ZnzFile::open(p.as_os_str().as_encoded_bytes(), b"r+b", false).unwrap();
+            for _ in 0..400 {
+                let n = match draw(10) {
+                    0 => draw(9_000),
+                    1 => ROOM as u64 + draw(3) - 1,
+                    _ => 1 + draw(8),
+                } as usize;
+                match draw(4) {
+                    0 => {
+                        let mut b = vec![0u8; n];
+                        let there = bytes.len().saturating_sub(at).min(n);
+                        assert_eq!(f.read(&mut b, 1, n, &mut c), there as i64);
+                        assert_eq!(b[..there], bytes[at..at + there]);
+                        at += there;
+                    }
+                    1 | 2 => {
+                        let b: Vec<u8> = (0..n).map(|_| draw(256) as u8).collect();
+                        assert_eq!(f.write(&b, 1, n, &mut c), n as i64);
+                        bytes.resize(bytes.len().max(at + n), 0);
+                        bytes[at..at + n].copy_from_slice(&b);
+                        at += n;
+                    }
+                    _ => {
+                        let to = draw(bytes.len() as u64 + 1) as usize;
+                        let (offset, whence) = match draw(3) {
+                            0 => (to as i64, Whence::Set),
+                            1 => (to as i64 - at as i64, Whence::Cur),
+                            _ => (to as i64 - bytes.len() as i64, Whence::End),
+                        };
+                        assert_eq!(f.seek(offset, whence), 0);
+                        assert_eq!(f.seek(-1 - to as i64, Whence::Cur), -1);
+                        at = to;
+                    }
+                }
+                assert_eq!(f.tell(), at as i64);
+            }
+            if draw(2) == 0 {
+                assert_eq!(f.close(), 0);
+            } else {
+                drop(f);
+            }
+            assert!(std::fs::read(&p).unwrap() == bytes);
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_full_disk_is_told_when_the_buffer_goes_there() {
+        let mut c = Captured::default();
+        let mut f = ZnzFile::open(b"/dev/full", b"wb", false).unwrap();
+        assert_eq!(f.write(&[1; 4], 4, 1, &mut c), 1);
+        assert_eq!(f.flush(), -1);
+        assert_eq!(f.write(&[1; ROOM], 1, ROOM, &mut c), 0);
     }
 
     #[test]

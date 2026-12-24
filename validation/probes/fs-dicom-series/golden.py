@@ -27,7 +27,7 @@ EXAMPLE = REPO / "crates-freesurfer/target/release/examples/fs_dicom_series_prob
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--n", type=int, default=240)
+    ap.add_argument("--n", type=int, default=250)
     ap.add_argument("--scratch", type=Path, default=Path(tempfile.gettempdir()))
     args = ap.parse_args()
     home = workspace() / FS_HOME / "bin"

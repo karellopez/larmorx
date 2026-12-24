@@ -29,7 +29,7 @@ use crate::read::{atof, atoi};
 use crate::{DicomHeader, NiftiHeader, Prefs, Text, read_header};
 
 /// The version ported, as it names itself.
-const VERSION: &str = "v1.0.20241211";
+pub(crate) const VERSION: &str = "v1.0.20241211";
 
 /// The files every BIDS dataset has, with little in them (`createDummyBidsBoilerplate`).
 pub(super) fn dataset(functional: bool, ours: bool) -> Vec<(&'static str, String)> {
@@ -171,6 +171,9 @@ fn year(year: i32) -> String {
 
 /// Date and time of day of the original: from the text it writes of the two numbers.
 fn moment(d: &DicomHeader) -> Option<(String, String)> {
+    if !d.acquisition_time.is_finite() {
+        return None; // (`inf` stands behind blanks, and is not read back.)
+    }
     let time = cfmt::f(d.acquisition_time, 5);
     let line = format!("{:+08}+{time:0>12}", c_long(d.acquisition_date));
     let line = &line.as_bytes()[..line.len().min(63)];

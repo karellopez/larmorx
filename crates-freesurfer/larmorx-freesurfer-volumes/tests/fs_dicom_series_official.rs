@@ -20,10 +20,10 @@ mod told;
 use larmorx_core::defects::UpstreamDefects::{self, Fix, Reproduce};
 use sha2::{Digest, Sha256};
 
-const N: usize = 240;
-const SKIPPED: usize = 45;
-const OFFICIAL_SHA256: &str = "1050c4115159938a5d9a24b8d700b6fa7a53e19c9c50253732aa1490ac2c28f3";
-const FIX_SHA256: &str = "d6da3d35803366f75891fbe6038cdec1e3cf5f97ecb2e03086a81268a79d6588";
+const N: usize = 250;
+const SKIPPED: usize = 46;
+const OFFICIAL_SHA256: &str = "6bb5d29f3b68faf67353ab6916d8088b11d85d73c8e6e85c67bf59a52b5971f5";
+const FIX_SHA256: &str = "34b7f7485bce9ba657e72140fb1401bfb78d830052dbb296392357df650237f4";
 
 fn hash(mode: UpstreamDefects) -> (usize, String) {
     let mut h = Sha256::new();

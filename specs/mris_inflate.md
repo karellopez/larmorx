@@ -258,10 +258,11 @@ One step along the gradient `d`, of the length that gives the lowest SSE among a
    min_dt / 10` and `S*` its SSE.
 5. The SSEs at `t0 = t* − t*/2` and `t2 = t* + t*/2`. The quadratic fit: the 3 x 3 float matrix of rows `((float)t²,
    (float)(2t), 1)` for `t0, t*, t2` and the float vector of their SSEs; `XᵀX` (float transpose and product, maths spec
-   §8.1, §8.2) inverted (§8.8). No inverse: reports `singular matrix in quadratic form`. Otherwise `(a, b, c) =
+   §8.1, §8.2) inverted (§8.8). No inverse: reports `singular matrix in quadratic form`, and **neither `0` nor `t'` is among the points of item 6** (the step taken can then raise
+   the SSE). Otherwise `(a, b, c) =
    (XᵀX)⁻¹(Xᵀy)` (float products); the point `(0, S0)` is added; when `a` is finite and not FZERO, `t' = (float)(-b /
    a)`, and when `t' < 10 t*` and `t' > t*/10` (double) its SSE is computed and the point added.
-6. Of the points in the order `t0, t*, t2, 0, t'`, the first with the lowest SSE gives the step `t`: a plane surface
+6. Of the points there are, in the order `t0, t*, t2, 0, t'`, the first with the lowest SSE gives the step `t`: a plane surface
    first has its mean gradient (double sums, a count of 0 taken as 1) taken out of every unripped vertex's gradient;
    every unripped vertex moves to `(float)(p + t × d)` (the positions kept in the temporary slots first; distances
    freed). `t` is the step's Δ in the progress lines.
@@ -288,7 +289,8 @@ its exit and the `FREESURFER_logSSE` lines.
   `FREESURFER_fix_mrisComputeDistanceError` set. Its scale: 1 for a patch, `sqrtf(orig_area ⊘ total_area)` for a
   parameterized sphere, else as the distance scale above. Over the unripped vertices and their unripped neighbours
   among the first `vtotal`, skipping original distances of 10^6 or more: `δ = scale × dist − dist_orig` (double),
-  `δ×δ` summed per vertex, the vertex sums summed. An original distance that is DZERO counts; while the count before
+  `δ×δ` summed per vertex, the vertex sums summed **in at most 128 ranges** of vertices (`specs/freesurfer-surfio.md` §41's reproducible sums: each range's
+  sum from 0 in vertex order, the ranges' sums then added in order). The area and angle sums above, and the spring energies below, are plain sums in face or vertex order. An original distance that is DZERO counts; while the count before
   this one is above the allowance (`(int)((float)nvertices ⊗ avg_nbrs × 0.001)`, × 0.01 for a sphere or a
   parameterized sphere) it reports `v[<vno>]->dist_orig[<j>] = %f!!!!, count_dist_orig_zeros:<count>`; after more
   than 100 such reports: `>>> dump of head zeroes ` then up to 31 lines listing zero original distances (FS-1303) and
@@ -297,7 +299,7 @@ its exit and the `FREESURFER_logSSE` lines.
 - The spring energy (spring weight not DZERO): over the unripped vertices, `a_e ×` the sum of `dist[j] ⊗ dist[j]`
   over the first `vnum` (`a_e` = 1 for a patch, else `orig_area ⊘ total_area`); the tangential spring energy
   (tangential weight not DZERO): over the unripped vertices and all their first `vnum` neighbours, the squared length
-  (float) of the offset less its normal component, times `a_e`.
+  (float) of the offset less its normal component. In both a vertex's sum (double) is multiplied by `a_e` **before** it is added to the total.
 - The curvature error (curvature weight not DZERO): the tangent planes are recomputed and every unripped vertex's
   fit made as in §4's curvature term (the diagnostic vertex prints `v <g>: e=%2.2f, curvature sse %2.2f`, `e` and
   `e ⊗ e`), but the error counted is 0 (FS-1306), so this term is `(l_curv × 1000) × 0`.
@@ -306,11 +308,11 @@ its exit and the `FREESURFER_logSSE` lines.
   x.z×x.z)`, `(R − r)²` summed in double (not weighted here).
 - The total: `0 + l_parea×area + l_area×neg + l_dist×dist + l_spring×spring + l_tspring×tspring + (l_curv×1000)×0 +
   l_sphere×S(l_sphere, a)` (double, this order).
-- **`FREESURFER_logSSE`** (looked at once, at the first call of the run): every call prints `logSSE:<call> ` (from 1);
-  with a nonzero distance weight ` dist_avail:%f` (1 or 0), for vertex 0's first `vtotal` neighbours ` dist_n:%f` and
+- **`FREESURFER_logSSE`** (looked at once, at the first call of the run), on standard output, **one item a line** (corrected after the clean room's runs): every call prints `logSSE:<call> ` (from 1);
+  with a distance weight other than 0, and only then, ` dist_avail:%f` (1 or 0; the current distances are there or not), when they are there for each of vertex 0's first `vtotal` neighbours a line ` dist_n:%f` and a line
   ` dist_orig_n:%f`, then ` mris->patch:%f`, ` mris->status:%f`, ` mris->orig_area:%f`, ` mris->total_area:%f`,
-  ` mris->neg_area:%f`; then for each weighted term that is not 0 `new <name> : %f ` (names `sse_area`,
-  `sse_neg_area`, `sse_dist`, `sse_spring`, `sse_tspring`, `sse_curv`, `sse_sphere`) and `new sum = %f `.
+  ` mris->neg_area:%f` (each starts with a blank and has none at its end); then for each term whose weighted value is not 0 `new <name> : %f ` (names `sse_area`,
+  `sse_neg_area`, `sse_dist`, `sse_spring`, `sse_tspring`, `sse_curv`, `sse_sphere`; a blank at the end) and `new sum = %f ` (the total, always).
 
 ## 6. The end
 
@@ -341,7 +343,7 @@ spec), and writes them to the `-rusage` file (there without the `mris_inflate ` 
   curvature to its `d` value (§134), prints `\nwriting curvature to <name>.curv` and writes that curvature file
   (§122). The inflation to a sphere's log is `<lh|rh>.<base name>.out` (§3b), with `000: dt: 0.0000, rms radial
   error=%2.3f, avgs=<a>` and every 5th step `%03d: dt: %2.4f, rms radial error=%2.3f, avgs=<a>`.
-  The weights stand in this order: `area`, `angle`, `spring`, `spring_norm`, `tspring`, `nspring`, `dist`, `sphere`, `curv`, each when not FZERO. `$HOST` is cut to
+  The weights stand in this order: `area`, `angle`, `spring`, `spring_norm`, `tspring`, `nspring`, `dist`, `sphere`, `curv`, each when not FZERO. (The same line of `mris_sphere` and `mris_register`: `area`, `extern`, `parea`, `nlarea`, `nldist`, `angle`, `corr`, `spring`, `spring_norm`, `tspring`, `nspring`, `dist`, `sphere`, `expand`, `curv`, `convex`.) `$HOST` is cut to
   its first 5 bytes and set to the right of 5 columns. **The 23 lines (observed)**, those with a value in angle brackets from the call, the others always the same here:
   `complete_dist_mat 0`, `rms 0`, `smooth_averages 0`, `remove_neg 0`, `ico_order 0`, `which_surface 0`, `target_radius 0.000000`, `nfields 0`, `scale 0.000000`,
   `desired_rms_height <%lf of -f>`, `momentum <%lf of -m>`, `nbhd_size 0`, `max_nbrs 0`, `niterations <the steps of a pass, after §2's change for a fine volume>`, `nsurfaces 0`, `SURFACES 3`, `flags 0 (0)` (with `-hvariable` `flags 1 (1)`), `use curv 0`,
@@ -385,9 +387,9 @@ steps, a thickness field's snapshot) end in the port with `<function>: <what> is
   reads past its arguments and crashes (signal 11; what it had printed is lost). Default: reports `mris_inflate:
   option <opt> needs a value`, the help, status 1. `reproduce`: status 139, standard output lost but for full
   4,096-byte blocks.
-- **FS-1303** (rule A): the list printed before `mrisComputeDistanceError: Too many errors!` names, for every vertex,
-  the entry at the position of the distance that failed rather than its own (and reads past the end of a shorter
-  list). Default: each vertex's own zero distances; `reproduce`: the official positions, a position past a vertex's
+- **FS-1303** (rule A): the list printed before `mrisComputeDistanceError: Too many errors!`, on **standard error**, each line `v[<v>]->dist_orig[<n>] = %f!!!!, count_dist_orig_zeros:<count from 1>`: for every unripped vertex `v` in order FreeSurfer runs `n` over its
+  neighbours, but looks at (and prints the distance of) the entry at the position of the distance that failed, not at entry `n`, whose number it prints (a vertex whose entry at that position is 0 gives one line per
+  neighbour; past the end of a shorter list it reads beyond). Default: each vertex's own zero distances; `reproduce`: the official positions, a position past a vertex's
   list read as no zero distance.
 - **FS-134**: an output name of 1,024 bytes or more (its folder is copied past a 1,024-byte buffer): taken whole.
 - **FS-1306** (rule D, kept): the curvature error is computed and then dropped: the SSE's curvature term is 0, so the

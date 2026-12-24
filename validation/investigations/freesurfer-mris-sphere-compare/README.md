@@ -16,6 +16,7 @@ $B band --write                                          # every finished run ag
 $B limits --runs 3                                       # FreeSurfer's pooled averages, margins, limits
 $B measure <reference sphere> <other sphere> <original surface>
 $B cli [--candidate '<command line>'] [--show 5]         # 25 short command lines on fsaverage4's surfaces
+$B diagnostics [--candidate '<command line>'] [--show 10]  # -v, -w, -debug, -expand: 20 calls against a prebuilt program (`expand*`: the candidate's default mode)
 $B candidate --head <head> --hemi lh --call full --input recorded --tag <tag> --candidate '<command line>' --threads 4 --after
 $B trial --tag <tag> --candidate '<command line>' --threads 4 --after        # every surface, call and input, the rule
 $B forms --head <head> --hemi lh --calls full --variants cand-<tag>-recorded [--show 5]

@@ -59,11 +59,14 @@ fn main() {
         .map(|_| {
             let mut e = |s: f32| (below(65) as f32 - 32.0) / 4096.0 * s * spread;
             let mut m = [[0f32; 4]; 4];
-            for r in 0..3 {
-                for c in 0..3 {
-                    m[r][c] = e(1.0) + if r == c { 0.6 } else { 0.0 };
+            for (r, row) in m.iter_mut().enumerate().take(3) {
+                for (c, v) in row.iter_mut().enumerate() {
+                    *v = match c {
+                        3 => 12.0 + e(400.0),
+                        c if c == r => 0.6 + e(1.0),
+                        _ => e(1.0),
+                    };
                 }
-                m[r][3] = 12.0 + e(400.0);
             }
             m[3][3] = 1.0;
             m

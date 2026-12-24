@@ -127,5 +127,5 @@ mistake is the probe's, not the port's (the replays had compared every label byt
   closest vertices come from the vertices kept by small cells of space (fs.surf's `nearest::VertexGrid`, the same vertex
   and distance), and the three surfaces are read for their positions, normals and neighbours alone (`look::read_to_look`).
   A label of `fsaverage` on ds000005 (BA1, left; both sides in turn, three rounds, medians, load 47): FreeSurfer 6.6 s,
-  before 5.4 s, now 2.0 s; 395 MiB against 476 before and FreeSurfer's 525. The 72 recorded labels of each of two heads
+  before 5.4 s, now 2.0 s; 385 MiB against 465 before and FreeSurfer's 512. The 72 recorded labels of each of two heads
   (ds000005, ds005454) are the recordings' files, byte for byte.

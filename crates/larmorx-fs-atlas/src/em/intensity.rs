@@ -261,7 +261,9 @@ pub fn scale(
         }
         if d > widest * m / f64::from(w) {
             line(p, "distribution too broad for accurate scaling - disabling");
-            peak = w as f32;
+            // (the bin nearest to the atlas's mode: an input that is darker, or of real numbers, still changes)
+            let own = p.histo_find_bin(&s, w as f32);
+            peak = value_at(p, &s, own, "WARNING2");
         }
         // 6. the scale
         if peak == 0.0 {

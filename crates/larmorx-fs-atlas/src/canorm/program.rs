@@ -290,9 +290,13 @@ fn normalize(p: &mut Process, mut s: Settings, place: &Place, command: &[u8]) ->
         )?;
         head.voxels = Some(field::stored_as(&frames, head.kind));
     } else {
+        // (-aseg's segmentation where both are given: -seg's is not read then)
         let name = s.seg.take().unwrap_or_default();
-        let seg = read_volume(p, &name, place)?
-            .ok_or_else(|| cannot_read(p, "read segmentation volume", &name, "...\n"))?;
+        let seg = match s.aseg.take() {
+            Some(m) => *m,
+            None => read_volume(p, &name, place)?
+                .ok_or_else(|| cannot_read(p, "read segmentation volume", &name, "...\n"))?,
+        };
         let mut frames = intensity::frames(&head);
         field::from_segmentation(p, &head, &mut frames, &seg)?;
         head.voxels = Some(field::stored_as(&frames, head.kind));
@@ -351,6 +355,9 @@ fn long_control(p: &mut Process, seg: Mri) -> Result<Mri, End> {
         for _ in 0..2 {
             let v = p.mri_erode(&mut one, Dst::New)?;
             one = whole(v, one);
+        }
+        if p.gdiag != 0 {
+            line(p, "MRImask(): AllowDiffGeom = 1");
         }
         for (o, _) in one
             .voxels

@@ -381,9 +381,9 @@ impl Shape {
                 continue;
             };
             let e = E::narrow(E::mul64(E::wide(e), weight));
-            let d = &mut steps[v];
-            for k in 0..3 {
-                d[k] = E::add(d[k], E::mul(e, self.normal[v][k]));
+            let n = self.normal[v];
+            for (d, n) in steps[v].iter_mut().zip(&n[..3]) {
+                *d = E::add(*d, E::mul(e, *n));
             }
         }
         Ok(())

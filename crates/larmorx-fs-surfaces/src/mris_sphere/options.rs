@@ -307,7 +307,8 @@ pub(crate) fn parse<'a>(
             _ => match name.first().map(u8::to_ascii_uppercase) {
                 Some(b'T') => {
                     not_yet(&mut o);
-                    (w.value(p)?, w.value(p)?);
+                    w.value(p)?;
+                    w.value(p)?;
                 }
                 Some(b'O') => {
                     o.original = w.value(p)?.to_vec();

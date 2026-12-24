@@ -64,7 +64,7 @@ impl Stream {
     /// One of `n`, the first and the last half as often as the others: FreeSurfer rounds a number from 0 to `n - 1`. A ring's list begins
     /// on the same side of every vertex, so this is part of where the neighbours lie, not of the chance.
     fn below(&mut self, n: usize) -> usize {
-        ((self.next() >> 32) * (2 * n as u64 - 2) + (1 << 32) >> 33) as usize
+        (((self.next() >> 32) * (2 * n as u64 - 2) + (1 << 32)) >> 33) as usize
     }
 }
 

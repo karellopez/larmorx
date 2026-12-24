@@ -66,17 +66,17 @@ struct Columns {
 }
 
 /// What the metric properties give the faces: the area and the unit normal.
-struct FaceValues {
-    area: Vec<f32>,
-    cache: Vec<FaceNormCacheEntry>,
+pub(crate) struct FaceValues {
+    pub(crate) area: Vec<f32>,
+    pub(crate) cache: Vec<FaceNormCacheEntry>,
 }
 
 /// What the faces give their vertices.
-struct VertexValues {
+pub(crate) struct VertexValues {
     /// The unit normal and `MRIScomputeNormals`' area (the original area of a new surface).
-    normal: Vec<[f32; 4]>,
+    pub(crate) normal: Vec<[f32; 4]>,
     /// The metric properties' area.
-    area: Vec<f32>,
+    pub(crate) area: Vec<f32>,
 }
 
 /// `MRISreadOverAlloc(fname, nVFMultiplier)` of an ordinary triangle file; with `hops3`, also what
@@ -126,8 +126,8 @@ pub(crate) fn read(
     let Some(ring) = c.ring(threads) else {
         return Ok(Read::NotHere);
     };
-    let fv = c.face_values(threads);
-    let Some(vv) = c.vertex_values(threads, sg) else {
+    let fv = face_values(threads, &c.pos, &c.tri);
+    let Some(vv) = vertex_values(threads, sg, &c.pos, &c.tri) else {
         return Ok(Read::NotHere);
     };
 
@@ -384,67 +384,6 @@ impl Columns {
         Some(Ring { off, nbr })
     }
 
-    fn face_values(&self, threads: usize) -> FaceValues {
-        let nf = self.tri.len();
-        let mut fv = FaceValues {
-            area: vec![0.0; nf],
-            cache: vec![FaceNormCacheEntry::default(); nf],
-        };
-        let ps = par::parts(threads, nf);
-        let items: Vec<_> = par::cut(&mut fv.area, &ps)
-            .into_iter()
-            .zip(par::cut(&mut fv.cache, &ps))
-            .collect();
-        par::run_parts(&ps, items, |lo, hi, (area, cache)| {
-            wide::run(Faces {
-                pos: &self.pos,
-                tri: &self.tri[lo..hi],
-                area,
-                cache,
-            });
-        });
-        fv
-    }
-
-    /// `MRIScomputeNormals`' unit normal and area of each vertex (the sums over its faces of their
-    /// values at its corner, the normal made unit length) and the metric properties' area. `None`:
-    /// a vertex whose normal has no length (FreeSurfer then moves it).
-    ///
-    /// A vertex's faces are summed in increasing order: so are they here, where each face, in
-    /// that order, adds to its three vertices. Each thread has a part of the vertices, and goes
-    /// through the faces that have a vertex there.
-    fn vertex_values(&self, threads: usize, sg: &SurfGlobals) -> Option<VertexValues> {
-        let n = self.len();
-        let mut out = VertexValues {
-            normal: vec![[0.0; 4]; n],
-            area: vec![0.0; n],
-        };
-        let ps = par::parts(threads, n);
-        let items: Vec<_> = par::cut(&mut out.normal, &ps)
-            .into_iter()
-            .zip(par::cut(&mut out.area, &ps))
-            .collect();
-        let ok = par::run_parts(&ps, items, |lo, hi, (normal, area)| {
-            wide::run(Corners {
-                pos: &self.pos,
-                tri: &self.tri,
-                lo,
-                hi,
-                normal,
-                area,
-            });
-            let mut good = true;
-            for (s, a) in normal.iter_mut().zip(area) {
-                let d = (s[0] * s[0] + s[1] * s[1] + s[2] * s[2]).sqrt();
-                good &= d > 0.0;
-                *s = [s[0] / d, s[1] / d, s[2] / d, vertex_area_share(sg, s[3])];
-                *a = vertex_area_share(sg, *a);
-            }
-            good
-        });
-        (!ok.contains(&false)).then_some(out)
-    }
-
     /// The vertices' topology records with their lists: the faces, the corners, the neighbours
     /// within `hops` hops; `None`: a list too long for FreeSurfer's search.
     fn topologies(
@@ -599,9 +538,77 @@ impl Columns {
     }
 }
 
-/// The plane formula's distance (no NaN arises: every coordinate is finite and at most 10000).
+/// The faces' values at the positions `pos`.
+pub(crate) fn face_values(threads: usize, pos: &[[f32; 3]], tri: &[[i32; 3]]) -> FaceValues {
+    let nf = tri.len();
+    let mut fv = FaceValues {
+        area: vec![0.0; nf],
+        cache: vec![FaceNormCacheEntry::default(); nf],
+    };
+    let ps = par::parts(threads, nf);
+    let items: Vec<_> = par::cut(&mut fv.area, &ps)
+        .into_iter()
+        .zip(par::cut(&mut fv.cache, &ps))
+        .collect();
+    par::run_parts(&ps, items, |lo, hi, (area, cache)| {
+        wide::run(Faces {
+            pos,
+            tri: &tri[lo..hi],
+            area,
+            cache,
+        });
+    });
+    fv
+}
+
+/// `MRIScomputeNormals`' unit normal and area of each vertex (the sums over its faces of their
+/// values at its corner, the normal made unit length) and the metric properties' area. `None`:
+/// a vertex whose normal has no length (FreeSurfer then moves it).
+///
+/// A vertex's faces are summed in increasing order: so are they here, where each face, in
+/// that order, adds to its three vertices. Each thread has a part of the vertices, and goes
+/// through the faces that have a vertex there.
+pub(crate) fn vertex_values(
+    threads: usize,
+    sg: &SurfGlobals,
+    pos: &[[f32; 3]],
+    tri: &[[i32; 3]],
+) -> Option<VertexValues> {
+    let n = pos.len();
+    let mut out = VertexValues {
+        normal: vec![[0.0; 4]; n],
+        area: vec![0.0; n],
+    };
+    let ps = par::parts(threads, n);
+    let items: Vec<_> = par::cut(&mut out.normal, &ps)
+        .into_iter()
+        .zip(par::cut(&mut out.area, &ps))
+        .collect();
+    let ok = par::run_parts(&ps, items, |lo, hi, (normal, area)| {
+        wide::run(Corners {
+            pos,
+            tri,
+            lo,
+            hi,
+            normal,
+            area,
+        });
+        let mut good = true;
+        for (s, a) in normal.iter_mut().zip(area) {
+            let d = (s[0] * s[0] + s[1] * s[1] + s[2] * s[2]).sqrt();
+            good &= d > 0.0;
+            *s = [s[0] / d, s[1] / d, s[2] / d, vertex_area_share(sg, s[3])];
+            *a = vertex_area_share(sg, *a);
+        }
+        good
+    });
+    (!ok.contains(&false)).then_some(out)
+}
+
+/// The plane formula's distance (no NaN arises: every coordinate is finite, and far from the
+/// largest a square can be taken of).
 #[inline(always)]
-fn distance(p: [f32; 3], q: [f32; 3]) -> f32 {
+pub(crate) fn distance(p: [f32; 3], q: [f32; 3]) -> f32 {
     let (x, y, z) = (p[0] - q[0], p[1] - q[1], p[2] - q[2]);
     (z * z + (x * x + y * y)).sqrt()
 }

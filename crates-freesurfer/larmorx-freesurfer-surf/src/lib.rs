@@ -140,6 +140,7 @@ pub mod look;
 pub mod lta;
 pub mod ltamul;
 pub mod metric;
+pub(crate) mod metricfast;
 pub mod mht;
 pub mod mhtfind;
 pub mod mp;

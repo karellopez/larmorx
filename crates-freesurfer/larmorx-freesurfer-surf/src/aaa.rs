@@ -371,6 +371,12 @@ pub struct SurfGlobals {
     pub read_by_records: bool,
     /// The surfaces [`crate::readfast`] has read so far (relay 82 of track D, for the same tests).
     pub read_at_once: i32,
+    /// Relay 82 of track D (not FreeSurfer's; `false` by default): the metric properties are always
+    /// computed in a copy, as FreeSurfer's are ([`crate::mp`]), never by [`crate::metricfast`]: for
+    /// the tests that compare the two (the surface is the same).
+    pub metric_by_copy: bool,
+    /// The metric properties [`crate::metricfast`] has computed so far (for the same tests).
+    pub metric_at_once: i32,
     /// FS-120's correction, on request (not FreeSurfer's; `false` by default): with
     /// [`larmorx_core::defects::UpstreamDefects::Fix`], the default computation of the metric
     /// properties writes the faces' angles back into the surface, as FreeSurfer's two other
@@ -474,6 +480,8 @@ impl Default for SurfGlobals {
             ring: None,
             read_by_records: false,
             read_at_once: 0,
+            metric_by_copy: false,
+            metric_at_once: 0,
             fs120_write_face_angles: false,
             fs368_restore_current: false,
             readval_frame: -1,

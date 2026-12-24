@@ -243,9 +243,16 @@ impl<'a> Reader<'a> {
                 self.at += doctype(rest)?.0;
             } else if let Some(r) = rest.strip_prefix("</") {
                 let Some(n) = name(r) else {
-                    return wrong("an end tag without a name");
+                    return if r.is_empty() {
+                        Err(XmlError::Ended)
+                    } else {
+                        wrong("an end tag without a name")
+                    };
                 };
                 let tail = r[n.len()..].trim_start_matches(BLANKS);
+                if tail.is_empty() {
+                    return Err(XmlError::Ended);
+                }
                 if !tail.starts_with('>') {
                     return wrong("an end tag without its end");
                 }
@@ -301,7 +308,11 @@ impl<'a> Reader<'a> {
     /// An element's start tag; `rest` from its `<` on.
     fn start(&mut self, rest: &'a str) -> Result<Event<'a>, XmlError> {
         let Some(n) = name(&rest[1..]) else {
-            return wrong("a tag without a name");
+            return if rest.len() == 1 {
+                Err(XmlError::Ended)
+            } else {
+                wrong("a tag without a name")
+            };
         };
         let mut at = 1 + n.len();
         let mut attributes: Vec<(&'a str, String)> = Vec::new();

@@ -331,13 +331,14 @@ pub const REPLICAS: &[Replica] = &[
         location: Location::Program(&LARMORX_GPL),
         original: true,
     },
-    // Connectome Workbench 2.2.1's wb_command (2026-12-23, in larmorx-gpl): the commands it has
-    // are listed by `-list-commands`; no clean room yet.
+    // Connectome Workbench 2.2.1's wb_command (2026-12-23, in larmorx-gpl), and its clean room
+    // (`larmorx_workbench::cli`, written from specs/wb-*.md, 2026-12-24); the commands each has are
+    // listed by `-list-commands`.
     Replica {
         family: "workbench",
         tool: "wb_command",
         location: Location::Program(&LARMORX_GPL),
-        original: false,
+        original: true,
     },
 ];
 
@@ -929,14 +930,11 @@ mod tests {
         // every FSL tool has its clean-room original (prelude's since 2026-11-06)
         assert_eq!(replica_only("fsl").count(), 0);
         // tedana's t2smap: its replica (larmorx-gpl) and, since 2026-11-11, its clean-room
-        // original; Workbench's wb_command has only its replica so far
+        // original; Workbench's wb_command both too, since 2026-12-24
         let t2smap = lookup("tedana", "t2smap").unwrap();
         assert!(t2smap.original);
         assert_eq!(replica_only("tedana").count(), 0);
-        assert_eq!(
-            replica_only("workbench").collect::<Vec<_>>(),
-            ["wb_command"]
-        );
+        assert_eq!(replica_only("workbench").count(), 0);
         assert_eq!(t2smap.package(), Some(&LARMORX_GPL));
         assert_eq!(t2smap.licence(), "GPL-3.0-only");
         assert!(matches!(

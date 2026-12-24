@@ -258,6 +258,7 @@ dependencies = [
  "larmorx-io",
  "larmorx-mri",
  "larmorx-tedana",
+ "larmorx-workbench",
  "sha2",
  "tempfile",
 ]

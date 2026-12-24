@@ -59,8 +59,10 @@ pub struct Decoder<'a> {
     text: &'a [u8],
     /// Whether blanks between the letters are passed over (else they end the text).
     blanks: bool,
-    /// Blanks were passed over, or ended the text.
+    /// Blanks stood before a letter: they were passed over, or ended the text.
     pub met_blanks: bool,
+    /// Blanks were passed over since the last letter.
+    after_blanks: bool,
     held: u32,
     count: u32,
     done: bool,
@@ -73,6 +75,7 @@ impl<'a> Decoder<'a> {
             text,
             blanks,
             met_blanks: false,
+            after_blanks: false,
             held: 0,
             count: 0,
             done: false,
@@ -114,17 +117,20 @@ impl<'a> Decoder<'a> {
             };
             match VALUES[c as usize] {
                 NONE if blank(c) => {
-                    self.met_blanks = true;
                     if !self.blanks {
+                        self.met_blanks = self.more();
                         self.done = true;
                         break;
                     }
+                    self.after_blanks = true;
                 }
                 NONE => {
                     self.done = true;
                     break;
                 }
                 v => {
+                    self.met_blanks |= self.after_blanks;
+                    self.after_blanks = false;
                     self.held = self.held << 6 | u32::from(v);
                     self.count += 6;
                     if self.count >= 8 {
@@ -140,9 +146,14 @@ impl<'a> Decoder<'a> {
         n
     }
 
-    /// Whether letters are left.
+    /// Whether letters are left (behind blanks, too).
     pub fn more(&self) -> bool {
-        !self.done && self.text.iter().any(|&c| VALUES[c as usize] != NONE)
+        !self.done
+            && self
+                .text
+                .iter()
+                .find(|&&c| !blank(c))
+                .is_some_and(|&c| VALUES[c as usize] != NONE)
     }
 }
 

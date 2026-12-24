@@ -1,12 +1,12 @@
 # Parity: ITK's image formats
 
-**All cases agree.** 1173 cases on the `standard` tier: 1066 pass, 105 rejected by both, 2 expected divergences, 0 failures.
+**All cases agree.** 1174 cases on the `standard` tier: 1067 pass, 105 rejected by both, 2 expected divergences, 0 failures.
 
 - **Validated:** `larmorx ants ...` / `lx.ants` on every image format (crates larmorx-io's `itk_image` and larmorx-ants)
 - **Reference:** ITK's image formats from ANTs v2.6.5 (fdce4d2f84) on ITK v5.4.5 (f51594ad88), x86_64-conda-linux-gnu-g++ (conda-forge gcc 14.3.0-20) 14.3.0, the binary built by `scripts/build_ants_oracle.sh`
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
 - **Generated:** 2026-12-24 on Linux x86_64, with `python -m larmorx_validation parity ants-image-formats --tier standard`
-- **Original programs:** 1173 runs: 967 from the oracle cache, 206 run (93 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
+- **Original programs:** 1174 runs: 971 from the oracle cache, 203 run (93 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
 **Bit-identical: 481 of 481 passing cases** produce exactly the values ANTs writes; 481 of 481 also write exactly its header bytes.
 Values not compared, as ANTs' depend on memory it never wrote (larmorx reproduces the rest: exit code, header, type, shape, affine): `read/w_cut-gipl-3d`, `read/v_short-vtk-3d`, `dicom/bits_rest`, `dicom/dark_u32`, `dicom/too_few`, `jpeg2000/shifted`, `jpeg2000/shifted_tiles`, `jpeg2000/stretched-j2k`, `jpeg2000/rgb16-j2k`.
@@ -44,6 +44,7 @@ Values not compared, as ANTs' depend on memory it never wrote (larmorx reproduce
 |---|---|---|---|---|---|---|
 | components | 16 | 16 | 0 | 0 | 0 | – |
 | dicom | 406 | 387 | 19 | 0 | 208 | 0 |
+| difftest | 1 | 1 | 0 | 0 | 0 | – |
 | fields | 8 | 5 | 3 | 0 | 3 | 0 |
 | jpeg2000 | 96 | 77 | 18 | 1 | 65 | 0 |
 | minc | 170 | 156 | 14 | 0 | 51 | 0 |
@@ -70,6 +71,7 @@ Values not compared, as ANTs' depend on memory it never wrote (larmorx reproduce
 |---|---|---|---|---|---|
 | components | 16 | 16 | 0 | 0 | 0 |
 | dicom | 406 | 387 | 19 | 0 | 0 |
+| difftest | 1 | 1 | 0 | 0 | 0 |
 | fields | 8 | 5 | 3 | 0 | 0 |
 | jpeg2000 | 96 | 77 | 18 | 1 | 0 |
 | minc | 170 | 156 | 14 | 0 | 0 |
@@ -91,12 +93,12 @@ Values not compared, as ANTs' depend on memory it never wrote (larmorx reproduce
 | Case | What it tests | Errors |
 |---|---|---|
 | `write/png-3d` | 32-bit floats in 3D as .png | ANTs killed by signal 6: PNG supports unsigned char and unsigned short; larmorx exit 1: larmorx: cannot write '<tmp>/larmorx/o.png': ITK ERROR: PNGImageIO: PNG… |
-| `write/jpg-3d` | 32-bit floats in 3D as .jpg | ANTs killed by signal 6: ITK ERROR: JPEGImageIO(0x6418581260e0): JPEG Writer can only write 2-dimensional images; larmorx exit 1: larmorx: cannot write '<tmp>/… |
-| `write/jpg-uchar-3d` | 8-bit integers in 3D as .jpg | ANTs killed by signal 6: ITK ERROR: JPEGImageIO(0x55a8512a3060): JPEG Writer can only write 2-dimensional images; larmorx exit 1: larmorx: cannot write '<tmp>/… |
-| `write/bmp-3d` | 32-bit floats in 3D as .bmp | ANTs killed by signal 6: ITK ERROR: BMPImageIO(0x649c910629a0): BMPImageIO cannot write images with a dimension != 2; larmorx exit 1: larmorx: cannot write '<t… |
-| `write/bmp-uchar-3d` | 8-bit integers in 3D as .bmp | ANTs killed by signal 6: ITK ERROR: BMPImageIO(0x5ad6026c53c0): BMPImageIO cannot write images with a dimension != 2; larmorx exit 1: larmorx: cannot write '<t… |
-| `write/lsm-3d` | 32-bit floats in 3D as .lsm | ANTs killed by signal 6: ITK ERROR: LSMImageIO(0x5c5c87ae8590): TIFF supports unsigned char and unsigned short; larmorx exit 1: larmorx: cannot write '<tmp>/la… |
-| `write/pic-3d` | 32-bit floats in 3D as .pic | ANTs killed by signal 6: ITK ERROR: BioRadImageIO(0x5823e42e64e0): Component type not supported.; larmorx exit 1: larmorx: cannot write '<tmp>/larmorx/o.pic': … |
+| `write/jpg-3d` | 32-bit floats in 3D as .jpg | ANTs killed by signal 6: ITK ERROR: JPEGImageIO(0x565a8cf1d0e0): JPEG Writer can only write 2-dimensional images; larmorx exit 1: larmorx: cannot write '<tmp>/… |
+| `write/jpg-uchar-3d` | 8-bit integers in 3D as .jpg | ANTs killed by signal 6: ITK ERROR: JPEGImageIO(0x5a2286469060): JPEG Writer can only write 2-dimensional images; larmorx exit 1: larmorx: cannot write '<tmp>/… |
+| `write/bmp-3d` | 32-bit floats in 3D as .bmp | ANTs killed by signal 6: ITK ERROR: BMPImageIO(0x5d91a1a729a0): BMPImageIO cannot write images with a dimension != 2; larmorx exit 1: larmorx: cannot write '<t… |
+| `write/bmp-uchar-3d` | 8-bit integers in 3D as .bmp | ANTs killed by signal 6: ITK ERROR: BMPImageIO(0x5d5ea2a953c0): BMPImageIO cannot write images with a dimension != 2; larmorx exit 1: larmorx: cannot write '<t… |
+| `write/lsm-3d` | 32-bit floats in 3D as .lsm | ANTs killed by signal 6: ITK ERROR: LSMImageIO(0x62db31ac5590): TIFF supports unsigned char and unsigned short; larmorx exit 1: larmorx: cannot write '<tmp>/la… |
+| `write/pic-3d` | 32-bit floats in 3D as .pic | ANTs killed by signal 6: ITK ERROR: BioRadImageIO(0x5e46d6f284e0): Component type not supported.; larmorx exit 1: larmorx: cannot write '<tmp>/larmorx/o.pic': … |
 | `types/gipl-int` | -u int as .gipl | ANTs exit 1: ; larmorx exit 1: larmorx: upstream defect ITK-134 (ITK) reproduced: the 32-bit integers of '<tmp>/larmorx/o.gipl' are not written, as in ITK [LAR… |
 | `types/mgz-char` | -u char as .mgz | ANTs exit 1: ; larmorx exit 1: larmorx: antsApplyTransforms: ITK ERROR: MGHImageIO: MGHImageIO supports unsigned char, int, float and short |
 | `types/mgz-double` | -u double as .mgz | ANTs exit 1: ; larmorx exit 1: larmorx: antsApplyTransforms: ITK ERROR: MGHImageIO: MGHImageIO supports unsigned char, int, float and short |
@@ -105,70 +107,70 @@ Values not compared, as ANTs' depend on memory it never wrote (larmorx reproduce
 | `types/mrc-double` | -u double as .mrc | ANTs exit 1: ; larmorx exit 1: Supported pixel types include unsigned byte, unsigned short, short, float, rgb unsigned char, float complex |
 | `types/tif-int` | -u int as .tif | ANTs exit 1: ; larmorx exit 1: larmorx: antsApplyTransforms: ITK ERROR: TIFFImageIO: TIFF supports unsigned/signed char, unsigned/signed short, and float |
 | `types/tif-double` | -u double as .tif | ANTs exit 1: ; larmorx exit 1: larmorx: antsApplyTransforms: ITK ERROR: TIFFImageIO: TIFF supports unsigned/signed char, unsigned/signed short, and float |
-| `read/m_bad-mha-3d` | m_bad.mha, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-cczj_u5w/m_bad.mha; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-cczj_u5w/m_bad.mha' (ANT… |
-| `read/m_noorder-mha-3d` | m_noorder.mha, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-rkhdwr6_/m_noorder.mha; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-rkhdwr6_/m_noorder.m… |
-| `read/m_short-mha-3d` | m_short.mha, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-1b3g9_m0/m_short.mha; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-1b3g9_m0/m_short.mha' … |
-| `read/n_noend-nrrd-3d` | n_noend.nrrd, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-x_0_s29f/n_noend.nrrd; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-x_0_s29f/n_noend.nrrd… |
-| `read/n_dup-nrrd-3d` | n_dup.nrrd, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-1b3g9_m0/n_dup.nrrd; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-1b3g9_m0/n_dup.nrrd' (A… |
-| `read/n_bz-nrrd-3d` | n_bz.nrrd, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-rkhdwr6_/n_bz.nrrd; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-rkhdwr6_/n_bz.nrrd' (ANT… |
-| `read/h_be-h5-3d` | h_be.h5, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-cczj_u5w/h_be.h5; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-cczj_u5w/h_be.h5' (ANTs cr… |
-| `read/h_other-h5-3d` | h_other.h5, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-x_0_s29f/h_other.h5 is not recognized as a supported image format .; larmorx exit 1: larmorx: cannot read im… |
-| `read/z_trunc-png-2d` | z_trunc.png, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-1b3g9_m0/z_trunc.png; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-1b3g9_m0/z_trunc.png' … |
-| `read/t_cut-tif-2d` | t_cut.tif, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-rkhdwr6_/t_cut.tif; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-rkhdwr6_/t_cut.tif' (ANT… |
-| `dicom/at_unknown` | DICOM file at_unknown, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-rkhdwr6_/d_at_unknown.dcm is not recognized as a supported image format .; larmorx exit 1: larmorx: cannot r… |
-| `dicom/at_waveform` | DICOM file at_waveform, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-1b3g9_m0/d_at_waveform.dcm is not recognized as a supported image format .; larmorx exit 1: larmorx: cannot … |
-| `dicom/ct_positive` | DICOM file ct_positive, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-rkhdwr6_/d_ct_positive.dcm; larmorx exit 1: larmorx: upstream defect ITK-149 (ITK) reproduced: '/tmp/lx-itk-… |
-| `dicom/cut_header` | DICOM file cut_header, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-1b3g9_m0/d_cut_header.dcm is not recognized as a supported image format .; larmorx exit 1: larmorx: cannot r… |
-| `dicom/i12_padded` | DICOM file i12_padded, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-rkhdwr6_/d_i12_padded.dcm; larmorx exit 1: larmorx: upstream defect ITK-153 (ITK) reproduced: '/tmp/lx-itk-f… |
-| `dicom/i24in32` | DICOM file i24in32, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-1b3g9_m0/d_i24in32.dcm; larmorx exit 1: larmorx: upstream defect ITK-153 (ITK) reproduced: '/tmp/lx-itk-form… |
-| `dicom/jpeg_cut` | DICOM file jpeg_cut, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-rkhdwr6_/d_jpeg_cut.dcm; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-rkhdwr6_/d_jpeg_cut… |
-| `dicom/jpeg_frames_split` | DICOM file jpeg_frames_split, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-1b3g9_m0/d_jpeg_frames_split.dcm; larmorx exit 1: larmorx: upstream defect ITK-155 (ITK) reproduced: '/tmp/l… |
-| `dicom/jpeg_missing` | DICOM file jpeg_missing, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-rkhdwr6_/d_jpeg_missing.dcm; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-rkhdwr6_/d_jpeg… |
-| `dicom/jpeg_split` | DICOM file jpeg_split, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-1b3g9_m0/d_jpeg_split.dcm; larmorx exit 1: larmorx: upstream defect ITK-155 (ITK) reproduced: '/tmp/lx-itk-f… |
-| `dicom/no_bits` | DICOM file no_bits, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-rkhdwr6_/d_no_bits.dcm is not recognized as a supported image format .; larmorx exit 1: larmorx: cannot read… |
-| `dicom/no_syntax` | DICOM file no_syntax, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-1b3g9_m0/d_no_syntax.dcm is not recognized as a supported image format .; larmorx exit 1: larmorx: cannot re… |
-| `dicom/nopreamble_explicit` | DICOM file nopreamble_explicit, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-1b3g9_m0/d_nopreamble_explicit.dcm is not recognized as a supported image format .; larmorx exit 1: larmorx:… |
-| `dicom/nopreamble_implicit` | DICOM file nopreamble_implicit, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-rkhdwr6_/d_nopreamble_implicit.dcm is not recognized as a supported image format .; larmorx exit 1: larmorx:… |
-| `dicom/rle_broken` | DICOM file rle_broken, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-1b3g9_m0/d_rle_broken.dcm; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-1b3g9_m0/d_rle_br… |
-| `dicom/rle_missing` | DICOM file rle_missing, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-rkhdwr6_/d_rle_missing.dcm; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-rkhdwr6_/d_rle_m… |
-| `dicom/u12_padded` | DICOM file u12_padded, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-1b3g9_m0/d_u12_padded.dcm; larmorx exit 1: larmorx: upstream defect ITK-153 (ITK) reproduced: '/tmp/lx-itk-f… |
-| `dicom/u24in32` | DICOM file u24in32, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-rkhdwr6_/d_u24in32.dcm; larmorx exit 1: larmorx: upstream defect ITK-153 (ITK) reproduced: '/tmp/lx-itk-form… |
-| `dicom/u64` | DICOM file u64, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-1b3g9_m0/d_u64.dcm is not recognized as a supported image format .; larmorx exit 1: larmorx: cannot read ima… |
-| `minc/compound` | MINC file compound, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-1b3g9_m0/x_compound.mnc; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-1b3g9_m0/x_compound… |
-| `minc/empty` | MINC file empty, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-x_0_s29f/x_empty.mnc; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-x_0_s29f/x_empty.mnc' … |
-| `minc/frequency` | MINC file frequency, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-rkhdwr6_/x_frequency.mnc; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-rkhdwr6_/x_frequen… |
-| `minc/long` | MINC file long, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-x_0_s29f/x_long.mnc; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-x_0_s29f/x_long.mnc' (A… |
-| `minc/longer` | MINC file longer, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-1b3g9_m0/x_longer.mnc; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-1b3g9_m0/x_longer.mnc… |
-| `minc/minc1` | MINC file minc1, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-rkhdwr6_/x_minc1.mnc; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-rkhdwr6_/x_minc1.mnc' … |
-| `minc/no_axes` | MINC file no_axes, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-x_0_s29f/x_no_axes.mnc; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-x_0_s29f/x_no_axes.m… |
-| `minc/no_order` | MINC file no_order, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-1b3g9_m0/x_no_order.mnc; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-1b3g9_m0/x_no_order… |
-| `minc/notes_new` | MINC file notes_new, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-1b3g9_m0/x_notes_new.mnc; larmorx exit 1: larmorx: upstream defect ITK-157 (ITK) reproduced: '/tmp/lx-itk-fo… |
-| `minc/strange` | MINC file strange, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-x_0_s29f/x_strange.mnc; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-x_0_s29f/x_strange.m… |
-| `minc/text` | MINC file text, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-rkhdwr6_/x_text.mnc; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-rkhdwr6_/x_text.mnc' (A… |
-| `minc/time_one` | MINC file time_one, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-rkhdwr6_/x_time_one.mnc; larmorx exit 1: larmorx: upstream defect ITK-156 (ITK) reproduced: '/tmp/lx-itk-for… |
-| `minc/time_vector` | MINC file time_vector, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-1b3g9_m0/x_time_vector.mnc; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-1b3g9_m0/x_time_… |
-| `minc/two_axes` | MINC file two_axes, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-x_0_s29f/x_two_axes.mnc; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-x_0_s29f/x_two_axes… |
-| `jpeg2000/rgb_lrcp` | JPEG 2000 file rgb_lrcp, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-1b3g9_m0/k_rgb_lrcp.jp2; larmorx exit 1: larmorx: upstream defect ITK-147 (ITK) reproduced: '/tmp/lx-itk-for… |
-| `jpeg2000/rgb_rlcp` | JPEG 2000 file rgb_rlcp, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-x_0_s29f/k_rgb_rlcp.jp2; larmorx exit 1: larmorx: upstream defect ITK-147 (ITK) reproduced: '/tmp/lx-itk-for… |
-| `jpeg2000/rgb_rpcl` | JPEG 2000 file rgb_rpcl, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-x_0_s29f/k_rgb_rpcl.jp2; larmorx exit 1: larmorx: upstream defect ITK-147 (ITK) reproduced: '/tmp/lx-itk-for… |
-| `jpeg2000/rgb_pcrl` | JPEG 2000 file rgb_pcrl, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-rkhdwr6_/k_rgb_pcrl.jp2; larmorx exit 1: larmorx: upstream defect ITK-147 (ITK) reproduced: '/tmp/lx-itk-for… |
-| `jpeg2000/rgb_cprl` | JPEG 2000 file rgb_cprl, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-1b3g9_m0/k_rgb_cprl.jp2; larmorx exit 1: larmorx: upstream defect ITK-147 (ITK) reproduced: '/tmp/lx-itk-for… |
-| `jpeg2000/heads_main-j2k` | JPEG 2000 file heads_main.j2k, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-rkhdwr6_/k_heads_main.j2k; larmorx exit 1: larmorx: upstream defect ITK-147 (ITK) reproduced: '/tmp/lx-itk-f… |
-| `jpeg2000/heads_tile-j2k` | JPEG 2000 file heads_tile.j2k, doubled | ANTs killed by signal 11: ; larmorx exit 1: larmorx: upstream defect ITK-147 (ITK) reproduced: '/tmp/lx-itk-formats-x_0_s29f/k_heads_tile.j2k' has tiles in sev… |
-| `jpeg2000/markers_start-j2k` | JPEG 2000 file markers_start.j2k, doubled | ANTs killed by signal 11: ; larmorx exit 1: larmorx: upstream defect ITK-147 (ITK) reproduced: '/tmp/lx-itk-formats-1b3g9_m0/k_markers_start.j2k' has tiles in … |
-| `jpeg2000/bits12-j2k` | JPEG 2000 file bits12.j2k, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-rkhdwr6_/k_bits12.j2k; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-rkhdwr6_/k_bits12.j2k… |
-| `jpeg2000/stream-jpt` | JPEG 2000 file stream.jpt, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-x_0_s29f/k_stream.jpt; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-x_0_s29f/k_stream.jpt… |
-| `jpeg2000/stream-J2K` | JPEG 2000 file stream.J2K, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-rkhdwr6_/k_stream.J2K; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-rkhdwr6_/k_stream.J2K… |
-| `jpeg2000/stream_as-jp2` | JPEG 2000 file stream_as.jp2, doubled | ANTs killed by signal 11: ; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-1b3g9_m0/k_stream_as.jp2' (ANTs crashes here: it uses the null imag… |
-| `jpeg2000/file_as-j2k` | JPEG 2000 file file_as.j2k, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-x_0_s29f/k_file_as.j2k; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-x_0_s29f/k_file_as.j… |
-| `jpeg2000/cut-j2k` | JPEG 2000 file cut.j2k, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-rkhdwr6_/k_cut.j2k; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-rkhdwr6_/k_cut.j2k' (ANT… |
-| `jpeg2000/cut_end-j2k` | JPEG 2000 file cut_end.j2k, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-x_0_s29f/k_cut_end.j2k; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-x_0_s29f/k_cut_end.j… |
-| `jpeg2000/cut_head-j2k` | JPEG 2000 file cut_head.j2k, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-1b3g9_m0/k_cut_head.j2k; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-1b3g9_m0/k_cut_head… |
-| `jpeg2000/cut-jp2` | JPEG 2000 file cut.jp2, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-rkhdwr6_/k_cut.jp2; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-rkhdwr6_/k_cut.jp2' (ANT… |
-| `jpeg2000/cut_tiles-j2k` | JPEG 2000 file cut_tiles.j2k, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-x_0_s29f/k_cut_tiles.j2k; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-x_0_s29f/k_cut_til… |
-| `scanners/ge-words4-s1-3d` | GE file words4/s1, doubled in 3D | ANTs killed by signal 6: what(): stoi; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-rkhdwr6_/ge/words4/s1' (ANTs crashes here: it uses the n… |
-| `scanners/ge-cut5-s1-3d` | GE file cut5/s1, doubled in 3D | ANTs killed by signal 11: file /tmp/lx-itk-formats-cczj_u5w/ge/cut5/s1; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-cczj_u5w/ge/cut5/s1' (A… |
-| `scanners/ge-small5-s1-3d` | GE file small5/s1, doubled in 3D | ANTs killed by signal 11: file /tmp/lx-itk-formats-rkhdwr6_/ge/small5/s1 is not recognized as a supported image format .; larmorx exit 1: larmorx: cannot read … |
+| `read/m_bad-mha-3d` | m_bad.mha, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-vxqzi7sk/m_bad.mha; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-vxqzi7sk/m_bad.mha' (ANT… |
+| `read/m_noorder-mha-3d` | m_noorder.mha, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-ex2y2j8w/m_noorder.mha; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-ex2y2j8w/m_noorder.m… |
+| `read/m_short-mha-3d` | m_short.mha, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-k8_4hi3e/m_short.mha; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-k8_4hi3e/m_short.mha' … |
+| `read/n_noend-nrrd-3d` | n_noend.nrrd, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-azvuvxos/n_noend.nrrd; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-azvuvxos/n_noend.nrrd… |
+| `read/n_dup-nrrd-3d` | n_dup.nrrd, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-vxqzi7sk/n_dup.nrrd; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-vxqzi7sk/n_dup.nrrd' (A… |
+| `read/n_bz-nrrd-3d` | n_bz.nrrd, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-ex2y2j8w/n_bz.nrrd; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-ex2y2j8w/n_bz.nrrd' (ANT… |
+| `read/h_be-h5-3d` | h_be.h5, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-k8_4hi3e/h_be.h5; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-k8_4hi3e/h_be.h5' (ANTs cr… |
+| `read/h_other-h5-3d` | h_other.h5, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-azvuvxos/h_other.h5 is not recognized as a supported image format .; larmorx exit 1: larmorx: cannot read im… |
+| `read/z_trunc-png-2d` | z_trunc.png, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-k8_4hi3e/z_trunc.png; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-k8_4hi3e/z_trunc.png' … |
+| `read/t_cut-tif-2d` | t_cut.tif, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-vxqzi7sk/t_cut.tif; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-vxqzi7sk/t_cut.tif' (ANT… |
+| `dicom/at_unknown` | DICOM file at_unknown, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-ex2y2j8w/d_at_unknown.dcm is not recognized as a supported image format .; larmorx exit 1: larmorx: cannot r… |
+| `dicom/at_waveform` | DICOM file at_waveform, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-vxqzi7sk/d_at_waveform.dcm is not recognized as a supported image format .; larmorx exit 1: larmorx: cannot … |
+| `dicom/ct_positive` | DICOM file ct_positive, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-vxqzi7sk/d_ct_positive.dcm; larmorx exit 1: larmorx: upstream defect ITK-149 (ITK) reproduced: '/tmp/lx-itk-… |
+| `dicom/cut_header` | DICOM file cut_header, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-ex2y2j8w/d_cut_header.dcm is not recognized as a supported image format .; larmorx exit 1: larmorx: cannot r… |
+| `dicom/i12_padded` | DICOM file i12_padded, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-vxqzi7sk/d_i12_padded.dcm; larmorx exit 1: larmorx: upstream defect ITK-153 (ITK) reproduced: '/tmp/lx-itk-f… |
+| `dicom/i24in32` | DICOM file i24in32, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-ex2y2j8w/d_i24in32.dcm; larmorx exit 1: larmorx: upstream defect ITK-153 (ITK) reproduced: '/tmp/lx-itk-form… |
+| `dicom/jpeg_cut` | DICOM file jpeg_cut, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-ex2y2j8w/d_jpeg_cut.dcm; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-ex2y2j8w/d_jpeg_cut… |
+| `dicom/jpeg_frames_split` | DICOM file jpeg_frames_split, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-vxqzi7sk/d_jpeg_frames_split.dcm; larmorx exit 1: larmorx: upstream defect ITK-155 (ITK) reproduced: '/tmp/l… |
+| `dicom/jpeg_missing` | DICOM file jpeg_missing, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-ex2y2j8w/d_jpeg_missing.dcm; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-ex2y2j8w/d_jpeg… |
+| `dicom/jpeg_split` | DICOM file jpeg_split, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-vxqzi7sk/d_jpeg_split.dcm; larmorx exit 1: larmorx: upstream defect ITK-155 (ITK) reproduced: '/tmp/lx-itk-f… |
+| `dicom/no_bits` | DICOM file no_bits, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-ex2y2j8w/d_no_bits.dcm is not recognized as a supported image format .; larmorx exit 1: larmorx: cannot read… |
+| `dicom/no_syntax` | DICOM file no_syntax, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-vxqzi7sk/d_no_syntax.dcm is not recognized as a supported image format .; larmorx exit 1: larmorx: cannot re… |
+| `dicom/nopreamble_explicit` | DICOM file nopreamble_explicit, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-ex2y2j8w/d_nopreamble_explicit.dcm is not recognized as a supported image format .; larmorx exit 1: larmorx:… |
+| `dicom/nopreamble_implicit` | DICOM file nopreamble_implicit, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-vxqzi7sk/d_nopreamble_implicit.dcm is not recognized as a supported image format .; larmorx exit 1: larmorx:… |
+| `dicom/rle_broken` | DICOM file rle_broken, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-ex2y2j8w/d_rle_broken.dcm; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-ex2y2j8w/d_rle_br… |
+| `dicom/rle_missing` | DICOM file rle_missing, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-vxqzi7sk/d_rle_missing.dcm; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-vxqzi7sk/d_rle_m… |
+| `dicom/u12_padded` | DICOM file u12_padded, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-ex2y2j8w/d_u12_padded.dcm; larmorx exit 1: larmorx: upstream defect ITK-153 (ITK) reproduced: '/tmp/lx-itk-f… |
+| `dicom/u24in32` | DICOM file u24in32, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-vxqzi7sk/d_u24in32.dcm; larmorx exit 1: larmorx: upstream defect ITK-153 (ITK) reproduced: '/tmp/lx-itk-form… |
+| `dicom/u64` | DICOM file u64, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-ex2y2j8w/d_u64.dcm is not recognized as a supported image format .; larmorx exit 1: larmorx: cannot read ima… |
+| `minc/compound` | MINC file compound, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-ex2y2j8w/x_compound.mnc; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-ex2y2j8w/x_compound… |
+| `minc/empty` | MINC file empty, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-vxqzi7sk/x_empty.mnc; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-vxqzi7sk/x_empty.mnc' … |
+| `minc/frequency` | MINC file frequency, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-ex2y2j8w/x_frequency.mnc; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-ex2y2j8w/x_frequen… |
+| `minc/long` | MINC file long, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-vxqzi7sk/x_long.mnc; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-vxqzi7sk/x_long.mnc' (A… |
+| `minc/longer` | MINC file longer, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-ex2y2j8w/x_longer.mnc; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-ex2y2j8w/x_longer.mnc… |
+| `minc/minc1` | MINC file minc1, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-vxqzi7sk/x_minc1.mnc; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-vxqzi7sk/x_minc1.mnc' … |
+| `minc/no_axes` | MINC file no_axes, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-ex2y2j8w/x_no_axes.mnc; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-ex2y2j8w/x_no_axes.m… |
+| `minc/no_order` | MINC file no_order, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-vxqzi7sk/x_no_order.mnc; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-vxqzi7sk/x_no_order… |
+| `minc/notes_new` | MINC file notes_new, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-ex2y2j8w/x_notes_new.mnc; larmorx exit 1: larmorx: upstream defect ITK-157 (ITK) reproduced: '/tmp/lx-itk-fo… |
+| `minc/strange` | MINC file strange, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-vxqzi7sk/x_strange.mnc; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-vxqzi7sk/x_strange.m… |
+| `minc/text` | MINC file text, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-ex2y2j8w/x_text.mnc; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-ex2y2j8w/x_text.mnc' (A… |
+| `minc/time_one` | MINC file time_one, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-vxqzi7sk/x_time_one.mnc; larmorx exit 1: larmorx: upstream defect ITK-156 (ITK) reproduced: '/tmp/lx-itk-for… |
+| `minc/time_vector` | MINC file time_vector, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-ex2y2j8w/x_time_vector.mnc; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-ex2y2j8w/x_time_… |
+| `minc/two_axes` | MINC file two_axes, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-vxqzi7sk/x_two_axes.mnc; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-vxqzi7sk/x_two_axes… |
+| `jpeg2000/rgb_lrcp` | JPEG 2000 file rgb_lrcp, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-ex2y2j8w/k_rgb_lrcp.jp2; larmorx exit 1: larmorx: upstream defect ITK-147 (ITK) reproduced: '/tmp/lx-itk-for… |
+| `jpeg2000/rgb_rlcp` | JPEG 2000 file rgb_rlcp, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-vxqzi7sk/k_rgb_rlcp.jp2; larmorx exit 1: larmorx: upstream defect ITK-147 (ITK) reproduced: '/tmp/lx-itk-for… |
+| `jpeg2000/rgb_rpcl` | JPEG 2000 file rgb_rpcl, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-ex2y2j8w/k_rgb_rpcl.jp2; larmorx exit 1: larmorx: upstream defect ITK-147 (ITK) reproduced: '/tmp/lx-itk-for… |
+| `jpeg2000/rgb_pcrl` | JPEG 2000 file rgb_pcrl, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-vxqzi7sk/k_rgb_pcrl.jp2; larmorx exit 1: larmorx: upstream defect ITK-147 (ITK) reproduced: '/tmp/lx-itk-for… |
+| `jpeg2000/rgb_cprl` | JPEG 2000 file rgb_cprl, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-ex2y2j8w/k_rgb_cprl.jp2; larmorx exit 1: larmorx: upstream defect ITK-147 (ITK) reproduced: '/tmp/lx-itk-for… |
+| `jpeg2000/heads_main-j2k` | JPEG 2000 file heads_main.j2k, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-vxqzi7sk/k_heads_main.j2k; larmorx exit 1: larmorx: upstream defect ITK-147 (ITK) reproduced: '/tmp/lx-itk-f… |
+| `jpeg2000/heads_tile-j2k` | JPEG 2000 file heads_tile.j2k, doubled | ANTs killed by signal 11: ; larmorx exit 1: larmorx: upstream defect ITK-147 (ITK) reproduced: '/tmp/lx-itk-formats-ex2y2j8w/k_heads_tile.j2k' has tiles in sev… |
+| `jpeg2000/markers_start-j2k` | JPEG 2000 file markers_start.j2k, doubled | ANTs killed by signal 11: ; larmorx exit 1: larmorx: upstream defect ITK-147 (ITK) reproduced: '/tmp/lx-itk-formats-vxqzi7sk/k_markers_start.j2k' has tiles in … |
+| `jpeg2000/bits12-j2k` | JPEG 2000 file bits12.j2k, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-ex2y2j8w/k_bits12.j2k; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-ex2y2j8w/k_bits12.j2k… |
+| `jpeg2000/stream-jpt` | JPEG 2000 file stream.jpt, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-vxqzi7sk/k_stream.jpt; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-vxqzi7sk/k_stream.jpt… |
+| `jpeg2000/stream-J2K` | JPEG 2000 file stream.J2K, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-ex2y2j8w/k_stream.J2K; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-ex2y2j8w/k_stream.J2K… |
+| `jpeg2000/stream_as-jp2` | JPEG 2000 file stream_as.jp2, doubled | ANTs killed by signal 11: ; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-vxqzi7sk/k_stream_as.jp2' (ANTs crashes here: it uses the null imag… |
+| `jpeg2000/file_as-j2k` | JPEG 2000 file file_as.j2k, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-ex2y2j8w/k_file_as.j2k; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-ex2y2j8w/k_file_as.j… |
+| `jpeg2000/cut-j2k` | JPEG 2000 file cut.j2k, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-vxqzi7sk/k_cut.j2k; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-vxqzi7sk/k_cut.j2k' (ANT… |
+| `jpeg2000/cut_end-j2k` | JPEG 2000 file cut_end.j2k, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-ex2y2j8w/k_cut_end.j2k; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-ex2y2j8w/k_cut_end.j… |
+| `jpeg2000/cut_head-j2k` | JPEG 2000 file cut_head.j2k, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-k8_4hi3e/k_cut_head.j2k; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-k8_4hi3e/k_cut_head… |
+| `jpeg2000/cut-jp2` | JPEG 2000 file cut.jp2, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-vxqzi7sk/k_cut.jp2; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-vxqzi7sk/k_cut.jp2' (ANT… |
+| `jpeg2000/cut_tiles-j2k` | JPEG 2000 file cut_tiles.j2k, doubled | ANTs killed by signal 11: file /tmp/lx-itk-formats-ex2y2j8w/k_cut_tiles.j2k; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-ex2y2j8w/k_cut_til… |
+| `scanners/ge-words4-s1-3d` | GE file words4/s1, doubled in 3D | ANTs killed by signal 6: what(): stoi; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-k8_4hi3e/ge/words4/s1' (ANTs crashes here: it uses the n… |
+| `scanners/ge-cut5-s1-3d` | GE file cut5/s1, doubled in 3D | ANTs killed by signal 11: file /tmp/lx-itk-formats-vxqzi7sk/ge/cut5/s1; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-vxqzi7sk/ge/cut5/s1' (A… |
+| `scanners/ge-small5-s1-3d` | GE file small5/s1, doubled in 3D | ANTs killed by signal 11: file /tmp/lx-itk-formats-azvuvxos/ge/small5/s1 is not recognized as a supported image format .; larmorx exit 1: larmorx: cannot read … |
 | `scanners/br-slices-kept` | Bruker file slices, normalized in place into .mha | ANTs killed by signal 11: ; larmorx exit 1: larmorx: upstream defect ITK-158 (ITK) reproduced: '<tmp>/larmorx/o.mha': the entry VisuCoreDimDesc is an empty lis… |
 | `scanners/br-volumes-kept` | Bruker file volumes, normalized in place into .mha | ANTs killed by signal 11: ; larmorx exit 1: larmorx: upstream defect ITK-158 (ITK) reproduced: '<tmp>/larmorx/o.mha': the entry VisuCoreDimDesc is an empty lis… |
 | `scanners/br-echoes-kept` | Bruker file echoes, normalized in place into .mha | ANTs killed by signal 11: ; larmorx exit 1: larmorx: upstream defect ITK-158 (ITK) reproduced: '<tmp>/larmorx/o.mha': the entry VisuCoreDimDesc is an empty lis… |
@@ -182,16 +184,16 @@ Values not compared, as ANTs' depend on memory it never wrote (larmorx reproduce
 | `scanners/br-coronal-kept` | Bruker file coronal, normalized in place into .mha | ANTs killed by signal 11: ; larmorx exit 1: larmorx: upstream defect ITK-158 (ITK) reproduced: '<tmp>/larmorx/o.mha': the entry VisuCoreDimDesc is an empty lis… |
 | `scanners/br-method-kept` | Bruker file method, normalized in place into .mha | ANTs killed by signal 11: ; larmorx exit 1: larmorx: upstream defect ITK-158 (ITK) reproduced: '<tmp>/larmorx/o.mha': the entry VisuCoreDimDesc is an empty lis… |
 | `scanners/br-lone-kept` | Bruker file lone, normalized in place into .mha | ANTs killed by signal 11: ; larmorx exit 1: larmorx: upstream defect ITK-158 (ITK) reproduced: '<tmp>/larmorx/o.mha': the entry VisuCoreDimDesc is an empty lis… |
-| `scanners/br-spectrum-kept` | Bruker file spectrum, normalized in place into .mha | ANTs killed by signal 11: ; larmorx exit 1: larmorx: upstream defect ITK-158 (ITK) reproduced: '/tmp/lx-itk-formats-x_0_s29f/br/spectrum/2dseq' has one dimensi… |
+| `scanners/br-spectrum-kept` | Bruker file spectrum, normalized in place into .mha | ANTs killed by signal 11: ; larmorx exit 1: larmorx: upstream defect ITK-158 (ITK) reproduced: '/tmp/lx-itk-formats-vxqzi7sk/br/spectrum/2dseq' has one dimensi… |
 | `scanners/br-wide-kept` | Bruker file wide, normalized in place into .mha | ANTs killed by signal 11: ; larmorx exit 1: larmorx: upstream defect ITK-158 (ITK) reproduced: '<tmp>/larmorx/o.mha': the entry VisuCoreDimDesc is an empty lis… |
-| `scanners/br-no_order-3d` | Bruker file no_order, doubled in 3D | ANTs killed by signal 11: file /tmp/lx-itk-formats-x_0_s29f/br/no_order/2dseq; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-x_0_s29f/br/no_o… |
-| `scanners/br-no_order-4d` | Bruker file no_order, doubled in 4D | ANTs killed by signal 11: file /tmp/lx-itk-formats-1b3g9_m0/br/no_order/2dseq; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-1b3g9_m0/br/no_o… |
-| `scanners/br-strange-3d` | Bruker file strange, doubled in 3D | ANTs killed by signal 11: file /tmp/lx-itk-formats-cczj_u5w/br/strange/2dseq; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-cczj_u5w/br/stran… |
-| `scanners/br-strange-4d` | Bruker file strange, doubled in 4D | ANTs killed by signal 11: file /tmp/lx-itk-formats-x_0_s29f/br/strange/2dseq; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-x_0_s29f/br/stran… |
-| `scanners/br-broken-3d` | Bruker file broken, doubled in 3D | ANTs killed by signal 11: file /tmp/lx-itk-formats-rkhdwr6_/br/broken/2dseq; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-rkhdwr6_/br/broken… |
-| `scanners/br-broken-4d` | Bruker file broken, doubled in 4D | ANTs killed by signal 11: file /tmp/lx-itk-formats-cczj_u5w/br/broken/2dseq; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-cczj_u5w/br/broken… |
-| `scanners/br-short-3d` | Bruker file short, doubled in 3D | ANTs killed by signal 11: file /tmp/lx-itk-formats-1b3g9_m0/br/short/2dseq; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-1b3g9_m0/br/short/2… |
-| `scanners/br-short-4d` | Bruker file short, doubled in 4D | ANTs killed by signal 11: file /tmp/lx-itk-formats-rkhdwr6_/br/short/2dseq; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-rkhdwr6_/br/short/2… |
+| `scanners/br-no_order-3d` | Bruker file no_order, doubled in 3D | ANTs killed by signal 11: file /tmp/lx-itk-formats-k8_4hi3e/br/no_order/2dseq; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-k8_4hi3e/br/no_o… |
+| `scanners/br-no_order-4d` | Bruker file no_order, doubled in 4D | ANTs killed by signal 11: file /tmp/lx-itk-formats-vxqzi7sk/br/no_order/2dseq; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-vxqzi7sk/br/no_o… |
+| `scanners/br-strange-3d` | Bruker file strange, doubled in 3D | ANTs killed by signal 11: file /tmp/lx-itk-formats-azvuvxos/br/strange/2dseq; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-azvuvxos/br/stran… |
+| `scanners/br-strange-4d` | Bruker file strange, doubled in 4D | ANTs killed by signal 11: file /tmp/lx-itk-formats-ex2y2j8w/br/strange/2dseq; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-ex2y2j8w/br/stran… |
+| `scanners/br-broken-3d` | Bruker file broken, doubled in 3D | ANTs killed by signal 11: file /tmp/lx-itk-formats-k8_4hi3e/br/broken/2dseq; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-k8_4hi3e/br/broken… |
+| `scanners/br-broken-4d` | Bruker file broken, doubled in 4D | ANTs killed by signal 11: file /tmp/lx-itk-formats-azvuvxos/br/broken/2dseq; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-azvuvxos/br/broken… |
+| `scanners/br-short-3d` | Bruker file short, doubled in 3D | ANTs killed by signal 11: file /tmp/lx-itk-formats-ex2y2j8w/br/short/2dseq; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-ex2y2j8w/br/short/2… |
+| `scanners/br-short-4d` | Bruker file short, doubled in 4D | ANTs killed by signal 11: file /tmp/lx-itk-formats-vxqzi7sk/br/short/2dseq; larmorx exit 1: larmorx: cannot read image '/tmp/lx-itk-formats-vxqzi7sk/br/short/2… |
 | `fields/h_vec-hdf5` | h_vec.hdf5 as the displacement field of -t | ANTs exit 1: set the suffix to an unsupported type.; larmorx exit 1: set the suffix to an unsupported type. |
 | `fields/xfm-read` | a MINC transform (.xfm): ANTs' build has no reader of it | ANTs exit 1: set the suffix to an unsupported type.; larmorx exit 1: Can't read initial transform <tmp>/a.xfm: <tmp>/a.xfm: unknown transform file type (expect… |
 | `fields/xfm-written` | a displacement field as .xfm: ANTs' build has no writer of it | ANTs killed by signal 6: set the suffix to an unsupported type.; larmorx exit 1: larmorx: antsApplyTransforms: <tmp>/larmorx/o.xfm: ANTs has no writer for MINC… |
@@ -200,7 +202,7 @@ Values not compared, as ANTs' depend on memory it never wrote (larmorx reproduce
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (4fc7fee75dfb) |
+| larmorx | 0.1.0rc1 (bda5dc9f999a) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -1389,3 +1391,4 @@ Both programs get the same arguments and files; ANTs runs as its own binary and 
 | `fields/written-hdf` | pass | 3/3 | the chain's displacement field as .hdf |
 | `fields/xfm-read` | both-error | 1/1 | a MINC transform (.xfm): ANTs' build has no reader of it |
 | `fields/xfm-written` | both-error | 1/1 | a displacement field as .xfm: ANTs' build has no writer of it |
+| `difftest/centre-of-negative-zero` | pass | 3/3 | the sign of a zero in the centre of an MGZ file's header: itk::Matrix times itk::Vector sums from 0 (larmorx had the fi… |

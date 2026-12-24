@@ -34,7 +34,7 @@ edited by hand.
 | `-glo` (float) | mri_segment.cpp:546 | same | `mri_segment -glo 40 in.mgz out.mgz` | same |  |
 | `-gray_low` (float) | mri_segment.cpp:546 | same | `mri_segment -gray_low -5 in.mgz out.mgz` | same |  |
 | `-wlo` (float) | mri_segment.cpp:553 | same | `mri_segment -wlo 85 in.mgz out.mgz` | same |  |
-| `-wm_low` (float) | mri_segment.cpp:553 | same | `mri_segment -wm_low nan in.mgz out.mgz` | near | cwd/out.mgz: 5.08 % of the voxels differ, by 230 at most |
+| `-wm_low` (float) | mri_segment.cpp:553 | same | `mri_segment -wm_low nan in.mgz out.mgz` | same |  |
 | `-wm_low_factor` (float) | mri_segment.cpp:560 | same | `mri_segment -wm_low_factor 0.5 in.mgz out.mgz` | same |  |
 | `-whi` (float) | mri_segment.cpp:566 | same | `mri_segment -whi 120 in.mgz out.mgz` | same |  |
 | `-wm_hi` (float) | mri_segment.cpp:566 | same | `mri_segment -wm_hi 130 -wlo 70 in.mgz out.mgz` | same |  |

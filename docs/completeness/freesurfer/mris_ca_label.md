@@ -16,7 +16,7 @@ edited by hand.
 |---|---|---|---|
 | `--help` | mris_ca_label.cpp:317 | same | `mris_ca_label --help` (prints and stops) |
 | `--usage` | mris_ca_label.cpp:317 | same | `mris_ca_label --usage` (prints and stops) |
-| `--version` | mris_ca_label.cpp:321 | same | `mris_ca_label --version -seed 1234 subj lh lh.sphere.reg a1.gcs subj/label/out.annot` |
+| `--version` | mris_ca_label.cpp:321 | same | `mris_ca_label --version subj lh lh.sphere.reg a1.gcs subj/label/out.annot` [FreeSurfer's result now; its stored one was another] |
 | `-ml-annot` | mris_ca_label.cpp:325 | dead | always a failed assertion (FS-1681); by default larmorx writes the annotation; both end alike: `mris_ca_label -ml-annot lh.curvature.buckner40.filled.desikan_killiany.2010-03-25.gcs 7 ml.annot -seed 1234 subj lh lh.sphere.reg a1.gcs subj/label/ou...` |
 | `-SDIR` (word) | mris_ca_label.cpp:366 | same | `mris_ca_label -seed 1234 -sdir small-sdir-fs subj lh lh.sphere.reg a1.gcs subj/label/out.annot` |
 | `-aseg` (word) | mris_ca_label.cpp:372 | same | `mris_ca_label -l subj/label/lh.cortex.label -aseg subj/mri/aseg.presurf.mgz -seed 1234 subj lh lh.sphere.reg a1.gcs subj/label/out.annot` |

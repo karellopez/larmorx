@@ -42,7 +42,7 @@ edited by hand.
 | `-nsamples` (word) | mri_ca_normalize.cpp:874 | same | `mri_ca_normalize -nsamples ns.mgz -mask mask.mgz inf.mgz atlas.gca init.lta out.mgz` |
 | `-renorm` (word) | mri_ca_normalize.cpp:881 | same | `mri_ca_normalize -renorm renorm_bad.txt in.mgz atlas.gca init.lta out.mgz` |
 | `-renormalize` (word) | mri_ca_normalize.cpp:881 | same | `mri_ca_normalize -renormalize renorm_bad.txt in.mgz atlas.gca init.lta out.mgz` |
-| `-flash` (word) | mri_ca_normalize.cpp:888 | same | `mri_ca_normalize -flash ./parms.txt -n 0 in.mgz atlas.gca init.lta out.mgz` |
+| `-flash` (word) | mri_ca_normalize.cpp:888 | same | `mri_ca_normalize -flash tissue.txt -c c.mgz -mask mask.mgz flash20.mgz atlas.gca init.lta out.mgz` |
 | `-prior` (float) | mri_ca_normalize.cpp:895 | same | `mri_ca_normalize -prior 0.5 inf.mgz atlas.gca ident.lta out.mgz` |
 | `-novar` (int) | mri_ca_normalize.cpp:901 | same | `mri_ca_normalize -novar inf.mgz atlas.gca ident.lta out.mgz` |
 | `-r` (word) | mri_ca_normalize.cpp:908 | same | `mri_ca_normalize -r ctrl_in.mgz in.mgz atlas.gca init.lta out.mgz` |

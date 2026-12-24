@@ -24,7 +24,7 @@ edited by hand.
 | `-erode` (int) | mri_normalize.cpp:1034 | same | `mri_normalize -seed 1234 -renorm renorm_32.mgz -erode 1 t1_u8_32.mgz out.mgz` | same |  |
 | `-renorm` (word) | mri_normalize.cpp:1040 | same | `mri_normalize -seed 1234 -renorm renorm_u8_16.mgz t1_u8_32.mgz out.mgz` | same |  |
 | `-checknorm` (float, float, word) | mri_normalize.cpp:1046 | same | `mri_normalize -seed 1234 -surface lh.white identity.nofile -checknorm t1_u8_32.mgz 90 120 t1_u8_32.mgz out.mgz` | refused | larmorx does not normalize inside a surface (-surface) yet |
-| `-ATLAS` (int, word, word) | mri_normalize.cpp:1054 | same | `mri_normalize -seed 1234 -ATLAS @FS@RB_all_2020-01-02.gca s/mri/transforms/talairach.lta 5 s/mri/nu.mgz out.mgz` | refused | larmorx does not mask by an atlas (-atlas) yet |
+| `-ATLAS` (int, word, word) | mri_normalize.cpp:1054 | same | `mri_normalize -seed 1234 -ATLAS @FS@RB_all_2020-01-02.gca s/mri/transforms/talairach.lta 5 s/mri/nu.mgz out.mgz` | same |  |
 | `-C` (word) | mri_normalize.cpp:1066 | same | `mri_normalize -seed 1234 -aseg aseg_u8_32.mgz -c cp.mgz t1_f32_32.mgz out.mgz` | same |  |
 | `-MASK` (word) | mri_normalize.cpp:1072 | same | `mri_normalize -seed 1234 -mask mask_32.mgz t1_u8_32.mgz out.mgz` | same |  |
 | `-NOSKULL` | mri_normalize.cpp:1078 | same | `mri_normalize -seed 1234 -noskull t1_u8_32.mgz out.mgz` | same |  |
@@ -67,6 +67,6 @@ edited by hand.
 | `-b` (float) | mri_normalize.cpp:1306 | same | `mri_normalize -seed 1234 -sigma 2 -a 20 -b 6 t1_u8_64.mgz out.mgz` | same |  |
 | `-g` (float) | mri_normalize.cpp:1313 | same | `mri_normalize -g 1 -seed 1234 -mprage in.mgz out.mgz` | same |  |
 | `-n` (int) | mri_normalize.cpp:1323 | same | `mri_normalize -seed 1234 -n 0 t1_u8_32.mgz out.mgz` | same |  |
-| `-?` | mri_normalize.cpp:1328 | same | `mri_normalize -?` | same |  |
+| `-?` | mri_normalize.cpp:1328 | same | `mri_normalize '-?' t1_u8_32.mgz out.mgz` | same |  |
 | `-u` | mri_normalize.cpp:1328 | same | `mri_normalize -u` | same |  |
-| `-h` | mri_normalize.cpp:1328 | same | `mri_normalize -h` | same |  |
+| `-h` | mri_normalize.cpp:1328 | same | `mri_normalize -h t1_u8_32.mgz out.mgz` | same |  |

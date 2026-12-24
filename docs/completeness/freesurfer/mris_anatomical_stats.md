@@ -44,8 +44,8 @@ edited by hand.
 | `-?` | mris_anatomical_stats.cpp:1276 | same | `mris_anatomical_stats -suffix x -? -no-th3 subj lh` |
 | `-u` | mris_anatomical_stats.cpp:1276 | same | `mris_anatomical_stats -suffix x -u -no-th3 subj lh` |
 
-## Values (1 of 1)
+## Values (0 of 1)
 
 | Item | In the source | Replica | The call, or what is open |
 |---|---|---|---|
-| `-l ./` | mris_anatomical_stats.cpp:453 | same | `mris_anatomical_stats -l ./ -l ./subj/label/lh.part.label -no-th3 -f t8 subj lh` |
+| `-l ./` | mris_anatomical_stats.cpp:453 | not shown | exit 255: (`mris_anatomical_stats -l ./ -no-th3 -f t6 bare lh`) |

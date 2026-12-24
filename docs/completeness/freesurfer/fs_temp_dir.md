@@ -8,7 +8,7 @@ edited by hand.
 
 | Item | In the source | Replica | The call, or what is open |
 |---|---|---|---|
-| the call without the options below | fs_temp_dir.cpp | same | `fs_temp_dir --scratch` |
+| the call without the options below | fs_temp_dir.cpp | same | `fs_temp_dir` |
 
 ## Options (3 of 3)
 

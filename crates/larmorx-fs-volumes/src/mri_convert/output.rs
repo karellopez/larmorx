@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What is written (`specs/mri_convert.md` §4.8).
 
+use std::io::{BufWriter, Write};
+
 use larmorx_core::defects::{FS_1049, FS_1051};
 use larmorx_fs_core::maths::matrix::Matrix;
 use larmorx_fs_core::mri::Mri;
@@ -103,41 +105,76 @@ fn split(p: &mut Process, m: &mut Mri, name: &[u8]) -> Result<(), Stop> {
 
 /// The voxels as text.
 fn ascii(p: &mut Process, m: &Mri, name: &[u8], form: Ascii) -> Result<(), Stop> {
-    let mut text = Vec::new();
     let g = &m.geom;
-    let (w, h, d, n) = (g.width, g.height, g.depth, m.nframes);
-    if form == Ascii::Frames {
-        for z in 0..d {
-            for y in 0..h {
-                for x in 0..w {
-                    for f in 0..n {
-                        let v = p.mri_get_vox_val(m, x, y, z, f, 0)?;
-                        text.extend(doubles("%f", &[widen(v)]));
-                        text.push(if f + 1 == n { b'\n' } else { b' ' });
-                    }
-                }
-            }
-        }
-    } else {
-        for f in 0..n {
-            for z in 0..d {
-                for y in 0..h {
-                    for x in 0..w {
-                        let v = p.mri_get_vox_val(m, x, y, z, f, 0)?;
-                        if form == Ascii::Places {
-                            text.extend(format!("{x:3} {y:3} {z:3} {f:3} ").bytes());
-                        }
-                        text.extend(doubles("%f\n", &[widen(v)]));
-                    }
-                }
-            }
-        }
-    }
-    if std::fs::write(larmorx_fs_core::files::path_of(name), text).is_err() {
+    let [w, h, d] = [g.width, g.height, g.depth].map(|n| n.max(0) as usize);
+    let n = m.nframes.max(0) as usize;
+    let Ok(file) = std::fs::File::create(larmorx_fs_core::files::path_of(name)) else {
         p.note(&FS_1049, "an error");
         let head = format!("{PROGRAM}: ");
         let end = b" cannot be created (FreeSurfer crashes here)";
         return Err(failed(p, &[head.as_bytes(), name, end]));
+    };
+    let mut file = BufWriter::with_capacity(1 << 16, file);
+    let mut frames = Vec::with_capacity(n);
+    for f in 0..n {
+        frames.push(Reading::of(p, m, f as i32)?);
+    }
+    let mut text = Vec::new();
+    let mut row = vec![0f32; w];
+    // (what cannot be written is lost, as with C's `fprintf`)
+    if form == Ascii::Frames {
+        let mut rows = vec![0f32; w * n];
+        for r in 0..h * d {
+            for (rows, from) in rows.chunks_mut(w.max(1)).zip(&frames) {
+                from.read(r * w, rows);
+            }
+            text.clear();
+            for x in 0..w {
+                for f in 0..n {
+                    number(&mut text, rows[f * w + x]);
+                    text.push(if f + 1 == n { b'\n' } else { b' ' });
+                }
+            }
+            let _ = file.write_all(&text);
+        }
+        return Ok(());
+    }
+    for (f, from) in frames.iter().enumerate() {
+        for r in 0..h * d {
+            from.read(r * w, &mut row);
+            text.clear();
+            for (x, v) in row.iter().enumerate() {
+                if form == Ascii::Places {
+                    let place = format!("{x:3} {:3} {:3} {f:3} ", r % h, r / h);
+                    text.extend_from_slice(place.as_bytes());
+                }
+                number(&mut text, *v);
+                text.push(b'\n');
+            }
+            let _ = file.write_all(&text);
+        }
     }
     Ok(())
+}
+
+/// `%lf`: whole numbers, most voxels, without the long way.
+fn number(text: &mut Vec<u8>, v: f32) {
+    if v.abs() >= 1e9 || v != v.trunc() || v == 0.0 && v.is_sign_negative() || v.is_nan() {
+        return text.extend(doubles("%f", &[widen(v)]));
+    }
+    let mut n = v.abs() as u32;
+    let mut digits = *b"0000000000.000000";
+    let mut at = 10;
+    loop {
+        at -= 1;
+        digits[at] = b'0' + (n % 10) as u8;
+        n /= 10;
+        if n == 0 {
+            break;
+        }
+    }
+    if v < 0.0 {
+        text.push(b'-');
+    }
+    text.extend_from_slice(&digits[at..]);
 }

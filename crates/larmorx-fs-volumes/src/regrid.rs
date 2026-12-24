@@ -13,7 +13,8 @@ use larmorx_core::wide::{self, Kernel};
 use larmorx_fs_core::maths::Returned;
 use larmorx_fs_core::maths::matrix::{MATRIX_REAL, Matrix};
 use larmorx_fs_core::mri::geom::DIAG_SHOW;
-use larmorx_fs_core::mri::{Mri, types};
+use larmorx_fs_core::mri::lta::lta_type;
+use larmorx_fs_core::mri::{Lta, Mri, types};
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::sse::{div32, narrow};
 use larmorx_fs_core::volume::sample::sample_type;
@@ -36,13 +37,22 @@ enum Border {
     Outside(f32),
 }
 
+/// What is made of the eight voxels around a point.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Take {
+    Nearest,
+    Between,
+    /// The value whose voxels weigh the most (`SAMPLE_WEIGHTED`).
+    Heaviest,
+}
+
 /// The points of a grid in a source volume.
 struct Sampling {
     /// The matrix from the new voxels to the source's.
     rows: [[f32; 4]; 3],
     /// The source's extent.
     size: [i32; 3],
-    nearest: bool,
+    take: Take,
     border: Border,
 }
 
@@ -59,9 +69,10 @@ struct Around {
 
 impl Sampling {
     fn of(m: &Matrix, source: &Mri, how: i32, border: Border) -> Option<Sampling> {
-        let nearest = match how {
-            sample_type::NEAREST => true,
-            sample_type::TRILINEAR => false,
+        let take = match how {
+            sample_type::NEAREST => Take::Nearest,
+            sample_type::TRILINEAR => Take::Between,
+            HEAVIEST if border == Border::Zeros => Take::Heaviest,
             _ => return None,
         };
         if m.is_complex() || (m.rows, m.cols) != (4, 4) {
@@ -75,7 +86,7 @@ impl Sampling {
         (small && size.iter().all(|&n| (1..=1 << 14).contains(&n))).then_some(Sampling {
             rows,
             size,
-            nearest,
+            take,
             border,
         })
     }
@@ -134,7 +145,7 @@ impl Sampling {
                 };
                 let c = if c < 0.0 { 0.0 } else { c };
                 let low = c as i32;
-                let take = whole[i] | self.nearest;
+                let take = whole[i] | (self.take == Take::Nearest);
                 a.low[k][i] = if take { near } else { low };
                 a.high[k][i] = if take { near } else { (low + 1).min(n - 1) };
                 a.beside[k][i] = if take { 0.0 } else { c - f64::from(low as f32) };
@@ -167,22 +178,24 @@ impl Sampling {
                         let inside = all || (0..3).all(|k| (0..self.size[k]).contains(&q[k]));
                         if inside { get(place(q)) } else { 0.0 }
                     };
-                    if self.nearest {
-                        for (i, out) in out.iter_mut().enumerate() {
-                            *out = one([0, 1, 2].map(|k| {
-                                let up = !(a.part[k][i] < 0.5);
-                                a.low[k][i] + i32::from(up)
-                            }));
+                    match self.take {
+                        Take::Nearest => {
+                            for (i, out) in out.iter_mut().enumerate() {
+                                *out = one([0, 1, 2].map(|k| {
+                                    let up = !(a.part[k][i] < 0.5);
+                                    a.low[k][i] + i32::from(up)
+                                }));
+                            }
                         }
-                    } else {
-                        out = between(&a, one);
+                        Take::Between => out = between(&a, one),
+                        Take::Heaviest => out = heaviest(&a, one),
                     }
                 }
                 Border::Outside(value) => {
                     if a.inside.iter().any(|&v| v) {
                         // (every place is in the volume: the points outside read its border, unused)
                         let one = |q| get(place(q));
-                        if self.nearest {
+                        if self.take == Take::Nearest {
                             for (i, out) in out.iter_mut().enumerate() {
                                 *out = one([0, 1, 2].map(|k| a.low[k][i]));
                             }
@@ -233,6 +246,37 @@ fn between(a: &Around, one: impl Fn([i32; 3]) -> f32) -> Lanes<f32> {
         let sum = sum + vk * side * v(4) + wk * side * v(5);
         let sum = sum + vk * f64::from(both) * v(6);
         (sum + f64::from(both * sk * c[7][i])) as f32
+    })
+}
+
+/// `SAMPLE_WEIGHTED`: each voxel weighs by its distance along every axis, voxels of one value together;
+/// the value of the heaviest, the first of several.
+#[inline(always)]
+fn heaviest(a: &Around, one: impl Fn([i32; 3]) -> f32) -> Lanes<f32> {
+    let c = corners(a, one);
+    // (the weights of the lower and the upper place of an axis)
+    let weights = a.part.map(|part| {
+        let of = part.map(|f| {
+            let square = f * f;
+            let low = (1.0 / f64::from(1.0 - 2.0 * f + square)) as f32;
+            [low, 1.0 / square]
+        });
+        [of.map(|w| w[0]), of.map(|w| w[1])]
+    });
+    std::array::from_fn(|i| {
+        let mut total = [0f32; 8];
+        for j in 0..8 {
+            let w = |k: usize, bit: usize| weights[k][usize::from(j & bit != 0)][i];
+            let first = (0..j).find(|&n| c[n][i] == c[j][i]).unwrap_or(j);
+            total[first] += w(0, 4) + w(1, 2) + w(2, 1);
+        }
+        let mut best = 0;
+        for j in 1..8 {
+            if total[j] > total[best] {
+                best = j;
+            }
+        }
+        c[best][i]
     })
 }
 
@@ -452,7 +496,8 @@ fn count<V: Ord + Copy + Send>(
     Ok(true)
 }
 
-/// `MRIresampleFill`'s number of the vote.
+/// `MRIresampleFill`'s numbers of the heaviest value and of the vote.
+const HEAVIEST: i32 = 4;
 const VOTE: i32 = 6;
 
 /// `MRIresampleFill(source, template, how, fill)`.
@@ -467,7 +512,11 @@ pub fn onto(
     let told = p.gdiag & DIAG_SHOW != 0;
     // (the vote writes every frame of the template)
     let voted = how == VOTE && template.nframes <= m.nframes;
-    let known = voted || matches!(how, sample_type::NEAREST | sample_type::TRILINEAR);
+    let known = voted
+        || matches!(
+            how,
+            sample_type::NEAREST | sample_type::TRILINEAR | HEAVIEST
+        );
     let some = has_voxels(template);
     if told || !known || !some || !plain(m, threads) || m.geom.ras_good_flag == 0 {
         return p.mri_resample_fill(m, template, how, fill);
@@ -559,4 +608,65 @@ pub fn moved(
     }
     out.geom.ras_good_flag = 1;
     Ok(VolOut::Given)
+}
+
+/// `LTAtransformInterp(source, given, array, how)`: into the volume that is given, or a new one on the
+/// grid the transform leads to.
+pub fn by_array(
+    p: &mut Process,
+    m: &mut Mri,
+    given: Option<&mut Mri>,
+    array: &mut Lta,
+    how: i32,
+    threads: usize,
+) -> Result<VolOut, Stop> {
+    let kinds = [lta_type::LINEAR_RAS_TO_RAS, lta_type::LINEAR_VOX_TO_VOX];
+    let known = matches!(how, sample_type::NEAREST | sample_type::TRILINEAR);
+    let [t] = &array.xforms[..] else {
+        return p.lta_transform_interp(m, given, array, how);
+    };
+    // (voxels to voxels: which grids they are has to be known)
+    let ends = array.kind == lta_type::LINEAR_RAS_TO_RAS || t.src.valid == 1 && t.dst.valid == 1;
+    let average = given.is_none() && t.dst.valid != 1 && p.env.is_set("USE_AVERAGE305");
+    if !known || !ends || average || !kinds.contains(&array.kind) || p.gdiag != 0 {
+        return p.lta_transform_interp(m, given, array, how);
+    }
+    let mut own = None;
+    if given.is_none() && t.dst.valid != 1 {
+        p.put_err(b"INFO: Transform dst volume info is not used (valid flag = 0).\n");
+        let mut out = p.mri_clone_new(m)?;
+        out.transform_fname.clear();
+        own = Some(out);
+    } else if given.is_none() {
+        let g = &t.dst;
+        let mut out = p.mri_alloc_sequence(g.width, g.height, g.depth, m.kind, m.nframes)?;
+        p.mri_copy_header(m, Some(&mut out))?;
+        p.use_vol_geom(g, &mut out)?;
+        own = Some(out);
+    }
+    let mut ras = t.m_l.clone();
+    if array.kind == lta_type::LINEAR_VOX_TO_VOX {
+        let to_ras = p.extract_i_to_r(&t.dst)?;
+        let to_voxel = p.extract_r_to_i(&t.src)?;
+        let first = made(p.matrix_multiply(Some(&to_ras), ras.as_ref(), None)?);
+        ras = made(p.matrix_multiply(first.as_ref(), to_voxel.as_ref(), None)?);
+    }
+    let is_new = own.is_some();
+    let Some(out) = given.or(own.as_mut()) else {
+        return Ok(VolOut::Nothing);
+    };
+    let by = p.mri_ras_xform_to_voxel_xform(m, Some(out), ras.as_ref())?;
+    let done = moved(p, m, out, by.as_ref(), how, threads)?;
+    Ok(match (done, own) {
+        (VolOut::Nothing, _) => VolOut::Nothing,
+        (_, Some(out)) if is_new => VolOut::New(out),
+        _ => VolOut::Given,
+    })
+}
+
+fn made(m: Returned<Matrix>) -> Option<Matrix> {
+    match m {
+        Returned::New(m) => Some(m),
+        _ => None,
+    }
 }

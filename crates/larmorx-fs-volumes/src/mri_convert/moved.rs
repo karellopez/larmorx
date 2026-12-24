@@ -182,7 +182,7 @@ pub(super) fn onto(
         o.resample
     };
     if let Some(mut lta) = lta {
-        linear(p, o, m, t, &mut lta, how)?;
+        linear(p, o, m, t, &mut lta, (how, threads))?;
     } else if let Some(asked) = &o.transform {
         let name = &asked.name;
         if p.transform_file_name_type(name) != file_type::MORPH {
@@ -279,7 +279,7 @@ fn linear(
     m: &mut Mri,
     t: &Mri,
     lta: &mut Lta,
-    how: Resample,
+    (how, threads): (Resample, usize),
 ) -> Result<(), Stop> {
     let name = o.transform.as_ref().map_or(&[][..], |t| &t.name);
     say_all(
@@ -299,7 +299,7 @@ fn linear(
             &format!("INFO: transform dst into the like-volume (resample_type {code})"),
         );
         let mut out = like(p, name, m)?;
-        let v = p.lta_transform_interp(m, Some(&mut out), lta, code)?;
+        let v = regrid::by_array(p, m, Some(&mut out), lta, code, threads)?;
         if matches!(v, VolOut::Nothing) {
             return Err(failed(p, &[b"ERROR: applying transform to volume"]));
         }
@@ -325,7 +325,7 @@ fn linear(
     if p.gdiag_no > 0 {
         dump(p, lta);
     }
-    match p.lta_transform_interp(m, None, lta, code)? {
+    match regrid::by_array(p, m, None, lta, code, threads)? {
         VolOut::New(new) => *m = new,
         _ => return Err(failed(p, &[b"ERROR: applying transform to volume"])),
     }

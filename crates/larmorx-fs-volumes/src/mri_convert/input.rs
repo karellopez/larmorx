@@ -8,7 +8,7 @@ use larmorx_fs_core::maths::matrix::{MATRIX_REAL, Matrix};
 use larmorx_fs_core::mri::Mri;
 use larmorx_fs_core::mri::ctab::ColorTable;
 use larmorx_fs_core::process::codes;
-use larmorx_fs_core::sse::{add64, div64, mul32, mul64, narrow, widen};
+use larmorx_fs_core::sse::{add64, div32, div64, mul32, mul64, narrow, widen};
 use larmorx_fs_core::volume::{Dst, VolOut};
 use larmorx_fs_core::{Process, Stop};
 
@@ -263,8 +263,7 @@ pub(super) fn change(
     }
     if let Some(n) = o.upsample {
         say(p, &format!("UpsampleFactor = {n}"));
-        let v = p.mri_upsample_n(m, Dst::New, n)?;
-        made(p, m, v, "--upsample")?;
+        upsample(p, m, n)?;
         super::grid::print(p, m);
     }
     if let Some([a, b]) = o.crop_slices {
@@ -333,6 +332,60 @@ pub(super) fn change(
     }
     orientation(p, o, m);
     Ok(kept)
+}
+
+/// `MRIupsampleN`: each voxel `n` times along every axis.
+fn upsample(p: &mut Process, m: &mut Mri, n: i32) -> Result<(), Stop> {
+    let g = &m.geom;
+    let known = (1..=64).contains(&n) && [g.width, g.height, g.depth].iter().all(|&e| e < 1 << 20);
+    let bytes = m.voxels.as_deref().unwrap_or_default();
+    if !known || bytes.len() as u64 != m.bytes_total || bytes.is_empty() {
+        let v = p.mri_upsample_n(m, Dst::New, n)?;
+        return made(p, m, v, "--upsample");
+    }
+    let extent = [g.width, g.height, g.depth].map(|e| e * n);
+    let [w, h, d] = extent;
+    let mut out = p.mri_alloc_sequence(w, h, d, m.kind, m.nframes)?;
+    p.mri_copy_header(m, Some(&mut out))?;
+    let by = n as f32;
+    let to = &mut out.geom;
+    (to.xsize, to.ysize, to.zsize) = (div32(g.xsize, by), div32(g.ysize, by), div32(g.zsize, by));
+    out.imnr0 = m.imnr0;
+    out.imnr1 = m.imnr0.wrapping_add(d).wrapping_sub(1);
+    let first = narrow(add64(-0.5, div64(1.0, 2.0 * f64::from(n))));
+    let mut place = Matrix::zeros(4, 1, MATRIX_REAL);
+    (1..=4).for_each(|r| place.set(r, 1, if r == 4 { 1.0 } else { first }));
+    let to_ras = p.extract_i_to_r(g)?;
+    if let Returned::New(at) = p.matrix_multiply(Some(&to_ras), Some(&place), None)? {
+        let [r, a, s] = [1, 2, 3].map(|k| widen(at.at(k, 1)));
+        p.p0_to_cras(&mut out.geom, r, a, s)?;
+    }
+    p.reinit_cache(&mut out.geom)?;
+    let size = m.bytes_per_vox as usize;
+    let row = m.geom.width as usize * size;
+    let n = n as usize;
+    // a row of the source, then the same row, then the same slice
+    let slice = row * m.geom.height as usize;
+    let long = row * n;
+    let voxels = out.voxels.as_deref_mut().unwrap_or_default();
+    for (block, from) in voxels
+        .chunks_mut(slice * n * n * n)
+        .zip(bytes.chunks(slice))
+    {
+        let (first, others) = block.split_at_mut(slice * n * n);
+        for (rows, from) in first.chunks_mut(long * n).zip(from.chunks(row)) {
+            let (one, more) = rows.split_at_mut(long);
+            for (to, v) in one.chunks_mut(size * n).zip(from.chunks(size)) {
+                to.chunks_mut(size).for_each(|to| to.copy_from_slice(v));
+            }
+            more.chunks_mut(long).for_each(|to| to.copy_from_slice(one));
+        }
+        others
+            .chunks_mut(slice * n * n)
+            .for_each(|to| to.copy_from_slice(first));
+    }
+    *m = out;
+    Ok(())
 }
 
 /// `MRIupperthresholdAllFrames`: a voxel above `t` in any frame 0 in all of them.

@@ -110,7 +110,7 @@ fn around(p: &mut Process, option: &[u8], sum: bool, words: &[Vec<u8>]) -> Resul
         None => return Err(Stop::Exit(1)),
     };
     let mut measure = None;
-    if sum && stricmp(&words[2], b"nofile") != 0 && stricmp(&words[2], b"area") != 0 {
+    if sum && words[2] != b"nofile" && words[2] != b"area" {
         let read = Reader::default().read_named(p, &words[2])?;
         measure = Some(read.ok_or(Stop::Exit(1))?);
     }

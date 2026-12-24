@@ -23,6 +23,8 @@ Parts 1, 2 and 3 are done: a folder of DICOM files becomes its images. `larmorx_
 
 In 9 of the public runs the program crashes (one set in compressed multi-frame files, DCM-26); where something in its answer hangs on memory it never set (16 public runs, 140 made ones), told by a second run with other memory, only that is left out. The folders are read with the disk's own order, as the program does.
 
+**Damaged files** (`made_series.py --damaged`: some bytes of half of the files changed): 1,900 folders (seeds 31 and 32), every image and line the program's; a debug build of larmorx, which stops at any overflow, went through them 4,600 times without one.
+
 **One file at a time** (`compare_headers.py`): every field of the program's structures (floating point by its bits), every message, the 348 bytes of the NIfTI header, and every slice's voxels as loaded, with the scales applied, and with slices and rows turned as a series is.
 
 | Files | As | Read | The same | Different | The program crashed |

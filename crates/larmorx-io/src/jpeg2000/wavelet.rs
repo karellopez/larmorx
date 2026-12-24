@@ -120,3 +120,46 @@ pub(super) fn inverse<T: Coefficient>(
         }
     }
 }
+
+/// The reversible transform of a picture that starts at the origin, in place: down each column, then along each row; `sizes`
+/// are the resolutions' widths and heights from the lowest.
+pub(super) fn forward(plane: &mut [i32], width: usize, sizes: &[(usize, usize)]) {
+    let analysis = |line: &mut [[i32; LANES]]| {
+        if line.len() > 1 {
+            lift(line, 1, |v, a, b| v.wrapping_sub(a.wrapping_add(b) >> 1));
+            lift(line, 0, |v, a, b| {
+                v.wrapping_add(a.wrapping_add(b).wrapping_add(2) >> 2)
+            });
+        }
+    };
+    let place = |i: usize, low: usize| if i % 2 == 0 { i / 2 } else { low + i / 2 };
+    for &(w, h) in sizes[1..].iter().rev() {
+        let mut line = vec![[0; LANES]; w.max(h)];
+        for left in (0..w).step_by(LANES) {
+            let columns = LANES.min(w - left);
+            for (i, v) in line[..h].iter_mut().enumerate() {
+                v[..columns].copy_from_slice(&plane[i * width + left..][..columns]);
+            }
+            analysis(&mut line[..h]);
+            for (i, v) in line[..h].iter().enumerate() {
+                let to = place(i, h.div_ceil(2)) * width + left;
+                plane[to..to + columns].copy_from_slice(&v[..columns]);
+            }
+        }
+        for top in (0..h).step_by(LANES) {
+            let rows = LANES.min(h - top);
+            for (i, v) in line[..w].iter_mut().enumerate() {
+                for (k, v) in v.iter_mut().enumerate().take(rows) {
+                    *v = plane[(top + k) * width + i];
+                }
+            }
+            analysis(&mut line[..w]);
+            for (i, v) in line[..w].iter().enumerate() {
+                let to = place(i, w.div_ceil(2));
+                for (k, v) in v.iter().enumerate().take(rows) {
+                    plane[(top + k) * width + to] = *v;
+                }
+            }
+        }
+    }
+}

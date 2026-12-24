@@ -130,13 +130,6 @@ impl Vr {
         }
     }
 
-    pub fn letters(self) -> &'static [u8; 2] {
-        match self.0.count_ones() {
-            1 => NAMES[self.0.trailing_zeros() as usize],
-            _ => b"??",
-        }
-    }
-
     /// `GetVRTypeFromFile`: two printable letters that name nothing are an unknown
     /// representation, others none.
     pub fn from_file(letters: [u8; 2]) -> Vr {
@@ -303,11 +296,6 @@ impl Syntax {
             .iter()
             .find(|(name, _)| *name == &uid[..end])
             .map(|(_, s)| *s)
-    }
-
-    /// Its identifier (`GetTSString`).
-    pub fn uid(self) -> &'static [u8] {
-        SYNTAXES[self as usize].0
     }
 
     pub fn is_implicit(self) -> bool {

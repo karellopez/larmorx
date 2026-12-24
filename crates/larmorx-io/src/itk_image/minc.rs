@@ -609,7 +609,7 @@ pub(super) fn read(path: &Path, notices: &mut Notices) -> Result<(Header, Sample
             path.display()
         );
         notices.add(
-            &defects::ITK_158,
+            &defects::ITK_156,
             format!("{what}, with which ITK reads past an array and fails"),
         );
         if notices.reproduce() {

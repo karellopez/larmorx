@@ -1286,7 +1286,7 @@ defects! {
     ITK_146 = "ITK-146", "ITK", true,
         "a volume written as a PNG file, or a series as an LSM file, keeps its first slice only, and nothing says so";
     ITK_147 = "ITK-147", "ITK", true,
-        "JPEG 2000 files laid out otherwise than ITK's own are misread or refused: one whose image does not start at the first point of its grid, or has fewer samples than points, is read as large as the grid (the other pixels are whatever the memory holds); one with tiles in several parts crashes the program; one with a precinct without code-blocks, or its packet headers in the main header, is refused";
+        "JPEG 2000 files laid out otherwise than ITK's own are misread or refused: one whose image does not start at the first point of its grid, or has fewer samples than points, is read as large as the grid (the other pixels are whatever the memory holds); one with tiles in several parts crashes the program; one with a precinct without code-blocks, or its packet headers in the main header, is refused; and writing a picture of one row or column crashes the program";
     ITK_148 = "ITK-148", "ITK", true,
         "a DICOM file that ends within its pixels, or holds fewer than its size needs, is read without a word: the missing voxels are 0 or what the memory holds";
     ITK_149 = "ITK-149", "ITK", true,
@@ -1304,13 +1304,13 @@ defects! {
     ITK_155 = "ITK-155", "ITK", true,
         "a DICOM file whose JPEG frames stand in several fragments, as the standard allows, is refused: 'Failed to change to Implicit Transfer Syntax'";
     ITK_156 = "ITK-156", "ITK", true,
-        "the time points of a MINC file are read as channels of one 3D image: a scalar program gets one gray value of the first three or four volumes";
+        "the time points of a MINC file are read as channels of one 3D image: a scalar program gets one gray value of the first three or four volumes; a file with a single time point (or component) is refused after a read past the end of an array";
     ITK_157 = "ITK-157", "ITK", true,
         "a MINC file in the format of HDF5 1.10 or later is refused: 'Could not open file'";
     ITK_158 = "ITK-158", "ITK", true,
-        "a MINC file with a time or vector dimension of one step is refused, after a read past the end of an array: 'Can not get real value hyperslab!!'";
+        "any file beside one named visu_pars, a NIfTI image too, is read as the raw voxels of Bruker's 2dseq; and an image of Bruker's crashes the writer of MetaImage files, at an empty list among its parameters";
     ITK_159 = "ITK-159", "ITK", true,
-        "signed samples of a JPEG 2000 file are read as unsigned ones, and the bytes of colours of 16 bits are mixed";
+        "signed samples of a JPEG 2000 file are read as unsigned ones, and the bytes of colours of 16 bits are mixed; an image of any other type than unsigned 8-bit or 16-bit integers is written as a file without a picture";
     FS_01 = "FS-01", "FreeSurfer", true,
         "the error messages most of FreeSurfer's library prints (its C-style errors: ErrorPrintf, ErrorExit, ErrorReturn) end with a NUL byte before their newline, on standard error and in the error log, so recon-all.log and other logs that capture them read as binary files to grep and text tools";
     FS_02 = "FS-02", "FreeSurfer", true,

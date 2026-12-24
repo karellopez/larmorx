@@ -2,7 +2,7 @@
 //! The code-blocks of JPEG 2000 (ISO/IEC 15444-1, annex D): the coefficients' bit planes, each in up to three passes
 //! (OpenJPEG's `t1.c`).
 
-use super::mq::{Contexts, Decoder, RUN, Raw, UNIFORM};
+use super::mq::{Contexts, Decoder, Encoder, RUN, Raw, UNIFORM};
 
 /// The code-block style's bits.
 pub(super) const BYPASS: u8 = 1;
@@ -306,4 +306,135 @@ pub(super) fn decode(
         }
     }
     t.values
+}
+
+/// A coded block: its bit planes, the passes a layer takes and their bytes.
+pub(super) struct Coded {
+    pub planes: u32,
+    pub passes: u32,
+    pub data: Vec<u8>,
+}
+
+/// The distortion a refined coefficient takes away, or nothing (`lut_nmsedec_ref`, `lut_nmsedec_ref0`): `t` from 0 to 2
+/// is what is left of it in units of the bit plane.
+fn refines(value: u32, plane: u32) -> bool {
+    let t = if plane > 0 {
+        // Seven bits from the plane down.
+        f64::from(((u64::from(value) << 6) >> plane & 127) as u32) / 64.0
+    } else {
+        f64::from(value & 1)
+    };
+    let left = (t - 1.0) * (t - 1.0);
+    let after = match plane {
+        0 => 0.0,
+        _ if t >= 1.0 => (t - 1.5) * (t - 1.5),
+        _ => (t - 0.5) * (t - 0.5),
+    };
+    ((left - after) * 64.0 + 0.5).floor() > 0.0
+}
+
+/// Codes a block of `w` × `h` coefficients in all its passes, one segment. With `whole` every pass is kept; else the last
+/// ones that bring neither a byte nor precision are left out, as ITK's older OpenJPEG does (`tcd_makelayer`).
+pub(super) fn encode(values: &[i32], (w, h): (usize, usize), band: u8, whole: bool) -> Coded {
+    let most = values.iter().map(|v| v.unsigned_abs()).max().unwrap_or(0);
+    let planes = u32::BITS - most.leading_zeros();
+    if planes == 0 {
+        return Coded {
+            planes: 0,
+            passes: 0,
+            data: Vec::new(),
+        };
+    }
+    let mut s = State::new(w, h, band, 0);
+    let mut contexts = Contexts::new();
+    let mut out = Encoder::new();
+    // After each pass: the bytes a decoder needs for it, and whether it brought precision.
+    let mut passes: Vec<(i64, bool)> = Vec::new();
+    for plane in (0..planes).rev() {
+        for pass in 0..3 {
+            if plane == planes - 1 && pass < 2 {
+                continue;
+            }
+            let mut brought = false;
+            stripes!(s, x, top, {
+                let bit = |y: usize| values[y * w + x].unsigned_abs() >> plane & 1 == 1;
+                let mut from = top;
+                let mut first = false;
+                if pass == 2 && top + 4 <= h && s.untouched(x, top) {
+                    let one = (top..top + 4).position(bit);
+                    out.bit(&mut contexts, RUN, one.is_some());
+                    let Some(k) = one else {
+                        continue;
+                    };
+                    out.bit(&mut contexts, UNIFORM, k & 2 != 0);
+                    out.bit(&mut contexts, UNIFORM, k & 1 != 0);
+                    from += k;
+                    first = true;
+                }
+                for y in from..(top + 4).min(h) {
+                    let p = s.at(x, y);
+                    let known = s.flags[p] & (SIGNIFICANT | VISITED);
+                    if pass == 1 {
+                        if known == SIGNIFICANT {
+                            let k = s.refinement_context(p, y);
+                            out.bit(&mut contexts, k, bit(y));
+                            s.flags[p] |= REFINED;
+                            brought |= refines(values[y * w + x].unsigned_abs(), plane);
+                        }
+                        continue;
+                    }
+                    let k = s.zero_context(p, y);
+                    let coded = if pass == 0 {
+                        known & SIGNIFICANT == 0 && k > 0
+                    } else {
+                        known == 0
+                    };
+                    if coded {
+                        if !std::mem::take(&mut first) {
+                            out.bit(&mut contexts, k, bit(y));
+                        }
+                        if bit(y) {
+                            let negative = values[y * w + x] < 0;
+                            let (k, turned) = s.sign_context(p, y);
+                            out.bit(&mut contexts, k, negative ^ turned);
+                            s.flags[p] |= SIGNIFICANT | if negative { NEGATIVE } else { 0 };
+                            brought = true;
+                        }
+                        if pass == 0 {
+                            s.flags[p] |= VISITED;
+                        }
+                    }
+                    if pass == 2 {
+                        s.flags[p] &= !VISITED;
+                    }
+                }
+            });
+            passes.push((out.count() + 3, brought));
+        }
+    }
+    let mut data = out.end();
+    if whole {
+        return Coded {
+            planes,
+            passes: passes.len() as u32,
+            data,
+        };
+    }
+    let total = data.len() as i64;
+    let mut kept = (0, 0);
+    for (n, (bytes, brought)) in passes.into_iter().enumerate() {
+        let mut bytes = bytes.min(total);
+        if bytes > 1 && data[bytes as usize - 1] == 0xff {
+            bytes -= 1;
+        }
+        if bytes != kept.1 || brought {
+            kept = (n as u32 + 1, bytes);
+        }
+    }
+    data.truncate(kept.1 as usize);
+    Coded {
+        planes,
+        passes: kept.0,
+        data,
+    }
 }

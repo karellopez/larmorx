@@ -10,6 +10,8 @@
 //! texts), and one by one ([`ELEMENTS`]). Together they hold what DICOM's Basic Application Level
 //! Confidentiality Profile (PS 3.15, annex E) takes out, as GDCM's anonymizer lists it.
 //!
+//! The names under which other formats keep such things go with them ([`NAMES`]).
+//!
 //! It is no full anonymisation: a face stays in the voxels; a name typed into another element, or
 //! into the file's name, is not found.
 
@@ -87,17 +89,45 @@ const ELEMENTS: [u32; 61] = [
     0x3006_00c2, // Related Frame of Reference UID
 ];
 
-/// Whether the dictionary's `key` names such an element (`gggg|eeee`, as ITK writes DICOM's tags).
+/// The names of other formats: GE's slices ([`super::super::ge`]), and what MINC keeps of a study
+/// (its variable `patient` goes whole).
+const NAMES: [&str; 14] = [
+    "ITK_PatientID",
+    "ITK_ExperimentDate",
+    "study:start_time",
+    "study:study_id",
+    "study:serial_no",
+    "study:institution",
+    "study:department",
+    "study:station_id",
+    "study:referring_physician",
+    "study:attending_physician",
+    "study:radiologist",
+    "study:operator",
+    "study:admitting_diagnosis",
+    "study:procedure",
+];
+
+/// Whether the dictionary's `key` names such an element: `gggg|eeee`, as ITK writes DICOM's tags,
+/// `dicom_0xgggg:el_0xeeee`, as MINC's converter keeps them, or one of [`NAMES`].
 fn identifies(key: &[u8]) -> bool {
+    if key.starts_with(b"patient:") || NAMES.iter().any(|n| n.as_bytes() == key) {
+        return true;
+    }
     let number = |s: &[u8]| {
         let digits = s.len() == 4 && s.iter().all(u8::is_ascii_hexdigit);
         let s = std::str::from_utf8(s).ok().filter(|_| digits)?;
         u16::from_str_radix(s, 16).ok()
     };
-    if key.len() != 9 || key[4] != b'|' {
-        return false;
-    }
-    let (Some(group), Some(element)) = (number(&key[..4]), number(&key[5..])) else {
+    let minc = |k: &[u8]| -> Option<(u16, u16)> {
+        let (group, element) = k.strip_prefix(b"dicom_0x")?.split_at_checked(4)?;
+        Some((number(group)?, number(element.strip_prefix(b":el_0x")?)?))
+    };
+    let itk = |k: &[u8]| -> Option<(u16, u16)> {
+        let (group, element) = k.split_at_checked(4)?;
+        Some((number(group)?, number(element.strip_prefix(b"|")?)?))
+    };
+    let Some((group, element)) = itk(key).or_else(|| minc(key)) else {
         return false;
     };
     let tag = Tag(group, element);
@@ -131,7 +161,8 @@ mod tests {
                     0008|1080 0008|1155 0008|2111 0010|0010 0010|0020 0010|0030 0010|0032 0010|0040 \
                     0010|1000 0010|1001 0010|1010 0010|1020 0010|1030 0010|1090 0010|2160 0010|2180 \
                     0010|21b0 0010|4000 0018|1000 0018|1030 0020|000d 0020|000e 0020|0010 0020|0052 \
-                    0020|0200 0020|4000 0040|a124 0088|0140 3006|0024 3006|00c2"
+                    0020|0200 0020|4000 0040|a124 0088|0140 3006|0024 3006|00c2 patient:full_name \
+                    study:operator dicom_0x0010:el_0x0010 dicom_0x0008:el_0x0020 ITK_PatientID"
             .split_whitespace()
         {
             assert!(identifies(key.as_bytes()), "{key}");
@@ -141,7 +172,8 @@ mod tests {
     #[test]
     fn what_describes_the_image_stays() {
         let others = "0008|0008 0008|0016 0008|0060 0008|0070 0018|0050 0018|0081 0020|0032 0020|0037 \
-                      0028|0010 0028|1053 0012|0062 10|0010 0010,0010 modality 0010|001g";
+                      0028|0010 0028|1053 0012|0062 10|0010 0010,0010 modality 0010|001g \
+                      study:modality acquisition:repetition_time dicom_0x0028:el_0x0010 history";
         for key in others.split_whitespace().chain([""]) {
             assert!(!identifies(key.as_bytes()), "{key}");
         }

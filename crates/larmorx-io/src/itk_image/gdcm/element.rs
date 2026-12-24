@@ -158,15 +158,6 @@ fn read_bytes<'a>(s: &mut Stream<'a>, length: u32, size: usize) -> Parsed<Cow<'a
 }
 
 impl<'a> Element<'a> {
-    pub fn new(tag: Tag, vr: Vr, value: Vec<u8>) -> Self {
-        Element {
-            tag,
-            length: value.len() as u32,
-            vr,
-            value: Value::Bytes(Cow::Owned(value)),
-        }
-    }
-
     fn fault(&self) -> Fault {
         Fault::Parse {
             tag: self.tag,
@@ -907,10 +898,6 @@ impl<'a> DataSet<'a> {
         if (de.tag.0 >= 8 || de.tag.0 == 4) && !ends.contains(&de.tag) {
             self.insert(&mut de);
         }
-    }
-
-    pub fn replace(&mut self, de: Element<'a>) {
-        self.0.insert(de.tag, de);
     }
 
     pub fn get(&self, tag: Tag) -> Option<&Element<'a>> {

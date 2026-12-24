@@ -5,11 +5,13 @@
 
 mod block;
 mod codestream;
+mod encode;
 mod mq;
 mod tile;
 mod wavelet;
 
 pub use codestream::{Precision, Size, read_size};
+pub use encode::{Writer, boxed, encode};
 
 /// Why a file is refused, in OpenJPEG's words where it has some.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -177,4 +179,76 @@ pub fn decode(b: &[u8]) -> Result<Picture> {
         split: stream.split,
         packed: stream.packed,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A picture of plain arithmetic: smooth, with some noise.
+    fn picture(w: usize, h: usize, bits: u32) -> Vec<i32> {
+        let mut seed = 12345u32;
+        (0..w * h)
+            .map(|i| {
+                seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12345);
+                let v = ((i % w) * 7 + (i / w) * 5) as u32 % 120 + (seed >> 16) % 30;
+                (v << (bits - 8)) as i32 & ((1 << bits) - 1)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn what_is_written_is_read_back() {
+        for (w, h) in [
+            (1, 1),
+            (1, 9),
+            (2, 2),
+            (3, 70),
+            (64, 64),
+            (65, 64),
+            (150, 201),
+            (300, 7),
+        ] {
+            for (bits, writer) in [(8, Writer::Itk), (16, Writer::Itk), (16, Writer::Gdcm)] {
+                let x = picture(w, h, bits);
+                let b = encode(&x, (w, h), bits, false, writer).unwrap();
+                let p = decode(&b).unwrap();
+                assert_eq!((p.planes[0].width, p.planes[0].height), (w, h));
+                assert_eq!(p.planes[0].values, x, "{w} by {h}, {bits} bits");
+                assert!(p.ended && !p.split && !p.packed);
+                let file = boxed(&b, (w, h), bits);
+                let (inside, boxes) = codestream_of(&file).unwrap();
+                assert_eq!(
+                    (inside, boxes.colour, boxes.palette),
+                    (&b[..], Some(17), false)
+                );
+            }
+        }
+        let flat = vec![7; 40 * 30];
+        let b = encode(&flat, (40, 30), 8, false, Writer::Itk).unwrap();
+        assert_eq!(decode(&b).unwrap().planes[0].values, flat);
+        let signed: Vec<i32> = picture(20, 9, 12).iter().map(|v| v - 2000).collect();
+        let b = encode(&signed, (20, 9), 16, true, Writer::Gdcm).unwrap();
+        let p = decode(&b).unwrap();
+        assert!(p.size.components[0].signed && p.planes[0].values == signed);
+    }
+
+    #[test]
+    fn broken_streams_do_no_harm() {
+        let whole = encode(&picture(37, 23, 8), (37, 23), 8, false, Writer::Itk).unwrap();
+        for n in 0..whole.len() {
+            let _ = decode(&whole[..n]);
+        }
+        let mut seed = 77u32;
+        for _ in 0..3000 {
+            let mut b = whole.clone();
+            for _ in 0..3 {
+                seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12345);
+                // The size of the picture stays: another one is only large.
+                let at = 49 + (seed >> 8) as usize % (b.len() - 49);
+                b[at] = (seed >> 24) as u8;
+            }
+            let _ = decode(&b);
+        }
+    }
 }

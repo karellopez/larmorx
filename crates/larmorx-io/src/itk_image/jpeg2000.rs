@@ -8,8 +8,8 @@ use std::path::Path;
 use larmorx_core::defects::{self, Notices};
 
 use super::{
-    Component, Dictionary, Format, Header, Pixel, Result, Samples, failed, file_bytes,
-    last_extension,
+    Component, Dictionary, Format, Header, Image, Pixel, Result, Samples, failed, file_bytes,
+    last_extension, one_slice_only, unsupported, write_file,
 };
 use crate::jpeg2000::{self, Boxes, Size};
 
@@ -161,4 +161,71 @@ pub(super) fn read(path: &Path, notices: &mut Notices) -> Result<(Header, Sample
         }
     }
     Ok((h, out))
+}
+
+/// `JPEG2000ImageIO::Write`: a gray picture without loss, the first slice of a volume (ITK-146).
+///
+/// ITK checks neither the dimensions nor the type of the image it writes (`WriteImageInformation` does, and nobody
+/// calls it): of any other type it writes a file without a picture, which is not reproduced (**ITK-159**).
+pub(super) fn write(name: &str, image: &Image<'_>, notices: &mut Notices) -> Result<()> {
+    let bad = |why: &str| {
+        failed(
+            Format::Jpeg2000,
+            format!("JPEG2000ImageIO failed to write file: {name}\nReason: {why}"),
+        )
+    };
+    let bits = match image.component {
+        Component::U8 => 8,
+        Component::U16 => 16,
+        _ => {
+            let what = format!("'{name}' holds unsigned 8-bit or 16-bit integers only");
+            notices.add(
+                &defects::ITK_159,
+                format!("{what}: refused; ITK writes a file without a picture"),
+            );
+            return bad("JPEG 2000 writer only supports unsigned char/unsigned short int");
+        }
+    };
+    match image.components {
+        1 => {}
+        3 => {
+            return unsupported(format!(
+                "{name}: colours as JPEG 2000 are not supported yet"
+            ));
+        }
+        _ => return bad("JPEG 2000 writer only supports supports 1 or 3 components"),
+    }
+    let ending = last_extension(name);
+    if !matches!(ending, ".j2k" | ".jp2") {
+        return bad(&format!("unknown encode format: {ending}"));
+    }
+    let sizes = &image.geometry.size;
+    let size = (sizes[0], sizes.get(1).copied().unwrap_or(1));
+    one_slice_only(name, Format::Jpeg2000, sizes[2..].iter().product(), notices)?;
+    let data = &image.data[..size.0 * size.1 * image.component.size()];
+    if size.0.min(size.1) < 2 {
+        // ITK asks for no resolution at all, and its OpenJPEG crashes.
+        let what = format!("'{name}': a picture of one row or column");
+        notices.add(&defects::ITK_147, format!("{what}, which ITK crashes on"));
+        if notices.reproduce() {
+            return bad("opj_setup_encoder returns false");
+        }
+    }
+    let samples: Vec<i32> = if bits == 8 {
+        data.iter().map(|v| i32::from(*v)).collect()
+    } else {
+        (data.chunks_exact(2))
+            .map(|b| i32::from(u16::from_le_bytes([b[0], b[1]])))
+            .collect()
+    };
+    let stream = match jpeg2000::encode(&samples, size, bits, false, jpeg2000::Writer::Itk) {
+        Ok(s) => s,
+        Err(e) => return bad(&e.0),
+    };
+    let file = if ending == ".jp2" {
+        jpeg2000::boxed(&stream, size, bits)
+    } else {
+        stream
+    };
+    write_file(Path::new(name), Format::Jpeg2000, &[&file])
 }

@@ -27,8 +27,10 @@ use crate::nifti::itk::{Frames, GeometrySource, ItkGeometry, ItkImage, ItkMeta, 
 
 mod biorad;
 mod bmp;
+mod bruker;
 mod dictionary;
 mod gdcm;
+mod ge;
 mod gipl;
 mod hdf5;
 mod jpeg;
@@ -579,6 +581,34 @@ pub fn reader_of(path: &Path) -> Option<Format> {
         .find(|f| can_read(*f, path, &name, &head))
 }
 
+/// [`reader_of`] as a program reads the file.
+///
+/// **ITK-158.** ITK's reader of Bruker's `2dseq` takes any file beside a `visu_pars`, whatever it is. With `fix` a file
+/// of another name keeps its own format.
+pub fn format_of(path: &Path, notices: &mut Notices) -> Option<Format> {
+    let found = reader_of(path);
+    // Two readers are asked before Bruker's.
+    if matches!(found, Some(Format::Bmp | Format::BioRad))
+        || !path.is_file()
+        || !bruker::takes(path)
+    {
+        return found;
+    }
+    let what = format!("'{}' lies beside a visu_pars file", path.display());
+    if notices.reproduce() {
+        notices.add(
+            &defects::ITK_158,
+            format!("{what}: read as Bruker's 2dseq, as ITK does"),
+        );
+        return Some(Format::Bruker);
+    }
+    notices.add(
+        &defects::ITK_158,
+        format!("{what}, and is read by its own format; ITK reads it as Bruker's 2dseq"),
+    );
+    found
+}
+
 fn head_of(path: &Path) -> Option<Vec<u8>> {
     use std::io::Read;
     let mut head = Vec::with_capacity(HEAD);
@@ -609,13 +639,11 @@ fn can_read(format: Format, path: &Path, name: &str, head: &[u8]) -> bool {
         Format::Lsm | Format::Tiff => tiff::can_read(path, name, head, format),
         Format::Vtk => vtk::can_read(name, head),
         // Formats not read yet: recognised, so that a program can say which one it is.
-        Format::Bruker => {
-            path.file_name().is_some_and(|n| n == "2dseq") && beside(path, "visu_pars").is_file()
-        }
-        Format::Ge5 => head.starts_with(b"IMGF"),
+        Format::Bruker => bruker::can_read(path),
+        Format::Ge4 => ge::is_version4(head),
+        Format::Ge5 => ge::is_version5(head, path.metadata().map_or(0, |m| m.len())),
         Format::Jpeg2000 => has_extension(name, &[".j2k", ".jp2", ".jpt"], true),
         Format::Minc => minc::can_read(name),
-        Format::Ge4 => false,
     }
 }
 
@@ -662,7 +690,9 @@ pub fn read_header(path: &Path, format: Format, notices: &mut Notices) -> Result
     match format {
         Format::BioRad => biorad::read_header(path, notices),
         Format::Bmp => bmp::read_header(path, notices),
+        Format::Bruker => bruker::read_header(path),
         Format::Gdcm => gdcm::read_header(path, notices),
+        Format::Ge4 | Format::Ge5 => ge::read_header(path, format),
         Format::Gipl => gipl::read_header(path),
         Format::Hdf5 => hdf5::read_header(path),
         Format::Jpeg => jpeg::read_header(path),
@@ -685,7 +715,9 @@ pub fn read(path: &Path, format: Format, notices: &mut Notices) -> Result<(Heade
     match format {
         Format::BioRad => biorad::read(path, notices),
         Format::Bmp => bmp::read(path, notices),
+        Format::Bruker => bruker::read(path),
         Format::Gdcm => gdcm::read(path, notices),
+        Format::Ge4 | Format::Ge5 => ge::read(path, format),
         Format::Gipl => gipl::read(path, notices),
         Format::Hdf5 => hdf5::read(path),
         Format::Jpeg => jpeg::read(path, notices),
@@ -740,8 +772,12 @@ pub fn write(name: &str, format: Format, image: &Image<'_>, notices: &mut Notice
         Format::Gipl => gipl::write(name, image, notices),
         Format::Hdf5 => hdf5::write(name, image),
         Format::Jpeg => jpeg::write(name, image, notices),
+        Format::Jpeg2000 => jpeg2000::write(name, image, notices),
         Format::Png => png::write(name, image, notices),
-        Format::Meta => meta::write(name, image),
+        Format::Meta => {
+            empty_lists(name, image, notices)?;
+            meta::write(name, image)
+        }
         Format::Mgh => mgh::write(name, image, notices),
         Format::Minc => minc::write(name, image),
         Format::Mrc => mrc::write(name, image),
@@ -761,6 +797,25 @@ pub fn write(name: &str, format: Format, image: &Image<'_>, notices: &mut Notice
                 "'{name}' does not hold the image's direction: {} files have no place for it",
                 format.class().trim_end_matches("ImageIO")
             ),
+        );
+    }
+    Ok(())
+}
+
+/// **ITK-158.** An empty list of numbers in the dictionary, as every image of Bruker's has one, ends ITK's writer of
+/// MetaImage files: it reads the element before the first. Such an entry has nothing to write.
+fn empty_lists(name: &str, image: &Image<'_>, notices: &mut Notices) -> Result<()> {
+    let empty = |v: &Value| matches!(v, Value::Doubles(l) if l.is_empty());
+    let Some((key, _)) = image.meta.dictionary.iter().find(|(_, v)| empty(v)) else {
+        return Ok(());
+    };
+    let key = String::from_utf8_lossy(key);
+    let what = format!("'{name}': the entry {key} is an empty list, at which ITK's writer crashes");
+    notices.add(&defects::ITK_158, what);
+    if notices.reproduce() {
+        return failed(
+            Format::Meta,
+            format!("{name}: the entry {key} is an empty list"),
         );
     }
     Ok(())

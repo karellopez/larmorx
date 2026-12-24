@@ -7,7 +7,7 @@ use larmorx_core::personal::PersonalDetails;
 
 use super::*;
 
-const WRITERS: [(&str, Format); 19] = [
+const WRITERS: [(&str, Format); 23] = [
     (".mha", Format::Meta),
     (".mhd", Format::Meta),
     (".nrrd", Format::Nrrd),
@@ -27,6 +27,10 @@ const WRITERS: [(&str, Format); 19] = [
     (".bmp", Format::Bmp),
     (".pic", Format::BioRad),
     (".lsm", Format::Lsm),
+    (".mnc", Format::Minc),
+    (".mnc2", Format::Minc),
+    (".jp2", Format::Jpeg2000),
+    (".j2k", Format::Jpeg2000),
 ];
 
 const TYPES: [Component; 8] = [
@@ -163,7 +167,7 @@ fn what_is_written_is_read() {
 #[test]
 fn vectors_come_back() {
     let dir = tempfile::tempdir().expect("a folder");
-    for ending in [".mha", ".nrrd", ".vtk", ".h5"] {
+    for ending in [".mha", ".nrrd", ".vtk", ".h5", ".mnc"] {
         let p = dir.path().join(format!("v{ending}"));
         let g = geometry(&[4, 3, 2]);
         save(&p, &g, Component::F32, 3, true).expect("vectors");
@@ -237,22 +241,27 @@ fn readers_are_asked_in_itks_order() {
     std::fs::write(at("c.dat"), b"neither").expect("written");
     assert_eq!(reader_of(&at("c.dat")), None);
     assert_eq!(writer_of("c.dat"), None);
-    // Formats ITK has and larmorx has not yet: their names are known, and refused by name.
-    assert_eq!(writer_of("a.mnc"), Some(Format::Minc));
-    let e = save(&at("a.mnc"), &g, Component::U8, 1, true).expect_err("not yet");
+    // Written by ITK and not by larmorx: the name is known, and refused by name.
+    assert_eq!(writer_of("a.dcm"), Some(Format::Gdcm));
+    let e = save(&at("a.dcm"), &g, Component::U8, 1, true).expect_err("not yet");
     assert!(e.to_string().contains("not supported yet"), "{e}");
     // The signature alone makes no DICOM file: ITK has GDCM read all of it before it says so.
     std::fs::write(at("b"), [&[0u8; 128][..], b"DICM"].concat()).expect("written");
     assert_eq!(reader_of(&at("b")), None);
+    // Files known by their name alone, or by a signature, that hold nothing.
     for (name, bytes, format) in [
-        ("b.mnc", b"any".as_slice(), Format::Minc),
-        ("b.jp2", b"any", Format::Jpeg2000),
-        ("I.001", b"IMGF", Format::Ge5),
+        ("b.mnc", b"any".to_vec(), Format::Minc),
+        ("b.jp2", b"any".to_vec(), Format::Jpeg2000),
+        (
+            "I.001",
+            [b"IMGF".to_vec(), vec![0; 5000]].concat(),
+            Format::Ge5,
+        ),
     ] {
         std::fs::write(at(name), bytes).expect("written");
         assert_eq!(reader_of(&at(name)), Some(format), "{name}");
-        let e = read(&at(name), format, &mut fix()).expect_err("not yet");
-        assert!(e.to_string().contains("not supported yet"), "{e}");
+        read(&at(name), format, &mut fix()).expect_err("no image");
+        read_header(&at(name), format, &mut fix()).expect_err("no image");
     }
 }
 
@@ -271,4 +280,150 @@ fn text_headers_keep_their_entries() {
         h.dictionary.get("my key"),
         Some(&Value::Text(b"a value".to_vec()))
     );
+}
+
+/// A MINC file keeps the order and the directions of the file its image came from, its variables, and voxels stored as
+/// integers; its time points are the volumes of a series.
+#[test]
+fn minc_files_keep_what_they_were() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let p = dir.path().join("a.mnc");
+    let name = p.to_str().expect("a path");
+    let g = geometry(&[5, 4, 3]);
+    let data = values(Component::F32, 60);
+    let mut d = Dictionary::new();
+    d.text("dimension_order", "-Y+Z-X");
+    d.text("storage_data_type", "s");
+    d.text("history", "made here");
+    d.text("patient:full_name", "Nobody");
+    d.set("acquisition:echo_time", Value::Double(0.5));
+    d.set(
+        "acquisition:angles",
+        Value::Array(Samples::F64(vec![1.0, 2.0])),
+    );
+    let save = |personal_details| {
+        let image = Image {
+            geometry: &g,
+            meta: &ItkMeta::from_dictionary(d.clone()),
+            component: Component::F32,
+            pixel: Pixel::Scalar,
+            components: 1,
+            data: &data,
+            compress: true,
+            personal_details,
+        };
+        write(name, Format::Minc, &image, &mut fix()).expect("a MINC file");
+        read(&p, Format::Minc, &mut fix()).expect("what was written")
+    };
+    let (h, s) = save(PersonalDetails::Keep);
+    assert_eq!((h.component, &h.size), (Component::F32, &g.size));
+    assert_eq!(
+        h.dictionary.get_text("dimension_order"),
+        Some(&b"-Y+Z-X"[..])
+    );
+    for (key, value) in d.iter() {
+        assert_eq!(
+            h.dictionary.get(std::str::from_utf8(key).expect("a name")),
+            Some(value)
+        );
+    }
+    for k in 0..3 {
+        assert!((h.spacing[k] - g.spacing[k]).abs() < 1e-12);
+        assert!((h.origin[k] - g.origin[k]).abs() < 1e-12);
+    }
+    let (Samples::F32(s), Samples::F32(written)) =
+        (s, Samples::from_bytes(Component::F32, 60, &data))
+    else {
+        panic!("floats");
+    };
+    // 16 bits for a range of 120.
+    assert!(s.iter().zip(&written).all(|(a, b)| (a - b).abs() < 0.002));
+    let (h, _) = save(PersonalDetails::Remove);
+    assert_eq!(h.dictionary.get("patient:full_name"), None);
+    assert!(h.dictionary.get("acquisition:echo_time").is_some());
+    assert!(
+        !std::fs::read(&p)
+            .expect("a file")
+            .windows(6)
+            .any(|w| w == b"Nobody")
+    );
+}
+
+fn big(values: &[i16]) -> Vec<u8> {
+    values.iter().flat_map(|v| v.to_be_bytes()).collect()
+}
+
+/// A volume of GE's slices is found from any of them.
+#[test]
+fn ge_slices_make_a_volume() {
+    let dir = tempfile::tempdir().expect("a folder");
+    for (file, place, series) in [
+        ("c", 0x41u8, "7"),
+        ("a", 0x43, "7"),
+        ("b", 0x42, "7"),
+        ("x", 0x40, "9"),
+    ] {
+        let mut b = vec![0u8; 6000];
+        let mut put = |at: usize, v: &[u8]| b[at..at + v.len()].copy_from_slice(v);
+        put(3072 + 140, b"SOMEONE");
+        put(4096 + 62, series.as_bytes());
+        put(4096 + 278, b"AXIAL");
+        put(5120 + 88, b"1");
+        // Sixteenths, ones and sixteens in Data General's numbers.
+        put(5120 + 146, &[place, 0x10, 0, 0]);
+        put(5120 + 154, &[0x41, 0x30, 0, 0]);
+        put(5120 + 278, &[0x41, 0x18, 0, 0]);
+        put(5120 + 274, &big(&[3, 2]));
+        b.extend(big(&[i16::from(place); 6]));
+        std::fs::write(dir.path().join(file), &b).expect("a file");
+    }
+    std::fs::write(dir.path().join("notes.txt"), "nothing").expect("a file");
+    let p = dir.path().join("b");
+    assert_eq!(reader_of(&p), Some(Format::Ge4));
+    let (h, s) = read(&p, Format::Ge4, &mut fix()).expect("a volume");
+    assert_eq!((h.size, h.spacing), (vec![3, 2, 3], vec![1.5, 1.5, 3.0]));
+    assert_eq!(
+        h.dictionary.get_text("ITK_PatientID"),
+        Some(&b"SOMEONE"[..])
+    );
+    let expected: Vec<i16> = [0x41, 0x42, 0x43].iter().flat_map(|v| [*v; 6]).collect();
+    assert_eq!(s, Samples::I16(expected));
+}
+
+/// Bruker's frames get their slopes and offsets, and the slices come before the echoes.
+#[test]
+fn bruker_frames_are_put_in_order() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let head = "##TITLE=x\n".repeat(8);
+    let text = "##$VisuCoreFrameCount=4\n##$VisuCoreDim=2\n##$VisuCoreSize=( 2 )\n3 2\n\
+                ##$VisuCoreExtent=( 2 )\n6 8\n##$VisuCoreOrientation=( 1, 9 )\n1 0 0 0 1 0 0 0 1\n\
+                ##$VisuCorePosition=( 2, 3 )\n0 0 0 0 0 5\n##$VisuCoreDataSlope=( 4 )\n1 2 1 1\n\
+                ##$VisuCoreDataOffs=( 4 )\n0 0 0 0.5\n##$VisuCoreWordType=_16BIT_SGN_INT\n\
+                ##$VisuCoreByteOrder=bigEndian\n\
+                ##$VisuFGOrderDesc=( 2 )\n(2, <FG_ECHO>, <>, 0, 1) (2, <FG_SLICE>, <>, 1, 2)\n##END=\n";
+    std::fs::write(dir.path().join("visu_pars"), format!("{head}{text}")).expect("a file");
+    let frames: Vec<i16> = (1..=4).flat_map(|k| [10 * k; 6]).collect();
+    let p = dir.path().join("2dseq");
+    std::fs::write(&p, big(&frames)).expect("a file");
+    assert_eq!(reader_of(&p), Some(Format::Bruker));
+    let (h, s) = read(&p, Format::Bruker, &mut fix()).expect("an image");
+    assert_eq!(
+        (h.size, h.spacing),
+        (vec![3, 2, 2, 2], vec![2.0, 4.0, 5.0, 1.0])
+    );
+    assert_eq!(h.origin, [1.0, 2.0, 0.0, 0.0]);
+    let expected: Vec<f32> = [10.0, 30.0, 40.0, 40.5]
+        .iter()
+        .flat_map(|v| [*v; 6])
+        .collect();
+    assert_eq!(s, Samples::F32(expected));
+
+    // ITK reads any other file in the folder as such an image.
+    let other = dir.path().join("o.nrrd");
+    save(&other, &geometry(&[3, 2, 2]), Component::U8, 1, false).expect("an image");
+    let mut fixed = fix();
+    assert_eq!(format_of(&other, &mut fixed), Some(Format::Nrrd));
+    assert_eq!(fixed.as_slice().len(), 1);
+    let mut itk = Notices::new(UpstreamDefects::Reproduce);
+    assert_eq!(format_of(&other, &mut itk), Some(Format::Bruker));
 }

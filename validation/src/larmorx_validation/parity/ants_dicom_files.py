@@ -856,7 +856,50 @@ def _jpegs(f: _Files) -> None:
                         [pillow(colours, subsampling=sampling)], "jpeg")  # fmt: skip
 
 
+def _wavelets(f: _Files) -> None:
+    """JPEG 2000 in a fragment, in several, a frame each, in a ``.jp2`` file, of other bits than the file says."""
+    from larmorx_validation.parity import ants_jpeg2000_files as pictures
+    from larmorx_validation.parity import jpeg2000_encoder as e
+
+    eight = {"bits": (8, 8, 7, 0)}
+    g8, g16 = pictures.picture(SIZE[::-1]), pictures.picture(SIZE[::-1], "u2")
+    colour = pictures.picture((*SIZE[::-1], 3))
+    stream = lambda x, **kw: pictures.saved(x, "j2k", **{"num_resolutions": 2} | kw)  # noqa: E731
+    f.fragments("j2k_8", image(None, **eight), [stream(g8)], "j2k")
+    f.fragments("j2k_16", image(None), [stream(g16)], "j2k")
+    f.fragments("j2k_lossy", image(None, **eight), [stream(g8, irreversible=True)], "j2klossy")
+    f.fragments("j2k_lossy16", image(None), [stream(g16, irreversible=True)], "j2klossy")
+    f.fragments("j2k_8in16", image(None), [stream(g8)], "j2k")
+    f.fragments("j2k_16in8", image(None, **eight), [stream(g16)], "j2k")
+    whole = stream(g16)
+    f.fragments("j2k_split", image(None), [whole[:80], whole[80:]], "j2k")
+    f.fragments("j2k_padded", image(None), [whole + bytes(5)], "j2k")
+    f.fragments("j2k_cut", image(None), [whole[:-40]], "j2k")
+    f.fragments("j2k_no_end", image(None), [whole[:-2] + b"\1\1"], "j2k")
+    f.fragments("j2k_file", image(None), [pictures.saved(g16, num_resolutions=2)], "j2k")
+    signed = e.encode([f.i12.astype("i4")], e.Options(bits=12, signed=True, levels=1))
+    f.fragments("j2k_signed12", image(None, bits=(16, 12, 11, 1)), [signed], "j2k")
+    f.fragments("j2k_signed12_as16", image(None, bits=(16, 16, 15, 1)), [signed], "j2k")
+    f.fragments("j2k_unsigned12_as_signed", image(None, bits=(16, 12, 11, 1)),
+                [e.encode([f.u12.astype("i4")], e.Options(bits=12, levels=1))], "j2k")  # fmt: skip
+    frames = [stream((s * 16).astype("u2")) for s in f.stack]
+    f.fragments("j2k_frames", image(None, frames=4), frames, "j2k")
+    f.fragments("j2k_frames_few", image(None, frames=4), frames[:3], "j2k")
+    three = {"samples": 3} | eight
+    f.fragments("j2k_rgb", image(None, colour="YBR_RCT", **three), [stream(colour, mct=1)], "j2k")
+    f.fragments("j2k_rgb_apart", image(None, colour="RGB", **three), [stream(colour, mct=0)], "j2k")
+    lossy = stream(colour, mct=1, irreversible=True)
+    f.fragments("j2k_rgb_lossy", image(None, colour="YBR_ICT", **three), [lossy], "j2klossy")
+    f.fragments("j2k_other_size", image(None, size=(6, 5)), [whole], "j2k")
+    parts = e.encode(
+        [f.u12.astype("i4")], e.Options(bits=16, levels=1, parts=1, headers="PPT", starts=True)
+    )
+    f.fragments("j2k_parts", image(None), [parts], "j2k")
+    f.fragments("j2k_main_heads", image(None),
+                [e.encode([f.u12.astype("i4")], e.Options(bits=16, levels=1, headers="PPM", style=e.BYPASS))], "j2k")  # fmt: skip
+
+
 def build(folder: Path) -> None:
     f = _Files(folder)
-    for part in (_ways, _types, _colours, _places, _texts, _runs, _jpegs):
+    for part in (_ways, _types, _colours, _places, _texts, _runs, _jpegs, _wavelets):
         part(f)

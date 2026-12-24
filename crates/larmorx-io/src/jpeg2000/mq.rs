@@ -218,3 +218,96 @@ impl<'a> Raw<'a> {
         self.c >> self.left & 1 == 1
     }
 }
+
+/// The coder of one codeword segment (C.2).
+pub(super) struct Encoder {
+    /// The bytes after one of no meaning, which a carry never reaches.
+    out: Vec<u8>,
+    a: u32,
+    c: u32,
+    left: u32,
+}
+
+impl Encoder {
+    pub fn new() -> Self {
+        Encoder {
+            out: vec![0],
+            a: 0x8000,
+            c: 0,
+            left: 12,
+        }
+    }
+
+    fn byte(&mut self) {
+        let last = self.out.len() - 1;
+        if self.out[last] != 0xff && self.c & 0x0800_0000 != 0 {
+            self.out[last] += 1;
+            self.c &= 0x07ff_ffff;
+        }
+        let bits = if self.out[last] == 0xff { 7 } else { 8 };
+        let shift = 27 - bits;
+        self.out.push((self.c >> shift) as u8);
+        self.c &= (1 << shift) - 1;
+        self.left = bits;
+    }
+
+    #[inline]
+    pub fn bit(&mut self, contexts: &mut Contexts, k: usize, bit: bool) {
+        let (i, more) = contexts.0[k];
+        let qe = STATES[usize::from(i)].qe;
+        self.a -= qe;
+        if bit == more {
+            if self.a & 0x8000 != 0 {
+                self.c += qe;
+                return;
+            }
+            if self.a < qe {
+                self.a = qe;
+            } else {
+                self.c += qe;
+            }
+            contexts.more(k);
+        } else {
+            if self.a < qe {
+                self.c += qe;
+            } else {
+                self.a = qe;
+            }
+            contexts.less(k);
+        }
+        loop {
+            self.a <<= 1;
+            self.c <<= 1;
+            self.left -= 1;
+            if self.left == 0 {
+                self.byte();
+            }
+            if self.a & 0x8000 != 0 {
+                return;
+            }
+        }
+    }
+
+    /// `opj_mqc_numbytes`: the bytes before the one being made, or -1.
+    pub fn count(&self) -> i64 {
+        self.out.len() as i64 - 2
+    }
+
+    /// The end of the segment: its bytes, never one of ones last.
+    pub fn end(mut self) -> Vec<u8> {
+        let top = self.c + self.a;
+        self.c |= 0xffff;
+        if self.c >= top {
+            self.c -= 0x8000;
+        }
+        for _ in 0..2 {
+            self.c <<= self.left;
+            self.byte();
+        }
+        if self.out.last() == Some(&0xff) {
+            self.out.pop();
+        }
+        self.out.remove(0);
+        self.out
+    }
+}

@@ -1141,8 +1141,8 @@ impl ImageStore for FileStore {
         if !path.exists() {
             return Err(ReadError::Missing(name.to_owned()));
         }
-        let format =
-            itk_image::reader_of(path).ok_or_else(|| ReadError::NotImage(name.to_owned()))?;
+        let format = itk_image::format_of(path, notices)
+            .ok_or_else(|| ReadError::NotImage(name.to_owned()))?;
         if format != Format::Nifti {
             return larmorx_core::parallel::with_threads(n_threads, || {
                 let (header, samples) =
@@ -1197,8 +1197,8 @@ impl ImageStore for FileStore {
         if !path.exists() {
             return Err(ReadError::Missing(name.to_owned()));
         }
-        let format =
-            itk_image::reader_of(path).ok_or_else(|| ReadError::NotImage(name.to_owned()))?;
+        let format = itk_image::format_of(path, notices)
+            .ok_or_else(|| ReadError::NotImage(name.to_owned()))?;
         if format != Format::Nifti {
             return itk_image::read_header(path, format, notices)
                 .map(|h| h.geometry())

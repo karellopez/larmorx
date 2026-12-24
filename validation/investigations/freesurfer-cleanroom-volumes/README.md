@@ -98,3 +98,10 @@ takes the segmentation from `mri_fill`'s, and a name is another of the suite's f
 
     scripts/orchestration/boxed.sh 10 python -P validation/investigations/freesurfer-cleanroom-volumes/seeded.py \
         freesurfer_edit_wm target/release/larmorx 80 7000 <scratch>/kept paths
+
+**`coreg_time.py`** (relay 14): the time of `mri_coreg` in fMRIPrep's and recon-all's calls on recorded heads, both programs on 1,
+4 and 8 threads (`results/coreg-time.json`); the two registrations are compared.
+
+**`endless_outcomes.py`** (relay 14): how FreeSurfer's `mri_binarize --fix-vol-topo` ends on a volume that is one sphere already
+(FS-1021). 400 runs of one line on one volume: 199 crashes, 149 of status 0, 30 of status 252, and 22 that did not end in 20 s; so
+the suites count a run without an end there as one of that defect's answers.

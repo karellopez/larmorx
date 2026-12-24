@@ -388,6 +388,24 @@ def test_suffixes_and_companions(tmp_path):
     (tmp_path / "a.hdr").write_bytes(b"h")
     (tmp_path / "a.img").write_bytes(b"i")
     assert key.companions(tmp_path / "a.hdr") == [tmp_path / "a.img"]
+    assert key.suffix("x.gipl.gz") == ".gipl.gz"
+    # ITK's headers with their voxels apart: Stimulate by its name, the others name them inside.
+    for name in ("s.spr", "s.sdt", "t.sdt", "m.mhd", "slice1.raw", "slice2.raw", "m.zraw"):
+        (tmp_path / name).write_bytes(b"x")
+    assert key.companions(tmp_path / "s.spr") == [tmp_path / "s.sdt"]
+    raws = [tmp_path / n for n in ("m.zraw", "slice1.raw", "slice2.raw")]
+    assert key.companions(tmp_path / "m.mhd") == raws
+
+
+def test_hdf5_files_are_compared_by_content_whatever_their_name(tmp_path):
+    h5py = pytest.importorskip("h5py")
+    for name, value in (("a.hdf", 1), ("b.hdf", 1), ("c.hdf", 2)):
+        with h5py.File(tmp_path / name, "w") as f:
+            f.create_dataset("x", data=value, track_times=True)
+    same, _ = compare.same_file(tmp_path / "a.hdf", tmp_path / "b.hdf")
+    assert same
+    same, _ = compare.same_file(tmp_path / "a.hdf", tmp_path / "c.hdf")
+    assert not same
 
 
 # ------------------------------------------------------------------------------------------------

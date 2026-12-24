@@ -59,6 +59,7 @@ PARITY_MODULES = {
     "fsl-prelude": "fsl_prelude",
     "ants-image-math": "ants_image_math",
     "ants-threshold-image": "ants_threshold_image",
+    "ants-image-formats": "ants_image_formats",
     "ants-multiply-images": "ants_multiply_images",
     "ants-smooth-image": "ants_smooth_image",
     "ants-resample-image-by-spacing": "ants_resample_image_by_spacing",

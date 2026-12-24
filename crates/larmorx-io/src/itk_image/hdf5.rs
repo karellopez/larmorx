@@ -37,29 +37,27 @@ fn wrong<T>(path: &Path, e: impl std::fmt::Display) -> Result<T> {
     failed(Format::Hdf5, format!("{}: {e}", path.display()))
 }
 
-fn component_of(t: &Datatype) -> Option<(Component, bool)> {
+/// The component type of a stored type. ITK compares with the machine's own types, so big-endian
+/// numbers are refused.
+fn component_of(t: &Datatype) -> Option<Component> {
     match t {
         Datatype::Integer {
             size,
-            order,
+            order: Order::Le,
             signed,
-        } => {
-            let c = match (size, signed) {
-                (1, false) => Component::U8,
-                (1, true) => Component::I8,
-                (2, false) => Component::U16,
-                (2, true) => Component::I16,
-                (4, false) => Component::U32,
-                (4, true) => Component::I32,
-                (8, false) => Component::U64,
-                (8, true) => Component::I64,
-                _ => return None,
-            };
-            Some((c, *order == Order::Be))
-        }
-        // ITK compares with the machine's own types.
-        Datatype::Float(f) if *f == FloatType::NATIVE_FLOAT => Some((Component::F32, false)),
-        Datatype::Float(f) if *f == FloatType::NATIVE_DOUBLE => Some((Component::F64, false)),
+        } => Some(match (size, signed) {
+            (1, false) => Component::U8,
+            (1, true) => Component::I8,
+            (2, false) => Component::U16,
+            (2, true) => Component::I16,
+            (4, false) => Component::U32,
+            (4, true) => Component::I32,
+            (8, false) => Component::U64,
+            (8, true) => Component::I64,
+            _ => return None,
+        }),
+        Datatype::Float(f) if *f == FloatType::NATIVE_FLOAT => Some(Component::F32),
+        Datatype::Float(f) if *f == FloatType::NATIVE_DOUBLE => Some(Component::F64),
         _ => None,
     }
 }
@@ -68,15 +66,12 @@ fn component_of(t: &Datatype) -> Option<(Component, bool)> {
 fn numbers(f: &File, path: &Path, name: &str, n_threads: usize) -> Result<(Vec<u64>, Samples)> {
     let run = || -> larmorx_hdf5::Result<Option<(Vec<u64>, Samples)>> {
         let info = f.dataset(f.resolve(name)?)?;
-        let Some((component, big)) = component_of(&info.dtype) else {
+        let Some(component) = component_of(&info.dtype) else {
             return Ok(None);
         };
         let raw = f.read_raw(&info, n_threads)?;
         let count = raw.len() / component.size();
-        let mut s = Samples::from_bytes(component, count, &raw);
-        if big {
-            s.swap_bytes();
-        }
+        let s = Samples::from_bytes(component, count, &raw);
         Ok(Some((info.space.dims().to_vec(), s)))
     };
     match run() {
@@ -120,7 +115,7 @@ fn parse(f: &File, path: &Path) -> Result<Header> {
         Ok(i) => i,
         Err(e) => return wrong(path, e),
     };
-    let Some((component, _)) = component_of(&info.dtype) else {
+    let Some(component) = component_of(&info.dtype) else {
         return wrong(path, "unsupported HDF5 data type");
     };
     let mut h = Header::new(Format::Hdf5, component, size[..n].to_vec());

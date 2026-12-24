@@ -20,6 +20,7 @@ SUITES = (
     "ants_image_math",
     "ants_threshold_image",
     "ants_multiply_images",
+    "ants_image_formats",
     "ants_smooth_image",
     "ants_resample_image_by_spacing",
     "ants_resample_image",

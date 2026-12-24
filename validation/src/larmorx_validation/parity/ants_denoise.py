@@ -843,6 +843,12 @@ def all_cases() -> list[AntsCase]:
             "{out}",
             expect="error",
         ),
+        dn(
+            "from-jpeg",
+            OPT,
+            "a JPEG picture, one of ITK's other image formats (ants-image-formats has them all)",
+            *("-d", "2", "-i", "{gen:fmt/j_big.jpg}", "-r", "1", "-o", "{out}"),
+        ),
     ]
 
 

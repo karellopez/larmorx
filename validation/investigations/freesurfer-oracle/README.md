@@ -36,6 +36,12 @@ for the reference runs); `<licence file>` is read in place, never copied into a 
 takes 1.5 to 3 hours at 4 threads; the v8 stream's `mri_synthseg` needs about 23 GiB and
 SynthMorph's deformable step (`fs-synthmorph-reg`) about 18 GiB, so the box must allow them.
 
+One run has a second contrast: `ds000256-sub-CTS203-classic-t2pial` (a child, 2026-12-23 and 24; T1w and T2w of
+OpenNeuro's ds000256), the same command with `-T2 <T2w> -T2pial` after `-no-v8`: 200 steps, among them the T2w's registration
+(`bbregister`), normalisation and mask and the two placements on it. It took 11 hours beside other work (its topology has a
+defect of 13,125 vertices). Its name ends in neither `-classic` nor `-v8`, so the tools that take the six heads by those
+endings are as they were; `mris_place_surface`'s take every run.
+
 ## What a recording holds
 
 ```

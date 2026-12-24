@@ -195,7 +195,7 @@ def main() -> int:
     if len(calls) != count:
         raise SystemExit(f"{len(calls)} recorded calls, the record holds {count}")
     used["recorded calls"] = Counter(w for c in calls for w in set(c[1:]))
-    totals.insert(0, f"{count} recorded calls (six heads, both streams)")
+    totals.insert(0, f"{count} recorded calls (six heads in both streams, one with a T2w image)")
     head = record["other_options_on_a_head"]
     if not all(h["same"] for h in head):
         raise SystemExit("an option on a real head differs")

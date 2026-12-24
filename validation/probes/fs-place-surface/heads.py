@@ -102,10 +102,11 @@ def main(argv: list[str] | None = None) -> int:
             step = str(s.index)
             placed = not {"--curv-map", "--area-map", "--thickness"} & set(s.argv)
             if a.which == "all" or placed == (a.which == "placements"):
-                calls.append((run, step, placed))
+                on = s.argv[s.argv.index("--mmvol") + 2] if "--mmvol" in s.argv else ""
+                calls.append((run, step, placed, on))
 
-    def one(call: tuple[str, str, bool]) -> tuple[bool, str]:
-        run, step, placed = call
+    def one(call: tuple[str, str, bool, str]) -> tuple[bool, str]:
+        run, step, placed, on = call
         name = work / f"{run}-{step}"
         me = shlex.join([sys.executable, "-P", str(Path(__file__).resolve()), "--port", f"{name}.out",
                          str(a.port.resolve()), str(a.threads), a.mode])  # fmt: skip
@@ -117,6 +118,7 @@ def main(argv: list[str] | None = None) -> int:
         text = stream(runs, run, Path(f"{name}.out")) if placed else ""
         ok = said.startswith("REPRODUCED;") and (not placed or "SAME" in text)
         kind = "placement" if placed else "map"
+        text += f" (on the {on} image)" if on else ""
         return ok, f"{run} {step} {kind}: {said} {text}".rstrip()
 
     bad = 0

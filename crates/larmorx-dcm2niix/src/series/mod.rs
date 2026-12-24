@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 AND BSD-3-Clause
-//! From a folder of DICOM files to images: the files found ([`find`]), those that belong together
-//! ([`group`]), their order ([`order`]), the image they make ([`image`]) and where it goes
-//! ([`Output`]). [`convert`] does it all.
+//! From a folder of DICOM files to images: the files found ([`folder`]), those that belong together
+//! ([`group`]), their order ([`order`]), the image they make ([`image`]), what its sidecar tells
+//! ([`sidecar`]) and where it goes ([`Output`]). [`convert`] does it all.
 //!
 //! ```no_run
 //! use larmorx_dcm2niix::series::{Folder, Memory, Options, convert};
@@ -35,6 +35,7 @@ mod output;
 mod place;
 mod protocol;
 mod reshape;
+mod sidecar;
 mod times;
 
 pub use folder::{Converted, FileOrder, convert};
@@ -103,6 +104,30 @@ pub enum Search {
     List,
 }
 
+/// What is written beside an image, or instead of it (`-b`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Sidecar {
+    /// Images only (`n`; the program writes sidecars unless told so).
+    #[default]
+    None,
+    /// The images, each with its sidecar (`y`).
+    Beside,
+    /// The sidecars only (`o`).
+    Only,
+    /// Nothing: the files are read, for tests (`i`).
+    Nothing,
+}
+
+impl Sidecar {
+    fn written(self) -> bool {
+        matches!(self, Sidecar::Beside | Sidecar::Only)
+    }
+
+    fn images(self) -> bool {
+        matches!(self, Sidecar::None | Sidecar::Beside)
+    }
+}
+
 /// How a folder is converted: the program's options by their meaning, with its defaults.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Options {
@@ -148,8 +173,11 @@ pub struct Options {
     /// `-bi`, `-bv`.
     pub bids_subject: String,
     pub bids_session: String,
-    /// The gradient tables' separator: a blank with a sidecar (`-b y`), else a tabulator.
-    pub sidecar: bool,
+    pub sidecar: Sidecar,
+    /// Sidecars without the person's name, number, dates, size (`-ba`).
+    pub anonymous: bool,
+    /// A text file with the person's name beside every image (`-t y`).
+    pub text: bool,
     /// What FreeSurfer's build prints as its own place in the source.
     pub source_place: String,
     /// The threads that read files; 0: one for each processor.
@@ -183,7 +211,9 @@ impl Default for Options {
             diffusion_cycling: -1,
             bids_subject: String::new(),
             bids_session: String::new(),
-            sidecar: false,
+            sidecar: Sidecar::None,
+            anonymous: true,
+            text: false,
             source_place: String::new(),
             n_threads: 1,
         }

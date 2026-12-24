@@ -3,7 +3,8 @@
 //! `NOTICE`, `PROVENANCE.md`), the version inside FreeSurfer 8.2.0, from its own release.
 //!
 //! [`series::convert`] makes a folder of files into images: found, grouped, put in order, stacked and
-//! turned as dcm2niix does, uncompressed so far, with their gradients. For one file, [`read_header`] gives everything dcm2niix keeps of a file's header
+//! turned as dcm2niix does, uncompressed so far, with their gradients and BIDS sidecars. For one file,
+//! [`read_header`] gives everything dcm2niix keeps of a file's header
 //! ([`DicomHeader`], with each field's DICOM element), what differs between the frames of a
 //! multi-frame file ([`Volumes`]), what the program would print and the defects that mattered.
 //! [`read_image`] gives its voxels and their NIfTI header: as they are stored, from run lengths or

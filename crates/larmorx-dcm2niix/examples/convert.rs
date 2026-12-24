@@ -9,13 +9,15 @@ use std::path::PathBuf;
 
 use larmorx_core::defects::UpstreamDefects;
 use larmorx_dcm2niix::Stream;
-use larmorx_dcm2niix::series::{Conflict, Folder, Options, Range16, Search, Stack, Which, convert};
+use larmorx_dcm2niix::series::{
+    Conflict, Folder, Options, Range16, Search, Sidecar, Stack, Which, convert,
+};
 
 fn main() -> io::Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mut o = Options::default();
     let mut out = Folder::default();
-    let mut numbers = Vec::new();
+    let (mut numbers, mut level) = (Vec::new(), None);
     let mut input = PathBuf::new();
     let mut at = args.iter();
     while let Some(option) = at.next() {
@@ -27,6 +29,10 @@ fn main() -> io::Result<()> {
             o.name_endings = false;
             continue;
         }
+        if let Ok(n @ -99..=-1) = option.parse::<i32>() {
+            level = Some(n.unsigned_abs()).filter(|n| *n < 11);
+            continue;
+        }
         let value = at.next().map_or("", String::as_str);
         let first = value.chars().next().unwrap_or(' ').to_ascii_lowercase();
         let yes = !matches!(first, 'n' | '0');
@@ -36,7 +42,17 @@ fn main() -> io::Result<()> {
             "--threads" => o.n_threads = value.parse().unwrap_or(1),
             "--diffCyclingModeGE" => o.diffusion_cycling = value.parse().unwrap_or(-1),
             "-a" => o.by_folder = yes,
-            "-b" => o.sidecar = first == 'y',
+            "-b" => {
+                o.sidecar = match first {
+                    'n' | '0' => Sidecar::None,
+                    'i' => Sidecar::Nothing,
+                    'o' => Sidecar::Only,
+                    _ => Sidecar::Beside,
+                }
+            }
+            "-ba" => o.anonymous = yes,
+            "-bi" => o.bids_subject = value.into(),
+            "-bv" => o.bids_session = value.into(),
             "-c" => o.comment = if value.is_empty() { "\t" } else { value }.into(),
             "-d" => o.depth = value.parse().unwrap_or(5),
             "-f" => o.name = value.into(),
@@ -71,6 +87,7 @@ fn main() -> io::Result<()> {
                 }
             }
             "-s" => o.single_file = yes,
+            "-t" => o.text = yes,
             "-v" => {
                 o.prefs.verbose = match first {
                     'n' | '0' => 0,
@@ -91,13 +108,17 @@ fn main() -> io::Result<()> {
                 _ => o.crop = true,
             },
             "-y" => o.turn_rows = yes,
-            "-z" => o.volumes_apart = first == '3',
+            "-z" => {
+                o.volumes_apart = first == '3';
+                out.gzip = matches!(first, 'i' | 'y' | 'o').then_some(6);
+            }
             _ => {}
         }
     }
     if !numbers.is_empty() && o.which == Which::All {
         o.which = Which::These(numbers);
     }
+    out.gzip = out.gzip.and(level.or(Some(6)));
     let done = convert(&input, &o, &mut out);
     let (mut stdout, mut stderr) = (io::stdout().lock(), io::stderr().lock());
     for (stream, bytes) in done.messages.iter() {

@@ -118,8 +118,7 @@ pub(super) fn range(
 }
 
 /// The slope and intercept of Philips' precise values (PMC3998685) from those of the values shown.
-pub(super) fn precise(d: &DicomHeader) -> [f32; 2] {
-    let [slope, inter, scale] = [d.inten_scale, d.inten_intercept, d.inten_scale_philips];
+pub(super) fn precise([slope, inter, scale]: [f32; 3]) -> [f32; 2] {
     let value = |v: f32| {
         if slope * scale == 0.0 {
             0.0
@@ -147,7 +146,7 @@ pub(super) fn philips_scale(
     if d.manufacturer != Manufacturer::Philips || d.is_scale_varies_enh || scale == 0.0 {
         return;
     }
-    let [to_slope, to_inter] = self::precise(d);
+    let [to_slope, to_inter] = self::precise([slope, inter, scale]);
     if same(inter, to_inter) && same(slope, to_slope) {
         return;
     }
@@ -184,11 +183,16 @@ pub(super) fn philips_scale(
     }
 }
 
-/// Puts volume `order[i]` in place `i`, by exchange: no second image in memory.
+/// Puts volume `order[i]` in place `i`, by exchange: no second image in memory. A damaged series can
+/// have more gradients than its image has volumes: those without a volume move nothing (the original
+/// then reads its list past the end).
 pub(super) fn sort_volumes(voxels: &mut [u8], bytes: usize, order: &[usize]) {
-    let mut at: Vec<usize> = (0..order.len()).collect();
-    for (to, &wanted) in order.iter().enumerate() {
-        let from = at[wanted];
+    let volumes = voxels.len() / bytes.max(1);
+    let mut at: Vec<usize> = (0..volumes).collect();
+    for (to, &wanted) in order.iter().enumerate().take(volumes) {
+        let Some(&from) = at.get(wanted) else {
+            continue;
+        };
         if from == to {
             continue;
         }
@@ -307,7 +311,11 @@ pub(super) fn straighten(
         return None;
     }
     let size = h.pixdim[3];
-    let place = |s: usize| places.map_or(s as f32 * size, |p| p[s]);
+    // (An image turned along the scanner's axes has other slices than those the places tell of.)
+    let place = |s: usize| {
+        let told = places.and_then(|p| p.get(s).copied());
+        told.unwrap_or(s as f32 * size)
+    };
     let highest = place(z - 1).abs();
     // Rows a slice is moved for each mm it lies above the first.
     let rows_per_mm = if notices.fix() {
@@ -604,6 +612,12 @@ mod tests {
         // Volumes 1 and 3 were computed: the measured ones come first.
         sort_volumes(&mut v, 2, &[0, 2, 4, 5, 4, 5]);
         assert_eq!(v, [0, 0, 2, 2, 4, 4, 5, 5, 1, 1, 3, 3]);
+        // More gradients than volumes, and an image without one.
+        let mut v = [0, 0, 1, 1, 2, 2];
+        sort_volumes(&mut v, 2, &[0, 2, 3, 4, 4]);
+        assert_eq!(v, [0, 0, 2, 2, 1, 1]);
+        sort_volumes(&mut v, 8, &[1, 0]);
+        assert_eq!(v, [0, 0, 2, 2, 1, 1]);
     }
 
     #[test]

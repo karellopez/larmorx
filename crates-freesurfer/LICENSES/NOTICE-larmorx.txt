@@ -200,8 +200,9 @@ with Bjoern Hoehrmann's UTF-8 decoder in it. Its licence (MIT License):
   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 miniz 1.15 r4's inflater (miniz.c: tinfl_decompress and the zlib-style mz_inflate functions; Rich
-Geldreich, 2013), translated into Rust in crates/larmorx-core/src/miniz.rs. miniz is released into
-the public domain (the Unlicense).
+Geldreich, 2013), translated into Rust in crates/larmorx-core/src/miniz.rs, and its compressor
+(tdefl_compress), in crates/larmorx-core/src/miniz/deflate.rs. miniz is released into the public
+domain (the Unlicense).
 
 libtiff 3.6.1's error and warning reporting (tif_error.c, tif_warning.c, tif_unix.c's handlers),
 translated into Rust in crates/larmorx-core/src/libtiff.rs, and its reader and writer (directories,

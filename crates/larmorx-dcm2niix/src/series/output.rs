@@ -8,8 +8,11 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use larmorx_core::miniz::deflate::Deflater;
+use larmorx_core::zlib::crc32;
+
 use super::image::VolumeTimes;
-use super::name::{file_free, path_in};
+use super::name::{file_free, make_folders, path_in};
 use super::{Conflict, Gradients};
 use crate::message::{Messages, text};
 use crate::{DicomHeader, Image, NiftiHeader};
@@ -48,6 +51,14 @@ pub trait Output: Send {
         Ok(())
     }
 
+    /// The same where nothing will be written.
+    ///
+    /// # Errors
+    /// As [`Output::ready`].
+    fn ready_to_read(&mut self, input: &Path, log: &mut Messages) -> Result<(), Refused> {
+        self.ready(input, log)
+    }
+
     /// The path (without extension) of the image named `name`; `None`: it is not to be written.
     fn place(&mut self, name: &str, conflict: Conflict, log: &mut Messages) -> Option<PathBuf>;
 
@@ -57,6 +68,22 @@ pub trait Output: Send {
 
     /// The gradients of the image at `path`.
     fn gradients(&mut self, path: &Path, gradients: &Gradients, separator: char) -> io::Result<()>;
+
+    /// The sidecar of the image at `path`, a JSON text.
+    fn sidecar(&mut self, _path: &Path, _text: &[u8]) -> io::Result<()> {
+        Ok(())
+    }
+
+    /// The text file of `-t` of the image at `path`.
+    fn text(&mut self, _path: &Path, _text: &[u8]) -> io::Result<()> {
+        Ok(())
+    }
+
+    /// The files every BIDS dataset has, for the one in `folder` (names of `%h` and `%v`); those that
+    /// are there stay.
+    fn dataset(&mut self, _folder: &Path, _files: &[(&str, String)]) -> io::Result<()> {
+        Ok(())
+    }
 
     /// The series is done; `image`: as it is at the end, for FreeSurfer.
     fn series(&mut self, series: Series, image: Option<Image>);
@@ -69,10 +96,12 @@ pub(super) fn with(path: &Path, more: &str) -> PathBuf {
     name.into()
 }
 
-/// Uncompressed NIfTI files (`.nii`) with their gradient tables, in a folder.
+/// NIfTI files (`.nii`, `.nii.gz`) with their gradient tables and sidecars, in a folder.
 #[derive(Clone, Debug, Default)]
 pub struct Folder {
     pub folder: PathBuf,
+    /// Images compressed at this level, 1 (fast) to 9 (small; `-z i`, `-6`); `None`: as they are.
+    pub gzip: Option<u32>,
     /// Every image written, in order.
     pub written: Vec<PathBuf>,
 }
@@ -81,9 +110,31 @@ impl Folder {
     pub fn new(folder: impl Into<PathBuf>) -> Folder {
         Folder {
             folder: folder.into(),
-            written: Vec::new(),
+            ..Folder::default()
         }
     }
+}
+
+/// A gzip file (RFC 1952) as the original's own compressor writes it (`writeNiiGz`): miniz's bytes, no
+/// name, no time. The compressed bytes go to the file as they are made, not into memory first.
+fn gzip(file: &mut impl Write, parts: &[&[u8]], level: u32) -> io::Result<()> {
+    const PIECE: usize = 1 << 20;
+    let mut out = vec![0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0xff];
+    let mut deflater = Deflater::new(level.min(9));
+    let (mut sum, mut size) = (0, 0u64);
+    for piece in parts.iter().flat_map(|part| part.chunks(PIECE)) {
+        sum = crc32(sum, Some(piece));
+        size += piece.len() as u64;
+        deflater.compress(piece, &mut out);
+        file.write_all(&out)?;
+        out.clear();
+    }
+    deflater.finish(&mut out);
+    // (The size modulo 2^32, as gzip wants it.)
+    for tail in [sum as u32, size as u32] {
+        out.extend(tail.to_le_bytes());
+    }
+    file.write_all(&out)
 }
 
 /// Whether files can be made in a folder: one is, and goes again.
@@ -100,6 +151,16 @@ fn writable(folder: &Path) -> bool {
 
 impl Output for Folder {
     fn ready(&mut self, input: &Path, log: &mut Messages) -> Result<(), Refused> {
+        self.ready_to_read(input, log)?;
+        if !writable(&self.folder) {
+            let shown = self.folder.as_os_str().as_encoded_bytes();
+            log.error(text!["Unable to write to output folder: ", shown, "\n"]);
+            return Err(Refused::ReadOnly);
+        }
+        Ok(())
+    }
+
+    fn ready_to_read(&mut self, input: &Path, log: &mut Messages) -> Result<(), Refused> {
         if self.folder.as_os_str().is_empty() {
             self.folder = input.into();
         }
@@ -107,10 +168,6 @@ impl Output for Folder {
         if !self.folder.is_dir() {
             log.error(text!["Output folder invalid: ", shown, "\n"]);
             return Err(Refused::NoFolder);
-        }
-        if !writable(&self.folder) {
-            log.error(text!["Unable to write to output folder: ", shown, "\n"]);
-            return Err(Refused::ReadOnly);
         }
         Ok(())
     }
@@ -125,11 +182,17 @@ impl Output for Folder {
         header: &NiftiHeader,
         voxels: Cow<'_, [u8]>,
     ) -> io::Result<()> {
-        let path = with(path, ".nii");
-        let mut file = File::create(&path)?;
-        file.write_all(&header.to_bytes())?;
-        file.write_all(&[0; 4])?;
-        file.write_all(&voxels)?;
+        let parts = [&header.to_bytes()[..], &[0; 4], &voxels];
+        let path = if let Some(level) = self.gzip {
+            let path = with(path, ".nii.gz");
+            gzip(&mut File::create(&path)?, &parts, level)?;
+            path
+        } else {
+            let path = with(path, ".nii");
+            let mut file = File::create(&path)?;
+            parts.iter().try_for_each(|part| file.write_all(part))?;
+            path
+        };
         self.written.push(path);
         Ok(())
     }
@@ -143,6 +206,26 @@ impl Output for Folder {
                 ".bvec"
             };
             std::fs::write(with(path, kind), text)?;
+        }
+        Ok(())
+    }
+
+    fn sidecar(&mut self, path: &Path, text: &[u8]) -> io::Result<()> {
+        std::fs::write(with(path, ".json"), text)
+    }
+
+    fn text(&mut self, path: &Path, text: &[u8]) -> io::Result<()> {
+        std::fs::write(with(path, ".txt"), text)
+    }
+
+    fn dataset(&mut self, folder: &Path, files: &[(&str, String)]) -> io::Result<()> {
+        let folder = self.folder.join(folder);
+        make_folders(&folder);
+        for (name, text) in files {
+            let path = folder.join(name);
+            if !path.is_file() {
+                std::fs::write(path, text)?;
+            }
         }
         Ok(())
     }
@@ -162,6 +245,8 @@ pub struct Saved {
 pub struct Memory {
     pub images: Vec<Saved>,
     pub series: Vec<(Series, Option<Image>)>,
+    /// The sidecars, each with the name of its image.
+    pub sidecars: Vec<(String, Vec<u8>)>,
 }
 
 impl Output for Memory {
@@ -193,6 +278,12 @@ impl Output for Memory {
     }
 
     fn gradients(&mut self, _: &Path, _: &Gradients, _: char) -> io::Result<()> {
+        Ok(())
+    }
+
+    fn sidecar(&mut self, path: &Path, text: &[u8]) -> io::Result<()> {
+        let name = path.to_string_lossy().into_owned();
+        self.sidecars.push((name, text.to_vec()));
         Ok(())
     }
 

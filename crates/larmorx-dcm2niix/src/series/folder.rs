@@ -2,8 +2,11 @@
 //! A folder's DICOM files, found, read and converted (`nii_loadDir`, `nii_loadDirCore`,
 //! `nii_loadDirOneDirAtATime`, `singleDICOM`, `searchDirForDICOM`, `nii_dicom_batch.cpp`).
 
+use std::any::Any;
+use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
 use std::fs;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 
 use larmorx_core::defects::{self, Notice, Notices};
@@ -14,7 +17,7 @@ use super::group::Grouping;
 use super::image::{DONE, FAILED, Work};
 use super::order::by_number;
 use super::output::Output;
-use super::{Options, Search};
+use super::{Options, Search, Sidecar};
 use crate::message::{Messages, text};
 use crate::{DicomHeader, HeaderRead, Kind, Volumes, is_dicom, read_header};
 
@@ -157,6 +160,7 @@ pub fn convert(input: &Path, options: &Options, output: &mut dyn Output) -> Conv
         notices: Notices::new(options.prefs.defects),
         found: Vec::new(),
         headers: Vec::new(),
+        placed: HashSet::new(),
     };
     let status = with_threads(options.n_threads, || run.input(input));
     let status = status.unwrap_or_else(|e| {
@@ -180,6 +184,7 @@ struct Run<'a> {
     notices: Notices,
     found: Vec<PathBuf>,
     headers: Vec<DicomHeader>,
+    placed: HashSet<PathBuf>,
 }
 
 impl Run<'_> {
@@ -212,7 +217,12 @@ impl Run<'_> {
             ]);
             return NO_FOLDER;
         }
-        let ready = self.output.ready(Path::new(&folder), &mut self.log);
+        let (output, log) = (&mut *self.output, &mut self.log);
+        let ready = if self.options.sidecar == Sidecar::Nothing {
+            output.ready_to_read(Path::new(&folder), log)
+        } else {
+            output.ready(Path::new(&folder), log)
+        };
         if let Err(status) = ready {
             return match status {
                 super::output::Refused::NoFolder => NO_OUTPUT,
@@ -288,16 +298,19 @@ impl Run<'_> {
             ]);
             return DONE;
         }
-        let read = read_header(file, &self.options.prefs);
+        let (read, failed) = read_guarded(file, self.options);
         self.log.extend(read.messages);
         self.notices.extend(read.notices);
+        if failed {
+            return FAILED;
+        }
         let mut header = read.header;
         if self.options.by_series_number && self.options.prefs.freesurfer {
             header.series_uid_crc = header.series_num as u32;
         }
         let files = [file.to_path_buf()];
         let status = self.work(&files, vec![header], parent, |work| {
-            work.convert(vec![0], &read.volumes)
+            work.guarded(vec![0], &read.volumes)
         });
         self.found.extend(files);
         status
@@ -319,6 +332,7 @@ impl Run<'_> {
             output: self.output,
             log: std::mem::take(&mut self.log),
             notices: std::mem::replace(&mut self.notices, Notices::new(self.options.prefs.defects)),
+            placed: &mut self.placed,
             before: self.headers.len(),
             told: super::image::Told::default(),
         };
@@ -348,11 +362,12 @@ impl Run<'_> {
             let mut ended = Ended::default();
             let mut before = Volumes::default();
             for batch in files.chunks(AT_ONCE) {
-                let read: Vec<HeaderRead> = batch
+                let read: Vec<(HeaderRead, bool)> = batch
                     .par_iter()
-                    .map(|file| read_header(file, &options.prefs))
+                    .map(|file| read_guarded(file, options))
                     .collect();
-                for read in read {
+                for (read, failed) in read {
+                    ended.failed |= failed;
                     before = work.take(read, before, &mut ended);
                 }
             }
@@ -382,6 +397,35 @@ impl Run<'_> {
     }
 }
 
+/// A fault of larmorx itself, told as an error of the file it happened in.
+fn fault(file: &Path, cause: &(dyn Any + Send)) -> Vec<u8> {
+    let cause = match (cause.downcast_ref::<&str>(), cause.downcast_ref::<String>()) {
+        (Some(cause), _) => *cause,
+        (_, Some(cause)) => cause,
+        _ => "unknown",
+    };
+    text![
+        "larmorx could not convert ",
+        file.as_os_str().as_encoded_bytes(),
+        " and what belongs to it: ",
+        cause,
+        ". The fault is larmorx's, not your files': please report it at https://github.com/karellopez/larmorx/issues\n"
+    ]
+}
+
+/// Reads a file's header; where that fails by a fault of larmorx, the file is not converted.
+fn read_guarded(file: &Path, options: &Options) -> (HeaderRead, bool) {
+    match catch_unwind(AssertUnwindSafe(|| read_header(file, &options.prefs))) {
+        Ok(read) => (read, false),
+        Err(cause) => {
+            let mut read = HeaderRead::default();
+            read.header.is_valid = false;
+            read.messages.error(fault(file, &*cause));
+            (read, true)
+        }
+    }
+}
+
 /// How many files became images, and whether any failed.
 #[derive(Default)]
 struct Ended {
@@ -402,6 +446,16 @@ impl Ended {
 }
 
 impl Work<'_> {
+    /// Converts one series. A fault of larmorx ends that series alone.
+    fn guarded(&mut self, files: Vec<usize>, frames: &Volumes) -> i32 {
+        let i = files[0];
+        let done = catch_unwind(AssertUnwindSafe(|| self.convert(files, frames)));
+        done.unwrap_or_else(|cause| {
+            self.log.error(fault(&self.files[i], &*cause));
+            FAILED
+        })
+    }
+
     /// Takes a file's header; a file of several volumes is converted at once, as what differs
     /// between its frames is large. What the original's frames' memory holds after it.
     fn take(&mut self, read: HeaderRead, before: Volumes, ended: &mut Ended) -> Volumes {
@@ -436,7 +490,7 @@ impl Work<'_> {
             );
         }
         if whole && (options.search == Search::No || self.notices.reproduce()) {
-            let status = self.convert(vec![i], &frames);
+            let status = self.guarded(vec![i], &frames);
             ended.note(status, 1);
         }
         if compressed && !ended.compressed && options.prefs.jpeg2000 {
@@ -494,7 +548,7 @@ impl Work<'_> {
                     kept
                 };
                 let n = sorted.len();
-                let status = self.convert(sorted, frames);
+                let status = self.guarded(sorted, frames);
                 ended.note(status, n);
             }
         }

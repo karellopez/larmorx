@@ -39,6 +39,8 @@ SERIES = {
     "series": "-f %f_%p_%t_%s",
     "series stacked": "-m y -y n -v 1 -f %s_%4r_%d",
     "series apart": "-m o -x i -l y -p n -z 3 -f %s_%m_%z",
+    "sidecars": "-b o -ba n -f %s_%r",
+    "sidecars guessed": "-b y -y n -m y -c seen_twice -f %h",
 }
 
 # What the command prints of itself.
@@ -74,9 +76,9 @@ def series(program: Path, options: str, folder: Path) -> str:
             shown = OWN.sub("", printed.decode("utf-8", "replace"))
             shown = shown.replace(str(out), "OUT").replace(str(at), "IN").replace("\\", "/")
             text += shown + "\n" * (bool(shown) and not shown.endswith("\n"))
-        for path in sorted(out.iterdir()):
+        for path in sorted(p for p in out.rglob("*") if p.is_file()):
             data = path.read_bytes()
-            text += f"{path.name} {len(data)} {hashed(data):016x}\n"
+            text += f"{path.relative_to(out)} {len(data)} {hashed(data):016x}\n"
         return text
 
 
@@ -109,11 +111,12 @@ def main() -> int:
     args = ap.parse_args()
     different = 0
     for name, options in SERIES.items():
-        if (args.folder / f"{name}.txt").exists():
-            ours = (args.folder / f"{name}.txt").read_text("utf-8")
+        kept = args.folder / name
+        if (kept / f"{name}.txt").exists():
+            ours = (kept / f"{name}.txt").read_text("utf-8")
             listed = [line[4:] for line in ours.splitlines() if line.startswith("=== ")]
             program = args.oracle / "bin/dcm2niix"
-            text = "".join(series(program, options, args.folder / f"in{i}") for i in listed)
+            text = "".join(series(program, options, kept / f"in{i}") for i in listed)
             different += told(name, len(listed), text, ours)
     for name, (program, options) in OPTIONS.items():
         if not (args.folder / f"{name}.txt").exists():

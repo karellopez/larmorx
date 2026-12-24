@@ -11,6 +11,9 @@ g++ -O2 -ffp-contract=off -o $W/model $D/model.cpp
 scripts/orchestration/boxed.sh 4 python -P $D/check.py --model $W/model --work $W [--heads ds005454-sub-16] [--double]
 ```
 
+`diagnostics.cpp` is `fs_inflate_diagnostics`, which the open tool runs for `-v` and `-w`: `../freesurfer-volume-probe/build.sh <workspace> <output> $D/diagnostics.cpp` (the unit oracle's compiler and libraries). FreeSurfer's own program is never given these options (the
+licence check would print the licence file); this one passes the check by FreeSurfer's own switch and turns its diagnostics on only after the surface is read.
+
 ## Results (relay 46, 2026-12-23)
 
 All 24 recorded files (six heads, both hemispheres, `?h.inflated.nofix` and `?h.inflated`) and the twelve `?h.sulc`: **0 vertices and 0 values differ**. Two mistakes on the way: the time step 0.9 is a `float` in FreeSurfer's step (the texts said 0.9: corrected in

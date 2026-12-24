@@ -163,11 +163,28 @@ pub fn python_program(args: &[String]) -> Option<PythonProgram> {
 
 /// The data that the command `args` (program name first) needs and does not find, which the Python
 /// package's console script fetches before it runs the command (`python/larmorx/cli`): FreeSurfer's
-/// atlases. The standalone program fetches nothing: the tool says what is missing.
+/// atlases, the surface registration's named standards. The standalone program fetches nothing: the
+/// tool says what is missing.
 pub fn data_needed(args: &[String]) -> Option<freesurfer::Data> {
     let rest = args.get(1..)?;
     let (globals, k) = parse_globals(rest).ok()?;
     let (family, tool) = (rest.get(k)?, rest.get(k + 1)?);
+    if family == "surface" {
+        let (folder, files) = larmorx_surface_registration::cli::to_fetch(&rest[k + 2..])?;
+        let files = files.into_iter();
+        return Some(freesurfer::Data {
+            what: "the fsLR standard sphere and its sulcal depth",
+            folder,
+            files: files
+                .map(|f| larmorx_fs_classic::talairach::atlas::ToFetch {
+                    name: f.name,
+                    url: f.url,
+                    bytes: f.bytes,
+                    sha256: f.sha256,
+                })
+                .collect(),
+        });
+    }
     if family != "freesurfer" || globals.implementation == Some(Implementation::Replica) {
         return None;
     }
@@ -199,7 +216,7 @@ pub const FAMILIES: &[(&str, &[&str])] = &[
     ("tedana", larmorx_tedana::cli::TOOLS),
     ("sdcflows", SDCFLOWS_TOOLS),
     ("nipype", NIPYPE_TOOLS),
-    ("workbench", WORKBENCH_TOOLS),
+    ("workbench", larmorx_workbench::cli::TOOLS),
 ];
 
 /// The programs that stand where a family does, `larmorx <program> <the original's arguments>`, with what
@@ -211,10 +228,6 @@ pub const PROGRAMS: &[(&str, &str)] = &[(
 
 /// sdcflows' BIDS app (`larmorx.sdcflows.run_app`), a Python program.
 const SDCFLOWS_TOOLS: &[&str] = &["sdcflows"];
-
-/// Connectome Workbench's program, whose commands are its first argument: a replica only so far
-/// (`larmorx-gpl`'s program; no clean room yet).
-const WORKBENCH_TOOLS: &[&str] = &["wb_command"];
 
 /// nipype's interface runner, `nipypecli run` (`larmorx.nipype.run`), a Python program.
 const NIPYPE_TOOLS: &[&str] = &["run"];
@@ -536,6 +549,8 @@ fn run_tool(
         "surface" => larmorx_surface_registration::cli::run_given(tool, args, &given, out, err),
         // tedana's t2smap: the clean-room original (the replica is larmorx-gpl's program)
         "tedana" => larmorx_tedana::cli::run_given(tool, args, &given, out, err),
+        // Connectome Workbench's wb_command: the clean room (the replica is larmorx-gpl's program)
+        "workbench" => larmorx_workbench::cli::run_given(tool, args, &given, out, err),
         "sdcflows" | "nipype" if let Some((what, form)) = python_program_name(family, tool) => {
             let written = writeln!(
                 err,
@@ -668,6 +683,10 @@ fn usage(prog: &str) -> String {
         replica::LARMORX_FREESURFER.licence,
         many.join(", ")
     );
+    let programs_here: String = PROGRAMS
+        .iter()
+        .map(|(name, what)| format!("  {name:<8} {what}\n"))
+        .collect();
     let replicas: String = few
         .iter()
         .map(|r| match r.package() {
@@ -1165,9 +1184,19 @@ mod tests {
                 && err.contains("larmorx-freesurfer"),
             "{err}"
         );
-        // only a freesurfer command asks for data
+        // only a freesurfer command and the surface registration's named standard ask for data
         let args = ["lx", "fsl", "bet", "in", "out"].map(str::to_owned);
         assert!(data_needed(&args).is_none());
+        let line = "lx surface register --sphere lh.sphere --map lh.sulc --out o --reference";
+        let args: Vec<String> = line.split(' ').map(str::to_owned).collect();
+        assert!(
+            data_needed(&args).is_none(),
+            "a wrong command line needs nothing"
+        );
+        let args = [&args[..], &["fsLR".to_owned()]].concat();
+        if let Some(d) = data_needed(&args) {
+            assert!(d.folder.ends_with("fsLR-164k") && !d.files.is_empty());
+        }
     }
 
     #[test]

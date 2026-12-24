@@ -48,6 +48,18 @@ def replica_find(family: str, tool: str, dirs: list[str]) -> Path | None:
     ``PATH``), or ``None`` (not found, or built in); ``ValueError`` if the variable names no
     file, ``KeyError`` if the tool has no replica."""
 
+def workbench_commands() -> list[str]:
+    """The commands of ``wb_command`` that larmorx's clean room has (``-metric-mask``, ...)."""
+
+def workbench_run(
+    args: list[str],
+    cwd: str | None = None,
+    n_threads: int = 0,
+    upstream_defects: str = "fix",
+) -> tuple[int, str, str]:
+    """Run the clean room's ``wb_command`` with these arguments in this process:
+    ``(exit status, standard output, standard error)``; relative names start in ``cwd``."""
+
 def tedana_t2smap_cleanroom(
     args: list[str],
     env: list[tuple[str, str]],
@@ -1130,6 +1142,17 @@ def surface_read_map(path: Path) -> np.ndarray:
 
 def surface_write_sphere(path: Path, points: np.ndarray, faces: np.ndarray, structure: str) -> None:
     """Writes a sphere's GIFTI file (:meth:`larmorx.surface.Surface.save_sphere`)."""
+
+def surface_is_freesurfer_map(path: str | Path) -> bool:
+    """Whether a map's file is FreeSurfer's own."""
+
+def surface_standard_files(name: str) -> tuple[Path, list[tuple[str, str, int, str]]]:
+    """The folder of a named standard's files in larmorx's data cache, and those still missing."""
+
+def surface_standard(
+    name: str, hemisphere: str | None, structure: str
+) -> tuple[tuple[np.ndarray, np.ndarray], str, np.ndarray]:
+    """A named standard's sphere (positions, triangles; the part of the brain) and its map."""
 
 def surface_register(
     person: tuple[np.ndarray, np.ndarray],

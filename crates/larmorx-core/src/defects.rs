@@ -605,6 +605,10 @@ defects! {
         "-volume-to-surface-mapping converts the ends of the box of voxels around a vertex to 32-bit integers without a check: beyond 2147483647 voxels the box is empty and the vertex gets 0";
     WB_24 = "WB-24", "wb_command", true,
         "-volume-to-surface-mapping -myelin-style does not compare the thickness metric's number of vertices with the surface's: missing ones are read from the memory behind it";
+    WB_25 = "WB-25", "wb_command", true,
+        "a triangle whose corners lie on one line can get an inside from the rounding of single precision: it then counts as a half-plane, and points far from it get its distance, side or weights";
+    WB_26 = "WB-26", "wb_command", true,
+        "distances along a surface from a vertex that lies on the line of the edge across from it, straight over that edge, count only their part along the edge: the vertex beyond it seems nearer than it is";
     SDC_12 = "SDC-12", "sdcflows", true,
         "ReorientImageAndMetadata checks the upper-cased orientation code but reorients to the code as given, so a lower-case one fails in nibabel";
     SDC_14 = "SDC-14", "sdcflows", true,
@@ -4291,6 +4295,10 @@ defects! {
         "mris_fix_topology -edge_table 1: when an edge whose list of crossing edges is incomplete (more than 1,000) is tested after another edge was added in the same pass, the crossing test revises its arc set before it was ever made (a null pointer): FreeSurfer ends with a segmentation fault (status 139); larmorx makes the set by default (the test then answers as on any other edge), reproduce: status 139, noted";
     FS_1577 = "FS-1577", "FreeSurfer", true,
         "mris_fix_topology with FREESURFER_intersectDefectEdges_old and _new both set checks its two crossing tests against each other and, when they disagree, prints a message and crashes on purpose (status 139; its further diagnostic lines, which print memory addresses, are not reproduced); larmorx keeps the one-by-one test's answer by default, reproduce: the message and status 139, noted";
+    FS_1756 = "FS-1756", "FreeSurfer", true,
+        "mris_fix_topology's last step takes the faces that cut each other out of other positions than those it writes: it reports none left and its file keeps them (14 to 754 pairs in recon-all's recorded files); corrected: taken out of the surface that is written (reproduce: FreeSurfer's file)";
+    FS_1759 = "FS-1759", "FreeSurfer", true,
+        "mri_em_register -trans 0, -max_angle 0 and fewer than one step (-steps, -s) make a search that never ends; larmorx looks at a range of one value once, and fewer than one step is an error, in both modes";
     FS_1800 = "FS-1800", "FreeSurfer", true,
         "labelling the thin white matter of the temporal lobe (mri_ca_label -tl): a sheet of white matter that reaches a face of the volume is continued outside it, in other memory";
     FS_1801 = "FS-1801", "FreeSurfer", true,
@@ -4411,6 +4419,50 @@ defects! {
         "mri_diff of two morphs (.m3z) of which one cannot be read crashes (status 139) after the reader's message; larmorx ends with status 1 (reproduce: status 139), noted";
     FS_2102 = "FS-2102", "FreeSurfer", true,
         "mri_diff --merge-edits of volumes of different sizes takes other voxels, or memory outside the smaller one; larmorx ends with a clear error, status 1 (reproduce: FreeSurfer's voxels where they are inside the volume), noted";
+    FS_2103 = "FS-2103", "FreeSurfer", true,
+        "mri_convert of a DICOM series that gives several images (the echoes, phases or scales of one enhanced file, or --dcm2niix-no-ForceStackSameSeries) writes the images as they were read: the options that change an image reach the last one only, and one that makes a new volume (-c, --out_orientation, -odt, ...) ends in memory contents or a crash; larmorx applies the options to every image by default (reproduce: the images as read, and status 139 where FreeSurfer writes freed memory), noted";
+    FS_2104 = "FS-2104", "FreeSurfer", true,
+        "the names mri_convert gives the several images of a DICOM series: two images with the same ending are written into one file, the second over the first; a folder's name with .gz or a name without an extension gives a wrong name; larmorx numbers equal names and looks at the file's own name only (reproduce: FreeSurfer's names), noted";
+    FS_2105 = "FS-2105", "FreeSurfer", false,
+        "every program but mri_convert that reads a DICOM file whose series gives several images takes the last one without a word (of an enhanced file with magnitude and phase images, the phase); kept in both modes, noted: convert the series with mri_convert and choose the file";
+    FS_2106 = "FS-2106", "FreeSurfer", true,
+        "a program that reads a second DICOM series in one run takes the first one's images again after freeing them: it crashes or reads memory contents; larmorx reads each series by itself (reproduce: status 134), noted";
+    FS_2107 = "FS-2107", "FreeSurfer", true,
+        "the scale factor MGH's scanners put in the comment of a DICOM file is not undone for a series of one file, and goes to other slices when the factors told are not one for each slice; larmorx gives every slice its own file's factor by default (reproduce: FreeSurfer's), noted";
+    FS_2108 = "FS-2108", "FreeSurfer", true,
+        "an option in mri_convert's --dcm2niix-opts without '=', or a comma in the folder of --dcm2niix-outdir, crashes the program (status 139); larmorx says which option has no value, status 1, and takes the folder's name whole (reproduce: status 139), noted";
+    FS_2109 = "FS-2109", "FreeSurfer", true,
+        "mri_convert --dcm2niix-singlefile ignores every other option of dcm2niix without a word (--dcm2niix-opts, --dcm2niix-outdir, -dcm2niix-createBIDS, --dcm2niix-no-ForceStackSameSeries, --dcm2niix-info-dump); larmorx follows them by default (reproduce: ignored), noted";
+    FS_2110 = "FS-2110", "FreeSurfer", true,
+        "a DICOM file whose series gives no image ends every program with status 1 and no error message; larmorx says that no image could be made from it (reproduce: no message), noted";
+    FS_2111 = "FS-2111", "FreeSurfer", true,
+        "mri_convert --dcm2niix-info-dump of a DICOM series that gives no image crashes (status 139) and leaves an empty file; larmorx ends with an error, status 1 (reproduce: status 139), noted";
+    FS_2112 = "FS-2112", "FreeSurfer", true,
+        "mri_convert --first-dicom ends with 'ERROR: there is no first dicom file', status 1, for every DICOM file: the default reader never tells the first file; larmorx writes it by default (reproduce: the error), noted";
+    FS_2113 = "FS-2113", "FreeSurfer", false,
+        "mri_convert's options for FreeSurfer's older DICOM loaders (-dicomread0, -dicomread2, --sdcmlist, --auto-slice-res, --swap-slice-res, ...) do nothing without --no-dcm2niix, and nothing says so; kept in both modes, noted";
+    FS_2114 = "FS-2114", "FreeSurfer", true,
+        "mri_convert --dcm2niix-dicom-flist with a list whose name does not end in .txt ends with 'Unable to find any DICOM images in <list>'; larmorx says that the name must end in .txt (reproduce: FreeSurfer's message), noted";
+    FS_2115 = "FS-2115", "FreeSurfer", false,
+        "the name of a DICOM folder, or a value of --dcm2niix-opts, of 512 bytes or more is written past its room (memory corruption); larmorx takes it whole in both modes, noted";
+    FS_2116 = "FS-2116", "FreeSurfer", true,
+        "one of several images of a DICOM series that no FreeSurfer volume can hold (colour): mri_convert crashes (status 139) when it writes them, or writes none at all when it is the last; larmorx leaves that image out, with the reader's message (reproduce: FreeSurfer's end), noted";
+    FS_2117 = "FS-2117", "FreeSurfer", true,
+        "mri_convert --dcm2niix-info-dump says 'AcquisitionType unknown' for a series that tells it is 2D; larmorx says 2D by default (reproduce: unknown), noted";
+    FS_2118 = "FS-2118", "FreeSurfer", true,
+        "a Siemens DICOM series that tells no inversion time gets a TI of -1 ms, the other makers' 0; larmorx gives 0 to all by default (reproduce: -1), noted";
+    FS_2119 = "FS-2119", "FreeSurfer", true,
+        "the gradient directions of a Philips DICOM series are given as scanner directions (<name>.scanner_space.bvecs) though they are along the image's axes, as every other maker's: a program that turns them turns them twice; larmorx says voxel space by default (reproduce: scanner), noted";
+    FS_2120 = "FS-2120", "FreeSurfer", true,
+        "mri_convert --no-rescale-dicom (or FS_RESCALE_DICOM=0) does nothing for the default DICOM reader: the values come out scaled all the same, and only NII_RESCALE_OFF, which no text names, turns it off; larmorx leaves the values as they are by default (reproduce: scaled), noted";
+    FS_2121 = "FS-2121", "FreeSurfer", true,
+        "mri_convert --bvec-scanner (or FS_DESIRED_BVEC_SPACE=1) does nothing for the default DICOM reader: the gradient directions stay along the image's axes; larmorx gives scanner directions by default (reproduce: the image's), noted";
+    FS_2122 = "FS-2122", "FreeSurfer", true,
+        "mri_convert --dcm2niix-opts f=<pattern>: %f, the name of the folder of the files, gives nothing; larmorx gives the folder's name by default (reproduce: nothing), noted";
+    FS_2123 = "FS-2123", "FreeSurfer", true,
+        "a DICOM series with fewer scale factors of MGH's scanners than slices (files without one, or files that hold a volume each): the slices past the last factor are divided by memory contents; larmorx gives every slice its own file's factor by default (reproduce: 1 there), noted";
+    FS_2124 = "FS-2124", "FreeSurfer", true,
+        "a NIfTI image (or a DICOM series) whose sform has other voxel sizes than its pixdim, as a sheared or scaled one has: FreeSurfer warns ('voxels sizes are inconsistent') and takes the directions of the one with the sizes of the other, so the voxels lie elsewhere than the sform says; larmorx takes the sform's own sizes by default (reproduce: pixdim's), noted";
     FS_1578 = "FS-1578", "FreeSurfer", true,
         "mris_fix_topology -save builds each file name (the folder, a slash and the file's own name) in a 500-byte buffer: a folder name long enough to make a name of 500 bytes or more overflows it (undefined behaviour); larmorx writes the whole name in both modes, noted";
     FS_1579 = "FS-1579", "FreeSurfer", true,
@@ -4503,6 +4555,8 @@ defects! {
         "mris_register -L with a classifier that has no colour table: FreeSurfer prints two errors and goes on with the label numbered 0, whatever name was given; larmorx ends with an error by default (rule B), noted; reproduce: FreeSurfer's registration";
     FS_2022 = "FS-2022", "FreeSurfer", true,
         "mris_register -L with a label that holds a vertex the surface does not have (or one far from the classifier's sphere): FreeSurfer reads outside its tables; larmorx ends with an error that names the vertex by default (rule B), noted; reproduce: a crash's status, 139";
+    FS_2023 = "FS-2023", "FreeSurfer", true,
+        "FreeSurfer's scripts (bbregister, mri_nu_correct.mni, vertexvol, pctsurfcon, seg2cc and others) and mri_vol2vol, mri_surf2surf and mri_label2label end at once where FREESURFER_HOME is not set (mri_vol2vol also without SUBJECTS_DIR), or the folder holds no sources.csh, although most calls read nothing there; larmorx asks for a folder only where it reads one of its files by default, without a notice (reproduce: FreeSurfer's messages and status 1)";
     FS_1461 = "FS-1461", "FreeSurfer", true,
         "mri_ca_normalize moves a control point whose neighbourhood is not uniform to the first uniform neighbour it finds, but gives the point the neighbour's row offset as its slice offset, so the point lands on another voxel than the one found uniform (and the region's intensity peak is taken there); larmorx moves it to the neighbour found by default (reproduce: FreeSurfer's voxel), noted when they differ";
     FS_1462 = "FS-1462", "FreeSurfer", true,
@@ -4919,6 +4973,8 @@ defects! {
         "mri_fwhm --median of a series that is not of floats takes, for the last slices of a frame, the first slices of the next frame into its window (after the last frame, memory outside the volume); larmorx repeats the frame's last slice, as for every other face, by default (reproduce: FreeSurfer's window; after the last frame the last slice), noted";
     FS_2232 = "FS-2232", "FreeSurfer", true,
         "mri_fwhm --ar2 of a volume of one frame has no variance, goes on without it and crashes; larmorx ends after the message by default, status 1 (reproduce: status 139), noted";
+    FS_2233 = "FS-2233", "FreeSurfer", true,
+        "mri_nu_correct.mni --mask with N4 (--ants-n4, recon-all's way) always ends with status 1: its script names the mask in a way AntsN4BiasFieldCorrectionFs does not know; larmorx gives it the mask by default (reproduce: FreeSurfer's end), noted";
     FS_1737 = "FS-1737", "FreeSurfer", true,
         "talairach_avi given a volume of 32-bit integers or of unsigned 16-bit integers ends with ERROR: mpr2mni305 failed and exit status 1 (its Analyze reader: unrecognized data type), although the volume is a head like any other; corrected: the volume is registered";
     FS_1738 = "FS-1738", "FreeSurfer", true,
@@ -4931,10 +4987,18 @@ defects! {
         "mri_segstats --reg and --regheader put the input into a volume of the segmentation's type: with a segmentation of whole numbers (every aseg) its values are rounded, with one of bytes also cut at 0 and 255, before their statistics";
     FS_1742 = "FS-1742", "FreeSurfer", true,
         "mri_concat --paired-* crashes where an earlier step (--combine, --mtx, --gmean, --asl, --rms) left an odd number of frames; larmorx ends with the program's own message for one, status 1";
+    FS_1743 = "FS-1743", "FreeSurfer", true,
+        "mri_convert --like of a volume of several frames makes a volume of one frame on the other's grid and writes the later frames past its end (a crash); larmorx gives every frame";
+    FS_1744 = "FS-1744", "FreeSurfer", true,
+        "mri_convert --downsample with a factor that does not divide the volume's extent reads voxels past the volume's end (a crash, or nothing seen: the values are not used); larmorx does not read them";
+    FS_1745 = "FS-1745", "FreeSurfer", true,
+        "mri_convert --like without a transform puts the input where its file says it lies: what the command line says of the input's voxel sizes, directions and centre (-iis, -iid, -io, -ic, -dic, --left-right-reverse, ...) is not seen; larmorx uses it";
     FS_1648 = "FS-1648", "FreeSurfer", true,
         "mris_label2annot takes a label's vertex number equal to the surface's number of vertices (one past the last) for a vertex and writes outside its memory (an abort, or what it holds of the first vertex changed, as its memory falls); larmorx ends with the program's own message for a vertex out of range and status 1 by default (reproduce: the point left out)";
     FS_1649 = "FS-1649", "FreeSurfer", true,
         "mris_label2annot with more than 1,000 label files writes over its own settings (the 1,001st label is read as the subjects folder, the next two as the hemisphere and the subject) and fails; larmorx reads every label by default (reproduce: FreeSurfer's failure)";
+    FS_1751 = "FS-1751", "FreeSurfer", true,
+        "mris_sphere whose output surface cannot be written (a folder that is not there) prints the writer's messages, then its usual last lines (mris_sphere done), and ends with status 0: a script goes on without the file; larmorx prints the same lines and ends with status 1 by default (reproduce: status 0)";
     FS_1940 = "FS-1940", "FreeSurfer", true,
         "mris_label2annot aborts (checked buffers) for a file's name of 1,000 bytes or more, a hemisphere's name of 15 or more and a line of its report of 1,024 or more (a vertex of some 200 labels), skips a label file found through the colour table whose name is that long, and prints no working folder of 2,000 bytes or more; larmorx keeps the whole text by default (reproduce: the aborts)";
     FS_1941 = "FS-1941", "FreeSurfer", true,

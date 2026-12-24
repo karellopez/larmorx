@@ -437,6 +437,44 @@ const CASES: &[Case] = &[
         mode: "fix",
         status: 0,
     },
+    // a vertex on the line of the edge across from it (WB-26)
+    Case {
+        id: "dilate-row",
+        tool: "workbench wb_command -metric-dilate",
+        args: "row.func.gii|row.surf.gii|10|out.func.gii|-nearest|-disable-provenance",
+        mode: "fix",
+        status: 0,
+    },
+    Case {
+        id: "dilate-row.reproduce",
+        tool: "workbench wb_command -metric-dilate",
+        args: "row.func.gii|row.surf.gii|10|out.func.gii|-nearest|-disable-provenance",
+        mode: "reproduce",
+        status: 0,
+    },
+    // a triangle without an inside that rounding gives one (WB-25)
+    Case {
+        id: "distance-thin",
+        tool: "workbench wb_command -create-signed-distance-volume",
+        args: "thin.surf.gii|thin.nii|out.nii|-disable-provenance",
+        mode: "fix",
+        status: 0,
+    },
+    Case {
+        id: "distance-thin.reproduce",
+        tool: "workbench wb_command -create-signed-distance-volume",
+        args: "thin.surf.gii|thin.nii|out.nii|-disable-provenance",
+        mode: "reproduce",
+        status: 0,
+    },
+    // a bell without a width: NaN of either sign
+    Case {
+        id: "map-ribbon-pinched.reproduce",
+        tool: "workbench wb_command -volume-to-surface-mapping",
+        args: "series.nii|pinched.surf.gii|out.func.gii|-ribbon-constrained|pinched-inner.surf.gii|pinched-outer.surf.gii|-gaussian|0.5|-output-weights-text|weights.txt|-disable-provenance",
+        mode: "reproduce",
+        status: 0,
+    },
     // displacements in millimetres, and FNIRT's
     Case {
         id: "warp",
@@ -1009,6 +1047,53 @@ fn write_inputs(dir: &Path) {
     );
     put("one.nii", &nifti(1));
     put("two.nii", &nifti(2));
+    // the third vertex lies between the first two, in a triangle without a height
+    let row = [0, 0, 0, 2, 0, 0, 1, 0, 0, 1, 3, 0, 1, -2, 0].map(|x: i8| f32::from(x));
+    let faces = [0, 2, 1, 0, 1, 3, 0, 4, 2, 2, 4, 1];
+    put("row.surf.gii", surface(&row, &faces).as_bytes());
+    let known = on(&[0.0, 0.0, 0.0, 7.0, 9.0], "known");
+    put("row.func.gii", gifti(&[known]).as_bytes());
+    // a triangle whose last two corners are at one place, found by random testing, beside another one
+    let thin = [
+        [-1.435_140_6, -1.504_861_4, 2.890_542_5],
+        [-1.458_686_1, -2.251_526_6, -7.053_332],
+        [-1.458_686_1, -2.251_526_6, -7.053_332],
+        [4.0, -9.0, -2.0],
+    ];
+    let faces = [0, 1, 2, 0, 3, 1];
+    put(
+        "thin.surf.gii",
+        surface(thin.as_flattened(), &faces).as_bytes(),
+    );
+    let around = [
+        [1.5, 0.0, 0.0, -4.0],
+        [0.0, 1.5, 0.0, -6.0],
+        [0.0, 0.0, 1.5, -9.0],
+    ];
+    put("thin.nii", &volume([7, 7, 7], around));
+    // the ball's sides meet at vertices that stand in the middle of a voxel
+    let mut pinched = [solid, sides[0].clone(), sides[1].clone()];
+    let (_, faces) = octahedron(6);
+    for v in (0..pinched[0].len() / 3).step_by(9) {
+        let p = [0, 1, 2].map(|i| pinched[0][3 * v + i]);
+        let middle = [
+            15.0 - 2.0 * ((15.0 - p[0]) / 2.0).round(),
+            1.5 * ((p[1] + 13.5) / 1.5).round() - 13.5,
+            2.0 * ((p[2] + 14.0) / 2.0).round() - 14.0,
+        ];
+        for side in &mut pinched {
+            side[3 * v..3 * v + 3].copy_from_slice(&middle);
+        }
+    }
+    for (name, points) in ["pinched", "pinched-inner", "pinched-outer"]
+        .iter()
+        .zip(&pinched)
+    {
+        put(
+            &format!("{name}.surf.gii"),
+            surface(points, &faces).as_bytes(),
+        );
+    }
 }
 
 fn run(case: &Case, dir: &Path) -> Output {

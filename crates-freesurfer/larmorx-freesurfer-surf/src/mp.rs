@@ -53,6 +53,7 @@ use crate::base::mris_normalize;
 use crate::coords::{Io, centre};
 use crate::dist;
 use crate::facenorm;
+use crate::metricfast;
 use crate::mp_faster;
 use crate::mp_slow;
 use crate::mris::{Mris, Vertex, VertexTopology};
@@ -3024,6 +3025,10 @@ pub fn compute_metric_properties(
         .get("FREESURFER_NEW_MRIScomputeMetricProperties")
         .is_some()
         || !use_old;
+    // relay 82 of track D (speed): an ordinary surface's properties without a copy, the same bits
+    if !use_old && metricfast::run(g, sg, io, mris)? {
+        return Ok(0);
+    }
     // the copy of the previous call when it was kept (relay 70 of track D: its arrays filled
     // again in place)
     let mut mp = match sg.mp_spare.take() {

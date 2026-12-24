@@ -135,6 +135,10 @@ Relay 61 of track D (the thread rule in track D's programs; `docs/findings/frees
   with the port on each thread count; every case's row must be the first count's (a counted case's
   on the port's side only). `mri_binarize` (133 cases), `mri_edit_wm_with_aseg` (100 with
   `--heads`), `mri_segstats` (145): the same rows on 1, 2, 3, 5 and 8 threads.
+- `time_steps.py --table <times.json>...`: such files as a table, a line per step (`time-slowest-r82.json`: the slowest programs of a head,
+  relay 82 of track D, one round beside other work; the first tries of steps 85 and 102 are no timings: FreeSurfer's program ended with status -6, the work folder's name too long).
+- `arenas.sh "<functions>" <stops> <larmorx-freesurfer> <arguments...>`: what the C library's allocator holds, arena by arena, at a
+  function's calls: the holes long-lived lists leave (relay 82 of track D, `docs/findings/freesurfer-mris-sphere.md` §12).
 - `time_steps.py --base <larmorx-freesurfer>`: a second port binary (the build before a change) in
   the same rounds. `mri_normalize`'s brain call (step 18 of ds000005 classic): FreeSurfer 71.4 /
   56.5 s, the port 33.6 -> 28.0 / 32.8 -> 26.8 s at 1 / 8 threads.

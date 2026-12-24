@@ -193,6 +193,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "larmorx-dcm2niix"
+version = "0.1.0-rc.1"
+dependencies = [
+ "larmorx-core",
+ "larmorx-io",
+ "rayon",
+]
+
+[[package]]
 name = "larmorx-freesurfer-core"
 version = "0.1.0-rc.1"
 dependencies = [
@@ -232,6 +241,7 @@ version = "0.1.0-rc.1"
 dependencies = [
  "flate2",
  "larmorx-core",
+ "larmorx-dcm2niix",
  "larmorx-freesurfer-core",
  "larmorx-freesurfer-mri",
  "larmorx-io",

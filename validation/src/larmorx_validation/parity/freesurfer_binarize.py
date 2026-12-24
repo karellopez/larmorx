@@ -17,6 +17,7 @@ import numpy as np
 
 from larmorx_validation.parity import freesurfer_mgh as mgh
 from larmorx_validation.parity.freesurfer_file_names import available
+from larmorx_validation.parity.freesurfer_inflate import sphere, surface
 from larmorx_validation.parity.freesurfer_lines import Lines, compare, folder, times
 from larmorx_validation.parity.freesurfer_mri_info import draw_axes, recorded
 from larmorx_validation.parity.harness import SKIPPED, Case, CheckList, Outcome, Suite
@@ -96,6 +97,13 @@ def fill(where: Path) -> None:
     }  # fmt: skip
     for name, b in files.items():
         mgh.write(where / name, b)
+    at, faces = sphere(2)
+    (where / "lh.s").write_bytes(surface(at * 20, faces))
+    # (two spheres: a vertex reaches only its own)
+    (where / "lh.two").write_bytes(surface(np.vstack([at * 20, at * 9]), np.vstack([faces, faces + len(at)])))  # fmt: skip
+    (where / "bad.surf").write_text("hello\n")
+    for name, m in (("area1", np.ones(len(at))), ("depth", rng.normal(size=len(at)) + 0.5), ("few", np.ones(50))):  # fmt: skip
+        mgh.write(where / f"{name}.mgz", mgh.mgh(m.reshape(-1, 1, 1)))
     (where / "lut.txt").write_text(TABLE)
     (where / "bad.txt").write_text("not a table\n")
     (where / "id.lta").write_text(
@@ -142,6 +150,8 @@ _LINES: dict[str, tuple[str, list[str]]] = {
     "surfaces": ("the mask's surface", [
         *(f"--i {v}.mgz {t} --surf {o}" for v, t in (("mask", "--match 1"), ("holes", "--match 1"), ("seg", "--match 2 3 41"), ("none", "--min 1"), ("one", "--min 1"), ("slice", "--min 10"), ("axial", "--min 10"), ("turned", "--match 2 3"), ("frames", "--min 5"), ("noise", "--min 0")) for o in ("lh.x", "rh.x --reverse", "lh.x --o out.mgz --surf-smooth 1", "lh.x --surf-smooth 7 --reverse --count c.txt")),
         *(f"--i holes.mgz --match 1 --surf {o}" for o in ("out", "x.surf", "./lh.out.mgz", "no/lh.x", "dir", "''", "lh.x.tri", "lh.x --surf-smooth 0", "lh.x --surf-smooth -3", "lh.x --surf-smooth x", "lh.x --binval 3", "lh.x --binval 0", "lh.x --inv", "lh.x --binvalnot 1", "lh.x --merge merge.mgz", "lh.x --dilate 1 --o out.mgz", "lh.x --noverbose", "lh.x --bb 1", "lh.x --uchar --binval 200")),
+        *(f"--dilate-vertex {v} {s} {r} out.mgz" for v, s, r in ((0, "lh.s", 10), (5, "lh.s", 0.5), (161, "lh.s", 25), (161, "lh.s", 39), (0, "lh.s", 41), (3, "lh.two", 9), (170, "lh.two", 9), (170, "lh.two", 20), (3, "lh.two", 45), (0, "lh.s", 0), (0, "lh.s", -5), (0, "lh.s", "nan"), (0, "lh.s", "inf"), (162, "lh.s", 5), (-1, "lh.s", 5), ("x", "lh.s", 5), (0, "lh.s", "x"), (0, "missing", 5), (0, "bad.surf", 5))), "--dilate-vertex 0 lh.s 5 no/out.mgz", "--dilate-vertex 0 lh.s 5",
+        *(f"--dilate-vertex-sum {v} lh.s {m} {t} out.mgz" for v, m, t in ((0, "area1.mgz", 1), (0, "area1.mgz", 30), (7, "depth.mgz", 20), (7, "depth.mgz", 1e6), (0, "area1.mgz", 0), (0, "area1.mgz", -1), (0, "area1.mgz", "nan"), (0, "few.mgz", 5), (0, "missing.mgz", 5), (0, "nofile", 200), (0, "area", 700), (0, "AREA", 0), (0, "area1.mgz", "x"), (0, "area1.mgz", 162), (0, "area1.mgz", 163))), "--dilate-vertex-sum 0 lh.s area1.mgz 5",
         "--i seg.mgz --replaceonly 2 1 --surf lh.x", "--i fseg.mgz --replaceonly 3 1 --surf lh.x --o out.mgz"]),
     "topology": ("the mask made one sphere", [
         *(f"--i {v}.mgz {t} --o out.mgz --fix-vol-topo {o}" for v, t in (("holes", "--match 1"), ("inner", "--match 1"), ("noise", "--min 1.5"), ("two", "--min 0.5"), ("mask", "--match 1"), ("seg", "--match 17"), ("frames", "--min 60")) for o in ("", "--binval 3 --uchar", "--binval 3 --binvalnot -1", "--remove-islands", "--surf lh.x")),
@@ -243,9 +253,9 @@ def suite() -> Suite:
         ],
         cases=cases,
         run_case=run_case,
-        notes="The clean room was written from `specs/mri_binarize.md` and runs of FreeSurfer's program. Not there yet: `--dilate-vertex` and `--dilate-vertex-sum`, `--surf-smooth`, and `--surf` of a mask that touches itself by an edge or a corner alone.",
+        notes="The clean room was written from `specs/mri_binarize.md` and runs of FreeSurfer's program.",
         highlights=lambda results: [
-            f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines (every option but the three above, kind of volume, and the failures), seeded volumes with seeded options, "
+            f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines (every option, kind of volume, and the failures), seeded volumes with seeded options, "
             "and the calls of recon-all's scripts on the six recorded heads: exit status, both streams and every file written.",
             *times(PROGRAM),
         ],

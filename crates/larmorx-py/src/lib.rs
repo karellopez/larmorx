@@ -27,6 +27,7 @@ mod skimage;
 mod stream;
 mod surface;
 mod tedana;
+mod workbench;
 
 /// Runs the `larmorx` command line with `argv` (program name first).
 ///
@@ -134,5 +135,6 @@ fn _core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     sdcflows::register(m)?;
     surface::register(m)?;
     tedana::register(m)?;
+    workbench::register(m)?;
     Ok(())
 }

@@ -28,6 +28,14 @@ fn fix_gives_the_recorded_answers_on_threads() {
 }
 
 /// `--lta` needs `tkregister2_cmdl`, a program of another licence: without it the script ends as tcsh does.
+/// Without `FREESURFER_HOME` (FS-2023) every registration gives the same.
+#[test]
+fn without_an_installation_the_script_gives_the_same() {
+    let (same, needed) = common::golden().without_installation();
+    println!("{same} the same, {needed} need a file of FreeSurfer's");
+    assert!(same > 0 && needed == 0, "{same}, {needed}");
+}
+
 #[test]
 fn without_tkregister2_the_script_says_so() {
     let g = common::golden();

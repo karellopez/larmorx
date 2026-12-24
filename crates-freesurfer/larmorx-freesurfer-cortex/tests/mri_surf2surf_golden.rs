@@ -26,3 +26,11 @@ fn reproduce_gives_the_official_answers() {
 fn fix_gives_the_recorded_answers_on_threads() {
     assert_eq!(common::GOLDEN.digest(UpstreamDefects::Fix, 3), FIX_SHA256);
 }
+
+/// Without `FREESURFER_HOME` (FS-2023) every call gives the same: none here reads an icosahedron.
+#[test]
+fn without_an_installation_the_program_gives_the_same() {
+    let (same, needed) = common::GOLDEN.without_installation();
+    println!("{same} the same, {needed} need a file of FreeSurfer's");
+    assert!(same > 0 && needed == 0, "{same}, {needed}");
+}

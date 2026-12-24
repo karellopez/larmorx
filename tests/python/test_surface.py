@@ -104,6 +104,25 @@ def test_threads_files_and_the_command_line_agree(sphere, tmp_path):
     assert np.array_equal(image.darrays[1].data, faces)
 
 
+def test_a_sphere_may_arrive_in_any_position(sphere):
+    points, faces = sphere
+    own, theirs = bumps(bent(points)), bumps(points)
+    straight = lx.surface.register((points, faces), own, (points, faces), theirs, finest=3)
+    q = np.array([0.3, -0.5, 0.7, 0.4])
+    w, x, y, z = q / np.linalg.norm(q)
+    turn = np.array(
+        [
+            [1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)],
+            [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)],
+            [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)],
+        ]
+    )
+    turned = lx.surface.register((points @ turn.T, faces), own, (points, faces), theirs, finest=3)
+    away = np.linalg.norm(turned.sphere.points - straight.sphere.points, axis=1)
+    assert away.mean() < 0.5
+    assert turned.ambiguity < 0.6 and abs(turned.agreement[0] - straight.agreement[0]) < 0.002
+
+
 def test_a_fold_that_arrives_is_opened(sphere):
     points, faces = sphere
     folded = points * 100.0
@@ -138,9 +157,17 @@ def test_a_surface_with_a_handle_is_said(sphere):
 
 def test_a_map_with_the_other_sign_is_said(sphere):
     points, faces = sphere
-    own, theirs = -bumps(bent(points)), bumps(points)
+
+    def hills(p: np.ndarray) -> np.ndarray:
+        # (steeper than the valleys between them: no turn makes one of the other)
+        return bumps(p) + 0.8 * bumps(p) ** 2
+
+    own, theirs = -hills(bent(points)), hills(points)
     with pytest.warns(UserWarning, match="sign turned"):
-        lx.surface.register((points, faces), own, (points, faces), theirs, finest=3)
+        wrong = lx.surface.register((points, faces), own, (points, faces), theirs, finest=3)
+    assert wrong.ambiguity > 0.75
+    with pytest.raises(ValueError, match="sign turned"):
+        lx.surface.register((points, faces), own, (points, faces), theirs, finest=3, strict=True)
     turned = lx.surface.register(
         (points, faces), own, (points, faces), theirs, finest=3, invert=True
     )
@@ -177,8 +204,76 @@ def test_no_search_for_the_rotation(sphere):
         (points, faces), bumps(points), (points, faces), bumps(points), rotation=False, finest=3
     )
     assert np.array_equal(done.rotation, np.eye(3))
-    assert np.isnan(done.agreement_rotated)
+    assert np.isnan(done.agreement_rotated) and np.isnan(done.ambiguity)
     assert np.abs(done.sphere.points / 100 - points).max() < 2e-4
+
+
+def test_freesurfers_own_files(sphere, tmp_path, monkeypatch):
+    fs = pytest.importorskip("nibabel.freesurfer")
+    points, faces = sphere
+    own, theirs = bumps(bent(points)), bumps(points)
+    fs.write_geometry(tmp_path / "lh.sphere", points * 100.0, faces)
+    fs.write_morph_data(tmp_path / "lh.sulc", -own)
+    person = lx.surface.read_surface(tmp_path / "lh.sphere")
+    assert person.structure == "CortexLeft" and np.array_equal(person.faces, faces)
+    assert np.array_equal(person.points, (points * 100.0).astype(np.float32).astype(float))
+    values = lx.surface.read_map(tmp_path / "lh.sulc")
+    assert np.array_equal(values, (-own).astype(np.float32).astype(float))
+    straight = lx.surface.register(person, -values, (points, faces), theirs, finest=3).sphere.points
+    # against a standard given as files the sign is the user's to say
+    done = lx.surface.register(
+        tmp_path / "lh.sphere", tmp_path / "lh.sulc", (points, faces), theirs, finest=3, invert=True
+    )
+    assert np.array_equal(done.sphere.points, straight)
+    # a named standard turns FreeSurfer's own file by itself, asked or not
+    monkeypatch.setattr(
+        "larmorx.surface.registration._standard",
+        lambda name, half, person: (lx.surface.Surface(points, faces, "CortexLeft"), [theirs]),
+    )
+    for more in ({}, {"invert": True}):
+        done = lx.surface.register(
+            tmp_path / "lh.sphere", tmp_path / "lh.sulc", reference="fsLR", finest=3, **more
+        )
+        assert np.array_equal(done.sphere.points, straight)
+
+
+def test_a_named_standard(sphere, tmp_path, monkeypatch):
+    points, faces = sphere
+    m = bumps(points)
+    monkeypatch.setenv("LARMORX_DATA_DIR", str(tmp_path / "data"))
+    folder, files = _core.surface_standard_files("fsLR")
+    assert Path(folder) == tmp_path / "data" / "fsLR-164k"
+    assert len(files) == 4 and all(u.endswith(n) for n, u, _, _ in files)
+    fetched = []
+
+    def fetch(what, into, wanted):
+        fetched.append((what, Path(into), list(wanted)))
+
+    monkeypatch.setattr("larmorx._fetch.fetch", fetch)
+    left = lx.surface.Surface(points, faces, "CortexLeft")
+    # (nothing arrives here, so the file it needs is named)
+    with pytest.raises(
+        ValueError, match=r"fsaverage\.L_LR\.spherical_std\.164k_fs_LR\.surf\.gii is not in"
+    ):
+        lx.surface.register(left, m, reference="fsLR")
+    assert fetched == [("the fsLR standard sphere and its sulcal depth", folder, files)]
+    with pytest.raises(ValueError, match="says it is CortexLeft, not CortexRight"):
+        lx.surface.register(left, m, reference="fsLR", hemisphere="R")
+    with pytest.raises(ValueError, match="does not say which half"):
+        lx.surface.register((points, faces), m, reference="fsLR")
+    with pytest.raises(ValueError, match=r"fsaverage\.R_LR"):
+        lx.surface.register((points, faces), m, reference="fsLR", hemisphere="rh")
+    with pytest.raises(ValueError, match='hemisphere is "L" or "R"'):
+        lx.surface.register((points, faces), m, reference="fsLR", hemisphere="both")
+    with pytest.raises(ValueError, match="no standard is named"):
+        lx.surface.register(left, m, reference="fsaverage")
+    for wrong in ({}, {"reference": "fsLR", "reference_sphere": left, "reference_maps": m}):
+        with pytest.raises(ValueError, match="give reference, or reference_sphere"):
+            lx.surface.register(left, m, **wrong)
+    # the console script fetches before the command runs
+    argv = ["larmorx", "surface", "register", "--sphere", "lh.sphere", "--map", "lh.sulc"]
+    what, into, needed = _core.cli_data_needed([*argv, "--reference", "fsLR", "--out", "o"])
+    assert (Path(into), needed) == (Path(folder), files) and "fsLR" in what
 
 
 def test_wrong_arguments_are_named(sphere, tmp_path):
@@ -193,7 +288,7 @@ def test_wrong_arguments_are_named(sphere, tmp_path):
         call(*good, distortion="none")
     with pytest.raises(ValueError, match="prices are three numbers"):
         call(*good, prices=(1, 2))
-    with pytest.raises(ValueError, match="finest is a whole number from 2 to 7, not 9"):
+    with pytest.raises(ValueError, match="finest is a whole number from 3 to 7, not 9"):
         call(*good, finest=9)
     with pytest.raises(ValueError, match="importance"):
         call(*good, importance=(1, 1))

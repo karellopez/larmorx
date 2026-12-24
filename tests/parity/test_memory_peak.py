@@ -6814,6 +6814,12 @@ FS_WRITERS_CASES = [
     ("mri_segstats", "--seg bytes.mgz --in float.mgh --sum out.txt --regheader --id 50"),
     ("mri_binarize", "--i bytes.mgz --min -1 --o out.mgz"),
     ("mri_binarize", "--i float.mgh --match 50 60 --mask bytes.mgz --o out.mgz --uchar"),
+    ("mri_convert", "bytes.mgz --conform out.mgz"),
+    ("mri_convert", "float.mgh --conform_min -rt nearest out.mgz"),
+    ("mri_convert", "bytes.mgz -odt float out.nii.gz"),
+    ("mri_convert", "bytes.mgz -rl float.mgh -rt cubic out.mgh"),
+    ("mri_convert", "float.mgh -at t.xfm out.mgh"),
+    ("mri_convert", "bytes.mgz --fwhm 2 out.mgh"),
 ]
 
 
@@ -7488,3 +7494,61 @@ def test_dcm2niix_needs_no_more_memory_than_the_program(tmp_path, data, options,
         reset()
         print(f"{data} {options} ({threads} threads, {mode}): larmorx {mib:.1f} MiB, dcm2niix {theirs:.1f}")  # fmt: skip
         assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, dcm2niix {theirs:.1f}, {options}"
+#: DICOM series of dcm2niix's authors' public validation sets, by one of their files (track A's relay 85;
+#: 2026-12-24, 1 thread: FreeSurfer 56 to 256 MiB on whole heads, larmorx 36 to 145)
+DICOM_CASES = [
+    ("epi", "dcm_qa_trt/In/08_EPI_mph_acc1_interp/i82548.MRDC.1"),
+    ("dwi", "dcm_qa_xa30/In/10_DWI_dir80_PA"),
+    ("enhanced", "dcm_qa_enh/In/Philips/IM_0035_fMRI.dcm"),
+]
+
+
+@pytest.mark.parametrize(("name", "file"), DICOM_CASES)
+def test_dicom_series_need_no_more_memory_than_freesurfer(tmp_path, name, file):
+    from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env
+    from larmorx_validation.oracle_cache.store import workspace
+
+    lx = _freesurfer_replica()
+    if lx is None:
+        pytest.skip("the larmorx-freesurfer program is not built (crates-freesurfer)")
+    ws = workspace()
+    exe = ws / FS_HOME / "bin" / "mri_convert" if ws else None
+    dicom = ws / "oracles" / "inputs" / "dcm2niix" / "qa" / file if ws else None
+    if exe is None or not exe.is_file() or dicom is None or not dicom.exists():
+        pytest.skip("FreeSurfer 8.2.0 or dcm2niix's public validation sets were not found")
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    if dicom.is_dir():
+        dicom = min(p for p in dicom.iterdir() if p.is_file())
+    env = {
+        "PATH": f"{exe.parent}:/usr/bin:/bin",
+        "LC_ALL": "C",
+        "LANG": "C",
+        "OMP_NUM_THREADS": "1",
+        "USER": "memory",
+        "FS_DISABLE_LANG": "1",
+        **freesurfer_env(),
+    }
+
+    def fresh(d: Path):
+        def reset() -> None:
+            shutil.rmtree(d, ignore_errors=True)
+            d.mkdir()
+
+        reset()
+        return reset
+
+    call = ["mri_convert", str(dicom), "out.mgz"]
+    o_dir = tmp_path / "freesurfer"
+    code, fs_mib = _original_peak(call, env, "freesurfer", fresh(o_dir), o_dir, (), "freesurfer")
+    assert code == 0
+    for mode in ("reproduce", "fix"):
+        r_dir = tmp_path / f"larmorx-{mode}"
+        fresh(r_dir)
+        cmd = [str(lx), "--n-threads", "1", "--upstream-defects", mode, "freesurfer"]
+        code, mib = _peak([*cmd, *call], env, r_dir)
+        assert code == 0
+        print(f"{name} ({mode}): larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f}")
+        assert mib <= allowance(fs_mib), (
+            f"{name} ({mode}): larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f} MiB"
+        )

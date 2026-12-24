@@ -73,6 +73,14 @@ const GOLDEN: &[(&str, &str)] = &[
         "measures.reproduce",
         "855c8756e0b0fb2b11d578b942860072f0f150cdd05474be68b85ec78ce6a799",
     ),
+    (
+        "forms.fix",
+        "f30210f3797ee21a3e85153d241a0a1cbc8c4be4fcf50b2939e3dbb628d16750",
+    ),
+    (
+        "forms.reproduce",
+        "b4b4907f069fa497cf0f5e625cd60bc9d65ded9ae8f78af639f3bc63ead8dcba",
+    ),
 ];
 
 /// The licence check's own switch: nothing to larmorx, and the lines run on the probe too.
@@ -423,6 +431,109 @@ fn alone() -> Vec<String> {
     l
 }
 
+/// A surface in the text forms and STL, a flag after each vertex and face of the first, and in GIFTI with its numbers as text.
+fn texts(s: &Shape, taken: i32) -> Vec<(&'static str, String)> {
+    let (n, m) = (s.0.len(), s.1.len());
+    let row = |k: usize, tail: &str| format!("{} {} {}{tail}", s.0[k][0], s.0[k][1], s.0[k][2]);
+    let vertices =
+        |tail: &dyn Fn(usize) -> String| -> String { (0..n).map(|k| row(k, &tail(k))).collect() };
+    let faces = |form: &dyn Fn(usize, [i32; 3]) -> String| -> String {
+        s.1.iter().enumerate().map(|(k, f)| form(k, *f)).collect()
+    };
+    let flag = |k: usize| i32::from(k as i32 == taken);
+    let array = |intent: &str, kind: &str, n: usize, meta: &str, text: &str| {
+        format!(
+            "<DataArray Intent=\"NIFTI_INTENT_{intent}\" DataType=\"NIFTI_TYPE_{kind}\" ArrayIndexingOrder=\"RowMajorOrder\" Dimensionality=\"2\" Dim0=\"{n}\" Dim1=\"3\" Encoding=\"ASCII\" Endian=\"LittleEndian\" ExternalFileName=\"\" ExternalFileOffset=\"\"><MetaData>{meta}</MetaData><Data>{text}</Data></DataArray>"
+        )
+    };
+    let side = "<MD><Name>AnatomicalStructurePrimary</Name><Value>CortexRight</Value></MD>";
+    vec![
+        (
+            "asc",
+            format!("#!ascii\n{n} {m}\n")
+                + &vertices(&|k| format!(" {}\n", flag(k)))
+                + &faces(&|k, [a, b, c]| format!("{a} {b} {c} {}\n", flag(k + n))),
+        ),
+        (
+            "vtk",
+            format!("# vtk DataFile Version 1.0\nvtk output\nASCII\nDATASET POLYDATA\nPOINTS {n} float\n")
+                + &vertices(&|_| "\n".into())
+                + &format!("POLYGONS {m} {}\n", 4 * m)
+                + &faces(&|_, [a, b, c]| format!("3 {a} {b} {c}\n"))
+                + &format!("POINT_DATA {n}\nFIELD FieldData 1\ncurv 1 {n} double\n")
+                + &(0..n).map(|k| format!("{}\n", k as f32 / 4.0 - 1.0)).collect::<String>(),
+        ),
+        (
+            "geo",
+            format!("1 {n} {m} {}\n1 {m}\n", 3 * m)
+                + &vertices(&|k| if k % 2 == 0 { " ".into() } else { "\n".into() })
+                + &faces(&|_, [a, b, c]| format!("{} {} -{}\n", a + 1, b + 1, c + 1)),
+        ),
+        (
+            "tri",
+            format!("{n}\n")
+                + &(0..n).map(|k| format!("{} {}", k + 1, row(k, "\n"))).collect::<String>()
+                + &format!("{m}\n")
+                + &faces(&|k, [a, b, c]| format!("{} {} {} {}\n", k + 1, a + 1, b + 1, c + 1)),
+        ),
+        (
+            "stl",
+            "solid x\n".to_owned()
+                + &faces(&|_, f| {
+                    let corners: String = f.iter().map(|&v| format!("vertex {}", row(v as usize, "\n"))).collect();
+                    format!("facet normal 0 0 1\nouter loop\n{corners}endloop\nendfacet\n")
+                })
+                + "endsolid x\n",
+        ),
+        (
+            "gii",
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<GIFTI Version=\"1.0\" NumberOfDataArrays=\"2\">".to_owned()
+                + &array("POINTSET", "FLOAT32", n, side, &vertices(&|_| "\n".into()))
+                + &array("TRIANGLE", "INT32", m, "", &faces(&|_, [a, b, c]| format!("{a} {b} {c}\n")))
+                + "</GIFTI>\n",
+        ),
+    ]
+}
+
+/// §54, §62, §63, §66, §67, §70, §71, §89, §107, §109: the other formats, read, written and read again; a number per vertex
+/// written in each.
+fn forms() -> Vec<String> {
+    let mut l = Vec::new();
+    let ends = ["asc", "vtk", "geo", "tri", "stl", "gii"];
+    for (s, taken) in [(folded(), -1), (octahedron(20.0), 2), (octahedron(20.0), 9)] {
+        for (k, (e, t)) in texts(&s, taken).iter().enumerate() {
+            let name = format!("rh.x.{e}");
+            let one = files(&[("surf/", b""), (&name, t.as_bytes())]);
+            l.push(format!("{SIDE}srd {one} {} 1", x(&name)));
+            let to = x(&format!("surf/lh.o.{}", ends[(k + 3) % 6]));
+            l.push(format!("{WHEN}srr {one} {} 1 {to}", x(&name)));
+            let cut = files(&[(&name, &t.as_bytes()[..t.len() / 2 + 3])]);
+            l.push(format!("{SIDE}srd {cut} {} 1", x(&name)));
+        }
+    }
+    let b = triangles(&folded(), &tags(1, 1, true));
+    let one = files(&[("surf/lh.white", &b)]);
+    let n = folded().0.len();
+    let v: Vec<u8> = (0..n)
+        .flat_map(|k| (k as f32 * 0.375 - 3.0).to_le_bytes())
+        .collect();
+    for e in ends {
+        l.push(format!(
+            "{WHEN}srw {one} {} 1 {}",
+            x("surf/lh.white"),
+            x(&format!("rh.out.{e}"))
+        ));
+        let name = x(&format!("lh.curv.{e}"));
+        l.push(format!(
+            "{WHEN}cwr {one} {} {} {name} {}",
+            x("surf/lh.white"),
+            hexbytes(&v),
+            x("a.thickness")
+        ));
+    }
+    l
+}
+
 /// A small plain number from a seed.
 fn small(seed: &mut u32, range: i32) -> f32 {
     *seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
@@ -514,6 +625,7 @@ fn golden_cases() {
         ("again", again()),
         ("positions", alone()),
         ("measures", measures()),
+        ("forms", forms()),
     ] {
         for (mode, m) in [
             ("fix", UpstreamDefects::Fix),

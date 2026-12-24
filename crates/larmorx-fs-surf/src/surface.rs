@@ -4,15 +4,18 @@
 use std::sync::Arc;
 
 use larmorx_fs_core::maths::matrix::Matrix;
-use larmorx_fs_core::mri::{Lta, VolGeom};
+use larmorx_fs_core::mri::{ColorTable, Lta, VolGeom};
 
 use crate::columns::Columns;
 use crate::mesh::Mesh;
+use crate::shape::{Shape, fours};
 
 /// The form of file a surface came from, which is the form it is written in (`type`).
 pub mod kind {
     /// Quadrangles (`MRIS_BINARY_QUADRANGLE_FILE`).
     pub const QUADRANGLE: i32 = 0;
+    /// A movie.byu text (`MRIS_GEO_TRIANGLE_FILE`).
+    pub const GEO: i32 = 2;
     /// Triangles (`MRIS_TRIANGULAR_SURFACE`).
     pub const TRIANGLE: i32 = 3;
 }
@@ -82,6 +85,50 @@ pub struct Talairach {
     pub from: Option<Matrix>,
 }
 
+/// What a text file says was taken out: a number other than 0 per vertex and per face.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Ripped {
+    pub vertices: Vec<i8>,
+    pub faces: Vec<i8>,
+}
+
+impl Ripped {
+    /// Whether anything was.
+    pub fn any(&self) -> bool {
+        self.cuts() || self.faces.iter().any(|&r| r != 0)
+    }
+
+    /// Whether the surface is a patch: a vertex was.
+    pub fn cuts(&self) -> bool {
+        self.vertices.iter().any(|&r| r != 0)
+    }
+}
+
+/// Numbers of the vertices that lay beside a surface in its file (a GIFTI file's other arrays, a VTK file's fields).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Values {
+    /// `curv`, `val` and `annotation`, one per vertex.
+    pub curvature: Vec<f32>,
+    pub value: Vec<f32>,
+    pub annotation: Vec<i32>,
+    /// The least and the greatest curvature (`min_curv`, `max_curv`).
+    pub range: [f32; 2],
+    /// The annotations' colours.
+    pub table: Option<ColorTable>,
+}
+
+impl Values {
+    /// Zeros for `n` vertices.
+    pub fn none(n: usize) -> Values {
+        Values {
+            curvature: vec![0.0; n],
+            value: vec![0.0; n],
+            annotation: vec![0; n],
+            ..Values::default()
+        }
+    }
+}
+
 /// A surface.
 #[derive(Clone, Debug)]
 pub struct Surface {
@@ -108,6 +155,14 @@ pub struct Surface {
     pub talairach: Option<Talairach>,
     /// A group average's area per vertex (`<name>.avg.area.mgh`).
     pub group_vertex_area: Option<Vec<f32>>,
+    /// The centre of the box around the vertices, as FreeSurfer last measured it.
+    pub centre: [f32; 3],
+    /// The faces' unit normals of an earlier place, when FreeSurfer moved the vertices without computing them again.
+    pub face_normal: Option<Vec<[f32; 3]>>,
+    /// What was taken out of it, when its file says so.
+    pub ripped: Option<Ripped>,
+    /// What else its file held.
+    pub values: Option<Box<Values>>,
 }
 
 impl Surface {
@@ -127,7 +182,24 @@ impl Surface {
             commands: Vec::new(),
             talairach: None,
             group_vertex_area: None,
+            centre: [0.0; 3],
+            face_normal: None,
+            ripped: None,
+            values: None,
         }
+    }
+
+    /// The faces' unit normals: those kept when the vertices moved without them, else of the positions as they are (0 for a
+    /// face that was taken out).
+    pub fn face_normals(&self) -> Vec<[f32; 3]> {
+        if let Some(n) = &self.face_normal {
+            return n.clone();
+        }
+        let mut s = Shape::bare(self.mesh.clone(), fours(&self.position));
+        s.measure_faces(false);
+        let out = |f: usize| self.ripped.as_ref().is_some_and(|r| r.faces[f] != 0);
+        let of = |(f, n): (usize, &[f32; 4])| if out(f) { [0.0; 3] } else { [n[0], n[1], n[2]] };
+        s.face.iter().enumerate().map(of).collect()
     }
 
     /// The matrix to Talairach space, when there is one.

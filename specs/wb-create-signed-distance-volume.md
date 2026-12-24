@@ -55,7 +55,8 @@ fMRIPrep's calls go the first way. A clean room may compute more voxels exactly 
 that keeps it within §5.
 
 **WB-11** (`specs/wb-surface-sphere-project-unproject.md`): a triangle whose first two vertices are at one
-place is taken for a half-line. Corrected: its edges.
+place is taken for a half-line. Corrected: its edges. **WB-25** (the same file): a triangle whose three corners
+lie on one line may be taken for a half-plane. Corrected: its edges.
 
 **WB-14**: with `NORMALS`, at a vertex all of whose triangles have no area, and no other triangle in the
 way, the distance is 0. Corrected: positive.
@@ -90,12 +91,13 @@ way), else 0. Written in the order of the command line.
 
 ## 5. Judging a clean room
 
-The replica gives Workbench's values bit for bit, whatever its number of threads, so Workbench's own
-spread is 0. For a clean room, proposed: exact voxels within 1e-3 mm, their signs the same but for voxels
-within 1e-3 mm of the surface; approximate voxels within 1e-3 mm where Workbench's are; the region equal
-but for a thousandth of its border's voxels; on the suite's lines and on three recorded heads, both
-hemispheres, with a conformed grid, a 0.9 mm one and an oblique one. The ribbon that fMRIPrep makes of
-the two volumes: the same voxels.
+Decided 2026-12-24 (`specs/wb-command.md` §10): every voxel within 1e-3 mm of Workbench's value, exact and approximate ones alike, so its sign may differ
+only within 1e-3 mm of the surface; the region of `-roi-out` the same; in a volume of whole numbers a value may fall on the
+next one. With `NORMALS` a sign is a tie where two places of the surface are equally near, or at a vertex two triangles
+equally parallel. On the suite's lines and on three recorded heads, both hemispheres, with a conformed grid, a 0.9 mm one and
+an oblique one. The ribbon that fMRIPrep makes of the two volumes: the same voxels, but for those whose middle lies on a
+surface (within 1e-5 mm). The replica gives Workbench's values bit for bit, whatever its number of threads: Workbench's
+own spread is 0.
 
 Speed (first estimates, busy machine, 123,004 vertices, 160 x 192 x 192 voxels, default options):
 Workbench 28.7 s on one thread and 8.8 s on four; with 256 x 256 x 256 voxels 48.9, 16.8 and, on eight,

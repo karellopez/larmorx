@@ -30,5 +30,5 @@ line, the files and the messages are `specs/wb-command.md`'s; this file has what
 
 fMRIPrep masks metrics on fsLR's mesh with the atlas's region of interest, a column for each volume.
 
-**Judging a clean room:** the values bit for bit. There is no arithmetic: any difference is a mistake.
+**Judging a clean room.** Decided 2026-12-24 (`specs/wb-command.md` §10): the values bit for bit. There is no arithmetic: any difference is a mistake.
 Speed: on 123,004 vertices and 60 columns Workbench takes 2.1 s on any number of threads.

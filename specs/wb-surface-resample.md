@@ -20,4 +20,4 @@ midthickness surfaces to fsLR's grids with it, `BARYCENTRIC`.
   `Anatomical`, `Inflated`, `VeryInflated`, `Spherical`, `SemiSpherical`, `Ellipsoid`, `Flat`, `Hull`;
   `GrayWhite`, `MidThickness`, `Pial`, `Inner`, `Outer`.
 
-Judging a clean room, proposed: every coordinate within 1e-3 mm, the metadata the same.
+Judging a clean room. Decided 2026-12-24 (`specs/wb-command.md` §10): every coordinate within 1e-3 mm, the metadata the same; ties as for `-metric-resample`.

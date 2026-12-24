@@ -35,6 +35,6 @@ that name is deleted and replaced by the file; corrected: that error.
 
 ## 4. Judging a clean room
 
-Proposed: each number within 1e-5 of the largest of its row, and the moved source's vertices within 1e-3
-mm, on the suite's lines whose source is no thinner than a hundredth of its width and on three recorded
-heads. Workbench runs it on one thread; reading the two files is nearly all of its time.
+Decided 2026-12-24 (`specs/wb-command.md` §10): each number within 1e-5 of the largest of its row, and the moved source's vertices within 1e-3 mm, on the
+suite's lines whose source is no thinner than a hundredth of its width (a thinner one leaves an axis open: only that there is
+an affine) and on three recorded heads. Workbench runs it on one thread; reading the two files is nearly all of its time.

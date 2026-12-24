@@ -34,7 +34,7 @@ After every file is read:
 ## 2. The weights
 
 *Nearest-triangle weights* of a point in a surface: those of the triangle's three vertices for the point of
-the surface nearest to it (`specs/wb-surface-sphere-project-unproject.md` §2, WB-11 and, for a surface
+the surface nearest to it (`specs/wb-surface-sphere-project-unproject.md` §2, WB-11, WB-25 and, for a surface
 with 50 or more triangles at one place, WB-19 included). Weights of 0 count as none.
 
 - **`BARYCENTRIC`**: each new vertex's nearest-triangle weights in the current sphere. With
@@ -75,8 +75,12 @@ name: 1 where a new vertex has a weight, 0 elsewhere; its structure is *metric-i
 
 ## 5. Judging a clean room
 
-The replica gives Workbench's files byte for byte, whatever the number of threads: Workbench's own spread
-is 0. For a clean room, proposed: each value within 1e-5 of the column's range, and *roi-out* the same, on
-the suite's lines and three recorded heads. Speed (first estimates, busy machine, 123,004 vertices to
+Decided 2026-12-24 (`specs/wb-command.md` §10): each value within 1e-5 of the column's range, *roi-out* the same, on the suite's lines and three recorded heads.
+Ties: two triangles equally near (a folded sphere); in `ADAP_BARY_AREA` also a current vertex as near to two triangles of
+the new sphere, which decides step 2 one way or the other for the new vertices around it (the answer is then still a mean of
+the new vertex's own data); with `-largest`, two equal weights. The replica gives Workbench's files byte for byte,
+whatever the number of threads: Workbench's own spread is 0.
+
+Speed (first estimates, busy machine, 123,004 vertices to
 163,842, two columns): Workbench 6.6 s on one thread and 3.9 s on four. Two searches for the nearest
 triangle, one a direction, are most of it; with many columns, the sums and the files.

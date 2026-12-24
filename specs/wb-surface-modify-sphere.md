@@ -20,5 +20,5 @@ spheres MSM starts from with it (radius 100).
   `-recenter`, `input sphere is unusually irregular, inspect the input`.
 - The output is *sphere-in* with other coordinates: all its metadata, label table and triangles stay.
 
-Judging a clean room, proposed: the same messages, and every coordinate within 1e-4 of the radius. Reading
+Judging a clean room. Decided 2026-12-24 (`specs/wb-command.md` §10): the same messages, and every coordinate within 1e-4 mm. Reading
 and writing the file is all of its time.

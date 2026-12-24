@@ -179,17 +179,40 @@ def nearest(p: np.ndarray, t: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return best, weights
 
 
-def nearest_ones(p: np.ndarray, points: np.ndarray, triangles: np.ndarray, t: np.ndarray) -> list[dict[int, float]]:  # fmt: skip
-    """The weights of the vertices at a point's nearest place on a surface, for each triangle that is as near."""
-    distance, weights = nearest(p.astype(float), t)
-    if not np.isfinite(distance).any():
-        return []
-    found: list[dict[int, float]] = []
-    for k in np.flatnonzero(distance <= np.nanmin(distance) + EQUAL):
-        one = {int(v): float(w) for v, w in zip(triangles[k], weights[k], strict=True) if w > 0}
-        if all(_apart(one, other) for other in found):
-            found.append(one)
-    return found
+class Mesh:
+    """A surface asked for the triangles nearest to points."""
+
+    def __init__(self, points: np.ndarray, triangles: np.ndarray) -> None:
+        self.points, self.triangles = points, triangles
+        self.corners = corners(points, triangles)
+        self.middles = self.corners.mean(1)
+        self.sizes = np.sqrt(((self.corners - self.middles[:, None]) ** 2).sum(2)).max(1)
+
+    @cached_property
+    def mean_side(self) -> float:
+        """The triangles' sides' mean length."""
+        t = self.corners
+        return float(np.mean([np.sqrt(((t[:, i] - t[:, j]) ** 2).sum(1)).mean() for i, j in ((0, 1), (1, 2), (2, 0))]))  # fmt: skip
+
+    def near(self, p: np.ndarray) -> list[dict[int, float]]:
+        """The weights of the vertices at a point's nearest place, for each triangle that is as near."""
+        p = p.astype(float)
+        away = np.sqrt(((self.middles - p) ** 2).sum(1))
+        if not np.isfinite(away).any():
+            return []
+        # (no triangle farther than the nearest middle, less its own size, can be as near)
+        some = np.flatnonzero(away - self.sizes <= np.nanmin(away) + EQUAL)
+        distance, weights = nearest(p, self.corners[some])
+        close = np.flatnonzero(distance <= np.nanmin(distance) + EQUAL)
+        return [{int(v): float(w) for v, w in zip(self.triangles[some[k]], weights[k], strict=True) if w > 0} for k in close]  # fmt: skip
+
+    def places(self, p: np.ndarray) -> list[dict[int, float]]:
+        """:meth:`near` without the triangles whose nearest place is one already there."""
+        found: list[dict[int, float]] = []
+        for one in self.near(p):
+            if all(_apart(one, other) for other in found):
+                found.append(one)
+        return found
 
 
 def _apart(a: dict[int, float], b: dict[int, float]) -> bool:
@@ -205,12 +228,11 @@ def on_sphere(points: np.ndarray, radius: float = 100.0) -> np.ndarray:
 def projected(line: Line) -> Choices:
     """``-surface-sphere-project-unproject``: the triangles of *project-to* nearest to a vertex."""
     sphere, to, back = (line.gifti(n).surface() for n in line.params[:3])
-    p, onto, places = on_sphere(sphere[0]), on_sphere(to[0]), on_sphere(back[0]).astype(float)
-    t = corners(onto, to[1])
+    p, onto, places = on_sphere(sphere[0]), Mesh(on_sphere(to[0]), to[1]), on_sphere(back[0]).astype(float)  # fmt: skip
 
     def choices(v: int, _: int, __: np.ndarray) -> list[Choice]:
         found = []
-        for w in nearest_ones(p[v], onto, to[1], t):
+        for w in onto.places(p[v]):
             q = sum(x * places[k] for k, x in w.items())
             found.append(Choice(q / np.sqrt((q**2).sum()) * 100))
         return found
@@ -226,8 +248,8 @@ def resampled(line: Line) -> Choices:
     if roi := line.options.get("-current-roi"):
         keep = line.gifti(roi[0]).columns()[:, 0] > 0
     round_ = "-bypass-sphere-check" not in line.options
-    a, b = (on_sphere(s[0]) if round_ else s[0] for s in (current, new))
-    ta, tb = corners(a, current[1]), corners(b, new[1])
+    a, b = (Mesh(on_sphere(s[0]) if round_ else s[0], s[1]) for s in (current, new))
+    reach = 2 * max(a.mean_side, b.mean_side)
     largest = "-largest" in line.options
 
     def column(row: np.ndarray, c: int) -> np.ndarray:
@@ -235,7 +257,7 @@ def resampled(line: Line) -> Choices:
 
     def direct(v: int, c: int, _: np.ndarray) -> list[Choice]:
         found = []
-        for w in nearest_ones(b[v], a, current[1], ta):
+        for w in a.places(b.points[v]):
             w = {k: x for k, x in w.items() if keep[k]}
             total = sum(w.values())
             if largest and w:
@@ -244,8 +266,8 @@ def resampled(line: Line) -> Choices:
                 found.append(Choice(column(sum((x * values[k] for k, x in w.items()), np.zeros(values.shape[1])) / (total or 1), c)))  # fmt: skip
         return found
 
-    edges = np.concatenate([(t[:, i] - t[:, j]).reshape(-1, 3) for t in (ta, tb) for i, j in ((0, 1), (1, 2), (2, 0))])  # fmt: skip
-    reach = 3 * np.sqrt((edges**2).sum(1)).mean()
+    def around(v: int) -> np.ndarray:
+        return np.flatnonzero(((a.points - b.points[v]) ** 2).sum(1) <= reach**2)
 
     def weights_of(v: int, vertices: list[int]) -> np.ndarray:
         """The weights Workbench gives some vertices at a new one: its answers for metrics that are 1 there."""
@@ -259,19 +281,26 @@ def resampled(line: Line) -> Choices:
         return found.columns()[v]
 
     def shared(v: int, c: int, theirs: np.ndarray) -> list[Choice]:
-        # (a choice of one point's triangle moves the answers of every vertex that shares its data)
+        near = around(v)
         if largest:
-            near = np.flatnonzero(((a - b[v]) ** 2).sum(1) <= reach**2)
-            x = weights_of(v, near.tolist())
-            if not x.max(initial=0) > 0:
+            if not len(near) or not (x := weights_of(v, near.tolist())).max() > 0:
                 return [Choice(np.zeros(1))]
-            return [Choice(column(values[k], c)) for k in near[x >= x.max() * (1 - EQUAL)]]  # fmt: skip
-        points = [(b[v], a, current[1], ta)]
-        points += [(p, b, new[1], tb) for p in a[((a - b[v]) ** 2).sum(1) <= reach**2]]
-        if any(len(nearest_ones(*p)) > 1 for p in points):
-            spread = np.ptp(column(values.T, c), axis=1) if c < 0 else np.ptp(values[:, c : c + 1], axis=0)  # fmt: skip
-            return [Choice(theirs, float(spread.max()))]
-        return []
+            return [Choice(column(values[k], c)) for k in near[x >= x.max() * (1 - EQUAL)]]
+        # a vertex is resampled from its nearest triangle's data or, when others share theirs with it, from those: a
+        # data vertex that stands as near to two triangles decides it either way, for its neighbours too. Any answer
+        # is a mean of the vertex's own data
+        places = a.places(b.points[v])
+        own, either = {k for w in places for k in w}, len(places) > 1
+        for k in near:
+            ones = [set(w) for w in b.near(a.points[k])]
+            either |= any(w != ones[0] for w in ones)
+            if any(v in w for w in ones):
+                own.add(int(k))
+        own = [k for k in own if keep[k]]
+        if not either or not own:
+            return []
+        low, high = values[own].min(0), values[own].max(0)
+        return [Choice(column((low + high) / 2, c), float(column((high - low) / 2, c).max()))]
 
     return shared if line.params[3] == "ADAP_BARY_AREA" else direct
 
@@ -676,18 +705,18 @@ def signed(line: Line) -> Callable[[np.ndarray], bool]:
     """``-create-signed-distance-volume -winding NORMALS``: whether a voxel's sign is a choice: two nearest places,
     or at a vertex two triangles as nearly parallel to the way there."""
     points, triangles = line.gifti(line.params[0]).surface()
-    t = corners(points, triangles)
+    surface = Mesh(points, triangles)
     form = line.volume(line.params[1]).matrix()
 
     def either(voxel: np.ndarray) -> bool:
         p = form[:3, :3] @ voxel + form[:3, 3]
-        ones = nearest_ones(p, points, triangles, t)
+        ones = surface.places(p)
         if len(ones) > 1:
             return True
         if len(ones) != 1 or max(ones[0].values()) < 1 - 1e-4:
             return False
         v = max(ones[0], key=ones[0].__getitem__)
-        around = t[(triangles == v).any(1)]
+        around = surface.corners[(triangles == v).any(1)]
         normals = np.cross(around[:, 1] - around[:, 0], around[:, 2] - around[:, 0])
         way = p - around.mean(1)
         with np.errstate(all="ignore"):

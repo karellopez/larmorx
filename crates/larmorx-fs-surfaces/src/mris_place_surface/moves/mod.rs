@@ -17,7 +17,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 use larmorx_core::wide::{self, Kernel};
 use larmorx_fs_surf::closeby::{Bounds, Closeby, Pair};
 use larmorx_fs_surf::crossing::{
-    TINY, Triangle, VERGE, Voxel, around, corners, is_tiny, share_a_corner, triangles_meet,
+    Plane, TINY, Triangle, VERGE, Voxel, around, corners, is_tiny, share_a_corner, triangle_meets,
     voxels_of, whole_voxels as whole,
 };
 use larmorx_fs_surf::lanes::{LANES, Many, Number, Triple, cross, less};
@@ -599,10 +599,11 @@ impl Turn<'_> {
     #[inline(always)]
     fn meets(&self, f: usize, t: &Triangle, v: u32, shrunk: Option<&Shrunk>) -> bool {
         let faces = self.s.mesh.faces();
+        let plane = Plane::of(t);
         let test = |g: u32| {
             let other = &faces[g as usize];
             let u = self.places.corners(other);
-            triangles_meet(t, &u) && self.tries.share_a_voxel(t, other, &u, v)
+            triangle_meets(t, &plane, &u) && self.tries.share_a_voxel(t, other, &u, v)
         };
         let ahead = self.ahead.of(f);
         if ahead.iter().any(|&g| test(g)) {

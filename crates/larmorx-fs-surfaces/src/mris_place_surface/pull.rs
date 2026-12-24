@@ -9,6 +9,7 @@ use larmorx_fs_core::maths::Returned;
 use larmorx_fs_core::maths::matrix::{MATRIX_REAL, Matrix};
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::lanes::{self, LANES, Many, Number};
+use larmorx_fs_surf::mesh::Order;
 use larmorx_fs_surf::shape::{Four, Shape};
 use larmorx_fs_surf::threads::{each, pieces};
 
@@ -91,6 +92,8 @@ struct Feel {
 pub(crate) struct Sources<'a, T> {
     pub field: &'a Field<'a, T>,
     pub packs: &'a Packs,
+    /// The first rings in an order that keeps neighbours together, for the averages.
+    pub rings: Option<&'a (Order, Packs)>,
     /// Where the surface is now, as [`errors`] left it.
     pub stand: &'a Stand,
     pub terms: &'a Terms,
@@ -199,7 +202,22 @@ pub(crate) fn pull<T: Voxel>(
         }
     });
     // T:pull-image
-    average(s, of.packs, &mut to, of.averages);
+    match of.rings {
+        Some((order, packs)) if of.averages > 0 => {
+            let mut near = order.arranged(&to);
+            for (d, &v) in near.iter_mut().zip(order.old_of()) {
+                d[3] = f32::from(u8::from(!s.is_ripped(v as usize)));
+            }
+            average(s, packs, &mut near, of.averages);
+            to = order.restored(&near);
+        }
+        _ => {
+            for (v, d) in to.iter_mut().enumerate() {
+                d[3] = f32::from(u8::from(!s.is_ripped(v)));
+            }
+            average(s, of.packs, &mut to, of.averages);
+        }
+    }
     if terms.spring != 0.0 {
         draw_together(s, terms.spring, &mut to);
     }
@@ -362,10 +380,6 @@ impl<T: Voxel> Kernel for ToImage<'_, T> {
 fn average(s: &Shape, packs: &Packs, pulls: &mut Vec<Four>, passes: i32) {
     if passes <= 0 {
         return;
-    }
-    // (the fourth number: 1 for a free vertex)
-    for (v, d) in pulls.iter_mut().enumerate() {
-        d[3] = f32::from(u8::from(!s.is_ripped(v)));
     }
     let mut next = pulls.clone();
     for _ in 0..passes {

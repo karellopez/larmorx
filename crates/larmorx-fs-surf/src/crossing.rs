@@ -35,12 +35,29 @@ fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
-/// The distances of `u`'s corners from the plane of `v`, those next to nothing 0; `None` when all lie on one side.
+/// The plane of a triangle: its normal, of no particular length, and how far the origin lies from it on that scale.
+#[derive(Clone, Copy, Debug)]
+pub struct Plane {
+    normal: [f64; 3],
+    far: f64,
+}
+
+impl Plane {
+    #[inline(always)]
+    pub fn of(v: &Triangle) -> Plane {
+        let normal = cross(less(v[1], v[0]), less(v[2], v[0]));
+        Plane {
+            normal,
+            far: -dot(normal, v[0]),
+        }
+    }
+}
+
+/// The distances of `u`'s corners from a plane, those next to nothing 0; `None` when all lie on one side.
 #[inline(always)]
-fn sides(v: &Triangle, u: &Triangle) -> Option<([f64; 3], [f64; 3])> {
+fn sides(of: &Plane, u: &Triangle) -> Option<[f64; 3]> {
     const NEAR: f64 = 1e-6;
-    let n = cross(less(v[1], v[0]), less(v[2], v[0]));
-    let far = -dot(n, v[0]);
+    let (n, far) = (of.normal, of.far);
     let mut d = [dot(n, u[0]) + far, dot(n, u[1]) + far, dot(n, u[2]) + far];
     let size = d.map(f64::abs);
     if size.iter().any(|s| *s > NEAR) && d[0] * d[1] > 0.0 && d[0] * d[2] > 0.0 {
@@ -54,7 +71,7 @@ fn sides(v: &Triangle, u: &Triangle) -> Option<([f64; 3], [f64; 3])> {
     if size[0] < 1e-5 && size[1] < 1e-5 && size[2] < NEAR {
         d = [0.0; 3];
     }
-    Some((n, d))
+    Some(d)
 }
 
 /// Where a triangle meets a line: its corners' places on it and their distances from the other's plane; `None` in one plane.
@@ -84,12 +101,20 @@ fn interval(p: [f64; 3], d: [f64; 3]) -> Option<[f64; 2]> {
 /// Whether two triangles meet (Möller 1997), `v` the one that asks.
 #[inline(always)]
 pub fn triangles_meet(v: &Triangle, u: &Triangle) -> bool {
-    let Some((n1, du)) = sides(v, u) else {
+    triangle_meets(v, &Plane::of(v), u)
+}
+
+/// The same where the plane of `v` is known already: many are asked by one.
+#[inline(always)]
+pub fn triangle_meets(v: &Triangle, plane: &Plane, u: &Triangle) -> bool {
+    let Some(du) = sides(plane, u) else {
         return false;
     };
-    let Some((n2, dv)) = sides(u, v) else {
+    let other = Plane::of(u);
+    let Some(dv) = sides(&other, v) else {
         return false;
     };
+    let (n1, n2) = (plane.normal, other.normal);
     let line = cross(n1, n2).map(f64::abs);
     let mut axis = 0;
     if line[1] > line[0] {

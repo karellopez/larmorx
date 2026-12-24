@@ -157,6 +157,13 @@ pub(crate) fn position<T: Voxel>(
     s.measure(p)?;
     let first_area = s.totals.area;
     let packs = Packs::new(s);
+    let rings = skin
+        .as_ref()
+        .filter(|_| scale.averages > 0)
+        .and_then(|skin| {
+            let order = skin.arrangement.order.clone();
+            Packs::first_rings(s, &order).map(|packs| (order, packs))
+        });
     let mut stand = Stand::default();
     let mut last = errors(s, &packs, field, terms, targets, first_area, &mut stand);
     let numbers = |e: &Errors| {
@@ -179,6 +186,7 @@ pub(crate) fn position<T: Voxel>(
             &Sources {
                 field,
                 packs: &packs,
+                rings: rings.as_ref(),
                 stand: &stand,
                 terms,
                 targets,

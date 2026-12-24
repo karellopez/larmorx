@@ -8,7 +8,8 @@ command: the recipe is the seed of the line and its words, and shrinking takes o
 room's descriptor is ``line_tool(name, implementation="clean-room")``: its answers are judged by value
 (:mod:`larmorx_validation.parity.workbench_values`).
 
-``LARMORX_WORKBENCH_BIN`` names the candidate, as for the suites.
+``LARMORX_WORKBENCH_BIN`` names the candidate, as for the suites. A recipe holds no files: a permanent case stays what it is as
+long as its command's ``draw`` function does.
 """
 
 from __future__ import annotations
@@ -75,11 +76,11 @@ def line_tool(
         recipe = case.payload["recipe"]
         what = command()
         rng = np.random.default_rng(recipe["extra"]["seed"])
-        at = workbench.Folder(lambda where: what.draw(rng, where))
+        clean_room = implementation == "clean-room"
+        at = workbench.Folder(lambda where: what.draw(rng, where), clean_room=clean_room)
         try:
-            problem, how = workbench.compare(
-                what, " ".join(arguments(recipe)), at, by_value=implementation == "clean-room"
-            )
+            line = " ".join(arguments(recipe))
+            problem, how = workbench.compare(what, line, at, by_value=clean_room)
         finally:
             at.close()
         if problem:
@@ -96,7 +97,7 @@ def line_tool(
     def unavailable() -> str:
         from larmorx_validation.parity import workbench
 
-        return workbench.available()
+        return workbench.available(clean_room=implementation == "clean-room")
 
     return Tool(
         name=suite if implementation == "replica" else f"{suite}-{implementation}",

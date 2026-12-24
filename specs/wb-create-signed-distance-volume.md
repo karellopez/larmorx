@@ -74,13 +74,20 @@ Only when the approximate limit is above the exact one. The steps: from a voxel 
 the cube of the neighbourhood, but only the shortest in each direction ((1,1,0), not (2,2,0)), each with
 its length in millimetres.
 
-Outwards first: from the exact voxels, a voxel without an exact distance gets the least sum of a value
-and a step, as long as the sum's size does not exceed the approximate limit; the way goes on from the
-voxel with the least value that is not final yet, begins at positive exact values that have a neighbour
-(by a face) without one, and passes through voxels reached by a step no longer than 1.01 times the
-longest of the three voxel steps. Then inwards, the same with negative values (the greatest sum), over
-voxels that the way outwards did not make final. (So a voxel far inside that the first pass touched by a
-long step from outside, without passing through it, gets its inside value.)
+Outwards first:
+
+1. Every exact voxel, positive or negative, offers its value plus a step to each voxel around it that is not exact. A voxel
+   takes an offer when the sum's size does not exceed the approximate limit and it is less than what the voxel has from
+   this pass.
+2. The way begins at the positive exact voxels that have a neighbour (by a face) without an exact distance, and goes on from
+   the voxel on it with the least value: that value is final, and the voxel offers it plus a step to every voxel around
+   that is neither exact nor final. A step no longer than 1.01 times the longest of the three voxel steps also puts the voxel it
+   leads to on the way, with the least value offered to it by then, even when this very step's offer was not the least.
+
+Then inwards, the same with every value's sign turned (so from the negative exact values, with the greatest sum), over voxels
+that the way outwards did not make final; what the first pass offered them does not count. (So a voxel far inside that a long
+step from outside touched in the first pass, without the way passing through it, gets its inside value; when the way
+inwards does not reach it, it keeps the outer one and is not in the region.)
 
 Voxels that no way reaches have the fill value.
 

@@ -57,3 +57,28 @@ their vertices in the order of the faces, which is the order of each vertex's li
 **The measures.** A face's formulas are written once and run over sixteen faces side by side. A loop over neighbours is slowed down less by memory than by the end of each vertex's list, which the
 processor guesses wrongly every other time (5, 6 or 7 neighbours): with the vertices along a curve and, in blocks of 4,096, in the order of their number of neighbours, an averaging pass over a head's surface takes
 a third of the time (1.30 to 0.42 ms). On several threads each block does eight passes by itself on a copy of its surroundings. The numbers do not change: every sum runs over a vertex's own list in its own order.
+
+## Other formats: what black-box runs showed beyond the specs' text (2026-12-24)
+
+`validation/investigations/freesurfer-cleanroom-surf/forms.py` compares files drawn by seed with FreeSurfer's probe, byte by byte.
+
+- **Icosahedron files (`.tri`, `.ico`):** each vertex line is read by its own count of numbers, 4 or 6; a line with any other count ends the vertices.
+- **`.geo` files:** when the number of vertices is odd, the last position's line ends with a blank before its line end.
+- **STL files and `SurfaceCenter`:** the normals and the centre written are those from before the change to the scanner's coordinates; a face that was taken out has the normal 0.
+- **GIFTI:** an unknown version is told as `** invalid: gim version = 2.000000, expected 1.000000`; the crash of FS-383 comes after the other arrays were read.
+- **A text file is a patch by its vertices' flags alone**; the flags of its faces do not count.
+- **`mris_inflate` on a surface with vertices taken out** ends at a failed assertion (`mrisurf_topology.cpp:1246 !v->ripflag`); faces taken out are written as `0 0 0` once a step was made.
+
+## `mris_sphere`: what black-box runs showed beyond the specification's text (2026-12-24)
+
+The program-level clean room of `crates/larmorx-fs-surfaces`; the runs and the numbers: [`validation/investigations/freesurfer-cleanroom-surfaces/`](../../validation/investigations/freesurfer-cleanroom-surfaces/README.md)
+(`sphere_energies.py`). FreeSurfer's program prints its energies when `FREESURFER_logSSE` is set.
+
+- **The neighbours' draw rounds:** of a ring of `n` vertices, a number between 0 and `n - 1` is rounded to the next whole one, so the first and the last vertex of the ring come half as often as the others.
+- **The energy's distances are scaled by `sqrt(A / (4πR² - F))`**, `F` the area of the folded faces now, and the pull's by `sqrt(A / 4πR²)`. A step that folds more faces makes every distance look longer: the
+  line search refuses it, and folds stay rare although their own term is small.
+- **`A` is the surface's area as read for the full call**, and the area after the scaling to 75 mm for the quick one (energies 8131.36 and 8131.38; with the area as read 3687.9).
+- **The distance between two vertices on the sphere is the chord** up to an angle whose cosine is 0.99, the arc beyond.
+- **The pull loses its part along the vertex's own normal**, not along the radius.
+- **Folds that cannot be undone:** two faces that share an edge twice enclose a pocket which has no place on a sphere. FreeSurfer keeps smoothing around it (the count stays the same for a thousand steps) and leaves it
+  folded; ours lays the pocket flat.

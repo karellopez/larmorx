@@ -67,13 +67,13 @@ asked for).
 | `-rusage <file>` | | the resource usage in a file too |
 | `-explode <stress>` | | the exploding form: FreeSurfer's program stops at its first step (FS-1307), and so does this one |
 | `-angle`, `-area`, `-tol`, `-seed`, `-b`, `-e`, `-error_ratio`, `-dt_inc`, `-dt_dec`, `-hvariable`, `-name` | | taken, and without effect on the files |
-| `-v <vertex>` | | the lines about a vertex: not written yet (it says so) |
-| `-w <n>` | | snapshots and a log: not done yet, an error and exit status 1 |
+| `-v <vertex>` | | the lines about a vertex: what each term adds to its step, and the files `v<vertex>_dist_<n>.log` and `qcurv.dat` in the current folder |
+| `-w <n>`, `-name <base>` | | a log `<base>.out` in the current folder and, for `n` above 0, the surface every `n` steps as `<hemisphere>.<base><step>` beside the input (not with `-explode`: an error) |
 | `--help`, `--usage`, `-h`, `-u`, `-?`; `--version`, `--all-info` | | FreeSurfer's texts |
 | `LARMORX_UPSTREAM_DEFECTS`, `--upstream-defects` | `upstream_defects` | `fix` (default) or `reproduce` |
 | `LARMORX_IMPLEMENTATION`, `--implementation` | `implementation` | `auto` or `clean-room` |
 
-Surfaces are read and written in FreeSurfer's binary format of triangles; quadrangle, GIFTI, VTK and text surfaces are refused for now.
+Surfaces are read and written in every format FreeSurfer chooses by a file's name or first bytes: its binary triangles and quadrangles, GIFTI (`.gii`), VTK (`.vtk`), text (`.asc`), `.geo`, `.tri`/`.ico` and STL (`.stl`).
 
 ## Defects of FreeSurfer's `mris_inflate`
 

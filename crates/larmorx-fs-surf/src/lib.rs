@@ -18,7 +18,11 @@
 //! **Files.** [`read::mris_read`] reads a surface as FreeSurfer's `MRISread` does, its messages and corrections
 //! included; [`read::read_contents`] stops after the file's own contents; [`read::counts`] gives the vertices, faces and
 //! edges (an Euler number); [`write::mris_write`] writes it; [`positions`] reads positions alone. A file is read at once and its
-//! numbers are turned in one pass. The formats read and written so far are the binary triangle and quadrangle files.
+//! numbers are turned in one pass. The formats read and written: FreeSurfer's binary triangle and quadrangle files, GIFTI (through
+//! `larmorx-io`), and VTK, text (`.asc`), `.geo`, `.tri`/`.ico` and STL files.
+//!
+//! **A surface spread over a sphere** ([`globe`]): the chosen neighbours of every vertex to seven rings, the energy of their distances and
+//! of the folded faces, and its pull, sixteen vertices side by side. It is larmorx's own design for `mris_sphere`.
 //!
 //! Everything runs on a [`larmorx_fs_core::Process`], which holds a program's streams, environment and defects' mode.
 #![forbid(unsafe_code)]

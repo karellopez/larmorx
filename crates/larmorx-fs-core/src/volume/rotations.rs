@@ -330,7 +330,8 @@ impl Process {
         let tt = self
             .new_product_d(Some(&tt_), Some(&t))?
             .unwrap_or_else(|| Matrix::zeros(1, 1, MATRIX_REAL));
-        let a = sse::div64(sse::mul64(sse::mul64(radius, radius), sse::widen(tr)), 5.0);
+        // (the trace first: of two that are none it is the one that comes out, observed)
+        let a = sse::div64(sse::mul64(sse::widen(tr), sse::mul64(radius, radius)), 5.0);
         Ok(sse::sqrt64(sse::add64(a, sse::widen(tt.at(1, 1)))))
     }
 }

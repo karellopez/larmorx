@@ -2753,8 +2753,10 @@ results and `cbrtf_glibc`'s alike.
     `crates/larmorx-cli/src/freesurfer.rs` when it is.
 - **The surface programs' clean rooms (2026-12-23, from relay 10 of the library's chain; crate `larmorx-fs-surfaces`, on `larmorx-fs-surf`).**
   `mris_inflate` (record [freesurfer-inflate](validation/freesurfer-inflate.md), [API](api/freesurfer-mris-inflate.md)): equality, its rule: 24 of 24 recorded
-  calls. Left in it: the snapshots and the log of `-w`, the lines about `-v`'s vertex (their text is not in the specs), quadrangle, GIFTI and text
-  surfaces. Next: `mris_sphere` (its rule is final; the first page of its design is in the chain's NOTES).
+  calls; every format, option and message but the snapshots of `-explode` (they need the surface's curvatures). `mris_sphere` (2026-12-24): the
+  engine and the program are written; 36 spheres of each of recon-all's two calls lie as near to FreeSurfer's as its seeds do to each other
+  ([numbers](../validation/investigations/freesurfer-cleanroom-surfaces/README.md)). Next: the judged trial of 72 runs with what comes after
+  the sphere (`--after`), then its command, Python wrapper, page, suite and record.
 
 ## Deferred (decide later)
 

@@ -13,6 +13,7 @@ compared.
 
 from __future__ import annotations
 
+import base64
 import contextlib
 import gzip
 import json
@@ -21,6 +22,7 @@ import re
 import shlex
 import shutil
 import tempfile
+import zlib
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
@@ -91,8 +93,24 @@ def undated(b: bytes) -> bytes:
     """A file's content with the dates a program writes hidden: that in a transform file's second
     line or a surface file's first, and those of the command lines in a volume's tags. :meth:`Folder.written` gives every
     file so; a file of a recording is compared with one of them through this function too."""
-    b = re.sub(rb"(?m)^((?:# |\xff\xff\xfe)created by .* on ).*$", rb"\1*", content(b))
+    b = re.sub(rb"(?m)^(# created by .* on ).*$", rb"\1*", content(b))
+    b = re.sub(rb"\A(\xff\xff\xfecreated by .* on ).*", rb"\1*", b)
+    if b"<GIFTI" in b[:300]:
+        b = plain_gifti(b)
     return re.sub(rb"TimeStamp: [\d/:-]+-GMT", b"TimeStamp: *", b)
+
+
+def plain_gifti(b: bytes) -> bytes:
+    """A GIFTI file with its compressed data as numbers (zlib's bytes are free) and without its user's name and date."""
+
+    def numbers(m: re.Match[bytes]) -> bytes:
+        try:
+            return b"<Data>" + zlib.decompress(base64.b64decode(m[1])).hex().encode() + b"</Data>"
+        except (ValueError, zlib.error):
+            return m[0]
+
+    b = re.sub(rb"<Data>([^<]*)</Data>", numbers, b)
+    return re.sub(rb"(\[(?:UserName|Date)\]\]></Name>\s*<Value><!\[CDATA\[)[^\]]*", rb"\1*", b)
 
 
 def content(b: bytes) -> bytes:

@@ -21,7 +21,7 @@ Parts 1, 2 and 3 are done: a folder of DICOM files becomes its images. `larmorx_
 | ... the same files | FreeSurfer 8.2.0's own library | 49 | 854 images | 0 |
 | made-up series, one file each | FreeSurfer's side: the release (two sets of options) and FreeSurfer 8.2.0's own library | 3,600 | 3,745 images | 0 |
 
-In 9 of the public runs the program crashes (one set in compressed multi-frame files, DCM-26); where something in its answer hangs on memory it never set (16 public runs; multi-frame files in the made ones), told by a second run with other memory, only that is left out. The folders are read with the disk's own order, as the program does.
+In 9 of the public runs the program crashes (one set in compressed multi-frame files, DCM-26); where something in its answer hangs on memory it never set (16 public runs, 140 made ones), told by a second run with other memory, only that is left out. The folders are read with the disk's own order, as the program does.
 
 **One file at a time** (`compare_headers.py`): every field of the program's structures (floating point by its bits), every message, the 348 bytes of the NIfTI header, and every slice's voxels as loaded, with the scales applied, and with slices and rows turned as a series is.
 

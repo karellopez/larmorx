@@ -315,7 +315,7 @@ each seed must lie in the volume (the same error) unless its side was left out.
 Each hemisphere's fill (`filling left hemisphere...`, `filling right hemisphere...` on standard
 error; not the side left out) from its seed: the seed set to the fill value; three passes (`filling
 volume: pass 1 of 3...`, then `\rfilling volume: pass 2 of 3...`, `\rfilling volume: pass 3 of 3...`,
-each followed by `total of <n> voxels filled...`, and `done.` and a new line at the end):
+each followed by `total of <n> voxels filled...`, and `done.` and a new line at the end). **A fill value below 5** leaves the seed alone in the output: the result of a pass is the next one's source, and nothing of it is above `WM_MIN_VAL` **(observed**: `-lval 4 -rval 3` gives two voxels**)**. The passes:
 
 - the sweep fill (`fill_brain`): sweeps alternately forward (slices from 1 to depth - 2, rows from 1,
   columns from 1) and backward (from depth - 2, height - 2, width - 2 down to 0); a voxel of the fill
@@ -444,7 +444,7 @@ is passed over, unless all six do: then none is, and the flag is 1 until the dir
 | FS-1293 | voxels below 0.5 mm: more slices than its tables (memory); 15 mm or more: a slice never made | an error | an error |
 | FS-1294 | the pons' backup searches in the input's space (kept) | as FreeSurfer | as FreeSurfer |
 | FS-1295 | `-D`'s statistics file that does not open: a crash | the crash (139) | an error |
-| FS-1296 | settings that never end (`-T` ≥ 27, equal values for overlapping hemispheres, a fill value whose byte does not change a voxel) | an error | an error |
+| FS-1296 | settings that never end (`-T` ≥ 27, equal values for overlapping hemispheres, or values that differ by 1: the mean that marks an ambiguous voxel, a whole-number quotient, is then the smaller of the two, a fill value whose byte does not change a voxel) | an error | an error |
 | FS-1297 | the degenerate locations' z test is always 0 | as FreeSurfer | the difference across the block along z, as along x and y |
 | FS-1298 | a step that gives no volume (no byte volume; `-auto-man` of different extents): a crash | the crash | an error |
 | FS-1299 | an output not written: status 0 | status 0 | status 1 |

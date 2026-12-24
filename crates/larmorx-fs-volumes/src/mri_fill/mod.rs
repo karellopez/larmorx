@@ -630,6 +630,13 @@ impl Job {
         Ok([any, middle])
     }
 
+    /// The column of a point in the Talairach volume.
+    fn column(&mut self, p: &mut Process, at: [f64; 3]) -> Result<i32, Stop> {
+        let g = &mut self.space().volume.geom;
+        let place = p.world_to_voxel(g, at[0], at[1], at[2])?;
+        Ok(p.nint(place[0]))
+    }
+
     /// §3.3: the pons' plane.
     fn pons(
         &mut self,
@@ -644,14 +651,19 @@ impl Job {
         let which = Which::Pons;
         let point = self.given_point(p, m, given, "pons")?;
         let mut masked = m.clone();
-        let mut world = point.unwrap_or_default();
+        // (where a search finds nothing the place before it stays: at first this one)
+        const PONS: [f64; 3] = [-2.0, -15.0, -17.0];
+        let mut world = point.unwrap_or(PONS);
+        let mut column = 0;
         if point.is_none() {
             if self.o.mask_pons {
                 p.put_err(b"masking possible pons locations using cc cutting plane\n");
                 fills::keep_below(p, callosum, &mut masked)?;
             }
             self.fill_space(p, &mut masked)?;
-            world = fills::brainstem(p, &mut self.space().volume, cc, false)?;
+            column = self.column(p, cc)?;
+            let volume = &mut self.space().volume;
+            world = fills::brainstem(p, volume, column, false)?.unwrap_or(world);
         }
         let seeded = point.is_some();
         let volume = &mut self.space().volume;
@@ -662,10 +674,12 @@ impl Job {
             );
             self.fill_space(p, &mut masked)?;
             p.note(&FS_1294, "searched in the input's space, as FreeSurfer");
-            world = fills::brainstem(p, &mut masked, cc, true)?;
+            world = fills::brainstem(p, &mut masked, column, true)?.unwrap_or(world);
             found = planes::find(p, &mut self.space().volume, world, which, false, stats)?;
             if found.is_none() {
-                world = [-2.0, -15.0, -17.0];
+                world = PONS;
+                // (the input as it was, without the mask)
+                masked = m.clone();
                 found = planes::find(p, &mut masked, world, which, false, stats)?;
             }
         }

@@ -543,13 +543,15 @@ pub(super) fn keep_below(p: &mut Process, callosum: &Mri, m: &mut Mri) -> Result
     Ok(())
 }
 
-/// `find_pons`: the pons in a volume, in its coordinates, at the callosum's column.
+/// `find_pons`: the pons in a volume, in its coordinates, in the column that the callosum has in the
+/// Talairach volume (the input's own is taken where FreeSurfer searches the input: FS-1294); none after
+/// the line that says so.
 pub(super) fn brainstem(
     p: &mut Process,
     m: &mut Mri,
-    cc: [f64; 3],
+    x: i32,
     closed: bool,
-) -> Result<[f64; 3], Stop> {
+) -> Result<Option<[f64; 3]>, Stop> {
     let v = smallest_size(m);
     let low = |mm: f64| (mm / v).floor() as i32;
     let (thinnest, thickest) = (low(15.0), (35.0 / v).ceil() as i32);
@@ -559,8 +561,6 @@ pub(super) fn brainstem(
          min_delta_thickness = {delta}\nmin_cont_brainstem_thickness = {least}\nmin_cont_brainstem_height = {rows}\n"
     );
     p.put_err(text.as_bytes());
-    let place = p.world_to_voxel(&mut m.geom, cc[0], cc[1], cc[2])?;
-    let x = p.nint(place[0]);
     let made = p.mri_extract_plane(
         m,
         Dst::New,
@@ -593,7 +593,8 @@ pub(super) fn brainstem(
                 z -= 1;
             }
             let long = front - z;
-            if (closed && long >= least) || (!closed && long >= thinnest && long <= thickest) {
+            let enough = if closed { least } else { thinnest };
+            if (enough..=thickest).contains(&long) {
                 return Some([z + 1, front]);
             }
         }
@@ -615,7 +616,7 @@ pub(super) fn brainstem(
     }
     let Some((y0, [back, front])) = start else {
         p.error_printf(codes::BAD_PARM, b"could not find bottom of brainstem");
-        return Ok(cc);
+        return Ok(None);
     };
     let middle = (back + front) / 2;
     let mut n = 0;
@@ -624,34 +625,35 @@ pub(super) fn brainstem(
         return Err(super::alone::no_volume(p, "the brainstem"));
     };
     let edge = |y: i32| (0..w).rev().find(|&z| byte(&blob, [z, y, 0]) != 0);
-    let (mut y, mut last, mut farthest) = (y0, front, front);
-    loop {
-        y -= 1;
+    let (mut y, mut farthest) = (y0, front);
+    let front = loop {
         if y < 0 {
             p.error_printf(codes::BAD_PARM, b"could not find bottom of brainstem");
-            return Ok(cc);
+            return Ok(None);
         }
         let Some(z) = edge(y) else {
             y += 1;
-            break;
+            break edge(y).unwrap_or(front);
         };
+        // (a step forward past every row before: the pons is in the row above, looked for from where the
+        // step ends, which can lie outside it)
+        if z - farthest >= delta && y0 - y > height {
+            y = (y - 1).max(0);
+            break z;
+        }
         farthest = farthest.max(z);
-        if z - last >= delta && y0 - y > height {
-            y += 1;
-            break;
-        }
         if farthest - z >= delta {
-            break;
+            break z;
         }
-        last = z;
-    }
-    let front = edge(y).unwrap_or(last);
+        y -= 1;
+    };
     let mut z = front;
     while z >= 0 && byte(&blob, [z, y, 0]) != 0 && front - z < thickest {
         z -= 1;
     }
-    let middle = z + 1 + (front - z) / 2;
+    let middle = if z < front { (z + 1 + front) / 2 } else { front };
     p.voxel_to_world(&mut m.geom, f64::from(x), f64::from(y), f64::from(middle))
+        .map(Some)
 }
 
 /// `-topofix`: each side's surface without the places where it touches itself.

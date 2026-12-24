@@ -37,18 +37,19 @@ def robust_template(
     from larmorx.freesurfer import _run
 
     implementation, tool = port("freesurfer", "mri_robust_template", settings)
-    average = Path(out_dir) / "robust.nii.gz"
-    matrices = [Path(out_dir) / f"robust{i}.lta" for i in range(1, len(images) + 1)]
+    out = Path(out_dir).absolute()  # the program runs in it
+    average = out / "robust.nii.gz"
+    matrices = [out / f"robust{i}.lta" for i in range(1, len(images) + 1)]
     args = ["--satit"]
     args += [] if unbiased else ["--fixtp"]
-    args += ["--mov", *map(os.fspath, images), "--inittp", "1", "--iscale"]
+    args += ["--mov", *(os.path.abspath(i) for i in images), "--inittp", "1", "--iscale"]
     args += [] if unbiased else ["--noit"]
     args += ["--template", os.fspath(average), "--subsample", "200"]
     args += ["--lta", *map(os.fspath, matrices)]
     _run.run(
         "mri_robust_template",
         args,
-        cwd=os.fspath(out_dir),
+        cwd=os.fspath(out),
         implementation=implementation,
         n_threads=min(len(images), settings.n_threads),
         upstream_defects=settings.upstream_defects,

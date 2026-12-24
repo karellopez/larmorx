@@ -154,6 +154,17 @@ class Templates:
             Path(self.folder) if self.folder is not None else Path(self._client.cache.config.root)
         )
 
+    @property
+    def version(self) -> str:
+        """TemplateFlow's client's version, which the JSON files name; ``"unknown"`` without
+        it."""
+        from importlib.metadata import PackageNotFoundError, version
+
+        try:
+            return version("templateflow")
+        except PackageNotFoundError:
+            return "unknown"
+
     def _files(self, template: str) -> list[Path]:
         folder = self.root / f"tpl-{template}"
         if not folder.is_dir():

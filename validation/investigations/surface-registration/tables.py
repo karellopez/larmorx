@@ -80,6 +80,10 @@ def values(result: dict, key: str, without: str = "") -> list[float]:
     return [v[key] for k, v in result[part].items() if not without or without not in k.split()]
 
 
+#: The new people's FreeSurfer results are their datasets' own.
+OWN_FREESURFER = "FreeSurfer (the dataset's own)"
+
+
 def mean(result: dict, key: str, without: str = "") -> float:
     v = values(result, key, without)
     return sum(v) if key.startswith("folded") else statistics.mean(v)
@@ -345,6 +349,7 @@ def have(name: str) -> bool:
 
 def record() -> str:
     """The validation record's block: the people never used to choose a price."""
+    METHODS["freesurfer"] = OWN_FREESURFER
     new = {m: load(f"{m}-new") for m in METHODS if have(f"{m}-new")}
     good = [h for h in TABLE if h not in FAILED]
     failed = "; ".join(f"`{h}` ({why})" for h, why in FAILED.items())
@@ -382,6 +387,12 @@ def record() -> str:
             {"film": "function-film-all", "follow": "function-follow-film18"},
             (("freesurfer", "ours"), ("freesurfer", "gentle"), ("rotation", "ours")),
         ),
+        "The same among the twelve adults alone:",
+        function_differences(
+            {"film": "function-film-all", "follow": "function-follow-film18"},
+            (("freesurfer", "ours"), ("freesurfer", "gentle"), ("gentle", "ours")),
+            [h for h in FILM if NEW[h]["age"] >= 18],
+        ),
     ]
     if have("function-film-msm"):
         files = {"film": "function-film-msm", "follow": "function-follow-msm"}
@@ -394,13 +405,14 @@ def record() -> str:
         ]
     if have("function-follow-six"):
         parts += [
-            "### Function in the recorded heads (five, each with whatever it did in the scanner)",
+            "### Function in five of the six recorded heads (each with whatever it did in the scanner; their FreeSurfer is 8.2.0)",
             function_table({"follow": "function-follow-six"}, METHODS),
             function_differences(
                 {"follow": "function-follow-six"}, (("msm", "gentle"), ("freesurfer", "ours"))
             ),
         ]
     parts += ["### The people", who()]
+    METHODS["freesurfer"] = "FreeSurfer 8.2.0"
     return "\n\n".join(parts)
 
 

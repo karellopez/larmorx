@@ -15,6 +15,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 from common import (
     HEADS,
+    NEW,
     WORK,
     WS,
     Locator,
@@ -22,6 +23,7 @@ from common import (
     folder,
     fslr,
     load_head,
+    named,
     read_surface,
     sample,
 )
@@ -29,7 +31,7 @@ from larmorx_validation.figures import style
 from matplotlib.collections import PolyCollection
 from measure import correlation, target
 
-METHODS = {"freesurfer": "FreeSurfer 8.2.0", "msm": "MSM", "gentle": "LARMORX, gentle"}
+METHODS = {"freesurfer": "FreeSurfer", "msm": "MSM", "gentle": "LARMORX, gentle"}
 METHODS |= {"ours": "LARMORX"}
 
 
@@ -111,7 +113,7 @@ def picture(head: str, hemi: str = "L") -> None:
         words(row, METHODS[m], lines)
         pair(row, 1, (sulc - sulc[mask].mean()) / sulc[mask].std(), "folds")
         pair(row, 3, area, "change")
-    who = HEADS[head][2]
+    who = HEADS[head][2] if head in HEADS else NEW[head]["group"]
     side = {"L": "left", "R": "right"}[hemi]
     fig.text(
         0.02, 0.955, f"{head}, {side} hemisphere ({who})", family=style.SERIF, fontsize=style.pt(26)
@@ -138,7 +140,7 @@ def picture(head: str, hemi: str = "L") -> None:
 
 
 def main() -> None:
-    for head in sys.argv[1:] or HEADS:
+    for head in named(sys.argv[1:]):
         for hemi in ("L", "R"):
             picture(head, hemi)
 

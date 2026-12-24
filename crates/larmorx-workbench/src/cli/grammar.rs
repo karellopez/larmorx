@@ -74,6 +74,8 @@ pub enum Value {
 #[derive(Clone, Debug, Default)]
 pub struct Given {
     values: Vec<Value>,
+    /// Where each stands on the line.
+    places: Vec<usize>,
     /// Those of each option, in the order they are declared in.
     options: Vec<Option<Given>>,
     /// The declared options.
@@ -84,9 +86,15 @@ impl Given {
     fn new(options: &[Opt]) -> Given {
         Given {
             values: Vec::new(),
+            places: Vec::new(),
             options: options.iter().map(|_| None).collect(),
             declared: options.iter().map(|o| o.switch).collect(),
         }
+    }
+
+    /// Where parameter `i` stands on the line: outputs are written in that order.
+    pub fn place(&self, i: usize) -> usize {
+        self.places.get(i).copied().unwrap_or(usize::MAX)
     }
 
     /// Parameter `i`, a text or a file's name.
@@ -207,6 +215,7 @@ impl<'a> Arguments<'a> {
                     a.value
                 ));
             }
+            given.places.push(self.at);
             self.at += 1;
             given.values.push(match kind {
                 Kind::Number => Value::Number(to_f64(&a.value).ok_or_else(|| {

@@ -416,15 +416,14 @@ fn metric_resample(run: &mut Run) -> Result<(), Failure> {
         let weights = meshes.weights(report)?;
         Ok(ops::resample::metric(metric, &weights, largest, report))
     })??;
-    run.write_metric(run.given.text(4).to_owned(), &out)?;
-    match run
-        .given
-        .option("-valid-roi-out")
-        .map(|o| o.text(0).to_owned())
-    {
-        Some(name) => run.write_metric(name, &valid),
-        None => Ok(()),
+    let mut outputs = vec![(run.given.place(4), run.given.text(4).to_owned(), out)];
+    if let Some(o) = run.given.option("-valid-roi-out") {
+        outputs.push((o.place(0), o.text(0).to_owned(), valid));
     }
+    outputs.sort_by_key(|o| o.0);
+    outputs
+        .into_iter()
+        .try_for_each(|(_, name, metric)| run.write_metric(name, &metric))
 }
 
 fn surface_resample(run: &mut Run) -> Result<(), Failure> {

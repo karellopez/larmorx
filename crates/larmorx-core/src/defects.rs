@@ -4869,6 +4869,12 @@ defects! {
         "mri_segstats --reg and --regheader put the input into a volume of the segmentation's type: with a segmentation of whole numbers (every aseg) its values are rounded, with one of bytes also cut at 0 and 255, before their statistics";
     FS_1742 = "FS-1742", "FreeSurfer", true,
         "mri_concat --paired-* crashes where an earlier step (--combine, --mtx, --gmean, --asl, --rms) left an odd number of frames; larmorx ends with the program's own message for one, status 1";
+    FS_1743 = "FS-1743", "FreeSurfer", true,
+        "mri_convert --like of a volume of several frames makes a volume of one frame on the other's grid and writes the later frames past its end (a crash); larmorx gives every frame";
+    FS_1744 = "FS-1744", "FreeSurfer", true,
+        "mri_convert --downsample with a factor that does not divide the volume's extent reads voxels past the volume's end (a crash, or nothing seen: the values are not used); larmorx does not read them";
+    FS_1745 = "FS-1745", "FreeSurfer", true,
+        "mri_convert --like without a transform puts the input where its file says it lies: what the command line says of the input's voxel sizes, directions and centre (-iis, -iid, -io, -ic, -dic, --left-right-reverse, ...) is not seen; larmorx uses it";
     FS_1648 = "FS-1648", "FreeSurfer", true,
         "mris_label2annot takes a label's vertex number equal to the surface's number of vertices (one past the last) for a vertex and writes outside its memory (an abort, or what it holds of the first vertex changed, as its memory falls); larmorx ends with the program's own message for a vertex out of range and status 1 by default (reproduce: the point left out)";
     FS_1649 = "FS-1649", "FreeSurfer", true,

@@ -582,6 +582,24 @@ changed it (`reproduce`); nothing is said when the two would agree.
 | FS-1300 | FreeSurfer `mri_fill` | `lx.freesurfer.mri_fill` | volumes that are no cubes, or whose sides go on to the edge: voxels past the ends of rows, or a crash | the volume's own voxels alone |
 | FS-1301 | FreeSurfer `mri_fill` | `lx.freesurfer.mri_fill` | `-lhonly` and `-rhonly` without a segmentation always crash | the other side is filled |
 | FS-1302 | FreeSurfer `mri_fill` | `larmorx freesurfer mri_fill` | a fill from a seed outside the volume: another voxel's, or a crash | an error, exit status 1 |
+| FS-982 | FreeSurfer `mri_binarize` | `larmorx freesurfer mri_binarize` | `--dilate-vertex-sum` counts the vertices of all its passes, and gives up too early on a small surface ([freesurfer-mri-binarize.md](freesurfer-mri-binarize.md)) | the last disk's alone |
+| FS-983 | FreeSurfer `mri_binarize` | `larmorx freesurfer mri_binarize` | `--dilate-vertex-sum` with a sum of 0 or below crashes it | an error, exit status 1 |
+| FS-60 | FreeSurfer `mri_fill` | `lx.freesurfer.mri_fill` | a segmentation that names a transform and white matter that names none (a `wm.mgz` written by other software): `free(): double free detected`, exit status 134 ([freesurfer-mri-fill.md](freesurfer-mri-fill.md)) | the fill goes on, in both modes |
+| FS-1031 | FreeSurfer `mri_convert` | `larmorx freesurfer mri_convert` | `--in_stats_table` of a name without an extension crashes it | an error, exit status 1 |
+| FS-1038 | FreeSurfer `mri_convert` | `larmorx freesurfer mri_convert` | `--rescale`, `-sc`, `-osc`, `--rescale-voxel` without their values crash it | an error and the help, exit status 1 |
+| FS-1040 | FreeSurfer `mri_convert` | `larmorx freesurfer mri_convert` | `--rescale-voxel` with a word that is no number: memory contents | 0, in both modes |
+| FS-1041 | FreeSurfer `mri_convert` | `larmorx freesurfer mri_convert` | more than 2,000 frames after `-f` are written past its list | all are kept, in both modes |
+| FS-1043 | FreeSurfer `mri_convert` | `larmorx freesurfer mri_convert` | `--left-right-reverse` without an axis to the left or right crashes it | an error, exit status 1 |
+| FS-1045 | FreeSurfer `mri_convert` | `lx.freesurfer.mri_convert` | its warning about axes that are not orthogonal never looks at the second and the third | it looks at all three pairs |
+| FS-1047 | FreeSurfer `mri_convert` | `lx.freesurfer.mri_convert` | `--like` a volume that cannot be read crashes it | an error, exit status 1 |
+| FS-1048 | FreeSurfer `mri_convert` | `lx.freesurfer.mri_convert` | a morph applied inverted (`-ait`) is written to `t.mgz` in the working folder too | nothing is written there |
+| FS-1049 | FreeSurfer `mri_convert` | `larmorx freesurfer mri_convert` | `--ascii` to a file that cannot be made crashes it | an error, exit status 1 |
+| FS-1050 | FreeSurfer `mri_convert` | `larmorx freesurfer mri_convert` | `--out_stats_table` crashes when no table can be made | an error, exit status 1 |
+| FS-1051 | FreeSurfer `mri_convert` | `larmorx freesurfer mri_convert` | `--split` names of 1,024 bytes or more are written past their place | the names kept whole |
+| FS-1052 | FreeSurfer `mri_convert` | `lx.freesurfer.mri_convert` | a step that gives no volume crashes it | an error, exit status 1 |
+| FS-1743 | FreeSurfer `mri_convert` | `lx.freesurfer.mri_convert` | `--like` of a volume of several frames crashes it | every frame |
+| FS-1744 | FreeSurfer `mri_convert` | `lx.freesurfer.mri_convert` | `--downsample` by a factor that does not divide the size reads past the volume's end | not read, in both modes |
+| FS-1745 | FreeSurfer `mri_convert` | `lx.freesurfer.mri_convert` | `--like` without a transform does not see what the command line says of the input's place (`-iis`, `-iid`, `-ic`, `--left-right-reverse`, ...) | it is used |
 | FS-575 | FreeSurfer `mri_segment` | `larmorx freesurfer mri_segment` | `-seg` with a dilation below 1 crashes it ([freesurfer-mri-segment.md](freesurfer-mri-segment.md)) | an error, exit status 252 |
 | FS-1216 | FreeSurfer `mri_segment` | `larmorx freesurfer mri_segment` | `-polvlen` above 24.75 writes over memory it does not own | an error, exit status 252 |
 | FS-1217 | FreeSurfer `mri_segment` | `larmorx freesurfer mri_segment` | `-polvwsize` with an even or negative number: memory contents | an error, exit status 252 |

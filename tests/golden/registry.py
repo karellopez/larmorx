@@ -12361,6 +12361,45 @@ def _halves(folder: Path) -> None:
     (folder / "points.dat").write_text("1 2 1\n-2 10 3\n0 -3 -2\ninfo\nnumpoints 3\nuseRealRAS 0\n", newline="\n")  # fmt: skip
 
 
+def _convert_inputs(folder: Path) -> None:
+    """Of the volume ``float.mgh``: a turned and sheared transform between scanner coordinates, a morph that
+    moves its corners, and a list of frames."""
+    grid = "valid = 1\nfilename = x.mgz\nvolume = 14 12 10\nvoxelsize = 1 1.5 2\nxras   = -1 0 0\nyras   = 0 0 -1\nzras   = 0 1 0\ncras   = 1 -2 3\n"
+    rows = "1 0.125 0 1.5\n-0.125 1 0.0625 -2\n0 -0.0625 1 1\n0 0 0 1\n"
+    head = "type      = 1\nnxforms   = 1\nmean      = 0 0 0\nsigma     = 1\n1 4 4\n"
+    ends = "".join(f"{end} volume info\n{grid}" for end in ("src", "dst"))
+    (folder / "t.lta").write_text(head + rows + ends, newline="\n")
+    nodes = np.zeros((7, 6, 5), [("p", ">f4", 6), ("node", ">i4", 3)])
+    i, j, k = np.indices((7, 6, 5))
+    place = np.stack([i, j, k], axis=-1)
+    pulled = np.stack([(i * 3 + j) % 7, (j * 5 + k) % 7, (k * 3 + i) % 7], axis=-1) - 3
+    nodes["p"][..., :3] = place * 2
+    nodes["p"][..., 3:] = place * 2 + pulled / 8
+    nodes["node"] = place
+    geometry = struct.pack(">4i3f", 1, 14, 12, 10, 1, 1.5, 2)
+    geometry += struct.pack(">12f", -1, 0, 0, 0, 0, -1, 0, 1, 0, 1, -2, 3)
+    tags = struct.pack(">i", 10) + 2 * (geometry + b"float.mgh".ljust(512, b"\0"))
+    morph = struct.pack(">f4if", 1, 7, 6, 5, 2, 0) + nodes.tobytes() + tags
+    (folder / "t.m3z").write_bytes(gzip.compress(morph, 6, mtime=0))
+
+
+@case("cli.freesurfer.mri_convert", covers=("cli:freesurfer mri_convert",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mri_convert``: the grids (recon-all's conform, another volume's, sizes and
+    orientations given), transforms of each kind and a morph by every interpolation, types with and without
+    scaling, frames chosen, averaged and split, the filters, what is written, the reports, the defects
+    FS-1743 to FS-1745, messages."""
+    _convert_inputs(ctx.dir)
+    return _fs_lines(ctx, "mri_convert", [
+        "float.mgh --conform_size 6 out.mgh", "frames.mgz -cm out.mgz", "float.mgh out.nii.gz", "frames.mgz out.img", "seg.mgh out.mgh -odt uchar", "float.mgh out.mgh -odt short --no_scale 1", "float.mgh out.mgh -odt uchar --out_data_type int",
+        "float.mgh out.mgh --like other.mgh -rt cubic", "frames.mgz out.mgh --like other.mgh", "!frames.mgz out.mgh --like other.mgh", "seg.mgh out.mgh --like other.mgh -rt nearest -odt int", "seg.mgh out.mgh -rl other.mgh -rt vote", "float.mgh out.mgh -rl other.mgh -rt weighted", "float.mgh out.mgh --like other.mgh -ic 4 0 0", "!float.mgh out.mgh --like other.mgh -ic 4 0 0",
+        "float.mgh out.mgh -at t.lta", "float.mgh out.mgh -ait t.lta -rt nearest", "float.mgh out.mgh -at t.xfm -rt cubic", "float.mgh out.mgh -at t.m3z", "seg.mgh out.mgh -at t.m3z -rt nearest", "float.mgh out.mgh -at t.lta --like other.mgh -odt float",
+        "float.mgh out.mgh --out_orientation RAS", "float.mgh out.mgh -oni 9 -onj 8 -onk 7 -oc 1 2 3 -vs 2 2 2", "float.mgh out.mgh -ds 2 2 2", "!float.mgh out.mgh -ds 3 5 3", "float.mgh out.mgh --upsample 2", "float.mgh out.mgh --crop 6 5 4 --cropsize 7 6 5", "float.mgh out.mgh --slice-crop 2 7", "float.mgh out.mgh --slice-reverse", "float.mgh out.mgh --left-right-mirror lh",
+        "frames.mgz out.mgh -f 1", "frames.mgz out.mgh --mid-frame", "frames.mgz out.mgh -zgez", "frames.mgz out.mgh --fsubsample 0 1 -1", "frames.mgz --split out.mgh", "float.mgh out.mgh --fwhm 3", "mask.mgz out.mgh --fwhm 2", "seg.mgh out.mgh --dil-seg 1", "seg.mgh out.mgh --erode-seg 1", "float.mgh out.mgh --reduce 1", "float.mgh out.mgh -sc 2 -osc 0.5", "float.mgh out.mgh -ut 40",
+        "float.mgh out.txt --ascii", "float.mgh out.txt --ascii+crsf", "frames.mgz out.txt --ascii-fcol", "float.mgh -ro", "float.mgh -oi", "float.mgh -it mgh -is -oi out.mgh", "float.mgh -it mgh -ot nii out.nii", "", "--foo", "float.mgh", "none.mgh out.mgh", "float.mgh out.mgh -rt foo", "float.mgh out.mgh --like none.mgh", "float.mgh no/out.mgh", "float.mgh out.mgh -odt",
+    ])  # fmt: skip
+
+
 @case("cli.freesurfer.mri_fill", covers=("cli:freesurfer mri_fill",))
 def _(ctx: Context) -> dict[str, Any]:
     """``larmorx freesurfer mri_fill``: recon-all's call, one side alone, the edits made again; without a

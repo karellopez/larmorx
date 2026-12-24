@@ -2748,7 +2748,10 @@ results and `cbrtf_glibc`'s alike.
   `mri_segment` (2026-12-23, relay 10; records [freesurfer-normalize](validation/freesurfer-normalize.md),
   [freesurfer-segment](validation/freesurfer-segment.md)); `mri_fill` without `-topofix` and `-atlas`'s ventricles
   and `mri_cc` (2026-12-23, relay 11; records [freesurfer-fill](validation/freesurfer-fill.md),
-  [freesurfer-cc](validation/freesurfer-cc.md)). Left:
+  [freesurfer-cc](validation/freesurfer-cc.md)); `mri_convert` for the formats larmorx's FreeSurfer library reads (2026-12-24, relay 12;
+  record [freesurfer-convert](validation/freesurfer-convert.md)), `mri_binarize` whole. Left:
+  - *`mri_convert`:* DICOM and Siemens' and GE's files, MINC, GIFTI, AFNI, NRRD and GDF volumes, `--roi`, `--first-dicom`, a morph
+    made coarser (`--downsample2`).
   - *replicas:* `--implementation replica` says that `larmorx-freesurfer` is not released: one line per tool in
     `crates/larmorx-cli/src/freesurfer.rs` when it is.
 - **The surface programs' clean rooms (2026-12-23, from relay 10 of the library's chain; crate `larmorx-fs-surfaces`, on `larmorx-fs-surf`).**

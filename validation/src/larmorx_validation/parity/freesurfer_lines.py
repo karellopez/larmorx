@@ -228,11 +228,12 @@ def first_difference(mine: tuple[Answer, Files], theirs: tuple[Answer, Files]) -
 
 def compare(
     program: str, line: str, at: Folder, *, mask: Callable[[str], str] = str,
-    memory: tuple[str, ...] = (), kept: tuple[str, ...] = (), aborts: bool = False,
+    memory: tuple[str, ...] = (), crashes: tuple[str, ...] = (), kept: tuple[str, ...] = (), aborts: bool = False,
     near: Callable[[Files, Files], str] | None = None,
 ) -> tuple[str, str]:  # fmt: skip
     """What is wrong with larmorx's answers to a line (empty: nothing), and how it was compared.
-    ``memory`` names the defects by which FreeSurfer answers from memory that is not the file's,
+    ``memory`` names the defects by which FreeSurfer answers from memory that is not the file's, ``crashes``
+    those by which it crashes and larmorx ends with an error in both modes,
     ``kept`` those that larmorx names and keeps by default. ``aborts``: what FreeSurfer says when it
     aborts is compared too. ``near``: how the default's files may differ from FreeSurfer's without a
     defect named (the words for it, or an empty text when they differ by more)."""
@@ -253,7 +254,7 @@ def compare(
             problem = f"FreeSurfer did not end in its time; default: {r.default[0]}"
             return ("", "FreeSurfer never ends") if named else (problem, "")
         if r.reproduce[0][0] != 128 - code:
-            if met := [d for d in reproduced if d in memory]:
+            if met := [d for d in reproduced if d in memory + crashes]:
                 return "", f"FreeSurfer crashes ({met[0]}, the same in both modes)"
             return f"reproduce: status {r.reproduce[0][0]} / {code}, {r.reproduce[0][2]!r}", ""
         if aborts and code == -6 and r.reproduce[0][2] != r.theirs[0][2]:

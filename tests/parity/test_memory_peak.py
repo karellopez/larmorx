@@ -6788,6 +6788,12 @@ FS_WRITERS_CASES = [
     ("mri_segstats", "--seg bytes.mgz --in float.mgh --sum out.txt --regheader --id 50"),
     ("mri_binarize", "--i bytes.mgz --min -1 --o out.mgz"),
     ("mri_binarize", "--i float.mgh --match 50 60 --mask bytes.mgz --o out.mgz --uchar"),
+    ("mri_convert", "bytes.mgz --conform out.mgz"),
+    ("mri_convert", "float.mgh --conform_min -rt nearest out.mgz"),
+    ("mri_convert", "bytes.mgz -odt float out.nii.gz"),
+    ("mri_convert", "bytes.mgz -rl float.mgh -rt cubic out.mgh"),
+    ("mri_convert", "float.mgh -at t.xfm out.mgh"),
+    ("mri_convert", "bytes.mgz --fwhm 2 out.mgh"),
 ]
 
 

@@ -916,7 +916,7 @@ id = "freesurfer-binarize"
 title = "FreeSurfer's mri_binarize (a volume as a mask)"
 eco = "freesurfer"
 use = ["larmorx freesurfer mri_binarize", "lx.freesurfer.mri_binarize"]
-how = "clean room, `experimental` (2026-12-22: every option, message, exit status and failure case of `specs/mri_binarize.md` but `--surf`, `--fix-vol-topo` and `--dilate-vertex`, which wait for FreeSurfer's surfaces; the replica in `larmorx-freesurfer`, not released yet; FS-1019 to FS-1026 corrected by default)"
+how = "clean room, `experimental` (2026-12-22: every option, message, exit status and failure case of `specs/mri_binarize.md`; the replica in `larmorx-freesurfer`, not released yet; FS-982, FS-983 and FS-1019 to FS-1027 corrected by default)"
 validation = "[{freesurfer-binarize.pass} of {freesurfer-binarize.compared}](record:freesurfer-binarize) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; the calls of recon-all's scripts on six heads"
 
 [[record]]
@@ -1038,7 +1038,7 @@ id = "freesurfer-normalize"
 title = "FreeSurfer's mri_normalize (a head whose white matter lies around 110 everywhere)"
 eco = "freesurfer"
 use = ["larmorx freesurfer mri_normalize", "lx.freesurfer.mri_normalize"]
-how = "clean room, `experimental` (2026-12-23: every option, message, exit status and failure case of `specs/mri_normalize.md` but `-surface`, `-interior` and `-atlas`; the replica in `larmorx-freesurfer`, not released yet; FS-590 to FS-600 and FS-1014 to FS-1017 corrected by default)"
+how = "clean room, `experimental` (2026-12-23: every option, message, exit status and failure case of `specs/mri_normalize.md` but `-surface` and `-interior`; the replica in `larmorx-freesurfer`, not released yet; FS-590 to FS-600 and FS-1014 to FS-1017 corrected by default)"
 validation = "[{freesurfer-normalize.pass} of {freesurfer-normalize.compared}](record:freesurfer-normalize) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; recon-all's `T1.mgz` and `brain.mgz` of 12 recordings: every byte"
 
 [[record]]
@@ -1067,7 +1067,7 @@ id = "freesurfer-fill"
 title = "FreeSurfer's mri_fill (the white matter as two hemispheres)"
 eco = "freesurfer"
 use = ["larmorx freesurfer mri_fill", "lx.freesurfer.mri_fill"]
-how = "clean room, `experimental` (2026-12-23: every option, message, exit status and failure case of `specs/mri_fill.md` but `-topofix` and `-atlas`'s ventricles; without a segmentation about two seeded volumes in a hundred get another fill by some voxels; the replica in `larmorx-freesurfer`, not released yet; FS-1291 to FS-1302 corrected by default)"
+how = "clean room, `experimental` (2026-12-23: every option, message, exit status and failure case of `specs/mri_fill.md` but `-topofix` and `-atlas`'s ventricles; without a segmentation one seeded volume in about two thousand is cut elsewhere through the pons; the replica in `larmorx-freesurfer`, not released yet; FS-1291 to FS-1302 corrected by default)"
 validation = "[{freesurfer-fill.pass} of {freesurfer-fill.compared}](record:freesurfer-fill) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; recon-all's `filled.mgz` and `ponscc.cut.log` of 12 recordings: every byte"
 
 [[tool]]
@@ -1089,3 +1089,18 @@ id = "freesurfer-fill"
 larmorx = "`lx.freesurfer.mri_fill` and `larmorx freesurfer mri_fill` (clean room, `crates/larmorx-fs-volumes`)"
 reference = "FreeSurfer 8.2.0's `mri_fill`, run beside larmorx in a folder made for the case"
 status = "`experimental` ({freesurfer-fill.pass} of {freesurfer-fill.compared} cases identical)"
+
+
+[[tool]]
+id = "freesurfer-convert"
+title = "FreeSurfer's mri_convert (a volume in another format, on another grid, of another type)"
+eco = "freesurfer"
+use = ["larmorx freesurfer mri_convert"]
+how = "clean room, `experimental` (2026-12-24: every option, message, exit status and failure case of `specs/mri_convert.md` for the formats MGH, MGZ, NIfTI, ANALYZE, COR, bshort, bfloat, outlines and tables of numbers; not yet: DICOM, Siemens', GE's, MINC, GIFTI, AFNI, NRRD and GDF volumes, `--roi`, `--first-dicom`, a morph made coarser; the replica in `larmorx-freesurfer`, not released yet; FS-1031 to FS-1053, FS-1141 to FS-1145 and FS-1743 to FS-1745 corrected by default)"
+validation = "[{freesurfer-convert.pass} of {freesurfer-convert.compared}](record:freesurfer-convert) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; recon-all's `orig/001.mgz` and `orig.mgz` of 13 recordings, its calls for a T2 image, and fMRIPrep's conversions of their volumes: every byte"
+
+[[record]]
+id = "freesurfer-convert"
+larmorx = "`larmorx freesurfer mri_convert` (clean room, `crates/larmorx-fs-volumes`)"
+reference = "FreeSurfer 8.2.0's `mri_convert`, run beside larmorx in a folder made for the case"
+status = "`experimental` ({freesurfer-convert.pass} of {freesurfer-convert.compared} cases identical)"

@@ -164,6 +164,12 @@ The changes on `main` since 0.1.0rc1, for the next release.
 - **The FreeSurfer volume programs do more**: `mri_mask` moves a mask by a morph (`.m3z`, both ways) and `mri_info` reports
   one; `mri_binarize` makes a mask one sphere (`--fix-vol-topo`, `fix_topology`) and writes its surface (`--surf`);
   `mri_segstats` takes an atlas's labels (`--ctab-gca`), `mri_normalize` an atlas's brain (`-atlas`).
+- **FreeSurfer's `mri_convert`** (`larmorx freesurfer mri_convert`): a clean room of the program that recon-all and
+  fMRIPrep call for every change of format, grid or type, with FreeSurfer's results, every byte, for MGZ, NIfTI, ANALYZE and
+  COR volumes (DICOM and the rarer formats follow). recon-all's `orig.mgz` in 0.5 seconds instead of 2 on one thread, 0.2 on
+  four; a volume smoothed in 0.5 instead of 11.
+- **`mri_fill` without a segmentation** gives FreeSurfer's fill (one seeded volume in about two thousand differs), and goes on
+  where FreeSurfer's program crashes on a `wm.mgz` that other software wrote. **`mri_binarize`** has all of FreeSurfer's options.
 
 ### Changed
 

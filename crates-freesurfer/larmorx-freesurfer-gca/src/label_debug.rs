@@ -76,7 +76,8 @@ impl Labeler<'_> {
                 .take(gcap.nlabels.max(0) as usize)
                 .any(|&p| p == l)
         };
-        for (n, (&l, gc)) in node.labels.iter().zip(node.gcs.iter()).enumerate() {
+        let nl = node.nlabels.max(0) as usize;
+        for (n, (&l, gc)) in node.labels.iter().zip(node.gcs.iter()).enumerate().take(nl) {
             let label = i32::from(l);
             let prior = f64::from(get_prior(gcap, label));
             if !has(l) || fzero(prior) {
@@ -218,12 +219,18 @@ impl Labeler<'_> {
         l1: i32,
         l2: i32,
     ) -> Option<f64> {
-        let last = |labels: &[u16], l: i32| labels.iter().rposition(|&x| i32::from(x) == l);
+        let last = |labels: &[u16], nl: i32, l: i32| {
+            let nl = (nl.max(0) as usize).min(labels.len());
+            labels[..nl].iter().rposition(|&x| i32::from(x) == l)
+        };
         let (g1, g2) = (
-            &node.gcs[last(&node.labels, l1)?],
-            &node.gcs[last(&node.labels, l2)?],
+            &node.gcs[last(&node.labels, node.nlabels, l1)?],
+            &node.gcs[last(&node.labels, node.nlabels, l2)?],
         );
-        let prior = |l: i32| last(&gcap.labels, l).map_or(0.0, |n| f64::from(gcap.priors[n]));
+        let prior = |l: i32| {
+            last(&gcap.labels, i32::from(gcap.nlabels), l)
+                .map_or(0.0, |n| f64::from(gcap.priors[n]))
+        };
         let (p1, p2) = (prior(l1), prior(l2));
         let mix = |a: f64, x: f32, y: f32| {
             sse::add64(

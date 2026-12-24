@@ -22,8 +22,8 @@ use sha2::{Digest, Sha256};
 
 const N: usize = 240;
 const SKIPPED: usize = 45;
-const OFFICIAL_SHA256: &str = "651795447c6a72ba3bd45a24f5df4ea09c3e8a30f8d28ab1adda6b0734484ead";
-const FIX_SHA256: &str = "6f4eab7761a928c0e429dc4db7bb4cf9aef1bb468cd87814d4370a43fe89de14";
+const OFFICIAL_SHA256: &str = "1050c4115159938a5d9a24b8d700b6fa7a53e19c9c50253732aa1490ac2c28f3";
+const FIX_SHA256: &str = "07de2c69349dbabadcc7b2bf8b44c8216592583c167f5daf4e2b879872bf1906";
 
 fn hash(mode: UpstreamDefects) -> (usize, String) {
     let mut h = Sha256::new();

@@ -7,7 +7,7 @@
 //! `fs_dicom_series_probe make <folder> <n>` makes the folder of each case and prints its arguments;
 //! `fs_dicom_series_probe compare <folder> <n>`, once the programs ran in them (`<k>.status`, `<k>.out`,
 //! `<k>.err` beside each), prints what larmorx gives differently and the SHA-256 of the programs' lines;
-//! `fs_dicom_series_probe run <k> fix|reproduce` prints larmorx's line of one case.
+//! `fs_dicom_series_probe run <from> <to> fix|reproduce` prints larmorx's lines of some cases.
 
 #[path = "../tests/fs_dicom_series/cases.rs"]
 mod cases;
@@ -40,10 +40,12 @@ fn main() {
             }
         }
         Some("run") => {
-            let dir = tempfile::tempdir().expect("a temporary folder");
-            let mode = if args[3] == "fix" { Fix } else { Reproduce };
-            let (line, ids) = cases::run(&cases::case(number(2)), mode, dir.path());
-            println!("{line}\t{}", ids.join(","));
+            let mode = if args[4] == "fix" { Fix } else { Reproduce };
+            for k in number(2)..number(3) {
+                let dir = tempfile::tempdir().expect("a temporary folder");
+                let (line, ids) = cases::run(&cases::case(k), mode, dir.path());
+                println!("{k}\t{line}\t{}", ids.join(","));
+            }
         }
         Some("compare") => {
             let (mut theirs, mut fixed) = (Sha256::new(), Sha256::new());
@@ -82,7 +84,7 @@ fn main() {
         }
         _ => {
             eprintln!(
-                "usage: fs_dicom_series_probe make <folder> <n> | compare <folder> <n> | run <k> fix|reproduce"
+                "usage: fs_dicom_series_probe make <folder> <n> | compare <folder> <n> | run <from> <to> fix|reproduce"
             );
             std::process::exit(2);
         }

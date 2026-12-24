@@ -122,15 +122,11 @@ fn volume(data: &[u8]) -> Vec<u8> {
     kept
 }
 
-/// A NIfTI file without the moment FreeSurfer writes into it.
-fn timeless(mut data: Vec<u8>) -> Vec<u8> {
-    let what = b"TimeStamp: ";
-    if let Some(at) = data.windows(what.len()).position(|w| w == what) {
-        let from = at + what.len();
-        let to = (from + 19).min(data.len());
-        data[from..to].fill(b'0');
-    }
-    data
+/// A NIfTI file's header and voxels: FreeSurfer writes the machine, its system and the moment between
+/// them.
+fn timeless(data: &[u8]) -> Vec<u8> {
+    let offset = f32::from_le_bytes(data[108..112].try_into().expect("4 bytes")) as usize;
+    [&data[..108], &data[112..348], &data[offset..]].concat()
 }
 
 fn below(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -227,7 +223,7 @@ pub fn line(status: &str, out: &[u8], err: &[u8], dir: &Path) -> String {
         let is = |e: &str| name.ends_with(e);
         let data = match () {
             () if is(".mgh") => volume(&data),
-            () if is(".nii") => timeless(data),
+            () if is(".nii") => timeless(&data),
             () => {
                 let _ = write!(wrote, " {name} [{}]", shown(&data, dir));
                 continue;

@@ -16,5 +16,5 @@ $B tables                                                                       
 
 ## Results
 
-- 2026-12-24 (relay 48 of the spec writer), runs by larmorx's replica under `reproduce` (`r` on ds005454-sub-16's left hemisphere: the recorded surfaces bit for bit): `band.json`, `tables`: one last bit of the first surface moves the pial one by 0.142 mm on average, a vertex's thickness by 0.064 (24 runs); a quarter of the volume's voxels by 1: 0.181 and 0.085 (12 runs).
-- FreeSurfer's program on the same changed input (`e1`, one hemisphere): @@OFFICIAL@@
+- 2026-12-24 (relay 48 of the spec writer), runs by larmorx's replica under `reproduce` (`r` on four hemispheres: the recorded surfaces bit for bit): `band.json`, `tables`: one last bit of the first surface moves the pial one by 0.140 mm on average, a vertex's thickness by 0.063 (36 runs); a quarter of the volume's voxels by 1: 0.181 and 0.085 (24 runs).
+- FreeSurfer's program on the same changed input (`e1`, one hemisphere): every coordinate of the three surfaces and every thickness as the replica's.

@@ -10,7 +10,7 @@ foundations, track E, relay 48, 2026-12-23) from FreeSurfer 8.2.0's source, blac
 |---|---|
 | §1 Where it runs, §2 The reading path | READY; the options spec's text **not yet checked by a model** (§7) |
 | §3 What must hold and what may be free | a first list; **the orchestrator's word wanted on §3.3** |
-| §4 FreeSurfer's own spread | first numbers: five runs on each of the twelve hemispheres |
+| §4 FreeSurfer's own spread | READY: five runs on each of the twelve hemispheres |
 | §5 The judging rule | a first design, not to be used |
 | §6 The speed plan | first estimates |
 | §7 What is left to do | the plan of the next relays |
@@ -82,28 +82,28 @@ Three ways, from the exact one to the freest; the spread of §4 and the speed of
 ## 4. FreeSurfer's own spread
 
 **The tool**: `validation/investigations/freesurfer-mris-place-surface-compare/placement.py` (open; its README has every command): recon-all's three placements one after the other, each on what the one before it left, and the thickness, from the recorded `?h.orig`, volumes, statistics and labels. The runs were made with larmorx's replica under `reproduce`, which gives FreeSurfer's recorded surfaces bit for bit
-(`r`: ds005454-sub-16's left hemisphere here; the whole recorded stream in the replica's own record).
+(`r`: four hemispheres here; the whole recorded stream in the replica's own record), and on one of the changed inputs FreeSurfer's own program gave the same four files.
 
 - **Threads: no effect** (recon-all's recorded runs at one and at four threads: all three surfaces the same on all twelve hemispheres, **observed**).
 - **What a small change does** (the vertices of the cortex label; each run against the recorded one, vertex by vertex):
 
 | what changed | surface | runs | moved, mm: mean (least to largest run) | 95 % within | 99.9 % within | the largest | across the surface: mean, 95 % |
 |---|---|---|---|---|---|---|---|
-| a last bit of `orig` | white.preaparc | 24 | 0.0029 (0.0001 to 0.0125) | 0.0125 | 0.183 | 1.77 | 0.0023, 0.0097 |
-| a last bit of `orig` | white | 24 | 0.0261 (0.0020 to 0.0676) | 0.0915 | 0.644 | 4.33 | 0.0182, 0.0706 |
-| a last bit of `orig` | pial.T1 | 24 | 0.1418 (0.0647 to 0.2592) | 0.4425 | 1.693 | 6.40 | 0.0612, 0.2280 |
-| a last bit of `orig` | thickness | 24 | 0.0640 (0.0331 to 0.1048) | 0.2327 | 0.959 | 3.27 | a head's mean by 0.00227, at most 0.01089 |
-| a quarter of the volume's voxels by 1 | white.preaparc | 12 | 0.0578 (0.0409 to 0.0850) | 0.1615 | 0.926 | 4.19 | 0.0385, 0.1246 |
-| a quarter of the volume's voxels by 1 | white | 12 | 0.0681 (0.0511 to 0.1041) | 0.1953 | 1.190 | 4.93 | 0.0417, 0.1355 |
-| a quarter of the volume's voxels by 1 | pial.T1 | 12 | 0.1808 (0.1164 to 0.2875) | 0.5260 | 2.018 | 7.61 | 0.0723, 0.2581 |
-| a quarter of the volume's voxels by 1 | thickness | 12 | 0.0846 (0.0553 to 0.1153) | 0.2822 | 1.093 | 3.32 | a head's mean by 0.00328, at most 0.00790 |
+| a last bit of `orig` | white.preaparc | 36 | 0.0028 (0.0001 to 0.0125) | 0.0120 | 0.175 | 1.77 | 0.0022, 0.0092 |
+| a last bit of `orig` | white | 36 | 0.0246 (0.0020 to 0.0676) | 0.0864 | 0.632 | 4.33 | 0.0172, 0.0666 |
+| a last bit of `orig` | pial.T1 | 36 | 0.1404 (0.0647 to 0.2592) | 0.4400 | 1.679 | 6.40 | 0.0609, 0.2269 |
+| a last bit of `orig` | thickness | 36 | 0.0632 (0.0331 to 0.1048) | 0.2307 | 0.955 | 3.27 | a head's mean by 0.00216, at most 0.01089 |
+| a quarter of the volume's voxels by 1 | white.preaparc | 24 | 0.0582 (0.0409 to 0.0850) | 0.1629 | 0.940 | 4.60 | 0.0387, 0.1252 |
+| a quarter of the volume's voxels by 1 | white | 24 | 0.0684 (0.0495 to 0.1069) | 0.1967 | 1.199 | 5.20 | 0.0419, 0.1362 |
+| a quarter of the volume's voxels by 1 | pial.T1 | 24 | 0.1810 (0.1152 to 0.2915) | 0.5283 | 2.009 | 7.61 | 0.0723, 0.2583 |
+| a quarter of the volume's voxels by 1 | thickness | 24 | 0.0847 (0.0546 to 0.1182) | 0.2832 | 1.083 | 3.32 | a head's mean by 0.00326, at most 0.01031 |
 
-(One last bit in 1 % of the vertices of `orig`: two draws on each of the twelve hemispheres; a quarter of the volume's voxels by 1: one.)
+(One last bit in 1 % of the vertices of `orig`: three draws on each of the twelve hemispheres; a quarter of the volume's voxels by 1: two.)
 
 **What it says.**
 
-- **The program blows up a last digit**: 0.003 mm after the first placement, 0.026 after the second, **0.142 after the third**, and a vertex's thickness by 0.064 mm on average, though nobody would call the input another one. A unit in a quarter of the image's voxels, a change anybody would call real, does only 1.3 times as much to the pial surface. So most of it is the program's own: its moves one after the other, its refusals, its steps kept or not by the whole error.
-- **Less than half of it is across the surface** (0.061 of 0.142 mm): the rest slides along it, where the image does not hold a vertex.
+- **The program blows up a last digit**: 0.003 mm after the first placement, 0.025 after the second, **0.140 after the third**, and a vertex's thickness by 0.063 mm on average, though nobody would call the input another one. A unit in a quarter of the image's voxels, a change anybody would call real, does only 1.3 times as much to the pial surface. So most of it is the program's own: its moves one after the other, its refusals, its steps kept or not by the whole error.
+- **Less than half of it is across the surface** (0.061 of 0.140 mm): the rest slides along it, where the image does not hold a vertex.
 - A hemisphere's mean thickness stays within 0.002 mm on average, 0.011 at most.
 - `docs/findings/fs-mris-place-surface-last-bit.md` tells it for users of FreeSurfer.
 

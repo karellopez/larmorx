@@ -103,8 +103,6 @@ def conform(
     Voxel sizes that differ by less than 0.05 mm are only renamed; otherwise, or when the matrix
     differs, the image is resampled (cubic spline). An image that needs nothing is not written:
     its own path is returned."""
-    from larmorx.transforms._linalg import matmul
-
     reordered, changed = _canonical(image, settings.n_threads)
     assert reordered.header is not None
     zooms = _zooms(reordered).astype(np.float64)
@@ -123,7 +121,7 @@ def conform(
 
     affine = np.array(reordered.affine, dtype=np.float64)
     if update:
-        affine[:3, :3] = matmul(affine[:3, :3], np.diag(target_zooms / _zooms(reordered)))
+        affine[:3, :3] = affine[:3, :3] * (target_zooms / _zooms(reordered))
     if resize:
         origin = reordered.affine[:3, 3]
         factor = target_shape * target_zooms / (_zooms(reordered) * shape)

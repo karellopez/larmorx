@@ -29,8 +29,9 @@ part, the report and larmorprepx's own ways come after it.
 | `Brain` | the bias-corrected T1w, the mask, the brain, the bias field, Atropos' labels | `extract_brain` | tissues, normalisation, coregistration |
 | `Tissues` | the segmentation (1 GM, 2 WM, 3 CSF) and the three probability maps | `segment_tissues` | coregistration (WM), confounds |
 | `Normalization` | the template's name, the transform to it and back, which settings worked | `normalize` | every output in a standard space |
-| `Anatomy` | the four above, with the derivatives' paths | `fit_anatomy` | the functional part |
+| `Anatomy` | the four above | `fit_anatomy` | the functional part |
 | `StandardVolumes` | T1w, mask, segmentation and probability maps in one standard space | `standard_volumes` | the report |
+| `Derivatives` | the output folder and how files are named and described in it | the command | the end of each part |
 | `FieldmapEstimates`, `BoldFitFieldmapResult`, `ResamplingFieldmapResult` | the field maps and what a BOLD run makes of them | `fieldmaps.py`, `estimators.py` (done) | the functional part |
 | `BoldFit` (next) | motion reference, motion transforms, coregistration reference and mask, BOLD-to-T1w transform | the functional fit | resampling, confounds |
 
@@ -46,13 +47,15 @@ one-thread result; fMRIPrep ran ANTs on 4 to 8 threads, where ANTs' own result c
 | Grid of the reference (`anat_ref_dimensions`) | smallest voxels, largest matrix; an image needing more than 3 x is dropped | `template_dimensions` | exact |
 | Denoise each T1w (`denoise`) | `DenoiseImage -n Rician` | `ants.denoise_image` | ANTs' threads (not reproducible run to run) |
 | Conform (`anat_conform`) | RAS, the reference's grid, cubic spline | `conform` | exact |
-| Average several T1w (`n4_correct`, `anat_merge`) | N4; `mri_robust_template --satit --iscale --fixtp --noit --inittp 1 --subsample 200` | `ants.n4_bias_field_correction`; FreeSurfer's replica | replica only: no clean room yet |
+| Average several T1w (`n4_correct`, `anat_merge`) | N4; `mri_robust_template --satit --iscale --fixtp --noit --inittp 1 --subsample 200` | `ants.n4_bias_field_correction`; FreeSurfer's replica | N4: ANTs' threads; the replica exact. No clean room yet |
 | Check the header (`anat_validate`) | niworkflows' `ValidateImage` | `niworkflows.validate_image` | exact |
 | Already without its skull? (`_is_skull_stripped`) | the image's six faces sum below 10 | `is_skull_stripped` | exact |
-| Brain extraction (`brain_extraction_wf`) | OASIS30ANTs: truncate, N4, antsAI, SyN on T1w and Laplacian, template mask, Atropos, morphology, N4 weighted by white matter | `extract_brain` | ANTs' threads in the two N4 and the SyN; the rest exact |
+| Brain extraction (`brain_extraction_wf`) | OASIS30ANTs: truncate, N4, antsAI, SyN on T1w and Laplacian, template mask, Atropos, morphology, N4 weighted by white matter | `extract_brain` | mask and labels exact from fMRIPrep's first N4 and registration; ANTs' threads in the two N4 and the SyN |
+| The same for an image without its skull (`n4_only_wf`) | mask above 2, N4, Atropos, N4 | `mask_stripped_brain` | on no record: to compare with fMRIPrep's own workflow |
 | Tissues (`fast`, `lut_t1w_dseg`, `fast2bids`) | `fast -I 0 -N -p -g -S 1` | `fsl.fast` | replica exact; clean room measured |
 | Normalisation (`register_template_wf`) | truncate, mask both images, `antsAffineInitializer`, `t1w-mni_registration_precise_000.json` (then 001, 002) | `normalize` | ANTs' threads |
 | T1w outputs in a standard space (`ds_std_volumes_wf`) | Lanczos, MultiLabel, Gaussian | `standard_volumes` | exact |
+| Derivatives (`ds_*`) | niworkflows' data sink | `Derivatives` | names, data and headers exact |
 | **Field maps** | | | |
 | Estimators and estimation (`fmap_preproc_wf`) | sdcflows' | `estimators.py` | done: see its record |
 | **Functional images** | | | |
@@ -78,7 +81,8 @@ with several T1w images) and `mri_coreg` (every BOLD run). Both have their speci
 
 ## The cache, and starting again
 
-The working folder holds one folder per stage result, `<work>/<stage>-<key>/`. The key is a hash of the stage's name and version, the contents of
+`Work.run(stage, ...)` runs a stage in the working folder, which holds one folder per result, `<work>/<stage>-<key>/`; called directly, a stage simply
+runs in the folder it is given. The key is a hash of the stage's name and version, the contents of
 every input file, every parameter and the settings that can change a result (never the threads, never a path). So:
 
 - a run that stopped goes on where it was: a stage whose folder is complete is read, not run;
@@ -117,8 +121,8 @@ machines without a network; else TemplateFlow's client fetches what a run needs 
 ## The output's names
 
 fMRIPrep's, letter for letter, by the same rules (`niworkflows.derivatives_data_sink`, the `nipreps.json` patterns): `sub-01_desc-preproc_T1w.nii.gz`,
-`sub-01_from-T1w_to-MNI152NLin2009cAsym_mode-image_xfm.h5`, ... The JSON beside each file has fMRIPrep's fields and one more, `GeneratedBy`: larmorx's
-version, the stage, and each tool's port and version. `dataset_description.json` names larmorprepx, so nobody takes the output for
+`sub-01_from-T1w_to-MNI152NLin2009cAsym_mode-image_xfm.h5`, ... The JSON beside each file has fMRIPrep's fields and one more, `GeneratedBy`: larmorprepx's
+version and, for each tool that made the file, which port ran, its package and version. So files that have no JSON in fMRIPrep have one here. `dataset_description.json` names larmorprepx, so nobody takes the output for
 fMRIPrep's.
 
 ## What only the user can decide
@@ -128,4 +132,3 @@ fMRIPrep's.
 | `mri_coreg` and `mri_robust_template` have no clean room, and every BOLD run needs the first: `larmorx[prep]` alone cannot finish the functional part | write these two clean rooms next (both specifications exist); until then `larmorx-freesurfer`'s replicas run |
 | The default seed: 0 (two runs of one command are equal) or fMRIPrep's (drawn at each run) | 0 |
 | The skull-strip template is OASIS30ANTs for every age, as in fMRIPrep; its heads are adults' | keep it by default; measure the children of the recorded runs before offering another |
-| `GeneratedBy` in every JSON file: BIDS has it only in `dataset_description.json` | add it: it is what makes each file traceable |

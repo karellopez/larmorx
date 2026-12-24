@@ -237,6 +237,9 @@ not name it by default. All corrected (`validation/difftest/cases/workbench-*`, 
 (33,095) has no difference. *Notice*: 12 calls where WB-11 changes weights but no digit of the file. *Undefined*: 3
 (WB-15).
 
+After WB-27 and WB-40 (2026-12-24, seed 20261224c, 12 minutes): 14,413 calls of `-create-signed-distance-volume`,
+`-metric-dilate` and `-volume-to-surface-mapping`, none different.
+
 ## Memory and time limits; heavy cases
 
 On 2026-10-25 one random N4BiasFieldCorrection case of the first night (a 4D image whose header

@@ -173,6 +173,17 @@ pub struct Scales {
 }
 
 impl Scales {
+    /// No scales at all: 0 for every label, which leaves its classes as they are.
+    pub fn none() -> Scales {
+        let n = usize::from(u16::MAX) + 1;
+        Scales {
+            scale: vec![0.0; n],
+            offset: vec![0.0; n],
+            peak: vec![0.0; n],
+            computed: vec![false; n],
+        }
+    }
+
     /// The scales of a few labels (`-lscale`), 1 for every other; a scale of 0 is 1.
     pub fn of_labels(given: &[(i32, f64)]) -> Scales {
         let n = usize::from(u16::MAX) + 1;
@@ -944,6 +955,24 @@ fn erode(s: &[u8], [w, h, d]: [usize; 3]) -> Vec<u8> {
 
 /// Step 11: each class's mean `max(0, mu s + o)`, then the order of the means kept per node.
 pub(crate) fn apply_scales(atlas: &mut Atlas, sc: &Scales) {
+    apply_scales_telling(atlas, sc, None);
+}
+
+/// [`apply_scales`] with the lines FreeSurfer prints of the node `shown` (`-debug_voxel`).
+pub(crate) fn apply_scales_telling(
+    atlas: &mut Atlas,
+    sc: &Scales,
+    shown: Option<[i32; 3]>,
+) -> Vec<String> {
+    let mut told = Vec::new();
+    let shown = shown.and_then(|v| {
+        let at = v.map(|v| usize::try_from(v).ok());
+        let [Some(x), Some(y), Some(z)] = at else {
+            return None;
+        };
+        let inside = x < atlas.node_dims[0] && y < atlas.node_dims[1] && z < atlas.node_dims[2];
+        inside.then(|| atlas.node_index(x, y, z))
+    });
     let n = atlas.ninputs;
     let nn = atlas.nodes();
     let [nx, ny, nz] = atlas.node_dims;
@@ -1027,6 +1056,7 @@ pub(crate) fn apply_scales(atlas: &mut Atlas, sc: &Scales) {
                 break 'fix;
             }
             let lam = pi / (pi + pj);
+            let ranks = [r, after.iter().position(|&k| k == j).unwrap_or(r)];
             let mut dj = (new[j] - new[i]) * lam;
             let mut di = (new[i] - new[j]) * (1.0 - lam);
             // both below 1: the larger made +-1, a `delta` below FLT_EPSILON counting as 0 and
@@ -1045,13 +1075,43 @@ pub(crate) fn apply_scales(atlas: &mut Atlas, sc: &Scales) {
             // single precision
             new[j] -= dj;
             new[i] -= di;
+            // (the ranks' numbers taken for the classes', and one change for both: as FreeSurfer prints
+            // them)
+            if shown == Some(node) {
+                let f = |fmt: &str, v: f64| {
+                    let text = larmorx_fs_core::clib::printf::sprintf_f64(fmt.as_bytes(), v);
+                    String::from_utf8_lossy(&text).into_owned()
+                };
+                told.push(format!(
+                    "ordering of labels {} and {} changed, modifying means by {} ({}) and {} ({})",
+                    crate::names::label_name(lab(cls[i]) as i32),
+                    crate::names::label_name(jl as i32),
+                    f("%2.0f", new[ranks[0]]),
+                    f("%2.1f", di),
+                    f("%2.0f", new[ranks[1]]),
+                    f("%2.1f", di)
+                ));
+            }
             corrections += 1;
         }
         for (k, &c) in cls.iter().enumerate() {
             if sc.scale[lab(c)].abs() >= eps {
+                if shown == Some(node) {
+                    let f = |v: f64| {
+                        let text = larmorx_fs_core::clib::printf::sprintf_f64(b"%2.1f", v);
+                        String::from_utf8_lossy(&text).into_owned()
+                    };
+                    told.push(format!(
+                        "scaling gc for label {} at ({x}, {y}, {z}) from {} to {}",
+                        crate::names::label_name(lab(c) as i32),
+                        f(old[k]),
+                        f(f64::from(new[k] as f32))
+                    ));
+                }
                 new_means[c * n] = new[k] as f32;
             }
         }
     }
     atlas.class_mean = new_means;
+    told
 }

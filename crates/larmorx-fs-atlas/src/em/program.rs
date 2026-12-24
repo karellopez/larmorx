@@ -285,8 +285,16 @@ fn register(
     for t in model::repair_variances(&mut atlas) {
         line(p, t);
     }
-    if !s.label_scales.is_empty() {
-        renorm::apply_scales(&mut atlas, &Scales::of_labels(&s.label_scales));
+    if !s.label_scales.is_empty() || s.shown.voxel.is_some() {
+        // (without -lscale every scale is 0: nothing changes, but -debug_voxel's node is told of)
+        let scales = if s.label_scales.is_empty() {
+            Scales::none()
+        } else {
+            Scales::of_labels(&s.label_scales)
+        };
+        for t in renorm::apply_scales_telling(&mut atlas, &scales, s.shown.voxel) {
+            line(p, t);
+        }
     }
     if let Some(name) = &s.renorm {
         change::renorm_file(p, &mut atlas, name, place)?;
@@ -735,9 +743,6 @@ fn read_inputs(
             };
             if let Some(status) = crate::t2mask::mask(p, &mut v, &t2, aparc.as_ref(), *threshold)? {
                 return Err(End::Status(status));
-            }
-            if aparc.is_none() {
-                p.error_printf(codes::BAD_PARM, b"MRIfree: null pointer");
             }
         }
         match &mut volume {

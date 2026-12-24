@@ -5,6 +5,7 @@
 use larmorx_core::cfmt::{Captured, Stream};
 use larmorx_core::defects::FS_874;
 use larmorx_fs_core::io::image::Image;
+use larmorx_fs_core::maths::Returned;
 use larmorx_fs_core::mri::geom::VolGeom;
 use larmorx_fs_core::mri::lta::lta_type;
 use larmorx_fs_core::mri::volume::Mri;
@@ -418,8 +419,13 @@ impl Snapshots<'_> {
         // coordinates and back)
         let mut lta = p.lta_alloc(1, None)?;
         lta.kind = lta_type::LINEAR_VOX_TO_VOX;
+        let there = match p.mri_voxel_xform_to_ras_xform(input, None, Some(&matrix(l)), None)? {
+            Returned::New(m) => Some(m),
+            _ => None,
+        };
+        let back = p.mri_ras_xform_to_voxel_xform(input, None, there.as_ref())?;
         if let Some(x) = lta.xforms.first_mut() {
-            x.m_l = Some(matrix(l));
+            x.m_l = back;
             x.kind = lta_type::LINEAR_VOX_TO_VOX;
         }
         let mut m = Self::first_frame(p, input)?;

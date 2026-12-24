@@ -2,10 +2,11 @@
 //! The transform, the change of type and the resampling onto the template's grid
 //! (`specs/mri_convert.md` §4.5, §4.6).
 
-use larmorx_core::defects::{FS_1046, FS_1047, FS_1048, FS_1743};
+use larmorx_core::defects::{FS_1046, FS_1047, FS_1048, FS_1743, FS_1745};
 use larmorx_fs_core::io::ftype;
+use larmorx_fs_core::maths::matrix::Matrix;
 use larmorx_fs_core::mri::lta::lta_type;
-use larmorx_fs_core::mri::{Lta, Mri};
+use larmorx_fs_core::mri::{Lta, Mri, VolGeom};
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::volume::VolOut;
 use larmorx_fs_core::volume::ltaread::file_type;
@@ -188,7 +189,7 @@ pub(super) fn onto(
     } else if let Some(name) = o.like.as_ref().filter(|_| !o.out_table) {
         say_all(p, &[b"INFO: transform src into the like-volume: ", name]);
         let mut out = like(p, name, m)?;
-        let to_ras = p.extract_i_to_r(&m.geom)?;
+        let to_ras = place(p, m)?;
         let to_voxel = p.extract_r_to_i(&out.geom)?;
         let a = match p.matrix_multiply(to_voxel.as_ref(), Some(&to_ras), None)? {
             larmorx_fs_core::maths::Returned::New(a) => Some(a),
@@ -212,6 +213,31 @@ pub(super) fn onto(
         *m = out.ok_or(Stop::Exit(1))?;
     }
     Ok(())
+}
+
+/// The input's voxel-to-RAS matrix for `--like`. FS-1745: FreeSurfer's is the one made when the file was
+/// read.
+fn place(p: &mut Process, m: &Mri) -> Result<Matrix, Stop> {
+    let now = p.extract_i_to_r(&m.geom)?;
+    let Some(read) = m.geom.i_to_r else {
+        return Ok(now);
+    };
+    let read = VolGeom::cache_matrix(&read);
+    let numbers =
+        |m: &Matrix| -> Vec<f32> { (0..12).map(|k| m.at(k / 4 + 1, k % 4 + 1)).collect() };
+    if numbers(&read) == numbers(&now) {
+        return Ok(now);
+    }
+    let reproduce = p.mode().reproduce();
+    p.note(
+        &FS_1745,
+        if reproduce {
+            "the file's"
+        } else {
+            "the command line's"
+        },
+    );
+    Ok(if reproduce { read } else { now })
 }
 
 /// A volume on the grid of `--like`, of the input's type and frames (FS-1743: FreeSurfer's has one).
@@ -336,6 +362,10 @@ fn morph(
     t: &mut Mri,
     how: Resample,
 ) -> Result<(), Stop> {
+    say_all(
+        p,
+        &[b"INFO: Applying transformation from file ", name, b"..."],
+    );
     say(p, "Applying morph_3d ...");
     let Some(mut morph) = p.transform_read(name)? else {
         let text = [PROGRAM.as_bytes(), b": could not read xform from ", name].concat();

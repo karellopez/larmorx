@@ -103,8 +103,10 @@ pub struct Options {
     pub reverse_voxels: bool,
     pub swap_labels: bool,
     pub swap_table: Option<[Option<Matrix>; 2]>,
-    pub mirror: Option<u8>,
-    pub keep: Option<u8>,
+    /// The hemisphere of `--left-right-mirror` and `--left-right-keep`, the last one given, and
+    /// whether the first was.
+    pub half: Option<u8>,
+    pub mirror: bool,
     pub flip_columns: bool,
     pub reverse_slices: bool,
     pub ascii: Option<Ascii>,
@@ -201,8 +203,8 @@ impl Default for Options {
             reverse_voxels: false,
             swap_labels: false,
             swap_table: None,
-            mirror: None,
-            keep: None,
+            half: None,
+            mirror: false,
             flip_columns: false,
             reverse_slices: false,
             ascii: None,
@@ -587,8 +589,11 @@ fn take(p: &mut Process, o: &mut Options, t: &mut Taking) -> Result<bool, Stop> 
             o.swap_table = Some(table);
             o.swap_labels = true;
         }
-        b"--left-right-mirror" => o.mirror = t.hemisphere(p)?,
-        b"--left-right-keep" => o.keep = t.hemisphere(p)?,
+        b"--left-right-mirror" => {
+            o.half = t.hemisphere(p)?;
+            o.mirror = true;
+        }
+        b"--left-right-keep" => o.half = t.hemisphere(p)?,
         b"--flip-cols" => o.flip_columns = true,
         b"--slice-reverse" => o.reverse_slices = true,
         b"--ascii" => o.ascii = Some(Ascii::Values),

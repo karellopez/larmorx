@@ -13,6 +13,7 @@ mod grid;
 mod input;
 mod moved;
 mod options;
+mod outlines;
 mod output;
 mod reduce;
 mod retype;
@@ -253,7 +254,7 @@ fn run(p: &mut Process, mut o: Options, formats: &Formats, command: &[u8]) -> Re
         return Ok(0);
     };
     let mut m = read.volume;
-    let kept = input::change(p, &o, formats, read.like, &mut m, threads, command)?;
+    let kept = input::change(p, &o, read.outlines, read.like, &mut m, threads, command)?;
     grid::from_options(p, &o, &mut m)?;
     let mut transform = moved::read(p, &o, &m)?;
     let mut template = grid::template(p, &o, formats, &m, transform.as_mut())?;

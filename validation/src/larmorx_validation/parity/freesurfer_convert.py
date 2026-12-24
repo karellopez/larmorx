@@ -10,23 +10,31 @@ are no numbers and its failures, and seeded volumes with options drawn in twos a
 from __future__ import annotations
 
 import re
+import struct
 from pathlib import Path
 
 import numpy as np
 
 from larmorx_validation.parity import freesurfer_mgh as mgh
 from larmorx_validation.parity.freesurfer_calc import odd_values
-from larmorx_validation.parity.freesurfer_file_names import available
-from larmorx_validation.parity.freesurfer_lines import Lines, compare_recorded, logged_calls, times
+from larmorx_validation.parity.freesurfer_file_names import available, larmorx
+from larmorx_validation.parity.freesurfer_lines import (
+    Lines,
+    compare,
+    content,
+    folder,
+    ids,
+    times,
+)
 from larmorx_validation.parity.freesurfer_mri_info import recorded
 from larmorx_validation.parity.harness import SKIPPED, Case, CheckList, Outcome, Suite
 
 SUITE = "freesurfer-convert"
 PROGRAM = "mri_convert"
 #: The defects by which FreeSurfer answers from memory that is not the file's.
-MEMORY = ("FS-13", "FS-52", "FS-53", "FS-325", "FS-330", "FS-441", "FS-671", "FS-937", "FS-1032", "FS-1036", "FS-1037", "FS-1040")  # fmt: skip
+MEMORY = ("FS-13", "FS-52", "FS-53", "FS-325", "FS-330", "FS-441", "FS-671", "FS-937", "FS-1032", "FS-1036", "FS-1037", "FS-1040", "FS-1055", "FS-1057", "FS-1141", "FS-1142")  # fmt: skip
 #: Those by which it crashes where larmorx ends with an error in both modes.
-CRASHES = ("FS-163", "FS-309", "FS-1031", "FS-1035", "FS-1038", "FS-1042", "FS-1043", "FS-1047", "FS-1049", "FS-1050", "FS-1052", "FS-1744")  # fmt: skip
+CRASHES = ("FS-163", "FS-309", "FS-1031", "FS-1035", "FS-1038", "FS-1042", "FS-1043", "FS-1047", "FS-1049", "FS-1050", "FS-1052", "FS-1054", "FS-1744")  # fmt: skip
 
 
 def mask(text: str) -> str:
@@ -63,6 +71,59 @@ def geometry(size: tuple[int, ...], voxel: tuple[float, ...], centre: tuple[floa
 
 
 SHAPE = (7, 6, 5)
+
+#: The colour table of the outlines.
+OUTLINED = "0 Unknown 0 0 0 0\n2 Left-White 9 9 9 0\n3 Left-Cerebral-Cortex 1 2 3 0\n10 thalamus 1 1 1 0\n11 --Odd-- 1 1 1 0\n12 Caudate 1 5 1 0\n17 caudate 2 2 2 0\n5307 rh-unc 3 3 3 0\n6000 far 4 4 4 0\n"  # fmt: skip
+
+
+def around(x0: int, y0: int, x1: int, y1: int) -> list[tuple[int, int]]:
+    """The points of a rectangle's outline, one beside the other."""
+    top = [(x, y0) for x in range(x0, x1)] + [(x1, y) for y in range(y0, y1)]
+    return top + [(x, y1) for x in range(x1, x0, -1)] + [(x0, y) for y in range(y1, y0, -1)]
+
+
+def drawn(label: str, points: list[tuple[int, int]], seed: tuple[int, int] | None = None, *, kind: str = "ascii short", rows: int | None = None, columns: str = "COL_NUM 2\n", end: str = "END POINTS\n") -> bytes:  # fmt: skip
+    """An outline of a ``.otl`` file."""
+    if seed is None:
+        seed = (points[0][0] + 1, points[0][1] + 1)
+    head = f"START GDF HEADER\nROW_NUM {len(points) if rows is None else rows}\n{columns}"
+    head += (f"TYPE {kind}\n" if kind else "") + f"SEED {seed[0]} {seed[1]}\nLABEL {label}\nEND GDF HEADER\nSTART POINTS\n"  # fmt: skip
+    if kind == "short":
+        body = b"".join(struct.pack(">2h", *q) for q in points)
+    else:
+        body = "".join(f"{x} {y}\n" for x, y in points).encode()
+    return head.encode() + body + end.encode()
+
+
+def slice_of(outlines: list[bytes], *, first: str = "GDF FILE VERSION 3\n", main: str | None = None, count: int | None = None) -> bytes:  # fmt: skip
+    if main is None:
+        main = f"START MAIN HEADER\nONUM {len(outlines) if count is None else count}\nCOL_NUM 2\nTYPE ascii short\nEND MAIN HEADER\n"  # fmt: skip
+    return (first + main).encode() + b"".join(outlines)
+
+
+def outline_files(where: Path) -> None:
+    a, b, c = around(40, 50, 200, 180), around(180, 100, 390, 300), around(100, 20, 260, 390)
+    small = around(120, 120, 130, 128)
+    plain = drawn("Left White", a)
+    files = {
+        "p1": slice_of([plain, drawn("caudate", b), drawn("right-Caudate", small)]), "p2": slice_of([drawn("Left-Cerebral-Exterior rest", c, kind="short"), drawn("nothing known", b), drawn("NOTHING known", b)]),
+        "p4": slice_of([drawn("rh-unc", a), drawn("Left-White", b), drawn("thalamus", c)]), "q1": slice_of([drawn("exterior", a), drawn("thalamus", b), drawn("Left-Cerebral-exterior", c), drawn("Exterior cortex", a)]),
+        "many1": slice_of([drawn(w, a) for w in ("Left-White", "caudate", "thalamus", "Odd", "Caudate", "rh-unc", "left-white", "Unknown", "Left-Cerebral-Cortex", "caudate", "thalamus", "Left-White")]),
+        "far1": slice_of([drawn("far", a), drawn("caudate", b)]), "seeds1": slice_of([drawn("caudate", a, (40, 50)), drawn("thalamus", b, (5, 5)), drawn("Left-White", c, (511, 511))]),
+        "out1": slice_of([drawn("caudate", [*a, (600, 20)]), drawn("thalamus", [*b, (20, 505)])]), "empty1": slice_of([drawn("", a), drawn("caudate", b)]), "none1": slice_of([]), "less1": slice_of([], count=-5),
+        "words1": slice_of([plain, drawn("caudate", b)], main="START MAIN HEADER\nONUM\nTYPE short\nONUM 2 3\nCOL_NUM 2\nEND MAIN HEADER ONUM 4\n"), "notype1": slice_of([drawn("caudate", a, kind="")]),
+        "over1": slice_of([drawn(f"label {k}", small) for k in range(104)]), "blank1": b"", "nogdf1": b"hello\n", "nohead1": b"GDF FILE VERSION 3\nhello\n", "noend1": b"GDF FILE VERSION 3\nSTART MAIN HEADER\nONUM 1\n",
+        "nonum1": slice_of([plain], main="START MAIN HEADER\nCOL_NUM 2\nEND MAIN HEADER\n"), "short1": slice_of([plain], count=2), "nogdfh1": slice_of([b"START GDF HEADER\nROW_NUM 3\n"]), "norow1": slice_of([drawn("x", a, rows=-1)]),
+        "nocol1": slice_of([drawn("x", a, columns="")], main="START MAIN HEADER\nONUM 1\nEND MAIN HEADER\n"), "col31": slice_of([drawn("x", a, columns="COL_NUM 3\n")]), "seed1": slice_of([drawn("x", a, (512, 3))]), "seed-1": slice_of([drawn("x", a, (3, -1))]),
+        "type1": slice_of([drawn("x", a, kind="float")]), "notypes1": slice_of([drawn("x", a, kind="")], main="START MAIN HEADER\nONUM 1\nCOL_NUM 2\nEND MAIN HEADER\n"), "nopoints1": slice_of([drawn("caudate", a).split(b"START POINTS")[0]]),
+        "cutp1": slice_of([drawn("caudate", a)[:900]]), "cuts1": slice_of([drawn("caudate", a, kind="short")[:900]]), "noendp1": slice_of([drawn("caudate", a, end="END\n")]), "more1": slice_of([drawn("caudate", a, rows=30)]), "odd1": slice_of([drawn("caudate", a), b"\njunk\n", drawn("thalamus", b)]),
+    }  # fmt: skip
+    for name, content_ in files.items():
+        (where / f"{name}.otl").write_bytes(content_)
+    (where / "123.otl").write_bytes(files["p1"])
+    (where / "names.txt").write_text(OUTLINED)
+    for name, shape in (("s256", (256, 256, 4)), ("s200", (200, 240, 1)), ("s512", (512, 300, 1))):
+        mgh.write(where / f"{name}.mgz", mgh.mgh(np.zeros(shape), kind=mgh.UCHAR, centre=(1, 2, 3), voxel=(1, 1, 5)))  # fmt: skip
 
 
 def fill(where: Path) -> None:
@@ -119,6 +180,7 @@ def fill(where: Path) -> None:
     }  # fmt: skip
     for name, text in texts.items():
         (where / name).write_text(text)
+    outline_files(where)
 
 
 NUMBERS = ("2", "-1.5", "x", "-", "+3", "''", ".5", "nan", "-inf", "1e400", "0", "-0", "9e9", "2147483648", "2x", "' 2'", "'2 '")  # fmt: skip
@@ -147,12 +209,12 @@ LINES: dict[str, tuple[str, list[str]]] = {
         *(f"{i} x.mgz {o}" for i in ("a.mgz", "ob.mgz") for o in ("-iis 2", "-ijs 0.7 -iks 3", "-iid 1 0 0", "-iid 0.5 0.5 0", "-ijd 0 3 4", "-ikd 1 1 1", "--in_i_size 1.3 --in_k_direction 0 1 0", "-io LPS", "-io ras", "-io LIAX", "-ic 1 2 3", "-dic 0.1 0.2 -0.3", "-ic 1 2 3 -dic 1 1 1", "-sn someone", "-tr 1000 -TI 2 -te 3.5 -flip_angle 0.5", "--delete-cmds", "--new-transform-fname other.xfm", "-ini 3 -inj 4 -ink 5", "--in_center 9 8 7 --in_orientation SRA")), "sk.mgz x.mgz", "sk.mgz x.mgz -c", "a.mgz x.mgz -ikd 0.1 0 1", "a.mgz x.mgz -iid 1 0 0.01"]),
     "voxels": ("the steps on the input", [
         *(f"{i} x.mgz {o}" for i in ("a.mgz", "seg.mgz", "four.mgz") for o in ("-ut 40", "-ut 0", "-oval 7", "-oval -7", "--upsample 2", "--upsample 1", "--slice-crop 1 3", "--slice-crop 0 9", "--slice-crop -1 2", "--flip-cols", "--slice-reverse", "--slice-bias 1.5", "--slice-bias 0", "--fwhm 2", "--fwhm 0", "--rescale 110", "--rescale 1", "-sc 2.5", "-sc -1", "-osc 0.1", "-osc 1", "--left-right-swap-label", "-so", "--invert_contrast 50")), "segu.mgz x.mgz --invert_contrast 40", "u.mgz x.mgz --invert_contrast 100.5", "u.mgz x.mgz --invert_contrast 0",
-        *(f"{i} x.mgz {o}" for i in ("a.mgz", "ax.mgz", "sg.mgz", "ob.mgz", "nogood.mgz") for o in ("--left-right-reverse", "--left-right-reverse-pix", "--left-right-mirror lh", "--left-right-mirror rh", "--left-right-keep lh", "--left-right-keep rh")), "a.mgz x.mgz --left-right-reverse -io PIL", "a.mgz x.mgz --left-right-reverse -io SAP", "seg.mgz x.mgz --left-right-swap-label-table lh.txt rh.txt", "seg.mgz x.mgz --left-right-swap-label-table lh.txt rh.txt --left-right-reverse-pix", "seg.mgz x.mgz --left-right-swap-label-table lh.txt rh2.txt", "seg.mgz x.mgz --left-right-swap-label-table lh.txt missing.txt", "a.mgz x.mgz --antialias -vs 2 2 3", "a.mgz x.mgz --antialias -vs 0.5 0.5 0.5", "a.mgz x.mgz --antialias -vs 2 1 1", "slice.mgz x.mgz --slice-bias 1", "u.mgz x.mgz --fwhm 1.5", "u.mgz x.mgz -sc 3", "odd.mgz x.mgz -ut 4", "odd.mgz x.mgz --rescale 9",
+        *(f"{i} x.mgz {o}" for i in ("a.mgz", "ax.mgz", "sg.mgz", "ob.mgz", "nogood.mgz") for o in ("--left-right-reverse", "--left-right-reverse-pix", "--left-right-mirror lh", "--left-right-mirror rh", "--left-right-keep lh", "--left-right-keep rh", "--left-right-keep rh --left-right-mirror lh", "--left-right-mirror lh --left-right-keep rh")), "a.mgz x.mgz --left-right-reverse -io PIL", "a.mgz x.mgz --left-right-reverse -io SAP", "seg.mgz x.mgz --left-right-swap-label-table lh.txt rh.txt", "seg.mgz x.mgz --left-right-swap-label-table lh.txt rh.txt --left-right-reverse-pix", "seg.mgz x.mgz --left-right-swap-label-table lh.txt rh2.txt", "seg.mgz x.mgz --left-right-swap-label-table lh.txt missing.txt", "a.mgz x.mgz --antialias -vs 2 2 3", "a.mgz x.mgz --antialias -vs 0.5 0.5 0.5", "a.mgz x.mgz --antialias -vs 2 1 1", "slice.mgz x.mgz --slice-bias 1", "u.mgz x.mgz --fwhm 1.5", "u.mgz x.mgz -sc 3", "odd.mgz x.mgz -ut 4", "odd.mgz x.mgz --rescale 9",
         *(f"{i} x.mgz --reduce {n}" for i in ("a.mgz", "big.mgz", "slice.mgz", "four.mgz", "u.mgz") for n in (1, 2, 0)), "a.mgz x.mgz -sc 2 -osc 3 --rescale 5 -ut 60 --slice-reverse --flip-cols"]),
     "grids": ("the template: conformed, of other voxels, another volume's", [
         *(f"{i} x.mgz {o}" for i in ("a.mgz", "coarse.mgz", "ob.mgz") for o in ("-c", "-c -odt float", "-cs 2", "-cm", "--cw256 -cs 2", "--conform-dc", "--conform-dc -cs 1.5")), "nogood.mgz x.mgz --conform-dc", "u.mgz x.mgz -c", "seg.mgz x.mgz -c -rt nearest", "big.mgz x.mgz -c -odt uchar -ns 1", "a.mgz x.mgz -cs 300", "a.mgz x -ot cor", "coarse.mgz cor.d -ot cor",
         *(f"{i} x.mgz {o}" for i in ("a.mgz", "seg.mgz", "four.mgz", "ob.mgz") for o in ("-vs 2 2 2", "-vs 0.5 1 1", "-vs 1 1.5 2", "-ds 2 2 2", "-ds 2 1 1", "-ds 1.5 1.5 1", "-dsold 2 2 2", "-dsold 1.5 1 3", "-ois 2 -ojs 1 -oks 1.5", "-oni 5", "-onj 9 -onk 3", "-oni 3 -ois 3", "-oid 1 0 0 -ojd 0 1 0 -okd 0 0 1", "-oid 1 1 0", "-oo LPS", "-oo RAS -oc 1 2 3", "-oc 0 0 0", "-rl big.mgz", "-rl coarse.mgz", "-rl a.mgz")), *(f"{i} x.mgz -rl {t} -rt {r}" for i in ("a.mgz", "seg.mgz", "u.mgz", "i.mgz", "four.mgz") for t in ("coarse.mgz", "big.mgz") for r in ("nearest", "interpolate", "vote", "weighted", "cubic", "NEAREST")), "a.mgz x.mgz -rl missing.mgz", "a.mgz x.mgz -rl big.mgz -tt mgz", "a.mgz x.mgz -rl n.nii.gz -tt nii", "a.mgz x.mgz -rl big.mgz -tt nii", "a.mgz x.mgz -rl big.mgz -c", "a.mgz x.mgz -rl big.mgz -vs 2 2 2 -ti", "a.mgz x.mgz -oval 9 -rl big.mgz",
-        *(f"{i} x.mgz --like {t} {r}" for i in ("a.mgz", "u.mgz", "four.mgz", "seg.mgz") for t in ("big.mgz", "a.mgz", "coarse.mgz") for r in ("", "-rt nearest", "-rt cubic", "-rt vote", "-c")), "a.mgz x.mgz --like missing.mgz", "a.mgz x.mgz -oval 5 --like big.mgz", "a.mgz x.mgz --like nogood.mgz", "nogood.mgz x.mgz --like a.mgz"]),
+        *(f"{i} x.mgz --like {t} {r}" for i in ("a.mgz", "u.mgz", "four.mgz", "seg.mgz") for t in ("big.mgz", "a.mgz", "coarse.mgz") for r in ("", "-rt nearest", "-rt cubic", "-rt vote", "-c")), "a.mgz x.mgz --like missing.mgz", *(f"a.mgz x.mgz --like big.mgz {o}" for o in ("-ijs 0.7", "-iid 0 1 0", "-io SRA", "-ic 1 2 3", "-dic 1 0 0", "--left-right-reverse", "--slice-reverse", "-il ob.mgz", "--upsample 2", "-iis 1")), "a.mgz x.mgz -oval 5 --like big.mgz", "a.mgz x.mgz --like nogood.mgz", "nogood.mgz x.mgz --like a.mgz"]),
     "types": ("the change of type", [
         *(f"{i} x.mgz -odt {t} {n}" for i in ("a.mgz", "neg.mgz", "u.mgz", "i.mgz", "seg.mgz", "zero.mgz", "odd.mgz", "four.mgz", "two.mgz") for t in ("uchar", "short", "int", "float", "rgb") for n in ("", "-ns 1", "-ns 2")), "a.mgz x.mgz -odt uchar -nc", "a.mgz x.mgz -odt UCHAR", "a.mgz x.mgz -odt uchar -ns 0"]),
     "transforms": ("linear transforms", [
@@ -164,6 +226,9 @@ LINES: dict[str, tuple[str, list[str]]] = {
         *(f"{i} {o}" for i in ("a.mgz", "seg.mgz", "four.mgz") for o in ("x.mgh", "x.nii", "x.nii.gz", "x.img", "x.hdr", "no/x.mgz", "dir", "x", "x.txt", "dir/x.mgz", "x_000.bshort", "x_000.bfloat", "x.bhdr", "x.mgz@mgh", "x.mnc", "x.gii", "x.nrrd", "x.HEAD", "x.gdf")), *(f"a.mgz x{e} -ot {t}" for t in FORMATS if t not in ("cor", "COR") for e in ("", ".mgz")), *(f"{i} x.txt {o}" for i in ("a.mgz", "four.mgz", "seg.mgz", "odd.mgz") for o in ("--ascii", "--ascii+crsf", "--ascii-fcol")), "a.mgz no/x.txt --ascii", "a.mgz x.txt --ascii --ascii-fcol", "a.mgz x.txt --ascii -ot mgz", "a.mgz x.mgz --ascii -ot xyz", *(f"{i} {o} --split" for i in ("a.mgz", "four.mgz") for o in ("x.mgz", "x.nii.gz", "x", "no/x.mgz", "x.mgh")), "a.mgz x.mgz -gis stem", "a.mgz x.gdf -gis stem", "a.mgz x.mgz -so -at t.lta", "a.mgz x.mgz -so -iis 3 -nw", "a.mgz x.mgz -nw", "a.mgz a.mgz", "OMP_NUM_THREADS=3 a.mgz x.mgz -c", "a.mgz x.mgz --threads 2 -c"]),
     "tables": ("tables of statistics", [
         *(f"--in_stats_table {t} x.mgz" for t in ("s.txt", "sblank.txt", "sbad.txt", "sshort.txt", "sempty.txt", "sone.txt", "snone", "missing.txt", "s.csv", "sbad.csv", "sfew.csv", "snum.csv", "ssmall.csv", "sempty.csv", "missing.csv", "s.tsv", "s.tac", "s1.tac", "s2.TAC", "missing.tsv", "dir", "a.mgz")), "--in_stats_table s.txt x.mgz -ii -is", "--in_stats_table s.txt x.txt --ascii", "--in_stats_table s.txt x.mgz -c", *(f"row.mgz --out_stats_table {o} --like {t}" for t in ("like.txt", "like4.txt", "like2.txt", "like5.txt", "sempty.txt", "missing.txt", "''", "dir") for o in ("x.txt",)), "row.mgz --out_stats_table no/x.txt --like like.txt", "a.mgz --out_stats_table x.txt --like ''", "--in_stats_table s.txt --out_stats_table x.txt --like s.txt", "row.mgz x.txt --out_stats_table --like like.txt -ot mgz"]),
+    "outlines": ("series of outlines", [
+        *(f"p1.otl x.mgz -il s256.mgz -cf names.txt {o}" for o in ("-fp", "", "-nt", "-zo", "-sp 14", "-sp 26 -fp", "-ink 2", "-c", "-odt uchar", "-rl s200.mgz", "-ii -is", "-iis 2 -iid 0 1 0")), *(f"{f}1.otl x.mgz -il s200.mgz -cf names.txt -fp" for f in ("p", "q", "many", "far", "seeds", "out", "empty", "none", "less", "words", "notype", "over", "blank", "nogdf", "nohead", "noend", "nonum", "short", "nogdfh", "norow", "nocol", "col3", "seed", "seed-", "type", "notypes", "nopoints", "cutp", "cuts", "noendp", "more", "odd")),
+        "p3.otl x.mgz -il s256.mgz -cf names.txt -fp", "p.otl x.mgz -il s256.mgz -cf names.txt", "p1.otl x.mgz -il s512.mgz -cf names.txt -fp", "p1.otl x.mgz -ink 2 -cf names.txt -fp", "p1.otl x.mgz -ink 0 -cf names.txt -fp", "q1.otl x.mgz -il s256.mgz -cf names.txt -fp -nt", "p1.otl x.mgz -cf names.txt", "p1.otl x.mgz -il s256.mgz", "p1.otl x.mgz -il s256.mgz -cf missing.txt", "p1.otl x.mgz -il s256.mgz -cf badlut.txt", "missing1.otl x.mgz -il s256.mgz -cf names.txt", "123.otl x.mgz -il s256.mgz -cf names.txt", "p1.otl -ro -ii -il s256.mgz -cf names.txt", "p1.otl -ro -im -is -il s256.mgz -cf names.txt", "p1.otl x.mgz -it otl -il s200.mgz -cf names.txt -fp", "a.mgz x.mgz -it otl -il s200.mgz -cf names.txt -fp", "p1.otl x.mgz -il s256.mgz -cf names.txt -zo -sp 20 -nt"]),
 }  # fmt: skip
 #: Seeded volumes of each tier, each with one line: their count and seed.
 RANDOM = {"smoke": (60, 1), "standard": (2500, 2)}
@@ -227,17 +292,72 @@ def run_case(case: Case, checks: CheckList) -> None:
         LINES_OF.run(case, checks)
 
 
+def told(text: str) -> list[str]:
+    """What a call said, a line each, without the folders and the output's name."""
+    text = re.sub(r"(?m)^writing to .*$", "writing to *", mask(text))
+    return [line for line in re.sub(r"/\S*/", "", text).splitlines() if line]
+
+
+def against_recording(head: Path, words: list[str], name: str, checks: CheckList) -> None:
+    """larmorx's answer to a call whose input and output the recording kept, in both modes, on one thread and
+    on four: the header, every voxel and the scan parameters (but the field of view, which a later step of
+    recon-all wrote again); and what it says against the recording's log. FreeSurfer is not run again."""
+    kept = content((head / "mri" / name).read_bytes())
+    size = np.frombuffer(kept, ">i4", 7)
+    end = 284 + int(np.prod(size[1:5])) * {0: 1, 1: 4, 3: 4, 4: 2}[int(size[5])] + 16
+    log = (head / "scripts" / "recon-all.log").read_text(encoding="utf-8", errors="replace")
+    call = re.search(rf"(?m)^mri_convert .*/{re.escape(name)}.*$", log)
+    log = log[call.end() :].split("@#@FSTIME", 1)[0] if call else ""
+    line = " ".join(re.sub(r"^/\S*/", "", w) for w in words)
+    for mode, threads in (("reproduce", 1), ("fix", 4)):
+        with folder(lambda where: None) as at:
+            env = {"OMP_NUM_THREADS": str(threads)}
+            where = "out.mgz"
+            (code, out, err), named = larmorx(PROGRAM, [*words, "-o", where], at.where, env, mode)
+            mine = at.written().get(where, b"")
+        differ = -1
+        if len(mine) >= end:
+            a, b = (np.frombuffer(v[:end], np.uint8) for v in (mine, kept))
+            differ = int(np.count_nonzero(a != b))
+        checks(f"{line} ({mode}, {threads} threads): the recorded {name}, every byte",
+               code == 0 and differ == 0, metric="bytes that differ", value=differ, threshold=0,
+               detail=f"status {code}; {', '.join(ids(named))}")  # fmt: skip
+        # (the log holds both streams)
+        mine, theirs = sorted(told(out.split("\n", 1)[1] + err)), sorted(told(log))
+        checks(f"{line} ({mode}): what it says", mine == theirs, detail=f"{mine} / {theirs}"[:900])
+
+
 def run_head(head: Path, checks: CheckList) -> None:
-    """recon-all's own calls on a head, against the files it kept."""
-    for words in logged_calls(head, PROGRAM):
-        if Path(words[-1]).name == words[-1] and (head / "mri" / words[-1]).is_file():
-            compare_recorded(PROGRAM, words, head, checks, mask=mask)
+    """recon-all's calls on a head: the two whose inputs the recording kept against the volumes it kept, the
+    others (N3's output on the head's grid, the check of SynthMorph's warp, fMRIPrep's conversions) with the
+    recording's volumes, FreeSurfer's program beside."""
+    mri = f"{head}/mri"
+    log = (head / "scripts" / "recon-all.log").read_text(encoding="utf-8", errors="replace")
+    first = re.search(r"(?m)^ ?mri_convert (\S+) \S+/orig/001\.mgz *$", log)
+    if first and Path(first.group(1)).is_file():
+        against_recording(head, [first.group(1)], "orig/001.mgz", checks)
+    against_recording(head, [f"{mri}/rawavg.mgz", "--conform"], "orig.mgz", checks)
+    lines = [
+        f"{mri}/nu.mgz x.mgz --like {mri}/orig.mgz",
+        f"{mri}/nu.mgz x.mgz --like {mri}/orig.mgz --conform",
+        f"--out_type niigz --input_volume {mri}/T1.mgz --output_volume x.nii.gz",
+        f"--out_type mgz --input_volume {mri}/ribbon.mgz --output_volume x.mgz",
+        f"--out_type niigz --input_volume {mri}/aseg.mgz --output_volume x.nii.gz --reslice_like {mri}/rawavg.mgz --resample_type nearest",
+    ]  # fmt: skip
+    warp = f"{mri}/transforms/synthmorph.1.0mm.1.0mm/warp.to.mni152.1.0mm.1.0mm.nii.gz"
+    if Path(warp).is_file():
+        lines.append(f"-rt nearest {mri}/orig.mgz -at {warp} x.nii.gz")
+    for line in lines:
+        with folder(lambda where: None) as at:
+            problem, how = compare(PROGRAM, line, at, **LINES_OF.more)
+            checks(line.replace(f"{mri}/", ""), not problem and how == "the same",
+                   detail=f"{problem or how}"[:900])  # fmt: skip
 
 
 def cases(tier: str) -> list[Case]:
     if available():
         return []
-    heads = [h for h in recorded() if h.parent.parent.name.endswith("-classic")]
+    heads = [h for h in recorded() if h.parent.parent.name.endswith(("-classic", "-v8"))]
     heads = heads[:1] if tier == "smoke" else heads
     what = "recon-all's calls on a recorded head"
     return LINES_OF.cases(tier) + [

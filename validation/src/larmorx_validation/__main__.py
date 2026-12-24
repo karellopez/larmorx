@@ -87,6 +87,7 @@ PARITY_MODULES = {
     "freesurfer-mri-info": "freesurfer_mri_info",
     "freesurfer-calc": "freesurfer_calc",
     "freesurfer-concat": "freesurfer_concat",
+    "freesurfer-convert": "freesurfer_convert",
     "freesurfer-edit-wm": "freesurfer_edit_wm",
     "freesurfer-cc": "freesurfer_cc",
     "freesurfer-fill": "freesurfer_fill",

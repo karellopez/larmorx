@@ -13,6 +13,7 @@ use larmorx_fs_core::volume::{Dst, VolOut};
 use larmorx_fs_core::{Process, Stop};
 
 use super::options::Options;
+use super::outlines;
 use super::{Formats, PROGRAM, SQRT_LOG_256, failed, no_volume, say, say_all, tables};
 use crate::text::{doubles, floats};
 use crate::voxels::{self, Reading};
@@ -23,6 +24,8 @@ pub(super) struct Read {
     pub like: Option<Mri>,
     /// A volume of labels: sampled at the nearest voxel, its values never scaled.
     pub labels: bool,
+    /// Read from outlines.
+    pub outlines: bool,
 }
 
 /// What the output takes from the input as it was read.
@@ -63,7 +66,6 @@ pub(super) fn read(p: &mut Process, o: &Options, f: &Formats) -> Result<Option<R
         p.put_err(what);
     }
     say_all(p, &[b"reading from ", name, b"..."]);
-    p.errno = 0;
     if !o.in_table && kind == ftype::MORPH {
         return morph(p, o).map(|()| None);
     }
@@ -78,8 +80,7 @@ pub(super) fn read(p: &mut Process, o: &Options, f: &Formats) -> Result<Option<R
             }
         }
     } else if kind == ftype::OTL {
-        let text = format!("{PROGRAM}: larmorx does not read outlines (.otl) yet");
-        return Err(failed(p, &[text.as_bytes()]));
+        return outlines(p, o, like).map(Some);
     } else {
         whole(p, o, f)?
     };
@@ -88,6 +89,7 @@ pub(super) fn read(p: &mut Process, o: &Options, f: &Formats) -> Result<Option<R
         volume,
         like,
         labels: false,
+        outlines: false,
     }))
 }
 
@@ -95,6 +97,7 @@ pub(super) fn read(p: &mut Process, o: &Options, f: &Formats) -> Result<Option<R
 fn whole(p: &mut Process, o: &Options, f: &Formats) -> Result<Option<Mri>, Stop> {
     let kind = f.input.unwrap_or(ftype::UNKNOWN);
     let r = &o.reports;
+    p.errno = 0;
     if o.read_only && (r.in_info || r.in_matrix) && !r.in_stats {
         return p.mri_read(&o.input, kind, false);
     }
@@ -111,6 +114,56 @@ fn whole(p: &mut Process, o: &Options, f: &Formats) -> Result<Option<Mri>, Stop>
         m.geom.fname.clone_from(&o.input);
     }
     Ok(m)
+}
+
+/// A series of outlines (§4.1, step 6).
+fn outlines(p: &mut Process, o: &Options, like: Option<Mri>) -> Result<Read, Stop> {
+    let wrong = |p: &mut Process, what: &[u8]| {
+        p.errno = 0;
+        p.error_printf(codes::BAD_PARM, what);
+        Err(Stop::Exit(1))
+    };
+    let slices = match (&like, o.from.counts[2]) {
+        (Some(like), _) => like.geom.depth,
+        (None, Some(n)) => n,
+        (None, None) => {
+            let what =
+                b"parcellation read: must specifya volume depth with either in_like or in_k_count";
+            return wrong(p, what);
+        }
+    };
+    let Some(colours) = &o.colour_file else {
+        return wrong(p, b"parcellation read: must specify acolor file name");
+    };
+    if !o.fill_outlines {
+        say(p, "notice: unfilled parcellations currently unimplemented");
+        say(p, "notice: filling outlines");
+    }
+    let r = &o.reports;
+    let of_like = |n: fn(&Mri) -> i32| like.as_ref().map_or(0, n);
+    let asked = outlines::Asked {
+        name: &o.input,
+        width: of_like(|m| m.geom.width),
+        height: of_like(|m| m.geom.height),
+        slices,
+        colours,
+        voxels: !(o.read_only && (r.in_info || r.in_matrix) && !r.in_stats),
+        translate: !o.no_translation,
+        zero: o.zero_outlines,
+    };
+    let mut volume = outlines::read(p, &asked)?.ok_or(Stop::Exit(1))?;
+    if let Some(n) = o.smooth_outlines {
+        say(p, "smoothing parcellation...");
+        volume = p
+            .mri_smooth_parcellation(&volume, n)?
+            .ok_or(Stop::Exit(1))?;
+    }
+    Ok(Read {
+        volume,
+        like,
+        labels: true,
+        outlines: true,
+    })
 }
 
 /// A morph: read, halved with `--downsample2`, written.
@@ -192,7 +245,7 @@ enum Place {
 pub(super) fn change(
     p: &mut Process,
     o: &Options,
-    f: &Formats,
+    outlines: bool,
     like: Option<Mri>,
     m: &mut Mri,
     threads: usize,
@@ -266,7 +319,7 @@ pub(super) fn change(
     let line = "TR=%2.2f, TE=%2.2f, TI=%2.2f, flip angle=%2.2f\n";
     let values = [widen(m.tr), widen(m.te), widen(m.ti), angle];
     p.put_out(&doubles(line, &values));
-    if f.input != Some(ftype::OTL) {
+    if !outlines {
         let ignored = " flag ignored on a non-parcellation read";
         if o.fill_outlines {
             say(p, &format!("fill_parcellation{ignored}"));
@@ -372,11 +425,7 @@ fn sides(p: &mut Process, o: &Options, m: &mut Mri, threads: usize) -> Result<()
         }
         *m = out;
     }
-    let halves = [(o.mirror, true), (o.keep, false)];
-    for (side, mirror) in halves {
-        let Some(side) = side else {
-            continue;
-        };
+    if let Some(side) = o.half {
         let name = if side == b'l' { "lh" } else { "rh" };
         say(
             p,
@@ -402,7 +451,7 @@ fn sides(p: &mut Process, o: &Options, m: &mut Mri, threads: usize) -> Result<()
                     return Place::Same;
                 }
                 at[axis] = from;
-                if mirror { Place::At(at) } else { Place::Zero }
+                if o.mirror { Place::At(at) } else { Place::Zero }
             })?;
         }
         *m = out;

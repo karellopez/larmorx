@@ -47,7 +47,7 @@ sys.path.insert(0, str(REPO / "validation" / "src"))
 
 from larmorx_validation import oracle_cache  # noqa: E402
 from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env  # noqa: E402
-from larmorx_validation.licence_words import refused  # noqa: E402
+from larmorx_validation.licence_words import REFUSED, refused  # noqa: E402
 from larmorx_validation.oracle_cache.store import workspace  # noqa: E402
 
 # FreeSurfer's result is undefined (memory contents, a crash's output, a run that never ends):
@@ -204,7 +204,7 @@ def official_line(exe: Path, line: str, root: Path, k: int) -> str:
     nargs = int(t[i])
     args = [bytes.fromhex(h).decode().replace("@DIR@", str(d)) for h in t[i + 1 : i + 1 + nargs]]
     if refused(args, env):
-        raise SystemExit(f"case {k}: a diagnostic option would print the licence file")
+        return REFUSED
     done = oracle_cache.run(
         [exe.name, *args],
         env=env,
@@ -306,7 +306,9 @@ def main(argv: list[str] | None = None) -> int:
         h = hashlib.sha256()
         for c in official:
             h.update(c.encode() + b"\n")
-        print(f"golden OFFICIAL_SHA256 {h.hexdigest()} ({len(official)} cases)")
+        n = official.count(REFUSED)
+        said = f"{len(official)} cases" + (f", {n} NOT RUN: not the tests' value" if n else "")
+        print(f"golden OFFICIAL_SHA256 {h.hexdigest()} ({said})")
     if not len(official) == len(rep) == len(fix) == len(cases):
         raise SystemExit(
             f"line counts differ: official {len(official)}, reproduce {len(rep)}, fix {len(fix)}"
@@ -320,6 +322,9 @@ def main(argv: list[str] | None = None) -> int:
     differ = []
     fix_bad = []
     for k, (c, (r, ids), (f, fids)) in enumerate(zip(official, rep, fix, strict=True)):
+        if c == REFUSED:
+            counts["not_run"] += 1
+            continue
         if NOT_PORTED in r:
             counts["not_ported"] += 1
             continue
@@ -360,6 +365,7 @@ def main(argv: list[str] | None = None) -> int:
                 "skipped",
                 "skipped_but_identical",
                 "not_ported",
+                "not_run",
                 "fix_differ",
                 "fix_differ_without_notice",
             )

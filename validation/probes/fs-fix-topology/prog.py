@@ -147,6 +147,9 @@ def golden(ws: Path, env: dict[str, str], port: Path | None, which: str = "cases
     h = hashlib.sha256()
     bad = 0
     for k, args, outs in cases(which):
+        if refused(args, env):
+            print(f"case {k}: {REFUSED}", flush=True)
+            continue
         d = root / f"case-{k}"
         shutil.copytree(root / "in", d)
         done = official(args, dict(env), d, "fs-fix-topology-prog-golden")

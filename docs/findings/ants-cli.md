@@ -191,8 +191,8 @@ program run by nipype would have used every core.
 
 ### Other kinds of images and dimensions (`-e`, `-d`; 2026-12-23)
 
-*All read, and verified call by call against ANTs with CORE-MATH's functions: 985 calls, bit for bit
-(the parity cases `kinds/*`, `dimension-2/*`, `dimension-4/*`, `classes/*`).*
+*All read, and verified call by call against ANTs with CORE-MATH's functions: 1,002 calls, bit for bit but one
+(the parity cases `kinds/*`, `dimension-2/*`, `dimension-4/*`, `classes/*`; the calls and the script: `validation/investigations/ants-apply-transforms-kinds/`; the one is `Gaussian[0]`).*
 
 **One scalar image per component.** ANTs takes the input apart into scalar images (lines 460-548),
 resamples each with the same resampler, and puts them together again; the vectors and tensors are

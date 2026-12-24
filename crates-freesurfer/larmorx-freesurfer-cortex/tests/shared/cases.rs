@@ -72,9 +72,10 @@ fn result<'a>(name: &str, b: &'a [u8]) -> &'a [u8] {
         let n = 284 + int(4) * int(8) * int(12) * int(16) * size;
         return &b[..n.min(b.len())];
     }
-    if name.ends_with(".fslregister.nii") {
-        // (`fslregister`'s copies: the voxels alone, the header's texts name the program's build)
-        return b.get(352..).unwrap_or(b);
+    if name.ends_with(".fslregister.nii") && b.len() > 352 {
+        // (`fslregister`'s copies: the voxels alone; the header and its extension name the files and the build)
+        let at = f32::from_le_bytes([b[108], b[109], b[110], b[111]]) as usize;
+        return b.get(at..).unwrap_or(b);
     }
     if b.starts_with(&[0xff, 0xff, 0xfe]) {
         let start = b.windows(2).position(|w| w == b"\n\n").map_or(3, |p| p + 2);

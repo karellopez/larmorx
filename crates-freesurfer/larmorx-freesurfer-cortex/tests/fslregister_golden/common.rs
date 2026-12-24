@@ -53,21 +53,20 @@ const CASES: [&str; 23] = [
 ];
 
 /// The lines that name the machine, the day and the process, as in `bbregister`'s; the machine's name alone on its line
-/// stands before `uname -a`'s.
+/// before `uname -a`'s; and the folder the script runs in, a whole line of its own (`pwd`: its physical name, which is not
+/// always the one it was given).
 pub fn mask(text: &str) -> String {
-    let mut out = String::new();
     let lines: Vec<&str> = text.split_inclusive('\n').collect();
-    let mut system = None;
+    let mut out = String::new();
     for (k, l) in lines.iter().enumerate() {
-        if ["fslregister 8.2.0\n", "mni152reg 8.2.0\n"].contains(l) && lines.len() > k + 2 {
-            system = Some(k + 1);
-        }
-        // the version, the machine's name, `uname -a`, `nIters`
-        let after = system.is_some_and(|s| k == s || k == s + 1)
-            && lines[system.unwrap_or(0) + 2..]
-                .first()
-                .is_some_and(|n| n.starts_with("nIters "));
-        out += if after { "...\n" } else { l };
+        let system = (1..=2).any(|n| lines.get(k + n).is_some_and(|x| x.starts_with("nIters ")));
+        let b = l.as_bytes();
+        let folder = !l.contains(' ') && (b[0] == b'/' || b.get(1) == Some(&b':'));
+        out += match (system, folder) {
+            (true, _) => "...\n",
+            (_, true) => "@DIR@\n",
+            _ => l,
+        };
     }
     bbregister::segreg::mask(&bbregister_lines(&out))
 }

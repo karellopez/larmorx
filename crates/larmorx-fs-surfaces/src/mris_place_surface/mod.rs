@@ -12,6 +12,7 @@ use std::time::Instant;
 use larmorx_fs_core::labels::Label;
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
+use larmorx_fs_surf::patches::Patches;
 use larmorx_fs_surf::shape::{Four, Shape, columns, fours};
 use larmorx_fs_surf::threads::team;
 use larmorx_fs_surf::{Columns, positions, read, values, write};
@@ -538,6 +539,7 @@ impl Placement<'_> {
             normal: pull::normals(s, &self.other),
             at: self.other.clone(),
         });
+        let mut skin = Patches::new(&s.mesh, &s.at, s.threads);
         let mut sigma = FIRST_SIGMA;
         let mut steps = 0;
         for number in 0..SCALES {
@@ -612,6 +614,7 @@ impl Placement<'_> {
                 &mut self.refused,
                 self.side,
                 &mut steps,
+                &mut skin,
             )?;
             p.put_out(b"  done positioning surface\n");
             sigma /= 2.0;

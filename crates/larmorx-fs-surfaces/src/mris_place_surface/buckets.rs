@@ -4,6 +4,7 @@
 //! The cubes are 1 mm wide or so, a head has millions of them and all but a few are empty: the vertices are listed by columns of cubes, each
 //! with its cube's height beside it.
 
+use larmorx_core::wide::{self, Kernel};
 use larmorx_fs_surf::shape::Four;
 
 /// Vertices listed by cube, those of one cube in the order of their numbers.
@@ -22,10 +23,50 @@ fn cube(p: &Four, width: f32) -> [i32; 3] {
     [p[0], p[1], p[2]].map(|c| (c / width + 1000.0) as i32)
 }
 
+/// The cubes of many points: [`cube`] of each.
+struct Cubes<'a> {
+    at: &'a [Four],
+    width: f32,
+    to: &'a mut [[i32; 3]],
+}
+
+impl Kernel for Cubes<'_> {
+    type Out = ();
+    #[inline(always)]
+    fn run<const BYTES: usize>(self) {
+        // (cut towards 0 without a conversion, which would be made one by one: the whole number nearest to a number below 2^22 stands in
+        // the last bits of its sum with 2^23)
+        const TWO_23: f32 = 8_388_608.0;
+        const TOP: f32 = 4_194_304.0;
+        let mut far = false;
+        for (p, to) in self.at.iter().zip(&mut *self.to) {
+            let mut c = [0i32; 4];
+            for k in 0..4 {
+                let x = p[k] / self.width + 1000.0;
+                far |= !((x >= 0.0) & (x < TOP));
+                let sum = x + TWO_23;
+                let above = i32::from(sum - TWO_23 > x);
+                c[k] = sum.to_bits() as i32 - TWO_23.to_bits() as i32 - above;
+            }
+            *to = [c[0], c[1], c[2]];
+        }
+        if far {
+            for (p, to) in self.at.iter().zip(self.to) {
+                *to = cube(p, self.width);
+            }
+        }
+    }
+}
+
 impl Buckets {
     /// The listed ones of the points `at` in cubes `width` mm wide.
     pub fn new(at: &[Four], width: f32, listed: impl Fn(usize) -> bool) -> Buckets {
-        let cubes: Vec<[i32; 3]> = at.iter().map(|p| cube(p, width)).collect();
+        let mut cubes = vec![[0i32; 3]; at.len()];
+        wide::run(Cubes {
+            at,
+            width,
+            to: &mut cubes,
+        });
         let mut low = [i32::MAX; 2];
         let mut high = [i32::MIN; 2];
         for c in &cubes {
@@ -92,5 +133,36 @@ impl Buckets {
             .zip(&self.items[column])
             .filter(move |(h, _)| **h == c[2])
             .map(|(_, v)| *v)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Each point's cube holds, in order, the points a look at all of them finds there.
+    #[test]
+    fn beside_every_point() {
+        let mut state = 5u32;
+        let mut draw = || {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (state >> 8) as f32 / (1 << 24) as f32
+        };
+        for (reach, width) in [(6.0, 1.0), (9.0, 1.37), (3000.0, 1.0)] {
+            let at: Vec<Four> = (0..900)
+                .map(|i| {
+                    let p = [0; 3].map(|_| reach * (draw() - 0.5));
+                    let p = if i % 9 == 0 { p.map(f32::round) } else { p };
+                    [p[0], p[1], p[2], 0.0]
+                })
+                .collect();
+            let near = Buckets::new(&at, width, |v| v % 7 != 0);
+            for p in &at {
+                let want = (0..at.len() as u32)
+                    .filter(|&w| w % 7 != 0 && cube(&at[w as usize], width) == cube(p, width));
+                assert!(near.around(p).eq(want));
+            }
+            assert_eq!(near.around(&[1e9, 0.0, 0.0, 0.0]).count(), 0);
+        }
     }
 }

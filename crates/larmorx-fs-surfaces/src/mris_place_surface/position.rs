@@ -5,12 +5,13 @@
 use std::time::Instant;
 
 use larmorx_fs_core::{Process, Stop};
+use larmorx_fs_surf::patches::Patches;
 use larmorx_fs_surf::shape::Shape;
 
 use super::grid::Voxel;
 use super::moves::{self, Tries};
 use super::packs::Packs;
-use super::pull::{Errors, Field, Other, Sources, Terms, errors, pull};
+use super::pull::{Errors, Field, Other, Sources, Stand, Terms, errors, pull};
 use super::targets::Target;
 use super::text;
 
@@ -62,6 +63,25 @@ pub(crate) struct Scale {
     pub averages: i32,
 }
 
+/// The free vertices' normals and the surface's area where it is now: all that a step needs of FreeSurfer's metric properties.
+fn measure(p: &mut Process, s: &mut Shape, skin: &mut Option<Patches>) -> Result<(), Stop> {
+    if let Some(skin) = skin {
+        let at = skin.arrangement.order.arranged(&s.at);
+        let mut normal = vec![[0f32; 4]; at.len()];
+        if let Some(area) = skin.measure(&at, &mut normal, s.threads) {
+            for (n, &v) in normal.iter().zip(skin.arrangement.order.old_of()) {
+                if !s.is_ripped(v as usize) {
+                    s.normal[v as usize] = *n;
+                }
+            }
+            s.totals.area = area;
+            return Ok(());
+        }
+    }
+    // (a vertex without a normal, which FreeSurfer moves)
+    s.measure(p)
+}
+
 /// Moves the surface at one scale; `count`: the steps made at the scales before, and with these.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn position<T: Voxel>(
@@ -75,6 +95,7 @@ pub(crate) fn position<T: Voxel>(
     refused: &mut [bool],
     side: i32,
     count: &mut i32,
+    skin: &mut Option<Patches>,
 ) -> Result<(), Stop> {
     let started = Instant::now();
     let host = larmorx_fs_core::system::host_name().unwrap_or_default();
@@ -107,8 +128,9 @@ pub(crate) fn position<T: Voxel>(
     }
     s.measure(p)?;
     let first_area = s.totals.area;
-    let mut values = Vec::new();
-    let mut last = errors(s, field, terms, targets, first_area, &mut values);
+    let packs = Packs::new(s);
+    let mut stand = Stand::default();
+    let mut last = errors(s, &packs, field, terms, targets, first_area, &mut stand);
     let numbers = |e: &Errors| {
         (
             text("%2.1f", f64::from(e.sum as f32)),
@@ -120,28 +142,21 @@ pub(crate) fn position<T: Voxel>(
     let mut dt = FIRST;
     let mut halvings = 0;
     let mut tries = Tries::default();
-    let packs = Packs::new(s);
-    let mut places = s.at.clone();
     for _ in 0..STEPS {
         *count += 1;
         // T:other
-        for (v, (to, p)) in places.iter_mut().zip(&s.at).enumerate() {
-            let free = f32::from(u8::from(!s.is_ripped(v)));
-            *to = [p[0], p[1], p[2], free];
-        }
         let mut pulls = pull(
             p,
             s,
             &Sources {
                 field,
                 packs: &packs,
-                places: &places,
+                stand: &stand,
                 terms,
                 targets,
                 sigma: scale.sigma,
                 other,
                 refused,
-                values: &values,
                 averages: scale.averages,
             },
         )?;
@@ -152,9 +167,9 @@ pub(crate) fn position<T: Voxel>(
             // T:other
             moves::step(s, &mut tries, &mut pulls, refused, dt as f32);
             // T:moves
-            s.measure(p)?;
+            measure(p, s, skin)?;
             // T:measure
-            let now = errors(s, field, terms, targets, first_area, &mut values);
+            let now = errors(s, &packs, field, terms, targets, first_area, &mut stand);
             // T:errors
             let used = dt;
             let by_rms = now.rms > last.rms - GAIN;
@@ -182,7 +197,7 @@ pub(crate) fn position<T: Voxel>(
             }
             p.put_out(b"   RMS increased, rejecting step\n");
             tries.take_back(s);
-            s.measure(p)?;
+            measure(p, s, skin)?;
             if halvings >= HALVINGS {
                 break (now, used);
             }
@@ -203,6 +218,8 @@ pub(crate) fn position<T: Voxel>(
             break;
         }
     }
+    // (the areas too, which the steps did without)
+    s.measure(p)?;
     p.put_out(
         format!(
             "positioning took {} minutes\n",

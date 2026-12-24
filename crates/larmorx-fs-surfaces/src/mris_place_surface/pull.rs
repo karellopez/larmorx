@@ -5,7 +5,7 @@ use larmorx_core::wide::{self, Kernel};
 use larmorx_fs_core::maths::Returned;
 use larmorx_fs_core::maths::matrix::{MATRIX_REAL, Matrix};
 use larmorx_fs_core::{Process, Stop};
-use larmorx_fs_surf::lanes::{self, LANES, Many, Number, Triple};
+use larmorx_fs_surf::lanes::{self, LANES, Many, Number};
 use larmorx_fs_surf::shape::{Four, Shape};
 use larmorx_fs_surf::threads::{each, pieces};
 
@@ -79,8 +79,8 @@ struct Feel {
 pub(crate) struct Sources<'a, T> {
     pub field: &'a Field<'a, T>,
     pub packs: &'a Packs,
-    /// The vertices' places; the fourth number: 1 for a free one.
-    pub places: &'a [Four],
+    /// Where the surface is now, as [`errors`] left it.
+    pub stand: &'a Stand,
     pub terms: &'a Terms,
     pub targets: &'a [Target],
     /// The scale's smoothing, for a target that has none of its own.
@@ -88,8 +88,6 @@ pub(crate) struct Sources<'a, T> {
     pub other: Option<&'a Other>,
     /// The vertices a face held back at their last step.
     pub refused: &'a [bool],
-    /// The volume at the vertices, where they are now ([`errors`] keeps it).
-    pub values: &'a [f64],
     pub averages: i32,
 }
 
@@ -189,7 +187,7 @@ pub(crate) fn pull<T: Voxel>(
         wide::run(ToSheet {
             s,
             packs: of.packs,
-            places: of.places,
+            places: &of.stand.places,
             terms,
             first,
             to,
@@ -254,7 +252,7 @@ impl<T: Voxel> Kernel for ToImage<'_, T> {
             } else {
                 1.0
             };
-            let missed = (f64::from(t.value) - self.of.values[v]).clamp(-5.0, 5.0);
+            let missed = (f64::from(t.value) - self.of.stand.values[v]).clamp(-5.0, 5.0);
             let c = f64::from(self.of.terms.intensity) * missed * sign;
             for k in 0..3 {
                 to[k] += (n[k] * c) as f32;
@@ -708,75 +706,53 @@ pub(crate) struct Errors {
     pub sum: f64,
 }
 
-/// The errors where the surface is now; `values`: the volume at its vertices.
+/// What is known of the surface where it stands: the vertices' places, the fourth number 1 for a free one, and the volume there.
+#[derive(Default)]
+pub(crate) struct Stand {
+    pub places: Vec<Four>,
+    pub values: Vec<f64>,
+}
+
+/// The errors where the surface is now, and what the next pull takes from there.
 pub(crate) fn errors<T: Voxel>(
     s: &Shape,
+    packs: &Packs,
     field: &Field<T>,
     terms: &Terms,
     targets: &[Target],
     first_area: f32,
-    values: &mut Vec<f64>,
+    stand: &mut Stand,
 ) -> Errors {
     let n = s.vertices();
-    let near = (terms.repulsion > 0.0).then(|| {
-        // cubes as wide as the neighbours in use are far, on average
-        let mut parts = vec![(0f64, 0usize, f32::INFINITY); n.div_ceil(PIECE)];
-        each(
-            s.threads,
-            parts.iter_mut().enumerate().collect(),
-            |(k, part)| {
-                let vertices = k * PIECE..((k + 1) * PIECE).min(n);
-                *part = wide::run(Reaches { s, vertices });
-            },
-        );
-        let mut sum: f64 = parts.iter().map(|p| p.0).sum();
-        let count: usize = parts.iter().map(|p| p.1).sum();
-        let least = parts.iter().fold(f32::INFINITY, |a, p| a.min(p.2));
-        // (numbers of 24 bits: when the smallest is large enough no sum of 53 bits is ever rounded, and every order gives the same)
-        if f64::from(least) < sum * 2f64.powi(-28) {
-            sum = (0..n)
-                .filter(|&v| !s.is_ripped(v))
-                .flat_map(|v| s.rings.within(v, 2).iter().map(move |&w| (v, w)))
-                .fold(0.0, |sum, (v, w)| {
-                    let e = less(&s.at[w as usize], &s.at[v]);
-                    sum + f64::from((e[2] * e[2] + (e[0] * e[0] + e[1] * e[1])).sqrt())
-                });
-        }
-        let width = (sum / count as f64) as f32;
-        Buckets::new(&s.at, width, |v| !s.is_ripped(v))
-    });
-    // T:er-buckets
-    let scale = f64::from(first_area / s.totals.area);
-    // each vertex's part of the three sums
-    let mut parts = vec![[0f64; 3]; n];
+    let Stand { places, values } = stand;
+    places.resize(n, [0.0; 4]);
     values.resize(n, 0.0);
+    let scale = f64::from(first_area / s.totals.area);
+    // each vertex's part of the three sums, and the distances to the two rings
+    let mut parts = vec![[0f64; 3]; n];
+    let mut reaches = vec![(0f64, f32::INFINITY); n.div_ceil(PIECE)];
+    each(s.threads, pieces(places, PIECE), |(first, places)| {
+        for (i, (to, p)) in places.iter_mut().zip(&s.at[first..]).enumerate() {
+            *to = [
+                p[0],
+                p[1],
+                p[2],
+                f32::from(u8::from(!s.is_ripped(first + i))),
+            ];
+        }
+    });
     let jobs = pieces(&mut parts, PIECE)
         .into_iter()
-        .zip(pieces(values, PIECE));
+        .zip(pieces(values, PIECE))
+        .zip(&mut reaches);
     each(
         s.threads,
         jobs.collect(),
-        |((first, parts), (_, values))| {
-            if let Some(near) = &near {
-                for (i, part) in parts.iter_mut().enumerate() {
-                    let v = first + i;
-                    if s.is_ripped(v) {
-                        continue;
-                    }
-                    let p = &s.at[v];
-                    for w in near.around(p) {
-                        if w as usize == v || is_known(s, v, w) {
-                            continue;
-                        }
-                        let (_, r) = repelled(less(p, &s.at[w as usize]));
-                        let r = r * r * r;
-                        part[0] += 1.0 / f64::from(r * r);
-                    }
-                }
-            }
-            // T:er-repel
-            wide::run(Missed {
+        |(((first, parts), (_, values)), reach)| {
+            *reach = wide::run(Missed {
                 s,
+                packs,
+                places,
                 field,
                 targets,
                 scale,
@@ -786,7 +762,57 @@ pub(crate) fn errors<T: Voxel>(
             });
         },
     );
+    for &v in &packs.apart {
+        let v = v as usize;
+        let (mut sum, mut far) = (0f64, 0f64);
+        for (i, &w) in s.rings.within(v, 2).iter().enumerate() {
+            let e = less(&s.at[w as usize], &s.at[v]);
+            far += f64::from(length(e));
+            if i < s.rings.within(v, 1).len() {
+                sum += f64::from(beside(e, three(&s.normal[v])));
+            }
+        }
+        parts[v][1] = scale * sum;
+        // (a number of its own beside the others: its sum may be rounded)
+        reaches[0].0 += far;
+        reaches[0].1 = 0.0;
+    }
     // T:er-missed
+    if terms.repulsion > 0.0 {
+        let mut sum: f64 = reaches.iter().map(|r| r.0).sum();
+        let least = reaches.iter().fold(f32::INFINITY, |a, r| a.min(r.1));
+        let free = || (0..n).filter(|&v| !s.is_ripped(v));
+        let count: usize = free().map(|v| s.rings.within(v, 2).len()).sum();
+        // (numbers of 24 bits: when the smallest is large enough no sum of 53 bits is ever rounded, and every order gives the same)
+        if f64::from(least) < sum * 2f64.powi(-28) {
+            sum = free()
+                .flat_map(|v| s.rings.within(v, 2).iter().map(move |&w| (v, w)))
+                .fold(0.0, |sum, (v, w)| {
+                    sum + f64::from(length(less(&s.at[w as usize], &s.at[v])))
+                });
+        }
+        // cubes as wide as the neighbours in use are far, on average
+        let near = Buckets::new(&s.at, (sum / count as f64) as f32, |v| !s.is_ripped(v));
+        // T:er-buckets
+        each(s.threads, pieces(&mut parts, PIECE), |(first, parts)| {
+            for (i, part) in parts.iter_mut().enumerate() {
+                let v = first + i;
+                if s.is_ripped(v) {
+                    continue;
+                }
+                let p = &s.at[v];
+                for w in near.around(p) {
+                    if w as usize == v || is_known(s, v, w) {
+                        continue;
+                    }
+                    let (_, r) = repelled(less(p, &s.at[w as usize]));
+                    let r = r * r * r;
+                    part[0] += 1.0 / f64::from(r * r);
+                }
+            }
+        });
+        // T:er-repel
+    }
     let mut sums = [0f64; 3];
     for part in &parts {
         for k in 0..3 {
@@ -804,37 +830,91 @@ pub(crate) fn errors<T: Voxel>(
     }
 }
 
-/// The distances from some vertices to those of their two rings: their sum and number, and the smallest above 0.
-struct Reaches<'a> {
-    s: &'a Shape,
-    vertices: std::ops::Range<usize>,
+/// An offset's length, its squares added as FreeSurfer's spacing of vertices does.
+#[inline(always)]
+fn length(e: [f32; 3]) -> f32 {
+    (e[2] * e[2] + (e[0] * e[0] + e[1] * e[1])).sqrt()
 }
 
-impl Kernel for Reaches<'_> {
-    type Out = (f64, usize, f32);
+/// The square of an offset's part beside a normal.
+#[inline(always)]
+fn beside(e: [f32; 3], n: [f32; 3]) -> f32 {
+    let c = dot(e, n);
+    let e = [e[0] - c * n[0], e[1] - c * n[1], e[2] - c * n[2]];
+    dot(e, e)
+}
+
+/// The springs' and the targets' part of the errors, of some vertices. Gives the distances to their two rings added up, and the smallest
+/// above 0.
+struct Missed<'a, T> {
+    s: &'a Shape,
+    packs: &'a Packs,
+    places: &'a [Four],
+    field: &'a Field<'a, T>,
+    targets: &'a [Target],
+    scale: f64,
+    first: usize,
+    parts: &'a mut [[f64; 3]],
+    values: &'a mut [f64],
+}
+
+impl<T: Voxel> Kernel for Missed<'_, T> {
+    type Out = (f64, f32);
     #[inline(always)]
-    fn run<const BYTES: usize>(self) -> (f64, usize, f32) {
-        let mut count = 0;
+    fn run<const BYTES: usize>(self) -> (f64, f32) {
+        let (volume, way) = (self.field.volume, self.field.way);
+        let packs = &self.packs.packs[self.first / LANES..];
         let mut sum = [0f64; LANES];
         let mut least = Many([f32::INFINITY; LANES]);
-        for v in self.vertices {
-            if self.s.is_ripped(v) {
+        let pieces = self
+            .parts
+            .chunks_mut(LANES)
+            .zip(self.values.chunks_mut(LANES))
+            .zip(packs)
+            .enumerate();
+        for (b, ((parts, values), pack)) in pieces {
+            let first = self.first + b * LANES;
+            let [x, y, z, free] = fetch_own(self.places, first);
+            for half in 0..2 {
+                let q = [
+                    eight(|l| x.0[half * 8 + l].into()),
+                    eight(|l| y.0[half * 8 + l].into()),
+                    eight(|l| z.0[half * 8 + l].into()),
+                ];
+                let here = volume.at_eight(&way.of_eight(&q));
+                for l in 0..8.min(values.len().saturating_sub(half * 8)) {
+                    let i = half * 8 + l;
+                    values[i] = here[l];
+                    let t = self.targets[first + i].value;
+                    if free.0[i] > 0.0 && t >= 0.0 {
+                        let d = f64::from(t) - here[l];
+                        parts[i][2] = d * d;
+                    }
+                }
+            }
+            if pack.rows == 0 {
                 continue;
             }
-            let p = self.s.at[v];
-            let ring = self.s.rings.within(v, 2);
-            count += ring.len();
-            for ring in ring.chunks(LANES) {
-                // (the places left over: the vertex itself, a distance of 0)
-                let mut fetched = [p; LANES];
-                for (to, &w) in fetched.iter_mut().zip(ring) {
-                    *to = self.s.at[w as usize];
+            let p = [x, y, z];
+            let [x, y, z, _] = fetch_own(&self.s.normal, first);
+            let n = [x, y, z];
+            let mut spring = [0f64; LANES];
+            for (r, places) in self.packs.places(pack, pack.rows).iter().enumerate() {
+                let [x, y, z, _] = fetch(self.places, places);
+                let e = lanes::less([x, y, z], p);
+                if r < usize::from(pack.near_rows) {
+                    // (a row that is not the vertex's own has the offset 0)
+                    let c = dots(&e, &n);
+                    let e = [
+                        e[0].sub(c.mul(n[0])),
+                        e[1].sub(c.mul(n[1])),
+                        e[2].sub(c.mul(n[2])),
+                    ];
+                    let square = dots(&e, &e);
+                    for l in 0..LANES {
+                        spring[l] += f64::from(square.0[l]);
+                    }
                 }
-                let e = [
-                    many(|l| fetched[l][0] - p[0]),
-                    many(|l| fetched[l][1] - p[1]),
-                    many(|l| fetched[l][2] - p[2]),
-                ];
                 let far = e[2]
                     .mul(e[2])
                     .add(e[0].mul(e[0]).add(e[1].mul(e[1])))
@@ -851,87 +931,12 @@ impl Kernel for Reaches<'_> {
                     if f < least.0[l] { f } else { least.0[l] }
                 });
             }
+            for (l, part) in parts.iter_mut().enumerate() {
+                part[1] = self.scale * spring[l];
+            }
         }
         let least = least.0.iter().fold(f32::INFINITY, |a, b| a.min(*b));
-        (sum.iter().sum(), count, least)
-    }
-}
-
-/// The springs' and the targets' part of the errors, of some vertices.
-struct Missed<'a, T> {
-    s: &'a Shape,
-    field: &'a Field<'a, T>,
-    targets: &'a [Target],
-    scale: f64,
-    first: usize,
-    parts: &'a mut [[f64; 3]],
-    values: &'a mut [f64],
-}
-
-impl<T: Voxel> Kernel for Missed<'_, T> {
-    type Out = ();
-    #[inline(always)]
-    fn run<const BYTES: usize>(self) {
-        let s = self.s;
-        for (b, (parts, values)) in self
-            .parts
-            .chunks_mut(8)
-            .zip(self.values.chunks_mut(8))
-            .enumerate()
-        {
-            let first = self.first + b * 8;
-            let own = |l: usize| s.at[first + l.min(values.len() - 1)];
-            let q = [
-                eight(|l| own(l)[0].into()),
-                eight(|l| own(l)[1].into()),
-                eight(|l| own(l)[2].into()),
-            ];
-            let here = self.field.volume.at_eight(&self.field.way.of_eight(&q));
-            for l in 0..values.len() {
-                values[l] = here[l];
-                let t = self.targets[first + l].value;
-                if !s.is_ripped(first + l) && t >= 0.0 {
-                    let d = f64::from(t) - here[l];
-                    parts[l][2] = d * d;
-                }
-            }
-        }
-        // the first ring's offsets beside the normal
-        let mut fetched = [[0f32; 4]; LANES];
-        for (i, part) in self.parts.iter_mut().enumerate() {
-            let v = self.first + i;
-            if s.is_ripped(v) {
-                continue;
-            }
-            let (p, n) = (s.at[v], s.normal[v]);
-            let mut sum = 0f64;
-            for ring in s.rings.within(v, 1).chunks(LANES) {
-                for (to, &w) in fetched.iter_mut().zip(ring) {
-                    *to = s.at[w as usize];
-                }
-                let e = [
-                    many(|l| fetched[l][0] - p[0]),
-                    many(|l| fetched[l][1] - p[1]),
-                    many(|l| fetched[l][2] - p[2]),
-                ];
-                let n = [
-                    Many([n[0]; LANES]),
-                    Many([n[1]; LANES]),
-                    Many([n[2]; LANES]),
-                ];
-                let c = dots(&e, &n);
-                let e = [
-                    e[0].sub(c.mul(n[0])),
-                    e[1].sub(c.mul(n[1])),
-                    e[2].sub(c.mul(n[2])),
-                ];
-                let square = dots(&e, &e);
-                for l in 0..ring.len() {
-                    sum += f64::from(square.0[l]);
-                }
-            }
-            part[1] = self.scale * sum;
-        }
+        (sum.iter().sum(), least)
     }
 }
 

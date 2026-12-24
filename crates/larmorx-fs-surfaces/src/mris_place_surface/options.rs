@@ -8,9 +8,11 @@ use larmorx_core::cscan::{sscanf_f64, sscanf_i32};
 use larmorx_core::defects::FS_1235;
 use larmorx_fs_core::cmdargs::is_single_dash;
 use larmorx_fs_core::labels::Label;
+use larmorx_fs_core::mri::Mri;
 use larmorx_fs_core::romp::{MAX_THREADS, thread_count};
 use larmorx_fs_core::{Process, Stop};
 
+use super::contrast::{Contrast, Range};
 use super::stats::{GIVEN, Stats, at};
 use super::{HELP, later, read_label, refuse, text};
 
@@ -21,14 +23,15 @@ pub(crate) enum Kind {
     Pial,
 }
 
-/// The weights of the terms that move a vertex.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// The weights of the terms that move a vertex, as options gave them.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Weights {
-    pub intensity: f32,
-    pub curvature: f32,
-    pub tangential_spring: f32,
-    pub normal_spring: f32,
-    /// Between the surface's own vertices, and from the other surface; the surface's kind decides when not given.
+    pub intensity: Option<f32>,
+    pub location: Option<f32>,
+    pub curvature: Option<f32>,
+    pub tangential_spring: Option<f32>,
+    pub normal_spring: Option<f32>,
+    /// Between the surface's own vertices, and from the other surface.
     pub repulsion: Option<f32>,
     pub other_repulsion: Option<f32>,
 }
@@ -95,6 +98,11 @@ pub(crate) struct Options {
     /// Without one the environment's `OMP_NUM_THREADS` (larmorx's `--n-threads`).
     pub threads: Option<i32>,
     pub weights: Weights,
+    /// `--i` was given: weaker springs.
+    pub mild_springs: bool,
+    /// A second volume for the pial surface's targets, and its intensities' limits.
+    pub second: Option<(Vec<u8>, Contrast)>,
+    pub range: Range,
     pub averages: Option<i32>,
     /// How often a scale's surface is moved towards the same targets.
     pub times: i32,
@@ -102,6 +110,12 @@ pub(crate) struct Options {
     pub border_factor: Option<f64>,
     /// The farthest a target may lie, mm (`--max-cbv-dist`).
     pub farthest: f64,
+    /// A volume that ends the way in, by its file.
+    pub stop: Option<Mri>,
+    /// Vertices whose lowest border intensity is another, a label, and its factor.
+    pub myelin: Option<(Vec<u8>, f64)>,
+    pub first_peak: [bool; 2],
+    pub turned: bool,
     pub check_only: bool,
 }
 
@@ -145,18 +159,18 @@ impl Default for Options {
             restore: false,
             ventricles: None,
             threads: None,
-            weights: Weights {
-                intensity: 0.2,
-                curvature: 1.0,
-                tangential_spring: 1.0,
-                normal_spring: 0.5,
-                repulsion: None,
-                other_repulsion: None,
-            },
+            weights: Weights::default(),
+            mild_springs: false,
+            second: None,
+            range: Contrast::T2.range(),
             averages: None,
             times: 1,
             border_factor: None,
             farthest: 5.0,
+            stop: None,
+            myelin: None,
+            first_peak: [false; 2],
+            turned: false,
             check_only: false,
         }
     }
@@ -216,17 +230,8 @@ const ANY_CASE: &[&str] = &[
 const LATER: &[&str] = &[
     "--mm-refine",
     "--mm-min-p-grey",
-    "--mmvol",
-    "--mm_min_inside",
-    "--mm_max_inside",
-    "--mm_min_outside",
-    "--mm_max_outside",
     "--cover-seg",
     "--cover_seg",
-    "--stopmask",
-    "--first-peak-d1",
-    "--first-peak-d2",
-    "--location",
     "--location-mov-len",
     "--spring",
     "--spring_nzr",
@@ -243,8 +248,6 @@ const LATER: &[&str] = &[
     "--s",
     "--segvolname",
     "--involname",
-    "--alt-border-low",
-    "--neg-sign",
     "--cbv-zero",
     "--debug-vertex",
 ];
@@ -285,11 +288,13 @@ pub(crate) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> 
             Ok(values.to_vec())
         };
         let mut value = |p: &mut Process| several(p, 1, &mut rest).map(|mut v| v.remove(0));
-        let weight = |p: &mut Process, what: &str, v: &[u8], w: &mut f32| {
+        let weight = |p: &mut Process, what: &str, v: &[u8], w: &mut Option<f32>| {
             // (what is no number is 0: observed)
-            *w = sscanf_f64(v).unwrap_or(0.0) as f32;
-            p.put_out(format!("l_{what} = {}\n", text("%2.3f", (*w).into())).as_bytes());
+            let v = sscanf_f64(v).unwrap_or(0.0) as f32;
+            *w = Some(v);
+            p.put_out(format!("l_{what} = {}\n", text("%2.3f", v.into())).as_bytes());
         };
+        let limit = |v: &[u8]| sscanf_f64(v).unwrap_or(0.0);
         match name.as_str() {
             "--help" => {
                 p.put_out(HELP);
@@ -317,8 +322,7 @@ pub(crate) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> 
             "--rh" => o.side = Some(1),
             "--i" => {
                 o.input = Some(value(p)?);
-                o.weights.tangential_spring = 0.3;
-                o.weights.normal_spring = 0.3;
+                o.mild_springs = true;
             }
             "--o" => o.output = Some(value(p)?),
             "--invol" => o.volume = Some(value(p)?),
@@ -374,6 +378,20 @@ pub(crate) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> 
                     return Err(refuse(p, "--rip-projection needs a step above 0"));
                 }
             }
+            "--stopmask" => {
+                let v = value(p)?;
+                o.stop = Some(p.mri_read_whole(&v)?.ok_or(Stop::Exit(1))?);
+            }
+            "--alt-border-low" => {
+                let v = several(p, 2, &mut rest)?;
+                o.myelin = Some((v[0].clone(), sscanf_f64(&v[1]).unwrap_or(0.0)));
+            }
+            "--first-peak-d1" => o.first_peak[0] = true,
+            "--first-peak-d2" => o.first_peak[1] = true,
+            "--neg-sign" => {
+                p.put_out(b"Settting MRIsampleVolumeDerivativeSign to -1\n");
+                o.turned = true;
+            }
             "--blend-surf" => {
                 let v = several(p, 2, &mut rest)?;
                 let of = sscanf_f64(&v[0]).unwrap_or(0.0);
@@ -389,7 +407,7 @@ pub(crate) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> 
             "--white-surf" => o.white_surface = Some(value(p)?),
             "--pin-medial-wall" => {
                 let v = value(p)?;
-                o.pinned = read_label(p, &v)?;
+                o.pinned = read_label(p, &v, true)?;
                 if o.pinned.is_none() {
                     return Err(Stop::Exit(1));
                 }
@@ -413,6 +431,25 @@ pub(crate) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> 
                 let v = value(p)?;
                 weight(p, "intensity", &v, &mut o.weights.intensity);
             }
+            "--location" => {
+                let v = value(p)?;
+                weight(p, "location", &v, &mut o.weights.location);
+            }
+            "--mmvol" => {
+                let v = several(p, 2, &mut rest)?;
+                let kind = match v[1].to_ascii_lowercase().as_slice() {
+                    b"t2" => Contrast::T2,
+                    b"flair" => Contrast::Flair,
+                    _ => return Err(refuse(p, "mmvol must be either t2 or flair weighted")),
+                };
+                o.kind = Some(Kind::Pial);
+                o.range = kind.range();
+                o.second = Some((v[0].clone(), kind));
+            }
+            "--mm_min_inside" => o.range.inside[0] = limit(&value(p)?),
+            "--mm_max_inside" => o.range.inside[1] = limit(&value(p)?),
+            "--mm_min_outside" => o.range.outside[0] = limit(&value(p)?),
+            "--mm_max_outside" => o.range.outside[1] = limit(&value(p)?),
             "--curv" => {
                 let v = value(p)?;
                 weight(p, "curv", &v, &mut o.weights.curvature);
@@ -427,11 +464,11 @@ pub(crate) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> 
             }
             "--repulse" => {
                 let v = value(p)?;
-                weight(p, "repulse", &v, o.weights.repulsion.insert(0.0));
+                weight(p, "repulse", &v, &mut o.weights.repulsion);
             }
             "--surf-repulse" => {
                 let v = value(p)?;
-                weight(p, "surf_repulse", &v, o.weights.other_repulsion.insert(0.0));
+                weight(p, "surf_repulse", &v, &mut o.weights.other_repulsion);
             }
             "--no-pin-medial-wall" => o.pinned = None,
             "--sd" => {

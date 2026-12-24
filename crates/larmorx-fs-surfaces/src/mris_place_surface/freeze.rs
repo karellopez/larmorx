@@ -115,7 +115,7 @@ impl<'a> Freeze<'a> {
         }
         if let Some(name) = &o.movable {
             say(p, &[b"Ripping vertices not in label ", name]);
-            let label = needed(read_label(p, name)?)?;
+            let label = needed(read_label(p, name, true)?)?;
             let mut count = 0;
             for (v, inside) in within(&label, n).iter().enumerate() {
                 if !inside {

@@ -21,6 +21,8 @@ const FIRST: f64 = 0.5;
 const HALVINGS: i32 = 3;
 /// A step that brings the root mean square error down by less than this is followed by shorter ones.
 const GAIN: f64 = 0.05;
+/// The share by which a step towards places must bring them nearer.
+const PLACES: f64 = 1e-4;
 /// The same for the sum of the errors, percent.
 const TOLERANCE: f64 = 1e-4;
 
@@ -62,6 +64,23 @@ pub(crate) struct Scale {
     pub averages: i32,
     /// The first positioning of all, which tells its settings.
     pub first: bool,
+    /// Whether steps towards the targets' places are made shorter when they stop helping.
+    pub shorten: bool,
+}
+
+/// The line of a step made shorter.
+fn tell_halving(p: &mut Process, (now, last): (&Errors, &Errors), times: i32, dt: f64, why: &str) {
+    p.put_out(
+        format!(
+            "rms = {}/{}, sse={}/{}, time step reduction {times} of {HALVINGS} to {}  {why}\n",
+            text("%5.4f", now.rms),
+            text("%5.4f", last.rms),
+            text("%2.1f", now.sum),
+            text("%2.1f", last.sum),
+            text("%2.3f", dt),
+        )
+        .as_bytes(),
+    );
 }
 
 /// The free vertices' normals and the surface's area where it is now: all that a step needs of FreeSurfer's metric properties.
@@ -107,10 +126,11 @@ pub(crate) fn position<T: Voxel>(
             format!(", l_{name}={}", text("%2.3f", w.into()))
         }
     };
-    p.put_out(b"Entering MRISpositionSurface()\n  max_mm = 0.3\n  MAX_REDUCTIONS = 2, REDUCTION_PCT = 0.5\n  parms->check_tol = 0, niterations = 100\n");
+    let shorten = i32::from(scale.shorten);
+    p.put_out(format!("Entering MRISpositionSurface()\n  max_mm = 0.3\n  MAX_REDUCTIONS = 2, REDUCTION_PCT = 0.5\n  parms->check_tol = {shorten}, niterations = 100\n").as_bytes());
     p.put_out(
         format!(
-            "tol={}, sigma={}, host={}, nav={}, nbrs=2{}{}{}{}{}{}\nmom=0.00, dt=0.50\n",
+            "tol={}, sigma={}, host={}, nav={}, nbrs=2{}{}{}{}{}{}{}\nmom=0.00, dt=0.50\n",
             text("%2.1e", TOLERANCE),
             text("%2.1f", scale.sigma),
             String::from_utf8_lossy(&host[..host.len().min(5)]),
@@ -120,6 +140,7 @@ pub(crate) fn position<T: Voxel>(
             weight("tspring", terms.tangential_spring),
             weight("nspring", terms.normal_spring),
             weight("intensity", terms.intensity),
+            weight("location", terms.location),
             weight("curv", terms.curvature),
         )
         .as_bytes(),
@@ -173,6 +194,24 @@ pub(crate) fn position<T: Voxel>(
             let now = errors(s, &packs, field, terms, targets, first_area, &mut stand);
             // T:errors
             let used = dt;
+            if terms.location != 0.0 {
+                // (a step towards places is never taken back)
+                p.put_out(
+                    format!(
+                        "#@% {:2} loc cost weight={}, cost = {}\n",
+                        *count - 1,
+                        text("%g", terms.location.into()),
+                        text("%14.12f", now.rms)
+                    )
+                    .as_bytes(),
+                );
+                if scale.shorten && (last.rms - now.rms) / last.rms < PLACES {
+                    dt *= 0.5;
+                    halvings += 1;
+                    tell_halving(p, (&now, &last), halvings, dt, "1 0 0");
+                }
+                break (now, used);
+            }
             let by_rms = now.rms > last.rms - GAIN;
             let by_sum = 100.0 * (last.sum - now.sum) / last.sum < TOLERANCE;
             if !by_rms && !by_sum {
@@ -180,19 +219,8 @@ pub(crate) fn position<T: Voxel>(
             }
             dt *= 0.5;
             halvings += 1;
-            p.put_out(
-                format!(
-                    "rms = {}/{}, sse={}/{}, time step reduction {halvings} of {HALVINGS} to {}  0 {} {}\n",
-                    text("%5.4f", now.rms),
-                    text("%5.4f", last.rms),
-                    text("%2.1f", now.sum),
-                    text("%2.1f", last.sum),
-                    text("%2.3f", dt),
-                    i32::from(by_sum),
-                    i32::from(by_rms),
-                )
-                .as_bytes(),
-            );
+            let why = format!("0 {} {}", i32::from(by_sum), i32::from(by_rms));
+            tell_halving(p, (&now, &last), halvings, dt, &why);
             if now.rms.partial_cmp(&last.rms) != Some(std::cmp::Ordering::Greater) {
                 break (now, used);
             }
@@ -204,8 +232,8 @@ pub(crate) fn position<T: Voxel>(
             }
         };
         let (sse, rms) = numbers(&now);
-        // (no share of an error that is none, or no number: observed on a surface whose vertices all stay)
-        let gain = if last.rms > 0.0 {
+        // (no share of an error that is no number: observed on a surface whose vertices all stay)
+        let gain = if !last.rms.is_nan() {
             let share = 100.0 * (last.rms - now.rms) / last.rms;
             format!(" ({}%)", text("%2.3f", share))
         } else {

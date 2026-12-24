@@ -69,6 +69,8 @@ impl Volumes {
 
 /// What the volume is prepared for, and what more is asked of it.
 pub(crate) struct Asked<'a> {
+    /// The volume with the bright voxels as they were is wanted too.
+    pub whole: bool,
     pub kind: Kind,
     pub stats: &'a Stats,
     pub options: &'a Options,
@@ -93,7 +95,7 @@ pub(crate) fn prepare(
     let plain = asked.options.ventricles.is_none() && !p.env.is_set("FS_MRIMASK_ALLOW_DIFF_GEOM");
     if !same || n == 0 || !bytes(brain) || !bytes(wm) || !plain {
         let targets = by_steps(p, brain, wm, asked, None)?;
-        return Volumes::new(p, brain, targets.as_ref());
+        return Volumes::new(p, brain, targets.targets.as_ref());
     }
     let (Some(voxels), Some(white)) = (brain.voxels.take(), wm.voxels.take()) else {
         return Err(Stop::Exit(1));
@@ -183,6 +185,14 @@ fn tell_gray(p: &mut Process, stats: &Stats) {
     p.put_out(format!("Masking bright non-wm for pial surface mid_gray = {gray}\n").as_bytes());
 }
 
+/// The pial surface's volumes beside the movement's.
+#[derive(Default)]
+pub(crate) struct Made {
+    pub targets: Option<Mri>,
+    /// The one with the bright voxels as they were.
+    pub whole: Option<Mri>,
+}
+
 /// The same step by step on the volumes as they are: the movement's is `brain`, the pial surface's targets have their own; `out`: where
 /// the volume is written before the two are parted.
 pub(crate) fn by_steps(
@@ -191,7 +201,7 @@ pub(crate) fn by_steps(
     wm: &mut Mri,
     asked: &Asked,
     out: Option<&[u8]>,
-) -> Result<Option<Mri>, Stop> {
+) -> Result<Made, Stop> {
     let (kind, stats) = (asked.kind, asked.stats);
     let mut brightest = Vec::new();
     let restore = asked.options.restore && kind == Kind::White;
@@ -220,7 +230,7 @@ pub(crate) fn by_steps(
             if let Some(name) = out {
                 p.mri_write(brain, name, 0)?;
             }
-            Ok(None)
+            Ok(Made::default())
         }
         Kind::Pial => {
             tell_gray(p, stats);
@@ -235,7 +245,10 @@ pub(crate) fn by_steps(
             if let Some(name) = out {
                 p.mri_write(&mut whole, name, 0)?;
             }
-            Ok(Some(targets))
+            Ok(Made {
+                targets: Some(targets),
+                whole: Some(whole).filter(|_| asked.whole),
+            })
         }
     }
 }
@@ -514,6 +527,7 @@ mod tests {
                     stats: &stats,
                     options: &options,
                     segmentation: None,
+                    whole: false,
                 };
                 let (mut a, mut b) = (brain.clone(), wm.clone());
                 let targets = by_steps(&mut p, &mut a, &mut b, &asked, None).unwrap();
@@ -523,7 +537,7 @@ mod tests {
                 };
                 let moved = got.second.as_ref().unwrap_or(&got.first);
                 assert_eq!(a.voxels.as_ref().unwrap(), &moved.voxels, "{case} {kind:?}");
-                if let Some(t) = targets {
+                if let Some(t) = targets.targets {
                     assert_eq!(t.voxels.unwrap(), got.first.voxels, "{case} {kind:?}");
                 }
             }

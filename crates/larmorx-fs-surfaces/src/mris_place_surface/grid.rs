@@ -451,12 +451,17 @@ pub(crate) struct Way([[f32; 4]; 3]);
 impl Way {
     /// For a surface made from a volume of geometry `surface`, and the volume `m`.
     pub fn new(p: &mut Process, surface: &VolGeom, m: &Mri) -> Result<Way, Stop> {
+        Way::to(p, surface, &m.geom)
+    }
+
+    /// For a volume of geometry `volume`.
+    pub fn to(p: &mut Process, surface: &VolGeom, volume: &VolGeom) -> Result<Way, Stop> {
         let to_scanner = if surface.valid != 0 {
             p.vg_tkreg_to_ras(surface)?
         } else {
-            p.vg_tkreg_to_ras(&m.geom)?
+            p.vg_tkreg_to_ras(volume)?
         };
-        let to_voxels = p.extract_r_to_i(&m.geom)?;
+        let to_voxels = p.extract_r_to_i(volume)?;
         let mut whole = Matrix::zeros(4, 4, larmorx_fs_core::maths::matrix::MATRIX_REAL);
         p.matrix_multiply(to_voxels.as_ref(), to_scanner.as_ref(), Some(&mut whole))?;
         Ok(Way(std::array::from_fn(|r| {

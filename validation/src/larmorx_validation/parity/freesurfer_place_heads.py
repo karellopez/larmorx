@@ -91,7 +91,7 @@ CONFORMED = np.array([[-1.0, 0, 0], [0, 0, 1], [0, -1, 0]])
 
 
 def make(home: Path, seed: int, size: int = 48, voxel: float = 1.0, axes: np.ndarray = CONFORMED, kind: type = np.uint8, steps: int = 4,
-         noise: float = 0.15, folds: float = 0.12, crush: bool = False, regions: bool = False) -> None:  # fmt: skip
+         noise: float = 0.15, folds: float = 0.12, crush: bool = False, regions: bool = False, second: bool = False) -> None:  # fmt: skip
     """A subject of one left hemisphere in `home`."""
     r = np.random.default_rng(seed)
     for d in ("mri", "surf", "label"):
@@ -141,6 +141,28 @@ def make(home: Path, seed: int, size: int = 48, voxel: float = 1.0, axes: np.nda
         ("aseg.presurf", seg),
     ):
         nib.save(nib.MGHImage(data, affine), home / "mri" / f"{name}.mgz")
+    # a mask that begins in the middle of the cortex, to end the way in
+    stop = np.where(far > white + 1.2, 1, 0).astype(np.uint8)
+    nib.save(nib.MGHImage(stop, affine), home / "mri" / "stop.mgz")
+    if second:
+        r2 = np.random.default_rng(seed + 2)
+        for name, levels, noisy in (
+            ("T2", (60, 330, 190, 125), 12),
+            ("FLAIR", (8, 14, 105, 82), 6),
+        ):
+            image = np.full(far.shape, float(levels[0]))
+            for radius_of, level in zip((pial + 2, pial, white), levels[1:], strict=True):
+                image[far < radius_of] = level
+            for axis in range(3):
+                image = 0.2 * np.roll(image, 1, axis) + 0.6 * image + 0.2 * np.roll(image, -1, axis)
+            # patches darker than cortex near the pial surface, as dura and vessels are
+            for _ in range(20):
+                c = r2.integers(3, size - 5, 3)
+                image[tuple(slice(i, i + 3) for i in c)] *= 0.4
+            image = np.clip(image + noisy * (r2.random(far.shape) - 0.5) * 2, 0, 400)
+            nib.save(
+                nib.MGHImage(np.round(image).astype(np.int16), affine), home / "mri" / f"{name}.mgz"
+            )
     # the surface: near the white one, a little rough
     v, f = ball(steps)
     at = v * (radius(v, base, folds) + 0.4)[:, None] + noise * (r.random(v.shape) - 0.5) * 2

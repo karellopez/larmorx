@@ -21,6 +21,8 @@ use super::targets::Target;
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Terms {
     pub intensity: f32,
+    /// Towards the targets' places.
+    pub location: f32,
     pub curvature: f32,
     pub tangential_spring: f32,
     pub normal_spring: f32,
@@ -138,6 +140,13 @@ pub(crate) fn pull<T: Voxel>(
         .map(|o| (o, Buckets::new(&o.at, 1.0, |v| !s.is_ripped(v))));
     let mut to = vec![[0f32; 4]; s.vertices()];
     each(s.threads, pieces(&mut to, PIECE), |(first, to)| {
+        if terms.location != 0.0 {
+            for (i, d) in to.iter_mut().enumerate() {
+                if !s.is_ripped(first + i) {
+                    *d = towards(&s.at[first + i], &of.targets[first + i].at, terms.location);
+                }
+            }
+        }
         wide::run(ToImage {
             s,
             of,
@@ -207,6 +216,21 @@ pub(crate) fn pull<T: Voxel>(
         sheet(s, v, terms, e, &mut to[v]);
     }
     Ok(to)
+}
+
+/// The longest way towards a target's place, mm.
+const LONGEST: f64 = 0.25;
+
+/// The pull towards a target's place, the whole way when it is short.
+fn towards(from: &Four, to: &[f32; 3], weight: f32) -> Four {
+    let d: [f32; 3] = std::array::from_fn(|k| to[k] - from[k]);
+    let mut d = d.map(f64::from);
+    let long = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+    if long > LONGEST {
+        d = d.map(|c| c / long * LONGEST);
+    }
+    let [x, y, z] = d.map(|c| (f64::from(weight) * c) as f32);
+    [x, y, z, 0.0]
 }
 
 /// The pull towards the targets' intensities, of some vertices.
@@ -828,14 +852,29 @@ pub(crate) fn errors<T: Voxel>(
             sums[k] += part[k];
         }
     }
+    let [r, spring, missed] = sums;
+    let mut sum = (f64::from(terms.repulsion) * r + f64::from(terms.tangential_spring) * spring)
+        + f64::from(terms.intensity) * missed;
+    // (how far from the targets' places counts in place of the intensities missed, when it has a weight)
+    if terms.location != 0.0 {
+        let (mut far, mut count) = (0f64, 0usize);
+        for (v, t) in targets.iter().enumerate().filter(|(v, _)| !s.is_ripped(*v)) {
+            let d: [f64; 3] = std::array::from_fn(|k| f64::from(s.at[v][k] - t.at[k]));
+            far += (d[0] * d[0] + d[1] * d[1]) + d[2] * d[2];
+            count += 1;
+        }
+        sum += f64::from(terms.location) * far;
+        return Errors {
+            rms: (far / count as f64).sqrt(),
+            sum,
+        };
+    }
     let n = (0..n)
         .filter(|&v| !s.is_ripped(v) && targets[v].value >= 0.0)
         .count();
-    let [r, spring, missed] = sums;
     Errors {
         rms: (missed / n as f64).sqrt(),
-        sum: (f64::from(terms.repulsion) * r + f64::from(terms.tangential_spring) * spring)
-            + f64::from(terms.intensity) * missed,
+        sum,
     }
 }
 

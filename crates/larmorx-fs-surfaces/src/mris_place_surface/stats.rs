@@ -222,6 +222,11 @@ impl Stats {
         }
     }
 
+    /// An intensity between the white mean and the gray one, which has the part `f` in it.
+    pub fn between(&self, f: f64) -> f64 {
+        f * self.numbers[at::GRAY_MEAN] + (1.0 - f) * self.numbers[at::WHITE_MEAN]
+    }
+
     pub fn pial(&self) -> Limits {
         self.limits(at::PIAL)
     }
@@ -231,8 +236,9 @@ impl Stats {
     pub fn white(&self, p: &mut Process, factor: Option<f64>, given: bool) -> Limits {
         let mut l = self.limits(at::WHITE);
         let f = factor.unwrap_or(1.0);
-        let mixed = f * self.numbers[at::GRAY_MEAN] + (1.0 - f) * self.numbers[at::WHITE_MEAN];
-        if factor.is_some() && !given {
+        let mixed = self.between(f);
+        // (the file holds six decimals of what FreeSurfer reads as a single-precision mean)
+        if (factor.is_some() && !given) || l.border_low as f32 == mixed as f32 {
             l.border_low = mixed;
         } else if l.border_low != mixed {
             if p.mode().reproduce() {

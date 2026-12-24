@@ -9,10 +9,11 @@
 
 use std::time::Instant;
 
-use larmorx_core::defects::{FS_1556, FS_1558, FS_1559, FS_1866};
+use larmorx_core::defects::{FS_1479, FS_1556, FS_1558, FS_1559, FS_1866};
 use larmorx_fs_core::clib::strerror;
 use larmorx_fs_core::files::{file_exists, path_of};
 use larmorx_fs_core::labels::Label;
+use larmorx_fs_core::mri::geom::VolGeom;
 use larmorx_fs_core::mri::types;
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
@@ -23,8 +24,10 @@ use larmorx_fs_surf::{Columns, Surface, positions, read, write};
 
 mod annotation;
 mod buckets;
+mod contrast;
 mod freeze;
 mod grid;
+mod inside;
 mod maps;
 mod moves;
 mod options;
@@ -39,6 +42,7 @@ mod still;
 mod targets;
 
 use annotation::Annotation;
+use contrast::Second;
 use freeze::{Freeze, within};
 use grid::{Grid, Voxel, Way};
 use options::{Kind, Map, Options, parse};
@@ -242,7 +246,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
             let reach = (2.0 * o.farthest + 1.0) / f64::from(smallest);
             let side = o.side.unwrap_or_else(|| surface.hemisphere.code());
             let grid = Grid::new(p, &m, |v| v)?;
-            labels = Some(m).filter(|_| o.ventricles.is_some());
+            labels = Some(m).filter(|_| o.ventricles.is_some() || o.second.is_some());
             Some(Segmentation::new(grid, way, side, reach))
         }
     };
@@ -263,16 +267,19 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         stats: &stats,
         options: &o,
         segmentation: labels.as_ref(),
+        whole: o.second.is_some(),
     };
+    let mut whole = None;
     let volumes = match (&mut wm, &o.volume_out) {
-        (Some(wm), None) => prepare::prepare(p, &mut brain, wm, &asked)?,
-        (Some(wm), Some(out)) => {
-            let targets = prepare::by_steps(p, &mut brain, wm, &asked, Some(out))?;
+        (Some(wm), None) if o.second.is_none() => prepare::prepare(p, &mut brain, wm, &asked)?,
+        (Some(wm), out) => {
+            let made = prepare::by_steps(p, &mut brain, wm, &asked, out.as_deref())?;
+            whole = made.whole;
             if o.volume_only {
                 p.put_out(b"output volume only requested so exiting now\n");
                 return Ok(0);
             }
-            Volumes::new(p, &brain, targets.as_ref())?
+            Volumes::new(p, &brain, made.targets.as_ref())?
         }
         (None, out) => {
             if out.is_some() || o.ventricles.is_some() {
@@ -288,7 +295,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
             Volumes::new(p, &brain, None)?
         }
     };
-    drop(labels);
+    let whole = whole.or_else(|| o.second.is_some().then(|| brain.clone()));
     drop((brain, wm));
 
     // T:volumes
@@ -302,6 +309,9 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         targets: vec![Target::NONE; s.vertices()],
         refused: vec![false; s.vertices()],
         freeze: Freeze::new(&o, kind, side, regions),
+        second: None,
+        low: None,
+        geometry: surface.geometry.clone(),
         segmentation,
         white: white.unwrap_or_else(|| s.at.clone()),
         other: repelling.clone().unwrap_or_else(|| s.at.clone()),
@@ -321,11 +331,24 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     }
 
     // T:still
+    if let Some((name, contrast)) = &o.second {
+        say(p, &[b"Reading in multimodal volume ", name]);
+        let volume = needed(p.mri_read_whole(name)?)?;
+        p.put_out(b"Using multi modal weights \n");
+        if let Some(brain) = whole {
+            let (labels, g) = (labels.as_ref(), &surface.geometry);
+            run.second = Some(Second::new(
+                p, *contrast, o.range, volume, labels, &brain, &s, g,
+            )?);
+        }
+    }
+    drop(labels);
     let terms = run.terms(p);
     p.put_out(
         format!(
-            "opt weights int={} loc=0 rep={} nspr={} curv={}\n",
+            "opt weights int={} loc={} rep={} nspr={} curv={}\n",
             text("%g", terms.intensity.into()),
+            text("%g", terms.location.into()),
             text("%g", terms.repulsion.into()),
             text("%g", terms.normal_spring.into()),
             text("%g", terms.curvature.into())
@@ -345,11 +368,35 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
             of(Some(&s.at)),
             of(Some(&run.other)),
             of(Some(&run.white)),
-            of(repelling.as_deref()),
+            of(Some(&s.at)
+                .filter(|_| kind == Kind::Pial)
+                .map(Vec::as_slice)),
             s.vertices()
         )
         .as_bytes(),
     );
+    if let Some((name, factor)) = &o.myelin {
+        say(p, &[b"CBVO High Myelin\nCBVO Reading label ", name]);
+        let label = needed(read_label(p, name, false)?)?;
+        let n = s.vertices();
+        let points = label.points().iter().filter(|q| q.deleted == 0);
+        if points.map(|q| q.vno).any(|v| v < 0 || v as usize >= n) {
+            p.note(
+                &FS_1479,
+                "the label's vertices that the surface does not have left out",
+            );
+        }
+        let low = stats.between(*factor);
+        p.put_out(
+            format!(
+                "CBVO Creating mask {n}\nAltBorderLowFactor = {}, AltBorderLow = {}\n",
+                text("%g", *factor),
+                text("%g", low)
+            )
+            .as_bytes(),
+        );
+        run.low = Some((within(&label, n), low));
+    }
     team(threads, || match &volumes {
         Volumes::Bytes(v) => run.place(p, &mut s, v, &terms),
         Volumes::Numbers(v) => run.place(p, &mut s, v, &terms),
@@ -435,44 +482,33 @@ fn positions_of(
 }
 
 /// A label by its name (`specs/freesurfer-io.md` §77), as the first to write on standard error reads it: the C library's `perror` then
-/// leaves its own `errno`, which the message after it shows (`specs/mri_convert.md` §4.10).
-fn read_label(p: &mut Process, name: &[u8]) -> Result<Option<Label>, Stop> {
+/// leaves its own `errno`, which the message after it shows (`specs/mri_convert.md` §4.10). `subject`: its folder is asked for, for a
+/// name without one.
+fn read_label(p: &mut Process, name: &[u8], subject: bool) -> Result<Option<Label>, Stop> {
     const INVALID: i32 = 22;
-    let holds = |what: &[u8]| name.windows(what.len()).any(|w| w == what);
-    let folder = p.env.get("SUBJECTS_DIR").map(<[u8]>::to_vec);
-    let (Some(folder), false) = (folder, holds(b"/")) else {
-        if !holds(b"/") {
-            return p.label_read(Some(b""), name);
-        }
-        let file = if holds(b".label") {
-            name.to_vec()
-        } else {
-            [name, b".label"].concat()
-        };
-        return if file_exists(&file) || file_exists(name) {
-            p.label_read(Some(b""), name)
-        } else {
-            Ok(missing(p, &file))
-        };
-    };
-    let stem = (0..name.len()).find(|&i| name[i..].starts_with(b".label"));
-    let stem = &name[..stem.unwrap_or(name.len())];
-    let file = [&folder[..], b"//label/", stem, b".label"].concat();
-    return if file_exists(&file) || file_exists(name) {
-        p.label_read(Some(b""), name)
-    } else {
-        Ok(missing(p, &file))
-    };
-    fn missing(p: &mut Process, file: &[u8]) -> Option<Label> {
-        let why = std::fs::File::open(path_of(file))
-            .err()
-            .and_then(|e| e.raw_os_error());
-        p.put_err(format!("{}\n", strerror(why.unwrap_or(2))).as_bytes());
-        p.errno = INVALID;
-        let text = [&p.progname[..], b": could not open label file ", file].concat();
-        p.error_printf(codes::NO_FILE, &text);
-        None
+    let subject = subject.then_some(&b""[..]);
+    let mark = (0..name.len()).find(|&i| name[i..].starts_with(b".label"));
+    let mut file = name.to_vec();
+    if mark.is_none() {
+        file.extend_from_slice(b".label");
     }
+    if subject.is_some() && !name.contains(&b'/') {
+        let Some(folder) = p.env.get("SUBJECTS_DIR") else {
+            return p.label_read(subject, name);
+        };
+        let stem = &name[..mark.unwrap_or(name.len())];
+        file = [folder, b"//label/", stem, b".label"].concat();
+    }
+    if file_exists(&file) || file_exists(name) {
+        return p.label_read(subject, name);
+    }
+    let why = std::fs::File::open(path_of(&file)).err();
+    let why = why.and_then(|e| e.raw_os_error()).unwrap_or(2);
+    p.put_err(format!("{}\n", strerror(why)).as_bytes());
+    p.errno = INVALID;
+    let text = [&p.progname[..], b": could not open label file ", &file].concat();
+    p.error_printf(codes::NO_FILE, &text);
+    Ok(None)
 }
 
 /// The end of a call at which FreeSurfer's program crashes: its status, or an error's by default.
@@ -494,6 +530,11 @@ struct Placement<'a> {
     /// The vertices whose last step a face forbade.
     refused: Vec<bool>,
     freeze: Freeze<'a>,
+    second: Option<Second>,
+    /// The vertices whose lowest border intensity is another, and that one.
+    low: Option<(Vec<bool>, f64)>,
+    /// The geometry of the volume the surface was made from.
+    geometry: VolGeom,
     segmentation: Option<Segmentation>,
     white: Vec<Four>,
     /// The surface the targets lie near, and the pial one is pushed away from.
@@ -508,7 +549,17 @@ impl Placement<'_> {
     fn terms(&self, p: &mut Process) -> Terms {
         let w = &self.o.weights;
         let white = self.kind == Kind::White;
-        let own = if white { (5.0, 0.0) } else { (0.0, 5.0) };
+        let springs = if self.o.mild_springs {
+            (0.3, 0.3)
+        } else {
+            (1.0, 0.5)
+        };
+        // (what is not given is another with a second volume)
+        let (own, usual) = match &self.second {
+            Some(_) => ((0.025, 5.0), (0.0, 0.5, 0.5, 1.0)),
+            None if white => ((5.0, 0.0), (0.2, 0.0, 1.0, springs.1)),
+            None => ((0.0, 5.0), (0.2, 0.0, 1.0, springs.1)),
+        };
         let mut given = (
             w.repulsion.unwrap_or(own.0),
             w.other_repulsion.unwrap_or(own.1),
@@ -527,10 +578,11 @@ impl Placement<'_> {
             }
         }
         Terms {
-            intensity: w.intensity,
-            curvature: w.curvature,
-            tangential_spring: w.tangential_spring,
-            normal_spring: w.normal_spring,
+            intensity: w.intensity.unwrap_or(usual.0),
+            location: w.location.unwrap_or(usual.1),
+            curvature: w.curvature.unwrap_or(usual.2),
+            tangential_spring: w.tangential_spring.unwrap_or(springs.0),
+            normal_spring: w.normal_spring.unwrap_or(usual.3),
             repulsion: given.0,
             other_repulsion: given.1,
         }
@@ -563,6 +615,7 @@ impl Placement<'_> {
             .filter(|n| *n != 0)
             .unwrap_or(match self.kind {
                 Kind::White => 4,
+                Kind::Pial if self.second.is_some() => 4,
                 Kind::Pial => 16,
             });
         p.put_out(format!("n_averages {averages}\n").as_bytes());
@@ -592,6 +645,10 @@ impl Placement<'_> {
                 .white(p, self.o.border_factor, self.o.border_low_given),
             Kind::Pial => self.stats.pial(),
         };
+        let stop = match &self.o.stop {
+            Some(m) => Some((Grid::new(p, m, |v| v)?, Way::new(p, &self.geometry, m)?)),
+            None => None,
+        };
         let mut skin = Patches::new(&s.mesh, &s.at, s.threads);
         let mut sigma = FIRST_SIGMA;
         let mut steps = 0;
@@ -613,47 +670,58 @@ impl Placement<'_> {
                 p.put_out(b"Freezing midline and others\n");
                 self.hold(p, s, &volumes.first)?;
             }
-            p.put_out(b"Computing target border values \n");
-            let began = Instant::now();
-            let image = Image {
-                volume: &volumes.first,
-                slopes,
-                way: &{ self.way },
-                segmentation: self.segmentation.as_ref(),
-                voxel: self.voxel,
-                steepest,
-            };
-            let rules = Rules {
-                kind: self.kind,
-                limits,
-                sigma,
-                farthest: 2.0 * self.o.farthest,
-                side: self.side,
-            };
-            // T:hold
-            targets::find(p, s, &self.other, &image, &rules, &mut self.targets);
-            p.put_out(
-                format!(
-                    "MRIScomputeBorderValues_new() finished in {} min\n\n\n",
-                    text("%6.4f", began.elapsed().as_secs_f64() / 60.0)
-                )
-                .as_bytes(),
-            );
-            // (not without a segmentation: observed)
-            if self.kind == Kind::White && self.segmentation.is_some() {
-                targets::tell_expansion(p, s, &self.targets);
+            if let Some(second) = &mut self.second {
+                let voxel = self.voxel.into();
+                let (at, targets) = (&self.white, &mut self.targets);
+                second.find(p, s, at, self.side, &self.geometry, voxel, targets)?;
+            } else {
+                p.put_out(b"Computing target border values \n");
+                let began = Instant::now();
+                let image = Image {
+                    stop: stop.as_ref(),
+                    sign: if self.o.turned { -1.0 } else { 1.0 },
+                    volume: &volumes.first,
+                    slopes,
+                    way: &{ self.way },
+                    segmentation: self.segmentation.as_ref(),
+                    voxel: self.voxel,
+                    steepest,
+                };
+                let rules = Rules {
+                    kind: self.kind,
+                    limits,
+                    sigma,
+                    farthest: 2.0 * self.o.farthest,
+                    side: self.side,
+                    first_peak: self.o.first_peak,
+                };
+                // T:hold
+                let low = self.low.as_ref().map(|(of, v)| (&of[..], *v));
+                targets::find(p, s, &self.other, &image, &rules, low, &mut self.targets);
+                p.put_out(
+                    format!(
+                        "MRIScomputeBorderValues_new() finished in {} min\n\n\n",
+                        text("%6.4f", began.elapsed().as_secs_f64() / 60.0)
+                    )
+                    .as_bytes(),
+                );
+                // (not without a segmentation: observed)
+                if self.kind == Kind::White && self.segmentation.is_some() {
+                    targets::tell_expansion(p, s, &self.targets);
+                }
+                p.put_out(b"Averaging target values for 5 iterations...\n");
+                targets::average(s, &mut self.targets, 5);
             }
-            p.put_out(b"Averaging target values for 5 iterations...\n");
-            targets::average(s, &mut self.targets, 5);
             // T:targets
             let g = |w: f32| text("%g", w.into());
             p.put_out(
                 format!(
-                    "Positioning Surface: tspring = {}, nspring = {}, spring = 0, niters = 100 l_repulse = {}, l_surf_repulse = {}, checktol = 0\n",
+                    "Positioning Surface: tspring = {}, nspring = {}, spring = 0, niters = 100 l_repulse = {}, l_surf_repulse = {}, checktol = {}\n",
                     g(terms.tangential_spring),
                     g(terms.normal_spring),
                     g(terms.repulsion),
-                    g(terms.other_repulsion)
+                    g(terms.other_repulsion),
+                    i32::from(self.second.is_some())
                 )
                 .as_bytes(),
             );
@@ -669,6 +737,7 @@ impl Placement<'_> {
                         sigma,
                         averages,
                         first: number == 0 && time == 0,
+                        shorten: self.second.is_some(),
                     },
                     other.as_ref(),
                     &mut self.refused,

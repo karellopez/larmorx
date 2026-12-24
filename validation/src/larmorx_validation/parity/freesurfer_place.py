@@ -62,6 +62,8 @@ HEADS: dict[str, dict] = {
     "float": {**SMALL, "kind": np.float32},
     "short": {**SMALL, "kind": np.int16},
     "few": {"size": 24, "steps": 1},
+    "two": {"size": 40, "steps": 4, "second": True},
+    "small": {"size": 48, "steps": 3, "voxel": 0.8, "second": True, "noise": 0.4, "folds": 0.18},
     "named": {"size": 40, "steps": 4, "noise": 0.3, "regions": True},
 }
 BASE = "--adgws-in {h}/surf/autodet.gw.stats.lh.dat --threads 1 --invol {h}/mri/brain.finalsurfs.mgz --lh"
@@ -117,7 +119,7 @@ LINES: dict[str, tuple[str, list[str]]] = {
         "--pin-medial-wall", "--pin-medial-wall none.label", *(f"{e} --pin-medial-wall {f}".strip() for e in ("", "SUBJECTS_DIR=.") for f in ("./none.label", "a/label/lh.cortex", "bad/text")), f"{on('a', 'first')} --checkopts", f"{on('a', 'first')} --CheckOpts --nocheckopts --nothing", f"{on('a', 'pial')} --checkopts", less(on("a", "pial", "--checkopts"), "--white-surf"), less(on("a", "pial", "--checkopts"), "--repulse-surf"),
         "--rip-projection 1 2", "--fill-lat-vents 1 2", "--blend-surf 1", "--sd /nowhere", "--supiters 2", "--max_reductions 1", "--stop x", "--no-rip-bg-no-annot", "--no-rip-bg-lof --no-rip-wmsa --no-rip-lesion --rip-freeze --no-pin-medial-wall", "--white_border_hi 5 --pial_inside_hi x", "--white-border-low 5", "--intensity x --curv x --tspring x",
         "--intensity 0.3 --CURV 2 --tspring x --nspring 1e-3 --repulse 2 --surf-repulse 3 --white --checkopts --i a --o b", "--outvol-only"]),
-    "first": ("the first placement on every kind of head", [on(h, "first", OUTS if h in "ab" else "") for h in HEADS if h != "named"]),
+    "first": ("the first placement on every kind of head", [on(h, "first", OUTS if h in "ab" else "") for h in HEADS if h not in ("named", "two", "small")]),
     "second": ("the second placement, with labels, the basal ganglia and a surface to look from", [on(h, "second", OUTS if h in "ab" else "") for h in ("a", "b", "crushed", "oblique")]),
     "pial": ("the pial placement", [on(h, "pial", OUTS if h in "ab" else "") for h in ("a", "b", "crushed", "fine", "coarse", "float")]),
     "weights": ("other weights, averages, distances and smoothing", [
@@ -146,6 +148,15 @@ LINES: dict[str, tuple[str, list[str]]] = {
         less(on("a", "first", "--outvol out.mgz"), "--wm"), less(on("a", "first", "--outvol-only out.mgz"), "--wm"), less(on("float", "first"), "--wm")]),
     "folder": ("the subjects' folder, which some steps ask for", [bare(on("a", w, m)) for w, m in (("first", ""), ("first", "--no-rip-midline"), ("first", "--aparc a/label/lh.aparc.annot"), ("second", ""), ("pial", ""))]
         + [less(bare(on("a", "pial")), "--pin-medial-wall"), less(bare(on("a", "pial")), "--pin-medial-wall", "--rip-label")]),
+    "targets": ("the targets looked for otherwise", [
+        *(on(h, "first", m) for h in ("a", "small") for m in ("--first-peak-d1", "--first-peak-d2", "--first-peak-d1 --first-peak-d2 --local-max max.mgz --target lh.target")), on("b", "first", "--first-peak-d1 --first-peak-d2"),
+        *(on(h, "pial", m) for h in ("a", "small", "b") for m in ("--first-peak-d1", "--first-peak-d2")), on("b", "second", "--first-peak-d2 --stopmask b/mri/wm.mgz"),
+        *(on("b", w, f"--stopmask b/mri/{m}.mgz") for w in ("first", "pial") for m in ("wm", "stop")), on("a", "first", "--stopmask none.mgz"), on("b", "first", "--neg-sign"), on("b", "pial", "--neg-sign"),
+        *(on("b", w, "--alt-border-low b/label/lh.cortex.label 0.4") for w in ("first", "pial")), on("a", "first", "--alt-border-low none.label 0.5"), on("a", "first", "--alt-border-low a/label/lh.cortex.label x"), on("a", "first", "--alt-border-low a/label/lh.cortex.label 1.3 --first-peak-d1")]),
+    "contrast": ("the pial surface on a T2 or a FLAIR volume", [
+        *(on(h, "pial", f"--mmvol {h}/mri/{v}.mgz {v} --target lh.target") for h in ("small", "two") for v in ("T2",)), on("small", "pial", "--mmvol small/mri/T2.mgz t2 --mm_min_inside 90 --mm_max_inside 250 --mm_min_outside 140 --mm_max_outside 290 --outvol out.mgz"),
+        on("small", "pial", "--nspring 0.7 --mmvol small/mri/T2.mgz T2 --curv 0.9 --n_averages 3 --repulse 0.5 --surf-repulse 2 --location 0.3"), less(on("small", "pial", "--mmvol small/mri/T2.mgz T2 --intensity 0.1"), "--rip-label"), on("small", "pial", "--location 0.3"), on("small", "first", "--location 0.2 --intensity 0"),
+        on("small", "first", "--mmvol small/mri/T2.mgz T2"), on("small", "pial", "--mmvol none.mgz T2"), "--mmvol x T3", "--mmvol x", less(on("small", "pial", "--mmvol small/mri/T2.mgz T2"), "--wm")]),
     "maps": ("the curvature, areas and thickness of finished surfaces", [
         "--curv-map a/surf/lh.orig 2 3 lh.map", "--curv-map b/surf/lh.orig 1 0 lh.map", "--curv-map b/surf/lh.orig 3 1 lh.map", "--area-map b/surf/lh.orig lh.map", "--thickness b/surf/lh.orig b/surf/lh.white0 20 5 lh.map", "--thickness b/surf/lh.orig b/surf/lh.white0 2 0.6 lh.map",
         "--curv-map a/surf/lh.orig 2 3", "--area-map a/surf/lh.orig", "--thickness a/surf/lh.orig a/surf/lh.white0 20 5", "--curv-map none 2 3 lh.map", "--area-map none lh.map", "--thickness a/surf/lh.orig none 20 5 lh.map", "--area-map a/surf/lh.orig no/lh.map", "--threads 2 --curv-map a/surf/lh.orig 2 10 lh.map --zzz"]),

@@ -22,7 +22,7 @@ use crate::code::{
     GE_EPI_PEPOLAR_FWD_REV_FLIP, GE_EPI_PEPOLAR_REV, GE_EPI_PEPOLAR_REV_FWD_FLIP, Manufacturer,
     Modality,
 };
-use crate::matrix::{nearly, same};
+use crate::matrix::{cross, dot, nearly, same, unit};
 use crate::message::{G, Messages, text};
 use crate::orient::set_matrix;
 use crate::voxels::{flip_image_rows, flip_rows, flip_slices, to_triplets};
@@ -376,6 +376,14 @@ impl Work<'_> {
                 "Unable to determine manufacturer (0008,0070), so conversion is not tuned for vendor.\n"
             ]);
         }
+        // Philips' precise values: every file has its own scale, which its voxels take as they are read.
+        let mut as_told = None;
+        if let Some(scales) = self.precise_scales(&order) {
+            varies = true;
+            as_told = Some((order.clone(), self.exchange_scales(&order, &scales)));
+        }
+        let precise = as_told.is_some();
+        let d = &self.headers[i];
         let read = read_image(&self.files[i], d, Some(frames), varies, &options.prefs);
         let first = (i, read.messages.clone());
         self.log.extend(read.messages);
@@ -419,13 +427,54 @@ impl Work<'_> {
                 check_order(ends[0], ends[1], &mut self.log);
             }
         }
+        if let Some((files, scales)) = as_told {
+            self.exchange_scales(&files, &scales);
+        }
         let made = Made {
             order,
             image: Image { header: h, voxels },
             varies,
+            precise,
             stack,
         };
         self.finish(made, frames, part)
+    }
+}
+
+impl Work<'_> {
+    /// Philips' precise scale of every file, where they differ (the original applies the shown scale
+    /// of each file and then, to all, the precise one of the first; DCM-57).
+    fn precise_scales(&mut self, order: &[usize]) -> Option<Vec<[f32; 2]>> {
+        let its = || order.iter().map(|&i| &self.headers[i]);
+        let philips = |d: &DicomHeader| {
+            d.manufacturer == Manufacturer::Philips && !d.is_scale_varies_enh && d.inten_scale_philips != 0.0
+        };
+        if !self.options.philips_precise || !its().all(philips) {
+            return None;
+        }
+        let scales: Vec<[f32; 2]> = its().map(reshape::precise).collect();
+        let shown = |d: &DicomHeader| [d.inten_scale, d.inten_intercept];
+        let first = [scales[0], shown(&self.headers[order[0]])];
+        let vary = its().zip(&scales).any(|(d, s)| [*s, shown(d)] != first);
+        if !vary {
+            return None;
+        }
+        self.notices.add(
+            &defects::DCM_57,
+            "a Philips series whose files have scales of their own",
+        );
+        self.notices.fix().then_some(scales)
+    }
+
+    /// Gives files other scales; those they had.
+    fn exchange_scales(&mut self, files: &[usize], scales: &[[f32; 2]]) -> Vec<[f32; 2]> {
+        let exchange = |(&i, to): (&usize, &[f32; 2])| {
+            let d = &mut self.headers[i];
+            let had = [d.inten_scale, d.inten_intercept];
+            [d.inten_scale, d.inten_intercept] = *to;
+            had
+        };
+        files.iter().zip(scales).map(exchange).collect()
     }
 }
 
@@ -435,6 +484,8 @@ struct Made {
     image: Image,
     /// Its values are floats with every file's own scale applied.
     varies: bool,
+    /// ... Philips' precise one.
+    precise: bool,
     stack: Stacked,
 }
 
@@ -1029,6 +1080,7 @@ impl Work<'_> {
             order,
             image,
             varies,
+            precise,
             stack,
         } = made;
         let Image {
@@ -1059,6 +1111,9 @@ impl Work<'_> {
             log: &mut self.log,
         }
         .find(&mut h);
+        if self.headers[i].gantry_tilt != 0.0 {
+            self.along_the_bed(&order, &mut h, stack.uneven.is_some());
+        }
         let d = &mut self.headers[i];
         let told = d.csa.series_header_offset > 0 && d.csa.series_header_length > 0;
         if d.protocol_name.is_empty() && d.manufacturer == Manufacturer::Siemens && told {
@@ -1146,8 +1201,11 @@ impl Work<'_> {
             failed |= self.written(&at, done).is_err();
         }
         let d = &mut self.headers[i];
-        let precise = options.philips_precise;
-        reshape::philips_scale(d, &mut h, precise, verbose, &mut self.log);
+        let mut told = (h.scl_slope, h.scl_inter);
+        reshape::philips_scale(d, &mut told, options.philips_precise, verbose, &mut self.log);
+        if !precise {
+            (h.scl_slope, h.scl_inter) = told;
+        }
         if d.bits_stored == 12 && d.bits_allocated == 16 {
             reshape::twelve_bits(&h, &mut voxels, d.is_signed);
         }
@@ -1206,8 +1264,9 @@ impl Work<'_> {
         }
         let tilt = d.gantry_tilt;
         let upright = h.sform();
-        if !nearly(tilt, 0.0) {
-            self.tilted_place(&order, &mut h);
+        let angle = (f64::from(tilt) * std::f64::consts::PI / 180.0) as f32;
+        if !nearly(tilt, 0.0) && !nearly(math::cosf(angle), 0.0) {
+            self.tilted_place(&mut h);
         }
         to_triplets(&h, &mut voxels);
         if let Some(order) = &found.order {
@@ -1251,12 +1310,17 @@ impl Work<'_> {
         let mut status = if saved.is_err() { FAILED } else { DONE };
         let mut beside = at.clone();
         if tilt != 0.0 {
-            set_matrix(&mut h, &upright, true, prefs, &mut self.log);
+            let fix = self.notices.fix();
+            if !fix {
+                set_matrix(&mut h, &upright, true, prefs, &mut self.log);
+            }
             let d = &self.headers[i];
             let (log, notices) = (&mut self.log, &mut self.notices);
             let at_places = places.as_deref();
-            let straight = reshape::straighten(&mut h, &voxels, d, at_places, log, notices);
-            beside = with(&at, "_Tilt");
+            let straight = reshape::straighten(&mut h, &voxels, d, at_places, prefs, log, notices);
+            if straight.is_some() || !fix {
+                beside = with(&at, "_Tilt");
+            }
             if let Some(straight) = straight {
                 voxels = straight;
                 if places.is_none() {
@@ -1336,28 +1400,65 @@ impl Work<'_> {
         other.is_none()
     }
 
-    /// The matrix of an image whose slices follow the bed, not the tilted plane's normal.
-    fn tilted_place(&mut self, order: &[usize], h: &mut NiftiHeader) {
-        let d = &self.headers[order[0]];
-        let angle = (f64::from(d.gantry_tilt) * std::f64::consts::PI / 180.0) as f32;
-        if nearly(math::cosf(angle), 0.0) {
+    /// A tilted gantry's slices follow the bed, not the normal of their plane: the matrix's third
+    /// column becomes the step from one slice to the next (the original leaves the normal; DCM-55).
+    fn along_the_bed(&mut self, order: &[usize], h: &mut NiftiHeader, uneven: bool) {
+        self.notices
+            .add(&defects::DCM_55, "an image of a tilted gantry");
+        let n = usize::try_from(h.dim[3]).unwrap_or(0);
+        if self.notices.reproduce() || n < 2 {
             return;
         }
-        let _ = order;
+        let d = &self.headers[order[0]];
+        let first = d.patient_position;
+        let last = if order.len() >= n {
+            self.headers[order[n - 1]].patient_position
+        } else {
+            d.patient_position_last
+        };
+        let whole = [1, 2, 3].map(|k| last[k] - first[k]);
+        let o = &d.orient;
+        let normal = unit(cross([o[1], o[2], o[3]], [o[4], o[5], o[6]]));
+        let apart = dot(whole, normal).abs();
+        if !apart.is_finite() || apart <= 0.0 {
+            return;
+        }
+        if !uneven {
+            h.pixdim[3] = apart / (n - 1) as f32;
+        }
+        let share = h.pixdim[3] / apart;
+        let step = [-whole[0], -whole[1], whole[2]].map(|v| v * share);
+        [h.srow_x[2], h.srow_y[2], h.srow_z[2]] = step;
+    }
+
+    /// The matrix of an image of a tilted gantry, as rows and as a quaternion, which cannot tell a
+    /// slant: it has the plane's directions.
+    fn tilted_place(&mut self, h: &mut NiftiHeader) {
+        if self.notices.fix() {
+            let m = h.sform();
+            let prefs = &self.options.prefs;
+            set_matrix(h, &reshape::upright(&m), false, prefs, &mut self.log);
+            [h.srow_x, h.srow_y, h.srow_z] = [m[0], m[1], m[2]];
+            return;
+        }
         h.srow_y[2] = 0.0;
         h.srow_z[2] = h.pixdim[3];
     }
 
-    /// Notes an image that could not be written.
+    /// Tells an image that could not be written (the original does not: DCM-54).
     fn written(&mut self, path: &Path, done: std::io::Result<()>) -> Result<(), ()> {
         done.map_err(|e| {
-            self.log.error(text![
-                "Unable to write ",
-                shown(path),
-                ": ",
-                e.to_string(),
-                "\n"
-            ]);
+            self.notices
+                .add(&defects::DCM_54, "a file that cannot be written");
+            if self.notices.fix() {
+                self.log.error(text![
+                    "Unable to write ",
+                    shown(path),
+                    ": ",
+                    e.to_string(),
+                    "\n"
+                ]);
+            }
         })
     }
 
@@ -1365,6 +1466,15 @@ impl Work<'_> {
         if self.options.volumes_apart {
             return self.save_apart(path, h, &voxels);
         }
+        self.save_whole(path, h, voxels)
+    }
+
+    fn save_whole(
+        &mut self,
+        path: &Path,
+        h: &NiftiHeader,
+        voxels: Cow<'_, [u8]>,
+    ) -> Result<(), ()> {
         let mut h = h.clone();
         h.vox_offset = 352.0;
         if h.image_bytes() < 1 {
@@ -1427,10 +1537,19 @@ impl Work<'_> {
             h.dim[0] = 3;
             h.dim[1..4].iter_mut().for_each(|n| *n = (*n).max(1));
             h.dim[4] = 1;
+            let volumes = order.len() / usize::try_from(h.dim[3]).unwrap_or(1);
+            if order.len() > 1 && volumes > 1 && as_read.slices() == order.len() {
+                // The original leaves the regions of a series of several volumes empty.
+                self.notices
+                    .add(&defects::DCM_56, "regions drawn on several volumes");
+                if self.notices.fix() {
+                    (h.dim[0], h.dim[4]) = (4, volumes as i16);
+                }
+            }
             (h.bitpix, h.datatype) = (8, nifti::UINT8);
             (h.scl_inter, h.scl_slope) = (0.0, 1.0);
             let slice = h.slice_bytes();
-            let slices = usize::try_from(h.dim[3]).unwrap_or(1);
+            let slices = h.slices();
             let mut voxels = vec![0; slice * slices];
             if order.len() == 1 {
                 let place = &mut voxels[..];
@@ -1453,7 +1572,7 @@ impl Work<'_> {
                 flip_rows(&mut h, &mut voxels, prefs, &mut self.log);
             }
             let path = with(at, &format!("_ROI{}", plane + 1));
-            if self.save(&path, &h, Cow::Owned(voxels)).is_err() {
+            if self.save_whole(&path, &h, Cow::Owned(voxels)).is_err() {
                 done = Err(());
             }
         }

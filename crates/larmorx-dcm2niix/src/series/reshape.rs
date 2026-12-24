@@ -12,8 +12,9 @@ use larmorx_core::math;
 
 use super::Range16;
 use crate::code::Manufacturer;
-use crate::matrix::{self as mat, same};
+use crate::matrix::{self as mat, Mat44, same};
 use crate::message::{G, Messages, text};
+use crate::orient::set_matrix;
 use crate::{DicomHeader, Image, NiftiHeader, Prefs, nifti};
 
 /// Values of 12 bits stored in 16: what stands in the other four is no part of them.
@@ -116,18 +117,9 @@ pub(super) fn range(
     }
 }
 
-/// Philips' own scale (PMC3998685): the precise values rather than those shown.
-pub(super) fn philips_scale(
-    d: &mut DicomHeader,
-    h: &mut NiftiHeader,
-    precise: bool,
-    verbose: bool,
-    log: &mut Messages,
-) {
+/// The slope and intercept of Philips' precise values (PMC3998685) from those of the values shown.
+pub(super) fn precise(d: &DicomHeader) -> [f32; 2] {
     let [slope, inter, scale] = [d.inten_scale, d.inten_intercept, d.inten_scale_philips];
-    if d.manufacturer != Manufacturer::Philips || d.is_scale_varies_enh || scale == 0.0 {
-        return;
-    }
     let value = |v: f32| {
         if slope * scale == 0.0 {
             0.0
@@ -136,10 +128,26 @@ pub(super) fn philips_scale(
         }
     };
     let (zero, one) = (value(0.0), value(1.0));
-    let (mut to_slope, mut to_inter) = (slope, inter);
-    if zero != one {
-        (to_inter, to_slope) = (zero, one - zero);
+    if zero == one {
+        return [slope, inter];
     }
+    [one - zero, zero]
+}
+
+/// Philips' own scale: the precise values rather than those shown; `told`: the image's slope and
+/// intercept.
+pub(super) fn philips_scale(
+    d: &mut DicomHeader,
+    told: &mut (f32, f32),
+    precise: bool,
+    verbose: bool,
+    log: &mut Messages,
+) {
+    let [slope, inter, scale] = [d.inten_scale, d.inten_intercept, d.inten_scale_philips];
+    if d.manufacturer != Manufacturer::Philips || d.is_scale_varies_enh || scale == 0.0 {
+        return;
+    }
+    let [to_slope, to_inter] = self::precise(d);
     if same(inter, to_inter) && same(slope, to_slope) {
         return;
     }
@@ -171,8 +179,7 @@ pub(super) fn philips_scale(
         ]);
     }
     if precise {
-        h.scl_slope = to_slope;
-        h.scl_inter = to_inter;
+        *told = (to_slope, to_inter);
         d.inten_scale_philips = 0.0; // once only
     }
 }
@@ -255,6 +262,20 @@ fn darkest(datatype: i16, voxels: &[u8]) -> Vec<u8> {
     values.min().unwrap_or(0).to_le_bytes().to_vec()
 }
 
+/// The matrix of an image whose slices are moved along their plane until they lie above one
+/// another: the third column without what it has of the other two.
+pub(super) fn upright(m: &Mat44) -> Mat44 {
+    let column = |k: usize| [m[0][k], m[1][k], m[2][k]];
+    let z = column(2);
+    let across = |k: usize| mat::dot(z, column(k)) / mat::dot(column(k), column(k));
+    let (x, y) = (across(0), across(1));
+    let mut out = *m;
+    for (out, m) in out.iter_mut().zip(m).take(3) {
+        out[2] = m[2] - x * m[0] - y * m[1];
+    }
+    out
+}
+
 /// A tilted gantry's slices moved along their columns until they lie above one another; the image
 /// grows by the rows the last slice is moved. `None`: not an image that can be.
 pub(super) fn straighten(
@@ -262,6 +283,7 @@ pub(super) fn straighten(
     voxels: &[u8],
     d: &DicomHeader,
     places: Option<&[f32]>,
+    prefs: &Prefs,
     log: &mut Messages,
     notices: &mut Notices,
 ) -> Option<Vec<u8>> {
@@ -276,21 +298,44 @@ pub(super) fn straighten(
         ]);
         return None;
     }
-    log.out(text![
-        "Gantry Tilt Correction is new: please validate conversions\n"
-    ]);
-    // Rows a slice is moved for each mm it lies above the first.
-    let rows_per_mm =
-        (math::tan(f64::from(tilt) / (180.0 / PI)) / f64::from(h.pixdim[2])) as f32;
     let size = h.pixdim[3];
     let place = |s: usize| places.map_or(s as f32 * size, |p| p[s]);
     let highest = place(z - 1).abs();
+    // Rows a slice is moved for each mm it lies above the first.
+    let rows_per_mm = if notices.fix() {
+        let m = h.sform();
+        let along = |k: usize| {
+            let axis = [m[0][k], m[1][k], m[2][k]];
+            mat::dot([m[0][2], m[1][2], m[2][2]], axis) / mat::dot(axis, axis) / size
+        };
+        if (along(0) * highest).abs() > 0.5 {
+            log.out(text![
+                "Gantry tilt along the images' rows: slices cannot be set straight by moving their rows.\n"
+            ]);
+            return None;
+        }
+        along(1)
+    } else {
+        (math::tan(f64::from(tilt) / (180.0 / PI)) / f64::from(h.pixdim[2])) as f32
+    };
+    log.out(text![
+        "Gantry Tilt Correction is new: please validate conversions\n"
+    ]);
     let more = (rows_per_mm * highest).abs().ceil() as i32;
     let rows = y + usize::try_from(more).unwrap_or(0);
     h.dim[2] = rows as i16;
-    if rows_per_mm < 0.0 {
-        first_row_moved(h, more as f32, notices);
+    if notices.fix() {
+        let mut m = upright(&h.sform());
+        if rows_per_mm < 0.0 {
+            for row in m.iter_mut().take(3) {
+                row[3] += rows_per_mm * highest * row[1];
+            }
+        }
+        set_matrix(h, &m, false, prefs, log);
+    } else if rows_per_mm < 0.0 {
+        first_row_moved(h, more as f32);
     }
+    notices.add(&defects::DCM_47, "an image of a tilted gantry");
     let bytes = h.voxel_bytes();
     let outside = (!d.pixel_padding_value.is_nan()).then_some(d.pixel_padding_value);
     let round = h.datatype == nifti::FLOAT32 && {
@@ -318,7 +363,10 @@ pub(super) fn straighten(
         let moved = rows_per_mm * above;
         let share = moved.ceil() - moved;
         for (r, out) in out.chunks_exact_mut(line).enumerate() {
-            let from = r as f32 - moved;
+            let mut from = r as f32 - moved;
+            if notices.fix() && from.abs() < 1e-3 {
+                from = 0.0; // a whole row but for the rounding of the shift
+            }
             if !(from >= 0.0 && from < y as f32) {
                 continue;
             }
@@ -331,29 +379,20 @@ pub(super) fn straighten(
     Some(out)
 }
 
-/// The place of an image that begins `rows` rows earlier (`adjustOriginForNegativeTilt`).
-fn first_row_moved(h: &mut NiftiHeader, rows: f32, notices: &mut Notices) {
-    let m = h.sform();
-    // The original goes along the matrix's second row where it should along its second column.
-    let along = |m: &[[f32; 4]; 4], fix: bool| {
-        [0, 1, 2].map(|i| rows * if fix { m[i][1] } else { m[1][i] })
-    };
-    let q = mat::from_quaternion(h);
-    let differ = |m: &[[f32; 4]; 4]| (0..3).any(|i| m[i][1] != m[1][i]);
-    if differ(&m) || differ(&q) {
-        notices.add(&defects::DCM_47, "a gantry tilted forwards");
-    }
+/// The place of an image that begins `rows` rows earlier, as the original moves it: along the
+/// matrix's second row instead of its second column (`adjustOriginForNegativeTilt`; DCM-47).
+fn first_row_moved(h: &mut NiftiHeader, rows: f32) {
     if h.sform_code > 0 {
-        let [x, y, z] = along(&m, notices.fix());
-        h.srow_x[3] -= x;
-        h.srow_y[3] -= y;
-        h.srow_z[3] -= z;
+        let [x, y, z, _] = h.srow_y;
+        h.srow_x[3] -= rows * x;
+        h.srow_y[3] -= rows * y;
+        h.srow_z[3] -= rows * z;
     }
     if h.qform_code > 0 {
-        let [x, y, z] = along(&q, notices.fix());
-        h.qoffset_x -= x;
-        h.qoffset_y -= y;
-        h.qoffset_z -= z;
+        let [x, y, z, _] = mat::from_quaternion(h)[1];
+        h.qoffset_x -= rows * x;
+        h.qoffset_y -= rows * y;
+        h.qoffset_z -= rows * z;
     }
 }
 

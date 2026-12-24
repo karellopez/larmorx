@@ -4902,7 +4902,7 @@ defects! {
     DCM_46 = "DCM-46", "dcm2niix", true,
         "dcm2niix ends (a division by 0) when it stretches the values of an image that has none above 0 (-l y); larmorx leaves the image as it is, in both modes, noted";
     DCM_47 = "DCM-47", "dcm2niix", true,
-        "dcm2niix moves the first row of an image with a gantry tilted forwards along the matrix's second row where its second column is meant, so the straightened image lies some millimetres off; larmorx moves it along the column";
+        "dcm2niix sets the slices of a tilted gantry straight by a rule of signs that fails for descending and feet-first series, and puts an image tilted the other way some millimetres off; larmorx moves each slice by what its position says";
     DCM_48 = "DCM-48", "dcm2niix", true,
         "dcm2niix rounds the values of an image of floats to whole numbers when it straightens its slices or makes them even; larmorx keeps them";
     DCM_49 = "DCM-49", "dcm2niix", true,
@@ -4915,6 +4915,14 @@ defects! {
         "dcm2niix deletes the images of the series that are not converted when it is told to convert some or to list them (-n) and to overwrite (-w 1); larmorx deletes only what it replaces";
     DCM_53 = "DCM-53", "dcm2niix", true,
         "dcm2niix converts the multi-frame files of a folder it is only to search (-q); larmorx converts none";
+    DCM_54 = "DCM-54", "dcm2niix", true,
+        "dcm2niix does not say when an image cannot be written (its name is too long, the disk is full); larmorx says it and ends with an error";
+    DCM_55 = "DCM-55", "dcm2niix", true,
+        "dcm2niix gives the image of a tilted gantry a matrix whose slices follow one another across their plane, though the bed moves aslant, so only the first slice lies in its place; larmorx writes the step the slices' positions tell";
+    DCM_56 = "DCM-56", "dcm2niix", true,
+        "dcm2niix leaves the image of regions drawn on a series (_ROI) empty when the series has several volumes; larmorx fills it, one volume each";
+    DCM_57 = "DCM-57", "dcm2niix", true,
+        "dcm2niix scales a Philips series twice when its files have scales of their own: each file by its shown scale, then all by the precise scale of the first; larmorx applies each file's precise scale";
 }
 
 /// The register entry with ID `id`.

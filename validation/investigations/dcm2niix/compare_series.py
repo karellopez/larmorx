@@ -32,7 +32,9 @@ from pathlib import Path
 WORKTREE = Path(__file__).resolve().parents[3]
 WORKSPACE = Path(os.environ.get("LARMORX_WORKSPACE", WORKTREE.parent))
 # What a run prints of itself.
-OWN = re.compile(rb"^(Conversion required .* seconds|Chris Rorden's dcm2niiX version)", re.M)
+OWN = re.compile(
+    rb"^(Conversion required .* seconds|Chris Rorden.s dcm2niiX version|Advanced feature: |undocumented )", re.M
+)
 
 
 def run(command: list[str], folder: Path, out: Path, perturb: int = 0) -> tuple:

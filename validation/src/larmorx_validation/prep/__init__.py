@@ -36,18 +36,23 @@ class Row:
     text: str
     seconds: float | None = None
     numbers: dict[str, Any] = field(default_factory=dict)
-    #: fMRIPrep against itself: the participant's two recordings, where there are two.
+    #: Where the participant was recorded twice: the second recording against the first (fMRIPrep
+    #: against itself), and our result against the second.
     own: str = ""
+    second: str = ""
+    own_numbers: dict[str, Any] = field(default_factory=dict)
+    second_numbers: dict[str, Any] = field(default_factory=dict)
 
 
-def run_step(run: Any, step: Any, settings: Any, folder: Path) -> list[Row]:
-    """larmorprepx's function of ``step`` on ``run``'s recorded input, against its record."""
+def run_step(run: Any, step: Any, settings: Any, folder: Path, twin: Any = None) -> list[Row]:
+    """larmorprepx's function of ``step`` on ``run``'s recorded input, against its record, and
+    against ``twin``'s, the participant's second recording."""
     from larmorx_validation.prep.measure import compare
 
     recorded = step.recorded(run)
     if not recorded:
         return []
-    folder.mkdir(parents=True)
+    folder.mkdir(parents=True, exist_ok=True)
     start = time.perf_counter()
     try:
         with warnings.catch_warnings():
@@ -57,10 +62,16 @@ def run_step(run: Any, step: Any, settings: Any, folder: Path) -> list[Row]:
         traceback.print_exc()
         return [Row(run.short, step.name, "-", "FAILED", f"{type(exc).__name__}: {exc}")]
     seconds = time.perf_counter() - start
+    again = step.recorded(twin) if twin is not None else {}
     rows = []
     for name, reference in recorded.items():
-        d = compare(name.removeprefix("standard "), reference, ours[name])
-        rows.append(Row(run.short, step.name, name, d.verdict, d.text, seconds, d.numbers))
+        kind = name.removeprefix("standard ")
+        d = compare(kind, reference, ours[name])
+        row = Row(run.short, step.name, name, d.verdict, d.text, seconds, d.numbers)
+        if name in again:
+            own, second = (compare(kind, again[name], v) for v in (reference, ours[name]))
+            row = beside(row, own, second)
+        rows.append(row)
     return rows
 
 
@@ -85,28 +96,36 @@ def _gap(numbers: dict[str, Any]) -> float:
     return 1 - float(numbers.get("ncc", 0.0))
 
 
-def beside(row: Row, own: Row) -> Row:
-    """``row`` with fMRIPrep's own spread; a result beyond PLAN.md §11.3's limits that is no
-    further from fMRIPrep than fMRIPrep's second recording is "as fMRIPrep's own"."""
+def beside(row: Row, own: Any, second: Any) -> Row:
+    """``row`` with fMRIPrep's own spread. A result beyond PLAN.md §11.3's limits that is no
+    further from one of the two recordings than they are from each other is "as its own"."""
     verdict = row.verdict
-    if verdict == "BEYOND" and _gap(row.numbers) <= _gap(own.numbers):
+    if verdict == "BEYOND" and min(_gap(row.numbers), _gap(second.numbers)) <= _gap(own.numbers):
         verdict = "as its own"
-    return replace(row, verdict=verdict, own=own.text)
+    return replace(
+        row,
+        verdict=verdict,
+        own=own.text,
+        second=second.text,
+        own_numbers=own.numbers,
+        second_numbers=second.numbers,
+    )
 
 
 def table(rows: Sequence[Row]) -> str:
     """The rows as a Markdown table."""
     lines = [
-        "| Run | Step | Result | Verdict | Difference | fMRIPrep against itself | Time |",
-        "|---|---|---|---|---|---|---:|",
+        "| Run | Step | Result | Verdict | Difference | From its second recording "
+        "| fMRIPrep against itself | Time |",
+        "|---|---|---|---|---|---|---|---:|",
     ]
     last = None
     for r in rows:
         head = (r.run, r.step)
         run, step = head if head != last else ("", "")
         seconds = "" if r.seconds is None or head == last else f"{r.seconds:.0f} s"
-        text, own = (t.replace("|", "\\|") for t in (r.text, r.own))
-        cells = (run, step, r.result, r.verdict, text, own, seconds)
+        texts = [t.replace("|", "\\|") for t in (r.text, r.second, r.own)]
+        cells = (run, step, r.result, r.verdict, *texts, seconds)
         lines.append("| " + " | ".join(cells) + " |")
         last = head
     return "\n".join(lines) + "\n"
@@ -124,12 +143,18 @@ def add_arguments(p: argparse.ArgumentParser) -> None:
     p.add_argument(
         "--beside",
         action="store_true",
-        help="show fMRIPrep's own spread beside each result, where the participant was recorded twice",
+        help="where the participant was recorded twice, show the distance from the second recording and "
+        "between the two",
     )
     p.add_argument("--implementation", choices=("replica", "clean-room"), default="replica")
     p.add_argument("--upstream-defects", choices=("reproduce", "fix"), default="reproduce")
     p.add_argument("--threads", type=int, default=4)
     p.add_argument("--keep", help="keep larmorprepx's files in this folder")
+    p.add_argument(
+        "--reuse",
+        action="store_true",
+        help="with --keep: read the chain's stages that are already in its working folder",
+    )
     p.add_argument(
         "--report", nargs="+", help="run nothing: write the record from these --json files"
     )
@@ -177,11 +202,11 @@ def cmd(args: argparse.Namespace) -> int:
                     new = between(run, Recorded(other), step) if other else []
                 else:
                     folder = scratch / f"{run.short}-{step.name}"
-                    shutil.rmtree(folder, ignore_errors=True)
-                    new = run_step(run, step, settings, folder)
-                    if args.beside and (other := again(run.name)) and new:
-                        own = {r.result: r for r in between(run, Recorded(other), step)}
-                        new = [beside(r, own[r.result]) if r.result in own else r for r in new]
+                    if not args.reuse:
+                        shutil.rmtree(folder, ignore_errors=True)
+                    other = again(run.name) if args.beside else None
+                    twin = Recorded(other) if other else None
+                    new = run_step(run, step, settings, folder, twin)
                     if kept is None:
                         shutil.rmtree(folder, ignore_errors=True)
                 rows += new

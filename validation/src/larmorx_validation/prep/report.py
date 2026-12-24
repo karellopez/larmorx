@@ -39,10 +39,16 @@ NAMES = {
 
 
 def short(row: Mapping[str, Any]) -> str:
-    """A row's measure in a few words."""
+    """A row's measure in a few words; from the second recording in brackets."""
     if row["verdict"] == "exact":
         return "exact"
-    n = row["numbers"]
+    text = _measure(row["numbers"], row["text"])
+    if row.get("second_numbers"):
+        text += f" [{_measure(row['second_numbers'], row['second'])}]"
+    return text
+
+
+def _measure(n: Mapping[str, Any], text: str) -> str:
     if "mean_mm" in n:
         text = f"{n['mean_mm']:.2f} mm (95 %: {n['p95_mm']:.2f})"
     elif n.get("dice") is not None:
@@ -53,8 +59,6 @@ def short(row: Mapping[str, Any]) -> str:
     elif "ncc" in n:
         gap = 1 - n["ncc"]
         text = f"r = 1 - {gap:.1g}" if 0 < gap < 1e-3 else f"r = {n['ncc']:.4f}"
-    else:
-        text = row["text"]
     return text
 
 

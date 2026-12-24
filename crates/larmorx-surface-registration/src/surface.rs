@@ -12,6 +12,7 @@ use crate::vec3::{V3, cross, dot, sub, unit};
 
 const POINTSET: i32 = 1008;
 const TRIANGLE: i32 = 1009;
+const SHAPE: i32 = 2005;
 const INT32: i32 = 8;
 const FLOAT32: i32 = 16;
 const FLOAT64: i32 = 64;
@@ -169,23 +170,60 @@ impl Surface {
             self.faces.len(),
             tri.flat_map(|&v| (v as i32).to_le_bytes()).collect(),
         );
-        let mut image = GiftiImage {
-            num_da: 2,
-            version: Some(b"1.0".to_vec()),
-            meta: pairs(part),
-            darray: vec![Some(points), Some(faces)],
-            ..GiftiImage::default()
-        };
-        let status =
-            Gifti::new().write_image(&mut image, path, true, &mut Silent, &mut Notices::default());
-        if status != 0 {
-            return Err(Error::File(
-                path.display().to_string(),
-                "cannot be written".to_owned(),
-            ));
-        }
-        Ok(())
+        save(
+            path,
+            GiftiImage {
+                num_da: 2,
+                version: Some(b"1.0".to_vec()),
+                meta: pairs(part),
+                darray: vec![Some(points), Some(faces)],
+                ..GiftiImage::default()
+            },
+        )
     }
+}
+
+/// Writes `values` as a GIFTI map of single-precision numbers, one a vertex.
+pub fn write_map(path: &Path, values: &[f64]) -> Result<(), Error> {
+    let array = DataArray {
+        intent: SHAPE,
+        datatype: FLOAT32,
+        ind_ord: 1,
+        num_dim: 1,
+        dims: [values.len() as i32, 0, 0, 0, 0, 0],
+        encoding: 3,
+        endian: 2,
+        nvals: values.len() as i64,
+        nbyper: 4,
+        data: Some(
+            values
+                .iter()
+                .flat_map(|&v| (v as f32).to_le_bytes())
+                .collect(),
+        ),
+        ..DataArray::default()
+    };
+    save(
+        path,
+        GiftiImage {
+            num_da: 1,
+            version: Some(b"1.0".to_vec()),
+            darray: vec![Some(array)],
+            ..GiftiImage::default()
+        },
+    )
+}
+
+fn save(path: &Path, mut image: GiftiImage) -> Result<(), Error> {
+    let status =
+        Gifti::new().write_image(&mut image, path, true, &mut Silent, &mut Notices::default());
+    if status != 0 {
+        return Err(Error::File(
+            path.display().to_string(),
+            "cannot be written".to_owned(),
+        ));
+    }
+    Ok(())
 }
 
 /// What the first of these lists that says it names as the part of the brain.

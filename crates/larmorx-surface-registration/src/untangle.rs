@@ -28,7 +28,8 @@ const FLAT: f64 = 1e-4;
 const RINGS: usize = 12;
 /// At most this many vertices are laid out at once.
 const LARGEST: usize = 4000;
-/// What a patch surrounds is taken in when it has at most this many vertices.
+/// What a patch surrounds is taken in when it has at most this many vertices (and at most a quarter
+/// of the mesh's).
 const ISLAND: usize = 1000;
 /// At most this many times each vertex of a patch is moved.
 const SWEEPS: usize = 400;
@@ -95,6 +96,7 @@ impl Around {
     /// `patch` with everything it surrounds: the vertices beside it from where the rest of the mesh
     /// is not reached. `seen` is as long as the mesh and all 0 before and after.
     fn filled(&self, faces: &[[u32; 3]], patch: Vec<u32>, seen: &mut [u32]) -> Vec<u32> {
+        let most = ISLAND.min(seen.len() / 4);
         patch.iter().for_each(|&v| seen[v as usize] = 1);
         let mut touched = patch.clone();
         let mut all = patch.clone();
@@ -107,7 +109,7 @@ impl Around {
                 seen[u as usize] = 1;
                 let mut island = vec![u];
                 let mut next = 0;
-                while next < island.len() && island.len() <= ISLAND {
+                while next < island.len() && island.len() <= most {
                     for w in self
                         .of(island[next])
                         .iter()
@@ -524,6 +526,28 @@ mod tests {
         );
     }
 
+    /// On a mesh of large triangles too: one vertex after the other pushed over each neighbour, near
+    /// and far.
+    #[test]
+    fn every_vertex_pushed_over_comes_back() {
+        let ico = Icosphere::new(3);
+        let faces = &ico.levels[3].faces;
+        for v in (12..642usize).step_by(5) {
+            for k in 0..6 {
+                for far in [1.1, 1.5, 2.5] {
+                    let mut points: Vec<V3> = ico.points.iter().map(|&p| scale(p, 100.0)).collect();
+                    let ring = ico.levels[3].ring[v];
+                    points[v] = add(
+                        scale(points[ring[k] as usize], far),
+                        scale(points[v], 1.0 - far),
+                    );
+                    let done = untangle(&mut points, faces);
+                    assert!(done.found > 0 && done.left == 0, "{v} {k} {far} {done:?}");
+                }
+            }
+        }
+    }
+
     /// Everything within a region pressed to one point, and next to it a patch turned inside out.
     #[test]
     fn a_place_squeezed_to_a_point_opens_again() {
@@ -593,7 +617,7 @@ mod tests {
         );
         let done = untangle(&mut points, &faces);
         assert!(done.found > done.left && done.left > 0, "{done:?}");
-        let near = |t: &[u32; 3]| t.iter().any(|v| *v == 2000);
+        let near = |t: &[u32; 3]| t.contains(&2000);
         assert!(faces.iter().filter(|t| near(t)).all(|&t| !over(&points, t)));
     }
 

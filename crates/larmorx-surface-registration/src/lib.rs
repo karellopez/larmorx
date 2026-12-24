@@ -25,6 +25,7 @@
 //! [`PROVENANCE.md`](../PROVENANCE.md) names each idea's published source and what was never read.
 #![forbid(unsafe_code)]
 
+pub mod cli;
 pub mod energy;
 pub mod icosphere;
 pub mod locate;

@@ -37,6 +37,7 @@ if TYPE_CHECKING:
         niworkflows,
         sdcflows,
         skimage,
+        surface,
         tedana,
         transforms,
     )
@@ -60,6 +61,7 @@ _SUBMODULES = frozenset(
         "niworkflows",
         "sdcflows",
         "skimage",
+        "surface",
         "tedana",
         "transforms",
     }
@@ -98,6 +100,7 @@ __all__ = [
     "save",
     "sdcflows",
     "skimage",
+    "surface",
     "tedana",
     "transforms",
 ]

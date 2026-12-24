@@ -74,6 +74,19 @@ impl Options {
         }
     }
 
+    /// The movement's stages end at this level, or go on to it at the last one's prices.
+    pub fn finest(&mut self, level: usize) {
+        self.stages.retain(|s| s.level <= level);
+        while let Some(&last) = self.stages.last()
+            && last.level < level
+        {
+            self.stages.push(Stage {
+                level: last.level + 1,
+                ..last
+            });
+        }
+    }
+
     /// Little distortion: about that of MSM with sMRIPrep's settings, on the six heads of the bench.
     pub fn gentle() -> Options {
         Options::with_price(Price {

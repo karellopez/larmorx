@@ -1042,6 +1042,7 @@ NAMESPACES = (
     "lx.freesurfer",
     "lx.fsl",
     "lx.mri",
+    "lx.surface",
     "lx.transforms",
     "lx.ndimage",
     "lx.io",
@@ -3547,6 +3548,144 @@ def _(ctx: Context) -> dict[str, Any]:
     for t in range(SHAPE4[3]):
         result[f"MAT_{t:04d}"] = File(os.path.join(f"{out}.mat", f"MAT_{t:04d}"))
     return result
+
+
+def _regular_sphere(level: int) -> tuple[np.ndarray, np.ndarray]:
+    """An icosahedron whose triangles are split in four ``level`` times, on the unit sphere:
+    square roots and plain arithmetic in Python floats."""
+    g = (1.0 + math.sqrt(5.0)) / 2.0
+    a = [(-1, g, 0), (1, g, 0), (-1, -g, 0), (1, -g, 0)]
+    raw = [*a, *((z, x, y) for x, y, z in a), *((y, z, x) for x, y, z in a)]
+
+    def unit(p: Sequence[float]) -> tuple[float, float, float]:
+        n = math.sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2])
+        return (p[0] / n, p[1] / n, p[2] / n)
+
+    points = [unit(p) for p in raw]
+
+    def apart(i: int, j: int) -> float:
+        return sum((points[i][k] - points[j][k]) ** 2 for k in range(3))
+
+    def volume(i: int, j: int, k: int) -> float:
+        (x, y, z), (u, v, w), (p, q, r) = points[i], points[j], points[k]
+        return x * (v * r - w * q) + y * (w * p - u * r) + z * (u * q - v * p)
+
+    faces = [
+        (i, j, k) if volume(i, j, k) > 0 else (i, k, j)
+        for i in range(12)
+        for j in range(i + 1, 12)
+        for k in range(j + 1, 12)
+        if max(apart(i, j), apart(j, k), apart(k, i)) < 1.2
+    ]
+    for _ in range(level):
+        middle: dict[tuple[int, int], int] = {}
+
+        def between(i: int, j: int, middle: dict = middle) -> int:
+            key = (min(i, j), max(i, j))
+            if key not in middle:
+                middle[key] = len(points)
+                points.append(unit([points[i][k] + points[j][k] for k in range(3)]))
+            return middle[key]
+
+        split = []
+        for i, j, k in faces:
+            u, v, w = between(i, j), between(j, k), between(k, i)
+            split += [(i, u, w), (j, v, u), (k, w, v), (u, v, w)]
+        faces = split
+    return np.array(points), np.array(faces, dtype=np.int64)
+
+
+@case(
+    "surface.register",
+    covers=(
+        "cli:surface register",
+        "lx.surface.register",
+        "lx.surface.read_surface",
+        "lx.surface.read_map",
+        "lx.surface.Surface.save_sphere",
+    ),
+)
+def _(ctx: Context) -> dict[str, Any]:
+    """A person whose maps are the standard's bent and turned, one vertex of the sphere pushed over
+    its neighbours: two maps with a weight (Python, moderate), then one map from files (command
+    line, gentle), on meshes of at most 642 points."""
+    points, faces = _regular_sphere(3)
+
+    def first(p: np.ndarray) -> np.ndarray:
+        x, y, z = p.T
+        return x * y + 2.0 * z * z * x - y + 0.5 * z * y * y + z * z * z
+
+    def second(p: np.ndarray) -> np.ndarray:
+        x, y, z = p.T
+        return 4.0 * x * x * x - 3.0 * x + y * z
+
+    x, y, z = points.T
+    bent = np.stack([x + 0.09 * y * z + 0.1 * y, y - 0.08 * x * x - 0.1 * x, z + 0.07 * x * y], 1)
+    bent = bent / np.sqrt(bent[:, :1] ** 2 + bent[:, 1:2] ** 2 + bent[:, 2:] ** 2)
+    sphere = points * 100.0
+    beside = faces[(faces == 300).any(axis=1)][0]
+    other = int(beside[beside != 300][0])
+    sphere[300] = 1.5 * sphere[other] - 0.5 * sphere[300]
+    person = lx.surface.Surface(sphere, faces, "CortexLeft")
+    weight = np.where(points[:, 2] > 0.9, 0.0, 1.0)
+    done = lx.surface.register(
+        person,
+        [-3.0 * first(bent) + 1.0, second(bent)],
+        (points, faces),
+        [-first(points), second(points)],
+        weight=weight,
+        importance=(1.0, 0.5),
+        finest=3,
+        n_threads=2,
+    )
+    out = {
+        "sphere": done.sphere.points,
+        "numbers": np.array(
+            [done.agreement_rotated, *done.agreement, done.area_95, done.shape_mean]
+        ),
+        "turned": np.array([done.turned_over_found, done.laid_out_anew, done.turned_over_left]),
+    }
+    moved, target = ctx.out("person.surf.gii"), ctx.out("moved.surf.gii")
+    person.save_sphere(moved)
+    back = lx.surface.read_surface(moved)
+    # (a map read from the positions of a file: every array of GIFTI is read alike)
+    out["read"] = back.points
+    out["map"] = lx.surface.read_map(moved)
+    write = np.asarray(first(bent), dtype=np.float32)
+    for name, values in (("m", write), ("r", np.asarray(first(points), dtype=np.float32))):
+        text = (
+            '<?xml version="1.0" encoding="UTF-8"?>\n<GIFTI Version="1.0" NumberOfDataArrays="1">\n'
+            '<DataArray Intent="NIFTI_INTENT_SHAPE" DataType="NIFTI_TYPE_FLOAT32" '
+            'ArrayIndexingOrder="RowMajorOrder" Dimensionality="1" '
+            f'Dim0="{len(values)}" Encoding="ASCII" Endian="LittleEndian" ExternalFileName="" '
+            'ExternalFileOffset="">\n<Data>'
+            + " ".join(repr(float(v)) for v in values)
+            + "</Data>\n</DataArray>\n</GIFTI>\n"
+        )
+        Path(ctx.out(f"{name}.shape.gii")).write_text(text, encoding="utf-8", newline="\n")
+    printed = cli(
+        "--n-threads",
+        "2",
+        "surface",
+        "register",
+        "--sphere",
+        moved,
+        "--map",
+        ctx.out("m.shape.gii"),
+        "--reference-sphere",
+        moved,
+        "--reference-map",
+        ctx.out("r.shape.gii"),
+        "--out",
+        target,
+        "--distortion",
+        "gentle",
+        "--finest",
+        "3",
+    )
+    out["printed"] = printed.encode()
+    out["moved"] = File(target)
+    return out
 
 
 @case("cli.mri.hmc.reproduce", covers=("cli:mri hmc",))

@@ -176,6 +176,7 @@ pub const FAMILIES: &[(&str, &[&str])] = &[
     ("freesurfer", freesurfer::TOOLS),
     ("fsl", FSL_TOOLS),
     ("mri", larmorx_mri::cli::TOOLS),
+    ("surface", larmorx_surface_registration::cli::TOOLS),
     ("tedana", larmorx_tedana::cli::TOOLS),
     ("sdcflows", SDCFLOWS_TOOLS),
     ("nipype", NIPYPE_TOOLS),
@@ -477,6 +478,8 @@ fn run_tool(
             }
         },
         "mri" => larmorx_mri::cli::run_given(tool, args, &given, out, err),
+        // larmorx's own methods on cortical surfaces: no original, no replica
+        "surface" => larmorx_surface_registration::cli::run_given(tool, args, &given, out, err),
         // tedana's t2smap: the clean-room original (the replica is larmorx-gpl's program)
         "tedana" => larmorx_tedana::cli::run_given(tool, args, &given, out, err),
         "sdcflows" | "nipype" if let Some((what, form)) = python_program_name(family, tool) => {
@@ -1070,6 +1073,19 @@ mod tests {
         let (code, out, _) = run_capture(&["lx", "--help"]);
         assert_eq!(code, 0);
         assert!(out.contains("mri    hmc"), "{out}");
+    }
+
+    #[test]
+    fn surface_tools_run() {
+        let (code, out, _) = run_capture(&["lx", "surface", "register", "--help"]);
+        assert_eq!(code, 0);
+        assert!(out.starts_with("Usage: larmorx surface register"), "{out}");
+        let (code, _, err) = run_capture(&["lx", "surface", "msm"]);
+        assert_eq!(code, EXIT_USAGE);
+        assert!(
+            err.starts_with("error: unknown surface tool 'msm'"),
+            "{err}"
+        );
     }
 
     #[test]

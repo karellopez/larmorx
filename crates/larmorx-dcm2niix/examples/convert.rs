@@ -17,7 +17,7 @@ fn main() -> io::Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mut o = Options::default();
     let mut out = Folder::default();
-    let mut numbers = Vec::new();
+    let (mut numbers, mut level) = (Vec::new(), None);
     let mut input = PathBuf::new();
     let mut at = args.iter();
     while let Some(option) = at.next() {
@@ -27,6 +27,10 @@ fn main() -> io::Result<()> {
         }
         if option == "--terse" {
             o.name_endings = false;
+            continue;
+        }
+        if let Ok(n @ -99..=-1) = option.parse::<i32>() {
+            level = Some(n.unsigned_abs()).filter(|n| *n < 11);
             continue;
         }
         let value = at.next().map_or("", String::as_str);
@@ -104,13 +108,17 @@ fn main() -> io::Result<()> {
                 _ => o.crop = true,
             },
             "-y" => o.turn_rows = yes,
-            "-z" => o.volumes_apart = first == '3',
+            "-z" => {
+                o.volumes_apart = first == '3';
+                out.gzip = matches!(first, 'i' | 'y' | 'o').then_some(6);
+            }
             _ => {}
         }
     }
     if !numbers.is_empty() && o.which == Which::All {
         o.which = Which::These(numbers);
     }
+    out.gzip = out.gzip.and(level.or(Some(6)));
     let done = convert(&input, &o, &mut out);
     let (mut stdout, mut stderr) = (io::stdout().lock(), io::stderr().lock());
     for (stream, bytes) in done.messages.iter() {

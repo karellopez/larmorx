@@ -87,10 +87,10 @@ def run(command: list[str], folder: Path, out: Path, perturb: int = 0) -> tuple:
         its = OWN.sub(b"", whole(text.replace(bytes(out), b"OUT"))).splitlines()
         return [named(line) for line in its]
 
-    errors = lines(done.stderr)
-    noted = [x.decode() for x in errors if x.startswith(b"larmorx: ")]
-    errors = [x for x in errors if not x.startswith(b"larmorx: ")]
-    return done.returncode, lines(done.stdout), errors, noted
+    # (Larmorx's notices follow the last error, which may have no end of line.)
+    errors, notice, notes = done.stderr.partition(b"larmorx: upstream defect ")
+    noted = [x.decode() for x in (notice + notes).splitlines()]
+    return done.returncode, lines(done.stdout), lines(errors), noted
 
 
 def files(folder: Path) -> dict[str, Path]:
@@ -121,6 +121,7 @@ UNSET = {
     "DCM-67": ["PatientBirthDate"],
     "DCM-69": ["TagPlane", "DecayFactor", "FrameTimesStart", "FrameDuration", "FrameReferenceTime"],
     "DCM-73": ["ParallelReductionFactorOutOfPlane"],
+    "DCM-80": ["NumberOfDiffusionT2GE"],
 }
 
 

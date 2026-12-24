@@ -1,20 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 # What each option of dcm2niix v1.0.20241211 does and where the port stands (options.py makes the
 # table of docs/dcm2niix.md from it and checks it against the program's source). States: done, series
-# done (the library does it, up to an uncompressed image; its argument comes with part 7), open: part N
+# done (the library does it, up to an uncompressed image with its sidecar; its argument comes with part 7), open: part N
 # (the plan's part), different on purpose: how, another program, not needed: why.
 
 [option]
 "-1..-9" = { what = "gzip level (1 the fastest, 9 the smallest; 6 by default; 11 with zopfli's pigz)", state = "open: part 6" }
 "-a" = { what = "adjacent files: every folder is a series of its own (y/n, default n)", state = "series done" }
-"-b" = { what = "BIDS sidecar (y/n/o/i; o: the sidecar only; i: read only, for development; default y)", state = "open: part 5" }
-"-ba" = { what = "sidecar without personal details (y/n, default y)", state = "open: part 5" }
-"-bi" = { what = "the subject's label for BIDS names", state = "open: part 5" }
-"-bv" = { what = "the session's label for BIDS names", state = "open: part 5" }
+"-b" = { what = "BIDS sidecar (y/n/o/i; o: the sidecar only; i: read only, for development; default y)", state = "series done" }
+"-ba" = { what = "sidecar without personal details (y/n, default y)", state = "series done" }
+"-bi" = { what = "the subject's label for BIDS names", state = "series done" }
+"-bv" = { what = "the session's label for BIDS names", state = "series done" }
 "-c" = { what = "a comment kept in the image (`aux_file`, 23 characters; empty: none)", state = "series done" }
 "-d" = { what = "how deep folders are searched (0 to 9, default 5)", state = "series done" }
 "-e" = { what = "format: NIfTI (n), NRRD (y), MGH (o), JNIfTI (j) or BJNIfTI (b)", state = "open: part 6" }
-"-f" = { what = "the output's name, with the codes below (default `%f_%p_%t_%s`)", state = "open: part 5" }
+"-f" = { what = "the output's name, with the codes below (default `%f_%p_%t_%s`)", state = "series done" }
 "-g" = { what = "the settings file: write (y), reset and write (o), ignore (i) (default n)", state = "open: part 6" }
 "-h" = { what = "the help", state = "open: part 7" }
 "-i" = { what = "leave out derived, localizer and 2D images (y/n, default n)", state = "series done" }
@@ -27,7 +27,7 @@
 "-q" = { what = "search only: how many DICOM files (y), and which (l)", state = "series done" }
 "-r" = { what = "rename the files instead of converting them (y/n, default n)", state = "open: part 6" }
 "-s" = { what = "convert this file only (y/n, default n)", state = "series done" }
-"-t" = { what = "withdrawn: a text file with personal details (y/n, default n)", state = "open: part 5" }
+"-t" = { what = "undocumented: a text file with personal details beside the image (y/n, default n)", state = "series done" }
 "-u" = { what = "ask GitHub for a newer release (not on Windows)", state = "different on purpose: larmorx never asks the internet by itself; it says so in a line and ends with the original's status (part 7)" }
 "-v" = { what = "what the program tells (n/y/h or 0/1/2); alone: the version", state = "series done" }
 "-w" = { what = "when the output exists: skip (0), overwrite (1), another name (2, the default)", state = "series done" }
@@ -50,7 +50,7 @@
 "%e" = { what = "echo number", state = "series done" }
 "%f" = { what = "the input folder's name", state = "series done" }
 "%g" = { what = "accession number", state = "series done" }
-"%h" = { what = "undocumented: a guessed BIDS name with its folders", state = "open: part 5" }
+"%h" = { what = "undocumented: a guessed BIDS name with its folders", state = "series done" }
 "%i" = { what = "patient ID", state = "series done" }
 "%j" = { what = "series UID", state = "series done" }
 "%k" = { what = "study UID", state = "series done" }
@@ -64,7 +64,7 @@
 "%s" = { what = "series number", state = "series done" }
 "%t" = { what = "date and time", state = "series done" }
 "%u" = { what = "acquisition number", state = "series done" }
-"%v" = { what = "maker (its name), or a ReproIn name", state = "open: part 5" }
+"%v" = { what = "undocumented: folders named by the study (ReproIn's way), a guessed BIDS name, the maker's name", state = "series done" }
 "%w" = { what = "undocumented: the patient's weight", state = "series done" }
 "%x" = { what = "study ID", state = "series done" }
 "%y" = { what = "undocumented: the raw data run's number", state = "series done" }

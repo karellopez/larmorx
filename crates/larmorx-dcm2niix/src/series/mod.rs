@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 AND BSD-3-Clause
-//! From a folder of DICOM files to images: the files found ([`find`]), those that belong together
-//! ([`group`]), their order ([`order`]), the image they make ([`image`]) and where it goes
-//! ([`Output`]). [`convert`] does it all.
+//! From a folder of DICOM files to images: the files found ([`folder`]), those that belong together
+//! ([`group`]), their order ([`order`]), the image they make ([`image`]), what its sidecar tells
+//! ([`sidecar`]) and where it goes ([`Output`]). [`convert`] does it all.
 //!
 //! ```no_run
 //! use larmorx_dcm2niix::series::{Folder, Memory, Options, convert};

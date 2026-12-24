@@ -9,8 +9,10 @@ mod made;
 use std::path::Path;
 
 use larmorx_core::defects::UpstreamDefects;
+use larmorx_core::miniz::{InflateStream, MZ_DEFAULT_WINDOW_BITS, MZ_FINISH, MZ_STREAM_END};
+use larmorx_core::zlib::crc32;
 use larmorx_dcm2niix::Prefs;
-use larmorx_dcm2niix::series::{Memory, Options, Sidecar, convert};
+use larmorx_dcm2niix::series::{Folder, Memory, Options, Sidecar, convert};
 use made::{Rng, Writer, tag};
 
 const PLAIN: Writer = Writer {
@@ -419,5 +421,46 @@ fn values_of_slices() {
             done.notices.iter().any(|n| n.defect.id == "DCM-63"),
             precise
         );
+    }
+}
+
+/// A compressed image holds the uncompressed one's bytes, within gzip's frame (RFC 1952).
+#[test]
+fn compressed_images() {
+    let scratch = tempfile::tempdir().unwrap();
+    let folder = scratch.path().join("in");
+    std::fs::create_dir(&folder).unwrap();
+    for z in 0..5 {
+        write(&folder.join(format!("{z}.dcm")), slice("SIEMENS", z), &[]);
+    }
+    let options = Options {
+        name: "%s".into(),
+        ..Options::default()
+    };
+    let mut made = Vec::new();
+    for gzip in [None, Some(1), Some(6), Some(9)] {
+        let mut out = Folder::new(scratch.path());
+        out.gzip = gzip;
+        assert_eq!(convert(&folder, &options, &mut out).status, 0);
+        let path = out.written[0].clone();
+        let ends = if gzip.is_some() { "7.nii.gz" } else { "7.nii" };
+        assert!(path.ends_with(ends), "{path:?}");
+        made.push(std::fs::read(&path).unwrap());
+        std::fs::remove_file(path).unwrap();
+    }
+    let (whole, packed) = made.split_first().unwrap();
+    for file in packed {
+        assert_eq!(file[..10], [0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0xff]);
+        let (data, tail) = file[10..].split_at(file.len() - 18);
+        let mut back = vec![0; whole.len() + 1];
+        let mut stream = InflateStream::new(UpstreamDefects::Fix);
+        stream.init2(-MZ_DEFAULT_WINDOW_BITS);
+        assert_eq!(
+            stream.inflate(data, &mut back, MZ_FINISH).ret,
+            MZ_STREAM_END
+        );
+        assert_eq!(back[..whole.len()], *whole);
+        assert_eq!(tail[..4], (crc32(0, Some(whole)) as u32).to_le_bytes());
+        assert_eq!(tail[4..], (whole.len() as u32).to_le_bytes());
     }
 }

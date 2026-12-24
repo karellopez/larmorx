@@ -500,6 +500,13 @@ impl Sidecar<'_> {
     fn diffusion_ge(&self, out: &mut Json, d: &mut DicomHeader) {
         let directions = d.number_of_diffusion_direction_ge;
         out.count("NumberOfDiffusionDirectionGE", directions);
+        if d.number_of_diffusion_t2_ge == 0 {
+            // (The original never clears it: a file read before may have told one.)
+            out.notices.add(
+                &defects::DCM_80,
+                "a GE diffusion series that does not tell its volumes without weighting",
+            );
+        }
         out.count("NumberOfDiffusionT2GE", d.number_of_diffusion_t2_ge);
         out.count("TensorFileNumberGE", d.tensor_file_ge);
         if self.options.diffusion_cycling >= 0 {

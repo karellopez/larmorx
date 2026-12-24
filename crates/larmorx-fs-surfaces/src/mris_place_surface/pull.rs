@@ -909,7 +909,6 @@ impl<T: Voxel> Kernel for Missed<'_, T> {
                 let [x, y, z, _] = fetch(self.places, places);
                 let e = lanes::less([x, y, z], p);
                 if r < usize::from(pack.near_rows) {
-                    // (a row that is not the vertex's own has the offset 0)
                     let c = dots(&e, &n);
                     let e = [
                         e[0].sub(c.mul(n[0])),
@@ -917,8 +916,16 @@ impl<T: Voxel> Kernel for Missed<'_, T> {
                         e[2].sub(c.mul(n[2])),
                     ];
                     let square = dots(&e, &e);
+                    // (behind a vertex's first ring stands its second)
+                    let own = many(|l| {
+                        if (r as f32) < pack.near[l] {
+                            square.0[l]
+                        } else {
+                            0.0
+                        }
+                    });
                     for l in 0..LANES {
-                        spring[l] += f64::from(square.0[l]);
+                        spring[l] += f64::from(own.0[l]);
                     }
                 }
                 let far = e[2]

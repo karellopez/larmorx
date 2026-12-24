@@ -442,3 +442,40 @@ fitness, as section 8 does; they are compared by the other four terms of the pat
   of the error. The curvatures gain a little (+0.06, two errors), the image in the volume loses more often than it gains. Another seed moves the terms as much.
 - Every hemisphere's surface changes, as with another seed: the patches that are found are others, not better ones.
 - So FreeSurfer's formula stays in both modes (rule C). Every run's numbers: `validation/probes/fs-fix-topology/rule-d-627.jsonl`.
+
+## 10. The faces that cut each other (FS-1756; relay 84): taken out of the file by default
+
+After the last defect the program holds the inflated positions, and `MRISremoveIntersections` works on those; the original positions, the ones
+it writes, are put back afterwards. So `terminating search with 0 intersecting` says nothing of the file. By default the port puts the original
+positions back first, removes, and keeps the result (`main.rs`; before `-add`'s division of long edges); `reproduce` is FreeSurfer's order, and a
+count of the written surface's crossing faces in its notice.
+
+- **What the files hold.** The 26 recorded surfaces with inputs of their own (seven heads, both streams): 11 to 1,418 faces that cut others, 89 in the
+  middle. (Track E counted pairs of faces, 14 to 754.)
+- **The default's file is the one that FreeSurfer's own `mris_remove_intersection` makes of FreeSurfer's file** in 38 of 38 recorded steps: the same faces,
+  every position within 0.0001 mm (`validation/probes/fs-fix-topology/crossings.py`; the last bits differ because a vertex's neighbours stand in another
+  order in a surface that was read from a file, and are summed in it). 26 to 2,020 vertices of about 120,000 move, by 0.4 to 1.2 mm in the middle.
+- **FreeSurfer's method does not always succeed**: in 8 of the 26 files 10 to 142 faces still cut others when it gives up (18 files: none). They are
+  fewer than before (ds002422 left: 352, then 103), and the worst spikes are gone: there the longest edge falls from 25.0 to 9.5 mm (its tip moves
+  26.8 mm, the largest move of all) and the edges of more than 5 mm from 107 to 62; ds004173 left from 220 to 148.
+
+**What is left of it at the end of a head** (three heads from `mri_fill` on, `mris_fix_topology` with this correction and every other program with
+`reproduce`; `validation/investigations/freesurfer-whole-stream/`, `tree --fix`, `run --from-step 24`), each finished subject against the recording:
+
+| | ds000005 | ds005454 | ds002422 |
+|---|---|---|---|
+| Faces that cut others, left and right: in `mris_fix_topology`'s file | 16 and 26, then 0 | 61 and 30, then 0 | 352 and 505, then 103 and 44 |
+| ... in the finished white and outer surfaces | none before and after | none before and after | left: 27 and 22, **then none**; right: none |
+| White surfaces' distance, mean | 0.029 and 0.032 mm | 0.029 and 0.029 mm | 0.082 and 0.064 mm |
+| Outer surfaces' distance, mean | 0.055 and 0.060 mm | 0.054 and 0.056 mm | 0.077 and 0.069 mm |
+| Structures' volumes, median and largest | 0.03, 0.5 % | 0.02, 0.7 % | 0.01, 1.0 % |
+| Parcels' thickness (aparc), median | 0.011 mm | 0.016 mm (left) | 0.017 mm |
+| Parcels' area (aparc), median | 0.9 % | 2.7 % (left) | 1.6 % |
+
+- **On the head with the worst patches the correction mends the result**: FreeSurfer's finished left surfaces still cut themselves (27 faces of the white one,
+  22 of the outer one), larmorx's do not. On the two others the finished surfaces hold no crossing either way.
+- Elsewhere it changes no more than chance does: one voxel in a hundred of the T1w one unit up or down moves the surfaces by 0.07 to 0.13 mm. `mris_remesh`
+  makes the whole surface anew from the file, so a few dozen vertices that moved give another set of triangles everywhere; that is most of the distance.
+- ds005454's right hemisphere gets other parcels (entorhinal's area 3.5 times larger): `mris_register`'s rigid search ends at (7, -4, 21.5) degrees where the
+  recorded run's ended at (-4, 1, 12). This hemisphere is known for its two outcomes: FreeSurfer's own program finds the first with three other seeds of
+  `mris_sphere` (`fs-mris-register-another-minimum.md`), and its error is the smaller one (233,101 against 236,636). Not this correction's doing.

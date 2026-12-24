@@ -51,7 +51,7 @@ use larmorx_core::defects::{
     FS_1262, FS_1272, FS_1273,
 };
 use larmorx_freesurfer_core::diag::diag_init;
-use larmorx_freesurfer_core::fsenv::fsenv_getenv;
+use larmorx_freesurfer_core::fsenv::{fsenv_getenv, goes_without};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, Fatal};
 use larmorx_freesurfer_core::matrix::Matrix;
@@ -418,36 +418,39 @@ fn fill_ribbon(
     cmdline: &str,
 ) -> Result<(), Fatal> {
     let env = r.env.clone();
-    let fsenv = {
+    let subjects = if goes_without(g, &env) {
+        Some(o.subjects_dir.clone())
+    } else {
         let err = &mut *r.err;
         let dir = r.dir;
         fsenv_getenv(g, &env, dir, &mut *r.out, |g, out, file| {
             ctab_read_ascii(g, out, err, dir, file)
         })
+        .map(|e| e.subjects_dir)
     };
-    let Some(fsenv) = fsenv else {
+    let Some(subjects) = subjects else {
         g.notices.add(
             &FS_1272,
             "mri_label2vol --fill-ribbon without FreeSurfer's environment (FREESURFER_HOME and its colour table): FreeSurfer reads the missing record and crashes; here status 1",
         );
         return Err(Fatal::Exit(if g.notices.reproduce() { 139 } else { 1 }));
     };
-    let sd = if fsenv.subjects_dir != o.subjects_dir {
+    let sd = if subjects != o.subjects_dir {
         g.notices.add(
             &FS_1273,
             format!(
                 "mri_label2vol --fill-ribbon: the ribbon from the environment's SUBJECTS_DIR {} (FreeSurfer's), not the subjects folder {} the program uses",
-                or_null(fsenv.subjects_dir.as_deref()),
+                or_null(subjects.as_deref()),
                 or_null(o.subjects_dir.as_deref())
             ),
         );
         if g.notices.reproduce() {
-            fsenv.subjects_dir.clone()
+            subjects
         } else {
             o.subjects_dir.clone()
         }
     } else {
-        fsenv.subjects_dir.clone()
+        subjects
     };
     let subject = o.subject.clone().unwrap_or_default();
     let tmpstr = format!(

@@ -1,6 +1,6 @@
 {
  "about": "SHA-256 of larmorx's outputs on Linux x86_64 for the golden cases in registry.py; every platform must reproduce them (docs/validation/golden.md). Written by scripts/record_golden.py; do not edit by hand.",
- "recorded": {"commit": "740793c273dbaab02fe7b8632c7db5df78a8ed73", "date": "2026-12-24", "numpy": "2.3.5", "parity": "passed (pytest tests/parity, smoke tier)", "platform": "Linux x86_64", "python": "3.12.16"},
+ "recorded": {"commit": "e68644c8fa6100b6ac435ff0b5ad50aeea69823d", "date": "2026-12-24", "numpy": "2.3.5", "parity": "skipped", "platform": "Linux x86_64", "python": "3.12.16"},
  "cases": {
   "cli.afni.3dAutomask": {
    "depth:data": {"dtype": "<i2", "sample": "00000000020000000000020000000000", "sha256": "5eb371e03027e458585e506ca5feeb8a4a1673ee77a63e6a8442b5b23c1c3c85", "shape": [24, 20, 16], "sum": "2792.0"},
@@ -4737,6 +4737,15 @@
   "py.freesurfer.getfullpath": {
    "names": {"bytes": 35, "sha256": "3fe80c7870b8400a7c05d6e370937ab714bd5c1e0e4f8e2ef3b15433202d8bef"}
   },
+  "py.freesurfer.labels": {
+   "annotation": {"dtype": "|u1", "sample": "00003e007d00bc00", "sha256": "589973fc280d71e873067c2e69640a001567b85979be946e01b3cb88deed65eb", "shape": [1764], "sum": "65704.0"},
+   "label": {"dtype": "|u1", "sample": "23203520362d320a", "sha256": "8fe3762fe38dcaf2cbe88caacea14d371a6f99e89c4336342007876436fc41af", "shape": [1289], "sum": "61014.0"},
+   "positions": {"dtype": "<f8", "sample": "00000000000056c00000000000403c400000000000704d400000000000803cc000000000002054400000000000e048c00000000000504ec00000000000b85340", "sha256": "a9945c6318b4e2f69bace17988fffeab9a3fcae913178c066b54a4039e299574", "shape": [30, 3], "sum": "1181.5"},
+   "regions": {"dtype": "<i4", "sample": "000000000000000002000000ffffffff0200000000000000ffffffffffffffff", "sha256": "873821f5addd8a010fddf6867e29acca449d3f772aff013dc430c1105c91ed1c", "shape": [200], "sum": "252.0"},
+   "text": {"bytes": 187, "sha256": "e731e429f834bc9915977950180c9df33f23d446c36f43917ee8548f45674b03"},
+   "values": {"dtype": "<f8", "sample": "000000000000e83f000000000000e83f000000000000c03f0000000000000000000000000000f03f000000000000d03f000000000000e83f000000000000e03f", "sha256": "03fa5b80633107f56396afe7fa32788af03c33ff3697af078242da8409ff8e08", "shape": [30], "sum": "16.625"},
+   "vertices": {"dtype": "<i4", "sample": "6500000008000000740000005a000000980000003f000000520000001c000000", "sha256": "422fa057dacef6606cd7d35d48ea9d4ba5ad8f93ea2d028710d0a4c2f62299b8", "shape": [30], "sum": "3293.0"}
+  },
   "py.freesurfer.lta_convert": {
    "inverse": {"dtype": "<f8", "sample": "ffffffdf97e5f13f000000e0c2089cbfffffff9f0105c0bf010000001309cd3f000000603207b73f000000c05ec8ea3f00000080c3d718c0000000000000f03f", "sha256": "c266d21bfac628ebbe1435688bd32237e3ab1dc1961ab8fda513d5b4f084b080", "shape": [4, 4], "sum": "4.204107159748673"},
    "itk": {"bytes": 357, "sha256": "e0b7ea906227b5ea34ce165129bdefbe7c49d266055fcb16bdd7e705083aa3c4"},
@@ -5046,6 +5055,26 @@
    "matrix_1": {"dtype": "<f8", "sample": "bd7c5b86f9ffef3fa981ecc335cc5cbf69c19728aef95cbf548df53dead27bbf17f76ac9fa995c3f4a48d95fccffef3f6f16c4d92efc923f000000000000f03f", "sha256": "fcef8bc6099283fcd907ea1b74294c19c334cd92c2770221a8ebf370fcb8b6e4", "shape": [4, 4], "sum": "4.13544567993"},
    "movement_parameters": {"dtype": "<f8", "sample": "000000000000000021a2c336bc8068bf000000000000000000000000000000000000000000000000af8671db37d67b3f910a3cbdfb995cbfd280d30ab2f95cbf", "sha256": "2a06369740b94d6d81822a72bc86d8e2d699434849070afd7ea1574f1cbad516", "shape": [2, 6], "sum": "0.034949949947"},
    "stdout": {"bytes": 0, "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}
+  },
+  "py.io.mgh": {
+   "float32": {"dtype": "|u1", "sample": "000042da10000000", "sha256": "84a8d138489ece271748bf7bb666a536b1f6bd6d3065efecbe5e0c4db6fcf508", "shape": [1964], "sum": "76701.0"},
+   "float32 affine": {"dtype": "<f8", "sample": "00ec5a0e0000f8bfc0b275010000d03f0000000000000000c01eba000000f0bf00225ef0ffffcf3f00225ef0ffffdf3fec19e40600002440000000000000f03f", "sha256": "fc80da7178f42e495eb08adc5b403044b12712432f04dcad710df7e53bc28fdb", "shape": [4, 4], "sum": "8.000000253111859"},
+   "float32 read": {"dtype": "<f4", "sample": "00001c42000001430000a0420000ce420000e842000032430000c04100003443", "sha256": "a8edae42bb02f64ba35c143ad9bd39ac59db2d5d591f7c2f1b4110008f572f4e", "shape": [7, 6, 5, 2], "sum": "54235.0"},
+   "float64": {"dtype": "|u1", "sample": "0000423492000000", "sha256": "9ab6cc6f69f9295e6081006a9cf7918f8e37ae1ff0298bda40b6c794e3d9eab5", "shape": [1964], "sum": "73362.0"},
+   "float64 affine": {"dtype": "<f8", "sample": "00ec5a0e0000f8bfc0b275010000d03f0000000000000000c01eba000000f0bf00225ef0ffffcf3f00225ef0ffffdf3fec19e40600002440000000000000f03f", "sha256": "fc80da7178f42e495eb08adc5b403044b12712432f04dcad710df7e53bc28fdb", "shape": [4, 4], "sum": "8.000000253111859"},
+   "float64 read": {"dtype": "<f4", "sample": "00009242000020420000d042000032430000424300000943000063430000f042", "sha256": "ec13776843af35536eabe83559c3111322e6e191dc09554f696b8433878518ac", "shape": [7, 6, 5, 2], "sum": "54539.0"},
+   "int16": {"dtype": "|u1", "sample": "00000016d10000d5", "sha256": "d1f28b4a0780680827672fd9810420537efd762185002581d5af1126fa968a5a", "shape": [1124], "sum": "57218.0"},
+   "int16 affine": {"dtype": "<f8", "sample": "00ec5a0e0000f8bfc0b275010000d03f0000000000000000c01eba000000f0bf00225ef0ffffcf3f00225ef0ffffdf3fec19e40600002440000000000000f03f", "sha256": "fc80da7178f42e495eb08adc5b403044b12712432f04dcad710df7e53bc28fdb", "shape": [4, 4], "sum": "8.000000253111859"},
+   "int16 read": {"dtype": "<i2", "sample": "6400860029004d001e0062004b00d500", "sha256": "a241d38f67015ed6373371787f9f8c4528175ead6bb5affec4df4d26cd901623", "shape": [7, 6, 5, 2], "sum": "51369.0"},
+   "int32": {"dtype": "|u1", "sample": "00000000000000ed", "sha256": "560049ba899710643065ec022b3102ffdebfcf3320ef3cd6e7c26b95f8f2dc02", "shape": [1964], "sum": "61240.0"},
+   "int32 affine": {"dtype": "<f8", "sample": "00ec5a0e0000f8bfc0b275010000d03f0000000000000000c01eba000000f0bf00225ef0ffffcf3f00225ef0ffffdf3fec19e40600002440000000000000f03f", "sha256": "fc80da7178f42e495eb08adc5b403044b12712432f04dcad710df7e53bc28fdb", "shape": [4, 4], "sum": "8.000000253111859"},
+   "int32 read": {"dtype": "<i4", "sample": "4e000000240000002e00000037000000c100000055000000dd000000ed000000", "sha256": "6f846126b50a5d497c1d7bbe39f8410c8e7f3008d719772f74b6d3e95255ecf9", "shape": [7, 6, 5, 2], "sum": "55394.0"},
+   "uint16": {"dtype": "|u1", "sample": "000000718e000049", "sha256": "e4db49b3f24e95c58460fd926494f1c8b83f9ec52d83ce9451be88687b40030f", "shape": [1124], "sum": "58149.0"},
+   "uint16 affine": {"dtype": "<f8", "sample": "00ec5a0e0000f8bfc0b275010000d03f0000000000000000c01eba000000f0bf00225ef0ffffcf3f00225ef0ffffdf3fec19e40600002440000000000000f03f", "sha256": "fc80da7178f42e495eb08adc5b403044b12712432f04dcad710df7e53bc28fdb", "shape": [4, 4], "sum": "8.000000253111859"},
+   "uint16 read": {"dtype": "<u2", "sample": "79008d0077009300ea006b0000004900", "sha256": "4cf2e77e58ad4b701fb408ec5248eab7522f1933dcea4cd4e3d152cb570bdc2b", "shape": [7, 6, 5, 2], "sum": "52294.0"},
+   "uint8": {"dtype": "|u1", "sample": "00000022f67663e8", "sha256": "381680d920fdf6f2a523ade857985c2e56aacb95c5a39b29022855d61b73996e", "shape": [704], "sum": "59521.0"},
+   "uint8 affine": {"dtype": "<f8", "sample": "00ec5a0e0000f8bfc0b275010000d03f0000000000000000c01eba000000f0bf00225ef0ffffcf3f00225ef0ffffdf3fec19e40600002440000000000000f03f", "sha256": "fc80da7178f42e495eb08adc5b403044b12712432f04dcad710df7e53bc28fdb", "shape": [4, 4], "sum": "8.000000253111859"},
+   "uint8 read": {"dtype": "|u1", "sample": "b2cae07dd77ee2e8", "sha256": "9138537a2bc331d6b5969cdfbb8ad03edf67d7f9d8f545c228aa82f7cac5957c", "shape": [7, 6, 5, 2], "sum": "53676.0"}
   },
   "py.larmorprepx.confounds": {
    "acc_masks/acompcor_wm.nii.gz:data": {"dtype": "<f4", "sample": "0000000000000000000000000000000000000000000000000000000000000000", "sha256": "1c3b2a2750a10ac48cb4252438aed9b71f1253f2066eadbbefcac154cd9841e4", "shape": [32, 30, 28], "sum": "2192.0"},

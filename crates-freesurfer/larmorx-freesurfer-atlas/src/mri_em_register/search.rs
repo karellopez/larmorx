@@ -17,7 +17,7 @@
 #![allow(clippy::needless_range_loop)]
 
 use larmorx_core::cfmt;
-use larmorx_core::defects::FS_1394;
+use larmorx_core::defects::{FS_1394, FS_1759};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::Fatal;
 use larmorx_freesurfer_core::matrix::{Matrix, dot_float, matrix_multiply};
@@ -533,11 +533,18 @@ pub fn find_optimal_linear_xform(
             );
             let _ = r.out.flush();
         }
-        let axis = |lo: f32, hi: f32, d: f64| {
+        // FS-1759: a range of one value (`-trans 0`, `-max_angle 0`) has a step of 0, which FreeSurfer
+        // adds for ever; the value is looked at once, in both modes
+        let mut single = false;
+        let mut axis = |lo: f32, hi: f32, d: f64| {
             let mut v = Vec::new();
             let mut t = f64::from(lo);
             while t <= f64::from(hi) {
                 v.push(t);
+                if sse::add64(t, d) <= t {
+                    single = true;
+                    break;
+                }
                 t = sse::add64(t, d);
             }
             v
@@ -545,6 +552,12 @@ pub fn find_optimal_linear_xform(
         let scales = axis(min_scale, max_scale, delta_scale);
         let angles = axis(min_angle, max_angle, delta_rot);
         let trans = axis(min_trans, max_trans, delta_trans);
+        if single {
+            g.notices.add(
+                &FS_1759,
+                "mri_em_register: a range of the search is one value (-trans 0 or -max_angle 0): it is looked at once (FreeSurfer's search never ends)",
+            );
+        }
         let mut cands: Vec<[[f32; 4]; 4]> = Vec::new();
         let mut params: Vec<[f64; 9]> = Vec::new();
         for &xs in &scales {

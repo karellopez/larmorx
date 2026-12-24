@@ -45,8 +45,9 @@ r.output.vertices.shape, r.sulcal_depth.shape
 ```
 
 Volumes are files (`.mgz`, `.mgh` and NIfTI are read as they are) or images in memory, surfaces files or `lx.freesurfer.Surface`, values
-of vertices files or arrays, transforms files or 4 × 4 matrices between scanner coordinates. To follow FreeSurfer's own chain of files to
-the last bit, give files: an image in memory does not hold everything that a file's header does.
+of vertices files or arrays, transforms files or 4 × 4 matrices between scanner coordinates. `lx.load` and `lx.save` read and write
+`.mgz` and `.mgh` too. To follow FreeSurfer's own chain of files to the last bit, give files: an image in memory does not hold everything
+that a file's header does.
 
 It returns a `MrisInflateResult`: an output that was given a name is its file's `Path`, one that was not is read into memory.
 

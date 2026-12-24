@@ -1,16 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 """``lx.freesurfer``'s functions with FreeSurfer's exact replicas, on a recorded head of recon-all:
-the calls recon-all made of five programs of different kinds (a volume, a surface, a table, a script;
-and a registration that recon-all does not run), against the files it wrote; and the hand-written
+the calls recon-all made, against the files it wrote; the programs it does not call by themselves, against
+the command ``larmorx-freesurfer freesurfer <program> ...`` with the same options; and the hand-written
 functions, whose replica and clean room must give the same values.
 
 It needs the program ``larmorx-freesurfer`` (``LARMORX_FREESURFER_BIN``, or built in
-``crates-freesurfer/target/release``) and the recorded heads, which are only read.
+``crates-freesurfer/target/release``) and the recorded heads, which are only read: every call here has a copy
+of the subject (a name without a folder may go into the subject's own: ``mri_surf2surf --tval b.annot``).
 """
 
 from __future__ import annotations
 
 import os
+import shutil
 from pathlib import Path
 
 import numpy as np
@@ -30,8 +32,8 @@ def _workspace() -> Path:
     return Path(os.environ.get("LARMORX_WORKSPACE", "/nonexistent"))
 
 
-HEAD = _workspace() / "oracles/freesurfer-8.2.0/runs/ds000005-sub-01-classic/subjects/sub-01"
-if not HEAD.is_dir():
+RECORDED = _workspace() / "oracles/freesurfer-8.2.0/runs/ds000005-sub-01-classic/subjects/sub-01"
+if not RECORDED.is_dir():
     pytest.skip("no recorded head", allow_module_level=True)
 if "LARMORX_FREESURFER_BIN" not in os.environ and not BUILT.is_file():
     pytest.skip("larmorx-freesurfer is not built", allow_module_level=True)
@@ -39,6 +41,24 @@ if "LARMORX_FREESURFER_BIN" not in os.environ and not BUILT.is_file():
 pytestmark = pytest.mark.filterwarnings("ignore::larmorx.UpstreamDefectWarning")
 fs = lx.freesurfer
 FAITHFUL = {"upstream_defects": "reproduce", "n_threads": 4}
+
+
+@pytest.fixture(scope="module", autouse=True)
+def head(tmp_path_factory):
+    """The copy of the recorded subject that the tests use, as ``HEAD``."""
+    global HEAD, T1, BRAIN, ASEG, IN
+    subjects = tmp_path_factory.mktemp("subjects")
+    HEAD = subjects / RECORDED.name
+    for part in ("surf", "label", "stats", "mri/transforms", "mri/orig"):
+        shutil.copytree(RECORDED / part, HEAD / part)
+    for volume in (RECORDED / "mri").glob("*.mgz"):
+        shutil.copyfile(volume, HEAD / "mri" / volume.name)
+    average = os.path.realpath(RECORDED.parent / "fsaverage")
+    shutil.copytree(average, subjects / "fsaverage", ignore=shutil.ignore_patterns("mri*", "xhemi"))
+    IN = {"subjects_dir": subjects, **FAITHFUL}
+    T1, BRAIN, ASEG = (HEAD / f"mri/{n}.mgz" for n in ("T1", "brainmask", "aseg.presurf"))
+    yield
+    shutil.rmtree(subjects)
 
 
 @pytest.fixture(autouse=True)
@@ -52,6 +72,9 @@ def program(monkeypatch):
         "FREESURFER_HOME",
         str(_workspace() / "oracles/freesurfer-8.2.0/root/usr/local/freesurfer/8.2.0"),
     )
+
+
+HEAD = RECORDED  # (the copy, once a test runs)
 
 
 def voxels(path: Path) -> np.ndarray:
@@ -144,7 +167,177 @@ def test_mri_coreg(tmp_path: Path) -> None:
     assert np.allclose(r.output.matrix, np.eye(4), atol=0.5)
 
 
-T1, BRAIN, ASEG = HEAD / "mri/T1.mgz", HEAD / "mri/brainmask.mgz", HEAD / "mri/aseg.presurf.mgz"
+def command(folder: Path, tool: str, said: str) -> None:
+    """The program ``tool`` run with the words of ``said`` in ``folder``, the head's subjects its own."""
+    _replica.run(
+        _replica.select("freesurfer", tool, "replica"),
+        said.format(head=HEAD).split(),
+        cwd=folder,
+        env={"SUBJECTS_DIR": str(HEAD.parent)},
+        n_threads=4,
+        upstream_defects="reproduce",
+    )
+
+
+@pytest.mark.parametrize("memory", [False, True])
+def test_mri_convert(memory: bool) -> None:
+    """recon-all's second step, from the file and from the file read into memory."""
+    raw = HEAD / "mri/rawavg.mgz"
+    r = fs.mri_convert(lx.load(raw) if memory else raw, conform=True, **FAITHFUL)
+    recorded = lx.load(HEAD / "mri/orig.mgz")
+    assert r.output.data.dtype == np.uint8 and np.array_equal(r.output.data, recorded.data)
+    assert np.allclose(r.output.affine, recorded.affine, atol=1e-5)
+
+
+def test_mri_vol2vol(tmp_path: Path) -> None:
+    raw, orig = HEAD / "mri/rawavg.mgz", HEAD / "mri/orig.mgz"
+    r = fs.mri_vol2vol(orig, raw, regheader=True, interp="nearest", trans=(1, 0, 0), **IN)
+    said = "--mov {head}/mri/orig.mgz --targ {head}/mri/rawavg.mgz --regheader --interp nearest"
+    command(tmp_path, "mri_vol2vol", f"{said} --trans 1 0 0 --o o.mgz")
+    assert np.array_equal(r.output.data, voxels(tmp_path / "o.mgz")) and r.output.data.any()
+    assert r.output.data.shape == voxels(raw).shape
+
+
+def test_mri_vol2surf(tmp_path: Path) -> None:
+    given = {"regheader": "sub-01", "projfrac": 0.5, "interp": "trilinear", "cortex": True}
+    r = fs.mri_vol2surf(HEAD / "mri/norm.mgz", "lh", nvox=True, **given, **IN)
+    said = "--mov {head}/mri/norm.mgz --regheader sub-01 --hemi lh --projfrac 0.5 --cortex"
+    command(tmp_path, "mri_vol2surf", f"{said} --interp trilinear --o o.mgh --nvox n.txt")
+    assert np.array_equal(r.output, voxels(tmp_path / "o.mgh").ravel()) and r.output.any()
+    assert r.nvox == (tmp_path / "n.txt").read_text()
+    # a vertex of the middle of the cortex: between the mean of white matter (110) and fluid
+    assert 60 < np.median(r.output[r.output > 0]) < 110
+
+
+def test_mri_surf2surf(tmp_path: Path) -> None:
+    given = {"sval": HEAD / "surf/lh.thickness", "sfmt": "curv", "nsmooth_out": 3}
+    r = fs.mri_surf2surf("sub-01", "fsaverage", "lh", **given, **IN)
+    said = "--srcsubject sub-01 --trgsubject fsaverage --hemi lh --sfmt curv --nsmooth-out 3"
+    command(tmp_path, "mri_surf2surf", f"{said} --sval {{head}}/surf/lh.thickness --tval o.mgh")
+    assert np.array_equal(r.output, voxels(tmp_path / "o.mgh").ravel())
+    assert r.output.shape == (163842,) and 1 < np.median(r.output) < 4
+    # the same from an array
+    given = {"sval": fs.read_values(HEAD / "surf/lh.thickness"), "nsmooth_out": 3}
+    again = fs.mri_surf2surf("sub-01", "fsaverage", "lh", **given, **IN)
+    assert np.array_equal(again.output, r.output)
+    # an annotation back from fsaverage
+    named = tmp_path / "a.annot"
+    fs.mri_surf2surf("fsaverage", "sub-01", "lh", named, sval_annot="aparc", **IN)
+    said = "--srcsubject fsaverage --trgsubject sub-01 --hemi lh --sval-annot aparc"
+    command(tmp_path, "mri_surf2surf", f"{said} --tval ./b.annot")
+    assert named.read_bytes() == (tmp_path / "b.annot").read_bytes()
+
+
+def test_mris_convert(tmp_path: Path) -> None:
+    white = HEAD / "surf/lh.white"
+    r = fs.mris_convert(white, to_scanner=True, **FAITHFUL)
+    command(tmp_path, "mris_convert", "--to-scanner {head}/surf/lh.white ./lh.o")
+    direct = fs.read_surface(tmp_path / "lh.o")
+    assert r.output.vertices.tobytes() == direct.vertices.tobytes()
+    assert np.array_equal(r.output.faces, direct.faces)
+    # there and back through GIFTI
+    fs.mris_convert(white, tmp_path / "lh.w.gii", **FAITHFUL)
+    back = fs.mris_convert(tmp_path / "lh.w.gii", **FAITHFUL).output
+    assert back.vertices.tobytes() == fs.read_surface(white).vertices.tobytes()
+    # an overlay
+    out = tmp_path / "lh.t.asc"
+    fs.mris_convert(white, out, overlays=[HEAD / "surf/lh.thickness"], **FAITHFUL)
+    said = "-c {head}/surf/lh.thickness {head}/surf/lh.white ./lh.u.asc"
+    command(tmp_path, "mris_convert", said)
+    assert out.read_text() == (tmp_path / "lh.u.asc").read_text()
+    column = np.loadtxt(out)[:, -1]
+    assert np.allclose(column, fs.read_values(HEAD / "surf/lh.thickness"), atol=1e-4)
+
+
+def test_bbregister(tmp_path: Path) -> None:
+    given = {"init_header": True, "t1": True, "lh_only": True, "nsub": 50, "nmax": 1}
+    r = fs.bbregister(HEAD / "mri/norm.mgz", "sub-01", no_brute2=True, initcost=True, **given, **IN)
+    said = "--s sub-01 --mov {head}/mri/norm.mgz --init-header --t1 --lh-only --nsub 50 --nmax 1"
+    command(tmp_path, "bbregister", f"{said} --no-brute2 --lta o.lta --initcost c.txt")
+    direct = fs.lta_convert(tmp_path / "o.lta", implementation="clean-room")
+    assert np.array_equal(r.output.matrix, direct.matrix)
+    assert r.initcost == (tmp_path / "c.txt").read_text() and "MinCost: " in r.log
+    # the subject's own volume: the transform ends near the identity
+    assert np.allclose(r.output.matrix, np.eye(4), atol=0.5)
+
+
+def test_mri_label2label(tmp_path: Path) -> None:
+    """recon-all's call for one of fsaverage's labels, against the label it wrote."""
+    given = {"hemisphere": "lh", "regmethod": "surface"}
+    label = HEAD.parent / "fsaverage/label/lh.BA1_exvivo.label"
+    r = fs.mri_label2label(label, "fsaverage", "sub-01", **given, outmask=True, **IN)
+    recorded = fs.read_label(HEAD / "label/lh.BA1_exvivo.label")
+    assert np.array_equal(r.output.vertices, recorded.vertices)
+    assert np.array_equal(r.output.positions, recorded.positions)
+    assert np.array_equal(np.flatnonzero(r.outmask), np.unique(recorded.vertices))
+    # from memory
+    again = fs.mri_label2label(fs.read_label(label), "fsaverage", "sub-01", **given, **IN)
+    assert np.array_equal(again.output.vertices, recorded.vertices)
+
+
+def test_mri_label2vol(tmp_path: Path) -> None:
+    labels = [HEAD / f"label/lh.{n}.label" for n in ("BA1_exvivo", "V1_exvivo")]
+    given = {"identity": True, "fillthresh": 0.3, "hemisphere": "lh", "subject": "sub-01"}
+    norm = HEAD / "mri/norm.mgz"
+    r = fs.mri_label2vol(norm, labels=labels, proj=("frac", 0, 1, 0.1), hits=True, **given, **IN)
+    said = "--temp {head}/mri/norm.mgz --label {head}/label/lh.BA1_exvivo.label --identity"
+    said += " --label {head}/label/lh.V1_exvivo.label --fillthresh 0.3 --hemi lh --subject sub-01"
+    command(tmp_path, "mri_label2vol", f"{said} --proj frac 0 1 0.1 --o o.mgz --hits h.mgz")
+    assert np.array_equal(r.output.data, voxels(tmp_path / "o.mgz"))
+    assert np.array_equal(r.hits.data, voxels(tmp_path / "h.mgz"))
+    assert sorted(np.unique(r.output.data)) == [0, 1, 2]
+
+
+def test_mri_volsynth(tmp_path: Path) -> None:
+    given = {"dim": (20, 18, 16, 2), "res": (2, 2, 3, 2), "seed": 53, "fwhm": 5}
+    r = fs.mri_volsynth(pdf="gaussian", **given, **FAITHFUL)
+    said = "--dim 20 18 16 2 --res 2 2 3 2 --pdf gaussian --seed 53 --fwhm 5 --o o.mgh"
+    command(tmp_path, "mri_volsynth", said)
+    assert np.array_equal(r.output.data, voxels(tmp_path / "o.mgh"))
+    assert r.output.data.shape == (20, 18, 16, 2) and r.output.data.any()
+
+
+def test_mri_robust_register(tmp_path: Path) -> None:
+    nu, t1 = HEAD / "mri/nu.mgz", HEAD / "mri/T1.mgz"
+    given = {"satit": True, "iscale": True, "maxsize": 64}
+    r = fs.mri_robust_register(nu, t1, weights=True, **given, **FAITHFUL)
+    said = "--mov {head}/mri/nu.mgz --dst {head}/mri/T1.mgz --satit --iscale --maxsize 64"
+    command(tmp_path, "mri_robust_register", f"{said} --lta o.lta --weights w.mgz")
+    direct = fs.lta_convert(tmp_path / "o.lta", implementation="clean-room")
+    assert np.array_equal(r.output.matrix, direct.matrix)
+    assert np.array_equal(r.weights.data, voxels(tmp_path / "w.mgz"))
+    assert np.allclose(r.output.matrix, np.eye(4), atol=0.5)
+
+
+def test_mri_robust_template(tmp_path: Path) -> None:
+    pair = [HEAD / "mri/nu.mgz", HEAD / "mri/T1.mgz"]
+    ltas = [tmp_path / "a.lta", tmp_path / "b.lta"]
+    given = {"satit": True, "iscale": True, "average": 1, "inittp": 1, "noit": True}
+    r = fs.mri_robust_template(pair, subsample=100, transforms=ltas, **given, **FAITHFUL)
+    said = "--mov {head}/mri/nu.mgz {head}/mri/T1.mgz --satit --iscale --average 1 --inittp 1"
+    said += " --noit --subsample 100 --template o.mgz --lta c.lta d.lta"
+    command(tmp_path, "mri_robust_template", said)
+    assert np.array_equal(r.output.data, voxels(tmp_path / "o.mgz")) and r.output.data.any()
+    for a, b in zip(ltas, ("c.lta", "d.lta"), strict=True):
+        matrices = [
+            fs.lta_convert(p, implementation="clean-room").matrix for p in (a, tmp_path / b)
+        ]
+        assert np.array_equal(*matrices)
+
+
+def test_recon_all(tmp_path: Path) -> None:
+    """recon-all's first steps on the recorded head's image, against the volume it made; and the steps
+    the first two parts would take."""
+    given = {"v8": False, "openmp": 2, "subjects_dir": tmp_path, **FAITHFUL}
+    raw = HEAD / "mri/orig/001.mgz"
+    r = fs.recon_all("new", images=[lx.load(raw)], flags=["-motioncor"], **given)
+    assert r.folder == tmp_path / "new" and "finished without error" in r.log
+    assert np.array_equal(voxels(r.folder / "mri/orig.mgz"), voxels(HEAD / "mri/orig.mgz"))
+    r = fs.recon_all("new", autorecon1=True, autorecon2=True, dontrun=True, **given)
+    steps = [line for line in r.log.splitlines() if line.startswith("#@# ")]
+    assert len(steps) > 25 and any("Tessellate lh" in s for s in steps), steps
+
+
 #: The hand-written functions: a call of each, and what is compared of its result.
 BOTH = {
     "mri_mask": lambda **k: fs.mri_mask(T1, BRAIN, **k).data,

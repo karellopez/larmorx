@@ -4,7 +4,7 @@ Status: complete (queue item 3.5-33, a tcsh script). Written by the replica's au
 
 `pctsurfcon --s <subject> [options]` gives the contrast between white and grey matter, 100 (W - G) / (0.5 (W + G)), at each vertex, and its statistics by `aparc`'s structures; recon-all runs it once per hemisphere.
 
-1. No argument: the usage, status 1. The version test first (status 0), then the help test (the usage and the help's text, without the version; status 1). `sources.csh`.
+1. No argument: the usage, status 1. The version test first (status 0), then the help test (the usage and the help's text, without the version; status 1). `sources.csh` (`specs/mergeseg.md` §2).
 2. Options: `--s <subject>` (its last component); `--fsvol <name>` (`rawavg`) or `--mov <volume>`; `--reg <file>` (also sets the subject: the word after `subject` in a transform, else the file's first line); `--b <name>` (`w-g.pct`); `--no-mask`; `--lh-only`, `--no-rh`, `--rh-only`, `--no-lh`;
    `--gm-proj-frac <x>` (0.3), `--gm-proj-abs <mm>`, `--wm-proj-abs <mm>` (1); `--mgh`, `--mgz`, `--nii.gz`; `--nearest`, `--trilin`, `--trilinear`; `--neg`, `--pos`; `--pial`; `--tmp`, `--tmpdir <folder>` (no cleanup), `--nocleanup`; `--nolog`; `--debug` (not reproduced).
    Printed, status 1: `ERROR: flag <flag> requires one argument`; `ERROR: cannot find <file>`; `ERROR: Flag <flag> unrecognized.` and the arguments; `ERROR: must spec a subject id`; `ERROR: cannot find <subject> in <folder>`; `ERROR: cannot --gm-proj-abs and --gm-proj-frac`.

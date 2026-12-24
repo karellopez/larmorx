@@ -660,7 +660,7 @@ id = "freesurfer-mri-ca-label-clean-room"
 title = "FreeSurfer's mri_ca_label (every voxel of a head labelled with its brain structure, recon-all's subcortical labels)"
 eco = "freesurfer"
 use = ["larmorx freesurfer mri_ca_label", "lx.freesurfer.mri_ca_label"]
-how = "clean room, `experimental` (2026-12-23: recon-all's call and the options that change the atlas, the passes, the labels and the files, with every message, exit status and failure case; the options recon-all's classic stream does not use end with a message where their method is not made yet; written from one specification of the whole program; FS-01, FS-271 and FS-332 corrected by default); the replica will be in `larmorx-freesurfer`"
+how = "clean room, `experimental` (2026-12-24: recon-all's call and the options that change the atlas, the input, the passes, the labels and the files, with every message, exit status and failure case; the options whose method is not made yet, none of them recon-all's, end with a message; written from one specification of the whole program; FS-01, FS-271 and FS-332 corrected by default); the replica will be in `larmorx-freesurfer`"
 validation = "[{freesurfer-mri-ca-label-clean-room.pass} of {freesurfer-mri-ca-label-clean-room.compared}](record:freesurfer-mri-ca-label-clean-room) compared cases pass, {freesurfer-mri-ca-label-clean-room.expected} more are expected divergences: FreeSurfer's labels voxel for voxel on six heads with four versions of each, after every step of the method, with thirteen other morphs of each head, and with its options on a small atlas; FreeSurfer's own labels change in one labelled voxel of a hundred when it visits the voxels in another order"
 
 [[tool]]

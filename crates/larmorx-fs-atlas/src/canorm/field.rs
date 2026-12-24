@@ -14,6 +14,7 @@ use rayon::prelude::*;
 use super::cli::{Name, WHITE, crash};
 use super::points::{Head, Points};
 use super::space::{Space, nint};
+use super::spread::{Control, Past, Region, Smooth};
 use crate::em::cli::f;
 use crate::em::intensity;
 use crate::em::program::{End, file_name, line};
@@ -39,128 +40,161 @@ fn short(p: &mut Process, b: f32) -> i16 {
     p.nint(f64::from(b)) as i16
 }
 
-/// Control points and the field's value at each.
-struct Control {
-    bias: Vec<i16>,
-    marked: Vec<u8>,
+/// The field's mean over the control points, and the points further from it than `far` deviations left out.
+fn leave_outliers(p: &mut Process, control: &mut Control, far: f64) {
+    let at = control.marked();
+    if at.is_empty() {
+        line(p, "0 of 0 control points discarded");
+        return;
+    }
+    let n = at.len() as f64;
+    let mean = at.iter().map(|v| f64::from(v.1)).sum::<f64>() / n;
+    let squares: f64 = at
+        .iter()
+        .map(|v| f64::from(f32::from(v.1) * f32::from(v.1)))
+        .sum();
+    let deviation = (squares / n - mean * mean).sqrt();
+    line(
+        p,
+        format!(
+            "bias field = {} +- {}",
+            f("%2.3f", mean / 1000.0),
+            f("%2.3f", deviation / 1000.0)
+        ),
+    );
+    let mut left = 0;
+    for &(o, v) in &at {
+        if (f64::from(v) - mean).abs() > far * deviation {
+            control.unmark(o);
+            left += 1;
+        }
+    }
+    line(
+        p,
+        format!("{left} of {} control points discarded", at.len()),
+    );
 }
 
-impl Control {
-    fn new(voxels: usize) -> Control {
-        Control {
-            bias: vec![ONE; voxels],
-            marked: vec![0; voxels],
-        }
+/// The control points as FreeSurfer's two volumes on the grid of `like`: the field (1000 without a point) and
+/// where the points are.
+fn volumes(p: &mut Process, control: &Control, like: &Mri) -> Result<(Mri, Mri), End> {
+    let g = &like.geom;
+    let voxels = extent(like).iter().product();
+    let (mut bias, mut marked) = (vec![ONE; voxels], vec![0u8; voxels]);
+    for (o, v) in control.marked() {
+        (bias[o], marked[o]) = (v, 1);
     }
-
-    /// The field's mean over the control points, and the points further from it than `far` deviations
-    /// left out.
-    fn leave_outliers(&mut self, p: &mut Process, far: f64) {
-        let of = |o: usize| f64::from(self.bias[o]);
-        let at: Vec<usize> = (0..self.marked.len())
-            .filter(|&o| self.marked[o] != 0)
-            .collect();
-        if at.is_empty() {
-            line(p, "0 of 0 control points discarded");
-            return;
-        }
-        let n = at.len() as f64;
-        let mean = at.iter().map(|&o| of(o)).sum::<f64>() / n;
-        let squares: f64 = at
-            .iter()
-            .map(|&o| f64::from(self.bias[o] as f32 * self.bias[o] as f32))
-            .sum();
-        let deviation = (squares / n - mean * mean).sqrt();
-        line(
-            p,
-            format!(
-                "bias field = {} +- {}",
-                f("%2.3f", mean / 1000.0),
-                f("%2.3f", deviation / 1000.0)
-            ),
-        );
-        let mut left = 0;
-        for &o in &at {
-            if (f64::from(self.bias[o]) - mean).abs() > far * deviation {
-                (self.bias[o], self.marked[o]) = (ONE, 0);
-                left += 1;
-            }
-        }
-        line(
-            p,
-            format!("{left} of {} control points discarded", at.len()),
-        );
-    }
-
-    /// The two as volumes on the grid of `like`.
-    fn volumes(self, p: &mut Process, like: &Mri) -> Result<(Mri, Mri), End> {
-        let g = &like.geom;
-        let mut one = |kind: i32, voxels: Vec<u8>| -> Result<Mri, End> {
-            let mut m = p.mri_alloc(g.width, g.height, g.depth, kind, 1, true)?;
-            p.mri_copy_header(like, Some(&mut m))?;
-            m.voxels = Some(voxels);
-            Ok(m)
-        };
-        let bias = one(
-            types::SHORT,
-            self.bias.iter().flat_map(|v| v.to_le_bytes()).collect(),
-        )?;
-        let marked = one(types::UCHAR, self.marked)?;
-        Ok((bias, marked))
-    }
+    let mut one = |kind: i32, voxels: Vec<u8>| -> Result<Mri, End> {
+        let mut m = p.mri_alloc(g.width, g.height, g.depth, kind, 1, true)?;
+        p.mri_copy_header(like, Some(&mut m))?;
+        m.voxels = Some(voxels);
+        Ok(m)
+    };
+    let bias = one(
+        types::SHORT,
+        bias.iter().flat_map(|v| v.to_le_bytes()).collect(),
+    )?;
+    Ok((bias, one(types::UCHAR, marked)?))
 }
 
-/// `v` smoothed by a Gaussian of `sigma` voxels.
-fn gaussian(p: &mut Process, mut v: Mri, sigma: f32) -> Result<Mri, End> {
+/// The weights of a Gaussian of `sigma` voxels.
+fn weights(p: &mut Process, sigma: f32) -> Result<Vec<f32>, End> {
     let kernel = p.mri_gaussian_1d(sigma, 100)?;
-    let threads = rayon::current_num_threads();
-    let out = p.mri_convolve_gaussian(&mut v, Dst::New, &kernel, threads)?;
-    Ok(whole(out, v))
-}
-
-/// The field between the control points: each voxel the nearest ones', smoothed on every second voxel.
-fn spread(p: &mut Process, control: Control, like: &Mri) -> Result<Mri, End> {
-    let (mut bias, mut marked) = control.volumes(p, like)?;
-    let threads = rayon::current_num_threads();
-    let filled = p.mri_voronoi_diagram(&mut bias, &mut marked, Dst::Src, threads)?;
-    let mut bias = whole(filled, bias);
-    let small = p.mri_downsample2(&mut bias, Dst::New)?;
-    let small = whole(small, bias);
-    let mut smooth = gaussian(p, small, 16.0)?;
-    let large = p.mri_upsample2(&mut smooth, Dst::New)?;
-    Ok(whole(large, smooth))
+    Ok(intensity::values(&kernel))
 }
 
 fn extent(m: &Mri) -> [usize; 3] {
     [m.geom.width, m.geom.height, m.geom.depth].map(|v| v.max(0) as usize)
 }
 
-/// A frame normalised so that the voxels of a mask are white matter (§5): what its volume's type holds of it.
-pub fn from_mask(
+/// The box of the voxels that are not 0: no others change.
+fn filled(frame: &[f32], [w, h, _]: [usize; 3]) -> Region {
+    let none = ([usize::MAX; 3], [0; 3]);
+    let join = |a: ([usize; 3], [usize; 3]), b: ([usize; 3], [usize; 3])| {
+        (
+            [0, 1, 2].map(|k| a.0[k].min(b.0[k])),
+            [0, 1, 2].map(|k| a.1[k].max(b.1[k])),
+        )
+    };
+    let (lo, hi) = frame
+        .par_chunks((w * h).max(1))
+        .enumerate()
+        .map(|(z, slice)| {
+            let mut all = none;
+            for (y, row) in slice.chunks(w).enumerate() {
+                let some = |v: &f32| *v != 0.0;
+                if let (Some(a), Some(b)) = (row.iter().position(some), row.iter().rposition(some))
+                {
+                    all = join(all, ([a, y, z], [b + 1, y + 1, z + 1]));
+                }
+            }
+            all
+        })
+        .reduce(|| none, join);
+    if lo[0] == usize::MAX {
+        return Region {
+            from: [0; 3],
+            size: [0; 3],
+        };
+    }
+    Region {
+        from: lo,
+        size: [0, 1, 2].map(|k| hi[k] - lo[k]),
+    }
+}
+
+/// The part of a frame the field is needed for: its voxels that are not 0; all of them where a real number of 0 can
+/// change its sign.
+fn needed(frame: &[f32], dims: [usize; 3], kind: i32, control: &Control) -> Region {
+    if kind == types::FLOAT && control.marked().iter().any(|v| v.1 < 0) {
+        return Region {
+            from: [0; 3],
+            size: dims,
+        };
+    }
+    filled(frame, dims)
+}
+
+/// Each voxel of a frame in a box made anew from its value and the field there.
+fn times(
+    frame: &mut [f32],
+    [w, h, _]: [usize; 3],
+    field: &Smooth,
+    make: impl Fn(f32, f32) -> f32 + Sync,
+) {
+    let (from, size) = (field.at.from, field.at.size);
+    if field.at.is_empty() {
+        return;
+    }
+    frame
+        .par_chunks_mut(w * h)
+        .skip(from[2])
+        .zip(field.v.par_chunks(size[0] * size[1]))
+        .for_each(|(slice, field)| {
+            for (y, field) in field.chunks(size[0]).enumerate() {
+                let row = &mut slice[(from[1] + y) * w + from[0]..][..size[0]];
+                for (v, &b) in row.iter_mut().zip(field) {
+                    *v = make(*v, f32::from(b) / 1000.0);
+                }
+            }
+        });
+}
+
+/// A frame normalised so that the voxels of a mask are white matter (§5), as its volume's type holds it.
+fn from_mask(
     p: &mut Process,
     head: &Mri,
-    frame: &[f32],
+    frame: &mut [f32],
     mask: &[bool],
-    out: &mut Vec<u8>,
+    control: &mut Control,
 ) -> Result<(), End> {
     let dims = extent(head);
-    let mut control = Control::new(frame.len());
+    control.clear();
     for o in (0..frame.len()).filter(|&o| mask[o]) {
-        control.marked[o] = 1;
-        control.bias[o] = short(p, (110_000.0 / f64::from(frame[o])) as f32);
+        control.mark(o, short(p, (110_000.0 / f64::from(frame[o])) as f32));
     }
-    control.leave_outliers(p, 2.0);
-    let field = spread(p, control, head)?;
-    let field = gaussian(p, field, 2.0)?;
-    let wide = extent(&field);
-    let field = intensity::values(&field);
-    if wide != dims {
-        p.note(
-            &FS_1475,
-            "a segmentation's field of odd extent: its nearest voxel past its end",
-        );
-    }
-    let outside = p.mode().reproduce().then_some(f32::from(ONE));
+    leave_outliers(p, control, 2.0);
+    let kernels = (weights(p, 16.0)?, weights(p, 2.0)?);
     if !matches!(
         head.kind,
         types::UCHAR | types::SHORT | types::USHRT | types::FLOAT
@@ -188,43 +222,59 @@ pub fn from_mask(
         p.put_err(&text);
         return Err(End::Status(1));
     }
-    let slices: Vec<Vec<u8>> = (0..dims[2])
-        .into_par_iter()
-        .map(|z| {
-            let mut out = Vec::with_capacity(dims[0] * dims[1] * head.bytes_per_vox as usize);
-            for y in 0..dims[1] {
-                for x in 0..dims[0] {
-                    let at = [x, y, z];
-                    let past = (0..3).any(|a| at[a] >= wide[a]);
-                    let b = match outside {
-                        Some(v) if past => v,
-                        _ => {
-                            let at = [0, 1, 2].map(|a| at[a].min(wide[a].max(1) - 1));
-                            field[(at[2] * wide[1] + at[1]) * wide[0] + at[0]]
-                        }
-                    } / 1000.0;
-                    let v = f64::from(frame[(z * dims[1] + y) * dims[0] + x]) * f64::from(b);
-                    match head.kind {
-                        types::UCHAR => out.push((v.clamp(0.0, 255.0) + 0.5) as u8),
-                        types::FLOAT => out.extend_from_slice(&(v as f32).to_le_bytes()),
-                        _ => {
-                            let n = if v >= 0.0 { v + 0.5 } else { v - 0.5 } as i32;
-                            out.extend_from_slice(&(n as i16).to_le_bytes());
-                        }
-                    }
-                }
+    // (the field is a voxel short on an axis of odd extent)
+    let grid = dims.map(|n| n / 2 * 2);
+    let kind = head.kind;
+    let make = move |v: f32, b: f32| {
+        let v = f64::from(v) * f64::from(b);
+        let nint = |v: f64| (if v >= 0.0 { v + 0.5 } else { v - 0.5 }) as i32;
+        match kind {
+            types::UCHAR => nint(v.clamp(0.0, 255.0)) as f32,
+            types::SHORT => f32::from(nint(v) as i16),
+            types::USHRT => f32::from(nint(v) as u16),
+            _ => v as f32,
+        }
+    };
+    let at = needed(frame, dims, kind, control);
+    if grid == dims {
+        let field = control.smoothed(at, (&kernels.0, &kernels.1), (dims, Past::Repeated));
+        times(frame, dims, &field, make);
+        return Ok(());
+    }
+    p.note(
+        &FS_1475,
+        "a segmentation's field of odd extent: its nearest voxel past its end",
+    );
+    let past = p.mode().reproduce().then_some(f32::from(ONE));
+    let all = Region {
+        from: [0; 3],
+        size: grid,
+    };
+    let field = control.smoothed(all, (&kernels.0, &kernels.1), (grid, Past::Repeated));
+    let [w, h, _] = dims;
+    for (o, v) in frame.iter_mut().enumerate() {
+        let u = [o % w, o / w % h, o / w / h];
+        let b = match past {
+            Some(b) if (0..3).any(|a| u[a] >= grid[a]) => b,
+            _ if all.is_empty() => 0.0,
+            _ => {
+                let u = [0, 1, 2].map(|a| u[a].min(grid[a] - 1));
+                f32::from(field.v[(u[2] * grid[1] + u[1]) * grid[0] + u[0]])
             }
-            out
-        })
-        .collect();
-    out.extend(slices.into_iter().flatten());
+        };
+        *v = make(*v, b / 1000.0);
+    }
     Ok(())
 }
 
 /// The head normalised so that a segmentation's white matter is as bright as it should be (§5).
-pub fn from_segmentation(p: &mut Process, head: &Mri, seg: &Mri) -> Result<Mri, End> {
+pub fn from_segmentation(
+    p: &mut Process,
+    head: &Mri,
+    frames: &mut Vec<Vec<f32>>,
+    seg: &Mri,
+) -> Result<(), End> {
     let labels = intensity::values(seg);
-    let dims = extent(head);
     let g = &seg.geom;
     let mut both = vec![0u8; labels.len()];
     for label in [2.0f32, 41.0] {
@@ -260,23 +310,16 @@ pub fn from_segmentation(p: &mut Process, head: &Mri, seg: &Mri) -> Result<Mri, 
         }
     }
     drop(opened);
-    let frames = intensity::frames(head);
     let marked =
         |m: &Mri| -> Vec<bool> { intensity::values(m).iter().map(|&v| v >= 1.0).collect() };
-    let mut out = p.mri_alloc_sequence(
-        head.geom.width,
-        head.geom.height,
-        head.geom.depth,
-        head.kind,
-        head.nframes,
-    )?;
-    p.mri_copy_header(head, Some(&mut out))?;
-    let mut bytes = Vec::new();
+    let mut control = Control::new(extent(head));
     let from = marked(&mask);
-    for frame in &frames {
-        from_mask(p, head, frame, &from, &mut bytes)?;
+    let mut first = frames.clone();
+    for frame in &mut first {
+        from_mask(p, head, frame, &from, &mut control)?;
     }
-    out.voxels = Some(bytes);
+    let mut out = head.clone();
+    out.voxels = Some(stored_as(&first, head.kind));
     let threads = rayon::current_num_threads();
     p.mri_norm_gently_find_points(
         &mut out,
@@ -287,19 +330,26 @@ pub fn from_segmentation(p: &mut Process, head: &Mri, seg: &Mri) -> Result<Mri, 
         None,
         threads,
     )?;
+    drop(out);
     let mut from = marked(&mask);
     let values = intensity::values(&mask);
     for (o, m) in from.iter_mut().enumerate() {
         *m &= nint(values[o]) == 0 || SEGMENTED.contains(&(labels[o] as i32));
     }
-    debug_assert_eq!(from.len(), dims.iter().product::<usize>());
-    let frames = intensity::frames(&out);
-    let mut bytes = Vec::new();
-    for frame in &frames {
-        from_mask(p, head, frame, &from, &mut bytes)?;
+    for frame in &mut first {
+        from_mask(p, head, frame, &from, &mut control)?;
     }
-    out.voxels = Some(bytes);
-    Ok(out)
+    *frames = first;
+    Ok(())
+}
+
+/// Frames as a volume of the type `kind` holds them.
+pub fn stored_as(frames: &[Vec<f32>], kind: i32) -> Vec<u8> {
+    let mut out = Vec::new();
+    for v in frames.iter().flatten() {
+        intensity::store(&mut out, *v, kind);
+    }
+    out
 }
 
 /// How a pass's control points become a field.
@@ -311,44 +361,45 @@ pub struct How<'a> {
     pub place: &'a Place,
 }
 
-/// The head normalised so that every control point has its class's mean (§10).
+/// The head normalised so that every control point has its class's mean (§10). `like`: the volume whose frames
+/// the head holds.
 pub fn from_points(
     p: &mut Process,
     how: &How<'_>,
     (atlas, space): (&Atlas, &Space),
     points: &mut Points,
-    volume: &mut Mri,
-    head: &Head,
+    like: &Mri,
+    head: &mut Head,
+    control: &mut Control,
 ) -> Result<(), End> {
     let dims = head.dims;
     let inputs = atlas.ninputs;
-    let mut bytes = Vec::with_capacity(volume.voxels.as_ref().map_or(0, Vec::len));
-    for (r, frame) in head.frames.iter().enumerate() {
-        let mut control = Control::new(frame.len());
+    let mut marks = crate::diag::Marks::new("LARMORX_CANORM_TIMES");
+    for r in 0..head.frames.len() {
+        control.clear();
         let mut by_hand = 0;
         if let Some(name) = how.points {
             let Some(name) = name else {
                 return Err(crash());
             };
-            let g = &volume.geom;
+            let g = &like.geom;
             let mut marks = p.mri_alloc(g.width, g.height, g.depth, types::UCHAR, 1, true)?;
-            p.mri_copy_header(volume, Some(&mut marks))?;
+            p.mri_copy_header(like, Some(&mut marks))?;
             // (their values are asked of the empty control volume)
             p.mri_3d_use_file_points(&mut marks, &file_name(name, how.place))?;
             by_hand = p.mri_norm_add_file_points(&mut marks, 1, None)?;
-            control.marked = marks.voxels.unwrap_or_default();
-            for o in (0..frame.len()).filter(|&o| control.marked[o] != 0) {
-                let v = f64::from(frame[o]);
+            let marks = marks.voxels.unwrap_or_default();
+            for o in (0..marks.len()).filter(|&o| marks[o] != 0) {
+                let v = f64::from(head.frames[r][o]);
                 if how.only {
-                    control.bias[o] = short(p, (110_000.0 / v) as f32);
+                    control.mark(o, short(p, (110_000.0 / v) as f32));
                     continue;
                 }
                 let at = [o % dims[0], o / dims[0] % dims[1], o / dims[0] / dims[1]];
-                let Some(mean) = likeliest_mean(atlas, space, at, r) else {
-                    continue;
-                };
-                let b = (1000.0 * (f64::from(mean) / nonzero(v))) as f32;
-                control.bias[o] = short(p, b.clamp(750.0, 1250.0));
+                let b = likeliest_mean(atlas, space, at, r).map_or(f32::from(ONE), |mean| {
+                    ((1000.0 * (f64::from(mean) / nonzero(v))) as f32).clamp(750.0, 1250.0)
+                });
+                control.mark(o, short(p, b));
             }
         }
         for i in 0..points.len() {
@@ -359,31 +410,76 @@ pub fn from_points(
                 points.label[i] = 0;
             }
             if points.label[i] <= 0 {
-                control.marked[o] = 0;
+                control.unmark(o);
                 continue;
             }
             let mean = f64::from(points.mean[i * inputs + r]);
-            let b = (1000.0 * (mean / nonzero(f64::from(frame[o])))) as f32;
-            (control.marked[o], control.bias[o]) = (1, short(p, b));
+            let b = (1000.0 * (mean / nonzero(f64::from(head.frames[r][o])))) as f32;
+            control.mark(o, short(p, b));
         }
-        control.leave_outliers(p, 4.0);
+        leave_outliers(p, control, 4.0);
+        marks.mark("  the points marked");
+        let at = needed(&head.frames[r], dims, like.kind, control);
         let field = if by_hand == 0 {
-            let field = spread(p, control, volume)?;
-            let field = padded(p, field, volume)?;
-            gaussian(p, field, 2.0)?
+            let past = if dims.iter().any(|n| n % 2 != 0) {
+                p.note(
+                    &FS_1466,
+                    "a volume of odd extent: the field's last plane repeated",
+                );
+                if p.mode().reproduce() {
+                    Past::Zero
+                } else {
+                    Past::Repeated
+                }
+            } else {
+                Past::Repeated
+            };
+            let (wide, narrow) = (weights(p, 16.0)?, weights(p, 2.0)?);
+            control.smoothed(at, (&wide, &narrow), (dims, past))
         } else {
-            let (mut bias, mut marked) = control.volumes(p, volume)?;
+            let (mut bias, mut marked) = volumes(p, control, like)?;
             let threads = rayon::current_num_threads();
             let filled = p.mri_voronoi_diagram(&mut bias, &mut marked, Dst::Src, threads)?;
             let mut bias = whole(filled, bias);
             let soap = p.mri_soap_bubble(&mut bias, &mut marked, Dst::Src, 10, -1.0, threads)?;
-            let bias = whole(soap, bias);
-            gaussian(p, bias, how.sigma as f32)?
+            let mut bias = whole(soap, bias);
+            let kernel = p.mri_gaussian_1d(how.sigma as f32, 100)?;
+            let smooth = p.mri_convolve_gaussian(&mut bias, Dst::New, &kernel, threads)?;
+            let smooth = whole(smooth, bias);
+            Smooth {
+                at: Region {
+                    from: [0; 3],
+                    size: dims,
+                },
+                v: intensity::values(&smooth)
+                    .iter()
+                    .map(|&v| v as i16)
+                    .collect(),
+            }
         };
-        times(frame, &field, volume.kind, &mut bytes);
+        marks.mark("  the field");
+        let kind = like.kind;
+        times(&mut head.frames[r], dims, &field, |v, b| held(v, b, kind));
+        head.measure(r);
+        marks.mark("  the head times it");
     }
-    volume.voxels = Some(bytes);
     Ok(())
+}
+
+/// A value times the field, as a voxel of the type `kind` holds it.
+#[inline(always)]
+fn held(v: f32, b: f32, kind: i32) -> f32 {
+    let mut v = f64::from(v) * f64::from(b);
+    if kind == types::UCHAR {
+        v = v.clamp(0.0, 255.0);
+    }
+    let v = v as f32;
+    match kind {
+        types::UCHAR | types::INT => nint(v) as f32,
+        types::SHORT => nint(v.clamp(f32::from(i16::MIN), f32::from(i16::MAX))) as f32,
+        types::USHRT => nint(v.clamp(0.0, f32::from(u16::MAX))) as f32,
+        _ => v,
+    }
 }
 
 /// 1 for a value of 0.
@@ -392,70 +488,6 @@ fn nonzero(v: f64) -> f64 {
         1.0
     } else {
         v
-    }
-}
-
-/// A field on the head's grid (one of odd extent is a voxel short).
-fn padded(p: &mut Process, field: Mri, like: &Mri) -> Result<Mri, End> {
-    let (from, to) = (extent(&field), extent(like));
-    if from == to {
-        return Ok(field);
-    }
-    p.note(
-        &FS_1466,
-        "a volume of odd extent: the field's last plane repeated",
-    );
-    let reproduce = p.mode().reproduce();
-    let old = field.voxels.as_deref().unwrap_or(&[]);
-    let mut out = p.mri_alloc(
-        like.geom.width,
-        like.geom.height,
-        like.geom.depth,
-        types::SHORT,
-        1,
-        true,
-    )?;
-    p.mri_copy_header(like, Some(&mut out))?;
-    let mut bytes = Vec::with_capacity(2 * to.iter().product::<usize>());
-    for z in 0..to[2] {
-        for y in 0..to[1] {
-            for x in 0..to[0] {
-                let at = [x, y, z];
-                if reproduce && (0..3).any(|a| at[a] >= from[a]) {
-                    bytes.extend_from_slice(&[0, 0]);
-                    continue;
-                }
-                let at = [0, 1, 2].map(|a| at[a].min(from[a].max(1) - 1));
-                let o = 2 * ((at[2] * from[1] + at[1]) * from[0] + at[0]);
-                bytes.extend_from_slice(&old[o..o + 2]);
-            }
-        }
-    }
-    out.voxels = Some(bytes);
-    Ok(out)
-}
-
-/// A frame times the field, in the volume's type.
-fn times(frame: &[f32], field: &Mri, kind: i32, out: &mut Vec<u8>) {
-    let field = field.voxels.as_deref().unwrap_or(&[]);
-    let bytes = kind == types::UCHAR;
-    for (&v, b) in frame.iter().zip(field.chunks_exact(2)) {
-        let b = f32::from(i16::from_le_bytes([b[0], b[1]])) / 1000.0;
-        let mut v = f64::from(v) * f64::from(b);
-        if bytes {
-            v = v.clamp(0.0, 255.0);
-        }
-        let v = v as f32;
-        match kind {
-            types::UCHAR => out.push(nint(v) as u8),
-            types::SHORT => out.extend_from_slice(
-                &(nint(v.clamp(f32::from(i16::MIN), f32::from(i16::MAX))) as i16).to_le_bytes(),
-            ),
-            types::USHRT => out
-                .extend_from_slice(&(nint(v.clamp(0.0, f32::from(u16::MAX))) as u16).to_le_bytes()),
-            types::INT => out.extend_from_slice(&nint(v).to_le_bytes()),
-            _ => out.extend_from_slice(&v.to_le_bytes()),
-        }
     }
 }
 

@@ -23,6 +23,7 @@ use super::field::{self, How};
 use super::help::HELP;
 use super::points::{Finder, Head, Points, STRUCTURES, discard_unlikely};
 use super::space::Space;
+use super::spread::Control;
 use crate::diag::Marks;
 use crate::em::change::BadLine;
 use crate::em::criteria::Gaussians;
@@ -270,8 +271,10 @@ fn normalize(p: &mut Process, mut s: Settings, place: &Place, command: &[u8]) ->
     if let Some((atlas, transform)) = &mut ready {
         to_the_inputs(p, &s, atlas, &mut head, &sequences, place)?;
         marks.mark("the intensities scaled");
+        let mut frames = intensity::frames(&head);
+        head.voxels = None;
         if let Some(seg) = s.aseg.take() {
-            head = field::from_segmentation(p, &head, &seg)?;
+            field::from_segmentation(p, &head, &mut frames, &seg)?;
             marks.mark("the segmentation's normalisation");
         }
         by_atlas(
@@ -279,16 +282,19 @@ fn normalize(p: &mut Process, mut s: Settings, place: &Place, command: &[u8]) ->
             &s,
             atlas,
             transform.take(),
-            &mut head,
+            (&head, &mut frames),
             &mut control,
             place,
             &mut marks,
         )?;
+        head.voxels = Some(field::stored_as(&frames, head.kind));
     } else {
         let name = s.seg.take().unwrap_or_default();
         let seg = read_volume(p, &name, place)?
             .ok_or_else(|| cannot_read(p, "read segmentation volume", &name, "...\n"))?;
-        head = field::from_segmentation(p, &head, &seg)?;
+        let mut frames = intensity::frames(&head);
+        field::from_segmentation(p, &head, &mut frames, &seg)?;
+        head.voxels = Some(field::stored_as(&frames, head.kind));
     }
     for i in 0..n {
         let output = outputs.get(i);
@@ -630,7 +636,7 @@ fn by_atlas(
     s: &Settings,
     atlas: &Atlas,
     transform: Option<larmorx_fs_core::io::transform::Transform>,
-    volume: &mut Mri,
+    (volume, frames): (&Mri, &mut Vec<Vec<f32>>),
     control: &mut Option<Mri>,
     place: &Place,
     marks: &mut Marks,
@@ -721,9 +727,9 @@ fn by_atlas(
         .take(if base.is_some() { structures.len() } else { 0 })
         .map(|&l| finder.shown(l))
         .collect();
+    let mut head = Head::new(space.dims, std::mem::take(frames));
+    let mut work = Control::new(space.dims);
     for n in 1..=s.passes {
-        let head = Head::new(space.dims, intensity::frames(volume));
-        marks.mark("the pass's volume");
         let mut points = Points::default();
         if s.long.is_some() || s.read_control.is_some() {
             if let Some(c) = &*control {
@@ -778,23 +784,26 @@ fn by_atlas(
             sigma: s.sigma,
             place,
         };
-        let before = s.write_passes.then(|| volume.clone());
+
         let mut none = Points::default();
         let used = if s.only_points {
             &mut none
         } else {
             &mut points
         };
-        field::from_points(p, &how, (atlas, &space), used, volume, &head)?;
+        field::from_points(p, &how, (atlas, &space), used, volume, &mut head, &mut work)?;
         marks.mark("the field");
-        if let Some(before) = before {
+        if s.write_passes {
             let name = format!("norm{n}.mgz");
             line(p, format!("writing normalized volume to {name}..."));
-            files::write(p, volume.clone(), name.as_bytes(), place)?;
+            let mut m = volume.clone();
+            m.voxels = Some(field::stored_as(&head.frames, volume.kind));
+            files::write(p, m, name.as_bytes(), place)?;
             let name = format!("norm_samples{n}.mgz");
-            points_volume(p, &space, &before, name.as_bytes(), place, &mut points)?;
+            points_volume(p, &space, volume, name.as_bytes(), place, &mut points)?;
         }
     }
+    *frames = head.frames;
     Ok(())
 }
 

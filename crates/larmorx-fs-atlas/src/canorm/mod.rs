@@ -7,7 +7,7 @@
 //! - [`cli`], [`help`]: the command line (§1);
 //! - [`space`]: where a voxel falls in the atlas and an atlas's point in the head (§6.1, §6.3);
 //! - [`points`]: the control points of a structure, and which of them stay (§8, §9);
-//! - [`field`]: the field through the control points, and the head times it (§5, §10);
+//! - [`field`], [`spread`]: the field through the control points, and the head times it (§5, §10);
 //! - [`program`]: the run and its messages in order (§2 to §4, §7, §11).
 
 pub mod cli;
@@ -16,5 +16,6 @@ pub mod help;
 pub mod points;
 pub mod program;
 pub mod space;
+pub mod spread;
 
 pub use program::{Options, run};

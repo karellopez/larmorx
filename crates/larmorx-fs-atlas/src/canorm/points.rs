@@ -86,27 +86,31 @@ pub struct Head {
 
 impl Head {
     pub fn new(dims: [usize; 3], frames: Vec<Vec<f32>>) -> Head {
-        let ranges = frames
-            .iter()
-            .map(|v| {
-                v.par_chunks(1 << 16)
-                    .map(|c| {
-                        c.iter()
-                            .fold((f32::INFINITY, f32::NEG_INFINITY), |(a, b), &v| {
-                                (if v < a { v } else { a }, if v > b { v } else { b })
-                            })
-                    })
-                    .reduce(
-                        || (f32::INFINITY, f32::NEG_INFINITY),
-                        |a, b| (a.0.min(b.0), a.1.max(b.1)),
-                    )
-            })
-            .collect();
-        Head {
+        let mut head = Head {
             dims,
+            ranges: vec![(0.0, 0.0); frames.len()],
             frames,
-            ranges,
+        };
+        for r in 0..head.frames.len() {
+            head.measure(r);
         }
+        head
+    }
+
+    /// A frame's range, asked again.
+    pub fn measure(&mut self, r: usize) {
+        self.ranges[r] = self.frames[r]
+            .par_chunks(1 << 16)
+            .map(|c| {
+                c.iter()
+                    .fold((f32::INFINITY, f32::NEG_INFINITY), |(a, b), &v| {
+                        (if v < a { v } else { a }, if v > b { v } else { b })
+                    })
+            })
+            .reduce(
+                || (f32::INFINITY, f32::NEG_INFINITY),
+                |a, b| (a.0.min(b.0), a.1.max(b.1)),
+            );
     }
 
     /// The range over every frame.

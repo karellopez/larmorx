@@ -511,10 +511,34 @@ reference = "Connectome Workbench 2.2.1's official Linux program, run beside lar
 status = "`experimental` ({workbench-volume-to-surface-mapping.pass} of {workbench-volume-to-surface-mapping.compared} groups of lines identical)"
 
 [[record]]
+id = "workbench-create-signed-distance-volume-clean-room"
+larmorx = "`lx.workbench.create_signed_distance_volume(implementation=\"clean-room\")` and `larmorx --implementation clean-room workbench wb_command -create-signed-distance-volume` (clean room, `crates/larmorx-workbench`, Apache-2.0)"
+reference = "Connectome Workbench 2.2.1's official Linux program, run beside larmorx in a folder made for the case; judged by value (`specs/wb-command.md` §10)"
+status = "`experimental` ({workbench-create-signed-distance-volume-clean-room.pass} of {workbench-create-signed-distance-volume-clean-room.compared} groups of lines within the thresholds)"
+
+[[record]]
+id = "workbench-metric-dilate-clean-room"
+larmorx = "`lx.workbench.metric_dilate(implementation=\"clean-room\")` and `larmorx --implementation clean-room workbench wb_command -metric-dilate` (clean room, `crates/larmorx-workbench`, Apache-2.0)"
+reference = "Connectome Workbench 2.2.1's official Linux program, run beside larmorx in a folder made for the case; judged by value (`specs/wb-command.md` §10)"
+status = "`experimental` ({workbench-metric-dilate-clean-room.pass} of {workbench-metric-dilate-clean-room.compared} groups of lines within the thresholds)"
+
+[[record]]
+id = "workbench-metric-fill-holes-clean-room"
+larmorx = "`lx.workbench.metric_fill_holes(implementation=\"clean-room\")` and `larmorx --implementation clean-room workbench wb_command -metric-fill-holes` (clean room, `crates/larmorx-workbench`, Apache-2.0)"
+reference = "Connectome Workbench 2.2.1's official Linux program, run beside larmorx in a folder made for the case; judged by value (`specs/wb-command.md` §10)"
+status = "`experimental` ({workbench-metric-fill-holes-clean-room.pass} of {workbench-metric-fill-holes-clean-room.compared} groups of lines within the thresholds)"
+
+[[record]]
 id = "workbench-metric-mask-clean-room"
 larmorx = "`lx.workbench.metric_mask(implementation=\"clean-room\")` and `larmorx --implementation clean-room workbench wb_command -metric-mask` (clean room, `crates/larmorx-workbench`, Apache-2.0)"
 reference = "Connectome Workbench 2.2.1's official Linux program, run beside larmorx in a folder made for the case; judged by value (`specs/wb-command.md` §10)"
 status = "`experimental` ({workbench-metric-mask-clean-room.pass} of {workbench-metric-mask-clean-room.compared} groups of lines within the thresholds)"
+
+[[record]]
+id = "workbench-metric-remove-islands-clean-room"
+larmorx = "`lx.workbench.metric_remove_islands(implementation=\"clean-room\")` and `larmorx --implementation clean-room workbench wb_command -metric-remove-islands` (clean room, `crates/larmorx-workbench`, Apache-2.0)"
+reference = "Connectome Workbench 2.2.1's official Linux program, run beside larmorx in a folder made for the case; judged by value (`specs/wb-command.md` §10)"
+status = "`experimental` ({workbench-metric-remove-islands-clean-room.pass} of {workbench-metric-remove-islands-clean-room.compared} groups of lines within the thresholds)"
 
 [[record]]
 id = "workbench-metric-resample-clean-room"
@@ -535,6 +559,12 @@ reference = "Connectome Workbench 2.2.1's official Linux program, run beside lar
 status = "`experimental` ({workbench-surface-apply-affine-clean-room.pass} of {workbench-surface-apply-affine-clean-room.compared} groups of lines within the thresholds)"
 
 [[record]]
+id = "workbench-surface-apply-warpfield-clean-room"
+larmorx = "`lx.workbench.surface_apply_warpfield(implementation=\"clean-room\")` and `larmorx --implementation clean-room workbench wb_command -surface-apply-warpfield` (clean room, `crates/larmorx-workbench`, Apache-2.0)"
+reference = "Connectome Workbench 2.2.1's official Linux program, run beside larmorx in a folder made for the case; judged by value (`specs/wb-command.md` §10)"
+status = "`experimental` ({workbench-surface-apply-warpfield-clean-room.pass} of {workbench-surface-apply-warpfield-clean-room.compared} groups of lines within the thresholds)"
+
+[[record]]
 id = "workbench-surface-modify-sphere-clean-room"
 larmorx = "`lx.workbench.surface_modify_sphere(implementation=\"clean-room\")` and `larmorx --implementation clean-room workbench wb_command -surface-modify-sphere` (clean room, `crates/larmorx-workbench`, Apache-2.0)"
 reference = "Connectome Workbench 2.2.1's official Linux program, run beside larmorx in a folder made for the case; judged by value (`specs/wb-command.md` §10)"
@@ -551,6 +581,12 @@ id = "workbench-surface-sphere-project-unproject-clean-room"
 larmorx = "`lx.workbench.surface_sphere_project_unproject(implementation=\"clean-room\")` and `larmorx --implementation clean-room workbench wb_command -surface-sphere-project-unproject` (clean room, `crates/larmorx-workbench`, Apache-2.0)"
 reference = "Connectome Workbench 2.2.1's official Linux program, run beside larmorx in a folder made for the case; judged by value (`specs/wb-command.md` §10)"
 status = "`experimental` ({workbench-surface-sphere-project-unproject-clean-room.pass} of {workbench-surface-sphere-project-unproject-clean-room.compared} groups of lines within the thresholds)"
+
+[[record]]
+id = "workbench-volume-to-surface-mapping-clean-room"
+larmorx = "`lx.workbench.volume_to_surface_mapping(implementation=\"clean-room\")` and `larmorx --implementation clean-room workbench wb_command -volume-to-surface-mapping` (clean room, `crates/larmorx-workbench`, Apache-2.0)"
+reference = "Connectome Workbench 2.2.1's official Linux program, run beside larmorx in a folder made for the case; judged by value (`specs/wb-command.md` §10)"
+status = "`experimental` ({workbench-volume-to-surface-mapping-clean-room.pass} of {workbench-volume-to-surface-mapping-clean-room.compared} groups of lines within the thresholds)"
 
 [[record]]
 id = "tedana-t2smap-replica"

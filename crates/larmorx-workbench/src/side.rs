@@ -15,8 +15,8 @@ const FULL: f64 = 4.0;
 /// A triangle, ready for rays.
 #[derive(Clone, Copy)]
 struct Face {
-    corners: [[f64; 3]; 3],
-    normal: [f64; 3],
+    corners: [[f32; 3]; 3],
+    normal: [f32; 3],
 }
 
 /// A surface, ready to be asked for sides.
@@ -37,36 +37,46 @@ pub struct Crossings {
 }
 
 /// Whether `p` stands below the edge from `a` to `b` in the x-y plane (by y), when the edge passes its x.
+///
+/// The arithmetic of both tests is Workbench's to the last bit (observed, `rays.py`): from the end with the
+/// larger x, the edge's slope first; the normal from two sides, normalised in double precision.
 #[inline(always)]
-fn below(a: &[f64; 3], b: &[f64; 3], p: [f64; 2]) -> Option<bool> {
-    let (first, second) = (a[0] < p[0], b[0] < p[0]);
-    if first == second {
+fn below(a: &[f32; 3], b: &[f32; 3], p: [f32; 2]) -> Option<bool> {
+    if (a[0] < p[0]) == (b[0] < p[0]) {
         return None;
     }
-    let (u, v) = if first { (a, b) } else { (b, a) };
-    Some(p[1] < u[1] + (p[0] - u[0]) * (v[1] - u[1]) / (v[0] - u[0]))
+    let (u, v) = if b[0] > a[0] { (b, a) } else { (a, b) };
+    Some(p[1] < u[1] + (p[0] - u[0]) * ((v[1] - u[1]) / (v[0] - u[0])))
 }
 
 impl Face {
-    fn new(corners: [[f64; 3]; 3]) -> Face {
+    fn new(corners: [[f32; 3]; 3]) -> Face {
         let [a, b, c] = corners;
         let (u, v): ([f64; 3], [f64; 3]) = (
-            std::array::from_fn(|k| b[k] - a[k]),
-            std::array::from_fn(|k| c[k] - a[k]),
+            std::array::from_fn(|k| f64::from(b[k] - a[k])),
+            std::array::from_fn(|k| f64::from(c[k] - b[k])),
         );
+        let n = [
+            u[1] * v[2] - u[2] * v[1],
+            u[2] * v[0] - u[0] * v[2],
+            u[0] * v[1] - u[1] * v[0],
+        ];
+        let length = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
         Face {
             corners,
-            normal: [
-                u[1] * v[2] - u[2] * v[1],
-                u[2] * v[0] - u[0] * v[2],
-                u[0] * v[1] - u[1] * v[0],
-            ],
+            normal: n.map(|v| {
+                if length > 0.0 {
+                    (v / length) as f32
+                } else {
+                    0.0
+                }
+            }),
         }
     }
 
     /// Whether the ray up from `p` crosses it: 1 when its normal looks up, -1 when it looks down, else 0.
     #[inline(always)]
-    fn crossed(&self, p: [f64; 3]) -> i32 {
+    fn crossed(&self, p: [f32; 3]) -> i32 {
         let [a, b, c] = &self.corners;
         let at = [p[0], p[1]];
         let mut inside = false;
@@ -120,14 +130,14 @@ impl Sides {
             .par_iter()
             .with_min_len(1 << 13)
             .filter_map(|t| {
-                let c = t.map(|v| points[v as usize].map(f64::from));
+                let c = t.map(|v| points[v as usize]);
                 let face = Face::new(c);
                 if !(face.normal[2].abs() > 0.0) || c.as_flattened().iter().any(|v| !v.is_finite())
                 {
                     return None;
                 }
                 let ends = |k: usize| {
-                    let v = c.map(|p| p[k]);
+                    let v = c.map(|p| f64::from(p[k]));
                     (
                         place(v[0].min(v[1]).min(v[2]), k),
                         place(v[0].max(v[1]).max(v[2]), k),
@@ -164,9 +174,9 @@ impl Sides {
 
     /// The crossings of the ray that goes up from `p`.
     pub fn crossings(&self, p: [f32; 3]) -> Crossings {
-        let p = p.map(f64::from);
         let mut out = Crossings::default();
-        let cell: [f64; 2] = std::array::from_fn(|k| (p[k] - self.low[k]) * self.scale[k]);
+        let cell: [f64; 2] =
+            std::array::from_fn(|k| (f64::from(p[k]) - self.low[k]) * self.scale[k]);
         if !(0..2).all(|k| cell[k] >= 0.0 && cell[k] <= self.cells[k] as f64) {
             return out;
         }

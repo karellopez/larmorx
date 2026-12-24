@@ -33,14 +33,10 @@ Workbench is under the GNU GPL (version 2 or later), so it has two ports:
   `larmorx` runs, with all thirteen commands;
 - **a clean room** in the main package (`crates/larmorx-workbench`,
   [PROVENANCE](../../crates/larmorx-workbench/PROVENANCE.md)), Apache-2.0, written anew from a description of what the
-  commands do and from the official program's answers, without its source. Since 2026-12-24 it has seven commands:
-  `-metric-mask`, `-metric-resample`, `-surface-affine-regression`, `-surface-apply-affine`, `-surface-modify-sphere`,
-  `-surface-resample` and `-surface-sphere-project-unproject`. The other six follow.
+  commands do and from the official program's answers, without its source, with all thirteen commands too.
 
-`implementation="auto"` takes the replica where its program is found and the clean room everywhere else, so these seven
-work with `pip install larmorx` alone. For the other six `larmorx.ReplicaNotFoundError` says how to install the replica
-when it is missing; `implementation="clean-room"` raises `NotImplementedError` for them, and ends the command line with
-an error that says so.
+`implementation="auto"` takes the replica where its program is found and the clean room everywhere else, so everything
+works with `pip install larmorx` alone.
 
 The clean room is judged by value: the same exit status, messages, files and metadata, the same numbers where nothing is
 computed, and coordinates within 0.001 mm and values within a hundred-thousandth of their range elsewhere

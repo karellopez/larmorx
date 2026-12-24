@@ -19,7 +19,18 @@ What `crates/larmorx-workbench` was built with, beside the suites and tools of `
 - `matrices.py`: whether matrices from headers drawn at random (quaternions, sizes, units, FLIRT's coordinates) are
   Workbench's bit for bit, by `-surface-apply-affine -flirt` (2026-12-24: 200 of 200 pairs of volumes). A quaternion's
   rotation is worked out in double precision with 2 over the square of its length, which is summed in single precision;
-- `real.py <commands>`: the recorded heads' lines of some commands, judged by value;
+- `across.py`: the length of a way along a surface across an edge, from one triangle's corner to the other's, against the
+  clean room's rule in single precision (2026-12-24: every pair of seven kinds of pairs the same; 62,000 through an end of
+  the edge, none judged otherwise);
+- `rays.py`: on which side of a triangle's plane and edges a point a few units in the last place away is, for the signs of
+  `-create-signed-distance-volume` (2026-12-24: 0 of 389,189 and 0 of 408,000 points on another side). The solids of
+  `-ribbon-constrained` use another test of the plane, which is not found yet: a point within about 5e-6 mm of a face
+  may fall to the neighbour there (8 of 119,164 vertices of a real hemisphere);
+- `points.py`: where the points stand that `-ribbon-constrained` divides a voxel into, bit for bit (2026-12-24: from the
+  voxel's corner half of its three divided sides, then as many of each as the point's number: 0.9994 of 3,544 places, the
+  rest within what the probe itself rounds; the nearest other rule 0.70);
+- `real.py <commands>`: the recorded heads' lines of some commands (on a functional series where the command takes a
+  volume's values), judged by value;
 - `timing.py <folder> [calls]`: the clean room beside Workbench at the same thread counts, with the `larmorx` program alone.
   It prints the load: a figure from a busy machine is a first estimate.
 

@@ -9,10 +9,12 @@ use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 use larmorx_core::cfmt;
 use larmorx_core::defects::{self, Notices};
 
+use super::letters::{letters, plain};
 use super::output::with;
 use super::sidecar::dataset;
 use super::{Conflict, Format, Options};
 use crate::code::Manufacturer;
+use crate::csa::whole;
 use crate::message::{Messages, text};
 use crate::{DicomHeader, Text};
 
@@ -54,6 +56,8 @@ struct Namer<'a> {
     /// The folder of the files, without its path.
     parent: &'a [u8],
     out: Vec<u8>,
+    /// Where `out` has a `_` that stands for one letter.
+    kept: Vec<usize>,
     given: Given,
     notices: &'a mut Notices,
     /// The dataset's folder and whether it has functional images (`%h`, `%v`).
@@ -74,8 +78,15 @@ fn study_folders(description: &Text) -> Vec<Vec<u8>> {
 }
 
 impl Namer<'_> {
+    /// A part of the name: words of its own, or a text with letters of every alphabet.
     fn put(&mut self, bytes: impl AsRef<[u8]>) {
-        self.out.extend_from_slice(bytes.as_ref());
+        let (out, kept) = (&mut self.out, &mut self.kept);
+        letters(bytes.as_ref(), self.notices, &mut |b| {
+            if b.is_none() {
+                kept.push(out.len());
+            }
+            out.push(b.unwrap_or(b'_'));
+        });
     }
 
     /// The pattern with its codes filled in.
@@ -83,6 +94,14 @@ impl Namer<'_> {
         let mut rest = pattern;
         while let Some((&c, after)) = rest.split_first() {
             rest = after;
+            if !c.is_ascii() {
+                let text = pattern.len() - after.len() - 1..;
+                let text = &pattern[text];
+                let len = text.iter().take_while(|b| !b.is_ascii()).count();
+                self.put(&text[..len]);
+                rest = &text[len..];
+                continue;
+            }
             if c != b'%' {
                 self.put([if c == b'/' || c == b'\\' { FOLDER } else { c }]);
                 continue;
@@ -95,7 +114,15 @@ impl Namer<'_> {
                     let next = rest.first().map(u8::to_ascii_uppercase);
                     if next == Some(wanted) && (wanted != b'Y' || self.d.raw_data_run_number >= 0) {
                         let number = self.number(wanted);
-                        self.put(format!("{number:0width$}"));
+                        if i32::try_from(number).is_err() {
+                            self.notices
+                                .add(&defects::DCM_103, "a series' number in an image's name");
+                        }
+                        if self.notices.reproduce() {
+                            self.put(format!("{:0width$}", number as i32));
+                        } else {
+                            self.put(format!("{number:0width$}"));
+                        }
                         rest = &rest[1..];
                     }
                 }
@@ -165,7 +192,7 @@ impl Namer<'_> {
         }
         let fix = self.notices.fix();
         let name = |&b: &u8| if b == FOLDER && fix { b'_' } else { b };
-        self.out.extend(bytes.iter().map(name));
+        self.put(bytes.iter().map(name).collect::<Vec<_>>());
     }
 
     fn other(&mut self, code: u8, log: &mut Messages) {
@@ -202,7 +229,7 @@ impl Namer<'_> {
                 self.put("dob");
                 self.told(&d.patient_birth_date);
                 self.put([b'g', d.patient_sex]);
-                self.put(format!("wt{}", d.patient_weight.round() as i32));
+                self.put(format!("wt{}", whole(f64::from(d.patient_weight).round())));
                 if d.institution_name.contains("Richland") {
                     self.put("R");
                 }
@@ -315,7 +342,7 @@ fn endings(d: &DicomHeader, options: &Options, given: &Given) -> Vec<(Vec<u8>, b
     let mut tell = |s: Vec<u8>| out.push((s, true));
     if add && d.asl_flags == 0 && d.trigger_delay_time >= 1.0 && d.manufacturer != Manufacturer::Ge
     {
-        let delay = (d.trigger_delay_time as f32).round() as i32;
+        let delay = whole(f64::from((d.trigger_delay_time as f32).round()));
         tell(format!("_t{delay}").into());
     }
     if d.is_raw_data_storage {
@@ -325,30 +352,6 @@ fn endings(d: &DicomHeader, options: &Options, given: &Given) -> Vec<(Vec<u8>, b
         out.push(("_PS".into(), false));
     }
     out
-}
-
-/// A letter for each accented one of ISO 8859-1.
-fn plain(b: u8) -> u8 {
-    match b {
-        192..=198 => b'A',
-        199 => b'C',
-        200..=203 => b'E',
-        204..=207 => b'I',
-        208 => b'D',
-        209 => b'N',
-        210..=214 | 216..=220 => b'O',
-        215 => b'x',
-        221 => b'Y',
-        224..=230 => b'a',
-        231 => b'c',
-        232..=235 => b'e',
-        236..=239 => b'i',
-        240 | 242..=246 | 248 => b'o',
-        241 => b'n',
-        249..=252 => b'u',
-        253 | 255 => b'y',
-        _ => b,
-    }
 }
 
 /// The name a series' image is written under, without folder and extension: what the pattern and the
@@ -367,6 +370,7 @@ pub(super) fn file_name(
         options,
         parent,
         out: Vec::new(),
+        kept: Vec::new(),
         given: Given::default(),
         notices,
         dataset: None,
@@ -395,7 +399,7 @@ pub(super) fn file_name(
     if name[0] == b'.' {
         name[0] = b'_';
     }
-    let mut name = allowed(&name);
+    let mut name = allowed(&name, &namer.kept);
     let notices = namer.notices;
     let dataset = namer.dataset.map(|(folders, functional)| {
         let folder = study_path(&folders, notices);
@@ -459,10 +463,18 @@ pub fn example(options: &Options, log: &mut Messages, notices: &mut Notices) -> 
     }
 }
 
-/// A name without the characters a system may refuse.
-fn allowed(name: &[u8]) -> String {
+/// A name without the characters a system may refuse; of several `_` in a row one stays, and each of
+/// those that stand for a letter (`kept`: where they are).
+fn allowed(name: &[u8], kept: &[usize]) -> String {
     let mut out: Vec<u8> = Vec::with_capacity(name.len());
-    for &b in name {
+    let mut kept = kept.iter().copied().peekable();
+    let mut blank = false;
+    for (i, &b) in name.iter().enumerate() {
+        if kept.next_if_eq(&i).is_some() {
+            out.push(b'_');
+            blank = false;
+            continue;
+        }
         let b = match b {
             b'\\' | b'/' | b' ' | b'<' | b'>' | b':' | b';' | b'"' | b'$' | b'*' | b'|' | b'?'
             | b'`' => b'_',
@@ -470,9 +482,10 @@ fn allowed(name: &[u8]) -> String {
             _ => plain(b),
         };
         let b = if (32..128).contains(&b) { b } else { b'_' };
-        if b != b'_' || out.last() != Some(&b'_') {
+        if b != b'_' || !blank {
             out.push(b);
         }
+        blank = b == b'_';
     }
     String::from_utf8_lossy(&out).into_owned()
 }
@@ -480,8 +493,10 @@ fn allowed(name: &[u8]) -> String {
 /// The path of a study's folders. The original takes the description as it is, so that one with
 /// `..` leaves the output's folder; here its parts are names every system takes.
 fn study_path(folders: &[Vec<u8>], notices: &mut Notices) -> String {
-    let name = |part: &Vec<u8>| {
-        let kept = part.iter().map(|&b| {
+    let mut name = |part: &Vec<u8>| {
+        let mut kept = Vec::new();
+        letters(part, notices, &mut |b| kept.push(b.unwrap_or(b'_')));
+        let kept = kept.into_iter().map(|b| {
             let b = plain(b);
             if (32..127).contains(&b) && !b"\\/<>:;\"$*|?`".contains(&b) {
                 char::from(b)
@@ -492,7 +507,7 @@ fn study_path(folders: &[Vec<u8>], notices: &mut Notices) -> String {
         let kept: String = kept.collect();
         kept.trim_end_matches([' ', '.']).to_owned()
     };
-    let parts = folders.iter().map(name);
+    let parts = folders.iter().map(&mut name);
     let parts = parts.filter(|p| !p.is_empty()).collect::<Vec<_>>();
     let clean = parts.join(std::path::MAIN_SEPARATOR_STR);
     let raw = folders.join(&(MAIN_SEPARATOR as u8));

@@ -1,0 +1,69 @@
+{
+ "defect": "DCM-78",
+ "description": "slice times of 5 s with a repetition time of 2.5 s: the program compares seconds with milliseconds, noted (DCM-78)",
+ "expect": "pass",
+ "found": {
+  "detail": "a warning",
+  "n": 4326,
+  "seed": "20261224",
+  "shrink_moves": [],
+  "signature": [
+   "fix, without a notice"
+  ]
+ },
+ "id": "slice-times-in-seconds",
+ "implementations": [
+  "replica"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "kind": "told",
+   "seed": 422051406,
+   "what": "conversion"
+  },
+  "features": {
+   "data": "told",
+   "extreme": false,
+   "what": "conversion"
+  },
+  "groups": [
+   {
+    "args": [
+     "--terse"
+    ],
+    "name": "--terse",
+    "optional": true
+   },
+   {
+    "args": [
+     "-c",
+     "Caf\u00e9"
+    ],
+    "name": "-c",
+    "optional": true
+   },
+   {
+    "args": [
+     "--ignore_trigger_times"
+    ],
+    "name": "--ignore_trigger_times",
+    "optional": true
+   }
+  ],
+  "inputs": {},
+  "n": 4326,
+  "options": [
+   "--ignore_trigger_times",
+   "--terse",
+   "-c"
+  ],
+  "seed": "20261224",
+  "tool": "dcm2niix"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "dcm2niix",
+ "tier": "smoke",
+ "tool": "dcm2niix"
+}

@@ -8,6 +8,7 @@ use larmorx_core::cfmt;
 use super::Options;
 use super::place::same_place;
 use crate::code::{Manufacturer, ORIENT_TRANSVERSE, ORIENT_UNKNOWN};
+use crate::csa::whole;
 use crate::header::MAX_FRAMES;
 use crate::matrix::{cross, dot, length, nearly, same, unit};
 use crate::message::{F, G, Gs, Messages, text};
@@ -410,7 +411,7 @@ fn turn_ge(
             let b = if scaled > 0.0 && scaled < 5.0 {
                 5.0
             } else {
-                (((scaled + 2.5) / 5.0) as i32).wrapping_mul(5) as f32
+                whole(f64::from((scaled + 2.5) / 5.0)).wrapping_mul(5) as f32
             };
             let scale = if b == 0.0 { 0.0 } else { (x[0] / b).sqrt() };
             if !told {

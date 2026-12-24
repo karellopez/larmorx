@@ -4611,3 +4611,29 @@ status = "register"
 defect = "WB-25"
 explanation = "First trial 2026-12-24 (1 of 3,547 cases): the same triangle; the replica's fast index did not look far enough for it. A surface with such a triangle is searched as Workbench does, with `reproduce`."
 link = "validation/difftest/cases/workbench-metric-resample/inside-by-rounding.json"
+
+# ---------------------------------------------------------------- dcm2niix (track F, relay 12, 2026-12-24)
+
+[[difference]]
+tool = "dcm2niix"
+implementation = "replica"
+signature = ["reproduce: the call"]
+status = "fixed"
+explanation = "Numbers that fit no whole number, which x86 turns into -2,147,483,648 and larmorx had turned into the largest one: a GE slice's thickness over a spacing of 0 taken for a factor of interpolation (other volumes, other messages), slices set at even distances around one 1.5e19 mm away, a tilt of 90 degrees, frames' reference times. The same as the program's now with `reproduce` (docs/findings/dcm2niix-series.md)."
+link = "validation/difftest/cases/dcm2niix/spacing-of-zero.json"
+
+[[difference]]
+tool = "dcm2niix"
+implementation = "replica"
+signature = ["fix, without a notice"]
+status = "fixed"
+defect = "DCM-45"
+explanation = "Corrected but not told: the scales of the folder's last file, a multi-frame one, applied by the program to a Philips series whose files have scales of their own (DCM-45); slice times that are all the same, in whose place larmorx puts those of the protocol's order (DCM-77, `no-times-but-an-order.json`); an empty orientation or thickness of slices (DCM-03), a percent sampling alone (DCM-04), slice times longer than the repetition time (DCM-78), a gantry's tilt told by files in another order (DCM-102): a case each."
+link = "validation/difftest/cases/dcm2niix/scales-of-another-file.json"
+
+[[difference]]
+tool = "dcm2niix"
+implementation = "replica"
+signature = ["reproduce: the call", "fix, without a notice"]
+status = "harness"
+explanation = "First trials: the masks of larmorx's own words lacked the NRRD header, the text of `-t` and the files of a BIDS data set; a line that hangs on memory the program never set came out alike in the first two runs and not in the third: a difference is now asked of up to three more runs."

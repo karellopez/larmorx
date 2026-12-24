@@ -32,6 +32,14 @@ how = "LARMORX's own"
 validation = "[measured beside FreeSurfer's registration and MSM](record:surface-register) on ninety people never used to choose its prices, fifty of them with parcels drawn by hand; `experimental`"
 
 [[tool]]
+id = "dcm2niix"
+title = "dcm2niix (DICOM files to images with BIDS sidecars)"
+eco = "dcm2niix"
+use = ["larmorx dcm2niix", "lx.dcm2niix"]
+how = "replica (dcm2niix v1.0.20241211, the version in FreeSurfer 8.2.0), `experimental` (since 2026-12-24: every option, message and exit status, in every format it writes; not yet Philips PAR/REC, ECAT 7, JPEG 2000 and JPEG-LS; DCM-01 to DCM-103 corrected by default)"
+validation = "[{dcm2niix.pass} of {dcm2niix.compared} cases](record:dcm2niix): the 49 public validation sets of its authors, folders of made series and random calls, every file and every line the program's with `reproduce`; by default the same, or the defect named; more in [the port's page](repo:docs/dcm2niix.md)"
+
+[[tool]]
 id = "ants-apply-transforms"
 title = "antsApplyTransforms (2D, 3D and 4D; scalars, series, channels, vectors, tensors)"
 eco = "ants"
@@ -286,6 +294,12 @@ status = "`validated`"
 id = "surface-register"
 larmorx = "`lx.surface.register`, `larmorx surface register` (LARMORX's own method)"
 reference = "FreeSurfer's `mris_register` (as OpenNeuro's processing left it) and MSM (fMRIPrep 25.2.6's image), beside it on the same people: no original"
+status = "`experimental`"
+
+[[record]]
+id = "dcm2niix"
+larmorx = "`larmorx dcm2niix`, `lx.dcm2niix` (replica, `crates/larmorx-dcm2niix`)"
+reference = "dcm2niix v1.0.20241211, built from its own release, run beside larmorx on the same folder"
 status = "`experimental`"
 
 [[record]]

@@ -199,10 +199,11 @@ impl Work<'_> {
             volumes = again;
         }
         if volumes > again && d.manufacturer == Manufacturer::Ge && d.z_thick > d.xyz_mm[3] {
-            let between = (d.z_thick / d.xyz_mm[3]).round() as i32;
-            if between > 1 {
+            // (A distance of 0 tells nothing; the original's whole number is negative then.)
+            let between = (d.z_thick / d.xyz_mm[3]).round();
+            if between > 1.0 && between < i32::MAX as f32 {
                 volumes = again;
-                self.headers[i].interp_3d = between;
+                self.headers[i].interp_3d = between as i32;
             }
         }
         let d = &self.headers[i];

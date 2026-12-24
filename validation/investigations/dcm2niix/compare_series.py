@@ -12,7 +12,8 @@ them that holds files (the default for the public validation sets: their top fol
 The program runs twice, the second time with its memory filled with a pattern: what differs between the
 two was never set by the program, and is counted apart. The outputs are best kept in memory (``--scratch
 /dev/shm/<a folder>``): each folder's go as soon as it is compared, and at most ``--room`` GB are there. ``--options "-m y -x y"`` adds arguments (may be
-given several times: each a run of its own); ``--fix`` compares larmorx's corrected answer and
+given several times: each a run of its own); ``--command "larmorx dcm2niix"`` compares the command itself, as it is
+installed, in place of the crate's example; ``--fix`` compares larmorx's corrected answer and
 tells which defects changed it. Exit status 1 when something differs.
 
 ``--freesurfer`` compares what FreeSurfer gets for the series of single files (``series_dump_fs``; ``--theirs
@@ -49,6 +50,22 @@ OWN = re.compile(
     rb"|(Stage \d [^\n]* required) [\d.]+ (seconds\.\n)"
 )
 
+# Larmorx's own words, by default.
+OURS = re.compile(
+    rb"larmorx \S+, a port of (Chris Rorden's dcm2niiX version v1\.0\.20241211) [^\n]*|larmorx (\(dcm2niix\))"
+    rb"|(v1\.0\.20241211) \(larmorx [^)\n]*\)|larmorx \S+ \((dcm2niix v1\.0\.20241211)\)"
+)
+# How the program and larmorx are run (the parity suite puts the oracle cache's way in its place).
+START = subprocess.run
+
+
+def larmorx(args: argparse.Namespace) -> tuple[list[str], dict[str, str]]:
+    """Larmorx's command, and what it finds in its environment."""
+    command = getattr(args, "command", None)
+    mode = "fix" if args.fix else "reproduce"
+    env = {"LARMORX_UPSTREAM_DEFECTS": mode, "OMP_NUM_THREADS": str(args.threads)}
+    return (shlex.split(command) if command else [str(args.port)]), env
+
 
 class Room:
     """At most so many bytes of outputs at a time; what needs more than half of them runs alone."""
@@ -72,21 +89,24 @@ class Room:
                 self.changed.notify_all()
 
 
-def run(command: list[str], folder: Path, out: Path, perturb: int = 0) -> tuple:
-    """The exit status and what was printed, the output's folder masked."""
+def run(
+    command: list[str], folder: Path, out: Path, perturb: int = 0, own: dict | None = None
+) -> tuple:
+    """The exit status and what was printed, the output's folder masked. ``own``: larmorx's variables."""
     # (Nobody's own settings file.)
-    env = dict(os.environ) | {"HOME": str(out.parent)}
+    env = dict(os.environ) | {"HOME": str(out.parent)} | (own or {})
     if perturb:
         env |= {"MALLOC_PERTURB_": str(perturb), "GLIBC_TUNABLES": "glibc.malloc.tcache_count=0"}
     out.mkdir(parents=True)
     command = [*command, "-o", str(out), str(folder)]
     try:
-        done = subprocess.run(command, capture_output=True, env=env, timeout=1800)
+        done = START(command, capture_output=True, env=env, timeout=1800)
     except subprocess.TimeoutExpired:
         return "no end", [], [], []
 
     def lines(text: bytes) -> list[bytes]:
-        its = OWN.sub(rb"\1\2\3\4", whole(text.replace(bytes(out), b"OUT"))).splitlines()
+        text = said(OWN.sub(rb"\1\2\3\4", whole(text.replace(bytes(out), b"OUT"))))
+        its = text.splitlines()
         return [named(line) for line in its]
 
     # (Larmorx's notices follow the last error, which may have no end of line.)
@@ -95,20 +115,31 @@ def run(command: list[str], folder: Path, out: Path, perturb: int = 0) -> tuple:
     return done.returncode, lines(done.stdout), lines(errors), noted
 
 
+def said(text: bytes) -> bytes:
+    """What larmorx says of itself by default, and the program of itself, alike."""
+    text = re.sub(rb"(dcm2niiX version v1\.0\.20241211)  \S+ \S+ \([^)\n]*\)", rb"\1", text)
+    return OURS.sub(lambda m: m[1] or m[3] or m[4] or b"dcm2niix", text)
+
+
 def files(folder: Path) -> dict[str, Path]:
     its = {str(p.relative_to(folder)): p for p in sorted(folder.rglob("*")) if p.is_file()}
     return {named(whole(os.fsencode(name))).decode(): p for name, p in its.items()}
 
 
 def alike(a: Path, b: Path) -> bool:
+    if a.name in ("README.md", "dataset_description.json") and b"larmorx" in b.read_bytes():
+        return True  # (larmorx's own words, by default)
     if a.suffix == ".json":
-        return whole(a.read_bytes()) == whole(b.read_bytes())
+        return whole(a.read_bytes()) == said(whole(b.read_bytes()))
     if a.suffix == ".txt":  # its line begins with its own path
-        own = [re.sub(rb"^.*?/tmp\w+/[abc]/", b"OUT/", whole(p.read_bytes())) for p in (a, b)]
-        return own[0] == own[1]
-    if a.suffix == ".nhdr":  # it names the file with the voxels
-        return whole(a.read_bytes()) == whole(b.read_bytes())
-    return filecmp.cmp(a, b, False) or (a.suffix == ".nii" and header(a) == header(b))
+        own = [
+            re.sub(rb"^.*?/tmp\w+/(?:c\d/)?[abc]/", b"OUT/", whole(p.read_bytes())) for p in (a, b)
+        ]
+        return own[0] == own[1] or own[0].replace(b"  GCC14.3.0 x86-64", b"") == said(own[1])
+    if a.suffix in (".nhdr", ".nrrd"):  # the first names the file with the voxels
+        return whole(a.read_bytes()) == said(whole(b.read_bytes()))
+    image = a.name.endswith((".nii", ".nii.gz"))
+    return filecmp.cmp(a, b, False) or (image and header(a) == header(b))
 
 
 def unpacked(path: Path) -> bytes:
@@ -119,7 +150,7 @@ def unpacked(path: Path) -> bytes:
 
 def header(path: Path) -> tuple[bytes, bytes]:
     """An image: its header, where no number (``nan``) has no sign, and its voxels."""
-    data = path.read_bytes()
+    data = unpacked(path)
     its = np.frombuffer(data[:352], "<f4").copy()
     its[np.isnan(its)] = np.nan
     return its.tobytes(), data[352:]
@@ -159,8 +190,14 @@ ORDER_TOLD = re.compile(
 
 
 def whole(text: bytes) -> bytes:
-    """A number too large for an ``int``, as x86 turns it and as larmorx does."""
-    return text.replace(b"-2147483648", b"2147483647")
+    """A number too large for an ``int``, as x86 turns it and as larmorx's clamps do; and what is no number
+    without its sign."""
+    return text.replace(b"-2147483648", b"2147483647").replace(b"-nan", b"nan")
+
+
+def ascii_only(text: bytes) -> bytes:
+    """What a command that prints text can give of a file's own bytes (Python's streams hold no others)."""
+    return re.sub(rb"[\x80-\xff]+", b"?", text)
 
 
 def named(text: bytes) -> bytes:
@@ -180,23 +217,45 @@ def first(a: list[bytes], b: list[bytes]) -> str:
     return ""
 
 
+def listed(folder: Path, name: Path) -> Path:
+    """The folder's DICOM files in the order of their names, as a list both programs take."""
+    from larmorx import dicom
+
+    name.write_text("".join(f"{p}\n" for p in dicom.find_files(folder)), "utf-8")
+    return name
+
+
 def compare(folder: Path, options: str, args: argparse.Namespace) -> tuple:
     given = shlex.split(options)
     with args.room.of(folder), tempfile.TemporaryDirectory(dir=args.scratch) as scratch:
         at = Path(scratch)
+        if getattr(args, "listed", False):
+            folder, given = listed(folder, at / "list.txt"), ["-s", "y", *given]
         program = [str(args.oracle / "bin/dcm2niix"), "-b", "n", "-z", "n", *given]
-        port = [str(args.port), "--threads", str(args.threads)]
-        port += [] if args.fix else ["--reproduce", "y"]
+        port, own = larmorx(args)
         theirs = run(program, folder, at / "a")
-        ours = run([*port, "-b", "n", *given], folder, at / "b")
+        ours = run([*port, "-b", "n", "-z", "n", *given], folder, at / "b", own=own)
+        if getattr(args, "command", None):
+            theirs, ours = (
+                (x[0], [ascii_only(t) for t in x[1]], [ascii_only(t) for t in x[2]], x[3])
+                for x in (theirs, ours)
+            )
         made, found = files(at / "a"), files(at / "b")
         different, unset = [], []
         if isinstance(theirs[0], int) and theirs[0] < 0:
             return len(made), [], [f"the program crashed ({theirs[0]})"], ours[3]
         other = [n for n in made if n in found and not alike(made[n], found[n])]
         if set(made) != set(found) or other or theirs[:3] != ours[:3]:
-            again = run(program, folder, at / "c", 165)
-            filled = files(at / "c")
+            # (What stands in memory never set is not the same every time: up to three more runs.)
+            for k, perturb in enumerate((165, 0, 90)):
+                again = run(program, folder, at / f"c{k}" / "c", perturb)
+                if getattr(args, "command", None):
+                    again = again[0], *([ascii_only(t) for t in x] for x in again[1:3]), again[3]
+                filled = files(at / f"c{k}" / "c")
+                if again[:3] != theirs[:3] or set(filled) != set(made):
+                    break
+                if not all(alike(made[n], filled[n]) for n in made):
+                    break
             steady = set(made) == set(filled)  # or which images there are hangs on memory never set
             for name in sorted(set(made) ^ set(found)):
                 what = f"{name} only {'the program' if name in made else 'larmorx'}"
@@ -223,6 +282,8 @@ def compare(folder: Path, options: str, args: argparse.Namespace) -> tuple:
                     a, b = ([x for x in v[i] if x != ORDER] for v in (theirs, ours))
                     same = a != b
                 (different if same else unset).append(f"{what} {text}")
+        if any("DCM-41" in x for x in ours[3]):  # (a voxel's size from memory never set)
+            different, unset = [], [*unset, *different]
         return len(made), different, unset, ours[3]
 
 
@@ -280,7 +341,11 @@ def main() -> int:
     ap.add_argument("--options", action="append")
     ap.add_argument("--oracle", type=Path, default=WORKSPACE / "oracles/dcm2niix-1.0.20241211")
     ap.add_argument("--port", type=Path, default=WORKTREE / "target/release/examples/convert")
+    ap.add_argument("--command", help="larmorx's command, in place of --port's example")
     ap.add_argument("--fix", action="store_true")
+    ap.add_argument(
+        "--listed", action="store_true", help="the files in the order of their names, for both"
+    )
     ap.add_argument("--freesurfer", action="store_true")
     ap.add_argument("--theirs", type=Path, help="another build of FreeSurfer's side")
     ap.add_argument("--per-folder", type=int, default=2)

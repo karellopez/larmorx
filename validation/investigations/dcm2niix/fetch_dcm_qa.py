@@ -2,6 +2,7 @@
 """Download the public dcm2niix validation sets (github.com/neurolabusc/dcm_qa*) at fixed commits.
 
     python -P validation/investigations/dcm2niix/fetch_dcm_qa.py <folder> [name ...]
+    python -P validation/investigations/dcm2niix/fetch_dcm_qa.py <folder> --unpack <other folder>
     python -P validation/investigations/dcm2niix/fetch_dcm_qa.py <folder> --pin
 
 Chris Rorden and colleagues publish small DICOM series of every maker for checking dcm2niix, each
@@ -13,11 +14,15 @@ number of files kept and one SHA-256 over their names and contents. A repository
 images the repositories carry for their own checks (NIfTI, NRRD) are not kept: larmorx compares with
 the program itself. Nothing of the data is ever committed.
 
+Some sets keep their DICOM files compressed one by one or as an archive, which dcm2niix does not read (their
+scripts unpack them first): ``--unpack`` writes them as they are read, a folder for each such set.
+
 ``--pin`` asks GitHub for the newest commit of every repository in REPOSITORIES and writes the table.
 """
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import shutil
 import subprocess
@@ -96,11 +101,38 @@ def pin(root: Path) -> None:
     TABLE.write_text("\n".join(out) + "\n", "utf-8")
 
 
+def unpack(root: Path, out: Path) -> None:
+    """The compressed DICOM files of every set, unpacked below ``out``; a set that is there stays."""
+    for folder in sorted(p for p in root.iterdir() if p.is_dir()):
+        its = sorted(
+            p for p in folder.rglob("*.gz") if not p.name.endswith((".json.gz", ".tsv.gz"))
+        )
+        done, part = out / folder.name, out / f"{folder.name}.part"
+        if not its or done.is_dir():
+            continue
+        shutil.rmtree(part, ignore_errors=True)
+        for path in its:
+            at = part / path.relative_to(folder).with_suffix("")
+            if at.suffix == ".tar":
+                at.mkdir(parents=True)
+                with tarfile.open(path) as archive:
+                    archive.extractall(at, filter="data")
+                continue
+            at.parent.mkdir(parents=True, exist_ok=True)
+            with gzip.open(path) as packed, open(at, "wb") as plain:
+                shutil.copyfileobj(packed, plain)
+        part.rename(done)
+        print(f"{folder.name}: {len(its)} unpacked", flush=True)
+
+
 def main() -> int:
     root, wanted = Path(sys.argv[1]).resolve(), sys.argv[2:]
     root.mkdir(parents=True, exist_ok=True)
     if wanted == ["--pin"]:
         pin(root)
+        return 0
+    if wanted[:1] == ["--unpack"]:
+        unpack(root, Path(wanted[1]).resolve())
         return 0
     bad = 0
     for name, commit, _licence, count, whole in rows():

@@ -7483,3 +7483,57 @@ def test_dicom_series_need_no_more_memory_than_freesurfer(tmp_path, name, file):
         assert mib <= allowance(fs_mib), (
             f"{name} ({mode}): larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f} MiB"
         )
+
+
+#: dcm2niix (2026-12-24), on whole public sets of its authors: plain images with sidecars, compressed ones,
+#: mosaics, a file of many frames, a tilted gantry set straight, FreeSurfer's format; the threads larmorx
+#: compresses on.
+DCM2NIIX_CASES = [
+    ("dcm_qa_dti", "-b y -z n", 1),
+    ("dcm_qa_dti", "-b y -z y", 1),
+    ("dcm_qa_dti", "-b y -z y", 4),
+    ("dcm_qa_mosaic", "-z y -l y", 1),
+    ("dcm_qa_philips_asl_enh", "-z n", 1),  # (unpacked)
+    ("dcm_qa_ct", "-z n -x y", 1),
+    ("dcm_qa_stc", "-e o -z y", 4),
+]
+
+
+@pytest.mark.parametrize(("data", "options", "threads"), DCM2NIIX_CASES)
+def test_dcm2niix_needs_no_more_memory_than_the_program(tmp_path, data, options, threads):
+    """``larmorx dcm2niix`` through the Python entry point against dcm2niix v1.0.20241211, both D13 modes."""
+    suite = pytest.importorskip("larmorx_validation.parity.dcm2niix")
+    if why := suite.available():
+        pytest.skip(why)
+    at = suite.UNPACKED if data == "dcm_qa_philips_asl_enh" else suite.PUBLIC
+    folder = suite.workspace() / at / data
+    if not folder.is_dir():
+        pytest.skip(f"{data} is not here (validation/investigations/dcm2niix/fetch_dcm_qa.py)")
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    env = dict(os.environ) | {"HOME": str(tmp_path)}
+    places = [tmp_path / name for name in ("program", "larmorx")]
+    for place in places:
+        place.mkdir()
+    program = suite.workspace() / suite.PROGRAM / "bin/dcm2niix"
+    call = [*options.split(), "-f", "%s_%r", "-o"]
+    done = oracle_cache.run(
+        [str(program), *call, str(places[0]), str(folder)], env=env, runner="memory-peak", peak=True,
+        policy=oracle_cache.Policy(threads=1, never=suite.WHY),
+    )  # fmt: skip
+    assert done.returncode in (0, 8)
+    theirs = done.peak_mib
+    for mode in ("fix", "reproduce"):
+        own = env | {"LARMORX_UPSTREAM_DEFECTS": mode}
+        cmd = [sys.executable, "-m", "larmorx", "--n-threads", str(threads), "dcm2niix", *call]
+        cmd += [str(places[1]), str(folder)]
+
+        def reset():
+            for p in places[1].iterdir():
+                p.unlink()
+
+        code, mib, entry, _ = larmorx_peak(cmd, own, None, theirs, reset)
+        assert code in (0, 8)
+        reset()
+        print(f"{data} {options} ({threads} threads, {mode}): larmorx {mib:.1f} MiB, dcm2niix {theirs:.1f}")  # fmt: skip
+        assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, dcm2niix {theirs:.1f}, {options}"

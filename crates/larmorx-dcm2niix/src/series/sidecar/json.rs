@@ -10,6 +10,7 @@ use larmorx_core::defects::{self, Notices};
 
 use crate::Text;
 use crate::message::{Messages, text};
+use crate::series::letters::is_utf8;
 
 /// The longest text the original has room for, escaped.
 const ROOM: usize = 2048;
@@ -31,16 +32,6 @@ fn latin(b: u8, out: &mut Vec<u8>) {
         out.push(b);
     } else {
         out.extend([0xc0 | (b >> 6), 0x80 | (b & 0x3f)]);
-    }
-}
-
-/// Whether bytes are UTF-8, perhaps cut within its last character (one accent at the end alone is ISO
-/// 8859-1's).
-fn is_utf8(bytes: &[u8]) -> bool {
-    match std::str::from_utf8(bytes) {
-        Ok(_) => true,
-        // (`error_len` is `None` where the end comes too early.)
-        Err(e) => e.error_len().is_none() && !bytes[..e.valid_up_to()].is_ascii(),
     }
 }
 

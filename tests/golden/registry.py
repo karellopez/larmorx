@@ -1085,6 +1085,7 @@ NAMESPACES = (
     "lx.skimage",
     "lx.niworkflows",
     "lx.confounds",
+    "lx.dicom",
     "lx.nipype",
     "lx.pipelines.larmorprepx.fieldmaps",
     "lx.pipelines.larmorprepx.estimators",
@@ -1130,7 +1131,11 @@ def public_functions() -> dict[Any, str]:
 
 def cli_tools() -> list[str]:
     """``"cli:<family> <tool>"`` for every tool of the ``larmorx`` command line."""
-    return [f"cli:{family} {tool}" for family, tools in _core.cli_tools() for tool in tools]
+    names = []
+    for family, tools in _core.cli_tools():
+        # (A program without a family: ``larmorx dcm2niix``.)
+        names += [f"cli:{family} {tool}" for tool in tools] or [f"cli:{family}"]
+    return names
 
 
 def image_math_operations() -> list[str]:
@@ -12954,3 +12959,202 @@ def _(ctx: Context) -> dict[str, Any]:
         out[f"{name}.words"] = f"{m.names} {m.structure} {dict(m.metadata)}".encode()
     s = lx.workbench.Surface.load(ctx.dir / "s.surf.gii")
     return out | {"points": s.coordinates, "triangles": s.triangles, "words": str(s.structure).encode()}  # fmt: skip
+
+
+# --- DICOM ------------------------------------------------------------------------------------------
+
+
+def _element(group: int, element: int, vr: str, value: Any) -> bytes:
+    """A DICOM element (explicit types, the lowest byte first)."""
+    if vr == "US":
+        data = struct.pack(f"<{len(value)}H", *value) if isinstance(value, tuple) else struct.pack("<H", value)  # fmt: skip
+    elif vr == "FD":
+        data = struct.pack(f"<{len(value)}d", *value)
+    else:
+        data = value.encode() if isinstance(value, str) else bytes(value)
+    if len(data) % 2:
+        data += b"\0" if vr in ("UI", "OB") else b" "
+    head = struct.pack("<HH2s", group, element, vr.encode())
+    if vr in ("OB", "OW"):
+        return head + struct.pack("<xxI", len(data)) + data
+    return head + struct.pack("<H", len(data)) + data
+
+
+def _dicom(path: Path, elements: dict[tuple[int, int], tuple[str, Any]]) -> None:
+    """A DICOM file (part 10) of these elements."""
+    meta = _element(2, 2, "UI", "1.2.840.10008.5.1.4.1.1.4") + _element(2, 3, "UI", "1.2.3.4")
+    meta += _element(2, 16, "UI", "1.2.840.10008.1.2.1")
+    body = b"".join(_element(*tag, *elements[tag]) for tag in sorted(elements))
+    size = _element(2, 0, "UL", struct.pack("<I", len(meta)))
+    path.write_bytes(bytes(128) + b"DICM" + size + meta + body)
+
+
+def dicom_folder(root: Path) -> Path:
+    """Three series of a Siemens scanner in two folders: 3 volumes of 4 slices with their times (an accent
+    in the protocol's name), 4 diffusion volumes of 3 slices with their gradients, and a colour image."""
+    folder = root / "scan"
+    (folder / "more").mkdir(parents=True)
+
+    def common(series: int, number: int, protocol: str, z: float) -> dict:
+        return {
+            (8, 5): ("CS", "ISO_IR 192"),
+            (8, 8): ("CS", "ORIGINAL\\PRIMARY\\M\\ND"),
+            (8, 0x18): ("UI", f"1.2.3.{series}.{number}"),
+            (8, 0x20): ("DA", "20240102"),
+            (8, 0x22): ("DA", "20240102"),
+            (8, 0x30): ("TM", "101010"),
+            (8, 0x60): ("CS", "MR"),
+            (8, 0x70): ("LO", "SIEMENS"),
+            (8, 0x103E): ("LO", f"series {series}"),
+            (0x10, 0x10): ("PN", "Name^Given"),
+            (0x18, 0x23): ("CS", "2D"),
+            (0x18, 0x50): ("DS", "3"),
+            (0x18, 0x80): ("DS", "2000"),
+            (0x18, 0x81): ("DS", "30"),
+            (0x18, 0x1020): ("LO", "syngo MR B17"),
+            (0x18, 0x1030): ("LO", protocol),
+            (0x18, 0x1312): ("CS", "COL"),
+            (0x18, 0x5100): ("CS", "HFS"),
+            (0x20, 0xD): ("UI", "1.2.3"),
+            (0x20, 0xE): ("UI", f"1.2.3.{series}"),
+            (0x20, 0x11): ("IS", str(series)),
+            (0x20, 0x12): ("IS", "1"),
+            (0x20, 0x13): ("IS", str(number)),
+            (0x20, 0x32): ("DS", f"-10\\-8\\{z}"),
+            (0x20, 0x37): ("DS", "1\\0\\0\\0\\1\\0"),
+            (0x28, 2): ("US", 1),
+            (0x28, 4): ("CS", "MONOCHROME2"),
+            (0x28, 0x10): ("US", 6),
+            (0x28, 0x11): ("US", 8),
+            (0x28, 0x30): ("DS", "2\\2.5"),
+            (0x28, 0x100): ("US", 16),
+            (0x28, 0x101): ("US", 12),
+            (0x28, 0x102): ("US", 11),
+            (0x28, 0x103): ("US", 0),
+        }
+
+    voxels = ints(1212, (48, 24), 0, 4096).astype("<u2")
+    for n in range(12):
+        volume, z = divmod(n, 4)
+        its = common(3, n + 1, "Kopf Übersicht", 3 * z)
+        tenth = 101010000 + 2000 * volume + 500 * (z * 2 % 4 + z // 2)
+        its |= {
+            (8, 0x32): ("TM", f"{tenth // 1000}.{tenth % 1000:03d}"),
+            (0x18, 0x20): ("CS", "EP"),
+            (0x7FE0, 0x10): ("OW", voxels[:, n].tobytes()),
+        }
+        _dicom(folder / f"{(7 * n) % 12:02d}.dcm", its)
+    directions = [(0.0, 0.0, 0.0), (0.6, 0.8, 0.0), (0.0, -0.6, 0.8), (1.0, 0.0, 0.0)]
+    for n in range(12):
+        volume, z = divmod(n, 3)
+        its = common(5, n + 1, "diff", 3 * z)
+        its |= {
+            (0x18, 0x20): ("CS", "EP"),
+            (0x19, 0x10): ("LO", "SIEMENS MR HEADER"),
+            (0x19, 0x100C): ("IS", str(1000 * (volume > 0))),
+            (0x7FE0, 0x10): ("OW", voxels[:, 12 + n].tobytes()),
+        }
+        if volume:
+            its[0x19, 0x100E] = ("FD", directions[volume])
+        _dicom(folder / "more" / f"d{n:02d}", its)
+    its = common(9, 1, "colour", 0) | {
+        (0x28, 2): ("US", 3),
+        (0x28, 4): ("CS", "RGB"),
+        (0x28, 6): ("US", 0),
+        (0x28, 0x100): ("US", 8),
+        (0x28, 0x101): ("US", 8),
+        (0x28, 0x102): ("US", 7),
+        (0x7FE0, 0x10): ("OW", ints(1213, (144,), 0, 256).astype(np.uint8).tobytes()),
+    }
+    _dicom(folder / "more" / "colour.dcm", its)
+    return folder
+
+
+#: larmorx's version, which a conversion's words and sidecars name.
+_VERSION = rb"larmorx \d+\.\d+\.\d+[-.a-z\d]*"
+
+
+def _dicom_text(text: str, ctx: Context) -> str:
+    """What a conversion says without larmorx's version, the time it took and the folder."""
+    text = text.replace(str(ctx.dir), "<folder>").replace(os.sep, "/")
+    text = re.sub(_VERSION.decode(), "larmorx <version>", text)
+    text = re.sub(r"\(\d+-bit \w+\)", "(<system>)", text)
+    return re.sub(r"Conversion required .*", "Conversion required <time>", text)
+
+
+def _dicom_file(path: Path) -> bytes:
+    """A file of a conversion, without larmorx's version where it is told."""
+    data = path.read_bytes()
+    told = path.suffix in (".json", ".nrrd")
+    return re.sub(_VERSION, b"larmorx <version>", data) if told else data
+
+
+@case("py.dicom.memory", covers=("lx.dicom.dcm2niix", "lx.dicom.DicomSeries.load", "lx.dicom.find_files"))  # fmt: skip
+def _(ctx: Context) -> dict[str, Any]:
+    """Three series into memory, corrected and as dcm2niix has them: voxels, headers, gradients, sidecars, the
+    files each is made of."""
+    folder = dicom_folder(ctx.dir)
+    found = lx.dicom.find_files(folder)
+    out: dict[str, Any] = {"found": "\n".join(p.relative_to(folder).as_posix() for p in found)}
+    for mode in ("fix", REPRODUCE):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            # (The files one by one: as the disk lists a folder is not the same everywhere.)
+            done = lx.dcm2niix(found, name="%s_%p_%d", n_threads=2, upstream_defects=mode)
+        out[f"{mode}.names"] = "\n".join(s.name for s in done)
+        for s in done:
+            at = f"{mode}.{s.number}"
+            image = s.load()
+            out[f"{at}.data"], out[f"{at}.affine"] = image.data, image.affine
+            if image.header is not None:
+                out[f"{at}.header"] = image.header.to_bytes()
+            out[f"{at}.sidecar"] = _dicom_text(s.sidecar_text, ctx)
+            out[f"{at}.files"] = "\n".join(p.name for p in s.files)
+            if s.gradients is not None:
+                out[f"{at}.bvals"], out[f"{at}.bvecs"] = s.gradients.bvals, s.gradients.bvecs
+    return out
+
+
+@case("py.dicom.files", covers=("lx.dicom.dcm2niix", "lx.dicom.rename_files"))
+def _(ctx: Context) -> dict[str, Any]:
+    """Compressed files with BIDS names and folders, an NRRD file, sidecars alone, and the DICOM files copied
+    under names of their own."""
+    folder = dicom_folder(ctx.dir)
+    out: dict[str, Any] = {}
+    for at, options in {
+        "gz": {"name": "%p/%s_%n", "compress": 9, "crop": True, "comment": "golden", "big_endian": True},
+        "nrrd": {"name": "%s", "format": "nrrd", "anonymous": False},
+        "only": {"name": "%s", "sidecar": "only", "ignore_derived": True},
+    }.items():  # fmt: skip
+        into = ctx.dir / at
+        into.mkdir()
+        lx.dcm2niix(folder, into, **options)
+        for name in files_under(str(into)).split("\n"):
+            out[f"{at}/{name}"] = _dicom_file(into / name)
+    into = ctx.dir / "renamed"
+    into.mkdir()
+    lx.dicom.rename_files(folder, into)
+    out["renamed"] = files_under(str(into))
+    return out
+
+
+@case("cli.dcm2niix", covers=("cli:dcm2niix",))
+def _(ctx: Context) -> dict[str, Any]:
+    """The command with the program's own arguments, corrected and reproduced."""
+    folder = dicom_folder(ctx.dir)
+    out: dict[str, Any] = {}
+    for mode in ("fix", REPRODUCE):
+        into = ctx.dir / mode
+        into.mkdir()
+        # (A list for the program's way: it takes a folder's files as the disk lists them.)
+        source = folder if mode == "fix" else ctx.dir / "list.txt"
+        listed = sorted(p for p in folder.rglob("*") if p.is_file())
+        (ctx.dir / "list.txt").write_text("\n".join(map(str, listed)) + "\n", encoding="utf-8")
+        args = ["-g", "i", "-z", "y", "-f", "%s_%p_é", "-s", "n" if mode == "fix" else "y"]
+        said = cli("--n-threads", "2", "dcm2niix", *args, "-o", str(into), str(source), upstream_defects=mode)  # fmt: skip
+        if mode == "fix":
+            out["said"] = _dicom_text(said, ctx)
+        for name in files_under(str(into)).split("\n"):
+            out[f"{mode}/{name}"] = _dicom_file(into / name)
+    out["help"] = _dicom_text(cli("dcm2niix", "-g", "i", "-h"), ctx)
+    return out

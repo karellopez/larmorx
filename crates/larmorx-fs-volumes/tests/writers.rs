@@ -1175,18 +1175,19 @@ fn a_volume_on_another_grid() {
     };
     let itself = "--targ @a.mgh --regheader --precision uchar";
     let voxels = f.voxels("a.mgh", count);
-    let same = [
-        "--nearest",
-        "",
-        "--cubic",
-        "--fill-average --fill-upsample 1",
-        "--inv",
-    ];
-    for how in same {
+    for how in ["--nearest", "", "--cubic", "--inv"] {
         for threads in [1, 3] {
             let x = onto(&format!("{itself} {how}"), threads, Fix);
             assert_eq!(x[284..284 + count], voxels, "{how}");
         }
+    }
+    // (a fill's volume is one of floats, whatever type is asked for)
+    for threads in [1, 3] {
+        let line = format!("{itself} --fill-average --fill-upsample 1");
+        let x = onto(&line, threads, Fix);
+        let floats = x[284..284 + 4 * count].as_chunks::<4>().0.iter();
+        let values: Vec<u8> = floats.map(|b| f32::from_be_bytes(*b) as u8).collect();
+        assert_eq!((x[23], values), (3, voxels.clone()));
     }
     // (tkregister's first axis runs against the columns)
     let at = |x: &[u8], [i, j, k]: [usize; 3]| x[284 + (k * 7 + j) * 18 + i];
@@ -1207,7 +1208,6 @@ fn a_volume_on_another_grid() {
     let within = |[x, y, z]: [usize; 3]| (2..5).contains(&x) && (1..3).contains(&y) && z == 2;
     f.volume("a.mgh", size, |p| if within(p) { 9 } else { 0 });
     let columns = |x: &[u8]| [7, 11, 15].map(|k| x[k]);
-    f.text("s.lta", "");
     let line = "--crop 1 --downsample 1 1 1";
     assert_eq!(columns(&onto(line, 1, Fix)), [3, 2, 1]);
     assert_eq!(columns(&onto(line, 1, Reproduce)), [4, 3, 2]);
@@ -1221,7 +1221,7 @@ fn a_volume_on_another_grid() {
     );
     let (status, _, err) = run("--mov @a.mgh --foo", Fix);
     assert_eq!((status, &err[..]), (255, "ERROR: Option --foo unknown\n"));
-    let alone = "--mov @a.mgh --crop 1 --disp @x.mgh";
+    let alone = "--mov @a.mgh --crop 1 --downsample 1 1 1 --disp @x.mgh";
     assert_eq!(run(alone, Reproduce).0, 139);
     assert_eq!(run(alone, Fix).0, 1);
 }

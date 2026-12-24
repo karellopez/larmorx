@@ -133,7 +133,7 @@ def main() -> int:
             d["options"]["all"],
         ),
         row(
-            f"{len(d['programs']['calls'])} calls of the other programs, four series",
+            f"{len(d['programs']['calls'])} further calls (other programs, other names for the file, what follows the reading), four series",
             d["programs"]["all"],
         ),
         row("`mri_convert`, made-up series", d["made"]["all"]),

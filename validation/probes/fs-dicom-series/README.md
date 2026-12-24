@@ -9,7 +9,7 @@ themselves say. Track A, relay 85.
 
 | File | What it does |
 |---|---|
-| `check.py` | real and made-up series through both programs: the public validation sets (some files of every folder), or `--data`; `--set plain`, `info`, `options` (18 ways to ask `mri_convert`), `programs` (the other programs that read volumes); `--fix`: what the default changes |
+| `check.py` | real and made-up series through both programs: the public validation sets (some files of every folder), or `--data`; `--set plain`, `info`, `options` (18 ways to ask `mri_convert`), `more` (other names for the file, what follows the reading), `programs` (the other programs that read volumes); `--fix`: what the default changes |
 | `golden.py` | the official programs on the seeded cases of `crates-freesurfer/larmorx-freesurfer-volumes/tests/fs_dicom_series_official.rs`: its constants |
 | `places.py` | no comparison with a program: every slice at the voxels its own file puts it, with its values; both programs told |
 | `gradients.py` | a diffusion series' directions in the axes their table names, against those the files tell |
@@ -27,6 +27,7 @@ python -P validation/investigations/dcm2niix/made_series.py <clean> --count 400 
 S="scripts/orchestration/boxed.sh 12 python -P validation/probes/fs-dicom-series"
 $S/check.py --scratch /dev/shm/<mine> --set plain --set info --json plain.json      # 5 minutes
 $S/check.py --scratch /dev/shm/<mine> --set options --per-folder 1 --json options.json   # an hour
+$S/check.py --scratch /dev/shm/<mine> --set programs --set more --data <four folders> --per-folder 1 --json programs.json
 $S/check.py --scratch /dev/shm/<mine> --data <made>/0* --per-folder 1 --json made.json
 $S/check.py --scratch /dev/shm/<mine> --set plain --fix --json fix.json
 $S/places.py --scratch /dev/shm/<mine> --data <clean>/0* --json places-made.json; $S/places.py --scratch /dev/shm/<mine> --json places.json

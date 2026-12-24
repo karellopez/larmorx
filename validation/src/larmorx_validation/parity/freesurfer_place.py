@@ -27,8 +27,9 @@ from larmorx_validation.parity.harness import SKIPPED, Case, CheckList, Outcome,
 
 SUITE = "freesurfer-place"
 PROGRAM = "mris_place_surface"
-#: The defect by which FreeSurfer answers from memory that is not the file's: numbers a file ends before.
-MEMORY = ("FS-167",)
+#: The defects by which FreeSurfer answers from memory that is not the case's: numbers a file ends before, a histogram read
+#: outside its bins.
+MEMORY = ("FS-167", "FS-22")
 #: Those that larmorx names and keeps in both modes.
 KEPT = ("FS-1862", "FS-1867", "FS-1869", "FS-1874")
 #: What a line holds that is the run's own, not the answer's.
@@ -187,15 +188,33 @@ def draw(rng: np.random.Generator, where: Path) -> str:
            "voxel": float(rng.choice([0.7, 0.8, 1.0, 1.3], p=[0.1, 0.1, 0.7, 0.1])), "kind": [np.uint8, np.int16, np.float32][rng.choice(3, p=[0.8, 0.1, 0.1])], "crush": bool(rng.random() < 0.25)}  # fmt: skip
     if rng.random() < 0.2:
         how["axes"] = OBLIQUE
+    second = bool(rng.random() < 0.08)
+    if second:
+        how |= {"size": 32, "steps": 3, "second": True}
     make(where / "r", seed=int(rng.integers(1 << 30)), **how)
-    way = str(rng.choice(list(WAYS)))
+    way = "pial" if second else str(rng.choice(list(WAYS)))
     more = [
         f"--{name} {rng.uniform(*span):.3f}"
         for name, span in (("intensity", (0.05, 0.5)), ("tspring", (0, 1)), ("nspring", (0, 1)), ("curv", (0, 2)), ("max-cbv-dist", (1, 8)))
         if rng.random() < 0.15
     ]  # fmt: skip
+    if second:
+        more.append("--mmvol r/mri/T2.mgz T2")
     if rng.random() < 0.2:
         more.append(f"--n_averages {rng.integers(0, 12)}")
+    for option, chance in (
+        ("--first-peak-d1", 0.08),
+        ("--first-peak-d2", 0.08),
+        ("--stopmask r/mri/stop.mgz", 0.06),
+        ("--hinge 100 --spring_nzr 100", 0.08),
+        ("--smooth-after-rip --nsmooth 2", 0.06),
+        ("--subiters 2", 0.05),
+        ("--restore-255", 0.08),
+        ("--rip-wmsa --rip-lesion", 0.08),
+        ("--rip-midline", 0.08),
+    ):
+        if rng.random() < chance:
+            more.append(option)
     if rng.random() < 0.15 and way != "pial":
         more.append(str(rng.choice(["--no-rip", "--no-rip-midline", "--no-rip-freeze"])))
     if rng.random() < 0.5:
@@ -240,7 +259,7 @@ def said(text: str, head: Path) -> tuple[list[str], list[str]]:
     lines = [
         x.rstrip()
         for x in lines
-        if not x.startswith(("larmorx: upstream defect", "setenv SUBJECTS_DIR"))
+        if not x.startswith(("larmorx: upstream defect", "setenv SUBJECTS_DIR", "cd "))
     ]
     late = [x for x in lines if x.endswith("more than 2 sigmas from mean.")]
     return [x for x in lines if x not in late], late

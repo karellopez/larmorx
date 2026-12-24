@@ -3,6 +3,7 @@
 //! `specs/mris_place_surface.md` §10.4): where the way from the white surface to the vertex leaves what cortex looks like nearby, or
 //! where the way on outwards does.
 
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
@@ -384,7 +385,8 @@ impl Second {
         }
         // each vertex's surroundings by themselves, then what a vertex says nothing of from the one before it
         let mut said = vec![Said::default(); n];
-        let failed = std::sync::Mutex::new(None);
+        let failed = Mutex::new(None);
+        let met = Mutex::new(Vec::new());
         let (env, mode) = (p.env.clone(), p.mode());
         each(s.threads, pieces(&mut said, 256), |(first, said)| {
             let mut p = Process::silent(env.clone(), mode);
@@ -404,7 +406,13 @@ impl Second {
                     }
                 }
             }
+            if let Ok(mut met) = met.lock() {
+                met.extend(p.take_notices().into_vec());
+            }
         });
+        for n in met.into_inner().unwrap_or_default() {
+            p.note(n.defect, n.detail);
+        }
         if let Some(stop) = failed.into_inner().ok().flatten() {
             return Err(stop);
         }

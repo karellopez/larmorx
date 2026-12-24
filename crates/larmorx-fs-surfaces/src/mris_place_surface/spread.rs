@@ -145,9 +145,11 @@ pub(crate) fn robust_fit(p: &mut Process, h: &Histogram, share: f64) -> Result<(
     if high - low < 12 {
         high += (12 - (high - low)) / 2;
         low -= (12 - (high - low)) / 2;
-        (low, high) = (low.max(0), high.min(n - 1));
     }
-    if low < 0 || high >= n || (high - low) as usize >= MOST {
+    // (kept within the bins whatever its width: observed where the peak lies closer to an end than the reach; the library's function
+    // takes the bins that are not there for empty ones)
+    (low, high) = (low.max(0), high.min(n - 1));
+    if (high - low) as usize >= MOST {
         return slow(p);
     }
     let middle = low as usize..high as usize + 1;

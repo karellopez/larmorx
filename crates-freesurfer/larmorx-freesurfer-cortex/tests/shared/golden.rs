@@ -183,6 +183,18 @@ impl Golden {
         mode: UpstreamDefects,
         threads: usize,
     ) -> (u8, String) {
+        let (status, out, err) = self.streams(dir, case, mode, threads);
+        (status, mask(&out, &err, self.volatile))
+    }
+
+    /// The exit status and the two streams of `case`, as they are.
+    fn streams(
+        &self,
+        dir: &Path,
+        case: &Case,
+        mode: UpstreamDefects,
+        threads: usize,
+    ) -> (u8, String, String) {
         // (what an earlier case wrote is not there, as in the official program's folders)
         for e in std::fs::read_dir(dir).expect("a folder").flatten() {
             let p = e.path();
@@ -215,12 +227,8 @@ impl Golden {
         };
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let status = (self.run)(&case.args, &settings, &mut out, &mut err);
-        let text = mask(
-            &String::from_utf8_lossy(&out),
-            &String::from_utf8_lossy(&err),
-            self.volatile,
-        );
-        (status, text)
+        let text = |b: Vec<u8>| String::from_utf8_lossy(&b).into_owned();
+        (status, text(out), text(err))
     }
 
     /// The digest of `cases` run in `dir` with `mode`: each case's status, masked streams (without
@@ -277,6 +285,56 @@ impl Golden {
         let mut cases = (self.cases)();
         cases.extend((self.fix_cases)());
         self.cases_digest(dir.path(), &cases, UpstreamDefects::Fix)
+    }
+
+    /// The default's runs of the script `name` without `FREESURFER_HOME` (FS-2023): each case that
+    /// succeeds with it gives the same status, streams and outputs without it (but for the lines that
+    /// hold the script's own name, with its folder where there is one), or ends with a line that names
+    /// the variable (one of FreeSurfer's files is needed). How many gave the same, and how many needed it.
+    pub fn without_installation(&self, name: &str) -> (usize, usize) {
+        let dir = tempfile::tempdir().expect("a folder");
+        let (mut same, mut needed) = (0, 0);
+        // (label-cortex runs fscalc, whose log names itself too)
+        let own = |l: &str| {
+            let l = l.trim_end().replace('\\', "/");
+            [name, "fscalc"].iter().any(|n| {
+                l == *n || l.contains(&format!("/bin/{n}")) || l.starts_with(&format!("{n} "))
+            })
+        };
+        let rest = |t: &str| -> String { t.split_inclusive('\n').filter(|l| !own(l)).collect() };
+        for mut case in (self.cases)() {
+            if case.env.iter().any(|e| e.contains("FREESURFER_HOME")) {
+                continue;
+            }
+            let run = |case: &Case| {
+                let (status, out, err) = self.streams(dir.path(), case, UpstreamDefects::Fix, 1);
+                let text = mask(&rest(&out), &rest(&err), self.volatile);
+                let mut files = Vec::new();
+                for f in &case.outputs {
+                    let p = dir.path().join(f);
+                    if let Ok(t) = std::fs::read_to_string(&p) {
+                        std::fs::write(&p, rest(&t)).expect("an output");
+                    }
+                    files.push(digest(&p, self.volatile));
+                }
+                (status, text, files)
+            };
+            let with = run(&case);
+            if with.0 != 0 {
+                continue;
+            }
+            case.env.push("-FREESURFER_HOME".to_owned());
+            let without = run(&case);
+            let asked = without.1.lines().find(|l| l.contains("FREESURFER_HOME"));
+            if let Some(line) = asked.filter(|_| without.0 != 0) {
+                println!("{}: {line}", case.args.join(" "));
+                needed += 1;
+                continue;
+            }
+            assert_eq!(with, without, "{}", case.args.join(" "));
+            same += 1;
+        }
+        (same, needed)
     }
 
     /// The example's `main`: `inputs <dir>` writes the inputs, `cases` lists the cases (number,

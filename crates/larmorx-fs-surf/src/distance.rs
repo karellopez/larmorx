@@ -336,7 +336,10 @@ impl Shape {
         if !(1..=3).contains(&hops) {
             return Err(failed(p, METRIC, 4276, "1 <= nsize && nsize < 4"));
         }
-        // (the three rings are always there)
+        // (the three rings are always there; FreeSurfer looks for them here, and not around a vertex that was taken out)
+        if hops > self.hops_known && self.ripped.as_ref().is_some_and(|r| r.contains(&true)) {
+            return Err(failed(p, TOPOLOGY, 1246, "!v->ripflag"));
+        }
         self.hops_known = self.hops_known.max(hops);
         self.reset_hops(p, hops)?;
         if self.distance.hops < hops {

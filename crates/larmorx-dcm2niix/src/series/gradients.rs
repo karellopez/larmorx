@@ -10,7 +10,7 @@ use super::place::same_place;
 use crate::code::{Manufacturer, ORIENT_TRANSVERSE, ORIENT_UNKNOWN};
 use crate::header::MAX_FRAMES;
 use crate::matrix::{cross, dot, length, nearly, same, unit};
-use crate::message::{G, Gs, Messages, text};
+use crate::message::{F, G, Gs, Messages, text};
 use crate::orient::MOSAIC_NEGATIVE_DETERMINANT;
 use crate::{DicomHeader, Volumes};
 
@@ -57,6 +57,8 @@ impl Gradients {
 #[derive(Clone, Debug, Default)]
 pub(super) struct Found {
     pub gradients: Option<Gradients>,
+    /// The empty tables the original writes before it looks at the gradients themselves.
+    pub empty: Option<Gradients>,
     /// The volume that comes to each place, where computed ones stood among the measured.
     pub order: Option<Vec<usize>>,
     /// Computed volumes, now the last ones.
@@ -121,6 +123,7 @@ pub(super) fn find(
             assumed: true,
             ..Gradients::default()
         });
+        out.empty.clone_from(&out.gradients);
     }
     if told < 1 || (told < 2 && files.len() < 2) {
         return out;
@@ -262,14 +265,38 @@ pub(super) fn find(
         }
     }
     if options.prefs.freesurfer {
-        for x in &mut v {
-            if direction < 0 {
+        for (i, x) in v.iter_mut().enumerate() {
+            let before = *x;
+            let how = if direction < 0 {
                 x[1] = -x[1];
                 turn(&mut x[3]);
+                "sliceDir < 0"
             } else if direction == MOSAIC_NEGATIVE_DETERMINANT {
                 x[1..].iter_mut().for_each(turn);
+                "abs(sliceDir) == kSliceOrientMosaicNegativeDeterminant"
             } else {
                 turn(&mut x[1]);
+                "abs(sliceDir) != kSliceOrientMosaicNegativeDeterminant"
+            };
+            if options.tell_gradients && i < 6 {
+                let whole = direction == MOSAIC_NEGATIVE_DETERMINANT;
+                for k in 1..4 {
+                    // (The first of a series whose slices run back is turned though it is 0.)
+                    if x[k].to_bits() != before[k].to_bits() {
+                        let column = if whole { "j".to_owned() } else { k.to_string() };
+                        log.out(text![
+                            "nii_saveDTI() (BVECS_DEBUG) (mgh adj. ",
+                            how,
+                            ") flip bvecs sign column ",
+                            column,
+                            ": ",
+                            F(before[k].into()),
+                            " => ",
+                            F(x[k].into()),
+                            "\n"
+                        ]);
+                    }
+                }
             }
         }
     }

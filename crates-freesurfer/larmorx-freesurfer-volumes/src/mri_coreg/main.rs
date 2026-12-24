@@ -39,7 +39,7 @@ use larmorx_core::defects::{FS_1315, FS_1322, FS_1323, FS_1324, FS_1325};
 use larmorx_freesurfer_core::cname::STRLEN;
 use larmorx_freesurfer_core::cstdout;
 use larmorx_freesurfer_core::diag::diag_init;
-use larmorx_freesurfer_core::fsenv::fsenv_getenv;
+use larmorx_freesurfer_core::fsenv::{fsenv_getenv, goes_without, var};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, Fatal};
 use larmorx_freesurfer_core::matrix::{MATRIX_REAL, Matrix, matrix_alloc, matrix_multiply};
@@ -260,14 +260,17 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     }
     parse_commandline(g, r, &mut c, args)?;
     let env = r.env.clone();
-    let fsenv = {
+    let subjects = if goes_without(g, &env) {
+        Some(var(&env, "SUBJECTS_DIR"))
+    } else {
         let err = &mut *r.err;
         let dir = r.dir;
         fsenv_getenv(g, &env, dir, &mut *r.out, |g, out, file| {
             ctab_read_ascii(g, out, err, dir, file)
         })
+        .map(|f| f.subjects_dir)
     };
-    let sd = fsenv.as_ref().map(|f| f.subjects_dir.as_deref());
+    let sd = subjects.as_ref().map(|s| s.as_deref());
     check_options(g, r, &mut c, sd)?;
     if c.checkoptsonly {
         return Ok(());

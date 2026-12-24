@@ -31,6 +31,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.append(str(Path(__file__).parent))
+from made_told import protocol_lines, tell
 from made_up import Writer
 from made_voxels import csa_of, directions, number
 
@@ -152,7 +153,7 @@ def protocol_ge(r: random.Random, slices: int) -> bytes:
     return struct.pack("<I", len(packed)) + packed
 
 
-def siemens_text(r: random.Random) -> bytes:
+def siemens_text(r: random.Random, told: bool = False) -> bytes:
     """The series header with the protocol's text."""
     file = r.choice(
         [
@@ -183,6 +184,8 @@ def siemens_text(r: random.Random) -> bytes:
         "### ASCCONV END ###",
         "",
     ]
+    if told:
+        lines = [lines[0], *protocol_lines(r), *lines[-2:]]
     out = b"SV10\4\3\2\1" + struct.pack("<II", 2, 77)
     for name, items in (("Other", [b"1.5\0"]), ("MrPhoenixProtocol", ["\n".join(lines).encode()])):
         out += name.encode().ljust(64, b"\0") + struct.pack(
@@ -260,7 +263,7 @@ def series(r: random.Random, study: dict, n: int, plain: bool = False) -> list[F
             "ORIGINAL\\PRIMARY\\P\\ND",
         ]
     )
-    private = siemens_text(r) if siemens and r.random() < 0.6 else b""
+    private = siemens_text(r, study["tell"]) if siemens and r.random() < 0.6 else b""
     block = protocol_ge(r, slices) if ge and r.random() < 0.8 else b""
     mosaic = not plain and siemens and kind == "MR" and slices > 1 and r.random() < 0.3
     tilt_told = r.random() < 0.7
@@ -473,13 +476,14 @@ def frames_file(r: random.Random, study: dict, n: int) -> File:
     return f
 
 
-def folder(at: Path, i: int, seed: int, clean: bool) -> str:
+def folder(at: Path, i: int, seed: int, clean: bool, told: bool = False) -> str:
     """Makes a folder; what is in it."""
     r = random.Random(seed * 1_000_003 + i)
     study = {
         "seed": seed * 100_000 + i,
         "about": [],
         "clean": clean,
+        "tell": told,
         "maker": r.choice(MAKERS[:3] * 4 + MAKERS),
         "scanning": r.choice(["EP\\GR", "EP\\SE", "GR\\IR", "SE", "EP\\RM"]),
         "variant": r.choice(["SK", "SP\\MP", "SS", "SK\\SP"]),
@@ -495,6 +499,8 @@ def folder(at: Path, i: int, seed: int, clean: bool) -> str:
     numbers = r.sample(range(1, 40), r.choice([1, 1, 2, 3]))
     for n in numbers:
         its = series(r, study, n)
+        if told:
+            tell(r, its, study["maker"])
         if r.random() < 0.5 and its and not clean:
             key, (tag, vr, _, other) = r.choice(list(KEYS.items()))
             study["about"][-1] += f", another {key}"
@@ -558,6 +564,7 @@ def main() -> None:
     ap.add_argument("--keys", action="store_true")
     ap.add_argument("--damaged", action="store_true", help="some bytes of some files changed")
     ap.add_argument("--clean", action="store_true", help="series without contradictions")
+    ap.add_argument("--told", action="store_true", help="with what scanners tell beside an image")
     args = ap.parse_args()
     if args.keys:
         keys(args.folder)
@@ -566,7 +573,9 @@ def main() -> None:
     with open(args.folder / "about.txt", "w") as about:
         for i in range(args.count):
             print(
-                f"{i:05d}", folder(args.folder / f"{i:05d}", i, args.seed, args.clean), file=about
+                f"{i:05d}",
+                folder(args.folder / f"{i:05d}", i, args.seed, args.clean, args.told),
+                file=about,
             )
 
 

@@ -34,9 +34,8 @@ use larmorx_freesurfer_core::utils::resolve;
 use larmorx_freesurfer_filter::blur::{
     Along, MotionBlur, masked_gaussian_smooth_mix, median, motion_blur, temporal_gaussian_smooth,
 };
-use larmorx_freesurfer_filter::conv::Smni;
+use larmorx_freesurfer_filter::conv::{Smni, mri_gaussian_smooth_ni};
 use larmorx_freesurfer_filter::fmri::mri_frame_mean;
-use larmorx_freesurfer_filter::gaussmat;
 use larmorx_freesurfer_filter::spatial_ar::{
     Floats, ar_to_fwhm, ar1_to_fwhm, detrend, global_stats, in_mask, spatial_ar_mean,
     spatial_ar_reduce, spatial_ar1, spatial_ar2_mean, spatial_arn, spatial_inorm,
@@ -465,7 +464,11 @@ fn blur(
 
 /// The smoothings by a width on one axis each (`--fwhmc`, `--fwhmr`, `--fwhms`).
 fn smooth_axes(g: &mut Globals, r: &mut Run, o: &Options, vol: &mut Mri) -> Result<(), Fatal> {
-    gaussmat::smooth(g, r.out, r.err, vol, o.ingstd3, &o.mix)
+    // (the smoother flushes standard output: what a crash later keeps)
+    let _ = r.out.flush();
+    let [c, row, s] = o.ingstd3;
+    mri_gaussian_smooth_ni(g, r.out, r.err, Pair::Same(vol), c, row, s, &o.mix)?;
+    Ok(())
 }
 
 fn axes_message(o: &Options) -> String {

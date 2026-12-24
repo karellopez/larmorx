@@ -110,6 +110,7 @@ impl Reader<'_> {
                 self.d.acquisition_time = atof(v.text().as_bytes());
                 if maker == Manufacturer::Uih {
                     self.slice_time(self.d.acquisition_time as f32);
+                    self.d.csa.times_of_day.push(self.d.acquisition_time);
                 }
             }
             t::SERIES_TIME => v.text_into(&mut self.series_time),

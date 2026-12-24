@@ -55,7 +55,7 @@ struct Call {
 }
 
 fn main(sh: &mut Sh, args: &[String]) -> Flow {
-    sh.var_or_stop("FREESURFER_HOME")?;
+    sh.home(false)?;
     if args.is_empty() {
         return usage(sh, false);
     }

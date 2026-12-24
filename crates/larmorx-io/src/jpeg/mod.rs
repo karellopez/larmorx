@@ -47,6 +47,7 @@ mod tests;
 
 pub use decode::{ColorSpace, Header, Options, decode_rgb, read_header};
 pub use encode::encode_gray;
+pub(crate) use encode::{NATURAL_ORDER, STD_LUMINANCE_QUANT, fdct_islow};
 pub use msg::Fatal;
 
 /// IJG 6b's version string (`JVERSION`).

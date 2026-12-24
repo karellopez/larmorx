@@ -9,14 +9,13 @@
 DICOM through `DICOMRead3`, that is through dcm2niix** (`packages/dcm2niix`, 26,604 lines, Chris Rorden's BSD terms, with FreeSurfer's wrapper
 `dcm2niix_fswrapper`). `DICOMRead.cpp`'s own loaders, queue items 3.7-14 and 3.7-15, are reached by `mri_convert --no-dcm2niix` alone (then
 `sdcmLoadVolume` for a Siemens file, `DICOMRead2` for another, `DICOMRead` with `-dicomread0`) and by `siemensRead`, which calls `sdcmLoadVolume` for a DICOM
-file it is asked to read as an old `.ima` (`-it siemens`). So the option paths of the other programs that wait for DICOM input wait for dcm2niix's
-reader, which no queue item holds.
+file it is asked to read as an old `.ima` (`-it siemens`). The default way: `freesurfer-dicom-series.md`.
 
 ## What is ported
 
 `crates-freesurfer/larmorx-freesurfer-io/src/dicomread/`: the element layer (`object.rs`), the Siemens protocol (`ascii.rs`) and the Siemens series
-(`siemens.rs`: `sdcmLoadVolume` with everything it calls), the diffusion weighting (`dwi.rs`), `DICOMRead2` and `DICOMRead` (`generic.rs`). Not
-ported: `DumpSiemensAscii` and `DumpSiemensAsciiAlt` (they come with dcm2niix's dump). `sdcmLoadVolumeAutoScale` is called by nothing in 8.2.0.
+(`siemens.rs`: `sdcmLoadVolume` with everything it calls), the diffusion weighting (`dwi.rs`), `DICOMRead2` and `DICOMRead` (`generic.rs`).
+`DumpSiemensAscii` and `DumpSiemensAsciiAlt` are with dcm2niix's dump (`niix.rs`). `sdcmLoadVolumeAutoScale` is called by nothing in 8.2.0.
 
 FreeSurfer opens and parses a file again for every element it asks (more than 30 times a file, each time through `IsDICOM`'s attempts); the port keeps
 the last file's object. `SiemensAsciiTagEx` runs the system's `strings` through a shell; the port finds the same lines itself.

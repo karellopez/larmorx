@@ -9,6 +9,9 @@ default. Compared: the exit status, both streams and every file made or changed.
 notices; masked: the program's own path and the outputs' ``ProgramProvenance`` (larmorx's names larmorx)
 and ``WorkingDirectory``, and in volumes the date (a compressed one is compared decompressed).
 
+A **clean room** is judged by value (:mod:`~larmorx_validation.parity.workbench_values`, ``specs/wb-command.md`` §10):
+``suite_of("workbench-metric-mask", clean_room=True)`` is its suite, the same lines, drawn lines and heads.
+
 ``LARMORX_WORKBENCH_BIN`` runs another candidate (a command line: ``larmorx-gpl workbench wb_command``);
 ``LARMORX_WORKBENCH_ORACLE=gcc14`` compares with the build of ``scripts/build_workbench_oracle.sh``,
 whose newer zlib compresses otherwise: arrays then count by their values.
@@ -85,22 +88,29 @@ def official() -> tuple[Path, dict[str, str]] | None:
     return (program, env) if program.exists() else None
 
 
-def candidate() -> list[str] | None:
+def candidate(*, clean_room: bool = False) -> list[str] | None:
     """larmorx's command line."""
     if given := os.environ.get("LARMORX_WORKBENCH_BIN"):
         return shlex.split(given)
-    here = Path(__file__).resolve().parents[4] / "crates-gpl/target/release/larmorx-gpl"
+    root = Path(__file__).resolve().parents[4]
+    if clean_room:
+        here = root / "target/release/larmorx"
+        found = os.environ.get("LARMORX_BIN") or (str(here) if here.exists() else shutil.which("larmorx"))  # fmt: skip
+        return [found, "--implementation", "clean-room", "workbench", "wb_command"] if found else None  # fmt: skip
+    here = root / "crates-gpl/target/release/larmorx-gpl"
     found = os.environ.get("LARMORX_GPL_BIN") or (str(here) if here.exists() else shutil.which("larmorx-gpl"))  # fmt: skip
     return [found, "workbench", "wb_command"] if found else None
 
 
-def available() -> str:
+def available(*, clean_room: bool = False) -> str:
     """Why the suite cannot run (empty: it can)."""
     if official() is None:
         return (
             "no Workbench 2.2.1 under oracles/ (scripts/build_workbench_oracle.sh --fetch-official)"
         )
-    return "" if candidate() else "no larmorx-gpl program (cargo build --release in crates-gpl)"
+    if candidate(clean_room=clean_room):
+        return ""
+    return "no larmorx program" if clean_room else "no larmorx-gpl program (cargo build --release in crates-gpl)"  # fmt: skip
 
 
 _PROVENANCE = re.compile(
@@ -152,6 +162,20 @@ def masked(content: bytes, program: str, by_value: bool) -> bytes:
     return re.sub(rb"<Data>([^<]*)", opened, content)
 
 
+class Content(bytes):
+    """A written file without what names its program (:func:`masked`), which is what ``==`` compares; ``raw``: as it
+    was written."""
+
+    raw: bytes
+
+    @classmethod
+    def of(cls, content: bytes, program: str, by_value: bool = False) -> Content:
+        """The file ``content`` that ``program`` wrote."""
+        found = cls(masked(content, program, by_value))
+        found.raw = content
+        return found
+
+
 def command_writes_text(words: list[str]) -> bool:
     """Whether a line's output is no output for Workbench, which then does not check its name first."""
     return "-surface-affine-regression" in words
@@ -160,7 +184,8 @@ def command_writes_text(words: list[str]) -> bool:
 class Folder:
     """A folder that is made anew from its files for every run."""
 
-    def __init__(self, fill: Callable[[Path], None]) -> None:
+    def __init__(self, fill: Callable[[Path], None], *, clean_room: bool = False) -> None:
+        self.clean_room = clean_room
         self.root = Path(os.path.realpath(tempfile.mkdtemp(prefix="lx-workbench_")))
         self.given = self.root / "given"
         self.given.mkdir()
@@ -196,13 +221,13 @@ class Folder:
                 p = oracle_cache.run(argv, env=env, cwd=at, outputs=[at], policy=policy, timeout=300, runner="workbench",
                                      inputs=sorted(q for q in at.rglob("*") if q.is_file() and os.access(q, os.R_OK)))  # fmt: skip
             else:
-                argv = [*(candidate() or []), *words]
+                argv = [*(candidate(clean_room=self.clean_room) or []), *words]
                 name = "wb_command"
                 env = {**found[1], "LARMORX_UPSTREAM_DEFECTS": who, "LD_LIBRARY_PATH": ""}
                 p = subprocess.run(argv, env=env, cwd=at, capture_output=True, text=True, errors="replace", timeout=300, check=False)  # fmt: skip
             by_value = os.environ.get("LARMORX_WORKBENCH_ORACLE") == "gcc14"
             files = {
-                str(q.relative_to(at)): masked(q.read_bytes(), name, by_value)
+                str(q.relative_to(at)): Content.of(q.read_bytes(), name, by_value)
                 for q in sorted(at.rglob("*"))
                 if q.is_file() and q.stat().st_mtime_ns != 10**18 and os.access(q, os.R_OK)
             }
@@ -286,10 +311,23 @@ def ids(notices: Iterable[str]) -> list[str]:
     return [m.group() for n in notices if (m := re.search(r"\bWB-\d+", n))]
 
 
-def compare(command: Command, line: str, at: Folder) -> tuple[str, str]:
-    """What is wrong with larmorx's answers to a line (empty: nothing), and how they compare."""
+def compare(command: Command, line: str, at: Folder, *, by_value: bool = False) -> tuple[str, str]:
+    """What is wrong with larmorx's answers to a line (empty: nothing), and how they compare. ``by_value``: a clean
+    room's answers, judged by the thresholds of the specifications (:mod:`~.workbench_values`)."""
     words = [f"-{command.name}", *shlex.split(line)] if not line.startswith("!") else shlex.split(line[1:])  # fmt: skip
     theirs, _ = at.run(words, "official")
+    ties = 0
+
+    def apart(mine: Answer) -> str:
+        nonlocal ties
+        if not by_value:
+            return "" if mine == theirs else difference(mine, theirs)
+        from larmorx_validation.parity import workbench_values
+
+        problem, proven = workbench_values.judge(words, at.given, mine, theirs)
+        ties += proven
+        return problem
+
     same, undefined = at.run(words, "reproduce")
     default, named = at.run(words, "fix")
     code = theirs[0]
@@ -306,34 +344,36 @@ def compare(command: Command, line: str, at: Folder) -> tuple[str, str]:
                 "",
             )
         return "", f"Workbench crashes ({ids_named[0]})"
-    if same != theirs:
+    if problem := apart(same):
         if (known := UNDEFINED & set(ids(undefined))) and same[0] == theirs[0]:
             return "", f"Workbench reads memory it never wrote ({', '.join(sorted(known))})"
         if line in command.unlike and same[0] > 0 and default == same:
             return "", command.unlike[line]
-        return "reproduce: " + difference(same, theirs), ""
-    if default == theirs:
+        return "reproduce: " + problem, ""
+    if by_value and default == same and set(ids(named)) - UNDEFINED - {"WB-01"}:
+        return f"a defect named where nothing changed: {named}", ""
+    if not (problem := apart(default)):
         # (WB-01 names an argument larmorx reads otherwise, whatever comes of it; a volume stored in a
         # narrower type or range may not show a voxel that WB-11 changes, nor the vertex with the
         # largest weight that weights changed)
         hidden = {"WB-01"} | UNDEFINED
         if "-nifti-output-" in line or "-largest" in line:
             hidden |= {"WB-11", "WB-18"}
-        if set(ids(named)) - hidden:
+        if not by_value and set(ids(named)) - hidden:
             return f"a defect named where nothing changed: {named}", ""
-        return "", "the same"
+        return "", f"the same but for {ties} proven ties" if ties else "the same"
     if ids(named):
         return "", "corrected (" + ", ".join(sorted(set(ids(named)))) + ")"
     if command.rounded and nearly(default, theirs):
         return "", "the same but for last bits of exp or pow (GLIBC-07)"
-    return "default: " + difference(default, theirs), ""
+    return "default: " + problem, ""
 
 
-def compare_lines(command: Command, lines: Iterable[str], at: Folder, how: Counter[str]) -> list[str]:  # fmt: skip
+def compare_lines(command: Command, lines: Iterable[str], at: Folder, how: Counter[str], *, by_value: bool = False) -> list[str]:  # fmt: skip
     """:func:`compare` of several lines: what is wrong, and the count of each way in ``how``."""
     wrong = []
     for line in lines:
-        problem, answer = compare(command, line, at)
+        problem, answer = compare(command, line, at, by_value=by_value)
         how[answer or "wrong"] += 1
         if problem:
             wrong.append(f"{line!r}: {problem}")
@@ -354,9 +394,9 @@ def cases(command: Command, tier: str) -> list[Case]:
     return out
 
 
-def run_case(command: Command, case: Case, checks: CheckList) -> None:
+def run_case(command: Command, case: Case, checks: CheckList, *, clean_room: bool = False) -> None:
     """One group of lines, or the drawn ones."""
-    if why := available():
+    if why := available(clean_room=clean_room):
         raise Outcome(SKIPPED, why)
     kind, what = case.payload
     how: Counter[str] = Counter()
@@ -372,14 +412,15 @@ def run_case(command: Command, case: Case, checks: CheckList) -> None:
                     )
                     if command.series
                     else workbench_real.fill(what, where)
-                )
+                ),
+                clean_room=clean_room,
             )
         else:
             lines = command.groups[what][1]
-            at = Folder(command.fill)
+            at = Folder(command.fill, clean_room=clean_room)
         n = len(lines)
         try:
-            wrong = compare_lines(command, lines, at, how)
+            wrong = compare_lines(command, lines, at, how, by_value=clean_room)
         finally:
             at.close()
     else:
@@ -388,9 +429,9 @@ def run_case(command: Command, case: Case, checks: CheckList) -> None:
         wrong = []
         for _ in range(n):
             drawn: list[str] = []
-            at = Folder(lambda where, drawn=drawn: drawn.append(command.draw(rng, where)))
+            at = Folder(lambda where, drawn=drawn: drawn.append(command.draw(rng, where)), clean_room=clean_room)  # fmt: skip
             try:
-                wrong += compare_lines(command, drawn, at, how)
+                wrong += compare_lines(command, drawn, at, how, by_value=clean_room)
             finally:
                 at.close()
     checks(f"{n} lines", not wrong, metric="count", value=len(wrong), threshold=0, detail="; ".join(wrong[:5])[:2000])  # fmt: skip
@@ -422,23 +463,32 @@ def commands() -> dict[str, Command]:
     return {f"workbench-{c.name}": c for m in modules for c in m.COMMANDS}
 
 
-def suite_of(name: str) -> Suite:
-    """The suite of a command."""
+def suite_of(name: str, *, clean_room: bool = False) -> Suite:
+    """The suite of a command; ``clean_room``: that of its clean room, judged by value."""
     command = commands()[name]
     count = sum(len(v) for _, v in command.groups.values())
+    last = ", or the last bits that `exp` and `pow` move (GLIBC-07)" if command.rounded else ""
+    exact = [
+        ("exit status, standard output, standard error, the files written", "identical with `reproduce`"),
+        ("the default", "identical, or a defect of the original named" + last),
+    ]  # fmt: skip
+    by_value = [
+        ("exit status, messages, the files written, everything in them but the numbers of arrays", "the same content"),
+        ("regions, masks, lists of vertices or voxels without data", "the same numbers"),
+        ("other numbers", f"the threshold of `specs/wb-{command.name}.md`, or a proven tie (at most 1 vertex in 1,000 of a real surface)"),
+        ("the default", "the same, or a defect of the original named"),
+    ]  # fmt: skip
+    how = "exit status, messages and every file, by value (`specs/wb-command.md` §10)" if clean_room else "exit status, both streams and every file, byte for byte"  # fmt: skip
     return Suite(
-        name=name,
+        name=f"{name}-clean-room" if clean_room else name,
         title=f"Connectome Workbench's wb_command -{command.name}",
-        tool=f"larmorx-gpl workbench wb_command -{command.name} (the replica, crates-gpl/larmorx-gpl-workbench)",
+        tool=f"larmorx workbench wb_command -{command.name} (the clean room, crates/larmorx-workbench)" if clean_room else f"larmorx-gpl workbench wb_command -{command.name} (the replica, crates-gpl/larmorx-gpl-workbench)",
         reference="Connectome Workbench 2.2.1, the official Linux build (GCC 9.4), one thread, in a folder made for the case",
-        thresholds=[
-            ("exit status, standard output, standard error, the files written", "identical with `reproduce`"),
-            ("the default", "identical, or a defect of the original named" + (", or the last bits that `exp` and `pow` move (GLIBC-07)" if command.rounded else "")),
-        ],
+        thresholds=by_value if clean_room else exact,
         cases=lambda tier: cases(command, tier),
-        run_case=lambda case, checks: run_case(command, case, checks),
+        run_case=lambda case, checks: run_case(command, case, checks, clean_room=clean_room),
         notes="Masked: the program's own path, and in the files `ProgramProvenance` (larmorx's names larmorx, in both modes) and `WorkingDirectory`.",
         highlights=lambda results: [
-            f"**Compared:** {count} chosen lines and the drawn ones; each in both modes: exit status, both streams and every file, byte for byte.",
+            f"**Compared:** {count} chosen lines and the drawn ones; each in both modes: {how}.",
         ],
     )  # fmt: skip

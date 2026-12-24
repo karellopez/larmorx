@@ -53,3 +53,10 @@ The same method, its prices untouched, on forty people chosen by rule before any
 the head agree better than after MSM in all six people both ran on, thickness and grey-white contrast as well or better; against FreeSurfer's registration a draw between
 people at a little over half its distortion; by function (eighteen people who saw one film) hardly a difference. [The record](validation/surface-register.md). It is
 `lx.surface.register` now, experimental; larmorprepx does not run it yet.
+
+## The third trial (2026-12-24)
+
+Fifty more people, whose parcels were drawn by hand (Mindboggle-101): at MSM's distortion these parcels agree better than after MSM in all six people both ran on, and
+the signals of people who saw one film in all seven. FreeSurfer's own registration, at more than twice the distortion, still keeps 1.2 % more of the cortex in
+the same hand-drawn parcel than larmorx (85.4 % against 84.2 %); those parcels began from its automatic ones. Every rotation is tried now (a tenth of a
+second), so a sphere may arrive in any position. [The record](validation/surface-register.md); larmorprepx does not run it yet.

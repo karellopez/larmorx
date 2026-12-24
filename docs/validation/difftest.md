@@ -237,6 +237,12 @@ not name it by default. All corrected (`validation/difftest/cases/workbench-*`, 
 (33,095) has no difference. *Notice*: 12 calls where WB-11 changes weights but no digit of the file. *Undefined*: 3
 (WB-15).
 
+**DICOM series** (`freesurfer-mri-convert-dicom`, `freesurfer-mri-info-dicom`; since 2026-12-24): each call makes its own small series, one in six with damaged bytes (`freesurfer-dicom-series-probe`).
+The half-hour trial `oracles/difftest/2026-12-24-fs-dicom` (seed 20261226, two cases at a time): 21,595 calls, 17,724 agree, 3,494 name a correction that changed nothing, 348 are undefined (the original's memory or a crash), two ended
+at their time limit (FreeSurfer hangs on an image it has freed, FS-2103) and 27 differ. With two shorter ones before it (5,539 calls) and three after its corrections (25,405 calls, 10 differences; the last, `2026-12-24-fs-dicom-e`, 6,867 calls, one difference) it found FS-2125 and FS-2126 (FreeSurfer's older loaders), five mistakes of larmorx's, corrected (the sign of a quaternion
+that is no number, a line of FreeSurfer's older loaders, a b-value stored as text, the width of an infinite voxel size, a notice lost where a series gives no image), and six of the converter's port, all but one on damaged files, open for it (`validation/difftest/triage.toml`). Most of the
+27 are the memory behind GE's protocol text, masked since.
+
 ## Memory and time limits; heavy cases
 
 On 2026-10-25 one random N4BiasFieldCorrection case of the first night (a 4D image whose header

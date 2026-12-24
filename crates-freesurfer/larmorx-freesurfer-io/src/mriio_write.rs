@@ -50,6 +50,7 @@ use larmorx_freesurfer_core::log::{
     self, ERROR_BADFILE, ERROR_BADPARM, ERROR_UNSUPPORTED, Fatal, NO_ERROR,
 };
 use larmorx_freesurfer_core::run::Environment;
+use larmorx_freesurfer_core::sse;
 use larmorx_freesurfer_core::utils;
 use larmorx_freesurfer_mri::mri::{
     self, MGH_VERSION, MGZ_INTENT_UNKNOWN, MRI_FLOAT, MRI_FLOAT_COMPLEX, MRI_INT, MRI_SHORT,
@@ -753,21 +754,22 @@ fn mri_to_nifti_qform(
     } else {
         let xd = (1.0 + d64(r11) - d64(r22 + r33)) as f32;
         let yd = (1.0 + d64(r22) - d64(r11 + r33)) as f32;
-        let zd = (1.0 + d64(r33) - d64(r11 + r22)) as f32;
+        let zd = (1.0 + d64(r33) - d64(sse::add(r11, r22))) as f32;
+        // (which of two NaNs a sum keeps: the official build's order of them)
         if d64(xd) > 1.0 {
             b = (0.5 * d64(xd).sqrt()) as f32;
-            c = (0.25 * d64(r12 + r21) / d64(b)) as f32;
-            d = (0.25 * d64(r13 + r31) / d64(b)) as f32;
+            c = (0.25 * d64(sse::add(r21, r12)) / d64(b)) as f32;
+            d = (0.25 * d64(sse::add(r13, r31)) / d64(b)) as f32;
             a = (0.25 * d64(r32 - r23) / d64(b)) as f32;
         } else if d64(yd) > 1.0 {
             c = (0.5 * d64(yd).sqrt()) as f32;
-            b = (0.25 * d64(r12 + r21) / d64(c)) as f32;
-            d = (0.25 * d64(r23 + r32) / d64(c)) as f32;
+            b = (0.25 * d64(sse::add(r21, r12)) / d64(c)) as f32;
+            d = (0.25 * d64(sse::add(r32, r23)) / d64(c)) as f32;
             a = (0.25 * d64(r13 - r31) / d64(c)) as f32;
         } else {
             d = (0.5 * d64(zd).sqrt()) as f32;
-            b = (0.25 * d64(r13 + r31) / d64(d)) as f32;
-            c = (0.25 * d64(r23 + r32) / d64(d)) as f32;
+            b = (0.25 * d64(sse::add(r13, r31)) / d64(d)) as f32;
+            c = (0.25 * d64(sse::add(r32, r23)) / d64(d)) as f32;
             a = (0.25 * d64(r21 - r12) / d64(d)) as f32;
         }
         if d64(a) < 0.0 {
@@ -1797,6 +1799,31 @@ mod tests {
             *b = (i * 37 + 5) as u8;
         }
         m
+    }
+
+    /// The quaternion of directions that are no numbers, as FreeSurfer's official build writes it on a series
+    /// whose files are all at one place (`mri_convert --slice-reverse`): the third column is negated, and a sum
+    /// of two such values keeps its first one's sign.
+    #[test]
+    fn a_quaternion_of_no_numbers_keeps_the_signs() {
+        let mut g = Globals::new(UpstreamDefects::Reproduce);
+        let mut m = volume(&mut g, MRI_UCHAR, 1);
+        let none = f32::from_bits(0xffc0_0000);
+        let v = &mut m.vg;
+        for x in [
+            &mut v.x_r, &mut v.x_a, &mut v.x_s, &mut v.y_r, &mut v.y_a, &mut v.y_s, &mut v.z_r,
+            &mut v.z_a, &mut v.z_s,
+        ] {
+            *x = none;
+        }
+        let mut hdr = NiftiHeader([0; 348]);
+        let (mut o, mut e) = (Vec::new(), Vec::new());
+        mri_to_nifti_qform(&mut g, &mut o, &mut e, &m, &mut hdr).unwrap();
+        let bits = |at: usize| u32::from_le_bytes(hdr.0[at..at + 4].try_into().unwrap());
+        assert_eq!(
+            [76, 256, 260, 264].map(bits),
+            [0xbf80_0000, 0x7fc0_0000, 0xffc0_0000, 0x7fc0_0000]
+        );
     }
 
     fn write(

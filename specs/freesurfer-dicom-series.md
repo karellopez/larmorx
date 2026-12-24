@@ -45,7 +45,7 @@ From the image's NIfTI header, its voxels as dcm2niix gives them, the header of 
 
 - **Several images** are all written: the output's name with each image's own ending before the extension (`o.mgz` gives `o_e1.mgz`, `o_ph.mgz`; `.nii.gz` counts as one extension), the volumes as they were read. By default (FS-2103, FS-2104) every option is applied to
   every image as a call of its own would, two equal names are numbered (`_2`, `_3`), and only the file's own name is looked at for the extension.
-- `--dcm2niix-dicom-flist <list>`: the files of a text file, one a line, in its order, in place of the folder (its name must end in `.txt`, FS-2114).
+- `--dcm2niix-dicom-flist <list>`: the files of a text file, one a line, in its order, in place of the folder (its name must end in `.txt`; by default any name, FS-2114). The names are read as the program's own; `Found <n> files in '<list>'`.
 - `--dcm2niix-singlefile`: the file alone; prints `[INFO] converting single dicom <f> ...` in place of the lines of 1.3 and 1.4; every other option of dcm2niix is ignored (FS-2109: followed by default).
 - `--dcm2niix-opts <name=value,...>`: dcm2niix's `b` (`y`, `n`, `i`: read only, no image), `ba`, `f`, `i`, `m` (`y`, `n`, `2`; `o` has no effect), `v`, `o` (the folder of what is written), `t`, `p`, `x`, applied in their order, blanks before a name
   left out; another one: prints `[WARN] dcm2niix option <name>=<value> skipped`. Without `=`: a crash (FS-2108: by default an error, status 1). `%f` in `f` is empty (FS-2122: the folder's name by default).
@@ -57,7 +57,9 @@ From the image's NIfTI header, its voxels as dcm2niix gives them, the header of 
   `Not Siemens --<maker>--`. Siemens with `-siemens-ascii-dump`: the text from the first `### ASCCONV BEGIN` to the line before `### ASCCONV END ###`, or two lines `ERROR: this looks like a SIEMENS DICOM File,` and `       but I can't find the start of the ASCII Header`; with
   `-siemens-ascii-alt-dump` besides, the text from the first `### ASCCONV BEGIN #` to a line that begins `### ASCCONV BEGIN ###`, characters that do not print as new lines, backspaces as blanks. A file that cannot be made: prints `WARN: couldn't open <file> for write`, goes on. No image: a crash (FS-2111).
 - `--first-dicom <file>`: `ERROR: there is no first dicom file`, status 1, after the volume was written (FS-2112: by default the name of the first slice's file).
-- `--no-rescale-dicom`, `--bvec-scanner`: no effect (FS-2120, FS-2121: by default the values unscaled; the directions turned to the scanner's axes). The options of the older loaders: no effect (FS-2113, kept, noted).
+- `--no-rescale-dicom`, `--bvec-scanner`: no effect (FS-2120, FS-2121: by default the values unscaled; the directions turned to the scanner's axes). The options of the older loaders: no effect (FS-2113, noted). By default `--sdcmlist <list>` is
+  followed: the last part of each name in the list (separated by blanks or line ends), in the folder of the file given, which is added where the list lacks it; `dicomlist = <list>` in place of `dicomdir = ...`.
+- `DCM2NIIXFSWRAPPER_DEBUG=yes` in the environment: dcm2niix's messages also tell how each of the first six gradient directions is turned.
 
 ## 4. Validation plan
 

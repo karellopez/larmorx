@@ -4408,15 +4408,15 @@ defects! {
     FS_2109 = "FS-2109", "FreeSurfer", true,
         "mri_convert --dcm2niix-singlefile ignores every other option of dcm2niix without a word (--dcm2niix-opts, --dcm2niix-outdir, -dcm2niix-createBIDS, --dcm2niix-no-ForceStackSameSeries, --dcm2niix-info-dump); larmorx follows them by default (reproduce: ignored), noted";
     FS_2110 = "FS-2110", "FreeSurfer", true,
-        "a DICOM file whose series gives no image ends every program with status 1 and no error message; larmorx says that no image could be made from it (reproduce: no message), noted";
+        "a DICOM file whose series gives no image ends every program with status 1 and no error message (mri_convert --in_info -ro, where the converter ended well: a crash, status 139); larmorx says that no image could be made from it, status 1 (reproduce: FreeSurfer's end), noted";
     FS_2111 = "FS-2111", "FreeSurfer", true,
         "mri_convert --dcm2niix-info-dump of a DICOM series that gives no image crashes (status 139) and leaves an empty file; larmorx ends with an error, status 1 (reproduce: status 139), noted";
     FS_2112 = "FS-2112", "FreeSurfer", true,
         "mri_convert --first-dicom ends with 'ERROR: there is no first dicom file', status 1, for every DICOM file: the default reader never tells the first file; larmorx writes it by default (reproduce: the error), noted";
-    FS_2113 = "FS-2113", "FreeSurfer", false,
-        "mri_convert's options for FreeSurfer's older DICOM loaders (-dicomread0, -dicomread2, --sdcmlist, --auto-slice-res, --swap-slice-res, ...) do nothing without --no-dcm2niix, and nothing says so; kept in both modes, noted";
+    FS_2113 = "FS-2113", "FreeSurfer", true,
+        "mri_convert's options for FreeSurfer's older DICOM loaders (-dicomread0, -dicomread2, --sdcmlist, --auto-slice-res, --swap-slice-res, ...) do nothing without --no-dcm2niix, and nothing says so: with --sdcmlist the whole folder's series is read, not the files of the list; larmorx reads the files of the list by default (reproduce: the folder's), the other options are kept in both modes, noted";
     FS_2114 = "FS-2114", "FreeSurfer", true,
-        "mri_convert --dcm2niix-dicom-flist with a list whose name does not end in .txt ends with 'Unable to find any DICOM images in <list>'; larmorx says that the name must end in .txt (reproduce: FreeSurfer's message), noted";
+        "mri_convert --dcm2niix-dicom-flist with a list whose name does not end in .txt ends with 'Unable to find any DICOM images in <list>'; larmorx reads the list whatever its name by default (reproduce: FreeSurfer's message), noted";
     FS_2115 = "FS-2115", "FreeSurfer", false,
         "the name of a DICOM folder, or a value of --dcm2niix-opts, of 512 bytes or more is written past its room (memory corruption); larmorx takes it whole in both modes, noted";
     FS_2116 = "FS-2116", "FreeSurfer", true,
@@ -4437,6 +4437,10 @@ defects! {
         "a DICOM series with fewer scale factors of MGH's scanners than slices (files without one, or files that hold a volume each): the slices past the last factor are divided by memory contents; larmorx gives every slice its own file's factor by default (reproduce: 1 there), noted";
     FS_2124 = "FS-2124", "FreeSurfer", true,
         "a NIfTI image (or a DICOM series) whose sform has other voxel sizes than its pixdim, as a sheared or scaled one has: FreeSurfer warns ('voxels sizes are inconsistent') and takes the directions of the one with the sizes of the other, so the voxels lie elsewhere than the sform says; larmorx takes the sform's own sizes by default (reproduce: pixdim's), noted";
+    FS_2125 = "FS-2125", "FreeSurfer", true,
+        "FreeSurfer's own reading of a DICOM series (mri_convert --no-dcm2niix) sorts two files of one place and number by their acquisition time, but reads the series time (0008,0031) for it: the same for both, or, where the file has none, memory never set; corrected: the acquisition time (0008,0032)";
+    FS_2126 = "FS-2126", "FreeSurfer", false,
+        "FreeSurfer's oldest reading of a DICOM series (mri_convert --no-dcm2niix -dicomread0) of a first file without its place (0020,0032), or with fewer than three numbers in it: the volume's centre is computed from memory never set; larmorx takes 0 for each number the file does not tell in both modes, noted";
     FS_1578 = "FS-1578", "FreeSurfer", true,
         "mris_fix_topology -save builds each file name (the folder, a slash and the file's own name) in a 500-byte buffer: a folder name long enough to make a name of 500 bytes or more overflows it (undefined behaviour); larmorx writes the whole name in both modes, noted";
     FS_1579 = "FS-1579", "FreeSurfer", true,

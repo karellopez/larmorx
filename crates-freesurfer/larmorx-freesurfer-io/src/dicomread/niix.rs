@@ -28,7 +28,8 @@ use larmorx_core::defects::{
     FS_2122, FS_2123,
 };
 use larmorx_dcm2niix::series::{
-    Conflict, Converted, Folder, Gradients, Options, Output, Series, Sidecar, Stack, Which, convert,
+    Conflict, Converted, Folder, Gradients, Options, Output, Series, Sidecar, Stack, Which,
+    convert, convert_files,
 };
 use larmorx_dcm2niix::{
     DicomHeader, Image, Kind, Manufacturer, Messages, NiftiHeader, Prefs, Stream, is_dicom,
@@ -41,7 +42,7 @@ use larmorx_freesurfer_core::utils::resolve;
 
 use super::object::Reader;
 use crate::cfile::CFile;
-use crate::fio::{fio_dirname, fio_file_exists_readable};
+use crate::fio::{fio_basename, fio_dirname, fio_file_exists_readable};
 
 /// Where FreeSurfer 8.2.0's own source stood when it was built: one of dcm2niix's lines names it.
 const SOURCE_PLACE: &str = "/home/rd521/space_freesurfer/build/docker_ubuntu22/trunk/rd521-8.2.0/packages/dcm2niix/nii_dicom_batch.cpp:saveDcm2NiiCore:8658";
@@ -65,6 +66,14 @@ pub struct Given {
     pub scales: Vec<f32>,
     /// The file its numbers put first.
     pub file: PathBuf,
+}
+
+/// What is converted.
+enum From {
+    /// A folder, a list whose name ends in `.txt`, or a file alone.
+    Place(PathBuf),
+    /// Files one by one, and what their list is called.
+    Files(Vec<PathBuf>, String),
 }
 
 /// Takes the images of the series; writes what the options ask for beside them.
@@ -268,6 +277,8 @@ impl Reader<'_, '_> {
             },
             outdir: String::new(),
         };
+        wanted.options.tell_gradients =
+            self.var("DCM2NIIXFSWRAPPER_DEBUG").as_deref() == Some("yes");
         if beside_single {
             return Ok(wanted);
         }
@@ -328,7 +339,17 @@ impl Reader<'_, '_> {
             );
         }
         let folder = fio_dirname(self.g, Some(file)).unwrap_or_default();
-        let from = set.list.clone().unwrap_or(folder);
+        // (`--sdcmlist`, the older loaders' list, unless the options name another way)
+        let older = self
+            .g
+            .dicom
+            .reader
+            .list_file
+            .clone()
+            .filter(|_| self.g.notices.fix() && set.list.is_none() && !set.single_file);
+        let is_list = set.list.is_some() || older.is_some();
+        let from = set.list.as_ref().or(older.as_ref());
+        let from = from.cloned().unwrap_or(folder);
         self.long(&from, "the folder of the DICOM files");
         let path = resolve(self.dir, file);
         let mut shown = Shown::default();
@@ -337,7 +358,7 @@ impl Reader<'_, '_> {
             self.say(&format!("[INFO] converting single dicom {file} ..."));
         } else {
             self.say(&format!("dicomfile = {file}"));
-            let what = if set.list.is_some() { "list" } else { "dir" };
+            let what = if is_list { "list" } else { "dir" };
             self.say(&format!("dicom{what} = {from}"));
             if is_dicom(&path) == Kind::No {
                 self.say(&format!(
@@ -368,10 +389,11 @@ impl Reader<'_, '_> {
         };
         let alone = read_header(&path, &quiet);
         self.niix_messages(&alone.messages, None, &shown);
+        self.g.notices.extend(alone.notices);
         wanted.options.which = Which::These(vec![alone.header.series_num as f64]);
         let input = if set.single_file {
             wanted.options.single_file = true;
-            path
+            From::Place(path)
         } else {
             let input = resolve(self.dir, &from);
             // (a list names its files itself)
@@ -391,24 +413,39 @@ impl Reader<'_, '_> {
             let named = input
                 .extension()
                 .is_some_and(|e| e.eq_ignore_ascii_case("txt"));
-            if list && !named {
+            if list && !named && older.is_none() {
                 self.g
                     .notices
                     .add(&FS_2114, format!("the list of DICOM files {from}"));
-                if self.g.notices.fix() {
-                    self.report(&format!(
-                        "ERROR: the name of the list of DICOM files must end in .txt ({from})"
-                    ));
-                    return Err(Fatal::Exit(1));
-                }
             }
-            if !(input.is_dir() || list && named) {
+            if older.is_some() || list && !named && self.g.notices.fix() {
+                let names = if older.is_some() {
+                    self.older_list(&from, file)
+                } else {
+                    self.list(&input, &from)
+                };
+                let Some(names) = names else {
+                    return self.nothing(file, &set, plain);
+                };
+                let files = names.iter().map(|name| resolve(self.dir, name));
+                let files = files.collect();
+                if let Some(dir) = self.dir
+                    && names.iter().all(|name| Path::new(name).is_relative())
+                {
+                    shown.0.push((
+                        dir.join("").into_os_string().into_encoded_bytes(),
+                        Vec::new(),
+                    ));
+                }
+                From::Files(files, from)
+            } else if input.is_dir() || list && named {
+                From::Place(input)
+            } else {
                 self.report(&format!(
                     "Error: Unable to find any DICOM images in {from} (or subfolders 5 deep)"
                 ));
                 return self.nothing(file, &set, plain);
             }
-            input
         };
         let beside = resolve(self.dir, &wanted.outdir);
         shown.add(&beside, &wanted.outdir);
@@ -421,7 +458,12 @@ impl Reader<'_, '_> {
             named: false,
             images: Vec::new(),
         };
-        let mut done = convert(&input, &wanted.options, &mut kept);
+        let mut done = match &input {
+            From::Place(input) => convert(input, &wanted.options, &mut kept),
+            From::Files(files, name) => {
+                convert_files(files, name.as_ref(), &wanted.options, &mut kept)
+            }
+        };
         if kept.named && self.g.notices.reproduce() {
             // (`errno` since: the next error of the program prints it)
             self.g.errno = ENOENT;
@@ -460,6 +502,7 @@ impl Reader<'_, '_> {
             };
             self.dump(dump, first, &set, &shown)?;
         }
+        self.g.dicom.reader.niix.no_image = images.is_empty();
         if images.is_empty() {
             self.none(file);
         }
@@ -473,6 +516,50 @@ impl Reader<'_, '_> {
             }
         }
         Ok(Some(images))
+    }
+
+    /// The files a list names, one a line, as dcm2niix reads a list whose name ends in `.txt`.
+    fn list(&mut self, list: &Path, name: &str) -> Option<Vec<String>> {
+        if is_dicom(list) != Kind::No {
+            self.report(&format!(
+                "ERROR: {name} is a DICOM file, not a list of them"
+            ));
+            return None;
+        }
+        let text = self.list_text(list, name)?;
+        let text = text.strip_suffix('\n').unwrap_or(&text);
+        let lines = text.split('\n');
+        let lines = lines.map(|line| line.strip_suffix('\r').unwrap_or(line));
+        Some(lines.map(str::to_owned).collect())
+    }
+
+    /// The files of `--sdcmlist`: the last part of each name in the list, in the folder of `file`, which
+    /// is added where the list has it not (`ReadSiemensSeries`).
+    fn older_list(&mut self, name: &str, file: &str) -> Option<Vec<String>> {
+        let text = self.list_text(&resolve(self.dir, name), name)?;
+        let folder = fio_dirname(self.g, Some(file)).unwrap_or_default();
+        let names = text
+            .split_ascii_whitespace()
+            .map(|name| fio_basename(Some(name), None).unwrap_or_default());
+        let mut names: Vec<String> = names.collect();
+        let own = fio_basename(Some(file), None).unwrap_or_default();
+        if !names.contains(&own) {
+            names.push(own);
+        }
+        let files = names.iter().map(|name| format!("{folder}/{name}"));
+        Some(files.collect())
+    }
+
+    fn list_text(&mut self, list: &Path, name: &str) -> Option<String> {
+        let Ok(text) = std::fs::read(list) else {
+            self.report(&format!("ERROR: could not open {name} for reading"));
+            return None;
+        };
+        if text.is_empty() {
+            self.report(&format!("ERROR: no files found in {name}"));
+            return None;
+        }
+        Some(String::from_utf8_lossy(&text).into_owned())
     }
 
     /// dcm2niix ended with an error, or gave no image to take information from.

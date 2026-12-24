@@ -1,0 +1,47 @@
+{
+ "defect": null,
+ "description": "random testing: reproduce: FreeSurfer's, reproduce: stdout",
+ "expect": "pass",
+ "found": {
+  "detail": "reproduce: stdout: stdout line 13: ['   voxel sizes:    inf, 1.152115, 3.762852'] vs ['   voxel sizes: inf, 1.152115, 3.762852']",
+  "n": 125,
+  "seed": "100",
+  "shrink_moves": [],
+  "signature": [
+   "reproduce: FreeSurfer's",
+   "reproduce: stdout"
+  ]
+ },
+ "id": "infinite-voxel-size",
+ "implementations": [
+  "replica"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "seed": 125
+  },
+  "features": {
+   "extreme": false
+  },
+  "groups": [
+   {
+    "args": [
+     "in/this.dcm"
+    ],
+    "name": "words",
+    "optional": false
+   }
+  ],
+  "inputs": {},
+  "n": 125,
+  "options": [],
+  "seed": "100",
+  "tool": "freesurfer-mri-info-dicom"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "freesurfer-probes",
+ "tier": "smoke",
+ "tool": "freesurfer-mri-info-dicom"
+}

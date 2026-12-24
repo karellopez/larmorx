@@ -108,6 +108,22 @@ python -P whole_stream.py run ds000005-sub-01-classic <out> --tree <tree> --thre
 python -P whole_stream.py finished ds000005-sub-01-classic <out>/subjects/sub-01 --home <tree>/home
 ```
 
+### A head from its DICOM files, `-autorecon1` (2026-12-24, track A relay 86)
+
+`recon-all -i <one of the files> -autorecon1` on a public DICOM head (`dcm_qa_mprage`, 192 files), larmorx's own `recon-all` and every program larmorx's, against FreeSurfer's own run recorded for it: with `reproduce` every one of
+the 31 files of the finished subject is FreeSurfer's; by default `brainmask.mgz` differs in 40 of 16,777,216 voxels, by at most 6 units (N4's exactly rounded `exp`, and the Talairach matrix of the clean room, entries within
+0.0002 and shifts within 0.0022 mm of FreeSurfer's). 140 s against 920 at 4 threads, a first estimate. The steps one by one: [the record](../../../docs/validation/freesurfer-dicom-series.md).
+
+- larmorx's `recon-all` gives its options to the programs it starts since 2026-12-24, so the two-line `larmorx` above has to look past them:
+  `while [ $# -gt 0 ] && [ "$1 $2" != "freesurfer talairach_avi" ]; do shift; done; shift 2 && exec talairach_avi "$@"`.
+- `run` takes a recording of `-base` and `-long` too: the other subjects it read are copied beside its own.
+
+### The longitudinal stream's base, `-base` (2026-12-24, track A relay 86)
+
+`recon-all -base` of one person's two scans (ds000114 sub-01, test and retest; the classic stream, 4 threads), larmorx's own `recon-all` and every program larmorx's but `talairach_avi`, on copies of the two time points FreeSurfer had
+made, against FreeSurfer's own run recorded for it (`validation/investigations/freesurfer-oracle/run_longitudinal.sh`): with `reproduce` **every one of the 331 files of the finished base is FreeSurfer's**: 213 the same bytes, 111 but for provenance, 6 logs or command
+lines, `defect2seg`'s table of colours; status 0, 1.26 h. Of 195 programs 190 printed FreeSurfer's lines (five of them with a line of standard error at another place). The default, and `-long`, are still to be compared.
+
 ### `fix`: what a user gets
 
 How far the finished subject is from FreeSurfer's, and beside it FreeSurfer's own spread: its programs (larmorx's with `reproduce`, which

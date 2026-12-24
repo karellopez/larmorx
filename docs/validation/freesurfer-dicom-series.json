@@ -6,14 +6,15 @@
  "upstream": "FreeSurfer 8.2.0",
  "status": "experimental",
  "queue": "3.7-16, 3.7-17",
- "commit": "a3fb0725a",
+ "commit": "177aabd6e",
  "date": "2026-12-24",
  "platform": "Linux x86_64",
  "golden": {
+  "commit": "c4d97b747",
   "cases": 240,
   "skipped": 45,
   "OFFICIAL_SHA256": "1050c4115159938a5d9a24b8d700b6fa7a53e19c9c50253732aa1490ac2c28f3",
-  "FIX_SHA256": "d6da3d35803366f75891fbe6038cdec1e3cf5f97ecb2e03086a81268a79d6588"
+  "FIX_SHA256": "e87fda3caef7082f22c5596c1b47b47846011111ed06f5997001464b91a453ef"
  },
  "plain": {
   "mode": "reproduce",
@@ -36,7 +37,7 @@
   },
   "defects_noted": {
    "DCM-01": 16,
-   "DCM-05": 18,
+   "DCM-05": 20,
    "DCM-09": 20,
    "DCM-10": 4,
    "DCM-11": 16,
@@ -81,8 +82,8 @@
    },
    "mri_convert --dcm2niix-opts v=1 @ o.nii.gz": {
     "crash_known": 1,
-    "never_set": 26,
-    "same": 407
+    "never_set": 25,
+    "same": 408
    },
    "mri_convert --dcm2niix-opts m=2,v=2,i=y,p=n @ o.mgz": {
     "crash_known": 1,
@@ -147,9 +148,10 @@
     "same": 430
    },
    "mri_convert --out_orientation RAS -odt float @ o.nii": {
+    "crash": 1,
     "crash_known": 1,
-    "never_set": 27,
-    "same": 406
+    "never_set": 28,
+    "same": 404
    },
    "mri_convert --first-dicom f.txt @ o.mgz": {
     "crash_known": 1,
@@ -167,14 +169,14 @@
    }
   },
   "all": {
-   "crash": 49,
+   "crash": 50,
    "crash_known": 18,
    "never_set": 119,
-   "same": 7626
+   "same": 7625
   },
   "defects_noted": {
    "DCM-01": 69,
-   "DCM-05": 89,
+   "DCM-05": 123,
    "DCM-09": 90,
    "DCM-10": 18,
    "DCM-11": 72,
@@ -238,7 +240,8 @@
     "same": 4
    },
    "mri_mask @ @ o.mgz": {
-    "crash": 4
+    "crash": 3,
+    "never_set": 1
    },
    "mris_calc -o o.mgz @ mul 2": {
     "same": 4
@@ -332,31 +335,36 @@
    "mri_convert -vs 2 2 2 @ o.mgz": {
     "crash": 1,
     "same": 3
+   },
+   "mri_convert -c @ o.mgz": {
+    "crash": 1,
+    "same": 3
    }
   },
   "all": {
    "crash": 24,
    "crash_known": 3,
-   "never_set": 4,
-   "same": 113
+   "never_set": 5,
+   "same": 116
   },
   "defects_noted": {
-   "DCM-01": 29,
-   "DCM-05": 29,
-   "DCM-10": 29,
+   "DCM-01": 30,
+   "DCM-05": 30,
+   "DCM-10": 30,
    "DCM-67": 1,
    "DCM-74": 1,
    "FS-01": 31,
    "FS-04": 1,
+   "FS-1053": 4,
    "FS-1284": 4,
    "FS-1294": 1,
-   "FS-2103": 4,
+   "FS-2103": 5,
    "FS-2105": 15,
    "FS-2106": 20,
    "FS-2113": 4,
    "FS-2139": 2,
    "FS-2142": 3,
-   "FS-461": 2,
+   "FS-461": 4,
    "FS-53": 4,
    "FS-590": 1,
    "FS-600": 1
@@ -428,7 +436,7 @@
   },
   "defects_noted": {
    "DCM-01": 16,
-   "DCM-05": 18,
+   "DCM-05": 20,
    "DCM-09": 20,
    "DCM-10": 4,
    "DCM-11": 16,
@@ -449,6 +457,7 @@
    "DCM-77": 26,
    "DCM-78": 96,
    "FS-01": 112,
+   "FS-2103": 7,
    "FS-2104": 1,
    "FS-2105": 6,
    "FS-2110": 114,
@@ -823,5 +832,568 @@
    }
   },
   "load_after": 46.39208984375
+ },
+ "autorecon1": {
+  "threads": 4,
+  "steps": [
+   {
+    "step": 1,
+    "program": "mri_convert",
+    "FreeSurfer": 2.59,
+    "reproduce": {
+     "alone": "the same files",
+     "seconds in the run": 1.73
+    },
+    "fix": {
+     "alone": "the same files",
+     "seconds in the run": 2.69
+    }
+   },
+   {
+    "step": 2,
+    "program": "mri_convert",
+    "FreeSurfer": 4.09,
+    "reproduce": {
+     "alone": "the same files",
+     "seconds in the run": 5.57
+    },
+    "fix": {
+     "alone": "the same files",
+     "seconds in the run": 6.95
+    }
+   },
+   {
+    "step": 3,
+    "program": "mri_add_xform_to_header",
+    "FreeSurfer": 1.23,
+    "reproduce": {
+     "alone": "the same files",
+     "seconds in the run": 0.7
+    },
+    "fix": {
+     "alone": "the same files",
+     "seconds in the run": 1.01
+    }
+   },
+   {
+    "step": 4,
+    "program": "lta_convert",
+    "FreeSurfer": 0.2,
+    "reproduce": {
+     "alone": "the same files",
+     "seconds in the run": 0.08
+    },
+    "fix": {
+     "alone": "the same files",
+     "seconds in the run": 0.1
+    }
+   },
+   {
+    "step": 5,
+    "program": "mri_nu_correct.mni",
+    "FreeSurfer": 175.14,
+    "reproduce": {
+     "alone": "the same files",
+     "seconds in the run": 8.13
+    },
+    "fix": {
+     "alone": "mri/orig_nu.mgz: voxels: 46 of 16777216 differ, by at most 1",
+     "seconds in the run": 9.76
+    }
+   },
+   {
+    "step": 6,
+    "program": "talairach_avi",
+    "FreeSurfer": 22.49,
+    "reproduce": {
+     "alone": "",
+     "seconds in the run": 32.61
+    },
+    "fix": {
+     "alone": "",
+     "seconds in the run": 1.88
+    }
+   },
+   {
+    "step": 7,
+    "program": "talairach_afd",
+    "FreeSurfer": 0.01,
+    "reproduce": {
+     "alone": "the same files",
+     "seconds in the run": 0.0
+    },
+    "fix": {
+     "alone": "the same files",
+     "seconds in the run": 0.0
+    }
+   },
+   {
+    "step": 8,
+    "program": "mri_nu_correct.mni",
+    "FreeSurfer": 203.37,
+    "reproduce": {
+     "alone": "the same files",
+     "seconds in the run": 33.88
+    },
+    "fix": {
+     "alone": "mri/nu.mgz: voxels: 40 of 16777216 differ, by at most 1",
+     "seconds in the run": 27.83
+    }
+   },
+   {
+    "step": 9,
+    "program": "mri_add_xform_to_header",
+    "FreeSurfer": 0.72,
+    "reproduce": {
+     "alone": "the same files",
+     "seconds in the run": 0.27
+    },
+    "fix": {
+     "alone": "the same files",
+     "seconds in the run": 0.24
+    }
+   },
+   {
+    "step": 10,
+    "program": "mri_normalize",
+    "FreeSurfer": 111.02,
+    "reproduce": {
+     "alone": "the same files",
+     "seconds in the run": 37.0
+    },
+    "fix": {
+     "alone": "the same files",
+     "seconds in the run": 36.41
+    }
+   },
+   {
+    "step": 11,
+    "program": "mri_em_register",
+    "FreeSurfer": 370.35,
+    "reproduce": {
+     "alone": "the same files",
+     "seconds in the run": 42.48
+    },
+    "fix": {
+     "alone": "the same files",
+     "seconds in the run": 38.18
+    }
+   },
+   {
+    "step": 12,
+    "program": "mri_watershed",
+    "FreeSurfer": 28.96,
+    "reproduce": {
+     "alone": "the same files",
+     "seconds in the run": 15.45
+    },
+    "fix": {
+     "alone": "the same files",
+     "seconds in the run": 14.51
+    }
+   }
+  ],
+  "whole": {
+   "reproduce": {
+    "files": {
+     "provenance": 19,
+     "log": 3,
+     "identical": 9
+    },
+    "differ": []
+   },
+   "fix": {
+    "files": {
+     "differs": 10,
+     "log": 5,
+     "provenance": 9,
+     "identical": 7
+    },
+    "differ": [
+     "mri/T1.mgz: differs: before the records: the header or the voxels differ; voxels: 55 of 16777216 differ, by at most 6",
+     "mri/brainmask.auto.mgz: differs: before the records: the header or the voxels differ; voxels: 40 of 16777216 differ, by at most 6",
+     "mri/brainmask.mgz: differs: before the records: the header or the voxels differ; voxels: 40 of 16777216 differ, by at most 6",
+     "mri/nu.mgz: differs: before the records: the header or the voxels differ; voxels: 40 of 16777216 differ, by at most 1",
+     "mri/orig_nu.mgz: differs: before the records: the header or the voxels differ; voxels: 46 of 16777216 differ, by at most 1",
+     "mri/transforms/talairach.auto.xfm: differs: 3 of 8 lines differ, numbers by at most 0.00213; the first, line 6: '1.064212 -0.007856 -0.044089 -1.611801' vs '1.064181 -0.007902 -0.044069 -1.610623'",
+     "mri/transforms/talairach.auto.xfm.lta: differs: 3 of 29 lines differ, numbers by at most 0.00213051; the first, line 6: '1.064211964607239e+00 -7.856000214815140e-03 -4.408900067210197e-02 -1.611801028251648e+00 ' vs '1.064180970191956e+00 -7.902000099420547e-03 -4.406899958848953e-02 -1.610623002052307e+00 '",
+     "mri/transforms/talairach.xfm: differs: 3 of 8 lines differ, numbers by at most 0.00213; the first, line 6: '1.064212 -0.007856 -0.044089 -1.611801' vs '1.064181 -0.007902 -0.044069 -1.610623'",
+     "mri/transforms/talairach.xfm.lta: differs: 3 of 29 lines differ, numbers by at most 0.0251617; the first, line 6: '1.064211964607239e+00 -4.408900067210197e-02 7.856000214815140e-03 -5.529418945312500e+00 ' vs '1.064180970191956e+00 -4.406899958848953e-02 7.902000099420547e-03 -5.533615112304688e+00 '",
+     "mri/transforms/talsrcimg_to_711-2C_as_mni_average_305_t4_vox2vox.txt: differs: 3 of 7 lines differ, numbers by at most 0.0234; the first, line 4: '  0.938181  0.034679 -0.018533    7.7546' vs '  0.938210  0.034651 -0.018572    7.7592'"
+    ]
+   }
+  }
+ },
+ "trial": {
+  "budget_s": 1080.0,
+  "cases": 6867,
+  "date": "2026-12-24",
+  "elapsed_s": 1080.1,
+  "heavy": [],
+  "jobs": 1,
+  "larmorx_commit": "v0.1.0rc1-4895-gc4d97b747486",
+  "memory": {
+   "box": "8 GiB",
+   "case": "3 GiB",
+   "peaks": [
+    "0.0431023 GiB"
+   ]
+  },
+  "schema": 1,
+  "seed": "20261229",
+  "threads": 1,
+  "tools": {
+   "freesurfer-mri-convert-dicom": {
+    "cases": 3543,
+    "differences": [
+     {
+      "case": "freesurfer-mri-convert-dicom:20261229:3259",
+      "cases": 1,
+      "detail": "reproduce: file 0038.desc38.json: 0038.desc38.json: differs: 1 of 91 lines differ; the first, line 88: '\\t\"BidsGuess\": [\"anat\",\"_acq-tfl3p-2147483648_run-38_T1w\"],' vs '\\t\"BidsGuess\": [\"anat\",\"_acq-tfl3p2147483647_run-38_T1w\"],'; reproduce: FreeSurfer's: ",
+      "example": "findings/freesurfer-mri-convert-dicom/20261229-03259-replica.json",
+      "implementation": "replica",
+      "moves": [
+       "tool move 2",
+       "tool move 5",
+       "tool move 5",
+       "tool move 5"
+      ],
+      "replay": "python -m larmorx_validation difftest --replay findings/freesurfer-mri-convert-dicom/20261229-03259-replica.json",
+      "shrunk_args": "-createBIDS --dcm2niix-outdir . in/this.dcm o.nii.gz",
+      "shrunk_inputs": {},
+      "signature": [
+       "reproduce: FreeSurfer's",
+       "reproduce: file N.descN.json"
+      ],
+      "tool": "freesurfer-mri-convert-dicom"
+     }
+    ],
+    "extreme": 0,
+    "features_covered": 1,
+    "implementations": {
+     "replica": {
+      "agree": 2846,
+      "differ": 1,
+      "notice": 587,
+      "timeout": 4,
+      "undefined": 105
+     }
+    },
+    "notices": {
+     "DCM-01": {
+      "cases": 10,
+      "example": "freesurfer-mri-convert-dicom:20261229:511"
+     },
+     "DCM-08": {
+      "cases": 14,
+      "example": "freesurfer-mri-convert-dicom:20261229:363"
+     },
+     "DCM-10": {
+      "cases": 12,
+      "example": "freesurfer-mri-convert-dicom:20261229:127"
+     },
+     "DCM-11": {
+      "cases": 16,
+      "example": "freesurfer-mri-convert-dicom:20261229:303"
+     },
+     "DCM-13": {
+      "cases": 8,
+      "example": "freesurfer-mri-convert-dicom:20261229:434"
+     },
+     "DCM-18": {
+      "cases": 42,
+      "example": "freesurfer-mri-convert-dicom:20261229:10"
+     },
+     "DCM-21": {
+      "cases": 2,
+      "example": "freesurfer-mri-convert-dicom:20261229:244"
+     },
+     "DCM-23": {
+      "cases": 1,
+      "example": "freesurfer-mri-convert-dicom:20261229:584"
+     },
+     "DCM-24": {
+      "cases": 10,
+      "example": "freesurfer-mri-convert-dicom:20261229:27"
+     },
+     "DCM-35": {
+      "cases": 1,
+      "example": "freesurfer-mri-convert-dicom:20261229:1934"
+     },
+     "DCM-47": {
+      "cases": 1,
+      "example": "freesurfer-mri-convert-dicom:20261229:2862"
+     },
+     "DCM-48": {
+      "cases": 8,
+      "example": "freesurfer-mri-convert-dicom:20261229:127"
+     },
+     "DCM-49": {
+      "cases": 26,
+      "example": "freesurfer-mri-convert-dicom:20261229:88"
+     },
+     "DCM-55": {
+      "cases": 26,
+      "example": "freesurfer-mri-convert-dicom:20261229:24"
+     },
+     "DCM-56": {
+      "cases": 20,
+      "example": "freesurfer-mri-convert-dicom:20261229:63"
+     },
+     "DCM-58": {
+      "cases": 8,
+      "example": "freesurfer-mri-convert-dicom:20261229:340"
+     },
+     "DCM-72": {
+      "cases": 4,
+      "example": "freesurfer-mri-convert-dicom:20261229:1382"
+     },
+     "DCM-77": {
+      "cases": 1,
+      "example": "freesurfer-mri-convert-dicom:20261229:3477"
+     },
+     "DCM-78": {
+      "cases": 57,
+      "example": "freesurfer-mri-convert-dicom:20261229:92"
+     },
+     "FS-01": {
+      "cases": 223,
+      "example": "freesurfer-mri-convert-dicom:20261229:9"
+     },
+     "FS-12": {
+      "cases": 5,
+      "example": "freesurfer-mri-convert-dicom:20261229:9"
+     },
+     "FS-2103": {
+      "cases": 2,
+      "example": "freesurfer-mri-convert-dicom:20261229:569"
+     },
+     "FS-2104": {
+      "cases": 2,
+      "example": "freesurfer-mri-convert-dicom:20261229:569"
+     },
+     "FS-2105": {
+      "cases": 7,
+      "example": "freesurfer-mri-convert-dicom:20261229:109"
+     },
+     "FS-2107": {
+      "cases": 12,
+      "example": "freesurfer-mri-convert-dicom:20261229:206"
+     },
+     "FS-2108": {
+      "cases": 2,
+      "example": "freesurfer-mri-convert-dicom:20261229:2220"
+     },
+     "FS-2109": {
+      "cases": 40,
+      "example": "freesurfer-mri-convert-dicom:20261229:4"
+     },
+     "FS-2113": {
+      "cases": 102,
+      "example": "freesurfer-mri-convert-dicom:20261229:2"
+     },
+     "FS-2119": {
+      "cases": 11,
+      "example": "freesurfer-mri-convert-dicom:20261229:274"
+     },
+     "FS-2122": {
+      "cases": 22,
+      "example": "freesurfer-mri-convert-dicom:20261229:32"
+     },
+     "FS-2123": {
+      "cases": 1,
+      "example": "freesurfer-mri-convert-dicom:20261229:2940"
+     },
+     "FS-2132": {
+      "cases": 9,
+      "example": "freesurfer-mri-convert-dicom:20261229:83"
+     },
+     "FS-317": {
+      "cases": 1,
+      "example": "freesurfer-mri-convert-dicom:20261229:3497"
+     }
+    },
+    "options": {
+     "--auto-slice-res": 110,
+     "--bvec-scanner": 280,
+     "--bvec-voxel": 143,
+     "--dcm2niix-dicom-flist": 2644,
+     "--dcm2niix-info-dump": 422,
+     "--dcm2niix-no-ForceStackSameSeries": 677,
+     "--dcm2niix-opts": 1225,
+     "--dcm2niix-outdir": 474,
+     "--dcm2niix-singlefile": 360,
+     "--first-dicom": 206,
+     "--in_info": 171,
+     "--in_stats": 114,
+     "--left-right-reverse-pix": 106,
+     "--mid-frame": 134,
+     "--no-dcm2niix": 183,
+     "--no-rescale-dicom": 271,
+     "--out_orientation": 284,
+     "--rescale-dicom": 145,
+     "--slice-reverse": 109,
+     "--split": 93,
+     "-createBIDS": 413,
+     "-dicomread0": 196,
+     "-f": 161,
+     "-it": 527,
+     "-nskip": 142,
+     "-nth": 304,
+     "-oc": 120,
+     "-odt": 722,
+     "-ot": 406,
+     "-ro": 101,
+     "-rt": 112,
+     "-sc": 150,
+     "-siemens-ascii-alt-dump": 191,
+     "-siemens-ascii-dump": 326,
+     "-tr": 102,
+     "-vs": 174,
+     "-zgez": 115,
+     "environment FS_DESIRED_BVEC_SPACE": 201,
+     "environment FS_RESCALE_DICOM": 230,
+     "environment NII_RESCALE_OFF": 211
+    },
+    "options_covered": 40,
+    "seconds": 825.6,
+    "verdicts": {
+     "agree": 2846,
+     "differ": 1,
+     "notice": 587,
+     "timeout": 4,
+     "undefined": 105
+    }
+   },
+   "freesurfer-mri-info-dicom": {
+    "cases": 3324,
+    "differences": [],
+    "extreme": 0,
+    "features_covered": 1,
+    "implementations": {
+     "replica": {
+      "agree": 2773,
+      "notice": 544,
+      "undefined": 7
+     }
+    },
+    "notices": {
+     "DCM-01": {
+      "cases": 22,
+      "example": "freesurfer-mri-info-dicom:20261229:179"
+     },
+     "DCM-07": {
+      "cases": 1,
+      "example": "freesurfer-mri-info-dicom:20261229:732"
+     },
+     "DCM-10": {
+      "cases": 20,
+      "example": "freesurfer-mri-info-dicom:20261229:229"
+     },
+     "DCM-11": {
+      "cases": 16,
+      "example": "freesurfer-mri-info-dicom:20261229:67"
+     },
+     "DCM-18": {
+      "cases": 19,
+      "example": "freesurfer-mri-info-dicom:20261229:283"
+     },
+     "DCM-21": {
+      "cases": 4,
+      "example": "freesurfer-mri-info-dicom:20261229:19"
+     },
+     "DCM-23": {
+      "cases": 4,
+      "example": "freesurfer-mri-info-dicom:20261229:2245"
+     },
+     "DCM-24": {
+      "cases": 26,
+      "example": "freesurfer-mri-info-dicom:20261229:22"
+     },
+     "DCM-55": {
+      "cases": 204,
+      "example": "freesurfer-mri-info-dicom:20261229:22"
+     },
+     "DCM-72": {
+      "cases": 11,
+      "example": "freesurfer-mri-info-dicom:20261229:247"
+     },
+     "DCM-77": {
+      "cases": 3,
+      "example": "freesurfer-mri-info-dicom:20261229:22"
+     },
+     "FS-2107": {
+      "cases": 257,
+      "example": "freesurfer-mri-info-dicom:20261229:25"
+     },
+     "FS-2118": {
+      "cases": 5,
+      "example": "freesurfer-mri-info-dicom:20261229:367"
+     },
+     "FS-2119": {
+      "cases": 2,
+      "example": "freesurfer-mri-info-dicom:20261229:908"
+     }
+    },
+    "options": {
+     "--cdc": 200,
+     "--center": 217,
+     "--conformed": 214,
+     "--cres": 224,
+     "--det": 228,
+     "--dim": 205,
+     "--flip_angle": 196,
+     "--format": 211,
+     "--nframes": 214,
+     "--orientation": 217,
+     "--ras_good": 200,
+     "--res": 213,
+     "--te": 211,
+     "--ti": 206,
+     "--tr": 224,
+     "--type": 196,
+     "--vox2ras": 199,
+     "--vox2ras-tkr": 225,
+     "--voxvol": 187,
+     "environment FS_DESIRED_BVEC_SPACE": 219,
+     "environment FS_RESCALE_DICOM": 195,
+     "environment NII_RESCALE_OFF": 209
+    },
+    "options_covered": 22,
+    "seconds": 247.7,
+    "verdicts": {
+     "agree": 2773,
+     "notice": 544,
+     "undefined": 7
+    }
+   }
+  },
+  "unavailable": {},
+  "unclear": [
+   {
+    "case": "freesurfer-mri-convert-dicom:20261229:1313",
+    "detail": "",
+    "tool": "freesurfer-mri-convert-dicom",
+    "verdict": "timeout"
+   },
+   {
+    "case": "freesurfer-mri-convert-dicom:20261229:1414",
+    "detail": "",
+    "tool": "freesurfer-mri-convert-dicom",
+    "verdict": "timeout"
+   },
+   {
+    "case": "freesurfer-mri-convert-dicom:20261229:2697",
+    "detail": "",
+    "tool": "freesurfer-mri-convert-dicom",
+    "verdict": "timeout"
+   },
+   {
+    "case": "freesurfer-mri-convert-dicom:20261229:3514",
+    "detail": "",
+    "tool": "freesurfer-mri-convert-dicom",
+    "verdict": "timeout"
+   }
+  ]
  }
 }

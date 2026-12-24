@@ -1,0 +1,356 @@
+{
+ "heads": {
+  "HLN-12-1": {
+   "archive_sha256": "5fdd6feb9325493a3299fc92b7981e2ccf5f69ef02b9830d0e75b7c102a85403",
+   "group": "HLN-12",
+   "msm": true,
+   "size": 322499357,
+   "url": "https://osf.io/download/rwmxh/"
+  },
+  "HLN-12-10": {
+   "archive_sha256": "b3980143948c9c40224318548b8c3bfa676e67350fff74f5e7d3ebcd1f314e78",
+   "group": "HLN-12",
+   "msm": false,
+   "size": 296676070,
+   "url": "https://osf.io/download/2pbw6/"
+  },
+  "HLN-12-2": {
+   "archive_sha256": "1b420e38b69265df38cce07fd9f54264570bb83f91a38cdde0ac9bff3955be6d",
+   "group": "HLN-12",
+   "msm": true,
+   "size": 328975827,
+   "url": "https://osf.io/download/b2xye/"
+  },
+  "HLN-12-3": {
+   "archive_sha256": "f13ad4ed79fbafa9f55961cbc9d397e140451a35ee7ffc23750681b2ef1a1409",
+   "group": "HLN-12",
+   "msm": false,
+   "size": 312124442,
+   "url": "https://osf.io/download/7snck/"
+  },
+  "HLN-12-4": {
+   "archive_sha256": "5308e8d0dbaa55c7593a3dd2220d2c16b59c8573b2aaeaaba007ab68c223495e",
+   "group": "HLN-12",
+   "msm": false,
+   "size": 310537719,
+   "url": "https://osf.io/download/x4ej8/"
+  },
+  "HLN-12-5": {
+   "archive_sha256": "8a3a94bafff6e24368bdea7122713b76503bdef91d0b1c88df175891ec7ec7ec",
+   "group": "HLN-12",
+   "msm": false,
+   "size": 335716355,
+   "url": "https://osf.io/download/s742f/"
+  },
+  "HLN-12-6": {
+   "archive_sha256": "9a9687a417152f65be08c50549132ddcd108426157b45785d77d6e2dc1b77dab",
+   "group": "HLN-12",
+   "msm": false,
+   "size": 315460817,
+   "url": "https://osf.io/download/6gdwz/"
+  },
+  "HLN-12-7": {
+   "archive_sha256": "eeff5b7ea39a98ba1091510692d33aa20661c57a95f112a51feb68f5c2df89a5",
+   "group": "HLN-12",
+   "msm": false,
+   "size": 306518598,
+   "url": "https://osf.io/download/jzhnb/"
+  },
+  "HLN-12-8": {
+   "archive_sha256": "a946e90fc75b4d77a659678461dcaf8d621bca77e1bda884e92967931c0523fb",
+   "group": "HLN-12",
+   "msm": false,
+   "size": 334862445,
+   "url": "https://osf.io/download/9w4y8/"
+  },
+  "HLN-12-9": {
+   "archive_sha256": "14ae8918f8e8e4a621ccfd5c6b554e2852b5c89ce3fab61c4a89874d84f4322e",
+   "group": "HLN-12",
+   "msm": false,
+   "size": 305781516,
+   "url": "https://osf.io/download/c3nmu/"
+  },
+  "MMRR-21-1": {
+   "archive_sha256": "e7b328cf6b9078b1480d235fdca702b69ecf7a92d055ec5ec07d77a04067932d",
+   "group": "MMRR-21",
+   "msm": true,
+   "size": 318621685,
+   "url": "https://osf.io/download/q95mr/"
+  },
+  "MMRR-21-10": {
+   "archive_sha256": "740d803856a29197e57c44e7a9960c8dd6ba8fce483216f02d59c0e4ad340f0f",
+   "group": "MMRR-21",
+   "msm": false,
+   "size": 334903875,
+   "url": "https://osf.io/download/6tkfb/"
+  },
+  "MMRR-21-2": {
+   "archive_sha256": "a3aa125bf764d44565a9d8e0d8101dded00a95ab3fed7f4a8ba7f4be0f61e9e6",
+   "group": "MMRR-21",
+   "msm": false,
+   "size": 322215754,
+   "url": "https://osf.io/download/u8fq5/"
+  },
+  "MMRR-21-3": {
+   "archive_sha256": "1bcaee8215abc441911a8e83bc2a9d7d14f4926344e0aa2bd3dc0dc226a75932",
+   "group": "MMRR-21",
+   "msm": false,
+   "size": 317497624,
+   "url": "https://osf.io/download/76wpk/"
+  },
+  "MMRR-21-4": {
+   "archive_sha256": "e5b47b4491a4595e6237a163851b87366e874936380486e3f9333dcfc140cb89",
+   "group": "MMRR-21",
+   "msm": false,
+   "size": 309917845,
+   "url": "https://osf.io/download/eq98z/"
+  },
+  "MMRR-21-5": {
+   "archive_sha256": "17e8b03b6d005f23d7db8d4491b9d451c8e49111ddd569c4457448b805f58873",
+   "group": "MMRR-21",
+   "msm": false,
+   "size": 315349723,
+   "url": "https://osf.io/download/c6ydu/"
+  },
+  "MMRR-21-6": {
+   "archive_sha256": "20cfbc5708a81f50dffd21de139919f54f1ee500c0dfa0843d6ab10cce5d0dcf",
+   "group": "MMRR-21",
+   "msm": false,
+   "size": 309480540,
+   "url": "https://osf.io/download/wqb4m/"
+  },
+  "MMRR-21-7": {
+   "archive_sha256": "90969e90eed4ef64149cd2ca772a382ab527b995a2a3b50f97b0816cd44614ae",
+   "group": "MMRR-21",
+   "msm": false,
+   "size": 330246408,
+   "url": "https://osf.io/download/5uxcw/"
+  },
+  "MMRR-21-8": {
+   "archive_sha256": "1a1f707e3dbb796d6786da8d4f2ca87fef12c20096b8987c72ab1ace05562b7e",
+   "group": "MMRR-21",
+   "msm": false,
+   "size": 310928697,
+   "url": "https://osf.io/download/ywae3/"
+  },
+  "MMRR-21-9": {
+   "archive_sha256": "073c862e61b8ce2609de027611639625a4a5ccfe81f5aab70d46a83f6841a1c3",
+   "group": "MMRR-21",
+   "msm": false,
+   "size": 310663761,
+   "url": "https://osf.io/download/bfqnc/"
+  },
+  "NKI-RS-22-1": {
+   "archive_sha256": "2acbb8302146931bbc1315ebec4e7223b82f9b583e180fda810f94276d4a1ffd",
+   "group": "NKI-RS-22",
+   "msm": true,
+   "size": 310572874,
+   "url": "https://osf.io/download/7w4kp/"
+  },
+  "NKI-RS-22-10": {
+   "archive_sha256": "aac1610a0c1f4a62a62574476c1aa7adc6be09abded19436182b5403632d6781",
+   "group": "NKI-RS-22",
+   "msm": false,
+   "size": 478034094,
+   "url": "https://osf.io/download/e34sc/"
+  },
+  "NKI-RS-22-2": {
+   "archive_sha256": "5c22a0d0763adf0b34cea5427d0b1aff324d1af41c53e389b5e16a8f4924ff17",
+   "group": "NKI-RS-22",
+   "msm": false,
+   "size": 314131607,
+   "url": "https://osf.io/download/e85vk/"
+  },
+  "NKI-RS-22-3": {
+   "archive_sha256": "202b0e88d64c82299ab1e3d893da7249d405b08d4f641d6b038ab7c666b3cbcf",
+   "group": "NKI-RS-22",
+   "msm": false,
+   "size": 310638729,
+   "url": "https://osf.io/download/jfe2d/"
+  },
+  "NKI-RS-22-4": {
+   "archive_sha256": "694c24899f810db6565515a309d3bcb0e3f5bb2f2934cc4a4d4a4282726aa343",
+   "group": "NKI-RS-22",
+   "msm": false,
+   "size": 338461736,
+   "url": "https://osf.io/download/yk78z/"
+  },
+  "NKI-RS-22-5": {
+   "archive_sha256": "be45d6947ba5699cdaee730f52f8782653f60b92bad0456b0fe35355ff638afa",
+   "group": "NKI-RS-22",
+   "msm": false,
+   "size": 313548567,
+   "url": "https://osf.io/download/c96gp/"
+  },
+  "NKI-RS-22-6": {
+   "archive_sha256": "7fd530fc4d5c719cca2ac658334f7bbd056671cf8421f4fb4b5d296b39ac9d95",
+   "group": "NKI-RS-22",
+   "msm": false,
+   "size": 364108606,
+   "url": "https://osf.io/download/pj2t9/"
+  },
+  "NKI-RS-22-7": {
+   "archive_sha256": "d5c09d1e5b2a4e8bd03d9cc175d76bf68c205e932e0a45399db0c83192164229",
+   "group": "NKI-RS-22",
+   "msm": false,
+   "size": 336863335,
+   "url": "https://osf.io/download/st9eg/"
+  },
+  "NKI-RS-22-8": {
+   "archive_sha256": "c6d373efcd333e2ab826446ca54e80e1a985e6fc33d8e107ce59d001013ebcef",
+   "group": "NKI-RS-22",
+   "msm": false,
+   "size": 332428425,
+   "url": "https://osf.io/download/uawcp/"
+  },
+  "NKI-RS-22-9": {
+   "archive_sha256": "4c4ef6671c974fb2b9ee7ca44f71224f0ce6cf4b56fe5e4314b808c5298a887c",
+   "group": "NKI-RS-22",
+   "msm": false,
+   "size": 308303625,
+   "url": "https://osf.io/download/a2htp/"
+  },
+  "NKI-TRT-20-1": {
+   "archive_sha256": "06e6379d6dea918b289d10be7e3d0e957f4530771b708b3e1163245a96947496",
+   "group": "NKI-TRT-20",
+   "msm": true,
+   "size": 294394101,
+   "url": "https://osf.io/download/pz5nq/"
+  },
+  "NKI-TRT-20-10": {
+   "archive_sha256": "f1a21e7547124df5ebcfa7852e927d054ce67fa3b0fdf0fe4cfc3559804d49ac",
+   "group": "NKI-TRT-20",
+   "msm": false,
+   "size": 296579167,
+   "url": "https://osf.io/download/p96df/"
+  },
+  "NKI-TRT-20-11": {
+   "archive_sha256": "8a10e3ffd10aa2487450ddc34724aeb21efa3e512f5e06527ad5f4bbf0eb299a",
+   "group": "NKI-TRT-20",
+   "msm": false,
+   "size": 310711587,
+   "url": "https://osf.io/download/veh5x/"
+  },
+  "NKI-TRT-20-2": {
+   "archive_sha256": "aac0f49fec8d30773df9abdfd075773d1f799f1fe801ae7190c9a0130ad62a6c",
+   "group": "NKI-TRT-20",
+   "msm": false,
+   "size": 299056749,
+   "url": "https://osf.io/download/umfxh/"
+  },
+  "NKI-TRT-20-3": {
+   "archive_sha256": "2b837c3c35711734d301480bb2353aabddb79e3f1630e2d61a852c8639d64409",
+   "group": "NKI-TRT-20",
+   "msm": false,
+   "size": 281197534,
+   "url": "https://osf.io/download/w7fg6/"
+  },
+  "NKI-TRT-20-4": {
+   "archive_sha256": "313979a1f80a66c38fb491c886a1e300161cdf5217dbe068126d4a76415ca152",
+   "group": "NKI-TRT-20",
+   "msm": false,
+   "size": 297046328,
+   "url": "https://osf.io/download/ed2ha/"
+  },
+  "NKI-TRT-20-6": {
+   "archive_sha256": "40266e0acce53ebab0015022d45ca570e42edebb555e0cb11836538ef1f2f5d2",
+   "group": "NKI-TRT-20",
+   "msm": false,
+   "size": 295843470,
+   "url": "https://osf.io/download/9m5va/"
+  },
+  "NKI-TRT-20-7": {
+   "archive_sha256": "b6526cf1385113dd8c4b56adcaa6f16c301dd9c5bf35c87743c8fd29d3ae05b0",
+   "group": "NKI-TRT-20",
+   "msm": false,
+   "size": 289650317,
+   "url": "https://osf.io/download/ut5pq/"
+  },
+  "NKI-TRT-20-8": {
+   "archive_sha256": "a6a6edd8cc07a30a3865fa437dee85be868b67dbab45c22de14e098302ff8405",
+   "group": "NKI-TRT-20",
+   "msm": false,
+   "size": 300815646,
+   "url": "https://osf.io/download/ty5zr/"
+  },
+  "NKI-TRT-20-9": {
+   "archive_sha256": "ee3099ea0dde25918768d742f407c7c222d29644d9f818b4a009d72cf63394f2",
+   "group": "NKI-TRT-20",
+   "msm": false,
+   "size": 284645111,
+   "url": "https://osf.io/download/xwf8z/"
+  },
+  "OASIS-TRT-20-1": {
+   "archive_sha256": "3d59973be38bdc1c439671d76089d1b8ac537038530ee0be3cab104c11211db0",
+   "group": "OASIS-TRT-20",
+   "msm": true,
+   "size": 333119879,
+   "url": "https://osf.io/download/qmvup/"
+  },
+  "OASIS-TRT-20-10": {
+   "archive_sha256": "51866e55b08fd1f1cc1fd0227886f242eb21b0392a2019f8b21382b942134f4d",
+   "group": "OASIS-TRT-20",
+   "msm": false,
+   "size": 296551075,
+   "url": "https://osf.io/download/b5w6e/"
+  },
+  "OASIS-TRT-20-2": {
+   "archive_sha256": "334c711d11a68a34b66aa9ded7b5dd1b9fcaaffee31fae3879190bee51acafd9",
+   "group": "OASIS-TRT-20",
+   "msm": false,
+   "size": 318364917,
+   "url": "https://osf.io/download/e3tph/"
+  },
+  "OASIS-TRT-20-3": {
+   "archive_sha256": "66e00be97a55d1e720581ef8d0dc15105fc047b1b4f4783ca45d5f40e463549e",
+   "group": "OASIS-TRT-20",
+   "msm": false,
+   "size": 298873535,
+   "url": "https://osf.io/download/3sep4/"
+  },
+  "OASIS-TRT-20-4": {
+   "archive_sha256": "efd5ddef618a6a3ead181cb6657d4fec499e3769355a26aed5c109cdf7ec04b2",
+   "group": "OASIS-TRT-20",
+   "msm": false,
+   "size": 308891774,
+   "url": "https://osf.io/download/fr8dq/"
+  },
+  "OASIS-TRT-20-5": {
+   "archive_sha256": "2182a1a02d03e38f1a5b0399a2844513d13628a4d28450299d2643525d6a198c",
+   "group": "OASIS-TRT-20",
+   "msm": false,
+   "size": 314924601,
+   "url": "https://osf.io/download/tegmy/"
+  },
+  "OASIS-TRT-20-6": {
+   "archive_sha256": "a9d7fb850f2011ee3c7976cbb7500e845a941e630cc99fb1fa3bbf48cd106053",
+   "group": "OASIS-TRT-20",
+   "msm": false,
+   "size": 313013169,
+   "url": "https://osf.io/download/weu7y/"
+  },
+  "OASIS-TRT-20-7": {
+   "archive_sha256": "95a656e8dc2b4fc40473d10d5797817b32e00cf7b2f6767c6eec0dded810d9c2",
+   "group": "OASIS-TRT-20",
+   "msm": false,
+   "size": 308870547,
+   "url": "https://osf.io/download/hmtws/"
+  },
+  "OASIS-TRT-20-8": {
+   "archive_sha256": "e5267ebcfa101a454f6b0a8e6a9ba50a00234678d9f35d02cccef56c0ef89fef",
+   "group": "OASIS-TRT-20",
+   "msm": false,
+   "size": 325335868,
+   "url": "https://osf.io/download/xwt9c/"
+  },
+  "OASIS-TRT-20-9": {
+   "archive_sha256": "a857860a58b5b1049aff0960d5a0271e9c1229abd7a344f6c3bb07d3b57fe0f5",
+   "group": "OASIS-TRT-20",
+   "msm": false,
+   "size": 295509356,
+   "url": "https://osf.io/download/qnt96/"
+  }
+ },
+ "licence": "CC BY 4.0",
+ "source": "https://osf.io/nhtur"
+}

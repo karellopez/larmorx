@@ -394,6 +394,7 @@ fn unfold(p: &mut Process, d: &mut Descent, original: &[Four], o: &Options, side
     let rings = d.globe.measure(original, reach);
     let wanted = rings.total();
     d.globe.keep(&rings);
+    d.forget();
     let near = rings.whole_rings(1, d.globe);
     drop(rings);
     let distances = Weights {
@@ -424,8 +425,10 @@ fn unfold(p: &mut Process, d: &mut Descent, original: &[Four], o: &Options, side
     let q = d.globe.mean_neighbours;
     let all = d.globe.keep(&near);
     d.globe.mean_neighbours = q;
+    d.forget();
     flatten(d, o.averages.min(32), o.steps, 0.01, Some(10.0));
     d.globe.keep_again(all);
+    d.forget();
     let e = error(d);
     p.put_out(
         format!(

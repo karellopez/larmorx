@@ -1,0 +1,147 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Compare the images larmorx makes of whole folders with dcm2niix's own, byte by byte.
+
+    python -P validation/investigations/dcm2niix/compare_series.py [--data FOLDER ...] [options]
+
+Each folder goes through the program (``scripts/build_dcm2niix_oracle.sh``) and through larmorx
+(``cargo build --release -p larmorx-dcm2niix --example convert``) with the same arguments. Compared:
+the names of the files each makes, every byte of them (NIfTI images, gradient tables), what each
+prints and the exit status. ``--data`` names folders to convert; with ``--each`` every folder below
+them that holds files (the default for the public validation sets: their top folders).
+
+The program runs twice, the second time with its memory filled with a pattern: what differs between the
+two was never set by the program, and is counted apart. ``--options "-m y -x y"`` adds arguments (may be
+given several times: each a run of its own); ``--fix`` compares larmorx's corrected answer and
+tells which defects changed it. Exit status 1 when something differs.
+"""
+
+from __future__ import annotations
+
+import argparse
+import collections
+import concurrent.futures
+import filecmp
+import os
+import re
+import shlex
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+WORKTREE = Path(__file__).resolve().parents[3]
+WORKSPACE = Path(os.environ.get("LARMORX_WORKSPACE", WORKTREE.parent))
+# What a run prints of itself.
+OWN = re.compile(rb"^(Conversion required .* seconds|Chris Rorden's dcm2niiX version)", re.M)
+
+
+def run(command: list[str], folder: Path, out: Path, perturb: int = 0) -> tuple:
+    """The exit status and what was printed, the output's folder masked."""
+    env = dict(os.environ)
+    if perturb:
+        env |= {"MALLOC_PERTURB_": str(perturb), "GLIBC_TUNABLES": "glibc.malloc.tcache_count=0"}
+    out.mkdir(parents=True)
+    command = [*command, "-o", str(out), str(folder)]
+    try:
+        done = subprocess.run(command, capture_output=True, env=env, timeout=1800)
+    except subprocess.TimeoutExpired:
+        return "no end", [], [], []
+
+    def lines(text: bytes) -> list[bytes]:
+        text = text.replace(bytes(out), b"OUT")
+        return [x for x in text.splitlines() if not OWN.match(x)]
+
+    errors = lines(done.stderr)
+    noted = [x.decode() for x in errors if x.startswith(b"larmorx: ")]
+    errors = [x for x in errors if not x.startswith(b"larmorx: ")]
+    return done.returncode, lines(done.stdout), errors, noted
+
+
+def files(folder: Path) -> dict[str, Path]:
+    return {str(p.relative_to(folder)): p for p in sorted(folder.rglob("*")) if p.is_file()}
+
+
+def first(a: list[bytes], b: list[bytes]) -> str:
+    for i in range(max(len(a), len(b))):
+        x, y = (v[i] if i < len(v) else b"(nothing)" for v in (a, b))
+        if x != y:
+            return f"line {i + 1}: {x[:220]!r} | {y[:220]!r}"
+    return ""
+
+
+def compare(folder: Path, options: str, args: argparse.Namespace) -> tuple:
+    given = shlex.split(options)
+    with tempfile.TemporaryDirectory(dir=args.scratch) as scratch:
+        at = Path(scratch)
+        program = [str(args.oracle / "bin/dcm2niix"), "-b", "n", "-z", "n", *given]
+        port = [str(args.port), "--threads", str(args.threads)]
+        port += [] if args.fix else ["--reproduce", "y"]
+        theirs = run(program, folder, at / "a")
+        ours = run([*port, "-b", "n", *given], folder, at / "b")
+        made, found = files(at / "a"), files(at / "b")
+        different, unset = [], []
+        if isinstance(theirs[0], int) and theirs[0] < 0:
+            return len(made), [], [f"the program crashed ({theirs[0]})"], ours[3]
+        other = [n for n in made if n in found and not filecmp.cmp(made[n], found[n], False)]
+        if set(made) != set(found) or other or theirs[:3] != ours[:3]:
+            again = run(program, folder, at / "c", 165)
+            filled = files(at / "c")
+            for name in sorted(set(made) ^ set(found)):
+                (different if name in made else different).append(
+                    f"{name} only {'the program' if name in made else 'larmorx'}"
+                )
+            for name in other:
+                same = name in filled and filecmp.cmp(made[name], filled[name], False)
+                a, b = made[name].read_bytes(), found[name].read_bytes()
+                where = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
+                what = f"{name} byte {where} of {len(a)} ({len(b)})"
+                (different if same else unset).append(what)
+            for i, what in ((0, "status"), (1, "printed"), (2, "errors")):
+                if theirs[i] == ours[i]:
+                    continue
+                text = f"{theirs[0]} {ours[0]}" if i == 0 else first(theirs[i], ours[i])
+                (different if theirs[i] == again[i] else unset).append(f"{what} {text}")
+        return len(made), different, unset, ours[3]
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--data", nargs="+", type=Path)
+    ap.add_argument("--each", action="store_true", help="every folder that holds files")
+    ap.add_argument("--options", action="append")
+    ap.add_argument("--oracle", type=Path, default=WORKSPACE / "oracles/dcm2niix-1.0.20241211")
+    ap.add_argument("--port", type=Path, default=WORKTREE / "target/release/examples/convert")
+    ap.add_argument("--fix", action="store_true")
+    ap.add_argument("--threads", type=int, default=1)
+    ap.add_argument("--jobs", type=int, default=3)
+    ap.add_argument("--scratch", type=Path, default=Path(tempfile.gettempdir()))
+    ap.add_argument("--show", type=int, default=6, help="differences to show of a folder")
+    args = ap.parse_args()
+    qa = WORKSPACE / "oracles/inputs/dcm2niix/qa"
+    data = args.data or sorted(p for p in qa.iterdir() if p.is_dir())
+    if args.each:
+        data = [d for top in data for d in [top, *sorted(p for p in top.rglob("*") if p.is_dir())]]
+        data = [d for d in data if any(p.is_file() for p in d.iterdir())]
+    cases = [(d, o) for o in args.options or ["-f %s_%r"] for d in data]
+    noted, images, same, wrong = collections.Counter(), 0, 0, 0
+    with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
+        results = pool.map(lambda c: compare(*c, args), cases)
+        for (folder, options), (n, different, unset, notes) in zip(cases, results, strict=True):
+            images += n
+            noted.update({m.group() for x in notes if (m := re.search(r"DCM-\d+", x))})
+            same += not different
+            if different or unset:
+                print(f"{folder} {options}")
+            if different:
+                wrong += 1
+                for line in different[: args.show]:
+                    print("    ", line)
+            for line in unset[: args.show]:
+                print("     (never set by the program)", line)
+    print(f"folders {len(cases)}, files {images}, the same {same}, different {wrong}")
+    print("defects noted:", dict(sorted(noted.items())))
+    return int(bool(wrong) and not args.fix)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

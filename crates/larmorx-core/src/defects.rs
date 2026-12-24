@@ -4891,6 +4891,30 @@ defects! {
         "dcm2niix takes the colours of every lossy JPEG image for luminance and chrominance, also where the image says they are red, green and blue (its components' names, Adobe's mark): wrong colours; corrected";
     DCM_41 = "DCM-41", "dcm2niix", true,
         "dcm2niix takes the missing number of a pixel spacing (0028,0030) of one number, or none, from memory never set; larmorx takes it as not told (0, which the program then calls a voxel size to check) in both modes, noted";
+    DCM_42 = "DCM-42", "dcm2niix", true,
+        "dcm2niix takes a file into an image although another image has it already, when the first file of the second image is like it; larmorx leaves it in the first";
+    DCM_43 = "DCM-43", "dcm2niix", true,
+        "dcm2niix sorts more slices than there are files by their place, when each file of a series holds one slice at several times; larmorx keeps the files' order, in both modes, noted";
+    DCM_44 = "DCM-44", "dcm2niix", true,
+        "dcm2niix takes a folder's files as the disk lists them: which of two files with the same numbers is used, which series comes first and which image's name gets a letter change from disk to disk; larmorx takes them by name";
+    DCM_45 = "DCM-45", "dcm2niix", true,
+        "dcm2niix sorts and scales the slices of every series by the frames of the folder's last file, when that is a multi-frame file; larmorx uses each file's own";
+    DCM_46 = "DCM-46", "dcm2niix", true,
+        "dcm2niix ends (a division by 0) when it stretches the values of an image that has none above 0 (-l y); larmorx leaves the image as it is, in both modes, noted";
+    DCM_47 = "DCM-47", "dcm2niix", true,
+        "dcm2niix moves the first row of an image with a gantry tilted forwards along the matrix's second row where its second column is meant, so the straightened image lies some millimetres off; larmorx moves it along the column";
+    DCM_48 = "DCM-48", "dcm2niix", true,
+        "dcm2niix rounds the values of an image of floats to whole numbers when it straightens its slices or makes them even; larmorx keeps them";
+    DCM_49 = "DCM-49", "dcm2niix", true,
+        "dcm2niix writes the new distance of slices it made even into the matrix's third row where its third column is meant, so sagittal and coronal images keep the old distance; larmorx writes the column";
+    DCM_50 = "DCM-50", "dcm2niix", true,
+        "dcm2niix applies the scales of one part of a multi-frame file (an echo, a phase) to the file's first slices, which may be other parts', where every slice has a scale of its own; larmorx applies each slice's";
+    DCM_51 = "DCM-51", "dcm2niix", true,
+        "dcm2niix copies as many bytes from every file of a series as the first one has, past the end of a file with fewer volumes; larmorx says that the dimensions differ";
+    DCM_52 = "DCM-52", "dcm2niix", true,
+        "dcm2niix deletes the images of the series that are not converted when it is told to convert some or to list them (-n) and to overwrite (-w 1); larmorx deletes only what it replaces";
+    DCM_53 = "DCM-53", "dcm2niix", true,
+        "dcm2niix converts the multi-frame files of a folder it is only to search (-q); larmorx converts none";
 }
 
 /// The register entry with ID `id`.

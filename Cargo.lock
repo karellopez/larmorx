@@ -289,6 +289,7 @@ name = "larmorx-dcm2niix"
 version = "0.1.0-rc.1"
 dependencies = [
  "larmorx-core",
+ "rayon",
  "sha2",
  "tempfile",
 ]

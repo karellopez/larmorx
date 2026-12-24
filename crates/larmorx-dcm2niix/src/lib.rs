@@ -23,6 +23,7 @@ mod message;
 pub mod nifti;
 mod orient;
 mod read;
+pub mod series;
 pub mod tags;
 mod text;
 mod voxels;

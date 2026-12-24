@@ -1,6 +1,6 @@
 [package]
 name = "larmorx-dcm2niix"
-description = "DICOM to NIfTI for larmorx, ported from dcm2niix v1.0.20241211 (one file: its header, its voxels; series and sidecars follow)"
+description = "DICOM to NIfTI for larmorx, ported from dcm2niix v1.0.20241211 (series as uncompressed NIfTI images with their gradients; sidecars and the command follow)"
 version.workspace = true
 edition.workspace = true
 license = "Apache-2.0 AND BSD-3-Clause AND MIT"
@@ -8,6 +8,7 @@ repository.workspace = true
 
 [dependencies]
 larmorx-core.workspace = true
+rayon.workspace = true
 
 [dev-dependencies]
 sha2.workspace = true

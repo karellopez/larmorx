@@ -239,7 +239,7 @@ impl Reader<'_> {
             }
             t::ACQUISITION_DURATION => {
                 // A more precise measure read before has precedence.
-                if super::frames::nearly(self.d.acquisition_duration as f32, 0.0) {
+                if crate::matrix::nearly(self.d.acquisition_duration as f32, 0.0) {
                     self.d.acquisition_duration = v.f64();
                 }
             }
@@ -334,7 +334,7 @@ impl Reader<'_> {
             t::TRIGGER_DELAY_TIME => {
                 if !self.prefs.ignore_trigger_times && maker == Manufacturer::Philips {
                     let delay = v.f64();
-                    let none = super::frames::nearly(delay as f32, 0.0);
+                    let none = crate::matrix::nearly(delay as f32, 0.0);
                     self.d.trigger_delay_time = if none { 0.0 } else { delay };
                 }
             }
@@ -915,7 +915,7 @@ impl Reader<'_> {
                 *new = if fix { kept } else { 0.0 };
             }
         }
-        if self.is_orient && !(1..7).all(|i| super::frames::nearly(old[i], again[i])) {
+        if self.is_orient && !(1..7).all(|i| crate::matrix::nearly(old[i], again[i])) {
             if !self.d.is_localizer {
                 self.log.error(text![
                     "DICOM incompatible with NIfTI slice orientation varies (issue 894, localizer?) [",

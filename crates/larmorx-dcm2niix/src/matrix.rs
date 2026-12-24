@@ -33,6 +33,28 @@ pub(crate) fn same(a: f32, b: f32) -> bool {
     (a - b).abs() <= f32::EPSILON
 }
 
+/// Whether two numbers differ by no more than 0.0001 (GE's directions vary within a series).
+pub(crate) fn nearly(a: f32, b: f32) -> bool {
+    f64::from((a - b).abs()) <= 0.0001
+}
+
+pub(crate) fn dot(u: [f32; 3], v: [f32; 3]) -> f32 {
+    u[0] * v[0] + v[1] * u[1] + v[2] * u[2]
+}
+
+pub(crate) fn length(v: [f32; 3]) -> f32 {
+    (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt()
+}
+
+/// A vector of length 1, or the vector itself where it has none.
+pub(crate) fn unit(v: [f32; 3]) -> [f32; 3] {
+    let length = length(v);
+    if length <= f32::EPSILON {
+        return v;
+    }
+    v.map(|x| x / length)
+}
+
 /// A matrix times a point.
 pub(crate) fn times_point(v: [f32; 4], m: &Mat44) -> [f32; 4] {
     m.map(|row| {
@@ -230,6 +252,47 @@ pub(crate) fn quaternion(m: &Mat44, double: bool) -> ([f32; 3], f32) {
         (b, c, d) = (p, q, s);
     }
     ([b as f32, c as f32, d as f32], sign)
+}
+
+/// The voxel-to-world matrix a header's quaternion stands for (`nifti_quatern_to_mat44`).
+pub(crate) fn from_quaternion(h: &crate::NiftiHeader) -> Mat44 {
+    let [mut b, mut c, mut d] = [h.quatern_b, h.quatern_c, h.quatern_d].map(f64::from);
+    let mut a = (F80::ONE - F80::from_f64(b * b + c * c + d * d)).to_f64();
+    if a < 1e-7 {
+        a = inverse_of((b * b + c * c + d * d).sqrt());
+        (b, c, d) = (b * a, c * a, d * a);
+        a = 0.0; // half a turn
+    } else {
+        a = a.sqrt();
+    }
+    let size = |v: f32| if v > 0.0 { f64::from(v) } else { 1.0 };
+    let (x, y, mut z) = (size(h.pixdim[1]), size(h.pixdim[2]), size(h.pixdim[3]));
+    if h.pixdim[0] < 0.0 {
+        z = -z;
+    }
+    let twice = |v: f64, size: f64| {
+        (F80::from_f64(2.0) * F80::from_f64(v) * F80::from_f64(size)).to_f32()
+    };
+    with_origin(
+        &[
+            [
+                ((a * a + b * b - c * c - d * d) * x) as f32,
+                twice(b * c - a * d, y),
+                twice(b * d + a * c, z),
+            ],
+            [
+                twice(b * c + a * d, x),
+                ((a * a + c * c - b * b - d * d) * y) as f32,
+                twice(c * d - a * b, z),
+            ],
+            [
+                twice(b * d - a * c, x),
+                twice(c * d + a * b, y),
+                ((a * a + d * d - c * c - b * b) * z) as f32,
+            ],
+        ],
+        [h.qoffset_x, h.qoffset_y, h.qoffset_z],
+    )
 }
 
 /// The voxel-to-patient matrix of DICOM's directions (entries 1 to 6), position and voxel size

@@ -5,7 +5,7 @@
 use larmorx_core::defects;
 
 use super::Reader;
-use super::frames::nearly;
+use crate::matrix::nearly;
 use super::value::{atof, numbers};
 use crate::code::{self, Compression, Manufacturer, Modality};
 use crate::crc::crc32;

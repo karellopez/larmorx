@@ -33,8 +33,10 @@ use crate::tags::{self, tag};
 use crate::text::Text;
 use frames::Frames;
 use remap::Remap;
+pub(crate) use value::atof;
 use value::Value;
 use window::Window;
+pub(crate) use window::held;
 
 /// How a header is read.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

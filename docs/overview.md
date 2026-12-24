@@ -74,6 +74,8 @@ exact AFNI replicas (Apache-2.0). The others:
 - `pip install larmorx-nc`: the FSL replicas, installed by name (FSL Licence: non-commercial use
   only);
 - `pip install larmorx-gpl`: tedana's t2smap replica, installed by name (GNU GPL version 3);
+- `pip install larmorx-nc-tkregister2` (from the next release): FreeSurfer's `tkregister2_cmdl`, installed by name
+  (the FreeSurfer/CorTechs agreement: non-commercial research and education by not-for-profit entities only);
 - `pip install "larmorx[all]"`: everything, `[prep]` and every replica package, at one version
   (decided 2026-10-16);
 - planned: `pip install "larmorx[prep,surfaces]"` (the pipeline and larmorx-freesurfer, the

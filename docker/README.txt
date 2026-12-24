@@ -6,9 +6,12 @@ Two images per release, for linux/amd64 and linux/arm64, built from the release'
   ghcr.io/karellopez/larmorx:<version>        larmorx with its [prep] dependencies,
                                               without the replica packages: commercial use
                                               allowed.
-  ghcr.io/karellopez/larmorx:<version>-all    also larmorx-gpl (the GNU GPL version 3) and
+  ghcr.io/karellopez/larmorx:<version>-all    also larmorx-gpl (the GNU GPL version 3),
                                               larmorx-nc (the FSL Licence: NON-COMMERCIAL USE
-                                              ONLY). With larmorx-nc installed,
+                                              ONLY) and larmorx-nc-tkregister2 (the
+                                              FreeSurfer/CorTechs agreement: non-commercial
+                                              research and education by not-for-profit
+                                              entities only). With larmorx-nc installed,
                                               implementation="auto" runs the FSL replicas, so
                                               FSL's terms cover the results of default calls.
 
@@ -23,7 +26,7 @@ Use
   podman run --rm -v "$PWD:/data" -w /data ghcr.io/karellopez/larmorx:<version> larmorx ...
 
 The programs: larmorx (and its short name lx), larmorprepx (a preview: not ready yet), and in the
--all image larmorx-nc and larmorx-gpl; Python 3.12 with `import larmorx`.
+-all image larmorx-nc, larmorx-gpl and larmorx-nc-tkregister2; Python 3.12 with `import larmorx`.
 
 Under Docker the image runs as root; under Apptainer as you, with your home directory. Caches:
 matplotlib's in /tmp/larmorx-matplotlib; TemplateFlow's templates are downloaded on first use
@@ -33,9 +36,10 @@ a volume there to keep them).
 In this image
 -------------
   /opt/larmorx/pip-freeze.txt   every Python package installed, with its version
-  /opt/larmorx/source/          (the -all image) larmorx-nc's and larmorx-gpl's source
-                                distributions: the GNU GPL's Corresponding Source, and FSL's
-                                original and amended source the FSL Licence asks for
+  /opt/larmorx/source/          (the -all image) the source distributions of larmorx-nc,
+                                larmorx-gpl and larmorx-nc-tkregister2: the GNU GPL's
+                                Corresponding Source, FSL's original and amended source the FSL
+                                Licence asks for, and the source of the modified tkregister2
   /usr/local/lib/python3.12/site-packages/larmorx*.dist-info/licenses/
                                 each package's licence files (LICENSE, NOTICE, LICENSES/)
 

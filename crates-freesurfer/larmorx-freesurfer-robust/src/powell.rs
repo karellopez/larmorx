@@ -264,7 +264,7 @@ impl RegRobust {
         } else {
             self.iscaleinit
         };
-        let libm = Libm::new(g.mode());
+        let libm = g.libm();
         let second = libm.log(self.iscalefinal);
         if self.verbose > 1 {
             let _ = writeln!(io.out, "   - initial iscale: {}", self.os(self.iscalefinal));

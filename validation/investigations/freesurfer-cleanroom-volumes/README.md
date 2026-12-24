@@ -59,6 +59,12 @@ name of each rule):
   `!~`: true; the others keep the test's value).
 - `dirname --` + `=x`: the ambiguity message; with `-z` only the first name is read.
 
+**`white_time.py`**: the time of recon-all's calls of `mri_normalize` and `mri_segment` on a recorded head, on 1, 4 and 8
+threads, by FreeSurfer's programs and larmorx's (`results/white-time.json`):
+
+    scripts/orchestration/boxed.sh 8 python -P validation/investigations/freesurfer-cleanroom-volumes/white_time.py \
+        <a recorded head's mri folder> target/release/larmorx
+
 **`seeded.py`**: more seeded lines of a suite through larmorx's command, with a time limit for each run and the lines
 that differ kept with their volumes; `paths` makes the volumes for the search of `mri_edit_wm_with_aseg` alone:
 

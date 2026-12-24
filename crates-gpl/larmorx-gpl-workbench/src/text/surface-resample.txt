@@ -1,0 +1,12 @@
+Resamples a surface file, given two spherical surfaces that are in register.  If ADAP_BARY_AREA is used, exactly one of -area-surfs or -area-metrics must be specified.  This method is not generally recommended for surface resampling, but is provided for completeness.
+
+The BARYCENTRIC method is generally recommended for anatomical surfaces, in order to minimize smoothing.
+
+For cut surfaces (including flatmaps), use -surface-cut-resample.
+
+Instead of resampling a spherical surface, the -surface-sphere-project-unproject command is recommended.
+
+The <method> argument must be one of the following:
+
+ADAP_BARY_AREA
+BARYCENTRIC

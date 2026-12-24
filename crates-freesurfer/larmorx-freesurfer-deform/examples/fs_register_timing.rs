@@ -142,7 +142,7 @@ fn work(g: &mut Globals, io: &mut Io, a: &[String]) -> Result<(), Fatal> {
         time!("sse: correlation", correlation_error(g, io, mris, &mut p)?);
         time!(
             "sse: nonlinear area",
-            areaterms::nonlinear_area_sse(mris, 1.0, k, g.threads)
+            areaterms::nonlinear_area_sse(mris, 1.0, k, g.threads, &g.libm_original())
         );
         time!("sse: spring", spring_energy(mris));
         time!("restore", metric::restore_old_positions(g, io, mris)?);

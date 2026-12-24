@@ -234,7 +234,7 @@ impl<'a> Evaluator<'a> {
             voxels,
             sides,
             targets,
-            libm: Libm::quiet(g.mode()),
+            libm: g.libm_quiet(),
             ras2vox: ras2vox.ok_or(Fatal::Exit(1))?,
             points: Vec::new(),
             each: Vec::new(),

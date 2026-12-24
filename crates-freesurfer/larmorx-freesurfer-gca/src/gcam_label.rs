@@ -960,7 +960,7 @@ fn gcam_label_term_work(
     let sp = gcam.spacing as f32;
     mri_set_resolution(g, out, err, &mut dist, sp, sp, sp)?;
     reset_label_node_status_threads(gcam, g.threads);
-    let libm = Libm::quiet(g.mode());
+    let libm = g.libm_quiet();
     main_loop(
         g, out, err, &libm, gcam, gca, mri, &mut dist, l_label, label_dist, mri_twm,
     )?;

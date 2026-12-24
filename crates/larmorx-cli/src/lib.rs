@@ -16,7 +16,7 @@
 //! Tools with a bit-exact replica run it by default: built in (AFNI's programs, in this
 //! process), or as the program of its own package when that is found (`larmorx-nc`,
 //! `larmorx-gpl`), else the clean-room original ([`replica`], `docs/licensing.md`); a tool with a
-//! replica only (none since tedana's t2smap got its clean-room original) says how to install it.
+//! replica only (Workbench's wb_command, 2026-12-23) says how to install it.
 #![forbid(unsafe_code)]
 
 pub mod freesurfer;
@@ -29,6 +29,7 @@ use std::process::ExitCode;
 pub use larmorx_ants::cli::{FileLoader, TransformLoader};
 use larmorx_core::cli::Overrides;
 use larmorx_core::defects::UpstreamDefects;
+use larmorx_core::math::Rounding;
 
 use replica::Implementation;
 
@@ -46,10 +47,14 @@ pub struct Globals {
     pub implementation: Option<Implementation>,
     /// `--upstream-defects fix|reproduce` (D13); replaces `LARMORX_UPSTREAM_DEFECTS`.
     pub upstream_defects: Option<UpstreamDefects>,
+    /// `--rounding auto` ([`larmorx_core::math::Rounding`]); replaces `LARMORX_ROUNDING`.
+    /// FreeSurfer's exact replicas, which larmorx-freesurfer runs, take `exact` and `original`
+    /// too; here the parser refuses them.
+    pub rounding: Option<Rounding>,
 }
 
 /// larmorx's own options, in the order `--help` lists them ([`larmorx_core::cli::OPTIONS`]).
-pub const GLOBAL_OPTIONS: [&str; 3] = larmorx_core::cli::OPTIONS;
+pub const GLOBAL_OPTIONS: [&str; 4] = larmorx_core::cli::OPTIONS;
 
 impl Globals {
     /// What the tools' command lines receive: the thread count and D13's mode.
@@ -57,6 +62,7 @@ impl Globals {
         Overrides {
             n_threads: self.n_threads,
             upstream_defects: self.upstream_defects,
+            rounding: self.rounding,
         }
     }
 
@@ -84,6 +90,7 @@ pub fn parse_globals(args: &[String]) -> Result<(Globals, usize), String> {
             n_threads: given.n_threads,
             implementation: given.implementation,
             upstream_defects: given.upstream_defects,
+            rounding: given.rounding,
         },
         k,
     ))
@@ -179,10 +186,15 @@ pub const FAMILIES: &[(&str, &[&str])] = &[
     ("tedana", larmorx_tedana::cli::TOOLS),
     ("sdcflows", SDCFLOWS_TOOLS),
     ("nipype", NIPYPE_TOOLS),
+    ("workbench", WORKBENCH_TOOLS),
 ];
 
 /// sdcflows' BIDS app (`larmorx.sdcflows.run_app`), a Python program.
 const SDCFLOWS_TOOLS: &[&str] = &["sdcflows"];
+
+/// Connectome Workbench's program, whose commands are its first argument: a replica only so far
+/// (`larmorx-gpl`'s program; no clean room yet).
+const WORKBENCH_TOOLS: &[&str] = &["wb_command"];
 
 /// nipype's interface runner, `nipypecli run` (`larmorx.nipype.run`), a Python program.
 const NIPYPE_TOOLS: &[&str] = &["run"];
@@ -576,7 +588,8 @@ pub fn main() -> ExitCode {
         args,
         &options,
         &mut io::stdout().lock(),
-        &mut io::stderr().lock(),
+        // (not locked: a panic in one of a tool's threads must be able to say so)
+        &mut io::stderr(),
     ))
 }
 
@@ -630,6 +643,8 @@ Options (before the family; each one given wins over the environment variable it
   --n-threads N            threads, 0 = every logical CPU (default); replaces OMP_NUM_THREADS, NSLOTS
   --implementation NAME    auto (default), replica or clean-room; replaces LARMORX_IMPLEMENTATION
   --upstream-defects MODE  fix (default) or reproduce; replaces LARMORX_UPSTREAM_DEFECTS
+  --rounding auto          changes nothing here: exact and original are options of FreeSurfer's exact
+                           replicas (larmorx-freesurfer --help)
   -h, --help               Print this help
   -V, --version            Print the version
   The ANTs programs' thread variables are NSLOTS and ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS. A tool

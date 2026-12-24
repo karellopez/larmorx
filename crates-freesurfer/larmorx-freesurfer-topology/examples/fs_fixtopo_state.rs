@@ -14,7 +14,7 @@ use std::io::Write;
 use larmorx_core::defects::UpstreamDefects;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::histo::Histogram;
-use larmorx_freesurfer_core::run::Environment;
+use larmorx_freesurfer_core::run::{Environment, Settings};
 use larmorx_freesurfer_defect::correct::{
     Correction, State, correct_topology, defect_distributions, retessellate_defects,
 };
@@ -59,13 +59,13 @@ fn main() {
         eprintln!("usage: fs_fixtopo_state <dump> <mris_fix_topology's arguments...>");
         std::process::exit(2);
     }
-    // `FIXTOPO_MODE=fix`: larmorx's default mode (the correctly rounded `log`, `logf`); otherwise
-    // `reproduce`
+    // `FIXTOPO_MODE=fix`: larmorx's default mode (with `LARMORX_ROUNDING=exact` the correctly
+    // rounded `log`, `logf`); otherwise `reproduce`
     let mode = match std::env::var("FIXTOPO_MODE").as_deref() {
         Ok("fix") => UpstreamDefects::Fix,
         _ => UpstreamDefects::Reproduce,
     };
-    let mut g = Globals::new(mode);
+    let mut g = Globals::of_original_rounding(&Settings::of_process(1, mode));
     // `FIXTOPO_THREADS`: the fitness's thread count (1 by default)
     let n_threads: usize = std::env::var("FIXTOPO_THREADS")
         .ok()

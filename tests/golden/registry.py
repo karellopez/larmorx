@@ -27,6 +27,7 @@ voxels, 4 volumes in 4D):
 
 from __future__ import annotations
 
+import base64
 import contextlib
 import dataclasses
 import functools
@@ -673,6 +674,9 @@ _WRITERS: dict[str, Callable[[Path], None]] = {
         plane().with_data(ellipsoid(SHAPE2, 3, 5).astype(np.uint8)), p
     ),
     "bold.nii": lambda p: lx.save(bold(), p),
+    "bold_mask.nii": lambda p: lx.save(
+        lx.Image(ellipsoid(SHAPE4[:3], 3, 5).astype(np.uint8), bold().affine), p
+    ),
     "blobs.nii": lambda p: lx.save(blob_plane(), p),
     "blobs_shift.nii": lambda p: lx.save(blob_plane("shift"), p),
     "blobs_rotated.nii": lambda p: lx.save(blob_plane("rotated"), p),
@@ -1056,6 +1060,7 @@ NAMESPACES = (
     "lx.pipelines.larmorprepx.confounds",
     "lx.bids",
     "lx",
+    "lx.workbench",
 )
 
 
@@ -1115,8 +1120,20 @@ def image_math_operations() -> list[str]:
 #: ``lx.afni.volreg`` ran a tool with only its replica (AFNI's 3dvolreg) from 2026-11-06 until its
 #: clean-room original came on 2026-11-08 (its cases below). ``lx.tedana.t2smap`` ran tedana's
 #: t2smap with only its replica (``larmorx-gpl``, since 2026-11-08, its cases in ``crates-gpl``)
-#: until its clean-room original was wired in on 2026-11-12 (its cases below). None now.
-REPLICA_ONLY_FUNCTIONS: dict[str, str] = {}
+#: until its clean-room original was wired in on 2026-11-12 (its cases below). Since 2026-12-23
+#: ``lx.workbench``'s functions run Connectome Workbench's commands with only their replicas.
+REPLICA_ONLY_FUNCTIONS: dict[str, str] = {
+    "lx.workbench.create_signed_distance_volume": "workbench wb_command -create-signed-distance-volume",
+    "lx.workbench.metric_fill_holes": "workbench wb_command -metric-fill-holes",
+    "lx.workbench.metric_mask": "workbench wb_command -metric-mask",
+    "lx.workbench.metric_remove_islands": "workbench wb_command -metric-remove-islands",
+    "lx.workbench.metric_resample": "workbench wb_command -metric-resample",
+    "lx.workbench.surface_affine_regression": "workbench wb_command -surface-affine-regression",
+    "lx.workbench.surface_apply_affine": "workbench wb_command -surface-apply-affine",
+    "lx.workbench.surface_modify_sphere": "workbench wb_command -surface-modify-sphere",
+    "lx.workbench.surface_resample": "workbench wb_command -surface-resample",
+    "lx.workbench.surface_sphere_project_unproject": "workbench wb_command -surface-sphere-project-unproject",
+}
 
 #: The replicas' golden cases: the AFNI replicas' (built into larmorx since 2026-10-29, cases
 #: in the larmorx command line's tests, run by ``cargo test`` in every platform's test job), the
@@ -1126,7 +1143,8 @@ AFNI_REPLICA_GOLDEN = (
 )
 NC_GOLDEN = Path(__file__).resolve().parents[2] / "crates-nc/larmorx-nc-cli/tests/golden.rs"
 GPL_GOLDEN = Path(__file__).resolve().parents[2] / "crates-gpl/larmorx-gpl-cli/tests/golden.rs"
-REPLICA_GOLDEN = (AFNI_REPLICA_GOLDEN, NC_GOLDEN, GPL_GOLDEN)
+WORKBENCH_GOLDEN = GPL_GOLDEN.with_name("workbench_golden.rs")
+REPLICA_GOLDEN = (AFNI_REPLICA_GOLDEN, NC_GOLDEN, GPL_GOLDEN, WORKBENCH_GOLDEN)
 
 
 def replica_only() -> dict[str, str]:
@@ -1396,6 +1414,128 @@ def _image_math_case(op: str) -> None:
 
 for _op in IMAGE_MATH_3D:
     _image_math_case(_op)
+
+
+#: ImageMath's other operations (the parts of 2026-12-23 on): the dimension, the name given as
+#: the output, the operands, and what the operation writes: files, or ``None`` for what it
+#: prints.
+IMAGE_MATH_MORE: dict[str, tuple[str, str, tuple[str, ...], tuple[str, ...] | None]] = {
+    # values and statistics
+    "Byte": ("3", "out.nii", ("anat.nii",), ("out.nii",)),
+    "WindowImage": ("3", "out.nii", ("signed.nii", "-20", "30", "0", "1"), ("out.nii",)),
+    "SigmoidImage": ("3", "out.nii", ("signed.nii", "7.5", "3"), ("out.nii",)),
+    "FlattenImage": ("3", "out.nii", ("anat.nii", "0.4"), ("out.nii",)),
+    "Finite": ("3", "out.nii", ("anat_nan.nii", "7"), ("out.nii",)),
+    "CorruptImage": ("3", "out.nii", ("anat.nii", "25", "1.5"), ("out.nii",)),
+    "PValueImage": ("3", "out.nii", ("signed.nii", "12"), ("out.nii",)),
+    "HistogramMatch": ("3", "out.nii", ("anat.nii", "anat2.nii", "64", "9", "1"), ("out.nii",)),
+    "NeighborhoodStats": ("3", "out.nii", ("anat.nii", "7", "1"), ("out.nii",)),
+    "CorrelationUpdate": ("3", "out.nii", ("anat.nii", "anat2.nii", "1"), ("out.nii",)),
+    "PearsonCorrelation": ("3", "none.nii", ("anat.nii", "anat2.nii", "mask.nii"), None),
+    "CountVoxelDifference": (
+        "3",
+        "out.txt",
+        ("anat.nii", "anat2.nii", "mask.nii"),
+        ("out.txt",),
+    ),
+    "MinMaxMean": ("3", "none.nii", ("anat.nii",), None),
+    "Where": ("2", "none.nii", ("plane_mask.nii", "1"), None),
+    "SetOrGetPixel": ("3", "out.nii", ("anat.nii", "-5", "3", "4.5", "-2", "1"), ("out.nii",)),
+    "MajorityVoting": (
+        "3",
+        "out.nii",
+        ("0.6", "labels.nii", "labels2.nii", "mask.nii"),
+        ("out.nii", "out_Mask.nii"),
+    ),
+    "MostLikely": ("3", "out.nii", ("0.2", "probability.nii", "mask.nii"), ("out.nii",)),
+    "AverageLabels": (
+        "3",
+        "out.nii",
+        ("labels.nii", "labels2.nii", "mask.nii"),
+        ("out0001.nii", "out0002.nii"),
+    ),
+    # grids and headers
+    "mresample": ("3", "out.nii", ("reference.nii", "anat.nii"), ("out.nii",)),
+    "ExtractSlice": ("3", "out.nii", ("anat.nii", "7"), ("out.nii",)),
+    "SetTimeSpacing": ("4", "out.nii", ("bold.nii", "0.8"), ("out.nii",)),
+    "ClosestSimplifiedHeaderMatrix": ("3", "out.nii", ("anat.nii",), ("out.nii",)),
+    "CoordinateComponentImages": (
+        "3",
+        "out",
+        ("anat.nii",),
+        ("out0.nii.gz", "out1.nii.gz", "out2.nii.gz"),
+    ),
+    "MakeImage": ("3", "out.nii", ("5", "4", "3"), ("out.nii",)),
+    "stack": ("4", "out.nii", ("bold.nii", "bold.nii"), ("out.nii",)),
+    "stack2": ("3", "out.nii", ("anat.nii", "reference.nii"), ("out.nii",)),
+    "TileImages": ("2", "out.nii", ("2", "plane.nii", "blobs.nii", "plane2.nii"), ("out.nii",)),
+    "TriPlanarView": ("3", "out.nii", ("anat.nii", "0.05", "0.2", "5"), ("out.nii",)),
+    "Project": ("3", "out.nii", ("anat.nii", "1", "0"), ("out.nii",)),
+    "Translate": ("3", "out.nii", ("anat.nii", "1.5", "-2.25", "3"), ("out.nii",)),
+    "CenterImage2inImage1": ("3", "out.nii", ("reference.nii", "anat.nii"), ("out.nii",)),
+    "ReplicateImage": ("2", "out.nii", ("plane.nii", "3", "2.5", "1"), ("out.nii",)),
+    "ShiftImageSlicesInTime": ("4", "out.nii", ("bold.nii", "-1"), ("out.nii",)),
+    "ConvertVectorToImage": ("2", "out.nii", ("plane_mask.nii", "plane.nii"), ("out.nii",)),
+    "ConvertImageToFile": ("2", "out.txt", ("plane.nii", "plane_mask.nii"), ("out.txt",)),
+    # time series
+    "nvols": ("4", "none.nii", ("bold.nii",), None),
+    "TimeSeriesMask": ("4", "out.nii", ("bold.nii", "bold_mask.nii"), ("out.nii",)),
+    "TimeSeriesAssemble": ("4", "out.nii", ("2.5", "1", "anat.nii", "anat2.nii"), ("out.nii",)),
+    "TimeSeriesDisassemble": ("4", "out.nii", ("bold.nii",), ("out1000.nii", "out1003.nii")),
+    "TimeSeriesSubset": ("4", "out.nii", ("bold.nii", "3"), ("out100.nii", "out102.nii")),
+    "TimeSeriesSimpleSubtraction": ("4", "out.nii", ("bold.nii", "1"), ("out.nii",)),
+    "SplitAlternatingTimeSeries": ("4", "out.nii", ("bold.nii",), ("out0.nii", "out1.nii")),
+    "AverageOverDimension": ("4", "out.nii", ("bold.nii", "0"), ("out.nii",)),
+    "PCASLQuantifyCBF": ("4", "none.nii", ("bold.nii",), None),
+}
+#: Of these, the ones larmorx refuses with ANTs' defects corrected.
+IMAGE_MATH_MORE_REPRODUCED = ("PCASLQuantifyCBF",)
+
+
+def _image_math_more(op: str) -> None:
+    dimension, name, operands, written = IMAGE_MATH_MORE[op]
+    reproduced = op in IMAGE_MATH_MORE_REPRODUCED
+
+    @case(
+        f"cli.ants.ImageMath.{op}" + (".reproduce" if reproduced else ""),
+        covers=("cli:ants ImageMath", f"imagemath:{op}"),
+    )
+    def _(ctx: Context) -> dict[str, Any]:
+        stdout = cli(
+            "--n-threads",
+            "1",
+            "ants",
+            "ImageMath",
+            dimension,
+            ctx.out(name),
+            op,
+            *(ctx.file(a) if a.endswith(".nii") else a for a in operands),
+            upstream_defects=REPRODUCE if reproduced else "fix",
+        )
+        if written is None:
+            return {"stdout": stdout}
+        return {
+            file: File(ctx.out(file)) if file.endswith(".txt") else Nifti(ctx.out(file))
+            for file in written
+        }
+
+
+for _op in IMAGE_MATH_MORE:
+    _image_math_more(_op)
+
+
+@case("lx.ants.image_math_outputs", covers=("lx.ants.image_math_outputs",))
+def _(ctx: Context) -> dict[str, Any]:
+    """An operation that writes several images, one that writes text and one that prints."""
+    halves = lx.ants.image_math_outputs("SplitAlternatingTimeSeries", bold(), dimension=4)
+    text = lx.ants.image_math_outputs("CountVoxelDifference", anat(), anat2(), mask())
+    printed = lx.ants.image_math_outputs("PearsonCorrelation", anat(), anat2())
+    return {
+        "0": halves.images["0"].data,
+        "1": halves.images["1"].data,
+        "text": text.text,
+        "printed": printed.printed,
+    }
 
 
 @case("cli.ants.ImageMath.reproduce", covers=("cli:ants ImageMath",))
@@ -11659,6 +11799,87 @@ def _(ctx: Context) -> dict[str, Any]:
     return {"files": rows(files), "waves": files.waveforms, "names": np.frombuffer(names, np.uint8), "memory": rows(memory)}  # fmt: skip
 
 
+def _brain(folder: Path) -> None:
+    """A small head as ``mri_normalize`` and ``mri_segment`` take it (``brain.mgh``: white matter around 100, brighter
+    to one side, grey matter, fluid, a strand of white matter through the grey), the same in a tall volume of
+    bytes (``tall.mgh``), its labels (``aseg.mgh``) and four points (``points.dat``)."""
+    rng = np.random.default_rng(12)
+
+    def head(shape: tuple[int, int, int]) -> tuple[np.ndarray, np.ndarray]:
+        square = [((2 * np.arange(n) - n + 1) * 32 // n) ** 2 for n in shape]
+        far = square[0][:, None, None] + square[1][None, :, None] + square[2][None, None, :]
+        labels = np.where(far < 330, 2, np.where(far < 620, 3, np.where(far < 900, 24, 0)))
+        labels[shape[0] // 2 :, shape[1] // 2, shape[2] // 2 - 1 : shape[2] // 2 + 1] = 2
+        labels[: shape[0] // 2] += np.where(np.isin(labels[: shape[0] // 2], (2, 3)), 39, 0)
+        level = np.select(
+            [np.isin(labels, (2, 41)), np.isin(labels, (3, 42)), labels == 24], [100, 66, 25], 2
+        )
+        slope = (np.arange(shape[1]) - shape[1] // 2)[None, :, None] * 12 // shape[1]
+        return level + slope + rng.integers(-3, 4, shape), labels
+
+    brain, labels = head((30, 32, 28))
+    _fs_volume(folder / "brain.mgh", brain.astype(np.float32) * 1.0625, 3)
+    _fs_volume(folder / "bytes.mgh", np.clip(brain + 8, 0, 255).astype(np.uint8), 0)
+    _fs_volume(folder / "aseg.mgh", labels.astype(np.int32), 1)
+    _fs_volume(folder / "inside.mgh", (labels > 0).astype(np.uint8), 0)
+    # (white matter from top to bottom, for the slabs of the one-dimensional step)
+    x, z = np.meshgrid(np.arange(16), np.arange(16), indexing="ij")
+    far = np.maximum(abs(2 * x - 15), abs(2 * z - 15))[:, None, :]
+    level = np.where(far < 10, 100, np.where(far < 13, 64, 20)) + rng.integers(-2, 3, (16, 128, 16))
+    level[:, :6] = 0
+    level[0, 6:, 0] = 150  # (the histograms go on past the white matter)
+    tall = level * (64 + np.arange(128) // 8)[None, :, None] // 72
+    _fs_volume(folder / "tall.mgh", tall.astype(np.uint8), 0)
+    text = "1 2 1\n-2 0 3\n0 -3 -2\n3 1 0\ninfo\nnumpoints 4\nuseRealRAS 0\n"
+    (folder / "points.dat").write_text(text)
+
+
+@case("cli.freesurfer.mri_normalize", covers=("cli:freesurfer mri_normalize",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mri_normalize``: recon-all's two calls, each other way to the first division, control
+    points, the bias field written, a pruning, the options that are programs of their own, messages."""
+    _brain(ctx.dir)
+    return _fs_lines(ctx, "mri_normalize", [
+        "-g 1 -seed 1234 -mprage tall.mgh out.mgh", "-seed 1234 -mprage -aseg aseg.mgh -mask inside.mgh bytes.mgh out.mgh", "-no1d brain.mgh out.mgh", "-no1d -gentle -n 1 bytes.mgh out.mgh", "-no1d -f points.dat -w out.c.mgh out.b.mgh -n 1 brain.mgh out.mgh", "-fonly points.dat brain.mgh out.mgh",
+        "-no1d -p 1 -n 1 brain.mgh out.mgh", "-no1d -sigma 2.5 -a 20 -b 14 brain.mgh out.mgh", "-aseg aseg.mgh -c out.c.mgh -n 0 brain.mgh out.mgh", "-renorm bytes.mgh brain.mgh out.mgh", "-r inside.mgh bytes.mgh brain.mgh out.mgh", "-l inside.mgh bytes.mgh -n 0 brain.mgh out.mgh",
+        "", "-foo", "-sigma", "!-sigma", "none.mgh out.mgh", "-aseg none.mgh brain.mgh out.mgh", "-surface s identity.nofile brain.mgh out.mgh",
+    ])  # fmt: skip
+
+
+@case("py.freesurfer.mri_normalize", covers=("lx.freesurfer.mri_normalize",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mri_normalize`` of files and of images in memory, on one thread and on three."""
+    _brain(ctx.dir)
+    file = lx.freesurfer.mri_normalize(ctx.dir / "bytes.mgh", scan="mprage", segmentation=ctx.dir / "aseg.mgh", mask=ctx.dir / "inside.mgh", n_threads=3)  # fmt: skip
+    given = lx.freesurfer.mri_normalize((file.data, file.affine), one_dimensional=False, passes=1)
+    return {"file": file.data, "given": given.data, "affine": given.affine}
+
+
+@case("cli.freesurfer.mri_segment", covers=("cli:freesurfer mri_segment",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer mri_segment``: recon-all's call, the statistics off, a segmentation's labels, every
+    step's option once, the defects FS-1219, FS-1220 and FS-1227, messages."""
+    _brain(ctx.dir)
+    (ctx.dir / "aseg.presurf.mgz").write_bytes((ctx.dir / "aseg.mgh").read_bytes())
+    log = "-dat out.dat"
+    return _fs_lines(ctx, "mri_segment", [
+        f"-wsizemm 13 -mprage {log} bytes.mgh out.mgh", "-noauto brain.mgh out.mgh", f"-seg aseg.mgh 3 3 2 2 {log} bytes.mgh out.mgh", f"-w 7 -n 2 -polvlen 2 -polvwsize 3 {log} bytes.mgh out.mgh", f"-thicken 0 -no1d_remove -b 0.6 {log} bytes.mgh out.mgh", f"!-thicken 0 -b 0.6 {log} bytes.mgh out.mgh",
+        f"-fillbg -fillv -ghi 90 -wm_low_factor .4 {log} bytes.mgh out.mgh", f"!-fillv {log} bytes.mgh out.mgh", "-thickenonly bytes.mgh out.mgh", f"-t 2 -nseg 3 {log} bytes.mgh out.mgh",
+        "", "-foo", "-nseg", "!-nseg", "-x q", "none.mgh out.mgh", "a b c", f"{log} -polvlen 30 bytes.mgh out.mgh",
+    ])  # fmt: skip
+
+
+@case("py.freesurfer.mri_segment", covers=("lx.freesurfer.mri_segment",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mri_segment`` of a file and of an image in memory, on one thread and on three."""
+    _brain(ctx.dir)
+    log = ctx.dir / "said.dat"
+    file = lx.freesurfer.mri_segment(ctx.dir / "bytes.mgh", scan="mprage", window_mm=13, statistics_file=log, n_threads=3)  # fmt: skip
+    given = lx.freesurfer.mri_segment((file.data, file.affine), automatic=False, thicken=False)
+    said = np.frombuffer(log.read_bytes(), np.uint8)
+    return {"file": file.data, "given": given.data, "said": said}
+
+
 @case("cli.freesurfer.mri_pretess", covers=("cli:freesurfer mri_pretess",))
 def _(ctx: Context) -> dict[str, Any]:
     """``larmorx freesurfer mri_pretess``: white matter and a label, the corners left, the edits, the
@@ -11706,3 +11927,34 @@ def _(ctx: Context) -> dict[str, Any]:
     moved = lx.freesurfer.mri_binarize(ctx.dir / "seg.mgh", replace={2: 3, 3: 41})
     memory = lx.freesurfer.mri_binarize((grid, affine), minimum=40, erode=1, erode_neighbours="face", bounding_box=1, n_threads=2)  # fmt: skip
     return {"labels": labels.data, "moved": moved.data, "memory": memory.data, "affine": memory.affine}  # fmt: skip
+
+
+@case("py.workbench.files", covers=("lx.workbench.Metric.load", "lx.workbench.Metric.save", "lx.workbench.Surface.load", "lx.workbench.Surface.save"))  # fmt: skip
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.workbench``'s GIFTI files written and read again, and a metric of another program: a big-endian
+    table stored column by column in base64, and whole numbers as text."""
+    rng = np.random.default_rng(12)
+    values = rng.integers(-900, 900, (20, 2)).astype(np.float32) / 8
+    metric = lx.workbench.Metric(values, ("one", "a <b> & c"), "CortexRight", {"by": "hand"})
+    metric.save(ctx.dir / "m.func.gii")
+    surface = lx.workbench.Surface(
+        values.reshape(-1)[:39].reshape(13, 3), rng.integers(0, 13, (7, 3)), "CortexLeft"
+    )
+    surface.save(ctx.dir / "s.surf.gii")
+    table = base64.b64encode(values.astype(">f4").tobytes(order="F")).decode()
+    head = '<DataArray Intent="NIFTI_INTENT_NONE" ArrayIndexingOrder="ColumnMajorOrder" ExternalFileName="" ExternalFileOffset=""'
+    given = {
+        "table.func.gii": f'{head} DataType="NIFTI_TYPE_FLOAT32" Dimensionality="2" Dim0="20" Dim1="2" Encoding="Base64Binary" Endian="BigEndian"><Data>{table}</Data></DataArray>',
+        "text.func.gii": f'{head} DataType="NIFTI_TYPE_INT32" Dimensionality="1" Dim0="3" Encoding="ASCII" Endian="LittleEndian"><Data>\n5 -6\n7 </Data></DataArray>',
+    }
+    out: dict[str, Any] = {}
+    for name, array in given.items():
+        (ctx.dir / name).write_text(
+            f'<GIFTI Version="1.0" NumberOfDataArrays="1">{array}</GIFTI>', encoding="utf-8"
+        )
+    for name in ("m.func.gii", *given):
+        m = lx.workbench.Metric.load(ctx.dir / name)
+        out[name] = m.data
+        out[f"{name}.words"] = f"{m.names} {m.structure} {dict(m.metadata)}".encode()
+    s = lx.workbench.Surface.load(ctx.dir / "s.surf.gii")
+    return out | {"points": s.coordinates, "triangles": s.triangles, "words": str(s.structure).encode()}  # fmt: skip

@@ -31,6 +31,7 @@ use std::path::Path;
 
 use larmorx_core::defects::{FS_1333, FS_1334};
 use larmorx_freesurfer_core::argparse::{ArgType, ArgumentParser, Value, output_help_xml};
+use larmorx_freesurfer_core::cstdout;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, Fatal};
 use larmorx_freesurfer_core::romp;
@@ -43,7 +44,6 @@ use larmorx_image::adaptive_denoising::{AdaptiveNlmParameters, adaptive_non_loca
 
 use crate::ants_n4::itk::{load_itk_image, to_itk_image};
 use crate::ants_n4::main::itk_throw;
-use crate::mri_mask::main::Cout;
 
 /// The program's name as `argv[0]` gives it (recon-all runs it by name).
 pub const NAME: &str = "AntsDenoiseImageFs";
@@ -60,14 +60,16 @@ const ABORT: i32 = 134;
 /// settings, the two streams; the exit status. The notices of the run follow on standard error
 /// (`larmorx: ...`).
 pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut dyn Write) -> u8 {
-    let mut g = Globals::new(settings.mode);
+    let mut g = Globals::of(settings);
     g.stderr.read_write = system::stderr_read_write();
-    let mut cout = Cout::new(&g);
+    let streams = cstdout::streams(&g, out);
     let status = {
         let mut terr = log::TrackedErr::new(&g, &mut *err);
+        let mut cerr = streams.err(&mut terr);
+        let mut cout = streams.out();
         let mut r = crate::ants_n4::main::Run {
             out: &mut cout,
-            err: &mut terr,
+            err: &mut cerr,
             env: &settings.env,
             dir: settings.dir.as_deref(),
             threads: settings.threads,
@@ -77,13 +79,7 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
             Err(f) => f.status(),
         }
     };
-    let keep = if matches!(i32::from(status), ABORT | SEGFAULT) && g.notices.reproduce() {
-        cout.kept_by_crash()
-    } else {
-        cout.buf.len()
-    };
-    let _ = out.write_all(&cout.buf[..keep]);
-    let _ = out.flush();
+    streams.finish(matches!(i32::from(status), ABORT | SEGFAULT) && g.notices.reproduce());
     g.notices.print(err);
     status
 }
@@ -137,7 +133,7 @@ pub fn main(
         };
         let mut p = AdaptiveNlmParameters::denoise_image(3, rician);
         p.upstream_defects = g.notices.mode();
-        p.glibc_math = g.notices.reproduce();
+        p.glibc_math = g.original_rounding();
         let result = adaptive_non_local_means(
             VolumeRef::new(&image.data, &image.grid.size, &image.grid.spacing),
             None,

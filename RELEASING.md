@@ -1,8 +1,9 @@
 # Releasing larmorx
 
-The steps of a release, for the maintainer. A release publishes the three packages, `larmorx`
-(Apache-2.0), `larmorx-gpl` (the GNU GPL version 3) and `larmorx-nc` (the FSL Licence,
-non-commercial use only), at **one version**, written as PyPI writes it (PEP 440: `0.1.0rc1`,
+The steps of a release, for the maintainer. A release publishes the four packages, `larmorx`
+(Apache-2.0), `larmorx-gpl` (the GNU GPL version 3), `larmorx-nc` (the FSL Licence,
+non-commercial use only) and `larmorx-nc-tkregister2` (FreeSurfer's tkregister2_cmdl under the
+FreeSurfer/CorTechs agreement, non-commercial research and education only), at **one version**, written as PyPI writes it (PEP 440: `0.1.0rc1`,
 `0.1.0`); its git tag adds a `v` (`v0.1.0rc1`). Only final releases and alpha, beta and
 release-candidate pre-releases are possible (`X.Y.Z`, `X.Y.ZaN`, `X.Y.ZbN`, `X.Y.ZrcN`).
 
@@ -17,15 +18,15 @@ upload is mended by the next version (for example `0.1.0rc2`), never by a second
 
 ## What a release publishes
 
-- **On PyPI**, 21 files: for each package six wheels (Linux x86-64 and aarch64 `manylinux_2_28`,
+- **On PyPI**, 28 files: for each package six wheels (Linux x86-64 and aarch64 `manylinux_2_28`,
   macOS 11 Intel and Apple silicon, Windows x64 and arm64) and its source distribution.
-- **The GitHub Release** of the tag: those 21 files, the 18 standalone archives (`larmorx`,
-  `larmorx-nc` and `larmorx-gpl` for each of the six platforms) and `SHA256SUMS`, with the
+- **The GitHub Release** of the tag: those 28 files, the 24 standalone archives (`larmorx`,
+  `larmorx-nc`, `larmorx-gpl` and `larmorx-nc-tkregister2` for each of the six platforms) and `SHA256SUMS`, with the
   version's section of [CHANGELOG.md](CHANGELOG.md) as its text. A pre-release (`aN`, `bN`,
   `rcN`) is marked so and never becomes "latest".
 - **Two container images**, linux/amd64 and linux/arm64, at `ghcr.io/karellopez/larmorx`:
   `<version>` (larmorx with `[prep]`, without the replica packages) and
-  `<version>-all` (also larmorx-gpl and larmorx-nc). A final release also moves `latest` and
+  `<version>-all` (also the three companions). A final release also moves `latest` and
   `latest-all`.
 - **Build provenance** for every file and both images (GitHub's attestations), and PyPI's own
   attestations of its uploads.
@@ -43,11 +44,17 @@ upload is mended by the next version (for example `0.1.0rc2`), never by a second
    "Selected branches and tags" → a tag rule `v*`; administrators may not bypass it.
 3. After the first release's images are pushed: make the image package public (below, step 6).
 
+**Before the first release with `larmorx-nc-tkregister2`** (a package since 2026-12-23, not yet
+published), the same two steps once more for it: on PyPI a pending publisher for the project
+`larmorx-nc-tkregister2` with the environment `pypi-nc-tkregister2`; on GitHub the environment
+`pypi-nc-tkregister2` with the same reviewer and tag rule. Without them its upload is refused and
+`larmorx`'s, which waits for it, stops.
+
 ## 1. The release commit
 
 On a branch, as any change:
 
-1. **The version**, everywhere at once (the three Cargo workspaces and their `Cargo.lock` files,
+1. **The version**, everywhere at once (the Cargo workspaces and their `Cargo.lock` files,
    the `[all]` extra's pins, `CITATION.cff`'s `version` and `date-released`):
 
    ```bash
@@ -76,7 +83,7 @@ On a branch, as any change:
    ```bash
    python -P scripts/release/licences.py --check
    python -P scripts/release/third_party.py --check
-   python -P scripts/release/pypi_readme.py --check --ref v0.1.0 README.md crates-nc/PYPI.md crates-gpl/PYPI.md
+   python -P scripts/release/pypi_readme.py --check --ref v0.1.0 README.md crates-nc/PYPI.md crates-gpl/PYPI.md crates-nc/larmorx-nc-tkregister2/PYPI.md
    ```
 
    They check the packages' licence expressions, `LICENSES/third-party-rust.txt` (after `cargo
@@ -106,9 +113,9 @@ a public repository). Follow it on the run's page, or with
 It passes when every job is green: `check`, `sdist`, `wheel` and `programs` on six platforms
 (the companions' golden tests on the programs their wheels install), `test` on six platforms (the
 golden tests on the files built for the release, the replicas' own tests, the smoke checks, the
-Windows files' C-runtime check, `larmorx[all]` from the built files), `sdist-install` (the three
+Windows files' C-runtime check, `larmorx[all]` from the built files), `sdist-install` (the four
 source distributions built from source), `container` on amd64 and arm64 (both images built and
-checked inside), and `assemble` (the 39 files, their sizes, `SHA256SUMS`). The jobs after
+checked inside), and `assemble` (the 52 files, their sizes, `SHA256SUMS`). The jobs after
 `assemble` are skipped: they run only for a release. Two notices are normal on a dry run: the
 version is not on PyPI yet and, when the commit is not on `main` yet, CI has not passed for it.
 
@@ -116,7 +123,7 @@ version is not on PyPI yet and, when the commit is not on `main` yet, CI has not
 
 ## 3. The tag
 
-First check the three environments once more (Settings → Environments: the reviewer, the tag
+First check the four environments once more (Settings → Environments: the reviewer, the tag
 rule `v*`). Then:
 
 ```bash
@@ -132,11 +139,11 @@ and tested again, as in the dry run (about 55 minutes).
 
 ## 4. The approval
 
-When `assemble` has passed, the run waits for the three deployments `pypi`, `pypi-gpl` and
-`pypi-nc`. On the run's page: "Review deployments", tick **all three**, "Approve and deploy".
+When `assemble` has passed, the run waits for the four deployments `pypi`, `pypi-gpl`,
+`pypi-nc` and `pypi-nc-tkregister2`. On the run's page: "Review deployments", tick **all four**, "Approve and deploy".
 
-- Approve the three together: `larmorx`'s upload first waits (up to 20 minutes) until PyPI lists
-  both companions with this run's files, and stops without uploading anything if one is
+- Approve the four together: `larmorx`'s upload first waits (up to 20 minutes) until PyPI lists
+  the three companions with this run's files, and stops without uploading anything if one is
   missing, so that `larmorx[all]` never points at a version that is not there.
 - "Reject" leaves everything as it was: nothing is public, and the version is still free.
 - After the uploads, by themselves: the images are pushed to `ghcr.io`, the GitHub Release is

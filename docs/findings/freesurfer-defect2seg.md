@@ -28,8 +28,8 @@ the volumes crate's shell model (`crates-freesurfer/larmorx-freesurfer-volumes/s
   error lines came first in the pipe (found by the golden case `--s nolab --cortex`: the label
   folder missing). `src/cstdout.rs` passes the output on when the C library would write it (full
   buffers, flushes, before each C++ error message; a crash still loses the rest): FreeSurfer's
-  order. The same holds for any program a script pipes: a program whose standard output is held to
-  its end is listed in `script.rs`'s `HOLDS_STDOUT` (a notice when the order matters).
+  order. Since 2026-12-23 every program does (relay 83 of track A: the module is fs.core's), so a script's log
+  grows while a program runs.
 - **The unseeded colour table's line.** `mri_label2vol --defects` makes a colour table of random
   colours (`CTABalloc`, `randomNumber`; `FREESURFER_SEED` unset in recon-all: FS-04), which prints
   `<process name> supposed to be reproducible but seed not set` with the name from

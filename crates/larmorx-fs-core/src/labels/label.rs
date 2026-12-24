@@ -10,7 +10,9 @@
 //! one pass over the points, and a conversion's matrices are made once.
 
 use larmorx_core::cscan::is_c_space;
-use larmorx_core::defects::{FS_423, FS_424, FS_425, FS_426, FS_427, FS_428, FS_429, FS_437};
+use larmorx_core::defects::{
+    FS_423, FS_424, FS_425, FS_426, FS_427, FS_428, FS_429, FS_437, FS_850,
+};
 
 use super::lines::Lines;
 use crate::clib::fast;
@@ -598,6 +600,27 @@ impl Process {
         dst.n_points = src.n_points;
         dst.name.clone_from(&src.name);
         dst.subject.clone_from(&src.subject);
+    }
+
+    /// `LabelRemoveOverlap(area1, area2)` (`specs/freesurfer-io.md` §140): every point of `label` whose vertex number a
+    /// point of `other` has (deleted ones of both included) marked deleted; 0.
+    pub fn label_remove_overlap(&mut self, label: &mut Label, other: &Label) -> i32 {
+        let taken: std::collections::HashSet<i32> = other.points().iter().map(|p| p.vno).collect();
+        let n = label.points().len();
+        let mut none = false;
+        for p in &mut label.places[..n] {
+            if taken.contains(&p.vno) {
+                none |= p.vno == -1;
+                p.deleted = 1;
+            }
+        }
+        if none {
+            self.note(
+                &FS_850,
+                "points without a vertex match one another: such points removed from a label (as in FreeSurfer)",
+            );
+        }
+        codes::NONE
     }
 
     /// `LabelRemoveDuplicates(label)` (§78): later points of a vertex met before (without vertices, of a

@@ -18,7 +18,6 @@
 use std::io::Write;
 
 use larmorx_core::defects::{FS_266, FS_480, FS_481};
-use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::cstd::note_glibc07;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, Fatal};
@@ -88,7 +87,7 @@ pub fn mri_framepower(
         )?;
         return Ok(0);
     }
-    let libm = Libm::new(g.mode());
+    let libm = g.libm();
     for f in 0..vol.nframes {
         let p = framepower[f as usize];
         if (f64::from(p) - 1.0).abs() < 0.00001 {
@@ -829,7 +828,7 @@ pub fn mri_half_cos_bias(
             _ => return Ok(Ret::Null),
         },
     };
-    let libm = Libm::new(g.mode());
+    let libm = g.libm();
     for s in 0..d.vg.depth {
         let arg = div64(
             mul64(std::f64::consts::PI, f64::from(s)),

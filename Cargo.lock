@@ -285,6 +285,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "larmorx-dcm2niix"
+version = "0.1.0-rc.1"
+dependencies = [
+ "larmorx-core",
+ "sha2",
+ "tempfile",
+]
+
+[[package]]
 name = "larmorx-fs-atlas"
 version = "0.1.0-rc.1"
 dependencies = [
@@ -317,6 +326,16 @@ dependencies = [
  "larmorx-io",
  "rayon",
  "sha2",
+]
+
+[[package]]
+name = "larmorx-fs-surf"
+version = "0.1.0-rc.1"
+dependencies = [
+ "larmorx-core",
+ "larmorx-fs-core",
+ "sha2",
+ "tempfile",
 ]
 
 [[package]]
@@ -472,6 +491,17 @@ dependencies = [
  "larmorx-ndimage",
  "larmorx-transform",
  "rayon",
+ "thiserror",
+]
+
+[[package]]
+name = "larmorx-surface-registration"
+version = "0.1.0-rc.1"
+dependencies = [
+ "larmorx-core",
+ "larmorx-io",
+ "rayon",
+ "tempfile",
  "thiserror",
 ]
 

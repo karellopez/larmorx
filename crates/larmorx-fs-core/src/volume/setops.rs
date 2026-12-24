@@ -19,6 +19,7 @@ use larmorx_core::glibc_qsort::qsort;
 use super::sample::FLT_EPSILON;
 use super::seqops::compare_doubles;
 use super::{Dst, VolOut, Vols};
+use crate::filter::{get_row, put_row};
 use crate::maths::Returned;
 use crate::mri::{Mri, types};
 use crate::process::{Process, Stop};
@@ -455,18 +456,35 @@ impl Process {
         Ok((0, c))
     }
 
-    /// `MRIpercentThresh(mri, mask, frame, pct)` (§50): the `frame` values where the mask is not
-    /// below 0.5 (columns outermost) in glibc's `qsort` order, the value at
-    /// `npct = (int) round(n (100 - pct) / 100)`. FS-495 (`npct` from `n` to the voxel count
-    /// minus 1) and FS-496 (below 0, at or past the voxel count, NaN): the largest value by default
-    /// (0 for none), 0 with `reproduce`.
-    pub fn mri_percent_thresh(
+    /// Frame `frame`'s values where the mask is not below 0.5, in memory order.
+    fn values_inside(&mut self, m: &Mri, mask: Option<&Mri>, frame: i32) -> Result<Vec<f64>, Stop> {
+        let (w, h, d) = ext(m);
+        let n = w.max(0) as usize;
+        let (mut row, mut inside) = (vec![0f32; n], vec![1f32; n]);
+        let mut list = Vec::new();
+        for z in 0..d.max(0) as usize {
+            for y in 0..h.max(0) as usize {
+                if let Some(k) = mask {
+                    get_row(self, k, 0, y, z, &mut inside)?;
+                }
+                get_row(self, m, frame, y, z, &mut row)?;
+                let kept = row
+                    .iter()
+                    .zip(&inside)
+                    .filter(|(_, k)| !matches!(**k, k if k < 0.5));
+                list.extend(kept.map(|(v, _)| sse::widen(*v)));
+            }
+        }
+        Ok(list)
+    }
+
+    /// The same values, columns outermost (the order FreeSurfer's sort starts from).
+    fn values_inside_by_columns(
         &mut self,
         m: &Mri,
         mask: Option<&Mri>,
         frame: i32,
-        pct: f64,
-    ) -> Result<f64, Stop> {
+    ) -> Result<Vec<f64>, Stop> {
         let (w, h, d) = ext(m);
         let mut list = Vec::new();
         for x in 0..w {
@@ -481,7 +499,37 @@ impl Process {
                 }
             }
         }
-        qsort(&mut list, compare_doubles);
+        Ok(list)
+    }
+
+    /// `MRIpercentThresh(mri, mask, frame, pct)` (§50): the `frame` values where the mask is not
+    /// below 0.5 (columns outermost) in glibc's `qsort` order, the value at
+    /// `npct = (int) round(n (100 - pct) / 100)`. FS-495 (`npct` from `n` to the voxel count
+    /// minus 1) and FS-496 (below 0, at or past the voxel count, NaN): the largest value by default
+    /// (0 for none), 0 with `reproduce`.
+    pub fn mri_percent_thresh(
+        &mut self,
+        m: &Mri,
+        mask: Option<&Mri>,
+        frame: i32,
+        pct: f64,
+    ) -> Result<f64, Stop> {
+        let (w, h, d) = ext(m);
+        let mut list = self.values_inside(m, mask, frame)?;
+        // where no two values compare equal and differ, every sort gives the same list
+        let (zero, other, nan) = list.iter().fold((false, false, false), |(z, o, n), v| {
+            (
+                z | (v.to_bits() == 0),
+                o | (v.to_bits() == 1 << 63),
+                n | v.is_nan(),
+            )
+        });
+        if nan || (zero && other) {
+            list = self.values_inside_by_columns(m, mask, frame)?;
+            qsort(&mut list, compare_doubles);
+        } else {
+            list.sort_unstable_by(f64::total_cmp);
+        }
         let n = list.len();
         let nvox = i64::from(w.max(0)) * i64::from(h.max(0)) * i64::from(d.max(0));
         let r = sse::div64(sse::mul64(n as f64, sse::sub64(100.0, pct)), 100.0).round();
@@ -556,25 +604,35 @@ impl Process {
         }
         let has_mask = v.has_b();
         let (w, h, d) = ext(v.a());
-        for x in 0..w {
-            for y in 0..h {
-                for z in 0..d {
-                    let l = self.mri_get_vox_val(v.a(), x, y, z, 0, 0)?;
-                    let l = self.int_fs12(sse::widen(l));
-                    let mut o = l;
-                    // not below 0.5 (a NaN mask value is not below)
-                    let inside = if has_mask {
-                        self.mri_get_vox_val(v.b(), x, y, z, 0, 0)?
-                            .partial_cmp(&0.5)
-                            != Some(Ordering::Less)
-                    } else {
-                        true
-                    };
-                    if inside && let Some(&(_, t)) = pairs.iter().find(|&&(s, _)| s == l) {
-                        o = t;
-                    }
-                    self.mri_set_vox_val(v.d_mut(), x, y, z, 0, o as f32, 0)?;
+        // the first entry of each number
+        let mut targets = std::collections::HashMap::with_capacity(pairs.len());
+        for &(s, t) in pairs {
+            targets.entry(s).or_insert(t);
+        }
+        // (the last label looked up: the voxels of a structure lie together)
+        let mut last = (0i32, targets.get(&0).copied());
+        let n = w.max(0) as usize;
+        let (mut row, mut inside) = (vec![0f32; n], vec![1f32; n]);
+        for z in 0..d.max(0) as usize {
+            for y in 0..h.max(0) as usize {
+                get_row(self, v.a(), 0, y, z, &mut row)?;
+                if has_mask {
+                    get_row(self, v.b(), 0, y, z, &mut inside)?;
                 }
+                for (o, k) in row.iter_mut().zip(&inside) {
+                    let l = if o.abs() < 2e9 {
+                        *o as i32
+                    } else {
+                        self.int_fs12(sse::widen(*o))
+                    };
+                    if last.0 != l {
+                        last = (l, targets.get(&l).copied());
+                    }
+                    // not below 0.5 (a NaN mask value is not below)
+                    let inside = k.partial_cmp(&0.5) != Some(Ordering::Less);
+                    *o = last.1.filter(|_| inside).unwrap_or(l) as f32;
+                }
+                put_row(self, v.d_mut(), 0, y, z, &row)?;
             }
         }
         Ok(v.out())

@@ -6,7 +6,8 @@ fix|reproduce] <family> <tool> <the original's arguments>``. Arguments are parse
 (crate ``larmorx-cli``), so the console scripts behave exactly like the standalone ``larmorx``
 binary: larmorx's own options stand before the family, with the Python API's names, and each one
 given wins over the environment variable it replaces (``OMP_NUM_THREADS``,
-``LARMORX_IMPLEMENTATION``, ``LARMORX_UPSTREAM_DEFECTS``). Tools with a bit-exact replica run its
+``LARMORX_IMPLEMENTATION``, ``LARMORX_UPSTREAM_DEFECTS``). ``--rounding exact|original`` belongs to
+FreeSurfer's exact replicas, which ``larmorx-freesurfer`` runs. Tools with a bit-exact replica run its
 program as a separate process when it is found (``docs/licensing.md``); it is also looked for in
 this Python environment's scripts directory. A tool's messages appear while it runs, as from the
 standalone program.

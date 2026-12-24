@@ -213,8 +213,10 @@ fn read_file(p: &mut Process, inputs: &mut dyn TransformInputs, name: &[u8]) -> 
     match inputs.read_file(name) {
         Ok(b) => Some(CStream::new(b)),
         Err(e) => {
-            p.errno = e;
-            None
+            // a folder opens, and its first read fails: an empty file to the readers (observed)
+            let folder = inputs.is_dir(name);
+            p.errno = if folder { crate::io::errno::EISDIR } else { e };
+            folder.then(|| CStream::new(Vec::new()))
         }
     }
 }
@@ -319,7 +321,7 @@ impl Process {
         inputs: &mut dyn TransformInputs,
     ) -> Result<Option<Lta>, Stop> {
         let Some(mut s) = read_file(self, inputs, fname) else {
-            self.lt_error(codes::NO_FILE, "ltaReadFile(", fname, "): can't open file");
+            self.lt_error(codes::BAD_FILE, "ltaReadFile(", fname, "): can't open file");
             return Ok(None);
         };
         let Some(l1) = fgetl(&mut s, 1023) else {
@@ -681,7 +683,7 @@ impl Process {
         );
         let Some(reg) = self.regio_read_register(fname, inputs)? else {
             self.lt_error(
-                codes::BAD_FILE,
+                codes::BAD_PARM,
                 "ltaReadRegisterDat: could not read ",
                 fname,
                 "",

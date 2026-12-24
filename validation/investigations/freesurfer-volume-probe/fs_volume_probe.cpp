@@ -1150,6 +1150,9 @@ static void write_file(const std::string &path, const std::string &bytes)
 // a probe that includes this file for its encodings (../freesurfer-filter-probe/) answers its own commands here
 static bool more_call(const std::string &c);
 #endif
+#ifdef FS_PROBE_MASK
+static std::string more_mask(const std::string &s);
+#endif
 
 static void call(const std::string &c)
 {
@@ -4088,6 +4091,10 @@ static std::string run_line(const Toks &line)
     if (!res.empty() && res.back() == ' ') res.pop_back();
   }
   std::string so = slurp(fo), se = slurp(fe);
+#ifdef FS_PROBE_MASK
+  // a probe that includes this file may hide what depends on the machine in the two streams
+  so = more_mask(so), se = more_mask(se);
+#endif
   remove(fo);
   remove(fe);
   return res + " | " + hexbytes(so.data(), so.size()) + " " + hexbytes(se.data(), se.size());

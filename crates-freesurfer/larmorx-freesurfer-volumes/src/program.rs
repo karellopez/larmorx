@@ -10,6 +10,7 @@ use std::io::Write;
 use std::path::Path;
 
 use larmorx_core::defects::Defect;
+use larmorx_freesurfer_core::cstdout;
 use larmorx_freesurfer_core::diag::diag_init;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, Fatal};
@@ -28,7 +29,7 @@ pub const ABORT: i32 = 134;
 
 /// The streams and the environment of a run.
 pub struct Run<'a, 'b> {
-    pub out: &'a mut Stdout,
+    pub out: &'a mut dyn Write,
     pub err: &'a mut dyn Write,
     pub env: &'b Environment,
     pub dir: Option<&'b Path>,
@@ -67,8 +68,8 @@ pub type Main = fn(&mut Globals, &mut Run, &[String]) -> Result<(), Fatal>;
 
 /// The entry point of the program `name`: its `main` run with its original arguments, the settings
 /// and the two streams; the exit status. The notices of the run follow on standard error. Standard
-/// output is written when the run ends, and what FreeSurfer had written out by then before each message
-/// on standard error (one pipe may hold both); a crash (`reproduce`) loses the rest (all but the full
+/// output is passed on as the C library would write it, what a C++ error message flushes before the message
+/// (one pipe may hold both); a crash (`reproduce`) loses the rest (all but the full
 /// 4,096-byte buffers).
 pub fn run(
     name: &str,
@@ -78,17 +79,18 @@ pub fn run(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> u8 {
-    let mut g = Globals::new(settings.mode);
+    let mut g = Globals::of(settings);
     g.threads = larmorx_freesurfer_core::romp::run_threads(settings.threads);
     g.stderr.read_write = system::stderr_read_write();
     g.comm = larmorx_freesurfer_core::random::comm_of(name);
-    let mut cout = Stdout::default();
-    let mut cerr = cout.beside(&mut *out, &mut *err);
+    let streams = cstdout::streams(&g, out).by_text();
     let (status, lost) = {
-        let mut terr = log::TrackedErr::new(&g, &mut cerr);
+        let mut terr = log::TrackedErr::new(&g, &mut *err);
+        let mut cerr = streams.err(&mut terr);
+        let mut cout = streams.out();
         let mut r = Run {
             out: &mut cout,
-            err: &mut terr,
+            err: &mut cerr,
             env: &settings.env,
             dir: settings.dir.as_deref(),
             lost: false,
@@ -99,15 +101,11 @@ pub fn run(
         };
         (status, r.lost || is_signal(status))
     };
-    let text = if lost && g.notices.reproduce() {
-        cout.before_a_crash()
-    } else {
-        cout.whole()
-    };
-    cout.finish(text, &mut cerr);
-    if cerr.last != b'\n' && !g.notices.is_empty() {
+    let in_a_line = streams.in_a_line();
+    streams.finish(lost && g.notices.reproduce());
+    if in_a_line && !g.notices.is_empty() {
         // (a crash in the middle of a line: the notices start on their own)
-        let _ = cerr.write_all(b"\n");
+        let _ = err.write_all(b"\n");
     }
     g.notices.print(err);
     status

@@ -3,9 +3,9 @@
 
 CLOSED TO FREESURFER CLEAN-ROOM IMPLEMENTERS (it reads the replica's probe results).
 
-Reads the replays of recon-all's ``mris_fix_topology`` steps with ``reproduce`` (the replay tool's
-first output line per step), the default mode's surfaces against ``reproduce``'s
-(``surfdiff.py``'s lines), the messages against recon-all.log (``cmplog.py``'s lines),
+Reads the replays of recon-all's ``mris_fix_topology`` steps with ``reproduce`` and by default (the
+replay tool's first output line per step), the surfaces with ``--rounding exact`` against
+``reproduce``'s (``surfdiff.py``'s lines, of the default until 2026-12-23, when it was exact), the messages against recon-all.log (``cmplog.py``'s lines),
 ``prog.py --compare``'s output (the golden cases, official against the port), ``--extra``'s,
 ``--greedy``'s and ``--save``'s, ``greedy.py``'s output (the default search on the recorded steps'
 inputs), ``save_cases.py``'s and ``env_cases.py``'s, the memory figures of
@@ -14,6 +14,7 @@ inputs), ``save_cases.py``'s and ``env_cases.py``'s, the memory figures of
 record with the commit it was made from (a clean one: a record stamped ``-dirty`` is redone).
 
     python -P validation/probes/fs-fix-topology/record.py --replay-reproduce <out> \\
+        --replay-fix <out> \\
         --fix-surfaces <out> --logs <out> --golden-log <compare.log> --extra-log <extra.log> \\
         --greedy-golden-log <compare.log> --save-golden-log <compare.log> \\
         --greedy-log <greedy.py's> --save-log <save_cases.py's> --env-log <env_cases.py's> \\
@@ -140,6 +141,7 @@ def speed(rows: list) -> list:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--replay-reproduce", type=Path, required=True)
+    ap.add_argument("--replay-fix", type=Path, required=True)
     ap.add_argument("--fix-surfaces", type=Path, required=True)
     ap.add_argument("--logs", type=Path, required=True)
     ap.add_argument("--golden-log", type=Path, required=True)
@@ -157,7 +159,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--out", type=Path, default=REPO / "docs" / "validation")
     a = ap.parse_args(argv)
     stamp = commit()
-    rep = {"reproduce": replays(a.replay_reproduce)}
+    rep = {"reproduce": replays(a.replay_reproduce), "fix": replays(a.replay_fix)}
     fixrows = a.fix_surfaces.read_text(encoding="utf-8").splitlines()
     fix = {
         "steps": len(fixrows),
@@ -220,7 +222,7 @@ def main(argv: list[str] | None = None) -> int:
         "reference": "FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mris_fix_topology) "
         "and its recon-all runs' recorded mris_fix_topology steps (oracles/freesurfer-8.2.0/runs/)",
         "replay": rep,
-        "fix_surfaces": fix,
+        "exact_rounding_surfaces": fix,
         "messages": logs,
         "extra_cases": extra,
         "extra_compare_pass": "COMPARE-PASS" in extra_text,
@@ -274,8 +276,10 @@ def main(argv: list[str] | None = None) -> int:
         f"- The messages (standard output and error, merged) against recon-all.log's (as "
         "multisets of lines; paths, times and larmorx's notices aside; `cmplog.py`): "
         f"**{logs['same']} of {logs['steps']}** the same.",
-        f"- The default mode (larmorx's correctly rounded maths; its surface against `reproduce`'s, "
-        f"`surfdiff.py`): {fix['same_as_reproduce']} of {fix['steps']} the same surface, "
+        "- `fix` is the default: it computes with the C library's own functions, as FreeSurfer's build "
+        "does (the user's decision of 2026-12-23), and no correction changes these steps.",
+        "- With the exactly rounded functions (`--rounding exact`; the default until then; the surface "
+        f"against `reproduce`'s, `surfdiff.py`): {fix['same_as_reproduce']} of {fix['steps']} the same surface, "
         f"{fix['same_faces_moved']} the same faces with vertices moved, {fix['other_topology']} "
         "another retessellation (the genetic search's path follows the last bit of a fitness).",
         "",

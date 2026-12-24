@@ -46,6 +46,7 @@ mod pow_glibc;
 mod powf;
 mod powf_glibc;
 mod powi;
+pub mod rounding;
 mod sin;
 mod sincos_glibc;
 mod sincos_glibc_tables;
@@ -64,6 +65,7 @@ pub use powi::powi;
 /// asks for: correctly rounded by default, glibc 2.35's with `reproduce` (GLIBC-07), and the
 /// witness its notices name (`choice.rs`).
 pub use choice::Libm;
+pub use rounding::Rounding;
 
 /// `tanh(x)` for `f32`, correctly rounded (CORE-MATH's `cr_tanhf`; its only fused
 /// multiply-adds are explicit `mul_add` calls on tiny arguments, so it has no FMA-compiled

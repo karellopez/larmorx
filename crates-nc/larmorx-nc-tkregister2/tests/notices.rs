@@ -63,6 +63,35 @@ fn freesurfers_licence_and_notices_are_current_copies() {
             "LICENSES/{name} differs from crates-freesurfer's file: copy it again"
         );
     }
+    // the parts of larmorx (Apache-2.0) the program holds, as in crates-nc/LICENSES/: the package
+    // carries its own copies
+    for (name, copy, original) in [
+        (
+            "Apache-2.0.txt",
+            include_str!("../LICENSES/Apache-2.0.txt"),
+            include_str!("../../LICENSES/Apache-2.0.txt"),
+        ),
+        (
+            "NOTICE-larmorx.txt",
+            include_str!("../LICENSES/NOTICE-larmorx.txt"),
+            include_str!("../../../NOTICE"),
+        ),
+        (
+            "libtiff.txt",
+            include_str!("../LICENSES/libtiff.txt"),
+            include_str!("../../LICENSES/libtiff.txt"),
+        ),
+        (
+            "MIT-arm-optimized-routines.txt",
+            include_str!("../LICENSES/MIT-arm-optimized-routines.txt"),
+            include_str!("../../LICENSES/MIT-arm-optimized-routines.txt"),
+        ),
+    ] {
+        assert!(
+            copy == original,
+            "LICENSES/{name} differs from larmorx's file: copy it again"
+        );
+    }
 }
 
 /// Every package `Cargo.lock` reaches from `root` (the tests' dependencies included).

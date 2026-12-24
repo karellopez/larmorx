@@ -13,6 +13,8 @@ mod part11;
 mod part2;
 mod part3;
 mod part30;
+mod part32;
+mod part34;
 mod part4;
 mod part5;
 mod part6;
@@ -693,6 +695,8 @@ fn call(p: &mut Process, l: &mut Line) -> Result<(), Stop> {
             .or_else(|| part10::call10(p, l, &c))
             .or_else(|| part11::call11(p, l, &c))
             .or_else(|| part30::call30(p, l, &c))
+            .or_else(|| part32::call32(p, l, &c))
+            .or_else(|| part34::call34(p, l, &c))
         {
             Some(r) => r?,
             None => return Err(bad(p, "unknown command")),

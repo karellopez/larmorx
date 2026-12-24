@@ -8,7 +8,9 @@ operations: `lx.ants.image_arithmetic`, `add_to_zero`, `negative_image`,
 `grayscale_erode`, `grayscale_open`, `grayscale_close`, `fill_holes`, `pad_image`,
 `largest_component`, `distance_map`, `maurer_distance`, `extract_contours`,
 `threshold_at_mean`, `replace_voxel_value`. Command line `larmorx ants ImageMath`. The
-operations of ANTs 2.6.5's `ImageMath` that fMRIPrep, sMRIPrep and sdcflows call.
+operations of ANTs 2.6.5's `ImageMath` that fMRIPrep, sMRIPrep and sdcflows call, and, since
+2026-12-23, the program's other operations family by family; every operation, with its state, is
+in [completeness/ants.md](../completeness/ants.md).
 
 The port comes first, then the program's section, the source of its reference page on the
 documentation site (`python -m larmorx_validation reference`), with its options table checked
@@ -38,7 +40,8 @@ evidence: ants-programs
 intensity clipping and scaling, Gaussian filters, binary and grayscale morphology, hole filling,
 padding, connected components and distance maps.
 
-The implemented operations (the others answer "not supported yet"):
+The implemented operations (the others answer "not supported yet";
+[the list of every operation](../completeness/ants.md)):
 
 | Group | Operations |
 |---|---|
@@ -47,9 +50,15 @@ The implemented operations (the others answer "not supported yet"):
 | gaussian | `G`, `Laplacian`, `Grad`, `UnsharpMask` |
 | morphology | `MD`, `ME`, `MO`, `MC`, `GD`, `GE`, `GO`, `GC`, `FillHoles`, `PadImage` |
 | components | `GetLargestComponent`, `D`, `MaurerDistance`, `ExtractContours` |
+| values and statistics | `Byte`, `WindowImage`, `SigmoidImage`, `FlattenImage`, `Finite`, `CorruptImage`, `PValueImage`, `HistogramMatch`, `NeighborhoodStats`, `CorrelationUpdate`, `PearsonCorrelation`, `CountVoxelDifference`, `MinMaxMean`, `Where`, `SetOrGetPixel` |
+| voting | `MajorityVoting`, `MostLikely`, `AverageLabels` |
+| grids and headers | `mresample`, `ExtractSlice`, `SetTimeSpacing`, `ClosestSimplifiedHeaderMatrix`, `CoordinateComponentImages`, `MakeImage`, `stack`, `stack2`, `TileImages`, `TriPlanarView`, `Project`, `Translate`, `CenterImage2inImage1`, `ReplicateImage`, `ShiftImageSlicesInTime`, `ConvertVectorToImage`, `ConvertImageToFile` |
+| time series | `nvols`, `TimeSeriesMask`, `TimeSeriesAssemble`, `TimeSeriesDisassemble`, `TimeSeriesSubset`, `TimeSeriesSimpleSubtraction`, `SplitAlternatingTimeSeries`, `AverageOverDimension`, `PCASLQuantifyCBF` |
 
-All of them run in 2, 3 and 4 dimensions, as in ANTs; the Gaussian and morphology operations
-work in all of the image's dimensions (a 4D image along time too).
+They run in the dimensions ANTs has them for: 2, 3 and 4, but `SetOrGetPixel` and
+`AverageLabels` in 2 and 3, `TileImages` in 2, `TriPlanarView` in 3 and 4 and the time series in
+4 only. The Gaussian and morphology operations and `NeighborhoodStats` work in all of the
+image's dimensions (a 4D image along time too).
 
 ### Python (`ImageMath`)
 
@@ -61,6 +70,18 @@ paths, numbers and strings are passed as on the command line (numbers as their s
 round-trip text). Returns the image the operation writes, in the type and geometry ANTs
 gives it. Raises `lx.ants.ImageMathError` with the program's messages when it fails or writes
 nothing. `lx.ants.image_math_operations()` lists the implemented operations.
+
+Operations that write several images or a text file, or print their result, go through
+`lx.ants.image_math_outputs(operation, *operands, dimension=3, n_threads=1,
+upstream_defects="fix")`, with the same arguments. It returns an `lx.ants.ImageMathOutputs`:
+
+- `images`: the images by what the operation adds to the output's name: `""` for the output
+  itself, `"0001"`, `"0002"` for `AverageLabels`, `"0"`, `"1"` for `CoordinateComponentImages`
+  and `SplitAlternatingTimeSeries`, `"1000"` and on for `TimeSeriesDisassemble`, `"_Mask"` for
+  `MajorityVoting` with a fraction;
+- `text`: the text file's content (`ConvertImageToFile`, `CountVoxelDifference`);
+- `printed`: what the operation prints (`PearsonCorrelation`, `MinMaxMean`, `Where`, `nvols`,
+  `total`, `mean`).
 
 In-memory images are placed by their affine (the spatial axes) and their header's
 repetition time (a fourth axis; spacing 1 without a header); files are read as ITK reads
@@ -79,6 +100,10 @@ both = lx.ants.add_to_zero(wm_mask, gm_mask)
 
 # The Laplacian feature channel of fMRIPrep's brain extraction (ImageMath 3 out Laplacian in 1.5 1)
 lap = lx.ants.laplacian(t1, 1.5, normalize=True)
+
+# Several images, and a printed result
+halves = lx.ants.image_math_outputs("SplitAlternatingTimeSeries", asl, dimension=4).images
+r = float(lx.ants.image_math_outputs("PearsonCorrelation", t1, t2, mask).printed)
 
 # sMRIPrep's mask clean-up steps (ImageMath MD 2, ME 10, FillHoles 2, PadImage 10)
 mask = lx.ants.morphological_dilate("brain_mask.nii.gz", 2)
@@ -123,20 +148,23 @@ larmorx ants ImageMath 3 filled.nii.gz FillHoles mask.nii.gz 2
 
 ### Ports of `ImageMath`
 
-**The replica: status `validated`** for the implemented operations, against ImageMath itself
-(its [record](../validation/ants-image-math.md), 2026-10-24): 334 cases, 308 outputs compared,
-303 bit-identical, 24 rejected by both alike; every output has ANTs' exact header bytes. Of the 5
-others, 3 are `^`, where ANTs calls glibc's `powf`, which is not correctly rounded; larmorx's is,
-so up to 35 of 35,840 voxels differ by one ulp ([why](../findings/platform-math.md#powf)); 2 are
-grayscale morphology on an image made to hold `-0.0` next to `+0.0`, where only the sign of a
-zero result differs ([why](../findings/ants-morphology.md#grayscale-morphology)). Every Gaussian
-case (`G`, `Laplacian`, `Grad`, `UnsharpMask`; 47 compared, in 2, 3 and 4 dimensions, fMRIPrep's
-`Laplacian 1.5 1` on real T1w, boldref and template images included) is bit-identical, and so is
-every other morphology case (100 compared: `MD`, `ME`, `MO`, `MC`, `GD`, `GE`, `GO`, `GC`,
-`FillHoles`, `PadImage` in 2, 3 and 4 dimensions, sMRIPrep's `MD 2/5`, `ME 2/10`, `FillHoles 2`
-and `PadImage ±10` on real masks included), and every component and distance-map case (61
-compared: `GetLargestComponent`, `D`, `MaurerDistance`, `ExtractContours`, `ThresholdAtMean`,
-`ReplaceVoxelValue`, in 2, 3 and 4 dimensions, on real masks and probability maps too).
+**The replica: status `validated`** for the operations the pipelines call and `experimental` for
+those on values, votes, grids and time series (2026-12-23; the final validation phase's evidence
+is to come), against ImageMath itself (its [record](../validation/ants-image-math.md),
+2026-12-23): 649 cases, 552 outputs compared, 546 bit-identical, 65 rejected by both alike (or
+that ANTs cannot run); every output has ANTs' exact header bytes, and every text file and printed
+line its exact characters. Of the 6 others, 4 are `^`, where ANTs calls glibc's `powf`, which is
+not correctly rounded; larmorx's is, so up to 35 of 35,840 voxels differ by one ulp
+([why](../findings/platform-math.md#powf)); 2 are grayscale morphology on an image made to hold
+`-0.0` next to `+0.0`, where only the sign of a zero result differs
+([why](../findings/ants-morphology.md#grayscale-morphology)). Every Gaussian case is
+bit-identical (fMRIPrep's `Laplacian 1.5 1` on real T1w, boldref and template images included),
+and so is every other morphology case (sMRIPrep's `MD 2/5`, `ME 2/10`, `FillHoles 2` and
+`PadImage ±10` on real masks included), every component and distance-map case, and every case of
+the operations on values, votes, grids and time series (each option, each dimension ANTs has the
+operation for, real T1w, probability maps, boldref and BOLD series among them).
+The corrections of ANTS-167, -169, -175, -180, -184 and ITK-118 are checked against NumPy and
+SciPy.
 Compared with ANTs' defects reproduced (`LARMORX_UPSTREAM_DEFECTS=reproduce`); the record's "D13
 fix pass" lists what larmorx's default changes. One more case, `FillHoles 0.5` with a hole on the
 first slice, compares everything but the values, which ANTs takes from memory outside the image
@@ -166,6 +194,15 @@ threads here); `MD 2` 130 ms against 248 ms; `FillHoles 2` 68 ms against 2.91 s;
 `GetLargestComponent` 55 ms against 240 ms; `D` 547 ms against 2.90 s (both sequential);
 `MaurerDistance` 213 ms against 518 ms (58 ms against 115 ms on 12 threads); `GD 2` on a
 raw T1w 170 ms against 1.84 s.
+
+The operations on values, votes, grids and time series, first estimates of 2026-12-23 on a busy
+machine (whole program, best of three, one thread and four; the
+[benchmark suite](../benchmarks/README.md) `ants-image-math` measures them again on a quiet one):
+on a raw T1w `PValueImage` 3.2 s and 1.2 s against 4.5 s and 4.2 s for ANTs, `HistogramMatch`
+0.63 s and 0.51 s against 1.34 s and 1.42 s, `NeighborhoodStats` 2.9 s and 0.9 s against 6.6 s
+and 2.4 s (the mean, radius 1), `CorrelationUpdate` 0.21 s against 0.76 s, `stack` of two T1w
+0.52 s against 2.10 s, `Translate` 0.63 s and 0.39 s against 0.71 s and 0.72 s,
+`AverageOverDimension` of a BOLD series 0.25 s against 0.47 s.
 
 ## Typed functions
 
@@ -200,6 +237,61 @@ has a defect (below, "Upstream defects") take `upstream_defects="fix"` or `"repr
 | `ThresholdAtMean a f` | `threshold_at_mean(a, fraction=1.0)` | 1 where `mean·f ≤ v ≤ max` (float mean in image order) |
 | `ReplaceVoxelValue a lo hi v` | `replace_voxel_value(a, low, high, value)` | voxels in `[lo, hi]` become `v` |
 | `PadImage a p value` | `pad_image(a, pad, value=0.0)` | `int(p)` voxels of `value` added on each side of every axis (removed if negative); the origin moves so voxels keep their positions (ANTs: a fractional `p` grows by `int(2p)` and shifts by `int(p)`, ANTS-22) |
+
+## Values, votes, grids and time series
+
+The operations of these groups are called through `lx.ants.image_math` (one image) and
+`lx.ants.image_math_outputs` (several images, text files, or what the program prints), with the
+command line's operands in its order. `d` is the dimension.
+
+| Operation and operands | What it writes | Notes |
+|---|---|---|
+| `Byte a` | uint8 | the range stretched to 0-255, truncated |
+| `WindowImage a inMin inMax outMin outMax` | float32 | below the window `outMin`, above it `outMax` |
+| `SigmoidImage a [alpha=1] [beta=0]` | float32 | `1 / (1 + exp(-(v - beta) / alpha))` |
+| `FlattenImage a [f=1]` | float32 | values above `f · max` become `f · max` |
+| `Finite a [value=0]` | float32 | NaN and infinities become `value` (a NIfTI file's are read as 0 already) |
+| `CorruptImage a [noise=1] [variance=1]` | float32 | uniform noise from C's `rand()` with seed 1, then a Gaussian (variance in voxels²; none for 0) |
+| `PValueImage a [dof=1]` | float32 | the one-sided p-value of t statistics |
+| `HistogramMatch a ref [bins=255] [points=64] [atMean=0]` | float32 | ITK's histogram matching |
+| `NeighborhoodStats a which radius` | float32 | 0 mean, 1 minimum, 2 maximum, 3 variance, 4 standard deviation, 5 skewness, 6 kurtosis, 7 entropy, over a box clipped to the image |
+| `CorrelationUpdate a b [radius=2]` | float32 | `(a − b)` minus its mean over the box |
+| `PearsonCorrelation a b [mask]` | prints | |
+| `CountVoxelDifference a b mask` | a text file | the sum of `\|a − b\|`, it and the negative part per voxel × 100 |
+| `MinMaxMean a` | prints | minimum, maximum, mean |
+| `Where a value [mask] [tolerance=0]` | prints | the indices found, then their number |
+| `SetOrGetPixel a (value \| Get) x y [z] [physical=0]` | float32, or prints | the position in voxels (truncated) or mm (LPS) |
+| `MajorityVoting [fraction] a b ...` | int32 | with a fraction, a second image `<output>_Mask` marks the voxels without such a majority |
+| `MostLikely threshold a b ...` | int32 | the number of the map with the largest value above the threshold |
+| `AverageLabels a b ...` | float32, one per label | `out0001.nii.gz`, ...: the share of the images with the label |
+| `mresample a b` | float32 | `b` stretched over `a`'s extent, on `a`'s grid |
+| `ExtractSlice a k` | float32, `d − 1` dimensions | slice (volume) `k` of the last axis |
+| `SetTimeSpacing a [s=1]` | float32 | the last axis' spacing |
+| `ClosestSimplifiedHeaderMatrix a` | float32 | the direction along the nearest axes, the origin at two decimals |
+| `CoordinateComponentImages a` | float32, one per axis | `<output>0.nii.gz`, ...: the voxels' coordinates (LPS mm) |
+| `MakeImage x y [z] [t]` | float32 | zeros |
+| `stack a b ...` | float32 | along the last axis; the headers must match |
+| `stack2 a b` | float32 | along the last axis; sizes may differ |
+| `TileImages columns a b ...` | float32, 2D | a mosaic |
+| `TriPlanarView a [low=0.1] [high=0.1] [x] [y] [z]` | uint8, 2D | three slices side by side |
+| `Project a axis which` | float32 | 0 sum, 1 maximum, 2 minimum |
+| `Translate a x y [z] [t]` | float32 | each voxel from the position `(x, y, ...)` mm further, linearly |
+| `CenterImage2inImage1 a b` | float32 | `b` with its centre of mass on the middle of `a`'s grid |
+| `ReplicateImage a n spacing origin` | float32, `d + 1` dimensions | `n` copies along a new axis |
+| `ShiftImageSlicesInTime a [shift=1] [axis=last]` | float32 | wraps around |
+| `ConvertVectorToImage mask v` | float32 | the values of `v` in the mask's voxels |
+| `ConvertImageToFile a [mask]` | a text file | the values on one line, six digits |
+| `nvols a` | prints | the number of volumes |
+| `TimeSeriesMask a mask` | float32 | 0 outside the mask in every volume |
+| `TimeSeriesAssemble spacing origin a b ...` | float32, 4D | |
+| `TimeSeriesDisassemble a` | float32, one per volume | `out1000.nii.gz`, `out1001.nii.gz`, ... |
+| `TimeSeriesSubset a n` | float32, `n` volumes | `out100.nii.gz`, ... |
+| `TimeSeriesSimpleSubtraction a [mean=0]` | float32 | volume `2k` minus `2k + 1`, or the mean of the pairs |
+| `SplitAlternatingTimeSeries a` | float32, two series | `out0.nii.gz` and `out1.nii.gz` |
+| `AverageOverDimension a axis` | float32, 3D | the mean along an axis |
+
+What ANTs really does in each, with the source's lines:
+[findings/ants-image-math-operations.md](../findings/ants-image-math-operations.md).
 
 ## Command-line behaviour (as in ANTs)
 
@@ -280,6 +372,31 @@ the entry wherever it changed the result, in both modes
 | ANTS-20 | `GetLargestComponent` turns every voxel into 1 when no component is kept | every voxel 0 |
 | ANTS-22 | `PadImage` with a fractional pad grows each axis by `int(2·pad)` but shifts the image by `int(pad)`: 2.5 adds 2 voxels before and 3 after; a negative fractional pad also moves the voxels by one more than the origin (a one-voxel shift in space) and leaves the last row of every axis the pad value | `int(pad)` voxels on each side, the voxels where the origin says (decided 2026-10-23, rule A); integer pads (sMRIPrep's ±10) are unchanged |
 | ANTS-23 | `ExtractContours` labels each voxel by its value truncated to an unsigned integer: 1.2 and 1.7 are one label with no contour between them, values below 1 are background, a contour voxel holds the truncated value | every distinct value is a label (`±0` the background, every NaN one label) and a contour voxel keeps its value (decided 2026-10-23, rule A); integer labels are unchanged |
+| ANTS-164 | `MinMaxMean`, `Where`, `nvols` and `SetOrGetPixel`'s `Get` print nothing, exit 0 | they print their answer |
+| ANTS-165 | `SetOrGetPixel` with a position outside the image does nothing, exit 0 | an error |
+| ANTS-166 | `Finite` reads its replacement value from the image's name | the value given |
+| ANTS-167 | `PValueImage` gives a `t` between 0 and 1 one minus its p-value | the upper tail for every positive `t` |
+| ANTS-168 | `MajorityVoting` names its second image right for `.nii.gz` only (`ou_Maskt.nii`; it aborts for `out.mha`) | `_Mask` before the extension |
+| ANTS-169 | `AverageLabels` crashes at the first label | the images its help describes |
+| ANTS-170 | numbered outputs are named by splitting the whole path at its first dot | the file's name is split |
+| ANTS-171 | `PValueImage` with 0 or fewer degrees of freedom writes a step or nearly the normal distribution | an error |
+| ANTS-172 | `PearsonCorrelation` and `CountVoxelDifference` sum in single precision: the third digit is off on a whole head | sums in double |
+| ANTS-173 | `WindowImage` with a window whose minimum is not below its maximum writes NaN or two values | an error |
+| ANTS-174 | `ClosestSimplifiedHeaderMatrix` rounds a negative origin towards zero | to the nearest hundredth |
+| ANTS-175 | `ShiftImageSlicesInTime` with a negative shift shifts by 2³² minus it, modulo the length | backwards |
+| ANTS-176 | `mresample` with a number writes zeros | an error |
+| ANTS-177 | `ConvertImageToFile` crashes without its optional mask | every voxel |
+| ANTS-178 | `TileImages` places the tiles by the last image's size | by the largest |
+| ANTS-179 | `Project` with an unknown projection writes nothing, exit 0 | an error |
+| ANTS-180 | the mean along an axis is the sum over `n + 1` | over `n` |
+| ANTS-181 | `TimeSeriesAssemble` copies volumes of other sizes by index | an error (a larger one in both modes) |
+| ANTS-182 | `PCASLQuantifyCBF` does nothing, exit 0 | an error |
+| ANTS-183 | `TimeSeriesSubset` of 0 volumes writes nothing, exit 0 | an error |
+| ANTS-184 | `SplitAlternatingTimeSeries` aborts for every series | the two halves, each with twice the repetition time |
+| ANTS-185 | `ClosestSimplifiedHeaderMatrix` on an image turned by 30 to 60 degrees writes a direction ITK cannot read | the nearest axes |
+| ANTS-186 | `MajorityVoting` counts a negative label's votes outside its array (a crash, or a result that depends on memory; `reproduce` refuses) | a label like any other |
+| ITK-118 | `Project` moves the origin by the axis' number instead of its length (10⁹ mm for the first axis) | the middle of the projected range |
+| ITK-119 | `stack2` writes the identity direction | the first image's |
 | ITK-02 | a file with more dimensions than the operation's (a 4D series read in 3D) is read with an identity direction | the file's direction of its first `D` axes, where they do not reach into the others (every NIfTI time series) |
 | ITK-03 | the connected components relabelled in a float image stop getting new labels at 2^24 | counted in integers |
 | ITK-08 | asked for `x.nii.gz`, ITK's NIfTI reader takes the voxels from `x.nii` when that file exists too | the named file's |

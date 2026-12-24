@@ -32,7 +32,6 @@ use std::io::Write;
 
 use larmorx_core::cfmt::ostream;
 use larmorx_core::defects::{FS_1061, FS_1062, FS_1069};
-use larmorx_core::math::Libm;
 use larmorx_freesurfer_core::cstd::note_glibc07;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::Fatal;
@@ -355,7 +354,7 @@ impl<T: Real> RegistrationStep<T> {
             m.outside_val = 1.0;
             self.mri_weights = Some(m);
         }
-        let libm = Libm::new(g.mode());
+        let libm = g.libm();
         let index = self
             .mri_indexing
             .as_ref()

@@ -1,6 +1,6 @@
 # Validation: FreeSurfer's `mris_fix_topology` (replica)
 
-Status `experimental`. Generated 2026-12-22 on Linux x86_64 from commit `6857267c22d9` with `validation/probes/fs-fix-topology/record.py` (queue items 3.4-09 and 3.4-18 to 3.4-24: the whole program).
+Status `experimental`. Generated 2026-12-23 on Linux x86_64 from commit `058c717c3422` with `validation/probes/fs-fix-topology/record.py` (queue items 3.4-09 and 3.4-18 to 3.4-24: the whole program).
 
 - **Replica:** crates-freesurfer/larmorx-freesurfer-topology (src/mris_fix_topology/: the program) on larmorx-freesurfer-defect (utils/mrisurf_defect.cpp: the defects, the corrected surface, the statistics, the genetic, random and greedy searches, -save's files, the end of MRIScorrectTopology), larmorx-freesurfer-surf and larmorx-freesurfer-deform (MRISsmoothOnSphere, mrisAddFace, MRISremoveRippedSurfaceElements, MRISremoveIntersections), the larmorx-freesurfer program; the whole program: every option (-mappings, which always crashes in FreeSurfer 8.2.0, is an error by default: FS-1579) (`larmorx-freesurfer [--upstream-defects reproduce|fix] freesurfer mris_fix_topology ...`).
 - **Reference:** FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mris_fix_topology) and its recon-all runs' recorded mris_fix_topology steps (oracles/freesurfer-8.2.0/runs/).
@@ -9,9 +9,11 @@ Status `experimental`. Generated 2026-12-22 on Linux x86_64 from commit `6857267
 
 recon-all's two calls in both streams (`-threads 1 -mgz -sphere qsphere.nofix -inflated inflated.nofix -orig orig.nofix -out orig.premesh -ga -seed 1234 <subject> lh` and `rh`) replayed by the replay tool on each recorded run (`?h.orig.premesh` and the three defect files compared, FreeSurfer's provenance aside: the creation stamp), one thread:
 
-- `reproduce`: 36 steps of 18 runs, **36 reproduced**, 0 not; 10474.3 s in all (recorded 12836.7 s, FreeSurfer at 1 thread: recon-all's `-threads 1`).
+- `reproduce`: 36 steps of 18 runs, **36 reproduced**, 0 not; 12896.6 s in all (recorded 12836.7 s, FreeSurfer at 1 thread: recon-all's `-threads 1`).
+- `fix`: 36 steps of 18 runs, **36 reproduced**, 0 not; 10710.5 s in all (recorded 12836.7 s, FreeSurfer at 1 thread: recon-all's `-threads 1`).
 - The messages (standard output and error, merged) against recon-all.log's (as multisets of lines; paths, times and larmorx's notices aside; `cmplog.py`): **36 of 36** the same.
-- The default mode (larmorx's correctly rounded maths; its surface against `reproduce`'s, `surfdiff.py`): 24 of 36 the same surface, 0 the same faces with vertices moved, 12 another retessellation (the genetic search's path follows the last bit of a fitness).
+- `fix` is the default: it computes with the C library's own functions, as FreeSurfer's build does (the user's decision of 2026-12-23), and no correction changes these steps.
+- With the exactly rounded functions (`--rounding exact`; the default until then; the surface against `reproduce`'s, `surfdiff.py`): 24 of 36 the same surface, 0 the same faces with vertices moved, 12 another retessellation (the genetic search's path follows the last bit of a fitness).
 
 The program's default (no `-ga`: the greedy search, then `-add`'s division of long edges), which recon-all never calls, on the same steps' rebuilt inputs (`greedy.py`, the official program against the port, one thread): **36 of 36** the same with `reproduce` (exit status, messages and the four outputs), the outputs the same in the default mode too on 36 (the official runs served by the oracle-output cache: not timed).
 
@@ -27,8 +29,8 @@ Two more golden tests on the same inputs: `mris_fix_topology_greedy_golden.rs` (
 
 `tests/parity/test_memory_peak.py::test_mris_fix_topology_replica_needs_no_more_memory_than_freesurfer` (recon-all's right-hemisphere call on ds000005 sub-01's classic inputs, one thread; the rule: at most 10 % above FreeSurfer's peak plus 8 MiB):
 
-- mris_fix_topology ds000005-rh (reproduce): 429.2 MiB, FreeSurfer 697.5 MiB.
-- mris_fix_topology ds000005-rh (fix): 428.5 MiB, FreeSurfer 697.5 MiB.
+- mris_fix_topology ds000005-rh (reproduce): 431.2 MiB, FreeSurfer 697.1 MiB.
+- mris_fix_topology ds000005-rh (fix): 431.2 MiB, FreeSurfer 697.1 MiB.
 
 ## Speed
 

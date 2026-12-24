@@ -720,13 +720,14 @@ def ants_program(
     outputs: list[str],
     n_threads: int = 1,
     upstream_defects: str = "fix",
-) -> tuple[int, str, str, dict[str, tuple[np.ndarray, np.ndarray, bytes]]]:
+) -> tuple[int, str, str, dict[str, Any]]:
     """Run ``ImageMath``, ``ThresholdImage``, ``MultiplyImages``, ``SmoothImage``, ``N4BiasFieldCorrection``,
     ``DenoiseImage``, ``ResampleImageBySpacing``, ``ResampleImage``, ``antsRegistration``,
     ``antsAI``, ``antsAffineInitializer`` or ``Atropos`` with ``args`` on in-memory ``inputs``
     (by placeholder name; a string value is a file the name stands for; other names are files);
-    writes to ``outputs`` names are returned:
-    ``(exit_code, stdout, stderr, {name: (data, ras_affine, descrip)})``. The program runs in
+    writes to ``outputs`` names (one ending in ``*`` is every name it begins) are returned:
+    ``(exit_code, stdout, stderr, {name: (data, ras_affine, descrip)})``, a text file's value its
+    text. The program runs in
     the D13 mode ``upstream_defects``; its notices are lines of ``stderr``."""
 
 def ants_file_program(

@@ -703,7 +703,7 @@ impl Coreg {
         {
             let env = r.env.clone();
             let (dir, threads) = (r.dir, r.threads);
-            let mut pg = Globals::new(g.mode());
+            let mut pg = g.renewed();
             pg.gdiag_no = g.gdiag_no;
             let mut f = |x: &[f32]| -> f32 {
                 if failed.is_some() {

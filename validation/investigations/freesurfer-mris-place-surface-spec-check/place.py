@@ -159,6 +159,8 @@ def prep(args: argparse.Namespace) -> int:
         "hinge",
         "nzr",
         "repulse",
+        "spring",
+        "intensity",
     )  # weights FreeSurfer keeps in single precision
     values |= {
         k: float(F(x)) if k in single else float(x) for k, x in (a.split("=") for a in args.set)

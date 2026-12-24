@@ -2,7 +2,7 @@
 """``specs/freesurfer-mris-place-surface.md`` §9 to §12 and §14, the calls recon-all's three placements do not make: the model beside FreeSurfer
 8.2.0's own program (closed: README.md).
 
-    more.py --model <binary> --work <folder> [recorded limits flair edges points fit longitudinal sick peaks peak myelin]
+    more.py --model <binary> --work <folder> [recorded limits flair edges points fit longitudinal sick peaks peak myelin spring values]
 
 ``recorded``: the surfaces recon-all ``-T2pial`` left of ds000256-sub-CTS203, both hemispheres (the recordings are only read, a copy is
 worked on). The others run the official program through the oracle cache, on one hemisphere of that copy (``FLAIR.mgz`` and the points
@@ -160,7 +160,7 @@ def recorded_lines(hemi: str) -> str:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)  # fmt: skip
-    ap.add_argument("cases", nargs="*", default=["recorded", "limits", "flair", "edges", "points", "fit", "longitudinal", "sick", "peaks", "peak", "myelin"])  # fmt: skip
+    ap.add_argument("cases", nargs="*", default=["recorded", "limits", "flair", "edges", "points", "fit", "longitudinal", "sick", "peaks", "peak", "myelin", "spring", "values"])  # fmt: skip
     ap.add_argument("--model", required=True)
     ap.add_argument("--work", required=True)
     args = ap.parse_args()
@@ -182,6 +182,8 @@ def main() -> int:
         "sick": ("rh", "white", [], ["--rip-wmsa", "--rip-lesion"]),
         "peaks": ("rh", "white", ["first_peak=3"], ["--first-peak-d1", "--first-peak-d2"]),
         "peak": ("rh", "pial.T1", ["first_peak=1"], ["--first-peak-d1"]),
+        "spring": ("rh", "white", ["spring=0.3"], ["--spring", "0.3"]),
+        "values": ("rh", "pial.T2", ["intensity=0.1"], ["--mmvol", str(m / "T2.mgz"), "T2", "--intensity", "0.1"]),
         "myelin": ("rh", "white", [], ["--alt-border-low", str(SICK / "label" / "rh.myelin.label"), "0.6", "--stopmask", str(SICK / "mri" / "stop.mgz")]),
     }  # fmt: skip
     extra = {

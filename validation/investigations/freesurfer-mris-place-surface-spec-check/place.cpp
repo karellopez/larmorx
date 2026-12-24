@@ -466,6 +466,17 @@ static V3 middle(int v, f32 &c) {
   V3 s = {0, 0, 0}; int k = 0; for (int j = 0; j < n1[v]; j++) { int w = nb[v][j]; if (still[w]) continue; s = s + (p[w] - p[v]); k++; }
   if (k) s = {s.x / k, s.y / k, s.z / k}; c = dot(s, n[v]); return s;
 }
+static f32 area_start = 0;  // the area the positioning began with
+static void whole_spring(f64 w) {  // --spring: towards the neighbours' middle, scaled by how much the surface has shrunk since the positioning began
+  if (!w) return;
+  const f32 k = sqrtf(area_start / total);
+  for (int v = 0; v < nv; v++) {
+    if (still[v]) continue;
+    V3 s = {0, 0, 0}; int c = 0; for (int j = 0; j < n1[v]; j++) { int u = nb[v][j]; if (still[u]) continue; s = s + (p[u] - p[v]); c++; }
+    if (c) s = {k * s.x / c, k * s.y / c, k * s.z / c};
+    d[v] = d[v] + V3{(f32)(s.x * w), (f32)(s.y * w), (f32)(s.z * w)};
+  }
+}
 static void normal_spring(f64 w) { if (w) for (int v = 0; v < nv; v++) if (!still[v]) { f32 c; middle(v, c); f64 k = w * c; d[v] = d[v] + V3{(f32)(k * n[v].x), (f32)(k * n[v].y), (f32)(k * n[v].z)}; } }
 static void tangential_spring(f64 w) { if (w) for (int v = 0; v < nv; v++) if (!still[v]) { f32 c; V3 s = middle(v, c); d[v] = d[v] + V3{(f32)(w * (s.x - c * n[v].x)), (f32)(w * (s.y - c * n[v].y)), (f32)(w * (s.z - c * n[v].z))}; } }
 static void curvature_term(f64 w) {
@@ -602,7 +613,9 @@ static f64 sse(f32 area0) {
   }
   for (int v = 0; v < nv; v++) { if (still[v]) continue; f64 a = 0; for (int j = 0; j < n1[v]; j++) { V3 e = p[nb[v][j]] - p[v]; f32 c = dot(e, n[v]); e = {e.x - c * n[v].x, e.y - c * n[v].y, e.z - c * n[v].z}; f32 l = dot(e, e); a += l; } spring += scale * a; }
   if (par["intensity"]) for (int v = 0; v < nv; v++) if (!still[v] && !(val[v] < 0)) { f64 q[3]; voxel(p[v].x, p[v].y, p[v].z, q); f64 e = val[v] - sample(moves, q); value += e * e; }
-  f64 s = (rep + par["tspring"] * spring) + par["intensity"] * value;
+  f64 whole = 0;
+  if (par["spring"]) for (int v = 0; v < nv; v++) { if (still[v]) continue; f64 a = 0; for (int j = 0; j < n1[v]; j++) { V3 e = p[nb[v][j]] - p[v]; f32 l = sqrtf(dot(e, e)); a += l * l; } whole += scale * a; }
+  f64 s = ((rep + par["spring"] * whole) + par["tspring"] * spring) + par["intensity"] * value;
   if (par["location"]) s = s + par["location"] * distances();
   return par["tps"] ? s + par["tps"] * aim_error() : s;
 }
@@ -650,13 +663,13 @@ static void step(f32 dt, f32 most, Table &t) {
 static int number = 0;  // the steps of all scales
 static void positioning(int averages, f64 sigma) {
   f64 dt = 0.5; int halvings = 0, limit = par.count("steps") ? (int)par["steps"] : 100;
-  std::fill(o.begin(), o.end(), V3{0, 0, 0}); metric(); f32 area0 = total;
+  std::fill(o.begin(), o.end(), V3{0, 0, 0}); metric(); f32 area0 = total; area_start = area0;
   Table fixed(1, other); { static std::vector<V3> both; both = other; both.insert(both.end(), p.begin(), p.end()); fixed = Table(1, both); vertices_into(fixed, other); }
   const bool place = par["location"] != 0; f64 r0 = place ? location_error() : rms_error(), e0 = sse(area0); printf("000: dt: 0.0000, sse=%2.1f, rms=%2.3f\n", (f32)e0, (f32)r0);
   for (int k = 0; k < limit; k++) {
     Table t(1, p); vertices_into(t, p); Table faces(1, p); for (int f = 0; f < nf; f++) put(faces, f, true);
-    std::fill(d.begin(), d.end(), V3{0, 0, 0});
-    location_term(par["location"]); intensity_term(par["intensity"], sigma); other_term(par["surf_repulse"], fixed); aim_term(par["tps"]); average(averages);
+    for (int v = 0; v < nv; v++) if (!still[v]) d[v] = {0, 0, 0};  // a vertex that has become still keeps its last step (its box: the text's §8.6)
+    location_term(par["location"]); intensity_term(par["intensity"], sigma); other_term(par["surf_repulse"], fixed); aim_term(par["tps"]); average(averages); whole_spring(par["spring"]);
     if (par["nzr"] > 0 || par["hinge"] > 0) edge_terms(par["nzr"], par["hinge"], number);
     if (par["repulse"]) repulsion_term(par["repulse"], t);
     normal_spring(par["nspring"]); curvature_term(par["curv"]); tangential_spring(par["tspring"]);
@@ -733,7 +746,8 @@ static void second_targets() {
       if (t2 && far_ > xsize && i > last && i > g.mean + 2 * g.sigma) { f64 u = t + 1; if (at_second(white[v].x + u * nx, white[v].y + u * ny, white[v].z + u * nz) < lo_in) { bad = true; break; } }
       last = i; if (i < lo_in || i > hi_in) { bad = true; break; }
     }
-    if (bad) { inwards++; targ[v] = {(f32)(x - nx * step / 2), (f32)(y - ny * step / 2), (f32)(z - nz * step / 2)}; found_once[v] = 1; continue; }
+    auto value_there = [&]() { val[v] = at_second(targ[v].x, targ[v].y, targ[v].z); val2[v] = 2; };  // what --intensity pulls at
+    if (bad) { inwards++; targ[v] = {(f32)(x - nx * step / 2), (f32)(y - ny * step / 2), (f32)(z - nz * step / 2)}; found_once[v] = 1; value_there(); continue; }
     out = false; bool beyond = false, found = true; f64 grazed = 0, before = in_map(P_, p[v].x, p[v].y, p[v].z, k);
     for (t = 0; t <= most; t += step) {
       x = p[v].x + t * n[v].x; y = p[v].y + t * n[v].y; z = p[v].z + t * n[v].z;
@@ -756,6 +770,7 @@ static void second_targets() {
     }
     if (found) { t -= step; outwards++; targ[v] = {(f32)(p[v].x + t * n[v].x), (f32)(p[v].y + t * n[v].y), (f32)(p[v].z + t * n[v].z)}; found_once[v] = 1; }
     else targ[v] = found_once[v] ? p[v] : begin[v];
+    value_there();
   }
   printf("%d surface locations found to contain inconsistent values (%d in, %d out)\n", inwards + outwards, inwards, outwards); fflush(stdout);
 }

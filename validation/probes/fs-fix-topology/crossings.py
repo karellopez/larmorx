@@ -53,7 +53,7 @@ def main() -> int:
     for kept in sorted(a.kept.glob("*.premesh")):
         run, _, number = kept.stem.rpartition("-")
         step = _recording(run).step(int(number))
-        name = next(k for k in step.after() if k.endswith(".orig.premesh"))
+        name = next(k for k in step.outputs if k.endswith(".orig.premesh"))
         d = ws / "oracles" / "inputs" / "fs-fix-topology-crossings" / f"{run}-{number}"
         shutil.rmtree(d, ignore_errors=True)
         d.mkdir(parents=True)

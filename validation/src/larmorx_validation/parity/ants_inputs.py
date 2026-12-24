@@ -53,7 +53,9 @@ BUILDERS: dict[str, tuple[str, Callable[[Path], None]]] = {}
 
 
 def builder(name: str):
-    """Register a builder of input ``name`` (written as ``<name>.nii.gz``)."""
+    """Register a builder of input ``name`` (written as ``<name>.nii.gz``); a name belongs to one."""
+    if name in BUILDERS:
+        raise ValueError(f"two builders of the generated input {name!r}")
 
     def register(build: Callable[[Path], None]):
         BUILDERS[name] = (" ".join((build.__doc__ or "").split()), build)

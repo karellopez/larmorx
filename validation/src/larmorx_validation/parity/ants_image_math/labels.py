@@ -52,17 +52,17 @@ def _put(name: str, doc: str, make, affine=AFFINE):
     build.__doc__ = doc
 
 
-_put("labels-a", "Five regions.", lambda: _regions(201))
-_put("labels-b", "The same regions, moved by 0.7 voxels.", lambda: _regions(201, shift=0.7))
-_put("labels-c", "The same regions, moved by -1.1 voxels.", lambda: _regions(201, shift=-1.1))
-_put("labels-flat-a", "Regions of a 2D image.", lambda: _regions(202, (24, 20)))
-_put("labels-flat-b", "The same, moved.", lambda: _regions(202, (24, 20), shift=0.8))
-_put("labels-flat-c", "The same, moved back.", lambda: _regions(202, (24, 20), shift=-0.8))
-_put("labels-4d", "Regions of a 4D image.", lambda: _regions(203, (9, 8, 8, 6)))
-_put("labels-4d-b", "The same, moved.", lambda: _regions(203, (9, 8, 8, 6), shift=0.6))
-_put("labels-fractions", "Labels with fractions, some below 0.", lambda: _regions(201) * 0.75 - 0.75)  # fmt: skip
-_put("labels-gap", "Regions without the label 2.", lambda: np.where(_regions(201) == 2, 0, _regions(201)))  # fmt: skip
-_put("labels-none", "No label.", lambda: np.zeros(SHAPE))
+_put("regions-a", "Five regions.", lambda: _regions(201))
+_put("regions-b", "The same regions, moved by 0.7 voxels.", lambda: _regions(201, shift=0.7))
+_put("regions-c", "The same regions, moved by -1.1 voxels.", lambda: _regions(201, shift=-1.1))
+_put("regions-flat-a", "Regions of a 2D image.", lambda: _regions(202, (24, 20)))
+_put("regions-flat-b", "The same, moved.", lambda: _regions(202, (24, 20), shift=0.8))
+_put("regions-flat-c", "The same, moved back.", lambda: _regions(202, (24, 20), shift=-0.8))
+_put("regions-4d", "Regions of a 4D image.", lambda: _regions(203, (9, 8, 8, 6)))
+_put("regions-4d-b", "The same, moved.", lambda: _regions(203, (9, 8, 8, 6), shift=0.6))
+_put("regions-fractions", "Labels with fractions, some below 0.", lambda: _regions(201) * 0.75 - 0.75)  # fmt: skip
+_put("regions-gap", "Regions without the label 2.", lambda: np.where(_regions(201) == 2, 0, _regions(201)))  # fmt: skip
+_put("regions-none", "No label.", lambda: np.zeros(SHAPE))
 
 
 def _values(seed: int, shape=SHAPE) -> np.ndarray:
@@ -93,12 +93,12 @@ def _clusters() -> np.ndarray:
 _put("label-clusters", "Clusters of 1, 8, 27, 27 and 64 voxels.", _clusters)
 _put("label-cluster-mask", "A mask without the last columns.", lambda: (np.indices(SHAPE)[0] < 12) * 1.0)  # fmt: skip
 
-A, B, C = "{gen:labels-a}", "{gen:labels-b}", "{gen:labels-c}"
-FA, FB, FC = "{gen:labels-flat-a}", "{gen:labels-flat-b}", "{gen:labels-flat-c}"
-D4, D4B = "{gen:labels-4d}", "{gen:labels-4d-b}"
+A, B, C = "{gen:regions-a}", "{gen:regions-b}", "{gen:regions-c}"
+FA, FB, FC = "{gen:regions-flat-a}", "{gen:regions-flat-b}", "{gen:regions-flat-c}"
+D4, D4B = "{gen:regions-4d}", "{gen:regions-4d-b}"
 V, VB, VC = "{gen:label-values}", "{gen:label-values-b}", "{gen:label-values-c}"
 VF = "{gen:label-values-flat}"
-NONE = "{gen:labels-none}"
+NONE = "{gen:regions-none}"
 
 
 def add(cid, category, description, op, *operands, out=None, outputs=None, **kw):
@@ -112,7 +112,7 @@ def add(cid, category, description, op, *operands, out=None, outputs=None, **kw)
 L = "label-stats"
 add(f"{L}/values", L, "volumes, masses and positions", "LabelStats", A, V, out="o.txt")
 add(f"{L}/no-values", L, "without values: masses of 0", "LabelStats", A, out="o.txt")
-add(f"{L}/fractions", L, "labels with fractions, below 0 too", "LabelStats", "{gen:labels-fractions}", V, out="o.txt")  # fmt: skip
+add(f"{L}/fractions", L, "labels with fractions, below 0 too", "LabelStats", "{gen:regions-fractions}", V, out="o.txt")  # fmt: skip
 add(f"{L}/2d", L, "a 2D image", "LabelStats", FA, VF, dim="2", out="o.txt")
 add(f"{L}/4d", L, "a 4D image", "LabelStats", D4, D4B, dim="4", out="o.txt")
 add(f"{L}/none", L, "no label: the header alone", "LabelStats", NONE, V, out="o.txt")
@@ -123,7 +123,7 @@ NAMES = (("names.txt", "One\nTwo Three\n  Four\n"),)
 add(f"{R}/values", R, "four named regions", "ROIStatistics", "{tmp}/names.txt", A, V, files=NAMES, out="o.csv")  # fmt: skip
 add(f"{R}/no-values", R, "without values: the labels themselves", "ROIStatistics", "{tmp}/names.txt", A, files=NAMES, out="o.csv")  # fmt: skip
 add(f"{R}/few-names", R, "two names for four regions", "ROIStatistics", "{tmp}/names.txt", A, V, files=(("names.txt", "One Two"),), out="o.csv")  # fmt: skip
-add(f"{R}/gap", R, "a region without a voxel: 0/0", "ROIStatistics", "{tmp}/names.txt", "{gen:labels-gap}", V, files=NAMES, out="o.csv")  # fmt: skip
+add(f"{R}/gap", R, "a region without a voxel: 0/0", "ROIStatistics", "{tmp}/names.txt", "{gen:regions-gap}", V, files=NAMES, out="o.csv")  # fmt: skip
 add(f"{R}/no-file", R, "no file of names: the header alone", "ROIStatistics", "{missing:names.txt}", A, V, out="o.csv")  # fmt: skip
 add(f"{R}/2d", R, "a 2D image", "ROIStatistics", "{tmp}/names.txt", FA, VF, files=NAMES, dim="2", out="o.csv")  # fmt: skip
 add(f"{R}/4d", R, "a 4D image", "ROIStatistics", "{tmp}/names.txt", D4, D4B, files=NAMES, dim="4", out="o.csv")  # fmt: skip
@@ -165,8 +165,8 @@ add(f"{O}/dice", O, "the overlaps of two segmentations", "DiceAndMinDistSum", A,
 add(f"{O}/distances", O, "with the distances and their image", "DiceAndMinDistSum", A, B, "{out:d.nii.gz}", out="o.txt", outputs=(*FILES, "d.nii.gz"))  # fmt: skip
 add(f"{O}/2d", O, "2D images", "DiceAndMinDistSum", FA, FB, "{out:d.nii.gz}", dim="2", out="o.txt", outputs=(*FILES, "d.nii.gz"))  # fmt: skip
 add(f"{O}/4d", O, "4D images", "DiceAndMinDistSum", D4, D4B, "{out:d.nii.gz}", dim="4", out="o.txt", outputs=(*FILES, "d.nii.gz"))  # fmt: skip
-add(f"{O}/missing-label", O, "a label only one of them has", "DiceAndMinDistSum", A, "{gen:labels-gap}", out="o.txt", outputs=FILES)  # fmt: skip
-add(f"{O}/fractions", O, "labels with fractions and below 0", "DiceAndMinDistSum", "{gen:labels-fractions}", "{gen:labels-fractions}", out="o.txt", outputs=FILES)  # fmt: skip
+add(f"{O}/missing-label", O, "a label only one of them has", "DiceAndMinDistSum", A, "{gen:regions-gap}", out="o.txt", outputs=FILES)  # fmt: skip
+add(f"{O}/fractions", O, "labels with fractions and below 0", "DiceAndMinDistSum", "{gen:regions-fractions}", "{gen:regions-fractions}", out="o.txt", outputs=FILES)  # fmt: skip
 add(f"{O}/nothing-shared", O, "no label in both: no table", "DiceAndMinDistSum", A, NONE, out="o.txt", outputs=("o.txt", "omds.nii.gz", "odice.nii.gz"))  # fmt: skip
 add(f"{O}/one-image", O, "one image: ANTs crashes", "DiceAndMinDistSum", A, out="o.txt", expect="error")  # fmt: skip
 
@@ -200,7 +200,7 @@ NUMBERED = tuple(f"o000{k}.nii.gz" for k in range(1, 5))
 add(f"{P}/three", P, "three segmentations", "STAPLE", "0.5", A, B, C, out="o.nii.gz", outputs=NUMBERED)  # fmt: skip
 add(f"{P}/confidence", P, "a confidence weight of 1", "STAPLE", "1", A, B, C, out="o.nii.gz", outputs=NUMBERED)  # fmt: skip
 add(f"{P}/2d", P, "2D segmentations", "STAPLE", "0.5", FA, FB, FC, dim="2", out="o.nii.gz", outputs=NUMBERED)  # fmt: skip
-add(f"{P}/gap", P, "a label nobody drew: NaN in ANTs (ANTS-195)", "STAPLE", "0.5", "{gen:labels-gap}", "{gen:labels-gap}", out="o.nii.gz", outputs=NUMBERED)  # fmt: skip
+add(f"{P}/gap", P, "a label nobody drew: NaN in ANTs (ANTS-195)", "STAPLE", "0.5", "{gen:regions-gap}", "{gen:regions-gap}", out="o.nii.gz", outputs=NUMBERED)  # fmt: skip
 add(f"{P}/other-size", P, "segmentations of two sizes: ITK throws", "STAPLE", "0.5", A, "{gen:tables-segmentation}", out="o.nii.gz", outputs=NUMBERED, expect="error")  # fmt: skip
 
 G = "correlation-voting"

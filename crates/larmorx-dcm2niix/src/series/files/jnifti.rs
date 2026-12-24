@@ -349,7 +349,7 @@ pub(super) fn write_text(path: &Path, image: &Picture) -> io::Result<()> {
     let mut letters = Base64::new(&mut file);
     let parts = told.voxels(image);
     match level {
-        Some(level) => drop(zlib(&mut letters, &parts, level)?),
+        Some(level) => drop(zlib(&mut letters, &parts, level, image.options)?),
         None => pieces(&parts, |piece| letters.write_all(piece))?,
     }
     letters.finish()?;
@@ -574,7 +574,7 @@ pub(super) fn write_binary(path: &Path, image: &Picture) -> io::Result<()> {
         let wide = image.voxels.len() as u64 > i32::MAX as u64 && image.fix();
         out.count(0, wide);
         file.write_all(&out.0)?;
-        let n = zlib(&mut file, &parts, level)?;
+        let n = zlib(&mut file, &parts, level, image.options)?;
         file.write_all(b"}}")?;
         out.0.clear();
         out.count(n, wide);

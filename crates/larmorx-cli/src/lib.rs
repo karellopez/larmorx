@@ -714,6 +714,25 @@ mod tests {
         )
     }
 
+    /// A program in a family's place takes its own arguments, and larmorx's options before it.
+    #[test]
+    fn a_program_has_no_family() {
+        let (code, out, _) = run_capture(&["larmorx", "dcm2niix", "--version"]);
+        assert_eq!(code, 3, "{out}");
+        assert!(out.ends_with("v1.0.20241211\n"), "{out}");
+        let xml = |mode| {
+            let args = ["lx", "--upstream-defects", mode, "dcm2niix", "--xml"];
+            run_capture(&args).1
+        };
+        assert!(xml("fix").contains("<?xml version=\"1.0\""));
+        assert!(xml("reproduce").contains("<?xml version=1.0 "));
+        let (_, help, _) = run_capture(&["larmorx", "--help"]);
+        for (name, what) in PROGRAMS {
+            assert!(help.contains(name) && help.contains(what));
+            assert!(FAMILIES.iter().all(|(family, _)| family != name));
+        }
+    }
+
     #[test]
     fn version_flags_print_the_version() {
         for flag in ["--version", "-V"] {

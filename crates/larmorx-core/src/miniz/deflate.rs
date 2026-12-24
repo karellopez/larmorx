@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 //! miniz 1.15's compressor (Rich Geldreich, `miniz.c` v1.15; public domain, the Unlicense; NOTICE):
 //! `tdefl_compress` with its two parsers, its blocks and Huffman codes, as `mz_deflate` runs it at
-//! levels 1 to 10: the same bytes for the same data, however it is cut into pieces.
+//! levels 1 to 10: the same bytes for the same data, however it is cut into pieces, on any number of
+//! threads.
 //!
 //! The Huffman code lengths come from A. Moffat and J. Katajainen's in-place method (1996), as in miniz.
 //! Left out: what no level uses (runs only, no long matches, blocks of one kind, flushes in between).
 
+mod side_by_side;
+
 use std::sync::LazyLock;
+
+use side_by_side::Threads;
 
 const WINDOW: usize = 32768;
 const MASK: usize = WINDOW - 1;
@@ -225,23 +230,72 @@ impl Bits {
             self.put(0, 8 - self.n, out);
         }
     }
+
+    /// A block of bytes as they are, after the bit that tells whether it is the last.
+    fn as_they_are(&mut self, parts: [&[u8]; 2], out: &mut Vec<u8>) {
+        self.put(0, 2, out);
+        self.fill(out);
+        let n = parts.iter().map(|part| part.len()).sum::<usize>() as u32;
+        self.put(n & 0xffff, 16, out);
+        self.put(!n & 0xffff, 16, out);
+        parts.iter().for_each(|part| out.extend_from_slice(part));
+    }
+
+    /// Bits that were put together from a byte's beginning: `bytes`, then what `rest` holds.
+    fn join(&mut self, bytes: &[u8], rest: Bits, out: &mut Vec<u8>) {
+        if self.n == 0 {
+            out.extend_from_slice(bytes);
+        } else {
+            let (eights, last) = bytes.as_chunks::<8>();
+            for eight in eights {
+                let more = u64::from_le_bytes(*eight);
+                out.extend((self.held | more << self.n).to_le_bytes());
+                self.held = more >> (64 - self.n);
+            }
+            last.iter().for_each(|&b| self.put(b.into(), 8, out));
+        }
+        self.put(rest.held as u32, rest.n, out);
+    }
 }
 
-/// A stream being compressed: raw deflate data (RFC 1951), without zlib's or gzip's frame.
-pub struct Deflater {
+/// What reads the data: the window, the places of every three bytes, and the match kept back.
+struct Parser {
     /// How many places are looked at for a match, and once 32 bytes are found.
     probes: [u32; 2],
     fast: bool,
     greedy: bool,
     window: Box<[u8; WINDOW + MOST - 1]>,
     next: Box<[u16; WINDOW]>,
-    hash: Box<[u16; 1 << HASH_BITS]>,
+    hash: Box<Heads>,
     /// The next byte to be told, counted from the beginning (as the original: 32 bits).
     at: u32,
     ahead: usize,
     /// Bytes of the window that matches may reach back to.
     behind: usize,
-    /// The block's literals and matches: a byte of eight flags before each eight.
+    /// A match kept until the one at the next byte is known: distance, length and the byte.
+    saved: (usize, usize, u8),
+}
+
+/// The last place of every three bytes, by their hash.
+type Heads = [u16; 1 << HASH_BITS];
+
+fn hash_of(three: [u8; 3]) -> usize {
+    let [a, b, c] = three.map(usize::from);
+    ((a << (2 * HASH_SHIFT)) ^ (b << HASH_SHIFT) ^ c) & ((1 << HASH_BITS) - 1)
+}
+
+/// Where literals and matches go as they are found.
+trait Sink {
+    fn literal(&mut self, byte: u8);
+    /// `kept`: the match began at the byte before the parser's.
+    fn matched(&mut self, len: usize, distance: usize, kept: bool);
+    /// After each step of the parser.
+    fn after(&mut self, parser: &Parser);
+}
+
+/// A block's literals and matches, and the bits written so far.
+struct Block {
+    /// A byte of eight flags before each eight.
     codes: Box<[u8; CODES]>,
     codes_at: usize,
     flags_at: usize,
@@ -250,9 +304,35 @@ pub struct Deflater {
     block_begins: u32,
     lengths: Code<288>,
     distances: Code<32>,
-    /// A match kept until the one at the next byte is known: distance, length and the byte.
-    saved: (usize, usize, u8),
     bits: Bits,
+}
+
+/// A block and where its bytes go once it is full.
+struct Writing<'a>(&'a mut Block, &'a mut Vec<u8>);
+
+impl Sink for Writing<'_> {
+    fn literal(&mut self, byte: u8) {
+        self.0.literal(byte);
+    }
+
+    fn matched(&mut self, len: usize, distance: usize, _: bool) {
+        self.0.matched(len, distance);
+    }
+
+    fn after(&mut self, parser: &Parser) {
+        if self.0.full(parser.fast) {
+            let state = (parser.at, parser.behind);
+            self.0
+                .write(false, state, |at, n| parser.bytes(at, n), self.1);
+        }
+    }
+}
+
+/// A stream being compressed: raw deflate data (RFC 1951), without zlib's or gzip's frame.
+pub struct Deflater {
+    parser: Parser,
+    block: Block,
+    side_by_side: Option<Threads>,
 }
 
 fn room<const N: usize, T: Copy + Default>() -> Box<[T; N]> {
@@ -263,9 +343,48 @@ fn room<const N: usize, T: Copy + Default>() -> Box<[T; N]> {
 impl Deflater {
     /// `level`: 1 (fast) to 10 (small); 6 is miniz's usual one.
     pub fn new(level: u32) -> Deflater {
+        Deflater {
+            parser: Parser::new(level),
+            block: Block::new(),
+            side_by_side: None,
+        }
+    }
+
+    /// Works on parts of the data side by side, on the threads of the pool it is called in (level 1, whose
+    /// table hangs on every match before, stays on one). The bytes are the same.
+    pub fn on_threads(mut self, n: usize) -> Deflater {
+        self.side_by_side = (n > 1 && !self.parser.fast).then(|| Threads::new(n));
+        self
+    }
+
+    /// Takes more data; compressed bytes are added to `out` as blocks fill.
+    pub fn compress(&mut self, data: &[u8], out: &mut Vec<u8>) {
+        match &mut self.side_by_side {
+            Some(threads) => threads.take(data, &mut self.parser, &mut self.block, out),
+            None => self
+                .parser
+                .parse(data, false, &mut Writing(&mut self.block, out)),
+        }
+    }
+
+    /// The end: every byte that is left.
+    pub fn finish(mut self, out: &mut Vec<u8>) {
+        let rest = self.side_by_side.take();
+        let rest = rest.map(|t| t.rest(&mut self.parser, &mut self.block, out));
+        let rest = rest.unwrap_or_default();
+        let (parser, block) = (&mut self.parser, &mut self.block);
+        parser.parse(&rest, true, &mut Writing(block, out));
+        let state = (parser.at, parser.behind);
+        block.write(true, state, |at, n| parser.bytes(at, n), out);
+        block.bits.fill(out);
+    }
+}
+
+impl Parser {
+    fn new(level: u32) -> Parser {
         let level = level.clamp(1, 10);
         let probes = PROBES[level as usize];
-        Deflater {
+        Parser {
             probes: [1 + probes.div_ceil(3), 1 + (probes >> 2).div_ceil(3)],
             fast: level == 1,
             greedy: level <= 3,
@@ -275,71 +394,23 @@ impl Deflater {
             at: 0,
             ahead: 0,
             behind: 0,
-            codes: room(),
-            codes_at: 1,
-            flags_at: 0,
-            flags_left: 8,
-            block_bytes: 0,
-            block_begins: 0,
-            lengths: Code::default(),
-            distances: Code::default(),
             saved: (0, 0, 0),
-            bits: Bits::default(),
         }
     }
 
-    /// Takes more data; compressed bytes are added to `out` as blocks fill.
-    pub fn compress(&mut self, data: &[u8], out: &mut Vec<u8>) {
-        self.parse(data, false, out);
-    }
-
-    /// The end: every byte that is left.
-    pub fn finish(mut self, out: &mut Vec<u8>) {
-        self.parse(&[], true, out);
-        self.block(true, out);
-        self.bits.fill(out);
-    }
-
-    fn parse(&mut self, data: &[u8], end: bool, out: &mut Vec<u8>) {
+    fn parse(&mut self, mut data: &[u8], end: bool, sink: &mut impl Sink) {
         if self.fast {
-            self.parse_fast(data, end, out);
+            self.parse_fast(data, end, sink);
         } else {
-            self.parse_lazy(data, end, out);
+            self.parse_lazy(&mut data, end, u64::MAX, sink);
         }
     }
 
-    fn flag(&mut self, is_match: bool) {
-        let flags = &mut self.codes[self.flags_at];
-        *flags = (*flags >> 1) | (u8::from(is_match) << 7);
-        self.flags_left -= 1;
-        if self.flags_left == 0 {
-            self.flags_left = 8;
-            self.flags_at = self.codes_at;
-            self.codes_at += 1;
-        }
-    }
-
-    fn literal(&mut self, byte: u8) {
-        self.block_bytes += 1;
-        self.codes[self.codes_at] = byte;
-        self.codes_at += 1;
-        self.flag(false);
-        let count = &mut self.lengths.count[usize::from(byte)];
-        *count = count.wrapping_add(1);
-    }
-
-    fn matched(&mut self, len: usize, distance: usize) {
-        self.block_bytes += len;
-        let [low, high] = ((distance - 1) as u16).to_le_bytes();
-        let code = [(len - LEAST) as u8, low, high];
-        self.codes[self.codes_at..self.codes_at + 3].copy_from_slice(&code);
-        self.codes_at += 3;
-        self.flag(true);
-        let symbols = &*SYMBOLS;
-        let count = &mut self.distances.count[usize::from(symbols.distance(distance - 1).0)];
-        *count = count.wrapping_add(1);
-        let count = &mut self.lengths.count[usize::from(symbols.length[len - LEAST].0)];
-        *count = count.wrapping_add(1);
+    /// Bytes of the window, the older part first.
+    fn bytes(&self, at: u32, n: usize) -> [&[u8]; 2] {
+        let from = at as usize & MASK;
+        let first = n.min(WINDOW - from);
+        [&self.window[from..from + first], &self.window[..n - first]]
     }
 
     /// A byte of the window, and of the piece after it that repeats its beginning.
@@ -433,10 +504,8 @@ impl Deflater {
             if self.ahead + self.behind >= LEAST {
                 let from = end.wrapping_sub(2);
                 let at = from as usize;
-                let hash = (u32::from(self.window[at & MASK]) << (2 * HASH_SHIFT))
-                    ^ (u32::from(self.window[(at + 1) & MASK]) << HASH_SHIFT)
-                    ^ u32::from(byte);
-                let head = &mut self.hash[hash as usize & ((1 << HASH_BITS) - 1)];
+                let before = [self.window[at & MASK], self.window[(at + 1) & MASK]];
+                let head = &mut self.hash[hash_of([before[0], before[1], byte])];
                 self.next[at & MASK] = *head;
                 *head = from as u16;
             }
@@ -446,9 +515,11 @@ impl Deflater {
 
     /// Levels 2 and on: a match is kept back until the next byte's is known to be no longer (but
     /// for levels 2 and 3).
-    fn parse_lazy(&mut self, mut data: &[u8], end: bool, out: &mut Vec<u8>) {
-        while !data.is_empty() || (end && self.ahead > 0) {
-            data = self.fill(data);
+    /// Stops once `most` bytes are told.
+    fn parse_lazy(&mut self, data: &mut &[u8], end: bool, most: u64, sink: &mut impl Sink) {
+        let mut done = 0;
+        while done < most && (!data.is_empty() || (end && self.ahead > 0)) {
+            *data = self.fill(data);
             self.behind = self.behind.min(WINDOW - self.ahead);
             if !end && self.ahead < MOST {
                 break;
@@ -463,33 +534,30 @@ impl Deflater {
             let mut step = 1;
             if saved_len > 0 {
                 if len > saved_len {
-                    self.literal(saved_byte);
+                    sink.literal(saved_byte);
                     if len >= 128 {
-                        self.matched(len, distance);
+                        sink.matched(len, distance, false);
                         self.saved.1 = 0;
                         step = len;
                     } else {
                         self.saved = (distance, len, byte);
                     }
                 } else {
-                    self.matched(saved_len, saved_distance);
+                    sink.matched(saved_len, saved_distance, true);
                     step = saved_len - 1;
                     self.saved.1 = 0;
                 }
             } else if distance == 0 {
-                self.literal(byte);
+                sink.literal(byte);
             } else if self.greedy || len >= 128 {
-                self.matched(len, distance);
+                sink.matched(len, distance, false);
                 step = len;
             } else {
                 self.saved = (distance, len, byte);
             }
             self.advance(step);
-            let expands =
-                self.block_bytes > 31 * 1024 && (self.codes_at * 115) >> 7 >= self.block_bytes;
-            if self.codes_at > CODES - 8 || expands {
-                self.block(false, out);
-            }
+            sink.after(self);
+            done += step as u64;
         }
     }
 
@@ -500,7 +568,7 @@ impl Deflater {
     }
 
     /// Level 1: the last place with the same three bytes, nothing kept back.
-    fn parse_fast(&mut self, mut data: &[u8], end: bool, out: &mut Vec<u8>) {
+    fn parse_fast(&mut self, mut data: &[u8], end: bool, sink: &mut impl Sink) {
         while !data.is_empty() || (end && self.ahead > 0) {
             let (mut now, rest) = data.split_at(data.len().min(AHEAD - self.ahead));
             data = rest;
@@ -544,33 +612,109 @@ impl Deflater {
                     }
                 }
                 if len == 1 {
-                    self.literal(first as u8);
+                    sink.literal(first as u8);
                 } else {
-                    self.matched(len, distance);
+                    sink.matched(len, distance, false);
                 }
                 self.advance(len);
-                if self.codes_at > CODES - 8 {
-                    self.block(false, out);
-                }
+                sink.after(self);
             }
             while self.ahead > 0 {
-                self.literal(self.window[self.at as usize & MASK]);
+                sink.literal(self.window[self.at as usize & MASK]);
                 self.advance(1);
-                if self.codes_at > CODES - 8 {
-                    self.block(false, out);
-                }
+                sink.after(self);
             }
         }
     }
+}
 
-    /// Writes the block told so far: compressed, or as it is where that is shorter.
-    fn block(&mut self, last: bool, out: &mut Vec<u8>) {
+impl Block {
+    fn new() -> Block {
+        Block {
+            codes: room(),
+            codes_at: 1,
+            flags_at: 0,
+            flags_left: 8,
+            block_bytes: 0,
+            block_begins: 0,
+            lengths: Code::default(),
+            distances: Code::default(),
+            bits: Bits::default(),
+        }
+    }
+
+    /// Whether the block is written before more is told: its room is used up, or, but for level 1, it
+    /// does not get shorter.
+    fn full(&self, fast: bool) -> bool {
+        let expands =
+            !fast && self.block_bytes > 31 * 1024 && (self.codes_at * 115) >> 7 >= self.block_bytes;
+        self.codes_at > CODES - 8 || expands
+    }
+
+    fn flag(&mut self, is_match: bool) {
+        let flags = &mut self.codes[self.flags_at];
+        *flags = (*flags >> 1) | (u8::from(is_match) << 7);
+        self.flags_left -= 1;
+        if self.flags_left == 0 {
+            self.flags_left = 8;
+            self.flags_at = self.codes_at;
+            self.codes_at += 1;
+        }
+    }
+
+    fn literal(&mut self, byte: u8) {
+        self.block_bytes += 1;
+        self.codes[self.codes_at] = byte;
+        self.codes_at += 1;
+        self.flag(false);
+        let count = &mut self.lengths.count[usize::from(byte)];
+        *count = count.wrapping_add(1);
+    }
+
+    fn matched(&mut self, len: usize, distance: usize) {
+        self.block_bytes += len;
+        let [low, high] = ((distance - 1) as u16).to_le_bytes();
+        let code = [(len - LEAST) as u8, low, high];
+        self.codes[self.codes_at..self.codes_at + 3].copy_from_slice(&code);
+        self.codes_at += 3;
+        self.flag(true);
+        let symbols = &*SYMBOLS;
+        let count = &mut self.distances.count[usize::from(symbols.distance(distance - 1).0)];
+        *count = count.wrapping_add(1);
+        let count = &mut self.lengths.count[usize::from(symbols.length[len - LEAST].0)];
+        *count = count.wrapping_add(1);
+    }
+
+    /// Writes the block told so far: compressed, or as it is where that is shorter. `reach`: the place
+    /// after everything told and kept back, and how far the window reaches back then; `window`: gives the
+    /// bytes from a place on.
+    fn write<'w>(
+        &mut self,
+        last: bool,
+        reach: (u32, usize),
+        window: impl Fn(u32, usize) -> [&'w [u8]; 2],
+        out: &mut Vec<u8>,
+    ) {
+        let mut bits = std::mem::take(&mut self.bits);
+        bits.put(u32::from(last), 1, out);
+        let (begins, before) = (out.len(), bits);
+        self.bits = bits;
+        self.code(out);
+        if self.expands(out.len() - begins, reach) {
+            out.truncate(begins);
+            self.bits = before;
+            let parts = window(self.block_begins, self.block_bytes);
+            self.bits.as_they_are(parts, out);
+        }
+        self.clear();
+    }
+
+    /// The block's codes and what they stand for, behind the bits held.
+    fn code(&mut self, out: &mut Vec<u8>) {
         // (The flags that are left stay below those told.)
         let flags = &mut self.codes[self.flags_at];
         *flags = flags.checked_shr(self.flags_left).unwrap_or(0);
         self.codes_at -= usize::from(self.flags_left == 8);
-        self.bits.put(u32::from(last), 1, out);
-        let (begins, before) = (out.len(), self.bits);
         if self.block_bytes < 48 {
             self.usual_codes();
             self.bits.put(1, 2, out);
@@ -578,19 +722,15 @@ impl Deflater {
             self.own_codes(out);
         }
         self.write_codes(out);
-        let whole = self.at.wrapping_sub(self.block_begins) as usize <= self.behind;
-        if self.block_bytes > 0 && out.len() - begins + 1 >= self.block_bytes && whole {
-            out.truncate(begins);
-            self.bits = before;
-            self.bits.put(0, 2, out);
-            self.bits.fill(out);
-            let n = self.block_bytes as u32;
-            self.bits.put(n & 0xffff, 16, out);
-            self.bits.put(!n & 0xffff, 16, out);
-            for i in 0..self.block_bytes {
-                out.push(self.window[(self.block_begins as usize + i) & MASK]);
-            }
-        }
+    }
+
+    /// Whether `written` whole bytes are no fewer than the data's own, which the window still holds.
+    fn expands(&self, written: usize, (at, behind): (u32, usize)) -> bool {
+        let whole = at.wrapping_sub(self.block_begins) as usize <= behind;
+        self.block_bytes > 0 && written + 1 >= self.block_bytes && whole
+    }
+
+    fn clear(&mut self) {
         self.lengths.count = [0; 288];
         self.distances.count = [0; 32];
         (self.codes_at, self.flags_at, self.flags_left) = (1, 0, 8);
@@ -763,6 +903,7 @@ mod tests {
     use super::super::{InflateStream, MZ_DEFAULT_WINDOW_BITS, MZ_FINISH, MZ_STREAM_END};
     use super::*;
     use crate::defects::UpstreamDefects;
+    use crate::parallel::with_threads;
     use crate::zlib::crc32;
 
     /// Noise, runs, a ramp, few values, an image of 16 bits, repeats at a distance, words, long codes.
@@ -828,6 +969,28 @@ mod tests {
             }
         }
         assert_eq!(found, EXPECTED);
+    }
+
+    /// A run whose parts never meet, few values, an image, repeats at a distance.
+    #[test]
+    fn the_same_bytes_on_threads() {
+        for (kind, level) in [(1, 6), (3, 2), (4, 6), (5, 9)] {
+            let mut data = made(kind, 800_000);
+            data[300_000..300_700].fill(9);
+            let one = packed(&data, level, 1 << 20);
+            for piece in [1 << 20, 77_777] {
+                let three = with_threads(3, || {
+                    let mut out = Vec::new();
+                    let mut deflater = Deflater::new(level).on_threads(3);
+                    for piece in data.chunks(piece) {
+                        deflater.compress(piece, &mut out);
+                    }
+                    deflater.finish(&mut out);
+                    out
+                });
+                assert!(three.unwrap() == one, "{kind} {level} {piece}");
+            }
+        }
     }
 
     const EXPECTED: &str = "\

@@ -55,9 +55,11 @@ int main(int argc, char **argv) {
 """
 
 
-def made(seed: int) -> bytes:
+def made(seed: int, large: bool = False) -> bytes:
     r, rng = random.Random(seed), np.random.default_rng(seed)
     n = r.choice([0, 1, 2, 3, 4, 40, 47, 48, 300, 352, 5000, 32768, 33000, 70000, 300000, 3000000])
+    if large:  # 512 KiB is the least that is shared
+        n = r.choice([524288, 524546, 786432, r.randint(500_000, 4_000_000)])
     n = max(0, n + r.randint(-3, 3))
 
     def piece(n: int) -> bytes:
@@ -98,6 +100,8 @@ def main() -> int:
     ap.add_argument("--count", type=int, default=2000)
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--files", nargs="+", type=Path)
+    ap.add_argument("--threads", type=int, default=1)
+    ap.add_argument("--large", action="store_true", help="data that is worth several threads only")
     ap.add_argument("--port", type=Path, default=WORKTREE / "target/release/examples/miniz_deflate")
     args = ap.parse_args()
     with tempfile.TemporaryDirectory() as scratch:
@@ -109,9 +113,9 @@ def main() -> int:
 
         def one(case: tuple) -> tuple[bool, str, int, int]:
             source, level, piece = case
-            data = source.read_bytes() if isinstance(source, Path) else made(source)
+            data = source.read_bytes() if isinstance(source, Path) else made(source, args.large)
             theirs = subprocess.run([program, str(level)], input=data, capture_output=True).stdout
-            command = [args.port, str(level), str(piece)]
+            command = [args.port, str(level), str(piece), str(args.threads)]
             ours = subprocess.run(command, input=data, capture_output=True).stdout
             whole = zlib.decompress(ours, -15) == data if ours else False
             if isinstance(source, Path):

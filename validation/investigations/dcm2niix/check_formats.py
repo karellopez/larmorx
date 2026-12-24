@@ -128,11 +128,19 @@ def check(path: Path, nifti: Path) -> str:
     data, want = (np.squeeze(v) for v in (data, want))
     if data.shape != want.shape:
         return f"sizes {data.shape} {want.shape}"
-    if not np.allclose(data, want, rtol=1e-5, atol=1e-4 * abs(slope), equal_nan=True):
+    # (An image set straight after a tilt is rounded after its scale was applied, or before.)
+    apart = 1 + 1e-4 if "_Tilt" in nifti.name else 1e-4
+    if not np.allclose(data, want, rtol=1e-5, atol=apart * abs(slope), equal_nan=True):
         return "values"
-    if not np.allclose(affine, image.affine, atol=2e-3, rtol=1e-4):
+    # (nibabel takes another place where the header says that this one is not the scanner's.)
+    placed = image.header.get_sform()
+    if not np.allclose(affine, placed, atol=2e-3, rtol=1e-4):
         return "place"
-    told = directions(image.affine, base)
+    told = directions(placed, base)
+    if (
+        told is not None and table is None and not told.any()
+    ):  # no weighting: tables beside each format
+        table = directions(placed, Path(str(path)[: -len(path.suffix)]))
     if (told is None) != (table is None):
         return "gradients missing" if table is None else "gradients of nothing"
     if told is not None:

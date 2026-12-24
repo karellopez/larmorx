@@ -15,6 +15,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use larmorx_core::miniz::deflate::Deflater;
+use larmorx_core::parallel::resolve_threads;
 use larmorx_core::zlib::{adler32, crc32};
 
 use super::Options;
@@ -137,14 +138,25 @@ fn pieces(parts: &[Part], mut take: impl FnMut(&[u8]) -> io::Result<()>) -> io::
     Ok(())
 }
 
+/// miniz's compressor on the threads of a conversion; its bytes do not depend on them.
+fn deflater(level: u32, options: &Options) -> Deflater {
+    Deflater::new(level).on_threads(resolve_threads(options.n_threads))
+}
+
 /// A gzip file (RFC 1952) as the original's own compressor writes it (`writeNiiGz`): miniz's bytes, no
 /// name, no time. The compressed bytes go to the file as they are made, not into memory first.
 /// `counted`: bytes that count for the check sum and are not in the file.
-fn gzip(file: &mut impl Write, parts: &[Part], counted: &[u8], level: u32) -> io::Result<()> {
+fn gzip(
+    file: &mut impl Write,
+    parts: &[Part],
+    counted: &[u8],
+    level: u32,
+    options: &Options,
+) -> io::Result<()> {
     let mut out = vec![0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0xff];
     // (The original takes 10 for 9 and what is above for its default.)
     let level = if level > 10 { 6 } else { level.min(9) };
-    let mut deflater = Deflater::new(level);
+    let mut deflater = deflater(level, options);
     let (mut sum, mut size) = (0, 0u64);
     pieces(parts, |piece| {
         sum = crc32(sum, Some(piece));
@@ -166,9 +178,9 @@ fn gzip(file: &mut impl Write, parts: &[Part], counted: &[u8], level: u32) -> io
 }
 
 /// A zlib stream (RFC 1950) with miniz's bytes; gives its length.
-fn zlib(file: &mut impl Write, parts: &[Part], level: u32) -> io::Result<u64> {
+fn zlib(file: &mut impl Write, parts: &[Part], level: u32, options: &Options) -> io::Result<u64> {
     let mut out = vec![0x78, 1];
-    let mut deflater = Deflater::new(level.min(10));
+    let mut deflater = deflater(level.min(10), options);
     let (mut sum, mut size) = (1, 0);
     pieces(parts, |piece| {
         sum = adler32(sum, Some(piece));
@@ -185,10 +197,10 @@ fn zlib(file: &mut impl Write, parts: &[Part], level: u32) -> io::Result<u64> {
 }
 
 /// A file of these parts, compressed or not.
-fn store(path: &Path, parts: &[Part], level: Option<u32>) -> io::Result<()> {
+fn store(path: &Path, parts: &[Part], level: Option<u32>, options: &Options) -> io::Result<()> {
     let mut file = File::create(path)?;
     match level {
-        Some(level) => gzip(&mut file, parts, &[], level),
+        Some(level) => gzip(&mut file, parts, &[], level, options),
         None => pieces(parts, |piece| file.write_all(piece)),
     }
 }
@@ -211,7 +223,7 @@ pub(super) fn write(path: &Path, image: &Picture) -> io::Result<PathBuf> {
                 image.header.to_bytes()
             };
             let parts = [header[..].into(), [0; 4][..].into(), image.voxels(turned)];
-            store(&at, &parts, options.gzip)?;
+            store(&at, &parts, options.gzip, options)?;
         }
         Format::Nrrd => nrrd::write(path, &at, image)?,
         Format::Mgh => mgh::write(&at, image)?,
@@ -247,7 +259,7 @@ mod tests {
     fn a_zlib_stream() {
         let data = vec![7u8; 70_000];
         let mut out = Vec::new();
-        let size = zlib(&mut out, &[data[..].into()], 6).unwrap();
+        let size = zlib(&mut out, &[data[..].into()], 6, &Options::default()).unwrap();
         assert_eq!(size, out.len() as u64);
         let mut inflate = larmorx_core::zlib::Inflate::init().unwrap();
         let mut back = vec![0; 80_000];

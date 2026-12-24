@@ -60,7 +60,13 @@ pub(super) fn write(path: &Path, image: &Picture) -> io::Result<()> {
     let parts = [out[..].into(), image.voxels(big), times[..].into()];
     match image.options.gzip {
         // The original ends the stream before the times, and counts them for its check sum.
-        Some(level) if !image.fix() => gzip(&mut File::create(path)?, &parts[..2], &times, level),
-        level => store(path, &parts, level),
+        Some(level) if !image.fix() => gzip(
+            &mut File::create(path)?,
+            &parts[..2],
+            &times,
+            level,
+            image.options,
+        ),
+        level => store(path, &parts, level, image.options),
     }
 }

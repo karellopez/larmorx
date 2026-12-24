@@ -49,10 +49,20 @@ pub(super) fn write(path: &Path, at: &Path, image: &Picture) -> io::Result<()> {
     if let Some(level) = image.options.gzip {
         let raw = with(path, ".raw.gz");
         let name = last_part(raw.as_os_str());
-        store(at, &[header(image, Some(name))[..].into()], None)?;
-        return store(&raw, &[voxels], Some(level));
+        store(
+            at,
+            &[header(image, Some(name))[..].into()],
+            None,
+            image.options,
+        )?;
+        return store(&raw, &[voxels], Some(level), image.options);
     }
-    store(at, &[header(image, None)[..].into(), voxels], None)
+    store(
+        at,
+        &[header(image, None)[..].into(), voxels],
+        None,
+        image.options,
+    )
 }
 
 /// `apart`: the name of the file with the voxels.

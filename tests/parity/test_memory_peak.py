@@ -6831,13 +6831,15 @@ def test_mris_place_surface_clean_room_needs_no_more_memory_than_freesurfer(
     tmp_path, way, threads, more
 ):
     """FreeSurfer's ``mris_place_surface`` against its clean room through the Python entry point, on a made
-    head whose surfaces have 16,386 vertices."""
+    head whose surfaces have 16,386 vertices (1,026 with a T2 volume)."""
     suite = pytest.importorskip("larmorx_validation.parity.freesurfer_place")
     if why := suite.available():
         pytest.skip(why)
     if not Path("/usr/bin/time").is_file():
         pytest.skip("/usr/bin/time was not found")
-    suite.make(tmp_path / "h", seed=3, size=128, steps=6, second=True, folds=0.1)
+    # (FreeSurfer's search on a second volume takes minutes on a head of that size)
+    size, steps = (64, 4) if more else (128, 6)
+    suite.make(tmp_path / "h", seed=3, size=size, steps=steps, second=True, folds=0.1)
     words = "--thickness h/surf/lh.orig h/surf/lh.white0 20 5 lh.map"
     if way != "thickness":
         words = suite.less(suite.bare(suite.on("h", way, more)), "--rip-label", "--pin-medial-wall")

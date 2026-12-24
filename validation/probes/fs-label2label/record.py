@@ -94,8 +94,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--times-build", default="", help="the commit the timed binary was built from")
     ap.add_argument("--extra-log", type=Path, help="prog.py --extra's output (the real-head cases)")
     ap.add_argument("--out", type=Path, default=REPO / "docs" / "validation")
+    ap.add_argument("--commit", help="the clean commit the runs were made from (default: HEAD's)")
     a = ap.parse_args(argv)
-    stamp = commit()
+    stamp = a.commit or commit()
     rep = {"reproduce": replays(a.replay_reproduce), "fix": replays(a.replay_fix)}
     gl = a.golden_log.read_text("utf-8")
     m = re.search(r"golden OFFICIAL_SHA256 ([0-9a-f]{64})", gl)

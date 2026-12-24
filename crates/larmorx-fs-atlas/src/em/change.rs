@@ -8,7 +8,7 @@ use std::io::{BufReader, Cursor};
 
 use larmorx_core::cscan::{is_c_space, strtof, strtol10};
 use larmorx_core::defects::{
-    FS_333, FS_336, FS_1377, FS_1378, FS_1384, FS_1386, FS_1390, FS_1391, FS_1392, FS_1447,
+    Defect, FS_333, FS_336, FS_1377, FS_1378, FS_1384, FS_1386, FS_1390, FS_1391, FS_1392, FS_1447,
 };
 use larmorx_fs_core::mri::volume::Mri;
 use larmorx_fs_core::process::codes;
@@ -171,6 +171,39 @@ pub fn renorm_file(
     dots: &str,
     place: &Place,
 ) -> Result<(), End> {
+    renorm_file_as(p, atlas, name, dots, place, &BAD_LINE)
+}
+
+/// What a program says of a line of the list that does not hold a label and an intensity.
+pub struct BadLine {
+    /// The defect of the first line, and of a later one.
+    pub first: &'static Defect,
+    pub later: &'static Defect,
+    /// The message after the program's name, for line `n` (from 1) of the file.
+    pub text: fn(usize, &[u8]) -> Vec<u8>,
+}
+
+const BAD_LINE: BadLine = BadLine {
+    first: &FS_1386,
+    later: &FS_1384,
+    text: |n, name| {
+        [
+            format!(": could not read a label and an intensity from line {n} of ").as_bytes(),
+            name,
+        ]
+        .concat()
+    },
+};
+
+/// [`renorm_file`] with a program's own words for a bad line.
+pub fn renorm_file_as(
+    p: &mut Process,
+    atlas: &mut Atlas,
+    name: &[u8],
+    dots: &str,
+    place: &Place,
+    bad: &BadLine,
+) -> Result<(), End> {
     let bytes = match std::fs::read(place.path(name)) {
         Ok(b) => b,
         Err(e) => {
@@ -191,25 +224,20 @@ pub fn renorm_file(
     for (k, row) in rows.iter().enumerate() {
         let [label, value] = numbers::<2>(row);
         if label.is_none() || value.is_none() {
-            let defect = if before.is_some() { &FS_1384 } else { &FS_1386 };
+            let defect = if before.is_some() {
+                bad.later
+            } else {
+                bad.first
+            };
             p.note(
                 defect,
                 "a line without a label and an intensity in the list of -renorm",
             );
             if !p.mode().reproduce() {
                 p.errno = 0;
-                let mut text = p.progname.clone();
-                text.extend_from_slice(
-                    format!(
-                        ": could not read a label and an intensity from line {} of ",
-                        k + 1
-                    )
-                    .as_bytes(),
-                );
-                text.extend_from_slice(name);
+                let text = [p.progname.as_slice(), &(bad.text)(k + 1, name), b"\n"].concat();
                 p.flush();
                 p.put_err(&text);
-                p.put_err(b"\n");
                 return Err(End::Status(1));
             }
         }

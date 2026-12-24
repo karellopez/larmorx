@@ -6,7 +6,9 @@ use std::io::Write;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
-use larmorx_core::defects::{FS_1467, FS_1468, FS_1470, FS_1473, UpstreamDefects};
+use larmorx_core::defects::{
+    FS_1467, FS_1468, FS_1470, FS_1471, FS_1473, FS_1477, UpstreamDefects,
+};
 use larmorx_core::math::Libm;
 use larmorx_fs_core::maths::histo::DIAG_WRITE;
 use larmorx_fs_core::mri::types;
@@ -22,6 +24,7 @@ use super::help::HELP;
 use super::points::{Finder, Head, Points, STRUCTURES, discard_unlikely};
 use super::space::Space;
 use crate::diag::Marks;
+use crate::em::change::BadLine;
 use crate::em::criteria::Gaussians;
 use crate::em::program::{End, fatal, file_name, line, named, scaled_to};
 use crate::em::samples::{self, Samples};
@@ -36,6 +39,16 @@ const NAME: &[u8] = b"mri_ca_normalize";
 const UNDETERMINED: u8 = 29;
 /// The labels FreeSurfer's tables of means hold.
 const TABLE: u16 = 1000;
+
+/// A line of `-renorm`'s list without a label and an intensity.
+const BAD_LINE: BadLine = BadLine {
+    first: &FS_1477,
+    later: &FS_1471,
+    text: |n, name| {
+        let line = format!(": line {n} does not hold a label and an intensity");
+        [b": ".as_slice(), name, line.as_bytes()].concat()
+    },
+};
 
 /// A run's options outside FreeSurfer's command line (larmorx's own).
 #[derive(Clone, Debug)]
@@ -406,7 +419,7 @@ fn read_atlas(
         let Some(name) = name else {
             return Err(crash());
         };
-        change::renorm_file(p, &mut atlas, name, "...", place)?;
+        change::renorm_file_as(p, &mut atlas, name, "...", place, &BAD_LINE)?;
     }
     Ok((atlas, Some(read)))
 }
@@ -703,7 +716,7 @@ fn by_atlas(
         .all_samples
         .as_ref()
         .map(|name| base_name(name.as_deref().unwrap_or_default()));
-    let mut all_shown: Vec<_> = STRUCTURES
+    let all_shown: Vec<_> = STRUCTURES
         .iter()
         .take(if base.is_some() { structures.len() } else { 0 })
         .map(|&l| finder.shown(l))
@@ -722,9 +735,9 @@ fn by_atlas(
             }
         } else {
             for (k, one) in structures.iter().enumerate() {
-                let shown = all_shown.get_mut(k);
-                let mut own = finder.find(p, one, &head, n, shown)?;
-                if let (Some(base), Some(shown)) = (&base, all_shown.get_mut(k))
+                let mut shown = all_shown.get(k).cloned();
+                let mut own = finder.find(p, one, &head, n, shown.as_mut())?;
+                if let (Some(base), Some(shown)) = (&base, &shown)
                     && !one.is_empty()
                 {
                     structure_files(p, volume, base, one.label, shown, place)?;

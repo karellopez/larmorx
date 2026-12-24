@@ -237,13 +237,26 @@ pub struct Structure {
     deviation: Vec<Vec<f32>>,
 }
 
+impl Shown {
+    /// (A voxel in the slice after the last, where FreeSurfer's move puts one, lies in the second frame.)
+    fn mark(&mut self, head: &Head, v: [i32; 3], code: f32) {
+        let [x, y, z] = v;
+        if let Some(o) = head.offset(v) {
+            self.taken[o] = code;
+        } else if let Some(o) = head.offset([x, y, z - head.dims[2] as i32]) {
+            self.prior[o] = code;
+        }
+    }
+}
+
 impl Structure {
     pub fn is_empty(&self) -> bool {
         self.samples.is_empty()
     }
 }
 
-/// `-fsamples`' volumes of a structure: which samples were taken, and the structure's prior at every voxel.
+/// What `-fsamples` writes of a structure's search in a pass: which samples were taken, and the structure's prior at every voxel.
+#[derive(Clone)]
 pub struct Shown {
     pub taken: Vec<f32>,
     pub prior: Vec<f32>,
@@ -469,10 +482,8 @@ impl Finder<'_> {
                             5.0
                         }
                     };
-                    if let Some(shown) = &mut shown
-                        && let Some(o) = head.offset(voxel[k as usize])
-                    {
-                        shown.taken[o] = code;
+                    if let Some(shown) = &mut shown {
+                        shown.mark(head, voxel[k as usize], code);
                     }
                 }
                 if !left.is_empty() {
@@ -624,9 +635,7 @@ impl Finder<'_> {
                     p.note(&FS_1469, "an outlier marked at its own voxel");
                 }
                 let at = if p.mode().reproduce() { rank } else { i };
-                if let Some(o) = head.offset(voxel[at]) {
-                    shown.taken[o] = 1.0;
-                }
+                shown.mark(head, voxel[at], 1.0);
             }
         }
         if used == 0

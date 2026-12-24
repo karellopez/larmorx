@@ -5,13 +5,16 @@
 //! FreeSurfer goes over the whole volume a dozen times to find and widen some ten thousand bright voxels. Here one pass finds them, and
 //! what is done around them is done around them alone. Volumes of other types than bytes go FreeSurfer's way ([`by_steps`]).
 
+use larmorx_core::defects::{FS_1464, FS_1557};
 use larmorx_fs_core::mri::{Mri, types};
 use larmorx_fs_core::volume::Dst;
+use larmorx_fs_core::volume::binvol::DeMorphBinVol;
 use larmorx_fs_core::{Process, Stop};
 
 use super::grid::{Grid, Voxel};
-use super::options::Kind;
+use super::options::{Kind, Options};
 use super::stats::Stats;
+use super::still::tissue;
 use super::text;
 
 /// What FreeSurfer numbers bright voxels outside the white matter, and their border.
@@ -64,29 +67,48 @@ impl Volumes {
     }
 }
 
+/// What the volume is prepared for, and what more is asked of it.
+pub(crate) struct Asked<'a> {
+    pub kind: Kind,
+    pub stats: &'a Stats,
+    pub options: &'a Options,
+    pub segmentation: Option<&'a Mri>,
+}
+
 /// The lines about it, and its volumes.
 pub(crate) fn prepare(
     p: &mut Process,
     brain: &mut Mri,
     wm: &mut Mri,
-    kind: Kind,
-    stats: &Stats,
+    asked: &Asked,
 ) -> Result<Volumes, Stop> {
+    let (kind, stats) = (asked.kind, asked.stats);
+    let restore = asked.options.restore && kind == Kind::White;
     let size = [brain.geom.width, brain.geom.height, brain.geom.depth].map(|e| e.max(0) as usize);
     let same = size == [wm.geom.width, wm.geom.height, wm.geom.depth].map(|e| e.max(0) as usize);
     let n = size.iter().product::<usize>();
     let bytes = |m: &Mri| {
         m.kind == types::UCHAR && m.nframes == 1 && m.voxels.as_ref().is_some_and(|v| v.len() >= n)
     };
-    if !same || n == 0 || !bytes(brain) || !bytes(wm) || p.env.is_set("FS_MRIMASK_ALLOW_DIFF_GEOM")
-    {
-        let targets = by_steps(p, brain, wm, kind, stats, None)?;
+    let plain = asked.options.ventricles.is_none() && !p.env.is_set("FS_MRIMASK_ALLOW_DIFF_GEOM");
+    if !same || n == 0 || !bytes(brain) || !bytes(wm) || !plain {
+        let targets = by_steps(p, brain, wm, asked, None)?;
         return Volumes::new(p, brain, targets.as_ref());
     }
     let (Some(voxels), Some(white)) = (brain.voxels.take(), wm.voxels.take()) else {
         return Err(Stop::Exit(1));
     };
     let mut image = Grid { size, voxels };
+    let mut brightest = Vec::new();
+    if restore {
+        for (k, v) in image.voxels.chunks(64).enumerate() {
+            if v.iter().fold(false, |a, v| a | (*v == 255)) {
+                let at = (0..v.len()).filter(|&i| v[i] == 255);
+                brightest.extend(at.map(|i| (k * 64 + i) as u32));
+            }
+        }
+        tell_brightest(p, brightest.len());
+    }
     let mut clipped = 0u32;
     for (v, w) in image.voxels.chunks_mut(4096).zip(white.chunks(4096)) {
         let mut count = 0u32;
@@ -123,6 +145,10 @@ pub(crate) fn prepare(
             told(p, 2);
             set(&mut image, &found.bright, 0);
             set(&mut image, &found.border, 0);
+            if restore {
+                tell_restored(p, brightest.len());
+                set(&mut image, &brightest, BRIGHTEST);
+            }
             Prepared {
                 first: image,
                 second: None,
@@ -131,7 +157,7 @@ pub(crate) fn prepare(
         Kind::Pial => {
             tell_gray(p, stats);
             told(p, 3);
-            let gray = p.nint(f64::from(stats.middle_gray as f32)).clamp(0, 255);
+            let gray = p.nint(f64::from(stats.middle_gray() as f32)).clamp(0, 255);
             set(&mut image, &found.border, gray as u8);
             let mut targets = image.clone();
             set(&mut targets, &found.bright, 255);
@@ -144,8 +170,16 @@ pub(crate) fn prepare(
     }))
 }
 
+fn tell_brightest(p: &mut Process, n: usize) {
+    p.put_out(format!("MRItrack255() nhits = {n}\n").as_bytes());
+}
+
+fn tell_restored(p: &mut Process, n: usize) {
+    p.put_out(format!("Restoring 255->110 {n}\n").as_bytes());
+}
+
 fn tell_gray(p: &mut Process, stats: &Stats) {
-    let gray = text("%g", stats.middle_gray);
+    let gray = text("%g", stats.middle_gray());
     p.put_out(format!("Masking bright non-wm for pial surface mid_gray = {gray}\n").as_bytes());
 }
 
@@ -155,10 +189,20 @@ pub(crate) fn by_steps(
     p: &mut Process,
     brain: &mut Mri,
     wm: &mut Mri,
-    kind: Kind,
-    stats: &Stats,
+    asked: &Asked,
     out: Option<&[u8]>,
 ) -> Result<Option<Mri>, Stop> {
+    let (kind, stats) = (asked.kind, asked.stats);
+    let mut brightest = Vec::new();
+    let restore = asked.options.restore && kind == Kind::White;
+    if restore {
+        for at in places(brain) {
+            if p.mri_get_vox_val(brain, at[0], at[1], at[2], 0, 0)? == 255.0 {
+                brightest.push(at);
+            }
+        }
+        tell_brightest(p, brightest.len());
+    }
     p.mri_clip_bright_wm(brain, wm)?;
     let mut bright = p.mri_find_bright_non_wm(brain, wm)?;
     match kind {
@@ -166,6 +210,13 @@ pub(crate) fn by_steps(
             p.put_out(b"Masking bright non-wm for white surface\n");
             p.mri_mask(brain, &mut bright, Dst::Src, BRIGHT, 0.0)?;
             p.mri_mask(brain, &mut bright, Dst::Src, BORDER, 0.0)?;
+            if restore {
+                tell_restored(p, brightest.len());
+                for [x, y, z] in brightest {
+                    p.mri_set_vox_val(brain, x, y, z, 0, f32::from(BRIGHTEST), 0)?;
+                }
+            }
+            fill_ventricles(p, brain, asked)?;
             if let Some(name) = out {
                 p.mri_write(brain, name, 0)?;
             }
@@ -173,18 +224,113 @@ pub(crate) fn by_steps(
         }
         Kind::Pial => {
             tell_gray(p, stats);
-            let gray = stats.middle_gray as f32;
+            let gray = stats.middle_gray() as f32;
             p.mri_mask(brain, &mut bright, Dst::Src, BORDER, gray)?;
             let mut whole = brain.clone();
             let mut targets = brain.clone();
             p.mri_mask(&mut targets, &mut bright, Dst::Src, BRIGHT, 255.0)?;
             p.mri_mask(brain, &mut bright, Dst::Src, BRIGHT, 0.0)?;
+            // (the volume written has them filled, the two the surface is placed in do not: observed)
+            fill_ventricles(p, &mut whole, asked)?;
             if let Some(name) = out {
                 p.mri_write(&mut whole, name, 0)?;
             }
             Ok(Some(targets))
         }
     }
+}
+
+/// A volume's voxels, in the file's order.
+fn places(m: &Mri) -> impl Iterator<Item = [i32; 3]> + use<> {
+    let (nx, ny, nz) = (m.geom.width, m.geom.height, m.geom.depth);
+    (0..nz).flat_map(move |z| (0..ny).flat_map(move |y| (0..nx).map(move |x| [x, y, z])))
+}
+
+/// `--fill-lat-vents`: the lateral ventricles as bright as white matter, and the white matter around them.
+fn fill_ventricles(p: &mut Process, brain: &mut Mri, asked: &Asked) -> Result<(), Stop> {
+    let Some((far, near, neighbours)) = asked.options.ventricles else {
+        return Ok(());
+    };
+    let Some(labels) = asked.segmentation else {
+        return Ok(());
+    };
+    p.put_out(b"Filling lateral ventricles\n");
+    let g = &labels.geom;
+    let voxel = (f64::from(g.xsize) + f64::from(g.ysize) + f64::from(g.zsize)) / 3.0;
+    let steps = p.nint(far / voxel);
+    p.put_out(
+        format!(
+            "FillLatVents: dilmm={}, vosize={}, ndil={steps}, val=110\n",
+            text("%g", far),
+            text("%g", voxel)
+        )
+        .as_bytes(),
+    );
+    let mut inside = p.mri_alloc(g.width, g.height, g.depth, types::UCHAR, 1, true)?;
+    p.mri_copy_header(labels, Some(&mut inside))?;
+    let places: Vec<[i32; 3]> = places(labels).collect();
+    let mut of = Vec::with_capacity(places.len());
+    for &[x, y, z] in &places {
+        let l = p.mri_get_vox_val(labels, x, y, z, 0, 0)? as i32;
+        of.push(l);
+        if tissue::is_lateral_ventricle(l) {
+            p.mri_set_vox_val(&mut inside, x, y, z, 0, 1.0, 0)?;
+        }
+    }
+    let scratch = p.mode().reproduce();
+    if scratch {
+        p.mri_write(&mut inside, b"bin0.mgz", 0)?;
+    }
+    if steps > 0 {
+        // (FreeSurfer grows over the faces whatever was asked for)
+        let topo = if near == 1 || scratch { 1 } else { near };
+        if near != 1 {
+            p.note(
+                &FS_1464,
+                if scratch {
+                    "the growth over the faces"
+                } else {
+                    "the growth over the neighbourhood given"
+                },
+            );
+        }
+        let mut grow = DeMorphBinVol {
+            topo,
+            nnbrsthresh: neighbours,
+            nmorph: steps,
+            ..DeMorphBinVol::default()
+        };
+        if let Some(m) = p.dem_morph(&mut grow, &inside)? {
+            inside = m;
+        }
+        if scratch {
+            p.mri_write(&mut inside, b"bin.mgz", 0)?;
+        }
+    }
+    p.note(
+        &FS_1557,
+        if scratch {
+            "the two working volumes written"
+        } else {
+            "the two working volumes not written"
+        },
+    );
+    let (mut ventricles, mut white) = (0, 0);
+    for (&[x, y, z], l) in places.iter().zip(of) {
+        if p.mri_get_vox_val(&inside, x, y, z, 0, 0)? < 0.5 {
+            continue;
+        }
+        if tissue::is_lateral_ventricle(l) {
+            ventricles += 1;
+        } else if matches!(l, 2 | 41) {
+            white += 1;
+        } else {
+            continue;
+        }
+        p.mri_set_vox_val(brain, x, y, z, 0, f32::from(BRIGHTEST), 0)?;
+    }
+    p.put_out(format!("   nvents={ventricles}  nwm={white}\n").as_bytes());
+    Ok(())
 }
 
 /// The bright voxels outside the white matter, and their border, by their places.
@@ -324,10 +470,8 @@ mod tests {
             state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
             (state >> 8) % n
         };
-        let stats = Stats {
-            middle_gray: 62.7,
-            ..Stats::default()
-        };
+        let mut stats = Stats::default();
+        stats.numbers[super::super::stats::at::MIDDLE_GRAY] = 62.7;
         for case in 0..40 {
             let new = || {
                 Process::silent(
@@ -347,19 +491,34 @@ mod tests {
                 *v = match draw(4) {
                     0 => 0,
                     1 => 95 + draw(20) as u8,
-                    2 if draw(share) == 0 => 120 + draw(136) as u8,
+                    2 if draw(share) == 0 => {
+                        120 + draw(136) as u8 | if draw(3) == 0 { 255 } else { 0 }
+                    }
                     _ => draw(100) as u8,
                 };
             }
             for v in wm.voxels.as_mut().unwrap() {
                 *v = if draw(3) == 0 { draw(120) as u8 } else { 0 };
             }
-            for kind in [Kind::White, Kind::Pial] {
+            for (kind, restore) in [
+                (Kind::White, false),
+                (Kind::White, true),
+                (Kind::Pial, false),
+            ] {
+                let options = Options {
+                    restore,
+                    ..Options::default()
+                };
+                let asked = Asked {
+                    kind,
+                    stats: &stats,
+                    options: &options,
+                    segmentation: None,
+                };
                 let (mut a, mut b) = (brain.clone(), wm.clone());
-                let targets = by_steps(&mut p, &mut a, &mut b, kind, &stats, None).unwrap();
+                let targets = by_steps(&mut p, &mut a, &mut b, &asked, None).unwrap();
                 let (mut c, mut d) = (brain.clone(), wm.clone());
-                let Volumes::Bytes(got) = prepare(&mut p, &mut c, &mut d, kind, &stats).unwrap()
-                else {
+                let Volumes::Bytes(got) = prepare(&mut p, &mut c, &mut d, &asked).unwrap() else {
                     panic!("bytes");
                 };
                 let moved = got.second.as_ref().unwrap_or(&got.first);

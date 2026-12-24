@@ -3999,6 +3999,10 @@ defects! {
         "mris_place_surface --mm-refine prints, for each volume, the two numbers before a list (the line ` ah <x> 0`): what the memory there holds, a number next to 0 that changes with what the program did before; larmorx prints the one the list's size gives, in both modes";
     FS_1881 = "FS-1881", "FreeSurfer", true,
         "mris_place_surface --mm-refine compares an intensity with the cortex around a vertex by exp(-d^2 / (2 s)), s the standard deviation where the variance belongs, so the likeness falls off much faster than the intensities' spread says; kept in both modes (its threshold, --mm-min-p-grey, was chosen with it)";
+    FS_2250 = "FS-2250", "FreeSurfer", true,
+        "mris_place_surface --area-map ends with status 0 when its map cannot be written (--curv-map and --thickness end with 1); larmorx ends with status 1 by default (reproduce: 0)";
+    FS_2251 = "FS-2251", "FreeSurfer", true,
+        "mris_place_surface --rip-overlay does not check that the overlay holds a value for every vertex: a smaller one is read past its end (memory); larmorx ends with an error, in both modes, noted";
     FS_1395 = "FS-1395", "FreeSurfer", true,
         "mri_tessellate copies the output's file name into a 1,024-byte buffer that the official build checks: a name of 1,024 bytes or more aborts it (*** buffer overflow detected ***, exit status 134); larmorx takes the name whole by default (reproduce: FreeSurfer's abort), noted";
     FS_1396 = "FS-1396", "FreeSurfer", true,

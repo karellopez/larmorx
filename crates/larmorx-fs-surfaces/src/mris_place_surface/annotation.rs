@@ -68,6 +68,14 @@ impl Annotation {
         Some(a)
     }
 
+    /// The colours of the table's regions, as an annotation holds them.
+    pub fn colours(&self) -> Vec<i32> {
+        let entries = self.table.iter().flat_map(|t| t.entries.iter().flatten());
+        entries
+            .map(|e| e.rgbai[0] | (e.rgbai[1] << 8) | (e.rgbai[2] << 16))
+            .collect()
+    }
+
     /// The numbers of the regions with these names.
     pub fn named(&self, names: &[&[u8]]) -> Vec<i32> {
         let entries = self.table.iter().flat_map(|t| t.entries.iter().flatten());

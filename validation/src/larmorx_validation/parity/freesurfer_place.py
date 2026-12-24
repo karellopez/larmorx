@@ -1,0 +1,319 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Parity of ``mris_place_surface`` (the clean room of crate larmorx-fs-surfaces, written from
+``specs/freesurfer-mris-place-surface.md`` and ``specs/mris_place_surface.md``) with FreeSurfer 8.2.0's program,
+which is run, never opened.
+
+Each line runs in a folder of small heads made for it (:mod:`~larmorx_validation.parity.freesurfer_place_heads`,
+:mod:`~larmorx_validation.parity.freesurfer_lines`); recon-all's own calls run on copies of the recorded heads' files
+and are compared with what recon-all kept: every coordinate and tag of a surface, every value of a map, every line of
+the log. No option that sets a diagnostic level: FreeSurfer's licence check would then print the licence file.
+"""
+
+from __future__ import annotations
+
+import itertools
+import os
+import re
+import shutil
+from pathlib import Path
+
+import numpy as np
+
+from larmorx_validation.parity.freesurfer_file_names import available, larmorx
+from larmorx_validation.parity.freesurfer_lines import Lines, folder, undated
+from larmorx_validation.parity.freesurfer_mri_info import recorded
+from larmorx_validation.parity.freesurfer_place_heads import make
+from larmorx_validation.parity.harness import SKIPPED, Case, CheckList, Outcome, Suite
+
+SUITE = "freesurfer-place"
+PROGRAM = "mris_place_surface"
+#: What a line holds that is the run's own, not the answer's.
+OWN = (
+    (r"host=\S*,", "host=*,"),
+    (r"finished in \S+ min", "finished in * min"),
+    (r"(VMPeak = |VmPeak +)\d+", r"\1*"),
+    (r"vno start=\d+, stop=\d+", "vno start=*, stop=*"),
+    (r"thread:\d+", "thread:*"),
+    (r"positioning took \S+ minutes", "positioning took * minutes"),
+    (r"(#ET# mris_place_surface +)\S+ minutes", r"\1* minutes"),
+    (r"(?m)( t=|^t = |, t = |^CPTL: t = )[-+.e\d]+( minutes)?$", r"\1*"),
+)
+
+
+def mask(text: str) -> str:
+    """The host, the minutes, the memory and the threads' numbers hidden."""
+    for pattern, name in OWN:
+        text = re.sub(pattern, name, text)
+    return text
+
+
+# ---------------------------------------------------------------- lines on made heads
+
+OBLIQUE = np.array([[0.0, 0.8, -0.6], [0, 0.6, 0.8], [1, 0, 0]])
+SMALL = {"size": 32, "steps": 3}
+#: The heads in the folder: how each is made.
+HEADS: dict[str, dict] = {
+    "a": SMALL,
+    "b": {"size": 40, "steps": 4, "folds": 0.18, "noise": 0.4},
+    "crushed": {**SMALL, "crush": True, "noise": 0.4},
+    "fine": {**SMALL, "voxel": 0.8},
+    "coarse": {**SMALL, "voxel": 1.5},
+    "oblique": {**SMALL, "axes": OBLIQUE, "voxel": 0.9},
+    "float": {**SMALL, "kind": np.float32},
+    "short": {**SMALL, "kind": np.int16},
+    "few": {"size": 24, "steps": 1},
+    "named": {"size": 40, "steps": 4, "noise": 0.3, "regions": True},
+}
+BASE = "--adgws-in {h}/surf/autodet.gw.stats.lh.dat --threads 1 --invol {h}/mri/brain.finalsurfs.mgz --lh"
+FULL = f"{BASE} --seg {{h}}/mri/aseg.presurf.mgz --wm {{h}}/mri/wm.mgz"
+FIRST = f"{FULL} --i {{h}}/surf/lh.orig --o lh.out --white --nsmooth 5"
+SECOND = f"{FULL} --i {{h}}/surf/lh.orig --o lh.out --white --nsmooth 0 --rip-label {{h}}/label/lh.cortex.label --rip-bg --rip-surf {{h}}/surf/lh.white0 --aparc {{h}}/label/lh.aparc.annot"  # fmt: skip
+PIAL = f"{FULL} --i {{h}}/surf/lh.white0 --o lh.out --pial --nsmooth 0 --rip-label {{h}}/label/lh.cortex.label --pin-medial-wall {{h}}/label/lh.cortex.label --aparc {{h}}/label/lh.aparc.annot --repulse-surf {{h}}/surf/lh.white0 --white-surf {{h}}/surf/lh.white0"  # fmt: skip
+OUTS = "--ripflag-out rip.mgz"
+WAYS = {"first": FIRST, "second": SECOND, "pial": PIAL}
+
+
+def fill(where: Path) -> None:
+    for name, how in HEADS.items():
+        make(where / name, seed=sum(name.encode()), **how)
+    (where / "bad").mkdir()
+    (where / "bad" / "short.dat").write_text(
+        "".join((where / "a/surf/autodet.gw.stats.lh.dat").read_text().splitlines(True)[:13])
+    )
+    (where / "bad" / "words.dat").write_text(
+        "hemicode one\nwhite_border_hi 100\nwhite_border_low 5"
+    )
+    whole = (where / "a/surf/autodet.gw.stats.lh.dat").read_text()
+    for name, text in (
+        ("empty", ""),
+        ("shifted", whole.split("\n", 1)[1]),
+        ("more", whole + "extra 5\n"),
+    ):
+        (where / "bad" / f"{name}.dat").write_text(text)
+    (where / "bad" / "lh.cut").write_bytes((where / "a/surf/lh.orig").read_bytes()[:900])
+    (where / "bad" / "text").write_text("hello\n")
+
+
+def on(head: str, way: str, more: str = "") -> str:
+    """A placement of a head's surface, with ``more`` after it."""
+    return f"SUBJECTS_DIR=. {WAYS[way]} {more}".replace("{h}", head).strip()
+
+
+def bare(line: str) -> str:
+    """A line without the variable that some of FreeSurfer's steps ask for."""
+    return line.replace("SUBJECTS_DIR=. ", "")
+
+
+def less(line: str, *words: str) -> str:
+    """A line without some options and their values."""
+    for w in words:
+        line = re.sub(rf" {w}( [^- ]\S*)?(?= |$)", "", line)
+    return line
+
+
+LINES: dict[str, tuple[str, list[str]]] = {
+    "messages": ("the command line: the help, versions, unknown options, missing values, the checks in their order", [
+        "", "--help", "--HELP", "--version", "--all-info", "-zzz", "--zzz", "zzz", "--white", "--white --i a/surf/lh.orig", "--white --o lh.out", "--pial --i a/surf/lh.orig --o lh.out", "--i", "--nsmooth", "--curv", "--adgws-in", "--adgws-in none.dat",
+        "--pin-medial-wall", "--pin-medial-wall none.label", *(f"{e} --pin-medial-wall {f}".strip() for e in ("", "SUBJECTS_DIR=.") for f in ("./none.label", "a/label/lh.cortex", "bad/text")), f"{on('a', 'first')} --checkopts", f"{on('a', 'first')} --CheckOpts --nocheckopts --nothing", f"{on('a', 'pial')} --checkopts", less(on("a", "pial", "--checkopts"), "--white-surf"), less(on("a", "pial", "--checkopts"), "--repulse-surf"),
+        "--rip-projection 1 2", "--fill-lat-vents 1 2", "--blend-surf 1", "--sd /nowhere", "--supiters 2", "--max_reductions 1", "--stop x", "--no-rip-bg-no-annot", "--no-rip-bg-lof --no-rip-wmsa --no-rip-lesion --rip-freeze --no-pin-medial-wall", "--white_border_hi 5 --pial_inside_hi x", "--white-border-low 5", "--intensity x --curv x --tspring x",
+        "--intensity 0.3 --CURV 2 --tspring x --nspring 1e-3 --repulse 2 --surf-repulse 3 --white --checkopts --i a --o b", "--outvol-only"]),
+    "first": ("the first placement on every kind of head", [on(h, "first", OUTS if h in "ab" else "") for h in HEADS if h != "named"]),
+    "second": ("the second placement, with labels, the basal ganglia and a surface to look from", [on(h, "second", OUTS if h in "ab" else "") for h in ("a", "b", "crushed", "oblique")]),
+    "pial": ("the pial placement", [on(h, "pial", OUTS if h in "ab" else "") for h in ("a", "b", "crushed", "fine", "coarse", "float")]),
+    "weights": ("other weights, averages, distances and smoothing", [
+        on("a", "first", m) for m in ("--intensity 0.35 --tspring 0.5 --nspring 0.1 --curv 0.6", "--repulse 0", "--n_averages 9", "--n_averages 0", "--n_averages -1", "--n_averages x", "--max-cbv-dist 1.5", "--nsmooth 0", "--nsmooth 2")] + [
+        on("a", "pial", m) for m in ("--surf-repulse 0", "--repulse 3", "--surf-repulse 2 --intensity 0.3", "--n_averages 5", "--n_averages 1", "--n_averages 0", "--max-cbv-dist 2")]),
+    "statistics": ("the intensities' statistics: files that are not whole, the limits given one by one", [
+        *(on("a", "first", "--adgws-out out.dat").replace("a/surf/autodet.gw.stats.lh.dat", f"bad/{f}.dat") for f in ("short", "words", "empty", "shifted", "more")), on("a", "first", "--adgws-out out.dat"), on("a", "first", "--adgws-out no/out.dat"),
+        on("a", "first", "--white_border_hi 101 --white_outside_low 51 --white_inside_hi 111 --white_outside_hi 104 --adgws-out out.dat"), on("a", "first", "--white_border_low 71"), on("a", "first", "--white_border_low_factor 0.5"), on("a", "first", "--white_border_low 71 --white_border_low_factor 0.9"),
+        on("a", "pial", "--pial_border_hi 55 --pial_border_low 25 --pial_outside_low 11 --pial_inside_hi 94 --pial_outside_hi 45"), on("a", "first").replace("SUBJECTS_DIR=. ", "SUBJECTS_DIR=. --white_border_hi 101 --white_border_low 71 ")]),
+    "volume": ("the volume made ready otherwise", [
+        on("b", "first", m) for m in ("--no-intensity-proc", "--restore-255 --outvol out.mgz", "--fill-lat-vents 2 1 3 --outvol out.mgz", "--fill-lat-vents 1.4 3 2 --restore-255", "--fill-lat-vents 0 1 1", "--fill-lat-vents 2 5 1", "--no-intensity-proc --fill-lat-vents 1 1 1 --outvol out.mgz")] + [
+        on("b", "pial", m) for m in ("--restore-255 --outvol out.mgz", "--fill-lat-vents 3 1 1 --outvol out.mgz", "--no-intensity-proc")] + [on("float", "first", "--restore-255 --fill-lat-vents 2 2 4"), on("fine", "first", "--fill-lat-vents 2 2 4"), less(on("a", "first", "--no-rip --fill-lat-vents 1 1 1"), "--seg")]),
+    "start": ("the surface to begin with", [
+        on("a", "first", m) for m in ("--smooth-after-rip", "--smooth-after-rip --nsmooth 0", "--blend-surf 0.3 a/surf/lh.white0", "--blend-surf 1.2 a/surf/lh.white0 --nsmooth 0", "--blend-surf x a/surf/lh.white0", "--blend-surf 0.3 none", "--blend-surf 0.3 few/surf/lh.orig")] + [
+        on("b", "pial", "--smooth-after-rip --nsmooth 3"), on("b", "second", "--blend-surf 0.7 b/surf/lh.white0")]),
+    "times": ("more than one positioning a scale", [on("a", "first", m) for m in ("--subiters 2", "--subiters 3 --n_averages 1", "--subiters 0", "--subiters x")] + [on("a", "pial", "--subiters 2")]),
+    "named": ("which vertices stay, by regions", [
+        *(on("named", w, m) for w in ("first", "second") for m in (f"--rip-midline {OUTS}", f"--aparc named/label/lh.aparc.annot --rip-midline --rip-bg --rip-bg-lof {OUTS}", "--rip-bg --rip-bg-no-annot", "--rip-wmsa --rip-lesion", "--rip-projection -1 3 0.25", "--rip-overlay named/surf/lh.overlay.mgz", "--rip-overlay named/surf/lh.overlay.mgz --rip-midline --rip-label named/label/lh.cortex.label")),
+        on("named", "pial", f"--rip-midline {OUTS}"), on("named", "pial", "--rip-bg --rip-bg-lof --rip-lesion --rip-projection -3 0 0.7"), less(on("named", "pial", OUTS), "--rip-label"), less(on("named", "pial", OUTS), "--rip-label", "--aparc"), on("named", "first", "--rip-bg"), on("a", "first", "--rip-overlay a/label/lh.cortex.label"),
+        on("a", "second", "--no-rip-midline --no-rip-freeze --no-rip-bg"), on("a", "second", "--no-rip"), on("a", "second", "--no-rip --rip-wmsa"), less(on("a", "second"), "--seg"), less(on("a", "second", "--no-rip"), "--seg"), less(on("a", "first", "--no-rip-midline --no-rip-freeze --rip-wmsa"), "--seg")]),
+    "still": ("which vertices stay", [
+        on("a", "first", m) for m in ("--no-rip", "--no-rip-midline", "--no-rip-freeze", "--no-rip-freeze --no-rip-midline", "--rip-bg --aparc a/label/lh.aparc.annot", "--rip-label a/label/lh.cortex.label --rip-midline")] + [
+        less(on("a", "first"), "--seg"), less(on("a", "first", "--no-rip"), "--seg"), on("a", "second", "--no-rip-bg")]),
+    "outputs": ("the volume, the flags, the local maxima, the targets", [
+        on("a", "first", "--outvol out.mgz --local-max max.mgz --target lh.target"), on("a", "pial", "--outvol out.mgh --local-max max.mgh --target lh.target"), on("a", "first", "--outvol-only out.mgz"), on("a", "pial", "--outvol-only out.mgz"),
+        less(on("a", "first", "--outvol out.mgz"), "--wm"), less(on("a", "first", "--outvol-only out.mgz"), "--wm"), less(on("float", "first"), "--wm")]),
+    "folder": ("the subjects' folder, which some steps ask for", [bare(on("a", w, m)) for w, m in (("first", ""), ("first", "--no-rip-midline"), ("first", "--aparc a/label/lh.aparc.annot"), ("second", ""), ("pial", ""))]
+        + [less(bare(on("a", "pial")), "--pin-medial-wall"), less(bare(on("a", "pial")), "--pin-medial-wall", "--rip-label")]),
+    "maps": ("the curvature, areas and thickness of finished surfaces", [
+        "--curv-map a/surf/lh.orig 2 3 lh.map", "--curv-map b/surf/lh.orig 1 0 lh.map", "--curv-map b/surf/lh.orig 3 1 lh.map", "--area-map b/surf/lh.orig lh.map", "--thickness b/surf/lh.orig b/surf/lh.white0 20 5 lh.map", "--thickness b/surf/lh.orig b/surf/lh.white0 2 0.6 lh.map",
+        "--curv-map a/surf/lh.orig 2 3", "--area-map a/surf/lh.orig", "--thickness a/surf/lh.orig a/surf/lh.white0 20 5", "--curv-map none 2 3 lh.map", "--area-map none lh.map", "--thickness a/surf/lh.orig none 20 5 lh.map", "--area-map a/surf/lh.orig no/lh.map", "--threads 2 --curv-map a/surf/lh.orig 2 10 lh.map --zzz"]),
+    "files": ("names, and what cannot be read or written", [
+        on("a", "first").replace("a/surf/lh.orig", f) for f in ("none", "bad/lh.cut", "bad/text", "bad")] + [
+        on("a", "first").replace("a/mri/brain.finalsurfs.mgz", "none.mgz"), on("a", "first").replace("a/mri/wm.mgz", "none.mgz"), on("a", "first").replace("a/mri/aseg.presurf.mgz", "none.mgz"), on("a", "second").replace("a/label/lh.cortex.label", "none.label"),
+        on("a", "second").replace("a/label/lh.aparc.annot", "none.annot"), on("a", "second").replace("--rip-surf a/surf/lh.white0", "--rip-surf none"), on("a", "pial").replace("--repulse-surf a/surf/lh.white0", "--repulse-surf none"), on("a", "first").replace("lh.out", "no/lh.out"), on("a", "first").replace("lh.out", "bad"),
+        on("a", "first").replace("a/surf/autodet.gw.stats.lh.dat", "bad/short.dat"), on("a", "first").replace("a/surf/autodet.gw.stats.lh.dat", "bad/words.dat")]),
+}  # fmt: skip
+#: Seeded heads of each tier, each with one line: their count and seed.
+RANDOM = {"smoke": (12, 1), "standard": (150, 2)}
+
+
+def draw(rng: np.random.Generator, where: Path) -> str:
+    """A head in the folder, and a line that places one of its surfaces."""
+    shutil.rmtree(where / "r", ignore_errors=True)
+    how = {"size": int(rng.choice([28, 32, 40])), "steps": int(rng.choice([2, 3, 4], p=[0.2, 0.6, 0.2])), "noise": float(rng.choice([0.05, 0.15, 0.4, 0.8])), "folds": float(rng.uniform(0, 0.22)),
+           "voxel": float(rng.choice([0.7, 0.8, 1.0, 1.3], p=[0.1, 0.1, 0.7, 0.1])), "kind": [np.uint8, np.int16, np.float32][rng.choice(3, p=[0.8, 0.1, 0.1])], "crush": bool(rng.random() < 0.25)}  # fmt: skip
+    if rng.random() < 0.2:
+        how["axes"] = OBLIQUE
+    make(where / "r", seed=int(rng.integers(1 << 30)), **how)
+    way = str(rng.choice(list(WAYS)))
+    more = [
+        f"--{name} {rng.uniform(*span):.3f}"
+        for name, span in (("intensity", (0.05, 0.5)), ("tspring", (0, 1)), ("nspring", (0, 1)), ("curv", (0, 2)), ("max-cbv-dist", (1, 8)))
+        if rng.random() < 0.15
+    ]  # fmt: skip
+    if rng.random() < 0.2:
+        more.append(f"--n_averages {rng.integers(0, 12)}")
+    if rng.random() < 0.15 and way != "pial":
+        more.append(str(rng.choice(["--no-rip", "--no-rip-midline", "--no-rip-freeze"])))
+    if rng.random() < 0.5:
+        more.append(f"{OUTS} --local-max max.mgz --target lh.target")
+    return on("r", way, " ".join(more))
+
+
+# ---------------------------------------------------------------- recon-all's calls
+
+#: The options that name a file the program writes.
+WRITES = ("--o", "--outvol")
+
+
+def logged(head: Path) -> list[tuple[list[str], str]]:
+    """recon-all's calls of the program on a head, and what its log holds of each."""
+    log = (head / "scripts" / "recon-all.log").read_text(encoding="utf-8", errors="replace")
+    found: dict[tuple[str, ...], str] = {}
+    for m in re.finditer(rf"\n{PROGRAM} ([^\n]*)\n", log):
+        # (the program says its own call again: the first of the two is recon-all's)
+        if not m.group(1).startswith("--"):
+            continue
+        end = log.find("\n@#@FSTIME", m.end())
+        found.setdefault(tuple(m.group(1).split()), log[m.end() : end + 1])
+    return [(list(call), said) for call, said in found.items()]
+
+
+def outputs(argv: list[str]) -> list[str]:
+    """The files a call writes."""
+    if argv[0] in ("--curv-map", "--area-map", "--thickness"):
+        return argv[-1:]
+    return [b for a, b in itertools.pairwise(argv) if a in WRITES]
+
+
+def unsigned(b: bytes) -> bytes:
+    """A file's content without a surface's line on who made it, and when."""
+    return re.sub(rb"\A(\xff\xff\xfecreated by ).*", rb"\1*", undated(b))
+
+
+def said(text: str, head: Path) -> tuple[list[str], list[str]]:
+    """The lines of standard output and of standard error (a log holds both), without what is the run's own."""
+    lines = mask(text.replace(os.fspath(head), "<head>")).split("\n")
+    lines = [
+        x.rstrip()
+        for x in lines
+        if not x.startswith(("larmorx: upstream defect", "setenv SUBJECTS_DIR"))
+    ]
+    late = [x for x in lines if x.endswith("more than 2 sigmas from mean.")]
+    return [x for x in lines if x not in late], late
+
+
+def run_head(head: Path, count: int, checks: CheckList) -> None:
+    """recon-all's own calls on a head: the files it kept, the lines of its log."""
+    calls = logged(head)
+    placed = [c for c in calls if c[0][0] not in ("--curv-map", "--area-map", "--thickness")]
+    maps = [c for c in calls if c not in placed]
+    for k, (argv, text) in enumerate([*placed[:count], *maps[: 2 * count]]):
+        mode = ("reproduce", "fix")[k % 2] if count < len(placed) else "reproduce"
+        made = outputs(argv)
+        with folder(lambda where: None) as at:
+            sub = at.where / head.name
+            for d in ("mri", "surf", "label"):
+                (sub / d).mkdir(parents=True)
+            for w in argv:
+                kept = head / "mri" / w
+                if w not in made and kept.is_file():
+                    shutil.copyfile(kept, sub / "mri" / w)
+            env = {"SUBJECTS_DIR": os.fspath(at.where)}
+            (code, out, err), _ = larmorx(PROGRAM, argv, sub / "mri", env, mode)
+            wrong = [] if code == 0 else [f"status {code}: {err[-300:]}"]
+            for f in made:
+                mine, kept = sub / "mri" / f, head / "mri" / f
+                if not mine.is_file():
+                    wrong.append(f"{f} not written")
+                elif not kept.is_file():
+                    # (recon-all removes it)
+                    continue
+                elif unsigned(mine.read_bytes()) != unsigned(kept.read_bytes()):
+                    wrong.append(f"{f} differs")
+            theirs, mine_out, mine_err = said(text, head), said(out, sub), said(err, sub)
+            if theirs[0] != mine_out[0]:
+                first = next((p for p in zip(theirs[0], mine_out[0], strict=False) if p[0] != p[1]), "a count")  # fmt: skip
+                wrong.append(f"lines: {first}")
+            if theirs[1] != mine_err[1]:
+                wrong.append("the lines of standard error")
+        checks(f"{' '.join(argv[-3:]) if len(argv) < 8 else made[0]}, {mode}", not wrong, detail="; ".join(wrong)[:900])  # fmt: skip
+
+
+LINES_OF = Lines(PROGRAM, fill, LINES, RANDOM, draw, {"mask": mask})
+
+
+def run_case(case: Case, checks: CheckList) -> None:
+    if why := available():
+        raise Outcome(SKIPPED, why)
+    if case.payload[0] == "recorded":
+        run_head(Path(case.payload[1]), case.payload[2], checks)
+    else:
+        LINES_OF.run(case, checks)
+
+
+def cases(tier: str) -> list[Case]:
+    if available():
+        return []
+    # (a run is recorded at one thread and at four, with the same answer: the heads recorded at one are left out)
+    heads = [
+        h
+        for h in recorded()
+        if (h / "surf" / "lh.orig").is_file() and not h.parent.parent.name.endswith("-1thread")
+    ]
+    smoke = tier == "smoke"
+    what = "recon-all's calls on a recorded head"
+    return LINES_OF.cases(tier) + [
+        Case(f"calls-{h.parent.parent.name}", "recorded", what, ("recorded", os.fspath(h), 2 if smoke else 99))
+        for h in (heads[:1] if smoke else heads)
+    ]  # fmt: skip
+
+
+def suite() -> Suite:
+    return Suite(
+        name=SUITE,
+        title="FreeSurfer mris_place_surface: the clean room",
+        tool="larmorx freesurfer mris_place_surface (the clean room, crates/larmorx-fs-surfaces)",
+        reference="FreeSurfer 8.2.0's mris_place_surface, run beside larmorx in a folder made for the case; recon-all's own files and log",
+        thresholds=[
+            (
+                "exit status, standard output, standard error, the files written",
+                "identical with `reproduce`",
+            ),
+            ("the default", "identical, or the spec's answer with the defect named"),
+            (
+                "recon-all's calls",
+                "every coordinate, face and tag of the surfaces, every value of the maps and every line of the log",
+            ),
+        ],
+        cases=cases,
+        run_case=run_case,
+        notes="The clean room was written from `specs/freesurfer-mris-place-surface.md`, `specs/mris_place_surface.md` and runs of FreeSurfer's program. "
+        "Equality is the rule: one last digit of the input moves FreeSurfer's own pial surface by 0.14 mm on average, so nothing looser would show a wrong term.",
+        highlights=lambda results: [
+            f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines on nine made heads (voxels of 0.8 to 1.5 mm, oblique volumes, volumes of whole and of real numbers, surfaces that cross themselves), "
+            "seeded heads with seeded options, and recon-all's calls on the recorded heads: exit status, both streams and every file written.",
+        ],
+    )

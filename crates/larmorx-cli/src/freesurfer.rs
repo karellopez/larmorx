@@ -106,6 +106,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     volumes("mri_segstats"),
     volumes("mris_calc"),
     surfaces("mris_inflate"),
+    surfaces("mris_place_surface"),
     CleanRoom {
         tool: "talairach_avi",
         no_replica: Some(
@@ -150,6 +151,7 @@ pub const TOOLS: &[&str] = &[
     "mri_segstats",
     "mris_calc",
     "mris_inflate",
+    "mris_place_surface",
     "talairach_avi",
 ];
 

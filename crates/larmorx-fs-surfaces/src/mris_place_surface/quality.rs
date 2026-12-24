@@ -72,7 +72,10 @@ pub(crate) fn tell(p: &mut Process, s: &Shape) {
             let mut both = s.mesh.corners().of(v as usize).iter().map(|c| c.face());
             let mut next = || both.find(|&f| faces[f].contains(&w)).unwrap_or(0);
             let (a, b) = (normals[next()], normals[next()]);
-            let dot = (a[0] * b[0] + a[1] * b[1]) + a[2] * b[2];
+            // (added up in the x87's numbers: observed where two faces lie nearly in one plane)
+            let [x, y, z]: [F80; 3] =
+                std::array::from_fn(|k| F80::from_f64(a[k]) * F80::from_f64(b[k]));
+            let dot = (x + y + z).to_f64();
             folds.push(degrees(dot.clamp(-1.0, 1.0)));
         }
     }

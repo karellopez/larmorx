@@ -2,12 +2,16 @@
 //! The vertices that keep their places: outside a label, beside the midline or the basal ganglia, at frozen voxels
 //! (`specs/freesurfer-mris-place-surface.md` §8.2, `specs/mris_place_surface.md` §4).
 
-use larmorx_fs_core::Process;
+use larmorx_core::defects::{FS_1549, FS_1550};
+use larmorx_fs_core::process::codes;
+use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::shape::Shape;
 
 use super::annotation::Annotation;
 use super::grid::{Grid, Voxel, Way};
+use super::options::{Kind, Options};
 use super::targets::Target;
+use super::{refuse, text};
 
 /// The labels FreeSurfer's segmentations number, by what the placement asks of them.
 pub(crate) mod tissue {
@@ -191,53 +195,144 @@ fn free(s: &Shape) -> impl Iterator<Item = usize> + '_ {
     (0..s.vertices()).filter(|&v| !s.is_ripped(v))
 }
 
-/// Where the line through a vertex along its normal is looked at, mm.
-fn depths() -> impl Iterator<Item = f64> {
-    (0..=8).map(|i| -2.0 + 0.5 * f64::from(i))
+/// Where the line through a vertex along its normal is looked at, mm: from, to, a step.
+fn depths([from, to, step]: [f64; 3]) -> Vec<f64> {
+    let next = |d: &f64| Some(d + step).filter(|d| *d <= to);
+    std::iter::successors(Some(from).filter(|d| *d <= to), next).collect()
 }
 
-/// The vertices within 2 mm of the basal ganglia in the regions of the cortex that lie there.
+/// The vertices near the basal ganglia in the regions of the cortex that lie there, or in any.
 pub(crate) fn beside_basal_ganglia(
     p: &mut Process,
     s: &Shape,
-    regions: &Annotation,
+    regions: Option<&Annotation>,
+    o: &Options,
     seg: &Segmentation,
-) -> Vec<usize> {
-    p.put_out(b"MRISripBasalGanglia(): 1 -2 2 0.5\n");
-    let near = regions.named(&[
-        b"medialorbitofrontal",
-        b"rostralanteriorcingulate",
-        b"insula",
-    ]);
-    // (those that stay already are counted too: observed)
-    let found: Vec<usize> = (0..s.vertices())
-        .filter(|&v| near.contains(&regions.of[v]))
+) -> Result<Vec<usize>, Stop> {
+    let [from, to, step] = o.depths.map(|d| text("%g", d));
+    let head = format!(
+        "MRISripBasalGanglia(): {} {from} {to} {step}",
+        i32::from(!o.any_region)
+    );
+    p.put_out(format!("{head}\n").as_bytes());
+    let mut near = None;
+    if !o.any_region {
+        let Some(regions) = regions else {
+            return Err(refuse(
+                p,
+                "MRISripBasalGanglia(): surface must have annotation",
+            ));
+        };
+        let mut names: Vec<&[u8]> = vec![
+            b"medialorbitofrontal",
+            b"rostralanteriorcingulate",
+            b"insula",
+        ];
+        if o.lateral_frontal {
+            p.put_out(b"Ripping lateralorbitofrontal\n");
+            names.push(b"lateralorbitofrontal");
+        }
+        near = Some((&regions.of, regions.named(&names)));
+    }
+    let depths = depths(o.depths);
+    let found: Vec<usize> = free(s)
+        .filter(|&v| {
+            near.as_ref()
+                .is_none_or(|(of, names)| names.contains(&of[v]))
+        })
         .filter(|&v| {
             let along = line(s, v);
-            depths().any(|d| tissue::is_basal_ganglia(seg.at(along(d))))
+            depths
+                .iter()
+                .any(|&d| tissue::is_basal_ganglia(seg.at(along(d))))
         })
         .collect();
-    p.put_out(format!("MRISripBasalGanglia(): 1 -2 2 0.5 ripped {}\n", found.len()).as_bytes());
-    found
+    p.put_out(format!("{head} ripped {}\n", found.len()).as_bytes());
+    Ok(found)
 }
 
-/// The vertices within 2 mm of the voxels numbered `labels`, each looked for in turn.
+/// The vertices near the voxels numbered `labels`.
 pub(crate) fn at_labels(
     p: &mut Process,
     s: &Shape,
     labels: &[i32],
+    along: [f64; 3],
     seg: &Segmentation,
 ) -> Vec<usize> {
     let names: String = labels.iter().map(|l| format!("{l} ")).collect();
-    p.put_out(format!("Starting MRISripSegs() d = (-2 2 0.5) segnos: {names}\n").as_bytes());
+    let [from, to, step] = along.map(|d| text("%g", d));
+    p.put_out(
+        format!("Starting MRISripSegs() d = ({from} {to} {step}) segnos: {names}\n").as_bytes(),
+    );
+    let depths = depths(along);
     let found: Vec<usize> = free(s)
         .filter(|&v| {
             let along = line(s, v);
-            depths().any(|d| labels.contains(&seg.at(along(d))))
+            depths.iter().any(|&d| labels.contains(&seg.at(along(d))))
         })
         .collect();
-    p.put_out(format!("MRISripSegs(): -2 2 0.5 ripped {}\n", found.len()).as_bytes());
+    p.put_out(format!("MRISripSegs(): {from} {to} {step} ripped {}\n", found.len()).as_bytes());
     found
+}
+
+/// Where the midline is looked for.
+pub(crate) struct Place<'a> {
+    pub side: i32,
+    pub kind: Kind,
+    pub regions: Option<&'a Annotation>,
+    pub seg: &'a Segmentation,
+}
+
+/// `errno` for a file that is not there.
+const NO_ENTRY: i32 = 2;
+/// The least part of a group beside the midline that a parcellation leaves unknown, percent.
+const UNKNOWN: f64 = 60.0;
+
+/// What a parcellation says of the vertices beside the midline.
+struct Known<'a> {
+    of: &'a [i32],
+    /// The colours of the regions with a name; the entorhinal one's, the unknown one's.
+    colours: Vec<i32>,
+    entorhinal: Option<i32>,
+    unknown: Option<i32>,
+    /// FreeSurfer takes a vertex without a region for an entorhinal one when the table has none of that name (FS-1549).
+    mistaken: bool,
+}
+
+impl<'a> Known<'a> {
+    fn new(p: &mut Process, a: &'a Annotation) -> Known<'a> {
+        let mut named = |name: &[u8]| {
+            let table = a.table.as_ref()?;
+            let i = p.ctab_name_to_index(table, name);
+            (i >= 0).then(|| p.ctab_annotation_at_index(table, i).ok())?
+        };
+        let (entorhinal, unknown) = (named(b"entorhinal"), named(b"unknown"));
+        let colours = a.colours();
+        let without = a.of.iter().any(|c| !colours.contains(c));
+        let mistaken = entorhinal.is_none() && without && p.mode().reproduce();
+        if entorhinal.is_none() && without {
+            p.note(&FS_1549, "a parcellation without an entorhinal region: vertices without a region frozen as others are (reproduce: never)");
+        }
+        if unknown.is_none() {
+            p.note(&FS_1550, "a parcellation without an unknown region: only vertices without a region are unknown");
+        }
+        Known {
+            of: &a.of,
+            colours,
+            entorhinal,
+            unknown,
+            mistaken,
+        }
+    }
+
+    fn is_entorhinal(&self, v: usize) -> bool {
+        self.entorhinal == Some(self.of[v])
+            || (self.mistaken && !self.colours.contains(&self.of[v]))
+    }
+
+    fn is_unknown(&self, v: usize) -> bool {
+        self.unknown == Some(self.of[v]) || !self.colours.contains(&self.of[v])
+    }
 }
 
 /// What the search along the midline leaves beside the still vertices.
@@ -254,23 +349,36 @@ impl Midline {
         &mut self,
         p: &mut Process,
         s: &Shape,
-        side: i32,
-        seg: &Segmentation,
+        place: &Place,
         volume: (&Grid<T>, &Way),
         targets: &mut [Target],
-    ) -> Vec<usize> {
+    ) -> Result<Vec<usize>, Stop> {
         let n = s.vertices();
         self.lesion.resize(n, false);
         p.put_out(b"Entering: MRISripMidline(): inhibiting deformation at non-cortical midline structures...\n");
-        p.put_out(b"  which=1, fix_mtl=0, using annot = 0\n");
+        let which = if place.kind == Kind::White { 1 } else { 2 };
+        let with = i32::from(place.regions.is_some());
+        p.put_out(format!("  which={which}, fix_mtl=0, using annot = {with}\n").as_bytes());
         let before = n - free(s).count();
         p.put_out(format!("#FML0# MRISripMidline(): nripped={before}\n").as_bytes());
+        if p.env.get("SUBJECTS_DIR").is_none() {
+            // (what the library's last look for a file left, whatever was read since: observed)
+            p.errno = NO_ENTRY;
+            let name = p.progname.clone();
+            let m = [
+                &name[..],
+                b": no subject's directory specified in environment (SUBJECTS_DIR)",
+            ]
+            .concat();
+            p.error_exit(codes::BAD_PARM, &m)?;
+        }
+        let known = place.regions.map(|a| Known::new(p, a));
         let mut marked: Vec<bool> = (0..n).map(|v| s.is_ripped(v)).collect();
         for v in 0..n {
-            if marked[v] {
+            if marked[v] || known.as_ref().is_some_and(|k| k.is_entorhinal(v)) {
                 continue;
             }
-            let (taken, seen, lesion) = beside(s, v, side, seg);
+            let (taken, seen, lesion) = beside(s, v, place);
             marked[v] = taken || seen;
             self.lesion[v] = lesion;
             if marked[v] {
@@ -297,6 +405,7 @@ impl Midline {
         }
         // small groups let go
         let mut seen = vec![false; n];
+        let mut number = 0;
         for first in 0..n {
             if !marked[first] || seen[first] || s.is_ripped(first) {
                 continue;
@@ -316,7 +425,12 @@ impl Midline {
             }
             group.sort_unstable();
             let area: f64 = group.iter().map(|&v| f64::from(s.area[v as usize])).sum();
-            if area >= 1.0 && group.len() < 5 {
+            let this = number;
+            number += 1;
+            if area < 1.0 {
+                continue;
+            }
+            if group.len() < 5 {
                 p.put_out(
                     format!(
                         "removing {} vertices from ripped group in thread:0\n",
@@ -324,8 +438,28 @@ impl Midline {
                     )
                     .as_bytes(),
                 );
-                for v in group {
+                for &v in &group {
                     marked[v as usize] = false;
+                }
+            }
+            if let Some(known) = &known {
+                // (those that met a lesion do not count as unknown, and stay marked)
+                let is_unknown =
+                    |&&v: &&u32| known.is_unknown(v as usize) && !self.lesion[v as usize];
+                let unknown = group.iter().filter(is_unknown).count();
+                let share = 100.0 * unknown as f64 / group.len() as f64;
+                if share < UNKNOWN {
+                    p.put_out(
+                        format!(
+                            "deleting segment {this} with {} points - only {}% unknown, v={first}\n",
+                            group.len(),
+                            text("%2.2f", share)
+                        )
+                        .as_bytes(),
+                    );
+                    for &v in &group {
+                        marked[v as usize] &= self.lesion[v as usize];
+                    }
                 }
             }
         }
@@ -341,12 +475,14 @@ impl Midline {
         for &v in &found {
             targets[v].distance = 0.0;
         }
-        found
+        Ok(found)
     }
 }
 
-/// Whether a vertex of the white surface lies beside the midline (taken), or has a lesion just below it (marked), and whether it met one.
-fn beside(s: &Shape, v: usize, side: i32, seg: &Segmentation) -> (bool, bool, bool) {
+/// Whether a vertex lies beside the midline (taken), or, of the white surface, has a lesion just below it (marked), and whether it met one.
+fn beside(s: &Shape, v: usize, place: &Place) -> (bool, bool, bool) {
+    let (side, seg) = (place.side, place.seg);
+    let white = place.kind == Kind::White;
     let along = line(s, v);
     let steps = || (0..=4).map(|i| 0.5 * f64::from(i));
     let (mut taken, mut marked, mut lesion) = (false, false, false);
@@ -357,14 +493,14 @@ fn beside(s: &Shape, v: usize, side: i32, seg: &Segmentation) -> (bool, bool, bo
             break;
         }
         // (81 and 82: hypointensities that do not count as lesions)
-        if tissue::is_midline(l, side, true) || tissue::is_lesion(l, false) || matches!(l, 81 | 82)
-        {
+        let damaged = tissue::is_lesion(l, false) || matches!(l, 81 | 82);
+        if tissue::is_midline(l, side, white) || (white && damaged) {
             taken = true;
         }
-        lesion |= tissue::is_lesion(l, false);
+        lesion |= white && tissue::is_lesion(l, false);
     }
     // inwards: a lesion, or the side of the basal ganglia
-    for d in steps() {
+    for d in steps().filter(|_| white) {
         let q = along(-d);
         let l = seg.at(q);
         if d < 1.0 && tissue::is_lesion(l, true) {
@@ -391,9 +527,12 @@ fn beside(s: &Shape, v: usize, side: i32, seg: &Segmentation) -> (bool, bool, bo
         if d > 1.0 && tissue::is_lateral_ventricle(l) {
             break;
         }
-        if tissue::is_midline(l, side, true) || (d < 1.1 && tissue::is_putamen(l)) {
+        if tissue::is_midline(l, side, white) || (white && d < 1.1 && tissue::is_putamen(l)) {
             taken = true;
         }
+    }
+    if !white {
+        return (taken, marked, lesion);
     }
     // the putamen above
     let p = s.at[v];

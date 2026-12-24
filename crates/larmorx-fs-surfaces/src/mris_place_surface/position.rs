@@ -58,9 +58,10 @@ fn settings(side: i32) -> String {
 /// The scale: its number, its smoothing, how often a pull is averaged.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Scale {
-    pub number: usize,
     pub sigma: f64,
     pub averages: i32,
+    /// The first positioning of all, which tells its settings.
+    pub first: bool,
 }
 
 /// The free vertices' normals and the surface's area where it is now: all that a step needs of FreeSurfer's metric properties.
@@ -123,7 +124,7 @@ pub(crate) fn position<T: Voxel>(
         )
         .as_bytes(),
     );
-    if scale.number == 0 {
+    if scale.first {
         p.put_out(settings(side).as_bytes());
     }
     s.measure(p)?;
@@ -182,8 +183,8 @@ pub(crate) fn position<T: Voxel>(
             p.put_out(
                 format!(
                     "rms = {}/{}, sse={}/{}, time step reduction {halvings} of {HALVINGS} to {}  0 {} {}\n",
-                    text("%2.4f", now.rms),
-                    text("%2.4f", last.rms),
+                    text("%5.4f", now.rms),
+                    text("%5.4f", last.rms),
                     text("%2.1f", now.sum),
                     text("%2.1f", last.sum),
                     text("%2.3f", dt),
@@ -192,7 +193,7 @@ pub(crate) fn position<T: Voxel>(
                 )
                 .as_bytes(),
             );
-            if now.rms <= last.rms {
+            if now.rms.partial_cmp(&last.rms) != Some(std::cmp::Ordering::Greater) {
                 break (now, used);
             }
             p.put_out(b"   RMS increased, rejecting step\n");

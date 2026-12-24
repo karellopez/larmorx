@@ -5,12 +5,14 @@
 //! name and ends the program with a clear error until it is written ([`later`]).
 
 use larmorx_core::cscan::{sscanf_f64, sscanf_i32};
+use larmorx_core::defects::FS_1235;
 use larmorx_fs_core::cmdargs::is_single_dash;
 use larmorx_fs_core::labels::Label;
+use larmorx_fs_core::romp::{MAX_THREADS, thread_count};
 use larmorx_fs_core::{Process, Stop};
 
-use super::stats::{self, Stats};
-use super::{HELP, later, text};
+use super::stats::{GIVEN, Stats, at};
+use super::{HELP, later, read_label, refuse, text};
 
 /// Which surface is placed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -46,7 +48,11 @@ pub(crate) struct Options {
     pub kind: Option<Kind>,
     /// 0 left, 1 right.
     pub side: Option<i32>,
-    pub stats: Option<Stats>,
+    /// The intensities' statistics, as a file and options set them.
+    pub stats: Stats,
+    /// `--white_border_low` was given.
+    pub border_low_given: bool,
+    pub stats_out: Option<Vec<u8>>,
     pub input: Option<Vec<u8>>,
     pub output: Option<Vec<u8>>,
     pub volume: Option<Vec<u8>>,
@@ -54,12 +60,25 @@ pub(crate) struct Options {
     pub segmentation: Option<Vec<u8>>,
     pub parcellation: Option<Vec<u8>>,
     pub smooth: i32,
+    /// The smoothing after the vertices that stay are found, not before.
+    pub smooth_late: bool,
+    /// Another surface to begin nearer to, and how much of it.
+    pub blend: Option<(f64, Vec<u8>)>,
     /// The vertices that may move, a label's file.
     pub movable: Option<Vec<u8>>,
+    /// The vertices that may not, values beyond a half.
+    pub overlay: Option<Vec<u8>>,
     pub midline: bool,
     pub basal_ganglia: bool,
+    /// The lateral orbitofrontal region among those beside the basal ganglia.
+    pub lateral_frontal: bool,
+    /// Beside the basal ganglia wherever, not in some regions alone.
+    pub any_region: bool,
     pub frozen: bool,
-    pub still: bool,
+    pub hypointensities: bool,
+    pub lesions: bool,
+    /// Where along a normal labels are looked for: from, to, a step, mm.
+    pub depths: [f64; 3],
     pub still_surface: Option<Vec<u8>>,
     pub other_surface: Option<Vec<u8>>,
     pub white_surface: Option<Vec<u8>>,
@@ -69,9 +88,18 @@ pub(crate) struct Options {
     pub targets_out: Option<Vec<u8>>,
     pub volume_out: Option<Vec<u8>>,
     pub volume_only: bool,
-    pub threads: i32,
+    /// Voxels that begin as 255 are white matter.
+    pub restore: bool,
+    /// The lateral ventricles filled: how far, mm, the neighbourhood and the neighbours it takes.
+    pub ventricles: Option<(f64, i32, i32)>,
+    /// Without one the environment's `OMP_NUM_THREADS` (larmorx's `--n-threads`).
+    pub threads: Option<i32>,
     pub weights: Weights,
     pub averages: Option<i32>,
+    /// How often a scale's surface is moved towards the same targets.
+    pub times: i32,
+    /// How much of the gray mean is in the white surface's lowest border intensity; the rest is of the white mean.
+    pub border_factor: Option<f64>,
     /// The farthest a target may lie, mm (`--max-cbv-dist`).
     pub farthest: f64,
     pub check_only: bool,
@@ -83,7 +111,9 @@ impl Default for Options {
             map: None,
             kind: None,
             side: None,
-            stats: None,
+            stats: Stats::default(),
+            border_low_given: false,
+            stats_out: None,
             input: None,
             output: None,
             volume: None,
@@ -91,11 +121,18 @@ impl Default for Options {
             segmentation: None,
             parcellation: None,
             smooth: 0,
+            smooth_late: false,
+            blend: None,
             movable: None,
+            overlay: None,
             midline: true,
             basal_ganglia: false,
+            lateral_frontal: false,
+            any_region: false,
             frozen: true,
-            still: true,
+            hypointensities: false,
+            lesions: false,
+            depths: [-2.0, 2.0, 0.5],
             still_surface: None,
             other_surface: None,
             white_surface: None,
@@ -105,7 +142,9 @@ impl Default for Options {
             targets_out: None,
             volume_out: None,
             volume_only: false,
-            threads: 1,
+            restore: false,
+            ventricles: None,
+            threads: None,
             weights: Weights {
                 intensity: 0.2,
                 curvature: 1.0,
@@ -115,6 +154,8 @@ impl Default for Options {
                 other_repulsion: None,
             },
             averages: None,
+            times: 1,
+            border_factor: None,
             farthest: 5.0,
             check_only: false,
         }
@@ -171,34 +212,34 @@ const ANY_CASE: &[&str] = &[
     "--target",
 ]; // (one list a line would be forty)
 
-/// The options of FreeSurfer's program that are not written yet, by the letters they begin with.
+/// The options of FreeSurfer's program that are not written yet.
 const LATER: &[&str] = &[
-    "--mm",
-    "--cover",
-    "--stop",
-    "--rip-overlay",
-    "--rip-wmsa",
-    "--rip-lesion",
-    "--rip-bg-lof",
-    "--rip-bg-no-annot",
-    "--rip-projection",
-    "--smooth-after-rip",
-    "--blend-surf",
-    "--restore-255",
-    "--no-intensity-proc",
-    "--fill-lat-vents",
-    "--first-peak-",
-    "--white_border_low_factor",
-    "--supiters",
-    "--subiters",
-    "--max_reductions",
+    "--mm-refine",
+    "--mm-min-p-grey",
+    "--mmvol",
+    "--mm_min_inside",
+    "--mm_max_inside",
+    "--mm_min_outside",
+    "--mm_max_outside",
+    "--cover-seg",
+    "--cover_seg",
+    "--stopmask",
+    "--first-peak-d1",
+    "--first-peak-d2",
     "--location",
+    "--location-mov-len",
     "--spring",
+    "--spring_nzr",
     "--hinge",
     "--shrink",
     "--tps",
+    "--tps-debug",
+    "--tps-targetpointset",
+    "--tps-vertexpointset",
+    "--tps-mask",
+    "--tps-vector",
+    "--tps-patch",
     "--fit",
-    "--adgws-out",
     "--s",
     "--segvolname",
     "--involname",
@@ -206,8 +247,17 @@ const LATER: &[&str] = &[
     "--neg-sign",
     "--cbv-zero",
     "--debug-vertex",
-    "--no-seg",
 ];
+
+impl Options {
+    /// The threads to work on.
+    pub fn threads(&self, p: &Process) -> usize {
+        self.threads.map_or_else(
+            || thread_count(p.env.get("OMP_NUM_THREADS")),
+            |n| (n.max(1) as usize).min(MAX_THREADS),
+        )
+    }
+}
 
 /// The end of a command line that cannot be read.
 const REFUSED: Stop = Stop::Exit(255);
@@ -222,23 +272,22 @@ pub(crate) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> 
         if ANY_CASE.contains(&lower.as_str()) {
             name = lower;
         }
-        // an option's one value
-        let mut value = |p: &mut Process| match rest.split_first() {
-            Some((v, more)) => {
-                rest = more;
-                Ok(v.clone())
+        // an option's values
+        let several = |p: &mut Process, n: usize, rest: &mut &[Vec<u8>]| {
+            if rest.len() < n {
+                let many = if n == 1 { "" } else { "s" };
+                let need = format!(" flag needs {n} argument{many}\n");
+                p.put_err(&[b"ERROR: ", &arg[..], need.as_bytes()].concat());
+                return Err(REFUSED);
             }
-            _ => {
-                p.put_err(b"ERROR: ");
-                p.put_err(arg);
-                p.put_err(b" flag needs 1 argument\n");
-                Err(REFUSED)
-            }
+            let (values, more) = rest.split_at(n);
+            *rest = more;
+            Ok(values.to_vec())
         };
+        let mut value = |p: &mut Process| several(p, 1, &mut rest).map(|mut v| v.remove(0));
         let weight = |p: &mut Process, what: &str, v: &[u8], w: &mut f32| {
-            if let Some(n) = sscanf_f64(v) {
-                *w = n as f32;
-            }
+            // (what is no number is 0: observed)
+            *w = sscanf_f64(v).unwrap_or(0.0) as f32;
             p.put_out(format!("l_{what} = {}\n", text("%2.3f", (*w).into())).as_bytes());
         };
         match name.as_str() {
@@ -278,13 +327,30 @@ pub(crate) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> 
             "--aparc" => o.parcellation = Some(value(p)?),
             "--adgws" | "--adgws-in" => {
                 let v = value(p)?;
-                o.stats = stats::read(&v);
-                if o.stats.is_none() {
-                    p.put_out(&[b"ERROR: reading ", &v[..], b"\n"].concat());
+                if !o.stats.read(p, &v) {
                     return Err(Stop::Exit(1));
                 }
+                o.border_low_given = false;
             }
             "--nsmooth" => o.smooth = sscanf_i32(&value(p)?).unwrap_or(o.smooth),
+            "--no-seg" => o.segmentation = None,
+            "--no-intensity-proc" => o.white_matter = None,
+            "--adgws-out" => o.stats_out = Some(value(p)?),
+            "--smooth-after-rip" => o.smooth_late = true,
+            "--restore-255" => o.restore = true,
+            "--white_border_low_factor" => {
+                o.border_factor = sscanf_f64(&value(p)?).or(o.border_factor);
+            }
+            "--subiters" => o.times = sscanf_i32(&value(p)?).unwrap_or(o.times),
+            "--rip-overlay" => o.overlay = Some(value(p)?),
+            "--rip-bg-lof" => o.lateral_frontal = true,
+            "--no-rip-bg-lof" => o.lateral_frontal = false,
+            "--rip-bg-no-annot" => o.any_region = true,
+            "--rip-freeze" => o.frozen = true,
+            "--rip-wmsa" => o.hypointensities = true,
+            "--no-rip-wmsa" => o.hypointensities = false,
+            "--rip-lesion" => o.lesions = true,
+            "--no-rip-lesion" => o.lesions = false,
             "--rip-label" => {
                 o.movable = Some(value(p)?);
                 o.midline = false;
@@ -294,13 +360,36 @@ pub(crate) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> 
             "--rip-bg" => o.basal_ganglia = true,
             "--no-rip-bg" => o.basal_ganglia = false,
             "--no-rip-freeze" => o.frozen = false,
-            "--no-rip" => o.still = false,
+            "--no-rip" => {
+                (o.midline, o.basal_ganglia, o.frozen) = (false, false, false);
+                (o.hypointensities, o.lesions) = (false, false);
+            }
+            "--rip-projection" => {
+                for (d, v) in o.depths.iter_mut().zip(several(p, 3, &mut rest)?) {
+                    *d = sscanf_f64(&v).unwrap_or(*d);
+                }
+                // (FreeSurfer's search along a normal then never ends)
+                if o.depths[2].is_nan() || o.depths[2] <= 0.0 {
+                    p.note(&FS_1235, "refused, in both modes");
+                    return Err(refuse(p, "--rip-projection needs a step above 0"));
+                }
+            }
+            "--blend-surf" => {
+                let v = several(p, 2, &mut rest)?;
+                let of = sscanf_f64(&v[0]).unwrap_or(0.0);
+                o.blend = Some((of, v[1].clone()));
+            }
+            "--fill-lat-vents" => {
+                let v = several(p, 3, &mut rest)?;
+                let whole = |k: usize| sscanf_i32(&v[k]).unwrap_or(0);
+                o.ventricles = Some((sscanf_f64(&v[0]).unwrap_or(0.0), whole(1), whole(2)));
+            }
             "--rip-surf" | "--ripsurface" => o.still_surface = Some(value(p)?),
             "--repulse-surf" => o.other_surface = Some(value(p)?),
             "--white-surf" => o.white_surface = Some(value(p)?),
             "--pin-medial-wall" => {
                 let v = value(p)?;
-                o.pinned = p.label_read(None, &v)?;
+                o.pinned = read_label(p, &v)?;
                 if o.pinned.is_none() {
                     return Err(Stop::Exit(1));
                 }
@@ -313,10 +402,10 @@ pub(crate) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> 
                 o.volume_out = Some(value(p)?);
                 o.volume_only = true;
             }
-            "--threads" | "--nthreads" => o.threads = sscanf_i32(&value(p)?).unwrap_or(o.threads),
+            "--threads" | "--nthreads" => o.threads = sscanf_i32(&value(p)?).or(o.threads),
             "--max-threads" | "--max-threads-1" => {
                 let all = std::thread::available_parallelism().map_or(1, |n| n.get() as i32);
-                o.threads = (all - i32::from(name.ends_with("-1"))).max(1);
+                o.threads = Some((all - i32::from(name.ends_with("-1"))).max(1));
             }
             "--n_averages" => o.averages = sscanf_i32(&value(p)?).or(o.averages),
             "--max-cbv-dist" => o.farthest = sscanf_f64(&value(p)?).unwrap_or(o.farthest),
@@ -344,7 +433,19 @@ pub(crate) fn parse(p: &mut Process, args: &[Vec<u8>]) -> Result<Options, Stop> 
                 let v = value(p)?;
                 weight(p, "surf_repulse", &v, o.weights.other_repulsion.insert(0.0));
             }
-            _ if LATER.iter().any(|l| name.starts_with(l)) => {
+            "--no-pin-medial-wall" => o.pinned = None,
+            "--sd" => {
+                let v = value(p)?;
+                p.put_out(&[b"using ", &v[..], b" as SUBJECTS_DIR...\n"].concat());
+                p.env.set(b"SUBJECTS_DIR", &v);
+            }
+            limit if GIVEN.contains(&limit) => {
+                let v = sscanf_f64(&value(p)?).unwrap_or(0.0);
+                let k = GIVEN.iter().position(|g| *g == limit).unwrap_or(0);
+                o.stats.numbers[at::WHITE + k] = v;
+                o.border_low_given |= limit == "--white_border_low";
+            }
+            _ if LATER.contains(&name.as_str()) => {
                 return Err(later(p, &format!("the option {name}")));
             }
             _ => {

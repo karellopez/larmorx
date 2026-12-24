@@ -194,10 +194,8 @@ pub(super) fn onto(
             larmorx_fs_core::maths::Returned::New(a) => Some(a),
             _ => None,
         };
-        let v = regrid::moved(p, m, &mut out, a.as_ref(), how.code(), threads)?;
-        if matches!(v, VolOut::Nothing) {
-            return Err(no_volume(p, "--like"));
-        }
+        // (a volume that cannot be moved leaves the other's empty)
+        regrid::moved(p, m, &mut out, a.as_ref(), how.code(), threads)?;
         *m = out;
     }
     if m.kind != t.kind && !o.keep_type {
@@ -265,10 +263,7 @@ fn linear(
             &format!("INFO: transform dst into the like-volume (resample_type {code})"),
         );
         let mut out = like(p, name, m)?;
-        let v = p.lta_transform_interp(m, Some(&mut out), lta, code)?;
-        if matches!(v, VolOut::Nothing) {
-            return Err(no_volume(p, "the transform"));
-        }
+        p.lta_transform_interp(m, Some(&mut out), lta, code)?;
         *m = out;
         return Ok(());
     }

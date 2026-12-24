@@ -8,6 +8,7 @@
 //! of statistics.
 
 mod after;
+mod gauss;
 mod grid;
 mod input;
 mod moved;
@@ -15,6 +16,7 @@ mod options;
 mod output;
 mod reduce;
 mod retype;
+mod seg;
 mod tables;
 
 use larmorx_core::defects::{FS_1042, FS_1052};

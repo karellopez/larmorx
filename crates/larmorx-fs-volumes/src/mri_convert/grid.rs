@@ -2,7 +2,7 @@
 //! The grids: the input's header as the command line changes it (`specs/mri_convert.md` §4.4) and
 //! the template, the output's (§4.5).
 
-use larmorx_core::defects::{FS_1045, FS_1053};
+use larmorx_core::defects::{FS_1045, FS_1053, FS_1744};
 use larmorx_fs_core::maths::Returned;
 use larmorx_fs_core::maths::matrix::{MATRIX_REAL, Matrix};
 use larmorx_fs_core::mri::lta::lta_type;
@@ -281,8 +281,16 @@ fn made(p: &mut Process, o: &Options, m: &Mri, transform: Option<&Lta>) -> Resul
 /// asks for.
 fn coarser(p: &mut Process, m: &Mri, by: [f32; 3]) -> Result<Mri, Stop> {
     let of = extent(m);
+    // the last block of voxels ends past the volume
+    let past = |k: usize| {
+        let n = (of[k] as f32 / by[k]).ceil();
+        n >= 1.0 && n * by[k] > of[k] as f32
+    };
+    if (0..3).any(past) {
+        p.note(&FS_1744, "they are not read");
+    }
     let [w, h, d] = [0, 1, 2].map(|k| to_int(p, widen(div32(of[k] as f32, by[k]).ceil())));
-    if w <= 0 || h <= 0 || d <= 0 {
+    if w < 0 || h < 0 || d < 0 {
         // (the end of a volume that cannot be)
         p.mri_alloc_sequence(w, h, d, m.kind, m.nframes)?;
     }

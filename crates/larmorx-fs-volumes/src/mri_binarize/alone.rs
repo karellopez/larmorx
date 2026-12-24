@@ -208,7 +208,7 @@ fn to_sum(
             let what = doubles("not possible to achieve target sum %g", &[target]);
             return error(p, &what);
         }
-        p.put_out(&doubles(&format!("{hop:3} %8.3f {told:6}\n"), &[sum]));
+        p.put_out(&doubles(&format!("hop {hop:3} %8.3f {told:6}\n"), &[sum]));
     }
     let mut mask = p.mri_alloc_sequence(n as i32, 1, 1, types::FLOAT, 1)?;
     if let Some(voxels) = mask.voxels.as_deref_mut() {

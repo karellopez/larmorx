@@ -177,7 +177,7 @@ LINES: dict[str, tuple[str, list[str]]] = {
         "-no1d none.mgz out.mgz", "OMP_NUM_THREADS=4 -g 1 -mprage tall.mgz out.mgz"]),
     "passes": ("the passes and the limits of their searches", [
         *(f"-no1d {o} {v}.mgz out.mgz" for v in ("u8", "f32") for o in ("-n 0", "-n 1", "-n 3", "-n -1", "-gentle", "-gentle -n 1 -b 4", "-a 15 -b 5", "-a 40 -b 60", "-a 2 -b 1", "-a 0 -b 0", "-a 200 -b 90", "-a 25.7 -b 10.3", "-b -5", "-sigma 0", "-sigma 1", "-sigma 4.3", "-sigma 20",
-          "-sigma -1", "-T2", "-noskull", "-monkey", "-prune 1", "-p 1 -n 1 -b 20", "-p 1 -gentle", "-grad 4", "-grad 25", "-grad 0", "-snr", "-snr -n 1 -gentle", "-snr -gentle -mprage", "-conform -noconform", "-d 20 22 18 -n 0", "-d 5 6 7 -gentle", "-d 100 0 0")),
+          "-sigma -1", "-T2", "-noskull", "-monkey", "-prune 1", "-p 1 -n 1 -b 20", "-p 1 -gentle", "-grad 4", "-grad 25", "-grad 0", "-snr", "-snr -n 1 -gentle", "-snr -gentle -mprage", "-conform -noconform", "-d 20 22 18 -n 0", "-d 5 6 7 -gentle", "-d 20 22 18 -gentle", "-d 20 22 18 -n 2", "-d 12 20 16 -gentle -n 1", "-d 100 0 0")),
         *(f"{o} tall.mgz out.mgz" for o in ("-n 1 -sigma 3", "-gentle", "-snr", "-p 1 -n 1", "-grad 10 -n 1", "-monkey", "-n 1 -w c.mgz b.mgz", "-d 22 80 20 -n 0")), "-conform -n 1 -no1d u8.mgz out.mgz"]),
     "points": ("control points from files and labels", [
         *(f"{o} {f} {v}.mgz out.mgz" for v in ("u8", "f32") for o in ("-f", "-fonly", "-no1d -f", "-no1d -gentle -f", "-no-gentle-cp -f", "-no1d -no-gentle-cp -n 1 -f") for f in ("cp.dat", "real.dat", "out.dat")),

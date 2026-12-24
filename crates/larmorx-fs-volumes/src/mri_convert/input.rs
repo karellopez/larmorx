@@ -471,8 +471,7 @@ fn smooth(p: &mut Process, o: &Options, m: &mut Mri, threads: usize) -> Result<(
     } else {
         return Ok(());
     };
-    p.mri_gaussian_smooth_ni(m, deviations, Dst::Src, threads)?;
-    Ok(())
+    super::gauss::smooth(p, m, deviations, threads)
 }
 
 /// `--rescale`: the mean of every voxel made `mean`.

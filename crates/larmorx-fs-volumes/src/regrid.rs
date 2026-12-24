@@ -8,6 +8,7 @@
 //! past it, the second the border's own, up to half a voxel outside, then the volume's outside value;
 //! and the second takes the nearest voxel where a point lies on one.
 
+use larmorx_core::defects::FS_326;
 use larmorx_core::wide::{self, Kernel};
 use larmorx_fs_core::maths::Returned;
 use larmorx_fs_core::maths::matrix::{MATRIX_REAL, Matrix};
@@ -20,7 +21,7 @@ use larmorx_fs_core::volume::{Dst, VolOut};
 use larmorx_fs_core::{Process, Stop};
 use rayon::prelude::*;
 
-use crate::voxels::{Values, encode_all};
+use crate::voxels::{Reading, Values, encode_all};
 
 /// The voxels worked on side by side.
 const LANES: usize = 16;
@@ -315,6 +316,11 @@ fn sampled(s: &Sampling, from: &[u8], to: &mut Mri, frame: usize, threads: usize
     !odd.into_inner()
 }
 
+fn has_voxels(m: &Mri) -> bool {
+    let g = &m.geom;
+    [g.width, g.height, g.depth].iter().all(|&n| n >= 1)
+}
+
 /// Whether the volume's voxels are plain finite numbers.
 fn plain(m: &Mri, threads: usize) -> bool {
     let whole = Values::of(m).is_some();
@@ -339,6 +345,116 @@ fn frame_of(m: &Mri, f: usize) -> &[u8] {
     &m.voxels.as_deref().unwrap_or_default()[f * size..][..size]
 }
 
+/// The vote's sampling: for every voxel of the template the label that most of the source's voxels in it
+/// have, the smallest of several; into every frame of `out`. False where the library has to do it.
+fn vote(
+    p: &mut Process,
+    m: &Mri,
+    template: &Mri,
+    out: &mut Mri,
+    threads: usize,
+) -> Result<bool, Stop> {
+    p.put_out(b"resampling using voting...\n");
+    let Some(mut by) = p.mri_get_resample_matrix(template, m)? else {
+        return Ok(false);
+    };
+    for r in 1..=3 {
+        by.set(r, 4, narrow(f64::from(by.at(r, 4)) + 0.5));
+    }
+    let Some(s) = Sampling::of(&by, m, sample_type::NEAREST, Border::Zeros) else {
+        return Ok(false);
+    };
+    let g = &template.geom;
+    let size = [g.width, g.height, g.depth];
+    if out.vox_per_vol <= 1 << 24 {
+        let votes = votes(p, m, &s, size, |place, label| (place as u32) << 8 | label)?;
+        let of = |v: u32| ((v >> 8) as usize, v as u8);
+        return count(p, votes, of, out, threads);
+    }
+    let votes = votes(p, m, &s, size, |place, label| place << 8 | u64::from(label))?;
+    count(
+        p,
+        votes,
+        |v: u64| ((v >> 8) as usize, v as u8),
+        out,
+        threads,
+    )
+}
+
+/// The votes, each a number of the voxel and, in the last byte, the label.
+fn votes<V>(
+    p: &mut Process,
+    m: &Mri,
+    s: &Sampling,
+    size: [i32; 3],
+    vote: impl Fn(u64, u32) -> V,
+) -> Result<Vec<V>, Stop> {
+    let (w, h) = (m.geom.width as usize, m.geom.height as usize);
+    let mut votes = Vec::with_capacity(m.vox_total as usize);
+    let mut row = vec![0f32; w];
+    for f in 0..m.nframes {
+        let from = Reading::of(p, m, f)?;
+        for r in 0..h * m.geom.depth as usize {
+            from.read(r * w, &mut row);
+            let at = [(r % h) as f32, (r / h) as f32];
+            for (k, values) in row.chunks(LANES).enumerate() {
+                let places = s.places(k * LANES, at);
+                for (i, v) in values.iter().enumerate() {
+                    let q = places.map(|c| c[i].floor() as i32);
+                    if (0..3).all(|k| (0..size[k]).contains(&q[k])) {
+                        let place = (q[2] as u64 * size[1] as u64 + q[1] as u64) * size[0] as u64;
+                        let label = u32::from(crate::voxels::to_byte(*v));
+                        votes.push(vote(place + q[0] as u64, label));
+                    }
+                }
+            }
+        }
+    }
+    Ok(votes)
+}
+
+/// Each voxel's label by its votes, into every frame.
+fn count<V: Ord + Copy + Send>(
+    p: &mut Process,
+    mut votes: Vec<V>,
+    of: impl Fn(V) -> (usize, u8),
+    out: &mut Mri,
+    threads: usize,
+) -> Result<bool, Stop> {
+    crate::segmentation::parallel(threads, || votes.par_sort_unstable());
+    let reproduce = p.mode().reproduce();
+    let mut winners = vec![0u8; out.vox_per_vol as usize];
+    let (mut last, mut most) = (usize::MAX, 0);
+    for votes in votes.chunk_by(|a, b| a == b) {
+        let mut count = votes.len();
+        if count > 255 {
+            let what = if reproduce {
+                "a count stops at 255"
+            } else {
+                "every vote counted"
+            };
+            p.note(&FS_326, what);
+            count = if reproduce { 255 } else { count };
+        }
+        let (place, label) = of(votes[0]);
+        if place != last || count > most {
+            winners[place] = label;
+            (last, most) = (place, count);
+        }
+    }
+    drop(votes);
+    for f in 0..out.nframes {
+        crate::voxels::change(p, out, f, threads, |k, values| {
+            let of = values.iter_mut().zip(&winners[k..]);
+            of.for_each(|(v, label)| *v = f32::from(*label));
+        })?;
+    }
+    Ok(true)
+}
+
+/// `MRIresampleFill`'s number of the vote.
+const VOTE: i32 = 6;
+
 /// `MRIresampleFill(source, template, how, fill)`.
 pub fn onto(
     p: &mut Process,
@@ -349,14 +465,18 @@ pub fn onto(
     threads: usize,
 ) -> Result<Option<Mri>, Stop> {
     let told = p.gdiag & DIAG_SHOW != 0;
-    let known = matches!(how, sample_type::NEAREST | sample_type::TRILINEAR);
-    if told || !known || !plain(m, threads) || m.geom.ras_good_flag == 0 {
+    // (the vote writes every frame of the template)
+    let voted = how == VOTE && template.nframes <= m.nframes;
+    let known = voted || matches!(how, sample_type::NEAREST | sample_type::TRILINEAR);
+    let some = has_voxels(template);
+    if told || !known || !some || !plain(m, threads) || m.geom.ras_good_flag == 0 {
         return p.mri_resample_fill(m, template, how, fill);
     }
     let Some(by) = p.mri_get_resample_matrix(m, template)? else {
         return Ok(None);
     };
-    let Some(sampling) = Sampling::of(&by, m, how, Border::Zeros) else {
+    let taken = if voted { sample_type::NEAREST } else { how };
+    let Some(sampling) = Sampling::of(&by, m, taken, Border::Zeros) else {
         return p.mri_resample_fill(m, template, how, fill);
     };
     let g = &template.geom;
@@ -364,6 +484,13 @@ pub fn onto(
     let mut out = p.mri_alloc_sequence(g.width, g.height, g.depth, m.kind, frames)?;
     p.mri_copy_header(template, Some(&mut out))?;
     p.copy_pulse_parameters(m, &mut out);
+    if voted {
+        if !vote(p, m, template, &mut out, threads)? {
+            return Ok(None);
+        }
+        lie(p, m, &by, &mut out)?;
+        return Ok(Some(out));
+    }
     for f in 0..frames.max(0) as usize {
         if !sampled(&sampling, frame_of(m, f), &mut out, f, threads) {
             return p.mri_resample_fill(m, template, how, fill);
@@ -410,6 +537,7 @@ pub fn moved(
 ) -> Result<VolOut, Stop> {
     let known = matches!(how, sample_type::NEAREST | sample_type::TRILINEAR);
     let same = m.kind == out.kind && m.nframes == out.nframes;
+    let same = same && has_voxels(out);
     if !known || !same || !m.outside_val.is_finite() || !plain(m, threads) {
         return p.mri_linear_transform_interp(m, Dst::Given(out), by, how);
     }

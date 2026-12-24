@@ -10,7 +10,7 @@ use larmorx_fs_core::{Process, Stop};
 
 use super::input::{made, times};
 use super::options::Options;
-use super::{failed, grid, say, say_all};
+use super::{failed, grid, say, say_all, seg};
 use crate::text::doubles;
 use crate::voxels::{self, Reading};
 
@@ -61,7 +61,7 @@ pub(super) fn change(
     if o.reports.out_stats {
         p.mri_print_stats(m, false)?;
     }
-    segmentation(p, o, m)?;
+    segmentation(p, o, m, threads)?;
     frames(p, o, m, threads)?;
     if let Some(n) = o.cut_ends {
         say(p, &format!("Cutting ends: n = {n}"));
@@ -87,11 +87,10 @@ pub(super) fn change(
 }
 
 /// `--erode-seg`, `--dil-seg`.
-fn segmentation(p: &mut Process, o: &Options, m: &mut Mri) -> Result<(), Stop> {
+fn segmentation(p: &mut Process, o: &Options, m: &mut Mri, threads: usize) -> Result<(), Stop> {
     if let Some(n) = o.erode {
         say(p, &format!("Eroding segmentation {n}"));
-        let v = p.mri_erode_segmentation(m, Dst::New, n, 0)?;
-        made(p, m, v, "--erode-seg")?;
+        seg::erode(p, m, n, threads)?;
     }
     if let Some(n) = o.dilate {
         let mut mask = None;
@@ -105,8 +104,7 @@ fn segmentation(p: &mut Process, o: &Options, m: &mut Mri) -> Result<(), Stop> {
         } else {
             say(p, &format!("Dilating segmentation {n}"));
         }
-        let (v, _) = p.mri_dilate_segmentation(m, Dst::New, n, mask.as_ref(), 0, 0.5)?;
-        made(p, m, v, "--dil-seg")?;
+        seg::dilate(p, m, n, mask.as_ref(), threads)?;
     }
     Ok(())
 }

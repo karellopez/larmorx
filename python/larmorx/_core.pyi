@@ -1092,6 +1092,21 @@ def mri_hmc_world(
     motion parameters computed by the ``larmorx-nc`` replica, for the series at ``series``
     registered to the reference at ``reference`` (``None``: the series' grid)."""
 
+# --- dcm2niix's port (larmorx/dicom.py) ---------------------------------------------------------
+
+def dcm2niix_convert(
+    dicom: Path,
+    files: list[str] | None,
+    output: Path | None,
+    given: dict[str, Any],
+    n_threads: int = 1,
+    upstream_defects: str = "fix",
+) -> dict[str, Any]:
+    """:func:`larmorx.dicom.dcm2niix`: the folder (or the ``files``) converted with the options
+    ``given``, into ``output`` or in memory: a dict of ``status``, ``messages`` (each with whether
+    it is an error's), ``files``, ``series`` (dicts), ``sidecars`` (those of no image) and
+    ``notices``."""
+
 # --- larmorx's own surface registration (larmorx/surface) --------------------------------------
 
 def surface_read(path: Path) -> tuple[tuple[np.ndarray, np.ndarray], str]:

@@ -34,7 +34,9 @@ def same(a: np.ndarray, b: np.ndarray) -> bool:
     return a.dtype == b.dtype and a.shape == b.shape and np.array_equal(a, b, equal_nan=True)
 
 
-def one(folder: Path, args: list[str], options: dict, mode: str, scratch: Path) -> tuple[int, list[str]]:
+def one(
+    folder: Path, args: list[str], options: dict, mode: str, scratch: Path
+) -> tuple[int, list[str]]:
     """The images compared, and what differs."""
     wrong: list[str] = []
     with tempfile.TemporaryDirectory(dir=scratch) as tmp:
@@ -78,7 +80,7 @@ def one(folder: Path, args: list[str], options: dict, mode: str, scratch: Path) 
                     data = np.stack([data[c] for c in "RGB"], axis=-1)
                 elif not same(lx.load(path).data, image.data):
                     wrong.append(f"{where}: lx.load")
-                elif repr(lx.load(path).header) != repr(image.header):  # (numbers that are none)
+                elif lx.load(path).header.to_dict() != image.header.to_dict():
                     wrong.append(f"{where}: the header")
                 if not same(data, image.data) or not np.array_equal(other.affine, image.affine):
                     wrong.append(f"{where}: nibabel")

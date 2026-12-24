@@ -8,11 +8,12 @@ use larmorx_fs_core::files::path_of;
 use larmorx_fs_core::io::errno_of;
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
-use larmorx_fs_surf::names::{file_name_type, format};
+use larmorx_fs_surf::names::{file_name_type, format, name_to_write};
 use larmorx_fs_surf::shape::{Four, Shape, fours};
 use larmorx_fs_surf::surface::Surface;
 use larmorx_fs_surf::write::mris_write;
 
+use crate::formats::write_surface;
 use crate::text::floats;
 
 /// `MRISwrite(surface, name)`: the status. `normals`: those that STL gets, the triangles' own when none are given.
@@ -23,6 +24,7 @@ pub fn write(
     normals: Option<Vec<Four>>,
 ) -> Result<i32, Stop> {
     let (who, content) = match file_name_type(p, name) {
+        format::GIFTI => return write_surface(p, s, name),
         format::ASCII => ("MRISwriteAscii", ascii(s)),
         format::GEO => ("MRISwriteGeo", geo(s)),
         format::ICO => ("MRISwriteICO", ico(s)),
@@ -32,6 +34,11 @@ pub fn write(
             // (an answer, no error code: 1 when it is written)
             let written = std::fs::write(path_of(name), content);
             return Ok(i32::from(written.is_ok()));
+        }
+        // (the variable that asks for GIFTI files in the place of FreeSurfer's own)
+        _ if p.env.get("FS_GII") == Some(b".gii") => {
+            let name = name_to_write(p, name)?;
+            return write_surface(p, s, &name);
         }
         _ => return mris_write(p, s, name),
     };

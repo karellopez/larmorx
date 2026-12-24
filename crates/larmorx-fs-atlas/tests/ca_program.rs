@@ -288,6 +288,10 @@ impl Folder {
         std::fs::write(d.join("a.gca"), atlas_bytes()).unwrap();
         std::fs::write(d.join("h.mgh"), volume_bytes()).unwrap();
         std::fs::write(d.join("h.m3d"), morph_bytes()).unwrap();
+        // the head's voxels to the atlas's: moved by whole voxels
+        let lta = "type      = 0\nnxforms   = 1\nmean      = 0.0 0.0 0.0\nsigma     = 1.0\n1 4 4\n\
+                   1 0 0 1\n0 1 0 -2\n0 0 1 1\n0 0 0 1\n";
+        std::fs::write(d.join("h.lta"), lta).unwrap();
         Folder(d)
     }
 }
@@ -400,6 +404,41 @@ fn the_program_golden_and_threads() {
         assert_eq!(once(&d.0, cases[0].0, 2), first, "{width:?}");
     }
     wide::limit(wide::Width::Avx512);
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The options of `src/ca/`'s other modules: the affine's search, the atlas smoothed and scaled by the
+/// image's histograms, the edges, the ventricles.
+#[test]
+fn the_other_options_golden_and_threads() {
+    let d = Folder::new("others");
+    let cases = [
+        (
+            "-e 1 -wm h.mgh -gsmooth 1 -bigventricles -vent-fix 3 100 2 -n 1 -write_likelihood l.mgh h.mgh h.m3d a.gca o.mgh",
+            "664531352ef6f7a6ef3f8d6f6986e0fb e3b0c44298fc1c149afbf4c8996fb924 1b1487e6da6342f98fb5181a2ee0ba22 90fcf4464640243d56f874b6c89eaf53",
+        ),
+        (
+            "-relabel_unlikely 5 .2 -align h.mgh h.lta a.gca o.mgh",
+            "e1e42574c38873911d4f7430701cb506 58498a9cdd997a02aeb64c3c82b73120 2d56b49b45c2bc29ce96d198ec9307c8",
+        ),
+        (
+            "-renormalize_iter 5 1 -regularize .3 -regularize_mean .2 h.mgh h.lta a.gca o.mgh",
+            "3faff7648cda906f1e330dea728efb3a e3b0c44298fc1c149afbf4c8996fb924 3c4ddcacc0f1d9a646e3efc08ee3e964",
+        ),
+        (
+            "-cross-sequence-new h.mgh h.m3d a.gca o.mgh",
+            "51b4fcaa9e04acc2ec6153c0ff5c3957 e3b0c44298fc1c149afbf4c8996fb924 4acd78a07a36e16f2c89b0b85c3a8a53",
+        ),
+    ];
+    let mut wrong = Vec::new();
+    for (args, want) in cases {
+        let first = once(&d.0, args, 1);
+        assert_eq!(first.0, 0, "{args}");
+        if want != first.1 {
+            wrong.push(format!("{args}: {}", first.1));
+        }
+        assert_eq!(once(&d.0, args, 3), first, "3 threads: {args}");
+    }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 

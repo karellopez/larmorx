@@ -11137,6 +11137,40 @@ def _(ctx: Context) -> dict[str, Any]:
     return out
 
 
+def _cal_runs(ctx: Context, runs: Sequence[tuple[str, list[str]]]) -> dict[str, Any]:
+    """Runs of the command line in the case's folder: their statuses and texts, and the files they wrote."""
+    given = {f.name for f in ctx.dir.iterdir()}
+    saved_dir, saved_env = os.getcwd(), dict(os.environ)
+    for name in ("OMP_NUM_THREADS", "SUBJECTS_DIR", "FREESURFER_HOME"):
+        os.environ.pop(name, None)
+    os.chdir(ctx.dir)
+    folders = {str(ctx.dir), os.getcwd()}
+    out: dict[str, Any] = {}
+    try:
+        for name, argv in runs:
+            code, *streams = _core.cli_main(["larmorx", "--n-threads", "2", "freesurfer", "mri_ca_label", *argv], [], None)  # fmt: skip
+            texts = [_car_text(t, *folders) for t in streams]
+            texts[0] = "\n".join(
+                s for s in texts[0].split("\n")
+                if not s.startswith(("hostname ", "sysname ", "machine ", "mri_ca_label ru_", "mri_ca_label utimesec", "mri_ca_label stimesec", "mri_ca_label took"))
+            )  # fmt: skip
+            out.update(_status_outputs(name, (code, *texts)))
+    finally:
+        os.chdir(saved_dir)
+        os.environ.clear()
+        os.environ.update(saved_env)
+    for path in sorted(ctx.dir.iterdir()):
+        if path.name in given:
+            continue
+        data = path.read_bytes()
+        data = gzip.decompress(data) if path.suffix == ".mgz" else data
+        if path.suffix in (".mgh", ".mgz"):  # (the command line and the time follow the voxels)
+            *extent, kind = struct.unpack(">5i", data[4:24])
+            data = data[: 284 + (1 if kind == 0 else 4) * int(np.prod(extent))]
+        out[path.name] = hashlib.sha256(data).hexdigest()
+    return out
+
+
 @case("cli.freesurfer.mri_ca_label.options", covers=("cli:freesurfer mri_ca_label",))
 def _(ctx: Context) -> dict[str, Any]:
     """Options recon-all does not use: the images of how likely the labels are, with the ventricles grown;
@@ -11160,42 +11194,86 @@ def _(ctx: Context) -> dict[str, Any]:
     call = ["-relabel_unlikely", "5", ".3", "-prior", "0.5", "-align"]
     images = ["-write_probs", "p", "-write_likelihood", "l.mgz", "-wmsa_probs", "w", "-expand"]
     white = ["-fwm", "white.mgh", "-example", "head.mgh", "seg.mgh", "-write_renorm", "white.gca"]
-    given = {f.name for f in ctx.dir.iterdir()}
-    saved_dir, saved_env = os.getcwd(), dict(os.environ)
-    for name in ("OMP_NUM_THREADS", "SUBJECTS_DIR", "FREESURFER_HOME"):
-        os.environ.pop(name, None)
-    os.chdir(ctx.dir)
-    folders = {str(ctx.dir), os.getcwd()}
-    out: dict[str, Any] = {}
-    try:
-        for name, argv in (
-            ("images", [*images, *tail, "a.mgh"]),
-            ("white", [*white, *call, *tail, "b.mgh"]),
-            ("matched", ["-renormalize", "r.txt", "-h", "-heq", "other.mgh", *tail, "c.mgh"]),
-            ("likeliest", ["-mri", "m.mgh", *tail, "d.mgh"]),
-            ("tissue", ["flash.mgh", "none", "tissue.gca", "e.mgh"]),
-        ):
-            code, *streams = _core.cli_main(["larmorx", "--n-threads", "2", "freesurfer", "mri_ca_label", *argv], [], None)  # fmt: skip
-            texts = [_car_text(t, *folders) for t in streams]
-            texts[0] = "\n".join(
-                s for s in texts[0].split("\n")
-                if not s.startswith(("hostname ", "sysname ", "machine ", "mri_ca_label ru_", "mri_ca_label utimesec", "mri_ca_label stimesec", "mri_ca_label took"))
-            )  # fmt: skip
-            out.update(_status_outputs(name, (code, *texts)))
-    finally:
-        os.chdir(saved_dir)
-        os.environ.clear()
-        os.environ.update(saved_env)
-    for path in sorted(ctx.dir.iterdir()):
-        if path.name in given:
-            continue
-        data = path.read_bytes()
-        data = gzip.decompress(data) if path.suffix == ".mgz" else data
-        if path.suffix in (".mgh", ".mgz"):  # (the command line and the time follow the voxels)
-            *extent, kind = struct.unpack(">5i", data[4:24])
-            data = data[: 284 + (1 if kind == 0 else 4) * int(np.prod(extent))]
-        out[path.name] = hashlib.sha256(data).hexdigest()
-    return out
+    runs = [
+        ("images", [*images, *tail, "a.mgh"]),
+        ("white", [*white, *call, *tail, "b.mgh"]),
+        ("matched", ["-renormalize", "r.txt", "-h", "-heq", "other.mgh", *tail, "c.mgh"]),
+        ("likeliest", ["-mri", "m.mgh", *tail, "d.mgh"]),
+        ("tissue", ["flash.mgh", "none", "tissue.gca", "e.mgh"]),
+    ]
+    return _cal_runs(ctx, runs)
+
+
+@case("cli.freesurfer.mri_ca_label.more", covers=("cli:freesurfer mri_ca_label",))
+def _(ctx: Context) -> dict[str, Any]:
+    """More of its options: the cortex's edges and the ventricles' with the atlas smoothed; the brightness by
+    structures moved with an affine, by the head's own histograms and by a list of other subjects'; the
+    hypointensities found once more, on an atlas that knows their side; the input weighted by its second
+    derivative; the aqueduct in labels of a brain stem."""
+    head, _ = _cal_files(ctx.dir)
+    # the affine: the head's voxels to the atlas's, moved by whole voxels
+    lta = "type = 0\nnxforms = 1\nmean = 0 0 0\nsigma = 1\n1 4 4\n1 0 0 1\n0 1 0 -1\n0 0 1 0\n0 0 0 1\n"
+    (ctx.dir / "head.lta").write_text(lta)
+    # the atlas with the hypointensities by their side and a caudate (its classes by their place, x first)
+    atlas = bytearray((ctx.dir / "atlas.gca").read_bytes())
+    o = 44
+    for n in range(8**3 + 16**3):
+        node = n < 8**3
+        side = n // 64 >= 4 if node else (n - 8**3) // 256 >= 8
+        rename = {77: 78 if side else 79, 17: 11, 53: 50}
+        o += 8
+        for _ in range(struct.unpack_from(">i", atlas, o - 8)[0]):
+            old = struct.unpack_from(">i", atlas, o)[0]
+            struct.pack_into(">i", atlas, o, rename.get(old, old))
+            o += 12 if node else 8
+            for _ in range(6 if node else 0):
+                o += 4 + 8 * struct.unpack_from(">i", atlas, o)[0]
+    (ctx.dir / "sides.gca").write_bytes(atlas)
+    x, y, z = np.indices((32, 32, 32))
+    dark = np.where((head > 95) & ((x // 4 + y // 3 + z // 5) % 5 == 0), 78 + (x + y + z) % 5, head)
+    _car_mgh(ctx.dir / "dark.mgh", dark.astype(np.uint8))
+    # other subjects' histograms: hills of whole numbers
+    bins = np.arange(256)
+    rows = ["nsubjects = 3", "ntypes = 2", "nlabels = 3", "2 3 42"]
+    for k in range(3):
+        rows += [f"subject = s{k} type = {k // 2}", "#label = all"]
+        rows.append(" ".join(map(str, (bins * (7 + k)) % 23 + 5)))
+        for name, middle in ((2, 104), (3, 60), (42, 63)):
+            hill = np.maximum(0, 400 - (bins - middle - 3 * k) ** 2)
+            rows += [f"label = {name}", " ".join(map(str, hill))]
+    (ctx.dir / "label_scales.dat").write_text("\n".join(rows) + "\n")
+    # a brain stem, the fourth ventricle behind it with a canal through it, the third above
+    stem = np.where((x - 16) ** 2 + (y - 18) ** 2 // 4 + (z - 14) ** 2 < 26, 16, 0)
+    stem = np.where((x - 16) ** 2 + (y - 23) ** 2 + (z - 9) ** 2 < 14, 15, stem)
+    stem = np.where((abs(x - 16) + abs(z - 13) < 2) & (y > 14) & (y < 24), 15, stem)
+    stem = np.where((x - 16) ** 2 * 3 + (y - 9) ** 2 + (z - 15) ** 2 < 9, 14, stem)
+    _car_mgh(ctx.dir / "stem.mgh", stem.astype(np.uint8))
+    _car_mgh(ctx.dir / "light.mgh", np.where((x + 2 * y + z) % 3 == 0, 1, 40).astype(np.uint8))
+    call = ["-relabel_unlikely", "5", ".3", "-prior", "0.5", "-align"]
+    edges = [
+        "-e",
+        "1",
+        "-bigventricles",
+        "-vent-fix",
+        "2",
+        "100",
+        "2",
+        "-n",
+        "1",
+        "-gsmooth",
+        "1.5",
+    ]
+    tail = ["head.mgh", "head.m3z", "atlas.gca"]
+    runs = [
+        ("edges", [*edges, "-write_likelihood", "l.mgh", *tail, "a.mgh"]),
+        ("moved", [*call, "head.mgh", "head.lta", "atlas.gca", "b.mgh"]),
+        ("iterated", ["-renormalize_iter", "5", "1", "-save_gca", "i.gca", *tail, "c.mgh"]),
+        ("tissues", ["-histo-norm", "-cross-sequence-new", "-save_gca", "t.gca", *tail, "d.mgh"]),
+        ("dark", ["-wmsa", "dark.mgh", "head.m3z", "sides.gca", "e.mgh"]),
+        ("weighted", ["-f", *tail, "none.mgh"]),
+        ("aqueduct", ["-sa-aqueduct", "stem.mgh", "light.mgh", "f.mgh"]),
+    ]  # fmt: skip
+    return _cal_runs(ctx, runs)
 
 
 @case("py.freesurfer.mri_ca_label", covers=("lx.freesurfer.mri_ca_label",))

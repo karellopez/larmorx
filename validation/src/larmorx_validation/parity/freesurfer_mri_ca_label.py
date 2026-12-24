@@ -17,6 +17,10 @@ statistics; the cases ask for that.
     step of the method written as volumes (``steps``), with voxels moved by one unit (``n1``), with the
     last bit of some of the morph's positions changed (``b1``): every volume, the label intensities, the
     renormalised atlas, the output line by line;
+``options on heads``
+    the options on the recorded heads with FreeSurfer's own atlas, each head changed by the case's seed
+    (``validation/investigations/freesurfer-cleanroom-calabel/heads.py``): what reads the whole atlas or the
+    whole image shows there, not on a small one; every file, both streams, the exit status;
 ``options``
     an atlas of 64³ voxels, small heads, a morph and an affine of plain arithmetic: the options, the
     failures and the short command lines, in both modes of the defects: every file, both streams, the
@@ -68,27 +72,33 @@ SMOKE = ("steps", "nogibbs", "lh", "nowmsa", "insert", "putamen-lines", "lscale-
 
 CORRECTED = "FS-01: no NUL byte after an error's text"
 #: What the corrected mode does otherwise than FreeSurfer, by case.
-BY_DEFAULT = {
-    name: "FS-332: the output keeps its colour table and command lines; FreeSurfer loses them with an error"
-    for name in ("putamen", "putamen-3", "putamen-lines")
-} | {
-    "wm-integers": "FS-1426: the segmentation's own values are read; FreeSurfer reads any as bytes",
-    "fwm-integers": "FS-1426: the segmentation's own values are read; FreeSurfer reads any as bytes",
-    "fcd": "FS-1427, FS-1428: hypointensities keep their side, white matter is compared with its own side's cortex",
-    "fcd-plain": "FS-1427, FS-1428: hypointensities keep their side, white matter is compared with its own side's cortex",
-}
+_WHY = {
+    "FS-332: the output keeps its colour table and command lines; FreeSurfer loses them with an error": (
+        "putamen", "putamen-3", "putamen-lines"),
+    "FS-1426: the segmentation's own values are read; FreeSurfer reads any as bytes": ("wm-integers", "fwm-integers"),
+    "FS-1427, FS-1428: hypointensities keep their side, white matter is compared with its own side's cortex": (
+        "fcd", "fcd-plain", "wmsa-previous"),
+    "FS-1431, FS-1432: a voxel is held against its own label's class, white matter that stays is not counted": (
+        "edges", "edges-plain", "edges-all", "edges-steps"),
+    "FS-1435: the white matter's own covariance, and a missing caudate told by its name; FS-2191: the priors of all "
+    "the hypointensities of a node": ("wmsa", "wmsa-dark"),
+    "FS-2190: a smoothed atlas keeps the training counts of its prior points": ("gsmooth", "gsmooth-align", "gsmooth-tissue"),
+    "FS-2192: 0 where the atlas has no class of the likeliest label; FreeSurfer leaves the input's values": ("mri-lh-smooth",),
+    "FS-1354, FS-1355: a label the list has not keeps its means, the first subject counts": ("histo-norm", "histo-norm-align"),
+    "FS-1352: every label of the atlas is looked at; FreeSurfer crashes without a label above 100": ("iterate-crash", "iterate-float"),
+    "FS-1438: the aqueduct is not continued to a ventricle that is not there; FreeSurfer crashes": ("alone-aqueduct",),
+    "FS-1440: FreeSurfer always crashes in the step; larmorx's own step is still to come (an error)": (
+        "temporal-lobe", "temporal-lobe-missing"),
+    "FS-291: an input that is not of bytes is refused; FreeSurfer reads it as bytes": ("letter-f-float", "letter-f-short"),
+}  # fmt: skip
+BY_DEFAULT = {name: why for why, names in _WHY.items() for name in names}
 #: ... and both modes.
 ALWAYS = {
     "not-an-atlas": "a file that is no atlas ends the program with a message; FreeSurfer crashes",
 }
 #: What larmorx does not do yet.
 NOT_YET = {
-    "affine-align": "-align with a linear transform is not supported yet",
-    "letter-f": "-f is not supported yet",
-    "gsmooth": "-gsmooth is not supported yet",
-    "gsmooth-align": "-gsmooth is not supported yet",
-    "wmsa": "-wmsa is not supported yet",
-    "alone-aqueduct": "-sa-aqueduct is not supported yet",
+    "affine-align-ventricles": "-bigventricles with -align and a linear transform is not supported yet",
 }
 
 
@@ -111,6 +121,12 @@ def _tool() -> ModuleType:
 def _small() -> ModuleType:
     """The small atlas, its heads and cases."""
     return _module("small", "freesurfer-cleanroom-calabel", "small.py")
+
+
+def _heads() -> ModuleType:
+    """The options on the recorded heads."""
+    _small()
+    return _module("heads", "freesurfer-cleanroom-calabel", "heads.py")
 
 
 def work() -> Path:
@@ -248,6 +264,8 @@ def run_options(case: Case, checks: CheckList) -> None:
             code, out, err = larmorx(argv, folder, mode=mode)
             err = re.sub(r"(?m)^larmorx: .*\n?", "", err) if mode == "fix" else err
             got = small.read(folder, subprocess.CompletedProcess([], code, out, err))
+            if mode == "reproduce":
+                small.same_until_crash(official, got)
             off = [k for k in {**official, **got} if official.get(k) != got.get(k)]
             excused = name in ALWAYS or (mode == "fix" and name in BY_DEFAULT)
             text = "; ".join(f"{k}: {small.difference(official.get(k), got.get(k))}" for k in off)
@@ -259,6 +277,31 @@ def run_options(case: Case, checks: CheckList) -> None:
             raise Outcome(EXPECTED, reason or CORRECTED)
     finally:
         shutil.rmtree(folder, ignore_errors=True)
+
+
+# ----------------------------------------------------------------------------------- the options on heads
+
+
+def run_heads(case: Case, checks: CheckList) -> None:
+    heads, name = _heads(), case.payload
+    folder = heads.root() / name
+    try:
+        done = heads.official(folder, name)
+        official = heads.written(folder, name, done)
+        heads.clear(folder)
+        heads.inputs(folder, name)
+        code, out, err = larmorx(heads.fill(heads.CASES[name][1]), folder, mode="reproduce")
+        got = heads.written(folder, name, subprocess.CompletedProcess([], code, out, err))
+        off = [k for k in {**official, **got} if official.get(k) != got.get(k)]
+        text = "; ".join(f"{k}: {heads.small.difference(official.get(k), got.get(k))}" for k in off)
+        checks(
+            "FreeSurfer's run ended with status 0 and wrote a file",
+            official["status"] == "0" and len(official) > 3,
+        )
+        checks(f"reproduce: exit status, both streams ({len(official['output'].splitlines())} lines) and {len(official) - 3} files",
+               not off, detail=text[:400])  # fmt: skip
+    finally:
+        heads.clear(folder)
 
 
 # ----------------------------------------------------------------------------------- the threads
@@ -292,7 +335,13 @@ def run_threads(case: Case, checks: CheckList) -> None:
         shutil.rmtree(folder, ignore_errors=True)
 
 
-RUN = {"head": run_head, "morphs": run_morphs, "options": run_options, "threads": run_threads}
+RUN = {
+    "heads": run_heads,
+    "head": run_head,
+    "morphs": run_morphs,
+    "options": run_options,
+    "threads": run_threads,
+}
 
 
 def run_case(case: Case, checks: CheckList) -> None:
@@ -318,6 +367,8 @@ def cases(tier: str) -> list[Case]:
     for head in tool.HEADS:
         add(f"{head}-morphs", "morphs", "recon-all's call with FreeSurfer's morphs of six moved inputs and the clean room's seven of mri_ca_register's trial",
             rf"^{head}/(p[1-6]|cand-{TRIAL}(-p[1-6])?)$", False)  # fmt: skip
+    for name, (head, case) in _heads().CASES.items():
+        add(f"heads-{name}", "heads", f"`{case}` on {head}", name, name == "mri-lh")
     for name, case in small.CASES.items():
         add(
             f"options-{name}",
@@ -341,6 +392,7 @@ def suite() -> Suite:
             ("the label intensities, the renormalised atlas", "FreeSurfer's, every byte"),
             ("recon-all's call with thirteen other morphs of each head", "FreeSurfer's labels, intensities and output"),
             ("the output", "FreeSurfer's, line by line, but for times, memory and thread counts"),
+            ("the options on the recorded heads, changed by a seed, with FreeSurfer's atlas", "FreeSurfer's exit status, output and files, with --upstream-defects reproduce"),
             ("the options and the command line", "FreeSurfer's exit status, output, messages and files (the date apart; every defect with --upstream-defects reproduce)"),
             ("threads", "identical files at 1, 2, 3 and 8 threads"),
         ],

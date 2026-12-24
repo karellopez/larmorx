@@ -640,6 +640,13 @@ fn label(
         voxels,
         forth,
     } = place_in_atlas(p, transform, place, &atlas, dims, both)?;
+    if s.big_ventricles && s.align && !morph {
+        // (the ventricles' own start, §5.18)
+        return Ok(unsupported(
+            p,
+            "-bigventricles with -align and a linear transform",
+        ));
+    }
     if let Some(name) = crate::diag::text("LARMORX_CALABEL_MAP") {
         let b: Vec<u8> = point.iter().flat_map(|v| v.to_le_bytes()).collect();
         let _ = std::fs::write(name, b);

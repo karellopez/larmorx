@@ -28,10 +28,14 @@
 
 - :func:`mri_watershed`, :func:`mri_nu_correct_mni`, :func:`mris_inflate`, :func:`mri_coreg`,
   :func:`mris_anatomical_stats`: a head without its skull, a head without its slow variation of
-  intensity, a surface inflated, two volumes registered, the cortex measured.
-- :class:`Surface`, :class:`StatsTable`, :func:`read_surface`, :func:`read_values`,
-  :func:`read_stats`, :func:`write_surface`, :func:`write_values`: what these programs read and write
-  beside volumes.
+  intensity, a surface inflated, two volumes registered, the cortex measured;
+  :func:`mri_convert`, :func:`mri_vol2vol`, :func:`bbregister`: a volume in another format or grid, on the
+  grid of another one, registered to a subject by its white surface; :func:`mri_vol2surf`,
+  :func:`mri_surf2surf`, :func:`mris_convert`: a volume read at a surface's vertices, values on another
+  subject's vertices, a surface in another format or space.
+- :class:`Surface`, :class:`Label`, :class:`Annotation`, :class:`StatsTable` and the functions that read
+  and write them, :func:`read_values`, :func:`write_values`: what these programs read and write beside
+  volumes.
 
 The functions above the last two points run clean rooms, which are part of this package (Apache-2.0,
 each written from its spec in ``specs/``, ``docs/licensing.md``), or with

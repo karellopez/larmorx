@@ -261,6 +261,48 @@ def test_bbregister(tmp_path: Path) -> None:
     assert np.allclose(r.output.matrix, np.eye(4), atol=0.5)
 
 
+def test_mri_label2label(tmp_path: Path) -> None:
+    """recon-all's call for one of fsaverage's labels, against the label it wrote."""
+    given = {"hemisphere": "lh", "regmethod": "surface"}
+    label = HEAD.parent / "fsaverage/label/lh.BA1_exvivo.label"
+    r = fs.mri_label2label(label, "fsaverage", "sub-01", **given, outmask=True, **IN)
+    recorded = fs.read_label(HEAD / "label/lh.BA1_exvivo.label")
+    assert np.array_equal(r.output.vertices, recorded.vertices)
+    assert np.array_equal(r.output.positions, recorded.positions)
+    assert np.array_equal(np.flatnonzero(r.outmask), np.unique(recorded.vertices))
+    # from memory
+    again = fs.mri_label2label(fs.read_label(label), "fsaverage", "sub-01", **given, **IN)
+    assert np.array_equal(again.output.vertices, recorded.vertices)
+
+
+def test_mri_robust_register(tmp_path: Path) -> None:
+    nu, t1 = HEAD / "mri/nu.mgz", HEAD / "mri/T1.mgz"
+    given = {"satit": True, "iscale": True, "maxsize": 64}
+    r = fs.mri_robust_register(nu, t1, weights=True, **given, **FAITHFUL)
+    said = "--mov {head}/mri/nu.mgz --dst {head}/mri/T1.mgz --satit --iscale --maxsize 64"
+    command(tmp_path, "mri_robust_register", f"{said} --lta o.lta --weights w.mgz")
+    direct = fs.lta_convert(tmp_path / "o.lta", implementation="clean-room")
+    assert np.array_equal(r.output.matrix, direct.matrix)
+    assert np.array_equal(r.weights.data, voxels(tmp_path / "w.mgz"))
+    assert np.allclose(r.output.matrix, np.eye(4), atol=0.5)
+
+
+def test_mri_robust_template(tmp_path: Path) -> None:
+    pair = [HEAD / "mri/nu.mgz", HEAD / "mri/T1.mgz"]
+    ltas = [tmp_path / "a.lta", tmp_path / "b.lta"]
+    given = {"satit": True, "iscale": True, "average": 1, "inittp": 1, "noit": True}
+    r = fs.mri_robust_template(pair, subsample=100, transforms=ltas, **given, **FAITHFUL)
+    said = "--mov {head}/mri/nu.mgz {head}/mri/T1.mgz --satit --iscale --average 1 --inittp 1"
+    said += " --noit --subsample 100 --template o.mgz --lta c.lta d.lta"
+    command(tmp_path, "mri_robust_template", said)
+    assert np.array_equal(r.output.data, voxels(tmp_path / "o.mgz")) and r.output.data.any()
+    for a, b in zip(ltas, ("c.lta", "d.lta"), strict=True):
+        matrices = [
+            fs.lta_convert(p, implementation="clean-room").matrix for p in (a, tmp_path / b)
+        ]
+        assert np.array_equal(*matrices)
+
+
 #: The hand-written functions: a call of each, and what is compared of its result.
 BOTH = {
     "mri_mask": lambda **k: fs.mri_mask(T1, BRAIN, **k).data,

@@ -14,6 +14,7 @@ import gzip
 import json
 import os
 import statistics
+import struct
 import sys
 import tempfile
 from pathlib import Path
@@ -28,7 +29,7 @@ RESULTS = Path(__file__).resolve().parent / "results" / "convert-time.json"
 #: What is timed, and the calls (``{o}``: the output).
 CALLS = {
     "conformed (recon-all's orig.mgz)": "rawavg.mgz {o}.mgz --conform",
-    "to NIfTI (fMRIPrep)": "--out_type niigz --input_volume T1.mgz --output_volume {o}.nii.gz",
+    "to NIfTI (fMRIPrep)": "T1.mgz {o}.nii.gz",
     "onto another grid, nearest": "aseg.mgz {o}.mgz -rl rawavg.mgz -rt nearest",
     "onto another grid": "nu.mgz {o}.mgz -rl rawavg.mgz",
     "to Talairach space": "nu.mgz {o}.mgz -at transforms/talairach.lta",
@@ -44,6 +45,9 @@ def voxels(path: Path) -> bytes:
     """A file's content but what names the program and the hour (an MGZ volume's tail)."""
     whole = path.read_bytes()
     whole = gzip.decompress(whole) if whole[:2] == b"\x1f\x8b" else whole
+    if path.suffix == ".gz":
+        # (NIfTI: the voxels' place depends on the length of the call kept before them)
+        return whole[:108] + whole[int(struct.unpack_from("<f", whole, 108)[0]) :]
     if path.suffix != ".mgz":
         return whole
     sizes = [int.from_bytes(whole[k : k + 4], "big") for k in range(4, 24, 4)]

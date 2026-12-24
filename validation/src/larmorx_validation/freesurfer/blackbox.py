@@ -195,7 +195,7 @@ def run_side(
     masked, the notices (none of FreeSurfer's), and the files left (moved to ``root/out-<side>``), by name."""
     fs = ws / FS_HOME
     env = {k: v for k, v in {**environment(ws), **case.env}.items() if v is not None}
-    if any(k.startswith("DIAG") for k in env):
+    if any(k.startswith("DIAG") or "DEBUG" in k for k in env):
         raise SystemExit(f"{case.name}: a diagnostic setting in the environment")
     d = root / "case"
     shutil.copytree(inputs, d)

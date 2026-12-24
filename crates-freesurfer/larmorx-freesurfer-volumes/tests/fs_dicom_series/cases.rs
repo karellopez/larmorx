@@ -15,9 +15,11 @@ use larmorx_freesurfer_volumes::{mri_convert, mri_info};
 
 use super::series;
 
+/// Never a debug or diagnostic setting: the official programs run these calls, and print the licence file with one.
+///
 /// `@` is the DICOM file, `@1` the same with no other file beside it; `NAME=value` before the program
 /// sets a variable.
-pub const CALLS: [&str; 25] = [
+pub const CALLS: [&str; 24] = [
     "mri_convert --dcm2niix-dicom-flist in/list.txt @ o.mgh",
     "mri_convert --dcm2niix-dicom-flist in/list.txt --dcm2niix-no-ForceStackSameSeries @ o.mgh",
     "mri_convert --dcm2niix-dicom-flist in/list.txt --dcm2niix-opts v=1 @ o.mgh",
@@ -42,7 +44,6 @@ pub const CALLS: [&str; 25] = [
     "mri_convert --dcm2niix-dicom-flist in/list.txt -it siemens_dicom --dcm2niix-opts x=y,v=n,m=o @ o.mgh",
     "mri_convert --in_like @1 @1 o.mgh",
     "mri_convert --dcm2niix-dicom-flist in/list.txt --dcm2niix-outdir a,b @ o.mgh",
-    "DCM2NIIXFSWRAPPER_DEBUG=yes mri_convert --dcm2niix-dicom-flist in/list.txt --dcm2niix-opts v=1 @ o.mgh",
 ];
 
 /// Defects after which FreeSurfer's answer is memory contents (dcm2niix's and its own part's), and

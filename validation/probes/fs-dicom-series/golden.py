@@ -2,7 +2,7 @@
 """The official programs' SHA-256 for crates-freesurfer/larmorx-freesurfer-volumes/tests/
 fs_dicom_series_official.rs: small seeded DICOM series, each read by one call.
 
-    python -P validation/probes/fs-dicom-series/golden.py [--n 250] [--scratch FOLDER]
+    python -P validation/probes/fs-dicom-series/golden.py [--n 240] [--scratch FOLDER]
 
 CLOSED TO FREESURFER CLEAN-ROOM IMPLEMENTERS. The example ``fs_dicom_series_probe`` makes the cases'
 folders; the official program runs in each; the example then compares and prints the constants."""
@@ -17,7 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from check import REPO, variables
+from check import REPO, refuse, variables
 from larmorx_validation import oracle_cache
 from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env
 from larmorx_validation.oracle_cache.store import workspace
@@ -27,7 +27,7 @@ EXAMPLE = REPO / "crates-freesurfer/target/release/examples/fs_dicom_series_prob
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--n", type=int, default=250)
+    ap.add_argument("--n", type=int, default=240)
     ap.add_argument("--scratch", type=Path, default=Path(tempfile.gettempdir()))
     args = ap.parse_args()
     home = workspace() / FS_HOME / "bin"
@@ -38,6 +38,7 @@ def main() -> int:
         for row in made.stdout.splitlines():
             k, *call = row.split("\t")
             more, call = variables(call)
+            refuse(more, call)
             env = {
                 "PATH": f"{home}:/usr/bin:/bin",
                 "LC_ALL": "C",

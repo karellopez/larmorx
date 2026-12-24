@@ -120,8 +120,10 @@ VARIABLES = {
     "NII_RESCALE_OFF": "1",
     "FS_RESCALE_DICOM": "0",
     "FS_DESIRED_BVEC_SPACE": "1",
-    "DCM2NIIXFSWRAPPER_DEBUG": "yes",
 }
+# What an official program is never given: with a debug or diagnostic setting it prints the licence file.
+REFUSED = ("-debug", "--debug", "--debug-vertex", "--debug-voxel", "-debug_voxel", "-diag", "--diag", "--diag-debug", "--gdiag",
+           "--gdiagno", "-gdiagno", "-v")  # fmt: skip
 
 
 def series_of(g: np.random.Generator) -> tuple[int, str]:
@@ -229,6 +231,7 @@ PROBES = {
         mask_files=mask_files,
         drawn=drawn,
         cut=True,
+        refused=REFUSED,
     )
     for program, drawn in {"mri_convert": drawn_convert, "mri_info": drawn_info}.items()
 }

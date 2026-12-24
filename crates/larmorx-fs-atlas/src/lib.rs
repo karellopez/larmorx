@@ -22,6 +22,7 @@
 
 mod barrier;
 pub mod ca;
+pub mod canorm;
 pub mod cli;
 pub mod descent;
 pub mod diag;

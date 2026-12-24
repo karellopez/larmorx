@@ -93,12 +93,18 @@ impl Gaussians {
     /// The squared distance of the values `v` from sample `i`'s class.
     #[inline(always)]
     pub fn distance(&self, i: usize, v: impl Fn(usize) -> f32) -> f32 {
+        self.distance_from(i, &self.mean[i * self.n..(i + 1) * self.n], v)
+    }
+
+    /// The squared distance of the values `v` from the means `mean` by sample `i`'s covariance.
+    #[inline(always)]
+    pub fn distance_from(&self, i: usize, mean: &[f32], v: impl Fn(usize) -> f32) -> f32 {
         let n = self.n;
         if n == 1 {
-            let d = v(0) - self.mean[i];
+            let d = v(0) - mean[0];
             return d * d / self.spread[i];
         }
-        let d = |k: usize| self.mean[i * n + k] - v(k);
+        let d = |k: usize| mean[k] - v(k);
         // (each product with the inverse summed in double, then kept in single precision; the last sum in
         // single: observed in the criteria's last printed digits)
         let mut sum = 0f32;

@@ -50,7 +50,7 @@ pub(crate) fn line(p: &mut Process, text: impl AsRef<[u8]>) {
 }
 
 /// `<before><name><after>` and a new line.
-pub(super) fn named(p: &mut Process, before: &str, name: &[u8], after: &str) {
+pub(crate) fn named(p: &mut Process, before: &str, name: &[u8], after: &str) {
     p.put_out(before.as_bytes());
     p.put_out(name);
     p.put_out(after.as_bytes());
@@ -178,7 +178,7 @@ fn show(p: &mut Process, l: &Rows) {
     p.matrix_print(Some(false), Some(&m), 5);
 }
 
-pub(super) fn matrix(l: &Rows) -> Matrix {
+pub(crate) fn matrix(l: &Rows) -> Matrix {
     let mut m = Matrix::zeros(4, 4, MATRIX_REAL);
     for (r, row) in l.iter().enumerate() {
         for (c, &v) in row.iter().enumerate() {
@@ -193,7 +193,7 @@ fn stars(p: &mut Process, n: usize) {
 }
 
 /// A volume's file name from the call's folder.
-pub(super) fn file_name(name: &[u8], place: &Place) -> Vec<u8> {
+pub(crate) fn file_name(name: &[u8], place: &Place) -> Vec<u8> {
     match place.0 {
         Some(_) => larmorx_fs_core::env::os_bytes(place.path(name).as_os_str()),
         None => name.to_vec(),

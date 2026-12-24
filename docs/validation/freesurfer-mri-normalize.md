@@ -1,6 +1,6 @@
 # Validation: FreeSurfer's `mri_normalize` (replica)
 
-Status `experimental`. Generated 2026-12-24 on Linux x86_64 from commit `5aaa8aa4d2af` with `validation/probes/fs-normalize/record.py` (queue item 3.2-25).
+Status `experimental`. Generated 2026-12-24 on Linux x86_64 from commit `1b66ba61cd42` with `validation/probes/fs-normalize/record.py` (queue item 3.2-25).
 
 - **Replica:** crates-freesurfer/larmorx-freesurfer-volumes (src/mri_normalize/), the larmorx-freesurfer program (`larmorx-freesurfer [--upstream-defects reproduce|fix] freesurfer mri_normalize ...`).
 - **Reference:** FreeSurfer 8.2.0's recon-all runs (oracles/freesurfer-8.2.0/runs/) and the unit oracle's bin/mri_normalize (byte-identical to the official program).

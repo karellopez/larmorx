@@ -15,7 +15,7 @@ use rayon::prelude::*;
 use super::name::file_name;
 use super::order::{follow_places, scales_vary, slices_first};
 use super::output::{Output, Series, with};
-use super::place::{TOLERANCE, distance, gantry_tilt, same_place};
+use super::place::{TOLERANCE, distance, gantry_tilt, same_place, signed_distance};
 use super::times::{Steps, Timing, check_order};
 use super::{Options, Which, gradients, guess, ortho, protocol, reshape, same_number};
 use crate::code::{
@@ -346,10 +346,30 @@ impl Work<'_> {
         }
         let several = order.len() > 1 || d.xyz_dim[3] > 1;
         if several && (d.modality == Modality::Ct || d.is_x_ray || d.gantry_tilt > 0.0) {
-            let tilt = gantry_tilt(d, &self.headers[last], verbose, &mut self.log);
+            let mut last = last;
+            if self.notices.fix() && same_place(d, &self.headers[last]) {
+                // Files in no order: the farthest slice tells more than one at the first one's place.
+                let away = |k: usize| signed_distance(d, &self.headers[k]).abs();
+                let farther = |a: usize, b: usize| if away(b) > away(a) { b } else { a };
+                last = order.iter().copied().fold(last, farther);
+            }
+            let ends = [d, &self.headers[last]];
+            let tilt = gantry_tilt(ends, self.notices.fix(), verbose, &mut self.log);
             self.headers[i].gantry_tilt = tilt;
             if tilt.is_nan() {
                 return FAILED;
+            }
+            // The other files keep what they tell of the tilt (often nothing), so the distances the
+            // original measures from them are another kind.
+            let other = |&k: &usize| !nearly(self.headers[k].gantry_tilt.abs(), tilt.abs());
+            if order.iter().any(other) {
+                self.notices
+                    .add(&defects::DCM_58, "a gantry's tilt that the files do not tell");
+                if self.notices.fix() {
+                    for &k in &order {
+                        self.headers[k].gantry_tilt = tilt;
+                    }
+                }
             }
         }
         let d = &self.headers[i];
@@ -591,6 +611,18 @@ impl Work<'_> {
         for (n, &i) in order.iter().enumerate().skip(1) {
             let d = distance(first, &self.headers[i]);
             if !same(d, 0.0) && d < before {
+                // A drawing lies where a slice lies already: some places have more files than others.
+                let place = |k: usize| &self.headers[k];
+                let at = |k: usize| order.iter().filter(|&&e| same_place(place(e), place(k))).count();
+                if order.iter().all(|&k| at(k) == at(order[0])) {
+                    self.notices.add(
+                        &defects::DCM_60,
+                        "a series of a Siemens scanner without repetition time, its slices in no order",
+                    );
+                    if self.notices.fix() {
+                        return;
+                    }
+                }
                 self.log.out(text![
                     "Slices skipped: image position not sequential, admonish your vendor (Siemens OOG?)\n"
                 ]);
@@ -762,6 +794,10 @@ impl Work<'_> {
                 ]);
             }
         }
+        if self.mend_volumes(order, h) {
+            step = self.step(order);
+            varies = uneven(order, &self.headers, step);
+        }
         if step == 0.0 && !varies {
             self.log.warning(text![
                 "All images appear to be a single slice - please check slice/vector orientation\n"
@@ -773,6 +809,69 @@ impl Work<'_> {
         }
         self.headers[order[0]].xyz_mm[3] = step;
         Ok(())
+    }
+
+    /// Whether every volume has the slices of the first in the same order; where it has not, though
+    /// each place has as many files as there are volumes, the files are put so (the original writes the
+    /// image with its volumes mixed; DCM-59).
+    fn mend_volumes(&mut self, order: &mut [usize], h: &NiftiHeader) -> bool {
+        const APART: f32 = 0.1; // mm
+        let [slices, volumes] = [h.dim[3], h.dim[4]].map(|n| usize::try_from(n).unwrap_or(0));
+        if slices < 2 || volumes < 2 || slices * volumes != order.len() {
+            return false;
+        }
+        let first = &self.headers[order[0]];
+        let place = |&i: &usize| signed_distance(first, &self.headers[i]);
+        let places: Vec<f32> = order.iter().map(place).collect();
+        if places.iter().any(|p| p.is_nan()) {
+            return false;
+        }
+        let mut sorted: Vec<usize> = (0..order.len()).collect();
+        sorted.sort_by(|&a, &b| places[a].total_cmp(&places[b]));
+        let mut of_place: Vec<Vec<usize>> = Vec::new();
+        let mut before = f32::NEG_INFINITY;
+        for k in sorted {
+            if places[k] - before > APART {
+                of_place.push(Vec::new());
+            }
+            before = places[k];
+            if let Some(its) = of_place.last_mut() {
+                its.push(k);
+            }
+        }
+        if of_place.len() != slices || of_place.iter().any(|its| its.len() != volumes) {
+            return false;
+        }
+        let whole = |k: usize| k % slices;
+        let kept = of_place.iter().all(|its| its.iter().all(|&k| whole(k) == whole(its[0])));
+        let slice = |z: usize| whole(of_place[z][0]);
+        let rises = (0..slices).all(|z| slice(z) == z);
+        let falls = (0..slices).all(|z| slice(z) == slices - 1 - z);
+        if kept && (rises || falls) {
+            return false;
+        }
+        self.notices
+            .add(&defects::DCM_59, "volumes whose slices are not told apart by their numbers");
+        if self.notices.reproduce() {
+            return false;
+        }
+        let was = order.to_vec();
+        for (z, its) in of_place.iter_mut().enumerate() {
+            let time = |k: usize| {
+                let d = &self.headers[was[k]];
+                (d.acquisition_date, d.acquisition_time)
+            };
+            its.sort_by(|&a, &b| {
+                let ((da, ta), (db, tb)) = (time(a), time(b));
+                let number = |k: usize| self.headers[was[k]].image_num;
+                let by = da.total_cmp(&db).then(ta.total_cmp(&tb));
+                by.then(number(a).cmp(&number(b))).then(a.cmp(&b))
+            });
+            for (v, &k) in its.iter().enumerate() {
+                order[v * slices + z] = was[k];
+            }
+        }
+        true
     }
 
     /// The times between volumes, and the repetition time they tell.

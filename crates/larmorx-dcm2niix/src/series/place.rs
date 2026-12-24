@@ -93,8 +93,8 @@ fn upwards(v: [f32; 3]) -> [f32; 3] {
 /// optional (0018,1120), which some programs leave after they corrected the images. NaN where the
 /// file's numbers make no sense.
 pub(super) fn gantry_tilt(
-    first: &DicomHeader,
-    last: &DicomHeader,
+    [first, last]: [&DicomHeader; 2],
+    fix: bool,
     verbose: bool,
     log: &mut Messages,
 ) -> f32 {
@@ -114,12 +114,15 @@ pub(super) fn gantry_tilt(
     if slice[0].is_nan() {
         return 0.0;
     }
-    let slice = upwards(slice);
+    let mut slice = upwards(slice);
     let (read, phase) = (read_direction(first), phase_direction(first));
     let normal = upwards(cross(read, phase));
     let across = length(normal);
     if same(across, 0.0) {
         return 0.0;
+    }
+    if fix && dot(normal, slice) < 0.0 {
+        slice = slice.map(|v| -v); // both upwards on another axis: no gantry is tilted by more than 90
     }
     let cosine = dot(normal, slice) / (along * across);
     let mut tilt = 0.0;

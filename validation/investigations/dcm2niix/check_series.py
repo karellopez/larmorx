@@ -32,7 +32,7 @@ WORKSPACE = Path(os.environ.get("LARMORX_WORKSPACE", WORKTREE.parent))
 
 
 # Images made of another one.
-BESIDE = re.compile(r"_(Tilt|Eq|Crop|ROI\d+|ADC)(_|$)")
+BESIDE = re.compile(r"_(Tilt|Eq|Crop|ROI\d+)(_|$)")
 
 
 def number(bits: str) -> float:
@@ -86,7 +86,8 @@ def slices(folder: Path, args: argparse.Namespace) -> list[dict]:
                 "origin": position * ras,
                 "along": turn[:3] / np.linalg.norm(turn[:3]) * size[0] * ras,
                 "down": turn[3:] / np.linalg.norm(turn[3:]) * size[1] * ras,
-                "pixels": pixels.reshape(y, x).astype(float),
+                "pixels": pixels.reshape(y, x).astype(float) if f["bitsStored"] != "12" or f["isSigned"] != "1"
+                else ((pixels.reshape(y, x).astype(int) + 2048) % 4096 - 2048).astype(float),
                 "scale": (number(f["intenScale"]), number(f["intenIntercept"])),
                 "philips": number(f["intenScalePhilips"]) if f["manufacturer"] == "3" else 0,
                 "twelve": f["bitsStored"] == "12",
@@ -183,9 +184,13 @@ def straight(im: dict, near: list[dict], rng: np.random.Generator) -> tuple[int,
         r = r[inside]
         low = np.floor(r).astype(int)
         pair = np.stack([s["pixels"][low, c], s["pixels"][low + 1, c]])
-        found = volume[k][j[inside], i[inside]].astype(float)
+        slope, inter = im["scale"]
+        found = volume[k][j[inside], i[inside]].astype(float) * (slope or 1) + inter
+        by = s["scale"][0] * s["philips"] if s["philips"] else 1
+        whole = 1.0 * abs(s["scale"][0] / by) + 1e-3  # a rounded voxel
+        pair = (pair * s["scale"][0] + s["scale"][1]) / by
         expected = pair[0] * (1 - (r - low)) + pair[1] * (r - low)
-        ok = np.abs(found - expected) <= 1.0 + 0.02 * np.ptp(pair, axis=0)
+        ok = np.abs(found - expected) <= whole + 0.02 * np.ptp(pair, axis=0)
         good += int(ok.sum())
         bad += int((~ok).sum())
     return good, bad

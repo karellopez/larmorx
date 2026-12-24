@@ -4923,6 +4923,12 @@ defects! {
         "dcm2niix leaves the image of regions drawn on a series (_ROI) empty when the series has several volumes; larmorx fills it, one volume each";
     DCM_57 = "DCM-57", "dcm2niix", true,
         "dcm2niix scales a Philips series twice when its files have scales of their own: each file by its shown scale, then all by the precise scale of the first; larmorx applies each file's precise scale";
+    DCM_58 = "DCM-58", "dcm2niix", true,
+        "dcm2niix gives the gantry tilt it finds from the slices' positions to the first file only, so the distances of a series whose files do not tell their tilt seem uneven and its slices are sorted anew and misplaced; larmorx gives it to every file";
+    DCM_59 = "DCM-59", "dcm2niix", true,
+        "dcm2niix writes a 4D image with the slices of its volumes mixed when a series' numbers run by slice or in no order (it puts them right for GE and Philips when they run by slice); larmorx puts each file at its place, its volume by its time";
+    DCM_60 = "DCM-60", "dcm2niix", true,
+        "dcm2niix drops the rest of a Siemens CT series from the first slice that lies nearer than the one before it (a rule for slices with drawings, which the scanner appends), also where the slices are in another order; larmorx drops only slices whose place is taken";
 }
 
 /// The register entry with ID `id`.

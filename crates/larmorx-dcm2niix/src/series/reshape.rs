@@ -314,6 +314,9 @@ pub(super) fn straighten(
             ]);
             return None;
         }
+        if (along(1) * highest).abs() < 1e-3 {
+            return None; // no row moves
+        }
         along(1)
     } else {
         (math::tan(f64::from(tilt) / (180.0 / PI)) / f64::from(h.pixdim[2])) as f32

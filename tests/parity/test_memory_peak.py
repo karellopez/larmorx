@@ -156,12 +156,19 @@ def _peak_run(
     cmd: list[str], env: dict[str, str], cwd: Path | None = None
 ) -> tuple[int, float, str]:
     """``cmd``'s exit status, peak (MiB) and standard output."""
+    return _peak_streams(cmd, env, cwd)[:3]
+
+
+def _peak_streams(
+    cmd: list[str], env: dict[str, str], cwd: Path | None = None
+) -> tuple[int, float, str, str]:
+    """:func:`_peak_run` and the standard error (``/usr/bin/time``'s report at its end)."""
     p = subprocess.run(
         ["/usr/bin/time", "-v", *cmd], capture_output=True, text=True, env=env, cwd=cwd, check=False
     )
     m = re.search(r"Maximum resident set size \(kbytes\): (\d+)", p.stderr)
     assert m, p.stderr[-400:]
-    return p.returncode, int(m.group(1)) / 1024, p.stdout
+    return p.returncode, int(m.group(1)) / 1024, p.stdout, p.stderr
 
 
 def _emptier(d: Path):
@@ -4318,14 +4325,17 @@ def test_mri_fill_replica_needs_no_more_memory_than_freesurfer(tmp_path, name, r
         r_dir = tmp_path / f"larmorx-{mode}"
         fresh(r_dir)
         cmd = [str(lx), "--upstream-defects", mode, "freesurfer", "mri_fill", *words]
-        code, mib = _peak(cmd, env, r_dir)
+        code, mib, _, said = _peak_streams(cmd, env, r_dir)
         assert code == 0
         print(f"mri_fill {name} ({mode}): larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f}")
         assert mib <= allowance(fs_mib), (
             f"mri_fill {name} ({mode}): larmorx {mib:.0f} MiB, FreeSurfer {fs_mib:.0f} MiB"
         )
         c = fsfiles.compare(o_dir / out, r_dir / out, fsfiles.Context(any_directory=True), name=out)
-        assert c.same, f"mri_fill {name} ({mode}): {c.verdict} {c.detail}"
+        # FS-1297 is corrected by default (the diagonals along z count too): the file may differ
+        # where the program says so, and only there
+        named = mode == "fix" and "FS-1297 (FreeSurfer) corrected" in said
+        assert c.same or named, f"mri_fill {name} ({mode}): {c.verdict} {c.detail}"
 
 
 #: ``mri_coreg``'s calls (track C relay 52): fMRIPrep's ``MRICoreg`` on ds000228's BOLD reference
@@ -6978,6 +6988,20 @@ FREESURFER_CORTEX_CASES = {
         ("surf/lh.white", "surf/lh.pial", "surf/lh.sphere", "surf/lh.thickness"),
         ("s/surf/lh.midthickness",),
         _EXPAND_TIMES,
+    ),
+    "mri_fwhm": (
+        "mri_fwhm",
+        "--so --fwhm 5 --i s/mri/brainmask.mgz --o out.mgz",
+        ("mri/brainmask.mgz",),
+        ("out.mgz",),
+        (),
+    ),
+    "mri_fwhm-measured": (
+        "mri_fwhm",
+        "--i s/mri/brainmask.mgz --nframesmin 1 --auto-mask .1 --fwhm 3 --o out.mgz --ar1red r.mgz --dat d.txt",
+        ("mri/brainmask.mgz",),
+        ("out.mgz", "r.mgz", "d.txt"),
+        (),
     ),
     "mris_expand-distance": (
         "mris_expand",

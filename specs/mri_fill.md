@@ -332,7 +332,7 @@ each followed by `total of <n> voxels filled...`, and `done.` and a new line at 
 Then the degenerate locations of each side (`filling degenerate left hemisphere surface
 locations...`; each pass `<n> voxels filled` until a pass fills none). A pass goes over the blocks of 2 x 2 x 2 voxels whose first corner is at 1 to extent - 2 on each axis (z outermost, then y, then x). A block with 2 to 6 voxels not 0 is **degenerate** when
 the following finds a change of sign: its voxels below `WM_MIN_VAL` in turn (z outermost, then y, then x), for each the difference `d` across the block along x (the voxel at the larger x less that at the smaller, in the same row); the difference before, `d'` (0 at first); a change when `d d' < 0`, otherwise `d' = d` (**so a 0 in between breaks it**).
-None along x: the same along y; along z the difference is always 0 (FS-1297). While a block stays degenerate, one of its voxels below `WM_MIN_VAL` with a difference not 0 (along the axis that showed it) is set to the fill value: each is tried, the changes of sign (all of them, along x and y, `d'` kept over a change) counted over the eight blocks that
+None along x: the same along y; along z the difference is always 0 in FreeSurfer (FS-1297). While a block stays degenerate, one of its voxels below `WM_MIN_VAL` with a difference not 0 (along the axis that showed it) is set to the fill value: each is tried, the changes of sign (all of them, along x and y, `d'` kept over a change) counted over the eight blocks that
 hold it (those with 2 to 6 voxels not 0), and set back to 0; the **last** in the order above with the fewest is taken. Each side refilled from its seed (`refilling left hemisphere...`; the source is the side's own fill as the last step left it, not the input), then `combining
 hemispheres...`: the larger of the two fills at each voxel; when both are at or above `WM_MIN_VAL`
 somewhere, the first such voxel's two values and their mean (`ambiguous`) decide: every voxel on in
@@ -442,16 +442,21 @@ is passed over, unless all six do: then none is, and the flag is 1 until the dir
 | FS-1294 | the pons' backup searches in the input's space (kept) | as FreeSurfer | as FreeSurfer |
 | FS-1295 | `-D`'s statistics file that does not open: a crash | the crash (139) | an error |
 | FS-1296 | settings that never end (`-T` ≥ 27, equal values for overlapping hemispheres, a fill value whose byte does not change a voxel) | an error | an error |
-| FS-1297 | the degenerate locations' z test is always 0 (kept) | as FreeSurfer | as FreeSurfer |
+| FS-1297 | the degenerate locations' z test is always 0 | as FreeSurfer | the difference across the block along z, as along x and y |
 | FS-1298 | a step that gives no volume (no byte volume; `-auto-man` of different extents): a crash | the crash | an error |
 | FS-1299 | an output not written: status 0 | status 0 | status 1 |
 | FS-1301 | `-lhonly`/`-rhonly` without a segmentation refill the side left out from (-1, -1, -1): a crash | the crash | that side not refilled |
 | FS-1302 | a fill's seed outside the volume (`-fillonly` with `-rhv`/`-lhv` outside it, fewer slices than the seed's) | the neighbouring row's byte, or the crash | an error |
 
+| FS-2070 | `-atlas`: a morph file that ends early: `freadFloat: fread failed` per missing number and memory for it; a grid without nodes: a crash | the messages, each missing number the one before it with its bytes reversed; the crash (width below 0: `m3dalloc: could not allocate node width`, status 254) | `MRI3DreadSmall: <f>: ...` and the open failure's error, status 255 |
+| FS-2071 | `-atlas`: a T1 or an atlas volume of another extent than the white matter, or not of bytes: its bytes taken as they lie, or a crash | as FreeSurfer | `mri_fill: -atlas: <f> is <w> x <h> x <d> of type <t>, the white matter ...`, status 1 |
+| FS-2072 | `-atlas`: a file name, `FREESURFER_HOME` or `SUBJECTS_DIR` of 1,024 bytes or more: an abort (the morph's and the T1's second name: cut, `main: Truncation on line <n>`) | as FreeSurfer (134) | the whole name |
+| FS-2073 | `-atlas` with `-lhonly` or `-rhonly`: the side left out has the seed (-1, -1, -1): a crash | the crash | that side has no seed: its label is not grown |
+
 ## 8. Validation plan
 
 - The open probe `validation/investigations/freesurfer-mri-fill-probe/compare.py` (its README):
-  111 synthetic command lines per seed and 18 on two recorded heads, against the official program;
+  148 synthetic command lines per seed (37 of them `-atlas`) and 22 on two recorded heads (4 of them `-atlas`), against the official program;
   `reproduce` must give FreeSurfer's on every comparable case, the default may differ only with a
   notice.
 - The replays of recon-all's 12 recorded `mri_fill` steps (6 heads, both streams) with the replay

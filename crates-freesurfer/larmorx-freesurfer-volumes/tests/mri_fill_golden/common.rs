@@ -8,7 +8,7 @@
 //! holes and specks), its segmentation (`aseg.mgz`, `int`: white matter, cortex, the bridge's
 //! corpus callosum labels, brainstem, cerebellum, lesions and hypointensities), an intensity
 //! volume (`norm.mgz`), the white matter as `float` with NaNs and values near 255 (`wm_nan.mgz`) and a
-//! colour table (`lut.txt`). The program run on them, and each output's digest. Shared by the test
+//! colour table (`lut.txt`); `-atlas`'s inputs on a wider grid ([`write_atlas`]). The program run on them, and each output's digest. Shared by the test
 //! `mri_fill_golden` and the example `fs_fill_golden`, with which
 //! `validation/probes/fs-fill/prog.py --golden` runs the official program on the same inputs.
 #![allow(dead_code)]
@@ -19,7 +19,8 @@ use larmorx_core::defects::UpstreamDefects;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::run::{Environment, Settings};
 use larmorx_freesurfer_io::mriio::{mri_read_volume, mri_write};
-use larmorx_freesurfer_mri::mri::{MRI_FLOAT, MRI_INT, MRI_UCHAR, Mri, mri_alloc};
+use larmorx_freesurfer_mri::mri::{MRI_FLOAT, MRI_INT, MRI_UCHAR, Mri, mri_alloc_sequence};
+use larmorx_freesurfer_volume::morph3d::{self, Morph3d};
 use sha2::{Digest, Sha256};
 
 /// The size of the coronal volumes.
@@ -29,9 +30,11 @@ pub const N: i32 = 32;
 /// the identity), the fill without a segmentation (the cutting planes found, two flood fills
 /// combined), `-topofix`, `-fillonly` from a voxel seed, the `float` white matter with NaNs (quiet,
 /// negative, signalling) and values near 255, `-lhonly` without a segmentation (FS-1301: a crash), `-rval` without its value
-/// (FS-1292: a crash), an output into a missing folder (FS-1299).
+/// (FS-1292: a crash), an output into a missing folder (FS-1299); `-atlas` (the ventricles filled
+/// from an atlas) on the wide volumes ([`write_atlas`]), with its morph and with one whose file ends
+/// early (FS-2070).
 pub fn cases() -> Vec<Vec<String>> {
-    let c: [&[&str]; 8] = [
+    let c: [&[&str]; 10] = [
         &[
             "-a",
             "cut.log",
@@ -56,6 +59,24 @@ pub fn cases() -> Vec<Vec<String>> {
         &["-lhonly", "wm.mgz", "out.mgz"],
         &["-rval"],
         &["-segmentation", "aseg.mgz", "wm.mgz", "nodir/out.mgz"],
+        &[
+            "-segmentation",
+            "aseg_a.mgz",
+            "-atlas",
+            "atl",
+            "sub",
+            "wm_a.mgz",
+            "out.mgz",
+        ],
+        &[
+            "-segmentation",
+            "aseg_a.mgz",
+            "-atlas",
+            "cut",
+            "sub",
+            "wm_a.mgz",
+            "out.mgz",
+        ],
     ];
     c.iter()
         .map(|a| a.iter().map(|w| (*w).to_owned()).collect())
@@ -63,7 +84,7 @@ pub fn cases() -> Vec<Vec<String>> {
 }
 
 /// The files each case may write (compared by digest; the inputs written again before each case).
-pub const OUTPUTS: [&[&str]; 8] = [
+pub const OUTPUTS: [&[&str]; 10] = [
     &["out.mgz", "cut.log"],
     &["out.mgz", "cc.log"],
     &["out.mgz"],
@@ -72,12 +93,34 @@ pub const OUTPUTS: [&[&str]; 8] = [
     &["out.mgz"],
     &[],
     &[],
+    VENTRICLES,
+    VENTRICLES,
+];
+
+/// What `-atlas` writes: the filled volume and, in the working folder, the ventricles' starts and the
+/// right one.
+const VENTRICLES: &[&str] = &[
+    "out.mgz",
+    "left_ventricle_p_fill.mgz",
+    "right_ventricle_p_fill.mgz",
+    "right_ventricle.mgz",
 ];
 
 /// The variables each case adds: the `float` white matter's NaNs kept as they are
-/// (`FS_LEAVE_NANS`; without it the reader makes them 0).
-pub const ENVS: [&[(&str, &str)]; 8] =
-    [&[], &[], &[], &[], &[("FS_LEAVE_NANS", "1")], &[], &[], &[]];
+/// (`FS_LEAVE_NANS`; without it the reader makes them 0); `-atlas`'s folders.
+pub const ENVS: [&[(&str, &str)]; 10] = [
+    &[],
+    &[],
+    &[],
+    &[],
+    &[("FS_LEAVE_NANS", "1")],
+    &[],
+    &[],
+    &[],
+    FOLDERS,
+    FOLDERS,
+];
+const FOLDERS: &[(&str, &str)] = &[("FREESURFER_HOME", "home"), ("SUBJECTS_DIR", ".")];
 
 /// The inputs' names, removed before they are written again (a new file, never one truncated and
 /// rewritten).
@@ -93,30 +136,168 @@ fn io() -> (std::io::Sink, std::io::Sink) {
 /// A 32^3 volume of `mtype` whose voxel `(x, y, z)` holds the bits `f(x, y, z)`, with coronal
 /// voxels of 2 mm centred on the origin.
 fn volume(g: &mut Globals, mtype: i32, f: impl Fn(i32, i32, i32) -> u32) -> Mri {
+    frames(g, mtype, [N; 3], 1, 2.0, |x, y, z, _| f(x, y, z))
+}
+
+/// [`volume`] of any extent, frames and voxel size (mm).
+fn frames(
+    g: &mut Globals,
+    mtype: i32,
+    [w, h, d]: [i32; 3],
+    n: i32,
+    mm: f32,
+    f: impl Fn(i32, i32, i32, i32) -> u32,
+) -> Mri {
     let (mut o, mut e) = io();
-    let mut m = mri_alloc(g, &mut o, &mut e, N, N, N, mtype).expect("a volume");
-    m.vg.xsize = 2.0;
-    m.vg.ysize = 2.0;
-    m.vg.zsize = 2.0;
+    let mut m = mri_alloc_sequence(g, &mut o, &mut e, w, h, d, mtype, n).expect("a volume");
+    m.vg.xsize = mm;
+    m.vg.ysize = mm;
+    m.vg.zsize = mm;
     [m.vg.x_r, m.vg.x_a, m.vg.x_s] = [-1.0, 0.0, 0.0];
     [m.vg.y_r, m.vg.y_a, m.vg.y_s] = [0.0, 0.0, -1.0];
     [m.vg.z_r, m.vg.z_a, m.vg.z_s] = [0.0, 1.0, 0.0];
     let bytes = m.bytes_per_vox;
     let c = m.chunk.as_mut().expect("voxels");
-    for z in 0..N {
-        for y in 0..N {
-            for x in 0..N {
-                let i = ((z * N + y) * N + x) as usize * bytes;
-                let v = f(x, y, z);
-                if bytes == 1 {
-                    c[i] = v as u8;
-                } else {
-                    c[i..i + 4].copy_from_slice(&v.to_le_bytes());
+    for t in 0..n {
+        for z in 0..d {
+            for y in 0..h {
+                for x in 0..w {
+                    let i = (((t * d + z) * h + y) * w + x) as usize * bytes;
+                    let v = f(x, y, z, t);
+                    if bytes == 1 {
+                        c[i] = v as u8;
+                    } else {
+                        c[i..i + 4].copy_from_slice(&v.to_le_bytes());
+                    }
                 }
             }
         }
     }
     m
+}
+
+/// The wide volumes' extent (4 mm voxels; 32,256 of them): each ventricle's box is more than 21
+/// voxels wide on every axis, so its start (what lies more than 10 inside) is not empty.
+const A: [i32; 3] = [56, 24, 24];
+
+/// Whether a voxel of the wide volumes lies in a ventricle (a block with cut edges in each half).
+fn ventricle(x: i32, y: i32, z: i32) -> bool {
+    let c = if x < 28 { 12 } else { 43 };
+    let (a, b, e) = ((x - c).abs(), (y - 11).abs(), (z - 11).abs());
+    a < 7 && b < 6 && e < 8 && a + b + e < 14
+}
+
+/// `-atlas`'s inputs: a wide brain (`wm_a.mgz`, `aseg_a.mgz`) with holes in its ventricles, the subject's T1 (a NIfTI
+/// file without an extension: `sub/mri/T1`), its morph (`sub/mri/transforms/atl.m3d`, near the
+/// identity; `cut.m3d` its first bytes) and the atlas's two volumes of five frames
+/// (`home/average/<atlas>_<side>_ventricle.mgz`).
+fn write_atlas(g: &mut Globals, dir: &Path) {
+    let env = Environment::default();
+    let (mut o, mut e) = io();
+    let part = |x: i32, y: i32, z: i32| {
+        if within(y, 2, 16) && within(z, 2, 21) && (within(x, 2, 24) || within(x, 31, 53)) {
+            if x < 28 { 1 } else { 2 }
+        } else if within(y, 5, 12) && within(z, 4, 19) && within(x, 24, 31) {
+            3
+        } else if within(y, 17, 22) && within(z, 8, 15) && within(x, 22, 33) {
+            4
+        } else {
+            0
+        }
+    };
+    let mut wm = frames(g, MRI_UCHAR, A, 1, 4.0, |x, y, z, _| {
+        let hole = ventricle(x, y, z) && jitter(x, y, z, 7) < 5;
+        if part(x, y, z) == 0 || hole { 0 } else { 110 }
+    });
+    let mut seg = frames(g, MRI_INT, A, 1, 4.0, |x, y, z, _| match part(x, y, z) {
+        1 => 41,
+        2 => 2,
+        3 if within(x, 26, 29) => 251 + (x + z) as u32 % 5,
+        3 => {
+            if x < 28 {
+                41
+            } else {
+                2
+            }
+        }
+        4 => 16,
+        _ => 0,
+    });
+    let mut t1 = frames(g, MRI_UCHAR, A, 1, 4.0, |x, y, z, _| {
+        (jitter(x + 1, y, z, 23) + if ventricle(x, y, z) { 25 } else { 85 }) as u32
+    });
+    let avg = dir.join("home").join("average");
+    let mri = dir.join("sub").join("mri");
+    std::fs::create_dir_all(&avg).expect("a folder");
+    std::fs::create_dir_all(mri.join("transforms")).expect("a folder");
+    let mut put = |g: &mut Globals, m: &mut Mri, p: &Path| {
+        let _ = std::fs::remove_file(p);
+        let p = p.to_str().expect("a UTF-8 name");
+        mri_write(g, &mut o, &mut e, &env, None, m, p, None, -1).expect("written");
+    };
+    put(g, &mut wm, &dir.join("wm_a.mgz"));
+    put(g, &mut seg, &dir.join("aseg_a.mgz"));
+    let nii = mri.join("T1.nii");
+    put(g, &mut t1, &nii);
+    let _ = std::fs::remove_file(mri.join("T1"));
+    std::fs::rename(&nii, mri.join("T1")).expect("renamed");
+    for (side, low) in [("left", false), ("right", true)] {
+        let mut m = frames(g, MRI_UCHAR, A, 5, 4.0, |x, y, z, t| {
+            let j = jitter(x, y + t, z, 5) as u32;
+            match t {
+                // certain at the edge of its half (the box), likely in the ventricle
+                0 if (x < 28) != low => 0,
+                0 if y == 0 || y == 23 || z == 0 || z == 23 => 100,
+                0 if ventricle(x, y, z) => 70 + j,
+                0 => 20 + j,
+                1 => 30 + j,
+                2 => 12,
+                3 => 100 + j,
+                _ => 14 * u32::from(j > 0),
+            }
+        });
+        for atlas in ["atl", "cut"] {
+            put(
+                g,
+                &mut m,
+                &avg.join(format!("{atlas}_{side}_ventricle.mgz")),
+            );
+        }
+    }
+    // nodes 16 mm apart, each its own place moved by up to 1.75 mm in quarter steps
+    let (w, h, d) = (15, 7, 7);
+    let mut nodes = Vec::new();
+    for z in 0..d {
+        for y in 0..h {
+            for x in 0..w {
+                let off = |k: i32| (jitter(x + k, y, z, 15) - 7) as f32 * 0.25;
+                nodes.push([
+                    x as f32 * 16.0 + off(1),
+                    y as f32 * 16.0 + off(2),
+                    z as f32 * 16.0 + off(3),
+                ]);
+            }
+        }
+    }
+    let m3d = Morph3d {
+        node_spacing: 16.0,
+        width: w,
+        height: h,
+        depth: d,
+        nodes,
+    };
+    let p = mri.join("transforms").join("atl.m3d");
+    let mut err = std::io::sink();
+    assert!(morph3d::write(
+        g,
+        &mut err,
+        None,
+        &m3d,
+        p.to_str().expect("a UTF-8 name")
+    ));
+    let mut b = std::fs::read(&p).expect("written");
+    b.truncate(280 + (15 * 7 * 7 * 3 - 4) * 4 + 2);
+    std::fs::write(mri.join("transforms").join("cut.m3d"), b).expect("written");
 }
 
 /// A small pseudo-random integer of the voxel, 0 to `n - 1`.
@@ -271,6 +452,7 @@ pub fn write_inputs(dir: &Path) {
     let p = dir.join("lut.txt");
     let _ = std::fs::remove_file(&p);
     std::fs::write(&p, LUT).expect("written");
+    write_atlas(&mut g, dir);
 }
 
 /// A volume file's digest: extent, frames, type, voxel sizes, direction cosines, centre (their

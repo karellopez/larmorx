@@ -2285,8 +2285,8 @@ defects! {
         "mri_fill -D (the cutting planes' statistics appended to cc.log and pons.log in the working folder) crashes when such a file cannot be opened: larmorx ends with an error, exit status 1";
     FS_1296 = "FS-1296", "FreeSurfer", true,
         "mri_fill never ends on some settings: -T 27 or more (the hole filling fills holes with 0 again and again), equal fill values for the two hemispheres when they overlap, or a fill value that does not change a voxel stored as a byte (256, or below 5) where degenerate locations are filled: larmorx ends with an error in both modes";
-    FS_1297 = "FS-1297", "FreeSurfer", false,
-        "mri_fill without a segmentation fills degenerate locations (voxels joined diagonally) found along x and y only: its test along z compares each voxel with itself: kept (to be measured on the surfaces of that fill)";
+    FS_1297 = "FS-1297", "FreeSurfer", true,
+        "mri_fill without a segmentation looks for voxels joined diagonally along x and y only: its test along z compares each voxel with itself; larmorx tests along z too by default (measured on five heads: 3 of 237 holes fewer in the surfaces made of the fill, none more; reproduce: FreeSurfer's fill), noted";
     FS_1298 = "FS-1298", "FreeSurfer", true,
         "mri_fill goes on without a volume where a step gives none (a white matter of a type that cannot be made bytes; -auto-man's two volumes of different extents) and crashes: larmorx ends with an error, exit status 1";
     FS_1299 = "FS-1299", "FreeSurfer", true,
@@ -4757,6 +4757,32 @@ defects! {
         "mris_expand -thickness replaces the pial position of each vertex in turn while the later ones still read their neighbours': a few vertices' targets are made from positions already replaced; kept in both modes (on a whole head 125 of 123,004 vertices, 0.00001 mm on average), noted";
     FS_2068 = "FS-2068", "FreeSurfer", true,
         "mris_expand -n (several surfaces) with -a and a distance in mm starts from positions it never read, all 0: the surface is lost and the program does not end; larmorx smooths the surface given by default, noted";
+    FS_2070 = "FS-2070", "FreeSurfer", true,
+        "mri_fill -atlas goes on with memory it never read when its 3D morph file ends before its last node, and crashes when the morph has no nodes; larmorx says so and ends as for a morph it cannot read, status 255 (reproduce: FreeSurfer's messages, the missing numbers the last one with its bytes reversed in turn, or the crash), noted";
+    FS_2071 = "FS-2071", "FreeSurfer", true,
+        "mri_fill -atlas with a T1 or an atlas volume of another extent than the white matter, or not of bytes, reads its bytes as if it were one, or crashes; larmorx ends with a message and status 1 by default (reproduce: FreeSurfer's result, or status 139), noted";
+    FS_2072 = "FS-2072", "FreeSurfer", true,
+        "mri_fill -atlas aborts (checked buffers) when a folder, the subject and the atlas's name make a file name of 1,024 bytes or more; larmorx takes the whole name by default (reproduce: the abort, or the name cut short), noted";
+    FS_2073 = "FS-2073", "FreeSurfer", true,
+        "mri_fill -atlas with -lhonly or -rhonly crashes: the side left out has no seed, and its seed is marked outside the volume; larmorx leaves that side out by default (reproduce: status 139), noted";
+    FS_2074 = "FS-2074", "FreeSurfer", true,
+        "mri_fwhm --synth draws the same noise whatever --seed says: the seed is printed and never used; larmorx draws from the seed given by default (reproduce: FreeSurfer's one sequence, which larmorx also takes without --seed), noted";
+    FS_2075 = "FS-2075", "FreeSurfer", true,
+        "mri_fwhm --mb-rad and --mb-tan blur nothing unless --smooth-only is given: the blur's centre and step are set only there; larmorx blurs by default (reproduce: FreeSurfer's, the volume as it was but for --mb-tan's first column of the first row, lost), noted";
+    FS_2076 = "FS-2076", "FreeSurfer", true,
+        "a median filter of an even width (mri_fwhm --median) takes a window one voxel wider and writes past its list of values; larmorx asks for an odd width by default (reproduce: the median of the values its list holds), noted";
+    FS_2077 = "FS-2077", "FreeSurfer", true,
+        "mri_fwhm --smooth-only without --o smooths and then crashes; larmorx says that --o is missing by default, status 1 (reproduce: status 139), noted";
+    FS_2078 = "FS-2078", "FreeSurfer", true,
+        "mri_fwhm ends with status 0 when a volume it was asked for could not be written, and crashes when the file of --fwhmdat or --fwhmvolmn does not open; larmorx ends with status 1 by default (reproduce: FreeSurfer's end), noted";
+    FS_2079 = "FS-2079", "FreeSurfer", true,
+        "mri_fwhm --inorm does nothing unless --smooth-only is given with a smoothing, and --smooth-only without a smoothing measures the smoothness as if it were not given; kept in both modes, noted";
+    FS_2230 = "FS-2230", "FreeSurfer", true,
+        "mri_fwhm --soap with a volume it cannot read goes on without it and crashes; larmorx ends after the reader's message by default, status 1 (reproduce: status 139), noted";
+    FS_2231 = "FS-2231", "FreeSurfer", true,
+        "mri_fwhm --median of a series that is not of floats takes, for the last slices of a frame, the first slices of the next frame into its window (after the last frame, memory outside the volume); larmorx repeats the frame's last slice, as for every other face, by default (reproduce: FreeSurfer's window; after the last frame the last slice), noted";
+    FS_2232 = "FS-2232", "FreeSurfer", true,
+        "mri_fwhm --ar2 of a volume of one frame has no variance, goes on without it and crashes; larmorx ends after the message by default, status 1 (reproduce: status 139), noted";
     FS_1737 = "FS-1737", "FreeSurfer", true,
         "talairach_avi given a volume of 32-bit integers or of unsigned 16-bit integers ends with ERROR: mpr2mni305 failed and exit status 1 (its Analyze reader: unrecognized data type), although the volume is a head like any other; corrected: the volume is registered";
     FS_1738 = "FS-1738", "FreeSurfer", true,

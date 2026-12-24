@@ -465,6 +465,7 @@ pub const REPLICAS: &[Replica] = &[
     freesurfer("mri_diff"),
     freesurfer("mri_fuse_segmentations"),
     freesurfer("mri_map_cpdat"),
+    freesurfer("mri_fwhm"),
     // tkregister2_cmdl is not FreeSurfer's own: CorTechs Labs' terms, its own package.
     Replica {
         family: "freesurfer",

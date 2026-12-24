@@ -161,7 +161,6 @@ pub const TOOLS: &[&str] = &[
     "mri_robust_register",
     "mri_robust_template",
     "mri_segment",
-    "mri_segreg",
     "mri_segstats",
     "mri_surf2surf",
     "mri_surf2volseg",

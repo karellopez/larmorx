@@ -42,7 +42,7 @@ python -m larmorx_validation prep --list                                      # 
 
 <!-- tables -->
 
-larmorx 2a79cdf9b869-dirty, 4fb272464d30, 84a451c585f5, 9346c96772a4; fMRIPrep 25.2.6's recorded runs.
+larmorx 4fb272464d30, 84a451c585f5, 9346c96772a4, d202f9f6c71d; fMRIPrep 25.2.6's recorded runs.
 
 ### Every recorded run, each step on fMRIPrep's input
 

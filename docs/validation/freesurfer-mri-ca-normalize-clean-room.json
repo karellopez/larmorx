@@ -1,0 +1,2151 @@
+{
+ "environment": {
+  "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
+  "larmorx": "0.1.0rc1",
+  "larmorx_commit": "c7fbb47e6f4e",
+  "larmorx_testdata_commit": "c9e326c56e38",
+  "logical_cpus": 32,
+  "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
+  "packages": {
+   "nibabel": "5.4.2",
+   "numpy": "2.3.5"
+  },
+  "platform": "Linux x86_64",
+  "python": "3.12.16"
+ },
+ "oracle_cache": {
+  "differences": 0,
+  "fresh": {
+   "ended by a signal, SIGABRT (never stored)": 7,
+   "ended by a signal, SIGSEGV (never stored)": 10,
+   "not in the cache yet": 49
+  },
+  "location": "<workspace>/oracles/cache",
+  "mode": "use",
+  "ran": 66,
+  "saved_seconds": 2750.6,
+  "served": 138
+ },
+ "reference": "FreeSurfer 8.2.0's mri_ca_normalize, on the same input (oracle cache), and recon-all's recorded step",
+ "results": [
+  {
+   "case": "recorded-ds000005",
+   "category": "recorded",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 8.544,
+   "status": "pass"
+  },
+  {
+   "case": "recorded-ds000228",
+   "category": "recorded",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 8.643,
+   "status": "pass"
+  },
+  {
+   "case": "recorded-ds002422",
+   "category": "recorded",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 9.613,
+   "status": "pass"
+  },
+  {
+   "case": "recorded-ds004173",
+   "category": "recorded",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 8.756,
+   "status": "pass"
+  },
+  {
+   "case": "recorded-ds005003",
+   "category": "recorded",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 9.892,
+   "status": "pass"
+  },
+  {
+   "case": "recorded-ds005454",
+   "category": "recorded",
+   "checks_passed": 4,
+   "checks_total": 4,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 9.221,
+   "status": "pass"
+  },
+  {
+   "case": "heads-plain-000005",
+   "category": "heads",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 21.886,
+   "status": "pass"
+  },
+  {
+   "case": "heads-plain-000228",
+   "category": "heads",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 20.953,
+   "status": "pass"
+  },
+  {
+   "case": "heads-plain-002422",
+   "category": "heads",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 20.566,
+   "status": "pass"
+  },
+  {
+   "case": "heads-plain-004173",
+   "category": "heads",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 18.873,
+   "status": "pass"
+  },
+  {
+   "case": "heads-plain-005003",
+   "category": "heads",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 20.084,
+   "status": "pass"
+  },
+  {
+   "case": "heads-plain-005454",
+   "category": "heads",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 20.165,
+   "status": "pass"
+  },
+  {
+   "case": "heads-halves",
+   "category": "heads",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 64.988,
+   "status": "pass"
+  },
+  {
+   "case": "heads-halves-morph",
+   "category": "heads",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 93.718,
+   "status": "pass"
+  },
+  {
+   "case": "heads-samples-morph",
+   "category": "heads",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 127.135,
+   "status": "pass"
+  },
+  {
+   "case": "heads-samples-float",
+   "category": "heads",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 106.284,
+   "status": "pass"
+  },
+  {
+   "case": "heads-samples",
+   "category": "heads",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 61.64,
+   "status": "pass"
+  },
+  {
+   "case": "heads-novar-prior",
+   "category": "heads",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 24.573,
+   "status": "pass"
+  },
+  {
+   "case": "heads-example",
+   "category": "heads",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 60.936,
+   "status": "pass"
+  },
+  {
+   "case": "heads-renorm",
+   "category": "heads",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 20.013,
+   "status": "pass"
+  },
+  {
+   "case": "heads-left-out",
+   "category": "heads",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 23.19,
+   "status": "pass"
+  },
+  {
+   "case": "heads-aseg",
+   "category": "heads",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 65.786,
+   "status": "pass"
+  },
+  {
+   "case": "heads-seg",
+   "category": "heads",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 45.222,
+   "status": "pass"
+  },
+  {
+   "case": "heads-seg-float",
+   "category": "heads",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 49.794,
+   "status": "pass"
+  },
+  {
+   "case": "heads-long",
+   "category": "heads",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 11.735,
+   "status": "pass"
+  },
+  {
+   "case": "heads-read-control",
+   "category": "heads",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 18.583,
+   "status": "pass"
+  },
+  {
+   "case": "heads-file",
+   "category": "heads",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 100.427,
+   "status": "pass"
+  },
+  {
+   "case": "heads-file-only",
+   "category": "heads",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 146.215,
+   "status": "pass"
+  },
+  {
+   "case": "heads-tissues",
+   "category": "heads",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 21.934,
+   "status": "pass"
+  },
+  {
+   "case": "heads-edits",
+   "category": "heads",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 6.666,
+   "status": "pass"
+  },
+  {
+   "case": "heads-t2",
+   "category": "heads",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 23.332,
+   "status": "pass"
+  },
+  {
+   "case": "heads-float",
+   "category": "heads",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 29.365,
+   "status": "pass"
+  },
+  {
+   "case": "heads-short",
+   "category": "heads",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 19.213,
+   "status": "pass"
+  },
+  {
+   "case": "heads-odd",
+   "category": "heads",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 23.115,
+   "status": "pass"
+  },
+  {
+   "case": "heads-odd-seg",
+   "category": "heads",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 64.886,
+   "status": "pass"
+  },
+  {
+   "case": "heads-morph",
+   "category": "heads",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 42.949,
+   "status": "pass"
+  },
+  {
+   "case": "probe-000",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.044,
+   "status": "pass"
+  },
+  {
+   "case": "probe-001",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.061,
+   "status": "pass"
+  },
+  {
+   "case": "probe-002",
+   "category": "probe",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.037,
+   "status": "pass"
+  },
+  {
+   "case": "probe-003",
+   "category": "probe",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.036,
+   "status": "pass"
+  },
+  {
+   "case": "probe-004",
+   "category": "probe",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.036,
+   "status": "pass"
+  },
+  {
+   "case": "probe-005",
+   "category": "probe",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.052,
+   "status": "pass"
+  },
+  {
+   "case": "probe-006",
+   "category": "probe",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.031,
+   "status": "pass"
+  },
+  {
+   "case": "probe-007",
+   "category": "probe",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.027,
+   "status": "pass"
+  },
+  {
+   "case": "probe-008",
+   "category": "probe",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.027,
+   "status": "pass"
+  },
+  {
+   "case": "probe-009",
+   "category": "probe",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.036,
+   "status": "pass"
+  },
+  {
+   "case": "probe-010",
+   "category": "probe",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.048,
+   "status": "pass"
+  },
+  {
+   "case": "probe-011",
+   "category": "probe",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.066,
+   "status": "pass"
+  },
+  {
+   "case": "probe-012",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.048,
+   "status": "pass"
+  },
+  {
+   "case": "probe-013",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.076,
+   "status": "pass"
+  },
+  {
+   "case": "probe-014",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.039,
+   "status": "pass"
+  },
+  {
+   "case": "probe-015",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.038,
+   "status": "pass"
+  },
+  {
+   "case": "probe-016",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.083,
+   "status": "pass"
+  },
+  {
+   "case": "probe-017",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.045,
+   "status": "pass"
+  },
+  {
+   "case": "probe-018",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.052,
+   "status": "pass"
+  },
+  {
+   "case": "probe-019",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.059,
+   "status": "pass"
+  },
+  {
+   "case": "probe-020",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.054,
+   "status": "pass"
+  },
+  {
+   "case": "probe-021",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.061,
+   "status": "pass"
+  },
+  {
+   "case": "probe-022",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.059,
+   "status": "pass"
+  },
+  {
+   "case": "probe-023",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.042,
+   "status": "pass"
+  },
+  {
+   "case": "probe-024",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.041,
+   "status": "pass"
+  },
+  {
+   "case": "probe-025",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.043,
+   "status": "pass"
+  },
+  {
+   "case": "probe-026",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.081,
+   "status": "pass"
+  },
+  {
+   "case": "probe-027",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.089,
+   "status": "pass"
+  },
+  {
+   "case": "probe-028",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.175,
+   "status": "pass"
+  },
+  {
+   "case": "probe-029",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.109,
+   "status": "pass"
+  },
+  {
+   "case": "probe-030",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.122,
+   "status": "pass"
+  },
+  {
+   "case": "probe-031",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.04,
+   "status": "pass"
+  },
+  {
+   "case": "probe-032",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.262,
+   "status": "pass"
+  },
+  {
+   "case": "probe-033",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.063,
+   "status": "pass"
+  },
+  {
+   "case": "probe-034",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.076,
+   "status": "pass"
+  },
+  {
+   "case": "probe-035",
+   "category": "probe",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.073,
+   "status": "pass"
+  },
+  {
+   "case": "probe-036",
+   "category": "probe",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.077,
+   "status": "pass"
+  },
+  {
+   "case": "probe-037",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.134,
+   "status": "pass"
+  },
+  {
+   "case": "probe-038",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.108,
+   "status": "pass"
+  },
+  {
+   "case": "probe-039",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.343,
+   "status": "pass"
+  },
+  {
+   "case": "probe-040",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.377,
+   "status": "pass"
+  },
+  {
+   "case": "probe-041",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.119,
+   "status": "pass"
+  },
+  {
+   "case": "probe-042",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.091,
+   "status": "pass"
+  },
+  {
+   "case": "probe-043",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.102,
+   "status": "pass"
+  },
+  {
+   "case": "probe-044",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.115,
+   "status": "pass"
+  },
+  {
+   "case": "probe-045",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.12,
+   "status": "pass"
+  },
+  {
+   "case": "probe-046",
+   "category": "probe",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.064,
+   "status": "pass"
+  },
+  {
+   "case": "probe-047",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.104,
+   "status": "pass"
+  },
+  {
+   "case": "probe-048",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.107,
+   "status": "pass"
+  },
+  {
+   "case": "probe-049",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.071,
+   "status": "pass"
+  },
+  {
+   "case": "probe-050",
+   "category": "probe",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "FS-1477: FreeSurfer's result is what its memory held",
+   "seconds": 0.07,
+   "status": "expected-divergence"
+  },
+  {
+   "case": "probe-051",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.062,
+   "status": "pass"
+  },
+  {
+   "case": "probe-052",
+   "category": "probe",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "FS-615: FreeSurfer's result is what its memory held",
+   "seconds": 0.092,
+   "status": "expected-divergence"
+  },
+  {
+   "case": "probe-053",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.093,
+   "status": "pass"
+  },
+  {
+   "case": "probe-054",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.038,
+   "status": "pass"
+  },
+  {
+   "case": "probe-055",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.037,
+   "status": "pass"
+  },
+  {
+   "case": "probe-056",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.092,
+   "status": "pass"
+  },
+  {
+   "case": "probe-057",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.046,
+   "status": "pass"
+  },
+  {
+   "case": "probe-058",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.076,
+   "status": "pass"
+  },
+  {
+   "case": "probe-059",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.147,
+   "status": "pass"
+  },
+  {
+   "case": "probe-060",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.036,
+   "status": "pass"
+  },
+  {
+   "case": "probe-061",
+   "category": "probe",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.107,
+   "status": "pass"
+  },
+  {
+   "case": "probe-062",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.132,
+   "status": "pass"
+  },
+  {
+   "case": "probe-063",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.034,
+   "status": "pass"
+  },
+  {
+   "case": "probe-064",
+   "category": "probe",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.059,
+   "status": "pass"
+  },
+  {
+   "case": "probe-065",
+   "category": "probe",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.075,
+   "status": "pass"
+  },
+  {
+   "case": "probe-066",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.03,
+   "status": "pass"
+  },
+  {
+   "case": "probe-067",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.107,
+   "status": "pass"
+  },
+  {
+   "case": "probe-068",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.099,
+   "status": "pass"
+  },
+  {
+   "case": "probe-069",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.095,
+   "status": "pass"
+  },
+  {
+   "case": "probe-070",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.085,
+   "status": "pass"
+  },
+  {
+   "case": "probe-071",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.076,
+   "status": "pass"
+  },
+  {
+   "case": "probe-072",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.148,
+   "status": "pass"
+  },
+  {
+   "case": "probe-073",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.049,
+   "status": "pass"
+  },
+  {
+   "case": "probe-074",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.054,
+   "status": "pass"
+  },
+  {
+   "case": "probe-075",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.144,
+   "status": "pass"
+  },
+  {
+   "case": "probe-076",
+   "category": "probe",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "FS-1462: FreeSurfer's result is what its memory held",
+   "seconds": 0.202,
+   "status": "expected-divergence"
+  },
+  {
+   "case": "probe-077",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.161,
+   "status": "pass"
+  },
+  {
+   "case": "probe-078",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.094,
+   "status": "pass"
+  },
+  {
+   "case": "probe-079",
+   "category": "probe",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "FS-1462: FreeSurfer's result is what its memory held",
+   "seconds": 0.211,
+   "status": "expected-divergence"
+  },
+  {
+   "case": "probe-080",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.071,
+   "status": "pass"
+  },
+  {
+   "case": "probe-081",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.128,
+   "status": "pass"
+  },
+  {
+   "case": "probe-082",
+   "category": "probe",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.138,
+   "status": "pass"
+  },
+  {
+   "case": "probe-083",
+   "category": "probe",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "FS-1462, FS-1463, FS-22: FreeSurfer's result is what its memory held",
+   "seconds": 0.141,
+   "status": "expected-divergence"
+  },
+  {
+   "case": "probe-084",
+   "category": "probe",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "FS-1462: FreeSurfer's result is what its memory held",
+   "seconds": 0.159,
+   "status": "expected-divergence"
+  },
+  {
+   "case": "probe-085",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.108,
+   "status": "pass"
+  },
+  {
+   "case": "probe-086",
+   "category": "probe",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "FS-1462: FreeSurfer's result is what its memory held",
+   "seconds": 0.15,
+   "status": "expected-divergence"
+  },
+  {
+   "case": "probe-087",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.104,
+   "status": "pass"
+  },
+  {
+   "case": "probe-088",
+   "category": "probe",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "FS-1462: FreeSurfer's result is what its memory held",
+   "seconds": 0.19,
+   "status": "expected-divergence"
+  },
+  {
+   "case": "probe-089",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.371,
+   "status": "pass"
+  },
+  {
+   "case": "probe-090",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.338,
+   "status": "pass"
+  },
+  {
+   "case": "probe-091",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.08,
+   "status": "pass"
+  },
+  {
+   "case": "probe-092",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.111,
+   "status": "pass"
+  },
+  {
+   "case": "probe-093",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.454,
+   "status": "pass"
+  },
+  {
+   "case": "probe-094",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.382,
+   "status": "pass"
+  },
+  {
+   "case": "probe-095",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.328,
+   "status": "pass"
+  },
+  {
+   "case": "probe-096",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.077,
+   "status": "pass"
+  },
+  {
+   "case": "probe-097",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.111,
+   "status": "pass"
+  },
+  {
+   "case": "probe-098",
+   "category": "probe",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.095,
+   "status": "pass"
+  },
+  {
+   "case": "probe-099",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.123,
+   "status": "pass"
+  },
+  {
+   "case": "probe-100",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.092,
+   "status": "pass"
+  },
+  {
+   "case": "probe-101",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.1,
+   "status": "pass"
+  },
+  {
+   "case": "probe-102",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.126,
+   "status": "pass"
+  },
+  {
+   "case": "probe-103",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.078,
+   "status": "pass"
+  },
+  {
+   "case": "probe-104",
+   "category": "probe",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "FS-1462: FreeSurfer's result is what its memory held",
+   "seconds": 0.203,
+   "status": "expected-divergence"
+  },
+  {
+   "case": "probe-105",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.079,
+   "status": "pass"
+  },
+  {
+   "case": "probe-106",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.152,
+   "status": "pass"
+  },
+  {
+   "case": "probe-107",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.212,
+   "status": "pass"
+  },
+  {
+   "case": "probe-108",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.172,
+   "status": "pass"
+  },
+  {
+   "case": "probe-109",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.084,
+   "status": "pass"
+  },
+  {
+   "case": "probe-110",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.341,
+   "status": "pass"
+  },
+  {
+   "case": "probe-111",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.116,
+   "status": "pass"
+  },
+  {
+   "case": "probe-112",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.129,
+   "status": "pass"
+  },
+  {
+   "case": "probe-113",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.137,
+   "status": "pass"
+  },
+  {
+   "case": "probe-114",
+   "category": "probe",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.101,
+   "status": "pass"
+  },
+  {
+   "case": "small-noise-0",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.693,
+   "status": "pass"
+  },
+  {
+   "case": "small-noise-1",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.27,
+   "status": "pass"
+  },
+  {
+   "case": "small-noise-2",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.619,
+   "status": "pass"
+  },
+  {
+   "case": "small-noise-3",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.466,
+   "status": "pass"
+  },
+  {
+   "case": "small-noise-4",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.563,
+   "status": "pass"
+  },
+  {
+   "case": "small-noise-5",
+   "category": "small",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.484,
+   "status": "pass"
+  },
+  {
+   "case": "small-noise-real-0",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.595,
+   "status": "pass"
+  },
+  {
+   "case": "small-noise-real-1",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.632,
+   "status": "pass"
+  },
+  {
+   "case": "small-noise-real-2",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.581,
+   "status": "pass"
+  },
+  {
+   "case": "small-noise-real-3",
+   "category": "small",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.516,
+   "status": "pass"
+  },
+  {
+   "case": "small-far-0",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.378,
+   "status": "pass"
+  },
+  {
+   "case": "small-far-1",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.373,
+   "status": "pass"
+  },
+  {
+   "case": "small-far-2",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.478,
+   "status": "pass"
+  },
+  {
+   "case": "small-far-3",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.652,
+   "status": "pass"
+  },
+  {
+   "case": "small-far-4",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.507,
+   "status": "pass"
+  },
+  {
+   "case": "small-grid-1-2",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.294,
+   "status": "pass"
+  },
+  {
+   "case": "small-grid-2-2",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.192,
+   "status": "pass"
+  },
+  {
+   "case": "small-grid-4-4",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.294,
+   "status": "pass"
+  },
+  {
+   "case": "small-grid-4-8",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.182,
+   "status": "pass"
+  },
+  {
+   "case": "small-short",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.376,
+   "status": "pass"
+  },
+  {
+   "case": "small-negative",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.455,
+   "status": "pass"
+  },
+  {
+   "case": "small-ushort",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.391,
+   "status": "pass"
+  },
+  {
+   "case": "small-int",
+   "category": "small",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "FS-22: FreeSurfer's result is what its memory held",
+   "seconds": 0.364,
+   "status": "expected-divergence"
+  },
+  {
+   "case": "small-seg-short",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.22,
+   "status": "pass"
+  },
+  {
+   "case": "small-seg-ushort",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.372,
+   "status": "pass"
+  },
+  {
+   "case": "small-seg-int",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.171,
+   "status": "pass"
+  },
+  {
+   "case": "small-aseg-real",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.66,
+   "status": "pass"
+  },
+  {
+   "case": "small-aseg-int",
+   "category": "small",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "FS-22: FreeSurfer's result is what its memory held",
+   "seconds": 0.199,
+   "status": "expected-divergence"
+  },
+  {
+   "case": "small-odd",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.286,
+   "status": "pass"
+  },
+  {
+   "case": "small-odd-real",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.505,
+   "status": "pass"
+  },
+  {
+   "case": "small-odd-file",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.626,
+   "status": "pass"
+  },
+  {
+   "case": "small-odd-seg",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.21,
+   "status": "pass"
+  },
+  {
+   "case": "small-mask-real",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.347,
+   "status": "pass"
+  },
+  {
+   "case": "small-mask-moved",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.337,
+   "status": "pass"
+  },
+  {
+   "case": "small-mask-moved-w",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.528,
+   "status": "pass"
+  },
+  {
+   "case": "small-frames",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.378,
+   "status": "pass"
+  },
+  {
+   "case": "small-t2",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.366,
+   "status": "pass"
+  },
+  {
+   "case": "small-t2-w",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.367,
+   "status": "pass"
+  },
+  {
+   "case": "small-several-types",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.429,
+   "status": "pass"
+  },
+  {
+   "case": "small-several-control",
+   "category": "small",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.402,
+   "status": "pass"
+  },
+  {
+   "case": "small-several-real",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.701,
+   "status": "pass"
+  },
+  {
+   "case": "small-several-seg",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.381,
+   "status": "pass"
+  },
+  {
+   "case": "small-several-file",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 1.219,
+   "status": "pass"
+  },
+  {
+   "case": "small-flash-novar",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.328,
+   "status": "pass"
+  },
+  {
+   "case": "small-flash-tr",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.494,
+   "status": "pass"
+  },
+  {
+   "case": "small-flash-example",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.511,
+   "status": "pass"
+  },
+  {
+   "case": "small-tissues",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.407,
+   "status": "pass"
+  },
+  {
+   "case": "small-read-w",
+   "category": "small",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.29,
+   "status": "pass"
+  },
+  {
+   "case": "small-read-passes",
+   "category": "small",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.3,
+   "status": "pass"
+  },
+  {
+   "case": "small-long-sides",
+   "category": "small",
+   "checks_passed": 2,
+   "checks_total": 2,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.275,
+   "status": "pass"
+  },
+  {
+   "case": "small-long-aseg",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.424,
+   "status": "pass"
+  },
+  {
+   "case": "small-both-files",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.713,
+   "status": "pass"
+  },
+  {
+   "case": "small-passes-6",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.791,
+   "status": "pass"
+  },
+  {
+   "case": "small-wide",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.288,
+   "status": "pass"
+  },
+  {
+   "case": "small-odd-seg-width",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.223,
+   "status": "pass"
+  },
+  {
+   "case": "small-odd-seg-height",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.242,
+   "status": "pass"
+  },
+  {
+   "case": "small-odd-seg-depth",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.22,
+   "status": "pass"
+  },
+  {
+   "case": "small-seg-real",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.481,
+   "status": "pass"
+  },
+  {
+   "case": "small-outside-voxel",
+   "category": "small",
+   "checks_passed": 3,
+   "checks_total": 3,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 0.296,
+   "status": "pass"
+  },
+  {
+   "case": "threads",
+   "category": "threads",
+   "checks_passed": 12,
+   "checks_total": 12,
+   "failed_checks": [],
+   "reason": "",
+   "seconds": 1.815,
+   "status": "pass"
+  }
+ ],
+ "suite": "freesurfer-mri-ca-normalize-clean-room",
+ "summary": {
+  "both-error": 0,
+  "expected-divergence": 11,
+  "fail": 0,
+  "pass": 200,
+  "skipped": 0
+ },
+ "tier": "standard"
+}

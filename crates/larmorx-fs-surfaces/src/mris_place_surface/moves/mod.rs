@@ -12,7 +12,7 @@
 // (the lanes' loops go by the lanes' numbers: that is what the compiler makes one operation of)
 #![allow(clippy::needless_range_loop)]
 
-use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 
 use larmorx_core::wide::{self, Kernel};
 use larmorx_fs_surf::closeby::{Bounds, Closeby, Pair};
@@ -44,6 +44,8 @@ pub(crate) struct Tries {
     turn: Vec<u32>,
     /// Closer than this two vertices do not come nearer.
     touching: f32,
+    /// A face was not seen in the way, since the table had it where a try taken back had put it.
+    unseen: AtomicBool,
 }
 
 struct Try {
@@ -121,7 +123,19 @@ impl Tries {
         let (mut a, mut b) = (Vec::new(), Vec::new());
         voxels_of(t, &mut a);
         self.voxels(g, u, now, &mut b);
-        a.iter().any(|v| b.contains(v))
+        let shown = a.iter().any(|v| b.contains(v));
+        if !shown && !self.done.is_empty() {
+            voxels_of(u, &mut b);
+            if a.iter().any(|v| b.contains(v)) {
+                self.unseen.store(true, Relaxed);
+            }
+        }
+        shown
+    }
+
+    /// Whether two faces were moved through each other for that reason (FS-1862).
+    pub fn is_blind(&self) -> bool {
+        self.unseen.load(Relaxed)
     }
 
     /// A tiny face's whole voxels, wherever the table may list it: around `b`, its box in this try.

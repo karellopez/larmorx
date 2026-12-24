@@ -4,6 +4,7 @@
 
 use std::time::Instant;
 
+use larmorx_core::defects::FS_1862;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::patches::Patches;
 use larmorx_fs_surf::shape::{Four, Shape};
@@ -269,5 +270,11 @@ pub(crate) fn position<T: Voxel>(
         )
         .as_bytes(),
     );
+    if tries.is_blind() {
+        p.note(
+            &FS_1862,
+            "a face passed through another that lay where a rejected try had not put it: kept in both modes",
+        );
+    }
     Ok(tries.into_start())
 }

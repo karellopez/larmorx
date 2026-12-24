@@ -29,6 +29,8 @@ SUITE = "freesurfer-place"
 PROGRAM = "mris_place_surface"
 #: The defect by which FreeSurfer answers from memory that is not the file's: numbers a file ends before.
 MEMORY = ("FS-167",)
+#: Those that larmorx names and keeps in both modes.
+KEPT = ("FS-1862", "FS-1867", "FS-1869", "FS-1874")
 #: What a line holds that is the run's own, not the answer's.
 OWN = (
     (r"host=\S*,", "host=*,"),
@@ -281,7 +283,7 @@ def run_head(head: Path, count: int, checks: CheckList) -> None:
         checks(f"{' '.join(argv[-3:]) if len(argv) < 8 else made[0]}, {mode}", not wrong, detail="; ".join(wrong)[:900])  # fmt: skip
 
 
-LINES_OF = Lines(PROGRAM, fill, LINES, RANDOM, draw, {"mask": mask, "memory": MEMORY})
+LINES_OF = Lines(PROGRAM, fill, LINES, RANDOM, draw, {"mask": mask, "memory": MEMORY, "kept": KEPT})
 
 
 def run_case(case: Case, checks: CheckList) -> None:

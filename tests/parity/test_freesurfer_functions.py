@@ -11,6 +11,7 @@ of the subject (a name without a folder may go into the subject's own: ``mri_sur
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 from pathlib import Path
@@ -671,6 +672,41 @@ def test_mri_mergelabels() -> None:
     r = fs.mri_mergelabels(labels=names, **FAITHFUL)
     both = np.concatenate([fs.read_label(n).vertices for n in names])
     assert np.array_equal(r.output.vertices, both)
+
+
+def test_mri_relabel_hypointensities() -> None:
+    """recon-all's call."""
+    r = fs.mri_relabel_hypointensities(ASEG, HEAD / "surf", **FAITHFUL)
+    assert np.array_equal(r.output.data, voxels(HEAD / "mri/aseg.presurf.hypos.mgz"))
+
+
+def test_mris_extract_main_component() -> None:
+    whole = fs.read_surface(HEAD / "surf/lh.orig")
+    n = len(whole.vertices)
+    two = fs.Surface(
+        np.concatenate([whole.vertices, whole.vertices[:3] + 500]),
+        np.concatenate([whole.faces, [[n, n + 1, n + 2]]]).astype(np.int32),
+        "lh",
+    )
+    r = fs.mris_extract_main_component(two, **FAITHFUL)
+    assert r.output.vertices.tobytes() == whole.vertices.tobytes()
+    assert np.array_equal(r.output.faces, whole.faces)
+
+
+def test_defects_as_points_and_as_a_volume(tmp_path: Path) -> None:
+    """recon-all's call of the script, and the program that makes its points."""
+    volume, points = HEAD / "mri/surface.defects.mgz", HEAD / "surf/lh.defects.pointset"
+    voxels_before, points_before = voxels(volume), points.read_text()
+    scripts = {**IN, "upstream_defects": "fix"}
+    (HEAD / "scripts").mkdir(exist_ok=True)  # (its log's folder)
+    r = fs.defect2seg("sub-01", cortex=True, **scripts)
+    assert (r.volume, r.lh_points) == (volume, points)
+    assert np.array_equal(voxels(volume), voxels_before) and points.read_text() == points_before
+    surface, defects = HEAD / "surf/lh.orig.nofix", HEAD / "surf/lh.defect_labels"
+    r = fs.mris_defects_pointset(surface, defects=defects, **FAITHFUL)
+    command(tmp_path, "mris_defects_pointset", f"-s {surface} -d {defects} -o p.json")
+    assert r.output == (tmp_path / "p.json").read_text()
+    assert len(json.loads(r.output)["points"]) == fs.read_values(defects).max() > 10
 
 
 #: The hand-written functions: a call of each, and what is compared of its result.

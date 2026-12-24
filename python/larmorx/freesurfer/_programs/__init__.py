@@ -3,6 +3,7 @@
 """FreeSurfer's programs whose functions are written from their descriptions."""
 
 from larmorx.freesurfer._programs.bbregister import BbregisterResult, bbregister
+from larmorx.freesurfer._programs.defect2seg import Defect2segResult, defect2seg
 from larmorx.freesurfer._programs.label_cortex import LabelCortexResult, label_cortex
 from larmorx.freesurfer._programs.mri_brainvol_stats import (
     MriBrainvolStatsResult,
@@ -19,6 +20,10 @@ from larmorx.freesurfer._programs.mri_mergelabels import MriMergelabelsResult, m
 from larmorx.freesurfer._programs.mri_nu_correct_mni import (
     MriNuCorrectMniResult,
     mri_nu_correct_mni,
+)
+from larmorx.freesurfer._programs.mri_relabel_hypointensities import (
+    MriRelabelHypointensitiesResult,
+    mri_relabel_hypointensities,
 )
 from larmorx.freesurfer._programs.mri_robust_register import (
     MriRobustRegisterResult,
@@ -47,8 +52,16 @@ from larmorx.freesurfer._programs.mris_autodet_gwstats import (
 from larmorx.freesurfer._programs.mris_ca_label import MrisCaLabelResult, mris_ca_label
 from larmorx.freesurfer._programs.mris_convert import MrisConvertResult, mris_convert
 from larmorx.freesurfer._programs.mris_curvature import MrisCurvatureResult, mris_curvature
+from larmorx.freesurfer._programs.mris_defects_pointset import (
+    MrisDefectsPointsetResult,
+    mris_defects_pointset,
+)
 from larmorx.freesurfer._programs.mris_euler_number import MrisEulerNumberResult, mris_euler_number
 from larmorx.freesurfer._programs.mris_expand import MrisExpandResult, mris_expand
+from larmorx.freesurfer._programs.mris_extract_main_component import (
+    MrisExtractMainComponentResult,
+    mris_extract_main_component,
+)
 from larmorx.freesurfer._programs.mris_fix_topology import MrisFixTopologyResult, mris_fix_topology
 from larmorx.freesurfer._programs.mris_inflate import MrisInflateResult, mris_inflate
 from larmorx.freesurfer._programs.mris_jacobian import MrisJacobianResult, mris_jacobian
@@ -65,6 +78,7 @@ from larmorx.freesurfer._programs.mris_remove_intersection import (
 )
 from larmorx.freesurfer._programs.mris_smooth import MrisSmoothResult, mris_smooth
 from larmorx.freesurfer._programs.mris_sphere import MrisSphereResult, mris_sphere
+from larmorx.freesurfer._programs.mris_topo_fixer import MrisTopoFixerResult, mris_topo_fixer
 from larmorx.freesurfer._programs.mris_volmask import MrisVolmaskResult, mris_volmask
 from larmorx.freesurfer._programs.mrisp_paint import MrispPaintResult, mrisp_paint
 from larmorx.freesurfer._programs.pctsurfcon import PctsurfconResult, pctsurfcon
@@ -73,6 +87,7 @@ from larmorx.freesurfer._programs.vertexvol import VertexvolResult, vertexvol
 
 __all__ = [
     "BbregisterResult",
+    "Defect2segResult",
     "LabelCortexResult",
     "MriBrainvolStatsResult",
     "MriCaNormalizeResult",
@@ -84,6 +99,7 @@ __all__ = [
     "MriLabel2volResult",
     "MriMergelabelsResult",
     "MriNuCorrectMniResult",
+    "MriRelabelHypointensitiesResult",
     "MriRobustRegisterResult",
     "MriRobustTemplateResult",
     "MriSegregResult",
@@ -99,8 +115,10 @@ __all__ = [
     "MrisCaLabelResult",
     "MrisConvertResult",
     "MrisCurvatureResult",
+    "MrisDefectsPointsetResult",
     "MrisEulerNumberResult",
     "MrisExpandResult",
+    "MrisExtractMainComponentResult",
     "MrisFixTopologyResult",
     "MrisInflateResult",
     "MrisJacobianResult",
@@ -111,12 +129,14 @@ __all__ = [
     "MrisRemoveIntersectionResult",
     "MrisSmoothResult",
     "MrisSphereResult",
+    "MrisTopoFixerResult",
     "MrisVolmaskResult",
     "MrispPaintResult",
     "PctsurfconResult",
     "ReconAllResult",
     "VertexvolResult",
     "bbregister",
+    "defect2seg",
     "label_cortex",
     "mri_brainvol_stats",
     "mri_ca_normalize",
@@ -128,6 +148,7 @@ __all__ = [
     "mri_label2vol",
     "mri_mergelabels",
     "mri_nu_correct_mni",
+    "mri_relabel_hypointensities",
     "mri_robust_register",
     "mri_robust_template",
     "mri_segreg",
@@ -143,8 +164,10 @@ __all__ = [
     "mris_ca_label",
     "mris_convert",
     "mris_curvature",
+    "mris_defects_pointset",
     "mris_euler_number",
     "mris_expand",
+    "mris_extract_main_component",
     "mris_fix_topology",
     "mris_inflate",
     "mris_jacobian",
@@ -155,6 +178,7 @@ __all__ = [
     "mris_remove_intersection",
     "mris_smooth",
     "mris_sphere",
+    "mris_topo_fixer",
     "mris_volmask",
     "mrisp_paint",
     "pctsurfcon",

@@ -25,7 +25,7 @@ from larmorx_validation.parity.freesurfer_lines import (
     content,
     folder,
     ids,
-    log_of,
+    recon_all_log,
     times,
 )
 from larmorx_validation.parity.freesurfer_mri_info import recorded
@@ -326,7 +326,7 @@ def against_recording(head: Path, words: list[str], name: str, checks: CheckList
     kept = content((head / "mri" / name).read_bytes())
     size = np.frombuffer(kept, ">i4", 7)
     end = 284 + int(np.prod(size[1:5])) * {0: 1, 1: 4, 3: 4, 4: 2}[int(size[5])] + 16
-    log = log_of(head)
+    log = recon_all_log(head)
     call = re.search(rf"(?m)^mri_convert .*/{re.escape(name)}.*$", log)
     log = log[call.end() :].split("@#@FSTIME", 1)[0] if call else ""
     line = " ".join(re.sub(r"^/\S*/", "", w) for w in words)
@@ -353,7 +353,7 @@ def run_head(head: Path, checks: CheckList) -> None:
     others (N3's output on the head's grid, the check of SynthMorph's warp, fMRIPrep's conversions) with the
     recording's volumes, FreeSurfer's program beside."""
     mri = f"{head}/mri"
-    log = log_of(head)
+    log = recon_all_log(head)
     first = re.search(r"(?m)^ ?mri_convert (\S+) \S+/orig/001\.mgz *$", log)
     if first and Path(first.group(1)).is_file():
         against_recording(head, [first.group(1)], "orig/001.mgz", checks)

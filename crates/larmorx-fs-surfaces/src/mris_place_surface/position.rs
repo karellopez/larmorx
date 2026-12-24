@@ -117,6 +117,7 @@ pub(crate) fn position<T: Voxel>(
     other: Option<&Other>,
     edges: Option<&(Edges, f32)>,
     refused: &mut [bool],
+    made: &mut [Four],
     side: i32,
     count: &mut i32,
     skin: &mut Option<Patches>,
@@ -199,6 +200,13 @@ pub(crate) fn position<T: Voxel>(
             },
         )?;
         // T:pull
+        // (a vertex that has become still keeps the last step it made, and its box in the step's order with it: observed on surfaces
+        // whose vertices stand close together)
+        for (v, (d, made)) in pulls.iter_mut().zip(&*made).enumerate() {
+            if s.is_ripped(v) {
+                *d = *made;
+            }
+        }
         tries.begin(s);
         // T:begin
         let (now, used) = loop {
@@ -247,6 +255,7 @@ pub(crate) fn position<T: Voxel>(
                 break (now, used);
             }
         };
+        made.copy_from_slice(&pulls);
         let (sse, rms) = numbers(&now);
         // (no share of an error that is no number: observed on a surface whose vertices all stay)
         let gain = if !last.rms.is_nan() {

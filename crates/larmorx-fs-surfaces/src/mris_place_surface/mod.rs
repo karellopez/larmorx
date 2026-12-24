@@ -321,6 +321,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         stats: &stats,
         targets: vec![Target::NONE; s.vertices()],
         refused: vec![false; s.vertices()],
+        made: vec![[0.0; 4]; s.vertices()],
         freeze: Freeze::new(&o, kind, side, regions, marked),
         second: None,
         low: None,
@@ -544,6 +545,8 @@ struct Placement<'a> {
     targets: Vec<Target>,
     /// The vertices whose last step a face forbade.
     refused: Vec<bool>,
+    /// The last step each vertex made.
+    made: Vec<Four>,
     freeze: Freeze<'a>,
     second: Option<Second>,
     /// The vertices whose lowest border intensity is another, and that one.
@@ -806,6 +809,7 @@ impl Placement<'_> {
                     other.as_ref(),
                     edges.as_ref(),
                     &mut self.refused,
+                    &mut self.made,
                     self.side,
                     &mut steps,
                     &mut skin,

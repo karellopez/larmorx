@@ -94,6 +94,7 @@ pub(crate) fn program(p: &mut Process, args: &[Vec<u8>], threads: usize) -> Resu
         })
         .collect();
     let mut refused = vec![false; s.vertices()];
+    let mut made = vec![[0.0; 4]; s.vertices()];
     let mut count = 0;
     let mut skin = None;
     for time in 1..=times {
@@ -127,6 +128,7 @@ pub(crate) fn program(p: &mut Process, args: &[Vec<u8>], threads: usize) -> Resu
             None,
             Some(&edges),
             &mut refused,
+            &mut made,
             side,
             &mut count,
             &mut skin,

@@ -645,6 +645,12 @@ pub(crate) fn step(
         }
     });
     let lists = order(s, &ways, tries.touching);
+    // (a still vertex's step counts for the order alone)
+    let mut step = step;
+    for v in (0..step.len()).filter(|&v| s.is_ripped(v)) {
+        step[v] = [0.0; 4];
+        ways[v] = way(&s.at[v], &step[v]);
+    }
     // T:mv-order
     tries.turn.clear();
     tries.turn.resize(step.len(), NEVER);
@@ -762,7 +768,6 @@ pub(crate) fn step(
     }
     run(&border[0], &mut made_border[0]);
     // T:mv-turns
-    pull.fill([0.0; 4]);
     for (list, (made, _)) in lists.iter().zip(&made) {
         for (&v, (d, blocked)) in list.iter().zip(made) {
             pull[v as usize] = [d[0], d[1], d[2], 0.0];
@@ -853,9 +858,8 @@ mod tests {
                 }
             }
             let pull: Vec<Four> = (0..start.vertices())
-                .map(|v| {
-                    let size = if start.is_ripped(v) { 0.0 } else { 2.0 };
-                    let d = [0; 3].map(|_| size * (draw() - 0.5));
+                .map(|_| {
+                    let d = [0; 3].map(|_| 2.0 * (draw() - 0.5));
                     [d[0], d[1], d[2], 0.0]
                 })
                 .collect();

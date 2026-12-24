@@ -241,7 +241,10 @@ pub(super) fn step(
             listing.add(f as u32, &corners(&s.at, &faces[f]), &mut list);
         }
     }
+    // (a still vertex keeps the last step it made: it counts in the order of the moves)
     for (v, d) in pull.iter_mut().enumerate() {
-        *d = o[v];
+        if !s.is_ripped(v) {
+            *d = o[v];
+        }
     }
 }

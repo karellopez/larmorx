@@ -30,7 +30,7 @@ NUMBERS = {"intensity": (0.02, 0.6), "tspring": (0.0, 1.2), "nspring": (0.0, 1.4
 def draw(d: gen.Draw) -> dict:
     head = {
         "size": d.choice("size", (28, 32, 40)),
-        "steps": d.choice("steps", (1, 2, 3, 4), (0.1, 0.2, 0.5, 0.2)),
+        "steps": d.choice("steps", (1, 2, 3, 4, 5), (0.05, 0.15, 0.4, 0.2, 0.2)),
         "noise": d.choice("noise", (0.0, 0.05, 0.15, 0.4, 0.9)),
         "folds": d.integer("folds", 0, 24) / 100,
         "voxel": d.choice("voxel", (0.7, 0.8, 1.0, 1.3, 1.6), (0.1, 0.1, 0.6, 0.1, 0.1)),

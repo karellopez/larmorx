@@ -73,7 +73,7 @@ HEADS: dict[str, dict] = {
     "named": {"size": 40, "steps": 4, "noise": 0.3, "regions": True},
     # (found by random testing: the removal of the crossings draws all the vertices together; it ends with crossings left; a search
     # passes the volume's last slices; the order of the moves with voxels above 1 mm;
-    # lines along the planes between the voxels)
+    # lines along the planes between the voxels; vertices that become still between two scales, close together)
     "point": {"size": 32, "steps": 1, "crush": True, "seed": 1033702541},
     "knot": {
         "size": 28,
@@ -87,6 +87,7 @@ HEADS: dict[str, dict] = {
     },
     "verge": {"size": 28, "steps": 4, "noise": 0.05, "voxel": 1.3, "seed": 1218275420},
     "ball": {"size": 28, "steps": 3, "noise": 0.05, "folds": 0.0, "seed": 68863808},
+    "dense": {"size": 28, "steps": 5, "folds": 0.09, "voxel": 0.7, "seed": 143926176},
     "edge": {"size": 28, "steps": 4, "noise": 0.9, "folds": 0.22, "voxel": 0.7, "seed": 243342031},
 }
 BASE = "--adgws-in {h}/surf/autodet.gw.stats.lh.dat --threads 1 --invol {h}/mri/brain.finalsurfs.mgz --lh"
@@ -142,13 +143,13 @@ LINES: dict[str, tuple[str, list[str]]] = {
         "--pin-medial-wall", "--pin-medial-wall none.label", *(f"{e} --pin-medial-wall {f}".strip() for e in ("", "SUBJECTS_DIR=.") for f in ("./none.label", "a/label/lh.cortex", "bad/text")), f"{on('a', 'first')} --checkopts", f"{on('a', 'first')} --CheckOpts --nocheckopts --nothing", f"{on('a', 'pial')} --checkopts", less(on("a", "pial", "--checkopts"), "--white-surf"), less(on("a", "pial", "--checkopts"), "--repulse-surf"),
         "--rip-projection 1 2", "--fill-lat-vents 1 2", "--blend-surf 1", "--sd /nowhere", "--supiters 2", "--max_reductions 1", "--stop x", "--no-rip-bg-no-annot", "--no-rip-bg-lof --no-rip-wmsa --no-rip-lesion --rip-freeze --no-pin-medial-wall", "--white_border_hi 5 --pial_inside_hi x", "--white-border-low 5", "--intensity x --curv x --tspring x",
         "--intensity 0.3 --CURV 2 --tspring x --nspring 1e-3 --repulse 2 --surf-repulse 3 --white --checkopts --i a --o b", "--outvol-only"]),
-    "first": ("the first placement on every kind of head", [on(h, "first", OUTS if h in "ab" else "") for h in HEADS if h not in ("named", "two", "small", "edge", "verge", "ball")]),
+    "first": ("the first placement on every kind of head", [on(h, "first", OUTS if h in "ab" else "") for h in HEADS if h not in ("named", "two", "small", "edge", "verge", "ball", "dense")]),
     "second": ("the second placement, with labels, the basal ganglia and a surface to look from", [on(h, "second", OUTS if h in "ab" else "") for h in ("a", "b", "crushed", "oblique")]),
     "pial": ("the pial placement", [on(h, "pial", OUTS if h in "ab" else "") for h in ("a", "b", "crushed", "fine", "coarse", "float")]),
     "weights": ("other weights, averages, distances and smoothing", [
         on("a", "first", m) for m in ("--intensity 0.35 --tspring 0.5 --nspring 0.1 --curv 0.6", "--repulse 0", "--n_averages 9", "--n_averages 0", "--n_averages -1", "--n_averages x", "--max-cbv-dist 1.5", "--nsmooth 0", "--nsmooth 2")] + [
         on("a", "pial", m) for m in ("--surf-repulse 0", "--repulse 3", "--surf-repulse 2 --intensity 0.3", "--n_averages 5", "--n_averages 1", "--n_averages 0", "--max-cbv-dist 2", "--tspring 1.5 --nspring 1.7")] + [
-        on("a", "first", "--tspring 1.5 --nspring 1.7"), on("point", "second"), on("knot", "second", f"--rip-midline {OUTS}"), on("knot", "second", OUTS), on("edge", "pial", "--target lh.target"), on("verge", "first", "--max-cbv-dist 6.2375"), on("ball", "first"), on("ball", "pial", "--intensity 0.571 --nsmooth 6")]),
+        on("a", "first", "--tspring 1.5 --nspring 1.7"), on("point", "second"), on("knot", "second", f"--rip-midline {OUTS}"), on("knot", "second", OUTS), on("edge", "pial", "--target lh.target"), on("verge", "first", "--max-cbv-dist 6.2375"), on("dense", "first"), on("ball", "first"), on("ball", "pial", "--intensity 0.571 --nsmooth 6")]),
     "statistics": ("the intensities' statistics: files that are not whole, the limits given one by one", [
         *(on("a", "first", "--adgws-out out.dat").replace("a/surf/autodet.gw.stats.lh.dat", f"bad/{f}.dat") for f in ("short", "words", "empty", "shifted", "more")), on("a", "first", "--adgws-out out.dat"), on("a", "first", "--adgws-out no/out.dat"),
         on("a", "first", "--white_border_hi 101 --white_outside_low 51 --white_inside_hi 111 --white_outside_hi 104 --adgws-out out.dat"), on("a", "first", "--white_border_low 71"), on("a", "first", "--white_border_low_factor 0.5"), on("a", "first", "--white_border_low 71 --white_border_low_factor 0.9"),

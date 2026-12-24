@@ -74,6 +74,13 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
         data: |_| None,
     },
     CleanRoom {
+        tool: "mri_ca_normalize",
+        no_replica: None,
+        run: mri_ca_normalize,
+        // the atlas is an argument, a file the caller has
+        data: |_| None,
+    },
+    CleanRoom {
         tool: "mri_ca_register",
         no_replica: None,
         run: mri_ca_register,
@@ -133,6 +140,7 @@ pub const TOOLS: &[&str] = &[
     "mri_add_xform_to_header",
     "mri_binarize",
     "mri_ca_label",
+    "mri_ca_normalize",
     "mri_ca_register",
     "mri_cc",
     "mri_concat",
@@ -367,6 +375,17 @@ fn mri_ca_label(tool: &str, run: &Run, mode: UpstreamDefects, (out, err): Stream
     larmorx_fs_atlas::ca::run(&argv, run.env.clone(), &options, out, err)
 }
 
+fn mri_ca_normalize(tool: &str, run: &Run, mode: UpstreamDefects, (out, err): Streams) -> i32 {
+    let mut argv = vec![os_bytes(tool.as_ref())];
+    argv.extend(bytes(run.args));
+    let options = larmorx_fs_atlas::canorm::Options {
+        mode,
+        threads: None,
+        place: larmorx_fs_atlas::mgh::Place(run.dir.clone()),
+    };
+    larmorx_fs_atlas::canorm::run(&argv, run.env.clone(), &options, out, err)
+}
+
 fn mri_em_register(tool: &str, run: &Run, mode: UpstreamDefects, (out, err): Streams) -> i32 {
     let mut argv = vec![os_bytes(tool.as_ref())];
     argv.extend(bytes(run.args));
@@ -522,6 +541,29 @@ mod tests {
             "{err}"
         );
         assert!(data(tool, &r).is_none());
+    }
+
+    #[test]
+    fn mri_ca_normalize_answers() {
+        let tool = "mri_ca_normalize";
+        let (code, out, _) = capture(tool, &["--version"], &[]);
+        assert_eq!(code, 0);
+        assert!(out.starts_with("mri_ca_normalize"), "{out}");
+        let (code, out, err) = capture(tool, &["-u"], &[]);
+        assert_eq!((code, err.as_str()), (0, ""));
+        assert!(out.contains("NAME\n\tmri_ca_normalize\n"), "{out}");
+        let (code, _, err) = capture(tool, &[], &[]);
+        assert_eq!(code, 252);
+        assert!(err.contains("usage: mri_ca_normalize [<options>]"), "{err}");
+        let (code, _, err) = capture(tool, &["-mask"], &[]);
+        assert_eq!(code, 1);
+        assert!(
+            err.starts_with("mri_ca_normalize: option -MASK needs 1 value(s)\n"),
+            "{err}"
+        );
+        let (code, _, err) = capture(tool, &["nothere.mgz", "a.gca", "x.lta", "o.mgz"], &[]);
+        assert_eq!(code, 255);
+        assert!(err.contains("could not open GCA a.gca."), "{err}");
     }
 
     #[test]

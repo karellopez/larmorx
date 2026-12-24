@@ -51,6 +51,8 @@ CASES = {
     **{f"plain-{h[2:]}": (h, CALL) for h in HEADS},
     "halves": ("ds000005", f"-fsamples fs.mgz -n 2 -c c.mgz {END}"),
     "halves-morph": ("ds005003", "-fsamples fs.mgz -n 2 -c c.mgz -mask brainmask.mgz nu.mgz {atlas} transforms/talairach.m3z norm.mgz"),
+    "samples-morph": ("ds004173", "-fsamples fs.mgz -n 2 -c c.mgz -mask brainmask.mgz nu.mgz {atlas} transforms/talairach.m3z norm.mgz"),
+    "samples-float": ("ds002422", "-fsamples fs.mgz -n 2 -c c.mgz -mask brainmask.mgz float.mgz {atlas} transforms/talairach.m3z norm.mgz"),
     "samples": ("ds005454", f"-fsamples fs.mgz -nsamples ns.mgz -W -n 2 {END}"),
     "novar-prior": ("ds000228", f"-novar -prior 0.4 -extra_norm 0.15 -n 4 -c c.mgz {END}"),
     "example": ("ds004173", f"-example ex.mgz exseg.mgz -c c.mgz {END}"),
@@ -119,6 +121,14 @@ def changed(name: str, head: str) -> tuple[bytes, np.ndarray, bytes]:
     return first, np.where(a > 0, a * ramp + rng.normal(0, 1.5, a.shape), 0), tail
 
 
+def dark_edges(a: np.ndarray) -> np.ndarray:
+    """An image of bytes with dark outermost voxels (beside a bright one there FreeSurfer reads past the volume)."""
+    a = a.astype(np.uint8)
+    for k in (0, 1, -2, -1):
+        a[k], a[:, k], a[:, :, k] = 0, 0, 0
+    return a
+
+
 def shifted(a: np.ndarray, size: tuple[int, int, int]) -> np.ndarray:
     return a[: size[0], : size[1], : size[2]]
 
@@ -150,7 +160,7 @@ def inputs(d: Path, name: str) -> None:
         "float.mgz": lambda: packed(first, a.astype(">f4"), tail),
         "short.mgz": lambda: packed(first, np.rint(a * 1.7 - 20).astype(">i2"), tail),
         "odd.mgz": lambda: packed(first, shifted(whole, size), tail),
-        "t2.mgz": lambda: packed(first, np.where(whole > 0, 255 - whole, 0).astype(np.uint8), tail),
+        "t2.mgz": lambda: packed(first, dark_edges(np.where(whole > 0, 255 - whole, 0)), tail),
         "aseg.mgz": lambda: (mri / "aseg.auto_noCCseg.mgz").read_bytes(),
         "brainmask.mgz": lambda: (mri / "brainmask.mgz").read_bytes(),
         "given.mgz": lambda: (mri / "ctrl_pts.mgz").read_bytes(),

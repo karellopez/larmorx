@@ -476,6 +476,33 @@ impl OutputImage {
     }
 }
 
+/// How an image is written: the threads, and whether ANTs asks ITK for compression
+/// (`ANTs::WriteImage` does; a program's own `ImageFileWriter` does not). NIfTI files follow their
+/// name either way; MetaImage, NRRD and TIFF files do not.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Writing {
+    pub n_threads: usize,
+    pub compress: bool,
+}
+
+impl Writing {
+    /// As `ANTs::WriteImage`.
+    pub fn compressed(n_threads: usize) -> Self {
+        Writing {
+            n_threads,
+            compress: true,
+        }
+    }
+
+    /// As an `ImageFileWriter` with its defaults.
+    pub fn plain(n_threads: usize) -> Self {
+        Writing {
+            n_threads,
+            compress: false,
+        }
+    }
+}
+
 /// Where a program's images come from and go to.
 pub trait ImageStore {
     /// Reads `name` as ITK's NIfTI reader does (values and geometry as stored, before the
@@ -503,7 +530,7 @@ pub trait ImageStore {
         &mut self,
         name: &str,
         image: &OutputImage,
-        n_threads: usize,
+        how: Writing,
         notices: &mut Notices,
     ) -> Result<(), String>;
 
@@ -516,7 +543,7 @@ pub trait ImageStore {
         image: &OutputImage,
         components: usize,
         kind: ItkComponents,
-        n_threads: usize,
+        how: Writing,
         notices: &mut Notices,
     ) -> Result<(), String>;
 
@@ -649,7 +676,7 @@ pub fn write_with<S: ImageStore + ?Sized>(
             return Err("an empty output file name".into());
         }
     }
-    store.save(name, &image, n_threads, notices)?;
+    store.save(name, &image, Writing::compressed(n_threads), notices)?;
     Ok(true)
 }
 
@@ -1187,23 +1214,15 @@ impl ImageStore for FileStore {
         &mut self,
         name: &str,
         image: &OutputImage,
-        n_threads: usize,
+        how: Writing,
         notices: &mut Notices,
     ) -> Result<(), String> {
         let format = writer(name)?;
         if format != Format::Nifti {
-            return write_image(
-                name,
-                format,
-                image,
-                1,
-                PixelKind::Scalar,
-                n_threads,
-                notices,
-            );
+            return write_image(name, format, image, 1, PixelKind::Scalar, how, notices);
         }
         let options = WriteOptions {
-            n_threads,
+            n_threads: how.n_threads,
             ..Default::default()
         };
         let result = match image {
@@ -1225,7 +1244,7 @@ impl ImageStore for FileStore {
         image: &OutputImage,
         components: usize,
         kind: ItkComponents,
-        n_threads: usize,
+        how: Writing,
         notices: &mut Notices,
     ) -> Result<(), String> {
         let format = writer(name)?;
@@ -1235,10 +1254,10 @@ impl ImageStore for FileStore {
                 ItkComponents::Channels => PixelKind::VariableLengthVector,
                 ItkComponents::SymmetricMatrix => PixelKind::DiffusionTensor,
             };
-            return write_image(name, format, image, components, pixel, n_threads, notices);
+            return write_image(name, format, image, components, pixel, how, notices);
         }
         let options = WriteOptions {
-            n_threads,
+            n_threads: how.n_threads,
             ..Default::default()
         };
         macro_rules! write {
@@ -1289,7 +1308,7 @@ fn write_image(
     image: &OutputImage,
     components: usize,
     pixel: PixelKind,
-    n_threads: usize,
+    how: Writing,
     notices: &mut Notices,
 ) -> Result<(), String> {
     fn run<T: Sample>(
@@ -1298,6 +1317,7 @@ fn write_image(
         image: &AntsImage<T>,
         components: usize,
         pixel: PixelKind,
+        compress: bool,
         notices: &mut Notices,
     ) -> Result<(), String> {
         let interleaved;
@@ -1314,15 +1334,16 @@ fn write_image(
             pixel,
             components,
             data: T::bytes_of(values),
+            compress,
         };
         itk_image::write(name, format, &out, notices).map_err(|e| e.to_string())
     }
     macro_rules! run {
         ($i:expr) => {
-            run(name, format, $i, components, pixel, notices)
+            run(name, format, $i, components, pixel, how.compress, notices)
         };
     }
-    larmorx_core::parallel::with_threads(n_threads, || match image {
+    larmorx_core::parallel::with_threads(how.n_threads, || match image {
         OutputImage::F32(i) => run!(i),
         OutputImage::F64(i) => run!(i),
         OutputImage::I32(i) => run!(i),
@@ -1530,7 +1551,7 @@ mod tests {
                 &mut self,
                 _: &str,
                 _: &OutputImage,
-                _: usize,
+                _: Writing,
                 _: &mut Notices,
             ) -> Result<(), String> {
                 Ok(())
@@ -1541,7 +1562,7 @@ mod tests {
                 _: &OutputImage,
                 _: usize,
                 _: ItkComponents,
-                _: usize,
+                _: Writing,
                 _: &mut Notices,
             ) -> Result<(), String> {
                 Ok(())

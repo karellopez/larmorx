@@ -99,9 +99,9 @@ pub enum ItkWriteError {
 // ------------------------------------------------------------------------------------------------
 // nifti_clib's single-precision matrix helpers (nifti1_io.c)
 
-type M33 = [[f32; 3]; 3];
+pub(super) type M33 = [[f32; 3]; 3];
 
-fn mat33_determ(r: &M33) -> f32 {
+pub(super) fn mat33_determ(r: &M33) -> f32 {
     let [[r11, r12, r13], [r21, r22, r23], [r31, r32, r33]] = r.map(|row| row.map(f64::from));
     (r11 * r22 * r33 - r11 * r32 * r23 - r21 * r12 * r33 + r21 * r32 * r13 + r31 * r12 * r23
         - r31 * r22 * r13) as f32
@@ -346,6 +346,15 @@ pub fn itk_header(
     data_type: DataType,
     meta: &ItkMeta,
 ) -> Result<NiftiHeader, ItkWriteError> {
+    header_and_matrix(geometry, data_type, meta).map(|(h, _, _)| h)
+}
+
+/// [`itk_header`] with the qform's rotation and offsets as nifti_clib holds them.
+fn header_and_matrix(
+    geometry: &ItkGeometry,
+    data_type: DataType,
+    meta: &ItkMeta,
+) -> Result<(NiftiHeader, M33, [f32; 3]), ItkWriteError> {
     let n = geometry.ndim;
     if !(1..=7).contains(&n) {
         return Err(ItkWriteError::BadNdim(n));
@@ -461,7 +470,7 @@ pub fn itk_header(
     h.aux_file = [0; 24];
     let k = meta.aux_file.len().min(23);
     h.aux_file[..k].copy_from_slice(&meta.aux_file[..k]);
-    Ok(h)
+    Ok((h, m, offset))
 }
 
 /// Whether `SetNIfTIOrientationFromImageIO` finds the direction orthogonal: the direction (its
@@ -516,9 +525,34 @@ pub(crate) fn written_origin(geometry: &ItkGeometry) -> Vec<f64> {
 }
 
 /// Whether ITK's NIfTI writer accepts `path` (`nifti_find_file_extension`: `.nii`, `.nii.gz`,
-/// `.hdr`, `.img`, `.hdr.gz`, `.img.gz`).
+/// `.hdr`, `.img`, `.hdr.gz`, `.img.gz`, and `.nia`, the text header).
 pub fn is_itk_nifti_name(path: &Path) -> bool {
-    super::super::paths::NiftiPaths::from_path(path).is_some()
+    super::super::paths::NiftiPaths::from_path(path).is_some() || is_text_name(path)
+}
+
+/// `.nia`.
+fn is_text_name(path: &Path) -> bool {
+    path.extension().is_some_and(|e| e == "nia" || e == "NIA") && path.file_stem().is_some()
+}
+
+/// Writes `data`, in the order of the file, after a text header ([`super::text`]).
+fn write_text<T: Element>(
+    path: &Path,
+    parts: &(NiftiHeader, M33, [f32; 3]),
+    data: &[T],
+) -> Result<(), Error> {
+    use std::io::Write;
+    let (h, m, offset) = parts;
+    let head = super::text::header(&path.to_string_lossy(), h, m, *offset);
+    let run = || -> std::io::Result<()> {
+        let mut f = std::io::BufWriter::new(std::fs::File::create(path)?);
+        f.write_all(&head)?;
+        // The "no extensions" bytes, which nifti_clib's own reader does not expect.
+        f.write_all(&[0; 4])?;
+        f.write_all(bytemuck::cast_slice(data))?;
+        f.flush()
+    };
+    run().map_err(|e| super::super::format_err(path, e.to_string()))
 }
 
 impl ItkGeometry {
@@ -558,8 +592,12 @@ pub fn write_itk_image<T: Element>(
             ItkWriteError::BadFileName(path.display().to_string()).to_string(),
         ));
     }
-    let header = itk_header(geometry, T::DATA_TYPE, meta)
+    let parts = header_and_matrix(geometry, T::DATA_TYPE, meta)
         .map_err(|e| super::super::format_err(path, e.to_string()))?;
+    if is_text_name(path) {
+        return write_text(path, &parts, data);
+    }
+    let header = parts.0;
     let view = ArrayViewD::from_shape(IxDyn(&geometry.size).f(), data)
         .map_err(|e| Error::InvalidArgument(format!("{}: {e}", path.display())))?;
     super::super::write_with_extender(path, &header, view, options)
@@ -659,6 +697,11 @@ pub fn write_itk_components<T: Element>(
         )));
     }
     let shape: Vec<usize> = (1..=5).map(|d| header.dim[d] as usize).collect();
+    let text = is_text_name(path)
+        .then(|| header_and_matrix(geometry, T::DATA_TYPE, meta))
+        .transpose()
+        .map_err(|e| super::super::format_err(path, e.to_string()))?
+        .map(|(_, m, offset)| (m, offset));
     let invalid = |e: larmorx_core::ndarray::ShapeError| {
         Error::InvalidArgument(format!("{}: {e}", path.display()))
     };
@@ -674,8 +717,14 @@ pub fn write_itk_components<T: Element>(
         for c in order {
             stored.extend_from_slice(&data[c * voxels..(c + 1) * voxels]);
         }
+        if let Some((m, offset)) = text {
+            return write_text(path, &(header, m, offset), &stored);
+        }
         let view = ArrayViewD::from_shape(IxDyn(&shape).f(), &stored).map_err(invalid)?;
         return super::super::write_with_extender(path, &header, view, options);
+    }
+    if let Some((m, offset)) = text {
+        return write_text(path, &(header, m, offset), data);
     }
     let view = ArrayViewD::from_shape(IxDyn(&shape).f(), data).map_err(invalid)?;
     super::super::write_with_extender(path, &header, view, options)

@@ -30,8 +30,8 @@ use super::cstd::{StrictNumber, atof, stoi, strict_f32};
 use larmorx_io::nifti::itk::{ItkComponents, ItkImage};
 
 use crate::image::{
-    AntsImage, FileStore, ImageStore, ReadError, component_order, components, convert_voxels,
-    converted, default_alpha, from_itk, geometry_in, planes,
+    AntsImage, FileStore, ImageStore, ReadError, Writing, component_order, components,
+    convert_voxels, converted, default_alpha, from_itk, geometry_in, planes,
 };
 use crate::image_math::Operand;
 use crate::multiply_images::multiply_images;
@@ -189,7 +189,7 @@ fn multiply(
     notices.extend(product_notices);
     let output = first.derived(product);
     store
-        .save(&argv[4], &output.into(), n_threads, notices)
+        .save(&argv[4], &output.into(), Writing::plain(n_threads), notices)
         .map_err(|e| format!("larmorx: cannot write '{}': {e}", argv[4]))
 }
 
@@ -332,7 +332,7 @@ fn multiply_components(
             &output.into(),
             n,
             ItkComponents::Vector,
-            n_threads,
+            Writing::plain(n_threads),
             notices,
         )
         .map_err(|e| format!("larmorx: cannot write '{}': {e}", argv[4]))

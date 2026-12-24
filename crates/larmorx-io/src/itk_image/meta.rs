@@ -10,6 +10,7 @@
 //! (the rest of the memory is never written), and swaps the bytes of the values it has just
 //! converted when the header says `BinaryDataByteOrderMSB = True`.
 
+use std::borrow::Cow;
 use std::io::Read;
 use std::path::Path;
 
@@ -734,22 +735,26 @@ fn set_suffix(name: &str, suffix: &str) -> String {
     }
 }
 
-/// `MetaImageIO::Write` with compression: the header and the data, compressed at level 2.
+/// `MetaImageIO::Write`: the header and the data (compressed at level 2).
 pub(super) fn write(name: &str, image: &Image<'_>) -> Result<()> {
     let local = last_extension(name) == ".mha";
     let header_name = set_suffix(name, if local { "mha" } else { "mhd" });
-    let data_path = set_suffix(&header_name, "zraw");
+    let data_path = set_suffix(&header_name, if image.compress { "zraw" } else { "raw" });
     // The data file's name in the header is without the header's folder.
     let folder = header_name.rfind(['/', '\\']).map_or(0, |i| i + 1);
     let data_name = if local { "LOCAL" } else { &data_path[folder..] };
     debug_assert!(has_extension(name, &[".mha", ".mhd"], true));
-    let compressed = super::deflate(image.data, 2);
-    let head = header_text(image, compressed.len(), data_name);
+    let data = if image.compress {
+        Cow::Owned(super::deflate(image.data, 2))
+    } else {
+        Cow::Borrowed(image.data)
+    };
+    let head = header_text(image, data.len(), data_name);
     if local {
-        write_file(Path::new(&header_name), Format::Meta, &[&head, &compressed])
+        write_file(Path::new(&header_name), Format::Meta, &[&head, &data])
     } else {
         write_file(Path::new(&header_name), Format::Meta, &[&head])?;
-        write_file(Path::new(&data_path), Format::Meta, &[&compressed])
+        write_file(Path::new(&data_path), Format::Meta, &[&data])
     }
 }
 
@@ -776,8 +781,11 @@ fn header_text(image: &Image<'_>, compressed_size: usize, data_name: &str) -> Ve
     }
     line(b"BinaryData", b"True");
     line(b"BinaryDataByteOrderMSB", b"False");
-    line(b"CompressedData", b"True");
-    if compressed_size > 0 {
+    line(
+        b"CompressedData",
+        if image.compress { b"True" } else { b"False" },
+    );
+    if image.compress && compressed_size > 0 {
         line(
             b"CompressedDataSize",
             compressed_size.to_string().as_bytes(),

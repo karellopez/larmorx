@@ -396,7 +396,7 @@ pub(super) fn write(name: &str, image: &Image<'_>) -> Result<()> {
     let mut data = image.data[..bytes * rows].to_vec();
     swap_elements(&mut data, usize::from(depth / 8));
     let filtered = filter(&data, bytes, bpp, w, rows);
-    let mut packed = super::deflate(&filtered, 4);
+    let mut packed = super::deflate(&filtered, if image.compress { 4 } else { 6 });
     small_window(&mut packed, filtered.len());
     for part in packed.chunks(8192) {
         chunk(&mut out, b"IDAT", part);

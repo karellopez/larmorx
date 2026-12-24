@@ -844,6 +844,9 @@ pub(super) fn write(
         .map(|page| {
             page.chunks(line * per_strip)
                 .map(|strip| {
+                    if !image.compress {
+                        return strip.to_vec();
+                    }
                     let mut out = Vec::new();
                     strip.chunks(line).for_each(|r| pack_bits(r, &mut out));
                     out
@@ -878,7 +881,10 @@ pub(super) fn write(
             e.push(Entry::longs(254, &[2]));
         }
         e.push(Entry::shorts(258, &vec![8 * bytes as u16; c]));
-        e.push(Entry::shorts(259, &[32773]));
+        e.push(Entry::shorts(
+            259,
+            &[if image.compress { 32773 } else { 1 }],
+        ));
         e.push(Entry::shorts(262, &[if c == 1 { 1 } else { 2 }]));
         if !lsm {
             e.push(Entry::shorts(274, &[1]));

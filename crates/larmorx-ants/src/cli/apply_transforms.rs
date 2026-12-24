@@ -71,8 +71,8 @@ use super::{TransformLoader, itk_threads};
 use crate::apply_transforms_nd::{NdProblem, apply_transforms_nd};
 use crate::image::{
     AntsImage, FileStore, INTENT_DISPVECT, INTENT_SYMMATRIX, INTENT_VECTOR, ImageStore,
-    OutputImage, ReadError, component_order, components, converted, default_alpha, geometry_in,
-    gray, gray_notice, load_with, planes, series_of_frames, write_with,
+    OutputImage, ReadError, Writing, component_order, components, converted, default_alpha,
+    geometry_in, gray, gray_notice, load_with, planes, series_of_frames, write_with,
 };
 use crate::registration::helper::{Compute, Log};
 use crate::reorient;
@@ -1815,7 +1815,7 @@ fn images<R: Compute, const D: usize>(
                 &image,
                 input.volumes,
                 ItkComponents::Channels,
-                n_threads,
+                Writing::compressed(n_threads),
                 job.ctx.notices,
             )
         }
@@ -2049,9 +2049,19 @@ fn oriented<R: Compute, const D: usize>(
     } else {
         (D, ItkComponents::Vector)
     };
-    job.ctx
-        .store
-        .save_components(path, &image, count, pixel, n_threads, job.ctx.notices)
+    job.ctx.store.save_components(
+        path,
+        &image,
+        count,
+        pixel,
+        // The vectors go through a writer with its defaults, the tensors through
+        // `WriteTensorImage`.
+        Writing {
+            n_threads,
+            compress: tensor,
+        },
+        job.ctx.notices,
+    )
 }
 
 /// The transform outputs (`-o Linear[...]`, `-o CompositeTransform[...]`,
@@ -2150,7 +2160,7 @@ fn write_transform_output<R: Compute, const D: usize>(
                 &image,
                 D,
                 ItkComponents::Vector,
-                n_threads,
+                Writing::plain(n_threads),
                 job.ctx.notices,
             )
             .map(|()| 0)

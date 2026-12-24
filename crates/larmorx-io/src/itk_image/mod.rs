@@ -23,9 +23,11 @@ use rayon::prelude::*;
 use crate::dicom::cond::{errno_of, os_text};
 use crate::nifti::itk::{GeometrySource, ItkGeometry, ItkMeta, ItkVoxels};
 
+mod biorad;
 mod bmp;
 mod dictionary;
 mod gipl;
+mod hdf5;
 mod jpeg;
 mod meta;
 mod mgh;
@@ -485,6 +487,8 @@ pub struct Image<'a> {
     pub components: usize,
     /// The voxels' components, interleaved, in the machine's byte order.
     pub data: &'a [u8],
+    /// `ImageFileWriter::SetUseCompression`.
+    pub compress: bool,
 }
 
 impl Image<'_> {
@@ -551,8 +555,10 @@ fn head_of(path: &Path) -> Option<Vec<u8>> {
 /// `CanReadFile`.
 fn can_read(format: Format, path: &Path, name: &str, head: &[u8]) -> bool {
     match format {
+        Format::BioRad => biorad::can_read(name, head),
         Format::Bmp => bmp::can_read(head),
         Format::Gipl => gipl::can_read(path, name),
+        Format::Hdf5 => hdf5::can_read(path, head),
         Format::Jpeg => jpeg::can_read(path, name, head),
         Format::Png => png::can_read(head),
         Format::Meta => meta::can_read(name, head),
@@ -608,8 +614,10 @@ fn can_write(format: Format, name: &str) -> bool {
 /// `notices` holds D13's mode, for the defects of the readers.
 pub fn read_header(path: &Path, format: Format, notices: &mut Notices) -> Result<Header> {
     match format {
+        Format::BioRad => biorad::read_header(path, notices),
         Format::Bmp => bmp::read_header(path, notices),
         Format::Gipl => gipl::read_header(path),
+        Format::Hdf5 => hdf5::read_header(path),
         Format::Jpeg => jpeg::read_header(path),
         Format::Png => png::read_header(path),
         Format::Meta => meta::read_header(path),
@@ -626,8 +634,10 @@ pub fn read_header(path: &Path, format: Format, notices: &mut Notices) -> Result
 /// `ReadImageInformation` and `Read`.
 pub fn read(path: &Path, format: Format, notices: &mut Notices) -> Result<(Header, Samples)> {
     match format {
+        Format::BioRad => biorad::read(path, notices),
         Format::Bmp => bmp::read(path, notices),
         Format::Gipl => gipl::read(path, notices),
+        Format::Hdf5 => hdf5::read(path),
         Format::Jpeg => jpeg::read(path, notices),
         Format::Png => png::read(path),
         Format::Meta => meta::read(path, notices),
@@ -663,8 +673,10 @@ pub fn write(name: &str, format: Format, image: &Image<'_>, notices: &mut Notice
         )));
     }
     match format {
+        Format::BioRad => biorad::write(name, image, notices),
         Format::Bmp => bmp::write(name, image),
         Format::Gipl => gipl::write(name, image, notices),
+        Format::Hdf5 => hdf5::write(name, image),
         Format::Jpeg => jpeg::write(name, image, notices),
         Format::Png => png::write(name, image),
         Format::Meta => meta::write(name, image),

@@ -38,7 +38,7 @@ use crate::atropos::{
     Initialization, Likelihood, LikelihoodModel, OutlierHandling,
 };
 use crate::image::{
-    AntsImage, FileStore, ImageStore, OutputImage, ReadError, read_with, write_with,
+    AntsImage, FileStore, ImageStore, OutputImage, ReadError, Writing, read_with, write_with,
 };
 
 /// What ends a run early: the exit status (the messages are already printed).
@@ -1432,7 +1432,7 @@ fn segmentation(
                        image: OutputImage|
      -> Result<(), Exit> {
         ctx.store
-            .save(name, &image, ctx.n_threads, ctx.notices)
+            .save(name, &image, Writing::plain(ctx.n_threads), ctx.notices)
             .map_err(|m| {
                 let e = ItkException::new(
                     "Modules/IO/ImageBase/include/itkImageFileWriter.hxx",

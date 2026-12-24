@@ -22,6 +22,7 @@ use super::header::{NiftiHeader, NiftiVersion, xform};
 use super::{Error, ReadOptions, Scaling};
 
 mod dictionary;
+mod text;
 mod write;
 pub use write::{
     ItkComponents, ItkMeta, ItkWriteError, is_itk_nifti_file, is_itk_nifti_name, itk_header,

@@ -209,6 +209,21 @@ impl<'a> IStream<'a> {
         }
         v
     }
+
+    /// `stream >> std::string`: the next word.
+    pub fn word(&mut self) -> Vec<u8> {
+        if !self.sentry() {
+            return Vec::new();
+        }
+        let start = self.pos;
+        while self.bytes.get(self.pos).is_some_and(|b| !is_space(*b)) {
+            self.pos += 1;
+        }
+        if self.pos >= self.bytes.len() {
+            self.eof = true;
+        }
+        self.bytes[start..self.pos].to_vec()
+    }
 }
 
 /// C's `isspace` in the C locale.

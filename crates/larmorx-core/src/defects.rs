@@ -1271,6 +1271,10 @@ defects! {
         "a gray TIFF image with an alpha channel gives the first half of each row, gray and alpha values in turn";
     ITK_143 = "ITK-143", "ITK", true,
         "a 2D image written as LSM lacks the block of its format, and with it the spacing: it is read back as a TIFF file with spacing 1";
+    ITK_144 = "ITK-144", "ITK", true,
+        "16-bit voxels are written to a BioRad file with their bytes swapped: read back, by ITK too, they are other numbers";
+    ITK_145 = "ITK-145", "ITK", true,
+        "the voxel sizes in the notes of a BioRad stack are looked for inside the voxels, and dropped when the note of another variable follows them";
     FS_01 = "FS-01", "FreeSurfer", true,
         "the error messages most of FreeSurfer's library prints (its C-style errors: ErrorPrintf, ErrorExit, ErrorReturn) end with a NUL byte before their newline, on standard error and in the error log, so recon-all.log and other logs that capture them read as binary files to grep and text tools";
     FS_02 = "FS-02", "FreeSurfer", true,

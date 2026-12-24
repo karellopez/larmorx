@@ -84,6 +84,28 @@ pub enum Storage {
     Chunked { chunk: u64, level: u32 },
 }
 
+/// The type of an array's elements ([`Writer::write_array`]), little-endian.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Element {
+    F32,
+    F64,
+    /// An integer of `size` bytes (1, 2, 4 or 8).
+    Int {
+        size: u8,
+        signed: bool,
+    },
+}
+
+impl Element {
+    fn wtype(self) -> WType {
+        match self {
+            Element::F32 => WType::F32,
+            Element::F64 => WType::F64,
+            Element::Int { size, signed } => WType::Int { size, signed },
+        }
+    }
+}
+
 /// Compresses one chunk into a zlib stream at a level, as `compress2` does for
 /// `H5Z_filter_deflate`.
 pub type Deflate = Box<dyn FnMut(&[u8], u32) -> Vec<u8>>;
@@ -298,14 +320,32 @@ impl Writer {
         n: u64,
         storage: Storage,
     ) -> Result<(usize, usize)> {
+        let chunks = match storage {
+            Storage::Contiguous => None,
+            Storage::Chunked { chunk, level } => Some((vec![chunk as u32], level)),
+        };
+        self.new_array(parent, name, wtype, vec![n], chunks)
+    }
+
+    /// [`Writer::new_dataset`] of any number of dimensions (`dims`, the slowest first), in chunks of
+    /// the given dimensions and deflate level or contiguous.
+    fn new_array(
+        &mut self,
+        parent: GroupId,
+        name: &str,
+        wtype: WType,
+        dims: Vec<u64>,
+        chunks: Option<(Vec<u32>, u32)>,
+    ) -> Result<(usize, usize)> {
+        let n: u64 = dims.iter().product();
         let mut oh = ObjHeader::create(&mut self.space, DATASET_HEADER, self.time);
-        oh.append(&mut self.space, Native::Dataspace { dims: vec![n] }, 0);
+        oh.append(&mut self.space, Native::Dataspace { dims }, 0);
         oh.append(&mut self.space, Native::Datatype(wtype), CONSTANT);
-        let (alloc_time, fill_time) = match (wtype, storage) {
+        let (alloc_time, fill_time) = match (wtype, &chunks) {
             // Variable-length data: the fill value is written on allocation.
             (WType::VlenString, _) => (2, 0),
-            (_, Storage::Contiguous) => (2, 2),
-            (_, Storage::Chunked { .. }) => (3, 2),
+            (_, None) => (2, 2),
+            (_, Some(_)) => (3, 2),
         };
         oh.append(
             &mut self.space,
@@ -315,17 +355,15 @@ impl Writer {
             },
             CONSTANT,
         );
-        let layout = match storage {
-            Storage::Contiguous => WLayout::Contiguous {
+        let layout = match chunks {
+            None => WLayout::Contiguous {
                 addr: UNDEF,
                 size: n * wtype.size() as u64,
             },
-            Storage::Chunked { chunk, level } => {
+            Some((mut dims, level)) => {
                 oh.append(&mut self.space, Native::Pline { level }, CONSTANT);
-                WLayout::Chunked {
-                    addr: UNDEF,
-                    dims: vec![chunk as u32, wtype.size() as u32],
-                }
+                dims.push(wtype.size() as u32);
+                WLayout::Chunked { addr: UNDEF, dims }
             }
         };
         let li = oh.append(&mut self.space, Native::Layout(layout), 0);
@@ -422,11 +460,77 @@ impl Writer {
         Ok(())
     }
 
+    /// An array of `dims` elements (the slowest dimension first) written whole from its
+    /// little-endian `bytes`: contiguous, or, with a deflate `level`, in chunks of one step of the
+    /// slowest dimension (`H5Pset_chunk`, `H5Pset_deflate`, one `H5Dwrite`), as ITK's
+    /// `HDF5ImageIO` writes an image.
+    pub fn write_array(
+        &mut self,
+        parent: GroupId,
+        name: &str,
+        element: Element,
+        dims: &[u64],
+        bytes: &[u8],
+        level: Option<u32>,
+    ) -> Result<()> {
+        let wtype = element.wtype();
+        let n: u64 = dims.iter().product();
+        if bytes.len() as u64 != n * wtype.size() as u64 {
+            return Err(Error::Write(format!(
+                "{name}: {} bytes for {n} elements",
+                bytes.len()
+            )));
+        }
+        let Some(level) = level else {
+            let (d, li) = self.new_array(parent, name, wtype, dims.to_vec(), None)?;
+            if n > 0 {
+                let size = bytes.len() as u64;
+                let addr = self.space.alloc(Mem::Draw, size);
+                self.raw.push((addr, bytes.to_vec()));
+                self.objs[d]
+                    .oh
+                    .rewrite(li, Native::Layout(WLayout::Contiguous { addr, size }));
+            }
+            return Ok(());
+        };
+        let step = bytes.len() / (dims.first().copied().unwrap_or(1) as usize).max(1);
+        if n == 0 || step as u64 > u64::from(u32::MAX) {
+            return Err(Error::Write("chunk size must be > 0 and < 4GB".into()));
+        }
+        let mut chunk: Vec<u32> = dims.iter().map(|d| *d as u32).collect();
+        chunk[0] = 1;
+        let (d, li) = self.new_array(
+            parent,
+            name,
+            wtype,
+            dims.to_vec(),
+            Some((chunk.clone(), level)),
+        )?;
+        chunk.push(wtype.size() as u32);
+        let tree = ChunkBTree::create(&mut self.space, chunk.clone());
+        let addr = tree.root;
+        self.btrees.push(tree);
+        let t = self.btrees.len() - 1;
+        self.objs[d]
+            .oh
+            .rewrite(li, Native::Layout(WLayout::Chunked { addr, dims: chunk }));
+        for (k, data) in bytes.chunks(step).enumerate() {
+            let mut scaled = vec![0; dims.len() + 1];
+            scaled[0] = k as u64;
+            self.flush_chunk_at(t, scaled, data, level);
+        }
+        Ok(())
+    }
+
     /// `H5D__chunk_flush_entry`: filter, allocate, write and index one chunk. The deflate
     /// filter is optional (`H5Pset_deflate`): when the compressed chunk would not fit in the
     /// buffer `H5Z__filter_deflate` gives `compress2` (`ceil(1.001 n) + 12` bytes), the filter
     /// fails, and the chunk is stored as it is, its filter-mask bit set (`H5Z_pipeline`).
     fn flush_chunk(&mut self, tree: usize, k: usize, data: &[u8], level: u32) {
+        self.flush_chunk_at(tree, vec![k as u64, 0], data, level);
+    }
+
+    fn flush_chunk_at(&mut self, tree: usize, scaled: Vec<u64>, data: &[u8], level: u32) {
         let compressed = (self.deflate)(data, level);
         let room = (data.len() as f64 * 1.001).ceil() as usize + 12;
         let (z, mask) = if compressed.len() > room {
@@ -436,7 +540,7 @@ impl Writer {
         };
         let addr = self.space.alloc(Mem::Draw, z.len() as u64);
         let rec = ChunkRecord {
-            scaled: vec![k as u64, 0],
+            scaled,
             nbytes: z.len() as u32,
             mask,
             addr,

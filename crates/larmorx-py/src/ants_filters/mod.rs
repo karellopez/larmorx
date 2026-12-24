@@ -29,7 +29,7 @@ mod threshold;
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use larmorx_ants::image::{FileStore, ImageStore, OutputImage, ReadError};
+use larmorx_ants::image::{FileStore, ImageStore, OutputImage, ReadError, Writing};
 use larmorx_core::Grid3;
 use larmorx_core::defects::Notices;
 use larmorx_io::nifti::itk::{
@@ -116,14 +116,14 @@ impl ImageStore for MemoryStore {
         &mut self,
         name: &str,
         image: &OutputImage,
-        n_threads: usize,
+        how: Writing,
         notices: &mut Notices,
     ) -> Result<(), String> {
         if self.captures(name) {
             self.outputs.insert(name.to_owned(), image.clone());
             Ok(())
         } else {
-            FileStore.save(name, image, n_threads, notices)
+            FileStore.save(name, image, how, notices)
         }
     }
 
@@ -133,7 +133,7 @@ impl ImageStore for MemoryStore {
         image: &OutputImage,
         components: usize,
         kind: ItkComponents,
-        n_threads: usize,
+        how: Writing,
         notices: &mut Notices,
     ) -> Result<(), String> {
         if self.captures(name) {
@@ -143,7 +143,7 @@ impl ImageStore for MemoryStore {
             }
             Ok(())
         } else {
-            FileStore.save_components(name, image, components, kind, n_threads, notices)
+            FileStore.save_components(name, image, components, kind, how, notices)
         }
     }
 

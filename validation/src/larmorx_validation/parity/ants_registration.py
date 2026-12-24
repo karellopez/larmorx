@@ -882,6 +882,7 @@ def all_cases() -> list[RegCase]:
         ),
     ]
     cases += _message_cases()
+    cases += _value_cases()
     cases += _point_set_cases()
     cases += syn_cases(_syn_case)
     cases += bspline_cases(_syn_case)
@@ -1109,6 +1110,69 @@ def _panel_args(spec: str, out: Path, tmp: Path, small: int = 0) -> list[str]:
     else:
         args[i + 1] = f"{out}/transform"
     return [*args, "-v", "1"]
+
+
+def _value_cases() -> list[RegCase]:
+    """The values and names the help and the source know that no other case gives (2026-12-24, from
+    the completeness table)."""
+    G = "values"
+    short = {"c": "[4,1e-6,4]", "f": "1", "s": "0"}
+    rigid = stage("Rigid[0.1]", mattes(), **short)
+    two = {"d": "2"}
+    ms2 = f"MeanSquares[{F2},{M2},1]"
+
+    def on(metric: str) -> tuple[str, ...]:
+        return stage("Rigid[0.1]", metric, **short)
+
+    def named(name: str, parameters: str, what: str) -> RegCase:
+        args = stage(f"{name}[{parameters}]", ms2, "[3,1e-6,3]", "1", "0")
+        return reg(f"{G}/{name}", G, f"{name}: {what} by its other name", *args, **two)
+
+    mi = f"MI[{F},{M},1,32,Regular,0.25"
+    return [
+        reg(f"{G}/no-composite", G, "-a 0", *rigid, "-a", "0"),
+        reg(f"{G}/collapse", G, "-z 1", *rigid, "-z", "1"),
+        reg(f"{G}/per-stage-0", G, "-i 0", *rigid, "-i", "0"),
+        *(
+            reg(f"{G}/{name.split('[')[0]}", G, f"-n {name}", *rigid, "-n", name)
+            for name in (
+                *("Linear", "CosineWindowedSinc", "MultiLabel[0.8,3]"),
+            )
+        ),
+        reg(
+            f"{G}/GenericLabel",
+            G,
+            "-n GenericLabel[Linear] on label images",
+            *on("MeanSquares[{gen:ps-labels-fixed},{gen:ps-labels-moving},1]"),
+            *("-n", "GenericLabel[Linear]"),
+        ),
+        reg(f"{G}/restricted", G, "-g 1x1x0", *rigid, "-g", "1x1x0"),
+        reg(f"{G}/mi-gradient-filter", G, "MI with a gradient filter", *on(f"{mi},1]")),
+        reg(
+            f"{G}/meansquares-gradient-filter",
+            G,
+            "MeanSquares with a gradient filter",
+            *on(f"MeanSquares[{F},{M},1,0,Regular,0.25,1]"),
+        ),
+        reg(
+            f"{G}/gc-gradient-filter",
+            G,
+            "GC with a gradient filter",
+            *on(f"GC[{F},{M},1,0,Regular,0.25,1]"),
+        ),
+        reg(f"{G}/iterations-alone", G, "-c 4: no threshold, no window", *stage("Rigid[0.1]", mattes(), "4", "1", "0")),
+        reg(f"{G}/minc-0", G, "--minc 0", *rigid, "--minc", "0"),
+        reg(f"{G}/random-seed", G, "--random-seed 7", *stage("Rigid[0.1]", mattes(sampling="Random"), **short), "--random-seed", "7", seed=None),
+        RegCase(f"{G}/quiet", G, "-v 0", ("-d", "3", "-v", "0", "-o", OUT, *rigid)),
+        reg(f"{G}/msq", G, "msq: MeanSquares by its other name", *on(f"msq[{F},{M},1]")),
+        reg(f"{G}/ssd", G, "ssd: MeanSquares by its other name", *on(f"ssd[{F},{M},1]")),
+        named("compaff", "0.1", "CompositeAffine"),
+        named("ffd", "0.1,4x4", "BSpline"),
+        named("gdf", "0.2,2,0", "GaussianDisplacementField"),
+        named("dmffd", "0.2,4x4,0", "BSplineDisplacementField"),
+        named("tvdmffd", "0.2,4x4x3", "TimeVaryingBSplineVelocityField"),
+        named("symmetricnormalization", "0.1,2,0", "SyN"),
+    ]  # fmt: skip
 
 
 def _message_cases() -> list[RegCase]:

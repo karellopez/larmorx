@@ -141,6 +141,8 @@ class AntsCase:
     tolerance_ulps: int | None = None
     reason: str = ""
     stdout: bool = False
+    #: Compare standard error too (larmorx's notices of defects aside): menus and refusals.
+    stderr: bool = False
     outputs: tuple[str, ...] = ("{out}",)
     files: tuple[tuple[str, str], ...] = field(default=())  # (name, text) written to {tmp}
     #: Files a program reads and writes over: (name, placeholder), copied into each program's own
@@ -678,7 +680,19 @@ def run_case(case: Case, checks: CheckList) -> None:
             if ok and fix_pass(c, tmp, checks, results["larmorx"]):
                 raise Outcome(EXPECTED, c.reason)
             return
+        if c.stdout:
+            # Each program writes in its own folder, whose name it may print.
+            a_text = printed(_in_own_folder(a_out, tmp / "ants"))
+            l_text = printed(_in_own_folder(l_out, tmp / "larmorx"))
+            _same_text(checks, "stdout", a_text, l_text)
+        if c.stderr:
+            said = "\n".join(x for x in l_err.splitlines() if "upstream defect" not in x)
+            a_text = printed(_in_own_folder(a_err, tmp / "ants"))
+            l_text = printed(_in_own_folder(said, tmp / "larmorx"))
+            _same_text(checks, "stderr", a_text, l_text)
         if not a_ok and not l_ok:
+            if (c.stdout or c.stderr) and not all(x.passed for x in checks.checks):
+                return
             if fix_pass(c, tmp, checks, results["larmorx"]):
                 raise Outcome(BOTH_ERROR, summary)
             return
@@ -687,16 +701,6 @@ def run_case(case: Case, checks: CheckList) -> None:
             checks("both reject the arguments", False, detail="expected an error from both")
         if not (a_ok and l_ok):
             return
-        if c.stdout:
-            # Each program writes in its own folder, whose name it may print.
-            a_text = printed(_in_own_folder(a_out, tmp / "ants"))
-            l_text = printed(_in_own_folder(l_out, tmp / "larmorx"))
-            same = a_text == l_text
-            checks(
-                "stdout",
-                same,
-                detail="" if same else f"ANTs {a_text!r}, larmorx {l_text!r}",
-            )
         if c.maths:
             compare_maths(c, tmp, checks, a_outputs, l_outputs)
         else:
@@ -704,6 +708,11 @@ def run_case(case: Case, checks: CheckList) -> None:
                 label = "" if len(a_outputs) == 1 else f"output {i + 1}"
                 compare_outputs(checks, pa, pl, label, c.tolerance_ulps, c.undefined_values)
         fix_pass(c, tmp, checks, results["larmorx"])
+
+
+def _same_text(checks: CheckList, stream: str, ants: str, larmorx: str) -> None:
+    same = ants == larmorx
+    checks(stream, same, detail="" if same else f"ANTs {ants!r}, larmorx {larmorx!r}")
 
 
 def _in_own_folder(text: str, folder: Path) -> str:

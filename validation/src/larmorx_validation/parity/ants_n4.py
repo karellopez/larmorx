@@ -890,7 +890,6 @@ def all_cases() -> list[AntsCase]:
             tier="standard",
         ),
         # -- Errors -----------------------------------------------------------------------------
-        AntsCase(f"{E}/help", E, "--help: the usage, exit 0", PROGRAM, ("--help",), outputs=()),
         n4(
             "shrink-not-integer",
             E,
@@ -956,6 +955,49 @@ def all_cases() -> list[AntsCase]:
             "-o",
             "{out}",
             expect="error",
+        ),
+        # What the help names and no other case gives (2026-12-24, from the completeness table).
+        *(
+            n4(
+                cid,
+                OPT,
+                what,
+                *("-d", "3", "-i", HEAD, "-s", "4", "-c", "[4]"),
+                *more,
+                "-o",
+                "{out}",
+            )
+            for cid, what, more in (
+                ("rescale-1", "-r 1, within a mask", ("-r", "1", "-x", MASK)),
+                ("quiet", "-v 0", ("-v", "0")),
+            )
+        ),
+        *(
+            AntsCase(
+                f"{E}/{cid}",
+                E,
+                what,
+                PROGRAM,
+                args,
+                outputs=(),
+                expect=ends,
+                stdout=text,
+                stderr=text,
+            )
+            for cid, what, args, ends, text in (
+                ("no-arguments", "no arguments: the menu, exit 1", (), "error", True),
+                ("long-help", "--help: ANTs' menu, exit 0", ("--help",), "pass", True),
+                ("short-help", "-h: the short menu, exit 0", ("-h",), "pass", True),
+                ("help-0", "--help 0 is no help", ("--help", "0"), "error", True),
+                ("version", "--version: each program's own", ("--version",), "pass", False),
+                (
+                    "unknown-flags",
+                    "options ANTs does not know",
+                    ("--foo", "1", "-y"),
+                    "error",
+                    True,
+                ),
+            )
         ),
         n4(
             "from-jpeg",

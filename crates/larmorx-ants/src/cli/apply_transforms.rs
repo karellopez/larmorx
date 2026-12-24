@@ -61,7 +61,7 @@ use larmorx_registration::transform::{Kind as LinearKind, LinearXfm, Xfm};
 use larmorx_registration::{ItkException, Space};
 use larmorx_transform::{Transform, TransformChain};
 
-use super::menu::{MenuOption, print_menu};
+use super::menu::{self, MenuOption, print_menu};
 use super::parser::{self, OptionValue, ParseFailure, Parsed};
 use super::transforms::{
     Context, Conv, Exit, derived_transform, explain_err, explain_out, initial_composite, param,
@@ -216,20 +216,7 @@ const OPTIONS: &[MenuOption] = &[
     },
 ];
 
-const SPECS: &[parser::OptionSpec] = &specs();
-
-const fn specs() -> [parser::OptionSpec; OPTIONS.len()] {
-    let mut out = [parser::OptionSpec {
-        long: "",
-        short: None,
-    }; OPTIONS.len()];
-    let mut i = 0;
-    while i < OPTIONS.len() {
-        out[i] = OPTIONS[i].spec();
-        i += 1;
-    }
-    out
-}
+const SPECS: &[parser::OptionSpec] = &menu::specs::<{ OPTIONS.len() }>(OPTIONS);
 
 /// Runs `antsApplyTransforms` with `args`, in the D13 mode of `LARMORX_UPSTREAM_DEFECTS`;
 /// returns the exit code.

@@ -72,6 +72,7 @@ def _dir() -> Path:
 #: The case modules that build inputs of their own.
 BUILDER_MODULES = (
     "known_results",
+    "ants_multiply_images",
     "ants_apply_transforms_kinds",
     "ants_image_math.tables",
     "ants_image_math.perfusion",

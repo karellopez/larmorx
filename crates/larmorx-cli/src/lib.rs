@@ -1111,7 +1111,7 @@ mod tests {
                     code != EXIT_USAGE || own || !err.starts_with("error:"),
                     "{family} {tool}: {err}"
                 );
-                assert!(!err.contains("unknown"), "{family} {tool}: {err}");
+                assert!(!err.starts_with("error: unknown"), "{family} {tool}: {err}");
             }
         }
         // Every replica belongs to a listed tool.

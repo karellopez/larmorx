@@ -30,7 +30,7 @@ use larmorx_io::nifti::itk::ItkMeta;
 use larmorx_registration::ItkException;
 
 use super::cstd::format_g;
-use super::menu::{MenuOption, print_menu};
+use super::menu::{self, MenuOption, print_menu};
 use super::parser::{self, OptionValue, ParseFailure, Parsed};
 use super::registration::Conv;
 use crate::atropos::{
@@ -168,20 +168,7 @@ pub fn run(
     code
 }
 
-const SPECS: &[parser::OptionSpec] = &specs();
-
-const fn specs() -> [parser::OptionSpec; OPTIONS.len()] {
-    let mut out = [parser::OptionSpec {
-        long: "",
-        short: None,
-    }; OPTIONS.len()];
-    let mut i = 0;
-    while i < OPTIONS.len() {
-        out[i] = OPTIONS[i].spec();
-        i += 1;
-    }
-    out
-}
+const SPECS: &[parser::OptionSpec] = &menu::specs::<{ OPTIONS.len() }>(OPTIONS);
 
 /// `Atropos(args)` (`Atropos.cxx:1592-1731`).
 fn atropos(

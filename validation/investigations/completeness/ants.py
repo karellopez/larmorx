@@ -47,7 +47,7 @@ PROGRAMS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "antsAI": (("ants_ai",), ("antsAI.cxx",)),
     "antsAffineInitializer": (("ants_affine_initializer",), ("antsAffineInitializer.cxx",)),
     "antsApplyTransforms": (
-        ("ants_apply_transforms",),
+        ("ants_apply_transforms", "ants_image_formats"),
         ("antsApplyTransforms.cxx", "../Utilities/antsUtilities.h", "make_interpolator_snip.tmpl"),
     ),
     "antsRegistration": (
@@ -115,6 +115,8 @@ def compared_names(files: list[Path]) -> dict[str, str]:
         if not f.is_file():
             continue
         for n, line in enumerate(f.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            if re.search(r"previousTxFileType|transformTypeName", line):
+                continue  # names of ITK's classes, never a word of the command line
             for m in re.finditer(
                 r'==\s*(?:std::string\()?"([\w.-]+)"|strn?cmp\([^"]*"([\w.-]+)"', line
             ):
@@ -194,7 +196,8 @@ def format_extensions(itk: Path, registry: Path) -> dict[str, tuple[list[str], l
 
 
 def case_words(program: str, failing: bool = False) -> list[list[str]]:
-    """The command lines of the parity cases that compare a result of ``program``; with
+    """The command lines of the parity cases that compare a result of ``program`` (its files, or
+    the text it prints before it stops), or a difference made on purpose, with its reason; with
     ``failing``, those of the cases both programs must reject."""
     out = []
     for name in PROGRAMS[program][0]:
@@ -205,7 +208,11 @@ def case_words(program: str, failing: bool = False) -> list[list[str]]:
                 p = case.payload
                 expect = getattr(p, "expect", "pass")
                 fails = expect == "error" or getattr(p, "expect_error", False)
-                if expect in ("divergence", "guard") or fails != failing:
+                printed = expect == "error" and bool(getattr(p, "stdout", False))
+                meant = expect == "divergence" and bool(getattr(p, "reason", ""))
+                if expect == "guard" or (fails and not (printed and not failing)) != failing:
+                    continue
+                if expect == "divergence" and not (meant and list(p.args) == ["--version"]):
                     continue
                 if getattr(p, "program", program) != program:
                     continue
@@ -259,11 +266,26 @@ def usage_items(usage: str) -> list[str]:
     return [u.strip("()") for u in usage.split("/") if u.strip("()") not in ("", "...")]
 
 
+#: What the usage lines write for a value of the user's own: a number for each axis or level, a
+#: number, a label.
+PLACEHOLDERS = {
+    "PxQxR": r"\d+(x\d+)+",
+    "MxNxO": r"\d+(x\d+)*",
+    "seedValue": r"\d+",
+    "numberOfIterations": r"\d+",
+    "whichLabel": r"\d+",
+}
+
+
 def matches(item: str, value: str) -> bool:
     """Whether a case's value is the usage's form."""
     name = item.split("[")[0]
+    form = PLACEHOLDERS.get(name)
     if "[" in item:
-        return value.startswith(name + "[") if name else value.startswith("[")
+        # (A form without a name may be given one: ``1[...]`` for ``--icm``.)
+        return bool(re.match((form or re.escape(name) or r"\w*") + r"\[", value))
+    if form:
+        return bool(re.fullmatch(form, value))
     literal = re.fullmatch(
         r"[A-Z][A-Za-z]+|true|false|\d+|u?char|short|int|float|double|default", name
     )
@@ -307,11 +329,18 @@ def _case_row(program: str, item: str, where: str, n: int) -> Row:
 def name_rows(program: str, ants: Path, cases: list[list[str]]) -> list[Row]:
     files = [ants / "Examples" / f for f in PROGRAMS[program][1]]
     text = "\n".join(" ".join(w) for w in cases).lower()
+    refused = "\n".join(" ".join(w) for w in case_words(program, failing=True)).lower()
     rows = []
     for name, where in compared_names(files).items():
         # A file name's ending is met at the end of a name, any other word on its own.
         before = "" if name.startswith(".") else r"(?<![\w.])"
-        n = len(re.findall(rf"{before}{re.escape(name.lower())}(?![\w.])", text))
+        word = rf"{before}{re.escape(name.lower())}(?![\w.])"
+        n, k = len(re.findall(word, text)), len(re.findall(word, refused))
+        if not n and k:
+            detail = f"{k} uses, which both programs refuse"
+            section = "names the source compares"
+            rows.append(Row(program, section, f"`{name}`", where, "both fail", detail))
+            continue
         rows.append(
             Row(
                 program,
@@ -641,6 +670,10 @@ DEAD: list[tuple[str, str, str, str, str, str]] = [
             (r"^-e 3 \(time series\), -d 4", "not implemented for 4-D + time images"),
         )
     ),
+    (
+        *("antsApplyTransforms", r"^`\.xfm`", "", "Examples/{p}.cxx", 'GetParameter(0)) == ".xfm"'),
+        "it goes to a transform writer, and ITK's build has none for MINC's files",
+    ),
     # What ITK's writers refuse; what they take has rows of its own.
     *(
         (
@@ -747,11 +780,13 @@ def dead_rows(rows: list[Row], ants: Path, itk: Path) -> list[Row]:
 
 
 def by_a_bare_name(r: Runner, rows: list[Row], folder: Path, pool: ThreadPoolExecutor) -> list[Row]:
-    """The operations whose parity cases all fail in ANTs, tried with an output in the current
-    folder: some build a second name before the whole path (ANTS-211)."""
+    """The operations without a case that ANTs passes, tried with an output in the current folder:
+    some build a second name before the whole path (ANTS-211)."""
     from image_math_operands import OPERANDS
 
-    failing = [k for k, x in enumerate(rows) if x.state == "both fail" and "D" in x.item[-2:]]
+    open_ = ("both fail", "no case")
+    rows_of = [(k, x) for k, x in enumerate(rows) if x.section == "operations"]
+    failing = [k for k, x in rows_of if x.state in open_]
     images = operation_images(folder)
 
     def one(k: int) -> Row:

@@ -718,7 +718,6 @@ def all_cases() -> list[AntsCase]:
             "{out}",
         ),
         # -- Errors -----------------------------------------------------------------------------
-        AntsCase(f"{E}/help", E, "--help: the usage, exit 0", PROGRAM, ("--help",), outputs=()),
         dn(
             "shrink-not-integer",
             E,
@@ -842,6 +841,45 @@ def all_cases() -> list[AntsCase]:
             "-o",
             "{out}",
             expect="error",
+        ),
+        # What the help names and no other case gives (2026-12-24, from the completeness table).
+        *(
+            dn(cid, OPT, what, "-d", "3", "-i", HEAD, *more, "-o", "{out}")
+            for cid, what, more in (
+                (
+                    "radii-one-number",
+                    "-p 1 and -r 2: one number for all axes",
+                    ("-p", "1", "-r", "2"),
+                ),
+                ("quiet", "-v 0", ("-v", "0")),
+            )
+        ),
+        *(
+            AntsCase(
+                f"{E}/{cid}",
+                E,
+                what,
+                PROGRAM,
+                args,
+                outputs=(),
+                expect=ends,
+                stdout=text,
+                stderr=text,
+            )
+            for cid, what, args, ends, text in (
+                ("no-arguments", "no arguments: the menu, exit 1", (), "error", True),
+                ("long-help", "--help: ANTs' menu, exit 0", ("--help",), "pass", True),
+                ("short-help", "-h: the short menu, exit 0", ("-h",), "pass", True),
+                ("help-0", "--help 0 is no help", ("--help", "0"), "error", True),
+                ("version", "--version: each program's own", ("--version",), "pass", False),
+                (
+                    "unknown-flags",
+                    "options ANTs does not know",
+                    ("--foo", "1", "-y"),
+                    "error",
+                    True,
+                ),
+            )
         ),
         dn(
             "from-jpeg",

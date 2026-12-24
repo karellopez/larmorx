@@ -2236,8 +2236,50 @@ def _panel_cases() -> list[AtroposCase]:
     return out
 
 
+def _value_cases() -> list[AtroposCase]:
+    """The values the help names that no other case gives (2026-12-24, from the completeness table)."""
+    G = "values"
+    kmeans = ("-i", "KMeans[3]", *BASE)
+    prior = ("-i", f"PriorProbabilityImages[3,{PRIORS},0.5]", *BASE)
+    partial = (*kmeans, "-s", "1x2", "-s", "2x3")
+    bare = ("-i", "KMeans[3]", "-d", "3", "-a", T1, "-x", MASK, "-r", "0")
+    k = "JointShapeAndOrientationProbability[1.5,32,0.8,16]"
+    joint = ("-i", "KMeans[3]", "-d", "3", *TENSORS, "-x", MASK, "-c", "[2,0]", "-r", "0", "-k", k)
+    icm = ("-g", "[1,2,{out}/icm.nii.gz]")
+    tier = {"tier": "standard"}
+    annealed = "[0,2,0.8,0.5]"
+    return [
+        _c("pv-likelihoods-0", G, "the partial-volume likelihoods, 0", *partial,
+           "--use-partial-volume-likelihoods", "0", *O3),
+        _c("pv-likelihoods-true", G, "the partial-volume likelihoods, true", *partial,
+           "--use-partial-volume-likelihoods", "true", *O3, **tier),
+        _c("pv-likelihoods-false", G, "the partial-volume likelihoods, false", *partial,
+           "--use-partial-volume-likelihoods", "false", *O3, **tier),
+        *(
+            _c(f"{name.lower()}-annealed", G, f"{name} with its four parameters", *prior,
+               "-p", f"{name}{annealed}", *O3, **tier)
+            for name in ("Plato", "Aristotle", "Sigmoid", "Socrates")
+        ),
+        _c("iterations-alone", G, "-c 2: the iterations without a threshold", *bare, "-c", "2", *O3),
+        _c("joint-parameters", G, "the joint histograms' four parameters (ANTS-103)", *joint, *O3,
+           **tier),
+        _c("icm-unnamed", G, "-g with its three parameters and no name, as the help writes it: ANTs "
+           "aborts (ANTS-102)", *kmeans, "-m", "[0.2,1x1x1]", *icm, *O3, outputs=(), expect="abort",
+           **tier),
+        _c("memory-0", G, "-u 0", *kmeans, "-u", "0", *O3),
+        _c("quiet", G, "-v 0: nothing is printed", *kmeans, "-v", "0", *O3, stdout=True),
+    ]  # fmt: skip
+
+
 def all_cases() -> list[AtroposCase]:
-    return _phantom_cases() + _message_cases() + _random_cases() + _real_cases() + _panel_cases()
+    return [
+        *_phantom_cases(),
+        *_message_cases(),
+        *_random_cases(),
+        *_real_cases(),
+        *_panel_cases(),
+        *_value_cases(),
+    ]
 
 
 def cases_for(tier: str) -> list[Case]:

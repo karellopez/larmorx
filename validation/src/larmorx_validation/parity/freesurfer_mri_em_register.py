@@ -240,7 +240,9 @@ def run_options(case: Case, checks: CheckList) -> None:
         for mode in ("reproduce", "fix"):
             small.folder(mine, argv)
             code, out, err = larmorx(argv, mine, mode=mode, variables=variables)
-            # some messages name the run's folder
+            # some messages name the run's folder (a volume that cannot be written: only when larmorx runs
+            # in another program's process, which holds the folder apart)
+            err = err.replace(f"mghWrite({mine}/", "mghWrite(")
             out, err = (t.replace(str(mine), str(theirs)) for t in (out, err))
             b = small.read(mine, subprocess.CompletedProcess([], code, out, err), given, argv[-1])
             if why and mode == "fix":

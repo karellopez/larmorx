@@ -2,7 +2,7 @@
 
 CLOSED TO FREESURFER CLEAN-ROOM IMPLEMENTERS (written from FreeSurfer's source: `mri_fwhm/mri_fwhm.cpp`, `utils/fmriutils.cpp`,
 `utils/mrifilter.cpp`, `utils/randomfields.cpp`). Track G, relay 8 (2026-12-23). The replica:
-`crates-freesurfer/larmorx-freesurfer-volumes/src/mri_fwhm/`, `larmorx-freesurfer-filter/src/{spatial_ar,blur,gaussmat}.rs`.
+`crates-freesurfer/larmorx-freesurfer-volumes/src/mri_fwhm/`, `larmorx-freesurfer-filter/src/{spatial_ar,blur,gauss}.rs`.
 
 No call of recon-all, fMRIPrep or sMRIPrep reaches it; `bbregister --fwhm` starts it (now larmorx's own: `bbregister`'s probe, case `fwhm`,
 runs without FreeSurfer's program).
@@ -32,6 +32,6 @@ runs without FreeSurfer's program).
 
 ## Speed
 
-FreeSurfer multiplies each line by the whole matrix of weights, `n^2` products a line. `gaussmat.rs` takes 64 lines together in the processor's widest vectors, leaves out the weights that are 0 and
-divides by the kernel's sum in `double` unless the 80-bit quotient could round otherwise; its tests compare every bit with `conv.rs`'s loops. **Track F's `gauss.rs` (relay 5) does the same for one deviation on
-the three axes; this one takes each axis's own and the mixtures: one of the two could go** (`gaussmat::smooth(.., [std; 3], &Smni::default())`).
+FreeSurfer multiplies each line by the whole matrix of weights, `n^2` products a line. The smoothing is `conv.rs`'s `mri_gaussian_smooth_ni` with track F's `gauss.rs` (many lines together in the
+processor's widest vectors, the weights that are 0 left out, the last division in 80 bits only where it can round otherwise). A second file of this program's own that did the same (`gaussmat.rs`,
+relay 8) was removed in relay 9: the same bits, one smoother.

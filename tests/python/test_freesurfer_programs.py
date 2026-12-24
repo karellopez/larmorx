@@ -290,7 +290,7 @@ def test_every_function_has_its_program_s_arguments() -> None:
         assert _replica.registry()[("freesurfer", program.tool)].package == "larmorx-freesurfer"
         kinds = {w.removesuffix("*") for a in program.arguments for w in a.kind.split()}
         assert kinds <= {"flag", "int", "float", "str", "file", "folder", "volume", "surface", "values",
-                         "transform", "stats", "text"}, f.__name__  # fmt: skip
+                         "transform", "stats", "text", "label", "annotation", "overlay"}, f.__name__  # fmt: skip
         assert getattr(fs, f.__name__) is f and _engine.ProgramResult in inspect.signature(f, eval_str=True).return_annotation.__mro__  # fmt: skip
 
 
@@ -313,6 +313,40 @@ def test_surfaces_and_values_are_written_as_they_were_read(tmp_path: Path) -> No
         fs.write_surface(fs.Surface(s.vertices[:3], s.faces), tmp_path / "c")
     with pytest.raises(ValueError, match="one value a vertex"):
         fs.write_values(np.zeros((2, 2)), tmp_path / "c")
+
+
+def test_labels_and_annotations(tmp_path: Path) -> None:
+    """Written and read again, and as another reader sees them."""
+    label = fs.Label(np.array([4, 0, 7]), np.arange(9).reshape(3, 3) / 8, np.array([0.5, 1, 0]))
+    path = tmp_path / "lh.some.label"
+    fs.write_label(label, path)
+    back = fs.read_label(path)
+    assert np.array_equal(back.vertices, label.vertices) and back.head == label.head
+    assert np.array_equal(back.positions, label.positions)
+    assert np.array_equal(back.values, label.values)
+    fs.write_label(fs.Label(np.array([], dtype=int)), path)
+    assert fs.read_label(path).vertices.shape == (0,)
+    with pytest.raises(ValueError, match="positions"):
+        fs.write_label(fs.Label(np.array([1]), np.zeros((2, 3))), path)
+
+    names = {0: "unknown", 1: "a region", 5: "another"}
+    colors = {0: (0, 0, 0, 0), 1: (25, 5, 25, 0), 5: (220, 100, 160, 0)}
+    regions = np.array([1, 5, 5, 0, -1, 1])
+    path = tmp_path / "lh.some.annot"
+    fs.write_annotation(fs.Annotation(regions, names, colors), path)
+    back = fs.read_annotation(path)
+    # (a vertex without a region has the number 0, which is this table's first colour)
+    assert back.regions.tolist() == [1, 5, 5, 0, 0, 1]
+    assert back.names == names and back.colors == colors
+    nib = pytest.importorskip("nibabel")
+    _, table, said = nib.freesurfer.read_annot(path)
+    assert [n.decode() for n in said if n] == list(names.values())
+    assert table[5, :3].tolist() == [220, 100, 160]
+    with pytest.raises(ValueError, match=r"without a name: \[3\]"):
+        fs.write_annotation(fs.Annotation(np.array([3]), names, colors), path)
+    path.write_bytes(path.read_bytes()[:50])
+    with pytest.raises(ValueError, match="not an annotation"):
+        fs.read_annotation(path)
 
 
 def test_the_command_reaches_the_program(program: Path) -> None:

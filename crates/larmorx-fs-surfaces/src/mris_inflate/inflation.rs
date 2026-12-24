@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The inflation, term by term (`specs/mris_inflate.md` §2, §3): what every option asks for.
 
-use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::energy::{Energy, Weights};
 use larmorx_fs_surf::shape::{Four, Shape};
 
 use super::explode;
+use super::log::Records;
 use super::options::{Options, RADIUS, text};
+use super::watch::Watch;
 
 /// The lines about the height.
 #[derive(Clone, Debug)]
@@ -67,8 +68,13 @@ pub(crate) struct Inflation {
     pub done: i32,
     /// The environment asks for the energies' parts (`FREESURFER_logSSE`), and how often they were told.
     told: Option<i32>,
+    /// The file's faces are pairs that make quadrangles.
+    pub quadrangles: bool,
     /// The stress from which a vertex is torn (`-explode`).
     explode: Option<f64>,
+    /// The lines about a vertex; the log and the snapshots.
+    pub watch: Watch,
+    pub records: Option<Records>,
 }
 
 /// A step's gradient: nothing yet.
@@ -77,8 +83,10 @@ pub(crate) fn still(s: &Shape) -> Vec<Four> {
 }
 
 impl Inflation {
-    pub fn new(shape: Shape, o: &Options, steps: i32) -> Inflation {
+    pub fn new(p: &Process, shape: Shape, o: &Options, steps: i32) -> Inflation {
         Inflation {
+            watch: Watch::new(p, shape.vertices()),
+            records: None,
             depth: vec![0.0; shape.vertices()],
             moving: still(&shape),
             weights: o.weights,
@@ -94,6 +102,7 @@ impl Inflation {
             done: 0,
             told: None,
             explode: o.explode,
+            quadrangles: false,
             shape,
         }
     }
@@ -114,6 +123,8 @@ impl Inflation {
     /// The energy of the surface as it is: its value when a step needs it; what the environment asks to be told.
     pub fn energy(&mut self, p: &mut Process) -> Result<f64, Stop> {
         let e = self.shape.energy(p, &self.weights, RADIUS)?;
+        self.watch
+            .curvature_energy(p, &self.shape, self.weights.curvature)?;
         let e_total = e.total(&self.weights);
         if self.told.is_some() || p.env.is_set("FREESURFER_logSSE") {
             let k = self.told.unwrap_or(0) + 1;
@@ -176,20 +187,22 @@ impl Inflation {
         if self.line {
             return self.line_step(p, gradient);
         }
-        self.shape.momentum_step(
-            gradient,
-            &mut self.moving,
-            dt as f32,
-            self.momentum as f32,
-            0,
-        );
-        Ok(f64::from(dt as f32))
+        let (dt, momentum) = (dt as f32, self.momentum as f32);
+        let (s, last) = (&mut self.shape, &mut self.moving);
+        self.watch.moving(p, s, gradient, last, dt.into(), momentum);
+        s.momentum_step(gradient, last, dt, momentum, 0);
+        Ok(f64::from(dt))
     }
 
     /// §3: the inflation.
     pub fn inflate(&mut self, p: &mut Process) -> Result<(), Stop> {
+        if self.quadrangles {
+            self.shape.remove_triangle_links(p);
+        }
+        self.open_log(p, false)?;
+        self.shape.measure(p)?;
+        self.snapshot(p, 0)?;
         let s = &mut self.shape;
-        s.measure(p)?;
         s.set_original();
         s.measure_original_distances(p)?;
         self.energy(p)?;
@@ -200,6 +213,12 @@ impl Inflation {
         self.depth.fill(0.0);
         let given = self.weights.distance;
         let mut averages = self.averages;
+        if let Some(r) = &mut self.records {
+            let height = Progress::digits(height);
+            r.tell(&format!(
+                "000: dt: 0.0000, rms height={height}, avgs={averages}"
+            ));
+        }
         while averages >= 0 {
             self.weights.distance = (f64::from(given) * f64::from(averages).sqrt()) as f32;
             for t in self.done..self.done.saturating_add(self.steps) {
@@ -207,7 +226,7 @@ impl Inflation {
                     return Err(explode::first_step(p, &self.shape, threshold));
                 }
                 let gradient = self.gradient(p, averages)?;
-                self.integrate(p, &gradient, self.dt)?;
+                let made = self.integrate(p, &gradient, self.dt)?;
                 self.shape.add_along_normals(&mut self.depth, &self.moving);
                 self.shape.measure(p)?;
                 self.energy(p)?;
@@ -215,7 +234,17 @@ impl Inflation {
                 if (t + 1) % 5 == 0 {
                     progress.tell(t + 1, height);
                     progress.print(p);
+                    if let Some(r) = &mut self.records {
+                        r.tell(&format!(
+                            "{:03}: dt: {}, rms height={}, avgs={averages}, l_dist={}\n",
+                            t + 1,
+                            text("%2.4f", f64::from(made as f32)),
+                            Progress::digits(height),
+                            text("%2.2f", self.weights.distance.into())
+                        ));
+                    }
                 }
+                self.snapshot(p, t + 1)?;
                 if height < self.target {
                     break;
                 }
@@ -233,23 +262,18 @@ impl Inflation {
     /// §3's terms 3 to 6.
     fn gradient(&mut self, p: &mut Process, averages: i32) -> Result<Vec<Four>, Stop> {
         let mut d = still(&self.shape);
-        let (s, w) = (&mut self.shape, self.weights);
+        let (s, w, watch) = (&self.shape, self.weights, &mut self.watch);
         s.pull_to_distances(&mut d, w.distance);
-        s.average_steps(&mut d, averages);
+        watch.distances(p, s, &d, w.distance)?;
+        watch.averaged(p, s, &mut d, averages);
         s.normal_springs(&mut d, w.normal_spring);
         s.tangential_springs(&mut d, w.tangential_spring);
         s.curvature_term(p, &mut d, w.curvature)?;
+        watch.curvature(p, s, w.curvature)?;
         s.springs(&mut d, w.spring);
+        watch.springs(p, s, w.spring, false);
         s.normalized_springs(&mut d, w.normalized_spring);
+        watch.springs(p, s, w.normalized_spring, true);
         Ok(d)
-    }
-
-    /// What the program does not do yet.
-    pub fn not_yet(p: &mut Process, what: &str) -> Stop {
-        let t = format!("mris_inflate: larmorx does not do {what} yet");
-        match p.error_exit(codes::UNSUPPORTED, t.as_bytes()) {
-            Err(stop) => stop,
-            Ok(()) => Stop::Exit(1),
-        }
     }
 }

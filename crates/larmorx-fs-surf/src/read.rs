@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A surface read by its name (`specs/freesurfer-surfio.md` §85, §86).
 
+use std::sync::Arc;
+
 use larmorx_core::defects::FS_359;
 use larmorx_fs_core::io::{CFile, ftype};
 use larmorx_fs_core::process::{DIAG_VERBOSE, Process, Stop, codes};
@@ -9,7 +11,7 @@ use crate::names::{self, c_str, format, text};
 use crate::shape::{Shape, columns, fours, set};
 use crate::surface::{Hemisphere, Surface};
 use crate::triangle::verbose;
-use crate::{quadrangle, settle, space, talairach, triangle};
+use crate::{Columns, Mesh, forms, quadrangle, settle, space, talairach, triangle};
 
 /// The first 3 bytes of a triangle file.
 pub(crate) const TRIANGLES: i32 = 0xff_fffe;
@@ -126,30 +128,16 @@ fn read(
             ]));
             return Ok(None);
         }
+        s.face_normal = Some(s.face_normals());
         space::scanner_to_tkregister(p, &mut s)?;
         if let Some(Ok(shape)) = shape {
             shape.place(fours(&s.position));
         }
     }
     if let Some(Ok(shape)) = shape {
-        shape.set_hops(p, 3)?;
-        shape.reset_hops(p, 1)?;
+        shape.find_rings(p)?;
     }
     Ok(Some(s))
-}
-
-/// A format larmorx does not read or write yet.
-pub(crate) fn not_yet(p: &mut Process, does: &str, kind: i32) -> Stop {
-    let what = match kind {
-        format::ASCII => "ASCII",
-        format::GEO => "movie.byu",
-        format::ICO => "icosahedron",
-        format::VTK => "VTK",
-        format::STL => "STL",
-        _ => "GIFTI",
-    };
-    p.put_err(format!("error: larmorx does not {does} {what} surfaces yet\n").as_bytes());
-    Stop::Exit(1)
 }
 
 /// `MRISreadOverAlloc(name, 1)` (§86).
@@ -174,28 +162,14 @@ fn by_format(
             p.error_exit(codes::BAD_FILE, &msg)?;
             return Ok(None);
         }
-        format::GIFTI => {
-            if !names::opens(p, name) {
-                p.put_err(&text(&[
-                    b"** failed to open GIFTI XML file '",
-                    name,
-                    b"'\nmrisReadGIFTIdanum: ERROR reading gifti ",
-                    name,
-                    b"\n",
-                ]));
-                return Ok(None);
-            }
-            return Err(not_yet(p, "read", kind));
-        }
         k if names::own_format(k) => {
-            return match CFile::open(name, b"r") {
-                Ok(_) => Err(not_yet(p, "read", kind)),
-                Err(e) => {
-                    p.errno = e;
-                    let msg = text(&[b"MRISread(", name, b"): could not open file"]);
-                    p.error_printf(codes::NO_FILE, &msg);
-                    Ok(None)
-                }
+            let Some(s) = forms::read(p, name, k)? else {
+                return Ok(None);
+            };
+            return if k == format::ICO {
+                icosahedron(p, s, depth, shape).map(Some)
+            } else {
+                finish(p, s, name, depth, shape)
             };
         }
         _ => {}
@@ -227,7 +201,7 @@ fn by_format(
         magic,
         TRIANGLES | quadrangle::HUNDREDTHS | quadrangle::FLOATS
     );
-    let mut s = if magic == TRIANGLES {
+    let s = if magic == TRIANGLES {
         let Some(s) = triangle::read(p, fp, name)? else {
             p.error_printf(p.gerror, b"mrisReadTriangleFile failed.\n");
             return Ok(None);
@@ -246,12 +220,49 @@ fn by_format(
         };
         s
     };
-    s.hemisphere = Hemisphere::of_name(name);
     if old {
         p.note(
             &FS_359,
             "the vertices' faces taken from the surface's faces (FreeSurfer keeps the old format's lists, longer than their contents)",
         );
+    }
+    finish(p, s, name, depth, shape)
+}
+
+/// An icosahedron as its reader leaves it: nothing of what a file's surface gets besides.
+fn icosahedron(
+    p: &mut Process,
+    mut s: Surface,
+    depth: Depth,
+    shape: &mut Making,
+) -> Result<Surface, Stop> {
+    if depth == Depth::Contents {
+        return Ok(s);
+    }
+    let threads = shape.as_ref().and_then(|s| s.as_ref().err()).copied();
+    let mut made = Shape::new(s.mesh.clone(), fours(&s.position), threads.unwrap_or(1));
+    made.measure(p)?;
+    made.radius = made.mean_radius();
+    s.position = columns(&made.at);
+    s.centre = made.bounds.centre;
+    if shape.is_some() {
+        *shape = Some(Ok(made));
+    }
+    Ok(s)
+}
+
+/// What a read does with a file's contents (§86, steps 1 to 8).
+fn finish(
+    p: &mut Process,
+    mut s: Surface,
+    name: &[u8],
+    depth: Depth,
+    shape: &mut Making,
+) -> Result<Option<Surface>, Stop> {
+    s.name = name.to_vec();
+    s.hemisphere = Hemisphere::of_name(name);
+    if let Some(v) = &mut s.values {
+        v.curvature.fill(0.0);
     }
     if depth == Depth::Contents {
         return Ok(Some(s));
@@ -259,8 +270,12 @@ fn by_format(
     if verbose(p) {
         p.put_out(b"finding surface neighbors...");
     }
+    if s.ripped.is_some() && shape.is_none() {
+        // (a surface with vertices taken out is measured with them)
+        *shape = Some(Err(1));
+    }
     if let Some(Err(threads)) = shape {
-        let mut made = Shape::new(s.mesh.clone(), fours(&s.position), *threads);
+        let mut made = Shape::of(&s, *threads);
         made.measure_bounds();
         made.measure_distances(p)?;
         made.measure_normals_alone(p);
@@ -272,6 +287,7 @@ fn by_format(
         shape.measure(p)?;
         shape.save(p, set::TEMPORARY)?;
         s.position = columns(&shape.at);
+        s.centre = shape.bounds.centre;
         return group_areas(p, s, name);
     }
     // FreeSurfer computes the vertices' normals twice in a read, and each time moves the vertices that have none
@@ -279,7 +295,15 @@ fn by_format(
     if settle::settle(&mesh, &mut s.position) > 0 {
         settle::settle(&mesh, &mut s.position);
     }
+    s.centre = centre(&s.position);
     group_areas(p, s, name)
+}
+
+/// The centre of the box around the vertices.
+fn centre(at: &Columns) -> [f32; 3] {
+    let mut s = Shape::bare(Arc::new(Mesh::new(at.len(), Vec::new())), fours(at));
+    s.measure_bounds();
+    s.bounds.centre
 }
 
 /// A group average's area per vertex, from the file beside the surface (§86, step 8; §124.12).

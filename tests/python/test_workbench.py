@@ -178,9 +178,42 @@ def test_without_the_program(monkeypatch):
     monkeypatch.setenv("PATH", "")
     monkeypatch.setattr(_replica, "search_dirs", list)
     with pytest.raises(lx.ReplicaNotFoundError, match="larmorx-gpl"):
-        wb.metric_mask(np.ones(3), np.ones(3))
-    with pytest.raises((NotImplementedError, ValueError, lx.ReplicaError)):
-        wb.metric_mask(np.ones(3), np.ones(3), implementation="clean-room")
+        wb.metric_mask(np.ones(3), np.ones(3), implementation="replica")
+    # the clean room, where it has the command
+    assert wb.metric_mask(np.ones(3), np.ones(3)).implementation == _replica.CLEAN_ROOM
+    with pytest.raises(lx.ReplicaNotFoundError, match="larmorx-gpl"):
+        wb.metric_dilate(np.ones(6), octahedron(), 1)
+
+
+def test_the_clean_room(tmp_path):
+    values = np.array([[1, 10], [2, 20], [np.nan, 30], [4, 40]], np.float32)
+    metric = wb.Metric(values, ("one", "two"), "CortexLeft")
+    roi = np.array([1.0, 0, 1, -1])
+    how = {"implementation": "clean-room", "n_threads": 2}
+    kept = tmp_path / "kept.func.gii"
+    masked = wb.metric_mask(metric, roi, column="two", out=kept, **how)
+    assert np.array_equal(masked.data, [[10], [0], [30], [0]]) and masked.names == ("two",)
+    assert masked.implementation == _replica.CLEAN_ROOM and masked.log == ""
+    assert masked.metadata["Provenance"].startswith("wb_command -metric-mask in.func.gii")
+    assert np.array_equal(wb.Metric.load(kept).data, masked.data)
+    ball = octahedron()
+    moved = wb.surface_apply_affine(ball, np.array([[2, 0, 0, 1], [0, 1, 0, 2], [0, 0, 1, 3.0]]), **how)  # fmt: skip
+    assert np.array_equal(moved.coordinates, ball.coordinates * [2, 1, 1] + [1, 2, 3])
+    assert np.allclose(wb.surface_affine_regression(ball, moved, **how).matrix, [[2, 0, 0, 1], [0, 1, 0, 2], [0, 0, 1, 3], [0, 0, 0, 1]], atol=1e-6)  # fmt: skip
+    assert np.array_equal(wb.surface_modify_sphere(ball, 1, **how).coordinates, ball.coordinates / 100)  # fmt: skip
+    turned = wb.Surface(ball.coordinates[:, [1, 2, 0]], ball.triangles, "CortexRight")
+    sphere = wb.surface_sphere_project_unproject(octahedron(1), ball, turned, provenance=False, **how)  # fmt: skip
+    assert np.array_equal(sphere.coordinates, turned.coordinates)
+    assert sphere.structure == "CortexRight" and "Provenance" not in sphere.metadata
+    there = wb.metric_resample(np.arange(6.0), ball, ball, "BARYCENTRIC", valid_roi=True, **how)
+    assert np.array_equal(there.data.ravel(), np.arange(6))
+    assert np.array_equal(wb.surface_resample(moved, ball, ball, **how).coordinates, moved.coordinates)  # fmt: skip
+    with pytest.raises(ValueError, match="mask metric must have the same number of vertices"):
+        wb.metric_mask(metric, np.ones(3), **how)
+    with pytest.raises(NotImplementedError, match="no -metric-dilate yet"):
+        wb.metric_dilate(np.ones(6), ball, 1, **how)
+    with pytest.warns(lx.UpstreamDefectWarning, match="WB-02"):
+        wb.metric_mask(wb.Metric(values, ("\u00e9", "two")), roi, **how)
 
 
 BUILT = Path(__file__).resolve().parents[2] / "crates-gpl/target/release" / ("larmorx-gpl.exe" if os.name == "nt" else "larmorx-gpl")  # fmt: skip

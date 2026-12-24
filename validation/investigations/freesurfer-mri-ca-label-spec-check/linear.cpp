@@ -2,12 +2,15 @@
 // The renormalisation with a linear transform (mri_ca_label -align <image> <affine>), written from the text of
 // specs/freesurfer-mri-ca-register.md §4.9 and §4.9a by that text's own writer (README.md: closed to the clean room).
 //
-//   linear <folder> <atlas.gca>
+//   linear <folder> <atlas.gca> [<scale>]
 //
 // The folder holds norm.u8 (raw, x fastest), dims.txt (width height depth), affine.txt (sixteen numbers, image voxel to
 // atlas voxel, row by row) and grid.txt (sixteen numbers: the image's voxel-to-RAS matrix). Prints what FreeSurfer prints from
 // "renormalizing input #0" to the last structure. Built with the unit oracle's compiler (../freesurfer-volume-probe/build.sh):
-// the 13 x 13 inverse is ITK 4.13.2's vnl_qr<float>.
+// the 13 x 13 inverse is ITK 4.13.2's vnl_qr<float>. With a third argument the lateral ventricles first take the start of
+// specs/mri_ca_label.md §5.18 (-bigventricles); the distance transform and Powell's method are then FreeSurfer's own functions,
+// called by name (their texts: specs/freesurfer-filter.md §6, specs/freesurfer-maths.md §13); the argument is
+// the factor of the first distances: 1, or 0 for the official program's (FS-1804).
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -24,6 +27,12 @@
 #include <vnl/vnl_inverse.h>
 #include <vnl/vnl_matrix.h>
 #include <vnl/vnl_matrix_fixed.h>
+
+#include "mri.h"
+#include "numerics.h"
+#undef far
+#undef near
+const char *Progname = "linear";
 
 struct Class { int label; float mean; };
 struct Node { std::vector<Class> c; };
@@ -159,6 +168,79 @@ static void linear_search(const Bytes &s, const Bytes &image, M4 &m) {
     if (far < 0.01) { printf("final contrast scaling = %2.2f\n", u[12]); break; }
   }
 }
+
+// ---------------------------------------------------------------- the ventricles' own start (specs/mri_ca_label.md §5.18)
+typedef std::vector<float> Floats;
+static MRI *to_mri(const Bytes &v) { MRI *m = MRIalloc(W, H, D, MRI_UCHAR); for (int z = 0; z < D; z++) for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) MRIvox(m, x, y, z) = v[vox(x, y, z)]; return m; }
+static Floats signed_distance(const Bytes &v) {
+  MRI *m = to_mri(v), *d = MRIdistanceTransform(m, NULL, 1, W, DTRANS_MODE_SIGNED, NULL); Floats f(v.size());
+  for (int z = 0; z < D; z++) for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) f[vox(x, y, z)] = MRIgetVoxVal(d, x, y, z, 0);
+  MRIfree(&m); MRIfree(&d); return f;
+}
+template <class T> static double between(const std::vector<T> &v, double x, double y, double z) {  // trilinear, inside the volume
+  int a = (int)x, b = (int)y, k = (int)z, A = std::min(W - 1, a + 1), B = std::min(H - 1, b + 1), K = std::min(D - 1, k + 1);
+  double p = x - a, q = y - b, s = z - k, P = 1 - p, Q = 1 - q, S = 1 - s;
+  return P * Q * S * v[vox(a, b, k)] + P * Q * s * v[vox(a, b, K)] + P * q * S * v[vox(a, B, k)] + P * q * s * v[vox(a, B, K)] + p * Q * S * v[vox(A, b, k)] + p * Q * s * v[vox(A, b, K)] + p * q * S * v[vox(A, B, k)] + p * q * s * v[vox(A, B, K)];
+}
+struct Voxel { int x, y, z; };
+static std::vector<Voxel> inside(const Bytes &v, int top) { std::vector<Voxel> l; for (int z = 0; z < D; z++) for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { int k = v[vox(x, y, z)]; if (k >= 1 && k <= top) l.push_back({x, y, z}); } return l; }
+template <class A, class B> static double apart(const std::vector<Voxel> &ls, const std::vector<A> &s, const std::vector<Voxel> &lt, const std::vector<B> &t, const M4 &m, float scale, bool both) {
+  double sum = 0; auto cut = [](double v, int n) { return v < 0 ? 0 : v >= n - 1 ? n - 1 : v; };
+  auto add = [&](const std::vector<Voxel> &l, const M4 &way, bool forth) { for (const Voxel &v : l) { double q[3]; through(way, v.x, v.y, v.z, q); double x = cut(q[0], W), y = cut(q[1], H), z = cut(q[2], D);
+    double e = forth ? scale * (double)s[vox(v.x, v.y, v.z)] - between(t, x, y, z) : (double)t[vox(v.x, v.y, v.z)] - between(s, x, y, z); sum += e * e; } };
+  add(ls, m, true); if (both) add(lt, inverse(m), false);
+  return std::sqrt(sum / (double)(ls.size() + lt.size()));
+}
+static M4 turn(int axis, float a) { float c = std::cos(a), s = std::sin(a); M4 r = {{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}}};
+  if (axis == 0) r.m[1][1] = c, r.m[1][2] = s, r.m[2][1] = -s, r.m[2][2] = c; if (axis == 1) r.m[0][0] = c, r.m[0][2] = -s, r.m[2][0] = s, r.m[2][2] = c; if (axis == 2) r.m[0][0] = c, r.m[0][1] = s, r.m[1][0] = -s, r.m[1][1] = c; return r; }
+static const M4 ONE = {{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}}};
+static std::vector<double> values(float lo, float hi, float step) { std::vector<double> v; for (double x = lo; x <= hi; x += (double)step) v.push_back(x); return v; }
+static void grid_search(const Bytes &s, const Bytes &image, M4 &L, float turn_by, float lo, float hi, float shift, int scales, int divisions) {
+  std::vector<Voxel> ls = inside(s, *std::max_element(s.begin(), s.end()) + 1), lt = inside(image, *std::max_element(image.begin(), image.end()) + 1);
+  double c[3] = {0, 0, 0}, w = 0; for (int z = 0; z < D; z++) for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) { double v = s[vox(x, y, z)]; w += v; c[0] += v * x; c[1] += v * y; c[2] += v * z; }
+  M4 O = ONE, I = ONE; for (int i = 0; i < 3; i++) O.m[i][3] = c[i] / w, I.m[i][3] = -O.m[i][3];
+  auto about = [&](const M4 &a) { return times(O, times(a, I)); };
+  double best = -apart(ls, s, lt, image, L, 1, false); float a0 = -turn_by, a1 = turn_by, t0 = -shift, t1 = shift; int cut = 0;
+  do {
+    bool found = false; float dt = (t1 - t0) / 2, ds = (hi - lo) / (scales - 1), da = (a1 - a0) / 2; if (std::fabs(ds) < 1.19e-7) ds = hi;
+    double k[9] = {1, 1, 1, 0, 0, 0, 0, 0, 0};
+    for (double sx : values(lo, hi, ds)) for (double sy : values(lo, hi, ds)) for (double sz : values(lo, hi, ds)) { M4 S = ONE; S.m[0][0] = sx; S.m[1][1] = sy; S.m[2][2] = sz; S = about(S);
+      for (double ax : values(a0, a1, da)) for (double ay : values(a0, a1, da)) for (double az : values(a0, a1, da)) { M4 B = times(times(S, about(times(turn(2, az), times(turn(1, ay), turn(0, ax))))), L);
+        for (double x : values(t0, t1, dt)) for (double y : values(t0, t1, dt)) for (double z : values(t0, t1, dt)) { M4 T = ONE; T.m[0][3] = x; T.m[1][3] = y; T.m[2][3] = z;
+          double p = -apart(ls, s, lt, image, times(T, B), 1, false); if (p > best) { best = p; found = true; double n[9] = {sx, sy, sz, ax, ay, az, x, y, z}; std::copy(n, n + 9, k); } } } }
+    M4 S = ONE, T = ONE; for (int i = 0; i < 3; i++) S.m[i][i] = k[i], T.m[i][3] = k[6 + i];
+    L = times(T, times(times(about(S), about(times(turn(2, k[5]), times(turn(1, k[4]), turn(0, k[3]))))), L));
+    if (!found) { cut++; if (cut <= divisions) printf("no new mimimum found, reduction %d of %d\n", cut, divisions); else printf("terminating search\n");
+      double mean = (hi + lo) / 2, d = (hi - lo) / 4; if (mean - d < 1) lo = mean - d; if (mean + d > 1) hi = mean + d;
+      double mt = (t1 + t0) / 2; float d4 = (t1 - t0) / 4; t0 = mt - d4; t1 = mt + d4; double ma = (a1 + a0) / 2; float e4 = (a1 - a0) / 4; a0 = ma - e4; a1 = ma + e4; }
+  } while (cut <= divisions);
+}
+static std::vector<Voxel> P_source, P_target; static Floats P_s, P_t; static float P_scale;
+static float powell_cost(float *p) { M4 m = {{{p[4], p[5], p[6], p[1]}, {p[7], p[8], p[9], p[2]}, {p[10], p[11], p[12], p[3]}, {0, 0, 0, 1}}}; return apart(P_source, P_s, P_target, P_t, m, P_scale, true); }
+static void ventricle_start(const Bytes &s, const Bytes &image, M4 &L, int border, int label, float scale) {
+  printf("Handling expanded ventricles... (gca::initialize_ventricle_alignment)\n");
+  Bytes g(s.size()), v = erode(s); for (size_t i = 0; i < s.size(); i++) g[i] = s[i] >= 1; for (int k = 0; k < border; k++) g = erode(g);
+  int top = 0; for (size_t i = 0; i < v.size(); i++) { v[i] = v[i] >= 1; if (v[i]) top = std::max(top, (int)image[i]); }
+  for (int added = 0;;) {  // the filled ventricle grows where at most two of the 343 voxels around are brighter than it
+    int before = added, lo[3] = {W - 1, H - 1, D - 1}, hi[3] = {0, 0, 0}; added = 0;
+    for (int z = 0; z < D; z++) for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) if (v[vox(x, y, z)]) { int c[3] = {x, y, z}; for (int i = 0; i < 3; i++) lo[i] = std::min(lo[i], c[i]), hi[i] = std::max(hi[i], c[i]); }
+    if (label == 4) hi[0]++; else lo[0]--; for (int i = 1; i < 3; i++) lo[i]--, hi[i]++;
+    Bytes n = v;
+    for (int x = std::max(0, lo[0]); x <= std::min(W - 1, hi[0]); x++) for (int y = std::max(0, lo[1]); y <= std::min(H - 1, hi[1]); y++) for (int z = std::max(0, lo[2]); z <= std::min(D - 1, hi[2]); z++) {
+      if (v[vox(x, y, z)]) continue; int on = 0, bright = 0;
+      for (int c = -3; c <= 3; c++) for (int b = -3; b <= 3; b++) for (int a = -3; a <= 3; a++) { size_t i = vox(clamp(x + a, 0, W - 1), clamp(y + b, 0, H - 1), clamp(z + c, 0, D - 1)); on += v[i] > 0; bright += image[i] > top; }
+      if (on >= 49 && 343 - bright >= 341) n[vox(x, y, z)] = 1, added++; }
+    v = n; if (!(added > 0 && added >= before)) break; }
+  P_s = signed_distance(g); P_t = signed_distance(v); P_source = inside(g, 2); P_target = inside(v, 2); P_scale = scale;
+  if (getenv("LINEAR_DUMP")) { for (auto &q : {std::make_pair("gv", &g), std::make_pair("v", &v)}) { FILE *f = fopen((std::string(getenv("LINEAR_DUMP")) + "/" + q.first + ".u8").c_str(), "wb"); fwrite(q.second->data(), 1, g.size(), f); fclose(f); } }
+  float p[14] = {0, L.m[0][3], L.m[1][3], L.m[2][3], L.m[0][0], L.m[0][1], L.m[0][2], L.m[1][0], L.m[1][1], L.m[1][2], L.m[2][0], L.m[2][1], L.m[2][2], 1}, end; int turns;
+  std::vector<std::vector<float>> rows(14, std::vector<float>(14, 0)); std::vector<float *> xi(14); for (int i = 0; i < 14; i++) xi[i] = rows[i].data();
+  auto axes = [&] { for (int i = 1; i <= 13; i++) for (int j = 1; j <= 13; j++) xi[i][j] = i == j; };
+  axes(); OpenPowell(p, xi.data(), 12, 1e-5, &turns, &end, powell_cost);
+  float start; do { axes(); start = end; OpenPowell(p, xi.data(), 12, 1e-5, &turns, &end, powell_cost); if ((start - end) / start < 1e-5) break; } while (end < start);
+  L = {{{p[4], p[5], p[6], p[1]}, {p[7], p[8], p[9], p[2]}, {p[10], p[11], p[12], p[3]}, {0, 0, 0, 1}}};
+  grid_search(s, image, L, 20 * M_PI / 180, .75, 1.5, 10, 4, 4); grid_search(s, image, L, 5 * M_PI / 180, .8, 1.2, 5, 3, 3);
+}
 static const std::map<int, const char *> names = {{4, "Left_Lateral_Ventricle"}, {43, "Right_Lateral_Ventricle"}, {52, "Right_Pallidum"}, {13, "Left_Pallidum"}, {53, "Right_Hippocampus"}, {17, "Left_Hippocampus"}, {41, "Right_Cerebral_White_Matter"}, {2, "Left_Cerebral_White_Matter"},
   {3, "Left_Cerebral_Cortex"}, {42, "Right_Cerebral_Cortex"}, {50, "Right_Caudate"}, {11, "Left_Caudate"}, {8, "Left_Cerebellum_Cortex"}, {47, "Right_Cerebellum_Cortex"}, {7, "Left_Cerebellum_White_Matter"}, {46, "Right_Cerebellum_White_Matter"}, {18, "Left_Amygdala"}, {54, "Right_Amygdala"},
   {10, "Left_Thalamus"}, {49, "Right_Thalamus"}, {12, "Left_Putamen"}, {51, "Right_Putamen"}, {16, "Brain_Stem"}, {60, "Right_VentralDC"}, {28, "Left_VentralDC"}, {14, "Third_Ventricle"}, {15, "Fourth_Ventricle"}};
@@ -193,7 +275,7 @@ int main(int argc, char **argv) {
     if (white) { Bytes t(s.size(), 0), rim(s.size()); structure(t, nullptr, l, 2); for (size_t i = 0; i < s.size(); i++) rim[i] = (uint8_t)(s[i] - t[i]);
       for (int k = 0; k < 6; k++) t = erode(t);
       for (size_t i = 0; i < s.size(); i++) s[i] = (uint8_t)std::min(255, t[i] + rim[i]); }
-    printf("aligning %s\n", name); M4 m = start; if (!cortex) linear_search(s, image, m);
+    printf("aligning %s\n", name); M4 m = start; if (argc > 3 && (l == 4 || l == 43)) ventricle_start(s, image, m, border, l, atof(argv[3])); if (!cortex) linear_search(s, image, m);
     vnl_matrix_fixed<float, 4, 4> v(&m.m[0][0]); double det = vnl_det(v); if (det > 4 && det < 8 && (l == 4 || l == 43)) det = 1;
     printf("det = %2.3f, M=\n", det); for (auto &r : m.m) printf("% 2.5f  % 2.5f  % 2.5f  % 2.5f;\n", r[0], r[1], r[2], r[3]);
     if (det < 0.25 || det > 4) { printf("invalid transform detected (det=%2.4f) \n", det); m = start; }

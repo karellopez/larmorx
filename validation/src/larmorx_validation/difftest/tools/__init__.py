@@ -76,6 +76,20 @@ TOOLS: dict[str, tuple[str, str]] = {
     "freesurfer-talairach-afd": ("freesurfer_probes", "TALAIRACH_AFD"),
     "freesurfer-mri-matrix-multiply": ("freesurfer_probes", "MRI_MATRIX_MULTIPLY"),
     "freesurfer-avi-qa": ("freesurfer_probes", "AVI_QA"),
+    # Connectome Workbench's wb_command, by the lines its suites draw (tools/workbench.py)
+    "workbench-metric-mask": ("workbench", "METRIC_MASK"),
+    "workbench-metric-fill-holes": ("workbench", "METRIC_FILL_HOLES"),
+    "workbench-metric-remove-islands": ("workbench", "METRIC_REMOVE_ISLANDS"),
+    "workbench-metric-resample": ("workbench", "METRIC_RESAMPLE"),
+    "workbench-metric-dilate": ("workbench", "METRIC_DILATE"),
+    "workbench-volume-to-surface-mapping": ("workbench", "VOLUME_TO_SURFACE_MAPPING"),
+    "workbench-create-signed-distance-volume": ("workbench", "CREATE_SIGNED_DISTANCE_VOLUME"),
+    "workbench-surface-affine-regression": ("workbench", "SURFACE_AFFINE_REGRESSION"),
+    "workbench-surface-apply-affine": ("workbench", "SURFACE_APPLY_AFFINE"),
+    "workbench-surface-apply-warpfield": ("workbench", "SURFACE_APPLY_WARPFIELD"),
+    "workbench-surface-modify-sphere": ("workbench", "SURFACE_MODIFY_SPHERE"),
+    "workbench-surface-resample": ("workbench", "SURFACE_RESAMPLE"),
+    "workbench-surface-sphere-project-unproject": ("workbench", "SURFACE_SPHERE_PROJECT_UNPROJECT"),
 }
 
 #: Tools that test the harness itself: run only when named, never part of ``all``.

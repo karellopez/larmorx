@@ -1177,6 +1177,8 @@ defects! {
         "Check3TissueLabeling writes one posterior in the place of another when all three labels change, and does not rename the labels when the first one stays";
     ANTS_213 = "ANTS-213", "ImageMath", true,
         "ROIStatistics reads the values at positions in single precision: each takes about a millionth of its neighbours', so voxels of value 0 are counted among the region's voxels with a value";
+    ANTS_214 = "ANTS-214", "MultiplyImages", true,
+        "MultiplyImages with a vector or tensor image and a scalar one: of four components the last is multiplied by ITK's default alpha, and of six or seven all are multiplied by 0 (the image's name taken for a number)";
     ITK_118 = "ITK-118", "ImageMath", true,
         "ITK's projection filters move the origin along the projected axis by half a voxel times the axis' number minus one (billions of mm for the first axis, an unsigned integer that wraps) instead of to the middle of the projected range";
     ITK_119 = "ITK-119", "ImageMath", true,

@@ -160,7 +160,7 @@ def _start(ex, wm: np.ndarray, a: str, b: str, out: str, plane: str) -> list[int
 
 def example(ctx: core.Context, ex_id: str, entry, run: str, *, title: str, output: str, inputs: list,
             show: str, view: str, sides, plane: str, shows: str, summary: str, call: str,
-            facts: list | None = None) -> dict:  # fmt: skip
+            facts: list | None = None, through: tuple | None = None) -> dict:  # fmt: skip
     """One step's worked example. ``inputs``: (panel id, the entry's input file, label, second line,
     overlay on) in order; ``show``: "head" (the whole field where an array is not 0) or "brain"."""
     import nibabel as nib
@@ -211,7 +211,10 @@ def example(ctx: core.Context, ex_id: str, entry, run: str, *, title: str, outpu
         f"{m['max_abs']:g} units of 255."
     )
     wm = _white_matter(run)
-    at = _start(ex, grid.take(wm) & ex.m, MAIN, base, out, plane)
+    if through:  # a place in the head (scanner mm) the page is about
+        at = [int(v) for v in np.rint(np.linalg.inv(grid.affine()) @ [*through, 1])[:3]]
+    else:
+        at = _start(ex, grid.take(wm) & ex.m, MAIN, base, out, plane)
     ports = [s.label for s in sides if s.who != "original" and s.mode == "fix"]
     default = {
         "output": out,
@@ -224,7 +227,7 @@ def example(ctx: core.Context, ex_id: str, entry, run: str, *, title: str, outpu
     parts = common.finish(
         ctx, ex, diffs, outputs, default=default, window_panel=MAIN,
         input_windows={i[0]: "zero" for i in inputs if not i[4]},
-        caption="the crosshair where the normalisation changed the white matter most in this slice.",
+        caption="the crosshair in the tumour." if through else "the crosshair where the normalisation changed the white matter most in this slice.",
     )  # fmt: skip
     if show == "head":
         for o in parts["outputs"]:
@@ -339,9 +342,9 @@ def examples(ctx: core.Context) -> tuple[list[dict], list]:
                 "built on this image, so a value that differs here would move them."),
         example(ctx, "brain-ds005003", g, "ds005003-sub-RS001-classic", title="The second call on a brain with a glioma",
                 output="brain.mgz", inputs=[NORM, ASEG], show="brain", view="slices", sides=SIDES, plane="axial", call=SECOND,
-                shows="A tumour changes the brightness around it. " + moved + " {ports} FreeSurfer's `brain.mgz`, every voxel.",
-                summary="The tumour and the swelling around it are no white matter the program can use. The three slices go through the white-matter voxel the "
-                "normalisation changed most."),
+                shows="FreeSurfer's segmentation has no label for a tumour: it calls this one partly cortex and partly white matter, so the program may take control points there. " + moved + " {ports} FreeSurfer's `brain.mgz`, every voxel.",
+                summary="The three slices go through the tumour, a 70 ml frontal glioma. The segmentation's white matter, drawn over the input, shows which part of it the program was told to treat "
+                "as white matter.", through=(-24.4, 40.0, 45.0)),
         example(ctx, "t1-ds000228", k, "ds000228-sub-pixar008-classic", title="The first call on a child of three and a half years",
                 output="T1.mgz", inputs=[NU], show="head", view="slices", sides=SIDES, plane="coronal", call=FIRST,
                 shows="At this age the white matter is still maturing and its contrast is lower. " + moved + " {ports} FreeSurfer's `T1.mgz`, every voxel.",

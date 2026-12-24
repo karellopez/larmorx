@@ -42,7 +42,7 @@ there is no number).
 | `--synth`*, `--seed <n>`, `--ones`*, `--norm-var`* | noise or ones for the values; §7 |
 | `--fwhm-src <mm>`, `--fwhm <mm>`, `--fwhm-trg`, `--nsmooth-in <n>`, `--nsmooth-out <n>`, `--nsmooth`, `--conv`* | §5 |
 | `--label-src <l>`, `--label-trg <l>`, `--label-invert`, `--cortex`, `--no-cortex`, `--prune`*, `--no-prune`*, `--prune_thr <x>`* | §5's masks |
-| `--mapmethod nnfr`/`nnf`, `--jac`*, `--hash`*, `--usehash`*, `--nohash`*, `--dontusehash`*, `--old`*, `--new`* | §4 |
+| `--mapmethod <nnfr or nnf>`, `--jac`*, `--hash`*, `--usehash`*, `--nohash`*, `--dontusehash`*, `--old`*, `--new`* | §4 |
 | `--srchits <f>`, `--srcdist`, `--trghits`, `--trgdist`, `--vtxmap <f>` | §4's reports (not with `--new`) |
 | `--tval <f>`, `--trgsurfval`, `--trgval`, `--o`; `--tfmt <t>`, `--trgfmt`, `--trg_type`; `--frame <n>` | the output (§7) |
 | `--tval-xyz <volume>`* | the output is a surface with this volume's geometry |

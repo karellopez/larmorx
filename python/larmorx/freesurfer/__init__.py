@@ -51,12 +51,18 @@ from larmorx.freesurfer.concat import mri_concat
 from larmorx.freesurfer.em_register import EmRegisterResult, mri_em_register
 from larmorx.freesurfer.files import fs_temp_file, getfullpath
 from larmorx.freesurfer.formats import (
+    Annotation,
+    Label,
     Measure,
     StatsTable,
     Surface,
+    read_annotation,
+    read_label,
     read_stats,
     read_surface,
     read_values,
+    write_annotation,
+    write_label,
     write_surface,
     write_values,
 )
@@ -78,10 +84,12 @@ from larmorx.freesurfer.volumes import (
 from larmorx.freesurfer.white import mri_normalize, mri_segment
 
 __all__ = [
+    "Annotation",
     "CaLabelResult",
     "CaRegisterResult",
     "CalcStatistics",
     "EmRegisterResult",
+    "Label",
     "LabelIntensity",
     "LinearTransform",
     "Measure",
@@ -115,10 +123,14 @@ __all__ = [
     "mri_segstats",
     "mris_calc",
     "mris_calc_stats",
+    "read_annotation",
+    "read_label",
     "read_stats",
     "read_surface",
     "read_values",
     "talairach_avi",
+    "write_annotation",
+    "write_label",
     "write_surface",
     "write_values",
 ]

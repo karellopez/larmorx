@@ -25,7 +25,7 @@ import numpy as np
 from larmorx import _defects
 from larmorx._replica import Implementation
 from larmorx.freesurfer import _run, formats
-from larmorx.freesurfer.formats import Surface
+from larmorx.freesurfer.formats import Annotation, Label, Surface
 from larmorx.freesurfer.transforms import LinearTransform, _lta, lta_convert
 from larmorx.image import Image
 
@@ -46,6 +46,12 @@ type VolumeLike = PathLike | Image | SpatialImage | tuple[np.ndarray, np.ndarray
 type SurfaceLike = PathLike | Surface
 #: One value a vertex: a file, or an array.
 type ValuesLike = PathLike | np.ndarray
+#: One value a vertex or several (frames): a file, or an array ``(n,)`` or ``(n, frames)``.
+type OverlayLike = PathLike | np.ndarray
+#: A label: a file, its name in the subject's folder, or one in memory.
+type LabelLike = PathLike | Label
+#: An annotation: a file, its name in the subject's folder, or one in memory.
+type AnnotationLike = PathLike | Annotation
 #: A linear transform: a file, a 4 × 4 matrix between scanner coordinates (from the moving volume's
 #: to the other's), or what :func:`~larmorx.freesurfer.lta_convert` gave.
 type TransformLike = PathLike | np.ndarray | LinearTransform
@@ -114,8 +120,19 @@ class ProgramResult:
 
 #: The end of an output's name in the temporary folder, by its kind; a surface's and its values' name
 #: starts with the hemisphere.
-_ENDS = {"volume": ".mgh", "transform": ".lta", "stats": ".stats", "text": ".txt", "file": ""}
-_OF_A_SURFACE = ("surface", "values")
+_ENDS = {
+    "volume": ".mgh",
+    "transform": ".lta",
+    "stats": ".stats",
+    "text": ".txt",
+    "file": "",
+    "label": ".label",
+    "annotation": ".annot",
+    "overlay": ".mgh",
+}
+_OF_A_SURFACE = ("surface", "values", "label", "annotation", "overlay")
+#: The kinds whose files a program finds in the subject's folder by their names alone.
+_NAMED = ("label", "annotation")
 
 
 def _read_transform(path: str) -> LinearTransform:
@@ -129,6 +146,9 @@ _READ: dict[str, Callable[[str], Any]] = {
     "volume": _run.read_volume,
     "surface": formats.read_surface,
     "values": formats.read_values,
+    "overlay": formats.read_overlay,
+    "label": formats.read_label,
+    "annotation": formats.read_annotation,
     "stats": formats.read_stats,
     "transform": _read_transform,
     "text": lambda path: Path(path).read_text(encoding="utf-8", errors="replace"),
@@ -157,7 +177,7 @@ class _Files:
 
     def name(self, kind: str, name: str) -> str:
         if kind in _OF_A_SURFACE:
-            return f"{self.hemisphere}.{name}"
+            return f"{self.hemisphere}.{name}{_ENDS.get(kind, '')}"
         return f"{name}{_ENDS.get(kind, '')}"
 
     def word(self, kind: str, value: Any, name: str) -> str:
@@ -174,12 +194,20 @@ class _Files:
             value = value.matrix
         if _is_path(value):
             whole = os.fspath(value)
+            if kind in _NAMED and not os.path.dirname(whole) and not os.path.exists(whole):
+                return whole  # (a name in the subject's folder)
             return whole if kind == "transform" and whole == _IDENTITY else _absolute(whole)
         path = os.path.join(self.folder, self.name(kind, name))
         if kind == "surface" and isinstance(value, Surface):
             formats.write_surface(value, path)
         elif kind == "values":
             formats.write_values(value, path)
+        elif kind == "overlay":
+            formats.write_overlay(value, path)
+        elif kind == "label" and isinstance(value, Label):
+            formats.write_label(value, path)
+        elif kind == "annotation" and isinstance(value, Annotation):
+            formats.write_annotation(value, path)
         elif kind == "transform":
             matrix = np.asarray(value, dtype=float)
             if matrix.shape != (4, 4):

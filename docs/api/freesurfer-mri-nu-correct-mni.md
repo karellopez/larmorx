@@ -27,8 +27,9 @@ nu = lx.freesurfer.mri_nu_correct_mni("mri/orig.mgz", "nu.mgz", uchar="mri/trans
 ```
 
 Volumes are files (`.mgz`, `.mgh` and NIfTI are read as they are) or images in memory, surfaces files or `lx.freesurfer.Surface`, values
-of vertices files or arrays, transforms files or 4 × 4 matrices between scanner coordinates. To follow FreeSurfer's own chain of files to
-the last bit, give files: an image in memory does not hold everything that a file's header does.
+of vertices files or arrays, transforms files or 4 × 4 matrices between scanner coordinates. `lx.load` and `lx.save` read and write
+`.mgz` and `.mgh` too. To follow FreeSurfer's own chain of files to the last bit, give files: an image in memory does not hold everything
+that a file's header does.
 
 It returns a `MriNuCorrectMniResult`: an output that was given a name is its file's `Path`, one that was not is read into memory.
 
@@ -84,5 +85,6 @@ What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects=
 - **FS-1344**: mri_nu_correct.mni prints its version and stops (status 1, nothing done) when any argument holds the text --version, such as a file name sub-01--version.mgz; corrected: only the argument --version does.
 - **FS-1828**: recon-all -long -normalization gives mri_normalize the expert options meant for mri_nu_correct.mni, and not its own; corrected: its own.
 - **FS-2085**: recon-all -long -normalization writes the output of mri_nu_correct.mni into mri/orig_nu.log and then the run's times over it: the log of the correction is lost; -dontrun empties the file; corrected: the program's lines, then the times, and nothing written with -dontrun.
+- **FS-2023**: FreeSurfer's scripts (bbregister, mri_nu_correct.mni, vertexvol, pctsurfcon, seg2cc and others) and mri_vol2vol, mri_surf2surf and mri_label2label end at once where FREESURFER_HOME is not set (mri_vol2vol also without SUBJECTS_DIR), or the folder holds no sources.csh, although most calls read nothing there; larmorx asks for a folder only where it reads one of its files by default, without a notice (reproduce: FreeSurfer's messages and status 1).
 
 Those of FreeSurfer's library that every program shares are in [the register](../findings/upstream-defects.md).

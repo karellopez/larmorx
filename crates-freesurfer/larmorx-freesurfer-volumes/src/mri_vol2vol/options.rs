@@ -996,7 +996,10 @@ pub fn check_options(g: &mut Globals, r: &mut Run, o: &mut Options) -> Result<()
         .env
         .get("SUBJECTS_DIR")
         .map(|v| v.to_string_lossy().into_owned());
-    if o.subjects_dir.is_none() {
+    // (by default the subjects' folder is asked for only where one of the subject's files is read: FS-2023)
+    let reads = o.fstarg || o.fstal || o.targ_mni152 || o.seg_reg_cost_file.is_some();
+    let reads = reads || (o.do_morph && o.def_m3z_path);
+    if o.subjects_dir.is_none() && (reads || g.notices.reproduce()) {
         let _ = writeln!(r.out, "ERROR: SUBJECTS_DIR undefined.");
         return Err(Fatal::Exit(1));
     }

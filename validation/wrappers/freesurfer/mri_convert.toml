@@ -1,0 +1,143 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mri_convert and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mri_convert"
+title = "a volume in another format, grid or type"
+does = "Reads a volume in any format FreeSurfer knows, DICOM included, changes its grid, type, frames or header, and writes it in another."
+about = """
+The output's name says its format (`.mgz`, `.nii.gz`, ...). Without options the voxels stay as they are. `conform` makes recon-all's grid:
+256 voxels of 1 mm a side in coronal slices, one byte a voxel; `reslice_like` takes the grid of another volume, `apply_transform` puts the
+volume through a transform first.
+
+recon-all starts with it, on every T1-weighted image, and runs it wherever a volume changes its format."""
+spec = "specs/mri_convert.md"
+records = ["freesurfer-mri-convert"]
+returns = "The volume (`output`)."
+subjects = true
+example = """
+lx.freesurfer.mri_convert("sub-01_T1w.nii.gz", "001.mgz")
+r = lx.freesurfer.mri_convert("sub-01_T1w.nii.gz", conform=True)       # recon-all's grid, in memory
+r = lx.freesurfer.mri_convert("bold.nii.gz", "t1w-space.nii.gz", apply_transform="bold2t1w.lta", reslice_like="sub-01_T1w.nii.gz")
+r = lx.freesurfer.mri_convert("dicom/IM-0001.dcm", "series.nii.gz")    # the series that this file is of
+"""
+
+[arguments]
+image = "volume: The volume: a file, one file of a DICOM series, or an image in memory."
+output = { is = "volume: The volume that is written.", out = true, main = true }
+
+[options]
+"-it, --in_type" = { is = "str: The input's format, when its name does not say it.", name = "in_type" }
+"-ot, --out_type" = { is = "str: The output's format, when its name does not say it.", name = "out_type" }
+"-c, --conform" = { is = "flag: On recon-all's grid: 256 voxels of 1 mm a side, coronal slices, one byte a voxel.", name = "conform" }
+"--conform-dc" = "flag: The same with the input's own axes."
+"-cm, --conform_min" = { is = "flag: The same with voxels of the input's smallest side.", name = "conform_min" }
+"-cs, --conform_size" = { is = "float: The same with voxels of so many mm.", name = "conform_size" }
+"--cw256" = "flag: 256 voxels a side with `conform_min` or `conform_size`, whatever the head's size."
+"-rl, --reslice_like" = { is = "volume: The output gets this volume's grid.", name = "reslice_like" }
+"--like" = "volume: The output gets this volume's grid and header, and one frame."
+"-tt, --template_type" = { is = "str: That volume's format, when its name does not say it.", name = "template_type" }
+"-at, --apply_transform, -T" = { is = "transform: Puts the volume through this transform.", name = "apply_transform" }
+"-ait, --apply_inverse_transform" = { is = "file: Puts it through the inverse of this one.", name = "apply_inverse_transform" }
+"--devolvexfm" = "str: Takes that transform for this subject's Talairach transform, and the centres of the volumes out of it."
+"-rt, --resample_type" = { is = "str: How a value between voxels is made (`interpolate`: trilinear).", name = "resample_type", choices = ["interpolate", "nearest", "vote", "weighted", "cubic"] }
+"-odt, --out_data_type" = { is = "str: The output's type.", name = "out_data_type", choices = ["uchar", "short", "int", "float", "rgb"] }
+"-ns, --no_scale" = { is = "int: 1: values are not scaled to fit the output's type.", name = "no_scale" }
+"-sc, --scale" = { is = "float: Every value times this number.", name = "scale" }
+"-osc, --out-scale" = { is = "float: The same, after everything else.", name = "out_scale" }
+"--rescale" = "float: Scales the values so that their mean is this number."
+"--rescale-voxel" = "int int int: Divides the output by the value of this voxel."
+"-ut, --upper_thresh" = { is = "float: Values above this are set to it.", name = "upper_thresh" }
+"--invert_contrast" = "int: Exchanges bright and dark in the values above this, of a volume of one byte a voxel."
+"-oval, --outside_val" = { is = "int: The value of voxels that the input does not reach, above 0 (0).", name = "outside_val" }
+"--fwhm" = "float: Smooths the volume, by so many mm."
+"-f, --frame" = { is = "int*: These frames alone, from 0.", name = "frames" }
+"--mid-frame" = "flag: The frame in the middle alone."
+"-nth, --nth_frame" = { is = "int: Reads this frame alone.", name = "nth_frame" }
+"--nskip" = "int: Leaves out so many frames at the start."
+"--ndrop" = "int: Leaves out so many frames at the end."
+"--fsubsample" = "int int int: The frames from the first, in steps of the second, up to the third (-1: the last)."
+"--split" = "flag: Each frame into a file of its own (`<output>0000.<ending>` and on), and no `output`."
+"-vs, --voxsize, -voxsize" = { is = "float float float: The voxels' sides, in mm.", name = "voxsize" }
+"-ds, --downsample, -downsample" = { is = "float float float: The voxels' sides times these numbers.", name = "downsample" }
+"-ds2, --downsample2" = { is = "flag: Joins two voxels along each axis into one.", name = "downsample2" }
+"--upsample" = "int: Cuts each voxel into so many along each axis."
+"--reduce" = "int: Halves the volume's sides so many times, smoothing first."
+"--antialias" = "flag: Smooths first where `voxsize` makes voxels larger."
+"-r, --reorder" = { is = "int int int: The axes in another order: 1, 2 and 3, negative for the other direction.", name = "reorder" }
+"-r4, --reorder4" = { is = "int int int int: The same with the frames as the fourth.", name = "reorder4" }
+"--shift" = "int int int: Shifts the voxels along the axes."
+"--crop" = "int int int: Cuts out a box around this voxel."
+"--cropsize" = "int int int: The box's sides (256 each)."
+"--slice-crop" = "int int: The slices from the first to the second alone."
+"--cutends" = "int: Leaves out so many slices at both ends."
+"--slice-reverse" = "flag: The slices in the reverse order."
+"--slice-bias" = "float: A brightness that changes along the slices."
+"--left-right-reverse" = "flag: Exchanges left and right in the header."
+"--left-right-reverse-pix" = "flag: Exchanges left and right in the voxels."
+"--left-right-swap-label" = "flag: Gives each label of a segmentation the other side's number."
+"--left-right-swap-label-table" = "file file: The same by tables of one's own: the left hemisphere's labels and the right's, as text."
+"--left-right-mirror" = { is = "str: Makes the other half a mirror of this one.", choices = ["lh", "rh"] }
+"--left-right-keep" = { is = "str: Keeps this half alone.", choices = ["lh", "rh"] }
+"--flip-cols" = "flag: The columns in the reverse order."
+"-io, --in_orientation" = { is = "str: The input's orientation, in three letters (`RAS`: right, anterior, superior first), whatever its header says.", name = "in_orientation" }
+"-oo, --out_orientation" = { is = "str: The output's orientation.", name = "out_orientation" }
+"-iis, --in_i_size" = { is = "float: The input's voxels' side along the first axis, whatever its header says.", name = "in_i_size" }
+"-ijs, --in_j_size" = { is = "float: Along the second.", name = "in_j_size" }
+"-iks, --in_k_size" = { is = "float: Along the third.", name = "in_k_size" }
+"-iid, --in_i_direction" = { is = "float float float: The direction of the input's first axis.", name = "in_i_direction" }
+"-ijd, --in_j_direction" = { is = "float float float: Of its second.", name = "in_j_direction" }
+"-ikd, --in_k_direction" = { is = "float float float: Of its third.", name = "in_k_direction" }
+"-ic, --in_center" = { is = "float float float: The input's centre.", name = "in_center" }
+"-dic, --delta_in_center" = { is = "float float float: Moves the input's centre by so much.", name = "delta_in_center" }
+"-ois, --out_i_size" = { is = "float: The output's voxels' side along its first axis.", name = "out_i_size" }
+"-ojs, --out_j_size" = { is = "float: Along the second.", name = "out_j_size" }
+"-oks, --out_k_size" = { is = "float: Along the third.", name = "out_k_size" }
+"-oid, --out_i_direction" = { is = "float float float: The direction of the output's first axis.", name = "out_i_direction" }
+"-ojd, --out_j_direction" = { is = "float float float: Of its second.", name = "out_j_direction" }
+"-okd, --out_k_direction" = { is = "float float float: Of its third.", name = "out_k_direction" }
+"-oni, -oic, --out_i_count" = { is = "int: The output's number of voxels along its first axis.", name = "out_i_count" }
+"-onj, -ojc, --out_j_count" = { is = "int: Along the second.", name = "out_j_count" }
+"-onk, -okc, --out_k_count" = { is = "int: Along the third.", name = "out_k_count" }
+"-oc, --out_center" = { is = "float float float: The output's centre.", name = "out_center" }
+"--sphinx" = "flag: The animal lay on its front: turns the header's axes."
+"--autoalign" = "file: A matrix of the scanner's automatic alignment, as text, kept in the output's header."
+"-tr" = "float: The repetition time in the output's header, in ms."
+"-te" = "float: The echo time, in ms."
+"-TI" = { is = "float: The inversion time, in ms.", name = "ti" }
+"-flip_angle" = "float: The flip angle."
+"--ctab" = "file: The output gets this table of names and colours."
+"--no-ctab, --remove-ctab" = "flag: The output gets none."
+"--erode-seg" = "int: Takes so many layers of voxels off each region of a segmentation."
+"--dil-seg" = "int: Adds so many layers to each."
+"--dil-seg-mask" = "volume: Adds them only where this volume is not 0."
+"--delete-cmds" = "flag: Leaves the commands that made the volume out of the file."
+"--new-transform-fname" = "str: The name of the Talairach transform that the output's header holds."
+"-nc, --nochange" = { is = "flag: Keeps the input's type, whatever the grid it is put on has.", name = "nochange" }
+"-so, --store_orig_ras2vox" = { is = "flag: Keeps the input's own coordinates in the header.", name = "store_orig_ras2vox" }
+"--force_ras_good" = "flag: Goes on with FreeSurfer's standard orientation where the input says none."
+"--no-dwi" = "flag: Does not read a diffusion series' directions."
+"--bvec-scanner" = "flag: Those directions in scanner coordinates."
+"--bvec-voxel" = "flag: Those directions along the voxels' axes."
+"--no-rescale-dicom" = "flag: DICOM values without the header's slope and intercept."
+"--no-analyze-rescale" = "flag: ANALYZE values without the header's scale."
+"--first-dicom" = "file: The name of the series' first file is written to this one."
+"--mra, --auto-slice-res" = "flag: The distance between slices from the DICOM header's slice thickness."
+"-dcm2niix, -dicomread3, --dcm2niix" = { is = "flag: Reads DICOM by dcm2niix's way (it does).", off = "-no-dcm2niix" }
+"-zgez, --zero_ge_z_offset" = { is = "flag: Sets the offset of a GE volume's slices to 0.", off = "-nozgez" }
+"--in_stats_table" = "flag: The input is a table of statistics."
+"--out_stats_table" = "flag: The output is one."
+
+[left_out]
+"-i, -o, --input_volume, --output_volume" = "`image` and `output`"
+"--nthreads, --threads" = "`n_threads`"
+"-dsold, --downsampleold, -downsampleold" = "an older name of `downsample`"
+"--no-dcm2niix, --no_zero_ge_z_offset" = "`dcm2niix=False` and `zgez=False`"
+"-ini, -iic, --in_i_count, -inj, -ijc, --in_j_count, -ink, -ikc, --in_k_count" = "the extent of a file without a header of its own: use the command line"
+"-il, --in_like, -roi, --roi, -fp, --fill_parcellation, -zo, --zero_outlines, -sp, --smooth_parcellation, -cf, --color_file, -nt, --no_translate, -sn, --subject_name, -gis, --gdf_image_stem, -cg, --crop_gdf" = "read outlines drawn by hand (`.gdf`, `.otl`): use the command line"
+"--ascii, --ascii+crsf, --ascii-fcol" = "write the voxels as text: use the command line"
+"-ii, -oi, -ti, -is, -os, -im, -om, --in_info, --out_info, --template_info, --in_stats, --out_stats, --in_matrix, --out_matrix, -po, --parse_only, -ro, --read_only, -nw, --no_write" = "reports, and runs that write nothing: `mri_info` says what a volume is"
+"-createBIDS, --createBIDS, -dcm2niix-createBIDS, --dcm2niix-createBIDS, -dcm2niix-no-ForceStackSameSeries, -dcm2niix-singlefile, -dcm2niix-outdir, -dcm2niix-info-dump, -dcm2niix-dicom-flist, -dcm2niix-opts" = "dcm2niix's own settings: use the command line"
+"-siemens-ascii-dump, -siemens-ascii-alt-dump, -dicomread2, -dicomread0, -siemensBVecsCross, -no-siemensBVecsCross, --status, --statusfile, --sdcmlist, --nslices-override, --ncols-override, --nrows-override, --mosaic-fix-noascii" = "settings of the older DICOM readers: use the command line"
+"--bfile-little-endian, --nspmzeropad, --out_nspmzeropad, --in_nspmzeropad, --no-strip-pound" = "settings of formats and names of their own: use the command line"
+"--debug, --diag, --diag-debug" = "what the program says while it runs"
+"-version2, -u, --usage, --help, -h" = "FreeSurfer's texts"

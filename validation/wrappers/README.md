@@ -54,6 +54,8 @@ An argument is `"<kind>: <text>."`, or a table with that as its `is` and
 | `many = true` | the option may be given several times: a list |
 | `choices` | the values it takes |
 
-The kinds: `flag`; `int`, `float`, `str`; `volume`, `surface`, `values` (one a vertex), `transform`: files or in memory;
+The kinds: `flag`; `int`, `float`, `str`; `volume`, `surface`, `values` (one a vertex), `overlay` (one a vertex or
+several, in a volume), `transform`,
+`label`, `annotation`: files or in memory (a label or an annotation also by its name in the subject's folder);
 `file`, `folder`; for outputs also `stats` (a table) and `text`. Several words are several values (`"volume float: ..."`), `int*`
 as many as given.

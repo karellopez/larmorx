@@ -229,8 +229,8 @@ Names separated by `,` are the same option. "Sets" names what the conversion lat
 | `--slice-crop` | `<n> <n>` | crop slices; start above stop | `ERROR: s_start > s_end` (standard error), status 1 |
 | `--devolvexfm` | `<name>` | the subject for devolving | |
 | `--upsample` | `<n>` | upsample by that factor | |
-| `-iis`, `-ijs`, `-iks`, `-ois`, `-ojs`, `-oks` (`--in_i_size`, ...) | `<f>` | an input or output voxel size | |
-| `-iid`, `-ijd`, `-ikd`, `-oid`, `-ojd`, `-okd` (`--in_i_direction`, ...) | 3 `<f>` | a direction (normalised, below) | |
+| `-iis`, `-ijs`, `-iks`, `-ois`, `-ojs`, `-oks` (`--in_i_size`, `--in_j_size`, `--in_k_size`, `--out_i_size`, `--out_j_size`, `--out_k_size`) | `<f>` | an input or output voxel size | |
+| `-iid`, `-ijd`, `-ikd`, `-oid`, `-ojd`, `-okd` (`--in_i_direction`, `--in_j_direction`, `--in_k_direction`, `--out_i_direction`, `--out_j_direction`, `--out_k_direction`) | 3 `<f>` | a direction (normalised, below) | |
 | `--ctab` | `<name>` | the colour table (`remove`: remove it) | |
 | `--no-ctab`, `--remove-ctab` | | the colour table name `remove` | |
 | `-io`, `--in_orientation`, `-oo`, `--out_orientation` | `<name>` | an orientation string, checked (`specs/freesurfer-volume.md`, the orientation string check) | a bad one: `ERROR: with in orientation string <s>` (or `ERROR: with out_orientation string <s>`), the check's text and a newline (standard output), status 1 |

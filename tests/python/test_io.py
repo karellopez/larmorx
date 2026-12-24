@@ -269,7 +269,7 @@ def test_errors(tmp_path):
     with pytest.raises(FileNotFoundError):
         lx.load(tmp_path / "missing.nii")
     with pytest.raises(ValueError, match="NIfTI file name"):
-        lx.load(tmp_path / "x.mgz")
+        lx.load(tmp_path / "x.mnc")
     bad = tmp_path / "bad.nii"
     bad.write_bytes(b"not an image" * 40)
     with pytest.raises(NiftiError):
@@ -461,3 +461,71 @@ def test_nibabel_base_affine_keeps_negative_zero_translations():
     a = lx.io.nibabel_affine(lx.io.NiftiHeader.from_dict(fields))
     want = [-2.0, 0.0, 0.0, 0.0, 0.0, 3.0, 0.0, -4.5, 0.0, 0.0, 1.5, -0.0, 0, 0, 0, 1]
     assert a.ravel().tobytes() == np.array(want, dtype=np.float64).tobytes()
+
+
+# FreeSurfer's volumes -----------------------------------------------------------------------------
+
+MGH_AFFINE = np.array(
+    [[-0.9, 0.1, 0.0, 12.0], [0.05, 0.2, 2.9, -7.5], [0.1, -1.1, 0.3, 3.25], [0, 0, 0, 1.0]]
+)
+
+
+@pytest.mark.parametrize("suffix", [".mgh", ".mgz", ".mgh.gz"])
+@pytest.mark.parametrize("dtype", ["uint8", "int16", "uint16", "int32", "float32"])
+@pytest.mark.parametrize("shape", [(5, 4, 3), (5, 4, 3, 2)])
+def test_freesurfer_volumes_round_trip(tmp_path, suffix, dtype, shape):
+    data = (np.arange(np.prod(shape)) % 200).astype(dtype).reshape(shape, order="F")
+    path = tmp_path / f"volume{suffix}"
+    lx.save((data, MGH_AFFINE), path)
+    img = lx.load(path)
+    assert img.data.dtype == data.dtype and np.array_equal(img.data, data)
+    assert np.allclose(img.affine, MGH_AFFINE, atol=1e-5) and img.header is None
+    assert (path.read_bytes()[:2] == b"\x1f\x8b") == (suffix != ".mgh")
+    first = path.read_bytes()
+    lx.save(img, path)
+    assert np.array_equal(lx.load(path).affine, img.affine) and len(first) == path.stat().st_size
+    # another reader gives the same
+    nib = pytest.importorskip("nibabel")
+    if suffix != ".mgh.gz":
+        other = nib.load(path)
+        assert np.array_equal(np.asanyarray(other.dataobj), data)
+        assert np.allclose(other.affine, img.affine, atol=1e-5)
+
+
+def test_freesurfer_volumes_of_other_types(tmp_path):
+    path = tmp_path / "v.mgz"
+    for given, stored in (("bool", "uint8"), ("float64", "float32"), ("int64", "int16"), ("int8", "int16")):  # fmt: skip
+        lx.save((np.ones((2, 2, 2), dtype=given), np.eye(4)), path)
+        assert lx.load(path).data.dtype == stored
+    lx.save((np.full((2, 2, 2), 70000), np.eye(4)), path)
+    assert lx.load(path).data.dtype == "int32"
+    assert lx.load(path, dtype=np.float64).data.dtype == np.float64
+    lx.save((np.ones((2, 2, 2)), np.eye(4)), path, dtype=np.uint8)
+    assert lx.load(path).data.dtype == "uint8"
+    with pytest.raises(TypeError, match="32 bits"):
+        lx.save((np.full((2, 2, 2), 2**40), np.eye(4)), path)
+    with pytest.raises(TypeError, match="complex64"):
+        lx.save((np.ones((2, 2, 2), dtype=np.complex64), np.eye(4)), path)
+    with pytest.raises(ValueError, match="three or four dimensions"):
+        lx.save((np.ones((2, 2)), np.eye(4)), path)
+
+
+def test_wrong_freesurfer_volumes_are_refused(tmp_path):
+    path = tmp_path / "v.mgh"
+    path.write_bytes(b"no volume")
+    with pytest.raises(ValueError, match="is not a volume"):
+        lx.load(path)
+    lx.save((np.ones((2, 2, 2), dtype=np.uint8), np.eye(4)), path)
+    whole = path.read_bytes()
+    path.write_bytes(whole[:-1])
+    with pytest.raises(ValueError, match="shorter than its header"):
+        lx.load(path)
+    path.write_bytes(whole[:20] + b"\0\0\0\7" + whole[24:])
+    with pytest.raises(ValueError, match="of the type 7"):
+        lx.load(path)
+    # a file that does not know its coordinates: FreeSurfer's coronal slices of 1 mm, centred
+    path.write_bytes(whole[:28] + b"\0\0" + whole[30:])
+    axes = [[-1, 0, 0, 1], [0, 0, 1, -1], [0, -1, 0, 1], [0, 0, 0, 1]]
+    assert np.array_equal(lx.load(path).affine, axes)
+    with pytest.raises(FileNotFoundError):
+        lx.load(tmp_path / "none.mgz")

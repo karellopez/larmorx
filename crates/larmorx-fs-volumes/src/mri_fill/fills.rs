@@ -618,15 +618,17 @@ pub(super) fn brainstem(
         p.error_printf(codes::BAD_PARM, b"could not find bottom of brainstem");
         return Ok(None);
     };
-    let middle = (back + front) / 2;
+    let middle = back + (front + 1 - back) / 2;
     let mut n = 0;
     let made = p.mri_fill_fg(&mut plane, Dst::New, [middle, y0, 0], ON, 127, &mut n)?;
     let VolOut::New(blob) = made else {
         return Err(super::alone::no_volume(p, "the brainstem"));
     };
     let edge = |y: i32| (0..w).rev().find(|&z| byte(&blob, [z, y, 0]) != 0);
+    // (the first line's front is the closed slice's, and is not itself looked at)
     let (mut y, mut farthest) = (y0, front);
     let front = loop {
+        y -= 1;
         if y < 0 {
             p.error_printf(codes::BAD_PARM, b"could not find bottom of brainstem");
             return Ok(None);
@@ -645,13 +647,13 @@ pub(super) fn brainstem(
         if farthest - z >= delta {
             break z;
         }
-        y -= 1;
     };
+    // (the thickness is the slice's own, voxels too dark for the brainstem's fill included)
     let mut z = front;
-    while z >= 0 && byte(&blob, [z, y, 0]) != 0 && front - z < thickest {
+    while z >= 0 && byte(&plane, [z, y, 0]) != 0 && front - z < thickest {
         z -= 1;
     }
-    let middle = if z < front { (z + 1 + front) / 2 } else { front };
+    let middle = z + 1 + (front - z) / 2;
     p.voxel_to_world(&mut m.geom, f64::from(x), f64::from(y), f64::from(middle))
         .map(Some)
 }

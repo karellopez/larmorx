@@ -19,7 +19,8 @@ on the shell model of `larmorx-freesurfer-volumes` (`script.rs`, `csh.rs`). Meas
 - `label-cortex` without `--o`: `$outdir` is an empty list in `check_params`, the first check looks at `/lh.cortex.label` (rule C: kept: the steps
   look again at the right file, only the short message is missed).
 - `fscalc` inside `label-cortex`: `mris_calc`'s standard error goes into the log directly, its standard output through `fscalc`'s own `tee`: their
-  order changes from run to run in FreeSurfer. The port writes one order.
+  order changes from run to run in FreeSurfer on a volume of a few voxels (three orders seen). On a head it is always the order in which
+  `mris_calc` writes them (its loops give `tee` the time): the port writes that one (since 2026-12-24; before, the standard error's line first).
 - The order of the two streams of a compiled program in a log is the C library's: standard output waits in a 4,096-byte buffer until the program
   flushes it (`MatrixPrint` does, `fflush`, a message through `std::cerr`). The crate's programs now give their output so
   (`src/stdout.rs`, `Stdout::beside`): before, `mri_cor2label`'s `Scanning the volume` came before its matrix in the log.

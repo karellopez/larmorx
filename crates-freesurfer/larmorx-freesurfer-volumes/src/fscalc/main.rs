@@ -337,10 +337,11 @@ pub fn main(sh: &mut Sh, args: &[String]) -> Flow {
     Ok(())
 }
 
-/// `$cmd | tee -a $LF; if($status) exit 1;`
+/// `$cmd | tee -a $LF; if($status) exit 1;`: each line passed on when the program flushes it, so where
+/// the two streams share one pipe (`label-cortex` runs `fscalc |& tee`) `mris_calc`'s lines come as it
+/// writes them, FreeSurfer's order on a head (on a volume of a few voxels its order is a race).
 fn run_step(sh: &mut Sh, lf: &Log, cmd: &[String]) -> Flow {
-    let (status, out) = sh.run(&cmd[0], &cmd[1..]);
-    let t = sh.tee(lf, &out);
+    let (status, t) = sh.tee_program(lf, &cmd[0], &cmd[1..], false);
     if status != 0 || t != 0 {
         return Err(1);
     }

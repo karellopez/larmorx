@@ -198,6 +198,10 @@ MEMORY_LINES: dict[str, tuple[tuple[str, str], ...]] = {
 }  # fmt: skip
 
 
+#: Lines whose place changes from run to run in FreeSurfer (two programs write one pipe): compared at the end of the text.
+RACES: dict[str, str] = {"label-cortex": "Saving result to "}
+
+
 def _masked(text: str, volatile: tuple = (), program: str = "") -> list[str]:
     text = text.replace("\0", "")
     # a script's listing of itself (`ls -l $0`): the installation's owner and day
@@ -214,7 +218,10 @@ def _masked(text: str, volatile: tuple = (), program: str = "") -> list[str]:
         pattern, repl = v if isinstance(v, tuple | list) else (v, "…")
         with contextlib.suppress(re.error):
             text = re.sub(pattern, repl, text)
-    return [re.sub(r"\s+…", " …", ln).rstrip() for ln in text.splitlines() if ln.strip()]
+    lines = [re.sub(r"\s+…", " …", ln).rstrip() for ln in text.splitlines() if ln.strip()]
+    if race := RACES.get(program):
+        lines.sort(key=lambda ln: ln.startswith(race))  # (stable: the other lines stay as they are)
+    return lines
 
 
 def compared(

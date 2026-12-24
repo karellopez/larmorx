@@ -51,6 +51,7 @@ pub(crate) fn program(p: &mut Process, args: &[Vec<u8>], threads: usize) -> Resu
         normal_spring: 0.0,
         repulsion: weight(repulsion),
         other_repulsion: 0.0,
+        longest: super::options::LONGEST,
     };
     let times = match sscanf_i32(times) {
         Some(n) => n,
@@ -132,6 +133,7 @@ pub(crate) fn program(p: &mut Process, args: &[Vec<u8>], threads: usize) -> Resu
             side,
             &mut count,
             &mut skin,
+            None,
         )?;
         // (the hinges measure the edges at every pull, and the corners' lines take the edges as they were measured last)
         if terms.hinge > 0.0 && !last.is_empty() {

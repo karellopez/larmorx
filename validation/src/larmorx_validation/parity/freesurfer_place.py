@@ -12,12 +12,14 @@ the log. No option that sets a diagnostic level: FreeSurfer's licence check woul
 from __future__ import annotations
 
 import itertools
+import json
 import os
 import re
 import shutil
 from collections.abc import Callable
 from pathlib import Path
 
+import nibabel.freesurfer as nf
 import numpy as np
 
 from larmorx_validation.parity.freesurfer_file_names import available, larmorx
@@ -122,8 +124,34 @@ def fill(where: Path) -> None:
         ("more", whole + "extra 5\n"),
     ):
         (where / "bad" / f"{name}.dat").write_text(text)
+    for head in ("a", "coarse", "oblique", "named"):
+        for space in ("tkreg", "scanner_ras"):
+            points(where / head / "surf" / "lh.white0", where / head / f"{space}.json", space)
+    for name, text in (
+        ("none", '{"points": [], "vox2ras": "tkreg"}'),
+        ("number", '{"points": 3}'),
+        ("text", "hello"),
+        ("list", "[1]"),
+        ("half", '{"points": [{"coordinates": {"x": 1, "y": 2}}], "vox2ras": "tkreg"}'),
+    ):
+        (where / "bad" / f"{name}.json").write_text(text)
+    # a subject's finished surfaces
+    for name in ("white", "white.preaparc", "pial.T1"):
+        shutil.copyfile(where / "a/surf/lh.white0", where / "a/surf" / f"lh.{name}")
     (where / "bad" / "lh.cut").write_bytes((where / "a/surf/lh.orig").read_bytes()[:900])
     (where / "bad" / "text").write_text("hello\n")
+
+
+def points(surface: Path, out: Path, space: str, count: int = 12, far: float = 1.2) -> None:
+    """A point set near some of a surface's vertices, for ``--tps``."""
+    at = nf.read_geometry(surface)[0]
+    rng = np.random.default_rng(1)
+    from_middle = at - at.mean(0)
+    k = rng.choice(len(at), count, replace=False)
+    way = from_middle[k] / np.linalg.norm(from_middle[k], axis=1)[:, None]
+    places = at[k] + way * rng.uniform(-far, far, (count, 1))
+    listed = [{"coordinates": dict(zip("xyz", map(float, q), strict=True))} for q in places]
+    out.write_text(json.dumps({"points": listed, "vox2ras": space}))
 
 
 def on(head: str, way: str, more: str = "") -> str:
@@ -195,6 +223,29 @@ LINES: dict[str, tuple[str, list[str]]] = {
         *(on(h, "pial", f"--mmvol {h}/mri/{v}.mgz {v} --target lh.target") for h in ("small", "two") for v in ("T2",)), on("small", "pial", "--mmvol small/mri/T2.mgz t2 --mm_min_inside 90 --mm_max_inside 250 --mm_min_outside 140 --mm_max_outside 290 --outvol out.mgz"),
         on("small", "pial", "--nspring 0.7 --mmvol small/mri/T2.mgz T2 --curv 0.9 --n_averages 3 --repulse 0.5 --surf-repulse 2 --location 0.3"), less(on("small", "pial", "--mmvol small/mri/T2.mgz T2"), "--rip-label"), on("small", "pial", "--location 0.3"), on("small", "first", "--location 0.2 --intensity 0"),
         on("small", "first", "--mmvol small/mri/T2.mgz T2"), on("small", "pial", "--mmvol none.mgz T2"), "--mmvol x T3", "--mmvol x", less(on("small", "pial", "--mmvol small/mri/T2.mgz T2"), "--wm")]),
+    "subject": ("a subject's files by their names (--s), and the statistics made from them", [
+        *(f"SUBJECTS_DIR=. --s a lh {names} out {m}" for names, m in (
+            ("orig", "--white"), ("orig", "--white --adgws-out x.dat"), ("orig", "--white --white_border_hi 90 --white_border_low 70 --adgws-out x.dat"), ("orig", "--white --white_border_low_factor 0.8"), ("orig", "--white --nsmooth 3"), ("orig", "--white --nsmooth 3 --smooth-after-rip"),
+            ("white0", "--white --nsmooth 3 --use-aparc"), ("white.preaparc", "--white"), ("white", "--pial --repulse-surf a/surf/lh.white0"), ("pial.T1", "--white --aparc a/label/lh.aparc.annot --rip-label a/label/lh.cortex.label"), ("orig", "--white --wm a/mri/aseg.presurf.mgz --invol a/mri/wm.mgz --seg none"),
+            ("orig", "--white --no-seg --no-intensity-proc"), ("orig", "--white --rh"), ("orig", "--white --adgws-in a/surf/autodet.gw.stats.lh.dat"), ("orig", "--white --segvolname none"), ("orig", "--white --involname none"), ("orig", "--white --involname wm.mgz --segvolname aseg.presurf"),
+            ("orig", "--white --checkopts"), ("orig", ""), ("white0", "--pial"), ("orig", "--white --i x"), ("orig", "--white --o x"), ("none", "--white"))),
+        "SUBJECTS_DIR=. --s a lh orig none/out --white", "SUBJECTS_DIR=. --s a rh orig out --white", "SUBJECTS_DIR=. --s a xh orig out --white", "SUBJECTS_DIR=. --s nobody lh orig out --white", "--s a lh orig out --white", "SUBJECTS_DIR=. --s a lh orig", "SUBJECTS_DIR=. --s oblique lh orig out --white", "SUBJECTS_DIR=. --s float lh orig out --white", "SUBJECTS_DIR=. --s coarse lh orig out --white",
+        less(on("a", "first"), "--adgws-in"), less(on("a", "first", "--no-rip"), "--adgws-in", "--lh")]),
+    "points": ("points the surface shall pass through (--tps)", [
+        *(on(h, "first", f"--tps 0.5 {h}/{f}.json {w} {' '.join(f'--tps-{k} x.{e}' for k, e in (('targetpointset', 'json'), ('vertexpointset', 'v.json'), ('mask', 'mgz'), ('patch', 'patch'), *((('vector', 'trk'),) if f == 'scanner_ras' else ())))}")
+            for h, f, w in (("a", "tkreg", "1 0 0 0 0 0"), ("a", "scanner_ras", "2 1 1 30 1 0.2"), ("coarse", "scanner_ras", "2 0 0 0 0 0"), ("oblique", "scanner_ras", "3 1 0 0 0 0"), ("a", "tkreg", "3 1 1 60 0 0"))),
+        on("a", "pial", "--tps 0.3 a/tkreg.json 2 1 0 0 1 0.5 --tps-targetpointset x.json"), on("named", "second", "--tps 2 named/tkreg.json 2 1 0 0 0 0"), on("a", "first", "--tps x a/tkreg.json y z q r s t --tps-targetpointset x.json"), on("a", "first", "--tps 0 a/tkreg.json 2 0 0 0 0 0 --tps-targetpointset x.json --tps-mask x.mgz"),
+        on("a", "first", "--tps 0.5 a/tkreg.json 2 0 0 0 0 0 --tps-vector x.trk"), on("a", "first", "--tps -1 a/tkreg.json 2 0 0 0 0 0"), on("a", "first", "--tps 0.5 a/tkreg.json 0 0 0 0 0 0"), *(on("a", "first", f"--tps 0.5 {f} 2 0 0 0 0 0") for f in ("bad/none.json", "bad/number.json", "bad/text.json", "bad/list.json", "bad/half.json", "none.json")),
+        on("a", "first", "--tps-targetpointset x.json"), "--tps 1 2 3", on("a", "first", "--tps 0.4 a/tkreg.json 2 0 0 0 0 0 --tps-mask no/x.mgz --location 0.2")]),
+    "refine": ("the pial surface on several volumes (--mm-refine), and a second volume's weights without one", [
+        *(on(h, "pial", f"--mm-refine {m} --target lh.target") for h in ("two", "small") for m in (f"2 T1 {h}/mri/brain.finalsurfs.mgz T2 {h}/mri/T2.mgz", f"1 FLAIR {h}/mri/FLAIR.mgz", f"1 t2 {h}/mri/T2.mgz --mm-min-p-grey 5", f"1 t1 {h}/mri/brain.finalsurfs.mgz", f"3 T1 {h}/mri/brain.finalsurfs.mgz T2 {h}/mri/T2.mgz FLAIR {h}/mri/FLAIR.mgz --mm-min-p-grey 40")),
+        on("two", "pial", "--mm-refine 1 T2 none.mgz"), on("two", "pial", "--mm-refine 1 T3 two/mri/T2.mgz"), on("two", "pial", "--mm-refine 2 T2 two/mri/T2.mgz"), on("two", "pial", "--mm-refine x T2 two/mri/T2.mgz"), on("two", "pial", "--mm-refine 0"), on("two", "pial", "--mm-refine 1 T2 small/mri/T2.mgz"), less(on("two", "pial", "--mm-refine 1 T2 two/mri/T2.mgz"), "--rip-label"),
+        on("two", "pial", "--mm-refine 1 T2 two/mri/T2.mgz --mmvol two/mri/T2.mgz T2"), on("two", "first", "--mm-refine 1 T2 two/mri/T2.mgz"), on("two", "pial", "--mm-weights"), on("a", "first", "--mm-weights"), on("a", "second", "--mm-weights --n_averages 3 --nspring 0.6")]),
+    "elsewhere": ("targets from elsewhere, large triangles, the longest way to a place", [
+        *(on(h, w, "--cbv-zero") for h, w in (("a", "pial"), ("a", "first"), ("b", "second"), ("coarse", "first"))), on("a", "first", "--cbv-zero --no-cbv-zero"), on("a", "first", "--cbv-zero --outvol out.mgz"), *(on(h, "pial", f"--cover-seg {h}/mri/aseg.presurf.mgz") for h in ("a", "b", "coarse")), on("a", "first", "--cover-seg a/mri/aseg.presurf.mgz"),
+        on("b", "pial", "--cover_seg b/mri/aseg.presurf.mgz --rip-midline --pial_border_hi 20 --pial_border_low -20 --pial_inside_hi 30 --pial_outside_low -10 --pial_outside_hi 40"), on("a", "first", "--cover-seg none.mgz"),
+        *(on(h, w, f"--shrink {z}") for h, w, z in (("a", "first", 0.5), ("a", "pial", 0.4), ("b", "first", 1.2), ("crushed", "first", 0.3), ("b", "second", 9), ("a", "first", "x"), ("a", "first", -2))), on("a", "first", "--shrink 0.2 --n_averages 1"),
+        *(on("a", "first", f"--location-mov-len {v} --location 0.3") for v in (0.1, 0.25, "x")), *(on("a", "first", f"--{o}") for o in ("location-mov-len", "shrink", "mm-min-p-grey", "n_averages", "subiters", "mm-refine"))]),
     "maps": ("the curvature, areas and thickness of finished surfaces", [
         "--curv-map a/surf/lh.orig 2 3 lh.map", "--curv-map b/surf/lh.orig 1 0 lh.map", "--curv-map b/surf/lh.orig 3 1 lh.map", "--area-map b/surf/lh.orig lh.map", "--thickness b/surf/lh.orig b/surf/lh.white0 20 5 lh.map", "--thickness b/surf/lh.orig b/surf/lh.white0 2 0.6 lh.map",
         "--curv-map a/surf/lh.orig 2 3", "--area-map a/surf/lh.orig", "--thickness a/surf/lh.orig a/surf/lh.white0 20 5", "--curv-map none 2 3 lh.map", "--area-map none lh.map", "--thickness a/surf/lh.orig none 20 5 lh.map", "--area-map a/surf/lh.orig no/lh.map", "--threads 2 --curv-map a/surf/lh.orig 2 10 lh.map --zzz"]),

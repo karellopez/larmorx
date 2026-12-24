@@ -13,6 +13,7 @@ use super::edges::Edges;
 use super::grid::Voxel;
 use super::moves::{self, Tries};
 use super::packs::Packs;
+use super::points::Points;
 use super::pull::{Errors, Field, Other, Sources, Stand, Terms, errors, pull};
 use super::targets::Target;
 use super::text;
@@ -121,6 +122,7 @@ pub(crate) fn position<T: Voxel>(
     side: i32,
     count: &mut i32,
     skin: &mut Option<Patches>,
+    mut points: Option<&mut Points>,
 ) -> Result<Vec<Four>, Stop> {
     let started = Instant::now();
     let host = larmorx_fs_core::system::host_name().unwrap_or_default();
@@ -135,7 +137,7 @@ pub(crate) fn position<T: Voxel>(
     p.put_out(format!("Entering MRISpositionSurface()\n  max_mm = 0.3\n  MAX_REDUCTIONS = 2, REDUCTION_PCT = 0.5\n  parms->check_tol = {shorten}, niterations = {steps}\n").as_bytes());
     p.put_out(
         format!(
-            "tol={}, sigma={}, host={}, nav={}, nbrs={}{}{}{}{}{}{}{}{}\nmom=0.00, dt=0.50\n",
+            "tol={}, sigma={}, host={}, nav={}, nbrs={}{}{}{}{}{}{}{}{}{}\nmom=0.00, dt=0.50\n",
             text("%2.1e", TOLERANCE),
             text("%2.1f", scale.sigma),
             String::from_utf8_lossy(&host[..host.len().min(5)]),
@@ -149,6 +151,10 @@ pub(crate) fn position<T: Voxel>(
             weight("intensity", terms.intensity),
             weight("location", terms.location),
             weight("curv", terms.curvature),
+            weight(
+                "targetpointset",
+                points.as_ref().map_or(0.0, |q| q.weight())
+            ),
         )
         .as_bytes(),
     );
@@ -166,7 +172,16 @@ pub(crate) fn position<T: Voxel>(
             Packs::first_rings(s, &order).map(|packs| (order, packs))
         });
     let mut stand = Stand::default();
-    let mut last = errors(s, &packs, field, terms, targets, first_area, &mut stand);
+    let measured =
+        |p: &mut Process, s: &Shape, stand: &mut Stand, points: &mut Option<&mut Points>| {
+            let mut e = errors(s, &packs, field, terms, targets, first_area, stand);
+            if let Some(points) = points {
+                points.map(p, s)?;
+                e.sum += points.missed(s);
+            }
+            Ok::<Errors, Stop>(e)
+        };
+    let mut last = measured(p, s, &mut stand, &mut points)?;
     let numbers = |e: &Errors| {
         (
             text("%2.1f", f64::from(e.sum as f32)),
@@ -181,6 +196,9 @@ pub(crate) fn position<T: Voxel>(
     for _ in 0..scale.steps {
         *count += 1;
         // T:other
+        if let Some(points) = &mut points {
+            points.map(p, s)?;
+        }
         let mut pulls = pull(
             p,
             s,
@@ -198,6 +216,7 @@ pub(crate) fn position<T: Voxel>(
                 averages: scale.averages,
                 edges,
                 step: *count - 1,
+                points: points.as_deref(),
             },
         )?;
         // T:pull
@@ -216,7 +235,7 @@ pub(crate) fn position<T: Voxel>(
             // T:moves
             measure(p, s, skin)?;
             // T:measure
-            let now = errors(s, &packs, field, terms, targets, first_area, &mut stand);
+            let now = measured(p, s, &mut stand, &mut points)?;
             // T:errors
             let used = dt;
             if terms.location != 0.0 {

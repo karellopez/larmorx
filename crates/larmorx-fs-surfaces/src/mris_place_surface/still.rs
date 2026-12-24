@@ -98,6 +98,7 @@ impl Segmentation {
     pub fn new(grid: Grid<f32>, way: Way, side: i32, reach: f64) -> Segmentation {
         let size = grid.size.map(|n| n.div_ceil(BLOCK));
         let mut found = Grid {
+            outside: 0.0,
             size,
             voxels: vec![0u8; size.iter().product()],
         };

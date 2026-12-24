@@ -1139,6 +1139,8 @@ defects! {
         "antsApplyTransforms without -o does all its work, writes nothing and ends with exit status 0";
     ANTS_194 = "ANTS-194", "ImageMath", true,
         "TimeSeriesToMatrix takes its output's extension from the first dot of the name: a name with another dot (run-1.bold.csv) writes nothing, without a word";
+    ANTS_195 = "ANTS-195", "ImageMath", true,
+        "STAPLE makes NaN of the whole image for a label nobody drew (one skipped between 1 and the largest), or that everybody drew everywhere";
     ANTS_196 = "ANTS-196", "ImageMath", true,
         "ComputeTimeSeriesLeverage leaves out the last of the k neighbours of each volume, and gives NaN for a volume left without any";
     ANTS_197 = "ANTS-197", "ImageMath", true,
@@ -1159,6 +1161,22 @@ defects! {
         "CompCorrAuto writes the voxels of other labels than 1 outside its memory, and fills the voxels that never change with random numbers seeded by the clock";
     ANTS_205 = "ANTS-205", "ImageMath", true,
         "SliceTimingCorrection, TimeSeriesInterpolationSubtraction, PASLQuantifyCBF, PASL and pCASL ignore words they do not know (an interpolation, a parameter), without a word";
+    ANTS_206 = "ANTS-206", "ImageMath", true,
+        "LabelStats and DiceAndMinDistSum count voxels in single precision, up to 2^24, and LabelStats sums the values in it: a large label's mass loses digits";
+    ANTS_207 = "ANTS-207", "ImageMath", true,
+        "LabelThickness counts a border voxel for the difference of its label and its smallest neighbour's, so for another label where two touch at the border, and takes the voxel's size as its volume to the power 0.3333 in every dimension";
+    ANTS_208 = "ANTS-208", "ImageMath", true,
+        "RemoveLabelInterfaces changes the image while it reads it: only the side of an interface it meets first is removed";
+    ANTS_209 = "ANTS-209", "ImageMath", true,
+        "CorrelationVoting leaves the product of the neighbourhood's first voxel out of its correlations, which decide the wrong label, and gives 0 where the images are constant";
+    ANTS_210 = "ANTS-210", "ImageMath", true,
+        "ClusterThresholdVariate also removes the clusters of exactly the smallest size asked for";
+    ANTS_211 = "ANTS-211", "ImageMath", true,
+        "EnumerateLabelInterfaces puts 'face' before the whole path of its output, so it aborts for an output in another folder";
+    ANTS_212 = "ANTS-212", "ImageMath", true,
+        "Check3TissueLabeling writes one posterior in the place of another when all three labels change, and does not rename the labels when the first one stays";
+    ANTS_213 = "ANTS-213", "ImageMath", true,
+        "ROIStatistics reads the values at positions in single precision: each takes about a millionth of its neighbours', so voxels of value 0 are counted among the region's voxels with a value";
     ITK_118 = "ITK-118", "ImageMath", true,
         "ITK's projection filters move the origin along the projected axis by half a voxel times the axis' number minus one (billions of mm for the first axis, an unsigned integer that wraps) instead of to the middle of the projected range";
     ITK_119 = "ITK-119", "ImageMath", true,

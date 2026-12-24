@@ -11,6 +11,7 @@ pub mod confounds;
 pub mod gaussian;
 pub mod grids;
 pub mod intensity;
+pub mod labels;
 pub mod morphology;
 pub mod perfusion;
 pub mod series;

@@ -140,6 +140,11 @@ impl ImageStore for MemoryStore {
         }
     }
 
+    fn load_text(&mut self, name: &str) -> Result<String, String> {
+        let file = self.aliases.get(name).map_or(name, String::as_str);
+        FileStore.load_text(file)
+    }
+
     fn save_text(&mut self, name: &str, text: &str) -> Result<(), String> {
         if self.captures(name) {
             self.texts.insert(name.to_owned(), text.to_owned());

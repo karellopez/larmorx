@@ -511,6 +511,13 @@ pub trait ImageStore {
         n_threads: usize,
     ) -> Result<(), String>;
 
+    /// Reads the text file `name` (the names of `ROIStatistics`' regions).
+    fn load_text(&mut self, name: &str) -> Result<String, String> {
+        std::fs::read(name)
+            .map(|b| String::from_utf8_lossy(&b).into_owned())
+            .map_err(|e| e.to_string())
+    }
+
     /// Writes the text file `name` (the tables and matrices some operations write).
     fn save_text(&mut self, name: &str, text: &str) -> Result<(), String> {
         std::fs::write(name, text).map_err(|e| e.to_string())

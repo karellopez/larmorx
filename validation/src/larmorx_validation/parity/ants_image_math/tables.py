@@ -126,7 +126,7 @@ def _data(path: str) -> np.ndarray:
 
 
 def _close(got, expected, what: str, rtol: float = 1e-5):
-    worst = float(np.abs(got - expected).max() / np.abs(expected).max())
+    worst = float(np.abs(got - expected).max() / max(np.abs(expected).max(), 1e-30))
     return worst < rtol, f"{what}: max |diff| {worst:.1e} of the largest", worst
 
 

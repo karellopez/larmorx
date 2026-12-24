@@ -25,6 +25,7 @@ GROUPS = (
     "series",
     "tables",
     "perfusion",
+    "labels",
     "dimensions",
 )
 

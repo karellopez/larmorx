@@ -143,6 +143,9 @@ class AntsCase:
     stdout: bool = False
     outputs: tuple[str, ...] = ("{out}",)
     files: tuple[tuple[str, str], ...] = field(default=())  # (name, text) written to {tmp}
+    #: Files a program reads and writes over: (name, placeholder), copied into each program's own
+    #: output folder before it runs and named ``{out:name}`` in the arguments.
+    copies: tuple[tuple[str, str], ...] = ()
     undefined_values: str = ""
     #: Why ANTs' result for this case changes from run to run (its runs are then never kept in
     #: the oracle cache); ``undefined_values`` implies it.
@@ -193,6 +196,17 @@ def _resolve(arg: str, tmp: Path, outdir: Path) -> str:
     return re.sub(r"\{([^{}]+)\}", sub, arg)
 
 
+def _own_folder(c, tmp: Path, name: str) -> Path:
+    """A new output folder, with the files the case's program writes over (``copies``)."""
+    import shutil
+
+    outdir = tmp / name
+    outdir.mkdir()
+    for target, source in getattr(c, "copies", ()):
+        shutil.copyfile(_resolve(source, tmp, outdir), outdir / target)
+    return outdir
+
+
 def _env(threads: int | None = None) -> dict[str, str]:
     threads = THREADS if threads is None else threads
     return {**os.environ, "ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS": str(threads)}
@@ -223,6 +237,8 @@ def case_never(c) -> str:
 
     if why := getattr(c, "nondeterministic", ""):
         return why
+    if getattr(c, "copies", ()):
+        return "the program writes over its inputs"
     if why := getattr(c, "undefined_values", ""):
         return f"the original's values depend on memory it never wrote ({why[:120]})"
     return never_for(c.description, c.reason)
@@ -631,8 +647,7 @@ def run_case(case: Case, checks: CheckList) -> None:
             ("ants", functools.partial(_run_ants, never=case_never(c))),
             ("larmorx", _run_larmorx),
         ]:
-            outdir = tmp / tool
-            outdir.mkdir()
+            outdir = _own_folder(c, tmp, tool)
             args = [_resolve(a, tmp, outdir) for a in c.args]
             outputs = [Path(_resolve(o, tmp, outdir)) for o in c.outputs]
             code, out, err = runner(c.program, args)
@@ -711,8 +726,7 @@ def compare_maths(
     if crmath_preload() is None:
         checks("ANTs with CORE-MATH", False, detail="libcrmath.so was not found")
         return
-    outdir = tmp / "ants-core-math"
-    outdir.mkdir()
+    outdir = _own_folder(c, tmp, "ants-core-math")
     args = [_resolve(a, tmp, outdir) for a in c.args]
     outputs = [Path(_resolve(o, tmp, outdir)) for o in c.outputs]
     code, _out, err = _run_ants(c.program, args, correctly_rounded=True, never=case_never(c))
@@ -729,8 +743,7 @@ def guard(c: AntsCase, tmp: Path, checks: CheckList, threads: int | None = None)
     """A case beyond any machine (``expect="guard"``, ANTS-162): ANTs and larmorx's
     ``reproduce`` would fill the machine, so neither runs; larmorx's default must stop before
     allocating, naming ANTS-162 and the memory it would need."""
-    outdir = tmp / "larmorx-fix"
-    outdir.mkdir()
+    outdir = _own_folder(c, tmp, "larmorx-fix")
     args = [_resolve(a, tmp, outdir) for a in c.args]
     code, out, err = _run_larmorx(c.program, args, threads, mode=defects.FIX)
     text = (err or out).replace(str(tmp), "<tmp>").strip()
@@ -753,8 +766,7 @@ def fix_pass(
     defects named, and what the corrections changed (values, headers, exit code, files,
     stdout). Returns whether the check passed."""
     r_code, r_out, r_err, r_outputs, r_ok = reproduced
-    outdir = tmp / "larmorx-fix"
-    outdir.mkdir()
+    outdir = _own_folder(c, tmp, "larmorx-fix")
     args = [_resolve(a, tmp, outdir) for a in c.args]
     outputs = [Path(_resolve(o, tmp, outdir)) for o in c.outputs]
     code, out, err = _run_larmorx(c.program, args, threads, mode=defects.FIX)

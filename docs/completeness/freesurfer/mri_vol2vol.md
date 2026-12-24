@@ -32,7 +32,7 @@ edited by hand.
 | `--synth` | mri_vol2vol.cpp:1220 | same | `mri_vol2vol --mov m.mgz --targ t.mgz --o o.mgz --regheader --seed 7 --synth --nearest` |
 | `--soap` (int, word) | mri_vol2vol.cpp:1221 | same | `mri_vol2vol --mov box.mgz --targ t.mgz --regheader --o o.mgz --soap box.mgz 0` |
 | `--new` | mri_vol2vol.cpp:1231 | same | `mri_vol2vol --mov seg.mgz --reg r.lta --o o.mgh --new` |
-| `--fill-average` | mri_vol2vol.cpp:1232 | same | `mri_vol2vol --mov m.mgz --targ t.mgz --o o.mgz --regheader --fill-average` |
+| `--fill-average` | mri_vol2vol.cpp:1232 | same | `mri_vol2vol --mov mu.mgz --fill-average --o o.nii --lta-inv rt.lta --cubic` |
 | `--fill-conserve` | mri_vol2vol.cpp:1236 | same | `mri_vol2vol --mov m.mgz --targ t.mgz --o o.mgz --regheader --fill-conserve` |
 | `--fill-upsample` (int) | mri_vol2vol.cpp:1240 | same | `mri_vol2vol --mov thin.mgz --reg r.lta --o o.nii.gz --fill-conserve --fill-upsample 3` |
 | `--downsample` (int, int, int) | mri_vol2vol.cpp:1245 | same | `mri_vol2vol --mov m.mgz --downsample 2 2 2 --o o.mgz` |
@@ -42,10 +42,10 @@ edited by hand.
 | `--m3z` (word) | mri_vol2vol.cpp:1272 | same | `mri_vol2vol --mov m.mgz --s s1 --morph --o o.mgz --regheader --m3z xb.m3z` |
 | `--noDefM3zPath` | mri_vol2vol.cpp:1276 | same | `mri_vol2vol --mov m.mgz --targ t.mgz --o o.mgz --noDefM3zPath` |
 | `--mov` (word) | mri_vol2vol.cpp:1280 | same | `mri_vol2vol --o o.nii.gz --mov m.nii.gz --lta-inv rt.lta` |
-| `--vsm` (int) | mri_vol2vol.cpp:1285 | same | `mri_vol2vol --mov m.mgz --targ t.mgz --o o.mgz --regheader --vsm t.mgz` |
+| `--vsm` (int) | mri_vol2vol.cpp:1285 | same | `mri_vol2vol --mov m.mgz --targ t.mgz --o o.mgz --regheader --vsm vsm.mgz 1` |
 | `--vsm-reg` (word) | mri_vol2vol.cpp:1295 | same | `mri_vol2vol --mov m.mgz --targ t.mgz --o o.mgz --regheader --vsm vsm.mgz --vsm-reg v.lta` |
 | `--vsm-pedir` (int) | mri_vol2vol.cpp:1301 | same | `mri_vol2vol --vsm-pedir 3 --gcam m.mgz ta.lta a.m3z d.lta vsm.mgz 1 o.mgz` |
-| `--targ` (word) | mri_vol2vol.cpp:1306 | same | `mri_vol2vol --mov m.mgz --targ t.mgz --o o.mgz --reg r.lta` |
+| `--targ` (word) | mri_vol2vol.cpp:1306 | same | `mri_vol2vol --mov m.mgz --targ t.mgz --o o.mgz --xfm x.xfm` |
 | `--reg` (word) | mri_vol2vol.cpp:1311 | same | `mri_vol2vol --o outdir/o.mgz --mov m4.mgz --reg r.lta` |
 | `--lta` | mri_vol2vol.cpp:1329 | same | `mri_vol2vol --mov thin.mgz --lta r.lta --o o.nii.gz` |
 | `--lta-inv` | mri_vol2vol.cpp:1329 | same | `mri_vol2vol --o o.nii.gz --mov m.nii.gz --lta-inv rt.lta` |
@@ -55,18 +55,18 @@ edited by hand.
 | `--copy-ctab` | mri_vol2vol.cpp:1387 | same | `mri_vol2vol --mov m.mgz --targ t.mgz --o o.mgz --regheader --ctab lut.txt --copy-ctab` |
 | `--fsl` (word) | mri_vol2vol.cpp:1390 | same | `mri_vol2vol --mov in.mgz --targ like.mgz --fsl x.txt --o o.mgz` |
 | `--fslreg` (word) | mri_vol2vol.cpp:1390 | same | `mri_vol2vol --mov in.mgz --targ like.mgz --fslreg x.txt --o o.mgz` |
-| `--xfm` (word) | mri_vol2vol.cpp:1402 | same | `mri_vol2vol --mov ms.nii.gz --targ m.mgz --xfm x.xfm --o o.mgz` |
+| `--xfm` (word) | mri_vol2vol.cpp:1402 | same | `mri_vol2vol --mov m.mgz --targ t.mgz --o o.mgz --xfm x.xfm` |
 | `--talxfm` (word) | mri_vol2vol.cpp:1409 | same | `mri_vol2vol --mov m.mgz --reg r.dat --talxfm talairach.xfm --o o.mgz` |
 | `--out` (word) | mri_vol2vol.cpp:1415 | same | `mri_vol2vol --out o.nii.gz --mov m.nii.gz --lta-inv rt.lta` |
 | `--o` (word) | mri_vol2vol.cpp:1415 | same | `mri_vol2vol --o o.nii.gz --mov m.nii.gz --lta-inv rt.lta` |
 | `--disp` (word) | mri_vol2vol.cpp:1421 | same | `mri_vol2vol --mov m.mgz --targ t.mgz --lta r.lta --disp d.mgz` |
 | `--talres` (int) | mri_vol2vol.cpp:1426 | same | `mri_vol2vol --mov m.mgz --reg r.dat --tal --talres 1 --o o.mgz --save-reg` |
-| `--crop` (float) | mri_vol2vol.cpp:1434 | same | `mri_vol2vol --mov box.mgz --crop 0 --lta r.lta --o c.mgz` |
+| `--crop` (float) | mri_vol2vol.cpp:1434 | same | `mri_vol2vol --mov box.mgz --crop 2 --lta r.lta --o c.mgz` |
 | `--mul` (float) | mri_vol2vol.cpp:1440 | same | `mri_vol2vol --mov m.nii.gz --reg r.lta --o o.nii --mul 1.5` |
 | `--slice-crop` (int, int) | mri_vol2vol.cpp:1452 | same | `mri_vol2vol --mov m.mgz --lta-inv rt.lta --o o.nii --slice-crop 0 2` |
 | `--slice-reverse` | mri_vol2vol.cpp:1459 | same | `mri_vol2vol --mov box.mgz --lta v.lta --o o.nii.gz --slice-reverse` |
-| `--slice-bias` (float) | mri_vol2vol.cpp:1460 | same | `mri_vol2vol --mov seg.mgz --lta r.lta --o o.mgz --save-reg --slice-bias 0.75` |
-| `--interp` (int) | mri_vol2vol.cpp:1466 | same | `mri_vol2vol --mov mu.mgz --lta-inv rt.lta --interp nearest --o o.nii` |
+| `--slice-bias` (float) | mri_vol2vol.cpp:1460 | same | `mri_vol2vol --mov mu.mgz --lta v.lta --o outdir/o.mgz --slice-bias 0.75` |
+| `--interp` (int) | mri_vol2vol.cpp:1466 | same | `mri_vol2vol --interp nearest --mov seg.mgz --lta v.lta --o o.nii.gz` |
 | `--trilin` | mri_vol2vol.cpp:1475 | same | `mri_vol2vol --mov thin.mgz --lta-inv rt.lta --o o.mgz --trilin` |
 | `--nearest` | mri_vol2vol.cpp:1478 | same | `mri_vol2vol --nearest --spm-warp m.mgz 0 w.nii x o.mgz` |
 | `--cubic` | mri_vol2vol.cpp:1481 | same | `mri_vol2vol --cubic --mov mu.mgz --lta v.lta --o o.mgz` |
@@ -74,7 +74,7 @@ edited by hand.
 | `--keep-precision` | mri_vol2vol.cpp:1495 | same | `mri_vol2vol --mov mu.mgz --lta-inv rt.lta --o outdir/o.mgz --keep-precision` |
 | `--seed` (int) | mri_vol2vol.cpp:1498 | same | `mri_vol2vol --mov m.nii.gz --lta r.lta --o o.mgh --seed 11` |
 | `--sd` (word) | mri_vol2vol.cpp:1504 | same | `mri_vol2vol --mov m.mgz --targ t.mgz --o o.mgz --regheader --sd nowhere` |
-| `--ctab` (word) | mri_vol2vol.cpp:1509 | same | `mri_vol2vol --ctab lut.txt --mov thin.mgz --lta r.lta --o o.mgz` |
+| `--ctab` (word) | mri_vol2vol.cpp:1509 | same | `mri_vol2vol --mov m4.mgz --lta-inv rt.lta --o o.nii --ctab lut.txt` |
 | `--rot` (float, float, float) | mri_vol2vol.cpp:1514 | same | `mri_vol2vol --lta v.lta --rot 3 -2 1 --o o.mgh --mov m4.mgz` |
 | `--trans` (float, float, float) | mri_vol2vol.cpp:1525 | same | `mri_vol2vol --mov m.mgz --targ t2.nii.gz --reg r.lta --o o.mgz --trans nan 0 0` |
 | `--shear` (float, float, float) | mri_vol2vol.cpp:1536 | same | `mri_vol2vol --mov seg.mgz --lta-inv rt.lta --o o.mgz --shear 0.05 0 0.02` |

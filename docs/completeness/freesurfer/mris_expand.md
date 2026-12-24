@@ -33,8 +33,8 @@ edited by hand.
 | `-tspring` (float) | mris_expand.cpp:364 | same | `mris_expand -navgs 8 5 -tspring 0.331 -intensity 123.451 t1.mgz rh.white 0.928 lh.out` |
 | `-surf_repulse` (float) | mris_expand.cpp:370 | same | `mris_expand -surf_repulse 3 lh.white 0.5 lh.out` |
 | `-wd` (word) | mris_expand.cpp:376 | same | `mris_expand -wd wd.mgz lh.white 0 lh.out` |
-| `-pial` (word) | mris_expand.cpp:382 | same | `mris_expand -thickness -pial outer -navgs 3 1 -t 0.505 -curv 0.670 -tspring 0.326 -norm 0.519 -nbrs 1 rh.white -0.116 lh.out` |
-| `-tmap` (float, float, float, int, word) | mris_expand.cpp:388 | same | `mris_expand -tmap map.nii.gz -navgs 2 2 -curv 0.497 -tspring 0.465 -norm 0.961 -max_spring 0.102 -angle 0.060 lh.white -0.184 lh.out` [FreeSurfer's result now; its stored one was another] |
+| `-pial` (word) | mris_expand.cpp:382 | same | `mris_expand -tmap map.mgz -pial outer -navgs 1 0 -s 0.435 -t 0.395 -a 1 -nspring 0.456 -tspring 0.114 sub/lh.white 0.269 lh.out` |
+| `-tmap` (float, float, float, int, word) | mris_expand.cpp:388 | same | `mris_expand -tmap map.mgz -navgs 3 2 -t 0.298 -convex 0.102 lh.white 0.089 lh.out` |
 | `-o` (word) | mris_expand.cpp:410 | same | `mris_expand -o nosuch lh.white 0.5 lh.out` |
 | `-?` | mris_expand.cpp:415 | diagnostic |  |
 | `-u` | mris_expand.cpp:415 | diagnostic |  |

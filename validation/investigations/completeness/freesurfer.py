@@ -178,6 +178,8 @@ class Judge:
         return self.once(f"{which}:{call.key}:{edit or ''}", ask)
 
     def by_hand(self, program: str, call: calls.Hand, which: str = "replica") -> list:
+        limit = call.seconds or self.a.timeout
+
         def ask() -> list:
             probe = blackbox.Probe(program=program, cases=lambda *_: [], inputs={}, refused=calls.REFUSED,
                                    command=calls.COMMANDS.get(program, ()))  # fmt: skip
@@ -189,11 +191,9 @@ class Judge:
             case = blackbox.Case("row", call.words, env=env, memory=call.memory)
             folder = self.inputs(call.inputs)
             try:
-                fs = blackbox.run_side(
-                    probe, case, None, folder, top, self.ws, timeout=self.a.timeout
-                )
+                fs = blackbox.run_side(probe, case, None, folder, top, self.ws, timeout=limit)
                 lx = blackbox.run_side(probe, case, [*self.candidate(which), program], folder, top, self.ws,
-                                       timeout=self.a.timeout)  # fmt: skip
+                                       timeout=limit)  # fmt: skip
                 a = runs.Side(fs[0], fs[1], fs[2], runs.named(fs[4]))
                 b = runs.Side(lx[0], lx[1], lx[2], runs.named(lx[4]), lx[3])
                 bad, said = runs.compared(a, b, (), program)
@@ -215,7 +215,7 @@ class Judge:
                     runs.how_near(a, b),
                 ]
             except subprocess.TimeoutExpired:
-                return [0, [f"more than {self.a.timeout:.0f} s"], [], "", ""]
+                return [0, [f"more than {limit:.0f} s"], [], "", ""]
             finally:
                 shutil.rmtree(top, ignore_errors=True)
 

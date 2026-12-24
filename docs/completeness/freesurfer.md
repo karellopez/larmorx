@@ -7,7 +7,7 @@ a call with it and larmorx gave the same exit status, the same files and the sam
 A program's name leads to its rows. What is not looked at here: pairs of options, and what a program does with damaged
 inputs (the programs' own validation records and the random testing hold those).
 
-96 programs have a replica in larmorx; 77 of them do everything looked at here, 19 still have an open row; 3943 of 4004 rows are shown. 20 programs have a clean room; none is complete before all its rows are.
+96 programs have a replica in larmorx; 78 of them do everything looked at here, 18 still have an open row; 3946 of 4004 rows are shown. 20 programs have a clean room; none is complete before all its rows are.
 
 | Program | Replica complete | Rows shown | What the replica lacks | Clean room | What the clean room lacks |
 |---|---|---|---|---|---|
@@ -29,7 +29,7 @@ inputs (the programs' own validation records and the random testing hold those).
 | [mri_concat](freesurfer/mri_concat.md) | yes | 65 of 65 | nothing | 65 of 65 | nothing |
 | [mri_robust_template](freesurfer/mri_robust_template.md) | yes | 51 of 51 | nothing | no clean room |  |
 | [mri_add_xform_to_header](freesurfer/mri_add_xform_to_header.md) | yes | 9 of 9 | nothing | 9 of 9 | nothing |
-| [mri_nu_correct.mni](freesurfer/mri_nu_correct.mni.md) | **no** | 31 of 34 | another result: `--debug`; not shown yet: `--mask-dilate`, `--no-ants-n4` | no clean room |  |
+| [mri_nu_correct.mni](freesurfer/mri_nu_correct.mni.md) | **no** | 33 of 34 | another result: `--debug` | no clean room |  |
 | [AntsN4BiasFieldCorrectionFs](freesurfer/AntsN4BiasFieldCorrectionFs.md) | yes | 20 of 20 | nothing | 20 of 20 | nothing |
 | [AntsDenoiseImageFs](freesurfer/AntsDenoiseImageFs.md) | yes | 6 of 6 | nothing | 6 of 6 | nothing |
 | [mri_make_uchar](freesurfer/mri_make_uchar.md) | yes | 9 of 9 | nothing | 9 of 9 | nothing |
@@ -38,7 +38,7 @@ inputs (the programs' own validation records and the random testing hold those).
 | [lta_convert](freesurfer/lta_convert.md) | yes | 42 of 42 | nothing | 42 of 42 | nothing |
 | [talairach_afd](freesurfer/talairach_afd.md) | yes | 13 of 13 | nothing | no clean room |  |
 | [extract_talairach_avi_QA.awk](freesurfer/extract_talairach_avi_QA.awk.md) | yes | 1 of 1 | nothing | no clean room |  |
-| [mri_normalize](freesurfer/mri_normalize.md) | **no** | 56 of 57 | not shown yet: `-ATLAS` | 50 of 57 | it says no to: `-nonmax_suppress`, `-checknorm`, `-MASK_SIGMA`, `-MASK_ORIG`, `-SURFACE`, `-INTERIOR`; not asked yet: 1 |
+| [mri_normalize](freesurfer/mri_normalize.md) | yes | 57 of 57 | nothing | 50 of 57 | it says no to: `-nonmax_suppress`, `-checknorm`, `-ATLAS`, `-MASK_SIGMA`, `-MASK_ORIG`, `-SURFACE`, `-INTERIOR` |
 | [mri_em_register](freesurfer/mri_em_register.md) | yes | 78 of 78 | nothing (4 diagnostic settings are never compared) | 54 of 76 | it says no to: `-bigvent`, `-var`, `-robust`, `-flash`, `-exvivo`, `-baby`, `-insert`, `-amask` and 14 more |
 | [mri_watershed](freesurfer/mri_watershed.md) | yes | 39 of 39 | nothing | no clean room |  |
 | [mri_ca_normalize](freesurfer/mri_ca_normalize.md) | yes | 38 of 38 | nothing (4 diagnostic settings are never compared) | no clean room |  |

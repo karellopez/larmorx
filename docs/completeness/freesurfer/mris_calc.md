@@ -51,7 +51,7 @@ edited by hand.
 | `sqr` | mris_calc.cpp:1679 | same | `mris_calc -o u_sqr.crv lh.a sqr` | same |  |
 | `sqrt` | mris_calc.cpp:1683 | same | `mris_calc -o u_sqrt.crv lh.a sqrt` | same |  |
 | `not` | mris_calc.cpp:1687 | same | `mris_calc -o u_not.crv lh.a not` | same |  |
-| `set` | mris_calc.cpp:1691 | same | `mris_calc lh.a set 3` | same |  |
+| `set` | mris_calc.cpp:1691 | same | `mris_calc lh.a set 3` | near | files more ['in0/'] |
 | `atan2` | mris_calc.cpp:1695 | same | `mris_calc -o c_atan2.crv lh.a atan2 lh.b` | same |  |
 | `bcor` | mris_calc.cpp:1699 | same | `mris_calc -o p_bcor.crv lh.sig bcor lh.pos` | same |  |
 | `sig2p` | mris_calc.cpp:1703 | same | `mris_calc -o q_sig2p.crv lh.pos sig2p` | same |  |

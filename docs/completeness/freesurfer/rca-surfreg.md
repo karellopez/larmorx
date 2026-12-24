@@ -27,7 +27,7 @@ edited by hand.
 | `-tif-name` (word) | rca-surfreg:213 | same | `rca-surfreg --s reg --log lf.log --tif-path atlas -tif-name t.mgh --dontrun` |
 | `--josa` | rca-surfreg:219 | same | `rca-surfreg --s reg --log lf.log --tif-path atlas --tif-name t.mgh --josa --dontrun` |
 | `-josa` | rca-surfreg:219 | same | `rca-surfreg --s reg --log lf.log --tif-path atlas --tif-name t.mgh -josa -dontrun --lh --force` |
-| `--lh` | rca-surfreg:224 | same | `rca-surfreg --s done --log lf.log --tif-path atlas --tif-name t.mgh --lh` |
+| `--lh` | rca-surfreg:224 | same | `rca-surfreg --s done --log lf.log --tif-path atlas --tif-name t.mgh -expert quick.txt --lh` |
 | `-lh` | rca-surfreg:224 | same | `rca-surfreg -s done --log lf.log --tif-path atlas --tif-name t.mgh -lh --long base --force --usenoneg -dontrun` |
 | `--rh` | rca-surfreg:229 | same | `rca-surfreg --s reg --log lf.log --tif-path atlas --tif-name t.mgh -dontrun --rh -threads 2 -usenoneg --long base` |
 | `-rh` | rca-surfreg:229 | same | `rca-surfreg --sd more --s reg --log lf.log --tif-path atlas --tif-name t.mgh -rh -dontrun` |

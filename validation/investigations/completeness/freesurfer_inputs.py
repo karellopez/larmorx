@@ -281,6 +281,8 @@ def head(ws: Path, d: Path) -> None:
         (d / "s/scripts/none").write_text("", encoding="utf-8")
         (d / "s/mri/transforms/none").write_text("", encoding="utf-8")
         shutil.copyfile(mri / name, d / "s/mri" / name)
+    shutil.copyfile(mri / "nu.mgz", d / "s/mri/nu.mgz")
+    shutil.copyfile(mri / "transforms/talairach.lta", d / "s/mri/transforms/talairach.lta")
     (d / "xopts.txt").write_text("mri_cc -force\n", encoding="utf-8")
 
 

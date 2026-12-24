@@ -16,7 +16,7 @@ edited by hand.
 |---|---|---|---|
 | `--subject` (word) | bbregister:535 | same | `bbregister --init-reg reg.dat --subject a --mov func.mgz --t2 --init-surf-cost cost0 --init-surf-cost-only` |
 | `--s` (word) | bbregister:535 | same | `bbregister --init-reg reg.dat --s a --mov func.mgz --t2 --init-surf-cost cost0 --init-surf-cost-only` |
-| `--feat` (word) | bbregister:542 | not shown | it needs FSL's installation (`FSLDIR`) (exit 1: ERROR: cannot find ./a/mri/brainmask (`bbregister --init-reg reg.dat --s a --t2 --reg o.dat --tol 1e-3 --tol1d 1e-2 --nmax 2 --nsub 5 --feat run.feat`)) |
+| `--feat` (word) | bbregister:542 | not shown | it needs FSL's installation (`FSLDIR`) (exit 1: FSLDIR: Undefined variable. (`bbregister --init-reg reg.dat --s a --t2 --reg o.dat --tol 1e-3 --tol1d 1e-2 --nmax 2 --nsub 5 --feat run.feat`)) |
 | `--s-from-reg` (word) | bbregister:564 | same | `bbregister --s-from-reg reg.lta --mov func.mgz --t2 --reg out.dat --init-header --tol 1e-3 --tol1d 1e-2 --nmax 2 --nsub 5` |
 | `--mov` (word) | bbregister:575 | same | `bbregister --init-reg reg.dat --s a --mov func.mgz --t2 --init-surf-cost cost0 --init-surf-cost-only` |
 | `--fwhm` (word) | bbregister:584 | same | `bbregister --init-reg reg.dat --s a --mov func.mgz --t2 --reg out.dat --tol 1e-3 --tol1d 1e-2 --nmax 2 --nsub 5 --fwhm 3` |

@@ -150,12 +150,16 @@ class Hand:
     prints: bool = False
     memory: bool = False
     note: str = ""
+    seconds: float = 0
 
 
 def H(inputs: str, *lines: str, **more) -> tuple[Hand, ...]:
     """Calls written as lines of words."""
     return tuple(Hand(inputs, tuple(ln.split()), **more) for ln in lines)
 
+
+#: FreeSurfer's atlas.
+RB_ALL = "@FS@/average/RB_all_2020-01-02.gca"
 
 #: A short registration.
 BBR = "--init-reg reg.dat --s a --mov func.mgh --t2 --reg o.dat --tol 1e-3 --tol1d 1e-2 --nmax 2 --nsub 5"
@@ -190,11 +194,13 @@ CALLS: dict[str, tuple[Hand, ...]] = {
     "mris_place_surface": H("preaparc", "--white --s subj lh white.preaparc out --outvol-only x.mgh"),
     "mri_vol2vol": H("volumes", "--mov in.mgz --targ like.mgz --fsl x.txt --o o.mgz", "--mov in.mgz --targ like.mgz --fslreg x.txt --o o.mgz",
                      env=(("FSLOUTPUTTYPE", "NIFTI"),)),
-    "mri_normalize": H("normalize", *(f"-seed 1234 {x} in.mgz out.mgz" for x in (
-        "-label ./pts.label", "-lonly ./pts.label", "-label_only ./pts.label", "-labelonly ./pts.label",
-        "-ATLAS @FS@/average/RB_all_2020-01-02.gca t.lta 1"))),
+    "mri_normalize": (
+        *H("normalize", *(f"-seed 1234 {x} ./pts.label in.mgz out.mgz" for x in ("-label", "-lonly", "-label_only", "-labelonly"))),
+        *H("head", f"-seed 1234 -ATLAS {RB_ALL} s/mri/transforms/talairach.lta 5 s/mri/nu.mgz out.mgz", seconds=1500),
+    ),
     "mri_nu_correct.mni": H("volumes", *(f"--i u8.mgz --o o.mgz --n 1 {x}" for x in (
-        "--ants-n3 --no-ants-n3 --ants-n4", "--ants-n4 --mask mask.mgz --mask-dilate 1", "--ants-n4 --ants4-threads-nondetermistic 1"))),
+        "--ants-n3 --no-ants-n3 --ants-n4", "--ants-n4 --ants4-threads-nondetermistic 1", "--n 0 --mask mask.mgz --mask-dilate 1",
+        "--n 0 --ants-n4 --no-ants-n4"))),
     "pctsurfcon": H("plain-subject", "--mov bold.mgh --reg reg.dat --b out --nolog"),
     "bbregister": (
         *H("golden:bbregister", f"{BBR} --fsvol orig", f"{BBR} --tolf 0.01", f"{BBR} --fsl-dof 9"),
@@ -217,13 +223,6 @@ OPEN: dict[str, dict[str, str]] = {
         "it starts dcm2niix on DICOM files (dcm2niix's port is under way)",
     ),
     "mri_robust_template": {"--test": "a test mode of its authors: it writes many files of its own names"},
-    "mri_normalize": {"-ATLAS": "it needs a whole head beside FreeSurfer's atlas"},
-    "mri_nu_correct.mni": {
-        "--mask-dilate": "with N4 always refused (`unexpected argument '-x'`), with N3 it starts MNI's `nu_correct`",
-    }
-    | dict.fromkeys(
-        ("--ants-n3", "--no-ants-n4"), "it starts MNI's own `nu_correct` (N3, Perl), which is not part of larmorx"
-    ),
     "recon-all": {
         "-sbatch": "it submits the run to a cluster with `sbatch`",
         "-grp": "it needs a group of the user's own",

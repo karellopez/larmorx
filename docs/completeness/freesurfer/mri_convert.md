@@ -305,7 +305,7 @@ edited by hand.
 | `-ot csae` | mri_identify.cpp:158 | dead | FreeSurfer has none (code inconsistency (file type recognized but not caught); both end alike: `mri_convert -ot csae in.mgz out.csae` |
 | `-ot m3z` | mri_identify.cpp:159 | same | `mri_convert -ot m3z three.mgz out.m3z` |
 | `-ot m3d` | mri_identify.cpp:159 | same | `mri_convert -ot m3d three.mgz out.m3d` |
-| `-ot cor` | mri_identify.cpp:160 | same | `mri_convert wm.nii wm -ot cor` [FreeSurfer's result now; its stored one was another] |
+| `-ot cor` | mri_identify.cpp:160 | same | `mri_convert wm.nii wm -ot cor` |
 | `-ot minc` | mri_identify.cpp:161 | same | `mri_convert -ot minc in.mgz out.minc` |
 | `-ot mnc` | mri_identify.cpp:161 | same | `mri_convert -ot mnc in.mgz out.mnc` |
 | `-ot spm` | mri_identify.cpp:162 | same | `mri_convert -ot spm in.mgz out.spm` |

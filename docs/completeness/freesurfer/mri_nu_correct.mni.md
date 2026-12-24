@@ -10,19 +10,19 @@ edited by hand.
 |---|---|---|---|
 | the call without the options below | mri_nu_correct.mni | same | `mri_nu_correct.mni --i nu/orig.mgz --o o2/nu.mgz --uchar nu/talairach.xfm --ants-n4` |
 
-## Options (30 of 33)
+## Options (32 of 33)
 
 | Item | In the source | Replica | The call, or what is open |
 |---|---|---|---|
 | `--i` (word) | mri_nu_correct.mni:264 | same | `mri_nu_correct.mni --i nu/orig.mgz --o o2/nu.mgz --uchar nu/talairach.xfm --ants-n4` |
 | `--o` (word) | mri_nu_correct.mni:269 | same | `mri_nu_correct.mni --i nu/orig.mgz --o o2/nu.mgz --uchar nu/talairach.xfm --ants-n4` |
 | `--mask` (word) | mri_nu_correct.mni:274 | same | `mri_nu_correct.mni --i nu/orig.mgz --o o/x.mgz --n 0 --uchar nu/talairach.xfm --mask nu/mask.mgz --no-cleanup` |
-| `--mask-dilate` (word) | mri_nu_correct.mni:279 | not shown | with N4 always refused (`unexpected argument '-x'`), with N3 it starts MNI's `nu_correct` (exit 1: error: unexpected argument '-x' (`mri_nu_correct.mni --i u8.mgz --o o.mgz --n 1 --ants-n4 --mask mask.mgz --mask-dilate 1`)) |
+| `--mask-dilate` (word) | mri_nu_correct.mni:279 | same | `mri_nu_correct.mni --i u8.mgz --o o.mgz --n 1 --n 0 --mask mask.mgz --mask-dilate 1` |
 | `--ants4-threads-nondetermistic` (word) | mri_nu_correct.mni:284 | same | `mri_nu_correct.mni --i u8.mgz --o o.mgz --n 1 --ants-n4 --ants4-threads-nondetermistic 1` |
 | `--ants-n3` | mri_nu_correct.mni:291 | same | `mri_nu_correct.mni --i u8.mgz --o o.mgz --n 1 --ants-n3 --no-ants-n3 --ants-n4` |
 | `--no-ants-n3` | mri_nu_correct.mni:294 | same | `mri_nu_correct.mni --i u8.mgz --o o.mgz --n 1 --ants-n3 --no-ants-n3 --ants-n4` |
 | `--ants-n4` | mri_nu_correct.mni:298 | same | `mri_nu_correct.mni --i nu/orig.mgz --o o2/nu.mgz --uchar nu/talairach.xfm --ants-n4` |
-| `--no-ants-n4` | mri_nu_correct.mni:301 | not shown | it starts MNI's own `nu_correct` (N3, Perl), which is not part of larmorx (exit 1: (`mri_nu_correct.mni --i nu/orig.mgz --o o/x.mgz --ants-n3 --no-ants-n3 --ants-n4 --no-ants-n4 --n abc`)) |
+| `--no-ants-n4` | mri_nu_correct.mni:301 | same | `mri_nu_correct.mni --i u8.mgz --o o.mgz --n 1 --n 0 --ants-n4 --no-ants-n4` |
 | `--ants-no-char` | mri_nu_correct.mni:305 | same | `mri_nu_correct.mni --i nu/float.mgz --o o/f.mgz --uchar nu/talairach.xfm --ants-n4 --ants-no-char` |
 | `--ants-n4-replace-zeros` | mri_nu_correct.mni:309 | same | `mri_nu_correct.mni --i nu/orig.mgz --o o/nu.mgz --uchar nu/talairach.xfm --n 2 --ants-n4 --ants-n4-replace-zeros` |
 | `--no-ants-n4-replace-zeros` | mri_nu_correct.mni:312 | same | `mri_nu_correct.mni --i nu/orig.mgz --o o/nu.mgz --uchar nu/talairach.xfm --n 2 --ants-n4 --ants-n4-replace-zeros --no-ants-n4-replace-zeros` |

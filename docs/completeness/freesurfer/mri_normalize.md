@@ -10,7 +10,7 @@ edited by hand.
 |---|---|---|---|---|---|
 | the call without the options below | mri_normalize.cpp | same | `mri_normalize t1_u8_32.mgz out.mgz` | same |  |
 
-## Options (55 of 56)
+## Options (56 of 56)
 
 | Item | In the source | Replica | The call, or what is open | Clean room | How near, or what it says |
 |---|---|---|---|---|---|
@@ -24,7 +24,7 @@ edited by hand.
 | `-erode` (int) | mri_normalize.cpp:1034 | same | `mri_normalize -seed 1234 -renorm renorm_32.mgz -erode 1 t1_u8_32.mgz out.mgz` | same |  |
 | `-renorm` (word) | mri_normalize.cpp:1040 | same | `mri_normalize -seed 1234 -renorm renorm_u8_16.mgz t1_u8_32.mgz out.mgz` | same |  |
 | `-checknorm` (float, float, word) | mri_normalize.cpp:1046 | same | `mri_normalize -seed 1234 -surface lh.white identity.nofile -checknorm t1_u8_32.mgz 90 120 t1_u8_32.mgz out.mgz` | refused | larmorx does not normalize inside a surface (-surface) yet |
-| `-ATLAS` (int, word, word) | mri_normalize.cpp:1054 | not shown | it needs a whole head beside FreeSurfer's atlas (exit 253: error: MRInormFindControlPoints failed (`mri_normalize -seed 1234 -ATLAS @FS@RB_all_2020-01-02.gca t.lta 1 in.mgz out.mgz`)) | not asked |  |
+| `-ATLAS` (int, word, word) | mri_normalize.cpp:1054 | same | `mri_normalize -seed 1234 -ATLAS @FS@RB_all_2020-01-02.gca s/mri/transforms/talairach.lta 5 s/mri/nu.mgz out.mgz` | refused | larmorx does not mask by an atlas (-atlas) yet |
 | `-C` (word) | mri_normalize.cpp:1066 | same | `mri_normalize -seed 1234 -aseg aseg_u8_32.mgz -c cp.mgz t1_f32_32.mgz out.mgz` | same |  |
 | `-MASK` (word) | mri_normalize.cpp:1072 | same | `mri_normalize -seed 1234 -mask mask_32.mgz t1_u8_32.mgz out.mgz` | same |  |
 | `-NOSKULL` | mri_normalize.cpp:1078 | same | `mri_normalize -seed 1234 -noskull t1_u8_32.mgz out.mgz` | same |  |

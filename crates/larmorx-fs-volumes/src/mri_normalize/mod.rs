@@ -461,7 +461,7 @@ impl Job {
         }
         p.mri_norm_add_file_points(&mut control, 1, Some(result))?;
         if self.o.interior.is_some() {
-            self.from_interiors(p, result, &mut control, whole.as_ref())?;
+            self.add_interiors(p, result, &mut control, whole.as_ref())?;
         }
         drop(whole);
         p.put_out(b"Building bias image\n");
@@ -530,7 +530,7 @@ impl Job {
             // (the field is that of the result so far, and divides the input)
             let mut so_far = result;
             let from = so_far.as_mut().unwrap_or(&mut src);
-            self.from_interiors(p, from, &mut control, None)?;
+            self.add_interiors(p, from, &mut control, None)?;
             let bias = p.mri_build_bias_image(from, &mut control, 0.0, self.threads)?;
             drop(so_far);
             let mut bias = given(p, "the bias field", bias)?;

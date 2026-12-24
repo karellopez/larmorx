@@ -6,6 +6,7 @@ use larmorx_core::defects::{FS_1015, FS_1746};
 use larmorx_fs_core::io::transform::{Map, Transform};
 use larmorx_fs_core::mri::{Mri, types};
 use larmorx_fs_core::process::codes;
+use larmorx_fs_core::sse::mul32;
 use larmorx_fs_core::volume::Dst;
 use larmorx_fs_core::volume::cma::{is_cortex, is_wm};
 use larmorx_fs_core::volume::sample::sample_type;
@@ -195,7 +196,7 @@ impl Job {
 
     /// §2.4, `-interior`: the control points of the white matter inside two surfaces, away from them: all of them, or
     /// with a segmentation those of its white matter and cortex whose intensity is near the target.
-    pub(super) fn from_interiors(
+    pub(super) fn add_interiors(
         &self,
         p: &mut Process,
         m: &Mri,
@@ -260,7 +261,7 @@ impl Job {
         })?;
         let mut all = given(p, "a surface", all)?;
         for v in super::floats_of(&mut all) {
-            *v = (f32::from_le_bytes(*v) * -1.0).to_le_bytes();
+            *v = mul32(f32::from_le_bytes(*v), -1.0).to_le_bytes();
         }
         Ok(all)
     }

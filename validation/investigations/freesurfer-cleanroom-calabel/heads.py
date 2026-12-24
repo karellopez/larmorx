@@ -133,8 +133,11 @@ def inputs(d: Path, name: str) -> list[Path]:
 def atlas_made(name: str, change) -> Path:
     """An atlas made of FreeSurfer's, class by class (kept beside the cases)."""
     out = calabel.ws() / "oracles" / "inputs" / "fs-ca-label-heads" / "atlases" / f"{name}.gca"
-    if not out.is_file():
-        out.parent.mkdir(parents=True, exist_ok=True)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with (out.parent / f"LOCK-{name}").open("w") as lock:  # (cases at once may ask for it)
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if out.is_file():
+            return out
         source = Path(calabel.careg.fill(["{atlas}"])[0]).read_bytes()
         part = out.with_suffix(f".part{os.getpid()}")
         part.write_bytes(change(source))

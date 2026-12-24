@@ -183,7 +183,7 @@ pub(crate) fn by_label(
             scale,
         } = peaks(p, h, &name, most, n)?;
         sc.scale[usize::from(l)] = f64::from(scale);
-        let start = nint(((f64::from(most) - bins.least) / bins.size) as f32) as i32;
+        let start = nint(((f64::from(most) - bins.least) / bins.size) as f32);
         let at = p.histo_find_current_peak(&h, start, 11, 0.2);
         if at < 0 {
             continue;

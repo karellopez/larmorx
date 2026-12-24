@@ -249,6 +249,17 @@ def _limited(
     return code, out, err
 
 
+def _official_freesurfer(command: Sequence[str]) -> bool:
+    """Whether a command starts one of FreeSurfer's own programs, by itself or through a shell or a link; not
+    the unit harness (``fsunit``), which has no licence check."""
+    for word in command[:3]:
+        if "/" in word:
+            path = os.path.realpath(word)
+            if re.search(r"/oracles/freesurfer-\d|/usr/local/freesurfer/", path):
+                return not os.path.basename(path).startswith("fsunit")
+    return False
+
+
 def _execute(
     argv: Sequence[str],
     env: dict[str, str],
@@ -264,6 +275,11 @@ def _execute(
     from larmorx_validation import address_space
 
     command = [str(a) for a in argv]
+    if _official_freesurfer(command):
+        # (its options of debugging may print the licence file: a name, an address, a key)
+        from larmorx_validation.parity import freesurfer_words
+
+        freesurfer_words.refuse(command[1:], env)
     report = None
     if peak:
         if timeout is not None:

@@ -18,6 +18,12 @@ from freesurfer_inputs import (  # noqa: F401  (make: the calls' inputs)
     sample_names,
 )
 
+#: Programs a call of which takes FreeSurfer many minutes on a whole head: no new call is made there.
+LONG = frozenset(
+    ("mri_ca_register", "mri_ca_label", "mri_em_register", "mris_sphere", "mris_register", "mris_fix_topology",
+     "mris_topo_fixer", "mris_place_surface", "mris_expand", "mris_ca_label", "mris_remesh"),
+)  # fmt: skip
+
 #: Every replica, in recon-all's order (the scripts' helpers and what fMRIPrep and sMRIPrep call last).
 ORDER = [
     "recon-all",
@@ -108,6 +114,8 @@ ORDER = [
     "mri_coreg",
     "mri_segreg",
     "bbregister",
+    "fslregister",
+    "mni152reg",
     "mri_fwhm",
     "mris_expand",
     "rca-base-init",
@@ -215,6 +223,11 @@ CALLS: dict[str, tuple[Hand, ...]] = {
 MEMORY_DEFECTS = {
     "FS-722": "the image's header, which holds an address and a file number of the program"
 }
+
+#: A script's options for tcsh's own trace (`set echo`): FreeSurfer writes every line of the script it reads to standard error. That is no
+#: result of the script; larmorx says so and names each program it starts (the orchestrator's decision, 2026-12-24). Standard error is not compared.
+TRACE = frozenset(("-debug", "--debug", "-echo", "-verbose", "--test-debug"))
+TRACED = "tcsh's echo of the script's own lines on standard error is no result of it: larmorx names each program it starts there; the rest the same"
 
 #: Why a row is still open, where the last call's own words do not say it.
 OPEN: dict[str, dict[str, str]] = {

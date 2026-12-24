@@ -6,7 +6,7 @@
 //! <folder>`: every `*.label` of a folder, in the names' order): the first file's first line (its
 //! words, one blank between them), the sum of the files' second lines, then the files' other lines as
 //! they are; `Done`. The output's folder is made. A vertex two labels hold stays twice. `-verbose`,
-//! `-echo` and `-debug` ask for tcsh's trace, which is not reproduced (a line says so).
+//! `-echo` and `-debug` ask for tcsh's trace: the programs it starts are named instead (`Sh::trace_on`).
 //!
 //! FreeSurfer's defects, corrected by default: FS-1972 (every run says `getpwdcmd: Command not
 //! found.`), FS-1973 (a label whose last line has no new line: its last vertex and the next label's
@@ -76,10 +76,7 @@ fn main(sh: &mut Sh, args: &[String]) -> Flow {
                 }
             }
             "-verbose" | "-echo" | "-debug" => {
-                let _ = writeln!(
-                    sh.err,
-                    "larmorx: {NAME} {flag}: tcsh's trace of each command it runs is not printed (not reproduced)"
-                );
+                sh.trace_on();
             }
             "-version" => {
                 sh.say(VERSION);

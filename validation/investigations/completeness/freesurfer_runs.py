@@ -16,13 +16,16 @@ import os
 import re
 import shlex
 import shutil
+import struct
 import subprocess
 import tempfile
+import zlib
 from collections import defaultdict
 from pathlib import Path
 
 import nibabel as nb
 import numpy as np
+from freesurfer_head import NEVER, Head
 from larmorx_validation import oracle_cache
 from larmorx_validation.freesurfer.blackbox import split_notices, status
 from larmorx_validation.freesurfer.files import Context, compare, kind_of, mask_text
@@ -49,6 +52,8 @@ class Call:
     outputs: int
     code: int
     command: str
+    #: the bytes of its largest input that could be a head's
+    largest: int = 0
 
 
 #: The files of a call an added option may name.
@@ -97,6 +102,16 @@ def index(store: Store, programs: set[str], saved: Path | None = None) -> dict[s
         raw = json.loads(saved.read_text(encoding="utf-8"))
         return {p: [Call(**c) for c in v] for p, v in raw.items()}
     out: dict[str, list[Call]] = defaultdict(list)
+    sizes: dict[str, int] = {}
+
+    def size(sha: str) -> int:
+        if sha not in sizes:
+            try:
+                sizes[sha] = store.blob_path(sha).stat().st_size
+            except OSError:
+                sizes[sha] = 0
+        return sizes[sha]
+
     for f in sorted((store.root / "entries").glob("*/*.json")):
         try:
             e = json.loads(f.read_text(encoding="utf-8"))
@@ -107,7 +122,7 @@ def index(store: Store, programs: set[str], saved: Path | None = None) -> dict[s
             e.get("policy", {}).get("family") != "freesurfer"
             or p not in programs
             or e.get("disputed")
-            or e.get("runner") == "completeness"  # (this table's own changed calls)
+            or str(e.get("runner")).startswith("completeness")  # (this table's own changed calls)
         ):
             continue
         r = e["result"]
@@ -119,6 +134,9 @@ def index(store: Store, programs: set[str], saved: Path | None = None) -> dict[s
                 len(r["outputs"]),
                 r["returncode"],
                 e["command"],
+                max(
+                    (size(i["sha256"]) for i in e["inputs"] if i["suffix"] not in NEVER), default=0
+                ),
             )
         )
     if saved is not None:
@@ -126,6 +144,36 @@ def index(store: Store, programs: set[str], saved: Path | None = None) -> dict[s
             json.dumps({p: [vars(c) for c in v] for p, v in out.items()}), encoding="utf-8"
         )
     return out
+
+
+def of_a_head(blob: Path, suffix: str) -> bool:
+    """Whether a file is a whole head's: a volume of some millions of voxels, a surface or overlay of 50,000 vertices."""
+    if suffix in NEVER:
+        return False
+    try:
+        with blob.open("rb") as f:
+            raw = f.read(65536)
+        size = blob.stat().st_size
+    except OSError:
+        return False
+    if raw[:2] == b"\x1f\x8b":
+        with contextlib.suppress(zlib.error):
+            raw = zlib.decompressobj(31).decompress(raw, 1024)
+    if suffix in (".mgz", ".mgh") and len(raw) > 20:
+        dims = struct.unpack(">5i", raw[:20])[1:]
+        n = int(np.prod([max(1, d) for d in dims]))
+        return n >= 4_000_000 or (dims[1] == dims[2] == 1 and dims[0] >= 50_000)
+    if suffix in (".nii", ".nii.gz") and len(raw) > 56:
+        for order in "<>":
+            dims = struct.unpack(f"{order}8h", raw[40:56])
+            if 1 <= dims[0] <= 7:
+                return int(np.prod([max(1, d) for d in dims[1 : dims[0] + 1]])) >= 4_000_000
+        return False
+    if raw[:3] == b"\xff\xff\xfe":
+        return size > 2_000_000
+    if raw[:3] == b"\xff\xff\xff":
+        return size > 200_000
+    return suffix in (".label", ".annot") and size > 400_000
 
 
 @dataclasses.dataclass
@@ -229,6 +277,7 @@ def official_run(
     prep: rerun.Prepared,
     entry: dict,
     timeout: float,
+    runner: str = "completeness",
 ):
     """An official program run (through the cache), never with a diagnostic setting."""
     if any("diag" in w.lower() for w in argv[1:]) or any(k.startswith("DIAG") for k in env):
@@ -238,7 +287,7 @@ def official_run(
     policy = entry.get("policy", {})
     core.begin_case("completeness")
     return oracle_cache.run(
-        argv, env=env, cwd=cwd, outputs=folders, inputs=files, timeout=timeout, runner="completeness",
+        argv, env=env, cwd=cwd, outputs=folders, inputs=files, timeout=timeout, runner=runner,
         policy=oracle_cache.Policy(
             threads=1, family="freesurfer", formats="freesurfer",
             volatile=(USAGE, *(tuple(v) if isinstance(v, list) else v for v in policy.get("volatile", ()))),
@@ -282,44 +331,6 @@ def _folders(entry: dict, prep: rerun.Prepared) -> None:
             )
 
 
-def _nested(entry: dict, values: dict[str, str], cwd: Path) -> None:
-    """The folders of a call inside its working folder: the cache keeps each as a place of its own (``w/a.ae``: the place
-    ``w``) and lays it out beside the working folder; a link of its name leads there."""
-
-    def link(head: str, target: Path) -> None:
-        path = cwd / head
-        if (
-            not head
-            or head == "."
-            or path.is_symlink()
-            or path == target
-            or ".." in Path(head).parts
-        ):
-            return
-        if path.is_dir() and not any(path.iterdir()):
-            path.rmdir()
-        if not path.exists():
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.symlink_to(target, target_is_directory=True)
-            return
-        for q in target.rglob("*"):
-            to = path / q.relative_to(target)
-            if q.is_file() and not to.exists():
-                to.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(q, to)
-
-    for item in entry["inputs"]:
-        name, at = item.get("relative"), item.get("at") or ""
-        m = re.match(r"\{(\w+)\}/(.*)", at)
-        if name and m and m[1] != "cwd" and name.endswith("/" + m[2]):
-            link(name[: -len(m[2]) - 1], Path(values[m[1]]))
-    for place in entry["places"]:
-        b = place.get("basename", "")
-        named = any(w == b or w.startswith(b + "/") for w in entry["template"]) if b else False
-        if place["kind"] == "directory" and place["name"] != "cwd" and named:
-            link(b, Path(values[place["name"]]))
-
-
 class Replays:
     """Calls of the cache given to a candidate (a command that ends before the program's name)."""
 
@@ -327,10 +338,12 @@ class Replays:
         self.store, self.work, self.texts = store, work, texts
 
     def run(self, call: Call, program: str, candidate: list[str], timeout: float,
-            edit: Edit | None = None, official: Path | None = None, again: bool = False) -> tuple[Side, Side, tuple]:  # fmt: skip
+            edit: Edit | None = None, official: Path | None = None, again: bool = False,
+            head: Head | None = None) -> tuple[Side, Side, tuple]:  # fmt: skip
         """FreeSurfer's side, the candidate's, and what the entry says changes from run to run. ``edit``: other words
         for the call, on its inputs, which FreeSurfer (``official``) then runs too. ``again``: where larmorx's result is not the
-        stored one, FreeSurfer runs once more (``self.varies`` says what that showed)."""
+        stored one, FreeSurfer runs once more (``self.varies`` says what that showed). ``head``: the call's small files
+        replaced by that head's (``self.replaced``: how many), which FreeSurfer then runs on too."""
         entry = self.store.read(call.key)
         if entry is None:
             raise LookupError(call.key)
@@ -348,14 +361,21 @@ class Replays:
                 env.setdefault("USER", "probe")
                 env.setdefault("HOME", str(prep.home) if getattr(prep, "home", None) else str(root))
                 cwd = Path(values["cwd"]) if entry["parts"].get("cwd") else root
-                if entry["parts"].get("cwd"):
-                    _nested(entry, values, cwd)
+                if head is not None:
+                    self.replaced = 0
+                    for item in prep.inputs:
+                        if root in item.path.parents and (q := head.of(item.path)) is not None:
+                            item.path.unlink()
+                            shutil.copyfile(q, item.path)
+                            self.replaced += 1
+                    if not self.replaced:
+                        raise LookupError("the call reads no file a head has")
                 if edit is not None:
                     args = edit.of(args, cwd, self.texts)
                 before = core._snapshot(prep)
                 keep = top / side
                 keep.mkdir()
-                if side == "freesurfer" and edit is None:
+                if side == "freesurfer" and edit is None and head is None:
                     done = core._replay(self.store, entry, prep, args)
                 elif side == "official":
                     if any("diag" in w.lower() for w in args):
@@ -376,6 +396,7 @@ class Replays:
                         prep,
                         entry,
                         timeout,
+                        "completeness" if head is None else "completeness-head",
                     )
                 else:
                     p = subprocess.run(
@@ -406,6 +427,7 @@ class Replays:
             self.varies = ""
             if (
                 official is not None
+                and head is None
                 and edit is None
                 and again
                 and any(self.last)

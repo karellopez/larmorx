@@ -44,6 +44,8 @@ for third-party code first; none found so far: the files below are MGH's own; Ge
 | `src/mri_segreg/usage.txt` | `mri_segreg/mri_segreg.cpp` 1602-1627 (`print_usage`) | the text as it is |
 | `src/bbregister/main.rs`, `options.rs` | `scripts/bbregister` 1-1224; `scripts/IsLTA`, `scripts/reg2subject`, `scripts/stem2fname` (functions here) (queue item 3.5-34, relay 5 of track G) | tcsh on the volume crate's shell model; `tkregister2_cmdl` (another licence), `mri_fwhm`, `fslregister`, `spmregister`, `mni152reg` started as programs of their own |
 | `src/bbregister/help.txt` | the installed `bin/bbregister` after `BEGINHELP` (`scripts/bbregister.help.xml` as its build prints it) | copied as it is |
+| `src/fslregister/main.rs`, `src/mni152reg/main.rs` | `scripts/fslregister` 1-832, `scripts/mni152reg` 1-278; `scripts/fname2stem` (a function here) (relay 10 of track G) | tcsh on the volume crate's shell model; FSL's programs are never linked (`src/fslregister/fsl.rs`, larmorx's own: where they are looked for) |
+| `src/fslregister/usage.txt`, `help.txt`, `src/mni152reg/usage.txt`, `help.txt` | what the installed scripts print (their `echo` lines and what follows `BEGINHELP`) | copied as they are |
 | `src/mris_expand/main.rs` | `mris_expand/mris_expand.cpp` 1-486 (`main`, `get_option`, `usage_exit`) (queue item 3.5-24, relay 6 of track G) | the expansion is fs.deform's `growth`; `-tmap random` draws from larmorx-core's `ranlux` (clean room) |
 | `src/mris_curvature_stats/{main,options,filters,stats}.rs` | `mris_curvature_stats/mris_curvature_stats.cpp` 1-3386 (`main`, `get_option`, `outputFileNames_create`, `outputFiles_open`, `outputFiles_close`, `LABEL_RipSurface`, `surface_applyFilter`, `MRIS_surfaceRipFlags_filter[Vertex]`, `MRIS_curvatureStats_analyze`, `MRIS_curvatures_prepare`, `MRISvertexAreaPostProcess`, `MRIS_minMaxCurve_report`, `MRISminMaxCurvaturesSearch`, `MRIS_surfaceIntegrals_report`, `MRIS_surfaceIntegral_compute`, `LABEL_save`, `MRISvertexCurvature_set`, `histogram_wrapper`, `histogram_create`, `AlmostEqual2sComplement`) (queue item 3.5-18, relay 2 of track F) | the whole program; FS-1623 to FS-1634 |
 | `src/mris_curvature_stats/help.txt` | the string of `print_help` in `mris_curvature_stats.cpp` | copied as it is (the help's text) |
@@ -84,6 +86,7 @@ for third-party code first; none found so far: the files below are MGH's own; Ge
 - `mri_surf2surf`: FS-1911 to FS-1924 follow D13 (FS-1914 an error in both modes); the nearest vertices are searched on the threads.
 - `mri_segreg`: FS-1925 to FS-1939 and FS-2050 to FS-2053 follow D13; `DIAG_NO`'s watched vertex is not printed by the evaluations.
 - `bbregister`: FS-2054 to FS-2056 follow D13; every step runs on larmorx's threads (FreeSurfer's script asks for one).
+- `fslregister`, `mni152reg`: FS-2234 to FS-2236 follow D13; without FreeSurfer's installation the default takes FSL's schedules and programs from the user's FSL, or larmorx's own FLIRT and BET as programs of their own.
 - `mris_expand`: FS-2057 to FS-2068 follow D13; `-W` (a log, snapshots, the targets) is written from the source and not compared (it sets a diagnostic flag); the address of a map is printed as 1.
 - `mris_volmask`: FS-1698, FS-1699 and FS-1900 to FS-1910 follow D13; the lines of `--parallel`'s threads come in the
   surfaces' order.

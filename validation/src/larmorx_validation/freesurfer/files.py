@@ -117,6 +117,8 @@ RUN_LINES: tuple[str | tuple[str, str], ...] = (
     (r"(?m)^(exec_time_sec |[\w-]+-Run-Time-(?:Sec|Hours|Min) )\S+$", r"\1…"),
     # a script's temporary folder, named after its process number
     (r"(\btmp\.[\w-]+\.)\d{4,}\b", r"\1…"),
+    # ... or drawn at random (fs_temp_dir, fs_temp_file)
+    (r"(\btmp\.)[A-Za-z0-9]{6}(?![A-Za-z0-9])", r"\1…"),
     (r"(\btsec )[0-9.e+-]+", r"\1…"),
     (r"(\btook )\d+ minutes and \d+ seconds", r"\1…"),
     (r"(\b(?:took|finished in) )[0-9.e-]+( (?:hours|minutes|seconds|min|sec)\b)", r"\1…\2"),

@@ -187,14 +187,15 @@ def from_tcsh(raw: str) -> list[Option]:
 
     for i, ln in enumerate(lines, 1):
         code = ln.split("#", 1)[0] if ln.lstrip().startswith("#") else ln
-        m = re.match(r"""\s*case\s+["']?(-[^"':\s]*)["']?\s*:(.*)""", code)
+        # (tcsh takes a case without its colon too: recon-all's "-threads")
+        m = re.match(r"""\s*case\s+["']?(-[^"':\s]*)["']?\s*(?::(.*)|$)""", code)
         if m:
             if body and any(b.strip() for b in body):
                 close()
             if not names:
                 at = i
             names.append(m[1])
-            if m[2].strip():
+            if (m[2] or "").strip():
                 body.append(m[2])
         elif re.match(r"\s*(breaksw|endsw)", code):
             close()
@@ -222,12 +223,18 @@ def from_argparse(raw: str) -> list[Option]:
 def from_interface(raw: str) -> list[Option]:
     """The options of ``CommandLineInterface`` (``mris_volmask``)."""
     text = without_comments(raw)
+    held = dict(re.findall(r'std::string\s+(\w+)\s*=\s*"([^"]*)"', text))
     out = []
-    for m in re.finditer(r'AddOption(\w+)\s*\(\s*"([^"]+)"', text):
+    for m in re.finditer(r'AddOption(\w+)\s*\(\s*(?:"([^"]+)"|\(([^()]+)\)\.c_str\(\))', text):
+        # (a name put together from strings: `(ssurf+"pial").c_str()`)
+        name = m[2] or "".join(
+            w.strip()[1:-1] if w.strip().startswith('"') else held.get(w.strip(), "?")
+            for w in m[3].split("+")
+        )
         k = {"Int": ("int",), "Float": ("float",), "Double": ("float",), "String": ("word",)}.get(
             m[1], ()
         )
-        out.append(Option((f"--{m[2]}",), text.count("\n", 0, m.start()) + 1, k))
+        out.append(Option((f"--{name}",), text.count("\n", 0, m.start()) + 1, k))
     return out
 
 
@@ -248,9 +255,24 @@ def options_of(source: Path) -> list[Option]:
     raw = source.read_text(encoding="utf-8", errors="replace")
     if source.suffix in (".cpp", ".c"):
         got = from_argparse(raw) or from_interface(raw) or from_chain(raw)
+        got += version_options(raw, got)
     else:
         got = from_tcsh(raw) or from_python(raw)
     return sorted(got, key=lambda o: o.line)
+
+
+def version_options(raw: str, got: list[Option]) -> list[Option]:
+    """``--version`` and ``--all-info``, which the shared code reads before the program's own parser
+    (``handleVersionOption``), where the parser does not name them itself."""
+    m = re.search(r"\bhandleVersionOption\s*\(", without_comments(raw))
+    if m is None:
+        return []
+    have = {n.lower() for o in got for n in o.names}
+    line = raw.count("\n", 0, m.start()) + 1
+    pairs = (("--version", "-version"), ("--all-info", "-all-info"))
+    left = [tuple(n for n in names if n not in have) for names in pairs]
+    # (`letter`: no value's word belongs to them)
+    return [Option(names, line, letter=True) for names in left if names]
 
 
 def words_of(source: Path, options: list[Option]) -> list[tuple[Option, str, int]]:
@@ -270,7 +292,7 @@ def words_of(source: Path, options: list[Option]) -> list[tuple[Option, str, int
         seen.add((o.names, m[2]))
         out.append((o, m[2], text.count("\n", 0, m.start()) + 1))
     # a value compared where it is read (`strcmp(pargv[0], "word")` in the option's own branch)
-    lines = sorted((o.line, o) for o in options if not o.letter)
+    lines = sorted(((o.line, o) for o in options if not o.letter), key=lambda x: x[0])
     for m in re.finditer(
         rf'{COMPARE}\s*\(\s*(?:pargv\[0\]|argv\[2\]|argv\[i\s*\+\s*1\])\s*,\s*"([^"\s]+)"', text
     ):

@@ -33,6 +33,7 @@ use std::path::Path;
 use larmorx_core::cfmt;
 use larmorx_core::defects::FS_1017;
 use larmorx_freesurfer_core::affine::float_to_int;
+use larmorx_freesurfer_core::cstdout;
 use larmorx_freesurfer_core::diag::{DIAG_WRITE, diag_init, verbose_on};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{
@@ -96,6 +97,9 @@ const ASEG_WM_LABELS: [i32; 2] = [2, 41];
 /// `DEFAULT_DESIRED_WHITE_MATTER_VALUE` as the `float` the normalisations take.
 const WM: f32 = DEFAULT_DESIRED_WHITE_MATTER_VALUE as f32;
 
+/// The status of a program a segmentation fault ended, as a shell reports it.
+pub(super) const SEGFAULT: i32 = 139;
+
 /// `mri_normalize`'s entry point: its original arguments (without the program's name), the
 /// settings, the two streams; the exit status. The notices of the run follow on standard error
 /// (`larmorx: ...`).
@@ -104,14 +108,18 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
     g.threads = larmorx_freesurfer_core::romp::run_threads(settings.threads);
     // the process's own standard error, as the C library's perror sees it
     g.stderr.read_write = larmorx_freesurfer_core::system::stderr_read_write();
+    let streams = cstdout::streams(&g, out);
     let status = {
         let mut terr = log::TrackedErr::new(&g, &mut *err);
-        match main(&mut g, args, settings, out, &mut terr) {
+        let mut cerr = streams.err(&mut terr);
+        let mut cout = streams.out();
+        match main(&mut g, args, settings, &mut cout, &mut cerr) {
             Ok(()) => 0,
             Err(f) => f.status(),
         }
     };
-    let _ = out.flush();
+    // (a crash loses what the C library still holds of standard output)
+    streams.finish(i32::from(status) == SEGFAULT && g.notices.reproduce());
     g.notices.print(err);
     status
 }
@@ -171,7 +179,7 @@ fn ff(v: f64, w: usize, p: usize) -> String {
     cfmt::pad(&cfmt::f(v, p), w)
 }
 
-/// FS-1017: a volume `main` uses after a step that gave none.
+/// FS-1017: a volume `main` uses after a step that gave none (`reproduce`: FreeSurfer's crash, status 139).
 fn need<T>(g: &mut Globals, err: &mut dyn Write, v: Option<T>, step: &str) -> Result<T, Fatal> {
     match v {
         Some(v) => Ok(v),
@@ -180,6 +188,9 @@ fn need<T>(g: &mut Globals, err: &mut dyn Write, v: Option<T>, step: &str) -> Re
                 &FS_1017,
                 format!("mri_normalize: {step} gave no volume, which FreeSurfer uses (a crash)"),
             );
+            if g.notices.reproduce() {
+                return Err(Fatal::Exit(SEGFAULT));
+            }
             let _ = writeln!(
                 err,
                 "mri_normalize: {step} gave no volume (FreeSurfer crashes here)"

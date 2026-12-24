@@ -1,0 +1,8 @@
+
+mni152reg --s subject
+
+  --1 : register to 1mm target (instead of 2mm)
+  --o outreg : explicity set output
+  --sym : register to FSL symmetric target
+  --save-vol : sample orig to output space
+

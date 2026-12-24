@@ -71,6 +71,8 @@ pub struct Sh<'a> {
     pub cwd: PathBuf,
     /// The folders `pushd` saved.
     pub stack: Vec<PathBuf>,
+    /// `--debug`: each program the script starts is named on standard error ([`Sh::starts`]).
+    pub trace: bool,
     pub out: &'a mut dyn Write,
     pub err: &'a mut dyn Write,
 }
@@ -150,6 +152,7 @@ impl<'a> Sh<'a> {
             env: settings.env.clone(),
             cwd,
             stack: Vec::new(),
+            trace: false,
             out,
             err,
         }
@@ -157,6 +160,31 @@ impl<'a> Sh<'a> {
 
     pub fn reproduce(&self) -> bool {
         self.g.notices.reproduce()
+    }
+
+    /// `--debug` (`-debug`, `-verbose`, `-echo`): FreeSurfer's scripts echo their own source line by line (tcsh's `set
+    /// echo`), which is no result of theirs; larmorx's say so once and name each program they start, both modes alike.
+    pub fn trace_on(&mut self) {
+        if !self.trace {
+            let _ = writeln!(
+                self.err,
+                "larmorx: {}: each program it starts is named here; tcsh's echo of the script's own lines is not reproduced",
+                self.name
+            );
+        }
+        self.trace = true;
+    }
+
+    /// The line of a program about to start, after [`Sh::trace_on`].
+    pub fn starts(&mut self, prog: &str, args: &[String]) {
+        if self.trace {
+            let _ = writeln!(
+                self.err,
+                "larmorx: {}: {prog} {}",
+                self.name,
+                args.join(" ")
+            );
+        }
     }
 
     /// A notice of the script's.
@@ -361,6 +389,7 @@ impl<'a> Sh<'a> {
     pub fn tee_program(&mut self, lf: &Log, prog: &str, args: &[String], timed: bool) -> (u8, u8) {
         self.teeing(lf, |sh, sink| {
             let go = |sh: &mut Self| {
+                sh.starts(prog, args);
                 let settings = sh.settings();
                 let status = match crate::PROGRAMS.iter().find(|p| p.name == prog) {
                     Some(p) => (p.run)(args, &settings, &mut Given(&mut *sink), &mut *sh.err),
@@ -665,6 +694,7 @@ impl<'a> Sh<'a> {
     /// (its standard error goes to the script's); a name that is none of them: tcsh's `<name>:
     /// Command not found.`, status 1.
     pub fn run(&mut self, prog: &str, args: &[String]) -> (u8, Vec<u8>) {
+        self.starts(prog, args);
         let settings = self.settings();
         let mut buf = Vec::new();
         let status = match crate::PROGRAMS.iter().find(|p| p.name == prog) {
@@ -713,6 +743,7 @@ impl<'a> Sh<'a> {
         alone: bool,
         sink: &mut dyn FnMut(&[u8]),
     ) -> u8 {
+        self.starts(prog, args);
         let settings = self.settings();
         let pipe = std::cell::RefCell::new(Pipe::default());
         let to = std::cell::RefCell::new(sink);

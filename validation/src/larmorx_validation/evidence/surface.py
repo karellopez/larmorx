@@ -74,7 +74,12 @@ PALETTES = {"folds": folds, "sequential": sequential, "diverging": diverging}
 
 
 def picture(
-    xyz: np.ndarray, faces: np.ndarray, colour: np.ndarray, rot: np.ndarray, size: int = 480
+    xyz: np.ndarray,
+    faces: np.ndarray,
+    colour: np.ndarray,
+    rot: np.ndarray,
+    size: int = 480,
+    ball: bool = False,
 ) -> np.ndarray:
     """A still of a mesh (RGBA): orthographic, lit from the viewer, as the site's viewer draws it: every
     face sampled more finely than a pixel, the nearest sample of each pixel kept, at twice the
@@ -83,7 +88,8 @@ def picture(
     centre = (xyz.min(0) + xyz.max(0)) / 2.0
     p = (xyz - centre) @ rot.T
     half = 1.06 * float(np.abs(p[:, :2]).max())
-    light = np.clip(normals(xyz, faces) @ rot.T[:, 2], 0, 1)
+    # a sphere is lit by its places (a folded face's own normal points inwards)
+    light = np.clip((unit(xyz) if ball else normals(xyz, faces)) @ rot.T[:, 2], 0, 1)
     shade = (0.45 + 0.6 * light)[:, None] * colour
     corners = p[faces]
     side = np.linalg.norm(corners - np.roll(corners, 1, axis=1), axis=2).max(1)
@@ -216,7 +222,9 @@ class Surface:
             colour = PALETTES[p["palette"]](value.astype(np.float64), p["range"])
         else:
             colour = sequential(value.astype(np.float64), rng)
-        return still(self.ctx, picture(xyz.astype(np.float64), self.faces, colour, rot))
+        return still(
+            self.ctx, picture(xyz.astype(np.float64), self.faces, colour, rot, ball=bool(own))
+        )
 
 
 # -------------------------------------------------------------------------------- measures

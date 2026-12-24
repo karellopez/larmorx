@@ -154,7 +154,7 @@ def example(ctx: core.Context, ex_id: str, call: str, entry, sides: list[Side], 
         1.0,
         "sequential",
         "",
-        "the vertices of a face that points inwards: the unfolding's faults",
+        "the faces that point inwards, the unfolding's faults, with the four rings of vertices around them, paler",
     )
     sf.add(
         "in",
@@ -166,8 +166,14 @@ def example(ctx: core.Context, ex_id: str, call: str, entry, sides: list[Side], 
     )
 
     def marks(x: np.ndarray) -> np.ndarray:
+        """1 at the vertices of a folded face, less in the four rings around (a folded face is tiny on a
+        sphere: without them nothing would be seen)."""
         m = np.zeros(len(x), dtype="<f4")
         m[faces[surface.folded(x, faces)].reshape(-1)] = 1.0
+        for _ in range(4):
+            ring = np.zeros(len(x), dtype="<f4")
+            np.maximum.at(ring, faces.reshape(-1), np.repeat(m[faces].max(1), 3) * np.float32(0.8))
+            m = np.maximum(m, ring)
         return m
 
     for s in sides:
@@ -240,7 +246,7 @@ def example(ctx: core.Context, ex_id: str, call: str, entry, sides: list[Side], 
         x["map"]["scale"] = 0.0 if x["same"] else scale
         if x is clean:
             # the vertex the page opens with: one that faces the reader, where the two spheres differ most
-            towards = surface.normals(ball["fs"], faces) @ surface.camera(hemi, "lateral")[2]
+            towards = surface.unit(ball["fs"]) @ surface.camera(hemi, "lateral")[2]
             start = int(np.argmax(np.where(towards > 0.75, x["values"], -1.0)))
         same, m = x.pop("same"), x["map"]
         x.pop("values", None)
@@ -365,7 +371,7 @@ def examples(ctx: core.Context) -> tuple[list[dict], list]:
         example(ctx, "quick-ds000005", "quick", q, sq, "ds000005-sub-01", "lh", title="recon-all's quick call: the same hemisphere before its holes are repaired",
                 command="mris_sphere -q -p 6 -a 128 -seed 1234 lh.inflated.nofix lh.qsphere.nofix", limit=0.5449,
                 summary="Earlier in recon-all the surface still has holes and handles, places where the white matter was cut wrongly. The quick call lays that surface out roughly; faces that stay folded on "
-                "this sphere show the next program where the holes are. Paint the spheres with *Folded faces* to see them.",
+                "this sphere show the next program where the holes are. Paint the spheres with *Folded faces* to see them, and draw them on the inflated surface to see where on the cortex they lie.",
                 shows="The replica gives FreeSurfer's sphere, every coordinate. The clean room's lies {clean:.2f} mm from it on average; FreeSurfer's own answer moves {own} mm when the last bit of 1 % of "
                 "the input's vertices changes."),
     ]  # fmt: skip

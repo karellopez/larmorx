@@ -1,14 +1,14 @@
 # Parity: FreeSurfer mri_info: the clean room
 
-**All cases agree.** 32 cases on the `standard` tier: 32 pass, 0 rejected by both, 0 expected divergences, 0 failures.
+**All cases agree.** 33 cases on the `standard` tier: 33 pass, 0 rejected by both, 0 expected divergences, 0 failures.
 
 - **Validated:** larmorx freesurfer mri_info (the clean room, crates/larmorx-fs-volumes)
 - **Reference:** FreeSurfer 8.2.0's mri_info, run beside larmorx in a folder made for the case
 - **Test data:** larmorx-testdata `52e371aab0ac`, tier `standard`
-- **Generated:** 2026-12-23 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-mri-info --tier standard`
-- **Original programs:** 5414 runs: 0 from the oracle cache, 5414 run (5414 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
+- **Generated:** 2026-12-24 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-mri-info --tier standard`
+- **Original programs:** 5473 runs: 0 from the oracle cache, 5473 run (5473 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
-**Compared:** 342 chosen lines (every option, message and voxel type), seeded lines on seeded volumes, and recon-all's own calls on the recorded heads, the last also with recon-all's log.
+**Compared:** 400 chosen lines (every option, message and voxel type), seeded lines on seeded volumes, and recon-all's own calls on the recorded heads, the last also with recon-all's log.
 
 **Time** of one call by the clock, FreeSurfer's and larmorx's, one thread, 256³ voxels, the program's start included (medians of 7 calls in turns, other jobs on the machine): `orig.mgz` 64 and 34 ms; `orig.mgz --stats` 274 and 96 ms; `orig.mgz --voxvolsum` 413 and 83 ms; `orig.mgz --entropy` 298 and 102 ms; `float.mgh` 3 and 2 ms; `float.mgh --stats` 548 and 117 ms; `float.mgh --voxvolsum` 574 and 456 ms; `float.mgh --entropy` 474 and 116 ms.
 
@@ -24,7 +24,7 @@
 | Category | Cases | Pass | Both reject | Expected divergence | Fail |
 |---|---|---|---|---|---|
 | defects | 1 | 1 | 0 | 0 | 0 |
-| lines | 9 | 9 | 0 | 0 | 0 |
+| lines | 10 | 10 | 0 | 0 | 0 |
 | random | 4 | 4 | 0 | 0 | 0 |
 | recorded | 18 | 18 | 0 | 0 | 0 |
 
@@ -32,7 +32,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (5c316f9a42e9) |
+| larmorx | 0.1.0rc1 (8eb5062cfc97) |
 | larmorx-testdata | 52e371aab0ac |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -55,6 +55,7 @@ The clean room was written from `specs/mri_info.md` and runs of FreeSurfer's pro
 | `nans` | pass | 2/2 | voxels that are not finite |
 | `messages` | pass | 2/2 | the usage, the help, the versions and the errors |
 | `nifti` | pass | 2/2 | NIfTI files, compressed files and pairs, with and without FreeSurfer's extension |
+| `morphs` | pass | 2/2 | the report of a morph, by its name |
 | `diagnostics` | pass | 2/2 | --diag-debug: the library's lines and the report's digits |
 | `defects` | pass | 1/1 | FS-1146, FS-1147, FS-1149 to FS-1152 |
 | `random-smoke` | pass | 2/2 | 150 seeded lines on seeded volumes |

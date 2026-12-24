@@ -10,9 +10,10 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 
 It has **a clean room** (`crates/larmorx-fs-volumes`, Apache-2.0) in `pip install larmorx`, written from
 [`specs/mri_add_xform_to_header.md`](../../specs/mri_add_xform_to_header.md) and runs of FreeSurfer's program only
-([PROVENANCE](../../crates/larmorx-fs-volumes/PROVENANCE.md)). `implementation="auto"` (the default) and `"clean-room"`
-run it. Its replica belongs to a package of its own, `larmorx-freesurfer`, which is not released yet: until then
-`"replica"` raises `NotImplementedError` in Python and ends the command with exit status 127.
+([PROVENANCE](../../crates/larmorx-fs-volumes/PROVENANCE.md)). `implementation="clean-room"` runs it. `"replica"` runs
+FreeSurfer's exact replica, the program of a package of its own, `larmorx-freesurfer` (built from `crates-freesurfer/`
+until its first release), and `"auto"` (the default) takes the replica where that program is found. Without it
+`"replica"` raises `larmorx.ReplicaNotFoundError` in Python and ends the command with exit status 127.
 
 With `upstream_defects="reproduce"` it gives FreeSurfer's exit status, output, messages and files on every case compared
 ([the record](../validation/freesurfer-add-xform.md)). By default it differs only where a defect below is corrected.
@@ -23,7 +24,7 @@ file, as FreeSurfer writes it.
 
 ## Python
 
-`lx.freesurfer.mri_add_xform_to_header(transform, volume, output=None, *, name_only=False, implementation="auto", upstream_defects="fix")`
+`lx.freesurfer.mri_add_xform_to_header(transform, volume, output=None, *, name_only=False, implementation="auto", rounding="auto", upstream_defects="fix")`
 
 ```python
 import larmorx as lx
@@ -45,7 +46,8 @@ The name goes into the header as it is given; without `output` the volume itself
 | `-n <word>` | | nothing |
 | `--help`, `--usage`, `-h`, `-u`, `-?`, `--version`, `--all-info` | | FreeSurfer's texts |
 | `LARMORX_UPSTREAM_DEFECTS`, `--upstream-defects` | `upstream_defects` | `fix` (default) or `reproduce` |
-| `LARMORX_IMPLEMENTATION`, `--implementation` | `implementation` | `auto` or `clean-room` |
+| `LARMORX_IMPLEMENTATION`, `--implementation` | `implementation` | `auto`, `replica` or `clean-room` |
+| `LARMORX_ROUNDING`, `--rounding` | `rounding` | the replica's alone: `auto` (default), `exact` or `original` ([architecture](../architecture.md)) |
 
 A transform that cannot be read is reported, and its name written all the same.
 

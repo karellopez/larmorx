@@ -12,16 +12,30 @@ The changes on `main` since 0.1.0rc1, for the next release.
 
 ### Added
 
+- **A surface registration of LARMORX's own**, in MSM's place: `larmorx surface register`,
+  `lx.surface.register` ([docs/api/surface-register.md](docs/api/surface-register.md)). It lays a person's
+  cortex, drawn on a sphere, over a standard one (fsLR) until the folds agree, in seconds,
+  and leaves no triangle turned over where the surface is a sphere. *Experimental*; what was measured beside FreeSurfer's registration
+  and MSM: [docs/validation/surface-register.md](docs/validation/surface-register.md).
+
 - **`larmorx-nc-tkregister2`, a fourth package**: FreeSurfer 8.2.0's `tkregister2_cmdl` ported exactly, one program
   under the FreeSurfer/CorTechs Software License Agreement (non-commercial internal research and education by
   not-for-profit entities only), apart from every other package because of that licence; `larmorx[all]`, the
   standalone archives and the `-all` container image include it.
+- **FreeSurfer's exact replicas from `larmorx` and Python**: `larmorx freesurfer <program>` runs the program of the package
+  `larmorx-freesurfer` (not released yet: built from `crates-freesurfer/`) where it is found, `recon-all` included, with
+  larmorx's own options (`--rounding` too), and `lx.freesurfer`'s functions run it with `implementation="replica"`, or by
+  default where it is found. The functions of its programs are written from one description a program, with their
+  types, docstrings, results and pages; the first five: `mri_watershed`, `mri_nu_correct_mni`, `mris_inflate`, `mri_coreg` and
+  `mris_anatomical_stats`. Surfaces, values of vertices and tables of statistics are Python objects
+  (`lx.freesurfer.Surface`, `read_surface`, `read_values`, `read_stats`).
 - **Connectome Workbench's `wb_command`** (2.2.1; `larmorx workbench wb_command`, `lx.workbench`), a
-  replica in `larmorx-gpl`: its command line, messages, GIFTI files and volumes, and ten of the thirteen
-  commands fMRIPrep runs, byte for byte: `-create-signed-distance-volume`, `-metric-fill-holes`,
-  `-metric-mask`, `-metric-remove-islands`, `-metric-resample`, `-surface-affine-regression`,
-  `-surface-apply-affine`, `-surface-modify-sphere`, `-surface-resample` and
-  `-surface-sphere-project-unproject`
+  replica in `larmorx-gpl`: its command line, messages, GIFTI files and volumes, and the thirteen
+  commands fMRIPrep has interfaces for, byte for byte: `-create-signed-distance-volume`, `-metric-dilate`,
+  `-metric-fill-holes`, `-metric-mask`, `-metric-remove-islands`, `-metric-resample`,
+  `-surface-affine-regression`, `-surface-apply-affine`, `-surface-apply-warpfield`,
+  `-surface-modify-sphere`, `-surface-resample`, `-surface-sphere-project-unproject` and
+  `-volume-to-surface-mapping`
   ([docs/api/workbench.md](docs/api/workbench.md)).
 - **larmorx's own command-line options**, between `larmorx` (or `lx`) and the family, so that
   they never clash with the original programs' options:
@@ -132,9 +146,21 @@ The changes on `main` since 0.1.0rc1, for the next release.
   of the program that measures a segmentation (`aseg.stats`, `wmparc.stats`) and of the one that stacks volumes and
   reduces their frames, with FreeSurfer's results, every digit. recon-all's `wmparc.stats` takes a third of a second
   instead of minutes. Surfaces (`--annot`, `--slabel`) are not there yet.
+- **FreeSurfer's `mris_inflate`** (`larmorx freesurfer mris_inflate`, `lx.freesurfer.mris_inflate`): the first clean room
+  of a surface program: the inflated surface and the sulcal depth, every coordinate and depth FreeSurfer's, in about a
+  second a hemisphere instead of half a minute on the same busy machine.
 - **FreeSurfer's `mri_normalize` and `mri_segment`** (`larmorx freesurfer <program>`, `lx.freesurfer.<program>`): clean
   rooms of the programs that make a head's white matter even (`T1.mgz`, `brain.mgz`) and find it (`wm.seg.mgz`), with
   FreeSurfer's results, every byte. recon-all's calls take some three seconds each instead of 40 to 80, on one thread.
+- **FreeSurfer's `mri_fill`** (`larmorx freesurfer mri_fill`, `lx.freesurfer.mri_fill`): a clean room of the program that
+  fills the white matter's two hemispheres (`filled.mgz`), with FreeSurfer's results, every byte, for recon-all's call: some
+  two seconds instead of 35 to 50, on one thread.
+- **FreeSurfer's `mri_cc`** (`larmorx freesurfer mri_cc`, `lx.freesurfer.mri_cc`): a clean room of the program that labels
+  the corpus callosum in a segmentation (`aseg.auto.mgz`), with FreeSurfer's results, every byte: one to two seconds instead
+  of 18 to 40, on one thread.
+- **The FreeSurfer volume programs do more**: `mri_mask` moves a mask by a morph (`.m3z`, both ways) and `mri_info` reports
+  one; `mri_binarize` makes a mask one sphere (`--fix-vol-topo`, `fix_topology`) and writes its surface (`--surf`);
+  `mri_segstats` takes an atlas's labels (`--ctab-gca`), `mri_normalize` an atlas's brain (`-atlas`).
 
 ### Changed
 

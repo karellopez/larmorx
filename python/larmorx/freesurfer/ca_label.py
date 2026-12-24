@@ -9,8 +9,8 @@ has registered to the atlas; its result, ``aseg.auto_noCCseg.mgz``, holds the su
 
 larmorx's is a clean room of the whole program (``crates/larmorx-fs-atlas``, Apache-2.0, written from
 ``specs/mri_ca_label.md``), built for speed: seconds where FreeSurfer's takes half an hour. Its labels
-are FreeSurfer's, voxel for voxel. The replica gets its own package, ``larmorx-freesurfer``, later:
-``implementation="replica"`` raises ``NotImplementedError``.
+are FreeSurfer's, voxel for voxel. ``implementation="replica"`` runs
+FreeSurfer's exact replica, the program ``larmorx-freesurfer``.
 
 The atlas is a file of FreeSurfer's (``$FREESURFER_HOME/average/RB_all_2020-01-02.gca``), which
 larmorx does not ship.
@@ -26,7 +26,7 @@ from typing import Any
 
 from larmorx import _defects, _replica
 from larmorx._defects import UpstreamDefectsName
-from larmorx._replica import ImplementationName
+from larmorx._replica import ImplementationName, RoundingName
 from larmorx.freesurfer import _run
 from larmorx.freesurfer.ca_register import LabelIntensity, _read_intensities
 from larmorx.image import Image
@@ -81,6 +81,7 @@ def mri_ca_label(
     label_intensities: Sequence[str | os.PathLike[str]] = (),
     mask: Any = None,
     implementation: ImplementationName = "auto",
+    rounding: RoundingName = "auto",
     upstream_defects: UpstreamDefectsName = "fix",
     n_threads: int = 1,
 ) -> CaLabelResult:
@@ -114,10 +115,11 @@ def mri_ca_label(
 
     The result does not depend on ``n_threads`` (0: every logical CPU). A run that fails raises
     :class:`RuntimeError` with the program's messages, a missing input ``FileNotFoundError``.
-    ``implementation`` is ``"auto"`` or ``"clean-room"``, the only one there is yet.
+    ``implementation="replica"`` runs FreeSurfer's exact replica (the program
+    ``larmorx-freesurfer``), which ``"auto"`` takes where it is found.
     """
     _defects.check(upstream_defects)
-    _run.check_implementation(_TOOL, implementation)
+    chosen = _run.choose(_TOOL, implementation)
     n = int(n_threads)
     if n < 0:
         raise ValueError(f"n_threads must be 0 (all) or positive, not {n_threads}")
@@ -162,12 +164,14 @@ def mri_ca_label(
             masks = os.path.join(tmp, "mask")
             os.mkdir(masks)
             args += ["-m", _run.volume(mask, masks)]
-        log = _run.run(
+        log, _, ran = _run.run_chosen(
             _TOOL,
             [*args, _run.volume(image, tmp), place, _existing(atlas, "atlas"), out],
+            chosen,
             cwd=tmp,
             n_threads=n,
             upstream_defects=upstream_defects,
+            rounding=rounding,
         )
         labels = _run.read_volume(out)
         intensities = f"{os.path.splitext(out)[0]}.label_intensities.txt"
@@ -180,7 +184,7 @@ def mri_ca_label(
         label_intensities=matched,
         log=log,
         files=files,
-        implementation=_replica.CLEAN_ROOM,
+        implementation=ran,
     )
 
 

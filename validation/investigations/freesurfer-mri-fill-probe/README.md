@@ -68,6 +68,14 @@ and without `-ccmask -T 3`), `-topofix`, `-lhonly`, `-rhonly -rval 120`, Talaira
 with the logs and `-D`, `-CV`, `-fillonly -rhv`, `-auto-man` with `-ctab`; `-atlas` with an atlas made
 from the head's own segmentation and its T1 as a COR folder, with and without `-segmentation`.
 
+`--more` adds 11 cases (numbered from 2000) for two options whose text came later (`specs/mri_fill.md` §4.5, §6): `-topofix`
+where single voxels of one side lie inside the other, with odd and equal fill values and without a segmentation
+(2000 to 2003); `-atlas` on those (2004) and on a recorded head (2005 to 2010) with an atlas made of the head's own ventricles
+(per side five frames: the prior in percent, the mean and spread of the intensities inside and outside), a subject whose
+`mri/T1` is a COR folder and a gently bent morph in the old form (`.m3d`): alone, with other fill values, with `-topofix`, without the
+segmentation, with an atlas of a single frame (status 255), and with `-lhonly` (FreeSurfer crashes). A case of these takes FreeSurfer four to
+five minutes.
+
 Compared, per case: the exit status, standard output and error (`--all-info`'s time stamp, the
 `filling took` line, the case's folder and the candidate's notices aside) and every file written
 (`larmorx_validation.freesurfer.files`, FreeSurfer's provenance aside). Cases where the candidate's

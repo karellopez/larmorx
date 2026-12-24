@@ -1,9 +1,9 @@
 # `mri_fill` (FreeSurfer 8.2.0): behaviour spec
 
 Status: complete (queue items 3.2-34 to 3.2-37: the command line,
-the cutting planes, the seeds, both fills, `-topofix`, `-auto-man`, what it prints and writes, every
+the cutting planes, the seeds, both fills, `-atlas`'s ventricles, `-topofix`, `-auto-man`, what it prints and writes, every
 message, the exit statuses, the defects with their switches, and the validation plan, §8). Written
-by the replica's author (track D, relays 58 and 59) as the spec writer: behaviour, maths,
+by the replica's author (track D, relays 58 and 59; §4.5 and §6: track E, relay 49, each checked by a model of the text: FreeSurfer's files and lines, bit for bit) as the spec writer: behaviour, maths,
 conventions and messages, for the clean room (`larmorx-fs-volumes`), which works from this file,
 the library modules' specs (`specs/freesurfer-volume.md`: `MRIbinarize`, `MRIreplaceValues`,
 `MRIcopyLabel`, `MRImask`, `MRIdilate`, `MRIsetLabelValues`, `MRIlabelInVolume`,
@@ -50,7 +50,7 @@ labels 200, 210, 220, 230, 240; the default fill values 255 (left) and 127 (righ
    - `-findrhv`, `-findlhv`: the seed of the right (left) hemisphere is the first voxel (x
      outermost, then y, then z) whose 26 neighbours (through the index tables) are all above
      `WM_MIN_VAL`: `seed point found at (<x>, <y>, <z>)` on standard output; none: the error `could
-     not find rh seed point` (`ERROR_BADPARM`). Messages: `finding any rh seed point that has all
+     not find rh seed point` (`ERROR_BADPARM`; `rh` for either). One search is made: the right's when both are given. **Only `-fillonly` uses the seed**; the search and its failure happen without it too. Messages, on standard error: `finding any rh seed point that has all
      27 nbrs on` (`lh`).
    - `-debug_voxel <x> <y> <z>`: `debugging voxel (<x>,  <y>,  <z>)` on standard output (nothing
      else).
@@ -69,14 +69,14 @@ labels 200, 210, 220, 230, 240; the default fill values 255 (left) and 127 (righ
    - `-atlas <atlas> <subject>`: `using atlas <atlas> for auto filling...` on standard error.
    - `-xform <transform>`: the transform must exist (`ERROR: cound not stat xform:<name>.  Does it
      exist?` with an empty line after it, `ERROR_BADPARM`) and read (`LTAreadEx`: `ERROR: cound not
-     load lta from <name>.`, `ERROR_BADPARM`); then `INFO: Using <name> and its offset for
+     load lta from <name>.`, `ERROR_BADPARM`; `No such file or directory` stands before it, though the file exists **(observed)**); then `INFO: Using <name> and its offset for
      Talairach volume ...` on standard error. A second `-xform` replaces the first.
    - `-PV <c> <r> <s>`, `-CV <c> <r> <s>`: the pons' and the callosum's seed as a voxel (`atof`):
      `using voxel position (<%2.0f>, ...) as pons seed point` (`corpus callosum seed point`).
    - `-ctab <file>`: the colour table embedded in the output (§5); one that does not read (its
      reader's messages) ends with status 1.
    - `-auto-man <auto> <manual> <edits>`: both volumes read (one that does not read: status 1), `Using
-     auto-man <auto> <manual> <edits>` on standard output, the voxels where they differ (above
+     auto-man <auto> <manual> <edits>` on standard output (with two names as the last arguments it goes on with `(null)` for the third **(observed)**; FS-1292), the voxels where they differ (above
      `FLT_MIN`) listed (`MRIdiff2Vect`), `ndiff <n>`; the edits are applied to the output (§5).
    - `-no-auto-man`: the edits are not applied (but listed and reported).
    - `-pointset <in> <out> <points...>`: alone: fewer than two names after it: `-pointset invol
@@ -100,7 +100,7 @@ labels 200, 210, 220, 230, 240; the default fill values 255 (left) and 127 (righ
 
 ### 1.1 The help
 
-FreeSurfer's help text of `mri_fill` (its XML rendered as `specs/freesurfer-core.md` §14), on
+FreeSurfer's help text of `mri_fill` (its XML rendered as `specs/freesurfer-argparse.md` §7), on
 standard output.
 
 ## 2. The inputs and the Talairach volume
@@ -111,10 +111,10 @@ standard output.
 2. `-findrhv`/`-findlhv` (§1). `-fillonly`: the right hemisphere's fill (§4.2) of the input from
    the `-rhv` seed (or `-findrhv`'s; else the left's from `-lhv` or `-findlhv`'s, or voxel (0, 0, 0))
    with its fill value, written to the output, status 0.
-3. The fill labels (200 to 240) of the input are saved and erased (set to 0).
+3. The fill labels of the input, **the five values 200, 210, 220, 230 and 240 exactly** (215 stays **(observed)**), are saved and erased (set to 0).
 4. `done.` and `searching for cutting planes...` (no new line) on standard error.
 5. The Talairach header: the input's header, whose centre is changed:
-   - with `-xform`: the transform made RAS to RAS (`LTAchangeType` when both its geometries are
+   - with `-xform`: a transform that is RAS to RAS is left as it is, another is made so (`LTAchangeType` when both its geometries are
      valid, else `LTAvoxelTransformToCoronalRasTransform`), then `ModifyTalairachCRAS`;
    - else a transform is made: the identity, or, when the input carries a linear transform (a COR
      volume's), that matrix (`talairach transform` and the matrix on standard error) with the
@@ -143,8 +143,8 @@ a tie; else the smaller of x and z, x on a tie):
 
 1. The seed's voxel (`nint` of the world-to-voxel point); when that voxel is below `WM_MIN_VAL`:
    `find_cutting_plane:seed point not in structure! Searching neighborhood...` on standard output
-   and the seed moved to the nearest voxel above 0 in its 9-voxel window (`MRIfindNearestNonzero
-   Location`; none: unchanged).
+   and the seed moved to the nearest voxel above 0 in its 9-voxel window **around the rounded voxel** (`MRIfindNearestNonzero
+   Location`; none: unchanged). This moved voxel's plane and in-plane point are the ones cut and filled below.
 2. Bounds: the callosum's areas 350 to 1400 mm², aspect 0.1 to 0.75; the pons' 350 to 790,
    aspect 0.6 to 1.2; in voxels: `min_area = floor(MIN/v²)` (at least 1), `max_area =
    ceil(MAX/v²)`, `max_slices = ceil(15/v)`, `half = (max_slices - 1)/2`, `step = ceil(3/v)`,
@@ -157,29 +157,28 @@ a tie; else the smaller of x and z, x on a tie):
    <%.2f>)` and `no need to search` or `need search nearby` on standard error.
 4. **With a seed given** (the callosum's from `-C`, `-CV` or the segmentation; the pons' from `-P`
    or `-PV`): the plane is cut there: `using seed (<x>, <y>, <z>), TAL = (<%2.1f>, ...)` on
-   standard error (the seed's voxel), and the cut is the filled blob with each of the box's columns
+   standard error (**the voxel of the seed as it was given**, also the place where the cut goes in step 7: only the section is the moved voxel's **(observed)**), and the cut is the filled blob with each of the box's columns
    set to 1 from its first voxel on down to the box's end (for the callosum the box extended to the
    plane's bottom). Then §3.1.7.
 5. **Without a seed**: when the first plane qualified, the seed moves to the plane's centre
-   (`find_slice_center`: of the plane's voxels at or above `WM_MIN_VAL`, the first, rows outermost,
+   (`find_slice_center`, **on the filled blob**: of its voxels, the first, rows outermost,
    with the smallest sum of squared distances to all of them, 32-bit sums; then in its 3 x 3
-   neighbourhood, rows outermost, the last on voxel whose 8 neighbours are all not 0, the search
-   stopping at the first such) and to its world point. When it did not: searches at offsets of
+   neighbourhood, rows outermost, the first on voxel whose 8 neighbours are all not 0 takes its place; none: it stays) and to its world point. When it did not: searches at offsets of
    `step`, `2 step`, ... (stopping with no plane at `max_offset`): `using +/- offset search region
    where offset is <n>.....` on standard error, then the 27 seeds `(x0, y0, z0)` at
    `-offset, 0, +offset` around the seed (z outermost; index tables), each one's plane filled from
    its in-plane point; the first that qualifies prints its `area[0] = ...` line and gives the new
    seed (its plane's centre).
-6. Then `max_slices` planes at world offsets of `-half` to `max_slices - 1 - half` millimetres along
-   the plane's normal, each filled from the **original** in-plane point of step 1, each one's area
+6. Then `max_slices` planes at world offsets of `-half` to `max_slices - 1 - half` millimetres **in world x for the callosum, in world z (S) for the pons** (each plane the one that holds the seed's world point so moved: `nint` of its voxel; the world point is the
+   given one while the first plane's qualifying has not replaced it by a voxel's centre), each filled from the **original** in-plane point of step 1, each one's area
    and aspect kept and its cut made as in 4 (for the callosum the box extended to the plane's
    bottom, by the plane's width). The pons: of the planes 1 to `max_slices - 2`, `area[<k>]=<a>,
    min_area0 = <m>, max_area = <max>` for each on standard error, the plane of smallest area within
    the bounds (below `floor(10000/v²)` to start). The callosum: of those within the area and aspect
-   bounds, the one with the fewest voxels at or above `WM_MIN_VAL` in the whole plane
+   bounds, again only the planes 1 to `max_slices - 2`, the one with the fewest voxels at or above `WM_MIN_VAL` in the whole plane
    (`MRItotalVoxelsOn`, below the plane's voxel count to start): `slice=<k>, slice_area=<%.1f>,
    min_area0 = <m>, max_area = <max>` for each. `min_slice = <k>, min_area = <m>` on standard error;
-   none: no plane. `-D`: `area <a>, aspect <%2.2f>` appended to `cc.log` (`pons.log`). The cut is
+   none: no plane. `-D`: `area <a>, aspect <%2.2f>` appended to `cc.log` (`pons.log`; the file is made, empty, with a given seed too). The cut is
    that plane's; the plane's voxel is the chosen offset's.
 7. The cutting volume: a volume like the searched one, 0 but the plane's voxels where the cut is
    not 0, which are 200.
@@ -199,20 +198,20 @@ In this order, the first that gives a plane:
    calculate the cutting plane`; the plane (with a seed).
 3. With a segmentation: the segmentation resampled into the Talairach header (nearest neighbour);
    the seed (`find_cc_seed_with_segmentation`): of its white-matter voxels (`IS_WM`, x outermost,
-   then y, z) whose left and right neighbours (index tables) are white matter of which one differs
-   from it, the first with the most such midline voxels in its 11 x 11 sagittal window (among the
-   Talairach volume's voxels at or above `WM_MIN_VAL`); none: the error `mri_fill: could not find any
+   then y, z; **whether the Talairach volume is on there is not asked**) whose left and right neighbours (index tables) are white matter of which one differs
+   from it, the first with the most such midline voxels in its 11 x 11 sagittal window (these counted only where the
+   Talairach volume is at or above `WM_MIN_VAL`); none: the error `mri_fill: could not find any
    points where lh and rh wm  are nbrs` (`ERROR_BADFILE`); `segmentation indicates cc at (<x>,
    <y>,  <z>) --> (<%2.1f> x3)` on standard output (two spaces after each comma but the last);
-   the plane at it (with a seed), from which every voxel that is not such a midline voxel of the
-   resampled segmentation is erased.
+   the plane at it (with a seed), from which every voxel is erased whose left and right neighbours in the
+   resampled segmentation are not both white matter, or are both of the voxel's own label (the voxel itself may be anything).
 4. `find_corpus_callosum`: in the Talairach volume's coronal slice of Talairach (0, 0, 0)'s z, the
    columns within `ceil(17/v)` of the bounding box's centre x: each column's first voxel at or above
    `WM_MIN_VAL` from the top, starting lower than the best so far, beginning a run (of voxels not
-   0) longer than `ceil(3/v)` and shorter than `ceil(20/v)`: the best (its middle row). None: no
+   0) longer than `ceil(3/v)` and shorter than `ceil(20/v)`: the best (its row `start + length / 2`, whole numbers). None: no
    seed. The seed's world point, then refined by the sagittal slices at `x - half` to `x + max - 1 -
    half` mm (`half = floor(7/v)`, at least 1; the planes filled from the seed's voxel; areas of
-   planes touching the border count 0): the one of smallest area within `floor(350/v²)` to
+   planes touching the border count 0): of all but the first and the last, the one of smallest area within `floor(350/v²)` to
    `ceil(1400/v²)` (below 10000 to start) moves the seed's x (none: the error `mri_fill: could not
    find valid seed for the cc`, the seed unchanged). The plane at it (without a seed).
 5. Talairach (0, 0, 27) (without a seed, unless 3 set one); none: the error `mri_fill: could not
@@ -238,23 +237,24 @@ gets `CC:   <x>, <y>, <z> (TAL: <%2.1f> x3)`, `-A`'s `CC-CRS <x> <y> <z>` and `C
    volume; the pons (`find_pons`, method 0): its five sizes on standard error (`brainstem (min,
    max) thickness = (<floor(15/v)>,<ceil(35/v)>)`, `brainstem min height = <floor(25/v)>`,
    `min_delta_thickness = <floor(6/v)>`, `min_cont_brainstem_thickness = <floor(8/v)>`,
-   `min_cont_brainstem_height = <floor(3/v)>`); in the sagittal slice of the callosum's column, from
-   the bottom row up and from the front column back, the first run of voxels not 0 between the
-   brainstem's thicknesses; then up the blob filled from the run's middle, each row's front-most
-   voxel, until it moves forward by `min_delta_thickness` or more after more than `min height`
-   rows (one row less), or back from the front-most by `min_delta_thickness`, or a row has none
-   (the row before); there the middle of the run (at most the maximum thickness) gives the pons'
-   (z, y) at the callosum's x, in world millimetres. The contour reaching the top: the error `could
+   `min_cont_brainstem_height = <floor(3/v)>`); in the sagittal slice of the callosum's column (`u` the slice's across, `y` down):
+   - **the start**: from the bottom row up, in each row from the front (the largest `u`) back, the first run of voxels not 0 whose length `n` is from the smallest to the largest brainstem's thickness; its front-most voxel `u0`, its row `y`;
+   - **the blob** filled in the slice from `(u0 - (n - 1) / 2, y)` (`MRIfillFG`, threshold `WM_MIN_VAL`);
+   - **the contour**: `f = m = u0`, `h = 0`; then, repeated: one row up, `h` one more; `f` the blob's front-most voxel there. A row without any: back to the row before and its front-most voxel, end. `f > m`: when `h` exceeds the minimum height and `f - m` is at least `min_delta_thickness`, **one row further up** (with `f` as it is), end; otherwise `m = f`. It ends too when `m - f`
+     is at least `min_delta_thickness` (at that row), or at row 0;
+   - **the point**: in the slice (not the blob), the run of voxels not 0 from `f` back, at most the maximum thickness long, `n'` of them: `u = f - (n' - 1) / 2` (`f` itself when the voxel is 0), at the contour's row; with the callosum's column, as world millimetres: the pons.
+   The contour reaching the top: the error `could
    not find bottom of brainstem` and the pons unchanged.
 3. The horizontal plane at the pons (with a seed when `-P` or `-PV` gave one). Without a seed and no
    plane: `initial attempt at finding brainstem failed - initiating backup plan A....` on standard
-   error, the masked input again, the Talairach volume again, and the pons searched (method 1: in
-   the slice closed by `MRIclose`, the first `floor(3/v)` consecutive rows with a run of at least
-   `floor(8/v)`) **in the masked input's own space** (FS-1294), then the plane. Still none: the plane
-   at Talairach (-2, -15, -17) searched **in the input** (FS-1294); none: the error `mri_fill: could
+   error, the masked input again, the Talairach volume again, and the pons searched (method 1: **the start** is looked for in
+   the slice closed by `MRIclose`: from the bottom up, the first `floor(3/v)` consecutive rows that each have a run of at least
+   `floor(8/v)` and at most the maximum thickness; the **last, uppermost** of these rows and its run give `y`, `u0` and `n`; the blob, the contour and the point are then made as before in the slice that is **not** closed) **in the masked input's own space** (FS-1294: the slice is the input's
+   column of the callosum's Talairach column number, and the point the input's world point), then the plane in the Talairach volume. Still none: the plane
+   at Talairach (-2, -15, -17) searched **in the input** (FS-1294; the one of step 2.3, not masked); none: the error `mri_fill: could
    not find pons` (`ERROR_BADPARM`).
 4. `-L`'s file gets `PONS: <x>, <y>, <z> (TAL: <%2.1f> x3)` and is closed; `-A`'s `PONS-CRS ...`
-   and `PONS-TAL ...` and is closed. The plane brought back to the input's space as the callosum's,
+   and `PONS-TAL ...` and is closed (the voxel is the plane's, the Talairach point the one the search **started** from). The plane brought back to the input's space as the callosum's,
    then dilated.
 
 With a segmentation: `Erasing brainstem...` (standard output), the input's brainstem voxels (label
@@ -265,7 +265,7 @@ With a segmentation: `Erasing brainstem...` (standard output), the input's brain
 Without a segmentation the input's voxels of the callosum's plane (and the pons') become the `-F`
 value (0 by default). The saved labels' voxels of the planes become 0. With `-F` not 0: `writing out
 image with cutting planes to 'planes.mgz'.`, the input written to `planes.mgz` in the working
-folder, `done.`, status 0. The saved labels are restored into the input; `done.` on standard error.
+folder, `done.` (both lines on standard error), status 0. The saved labels are restored into the input; `done.` on standard error.
 
 ## 4. The fills
 
@@ -300,7 +300,7 @@ each seed must lie in the volume (the same error) unless its side was left out.
 4. Each voxel of the input: 1 (edited off): no side; 255 (edited on): the side with more cerebral
    white matter and cortex (2 + 3 against 41 + 42) in the window of half width `ceil(5/x size)` (1
    with `-lhonly`/`-rhonly`), widened by 1 while both are 0, up to 21 (a tie: right; the side left
-   out not set); below `WM_MIN_VAL`: no side unless the segmentation is a lesion (25, 57) or a
+   out not set: the voxel then goes by its own fill value, as below); below `WM_MIN_VAL`: no side unless the segmentation is a lesion (25, 57) or a
    white-matter hypointensity (77, 78, 79, 87, 88, 89); else (and for those) its fill value's side
    (the right's fill value: right, anything else: left; the side left out not set).
 5. `Find the largest connected component for each hemisphere ...`: each side's largest
@@ -330,20 +330,17 @@ each followed by `total of <n> voxels filled...`, and `done.` and a new line at 
   and last slices cleared.
 
 Then the degenerate locations of each side (`filling degenerate left hemisphere surface
-locations...`; each pass `<n> voxels filled` until a pass fills none): every 2 x 2 x 2 block with 2
-to 6 voxels not 0 whose voxels below `WM_MIN_VAL` have differences across the block of opposite
-signs along x, y or z (in FreeSurfer the difference along z is always 0: FS-1297) gets, while it stays so, one
-of those voxels (difference not 0) set to the fill value: the last, z outermost, with the fewest
-such sign changes counted over the eight blocks holding it when it is set (each tried and reset to
-0). Each side refilled from its seed (`refilling left hemisphere...`), then `combining
+locations...`; each pass `<n> voxels filled` until a pass fills none). A pass goes over the blocks of 2 x 2 x 2 voxels whose first corner is at 1 to extent - 2 on each axis (z outermost, then y, then x). A block with 2 to 6 voxels not 0 is **degenerate** when
+the following finds a change of sign: its voxels below `WM_MIN_VAL` in turn (z outermost, then y, then x), for each the difference `d` across the block along x (the voxel at the larger x less that at the smaller, in the same row); the difference before, `d'` (0 at first); a change when `d d' < 0`, otherwise `d' = d` (**so a 0 in between breaks it**).
+None along x: the same along y; along z the difference is always 0 in FreeSurfer (FS-1297). While a block stays degenerate, one of its voxels below `WM_MIN_VAL` with a difference not 0 (along the axis that showed it) is set to the fill value: each is tried, the changes of sign (all of them, along x and y, `d'` kept over a change) counted over the eight blocks that
+hold it (those with 2 to 6 voxels not 0), and set back to 0; the **last** in the order above with the fewest is taken. Each side refilled from its seed (`refilling left hemisphere...`; the source is the side's own fill as the last step left it, not the input), then `combining
 hemispheres...`: the larger of the two fills at each voxel; when both are at or above `WM_MIN_VAL`
 somewhere, the first such voxel's two values and their mean (`ambiguous`) decide: every voxel on in
 either is ambiguous, `using variable coefficient diffusion to correct hemispheric overlap...`, the
 7 x 7 x 7 windows of the seeds take their side's value, and passes give each ambiguous voxel the
 value of most of its 26 neighbours (needing `min_on` of them, 26 at first, then the largest count
-seen, at most the previous; equal counts at or above `min_on` alternate, the right first; the
-voxel given to a side cleared in the other's fill; `<min_on>:  <n> ambiguous voxels remaining` when
-the needed count changes) until a pass fills none and the count reaches 0.
+seen, at most the previous; equal counts at or above `min_on` alternate, **the left first**, from the start in every pass; every voxel of a pass looks at
+the state before the pass) until a pass fills none and the count reaches 0. `<min_on>:  <n> ambiguous voxels remaining` follows a pass whose largest count was not `min_on`, that is one that filled none, and gives the count it had needed.
 
 ### 4.4 After the fill
 
@@ -353,66 +350,55 @@ the needed count changes) until a pass fills none and the count reaches 0.
    (`MRI3DreadSmall: could not open file <f>`) and start with the old 3D morph's magic number
    0xabcdef42, big-endian (`file <f> not an old 3d morph file.` / `Try a new 3d morph read
    routine.`), each followed by the error `mri_fill: could not open transform file <f>` and an
-   empty line (`ERROR_NOFILE`). Then `filling ventricles using atlas <atlas>...` and the filling: §4.5.
+   empty line (`ERROR_NOFILE`). Then the filling: §4.5.
 2. `-topofix <norm>`: the fill split into the left's and the right's values; the intensities read
    (not read: `could not read volume <norm>` on standard error and the fill unchanged); each side
    corrected (`specs/mri_pretess.md`'s removals with the other side's value forbidden; FS-1286 to
-   FS-1290) and joined again (the right's voxels copied into the left's).
+   FS-1290) and joined again (the right's voxels copied into the left's): §6.
 3. `-auto-man`: `DoAutoMan <0|1>`; with edits and not `-no-auto-man`: `Applying edits to the
    output`, the listed values written at their voxels (`MRIapplyDiffVect`), `Applied <n> edits`;
    else `No edits to apply`. Unless `-no-auto-man` or the edits file is `nofile`: `Writing edits to
    <f>` and each edit as `%3d %3d %3d %g %g` (column, row, slice truncated; the two values); the file
    not opened: `ERROR: opening <f>` on standard output, status 1.
 
-### 4.5 `-atlas`: the ventricles filled from an atlas
+### 4.5 The ventricles from an atlas (`-atlas <atlas> <subject>`)
 
-FreeSurfer 8.2.0 ships no atlas of this kind and has no program that makes the morph; the files are what
-follows. All messages of this section go to standard error.
+**FreeSurfer 8.2.0 ships no such atlas**, and no recorded or usual call has the option. It joins the two lateral ventricles to their side's fill, where an atlas seen through the subject's old-style
+morph says they are and the image is dark. `<L>` and `<R>` are the left's and the right's fill value; `V` the fill of §4.2 or §4.3. All volumes are 256 x 256 x 256 bytes (the head's folder of COR files is); another
+size or type makes FreeSurfer read memory: an error by default (FS-1298, FS-1300).
 
-**The morph** (`.m3d`, big-endian): the magic number, the version (1; not checked), the grid's width, height
-and depth (`int`s), the nodes' spacing in mm (`float`), 256 unused bytes, then x, y, z (`float`s, mm) of each
-node, the width outermost and the depth innermost. FS-2070: a file that ends early, a grid without nodes.
-**A place moved by it** (all in `float`): voxel `(x, y, z)` times the volume's slice thickness (mm), divided by the
-spacing; at or past the grid's extent the last node, below 0 the first; the eight nodes around it weighted by the
-distances, each term `((wx wy) wz) v`, added in the order (0,0,0), (0,0,1), (0,1,0), ... (1,1,1) (x, y, z; the last
-varies first); divided by the thickness. **An atlas volume brought into the subject's space**: the same grid and
-type; each voxel the volume's trilinear sample (`MRIsampleVolume`) at the moved place when that has x and y above
--1, z above 0 and each below the extent, else 0; stored in the volume's type (bytes truncated).
+**The files.** The morph `<SUBJECTS_DIR>/<subject>/mri/transforms/<atlas>.m3d`, all numbers big-endian: the magic number (4 bytes), a version (`int`, not looked at), the nodes' counts `w h d` (`int`), their spacing `g` in mm (`float`), 256 unused bytes, then per node, `x` outermost, then `y`, then
+`z`, three `float`s: where the node lies in the atlas, in mm. The atlas, per side `<FREESURFER_HOME>/average/<atlas>_left_ventricle.mgz` (`_right_ventricle.mgz`), five frames of bytes: the prior in percent; the mean and the spread of the image's values inside the ventricle; the mean and the
+spread outside it. The image is `<SUBJECTS_DIR>/<subject>/mri/T1`, a folder of COR files (a file of that name without an ending is not recognised: `mri_read(): couldn't determine type of file ...`).
 
-**Per side** (left, then right), with the atlas file `A = $FREESURFER_HOME/average/<atlas>_<side>_ventricle.mgz` (five
-frames of bytes, percentages and T1 values: prior; mean and deviation inside; mean and deviation outside):
+**The lines**, on standard error: `filling ventricles using atlas <atlas>...`, then for the left: `reading T1 volume from <file>...`, `reading atlas priors from <file>#0 offset 0...`, `reading atlas means from <file>#1...`, `reading atlas sigmas from <file>#2...`, and the last two again with `#3` and `#4`; the lines of the
+filling below; then the same for the right without the first line. A file that is not read (after its reader's messages) ends the program, `ERROR_NOFILE`: `mri_fill: could not read T1 volume from <file>`, `mri_fill: could not read priors file <file>`, `mri_fill: could not read mean file <file>`, `mri_fill: could not read std
+file <file>`.
 
-1. `reading T1 volume from <T1>...` with `<T1>` = `$SUBJECTS_DIR/<subject>/mri/T1` (a COR folder, or a file known by its
-   contents): `mri_fill: could not read T1 volume from <T1>`; `reading atlas priors from A#0 offset 0...`: `mri_fill: could
-   not read priors file A#0`; then twice (inside: frames 1 and 2; outside: 3 and 4) `reading atlas means from A#<k>...`,
-   `reading atlas sigmas from A#<k+1>...`: `could not read mean file`, `could not read std file` (each `ERROR_NOFILE`). Each volume is
-   brought into the subject's space by the morph when read. After the left side's, `main` reads the T1 once more
-   (`mri_fill: could not read T1 volume <T1>` and an empty line).
-2. The conditional probability of the T1's byte v given mean m and deviation s (0: 1), in `float`:
-   `n = 1 / (s sqrt(2 pi))` (computed in `double`, stored in `float`), `p = n expf(-(v - m)^2 / (2 s^2))`, times 100.
-3. The posterior, in `float`: `p1`, `p2` and the prior `q` each divided by 100; `p1 q / (p1 q + p2 (1 - q))`, times 100,
-   rounded (half away from 0) to a byte; where both products are 0: 0.
-4. The start: the voxels at 90 or more take the side's label L (`-lval`, `-rval`, as a byte), the others 0; `V` the count.
-   Limits along x: the left from `X = nint` of the column of the callosum's Talairach place moved by -10 mm in x, to the
-   last column; the right from 0 to the column of the place moved by +10 mm.
-5. Rounds. A round whose predecessor added no voxel (the first too) takes the box of L's voxels; each round cuts its
-   box to the x limits. In the first: L's voxels of the box within 10 of any of its faces are set to 0, the box shrinks by
-   10 on each side, and the volume is written as `left_ventricle_p_fill.mgz` (when L is the left's label) or
-   `right_ventricle_p_fill.mgz` in the working folder. `ventricle bounding box [x0, y0, z0] --> [x1, y1, z1]`; then one
-   pass over the box (x innermost, z outermost): each voxel that is L **now** sets its 26 neighbours whose T1 is below 50 and
-   that are not L to L (also outside the box); `<n> ventricular voxels filled`. The rounds end when `V` plus all added
-   exceeds 20,000, or after a round that took a new box and added none. `%5d ventricular voxels, %5d from atlas %5d from
-   fill.` (sum, V, added).
-6. The right side only: the volume written as `right_ventricle.mgz`. Dilated twice (`MRIdilate`), joined to the fill (the larger byte).
+**1. The atlas on the head's voxels.** For each voxel `(x, y, z)` and each frame, with `t` the frame's slice thickness (1): the point `(x t, y t, z t)` divided by `g`, each coordinate at or above its count of nodes put to `count - 1`, below 0 to 0; the eight nodes around it (`i` the whole part, `i' = min(i + 1, count - 1)`),
+with the weights `u' = c - i` and `u = 1 - u'`; the node positions' sum with the weights `(wx wy) wz`, in the order of `z` fastest, then `y`, then `x` (`i` before `i'`); all in `float`, each product and sum rounded in that order; then divided by `t`. With the point `(X, Y, Z)`: where `X > -1`, `Y > -1`, **`Z > 0`**, and each below its extent, the
+frame sampled there trilinearly (`MRIsampleVolume`'s rules, volume spec §15: a point outside by more than half a voxel gives 0, one just outside the border's value), in `double`, cut to a whole number; else 0.
 
-**Then:** a copy F with the two seeds alone (the right's value at the right's seed, then the left's; FS-2073); the left's
-label grown in F from the seed through the fill's voxels of that label, then the right's (`MRIgrowLabel`: passes over
-the label's box, as in 5 without the T1, neighbours outside the volume skipped; each pass prints `<n> voxels filled, total =
-<sum>.`, until one adds none); a copy B with 1 at voxel (0, 0, 0): the background (0) grown with 1: first every
-voxel on or outside the faces of the box of the non-zero voxels (counted in the sum), then passes in the box. F's voxels
-above 0 are copied into the fill; the fill's others are set to 0 and to 1 in B; the fill is 0 where B is; at last every voxel
-0 in both, in the scan's order, takes the most frequent label above 5 of the cube around it (the smallest of equals; the
-cube of 3, 5, 7, then 9 voxels a side, the first that holds one; the fill as it is by then), else 0.
+**2. The probability**, in percent, per voxel with the image's value `v`: for the inside and the outside, with mean `m` and spread `s` (0 taken as 1): `n = 1 / (s sqrt(2π))` (`double`, kept as a `float`), `x = -((v ⊖ m) ⊗ (v ⊖ m)) ⊘ (2 ⊗ (s ⊗ s))`, `L = (float)(n exp(x)) ⊗ 100` (the product with `exp` in `double`). With `q = prior ⊘ 100`:
+`a = (L_in ⊘ 100) ⊗ q`, `b = (L_out ⊘ 100) ⊗ (1 ⊖ q)`, `p = a ⊘ (a ⊕ b)`, and the byte `nint(p ⊗ 100)` (0 / 0, both densities being 0: 0).
+
+**3. The ventricle's volume `U`**: the side's fill value where the byte is 90 or more, 0 elsewhere; `A` the count of these voxels. Its limits along x: the left's from `m` to the last column, `m` the column (`nint`) of the callosum's Talairach point moved by -10 mm in x; the right's from column 0 to the column of the point moved by +10
+mm: the filling may not reach over the middle. Then steps, each:
+
+   1. when the step before filled nothing (and in the first step): **the box** of `U`'s voxels of the fill value, first and last column, row and slice (none: the extents and 0); otherwise the box stays. The box's columns are cut to the limits.
+   2. In the first step only, the region is **shrunk**: every voxel of the box within 10 of one of its six faces (10 included) that holds the fill value becomes 0 (voxels beyond the limits lie outside the box and stay); the box loses 10 on every side; `U` is written to `left_ventricle_p_fill.mgz` (`right_ventricle_p_fill.mgz`; the
+      left's name when the value is the left's fill value) **in the working folder**.
+   3. `ventricle bounding box [<x0>, <y0>, <z0>] --> [<x1>, <y1>, <z1>]`. Over the box, slices outermost, then rows, then columns: from each voxel that holds the fill value (one given it earlier in this step included), each of its 27 neighbours (the border's voxel past an end) that does not hold it and whose image value is **below 50** gets it. `<n> ventricular voxels filled`.
+   4. The steps end when `A` and the voxels filled so far exceed **20,000**, or when the box was made new in this step and nothing was filled.
+
+   Then `%5d ventricular voxels, %5d from atlas %5d from fill.` (`A` and the filled together, `A`, the filled).
+
+**4.** The right's `U` is written to `right_ventricle.mgz` in the working folder (the left's is not). Each side's `U` is dilated twice (the largest value of the 3 x 3 x 3 neighbours, volume spec) and joined to `V` (the larger byte): the left first, then the right's part is made and joined.
+
+**5. The holes.** Two volumes of 0, `on` and `off` (volume spec: `MRIgrowLabel`, `MRIturnOnFG`, `MRIturnOffBG`, with their lines): `on` gets the right's value at the right's seed and the left's at the left's (§4.1); the left's value grown in `V` from there, then the right's; `off` gets 1 at voxel (0, 0, 0), and the zeros of `V` are grown into it from
+outside; then `V` is turned on where `on` is, off where `off` is, and the voxels in neither take the commonest value around them. So each side keeps what its seed reaches through 26 neighbours, and closed holes are filled. With `-lhonly` or `-rhonly` the other side's seed is (-1, -1, -1): FreeSurfer writes outside the volume and crashes (as FS-1301); by default that side is left out.
+
+**A caution on speed**: FreeSurfer needs 77 s for this part on a head (each side reads five frames and the morph's sums are made ten times over the same points). The points are the same for all ten frames, only a voxel whose prior is not 0 needs the other four, and steps 1 to 3 of the filling touch the box alone.
 
 ## 5. The output and the exit statuses
 
@@ -420,16 +406,30 @@ cube of 3, 5, 7, then 9 voxels a side, the first that holds one; the fill as it 
 output to <output>...` on standard output and the fill written (bytes, the input's header and
 command lines); `filling took <%2.1f> minutes` on standard error. Unless `-lhonly` or `-rhonly`: the
 check of the split: the voxels of the right's value whose Talairach x (`MRIvoxelToTalairachEx`) is
-below the callosum's (`badRH`) and of the left's above it (`badLH`); when either times the voxel's
+below the callosum's (`badRH`) and of the left's above it (`badLH`), in the fill as it is written (where the left won over the right in §4.2 step 6 a voxel is the left's; the values compared as whole numbers: a fill value above 255 is never found); when either times the voxel's
 volume (the three sizes' product in `float`) exceeds 10000: `badRH = <n>/<total>, badLH=<n>/<total>`
 on standard error and the error `Please check filled volume.  Cerebellum may be included.` with an
 empty line (no `errno` text). Status 0, also when the output was not written (FS-1299). The log
 files get what was written to them when the program ends (also through an error).
 
-## 6. `-topofix`
+## 6. `-topofix <norm>`
 
-As `specs/mri_pretess.md` §3.1-3.3 for each side with a forbidden label (the other side's), its
-summaries and the background components' removal: the replica's `topofix.rs`; FS-1286 to FS-1290.
+After §4.4 step 1, before `-auto-man`. Two byte volumes like the fill: the left's, which holds the left's fill value where the fill does, and the right's likewise, 0 elsewhere (values compared as whole numbers: a fill value above 255 is never found, and that side is then missing from the output **(observed)**). The intensities are
+read (they must have the fill's size). **The right's volume goes through the correction below, then the left's**; then the right's voxels are copied into the left's volume, which becomes the fill.
+
+**The correction of one volume** runs for both sides' values, though the volume holds one of them only (both when the two fill values are equal):
+
+1. `correcting the topological correctness of the right hemisphere`. Up to 100 iterations of the three removals of `specs/mri_pretess.md` §3.1, §3.2 and §3.3 in that order, for the voxels that hold the right's fill value (its "label"), the intensities `<norm>`'s; an iteration that sets no voxel ends them.
+   Their lines are those of `mri_pretess` with two blanks and the flag at the end: `\npass %3d (<tag>): %3d found - %3d modified     |    TOTAL: %3d  (PBM=%d)`; the numbers of `\nIteration Number : %d` go on from the right's value to the left's and from the right's volume to the left's, each removal with its own count.
+2. The voxels of the value counted (`n`), `t` the voxels set in all iterations: `\nRight hemisphere: total Number of Modified Voxels = <t> (out of <n>: <%f of 100.0 t / n>)`, a line end; `pbm: edges = <e> - corner = <c> - background = <b>` after 18 blanks, a line end; an empty line. **In the volume that does not hold the value, `n` is 0**: the share is `-nan` for `t` = 0
+   and `inf` otherwise (FS-1290, kept).
+3. The same for the left's fill value: `correcting the topological correctness of the left hemisphere`, `\nLeft hemisphere: total Number of Modified Voxels = ...`, the last line after 17 blanks; then an empty line on standard **output**. FreeSurfer's `t` goes on from the right's (FS-1288; that is where the `inf` comes from); by default it starts at 0.
+4. `removing connected components...`. The volume's voxels of 0 in pieces joined at faces (`MRIsegment` from 0 to 0, filter spec), numbered from 0 as that scan leaves them; the largest is the background. For every other one, in order: `   removing component <k>, located in (<%3.1f>,<%3.1f>,<%3.1f>) with <n> voxels` (its centroid). FreeSurfer **changes nothing**, and counts
+   it (FS-1287); by default the piece is filled with the value of the voxels at its faces. (`keeping component`, for a piece that touches both values, cannot be: the volume holds one.) `<n> connected components were removed`.
+5. `\nTopological correction completed with <l + r> problems (r = <r>  l = <l>)`, a line end and an empty line, with `r` and `l` the sums of the three numbers of steps 2 and 3.
+
+**The flag.** FreeSurfer means to keep one side out of the other's voxels, but no volume holds both, so with two different fill values nothing is ever forbidden and every `PBM` and `pbm` is **0** (FS-1289, kept). With equal fill values the edge and background removals behave as always (0 again); in the corner removal a path that holds a voxel of the value already
+is passed over, unless all six do: then none is, and the flag is 1 until the direction's next configuration (over its passes); `corner` counts the iterations in which a pass ended with it.
 
 ## 7. Defects and switches
 
@@ -464,5 +464,6 @@ summaries and the background components' removal: the replica's `topofix.rs`; FS
 - The golden cases (32^3, a NaN case) of the replica's `tests/mri_fill_golden.rs`: the official
   value from `validation/probes/fs-fill/prog.py --golden` (closed to the clean room; the clean room
   compares its output with the probe's).
+- `compare.py --more`: `-topofix` with pockets of one side inside the other, equal fill values and one above 255; `-atlas` on a recorded head with an atlas made of its own ventricles (FreeSurfer: two minutes a case), its files named through `../..`, so that the official program finds them below its own `average` folder.
 - Memory: `tests/parity/test_memory_peak.py`'s `MRI_FILL_CASES` (recon-all's call and the fill
   without a segmentation on a recorded head).

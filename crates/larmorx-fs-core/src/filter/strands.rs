@@ -562,12 +562,9 @@ impl Process {
         // 1. the islands removed, then closed
         let closed = {
             let c = self.mri_remove_islands(m, 3, 24, threads)?;
-            box_extreme(
-                &box_extreme(frame(&c, 0), n, true, threads),
-                n,
-                false,
-                threads,
-            )
+            let widened = box_extreme(frame(&c, 0), n, true, threads);
+            drop(c);
+            box_extreme(&widened, n, false, threads)
         };
         // 2. the voxels thin along the rows
         let mut thin = self.mri_clone_new(m)?;

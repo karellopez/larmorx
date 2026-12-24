@@ -74,7 +74,7 @@ after its first `-`, in this order (a value is the next argument):
 | first letter `N` | `sscanf %d` | the steps per pass (default 10) | reports `niterations = <n>` |
 | anything else (`H`, `?`, `U`, `-` alone) | | the help printed, status 1 | |
 
-An option that takes a value but is the last argument is FS-1305 (§10). Fewer than two arguments after the options:
+**Every weight an option gives is kept in single precision** and widened where it is used (`-spring 0.3` as a double moves 8,958 of 10,242 vertices: observed); the target height (`-f`) is a double. An option that takes a value but is the last argument is FS-1305 (§10; `-sulc` alone does not crash: `sulc name = (null)`, then the help, status 1: observed). Fewer than two arguments after the options:
 the help printed, status 1. The base name, when `-name` was not given: the output's file name (after its last `/`)
 from its first `.` on, without the dot; `inflated` when it has no dot. Without the sulcal depth: prints `Not saving
 sulc`.
@@ -320,18 +320,20 @@ zero-mean over the unripped vertices. Unless the sulcal depth is off: the name `
 rh>.<sulc>` (`lh` for a left hemisphere, `rh` for anything else; the folder `.` for a bare name), cut at 1,023 bytes
 with `main: Truncation on line 245` reported; reports `writing sulcal depths to <name>`; the curvature written there
 (§122). Else prints `Not saving sulc`. Prints the resource usage, 16 lines `mris_inflate <field> <value>` (core
-spec), and writes them to the `-rusage` file; reports `inflation took %2.1f minutes`; status 0.
+spec), and writes them to the `-rusage` file (there without the `mris_inflate ` before each: observed); reports `inflation took %2.1f minutes`; status 0.
 
 ## 7. Diagnostics
 
-- The diagnostic vertex `g` (`-v`): the terms' lines above, the momentum step's `moving v ...` lines (mris_smooth's
-  spec §5) and the gradients' averaging lines (§104.1).
+- The diagnostic vertex `g` (`-v`), on standard output, in the order of §3's step: the terms' lines above, the gradients' averaging
+  lines (surfio §104.1; printed only when `a > 0`), the momentum step's two lines (`specs/mris_smooth.md` §5) and the SSE's (§5: once before the
+  first step too). A line of §3's step 10 has no line end, so the next line follows it on the same line. A `g` below 0 or
+  beyond the surface's last vertex prints nothing, but for the averaging, which reads that vertex (§104.1's rule).
 - The write bit (`-w n`): the log `<base name>.out` in the current folder (`w`, or appended when the step count is
   not 0), opened before the inflation; when it cannot be opened, reports `<file>:<line> Error opening parms.fp using
   filename <name> mode <w|a>` and ends with status 1. The log: `tol=%2.1e, sigma=%2.1f, host=%5.5s, nav=<a>,
   nbrs=<nsize>` (host: `$HOST` or `unknown`), `, l_<name>=%2.3f` for each nonzero weight, a line end, `mom=%2.2f,
-  dt=%2.2f`, `desired rms height=%2.3f` (no line end), then at the first log of the run 23 lines of settings and an
-  empty line; `000: dt: 0.0000, rms height=%2.3f, avgs=<a>` (no line end) and every 5th step `<t %03d>: dt: %2.4f, rms
+  dt=%2.2f` (with `-lm` `using quadratic fit line minimization`), a line end, `desired rms height=%2.3f` (only for a height above 0, no line end), then at
+  the first log of the run the 23 lines of settings below and an empty line; `000: dt: 0.0000, rms height=%2.3f, avgs=<a>` (no line end) and every 5th step `<t %03d>: dt: %2.4f, rms
   height=%2.3f, avgs=<a>, l_dist=%2.2f`. Snapshots: `<folder of the input's name>/<lh|rh|both|unknown>.<base
   name><t %04d>` (with `.geo` in the base, `<base before .geo><t %04d>.geo`), each name cut at 1,023 bytes with
   `mrisWriteSnapshot: Truncation on line <n>`; the surface written there. A patch (`-explode`) is written as a
@@ -339,6 +341,12 @@ spec), and writes them to the `-rusage` file; reports `inflation took %2.1f minu
   curvature to its `d` value (§134), prints `\nwriting curvature to <name>.curv` and writes that curvature file
   (§122). The inflation to a sphere's log is `<lh|rh>.<base name>.out` (§3b), with `000: dt: 0.0000, rms radial
   error=%2.3f, avgs=<a>` and every 5th step `%03d: dt: %2.4f, rms radial error=%2.3f, avgs=<a>`.
+  The weights stand in this order: `area`, `angle`, `spring`, `spring_norm`, `tspring`, `nspring`, `dist`, `sphere`, `curv`, each when not FZERO. `$HOST` is cut to
+  its first 5 bytes and set to the right of 5 columns. **The 23 lines (observed)**, those with a value in angle brackets from the call, the others always the same here:
+  `complete_dist_mat 0`, `rms 0`, `smooth_averages 0`, `remove_neg 0`, `ico_order 0`, `which_surface 0`, `target_radius 0.000000`, `nfields 0`, `scale 0.000000`,
+  `desired_rms_height <%lf of -f>`, `momentum <%lf of -m>`, `nbhd_size 0`, `max_nbrs 0`, `niterations <the steps of a pass, after §2's change for a fine volume>`, `nsurfaces 0`, `SURFACES 3`, `flags 0 (0)` (with `-hvariable` `flags 1 (1)`), `use curv 0`,
+  `no sulc 0`, `no rigid align 0`, `mris->nsize <-nbrs>`, `mris->hemisphere <0 left, 1 right, 2 a name without one, 3 both>`, `randomSeed <-seed, 0 without>`. The first of them follows `desired rms height=0.015` on the same line, and the
+  line of the 5th step follows `avgs=<a>` of step 0.
 - The curvature term's and the sphere term's lines and `qcurv.dat` (§4); the line minimization's files and lines
   (§4b).
 - `DIAG_SHOW` (from the diagnostic environment only): the log's parameters on standard error, the progress lines as
@@ -412,7 +420,8 @@ snapshot's `.patch` and `.curv` files). `-explode` with steps leaves nothing (§
 **The program-level spec, the open tool and the judging rule are in `specs/freesurfer-mris-inflate.md` (2026-12-23)**; what follows is the replica's plan.
 
 Black-box, against the official program (never with an option starting with `-v` or `-w`, and never with `DIAG` in the
-environment: its licence check prints the licence file from a diagnostic level of 1):
+environment: its licence check prints the licence file from a diagnostic level of 1; for those two options the open tool's `diagnostics` compares with a prebuilt program that
+makes the same calls of FreeSurfer's library):
 
 1. recon-all's four calls per run on the recorded heads (`-no-save-sulc ../surf/?h.smoothwm.nofix
    ../surf/?h.inflated.nofix`, `../surf/?h.smoothwm ../surf/?h.inflated`): every output file the same, provenance
@@ -437,7 +446,7 @@ environment: its licence check prints the licence file from a diagnostic level o
 4. A recorded head's `lh.smoothwm` (about 123,000 vertices) with `-curv 0.5`, `-sphere 0.5 -n 3`, `-lm -spring 0.3
    -n 2`: the same files (the replica at 8 threads).
 
-## 13. The help text **(observed)**
+## 13. The help text **(observed)**; two empty lines follow it
 
 ```
 				Help

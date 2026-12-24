@@ -246,12 +246,28 @@ fn input(
     }
 }
 
-/// §3.6: the report of a morph, whose reader larmorx does not have yet.
+/// §3.6: the report of a morph.
 fn morph(p: &mut Process, name: &[u8], to: &mut Answers) -> Result<(), Stop> {
     to.put(p, b"Input file is a 3D morph.\n");
-    let what = b"ERROR: larmorx does not read GCA morphs (.m3z, .m3d) yet: ";
-    p.put_err(&[&what[..], name, b"\n"].concat());
-    Err(Stop::Exit(1))
+    let Some(g) = p.gcam_read(name)? else {
+        to.put(p, &[b"Error reading ", name, b"\n"].concat());
+        return Ok(());
+    };
+    let kind = match g.kind {
+        1 => "GCAM_RAS",
+        2 => "GCAM_VOX",
+        _ => "UNKNOWN",
+    };
+    let [w, h, d] = g.grid();
+    let text = format!(
+        "type    : {kind}\nsize    : ({w}, {h}, {d})\nspacing : {}\n\n3D morph source geometry:\n",
+        g.spacing
+    );
+    to.put(p, text.as_bytes());
+    p.vg_print(&g.image.to_vol_geom(), false);
+    to.put(p, b"\n3D morph atlas geometry:\n");
+    p.vg_print(&g.atlas.to_vol_geom(), false);
+    Ok(())
 }
 
 /// FS-1148 with `reproduce`: what FreeSurfer prints of such a morph before it crashes.

@@ -102,7 +102,17 @@ impl Neighbours {
 
     /// The neighbours of a vertex.
     pub fn of(&self, v: usize) -> &[i32] {
-        &self.list[self.first[v] as usize..self.first[v + 1] as usize]
+        &self.list[self.places(v)]
+    }
+
+    /// Where a vertex's neighbours stand in the list of all.
+    pub fn places(&self, v: usize) -> std::ops::Range<usize> {
+        self.first[v] as usize..self.first[v + 1] as usize
+    }
+
+    /// The neighbours of every vertex, one vertex after the other.
+    pub fn all(&self) -> &[i32] {
+        &self.list
     }
 }
 

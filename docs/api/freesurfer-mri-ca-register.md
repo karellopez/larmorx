@@ -22,11 +22,12 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 (`crates/larmorx-fs-atlas`, Apache-2.0). It was written from
 [`specs/freesurfer-mri-ca-register.md`](../../specs/freesurfer-mri-ca-register.md), a description of
 what the whole program does, by an author who never read FreeSurfer's source
-([PROVENANCE](../../crates/larmorx-fs-atlas/PROVENANCE.md)), and is built for speed. A replica will be in
-its own package, `larmorx-freesurfer`, which is not released yet.
+([PROVENANCE](../../crates/larmorx-fs-atlas/PROVENANCE.md)), and is built for speed.
 
-`implementation="auto"` (the default) and `"clean-room"` run it. `"replica"` raises
-`NotImplementedError` in Python and ends the command with exit status 127, both saying why.
+`implementation="clean-room"` runs it. `"replica"` runs FreeSurfer's exact replica, the program of a
+package of its own, `larmorx-freesurfer` (built from `crates-freesurfer/` until its first release),
+and `"auto"` (the default) takes the replica where that program is found. Without it `"replica"`
+raises `larmorx.ReplicaNotFoundError` in Python and ends the command with exit status 127.
 
 Its morphs are not FreeSurfer's bit for bit. The registration follows thousands of small steps, and
 FreeSurfer's own morph moves by several tenths of a millimetre on average when the input's voxels
@@ -41,7 +42,7 @@ count and on every processor.
 
 ### Python (`mri_ca_register`)
 
-`lx.freesurfer.mri_ca_register(image, atlas, output=None, *, transform=None, mask=None, align_after=False, levels=None, averages=None, iterations=None, integration="both", dt=None, momentum=None, tolerance=None, small_steps=None, sigma=None, blur=None, log_likelihood=None, label=None, label_distance=None, smoothness=None, scale_smoothness=None, jacobian=None, exp_k=None, max_gradient=None, folds=None, min_averages=None, reset_averages=None, reset=False, regularize=None, regularize_mean=None, use_variance=False, hemisphere="both", cerebellum=True, intensity_scales=(), atlas_output=None, vector_field=None, implementation="auto", upstream_defects="fix", n_threads=1)`
+`lx.freesurfer.mri_ca_register(image, atlas, output=None, *, transform=None, mask=None, align_after=False, levels=None, averages=None, iterations=None, integration="both", dt=None, momentum=None, tolerance=None, small_steps=None, sigma=None, blur=None, log_likelihood=None, label=None, label_distance=None, smoothness=None, scale_smoothness=None, jacobian=None, exp_k=None, max_gradient=None, folds=None, min_averages=None, reset_averages=None, reset=False, regularize=None, regularize_mean=None, use_variance=False, hemisphere="both", cerebellum=True, intensity_scales=(), atlas_output=None, vector_field=None, implementation="auto", rounding="auto", upstream_defects="fix", n_threads=1)`
 
 ```python
 import larmorx as lx
@@ -135,7 +136,8 @@ A run that fails raises `RuntimeError` with the program's messages, and a missin
 | `-help`, `-u`, `-?`, no argument | (command line only) | FreeSurfer's help, exit status 1 |
 | `--version` | (command line only) | FreeSurfer's version line |
 | `LARMORX_UPSTREAM_DEFECTS`, `--upstream-defects` | `upstream_defects` | `fix` (default) or `reproduce` |
-| `LARMORX_IMPLEMENTATION`, `--implementation` | `implementation` | `auto` or `clean-room` |
+| `LARMORX_IMPLEMENTATION`, `--implementation` | `implementation` | `auto`, `replica` or `clean-room` |
+| `LARMORX_ROUNDING`, `--rounding` | `rounding` | the replica's alone: `auto` (default), `exact` or `original` ([architecture](../architecture.md)) |
 
 FreeSurfer's options that do nothing in its version 8.2.0 (`-F`, `-P`, `-SAMPLES`, `-FSAMPLES`,
 `-NSAMPLES`, `-CONTRAST`, `-TRANSONLY`, `-PRIOR`, `-CENTER`, `-NOSCALE`, `-REDUCE`, `-norm`, `-avgs`,

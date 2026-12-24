@@ -22,6 +22,10 @@ Cases cover:
 - real fMRIPrep derivatives;
 - all of the above again with ``--float 1``, ANTs' single-precision pipeline (category
   ``float``), plus the parsing of float numbers in text transforms and ``-f``;
+- the other kinds of images (``-e``: vectors, tensors, channels, five-dimensional images, time
+  series and one volume of them), 2D and 4D images and transforms, every transform class ITK
+  reads, forward and inverted, the menus, the messages and what ANTs refuses
+  (``ants_apply_transforms_kinds``);
 - the transform outputs ``-o Linear[...]``, ``-o CompositeTransform[...]`` and
   ``-o DisplacementField[...]`` (category ``transform-output``, ``ants_transform_output``), whose files
   are compared byte for byte (text, MATLAB), dataset by dataset (HDF5) or header and vectors
@@ -47,7 +51,8 @@ from pathlib import Path
 import larmorx_testdata as td
 import numpy as np
 
-from larmorx_validation.parity import ants_bspline_transforms, defects
+from larmorx_validation.parity import ants_apply_transforms_kinds as kinds
+from larmorx_validation.parity import ants_bspline_transforms, ants_programs, defects
 from larmorx_validation.parity import ants_transform_output as outputs
 from larmorx_validation.parity.ants_programs import (
     affine_difference,
@@ -706,9 +711,14 @@ def cases(tier: str) -> list[Case]:
     panel = _panel_scenarios() if tier == "panel" else []
     return [
         Case(cid, category, desc, scenario)
-        for cid, category, desc, scenario in [*_scenarios(), *outputs.scenarios(), *panel]
+        for cid, category, desc, scenario in [
+            *_scenarios(),
+            *outputs.scenarios(),
+            *kinds.output_scenarios(),
+            *panel,
+        ]
         if in_tier(scenario.tier, tier)
-    ]
+    ] + ants_programs.cases_for(tier, kinds.CASES)
 
 
 # ------------------------------------------------------------------------------------------------
@@ -890,6 +900,9 @@ def _ulps(a: np.ndarray, b: np.ndarray) -> int:
 def run_case(case: Case, checks: CheckList) -> None:
     import nibabel as nib
 
+    if isinstance(case.payload, ants_programs.AntsCase):
+        ants_programs.run_case(case, checks)
+        return
     if isinstance(case.payload, outputs.OutputScenario):
         with tempfile.TemporaryDirectory(prefix="lx-aat-") as tmp_name:
             outputs.run_output_case(case.id, case.payload, checks, Path(tmp_name))
@@ -1030,9 +1043,15 @@ def _panel_float_ids() -> frozenset[str]:
 
 
 def _highlights(results: list[CaseResult]) -> list[str]:
+    kind_ids = {c.id for c in kinds.CASES}
+    of_kinds = [r for r in results if r.case in kind_ids]
     produced = [r for r in results if r.case.startswith("transform-output/") and r.status == PASS]
     compared = [
-        r for r in results if r.status == PASS and not r.case.startswith("transform-output/")
+        r
+        for r in results
+        if r.status == PASS
+        and not r.case.startswith("transform-output/")
+        and r.case not in kind_ids
     ]
     single = [
         r
@@ -1100,6 +1119,8 @@ def _highlights(results: list[CaseResult]) -> list[str]:
             )
             + "."
         )
+    if of_kinds:
+        lines += kinds.highlights(of_kinds)
     lines += defects.summary(results)
     from larmorx_validation.parity import fmriprep_nodes
 

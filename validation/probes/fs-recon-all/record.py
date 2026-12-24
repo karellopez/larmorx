@@ -54,6 +54,8 @@ SETS = {
     "long-runs": "recon-all -base, -long, -long-samseg, -addtp and -restart with stand-ins: a base made, a time point from it, both again "
     "after edits, a failure at their programs; the same",
     "random-long": "random calls of -base and -long with the steps' flags, a program that fails in a third of them; the same",
+    "edits": "recon-all -show-edits on a subject edited by hand, with FreeSurfer's and larmorx's own mri_compile_edits, and "
+    "SET_FS_CMD_TIMING's two files; the same",
     "calls": "recon-all's calls: sMRIPrep's and the reference runs', the longitudinal stream's, every refusal; the "
     "status, the messages and every variable of the script once its checks are done",
     "flags": "every flag of recon-all by each of its names and every parameter, in both streams; the same",
@@ -151,8 +153,8 @@ Status `experimental`. Generated {day} on Linux x86_64 from commit `{stamp}` wit
   [--upstream-defects reproduce|fix] freesurfer recon-all ...`).
 - **Reference:** FreeSurfer 8.2.0's official scripts and `mri_seg_diff` (Ubuntu 22.04, `/bin/tcsh` 6.21.00).
 - **Not in this record:** the programs themselves: each has its own record; whole heads with larmorx's programs:
-  `validation/investigations/freesurfer-whole-stream`. Four programs of the longitudinal stream have no port yet (`mri_concatenate_lta`, `mri_diff`,
-  `mri_map_cpdat`, `mri_fuse_segmentations`): recon-all runs the user's own or names them and stops.
+  `validation/investigations/freesurfer-whole-stream`. The longitudinal stream's own programs: `freesurfer-longitudinal.md`;
+  a whole head through that stream has not been compared yet.
 
 ## Against the official programs
 

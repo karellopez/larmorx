@@ -279,7 +279,7 @@ run by a factor of sixty; a program 1.25 times as far would pass it in half of t
 ### 6.4 FreeSurfer's spread, measured
 
 FreeSurfer 8.2.0, relays 45 and 46, 2026-12-23 (`register.py job`, `band --write`, `tables`; logs `<workspace>/oracles/logs/fs-mris-register-band-2026-12-23.log`). **How the runs were made**: `s1` to `s4` by FreeSurfer's program; the other 144 by larmorx's replica under `reproduce`, which gives FreeSurfer's
-file bit for bit (the 24 recorded calls). 84 of them (`e1` to `e3`, `a1` to `a3`, `r1`) are made by the official program too: 51 finished so far, every coordinate equal; the others are under way.
+file bit for bit (the 24 recorded calls). 84 of them (`e1` to `e3`, `a1` to `a3`, `r1`) are made by the official program too: all 84 finished, every coordinate equal.
 
 - **Threads: no effect** (recon-all's recorded runs at one and at four threads: the same registered sphere on all twelve surfaces).
 - **What changes, averaged over the eleven surfaces with one minimum** (each run against the run it was changed from; the last five columns are the run's own):
@@ -358,7 +358,7 @@ Not defects but worth knowing: one ill-conditioned vertex sets a feature's scale
 ## 9. Open items (after relay 46)
 
 1. (Decided: the rule of §6.3, relay 46.)
-2. **The official runs** (§6.4): 33 of 84 still under way (51 equal, none different); the numbers stay when each is equal to the replica's.
+2. **The official runs** (§6.4): all 84 are the replica's, every coordinate.
 3. **A better first search**: where FreeSurfer's ends in the worse of two places (one of twelve hemispheres) a finer or repeated search is an improvement a user would want (D11). Which of the two the clean room's default takes: item 5 of the rule allows both.
 4. **The epochs that change nothing** (§4.5): leaving them out was tried on two surfaces only.
 5. **The library a clean room needs first**: surface files (`specs/freesurfer-surfio.md` §170), what is computed on them (§171), curvature files read (§172) and TIFF images read (`specs/freesurfer-io.md` §148, §170): all READY since relay 46.

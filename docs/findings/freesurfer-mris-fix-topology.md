@@ -420,3 +420,25 @@ out: no search found an acceptable patch for them, whatever was corrected.
 - What each correction does change is which patch is found, by about as much as another seed does or less: FreeSurfer's own search
   with seeds 1235 and 1236 differs by 0.43 and 0.42 in the middle, and comes out 0.12 and 0.10 better on average by chance alone.
 - So the four stay FreeSurfer's in both modes (rule C). Every run's numbers: `validation/probes/fs-fix-topology/rule-d.jsonl`.
+
+## 9. FS-627 measured (relay 83): kept
+
+FS-627 (`mrisComputeNormalDotDistribution`): the distribution that a patch's edges are compared with, how far each neighbour lies along a
+vertex' normal over the whole surface, is made of `dx nx + dy ny dz nz` where the sum of three products is meant; the patch's own edges are
+measured with the right sum. Correcting it changes the fitness itself (one of its five terms), so two searches cannot be compared by their
+fitness, as section 8 does; they are compared by the other four terms of the patch each one keeps (`validation/probes/fs-fix-topology/rule_d.py
+--terms`): recon-all's recorded calls on 16 hemispheres (four heads, both streams), 345 defects, the recorded seed.
+
+| Corrected | Term | Better | Worse | Same | p | Mean difference (its error) |
+|---|---|---|---|---|---|---|
+| FS-627 | the four together | 150 | 185 | 10 | 0.06 | +0.009 (0.071) |
+| FS-627 | the image at the faces | 169 | 166 | 10 | 0.91 | +0.000 (0.018) |
+| FS-627 | the image at the vertices | 164 | 171 | 10 | 0.74 | +0.007 (0.013) |
+| FS-627 | the image in the volume | 115 | 166 | 64 | 0.00 | -0.006 (0.006) |
+| FS-627 | the curvatures | 181 | 152 | 12 | 0.12 | +0.063 (0.033) |
+| nothing: FreeSurfer, seed 1235 | the four together | 166 | 165 | 14 | 1.00 | +0.020 (0.082) |
+
+- **The correction finds no better patches**: together the four terms are worse more often than better (185 to 150) and 0.01 better on average, an eighth
+  of the error. The curvatures gain a little (+0.06, two errors), the image in the volume loses more often than it gains. Another seed moves the terms as much.
+- Every hemisphere's surface changes, as with another seed: the patches that are found are others, not better ones.
+- So FreeSurfer's formula stays in both modes (rule C). Every run's numbers: `validation/probes/fs-fix-topology/rule-d-627.jsonl`.

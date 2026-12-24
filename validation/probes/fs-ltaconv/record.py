@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""lta_convert's validation record from the replica's runs: ``docs/validation/freesurfer-lta-convert.{json,md}``.
+"""lta_convert's validation record from the replica's runs: ``docs/validation/freesurfer-lta-convert-replica.{json,md}``.
 
 CLOSED TO FREESURFER CLEAN-ROOM IMPLEMENTERS (it reads the replica's probe results).
 
@@ -27,7 +27,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
-NAME = "freesurfer-lta-convert"
+NAME = "freesurfer-lta-convert-replica"
 
 
 def commit() -> str:

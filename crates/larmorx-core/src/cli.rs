@@ -187,7 +187,7 @@ pub fn parse<I: ImplementationOption>(args: &[String]) -> Result<(Given<I>, usiz
 
 /// The message of `--rounding exact` or `original` given to a program whose tools have no such
 /// choice.
-fn rounding_refused(r: Rounding) -> String {
+pub fn rounding_refused(r: Rounding) -> String {
     format!(
         "--rounding {r}: only FreeSurfer's exact replicas have this choice, and larmorx-freesurfer \
          runs them (larmorx-freesurfer --rounding {r} freesurfer <program> ...); here \

@@ -1169,6 +1169,70 @@ pub fn volume_cases() -> Vec<Case> {
     v
 }
 
+/// Whole runs of `-show-edits` (`mri_compile_edits` itself on small volumes), and `SET_FS_CMD_TIMING`'s files.
+pub fn edit_cases() -> Vec<Case> {
+    let r = |a: &str| c("recon-all", a);
+    vec![
+        r("-s hand -show-edits -no-v8"),
+        r("-s hand -show-edits -no-v8").file("part.txt", "brainmask brain.finalsurfs"),
+        r("-s hand -show-edits -no-v8")
+            .file("part.txt", "brain wm brain.finalsurfs brainmask.auto"),
+        r("-s hand -show-edits -no-v8 -notime -expert in/expert"),
+        r("-s hand -show-edits -no-v8 -dontrun"),
+        r("-s hand -show-edits -no-v8 -log <D>/my.log"),
+        r("-s hand -show-edits -no-v8 -nolog"),
+        r("-s hand -show-edits -no-v8 -pons-crs 1 2 3 -lh-crs 7 8 9 -cw256"),
+        r("-s hand -show-edits -no-v8").file(
+            "subjects/hand/tmp/compile_edits",
+            "7 mri_compile_edits_found\n",
+        ),
+        r("-s tp1 -show-edits -no-v8"),
+        r("-s edited -show-edits -no-v8"),
+        r("-s hand -show-edits -no-v8").env("SET_FS_CMD_TIMING", "1"),
+        r("-s tp1 -parallel -no-v8").env("SET_FS_CMD_TIMING", ""),
+        r("-s tp1 -parallel -no-v8 -dontrun").env("SET_FS_CMD_TIMING", "1"),
+    ]
+}
+
+/// The volumes of the subject `hand`, with edits made by hand in each.
+/// (`part.txt`: the ones that are not there)
+fn edited_by_hand(dir: &Path, gone: &str) {
+    for file in [
+        "brain",
+        "wm",
+        "brainmask",
+        "brainmask.auto",
+        "brain.finalsurfs",
+        "aseg",
+        "aseg.auto",
+    ] {
+        if gone.split(' ').any(|g| g == file) {
+            continue;
+        }
+        let m = volume(MRI_UCHAR, [6, 5, 4], |x, y, z| {
+            let k = x + 6 * y + 30 * z;
+            let (own, edited) = (f64::from(3 + (k * 7) % 90), k % 13 == 5);
+            match file {
+                "brainmask" | "aseg" if edited => 200.0,
+                "brain" | "wm" | "brain.finalsurfs" if edited => [1.0, 255.0][(k % 2) as usize],
+                _ => own,
+            }
+        });
+        put(dir, &format!("subjects/hand/mri/{file}.mgz"), m);
+    }
+    text(
+        dir,
+        "subjects/hand/tmp/control.dat",
+        "1 2 3\ninfo\nnumpoints 1\nuseRealRAS 0\n",
+    );
+    text(dir, "subjects/hand/mri/transforms/talairach.xfm", "one\n");
+    text(
+        dir,
+        "subjects/hand/mri/transforms/talairach.auto.xfm",
+        "two\n",
+    );
+}
+
 /// Whether the case's programs are replaced ([`stand_in`]).
 pub fn replaced(case: &Case) -> bool {
     case.files.iter().any(|f| f.0 == "fail.txt")
@@ -2838,6 +2902,10 @@ pub fn write_fixture(dir: &Path, case: &Case) {
                 put(dir, "v/other.mgz", volume(MRI_UCHAR, [20, 18, 15], f));
                 put(dir, "v/four.mgz", volume(MRI_FLOAT, [8, 8, 8 * 4], f));
             }
+            if case.args.iter().any(|a| a == "hand") {
+                let gone = case.files.iter().find(|f| f.0 == "part.txt");
+                edited_by_hand(dir, gone.map_or("", |f| f.1.as_str()));
+            }
             // the installation's average subject; the subjects folder's own, whole or of an older version
             let average = |dir: &Path, at: &str, thresh: bool| {
                 for l in AVERAGE {
@@ -3367,6 +3435,18 @@ fn content(p: &Path, dir: &Path, uname: &str) -> String {
             }
         };
     }
+    if name.ends_with("proc.status") || (name.ends_with("cpuinfo") && !name.contains("fsh")) {
+        let own = if name.ends_with("cpuinfo") {
+            "processor"
+        } else {
+            "Name:"
+        };
+        let t = std::fs::read(p).unwrap_or_default();
+        return format!(
+            "the system's own words: {}\n",
+            t.starts_with(own.as_bytes())
+        );
+    }
     if name.ends_with("orig_nu.log") {
         // (fs_time's lines over the program's: their figures' lengths are the run's)
         let b = std::fs::read(p).unwrap_or_default();
@@ -3474,11 +3554,12 @@ pub fn quick(case: &Case, k: usize, n: usize) -> bool {
 }
 
 /// Whether the default's text of a case is the same on every system: the case neither names this
-/// system or its temporary folder, nor runs a program of its own (or the system's `tar`), nor makes a link to a file that is
+/// system or its temporary folder (or asks for its `/proc`), nor runs a program of its own (or the system's `tar`), nor makes a link to a file that is
 /// not there.
 pub fn portable(case: &Case) -> bool {
     let has = |a: &str| case.args.iter().any(|x| x == a);
-    let system = case.files.iter().any(|f| f.0.contains("allowed-os"));
+    let system = case.files.iter().any(|f| f.0.contains("allowed-os"))
+        || case.env.iter().any(|v| v.0 == "SET_FS_CMD_TIMING");
     let link = ["-no-emreg", "-no-emreg-aseg", "-no-emreg-strip"]
         .iter()
         .any(|a| has(a));

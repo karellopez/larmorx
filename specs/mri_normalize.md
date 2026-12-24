@@ -157,6 +157,8 @@ segmentation as `specs/freesurfer-mri.md`'s voxel reads do there.
 
 ### 2.6 The brain mask of `-atlas`
 
+While the options are read, in this order: the first line of §1's table, the atlas read, the transform read, the second line, and only then, when either is missing, the end: `<program>: could not read gca (<atlas>) or transform (<transform>)` and a newline (status 255) **(observed)**.
+
 A byte volume of the input's geometry: 1 where the voxel, through the transform (it must be
 voxel to voxel, or a morph; else the program ends with `GCAsourceVoxelToPrior: needs vox-to-vox
 transform`, status 252) and the atlas's template geometry rounded to the prior grid, falls

@@ -70,6 +70,8 @@ pub struct Log<'a> {
     pub verbose: bool,
     /// `std::cout`'s format (it keeps ANTs' `std::scientific` after the first iteration line).
     pub cout: OStream,
+    /// The program whose refusals larmorx writes ("larmorx: antsRegistration: ...").
+    pub program: &'static str,
 }
 
 impl<'a> Log<'a> {
@@ -79,6 +81,7 @@ impl<'a> Log<'a> {
             err,
             verbose,
             cout: OStream::default(),
+            program: "antsRegistration",
         }
     }
 

@@ -169,6 +169,30 @@ fn mark_slices(
         .fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1))
 }
 
+/// What a classification met: an exponential that is not glibc's, one below the smallest number (the C library's `errno` is `ERANGE` then),
+/// squares beyond 32 bits.
+#[derive(Clone, Copy, Debug, Default)]
+struct Met {
+    differs: bool,
+    tiny: bool,
+    wrapped: bool,
+}
+
+impl Met {
+    fn or(self, m: Met) -> Met {
+        Met {
+            differs: self.differs | m.differs,
+            tiny: self.tiny | m.tiny,
+            wrapped: self.wrapped | m.wrapped,
+        }
+    }
+}
+
+/// `ERANGE`.
+const ERANGE: i32 = 34;
+/// Below this `expf` gives a number smaller than every float.
+const TINY: f32 = -103.278_93;
+
 /// The probabilities' exponential: the mode's `expf`, and whether glibc's differs.
 #[derive(Clone, Copy)]
 struct Exp {
@@ -176,16 +200,17 @@ struct Exp {
 }
 
 impl Exp {
-    fn at(self, x: f32, differs: &mut bool) -> f32 {
+    fn at(self, x: f32, met: &mut Met) -> f32 {
+        met.tiny |= x < TINY && x.is_finite();
         let (a, b) = (
             larmorx_core::math::expf(x),
             larmorx_core::math::expf_glibc(x),
         );
         if a.is_nan() || self.reproduce {
-            *differs |= !a.is_nan() && a.to_bits() != b.to_bits();
+            met.differs |= !a.is_nan() && a.to_bits() != b.to_bits();
             return b;
         }
-        *differs |= a.to_bits() != b.to_bits();
+        met.differs |= a.to_bits() != b.to_bits();
         a
     }
 }
@@ -225,9 +250,8 @@ struct Tested {
     labels: Vec<(u32, u8)>,
     /// How many needed the windows of 5 to 17.
     multi: i32,
-    /// What the notices say: an exponential that is not glibc's, squares beyond 32 bits.
-    differs: bool,
-    wrapped: bool,
+    /// What the notices say.
+    met: Met,
 }
 
 /// A window's sums of one class.
@@ -251,13 +275,7 @@ impl<O, F: Fn() -> O> Kernel for WideSlice<F> {
 
 impl<V: Whole> Window<'_, V> {
     #[inline(always)]
-    fn classify(
-        &self,
-        wsize: i32,
-        at: [usize; 3],
-        differs: &mut bool,
-        wrapped: &mut bool,
-    ) -> BorderClass {
+    fn classify(&self, wsize: i32, at: [usize; 3], met: &mut Met) -> BorderClass {
         let half = (wsize.wrapping_sub(1)) / 2;
         let [w, h, _] = self.n;
         let centre = (at[2] * h + at[1]) * w + at[0];
@@ -272,7 +290,8 @@ impl<V: Whole> Window<'_, V> {
             } else {
                 None
             };
-            let (ng, g, nw, wh, ws) = whole.unwrap_or_else(|| self.in_order(half, at, wrapped));
+            let (ng, g, nw, wh, ws) =
+                whole.unwrap_or_else(|| self.in_order(half, at, &mut met.wrapped));
             if nw != 0 {
                 wm = wh / nw as f32;
                 wvar = ws / nw as f32 - wm * wm;
@@ -281,12 +300,12 @@ impl<V: Whole> Window<'_, V> {
                 gm = g / ng as f32;
             }
         }
-        let p = |m: f32, differs: &mut bool| {
+        let p = |m: f32, met: &mut Met| {
             let q = v - m;
-            self.exp.at(sse::div32(-(q * q), 2.0 * wvar), differs)
+            self.exp.at(sse::div32(-(q * q), 2.0 * wvar), met)
         };
-        let mut pw = p(wm, differs);
-        let mut pg = p(gm, differs);
+        let mut pw = p(wm, met);
+        let mut pg = p(gm, met);
         let t = sse::add32(pg, pw);
         if !(t.abs() < f32::EPSILON) {
             pg = sse::div32(pg, t);
@@ -312,14 +331,15 @@ impl<V: Whole> Window<'_, V> {
                     continue;
                 }
                 let at = [x, y, z];
-                let c = self.classify(wsize, at, &mut s.differs, &mut s.wrapped);
+                let c = self.classify(wsize, at, &mut s.met);
                 let p = if c.pw > c.pg { c.pw } else { c.pg };
                 let mut label = c.label;
-                if p < 0.7 {
+                // against the double 0.7: the single-precision 0.7 lies below it, and is searched (observed)
+                if f64::from(p) < 0.7 {
                     s.multi += 1;
                     let (mut pw, mut pg) = (0f32, 0f32);
                     for size in [5, 9, 13, 17] {
-                        let c = self.classify(size, at, &mut s.differs, &mut s.wrapped);
+                        let c = self.classify(size, at, &mut s.met);
                         pw += c.pw;
                         pg += c.pg;
                     }
@@ -582,11 +602,14 @@ impl Process {
         }
     }
 
-    fn class_notices(&mut self, differs: bool, wrapped: bool) {
-        if differs {
+    fn class_notices(&mut self, met: Met) {
+        if met.tiny {
+            self.errno = ERANGE;
+        }
+        if met.differs {
             self.note_glibc07("expf");
         }
-        if wrapped {
+        if met.wrapped {
             let how = if self.mode().reproduce() {
                 "wrapped, as FreeSurfer's"
             } else {
@@ -618,14 +641,9 @@ impl Process {
             exp: Exp { reproduce },
             wrap: reproduce,
         };
-        let (mut differs, mut wrapped) = (false, false);
-        let c = w.classify(
-            wsize,
-            at.map(|c| c.max(0) as usize),
-            &mut differs,
-            &mut wrapped,
-        );
-        self.class_notices(differs, wrapped);
+        let mut met = Met::default();
+        let c = w.classify(wsize, at.map(|c| c.max(0) as usize), &mut met);
+        self.class_notices(met);
         Ok(c)
     }
 
@@ -730,13 +748,12 @@ impl Process {
             }
         };
         let (mut tested, mut multi, mut changed) = (0i32, 0i32, 0i32);
-        let (mut differs, mut wrapped) = (false, false);
+        let mut met = Met::default();
         for (z, s) in slices.into_iter().enumerate() {
             self.diag_show_pct_done(sse::div32(z as f32, (n[2] as i32 - 1) as f32), 5);
             tested += s.labels.len() as i32;
             multi += s.multi;
-            differs |= s.differs;
-            wrapped |= s.wrapped;
+            met = met.or(s.met);
             for (i, l) in s.labels {
                 let (x, y, z) = (i as i32 % n[0] as i32, i as i32 / n[0] as i32, z as i32);
                 let old = self.mri_get_vox_val(labeled, x, y, z, 0, 0)?;
@@ -751,7 +768,7 @@ impl Process {
                 }
             }
         }
-        self.class_notices(differs, wrapped);
+        self.class_notices(met);
         for (n, what) in [(tested, "tested"), (changed, "changed"), (multi, "")] {
             let p = self.percent(src, n);
             let line = if what.is_empty() {

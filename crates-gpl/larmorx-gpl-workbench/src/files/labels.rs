@@ -39,6 +39,24 @@ impl LabelTable {
         self.0.iter().find(|(_, l)| l.name == name).map(|(k, _)| *k)
     }
 
+    /// The key of the label that means "no label" (`getUnassignedLabelKey`): a table without one
+    /// gets it, under key 0 or the first free key.
+    pub fn unassigned(&self) -> i32 {
+        if let Some(key) = self.key_of(UNLABELED) {
+            return key;
+        }
+        if !self.0.contains_key(&0) {
+            return 0;
+        }
+        // `generateUnusedKey`
+        let count = self.0.len() as i32;
+        let last = self.0.last_key_value().map_or(0, |(k, _)| *k);
+        if last > 0 && last < count {
+            return last + 1;
+        }
+        (1..).find(|k| !self.0.contains_key(k)).unwrap_or(1)
+    }
+
     /// `setLabel`: an existing key is overwritten; a new one is added (`addLabel`), under the key
     /// that already has its name, with a warning.
     fn set(&mut self, key: i32, label: Label, events: &mut Events) {

@@ -123,6 +123,12 @@ const VOLUMES: Digests = Digests {
     fix: "e32ff8758d4063d80730fd757da334aadadaa098767b40901c3034ac4df779e5",
     fix_quick: "ab20d5a4a0f21e5a100667f270fbe8bdcbe32768e4511ccf3cdee210cd23ee17",
 };
+const EDITS: Digests = Digests {
+    official: "5df694c6f2025a30e13ac51083de1c65b714239328e2bf11b4198eb4a97314ea",
+    official_quick: "b9a9987b7303634e51201a462603ab99958757eef12e075bf5768092a6ea5034",
+    fix: "b6e9e167c46569f81a57f9eb5094f74dc9d6c9f975cf76f1d983fe4f3686cae8",
+    fix_quick: "680124ed441fe0389afcb3ef2fa8dd0ca6c75ec1387546028877873bb36886e7",
+};
 const RUNS: Digests = Digests {
     official: "81a082a045786a0bb469f167189ce1bb10156a1145e95304ff9b9aa1a425a584",
     official_quick: "fe66e588bfadb7d479882cc0bc4fbbb312d856d9401399dbe0405da5624315d6",
@@ -286,6 +292,11 @@ fn longitudinal_streams() {
 #[test]
 fn random_longitudinal_streams() {
     check(cases::random_long_cases(85), cases::run_case, &RANDOM_LONG);
+}
+
+#[test]
+fn edits_by_hand_and_the_systems_files() {
+    check(cases::edit_cases(), cases::run_case, &EDITS);
 }
 
 #[test]

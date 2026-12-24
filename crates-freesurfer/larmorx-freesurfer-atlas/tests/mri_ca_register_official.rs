@@ -401,6 +401,65 @@ fn smoothed_atlas_gives_the_official_outputs() {
     }
 }
 
+/// The energies and terms an option weighs (`program.py`'s `SMALL["terms-node"]`, relay 84: fs.gca's
+/// `gcam_option_terms`), all four at once, with the lines of one node.
+const TERMS_ARGS: &[&str] = &[
+    "-dist",
+    "0.3",
+    "-area",
+    "0.2",
+    "-map",
+    "0.1",
+    "-likelihood",
+    "0.05",
+    "-debug_node",
+    "5",
+    "5",
+    "5",
+    "-levels",
+    "1",
+    "-n",
+    "1",
+    "-T",
+    "small.lta",
+    "small.mgh",
+    "small.gca",
+    "out.m3z",
+];
+const TERMS_STDOUT_SHA256: &str =
+    "3b84c609f4bf3af7da14555227cec3a2c62ead6119d9b70690a09e2c61b3c44a";
+const TERMS_STDERR_SHA256: &str =
+    "25028d63eae5598f66c6b65e2711650d04be98a3533ccd8056d1a1139539c24c";
+const TERMS_M3Z_SHA256: &str = "bcbbfff2ffefdaa3c4d120fd280dff0438204f5a27224b271af9ff2bf5ed91bc";
+
+/// `-dist`, `-area`, `-map`, `-likelihood`: the official outputs in both modes at 1 and 3 threads.
+#[test]
+fn the_terms_of_the_options_give_the_official_outputs() {
+    let dir = tempfile::tempdir().unwrap();
+    probe::small_inputs(dir.path());
+    let args: Vec<String> = TERMS_ARGS.iter().map(|s| s.to_string()).collect();
+    let env = Environment::from_pairs(Vec::<(String, String)>::new());
+    for (mode, threads) in [(UpstreamDefects::Reproduce, 1), (UpstreamDefects::Fix, 3)] {
+        let mut g = Globals::new(mode);
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let status = run_with(
+            &mut g,
+            &args,
+            &env,
+            Some(dir.path()),
+            threads,
+            &mut out,
+            &mut err,
+        );
+        let what = format!("{mode:?} at {threads} threads");
+        assert_eq!(status, 0, "{what}: {}", String::from_utf8_lossy(&err));
+        assert_eq!(hex(&masked(&out)), TERMS_STDOUT_SHA256, "{what}");
+        assert_eq!(hex(&err), TERMS_STDERR_SHA256, "{what}");
+        let m3z = std::fs::read(dir.path().join("out.m3z")).unwrap();
+        assert_eq!(hex(&m3z), TERMS_M3Z_SHA256, "{what}");
+    }
+}
+
 /// `-renorm_map` (relay 73): `program.py`'s `MAPREN["map2"]` (`probe::mapren_inputs`' `mapren2.*`:
 /// the label loop ended by label 251, scales kept from the highest peak, a second peak, an
 /// excessive scale rejected, the order of the means repaired) and `RENORM["map"]` (no label above

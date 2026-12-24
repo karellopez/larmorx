@@ -25,7 +25,7 @@
 //!
 //! `<set>`: `helpers`, `flags`, `calls`, `random`, `records`, `steps`, `volumes`, `runs`, `random-runs`,
 //! `surfaces`, `surface-runs`, `random-surfaces`, `last`, `last-runs`, `random-last`, `long`, `long-runs`,
-//! `long-names`, `random-long`.
+//! `long-names`, `random-long`, `edits`.
 
 #[path = "../tests/fs_recon/cases.rs"]
 mod cases;
@@ -67,6 +67,7 @@ fn set(name: &str) -> Vec<cases::Case> {
         "long-names" => cases::long_name_cases(),
         "long-runs" => cases::long_run_cases(),
         "random-long" => cases::random_long_cases(85),
+        "edits" => cases::edit_cases(),
         _ if name.starts_with("random-long:") => {
             cases::random_long_cases(name[12..].parse().expect("a seed"))
         }

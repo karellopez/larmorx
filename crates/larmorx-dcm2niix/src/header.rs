@@ -7,7 +7,7 @@
 //! (`validation/investigations/dcm2niix/`).
 
 use crate::code::{self, Compression, Manufacturer, Modality};
-use crate::text::Text;
+use crate::text::{ROOM, Text};
 
 /// Slices of a mosaic whose times are kept.
 pub const MAX_EPI_3D: usize = 1024;
@@ -99,7 +99,8 @@ impl<T: Show, const N: usize> Show for [T; N] {
     }
 }
 
-/// A structure whose every field has its value before anything is read and its original name.
+/// A structure whose every field has its value before anything is read and its original name (none:
+/// larmorx's own field).
 macro_rules! structure {
     ($(#[$m:meta])* $name:ident { $($(#[$d:meta])* $f:ident: $t:ty = $v:expr, $c:literal;)* }) => {
         $(#[$m])*
@@ -114,7 +115,9 @@ macro_rules! structure {
 
         impl $name {
             fn show_fields(&self, out: &mut Vec<(String, String)>) {
-                $(Show::show(&self.$f, $c, out);)*
+                $(if !$c.is_empty() {
+                    Show::show(&self.$f, $c, out);
+                })*
             }
         }
     };
@@ -349,6 +352,8 @@ structure! {
         bandwidth_per_pixel_phase_encode: f64 = 0.0, "bandwidthPerPixelPhaseEncode";
         /// Element (0018,9078).
         parallel_acquisition_technique: Text = Text::new(), "parallelAcquisitionTechnique";
+        /// How the voxels are colours or greys (0028,0004): larmorx's own, the original keeps it not.
+        photometric_interpretation: Text = Text::new(), "";
         /// Element (0018,0031).
         radiopharmaceutical: Text = Text::new(), "radiopharmaceutical";
         /// Element (0018,1210).
@@ -596,8 +601,13 @@ impl DicomHeader {
     /// Every field: the original's name and its value (whole numbers as they are, floating point by
     /// its bits, text between quotes with every unprintable byte escaped).
     pub fn fields(&self) -> Vec<(String, String)> {
+        // Two texts are joined of parts and may pass the room of the original's own arrays, whose
+        // rest then stands in the field after them: a field shows its own array.
+        let mut shown = self.clone();
+        shown.protocol_name.truncate(ROOM);
+        shown.phase_encoding_direction_displayed_uih.truncate(ROOM);
         let mut out = Vec::new();
-        self.show_fields(&mut out);
+        shown.show_fields(&mut out);
         out
     }
 }

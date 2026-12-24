@@ -44,7 +44,7 @@ Answer = tuple[int, str, str, dict[str, bytes]]
 CRASHES = (4, 6, 7, 8, 11)
 #: Defects that make Workbench's answer depend on memory it never wrote: larmorx names them in both modes,
 #: and the answers may differ or not.
-UNDEFINED = {"WB-15"}
+UNDEFINED = {"WB-15", "WB-21", "WB-22", "WB-24"}
 
 
 @dataclass(frozen=True)
@@ -54,7 +54,9 @@ class Command:
     WB-09); ``seeded``: each tier's count of drawn lines and their seed; ``memory``: lines
     whose official run writes past its memory (it may abort), by the defect's ID; ``unlike``: lines
     larmorx answers otherwise on purpose, by the reason; ``real``: lines on the recorded heads
-    (``workbench_real.py``), with ``@`` for the hemisphere."""
+    (``workbench_real.py``), with ``@`` for the hemisphere; ``rounded``: the command uses ``exp`` or
+    ``pow``, whose last bit larmorx rounds correctly by default and as glibc with ``reproduce``; ``series``:
+    the volumes of each functional series that ``real``'s lines run on (0: on the heads)."""
 
     name: str
     fill: Callable[[Path], None]
@@ -64,6 +66,8 @@ class Command:
     memory: dict[str, str] = field(default_factory=dict)
     unlike: dict[str, str] = field(default_factory=dict)
     real: tuple[str, ...] = ()
+    rounded: bool = False
+    series: int = 0
 
 
 def official() -> tuple[Path, dict[str, str]] | None:
@@ -237,6 +241,46 @@ def difference(mine: Answer, theirs: Answer) -> str:
     return ""
 
 
+def _numbers(content: bytes) -> tuple[bytes, list[np.ndarray]]:
+    """A file's numbers and what is left of it: a GIFTI file's arrays, a volume's values (its bytes in
+    fours from the end), a text's words."""
+    if b"<GIFTI" in content:
+        try:
+            arrays = [np.frombuffer(zlib.decompress(base64.b64decode(m)), "<f4") for m in re.findall(rb"<Data>([^<]*)", content)]  # fmt: skip
+        except (ValueError, zlib.error):
+            return content, []
+        return re.sub(rb"<Data>[^<]*", b"", content), arrays
+    if b"\0" in content:
+        return b"", [np.frombuffer(content[len(content) % 4 :], "<f4")]
+    try:
+        return b"", [np.array(content.replace(b",", b" ").split(), float)]
+    except ValueError:
+        return content, []
+
+
+def nearly(mine: Answer, theirs: Answer) -> bool:
+    """Whether two answers differ in the last bits of numbers alone (a few in the seventh digit)."""
+    if mine[:3] != theirs[:3] or sorted(mine[3]) != sorted(theirs[3]):
+        return False
+    for name, a in mine[3].items():
+        b = theirs[3][name]
+        if a == b:
+            continue
+        (rest, x), (other, y) = _numbers(a), _numbers(b)
+        if rest != other or len(x) != len(y) or not x:
+            return False
+        limit = 2e-5 if x[0].dtype == float else 1e-6
+        for p, q in zip(x, y, strict=True):
+            if p.shape != q.shape:
+                return False
+            with np.errstate(all="ignore"):
+                largest = np.abs(np.where(np.isfinite(q), q, 0)).max(initial=0)
+                same = (p == q) | (np.isnan(p) & np.isnan(q)) | (np.abs(p - q) <= limit * largest)
+            if not same.all():
+                return False
+    return True
+
+
 def ids(notices: Iterable[str]) -> list[str]:
     """The defects that notices name."""
     return [m.group() for n in notices if (m := re.search(r"\bWB-\d+", n))]
@@ -280,6 +324,8 @@ def compare(command: Command, line: str, at: Folder) -> tuple[str, str]:
         return "", "the same"
     if ids(named):
         return "", "corrected (" + ", ".join(sorted(set(ids(named)))) + ")"
+    if command.rounded and nearly(default, theirs):
+        return "", "the same but for last bits of exp or pow (GLIBC-07)"
     return "default: " + difference(default, theirs), ""
 
 
@@ -300,9 +346,11 @@ def cases(command: Command, tier: str) -> list[Case]:
     for t, (count, seed) in command.seeded.items():
         if in_tier(t, tier):
             out.append(Case(f"random-{t}", "random", f"{count} lines drawn with files made for them", ("random", (count, seed))))  # fmt: skip
-    for i, head in enumerate(workbench_real.HEADS if command.real else ()):
+    heads = {k: run for k, (run, _) in workbench_real.SERIES.items()} if command.series else workbench_real.HEADS  # fmt: skip
+    what = f"{command.series} volumes of a functional series on its head" if command.series else "a recorded head"  # fmt: skip
+    for i, head in enumerate(heads if command.real else ()):
         if in_tier("standard" if i else "smoke", tier):
-            out.append(Case(f"real-{head}", "real", f"a recorded head ({workbench_real.HEADS[head]}), both hemispheres", ("real", head)))  # fmt: skip
+            out.append(Case(f"real-{head}", "real", f"{what} ({heads[head]}), both hemispheres", ("real", head)))  # fmt: skip
     return out
 
 
@@ -314,10 +362,18 @@ def run_case(command: Command, case: Case, checks: CheckList) -> None:
     how: Counter[str] = Counter()
     if kind in ("lines", "real"):
         if kind == "real":
-            if why := workbench_real.unavailable(what):
+            if why := (workbench_real.series_unavailable if command.series else workbench_real.unavailable)(what):  # fmt: skip
                 raise Outcome(SKIPPED, why)
             lines = [x.replace("@", side) for x in command.real for side in "LR"]
-            at = Folder(lambda where: workbench_real.fill(what, where))
+            at = Folder(
+                lambda where: (
+                    shutil.copytree(
+                        workbench_real.series(what, command.series), where, dirs_exist_ok=True
+                    )
+                    if command.series
+                    else workbench_real.fill(what, where)
+                )
+            )
         else:
             lines = command.groups[what][1]
             at = Folder(command.fill)
@@ -345,7 +401,9 @@ def run_case(command: Command, case: Case, checks: CheckList) -> None:
 def commands() -> dict[str, Command]:
     """Every command's lines, by the suite's name."""
     from larmorx_validation.parity import (
+        workbench_dilate_lines,
         workbench_lines,
+        workbench_mapping_lines,
         workbench_region_lines,
         workbench_resample_lines,
         workbench_surface_lines,
@@ -358,6 +416,8 @@ def commands() -> dict[str, Command]:
         workbench_volume_lines,
         workbench_region_lines,
         workbench_resample_lines,
+        workbench_dilate_lines,
+        workbench_mapping_lines,
     )
     return {f"workbench-{c.name}": c for m in modules for c in m.COMMANDS}
 
@@ -373,7 +433,7 @@ def suite_of(name: str) -> Suite:
         reference="Connectome Workbench 2.2.1, the official Linux build (GCC 9.4), one thread, in a folder made for the case",
         thresholds=[
             ("exit status, standard output, standard error, the files written", "identical with `reproduce`"),
-            ("the default", "identical, or a defect of the original named"),
+            ("the default", "identical, or a defect of the original named" + (", or the last bits that `exp` and `pow` move (GLIBC-07)" if command.rounded else "")),
         ],
         cases=lambda tier: cases(command, tier),
         run_case=lambda case, checks: run_case(command, case, checks),

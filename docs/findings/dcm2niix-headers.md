@@ -32,6 +32,7 @@ dcm2niix v1.0.20241211, the version in FreeSurfer 8.2.0, read in its own release
 | DCM-22 | an item of the Siemens header without an end mark is read into the memory after it | 1,307, 1,329 | 3 (a) | not looked at | memory |
 | DCM-23 | in a list of numbers, one after a blank and a separator (`0.5 \0.5`) is 0; of `1\\2` the second is 0 and the third is lost | 1,565 | 0 | same | A |
 | DCM-24 | of an acceleration `p2s4` (0021,1009; 0051,1011) the in-plane factor is lost: a number followed by anything is refused | 6,364, 6,801 | 630 | same | A |
+| DCM-41 | the missing number of a pixel spacing (0028,0030) of one number is unset memory | 6,340 | 0 | not looked at | memory |
 
 (a) The defect is met; the header larmorx gives is the program's where that is defined.
 

@@ -16,6 +16,7 @@ is the one every run's `RUN_INFO.txt` names). The replay tool is `larmorx_valida
 | `fs_time_recorder.py` | stands in for FreeSurfer's `fs_time`, through which `recon-all` runs each step; it records the step around the call (standard library only, silent) |
 | `install_recorder.sh <freesurfer home>` | puts the recorder in place of `bin/fs_time` (FreeSurfer's own kept as `bin/fs_time.orig`); without `LARMORX_FS_RECORD` set, the recorder only runs `fs_time.orig`: the installation behaves as shipped |
 | `run_recon.sh <freesurfer home> <licence> <T1w> <subject> <out> <threads> [recon-all options]` | one head: `recon-all -s <subject> -i <T1w> -all -openmp N -itkthreads N` (never `-parallel`, so each change belongs to one step), recorded; writes `RUN_INFO.txt` |
+| `run_longitudinal.sh <freesurfer home> <licence> <out> <name> <threads> <T1w 1> <subject 1> <T1w 2> <subject 2> <base> [recon-all options]` | one subject's longitudinal stream: two time points, their base (`-base`) and the first time point from it (`-long`), each recorded into `<out>/<name>-{tp1,tp2,base,long}`; stops at the first that fails (track A, relay 84; not one of the byte-identical copies above) |
 | `run_queue.sh <freesurfer home> <licence> <jobs.tsv> <runs dir> <parallel> <threads>` | a list of heads, `<parallel>` at a time, skipping finished ones; ends with `QUEUE-DONE <failed>` |
 | `retry_failed.sh` (the same arguments) | moves the runs that did not end with `EXIT 0` to `<runs>/../failed/<run>-<time>/` (kept: `recon-all` refuses an existing subject) and runs the queue again |
 

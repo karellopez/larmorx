@@ -1,20 +1,20 @@
 # `mris_fix_topology` (FreeSurfer 8.2.0): program-level behaviour spec
 
-**A program-level spec, BEGUN** (after `specs/freesurfer-mris-sphere.md` and `specs/freesurfer-mris-register.md`, whose way it follows): it says what recon-all's calls must achieve, what of FreeSurfer's way there is free, how far FreeSurfer's own runs lie apart, and how a candidate is to be judged. Written by the spec writer (FreeSurfer's
-foundations, track E, relay 47, 2026-12-23) from FreeSurfer 8.2.0's source, black-box runs of the official program and the replica author's `specs/mris_fix_topology.md` (**"the options spec"** below, with its section); behaviour, maths, conventions, messages and the validation plan, never code or routines
+**A program-level spec** (after `specs/freesurfer-mris-sphere.md` and `specs/freesurfer-mris-register.md`, whose way it follows): it says what recon-all's calls must achieve, what of FreeSurfer's way there is free, how far FreeSurfer's own runs lie apart, and how a candidate is to be judged. Written by the spec writer (FreeSurfer's
+foundations, track E, relays 47 and 48, 2026-12-23) from FreeSurfer 8.2.0's source, black-box runs of the official program and the replica author's `specs/mris_fix_topology.md` (**"the options spec"** below, with its section); behaviour, maths, conventions, messages and the validation plan, never code or routines
 (`docs/porting-guide.md` §1). What black-box runs confirmed is marked **(observed)**.
 
 **The two specs.** The options spec holds every option, message, file and defect, operation by operation, as the replica proves it (36 of 36 recorded steps): it is complete and stays the reference. This file says which of it a clean room must keep and which it may do its own way.
 
 | Part | State |
 |---|---|
-| §1 Where it runs, §2 The reading path | READY: the options spec's §2 to §4c checked by a model (§5.3) |
-| §3 What must hold and what is free | written; **the orchestrator's word wanted on the frees (§3.3)** |
+| §1 Where it runs, §2 The reading path | READY: the options spec's §2 to §4c checked by models (§5.3), the making of a patch included |
+| §3 What must hold and what is free | **DECIDED** (the orchestrator, 2026-12-23) |
 | §4 The random numbers | READY |
-| §5 FreeSurfer's own spread | first numbers (two runs on eight hemispheres of twelve; the others under way); the next relay completes them |
-| §6 The judging rule | **a FIRST DESIGN, not to be used**: its measures are there and tried on FreeSurfer's own runs, its limits wait for §5 |
+| §5 FreeSurfer's own spread | READY: seven runs on each of the twelve hemispheres |
+| §6 The judging rule | **FINAL** (2026-12-23, before any candidate existed) |
 | §7 The speed plan | first estimates |
-| §8 What is left to do | the plan of the next relays |
+| §8 What is left to do | |
 
 **Whoever implements it must not open** FreeSurfer's source, the replica crates (`crates-freesurfer/`), the findings `docs/findings/freesurfer-*.md`, `docs/freesurfer/`, the closed probes (`validation/probes/fs-*`), nor `docs/parts/`. Allowed: this file, the other specs, the papers, FreeSurfer's documentation and black-box runs of the
 official program.
@@ -68,22 +68,24 @@ only recon-all's calls answers the others with a clear error and status 1, lists
 |---|---|
 | **The defects**: which vertices belong to which, the border, the hull, the kept vertices (options spec §3): **bit for bit**, the three files byte for byte | nothing random reaches them; they are what quality checks count; every later number depends on them |
 | **The surface outside them**: every vertex and face that is in no defect, unmoved but for the smoothing of options spec §3 step 10, in the input's order: bit for bit | it is most of the cortex |
-| **A sphere**: Euler number 2, each edge in two faces, no two faces that cut each other (options spec §4e, §154), the normals outward | the program's purpose |
+| **A sphere**: Euler number 2, each edge in two faces, the normals outward, **no two faces that cut each other in the file** | the program's purpose. FreeSurfer's own files do not keep the last: it takes the crossings out of positions it does not write (FS-1756; 14 to 754 pairs of crossing faces in the twelve recorded files, 2 to 1,288 in 84 runs: observed). The clean room takes them out of those it writes (`specs/freesurfer-surfio.md` §154), or never makes them |
 | **A patch's vertices** are the defect's own and its border's, joined by edges that do not cross on the sphere | a clean room that made up vertices would give a surface with another meaning (and `mris_remesh` spreads them evenly afterwards anyway) |
 | **The fitness**: its five terms, their weights, the statistics they rest on (options spec §4.3 to §4.6, §4c.6 and .7) | it says what a good patch is; the judging rule measures with it |
 | **The last patch's positions** come from its smoothing and its matching (options spec §4c.2, .3), as every scored patch's do | the fitness is that of the moved patch |
 | The lines and files of the options spec for the call; the counts of the search's own lines are the candidate's | recon-all's log is read by people and by tools |
 
-### 3.3 FREE
+### 3.3 FREE (decided by the orchestrator, 2026-12-23: all of it, as listed)
 
 - **The search**: how orders are proposed, how many are scored, in what order, on how many threads, when it ends, which vertices are dropped. Its answer is judged by the fitness it reaches and by where the patch lies (§6), not by its path.
 - **The random numbers** (§4). A clean room uses its own stream per defect, from the call's seed and the defect's number: then one defect's search does not change the next one's, and defects can be searched side by side.
-- **The arithmetic of the scoring**: any precision that leaves the choice between patches to more than its error.
+- **The arithmetic of the making and the scoring**: any precision that leaves the choice between patches to more than its error. It cannot be FreeSurfer's by coming near it: the 25 rounds of smoothing and 40 of matching blow up a last digit wherever a patch folds. With one rounding of the face normals changed, 26 of 175 first patches had a vertex more than 0.01 mm elsewhere (the largest 0.53 mm), 23 another fitness by more than 0.01, one by 8.7
+  **(observed**, in the closed model). A smoothing that does not do that (smaller steps, normals of the patch as a whole) is welcome where the fitness confirms it.
+- **The cost that orders the edges first** (options spec §4.7): FreeSurfer's knows no intensity for the defect's own vertices (FS-1755). With the defect's mean white and gray in their place the first patch is fitter by 1.2 on average, with plain lengths on the sphere by 0.8 (178 defects, eight hemispheres, in the closed model), of the 6.8 the search then gains: a better start for nothing.
 - **The crossing test's grid** (options spec §4b.9): FreeSurfer's filter now and then lets a crossing pass or sees one that is none. A clean room tests exactly (the orientation of three points on the sphere, `double`, with a rule for ties); so its patches have no crossing at all.
 - **FS-1564, FS-1567, FS-1568** (the parents' weights, the elimination's counts) belong to the search.
 - **Which neighbours the smoothing looks at** (FS-1563): FreeSurfer takes every other one in the order their edges were added, an accident of the search. A clean room takes all of them, with the same formula: to be confirmed by the fitness its patches reach.
 
-**Better always passes**: a higher fitness is the program's own aim. Two dangers in it, for §6 to watch: a search that climbs further than FreeSurfer's may use fewer vertices (the elimination) and so give coarser patches, and may cut off a real gyrus where the intensities are poor.
+**Better passes, only while three things hold too** (§6): the surface is one sphere without a crossing; its patches are not coarser than FreeSurfer's; and the white surface that grows from it lies no further from FreeSurfer's than FreeSurfer's own runs lie from each other. A search that climbs further than FreeSurfer's may drop more vertices, and may cut off a real gyrus where the intensities are poor: a higher score that does so is a loss.
 
 ## 4. The random numbers: which draws reach the result
 
@@ -100,55 +102,106 @@ kept patch and changes no number **(observed)**. They were made with larmorx's r
 
 ### 5.1 What the search brings
 
-Over the first eleven runs (331 defects): a defect's search takes 29 generations on average, 23 for the smallest, 38 for those of 200 to 1,000 vertices. It lifts the fitness by about 6 (from about -93 to -87): 1.1 by the curvatures' term, 0.6 by the faces', 0.4 by the vertices', 0.1 by the normals', and 4 by the volume's (0.4, times ten). A finished patch holds a quarter
+Over the 84 runs (410 defects, seven times each): a defect's search takes 28 generations on average, 24 for the smallest, 32 for those of 200 to 1,000 vertices. It lifts the fitness by 5.9 (from about -88 to -82); in the first eleven runs, whose terms were taken apart: 1.1 by the curvatures' term, 0.6 by the faces', 0.4 by the vertices', 0.1 by the normals', and 4 by the volume's (0.4, times ten). A finished patch holds a quarter
 to a third of a small defect's vertices, a tenth of a large one's: **most of a large defect is folded surface that goes away**.
 
 ### 5.2 How far two runs lie apart
 
-FIRST NUMBERS, from two runs a hemisphere (the seeds 1234 and 1): the spread is the deviation of a defect's fitness between runs; "patches apart" the mean distance between a run's patch and the recorded one (the tool's README says how it is measured; two samplings of one surface lie 0.02 mm apart by it (observed)).
+Seven runs a hemisphere: the seeds 1234 and 1 to 5, and a last bit of 1 % of the input's vertices (`e1`). Each defect's fitness from the finished file (§5.3); the distances between every two runs (21 pairs): the **patches'** (points over both; the nearest point of the other; the mean over both areas; two samplings of one surface lie 0.02 mm apart by it) and the **first white surfaces'** near the defect
+(recon-all's next steps on every run; the vertices that start within 2 mm of the patch, to the nearest place of the other surface). The spread of a fitness is its standard deviation between the runs.
 
-| hemisphere | defects | fitness: first patch, kept | its spread between runs | patches apart, mm: mean, largest | vertices in one surface more than in the other |
+| hemisphere | defects | fitness: first patch, kept | its spread between runs | patches apart, mm: mean, the farthest defect | white surfaces apart near the defects, mm: the same | vertices, most less fewest |
+|---|---|---|---|---|---|---|
+| ds000005-sub-01 lh | 15 | -98.4, -88.4 | 1.28 | 0.104, 0.27 | 0.111, 0.31 | 96 |
+| ds000005-sub-01 rh | 15 | -88.5, -82.6 | 0.48 | 0.117, 0.29 | 0.086, 0.20 | 118 |
+| ds000228-sub-pixar008 lh | 28 | -92.9, -84.8 | 1.78 | 0.104, 0.18 | 0.100, 0.23 | 129 |
+| ds000228-sub-pixar008 rh | 27 | -92.3, -84.4 | 0.79 | 0.124, 0.36 | 0.110, 0.29 | 218 |
+| ds002422-sub-02 lh | 35 | -99.9, -93.6 | 0.75 | 0.158, 0.63 | 0.138, 0.59 | 280 |
+| ds002422-sub-02 rh | 40 | -84.6, -80.6 | 1.14 | 0.126, 0.56 | 0.114, 0.31 | 552 |
+| ds004173-sub-603309 lh | 96 | -83.2, -77.4 | 1.35 | 0.141, 1.26 | 0.115, 0.43 | 826 |
+| ds004173-sub-603309 rh | 78 | -79.7, -74.8 | 0.77 | 0.141, 0.41 | 0.118, 0.36 | 723 |
+| ds005003-sub-RS001 lh | 28 | -83.6, -79.0 | 0.63 | 0.141, 0.33 | 0.148, 0.55 | 472 |
+| ds005003-sub-RS001 rh | 17 | -86.2, -81.4 | 0.42 | 0.094, 0.17 | 0.069, 0.13 | 26 |
+| ds005454-sub-16 lh | 15 | -103.6, -96.9 | 0.64 | 0.147, 0.32 | 0.122, 0.22 | 201 |
+| ds005454-sub-16 rh | 16 | -98.9, -93.1 | 0.79 | 0.124, 0.25 | 0.089, 0.15 | 182 |
+
+| defects of | how many | fitness gained by the search | its spread between runs: median, root mean square | patches apart, mm: median, 90 % below | white surfaces apart, mm: median, 90 % below |
 |---|---|---|---|---|---|
-| ds000005-sub-01 lh | 15 | -98.3, -88.4 | 1.19 | 0.115, 0.32 | 16 |
-| ds000005-sub-01 rh | 15 | -88.6, -82.6 | 0.30 | 0.116, 0.19 | 5 |
-| ds000228-sub-pixar008 lh | 28 | -92.9, -84.8 | 2.36 | 0.098, 0.17 | 31 |
-| ds000228-sub-pixar008 rh | 27 | -92.3, -84.3 | 0.57 | 0.117, 0.30 | 28 |
-| ds002422-sub-02 lh | 35 | -99.9, -93.5 | 0.71 | 0.162, 0.60 | 105 |
-| ds002422-sub-02 rh | 40 | -84.6, -80.7 | 1.56 | 0.127, 0.97 | 196 |
-| ds005003-sub-RS001 lh | 28 | -83.7, -78.9 | 0.72 | 0.140, 0.33 | 143 |
-| ds005454-sub-16 lh | 15 | -103.6, -96.9 | 0.46 | 0.140, 0.49 | 67 |
+| 0 to 19 vertices | 72 | 4.4 | 0.25, 0.68 | 0.049, 0.09 | 0.102, 0.17 |
+| 20 to 49 vertices | 125 | 6.0 | 0.41, 1.16 | 0.101, 0.15 | 0.080, 0.19 |
+| 50 to 199 vertices | 138 | 6.6 | 0.46, 0.86 | 0.132, 0.21 | 0.091, 0.19 |
+| 200 to 999 vertices | 60 | 5.1 | 0.49, 0.79 | 0.195, 0.33 | 0.121, 0.22 |
+| 1000 vertices or more | 15 | 7.8 | 0.49, 2.79 | 0.333, 0.60 | 0.176, 0.37 |
+| all | 410 | 5.9 | 0.42, 1.05 | 0.112, 0.24 | 0.098, 0.20 |
 
-| defects of | how many | gained by the search | spread between runs: median, root mean square | patches apart, mm: median, 90 % below |
-|---|---|---|---|---|
-| fewer than 20 vertices | 42 | 4.9 | 0.15, 0.65 | 0.043, 0.10 |
-| 20 to 49 | 69 | 5.9 | 0.30, 1.55 | 0.103, 0.17 |
-| 50 to 199 | 59 | 7.6 | 0.38, 0.86 | 0.142, 0.20 |
-| 200 to 999 | 25 | 7.2 | 0.43, 0.70 | 0.193, 0.33 |
-| 1,000 or more | 8 | 6.8 | 0.64, 3.18 | 0.254, 0.71 |
-| all | 203 | 6.4 | 0.31, 1.26 | 0.111, 0.21 |
+**What it says.**
 
-**What it says so far.** Half the defects reach the same fitness within a third of a unit whatever the draws, a twentieth of what the search gains; a few find another kind of patch altogether (the root mean square is four times the median). Two such patches lie a tenth of a millimetre apart in the middle, which is less than the surfaces that grow from them move
-afterwards. The vertices and faces outside the defects are the same in every run, bit for bit. **The search's draws matter little where the defect is small and much where it is large**: a clean room that searches the large ones better will be seen there.
+- **A last bit is as good a draw as another seed**: the pairs with `e1` lie 0.132 mm apart in the patches and 0.114 in the white surfaces, those of two seeds 0.133 and 0.115. So FreeSurfer's own file is no more "right" than any of the seven.
+- **Half the defects reach the same fitness within 0.4**, a fifteenth of what the search gains; a few find another kind of patch altogether (the root mean square is more than twice the median, for the largest defects six times).
+- **The white surface keeps the difference**: where two patches lie 0.11 mm apart in the middle, so do the white surfaces that grow from them (0.10); the placement does not pull them together. Far from every defect two runs' white surfaces lie 0.03 mm apart (one pair looked at: the even mesh is laid anew over the whole surface each time), at a patch 0.17.
+- In 2.2 % of the cases (a run and a defect) 95 % of the white surface near the defect lies more than 1 mm from every other run's: another anatomy.
+- The vertices and faces outside the defects are the same in every run, bit for bit.
+- **The search's draws matter little where the defect is small and much where it is large**: a clean room that searches the large ones better will be seen there.
 
 ### 5.3 The measure itself, and the check of the text
 
 A program written from the options spec's §2 to §4c alone (**closed** to the clean room: by this text's own writer) gives, before the search, the three defect files of the twelve recorded hemispheres byte for byte and every line with a number, and after it, **from nothing but the finished surface, the five terms of each defect's patch** as
 the run itself said them: of 630 defects in 21 runs 582 in all five terms to the fourth decimal; the others differ by at most 0.06 in a fitness of about -90, most of them large ones by a thousandth in the volume term, where a few voxels lie at the same distance from two faces **(observed)**. So the measure is FreeSurfer's own, and any program's surface can be held against it. It found seven places where the options spec could be read wrongly; they are corrected there.
 
-## 6. The judging rule: a first design
+**The making of a patch** (relay 48): the same writer's program, from the options spec's §4.7, §4b.9, §4b.10 and §4c.2 to §4c.7, makes the first patch of each defect from the edges in the table's own order: on eleven hemispheres **301 patches, all with FreeSurfer's vertices, edges and faces, 289 with its five terms to the fourth decimal**, the others within 0.001 **(observed)**. Beside a copy of the program that prints them, every edge, its order,
+every face and every coordinate after smoothing and matching are bit for bit the same. Six more places of the options spec are corrected.
 
-Not to be used before §8's steps; no candidate may exist before it is final. A trial: the twelve hemispheres, each with the candidate's seeds 1 to 5 (`<n>` of them to be fixed by the rule's chances).
+## 6. The judging rule: FINAL (2026-12-23, before any candidate existed)
 
-**(a) What must be equal**, on every run: the three defect files; every vertex and face outside the defects; Euler number 2, every edge in two faces, no two faces that cut each other, no normal inward; the exit status and the forms of the lines.
+By the orchestrator's decision (§3.3): FreeSurfer's file is one draw among many, so a candidate is judged by a yardstick that knows it, and **better passes only while the surface is one sphere without a crossing, its patches are not coarser, and what grows from it suffers nothing**. The numbers are FreeSurfer's own runs' alone. **No part of it changes after a candidate's result.**
 
-**(b) The fitness.** Per defect the kept patch's fitness, **computed by the tool from the file** (not the candidate's word: `topology.py fitness`, §5.3), less the mean of FreeSurfer's runs on the same defect. Measures: its mean over all defects, each defect counted alike; its mean weighted by the defects' vertices; the share of defects where the candidate's mean is below all of FreeSurfer's runs. A limit each from FreeSurfer's own spread by the way
-of `specs/freesurfer-mris-register.md` §6.3; being better is never counted against it.
+**A candidate runs 60 times**: recon-all's call with the seeds 1 to 5 on the twelve recorded hemispheres (410 defects), at one thread count the report names; after each run recon-all's next steps to the first white surface, by FreeSurfer's programs or by larmorx's replicas under `reproduce`, which give the same bits (`topology.py white`: `mris_remesh`, `mris_remove_intersection`, `mris_autodet_gwstats`,
+`mris_place_surface`). Then `rule.py measure` and `rule.py trial`. Each defect counts alike unless said; FreeSurfer's side is its seven runs a hemisphere of §5. The trial is judged once, as a whole; every figure is shown. It passes when all of these hold:
 
-**(c) Where the patch lies.** Per defect the mean distance between the candidate's patch and each of FreeSurfer's, against FreeSurfer's own patches to each other (§5): the pooled ratio, and the worst defect. It guards against a patch that is fit and elsewhere: a bridge cut where every run of FreeSurfer fills a hole.
+**(a) On every run**: the three defect files byte for byte; every vertex and face outside the defects bit for bit, in their order (§3.2); **one sphere**: Euler number 2, one piece, every edge in two faces and run once each way, the normals outward, **no two faces that cut each other**; exit status 0; the forms of the lines.
 
-**(d) What follows.** On two heads `mris_remesh`, `mris_place_surface` (white, pial) and the thickness from the candidate's surface, against the same from FreeSurfer's runs: inside the defects' regions the surfaces' distance no farther than FreeSurfer's own runs by more than the margin of (c); outside them equal within a hundredth of a millimetre.
+**(b) As fit.** The fitness of each patch, computed by the tool from the finished file with FreeSurfer's own measure (§5.3), less the mean of FreeSurfer's seven patches of that defect: its mean over all defects, and the same with each defect weighed by its vertices, not below minus a one-sided 99 % margin; and the share of the candidate's patches less fit than every one of FreeSurfer's seven,
+no more than FreeSurfer's own share plus its margin. The last sees what a mean hides: a program that is better on most and lost on some.
 
-**(e) The patches' vertices**: their count per defect, watched, no limit: a mean below FreeSurfer's by more than a fifth is reported.
+**(c) Not coarser.** The vertices kept of each defect, and the area of the patch's largest face, each over FreeSurfer's (geometric means over runs and defects): at least 0.90 and at most 1.10. These two bounds are chosen (and confirmed by the orchestrator, 2026-12-24, before any candidate existed): FreeSurfer's own method given three times the patches climbs higher, keeps 5 % fewer vertices, and its white surfaces lie as near as before (below); `mris_remesh` makes the mesh even right afterwards, and (d) sees what is left.
+
+**(d) What grows from it.** The white surface near each defect (the vertices that start within 2 mm of the patch), as far from FreeSurfer's as FreeSurfer's runs are from each other and no farther than the margin: its mean distance and the distance 95 % of it stay within, pooled over defects and pairs of runs; and the share of defects where 95 % of it lies **more than 1 mm from every one of
+FreeSurfer's seven**, no more than FreeSurfer's own share (each run against the six others) plus its margin: another anatomy, a gyrus cut off or a hole filled where no run of FreeSurfer does it.
+
+**(e) A guard**: the patches themselves lie no farther from FreeSurfer's than 1.25 times its own patches from each other, in the mean and at 95 %.
+
+| measure | FreeSurfer against itself | limit |
+|---|---|---|
+| fitness, each defect alike, less FreeSurfer's | 0 | >= -0.06999 |
+| the same, each defect by its vertices | 0 | >= -0.4405 |
+| share of patches less fit than every one of FreeSurfer's on that defect | 0.1171 | <= 0.1375 |
+| vertices kept, over FreeSurfer's | 1 | >= 0.9 |
+| the largest face's area, over FreeSurfer's | 1 | <= 1.1 |
+| the patches' distance (mm) | 0.1328 | <= 0.166 |
+| 95 % of a patch within (mm) | 0.4161 | <= 0.5201 |
+| the white surfaces' distance near the defects (mm) | 0.1145 | <= 0.1169 |
+| 95 % of it within (mm) | 0.4931 | <= 0.5094 |
+| share of defects where the white surface lies away from all of FreeSurfer's | 0.02154 | <= 0.03186 |
+
+**The margins**: FreeSurfer's seven runs of each defect are dealt at random, three in the candidate's place and four as FreeSurfer's; the scatter of a defect's figure over 200 deals, brought to five runs against seven, gives the pooled figure's standard error (the defects are independent draws); 2.3263 of them.
+
+**The rule's chances** (`rule.py chance`: three of FreeSurfer's own runs in the candidate's place against the other four, 2,000 deals, the margins made for that): a program exactly as good passes everything at once in **95.5 %** of trials; each measure alone in 98.3 % or more.
+
+**What it catches** (`rule.py trial`, FreeSurfer's own method made worse or given more, by the program's options, the crossings of (a) left aside): 
+
+| | FreeSurfer against itself, limit | three generations (`w`: a tenth of the search, 19 to 24 s for 100 to 360 on ds000005-sub-01), twelve hemispheres, three seeds | thirty patches a generation (`b`: three times the search), six hemispheres, two seeds (its limits made for these) |
+|---|---|---|---|
+| fitness less FreeSurfer's | 0, >= -0.08 | **-1.58: fails** | +0.69 (>= -0.20) |
+| by the defects' vertices | 0, >= -0.53 | **-3.01: fails** | +0.64 (>= -0.27) |
+| less fit than all of FreeSurfer's | 0.117, <= 0.141 | **0.671: fails** | 0.030 (<= 0.173) |
+| vertices kept | 1, >= 0.90 | 1.21 | 0.948 |
+| the largest face | 1, <= 1.10 | 0.86 | 1.00 |
+| the patches' distance, mm | 0.133, <= 0.166 | 0.152 | 0.115 (own 0.119) |
+| **the white surfaces' distance, mm** | 0.1145, <= 0.1171 | **0.1227: fails** | 0.1043 (own 0.1033, <= 0.1083) |
+| 95 % of it within, mm | 0.493, <= 0.511 | **0.550: fails** | 0.461 (own 0.450, <= 0.480) |
+| away from all of FreeSurfer's | 0.022, <= 0.031 | **0.036: fails** | 0.013 (own 0.013) |
+
+A tenth of the search is caught by the fitness at once, and by the white surfaces too, though these are only 7 % farther: **a tight limit is needed there, and these data give one.** More search passes: fitter, and no farther from FreeSurfer's. (On two heads alone, 85 defects, the poorer search's white surfaces had passed: the twelve hemispheres are needed.)
 
 ## 7. The speed plan
 
@@ -163,7 +216,5 @@ of `specs/freesurfer-mris-register.md` §6.3; being better is never counted agai
 
 ## 8. What is left to do
 
-1. **The spread complete** (§5): five seeds and one noise on the twelve hemispheres; FreeSurfer's own program on two or three of them to prove the replica's for other seeds.
-2. **The frees decided** (§3.3) and the rule's limits and chances (§6); then the rule goes to the orchestrator.
-3. **A patch made from a given order** (options spec §4b.9 and .10: the crossing test's grid, the faces; §4c.2 and .3: smoothing and matching) in the closed model: the only part of a patch's making whose text no model has read yet. The first patch of a defect, in the edge table's own order (§4.7), is the case to compare: its terms are the first `fll=` line.
-4. (d)'s runs, on two heads.
+1. The final white surface and the pial one near the defects, the thickness there: the rule looks at the first white surface (`white.preaparc`), from which the final one starts; the steps between (the sphere, the registration, the labels) take hours a run. To be looked at once, on two heads, when a candidate has passed.
+2. The rest of the options (options spec §4f, §4g): the program is complete only with them.

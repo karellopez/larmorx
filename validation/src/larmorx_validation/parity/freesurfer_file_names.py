@@ -67,7 +67,7 @@ def official(program: str, args: list[str], where: Path, env: dict[str, str]) ->
     policy = oracle_cache.Policy(threads=1, family="freesurfer",
                                  never="the key does not hold the folder's files")  # fmt: skip
     done = oracle_cache.run([program, *args], env=env, cwd=where, outputs=[], policy=policy,
-                            timeout=60, runner=SUITE, inputs=[])  # fmt: skip
+                            timeout=180, runner=SUITE, inputs=[])  # fmt: skip
     # (as the bytes are: a carriage return stays one)
     out, err = (b.decode("utf-8", "replace") for b in (done.stdout_bytes, done.stderr_bytes))
     return done.returncode, out, err

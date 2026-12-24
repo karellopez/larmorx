@@ -4389,6 +4389,50 @@ defects! {
         "mri_diff of two morphs (.m3z) of which one cannot be read crashes (status 139) after the reader's message; larmorx ends with status 1 (reproduce: status 139), noted";
     FS_2102 = "FS-2102", "FreeSurfer", true,
         "mri_diff --merge-edits of volumes of different sizes takes other voxels, or memory outside the smaller one; larmorx ends with a clear error, status 1 (reproduce: FreeSurfer's voxels where they are inside the volume), noted";
+    FS_2103 = "FS-2103", "FreeSurfer", true,
+        "mri_convert of a DICOM series that gives several images (the echoes, phases or scales of one enhanced file, or --dcm2niix-no-ForceStackSameSeries) writes the images as they were read: the options that change an image reach the last one only, and one that makes a new volume (-c, --out_orientation, -odt, ...) ends in memory contents or a crash; larmorx applies the options to every image by default (reproduce: the images as read, and status 139 where FreeSurfer writes freed memory), noted";
+    FS_2104 = "FS-2104", "FreeSurfer", true,
+        "the names mri_convert gives the several images of a DICOM series: two images with the same ending are written into one file, the second over the first; a folder's name with .gz or a name without an extension gives a wrong name; larmorx numbers equal names and looks at the file's own name only (reproduce: FreeSurfer's names), noted";
+    FS_2105 = "FS-2105", "FreeSurfer", false,
+        "every program but mri_convert that reads a DICOM file whose series gives several images takes the last one without a word (of an enhanced file with magnitude and phase images, the phase); kept in both modes, noted: convert the series with mri_convert and choose the file";
+    FS_2106 = "FS-2106", "FreeSurfer", true,
+        "a program that reads a second DICOM series in one run takes the first one's images again after freeing them: it crashes or reads memory contents; larmorx reads each series by itself (reproduce: status 134), noted";
+    FS_2107 = "FS-2107", "FreeSurfer", true,
+        "the scale factor MGH's scanners put in the comment of a DICOM file is not undone for a series of one file, and goes to other slices when the factors told are not one for each slice; larmorx gives every slice its own file's factor by default (reproduce: FreeSurfer's), noted";
+    FS_2108 = "FS-2108", "FreeSurfer", true,
+        "an option in mri_convert's --dcm2niix-opts without '=', or a comma in the folder of --dcm2niix-outdir, crashes the program (status 139); larmorx says which option has no value, status 1, and takes the folder's name whole (reproduce: status 139), noted";
+    FS_2109 = "FS-2109", "FreeSurfer", true,
+        "mri_convert --dcm2niix-singlefile ignores every other option of dcm2niix without a word (--dcm2niix-opts, --dcm2niix-outdir, -dcm2niix-createBIDS, --dcm2niix-no-ForceStackSameSeries, --dcm2niix-info-dump); larmorx follows them by default (reproduce: ignored), noted";
+    FS_2110 = "FS-2110", "FreeSurfer", true,
+        "a DICOM file whose series gives no image ends every program with status 1 and no error message; larmorx says that no image could be made from it (reproduce: no message), noted";
+    FS_2111 = "FS-2111", "FreeSurfer", true,
+        "mri_convert --dcm2niix-info-dump of a DICOM series that gives no image crashes (status 139) and leaves an empty file; larmorx ends with an error, status 1 (reproduce: status 139), noted";
+    FS_2112 = "FS-2112", "FreeSurfer", true,
+        "mri_convert --first-dicom ends with 'ERROR: there is no first dicom file', status 1, for every DICOM file: the default reader never tells the first file; larmorx writes it by default (reproduce: the error), noted";
+    FS_2113 = "FS-2113", "FreeSurfer", false,
+        "mri_convert's options for FreeSurfer's older DICOM loaders (-dicomread0, -dicomread2, --sdcmlist, --auto-slice-res, --swap-slice-res, ...) do nothing without --no-dcm2niix, and nothing says so; kept in both modes, noted";
+    FS_2114 = "FS-2114", "FreeSurfer", true,
+        "mri_convert --dcm2niix-dicom-flist with a list whose name does not end in .txt ends with 'Unable to find any DICOM images in <list>'; larmorx says that the name must end in .txt (reproduce: FreeSurfer's message), noted";
+    FS_2115 = "FS-2115", "FreeSurfer", false,
+        "the name of a DICOM folder, or a value of --dcm2niix-opts, of 512 bytes or more is written past its room (memory corruption); larmorx takes it whole in both modes, noted";
+    FS_2116 = "FS-2116", "FreeSurfer", true,
+        "one of several images of a DICOM series that no FreeSurfer volume can hold (colour): mri_convert crashes (status 139) when it writes them, or writes none at all when it is the last; larmorx leaves that image out, with the reader's message (reproduce: FreeSurfer's end), noted";
+    FS_2117 = "FS-2117", "FreeSurfer", true,
+        "mri_convert --dcm2niix-info-dump says 'AcquisitionType unknown' for a series that tells it is 2D; larmorx says 2D by default (reproduce: unknown), noted";
+    FS_2118 = "FS-2118", "FreeSurfer", true,
+        "a Siemens DICOM series that tells no inversion time gets a TI of -1 ms, the other makers' 0; larmorx gives 0 to all by default (reproduce: -1), noted";
+    FS_2119 = "FS-2119", "FreeSurfer", true,
+        "the gradient directions of a Philips DICOM series are given as scanner directions (<name>.scanner_space.bvecs) though they are along the image's axes, as every other maker's: a program that turns them turns them twice; larmorx says voxel space by default (reproduce: scanner), noted";
+    FS_2120 = "FS-2120", "FreeSurfer", true,
+        "mri_convert --no-rescale-dicom (or FS_RESCALE_DICOM=0) does nothing for the default DICOM reader: the values come out scaled all the same, and only NII_RESCALE_OFF, which no text names, turns it off; larmorx leaves the values as they are by default (reproduce: scaled), noted";
+    FS_2121 = "FS-2121", "FreeSurfer", true,
+        "mri_convert --bvec-scanner (or FS_DESIRED_BVEC_SPACE=1) does nothing for the default DICOM reader: the gradient directions stay along the image's axes; larmorx gives scanner directions by default (reproduce: the image's), noted";
+    FS_2122 = "FS-2122", "FreeSurfer", true,
+        "mri_convert --dcm2niix-opts f=<pattern>: %f, the name of the folder of the files, gives nothing; larmorx gives the folder's name by default (reproduce: nothing), noted";
+    FS_2123 = "FS-2123", "FreeSurfer", true,
+        "a DICOM series with fewer scale factors of MGH's scanners than slices (files without one, or files that hold a volume each): the slices past the last factor are divided by memory contents; larmorx gives every slice its own file's factor by default (reproduce: 1 there), noted";
+    FS_2124 = "FS-2124", "FreeSurfer", true,
+        "a NIfTI image (or a DICOM series) whose sform has other voxel sizes than its pixdim, as a sheared or scaled one has: FreeSurfer warns ('voxels sizes are inconsistent') and takes the directions of the one with the sizes of the other, so the voxels lie elsewhere than the sform says; larmorx takes the sform's own sizes by default (reproduce: pixdim's), noted";
     FS_1578 = "FS-1578", "FreeSurfer", true,
         "mris_fix_topology -save builds each file name (the folder, a slash and the file's own name) in a 500-byte buffer: a folder name long enough to make a name of 500 bytes or more overflows it (undefined behaviour); larmorx writes the whole name in both modes, noted";
     FS_1579 = "FS-1579", "FreeSurfer", true,

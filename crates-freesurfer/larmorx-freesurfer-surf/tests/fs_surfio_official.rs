@@ -38,7 +38,7 @@ const SKIP: [&str; 60] = [
 ];
 const SKIP_WHEN_REFUSED: [&str; 1] = ["FS-114"];
 
-const OFFICIAL_SHA256: &str = "e72569096b18ed48613f5fc0a01600fcccbeeaef5b9d8135a491d5159d9054a8";
+const OFFICIAL_SHA256: &str = "1c376ec3ade40bd5e911fb98e8d30cf473e49b3dc5aeceba7a1ea5707552da1c";
 
 /// The recorded per-case digests: `<case line> <output or SKIP>`, 12 hex digits each.
 const DIGESTS: &str = include_str!("fs_surfio/official_digests.txt");

@@ -318,11 +318,13 @@ pub fn random_number(
         } else {
             if !g.random.later_time {
                 g.random.later_time = true;
-                let _ = writeln!(
-                    err,
-                    "{} supposed to be reproducible but seed not set",
-                    g.comm
-                );
+                // (a program that did not name its process: its own name)
+                let comm = if g.comm.is_empty() {
+                    comm_of(&g.progname)
+                } else {
+                    g.comm.clone()
+                };
+                let _ = writeln!(err, "{comm} supposed to be reproducible but seed not set");
             }
             if g.notices.reproduce() {
                 g.random.idum = clock_seed();

@@ -315,10 +315,20 @@ class Lines:
                threshold="reported", detail=counts)  # fmt: skip
 
 
+def recon_all_log(head: Path) -> str:
+    """recon-all's log of a recorded head, the subject's folder as it is named now (a run may have been
+    moved since it was recorded: ds000256's T2 head, 2026-12-24)."""
+    from larmorx_validation.freesurfer.recording import Recording
+
+    log = (head / "scripts" / "recon-all.log").read_text(encoding="utf-8", errors="replace")
+    then = Recording(head.parents[1]).step(1).env["SUBJECTS_DIR"]
+    return log.replace(f"{then}/{head.name}/", f"{head}/")
+
+
 def logged_calls(head: Path, program: str) -> list[list[str]]:
     """recon-all's own calls of a program on a recorded head, from its log: their arguments, the
     files of the head's ``mri`` folder by their whole names."""
-    log = (head / "scripts" / "recon-all.log").read_text(encoding="utf-8", errors="replace")
+    log = recon_all_log(head)
     calls = re.findall(
         rf"^ ?(?:/\S*/)?{re.escape(program)} (.*(?:-|/|\.mgz).*)$", log, re.MULTILINE
     )
@@ -332,7 +342,7 @@ def logged_calls(head: Path, program: str) -> list[list[str]]:
 
 def said_in_log(head: Path, program: str, last: str) -> list[str]:
     """What the recorded call of a program that writes ``last`` said (both streams), from the head's log."""
-    log = (head / "scripts" / "recon-all.log").read_text(encoding="utf-8", errors="replace")
+    log = recon_all_log(head)
     call = re.search(rf"(?m)^ ?(?:/\S*/)?{re.escape(program)} .*{re.escape(last)} *$", log)
     return log[call.end() :].split("@#@FSTIME", 1)[0].splitlines() if call else []
 

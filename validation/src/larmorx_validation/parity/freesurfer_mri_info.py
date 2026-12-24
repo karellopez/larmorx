@@ -30,6 +30,7 @@ from pathlib import Path
 
 import numpy as np
 
+from larmorx_validation.freesurfer.recording import Recording
 from larmorx_validation.oracle_cache.store import workspace
 from larmorx_validation.parity import freesurfer_mgh as mgh
 from larmorx_validation.parity.freesurfer_file_names import Answer, available, larmorx, official
@@ -546,8 +547,11 @@ def recorded() -> list[Path]:
 
 
 def logged(head: Path, volume: str) -> str:
-    """recon-all's log from what ``mri_info mri/<volume>`` printed on."""
+    """recon-all's log from what ``mri_info mri/<volume>`` printed on; the subject's folder as it is
+    named now (a run may have been moved since it was recorded)."""
     log = (head / "scripts" / "recon-all.log").read_text(encoding="utf-8", errors="replace")
+    then = Recording(head.parents[1]).step(1).env["SUBJECTS_DIR"]
+    log = log.replace(f"{then}/{head.name}/", f"{head}/")
     return log[log.index("\n", log.index(f"\n{volume} ====") + 1) + 1 :]
 
 

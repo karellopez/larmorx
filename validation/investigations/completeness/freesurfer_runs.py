@@ -28,6 +28,7 @@ import numpy as np
 from freesurfer_head import NEVER, Head
 from larmorx_validation import oracle_cache
 from larmorx_validation.freesurfer.blackbox import split_notices, status
+from larmorx_validation.freesurfer.diagnostic import found
 from larmorx_validation.freesurfer.files import Context, compare, kind_of, mask_text
 from larmorx_validation.oracle_cache import core, rerun
 from larmorx_validation.oracle_cache.store import Store
@@ -290,7 +291,7 @@ def official_run(
     runner: str = "completeness",
 ):
     """An official program run (through the cache), never with a diagnostic setting."""
-    if any("diag" in w.lower() for w in argv[1:]) or any(k.startswith("DIAG") for k in env):
+    if found(argv[0], argv[1:], env):
         raise ValueError("a diagnostic setting is never given to an official program")
     folders = [p for n, p in prep.places if p.is_dir()]
     files = sorted({q for d in folders for q in d.rglob("*") if q.is_file()})
@@ -391,7 +392,7 @@ class Replays:
                 if side == "freesurfer" and edit is None and head is None:
                     done = core._replay(self.store, entry, prep, args)
                 elif side == "official":
-                    if any("diag" in w.lower() for w in args):
+                    if found(program, args, env):
                         raise ValueError(
                             "a diagnostic setting is never given to an official program"
                         )

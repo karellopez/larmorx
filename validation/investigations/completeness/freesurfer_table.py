@@ -18,8 +18,8 @@ STATES: dict[str, tuple[bool | None, str]] = {
     "refused": (False, "FreeSurfer does it; larmorx answers that it is not ported yet"),
     "not shown": (False, "nothing tried so far was accepted by FreeSurfer (what it said is given), or nothing was tried yet"),
     "help only": (True, "FreeSurfer's help names it, its program does not know it; larmorx refuses it alike"),
-    "diagnostic": (None, "a diagnostic setting: no official program is ever given one (its licence check would print the licence "
-                         "file), so it is written from the source and not compared"),
+    "diagnostic": (None, "a diagnostic or debugging setting, or a voxel or vertex to watch: no official program is ever given one (many "
+                         "make its licence check print the licence file), so it is written from the source and not compared"),
 }  # fmt: skip
 #: The clean room's states: its results may differ from FreeSurfer's within what its own record allows.
 CLEAN: dict[str, tuple[bool, str]] = {

@@ -193,22 +193,20 @@ CALLS: dict[str, tuple[Hand, ...]] = {
     "fs_temp_dir": H("nothing", "--base .", "-b .", "--scratch") + H("nothing", "", env=(("FS_TMPDIR", "."),)),
     "fs_temp_file": H("nothing", "--base . --suffix .mgz", "-b . -s .mgz")
     + H("nothing", "--scratch", env=(("FS_TMPDIR", "."),)),
-    "csvprint": H("volumes", "--csv t.csv --field v w", "--csv t.csv --f v --l a", "--csv t.csv --f v --label a",
-                  "--csv t.csv --f v --debug"),
+    "csvprint": H("volumes", "--csv t.csv --field v w", "--csv t.csv --f v --l a", "--csv t.csv --f v --label a"),
     "fscalc": H("volumes", "in.mgz add b.mgz -odt float --o o.mgz", "in.mgz add b.mgz -float --o o.mgz",
                 "in.mgz add b.mgz --o o.mgz --no-log", "in.mgz add b.mgz --o o.mgz --tmp tmp",
                 "in.mgz add b.mgz --o o.mgz --tmp tmp --cleanup"),
-    "fs-check-os": H("nothing", "--get", "--check --debug"),
-    "fs-check-version": H("nothing", "--test-debug", "--o o.txt --debug"),
+    "fs-check-os": H("nothing", "--get", "--check"),
+    "fs-check-version": H("nothing", "--o o.txt"),
     "mergeseg": H("volumes", "--src u8.mgz --merge mask.mgz --o o.mgz --no-log", "--src u8.mgz --merge mask.mgz --o o.mgz --tmp tmp",
                   "--src u8.mgz --merge mask.mgz --o o.mgz --tmp tmp --cleanup"),
-    "defect2seg": H("golden:defect2seg", "--sd sd --s subj --no-log", "--sd sd --s subj --cortex --debug"),
+    "defect2seg": H("golden:defect2seg", "--sd sd --s subj --no-log", "--sd sd --s subj --cortex"),
     "seg2cc": tuple(
         Hand("head", ("--s", "s", *x.split()), env=(("SUBJECTS_DIR", "@DIR@"),))
         for x in ("--n norm --ctab @FS@/FreeSurferColorLUT.txt --threads 2 --nolog --nocleanup", "--cc a.mgz --nocc aseg.auto_noCCseg "
                   "--no-log --no-force-update --tmp tmp --cleanup", "--log my.log --force-update --tmpdir tmp", "--expert @DIR@/xopts.txt",
-                  "--nolog -lh", "--nolog -lh-only", "--nolog --lh-only", "--nolog -rh", "--nolog -rh-only", "--nolog --rh-only",
-                  "--nolog --debug")
+                  "--nolog -lh", "--nolog -lh-only", "--nolog --lh-only", "--nolog -rh", "--nolog -rh-only", "--nolog --rh-only")
     ),
     "label-cortex": H("gifti-subject", "--s subj --gii", env=(("FREESURFER", "@FS@"),)),
     "mri_binarize": H("golden:mris_anatomical_stats", "--dilate-vertex 0 subj/surf/lh.white 3 o.mgz",
@@ -241,7 +239,7 @@ MEMORY_DEFECTS = {
 
 #: A script's options for tcsh's own trace (`set echo`): FreeSurfer writes every line of the script it reads to standard error. That is no
 #: result of the script; larmorx says so and names each program it starts (the orchestrator's decision, 2026-12-24). Standard error is not compared.
-TRACE = frozenset(("-debug", "--debug", "-echo", "-verbose", "--test-debug"))
+TRACE = frozenset(("-echo", "-verbose"))
 TRACED = "tcsh's echo of the script's own lines on standard error is no result of it: larmorx names each program it starts there; the rest the same"
 
 #: Why a row is still open, where the last call's own words do not say it.

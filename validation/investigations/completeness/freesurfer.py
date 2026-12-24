@@ -46,6 +46,7 @@ import freesurfer_options as options
 import freesurfer_runs as runs
 import freesurfer_table as page
 from larmorx_validation.freesurfer import blackbox
+from larmorx_validation.freesurfer.diagnostic import found, is_diagnostic
 from larmorx_validation.oracle_cache.store import workspace
 
 SOURCE = "tags/freesurfer-8.2.0"
@@ -124,6 +125,10 @@ class Killed(Exception):
 KILLED = "the memory box ended it beside others"
 #: The seed both programs get when a call on a head differs (without one FreeSurfer draws from the clock).
 SEED = "1234"
+#: Options a help names on one line with a debugging one, which are none.
+SHARED = {"--test"}
+#: What an option's lines do when it is a diagnostic one: the level or its flags set, a voxel, node or vertex to watch.
+WATCHES = re.compile(r"\bGdiag(?:_no)?\s*[|]?=(?!=)|\bG(?:x|y|z|vx|vy|vz)\s*=(?!=)")
 
 
 class Judge:
@@ -385,7 +390,13 @@ class Judge:
         return best
 
     def pool(self, i: Item, last: bool) -> Iterator[Try]:
-        """The calls to ask, the plainest first."""
+        """The calls to ask, the plainest first; none with a diagnostic setting, whatever row it would show."""
+        for t in self.every(i, last):
+            words = [*t.call.words, *t.text.split()] if t.call else t.text.split()
+            if not found(i.program, words):
+                yield t
+
+    def every(self, i: Item, last: bool) -> Iterator[Try]:
         name = i.names[0] if i.names else ""
         mine = [
             c for c in self.index.get(i.program, []) if c.code == 0 and c.seconds < self.a.seconds
@@ -722,14 +733,14 @@ def items_of(program: str, source: Path) -> list[Item]:
     opts = options.options_of(source)
     for o in opts:
         takes = f" ({', '.join(o.takes)})" if o.takes else ""
-        body = "\n".join(raw[o.line - 1 : o.line + 6])
-        diag = bool(re.search(r"\bGdiag(?:_no)?\s*[|]?=(?!=)", body)) and not re.search(
-            r"no.?diag", body[:80]
-        )
+        # (the option's own lines: up to the next one's)
+        end = min([o.line + 9, *(x.line - 1 for x in opts if x.line > o.line)])
+        body = "\n".join(raw[o.line - 1 : end])
+        diag = bool(WATCHES.search(body)) and not re.search(r"no.?diag", body[:80])
         for n in o.names:
             rest = tuple(x for x in o.names if x != n)
             out.append(Item(program, "options", f"`{n}`{takes}", f"{source.name}:{o.line}", (n,), "", rest, fold, o.takes,
-                            diag or "diag" in n.lower(), trace=not fold and n in calls.TRACE))  # fmt: skip
+                            (diag and n.lstrip("-") not in ("version", "all-info")) or is_diagnostic(program, n), trace=not fold and n in calls.TRACE))  # fmt: skip
     for o, word, line in options.words_of(source, opts):
         out.append(
             Item(
@@ -749,9 +760,13 @@ def items_of(program: str, source: Path) -> list[Item]:
 
 
 def helped(program: str, ws: Path, items: list[Item]) -> list[Item]:
-    """The options the program's own help names and no row holds."""
+    """The options the program's own help names and no row holds; the rows of ``items`` it says are for debugging become so."""
     have = {n.lower().lstrip("-") for i in items if i.section == "options" for n in i.names}
     said = helps.texts(program, ws, calls.COMMANDS.get(program, ()), calls.REFUSED)
+    debugs = helps.debugging(said)
+    for i in items:
+        if i.section == "options" and any(n.lower() in debugs for n in i.names):
+            i.diagnostic = i.diagnostic or i.names[0].lower() not in SHARED
     return [
         Item(
             program,
@@ -760,7 +775,7 @@ def helped(program: str, ws: Path, items: list[Item]) -> list[Item]:
             "its help",
             (x.name,),
             takes=("float",) * min(1, len(x.after)),
-            diagnostic="diag" in x.name.lower(),
+            diagnostic=is_diagnostic(program, x.name),
             helped=True,
         )
         for x in helps.named(said)

@@ -66,3 +66,24 @@ def named(said: list[str]) -> list[Named]:
             if n not in found or (after and not found[n].after):
                 found[n] = Named(n, after)
     return list(found.values())
+
+
+#: What a help says of an option that only debugs or watches a place.
+DEBUGS = re.compile(r"debug|diagnos|\bwatch|Gdiag|DIAG_", re.I)
+
+
+def debugging(said: list[str]) -> set[str]:
+    """The options whose own help text (their line, and the deeper lines after it) speaks of debugging or of watching a voxel."""
+    out: set[str] = set()
+    now: tuple[str, ...] = ()
+    depth = 0
+    for ln in "\n".join(said).splitlines():
+        m = re.match(rf"(\s*)((?:{_OPTION}(?:\s*(?:,|/|\||\bor\b)\s*)?)+)(.*)", ln)
+        if m and not m[3].startswith("("):
+            now = tuple(re.findall(rf"(?<![\w-]){_OPTION}", m[2]))
+            depth = len(m[1].expandtabs())
+        elif not ln.strip() or len(ln.expandtabs()) - len(ln.expandtabs().lstrip()) <= depth:
+            now = ()
+        if now and DEBUGS.search(ln):
+            out |= {n.lower() for n in now}
+    return out

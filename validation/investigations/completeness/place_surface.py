@@ -163,7 +163,7 @@ def recorded(ws: Path) -> list[list[str]]:
 
     calls = []
     for run in sorted((ws / "oracles/freesurfer-8.2.0/runs").iterdir()):
-        if run.name.endswith(("-classic", "-v8")):
+        if not run.name.endswith("-1thread") and (run / "record").is_dir():
             rec = Recording(run)
             calls += [s.argv for s in rec.steps if s.argv and Path(s.argv[0]).name == PROGRAM]
     return calls

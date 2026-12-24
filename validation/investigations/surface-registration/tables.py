@@ -491,7 +491,7 @@ def lead_table() -> str:
 
 #: The standard of our own.
 OWN = {
-    "freesurfer": "FreeSurfer 8.2.0",
+    "freesurfer": "FreeSurfer (the dataset's own)",
     "ours": "larmorx (HCP's sulcal depth)",
     "std": "with the folds' weight, the amount of cortex and the curvature",
     "own": "with the folds' weight, the curvature and the cortex's own measure",
@@ -517,7 +517,7 @@ def shift_table() -> str:
 
 #: The finest mesh and the curvature there.
 FINE = {
-    "freesurfer": "FreeSurfer 8.2.0",
+    "freesurfer": "FreeSurfer (the dataset's own)",
     "ours": "larmorx",
     "f7": "larmorx to 163,842 points",
     "fine": "with the curvature on the finest of 40,962",
@@ -871,7 +871,7 @@ def block() -> str:
             f"The same on the {len(TABLE)} new people of the record's table:",
             compared(ROWS, load("ours-new"), load("fine-new")),
         ]
-        if have("function-film-fine"):
+        if have("function-follow-fine"):
             names = {m: METHODS[m] for m in ("freesurfer", "ours", "fine")}
             files = {"film": "function-film-fine", "follow": "function-follow-fine"}
             parts += [f"By function, {len(FILM)} people:", function_table(files, names)]
@@ -892,7 +892,7 @@ def block() -> str:
             f"The same on the {len(TABLE)} new people of the record's table:",
             compared(ROWS, load("ours-new"), load("own-new")),
         ]
-        if have("function-film-own"):
+        if have("function-follow-own"):
             names = {m: METHODS[m] for m in ("freesurfer", "ours", "own")}
             files = {"film": "function-film-own", "follow": "function-follow-own"}
             parts += [f"By function, {len(FILM)} people:", function_table(files, names)]

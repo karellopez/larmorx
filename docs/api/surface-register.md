@@ -153,6 +153,6 @@ shows what prices from 0.1 to 3 do.
   and no drawing on a sphere shows them without folds. The registration still runs, and warns.
 - **Lesions.** Without a weight the wrong folds of a lesion pull the cortex around it out of place. With `lesion_weight` (or `--lesion`) the maps
   say nothing there, and the price on distortion is a fifth of what it is elsewhere: the cortex around a hole can go back to its place. Where the
-  map alone is wrong this takes a third to a half of the error away; what FreeSurfer's sphere
+  map alone is wrong this takes about a third of the error away; what FreeSurfer's sphere
   does to the cortex around a lesion it undoes only in part ([the record](../validation/surface-register.md)). Give the mask as it was drawn: a
   wider one takes sound folds away too.

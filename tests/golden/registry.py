@@ -1798,7 +1798,7 @@ def _(ctx: Context) -> dict[str, Any]:
     return out
 
 
-def _dicom(path: str, syntax: str, pixels: bytes, *, encapsulated: bool = False) -> None:
+def _dicom_image(path: str, syntax: str, pixels: bytes, *, encapsulated: bool = False) -> None:
     """A made DICOM file (nobody's): 8-bit frames of 24 by 20 with a name, a date and a rescale."""
 
     def element(group: int, number: int, kind: bytes, value: bytes) -> bytes:
@@ -1874,7 +1874,7 @@ def _(ctx: Context) -> dict[str, Any]:
         ("wavelets", "1.2.840.10008.1.2.4.90", Path(stream).read_bytes()),
     ):
         dicom, back = ctx.out(f"{name}.dcm"), ctx.out(f"{name}.nii")
-        _dicom(dicom, syntax, data, encapsulated=name != "plain")
+        _dicom_image(dicom, syntax, data, encapsulated=name != "plain")
         cli(*one, "3", back, "m", dicom, "2")
         out[f"DICOM {name}"] = Nifti(back)
     for choice in ("keep", "remove"):
@@ -13169,6 +13169,28 @@ def _(ctx: Context) -> dict[str, Any]:
     return out | {f"surface {k}": v for k, v in _fs_lines(ctx, "mri_binarize", ball).items()}
 
 
+@case("py.freesurfer.mri_vol2vol", covers=("lx.freesurfer.mri_vol2vol",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mri_vol2vol`` of files (through a registration, labels by the headers) and of images in memory
+    (the other way round, another type)."""
+    _fs_inputs(ctx.dir)
+    _convert_inputs(ctx.dir)
+    room: dict[str, Any] = {"n_threads": 2, "implementation": "clean-room"}
+    grid = np.arange(8 * 9 * 10, dtype=np.float32).reshape(8, 9, 10) % 89
+    here = np.array([[-2.0, 0, 0, 9], [0, 0, 1.5, -8], [0, -1, 0, 7], [0, 0, 0, 1]])
+    there = np.array([[-1.5, 0, 0, 7], [0, 0, 1.5, -7], [0, -1.5, 0, 6], [0, 0, 0, 1]])
+    other = ctx.dir / "other.mgh"
+    # (as FreeSurfer's program, it asks for both folders before it starts)
+    os.environ["FREESURFER_HOME"] = os.environ["SUBJECTS_DIR"] = "."
+    moved = lx.freesurfer.mri_vol2vol(ctx.dir / "float.mgh", other, lta=ctx.dir / "t.lta", **room)  # fmt: skip
+    labels = lx.freesurfer.mri_vol2vol(ctx.dir / "seg.mgh", other, regheader=True, interp="nearest", keep_precision=True, **room)  # fmt: skip
+    memory = lx.freesurfer.mri_vol2vol((grid, here), (np.zeros((7, 8, 9), np.uint8), there), regheader=True, precision="short", **room)  # fmt: skip
+    images = {"moved": moved.output, "labels": labels.output, "memory": memory.output}
+    return {
+        f"{k} {what}": getattr(v, what) for k, v in images.items() for what in ("data", "affine")
+    }
+
+
 @case("cli.freesurfer.mri_vol2vol", covers=("cli:freesurfer mri_vol2vol",))
 def _(ctx: Context) -> dict[str, Any]:
     """``larmorx freesurfer mri_vol2vol``: every way to register, to sample and to fill, the header alone
@@ -13341,6 +13363,19 @@ def _(ctx: Context) -> dict[str, Any]:
                         b = b[at : at + 8 + 12 * int(np.frombuffer(b, ">i4", 2, at).sum())]
                     out[f"{k}:{f}"] = np.frombuffer(b, np.uint8)
                     path.unlink()
+    return out
+
+
+@case("py.freesurfer.mris_place_surface", covers=("lx.freesurfer.mris_place_surface",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mris_place_surface``: the white surface from files, the pial one from that surface in memory,
+    with where the image changes most along each normal."""
+    _place_head(ctx.dir)
+    head = {k: ctx.dir / v for k, v in (("invol", "brain.mgh"), ("wm", "wm.mgh"), ("seg", "aseg.mgh"), ("adgws_in", "stats.dat"))}  # fmt: skip
+    room: dict[str, Any] = {"lh": True, "subjects_dir": ctx.dir, "n_threads": 2, "implementation": "clean-room"}  # fmt: skip
+    white = lx.freesurfer.mris_place_surface(ctx.dir / "lh.orig", white=True, nsmooth=5, n_averages=1, **head, **room)  # fmt: skip
+    outer = lx.freesurfer.mris_place_surface(white.output, pial=True, repulse_surf=white.output, white_surf=white.output, local_max=True, **head, **room)  # fmt: skip
+    return {"white": white.output.vertices, "faces": white.output.faces, "pial": outer.output.vertices, "local_max": np.asarray(outer.local_max)}  # fmt: skip
 
 
 @case("cli.freesurfer.mris_sphere", covers=("cli:freesurfer mris_sphere",))

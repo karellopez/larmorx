@@ -15,9 +15,23 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 ## Ports
 
 It has **a replica**, FreeSurfer's program translated to Rust, in the package `larmorx-freesurfer` (FreeSurfer's licence: research
-use only; [licensing](../licensing.md)), which larmorx runs as a program of its own. Without that package the function raises
-`larmorx.ReplicaNotFoundError` and the command ends with status 127; both say how to install it. A clean room is to be written from
-[`specs/mri_vol2vol.md`](../../specs/mri_vol2vol.md). How the replica was compared with FreeSurfer's program: [the record](../validation/freesurfer-mri-vol2vol.md).
+use only; [licensing](../licensing.md)), which larmorx runs as a program of its own.
+How it was compared with FreeSurfer's program: [the record](../validation/freesurfer-mri-vol2vol.md).
+
+It has **a clean room** too (`crates/larmorx-fs-volumes`, Apache-2.0), in `pip install larmorx`, written from
+[`specs/mri_vol2vol.md`](../../specs/mri_vol2vol.md) and runs of FreeSurfer's program only
+([PROVENANCE](../../crates/larmorx-fs-volumes/PROVENANCE.md); [the record](../validation/freesurfer-vol2vol.md)).
+`implementation="auto"` (the default) takes the replica where its package is installed, and the clean room everywhere else.
+
+Its files are FreeSurfer's byte for byte with `reproduce`, on every case compared: fMRIPrep's call that puts `aseg.mgz` on the T1-weighted image,
+recon-all's, and every option of `specs/mri_vol2vol.md`. By default it differs only where a defect below is corrected. The files are the same for any number
+of threads.
+
+**Speed.** First estimates on a busy machine, whole program, for a head (FreeSurfer works on one thread): fMRIPrep's labels on the T1-weighted image 0.14 s
+on one thread and 0.09 on four (FreeSurfer 2.4), a volume on another grid between its voxels 0.59 and 0.28 s (2.5), on a finer grid 1.1 and 0.39 s (2.7),
+through a morph 1.2 and 0.76 s (6.0), a fill 3.4 and 2.8 s (15). The cubic B-spline gains least: 5.3 s instead of 6.0.
+
+Not in the clean room yet: `--soap` with a count of iterations below 0 (FreeSurfer still does the first step; here the volume stays as it is).
 
 ## Python
 
@@ -116,7 +130,7 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `--help`, `--version` | | FreeSurfer's texts. |
 | `SUBJECTS_DIR` | `subjects_dir` | The folder of the subjects. |
 | `--n-threads`, `OMP_NUM_THREADS` | `n_threads` | The threads, 0 every processor; the result does not depend on it. |
-| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto` or `replica`. |
+| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto`, `replica` or `clean-room`. |
 | `--rounding`, `LARMORX_ROUNDING` | `rounding` | `auto`, `exact` or `original`: whose last bits the exponentials, sines and the like have ([architecture](../architecture.md)). |
 | `--upstream-defects`, `LARMORX_UPSTREAM_DEFECTS` | `upstream_defects` | `fix` (default) or `reproduce`. |
 

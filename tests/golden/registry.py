@@ -13820,6 +13820,14 @@ def _dicom_text(text: str, ctx: Context) -> str:
     return re.sub(r"Conversion required .*", "Conversion required <time>", text)
 
 
+def _dicom_help(text: str) -> str:
+    """The help without what the program words by the system: on Windows there is no ``-u``, and ``--progress``
+    and the examples are others."""
+    text = text[: text.index(" Examples :\n")]
+    lines = [s for s in text.splitlines() if not s.startswith(("  -u :", "  --progress :"))]
+    return "\n".join(lines)
+
+
 def _dicom_file(path: Path) -> bytes:
     """A file of a conversion, without larmorx's version where it is told."""
     data = path.read_bytes()
@@ -13898,11 +13906,12 @@ def _(ctx: Context) -> dict[str, Any]:
     was = {name: os.environ.get(name) for name in ("HOME", "USERPROFILE")}
     os.environ.update(dict.fromkeys(was, str(ctx.dir)))
     try:
-        out["help"] = _dicom_text(cli("dcm2niix", "-g", "i", "-h"), ctx)
+        said = _dicom_text(cli("dcm2niix", "-g", "i", "-h"), ctx)
     finally:
         for name, value in was.items():
             if value is None:
                 del os.environ[name]
             else:
                 os.environ[name] = value
+    out["help"] = _dicom_help(said)
     return out

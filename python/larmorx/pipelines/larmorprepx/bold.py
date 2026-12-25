@@ -43,7 +43,7 @@ from larmorx.image import Image
 from larmorx.pipelines.larmorprepx._images import data_path, read, write_like
 from larmorx.pipelines.larmorprepx.settings import Settings
 from larmorx.pipelines.larmorprepx.templates import BoldTemplate
-from larmorx.pipelines.larmorprepx.tools import Tool, own, port
+from larmorx.pipelines.larmorprepx.tools import Tool, own, port, whole_names
 from larmorx.pipelines.larmorprepx.work import Work, stage
 from larmorx.transforms._linalg import inv, matmul
 
@@ -323,7 +323,7 @@ def _expected_brain(
         moving_image=[os.fspath(reference)],
         initial_moving_transform=[os.fspath(folder / "start.mat")],
     )
-    _nipype.run(command, ants_random_seed=settings.ants_seed, **run)
+    _nipype.run(whole_names(command), ants_random_seed=settings.ants_seed, **run)
     back = [Path(p) for p in command.outputs["reverse_transforms"]]
     flags = list(command.outputs["reverse_invert_flags"])
     laid = ants.apply_transforms(template.brain, reference, back, invert=flags, **run)

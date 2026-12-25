@@ -53,7 +53,7 @@ from larmorx.pipelines.larmorprepx.brain import (
 from larmorx.pipelines.larmorprepx.conform import conform, template_dimensions
 from larmorx.pipelines.larmorprepx.settings import Settings
 from larmorx.pipelines.larmorprepx.templates import Space, TemplateHead, Templates
-from larmorx.pipelines.larmorprepx.tools import Tool, check, own, port
+from larmorx.pipelines.larmorprepx.tools import Tool, check, own, port, whole_names
 from larmorx.pipelines.larmorprepx.work import Work, stage
 
 __all__ = [
@@ -147,7 +147,7 @@ def _denoised(image: Path, path: Path, settings: Settings) -> Path:
         command = _nipype.denoise_image(
             cwd=path.parent, input_image=os.fspath(image), noise_model="Rician"
         )
-        _nipype.run(command, **settings.tool)
+        _nipype.run(whole_names(command), **settings.tool)
         return Path(command.outputs["output_image"]).replace(path)
     clean = ants.denoise_image(image, "Rician", **settings.tool).denoised
     return write_like(clean, read(image), path, n_threads=settings.n_threads)
@@ -365,7 +365,7 @@ def normalize(
             **masks,
         )
         try:
-            _nipype.run(command, ants_random_seed=settings.ants_seed, **run)
+            _nipype.run(whole_names(command), ants_random_seed=settings.ants_seed, **run)
             break
         except RuntimeError as exc:
             failures.append(f"{name}: {exc}")

@@ -60,7 +60,8 @@ def _save(path: Path, data: np.ndarray, affine: np.ndarray = AFFINE) -> Path:
 
 @pytest.fixture
 def out(tmp_path) -> Path:
-    folder = tmp_path / "out"
+    """A folder with a blank in its name, as a Windows user's may have (PIPE-80)."""
+    folder = tmp_path / "the output"
     folder.mkdir()
     return folder
 

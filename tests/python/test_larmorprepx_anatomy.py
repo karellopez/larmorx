@@ -376,6 +376,22 @@ def _tilted(path: Path, data: np.ndarray) -> Path:
     return path
 
 
+def test_reproduce_in_a_folder_with_a_blank(tmp_path, templates):
+    """PIPE-80: nipype leaves file names unquoted; larmorprepx's own folders may have any name."""
+    head, _, _ = _head(shift=(0.6, -0.8, 0.4), seed=11)
+    out = tmp_path / "the output"
+    out.mkdir()
+    path = _save(out / "the head.nii.gz", head, HEAD_AFFINE)
+    settings = dataclasses.replace(REPRODUCE, sloppy=True, n_threads=4)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", lx.UpstreamDefectWarning)
+        clean = anatomy._denoised(path, out / "denoised.nii.gz", settings)
+        made = brain.extract_brain(clean, templates.brain(), out_dir=out, settings=settings)
+        space = templates.head(Space("MNI152NLin2009cAsym"), 1)
+        way = anatomy.normalize(made.t1w, made.mask, space, out_dir=out, settings=settings)
+    assert way.to_template.is_file()
+
+
 @pytest.mark.parametrize("stripped", (False, True))
 def test_a_head_whose_axes_are_rounded(tmp_path, templates, stripped):
     """ds004884-sub-M2079: axes of 0.9999975 mm beside a header that says 1. ITK refuses two images whose

@@ -39,7 +39,7 @@ from larmorx.image import Image
 from larmorx.pipelines.larmorprepx._images import data_path, on_grid, read, write_like
 from larmorx.pipelines.larmorprepx.settings import Settings
 from larmorx.pipelines.larmorprepx.templates import BrainTemplate
-from larmorx.pipelines.larmorprepx.tools import Tool, own
+from larmorx.pipelines.larmorprepx.tools import Tool, own, whole_names
 from larmorx.pipelines.larmorprepx.work import stage
 
 __all__ = ["Brain", "extract_brain", "is_skull_stripped", "mask_stripped_brain", "refine_brain"]
@@ -200,7 +200,7 @@ def _register_to_template(
         float=True,
         **masks,
     )
-    _nipype.run(command, ants_random_seed=settings.ants_seed, **run)
+    _nipype.run(whole_names(command), ants_random_seed=settings.ants_seed, **run)
     return [Path(p) for p in command.outputs["reverse_transforms"]]
 
 

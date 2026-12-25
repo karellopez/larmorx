@@ -45,7 +45,8 @@ The behaviour: `specs/freesurfer-longitudinal.md`. Relay 84 of track A, 2026-12-
   `--rgb-thresh` do nothing.
 - `mri_fuse_segmentations` leaves a voxel without a label where every weight is 0 in a `double` (at sigma 3 an intensity difference
   above about 115 for every time point), even when all agree. Such voxels lie where the input is masked and the time points are not, or the other
-  way round: 0 is the sensible answer there. (To be counted on the longitudinal reference.)
+  way round: 0 is the sensible answer there. Counted on the longitudinal reference (ds000114 sub-01, two time points; relay 87): 0 of 16,777,216
+  voxels, as the two scans and the base's average are masked alike.
 - `mri_compile_edits` takes every voxel of value 1 or 255 for an edit: those are the values the editors write, and intensities of `brain.mgz`
   can have them too.
 - A volume with voxels that are not numbers never reaches `mri_diff`: `MRIread` makes them 0 (its warning).

@@ -537,12 +537,13 @@ def draw_line(rng: np.random.Generator, names: list[str]) -> str:
 
 
 def recorded() -> list[Path]:
-    """The recorded heads' folders of recon-all, FreeSurfer's ``fsaverage`` aside."""
+    """The recorded heads' folders of recon-all (links aside: FreeSurfer's ``fsaverage``, the subjects a longitudinal
+    run read)."""
     root = workspace()
     runs_ = (
         (root / "oracles" / "freesurfer-8.2.0" / "runs").glob("*/subjects/*/mri") if root else []
     )
-    return sorted(p.parent for p in runs_ if p.parent.name != "fsaverage")
+    return sorted(p.parent for p in runs_ if not p.parent.is_symlink())
 
 
 def logged(head: Path, volume: str) -> str:

@@ -26,7 +26,9 @@ for run in sys.argv[1:] or sorted(
     p.name for p in R.iterdir() if (p / "record/state.json").is_file()
 ):
     st = json.loads((R / run / "record/state.json").read_text())["files"]
-    sub = next((p for p in (R / run / "subjects").glob("sub-*")), None)
+    # (the longitudinal runs have links to the subjects they read beside their own)
+    own = (p for p in (R / run / "subjects").glob("sub-*") if not p.is_symlink())
+    sub = next(own, None)
 
     def one(k):
         p = sub / k[0]

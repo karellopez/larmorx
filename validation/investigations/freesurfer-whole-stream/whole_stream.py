@@ -235,7 +235,8 @@ def run_head(args: argparse.Namespace) -> int:
             command[at + 1] = str(t1)
     for other in rec.info.get("reads", "").split():
         # (the longitudinal stream's other subjects: copies, the recorded ones are only read)
-        shutil.copytree(other, subjects / Path(other).name, symlinks=True)
+        name = Path(other).name  # (by the recording's own link: the run may have been moved)
+        shutil.copytree(rec.root / "subjects" / name, subjects / name, symlinks=True)
     treeinfo = json.loads((tree / "TREE.json").read_text())
     now = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
     info = [

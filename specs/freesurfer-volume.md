@@ -1179,7 +1179,9 @@ Where two NaNs meet in an operation below, the result keeps the first operand's 
   several frames differ when only frame 0 is walked). Returns 0.
 - **`MRIchangeType(src, type, f_low, f_high, no_scale)`**: the same type: a copy. Bytes to shorts, ints,
   longs or floats; shorts and unsigned shorts to ints, longs or floats; longs to ints or floats; ints to
-  longs or floats: the values as `MRIgetVoxVal`/`MRIsetVoxVal` convert them. Otherwise `MRIlimits`;
+  longs or floats: the values as `MRIgetVoxVal`/`MRIsetVoxVal` convert them. **FS-1199**: a colour picture's volume
+  (one int a voxel, red + 256 green + 65536 blue) to ints, longs or floats with `no_scale == 0`: FreeSurfer scales it as below, so that
+  floats are 0 in every voxel; by default the values, without the histogram's line, noted where the limits are not both 0. Otherwise `MRIlimits`;
   `no_scale > 1`: the values; `no_scale == 1`: the values, after `******* WARNING - forcing scaling of
   values to prevent cropping of input [<min>, <max>]` and `***** DISABLING forcing and not doing scaling
   ********` (standard output; `%2.0f`) when the range does not fit the type (a range of NaNs does not; bytes [0, 255], shorts

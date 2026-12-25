@@ -170,20 +170,29 @@ const NOTHING: Entry = Entry {
     values: 0,
 };
 
+/// The dictionary's elements in its order, each with the letters of its value representation and the number
+/// of its values.
+pub(super) fn public() -> impl Iterator<Item = (Tag, &'static str)> {
+    let hex = |s: &str| u16::from_str_radix(s, 16).expect("the table's digits");
+    let mut group = 0;
+    let words = super::dictionary::PUBLIC.split_ascii_whitespace();
+    words.filter_map(move |word| {
+        if word.len() == 4 {
+            group = hex(word);
+            return None;
+        }
+        Some((Tag(group, hex(&word[..4])), &word[4..]))
+    })
+}
+
 /// `Dicts::GetDictEntry` of a public element, a group's length or a private creator (the elements
 /// of private groups are not looked up: ITK does not keep them).
 pub(super) fn entry(tag: Tag) -> Entry {
     static TABLE: OnceLock<HashMap<Tag, Entry>> = OnceLock::new();
     let table = TABLE.get_or_init(|| {
         let mut out = HashMap::new();
-        let mut group = 0;
-        for word in super::dictionary::PUBLIC.split_ascii_whitespace() {
-            let hex = |s: &str| u16::from_str_radix(s, 16).expect("the table's digits");
-            if word.len() == 4 {
-                group = hex(word);
-                continue;
-            }
-            let vr = match &word[4..6] {
+        for (tag, word) in public() {
+            let vr = match &word[..2] {
                 "bw" => Vr::OB_OW,
                 "us" => Vr::US_SS,
                 "uw" => Vr::US_SS_OW,
@@ -191,12 +200,12 @@ pub(super) fn entry(tag: Tag) -> Entry {
                 "??" => Vr::INVALID,
                 w => Vr::named(w.as_bytes().try_into().expect("two letters")).expect("a name"),
             };
-            let values = match &word[6..] {
+            let values = match &word[2..] {
                 "n" => 0,
                 "g" => 16,
                 digit => usize::from(digit.as_bytes()[0] - b'0'),
             };
-            out.insert(Tag(group, hex(&word[..4])), Entry { vr, values });
+            out.insert(tag, Entry { vr, values });
         }
         out
     });

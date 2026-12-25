@@ -1128,9 +1128,8 @@ fn numaris_version(r: &mut Reader, s: &[u8]) -> Option<(i32, i32, i32)> {
     Some((digit(0), digit(3), digit(4)))
 }
 
-/// `DumpSDCMFileInfo`; the person's name and the study's day as `details` says.
+/// `DumpSDCMFileInfo`; what tells of the person as `details` says.
 fn dump_info(i: &Info, details: PersonalDetails) -> String {
-    let [patient, day] = [&i.patient, &i.study_date].map(|t| detail(t, details));
     let s = |b: &[u8]| text(b);
     let v = |x: &[f32; 3]| {
         x.iter()
@@ -1144,23 +1143,41 @@ fn dump_info(i: &Info, details: PersonalDetails) -> String {
     for (name, x) in [
         ("NumarisVer        ", &i.numaris_ver),
         ("ScannerModel      ", &i.scanner_model),
-        ("PatientName       ", &patient),
+        (
+            "PatientName       ",
+            &detail(&i.patient, (0x0010, 0x0010), details),
+        ),
     ] {
         t += &format!("\t{name}{}\n", s(x));
     }
     t += "Date and time\n";
     for (name, x) in [
-        ("StudyDate         ", &day),
-        ("StudyTime         ", &i.study_time),
-        ("SeriesTime        ", &i.series_time),
-        ("AcqTime           ", &i.acquisition_time),
+        (
+            "StudyDate         ",
+            &detail(&i.study_date, (0x0008, 0x0020), details),
+        ),
+        (
+            "StudyTime         ",
+            &detail(&i.study_time, (0x0008, 0x0030), details),
+        ),
+        (
+            "SeriesTime        ",
+            &detail(&i.series_time, (0x0008, 0x0031), details),
+        ),
+        (
+            "AcqTime           ",
+            &detail(&i.acquisition_time, (0x0008, 0x0032), details),
+        ),
     ] {
         t += &format!("\t{name}{}\n", s(x));
     }
     t += "Acquisition parameters\n";
     for (name, x) in [
         ("PulseSeq          ", &i.pulse_sequence),
-        ("Protocol          ", &i.protocol),
+        (
+            "Protocol          ",
+            &detail(&i.protocol, (0x0018, 0x1030), details),
+        ),
         ("PhEncDir          ", &i.ph_enc_dir),
     ] {
         t += &format!("\t{name}{}\n", s(x));

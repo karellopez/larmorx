@@ -88,6 +88,7 @@ fn the_program_and_the_port_read_the_same() {
             ignore_trigger_times,
             defects: UpstreamDefects::Reproduce,
             refuse_newer: true, // (as the harness is built)
+            ..Prefs::default()
         };
         let (text, listed) = listing(folder.path(), &prefs, false);
         writeln!(found, "{name} {listed} {}", hash(&text)).unwrap();

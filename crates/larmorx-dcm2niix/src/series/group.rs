@@ -9,10 +9,10 @@ use larmorx_core::cfmt;
 use larmorx_core::defects::{self, Notices};
 
 use super::{Options, Stack};
-use crate::DicomHeader;
 use crate::code::Manufacturer;
 use crate::matrix::{nearly, same};
 use crate::message::{G, Gs, Messages, text};
+use crate::{DicomHeader, Prefs, tags};
 
 /// What was told already: each message comes once per call of the program.
 #[derive(Clone, Debug, Default)]
@@ -68,8 +68,13 @@ fn say(told: &mut bool, log: &mut Messages, message: impl FnOnce() -> Vec<u8>) {
     *told = true;
 }
 
-fn date(v: f64) -> String {
-    cfmt::pad(&cfmt::f(v, 12), 12)
+fn name(d: &DicomHeader, prefs: &Prefs) -> Vec<u8> {
+    prefs.told(tags::PROTOCOL_NAME, d.protocol_name.as_bytes())
+}
+
+fn date(d: &DicomHeader, prefs: &Prefs) -> Vec<u8> {
+    let v = cfmt::pad(&cfmt::f(d.date_time, 12), 12);
+    prefs.told(tags::STUDY_DATE, v)
 }
 
 impl<'a> Grouping<'a> {
@@ -161,6 +166,7 @@ impl<'a> Grouping<'a> {
     ) -> bool {
         let options = self.options;
         let verbose = options.prefs.verbose != 0;
+        let date = |d: &DicomHeader| date(d, &options.prefs);
         let told = &mut self.told;
         if !a.is_valid || !b.is_valid {
             return false;
@@ -236,9 +242,9 @@ impl<'a> Grouping<'a> {
                     } else {
                         "Slices not stacked: Study Date/Time (0008,0020;0008,0030) and Study UID (0020,000E) varies "
                     },
-                    date(a.date_time),
+                    date(a),
                     " ~= ",
-                    date(b.date_time),
+                    date(b),
                     "\n"
                 ]
             });
@@ -256,9 +262,9 @@ impl<'a> Grouping<'a> {
             say(&mut told.date, log, || {
                 text![
                     "Slices not stacked: Study Date/Time (0008,0020;0008,0030) varies ",
-                    date(a.date_time),
+                    date(a),
                     " ~= ",
-                    date(b.date_time),
+                    date(b),
                     "\n"
                 ]
             });
@@ -391,9 +397,9 @@ impl<'a> Grouping<'a> {
             say(&mut told.name, log, || {
                 text![
                     "Slices not stacked: protocol name varies '",
-                    &a.protocol_name,
+                    name(a, &self.options.prefs),
                     "' != '",
-                    &b.protocol_name,
+                    name(b, &self.options.prefs),
                     "'\n"
                 ]
             });

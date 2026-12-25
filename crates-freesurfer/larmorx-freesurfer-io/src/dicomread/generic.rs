@@ -943,8 +943,15 @@ fn read0(r: &mut Reader, file: &str) -> Result<Option<Mri>, Fatal> {
     }
     r.say(&format!("postread: nframes = {}", i.n_frames));
     let details = r.g.personal_details;
-    i.patient = detail(&i.patient, details);
-    i.study_date = detail(&i.study_date, details);
+    for (text, element) in [
+        (&mut i.patient, (0x0010, 0x0010)),
+        (&mut i.study_date, (0x0008, 0x0020)),
+        (&mut i.study_time, (0x0008, 0x0030)),
+        (&mut i.series_time, (0x0008, 0x0031)),
+        (&mut i.acquisition_time, (0x0008, 0x0032)),
+    ] {
+        *text = detail(text, element, details);
+    }
     let t = report(&i, &present);
     let _ = r.out.write_all(t.as_bytes());
     Ok(made)

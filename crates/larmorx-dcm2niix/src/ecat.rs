@@ -15,7 +15,7 @@ use larmorx_core::defects::{self, Notice, Notices};
 use crate::code::Manufacturer;
 use crate::message::{G, Messages, text};
 use crate::orient::{file_header, set_matrix};
-use crate::{DicomHeader, Image, Prefs, Text};
+use crate::{DicomHeader, Image, Prefs, Text, tags};
 
 const BLOCK: i64 = 512;
 /// The file's own header, and what the original adds to it: a number no ECAT file has.
@@ -456,6 +456,7 @@ impl Reader<'_> {
         if prefs.verbose != 0 {
             let (version, name) = (i32::from(main.short(46) as u16), self.name);
             let g = |v: f32| G(f64::from(v));
+            let told = |tag, text: &Text| prefs.told(tag, text.as_bytes());
             let long = |v: f32, width: usize| cfmt::pad(&cfmt::g(f64::from(v), 12), width);
             for line in [
                 text!["ECAT7 details for '", name, "'"],
@@ -463,11 +464,27 @@ impl Reader<'_> {
                 text![" System Type ", system],
                 text![" Frame duration ", first.duration, "ms"],
                 text![" Time between volumes ", g(step), "ms"],
-                text![" Patient name '", &d.patient_name, "'"],
-                text![" Patient ID '", &d.patient_id, "'"],
-                text![" Accession number '", &d.accession_number, "'"],
-                text![" Study description '", &d.series_description, "'"],
-                text![" Study type '", &d.protocol_name, "'"],
+                text![
+                    " Patient name '",
+                    told(tags::PATIENT_NAME, &d.patient_name),
+                    "'"
+                ],
+                text![" Patient ID '", told(tags::PATIENT_ID, &d.patient_id), "'"],
+                text![
+                    " Accession number '",
+                    told(tags::ACCESSION_NUMBER, &d.accession_number),
+                    "'"
+                ],
+                text![
+                    " Study description '",
+                    told(tags::SERIES_DESCRIPTION, &d.series_description),
+                    "'"
+                ],
+                text![
+                    " Study type '",
+                    told(tags::PROTOCOL_NAME, &d.protocol_name),
+                    "'"
+                ],
                 text![" Isotope name '", &d.image_comments, "'"],
                 text![" Isotope halflife ", g(d.ecat_isotope_halflife), "s"],
                 text![" Radiopharmaceutical '", &d.procedure_step_description, "'"],

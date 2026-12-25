@@ -77,17 +77,24 @@ It is a **replica** (`crates/larmorx-dcm2niix`: Apache-2.0 with dcm2niix's BSD-3
 
 ## Personal details
 
-A sidecar tells nothing of the person (`-ba y`, dcm2niix's own default): no name, number, birth date, sex, size, weight or age, no accession number, no UIDs, and of the examination the time but not the day. The **names** of the images are another matter: `%n` is the person's name, and the usual name (`%f_%p_%t_%s`) holds the date and time of the examination.
+A sidecar does not name the person (`-ba y`, dcm2niix's own default): no name, number, birth date, sex, size, weight or age, no accession number, no UIDs, no day of the examination. It does name the institution, the scanner and its serial number, and the names of the images hold the date and time of the examination (`%t`).
 
 ```bash
 larmorx --personal-details remove dcm2niix -o nifti dicom
 ```
 
-This writes `nifti/dicom_T1w_3.nii`, without a date. With `remove` (or `LARMORX_PERSONAL_DETAILS=remove`) the images are called `%f_%p_%s`, and a call that asks for more of the person ends with status 1 and a sentence that says what it was: the codes `%n`, `%i`, `%g`, `%x`, `%w`, `%v`, `%j`, `%k`, `%o` and `%t` in `-f` or in your settings file, `-ba n`, `-t y` and `-r y` (copies of the DICOM files). `keep`, the default, changes nothing. In Python: `name="%f_%p_%s"`, or `output=None`, and leave `anonymous` and `person_text` as they are.
+This writes `nifti/dicom_T1w_3.nii`, without a date. **What `remove` (or `LARMORX_PERSONAL_DETAILS=remove`) takes out is one list for all of larmorx's programs**, that of the ANTs programs: DICOM's groups of the patient, the request and the visit; every name of a person, every date and time; institution, department, station, operators, serial numbers, numbers and UIDs of study, series and image; comments and descriptions, as DICOM's basic confidentiality profile (PS 3.15) lists them. It holds everywhere:
 
-**FreeSurfer's exact replicas take it too** (`larmorx --personal-details remove freesurfer mri_convert ...`): where they read a DICOM file they print its person's name and the day of the examination, and a log keeps them. `removed` stands there then, also in the file of `--dcm2niix-info-dump`, whose UIDs go as well, and `--dcm2niix-opts` cannot ask for more.
+- **the sidecar**: also without `InstitutionName`, `InstitutionAddress`, `InstitutionalDepartmentName`, `StationName`, `DeviceSerialNumber`, `AcquisitionTime`, `ProtocolName`, `StudyDescription`, `SeriesDescription`, `ProcedureStepDescription`, `ImageComments`;
+- **the image's header**: without the time in its description and the comment of the DICOM files (your own, `-c`, stays);
+- **what is printed**: with `-v 1` and `-v 2` too, `removed` stands for the value of every element of the list and of every private element, whose maker alone knows what is in it;
+- **the names**: the images are called `%f_%p_%s`, and a call that asks for more of the person ends with status 1 and a sentence that says what it was: `%n`, `%i`, `%g`, `%x`, `%w`, `%v`, `%j`, `%k`, `%o`, `%c` and `%t` in `-f` or in your settings file, `-ba n`, `-t y` and `-r y` (copies of the DICOM files). `%p`, `%d` and `%l`, the words the scanner's staff gave the protocol, the series and the step, may be in a name, because an image has to be called something.
 
-This is no full anonymisation: a face stays in the voxels; free texts (comments, descriptions of the series), the scanner's and the hospital's names, and the names that files and folders have already (`%f`, `%b`) stay too.
+`keep`, the default, changes nothing. In Python: `name="%f_%p_%s"`, and leave `anonymous` and `person_text` as they are; for the whole list use the command.
+
+**FreeSurfer's exact replicas take it too** (`larmorx --personal-details remove freesurfer mri_convert ...`): where they read a DICOM file they print its person's name, the examination's day and more, and a log keeps them. By the same list `removed` stands there then, also in the file of `--dcm2niix-info-dump`, and `--dcm2niix-opts` cannot ask for more.
+
+**This is no full anonymisation**: a face stays in the voxels; a name typed into a free text stays where that text does (a protocol's or a series' name in the images' names, a scanner's own protocol in the sidecar's `WipMemBlock` or `PulseSequenceDetails`), and so do the names that files and folders have already (`%f`, `%b`).
 
 ## What the function gives
 

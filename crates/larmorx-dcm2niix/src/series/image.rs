@@ -442,7 +442,7 @@ impl Work<'_> {
             }
             if h.dim[4] > 1 {
                 let ends = [order[0], order[order.len() - 1]].map(|i| &self.headers[i]);
-                check_order(ends[0], ends[1], &mut self.log);
+                check_order(ends[0], ends[1], &options.prefs, &mut self.log);
             }
         }
         if let Some((files, scales)) = as_told {

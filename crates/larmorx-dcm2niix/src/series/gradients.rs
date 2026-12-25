@@ -13,7 +13,7 @@ use crate::header::MAX_FRAMES;
 use crate::matrix::{cross, dot, length, nearly, same, unit};
 use crate::message::{F, G, Gs, Messages, text};
 use crate::orient::MOSAIC_NEGATIVE_DETERMINANT;
-use crate::{DicomHeader, Volumes};
+use crate::{DicomHeader, Prefs, Volumes, tags};
 
 /// The b-value and the direction of each volume of an image.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -259,7 +259,7 @@ pub(super) fn find(
     let mut v = sorted;
     let d = &mut headers[files[0]];
     d.csa.num_dti = v.len() as i32;
-    turn_ge(d, direction, &mut v, verbose, log);
+    turn_ge(d, direction, &mut v, &options.prefs, log);
     turn_others(d, direction, &mut v, verbose, log);
     if d.csa.num_dti < 1 {
         out.order = None;
@@ -345,7 +345,7 @@ fn turn_ge(
     d: &mut DicomHeader,
     direction: i32,
     v: &mut [[f32; 4]],
-    verbose: bool,
+    prefs: &Prefs,
     log: &mut Messages,
 ) {
     if ![Manufacturer::Ge, Manufacturer::Canon].contains(&d.manufacturer)
@@ -388,12 +388,12 @@ fn turn_ge(
     if direction < 0 {
         flip[2] = 1 - flip[2];
     }
-    if verbose || !column {
+    if prefs.verbose != 0 || !column {
         log.out(text![
             "Saving ",
             d.csa.num_dti,
             " DTI gradients. GE Reorienting ",
-            &d.protocol_name,
+            prefs.told(tags::PROTOCOL_NAME, d.protocol_name.as_bytes()),
             " : please validate. isCol=",
             column,
             " sliceDir=",

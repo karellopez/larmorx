@@ -7,17 +7,17 @@
 //! of the examination and the rest.
 //!
 //! - [`PersonalDetails::Keep`], the default: they are written, as the original programs write them.
-//! - [`PersonalDetails::Remove`]: the elements that identify a person are left out. The list is in
-//!   `larmorx_io::itk_image` (`gdcm/person.rs`).
+//! - [`PersonalDetails::Remove`]: the elements that identify a person are left out. The list, one for
+//!   every program, is in `larmorx_io::itk_image` (`identifies_person`, `gdcm/person.rs`).
 //!
 //! **This is no full anonymisation**: a face stays in the voxels, a name in a free text or in the
 //! file's own name.
 //!
 //! It is larmorx's option before the family (`--personal-details`) and the environment variable
 //! [`ENV`]. The programs that read DICOM files take it: the ANTs programs; `dcm2niix`, for which it
-//! means that nothing of the person stands in a name, a sidecar or another file it writes; and
-//! FreeSurfer's exact replicas, whose readers print the person's name and the examination's date and
-//! which make dcm2niix's files.
+//! means that nothing on the list stands in what it prints and writes, and that a call which asks for it
+//! in a name is refused; and FreeSurfer's exact replicas, whose readers print such elements and which
+//! make dcm2niix's files.
 
 use std::fmt;
 

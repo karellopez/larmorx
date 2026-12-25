@@ -8,16 +8,51 @@
 use larmorx_core::cfmt;
 use larmorx_core::defects::{self, Notices};
 
-use crate::Text;
 use crate::message::{Messages, text};
 use crate::series::letters::is_utf8;
+use crate::{Prefs, Text, tags};
 
 /// The longest text the original has room for, escaped.
 const ROOM: usize = 2048;
 
+/// The keys whose values come from an element that may identify a person: whether one does, the list of
+/// `--personal-details remove` says ([`Prefs::removes`]).
+const SOURCES: [(&str, u32); 26] = [
+    ("AccessionNumber", tags::ACCESSION_NUMBER),
+    ("AcquisitionDateTime", tags::ACQUISITION_DATE_TIME),
+    ("AcquisitionTime", tags::ACQUISITION_TIME),
+    ("DeviceSerialNumber", tags::DEVICE_SERIAL_NUMBER),
+    ("ImageComments", tags::IMAGE_COMMENTS),
+    ("InstitutionAddress", tags::INSTITUTION_ADDRESS),
+    ("InstitutionName", tags::INSTITUTION_NAME),
+    (
+        "InstitutionalDepartmentName",
+        tags::INSTITUTIONAL_DEPARTMENT_NAME,
+    ),
+    ("PatientAge", tags::PATIENT_AGE),
+    ("PatientBirthDate", tags::PATIENT_BIRTH_DATE),
+    ("PatientID", tags::PATIENT_ID),
+    ("PatientName", tags::PATIENT_NAME),
+    ("PatientSex", tags::PATIENT_SEX),
+    ("PatientSize", tags::PATIENT_SIZE),
+    ("PatientWeight", tags::PATIENT_WEIGHT),
+    ("ProcedureStepDescription", tags::PROCEDURE_STEP_DESCRIPTION),
+    ("ProtocolName", tags::PROTOCOL_NAME),
+    ("Quadruped", tags::ANATOMICAL_ORIENTATION_TYPE),
+    ("ReferringPhysicianName", tags::REFERRING_PHYSICIAN_NAME),
+    ("SeriesDescription", tags::SERIES_DESCRIPTION),
+    ("SeriesInstanceUID", tags::SERIES_INSTANCE_UID),
+    ("StationName", tags::STATION_NAME),
+    ("StudyDescription", tags::STUDY_DESCRIPTION),
+    ("StudyID", tags::STUDY_ID),
+    ("StudyInstanceUID", tags::STUDY_INSTANCE_UID),
+    ("TimeZero", tags::ACQUISITION_TIME),
+];
+
 /// A sidecar while it is put together.
 pub(super) struct Json<'a> {
     entries: Vec<(String, Vec<u8>)>,
+    prefs: &'a Prefs,
     pub log: &'a mut Messages,
     pub notices: &'a mut Notices,
 }
@@ -36,9 +71,10 @@ fn latin(b: u8, out: &mut Vec<u8>) {
 }
 
 impl<'a> Json<'a> {
-    pub fn new(log: &'a mut Messages, notices: &'a mut Notices) -> Json<'a> {
+    pub fn new(prefs: &'a Prefs, log: &'a mut Messages, notices: &'a mut Notices) -> Json<'a> {
         Json {
             entries: Vec::new(),
+            prefs,
             log,
             notices,
         }
@@ -51,8 +87,17 @@ impl<'a> Json<'a> {
         out
     }
 
+    /// Whether a key is not to stand in the sidecar.
+    fn removes(&self, key: &str) -> bool {
+        let source = SOURCES.iter().find(|(its, _)| *its == key);
+        source.is_some_and(|&(_, tag)| self.prefs.removes(tag))
+    }
+
     /// A key with its value as it is to stand in the file.
     pub fn raw(&mut self, key: &str, value: impl Into<Vec<u8>>) {
+        if self.removes(key) {
+            return;
+        }
         self.entries.push((key.to_owned(), value.into()));
     }
 
@@ -103,7 +148,7 @@ impl<'a> Json<'a> {
 
     /// A text, where there is one.
     pub fn text(&mut self, key: &str, value: &Text) {
-        if value.is_empty() {
+        if value.is_empty() || self.removes(key) {
             return;
         }
         let mut line = vec![b'"'];
@@ -276,7 +321,8 @@ mod tests {
     /// The text of a sidecar put together by `what`, and the defects that mattered.
     fn made(mode: UpstreamDefects, what: impl FnOnce(&mut Json)) -> (String, Vec<&'static str>) {
         let (mut log, mut notices) = (Messages::default(), Notices::new(mode));
-        let mut json = Json::new(&mut log, &mut notices);
+        let prefs = Prefs::default();
+        let mut json = Json::new(&prefs, &mut log, &mut notices);
         what(&mut json);
         let text = json.finish();
         let ids = notices.as_slice().iter().map(|n| n.defect.id).collect();

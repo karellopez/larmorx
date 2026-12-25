@@ -11,6 +11,7 @@
 #[allow(dead_code)]
 mod made;
 #[path = "shared/series.rs"]
+#[allow(dead_code)]
 mod series;
 #[path = "shared/show.rs"]
 #[allow(dead_code)]

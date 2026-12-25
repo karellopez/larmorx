@@ -12,6 +12,7 @@ use crate::csa::whole;
 use crate::header::{MAX_DIMENSIONS, MAX_FRAMES};
 use crate::matrix::nearly;
 use crate::message::{G, Gs, text};
+use crate::tags;
 use crate::text::{ROOM, Text};
 
 /// Characters of a year, month and day.
@@ -677,7 +678,8 @@ impl Reader<'_> {
         if !self.d.is_localizer && self.interpolated && self.d.image_num <= 1 {
             self.log.warning(text![
                 "interpolated protocol '",
-                &self.d.protocol_name,
+                self.prefs
+                    .told(tags::PROTOCOL_NAME, self.d.protocol_name.as_bytes()),
                 "' may be unsuitable for dwidenoise/mrdegibbs. ",
                 self.name,
                 "\n"

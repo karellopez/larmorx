@@ -11,10 +11,10 @@
 //! it and nothing else. What differs on purpose: a wrong option ends the run with status 1 (the original
 //! goes on, or ends with 0), and `-u` asks nobody.
 //!
-//! `--personal-details remove`: nothing that an anonymous sidecar leaves out (`-ba y`, the original's
-//! default) stands in a name or another file either: the images are called `%f_%p_%s`, without the
-//! examination's date, and a call that asks for more of the person is refused
-//! ([`personal`](crate::series::personal)). `keep`, the default, changes nothing.
+//! `--personal-details remove`: nothing on the one list of what identifies a person
+//! ([`larmorx_io::itk_image::identifies_person`]) is printed or written: sidecars and headers go without,
+//! the images are called `%f_%p_%s`, without the examination's date, and a call that asks for more of the
+//! person is refused ([`personal`](crate::series::personal)). `keep`, the default, changes nothing.
 
 mod help;
 mod parse;
@@ -105,6 +105,7 @@ impl Call {
         };
         options.prefs.defects = mode;
         if without_person {
+            options.prefs.details = PersonalDetails::Remove;
             options.name = NAME_WITHOUT_DATE.into();
         }
         Call {

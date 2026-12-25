@@ -33,7 +33,7 @@ use larmorx_dcm2niix::series::{
     convert, personal,
 };
 use larmorx_dcm2niix::{
-    DicomHeader, Image, Kind, Manufacturer, Messages, NiftiHeader, Prefs, Stream, is_dicom,
+    DicomHeader, Image, Kind, Manufacturer, Messages, NiftiHeader, Prefs, Stream, Text, is_dicom,
     read_header,
 };
 use larmorx_freesurfer_core::cstd::atof;
@@ -257,6 +257,7 @@ impl Reader<'_, '_> {
                 prefs: Prefs {
                     freesurfer: true,
                     defects: self.g.notices.mode(),
+                    details: self.g.personal_details,
                     ..Prefs::default()
                 },
                 name: "%4s.%d".into(),
@@ -634,9 +635,9 @@ impl Reader<'_, '_> {
                 self.say(&format!("ERROR: could not open dicom file {file}"));
                 return Err(Fatal::Exit(1));
             };
-            fp.put_bytes(&without_uids(protocol(&bytes, false), details));
+            fp.put_bytes(&without_details(protocol(&bytes, false), details));
             if set.protocol_alt {
-                fp.put_bytes(&without_uids(protocol(&bytes, true), details));
+                fp.put_bytes(&without_details(protocol(&bytes, true), details));
             }
         }
         fp.close();
@@ -688,9 +689,10 @@ fn maker(m: Manufacturer) -> &'static str {
     }
 }
 
-/// A Siemens protocol's text; [`PersonalDetails::Remove`]: without the UIDs in it (`tReferenceImage0`,
-/// `tFrameOfReference`), which hold the examination's day.
-fn without_uids(text: Vec<u8>, details: PersonalDetails) -> Vec<u8> {
+/// A Siemens protocol's text; [`PersonalDetails::Remove`]: without its own name, which is the element's
+/// (0018,1030), and the UIDs in it (`tReferenceImage0`, `tFrameOfReference`), which hold the
+/// examination's day.
+fn without_details(text: Vec<u8>, details: PersonalDetails) -> Vec<u8> {
     if details == PersonalDetails::Keep {
         return text;
     }
@@ -698,13 +700,19 @@ fn without_uids(text: Vec<u8>, details: PersonalDetails) -> Vec<u8> {
         v.iter().all(|b| b.is_ascii_digit() || *b == b'.')
             && v.iter().filter(|&&b| b == b'.').count() > 3
     };
-    let mut parts: Vec<&[u8]> = text.split(|&b| b == b'"').collect();
-    for part in &mut parts {
-        if is_uid(part) {
-            *part = REMOVED.as_bytes();
+    let mut out = Vec::with_capacity(text.len());
+    for line in text.split_inclusive(|&b| b == b'\n') {
+        let named = line.starts_with(b"tProtocolName");
+        let mut parts: Vec<&[u8]> = line.split(|&b| b == b'"').collect();
+        let last = parts.len() - 1;
+        for (n, part) in parts.iter_mut().enumerate() {
+            if is_uid(part) || (named && n > 0 && n < last && !part.is_empty()) {
+                *part = REMOVED.as_bytes();
+            }
         }
+        out.extend(parts.join(&b'"'));
     }
-    parts.join(&b'"')
+    out
 }
 
 /// `seriesInfoDump`'s text; what tells of the person as `details` says.
@@ -716,6 +724,7 @@ fn information(d: &DicomHeader, file: &[u8], fix: bool, details: PersonalDetails
         v.join(&b'\\')
     };
     let g = |v: f32| cfmt::g(f64::from(v), 6).into_bytes();
+    let its = |text: &Text, element| detail(text.as_bytes(), element, details);
     let kind: &[u8] = if d.is_3d_acq {
         b"3D"
     } else if d.is_2d_acq && fix {
@@ -727,13 +736,19 @@ fn information(d: &DicomHeader, file: &[u8], fix: bool, details: PersonalDetails
         ("Manufacturer", maker(d.manufacturer).into()),
         ("ScannerModel", d.manufacturers_model_name.as_bytes().into()),
         ("SoftwareVersion", d.software_versions.as_bytes().into()),
-        ("ScannerSerialNo", d.device_serial_number.as_bytes().into()),
-        ("Institution", d.institution_name.as_bytes().into()),
-        ("SeriesDescription", d.series_description.as_bytes().into()),
-        ("StudyUID", detail(d.study_instance_uid.as_bytes(), details)),
-        ("StudyDate", detail(d.study_date.as_bytes(), details)),
-        ("StudyTime", d.study_time.as_bytes().into()),
-        ("PatientName", detail(d.patient_name.as_bytes(), details)),
+        (
+            "ScannerSerialNo",
+            its(&d.device_serial_number, (0x0018, 0x1000)),
+        ),
+        ("Institution", its(&d.institution_name, (0x0008, 0x0080))),
+        (
+            "SeriesDescription",
+            its(&d.series_description, (0x0008, 0x103e)),
+        ),
+        ("StudyUID", its(&d.study_instance_uid, (0x0020, 0x000d))),
+        ("StudyDate", its(&d.study_date, (0x0008, 0x0020))),
+        ("StudyTime", its(&d.study_time, (0x0008, 0x0030))),
+        ("PatientName", its(&d.patient_name, (0x0010, 0x0010))),
         ("SeriesNo", whole(d.series_num)),
         ("ImageNo", whole(d.image_num.into())),
         ("AcquisitionType", kind.into()),
@@ -743,7 +758,7 @@ fn information(d: &DicomHeader, file: &[u8], fix: bool, details: PersonalDetails
         ("EchoNumber", whole(d.echo_num.into())),
         ("FieldStrength", f(d.field_strength)),
         ("PulseSequence", d.sequence_name.as_bytes().into()),
-        ("ProtocolName", d.protocol_name.as_bytes().into()),
+        ("ProtocolName", its(&d.protocol_name, (0x0018, 0x1030))),
         ("ScanningSequence", d.scanning_sequence.as_bytes().into()),
         ("PatientPosition", d.patient_orient.as_bytes().into()),
         ("FlipAngle", f(d.flip_angle)),

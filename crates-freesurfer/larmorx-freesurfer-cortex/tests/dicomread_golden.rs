@@ -35,8 +35,9 @@ fn print_digests() {
     println!("fix {}", GOLDEN.fix_digest());
 }
 
-/// `--personal-details remove`: neither the person's name nor the day of the examination in what the
-/// program prints and in the files it writes; the images as before. What asks for more is refused.
+/// `--personal-details remove`: neither the person's name nor the day and time of the examination, nor what
+/// else is on the one list of every program, in what the program prints and in the files it writes; the
+/// images as before. What asks for more is refused.
 #[test]
 fn personal_details_are_removed() {
     use larmorx_core::defects::UpstreamDefects;
@@ -78,12 +79,14 @@ fn personal_details_are_removed() {
         }
         (status, String::from_utf8_lossy(&out).into_owned(), files)
     };
-    let told = |text: &str| text.contains("Nobody") || text.contains("20200102");
+    let details = ["Nobody", "20200102", "101112", "101113", "101114"];
+    let told = |text: &str| details.iter().any(|d| text.contains(d));
     let bids = "--dcm2niix --dcm2niix-createBIDS --dcm2niix-outdir . --dcm2niix-info-dump info.txt";
     for args in [
         "--no-dcm2niix slices/a00 o.mgh",
         "--no-dcm2niix -dicomread0 slices/a00 o.mgh",
         &format!("{bids} slices/a00 o.mgh"),
+        &format!("{bids} --dcm2niix-opts v=2 slices/a00 o.mgh"),
     ] {
         let (status, before, images) = run("keep", args);
         assert_eq!(

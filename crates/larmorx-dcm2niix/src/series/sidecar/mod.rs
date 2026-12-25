@@ -215,7 +215,7 @@ fn date_iso(date: i64) -> Option<String> {
 impl Sidecar<'_> {
     /// The sidecar's text.
     pub fn text(&self, log: &mut Messages, notices: &mut Notices) -> Vec<u8> {
-        let mut out = Json::new(log, notices);
+        let mut out = Json::new(&self.options.prefs, log, notices);
         let mut d = self.header.clone();
         self.scanner(&mut out, &d);
         if !self.options.anonymous {

@@ -156,8 +156,7 @@ LINES: dict[str, tuple[str, list[str]]] = {
         "--i in.mgz --o in.mgz --ants-n4 --cm", "--i in.mgz --o in.mgz --ants-n4 --uchar t.xfm"]),
     "volumes": ("the kinds of volume", [
         *(f"--i {v}.mgz --o out.mgz --ants-n4 --cm{more}" for v in ("float", "short", "int", "one", "frames", "zeros", "holes", "flat") for more in ("", " --no-rescale --ants-no-char")),
-        # (with the rescale the sign of its zeros differs: mri_convert --like's clean room writes 0 for -0)
-        "--i neg.mgz --o out.mgz --ants-n4 --cm --no-rescale --ants-no-char", "--i neg.mgz --o out.mgz --ants-n4 --cm --no-rescale", "FS_ANTS_N4_REPLACE_ZEROS='1 b' --i in.mgz --o out.mgz --ants-n4 --cm",
+        "--i neg.mgz --o out.mgz --ants-n4 --cm", "--i neg.mgz --o out.mgz --ants-n4 --cm --no-rescale --ants-no-char", "--i neg.mgz --o out.mgz --ants-n4 --cm --no-rescale", "FS_ANTS_N4_REPLACE_ZEROS='1 b' --i in.mgz --o out.mgz --ants-n4 --cm",
         "--i text --o out.mgz --ants-n4", "BC_LINE_LENGTH=12 --i float.mgz --o out.mgz --ants-n4 --cm", "BC_LINE_LENGTH=0 --i float.mgz --o out.mgz --ants-n4 --cm"]),
     "masks": ("a mask", [f"{CALL} --cm --mask mask.mgz", f"{CALL} --cm --mask mask.mgz --mask-dilate 2", f"{CALL} --cm --mask missing.mgz", f"{CALL} --cm --mask in.mgz --no-rescale"]),
     "mni": ("without ANTs, where MNI's nu_correct is not installed", [
@@ -185,6 +184,13 @@ def allowed(line: str) -> str:
     """The line, refused where it asks an official program for a trace (``--debug`` is of the text alone)."""
     freesurfer_words.refuse(*words_of(line))
     return line
+
+
+def around() -> dict[str, str]:
+    """What the script reads of its environment, for both programs: FreeSurfer's folder (FS-2023) and a path with ``bc``
+    (FS-1343)."""
+    home = freesurfer_env()["FREESURFER_HOME"]
+    return {"FREESURFER_HOME": home, "PATH": f"{home}/bin:/usr/bin:/bin"}
 
 
 def last_bits(line: str, at: Work) -> bool:

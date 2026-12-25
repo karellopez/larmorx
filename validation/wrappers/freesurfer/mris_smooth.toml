@@ -42,3 +42,14 @@ area = { is = "values: The area at each vertex; `None` when it is not written.",
 "-seed, -area" = "read, and without an effect on anything"
 "-v, -w" = "a vertex to report on, and snapshots while the program runs"
 "--help, --usage, --version, -?, -h, -u" = "FreeSurfer's texts"
+
+[clean_room]
+crate = "larmorx-fs-surfaces"
+record = "freesurfer-smooth"
+about = """
+With `upstream_defects="reproduce"` it gives every byte of FreeSurfer's surfaces and maps but their dates, and every line it prints: recon-all's calls
+on the recorded heads, and seeded surfaces with seeded options. By default it differs only where a defect below is corrected.
+
+**Speed**, first estimates on a busy machine, one thread on both sides, one adult's white surface smoothed three times: 0.6 s (FreeSurfer 1.8 s).
+Memory: 50 MiB (FreeSurfer 144 MiB).
+"""

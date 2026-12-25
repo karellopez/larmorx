@@ -12405,7 +12405,7 @@ def _(ctx: Context) -> dict[str, Any]:
         *at, mask=ctx.dir / "brain.mgh", control_points=True, **room
     )
     lx.freesurfer.mri_ca_normalize(
-        *at, ctx.dir / "out.mgh", aseg=(ctx.dir / "seg.mgh", 0.5), passes=1, **room
+        *at, ctx.dir / "out.mgh", aseg=(ctx.dir / "seg.mgh", 0.5), regions=1, **room
     )
     return {"output": memory.output.data, "control_points": memory.control_points.data, "again": np.frombuffer((ctx.dir / "out.mgh").read_bytes()[284:284 + 32**3], np.uint8)}  # fmt: skip
 
@@ -12415,7 +12415,7 @@ def _(ctx: Context) -> dict[str, Any]:
     """``lx.freesurfer.mris_ca_label`` as recon-all calls it, its regions and how likely they are in memory; the regions
     read again and refined, to a file."""
     _cor_files(ctx.dir)
-    call = ("s", "lh", "lh.sphere.reg", ctx.dir / "atlas.gcs")
+    call = ("s", "lh", ctx.dir / "s/surf/lh.sphere.reg", ctx.dir / "atlas.gcs")
     room: dict[str, Any] = {"implementation": "clean-room", "subjects_dir": ctx.dir}
     with mock.patch.dict(os.environ, {"FREESURFER_HOME": str(ctx.dir / "home")}):
         memory = lx.freesurfer.mris_ca_label(
@@ -14110,6 +14110,43 @@ def _(ctx: Context) -> dict[str, Any]:
     return out
 
 
+@case("py.freesurfer.mris_autodet_gwstats", covers=("lx.freesurfer.mris_autodet_gwstats",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mris_autodet_gwstats``: the limits around one surface in memory, and around two files' to a file."""
+    _place_head(ctx.dir)
+    room: dict[str, Any] = {
+        "wm": ctx.dir / "wm.mgh",
+        "implementation": "clean-room",
+        "n_threads": 2,
+    }
+    one = lx.freesurfer.mris_autodet_gwstats(ctx.dir / "brain.mgh", surf=lx.freesurfer.read_surface(ctx.dir / "lh.orig"), **room)  # fmt: skip
+    two = lx.freesurfer.mris_autodet_gwstats(ctx.dir / "brain.mgh", ctx.dir / "two.dat", surfs=(ctx.dir / "lh.orig", ctx.dir / "lh.outer"), max_csf=5, **room)  # fmt: skip
+    return {"one": str(one.output).encode(), "two": Path(two.output).read_bytes()}
+
+
+@case("py.freesurfer.mris_curvature", covers=("lx.freesurfer.mris_curvature",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mris_curvature`` of a surface in memory: both curvatures and every other map; recon-all's second call."""
+    at, faces = _fs_octahedron(9, 5)
+    given = lx.freesurfer.Surface(at, faces, "lh")
+    room: dict[str, Any] = {"implementation": "clean-room", "n_threads": 2}
+    r = lx.freesurfer.mris_curvature(given, write=True, larger=True, smaller=True, between=True, quotient=True, by_sum=True, **room)  # fmt: skip
+    drawn = lx.freesurfer.mris_curvature(given, write=True, normalize=True, averages=5, thresh=0.999, distances=(10, 10), seed=1234, **room)  # fmt: skip
+    names = ("mean", "gaussian", "maximum", "minimum", "difference", "ratio", "contrast")
+    return {k: getattr(r, k) for k in names} | {"drawn mean": drawn.mean, "drawn gaussian": drawn.gaussian}  # fmt: skip
+
+
+@case("py.freesurfer.mris_smooth", covers=("lx.freesurfer.mris_smooth",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mris_smooth`` of a surface in memory with its maps; the vertices that bend most drawn to their neighbours."""
+    at, faces = _fs_octahedron(9, 5)
+    given = lx.freesurfer.Surface(at, faces, "lh")
+    room: dict[str, Any] = {"implementation": "clean-room", "n_threads": 2}
+    r = lx.freesurfer.mris_smooth(given, iterations=3, averages=2, **room)
+    drawn = lx.freesurfer.mris_smooth(given, iterations=1, gaussian_norm=(5, 4), momentum=0.5, surface_alone=True, **room)  # fmt: skip
+    return {"vertices": r.output.vertices, "curvature": r.curvature, "area": r.area, "drawn": drawn.output.vertices}  # fmt: skip
+
+
 @case("py.freesurfer.mris_place_surface", covers=("lx.freesurfer.mris_place_surface",))
 def _(ctx: Context) -> dict[str, Any]:
     """``lx.freesurfer.mris_place_surface``: the white surface from files, the pial one from that surface in memory,
@@ -14293,7 +14330,7 @@ def _(ctx: Context) -> dict[str, Any]:
     _two_hemispheres(ctx.dir)
     with mock.patch.dict(os.environ, {"FREESURFER_HOME": os.fspath(ctx.dir)}):
         r = lx.freesurfer.mris_volmask("sub", save_ribbon=True, label_right_white=7, subjects_dir=ctx.dir, implementation="clean-room", n_threads=2)  # fmt: skip
-    names = {"ribbon": r.ribbon, "left": r.left_ribbon, "right": r.right_ribbon}
+    names = {"ribbon": r.ribbon, "left": r.lh_ribbon, "right": r.rh_ribbon}
     return {k: np.asarray(lx.load(v).data) for k, v in names.items()}
 
 

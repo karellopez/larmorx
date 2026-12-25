@@ -36,11 +36,6 @@ The changes on `main` since 0.1.0rc1, for the next release.
   vectors and displacement fields, diffusion tensors, metrics between two images, tables, blobs and landmarks
   ([docs/api/ants-image-math.md](docs/api/ants-image-math.md)).
 
-- **ANTs' programs on ITK's image formats**: every program reads and writes MetaImage, NRRD, HDF5, MINC, MGH, VTK, GIPL, MRC,
-  Stimulate, TIFF, LSM, PNG, JPEG, BMP, BioRad and JPEG 2000 files as ANTs does, beside NIfTI, and reads DICOM, GE Signa
-  and Bruker files ([docs/api/ants-image-formats.md](docs/api/ants-image-formats.md)). What a DICOM file says of a person goes
-  into the headers of the files made of it, as with ANTs; `larmorx --personal-details remove ants ...` leaves it out.
-
 - **`larmorx-nc-tkregister2`, a fourth package**: FreeSurfer 8.2.0's `tkregister2_cmdl` ported exactly, one program
   under the FreeSurfer/CorTechs Software License Agreement (non-commercial internal research and education by
   not-for-profit entities only), apart from every other package because of that licence; `larmorx[all]`, the

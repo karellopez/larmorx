@@ -244,7 +244,7 @@ key misses something (a fix here). What is compared: the exit status, the stream
 addresses and elapsed times masked (`Elapsed time`, AFNI's `Elapsed = ... sec`, the times in
 antsRegistration's `DIAGNOSTIC` lines, a shell's process ID in its report of a crash), the set of files written, and every file's bytes (`.gz`
 files decompressed; HDF5 files by their datasets and attributes, as ITK stamps objects with
-times, ITK-09; variable-length strings by their contents; FreeSurfer's files by
+times, ITK-09; of MINC 2 files all but the attribute `ident`, which names the user, the machine and the time; variable-length strings by their contents; FreeSurfer's files by
 `larmorx_validation.freesurfer.files.same_result` where `Policy.formats` is `freesurfer`, since 2026-11-12: their
 provenance records left out, the command line, time, user and machine, a surface's stamp, the run's directories, the
 header lines of LTA and statistics files). What is served is always the stored bytes.

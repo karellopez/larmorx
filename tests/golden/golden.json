@@ -3162,11 +3162,11 @@
    "10:stdout": {"bytes": 2993, "sha256": "0e89595d03f92af17698b5f4e6c8db92cdc3b7a7a3ca1c5c9eb461f70b17a17f"},
    "11:out.lta": {"dtype": "|u1", "sample": "23333830306e300a", "sha256": "54814026dddc913b5f00f8624a4015415fdeda2f9b4f7866f47a18480d8ba7d8", "shape": [1437], "sum": "81095.0"},
    "11:status": {"dtype": "<f8", "sample": "0000000000000000", "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc", "shape": [], "sum": "0.0"},
-   "11:stderr": {"bytes": 228, "sha256": "20a81e39c4a954d62df0d841590ee8ddd2c98478a5d544eb5b0594df5b612658"},
+   "11:stderr": {"bytes": 178, "sha256": "d752dd10f3d305fbec4ad6a1962da65ea255741a8007f969d4204036461af848"},
    "11:stdout": {"bytes": 5287, "sha256": "a9f338a76c10309ea867e7d27078612162f8fb0f734f8be9b92c2405be923105"},
    "12:out.lta": {"dtype": "|u1", "sample": "23333330306e300a", "sha256": "f0d49fb4a153e110c96bb4bc42a4cca3382f8d8b815b5aec67068a5ed0029235", "shape": [1437], "sum": "81128.0"},
    "12:status": {"dtype": "<f8", "sample": "0000000000000000", "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc", "shape": [], "sum": "0.0"},
-   "12:stderr": {"bytes": 228, "sha256": "20a81e39c4a954d62df0d841590ee8ddd2c98478a5d544eb5b0594df5b612658"},
+   "12:stderr": {"bytes": 178, "sha256": "d752dd10f3d305fbec4ad6a1962da65ea255741a8007f969d4204036461af848"},
    "12:stdout": {"bytes": 3812, "sha256": "0346c237b6c89309c6648275d19fcc0f5918865f8eeeb86078ed44c39e61fe67"},
    "13:out.lta": {"dtype": "|u1", "sample": "233535302b6e300a", "sha256": "c1d977a55ecdd303d383c1a219b02bab92e0c8ee12e1f28e482c526478ca6ee2", "shape": [1442], "sum": "81448.0"},
    "13:status": {"dtype": "<f8", "sample": "0000000000000000", "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc", "shape": [], "sum": "0.0"},
@@ -3259,7 +3259,7 @@
    "32:stdout": {"bytes": 1350, "sha256": "b183daffa99906524533b022fabbbd6627f632e71fa337d13bfa43c6c43cfa6d"},
    "3:out.lta": {"dtype": "|u1", "sample": "233238302b6e300a", "sha256": "4c9cfa9ed9a9cf817747d4f6b8b6c9c88d1fc9e82979c27b69f5abf6e47b961a", "shape": [1443], "sum": "81843.0"},
    "3:status": {"dtype": "<f8", "sample": "0000000000000000", "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc", "shape": [], "sum": "0.0"},
-   "3:stderr": {"bytes": 169, "sha256": "e5d325974146b84a1c5109af7c858c8608ec1264ad67719a1809c069ab8cc296"},
+   "3:stderr": {"bytes": 119, "sha256": "69f394b65040de77719af57e9985eed71e4ff6a3c2b529640e9f4f5070f31558"},
    "3:stdout": {"bytes": 2989, "sha256": "aa939b0622f5068e064d6687f39e0c5d0869ecc490fa714e978f1f2bd00bd156"},
    "4:out.lta": {"dtype": "|u1", "sample": "233633302b6e300a", "sha256": "1adc1b519bda8ec7ee4b9f6738042e2b9169804daf3d55b0a14cf015df9d3ff6", "shape": [1443], "sum": "81886.0"},
    "4:status": {"dtype": "<f8", "sample": "0000000000000000", "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc", "shape": [], "sum": "0.0"},
@@ -4068,12 +4068,12 @@
    "10:stdout": {"bytes": 9813, "sha256": "d955747ac1c087884f8e5eba6c00e134833ca3ac1ade5115f06c887072470efb"},
    "11:lh.out": {"dtype": "|u1", "sample": "00b1a000000000e1", "sha256": "cb326c924895ea08638ed762f00ac671178f7c2c4846072bac54e242e89b016c", "shape": [11696], "sum": "707837.0"},
    "11:status": {"dtype": "<f8", "sample": "0000000000000000", "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc", "shape": [], "sum": "0.0"},
-   "11:stderr": {"bytes": 198, "sha256": "d45e08e3560dd682cd25d67771da5842255044d8eb933a90c57e57c4feaa89ea"},
+   "11:stderr": {"bytes": 148, "sha256": "9f36ea19379631078811c12a89bfd6f5ea8b61ecfdf920d75d135157d9d48479"},
    "11:stdout": {"bytes": 3410, "sha256": "619dc9a6bebcb327b84c53cacf3dfd436a5aff7ab035fefa7e716fff73c14005"},
    "12:lh.out": {"dtype": "|u1", "sample": "00c0b900000000e1", "sha256": "c7d60fad23f4164a0a3572e99890d63815025ad39f3a0c32d8a6f70cabecefc7", "shape": [11696], "sum": "590611.0"},
    "12:out.mgh": {"dtype": "|u1", "sample": "00c0b900000000e1", "sha256": "844bc1afc9467a311a12eb17e7591b60143e89a3e44c6af3108bf77b434a9a00", "shape": [11696], "sum": "525359.0"},
    "12:status": {"dtype": "<f8", "sample": "0000000000000000", "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc", "shape": [], "sum": "0.0"},
-   "12:stderr": {"bytes": 182, "sha256": "7a146337c358c98f8da11c8d4ef88c0bf5f7206e0b6ce7f7e8c985a879d73cee"},
+   "12:stderr": {"bytes": 132, "sha256": "efc27b22481434ad157ff79985d732e126f2f2636a95a72fe7a60dcaacd1d1dd"},
    "12:stdout": {"bytes": 3237, "sha256": "60247af21b0ccc8f48da9620753aab3ace4c71f2d480db0eaff31b2a9ce07488"},
    "13:lh.out": {"dtype": "|u1", "sample": "0052b100000000e1", "sha256": "512ab4d1d2b5f9849e13ede59fac40ffd5ffcc09132ea07b7e749262ba6d26f1", "shape": [11696], "sum": "701234.0"},
    "13:out.mgh": {"dtype": "|u1", "sample": "0000000001000000", "sha256": "fadea3fab80abc0d1522e87e0c51480d084263b8b3139d50dec4eefc51b4156f", "shape": [665], "sum": "2372.0"},
@@ -4280,7 +4280,7 @@
    "4:stdout": {"bytes": 924, "sha256": "db792b8acd1b758ec52257a2f2d660479fb993644b2e5f63fe450416313119cd"},
    "5:sphere": {"dtype": "|u1", "sample": "0072eb2000000069", "sha256": "f556f613a7998c40c138ad2f237f1a7f73f1bbf283a0c1d1cc09d01e4923ecb3", "shape": [5216], "sum": "290347.0"},
    "5:status": {"dtype": "<f8", "sample": "0000000000000000", "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc", "shape": [], "sum": "0.0"},
-   "5:stderr": {"bytes": 527, "sha256": "b43698680fbfa848d86bf68e20cca45a05b4d81f2b578a6519f3566dfa2ce5b3"},
+   "5:stderr": {"bytes": 477, "sha256": "2238790823edbe76395386c1766d0ddb0df0613d2ae24417524bfc2ec70fee81"},
    "5:stdout": {"bytes": 948, "sha256": "c156943852fe8d8aeb3ed6d5571ab46bc0d26fc7e863b1307b0a8f4314f546e6"},
    "6:sphere": {"dtype": "|u1", "sample": "0007c42000000078", "sha256": "9541a01ec8d338196d289b266cf4270b29c4488a7274716e4cd156c4d5a4c2a4", "shape": [5216], "sum": "271674.0"},
    "6:status": {"dtype": "<f8", "sample": "0000000000000000", "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc", "shape": [], "sum": "0.0"},
@@ -6654,10 +6654,14 @@
    "labels": {"dtype": "<f4", "sample": "000081430000c0410000c0410000c04100000040000028420000000000000000", "sha256": "93b6bc1f60213e1aac3119952f682c39bc6ed45f65049f88587c07575baf31c8", "shape": [9, 11, 8], "sum": "26756.0"},
    "turned": {"dtype": "<f4", "sample": "0000000000000000000000000000000000000000000000000000000000000000", "sha256": "625d93eeeaf2985f81a98ce39ad34cea54aef0168558beff277b39086ae0ec3b", "shape": [14, 12, 10], "sum": "1089.1937540769577"}
   },
+  "py.freesurfer.mris_autodet_gwstats": {
+   "one": {"bytes": 994, "sha256": "8258bf1ea6766729d37ec931a47d82b0bd5933e727bda94fca5f9650ee3d0a28"},
+   "two": {"bytes": 993, "sha256": "65fade53cbcc3fa0afacc3a634fcdfdc84dd9a0065c90891479f8ff1c894928c"}
+  },
   "py.freesurfer.mris_ca_label": {
    "again": {"dtype": "|u1", "sample": "00148a1415c8a014", "sha256": "1629a9a2fb18f96ec8914342bae6520a595d7cd2b23126d70cae4338f144cf2b", "shape": [3892], "sum": "178236.0"},
    "names": {"bytes": 42, "sha256": "6a521e118da5c91aa89e2ccb63b22f70239fc35f05ae8f8e6ecb63495ce8e3fb"},
-   "probabilities": {"dtype": "<f4", "sample": "2ec30e3f2931413f4308783fd1d2a23e3811ed3e0000803e0000203f0000803e", "sha256": "5dca35c2de27e9d6aa3c936b124186f7b137bac2e31d5602ff4ca2446211815e", "shape": [486, 1, 1, 3], "sum": "887.8381887972355"},
+   "probabilities": {"dtype": "<f8", "sample": "000000c065d8e13f000000202526e83f000000600801ef3f000000205a5ad43f0000000027a2dd3f000000000000d03f000000000000e43f000000000000d03f", "sha256": "aab70abb0199c9132a54b8dca3d449fce2faa1dd4ca116ff39ba5c0de4762908", "shape": [486, 3], "sum": "887.8381887972355"},
    "regions": {"dtype": "<i4", "sample": "0200000003000000030000000300000004000000020000000400000005000000", "sha256": "3b35b40a2c4ed630692b09c4eae0052dd992bbcdd7511d4168935df6a86a046a", "shape": [486], "sum": "1272.0"}
   },
   "py.freesurfer.mris_calc": {
@@ -6665,6 +6669,17 @@
    "ratio": {"dtype": "<f4", "sample": "0000000000000000922409410000824045ed2a40f6285cc049923c410000a03f", "sha256": "f0df0d1bfac209bf8d329bfb73df470f7c33e0031c1ce550eccc6f72bfd5d59a", "shape": [14, 12, 10], "sum": "12219.68640575558"},
    "said": {"dtype": "<f8", "sample": "00000000000044402313f06b24491640a6f10baf2449164000000000008043400adae4f04927423f5d8b16a06ddb6b400000000000000000000000801a692146", "sha256": "2796493847a0daba01dc9a220e4eccfa28e1605d05f5cace18466c0027b7e6a3", "shape": [12], "sum": "6.897033626539774e+29"},
    "scaled": {"dtype": "<f4", "sample": "0000000000000000dbb64d410000c340f4318040b81ea5c0b76d8d410000f03f", "sha256": "c20c8947670d7f43d0aa7d4b55ec9c266013bb4c2788f356c41e8b496eb5e4c7", "shape": [14, 12, 10], "sum": "18329.529602445662"}
+  },
+  "py.freesurfer.mris_curvature": {
+   "contrast": {"dtype": "<f4", "sample": "cf0c083ff0d4723dd7c7fe3c5590d13c7570313daccf8f3cc782103d5d85963d", "sha256": "d4f8aae882ed1f4aa4b6b1eaf7521d0120e26d0a29e794d9ca0c9c031ebfc975", "shape": [326], "sum": "43.59658461017534"},
+   "difference": {"dtype": "<f4", "sample": "e49b583f3e6c433e064ab93d5a60893d3ca4043e25e4623d674bd13d865c613e", "sha256": "4871b097dbd58bc89c08928091195452edecd06d70b266c671deb4dac50896a3", "shape": [326], "sum": "99.39744276739657"},
+   "drawn gaussian": {"dtype": "<f4", "sample": "284c9fbf73a5ca3e27e619bd1d5e453e073d6a3f93006cbf968ca43f629c01bf", "sha256": "6bb8bf94d6cd13c27331d4378264c6d41a37957bbd0ae06f19dd1dea9470ada2", "shape": [326], "sum": "-4.086177796125412e-07"},
+   "drawn mean": {"dtype": "<f4", "sample": "afa826bfaa9a45bfa2f26a3f309b35bfa7a644bfb63f0640cac26fbfe61195bf", "sha256": "c126cf691c4376596c5eb28ca25d4cca08f419cf558ff310de6d62f6e3b04017", "shape": [326], "sum": "2.0302832126617432e-07"},
+   "gaussian": {"dtype": "<f4", "sample": "3dd4ab3e14b60c3973aeba3ac517233d5dd77cbb3d9a5c3b187fd53ac81642bc", "sha256": "3b24317472a76db55ef2ad9376bc227ac09254b843c3aee7e81c3e0d9e146e42", "shape": [326], "sum": "10.537053137908515"},
+   "maximum": {"dtype": "<f4", "sample": "02f991bfe623443ed64bd5bdf28a71bea037aabda163bc3dfdffedbd724501be", "sha256": "13514231a365d9c6114ba3b72400ad4abba6279426869cfd731f2b7f4e899713", "shape": [326], "sum": "-93.5032826429233"},
+   "mean": {"dtype": "<f4", "sample": "12a437bf8edbc43da64d71bddc324fbe914d96bc98aa833d495a85bd78b984bc", "sha256": "b5ba02eb7a62e8368d2df6341ed5c06dd2ca366a7f0f3f1661b427bf899500c1", "shape": [326], "sum": "-52.14908408978954"},
+   "minimum": {"dtype": "<f4", "sample": "3fac96be9ca7373a840e60bcc5da2cbeaf213e3d1de3153dafa465bc282ec03d", "sha256": "73452fb8d179d6ba9f7b86a6dc1062dbfd9c60d4e086655548d0b28e5aef3206", "shape": [326], "sum": "-10.794885572890053"},
+   "ratio": {"dtype": "<f4", "sample": "a5037840b0b3884397b4f34034ddb23fca2fe53f3ae120406ba804413333ac3f", "sha256": "9d885e46f6a202c3407e43c577f607c7a4b4715971f1543e2ffbc0b1f95d145e", "shape": [326], "sum": "4067.80184173584"}
   },
   "py.freesurfer.mris_inflate": {
    "again": {"dtype": "<f4", "sample": "8d61e53ddf61204047f986bf0af339404e602b3eb919a63f19151fc01b9697bf", "sha256": "6498fafa326ba180c7e2fe808a7b26dd6446f4e2236284209fda9d1f52a819f7", "shape": [146, 3], "sum": "20.778861299157143"},
@@ -6685,6 +6700,12 @@
    "coordinates": {"dtype": "<f4", "sample": "f2ad67c15771b2c1d12c95c2340528423a959242b8ee26427338b140dfd95bc2", "sha256": "83793d3e018e558c8a6088f218bfd331de759775363b1bcbdc242d4e280469c4", "shape": [102, 3], "sum": "95.77307715266943"},
    "faces": {"dtype": "<i4", "sample": "000000001e000000460000002a0000005400000018000000440000004b000000", "sha256": "2d29ff5d1f5d0d4792ae4528f4aef7814e4797a2b0ea4653db5cb6016edf3c3f", "shape": [200, 3], "sum": "30566.0"},
    "jacobian": {"dtype": "<f4", "sample": "58249340a3f68e4020589c40462ec9408958c3408174984057a3ba40b1abd940", "sha256": "e79fccd763eceaa71ac1c2bdc48dbcd02af33d54a968d96e891215a7e473732d", "shape": [102], "sum": "541.5273973941803"}
+  },
+  "py.freesurfer.mris_smooth": {
+   "area": {"dtype": "<f4", "sample": "bd3b953eafc1ae3f8f5aca3f295cb33f335cc93f3349b73f2702cd3f9d03973f", "sha256": "ebed465c18d446505edbb2be79695dc4245384d0f23d15f4c147160bbf30a3a5", "shape": [326], "sum": "452.1441358923912"},
+   "curvature": {"dtype": "<f4", "sample": "6a0ef5be782655be66d00dbe23fa56beb2b009beb01244be8067c3bd2f989bbe", "sha256": "a965d74dbd4f3a7da81c064a27c27901136972e0b505f381acc6c06608ae170c", "shape": [326], "sum": "-63.8662456125021"},
+   "drawn": {"dtype": "<f4", "sample": "0000003e0000c440000040c00000f03f0000bc400000504000007040000020bf", "sha256": "269b225658f6b8b9ea2f87a349ec2fb27a7a20cd10b6c803c9596373b35b27ba", "shape": [326, 3], "sum": "-9.75"},
+   "vertices": {"dtype": "<f4", "sample": "261b0e3da0e6b940d0bf41c0b309f53f6019ba4055892040717170401e7756bf", "sha256": "44ee4bcc3d2de371497dfbd2147afdc6ae07db64d331ae75ed5df3b08eb17e44", "shape": [326, 3], "sum": "-10.119288230373058"}
   },
   "py.freesurfer.mris_sphere": {
    "again": {"dtype": "<f4", "sample": "6e5ee03d4e6dd14143473bc1c402f2414e7190bfa56e6a4147f2d8c1b74946c1", "sha256": "50d7973077da3482d24b01080a3285d869c600d7dbcc33f8233f2d07fb01b476", "shape": [146, 3], "sum": "-42.344979863613844"},

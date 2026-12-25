@@ -4267,11 +4267,11 @@ defects! {
         "mris_place_surface --mm-refine does not check that it was given a segmentation (--seg), that every volume was read and that they are of the input volume's size: it crashes (status 139) or reads outside them; larmorx ends with an error by default (status 1)";
     FS_1878 = "FS-1878", "FreeSurfer", true,
         "mris_place_surface --mm-refine keeps the labels, the white matter and the vessels along each vertex's normal in lists it does not clear: a vertex's search that looks past what was read for it finds there what the vertices before it left; larmorx finds nothing there by default (reproduce: FreeSurfer's), noted";
-    FS_1879 = "FS-1879", "FreeSurfer", true,
+    FS_1879 = "FS-1879", "FreeSurfer", false,
         "mris_place_surface --mm-refine freezes a vertex when another fold lies just ahead of it, looking only at the vertices not frozen so far: of two folds that touch, the one whose vertices come first in the surface is frozen and the other moves; kept in both modes, noted";
     FS_1880 = "FS-1880", "FreeSurfer", true,
         "mris_place_surface --mm-refine prints, for each volume, the two numbers before a list (the line ` ah <x> 0`): what the memory there holds, a number next to 0 that changes with what the program did before; larmorx prints the one the list's size gives, in both modes";
-    FS_1881 = "FS-1881", "FreeSurfer", true,
+    FS_1881 = "FS-1881", "FreeSurfer", false,
         "mris_place_surface --mm-refine compares an intensity with the cortex around a vertex by exp(-d^2 / (2 s)), s the standard deviation where the variance belongs, so the likeness falls off much faster than the intensities' spread says; kept in both modes (its threshold, --mm-min-p-grey, was chosen with it)";
     FS_1882 = "FS-1882", "FreeSurfer", true,
         "mris_sphere -expand with -debug and then -w crashes (status 139): the expansion writes its status line into a log that is opened only later; larmorx writes no line there by default (reproduce: the crash), noted";
@@ -5141,7 +5141,7 @@ defects! {
         "mri_fwhm --smooth-only without --o smooths and then crashes; larmorx says that --o is missing by default, status 1 (reproduce: status 139), noted";
     FS_2078 = "FS-2078", "FreeSurfer", true,
         "mri_fwhm ends with status 0 when a volume it was asked for could not be written, and crashes when the file of --fwhmdat or --fwhmvolmn does not open; larmorx ends with status 1 by default (reproduce: FreeSurfer's end), noted";
-    FS_2079 = "FS-2079", "FreeSurfer", true,
+    FS_2079 = "FS-2079", "FreeSurfer", false,
         "mri_fwhm --inorm does nothing unless --smooth-only is given with a smoothing, and --smooth-only without a smoothing measures the smoothness as if it were not given; kept in both modes, noted";
     FS_2230 = "FS-2230", "FreeSurfer", true,
         "mri_fwhm --soap with a volume it cannot read goes on without it and crashes; larmorx ends after the reader's message by default, status 1 (reproduce: status 139), noted";

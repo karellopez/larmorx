@@ -36,3 +36,14 @@ r = lx.freesurfer.mris_autodet_gwstats("mri/brain.finalsurfs.mgz", "surf/autodet
 "--threads, --nthreads" = "`n_threads`"
 "--debug, --checkopts, --nocheckopts" = "what the program says or checks while it runs"
 "--help, --version" = "FreeSurfer's texts"
+
+[clean_room]
+crate = "larmorx-fs-surfaces"
+record = "freesurfer-gwstats"
+about = """
+With `upstream_defects="reproduce"` it gives FreeSurfer's file byte for byte and every line it prints: recon-all's calls on the recorded heads, and seeded
+heads with seeded limits. By default it differs only where a defect below is corrected.
+
+**Speed**, first estimates on a busy machine, one thread on both sides, recon-all's call on one adult head: 1.1 s (FreeSurfer 3.1 s). Memory: 171 MiB
+(FreeSurfer 176 MiB).
+"""

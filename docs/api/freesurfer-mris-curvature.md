@@ -12,9 +12,21 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 ## Ports
 
 It has **a replica**, FreeSurfer's program translated to Rust, in the package `larmorx-freesurfer` (FreeSurfer's licence: research
-use only; [licensing](../licensing.md)), which larmorx runs as a program of its own. Without that package the function raises
-`larmorx.ReplicaNotFoundError` and the command ends with status 127; both say how to install it. A clean room is to be written from
-[`specs/mris_curvature.md`](../../specs/mris_curvature.md). How the replica was compared with FreeSurfer's program: [the record](../validation/freesurfer-mris-curvature.md).
+use only; [licensing](../licensing.md)), which larmorx runs as a program of its own.
+How it was compared with FreeSurfer's program: [the record](../validation/freesurfer-mris-curvature.md).
+
+It has **a clean room** too (`crates/larmorx-fs-surfaces`, Apache-2.0), in `pip install larmorx`, written from
+[`specs/mris_curvature.md`](../../specs/mris_curvature.md) and runs of FreeSurfer's program only
+([PROVENANCE](../../crates/larmorx-fs-surfaces/PROVENANCE.md); [the record](../validation/freesurfer-curvature.md)).
+`implementation="auto"` (the default) takes the replica where its package is installed, and the clean room everywhere else.
+
+With `upstream_defects="reproduce"` it gives every value of FreeSurfer's files and every line it prints: recon-all's calls on the recorded heads, and
+seeded surfaces with seeded options. By default it differs only where a defect below is corrected.
+
+**Not in it yet**, each refused by its name: `patch` (`-p`), `map` (`-param`), and on the command line `-curvs`, `-H`, `-K`, `-k1`, `-k2` and `-k1k2`.
+
+**Speed**, first estimates on a busy machine, one thread on both sides, recon-all's two calls: 0.24 s on the white surface (FreeSurfer 1.3 s) and 2.5 s
+on the inflated one (FreeSurfer 32 to 51 s).
 
 ## Python
 
@@ -84,7 +96,7 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `-V` | | A vertex to report on. |
 | `--help`, `--usage`, `-?`, `-U`, `--version` | | FreeSurfer's texts. |
 | `--n-threads`, `OMP_NUM_THREADS` | `n_threads` | The threads, 0 every processor; the result does not depend on it. |
-| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto` or `replica`. |
+| `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto`, `replica` or `clean-room`. |
 | `--rounding`, `LARMORX_ROUNDING` | `rounding` | `auto`, `exact` or `original`: whose last bits the exponentials, sines and the like have ([architecture](../architecture.md)). |
 | `--upstream-defects`, `LARMORX_UPSTREAM_DEFECTS` | `upstream_defects` | `fix` (default) or `reproduce`. |
 

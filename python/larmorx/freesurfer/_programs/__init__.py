@@ -32,6 +32,7 @@ from larmorx.freesurfer._programs.mris_anatomical_stats import (
 from larmorx.freesurfer._programs.mris_convert import MrisConvertResult, mris_convert
 from larmorx.freesurfer._programs.mris_inflate import MrisInflateResult, mris_inflate
 from larmorx.freesurfer._programs.recon_all import ReconAllResult, recon_all
+from larmorx.freesurfer._programs.tkregister2_cmdl import Tkregister2CmdlResult, tkregister2_cmdl
 
 __all__ = [
     "BbregisterResult",
@@ -52,6 +53,7 @@ __all__ = [
     "MrisConvertResult",
     "MrisInflateResult",
     "ReconAllResult",
+    "Tkregister2CmdlResult",
     "bbregister",
     "mri_convert",
     "mri_coreg",
@@ -70,4 +72,5 @@ __all__ = [
     "mris_convert",
     "mris_inflate",
     "recon_all",
+    "tkregister2_cmdl",
 ]

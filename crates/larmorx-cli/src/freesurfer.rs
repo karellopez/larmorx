@@ -69,6 +69,7 @@ const fn cortex(tool: &'static str) -> CleanRoom {
 const CLEAN_ROOMS: &[CleanRoom] = &[
     volumes("AntsDenoiseImageFs"),
     volumes("AntsN4BiasFieldCorrectionFs"),
+    cortex("bbregister"),
     volumes("fs_temp_file"),
     volumes("getfullpath"),
     volumes("lta_convert"),
@@ -112,6 +113,7 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     volumes("mri_vol2vol"),
     volumes("mris_calc"),
     surfaces("mris_inflate"),
+    cortex("tkregister2_cmdl"),
     CleanRoom {
         tool: "talairach_avi",
         no_replica: Some(
@@ -178,6 +180,7 @@ pub const TOOLS: &[&str] = &[
     "mris_inflate",
     "recon-all",
     "talairach_avi",
+    "tkregister2_cmdl",
 ];
 
 /// Files to fetch before a run, each checked by its size and SHA-256.

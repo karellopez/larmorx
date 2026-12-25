@@ -9,7 +9,7 @@ mod options;
 mod outputs;
 
 use larmorx_core::defects::{
-    Defect, FS_1771, FS_1773, FS_1774, FS_1775, FS_1776, FS_1779, FS_1785,
+    Defect, FS_1771, FS_1773, FS_1774, FS_1775, FS_1776, FS_1779, FS_1782, FS_1785,
 };
 use larmorx_fs_core::clib::printf::sprintf_f64;
 use larmorx_fs_core::files::file_exists;
@@ -69,6 +69,15 @@ fn told(p: &mut Process, defect: &'static Defect, reproduced: &str, corrected: &
     let reproduce = p.mode().reproduce();
     p.note(defect, if reproduce { reproduced } else { corrected });
     reproduce
+}
+
+/// A name longer than FreeSurfer has room for (FS-1782): its end by the C library's check, or the whole name.
+fn fits(p: &mut Process, name: &[u8], room: usize) -> Result<(), Stop> {
+    if name.len() <= room || !told(p, &FS_1782, "FreeSurfer's end", "the whole name") {
+        return Ok(());
+    }
+    p.put_err(b"*** buffer overflow detected ***: terminated\n");
+    Err(Stop::Exit(134))
 }
 
 /// The product of matrices in single precision, from the left.

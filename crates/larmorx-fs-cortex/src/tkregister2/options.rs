@@ -13,7 +13,10 @@ use larmorx_fs_core::volume::aseg::float2int_code;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_volumes::transform::{self, Kind, inverse};
 
-use super::{CRASHED, HELP, Name, PROGRAM, USAGE, VERSION, print, refuse, say, told};
+use super::{CRASHED, HELP, Name, PROGRAM, USAGE, VERSION, fits, print, refuse, say, told};
+
+/// What a subject's or a target's name may be long in FreeSurfer.
+const NAME: usize = 1000;
 
 /// A volume by its name, and its format when it was given.
 #[derive(Clone, Debug)]
@@ -364,6 +367,9 @@ fn option(p: &mut Process, o: &mut Options, word: &[u8], after: &[Vec<u8>]) -> R
         b"--noedit" | b"--fixonly" | b"--inorm" | b"--no-inorm" | b"--fmov-targ" | b"--tag"
         | b"--notag" | b"--mgz" | b"--lh-only" | b"--rh-only" | b"--2" => {}
         b"--targ" | b"--mov" => {
+            if name == b"--targ" {
+                fits(p, &v[0], NAME)?;
+            }
             let mut volume = Volume::named(v[0].clone());
             let more = belongs(&after[1..]);
             if more {
@@ -381,7 +387,10 @@ fn option(p: &mut Process, o: &mut Options, word: &[u8], after: &[Vec<u8>]) -> R
             return Ok(1 + usize::from(more));
         }
         b"--reg" => o.reg = first(),
-        b"--s" | b"--subject" => named(o, &v[0]),
+        b"--s" | b"--subject" => {
+            fits(p, &v[0], NAME)?;
+            named(o, &v[0]);
+        }
         b"--sd" => {
             if v[0] != o.subjects && !told(p, &FS_1770, "the environment's folder", "--sd's folder")
             {

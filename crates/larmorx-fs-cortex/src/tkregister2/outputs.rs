@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What `tkregister2_cmdl` writes (`specs/tkregister2_cmdl.md` §6), in FreeSurfer's order.
 
-use larmorx_core::defects::{FS_1772, FS_1781, FS_1786, FS_1788, FS_1789};
+use larmorx_core::defects::{FS_1772, FS_1781, FS_1783, FS_1786, FS_1788, FS_1789};
 use larmorx_fs_core::clib::printf::sprintf_f64;
 use larmorx_fs_core::clib::strerror;
 use larmorx_fs_core::files::{file_exists, path_of};
@@ -16,6 +16,9 @@ use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_volumes::transform::inverse;
 
 use super::{CRASHED, Pair, Run, Talairach, chain, print, refuse, say, told};
+
+/// What a file's name may be long in FreeSurfer's writers.
+const PATH: usize = 1023;
 
 pub(super) fn ends(name: &[u8], end: &[u8]) -> bool {
     extension(name).is_some_and(|e| e.eq_ignore_ascii_case(end))
@@ -61,6 +64,20 @@ fn kept(p: &mut Process, name: &[u8]) {
     if !file_exists(name) {
         return;
     }
+    // (FreeSurfer copies with a command of the shell, which reads such a name otherwise)
+    let odd = name
+        .iter()
+        .any(|c| b" \t\n;&|<>()$`\\\"'*?[]{}#!".contains(c));
+    if odd && told(p, &FS_1783, "no copy", "the copy made") {
+        let words: Vec<&[u8]> = name
+            .split(|c| b" \t\n".contains(c))
+            .filter(|w| !w.is_empty())
+            .collect();
+        if let [_, .., last] = &words[..] {
+            p.put_err(&[b"cp: target '", *last, b"~' is not a directory\n"].concat());
+        }
+        return;
+    }
     let copy = [name, b"~"].concat();
     if let Err(e) = std::fs::copy(path_of(name), path_of(&copy)) {
         let why = strerror(errno_of(&e));
@@ -96,6 +113,7 @@ impl Run<'_> {
                 self.facts.brightness = 0.1;
             }
             kept(p, name);
+            super::fits(p, name, PATH)?;
             if self.register(p, pair, r, name)? != 0 {
                 say(p, &[b"register: ### can't create file ", name]);
                 failed = true;
@@ -193,6 +211,7 @@ impl Run<'_> {
 
     /// `--ltaout`'s: between voxels.
     fn array(&self, p: &mut Process, pair: &Pair, r: &Matrix, name: &[u8]) -> Result<i32, Stop> {
+        super::fits(p, name, PATH)?;
         let mut lta = self.as_array(p, pair, r)?;
         let register = ends(name, b"dat") || ends(name, b"reg");
         let plain = register && !told(p, &FS_1789, "the voxels' matrix", "tkregister's matrix");

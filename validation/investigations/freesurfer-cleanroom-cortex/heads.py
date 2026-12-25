@@ -4,6 +4,8 @@
     python -P heads.py make                       # the heads' files (copies) and FreeSurfer's own bbregister on each: minutes
     python -P heads.py compare --candidate '...'  # both calls again by the candidate: every file and line
     python -P heads.py speed --candidate '...' [--threads 1,4,8] [--heads sub-01]   # the second call, both programs in turns
+    python -P heads.py whole-make                 # FreeSurfer's whole bbregister, as fMRIPrep and sMRIPrep call it: minutes
+    python -P heads.py whole --candidate '...' [--threads 1,4] [--heads sub-01.coreg]   # each by the candidate: files, lines, seconds
 
 `<candidate>` is a command to which `mri_segreg`'s arguments are added; its threads are `OMP_NUM_THREADS`. FreeSurfer's program runs on one
 thread. The heads are recon-all's recordings (`oracles/freesurfer-8.2.0/runs`, read only) with fMRIPrep's functional reference images
@@ -23,6 +25,7 @@ import time
 from pathlib import Path
 
 from larmorx_validation.oracle_cache.store import workspace
+from larmorx_validation.parity import freesurfer_bbregister as whole
 from larmorx_validation.parity.freesurfer_segreg import ROOT, calls, compare_head
 
 HEADS = {
@@ -32,7 +35,7 @@ HEADS = {
     "sub-RS001": ("ds005003-sub-RS001", "sub-RS001/ses-1/func/sub-RS001_ses-1_task-rest_desc-coreg_boldref.nii.gz"),
     "sub-CTS203": ("ds000256-sub-CTS203", None),
 }  # fmt: skip
-FILES = [f"surf/{h}.{f}" for h in ("lh", "rh") for f in ("white", "thickness")]
+FILES = [f"surf/{h}.{f}" for h in ("lh", "rh") for f in ("white", "thickness", "sphere.reg")]
 FILES += [f"label/{h}.{f}" for h in ("lh", "rh") for f in ("cortex.label", "aparc.annot")]
 FILES += [f"mri/{f}.mgz" for f in ("orig", "brainmask", "aparc+aseg")]
 
@@ -41,7 +44,7 @@ def official(args: list[str], subjects: Path, **more) -> subprocess.CompletedPro
     home = workspace() / "oracles/freesurfer-8.2.0/root/usr/local/freesurfer/8.2.0"
     env = {
         "PATH": f"{home}/bin:/usr/bin:/bin", "FREESURFER_HOME": str(home), "SUBJECTS_DIR": str(subjects), "HOME": "/nowhere",
-        "FS_LICENSE": "/usr/local/freesurfer/license.txt", "OMP_NUM_THREADS": "1", "FS_OMP_NUM_THREADS": "1", "USER": "someone",
+        "FS_LICENSE": "/usr/local/freesurfer/license.txt", "OMP_NUM_THREADS": "1", "FS_OMP_NUM_THREADS": "1", "USER": "someone", "FSLOUTPUTTYPE": "NIFTI_GZ",
     }  # fmt: skip
     return subprocess.run(args, env=env, capture_output=True, text=True, check=False, **more)
 
@@ -67,9 +70,50 @@ def make() -> None:
         print(subject, "bbregister ended with", done.returncode, flush=True)
 
 
+def whole_make(names: list[str]) -> None:
+    """FreeSurfer's own whole runs, one after another, with the seconds each took."""
+    for name in names:
+        to = whole.WHOLE / name
+        if (to / "seconds").exists():
+            continue
+        shutil.rmtree(to, ignore_errors=True)
+        to.mkdir(parents=True)
+        begun = time.perf_counter()
+        done = official(["bbregister", *whole.arguments(name, to)], ROOT / "heads")
+        seconds = time.perf_counter() - begun
+        (to / "out.said").write_text(done.stdout)
+        if done.returncode == 0:
+            (to / "seconds").write_text(f"{seconds:.1f}\n")
+        print(name, "ended with", done.returncode, f"after {seconds:.0f} s", flush=True)
+
+
+def whole_compare(command: str, names: list[str], threads: list[int]) -> int:
+    wrong = 0
+    for name in names:
+        times: list[str] = []
+        for n in threads:
+
+            def run(args: list[str], n: int = n, times: list[str] = times) -> str:
+                begun = time.perf_counter()
+                said = candidate(command, args, n)
+                times.append(f"{n}: {time.perf_counter() - begun:.1f}")
+                return said
+
+            bad = whole.compare_whole(name, run)
+            wrong += bool(bad)
+            print(name, n, ", ".join(bad) or "the same files and lines", flush=True)
+        kept = whole.WHOLE / name / "seconds"
+        theirs = kept.read_text().strip() if kept.exists() else "(failed)"
+        print(f"   seconds: FreeSurfer (1 thread) {theirs}; candidate by threads {', '.join(times)}; load {os.getloadavg()[0]:.0f}", flush=True)  # fmt: skip
+    return wrong
+
+
 def candidate(command: str, args: list[str], threads: int) -> str:
     env = {**os.environ, "SUBJECTS_DIR": str(ROOT / "heads"), "OMP_NUM_THREADS": str(threads)}
+    env |= {"FS_OMP_NUM_THREADS": str(threads), "FSLOUTPUTTYPE": "NIFTI_GZ", "USER": "someone"}
     env.setdefault("LARMORX_UPSTREAM_DEFECTS", "reproduce")
+    home = "oracles/freesurfer-8.2.0/root/usr/local/freesurfer/8.2.0"
+    env.setdefault("FREESURFER_HOME", str(workspace() / home))
     line = shlex.split(command) + args
     return subprocess.run(line, env=env, capture_output=True, text=True, check=False).stdout
 
@@ -108,7 +152,7 @@ def speed(command: str, heads: list[str], threads: list[int], rounds: int) -> No
 
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    p.add_argument("what", choices=("make", "compare", "speed"))
+    p.add_argument("what", choices=("make", "compare", "speed", "whole-make", "whole"))
     p.add_argument("--candidate")
     p.add_argument("--heads", default=",".join(HEADS))
     p.add_argument("--threads", default="1")
@@ -118,6 +162,12 @@ def main() -> int:
         make()
         return 0
     threads = [int(n) for n in a.threads.split(",")]
+    if a.what.startswith("whole"):
+        names = [n for n in whole.CALLS if a.heads == ",".join(HEADS) or n in a.heads.split(",")]
+        if a.what == "whole-make":
+            whole_make(names)
+            return 0
+        return 1 if whole_compare(a.candidate, names, threads) else 0
     if a.what == "speed":
         speed(a.candidate, a.heads.split(","), threads, a.rounds)
         return 0

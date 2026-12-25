@@ -287,7 +287,9 @@ def test_every_function_has_its_program_s_arguments() -> None:
         names = {a.name for a in program.arguments} | {"n_threads", "implementation", "rounding", "upstream_defects"}  # fmt: skip
         names |= {"subjects_dir"} if program.subjects else set()
         assert set(inspect.signature(f).parameters) == names, f.__name__
-        assert _replica.registry()[("freesurfer", program.tool)].package == "larmorx-freesurfer"
+        # (tkregister2_cmdl is CorTechs Labs': its replica has a package of its own)
+        package = "larmorx-nc-tkregister2" if program.tool == "tkregister2_cmdl" else "larmorx-freesurfer"  # fmt: skip
+        assert _replica.registry()[("freesurfer", program.tool)].package == package
         kinds = {w.removesuffix("*") for a in program.arguments for w in a.kind.split()}
         assert kinds <= {"flag", "int", "float", "str", "file", "folder", "volume", "surface", "values",
                          "transform", "stats", "text", "label", "annotation", "overlay"}, f.__name__  # fmt: skip

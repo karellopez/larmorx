@@ -380,25 +380,31 @@ def cases(tier: str) -> list[Case]:
     return out
 
 
+def run_lines(case: Case, checks: CheckList, lines: Lines, subject: Callable) -> None:
+    """A case of chosen or drawn lines in one made folder that ``subject`` opens (:class:`Masked` and its like)."""
+    kind, what = case.payload
+    how: Counter[str] = Counter()
+    with subject(lines.fill) as at:
+        if kind == "lines":
+            chosen = lines.groups[what][1]
+        else:
+            n, seed = what
+            rng = np.random.default_rng(seed)
+            chosen = [lines.draw(rng, at.where) for _ in range(n)]
+        wrong = compare_lines(lines.program, chosen, at, how, **lines.more)
+    checks(f"{len(chosen)} lines", not wrong, metric="count", value=len(wrong), threshold=0, detail="; ".join(wrong[:5])[:2000])  # fmt: skip
+    counts = ", ".join(f"{k} {v}" for k, v in sorted(how.items()) if k)
+    checks("how they compare", True, metric="lines", value=how["the same"], threshold="reported", detail=counts)  # fmt: skip
+
+
 def run_case(case: Case, checks: CheckList) -> None:
     if why := available():
         raise Outcome(SKIPPED, why)
     kind, what = case.payload
     if kind == "head":
         run_head(what, checks)
-        return
-    how: Counter[str] = Counter()
-    with subject(fill) as at:
-        if kind == "lines":
-            chosen = GROUPS[what][1]
-        else:
-            n, seed = what
-            rng = np.random.default_rng(seed)
-            chosen = [draw(rng, at.where) for _ in range(n)]
-        wrong = compare_lines(PROGRAM, chosen, at, how, **LINES.more)
-    checks(f"{len(chosen)} lines", not wrong, metric="count", value=len(wrong), threshold=0, detail="; ".join(wrong[:5])[:2000])  # fmt: skip
-    counts = ", ".join(f"{k} {v}" for k, v in sorted(how.items()) if k)
-    checks("how they compare", True, metric="lines", value=how["the same"], threshold="reported", detail=counts)  # fmt: skip
+    else:
+        run_lines(case, checks, LINES, subject)
 
 
 def highlights(results: list[CaseResult]) -> list[str]:

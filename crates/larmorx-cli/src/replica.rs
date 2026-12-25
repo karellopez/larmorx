@@ -471,7 +471,7 @@ pub const REPLICAS: &[Replica] = &[
         family: "freesurfer",
         tool: "tkregister2_cmdl",
         location: Location::Program(&LARMORX_NC_TKREGISTER2),
-        original: false,
+        original: crate::freesurfer::has_clean_room("tkregister2_cmdl"),
     },
     // Connectome Workbench 2.2.1's wb_command (2026-12-23, in larmorx-gpl), and its clean room
     // (`larmorx_workbench::cli`, written from specs/wb-*.md, 2026-12-24); the commands each has are

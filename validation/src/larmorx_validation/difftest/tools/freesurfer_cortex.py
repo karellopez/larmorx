@@ -1,0 +1,179 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The clean rooms of ``crates/larmorx-fs-cortex`` under random testing: `mri_segreg`, `bbregister` and `tkregister2_cmdl`, by their
+implementers (FreeSurfer's programs are run, never opened).
+
+A case is a line of options as the program's suite draws them, in a folder made for the case from a seed: another moving volume (its
+grid's size, voxels, axes, turn and centre, its contrast, noise, frames and the type of its values), other registrations to begin with,
+and for `tkregister2_cmdl` other targets. The suite's own comparison decides
+(:func:`larmorx_validation.parity.freesurfer_lines.compare`): with ``reproduce`` everything as FreeSurfer's, by default the same
+or the defect named.
+"""
+
+from __future__ import annotations
+
+import importlib
+import itertools
+import shlex
+from pathlib import Path
+
+import numpy as np
+
+from larmorx_validation.difftest import gen
+from larmorx_validation.difftest.core import Tool, arguments, group, recipe_id, required
+
+TYPES = {"uint8": np.uint8, "int16": np.int16, "int32": np.int32, "float32": np.float32}
+
+
+def _suite(name: str):
+    return importlib.import_module(f"larmorx_validation.parity.{name}")
+
+
+def _axes(r: np.random.Generator) -> np.ndarray:
+    """An order and direction of the axes near which a scan lies, turned by up to some ten degrees."""
+    order = list(itertools.permutations(range(3)))[r.integers(6)]
+    axes = np.eye(3)[:, order] * r.choice([-1.0, 1.0], 3)
+    return _suite("freesurfer_tkregister2").turned(*r.uniform(-0.2, 0.2, 3)) @ axes
+
+
+def _grid(r: np.random.Generator) -> tuple[tuple[int, ...], np.ndarray, np.ndarray, np.ndarray]:
+    size = np.round(r.uniform(2, 4.5, 3) if r.random() < 0.5 else np.full(3, r.uniform(2, 4)), 2)
+    shape = tuple(int(n) for n in np.clip(r.uniform(70, 130, 3) / size, 6, 44))
+    return shape, _axes(r), size, np.round(r.uniform(-8, 8, 3), 2)
+
+
+def _registration(r: np.random.Generator, subject: str, small: float = 0.08) -> str:
+    """A ``register.dat`` a few degrees and millimetres from the headers', of one of the three methods."""
+    m = _suite("freesurfer_tkregister2").turned(*r.uniform(-small, small, 3))
+    rows = np.c_[m, r.uniform(-4, 4, 3)]
+    text = "".join(" ".join(f"{x:.6f}" for x in row) + "\n" for row in rows)
+    end = r.choice(["round\n", "tkregister\n", "floor\n", ""])
+    return f"{subject}\n3\n3\n0.15\n{text}0 0 0 1\n{end}"
+
+
+def _functional(folder: Path, r: np.random.Generator) -> None:
+    """Another ``bold.mgz``, ``t1.mgz``, ``four.mgz``, ``bold.nii.gz`` and ``short.mgz`` around the subject's surfaces, and ``tk.dat``, ``round.dat``."""
+    import nibabel as nib
+
+    shape, axes, size, shift = _grid(r)
+    a = np.eye(4)
+    a[:3, :3] = axes * size
+    a[:3, 3] = np.array((3, -4, 5)) + shift - a[:3, :3] @ (np.array(shape) / 2)
+    ijk = np.stack(np.meshgrid(*map(np.arange, shape), indexing="ij"), -1).reshape(-1, 3)
+    at = ijk @ a[:3, :3].T + a[:3, 3] - (3, -4, 5)
+    depth = np.full(len(at), -99.0)
+    for h in ("lh", "rh"):
+        v = nib.freesurfer.read_geometry(folder / f"s1/surf/{h}.white")[0]
+        c = v.mean(0)
+        for k in range(0, len(at), 4000):
+            d2 = ((at[k : k + 4000, None] - v[None]) ** 2).sum(-1)
+            i = d2.argmin(1)
+            inside = np.linalg.norm(v[i] - c, axis=1) > np.linalg.norm(at[k : k + 4000] - c, axis=1)
+            depth[k : k + 4000] = np.maximum(depth[k : k + 4000], np.where(inside, 1, -1) * np.sqrt(d2.min(1)))  # fmt: skip
+    tissue = np.select([depth > 0, depth > -r.uniform(2, 5)], [0, 1], 2)
+    noise = r.uniform(0, 15)
+    for name, levels in (("bold", (70.0, 130.0, 20.0)), ("t1", (140.0, 90.0, 10.0))):
+        kind = TYPES[str(r.choice(list(TYPES)))]
+        v = np.array(levels)[tissue] + r.normal(0, noise, len(at))
+        v = np.where(depth > -r.uniform(8, 20), v, 0).clip(0, 255).reshape(shape)
+        nib.save(nib.MGHImage(v.astype(kind), a), folder / f"{name}.mgz")
+        if name == "bold":
+            four = np.stack([v * (1 + 0.1 * k) + r.normal(0, 1, shape) for k in range(4)], -1)
+            nib.save(nib.MGHImage(four.astype(np.float32), a), folder / "four.mgz")
+            nib.save(nib.MGHImage(np.round(v - 60).astype(np.int16), a), folder / "short.mgz")
+            nib.save(nib.Nifti1Image(v.astype(kind), a), folder / "bold.nii.gz")
+            shift_map = r.normal(0.4, 0.4, shape).astype(np.float32)
+            nib.save(nib.MGHImage(shift_map, a), folder / "vsm.mgz")
+    # (a registration that leads into the volume: the headers', moved a little)
+    kt, km = _suite("freesurfer_segreg").geometry(), tkregister(shape, size)
+    ko = tkregister((64, 64, 64), np.full(3, 2.0))
+    base = km @ np.linalg.inv(a) @ kt @ np.linalg.inv(ko)
+    for name in ("tk", "round"):
+        text = _registration(r, "s1").splitlines(True)
+        m = np.eye(4)
+        m[:3] = [[float(x) for x in row.split()] for row in text[4:7]]
+        rows = [" ".join(f"{x:.6f}" for x in row) + "\n" for row in (m @ base)[:3]]
+        end = {"tk": "tkregister\n", "round": "round\n"}[name]
+        (folder / f"{name}.dat").write_text("".join([*text[:4], *rows, "0 0 0 1\n", end]))
+
+
+def tkregister(shape: tuple[int, ...], size: np.ndarray) -> np.ndarray:
+    """tkregister's matrix of a grid."""
+    (w, h, d), (x, y, z) = shape, size
+    return np.array([[-x, 0, 0, w * x / 2], [0, 0, z, -d * z / 2], [0, -y, 0, h * y / 2], [0, 0, 0, 1]])  # fmt: skip
+
+
+def _headers(folder: Path, r: np.random.Generator) -> None:
+    """Other volumes, registrations and matrices for `tkregister2_cmdl`."""
+    suite = _suite("freesurfer_tkregister2")
+    for name in ("mov.mgz", "plus.nii.gz", "whole.nii", "s2/mri/orig.mgz", "s3/mri/orig.mgz"):
+        suite.header(folder / name, *_grid(r))
+    for name in ("tk", "round", "floor", "bare"):
+        (folder / f"{name}.dat").write_text(_registration(r, "s2", 0.7))
+    rows = "\n".join(_registration(r, "x", 0.5).splitlines()[4:8]) + "\n"
+    (folder / "matrix").write_text(rows)
+    scaled = np.array([[float(x) for x in row.split()] for row in rows.splitlines()])
+    scaled[:3, :3] *= r.uniform(0.3, 2)
+    (folder / "v2v").write_text("\n".join(" ".join(f"{x:.6f}" for x in row) for row in scaled) + "\n")  # fmt: skip
+    for name, kind in (("vox.lta", 0), ("ras.lta", 1), ("tkr.lta", 14)):
+        suite.write_lta(folder / name, folder / "mov.mgz", folder / "s2/mri/orig.mgz", kind)
+
+
+def _tool(name: str, title: str, module: str, world, weight: float, timeout: float) -> Tool:
+    def draw(d: gen.Draw) -> dict:
+        seed = int(d.rng.integers(2**31))
+        r = np.random.default_rng(seed)
+        line = _suite(module).draw(r, None)
+        words = shlex.split(line)
+        while "=" in words[0] and not words[0].startswith("-"):
+            words.pop(0)
+        groups: list[list[str]] = []
+        for w in words:
+            if w.startswith("--"):
+                groups.append([])
+            groups[-1].append(w)
+        kept = ("--mov", "--out-reg", "--reg", "--s", "--regheader", "--init-reg", "--bold", "--t1", "--targ")  # fmt: skip
+        return {
+            "groups": [(required if g[0] in kept else group)(g[0].lstrip("-"), *g) for g in groups],
+            "options": [g[0] for g in groups],
+            "extra": {"world": seed},
+        }
+
+    def case(recipe: dict, impl: str, **kw):
+        from larmorx_validation.parity.harness import Case
+
+        del impl, kw
+        return Case(recipe_id(recipe), "random", "a line drawn, in a folder made for it", ("recipe", recipe))  # fmt: skip
+
+    def run_case(case, checks) -> None:
+        from larmorx_validation.parity.freesurfer_lines import compare
+
+        suite = _suite(module)
+        recipe = case.payload[1]
+
+        def fill(folder: Path) -> None:
+            suite.fill(folder)
+            world(folder, np.random.default_rng(recipe["extra"]["world"] + 1))
+
+        env = suite.lines("")[0].strip()
+        line = f"{env} {shlex.join(arguments(recipe))}"
+        with suite.subject(fill) as at:
+            problem, how = compare(suite.PROGRAM, line, at, **suite.LINES.more)
+        checks("as FreeSurfer's, or a defect named", not problem, metric="problem", value=int(bool(problem)), threshold=0, detail=problem[:1500])  # fmt: skip
+        checks("how it compares", True, metric="how", value=how or problem[:80], threshold="reported")  # fmt: skip
+
+    def unavailable() -> str:
+        return _suite("freesurfer_file_names").available()
+
+    return Tool(
+        name=name, title=title, suite=_suite_name(module), implementations=("clean-room",), draw=draw, case=case, run=lambda impl: run_case,
+        exact=lambda impl: False, exact_checks=(), timeout=timeout, weight=weight, unavailable=unavailable, family="freesurfer",
+    )  # fmt: skip
+
+
+def _suite_name(module: str) -> str:
+    return {"freesurfer_segreg": "freesurfer-segreg", "freesurfer_bbregister": "freesurfer-bbr", "freesurfer_tkregister2": "freesurfer-tkreg"}[module]  # fmt: skip
+
+
+SEGREG = _tool("freesurfer-mri-segreg-clean-room", "mri_segreg (the clean room)", "freesurfer_segreg", _functional, 1.0, 600)  # fmt: skip
+BBREGISTER = _tool("freesurfer-bbregister-clean-room", "bbregister (the clean room)", "freesurfer_bbregister", _functional, 1.0, 900)  # fmt: skip
+TKREGISTER2 = _tool("freesurfer-tkregister2-clean-room", "tkregister2_cmdl (the clean room)", "freesurfer_tkregister2", _headers, 0.5, 300)  # fmt: skip

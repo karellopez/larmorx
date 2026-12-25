@@ -12500,6 +12500,52 @@ def _(ctx: Context) -> dict[str, Any]:
     ], hide)  # fmt: skip
 
 
+#: What the lines of FreeSurfer's scripts begin with whose rest is the machine's, the folder's or the hour's.
+_CORTEX_HIDDEN = (
+    "cd |cwd |sysname|hostname|machine|user|SynthSeed|OptimizationTime|Search time|# created by|(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) |Started at|Ended   at|"
+    "BBR-Run-Time-Sec|Linux |Darwin |Windows_NT |FREESURFER_HOME "
+)
+
+
+@case("cli.freesurfer.bbregister", covers=("cli:freesurfer bbregister",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer bbregister``: the scanner's coordinates and a registration given, both passes, an array of the result, smoothing,
+    the displacement, a cost too high, messages."""
+    _cortex(ctx.dir)
+    for hemi in ("lh", "rh"):
+        (ctx.dir / f"s/surf/{hemi}.sphere.reg").write_bytes(
+            (ctx.dir / f"s/surf/{hemi}.white").read_bytes()
+        )
+    given = "--sd . --s s --mov mov.mgh --bold --reg out.dat --tmp here --nmax 1 --tol 1e-3 --tol1d 1e-2"
+    try:
+        return _fs_lines(ctx, "bbregister", [
+            f"{given} --init-header --lta out.lta --rms out.rms --initcost out.cost --init-reg-out out.first --subsamp1 3 --brute1max 2 --brute1delta 2", f"{given} --init-reg start.dat --no-pass1 --9 --fwhm 4 --lh-only --cost-fail 0.01 --abs",
+            "", "--version", "--help", "--mov", "--foo", "--sd . --s s --mov mov.mgh", "--sd . --s none --mov mov.mgh --t2 --reg out.dat", f"{given} --init-spm", f"!{given}",
+        ], _CORTEX_HIDDEN)  # fmt: skip
+    finally:
+        shutil.rmtree(ctx.dir / "here", ignore_errors=True)
+
+
+@case("cli.freesurfer.tkregister2_cmdl", covers=("cli:freesurfer tkregister2_cmdl",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx freesurfer tkregister2_cmdl``: a registration from headers, a file of the old kind, FSL's matrix, voxels, a third volume, an
+    MNI transform, in every form; turned and shifted; the talairach mode; messages."""
+    _cortex(ctx.dir)
+    rows = "0.99 0.125 -0.02 3.5\n0.015 -0.0625 0.998 -2.25\n0.1 -0.994 -0.0625 1.75\n0 0 0 1\n"
+    (ctx.dir / "old.dat").write_bytes(f"s\n3\n3\n0.15\n{rows}tkregister\n".encode())
+    (ctx.dir / "matrix").write_bytes(rows.encode())
+    (ctx.dir / "s/mri/transforms").mkdir()
+    linear = "MNI Transform File\n% made\n\nTransform_Type = Linear;\nLinear_Transform =\n1.05 0.02 -0.01 2.5\n0.03 0.98 0.1 -7.25\n-0.02 -0.11 1.02 4.125;\n"
+    (ctx.dir / "s/mri/transforms/talairach.xfm").write_bytes(linear.encode())
+    (ctx.dir / "to.xfm").write_bytes(linear.encode())
+    given = "--sd . --s s --mov mov.mgh"
+    every = "--reg out.dat --fslregout out.mat --freeview out.fv --ltaout out.lta --xfmout out.xfm --det out.det"
+    return _fs_lines(ctx, "tkregister2_cmdl", [
+        f"{given} --regheader {every}", f"{given} --reg old.dat --ltaout out.lta --ltaout-inv", f"!{given} --fsl matrix {every} --mov-orientation LAS", f"{given} --vox2vox matrix {every}", f"{given} --int map.mgh start.dat {every}", f"{given} --ixfm to.xfm {every} --rot 3 -2 1 --trans 1 2 3",
+        f"{given} --identity --reg out.xfm --targ mov.mgh", "", "--sd . --version", "--sd . --mov", "--sd . --foo", f"{given}", f"{given} --regheader --reg out.dat --s none",
+    ], _CORTEX_HIDDEN)  # fmt: skip
+
+
 def _fs_grid(path: Path, data: np.ndarray, kind: int, size: float) -> None:
     """``data`` as an MGH file of coronal slices around the origin, voxels of ``size`` mm."""
     head = struct.pack(">7ih15f", 1, *data.shape, 1, kind, 0, 1, *(size,) * 3, -1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0)  # fmt: skip

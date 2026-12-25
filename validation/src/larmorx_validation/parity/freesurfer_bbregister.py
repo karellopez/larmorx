@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import contextlib
 import re
+import tempfile
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
@@ -13,10 +14,11 @@ import nibabel as nib
 import numpy as np
 
 from larmorx_validation.parity import freesurfer_segreg as segreg
-from larmorx_validation.parity.freesurfer_file_names import freesurfer_env
-from larmorx_validation.parity.freesurfer_lines import Files, Folder, Lines, folder
+from larmorx_validation.parity.freesurfer_file_names import available, freesurfer_env, larmorx
+from larmorx_validation.parity.freesurfer_lines import Files, Folder, Lines, folder, undated
+from larmorx_validation.parity.harness import SKIPPED, Case, CaseResult, CheckList, Outcome, Suite
 
-SUITE = "freesurfer-bbregister"
+SUITE = "freesurfer-bbr"
 PROGRAM = "bbregister"
 
 
@@ -124,10 +126,10 @@ GROUPS: dict[str, tuple[str, list[str]]] = {
     "passes": ("the cost's form and the two searches", lines(
         f"--s s1 --mov t1.mgz --t1 {REG} {QUICK} --init-header", f"{HEAD} --abs", f"{HEAD} --abs --initcost out.i", f"{HEAD} --slope1 0.3 --slope2 0.8 --offset2 2", f"{HEAD} --brute1max 2 --brute1delta 1 --subsamp1 200", f"{HEAD} --no-pass1", f"{HEAD} --no-brute2 --no-save-cur-reg", f"{HEAD} --nsub 5 --12", f"{HEAD} --subsamp 3 --9", f"{MOV} --t2 {REG} --init-header",
         f"BBR_TEST_TOLERANCE=1e-2 {MOV} --bold {REG} --init-header --nmax 1")),
-    "reports": ("the files asked for, where they go and where they cannot", lines(
+    "reports": ("the files asked for, where they go and where they cannot", [*lines(
         f"{HEAD} --initcost out.i --rms out.r --rms0 out.r0 --init-surf-cost out.s --surf-cost out.c --surf-con out.d", f"{HEAD} --init-surf-cost out.s --init-surf-cost-only", f"{HEAD} --init-surf-cost out.s --init-surf-cost-only --no-pass1", f"{MOV} --bold --lta out.lta {QUICK} --init-header", f"{MOV} --bold --reg out.lta {QUICK} --init-header", f"{MOV} --bold --lta out.xyz {QUICK} --init-header",
         f"{HEAD} --fslmat out.mat", f"{HEAD} --lta deep/out.lta", f"{MOV} --bold --reg deep/er/out.dat {QUICK} --init-header", f"{HEAD} --cost-fail 0.01", f"{HEAD} --cost-fail 100", f"{HEAD} --cost-fail 1e-3", f"{ALL} --init-best --init-best-header --init-best-coreg --cost-fail 100", f"{HEAD} --tmp here", f"{HEAD} --nocleanup", f"{HEAD} --tmpdir here --cleanup", f"{HEAD} --nolog", f"{HEAD} --initcost none/x", f"{HEAD} --threads 2",
-        f"{MOV} --bold --reg round.dat {QUICK} --init-header") + [f"FSLOUTPUTTYPE=NIFTI_GZ SUBJECTS_DIR=. FREESURFER_HOME=fs TZ=UTC {HEAD} --fslmat out.mat --lta out.lta", f"FS_OMP_NUM_THREADS=2 {lines(ALL)[0]}"]),
+        f"{MOV} --bold --reg round.dat {QUICK} --init-header"), f"FSLOUTPUTTYPE=NIFTI_GZ SUBJECTS_DIR=. FREESURFER_HOME=fs TZ=UTC {HEAD} --fslmat out.mat --lta out.lta", f"FS_OMP_NUM_THREADS=2 {lines(ALL)[0]}"]),
     "feat": ("an FSL folder", lines(f"--feat feat --s s1 {QUICK} --init-coreg", f"FSLDIR=nowhere --feat feat --s s1 {QUICK} --init-header")),
 }  # fmt: skip
 
@@ -145,3 +147,121 @@ def draw(rng: np.random.Generator, where: Path) -> str:
 
 
 LINES = Lines(PROGRAM, fill, GROUPS, {"smoke": (4, 1), "standard": (80, 2)}, draw, {"mask": mask})
+
+# ---------------------------------------------------------------- whole runs on real heads
+
+#: FreeSurfer's own whole runs, kept by ``validation/investigations/freesurfer-cleanroom-cortex/heads.py whole``.
+WHOLE = segreg.ROOT / "whole"
+#: Head and call: fMRIPrep's (`--init-coreg`, `--init-header`, an array of `mri_coreg`; 6 and 9 parameters) and sMRIPrep's for a T2w image.
+CALLS = {
+    "sub-01.coreg": "--t2 --6 --init-coreg --initcost @/out.initcost",
+    "sub-02.header9": "--t2 --9 --init-header --initcost @/out.initcost",
+    "sub-16.array": "--t2 --6 --init-reg {root}/bbr/sub-16/tmp/mri_coreg.lta --initcost @/out.initcost",
+    "sub-RS001.reports": "--bold --12 --init-coreg --o @/out.mgz --fslmat @/out.mat --rms @/out.rms --surf-cost @/out.cost --epi-mask",
+    "sub-CTS203.t2w": "--t2 --init-coreg --6 --gm-proj-abs 2 --wm-proj-abs 1",
+}  # fmt: skip
+
+
+def arguments(name: str, to: Path) -> list[str]:
+    """A whole run's arguments, its results in a folder."""
+    head, _ = name.split(".")
+    moving = next((segreg.ROOT / "heads" / head).glob("mov.*"))
+    more = CALLS[name].format(root=segreg.ROOT).replace("@/", f"{to}/").split()
+    return ["--s", head, "--mov", str(moving), *more, "--reg", f"{to}/out.dat", "--lta", f"{to}/out.lta", "--tmp", f"{to}/tmp"]  # fmt: skip
+
+
+def results(to: Path) -> dict[str, bytes]:
+    """What a run left in its folder, its place, dates and times hidden."""
+    out = {}
+    for p in sorted(p for p in to.rglob("*") if p.is_file() and p.name != "seconds"):
+        name = re.sub(r"\d{3,}", "*", str(p.relative_to(to)))
+        b = undated(p.read_bytes()).replace(str(to).encode(), b"<dir>")
+        if p.suffix in (".sum", ".log", ".said"):
+            b = "\n".join(steady(b.decode("latin-1"))).encode("latin-1")
+        elif p.suffix in (".mgh", ".mgz"):
+            image = nib.MGHImage.from_bytes(p.read_bytes()) if p.suffix == ".mgh" else nib.load(p)
+            b = image.header.binaryblock[:284] + np.asarray(image.dataobj).tobytes()
+        out[name] = b
+    return out
+
+
+def steady(text: str) -> list[str]:
+    hidden = ("cd ", "cwd ", "user ", "hostname ", "Linux ", "FREESURFER_HOME ", "larmorx: ")
+    text = re.sub(r"(--nthreads |(?m:^)nthreads )\d+", r"\1*", mask(text))
+    return [x for x in text.splitlines() if not x.startswith(hidden)]
+
+
+def compare_whole(name: str, run: Callable[[list[str]], str]) -> list[str]:
+    """A whole run again by ``run`` (the arguments to the standard output): the files and lines that differ from FreeSurfer's."""
+    theirs = results(WHOLE / name)
+    with tempfile.TemporaryDirectory() as made:
+        to = Path(made)
+        said = run(arguments(name, to))
+        (to / "out.said").write_text(said)
+        mine = results(to)
+    return [k for k in sorted(set(mine) | set(theirs)) if mine.get(k) != theirs.get(k)]
+
+
+def run_head(name: str, checks: CheckList) -> None:
+    for mode, threads in (("reproduce", 1), ("fix", 4)):
+        home = freesurfer_env()["FREESURFER_HOME"]
+        env = {"SUBJECTS_DIR": str(segreg.ROOT / "heads"), "FS_OMP_NUM_THREADS": str(threads), "FREESURFER_HOME": home, "FSLOUTPUTTYPE": "NIFTI_GZ"}  # fmt: skip
+
+        def run(words: list[str], env: dict[str, str] = env, mode: str = mode) -> str:
+            return larmorx(PROGRAM, words, segreg.ROOT, env, mode)[0][1]
+
+        bad = compare_whole(name, run)
+        checks(f"{CALLS[name].split(' --initcost')[0]} ({mode}, {threads} threads): every file and line", not bad, metric="differ", value=len(bad), threshold=0, detail=", ".join(bad))  # fmt: skip
+
+
+# ---------------------------------------------------------------- the suite
+
+
+def cases(tier: str) -> list[Case]:
+    if available():
+        return []
+    out = LINES.cases(tier)
+    there = [n for n in CALLS if (WHOLE / n / "seconds").exists()]
+    for name in there[1:2] if tier == "smoke" else there:
+        out.append(Case(f"whole-{name}", "recorded", "a whole run on a real head", ("head", name)))
+    return out
+
+
+def run_case(case: Case, checks: CheckList) -> None:
+    if why := available():
+        raise Outcome(SKIPPED, why)
+    kind, what = case.payload
+    if kind == "head":
+        run_head(what, checks)
+    else:
+        segreg.run_lines(case, checks, LINES, subject)
+
+
+def highlights(results: list[CaseResult]) -> list[str]:
+    del results
+    n = sum(len(v) for _, v in GROUPS.values())
+    return [
+        f"**Compared:** {n} chosen lines (every option, message and failure of the specification larmorx has the programs for) and drawn ones on a small made "
+        "subject; whole runs on five real heads as fMRIPrep and sMRIPrep call it (functional reference images of fMRIPrep's runs, a T2-weighted image): every "
+        "file, the log and the summaries included, and every line.",
+    ]
+
+
+def suite() -> Suite:
+    return Suite(
+        name=SUITE,
+        title="FreeSurfer bbregister: the clean room",
+        tool="larmorx freesurfer bbregister (the clean room, crates/larmorx-fs-cortex)",
+        reference="FreeSurfer 8.2.0's bbregister, run beside larmorx in a folder made for the case; its results on real heads kept",
+        thresholds=[
+            (
+                "exit status, standard output, standard error, the files written",
+                "identical with `reproduce`",
+            ),
+            ("the default", "identical but for FS-01's byte 0, or the defect named"),
+        ],
+        cases=cases,
+        run_case=run_case,
+        notes="The clean room was written from `specs/bbregister.md` and runs of FreeSurfer's script.",
+        highlights=highlights,
+    )

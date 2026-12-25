@@ -18,9 +18,10 @@ import numpy as np
 
 from larmorx_validation.parity.freesurfer_file_names import available
 from larmorx_validation.parity.freesurfer_lines import Files, Folder, Lines, folder
+from larmorx_validation.parity.freesurfer_segreg import run_lines
 from larmorx_validation.parity.harness import CaseResult, Suite
 
-SUITE = "freesurfer-tkregister2"
+SUITE = "freesurfer-tkreg"
 PROGRAM = "tkregister2_cmdl"
 
 CORONAL = np.array([[-1.0, 0, 0], [0, 0, 1], [0, -1, 0]])
@@ -70,6 +71,7 @@ def fill(folder: Path) -> None:
     rows = "0.99 0.1 -0.02 3.5\n0.015 -0.06 0.998 -2.25\n0.1 -0.994 -0.06 1.75\n0 0 0 1\n"
     for name, end in (("tk", "tkregister\n"), ("round", "round\n"), ("floor", "floor\n"), ("bare", ""), ("odd", "zork\n")):  # fmt: skip
         (folder / f"{name}.dat").write_text(f"s2\n3.0\n3.5\n0.15\n{rows}{end}")
+    (folder / "a b.dat").write_text("kept\n")
     (folder / "short.dat").write_text("s2\n3.0\n3.5\n0.15\n1 0 0\n")
     (folder / "dark.dat").write_text(f"s2\n3.0\n3.5\n0\n{rows}round\n")
     (folder / "matrix").write_text(rows)
@@ -165,7 +167,8 @@ GROUPS: dict[str, tuple[str, list[str]]] = {
         *(f"--mov mov.mgz --reg {r}.lta --s {s}" for r in ("vox", "ras", "tkr") for s in ("s1", "s3")), "--mov mov.mgz --reg round.dat --s s1 --fmov 0.7 --rot 3 -2 1 --trans 1 2 -3", "--mov mov.mgz --identity --s s3 --reg out.dat --rot 3 -2 1", f"{HEAD} --s s3 --rot 1 2 3", f"{HEAD} --s s2 --trans 1 2 3", "--mov mov.mgz --fsl matrix --s s1 --trans 1 2 3 --reg out.dat")),
     "outputs": ("where the results go, and those that cannot be written", lines(
         f"{HEAD}~x --s s2", "--mov mov.mgz --regheader --s s2 --reg out.lta", "--mov mov.mgz --regheader --s s3 --reg out.xfm", f"{HEAD} --s s3 --ltaout out.reg", f"{HEAD} --s s3 --ltaout out.d.dat", f"{HEAD} --s s2 --ltaout out.xfm", f"{HEAD} --s s2 --ltaout-inv", f"{HEAD} --s s2 --ltaout out.lta --ltaout-inv --movbright 3",
-        *(f"{HEAD} --s s2 --{o} none/x" for o in ("fslregout", "freeview", "ltaout", "xfmout", "det")), "--mov mov.mgz --regheader --s s2 --reg none/x.dat", "--mov mov.mgz --regheader --s s2 --reg none/x.lta", f"{HEAD} --s s2 --fslregout out.mat --mov plus.nii.gz", "--mov mov.mgz --regheader --s s2 --check-reg", "--mov mov.mgz --regheader --s s2 --reg round.dat",
+        *(f"{HEAD} --s s2 --{o} none/x" for o in ("fslregout", "freeview", "ltaout", "xfmout", "det")), "--mov mov.mgz --regheader --s s2 --reg none/x.dat", "--mov mov.mgz --regheader --s s2 --reg none/x.lta", f"{HEAD} --s s2 --fslregout out.mat --mov plus.nii.gz", "--mov mov.mgz --regheader --s s2 --check-reg", "--mov mov.mgz --regheader --s s2 --reg round.dat", "--mov mov.mgz --regheader --s s2 --reg 'a b.dat'",
+        f"{HEAD} --s {'z' * 1001}", f"{HEAD} --targ {'z' * 1001}", f"{HEAD} --targ {'z' * 999}", f"--mov mov.mgz --regheader --s s2 --reg {'./' * 509}out.x", f"--mov mov.mgz --regheader --s s2 --reg {'./' * 510}out.x", f"{HEAD} --s s2 --ltaout {'./' * 510}out.x",
         f"{HEAD} --s s2 --freeview out.fv --int whole.nii round.dat", "--mov mov.mgz --int whole.nii round.dat --s s3 --reg out.dat --freeview out.fv"), ),
     "volumes": ("the two volumes: names, formats, orientations", lines(
         "--mov mov.mgz mgz --targ s2/mri/orig.mgz mgz --regheader --reg out.dat", "--mov mov.mgz nii --targ s2/mri/orig.mgz --regheader --reg out.dat", "--mov matrix --s s2 --regheader --reg out.dat", f"{HEAD} --targ matrix", f"{HEAD} --targ T1 --fstarg --s s2", f"{HEAD} --targ T1.mgz --fstarg --s s2", f"{HEAD} --targ s2/mri/T1.mgz --nofstarg",
@@ -225,7 +228,7 @@ def suite() -> Suite:
             ("the default", "identical but for FS-01's byte 0, or the defect named"),
         ],
         cases=lambda tier: [] if available() else LINES.cases(tier),
-        run_case=LINES.run,
+        run_case=lambda case, checks: run_lines(case, checks, LINES, subject),
         notes="The clean room was written from `specs/tkregister2_cmdl.md` and runs of FreeSurfer's program.",
         highlights=highlights,
     )

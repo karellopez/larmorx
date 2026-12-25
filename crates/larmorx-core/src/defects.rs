@@ -1461,6 +1461,8 @@ defects! {
         "an error reported inside a multibyte character (a non-ASCII character in an XML declaration's pseudo-attribute) makes the line count step over the error position and read past the document: the program crashes";
     FS_87 = "FS-87", "gifticlib", true,
         "at verbosity 6 and 7 the GIFTI reader's messages about a MatrixData buffer show the Data element's buffer and length instead, including memory never written";
+    GIFTI_01 = "GIFTI-01", "gifticlib", true,
+        "a GIFTI file with its numbers as text (Encoding=\"ASCII\"): where a piece of the file (20 to 40 kB at a time) ends right behind the minus sign that begins a line, the number is written over the one before it, every later number of the array stands one place too early and the last one is lost, without a message (complex and RGB values cut anywhere too); larmorx reads every number into its own place by default, noted (reproduce: gifticlib's numbers)";
     FS_90 = "FS-90", "CTN", true,
         "a condition message of 1,024 bytes or more (a long file name in it) overflows the buffer it is formatted in, and a file name of 1,024 bytes or more overflows the object's copy of it: the program crashes or its memory is corrupted";
     FS_91 = "FS-91", "CTN", true,
@@ -4545,6 +4547,8 @@ defects! {
         "mris_register -L with a label that holds a vertex the surface does not have (or one far from the classifier's sphere): FreeSurfer reads outside its tables; larmorx ends with an error that names the vertex by default (rule B), noted; reproduce: a crash's status, 139";
     FS_2023 = "FS-2023", "FreeSurfer", true,
         "FreeSurfer's scripts (bbregister, mri_nu_correct.mni, vertexvol, pctsurfcon, seg2cc and others) and mri_vol2vol, mri_surf2surf and mri_label2label end at once where FREESURFER_HOME is not set (mri_vol2vol and mri_label2vol also without SUBJECTS_DIR), or the folder holds no sources.csh, although most calls read nothing there; larmorx asks for a folder only where it reads one of its files by default, without a notice (reproduce: FreeSurfer's messages and status 1)";
+    FS_2024 = "FS-2024", "FreeSurfer", true,
+        "mri_segreg --out-reg with an .lta: FreeSurfer writes the anatomical volume as the transform's source and the registered volume as its destination, the wrong way round for a registration of tkregister's type, so a program that reads the file mirrors the image; larmorx writes them the right way round by default (rule A), noted; reproduce: FreeSurfer's order";
     FS_1461 = "FS-1461", "FreeSurfer", true,
         "mri_ca_normalize moves a control point whose neighbourhood is not uniform to the first uniform neighbour it finds, but gives the point the neighbour's row offset as its slice offset, so the point lands on another voxel than the one found uniform (and the region's intensity peak is taken there); larmorx moves it to the neighbour found by default (reproduce: FreeSurfer's voxel), noted when they differ";
     FS_1462 = "FS-1462", "FreeSurfer", true,

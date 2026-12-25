@@ -1,6 +1,6 @@
 {
  "about": "SHA-256 of larmorx's outputs on Linux x86_64 for the golden cases in registry.py; every platform must reproduce them (docs/validation/golden.md). Written by scripts/record_golden.py; do not edit by hand.",
- "recorded": {"commit": "beca584dc4597bcccda1e75be1fa537a5e5167dc", "date": "2026-12-25", "numpy": "2.3.5", "parity": "skipped", "platform": "Linux x86_64", "python": "3.12.16"},
+ "recorded": {"commit": "c6e461bf8e1907a1ee367e4445e678a07367863a", "date": "2026-12-25", "numpy": "2.3.5", "parity": "skipped", "platform": "Linux x86_64", "python": "3.12.16"},
  "cases": {
   "cli.afni.3dAutomask": {
    "depth:data": {"dtype": "<i2", "sample": "00000000020000000000020000000000", "sha256": "5eb371e03027e458585e506ca5feeb8a4a1673ee77a63e6a8442b5b23c1c3c85", "shape": [24, 20, 16], "sum": "2792.0"},
@@ -5278,6 +5278,12 @@
    "affine": {"dtype": "<f8", "sample": "00000000000000c000000000000000000000000000000000000000000000f0bf000000000000000000000000000000000000000000002240000000000000f03f", "sha256": "a11c6233db0e3e9ca480541b0ec6959e087f5513e76c3be823984501b61d9e70", "shape": [4, 4], "sum": "7.5"},
    "file": {"dtype": "<f4", "sample": "ab9b4ac27abb2342c4a06f42ab75bc42333cd24267ea9342131aa14284ae6d40", "sha256": "d1d0c7a164580c279377f19d35c9f740043eb0846718539736b073d5cf4e3fea", "shape": [14, 12, 10], "sum": "105379.60813945532"},
    "memory": {"dtype": "|u1", "sample": "3b67945c89507f42", "sha256": "221ce7b727666ffe3368029d1ce362a7eb874bcf8cfb8603e320a2b25292a7af", "shape": [8, 9, 10], "sum": "79202.0"}
+  },
+  "py.freesurfer.cortex": {
+   "bbregister": {"dtype": "<f8", "sample": "000000c05bffef3f000000c0e7ff7b3f000000e06d3784bf00000080b1c3b5bf00000080c78c7fbf0000004026e2ef3f0000000098e9e53f000000000000f03f", "sha256": "1123646b645bebd8e9ae147ebbb99f1936e23f68b771221128a2ef9205e3e596", "shape": [4, 4], "sum": "4.674606034532189"},
+   "fsl": {"bytes": 228, "sha256": "4847749effc28529db69a025f8517a9220194b9f1266b83220931c7331248990"},
+   "mri_segreg": {"dtype": "<f8", "sample": "0000000080feef3fffffff7fa4d190bfffffffdfa72985bf01000020d600a0bf000000c0d17e903f00000040e4faef3f020000c068cdf4bf000000000000f03f", "sha256": "decb339210162421fb0afb479e7af1cfb4bb280d798e3b0f390835d947dd1143", "shape": [4, 4], "sum": "3.286272081546485"},
+   "tkregister2_cmdl": {"dtype": "<f8", "sample": "00000020caefef3f00000060027baabf000000a058dea13f0100008041dc91bf0000006099c7aa3f000000a0c9f3ef3f0000000000000000000000000000f03f", "sha256": "3834d6258bf2e2fd175e1d0468d9a09fd341b8db45944c9cb8935d88674ce0e4", "shape": [4, 4], "sum": "3.993653479963541"}
   },
   "py.freesurfer.formats": {
    "faces": {"dtype": "<i4", "sample": "0d00000003000000110000001f0000001600000010000000120000000c000000", "sha256": "0b3d7aead786d7bee141a72448d7317bb14559c4f75635108dd6775ccebe9e29", "shape": [76, 3], "sum": "4289.0"},

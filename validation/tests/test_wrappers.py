@@ -40,7 +40,8 @@ def _table_options(spec: str) -> set[str]:
             for code in re.findall(r"`([^`]+)`", first):
                 word = code.split()[0]
                 if re.fullmatch(r"-*[A-Za-z0-9?][\w+.?-]*", word):
-                    out.add(_bare(word))
+                    # (`--tril...`: every option that begins so)
+                    out.add(_bare(word).rstrip("."))
     return out
 
 

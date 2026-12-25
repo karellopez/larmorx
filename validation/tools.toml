@@ -1115,6 +1115,20 @@ larmorx = "`lx.freesurfer.mri_segment` and `larmorx freesurfer mri_segment` (cle
 reference = "FreeSurfer 8.2.0's `mri_segment`, run beside larmorx in a folder made for the case"
 status = "`experimental` ({freesurfer-segment.pass} of {freesurfer-segment.compared} cases identical)"
 
+[[tool]]
+id = "freesurfer-segreg"
+title = "FreeSurfer's mri_segreg (a volume registered by the contrast across the white surface)"
+eco = "freesurfer"
+use = ["larmorx freesurfer mri_segreg", "lx.freesurfer.mri_segreg"]
+how = "clean room, `experimental` (2026-12-25: every option, message, exit status and failure case of `specs/mri_segreg.md`; the replica in `larmorx-freesurfer`, not released yet; FS-1925 to FS-1939, FS-2024, FS-2050 to FS-2053, FS-2350 and FS-2351 corrected by default)"
+validation = "[{freesurfer-segreg.pass} of {freesurfer-segreg.compared}](record:freesurfer-segreg) cases: the same exit status, output, messages and files with `reproduce`; by default the same, or the defect named; `bbregister`'s calls on five real heads: every file and line"
+
+[[record]]
+id = "freesurfer-segreg"
+larmorx = "`lx.freesurfer.mri_segreg` and `larmorx freesurfer mri_segreg` (clean room, `crates/larmorx-fs-cortex`)"
+reference = "FreeSurfer 8.2.0's `mri_segreg`, run beside larmorx in a folder made for the case; its results on real heads"
+status = "`experimental` ({freesurfer-segreg.pass} of {freesurfer-segreg.compared} cases identical)"
+
 
 [[tool]]
 id = "freesurfer-fill"

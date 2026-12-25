@@ -99,6 +99,7 @@ PARITY_MODULES = {
     "freesurfer-pretess": "freesurfer_pretess",
     "freesurfer-probes": "freesurfer_probes",
     "freesurfer-segment": "freesurfer_segment",
+    "freesurfer-segreg": "freesurfer_segreg",
     "freesurfer-inflate": "freesurfer_inflate",
     "freesurfer-segstats": "freesurfer_segstats",
     "confounds-linalg": "confounds_linalg",

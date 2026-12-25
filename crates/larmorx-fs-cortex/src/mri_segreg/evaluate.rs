@@ -271,10 +271,12 @@ impl Shift {
 pub(crate) fn parameters(p: &mut Process, n: i32) -> Result<i32, Stop> {
     if (0..=12).contains(&n) {
         if n % 3 != 0 || n == 0 {
-            p.note(
-                &FS_1938,
-                format!("{n} parameters: the others of their group stay as they begin"),
-            );
+            let what = format!("{n} parameters: the others of their group stay as they begin");
+            p.note(&FS_1938, what);
+        } else if n == 3 {
+            let what =
+                "the turns that are not searched shown as 0 (FreeSurfer: what its memory held)";
+            p.note(&FS_1938, what);
         }
         return Ok(n);
     }

@@ -19,6 +19,7 @@ from larmorx.freesurfer._programs.mri_robust_template import (
     MriRobustTemplateResult,
     mri_robust_template,
 )
+from larmorx.freesurfer._programs.mri_segreg import MriSegregResult, mri_segreg
 from larmorx.freesurfer._programs.mri_surf2surf import MriSurf2surfResult, mri_surf2surf
 from larmorx.freesurfer._programs.mri_vol2surf import MriVol2surfResult, mri_vol2surf
 from larmorx.freesurfer._programs.mri_vol2vol import MriVol2volResult, mri_vol2vol
@@ -41,6 +42,7 @@ __all__ = [
     "MriNuCorrectMniResult",
     "MriRobustRegisterResult",
     "MriRobustTemplateResult",
+    "MriSegregResult",
     "MriSurf2surfResult",
     "MriVol2surfResult",
     "MriVol2volResult",
@@ -58,6 +60,7 @@ __all__ = [
     "mri_nu_correct_mni",
     "mri_robust_register",
     "mri_robust_template",
+    "mri_segreg",
     "mri_surf2surf",
     "mri_vol2surf",
     "mri_vol2vol",

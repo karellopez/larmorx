@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import argparse
 import os
-import re
 import resource
 import shlex
 import shutil
@@ -24,6 +23,7 @@ import time
 from pathlib import Path
 
 from larmorx_validation.oracle_cache.store import workspace
+from larmorx_validation.parity.freesurfer_segreg import ROOT, calls, compare_head
 
 HEADS = {
     "sub-01": ("ds000005-sub-01", "sub-01/func/sub-01_task-mixedgamblestask_run-01_desc-coreg_boldref.nii.gz"),
@@ -35,8 +35,6 @@ HEADS = {
 FILES = [f"surf/{h}.{f}" for h in ("lh", "rh") for f in ("white", "thickness")]
 FILES += [f"label/{h}.{f}" for h in ("lh", "rh") for f in ("cortex.label", "aparc.annot")]
 FILES += [f"mri/{f}.mgz" for f in ("orig", "brainmask", "aparc+aseg")]
-ROOT = workspace() / "oracles" / "inputs" / "fs-cortex"
-RESULTS = ("dat", "dat.mincost", "dat.param", "initcost")
 
 
 def official(args: list[str], subjects: Path, **more) -> subprocess.CompletedProcess:
@@ -69,60 +67,18 @@ def make() -> None:
         print(subject, "bbregister ended with", done.returncode, flush=True)
 
 
-def calls(subject: str) -> list[str]:
-    text = (ROOT / "bbr" / subject / "bbr.out").read_text().splitlines()
-    return [line for line in text if line.startswith("mri_segreg --mov")][::2]
-
-
-def candidate(command: str, args: str, threads: int) -> subprocess.CompletedProcess:
+def candidate(command: str, args: list[str], threads: int) -> str:
     env = {**os.environ, "SUBJECTS_DIR": str(ROOT / "heads"), "OMP_NUM_THREADS": str(threads)}
     env.setdefault("LARMORX_UPSTREAM_DEFECTS", "reproduce")
-    line = shlex.split(command) + args.split()[1:]
-    return subprocess.run(line, env=env, capture_output=True, text=True, check=False)
-
-
-def steady(text: str) -> list[str]:
-    """The lines of the program's two runs without what the moment says."""
-    lines = []
-    for line in text.splitlines():
-        if re.match(r"(SynthSeed|OptimizationTime|Search time|cd |user |8\.2\.0$)", line):
-            continue
-        lines.append(re.sub(r"^( +\d+(?: +-?[\d.]+){8}) +[\d.]+$", r"\1", line))
-    return lines
+    line = shlex.split(command) + args
+    return subprocess.run(line, env=env, capture_output=True, text=True, check=False).stdout
 
 
 def compare(command: str, heads: list[str], threads: int) -> int:
     wrong = 0
-    for subject in heads:
-        theirs = ROOT / "bbr" / subject
-        with tempfile.TemporaryDirectory() as folder:
-            out = []
-            for call in calls(subject):
-                call = call.replace(str(theirs / "tmp/template.mgh"), "@")
-                call = call.replace(str(theirs / "tmp/reg.init.dat"), "%")
-                call = call.replace(f"{theirs}/tmp", folder).replace(str(theirs), folder)
-                call = call.replace("@", str(theirs / "tmp/template.mgh"))
-                call = call.replace("%", str(theirs / "tmp/reg.init.dat"))
-                out.append(candidate(command, call, threads).stdout)
-            # (bbregister writes its result again afterwards and keeps the program's as `bbr.dat~`)
-            pairs = [
-                (theirs / ("bbr.dat~" if r == "dat" else f"bbr.{r}"), f"bbr.{r}") for r in RESULTS
-            ]
-            pairs += [(theirs / "tmp" / f, f) for f in ("bbr.pass1.dat", "reg.curopt.dat")]
-            bad = [f for a, f in pairs if a.read_bytes() != (Path(folder) / f).read_bytes()]
-            text = (theirs / "bbr.out").read_text()
-            passes = re.findall(
-                r"^mri_segreg --mov[^\n]*\n(8\.2\.0\n.*?^mri_segreg done)", text, re.S | re.M
-            )
-            plain = [
-                steady(t.replace(f"{theirs}/tmp", "<dir>").replace(str(theirs), "<dir>"))
-                for t in passes
-            ]
-            mine = [
-                steady(t.replace(folder, "<dir>").replace(f"{theirs}/tmp", "<dir>")) for t in out
-            ]
-            bad += ["lines"] if plain != mine else []
-        print(subject, ", ".join(bad) or "the same files and lines", flush=True)
+    for head in heads:
+        bad = compare_head(head, lambda args: candidate(command, args, threads))
+        print(head, ", ".join(bad) or "the same files and lines", flush=True)
         wrong += bool(bad)
     return wrong
 
@@ -143,7 +99,7 @@ def speed(command: str, heads: list[str], threads: list[int], rounds: int) -> No
                 times = {"FreeSurfer, 1 thread": time.perf_counter() - begun}
                 for n in threads:
                     begun = time.perf_counter()
-                    candidate(command, args, n)
+                    candidate(command, args.split()[1:], n)
                     times[f"candidate, {n} thread(s)"] = time.perf_counter() - begun
                 best = {k: min(v, best.get(k, v)) for k, v in times.items()}
         peak = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss // 1024

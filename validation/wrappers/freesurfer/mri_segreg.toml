@@ -1,0 +1,117 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mri_segreg and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mri_segreg"
+title = "a volume registered by the contrast across the white surface"
+does = "Moves a volume of a subject, such as a functional one, until its intensities differ most evenly across the border of the subject's white matter."
+about = """
+At each vertex of the white surfaces it reads the volume a little inside the white matter and a little out in the cortex. The contrast between
+the two, in percent, costs little when it has the expected sign and is strong; the mean cost of all vertices is made as small as it gets by
+Powell's method, from a registration near the right one (Greve and Fischl, NeuroImage 2009). A search over shifts and turns can come before.
+
+`bbregister` runs it twice, first coarsely with a hundredth of the vertices, then with all; fMRIPrep reaches it through `bbregister` for every
+functional series, sMRIPrep for a T2-weighted image."""
+spec = "specs/mri_segreg.md"
+records = ["freesurfer-mri-segreg"]
+returns = "The registration (`output`); `log` holds the costs at the start and at the end, and the displacement of the surface."
+subjects = true
+example = """
+r = lx.freesurfer.mri_segreg("boldref.nii.gz", init_reg="init.lta", brute=(-0.1, 0.1, 0.1), subjects_dir="derivatives/freesurfer")
+r.output.matrix                                                        # 4 x 4, from boldref to the subject's T1
+"""
+
+[options]
+"--mov" = { is = "volume: The volume that is registered.", name = "moving", main = true }
+"--out-reg" = { is = "transform: The registration.", name = "output", out = true, main = true }
+"--init-reg, --reg" = { is = "transform: The registration it starts from; it names the subject.", name = "init_reg" }
+"--regheader" = "str: Starts from the scanner coordinates of the two instead; the subject, by the name of its folder."
+"--s" = { is = "str: The subject, where the registration given does not name the right one.", name = "subject" }
+"--sum" = { is = "text: The summary, which the command writes beside the registration (`<registration>.sum`).", name = "summary", out = true }
+"--cur-reg" = "file: The best registration so far, written each time there is a better one."
+"--target-volume" = "volume: The volume the registration is to, instead of the subject's `mri/orig.mgz`."
+"--o" = { is = "volume: The moving volume on the grid of the subject's.", name = "resampled", out = true }
+"--rot" = { is = "float float float: Turns the start by so many degrees about x, y and z.", name = "rotate" }
+"--trans" = { is = "float float float: Shifts the start by so many mm.", name = "translate" }
+"--scale" = "float float float: Scales the start."
+"--shear" = "float float float: Shears the start (xy, xz, yz)."
+"--rot-rand" = "float: Turns the start at random, by up to so many degrees about each axis."
+"--trans-rand" = "float: Shifts the start at random, by up to so many mm along each axis."
+"--noise" = "float: Adds Gaussian noise of this standard deviation to the volume."
+"--seed" = "int: The seed of the random numbers."
+"--frame" = "int: The frame of the moving volume that is registered (0)."
+"--mid-frame" = "flag: The frame in the middle."
+"--abs" = { is = "flag: The absolute values of the volume.", off = "--no-abs" }
+"--fwhm" = "float: Smooths the volume first, by so many mm."
+"--surf" = "str: The name of the surface (`white`)."
+"--lh-only" = "flag: The left hemisphere alone."
+"--rh-only" = "flag: The right hemisphere alone."
+"--gm-proj-frac" = "float: Reads the gray matter at this part of the thickness outside the surface (0.5)."
+"--gm-proj-abs" = "float: Reads it at this distance in mm instead."
+"--wm-proj-frac" = "float: Reads the white matter at this part of the thickness inside the surface."
+"--wm-proj-abs" = "float: Reads it so many mm inside (2)."
+"--no-cortex-label" = "flag: The vertices outside the cortex count too."
+"--mask" = { is = "flag: Leaves out the regions where a functional image is distorted, by the subject's parcellation.", off = "--no-mask" }
+"--lh-mask" = "overlay: The left hemisphere's mask: the vertices that count, 0.5 or more."
+"--rh-mask" = "overlay: The right hemisphere's."
+"--label" = "label: Only the vertices of this label, in both hemispheres."
+"--interp" = "str: How the volume is read: `trilinear` (it is), `nearest`, `cubic` or `sinc`."
+"--include-zero-voxels" = { is = "flag: Vertices where the volume is exactly 0 count too.", off = "--exclude-zero-voxels" }
+"--vsm" = { is = "volume: A voxel-shift map: the volume's distortion is corrected while it is read.", name = "voxel_shift_map" }
+"--vsm-pedir" = "int: The axis of that map: 1, 2 (it is) or 3, negative for the other direction."
+"--vsm-scale" = "float: The map times this number."
+"--vsm-reg" = "file: The registration of that map to the volume."
+"--T1" = { is = "flag: The white matter is brighter than the cortex.", name = "t1" }
+"--T2, --bold" = { is = "flag: The cortex is brighter than the white matter (it is).", name = "t2" }
+"--wm-gt-gm" = "float: The white matter is brighter, with this slope of the cost."
+"--gm-gt-wm" = "float: The cortex is brighter, with this slope of the cost."
+"--slope" = "float: How sharply the cost takes a contrast (0.5)."
+"--c0, --offset" = { is = "float: The contrast, in percent, in the middle of the cost (0).", name = "offset" }
+"--penalty-abs" = "flag: The cost takes the size of the contrast alone."
+"--ignore-neg" = "flag: A contrast below 0 costs the same whatever its size."
+"--targ-con" = { is = "overlay overlay: Contrasts to come near to instead, one a vertex: the left hemisphere's and the right's.", name = "target_contrasts" }
+"--dof" = "int: The parameters: 6, or 3 (shifts), 9 (with scales), 12 (with shears too)."
+"--nsub, --subsamp, --skip" = { is = "int: Reads one vertex of so many (1).", name = "nsub" }
+"--nmax" = "int: The rounds of Powell's method at most (36)."
+"--tol" = "float: It ends when a round changes the cost by less than this part of it (1e-8)."
+"--tol1d" = "float: The same for the search along one line (1e-8)."
+"--1dpreopt" = { is = "float float float: Searches one parameter first: from, to, step.", name = "search_one" }
+"--preopt-dim" = { is = "int: Which one: 0 to 2 a shift, 3 to 5 a turn (2).", name = "search_one_of" }
+"--brute" = "float float float: Searches the shifts and turns together first, each from, to, step (mm and degrees)."
+"--brute_trans" = "float float float: Another range for the shifts of that search."
+"--subsamp-brute" = "int: That search reads one vertex of so many (100)."
+"--preopt-file" = { is = "text: The costs of these searches.", name = "search_costs", out = true }
+"--preopt-only" = { is = "flag: Ends after them.", name = "search_only" }
+"--mincost" = { is = "text: The final cost and the three mean values, as text.", out = true }
+"--initcost" = { is = "text: The same at the start.", out = true }
+"--param" = { is = "text: The parameters found, as text.", name = "parameters", out = true }
+"--rms" = { is = "text: How far the registration moved the surface, in mm, with the costs and parameters, as text.", out = true }
+"--relcost" = { is = "text: The cost at the start over the mean cost around it; it ends there.", out = true }
+"--cost-eval" = { is = "text: Every evaluation of the cost, a line each.", name = "evaluations", out = true }
+"--surf-cost" = "str: The name's beginning of files that hold each vertex's cost at the end."
+"--surf-con" = "str: The same for each vertex's contrast."
+"--init-surf-cost" = "str: The same for each vertex's cost at the start."
+"--init-surf-cost-only" = "flag: Ends after those."
+"--surf-cost-diff" = "str: The same for the difference of the two costs."
+
+[left_out]
+"--sd" = "`subjects_dir`"
+"--cf" = "writes the cost's curve instead of a registration: use the command line"
+"--profile" = "times a hundred evaluations instead of a registration: use the command line"
+"--tx-mmd, --az-mmd, --n1dmin, --cost" = "read, with the four between the first two, and without an effect on anything"
+"--tril, --neare" = "`interp`"
+"--9" = "`dof=9`"
+"--debug" = "each option printed as it is read"
+"--help, --version" = "FreeSurfer's texts"
+
+[clean_room]
+crate = "larmorx-fs-cortex"
+record = "freesurfer-segreg"
+about = """
+Its files and lines are FreeSurfer's: every number of `bbregister`'s two calls on five real heads (four functional images, a T2-weighted
+one), and of every option; by default it differs only where a defect below is corrected. The files are the same for any number of threads.
+
+**Speed.** FreeSurfer reads the volume at two points of every vertex some 500 times, one point after another. Here sixteen vertices go side
+by side from the registration to the cost; their costs are added in FreeSurfer's order, because the last bits of the sum steer the search.
+`bbregister`'s second call on a functional image, a first estimate on a busy machine, whole program: 2.4 to 2.8 s on one thread, 1.3 to
+1.8 on four, 1.1 to 1.7 on eight (FreeSurfer, which has one thread: 23 to 32 s); on a T2-weighted image of 224 x 256 x 256 voxels 15,
+4.8 and 3.5 s (FreeSurfer: 59). It holds 40 to 200 MiB (FreeSurfer: 600 to 800)."""

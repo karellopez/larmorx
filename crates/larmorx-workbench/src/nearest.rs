@@ -53,6 +53,8 @@ struct Leaf {
     triangle: [u32; LANES],
     /// The second corner and the third one in space (not a number: the triangle is its edges).
     others: [[[f32; LANES]; 3]; 2],
+    /// A bit for each triangle whose own distances err by more than the others': they are worked out one by one.
+    loose: u8,
 }
 
 /// A triangle in its own plane: its first corner, the direction to its second one, and the one at right
@@ -101,6 +103,8 @@ pub struct Nearest<'a> {
     flat: Vec<u32>,
     /// Those of them that count as half-lines or half-planes: they are in no leaf.
     open: Vec<u32>,
+    /// How far the distances of thin triangles may be off, whose two directions are not quite at right angles.
+    slack: f32,
     /// Some triangle has a corner that is no place.
     spoilt: bool,
     /// Workbench's order of asking.
@@ -278,6 +282,16 @@ const INSIDE: u8 = 7;
 
 /// A place of a triangle, its shares and its part.
 type Place = (V3, V3, u8);
+
+/// How far a triangle's nearest places may be off, by the angle between its two directions.
+fn slack(f: &Frame) -> f32 {
+    if !f.right {
+        // (it is its edges)
+        return 0.0;
+    }
+    let size = |v: V2| dot2(v, v).sqrt();
+    dot(f.along, f.across).abs() * size(f.places[1]).max(size(f.places[2]))
+}
 
 /// The edges in the order they are asked: of two that are equally near the first one counts.
 const EDGES: [(usize, usize); 3] = [(2, 0), (0, 1), (1, 2)];
@@ -540,6 +554,7 @@ const NO_TRIANGLES: Leaf = Leaf {
     third: [[0.0; LANES]; 2],
     triangle: [u32::MAX; LANES],
     others: [[[f32::NAN; LANES]; 3]; 2],
+    loose: 0,
 };
 
 /// The least and the greatest coordinates of something.
@@ -586,6 +601,10 @@ impl<'a> Nearest<'a> {
             block *= LANES;
         }
         arrange(&mut order, block);
+        let largest = points
+            .as_flattened()
+            .iter()
+            .fold(0.0f32, |m, v| if v.abs() > m { v.abs() } else { m });
         let (leaves, boxes): (Vec<Leaf>, Vec<Box3>) = order
             .par_chunks(LANES)
             .with_min_len(1 << 10)
@@ -594,6 +613,7 @@ impl<'a> Nearest<'a> {
                 for (i, &(_, t)) in some.iter().enumerate() {
                     let c = corners(t);
                     let mut frame = Frame::of(c);
+                    leaf.loose |= u8::from(slack(&frame) > 2.5e-7 * largest) << i;
                     if !frame.right || thin.binary_search(&t).is_ok() {
                         // (its longest edge)
                         let (a, b) = longest(c).0;
@@ -641,6 +661,11 @@ impl<'a> Nearest<'a> {
             triangles,
             leaves,
             levels,
+            slack: order
+                .par_iter()
+                .with_min_len(1 << 14)
+                .map(|&(_, t)| slack(&Frame::of(corners(t))))
+                .reduce(|| 0.0, |a, b| if b > a { b } else { a }),
             flat: thin,
             open,
             spoilt: points.par_iter().any(|p| p.iter().any(|v| !v.is_finite()))
@@ -842,7 +867,7 @@ impl<'a> Nearest<'a> {
     fn asked(&self, points: &[V3], limit: Option<f32>, ties: Ties) -> Vec<Spot> {
         let order = sorted(points);
         let largest = |p: &[V3]| p.as_flattened().iter().fold(0.0f32, |m, v| m.max(v.abs()));
-        let rounding = 1e-6 * largest(points).max(largest(self.points)).min(1e18);
+        let rounding = 1e-6 * largest(points).max(largest(self.points)).min(1e18) + self.slack;
         let found: Vec<Vec<Spot>> = order
             .par_chunks(SOME)
             .map(|some| {
@@ -918,13 +943,14 @@ impl<'a> Nearest<'a> {
         if open.any(|d| !(d > best.distance + rounding)) {
             return ASK_LATER;
         }
+        // (all that are as near as each other but for rounding count, whatever their own distances say: those of
+        // thin triangles err by more)
         if ties != Ties::Distance && found.len() > 1 {
-            let near = |s: &&Spot| s.distance <= best.distance + rounding;
             let differ = |s: &Spot| match ties {
                 Ties::Parts => self.corners(&best) != self.corners(s),
                 _ => self.differ(&best, s),
             };
-            if found.iter().filter(near).any(differ) {
+            if found.iter().any(differ) {
                 return ASK_LATER;
             }
         }
@@ -1069,7 +1095,7 @@ impl Kernel for Search<'_> {
             let first = tree.leaves.get(best.leaf as usize);
             let together = first.is_some_and(|leaf| {
                 best.begin();
-                best.look(self.points[group[0] as usize], leaf, best.leaf);
+                best.look(self.points[group[0] as usize], tree, leaf, best.leaf);
                 close.gather(
                     tree,
                     group.iter().map(|&i| self.points[i as usize]),
@@ -1081,7 +1107,7 @@ impl Kernel for Search<'_> {
                 let hint = best.leaf;
                 best.begin();
                 if let Some(leaf) = tree.leaves.get(hint as usize) {
-                    best.look(p, leaf, hint);
+                    best.look(p, tree, leaf, hint);
                     if together {
                         for (boxes, nodes) in close.boxes.iter().zip(close.nodes.chunks(LANES)) {
                             let far = distances(p, boxes);
@@ -1206,7 +1232,7 @@ impl Best {
                 && at != done
                 && let Some(leaf) = tree.leaves.get(at as usize)
             {
-                self.look(p, leaf, at);
+                self.look(p, tree, leaf, at);
             }
         }
     }
@@ -1243,8 +1269,15 @@ impl Best {
     }
 
     #[inline(always)]
-    fn look(&mut self, p: V3, leaf: &Leaf, at: u32) {
-        let far = leaf_distances(p, leaf);
+    fn look(&mut self, p: V3, tree: &Nearest, leaf: &Leaf, at: u32) {
+        let mut far = leaf_distances(p, leaf);
+        if leaf.loose != 0 {
+            for (i, d) in far.iter_mut().enumerate() {
+                if leaf.loose >> i & 1 == 1 {
+                    *d = tree.within(p, leaf.triangle[i]).distance.powi(2);
+                }
+            }
+        }
         let least = far
             .iter()
             .fold(f32::INFINITY, |a, &b| if b < a { b } else { a });

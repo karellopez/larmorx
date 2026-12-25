@@ -21,7 +21,7 @@ The version options first; no argument: the usage printed, status 1. Options in 
 | `--srcsubject <s>` | the subject, instead of the registration file's |
 | `--hemi <h>`; `--surf <name>`; `--inflated` (i) | `<h>.<name>` (`white`); `--surf inflated` is refused, `--inflated` is not |
 | `--projfrac <f>`, `--projdist <mm>` | the point along the normal: a part of the thickness, a distance |
-| `--projfrac-avg`, `-int`, `-max <min> <max> <step>`; the same with `--projdist` | several points: their mean, or the largest |
+| `--projfrac-avg`, `--projfrac-int`, `--projfrac-max <min> <max> <step>`; `--projdist-avg`, `--projdist-int`, `--projdist-max` | several points: their mean, or the largest |
 | `--thickness <name>` | the thickness' file (`thickness`) |
 | `--projopt <stem>` | the grey matter by least squares (section 4) |
 | `--interp <name>` | `nearest` (default), `trilinear` or `tli`, `sinc`, `cubic` (three letters are enough) |

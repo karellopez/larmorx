@@ -212,7 +212,11 @@ fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> {
         }
     };
     var(r, "SUBJECTS_DIR")?;
-    let home = var(r, "FREESURFER_HOME")?;
+    // (by default FreeSurfer's folder is asked for only where one of its icosahedra is read: FS-2023)
+    let home = match r.env.get("FREESURFER_HOME") {
+        None if !g.notices.reproduce() => String::new(),
+        _ => var(r, "FREESURFER_HOME")?,
+    };
     let mut sg = SurfGlobals::default();
     let mut o = options::parse(g, r, &mut env, &mut sg, &left[1..])?;
     options::check(g, r, &env, &mut o)?;

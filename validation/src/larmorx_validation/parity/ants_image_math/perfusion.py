@@ -149,6 +149,96 @@ add(f"{Q}/defaults", Q, "a 4D difference, the help's parameters: ANTs aborts for
 add(f"{Q}/parameters", Q, "a 3D difference, TI2 and SliceDelay given", "PASLQuantifyCBF", "{gen:asl-ratio-3d}", M0, "TI2=1700", "SliceDelay=20", dim="3", expect="error", fix_expect=functools.partial(_check_quantified, 1700.0, 20.0))  # fmt: skip
 add(f"{Q}/unknown-parameter", Q, "a parameter ANTs does not know and ignores (ANTS-205)", "PASLQuantifyCBF", "{gen:asl-ratio}", M0, "TI3=1", expect="error", silent_ok=("ANTS-203", "ANTS-205"))  # fmt: skip
 
+# Known flows (2026-12-24): where ANTs gives nothing to compare with, or something else than the
+# model it states, series made by the published equations from a flow that is known, with noise.
+PAIRS, NOISE = 100, 2.0
+
+
+def _true_flow() -> np.ndarray:
+    """20 to 80 ml/100 g/min, along the first axis."""
+    x = np.linspace(20, 80, SHAPE[0])
+    return np.broadcast_to(x[:, None, None], SHAPE)
+
+
+def _lost(model: str) -> np.ndarray:
+    """The label's difference from the control for the true flow, per unit of the equilibrium
+    magnetization: PASL as Wong et al. (1998, QUIPSS II), pCASL as Wang et al. (2005)."""
+    f = _true_flow() / 6e6 / 0.9  # ml/100 g/min to 1/ms, over lambda
+    z = np.arange(SHAPE[2])
+    if model == "PASL":
+        return 2 * 0.95 * 600.0 * np.exp(-(600.0 + 42.0 * z) / 1650.0) * f
+    if model == "pCASL":
+        return 2 * 0.85 * 1650.0 * (np.exp(-700 / 1650) - np.exp(-2800 / 1650)) * f
+    return 2 * 0.95 * 700.0 * np.exp(-(1900.0 + 45.0 * z) / 1664.0) * f
+
+
+def _equilibrium() -> np.ndarray:
+    return np.random.default_rng(118).uniform(900, 1500, SHAPE)
+
+
+@builder("asl-truth-m0")
+def _(t):
+    """The equilibrium image of the series made from a known flow."""
+    put_series(_equilibrium(), t)
+
+
+def _known_series(model: str, seed: int) -> np.ndarray:
+    r = np.random.default_rng(seed)
+    m0, n = _equilibrium(), 2 * PAIRS
+    drift = 1 + 0.003 * np.sin(np.arange(n) * 0.05)
+    d = 0.8 * m0[..., None] * drift + r.normal(0, NOISE, (*SHAPE, n))
+    d[..., 1::2] -= (m0 * _lost(model))[..., None]
+    return d
+
+
+@builder("asl-truth-pasl")
+def _(t):
+    """100 pairs of a pulsed labelling made from a known flow, a drift and noise."""
+    put_series(_known_series("PASL", 119), t, 2.5)
+
+
+@builder("asl-truth-pcasl")
+def _(t):
+    """100 pairs of a pseudo-continuous labelling made from a known flow, a drift and noise."""
+    put_series(_known_series("pCASL", 120), t, 4.0)
+
+
+@builder("asl-truth-difference")
+def _(t):
+    """100 differences of a pulsed labelling made from a known flow, with noise."""
+    r = np.random.default_rng(121)
+    d = (_equilibrium() * _lost("QUIPSS"))[..., None]
+    put_series(d + r.normal(0, NOISE * 2**0.5, (*SHAPE, PAIRS)), t, 2.5)
+
+
+def _check_truth(model: str, args, outputs, tmp):
+    """The flow found against the flow the series was made from, beside what the noise allows."""
+    found = _data(outputs[0])
+    # PASLQuantifyCBF gives one flow a difference, in ml/100 g/min; the others their mean in 1/ms.
+    found = found.mean(-1) if model == "QUIPSS" else found * 6e6
+    true = _true_flow()
+    allowed = NOISE * (2 / PAIRS) ** 0.5 / (_equilibrium() * _lost(model)) * true
+    error = float(np.sqrt(np.mean((found - true) ** 2)))
+    by_noise = float(np.sqrt(np.mean(allowed**2)))
+    bias = float(np.mean(found - true))
+    ok = error < 1.15 * by_noise and abs(bias) < 4 * by_noise / true.size**0.5
+    detail = (
+        f"a flow of 20 to 80 ml/100 g/min found with an error of {error:.2f} (the noise alone "
+        f"gives {by_noise:.2f}) and a mean {bias:+.3f} beside it"
+    )
+    theirs = tmp / "ants" / outputs[0].name
+    if theirs.exists():
+        ratio = float(np.median(_data(theirs) * 6e6 / true))
+        detail += f"; ANTs' flow is {ratio:.3g} times the true one"
+    return ok, detail, f"{error:.3g}"
+
+
+KNOWN = "a known flow, 100 pairs with noise"
+M0_TRUE = "{gen:asl-truth-m0}"
+for op, short in (("PASL", "pasl"), ("pCASL", "pcasl")):
+    add(f"{P}/{short}/truth", P, f"{KNOWN} (ANTS-200, ANTS-201)", op, f"{{gen:asl-truth-{short}}}", "1", M0_TRUE, stdout=True, maths=True, fix_expect=functools.partial(_check_truth, op))  # fmt: skip
+add(f"{Q}/truth", Q, f"{KNOWN}: ANTs aborts for every image (ANTS-203)", "PASLQuantifyCBF", "{gen:asl-truth-difference}", M0_TRUE, expect="error", fix_expect=functools.partial(_check_truth, "QUIPSS"))  # fmt: skip
+
 R = "transfer-ratio"
 add(f"{R}/whole", R, "ratios below 0 and above 1, both images 0 (ANTS-202)", "MTR", M0, "{gen:mt-on}", dim="3")  # fmt: skip
 add(f"{R}/mask", R, "with a mask", "MTR", M0, "{gen:mt-on}", "{gen:mt-mask}", dim="3")
@@ -185,11 +275,16 @@ add(f"{I}/control-only", I, "the control series without the label's: ANTs aborts
 
 
 def _check_slice_times(rtol: float, args, outputs, _tmp):
-    """ANTS-199: the smooth courses at the start of each volume, but near the ends."""
+    """ANTS-199: the smooth courses' true values at the start of each volume, but near the ends."""
     r = np.random.default_rng(117).uniform(0, 6, SHAPE)
     expected = 100 + 10 * np.sin(np.arange(24) * 2.4 * 0.35 + r[..., None])
     got = _data(outputs[0])
-    return _close(got[..., 5:-5], expected[..., 5:-5], "the courses themselves", rtol)
+    ok, _, value = _close(got[..., 5:-5], expected[..., 5:-5], "", rtol)
+    error, before = (np.abs(x - expected)[..., 5:-5].max() for x in (got, _data(args[3])))
+    detail = (
+        f"at most {error:.3g} beside the courses' true values of 90 to 110 (before: {before:.3g})"
+    )
+    return ok, detail, value
 
 
 K = "slice-timing"

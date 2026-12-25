@@ -11,6 +11,7 @@ originals, what larmorx does with it, and how that is known. The pages are never
 | `completeness_probe.py` | runs of an original and of larmorx on the same small input, compared by the bytes they write |
 | `ants.py` | ANTs' 13 programs: `docs/completeness/ants.md` |
 | `image_math_operands.py` | a working command line for each ImageMath operation larmorx does not have yet |
+| `place_surface.py` | FreeSurfer's `mris_place_surface`: `docs/completeness/freesurfer-mris-place-surface.md` (closed to FreeSurfer clean-room implementers: it reads FreeSurfer's source for the options' names) |
 
 ```bash
 source scripts/orchestration/env.sh
@@ -36,9 +37,30 @@ About three minutes with 3 jobs. `--no-runs` gives the rows that need no run.
 - **Dimensions and image kinds, formats read and written**: runs of both programs on small images
   (1 to 5 dimensions; scalar, vector and tensor images; every extension an image reader or writer of
   the oracle's ITK build registers, in 2D, 3D and 4D).
+- **Formats** are written from floats, from 8-bit integers and by ThresholdImage in its own type, and
+  read back from ANTs' files, or from another program's where ANTs cannot read its own or writes
+  memory into them (`FOREIGN`). Formats no file is at hand for (Bruker, GE Signa) are rows too.
+- **Where ANTs itself fails** the row is not complete by that alone: `dead` needs the line of ANTs' or
+  ITK's source that refuses whatever is given (`DEAD`; the script stops when a line has gone), else it
+  is `unproved`. **`memory`**: the files differ, and so do two runs of ANTs with its memory filled
+  differently.
 - **"cases"** counts the parity suites' cases that compare a result (those that expect a failure do
   not count). An option in "no case" may well work: nothing proves it.
 - The last part of the page lists the places where larmorx's own code answers "not supported".
+
+## Where `mris_place_surface`'s rows come from
+
+A row for every option the program's parser compares. **"cases"** counts the comparisons that use it: the recorded calls of
+recon-all, and the probe's lists (`validation/probes/fs-place-surface/`; the validation record must hold no failure, or the script
+stops). An option none of them uses is tried on a small placement by both programs, the exit status, the messages and the files
+compared. The release example `fs_place_surface_golden` (`cargo build --release -p larmorx-freesurfer-cortex --examples`) names
+the cases.
+
+    scripts/orchestration/boxed.sh 12 python -P validation/investigations/completeness/place_surface.py \
+        --larmorx crates-freesurfer/target/release/larmorx-freesurfer
+
+One minute. The first page (2026-12-24) found 18 options no case used: 17 behave as FreeSurfer's (three of them refused alike by
+both), `--debug-vertex` is never given to the official program.
 
 ## Another family
 

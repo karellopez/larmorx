@@ -1,0 +1,22 @@
+ds000005-sub-01-classic 0035-mris_sphere t4: FreeSurfer 147.65 s, port 32.10 s
+ds000005-sub-01-classic 0060-mris_sphere t4: FreeSurfer 945.18 s, port 75.52 s
+ds000005-sub-01-classic 0057-mris_curvature t4: FreeSurfer 44.50 s, port 9.54 s
+ds000005-sub-01-classic 0033-mris_inflate t4: FreeSurfer 21.09 s, port 15.41 s
+ds000005-sub-01-classic 0010-mri_normalize t4: FreeSurfer 96.34 s, port 32.71 s
+ds000005-sub-01-classic 0018-mri_normalize t4: FreeSurfer 148.92 s, port 68.87 s
+ds000005-sub-01-classic 0113-mri_label2label t4: FreeSurfer 6.62 s, port 1.44 s
+ds000005-sub-01-classic 0085-mris_curvature_stats t4: FreeSurfer 1.00 s, port 1.29 s EXIT DIFFERS
+ds000005-sub-01-classic 0102-mris_anatomical_stats t4: FreeSurfer 1.62 s, port 1.56 s EXIT DIFFERS
+TOTAL t4: 9 steps; FreeSurfer 1412.9 s (median rounds 1412.9), port 238.4 s (median 238.4); exits ok False
+ds000005-sub-01-classic 0033-mris_inflate t1: FreeSurfer 34.42 s, port 20.08 s
+ds000005-sub-01-classic 0057-mris_curvature t1: FreeSurfer 47.75 s, port 14.61 s
+ds000005-sub-01-classic 0010-mri_normalize t1: FreeSurfer 116.85 s, port 38.57 s
+ds000005-sub-01-classic 0113-mri_label2label t1: FreeSurfer 13.66 s, port 2.82 s
+ds000005-sub-01-classic 0035-mris_sphere t1: FreeSurfer 217.43 s, port 72.63 s
+ds000005-sub-01-classic 0033-mris_inflate t8: FreeSurfer 26.84 s, port 20.11 s
+ds000005-sub-01-classic 0057-mris_curvature t8: FreeSurfer 49.81 s, port 11.83 s
+ds000005-sub-01-classic 0010-mri_normalize t8: FreeSurfer 98.27 s, port 30.10 s
+ds000005-sub-01-classic 0113-mri_label2label t8: FreeSurfer 8.68 s, port 2.07 s
+ds000005-sub-01-classic 0035-mris_sphere t8: FreeSurfer 208.32 s, port 72.85 s
+TOTAL t1: 5 steps; FreeSurfer 430.1 s (median rounds 430.1), port 148.7 s (median 148.7); exits ok True
+TOTAL t8: 5 steps; FreeSurfer 391.9 s (median rounds 391.9), port 137.0 s (median 137.0); exits ok True

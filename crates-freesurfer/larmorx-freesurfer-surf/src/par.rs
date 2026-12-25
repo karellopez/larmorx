@@ -334,6 +334,34 @@ pub fn cut<'a, T>(s: &'a mut [T], parts: &[(usize, usize)]) -> Vec<&'a mut [T]> 
     out
 }
 
+/// `out` extended by `f(state, k)` for `k` in `0..n`, in order, computed on up to `threads` threads
+/// and written where they stay (relay 82 of track D: a record of a few hundred bytes made once, not
+/// zeroed first and gone over again); `state` is one thread's own scratch, made by `init`, which
+/// must not carry anything from one `k` to the next. The result is the one thread's at any count.
+pub(crate) fn extend<T, S, I, F>(threads: usize, out: &mut Vec<T>, n: usize, init: I, f: F)
+where
+    T: Send,
+    I: Fn() -> S + Sync + Send,
+    F: Fn(&mut S, usize) -> T + Sync + Send,
+{
+    use rayon::iter::{
+        IndexedParallelIterator, IntoParallelIterator, ParallelExtend, ParallelIterator,
+    };
+    if threads <= 1 || n < MIN_PARALLEL {
+        let mut state = init();
+        out.extend((0..n).map(|k| f(&mut state, k)));
+        return;
+    }
+    pool(threads).install(|| {
+        out.par_extend(
+            (0..n)
+                .into_par_iter()
+                .with_min_len(n.div_ceil(2 * threads))
+                .map_init(init, |state, k| f(state, k)),
+        );
+    });
+}
+
 /// `f(lo, hi, item)` for each part with its own item (views of the outputs cut at the part's
 /// bounds), each part on its own thread (relay 73: the pool's, [`run_all`]); the results in the
 /// parts' order. Each call writes only its own views, so the outputs are the one thread's at

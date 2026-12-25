@@ -21,7 +21,7 @@ use larmorx_freesurfer_core::run::Settings;
 use larmorx_freesurfer_volumes::csh::{Shell, dirname, split_output};
 use larmorx_freesurfer_volumes::script::{Flow, Sh, reason};
 
-use super::{sources, value};
+use super::value;
 
 /// The script's name.
 pub const NAME: &str = "mri_mergelabels";
@@ -54,7 +54,7 @@ fn main(sh: &mut Sh, args: &[String]) -> Flow {
         let _ = sh.out.write_all(USAGE.as_bytes());
         return Err(1);
     }
-    sources(sh)?;
+    sh.home(true)?;
     let mut inputs: Vec<String> = Vec::new();
     let mut output = None;
     let mut i = 0;

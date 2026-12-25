@@ -27,6 +27,7 @@ use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_core::mri::{Mri, types};
 use larmorx_fs_surf::columns::Columns;
 use larmorx_fs_surf::mesh::Mesh;
+use larmorx_fs_surf::shape::{self, Shape};
 use larmorx_fs_surf::surface::Surface;
 use larmorx_fs_surf::write::mris_write;
 
@@ -73,12 +74,6 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
 fn usage(p: &mut Process) {
     let name = p.progname.clone();
     p.put_out(&[b"USAGE: ", &name[..], b" \n", USAGE].concat());
-}
-
-/// What larmorx cannot do yet: one line, exit status 1.
-fn not_yet(p: &mut Process, what: &str) -> Stop {
-    p.put_err(format!("larmorx does not {what} yet\n").as_bytes());
-    Stop::Exit(1)
 }
 
 /// §1.3: what is wrong with the options. (With replacements alone, the program only replaces.)
@@ -394,34 +389,47 @@ fn run(p: &mut Process, o: &mut Options) -> Result<i32, Stop> {
     }
     if let Some(name) = &o.surface {
         p.put_out(&[b"Creating surface ", &name[..], b"\n"].concat());
-        surface(p, o, &out, name)?;
+        surface(p, o, &out, name, threads)?;
     }
     total(p, o, &out, count)
 }
 
 /// §3.22: the surface between the voxels of the mask's value and the others.
-fn surface(p: &mut Process, o: &Options, m: &Mri, name: &[u8]) -> Result<i32, Stop> {
+fn surface(
+    p: &mut Process,
+    o: &Options,
+    m: &Mri,
+    name: &[u8],
+    threads: usize,
+) -> Result<i32, Stop> {
     let size = [m.geom.width, m.geom.height, m.geom.depth];
     let set = {
         let (v, on) = (Values::of(m).ok_or(CRASHED)?, o.inside as f32);
         Bits::of_values(size, &v, |v| v == on)
     };
-    let mut made = tessellation::tessellate(p, &set)?;
+    let made = tessellation::tessellate(p, &set)?;
     let at = tessellation::positions(p, &made, &m.geom)?;
-    if o.surface_passes > 0 {
-        return Err(not_yet(p, "smooth surfaces (mri_binarize --surf-smooth)"));
-    }
-    if tessellation::folds_on_itself(&at, &made.faces) {
-        // (FreeSurfer moves the vertices whose faces' directions cancel out)
-        let what = "write a surface that touches itself (mri_binarize --surf)";
-        return Err(not_yet(p, what));
+    let folds = tessellation::folds_on_itself(&at, &made.faces);
+    let mut mesh = Arc::new(Mesh::new(at.len(), made.faces));
+    let mut at = Columns::from_triples(at.into_iter());
+    // (measuring moves the vertices whose faces' directions cancel out, and nothing else)
+    if folds || o.surface_passes > 0 {
+        let mut shape = Shape::new(mesh.clone(), shape::fours(&at), threads);
+        shape.measure(p)?;
+        shape.average_positions(o.surface_passes);
+        at = shape::columns(&shape.at);
     }
     if o.reverse {
         p.put_out(b"Reversing face order\n");
-        made.faces.iter_mut().for_each(|f| f.swap(0, 2));
+        let turned = mesh.faces().iter().map(|&[a, b, c]| [c, b, a]);
+        mesh = Arc::new(Mesh::new(mesh.vertices(), turned.collect()));
+        if folds || o.surface_passes > 0 {
+            let mut shape = Shape::new(mesh.clone(), shape::fours(&at), threads);
+            shape.measure(p)?;
+            at = shape::columns(&shape.at);
+        }
     }
-    let mesh = Arc::new(Mesh::new(at.len(), made.faces));
-    let mut s = Surface::new(mesh, Columns::from_triples(at.into_iter()));
+    let mut s = Surface::new(mesh, at);
     p.get_vol_geom(&m.geom, &mut s.geometry);
     mris_write(p, &s, name)
 }

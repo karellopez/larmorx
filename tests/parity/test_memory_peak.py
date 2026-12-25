@@ -1417,6 +1417,11 @@ MORE_CASES = [
     ("ImageMath", "4 {out}/o.nii.gz PASL {series} 1"),
     ("ImageMath", "4 {out}/o.nii.gz TimeSeriesInterpolationSubtraction {series} linear"),
     ("ImageMath", "4 {out}/o.nii.gz CompCorrAuto {series} {mask} 3"),
+    # ITK's other formats, written (2026-12-24); read, they need what NIfTI needs.
+    ("ImageMath", "3 {out}/o.nrrd m {fixed} 2"),
+    ("ImageMath", "3 {out}/o.mgz m {fixed} 2"),
+    ("ImageMath", "3 {out}/o.h5 m {fixed} 2"),
+    ("ImageMath", "3 {out}/o.tif m {fixed} 2"),
 ]
 
 
@@ -1457,10 +1462,14 @@ def _more_inputs(d: Path) -> dict[str, str]:
 
 def _stored(d: Path) -> dict[str, bytes]:
     """Each output file's contents (decompressed; a NIfTI file's four extension bytes after its
-    header aside, as ``validation/investigations/panel-ants/memory_real.py`` compares)."""
+    header aside, as ``validation/investigations/panel-ants/memory_real.py`` compares; an HDF5
+    file's datasets, not its times)."""
+    from larmorx_validation.parity.ants_format_files import opened
+
     out = {}
     for name, raw in _contents(d).items():
-        out[name] = raw[:348] + raw[352:] if name.endswith((".nii", ".nii.gz")) else raw
+        nifti = name.endswith((".nii", ".nii.gz"))
+        out[name] = raw[:348] + raw[352:] if nifti else opened(name, raw)
     return out
 
 
@@ -6788,6 +6797,12 @@ FS_WRITERS_CASES = [
     ("mri_segstats", "--seg bytes.mgz --in float.mgh --sum out.txt --regheader --id 50"),
     ("mri_binarize", "--i bytes.mgz --min -1 --o out.mgz"),
     ("mri_binarize", "--i float.mgh --match 50 60 --mask bytes.mgz --o out.mgz --uchar"),
+    ("mri_convert", "bytes.mgz --conform out.mgz"),
+    ("mri_convert", "float.mgh --conform_min -rt nearest out.mgz"),
+    ("mri_convert", "bytes.mgz -odt float out.nii.gz"),
+    ("mri_convert", "bytes.mgz -rl float.mgh -rt cubic out.mgh"),
+    ("mri_convert", "float.mgh -at t.xfm out.mgh"),
+    ("mri_convert", "bytes.mgz --fwhm 2 out.mgh"),
 ]
 
 

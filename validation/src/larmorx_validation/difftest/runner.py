@@ -161,6 +161,11 @@ UNDEFINED_DEFECTS: dict[str, str] = {
     "FS-2126": "the oldest DICOM loader's place of a file that does not tell it (memory never written)",
     "FS-2144": "the older DICOM loaders' directions of a file that does not tell them (another file's, or memory)",
     "FS-2139": "the older DICOM loader's b-value and field of view (memory never written)",
+    # wb_command's commands (difftest/tools/workbench.py)
+    "WB-15": "the normal beyond an open surface's border edge is what memory held",
+    "WB-21": "-match-maps without -column takes a map before the first one (memory)",
+    "WB-22": "a map that the region of bad vertices does not have is read from memory",
+    "WB-24": "a thickness for fewer vertices is read past its end (memory)",
 }
 
 #: A refusal that names its defect (``... an error (ANTS-160)``): larmorx refuses a class (a)

@@ -40,6 +40,10 @@ python -P whole_stream.py compare ds000005-sub-01-classic \
     --json steps.json --table steps.md
 ```
 
+`tree --fix NAME` gives one program larmorx's default while the others `reproduce`, and `run --from-step N` starts with the subject as the recording
+held it before its step N, with recon-all's flags from there on (`--flags`, by default `-autorecon2-wm -autorecon3`, from step 24, `mri_fill`): together, what one
+correction of one program does to a finished head.
+
 `--program NAME=<build>` takes one program from another build (a track's branch before its merge);
 `--freesurfer NAME` leaves one to FreeSurfer although larmorx has it. The licence file is read where
 the recording's environment says (`FS_LICENSE`), by FreeSurfer's programs only; it is never linked
@@ -194,6 +198,10 @@ chain to this size and then stays there.
   before FS-1461, at step 5.
 - `mri_ca_register`, left out here for its 40 minutes, gives FreeSurfer's files with the default on all six heads
   ([its record](../../../docs/validation/freesurfer-mri-ca-register.md)). The other corrections that the notices name change no file of this head.
+- **FS-1756** (since 2026-12-24, after this table): `mris_fix_topology` takes the faces that cut each other out of the file it writes. It changes that step's file on every
+  head; alone, it moves a finished head's surfaces by 0.03 to 0.08 mm, and leaves none of the crossings that FreeSurfer's finished left surfaces of
+  ds002422 have (three heads from step 24: [the numbers](../../../docs/findings/freesurfer-mris-fix-topology.md), section 10). The columns of `fix` above were
+  made before it.
 - [The nine steps](results/ds000005-corrections.md). The steps of the two whole runs: [ds000005](results/ds000005-fix.md),
   [ds000228](results/ds000228-fix.md).
 

@@ -1,0 +1,108 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.bbregister and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "bbregister"
+title = "a volume registered to a subject by its white surface"
+does = "Registers a volume of a subject, such as a functional one, to the subject's anatomy by the boundary between white and gray matter."
+about = """
+A rigid transform (or one of up to 12 parameters) is searched for that makes the volume's intensities differ most, and in the
+right direction, across the subject's white surface: brighter inside on a T1-weighted image, brighter outside on a T2-weighted or
+functional one. It starts from a registration given to it, or one it makes first (`mri_coreg`'s without a choice), and runs two passes of
+`mri_segreg`. The contrast must be said: `t1` or `t2`.
+
+fMRIPrep registers every functional series with it, sMRIPrep a T2-weighted image."""
+spec = "specs/bbregister.md"
+records = ["freesurfer-bbregister"]
+returns = "The transform from the volume to the subject's anatomy (`output`); its cost is in `log`, in the line `MinCost:`."
+subjects = true
+example = """
+start = lx.freesurfer.mri_coreg("boldref.nii.gz", subject="sub-01", subjects_dir="derivatives/freesurfer", output="init.lta")
+r = lx.freesurfer.bbregister("boldref.nii.gz", "sub-01", init_reg="init.lta", t2=True, dof6=True,
+                             subjects_dir="derivatives/freesurfer")
+r.output.matrix                                                        # 4 x 4, from boldref to the subject's T1
+"""
+
+[options]
+"--mov" = { is = "volume: The volume that is registered.", name = "moving", main = true }
+"--s, --subject" = { is = "str: The subject, by the name of its folder; the registration given as `init_reg` names one too.", name = "subject", place = true }
+"--lta" = { is = "transform: The registration.", name = "output", out = true, main = true }
+"--reg" = { is = "file: The registration as `register.dat` too; the command writes one beside `output` in any case.", name = "register_dat" }
+"--fslmat" = { is = "text: The registration as FSL's matrix.", name = "fsl_matrix", out = true }
+"--t1, --T1" = "flag: The white matter is brighter than the cortex."
+"--t2, --T2, --bold, --dti" = "flag: The cortex is brighter than the white matter."
+"--abs" = "flag: The cortex is brighter; the second pass takes the size of the difference alone."
+"--init-reg" = "transform: The registration it starts from."
+"--s-from-reg" = "file: Takes the subject from this registration."
+"--init-coreg" = "flag: Starts with `mri_coreg` (it does when nothing is said)."
+"--init-header, --regheader, --reg-header" = "flag: Starts with the scanner coordinates of the two."
+"--init-rr" = "flag: Starts with `mri_robust_register`."
+"--init-best" = { is = "flag: Tries the ways to start and goes on with the best.", off = "--no-init-best" }
+"--init-best-header" = "flag: One of the ways `init_best` tries: the scanner coordinates."
+"--init-best-rr" = "flag: The same: `mri_robust_register`."
+"--init-best-coreg" = "flag: The same: `mri_coreg`."
+"--init-reg-out" = "file: A copy of the registration it started with."
+"--int" = { is = "volume: A volume between the two, registered first: of the same place as the moving one, with more of the head.", name = "intermediate" }
+"--coreg-dof" = "int: The parameters of the first registration by `mri_coreg` (6)."
+"--coreg-ref-mask" = { is = "flag: That registration looks at the brain alone (it does where the subject has `aparc+aseg.mgz`).", off = "--no-coreg-ref-mask" }
+"--fsvol" = "str: The subject's volume that `init_rr` registers to (`brainmask`)."
+"--6" = { is = "flag: Six parameters, a rigid transform (it is).", name = "dof6" }
+"--9" = { is = "flag: Nine parameters: with three scales.", name = "dof9" }
+"--12" = { is = "flag: Twelve parameters: with three shears too.", name = "dof12" }
+"--frame" = "int: The frame of the moving volume that is registered (0)."
+"--mid-frame" = "flag: The frame in the middle."
+"--template-out" = { is = "volume: That frame.", out = true }
+"--fwhm" = "float: That frame is smoothed first, by so many mm (the program `mri_fwhm` must be found)."
+"--gm-proj-frac" = "float: Reads the gray matter at this part of the thickness outside the white surface (0.5)."
+"--gm-proj-abs" = "float: Reads it at this distance in mm instead."
+"--wm-proj-abs" = "float: Reads the white matter so many mm inside (2)."
+"--proj-abs" = "float: The same distance for both."
+"--surf" = "str: The name of the surface (`white`)."
+"--lh-only" = "flag: The left hemisphere alone."
+"--rh-only" = "flag: The right hemisphere alone."
+"--label" = "label: Only the vertices of this label."
+"--mask" = "file file: The left and the right hemisphere's masks: the vertices that count."
+"--epi-mask" = { is = "flag: Leaves out the regions where a functional image loses its signal.", off = "--no-epi-mask" }
+"--no-cortex-label" = "flag: The vertices outside the cortex count too."
+"--vsm" = { is = "volume: A voxel-shift map: the volume's distortion is corrected while it is read.", name = "voxel_shift_map" }
+"--vsm-pedir" = "int: The axis of that map: 1, 2 (it is) or 3, negative for the other direction."
+"--vsm-reg" = "file: The registration of that map to the volume."
+"--vsm-mul" = "float: The map times this number."
+"--include-zero-voxels" = { is = "flag: Voxels of 0 count too.", off = "--no-include-zero-voxels" }
+"--target-volume" = "volume: The volume the registration is to, instead of the subject's own."
+"--nearest" = "flag: The nearest voxel's value."
+"--trilinear, --trilin" = "flag: Between the voxels (it is)."
+"--slope1" = "float: How sharply the first pass takes the difference (0.5)."
+"--slope2" = "float: The same for the second pass (0.5)."
+"--offset2" = "float: The difference, in percent, that costs nothing in the second pass (0)."
+"--brute1max" = "float: The first pass tries shifts and rotations up to this, in mm and degrees (4)."
+"--brute1delta" = "float: In steps of this (4)."
+"--subsamp1" = "int: The first pass reads one vertex of so many (100)."
+"--no-brute2" = "flag: The second pass tries nothing around its start."
+"--no-pass1" = "flag: No first pass."
+"--nsub, --subsamp" = "int: The second pass reads one vertex of so many (1)."
+"--nmax" = "int: The second pass's rounds at most (36)."
+"--tol, --tolf" = "float: The second pass ends when the cost changes by less than this part of it (1e-8)."
+"--tol1d" = "float: The same for the search along one line (0.001)."
+"--rand-init" = "float: Starts from a random shift and rotation up to this."
+"--no-save-cur-reg" = "flag: The second pass does not keep its registration on the way."
+"--initcost" = { is = "text: The cost of the registration it started with, as text.", out = true }
+"--rms" = { is = "text: How far the registration moves the surface from its start, in mm, as text.", out = true }
+"--rms0" = { is = "text: The same distance as the second pass measures it, from its own start, as text.", out = true }
+"--init-surf-cost" = "str: The name's beginning of files that hold each vertex's cost at the start."
+"--init-surf-cost-only" = "flag: Ends after those."
+"--surf-cost" = "str: The name's beginning of files that hold each vertex's cost at the end."
+"--surf-con" = "str: The same for each vertex's contrast."
+"--o" = { is = "volume: The moving volume on the subject's grid.", name = "resampled", out = true }
+"--cost-fail" = "float: Ends as a failure when the final cost is above this."
+"--tmp, --tmpdir" = "folder: The folder for what it writes on the way, which it keeps."
+"--no-cleanup, --nocleanup" = { is = "flag: Keeps that folder.", name = "keep_temporary" }
+"--nolog" = "flag: No log beside the registration."
+
+[left_out]
+"--sd" = "`subjects_dir`"
+"--threads, --nthreads" = "`n_threads`"
+"--init-fsl, --init-spm, --init-best-fsl, --init-best-spm, --fsl-dof, --fsl-bet-mov, --no-fsl-bet-mov, --fsl-swap-trans, --spm-nii" = "start with a program of FSL's or SPM's, which larmorx does not have: use the command line"
+"--feat" = "names the inputs and outputs by FSL's folder: use the command line"
+"--cleanup, --clean-up" = "what it does without a word"
+"--debug" = "the shell's trace"
+"-h, -u, -help, --help, -usage, --usage, -version" = "FreeSurfer's texts"

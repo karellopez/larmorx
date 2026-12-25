@@ -156,7 +156,7 @@ fn check(cases: Vec<Case>, run: Run, d: &Digests) {
 const HELPERS: Digests = Digests {
     official: "8fdd6fe23653c198eddd4969b67b00c462351a88b04350d6193aadab878065cf",
     official_quick: "c6308d3f5f33c45c23cdd668b26f4cf51f42f43d2a338a29f16d5e967f830fdd",
-    fix: "851d4a263454ecf05d037b236d2621b4172cdf6bc11874361047251a37df5997",
+    fix: "e19333ac42ba56e1ac26921259ab7db9994e58c69d13415215c23b548143f78b",
     fix_quick: "4786bbfc53a3d980a1fa20c21bd60b20767c5f887380eaca50dc6ece98ba0710",
 };
 const RECORDS: Digests = Digests {
@@ -234,7 +234,7 @@ const RANDOM_LAST: Digests = Digests {
 const LONG: Digests = Digests {
     official: "8dc882509137b61dcecd8d44f1a17dcc529180a7783870429eb24f0b84e6b95d",
     official_quick: "6f84f96c6070872d968bf8dab043c02243e6eb5cad28c869100ccf33a272cbb2",
-    fix: "a6e22e623ac33c50a1fa727ce25a3b5a8b9c55d242647a3b070ae9f417d41df7",
+    fix: "191ada96ee61bf5cd41501caa2f8122684011c7faad4e4938a930e33b8a122b0",
     fix_quick: "bcb968ea65b3bef0b47f2db5e1b1b26fa880de3ca73b2946b6a4fad35df0f0ce",
 };
 const LONG_RUNS: Digests = Digests {

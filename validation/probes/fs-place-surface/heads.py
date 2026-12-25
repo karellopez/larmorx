@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Every recorded call of mris_place_surface (recon-all's, six heads, two streams) replayed with the port.
+"""Every recorded call of mris_place_surface (recon-all's: six heads in two streams, one with a T2) replayed with the port.
 
     scripts/orchestration/boxed.sh 12 python -P validation/probes/fs-place-surface/heads.py \
         <larmorx-freesurfer> --mode reproduce|fix --threads 1 --jobs 4 --work <folder> \
@@ -26,14 +26,17 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import prog  # noqa: E402
+from larmorx_validation.freesurfer.recording import Recording  # noqa: E402
 
 MASKS = [
     (r"VMPeak = \d+", "VMPeak = #"),
     (r"VmPeak +\d+", "VmPeak #"),
-    (r"[0-9.]+ +minutes", "# minutes"),
+    (r" *[0-9.]+ +minutes", " # minutes"),
     (r"finished in +[0-9.]+ min", "finished in # min"),
     (r"host= *\S+,", "host=#,"),
     (r"--threads \d+", "--threads #"),
+    # the clock of the placement on a second image
+    (r"^(Creating \w+ distance volumes t=|t = | +vno = \d+, t = |CPTL: t = )\S+$", r"\1#"),
 ]
 DROP = re.compile(
     r"vertices more than 2 sigmas|^@#@FSTIME|^@#@FSLOADPOST|^setenv SUBJECTS_DIR|^cd "
@@ -95,16 +98,17 @@ def main(argv: list[str] | None = None) -> int:
         for p in runs.iterdir()
         if not p.name.endswith("-1thread") and (p / "record").is_dir()
     ):
-        listed = subprocess.run([*replay, "steps", run], check=True, capture_output=True, text=True)
-        steps = [x.split()[0] for x in listed.stdout.splitlines()
-                 if x.split()[1:2] == ["mris_place_surface"]]  # fmt: skip
-        for k, step in enumerate(steps):
-            placed = k < 6
+        for s in Recording(runs / run).steps:
+            if s.program != "mris_place_surface":
+                continue
+            step = str(s.index)
+            placed = not {"--curv-map", "--area-map", "--thickness"} & set(s.argv)
             if a.which == "all" or placed == (a.which == "placements"):
-                calls.append((run, step, placed))
+                on = s.argv[s.argv.index("--mmvol") + 2] if "--mmvol" in s.argv else ""
+                calls.append((run, step, placed, on))
 
-    def one(call: tuple[str, str, bool]) -> tuple[bool, str]:
-        run, step, placed = call
+    def one(call: tuple[str, str, bool, str]) -> tuple[bool, str]:
+        run, step, placed, on = call
         name = work / f"{run}-{step}"
         me = shlex.join([sys.executable, "-P", str(Path(__file__).resolve()), "--port", f"{name}.out",
                          str(a.port.resolve()), str(a.threads), a.mode])  # fmt: skip
@@ -116,6 +120,7 @@ def main(argv: list[str] | None = None) -> int:
         text = stream(runs, run, Path(f"{name}.out")) if placed else ""
         ok = said.startswith("REPRODUCED;") and (not placed or "SAME" in text)
         kind = "placement" if placed else "map"
+        text += f" (on the {on} image)" if on else ""
         return ok, f"{run} {step} {kind}: {said} {text}".rstrip()
 
     bad = 0

@@ -605,6 +605,10 @@ defects! {
         "-volume-to-surface-mapping converts the ends of the box of voxels around a vertex to 32-bit integers without a check: beyond 2147483647 voxels the box is empty and the vertex gets 0";
     WB_24 = "WB-24", "wb_command", true,
         "-volume-to-surface-mapping -myelin-style does not compare the thickness metric's number of vertices with the surface's: missing ones are read from the memory behind it";
+    WB_25 = "WB-25", "wb_command", true,
+        "a triangle whose corners lie on one line can get an inside from the rounding of single precision: it then counts as a half-plane, and points far from it get its distance, side or weights";
+    WB_26 = "WB-26", "wb_command", true,
+        "distances along a surface from a vertex that lies on the line of the edge across from it, straight over that edge, count only their part along the edge: the vertex beyond it seems nearer than it is";
     SDC_12 = "SDC-12", "sdcflows", true,
         "ReorientImageAndMetadata checks the upper-cased orientation code but reorients to the code as given, so a lower-case one fails in nibabel";
     SDC_14 = "SDC-14", "sdcflows", true,
@@ -1243,6 +1247,48 @@ defects! {
         "an image of several values per voxel (vectors, tensors) read where a scalar image is expected gives, without a word, one gray value of the first three or four of them";
     ITK_125 = "ITK-125", "ITK", true,
         "an AzimuthElevationToCartesianTransform read from a file maps through a default spherical grid: its geometry is not among the parameters a file holds";
+    ITK_126 = "ITK-126", "ITK", true,
+        "a MetaImage whose voxels are stored as text with several channels gets one value per voxel only, the rest of its memory unwritten; with BinaryDataByteOrderMSB = True the bytes of the values read from the text are swapped; and a program of another dimension than the file's crashes on such a file";
+    ITK_127 = "ITK-127", "ITK", true,
+        "a VTK file whose SCALARS line stands without a LOOKUP_TABLE line, which the format allows, is refused when its binary data hold no end of a line";
+    ITK_128 = "ITK-128", "ITK", true,
+        "the 32-bit integers (LWORD) of a Stimulate file are read as 16-bit ones: other values";
+    ITK_129 = "ITK-129", "ITK", true,
+        "an image of an unsigned type is written to a Stimulate file, which has none, with an empty dataType: nothing can read it back";
+    ITK_130 = "ITK-130", "ITK", true,
+        "a Stimulate file named without a folder looks for its voxels in the root folder, so a file written in the current folder cannot be read there";
+    ITK_131 = "ITK-131", "ITK", true,
+        "a 4D image written as MGH or MGZ holds its first volume and then the computer's memory, under a header of one frame; a 2D one has a depth of 0 and memory instead of its voxels";
+    ITK_132 = "ITK-132", "ITK", true,
+        "the frames of an MGH or MGZ file (the volumes of a series) are read as channels of one 3D image: a scalar program gets one gray value of the first three or four volumes";
+    ITK_133 = "ITK-133", "ITK", true,
+        "a file name with another dot before .mgh (sub-01.mean.mgh) is not written: ITK finds no writer for it and the program aborts";
+    ITK_134 = "ITK-134", "ITK", true,
+        "images of 32-bit integers can be neither written to nor read from GIPL files, which have the types: the program aborts after the header";
+    ITK_135 = "ITK-135", "ITK", true,
+        "an image written to a format without a place for the direction (VTK, GIPL, MRC, Stimulate, TIFF, PNG, JPEG, BMP) loses it without a word: read back, it lies elsewhere";
+    ITK_136 = "ITK-136", "ITK", true,
+        "a VTK, GIPL, MRC or MGH file that ends before its last voxel is read without a word: the missing voxels are whatever the memory holds";
+    ITK_137 = "ITK-137", "ITK", true,
+        "a big-endian MRC file read into an image of fewer dimensions swaps bytes beyond the image: the program crashes";
+    ITK_138 = "ITK-138", "ITK", true,
+        "the spacing written to a JPEG file as dots per centimetre has no unit: read back, the spacing is 1";
+    ITK_139 = "ITK-139", "ITK", true,
+        "the palette of a BMP file with the old header of 12 bytes is read with four bytes an entry instead of three: other colours";
+    ITK_140 = "ITK-140", "ITK", true,
+        "a TIFF file of 32-bit integers is never read: the image holds what was in the memory";
+    ITK_141 = "ITK-141", "ITK", true,
+        "in a TIFF file with thumbnails or masks among its pages, each page after one is placed a page too far, the last ones outside the image: memory is overwritten";
+    ITK_142 = "ITK-142", "ITK", true,
+        "a gray TIFF image with an alpha channel gives the first half of each row, gray and alpha values in turn";
+    ITK_143 = "ITK-143", "ITK", true,
+        "a 2D image written as LSM lacks the block of its format, and with it the spacing: it is read back as a TIFF file with spacing 1";
+    ITK_144 = "ITK-144", "ITK", true,
+        "16-bit voxels are written to a BioRad file with their bytes swapped: read back, by ITK too, they are other numbers";
+    ITK_145 = "ITK-145", "ITK", true,
+        "the voxel sizes in the notes of a BioRad stack are looked for inside the voxels, and dropped when the note of another variable follows them";
+    ITK_146 = "ITK-146", "ITK", true,
+        "a volume written as a PNG file, or a series as an LSM file, keeps its first slice only, and nothing says so";
     FS_01 = "FS-01", "FreeSurfer", true,
         "the error messages most of FreeSurfer's library prints (its C-style errors: ErrorPrintf, ErrorExit, ErrorReturn) end with a NUL byte before their newline, on standard error and in the error log, so recon-all.log and other logs that capture them read as binary files to grep and text tools";
     FS_02 = "FS-02", "FreeSurfer", true,
@@ -4223,6 +4269,10 @@ defects! {
         "mris_fix_topology -edge_table 1: when an edge whose list of crossing edges is incomplete (more than 1,000) is tested after another edge was added in the same pass, the crossing test revises its arc set before it was ever made (a null pointer): FreeSurfer ends with a segmentation fault (status 139); larmorx makes the set by default (the test then answers as on any other edge), reproduce: status 139, noted";
     FS_1577 = "FS-1577", "FreeSurfer", true,
         "mris_fix_topology with FREESURFER_intersectDefectEdges_old and _new both set checks its two crossing tests against each other and, when they disagree, prints a message and crashes on purpose (status 139; its further diagnostic lines, which print memory addresses, are not reproduced); larmorx keeps the one-by-one test's answer by default, reproduce: the message and status 139, noted";
+    FS_1756 = "FS-1756", "FreeSurfer", true,
+        "mris_fix_topology's last step takes the faces that cut each other out of other positions than those it writes: it reports none left and its file keeps them (14 to 754 pairs in recon-all's recorded files); corrected: taken out of the surface that is written (reproduce: FreeSurfer's file)";
+    FS_1759 = "FS-1759", "FreeSurfer", true,
+        "mri_em_register -trans 0, -max_angle 0 and fewer than one step (-steps, -s) make a search that never ends; larmorx looks at a range of one value once, and fewer than one step is an error, in both modes";
     FS_1800 = "FS-1800", "FreeSurfer", true,
         "labelling the thin white matter of the temporal lobe (mri_ca_label -tl): a sheet of white matter that reaches a face of the volume is continued outside it, in other memory";
     FS_1801 = "FS-1801", "FreeSurfer", true,
@@ -4483,6 +4533,8 @@ defects! {
         "mris_register -L with a classifier that has no colour table: FreeSurfer prints two errors and goes on with the label numbered 0, whatever name was given; larmorx ends with an error by default (rule B), noted; reproduce: FreeSurfer's registration";
     FS_2022 = "FS-2022", "FreeSurfer", true,
         "mris_register -L with a label that holds a vertex the surface does not have (or one far from the classifier's sphere): FreeSurfer reads outside its tables; larmorx ends with an error that names the vertex by default (rule B), noted; reproduce: a crash's status, 139";
+    FS_2023 = "FS-2023", "FreeSurfer", true,
+        "FreeSurfer's scripts (bbregister, mri_nu_correct.mni, vertexvol, pctsurfcon, seg2cc and others) and mri_vol2vol, mri_surf2surf and mri_label2label end at once where FREESURFER_HOME is not set (mri_vol2vol also without SUBJECTS_DIR), or the folder holds no sources.csh, although most calls read nothing there; larmorx asks for a folder only where it reads one of its files by default, without a notice (reproduce: FreeSurfer's messages and status 1)";
     FS_1461 = "FS-1461", "FreeSurfer", true,
         "mri_ca_normalize moves a control point whose neighbourhood is not uniform to the first uniform neighbour it finds, but gives the point the neighbour's row offset as its slice offset, so the point lands on another voxel than the one found uniform (and the region's intensity peak is taken there); larmorx moves it to the neighbour found by default (reproduce: FreeSurfer's voxel), noted when they differ";
     FS_1462 = "FS-1462", "FreeSurfer", true,
@@ -4899,6 +4951,8 @@ defects! {
         "mri_fwhm --median of a series that is not of floats takes, for the last slices of a frame, the first slices of the next frame into its window (after the last frame, memory outside the volume); larmorx repeats the frame's last slice, as for every other face, by default (reproduce: FreeSurfer's window; after the last frame the last slice), noted";
     FS_2232 = "FS-2232", "FreeSurfer", true,
         "mri_fwhm --ar2 of a volume of one frame has no variance, goes on without it and crashes; larmorx ends after the message by default, status 1 (reproduce: status 139), noted";
+    FS_2233 = "FS-2233", "FreeSurfer", true,
+        "mri_nu_correct.mni --mask with N4 (--ants-n4, recon-all's way) always ends with status 1: its script names the mask in a way AntsN4BiasFieldCorrectionFs does not know; larmorx gives it the mask by default (reproduce: FreeSurfer's end), noted";
     FS_1737 = "FS-1737", "FreeSurfer", true,
         "talairach_avi given a volume of 32-bit integers or of unsigned 16-bit integers ends with ERROR: mpr2mni305 failed and exit status 1 (its Analyze reader: unrecognized data type), although the volume is a head like any other; corrected: the volume is registered";
     FS_1738 = "FS-1738", "FreeSurfer", true,
@@ -4911,10 +4965,18 @@ defects! {
         "mri_segstats --reg and --regheader put the input into a volume of the segmentation's type: with a segmentation of whole numbers (every aseg) its values are rounded, with one of bytes also cut at 0 and 255, before their statistics";
     FS_1742 = "FS-1742", "FreeSurfer", true,
         "mri_concat --paired-* crashes where an earlier step (--combine, --mtx, --gmean, --asl, --rms) left an odd number of frames; larmorx ends with the program's own message for one, status 1";
+    FS_1743 = "FS-1743", "FreeSurfer", true,
+        "mri_convert --like of a volume of several frames makes a volume of one frame on the other's grid and writes the later frames past its end (a crash); larmorx gives every frame";
+    FS_1744 = "FS-1744", "FreeSurfer", true,
+        "mri_convert --downsample with a factor that does not divide the volume's extent reads voxels past the volume's end (a crash, or nothing seen: the values are not used); larmorx does not read them";
+    FS_1745 = "FS-1745", "FreeSurfer", true,
+        "mri_convert --like without a transform puts the input where its file says it lies: what the command line says of the input's voxel sizes, directions and centre (-iis, -iid, -io, -ic, -dic, --left-right-reverse, ...) is not seen; larmorx uses it";
     FS_1648 = "FS-1648", "FreeSurfer", true,
         "mris_label2annot takes a label's vertex number equal to the surface's number of vertices (one past the last) for a vertex and writes outside its memory (an abort, or what it holds of the first vertex changed, as its memory falls); larmorx ends with the program's own message for a vertex out of range and status 1 by default (reproduce: the point left out)";
     FS_1649 = "FS-1649", "FreeSurfer", true,
         "mris_label2annot with more than 1,000 label files writes over its own settings (the 1,001st label is read as the subjects folder, the next two as the hemisphere and the subject) and fails; larmorx reads every label by default (reproduce: FreeSurfer's failure)";
+    FS_1751 = "FS-1751", "FreeSurfer", true,
+        "mris_sphere whose output surface cannot be written (a folder that is not there) prints the writer's messages, then its usual last lines (mris_sphere done), and ends with status 0: a script goes on without the file; larmorx prints the same lines and ends with status 1 by default (reproduce: status 0)";
     FS_1940 = "FS-1940", "FreeSurfer", true,
         "mris_label2annot aborts (checked buffers) for a file's name of 1,000 bytes or more, a hemisphere's name of 15 or more and a line of its report of 1,024 or more (a vertex of some 200 labels), skips a label file found through the colour table whose name is that long, and prints no working folder of 2,000 bytes or more; larmorx keeps the whole text by default (reproduce: the aborts)";
     FS_1941 = "FS-1941", "FreeSurfer", true,

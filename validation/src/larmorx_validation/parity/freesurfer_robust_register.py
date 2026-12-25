@@ -16,7 +16,6 @@ it a few lines in a hundred differ in their last digits.
 
 from __future__ import annotations
 
-import os
 import re
 from pathlib import Path
 
@@ -61,9 +60,10 @@ def mask(text: str) -> str:
 
 SHAPE, VOXEL, CENTRE = (24, 26, 22), (2.0, 2.0, 2.0), (1.0, -2.0, 1.5)
 MOVED = np.array([[0.996, -0.05, 0.07, 1.5], [0.052, 0.998, -0.03, -1.0], [-0.068, 0.034, 0.997, 0.5], [0, 0, 0, 1]])  # fmt: skip
+STILL = np.eye(4)
 
 
-def scan(rng: np.random.Generator, shape=SHAPE, voxel=VOXEL, centre=CENTRE, axes=mgh.CORONAL, move=np.eye(4), noise=2.0, ratio=1.0) -> np.ndarray:  # fmt: skip
+def scan(rng: np.random.Generator, shape=SHAPE, voxel=VOXEL, centre=CENTRE, axes=mgh.CORONAL, move=STILL, noise=2.0, ratio=1.0) -> np.ndarray:  # fmt: skip
     """The made-up head on a grid, moved, with noise."""
     at = points(shape, voxel, centre, axes) @ move[:3, :3].T + move[:3, 3]
     v = contrast(rng, head(at), T1, noise)

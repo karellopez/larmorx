@@ -11,24 +11,20 @@ with ``--debug``.
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
 import numpy as np
 
-from larmorx_validation import oracle_cache
-from larmorx_validation.freesurfer_unit import freesurfer_env
 from larmorx_validation.oracle_cache.store import workspace
 from larmorx_validation.parity import freesurfer_mgh as mgh
 from larmorx_validation.parity.freesurfer_convert import geometry, lta, turned
-from larmorx_validation.parity.freesurfer_file_names import available, larmorx
-from larmorx_validation.parity.freesurfer_lines import Lines, folder, ids
+from larmorx_validation.parity.freesurfer_file_names import available
+from larmorx_validation.parity.freesurfer_lines import Lines
 from larmorx_validation.parity.freesurfer_robust_register import (
     CENTRE,
     MOVED,
     SHAPE,
     VOXEL,
-    decided,
     mask,
     scan,
     start,
@@ -204,7 +200,7 @@ LINES_OF = Lines(
     LINES,
     RANDOM,
     draw,
-    {"mask": mask, "memory": MEMORY, "crashes": CRASHES, "kept": KEPT},  # fmt: skip
+    {"mask": mask, "memory": MEMORY, "crashes": CRASHES, "kept": KEPT},
 )
 #: The scans of two people as sMRIPrep and recon-all take them: their files by a letter each.
 PEOPLE = {

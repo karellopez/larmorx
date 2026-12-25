@@ -71,7 +71,8 @@ class Request:
     ``spaces``: the standard spaces the results are written in; ``level``: ``"full"``, or
     ``"minimal"`` and ``"resampling"`` without those; ``reference``: how several T1w images become
     one (fMRIPrep's ``--subject-anatomical-reference``: ``"first-lex"``, ``"unbiased"``, or
-    ``"sessionwise"``, each session alone); ``skull_strip``: ``"force"``, ``"skip"`` or ``"auto"``;
+    ``"sessionwise"``, each session alone); ``memory``: what it may use (GB; ``None``: not said);
+    ``skull_strip``: ``"force"``, ``"skip"`` or ``"auto"``;
     ``command``: the words the run was started with, for its record."""
 
     dataset: Path
@@ -87,6 +88,7 @@ class Request:
     skull_strip: str = "force"
     skull_strip_template: Space = HEADS
     filters: Path | None = None
+    memory: float | None = None
     stop_on_error: bool = False
     command: tuple[str, ...] = ()
 
@@ -122,6 +124,7 @@ def run(request: Request) -> list[Outcome]:
     _LOGGER.info(
         "larmorprepx %s, %s threads: %s", __version__, r.settings.n_threads, _said(todo, r)
     )
+    _check_memory(r, todo)
     outcomes = [Outcome(k, 0.0, error=v) for k, v in problems.items()]
     for k, v in problems.items():
         _LOGGER.warning("%s is left out: %s", k, v)
@@ -243,6 +246,28 @@ def _spaces(r: Request) -> _Spaces:
             for s in written
         ),
     )
+
+
+def _check_memory(r: Request, todo: Sequence[Group]) -> None:
+    """Whether ``--mem`` is enough for the largest head: said, not refused, as it is an estimate."""
+    needed = {}
+    for g in todo:
+        try:
+            needed[g.name] = anatomy.memory(g.images["t1w"])
+        except (OSError, ValueError):  # a file that is no image: its participant fails and says so
+            continue
+    if not needed:
+        return
+    name = max(needed, key=lambda k: needed[k])
+    if r.memory is not None and needed[name] > r.memory:
+        _LOGGER.warning(
+            "%s needs about %.1f GB of memory and --mem gives %.1f: the system may stop it",
+            name,
+            needed[name],
+            r.memory,
+        )
+    else:
+        _LOGGER.info("memory: about %.1f GB at most (%s)", needed[name], name)
 
 
 def _said(todo: Sequence[Group], r: Request) -> str:

@@ -66,6 +66,7 @@ __all__ = [
     "anatomical_reference",
     "astray",
     "fit_anatomy",
+    "memory",
     "normalize",
     "programs",
     "segment_tissues",
@@ -522,6 +523,16 @@ def programs(images: Sequence[Path]) -> list[tuple[str, str, str]]:
     if len(images) > 1:
         needed.append(("freesurfer", "mri_robust_template", f"{len(images)} T1w images to average"))
     return needed
+
+
+def memory(images: Sequence[Path]) -> float:
+    """About how much memory the anatomy of ``images`` takes at its peak (GB, the brain extraction or the
+    normalisation): measured at 2.4 for a head of 12.6 million voxels and 2.7 for one of 14.7, the
+    templates' part included (docs/larmorprepx/comparison.md)."""
+    from larmorx.io import read_header
+
+    largest = max(int(np.prod(read_header(p).shape[:3])) for p in images)
+    return round(0.8 + 0.13 * largest / 1e6, 1)
 
 
 def fit_anatomy(

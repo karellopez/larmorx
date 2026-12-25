@@ -15,6 +15,7 @@ import argparse
 import itertools
 import json
 import os
+import resource
 import shutil
 import subprocess
 import time
@@ -104,7 +105,11 @@ def main() -> None:
                 out_dir=folder,
                 settings=settings,
             )
-            print(f"{case}: {time.perf_counter() - start:.0f} s", flush=True)
+            text = f"{case}: {time.perf_counter() - start:.0f} s"
+            if program.startswith("ants"):
+                peak = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss * 1024 / 1e9
+                text += f", ANTs' programs at most {peak:.2f} GB"
+            print(text, flush=True)
         return
     ways = {"fMRIPrep's": steps._normalization_recorded(run)["from_template"].files[0]}
     ways |= {f.parent.name: f for f in sorted(a.folder.glob("*/from_template.h5"))}

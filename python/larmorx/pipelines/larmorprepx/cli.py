@@ -222,7 +222,8 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--omp-nthreads", type=_count, metavar="N", help="the most one program may use")
     g.add_argument(
         "--mem", "--mem-mb", "--mem_mb", type=_gigabytes, metavar="MEMORY",
-        help="the memory it may use: 16G, or megabytes",
+        help="the memory it may use: 16G, or megabytes. The anatomy takes about 3G; the command says "
+        "so when this is less",
     )  # fmt: skip
     g.add_argument(
         "--templates", type=Path, metavar="FOLDER",
@@ -309,6 +310,7 @@ def _request(args: argparse.Namespace, words: Sequence[str]) -> Any:
         skull_strip=args.skull_strip_t1w,
         skull_strip_template=parse_space(args.skull_strip_template),
         filters=args.bids_filter_file,
+        memory=args.mem,
         stop_on_error=args.stop_on_first_crash,
         command=("larmorprepx", *words),
     )

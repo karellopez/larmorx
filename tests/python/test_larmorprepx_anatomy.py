@@ -426,11 +426,12 @@ def test_the_command(tmp_path, templates, capsys):
     out, work = tmp_path / "out", tmp_path / "work"
     line = [str(raw), str(out), "participant", "--anat-only", "--sloppy", "--n-threads", "4"]
     line += ["-w", str(work), "--templates", str(templates.folder)]
-    line += ["--output-spaces", "MNI152NLin2009cAsym:res-2", "T1w"]
+    line += ["--output-spaces", "MNI152NLin2009cAsym:res-2", "T1w", "--mem", "500"]
     assert cli.main(line) == 1
     said = capsys.readouterr().err
     assert "sub-02 is left out: no T1w image" in said and "sub-03 failed" in said
     assert "1 of 3 done" in said
+    assert "sub-01_ses-1 needs about 0.8 GB of memory and --mem gives 0.5" in said
     # The corrected defects by name; what each does is in the log
     assert "in the original programs corrected: " in said and "ITK-50" in said
     assert "k-means" not in said and "PIPE-96" in said

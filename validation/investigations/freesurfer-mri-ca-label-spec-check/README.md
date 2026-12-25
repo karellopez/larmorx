@@ -34,6 +34,7 @@ texts are elsewhere); everything between them is the model's.
 | `gsm.py`, `histnorm.py` | §5.20 `-gsmooth`, §5.19 `-histo-norm` |
 | `lap.py`, `edits.py`, `wmsa.py` | §5.2 `-f`, §5.6 `-e` and §5.7 `-expand`, §5.9 `-wmsa` |
 | `probs.py`, `aqueduct.py` | §5.15's images, `-mri` and `-normpd`, §5.14 `-sa-aqueduct` |
+| `late.py` (relay 53; `check.py late`) | §5.1 `-nowmsa`, §5.4 `-wm`, §5.8 `-bigventricles`, §5.10 `-fcd`, §5.11 to §5.13 (white matter by the putamen, labels of another segmentation, `-vent-fix`), §5.16 mixtures |
 | `several.py`, `several.cpp` (relay 52; built with `../freesurfer-volume-probe/build.sh`, its name in `SEVERAL`) | §4.14: two and three inputs: the first labelling and §4.7, the densities, `-e`'s cortex, `-expand` |
 
-**2026-12-24: 50 comparisons, 0 with a difference** (8 minutes at one thread). **2026-12-25, `several`: 20 comparisons, 0 with a difference.** FreeSurfer's older renormalisation ends only with an atlas that has a label above 100 with one clear peak (FS-1352): `check.py` keeps one in its images.
+**2026-12-24: 50 comparisons, 0 with a difference** (8 minutes at one thread). **2026-12-25, `several`: 20 comparisons, 0 with a difference; `late`: 86, 0 with a difference** (2 minutes). FreeSurfer's older renormalisation ends only with an atlas that has a label above 100 with one clear peak (FS-1352): `check.py` keeps one in its images.

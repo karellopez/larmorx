@@ -12,6 +12,7 @@ one thread; no call sets a diagnostic level. Run it in a memory box of 4 GiB. ``
 
 from __future__ import annotations
 
+import itertools
 import os
 import shutil
 import sys
@@ -29,6 +30,7 @@ import edits  # noqa: E402
 import gsm  # noqa: E402
 import histnorm  # noqa: E402
 import lap  # noqa: E402
+import late  # noqa: E402
 import probs  # noqa: E402
 import renorm  # noqa: E402
 import several  # noqa: E402
@@ -118,7 +120,7 @@ def head(image: str, atlas: str = "mapren_s.gca", lta: str = "mapren.lta") -> li
     return [str(IN / image), str(IN / lta), str(IN / atlas), "out.mgz"]
 
 
-def fs(name: str, args: list[str]) -> Path:
+def fs(name: str, args: list[str], **more: str) -> Path:
     """FreeSurfer's run in a folder of its own; its standard output is kept as out.txt."""
     d = HOME / "runs" / name
     if d.exists():
@@ -126,7 +128,7 @@ def fs(name: str, args: list[str]) -> Path:
     d.mkdir(parents=True)
     p = oracle_cache.run(
         ["mri_ca_label", *args],
-        env=careg.official_env(1, d),
+        env={**careg.official_env(1, d), **more},
         cwd=d,
         outputs=[d],
         policy=oracle_cache.Policy(threads=1, family="freesurfer", formats="freesurfer", volatile=VOLATILE),
@@ -356,6 +358,122 @@ def group_aqueduct() -> None:
         theirs = [x for x in between(d, first, "Writing to") if not x.startswith("SUBJECTS")]
         wrong = sum(x != y for x, y in zip(theirs, mine, strict=False)) + abs(len(theirs) - len(mine))  # fmt: skip
         say(f"-sa-aqueduct {lab[:-4]}", a.size + len(mine), wrong + int((a != labels(d / "out.mgz")).sum()))  # fmt: skip
+
+
+def pair(name: str, image: str, atlas: str, lta: str, more: list[str], keep: list[str], which: str):
+    """FreeSurfer's labels without and with an option (``which``: the file compared), and the second run's lines."""
+    where = [*keep, *head(image, atlas, lta)]
+    before = fs(f"late-{image[:-4]}-{atlas[:-4]}-{len(keep)}", ["-w", "1", "step", *where])
+    after = fs(f"late-{name}-{image[:-4]}-{atlas[:-4]}", ["-w", "1", "step", *more, *where])
+    return (
+        labels(before / which),
+        labels(after / which),
+        (after / "out.txt").read_text().splitlines(),
+    )
+
+
+def group_late() -> None:
+    rng = np.random.default_rng(53)
+    aff = nib.load(IN / "n1.mgh").affine
+    if not (IN / "wmseg.mgz").is_file():
+        save("wmseg.mgz", rng.choice([0, 4, 5, 110, 199, 200, 250], (32, 32, 32)).astype(np.uint8), aff)  # fmt: skip
+        save("other.mgz", rng.choice([0, 2, 3, 4, 24, 41, 42, 43, 7, 8, 46, 47], (32, 32, 32)).astype(np.int32), aff)  # fmt: skip
+    keep = ["-nogibbs", "-nohippo"]
+    seg = labels(IN / "wmseg.mgz")
+    # white matter between putamen and cortex, on files (the small atlases keep the two apart)
+    if not (IN / "putamen.mgz").is_file():
+        save("putamen.mgz", rng.choice([0, 2, 3, 12, 41, 42, 51], (32, 32, 32), p=[0.75, 0.05, 0.01, 0.08, 0.05, 0.01, 0.05]).astype(np.int32), aff)  # fmt: skip
+    for n in (1, 2, 3):
+        d = fs(f"late-putamen{n}", ["-sa-insert-wm-bet-putctx", str(IN / "putamen.mgz"), str(n), "out.mgz"])  # fmt: skip
+        # (at the volume's edge FreeSurfer reads what lies beyond: FS-52, FS-53)
+        mine, count = late.putamen(labels(IN / "putamen.mgz"), n)
+        inner = (slice(1, -1),) * 3
+        wrong = int((mine != labels(d / "out.mgz"))[inner].sum())
+        say(f"-sa-insert-wm-bet-putctx {n}", mine[inner].size, wrong, f" ({count} changed)")
+    for image, small in itertools.product(("n1.mgh", "n2.mgh", "n3.mgh", "f3.mgh"), (("mapren_s.gca", "mapren.lta"), ("mixed.gca", "mapren.lta"))):  # fmt: skip
+        im = volume(IN / image)
+        # §5.4: the first labelling is the snapshot before cortex against white matter
+        lab, theirs, said = pair("wm", image, *small, ["-wm", str(IN / "wmseg.mgz")], keep, "step_pre.mgz")  # fmt: skip
+        a = Atlas(IN / small[0])
+        p = Place(a, matrix(IN / small[1]), im.shape)
+        mine = lab.copy()
+        count, _ = late.white_from(a, mine, seg, p)
+        wrong = int((mine != theirs).sum()) + (f"{count} labels changed to wm" not in said)
+        say(f"-wm {image[:-4]} {small[0][:-4]}", mine.size + 1, wrong, f" ({count} changed)")
+        # §5.16: the labels before cortex against white matter, from the log densities of an atlas of mixed priors
+        d = fs(f"late-mixture-{image[:-4]}-{small[0][:-4]}", ["-w", "1", "step", *keep, *head(image, *small)], USE_PARTIAL_VOLUME_STUFF="1")  # fmt: skip
+        plain, mine, sure = late.mixtures(a, im, p)
+        theirs = labels(d / "step_pre.mgz")
+        wrong = int((plain != lab)[sure].sum()) + int((mine != theirs)[sure].sum())
+        say(f"USE_PARTIAL_VOLUME_STUFF {image[:-4]} {small[0][:-4]}", 2 * int(sure.sum()), wrong, f" ({int((mine != plain)[sure].sum())} changed, {int((~sure).sum())} left out)")  # fmt: skip
+        # §5.10 where nodes lack classes: the global means decide (FS-1428); half the voxels get values like cortex, the labels stay
+        given, gray = f"rf-{small[0][:-4]}-{image[:-4]}.mgz", f"f-{small[0][:-4]}-{image}"
+        if not (IN / given).is_file():
+            save(given, lab.astype(np.int32), aff)
+            v = np.where(rng.random(lab.shape) < 0.5, rng.normal(60, 9, lab.shape), im[..., 0])
+            save(gray, np.clip(np.rint(v), 1, 255).astype(np.uint8) if im.dtype == np.uint8 else v.astype(F), aff)  # fmt: skip
+        gim = volume(IN / gray)
+        before, theirs, said = pair("fcd", gray, *small, ["-fcd"], ["-r", str(IN / given), "-n", "0", *keep], "out.mgz")  # fmt: skip
+        mine = before.copy()
+        line, passes = late.dysplasia(a, gim, mine, p)
+        told = [f"iter 0: {k} changed" for k in passes]
+        wrong = int((mine != theirs).sum()) + (line not in said) + (told != [x for x in said if x.startswith("iter 0:")])  # fmt: skip
+        say(f"-fcd {image[:-4]} {small[0][:-4]}", mine.size + 1 + len(told), wrong, f" ({int((mine != before).sum())} changed; {told})")  # fmt: skip
+        if small[0] != "mapren_s.gca":
+            continue
+        # §5.8, from given labels (-r): the ventricles among other tissues whose values are partly like theirs
+        given, grown = f"rv-{image[:-4]}.mgz", f"v-{image}"
+        if not (IN / given).is_file():
+            vent = np.isin(lab, (4, 43))
+            near = np.any([np.roll(np.pad(vent, 4), k, ax)[4:-4, 4:-4, 4:-4] for ax in range(3) for k in range(-4, 5)], 0) & ~vent  # fmt: skip
+            tissue = rng.choice([2, 3, 10, 41, 42, 51, 5, 44, 0], lab.shape)
+            v = np.where(rng.random(lab.shape) < 0.5, 18, 90) + rng.normal(0, 7, lab.shape)
+            save(given, np.where(near, tissue, lab).astype(np.int32), aff)
+            v = np.where(near, v, im[..., 0])
+            save(grown, np.clip(np.rint(v), 1, 255).astype(np.uint8) if im.dtype == np.uint8 else v.astype(F), aff)  # fmt: skip
+        gim = volume(IN / grown)
+        lab, theirs, said = pair("big", grown, *small, ["-bigventricles"], ["-r", str(IN / given), *keep], "step_post.mgz")  # fmt: skip
+        mine = lab.copy()
+        mean, sd, added = late.big_ventricles(a, gim, mine)
+        told = [x for x in said if "expanding ventricles" in x or "ventricular labels" in x]
+        say(f"-bigventricles {grown[:-4]}", mine.size, int((mine != theirs).sum()), f" ({int((mine != lab).sum())} changed, FreeSurfer {int((lab != theirs).sum())}; {told}; {mean:.1f} {sd:.1f} {added})")  # fmt: skip
+    for image in ("renorm_s.mgh", "r0.mgh", "r1.mgh", "r2.mgh", "g1.mgh"):
+        im = volume(IN / image)
+        for n in (1, 2, 3):
+            lab, theirs, said = pair(f"putamen{n}", image, "renorm_s.gca", "renorm.lta", ["-insert-wm-bet-putctx", str(n)], keep, "out.mgz")  # fmt: skip
+            mine, count = late.putamen(lab, n)
+            wrong = int((mine != theirs).sum()) + (f"#INSERT_WM_BET_PUTCTX {count} putamen voxels changed to WM" not in said)  # fmt: skip
+            say(f"-insert-wm-bet-putctx {n} {image[:-4]}", mine.size + 1, wrong, f" ({count} changed)")  # fmt: skip
+        for i, m, n in ((0, 0, 1), (3, 0, 1), (-1, 40, 2), (5, 0, 3)):
+            lab, theirs, said = pair(f"vents{i}_{m}_{n}", image, "renorm_s.gca", "renorm.lta", ["-vent-fix", str(i), str(m), str(n)], keep, "out.mgz")  # fmt: skip
+            mine = lab.copy()
+            lines = late.holes(mine, im[..., 0], i, m, n, nib.load(IN / image).affine)
+            at = said.index(lines[0]) if lines[0] in said else len(said)
+            wrong = int((mine != theirs).sum()) + sum(x != y for x, y in zip(lines, said[at : at + len(lines)] + [None] * len(lines), strict=False))  # fmt: skip
+            say(f"-vent-fix {i} {m} {n} {image[:-4]}", mine.size + len(lines), wrong, f" ({int((mine != lab).sum())} changed)")  # fmt: skip
+        # §5.1, seen in the first labelling
+        lab, theirs, _ = pair("nowmsa", image, "renorm_h.gca", "renorm.lta", ["-nowmsa"], keep, "step_pre.mgz")  # fmt: skip
+        a = Atlas(IN / "renorm_h.gca")
+        late.without_hypo(a)
+        plain, _, sure = late.mixtures(a, im, Place(a, matrix(IN / "renorm.lta"), im.shape))
+        say(f"-nowmsa {image[:-4]}", int(sure.sum()), int((plain != theirs)[sure].sum()), f" ({int((lab != theirs).sum())} changed)")  # fmt: skip
+        lab, theirs, said = pair("fcd", image, "renorm_h.gca", "renorm.lta", ["-fcd"], keep, "out.mgz")  # fmt: skip
+        a = Atlas(IN / "renorm_h.gca")
+        mine = lab.copy()
+        line, passes = late.dysplasia(a, im, mine, Place(a, matrix(IN / "renorm.lta"), im.shape))
+        told = [f"iter 0: {k} changed" for k in passes]
+        have = [x for x in said if x.startswith("iter 0:")]
+        wrong = int((mine != theirs).sum()) + (line not in said) + (told != have)
+        say(f"-fcd {image[:-4]}", mine.size + 1 + len(told), wrong, f" ({int((mine != lab).sum())} changed; {told}, {have})")  # fmt: skip
+        other = labels(IN / "other.mgz")
+        for name, args, given, which in (("from", ["-insert-from-seg", str(IN / "other.mgz"), "3", "41", "43"], other, (3, 41, 43)),
+                                         ("cblum", ["-cblum-from-seg", str(IN / "other.mgz")], np.where(other == 24, 0, other), (7, 8, 46, 47))):  # fmt: skip
+            lab, theirs, said = pair(
+                name, image, "renorm_s.gca", "renorm.lta", args, keep, "out.mgz"
+            )
+            mine, count = late.from_other(lab, given, which)
+            wrong = int((mine != theirs).sum()) + (f"MRIinsertFromSeg() changed {count}" not in said)  # fmt: skip
+            say(f"-{args[0][1:]} {image[:-4]}", mine.size + 1, wrong, f" ({count} changed)")
 
 
 def main() -> int:

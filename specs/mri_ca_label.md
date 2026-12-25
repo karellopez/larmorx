@@ -365,7 +365,7 @@ row. Everything of §4 and §5 holds with these:
 
 
 **5.1 `-nowmsa`.** (Hypointensity: 77 to 79, as in §4.6.) At each prior point the first hypointensity label's prior becomes 1e-10 and the priors are divided by their sum (in double); at each node the
-first hypointensity class's means become -10,000.
+first hypointensity class's means become -10,000. **(observed**: a model's first labelling on five images.)
 
 **5.2 `-f`.** While the first input is read (after `-conform`): `d`, its second derivative along its gradient at every voxel, `specs/freesurfer-volume.md` §44's `MRIvoxelGradientDir2ndDerivative` with a window of 5 (so the voxel's value times 4 less the samples at 1 and 2 voxels forth and back along the
 gradient, over 5; the gradient is §44's own difference, whose rows and slices weigh the column before twice). `l = 127 (1 + tanhf(d / 30))`, every operation in single precision, rounded to the nearest for bytes, kept for the other types: `lap.mgz`. The input times it, `v x (l / 128)` in single precision, cut to 0..255, to the nearest:
@@ -376,7 +376,7 @@ whose prior point gives a white matter label (cerebral, corpus callosum, ventral
 the average of the class's second mean over that of the voxel's second value (both in double; **observed**: the line, and the densities of the scaled values, on two images). `mean PD in volume %2.1f, mean GCA PD %2.1f - scaling by %2.3f`.
 
 **5.4 `-wm f`, `-fwm f`.** After the first labelling: a voxel whose value in `f` is 5 to 199, labelled cortex, cerebral white matter, hippocampus or amygdala (2, 3, 17, 18, 41, 42, 53, 54 alone),
-and whose prior point gives cerebral white matter (2 or 41 alone, not §5.10's wide list) 0.1 or more (the last of the two it lists) becomes white matter of the side with more white
+and whose prior point gives cerebral white matter (2 or 41 alone, not §5.10's wide list) 0.1 or more (where it lists both, **the later one's prior alone decides**: 0.3 for 2 and then 0.05 for 41 is no; a point outside the grid: no) becomes white matter of the side with more white
 matter and cortex among the 27 around it, the left when equal (in place, z, y, x). Every voxel that meets the conditions, those that have that label already too; `%d labels changed to wm` counts the ones that change. §4.6's independent labels are the first labels without them. With `-align` the second
 labelling replaces this one. `-fwm`: all these voxels keep the labels they have throughout §4.10. A segmentation that is not of bytes: FS-1426 (FreeSurfer reads byte `x` of each row, and marks the voxels to keep the same way: voxel `x` marks voxel `x / size`).
 
@@ -414,11 +414,11 @@ on nine images, 0 to 22 voxels changed, 77 to 3,443 counted.
 widened by a voxel (z, then y, then x; the box moves out by one wherever a voxel at its border is added, at once): a voxel beside a plane of 5 x 5 voxels with 12 or more of the ventricle (the plane above or below it, then to the left or right, then behind or in front; coordinates clamped), whose squared distance from
 the ventricle's mean, doubled, is less than from the class of its own label at its node (10,000 without one), becomes ventricle. `%d labels changed to <name>`: all passes together. (Every sum in single precision. **(observed)**: a model gives FreeSurfer's labels on 14 images.)
 
-**5.8 `-bigventricles`.** After the mask (so after `-expand` and `-e`), before §4.11: the lateral and inferior lateral ventricles grow ten times by the voxels of the 27 around them, but unknown, CSF
+**5.8 `-bigventricles`.** (A model of it gives FreeSurfer's labels and lines on four images, 699 to 1,179 voxels added: **observed**.) After the mask (so after `-expand` and `-e`), before §4.11: the lateral and inferior lateral ventricles grow ten times by the voxels of the 27 around them, but unknown, CSF
 and third ventricle ones, whose value lies less than half as many standard deviations from the ventricles' mean in the image as from their own
 label's mean over the atlas (in each one's own deviations; these means and variances are weighted by the priors at the nodes' own prior points **alone**, without §5.6's training counts). `expanding ventricles using %2.1f + 0.5 * %2.1f = %2.1f as threshold`,
-`adding %d ventricular labels` (the last growth's). Each voxel added takes the ventricle with the most voxels in the 21 x 21 x 21 around it, in
-place (x, y, z; left, right, third, left inferior, right inferior; on equal counts the later). With `-align` and a linear transform, each lateral
+`adding %d ventricular labels` (the last growth's). A voxel is asked by its label before the option; each growth looks at what the growths before added. Each voxel added takes the ventricle with the most voxels in the 21 x 21 x 21 around it (**coordinates clamped**: near the edge a voxel counts as often as it is met), in
+place (x outermost, then y, then z: what was given before counts; left, right, third, left inferior, right inferior; on equal counts the later). With `-align` and a linear transform, each lateral
 ventricle's alignment also starts from a search of its own, and leaves `gv.mgz`, `v.mgz`, `gvd.mgz` and `vd.mgz` in the run's folder: §5.18.
 
 **5.9 `-wmsa`.** After §4.11. **What the atlas needs**: classes of 78 and 79 (the two sides' hypointensities) with a prior above 0 somewhere, of both white matters, of both caudates and of the unknown label; without one: `<program>: could not compute inverse covariance for <name> (<label>)`, status 252 (`RB_all` has 77 alone: **observed**; a missing caudate is reported as the white matter).
@@ -442,16 +442,17 @@ squared Mahalanobis distance; densities have their `(2 π)^(n/2)` term. *May be*
 - a white matter voxel, **whose list is wide** (2, 41, the temporal lobe's 186 and 187, the cerebellum's 7 and 46, the ventral DC's 28 and 60, the corpus callosum's 251 to 255), whose own label's prior at its prior point is above that of the cortex (3 for label 2, else 42) and for which `1.3 |v - g| < |v - w|` (`g`, `w` the means of its side's cortex and white matter classes at its node, the global means where there is no class), becomes 81
   (label 2) or 82 (any other). FreeSurfer takes the *left cortex's* class for both `g` and `w` (FS-1428): where the node has that class nothing is found; where it has none the two global means decide.
 
-**5.11 `-insert-wm-bet-putctx n`.** A putamen voxel with cortex among its neighbours (1: 6, 2: 18, 3: 26) becomes its side's white matter.
+**5.11 `-insert-wm-bet-putctx n`.** A putamen voxel (12, 51) with cortex (3, 42) among its neighbours (1: 6, 2: 18, 3: 26), judged on the labels before the option, becomes its side's white matter. A neighbour beyond the volume is none (FreeSurfer reads what lies there in memory: FS-52, FS-53, `specs/freesurfer-mri.md`).
 `Inserting WM between putamen and cortex topo=%d`, `insert_wm_bet_putctx() topo=%d`, `#INSERT_WM_BET_PUTCTX %d putamen voxels changed to WM`.
 
 **5.12 Labels from another segmentation.** Where the two differ and either label is in the list, the voxel takes the other volume's.
 `Inserting from seg`, `MRIinsertFromSeg() changed %d`.
 
-**5.13 `-vent-fix i m n`.** `Fixing vents  niters = %d  nmax = %d topo = %d`. The unlabelled voxels inside the brain mask (the input itself, above 0) in clusters by faces, sorted by size (`specs/freesurfer-filter.md` §22); the left, then the
+**5.13 `-vent-fix i m n`.** `Fixing vents  niters = %d  nmax = %d topo = %d`. The unlabelled voxels inside the brain mask (the input itself, **cut to a whole number, not 0**: a value between -1 and 1 is outside, one of -1 or less inside) in clusters by faces, sorted by size (`specs/freesurfer-filter.md` §22); the left, then the
 right lateral ventricle grows into those of every cluster but the largest (what lies outside), through its neighbours (`n` as §5.11's), each step from the labels before it, for `i` steps (the first
-only counts; below 1: no limit), until a step adds none or until more than `m` voxels (above 0) were added. The lines: an empty one, `expandSegIndices for segid %d`, `Iter %3d %6d %6d %6d` (step,
-voxels, added, added in all), `Centriod CRS`, `Centriod RAS` (only when a voxel was added; the second from the first rounded to single precision, the product in single precision), `segid %d niters %d nmax %d topo %d   nc %5d ` (**observed**).
+only counts; below 1: no limit), until a step adds none or until more than `m` voxels (above 0) were added. The lines: an empty one, `expandSegIndices for segid %d`, `Iter %3d %6d %6d %6d` (the step, **from 1**,
+the ventricle's voxels, those added, added in all; the first step's third number is its count of voxels, not 0), `Centriod CRS`, `Centriod RAS` (only when a voxel was added; the second from the first rounded to single precision, the product in single precision), `segid %d niters %d nmax %d topo %d   nc %5d ` (`i`, `m`, `n` as they were given, the voxels added). The right ventricle starts from the left one's result. (**observed**: a model gives the labels and every line on 20 runs.) FreeSurfer has a trace of one voxel left in:
+whenever a step looks at column 139, row 153, slice 73 as a neighbour, it prints `#@# 139 153 73 ...` lines (from the source; what they say decides nothing).
 
 **5.14 `-sa-aqueduct in image out`.** On files alone, status 1 when one cannot be read (`ERROR: MRIaqueductSeg(): dimension mismatch` and 1 when their extents differ). `Changing aseg type from uchar to int` (labels of bytes), `Orientation %s`.
 
@@ -476,8 +477,9 @@ Without a third or fourth ventricle: FS-1438. **(observed)**: a model gives ever
 - `-write_likelihood f`: under the name as given (one without a known extension: `error: unknown file type for file (f)`, the program goes on), after `f.mgz`, `writing likelihood image to to f`: `float`, as many frames as there are inputs, the first alone filled: `-log10` of the density (with its `2 pi` term; one below 1e-15 counts as 1e-10) of the voxel in its label's class at its own node; 0 where that node has no class of its label.
   With `-m` the image is masked too: `reading volume %s for masking...` once more, before `writing likelihood image to to f`; 0 where the mask is below 1.
 
-**5.16 `USE_PARTIAL_VOLUME_STUFF`.** `using partial volume calculations in labeling...` at each labelling: where the best mixture of two of the point's labels (the density
-averaged over 101 shares, means and variances mixed) is likelier than the label found and has not that label, the likelier of the two.
+**5.16 `USE_PARTIAL_VOLUME_STUFF`.** `using partial volume calculations in labeling...` at each labelling, after §4.4 has a voxel's label and its score `s` (log density plus log prior). For each two labels `i` before `j` of the prior point that both have a class at the node: the logarithm of the sum over the shares `a` = 0, 0.01, 0.02, ... (100 of them, added up in double: the last is 0.99) of
+`0.01 v^(-1/2) exp(-(x - u)² / 2v) p_i^a p_j^(1 - a)`, `u = a m_i + (1 - a) m_j`, `v` the variances mixed alike, `p` the point's priors, `x` the first input alone; double, the logarithm stored in single precision. The largest (the first of equals; above -10,000) decides: when it is above `s` and neither of its two labels is the one found, the voxel takes that of the two
+with the higher score of §4.4 (`j` when equal). **(observed)**: a model gives FreeSurfer's labels on eight images, 25 to 213 voxels changed on the four with mixed priors.
 
 **5.17 `-renormalize_iter w n` (`n` > 0), `-cross-sequence`, `-cross-sequence-new`: the atlas scaled by the image's histograms** (without `-align`; the functions of `mri_ca_register`'s `-renorm_map`, `-cross-sequence` and `-cross-sequence-new` too). After the first labelling, in place of §4.5: the renormalisation below, `-save_gca`'s atlas, `relabeling volume...`, `-regularize_mean`, and
 the voxels labelled again as §4.4; no `-relabel_unlikely` before §4.10. `-cross-sequence` also sets §4.2's two smoothings and `-regularize 0.5`; `-gsmooth`, `-histo-norm` may come before. For each input `f`, `renormalizing input #<f>`:
@@ -702,8 +704,9 @@ the three passes of §4.10, the four windows of §4.6 and the last labels (819,2
 **The other five recorded heads (relay 45): 0 voxels of difference in the last labels of each.** So with §4.12's orders the text gives FreeSurfer's labels on all six.
 
 `-align` with a linear transform: `linear.cpp` there (`specs/freesurfer-mri-ca-register.md` §4.9a; with §5.18's start), FreeSurfer's lines.
+**The late edits** (relay 53): `options/late.py` there, models of §5.1, §5.4, §5.8, §5.10 to §5.13 and §5.16, each on FreeSurfer's own labels before the step: 86 comparisons on images of whole and of real numbers and on files, every voxel outside the volume's edge, and the printed counts: 0 differ. `-fcd` with FreeSurfer's rules (FS-1427, FS-1428), 904 to 2,176 voxels changed.
 **The options** (relay 50): `options/check.py` there, models of §5.2, §5.3, §5.6, §5.7, §5.9, §5.14, §5.15 and §5.17 to §5.20 against FreeSurfer's own runs on small images of noise: 50 comparisons, every voxel, class mean and printed line equal.
-Not covered by a model: §5.4, §5.5, §5.8 (but §5.18), §5.10 to §5.13, §5.16, `-wmsa` with surfaces; of several inputs (§4.14) §5.8, §5.10, gradient inputs and the renormalisation's numbers. **Several inputs (relay 52)**: a model of §4.14 beside FreeSurfer's program on images of real numbers, atlases of two and of three inputs (one whose third variance is about 1e-4 of the others', one whose second is 400 times larger): the first labelling with §4.7
+Not covered by a model: §5.5 (FreeSurfer crashes there), `-wmsa` with surfaces; of several inputs (§4.14) §5.8, §5.10, gradient inputs and the renormalisation's numbers. **Several inputs (relay 52)**: a model of §4.14 beside FreeSurfer's program on images of real numbers, atlases of two and of three inputs (one whose third variance is about 1e-4 of the others', one whose second is 400 times larger): the first labelling with §4.7
 (259,512 voxels, 2,420 of them changed by §4.7), the densities of `-write_likelihood` (262,144 numbers; with the plain inverse in place of the SVD's 1,479 to 20,741 of each 32,768 would differ), §5.6's cortex and §5.7's ventricles with their lines: 0 differ.
 
 ## 8. The speed plan

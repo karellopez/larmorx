@@ -239,6 +239,39 @@ impl Cells {
     }
 }
 
+impl Cells {
+    /// Whether triangle `t` stands in a whole cell that the straight way from `p` goes through.
+    pub fn along(&self, p: V3, way: V3, t: u32) -> bool {
+        let mut waiting = vec![0u32];
+        while let Some(cell) = waiting.pop() {
+            let cell = &self.cells[cell as usize];
+            let (mut first, mut last) = (0.0f32, f32::INFINITY);
+            let mut beside = false;
+            for k in 0..3 {
+                let (a, b) = (cell.low[k] - p[k], cell.high[k] - p[k]);
+                if way[k] == 0.0 {
+                    beside |= a > 0.0 || b < 0.0;
+                } else {
+                    let (x, y) = (a / way[k], b / way[k]);
+                    first = first.max(x.min(y));
+                    last = last.min(x.max(y));
+                }
+            }
+            if beside || first > last {
+                continue;
+            }
+            if cell.parts == 0 {
+                if self.those(cell).binary_search(&t).is_ok() {
+                    return true;
+                }
+            } else {
+                waiting.extend(cell.parts..cell.parts + 8);
+            }
+        }
+        false
+    }
+}
+
 impl Cell {
     /// The length of the way from a place to the cell, 0 within it.
     fn distance(&self, p: V3) -> f32 {

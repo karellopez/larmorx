@@ -609,6 +609,10 @@ defects! {
         "a triangle whose corners lie on one line can get an inside from the rounding of single precision: it then counts as a half-plane, and points far from it get its distance, side or weights";
     WB_26 = "WB-26", "wb_command", true,
         "distances along a surface from a vertex that lies on the line of the edge across from it, straight over that edge, count only their part along the edge: the vertex beyond it seems nearer than it is";
+    WB_27 = "WB-27", "wb_command", true,
+        "-metric-dilate -linear on a surface with one edge that has no length (a vertex that is no number, a corrected area below 0 or none) takes every way along the surface in the order of a list instead of by its length, so other vertices anywhere count as hidden";
+    WB_40 = "WB-40", "wb_command", true,
+        "-create-signed-distance-volume leaves in voxels beyond the approximate limit what a step offered them last, a number of either sign that is no distance, instead of the fill value";
     SDC_12 = "SDC-12", "sdcflows", true,
         "ReorientImageAndMetadata checks the upper-cased orientation code but reorients to the code as given, so a lower-case one fails in nibabel";
     SDC_14 = "SDC-14", "sdcflows", true,

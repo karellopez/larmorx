@@ -10,7 +10,7 @@ use larmorx_core::defects;
 use larmorx_core::wide::{self, Kernel};
 use rayon::prelude::*;
 
-use crate::nearest::{Flat, Nearest, Spot, Ties};
+use crate::nearest::{Faces, Flat, Nearest, Spot, Ties};
 use crate::report::{Failure, Report};
 use crate::sample::moved;
 use crate::side::Sides;
@@ -131,7 +131,8 @@ pub fn signed_distances(
         if limits.approximate > limits.exact
             && (flat != Flat::Edges || !passes(&shape, limits, &mut values, &mut state))
         {
-            ways(&shape, limits, &list, &mut values, &mut state);
+            let left = ways(&shape, limits, &list, &mut values, &mut state);
+            leftovers(left, &mut values, &state, fill, report);
         }
         if let Some(normals) = &asked.normals {
             normals.say(report);
@@ -261,8 +262,7 @@ struct Asked<'a> {
 struct Normals<'a> {
     points: &'a [[f32; 3]],
     triangles: &'a [[i32; 3]],
-    /// Each triangle's, of length 1, or 0 without an area.
-    normals: Vec<[f64; 3]>,
+    faces: Faces,
     /// The triangles of each vertex in their order, one list behind the other.
     start: Vec<u32>,
     around: Vec<u32>,
@@ -338,21 +338,17 @@ impl<'a> Normals<'a> {
         Normals {
             points,
             triangles,
-            normals: triangles
-                .par_iter()
-                .map(|t| {
-                    let [a, b, c] = t.map(|v| points[v as usize].map(f64::from));
-                    let n = cross(minus(b, a), minus(c, a));
-                    let l = length(n);
-                    if l == 0.0 { [0.0; 3] } else { n.map(|v| v / l) }
-                })
-                .collect(),
+            faces: Faces::new(points, triangles),
             start,
             around,
             fix,
             border: AtomicUsize::new(0),
             bare: AtomicUsize::new(0),
         }
+    }
+
+    fn normal(&self, t: u32) -> [f64; 3] {
+        self.faces.normals[t as usize].map(f64::from)
     }
 
     fn of(&self, v: i32) -> &[u32] {
@@ -365,14 +361,13 @@ impl<'a> Normals<'a> {
         if s.distance.is_nan() || tree.half_line(s.triangle) {
             return s.distance;
         }
-        let p = p.map(f64::from);
         let corners = self.triangles[s.triangle as usize];
         let at: [f64; 3] = std::array::from_fn(|r| {
             (0..3)
                 .map(|k| f64::from(s.weights[k]) * f64::from(self.points[corners[k] as usize][r]))
                 .sum()
         });
-        let to = minus(p, at);
+        let to = minus(p.map(f64::from), at);
         let there: Vec<i32> = (0..3)
             .filter(|&k| s.weights[k] != 0.0)
             .map(|k| corners[k])
@@ -395,42 +390,43 @@ impl<'a> Normals<'a> {
                 let mut found = 0;
                 for &t in both.by_ref().take(2) {
                     found += 1;
-                    (0..3).for_each(|k| n[k] += self.normals[t as usize][k]);
+                    let one = self.normal(t);
+                    (0..3).for_each(|k| n[k] += one[k]);
                 }
                 if found < 2 {
                     self.border.fetch_add(1, Ordering::Relaxed);
                 }
                 dot(to, n)
             }
-            _ => dot(to, self.normals[s.triangle as usize]),
+            _ => dot(to, self.normal(s.triangle)),
         };
         if side < 0.0 { -s.distance } else { s.distance }
     }
 
     /// The side at a vertex: by the triangle there whose normal is most nearly parallel to the line from its
     /// centre to the point, or by the first one that this line meets. None where no triangle has an area.
-    fn at_vertex(&self, p: [f64; 3], v: i32, tree: &Nearest) -> Option<f64> {
-        let mut best: Option<(f64, f64, [f64; 3])> = None;
-        for &t in self.of(v) {
-            let c = self.triangles[t as usize].map(|v| self.points[v as usize].map(f64::from));
-            let centre: [f64; 3] = std::array::from_fn(|k| (c[0][k] + c[1][k] + c[2][k]) / 3.0);
-            let line = minus(p, centre);
-            let along = dot(line, self.normals[t as usize]) / length(line);
-            // (the first one counts whatever it is; no number is never surpassed, and is inside: observed)
-            if best.is_none_or(|b| along.abs() > b.0) {
-                best = Some((
-                    along.abs(),
-                    if along.is_nan() { -1.0 } else { along },
-                    centre,
-                ));
+    fn at_vertex(&self, p: [f32; 3], v: i32, tree: &Nearest) -> Option<f64> {
+        let product = |a: [f32; 3], b: [f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        let mut best: Option<(f32, u32, [f32; 3])> = None;
+        // (a triangle without an area has no normal, and says nothing)
+        let whole = |t: &&u32| self.faces.normals[**t as usize] != [0.0; 3];
+        for &t in self.of(v).iter().filter(whole) {
+            let [a, b, c] = self.triangles[t as usize].map(|v| self.points[v as usize]);
+            let centre: [f32; 3] = std::array::from_fn(|k| (a[k] + b[k] + c[k]) / 3.0);
+            let line: [f32; 3] = std::array::from_fn(|k| p[k] - centre[k]);
+            let length = product(line, line).sqrt();
+            let along = product(line.map(|v| v / length), self.faces.normals[t as usize]).abs();
+            // (the first one counts whatever it is; no number is never surpassed)
+            if best.is_none_or(|b| along > b.0) {
+                best = Some((along, t, centre));
             }
         }
-        let (parallel, side, centre) = best?;
-        if parallel == 0.0 {
-            return None;
-        }
-        let first = tree.first_met(p, centre, |t| self.normals[t as usize]);
-        Some(first.map_or(side, |t| dot(minus(p, centre), self.normals[t as usize])))
+        let (_, own, centre) = best?;
+        let first = tree.first_met(p, centre, &self.faces).unwrap_or(own);
+        let line = minus(p.map(f64::from), centre.map(f64::from));
+        let side = dot(line, self.normal(first));
+        // (here, and not on a face or an edge, 0 and no number are inside)
+        Some(if side > 0.0 { side } else { -1.0 })
     }
 
     /// Says which defects were met.
@@ -862,44 +858,95 @@ impl Kernel for Row<'_> {
     }
 }
 
-/// The approximate distances, from voxel to voxel: outwards, then inwards.
+/// What steps offered to voxels that no way passed through: such a voxel is not computed, and gets the fill
+/// value. Workbench leaves the last offer there, a number that means nothing (WB-40).
+fn leftovers(
+    left: Vec<(u32, f32)>,
+    values: &mut [f32],
+    state: &[u8],
+    fill: f32,
+    report: &mut Report,
+) {
+    let mut changed = 0;
+    // (the later one of a voxel's two counts)
+    for &(i, value) in &left {
+        if state[i as usize] < EXACT {
+            values[i as usize] = value;
+        }
+    }
+    for (i, _) in left {
+        let v = &mut values[i as usize];
+        if state[i as usize] < EXACT && v.to_bits() != fill.to_bits() {
+            changed += 1;
+            if report.fix() {
+                *v = fill;
+            }
+        }
+    }
+    if changed > 0 {
+        report.defect(
+            &defects::WB_40,
+            format!("{changed} voxels beyond the approximate limit"),
+        );
+    }
+}
+
+/// The approximate distances, from voxel to voxel: outwards, then inwards. Gives back the offers that voxels
+/// have which no way passed through.
 ///
-/// The order is Workbench's to the last voxel, worked out from its answers where the exact and the
-/// approximate limit are close together (2026-12-24, 160 drawn surfaces): a voxel waits with a value and goes
-/// on with that one, though a long step may have offered it less in the meantime, which is what it keeps.
-fn ways(shape: &Shape, limits: &Limits, list: &[u32], values: &mut [f32], state: &mut [u8]) {
+/// The order is that of the specification (§3), which shows where the exact and the approximate limit are close
+/// together: a voxel of the list waits with the value of its turn and goes on with that one, though it may be
+/// offered less in the meantime, which is what it keeps; one that a short step put on the way moves up.
+fn ways(
+    shape: &Shape,
+    limits: &Limits,
+    list: &[u32],
+    values: &mut [f32],
+    state: &mut [u8],
+) -> Vec<(u32, f32)> {
     let steps = steps(shape, limits.neighbourhood);
+    let mut left = Vec::new();
     let mut offers = vec![f32::INFINITY; values.len()];
+    // (voxels that a short step put on the way)
+    let mut put = vec![false; values.len()];
     let mut open = BinaryHeap::new();
     for sign in [1.0f32, -1.0] {
         if sign < 0.0 {
             offers.fill(f32::INFINITY);
+            put.fill(false);
         }
         // offers a voxel's value plus a step to each voxel around it
-        let around = |i: usize,
-                      value: f32,
-                      state: &[u8],
-                      offers: &mut [f32],
-                      put: &mut dyn FnMut(usize, f32)| {
-            let v = shape.of(i);
-            for step in &steps {
-                let w: [i64; 3] = std::array::from_fn(|k| v[k] + step.by[k]);
-                if !shape.holds(w) {
-                    continue;
+        let around =
+            |i: usize,
+             value: f32,
+             state: &[u8],
+             offers: &mut [f32],
+             mut onward: Option<(&mut [bool], &mut BinaryHeap<Reverse<Next>>)>| {
+                let v = shape.of(i);
+                for step in &steps {
+                    let w: [i64; 3] = std::array::from_fn(|k| v[k] + step.by[k]);
+                    if !shape.holds(w) {
+                        continue;
+                    }
+                    let w = shape.at(w);
+                    if state[w] >= EXACT {
+                        continue;
+                    }
+                    let sum = value + step.length;
+                    let less = sum.abs() <= limits.approximate && sum < offers[w];
+                    if less {
+                        offers[w] = sum;
+                    }
+                    let Some((put, open)) = &mut onward else {
+                        continue;
+                    };
+                    let first = step.short && !put[w] && offers[w] < f32::INFINITY;
+                    if first || (less && put[w]) {
+                        put[w] = true;
+                        open.push(Reverse(Next(offers[w], w as u32)));
+                    }
                 }
-                let w = shape.at(w);
-                if state[w] >= EXACT {
-                    continue;
-                }
-                let sum = value + step.length;
-                if sum.abs() <= limits.approximate && sum < offers[w] {
-                    offers[w] = sum;
-                }
-                if step.short && offers[w] < f32::INFINITY {
-                    put(w, offers[w]);
-                }
-            }
-        };
+            };
         for &i in list {
             let i = i as usize;
             let value = match state[i] {
@@ -910,7 +957,7 @@ fn ways(shape: &Shape, limits: &Limits, list: &[u32], values: &mut [f32], state:
             if value == f32::INFINITY {
                 continue;
             }
-            around(i, value, state, &mut offers, &mut |_, _| {});
+            around(i, value, state, &mut offers, None);
             let far = |w: usize| matches!(state[w], UNSEEN | FAR);
             if value > 0.0 && shape.beside(shape.of(i)).any(far) {
                 open.push(Reverse(Next(value, i as u32)));
@@ -926,17 +973,16 @@ fn ways(shape: &Shape, limits: &Limits, list: &[u32], values: &mut [f32], state:
                     values[i] = sign * offers[i];
                 }
             }
-            around(i, value, state, &mut offers, &mut |w, least| {
-                open.push(Reverse(Next(least, w as u32)));
-            });
+            around(i, value, state, &mut offers, Some((&mut put, &mut open)));
         }
-        // (what no way reached keeps its last offer)
-        for (v, (&o, &s)) in values.iter_mut().zip(offers.iter().zip(&*state)) {
-            if s < EXACT && o < f32::INFINITY {
-                *v = sign * o;
-            }
-        }
+        left.extend(
+            (0..)
+                .zip(offers.iter().zip(&*state))
+                .filter(|(_, (o, s))| **s < EXACT && **o < f32::INFINITY)
+                .map(|(i, (&o, _))| (i, sign * o)),
+        );
     }
+    left
 }
 
 #[cfg(test)]

@@ -9,6 +9,8 @@
 
 use rayon::prelude::*;
 
+use crate::nearest::normal;
+
 /// Triangles that a cell should hold about.
 const FULL: f64 = 4.0;
 
@@ -52,26 +54,9 @@ fn below(a: &[f32; 3], b: &[f32; 3], p: [f32; 2]) -> Option<bool> {
 
 impl Face {
     fn new(corners: [[f32; 3]; 3], triangle: u32) -> Face {
-        let [a, b, c] = corners;
-        let (u, v): ([f64; 3], [f64; 3]) = (
-            std::array::from_fn(|k| f64::from(b[k] - a[k])),
-            std::array::from_fn(|k| f64::from(c[k] - b[k])),
-        );
-        let n = [
-            u[1] * v[2] - u[2] * v[1],
-            u[2] * v[0] - u[0] * v[2],
-            u[0] * v[1] - u[1] * v[0],
-        ];
-        let length = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
         Face {
             corners,
-            normal: n.map(|v| {
-                if length > 0.0 {
-                    (v / length) as f32
-                } else {
-                    0.0
-                }
-            }),
+            normal: normal(&corners),
             triangle,
         }
     }

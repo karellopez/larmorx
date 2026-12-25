@@ -116,6 +116,111 @@ pub enum Ties {
     Places,
 }
 
+/// A surface's triangles as straight ways meet them.
+pub struct Faces {
+    /// Each one's normal, of length 1; 0 without an area.
+    pub normals: Vec<V3>,
+    /// Those that each axis lies in, but for a little.
+    edge_on: [Vec<u32>; 3],
+}
+
+impl Faces {
+    pub fn new(points: &[V3], triangles: &[[i32; 3]]) -> Faces {
+        let normals: Vec<V3> = triangles
+            .par_iter()
+            .map(|t| normal(&t.map(|v| points[v as usize])))
+            .collect();
+        let edge_on = std::array::from_fn(|k| {
+            let seen = normals.iter().map(|n| n[k].abs() <= 1e-4);
+            (0..).zip(seen).filter(|s| s.1).map(|s| s.0).collect()
+        });
+        Faces { normals, edge_on }
+    }
+}
+
+/// A triangle's normal: from its second corner's two sides in single precision, else in double precision.
+pub fn normal([a, b, c]: &[V3; 3]) -> V3 {
+    let (u, v) = (sub(*c, *b).map(f64::from), sub(*a, *b).map(f64::from));
+    let n = [
+        u[1] * v[2] - u[2] * v[1],
+        u[2] * v[0] - u[0] * v[2],
+        u[0] * v[1] - u[1] * v[0],
+    ];
+    let length = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+    n.map(|v| {
+        if length > 0.0 {
+            (v / length) as f32
+        } else {
+            0.0
+        }
+    })
+}
+
+/// A straight way that may meet triangles.
+///
+/// Whether it passes a triangle inside the outline is seen along the axis it mostly goes along. From there a
+/// triangle that this axis lies in is a line, and nothing but rounding says whether it is met; so the
+/// arithmetic is Workbench's to the last bit, worked out from its answers for pairs of triangles, one of them
+/// edge-on (2026-12-25, `validation/investigations/workbench-cleanroom/signs.py`).
+struct Way {
+    from: V3,
+    along: V3,
+    length: f32,
+    /// The axis it mostly goes along, and the two others in the order in which the outline is asked.
+    main: usize,
+    others: [usize; 2],
+}
+
+impl Way {
+    fn new(from: V3, to: V3) -> Way {
+        let (along, length) = unit(sub(to, from));
+        let size = along.map(f32::abs);
+        let (mut main, mut others) = (0, [1, 2]);
+        if size[1] >= size[0] {
+            (main, others[0]) = (1, 0);
+        }
+        if size[2] > size[main] {
+            (main, others[1]) = (2, main);
+        }
+        Way {
+            from,
+            along,
+            length,
+            main,
+            others,
+        }
+    }
+
+    /// How far away it meets a triangle, and whether that place is outside of the triangle's own box, so that
+    /// it is met by rounding alone.
+    fn meets(&self, corners: &[V3; 3], normal: V3) -> Option<(f32, bool)> {
+        let slope = dot(normal, self.along);
+        if slope == 0.0 {
+            return None;
+        }
+        let far = dot(normal, sub(corners[0], self.from)) / slope;
+        if !(far >= 0.0) {
+            return None;
+        }
+        let at: V3 = std::array::from_fn(|k| self.from[k] + self.along[k] * far);
+        let [i, j] = self.others;
+        let mut inside = false;
+        for k in 0..3 {
+            let (a, b) = (&corners[k], &corners[(k + 1) % 3]);
+            if (a[i] < at[i]) != (b[i] < at[i]) {
+                let (a, b) = if a[i] < b[i] { (a, b) } else { (b, a) };
+                inside ^= (a[j] - b[j]) / (a[i] - b[i]) * (at[i] - b[i]) + b[j] > at[j];
+            }
+        }
+        let (low, high) = around(*corners);
+        let beside = (0..3).any(|k| {
+            let wide = 1e-6 * (low[k].abs() + high[k].abs());
+            at[k] < low[k] - wide || at[k] > high[k] + wide
+        });
+        inside.then_some((far, beside))
+    }
+}
+
 /// The place on a surface nearest to a point.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Spot {
@@ -632,53 +737,34 @@ impl<'a> Nearest<'a> {
         }
     }
 
-    /// The first triangle that the way from `from` to `to` meets before its end; `normal`: a triangle's.
-    pub fn first_met(
-        &self,
-        from: [f64; 3],
-        to: [f64; 3],
-        normal: impl Fn(u32) -> [f64; 3],
-    ) -> Option<u32> {
-        let minus = |a: [f64; 3], b: [f64; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-        let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-        let across = |a: [f64; 3], b: [f64; 3]| {
-            [
-                a[1] * b[2] - a[2] * b[1],
-                a[2] * b[0] - a[0] * b[2],
-                a[0] * b[1] - a[1] * b[0],
-            ]
-        };
-        let way = minus(to, from);
-        // (the end lies in a triangle of its own: that one is not met)
-        let mut best = (1.0 - 1e-6, None);
-        let mut look = |t: u32| {
-            let c = self.triangles[t as usize].map(|v| self.points[v as usize].map(f64::from));
-            let n = normal(t);
-            let slope = dot(way, n);
-            if slope == 0.0 {
+    /// The first triangle that the way from `p` to `to` meets before its end, as single precision has it: where
+    /// the end lies in a triangle, or in several, it may be that one, of equally far ones the first. `faces`:
+    /// the surface's triangles as such ways see them.
+    pub fn first_met(&self, p: V3, to: V3, faces: &Faces) -> Option<u32> {
+        let way = Way::new(p, to);
+        let mut best = (way.length, None);
+        let look = |t: u32, best: &mut (f32, Option<u32>)| {
+            let corners = self.triangles[t as usize].map(|v| self.points[v as usize]);
+            let Some((far, beside)) = way.meets(&corners, faces.normals[t as usize]) else {
                 return;
-            }
-            let at = dot(minus(c[0], from), n) / slope;
-            if !(at >= 0.0 && (at < best.0 || (at == best.0 && best.1.is_some_and(|b| t < b)))) {
-                return;
-            }
-            let p: [f64; 3] = std::array::from_fn(|k| from[k] + way[k] * at);
-            let inside = (0..3).all(|k| {
-                let (a, b) = (c[k], c[(k + 1) % 3]);
-                dot(across(minus(b, a), minus(p, a)), n) >= 0.0
-            });
-            if inside {
-                best = (at, Some(t));
+            };
+            let first = far < best.0 || (far == best.0 && best.1.is_some_and(|b| t < b));
+            if first && (!beside || self.cells().along(p, way.along, t)) {
+                *best = (far, Some(t));
             }
         };
+        // (what is seen edge-on may count as met far from where it is)
+        faces.edge_on[way.main]
+            .iter()
+            .for_each(|&t| look(t, &mut best));
+        let from = p.map(f64::from);
+        let along = way.along.map(f64::from);
         let mut stack = vec![(self.levels.len(), 0usize)];
         while let Some((level, at)) = stack.pop() {
             if level == 0 {
                 if let Some(leaf) = self.leaves.get(at) {
-                    leaf.triangle
-                        .iter()
-                        .filter(|&&t| t != u32::MAX)
-                        .for_each(|&t| look(t));
+                    let there = leaf.triangle.iter().filter(|&&t| t != u32::MAX);
+                    there.for_each(|&t| look(t, &mut best));
                 }
                 continue;
             }
@@ -687,17 +773,18 @@ impl<'a> Nearest<'a> {
             };
             for i in 0..LANES {
                 // where the way is inside the box, a little wider
-                let (mut first, mut last) = (0.0f64, 1.0f64);
+                let (mut first, mut last) = (0.0f64, f64::from(best.0));
                 for k in 0..3 {
                     let (l, h) = (f64::from(node.low[k][i]), f64::from(node.high[k][i]));
-                    let wide = 1e-6 * (l.abs() + h.abs());
+                    let wide = 1e-6 * (l.abs() + h.abs() + from[k].abs());
                     let (a, b) = (l - wide - from[k], h + wide - from[k]);
-                    if way[k] == 0.0 {
+                    if along[k] == 0.0 {
                         if a > 0.0 || b < 0.0 || a.is_nan() {
-                            first = 2.0;
+                            first = f64::INFINITY;
+                            last = 0.0;
                         }
                     } else {
-                        let (x, y) = (a / way[k], b / way[k]);
+                        let (x, y) = (a / along[k], b / along[k]);
                         first = first.max(x.min(y));
                         last = last.min(x.max(y));
                     }

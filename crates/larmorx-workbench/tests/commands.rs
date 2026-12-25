@@ -591,11 +591,13 @@ fn distances_have_the_side_as_sign() {
     save(&ball(20), &at.join("s.surf.gii"));
     save_volume(&[&|_| 0.0], &at.join("grid.nii"));
     for winding in ["EVEN_ODD", "NEGATIVE", "NONZERO", "NORMALS"] {
-        good(
-            at,
-            &words(&format!(
-                "-create-signed-distance-volume s.surf.gii grid.nii o.nii -exact-limit 15 -approx-limit 45 -fill-value 999 -roi-out r.nii -winding {winding}"
-            )),
+        let line = format!(
+            "-create-signed-distance-volume s.surf.gii grid.nii o.nii -exact-limit 15 -approx-limit 45 -fill-value 999 -roi-out r.nii -winding {winding}"
+        );
+        let (code, _, err) = wb(at, &words(&line), UpstreamDefects::Fix, 2);
+        assert!(
+            code == 0 && err.contains("WB-40") && err.lines().count() == 1,
+            "{err}"
         );
         let (o, roi) = (floats(&at.join("o.nii")), floats(&at.join("r.nii")));
         for (i, (&d, &r)) in o.iter().zip(&roi).enumerate() {
@@ -609,8 +611,7 @@ fn distances_have_the_side_as_sign() {
                     "{winding} {p:?}: {d} {there}"
                 );
             } else if there.abs() > 46.0 {
-                // (its value may be what a way offered it, as Workbench leaves it)
-                assert!(r == 0.0, "{winding} {p:?}: {d} {there}");
+                assert!(r == 0.0 && d == 999.0, "{winding} {p:?}: {d} {there}");
             }
         }
     }

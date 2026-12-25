@@ -2,8 +2,6 @@
 //! `-create-signed-distance-volume`: how far each voxel's middle is from a surface, negative inside it
 //! (`specs/wb-create-signed-distance-volume.md`).
 
-use std::cmp::Reverse;
-use std::collections::BinaryHeap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use larmorx_core::defects;
@@ -619,7 +617,7 @@ struct Step {
     short: bool,
 }
 
-/// The steps: the shortest one in each direction within the neighbourhood.
+/// The steps: the shortest one in each direction within the neighbourhood, in the order they are offered.
 fn steps(shape: &Shape, neighbourhood: i32) -> Vec<Step> {
     let n = i64::from(neighbourhood);
     // (beyond the volume no step leads anywhere)
@@ -632,9 +630,9 @@ fn steps(shape: &Shape, neighbourhood: i32) -> Vec<Step> {
         a.abs()
     };
     let longest = shape.lengths.iter().fold(0.0f64, |a, &b| a.max(b));
-    for z in -reach(2)..=reach(2) {
+    for x in -reach(0)..=reach(0) {
         for y in -reach(1)..=reach(1) {
-            for x in -reach(0)..=reach(0) {
+            for z in -reach(2)..=reach(2) {
                 if gcd(gcd(x, y), z) != 1 {
                     continue;
                 }
@@ -653,21 +651,97 @@ fn steps(shape: &Shape, neighbourhood: i32) -> Vec<Step> {
     out
 }
 
-/// A value and its voxel in the order they are taken: the least value first.
-#[derive(Clone, Copy, PartialEq)]
-struct Next(f32, u32);
-
-impl Eq for Next {}
-
-impl PartialOrd for Next {
-    fn partial_cmp(&self, other: &Next) -> Option<std::cmp::Ordering> {
-        Some(self.cmp(other))
-    }
+/// The voxels on the way, the one with the least value first. Many wait with the same value, and which of them
+/// comes first decides what others are offered: the heap's moves are those of the search's cells
+/// (`specs/wb-surface-sphere-project-unproject.md` §5.3), and a voxel whose value gets less moves up from where
+/// it stands.
+struct Way {
+    /// Its value, the voxel, and whether it can move up.
+    heap: Vec<(f32, u32, bool)>,
+    /// Where each voxel stands that can.
+    at: Vec<u32>,
 }
 
-impl Ord for Next {
-    fn cmp(&self, other: &Next) -> std::cmp::Ordering {
-        self.0.total_cmp(&other.0).then(self.1.cmp(&other.1))
+/// Not on the way, or not where it can move up.
+const NOWHERE: u32 = u32::MAX;
+
+impl Way {
+    fn new(voxels: usize) -> Way {
+        Way {
+            heap: Vec::new(),
+            at: vec![NOWHERE; voxels],
+        }
+    }
+
+    fn set(&mut self, n: usize, entry: (f32, u32, bool)) {
+        self.heap[n] = entry;
+        if entry.2 {
+            self.at[entry.1 as usize] = n as u32;
+        }
+    }
+
+    fn up(&mut self, mut n: usize) {
+        let entry = self.heap[n];
+        while n > 0 {
+            let above = (n - 1) / 2;
+            if !(entry.0 < self.heap[above].0) {
+                break;
+            }
+            self.set(n, self.heap[above]);
+            n = above;
+        }
+        self.set(n, entry);
+    }
+
+    /// One of the list, which waits with this value.
+    fn wait(&mut self, value: f32, voxel: usize) {
+        self.heap.push((value, voxel as u32, false));
+        self.up(self.heap.len() - 1);
+    }
+
+    fn stands(&self, voxel: usize) -> bool {
+        self.at[voxel] != NOWHERE
+    }
+
+    /// Puts a voxel on the way, or moves it up.
+    fn put(&mut self, value: f32, voxel: usize) {
+        if self.stands(voxel) {
+            let n = self.at[voxel] as usize;
+            self.heap[n].0 = value;
+            self.up(n);
+        } else {
+            self.heap.push((value, voxel as u32, true));
+            self.up(self.heap.len() - 1);
+        }
+    }
+
+    fn take(&mut self) -> Option<(f32, usize)> {
+        let last = self.heap.pop()?;
+        let first = self.heap.first().copied().unwrap_or(last);
+        if first.2 {
+            self.at[first.1 as usize] = NOWHERE;
+        }
+        if !self.heap.is_empty() {
+            let mut n = 0;
+            loop {
+                let (a, b) = (2 * n + 1, 2 * n + 2);
+                if a >= self.heap.len() {
+                    break;
+                }
+                let below = if b < self.heap.len() && self.heap[b].0 < self.heap[a].0 {
+                    b
+                } else {
+                    a
+                };
+                if !(self.heap[below].0 < last.0) {
+                    break;
+                }
+                self.set(n, self.heap[below]);
+                n = below;
+            }
+            self.set(n, last);
+        }
+        Some((first.0, first.1 as usize))
     }
 }
 
@@ -903,21 +977,14 @@ fn ways(
     let steps = steps(shape, limits.neighbourhood);
     let mut left = Vec::new();
     let mut offers = vec![f32::INFINITY; values.len()];
-    // (voxels that a short step put on the way)
-    let mut put = vec![false; values.len()];
-    let mut open = BinaryHeap::new();
+    let mut way = Way::new(values.len());
     for sign in [1.0f32, -1.0] {
         if sign < 0.0 {
             offers.fill(f32::INFINITY);
-            put.fill(false);
         }
         // offers a voxel's value plus a step to each voxel around it
         let around =
-            |i: usize,
-             value: f32,
-             state: &[u8],
-             offers: &mut [f32],
-             mut onward: Option<(&mut [bool], &mut BinaryHeap<Reverse<Next>>)>| {
+            |i: usize, value: f32, state: &[u8], offers: &mut [f32], mut way: Option<&mut Way>| {
                 let v = shape.of(i);
                 for step in &steps {
                     let w: [i64; 3] = std::array::from_fn(|k| v[k] + step.by[k]);
@@ -933,13 +1000,12 @@ fn ways(
                     if less {
                         offers[w] = sum;
                     }
-                    let Some((put, open)) = &mut onward else {
+                    let Some(way) = &mut way else {
                         continue;
                     };
-                    let first = step.short && !put[w] && offers[w] < f32::INFINITY;
-                    if first || (less && put[w]) {
-                        put[w] = true;
-                        open.push(Reverse(Next(offers[w], w as u32)));
+                    let first = step.short && !way.stands(w) && offers[w] < f32::INFINITY;
+                    if first || (less && way.stands(w)) {
+                        way.put(offers[w], w);
                     }
                 }
             };
@@ -956,11 +1022,10 @@ fn ways(
             around(i, value, state, &mut offers, None);
             let far = |w: usize| matches!(state[w], UNSEEN | FAR);
             if value > 0.0 && shape.beside(shape.of(i)).any(far) {
-                open.push(Reverse(Next(value, i as u32)));
+                way.wait(value, i);
             }
         }
-        while let Some(Reverse(Next(value, i))) = open.pop() {
-            let i = i as usize;
+        while let Some((value, i)) = way.take() {
             match state[i] {
                 FINAL | FAR => continue,
                 EXACT => {}
@@ -969,7 +1034,7 @@ fn ways(
                     values[i] = sign * offers[i];
                 }
             }
-            around(i, value, state, &mut offers, Some((&mut put, &mut open)));
+            around(i, value, state, &mut offers, Some(&mut way));
         }
         left.extend(
             (0..)

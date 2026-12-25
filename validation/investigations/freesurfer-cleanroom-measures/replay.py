@@ -9,7 +9,6 @@ The replay tool (`python -m larmorx_validation freesurfer-replay`) rebuilds each
 from __future__ import annotations
 
 import argparse
-import re
 import subprocess
 import sys
 import tempfile
@@ -44,19 +43,21 @@ def main() -> int:
         which = steps(run, args.program) if args.heads in run else []
         if not which:
             continue
-        with tempfile.TemporaryDirectory(dir=fs.home("replay").mkdir(parents=True, exist_ok=True) or fs.home("replay")) as d:  # fmt: skip
-            command = f"env LARMORX_UPSTREAM_DEFECTS={args.mode} OMP_NUM_THREADS={args.threads} {args.candidate}"
-            done = subprocess.run([*TOOL, "run", run, *which, "--threads", str(args.threads), "--command", command, "--work", str(Path(d) / "work")], capture_output=True, text=True)  # fmt: skip
-        said = re.search(r"REPLAY (\d+) of (\d+) reproduced", done.stdout)
-        same = int(said[1]) if said and int(said[2]) == len(which) else 0
+        same = 0
+        where = fs.home("replay")
+        where.mkdir(parents=True, exist_ok=True)
+        command = f"env LARMORX_UPSTREAM_DEFECTS={args.mode} OMP_NUM_THREADS={args.threads} {args.candidate}"
+        for step in which:
+            # (a call's rebuilt subject is some hundred megabytes: one at a time)
+            with tempfile.TemporaryDirectory(dir=where) as d:
+                done = subprocess.run([*TOOL, "run", run, step, "--threads", str(args.threads), "--command", command, "--work", d], capture_output=True, text=True)  # fmt: skip
+            if "REPLAY 1 of 1 reproduced" in done.stdout:
+                same += 1
+            else:
+                print(done.stdout[-1500:], done.stderr[-500:], flush=True)
         total += len(which)
         bad += len(which) - same
-        print(
-            f"{run}: {same} of {len(which)} calls equal; the tool's status {done.returncode}",
-            flush=True,
-        )
-        if same != len(which):
-            print(done.stdout[-1500:], done.stderr[-500:])
+        print(f"{run}: {same} of {len(which)} calls equal", flush=True)
     print(f"{args.program} [{args.mode}]: {total - bad} of {total} calls equal")
     return int(bad > 0)
 

@@ -280,13 +280,13 @@ fn checked<'a>(s: &mut Script<'_>, set: &'a Settings) -> Ended<(&'a [u8], &'a [u
     }
     match s.which(b"bc") {
         Some(bc) => s.line(os_bytes(bc.as_os_str())),
+        // (larmorx computes the ratio itself and goes on: nothing to tell of a program it never needs)
+        None if s.p.mode().fix() => {}
         None => {
-            s.p.note(&FS_1343, "the script goes on without bc");
-            if s.p.mode().reproduce() {
-                s.line("bc: Command not found.");
-                s.line("ERROR: OS is missing bc (binary calculator) utility");
-                return Err(1);
-            }
+            s.p.note(&FS_1343, "FreeSurfer's end without bc");
+            s.line("bc: Command not found.");
+            s.line("ERROR: OS is missing bc (binary calculator) utility");
+            return Err(1);
         }
     }
     Ok((input, output))

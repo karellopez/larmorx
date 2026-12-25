@@ -12537,6 +12537,17 @@ def _(ctx: Context) -> dict[str, Any]:
     ], hide)  # fmt: skip
 
 
+@case("py.freesurfer.mri_nu_correct_mni", covers=("lx.freesurfer.mri_nu_correct_mni",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mri_nu_correct_mni`` of a file with a mask on three threads, and of an image in memory as bytes."""
+    _fs_inputs(ctx.dir)
+    (ctx.dir / "work").mkdir()
+    out = {"log": ctx.dir / "work" / "said.log", "cm": True, "ants_n4": True}
+    file = lx.freesurfer.mri_nu_correct_mni(ctx.dir / "float.mgh", mask=ctx.dir / "mask.mgz", ants_no_char=True, n_threads=3, **out)  # fmt: skip
+    given = lx.freesurfer.mri_nu_correct_mni((file.output.data, file.output.affine), uchar=ctx.dir / "t.xfm", **out)  # fmt: skip
+    return {"file": file.output.data, "given": given.output.data}
+
+
 @case("cli.freesurfer.mri_add_xform_to_header", covers=("cli:freesurfer mri_add_xform_to_header",))
 def _(ctx: Context) -> dict[str, Any]:
     """``larmorx freesurfer mri_add_xform_to_header``: the transform read and only named, a file, a

@@ -10,7 +10,7 @@ use larmorx_core::defects::{FS_134, FS_1138, FS_1139, FS_1884};
 use larmorx_fs_core::clib::{atof, atoi};
 use larmorx_fs_core::maths::Output;
 use larmorx_fs_core::process::codes;
-use larmorx_fs_core::{Process, Stop};
+use larmorx_fs_core::{Process, Stop, sse};
 use larmorx_fs_surf::patches::Patches;
 use larmorx_fs_surf::shape::{Four, Shape, columns, fours};
 use larmorx_fs_surf::threads::{filled, team};
@@ -291,7 +291,7 @@ fn smooth(
     p.put_err(b"smoothing complete - recomputing first and second fundamental forms...\n");
     if o.rescale {
         s.measure(p)?;
-        let by = (area / (s.totals.area + s.totals.negative_area)).sqrt();
+        let by = sse::sqrt32(sse::div32(area, s.totals.area + s.totals.negative_area));
         // (around the middle of its box: observed)
         s.scale_around_centre([by; 3]);
     }

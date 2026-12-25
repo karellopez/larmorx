@@ -569,6 +569,10 @@ fn numbers_that_are_none() {
             "--fit @lh.orig @brain.mgh @lh.outer 0.3 0 0 1 1 @lh.out",
             vec!["001: dt: 0.5000, sse=0.0, rms=0.000 (-nan%)"],
         ),
+        (
+            "mris_autodet_gwstats --o @lh.out --i @brain.mgh --wm @wm.mgh --surf @lh.orig --max_gray inf",
+            vec!["white_outside_hi  = -nan;"],
+        ),
     ];
     for (words, said) in calls {
         let (status, told, _) = run(dir.path(), words, Reproduce);

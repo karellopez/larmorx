@@ -8,7 +8,7 @@ use larmorx_fs_core::clib::printf::sprintf_f64;
 use larmorx_fs_core::maths::histo::Histogram;
 use larmorx_fs_core::mri::Mri;
 use larmorx_fs_core::volume::{Dst, VolOut};
-use larmorx_fs_core::{Process, Stop};
+use larmorx_fs_core::{Process, Stop, sse};
 use larmorx_fs_surf::Surface;
 use larmorx_fs_surf::shape::Shape;
 use larmorx_fs_surf::threads::{each, pieces};
@@ -183,7 +183,8 @@ pub(crate) fn detect(
     tell(p, "MAX_GRAY", gray_most, 95.0);
     tell(p, "MAX_GRAY_AT_CSF_BORDER", gray_most_at_fluid, 75.0);
     tell(p, "MIN_GRAY_AT_CSF_BORDER", gray_least_at_fluid, 40.0);
-    let middle = (f64::from(gray_most + gray_least_at_fluid) / 2.0) as f32;
+    // (limits may be given without end: what is then no number has x86-64's sign)
+    let middle = (f64::from(sse::add32(gray_most, gray_least_at_fluid)) / 2.0) as f32;
 
     let mut stats = Stats::default();
     let n = &mut stats.numbers;
@@ -195,7 +196,8 @@ pub(crate) fn detect(
         ("inside_hi  ", INSIDE_WHITE),
         (
             "outside_hi ",
-            (f64::from(white_most) + 0.0 * f64::from(gray_most)) / (0.0 + 1.0),
+            // (of two that are no numbers the product's: observed)
+            sse::add64(sse::mul64(0.0, gray_most.into()), white_most.into()) / (0.0 + 1.0),
         ),
     ];
     let pial = [
@@ -203,7 +205,10 @@ pub(crate) fn detect(
         ("border_low ", gray_least_at_fluid.into()),
         ("outside_low", OUTSIDE_PIAL),
         ("inside_hi  ", gray_most.into()),
-        ("outside_hi ", f64::from((fluid + gray_most_at_fluid) / 2.0)),
+        (
+            "outside_hi ",
+            f64::from(sse::add32(fluid, gray_most_at_fluid) / 2.0),
+        ),
     ];
     for (name, first, five) in [("white", at::WHITE, white), ("pial", at::PIAL, pial)] {
         say(p, format!("When placing the {name} surface"));

@@ -200,3 +200,39 @@ fn golden() {
     }
     assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
 }
+
+/// A flat sheet of `n` by `n` vertices.
+fn sheet(n: u32) -> Vec<u8> {
+    let at: Vec<[f32; 3]> = (0..n * n)
+        .map(|v| [(v % n) as f32, (v / n) as f32, 0.0])
+        .collect();
+    let corner = (0..(n - 1) * (n - 1)).map(|k| k / (n - 1) * n + k % (n - 1));
+    let faces: Vec<[u32; 3]> = corner
+        .flat_map(|a| [[a, a + 1, a + n], [a + 1, a + n + 1, a + n]])
+        .collect();
+    file(&at, &faces)
+}
+
+/// The values of a map's file, each as its four bytes.
+fn values(file: &[u8]) -> Vec<[u8; 4]> {
+    file[15..]
+        .chunks(4)
+        .map(|b| b.try_into().unwrap())
+        .collect()
+}
+
+/// Where nothing is bent, normalized curvatures and their contrast are no numbers: with the sign x86-64 gives them, on every processor
+/// (FreeSurfer's files and lines on such a sheet are the same).
+#[test]
+fn numbers_that_are_none() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("lh.a"), sheet(6)).unwrap();
+    let (status, said, files) = curvature(dir.path(), "-n -median -w -contrast lh.a", 2);
+    assert_eq!(status, 0, "{said}");
+    assert!(said.contains("= -nan, std = -nan"), "{said}");
+    assert!(!said.replace("-nan", "").contains("nan"), "{said}");
+    for name in ["lh.a.H", "lh.a.contrast"] {
+        let (_, file) = files.iter().find(|f| f.0 == name).expect(name);
+        assert_eq!(values(file), [[0xff, 0xc0, 0, 0]; 36], "{name}");
+    }
+}

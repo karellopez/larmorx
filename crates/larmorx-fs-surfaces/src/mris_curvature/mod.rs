@@ -12,7 +12,7 @@ mod options;
 use larmorx_core::defects::{FS_976, FS_1604, FS_1605, FS_1607, FS_2260, FS_2261};
 use larmorx_fs_core::clib::printf::sprintf_f64;
 use larmorx_fs_core::process::codes;
-use larmorx_fs_core::{Process, Stop};
+use larmorx_fs_core::{Process, Stop, sse};
 use larmorx_fs_surf::shape::{Four, Shape, fours};
 use larmorx_fs_surf::threads::{filled, team};
 use larmorx_fs_surf::{Surface, names, positions, read, values};
@@ -321,7 +321,8 @@ pub(crate) fn normalize(p: &mut Process, s: &Shape, v: &mut [f32], median: bool)
         let middle = sorted.get(sorted.len() / 2).copied().unwrap_or(0.0);
         ("median", f64::from(middle))
     } else {
-        ("mean", there().map(|i| f64::from(v[i])).sum::<f64>() / n)
+        let sum = there().map(|i| f64::from(v[i])).sum();
+        ("mean", sse::div64(sum, n))
     };
     let squares: f64 = there()
         .map(|i| {
@@ -329,12 +330,13 @@ pub(crate) fn normalize(p: &mut Process, s: &Shape, v: &mut [f32], median: bool)
             d * d
         })
         .sum();
-    let spread = (squares / n).sqrt();
+    // (where all are the same they are no numbers afterwards, with x86-64's sign)
+    let spread = sse::sqrt64(sse::div64(squares, n));
     let [a, b] = [middle, spread].map(|x| text("%2.3f", x));
     p.put_out(format!("curvature {what} = {a}, std = {b}\n").as_bytes());
     for (i, x) in v.iter_mut().enumerate() {
         if !s.is_ripped(i) {
-            *x = ((f64::from(*x) - middle) / spread) as f32;
+            *x = sse::narrow(sse::div64(f64::from(*x) - middle, spread));
         }
     }
 }
@@ -575,7 +577,8 @@ fn contrast(s: &Shape, k1: &[f32], k2: &[f32]) -> Vec<f32> {
         let (a, b) = (k1[v], k2[v]);
         let (a, b) = if a > b { (a, b) } else { (b, a) };
         let (a, b) = (a - least, b - least);
-        out[v] = (a - b) / (a + b);
+        // (none of both: no number, with x86-64's sign)
+        out[v] = sse::div32(a - b, a + b);
     }
     out
 }

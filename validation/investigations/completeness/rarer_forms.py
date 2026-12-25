@@ -60,10 +60,9 @@ def jpeg_ls(width: int, height: int) -> bytes:
 def build(folder: Path) -> list[tuple[str, str, Path]]:
     """The format, what is rare about the file, and the file."""
     import tifffile
-    from PIL import Image
-
     from larmorx_validation.parity.ants_dicom_files import MR, Writer, meta
     from larmorx_validation.parity.ants_dicom_files import image as dicom
+    from PIL import Image
 
     folder.mkdir(parents=True, exist_ok=True)
     gray, rgb = picture(), colours()

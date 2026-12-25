@@ -84,6 +84,12 @@ $ mri_seg_diff --seg1 a --VERSION
 status 1
 | 8.2.0
 
+## version-between
+$ mri_seg_diff --seg1 a --version --seg2 b
+status 1
+| mri_seg_diff freesurfer 8.2.0
+| ERROR: no diff file specified
+
 ## unknown
 $ mri_seg_diff --seg3 x
 status 255
@@ -163,7 +169,7 @@ status 0
 | Computing difference between segmentations
 | A difference found, saving.
 files:
-  d.mgz: >i4 (5, 6, 7), the last values:counts 251:1 256:208 1000:1
+  d.mgz: >i4 (5, 6, 7), 9cb94870a48a, the last values:counts 251:1 256:208 1000:1
 
 ## no-seg
 $ mri_seg_diff --diff d
@@ -239,7 +245,7 @@ status 0
 | Computing difference between segmentations
 | A difference found, saving.
 files:
-  d.mgz: >i4 (5, 6, 7), the last values:counts 251:1 256:208 1000:1
+  d.mgz: >i4 (5, 6, 7), 9cb94870a48a, the last values:counts 251:1 256:208 1000:1
 
 ## equal
 $ mri_seg_diff --seg1 a.mgz --seg2 same.mgz --diff d.mgz
@@ -282,7 +288,7 @@ status 0
 | No difference found.
 |  ... but saving diff file anyway.
 files:
-  d.mgz: >i4 (5, 6, 7), the last values:counts 256:210
+  d.mgz: >i4 (5, 6, 7), 8f6cd9471127, the last values:counts 256:210
 
 ## negative
 $ mri_seg_diff --seg1 a.mgz --seg2 negative.mgz --diff d.mgz
@@ -304,7 +310,7 @@ status 0
 | Computing difference between segmentations
 | A difference found, saving.
 files:
-  d.mgz: >i4 (5, 6, 7), the last values:counts -5:3 -4:3 -3:4 -2:4 -1:3 256:4
+  d.mgz: >i4 (5, 6, 7), 332b9468c549, the last values:counts -5:3 -4:3 -3:4 -2:4 -1:3 256:4
 
 ## far
 $ mri_seg_diff --seg1 a.mgz --seg2 far.mgz --diff d.mgz
@@ -326,7 +332,7 @@ status 0
 | Computing difference between segmentations
 | A difference found, saving.
 files:
-  d.mgz: >i4 (5, 6, 7), the last values:counts 251:1 256:208 1000:1
+  d.mgz: >i4 (5, 6, 7), 9cb94870a48a, the last values:counts 251:1 256:208 1000:1
 
 ## two-frames
 $ mri_seg_diff --seg1 a.mgz --seg2 two.mgz --diff d.mgz
@@ -368,7 +374,7 @@ status 0
 | Computing difference between segmentations
 | A difference found, saving.
 files:
-  d.nii.gz: int32 (5, 6, 7), the last values:counts 251:1 256:208 1000:1
+  d.nii.gz: int32 (5, 6, 7), 9cb94870a48a, the last values:counts 251:1 256:208 1000:1
 
 ## smaller-first
 $ mri_seg_diff --seg1 a.mgz --seg2 big.mgz --diff d.mgz
@@ -395,7 +401,7 @@ status 0
 | Computing difference between segmentations
 | A difference found, saving.
 files:
-  d.mgz: >i4 (5, 6, 7), the last values:counts 55:4 56:4 57:3 58:3 59:4 256:4
+  d.mgz: >i4 (5, 6, 7), 7eac9dadf655, the last values:counts 55:4 56:4 57:3 58:3 59:4 256:4
 
 ## no-first
 $ mri_seg_diff --seg1 x.mgz --seg2 b.mgz --diff d.mgz
@@ -457,7 +463,7 @@ status 0
 | ForceDiff 0
 | Merging difference segmentation
 files:
-  m.mgz: >i4 (5, 6, 7), the last values:counts 54:3 55:4 56:4 57:3 58:3 59:4
+  m.mgz: >i4 (5, 6, 7), 3de9787ae690, the last values:counts 54:3 55:4 56:4 57:3 58:3 59:4
 
 ## merge-fraction
 $ mri_seg_diff --seg same.mgz --diff-in fraction.mgz --merged m.mgz
@@ -478,7 +484,7 @@ status 0
 | ForceDiff 0
 | Merging difference segmentation
 files:
-  m.mgz: >i4 (5, 6, 7), the last values:counts 54:3 55:4 56:4 57:3 58:3 59:4
+  m.mgz: >i4 (5, 6, 7), 3de9787ae690, the last values:counts 54:3 55:4 56:4 57:3 58:3 59:4
 
 ## merge-no-diff
 $ mri_seg_diff --seg a.mgz --diff-in x.mgz --merged m.mgz

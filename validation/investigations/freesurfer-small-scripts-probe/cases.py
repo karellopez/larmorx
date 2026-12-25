@@ -638,6 +638,7 @@ SEG_DIFF = [
     C("help", ["--help"]),
     C("version", ["--version"]),
     C("version-later", ["--seg1", "a", "--VERSION"]),
+    C("version-between", ["--seg1", "a", "--version", "--seg2", "b"]),
     C("unknown", ["--seg3", "x"]),
     C("unknown-one-dash", ["-seg1", "x"]),
     C("word", ["x"]),

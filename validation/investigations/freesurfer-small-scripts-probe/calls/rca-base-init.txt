@@ -2489,9 +2489,9 @@ status 0
 files:
   new/base-tps:
   | two
-  new/mri/brainmask_template.mgz: uint8 (44, 48, 46), the last values:counts 114:16 115:18 116:12 117:9 118:14 120:8
-  new/mri/norm_template.mgz: uint8 (44, 48, 46), the last values:counts 116:9 117:11 118:8 119:8 120:2 121:2
-  new/mri/orig.mgz: uint8 (44, 48, 46), the last values:counts 116:9 117:11 118:8 119:8 120:2 121:2
+  new/mri/brainmask_template.mgz: uint8 (44, 48, 46), f3d34a6c7ad7, the last values:counts 114:16 115:18 116:12 117:9 118:14 120:8
+  new/mri/norm_template.mgz: uint8 (44, 48, 46), 2725b28d7e2f, the last values:counts 116:9 117:11 118:8 119:8 120:2 121:2
+  new/mri/orig.mgz: uint8 (44, 48, 46), c5390ed1c3b7, the last values:counts 116:9 117:11 118:8 119:8 120:2 121:2
   new/mri/transforms/new_to_two.lta:
   | type      = 0 # LINEAR_VOX_TO_VOX
   | nxforms   = 1
@@ -2565,9 +2565,9 @@ files:
   new/base-tps:
   | one
   | two
-  new/mri/brainmask_template.mgz: uint8 (44, 48, 46), the last values:counts 116:14 117:10 118:8 119:5 120:6 121:1
-  new/mri/norm_template.mgz: uint8 (44, 48, 46), the last values:counts 116:16 117:10 118:8 119:5 120:5 121:1
-  new/mri/orig.mgz: uint8 (44, 48, 46), the last values:counts 116:16 117:10 118:8 119:5 120:5 121:1
+  new/mri/brainmask_template.mgz: uint8 (44, 48, 46), 6b317d59a915, the last values:counts 116:14 117:10 118:8 119:5 120:6 121:1
+  new/mri/norm_template.mgz: uint8 (44, 48, 46), 7ceb3fe62f1f, the last values:counts 116:16 117:10 118:8 119:5 120:5 121:1
+  new/mri/orig.mgz: uint8 (44, 48, 46), a14a586bfaab, the last values:counts 116:16 117:10 118:8 119:5 120:5 121:1
   new/mri/transforms/new_to_one.lta:
   | type      = 0 # LINEAR_VOX_TO_VOX
   | nxforms   = 1
@@ -2702,11 +2702,11 @@ files:
   | one
   | two
   | three
-  new/mri/brainmask_template.mgz: uint8 (44, 48, 46), the last values:counts 116:10 117:10 118:9 119:7 120:2 121:1
-  new/mri/head_template.mgz: uint8 (44, 48, 46), the last values:counts 116:14 117:11 118:6 119:8 120:3 121:1
-  new/mri/norm1_template.mgz: uint8 (44, 48, 46), the last values:counts 116:15 117:10 118:7 119:7 120:3 121:1
-  new/mri/norm_template.mgz: uint8 (44, 48, 46), the last values:counts 116:14 117:11 118:6 119:8 120:3 121:1
-  new/mri/orig.mgz: uint8 (44, 48, 46), the last values:counts 116:14 117:11 118:6 119:8 120:3 121:1
+  new/mri/brainmask_template.mgz: uint8 (44, 48, 46), 92905ee5e69a, the last values:counts 116:10 117:10 118:9 119:7 120:2 121:1
+  new/mri/head_template.mgz: uint8 (44, 48, 46), 4b8b61e654b0, the last values:counts 116:14 117:11 118:6 119:8 120:3 121:1
+  new/mri/norm1_template.mgz: uint8 (44, 48, 46), c75b1b07e5c6, the last values:counts 116:15 117:10 118:7 119:7 120:3 121:1
+  new/mri/norm_template.mgz: uint8 (44, 48, 46), 8740f46d0978, the last values:counts 116:14 117:11 118:6 119:8 120:3 121:1
+  new/mri/orig.mgz: uint8 (44, 48, 46), 8111a956a0e9, the last values:counts 116:14 117:11 118:6 119:8 120:3 121:1
   new/mri/transforms/new_to_one.lta:
   | type      = 0 # LINEAR_VOX_TO_VOX
   | nxforms   = 1

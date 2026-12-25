@@ -28,10 +28,11 @@ import yaml
 
 HERE = Path(__file__).resolve().parent
 PROBE = HERE.parent / "freesurfer-small-scripts-probe"
-sys.path[:0] = [str(PROBE), str(HERE.parents[2] / "validation" / "src")]
+sys.path[:0] = [str(HERE), str(PROBE), str(HERE.parents[2] / "validation" / "src")]
 
 import cases  # noqa: E402
 import compare  # noqa: E402
+import longitudinal  # noqa: E402
 
 VERSION = cases.STAMP
 D, FS = "@DIR@", "@FS@"
@@ -45,6 +46,8 @@ class End(Exception):
 class Run:
     """A call's answer: the streams, the files it leaves."""
 
+    D, FS, End = D, FS, End
+
     def __init__(self, call: cases.Call):
         self.call = call
         self.words = list(call.words)
@@ -54,6 +57,15 @@ class Run:
         self.given = {k: v for k, v in call.files.items() if not k.endswith("/")}
         self.folders = {k.rstrip("/") for k in call.files if k.endswith("/")}
         self.counts: dict[str, int] = {}
+
+    def version_first(self, program: str) -> list[str]:
+        """The version options of ``specs/freesurfer-core.md`` §13: said and taken out."""
+        rest = [w for w in self.words if not re.match("--?version", w)]
+        if len(rest) < len(self.words):
+            self.say(*[f"{program} freesurfer 8.2.0"] * (len(self.words) - len(rest)))
+            if not rest:
+                raise End(0)
+        return rest
 
     def there(self, name: str) -> bool:
         name = re.sub("/+", "/", name).removeprefix(D + "/").rstrip("/")
@@ -571,11 +583,9 @@ def csvprint(r: Run) -> None:
 
 
 def seg_diff(r: Run) -> None:
-    w = r.words
+    w = r.version_first("mri_seg_diff")
     if not w or w == ["--help"]:
         raise NotImplementedError
-    if w == ["--version"]:
-        r.end(0, "mri_seg_diff freesurfer 8.2.0")
     names = {"--seg1": "Seg1", "--seg": "Seg1", "--seg2": "Seg2", "--diff": "Diff", "--diff-in": "InDiff", "--merged": "Merged"}  # fmt: skip
     got: dict[str, str] = {}
     force, only, k = 0, False, 0
@@ -635,10 +645,8 @@ def seg_diff(r: Run) -> None:
         elif name.endswith(".xyz"):
             r.err.append(f"error: unknown file type for file ({name})")
         else:
-            values, counts = np.unique(v, return_counts=True)
-            few = " ".join(f"{x:g}:{n}" for x, n in list(zip(values, counts, strict=True))[-6:])
             kind = "int32" if name.endswith(".nii.gz") else ">i4"
-            r.files[name] = [f"{kind} {v.shape}, the last values:counts {few}"]
+            r.files[name] = [compare.volume_line(name, kind, v).split(": ", 1)[1]]
         raise End(0)
 
     x = read(a)
@@ -1255,6 +1263,7 @@ MODELS = {
     "longmc": longmc,
     "rca-long-tp-init": long_init,
     "mri_add_new_tp": add_new_tp,
+    **longitudinal.MODELS,
 }
 
 
@@ -1283,7 +1292,10 @@ def answer(program: str, call: cases.Call) -> str | None:
                 out.append(f"  {name}: the calls")
             elif not lines:
                 out.append(f"  {name}: empty")
-            elif name.endswith((".mgz", ".nii.gz")) and program == "mri_seg_diff":
+            elif name.endswith((".mgz", ".nii.gz")) and program in (
+                "mri_seg_diff",
+                *longitudinal.MODELS,
+            ):
                 out.append(f"  {name}: {lines[0]}")
             else:
                 out += [f"  {name}:", *compare.shown("\n".join(lines) + "\n", "  ")]
@@ -1296,7 +1308,7 @@ def tables(show: bool) -> int:
         text = (PROBE / "calls" / f"{program}.txt").read_text(encoding="utf-8")
         theirs = {b.split("\n", 1)[0]: b for b in text.split("\n## ")[1:]}
         same, left = 0, []
-        for call in cases.CALLS[program]:
+        for call in compare.CALLS[program]:
             if call.name.startswith("real") or call.memory:
                 left.append(call.name)
                 continue

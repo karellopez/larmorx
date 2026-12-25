@@ -1535,8 +1535,8 @@ $ longmc -long one b
 status 0
 (the programs' own lines are left out)
 files:
-  one.long.b/mri/orig.mgz: uint8 (44, 48, 46), the last values:counts 250:20 251:10 252:13 253:20 254:7 255:84
-  one.long.b/mri/rawavg.mgz: >f4 (44, 48, 46), the last values:counts 119.385:1 119.467:1 119.517:1 119.949:1 120.103:1 120.59:1
+  one.long.b/mri/orig.mgz: uint8 (44, 48, 46), cb3d78bedc28, the last values:counts 250:20 251:10 252:13 253:20 254:7 255:84
+  one.long.b/mri/rawavg.mgz: >f4 (44, 48, 46), 699cab1c1913, the last values:counts 119.385:1 119.467:1 119.517:1 119.949:1 120.103:1 120.59:1
   one.long.b/scripts/longmc.log
 
 ## real-two-runs
@@ -1608,8 +1608,8 @@ files:
   | cras   = 0.0 0.0 0.0
   | subject <
   | fscale 0.000000
-  two.long.b/mri/orig.mgz: uint8 (44, 48, 46), the last values:counts 250:23 251:13 252:16 253:12 254:11 255:87
-  two.long.b/mri/rawavg.mgz: >f4 (44, 48, 46), the last values:counts 125.264:1 125.39:1 125.502:1 126.094:1 126.099:1 126.607:1
+  two.long.b/mri/orig.mgz: uint8 (44, 48, 46), 989ac73b5b1a, the last values:counts 250:23 251:13 252:16 253:12 254:11 255:87
+  two.long.b/mri/rawavg.mgz: >f4 (44, 48, 46), 56026503c794, the last values:counts 125.264:1 125.39:1 125.502:1 126.094:1 126.099:1 126.607:1
   two.long.b/scripts/longmc.log
   two/mri/orig/001-to-base.lta:
   | type      = 0 # LINEAR_VOX_TO_VOX
@@ -1673,8 +1673,8 @@ $ longmc -long one b -conf2hires
 status 0
 (the programs' own lines are left out)
 files:
-  one.long.b/mri/orig.mgz: uint8 (44, 48, 46), the last values:counts 250:20 251:10 252:13 253:20 254:7 255:84
-  one.long.b/mri/rawavg.mgz: >f4 (44, 48, 46), the last values:counts 119.158:1 119.377:1 119.623:1 119.899:1 119.932:1 120.726:1
+  one.long.b/mri/orig.mgz: uint8 (44, 48, 46), cb3d78bedc28, the last values:counts 250:20 251:10 252:13 253:20 254:7 255:84
+  one.long.b/mri/rawavg.mgz: >f4 (44, 48, 46), a8dc2e92dd2d, the last values:counts 119.158:1 119.377:1 119.623:1 119.899:1 119.932:1 120.726:1
   one.long.b/mri/transforms/rawavgcross2base.lta:
   | type      = 0 # LINEAR_VOX_TO_VOX
   | nxforms   = 1

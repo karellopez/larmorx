@@ -2,7 +2,7 @@
 
 Status: complete (track E, relay 54, 2026-12-25). Written by the spec writer: behaviour, conventions and messages, for the
 clean room, which works from this file, the specs of the programs the scripts run and black-box runs of the official ones.
-Every call named here, and some 470 in all, stands with FreeSurfer's answer in
+Every call named here, and some 480 in all, stands with FreeSurfer's answer in
 `validation/investigations/freesurfer-small-scripts-probe/calls/` (open; its `compare.py` asks a candidate the same).
 
 ## 0. Where each program stands
@@ -228,8 +228,8 @@ Columns of a table whose first row names them. A Python script run by the system
 
 `mri_seg_diff --seg1 <a> --seg2 <b> --diff <d>`: what was changed from one segmentation to another; `--seg <a> --diff-in <d> --merged <m>`: such a difference put into a segmentation.
 
-1. Version options first (`specs/freesurfer-core.md`; `--version` alone: `mri_seg_diff freesurfer 8.2.0`, status 0). No argument: the usage, status 1. Options in any case: `--seg1`, `--seg` (the same), `--seg2`, `--diff`, `--diff-in`, `--merged`, each with a name; `--diff-force`; `--checkopts`, `--nocheckopts`; `--debug` (`<words left> <word>` for each word after it: from the source only); `--help` (the usage and the help) and
-   `--version` after another option (`8.2.0`): at once, status 1. `ERROR: <flag> flag needs 1 argument`; `ERROR: Option <word> unknown`, and for one dash `       Did you really mean -<word> ?`: standard error, status 255.
+1. Version options first, wherever they stand (`specs/freesurfer-core.md` §13: `mri_seg_diff freesurfer 8.2.0`; alone: status 0, else the program goes on without them). No argument: the usage, status 1. Options in any case: `--seg1`, `--seg` (the same), `--seg2`, `--diff`, `--diff-in`, `--merged`, each with a name; `--diff-force`; `--checkopts`, `--nocheckopts`; `--debug` (`<words left> <word>` for each word after it: from the source only); `--help` (the usage and the help) and
+   the program's own `--version` (`8.2.0`; only in other capitals, `--Version`, as §13's takes the small ones): at once, status 1. `ERROR: <flag> flag needs 1 argument`; `ERROR: Option <word> unknown`, and for one dash `       Did you really mean -<word> ?`: standard error, status 255.
 2. Printed, status 1, the first that holds: `ERROR: need an input segmentation`; `ERROR: no diff file specified`; `ERROR: cannot specify --diff and --diff-in`; with `--diff`: `ERROR: --seg2 with --diff`, `ERROR: cannot spec --merged with --diff`; with `--diff-in`: `ERROR: must spec --merged with --diff-in`, `ERROR: cannot spec --seg2 with --diff-in`. `--checkopts`: status 0 here, nothing printed.
 3. An empty line, `8.2.0`, then `cwd <folder>`, `cmdline <the call> ` (a blank at its end), `sysname  `, `hostname `, `machine  `, `user     `, `Seg1     `, `Seg2     `, `Diff     `, `InDiff   `, `Merged   ` each with its value (`(null)` when not given), `ForceDiff <0|1>`. `SUBJECTS_DIR` not set: `ERROR: SUBJECTS_DIR not defined in environment`, status 1 (nothing of it is used).
 4. Values are taken from the first frame, as whole numbers (the fraction cut off, towards 0). A volume that does not read: the reader's message, status 1.

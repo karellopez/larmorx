@@ -184,7 +184,7 @@ def cmd(args: argparse.Namespace) -> int:
         return 0
     wanted = args.steps or [s.name for s in STEPS if not s.long and not s.functional]
     if wanted == ["functional"]:
-        wanted = [s.name for s in STEPS if s.functional]
+        wanted = [s.name for s in STEPS if s.functional and not s.long]
     wanted = names if wanted == ["all"] else wanted
     if unknown := set(wanted) - set(names):
         raise SystemExit(f"unknown steps {sorted(unknown)}: {', '.join(names)}")

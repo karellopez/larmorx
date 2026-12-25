@@ -2,7 +2,7 @@
 """A functional run made ready to be resampled: its reference, its head motion, its slices' times, its
 brain and its way to the T1w (docs/larmorprepx/design.md).
 
-Each stage can be called alone, in this order:
+:func:`fit_bold` calls 1, 2, 4 and 5 for a run without a field map. Each stage can be called alone:
 
 1. :func:`motion_reference`: the volumes before the signal is steady, and one sharp volume.
 2. :func:`head_motion`: each volume's rigid transform to it.
@@ -34,18 +34,21 @@ from larmorx.pipelines.larmorprepx._images import data_path, read, write_like
 from larmorx.pipelines.larmorprepx.settings import Settings
 from larmorx.pipelines.larmorprepx.templates import BoldTemplate
 from larmorx.pipelines.larmorprepx.tools import Tool, own, port
-from larmorx.pipelines.larmorprepx.work import stage
+from larmorx.pipelines.larmorprepx.work import Work, stage
 from larmorx.transforms._linalg import inv, matmul
 
 __all__ = [
     "BoldBrain",
+    "BoldFit",
     "Coregistration",
     "HeadMotion",
     "MotionReference",
     "coregistration_reference",
     "correct_slice_timing",
+    "fit_bold",
     "head_motion",
     "motion_reference",
+    "programs",
     "register_to_t1w",
 ]
 
@@ -409,3 +412,62 @@ def _displacement(a: np.ndarray, b: np.ndarray) -> float:
     outside (mm, the furthest)."""
     points = np.vstack([np.hstack([np.diag([70, 70, 75]), np.diag([-70, -110, -45])]), np.ones(6)])
     return float(np.sqrt((((b - a) @ points)[:3] ** 2).sum(axis=0)).max())
+
+
+# ------------------------------------------------------------------------------------------------
+# Everything, in order
+
+
+@dataclass(frozen=True)
+class BoldFit:
+    """What resampling and the confounds need of a run."""
+
+    reference: MotionReference
+    motion: HeadMotion
+    brain: BoldBrain
+    coregistration: Coregistration
+
+
+def programs() -> list[tuple[str, str, str]]:
+    """The programs with a clean room and a replica, or a replica alone, that a functional run needs, and
+    what for (:func:`.tools.check`)."""
+    return [
+        ("fsl", "mcflirt", "head motion"),
+        ("fsl", "bet", "the functional reference's mask"),
+        ("freesurfer", "mri_coreg", "every functional run's registration to the T1w"),
+        ("fsl", "flirt", "the same, on the white matter's boundary"),
+    ]
+
+
+def fit_bold(
+    bold: Path,
+    t1w: Path,
+    mask: Path,
+    segmentation: Path,
+    template: BoldTemplate,
+    work: Work,
+    settings: Settings,
+    *,
+    sbref: Path | None = None,
+    dummy_scans: int | None = None,
+    dof: int = 6,
+    boundary: bool | None = None,
+) -> BoldFit:
+    """fMRIPrep's ``init_bold_fit_wf`` for a run without a field map and without surfaces.
+
+    ``bold``: the raw run (of several echoes the shortest); ``t1w``, ``mask``, ``segmentation``: the
+    anatomy's; ``sbref``: a single-band reference, which then takes the place of the run's own for the
+    mask and the registration, never for head motion."""
+    reference = work.run(motion_reference, bold, dummy_scans, settings=settings)
+    motion = work.run(head_motion, reference.bold, reference.image, settings=settings)
+    source = reference.image
+    if sbref is not None:
+        source = sbref
+        if len(read(sbref).shape) > 3:
+            source = work.run(motion_reference, sbref, settings=settings).image
+    brain = work.run(coregistration_reference, source, template, settings=settings)
+    way = work.run(
+        register_to_t1w, brain.image, t1w, mask, segmentation,
+        dof=dof, boundary=boundary, settings=settings,
+    )  # fmt: skip
+    return BoldFit(reference, motion, brain, way)

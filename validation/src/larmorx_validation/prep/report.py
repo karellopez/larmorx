@@ -121,20 +121,26 @@ def _functional(rows: Sequence[Mapping[str, Any]]) -> list[str]:
     """The functional runs, once as fMRIPrep does it and once with larmorprepx's defaults: every run
     of every participant in one line a result, and the ones that are not exact by name."""
     titles = {
-        "replica reproduce": "### The functional runs, each step on fMRIPrep's input",
-        "clean-room fix": "### The same, larmorprepx's defaults",
+        (False, "replica reproduce"): "### The functional runs, each step on fMRIPrep's input",
+        (False, "clean-room fix"): "### The same, larmorprepx's defaults",
+        (
+            True,
+            "replica reproduce",
+        ): "### The functional runs without a field map, the chain from the raw run",
+        (True, "clean-room fix"): "### The same chain, larmorprepx's defaults",
     }
     lines: list[str] = []
-    for mode, title in titles.items():
+    for (chain, mode), title in titles.items():
         found: dict[str, dict[str, Mapping[str, Any]]] = {}
         for row in rows:
-            if row["mode"] == mode and row["verdict"] != "FAILED":
+            same = row["mode"] == mode and (row["step"] == "bold-chain") == chain
+            if same and row["verdict"] != "FAILED":
                 name = row["result"].split(": ")[-1]
                 found.setdefault(name, {})[f"{row['run']} {row['result']}"] = row
         if not found:
             continue
         lines += [title, "", *_furthest(found), ""]
-        if mode == "replica reproduce":
+        if mode == "replica reproduce" and not chain:
             lines += ["Not exact:", "", "| Run | Result | How far |", "|---|---|---|"]
             for at in found.values():
                 for r in at.values():

@@ -212,3 +212,45 @@ def test_registration_to_the_t1w(tmp_path, out, monkeypatch, boundary):
 def test_registration_refuses_other_freedoms(tmp_path):
     with pytest.raises(ValueError, match="6, 9 or 12"):
         bold.register_to_t1w(*[tmp_path / "x"] * 4, dof=7, out_dir=tmp_path, settings=FIX)
+
+
+def test_the_whole_fit(tmp_path, monkeypatch):
+    """From the raw run to the T1w (``mri_coreg`` is played); a second time everything is read."""
+    from larmorx import freesurfer
+    from larmorx.pipelines.larmorprepx.robust import write_lta
+    from larmorx.pipelines.larmorprepx.work import Work
+
+    raw = _save(
+        tmp_path / "bold.nii.gz",
+        np.stack([_head(functional=True, seed=i) for i in range(6)], axis=3),
+    )
+    t1w = _save(tmp_path / "t1w.nii.gz", _head(functional=False, seed=9))
+    mask = _save(tmp_path / "mask.nii.gz", _inside().astype(np.uint8))
+    labels = np.where(_head(functional=False, seed=9) > 230, 2, 1) * _inside()
+    segmentation = _save(tmp_path / "dseg.nii.gz", labels.astype(np.int16))
+    port = bold.port
+    monkeypatch.setattr(
+        bold, "port",
+        lambda f, n, s: ("clean-room", bold.own(n)[0]) if n == "mri_coreg" else port(f, n, s),
+    )  # fmt: skip
+    monkeypatch.setattr(
+        freesurfer, "mri_coreg",
+        lambda moving, target, output, **_: write_lta(
+            np.eye(4), lx.load(moving), lx.load(target), output
+        ),
+    )  # fmt: skip
+    template = _templates(tmp_path / "templates").bold()
+    # A single-band reference of its own takes the place of the run's for the mask and the T1w
+    sbref = _save(tmp_path / "sbref.nii.gz", _head(functional=True, seed=70))
+    names = []
+    for given in (None, sbref, None):
+        work = Work(tmp_path / "work")
+        made = bold.fit_bold(raw, t1w, mask, segmentation, template, work, FIX, sbref=given)
+        names.append([(d.name, d.read) for d in work.history])
+        (t,) = lx.transforms.read(made.coregistration.transform)
+        assert np.abs(t.parameters[9:]).max() < 1.5
+    stages = ["boldref", "motion", "boldmask", "coreg"]
+    assert names[0] == [(n, False) for n in stages]
+    assert names[1] == list(zip(stages, (True, True, False, False), strict=True))
+    assert names[2] == [(n, True) for n in stages]
+    assert {p[1] for p in bold.programs()} == {"mcflirt", "bet", "mri_coreg", "flirt"}

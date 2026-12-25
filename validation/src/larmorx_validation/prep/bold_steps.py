@@ -17,6 +17,7 @@ from larmorx.pipelines.larmorprepx import bold
 from larmorx.pipelines.larmorprepx._images import read
 from larmorx.pipelines.larmorprepx.settings import Settings
 from larmorx.pipelines.larmorprepx.templates import Templates
+from larmorx.pipelines.larmorprepx.work import Work
 from larmorx_validation.prep.record import Recorded
 
 __all__ = ["STEPS"]
@@ -192,6 +193,47 @@ def _coreg(run: Recorded, b: str, settings: Settings, folder: Path) -> dict[str,
     return {"to T1w": made.transform, "method": made.method}
 
 
+# -- everything ---------------------------------------------------------------------------------
+
+
+def _fit_recorded(run: Recorded, b: str) -> dict[str, Any]:
+    if list(run.subject.glob(f"{FIT.format(b)}/fmapreg_wf")):  # its reference is unwarped first
+        return {}
+    return {
+        **_reference_recorded(run, b),
+        **_motion_recorded(run, b),
+        **_bias_recorded(run, b),
+        **_mask_recorded(run, b),
+        **_coreg_recorded(run, b),
+    }
+
+
+def _fit(run: Recorded, b: str, settings: Settings, folder: Path) -> dict[str, Any]:
+    if not _fit_recorded(run, b):
+        return {}
+    source = run.input(run.node(f"{MASK.format(b)}/n4_correct"), "input_image")
+    assert source is not None
+    made = bold.fit_bold(
+        _raw(run, b),
+        run.derivative("*_desc-preproc_T1w.nii.gz"),
+        run.derivative("*_desc-brain_mask.nii.gz"),
+        run.derivative("*_dseg.nii.gz"),
+        _templates(run).bold(),
+        Work(folder),
+        settings,
+        sbref=source if "sbref" in source.name else None,
+    )
+    return {
+        "dummy scans": made.reference.detected,
+        "boldref": made.reference.image,
+        "motion": made.motion.transforms,
+        "without bias": made.brain.image,
+        "mask": made.brain.mask,
+        "to T1w": made.coregistration.transform,
+        "method": made.coregistration.method,
+    }
+
+
 STEPS = (
     ("bold-reference", "the functional run's dummy scans and its motion reference, from the raw run", _reference_recorded, _reference, False),
     ("bold-motion", "head motion, from the checked run and its reference", _motion_recorded, _motion, False),
@@ -200,4 +242,5 @@ STEPS = (
     ("bold-bias", "the reference's bias field, from where the template expects the brain", _bias_recorded, _bias, False),
     ("bold-mask", "the reference's brain mask, from the image without its bias field", _mask_recorded, _mask, False),
     ("bold-t1w", "the coregistration reference to the T1w, from the derivatives", _coreg_recorded, _coreg, False),
+    ("bold-chain", "a run without a field map from the raw run, on fMRIPrep's anatomy, each stage on our own results", _fit_recorded, _fit, True),
 )  # fmt: skip

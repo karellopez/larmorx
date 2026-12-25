@@ -1209,3 +1209,18 @@ agent = "ab0d7e7d10710b32a"
 commit = "e94627ba4"
 what = "the crate's own author (relay 5 of the chain that writes larmorx's own surface registration): Surface registration: a text-encoded GIFTI file is read in one piece (gifticlib loses a number ...)"
 judgement = "the implementer's own work. The two views counted before it are of the website: the commit guard's script in a clone of it, and its published pictures, copied into the agent's own clone. None of its 202 calls names a closed place (searched in every call by the orchestrator); it read a function of gifticlib's source (public domain) to understand a number lost in text files, says so in its hand-over, and changed only the size of the piece larmorx's own reader takes"
+
+[[edit]]
+agent = "orchestrator"
+commit = "13c05fdc3"
+what = "the orchestrator took the library clean room's relay 13 (mris_register, mris_sphere's last stage; its 33 commits: this audit has each step, on the relay's own branch, local) onto the published main as ONE commit, because that branch still held the eight steps of relay 12 with a file that named the computer it was made on; the lists of modules and programs that both sides had added to (outside the clean-room crates but for one PROVENANCE.md) hold both"
+judgement = "no line of the orchestrator's own: of the 42 clean-room files the commit changes, 41 are the relay's version byte for byte, and in the last, crates/larmorx-fs-surfaces/PROVENANCE.md, every line stands in main before it or in the relay's last commit (compared 2026-12-25). The orchestrator has seen restricted material and writes no clean-room code"
+
+[[access]]
+agent = "a847c3be3d2834b10"
+line = 518
+time = "2026-12-25T09:58:34Z"
+declared = "no"
+shown = "one line of the FreeSurfer replicas' workspace file, crates-freesurfer/Cargo.toml: the path of larmorx-io, a crate of the main package"
+nature = "a search for `larmorx-io` over every Cargo.toml of the repository, to add the main package's crate to the clean room's own dependencies; the folder's name was not left out"
+judgement = "a slip without effect: the line names an open crate and its folder; nothing of FreeSurfer or of a replica was shown (judged by the orchestrator, batch 176, 2026-12-25)"

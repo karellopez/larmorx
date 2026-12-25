@@ -252,15 +252,16 @@ def _limited(
     return code, out, err
 
 
-def _official_freesurfer(command: Sequence[str]) -> bool:
-    """Whether a command starts one of FreeSurfer's own programs, by itself or through a shell or a link; not
-    the unit harness (``fsunit``), which has no licence check."""
+def _official_freesurfer(command: Sequence[str]) -> str | None:
+    """The name of FreeSurfer's own program a command starts, by itself or through a shell or a link; not the
+    unit harness (``fsunit``), which has no licence check."""
     for word in command[:3]:
         if "/" in word:
             path = os.path.realpath(word)
             if re.search(r"/oracles/freesurfer-\d|/usr/local/freesurfer/", path):
-                return not os.path.basename(path).startswith("fsunit")
-    return False
+                name = os.path.basename(path)
+                return None if name.startswith("fsunit") else name
+    return None
 
 
 def _execute(
@@ -278,11 +279,12 @@ def _execute(
     from larmorx_validation import address_space
 
     command = [str(a) for a in argv]
-    if _official_freesurfer(command):
+    official = _official_freesurfer(command)
+    if official:
         # (its options of debugging may print the licence file: a name, an address, a key)
-        from larmorx_validation.parity import freesurfer_words
+        from larmorx_validation.freesurfer import diagnostic
 
-        freesurfer_words.refuse(command[1:], env)
+        diagnostic.refuse(official, command[1:], env)
     report = None
     if peak:
         if timeout is not None:
@@ -304,6 +306,8 @@ def _execute(
         code, out, err = p.returncode, p.stdout, p.stderr
     else:
         code, out, err = _limited(command, env, where, timeout, address_space.child_setup())
+    if official:
+        diagnostic.no_licence(env, out, err)
     done = Completed([str(a) for a in argv], code, out, err, False, time.perf_counter() - start)
     if report is not None:
         text = Path(report).read_text(encoding="utf-8", errors="replace")

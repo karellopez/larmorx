@@ -11,6 +11,7 @@
 //! whole images, [`step`] one step with its system ([`solver`], [`select`]), [`registration`] the levels
 //! and the iterations, [`powell`] the registrations by other measures.
 
+pub mod debug;
 pub mod entropy;
 pub mod images;
 pub mod matrices;

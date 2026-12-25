@@ -14,7 +14,7 @@ use std::time::Instant;
 
 use larmorx_core::defects::{
     FS_1082, FS_1083, FS_1084, FS_1085, FS_1086, FS_1087, FS_1088, FS_1089, FS_1090, FS_1091,
-    FS_1092, FS_1093, FS_1094, FS_1096, FS_1097, FS_1840, FS_1844, FS_1845, FS_1846,
+    FS_1092, FS_1093, FS_1094, FS_1096, FS_1097, FS_1098, FS_1840, FS_1844, FS_1845, FS_1846,
 };
 use larmorx_core::glibc_random::GlibcRandom;
 use larmorx_core::vnl_fixed::det4;
@@ -641,6 +641,7 @@ impl Work<'_> {
                 target + 1
             ),
         );
+        self.told(p)?;
         // (the target takes the first place, the first input the target's)
         let mut order: Vec<usize> = (0..n).collect();
         order.swap(0, target);
@@ -683,6 +684,12 @@ impl Work<'_> {
             if j == order[1] {
                 (0..4).for_each(|k| sum[k] += own[k]);
             }
+            if o.debug {
+                for (name, at) in [("CentroidT", own), ("CentroidSinT", moved)] {
+                    let [x, y, z, w] = at.map(short);
+                    say(p, &format!("{name} : {x} {y} {z} {w}"));
+                }
+            }
             (0..4).for_each(|k| sum[k] += moved[k]);
             maps[j] = m;
             self.ratios[j] = found.ratio;
@@ -691,6 +698,10 @@ impl Work<'_> {
             }
         }
         self.centroid = sum.map(|v| v * (1.0 / n as f64));
+        if o.debug {
+            let [x, y, z, w] = self.centroid.map(short);
+            say(p, &format!("Centroid : {x} {y} {z} {w}"));
+        }
         for (a, b) in lost {
             say(p, &format!("* WARNING: TP {a} to {b} did not converge !! "));
         }
@@ -723,6 +734,15 @@ impl Work<'_> {
         let others: Vec<M4> = order[1..].iter().map(|&i| inverse(&ras[i])).collect();
         let affine = o.shape() == Shape::Affine;
         let mean = mean::mean_of(p, &others, affine, o.turn_threshold)?;
+        if o.debug {
+            let mut turn = mean;
+            (0..3).for_each(|k| turn[k][3] = 0.0);
+            let [x, y, z] = [0, 1, 2].map(|k: usize| short(mean[k][3]));
+            say(p, &format!("meant : {x} {y} {z}"));
+            p.put_out(crate::robust::matrices::long(&turn, "meanr").as_bytes());
+            say(p, &format!(" Determinant : {}\n", short(det4(&turn))));
+            decomposed(p, &turn)?;
+        }
         let mut grid = mean::grid(p, &self.inputs)?;
         if !o.centres {
             // (its first voxel is 1: observed, the template lies one voxel further)
@@ -745,7 +765,88 @@ impl Work<'_> {
             let kind = lta_type::LINEAR_RAS_TO_RAS;
             let mut map = array_of(p, &m, &self.inputs[i].image, &grid, kind)?;
             p.lta_change_type(&mut map, lta_type::LINEAR_VOX_TO_VOX)?;
+            if o.debug {
+                let name = self.beside(p, &format!("tp{}_to_mcoord", i + 1));
+                self.maps[i] = map;
+                let mut to = self.moved(p, i, false, None)?;
+                p.write_named(&mut to, &[&name[..], b".mgz"].concat())?;
+                self.kept(p, i, &name)?;
+                continue;
+            }
             self.maps[i] = map;
+        }
+        Ok(())
+    }
+
+    /// `--debug` (§6, from the text alone): the settings.
+    fn told(&self, p: &mut Process) -> Result<(), Stop> {
+        let o = self.o;
+        if !o.debug {
+            return Ok(());
+        }
+        say(p, " MultiRegistration Parameters \n");
+        let folder = String::from_utf8_lossy(&self.folder(p)).into_owned();
+        let flag = |b: bool| u8::from(b).to_string();
+        let rows = [
+            ("Outdir", folder),
+            ("TransOnly", flag(o.translation)),
+            ("Rigid", flag(o.shape() == Shape::Rigid)),
+            ("Robust", flag(!self.least)),
+            if o.search {
+                ("Satit", flag(true))
+            } else {
+                ("Sat", short(o.saturation))
+            },
+            ("Iscale", flag(o.intensity)),
+            ("IscaleOnly", flag(o.intensity_only)),
+            ("NoMulti", flag(o.whole_only)),
+            ("SubsampleSize", o.subsample.to_string()),
+            ("HighIt", o.highest.to_string()),
+            ("FixVoxel", flag(false)),
+            ("KeepType", flag(!o.floats)),
+            ("Average", o.average.to_string()),
+            ("DoublePrec", flag(o.double)),
+            ("BackupWeights", flag(!o.weights.is_empty())),
+            ("SampleType", sample_type::CUBIC_BSPLINE.to_string()),
+            ("CRASCenter", flag(o.centres)),
+            ("Resthresh", short(o.size_threshold.into())),
+            ("Frobnormthresh", short(o.turn_threshold)),
+            ("Debug", flag(o.debug)),
+        ];
+        for (name, value) in rows {
+            say(p, &format!(" {:<16}{value}", format!("{name}:")));
+        }
+        say(p, "");
+        Ok(())
+    }
+
+    /// The name of a file beside the template.
+    fn beside(&self, p: &mut Process, name: &str) -> Vec<u8> {
+        if self.o.template.contains(&b'/') {
+            let reproduce = p.mode().reproduce();
+            let how = if reproduce {
+                "FreeSurfer's shorter name"
+            } else {
+                "the template's folder"
+            };
+            p.note(&FS_1098, how);
+        }
+        let mut whole = self.folder(p);
+        whole.extend_from_slice(name.as_bytes());
+        whole
+    }
+
+    /// An input's transform and factor as the debug output keeps them.
+    fn kept(&self, p: &mut Process, i: usize, name: &[u8]) -> Result<(), Stop> {
+        let mut map = self.maps[i].clone();
+        p.lta_change_type(&mut map, lta_type::LINEAR_RAS_TO_RAS)?;
+        p.lta_write_ex(&map, &[name, b".lta"].concat())?;
+        if self.o.intensity {
+            let file = [name, b"-intensity.txt"].concat();
+            if let Ok(mut file) = CFile::open(&file, b"w") {
+                file.write_bytes(short(self.ratios[i]).as_bytes());
+                let _ = file.close();
+            }
         }
         Ok(())
     }
@@ -904,7 +1005,12 @@ impl Work<'_> {
             return Ok(template);
         }
         self.onto(p, &mut template)?;
-        let wanted = if o.weights.is_empty() || o.least_squares {
+        if o.debug {
+            say(p, "debug: saving template-it0.mgz");
+            let name = self.beside(p, "template-it0.mgz");
+            p.write_named(&mut template, &name)?;
+        }
+        let wanted = if (o.weights.is_empty() && !o.debug) || o.least_squares {
             Wanted::Transform
         } else {
             Wanted::Weights
@@ -997,6 +1103,22 @@ impl Work<'_> {
                     );
                     scale(p, &mut to, ratio, 0.0, self.threads)?;
                 }
+                if o.debug {
+                    let name = format!("tp{}_to_template-it{count}", i + 1);
+                    let name = self.beside(p, &name);
+                    p.write_named(&mut to, &[&name[..], b".mgz"].concat())?;
+                    self.kept(p, i, &name)?;
+                    if let Some((w, _)) = &found.weights {
+                        let mut w = w.clone();
+                        p.write_named(&mut w, &[&name[..], b"-www.mgz"].concat())?;
+                        for (m, what) in found.halves.iter().flatten().zip(["movhw", "dsthw"]) {
+                            p.put_out(crate::robust::matrices::long(m, what).as_bytes());
+                        }
+                    }
+                    if let Some(mut w) = weights_on_target(p, &found, &s)? {
+                        p.write_named(&mut w, &[&name[..], b"-weights.mgz"].concat())?;
+                    }
+                }
                 self.mapped[i] = to;
                 if !o.weights.is_empty() {
                     say(p, &format!(" - backup weights tp {} ...", i + 1));
@@ -1020,6 +1142,11 @@ impl Work<'_> {
             let before = template.dof;
             template = self.averaged(p, &self.mapped)?;
             self.counted(&mut template, before);
+            if o.debug {
+                let name = self.beside(p, &format!("template-it{count}.mgz"));
+                put(p, &[b"debug: writing template to ", &name, b"\n"]);
+                p.write_named(&mut template, &name)?;
+            }
         }
         say(p, " DONE : computeTemplate ");
         Ok(template)

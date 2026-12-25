@@ -102,6 +102,15 @@ takes the segmentation from `mri_fill`'s, and a name is another of the suite's f
 **`coreg_time.py`** (relay 14): the time of `mri_coreg` in fMRIPrep's and recon-all's calls on recorded heads, both programs on 1,
 4 and 8 threads (`results/coreg-time.json`); the two registrations are compared.
 
+**`robust_time.py`** (relay 15): the time of `mri_robust_template` and `mri_robust_register` in sMRIPrep's, recon-all's and fMRIPrep's
+calls on whole heads, both programs on 1, 4 and 8 threads, into `results/robust-time.json` (the records read it).
+
+**`decided-libm/`** (relay 15): a small library with `cabs`, `csqrt`, `clog` and `acos` as larmorx has decided them (correctly rounded),
+which the suites of `mri_robust_register` and `mri_robust_template` preload under FreeSurfer's programs: the square root and the logarithm
+of a matrix go through them, and glibc's own last bits of these four are defined by no text (`docs/findings/`, GLIBC-07). `build.sh
+<workspace>` makes it in `<workspace>/oracles/larmorx-decided-libm`; without it the suites run FreeSurfer's programs as they are, and some
+lines differ in a last digit.
+
 **`endless_outcomes.py`** (relay 14): how FreeSurfer's `mri_binarize --fix-vol-topo` ends on a volume that is one sphere already
 (FS-1021). 400 runs of one line on one volume: 199 crashes, 149 of status 0, 30 of status 252, and 22 that did not end in 20 s; so
 the suites count a run without an end there as one of that defect's answers.

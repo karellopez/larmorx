@@ -9,7 +9,7 @@ mod options;
 
 use std::time::Instant;
 
-use larmorx_core::defects::{FS_1071, FS_1072, FS_1075, FS_1843};
+use larmorx_core::defects::{FS_1071, FS_1072, FS_1075, FS_1079, FS_1843};
 use larmorx_core::vnl_fixed::det4;
 use larmorx_core::vnl_matrix::{matlab_print_long, matlab_print_long_diag};
 use larmorx_fs_core::io::cstream::CFile;
@@ -27,6 +27,7 @@ use crate::cxx::Stream;
 use crate::formats::AnyFormat;
 use crate::input::Reader;
 use crate::regrid;
+use crate::robust::debug;
 use crate::robust::entropy::{self, Boxes};
 use crate::robust::images::scale;
 use crate::robust::matrices::{M4, block, long, of_matrix, polar2, say, short, to_matrix};
@@ -349,6 +350,12 @@ fn run(p: &mut Process, o: &Options, start: Instant) -> Result<i32, Stop> {
         &images,
         &found,
     )?;
+    if let Some(name) = &s.debug {
+        say(p, "\nTo check debug output, run:");
+        let of = |k: &str| format!("{name}-mri{k}.mgz");
+        let [s, t, w] = [of("S-mapped"), of("T-mapped"), of("S-weights")];
+        say(p, &format!("  tkmedit -f {s} -aux {t} -overlay {w}"));
+    }
     say(p, "");
     let text = format!(
         "
@@ -658,6 +665,23 @@ fn half_way(
             say(p, &format!(" creating half-way {word} ..."));
             let mut to = led(p, m, &mut by[k])?;
             p.write_named(&mut to, name)?;
+            if s.debug.is_some() {
+                match &found.weights {
+                    Some((w, _)) => debug::means(p, &to, w, |v| s.number(v))?,
+                    None => {
+                        let reproduce = p.mode().reproduce();
+                        let how = if reproduce {
+                            "FreeSurfer's crash"
+                        } else {
+                            "no means"
+                        };
+                        p.note(&FS_1079, how);
+                        if reproduce {
+                            return Err(Stop::Exit(139));
+                        }
+                    }
+                }
+            }
         }
     }
     if let Some(name) = &o.half_weights {

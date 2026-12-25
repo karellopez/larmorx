@@ -16,6 +16,7 @@ use larmorx_fs_core::volume::VolOut;
 use larmorx_fs_core::volume::sample::sample_type;
 use larmorx_fs_core::{Process, Stop};
 
+use super::debug;
 use super::functions;
 use crate::formats::AnyFormat;
 
@@ -826,7 +827,7 @@ impl Images {
     }
 
     /// How many levels there are.
-    fn count(&self) -> usize {
+    pub(super) fn count(&self) -> usize {
         self.levels
             .as_ref()
             .map_or(1, |l| l.coarser.len() + usize::from(l.skipped == 0))
@@ -912,6 +913,7 @@ pub fn iterate(
     let mut m = *first;
     let (mut change, mut off) = (100.0, 0.0f64);
     let mut back = IDENTITY;
+    let mut update = IDENTITY;
     let mut halves: [Option<Mri>; 2] = [None, None];
     let mut last: Option<Rest> = None;
     let mut i = 0;
@@ -1002,7 +1004,7 @@ pub fn iterate(
         }
         same(p, &s, &t)?;
         if let Some(name) = &o.debug {
-            debug_pair(p, name, [&mut s, &mut t])?;
+            debug::before(p, name, [&mut s, &mut t])?;
         }
         if o.verbose > 1 {
             say(p, "   - compute new registration");
@@ -1010,6 +1012,7 @@ pub fn iterate(
         let found = step(p, [&s, &t], &settings)?;
         halves = [Some(s), Some(t)];
         let u = found.update;
+        update = u;
         if o.verbose > 1 {
             show(p, "   - recieved matrix update ", &u, "Mupdate");
             show(p, "   - store old transform", &m, "Mold");
@@ -1068,14 +1071,18 @@ pub fn iterate(
         last = found.rest;
         if let (Some(name), Some(rest), Some(s)) = (&o.debug, &last, &halves[0]) {
             let mut w = rest.image(p, s)?;
-            p.write_named(&mut w, format!("{name}-mriS-hw-weights.mgz").as_bytes())?;
-            say(p, "Weights written for this iteration");
-            p.put_out(b"Press a key to continue iterations: ");
-            p.flush();
+            debug::after(p, name, &mut w)?;
         }
     }
     if o.verbose > 1 {
         say(p, "     -- adjusting half-way maps ");
+    }
+    if let (Some(name), [Some(s), Some(t)]) = (&o.debug, &mut halves) {
+        let w = match &last {
+            Some(rest) => Some(rest.image(p, s)?),
+            None => None,
+        };
+        debug::last(p, name, [s, t], (&*source, &update), w, threads)?;
     }
     let root = half(p, &m)?;
     let maps = [root, product(&root, &inverse(&m))];
@@ -1100,18 +1107,6 @@ pub fn iterate(
         check,
         grid: None,
     })
-}
-
-/// The mapped images as the debug output shows them.
-fn debug_pair(p: &mut Process, name: &str, [s, t]: [&mut Mri; 2]) -> Result<(), Stop> {
-    let names = ["S", "T"].map(|k| format!("{name}-mri{k}-hw.mgz"));
-    p.write_named(s, names[0].as_bytes())?;
-    p.write_named(t, names[1].as_bytes())?;
-    say(p, "HW inputs written as");
-    names.iter().for_each(|n| say(p, n));
-    p.put_out(b"Press a key to run registration: ");
-    p.flush();
-    Ok(())
 }
 
 /// Two images that a step cannot take together (FS-1069).
@@ -1195,7 +1190,13 @@ pub fn multiresolution(
         p.put_out(b"\n\n Registration::computeMultiresRegistration \n");
     }
     let first = images.guess(p, known.0, o)?;
+    if let Some(name) = &o.debug {
+        debug::first(p, name, images, &first, known.1, o.threads)?;
+    }
     images.build(p, o)?;
+    if o.debug.is_some() {
+        debug::levels(p, images)?;
+    }
     if told {
         show(p, "   - initial transform:", &first, "Ti");
         say(
@@ -1208,6 +1209,9 @@ pub fn multiresolution(
     let mut now = shrunk(&first, levels as i32 - 1 + skipped);
     if o.verbose > 1 {
         show(p, "   - initial adjusted:", &now, "Tia");
+    }
+    if let Some(name) = &o.debug {
+        debug::coarsest(p, name, images, &now, known.1, o.threads)?;
     }
     if levels < finest + 1 {
         p.error_exit(

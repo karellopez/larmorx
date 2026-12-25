@@ -301,18 +301,7 @@ impl Look<'_> {
         p.put_err(matlab_print_long_vector(q, "p").as_bytes());
         if self.evaluations == 0 {
             let images = [self.pair.source, self.pair.target];
-            for ((m, map), name) in images.into_iter().zip(maps).zip(["shw.mgz", "thw.mgz"]) {
-                let mut from = m.clone();
-                let mut to = super::images::mapped(
-                    p,
-                    &mut from,
-                    self.pair.target,
-                    &inverse(map),
-                    None,
-                    self.pair.threads,
-                )?;
-                crate::formats::AnyFormat::write_named(p, &mut to, name.as_bytes())?;
-            }
+            super::debug::compared(p, images, maps, self.pair.threads)?;
         }
         self.evaluations += 1;
         Ok(())

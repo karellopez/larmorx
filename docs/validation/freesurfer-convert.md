@@ -6,9 +6,24 @@
 - **Reference:** FreeSurfer 8.2.0's mri_convert, run beside larmorx in a folder made for the case
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
 - **Generated:** 2026-12-24 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-convert --tier standard`
-- **Original programs:** 3267 runs: 0 from the oracle cache, 3267 run (3267 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
+- **Original programs:** 3287 runs: 0 from the oracle cache, 3287 run (3287 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
-**Compared:** 2532 chosen lines (every option alone, with values that are no numbers, missing ones and names of nothing), seeded volumes with options drawn in twos and threes, and recon-all's own calls on the recorded heads: exit status, both streams and every file written.
+**Compared:** 2552 chosen lines (every option alone, with values that are no numbers, missing ones and names of nothing), seeded volumes with options drawn in twos and threes, and recon-all's own calls on the recorded heads: exit status, both streams and every file written.
+
+**Time** of its calls on a recorded head, in seconds, the program's start, reading and writing included (a first estimate: the machine's load was 35); FreeSurfer's program works on one thread:
+
+| Call | FreeSurfer | larmorx, 1 thread | 4 threads | 8 threads |
+|---|---|---|---|---|
+| conformed (recon-all's orig.mgz) | 2.06 | 0.51 | 0.21 | 0.17 |
+| to NIfTI (fMRIPrep) | 1.00 | 0.15 | 0.08 | 0.07 |
+| onto another grid, nearest | 2.67 | 0.35 | 0.24 | 0.22 |
+| onto another grid | 1.92 | 0.43 | 0.15 | 0.15 |
+| to Talairach space | 1.90 | 0.53 | 0.17 | 0.13 |
+| cubic B-spline | 5.22 | 3.82 | 3.78 | 3.36 |
+| smoothed by 3 mm | 11.43 | 0.52 | 0.32 | 1.73 |
+| labels eroded | 4.01 | 2.06 | 0.83 | 0.42 |
+| twice as many voxels an axis | 4.16 | 4.16 | 0.28 | 0.32 |
+| as text | 2.76 | 1.36 | 2.08 | 3.11 |
 
 ## Thresholds
 
@@ -29,7 +44,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (36da5d849278) |
+| larmorx | 0.1.0rc1 (6f93e6b07eda) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |

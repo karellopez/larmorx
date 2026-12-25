@@ -26,7 +26,7 @@ from larmorx_validation.parity.freesurfer_lines import (
     folder,
     ids,
     recon_all_log,
-    times,
+    times_of_calls,
 )
 from larmorx_validation.parity.freesurfer_mri_info import recorded
 from larmorx_validation.parity.harness import SKIPPED, Case, CheckList, Outcome, Suite
@@ -237,7 +237,7 @@ LINES: dict[str, tuple[str, list[str]]] = {
         *(f"{v}.mgz x.mgz -{w} g-{t} {o}".strip() for t in masks.transforms() if "/" not in t and t not in ("m.m3z", "damaged.lta") for v, w, o in (("there", "at", ""), ("here", "ait", ""), ("thereu", "at", "-rl here.mgz -rt nearest"), ("there2", "at", "--like here.mgz")))]),
     "morphs": ("morphs applied, inverted, and as the input", [
         *(f"there{k}.mgz x.mgz -at {t} {o}".strip() for t in masks.morphs() for k, o in (("", ""), ("u", "-rt nearest"))), *(f"here{k}.mgz x.mgz -ait {t} {o}".strip() for t in ("on.m3z", "tags.m3z", "coarse.m3z", "same.m3z", "from.m3z", "nosrc.m3z", "bare.m3z") for k, o in (("", ""), ("u", "-rt nearest"))), "there2.mgz x.mgz -at on.m3z", "there.mgz x.mgz -at missing.m3z", "there.mgz x.mgz -ait missing.m3z", *(f"there.mgz x.mgz -at on.m3z {o}" for o in ("-odt uchar", "-rl a.mgz", "-oc 1 2 3", "--like a.mgz", "-c", "-vs 2 2 2", "-rt cubic", "-rt vote", "-rt weighted", "-oval 5")),
-        *(f"{t} y.m3z" for t in masks.morphs() if not t.startswith("cut")), "on.m3z y.m3d", "on.m3z y.mgz", "on.m3z y.nii.gz", "on.m3z no/y.m3z", "on.m3z y.m3z -ds2", "coarse.m3z y.m3z --downsample2", "on.m3z x.mgz -it mgz", "a.mgz y.m3z", "on.m3z -ro", "on.m3z y.m3z -ii"]),
+        *(f"{t} y.m3z" for t in masks.morphs() if not t.startswith("cut")), "on.m3z y.m3d", "on.m3z y.mgz", "on.m3z y.nii.gz", "on.m3z no/y.m3z", *(f"{t} y.m3z -ds2" for t in masks.morphs() if not t.startswith("cut")), "coarse.m3z y.m3z --downsample2", "on.m3z y.m3d -ds2", "on.m3z y.mgz -ds2", "on.m3z y.nii.gz -ds2", "on.m3z no/y.m3z -ds2", "on.m3z x.mgz -it mgz", "a.mgz y.m3z", "on.m3z -ro", "on.m3z y.m3z -ii"]),
     "after": ("the steps after the grid", [
         *(f"{i} x.mgz {o}" for i in ("a.mgz", "seg.mgz", "four.mgz") for o in ("--shift 1 2 1", "--shift 3 -1 0", "--shift 4 1 0", "-r 1 3 2", "-r -1 2 3", "-r 3 -1 2", "-r 1 1 2", "-r4 2 1 3 4", "-r4 4 2 3 1", "-r4 1 2 3 5", "--erode-seg 1", "--dil-seg 1", "--dil-seg 2 --dil-seg-mask mask.mgz", "--dil-seg 1 --dil-seg-mask missing.mgz", "--dil-seg-mask mask.mgz", "--cutends 1", "--cutends 3", "--crop 3 3 2 --cropsize 4 4 2", "--crop 1 1 1", "--cropsize 3 3 3", "--crop 3 3 2 --cropsize 20 4 4", "--sphinx", "--autoalign align.txt", "--ctab lut.txt", "--ctab remove", "--no-ctab", "--remove-ctab", "--ctab badlut.txt", "--ctab missing.txt", "--rescale-voxel 1 2 3")), "a.mgz x.mgz -c --sphinx", "a.mgz x.mgz --rescale-voxel 1 2 3 -osc 2",
         *(f"four.mgz x.mgz {o}" for o in ("-f 0", "-f 3 1 1 0", "-f 4", "-f -1", "-f 1 2x", "-f 1 -f 2", "--mid-frame", "-f 0 --mid-frame", "--nskip 1", "--nskip 4", "--ndrop 2", "--ndrop 4", "--nskip 1 --ndrop 2", "--nskip 2 --ndrop 2", "--fsubsample 0 2 3", "--fsubsample 0 3 2", "--fsubsample 0 1 0", "--fsubsample 1 1 -1", "--fsubsample 3 -1 0", "--fsubsample 0 1 9", "-f 2 --nskip 1", "-f 3 2 1 --fsubsample 0 2 2 --ndrop 1")), "-f 0 a.mgz x.mgz", "two.mgz x.mgz --mid-frame", "a.mgz x.mgz --mid-frame"]),
@@ -415,6 +415,6 @@ def suite() -> Suite:
         highlights=lambda results: [
             f"**Compared:** {sum(len(v) for _, v in LINES.values())} chosen lines (every option alone, with values that are no numbers, missing ones and names of nothing), "
             "seeded volumes with options drawn in twos and threes, and recon-all's own calls on the recorded heads: exit status, both streams and every file written.",
-            *times(PROGRAM),
+            *times_of_calls("convert-time.json"),
         ],
     )

@@ -34,6 +34,7 @@ use larmorx_fs_core::{Process, Stop};
 use rayon::prelude::*;
 
 use crate::bits::Bits;
+use crate::formats::AnyFormat;
 use crate::input::Reader;
 use crate::segmentation::{Segmentation, label_of, parallel};
 use crate::surface::Surface;
@@ -528,7 +529,7 @@ fn ones(p: &mut Process, o: &Options) -> Result<Mri, Stop> {
     let name = o.input.clone().unwrap_or_default();
     let head = b"Creating a segmentation of all 1s from ";
     p.put_out(&[&head[..], &name, b"\n"].concat());
-    let Some(header) = p.mri_read_info(&name)? else {
+    let Some(header) = p.read_info(&name)? else {
         p.note(&FS_1115, "an error");
         return Err(if p.mode().reproduce() {
             CRASHED

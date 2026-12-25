@@ -11,6 +11,7 @@ use larmorx_fs_core::{Process, Stop};
 
 use super::options::{Ascii, Options};
 use super::{Formats, PROGRAM, failed, say, say_all, tables};
+use crate::formats::AnyFormat;
 use crate::text::doubles;
 use crate::voxels::{self, Reading};
 
@@ -66,13 +67,13 @@ pub(super) fn write(
 
 fn whole(p: &mut Process, m: &mut Mri, name: &[u8], f: &Formats) -> Result<(), Stop> {
     let Some(kind) = f.forced else {
-        if p.mri_write(m, name, -1)? != 0 {
+        if p.write_named(m, name)? != 0 {
             say_all(p, &[b"ERROR: failure writing ", name]);
             return Err(Stop::Exit(1));
         }
         return Ok(());
     };
-    if p.mri_write_type(m, name, kind, -1)? != 0 {
+    if p.write_volume(m, name, kind)? != 0 {
         let end = format!(" as volume type {kind}");
         say_all(p, &[b"ERROR: failure writing ", name, end.as_bytes()]);
         return Err(Stop::Exit(1));
@@ -95,7 +96,7 @@ fn split(p: &mut Process, m: &mut Mri, name: &[u8]) -> Result<(), Stop> {
         let mut frame = voxels::like(p, m, m.kind, 1)?;
         let from = Reading::of(p, m, f)?;
         voxels::change(p, &mut frame, 0, 1, |k, values| from.read(k, values))?;
-        if p.mri_write(&mut frame, &one, -1)? != 0 {
+        if p.write_named(&mut frame, &one)? != 0 {
             say_all(p, &[b"ERROR: failure writing ", &one]);
             return Err(Stop::Exit(1));
         }

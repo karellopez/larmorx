@@ -273,6 +273,74 @@ pub fn log2_glibc(x: f64) -> f64 {
     lo + r2 * p + hi
 }
 
+/// [`log2_glibc`]'s main path for `N` values at once, written lane by lane (no branches) so that it
+/// vectorises: the same operations in the same order, so each lane's result has its bits. A lane is
+/// `false` in the second array when [`log2_glibc`] itself must give it: next to 1, or not a normal number
+/// above 0.
+#[inline(always)]
+fn main_path<const N: usize>(x: &[f64; N]) -> ([f64; N], [bool; N]) {
+    use log2_data::*;
+    let mut out = [0f64; N];
+    let mut ok = [false; N];
+    let (invln2hi, invln2lo) = (f(INVLN2HI), f(INVLN2LO));
+    for l in 0..N {
+        let ix = x[l].to_bits();
+        let normal = ix.wrapping_sub(1 << 52) < (0x7ff << 52) - (1 << 52);
+        ok[l] = normal & (ix.wrapping_sub(LO) >= HI - LO);
+        let tmp = ix.wrapping_sub(OFF);
+        let i = ((tmp >> (52 - 6)) % 64) as usize;
+        let z = f(ix.wrapping_sub(tmp & (0xfffu64 << 52)));
+        // the exponent k, from the bits of 2^52 + (k + 2048)
+        let k = (tmp >> 52) ^ 0x800;
+        let kd = f(k | 0x4330_0000_0000_0000) - (4_503_599_627_370_496.0 + 2048.0);
+        let (invc, logc) = (f(TAB[i].0), f(TAB[i].1));
+        let r = (z - f(TAB2[i].0) - f(TAB2[i].1)) * invc;
+        let rhi = f(r.to_bits() & (u64::MAX << 32));
+        let rlo = r - rhi;
+        let t1 = rhi * invln2hi;
+        let t2 = rlo * invln2hi + r * invln2lo;
+        let t3 = kd + logc;
+        let hi = t3 + t1;
+        let lo = t3 - hi + t1 + t2;
+        let r2 = r * r;
+        let r4 = r2 * r2;
+        let p = f(POLY[0])
+            + r * f(POLY[1])
+            + r2 * (f(POLY[2]) + r * f(POLY[3]))
+            + r4 * (f(POLY[4]) + r * f(POLY[5]));
+        out[l] = lo + r2 * p + hi;
+    }
+    (out, ok)
+}
+
+/// [`log2_glibc`] of every value of `x`, in place, with exactly its bits: `N` values at a time.
+#[inline(always)]
+pub fn log2_glibc_in_place<const N: usize>(x: &mut [f64]) {
+    let (chunks, rest) = x.as_chunks_mut::<N>();
+    for c in chunks {
+        let v = *c;
+        let (r, ok) = main_path(&v);
+        *c = r;
+        if ok != [true; N] {
+            for l in 0..N {
+                if !ok[l] {
+                    c[l] = left(v[l]);
+                }
+            }
+        }
+    }
+    for v in rest {
+        *v = left(*v);
+    }
+}
+
+/// [`log2_glibc`] of a lane that [`main_path`] leaves.
+#[cold]
+#[inline(never)]
+fn left(x: f64) -> f64 {
+    log2_glibc(x)
+}
+
 #[cfg(test)]
 mod tests {
     use super::log2_glibc;

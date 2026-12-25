@@ -13,6 +13,7 @@ use larmorx_fs_core::{Process, Stop};
 use super::itk::{self, Trouble};
 use super::{CRASHED, Input, Options, inverted, stop};
 use crate::cxx::Stream;
+use crate::formats::AnyFormat;
 use crate::transform::{self, Kind, inverse, product};
 
 /// The transform the options name.
@@ -36,7 +37,7 @@ pub(super) fn read(p: &mut Process, o: &Options) -> Result<Lta, Stop> {
 /// The header of the source's or the target's volume; its reader's message with the reader's
 /// name `who` when there is none.
 fn header(p: &mut Process, name: &[u8], who: &str, side: &str) -> Result<VolGeom, Stop> {
-    match p.mri_read_header(name, ftype::UNKNOWN)? {
+    match p.read_header(name, ftype::UNKNOWN)? {
         Some(m) => Ok(m.geom),
         None => {
             let what = format!("ERROR {who}: cannot read {side} MRI");
@@ -257,7 +258,7 @@ fn voxels(p: &mut Process, name: &[u8], o: &Options) -> Result<Lta, Stop> {
 fn itk(p: &mut Process, name: &[u8], o: &Options) -> Result<Lta, Stop> {
     const WHO: &str = "readITK";
     let volume = |p: &mut Process, side: &str, name: &[u8]| {
-        let read = p.mri_read_header(name, ftype::UNKNOWN)?;
+        let read = p.read_header(name, ftype::UNKNOWN)?;
         read.map(|m| m.geom).ok_or_else(|| {
             let what = format!("ERROR readITK: cannot read {side} MRI ");
             stop(p, &[what.as_bytes(), name])

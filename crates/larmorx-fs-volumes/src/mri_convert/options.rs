@@ -156,6 +156,8 @@ pub struct Options {
     pub resample: Resample,
     pub subject: Option<Vec<u8>>,
     pub image_stem: Option<Vec<u8>>,
+    /// `-cg`: a GDF volume cut to its header's box.
+    pub crop_gdf: bool,
     pub reslice_like: Option<Vec<u8>>,
     pub frames: Vec<i32>,
     pub middle_frame: bool,
@@ -253,6 +255,7 @@ impl Default for Options {
             resample: Resample::default(),
             subject: None,
             image_stem: None,
+            crop_gdf: false,
             reslice_like: None,
             frames: Vec::new(),
             middle_frame: false,
@@ -772,8 +775,7 @@ fn take(p: &mut Process, o: &mut Options, t: &mut Taking) -> Result<bool, Stop> 
         b"-nt" | b"--no_translate" => o.no_translation = true,
         b"-ns" | b"--no_scale" => o.no_scale = t.integer(p)?,
         b"-nth" | b"--nth_frame" => o.nth_frame = Some(t.integer(p)?),
-        // (a flag of the outlines' images that nothing reads)
-        b"-cg" | b"--crop_gdf" => {}
+        b"-cg" | b"--crop_gdf" => o.crop_gdf = true,
         b"-u" | b"--usage" | b"--help" | b"-h" => {
             p.put_out(HELP);
             return Err(Stop::Exit(0));

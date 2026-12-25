@@ -20,9 +20,10 @@ until its first release), and `"auto"` (the default) takes the replica where tha
 With `upstream_defects="reproduce"` it gives FreeSurfer's exit status, output, messages and files on every case compared
 ([the record](../validation/freesurfer-normalize.md)). By default it differs only where a defect below is corrected.
 
-**Not yet:** `-surface` and `-interior` (they need larmorx's surfaces): one line says so, exit status 1.
-recon-all's `-T2pial` and `-FLAIRpial` call `mri_normalize` with `-surface` for the second image, and so does fMRIPrep where a
-subject has a T2-weighted one; the calls for the T1-weighted image use neither.
+**A second image** (`-surface`): recon-all's `-T2pial` and `-FLAIRpial`, and fMRIPrep where a subject has a T2-weighted image,
+call it a third time: the control points of a T2-weighted or FLAIR image are the voxels inside the white-matter surfaces. The
+recorded call on a child's T2-weighted image gives FreeSurfer's voxels, every one, in 2.4 seconds instead of 40 of the
+processor's time, with half of the memory (a first estimate on a busy machine).
 
 **Speed.** recon-all's two calls take some 3 seconds each on one thread, FreeSurfer's a minute or more. The field of the
 control points is made only where the head is not 0, its layers go through the head together, a few at a time, so that
@@ -73,7 +74,11 @@ Volumes are files or images in memory. It returns the head as an `Image` of byte
 | `-r <points> <field>`; `-l <points> <field>` | | apply an earlier run's; those of a longitudinal stream |
 | `-renorm <v>`, with `-erode <n>` | | the field of the voxels that are 110 in another volume |
 | `-conform`, `-noconform` | | conform the input first |
-| `-seed <n>`, `-noskull`, `-T1`, `-T2`, `-PD`, `-nonmax_suppress`, `-min_dist`, `-mask_sigma`, `-mask_orig`, `-checknorm`, `-v` | | read; they change nothing without `-surface` |
+| `-surface <surface> <transform>` | | control points inside a surface of the white matter; once for each hemisphere |
+| `-T1`, `-T2`, `-PD`; `-min_dist <mm>`, `-nonmax_suppress <n>` | | with `-surface`: the image's kind; how deep below the surface a control point lies; how an edge's middle is kept |
+| `-mask_sigma <n>`, `-mask_orig <v>` | | with `-surface`: the width of the mask's smoothing; the head the mask is made from |
+| `-interior <surface> <surface>` | | the voxels inside two surfaces are control points, with everything else as without them |
+| `-seed <n>`, `-noskull`, `-checknorm`, `-v` | | read; they change nothing |
 | `-d <c> <r> <s>` | | tells of a voxel in every pass |
 | `--help`, `--usage`, `-u`, `-?`; `--version`, `--all-info` | | FreeSurfer's texts |
 | `LARMORX_UPSTREAM_DEFECTS`, `--upstream-defects` | `upstream_defects` | `fix` (default) or `reproduce` |
@@ -87,6 +92,8 @@ FreeSurfer.
 
 - **FS-1016**: an option without its last number crashes it. An error, exit status 1, in both modes.
 - **FS-1017**: a step that gives no volume crashes it. An error, exit status 1, in both modes.
+- **FS-1746**: with `-surface`, the files that `-r` names to be read are written over with the run's own control points and
+  field. They stay as they are.
 - **FS-1014**: a segmentation without white matter: the threshold is memory contents (0 in practice). 0 in both modes.
 - **FS-597, FS-600**: some of the intensities it prints come from memory outside its histogram. 0.
 - **FS-598, FS-599**: a head in which hardly any voxel can be white matter: a search that never ends, or one that gives

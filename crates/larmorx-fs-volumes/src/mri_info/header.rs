@@ -9,6 +9,7 @@ use larmorx_fs_core::{Process, Stop};
 use super::answers::precision;
 use super::report::{self, orientation};
 use super::{Answers, INTENT_WARP};
+use crate::formats::AnyFormat;
 use crate::input::is_conformed;
 
 /// What `mri_info` says of a volume.
@@ -51,7 +52,7 @@ fn rows(m: &Matrix) -> [[f32; 4]; 4] {
 /// `mri_info <name>` prints it, goes to the process's standard output.
 pub fn header(p: &mut Process, name: &[u8]) -> Result<Option<Header>, Stop> {
     let kind = p.mri_identify(name);
-    let Some(m) = p.mri_read_header(name, kind)? else {
+    let Some(m) = p.read_header(name, kind)? else {
         return Ok(None);
     };
     let g = &m.geom;

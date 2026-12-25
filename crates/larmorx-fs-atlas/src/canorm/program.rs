@@ -69,7 +69,7 @@ struct Kept {
 }
 
 #[derive(Clone)]
-struct Buffer(Arc<Mutex<Kept>>);
+pub(crate) struct Buffer(Arc<Mutex<Kept>>);
 
 /// What the C library holds of a program's output.
 const BLOCK: usize = 4096;
@@ -79,7 +79,15 @@ impl Buffer {
         f(&mut self.0.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
-    fn lose(&self) {
+    pub(crate) fn new(to: Box<dyn Write + Send>) -> Buffer {
+        Buffer(Arc::new(Mutex::new(Kept {
+            to,
+            held: Vec::new(),
+        })))
+    }
+
+    /// What was not written yet is lost.
+    pub(crate) fn lose(&self) {
         self.with(|k| k.held.clear());
     }
 }
@@ -119,10 +127,7 @@ pub fn run(
         .and_then(|v| std::str::from_utf8(v).ok())
         .and_then(|v| v.trim().parse::<usize>().ok())
         .filter(|&n| n > 0);
-    let buffer = Buffer(Arc::new(Mutex::new(Kept {
-        to: out,
-        held: Vec::new(),
-    })));
+    let buffer = Buffer::new(out);
     let mut p = Process::new(env, options.mode, Box::new(buffer.clone()), err);
     p.progname = NAME.to_vec();
     let (removed, left) = p.handle_version_option(argv, NAME);

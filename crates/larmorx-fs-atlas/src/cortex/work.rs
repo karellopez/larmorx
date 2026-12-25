@@ -1,0 +1,412 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The labelling (`specs/mris_ca_label.md` §4 to §7): each vertex alone, then with its neighbours, then what tidies up.
+//!
+//! **What is made once.** Where a vertex falls in the atlas never changes, so every region of its place knows its class
+//! there from the start, and every logarithm is a number in a list. A likelihood is then a few additions; FreeSurfer
+//! searches two spheres and inverts a matrix for each. The passes go through the vertices one after the other in their
+//! random order, as the result depends on it; everything else runs on every thread.
+
+use larmorx_core::math::{exp_glibc, log_glibc};
+use larmorx_fs_surf::rings::Rings;
+use rayon::prelude::*;
+
+use super::gcs::{DIRECTIONS, Gcs};
+
+/// No class.
+const NONE: u32 = u32::MAX;
+/// The logarithm of what never happens.
+const NEVER: f64 = -10_000_000.0;
+/// No region.
+pub const NOTHING: i32 = -1;
+
+/// The surface laid on the atlas.
+pub struct Laid<'a> {
+    pub atlas: &'a Gcs,
+    pub rings: &'a Rings,
+    /// The inputs, vertex by vertex.
+    input: Vec<f32>,
+    /// Each vertex's place (its prior node).
+    pub place: &'a [u32],
+    /// Per region of a place: its class, [`NONE`] without one.
+    class: Vec<u32>,
+    log_prior: Vec<f64>,
+    log_share: Vec<f64>,
+    /// Per class: half the logarithm of the determinant, and its root.
+    half: Vec<f64>,
+    root: Vec<f64>,
+    /// Per neighbour of a vertex (places of [`Rings`]): the direction of its list.
+    direction: Vec<u8>,
+}
+
+/// The likeliest region of a vertex alone.
+#[derive(Clone, Copy, Debug)]
+pub struct Alone {
+    pub region: i32,
+    /// The three numbers of `-p`.
+    pub share: [f32; 3],
+    /// Whether a region of its place has no class: which ones.
+    pub without: u32,
+}
+
+impl<'a> Laid<'a> {
+    /// `node`: each place's class node. `direction`: per neighbour, whether the edge runs along the first principal
+    /// direction.
+    pub fn new(
+        atlas: &'a Gcs,
+        rings: &'a Rings,
+        inputs: &[Vec<f32>],
+        place: &'a [u32],
+        node: &[u32],
+        direction: Vec<u8>,
+    ) -> Laid<'a> {
+        let n = atlas.ninputs();
+        let mut input = vec![0f32; place.len() * n];
+        for (k, v) in inputs.iter().enumerate() {
+            for (to, &v) in input[k..].iter_mut().step_by(n).zip(v) {
+                *to = v;
+            }
+        }
+        let class = (0..atlas.start.len() - 1)
+            .into_par_iter()
+            .with_min_len(4096)
+            .flat_map_iter(|q| {
+                atlas.regions(q).map(move |e| {
+                    atlas
+                        .class_of(node[q] as usize, atlas.region[e])
+                        .map_or(NONE, |c| c as u32)
+                })
+            })
+            .collect();
+        let logs = |v: &[f32]| -> Vec<f64> {
+            v.par_iter()
+                .with_min_len(4096)
+                .map(|&v| log_glibc(f64::from(v)))
+                .collect()
+        };
+        let log_share = atlas
+            .share
+            .par_iter()
+            .with_min_len(4096)
+            .map(|&q| {
+                if q < f32::EPSILON {
+                    NEVER
+                } else {
+                    log_glibc(f64::from(q))
+                }
+            })
+            .collect();
+        Laid {
+            log_prior: logs(&atlas.prior),
+            log_share,
+            half: (atlas.determinant.iter())
+                .map(|&d| 0.5 * log_glibc(f64::from(d)))
+                .collect(),
+            root: atlas
+                .determinant
+                .iter()
+                .map(|&d| f64::from(d).sqrt())
+                .collect(),
+            atlas,
+            rings,
+            input,
+            place,
+            class,
+            direction,
+        }
+    }
+
+    fn inputs(&self, v: usize) -> &[f32] {
+        let n = self.atlas.ninputs();
+        &self.input[v * n..(v + 1) * n]
+    }
+
+    /// The squared distance of the inputs `x` from class `c`, in single precision.
+    #[inline]
+    pub fn far(&self, x: &[f32], c: usize) -> f32 {
+        let a = self.atlas;
+        let n = x.len();
+        let mean = &a.mean[c * n..(c + 1) * n];
+        let inverse = &a.inverse[c * n * n..(c + 1) * n * n];
+        if n == 1 {
+            let d = mean[0] - x[0];
+            return d * (inverse[0] * d);
+        }
+        let mut far = 0f32;
+        for (r, row) in inverse.chunks_exact(n).enumerate() {
+            let mut s = 0f32;
+            for ((i, m), x) in row.iter().zip(mean).zip(x) {
+                s += i * (m - x);
+            }
+            far += (mean[r] - x[r]) * s;
+        }
+        far
+    }
+
+    /// §4: the region with the largest prior times density; `without`: those left out.
+    pub fn alone(&self, v: usize, without: &[i32]) -> Alone {
+        let x = self.inputs(v);
+        let mut best = Alone {
+            region: NOTHING,
+            share: [0.0; 3],
+            without: 0,
+        };
+        let (mut most, mut all, mut densities, mut own) = (0f64, 0f64, 0f64, 0f64);
+        for e in self.atlas.regions(self.place[v] as usize) {
+            if without.contains(&self.atlas.region[e]) {
+                continue;
+            }
+            let c = self.class[e];
+            if c == NONE {
+                best.without += 1;
+                continue;
+            }
+            let c = c as usize;
+            let density = exp_glibc(-0.5 * f64::from(self.far(x, c))) / self.root[c];
+            let p = f64::from(self.atlas.prior[e]) * density;
+            all += p;
+            densities += density;
+            if best.region == NOTHING || p > most {
+                (most, own) = (p, density);
+                best.region = self.atlas.region[e];
+                best.share[2] = self.atlas.prior[e];
+            }
+        }
+        let over = |v: f64| if v == 0.0 { 10e10 } else { v };
+        best.share[0] = (most / over(all)) as f32;
+        best.share[1] = (own / over(densities)) as f32;
+        best
+    }
+
+    /// The places of the regions without a class at vertex `v` (for the messages).
+    pub fn lacking(&self, v: usize, without: &[i32]) -> Vec<usize> {
+        let regions = self.atlas.regions(self.place[v] as usize);
+        let first = regions.start;
+        regions
+            .filter(|&e| self.class[e] == NONE && !without.contains(&self.atlas.region[e]))
+            .map(|e| e - first)
+            .collect()
+    }
+
+    /// What vertex `u`, of region `own`, adds to a likelihood judged on the inputs `x`; its neighbours' regions from
+    /// `of`.
+    #[inline]
+    fn part(&self, u: usize, own: i32, x: &[f32], of: impl Fn(u32) -> i32) -> f64 {
+        let a = self.atlas;
+        let Some(e) = a
+            .regions(self.place[u] as usize)
+            .find(|&e| a.region[e] == own)
+        else {
+            return NEVER;
+        };
+        let c = self.class[e];
+        if c == NONE {
+            return NEVER;
+        }
+        let c = c as usize;
+        let mut sum = 0f64;
+        let places = self.rings.places(u, 1);
+        for (&w, &d) in (self.rings.within(u, 1).iter()).zip(&self.direction[places]) {
+            let other = of(w);
+            let k = DIRECTIONS * e + usize::from(d);
+            let seen = a.beside[k] as usize..a.beside[k + 1] as usize;
+            let mut log = NEVER;
+            for i in seen {
+                if a.other[i] == other {
+                    log = self.log_share[i];
+                    break;
+                }
+            }
+            sum += log;
+        }
+        sum += self.log_prior[e];
+        (-0.5 * f64::from(self.far(x, c)) - self.half[c]) + sum
+    }
+
+    /// §5.2: the likelihood of `region` at vertex `v` among its neighbours.
+    pub fn likelihood(&self, labels: &[i32], v: usize, region: i32) -> f64 {
+        let x = self.inputs(v);
+        let of = |w: u32| {
+            if w as usize == v {
+                region
+            } else {
+                labels[w as usize]
+            }
+        };
+        let mut sum = self.part(v, region, x, of);
+        for &w in self.rings.within(v, 1) {
+            sum += self.part(w as usize, labels[w as usize], x, of);
+        }
+        sum
+    }
+
+    /// The likeliest of the regions of `v`'s place among its neighbours, its present one first.
+    pub fn best(&self, labels: &[i32], v: usize) -> i32 {
+        let mut region = labels[v];
+        let mut most = self.likelihood(labels, v, region);
+        for e in self.atlas.regions(self.place[v] as usize) {
+            let r = self.atlas.region[e];
+            if r == labels[v] {
+                continue;
+            }
+            let l = self.likelihood(labels, v, r);
+            if l > most {
+                (most, region) = (l, r);
+            }
+        }
+        region
+    }
+}
+
+/// The surface's pieces of one region each (region 0 left out): their vertices, breadth first, from the first vertex
+/// not in one yet.
+pub fn pieces(labels: &[i32], rings: &Rings) -> Vec<Vec<u32>> {
+    let mut seen = vec![false; labels.len()];
+    let mut out = Vec::new();
+    for v in 0..labels.len() {
+        if seen[v] || labels[v] == 0 {
+            continue;
+        }
+        seen[v] = true;
+        let mut piece = vec![v as u32];
+        let mut next = 0;
+        while next < piece.len() {
+            for &w in rings.within(piece[next] as usize, 1) {
+                if !seen[w as usize] && labels[w as usize] == labels[v] {
+                    seen[w as usize] = true;
+                    piece.push(w);
+                }
+            }
+            next += 1;
+        }
+        out.push(piece);
+    }
+    out
+}
+
+/// What a round over the islands did.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Round {
+    pub pieces: usize,
+    pub small: usize,
+    pub changed: usize,
+    /// Whether the numbers cut to whole ones choose otherwise somewhere (FS-1685).
+    pub otherwise: bool,
+}
+
+/// §6: one round over the islands. `whole`: the likelihoods cut to whole numbers (FreeSurfer's).
+pub fn islands(
+    laid: &Laid<'_>,
+    labels: &mut [i32],
+    area: &[f32],
+    least: f32,
+    whole: bool,
+) -> Round {
+    let all = pieces(labels, laid.rings);
+    let mut out = Round {
+        pieces: all.len(),
+        ..Round::default()
+    };
+    let sizes: Vec<f64> = all
+        .iter()
+        .map(|p| p.iter().map(|&v| f64::from(area[v as usize])).sum())
+        .collect();
+    let mut done = vec![false; all.len()];
+    let mut moved = vec![false; labels.len()];
+    for i in 0..all.len() {
+        if done[i] {
+            continue;
+        }
+        let region = labels[all[i][0] as usize];
+        let same: Vec<usize> = (0..all.len())
+            .filter(|&k| !done[k] && labels[all[k][0] as usize] == region)
+            .collect();
+        let largest = same.iter().fold(0f64, |a, &k| a.max(sizes[k]));
+        for &k in &same {
+            done[k] = true;
+            if sizes[k] >= f64::from(least) * largest {
+                continue;
+            }
+            out.small += 1;
+            loop {
+                let mut changed = 0;
+                for &v in &all[k] {
+                    let v = v as usize;
+                    if moved[v] {
+                        continue;
+                    }
+                    let mut best: [(f64, i32); 2] = [(f64::NEG_INFINITY, NOTHING); 2];
+                    for &w in laid.rings.within(v, 1) {
+                        let r = labels[w as usize];
+                        if r == region {
+                            continue;
+                        }
+                        let l = laid.likelihood(labels, v, r);
+                        for (best, l) in best.iter_mut().zip([l, l.trunc()]) {
+                            if l > best.0 {
+                                *best = (l, r);
+                            }
+                        }
+                    }
+                    let [exact, cut] = best;
+                    out.otherwise |= exact.1 != cut.1;
+                    let to = if whole { cut.1 } else { exact.1 };
+                    if to != NOTHING && to != labels[v] {
+                        labels[v] = to;
+                        moved[v] = true;
+                        changed += 1;
+                    }
+                }
+                out.changed += changed;
+                if changed == 0 {
+                    break;
+                }
+            }
+        }
+    }
+    out
+}
+
+/// §7.2: one pass of the mode filter over the regions' table indices; how many vertices changed.
+///
+/// `index`: a region's place in the table; `most`: the largest index in use.
+pub fn filter(
+    labels: &mut [i32],
+    rings: &Rings,
+    index: impl Fn(i32) -> i32 + Sync,
+    most: i32,
+) -> usize {
+    let own: Vec<i32> = labels
+        .par_iter()
+        .with_min_len(4096)
+        .map(|&l| index(l))
+        .collect();
+    let next: Vec<i32> = (0..labels.len())
+        .into_par_iter()
+        .with_min_len(1024)
+        .map_init(Vec::<(i32, u32, i32)>::new, |counts, v| {
+            counts.clear();
+            let near = rings.within(v, rings.used(v)).iter().map(|&w| w as usize);
+            for w in near.chain([v]) {
+                let i = own[w];
+                if i < 0 {
+                    continue;
+                }
+                match counts.iter_mut().find(|c| c.0 == i) {
+                    Some(c) => (c.1, c.2) = (c.1 + 1, labels[w]),
+                    None => counts.push((i, 1, labels[w])),
+                }
+            }
+            let mut best = (counts.iter().find(|c| c.0 == own[v])).map_or((0, 0), |c| (c.1, c.2));
+            counts.sort_unstable_by_key(|c| c.0);
+            for &(i, n, l) in counts.iter() {
+                if (1..=most).contains(&i) && n > best.0 {
+                    best = (n, l);
+                }
+            }
+            best.1
+        })
+        .collect();
+    let changed = labels.iter().zip(&next).filter(|(a, b)| a != b).count();
+    labels.copy_from_slice(&next);
+    changed
+}

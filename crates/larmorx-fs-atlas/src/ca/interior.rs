@@ -41,7 +41,11 @@ fn steps(d: f64) -> Option<i32> {
 }
 
 /// The surface's coordinates to `like`'s voxels, and back.
-fn to_voxels(p: &mut Process, s: &Surface, like: &Mri) -> Result<Option<[Rows; 2]>, Stop> {
+pub(crate) fn to_voxels(
+    p: &mut Process,
+    s: &Surface,
+    like: &Mri,
+) -> Result<Option<[Rows; 2]>, Stop> {
     let own = if s.geometry.valid != 0 {
         p.vg_tkreg_to_ras(&s.geometry)?
     } else {

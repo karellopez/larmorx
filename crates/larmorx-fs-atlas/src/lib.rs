@@ -15,7 +15,8 @@
 //! [`em`] is a second program of the same kind on the same atlas, `mri_em_register` (the affine
 //! registration that comes before), written from `specs/freesurfer-mri-em-register.md`.
 //! [`canorm`] is a third, `mri_ca_normalize` (the head's intensities evened between the two registrations),
-//! and [`ca`] a fourth, `mri_ca_label` (every voxel's structure after them).
+//! [`ca`] a fourth, `mri_ca_label` (every voxel's structure after them), and [`cortex`] a fifth on the surface atlases,
+//! `mris_ca_label` (every vertex's region).
 //!
 //! The defects of the spec's §8 are D13 switches ([`larmorx_core::defects`]).
 #![forbid(unsafe_code)]
@@ -26,6 +27,7 @@ mod barrier;
 pub mod ca;
 pub mod canorm;
 pub mod cli;
+pub mod cortex;
 pub mod descent;
 pub mod diag;
 pub mod em;

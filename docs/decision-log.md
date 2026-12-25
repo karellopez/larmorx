@@ -3004,3 +3004,12 @@ Asked three questions, the user answered: "Yes to all".
   expect the stronger sign.
 - **The evidence pages of the FreeSurfer programs** may be built in the form of the pilots (`mri_normalize`, `mris_sphere`, the surface registration of our own).
 - **4.5 GB of old trials** of the surface registration's bench were deleted (rows 1 and 2 of its list; every number of its tables stands in `validation/investigations/surface-registration/results/`).
+
+## 2026-12-25: a rule worded anew without a look at the results; one list of personal details; the commit guard and merges (the orchestrator)
+- **`mris_register`'s rule, version 2.** The clean room's fast sphere holds every condition on averages; one condition compared the worst of its seven runs on a hemisphere with the worst of FreeSurfer's eleven, which FreeSurfer's own runs, seven against eleven, miss 7 times in 18 by chance. Both trials stay judged by version 1, **failed in that one
+  condition**, and the pages say so. The specifications' author worded the condition anew from FreeSurfer's runs alone, without having seen larmorx's results; it counts for one new trial with other inputs (`e21` to `e27`) and a program that does not change afterwards. `mris_fix_topology`'s rule was put right in the same way before any candidate existed.
+- **`--personal-details remove`** (the option the user asked for on 2026-12-24) had two lists; a check of the orchestrator's found the person's details in dcm2niix's longer messages and the institution in its sidecar. One list now, for every program, wider than DICOM's basic profile: every text and identifier of a trial, a procedure, an order or a report
+  goes too. The scanner's model, the sequence, the coil and the like stay; so do the protocol's and the series' names where a call asks for them in the images' names. `keep` stays the default.
+- **The commit guard looks at merges.** The first merge of batch 177 took along a test's output lying in a folder, a surface whose tags name this computer; the guard let merges through. Found by the search for private words before the push: nothing was published; main's unpublished commits were made anew without the file (the same texts, dates and
+  trees but for it). The guard now looks at the files of a merge that none of its parents holds, with tests.
+

@@ -3,6 +3,8 @@
 //! pyramids, the iterations in the space half-way between them, from the coarsest level to the finest, and
 //! the search for the saturation.
 
+use std::cell::Cell;
+
 use larmorx_core::defects::{FS_1063, FS_1068, FS_1069, FS_1073};
 use larmorx_core::math::{Libm, acos};
 use larmorx_core::vnl_fixed::{det4, inverse3};
@@ -16,13 +18,14 @@ use larmorx_fs_core::{Process, Stop};
 
 use crate::formats::AnyFormat;
 
-use super::images::{background, covering, halved, mapped, scale};
+use super::images::{background, covering, halved, kept_header as header, mapped, scale};
 use super::matrices::{
     IDENTITY, M4, affine_distance_squared, applied, block, complain, end, fixed, half, inverse,
     long, of_matrix, polar, polar2, product, rigid_distance_squared, say, short, to_matrix, to_vnl,
 };
 use super::models::{Model, Shape};
 use super::moments::{centroid, orientation};
+use super::powell::Start;
 use super::step::{Rest, Settings, step};
 
 /// How the difference of two images is measured.
@@ -44,6 +47,26 @@ pub enum Wanted {
     Check,
     /// Each voxel's weight in it.
     Weights,
+}
+
+/// How the numbers of standard output are printed: C++'s stream keeps what Powell's method has set.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Digits {
+    /// Six digits.
+    Six,
+    Fourteen,
+    /// Fourteen after the point.
+    Fixed,
+}
+
+impl Digits {
+    /// Fourteen digits from now on.
+    pub fn fourteen(self) -> Digits {
+        match self {
+            Digits::Fixed => Digits::Fixed,
+            _ => Digits::Fourteen,
+        }
+    }
 }
 
 /// The settings of a registration.
@@ -74,6 +97,7 @@ pub struct Options {
     pub threads: usize,
     /// Powell's tolerance.
     pub tolerance: f64,
+    pub digits: Cell<Digits>,
 }
 
 impl Default for Options {
@@ -98,16 +122,33 @@ impl Default for Options {
             debug: None,
             threads: 1,
             tolerance: 1e-5,
+            digits: Cell::new(Digits::Six),
         }
     }
 }
 
 impl Options {
-    fn model(&self, flat: bool) -> Model {
+    /// A number as standard output shows it now.
+    pub fn number(&self, v: f64) -> String {
+        let format = match self.digits.get() {
+            Digits::Six => return short(v),
+            Digits::Fourteen => "%.14g",
+            Digits::Fixed => "%.14f",
+        };
+        String::from_utf8_lossy(&crate::text::doubles(format, &[v])).into_owned()
+    }
+
+    pub(super) fn model(&self, flat: bool) -> Model {
+        let second = matches!(self.cost, Cost::Powell(_));
+        // (Powell's method knows no transform of nothing: it takes the affine one)
+        let shape = match self.shape {
+            Shape::Nothing if second => Shape::Affine,
+            shape => shape,
+        };
         Model {
-            shape: self.shape,
+            shape,
             flat,
-            second: matches!(self.cost, Cost::Powell(_)),
+            second,
         }
     }
 
@@ -156,6 +197,8 @@ pub struct Found {
     /// The weights of the last step, and the target's map of that step into their space.
     pub weights: Option<(Mri, M4)>,
     pub check: f64,
+    /// The half-way space's grid of a registration by Powell's method.
+    pub grid: Option<Mri>,
 }
 
 /// The new parameters of FreeSurfer's model from a list one longer than it takes (FS-1063, FS-1073).
@@ -502,6 +545,24 @@ fn resliced(
         return Err(end(p, "makeIsotropic: MRIresample did not return MRI"));
     };
     Ok((new, Some(of_matrix(&by))))
+}
+
+/// The first guess for two images that are on their grid.
+pub(super) fn first_guess(
+    p: &mut Process,
+    [source, target]: [&Mri; 2],
+    o: &Options,
+) -> Result<M4, Stop> {
+    let mut images = Images {
+        source: source.clone(),
+        target: target.clone(),
+        back: [IDENTITY; 2],
+        changed: false,
+        flat: false,
+        levels: None,
+        centres: None,
+    };
+    images.guess(p, None, o)
 }
 
 /// The smallest side of a level's images that is still registered.
@@ -984,6 +1045,7 @@ pub fn iterate(
         halves: Some(maps),
         weights,
         check,
+        grid: None,
     })
 }
 
@@ -1083,7 +1145,10 @@ pub fn multiresolution(
     images.build(p, o)?;
     if told {
         show(p, "   - initial transform:", &first, "Ti");
-        say(p, &format!("   - initial iscale:  Ii ={}", short(known.1)));
+        say(
+            p,
+            &format!("   - initial iscale:  Ii ={}", o.number(known.1)),
+        );
     }
     let levels = images.count();
     let skipped = images.skipped();
@@ -1104,6 +1169,7 @@ pub fn multiresolution(
         halves: None,
         weights: None,
         check: 0.0,
+        grid: None,
     };
     let mut at = levels as i32;
     for r in (finest..levels).rev() {
@@ -1142,15 +1208,15 @@ pub fn multiresolution(
         let m = found.transform;
         if o.verbose > 1 {
             show(p, "\n current : Matrix: ", &m, "Tc");
-            say(p, &format!(" intens:  Ic = {}", short(found.ratio)));
+            say(p, &format!(" intens:  Ic = {}", o.number(found.ratio)));
             let far = grown(&m, at);
-            let [x, y, z] = [0, 1, 2].map(|k: usize| short(far[k][3]));
+            let [x, y, z] = [0, 1, 2].map(|k: usize| o.number(far[k][3]));
             say(p, &format!(" equiv trans on highres: {x} {y} {z}"));
         }
         now = if r > 0 { grown(&m, 1) } else { m };
         if o.verbose > 1 {
             show(p, "\n Matrix: ", &now, "Tcpost");
-            say(p, &format!(" intens: Icpost = {}", short(found.ratio)));
+            say(p, &format!(" intens: Icpost = {}", o.number(found.ratio)));
         }
     }
     let _ = at;
@@ -1160,7 +1226,7 @@ pub fn multiresolution(
         show(p, "\n   - final transform: ", &now, "Tf");
         say(
             p,
-            &format!("   - final iscale:  If = {}", short(found.ratio)),
+            &format!("   - final iscale:  If = {}", o.number(found.ratio)),
         );
     }
     if !found.converged && told {
@@ -1191,7 +1257,10 @@ fn level(
     wanted: Wanted,
 ) -> Result<Found, Stop> {
     match o.cost {
-        Cost::Powell(measure) => super::powell::register(p, images, start, measure, o),
+        Cost::Powell(measure) => {
+            let start = (Start::Known(start.0), start.1);
+            super::powell::register(p, images, start, measure, o)
+        }
         _ => iterate(p, images, start, count, (o, rigid_check), wanted),
     }
 }
@@ -1205,6 +1274,13 @@ pub fn single(
     o: &Options,
     wanted: Wanted,
 ) -> Result<Found, Stop> {
+    if let Cost::Powell(measure) = o.cost {
+        let start = known
+            .0
+            .map_or(Start::Found, |m| Start::Given(images.on_grid(m)));
+        let both = [&mut images.source, &mut images.target];
+        return super::powell::register(p, both, (start, known.1), measure, o);
+    }
     let first = images.guess(p, known.0, o)?;
     let [s, t] = [&mut images.source, &mut images.target];
     level(
@@ -1463,9 +1539,4 @@ fn grid_of(p: &mut Process, source: &Mri, target: &Mri) -> Result<Mri, Stop> {
         p.mri_copy_header(target, Some(&mut to))?;
     }
     Ok(to)
-}
-
-/// A volume's header alone.
-fn header(p: &mut Process, m: &Mri) -> Result<Mri, Stop> {
-    made(p.mri_copy_header(m, None)?).ok_or(Stop::Exit(1))
 }

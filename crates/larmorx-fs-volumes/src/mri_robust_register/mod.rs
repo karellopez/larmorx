@@ -9,7 +9,7 @@ mod options;
 
 use std::time::Instant;
 
-use larmorx_core::defects::{FS_1071, FS_1072};
+use larmorx_core::defects::{FS_1071, FS_1072, FS_1075};
 use larmorx_core::vnl_fixed::det4;
 use larmorx_core::vnl_matrix::{matlab_print_long, matlab_print_long_diag};
 use larmorx_fs_core::io::cstream::CFile;
@@ -27,9 +27,11 @@ use crate::cxx::Stream;
 use crate::formats::AnyFormat;
 use crate::input::Reader;
 use crate::regrid;
+use crate::robust::entropy::{self, Boxes};
 use crate::robust::images::scale;
 use crate::robust::matrices::{M4, block, long, of_matrix, polar2, say, short, to_matrix};
 use crate::robust::models::Shape;
+use crate::robust::powell::Measure;
 use crate::robust::registration::{
     self, Cost, Found, Images, Wanted, multiresolution, prepare, saturation, single,
     weights_on_target,
@@ -39,6 +41,12 @@ use crate::voxels::Reading;
 use options::{Options, Way};
 
 const PROGRAM: &str = "mri_robust_register";
+/// What the measure by segments asks to be cited.
+const SEGMENTS: &str = " And for the segmentation based cost function:
+ Multimodal image registration through simultaneous segmentation,
+ I. Aganj and B. Fischl. IEEE Signal Processing Letters 24(11):1661-1665, 2017.
+ https://doi.org/10.1109/LSP.2017.2754263
+";
 
 /// The command line.
 pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
@@ -53,6 +61,10 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         return Err(options::help(p));
     }
     let o = options::parse(p, args)?;
+    if let Some((number, name)) = &o.test {
+        let threads = thread_count(p.env.get("OMP_NUM_THREADS")).min(128);
+        return crate::robust::trial::run(p, *number, name, threads);
+    }
     options::check(p, &o)?;
     run(p, &o, start)
 }
@@ -94,6 +106,7 @@ fn settings(p: &Process, o: &Options) -> registration::Options {
         debug: o.debug.then(|| String::from_utf8_lossy(name).into_owned()),
         threads: thread_count(p.env.get("OMP_NUM_THREADS")).min(128),
         tolerance: o.powell,
+        ..registration::Options::default()
     }
 }
 
@@ -156,11 +169,30 @@ fn input(p: &mut Process, o: &Options, which: usize) -> Result<Input, Stop> {
         other = Some(size);
     }
     if o.way == Way::Entropy {
-        // (the entropy images are not written yet)
-        return Err(crate::robust::matrices::end(
+        let start = Instant::now();
+        let radius = o.radius;
+        say(
             p,
-            "mri_robust_register: --cost ROBENT is not there yet",
-        ));
+            &format!(
+                "Converting {short_name} to entropy image (radius {radius} ) ... (can take 1-2 min)"
+            ),
+        );
+        let boxes = Boxes {
+            radius: o.radius,
+            ball: o.ball,
+            correction: o.correction,
+        };
+        let threads = thread_count(p.env.get("OMP_NUM_THREADS")).min(128);
+        let from = other.as_ref().unwrap_or(&kept);
+        let mut to = entropy::image(p, from, mask.as_mut(), boxes, threads)?;
+        if let Some(name) = &o.entropies[which] {
+            p.write_named(&mut to, name)?;
+        }
+        if which == 0 {
+            let seconds = start.elapsed().as_secs_f64().round() as u64;
+            say(p, &format!(" Entropy computation took {seconds} seconds."));
+        }
+        other = Some(to);
     } else if let Some(mut mask) = mask {
         let mut from = other.take().unwrap_or_else(|| kept.clone());
         let done = p.mri_mask(&mut from, &mut mask, Dst::New, 0, 0.0)?;
@@ -221,12 +253,6 @@ pub(crate) fn first_number(text: &[u8]) -> f64 {
 }
 
 fn run(p: &mut Process, o: &Options, start: Instant) -> Result<i32, Stop> {
-    if o.test.is_some() {
-        return Err(crate::robust::matrices::end(
-            p,
-            "mri_robust_register: --test is not there yet",
-        ));
-    }
     let s = settings(p, o);
     say(p, "");
     let mut source = input(p, o, 0)?;
@@ -327,6 +353,9 @@ Registration took {}
         minutes(start)
     );
     say(p, &text);
+    if o.way == Way::Powell(Measure::Segments) {
+        say(p, SEGMENTS);
+    }
     Ok(0)
 }
 
@@ -424,14 +453,14 @@ fn results(
     say(p, "\nFinal Transform:");
     let m = images.result(p, &found.transform);
     p.put_out(long(&m, "M").as_bytes());
-    say(p, &format!(" Determinant : {}\n", short(det4(&m))));
+    say(p, &format!(" Determinant : {}\n", s.number(det4(&m))));
     if matches!(s.shape, Shape::Affine | Shape::Isoscale) {
         decomposed(p, &m)?;
     }
     if o.intensity {
         say(
             p,
-            &format!("Intenstiy Scale Factor: {}", short(found.ratio)),
+            &format!("Intenstiy Scale Factor: {}", s.number(found.ratio)),
         );
     }
     say(p, "");
@@ -474,7 +503,7 @@ fn results(
         if o.way != Way::Entropy {
             say(
                 p,
-                &format!("Adjusting Intensity of MOV by {}", short(found.ratio)),
+                &format!("Adjusting Intensity of MOV by {}", s.number(found.ratio)),
             );
             scale(p, source, found.ratio, 0.0, threads)?;
         }
@@ -575,7 +604,15 @@ fn half_way(
         );
         return Ok(());
     }
-    let Some((grid, _)) = &found.weights else {
+    if found.grid.is_some() {
+        p.note(&FS_1075, "the target's grid");
+    }
+    let grid = found
+        .weights
+        .as_ref()
+        .map(|(w, _)| w)
+        .or(found.grid.as_ref());
+    let Some(grid) = grid else {
         say(
             p,
             "ERROR: no half way space created (not implemented for this cost function)!",
@@ -604,14 +641,19 @@ fn half_way(
         }
     }
     if let Some(name) = &o.half_weights {
-        say(p, " saving half-way weights ...");
         if let Some(w) = on_target {
+            say(p, " saving half-way weights ...");
             let mut w = w.clone();
             let mut to = resampled(p, &mut w, grid, &mut by[1])?;
             if !o.kept {
                 turned(p, &mut to, s.threads)?;
             }
             p.write_named(&mut to, name)?;
+        } else {
+            say(
+                p,
+                "Warning: no weights have been computed! Maybe you ran with --leastsquares??",
+            );
         }
     }
     Ok(())

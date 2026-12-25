@@ -715,7 +715,7 @@ fn in_precision<T: Kept, const L: usize>(
         say(p, "          Maybe use --subsample <int> ");
     }
     if told {
-        say(p, "   - checking A and b for nan ...");
+        p.put_out(b"   - checking A and b for nan ...");
     }
     let finite = crate::segmentation::parallel(threads, || {
         let whole = |row: &[T; L]| row.iter().fold(true, |all, v| all & v.wide().is_finite());
@@ -735,13 +735,8 @@ fn in_precision<T: Kept, const L: usize>(
             s.saturation
         };
         if told {
-            say(
-                p,
-                &format!(
-                    "   - compute robust estimate ( sat {} )...",
-                    short(s.saturation)
-                ),
-            );
+            let sat = short(s.saturation);
+            p.put_out(format!("   - compute robust estimate ( sat {sat} )...").as_bytes());
         }
         let mut found = None;
         crate::segmentation::parallel(threads, || {
@@ -751,7 +746,7 @@ fn in_precision<T: Kept, const L: usize>(
         (found.q, Some(found.roots))
     } else {
         if told {
-            say(p, "   - compute least squares estimate ...");
+            p.put_out(b"   - compute least squares estimate ...");
         }
         (plain(p, &system)?, None)
     };

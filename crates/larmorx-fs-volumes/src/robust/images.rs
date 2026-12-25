@@ -3,6 +3,7 @@
 //! the suspected background, the grid that covers an image, the map of an image onto a grid.
 
 use larmorx_core::defects::FS_12;
+use larmorx_fs_core::maths::Returned;
 use larmorx_fs_core::mri::{Mri, types};
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::volume::sample::sample_type;
@@ -118,6 +119,49 @@ pub fn blurred(p: &mut Process, m: &mut Mri, threads: usize) -> Result<Mri, Stop
     }
 }
 
+/// `subSample(m, NULL, true, 0)`: one voxel of every eight, drawn by FreeSurfer's fixed numbers.
+pub fn subsampled(p: &mut Process, m: &Mri) -> Result<Mri, Stop> {
+    let g = &m.geom;
+    let half = [
+        g.width / 2,
+        g.height / 2,
+        if g.depth == 1 { 1 } else { g.depth / 2 },
+    ];
+    let [w, h, d] = half;
+    let mut to = p.mri_alloc_sequence(w, h, d, m.kind, m.nframes)?;
+    p.mri_copy_header(m, Some(&mut to))?;
+    let draws = if d > 1 { 3 } else { 2 };
+    let mut k = 0;
+    for z in 0..d {
+        for y in 0..h {
+            for x in 0..w {
+                let next = |i: usize| super::step::drawn(k + i) as i32;
+                let dz = if draws > 2 { next(2) } else { 0 };
+                let (dx, dy) = (next(0), next(1));
+                k = (k + draws) % 101;
+                for f in 0..m.nframes {
+                    let v = p.mri_get_vox_val(m, 2 * x + dx, 2 * y + dy, 2 * z + dz, f, 0)?;
+                    p.mri_set_vox_val(&mut to, x, y, z, f, v, 0)?;
+                }
+            }
+        }
+    }
+    let twice = |v: f32| v * 2.0;
+    to.imnr0 = m.imnr0;
+    to.imnr1 = m.imnr0 + d - 1;
+    [to.geom.xsize, to.geom.ysize, to.geom.zsize] = [g.xsize, g.ysize, g.zsize].map(twice);
+    (to.thick, to.ps) = (twice(m.thick), twice(m.ps));
+    let middle = [g.width, g.height, g.depth].map(|n| f64::from((n / 2) as f32 + 0.5));
+    let to_ras = p.extract_i_to_r(g)?;
+    to.geom.c = [1, 2, 3].map(|r| {
+        let row = [1, 2, 3, 4].map(|c| to_ras.at(r, c));
+        let [x, y, z] = middle.map(|v| v as f32);
+        0.0 + x * row[0] + y * row[1] + z * row[2] + row[3]
+    });
+    p.reinit_cache(&mut to.geom)?;
+    Ok(to)
+}
+
 /// `getBackground(m)`: the darkest or the brightest value, whichever more voxels have.
 pub fn background(p: &mut Process, m: &Mri, threads: usize) -> Result<f32, Stop> {
     let from = Reading::of(p, m, 0)?;
@@ -208,4 +252,12 @@ pub fn mapped(
     let by = to_matrix(by);
     regrid::moved(p, m, &mut to, Some(&by), sample_type::TRILINEAR, threads)?;
     Ok(to)
+}
+
+/// A volume's header alone.
+pub fn kept_header(p: &mut Process, m: &Mri) -> Result<Mri, Stop> {
+    match p.mri_copy_header(m, None)? {
+        Returned::New(m) => Ok(m),
+        _ => Err(Stop::Exit(1)),
+    }
 }

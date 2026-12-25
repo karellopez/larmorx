@@ -64,11 +64,14 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         return Err(options::help(p));
     }
     let o = options::parse(p, args)?;
-    options::check(p, &o)?;
     let threads = match o.threads {
         Some(n) => n.max(1) as usize,
         None => thread_count(p.env.get("OMP_NUM_THREADS")),
     };
+    if let Some((number, name)) = &o.test {
+        return crate::robust::trial::run(p, *number, name, threads.min(128));
+    }
+    options::check(p, &o)?;
     let mut work = Work {
         o: &o,
         threads: threads.min(128),
@@ -137,10 +140,6 @@ struct Work<'a> {
 impl Work<'_> {
     fn run(&mut self, p: &mut Process) -> Result<bool, Stop> {
         let o = self.o;
-        if o.test.is_some() {
-            let what = "mri_robust_template: --test is not there yet";
-            return Err(crate::robust::matrices::end(p, what));
-        }
         if o.intensity {
             say(p, "Setting iscale ...");
         }

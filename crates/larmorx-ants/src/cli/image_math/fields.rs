@@ -227,12 +227,19 @@ fn run_arithmetic(ctx: &mut Context<'_>) -> Result<(), OpError> {
     let fn1 = ctx.required(4)?.to_owned();
     let fn2 = ctx.arg(5).unwrap_or("").to_owned();
     let number = from_string_f32(&fn2);
+    // How many of the two are displacement fields by their files.
+    let mut displacements = 0;
     let second = if number.is_number {
         None
+    } else if let Some(image) = ctx.load(&fn2)? {
+        displacements += usize::from(image.intent_code == INTENT_DISPVECT);
+        Some(ctx.field_of(image, &fn2, Voxel::Vector)?)
     } else {
-        ctx.try_read_field(&fn2, Voxel::Vector)?
+        None
     };
-    let first = ctx.read_field(&fn1, Voxel::Vector)?;
+    let image = ctx.load(&fn1)?.ok_or_else(|| null_image(&fn1))?;
+    displacements += usize::from(image.intent_code == INTENT_DISPVECT);
+    let first = ctx.field_of(image, &fn1, Voxel::Vector)?;
     let (n, d) = (first.voxels(), first.components);
     let mut data = Vec::with_capacity(first.image.data.len());
     for c in 0..d {
@@ -257,6 +264,10 @@ fn run_arithmetic(ctx: &mut Context<'_>) -> Result<(), OpError> {
         data.extend(x.iter().zip(y.iter()).map(|(&a, &b)| combine(a, b)));
     }
     debug_assert_eq!(data.len(), n * d);
+    if op == "vm" && displacements == 2 {
+        // Two wrong signs make a right one.
+        ctx.notices.withdraw(&defects::ITK_168);
+    }
     let out = first.derived(data, d);
     if output.len() == 3 && ctx.notices.reproduce() {
         // `if (outname.length() > 3)`.

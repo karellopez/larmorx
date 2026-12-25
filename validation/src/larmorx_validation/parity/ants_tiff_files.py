@@ -41,10 +41,19 @@ def differences(rows: np.ndarray, samples: int) -> np.ndarray:
 def tiff(pages: list[dict]) -> bytes:
     """A TIFF file. A page: ``data`` (rows, columns, samples), ``bits``, ``photometric``, and what
     is not the default: ``tile`` (rows, columns), ``strip`` (rows), ``planar`` 2, ``codec`` 1, 5, 8,
-    ``predictor``, ``tags`` {tag: (type, values)}, ``order``, ``raw`` (the chunks as they are)."""
+    ``predictor``, ``tags`` {tag: (type, values), or None for none}, ``order``, ``raw`` (the chunks as
+    they are), ``big`` (BigTIFF)."""
     order = pages[0].get("order", "<")
-    out = bytearray(struct.pack(order + "2sHI", b"II" if order == "<" else b"MM", 42, 8))
-    at = 4
+    big = pages[0].get("big", False)
+    word, short, room = ("Q", "Q", 8) if big else ("I", "H", 4)
+    mark = b"II" if order == "<" else b"MM"
+    head = (
+        struct.pack(order + "2sHHH", mark, 43, 8, 0)
+        if big
+        else struct.pack(order + "2sH", mark, 42)
+    )
+    at = len(head)
+    out = bytearray(head + bytes(room))
     for page in pages:
         a, bits = page["data"], page["bits"]
         height, width, samples = a.shape
@@ -95,22 +104,69 @@ def tiff(pages: list[dict]) -> bytes:
             tags |= {324: ("I", offsets), 325: ("I", [len(c) for c in chunks])}
         else:
             tags |= {278: ("I", [rows]), 273: ("I", offsets), 279: ("I", [len(c) for c in chunks])}
-        tags |= page.get("tags", {})
+        tags = {k: v for k, v in (tags | page.get("tags", {})).items() if v is not None}
         entries = b""
         for tag, (kind, values) in sorted(tags.items()):
             data = values if kind == "s" else struct.pack(f"{order}{len(values)}{kind}", *values)
-            if len(data) > 4:
+            if len(data) > room:
                 where = len(out)
                 out += data + bytes(len(data) % 2)
-                data = struct.pack(order + "I", where)
-            entries += struct.pack(order + "HHI", tag, TYPES[kind], len(values)) + data.ljust(
-                4, b"\0"
-            )
-        out[at : at + 4] = struct.pack(order + "I", len(out))
-        out += struct.pack(order + "H", len(tags)) + entries
+                data = struct.pack(order + word, where)
+            entries += struct.pack(order + "HH" + word, tag, TYPES[kind], len(values))
+            entries += data.ljust(room, b"\0")
+        out[at : at + room] = struct.pack(order + word, len(out))
+        out += struct.pack(order + short, len(tags)) + entries
         at = len(out)
-        out += bytes(4)
+        out += bytes(room)
     return bytes(out)
+
+
+#: CCITT's codes of white and of black runs of 2 to 8 pixels.
+RUNS = (
+    dict(zip(range(2, 9), ["0111", "1000", "1011", "1100", "1110", "1111", "10011"], strict=True)),
+    dict(zip(range(2, 9), ["11", "10", "011", "0011", "0010", "00011", "000101"], strict=True)),
+)
+
+
+def in_runs(rows: int, columns: int, align: int, seed: int = 3) -> bytes:
+    """Rows of white and black runs in CCITT's codes, each row filled up to ``align`` bits."""
+    rng = np.random.default_rng(seed)
+    bits = ""
+    for _ in range(rows):
+        left, black, row = columns, 0, ""
+        while left:
+            n = int(rng.integers(2, 9))
+            n = left if left <= 8 else min(n, left - 2)
+            row, left, black = row + RUNS[black][n], left - n, 1 - black
+        bits += row.ljust(-(-len(row) // align) * align, "0")
+    return bytes(int(bits[i : i + 8], 2) for i in range(0, len(bits), 8))
+
+
+def packed_across(a: np.ndarray) -> bytes:
+    """PackBits of the whole picture, its runs going on from row to row."""
+    out, v, i = b"", a.tobytes(), 0
+    while i < len(v):
+        n = 1
+        while n < 128 and i + n < len(v) and v[i + n] == v[i]:
+            n += 1
+        if n > 1:
+            out += bytes([257 - n, v[i]])
+        else:
+            while n < 128 and i + n < len(v) and v[i + n] != v[i + n - 1]:
+                n += 1
+            out += bytes([n - 1]) + v[i : i + n]
+        i += n
+    return out
+
+
+def old_lzw(data: bytes) -> bytes:
+    """LZW as before the format's fifth version, low bits first; every byte a code of its own."""
+    codes = []
+    for i in range(0, len(data), 200):
+        codes += [256, *data[i : i + 200]]
+    bits = "".join(f"{c:09b}"[::-1] for c in [*codes, 257])
+    bits += "0" * (-len(bits) % 8)
+    return bytes(int(bits[i : i + 8][::-1], 2) for i in range(0, len(bits), 8))
 
 
 def files() -> dict[str, bytes]:
@@ -206,6 +262,26 @@ def files() -> dict[str, bytes]:
     out["pages-bits"] = [
         {"data": np.roll(levels[1], k, 1), "bits": 1, "photometric": 1} for k in range(3)
     ]
+    steps = (g8 // 24 * 24).astype("u1")
+    add("packed-across", steps, 8, 1, codec=32773, raw=[packed_across(steps)])
+    add("old-lzw", g8, 8, 1, codec=5, raw=[old_lzw(g8.tobytes())])
+    add("old-lzw-tiles", g8, 8, 1, codec=5, tile=(32, 48), raw=[old_lzw(np.pad(g8, ((0, 11), (0, 13), (0, 0))).tobytes())])  # fmt: skip
+    runs = {"data": np.zeros((21, 48, 1), "u1"), "bits": 1, "photometric": 0}
+    out["words"] = [runs | {"codec": 32771, "raw": [in_runs(21, 48, 16)]}]
+    out["words-be"] = [runs | {"codec": 32771, "raw": [in_runs(21, 48, 16, 4)], "order": ">"}]
+    out["bytes"] = [runs | {"codec": 2, "raw": [in_runs(21, 48, 8)]}]
+    out["bytes-big"] = [runs | {"codec": 2, "raw": [in_runs(21, 48, 8)], "big": True}]
+    torn = in_runs(32, 48, 8)
+    out["bytes-torn-tile"] = [
+        runs | {"codec": 2, "tile": (32, 48), "raw": [torn[: len(torn) // 3]]}
+    ]
+    add("no-counts", g16, 16, 1, tags={279: None})
+    add("no-counts-zip", g16, 16, 1, codec=8, tags={279: None})
+    add("no-lengths", g8, 8, 1, codec=8, tags={279: ("I", [0])})
+    add("pal8-no-map", g8, 8, 3)
+    add("pal8-no-map-3", rgb, 8, 3)
+    add("g8-turned9", g8, 8, 1, tags={274: ("H", [9])})
+    add("big-tiles", g16, 16, 1, **(tile | {"big": True}))
     done = {f"{k}.tif": tiff(v) for k, v in out.items()}
     from PIL import Image
 
@@ -215,6 +291,14 @@ def files() -> dict[str, bytes]:
             buffer = io.BytesIO()
             bilevel.save(buffer, "TIFF", compression=codec, tiffinfo={262: white})
             done[f"{codec}-{white}.tif"] = buffer.getvalue()
+    buffer = io.BytesIO()
+    bilevel.save(buffer, "TIFF", compression="group4")
+    with Image.open(io.BytesIO(buffer.getvalue())) as made:
+        (start,), (length,) = made.tag_v2[273], made.tag_v2[279]
+        kind = made.tag_v2[262]
+    codes = buffer.getvalue()[start : start + length]
+    page = {"data": levels[1], "bits": 1, "photometric": kind, "codec": 4}
+    done["group4-unended.tif"] = tiff([page | {"raw": [codes[: length * 2 // 3]]}])
     jpeg = {"compression": "jpeg"}
     for name, a, kw in (
         ("jpeg-gray", g8[..., 0], {}),
@@ -270,6 +354,8 @@ MEMORY = {
 }
 #: The gray ones that ITK reads as colours, and which picture they are.
 GRAY = {
+    "big-tiles": "g16",
+    "packed-across": "steps",
     **{f"g8-{k}": "g8" for k in ("tiles", "tiles-zip", "tiles-pred", "tiles-be", "tiles-wide")},
     **{f"g16-{k}": "g16" for k in ("tiles", "tiles-zip", "tiles-pred", "tiles-be", "tiles-wide")},
     **{k: "f32" for k in ("f32-tiles", "f32-pred3-tiles")},
@@ -285,6 +371,7 @@ def expected(name: str) -> np.ndarray:
     g = picture()
     a = {
         "g8": lambda: g.astype("u1"),
+        "steps": lambda: g.astype("u1") // 24 * 24,
         "g16": lambda: (g * 257 + np.arange(35) * 3 % 200).clip(0, 65535).astype("u2"),
         "u32": lambda: (g * 257 + np.arange(35) * 3 % 200).clip(0, 65535).astype("u2").astype("u4") * 7,
         "f32": lambda: (g / 7 - 9).astype("f4"),

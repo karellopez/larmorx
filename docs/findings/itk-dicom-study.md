@@ -44,10 +44,12 @@ What GDCM reads that breaks the standard is read alike: files without preamble o
 wrong group length, Philips' and Papyrus' variants, sequences without their end, values longer or shorter than the
 image, `.jp2` files where a codestream should stand, bits other than the header's.
 
-## What larmorx does not read
+## JPEG-LS and progressive JPEG of 12 bits (2026-12-25)
 
-- **JPEG-LS** (CharLS, 4,600 lines) and **12-bit progressive JPEG**: refused by name. No scanner's file of either has been
-  asked for yet.
+- **JPEG-LS**: GDCM carries CharLS 2; larmorx has the port of CharLS made for dcm2niix (`larmorx_io::jpeg_ls`), which reads
+  the same samples: without loss and nearly so, 8 to 16 bits, colours in each of the three orders, one or several fragments. Of one frame
+  whose colours follow each other GDCM puts them together, of several frames it forgets to (ITK-173).
+- **Progressive JPEG of 12 bits** (transfer syntax 1.2.840.10008.1.2.4.55): read by `gdcmjpeg`'s 12-bit library, and here.
 
 ## What ITK writes
 

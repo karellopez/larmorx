@@ -129,7 +129,7 @@ pub struct PoissonOptions {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Poisson {
     pub data: Vec<f32>,
-    /// Whether ANTs' comparison would have stopped at a falling mean (ANTS-228).
+    /// Whether ANTs' comparison stops at a falling mean and the result is another for it (ANTS-228).
     pub fell: bool,
     pub notices: Vec<Notice>,
 }
@@ -210,6 +210,11 @@ pub fn poisson_diffusion(
         if !r {
             *o = 0.0;
         }
+    }
+    if fell && mode.reproduce() {
+        // Said only where the iterations left out would have changed something.
+        let further = poisson_diffusion(input, region, options, UpstreamDefects::Fix, n_threads)?;
+        fell = further.data != data;
     }
     Ok(Poisson {
         data,

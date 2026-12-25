@@ -49,8 +49,11 @@ pixel type a format cannot hold stops and says so, as in ANTs.
 **The direction is lost** in every format from VTK down: read back, the image lies elsewhere. larmorx
 says so when the image is turned (ITK-135). For brain images use NIfTI, MetaImage, NRRD, HDF5 or MGH.
 
-**Not yet**: DICOM files compressed as JPEG-LS or 12-bit progressive JPEG; colour JPEG; TIFF in tiles, in separate
-planes, of 1 to 4 bits or in rarer codecs. larmorx names the format and stops.
+**Read in every form ANTs reads**: TIFF in strips, tiles or separate planes, of 1 to 32 bits, gray, with a palette, RGB, inks (CMYK),
+luma and chroma, L\*a\*b\*, either byte order, BigTIFF, plain or packed as LZW, Deflate, PackBits, JPEG, CCITT's fax codes, NeXT,
+ThunderScan or SGILog; JPEG with gray values, colours of any sampling or four inks, baseline or progressive;
+DICOM plain or packed as run lengths, JPEG (8 to 16 bits), JPEG-LS or JPEG 2000. A picture with colours is refused where one value
+per voxel is wanted (ITK-124); antsApplyTransforms `-e 4` reads the colours as channels.
 
 **What ANTs itself cannot do**: read its own `.nia` (it crashes), read or write `.jpt`, read MINC 1 files (netCDF)
 and `.mnc.gz`, read or write MINC transforms (`.xfm`: its build has no such reader).
@@ -123,6 +126,9 @@ is the computer's memory, larmorx writes zeros.
 | ITK-141 | TIFF pages after a thumbnail or mask placed a page too far, the last beyond the image (`reproduce` refuses such a file) | the pages one after the other |
 | ITK-142 | gray TIFF with alpha: half of each row | the gray values |
 | ITK-143 | a 2D LSM file lacks its spacing | written |
+| ITK-171 | a TIFF picture in tiles, in separate planes or stored turned round goes through libtiff's interface for displays: 8-bit colours with an alpha channel (a gray value comes out 255 times too large), 32-bit samples refused; pictures of 1 to 4 bits too | read like the same picture in strips; 1 to 4 bits as gray levels of 0 to 255 or as colours, without an alpha channel the file does not have |
+| ITK-172 | in tiles cut off by the picture's right edge, that interface takes the pixels of a 16-bit gray picture (or of a gray or palette one with further samples, or of one in luma and chroma) from a wrong place | from their own |
+| ITK-174 | a big-endian TIFF picture one pixel wide, packed with a predictor: its values' bytes turned round | in their order |
 | ITK-144 | 16-bit BioRad voxels written with swapped bytes | in the format's order |
 | ITK-145 | the spacing in a BioRad stack's notes missed | read |
 | ITK-146 | a volume as PNG or JPEG 2000, a series as LSM: the first slice (volume) alone | an error |
@@ -135,6 +141,7 @@ is the computer's memory, larmorx writes zeros.
 | ITK-153 | DICOM values of 24 bits in 32, or 12 in padded words, refused | read |
 | ITK-154 | the bytes of 16-bit colours in run lengths mixed | in their order |
 | ITK-155 | a JPEG frame in several fragments refused | read |
+| ITK-173 | several colour frames in JPEG-LS, each colour by itself: taken for colours side by side | put together |
 | ITK-156 | the time points of a MINC file are channels; a file with one refused | the volumes of a series |
 | ITK-157 | MINC files in the format of HDF5 1.10 or later refused | read |
 | ITK-158 | any file beside a `visu_pars` read as Bruker's voxels; a Bruker spectrum without its slope and offset; a Bruker image as MetaImage: a crash | the file's own format; scaled; written |
@@ -148,7 +155,8 @@ is the computer's memory, larmorx writes zeros.
 ## How it was checked
 
 [Record](../validation/ants-image-formats.md): each ending with each pixel type and dimension, about
-500 made files covering every kind of each format ITK reads (220 of DICOM, 65 of MINC, 80 of JPEG 2000), vectors and
+700 made files covering every kind of each format ITK reads (240 of DICOM, 65 of MINC, 80 of JPEG 2000, 155 of TIFF, 34 of
+JPEG with colours), vectors and
 tensors, each program from one format into another, and displacement fields, against the ANTs 2.6.5 programs. No
 file is a person's. Written files are
 identical byte for byte once their compressed parts are opened (HDF5: in everything they hold). What

@@ -26,6 +26,7 @@
 use std::borrow::Cow;
 use std::io::{Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 use larmorx_core::cfmt::Silent;
 use larmorx_core::defects::{self, Notices};
@@ -94,6 +95,8 @@ impl Field {
 
 struct Page {
     fields: Vec<Field>,
+    /// What the header, the directory and the values outside it take of the file.
+    space: usize,
 }
 
 impl Page {
@@ -103,6 +106,72 @@ impl Page {
 
     fn number(&self, tag: u16) -> Option<u64> {
         self.get(tag)?.numbers().first().copied()
+    }
+
+    /// What `TIFFReadDirectory` makes of values that cannot be: an orientation other than 1 to 8 is
+    /// none, and a palette without its colours is gray, or red, green and blue.
+    fn mended(mut self) -> Page {
+        let value = |p: &Page, tag, default| p.number(tag).unwrap_or(default);
+        if !(1..=8).contains(&value(&self, 274, 1)) {
+            self.fields.retain(|f| f.tag != 274);
+        }
+        let bits = value(&self, 258, 1);
+        let colours = self.get(320).map_or(0, |f| f.count as u64);
+        if value(&self, 262, 0) == 3 && bits >= 8 && colours != 3 << bits.min(32) {
+            let meant = if value(&self, 277, 1) == 3 { 2u16 } else { 1 };
+            self.fields.retain(|f| !matches!(f.tag, 262 | 320));
+            self.fields.push(Field {
+                tag: 262,
+                kind: 3,
+                count: 1,
+                bytes: meant.to_le_bytes().to_vec(),
+            });
+        }
+        self
+    }
+
+    /// The bytes of each strip or tile, for those the file does not say, or says wrongly
+    /// (`TIFFReadDirectory`'s and `EstimateStripByteCounts`' rules).
+    fn counts(&self, plan: &Plan, offsets: &[u64], file: usize) -> Vec<u64> {
+        let given = (self.get(if plan.tiled { 325 } else { 279 }))
+            .or_else(|| self.get(279))
+            .map(Field::numbers)
+            .unwrap_or_default();
+        let planes = if plan.separate {
+            self.number(277).unwrap_or(1) as usize
+        } else {
+            1
+        };
+        let each = plan.height.div_ceil(plan.rows) * plan.width.div_ceil(plan.columns);
+        let chunks = each * planes;
+        let plain = self.number(259).unwrap_or(1) == 1;
+        let (file, first) = (file as u64, offsets.first().copied().unwrap_or(0));
+        let wrong = match given[..] {
+            [] => true,
+            [n] if chunks == 1 && first != 0 => {
+                let picture = (plan.row_bytes * plan.height) as u64;
+                n == 0 || plain && (n > file.saturating_sub(first) || n < picture)
+            }
+            [a, b, ..] => plain && !plan.separate && chunks > 2 && a != b && a != 0 && b != 0,
+            _ => false,
+        };
+        if !wrong {
+            return given;
+        }
+        if plain {
+            let rows = if plan.tiled {
+                plan.rows
+            } else {
+                plan.height / each.max(1)
+            };
+            return vec![(plan.row_bytes * rows) as u64; chunks];
+        }
+        let space = file.saturating_sub(self.space as u64) / planes.max(1) as u64;
+        let mut counts = vec![space; chunks];
+        if let (Some(last), Some(at)) = (counts.last_mut(), offsets.get(chunks - 1)) {
+            *last = (*last).min(file.saturating_sub(*at));
+        }
+        counts
     }
 }
 
@@ -129,6 +198,12 @@ struct File {
     bytes: Vec<u8>,
     big_endian: bool,
     pages: Vec<Page>,
+    /// Found while the pages were read: PackBits' runs that cross rows (ITK-176), and rows of CCITT's
+    /// codes in 16-bit words that end within a word (ITK-175).
+    cut_runs: AtomicBool,
+    within_words: AtomicBool,
+    /// A damaged tile in CCITT's codes (ITK-177).
+    torn_tiles: AtomicBool,
 }
 
 /// `TIFFOpen`'s test of the header: the byte order and 42 (43: BigTIFF).
@@ -173,6 +248,7 @@ fn open(path: &Path, format: Format) -> Result<File> {
         let Some(n) = int(at, head) else { break };
         let first = at + head;
         let mut fields = Vec::new();
+        let mut space = if wide { 16 + 8 + 8 } else { 8 + 2 + 4 } + n as usize * entry;
         for i in 0..n as usize {
             let e = first + i * entry;
             let (Some(tag), Some(kind), Some(count)) = (int(e, 2), int(e + 2, 2), int(e + 4, word))
@@ -190,6 +266,7 @@ fn open(path: &Path, format: Format) -> Result<File> {
             let from = if length <= word {
                 e + 4 + word
             } else {
+                space = space.saturating_add(length);
                 int(e + 4 + word, word).unwrap_or(0) as usize
             };
             let Some(b) = bytes.get(from..from.saturating_add(length)) else {
@@ -206,7 +283,7 @@ fn open(path: &Path, format: Format) -> Result<File> {
                 bytes: b,
             });
         }
-        pages.push(Page { fields });
+        pages.push(Page { fields, space }.mended());
         next = int(first + n as usize * entry, word).unwrap_or(0);
     }
     if pages.is_empty() || pages[0].number(256).is_none() || pages[0].number(257).is_none() {
@@ -217,6 +294,9 @@ fn open(path: &Path, format: Format) -> Result<File> {
         bytes,
         big_endian,
         pages,
+        cut_runs: AtomicBool::new(false),
+        within_words: AtomicBool::new(false),
+        torn_tiles: AtomicBool::new(false),
     })
 }
 
@@ -266,6 +346,13 @@ const TEXTS: [(u16, &str); 11] = [
     (33432, "Copyright"),
 ];
 
+/// Whether ITK reads a page by itself, as far as its layout goes (`TIFFReaderInternal::CanRead`).
+fn own_rows(page: &Page) -> bool {
+    page.get(322).is_none()
+        && (page.number(284).unwrap_or(1) == 1 || page.number(277).unwrap_or(1) == 1)
+        && matches!(page.number(274).unwrap_or(1), 1 | 4)
+}
+
 fn layout(path: &Path, f: &File, format: Format, notices: &mut Notices) -> Result<Layout> {
     let page = &f.pages[0];
     let or = |tag: u16, default: u64| page.number(tag).unwrap_or(default);
@@ -274,7 +361,6 @@ fn layout(path: &Path, f: &File, format: Format, notices: &mut Notices) -> Resul
     let bits = or(258, 1) as usize;
     let sample_format = or(339, 1);
     let photometric = page.number(262);
-    let orientation = or(274, 1);
     let compression = or(259, 1);
     if bits == 64 {
         // `TIFFRGBAImageOK`.
@@ -306,10 +392,7 @@ fn layout(path: &Path, f: &File, format: Format, notices: &mut Notices) -> Resul
         }
         _ => Colours::Interface,
     };
-    // `TIFFReaderInternal::CanRead`.
-    let strips = page.get(322).is_none()
-        && (or(284, 1) == 1 || samples == 1)
-        && matches!(orientation, 1 | 4);
+    let strips = own_rows(page);
     let own = matches!(bits, 8 | 16 | 32) && colours != Colours::Interface;
     // How many of the interface's four values are kept.
     let mut kept = 4;
@@ -560,7 +643,41 @@ pub(super) fn read(
             Ok(())
         })
         .collect::<Result<Vec<()>>>()?;
+    found(&f, notices);
     Ok((h, out))
+}
+
+/// What was found while the pages were read.
+fn found(f: &File, notices: &mut Notices) {
+    let name = f.path.display();
+    if f.within_words.load(Relaxed) {
+        notices.add(
+            &defects::ITK_175,
+            if notices.fix() {
+                format!("every row of '{name}' begins at the next 16-bit word; libtiff loses some of the words")
+            } else {
+                format!("some rows of '{name}' begin a word too late, as in libtiff")
+            },
+        );
+    }
+    if f.torn_tiles.load(Relaxed) && notices.reproduce() {
+        notices.add(
+            &defects::ITK_177,
+            format!(
+                "a tile of '{name}' is damaged, and what follows in it stays empty, as in libtiff"
+            ),
+        );
+    }
+    if f.cut_runs.load(Relaxed) {
+        notices.add(
+            &defects::ITK_176,
+            if notices.fix() {
+                format!("the runs of '{name}' go on from one row to the next; libtiff cuts them")
+            } else {
+                format!("the runs of '{name}' are cut at the ends of the rows, as in libtiff")
+            },
+        );
+    }
 }
 
 /// The pages as libtiff's RGBA interface gives them.
@@ -576,9 +693,19 @@ fn read_rgba(
     let mut out = Samples::zeros(h.component, h.values());
     let mut sheared = 0;
     for (&page, out) in slices.iter().zip(out.bytes_mut().chunks_mut(page_size)) {
-        let read = rgba::read(f, page, notices.reproduce());
-        let Some(read) = read.ok().filter(|r| r.pixels.len() == pixels * 4) else {
-            return failed(format, "Cannot read TIFF image as a TIFF RGBA image");
+        let read = match rgba::read(f, page, notices.reproduce()) {
+            Ok(r) if r.pixels.len() == pixels * 4 => Ok(r),
+            Ok(_) => Err("a page of another size".to_owned()),
+            Err(why) => Err(why),
+        };
+        let read = match read {
+            Ok(r) => r,
+            Err(why) => {
+                return failed(
+                    format,
+                    format!("Cannot read TIFF image as a TIFF RGBA image ({why})"),
+                );
+            }
         };
         let pixels = read.pixels.as_chunks::<4>().0.iter();
         for (o, v) in out.chunks_exact_mut(h.components).zip(pixels) {
@@ -586,6 +713,7 @@ fn read_rgba(
         }
         sheared += read.sheared;
     }
+    found(f, notices);
     if sheared > 0 {
         let name = f.path.display();
         notices.add(
@@ -635,9 +763,9 @@ fn left_alone(f: &File, page: &Page) -> bool {
 }
 
 /// The compressions ITK's build of libtiff reads: none, CCITT's, LZW, Deflate, PackBits, and the
-/// codecs of NeXT, ThunderScan, PixarLog and SGILog ([`crate::tiff`] decodes CCITT's and these).
-const CODECS: [u64; 15] = [
-    1, 2, 3, 4, 5, 8, 32766, 32771, 32773, 32809, 32909, 32946, 34676, 34677, 7,
+/// codecs of NeXT, ThunderScan and SGILog ([`crate::tiff`] decodes CCITT's and these), not PixarLog.
+const CODECS: [u64; 14] = [
+    1, 2, 3, 4, 5, 8, 32766, 32771, 32773, 32809, 32946, 34676, 34677, 7,
 ];
 
 /// How a page's samples are cut into tiles or strips.
@@ -662,12 +790,11 @@ struct Plan {
 struct Reader<'a> {
     f: &'a File,
     page: &'a Page,
-    number: usize,
     plan: Plan,
     offsets: Vec<u64>,
     counts: Vec<u64>,
-    /// The page opened again for the codecs of [`crate::tiff`].
-    codec: Option<Box<crate::tiff::Tiff>>,
+    /// Whether ITK reads this page itself, a row at a time.
+    by_rows: bool,
 }
 
 impl<'a> Reader<'a> {
@@ -699,33 +826,30 @@ impl<'a> Reader<'a> {
         if ycbcr && (subsampling.0 == 0 || subsampling.1 == 0) {
             return Err("Invalid YCbCr subsampling".into());
         }
+        let plan = Plan {
+            width,
+            height,
+            columns,
+            rows,
+            tiled,
+            separate,
+            row_bytes: (columns * stride * bits).div_ceil(8),
+            stride,
+            bits,
+            subsampling: (ycbcr && subsampling != (1, 1)).then_some(subsampling),
+        };
+        let offsets = page
+            .get(if tiled { 324 } else { 273 })
+            .or_else(|| page.get(273))
+            .ok_or("no strips")?
+            .numbers();
         Ok(Reader {
             f,
             page,
-            number,
-            plan: Plan {
-                width,
-                height,
-                columns,
-                rows,
-                tiled,
-                separate,
-                row_bytes: (columns * stride * bits).div_ceil(8),
-                stride,
-                bits,
-                subsampling: (ycbcr && subsampling != (1, 1)).then_some(subsampling),
-            },
-            offsets: page
-                .get(if tiled { 324 } else { 273 })
-                .or_else(|| page.get(273))
-                .ok_or("no strips")?
-                .numbers(),
-            counts: page
-                .get(if tiled { 325 } else { 279 })
-                .or_else(|| page.get(279))
-                .map(Field::numbers)
-                .unwrap_or_default(),
-            codec: None,
+            plan,
+            counts: page.counts(&plan, &offsets, f.bytes.len()),
+            offsets,
+            by_rows: false,
         })
     }
 
@@ -763,17 +887,17 @@ impl<'a> Reader<'a> {
             wanted = size.min(rows.next_multiple_of(v) * (row_bytes / v));
         }
         let compression = self.page.number(259).unwrap_or(1);
-        if !matches!(compression, 1 | 5 | 7 | 8 | 32773 | 32946) {
-            return self.by_codec(left, top, plane, rows, out);
-        }
         let from = *self.offsets.get(i).ok_or("a strip is missing")? as usize;
-        let length = self.counts.get(i).map_or(size, |c| *c as usize);
+        let length = self.counts.get(i).map_or(usize::MAX, |c| *c as usize);
         let end = from.saturating_add(length).min(self.f.bytes.len());
         let mut data = self
             .f
             .bytes
             .get(from..end)
             .ok_or("a strip lies outside the file")?;
+        if !matches!(compression, 1 | 5 | 7 | 8 | 32773 | 32946) {
+            return self.by_codec(data, rows, out, reproduce);
+        }
         let turned: Vec<u8>;
         if self.page.number(266) == Some(2) {
             turned = data.iter().map(|b| b.reverse_bits()).collect();
@@ -787,7 +911,29 @@ impl<'a> Reader<'a> {
                 }
                 out.copy_from_slice(&data[..out.len()]);
             }
-            32773 => unpack_bits(data, out)?,
+            32773 => {
+                let mut crosses = false;
+                let whole = unpack_bits(data, out, row_bytes, &mut crosses);
+                if self.by_rows && crosses {
+                    let mut lines = vec![0u8; out.len()];
+                    let by_rows = unpack_rows(data, &mut lines, row_bytes);
+                    if by_rows.is_err() || lines != out {
+                        self.f.cut_runs.store(true, Relaxed);
+                    }
+                    if reproduce {
+                        by_rows?;
+                        out.copy_from_slice(&lines);
+                    } else {
+                        whole?;
+                    }
+                } else {
+                    whole?;
+                }
+            }
+            // The codes of the years before the format's fifth version: low bits first.
+            5 if matches!(data, [0, b, ..] if b & 1 == 1) => {
+                self.by_codec(data, rows, out, reproduce)?;
+            }
             5 => lzw(data, out)?,
             7 => self.jpeg(data, out)?,
             _ => super::meta::inflate(data, out).map_err(|e| e.to_string())?,
@@ -859,48 +1005,90 @@ impl<'a> Reader<'a> {
         }
     }
 
-    /// A chunk through [`crate::tiff`]'s codecs.
+    /// A chunk of `rows` rows through the codecs of [`crate::tiff`], in a file of its own of one strip.
     fn by_codec(
-        &mut self,
-        left: usize,
-        top: usize,
-        plane: usize,
+        &self,
+        data: &[u8],
         rows: usize,
         out: &mut [u8],
+        reproduce: bool,
     ) -> std::result::Result<(), String> {
         use crate::tiff::{Options, SetValue, Tiff, tag};
         let s = &mut Silent;
-        let codec = |u: crate::tiff::Unported| u.to_string();
-        if self.codec.is_none() {
-            let name = self.f.path.to_str().ok_or("a name that is not UTF-8")?;
-            let mut t = Tiff::open(name, "r", Options::default(), s)
-                .map_err(codec)?
-                .ok_or("libtiff's older reader does not open it")?;
-            if self.number > 0 && !t.set_directory(self.number as u16, s).map_err(codec)? {
-                return Err("a page is missing".into());
-            }
-            if matches!(self.page.number(259), Some(34676 | 34677)) {
-                // `SGILOGDATAFMT_8BIT`.
-                t.set_field(tag::SGILOGDATAFMT, SetValue::Int(3), s)
-                    .map_err(codec)?;
-            }
-            self.codec = Some(Box::new(t));
+        let failed = |u: crate::tiff::Unported| u.to_string();
+        let page = self.page;
+        let compression = page.number(259).unwrap_or(1) as u32;
+        let light = matches!(compression, 34676 | 34677);
+        let samples = self.plan.stride as u32;
+        let one = |tag: u16, default: u64| page.number(tag).unwrap_or(default) as u32;
+        let (bits, kind) = if light {
+            (16, 2)
+        } else {
+            (one(258, 1), one(339, 1))
+        };
+        let mut e = vec![
+            Entry::longs(256, &[self.plan.columns as u32]),
+            Entry::longs(257, &[rows as u32]),
+            Entry::shorts(258, &vec![bits as u16; samples as usize]),
+            Entry::shorts(259, &[compression as u16]),
+            Entry::shorts(262, &[one(262, 0) as u16]),
+            Entry::shorts(266, &[if one(266, 1) == 2 { 2 } else { 1 }]),
+            Entry::longs(273, &[8]),
+            Entry::shorts(277, &[samples as u16]),
+            Entry::longs(278, &[rows as u32]),
+            Entry::longs(279, &[data.len() as u32]),
+            Entry::shorts(284, &[1]),
+        ];
+        if compression == 3 {
+            e.push(Entry::longs(292, &[one(292, 0)]));
         }
-        let t = self.codec.as_mut().expect("just opened");
-        let (plane, top) = (plane as u16, top as u32);
-        if self.plan.tiled {
-            let read = t.read_tile(out, left as u32, top, 0, plane, s);
-            return match read.map_err(codec)? {
-                -1 => Err("a tile cannot be read".into()),
-                _ => Ok(()),
-            };
+        if let Some(map) = page.get(320) {
+            let map: Vec<u16> = map.numbers().iter().map(|v| *v as u16).collect();
+            e.push(Entry::shorts(320, &map));
+        }
+        e.push(Entry::shorts(339, &vec![kind as u16; samples as usize]));
+        let mut file = b"II*\0".to_vec();
+        let at = 8 + data.len().next_multiple_of(2);
+        file.extend_from_slice(&(at as u32).to_le_bytes());
+        file.extend_from_slice(data);
+        file.resize(at, 0);
+        file.extend_from_slice(&directory(at, &e).0);
+        let options = Options {
+            // Of the defects of libtiff 3.6.1 only the one of the 16-bit words is 4.0.3's too.
+            upstream_defects: if reproduce && compression == 32771 {
+                defects::UpstreamDefects::Reproduce
+            } else {
+                defects::UpstreamDefects::Fix
+            },
+            ..Default::default()
+        };
+        let mut t = Tiff::of_bytes(file, "strip", options, s)
+            .map_err(failed)?
+            .ok_or("a strip of an impossible shape")?;
+        if light {
+            // `SGILOGDATAFMT_8BIT`.
+            t.set_field(tag::SGILOGDATAFMT, SetValue::Int(3), s)
+                .map_err(failed)?;
         }
         let row = out.len() / rows.max(1);
         for (y, line) in out.chunks_exact_mut(row.max(1)).enumerate() {
-            let read = t.read_scanline(line, top + y as u32, plane, s);
-            if read.map_err(codec)? <= 0 {
+            let read = t.read_scanline(line, y as u32, 0, s);
+            if read.map_err(failed)? <= 0 {
+                if y > 0 && compression == 4 {
+                    // "don't error on badly-terminated strips": the rows left stay as they are.
+                    break;
+                }
+                if self.plan.tiled && matches!(compression, 2 | 3 | 4 | 32771) {
+                    self.f.torn_tiles.store(true, Relaxed);
+                    if reproduce {
+                        break;
+                    }
+                }
                 return Err("a row cannot be read".into());
             }
+        }
+        if t.notices().contains(&defects::FS_839) {
+            self.f.within_words.store(true, Relaxed);
         }
         Ok(())
     }
@@ -916,6 +1104,7 @@ fn rows(
 ) -> std::result::Result<Vec<u8>, String> {
     let mut reader = Reader::new(f, page)?;
     let p = reader.plan;
+    reader.by_rows = own_rows(reader.page);
     let mut out = vec![0u8; row * height];
     if p.width * samples * bytes != row || p.height < height {
         return Err("a page of another size".into());
@@ -984,23 +1173,61 @@ fn add_left(row: &mut [u8], samples: usize, bytes: usize) {
     }
 }
 
-fn unpack_bits(data: &[u8], out: &mut [u8]) -> std::result::Result<(), String> {
+///
+/// `crosses` tells whether a run goes beyond a row's end.
+fn unpack_bits(
+    data: &[u8],
+    out: &mut [u8],
+    row: usize,
+    crosses: &mut bool,
+) -> std::result::Result<(), String> {
     let (mut i, mut o) = (0, 0);
+    let mut within = |o: usize, n: usize| *crosses |= o % row.max(1) + n > row;
     while o < out.len() {
         let n = *data.get(i).ok_or("the packed data end early")? as i8;
         i += 1;
         if n >= 0 {
+            within(o, n as usize + 1);
             let n = (n as usize + 1).min(out.len() - o);
             let from = data.get(i..i + n).ok_or("the packed data end early")?;
             out[o..o + n].copy_from_slice(from);
             i += n;
             o += n;
         } else if n != -128 {
+            within(o, (1 - i32::from(n)) as usize);
             let n = ((1 - i32::from(n)) as usize).min(out.len() - o);
             let v = *data.get(i).ok_or("the packed data end early")?;
             out[o..o + n].fill(v);
             i += 1;
             o += n;
+        }
+    }
+    Ok(())
+}
+
+/// **ITK-176.** PackBits as libtiff decodes it for one row at a time: a run that goes on in the next
+/// row is cut at the row's end. What is left of a repeated value is lost, and what is left of
+/// values one by one is taken for the next runs' lengths.
+fn unpack_rows(data: &[u8], out: &mut [u8], row: usize) -> std::result::Result<(), String> {
+    let mut i = 0;
+    for line in out.chunks_mut(row.max(1)) {
+        let mut o = 0;
+        while o < line.len() {
+            let early = || "the packed data end early".to_owned();
+            let n = *data.get(i).ok_or_else(early)? as i8;
+            i += 1;
+            let left = line.len() - o;
+            if n >= 0 {
+                let n = (n as usize + 1).min(left);
+                line[o..o + n].copy_from_slice(data.get(i..i + n).ok_or_else(early)?);
+                i += n;
+                o += n;
+            } else if n != -128 {
+                let n = ((1 - i32::from(n)) as usize).min(left);
+                line[o..o + n].fill(*data.get(i).ok_or_else(early)?);
+                i += 1;
+                o += n;
+            }
         }
     }
     Ok(())
@@ -1429,6 +1656,79 @@ fn directory(at: usize, e: &[Entry]) -> (Vec<u8>, usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// ITK-176: 2 3 3 3 | 3 3 4 5, packed as one: a run of five crosses the rows of four.
+    #[test]
+    fn runs_from_row_to_row() {
+        let packed = [0, 2, 252, 3, 1, 4, 5, 0, 9, 0, 9];
+        let (mut whole, mut rows, mut crosses) = ([0u8; 8], [0u8; 8], false);
+        unpack_bits(&packed, &mut whole, 4, &mut crosses).unwrap();
+        assert!(crosses);
+        assert_eq!(whole, [2, 3, 3, 3, 3, 3, 4, 5]);
+        unpack_rows(&packed, &mut rows, 4).unwrap();
+        assert_eq!(rows[..7], [2, 3, 3, 3, 4, 5, 9]);
+        crosses = false;
+        unpack_bits(&[253, 7, 253, 8], &mut whole, 4, &mut crosses).unwrap();
+        assert!(!crosses);
+    }
+
+    fn field(tag: u16, v: &[u32]) -> Field {
+        Field {
+            tag,
+            kind: 4,
+            count: v.len(),
+            bytes: v.iter().flat_map(|v| v.to_le_bytes()).collect(),
+        }
+    }
+
+    #[test]
+    fn directories_are_mended() {
+        let page = |fields| Page { fields, space: 100 }.mended();
+        let p = page(vec![field(258, &[8]), field(262, &[3]), field(274, &[9])]);
+        assert_eq!((p.number(262), p.number(274)), (Some(1), None));
+        let p = page(vec![field(258, &[8]), field(262, &[3]), field(277, &[3])]);
+        assert_eq!(p.number(262), Some(2));
+        let p = page(vec![field(258, &[4]), field(262, &[3]), field(274, &[8])]);
+        assert_eq!((p.number(262), p.number(274)), (Some(3), Some(8)));
+    }
+
+    #[test]
+    fn lengths_the_file_does_not_say() {
+        let plan = |rows| Plan {
+            width: 10,
+            height: 9,
+            columns: 10,
+            rows,
+            tiled: false,
+            separate: false,
+            row_bytes: 20,
+            stride: 1,
+            bits: 16,
+            subsampling: None,
+        };
+        let page = |fields| Page { fields, space: 100 };
+        // Plain: the picture's bytes, whatever stands there that cannot be.
+        for said in [
+            vec![],
+            vec![field(279, &[0])],
+            vec![field(279, &[100])],
+            vec![field(279, &[9999])],
+        ] {
+            assert_eq!(page(said).counts(&plan(9), &[8], 400), [180]);
+        }
+        assert_eq!(
+            page(vec![field(279, &[200])]).counts(&plan(9), &[8], 400),
+            [200]
+        );
+        // Packed: the file without its directory.
+        let packed = |n: &[u32]| page(vec![field(259, &[8]), field(279, n)]);
+        assert_eq!(packed(&[0]).counts(&plan(9), &[8], 400), [300]);
+        assert_eq!(packed(&[0]).counts(&plan(9), &[250], 400), [150]);
+        assert_eq!(packed(&[50]).counts(&plan(9), &[8], 400), [50]);
+        // Several plain strips, of which the first two differ.
+        let three = page(vec![field(279, &[60, 8, 60])]);
+        assert_eq!(three.counts(&plan(3), &[8, 68, 128], 400), [60, 60, 60]);
+    }
 
     #[test]
     fn the_floating_point_predictor() {

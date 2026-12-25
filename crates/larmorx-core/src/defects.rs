@@ -1393,6 +1393,12 @@ defects! {
         "a DICOM file of several colour frames in JPEG-LS whose colours follow each other has them taken for colours side by side: scrambled frames";
     ITK_174 = "ITK-174", "ITK", true,
         "a big-endian TIFF picture one pixel wide, compressed with a predictor, is read with the bytes of its 16- or 32-bit values in the wrong order";
+    ITK_175 = "ITK-175", "ITK", true,
+        "a TIFF picture of 1 bit in CCITT's codes whose rows begin at 16-bit words (compression 32771) loses a word after some rows: wrong rows, or a file refused";
+    ITK_176 = "ITK-176", "ITK", true,
+        "a TIFF picture packed with PackBits whose runs go on from one row to the next is read with every run cut at the row's end: wrong values, or a file refused";
+    ITK_177 = "ITK-177", "ITK", true,
+        "a damaged tile in CCITT's codes in a TIFF picture is taken for a whole one: what follows the damage stays empty, without an error";
     ITK_167 = "ITK-167", "ITK", true,
         "a slice of 32-bit integers written as DICOM cannot be read again ('Failed to change to Implicit Transfer Syntax'), and its unsigned values are half their range off, its signed ones beyond 2^25 without their highest bits";
     FS_01 = "FS-01", "FreeSurfer", true,
@@ -5608,6 +5614,11 @@ impl Notices {
     /// defect, the first detail kept ([`push_once`]).
     pub fn add(&mut self, defect: &'static Defect, detail: impl Into<String>) {
         push_once(&mut self.list, Notice::new(defect, self.mode, detail));
+    }
+
+    /// Takes back every notice of `defect`: what it changed was undone by a later step.
+    pub fn withdraw(&mut self, defect: &Defect) {
+        self.list.retain(|n| n.defect.id != defect.id);
     }
 
     /// [`Notices::add`], in place of the defect's notice where there is one: a later detail that

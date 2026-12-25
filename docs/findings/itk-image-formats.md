@@ -118,9 +118,48 @@ DICOM's are in [itk-dicom-study.md](itk-dicom-study.md).
 - **Tensors.** On random matrices about one voxel in 300 differs from ANTs in the last digit: the
   matrix logarithm's `log` and `exp` are the C library's in ANTs and correctly rounded here.
 
-## Not yet in larmorx
+## TIFF through libtiff's display interface (2026-12-25)
 
-MINC, JPEG 2000, DICOM ([itk-dicom-study.md](itk-dicom-study.md)), Bruker's `2dseq`, GE Signa 4.x and
-5.x; colour JPEG (libjpeg 9 scales the colour planes inside its cosine transform); what ITK hands to
-libtiff's RGBA reader (tiles, separate planes, 1 to 4 bits, other colour spaces and codecs); TIFF files
-over 2 GiB. Each is refused by its name.
+ITK reads strips of 8-, 16- and 32-bit samples itself (`TIFFReaderInternal::CanRead`). Everything else (tiles, separate planes,
+1, 2 and 4 bits, orientations other than top-left and bottom-left, inks, luma and chroma, L\*a\*b\*, logarithmic light) goes to
+`TIFFReadRGBAImageOriented` of libtiff 4.0.3 (`tif_getimage.c`), which makes red, green, blue and alpha of 8 bits for a display.
+ITK warns of the loss for more than 8 bits, on standard error only in some programs. *All verified: 147 files made for it, 5,000 at random.*
+
+- **The alpha channel** (ITK-171). It is 255 where the file has none, and ITK's conversion of four values to one multiplies by it
+  without dividing by 255: a gray value of 100 becomes 25,500. A tiled gray picture and the same one in strips differ by that factor.
+- **`put16bitbwtile`, `putgreytile`, `putagreytile`, `put8bitcmaptile`** (ITK-172) step on at the end of a row by the pixels that the
+  picture's edge cuts off (`pp += fromskew`), not by their bytes. Later libtiff versions multiply. The rows of such a tile are sheared.
+- **Luma and chroma in blocks**: the same step is taken from the pixels cut off times the block's bytes over its width, which is no whole
+  number of blocks. `putcontig8bitYCbCr42tile` has a short way for heights that are a multiple of 4 and even widths, which loses the last
+  two columns of a width like 34; the 4:1, 4:2 and 2:1 routines count down from 0 for a tile that shows fewer pixels than a block has,
+  and never end. (ITK-172 too; files of that kind are rare, as JPEG inside TIFF is turned into colours by libjpeg.)
+- **`DEFAULT_EXTRASAMPLE_AS_ALPHA`** is in the sources' `tiffconf.h` but not in ITK's build: a fourth sample without a word about it is
+  left out.
+- **`swabHorAcc16`, `swabHorAcc32`** turn the bytes only in rows of more than one pixel (ITK-174).
+- **JPEG inside TIFF** is asked for as RGB (`TIFFTAG_JPEGCOLORMODE`), so chroma of half the size is no block for libtiff.
+
+- **CCITT's codes in 16-bit words** (compression 32771, ITK-175): after a row, libtiff drops the bits that it holds of the next word when it has
+  read them already.
+- **PackBits** (ITK-176): ITK asks for one row at a time, and `PackBitsDecode` cuts a run at the end of what it is asked for ("Discarding 88 bytes
+  to avoid buffer overrun"). The format's description wants every row packed by itself, and libtiff's own files are; other programs pack a
+  whole strip.
+- **Mended directories**: a palette without its colours is gray; an orientation out of range is none; a strip's length that is missing, or cannot be right,
+  is computed. A strip of CCITT's Group 4 that ends early is no error once it has a row.
+- **PixarLog** is not in ITK's build.
+
+The codecs of CCITT, NeXT, ThunderScan and SGILog are those of `larmorx_io::tiff` (libtiff 3.6.1), which decode sound files alike. Each strip goes to them
+as a small file of its own, so that BigTIFF and damaged directories do not matter.
+
+## JPEG as libjpeg 9f reads it (2026-12-25)
+
+Release 9 of the Independent JPEG Group's library reads a colour picture otherwise than 6b and libjpeg-turbo do, in the last digits:
+
+- **Colour planes of half the size** come to the full size inside the inverse cosine transform: a block of 8 by 8 coefficients becomes 16
+  by 16, 16 by 8 or 8 by 16 samples (`jpeg_calc_output_dimensions`: a factor of 2 along each axis where the sampling factors allow
+  it). What is left of a factor of 4, and a factor of 3, is each sample repeated. 6b interpolates ("fancy upsampling").
+- **The green of YCbCr** has the constant 0.344136286 where 6b has 0.34414: 22,553 for 22,554 in 65,536ths.
+- **The colour space** follows from the components' names (1, 2, 3; `R`, `G`, `B`; 1, 34, 35 for the wide YCC) before the JFIF and Adobe
+  markers. The names `r`, `g`, `b` (wide RGB) end ITK's reading.
+- **Four inks** become colours in ITK, taken as inverted (as Photoshop writes them), in single precision.
+
+*Verified on 34 made files and 3,000 at random, all bytes; files cut short too.*

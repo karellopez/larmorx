@@ -344,6 +344,16 @@ impl Tiff {
         Tiff::client_open(name, mode, fd, opts, s)
     }
 
+    /// [`Tiff::open`] for reading, of a file's bytes held in memory.
+    pub fn of_bytes(
+        bytes: Vec<u8>,
+        name: &str,
+        opts: Options,
+        s: &mut dyn Streams,
+    ) -> Result<Option<Tiff>, Unported> {
+        Tiff::client_open(name, "r", Fd::Memory(bytes, 0), opts, s)
+    }
+
     /// `TIFFClientOpen` with the Unix procedures.
     fn client_open(
         name: &str,

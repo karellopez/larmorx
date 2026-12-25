@@ -96,7 +96,8 @@ fn angle(q: [&Four; 3], k: usize, glibc: bool) -> f32 {
     let o = three(q[k]);
     let a = less(three(q[(k + 1) % 3]), o);
     let b = less(three(q[(k + 2) % 3]), o);
-    let c = (dot(a, b) / (dot(a, a).sqrt() * dot(b, b).sqrt())).clamp(0.0, 1.0);
+    // (by one length after the other: observed where the directions cancel)
+    let c = (dot(a, b) / dot(a, a).sqrt() / dot(b, b).sqrt()).clamp(0.0, 1.0);
     if glibc { math::acosf_glibc(c) } else { math::acosf(c) }
 }
 

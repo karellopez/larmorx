@@ -349,7 +349,8 @@ impl Spread {
         let (mut sum, mut count) = (0f64, 0u32);
         for o in near {
             let d = [o[0] - q[0], o[1] - q[1], o[2] - q[2]];
-            let dot = f64::from((d[0] * n[0] + d[1] * n[1]) + d[2] * n[2]);
+            // (in double precision from here on: observed)
+            let dot: f64 = (0..3).map(|k| f64::from(d[k]) * f64::from(n[k])).sum();
             let b = (dot - self.first_dot) / self.dot_size;
             sum += f64::from(self.dots[nearest(b).clamp(0, BINS as i32 - 1) as usize]);
             count += 1;

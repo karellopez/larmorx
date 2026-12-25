@@ -166,6 +166,7 @@ pub(crate) fn across(n: &Four) -> ([[f32; 3]; 2], [bool; 2]) {
         e = cross(n, [0.0, 1.0, 0.0]);
     }
     let (e1, first) = unit(e);
-    let (e2, second) = unit(cross(n, e1));
+    // (the second from the first before it is made unit: observed)
+    let (e2, second) = unit(cross(n, e));
     ([e1, e2], [first, second])
 }

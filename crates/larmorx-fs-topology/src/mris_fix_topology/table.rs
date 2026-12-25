@@ -83,11 +83,11 @@ fn cost(image: &Image, a: &End, b: &End) -> f32 {
     };
     look(a.at);
     look(b.at);
+    // (the way in single precision: observed)
+    let way: [f64; 3] = std::array::from_fn(|k| f64::from((b.at[k] - a.at[k]) as f32));
     let mut d = 0.1;
     while d <= 0.9 {
-        look(std::array::from_fn(|k| {
-            a.at[k] + d * (b.at[k] - a.at[k])
-        }));
+        look(std::array::from_fn(|k| a.at[k] + d * way[k]));
         d += 0.1;
     }
     (sum / 22.0) as f32
@@ -175,10 +175,12 @@ pub(crate) fn edges(
     let mut gone = gone.into_iter();
     table.retain(|_| !gone.next().unwrap_or(false));
     // the order of the C library's sort for a comparison that never says "the same"
+    // (by the first ends' numbers on the corrected surface: observed)
+    let number = |e: &Edge| c.place_of[list[e.ends[0] as usize] as usize];
     table.sort_by(|a, b| {
         a.cost
             .total_cmp(&b.cost)
-            .then_with(|| a.ends[0].cmp(&b.ends[0]))
+            .then_with(|| number(a).cmp(&number(b)))
     });
     table
 }

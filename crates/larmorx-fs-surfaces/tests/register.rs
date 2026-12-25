@@ -120,6 +120,37 @@ fn write_map(path: &Path, cols: i32) {
     std::fs::write(path, b).expect("the map");
 }
 
+/// A quarter of a turn about one axis, with a shift and a scale that count nothing.
+const TURN: &str = "type      = 1
+nxforms   = 1
+mean      = 0.0000 0.0000 0.0000
+sigma     = 10000.0000
+1 4 4
+0.0 -1.25 0.0 3.0
+1.25 0.0 0.0 -4.0
+0.0 0.0 1.25 5.0
+0.0 0.0 0.0 1.0
+src volume info
+valid = 1  # volume info valid
+filename = a.mgz
+volume = 64 64 64
+voxelsize = 1.0 1.0 1.0
+xras   = -1.0 0.0 0.0
+yras   = 0.0 0.0 -1.0
+zras   = 0.0 1.0 0.0
+cras   = 1.0 2.0 3.0
+dst volume info
+valid = 1  # volume info valid
+filename = b.mgz
+volume = 32 32 32
+voxelsize = 2.0 2.0 2.0
+xras   = -1.0 0.0 0.0
+yras   = 0.0 0.0 -1.0
+zras   = 0.0 1.0 0.0
+cras   = 0.0 0.0 0.0
+subject none
+";
+
 /// A folder with what a registration reads. `rough`: how far the sphere's vertices are from their places, mm; `cols`: the map's columns.
 fn folder(n: i32, rough: f32, cols: i32) -> (tempfile::TempDir, Vec<[u32; 3]>) {
     let dir = tempfile::tempdir().expect("a folder");
@@ -134,6 +165,14 @@ fn folder(n: i32, rough: f32, cols: i32) -> (tempfile::TempDir, Vec<[u32; 3]>) {
     write_values(&path("lh.sulc"), &depth, faces.len());
     let bend: Vec<f32> = at.iter().map(|&p| 0.1 * wave(p[1] * 3 - p[0], 9)).collect();
     write_values(&path("lh.inflated.H"), &bend, faces.len());
+    let middle: Vec<f32> = at
+        .iter()
+        .map(|&p| 90.0 + 9.0 * wave(p[2] * 4 + p[1], 2 * n))
+        .collect();
+    write_values(&path("lh.graymid"), &middle, faces.len());
+    let far: Vec<f32> = at.iter().map(|&p| (3 * (p[0] - n)).abs() as f32).collect();
+    write_values(&path("lh.hippocampus_dist"), &far, faces.len());
+    std::fs::write(path("turn.lta"), TURN).expect("the transform");
     write_map(&path("map.mgh"), cols);
     let kept: Vec<_> = at
         .iter()
@@ -149,6 +188,12 @@ fn folder(n: i32, rough: f32, cols: i32) -> (tempfile::TempDir, Vec<[u32; 3]>) {
     }
     std::fs::write(path("lh.keep.label"), label).expect("the label");
     (dir, faces)
+}
+
+/// The folder's own name (`%` in the words).
+fn own_name(dir: &Path) -> String {
+    let name = dir.file_name().expect("a name");
+    name.to_string_lossy().into_owned()
 }
 
 /// A run in a folder: its status, its two streams without the times, the memory and the folder's name.
@@ -168,13 +213,15 @@ fn register(
     let (out, err) = (Text::default(), Text::default());
     let args: Vec<Vec<u8>> = words
         .split_whitespace()
-        .map(|w| w.replace('@', &format!("{}/", dir.display())).into_bytes())
+        .map(|w| w.replace('@', &format!("{}/", dir.display())))
+        .map(|w| w.replace('%', &own_name(dir)).into_bytes())
         .collect();
     let [a, b] = [&out, &err].map(|t| Box::new(t.clone()));
     let status = larmorx_fs_surfaces::run("mris_register", &args, env, mode, a, b);
     let text = |t: &Text| -> String {
         let t = String::from_utf8_lossy(&t.0.lock().expect("the text")).into_owned();
         let t = t.replace(&dir.display().to_string(), "<dir>");
+        let t = t.replace(&own_name(dir), "<name>");
         let hidden = [
             "VmPeak",
             "FSRUNTIME@",
@@ -220,7 +267,7 @@ fn hash(parts: &[&[u8]]) -> String {
 
 const FILES: &str = "@lh.sphere @map.mgh @lh.o";
 /// The options, the sphere's roughness (mm), the mode, the hash.
-const CASES: [(&str, f32, UpstreamDefects, &str); 27] = [
+const CASES: [(&str, f32, UpstreamDefects, &str); 35] = [
     (
         "-curv -threads 1",
         0.5,
@@ -351,7 +398,7 @@ const CASES: [(&str, f32, UpstreamDefects, &str); 27] = [
         "-n 2 -a 4 -lap 2 -nonmax -nocurv",
         0.5,
         Reproduce,
-        "ae87cd3e7524d6ba109f2495f8a3edb74e38d930dc05a4b28d3a9c77053e6e18",
+        "9a07ab28f89a9996f143ee9a2412a490fdc93adc2eb51e07a4c38d3496e12e4e",
     ),
     (
         "-n 2 -a 4 -keep-label @lh.keep.label -jacobian @lh.jac",
@@ -369,7 +416,7 @@ const CASES: [(&str, f32, UpstreamDefects, &str); 27] = [
         "-n 2 -a 4 -vsmooth -corr 3 -norot",
         0.5,
         Reproduce,
-        "ac2cb3185642fcc155e8ee64cdcba5951f07cc9761688d485c7cb21a37b8be4b",
+        "e9c671748e44631af12b5ba7e2544b7763f720b153667a35af83985967df9548",
     ),
     (
         "-n 1 -a 1 -multi_scale 2 -norot",
@@ -381,7 +428,55 @@ const CASES: [(&str, f32, UpstreamDefects, &str); 27] = [
         "-n 2 -a 4 -topology -nocurv",
         9.0,
         Fix,
-        "8b5932b50f8fcc8185401524900c2e3221ff8cba124bb954bcbe5836d176435d",
+        "48d2450a31eb2c819ae6959778569ad7bde3ce5dce8e9356749a5bcb10638890",
+    ),
+    (
+        "-n 1 -a 1 -norot -reg @turn.lta",
+        0.5,
+        Reproduce,
+        "4fe1bc2565d99e576dd3d9c282725a7da011f5ca0894a481b051d2476ef13d72",
+    ),
+    (
+        "-n 1 -a 1 -norot -canon smoothwm",
+        0.5,
+        Reproduce,
+        "39df07f0f0e4028a121e29a0e2e9b58f368013d035ec6926e13c9982e3a9463c",
+    ),
+    (
+        "-n 1 -a 1 -dist 0 -norot -addframe 1 1 1 0.5 -addframe 3 2 0.5 0",
+        0.5,
+        Reproduce,
+        "a73db4a66653ef9c99ecd0fa6b74773e0527dc15a4b749616645c6e91d5892c8",
+    ),
+    (
+        "-n 1 -a 1 -dist 0 -sigma 2 -init -addframe 8 0 1 0 -nangles 2 -min_degrees 8",
+        0.5,
+        Reproduce,
+        "62103316d0d393209c62ddcd0fdb29e9a5d02019df74f9e9a43dc4f27bef3345",
+    ),
+    (
+        "-n 1 -a 1 -dist 0 -norot -keep-label @lh.keep.label -overlay-dir % -overlay graymid 2 -distance hippocampus_dist 0 -ocorr 2 -overlay sulc 0",
+        0.5,
+        Reproduce,
+        "a8b3eaa087345ad11341ef901a77954f6fa3ed4f16f04b2b31a0405b784be9f6",
+    ),
+    (
+        "-n 1 -a 1 -dist 0 -norot -addframe 3 1 1 0 -addframe 1 1 1 0",
+        0.5,
+        Reproduce,
+        "77415db0fe10d17d2d5b46b69400e25d72aa79938806934c532dda26c4f5eb38",
+    ),
+    (
+        "-n 1 -a 1 -norot -addframe 1 1 1 0 -addframe 2 2 1 0",
+        0.5,
+        Fix,
+        "da269dca0ed155bd14d1bc10238762d8f3e04cb300357c054ae9e39b05317879",
+    ),
+    (
+        "-n 1 -a 1 -norot -overlay-dir % -overlay graymid 2 -distance hippocampus_dist 0 -addframe 1 0 1 0 -overlay sulc 0",
+        0.5,
+        Fix,
+        "f52cd2e69ac46f470e396aed534cf007954b4b2e339b3798875a1f042f9c0834",
     ),
 ];
 
@@ -556,9 +651,31 @@ fn ends() {
             "{words}"
         );
     }
-    let (status, _, err) = run(&format!("-overlay thickness 3 {FILES}"), Fix);
+    let (status, _, err) = run(&format!("-w 5 {FILES}"), Fix);
     assert_eq!(status, 1);
-    assert!(err.contains("larmorx does not do -overlay yet"), "{err}");
+    assert!(err.contains("larmorx does not do -w yet"), "{err}");
+    // several fields: a number nobody knows, one twice, a place the map does not have, an overlay that is not there, too few frames, a
+    // transform that is not there
+    let one = "-n 1 -a 1 -dist 0 -norot";
+    for (words, expected) in [
+        ("-addframe 99 0 1 0", (255, 255)),
+        ("-addframe 1 0 1 0 -addframe 1 1 1 0", (1, 1)),
+        ("-addframe 1 9 1 0", (252, 139)),
+        ("-addframe 2 0 1 0", (0, 139)),
+        (
+            "-overlay none 1 -overlay none 2 -overlay none 3",
+            (252, 252),
+        ),
+        ("-overlay none 1", (252, 252)),
+        ("-reg @none.lta", (1, 1)),
+    ] {
+        let line = format!("{one} {words} {FILES}");
+        assert_eq!(
+            (run(&line, Fix).0, run(&line, Reproduce).0),
+            expected,
+            "{words}"
+        );
+    }
     assert!(
         run("-vector", Fix)
             .2

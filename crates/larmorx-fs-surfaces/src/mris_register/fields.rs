@@ -238,7 +238,12 @@ impl Registration<'_> {
             };
             self.numbers = parts.first().map(|f| f.own.clone()).unwrap_or_default();
             let n = parts[0].own.len();
-            let first = &self.atlas.frames;
+            // (the average brain's first frames, as a field that has their place left them)
+            let first = match (fields.iter().zip(&parts)).rfind(|(f, _)| f.place == 0) {
+                Some((_, f)) => [f.target.mean.clone(), f.target.variance.clone()],
+                None => [0, 1].map(|k| self.atlas.frames[k].clone()),
+            };
+            let [mean, variance] = first;
             u.run.fitting = Some(Fitting {
                 target: Target {
                     radius: u.run.shape.radius as f32,
@@ -246,8 +251,8 @@ impl Registration<'_> {
                     least: 0.0,
                     cols: self.atlas.cols,
                     rows: self.atlas.rows,
-                    mean: first[0].clone(),
-                    variance: first[1].clone(),
+                    mean,
+                    variance,
                 },
                 own: self.numbers.clone(),
                 parts,

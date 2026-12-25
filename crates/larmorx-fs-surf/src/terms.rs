@@ -431,9 +431,9 @@ impl Shape {
         }
         for (v, d) in steps.iter_mut().enumerate() {
             if !self.is_ripped(v) {
-                for k in 0..3 {
-                    let by = E::mul64(weight, E::wide(self.normal[v][k]));
-                    d[k] = E::narrow(E::add64(E::wide(d[k]), by));
+                for (d, n) in d.iter_mut().zip(three(&self.normal[v])) {
+                    let by = E::mul64(weight, E::wide(n));
+                    *d = E::narrow(E::add64(E::wide(*d), by));
                 }
             }
         }

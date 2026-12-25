@@ -293,6 +293,7 @@ fn what_is_missing_is_told() {
             1,
             "does not do a search other than the genetic one (-ga) yet",
         ),
+        ("-ga -smooth 0 s lh", 1, "this form of -smooth"),
         (
             "-ga -sphere_smooth -2 s lh",
             1,

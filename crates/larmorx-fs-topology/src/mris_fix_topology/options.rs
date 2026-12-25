@@ -489,7 +489,7 @@ pub(crate) fn parse<'a>(
         ),
         (o.variable, "-variable"),
         (o.edge_table, "-edge_table"),
-        (!matches!(o.smooth, 0..=2), "this form of -smooth"),
+        (!matches!(o.smooth, 1..=2), "this form of -smooth"),
         (o.divide, "the division of long edges (-add)"),
         (o.smooth_after > 0, "the soap bubble (-s)"),
     ];

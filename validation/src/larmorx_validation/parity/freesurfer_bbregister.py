@@ -205,7 +205,7 @@ def compare_whole(name: str, run: Callable[[list[str]], str]) -> list[str]:
 def run_head(name: str, checks: CheckList) -> None:
     for mode, threads in (("reproduce", 1), ("fix", 4)):
         home = freesurfer_env()["FREESURFER_HOME"]
-        env = {"SUBJECTS_DIR": str(segreg.ROOT / "heads"), "FS_OMP_NUM_THREADS": str(threads), "FREESURFER_HOME": home, "FSLOUTPUTTYPE": "NIFTI_GZ"}  # fmt: skip
+        env = {"SUBJECTS_DIR": str(segreg.ROOT / "heads"), "FS_OMP_NUM_THREADS": str(threads), "FREESURFER_HOME": home, "FSLOUTPUTTYPE": "NIFTI_GZ", "USER": "someone"}  # fmt: skip
 
         def run(words: list[str], env: dict[str, str] = env, mode: str = mode) -> str:
             return larmorx(PROGRAM, words, segreg.ROOT, env, mode)[0][1]

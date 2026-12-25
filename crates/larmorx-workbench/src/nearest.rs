@@ -29,7 +29,7 @@ use std::sync::OnceLock;
 
 use rayon::prelude::*;
 
-use crate::cells::Cells;
+use crate::cells::{Cells, Look};
 
 /// Lanes of a leaf and of a node.
 const LANES: usize = 8;
@@ -653,7 +653,7 @@ impl<'a> Nearest<'a> {
     pub fn cells(&self) -> &Cells {
         // (made on one thread: others may wait for them)
         self.cells
-            .get_or_init(|| Cells::new(self.points, self.triangles))
+            .get_or_init(|| Cells::divided(self.points, self.triangles))
     }
 
     /// Whether there are triangles that count as half-lines (WB-11) and as half-planes (WB-25).
@@ -823,7 +823,7 @@ impl<'a> Nearest<'a> {
                     if let Some(first) = first.filter(|f| f.distance.is_nan()) {
                         *s = first;
                     } else if p.iter().any(|v| !v.is_finite()) {
-                        *s = self.in_order(p, None);
+                        *s = self.in_order(&mut Look::Divided(self.cells()), p, None);
                     }
                 });
         };
@@ -851,35 +851,55 @@ impl<'a> Nearest<'a> {
                     points,
                     some,
                     rounding,
-                    limit,
                     ties,
                 })
             })
             .collect();
         let mut out = vec![NOWHERE; points.len()];
+        let mut later = Vec::new();
         for (&i, s) in order.iter().zip(found.into_iter().flatten()) {
-            out[i as usize] = s;
+            if s.triangle == LATER {
+                later.push(i as usize);
+            } else {
+                out[i as usize] = s;
+            }
+        }
+        // the points where the order of asking decides
+        if later.is_empty() {
+            return out;
+        }
+        if later.len() <= SEVERAL {
+            let mut cells = Cells::new(self.points, self.triangles);
+            for i in later {
+                out[i] = self.in_order(&mut Look::AsNeeded(&mut cells), points[i], limit);
+            }
+        } else {
+            let some: Vec<Spot> = later
+                .par_iter()
+                .map(|&i| self.in_order(&mut Look::Divided(self.cells()), points[i], limit))
+                .collect();
+            later.into_iter().zip(some).for_each(|(i, s)| out[i] = s);
         }
         out
     }
 
     /// The nearest triangle as Workbench's order of asking has it.
-    fn in_order(&self, p: V3, limit: Option<f32>) -> Spot {
+    fn in_order(&self, cells: &mut Look, p: V3, limit: Option<f32>) -> Spot {
         let ask = |t: u32| {
             let s = self.within(p, t);
             (s.distance, s)
         };
-        self.cells().nearest(p, limit, ask).map_or(NOWHERE, |b| b.1)
+        cells.nearest(p, limit, ask).map_or(NOWHERE, |b| b.1)
     }
 
     /// The nearest of some triangles, by their distances as Workbench's arithmetic has them; each by its
-    /// leaf and lane. `rounding`: distances that much larger than the least one may be equal to it.
+    /// leaf and lane. `rounding`: distances that much larger than the least one may be equal to it. Where the
+    /// order of asking decides: [`ASK_LATER`].
     fn nearest_of(
         &self,
         p: V3,
         some: impl Iterator<Item = (u32, u8)>,
         rounding: f32,
-        limit: Option<f32>,
         ties: Ties,
         found: &mut Vec<Spot>,
     ) -> Spot {
@@ -890,13 +910,13 @@ impl<'a> Nearest<'a> {
             found.unwrap_or_else(|| self.within(p, leaf.triangle[usize::from(i)]))
         }));
         if found.len() > MANY || self.open.len() > MANY {
-            return self.in_order(p, limit);
+            return ASK_LATER;
         }
         let best = nearer(found.iter().copied());
         // (from an open triangle's cell on, it depends on the order whether it is asked at all)
         let mut open = self.open.iter().map(|&t| self.within(p, t).distance);
         if open.any(|d| !(d > best.distance + rounding)) {
-            return self.in_order(p, limit);
+            return ASK_LATER;
         }
         if ties != Ties::Distance && found.len() > 1 {
             let near = |s: &&Spot| s.distance <= best.distance + rounding;
@@ -905,7 +925,7 @@ impl<'a> Nearest<'a> {
                 _ => self.differ(&best, s),
             };
             if found.iter().filter(near).any(differ) {
-                return self.in_order(p, limit);
+                return ASK_LATER;
             }
         }
         best
@@ -940,6 +960,9 @@ impl<'a> Nearest<'a> {
     }
 }
 
+/// For so many points cells are divided as they are needed; for more, all of them at once.
+const SEVERAL: usize = 4000;
+
 /// So many triangles near one place, or open ones on a surface, are asked in Workbench's order at once.
 const MANY: usize = 64;
 
@@ -964,6 +987,14 @@ const NOWHERE: Spot = Spot {
     weights: [f32::NAN; 3],
     part: INSIDE,
     distance: f32::NAN,
+};
+
+/// The number of no triangle: the point's answer is a matter of the order of asking.
+const LATER: u32 = u32::MAX;
+
+const ASK_LATER: Spot = Spot {
+    triangle: LATER,
+    ..NOWHERE
 };
 
 /// The two corners farthest from each other, and whether the triangle has no inside.
@@ -1003,7 +1034,6 @@ struct Search<'a> {
     some: &'a [u32],
     /// How far two distances may be apart and count as one until they are worked out alone.
     rounding: f32,
-    limit: Option<f32>,
     ties: Ties,
 }
 
@@ -1065,7 +1095,6 @@ impl Kernel for Search<'_> {
                     p,
                     near.map(|n| (n.1, n.2)),
                     0.5 * self.rounding,
-                    self.limit,
                     self.ties,
                     &mut found,
                 ));
@@ -1339,15 +1368,16 @@ mod tests {
                     points: &asked,
                     some: &some,
                     rounding: 1.5e-6 * size,
-                    limit: None,
                     ties: Ties::Places,
                 };
-                assert!(wide::run_at(w, search) == found);
+                let same = |(a, b): (&Spot, &Spot)| a == b || a.triangle == LATER;
+                assert!(wide::run_at(w, search).iter().zip(&found).all(same));
             }
             for (p, f) in asked.iter().zip(&found) {
                 let all = nearer((0..m as u32).map(|t| tree.within(*p, t)));
                 assert_eq!(all.distance, f.distance);
-                assert!(all == *f || tree.in_order(*p, None) == *f);
+                let again = tree.in_order(&mut Look::Divided(tree.cells()), *p, None);
+                assert!(all == *f || again == *f);
                 assert!((f.weights.iter().sum::<f32>() - 1.0).abs() < 1e-6);
                 assert!(f.weights.iter().all(|w| (0.0..=1.0).contains(w)));
             }

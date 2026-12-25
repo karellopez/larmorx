@@ -17,20 +17,96 @@ const FULL: usize = 50;
 struct Cell {
     low: V3,
     high: V3,
-    /// The first of its eight parts, which stand one after the other: by the half of the first axis, then the
-    /// second's, then the third's. 0: it is whole.
-    parts: u32,
-    /// The triangles of a whole one, in the order of their numbers.
-    from: u32,
-    to: u32,
+    holds: Holds,
 }
 
-/// The cells of a surface; the first one is all of it.
+enum Holds {
+    /// Nobody has looked into it yet: these triangles, in the order of their numbers.
+    Unseen(Vec<u32>),
+    /// It is whole: these triangles.
+    Whole(Vec<u32>),
+    /// Eight parts, which stand one after the other from this one on: by the half of the first axis, then the
+    /// second's, then the third's.
+    Parts(u32),
+}
+
+/// The cells of a surface, the first one all of it.
 pub struct Cells {
     cells: Vec<Cell>,
-    triangles: Vec<u32>,
+    /// Each triangle's own box.
+    boxes: Vec<(V3, V3)>,
     /// Some cell would be divided without end: Workbench crashes here (WB-19).
     pub endless: bool,
+}
+
+/// Cells to search in.
+pub enum Look<'a> {
+    /// All of them are divided already.
+    Divided(&'a Cells),
+    /// One is divided when the search comes to it: for a few points.
+    AsNeeded(&'a mut Cells),
+}
+
+impl Look<'_> {
+    fn cell(&mut self, i: u32) -> &Cell {
+        match self {
+            Look::Divided(cells) => &cells.cells[i as usize],
+            Look::AsNeeded(cells) => {
+                cells.divide(i);
+                &cells.cells[i as usize]
+            }
+        }
+    }
+
+    fn distance(&self, i: u32, p: V3) -> f32 {
+        match self {
+            Look::Divided(cells) => cells.cells[i as usize].distance(p),
+            Look::AsNeeded(cells) => cells.cells[i as usize].distance(p),
+        }
+    }
+
+    /// Asks for the triangle nearest to `p` in Workbench's order; `ask` gives a triangle's answer and its
+    /// distance. `limit`: only distances below it count; without one the first triangle counts whatever its
+    /// distance.
+    pub fn nearest<T>(
+        &mut self,
+        p: V3,
+        limit: Option<f32>,
+        mut ask: impl FnMut(u32) -> (f32, T),
+    ) -> Option<(f32, T)> {
+        let mut best: Option<(f32, T)> = None;
+        let mut heap = Heap::default();
+        heap.add(self.distance(0, p), 0);
+        while let Some((far, cell)) = heap.take() {
+            let below = |d: f32, best: &Option<(f32, T)>| match (best, limit) {
+                (Some(b), _) => d < b.0,
+                (None, Some(limit)) => d < limit,
+                (None, None) => true,
+            };
+            if !below(far, &best) {
+                continue;
+            }
+            let first = match &self.cell(cell).holds {
+                Holds::Parts(first) => *first,
+                Holds::Whole(those) | Holds::Unseen(those) => {
+                    for &t in those {
+                        let found = ask(t);
+                        if below(found.0, &best) {
+                            best = Some(found);
+                        }
+                    }
+                    continue;
+                }
+            };
+            for part in first..first + 8 {
+                let far = self.distance(part, p);
+                if below(far, &best) {
+                    heap.add(far, part);
+                }
+            }
+        }
+        best
+    }
 }
 
 /// The least and the greatest coordinates of a triangle. A coordinate of the first corner that is no number
@@ -69,11 +145,8 @@ fn divided(those: &[u32], boxes: &[(V3, V3)], middle: V3) -> bool {
 }
 
 impl Cells {
+    /// The cells, not divided yet.
     pub fn new(points: &[V3], triangles: &[[i32; 3]]) -> Cells {
-        let boxes: Vec<(V3, V3)> = triangles
-            .iter()
-            .map(|t| reach(t.map(|v| points[v as usize])))
-            .collect();
         let (mut low, mut high) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
         for &v in triangles.as_flattened() {
             for (k, x) in points[v as usize].into_iter().enumerate() {
@@ -81,118 +154,78 @@ impl Cells {
                 high[k] = high[k].max(x);
             }
         }
-        let mut out = Cells {
+        Cells {
             cells: vec![Cell {
                 low,
                 high,
-                parts: 0,
-                from: 0,
-                to: 0,
+                holds: Holds::Unseen((0..triangles.len() as u32).collect()),
             }],
-            triangles: Vec::new(),
+            boxes: triangles
+                .iter()
+                .map(|t| reach(t.map(|v| points[v as usize])))
+                .collect(),
             endless: false,
-        };
-        let mut waiting = vec![(0usize, (0..triangles.len() as u32).collect::<Vec<u32>>())];
-        while let Some((cell, those)) = waiting.pop() {
-            let (low, high) = (out.cells[cell].low, out.cells[cell].high);
-            let middle: V3 = std::array::from_fn(|k| (low[k] + high[k]) * 0.5);
-            let mut parts = Vec::new();
-            if divided(&those, &boxes, middle) {
-                parts.extend((0..8).map(|part| {
-                    let upper = |k: usize| part >> (2 - k) & 1 == 1;
-                    let from: V3 =
-                        std::array::from_fn(|k| if upper(k) { middle[k] } else { low[k] });
-                    let to: V3 =
-                        std::array::from_fn(|k| if upper(k) { high[k] } else { middle[k] });
-                    let some: Vec<u32> = those
-                        .iter()
-                        .copied()
-                        .filter(|&t| {
-                            let (least, most) = boxes[t as usize];
-                            (0..3).all(|k| {
-                                if upper(k) {
-                                    !(most[k] < middle[k])
-                                } else {
-                                    !(least[k] > middle[k])
-                                }
-                            })
-                        })
-                        .collect();
-                    (from, to, some)
-                }));
-                // (a part that is the cell itself would be divided in its turn, for ever)
-                let bits = |low: &V3, high: &V3| (low.map(f32::to_bits), high.map(f32::to_bits));
-                if parts.iter().any(|(from, to, some)| {
-                    bits(from, to) == bits(&low, &high) && some.len() == those.len()
-                }) {
-                    out.endless = true;
-                    parts.clear();
-                }
-            }
-            if parts.is_empty() {
-                out.cells[cell].from = out.triangles.len() as u32;
-                out.triangles.extend(those);
-                out.cells[cell].to = out.triangles.len() as u32;
-                continue;
-            }
-            out.cells[cell].parts = out.cells.len() as u32;
-            for (low, high, some) in parts {
-                waiting.push((out.cells.len(), some));
-                out.cells.push(Cell {
-                    low,
-                    high,
-                    parts: 0,
-                    from: 0,
-                    to: 0,
-                });
-            }
+        }
+    }
+
+    /// The same, all of them divided.
+    pub fn divided(points: &[V3], triangles: &[[i32; 3]]) -> Cells {
+        let mut out = Cells::new(points, triangles);
+        let mut i = 0;
+        while i < out.cells.len() {
+            out.divide(i as u32);
+            i += 1;
         }
         out
     }
 
-    fn those(&self, cell: &Cell) -> &[u32] {
-        &self.triangles[cell.from as usize..cell.to as usize]
-    }
-
-    /// Asks for the triangle nearest to `p` in Workbench's order; `ask` gives a triangle's answer and its
-    /// distance. `limit`: only distances below it count; without one the first triangle counts whatever its
-    /// distance.
-    pub fn nearest<T>(
-        &self,
-        p: V3,
-        limit: Option<f32>,
-        mut ask: impl FnMut(u32) -> (f32, T),
-    ) -> Option<(f32, T)> {
-        let mut best: Option<(f32, T)> = None;
-        let mut heap = Heap::default();
-        heap.add(self.cells[0].distance(p), 0);
-        while let Some((far, cell)) = heap.take() {
-            let below = |d: f32, best: &Option<(f32, T)>| match (best, limit) {
-                (Some(b), _) => d < b.0,
-                (None, Some(limit)) => d < limit,
-                (None, None) => true,
+    /// Divides a cell that nobody has looked into yet, if it is to be divided.
+    fn divide(&mut self, i: u32) {
+        let next = self.cells.len() as u32;
+        let cell = &mut self.cells[i as usize];
+        let Holds::Unseen(those) = &mut cell.holds else {
+            return;
+        };
+        let those = std::mem::take(those);
+        let (low, high) = (cell.low, cell.high);
+        let middle: V3 = std::array::from_fn(|k| (low[k] + high[k]) * 0.5);
+        if divided(&those, &self.boxes, middle) {
+            let boxes = &self.boxes;
+            let part = |part: usize| {
+                let upper = |k: usize| part >> (2 - k) & 1 == 1;
+                let some = those.iter().copied().filter(|&t| {
+                    let (least, most) = boxes[t as usize];
+                    (0..3).all(|k| {
+                        if upper(k) {
+                            !(most[k] < middle[k])
+                        } else {
+                            !(least[k] > middle[k])
+                        }
+                    })
+                });
+                Cell {
+                    low: std::array::from_fn(|k| if upper(k) { middle[k] } else { low[k] }),
+                    high: std::array::from_fn(|k| if upper(k) { high[k] } else { middle[k] }),
+                    holds: Holds::Unseen(some.collect()),
+                }
             };
-            if !below(far, &best) {
-                continue;
-            }
-            let cell = &self.cells[cell as usize];
-            if cell.parts == 0 {
-                for &t in self.those(cell) {
-                    let found = ask(t);
-                    if below(found.0, &best) {
-                        best = Some(found);
-                    }
-                }
-                continue;
-            }
-            for part in cell.parts..cell.parts + 8 {
-                let far = self.cells[part as usize].distance(p);
-                if below(far, &best) {
-                    heap.add(far, part);
-                }
+            let parts: Vec<Cell> = (0..8).map(part).collect();
+            // (a part that is the cell itself would be divided in its turn, for ever)
+            let bits = |v: V3| v.map(f32::to_bits);
+            let same = |p: &Cell| {
+                bits(p.low) == bits(low)
+                    && bits(p.high) == bits(high)
+                    && matches!(&p.holds, Holds::Unseen(some) if some.len() == those.len())
+            };
+            if parts.iter().any(same) {
+                self.endless = true;
+            } else {
+                self.cells[i as usize].holds = Holds::Parts(next);
+                self.cells.extend(parts);
+                return;
             }
         }
-        best
+        self.cells[i as usize].holds = Holds::Whole(those);
     }
 
     /// The first triangle that is asked for `p` without a limit.
@@ -200,15 +233,14 @@ impl Cells {
         let mut heap = Heap::default();
         heap.add(self.cells[0].distance(p), 0);
         while let Some((_, cell)) = heap.take() {
-            let cell = &self.cells[cell as usize];
-            if cell.parts == 0 {
-                if let Some(&t) = self.those(cell).first() {
-                    return Some(t);
+            match &self.cells[cell as usize].holds {
+                Holds::Parts(first) => (*first..first + 8)
+                    .for_each(|part| heap.add(self.cells[part as usize].distance(p), part)),
+                Holds::Whole(those) | Holds::Unseen(those) => {
+                    if let Some(&t) = those.first() {
+                        return Some(t);
+                    }
                 }
-                continue;
-            }
-            for part in cell.parts..cell.parts + 8 {
-                heap.add(self.cells[part as usize].distance(p), part);
             }
         }
         None
@@ -227,12 +259,13 @@ impl Cells {
             if beside || high[2] < p[2] || (still && low[2] > p[2]) {
                 continue;
             }
-            if cell.parts == 0 {
-                if self.those(cell).binary_search(&t).is_ok() {
-                    return true;
+            match &cell.holds {
+                Holds::Parts(first) => waiting.extend(*first..first + 8),
+                Holds::Whole(those) | Holds::Unseen(those) => {
+                    if those.binary_search(&t).is_ok() {
+                        return true;
+                    }
                 }
-            } else {
-                waiting.extend(cell.parts..cell.parts + 8);
             }
         }
         false
@@ -260,12 +293,13 @@ impl Cells {
             if beside || first > last {
                 continue;
             }
-            if cell.parts == 0 {
-                if self.those(cell).binary_search(&t).is_ok() {
-                    return true;
+            match &cell.holds {
+                Holds::Parts(first) => waiting.extend(*first..first + 8),
+                Holds::Whole(those) | Holds::Unseen(those) => {
+                    if those.binary_search(&t).is_ok() {
+                        return true;
+                    }
                 }
-            } else {
-                waiting.extend(cell.parts..cell.parts + 8);
             }
         }
         false
@@ -349,8 +383,9 @@ mod tests {
     #[test]
     fn a_strip_is_divided_and_all_of_it_is_found() {
         let (points, triangles) = strip(100);
-        let cells = Cells::new(&points, &triangles);
+        let cells = Cells::divided(&points, &triangles);
         assert!(cells.cells.len() > 1 && !cells.endless);
+        let mut needed = Cells::new(&points, &triangles);
         for i in 0..200 {
             let x = i as f32 / 2.0 + 0.2;
             let far = |t: u32| {
@@ -358,12 +393,16 @@ mod tests {
                 let middle = (c[0][0] + c[1][0] + c[2][0]) / 3.0;
                 ((middle - x).abs(), t)
             };
-            let found = cells.nearest([x, 0.5, 1.0], None, far).unwrap();
+            let found = Look::Divided(&cells)
+                .nearest([x, 0.5, 1.0], None, far)
+                .unwrap();
+            let again = Look::AsNeeded(&mut needed).nearest([x, 0.5, 1.0], None, far);
+            assert_eq!(again, Some(found));
             let least = (0..200).map(|t| far(t).0).fold(f32::INFINITY, f32::min);
             assert_eq!(found.0, least, "{x}");
         }
         assert!(
-            cells
+            Look::Divided(&cells)
                 .nearest([0.0, 0.5, 9.0], Some(8.0), |t| (0.0, t))
                 .is_none()
         );
@@ -375,9 +414,9 @@ mod tests {
     fn a_place_would_be_divided_without_end() {
         let points = vec![[1.0; 3]; 60];
         let many = |n: i32| (0..n).map(|i| [i, i + 1, i + 2]).collect::<Vec<_>>();
-        assert!(Cells::new(&points, &many(58)).endless);
-        assert!(!Cells::new(&points, &many(49)).endless);
-        assert_eq!(Cells::new(&points, &many(58)).first([1e9; 3]), Some(0));
+        assert!(Cells::divided(&points, &many(58)).endless);
+        assert!(!Cells::divided(&points, &many(49)).endless);
+        assert_eq!(Cells::divided(&points, &many(58)).first([1e9; 3]), Some(0));
     }
 
     #[test]

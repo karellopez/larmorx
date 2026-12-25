@@ -1,6 +1,6 @@
 {
  "about": "SHA-256 of larmorx's outputs on Linux x86_64 for the golden cases in registry.py; every platform must reproduce them (docs/validation/golden.md). Written by scripts/record_golden.py; do not edit by hand.",
- "recorded": {"commit": "e1b2edce2e95e0fc0e5ea6b0236f46587f4f8c8a", "date": "2026-12-24", "numpy": "2.3.5", "parity": "skipped", "platform": "Linux x86_64", "python": "3.12.16"},
+ "recorded": {"commit": "91cdc1a8e3d8d216af06ce2541e7e54c4d692d3e", "date": "2026-12-25", "numpy": "2.3.5", "parity": "skipped", "platform": "Linux x86_64", "python": "3.12.16"},
  "cases": {
   "cli.afni.3dAutomask": {
    "depth:data": {"dtype": "<i2", "sample": "00000000020000000000020000000000", "sha256": "5eb371e03027e458585e506ca5feeb8a4a1673ee77a63e6a8442b5b23c1c3c85", "shape": [24, 20, 16], "sum": "2792.0"},
@@ -5172,6 +5172,11 @@
    "moved affine": {"dtype": "<f8", "sample": "000000000000f0bf00000000000000000000000000000000000000000000f8bf000000000000000000000000000000000000000000002040000000000000f03f", "sha256": "a9c01c7c05cba2c4155478b4c2f569858d9b2b7f97b8a220bbe78f1b119a21ad", "shape": [4, 4], "sum": "8.5"},
    "moved data": {"dtype": "<f4", "sample": "71c7aa4200000000000000000000000000000000000000000000000000000000", "sha256": "d02e661c73b956b7e40b4428d494c1443b248b6e4b36a42875787c0d16f39ac0", "shape": [14, 12, 10], "sum": "7999.860639572144"}
   },
+  "py.freesurfer.mri_coreg": {
+   "file": {"dtype": "<f8", "sample": "000000801bccef3f04000080a0c4bc3f0000000094b77b3f00000080bda2aebf0100008041b7bcbf0000008056bdef3f000000000000b83e000000000000f03f", "sha256": "36eb1e485ba96b88b277a8ed9b47a1f974da6d61cf788370fc67f11ce550d57e", "shape": [4, 4], "sum": "3.9910652488470078"},
+   "memory": {"dtype": "<f8", "sample": "0000006032c9ef3f00000080e4dfb43f00000020ba71b6bf000000c07a5ab23f00000020553db3bf000000a091cfef3f000000000bbf0c40000000000000f03f", "sha256": "f2e5e4092fb28432bff20ada812a30c1bc8b5e8b1ceab6bdf25491e6bde38448", "shape": [4, 4], "sum": "8.166011661291122"},
+   "params": {"bytes": 49, "sha256": "a96ea441d7723edcbaeff72ca92bd2e5b419af16e6892c4d102b36eecfde6bd7"}
+  },
   "py.freesurfer.mri_edit_wm_with_aseg": {
    "entorhinal": {"dtype": "|u1", "sample": "56ff7b2172fffe23", "sha256": "79301ead984eddabe2d17a43984d3294efd76397512f77d9cd6e69189032a41f", "shape": [30, 26, 24], "sum": "3063078.0"},
    "every": {"dtype": "|u1", "sample": "fa14fafa00141e00", "sha256": "3f5a9fdd8ba8e75c5a649ba26dca61786b6b91e368988afed64d87bd1ff03862", "shape": [30, 26, 24], "sum": "1638784.0"},
@@ -5227,6 +5232,12 @@
    "memory": {"dtype": "<f8", "sample": "00000000808dd040000000000078ce409a999999d959d1404694f6065f005940386744696fa84c40000000000000000000000000000000000000000000e06840", "sha256": "4cef76d165304f045e1e2e133ae807311a7e6ef71197248898e4c12e96411e56", "shape": [5, 6], "sum": "171924.2654"},
    "names": {"dtype": "|u1", "sample": "556f684378657546", "sha256": "baa2e0c20580709561aa96e13c598334dc70c841b7867d9824694963d4709db5", "shape": [35], "sum": "3266.0"},
    "waves": {"dtype": "<f8", "sample": "d1967329ae7e50c0dff8da33cbfb7040babda4315a3730c095826e2f6904704082ad122c0ee36f402315c616829454c08db454de8ebf7040492eff21fdb07040", "sha256": "bab5f9584a4524541b57022f9968153fea654620a8aa891c2f59f4e9f24e652c", "shape": [2, 5], "sum": "1248.91183"}
+  },
+  "py.freesurfer.mri_vol2vol": {
+   "affine": {"dtype": "<f8", "sample": "00000000000010c00000000000000000000000000000000000000000000008c0000000000000000000000000000000000000000000002240000000000000f03f", "sha256": "414dde513ca384c9c6c1766f950f076020b60234471dfda736232c5103bf1700", "shape": [4, 4], "sum": "3.5"},
+   "filled": {"dtype": "<f4", "sample": "abaaaa40000004420000844200007041abaa8242000060410000284200009642", "sha256": "650204f0e92738d2f6231844a46a78dd23e13ec0004c540bdb31205e27b95ff2", "shape": [4, 3, 10], "sum": "4709.999999523163"},
+   "labels": {"dtype": "<f4", "sample": "000081430000c0410000c0410000c04100000040000028420000000000000000", "sha256": "93b6bc1f60213e1aac3119952f682c39bc6ed45f65049f88587c07575baf31c8", "shape": [9, 11, 8], "sum": "26756.0"},
+   "turned": {"dtype": "<f4", "sample": "0000000000000000000000000000000000000000000000000000000000000000", "sha256": "625d93eeeaf2985f81a98ce39ad34cea54aef0168558beff277b39086ae0ec3b", "shape": [14, 12, 10], "sum": "1089.1937540769577"}
   },
   "py.freesurfer.mris_calc": {
    "middle": {"dtype": "<f4", "sample": "2549b2402549b2402449b2402549b2402449b2402549b2402549b2402549b240", "sha256": "5b18e9a82d9aceaa3b8d002ed36251d059e828e82b4d94c6428e4fb0e438fb7f", "shape": [40], "sum": "222.85713863372803"},

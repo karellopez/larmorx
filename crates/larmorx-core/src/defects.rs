@@ -4975,6 +4975,8 @@ defects! {
         "mri_binarize --surf <name>.stl with --surf-smooth writes beside the smoothed triangles the normals that they had before the smoothing; larmorx writes the normals of the triangles written";
     FS_1749 = "FS-1749", "FreeSurfer", true,
         "mri_coreg --ras2ras writes the matrix between the two volumes' voxels into a file that says it is one between scanner coordinates (and makes --regdat's from it): a wrong registration; larmorx writes the matrix between scanner coordinates";
+    FS_1840 = "FS-1840", "FreeSurfer", true,
+        "mri_robust_template --inittp 0 without --ixforms puts its first template where the first input's voxel-to-scanner matrix leads the mean of the inputs' centroids, which are places in the scanner already: the template and its transforms lie some 200 mm away from the heads; larmorx puts it at the mean of the centroids";
     FS_2194 = "FS-2194", "FreeSurfer", true,
         "mri_vol2vol --soap with --inv smooths the moving volume, of which it has read the header alone, and crashes (status 139); larmorx ends with an error";
     FS_1648 = "FS-1648", "FreeSurfer", true,

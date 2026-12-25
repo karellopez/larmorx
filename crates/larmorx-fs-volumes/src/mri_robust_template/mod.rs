@@ -14,7 +14,7 @@ use std::time::Instant;
 
 use larmorx_core::defects::{
     FS_1082, FS_1083, FS_1084, FS_1085, FS_1086, FS_1087, FS_1088, FS_1089, FS_1090, FS_1091,
-    FS_1092, FS_1093, FS_1094, FS_1096, FS_1097,
+    FS_1092, FS_1093, FS_1094, FS_1096, FS_1097, FS_1840,
 };
 use larmorx_core::glibc_random::GlibcRandom;
 use larmorx_core::math::Libm;
@@ -660,6 +660,8 @@ impl Work<'_> {
             let (images, found, _) =
                 self.register(p, pair, (None, 1.0), count, |_| {}, Wanted::Transform)?;
             let m = images.result(p, &found.transform);
+            // (which FreeSurfer works out again for the centroids, with its line)
+            images.result(p, &found.transform);
             let [_, own, moved] = images.centroids(&m);
             if j == order[1] {
                 (0..3).for_each(|k| sum[k] += own[k]);
@@ -683,13 +685,14 @@ impl Work<'_> {
         if o.fixed {
             return Ok(());
         }
-        self.middle(p, target, &maps)
+        self.middle(p, &order, &maps)
     }
 
     /// Everything moved into the space in the middle of the inputs (§4.2, 6).
-    fn middle(&mut self, p: &mut Process, target: usize, maps: &[M4]) -> Result<(), Stop> {
+    fn middle(&mut self, p: &mut Process, order: &[usize], maps: &[M4]) -> Result<(), Stop> {
         let o = self.o;
         let n = self.inputs.len();
+        let target = order[0];
         if o.intensity {
             let all = self.ratios.iter().fold(1.0, |a, b| a * b);
             let mean = Libm::quiet(p.mode()).pow(all, 1.0 / n as f64);
@@ -700,10 +703,7 @@ impl Work<'_> {
         for (m, input) in maps.iter().zip(&self.inputs) {
             ras.push(mean::of_coordinates(p, m, &input.image, &onto)?);
         }
-        let others: Vec<M4> = (0..n)
-            .filter(|&i| i != target)
-            .map(|i| inverse(&ras[i]))
-            .collect();
+        let others: Vec<M4> = order[1..].iter().map(|&i| inverse(&ras[i])).collect();
         let affine = o.shape() == Shape::Affine;
         let mean = mean::mean_of(p, &others, affine, o.turn_threshold)?;
         let mut grid = mean::grid(p, &self.inputs)?;
@@ -714,7 +714,7 @@ impl Work<'_> {
             grid.geom.c = c.map(|v| v as f32);
             p.reinit_cache(&mut grid.geom)?;
         }
-        for i in 0..n {
+        for &i in order {
             let text = format!("  computing mean coord of TP {} ( ", i + 1);
             put(p, &[text.as_bytes(), &self.inputs[i].name, b" ) \n"]);
             let mut m = if i == target {
@@ -773,12 +773,14 @@ impl Work<'_> {
                 threads,
             )?;
         } else if let Some(b) = &input.spline {
-            // (between the coordinates of the two grids, then between their voxels, as FreeSurfer goes)
             let t = &map.xforms[0];
-            let out = p.extract_i_to_r(&t.dst)?;
-            let into = p.extract_r_to_i(&t.src)?;
-            let first = made(p.matrix_multiply(Some(&out), t.m_l.as_ref(), None)?);
-            let ras = made(p.matrix_multiply(first.as_ref(), into.as_ref(), None)?);
+            let mut ras = t.m_l.clone();
+            if map.kind == lta_type::LINEAR_VOX_TO_VOX {
+                let out = p.extract_i_to_r(&t.dst)?;
+                let into = p.extract_r_to_i(&t.src)?;
+                let first = made(p.matrix_multiply(Some(&out), ras.as_ref(), None)?);
+                ras = made(p.matrix_multiply(first.as_ref(), into.as_ref(), None)?);
+            }
             let c = b.coeff.as_ref().ok_or(Stop::Exit(1))?;
             let by = p.mri_ras_xform_to_voxel_xform(c, Some(&to), ras.as_ref())?;
             spline::moved(p, b, &mut to, by.as_ref(), threads)?;
@@ -817,8 +819,6 @@ impl Work<'_> {
             self.by_centres(p)?;
         }
         let mut template = self.template(p, false)?;
-        let mut levels: Vec<usize> = if without { vec![3, 2, 1, 0] } else { vec![0] };
-        levels.reverse();
         let wanted = if o.weights.is_empty() || o.least_squares {
             Wanted::Transform
         } else {
@@ -827,22 +827,49 @@ impl Work<'_> {
         let mut count = 0;
         let mut change = 100.0;
         let rule = "=======================================================";
+        let mut coarser = 0;
+        // the transforms of the last iteration, as they were found
+        let mut exact: Vec<M4> = Vec::new();
+        let mut begun = 0;
         while count < most && change > tolerance {
-            count += 1;
+            // (without first transforms the first iteration is made three times, from coarser images to
+            // finer ones; the second still leaves out the finest)
+            if coarser == 0 {
+                begun += 1;
+                coarser = [3, 1].get(begun - 1).copied().unwrap_or(0);
+            }
             say(
                 p,
-                &format!("\n{rule}\n\nWorking on global iteration : {count}\n\n{rule}"),
+                &format!("\n{rule}\n\nWorking on global iteration : {begun}\n\n{rule}"),
             );
-            say(
-                p,
-                &format!("  noxformits = {}", if count == 1 { 3 } else { 1 }),
-            );
-            let finest = levels.pop().unwrap_or(0);
+            let mut finest = 0;
+            if coarser > 0 {
+                say(p, &format!("  noxformits = {coarser}"));
+                if without {
+                    finest = coarser;
+                    coarser -= 1;
+                } else {
+                    coarser = 0;
+                }
+            }
+            if coarser == 0 {
+                count += 1;
+            }
             let mut distances = Vec::with_capacity(n);
+            let mut found_now = Vec::with_capacity(n);
             self.weights.clear();
             for i in 0..n {
                 say(p, &format!("\nWorking on TP {}\n", i + 1));
-                let known = matrix_of(&self.maps[i]);
+                // (each change of a transform's type rounds it anew: they are FreeSurfer's)
+                let known = match exact.get(i) {
+                    Some(m) => *m,
+                    None => {
+                        let mut map = self.maps[i].clone();
+                        p.lta_change_type(&mut map, lta_type::LINEAR_RAS_TO_RAS)?;
+                        p.lta_change_type(&mut map, lta_type::LINEAR_VOX_TO_VOX)?;
+                        matrix_of(&map)
+                    }
+                };
                 let pair = [&self.inputs[i].image, &template];
                 let way = if o.whole_only || o.intensity_only {
                     "high-res"
@@ -865,15 +892,15 @@ impl Work<'_> {
                 }
                 let m = images.result(p, &found.transform);
                 self.ratios[i] = found.ratio;
-                let new = array(p, &m, &self.inputs[i].image, &template)?;
-                let old = std::mem::replace(&mut self.maps[i], new);
-                let [a, b] = [&old, &self.maps[i]].map(Clone::clone);
-                let mut both = [IDENTITY; 2];
-                for (to, mut map) in both.iter_mut().zip([a, b]) {
-                    p.lta_change_type(&mut map, lta_type::LINEAR_RAS_TO_RAS)?;
-                    *to = matrix_of(&map);
-                }
-                let distance = affine_distance_squared(&both[0], &both[1], 100.0).sqrt();
+                let image = &self.inputs[i].image;
+                let mut old = array(p, &known, image, &template)?;
+                let mut new = array(p, &m, image, &template)?;
+                p.lta_change_type(&mut old, lta_type::LINEAR_RAS_TO_RAS)?;
+                p.lta_change_type(&mut new, lta_type::LINEAR_RAS_TO_RAS)?;
+                let ends = [&old, &new].map(matrix_of);
+                let distance = affine_distance_squared(&ends[0], &ends[1], 100.0).sqrt();
+                self.maps[i] = new;
+                found_now.push(m);
                 distances.push(distance);
                 say(p, &format!("   tp {} distance: {}", i + 1, short(distance)));
                 say(
@@ -904,6 +931,7 @@ impl Work<'_> {
                 let line = "=====================================================";
                 say(p, &format!("\nFinished TP : {}\n\n{line}", i + 1));
             }
+            exact = found_now;
             say(p, &format!("\nGlobal Iteration {count} Distances: "));
             let line: String = distances.iter().map(|&d| short(d) + " ").collect();
             say(p, &line);
@@ -936,13 +964,20 @@ impl Work<'_> {
         let mut centres = Vec::with_capacity(n);
         let mut mean = [0f64; 3];
         for input in &self.inputs {
-            let c = crate::robust::moments::centroid(p, &input.image)?.map(|v| v - 1.0);
+            let c = crate::robust::moments::centroid(p, &input.image)?;
             let c = mean::point(p, &IDENTITY, &input.image, c)?;
             (0..3).for_each(|k| mean[k] += c[k]);
             centres.push(c);
         }
-        let mean = mean.map(|v| v / n as f64);
+        let mut mean = mean.map(|v| v / n as f64);
         let mut grid = header(p, &self.inputs[0].image)?;
+        if p.mode().reproduce() {
+            // (a place among the voxels is made of one that is among the coordinates already)
+            p.note(&FS_1840, "the template far from the heads");
+            mean = mean::point(p, &IDENTITY, &grid, mean)?;
+        } else {
+            p.note(&FS_1840, "the template where the heads are");
+        }
         grid.geom.c = mean.map(|v| v as f32);
         p.reinit_cache(&mut grid.geom)?;
         for (i, c) in centres.iter().enumerate() {
@@ -991,17 +1026,22 @@ impl Work<'_> {
         }
         say(p, "Writing final transforms (warps etc.)...");
         for (i, name) in o.transforms.iter().enumerate() {
-            let Some(map) = self.maps.get(i) else { break };
-            let m = matrix_of(map);
-            let mut map = map.clone();
+            let Some(map) = self.maps.get_mut(i) else {
+                break;
+            };
             if let Some(one) = map.xforms.first_mut() {
-                one.src.fname = self.inputs[i].name.clone();
-                one.dst.fname = o.template.clone();
+                one.src.fname.clone_from(&self.inputs[i].name);
+                one.dst.fname.clone_from(&o.template);
             }
-            if !o.voxels {
-                p.lta_change_type(&mut map, lta_type::LINEAR_RAS_TO_RAS)?;
-            }
-            whole &= p.lta_write_ex(&map, name)? == 0;
+            let kind = if o.voxels {
+                lta_type::LINEAR_VOX_TO_VOX
+            } else {
+                lta_type::LINEAR_RAS_TO_RAS
+            };
+            p.lta_change_type(map, kind)?;
+            whole &= p.lta_write_ex(map, name)? == 0;
+            p.lta_change_type(map, lta_type::LINEAR_VOX_TO_VOX)?;
+            let m = matrix_of(map);
             say(
                 p,
                 &format!(" Determinant( lta[ {i} ]) : {}\n", short(det4(&m))),

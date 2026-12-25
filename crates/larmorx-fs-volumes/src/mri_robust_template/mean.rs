@@ -263,14 +263,6 @@ pub(super) fn of_coordinates(p: &mut Process, m: &M4, from: &Mri, to: &Mri) -> R
     Ok(product(&product(&of_matrix(&out), m), &of_matrix(&into)))
 }
 
-/// ... and the other way.
-pub(super) fn of_voxels(p: &mut Process, m: &M4, from: &Mri, to: &Mri) -> Result<M4, Stop> {
-    let out = p.extract_r_to_i(&to.geom)?.ok_or(Stop::Exit(1))?;
-    let into = p.extract_i_to_r(&from.geom)?;
-    let first = product(&of_matrix(&out), m);
-    Ok(product(&first, &of_matrix(&into)))
-}
-
 /// Where a point of an image's voxels goes.
 pub(super) fn point(p: &mut Process, m: &M4, image: &Mri, at: [f64; 3]) -> Result<[f64; 3], Stop> {
     let to_ras = of_matrix(&p.extract_i_to_r(&image.geom)?);

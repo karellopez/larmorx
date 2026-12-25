@@ -2,12 +2,12 @@
 //! The template's voxels out of the inputs' (`specs/mri_robust_template.md` §4.6).
 
 use larmorx_core::defects::FS_1095;
-use larmorx_fs_core::mri::Mri;
+use larmorx_fs_core::mri::{Mri, types};
 use larmorx_fs_core::{Process, Stop};
 
 use crate::robust::matrices::{complain, end, say};
 use crate::robust::solver::location;
-use crate::voxels::{Reading, like, store};
+use crate::voxels::{Reading, Values, encode, like, store};
 
 /// The voxels of a piece of the work.
 const PIECE: usize = 1 << 12;
@@ -38,6 +38,7 @@ pub(super) fn average(
         from.push(Reading::of(p, m, 0)?);
     }
     let n = images.len();
+    let kind = to.kind;
     let rows = |rows: &mut Vec<Vec<f32>>, k: usize, count: usize| {
         rows.resize(n, Vec::new());
         for (row, from) in rows.iter_mut().zip(&from) {
@@ -46,16 +47,22 @@ pub(super) fn average(
         }
     };
     match method {
-        0 => store(p, &mut to, 0, (threads, PIECE), Vec::new, |all, k, to| {
-            rows(all, k, to.len());
-            for (i, to) in to.iter_mut().enumerate() {
-                let mut mean = 0f64;
-                for (j, row) in all.iter().enumerate() {
-                    mean += (f64::from(row[i]) - mean) / (j + 1) as f64;
+        0 => {
+            store(p, &mut to, 0, (threads, PIECE), Vec::new, |all, k, to| {
+                rows(all, k, to.len());
+                for (i, to) in to.iter_mut().enumerate() {
+                    // (after each image the mean so far is a voxel of the volume)
+                    let mut mean = 0f32;
+                    for (j, row) in all.iter().enumerate() {
+                        let j = j as f64;
+                        let v = (f64::from(mean) * j + f64::from(row[i])) / (j + 1.0);
+                        mean = as_voxel(kind, v as f32);
+                    }
+                    *to = mean;
                 }
-                *to = mean as f32;
-            }
-        })?,
+            })?;
+            to.dof = images[0].dof + n as i32;
+        }
         1 => store(p, &mut to, 0, (threads, PIECE), Vec::new, |all, k, to| {
             rows(all, k, to.len());
             medians(all, to);
@@ -83,6 +90,19 @@ pub(super) fn average(
         }
     }
     Ok(to)
+}
+
+/// A number as a volume's voxel keeps it.
+fn as_voxel(kind: i32, v: f32) -> f32 {
+    if kind == types::FLOAT {
+        return v;
+    }
+    let Some(bytes) = encode(kind, v) else {
+        return v;
+    };
+    let mut to = [0f32];
+    Values::from_bytes(kind, &bytes).read(0, &mut to);
+    to[0]
 }
 
 /// The median of every place of some rows.

@@ -64,7 +64,7 @@ A PAR file tells where an image lies by its centre (`Off Centre midslice`, `imag
 | Philips' release | files | the centre told is |
 |---|---:|---|
 | 9.5.2, 10.4.1, 12.1.5 (Intera, 2003 to 2009) | 6 | half a voxel beyond the middle, in both directions |
-| 1.2.1, 1.2.2, 2.1.3 (2000 to 2009) | 3 | the same |
+| 1.2.1, 1.2.2, 2.1.3 (2005 to 2009) | 3 | the same |
 | 2.5.3 (2008) | 2,040 | the same |
 | 3.2.2, 3.2.3 (2012, 2014) | 9 | the middle |
 | 5.1.1, 5.3.0, 5.7.1 | 4,849 | the middle |

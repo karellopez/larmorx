@@ -375,15 +375,7 @@ pub(super) fn file_name(
         notices,
         dataset: None,
     };
-    let pattern = options.name.as_bytes();
-    let cut = pattern.len().saturating_sub(4);
-    let dcm = pattern[cut..].eq_ignore_ascii_case(b".dcm");
-    let pattern = if dcm { &pattern[..cut] } else { pattern };
-    let pattern = if pattern.is_empty() {
-        b"T%t_N%n_S%s"
-    } else {
-        pattern
-    };
+    let (pattern, dcm) = pattern(&options.name);
     namer.fill(pattern, log);
     let endings = endings(d, options, &namer.given);
     for (ending, _) in &endings {
@@ -415,10 +407,30 @@ pub(super) fn file_name(
         (folder, functional)
     });
     let told = endings.into_iter().filter(|e| e.1).map(|e| e.0);
+    let mut told = told.collect::<Vec<_>>().concat();
+    if notices.fix() && !told.is_ascii() {
+        // (A coil's name in a damaged file: with the letters the image's own name has.)
+        let mut plain = Vec::new();
+        letters(&told, notices, &mut |b| plain.push(b.unwrap_or(b'_')));
+        told = plain;
+    }
     Named {
         name,
-        endings: String::from_utf8_lossy(&told.collect::<Vec<_>>().concat()).into_owned(),
+        endings: String::from_utf8_lossy(&told).into_owned(),
         dataset,
+    }
+}
+
+/// The pattern a call's `-f` stands for, and whether it ended with `.dcm`.
+pub(super) fn pattern(name: &str) -> (&[u8], bool) {
+    let pattern = name.as_bytes();
+    let cut = pattern.len().saturating_sub(4);
+    let dcm = pattern[cut..].eq_ignore_ascii_case(b".dcm");
+    let pattern = if dcm { &pattern[..cut] } else { pattern };
+    if pattern.is_empty() {
+        (b"T%t_N%n_S%s", dcm)
+    } else {
+        (pattern, dcm)
     }
 }
 
@@ -670,6 +682,32 @@ mod tests {
                 assert_eq!(path.replace(MAIN_SEPARATOR, "/"), want);
                 assert_eq!(notices.as_slice().is_empty(), same);
             }
+        }
+    }
+
+    /// What damaged files give a name's endings, for FreeSurfer too: a coil's name with a letter that is
+    /// none in UTF-8, a trigger time beyond every whole number of 32 bits.
+    #[test]
+    fn endings_of_damaged_files() {
+        let d = DicomHeader {
+            is_coil_varies: true,
+            coil_name: Text::from_c(b"HE1-\xff"),
+            trigger_delay_time: 1e12,
+            manufacturer: Manufacturer::Siemens,
+            ..DicomHeader::default()
+        };
+        let options = Options {
+            name: "o".into(),
+            ..Options::default()
+        };
+        for (mode, wanted) in [
+            (Fix, "_cHE1-y_t-2147483648"),
+            (Reproduce, "_cHE1-\u{fffd}_t-2147483648"),
+        ] {
+            let (mut log, mut notices) = (Messages::default(), Notices::new(mode));
+            let named = file_name(&d, &options, b"", true, &mut log, &mut notices);
+            assert_eq!(named.endings, wanted);
+            assert_eq!(named.name, "o_cHE1-y_t-2147483648");
         }
     }
 }

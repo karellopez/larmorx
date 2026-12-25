@@ -4,6 +4,7 @@
 //! way.
 
 use super::Options;
+use super::name::pattern;
 
 /// The images' names where none are asked for: the program's own without the examination's date.
 pub const NAME_WITHOUT_DATE: &str = "%f_%p_%s";
@@ -23,8 +24,8 @@ const CODES: [(u8, &str); 10] = [
 ];
 
 /// The codes of a pattern (`%n`), each as it is written.
-fn codes(pattern: &str) -> impl Iterator<Item = u8> {
-    let mut bytes = pattern.bytes();
+fn codes(pattern: &[u8]) -> impl Iterator<Item = u8> {
+    let mut bytes = pattern.iter().copied();
     std::iter::from_fn(move || {
         bytes.find(|&b| b == b'%')?;
         bytes.next()
@@ -34,7 +35,8 @@ fn codes(pattern: &str) -> impl Iterator<Item = u8> {
 /// What the options ask for of the person, one text for each.
 pub fn personal(options: &Options) -> Vec<String> {
     let mut asked: Vec<String> = Vec::new();
-    for code in codes(&options.name) {
+    // (An empty name stands for one with the person's.)
+    for code in codes(pattern(&options.name).0) {
         let its = CODES.iter().find(|(c, _)| *c == code.to_ascii_uppercase());
         if let Some((_, what)) = its {
             let text = format!("%{} in the images' names ({what})", char::from(code));
@@ -77,7 +79,7 @@ mod tests {
                 ..Options::default()
             })
         };
-        for harmless in [NAME_WITHOUT_DATE, "%4s.%d", "a%", "%4n", "%%n", ""] {
+        for harmless in [NAME_WITHOUT_DATE, "%4s.%d", "a%", "%4n", "%%n"] {
             assert_eq!(of(harmless), [""; 0], "{harmless}");
         }
         assert_eq!(
@@ -88,6 +90,8 @@ mod tests {
                 "%n in the images' names (the person's name)",
             ]
         );
+        assert_eq!(of(""), of("%t%n"));
+        assert_eq!(of(".dcm").len(), 2);
         let mut options = Options {
             name: "%s".into(),
             anonymous: false,

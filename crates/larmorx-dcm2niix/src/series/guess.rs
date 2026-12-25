@@ -526,3 +526,22 @@ pub(super) fn guess(
     let folder = &d.csa.bids_data_type;
     !folder.contains("discard") && !folder.contains("derived")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A factor of a damaged file beyond every whole number of 32 bits: x86's answer, as the original's
+    /// (`mri_convert --createBIDS` gave another; found by the completeness table).
+    #[test]
+    fn a_factor_beyond_an_int() {
+        let of = |factor| {
+            let d = DicomHeader {
+                accel_factor_pe: factor,
+                ..DicomHeader::default()
+            };
+            acceleration(&d, 1.0)
+        };
+        assert_eq!([of(2.0), of(1e12), of(1.0)], ["p2", "p-2147483648", ""]);
+    }
+}

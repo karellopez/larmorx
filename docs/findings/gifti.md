@@ -84,7 +84,7 @@ gifticlib 1.12 and FreeSurfer's copy (values, checks, displays, messages at ever
 written back), 0 differ; 100,000 `sscanf("%f")` strings, 0 differ from glibc. Where an original
 reads memory it never wrote or crashes, the defined parts are compared (the probe's README).
 
-## Defects (D13; the register's FS-80 to FS-89)
+## Defects (D13; the register's FS-80 to FS-89 and GIFTI-01)
 
 | ID | Where | What | larmorx |
 |---|---|---|---|
@@ -92,12 +92,29 @@ reads memory it never wrote or crashes, the defined parts are compared (the prob
 | FS-81 | Base64 decoding | after skipped bad characters, the bytes carried to the next piece come from the wrong place | the real remainder; `reproduce` the wrong bytes (never-written ones as 0) |
 | FS-82 | type table | `NIFTI_TYPE_FLOAT128` is 6 bytes (a `long double` takes 16) | 16; `reproduce` 6 |
 | FS-83 | ASCII decoding | the counters of a value's pieces (complex, RGB) persist from one array to the next | reset per `Data`; `reproduce` kept |
+| GIFTI-01 | ASCII decoding | a number cut where the reader's buffer ends (below) | the cut number read again into its own place, with a notice; `reproduce` gifticlib's numbers |
 | FS-84 | metadata | an `MD` without a `Name` text is compared through a null pointer (a crash) | no match, with a notice (both modes) |
 | FS-85 | element stack | an element outside its parent (`Data`, `MatrixData`, a coordinate system outside a `DataArray`, `Name`/`Value` outside `MD`), a dimension past `Dim7` when writing, the end of a `Data` of an array a list leaves out before any array is stored: a null or out-of-range pointer (a crash or memory never written) | skipped, with a notice (both modes) |
 | FS-86 | text elements | character data (white space included) after a CDATA section or a child element inside `Name`, `Value`, `Label`, `DataSpace` or `TransformedSpace`, or inside one of them outside its parent, is written through a null pointer (a crash): `<Name> <![CDATA[x]]> </Name>` crashes gifticlib | appended to the element's text (or dropped without a place), with a notice (both modes) |
 | FS-87 | messages | at verbosity 6 and 7 the `MatrixData` reader's buffer messages show the `Data` element's buffer and length, partly memory never written | the matrix buffer's; `reproduce` the `Data` buffer's (never-written bytes from zeros), with a notice |
 | FS-88 | expat | a UTF-16 document of an odd length whose last token is cut by its odd byte is converted past its end (a crash or a hang) | the odd byte dropped, with a notice (both modes) |
 | FS-89 | expat | an error reported inside a multibyte character (a non-ASCII character in an XML declaration's pseudo-attribute: `toAscii` stops in the middle of it) makes `XML_GetCurrentLineNumber`'s count step over it and read past the document (a crash) | the lines before it, with a notice (both modes) |
+
+### GIFTI-01: a number cut where the reader's buffer ends (track M's random testing, 2026-12-25)
+
+gifticlib reads a file 20 to 40 kB at a time. In an array written as text (`Encoding="ASCII"`) the number at a buffer's end may be cut, so
+`decode_ascii` keeps the last number's text and says that it may be read again (`*mod_prev = 1`); the next call then goes back one value.
+It says so too when nothing of the piece could be read as a number: a minus sign alone, behind which the buffer ends and which begins a line
+(the parser hands each line over by itself). The next number is then written over the one before it, every later number of the array stands
+one place too early and the last one is lost; no message, exit status 0. In a complex or RGB value the cut number goes back a whole value and
+not one number, or not at all in the array's first value, so there every cut shifts the later numbers.
+
+Measured (`validation/probes/fs-gifti/text_cuts.py`): a surface of 6,000 vertices written as text by nibabel, its header one byte longer each
+time: FreeSurfer 8.2.0's `mris_convert` reads 20 of 64 files with 564 to 5,034 vertices in a wrong place; larmorx with `reproduce` reads the
+same wrong vertices in each, by default the file's own (nibabel's) in all 64, with the notice exactly in those 20. Both copies of gifticlib
+(1.12 and FreeSurfer's) against `reproduce` on 6,000 made files: 0 of 13,796 values differ (`fs-gifti --only read`). Every reader of text
+GIFTI files that uses gifticlib is concerned (FreeSurfer, AFNI, others); fMRIPrep, Workbench and the HCP write compressed files, where
+nothing changes. Rule A.
 
 Kept (rule C, behaviour only): `gifti_intent_is_valid` accepts every code; the extra empty final
 `XML_Parse`; the `%p` values in some messages (larmorx prints placeholders); expat 2.0.1's

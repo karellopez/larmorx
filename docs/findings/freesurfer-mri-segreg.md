@@ -63,7 +63,7 @@ number of threads.
 - The watched vertex of a diagnostic level (`Gdiag_no`): its value is not printed at each evaluation (a diagnostic setting is never given to the official program).
 - `--profile` prints the port's own times.
 
-## 6. The `.lta` names its two volumes the wrong way round (FS-2024; track C, relay 85)
+## 6. The `.lta` names its two volumes the wrong way round (FS-2024; track C, relays 85 and 86)
 
 `--out-reg <file>.lta` writes the matrix of a `register.dat` (from the anatomical volume's tkregister coordinates to the moved
 volume's) as an array of tkregister's type, with the anatomical volume as its source and the moved one as its destination
@@ -79,6 +79,7 @@ programs on ds000005 (its `rawavg.mgz` registered to itself from the scanner's c
 | no file (`--regheader`) | 0.999 |
 
 `mri_segreg --init-reg <file>.lta` reads its own file back rightly (it takes the matrix alone). `bbregister` is not touched: it lets
-`mri_segreg` write a `register.dat` and has `tkregister2_cmdl` make the `.lta`, so fMRIPrep and recon-all never meet it. The port writes
-FreeSurfer's file in both modes until it is corrected (rule A: the moved volume the source, the anatomical one the destination;
-`reproduce` FreeSurfer's file).
+`mri_segreg` write a `register.dat` and has `tkregister2_cmdl` make the `.lta`, so fMRIPrep and recon-all never meet it. **Corrected by
+default since 2026-12-25 (rule A)**: the moved volume is the source (with its file's name), the anatomical one the destination, noted;
+`reproduce` writes FreeSurfer's file. The same call with the corrected file, read by FreeSurfer's own `mri_vol2vol`: 0.999 (0.420 with
+`reproduce`'s); larmorx's `mri_vol2vol` gives the same two values.

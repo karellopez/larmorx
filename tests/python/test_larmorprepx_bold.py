@@ -179,6 +179,20 @@ def test_the_references_brain(tmp_path, out, settings, monkeypatch):
     assert names[:2] == ["antsAI", "antsRegistration"] and "bet" in names
 
 
+def test_a_template_brain_that_lies_elsewhere(tmp_path):
+    """PIPE-101: the image's own crude mask is the judge, and takes its place."""
+    path = _save(tmp_path / "ref.nii.gz", _head(functional=True, seed=3))
+    good = Image(_inside().astype(np.float32), AFFINE)
+    assert bold._checked_brain(path, good, FIX) is good
+    away = Image(np.roll(_inside(), 14, axis=2).astype(np.float32), AFFINE)
+    with pytest.warns(lx.UpstreamDefectWarning, match="PIPE-101.*hardly meets"):
+        used = np.asarray(bold._checked_brain(path, away, FIX).data) > 0
+    inside = _inside()
+    assert 2 * (used & inside).sum() / (used.sum() + inside.sum()) > 0.75
+    with pytest.warns(lx.UpstreamDefectWarning, match="PIPE-101.*all the same"):
+        assert bold._checked_brain(path, away, REPRODUCE) is away
+
+
 @pytest.mark.parametrize("boundary", (None, True, False))
 def test_registration_to_the_t1w(tmp_path, out, monkeypatch, boundary):
     """``mri_coreg`` is played (it has a replica only): 2 mm off, then 40 mm off."""

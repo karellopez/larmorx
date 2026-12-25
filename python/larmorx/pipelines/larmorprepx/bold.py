@@ -23,6 +23,10 @@ Corrected by default (``upstream_defects="reproduce"`` gives fMRIPrep's result):
 - PIPE-100: after ``3dTshift`` niworkflows' ``CopyXForm`` writes the series again in the raw file's type. A
   series stored as integers with a scale is so rounded a second time, to other steps. Here the values
   stay as ``3dTshift`` gives them (float32).
+- PIPE-101: niworkflows lays the template's brain on the functional reference to tell N4 where to look,
+  and does not look whether it lies on the head: in images that cover a part of it, it often does not.
+  Here a crude mask of the image itself (AFNI's ``3dAutomask``) is the judge, and takes its place when the
+  two hardly meet.
 """
 
 from __future__ import annotations
@@ -209,11 +213,38 @@ def coregistration_reference(
     reference by an affine registration says where N4 looks; then BET, and AFNI's ``3dAutomask`` on
     the image with its contrast evened, and the voxels both take for brain."""
     out = Path(out_dir)
-    expected = _expected_brain(reference, template, out / "registration", settings)
+    expected = _checked_brain(
+        reference, _expected_brain(reference, template, out / "registration", settings), settings
+    )
     image = _without_bias(reference, expected, out / "image.nii.gz", settings)
     mask, bet = _brain_mask(image, out / "mask.nii.gz", settings)
     names = ("antsAI", "antsRegistration", "N4BiasFieldCorrection", "3dUnifize", "3dAutomask")
     return BoldBrain(image, mask, (*own(*names), bet))
+
+
+#: The overlap (Dice) of the template's brain with a crude mask of the image below which it lies
+#: elsewhere: 0.87 or more in 23 recorded runs, at most 0.38 in the three where it went astray.
+MEETS = 0.7
+
+
+def _checked_brain(reference: Path, expected: Image, settings: Settings) -> Image:
+    """``expected``, or the image's own crude mask when it lies elsewhere (PIPE-101)."""
+    rough = afni.automask(reference, **settings.tool).mask
+    a, b = np.asarray(expected.data) > 0.5, np.asarray(rough.data) > 0
+    overlap = 2 * np.count_nonzero(a & b) / max(np.count_nonzero(a) + np.count_nonzero(b), 1)
+    if overlap >= MEETS:
+        return expected
+    detail = (
+        f"{Path(reference).name}: the template's brain hardly meets the head (Dice {overlap:.2f}): "
+    )
+    if settings.reproduce:
+        detail += "N4 looks there all the same"
+    else:
+        detail += "N4 looks where the image itself has a head"
+        expected = Image(np.asarray(rough.data, np.float32), expected.affine, expected.header)
+    name = "niworkflows init_enhance_and_skullstrip_bold_wf"
+    _defects.warn([("PIPE-101", name, settings.upstream_defects, detail)])
+    return expected
 
 
 def _without_bias(reference: Path, expected: Image, path: Path, settings: Settings) -> Path:

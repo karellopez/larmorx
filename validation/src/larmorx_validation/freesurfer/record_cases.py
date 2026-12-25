@@ -66,11 +66,14 @@ def kinds(steps: list[dict]) -> dict[tuple[str, str], str]:
     return out
 
 
-def speed_rows(per: dict[tuple[str, str, int], dict], labels: dict[str, str]) -> list[dict]:
+def speed_rows(
+    per: dict[tuple[str, str, int], dict], labels: dict[str, str], steps: list[dict]
+) -> list[dict]:
     """The record's speed rows: ``per[(run, step, threads)]`` the seconds of each side
-    (``freesurfer``, ``port`` and, when it ran, ``base``: the clean room), as medians."""
+    (``freesurfer``, ``port`` and, when it ran, ``base``: the clean room), as medians. ``steps``: every recorded step of the
+    program, which gives a timed one its place in its run ("1", ...: ``labels``)."""
     out = []
-    order = kinds([{"run": r, "step": s} for r, s, _t in per])
+    order = kinds(steps)
     for run, step in sorted({(r, s) for r, s, _t in per}):
         th = {}
         for (r, s, t), row in sorted(per.items()):

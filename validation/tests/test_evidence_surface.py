@@ -139,6 +139,11 @@ def test_the_cases_of_a_record():
             "base": [0.5],
         }
     }
-    (row,) = record_cases.speed_rows(per, {"1": "the quick call"})
+    (row,) = record_cases.speed_rows(per, {"1": "the quick call", "2": "the full call"}, steps)
     assert row["label"] == "the quick call, a"
     assert row["threads"]["4"] == {"runs": 1, "official_s": 4.0, "port_s": 1.0, "clean_s": 0.5}
+    # a full call timed alone keeps its place in the run
+    late = {("a-classic", "0060-mris_sphere", 4): {"freesurfer": [9.0], "port": [2.0]}}
+    (row,) = record_cases.speed_rows(late, {"1": "the quick call", "2": "the full call"}, steps)
+    assert row["label"] == "the full call, a"
+    assert not row["clean_room"]

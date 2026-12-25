@@ -189,6 +189,7 @@ def main(argv: list[str] | None = None) -> int:
             "2": "the second call (brain.mgz)",
             "3": "the call on a T2",
         },
+        payload["steps"],
     )
     payload["speed_note"] = a.speed_note
     a.out.mkdir(parents=True, exist_ok=True)

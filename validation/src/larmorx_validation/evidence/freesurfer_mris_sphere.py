@@ -101,8 +101,20 @@ def _names(side: Side, call: str) -> tuple[str, str]:
     return fs.label(PROGRAM, side)
 
 
+def _pairs(ctx: core.Context, call: str, head: str, hemi: str) -> tuple[float, float]:
+    """The smallest and the largest average distance between two of FreeSurfer's five runs on a hemisphere
+    (the open tool's ``band.json``: ten pairs; other seeds, or the input's last bits changed)."""
+    b = json.loads((ctx.repo / COMPARE / "band.json").read_text(encoding="utf-8"))
+    runs = b[call][f"{head} {hemi}"]
+    first = "s" if call == "full" else "e"
+    v = [r["displacement"]["turned_mean"] for k, r in runs.items() if k.startswith(first)]
+    if len(v) != 10:
+        raise ValueError(f"{call} {head} {hemi}: {len(v)} pairs, not ten")
+    return min(v), max(v)
+
+
 def example(ctx: core.Context, ex_id: str, call: str, entry, sides: list[Side], head: str, hemi: str, *,
-            title: str, summary: str, shows: str, command: str, limit: float) -> dict:  # fmt: skip
+            title: str, summary: str, shows: str, command: str) -> dict:  # fmt: skip
     info, d = entry.info(), entry.dir
     out = "sphere" if call == "full" else "qsphere.nofix"
     inflated, faces = fs.surface(d / "in" / ("inflated" if call == "full" else "inflated.nofix"))
@@ -242,6 +254,7 @@ def example(ctx: core.Context, ex_id: str, call: str, entry, sides: list[Side], 
     own = [compare(o, "fs", "variability", f"{ORIGINAL}: {_names(next(s for s in sides if s.label == o), call)[1]} − recon-all's run",
                    "the original against itself: " + ("another seed" if call == "full" else "the input's last bits"), "original") for o in others]  # fmt: skip
     scale = max(float(np.percentile(x["values"], 99)) for x in [clean, *own])
+    least, most = _pairs(ctx, call, head, hemi)
     for x in diffs:
         x["map"]["scale"] = 0.0 if x["same"] else scale
         if x is clean:
@@ -262,13 +275,17 @@ def example(ctx: core.Context, ex_id: str, call: str, entry, sides: list[Side], 
                 else "The same sphere on 1 and on 4 threads, every coordinate."
             )
         elif x["port"] == "clean-room" and x["kind"] == "main":
-            x["verdict"] = (
-                "within-variability"
-                if m["mean"] <= max(o["map"]["mean"] for o in own) or m["mean"] <= limit
-                else "open"
+            # one hemisphere, by FreeSurfer's own runs on it: no farther than its farthest two are apart
+            x["verdict"] = "within-variability" if m["mean"] <= most else "open"
+            x["reason"] = (
+                f"Another sphere: {m['mean']:.2f} mm from FreeSurfer's on average. FreeSurfer's own five runs on this hemisphere lie {least:.2f} to {most:.2f} mm from each other. "
+                + (
+                    "The clean room draws its own random numbers and takes its own way to the result."
+                    if m["mean"] <= most
+                    else "So this sphere lies just beyond FreeSurfer's own spread here. The record's rule allows it: it judges the average over twelve hemispheres, which passes, "
+                    "and holds a single one to twice FreeSurfer's largest distance on any (7.09 mm); the trial's table is below."
+                )
             )
-            x["reason"] = (f"Another sphere, as good a one: {m['mean']:.2f} mm from FreeSurfer's on average, where FreeSurfer's own other runs lie {' and '.join(f'{o['map']['mean']:.2f}' for o in own)} mm away. "
-                           "The clean room draws its own random numbers and takes its own way down; it is judged over 72 runs, not on one (below).")  # fmt: skip
         else:
             x["verdict"], x["reason"] = "open", "The spheres differ; see the metrics."
     # each sphere by itself, by the open tool's measures
@@ -351,7 +368,8 @@ def example(ctx: core.Context, ex_id: str, call: str, entry, sides: list[Side], 
                                         [f"FreeSurfer's other runs: kept from the specification's comparison (`oracles/{KEPT}/{head}`), made with `{COMPARE}/sphere.py`"]),
         "order": order,
         "shows": {
-            "text": shows.format(clean=clean["map"]["mean"], own=" and ".join(f"{o['map']['mean']:.2f}" for o in own)),
+            "text": shows.format(clean=clean["map"]["mean"], least=least, most=most)
+            + ("" if clean["map"]["mean"] <= most else " So it lies just beyond FreeSurfer's own spread here; over twelve hemispheres the average is within it ([the trial](#trial))."),
             "verdicts": [{"diff": f"{p}-fs", "port": by[f"{p}-fs"]["port"], "verdict": by[f"{p}-fs"]["verdict"]} for p in ("replica-fix", "clean-fix")],
         },
     }  # fmt: skip
@@ -363,21 +381,21 @@ def examples(ctx: core.Context) -> tuple[list[dict], list]:
     q, sq = quick_call(ctx, "ds000005-sub-01", "lh")
     exs = [
         example(ctx, "full-ds000005", "full", a, sa, "ds000005-sub-01", "lh", title="recon-all's full call: the left hemisphere of ds000005 unfolded onto a sphere",
-                command="mris_sphere -seed 1234 lh.inflated lh.sphere", limit=1.654,
+                command="mris_sphere -seed 1234 lh.inflated lh.sphere",
                 summary="Every person's cortex folds differently. To compare people, recon-all lays each hemisphere out on a sphere, keeping the distances between neighbouring points as well as "
                 "a sphere can; the next program then turns and stretches that sphere until its folds match the average brain's. The program starts from random directions, so another "
                 "seed gives another sphere, as good as the first: that is the measure for the clean room.",
-                shows="The replica gives FreeSurfer's sphere, every coordinate of every vertex. The clean room finds a sphere of its own, {clean:.2f} mm from FreeSurfer's on average; FreeSurfer's own "
-                "runs with another seed lie {own} mm from it. Neighbouring vertices are about 1 mm apart."),
+                shows="The replica gives FreeSurfer's sphere, every coordinate of every vertex. The clean room finds a sphere of its own, {clean:.2f} mm from FreeSurfer's on average; five runs of "
+                "FreeSurfer with other seeds lie {least:.2f} to {most:.2f} mm from each other. Neighbouring vertices are about 1 mm apart."),
         example(ctx, "full-ds005003", "full", g, sg, "ds005003-sub-RS001", "lh", title="The full call on a hemisphere with a glioma",
-                command="mris_sphere -seed 1234 lh.inflated lh.sphere", limit=1.654,
+                command="mris_sphere -seed 1234 lh.inflated lh.sphere",
                 summary="This hemisphere holds a frontal tumour of about 70 ml, so its folds are not a healthy brain's. The program knows nothing of that: it unfolds the surface it is given.",
-                shows="The replica gives FreeSurfer's sphere, every coordinate. The clean room's lies {clean:.2f} mm from it on average; FreeSurfer's own runs with another seed lie {own} mm from it."),
+                shows="The replica gives FreeSurfer's sphere, every coordinate. The clean room's lies {clean:.2f} mm from it on average; five runs of FreeSurfer with other seeds lie {least:.2f} to {most:.2f} mm from each other."),
         example(ctx, "quick-ds000005", "quick", q, sq, "ds000005-sub-01", "lh", title="recon-all's quick call: the same hemisphere before its holes are repaired",
-                command="mris_sphere -q -p 6 -a 128 -seed 1234 lh.inflated.nofix lh.qsphere.nofix", limit=0.5449,
+                command="mris_sphere -q -p 6 -a 128 -seed 1234 lh.inflated.nofix lh.qsphere.nofix",
                 summary="Earlier in recon-all the surface still has holes and handles, places where the white matter was cut wrongly. The quick call lays that surface out roughly; faces that stay folded on "
                 "this sphere show the next program where the holes are. Paint the spheres with *Folded faces* to see them, and draw them on the inflated surface to see where on the cortex they lie.",
-                shows="The replica gives FreeSurfer's sphere, every coordinate. The clean room's lies {clean:.2f} mm from it on average; FreeSurfer's own answer moves {own} mm when the last bit of 1 % of "
+                shows="The replica gives FreeSurfer's sphere, every coordinate. The clean room's lies {clean:.2f} mm from it on average; FreeSurfer's own answers lie {least:.2f} to {most:.2f} mm from each other when the last bit of 1 % of "
                 "the input's vertices changes."),
     ]  # fmt: skip
     return exs, [a, g, q]

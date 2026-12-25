@@ -174,7 +174,7 @@ def main(argv: list[str] | None = None) -> int:
         "recorded_steps": steps,
         "golden": {"reproduce": a.golden, "fix": a.golden_fix},
         "memory": memory,
-        "speed": record_cases.speed_rows(per, labels),
+        "speed": record_cases.speed_rows(per, labels, steps),
         "speed_note": a.speed_note,
         "cases": record_cases.recorded(steps, CALLS) + probe_cases(a.check),
         "memory_speed_measured": a.measured,

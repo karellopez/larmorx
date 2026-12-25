@@ -114,6 +114,8 @@ pub enum Ties {
     Distance,
     /// Those whose nearest places have other corners, or other shares of them.
     Places,
+    /// Those whose nearest places are of other parts: a face, an edge, a corner.
+    Parts,
 }
 
 /// A surface's triangles as straight ways meet them.
@@ -179,7 +181,7 @@ impl Way {
         if size[1] >= size[0] {
             (main, others[0]) = (1, 0);
         }
-        if size[2] > size[main] {
+        if size[2] >= size[main] {
             (main, others[1]) = (2, main);
         }
         Way {
@@ -227,6 +229,9 @@ pub struct Spot {
     pub triangle: u32,
     /// The shares of the triangle's three vertices.
     pub weights: [f32; 3],
+    /// Where in the triangle it is, a bit for each of its corners: all three for its inside, two for an edge, one
+    /// for a corner. (A place on an edge can be so near a corner that its share of the other one is 0.)
+    pub part: u8,
     /// How far the place is from the point.
     pub distance: f32,
 }
@@ -266,6 +271,12 @@ fn unit2(a: V2) -> (V2, f32) {
     let l = dot2(a, a).sqrt();
     (if l == 0.0 { a } else { a.map(|v| v / l) }, l)
 }
+
+/// All three corners: a place inside.
+const INSIDE: u8 = 7;
+
+/// A place of a triangle, its shares and its part.
+type Place = (V3, V3, u8);
 
 /// The edges in the order they are asked: of two that are equally near the first one counts.
 const EDGES: [(usize, usize); 3] = [(2, 0), (0, 1), (1, 2)];
@@ -308,14 +319,14 @@ impl Frame {
     }
 
     /// The place of the triangle nearest to `p`, and the three shares there; `c`: its corners.
-    fn nearest(&self, p: V3, c: &[V3; 3]) -> (V3, V3) {
+    fn nearest(&self, p: V3, c: &[V3; 3]) -> Place {
         let to = sub(p, self.corner);
         let x = [dot(to, self.along), dot(to, self.across)];
         if self.well_inside(x) {
             return self.inside(x, c);
         }
         // (the corner that waits for the edges that follow)
-        let mut waits: Option<(f32, V3, V3)> = None;
+        let mut waits: Option<(f32, Place)> = None;
         for (i, j) in EDGES {
             let (a, b, k) = (self.places[i], self.places[j], self.places[3 - i - j]);
             let (n, side) = unit2([a[0] - b[0], a[1] - b[1]]);
@@ -332,28 +343,27 @@ impl Frame {
                 continue;
             }
             if side == 0.0 {
-                return (c[j], shares(i, j, 0.0));
+                return (c[j], shares(i, j, 0.0), 1 << j);
             }
             let t = dot2(from, n);
-            let (place, at, share) = if t <= 0.0 {
-                (b, c[j], 0.0)
+            let (place, there) = if t <= 0.0 {
+                (b, (c[j], shares(i, j, 0.0), 1 << j))
             } else if t >= side {
-                (a, c[i], 1.0)
+                (a, (c[i], shares(i, j, 1.0), 1 << i))
             } else {
                 let at = self.point([b[0] + n[0] * t, b[1] + n[1] * t]);
-                return (at, shares(i, j, share(at, c[i], c[j])));
+                return (at, shares(i, j, share(at, c[i], c[j])), 1 << i | 1 << j);
             };
             let far = [x[0] - place[0], x[1] - place[1]];
             let far = dot2(far, far);
-            let here = shares(i, j, share);
             match waits {
-                None => waits = Some((far, at, here)),
-                Some(first) if far < first.0 => return (at, here),
-                Some((_, at, shares)) => return (at, shares),
+                None => waits = Some((far, there)),
+                Some(first) if far < first.0 => return there,
+                Some(first) => return first.1,
             }
         }
-        if let Some((_, at, shares)) = waits {
-            return (at, shares);
+        if let Some((_, there)) = waits {
+            return there;
         }
         self.inside(x, c)
     }
@@ -368,7 +378,7 @@ impl Frame {
     }
 
     /// The shares at a place inside: the areas between it and two corners each, over their sum.
-    fn inside(&self, x: V2, c: &[V3; 3]) -> (V3, V3) {
+    fn inside(&self, x: V2, c: &[V3; 3]) -> Place {
         let q = self.point(x);
         let to = c.map(|c| sub(c, q));
         let area = |i: usize, j: usize| {
@@ -377,31 +387,31 @@ impl Frame {
         };
         let areas = [area(1, 2), area(0, 2), area(0, 1)];
         let all = areas[0] + areas[1] + areas[2];
-        (q, areas.map(|a| a / all))
+        (q, areas.map(|a| a / all), INSIDE)
     }
 }
 
 /// The place of a triangle's edges nearest to `p`, and the three shares there.
-fn nearest_edge(p: V3, c: &[V3; 3]) -> (V3, V3) {
-    let mut best = (f32::INFINITY, c[0], [f32::NAN; 3]);
+fn nearest_edge(p: V3, c: &[V3; 3]) -> Place {
+    let mut best = (f32::INFINITY, (c[0], [f32::NAN; 3], INSIDE));
     for (i, j) in EDGES {
         let (n, side) = unit(sub(c[i], c[j]));
         let t = dot(sub(p, c[j]), n);
-        let (at, first) = if !(side > 0.0) || t <= 0.0 {
-            (c[j], 0.0)
+        let (at, first, part) = if !(side > 0.0) || t <= 0.0 {
+            (c[j], 0.0, 1 << j)
         } else if t >= side {
-            (c[i], 1.0)
+            (c[i], 1.0, 1 << i)
         } else {
             let at = std::array::from_fn(|k| c[j][k] + n[k] * t);
-            (at, share(at, c[i], c[j]))
+            (at, share(at, c[i], c[j]), 1 << i | 1 << j)
         };
         let r = sub(p, at);
         let far = dot(r, r);
         if far < best.0 {
-            best = (far, at, shares(i, j, first));
+            best = (far, (at, shares(i, j, first), part));
         }
     }
-    (best.1, best.2)
+    best.1
 }
 
 /// The place of a point along the curve: ten bits of each coordinate, one after the other (Morton).
@@ -498,11 +508,12 @@ impl Leaf {
         if c[1][0].is_nan() || !frame.well_inside(x) {
             return None;
         }
-        let (q, weights) = frame.inside(x, &c);
+        let (q, weights, _) = frame.inside(x, &c);
         let r = sub(p, q);
         Some(Spot {
             triangle: self.triangle[i],
             weights,
+            part: INSIDE,
             distance: dot(r, r).sqrt(),
         })
     }
@@ -723,7 +734,7 @@ impl<'a> Nearest<'a> {
         let frame = Frame::of(c);
         let edges = !frame.right
             || (self.flat.binary_search(&t).is_ok() && self.open.binary_search(&t).is_err());
-        let (at, weights) = if edges {
+        let (at, weights, part) = if edges {
             nearest_edge(p, &c)
         } else {
             frame.nearest(p, &c)
@@ -733,6 +744,7 @@ impl<'a> Nearest<'a> {
             triangle: t,
             // (the last bits can take a share below 0: it is none)
             weights: weights.map(|w| if w < 0.0 { 0.0 } else { w }),
+            part,
             distance: dot(r, r).sqrt(),
         }
     }
@@ -749,7 +761,7 @@ impl<'a> Nearest<'a> {
                 return;
             };
             let first = far < best.0 || (far == best.0 && best.1.is_some_and(|b| t < b));
-            if first && (!beside || self.cells().along(p, way.along, t)) {
+            if first && (!beside || self.cells().along(p, way.along, way.length, t)) {
                 *best = (far, Some(t));
             }
         };
@@ -885,13 +897,25 @@ impl<'a> Nearest<'a> {
         if open.any(|d| !(d > best.distance + rounding)) {
             return self.in_order(p, limit);
         }
-        if ties == Ties::Places && found.len() > 1 {
+        if ties != Ties::Distance && found.len() > 1 {
             let near = |s: &&Spot| s.distance <= best.distance + rounding;
-            if found.iter().filter(near).any(|s| self.differ(&best, s)) {
+            let differ = |s: &Spot| match ties {
+                Ties::Parts => self.corners(&best) != self.corners(s),
+                _ => self.differ(&best, s),
+            };
+            if found.iter().filter(near).any(differ) {
                 return self.in_order(p, limit);
             }
         }
         best
+    }
+
+    /// The vertices of the part that a place is in, in their order.
+    pub fn corners(&self, s: &Spot) -> [i32; 3] {
+        let corners = self.triangles[s.triangle as usize];
+        let mut out = [0, 1, 2].map(|k| if s.part >> k & 1 == 1 { corners[k] } else { -1 });
+        out.sort_unstable_by(|a, b| b.cmp(a));
+        out
     }
 
     /// Whether two triangles' nearest places have other corners, or other shares of them.
@@ -937,6 +961,7 @@ fn nearer(some: impl Iterator<Item = Spot>) -> Spot {
 const NOWHERE: Spot = Spot {
     triangle: 0,
     weights: [f32::NAN; 3],
+    part: INSIDE,
     distance: f32::NAN,
 };
 

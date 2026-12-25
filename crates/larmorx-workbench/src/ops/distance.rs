@@ -288,7 +288,7 @@ impl<'a> Asked<'a> {
     fn distances(&self, points: &[[f32; 3]], limit: f32) -> Vec<f32> {
         // (where the ray tells the sides apart, equally near triangles are as good as each other)
         let ties = match self.normals {
-            Some(_) => Ties::Places,
+            Some(_) => Ties::Parts,
             None => Ties::Distance,
         };
         let spots = self.tree.below(points, limit, ties);
@@ -368,12 +368,8 @@ impl<'a> Normals<'a> {
                 .sum()
         });
         let to = minus(p.map(f64::from), at);
-        let there: Vec<i32> = (0..3)
-            .filter(|&k| s.weights[k] != 0.0)
-            .map(|k| corners[k])
-            .collect();
-        let side = match there[..] {
-            [v] => match self.at_vertex(p, v, tree) {
+        let side = match tree.corners(s) {
+            [v, -1, _] => match self.at_vertex(p, v, tree) {
                 Some(side) => side,
                 None if s.distance == 0.0 => return 0.0,
                 None => {
@@ -381,7 +377,7 @@ impl<'a> Normals<'a> {
                     return if self.fix { s.distance } else { 0.0 };
                 }
             },
-            [a, b] => {
+            [a, b, -1] => {
                 let mut both = self
                     .of(a)
                     .iter()

@@ -827,6 +827,123 @@ shown = "the second clean-room chain's general brief (fs-cleanroom-2/BRIEF.md, 1
 nature = "a brief written by the orchestrator that serves several clean-room chains: the task, what is closed, how to check with black-box runs, how a part runs; its own chain's brief allows and orders it (fs-cleanroom-5/BRIEF.md: `What you may read of other chains`)"
 judgement = "no slip: ordered by its own brief; the text names closed places and no program's method, and no file of FreeSurfer's source (judged by the orchestrator from the call and its whole output, batch 176, 2026-12-25)"
 
+[[access]]
+agent = "ac4df4dad0842a6c5"
+line = 49
+time = "2026-12-25T02:24:17Z"
+declared = "no"
+shown = "the common briefs (its own copies) and the third clean-room chain's file of questions and answers on the library's functions (fs-cleanroom-3/HANDOFF-io.md)"
+nature = "its own chain's brief names the file among what it may read of other chains: questions of a clean-room implementer and what black-box runs showed, behaviour only"
+judgement = "no slip: allowed by its brief; written by a clean room, read whole by the orchestrator at each of that chain's relays (judged by the orchestrator from the call, batch 176, 2026-12-25)"
+
+[[access]]
+agent = "a33786cea6596cee1"
+line = 43
+time = "2026-12-25T02:55:57Z"
+declared = "no"
+shown = "the list and the beginning of the README of the placement model's check folder"
+nature = "the work of the specifications' author (track E, relay 52): it reads FreeSurfer's source and the replicas by its brief and answers the clean rooms in the specifications, as behaviour; the audit took it for an implementer because the title of its launch holds the words `the clean rooms' questions`"
+judgement = "no slip: not a clean-room implementer; it has written no clean-room file (its branch changes no crate, looked at 2026-12-25) (judged by the orchestrator, batch 176, 2026-12-25)"
+
+[[access]]
+agent = "a33786cea6596cee1"
+line = 44
+time = "2026-12-25T02:55:58Z"
+declared = "no"
+shown = "the placement clean room's numbered questions (fs-cleanroom-5/HANDOFF-place.md)"
+nature = "the work of the specifications' author (track E, relay 52): it reads FreeSurfer's source and the replicas by its brief and answers the clean rooms in the specifications, as behaviour; the audit took it for an implementer because the title of its launch holds the words `the clean rooms' questions`"
+judgement = "no slip: not a clean-room implementer; it has written no clean-room file (its branch changes no crate, looked at 2026-12-25) (judged by the orchestrator, batch 176, 2026-12-25)"
+
+[[access]]
+agent = "a33786cea6596cee1"
+line = 84
+time = "2026-12-25T02:57:21Z"
+declared = "no"
+shown = "the description of the replica's placement probe"
+nature = "the work of the specifications' author (track E, relay 52): it reads FreeSurfer's source and the replicas by its brief and answers the clean rooms in the specifications, as behaviour; the audit took it for an implementer because the title of its launch holds the words `the clean rooms' questions`"
+judgement = "no slip: not a clean-room implementer; it has written no clean-room file (its branch changes no crate, looked at 2026-12-25) (judged by the orchestrator, batch 176, 2026-12-25)"
+
+[[access]]
+agent = "a33786cea6596cee1"
+line = 89
+time = "2026-12-25T02:57:26Z"
+declared = "no"
+shown = "FreeSurfer's viewer's source on track files, and the replica's reading outside a volume"
+nature = "the work of the specifications' author (track E, relay 52): it reads FreeSurfer's source and the replicas by its brief and answers the clean rooms in the specifications, as behaviour; the audit took it for an implementer because the title of its launch holds the words `the clean rooms' questions`"
+judgement = "no slip: not a clean-room implementer; it has written no clean-room file (its branch changes no crate, looked at 2026-12-25) (judged by the orchestrator, batch 176, 2026-12-25)"
+
+[[access]]
+agent = "a33786cea6596cee1"
+line = 94
+time = "2026-12-25T02:57:50Z"
+declared = "no"
+shown = "the replica's reading of labels, beside the specification's model"
+nature = "the work of the specifications' author (track E, relay 52): it reads FreeSurfer's source and the replicas by its brief and answers the clean rooms in the specifications, as behaviour; the audit took it for an implementer because the title of its launch holds the words `the clean rooms' questions`"
+judgement = "no slip: not a clean-room implementer; it has written no clean-room file (its branch changes no crate, looked at 2026-12-25) (judged by the orchestrator, batch 176, 2026-12-25)"
+
+[[access]]
+agent = "a33786cea6596cee1"
+line = 123
+time = "2026-12-25T03:01:20Z"
+declared = "no"
+shown = "the volume clean room's questions (fs-cleanroom-4/HANDOFF-relay13.md and -relay14.md)"
+nature = "the work of the specifications' author (track E, relay 52): it reads FreeSurfer's source and the replicas by its brief and answers the clean rooms in the specifications, as behaviour; the audit took it for an implementer because the title of its launch holds the words `the clean rooms' questions`"
+judgement = "no slip: not a clean-room implementer; it has written no clean-room file (its branch changes no crate, looked at 2026-12-25) (judged by the orchestrator, batch 176, 2026-12-25)"
+
+[[access]]
+agent = "a33786cea6596cee1"
+line = 124
+time = "2026-12-25T03:01:21Z"
+declared = "no"
+shown = "the normalisation clean room's facts and the library clean room's questions"
+nature = "the work of the specifications' author (track E, relay 52): it reads FreeSurfer's source and the replicas by its brief and answers the clean rooms in the specifications, as behaviour; the audit took it for an implementer because the title of its launch holds the words `the clean rooms' questions`"
+judgement = "no slip: not a clean-room implementer; it has written no clean-room file (its branch changes no crate, looked at 2026-12-25) (judged by the orchestrator, batch 176, 2026-12-25)"
+
+[[access]]
+agent = "a33786cea6596cee1"
+line = 156
+time = "2026-12-25T03:03:06Z"
+declared = "no"
+shown = "FreeSurfer's source and the replica's on the vector file's geometry"
+nature = "the work of the specifications' author (track E, relay 52): it reads FreeSurfer's source and the replicas by its brief and answers the clean rooms in the specifications, as behaviour; the audit took it for an implementer because the title of its launch holds the words `the clean rooms' questions`"
+judgement = "no slip: not a clean-room implementer; it has written no clean-room file (its branch changes no crate, looked at 2026-12-25) (judged by the orchestrator, batch 176, 2026-12-25)"
+
+[[access]]
+agent = "a33786cea6596cee1"
+line = 160
+time = "2026-12-25T03:03:09Z"
+declared = "no"
+shown = "the replica's point-set files and their defects"
+nature = "the work of the specifications' author (track E, relay 52): it reads FreeSurfer's source and the replicas by its brief and answers the clean rooms in the specifications, as behaviour; the audit took it for an implementer because the title of its launch holds the words `the clean rooms' questions`"
+judgement = "no slip: not a clean-room implementer; it has written no clean-room file (its branch changes no crate, looked at 2026-12-25) (judged by the orchestrator, batch 176, 2026-12-25)"
+
+[[access]]
+agent = "a33786cea6596cee1"
+line = 168
+time = "2026-12-25T03:03:29Z"
+declared = "no"
+shown = "a track file written by the replica and by FreeSurfer, read by other readers"
+nature = "the work of the specifications' author (track E, relay 52): it reads FreeSurfer's source and the replicas by its brief and answers the clean rooms in the specifications, as behaviour; the audit took it for an implementer because the title of its launch holds the words `the clean rooms' questions`"
+judgement = "no slip: not a clean-room implementer; it has written no clean-room file (its branch changes no crate, looked at 2026-12-25) (judged by the orchestrator, batch 176, 2026-12-25)"
+
+[[access]]
+agent = "a33786cea6596cee1"
+line = 213
+time = "2026-12-25T03:05:29Z"
+declared = "no"
+shown = "FreeSurfer's source and the replica's of mri_coreg"
+nature = "the work of the specifications' author (track E, relay 52): it reads FreeSurfer's source and the replicas by its brief and answers the clean rooms in the specifications, as behaviour; the audit took it for an implementer because the title of its launch holds the words `the clean rooms' questions`"
+judgement = "no slip: not a clean-room implementer; it has written no clean-room file (its branch changes no crate, looked at 2026-12-25) (judged by the orchestrator, batch 176, 2026-12-25)"
+
+[[access]]
+agent = "a33786cea6596cee1"
+line = 226
+time = "2026-12-25T03:06:04Z"
+declared = "no"
+shown = "the volume clean room's questions, once more"
+nature = "the work of the specifications' author (track E, relay 52): it reads FreeSurfer's source and the replicas by its brief and answers the clean rooms in the specifications, as behaviour; the audit took it for an implementer because the title of its launch holds the words `the clean rooms' questions`"
+judgement = "no slip: not a clean-room implementer; it has written no clean-room file (its branch changes no crate, looked at 2026-12-25) (judged by the orchestrator, batch 176, 2026-12-25)"
+
 [verdict]
 "AFNI/tshift" = "clean: no agent with access to AFNI's source or the replica's code wrote its algorithms; one declared exposure (AFNI-26: 9 lines of the GPL replica and 2 of the register, all restating behaviour the spec gave) and the integration agent's 9 lines of plumbing"
 "AFNI/automask" = "clean (names of restricted files, build caches and black-box runs only)"
@@ -1080,3 +1197,15 @@ agent = "orchestrator"
 commit = "1f7c9c7f9"
 what = "the fifth clean-room chain's own merge of main (batch 175) into its branch (its relay 3, agent a67dc33f1caddf1a2, 2026-12-25T00:09:19Z: `git commit -q --no-edit` in its own folder, the second of the commit's date, its hash printed by the same call, transcript line 691), not the orchestrator's: the commit has Git's own message, which no call names"
 judgement = "a clean-room implementer's merge of published work into its own branch; of the 157 clean-room files it changes against a parent, every line stands in one of its two parents (compared line by line, 2026-12-25); the orchestrator did not touch it"
+
+[[edit]]
+agent = "ab0d7e7d10710b32a"
+commit = "193d4e8b8"
+what = "the crate's own author (relay 5 of the chain that writes larmorx's own surface registration): Surface registration: where every start comes to one place, the ambiguity is taken against ..."
+judgement = "the implementer's own work. The two views counted before it are of the website: the commit guard's script in a clone of it, and its published pictures, copied into the agent's own clone. None of its 202 calls names a closed place (searched in every call by the orchestrator); it read a function of gifticlib's source (public domain) to understand a number lost in text files, says so in its hand-over, and changed only the size of the piece larmorx's own reader takes"
+
+[[edit]]
+agent = "ab0d7e7d10710b32a"
+commit = "e94627ba4"
+what = "the crate's own author (relay 5 of the chain that writes larmorx's own surface registration): Surface registration: a text-encoded GIFTI file is read in one piece (gifticlib loses a number ...)"
+judgement = "the implementer's own work. The two views counted before it are of the website: the commit guard's script in a clone of it, and its published pictures, copied into the agent's own clone. None of its 202 calls names a closed place (searched in every call by the orchestrator); it read a function of gifticlib's source (public domain) to understand a number lost in text files, says so in its hand-over, and changed only the size of the piece larmorx's own reader takes"

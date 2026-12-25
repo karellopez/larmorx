@@ -10,7 +10,7 @@ use larmorx_core::defects::{
 };
 use larmorx_fs_core::mri::types;
 use larmorx_fs_core::mri::volume::Mri;
-use larmorx_fs_core::process::codes;
+use larmorx_fs_core::process::{BUILD_ROOT, codes};
 use larmorx_fs_core::{Environment, Process};
 use larmorx_fs_surf::columns::Columns;
 use larmorx_fs_surf::mesh::Mesh;
@@ -235,6 +235,14 @@ fn region_named(p: &mut Process, a: &Gcs, name: &[u8]) -> i32 {
 /// The regions that are no part of the cortex (§5.3, §7.3).
 const OUTSIDE: [&[u8]; 3] = [b"Medial_wall", b"unknown", b"corpuscallosum"];
 
+/// The regions of vertex `v`'s place that have no class there, each told as FreeSurfer's classifier meets it.
+fn tell_lacking(p: &mut Process, laid: &Laid<'_>, v: usize, without: &[i32]) {
+    for k in laid.lacking(v, without) {
+        let text = format!("GCSANclassify: could not find GCS for node {k}!");
+        p.error_printf(codes::BAD_PARM, text.as_bytes());
+    }
+}
+
 /// §5.3: the midline by the aseg; how many vertices changed.
 fn by_aseg(
     p: &mut Process,
@@ -266,6 +274,12 @@ fn by_aseg(
             }
         })
         .collect();
+    for v in 0..labels.len() {
+        let midline = CALLOSUM.contains(&aseg[v]) || MIDLINE.contains(&aseg[v]);
+        if labels[v] == callosum && callosum >= 0 && !midline {
+            tell_lacking(p, laid, v, &[callosum]);
+        }
+    }
     let changed = labels.iter().zip(&new).filter(|(a, b)| a != b).count();
     labels.copy_from_slice(&new);
     p.put_out(format!("{changed} labels changed using aseg\n").as_bytes());
@@ -445,6 +459,7 @@ fn by_cortex(
             labels[v] = 0;
         } else if labels[v] <= 0 || out.contains(&labels[v]) {
             marked += 1;
+            tell_lacking(p, laid, v, &out);
             let to = laid.alone(v, &out).region;
             if to == NOTHING {
                 open.push(v);
@@ -494,10 +509,10 @@ fn label(
     p.put_out(&with("reading atlas from ", classifier, "...\n"));
     let mut atlas = must_read(p, &file_name(classifier, place))?;
     marks.mark("the atlas read");
+    atlas.regularize(p)?;
     if s.without_variance {
         atlas.without_variance();
     }
-    atlas.regularize(p)?;
     atlas.solve(p)?;
     marks.mark("the covariances");
     let spheres = spheres(p, &atlas)?;
@@ -528,7 +543,7 @@ fn label(
         return Err(fatal(p, codes::NO_FILE, &text));
     };
     marks.mark("the surface read");
-    shape.set_hops(p, s.hops)?;
+    shape.reset_hops(p, s.hops)?;
     if atlas.table.is_some() {
         p.set_atable_from_ctable(atlas.table.as_ref());
     }
@@ -558,15 +573,16 @@ fn label(
         fatal(p, codes::NO_FILE, &text)
     };
     let there = sphere_there(&surface, canonical, place);
+    let own = surface.position.clone();
+    let from = sphere_name(canonical, place);
+    let status = read_vertex_positions(p, &mut surface, &from)?;
     if !there {
         p.note(&FS_1696, "a spherical surface that is not there");
         if p.mode().reproduce() {
             return Err(End::Status(CRASHED));
         }
     }
-    let own = surface.position.clone();
-    let from = sphere_name(canonical, place);
-    if read_vertex_positions(p, &mut surface, &from)? != 0 {
+    if status != 0 {
         return Err(unread(p));
     }
     let mut on: Vec<[f32; 3]> = std::mem::replace(&mut surface.position, own)
@@ -621,11 +637,8 @@ fn label(
             .with_min_len(2048)
             .map(|v| laid.alone(v, &[]))
             .collect();
-        for (v, a) in alone.iter().enumerate().filter(|(_, a)| a.without > 0) {
-            debug_assert!(a.without > 0);
-            for k in laid.lacking(v, &[]) {
-                p.put_err(format!("GCSANclassify: could not find GCS for node {k}!\n").as_bytes());
-            }
+        for (v, _) in alone.iter().enumerate().filter(|(_, a)| a.without > 0) {
+            tell_lacking(p, &laid, v, &[]);
         }
         p.flush();
         labels = alone.iter().map(|a| a.region).collect();
@@ -796,7 +809,18 @@ fn inputs(
             v
         } else {
             if input.averages > 0 {
+                let which = if k == 1 { "#2 or sulconly" } else { "#3" };
+                let text = format!(
+                    "GCSA::load_default_data(): input {which} navg={} > 0\n",
+                    input.averages
+                );
+                p.put_out(text.as_bytes());
                 p.note(&FS_1687, "averages of the second or third input");
+                if !p.mode().reproduce() {
+                    return Err(End::Status(1));
+                }
+                out.resize(n, vec![0.0; surface.mesh.vertices()]);
+                break;
             }
             match read_values(p, surface, &input.name)? {
                 Ok(v) => v,
@@ -832,19 +856,32 @@ fn likeliest(
         ]
         .concat(),
     );
+    let home = p.env.get("FREESURFER_HOME").unwrap_or(b"(null)").to_vec();
+    let ico = [&home[..], format!("/lib/bem/ic{order}.tri").as_bytes()].concat();
+    p.put_out(&with("   Reading icosahedron ", &ico, "\n"));
     let Some(sphere) = Sphere::read(p, order)? else {
+        let text = with("ICOreadOverAlloc(", &ico, "): could not open file");
+        p.error_printf(codes::NO_FILE, &text);
+        p.put_err(b"ERROR: ReadIcoByOrder: failed reading icosahedron file\n");
         return Ok(1);
     };
-    let home = p.env.get("FREESURFER_HOME").unwrap_or(b"(null)").to_vec();
     let name = [&home[..], b"/average/", atlas].concat();
     p.put_out(&with("Reading gcsa from ", &name, "\n"));
-    let Some(a) = Gcs::read(p, &name)? else {
+    let Some(mut a) = Gcs::read(p, &name)? else {
         return Ok(1);
     };
+    a.regularize(p)?;
     p.put_out(b"Building most likely labels\n");
     let text = "-ml-annot: the most likely labels";
     p.note(&FS_1681, text);
     if p.mode().reproduce() {
+        let failed = format!(
+            "ASSERTION FAILED: {BUILD_ROOT}/utils/mrishash.cpp:2501 0 <= vno && vno < mris_for_v->nvertices\n"
+        );
+        p.put_err(failed.as_bytes());
+        p.put_out(failed.as_bytes());
+        p.put_out(format!(" break {BUILD_ROOT}/utils/diag.cpp:85\n").as_bytes());
+        p.flush();
         return Err(End::Status(CRASHED));
     }
     let places = Cells::new(&spheres(p, &a)?.prior).all(&sphere.at);

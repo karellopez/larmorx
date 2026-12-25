@@ -2,7 +2,7 @@
 //! The files of numbers and regions a vertex (`specs/freesurfer-surfio.md` §81, §122.2, §122.3, §124.8 to §124.11): a
 //! curvature file read, an annotation read and written.
 
-use larmorx_core::defects::{FS_126, FS_355};
+use larmorx_core::defects::{FS_126, FS_136, FS_137, FS_355};
 use larmorx_fs_core::io::ctabbin::Stream;
 use larmorx_fs_core::io::{CFile, errno, ftype};
 use larmorx_fs_core::labels::ctabops::find_annotation;
@@ -10,8 +10,9 @@ use larmorx_fs_core::mri::volume::Mri;
 use larmorx_fs_core::mri::{ColorTable, types};
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
-use larmorx_fs_surf::names::{folder, last_part};
+use larmorx_fs_surf::names::{self, folder, last_part};
 use larmorx_fs_surf::surface::{Hemisphere, Surface};
+use larmorx_fs_surf::values::{read_gifti, write_gifti_labels};
 
 use super::program::lossy;
 
@@ -88,7 +89,7 @@ fn name_to_write(p: &mut Process, s: &Surface, name: &[u8]) -> (Vec<u8>, i32) {
 }
 
 /// The file an annotation is read from, and its type (`MRISreadAnnotation_getfilename`).
-fn name_to_read(p: &mut Process, s: &Surface, name: &[u8]) -> (Vec<u8>, i32) {
+fn name_to_read(p: &mut Process, s: &Surface, name: &[u8]) -> Result<(Vec<u8>, i32), Stop> {
     let mut file = name.to_vec();
     if !has_folder(name) {
         let last = plain(name);
@@ -113,7 +114,12 @@ fn name_to_read(p: &mut Process, s: &Surface, name: &[u8]) -> (Vec<u8>, i32) {
             file = name.to_vec();
         }
     }
-    typed(p, file)
+    let (file, kind) = typed(p, file);
+    if kind == ftype::ANNOT {
+        let (file, gifti) = names::name_to_read(p, &file)?;
+        return Ok((file, if gifti { ftype::GIFTI } else { kind }));
+    }
+    Ok((file, kind))
 }
 
 impl Annotation {
@@ -124,10 +130,17 @@ impl Annotation {
             of: vec![0; n],
             table: None,
         };
-        let (file, kind) = name_to_read(p, s, name);
+        let (file, kind) = name_to_read(p, s, name)?;
         let status = match kind {
             ftype::ANNOT => a.read_own(p, &file)?,
             ftype::MGH | ftype::NII => a.read_volume(p, &file)?,
+            ftype::GIFTI => match read_gifti(p, &file, n)? {
+                Some(v) => {
+                    (a.of, a.table) = (v.annotation, v.table);
+                    0
+                }
+                None => codes::BAD_FILE,
+            },
             _ => {
                 let text = format!("ERROR: unknown annotation file format {}\n", lossy(&file));
                 p.put_out(text.as_bytes());
@@ -147,7 +160,7 @@ impl Annotation {
                 return Ok(codes::NO_FILE);
             }
         };
-        let mut number = |fp: &mut CFile| {
+        let number = |fp: &mut CFile| {
             let mut b = [0u8; 4];
             (fp.read_bytes(&mut b).0 == 4).then(|| i32::from_be_bytes(b))
         };
@@ -230,8 +243,15 @@ impl Annotation {
 
     /// Writes it; the status (0: written).
     pub fn write(&self, p: &mut Process, s: &Surface, name: &[u8]) -> Result<i32, Stop> {
-        let (file, kind) = name_to_write(p, s, name);
+        let (mut file, mut kind) = name_to_write(p, s, name);
+        if kind == ftype::ANNOT {
+            let to = names::name_to_write(p, &file)?;
+            if to != file {
+                (file, kind) = (to, ftype::GIFTI);
+            }
+        }
         match kind {
+            ftype::GIFTI => write_gifti_labels(p, &self.of, self.table.as_ref(), &file),
             ftype::ANNOT => {
                 let mut fp = match CFile::open(&file, b"w") {
                     Ok(f) => f,
@@ -285,7 +305,7 @@ impl Annotation {
                 m.version = REGIONS;
                 let g = &s.geometry;
                 (m.geom.xsize, m.geom.ysize, m.geom.zsize) = (g.xsize, g.ysize, g.zsize);
-                Ok(p.mri_write(&mut m, &file, 0)?)
+                Ok(p.mri_write(&mut m, &file, -1)?)
             }
             _ => {
                 let text = format!(
@@ -323,8 +343,29 @@ pub fn read_values(
         file = [&dir[..], b"/", add, name].concat();
     }
     long(p, &file);
-    let kind = p.mri_identify(&file);
+    let mut kind = p.mri_identify(&file);
+    if names::file_name_type(p, &file) == names::format::ASCII {
+        kind = ftype::ASCII;
+    }
+    if !matches!(
+        kind,
+        ftype::MGH | ftype::NII | ftype::GIFTI | ftype::ASCII | ftype::VTK
+    ) {
+        if kind != ftype::CURV {
+            kind = -1;
+        }
+        let (to, gifti) = names::name_to_read(p, &file)?;
+        if gifti {
+            (file, kind) = (to, ftype::GIFTI);
+        }
+    }
     let volume: Option<Mri> = match kind {
+        ftype::GIFTI => {
+            return Ok(read_gifti(p, &file, n)?
+                .map(|v| v.curvature)
+                .ok_or(codes::BAD_FILE));
+        }
+        ftype::ASCII => return Ok(text_values(p, &file, n)),
         ftype::MGH | ftype::NII => p.mri_read(&file, ftype::UNKNOWN, true)?,
         ftype::CURV => p.curv_read(&file, true)?,
         _ => return Ok(old_values(p, &file, n)),
@@ -344,6 +385,57 @@ pub fn read_values(
         return Ok(Err(1));
     }
     Ok(Ok(values[..n].to_vec()))
+}
+
+/// The text format: a vertex's number, position and value a line (§57).
+fn text_values(p: &mut Process, name: &[u8], n: usize) -> Result<Vec<f32>, i32> {
+    let shown = lossy(name);
+    let fp = match CFile::open_whole(name) {
+        Ok(f) => f,
+        Err(e) => {
+            p.errno = e;
+            p.note(&FS_136, "the reader's name in its message");
+            let who: &[u8] = if p.mode().reproduce() {
+                &[
+                    0xf3, 0x0f, 0x1e, 0xfa, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x55,
+                    0x53, 0x48, 0x89, 0xfb, 0x48, 0x89, 0xf7, 0x48, 0x81, 0xec, 0x38, 0x04,
+                ]
+            } else {
+                b"mrisReadAsciiCurvatureFile"
+            };
+            let text = [who, b" could not open file ", name, b".\n"].concat();
+            p.error_printf(codes::BAD_FILE, &text);
+            return Err(codes::BAD_FILE);
+        }
+    };
+    let mut lines = fp
+        .rest()
+        .split(|&b| b == b'\n')
+        .filter(|l| !l.is_empty() && l[0] != b'#');
+    let mut out = vec![0f32; n];
+    for (v, to) in out.iter_mut().enumerate() {
+        let Some(line) = lines.next() else {
+            p.note(&FS_137, "a text curvature file that ends early");
+            if p.mode().reproduce() {
+                break;
+            }
+            let text =
+                format!("mrisReadAsciiCurvatureFile({shown}): the file ends before vertex {v}");
+            p.error_printf(codes::BAD_FILE, text.as_bytes());
+            return Err(codes::BAD_FILE);
+        };
+        let words = String::from_utf8_lossy(line);
+        let fifth = words.split_ascii_whitespace().nth(4);
+        let Some(value) = fifth.and_then(|w| w.parse().ok()) else {
+            let text = format!(
+                "mrisReadAsciiCurvatureFile({shown}): could not scan curvature from line '{words}'"
+            );
+            p.error_printf(codes::BAD_FILE, text.as_bytes());
+            return Err(codes::BAD_FILE);
+        };
+        *to = value;
+    }
+    Ok(out)
 }
 
 /// The old binary format: numbers in hundredths (§58).

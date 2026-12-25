@@ -334,23 +334,23 @@ pub fn islands(
                     if moved[v] {
                         continue;
                     }
-                    let mut best: [(f64, i32); 2] = [(f64::NEG_INFINITY, NOTHING); 2];
+                    let mut best = [(f64::NEG_INFINITY, None); 2];
                     for &w in laid.rings.within(v, 1) {
                         let r = labels[w as usize];
                         if r == region {
                             continue;
                         }
                         let l = laid.likelihood(labels, v, r);
-                        for (best, l) in best.iter_mut().zip([l, l.trunc()]) {
+                        for (best, kept) in best.iter_mut().zip([l, l.trunc()]) {
                             if l > best.0 {
-                                *best = (l, r);
+                                *best = (kept, Some(r));
                             }
                         }
                     }
                     let [exact, cut] = best;
                     out.otherwise |= exact.1 != cut.1;
                     let to = if whole { cut.1 } else { exact.1 };
-                    if to != NOTHING && to != labels[v] {
+                    if let Some(to) = to {
                         labels[v] = to;
                         moved[v] = true;
                         changed += 1;

@@ -27,11 +27,13 @@ pub struct Settings {
     pub hops: i32,
     pub filter: i32,
     pub cortex: Option<Label>,
-    /// Whether `-t` gave the program's annotation table.
+    /// `-v`: the vertex told of.
     pub watched: Option<i32>,
     pub snapshots: Option<(i32, Vec<u8>)>,
     pub given: Option<Vec<u8>>,
     pub shares: Option<Vec<u8>>,
+    /// Whether an option wrote on standard error.
+    pub spoken: bool,
 }
 
 impl Default for Settings {
@@ -52,8 +54,18 @@ impl Default for Settings {
             snapshots: None,
             given: None,
             shares: None,
+            spoken: false,
         }
     }
+}
+
+/// `EINVAL`.
+const INVALID: i32 = 22;
+
+/// Whether a label's file is there, with `.label` added to a name that has it not.
+fn label_there(name: &[u8]) -> bool {
+    let exists = |n: &[u8]| larmorx_fs_core::files::file_exists(n);
+    exists(name) || exists(&[name, b".label"].concat())
 }
 
 /// What the command line asks for.
@@ -110,7 +122,7 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Result<Parsed,
             }
         }
         if values.len() < count {
-            return Err(missing(p, given));
+            return missing(p, given, &name);
         }
         option(p, &mut s, &name, values, place)?;
         at += 1 + count;
@@ -119,15 +131,24 @@ pub fn parse(p: &mut Process, argv: &[Vec<u8>], place: &Place) -> Result<Parsed,
     Ok(Parsed::Run(Box::new(s)))
 }
 
-/// FS-1689: an option without its value.
-fn missing(p: &mut Process, given: &[u8]) -> End {
+/// FS-1689: an option without its value. FreeSurfer says `(null)` for one that only keeps its value, and the help follows, as
+/// no name comes after it; the others crash it.
+fn missing(p: &mut Process, given: &[u8], name: &str) -> Result<Parsed, End> {
     let text = [NAME, b": the option ", given, b" needs its value after it"].concat();
-    refused(
-        p,
-        &FS_1689,
-        codes::BAD_PARM,
-        &String::from_utf8_lossy(&text),
-    )
+    let text = String::from_utf8_lossy(&text);
+    let kept = match name {
+        "SURF_DIR" => Some("using (null) instead of surf for subdirectory search\n"),
+        "ORIG" => Some("using (null) as original surface\n"),
+        n if n.starts_with('R') => Some("reading precomputed parcellation from (null)...\n"),
+        n if n.starts_with('P') => Some("saving vertex label probability to (null)...\n"),
+        _ => None,
+    };
+    if let Some(told) = kept.filter(|_| p.mode().reproduce()) {
+        p.note(&FS_1689, text);
+        p.put_out(told.as_bytes());
+        return Ok(Parsed::Help);
+    }
+    Err(refused(p, &FS_1689, codes::BAD_PARM, &text))
 }
 
 fn option(
@@ -166,15 +187,16 @@ fn option(
         }
         "MINAREA" => {
             s.least_area = clib::atof(&one) as f32;
+            let told = format!(
+                "setting minimum area threshold for connectivity to {}\n",
+                f("%2.2f", f64::from(s.least_area))
+            );
             if !(0.0..=1.0).contains(&s.least_area) {
+                p.put_out(told.as_bytes());
                 let text = b"mris_ca_label: MIN_AREA_PCT must be in [0,1]\n";
                 return Err(fatal(p, codes::BAD_PARM, text));
             }
-            format!(
-                "setting minimum area threshold for connectivity to {}\n",
-                f("%2.2f", f64::from(s.least_area))
-            )
-            .into_bytes()
+            told.into_bytes()
         }
         "ORIG" => {
             s.original = one.clone();
@@ -190,11 +212,13 @@ fn option(
         }
         "NBRS" => {
             s.hops = whole();
+            s.spoken = true;
             p.put_err(format!("using neighborhood size={}\n", s.hops).as_bytes());
             return Ok(());
         }
         "SEED" => {
             let seed = clib::atoi(&one);
+            s.spoken = true;
             p.set_random_seed(i64::from(seed));
             p.put_err(format!("setting seed for random number generator to {seed}\n").as_bytes());
             return Ok(());
@@ -209,7 +233,20 @@ fn option(
                 .into_bytes()
             }
             b'L' => {
-                let label = p.label_read(None, &file_name(&one, place))?;
+                let file = file_name(&one, place);
+                if !s.spoken && !label_there(&file) {
+                    // (the C library's `perror`, the first to write on standard error, leaves another `errno`)
+                    let e = larmorx_fs_core::io::CFile::open(&file, b"r")
+                        .err()
+                        .unwrap_or(2);
+                    p.put_err(format!("{}\n", clib::strerror(e)).as_bytes());
+                    p.errno = INVALID;
+                    let text = with("mris_ca_label: could not open label file ", &file, "");
+                    p.error_printf(codes::NO_FILE, &text);
+                    p.errno = INVALID;
+                    return Err(fatal(p, codes::NO_FILE, b""));
+                }
+                let label = p.label_read(None, &file)?;
                 let Some(label) = label else {
                     return Err(fatal(p, codes::NO_FILE, b""));
                 };

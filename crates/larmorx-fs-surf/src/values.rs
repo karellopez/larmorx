@@ -181,3 +181,23 @@ pub fn write_values_called(
     }
     Ok(codes::NONE)
 }
+
+/// What a GIFTI file says of each vertex of a surface that has `vertices` of them: its curvature (a shape), its region and
+/// the colours that name them (labels); nothing after a message.
+pub fn read_gifti(
+    p: &mut Process,
+    name: &[u8],
+    vertices: usize,
+) -> Result<Option<crate::surface::Values>, Stop> {
+    gifti::read_onto(p, name, vertices)
+}
+
+/// A region a vertex as a GIFTI file of labels: 0, or the error's code after a message.
+pub fn write_gifti_labels(
+    p: &mut Process,
+    regions: &[i32],
+    table: Option<&larmorx_fs_core::mri::ColorTable>,
+    name: &[u8],
+) -> Result<i32, Stop> {
+    gifti::write_labels(p, regions, table, name)
+}

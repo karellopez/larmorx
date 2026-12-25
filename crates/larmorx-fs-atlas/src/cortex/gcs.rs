@@ -367,7 +367,11 @@ impl Gcs {
                 "a surface atlas without a class of enough examples",
             );
             // (its test for an inverse is given no matrix)
-            return Err(fatal(p, codes::BAD_PARM, b"MatrixInverse(): m1 is null"));
+            return Err(fatal(
+                p,
+                codes::BAD_PARM,
+                b"MatrixInverse: NULL input matrix!\n",
+            ));
         }
         let shared = match last {
             Some(c) if reproduce => Some(self.has_inverse(p, c)?),

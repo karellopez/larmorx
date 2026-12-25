@@ -6890,7 +6890,9 @@ def test_freesurfer_writers_clean_rooms_need_no_more_memory_than_freesurfer(
     call = [program, *line.split()]
     more = {"SUBJECTS_DIR": str(tmp_path)} if program == "mri_vol2vol" else {}
     code, theirs, _ = _original_peak_of(call, tmp_path, **more)
-    cmd = [sys.executable, "-m", "larmorx", "freesurfer", *call]
+    # the clean room by name: with LARMORX_FREESURFER_BIN set, "auto" runs the replica program
+    clean = ["--implementation", "clean-room"]
+    cmd = [sys.executable, "-m", "larmorx", *clean, "freesurfer", *call]
     env = dict(os.environ) | more | ({"FREESURFER_HOME": str(tmp_path)} if more else {})
     mine_code, mib, entry, _ = larmorx_peak(cmd, env, tmp_path, theirs, lambda: None)
     assert code == mine_code == 0

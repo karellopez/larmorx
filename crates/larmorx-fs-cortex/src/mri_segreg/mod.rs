@@ -363,7 +363,7 @@ impl<'a> Run<'a> {
     fn profile(&mut self, r: &mut Ready) -> Result<i32, Stop> {
         let every = self.o.every;
         self.say(&format!("Profiling over 100 iterations, nsubsamp = {every}\n"));
-        let (mut v, _) = chosen(&r.sides, every.max(1) as usize);
+        let (mut v, _) = chosen(&r.sides, every.max(1) as usize, &r.ground.image);
         r.ground.checked(self.p)?;
         let begun = std::time::Instant::now();
         for _ in 0..100 {
@@ -386,7 +386,7 @@ impl<'a> Run<'a> {
         };
         r.ground.checked(self.p)?;
         self.p.put_out(&r.ground.said());
-        let (mut v, places) = chosen(&r.sides, 1);
+        let (mut v, places) = chosen(&r.sides, 1, &r.ground.image);
         let (costs, _) = self.per_vertex(r, &mut v, &places, &r.ground.start)?;
         for k in 0..2 {
             if self.o.sides[k] {
@@ -449,7 +449,7 @@ impl<'a> Run<'a> {
             return Ok(0);
         }
         let every = o.every.max(1) as usize;
-        let (vertices, places) = chosen(&r.sides, every);
+        let (vertices, places) = chosen(&r.sides, every, &r.ground.image);
         let mut s = Search::new(&r.ground, vertices, self.threads);
         let start = r.ground.start.clone();
         let relative = s.relative(self.p, &start)?;

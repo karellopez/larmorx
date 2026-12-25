@@ -231,7 +231,7 @@ impl<'a> Search<'a> {
             }
             q
         };
-        let (vertices, _) = chosen(sides, o.grid_every.max(1) as usize);
+        let (vertices, _) = chosen(sides, o.grid_every.max(1) as usize, &self.ground.image);
         let mut lowest = f64::INFINITY;
         let mut best = *at;
         let said = self.ground.said();

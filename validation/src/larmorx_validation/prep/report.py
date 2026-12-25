@@ -164,7 +164,7 @@ def _functional(rows: Sequence[Mapping[str, Any]]) -> list[str]:
         found: dict[str, dict[str, Mapping[str, Any]]] = {}
         for row in rows:
             same = row["mode"] == mode and (row["step"] == "bold-chain") == chain
-            if same and row["verdict"] != "FAILED":
+            if same:
                 name = row["result"].split(": ")[-1].split(", echo")[0]
                 found.setdefault(name, {})[f"{row['run']} {row['result']}"] = row
         if not found:
@@ -184,7 +184,7 @@ def _functional(rows: Sequence[Mapping[str, Any]]) -> list[str]:
 def write(files: Sequence[Path], folder: Path) -> Path:
     """``comparison.md`` and its numbers (``.json``) in ``folder``."""
     every = [json.loads(line) for f in files for line in Path(f).read_text("utf-8").splitlines()]
-    functional = [r for r in every if r["step"].startswith("bold-")]
+    functional = [r for r in every if r["step"].startswith("bold-") and r["verdict"] != "FAILED"]
     if dirty := {r["larmorx"] for r in every if str(r.get("larmorx", "")).endswith("-dirty")}:
         raise SystemExit(f"rows of a tree with changes that were not committed: {sorted(dirty)}")
     rows = [r for r in every if not r["step"].startswith("bold-") and r["verdict"] != "FAILED"]
@@ -209,7 +209,7 @@ def write(files: Sequence[Path], folder: Path) -> Path:
     text = f"larmorx {', '.join(commits)}; fMRIPrep 25.2.6's recorded runs.\n\n" + "\n".join(lines)
     folder.mkdir(parents=True, exist_ok=True)
     page = folder / "comparison.md"
-    keep = [{k: v for k, v in r.items() if k != "own"} for r in every]
+    keep = [{k: v for k, v in r.items() if k != "own"} for r in [*rows, *functional]]
     (folder / "comparison.json").write_text(json.dumps(keep, indent=0) + "\n", "utf-8")
     old = page.read_text("utf-8") if page.exists() else "<!-- tables -->\n"
     page.write_text(old.split("<!-- tables -->")[0] + "<!-- tables -->\n\n" + text, "utf-8")

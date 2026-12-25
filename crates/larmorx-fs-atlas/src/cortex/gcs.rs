@@ -375,11 +375,13 @@ impl Gcs {
             p.put_out(text.as_bytes());
         }
         let reproduce = p.mode().reproduce();
-        if reproduce && last.is_none() {
+        if last.is_none() {
             p.note(
                 &FS_1684,
                 "a surface atlas without a class of enough examples",
             );
+        }
+        if reproduce && last.is_none() {
             // (its test for an inverse is given no matrix)
             return Err(fatal(
                 p,
@@ -388,7 +390,7 @@ impl Gcs {
             ));
         }
         // (FreeSurfer's test looks at one class's covariance for all of them)
-        let theirs = match last {
+        let mut theirs = match last {
             Some(c) => Some(self.has_inverse(p, c)?),
             _ => None,
         };
@@ -423,7 +425,12 @@ impl Gcs {
                     let m = self.matrix(c);
                     f64::from(p.matrix_determinant(&m))
                 };
-                if now <= 1e-7 || !self.has_inverse(p, c)? {
+                let inverted = self.has_inverse(p, c)?;
+                if last == Some(c) {
+                    // (from here on FreeSurfer's test finds this class's new covariance)
+                    theirs = Some(inverted);
+                }
+                if now <= 1e-7 || !inverted {
                     let (region, _) = p.annotation_to_name(self.class_region[c]);
                     let text = format!(
                         "warning: regularization of node ({node}) label {} failed\n",

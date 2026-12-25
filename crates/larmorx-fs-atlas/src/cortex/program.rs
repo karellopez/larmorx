@@ -927,9 +927,8 @@ fn aseg_at(p: &mut Process, s: &Surface, m: &Mri) -> Result<Vec<i32>, End> {
                 let v = f64::from(v);
                 (if v < 0.0 { v - 0.5 } else { v + 0.5 }) as i64
             });
-            if (0..3).any(|a| v[a] < 0 || v[a] >= dims[a]) {
-                return 0;
-            }
+            // (outside the volume the voxel nearest to it)
+            let v = [0, 1, 2].map(|a| v[a].clamp(0, dims[a] - 1));
             values[((v[2] * dims[1] + v[1]) * dims[0] + v[0]) as usize] as i32
         })
         .collect())

@@ -5417,6 +5417,28 @@ defects! {
         "bbregister --target-volume with --fslmat: FreeSurfer makes FSL's matrix for the subject's orig.mgz, not for the volume the registration is to (another matrix wherever the two grids differ, and an error where the subject has none); larmorx makes it for the volume given by default (rule A), noted; reproduce: FreeSurfer's matrix";
     FS_2354 = "FS-2354", "FreeSurfer", true,
         "tkregister2_cmdl --fslregout and --fsl (and bbregister --fslmat, after all its work) end with an error where FSLOUTPUTTYPE is not set, that is without FSL; larmorx takes FSL's own default, NIFTI_GZ, noted; reproduce: FreeSurfer's error, status 1";
+    FS_2355 = "FS-2355", "FreeSurfer", true,
+        "mri_vol2surf keeps the first kind of points along the normal once another one follows: --projdist and then --projfrac takes the part of the thickness for millimetres, --projdist-max or --projfrac-max and then -avg or a single point gives the largest value; corrected: the last option's kind (reproduce: the first's)";
+    FS_2356 = "FS-2356", "FreeSurfer", true,
+        "mri_vol2surf --projfrac-avg and its like add the step in single precision and stop once the sum passes the end: from 0 to 1 by 0.1 the point at 1 is left out (by 0.2 it is there); corrected: the last point is the end of the range where the steps lead to it (reproduce: left out)";
+    FS_2357 = "FS-2357", "FreeSurfer", true,
+        "mri_vol2surf --projopt fits the first frame alone: a volume of several frames gives one, and --frame with a later one ends with an error after all the work; corrected: every frame, or the one asked for (reproduce: FreeSurfer's)";
+    FS_2358 = "FS-2358", "FreeSurfer", true,
+        "mri_vol2surf --profile, --v2slabel, --vol2surf, --norm-pointset and --closest-vertex with a word that is no number where one must stand go on with what their memory held (a distance of 1e-310, a coordinate system of 32690); larmorx ends with an error in both modes, noted";
+    FS_2359 = "FS-2359", "FreeSurfer", true,
+        "mri_vol2surf --profile and --v2slabel with a range that holds no point (its first distance above its last) sample nothing and write a volume without frames, or 0 at every vertex, with status 0; corrected: an error (status 1)";
+    FS_2360 = "FS-2360", "FreeSurfer", true,
+        "mri_vol2surf --vol2surf with a kind of projection other than 0 and 1 samples the surface itself, whatever distance is given, status 0; corrected: an error (status 1)";
+    FS_2361 = "FS-2361", "FreeSurfer", true,
+        "mri_vol2surf --profile with a sigma of 0 or more takes the derivative per voxel along the normal and divides it by the columns' size: wrong per millimetre where the voxels are not cubes; corrected: by the length each normal has in voxels (the same where the voxels are cubes)";
+    FS_2362 = "FS-2362", "FreeSurfer", true,
+        "mri_vol2surf --reg with a transform that lacks the geometry of one of its two volumes (an .xfm, an .lta without them) takes its matrix for a register.dat's, whatever kind and direction it has: wrong places, status 0; corrected: an error (status 1)";
+    FS_2363 = "FS-2363", "FreeSurfer", true,
+        "mri_vol2surf --srchit, --nvox, --srchits and --trghits whose file cannot be written say so and end with status 0; corrected: status 1, once the output is written";
+    FS_2364 = "FS-2364", "FreeSurfer", true,
+        "mri_vol2surf --closest-vertex with a surface that holds no volume's geometry ends with the library's error (status 252) even for a point in the surface's own coordinates, which need none; corrected: the vertex is found (a point in scanner coordinates: an error, status 1)";
+    FS_2365 = "FS-2365", "FreeSurfer", true,
+        "mri_vol2surf --mask or --cortex with a paint file on another subject's vertices looks the label up on the subject's own surface too and says ERROR when that one has fewer vertices (the values are right, status 0); corrected: nothing said";
     FS_2430 = "FS-2430", "FreeSurfer", true,
         "mris_volmask --cap_distance with a number of 2^31 or more (or inf): no voxel gets a distance and the masks are empty, with status 0; larmorx measures the distances by default, noted; reproduce: the empty masks";
     FS_2431 = "FS-2431", "FreeSurfer", false,

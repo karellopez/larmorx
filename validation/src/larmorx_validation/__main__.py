@@ -109,6 +109,7 @@ PARITY_MODULES = {
     "freesurfer-segreg": "freesurfer_segreg",
     "freesurfer-tkreg": "freesurfer_tkregister2",
     "freesurfer-bbr": "freesurfer_bbregister",
+    "freesurfer-vol2surf": "freesurfer_vol2surf",
     "freesurfer-inflate": "freesurfer_inflate",
     "freesurfer-register": "freesurfer_register",
     "freesurfer-sphere": "freesurfer_sphere",

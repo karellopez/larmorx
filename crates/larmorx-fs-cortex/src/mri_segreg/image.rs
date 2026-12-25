@@ -39,6 +39,20 @@ fn each<const N: usize, T>(bytes: &[u8], f: impl Fn([u8; N]) -> T) -> Vec<T> {
     bytes.as_chunks::<N>().0.iter().map(|&b| f(b)).collect()
 }
 
+/// The voxel of a volume nearest to a place (halves away from 0), when it is inside.
+#[inline]
+pub(crate) fn nearest(extent: [usize; 3], at: [f32; 3]) -> Option<[usize; 3]> {
+    let mut to = [0; 3];
+    for k in 0..3 {
+        let n = extent[k];
+        if !(at[k] > -0.5 && at[k] < n as f32 - 0.5) {
+            return None;
+        }
+        to[k] = ((f64::from(at[k]) + 0.5) as usize).min(n - 1);
+    }
+    Some(to)
+}
+
 impl Image {
     /// A volume's first frame.
     pub fn new(m: &Mri) -> Image {
@@ -86,15 +100,7 @@ impl Image {
     /// The voxel nearest to a place (halves away from 0), when it is inside.
     #[inline]
     pub fn nearest(&self, at: [f32; 3]) -> Option<[usize; 3]> {
-        let mut to = [0; 3];
-        for k in 0..3 {
-            let n = self.extent[k];
-            if !(at[k] > -0.5 && at[k] < n as f32 - 0.5) {
-                return None;
-            }
-            to[k] = ((f64::from(at[k]) + 0.5) as usize).min(n - 1);
-        }
-        Some(to)
+        nearest(self.extent, at)
     }
 
     /// The trilinear value at a place whose nearest voxel is inside (0 elsewhere): the eight voxels' shares in FreeSurfer's

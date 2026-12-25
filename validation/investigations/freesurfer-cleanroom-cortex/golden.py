@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The golden cases of ``crates/larmorx-fs-cortex/tests/segreg.rs`` beside FreeSurfer's ``mri_segreg``: the test writes each case's subject,
+"""The golden cases of ``crates/larmorx-fs-cortex/tests/segreg.rs`` and ``vol2surf.rs`` beside FreeSurfer's programs: the test writes each case's subject,
 volumes, words and answers into a folder, FreeSurfer's program (a black box) runs on the same files, and its status, every line and every
 file are compared (what the machine and the moment say aside).
 
-    FS_CORTEX_GOLDEN_DUMP=<folder> cargo test --release -p larmorx-fs-cortex --test segreg golden
+    FS_CORTEX_GOLDEN_DUMP=<folder> cargo test --release -p larmorx-fs-cortex --test segreg --test vol2surf golden
     PYTHONPATH=validation/src python -P golden.py <folder>
 """
 
@@ -50,10 +50,12 @@ def main() -> int:
             shutil.copytree(case, at, dirs_exist_ok=True)
             shutil.rmtree(at / "mine")
             (at / "o").mkdir()
-            line = ["--target-volume", "@/s/mri/orig.mgh", *words.split()]
-            line = [w.replace("@", folder) for w in line]
+            named = case / "program"
+            program = named.read_text() if named.exists() else "mri_segreg"
+            own = ["--target-volume", "@/s/mri/orig.mgh"] if program == "mri_segreg" else []
+            line = [w.replace("@", folder) for w in [*own, *words.split()]]
             with capped():
-                code, *streams = official("mri_segreg", line, at, {"SUBJECTS_DIR": folder})
+                code, *streams = official(program, line, at, {"SUBJECTS_DIR": folder})
             show = lambda t, folder=folder: steady(t.replace(folder, "@").replace("\0", ""))  # noqa: E731
             theirs = {f.name: f.read_bytes() for f in (at / "o").iterdir()}
         mine = {f.name: f.read_bytes() for f in (case / "mine").iterdir()}
@@ -61,7 +63,8 @@ def main() -> int:
         bad += ["status"] if code != int(status) else []
         bad += sorted(theirs.keys() ^ mine.keys())
         for name in sorted(theirs.keys() & mine.keys()):
-            a = theirs[name] if name.endswith(".mgh") else show(theirs[name].decode()).encode()
+            text = named.exists() or name.endswith(".mgh")  # (another program's files: every byte)
+            a = theirs[name] if text else show(theirs[name].decode()).encode()
             bad += [name] if a != mine[name] else []
         wrong += bool(bad)
         print(case.name, repr(words), ", ".join(bad) or "the same")

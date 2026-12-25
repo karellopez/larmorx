@@ -188,6 +188,8 @@ The changes on `main` since 0.1.0rc1, for the next release.
   instead of minutes. Surfaces (`--annot`, `--slabel`) are not there yet.
 - **FreeSurfer's `mri_segreg`** (`larmorx freesurfer mri_segreg`, `lx.freesurfer.mri_segreg`): a clean room of the program that registers
   a volume by the contrast across the white surface (`bbregister` runs it twice): FreeSurfer's numbers, about ten times faster on one thread.
+- **FreeSurfer's `mri_vol2surf`** (`larmorx freesurfer mri_vol2surf`, `lx.freesurfer.mri_vol2surf`): a clean room of the program fMRIPrep samples every
+  functional series with: FreeSurfer's values and lines, a whole series five times faster on one thread and some twenty times on eight.
 - **FreeSurfer's `bbregister`** (`larmorx freesurfer bbregister`, `lx.freesurfer.bbregister`): a clean room of the script fMRIPrep registers every
   functional series with: FreeSurfer's files, log and lines, the steps as functions of one program, about thirty times faster on one thread.
 - **FreeSurfer's `tkregister2_cmdl`** (`larmorx freesurfer tkregister2_cmdl`, `lx.freesurfer.tkregister2_cmdl`): a clean room under Apache-2.0 (FreeSurfer's

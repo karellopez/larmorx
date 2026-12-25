@@ -3,6 +3,7 @@
 
 use larmorx_core::defects::{FS_1095, FS_1841};
 use larmorx_fs_core::mri::{Mri, types};
+use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
 
 use crate::robust::matrices::{complain, end, say};
@@ -34,8 +35,24 @@ pub(super) fn average(
     say(p, how);
     let mut to = like(p, &images[0], images[0].kind, 1)?;
     to.outside_val = images[0].outside_val;
+    // (images on other grids, which only FreeSurfer averages: `--iscaleonly`, FS-1846)
+    let extent = |m: &Mri| [m.geom.width, m.geom.height, m.geom.depth];
+    let unlike = images.iter().any(|m| extent(m) != extent(&images[0]));
+    if unlike && method == 0 {
+        return begun_again(p, images);
+    }
+    let mut taken = Vec::new();
+    for m in images.iter().filter(|m| extent(m) != extent(&images[0])) {
+        taken.push(by_numbers(p, m, &images[0])?);
+    }
+    let mut others = taken.iter();
     let mut from = Vec::with_capacity(images.len());
     for m in images {
+        let m = if extent(m) == extent(&images[0]) {
+            m
+        } else {
+            others.next().unwrap_or(m)
+        };
         from.push(Reading::of(p, m, 0)?);
     }
     let n = images.len();
@@ -44,7 +61,9 @@ pub(super) fn average(
         rows.resize(n, Vec::new());
         for (row, from) in rows.iter_mut().zip(&from) {
             row.resize(count, 0.0);
-            from.read(k, row);
+            if from.count() >= k + count {
+                from.read(k, row);
+            }
         }
     };
     match method {
@@ -100,6 +119,64 @@ pub(super) fn average(
         _ => {
             p.note(&FS_1841, "the robust mean of all voxels");
             together(p, &mut to, &from, saturation, threads)?;
+        }
+    }
+    Ok(to)
+}
+
+/// FreeSurfer's running mean of images of several extents: at one that is not like the mean so far the mean is
+/// lost, and begins again from 0 with the next image, as if it held all those before.
+fn begun_again(p: &mut Process, images: &[Mri]) -> Result<Mri, Stop> {
+    let extent = |m: &Mri| [m.geom.width, m.geom.height, m.geom.depth];
+    let mut mean: Option<Mri> = None;
+    for (j, m) in (0..).zip(images) {
+        let mut to = match mean.take() {
+            Some(to) if extent(&to) != extent(m) => {
+                let what = b"MRIaverage: incompatible volume dimensions";
+                p.error_printf(codes::UNSUPPORTED, what);
+                continue;
+            }
+            Some(to) => to,
+            None => like(p, m, m.kind, 1)?,
+        };
+        let [w, h, d] = extent(m);
+        for z in 0..d {
+            for y in 0..h {
+                for x in 0..w {
+                    let v = p.mri_get_vox_val(m, x, y, z, 0, 0)?;
+                    let so_far = f64::from(p.mri_get_vox_val(&to, x, y, z, 0, 0)?);
+                    let j = f64::from(j);
+                    let v = ((so_far * j + f64::from(v)) / (j + 1.0)) as f32;
+                    p.mri_set_vox_val(&mut to, x, y, z, 0, v, 0)?;
+                }
+            }
+        }
+        to.dof += 1;
+        mean = Some(to);
+    }
+    let what =
+        "mri_robust_template: the last input is not like the others (FreeSurfer crashes here)";
+    match mean {
+        Some(to) => Ok(to),
+        None => Err(end(p, what)),
+    }
+}
+
+/// The voxels of an image by their numbers as another image counts them (past its end FreeSurfer reads whatever
+/// is there).
+fn by_numbers(p: &mut Process, m: &Mri, first: &Mri) -> Result<Mri, Stop> {
+    let mut to = like(p, first, m.kind, 1)?;
+    let (g, own) = (&first.geom, &m.geom);
+    let (w, h, d) = (own.width, own.height, own.depth);
+    for z in 0..g.depth {
+        for y in 0..g.height {
+            for x in 0..g.width {
+                let k = x + w * (y + h * z);
+                if k < w * h * d {
+                    let v = p.mri_get_vox_val(m, k % w, k / w % h, k / w / h, 0, 0)?;
+                    p.mri_set_vox_val(&mut to, x, y, z, 0, v, 0)?;
+                }
+            }
         }
     }
     Ok(to)

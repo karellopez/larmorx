@@ -14,7 +14,7 @@ use std::time::Instant;
 
 use larmorx_core::defects::{
     FS_1082, FS_1083, FS_1084, FS_1085, FS_1086, FS_1087, FS_1088, FS_1089, FS_1090, FS_1091,
-    FS_1092, FS_1093, FS_1094, FS_1096, FS_1097, FS_1840, FS_1844, FS_1845,
+    FS_1092, FS_1093, FS_1094, FS_1096, FS_1097, FS_1840, FS_1844, FS_1845, FS_1846,
 };
 use larmorx_core::glibc_random::GlibcRandom;
 use larmorx_core::math::Libm;
@@ -762,8 +762,9 @@ impl Work<'_> {
             }
         }
         self.mapped.clear();
+        let apart = o.intensity_only && self.apart(p);
         for i in 0..self.inputs.len() {
-            let mut to = if o.intensity_only {
+            let mut to = if o.intensity_only && !apart {
                 self.inputs[i].image.clone()
             } else {
                 self.moved(p, i, nearest, None)?
@@ -816,6 +817,27 @@ impl Work<'_> {
         }
         p.copy_pulse_parameters(&input.image, &mut to);
         Ok(to)
+    }
+
+    /// Whether inputs of which the intensities alone are compared lie on grids of their own, and have to be
+    /// brought together (FreeSurfer averages them voxel by voxel, FS-1846).
+    fn apart(&self, p: &mut Process) -> bool {
+        let first = &self.inputs[0].image.geom;
+        let other = self.inputs[1..].iter().any(|i| {
+            let mut grids = [VolGeom::default(), VolGeom::default()];
+            p.get_vol_geom(first, &mut grids[0]);
+            p.get_vol_geom(&i.image.geom, &mut grids[1]);
+            p.vg_is_not_equal_thresh(&grids[0], &grids[1], 1e-4) != 0
+        });
+        if other {
+            let how = if p.mode().reproduce() {
+                "voxel by voxel"
+            } else {
+                "the images where they lie"
+            };
+            p.note(&FS_1846, how);
+        }
+        other && !p.mode().reproduce()
     }
 
     /// An average of the inputs in the template's space.
@@ -1012,7 +1034,8 @@ impl Work<'_> {
             say(p, "    -- averaging without alignment (iscale only)");
             let grid = header(p, &self.inputs[0].image)?;
             for i in 0..n {
-                let map = array(p, &IDENTITY, &self.inputs[i].image, &grid)?;
+                let kind = lta_type::LINEAR_RAS_TO_RAS;
+                let map = array_of(p, &IDENTITY, &self.inputs[i].image, &grid, kind)?;
                 self.maps.push(map);
             }
             return Ok(());

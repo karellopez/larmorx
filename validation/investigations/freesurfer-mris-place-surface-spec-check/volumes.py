@@ -42,13 +42,17 @@ def bright(t1: np.ndarray, wm: np.ndarray) -> tuple[np.ndarray, int]:
     return label, n
 
 
-def prepared(t1: np.ndarray, wm: np.ndarray, kind: str, mid_gray: float) -> dict[str, np.ndarray]:
+def prepared(
+    t1: np.ndarray, wm: np.ndarray, kind: str, mid_gray: float, restore: bool = False
+) -> dict[str, np.ndarray]:
     """``out`` (``--outvol``), ``targets`` and ``moves``, the volumes of the targets and of the movement."""
     v, n = clip(t1, wm)
     label, m = bright(v, wm)
     print(f"MRIclipBrightWM(): nthresh={n}, wmmin=5, clip=110 \nMRIfindBrightNonWM(): {m} bright non-wm voxels segmented.")  # fmt: skip
     if kind == "white":
         out = np.where((label == BRIGHT) | (label == BORDER), 0, v).astype(np.uint8)
+        if restore:  # --restore-255: a voxel somebody set to 255 counts as white matter
+            out[t1 == 255] = 110
         return {"out": out, "targets": out, "moves": out}
     gray = np.uint8(min(255.0, max(0.0, np.float32(mid_gray))) + 0.5)
     out = np.where(label == BORDER, gray, v).astype(np.uint8)

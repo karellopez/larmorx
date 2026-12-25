@@ -424,6 +424,30 @@ coding, multi-scan and progressive decoding, block smoothing, `jmemnobs.c`'s mem
   files written); the differential probe `validation/probes/fs-jpeg` against IJG 6b built from its
   release and FreeSurfer 8.2.0's `libjpeg.a` (README there).
 
+## ITK's image formats (`src/itk_image/`, `src/nifti/itk/text.rs`; the ANTs programs' track, 2026-12-24)
+
+Ported from ITK v5.4.5 (Apache-2.0) and the libraries it bundles, as ANTs 2.6.5's build has them. The
+comparisons are the parity suite `ants-image-formats` (`docs/validation/ants-image-formats.md`); what
+ITK does wrong is in `docs/findings/itk-image-formats.md` (ITK-126 to ITK-146).
+
+| larmorx | Upstream | Licence |
+|---|---|---|
+| `mod.rs`: `reader_of`, `writer_of`, `READERS`, `read_header`, `read`, `write` | `ObjectFactoryBase`'s order in ANTs' `itkImageIOFactoryRegisterManager.h`, `Modules/IO/ImageBase/src/itkImageIOFactory.cxx`, `itkImageIOBase.cxx` (`HasSupportedReadExtension`), `include/itkImageFileReader.hxx`, `itkImageFileWriter.hxx` | Apache-2.0 |
+| `dictionary.rs`; `nifti/itk/dictionary.rs` | `itkMetaDataDictionary`, `itkMetaDataObject`; `itkNiftiImageIO.cxx` (`SetImageIOMetadataFromNIfTI`) | Apache-2.0 |
+| `stream.rs` | what `std::istream` extraction does with text (ISO C++ 27.7.2, 22.4.2.1; libstdc++'s results by black-box runs) | larmorx's own |
+| `meta.rs` | `Modules/IO/Meta/src/itkMetaImageIO.cxx`; MetaIO (`metaImage.cxx`, `metaObject.cxx`, `metaUtils.cxx`) | Apache-2.0; BSD-3-Clause |
+| `nrrd.rs` | `Modules/IO/NRRD/src/itkNrrdImageIO.cxx`; NrrdIO (Teem 1.11.1: `parseNrrd.c`, `formatNRRD.c`, `write.c`, `encoding*.c`, `keyvalue.c`) | Apache-2.0; Zlib (altered) |
+| `mgh.rs` | the remote module `MGHIO` (`itkMGHImageIO.cxx`) | Apache-2.0 |
+| `vtk.rs`, `gipl.rs`, `mrc.rs`, `stimulate.rs`, `bmp.rs`, `biorad.rs` | `itkVTKImageIO.cxx`, `itkGiplImageIO.cxx`, `itkMRCImageIO.cxx` with `itkMRCHeaderObject.cxx`, `itkStimulateImageIO.cxx`, `itkBMPImageIO.cxx`, `itkBioRadImageIO.cxx` | Apache-2.0 |
+| `hdf5.rs` | `itkHDF5ImageIO.cxx`, over `larmorx-hdf5` | Apache-2.0 |
+| `png.rs` | `itkPNGImageIO.cxx`; libpng 1.6.43 (`pngrtran.c`'s expansions, `pngwutil.c`'s filter heuristic, `pngset.c`, `png.c`'s number text) | Apache-2.0; libpng-2.0 (altered) |
+| `jpeg.rs` | `itkJPEGImageIO.cxx`; IJG's libjpeg 9f (`jcparam.c`'s progression, `jcphuff.c`, `jchuff.c`'s optimal tables, `jcmarker.c`), over `src/jpeg/` | Apache-2.0; IJG (altered) |
+| `tiff.rs` | `itkTIFFImageIO.cxx`, `itkTIFFReaderInternal.cxx`, `itkLSMImageIO.cxx`; libtiff 4.0.3 (`tif_dirwrite.c`'s layout, `tif_packbits.c`, `tif_lzw.c`, `tif_zip.c`, `tif_predict.c`) | Apache-2.0; libtiff (altered) |
+| `nifti/itk/text.rs` | nifti_clib in ITK (`nifti1_io.c`: `nifti_image_to_ascii`, `escapize_string`, `nifti_mat44_inverse`, `nifti_mat44_to_orientation`) | public domain |
+| `../larmorx-hdf5/src/write` (`write_array`, integers) | HDF5 1.12.1, as that crate's `PROVENANCE.md` says | BSD-3-Clause |
+
+Deflate is zlib-rs's (through `flate2`), whose level 2 gives the bytes of ITK's zlib-ng on x86-64.
+
 ## TIFF: libtiff 3.6.1's reader and writer (`src/tiff/`; FreeSurfer's foundations, track C relay 32, 2026-11-16)
 
 Translated from libtiff 3.6.1 (`tiff-v3.6.1.tar.gz`, SHA-256

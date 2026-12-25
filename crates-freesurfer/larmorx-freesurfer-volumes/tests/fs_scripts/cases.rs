@@ -1246,18 +1246,28 @@ pub fn cwd_of(case: &Case, dir: &Path) -> PathBuf {
 
 /// Runs case `k` with the port in `dir` (the fixture there): its status and both streams.
 pub fn run_port(dir: &Path, k: usize, mode: UpstreamDefects) -> (u8, Vec<u8>, Vec<u8>) {
-    let case = cases().swap_remove(k);
-    let pairs: Vec<(String, String)> = env_of(&case, dir)
+    run_port_in(dir, &cases().swap_remove(k), mode, true)
+}
+
+/// [`run_port`] of `case`, `FREESURFER_HOME` taken out where not `home`.
+fn run_port_in(
+    dir: &Path,
+    case: &Case,
+    mode: UpstreamDefects,
+    home: bool,
+) -> (u8, Vec<u8>, Vec<u8>) {
+    let pairs: Vec<(String, String)> = env_of(case, dir)
         .into_iter()
+        .filter(|(k, _)| home || k != "FREESURFER_HOME")
         .filter_map(|(k, v)| v.map(|v| (k, v)))
         .collect();
     let settings = Settings {
         threads: 1,
         mode,
         env: Environment::from_pairs(pairs),
-        dir: Some(cwd_of(&case, dir)),
+        dir: Some(cwd_of(case, dir)),
     };
-    let args = args_of(&case, dir);
+    let args = args_of(case, dir);
     let run = larmorx_freesurfer_volumes::PROGRAMS
         .iter()
         .find(|p| p.name == case.prog)
@@ -1621,7 +1631,43 @@ pub fn run_case(k: usize, mode: UpstreamDefects) -> (String, Vec<String>) {
     let (status, out, err) = run_port(&dir, k, mode);
     let env = Environment::default();
     let uname = larmorx_freesurfer_volumes::script::uname_a(&env);
-    (outcome(&dir, status, &out, &err, &uname), notices(&err))
+    let mut ids = notices(&err);
+    // (FS-2023, FreeSurfer's scripts asking for its folder, goes without a notice)
+    if mode == UpstreamDefects::Fix && cases()[k].env.iter().any(|(n, _)| *n == "FREESURFER_HOME") {
+        ids.push("FS-2023".to_owned());
+    }
+    (outcome(&dir, status, &out, &err, &uname), ids)
+}
+
+/// Case `k` with the port's default, with and without `FREESURFER_HOME` (FS-2023): both texts, the
+/// folder's own name in them left out (`None`: the case sets the variable itself, or fails with it).
+pub fn without_installation(k: usize) -> Option<(String, String)> {
+    let case = cases().swap_remove(k);
+    if case.env.iter().any(|(n, _)| *n == "FREESURFER_HOME") {
+        return None;
+    }
+    let run = |home: bool| {
+        let d = tempfile::tempdir().expect("a folder");
+        let dir = d.path().join("case");
+        std::fs::create_dir(&dir).expect("a folder");
+        copy_fixture(&dir);
+        let (status, mut out, err) = run_port_in(&dir, &case, UpstreamDefects::Fix, home);
+        let uname = larmorx_freesurfer_volumes::script::uname_a(&Environment::default());
+        // (the script's own name, in its output and its logs: with its folder where there is an
+        // installation)
+        let bin = format!("{}/fsh/bin/", dir.to_string_lossy());
+        let bare = |b: &[u8]| String::from_utf8_lossy(b).replace(&bin, "").into_bytes();
+        out = bare(&out);
+        for p in walk(&dir) {
+            if p.extension().is_some_and(|e| e == "log") {
+                let b = std::fs::read(&p).expect("a log");
+                std::fs::write(&p, bare(&b)).expect("a log");
+            }
+        }
+        (status, outcome(&dir, status, &out, &err, &uname))
+    };
+    let (status, with) = run(true);
+    (status == 0).then(|| (with, run(false).1))
 }
 
 /// The golden cases (cases where FreeSurfer has no defect: the default gives its outputs on every

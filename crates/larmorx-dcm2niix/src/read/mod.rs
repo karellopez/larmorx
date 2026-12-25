@@ -34,7 +34,7 @@ use crate::text::Text;
 use frames::Frames;
 use remap::Remap;
 use value::Value;
-pub(crate) use value::atof;
+pub(crate) use value::{atof, atoi};
 use window::Window;
 pub(crate) use window::held;
 

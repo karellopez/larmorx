@@ -2,8 +2,8 @@
  "environment": {
   "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
   "larmorx": "0.1.0rc1",
-  "larmorx_commit": "4603bd381f18",
-  "larmorx_testdata_commit": "52e371aab0ac",
+  "larmorx_commit": "293e76772508",
+  "larmorx_testdata_commit": "c9e326c56e38",
   "logical_cpus": 32,
   "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
   "packages": {
@@ -16,15 +16,15 @@
  "oracle_cache": {
   "differences": 0,
   "fresh": {
-   "above one thread: not yet 3 identical runs": 10,
    "ended by a signal, SIGABRT (never stored)": 1,
-   "ended by a signal, SIGSEGV (never stored)": 2
+   "ended by a signal, SIGSEGV (never stored)": 2,
+   "not in the cache yet": 3
   },
   "location": "<workspace>/oracles/cache",
   "mode": "use",
-  "ran": 13,
-  "saved_seconds": 0.3,
-  "served": 14
+  "ran": 6,
+  "saved_seconds": 1.0,
+  "served": 24
  },
  "reference": "MultiplyImages from ANTs v2.6.5 (fdce4d2f84) on ITK v5.4.5 (f51594ad88), x86_64-conda-linux-gnu-g++ (conda-forge gcc 14.3.0-20) 14.3.0, the binary built by `scripts/build_ants_oracle.sh`",
  "results": [
@@ -46,7 +46,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.257,
+   "seconds": 0.26,
    "status": "pass"
   },
   {
@@ -67,7 +67,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.138,
+   "seconds": 0.259,
    "status": "pass"
   },
   {
@@ -88,7 +88,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.136,
+   "seconds": 0.232,
    "status": "pass"
   },
   {
@@ -109,7 +109,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.177,
+   "seconds": 0.205,
    "status": "pass"
   },
   {
@@ -130,7 +130,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.021,
+   "seconds": 0.035,
    "status": "pass"
   },
   {
@@ -151,7 +151,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.014,
+   "seconds": 0.034,
    "status": "pass"
   },
   {
@@ -172,7 +172,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.048,
+   "seconds": 0.084,
    "status": "pass"
   },
   {
@@ -193,7 +193,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.05,
+   "seconds": 0.07,
    "status": "pass"
   },
   {
@@ -214,7 +214,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.022,
+   "seconds": 0.051,
    "status": "pass"
   },
   {
@@ -235,7 +235,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.03,
+   "seconds": 0.05,
    "status": "pass"
   },
   {
@@ -256,7 +256,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.956,
+   "seconds": 1.076,
    "status": "pass"
   },
   {
@@ -277,7 +277,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.817,
+   "seconds": 1.143,
    "status": "pass"
   },
   {
@@ -298,7 +298,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.148,
+   "seconds": 0.095,
    "status": "pass"
   },
   {
@@ -319,7 +319,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.185,
+   "seconds": 0.084,
    "status": "pass"
   },
   {
@@ -340,7 +340,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.096,
+   "seconds": 0.031,
    "status": "pass"
   },
   {
@@ -361,7 +361,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.122,
+   "seconds": 0.049,
    "status": "pass"
   },
   {
@@ -382,7 +382,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.108,
+   "seconds": 0.03,
    "status": "pass"
   },
   {
@@ -403,7 +403,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.227,
+   "seconds": 0.023,
    "status": "pass"
   },
   {
@@ -424,7 +424,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.225,
+   "seconds": 0.019,
    "status": "pass"
   },
   {
@@ -445,7 +445,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.465,
+   "seconds": 0.056,
    "status": "pass"
   },
   {
@@ -466,7 +466,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.446,
+   "seconds": 0.03,
    "status": "pass"
   },
   {
@@ -487,7 +487,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.26,
+   "seconds": 0.031,
    "status": "pass"
   },
   {
@@ -500,7 +500,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.044,
+   "seconds": 0.059,
    "status": "both-error"
   },
   {
@@ -513,8 +513,71 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.027,
+   "seconds": 0.057,
    "status": "both-error"
+  },
+  {
+   "case": "product/dim1",
+   "category": "product",
+   "checks_passed": 9,
+   "checks_total": 9,
+   "failed_checks": [],
+   "measured": {
+    "affine": "0.0e+00",
+    "data type": "float32",
+    "header (every field)": 0,
+    "values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0,
+    "bit-identical": 0,
+    "header bytes identical": "True"
+   },
+   "seconds": 0.161,
+   "status": "pass"
+  },
+  {
+   "case": "product/dim1-of-slice",
+   "category": "product",
+   "checks_passed": 9,
+   "checks_total": 9,
+   "failed_checks": [],
+   "measured": {
+    "affine": "0.0e+00",
+    "data type": "float32",
+    "header (every field)": 0,
+    "values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0,
+    "bit-identical": 0,
+    "header bytes identical": "True"
+   },
+   "seconds": 0.206,
+   "status": "pass"
+  },
+  {
+   "case": "components/vectors-1d",
+   "category": "components",
+   "checks_passed": 9,
+   "checks_total": 9,
+   "failed_checks": [],
+   "measured": {
+    "affine": "0.0e+00",
+    "data type": "float32",
+    "header (every field)": 0,
+    "values (bit-identical)": 0
+   },
+   "reason": "",
+   "reported": {
+    "D13 fix pass": 0,
+    "bit-identical": 0,
+    "header bytes identical": "True"
+   },
+   "seconds": 0.151,
+   "status": "pass"
   },
   {
    "case": "errors/dimension-5",
@@ -526,7 +589,7 @@
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.011,
+   "seconds": 0.015,
    "status": "both-error"
   },
   {
@@ -547,7 +610,7 @@
     "bit-identical": 0,
     "header bytes identical": "True"
    },
-   "seconds": 0.036,
+   "seconds": 0.025,
    "status": "pass"
   },
   {
@@ -556,11 +619,11 @@
    "checks_passed": 1,
    "checks_total": 1,
    "failed_checks": [],
-   "reason": "ANTs killed by signal 11: ; larmorx exit 1: Bad direction, determinant is 0. Refusing to change direction from the identity to [[-0.0, 0.0], [0.0, -1.0]] file /tmp/lx-difftest-inputs_5p4yarix/case/ants-multiply-images/singular-direction/a.nii.gz",
+   "reason": "ANTs killed by signal 11: ; larmorx exit 1: Bad direction, determinant is 0. Refusing to change direction from the identity to [[-0.0, 0.0], [0.0, -1.0]] file /tmp/lx-difftest-inputs_z6pj8b25/case/ants-multiply-images/singular-direction/a.nii.gz",
    "reported": {
     "D13 fix pass": 0
    },
-   "seconds": 0.046,
+   "seconds": 0.07,
    "status": "both-error"
   }
  ],
@@ -569,7 +632,7 @@
   "both-error": 4,
   "expected-divergence": 0,
   "fail": 0,
-  "pass": 23,
+  "pass": 26,
   "skipped": 0
  },
  "tier": "standard"

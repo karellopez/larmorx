@@ -1,0 +1,89 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mri_vol2surf and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mri_vol2surf"
+title = "a volume read at the vertices of a surface"
+does = "Reads a volume at the vertices of a subject's surface, or along their normals, on that subject's surface or another's."
+about = """
+Each vertex, or points between the white and pial surfaces on its normal, is taken through the registration into the volume, and the
+volume's value there is the vertex's; several points are averaged, or their largest value taken. The values may then move to the
+vertices of another subject or of `fsaverage`.
+
+fMRIPrep samples every functional series with it, recon-all the intensities on both sides of the white surface (inside
+`pctsurfcon`)."""
+spec = "specs/mri_vol2surf.md"
+records = ["freesurfer-mri-vol2surf"]
+returns = "One value a vertex (`output`): an array `(vertices,)`, or `(vertices, frames)` of a series. A name in `.gii` or `.mgh` gives that format."
+subjects = true
+example = """
+r = lx.freesurfer.mri_vol2surf("bold.nii.gz", "lh", reg="boldref2fsnative.lta", interp="trilinear",
+                               projfrac_avg=(0, 1, 0.2), srcsubject="sub-01", trgsubject="fsaverage",
+                               subjects_dir="derivatives/freesurfer")
+r.output.shape                                                         # (163842, time points)
+"""
+
+[options]
+"--mov, --src, --srcvol" = { is = "volume: The volume.", name = "volume", main = true }
+"--hemi" = { is = "str: The hemisphere.", name = "hemisphere", choices = ["lh", "rh"], main = true }
+"--o, --out" = { is = "overlay: The values.", name = "output", out = true, main = true }
+"--reg, --srcreg" = "transform: The registration from the volume to the subject's anatomy: a `register.dat`, or a transform in either direction. This or `regheader` is needed."
+"--regheader" = "str: The subject, whose scanner coordinates and the volume's are taken as the same."
+"--ref" = "str: That subject's volume (`orig.mgz`)."
+"--mni152reg" = "flag: The registration of MNI152's 2 mm template to `fsaverage`, from FreeSurfer's folder."
+"--rot" = "float float float: Rotations applied after the registration, in degrees."
+"--trans" = "float float float: Translations applied after it, in mm."
+"--srcsubject" = "str: The subject, instead of the one the registration names."
+"--surf" = "str: The surface, by its name in the subject's folder (`white`)."
+"--inflated" = "flag: The inflated surface."
+"--projfrac" = "float: Reads at this part of the thickness along the normal."
+"--projdist" = "float: Reads at this distance along the normal, in mm."
+"--projfrac-avg" = "float float float: Averages the points from the first to the second part of the thickness, in steps of the third."
+"--projfrac-max" = "float float float: The largest value of those points."
+"--projdist-avg" = "float float float: Averages the points from the first to the second distance, in steps of the third."
+"--projdist-max" = "float float float: The largest value of those."
+"--thickness" = "str: The thickness, by its name in the subject's folder (`thickness`)."
+"--projopt" = "str: The gray matter's value by least squares from the voxels' parts of gray and white matter: the name's beginning of the volumes of those parts."
+"--interp" = { is = "str: How a value between voxels is made (`nearest`).", choices = ["nearest", "trilinear", "sinc", "cubic"] }
+"--float2int" = { is = "str: How a point becomes a voxel (`round`).", choices = ["round", "floor", "tkreg"] }
+"--fixtkreg" = { is = "flag: Mends a registration made for `tkreg`'s way (it does).", off = "--nofixtkreg" }
+"--use-new" = "flag: The second way to read the volume, which knows voxel-shift maps."
+"--vsm" = { is = "volume: A voxel-shift map: the volume's distortion is corrected while it is read.", name = "voxel_shift_map" }
+"--vsm-pedir" = "int: The axis of that map: 1, 2 (it is) or 3, negative for the other direction."
+"--vsm-reg" = "file: The registration of that map to the volume."
+"--fwhm" = "float: The volume is smoothed first, by so many mm."
+"--surf-fwhm" = "float: The values are smoothed on the surface, by so many mm."
+"--trgsubject" = "str: The subject whose vertices get the values (`fsaverage`), or `ico` for an icosahedron."
+"--icoorder" = "int: The order of that icosahedron (7: 163842 vertices)."
+"--surfreg" = "str: The registration of the two subjects' surfaces (`sphere.reg`)."
+"--mapmethod" = { is = "str: Whether every vertex of the source counts (`nnfr`, it does) or each target takes its nearest alone (`nnf`).", choices = ["nnfr", "nnf"] }
+"--hash, --usehash" = { is = "flag: Finds the nearest vertices with a table (it does).", off = "--nohash" }
+"--cortex" = "flag: 0 outside the cortex."
+"--mask" = "label: 0 outside this label."
+"--frame" = "int: One frame of the volume alone."
+"--scale" = "float: Every value times this number."
+"--out_type, --ofmt" = "str: The output's format, when its name does not say it (`paint`: a paint file)."
+"--src_type, --srcvol_type, --srcfmt" = "str: The volume's format, when its name does not say it."
+"--default_type" = "str: The format of names that say nothing."
+"--reshape" = { is = "flag: Gives the output several columns and slices, for formats that hold no long rows.", off = "--noreshape" }
+"--reshape3d" = "flag: The shape 42 x 47 x 83, for the 163842 vertices of `fsaverage`."
+"--rf" = "int: The slices of that shape."
+"--rft" = "int: About so many slices (20)."
+"--srchit, --srchitvol" = { is = "volume: How many vertices each voxel was read for.", name = "voxel_hits", out = true }
+"--srchit_type, --srchitvol_type, --srchitfmt" = "str: The format of that volume."
+"--nvox" = { is = "text: How many voxels were read, as text.", out = true }
+"--srchits" = "file: How many target vertices each source vertex gave its value to, as a paint file."
+"--trghits" = "file: How many source vertices each target vertex got a value from, as a paint file."
+"--srcsynth" = "int: Noise from this seed instead of the volume's values."
+"--srcsynth-index" = "flag: The voxels' numbers instead of the volume's values."
+"--seedfile" = "file: The seed is written to this file."
+"--copy-ctab" = "flag: The output gets the volume's colour table."
+"--vg-thresh" = "float: How far two volumes' geometries may differ and count as the same (0.001)."
+
+[left_out]
+"--sd" = "`subjects_dir`"
+"--projfrac-int, --projdist-int" = "`projfrac_avg` and `projdist_avg`, by an older name"
+"--no-reshape, --dontusehash" = "`reshape=False` and `hash=False`"
+"--v2slabel, --profile, --vol2surf, --norm-pointset, --closest-vertex" = "programs of their own: use the command line"
+"--srcoldreg, --srcwarp" = "read, and without an effect"
+"--v, --debug" = "what the program says of one vertex, and of its options"
+"--help, --version" = "FreeSurfer's texts"

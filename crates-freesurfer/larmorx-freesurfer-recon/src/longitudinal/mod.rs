@@ -245,7 +245,7 @@ pub(crate) fn run(sh: &mut Sh, to: &[&Log], timed: bool, cmd: &[String]) -> u8 {
 
 /// The head of a script's own log, printed too.
 pub(crate) fn head(sh: &mut Sh, own: &Log, title: &str, version: &str, args: &[String]) -> Flow {
-    let home = sh.var_or_stop("FREESURFER_HOME")?;
+    let home = sh.home(false)?;
     sh.append_say(own, title)?;
     let d = sh.date();
     sh.tee_say(own, &d);
@@ -258,7 +258,7 @@ pub(crate) fn head(sh: &mut Sh, own: &Log, title: &str, version: &str, args: &[S
     line.extend(args.iter().cloned());
     sh.tee_echo(own, &line);
     sh.tee_say(own, "");
-    let (_, stamp) = sh.cat(&format!("{home}/build-stamp.txt"));
+    let stamp = sh.build_stamp(&home);
     sh.tee(own, &stamp);
     sh.tee_echo(own, &[version.to_owned()]);
     let u = sh.uname_a();

@@ -71,11 +71,12 @@ n x n x n evenly spread points, the middles of its n x n x n parts (n: `-voxel-s
 the number of points inside, a half one as a half, over n^3.
 
 - `-weighted`: times the region's value.
-- `-gaussian <scale>`: times exp(-(d / s)^2 / 2), s the vertex's thickness (the distance between its places on the
-  two surfaces) times *scale*, d the distance of the voxel's centre to *surface*: exact up to 3 times the largest s,
+- `-gaussian <scale>`: times exp(-(d / s)^2 / 2), s the vertex's thickness (the distance between its places on the two
+  surfaces) times *scale*, d the distance of the voxel's centre to *surface*: exact up to 3 times the largest s,
   farther ones as `specs/wb-create-signed-distance-volume.md` approximates them (exact limit 3 times the largest s,
-  approximate limit 20 mm, 3 times the largest s for the rest). When the largest s is 0: `exact limit must be
-  positive`.
+  approximate limit 20 mm, 3 times the largest s for the rest). At a vertex whose own s is 0 every voxel away from the
+  surface counts 0, and one whose middle lies on it NaN, and so the vertex. When the largest s is 0: `exact limit must
+  be positive`.
 
 ### 4.3 The values
 
@@ -112,11 +113,14 @@ that holds a ball of the thickness's radius around the vertex.
 
 ## 6. Judging a clean room
 
-The replica gives Workbench's files byte for byte, whatever the number of threads. For a clean room, proposed, on the
-suite's lines and three functional series: `-enclosing` the same; `-trilinear` and `-cubic` within 1e-5 of the column's
-range; the ribbon's weights within one point (1 / (2 n^3)) for at most 1 in 1,000 voxels and the same for the others
-(a point exactly on a face may fall either way), and its values within 1e-4 of the column's range but for those
-vertices; the same vertices without data.
+Decided 2026-12-24 (`specs/wb-command.md` §10), on the suite's lines and three functional series: `-enclosing` the
+same; `-trilinear`, `-cubic` and `-myelin-style` within 1e-5 of the column's range; `-ribbon-constrained` within 1e-4
+of it; the same vertices without data. In the files of §4.4 the same voxels and weights (to their six digits). Ties: a
+point of a voxel that stands on a face of the polyhedron may fall either way, so a weight may differ by as many points
+as stand on faces (1 / n^3 each) and the value by what they can move it; a place exactly at the end of the volume
+(0.01 voxels beyond the outermost centre) has a value or 0; for `-myelin-style` a voxel exactly at one of the two
+limits; after `-dilate-missing` those of `-metric-dilate`. At most 1 vertex, and 1 voxel in a table of weights, in
+1,000. The replica gives Workbench's files byte for byte, whatever the number of threads.
 
 Speed (first estimates, busy machine; 123,004 vertices, 240 volumes of 50 x 54 x 39 voxels): fMRIPrep's call: Workbench
 21.4 s on one thread, 10.8 s on eight; most of it is the polyhedra (12 s on one thread, asked point by point), then

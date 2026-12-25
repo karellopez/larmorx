@@ -38,7 +38,7 @@ from larmorx_validation.freesurfer import files as fsfiles
 from larmorx_validation.freesurfer.cli import _recording
 from larmorx_validation.freesurfer.package import base
 from larmorx_validation.freesurfer.recording import ENV_FILE, Recording, Step, skipped
-from larmorx_validation.freesurfer.replay import VARIES, _keep, _names, _remap
+from larmorx_validation.freesurfer.replay import VARIES, _keep, _names, _remap, rebuild
 
 #: The name of FreeSurfer's home inside a tree.
 HOME = "home"
@@ -149,7 +149,10 @@ def make_tree(args: argparse.Namespace) -> int:
             dst.symlink_to(src)
             counts["links"] += 1
             continue
-        text, owner = wrapper(src, own.get(src.name), mode, in_part.get(src.name, []))
+        own_mode = (
+            f"--upstream-defects fix --rounding {args.rounding}" if src.name in args.fix else mode
+        )
+        text, owner = wrapper(src, own.get(src.name), own_mode, in_part.get(src.name, []))
         dst.write_text(text)
         dst.chmod(0o755)
         counts[owner] += 1
@@ -163,6 +166,7 @@ def make_tree(args: argparse.Namespace) -> int:
                 "official": str(fs),
                 "defects": args.defects,
                 "rounding": args.rounding,
+                "with the default whatever defects says": args.fix,
                 "builds": builds,
                 "note": args.note,
                 "larmorx": sorted(n for n in own if n not in unknown),
@@ -202,7 +206,9 @@ def run_head(args: argparse.Namespace) -> int:
     if out.exists():
         print(f"{out} exists already: give a new folder")
         return 1
-    subjects.mkdir(parents=True)
+    if args.from_step:
+        rebuild(rec, rec.step(args.from_step), out)
+    subjects.mkdir(parents=True, exist_ok=True)
     env = run_environment(rec, home, subjects)
     env["LARMORX_FS_RECORD"] = str(out / "record")
     env["LARMORX_FS_SUBJDIR"] = str(subjects / subject)
@@ -216,7 +222,14 @@ def run_head(args: argparse.Namespace) -> int:
     if not args.t1w and sha != rec.info["T1w sha256"]:
         print(f"{t1} is not the recording's T1w")
         return 1
-    command[command.index("-i") + 1] = str(t1)
+    at = command.index("-i")
+    if args.from_step:
+        # the subject is there already, as the recording held it before the step
+        command[at : at + 2] = []
+        command[command.index("-all")] = args.flags
+        command = shlex.split(" ".join(command))
+    else:
+        command[at + 1] = str(t1)
     treeinfo = json.loads((tree / "TREE.json").read_text())
     now = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
     info = [
@@ -660,6 +673,8 @@ def main() -> int:
         help="larmorx's program only when the first argument is one of these",
     )
     t.add_argument("--defects", choices=("fix", "reproduce"), required=True)
+    t.add_argument("--fix", action="append", default=[], metavar="NAME",
+                   help="a program that takes larmorx's default although --defects is reproduce")  # fmt: skip
     t.add_argument("--rounding", choices=("auto", "exact", "original"), default="auto",
                    help="larmorx's --rounding of every program")  # fmt: skip
     t.add_argument("--note", default="", help="which commits the builds are")
@@ -676,6 +691,10 @@ def main() -> int:
         help="another recon-all than FreeSurfer's script (larmorx's own)",
     )
     r.add_argument("--t1w", default="", help="another image than the recording's (nudge.py's)")
+    r.add_argument("--from-step", type=int, default=0, metavar="N",
+                   help="start with the subject as the recording held it before its step N (with --flags)")  # fmt: skip
+    r.add_argument("--flags", default="-autorecon2-wm -autorecon3", metavar="FLAGS",
+                   help="recon-all's flags in the place of -all, with --from-step")  # fmt: skip
     r.add_argument("--cwd", default="", help="where recon-all starts (default: the workspace)")
     r.set_defaults(run=run_head)
     c = sub.add_parser("compare", help="step by step, against the recording")

@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Reading and writing images (NIfTI-1/2 for now).
+"""Reading and writing images: NIfTI-1/2, and FreeSurfer's volumes.
 
-- :func:`load`, :func:`save`, :func:`read_header`: larmorx's NIfTI reader and writer (``save``
-  stores the array's own type).
+- :func:`load`, :func:`save`: larmorx's reader and writer (``save`` stores the array's own type) of
+  NIfTI files, and of ``.mgz`` and ``.mgh`` files (:mod:`larmorx.io.mgh`); :func:`read_header`: a
+  NIfTI file's header.
 - :func:`save_nibabel`, :func:`nibabel_stored`: an image written as nibabel's
   ``img.to_filename`` writes it (the header's data type, float data scaled into an integer type
   with nibabel's ``scl_slope``/``scl_inter``), for ports of Python programs that write through

@@ -13,9 +13,11 @@
 //!
 //! No triangle is left out by the boxes: the point the original finds on a triangle lies within
 //! [`SLACK`] of the triangle's size of the triangle itself (its two axes may be 0.01 from a right
-//! angle), and the boxes are that much larger.
+//! angle), and the boxes are that much larger. That is not so for a triangle without an inside that
+//! the original gives one (WB-11, WB-25): a surface with such a triangle is searched as the original
+//! does.
 
-use larmorx_core::defects::UpstreamDefects;
+use larmorx_core::defects::{Defect, UpstreamDefects, WB_11, WB_25};
 use rayon::prelude::*;
 
 use crate::closest::{Barycentric, Closest, Frame, Nearest, Place, Scratch};
@@ -105,8 +107,8 @@ pub(crate) struct Quick<'a> {
     levels: Vec<Vec<Boxes>>,
     /// The triangles, eight for each of the lowest nodes.
     slots: Vec<Slot>,
-    /// The triangles of WB-11.
-    collapsed: Vec<u32>,
+    /// The triangles of WB-11 and WB-25.
+    collapsed: Vec<(u32, &'static Defect)>,
 }
 
 /// What one search needs and the next can use again.
@@ -384,11 +386,25 @@ impl<'a> Quick<'a> {
         found.map(|(f, slot)| ((best, f), slot, shared))
     }
 
-    /// Whether a triangle whose first two vertices are at one place could change an answer at the
-    /// distance `best` (WB-11): the two ways to look at it differ and one of them is as near.
+    /// The defects that give triangles of this surface without an inside one (WB-11, WB-25).
+    pub fn defects(&self) -> Vec<&'static Defect> {
+        [&WB_11, &WB_25]
+            .into_iter()
+            .filter(|d| self.collapsed.iter().any(|(_, of)| of.id == d.id))
+            .collect()
+    }
+
+    /// The other mode's index, where the two may have other answers ([`Quick::defects`]).
+    pub fn other(&self, coordinates: &'a [f32], triangles: &'a [i32]) -> Option<Quick<'a>> {
+        (!self.collapsed.is_empty())
+            .then(|| Quick::new(coordinates, triangles, other_mode(self.mode)))
+    }
+
+    /// Whether a triangle without an inside could change an answer at the distance `best` (WB-11,
+    /// WB-25): the two ways to look at it differ and one of them is as near.
     #[inline(always)]
     pub fn depends_on_collapsed(&self, p: Vec3, best: f32) -> bool {
-        self.collapsed.iter().any(|&t| {
+        self.collapsed.iter().any(|&(t, _)| {
             let (ids, corners) = (self.closest.triangle(t), self.closest.corners(t));
             let [a, b] = [UpstreamDefects::Fix, UpstreamDefects::Reproduce]
                 .map(|mode| Frame::new(corners, mode).nearest(p, ids, corners));
@@ -435,5 +451,55 @@ impl<'a> Quick<'a> {
             .search(p, None, needs, scratch)
             .expect("a surface has a triangle");
         (d, self.closest.weights(&nearest))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A triangle whose last two corners are at one place and whose rounding gives it an inside
+    /// (WB-25; found by random testing): the original has a point 2.8 away at 0.3 from it.
+    #[test]
+    fn a_triangle_that_rounding_gives_an_inside() {
+        let line = [
+            [-1.435_140_6, -1.504_861_4, 2.890_542_5],
+            [-1.458_686_1, -2.251_526_6, -7.053_332],
+            [-1.458_686_1, -2.251_526_6, -7.053_332],
+        ];
+        let points: Vec<f32> = line.into_iter().flatten().collect();
+        let p = [1.340_999_6, -1.887_499_8, -6.198];
+        let mut scratch = QuickScratch::default();
+        let [fix, reproduce] = [UpstreamDefects::Fix, UpstreamDefects::Reproduce].map(|mode| {
+            let quick = Quick::new(&points, &[0, 1, 2], mode);
+            assert_eq!(quick.defects().len(), 1);
+            assert_eq!(quick.defects()[0].id, "WB-25");
+            let (d, _) = quick
+                .search(p, None, Needs::Distance, &mut scratch)
+                .expect("a triangle");
+            assert!(quick.depends_on_collapsed(p, d));
+            assert!(quick.other(&points, &[0, 1, 2]).is_some());
+            d
+        });
+        assert_eq!(reproduce, 0.299_801_44);
+        // (from the line between the two places)
+        assert!((fix - 2.813_53).abs() < 1e-4, "{fix}");
+    }
+
+    /// Triangles in a row of vertices, at whole numbers, whose height comes out as 0 or is seen to be
+    /// none: the two modes agree.
+    #[test]
+    fn triangles_without_an_inside_that_have_none() {
+        for corners in [
+            [[0.0; 3]; 3],
+            [[1.0, 2.0, 3.0], [2.0, 4.0, 6.0], [3.0, 6.0, 9.0]],
+        ] {
+            let points: Vec<f32> = corners.into_iter().flatten().collect();
+            assert!(
+                Quick::new(&points, &[0, 1, 2], UpstreamDefects::Fix)
+                    .defects()
+                    .is_empty()
+            );
+        }
     }
 }

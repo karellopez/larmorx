@@ -68,7 +68,11 @@ sees no scaling. *Read; verified* (`-t [scale.txt,1] -o Linear[...]` writes the 
 the matrix of the scales by default.
 
 **A composite turns vectors and tensors in the wrong order (ANTS-187, ITK-120).** Described with
-antsApplyTransforms in [ants-cli.md](ants-cli.md).
+antsApplyTransforms in [ants-cli.md](ants-cli.md). *Proved without larmorx and without a convention*
+(`validation/investigations/ants-directions/chain_truth.py`, after the orchestrator's own check of
+2026-12-24): the mapping measured from images of the coordinates, and a rod moved as a picture; the size
+of the error for small and large angles is in
+[the program's page](../api/ants-apply-transforms.md#how-far-antss-directions-are-off).
 
 **Which inverse matrix an inverse holds.** `MatrixOffsetTransformBase::GetInverse` stores the matrix
 it was inverted from as the new transform's inverse matrix, not the inverse of its inverse, which

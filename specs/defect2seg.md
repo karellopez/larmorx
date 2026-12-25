@@ -20,7 +20,8 @@ each defect's centroid), so the defects can be examined. The explicit form names
 ## 2. The command line
 
 First `FREESURFER_HOME`: unset, `FREESURFER_HOME: Undefined variable.` (standard error, status 1);
-`$FREESURFER_HOME/sources.csh` is read when it exists (on Linux it does nothing). `FS_GII` unset is
+`$FREESURFER_HOME/sources.csh` is read when it exists (on Linux it does nothing). By default larmorx asks
+for neither (FS-2023, `specs/mergeseg.md` §2). `FS_GII` unset is
 set to the empty word (for the programs too). No argument: the usage (§6), status 1. Then the help
 test (`-help` anywhere: the usage, `defect2seg 8.2.0` and the help text, status 1; `-version`
 anywhere: `defect2seg 8.2.0`, status 0; FS-1274).

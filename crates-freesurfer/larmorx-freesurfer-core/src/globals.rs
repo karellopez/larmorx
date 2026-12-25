@@ -316,6 +316,38 @@ pub struct DicomReader {
     pub first_file: String,
     /// `sdfiSameSlicePos`' `static float eps` (0: not set yet).
     pub same_slice_eps: f32,
+    /// What steers FreeSurfer's copy of dcm2niix.
+    pub niix: Dcm2niix,
+}
+
+/// The `DCM2NIIX_*` globals of `include/DICOMRead.h`, unset at the start (`mri_convert`'s options set
+/// them), and what one conversion leaves for the next.
+#[derive(Clone, Debug, Default)]
+pub struct Dcm2niix {
+    /// `DCM2NIIX_outdir`: the folder of the sidecars.
+    pub outdir: Option<String>,
+    /// `DCM2NIIX_createBIDS`.
+    pub create_bids: bool,
+    /// `DCM2NIIX_no_ForceStackSameSeries`: files of one series that differ in echo, coil or phase
+    /// become images of their own.
+    pub apart: bool,
+    /// `DCM2NIIX_INFO_DUMP`: the file that takes what the series tells.
+    pub info_dump: Option<String>,
+    /// `DCM2NIIX_DICOM_FLIST`: the list of the files to look at in the folder's place.
+    pub list: Option<String>,
+    /// `DCM2NIIX_OnlySingleFile`.
+    pub single_file: bool,
+    /// `DCM2NIIX_OPTS`: dcm2niix's own options (`m=n,b=y`).
+    pub options: Option<String>,
+    /// `DoSiemensAsciiDump`, `DoSiemensAsciiAltDump`: Siemens' text protocol goes to the information
+    /// too, and its other form.
+    pub protocol: bool,
+    pub protocol_alt: bool,
+    /// Options of `DICOMRead.cpp`'s own loaders that were given (dcm2niix does not know them).
+    pub loader_options: Vec<String>,
+    /// Images were converted before in this run: FreeSurfer keeps them in its list, their voxels
+    /// freed.
+    pub converted: bool,
 }
 
 impl Default for DicomReader {
@@ -328,6 +360,7 @@ impl Default for DicomReader {
             auto_slice_tag: false,
             first_file: String::new(),
             same_slice_eps: 0.0,
+            niix: Dcm2niix::default(),
         }
     }
 }

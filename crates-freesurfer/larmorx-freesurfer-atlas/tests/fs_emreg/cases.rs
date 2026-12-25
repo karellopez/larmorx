@@ -1004,6 +1004,21 @@ pub fn missing_cases() -> Vec<String> {
     out
 }
 
+/// FS-1759: a range of one value, then fewer than one step (FreeSurfer's program never ends on them).
+pub fn range_cases() -> Vec<String> {
+    let fs = files(&mut Gen::new(11));
+    let end = ["in.mgz", "atlas.gca", "out.lta"];
+    [
+        &["-s", "1", "-trans", "0"][..],
+        &["-s", "2", "-max_angle", "0"],
+        &["-steps", "0"],
+        &["-s", "-1"],
+    ]
+    .iter()
+    .map(|a| line(&[], &fs, &[], &s(&[a, &end[..]].concat())))
+    .collect()
+}
+
 /// The golden cases (`tests/mri_em_register_golden.rs`): the default path, `-mask -uns`, `-lh`,
 /// `-renorm`, `-t` and an `.xfm` output.
 pub fn golden_cases() -> Vec<String> {

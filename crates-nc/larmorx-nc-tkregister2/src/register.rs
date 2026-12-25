@@ -443,9 +443,12 @@ fn segmentation(g: &mut Globals, r: &mut Run, o: &mut Options) -> Result<(), Fat
     let Some(seg) = o.seg_vol_id.clone() else {
         return Ok(());
     };
-    let ctab = format!("{}/FreeSurferColorLUT.txt", o.freesurferhome);
-    fixed_buffer(g, r, ctab.len(), 1000, "the colour table's name")?;
-    ctab_read_ascii(g, r.out, r.err, r.dir, &ctab);
+    // the table's colours are used by the window alone
+    if let Some(home) = &o.freesurferhome {
+        let ctab = format!("{home}/FreeSurferColorLUT.txt");
+        fixed_buffer(g, r, ctab.len(), 1000, "the colour table's name")?;
+        ctab_read_ascii(g, r.out, r.err, r.dir, &ctab);
+    }
     let env = r.env.clone();
     if mri_read_volume(g, r.out, r.err, &env, r.dir, &seg)?.is_none() {
         return Err(Fatal::Exit(1));
@@ -519,7 +522,7 @@ fn read_talairach(g: &mut Globals, r: &mut Run, o: &mut Options) -> Result<Talai
     }
     let _ = writeln!(r.out, "{} ---------------------", o.talxfmname);
     print_matrix(g, r, x.r.as_ref());
-    let atlas = format!("{}/average/{}", o.freesurferhome, o.fstaltarg);
+    let atlas = o.installed(r, &format!("average/{}", o.fstaltarg))?;
     fixed_buffer(g, r, atlas.len(), 2000, "the atlas's name")?;
     o.mov_vol_id = Some(atlas);
     Ok(Talairach {
@@ -593,10 +596,12 @@ fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> {
             return Err(no_subjects_dir(r));
         }
     }
-    let Some(home) = var(r, "FREESURFER_HOME") else {
+    // FS-2023: by default only the options that read a file of FreeSurfer's installation need it
+    let home = var(r, "FREESURFER_HOME");
+    if home.is_none() && g.notices.reproduce() {
         let _ = writeln!(r.out, "ERROR: FREESURFER_HOME undefined. ");
         return Err(Fatal::Exit(1));
-    };
+    }
     let mut o = Options::new(subjectsdir, home);
     parse_commandline(g, r, &mut o, args)?;
     if o.subjectsdir.is_none() {

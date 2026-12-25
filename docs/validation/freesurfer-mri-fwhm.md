@@ -2,7 +2,7 @@
 
 Status `experimental`. Generated 2026-12-24 on Linux x86_64 from commit `ff8c5da630f2` with `validation/probes/fs-blackbox-golden/record.py` (queue item bbregister's `--fwhm` (mri_fwhm, the whole program)).
 
-- **Replica:** crates-freesurfer/larmorx-freesurfer-volumes (`src/mri_fwhm/`) on larmorx-freesurfer-filter's `spatial_ar`, `blur` and `gaussmat`; the larmorx-freesurfer program (`larmorx-freesurfer [--upstream-defects reproduce|fix] freesurfer mri_fwhm ...`).
+- **Replica:** crates-freesurfer/larmorx-freesurfer-volumes (`src/mri_fwhm/`) on larmorx-freesurfer-filter's `spatial_ar`, `blur` and `gauss`; the larmorx-freesurfer program (`larmorx-freesurfer [--upstream-defects reproduce|fix] freesurfer mri_fwhm ...`).
 - **Reference:** FreeSurfer 8.2.0's official program ($FREESURFER_HOME/bin/mri_fwhm).
 
 ## The whole program against the official one

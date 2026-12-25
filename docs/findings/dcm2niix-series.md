@@ -89,12 +89,11 @@ Ten slices, of which the last five have another value of one key: how many image
 ## Behaviours kept (rule C)
 
 - Uneven slices: NIfTI has one distance. The image keeps the first two slices' (with the program's warning), the `_Eq` image has slices at the smallest distance, mixed from their neighbours. In a 4D image uneven slices are not even told.
-- Multi-frame Philips files whose frames have scales of their own hold the *shown* values, also with `-p y`: the program scales them before it knows of the precise ones, and says nothing. (Classic files of the same scan now differ from them by that scale: a question for the step to the newest release.)
+- Multi-frame Philips files whose frames have scales of their own: decided since (DCM-63, [`dcm2niix-sidecar.md`](dcm2niix-sidecar.md)): the precise values with `-p y`, as for classic files.
 - The slope of Philips' precise scale is a difference of two floats, 0.007 % off for a phase image: 0.0004 radians at most.
 - GE's reversed volumes of its two-direction EPI (`kGE_EPI_PEPOLAR_*`) are turned without their matrix, as GE stores them unturned.
 - A series whose count of slices (0020,1002; 0021,104f) contradicts its positions ends in an error for GE.
-- Slice times are only told in messages so far; what the original does wrong there (a volume that passes midnight is never seen: `<` for `>` at 6,600; seconds compared with milliseconds) is decided with the sidecar, part 5.
-- The control characters of a file's texts cannot make folders in larmorx: the original turns the character 7 of a protocol's name into a separator. In both modes.
+- Slice times: decided with the sidecar (DCM-77 and 78). So are the folders a file's own text can make (DCM-72).
 
 ## Speed and memory
 

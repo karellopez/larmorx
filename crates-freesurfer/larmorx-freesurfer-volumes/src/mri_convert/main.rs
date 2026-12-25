@@ -59,13 +59,13 @@ use std::io::Write;
 use larmorx_core::cfmt;
 use larmorx_core::defects::{
     FS_1043, FS_1044, FS_1045, FS_1046, FS_1047, FS_1048, FS_1049, FS_1050, FS_1051, FS_1052,
-    FS_1053,
+    FS_1053, FS_2103, FS_2112,
 };
 use larmorx_freesurfer_core::affine::{
     AffineMatrix, float_to_int, get_affine_matrix, set_affine_matrix,
 };
 use larmorx_freesurfer_core::cstd::note_glibc07;
-use larmorx_freesurfer_core::globals::Globals;
+use larmorx_freesurfer_core::globals::{Dcm2niix, Globals};
 use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, ERROR_NOFILE, Fatal, NO_ERROR};
 use larmorx_freesurfer_core::matrix::{Matrix, matrix_multiply};
 use larmorx_freesurfer_core::matrix_ops::{matrix_inverse, matrix_print};
@@ -85,12 +85,12 @@ use larmorx_freesurfer_gca::transform::{GcaLtaIo, Xform, transform_free, transfo
 use larmorx_freesurfer_io::colortab::ctab_read_ascii;
 use larmorx_freesurfer_io::fio::fio_file_exists_readable;
 use larmorx_freesurfer_io::identify::{
-    DICOM_FILE, GENESIS_FILE, MGH_MORPH, MRI_VOLUME_TYPE_UNKNOWN, OTL_FILE, id_extension_from_name,
-    id_stem_from_name, mri_identify,
+    DICOM_FILE, GENESIS_FILE, MGH_MORPH, MRI_VOLUME_TYPE_UNKNOWN, OTL_FILE, SIEMENS_DICOM_FILE,
+    id_extension_from_name, id_stem_from_name, mri_identify,
 };
 use larmorx_freesurfer_io::mriio::{
-    mri_add_command_line, mri_read_ex, mri_read_header, mri_read_info, mri_read_type,
-    mri_read_volume, mri_write, mri_write_type,
+    mri_add_command_line, mri_read_ex, mri_read_header, mri_read_info, mri_read_several,
+    mri_read_type, mri_read_volume, mri_write, mri_write_type,
 };
 use larmorx_freesurfer_io::mriio_ge::mri_read_ge_roi;
 use larmorx_freesurfer_io::reorder::{mri_reorder, mri_reorder4};
@@ -183,8 +183,24 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
     status
 }
 
+/// The options that only FreeSurfer's own DICOM loaders look at.
+const LOADER_OPTIONS: [&str; 12] = [
+    "-dicomread0",
+    "-dicomread2",
+    "--sdcmlist",
+    "--status",
+    "--statusfile",
+    "-siemensBVecsCross",
+    "-no-siemensBVecsCross",
+    "--mra",
+    "--auto-slice-res",
+    "--nslices-override",
+    "--ncols-override",
+    "--nrows-override",
+];
+
 /// `DICOMRead.h`'s globals that the options set, for the loaders.
-fn dicom_settings(g: &mut Globals, o: &Options) {
+fn dicom_settings(g: &mut Globals, o: &Options, argv: &[String]) {
     let d = &o.dicom;
     let reader = &mut g.dicom.reader;
     reader.use_dcm2niix = d.use_dcm2niix != 0;
@@ -192,13 +208,27 @@ fn dicom_settings(g: &mut Globals, o: &Options) {
     reader.list_file.clone_from(&d.sdcm_list_file);
     reader.slice_tags = [d.slice_res_el_tag1, d.slice_res_el_tag2].map(|t| t as u16);
     reader.auto_slice_tag = d.auto_slice_res_el_tag != 0;
+    let given = argv.iter().filter(|a| LOADER_OPTIONS.contains(&a.as_str()));
+    reader.niix = Dcm2niix {
+        outdir: d.dcm2niix_outdir.clone(),
+        create_bids: d.dcm2niix_create_bids != 0,
+        apart: d.dcm2niix_no_force_stack_same_series != 0,
+        info_dump: d.dcm2niix_info_dump.clone(),
+        list: d.dcm2niix_dicom_flist.clone(),
+        single_file: d.dcm2niix_only_single_file != 0,
+        options: d.dcm2niix_opts.clone(),
+        protocol: d.do_siemens_ascii_dump != 0,
+        protocol_alt: d.do_siemens_ascii_alt_dump != 0,
+        loader_options: given.cloned().collect(),
+        converted: false,
+    };
 }
 
 /// `main(argc, argv)` (`argv[0]` the program's name): the options ([`parse`]), then the rest of
 /// the program ([`convert`]). `Ok` is status 0.
 pub fn main(g: &mut Globals, r: &mut Run, argv: &[String]) -> Result<(), Fatal> {
     let o = parse(g, r, argv)?;
-    dicom_settings(g, &o);
+    dicom_settings(g, &o, argv);
     check_gdf_stem(g, r, &o)?;
     convert(g, r, o)
 }
@@ -334,15 +364,25 @@ fn copy_of(g: &mut Globals, r: &mut Run, mri: &Mri) -> Result<Mri, Fatal> {
     need(g, r.err, c, "MRIcopy")
 }
 
-/// The rest of `main` after the option loop and its checks (`mri_convert.cpp` 1884-3848).
+/// An image that was read, with what reading it decided for the rest of `main`.
+pub(super) struct Input<'a> {
+    pub mri: Mri,
+    pub mri_in_like: Option<&'a Mri>,
+    pub in_volume_type: i32,
+    pub resample_type_val: i32,
+    pub no_scale_flag: i32,
+    /// Of one of several images: [`super::several::state`] as it was read.
+    pub as_read: Option<u64>,
+}
+
+/// The rest of `main` after the option loop and its checks (`mri_convert.cpp` 1884-3848): the
+/// volume read, then [`process`].
 #[allow(clippy::cognitive_complexity)]
 pub fn convert(g: &mut Globals, r: &mut Run, mut o: Options) -> Result<(), Fatal> {
     let in_name = o.in_name.clone();
     let in_name_only = o.in_name_only.clone().unwrap_or_default();
     let out_name = o.out_name.clone();
     let in_like_name = o.in_like_name.clone().unwrap_or_default();
-    let out_like_name = o.out_like_name.clone().unwrap_or_default();
-    let transform_fname = o.transform_fname.clone().unwrap_or_default();
 
     // ----- read the in_like volume -----
     let mut mri_in_like: Option<Mri> = None;
@@ -429,6 +469,8 @@ pub fn convert(g: &mut Globals, r: &mut Run, mut o: Options) -> Result<(), Fatal
         && (o.in_info_flag != 0 || o.in_matrix_flag != 0)
         && o.in_stats_flag == 0;
 
+    // the images of a DICOM series before the last
+    let mut earlier: Vec<Option<Mri>> = Vec::new();
     let mri: Option<Mri> = if in_volume_type == OTL_FILE {
         if o.in_like_flag == 0 && o.in_n_flag[2] == 0 {
             g.errno = 0;
@@ -521,7 +563,11 @@ pub fn convert(g: &mut Globals, r: &mut Run, mut o: Options) -> Result<(), Fatal
         mri_read_type(g, r.out, r.err, r.env, r.dir, &in_name, in_volume_type)?
     } else if o.nthframe < 0 {
         if o.in_stat_table_flag == 0 {
-            mri_read_volume(g, r.out, r.err, r.env, r.dir, &in_name)?
+            if o.dicom.use_dcm2niix != 0 {
+                mri_read_several(g, r.out, r.err, r.env, r.dir, &in_name, &mut earlier)?
+            } else {
+                mri_read_volume(g, r.out, r.err, r.env, r.dir, &in_name)?
+            }
         } else {
             let _ = writeln!(r.out, "Loading in stat table {in_name}");
             let mut io = Io {
@@ -541,9 +587,47 @@ pub fn convert(g: &mut Globals, r: &mut Run, mut o: Options) -> Result<(), Fatal
     } else {
         mri_read_ex(g, r.out, r.err, r.env, r.dir, &in_name, o.nthframe)?
     };
-    let Some(mut mri) = mri else {
+    let Some(mri) = mri else {
         return Err(Fatal::Exit(1));
     };
+    let input = Input {
+        mri,
+        mri_in_like: mri_in_like.as_ref(),
+        in_volume_type,
+        resample_type_val,
+        no_scale_flag,
+        as_read: None,
+    };
+    if earlier.is_empty() || g.notices.reproduce() {
+        process(g, r, o, input, earlier)
+    } else {
+        super::several::each(g, r, &o, input, earlier)
+    }
+}
+
+/// `main` from the volume read to its end. `earlier`: the images of its DICOM series before it, which
+/// FreeSurfer writes as they were read.
+#[allow(clippy::cognitive_complexity)]
+pub(super) fn process(
+    g: &mut Globals,
+    r: &mut Run,
+    o: Options,
+    input: Input,
+    earlier: Vec<Option<Mri>>,
+) -> Result<(), Fatal> {
+    let Input {
+        mut mri,
+        mri_in_like,
+        in_volume_type,
+        resample_type_val,
+        no_scale_flag,
+        as_read,
+    } = input;
+    let in_name = o.in_name.clone();
+    let out_name = o.out_name.clone();
+    let in_like_name = o.in_like_name.clone().unwrap_or_default();
+    let out_like_name = o.out_like_name.clone().unwrap_or_default();
+    let transform_fname = o.transform_fname.clone().unwrap_or_default();
 
     // copy the embedded colour table: it gets lost
     let ctembedded = if mri.ct.is_some() {
@@ -798,7 +882,7 @@ pub fn convert(g: &mut Globals, r: &mut Run, mut o: Options) -> Result<(), Fatal
     }
 
     // ----- apply the in_like volume if it's been read -----
-    if let Some(like) = mri_in_like.take() {
+    if let Some(like) = mri_in_like {
         if mri.width != like.width || mri.height != like.height || mri.depth != like.depth {
             g.errno = 0;
             log::error_printf(g, r.err, ERROR_BADPARM, "volume sizes do not match\n");
@@ -818,7 +902,7 @@ pub fn convert(g: &mut Globals, r: &mut Run, mut o: Options) -> Result<(), Fatal
             let _ = writeln!(r.out, "INFO: frames are not the same");
         }
         let temp_type = mri.mtype;
-        let c = mri_copy_header(g, r.out, r.err, &like, Some(&mut mri))?;
+        let c = mri_copy_header(g, r.out, r.err, like, Some(&mut mri))?;
         if c.is_null() {
             g.errno = 0;
             let m = format!(
@@ -1805,6 +1889,13 @@ pub fn convert(g: &mut Globals, r: &mut Run, mut o: Options) -> Result<(), Fatal
         mri.ct = Some(ct);
     }
 
+    if as_read.is_some_and(|before| before != super::several::state(&mri)) {
+        g.notices.add(
+            &FS_2103,
+            format!("{out_name}: one of several images, changed as the options say"),
+        );
+    }
+
     // ------ finally, write the output -----
     if o.out_stat_table_flag != 0 {
         let _ = writeln!(
@@ -1859,18 +1950,24 @@ pub fn convert(g: &mut Globals, r: &mut Run, mut o: Options) -> Result<(), Fatal
                     return Err(Fatal::Exit(1));
                 }
             } else {
-                let mut several: [Mri; 0] = [];
-                let e = mri_write(
-                    g,
-                    r.out,
-                    r.err,
-                    r.env,
-                    r.dir,
-                    &mut mri,
-                    &out_name,
-                    Some(&mut several),
-                    MGZ_INTENT_UNKNOWN,
-                )?;
+                let e = if earlier.is_empty() {
+                    mri_write(
+                        g,
+                        r.out,
+                        r.err,
+                        r.env,
+                        r.dir,
+                        &mut mri,
+                        &out_name,
+                        None,
+                        MGZ_INTENT_UNKNOWN,
+                    )?
+                } else {
+                    // (a volume made since has no ending: the image itself was freed)
+                    let kept = mri.len_fname_post_fixes != 0;
+                    let last = kept.then_some(&mut mri);
+                    super::several::write_as_read(g, r, &out_name, earlier, last)?
+                };
                 if e != NO_ERROR {
                     let _ = writeln!(r.out, "ERROR: failure writing {out_name}");
                     return Err(Fatal::Exit(1));
@@ -1884,7 +1981,11 @@ pub fn convert(g: &mut Globals, r: &mut Run, mut o: Options) -> Result<(), Fatal
     drop(mri_template);
 
     if o.first_dicom != 0 {
-        // only a DICOM read fills the name (dicomread's loaders)
+        if o.dicom.use_dcm2niix != 0 && matches!(in_volume_type, DICOM_FILE | SIEMENS_DICOM_FILE) {
+            g.notices
+                .add(&FS_2112, "--first-dicom of a series read with dcm2niix");
+        }
+        // only a DICOM read fills the name
         let first = &g.dicom.reader.first_file.clone().into_bytes();
         if first.is_empty() {
             let _ = writeln!(r.out, "ERROR: there is no first dicom file");

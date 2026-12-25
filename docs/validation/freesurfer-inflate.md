@@ -1,14 +1,14 @@
 # Parity: FreeSurfer mris_inflate: the clean room
 
-**All cases agree.** 27 cases on the `standard` tier: 27 pass, 0 rejected by both, 0 expected divergences, 0 failures.
+**All cases agree.** 28 cases on the `standard` tier: 28 pass, 0 rejected by both, 0 expected divergences, 0 failures.
 
 - **Validated:** larmorx freesurfer mris_inflate (the clean room, crates/larmorx-fs-surfaces)
 - **Reference:** FreeSurfer 8.2.0's mris_inflate, run beside larmorx in a folder made for the case; recon-all's own files
-- **Test data:** larmorx-testdata `52e371aab0ac`, tier `standard`
-- **Generated:** 2026-12-23 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-inflate --tier standard`
-- **Original programs:** 857 runs: 0 from the oracle cache, 857 run (857 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
+- **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
+- **Generated:** 2026-12-24 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-inflate --tier standard`
+- **Original programs:** 898 runs: 0 from the oracle cache, 898 run (898 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
-**Compared:** 217 chosen lines (every option, kind of surface and failure), seeded surfaces with seeded options, and recon-all's four calls on the recorded heads, on 1 to 8 threads: exit status, both streams and every file written.
+**Compared:** 258 chosen lines (every option, kind of surface and failure), seeded surfaces with seeded options, and recon-all's four calls on the recorded heads, on 1 to 8 threads: exit status, both streams and every file written.
 
 ## Thresholds
 
@@ -22,7 +22,7 @@
 
 | Category | Cases | Pass | Both reject | Expected divergence | Fail |
 |---|---|---|---|---|---|
-| lines | 7 | 7 | 0 | 0 | 0 |
+| lines | 8 | 8 | 0 | 0 | 0 |
 | random | 2 | 2 | 0 | 0 | 0 |
 | recorded | 18 | 18 | 0 | 0 | 0 |
 
@@ -30,8 +30,8 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (5187e50b6ca3) |
-| larmorx-testdata | 52e371aab0ac |
+| larmorx | 0.1.0rc1 (b93dcd95fbc9) |
+| larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
 | CPU | AMD Ryzen 9 7945HX with Radeon Graphics, 32 logical CPUs |
@@ -39,7 +39,7 @@
 
 ## Notes
 
-The clean room was written from `specs/freesurfer-mris-inflate.md`, `specs/mris_inflate.md` and runs of FreeSurfer's program. Never run: `-v` and `-w` (FreeSurfer's licence check would print the licence file); larmorx refuses `-w` for now.
+The clean room was written from `specs/freesurfer-mris-inflate.md`, `specs/mris_inflate.md` and runs of FreeSurfer's program. Never run here: `-v` and `-w` (FreeSurfer's licence check would print the licence file). They are compared with a prebuilt program that makes the same calls of FreeSurfer's library: 17 calls in `validation/investigations/freesurfer-mris-inflate-compare` and the cases of `crates/larmorx-fs-surfaces/tests/inflate_told.rs`, all the same.
 
 ## All cases
 
@@ -52,6 +52,7 @@ The clean room was written from `specs/freesurfer-mris-inflate.md`, `specs/mris_
 | `explode` | pass | 2/2 | the exploding form, which stops at its first step |
 | `surfaces` | pass | 2/2 | recon-all's calls on every kind of surface |
 | `files` | pass | 2/2 | names, and what cannot be read or written |
+| `forms` | pass | 2/2 | surfaces of quadrangles, in GIFTI and in text, read and written |
 | `random-smoke` | pass | 2/2 | 40 lines drawn with volumes made for them |
 | `random-standard` | pass | 2/2 | 600 lines drawn with volumes made for them |
 | `calls-ds000005-sub-01-classic` | pass | 8/8 | recon-all's four calls on a recorded head |

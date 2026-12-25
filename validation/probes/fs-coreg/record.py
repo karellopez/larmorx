@@ -58,6 +58,7 @@ def main(argv: list[str] | None = None) -> int:
         "oracle-output cache, which keeps no time): FreeSurfer's seconds taken from it",
     )
     ap.add_argument("--prelude", type=int, default=125, help="the prelude's case count")
+    ap.add_argument("--beside", default="", help="what else ran on the machine during the timings")
     a = ap.parse_args(argv)
     keys = ("seed", "family", "cases", "reproduce_equal", "reproduce_differ", "skipped",
             "skipped_but_identical", "not_ported", "fix_differ", "fix_differ_without_notice",
@@ -104,6 +105,7 @@ def main(argv: list[str] | None = None) -> int:
         "real": rows,
         "golden": {"reproduce": a.golden, "fix": a.golden_fix},
         "memory": memory,
+        "beside": a.beside,
     }
     out = REPO / "docs" / "validation" / f"{NAME}.json"
     out.write_text(json.dumps(rec, indent=1) + "\n", encoding="utf-8")
@@ -139,8 +141,9 @@ def main(argv: list[str] | None = None) -> int:
         "`brainmask.mgz` the reference, its `aparc+aseg.mgz` the reference's mask) and the BOLD "
         "reference fMRIPrep registered (`desc-coreg_boldref`); exit status, both streams (the times "
         "masked; larmorx's notices aside) and every file, byte for byte; times and peaks at one "
-        "thread (FreeSurfer's from its fresh run of the same call the same day: the record's own "
-        "official runs are served by the oracle-output cache):",
+        "thread, FreeSurfer's and larmorx's one after the other"
+        + (f" (a first estimate; beside them: {a.beside})" if a.beside else "")
+        + ":",
         "",
     ]
     for r in rows:

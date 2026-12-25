@@ -156,11 +156,28 @@ pub fn python_program(args: &[String]) -> Option<PythonProgram> {
 
 /// The data that the command `args` (program name first) needs and does not find, which the Python
 /// package's console script fetches before it runs the command (`python/larmorx/cli`): FreeSurfer's
-/// atlases. The standalone program fetches nothing: the tool says what is missing.
+/// atlases, the surface registration's named standards. The standalone program fetches nothing: the
+/// tool says what is missing.
 pub fn data_needed(args: &[String]) -> Option<freesurfer::Data> {
     let rest = args.get(1..)?;
     let (globals, k) = parse_globals(rest).ok()?;
     let (family, tool) = (rest.get(k)?, rest.get(k + 1)?);
+    if family == "surface" {
+        let (folder, files) = larmorx_surface_registration::cli::to_fetch(&rest[k + 2..])?;
+        let files = files.into_iter();
+        return Some(freesurfer::Data {
+            what: "the fsLR standard sphere and its sulcal depth",
+            folder,
+            files: files
+                .map(|f| larmorx_fs_classic::talairach::atlas::ToFetch {
+                    name: f.name,
+                    url: f.url,
+                    bytes: f.bytes,
+                    sha256: f.sha256,
+                })
+                .collect(),
+        });
+    }
     if family != "freesurfer" || globals.implementation == Some(Implementation::Replica) {
         return None;
     }
@@ -192,15 +209,18 @@ pub const FAMILIES: &[(&str, &[&str])] = &[
     ("tedana", larmorx_tedana::cli::TOOLS),
     ("sdcflows", SDCFLOWS_TOOLS),
     ("nipype", NIPYPE_TOOLS),
-    ("workbench", WORKBENCH_TOOLS),
+    ("workbench", larmorx_workbench::cli::TOOLS),
 ];
+
+/// The programs that stand where a family does, `larmorx <program> <the original's arguments>`, with what
+/// they do: a program that is a package of its own has no family to stand in.
+pub const PROGRAMS: &[(&str, &str)] = &[(
+    "dcm2niix",
+    "DICOM files to NIfTI images with BIDS sidecars, by dcm2niix's own arguments",
+)];
 
 /// sdcflows' BIDS app (`larmorx.sdcflows.run_app`), a Python program.
 const SDCFLOWS_TOOLS: &[&str] = &["sdcflows"];
-
-/// Connectome Workbench's program, whose commands are its first argument: a replica only so far
-/// (`larmorx-gpl`'s program; no clean room yet).
-const WORKBENCH_TOOLS: &[&str] = &["wb_command"];
 
 /// nipype's interface runner, `nipypecli run` (`larmorx.nipype.run`), a Python program.
 const NIPYPE_TOOLS: &[&str] = &["run"];
@@ -349,6 +369,14 @@ where
         (Some("fetch"), None) => {
             let rest: Vec<String> = args.collect();
             (fetch(&prog, &rest, out, err), Ok(()))
+        }
+        (Some("dcm2niix"), None) => {
+            let rest: Vec<String> = args.collect();
+            let given = globals.overrides();
+            (
+                larmorx_dcm2niix::cli::run_given(&rest, &given, out, err),
+                Ok(()),
+            )
         }
         (None, _) => (EXIT_USAGE, err.write_all(usage(&prog).as_bytes())),
         (Some(_), Some((family, tools))) => {
@@ -509,6 +537,8 @@ fn run_tool(
         "surface" => larmorx_surface_registration::cli::run_given(tool, args, &given, out, err),
         // tedana's t2smap: the clean-room original (the replica is larmorx-gpl's program)
         "tedana" => larmorx_tedana::cli::run_given(tool, args, &given, out, err),
+        // Connectome Workbench's wb_command: the clean room (the replica is larmorx-gpl's program)
+        "workbench" => larmorx_workbench::cli::run_given(tool, args, &given, out, err),
         "sdcflows" | "nipype" if let Some((what, form)) = python_program_name(family, tool) => {
             let written = writeln!(
                 err,
@@ -637,6 +667,10 @@ fn usage(prog: &str) -> String {
         replica::LARMORX_FREESURFER.licence,
         many.join(", ")
     );
+    let programs_here: String = PROGRAMS
+        .iter()
+        .map(|(name, what)| format!("  {name:<8} {what}\n"))
+        .collect();
     let replicas: String = few
         .iter()
         .map(|r| match r.package() {
@@ -665,10 +699,13 @@ fn usage(prog: &str) -> String {
         "larmorx {version}: neuroimaging tools in Rust with original-compatible command lines
 
 Usage: {prog} [options] <family> <tool> [original arguments]
+       {prog} [options] <program> [original arguments]
        {prog} --version | --help
 
 Tools:
 {tools}
+Programs:
+{programs_here}
 Options (before the family; each one given wins over the environment variable it replaces):
   --n-threads N            threads, 0 = every logical CPU (default); replaces OMP_NUM_THREADS, NSLOTS
   --implementation NAME    auto (default), replica or clean-room; replaces LARMORX_IMPLEMENTATION
@@ -720,6 +757,25 @@ mod tests {
             String::from_utf8(out).unwrap(),
             String::from_utf8(err).unwrap(),
         )
+    }
+
+    /// A program in a family's place takes its own arguments, and larmorx's options before it.
+    #[test]
+    fn a_program_has_no_family() {
+        let (code, out, _) = run_capture(&["larmorx", "dcm2niix", "--version"]);
+        assert_eq!(code, 3, "{out}");
+        assert!(out.ends_with("v1.0.20241211\n"), "{out}");
+        let xml = |mode| {
+            let args = ["lx", "--upstream-defects", mode, "dcm2niix", "--xml"];
+            run_capture(&args).1
+        };
+        assert!(xml("fix").contains("<?xml version=\"1.0\""));
+        assert!(xml("reproduce").contains("<?xml version=1.0 "));
+        let (_, help, _) = run_capture(&["larmorx", "--help"]);
+        for (name, what) in PROGRAMS {
+            assert!(help.contains(name) && help.contains(what));
+            assert!(FAMILIES.iter().all(|(family, _)| family != name));
+        }
     }
 
     #[test]
@@ -1107,9 +1163,19 @@ mod tests {
                 && err.contains("larmorx-freesurfer"),
             "{err}"
         );
-        // only a freesurfer command asks for data
+        // only a freesurfer command and the surface registration's named standard ask for data
         let args = ["lx", "fsl", "bet", "in", "out"].map(str::to_owned);
         assert!(data_needed(&args).is_none());
+        let line = "lx surface register --sphere lh.sphere --map lh.sulc --out o --reference";
+        let args: Vec<String> = line.split(' ').map(str::to_owned).collect();
+        assert!(
+            data_needed(&args).is_none(),
+            "a wrong command line needs nothing"
+        );
+        let args = [&args[..], &["fsLR".to_owned()]].concat();
+        if let Some(d) = data_needed(&args) {
+            assert!(d.folder.ends_with("fsLR-164k") && !d.files.is_empty());
+        }
     }
 
     #[test]
@@ -1162,7 +1228,7 @@ mod tests {
                     code != EXIT_USAGE || own || !err.starts_with("error:"),
                     "{family} {tool}: {err}"
                 );
-                assert!(!err.contains("unknown"), "{family} {tool}: {err}");
+                assert!(!err.starts_with("error: unknown"), "{family} {tool}: {err}");
             }
         }
         // Every replica belongs to a listed tool, but FreeSurfer's programs that have no page

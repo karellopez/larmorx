@@ -351,6 +351,11 @@ impl Shape {
         self.sets.insert(set::ORIGINAL, self.at.clone());
     }
 
+    /// A set of positions kept, when it is.
+    pub fn kept(&self, which: i32) -> Option<&[Four]> {
+        self.sets.get(&which).map(Vec::as_slice)
+    }
+
     /// `MRISsaveVertexPositions(surface, which)` (§25). The canonical set gives the surface its radius (§26).
     pub fn save(&mut self, p: &mut Process, which: i32) -> Result<(), Stop> {
         match which {

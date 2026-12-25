@@ -42,6 +42,10 @@ How the code is organised and the conventions every tool follows. The plan behin
                      (mcflirt-compatible `hmc`)
    larmorx-optim     SciPy's optimizers: curve_fit with bounds (least_squares' trust-region
                      reflective method, approx_derivative, the covariance)
+   larmorx-workbench Connectome Workbench's surface commands (`wb_command`), clean-room: GIFTI as Workbench
+                     reads and writes it, metrics, surfaces, the nearest triangle of a surface (a tree of
+                     boxes, single-precision arithmetic with Workbench's bits), a compressor for arrays
+                     of numbers
    larmorx-surface-registration  larmorx's own registration of cortical surfaces on the sphere, in
                      MSM's place: nested icosahedral meshes, a continuous energy that cannot fold,
                      Gauss-Newton steps; `larmorx surface register`, `lx.surface.register`
@@ -107,9 +111,11 @@ Read [porting-guide.md](porting-guide.md) first: which track the upstream's lice
 FreeSurfer's programs are nearly ninety, so their functions are written from descriptions, not by hand (2026-12-24): `validation/wrappers/freesurfer/<program>.toml` says what a program does, what its arguments are (the kind of each value, a sentence, the option's spellings), what it writes and which options the function leaves out and why. `python -m larmorx_validation wrappers` writes from it the function `lx.freesurfer.<program>` with its types, docstring and typed result (`python/larmorx/freesurfer/_programs/<program>.py`), the package that gathers them and the program's page in `docs/api/`; [its README](../validation/wrappers/README.md) says what each field is. `validation/tests/test_wrappers.py` fails when a written file differs from its description, when a description leaves out an option of the program's specification or names one it does not have, and when a program of `crates-freesurfer/` has no line in the replica registry. The rules, the same for every program:
 
 - **Names.** A function has its program's name (`mri_nu_correct.mni`: `mri_nu_correct_mni`), an argument its option's (`--ref-mask`: `ref_mask`); a one-letter option gets a word. Inputs a program does not run without come first, then `output`; the rest by name only. `n_threads`, `implementation`, `rounding` and `upstream_defects` end every function, `subjects_dir` before them where a program reads a subject's folder.
-- **Values.** A volume is a file or an image in memory, a surface a file or a `Surface`, values of vertices a file or an array, a transform a file or a matrix. An output without a name comes back in memory; one with a name is written there and comes back as its `Path`.
+- **Values.** A volume is a file or an image in memory, a surface a file or a `Surface`, values of vertices a file or an array (`(n,)`, or `(n, frames)`), a label a file or a `Label`, an annotation a file or an `Annotation`, a transform a file or a matrix. An output without a name comes back in memory; one with a name is written there and comes back as its `Path`.
 - **Results.** One dataclass a function, with a field for each output, `log`, `messages` and `implementation`.
 - **One run** (`larmorx/freesurfer/_engine.py`, `_run.py`): the replica's program or, once it exists, the clean room in this process, with the same words; the caller's environment never reaches it, but the few variables that say where data are.
+
+- **Without FreeSurfer installed.** By default a program asks for FreeSurfer's folder (`FREESURFER_HOME`) only where it reads one of its files (an atlas, an icosahedron, the table of names and colours), and then says which; FreeSurfer's scripts end without it on every call (FS-2023; `reproduce` as they do).
 
 The functions written by hand for the first clean rooms (`mri_mask`, `mri_binarize`, ...) run the replicas through the same `_run.run`.
 

@@ -158,16 +158,31 @@ impl Golden {
         mode: UpstreamDefects,
         threads: usize,
     ) -> String {
+        self.run_args_in(dir, args, mode, threads, true)
+    }
+
+    /// [`Golden::run_args`], with `FREESURFER_HOME` set or not.
+    fn run_args_in(
+        &self,
+        dir: &Path,
+        args: &[String],
+        mode: UpstreamDefects,
+        threads: usize,
+        home: bool,
+    ) -> String {
+        let mut env = Environment::from_pairs([
+            ("SUBJECTS_DIR", ".".to_owned()),
+            // (nothing of the machine's own: neither its user's name nor its temporary folder)
+            ("USER", "golden".to_owned()),
+            ("TMPDIR", dir.display().to_string()),
+        ]);
+        if home {
+            env.set("FREESURFER_HOME", format!("{}/home", dir.display()));
+        }
         let settings = Settings {
             threads,
             mode,
-            env: Environment::from_pairs([
-                ("FREESURFER_HOME", format!("{}/home", dir.display())),
-                ("SUBJECTS_DIR", ".".to_owned()),
-                // (nothing of the machine's own: neither its user's name nor its temporary folder)
-                ("USER", "golden".to_owned()),
-                ("TMPDIR", dir.display().to_string()),
-            ]),
+            env,
             dir: Some(dir.to_path_buf()),
         };
         let (mut out, mut err) = (Vec::new(), Vec::new());
@@ -178,6 +193,40 @@ impl Golden {
             &String::from_utf8_lossy(&out),
             &String::from_utf8_lossy(&err),
         )
+    }
+
+    /// The default's runs without `FREESURFER_HOME` (FS-2023): each case that succeeds with it gives the
+    /// same text (its `FREESURFER_HOME` lines aside) without it, or ends with a line that names it. How
+    /// many gave the same, and how many needed it.
+    pub fn without_installation(&self) -> (usize, usize) {
+        let dir = tempfile::tempdir().expect("a folder");
+        self.write_inputs(dir.path());
+        let (mut same, mut needed) = (0, 0);
+        for c in self.cases {
+            let args: Vec<String> = c.iter().map(|a| (*a).to_owned()).collect();
+            let run = |home: bool| {
+                let t = self.run_args_in(dir.path(), &args, UpstreamDefects::Fix, 1, home);
+                // (bbregister's own name in its log is with its folder where there is one, the log's
+                // size and digest with it)
+                let t = t.replace("/bin/bbregister ", "bbregister ");
+                let rest = t
+                    .lines()
+                    .filter(|l| !l.starts_with("FREESURFER_HOME ") && !l.starts_with("out.log: "));
+                rest.map(|l| format!("{l}\n")).collect::<String>()
+            };
+            let with = run(true);
+            if !with.starts_with("status 0\n") {
+                continue;
+            }
+            let without = run(false);
+            if !without.starts_with("status 0\n") && without.contains("FREESURFER_HOME") {
+                needed += 1;
+                continue;
+            }
+            assert_eq!(with, without, "{}", args.join(" "));
+            same += 1;
+        }
+        (same, needed)
     }
 
     /// Every case's golden text.

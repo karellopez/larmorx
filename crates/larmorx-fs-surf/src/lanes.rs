@@ -154,6 +154,36 @@ pub fn unit<N: Number>(v: Triple<N>) -> Triple<N> {
     [v[0].div(by), v[1].div(by), v[2].div(by)]
 }
 
+/// The axes of the planes across sixteen unit vectors (§94), numbers only: none of a NaN's bits.
+#[inline(always)]
+pub fn tangents(n: Triple<Many>) -> [Triple<Many>; 2] {
+    let square = |v: &Triple<Many>| [v[0].mul(v[0]), v[1].mul(v[1]), v[2].mul(v[2])];
+    let first = cross(n, [n[1], n[2], n[0]]);
+    let [x, y, z] = square(&first);
+    let short = x.add(y).add(z).sqrt();
+    let minus = {
+        let mut r = n[2];
+        for c in &mut r.0 {
+            *c = -*c;
+        }
+        r
+    };
+    let second = cross(n, [n[1], minus, n[0]]);
+    let mut e1 = first;
+    for (e, s) in e1.iter_mut().zip(&second) {
+        for i in 0..LANES {
+            e.0[i] = if short.0[i] < 0.001 { s.0[i] } else { e.0[i] };
+        }
+    }
+    let e2 = cross(n, e1);
+    let unit = |v: Triple<Many>| {
+        let [x, y, z] = square(&v);
+        let by = y.add(x).add(z).sqrt().inverse();
+        [v[0].mul(by), v[1].mul(by), v[2].mul(by)]
+    };
+    [unit(e1), unit(e2)]
+}
+
 /// A face's three edges, each from a corner to the next.
 #[inline(always)]
 fn edges<N: Number>(p: [Triple<N>; 3]) -> [Triple<N>; 3] {

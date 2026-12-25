@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: LicenseRef-FreeSurfer
 // Part of larmorx-freesurfer (FreeSurfer's licence; see crates-freesurfer/LICENSE). Copyright
 // 2026 Karel Lopez Vilaret.
-//! `fs.dicomread` (queue items 3.7-14 and 3.7-15): FreeSurfer 8.2.0's own DICOM loaders
-//! (`utils/DICOMRead.cpp`), on larmorx-io's reader of CTN's behaviour.
+//! `fs.dicomread` (queue items 3.7-14, 3.7-15 and 3.7-17): how FreeSurfer 8.2.0 reads DICOM
+//! (`utils/DICOMRead.cpp`).
 //!
-//! FreeSurfer's programs read DICOM with dcm2niix by default (`UseDCM2NIIX`, 1 since 2023); these
-//! loaders are what `mri_convert --no-dcm2niix` and a DICOM file read as an old Siemens `.ima`
-//! (`siemensRead`) take.
+//! Its programs read DICOM with dcm2niix by default (`UseDCM2NIIX`, 1 since 2023: [`niix`], on
+//! larmorx's port of it). FreeSurfer's own loaders, on larmorx-io's reader of CTN's behaviour, are
+//! what `mri_convert --no-dcm2niix` and a DICOM file read as an old Siemens `.ima` (`siemensRead`)
+//! take:
 //!
 //! - [`object`]: the elements a loader asks a file for (`GetElementFromFile`, `GetString`, ...).
 //! - [`ascii`]: the text protocol in a Siemens file (`SiemensAsciiTagEx`, `SiemensAsciiTag`).
@@ -17,5 +18,6 @@
 pub mod ascii;
 pub mod dwi;
 pub mod generic;
+pub mod niix;
 pub mod object;
 pub mod siemens;

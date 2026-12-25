@@ -34,7 +34,8 @@ fn main(sh: &mut Sh, args: &[String]) -> Flow {
         return Err(1);
     };
     for v in ["FREESURFER_HOME", "SUBJECTS_DIR"] {
-        if sh.var(v).is_none() {
+        // (by default FreeSurfer's folder is not asked for: FS-2023)
+        if sh.var(v).is_none() && (v == "SUBJECTS_DIR" || sh.reproduce()) {
             raw(
                 sh,
                 &format!(

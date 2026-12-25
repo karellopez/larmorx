@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mris_convert and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mris_convert"
+title = "a surface, its values or its annotation in another format or space"
+does = "Writes a surface in another format or coordinate space, or its overlays, its annotation, a label, its normals as files of their own."
+about = """
+The output's name says its format: `.gii` is GIFTI, `.asc` text, a volume's name the vertices' positions as a volume; another name is
+FreeSurfer's own. What is written is the surface, unless an option asks for something that belongs to it.
+
+sMRIPrep writes every surface, thickness and curvature of recon-all as GIFTI with it."""
+spec = "specs/mris_convert.md"
+records = ["freesurfer-mris-convert"]
+returns = "The surface (`output`), in memory without a name. Overlays, annotations, labels and every other format need a name."
+example = """
+lx.freesurfer.mris_convert("surf/lh.white", "sub-01_hemi-L_white.surf.gii", to_scanner=True)
+lx.freesurfer.mris_convert("surf/lh.white", "sub-01_hemi-L_thickness.shape.gii", overlays=["surf/lh.thickness"])
+r = lx.freesurfer.mris_convert("sub-01_hemi-L_white.surf.gii")        # a GIFTI surface into memory
+"""
+
+[arguments]
+surface = "surface: The surface, in any format FreeSurfer reads."
+second = { is = "surface: The other surface, with `combine`.", optional = true }
+output = { is = "surface: What is written.", out = true, main = true }
+
+[options]
+"-c" = { is = "values*: Overlays, one value a vertex: the output is these, in its own format.", name = "overlays" }
+"--mergegifti" = "flag: All the overlays into one GIFTI file."
+"--annot" = "annotation: An annotation: the output is this one, in its own format."
+"--ctab" = "file: That annotation's table of names and colours (GIFTI)."
+"--da_num" = "int: Which of a GIFTI file's data arrays is the annotation."
+"--no-writect" = "flag: The annotation without its table."
+"--parcstats" = "file: A text of a region's name and a number a line: the output is each vertex's region's number."
+"--label" = "label str: A label and its name: the output is an annotation of that one region."
+"--labelstats" = "file: The label's values, as GIFTI."
+"-f" = { is = "volume: A volume of one value a vertex: the output is this one, in its own format.", name = "functional" }
+"-p" = { is = "flag: The input is a patch.", name = "patch" }
+"-o" = { is = "file: The surface the patch's positions are taken from (`orig`).", name = "patch_positions" }
+"-n" = { is = "flag: The output is each vertex's normal, as text.", name = "normals" }
+"-v" = { is = "flag: The output is each vertex's neighbours, as text.", name = "neighbors" }
+"-a" = { is = "flag: The output is the positions alone, as text.", name = "positions" }
+"--combinesurfs" = { is = "flag: The output is the two surfaces as one.", name = "combine" }
+"--splitgifti" = "flag: Each overlay of a GIFTI file into a file of its own."
+"--giftioutdir" = "folder: The folder for those files."
+"--to-scanner, --userealras" = "flag: The positions in scanner coordinates."
+"--to-tkr, --usesurfras" = "flag: The positions in FreeSurfer's surface coordinates."
+"--cras_add, --cras_correction" = "flag: Adds the volume's centre to the positions."
+"--cras_subtract, --cras_remove" = "flag: Subtracts it."
+"--to-surf" = "file: The positions of this surface instead, which has the same vertices."
+"--vol-geom" = "volume: The surface gets this volume's geometry."
+"--remove-vol-geom" = "flag: The surface without a volume's geometry."
+"--center" = "flag: Moves the middle of the surface to 0."
+"--left-right-rev" = "flag: Exchanges left and right."
+"--upsample" = "int int: Divides edges so many times, in this order: 0 as they are found, 1 the longest first, 2 the shortest, 3 those of the largest triangles, 4 of the smallest."
+"-s" = { is = "float: Every position times this number.", name = "scale" }
+"-r" = { is = "flag: A group's average surface at the average area of its members.", name = "rescale" }
+"-t" = { is = "file: Applies this subject's Talairach transform.", name = "talairach_subject" }
+"--delete-cmds" = "flag: Leaves the commands that made the surface out of the file."
+
+[left_out]
+"--label2mask, --area, --max-edge-stat, --angle, --volume, --volume2, --to-curv" = "programs of their own, which read other files: use the command line"
+"--help, -?, -u, -h, --version" = "FreeSurfer's texts"

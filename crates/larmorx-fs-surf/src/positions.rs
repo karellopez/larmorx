@@ -8,9 +8,10 @@ use larmorx_fs_core::io::errno::ENOMEM;
 use larmorx_fs_core::process::{Process, Stop, codes};
 
 use crate::columns::Columns;
+use crate::forms::byu;
 use crate::names::{self, c_str, format, text};
 use crate::quadrangle::{FLOATS, HUNDREDTHS, hundredths};
-use crate::read::{TRIANGLES, mris_read, not_yet};
+use crate::read::{TRIANGLES, mris_read};
 use crate::surface::Surface;
 use crate::triangle::{check_positions, head, next_bytes, positions, show_counts, verbose};
 
@@ -149,8 +150,14 @@ pub fn read_vertex_positions(p: &mut Process, s: &mut Surface, name: &[u8]) -> R
         s.position = other.position;
         return Ok(0);
     }
-    if matches!(kind, format::GEO | format::ICO) {
-        return Err(not_yet(p, "read", kind));
+    if kind == format::GEO {
+        return byu::read_positions(p, s, &file);
+    }
+    if kind == format::ICO {
+        p.put_err(
+            b"error: larmorx does not read the positions of icosahedra into another surface yet\n",
+        );
+        return Err(Stop::Exit(1));
     }
     let (nv, nf) = (s.mesh.vertices(), s.mesh.faces().len());
     match open(p, &file) {

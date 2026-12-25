@@ -680,18 +680,33 @@ pub fn run_args(
     mode: UpstreamDefects,
     threads: usize,
 ) -> (u8, String) {
+    run_args_in(dir, args, outs, mode, threads, true)
+}
+
+/// [`run_args`], with `FREESURFER_HOME` set or not.
+fn run_args_in(
+    dir: &Path,
+    args: &[String],
+    outs: &[String],
+    mode: UpstreamDefects,
+    threads: usize,
+    home: bool,
+) -> (u8, String) {
     for name in outs {
         let _ = std::fs::remove_file(dir.join(name));
+    }
+    let mut env = Environment::from_pairs([
+        ("OMP_NUM_THREADS", "1"),
+        ("USER", "golden"),
+        ("SUBJECTS_DIR", "sd"),
+    ]);
+    if home {
+        env.set("FREESURFER_HOME", "fshome");
     }
     let settings = Settings {
         threads,
         mode,
-        env: Environment::from_pairs([
-            ("OMP_NUM_THREADS", "1"),
-            ("USER", "golden"),
-            ("SUBJECTS_DIR", "sd"),
-            ("FREESURFER_HOME", "fshome"),
-        ]),
+        env,
         dir: Some(dir.to_path_buf()),
     };
     let (mut out, mut err) = (Vec::new(), Vec::new());
@@ -703,6 +718,31 @@ pub fn run_args(
         &String::from_utf8_lossy(&err),
     );
     (status, text)
+}
+
+/// The default's runs without `FREESURFER_HOME` (FS-2023): each case that succeeds with it gives the same
+/// without it, or ends with the line that names it (an icosahedron is read). How many of each.
+pub fn without_installation(dir: &Path) -> (usize, usize) {
+    let (mut same, mut needed) = (0, 0);
+    for (args, outs) in cases() {
+        let run = |home: bool| {
+            let (status, text) = run_args_in(dir, &args, &outs, UpstreamDefects::Fix, 1, home);
+            let files: Vec<String> = outs.iter().map(|n| digest(&dir.join(n))).collect();
+            (status, text, files)
+        };
+        let with = run(true);
+        if with.0 != 0 {
+            continue;
+        }
+        let without = run(false);
+        if without.0 != 0 && without.1.contains("FREESURFER_HOME must be defined") {
+            needed += 1;
+            continue;
+        }
+        assert_eq!(with, without, "{}", args.join(" "));
+        same += 1;
+    }
+    (same, needed)
 }
 
 /// The digest of every case (as `prog.py --golden` hashes the official program's runs).

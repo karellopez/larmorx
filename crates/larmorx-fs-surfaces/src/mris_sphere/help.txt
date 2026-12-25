@@ -1,0 +1,61 @@
+				Help
+
+NAME
+	mris_sphere
+
+SYNOPSIS
+	mris_sphere [options] <surface file> <patch file name> <output patch>
+
+DESCRIPTION
+	This program will add a template into an average surface
+
+POSITIONAL ARGUMENTS
+	surface file
+
+	patch file name
+
+	output patch
+
+REQUIRED FLAGGED ARGUMENTS
+	********************************************************
+
+OPTIONAL FLAGGED ARGUMENTS
+	********************************************************
+
+	-t xform 
+		Apply xform to the surface
+
+	-o origname 
+		Eg, white
+
+	-p max_passes 
+		max passes 
+
+	-q 
+		remove negative = 0
+
+	-l 
+		set load=1
+
+	-s scale 
+		scale brain by scale
+
+	-left-right-reverse 
+		Left-right reverse the input (good for topofit)
+
+	-threads threads 
+		Set number of OpenMP threads
+
+	-no-vol-geom
+		Do not save with volume geom (good for spheres)
+
+	-w No-of-iters-skip
+		write out a snapshot of every nth iter
+
+	See code for more 
+		See code for more
+
+REPORTING
+	Report bugs to <freesurfer@nmr.mgh.harvard.edu>
+
+

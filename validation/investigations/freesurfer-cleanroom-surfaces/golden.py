@@ -5,21 +5,60 @@ line is compared (the creator's line, the time stamps and the resource usage asi
 
     FS_SURFACES_GOLDEN_DUMP=<folder> cargo test --release -p larmorx-fs-surfaces --test inflate golden
     PYTHONPATH=validation/src python -P golden.py <folder>
+
+``golden.py --told <folder>``: the cases of ``tests/inflate_told.rs`` (``-v``, ``-w``; the folder made with ``FS_SURFACES_TOLD_DUMP``) beside
+``fs_inflate_diagnostics``, a prebuilt program that makes the calls of the specification with FreeSurfer's library. FreeSurfer's own program is
+never run with those two options: its licence check would print the licence file.
 """
 
 from __future__ import annotations
 
 import shutil
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
+from larmorx_validation.oracle_cache.store import workspace
 from larmorx_validation.parity.freesurfer_file_names import official
 from larmorx_validation.parity.freesurfer_inflate import mask, told
 from larmorx_validation.parity.freesurfer_lines import capped
 
 
+def beside_the_library(folder: Path) -> int:
+    program = (
+        workspace() / "oracles" / "freesurfer-8.2.0-unit" / "probes" / "fs_inflate_diagnostics"
+    )
+    env = {
+        "PATH": "/usr/bin:/bin",
+        "LC_ALL": "C",
+        "USER": "someone",
+        "HOST": "here",
+        "OMP_NUM_THREADS": "1",
+    }
+    steady = lambda t: "".join(  # noqa: E731
+        x for x in t.splitlines(True) if not x.startswith(("mris_inflate ", "inflation took"))
+    )
+    wrong = 0
+    for case in sorted(folder.iterdir()):
+        words, out, err = (case / "said").read_bytes().decode().split("\n=====\n")
+        with tempfile.TemporaryDirectory() as made:
+            at = Path(made)
+            shutil.copyfile(case / "lh.in", at / "lh.in")
+            line = [str(program), *words.split(), "lh.in", "lh.out"]
+            done = subprocess.run(line, cwd=at, env=env, capture_output=True, timeout=60, check=False)  # fmt: skip
+            bad = [n for n, a, b in (("output", done.stdout, out), ("errors", done.stderr, err)) if steady(a.decode()) != b]  # fmt: skip
+            theirs, mine = ({f.name for f in d.iterdir()} - {"said"} for d in (at, case))
+            bad += sorted(theirs ^ mine)
+            bad += [f for f in sorted(theirs & mine) if told((at / f).read_bytes()) != told((case / f).read_bytes())]  # fmt: skip
+        wrong += bool(bad)
+        print(case.name, repr(words), ", ".join(bad) or "the same")
+    return 1 if wrong else 0
+
+
 def main() -> int:
+    if sys.argv[1] == "--told":
+        return beside_the_library(Path(sys.argv[2]))
     wrong = 0
     for case in sorted(Path(sys.argv[1]).iterdir()):
         words, out, err = (case / "said").read_bytes().decode().split("\n=====\n")

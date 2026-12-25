@@ -1,0 +1,237 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The movement at one scale: steps towards the targets, shorter when they stop helping (`specs/freesurfer-mris-place-surface.md`
+//! §8.4, `specs/mris_place_surface.md` §9.1).
+
+use std::time::Instant;
+
+use larmorx_fs_core::{Process, Stop};
+use larmorx_fs_surf::patches::Patches;
+use larmorx_fs_surf::shape::Shape;
+
+use super::grid::Voxel;
+use super::moves::{self, Tries};
+use super::packs::Packs;
+use super::pull::{Errors, Field, Other, Sources, Stand, Terms, errors, pull};
+use super::targets::Target;
+use super::text;
+
+/// The most steps at one scale, the first step's length, how often it is halved before the scale is done.
+const STEPS: i32 = 100;
+const FIRST: f64 = 0.5;
+const HALVINGS: i32 = 3;
+/// A step that brings the root mean square error down by less than this is followed by shorter ones.
+const GAIN: f64 = 0.05;
+/// The same for the sum of the errors, percent.
+const TOLERANCE: f64 = 1e-4;
+
+/// The settings FreeSurfer prints which no option of this program changes, after the first line about the weights.
+fn settings(side: i32) -> String {
+    let mut t = String::new();
+    for (name, value) in [
+        ("complete_dist_mat", "0"),
+        ("rms", "0"),
+        ("smooth_averages", "0"),
+        ("remove_neg", "0"),
+        ("ico_order", "0"),
+        ("which_surface", "0"),
+        ("target_radius", "0.000000"),
+        ("nfields", "0"),
+        ("scale", "0.000000"),
+        ("desired_rms_height", "0.000000"),
+        ("momentum", "0.000000"),
+        ("nbhd_size", "0"),
+        ("max_nbrs", "0"),
+        ("niterations", "100"),
+        ("nsurfaces", "0"),
+        ("SURFACES", "3"),
+        ("flags", "0 (0)"),
+        ("use curv", "0"),
+        ("no sulc", "0"),
+        ("no rigid align", "0"),
+        ("mris->nsize", "2"),
+    ] {
+        t += &format!("{name} {value}\n");
+    }
+    t + &format!("mris->hemisphere {side}\nrandomSeed 0\n\n")
+}
+
+/// The scale: its number, its smoothing, how often a pull is averaged.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Scale {
+    pub number: usize,
+    pub sigma: f64,
+    pub averages: i32,
+}
+
+/// The free vertices' normals and the surface's area where it is now: all that a step needs of FreeSurfer's metric properties.
+fn measure(p: &mut Process, s: &mut Shape, skin: &mut Option<Patches>) -> Result<(), Stop> {
+    if let Some(skin) = skin {
+        let at = skin.arrangement.order.arranged(&s.at);
+        let mut normal = vec![[0f32; 4]; at.len()];
+        if let Some(area) = skin.measure(&at, &mut normal, s.threads) {
+            for (n, &v) in normal.iter().zip(skin.arrangement.order.old_of()) {
+                if !s.is_ripped(v as usize) {
+                    s.normal[v as usize] = *n;
+                }
+            }
+            s.totals.area = area;
+            return Ok(());
+        }
+    }
+    // (a vertex without a normal, which FreeSurfer moves)
+    s.measure(p)
+}
+
+/// Moves the surface at one scale; `count`: the steps made at the scales before, and with these.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn position<T: Voxel>(
+    p: &mut Process,
+    s: &mut Shape,
+    field: &Field<T>,
+    terms: &Terms,
+    targets: &[Target],
+    scale: Scale,
+    other: Option<&Other>,
+    refused: &mut [bool],
+    side: i32,
+    count: &mut i32,
+    skin: &mut Option<Patches>,
+) -> Result<(), Stop> {
+    let started = Instant::now();
+    let host = larmorx_fs_core::system::host_name().unwrap_or_default();
+    let weight = |name: &str, w: f32| {
+        if w == 0.0 {
+            String::new()
+        } else {
+            format!(", l_{name}={}", text("%2.3f", w.into()))
+        }
+    };
+    p.put_out(b"Entering MRISpositionSurface()\n  max_mm = 0.3\n  MAX_REDUCTIONS = 2, REDUCTION_PCT = 0.5\n  parms->check_tol = 0, niterations = 100\n");
+    p.put_out(
+        format!(
+            "tol={}, sigma={}, host={}, nav={}, nbrs=2{}{}{}{}{}{}\nmom=0.00, dt=0.50\n",
+            text("%2.1e", TOLERANCE),
+            text("%2.1f", scale.sigma),
+            String::from_utf8_lossy(&host[..host.len().min(5)]),
+            scale.averages,
+            weight("repulse", terms.repulsion),
+            weight("surf_repulse", terms.other_repulsion),
+            weight("tspring", terms.tangential_spring),
+            weight("nspring", terms.normal_spring),
+            weight("intensity", terms.intensity),
+            weight("curv", terms.curvature),
+        )
+        .as_bytes(),
+    );
+    if scale.number == 0 {
+        p.put_out(settings(side).as_bytes());
+    }
+    s.measure(p)?;
+    let first_area = s.totals.area;
+    let packs = Packs::new(s);
+    let mut stand = Stand::default();
+    let mut last = errors(s, &packs, field, terms, targets, first_area, &mut stand);
+    let numbers = |e: &Errors| {
+        (
+            text("%2.1f", f64::from(e.sum as f32)),
+            text("%2.3f", f64::from(e.rms as f32)),
+        )
+    };
+    let (sse, rms) = numbers(&last);
+    p.put_out(format!("000: dt: 0.0000, sse={sse}, rms={rms}\n").as_bytes());
+    let mut dt = FIRST;
+    let mut halvings = 0;
+    let mut tries = Tries::default();
+    for _ in 0..STEPS {
+        *count += 1;
+        // T:other
+        let mut pulls = pull(
+            p,
+            s,
+            &Sources {
+                field,
+                packs: &packs,
+                stand: &stand,
+                terms,
+                targets,
+                sigma: scale.sigma,
+                other,
+                refused,
+                averages: scale.averages,
+            },
+        )?;
+        // T:pull
+        tries.begin(s);
+        // T:begin
+        let (now, used) = loop {
+            // T:other
+            moves::step(s, &mut tries, &mut pulls, refused, dt as f32);
+            // T:moves
+            measure(p, s, skin)?;
+            // T:measure
+            let now = errors(s, &packs, field, terms, targets, first_area, &mut stand);
+            // T:errors
+            let used = dt;
+            let by_rms = now.rms > last.rms - GAIN;
+            let by_sum = 100.0 * (last.sum - now.sum) / last.sum < TOLERANCE;
+            if !by_rms && !by_sum {
+                break (now, used);
+            }
+            dt *= 0.5;
+            halvings += 1;
+            p.put_out(
+                format!(
+                    "rms = {}/{}, sse={}/{}, time step reduction {halvings} of {HALVINGS} to {}  0 {} {}\n",
+                    text("%2.4f", now.rms),
+                    text("%2.4f", last.rms),
+                    text("%2.1f", now.sum),
+                    text("%2.1f", last.sum),
+                    text("%2.3f", dt),
+                    i32::from(by_sum),
+                    i32::from(by_rms),
+                )
+                .as_bytes(),
+            );
+            if now.rms <= last.rms {
+                break (now, used);
+            }
+            p.put_out(b"   RMS increased, rejecting step\n");
+            tries.take_back(s);
+            measure(p, s, skin)?;
+            if halvings >= HALVINGS {
+                break (now, used);
+            }
+        };
+        let (sse, rms) = numbers(&now);
+        // (no share of an error that is none, or no number: observed on a surface whose vertices all stay)
+        let gain = if last.rms > 0.0 {
+            let share = 100.0 * (last.rms - now.rms) / last.rms;
+            format!(" ({}%)", text("%2.3f", share))
+        } else {
+            String::new()
+        };
+        p.put_out(
+            format!(
+                "{:03}: dt: {}, sse={sse}, rms={rms}{gain}\n",
+                *count,
+                text("%2.4f", used)
+            )
+            .as_bytes(),
+        );
+        last = now;
+        if halvings >= HALVINGS {
+            p.put_out(b"  maximum number of reductions reached, breaking from loop\n");
+            break;
+        }
+    }
+    // (the areas too, which the steps did without)
+    s.measure(p)?;
+    p.put_out(
+        format!(
+            "positioning took {} minutes\n",
+            text("%2.1f", started.elapsed().as_secs_f64() / 60.0)
+        )
+        .as_bytes(),
+    );
+    Ok(())
+}

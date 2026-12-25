@@ -23,7 +23,7 @@ NAME = "freesurfer-longitudinal"
 PROGRAMS = {
     "mri_concatenate_lta": "N-07",
     "mri_diff": "N-09",
-    "mri_map_cpdat": "3.7-17",
+    "mri_map_cpdat": "3.7-20",
     "mri_fuse_segmentations": "3.7-18",
     "mri_compile_edits": "3.7-19",
 }

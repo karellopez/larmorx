@@ -89,7 +89,14 @@ from larmorx.ants.smoothing import (
     smooth_image,
     unsharp_mask,
 )
-from larmorx.ants.threshold import OtsuResult, multiply_images, otsu_threshold, threshold_image
+from larmorx.ants.threshold import (
+    KmeansResult,
+    OtsuResult,
+    kmeans_threshold,
+    multiply_images,
+    otsu_threshold,
+    threshold_image,
+)
 
 __all__ = [
     "PIXEL_TYPES",
@@ -111,6 +118,7 @@ __all__ = [
     "ImageMathOutputs",
     "IntensityPointSetMetric",
     "JointShapeAndOrientationProbability",
+    "KmeansResult",
     "LogEuclideanGaussian",
     "ManifoldParzenWindows",
     "N4Iteration",
@@ -144,6 +152,7 @@ __all__ = [
     "image_math",
     "image_math_operations",
     "image_math_outputs",
+    "kmeans_threshold",
     "laplacian",
     "largest_component",
     "maurer_distance",

@@ -150,6 +150,22 @@ pub fn is_beyond(v: f32, most: f32) -> bool {
     v.abs() > most || v.is_nan()
 }
 
+/// Whether a triangle has no inside but for the rounding of single precision: its height is at most a
+/// millionth of its longest edge.
+pub(crate) fn is_thin(corners: [Vec3; 3]) -> bool {
+    let [a, b, c] = corners.map(|v| v.map(f64::from));
+    let minus = |a: [f64; 3], b: [f64; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    let square = |v: [f64; 3]| v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
+    let (u, v) = (minus(b, a), minus(c, a));
+    let across = [
+        u[1] * v[2] - u[2] * v[1],
+        u[2] * v[0] - u[0] * v[2],
+        u[0] * v[1] - u[1] * v[0],
+    ];
+    let longest = square(u).max(square(v)).max(square(minus(c, b)));
+    square(across) <= 1e-12 * longest * longest
+}
+
 /// The square of the distance of two points.
 pub fn distance_squared(a: Vec3, b: Vec3) -> f32 {
     let away = sub(a, b);

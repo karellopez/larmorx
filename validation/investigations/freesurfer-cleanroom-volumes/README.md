@@ -68,6 +68,16 @@ threads, by FreeSurfer's programs and larmorx's (`results/white-time.json`):
 **`fill_time.py`** and **`cc_time.py`**: the same for recon-all's calls of `mri_fill` and `mri_cc` (`results/fill-time.json`,
 `results/cc-time.json`), with the same arguments.
 
+**`convert_time.py`**: the same for `mri_convert`: recon-all's and fMRIPrep's calls and its slowest options
+(`results/convert-time.json`).
+
+**`planes.py`**: what `mri_fill` does without a segmentation, by volumes made so that FreeSurfer's answers tell its steps
+(2026-12-24): the row at which it looks for the pons (`pons`), the voxels it fills where a half touches itself by an edge or a
+corner (`touching`), whose turn it is where both halves claim a voxel (`turns`):
+
+    scripts/orchestration/boxed.sh 10 python -P validation/investigations/freesurfer-cleanroom-volumes/planes.py \
+        pons 400 1000 target/release/larmorx
+
 **`cc_slices.py`**: what `mri_cc -a 0` does with each sagittal slice of white matter, by volumes of slices of chosen shapes
 (`boxes`) or of heads (`heads`): it showed which slices FreeSurfer leaves whole and where its cut of the fornix starts, where
 `specs/mri_cc.md` could be read in two ways:

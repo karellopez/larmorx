@@ -145,8 +145,7 @@ fn main(sh: &mut Sh, args: &[String]) -> Flow {
     for a in args {
         sh.check_name("the argument", a);
     }
-    let home = sh.var_or_stop("FREESURFER_HOME")?;
-    sh.check_name("FREESURFER_HOME", &home);
+    let home = sh.home(false)?;
     let gii = sh.var("FS_GII").unwrap_or_default();
     sh.env.set("FS_GII", &gii);
     let v8 = sh.var("FS_V8_XOPTS").unwrap_or_else(|| "0".into());
@@ -349,7 +348,7 @@ fn head(sh: &mut Sh, lf: &Log, home: &str, subjects: &str, args: &[String]) -> F
     let own = listing(sh, &script);
     sh.tee(lf, own.as_bytes());
     sh.tee_say(lf, "");
-    let (_, stamp) = sh.cat(&format!("{home}/build-stamp.txt"));
+    let stamp = sh.build_stamp(home);
     sh.tee(lf, &stamp);
     sh.tee_say(lf, VERSION);
     let u = sh.uname_a();

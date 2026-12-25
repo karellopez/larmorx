@@ -199,6 +199,8 @@ def compare(ws: Path, port: Path, out_json: Path | None, only: set[int] | None) 
         fv = "fix-identical" if f == o else ("fix-explained" if f_ids else "fix-unexplained")
         rows.append({"k": k, "args": res[k]["args"], "env": res[k]["env"], "reproduce": rv,
                      "fix": fv, "reproduce_ids": r_ids, "fix_ids": f_ids})  # fmt: skip
+        # (the official status, for the completeness table: validation/investigations/completeness)
+        rows[-1]["status"] = next((ln for ln in o.splitlines() if "status" in ln), "")
         if rv != "identical" or fv == "fix-unexplained":
             bad += 1
             print(f"--- case {k} {res[k]['args']} {res[k]['env']}: {rv} {fv}")

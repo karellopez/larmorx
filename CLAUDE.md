@@ -188,7 +188,7 @@ larmorx/scripts/bootstrap_workspace.sh --venv .venv --install-rust
      - A test fails when a registered tool has no golden case.
    - **Bit-identity is the rule.** A tolerance needs a documented reason in `docs/findings/`, and preferably a fix instead.
    - **Keep CI small; GitHub Actions time is limited.** Be careful and precise:
-     - golden inputs at most 32³ voxels (4 volumes for 4D); one case per distinct code path, not one per parameter value;
+     - golden inputs at most 32³ voxels (4 volumes for 4D); one case per distinct code path, not one per parameter value. One exception (user, 2026-12-24): `mri_cc`'s two cases use a made head of 140 × 136 × 138 voxels (about 1.4 s together), as FreeSurfer's method finds no midline in a smaller one;
      - the whole golden suite runs in under a minute per platform, on the release wheel the test job already builds; once per platform (one Python version), inside the existing jobs; no new jobs or runners;
      - parity, benchmarks and real data never run in CI;
      - docs-only changes should not trigger CI (`paths-ignore`);

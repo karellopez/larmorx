@@ -43,7 +43,7 @@ folders. The inputs were:
 | `AntsN4BiasFieldCorrectionFs` (`ants_n4.rs`; its help as the program prints it) | `specs/AntsN4BiasFieldCorrectionFs.md` | 7 |
 | `AntsDenoiseImageFs` (`ants_denoise.rs`; its help) | `specs/AntsDenoiseImageFs.md` | 7 |
 | `mri_pretess` (`mri_pretess.rs`; its help) | `specs/mri_pretess.md` | 7 |
-| `mri_binarize` (`mri_binarize/`; its usage and help), but `--dilate-vertex`, `--surf-smooth` and `--surf` of a mask that touches itself by an edge or a corner alone | `specs/mri_binarize.md` | 7, 11 |
+| `mri_binarize` (`mri_binarize/`; its usage and help) | `specs/mri_binarize.md`; the disk around a vertex `specs/freesurfer-surfio.md` §112, §124, §142 | 7, 11, 12 |
 | the islands and holes of a volume (`clusters.rs`) | `specs/freesurfer-filter.md` §19 | 7 |
 | a volume's frame as an ITK image, ITK's exceptions (`itk_image.rs`) | `specs/AntsN4BiasFieldCorrectionFs.md` §4, §6 | 7 |
 | `mri_edit_wm_with_aseg` (`mri_edit_wm_with_aseg/`; its help) | `specs/mri_edit_wm_with_aseg.md`; for its library functions `specs/freesurfer-volume.md` §50, §56, §60 | 8 |
@@ -52,8 +52,10 @@ folders. The inputs were:
 | `mri_concat` (`mri_concat/`; its usage and help) | `specs/mri_concat.md`; for its library functions `specs/freesurfer-filter.md` §17, `specs/freesurfer-volume.md` §38, §39 | 9 |
 | `mri_normalize` (`mri_normalize/`; its help), but `-surface` and `-interior` | `specs/mri_normalize.md`; for its passes `specs/freesurfer-filter.md` §2 to §5, §9, §24, §26, §28, §30, `specs/freesurfer-volume.md` §18, §28, §52, and `larmorx_core::cubic_spline` | 10 |
 | `mri_segment` (`mri_segment/`; its help) | `specs/mri_segment.md`; for its library functions `specs/freesurfer-volume.md` §44, §48, §50, §52, §59 | 10 |
-| `mri_fill` (`mri_fill/`; its help), but `-topofix` and `-atlas`'s ventricles; without a segmentation, the voxels that join surfaces which touch are not always FreeSurfer's | `specs/mri_fill.md`; for its library functions `specs/freesurfer-volume.md` §25, §50, §59, `specs/freesurfer-filter.md` §1 | 11 |
+| `mri_fill` (`mri_fill/`; its help), but `-topofix` and `-atlas`'s ventricles | `specs/mri_fill.md`; for its library functions `specs/freesurfer-volume.md` §25, §50, §59, `specs/freesurfer-filter.md` §1; the pons' outline, the voxels that join a side to itself and the turn between the sides from runs of FreeSurfer's program on volumes made for them (`validation/investigations/freesurfer-cleanroom-volumes/planes.py`) | 11, 12 |
 | `mri_cc` (`mri_cc/`; its help), but the volumes its diagnostic variables write | `specs/mri_cc.md`; for its library functions `specs/freesurfer-volume.md` §25, §48, §50, `specs/freesurfer-filter.md` §22 | 11 |
+| `mri_convert` (`mri_convert/`; its help), but DICOM, Siemens', GE's, MINC, GIFTI, AFNI, NRRD and GDF volumes, `--roi`, `--first-dicom` and a morph made coarser (`--downsample2`) | `specs/mri_convert.md`; for its library functions `specs/freesurfer-volume.md` §9, §15, §18, §25, §29, §31, §39, §41, §49, §50, §63, `specs/freesurfer-filter.md` §9, §10, §12, §17, `specs/freesurfer-io.md` | 12 |
+| a volume resampled onto a grid or through an array of transforms, sixteen voxels at a time (`regrid.rs`) | `specs/freesurfer-volume.md` §9, §15, §31; the loops larmorx's own, on `larmorx_core::wide` | 12 |
 | a volume resampled through a morph for `mri_mask` (`mri_mask/moved.rs`), a morph's report (`mri_info/`) | `specs/mri_mask.md`, `specs/mri_info.md` §3.6, `specs/freesurfer-io.md` §150 to §158, with larmorx-fs-core's morphs | 11 |
 | the surface of a set of voxels: its corners, edges and faces counted, its triangles (`tessellation.rs`) | `specs/mri_binarize.md` §4, §5 | 11 |
 | an atlas' labels (`atlas.rs`), with larmorx-fs-atlas | `specs/mri_segstats.md` §3.6, `specs/mri_normalize.md` §2.6 | 11 |

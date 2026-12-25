@@ -7,6 +7,7 @@
 use std::path::Path;
 
 use larmorx_core::cfmt;
+use larmorx_core::defects::{self, Notices};
 
 use super::{Options, protocol};
 use crate::code::{
@@ -48,6 +49,36 @@ pub(super) fn between(a: &DicomHeader, b: &DicomHeader) -> f64 {
         return -1.0;
     }
     to - from
+}
+
+/// Half a day, s.
+const NOON: f64 = 43200.0;
+
+/// Ms from the first of some times of day (HHMMSS). A volume that passes midnight goes on.
+fn from_times_of_day(times: &[f64]) -> Vec<f32> {
+    let mut times: Vec<f64> = times.iter().map(|&t| seconds(t)).collect();
+    let least = |times: &[f64]| times.iter().copied().fold(f64::INFINITY, f64::min);
+    let most = times.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    if most - least(&times) > NOON {
+        let next_day = times.iter_mut().filter(|t| **t < NOON);
+        next_day.for_each(|t| *t += 2.0 * NOON);
+    }
+    let first = least(&times);
+    // (Microseconds are all a file tells.)
+    let us = times.iter().map(|t| ((t - first) * 1e6).round());
+    us.map(|us| (us / 1000.0) as f32).collect()
+}
+
+/// The same as the original does it: from numbers of seven digits, a volume that passes midnight a
+/// day long, and once more through its reading of a time of day.
+fn from_times_of_day_as_told(times: &[f64]) -> Vec<f32> {
+    let told = times.iter().map(|&t| seconds(f64::from(t as f32)) as f32);
+    let mut times: Vec<f32> = told.collect();
+    let first = range(&times).0;
+    for t in &mut times {
+        *t = (seconds(f64::from(*t - first)) * 1000.0) as f32;
+    }
+    times
 }
 
 /// Says when the last volume was measured before the first.
@@ -108,6 +139,7 @@ pub(super) struct Timing<'a> {
     pub path: &'a Path,
     pub options: &'a Options,
     pub log: &'a mut Messages,
+    pub notices: &'a mut Notices,
 }
 
 impl Timing<'_> {
@@ -127,8 +159,15 @@ impl Timing<'_> {
         if maker == Manufacturer::Uih && one_each && slices < MAX_EPI_3D && volumes > 1 {
             self.times_of_files(slices);
         }
-        let of_day = self.siemens_2d(slices, one_each);
-        self.siemens_xa(slices, volumes, one_each);
+        let of_files = self.siemens_2d(slices, one_each);
+        let mut of_day = of_files || maker == Manufacturer::Uih;
+        if of_day {
+            of_day = !self.times_of_day(slices, of_files || (one_each && volumes > 1));
+        }
+        // (The original takes the XA scanners' own times over those of the files, told or not.)
+        if !of_files || of_day {
+            self.siemens_xa(slices, volumes, one_each);
+        }
         self.check(of_day, one_each);
         self.siemens_order(slices);
         let second = self.files[usize::from(self.files.len() > 1)];
@@ -173,6 +212,39 @@ impl Timing<'_> {
             let time = self.headers[self.files[v]].acquisition_time;
             self.first().csa.slice_timing[v] = time as f32;
         }
+    }
+
+    /// The slices' times in ms from their times of day, all digits of them; whether that was done
+    /// (the original does it later, with fewer digits).
+    fn times_of_day(&mut self, slices: usize, of_files: bool) -> bool {
+        // (Where a file holds a volume its times are compared with the second one's.)
+        let second = self.files[usize::from(self.files.len() > 1)];
+        let (times, next): (Vec<f64>, Vec<f64>) = if of_files {
+            let its = self.files.iter().take(slices);
+            let its = its.map(|&i| self.headers[i].acquisition_time).collect();
+            (its, Vec::new())
+        } else {
+            let its = [self.files[0], second].map(|i| self.headers[i].csa.times_of_day.clone());
+            its.into()
+        };
+        let missing = |&t: &f64| t < 0.0 || t.is_nan();
+        let known = |times: &[f64]| times.len() < MAX_EPI_3D && !times.iter().any(missing);
+        if times.len() < 2 || !known(&times) || !known(&next) {
+            return false;
+        }
+        let ours = from_times_of_day(&times);
+        let xa = of_files && self.first().is_xa10a;
+        if xa || ours != from_times_of_day_as_told(&times) {
+            self.notices
+                .add(&defects::DCM_78, "slice times from the files' times of day");
+        }
+        if self.notices.reproduce() {
+            return false;
+        }
+        self.first().csa.slice_timing[..ours.len()].copy_from_slice(&ours);
+        let next = from_times_of_day(&next);
+        self.headers[second].csa.slice_timing[..next.len()].copy_from_slice(&next);
+        true
     }
 
     /// Siemens' files of one slice; whether their times of day were taken.
@@ -252,7 +324,6 @@ impl Timing<'_> {
                 "Adjusting for negative MosaicRefAcqTimes (issue 271).\n"
             ]);
         }
-        let of_day = of_day || d.manufacturer == Manufacturer::Uih;
         if of_day {
             // (A volume that passes midnight: the original compares with the wrong end and never
             // finds one.)
@@ -368,6 +439,7 @@ impl Timing<'_> {
                     g(tr),
                     " seconds)\n"
                 ]);
+                self.no_use(min, max);
             }
             return;
         }
@@ -384,6 +456,7 @@ impl Timing<'_> {
                     g(tr),
                     " ms)\n"
                 ]);
+                self.no_use(min, max);
             }
             return;
         }
@@ -403,6 +476,23 @@ impl Timing<'_> {
             second.csa.multi_band_factor = together;
         }
         self.headers[i].csa.multi_band_factor = self.headers[j].csa.multi_band_factor;
+    }
+
+    /// Times that were just said to be no use are not told (the original writes them all the same).
+    fn no_use(&mut self, min: f32, max: f32) {
+        let d = &mut self.headers[self.files[0]];
+        if max - min <= d.tr && min != max {
+            return;
+        }
+        if min != max {
+            self.notices.add(
+                &defects::DCM_77,
+                "slice times longer than the repetition time",
+            );
+        }
+        if self.notices.fix() {
+            d.csa.slice_timing[0] = -1.0;
+        }
     }
 
     /// Siemens' mosaics without times: from the order their protocol tells.
@@ -819,6 +909,19 @@ mod tests {
         assert_eq!(seconds(0.0), 0.0);
         assert_eq!(seconds(-1.0), 1.0); // the sign belongs to the hours
         assert_eq!(seconds(f64::NAN), -1.0);
+    }
+
+    #[test]
+    fn times_of_files() {
+        let near = |a: &[f32], b: &[f32]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 0.01);
+        // Over a minute's end, over midnight.
+        for times in [[100_059.95, 100_100.02, 100_100.1], [235_959.95, 0.02, 0.1]] {
+            assert!(near(&from_times_of_day(&times), &[0.0, 70.0, 150.0]));
+        }
+        // The original: to 1/128 s, and a day.
+        let told = from_times_of_day_as_told(&[100_059.95, 100_100.02, 100_100.1]);
+        assert_eq!(told, [0.0, 70.31, 148.44]);
+        assert!(from_times_of_day_as_told(&[235_959.95, 0.02])[0] > 1e6);
     }
 
     #[test]

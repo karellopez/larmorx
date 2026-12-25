@@ -81,7 +81,8 @@ The stand-alone options (§8) do their work at once and end the program: `--mat2
 
 **The checks**, after FreeSurfer's environment record is made (`FSENVgetenv`: its messages,
 `FREESURFER_HOME not defined`, `SUBJECTS_DIR not defined`, `ERROR: reading <file>` for its colour
-table, on standard output), in order: no `--mov`: `ERROR: must spec --mov`, status 1; with `--s`,
+table, on standard output; by default larmorx goes without it where `FREESURFER_HOME` is not set:
+FS-2023), in order: no `--mov`: `ERROR: must spec --mov`, status 1; with `--s`,
 the reference defaults to `brainmask.mgz` and the reference and the reference mask, each when no
 file of that name can be read, become `<SUBJECTS_DIR>/<subject>/mri/<name>` (`(null)` for an
 unset `SUBJECTS_DIR`; FS-1315 without a record or for a name of 3,000 bytes or more); no

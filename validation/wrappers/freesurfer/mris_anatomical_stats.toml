@@ -25,9 +25,9 @@ surface = { is = "str: The surface that is measured, by its name in the subject'
 
 [options]
 "-f" = { is = "stats: The table.", name = "table", out = true, main = true }
-"-a" = { is = "file: The annotation whose regions are measured; the whole hemisphere without it.", name = "annotation" }
-"-l" = { is = "str: A label, by its name in the subject's folder or as a file, measured alone.", name = "label" }
-"-cortex" = "file: The label of the cortex: its vertices, area and mean thickness go into the table's head."
+"-a" = { is = "annotation: The annotation whose regions are measured; the whole hemisphere without it.", name = "annotation" }
+"-l" = { is = "label: A label, by its name in the subject's folder or as a file, measured alone.", name = "label" }
+"-cortex" = "label: The label of the cortex: its vertices, area and mean thickness go into the table's head."
 "-c" = { is = "text: The annotation's names and colours, as a table.", name = "color_table", out = true }
 "-th3" = { is = "flag: The gray-matter volume between the surfaces, vertex by vertex (it is); else the area times the thickness.", off = "-no-th3" }
 "-noglobal" = "flag: No measures of the whole brain in the table's head (they need the volumes of the subject)."

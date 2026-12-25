@@ -9,9 +9,13 @@
 //! | Program | Spec | Module |
 //! |---|---|---|
 //! | `mris_inflate` | `specs/freesurfer-mris-inflate.md`, `specs/mris_inflate.md` | [`mris_inflate`] |
+//! | `mris_sphere` | `specs/freesurfer-mris-sphere.md`, `specs/mris_sphere.md` | [`mris_sphere`] |
+//! | `mris_place_surface` | `specs/freesurfer-mris-place-surface.md`, `specs/mris_place_surface.md` | [`mris_place_surface`] |
 #![forbid(unsafe_code)]
 
 pub mod mris_inflate;
+pub mod mris_place_surface;
+pub mod mris_sphere;
 
 use std::io::Write;
 
@@ -23,7 +27,11 @@ use larmorx_fs_core::{Environment, Process, Stop};
 pub type Body = fn(&mut Process, &[Vec<u8>]) -> Result<i32, Stop>;
 
 /// The programs, by FreeSurfer's names.
-pub const PROGRAMS: &[(&str, Body)] = &[("mris_inflate", mris_inflate::program)];
+pub const PROGRAMS: &[(&str, Body)] = &[
+    ("mris_inflate", mris_inflate::program),
+    ("mris_place_surface", mris_place_surface::program),
+    ("mris_sphere", mris_sphere::program),
+];
 
 /// Runs the program `name` with FreeSurfer's arguments: its exit status, `None` for a program this crate does not have. The
 /// notices of the defects met are written on standard error at the end.

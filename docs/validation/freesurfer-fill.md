@@ -1,14 +1,14 @@
 # Parity: FreeSurfer mri_fill: the clean room
 
-**All cases agree.** 21 cases on the `standard` tier: 21 pass, 0 rejected by both, 0 expected divergences, 0 failures.
+**All cases agree.** 22 cases on the `standard` tier: 22 pass, 0 rejected by both, 0 expected divergences, 0 failures.
 
 - **Validated:** larmorx freesurfer mri_fill (the clean room, crates/larmorx-fs-volumes)
 - **Reference:** FreeSurfer 8.2.0's mri_fill, run beside larmorx in a folder made for the case
-- **Test data:** larmorx-testdata `52e371aab0ac`, tier `standard`
+- **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
 - **Generated:** 2026-12-24 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-fill --tier standard`
-- **Original programs:** 1024 runs: 0 from the oracle cache, 1024 run (1024 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
+- **Original programs:** 1035 runs: 0 from the oracle cache, 1035 run (1035 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
-**Compared:** 200 chosen lines (every option, kind of volume, segmentation, transform and seed, and the failures), seeded volumes with seeded options: exit status, both streams and every file written.
+**Compared:** 211 chosen lines (every option, kind of volume, segmentation, transform and seed, and the failures), seeded volumes with seeded options: exit status, both streams and every file written.
 Recon-all's call on 12 recordings, against what the recordings kept: every byte of the volumes, in both modes, on one thread and on four, and the log.
 
 **Time** of recon-all's call on a recorded head (`mri_fill -a cut.log -xform transforms/talairach.lta -segmentation aseg.presurf.mgz -ctab SubCorticalMassLUT.txt wm.mgz out.mgz`, 256³ voxels), in seconds, the program's start, reading and writing included (the machine's load was 65: a first estimate unless it is near 0):
@@ -32,14 +32,14 @@ Recon-all's call on 12 recordings, against what the recordings kept: every byte 
 |---|---|---|---|---|---|
 | lines | 6 | 6 | 0 | 0 | 0 |
 | random | 3 | 3 | 0 | 0 | 0 |
-| recorded | 12 | 12 | 0 | 0 | 0 |
+| recorded | 13 | 13 | 0 | 0 | 0 |
 
 ## Environment
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (c4f4f26b1f66) |
-| larmorx-testdata | 52e371aab0ac |
+| larmorx | 0.1.0rc1 (77b900105816) |
+| larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
 | CPU | AMD Ryzen 9 7945HX with Radeon Graphics, 32 logical CPUs |
@@ -47,7 +47,7 @@ Recon-all's call on 12 recordings, against what the recordings kept: every byte 
 
 ## Notes
 
-The clean room was written from `specs/mri_fill.md` and runs of FreeSurfer's program. Not there yet: `-topofix`, and `-atlas`'s filling of the ventricles (FreeSurfer's own needs a morph of a format it no longer writes). Without a segmentation (no call of recon-all or fMRIPrep) the fill of about two seeded volumes in a hundred differs by some voxels: `random-planes` counts them.
+The clean room was written from `specs/mri_fill.md` and runs of FreeSurfer's program. Not there yet: `-topofix`, and `-atlas`'s filling of the ventricles (FreeSurfer's own needs a morph of a format it no longer writes). Without a segmentation (no call of recon-all or fMRIPrep) one volume in about two thousand is cut elsewhere through the pons.
 
 ## All cases
 
@@ -61,11 +61,12 @@ The clean room was written from `specs/mri_fill.md` and runs of FreeSurfer's pro
 | `files` | pass | 2/2 | what cannot be read or written, and in place |
 | `random-smoke` | pass | 2/2 | 24 lines drawn with volumes made for them |
 | `random-standard` | pass | 2/2 | 500 lines drawn with volumes made for them |
-| `random-planes` | pass | 1/1 | seeded volumes without a segmentation |
+| `random-planes` | pass | 2/2 | seeded volumes without a segmentation |
 | `calls-ds000005-sub-01-classic` | pass | 6/6 | recon-all's call on a recorded head |
 | `calls-ds000005-sub-01-v8` | pass | 6/6 | recon-all's call on a recorded head |
 | `calls-ds000228-sub-pixar008-classic` | pass | 6/6 | recon-all's call on a recorded head |
 | `calls-ds000228-sub-pixar008-v8` | pass | 6/6 | recon-all's call on a recorded head |
+| `calls-ds000256-sub-CTS203-classic-t2pial` | pass | 6/6 | recon-all's call on a recorded head |
 | `calls-ds002422-sub-02-classic` | pass | 6/6 | recon-all's call on a recorded head |
 | `calls-ds002422-sub-02-v8` | pass | 6/6 | recon-all's call on a recorded head |
 | `calls-ds004173-sub-603309-classic` | pass | 6/6 | recon-all's call on a recorded head |

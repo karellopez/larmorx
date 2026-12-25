@@ -27,7 +27,6 @@ use larmorx_freesurfer_mri::mri::{
 use larmorx_freesurfer_volume::arith::{Pair, mri_clone, mri_clone_by_space};
 
 use crate::conv::{Smni, mri_gaussian_smooth_ni};
-use crate::gaussmat::{self, Smoothing};
 use crate::spatial_ar::Floats;
 
 /// A volume of the program (always `float`: it converts its input).
@@ -222,7 +221,7 @@ pub fn temporal_gaussian_smooth(
 }
 
 /// `MRImaskedGaussianSmooth(vol, mask, std, vol)` with the mixture `mix`: the voxels outside the mask 0, the
-/// volume and the mask smoothed ([`gaussmat`]'s bits are `MRIgaussianSmoothNI`'s), the voxels in the mask
+/// volume and the mask smoothed ([`mri_gaussian_smooth_ni`]), the voxels in the mask
 /// divided (in `double`) by the smoothed mask, the others 0. Without a mask only smoothed.
 #[allow(clippy::too_many_arguments)]
 pub fn masked_gaussian_smooth_mix(
@@ -237,7 +236,8 @@ pub fn masked_gaussian_smooth_mix(
     // (the smoother flushes standard output: what a crash later keeps)
     let _ = out.flush();
     let Some((mask, inside)) = mask else {
-        return gaussmat::smooth(g, out, err, vol, [std; 3], mix);
+        mri_gaussian_smooth_ni(g, out, err, Pair::Same(vol), std, std, std, mix)?;
+        return Ok(());
     };
     let threads = g.threads;
     let plane = vol.vg.width as usize * vol.vg.height as usize;
@@ -253,18 +253,9 @@ pub fn masked_gaussian_smooth_mix(
         });
     };
     each(vol, &|i, v| if inside[i] { v } else { 0.0 });
-    // a `float` volume of the mask (its smoothed values are kept in its own type)
-    let mut sm = mri_copy(g, out, err, mask, None)?.unwrap_new();
-    let s = Smoothing::of(g, out, err, vol, [std; 3], mix)?;
-    let done = s.as_ref().is_some_and(|s| s.apply(threads, vol));
-    if !done {
-        mri_gaussian_smooth_ni(g, out, err, Pair::Same(vol), std, std, std, mix)?;
-    }
-    if sm.mtype == MRI_FLOAT && done {
-        s.as_ref().expect("weights").apply(threads, &mut sm);
-    } else {
-        sm = mri_gaussian_smooth_ni(g, out, err, Pair::New(mask), std, std, std, mix)?.unwrap_new();
-    }
+    mri_gaussian_smooth_ni(g, out, err, Pair::Same(vol), std, std, std, mix)?;
+    // (the smoothed mask keeps the mask's own type)
+    let sm = mri_gaussian_smooth_ni(g, out, err, Pair::New(mask), std, std, std, mix)?.unwrap_new();
     let weights: Vec<f32> = {
         let m = floats(&sm);
         (0..planes)

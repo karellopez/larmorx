@@ -1,6 +1,6 @@
 [package]
 name = "larmorx-fs-surfaces"
-description = "Clean-room implementations of FreeSurfer 8.2.0's surface programs (mris_inflate, ...), each written from its behaviour spec in specs/ and black-box runs of the official program"
+description = "Clean-room implementations of FreeSurfer 8.2.0's surface programs (mris_inflate, mris_sphere, ...), each written from its behaviour spec in specs/ and black-box runs of the official program"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

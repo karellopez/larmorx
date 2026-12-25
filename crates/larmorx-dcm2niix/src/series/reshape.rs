@@ -30,6 +30,66 @@ pub(super) fn twelve_bits(h: &NiftiHeader, voxels: &mut [u8], signed: bool) {
     }
 }
 
+/// Voxels as floats, their scale applied.
+pub(super) fn to_floats(h: &mut NiftiHeader, voxels: &mut Vec<u8>) {
+    let scale = [h.scl_slope, h.scl_inter];
+    if h.datatype == nifti::FLOAT32 {
+        for v in voxels.as_chunks_mut::<4>().0 {
+            *v = (f32::from_le_bytes(*v) * scale[0] + scale[1]).to_le_bytes();
+        }
+    } else {
+        let mut out = vec![0; voxels.len() / h.voxel_bytes().max(1) * 4];
+        crate::voxels::scaled(voxels, h.datatype, scale, &mut out);
+        *voxels = out;
+    }
+    (h.datatype, h.bitpix) = (nifti::FLOAT32, 32);
+    (h.scl_slope, h.scl_inter) = (1.0, 0.0);
+}
+
+/// A scale of whole numbers is applied to 16-bit values where they stay within their type
+/// (`removeSclSlopeInter`).
+pub(super) fn whole_scale(h: &mut NiftiHeader, voxels: &mut [u8]) {
+    let (slope, inter) = (h.scl_slope, h.scl_inter);
+    let whole = |v: f32| same(v % 1.0, 0.0);
+    let signed = h.datatype == nifti::INT16;
+    if (same(inter, 0.0) && same(slope, 1.0))
+        || !(whole(inter) && whole(slope))
+        || !(signed || h.datatype == nifti::UINT16)
+    {
+        return;
+    }
+    let all = voxels.as_chunks_mut::<2>().0;
+    let value = |v: &[u8; 2]| {
+        if signed {
+            f32::from(i16::from_le_bytes(*v))
+        } else {
+            f32::from(u16::from_le_bytes(*v))
+        }
+    };
+    let ends = all.iter().map(value);
+    let (least, most) = ends.fold((f32::MAX, f32::MIN), |(a, b), v| (a.min(v), b.max(v)));
+    let room = if signed {
+        -32768.0..=32767.0
+    } else {
+        0.0..=65535.0
+    };
+    if [least, most]
+        .iter()
+        .any(|v| !room.contains(&(v * slope + inter)))
+    {
+        return;
+    }
+    for v in all {
+        let new = (value(v) * slope + inter).round();
+        *v = if signed {
+            (new as i16).to_le_bytes()
+        } else {
+            (new as u16).to_le_bytes()
+        };
+    }
+    (h.scl_slope, h.scl_inter) = (1.0, 0.0);
+}
+
 /// `-l`: 16-bit values stretched over their range, or, where they fit, told as signed.
 pub(super) fn range(
     h: &mut NiftiHeader,
@@ -118,8 +178,7 @@ pub(super) fn range(
 }
 
 /// The slope and intercept of Philips' precise values (PMC3998685) from those of the values shown.
-pub(super) fn precise(d: &DicomHeader) -> [f32; 2] {
-    let [slope, inter, scale] = [d.inten_scale, d.inten_intercept, d.inten_scale_philips];
+pub(super) fn precise([slope, inter, scale]: [f32; 3]) -> [f32; 2] {
     let value = |v: f32| {
         if slope * scale == 0.0 {
             0.0
@@ -147,7 +206,7 @@ pub(super) fn philips_scale(
     if d.manufacturer != Manufacturer::Philips || d.is_scale_varies_enh || scale == 0.0 {
         return;
     }
-    let [to_slope, to_inter] = self::precise(d);
+    let [to_slope, to_inter] = self::precise([slope, inter, scale]);
     if same(inter, to_inter) && same(slope, to_slope) {
         return;
     }
@@ -184,11 +243,16 @@ pub(super) fn philips_scale(
     }
 }
 
-/// Puts volume `order[i]` in place `i`, by exchange: no second image in memory.
+/// Puts volume `order[i]` in place `i`, by exchange: no second image in memory. A damaged series can
+/// have more gradients than its image has volumes: those without a volume move nothing (the original
+/// then reads its list past the end).
 pub(super) fn sort_volumes(voxels: &mut [u8], bytes: usize, order: &[usize]) {
-    let mut at: Vec<usize> = (0..order.len()).collect();
-    for (to, &wanted) in order.iter().enumerate() {
-        let from = at[wanted];
+    let volumes = voxels.len() / bytes.max(1);
+    let mut at: Vec<usize> = (0..volumes).collect();
+    for (to, &wanted) in order.iter().enumerate().take(volumes) {
+        let Some(&from) = at.get(wanted) else {
+            continue;
+        };
         if from == to {
             continue;
         }
@@ -307,7 +371,11 @@ pub(super) fn straighten(
         return None;
     }
     let size = h.pixdim[3];
-    let place = |s: usize| places.map_or(s as f32 * size, |p| p[s]);
+    // (An image turned along the scanner's axes has other slices than those the places tell of.)
+    let place = |s: usize| {
+        let told = places.and_then(|p| p.get(s).copied());
+        told.unwrap_or(s as f32 * size)
+    };
     let highest = place(z - 1).abs();
     // Rows a slice is moved for each mm it lies above the first.
     let rows_per_mm = if notices.fix() {
@@ -604,6 +672,12 @@ mod tests {
         // Volumes 1 and 3 were computed: the measured ones come first.
         sort_volumes(&mut v, 2, &[0, 2, 4, 5, 4, 5]);
         assert_eq!(v, [0, 0, 2, 2, 4, 4, 5, 5, 1, 1, 3, 3]);
+        // More gradients than volumes, and an image without one.
+        let mut v = [0, 0, 1, 1, 2, 2];
+        sort_volumes(&mut v, 2, &[0, 2, 3, 4, 4]);
+        assert_eq!(v, [0, 0, 2, 2, 1, 1]);
+        sort_volumes(&mut v, 8, &[1, 0]);
+        assert_eq!(v, [0, 0, 2, 2, 1, 1]);
     }
 
     #[test]

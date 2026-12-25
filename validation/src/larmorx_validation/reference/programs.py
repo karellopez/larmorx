@@ -170,10 +170,9 @@ def _python_exists(repo: Path, dotted: str) -> bool:
         return True
     if (pkg / f"{name}.py").is_file():
         return True
-    init = pkg / "__init__.py"
-    return (
-        init.is_file() and re.search(rf"\b{re.escape(name)}\b", init.read_text("utf-8")) is not None
-    )
+    # (`_programs`: the functions written from descriptions, which the package takes over whole)
+    inits = [p for p in (pkg / "__init__.py", pkg / "_programs/__init__.py") if p.is_file()]
+    return any(re.search(rf"\b{re.escape(name)}\b", p.read_text("utf-8")) for p in inits)
 
 
 def _api_status(repo: Path, api: str) -> str:

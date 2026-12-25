@@ -21,34 +21,59 @@ use larmorx_core::ndarray::{ArrayViewD, IxDyn, ShapeBuilder};
 use super::super::header::{NiftiHeader, NiftiVersion};
 use super::super::{Error, WriteOptions};
 use super::ItkGeometry;
+use crate::itk_image::{Dictionary, Value};
 
 /// The header fields ITK's NIfTI writer takes from an image's metadata dictionary.
 ///
 /// ITK's reader stores the input's `descrip` (as `ITK_FileNotes`) and `aux_file` in the
 /// dictionary of the image it returns. An ANTs program that writes that same image object
 /// (after changing its voxels in place) writes them back; images made by filters start with
-/// an empty dictionary.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// an empty dictionary. ITK's writers of other formats put the whole dictionary into their
+/// headers.
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct ItkMeta {
     /// `descrip` without its terminating NUL (at most 79 bytes).
     pub descrip: Vec<u8>,
     /// `aux_file` without its terminating NUL (at most 23 bytes).
     pub aux_file: Vec<u8>,
+    /// The whole dictionary (the two above included, as `ITK_FileNotes` and `aux_file`).
+    pub dictionary: Dictionary,
 }
 
 impl ItkMeta {
     /// The dictionary ITK's reader builds from a header: nifti_clib keeps the first 79 bytes
     /// of `descrip` and 23 of `aux_file`, and ITK copies them up to the first NUL.
     pub fn from_header(h: &NiftiHeader) -> Self {
-        fn c_string(bytes: &[u8], max: usize) -> Vec<u8> {
-            let bytes = &bytes[..max.min(bytes.len())];
-            let end = bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len());
-            bytes[..end].to_vec()
-        }
+        Self::from_dictionary(super::dictionary::of_header(h))
+    }
+
+    /// The dictionary of an image read from any format: `descrip` is its `ITK_FileNotes`,
+    /// `aux_file` its own entry.
+    pub fn from_dictionary(dictionary: Dictionary) -> Self {
+        let text = |key: &str, max: usize| {
+            let t = dictionary.get_text(key).unwrap_or(&[]);
+            t[..t.len().min(max)].to_vec()
+        };
         ItkMeta {
-            descrip: c_string(&h.descrip, 79),
-            aux_file: c_string(&h.aux_file, 23),
+            descrip: text("ITK_FileNotes", 79),
+            aux_file: text("aux_file", 23),
+            dictionary,
         }
+    }
+}
+
+impl ItkMeta {
+    /// With `ITK_original_spacing` and `ITK_original_direction` as the image IO holds them
+    /// (`raw`: before a negative spacing is made positive), which ITK's `ImageFileReader` adds to
+    /// the dictionary in the dimensions of the image it makes.
+    pub(crate) fn with_original(mut self, raw: &ItkGeometry) -> Self {
+        self.dictionary
+            .set("ITK_original_spacing", Value::Doubles(raw.spacing.clone()));
+        self.dictionary.set(
+            "ITK_original_direction",
+            Value::Matrix(raw.direction.clone()),
+        );
+        self
     }
 }
 
@@ -74,9 +99,9 @@ pub enum ItkWriteError {
 // ------------------------------------------------------------------------------------------------
 // nifti_clib's single-precision matrix helpers (nifti1_io.c)
 
-type M33 = [[f32; 3]; 3];
+pub(super) type M33 = [[f32; 3]; 3];
 
-fn mat33_determ(r: &M33) -> f32 {
+pub(super) fn mat33_determ(r: &M33) -> f32 {
     let [[r11, r12, r13], [r21, r22, r23], [r31, r32, r33]] = r.map(|row| row.map(f64::from));
     (r11 * r22 * r33 - r11 * r32 * r23 - r21 * r12 * r33 + r21 * r32 * r13 + r31 * r12 * r23
         - r31 * r22 * r13) as f32
@@ -321,6 +346,15 @@ pub fn itk_header(
     data_type: DataType,
     meta: &ItkMeta,
 ) -> Result<NiftiHeader, ItkWriteError> {
+    header_and_matrix(geometry, data_type, meta).map(|(h, _, _)| h)
+}
+
+/// [`itk_header`] with the qform's rotation and offsets as nifti_clib holds them.
+fn header_and_matrix(
+    geometry: &ItkGeometry,
+    data_type: DataType,
+    meta: &ItkMeta,
+) -> Result<(NiftiHeader, M33, [f32; 3]), ItkWriteError> {
     let n = geometry.ndim;
     if !(1..=7).contains(&n) {
         return Err(ItkWriteError::BadNdim(n));
@@ -436,7 +470,7 @@ pub fn itk_header(
     h.aux_file = [0; 24];
     let k = meta.aux_file.len().min(23);
     h.aux_file[..k].copy_from_slice(&meta.aux_file[..k]);
-    Ok(h)
+    Ok((h, m, offset))
 }
 
 /// Whether `SetNIfTIOrientationFromImageIO` finds the direction orthogonal: the direction (its
@@ -469,7 +503,7 @@ fn orthogonal_in_float(geometry: &ItkGeometry) -> bool {
 /// `+0.0` unless every `M[i][j]` is negative or `−0.0` (found by differential random testing,
 /// 2026-10-25: an origin of RAS x = 0 with other components non-zero, which `SetOrigin` keeps
 /// as `−0.0`, was written with the other sign).
-fn written_origin(geometry: &ItkGeometry) -> Vec<f64> {
+pub(crate) fn written_origin(geometry: &ItkGeometry) -> Vec<f64> {
     let n = geometry.ndim;
     (0..geometry.origin.len())
         .map(|i| {
@@ -491,9 +525,57 @@ fn written_origin(geometry: &ItkGeometry) -> Vec<f64> {
 }
 
 /// Whether ITK's NIfTI writer accepts `path` (`nifti_find_file_extension`: `.nii`, `.nii.gz`,
-/// `.hdr`, `.img`, `.hdr.gz`, `.img.gz`).
+/// `.hdr`, `.img`, `.hdr.gz`, `.img.gz`, and `.nia`, the text header).
 pub fn is_itk_nifti_name(path: &Path) -> bool {
-    super::super::paths::NiftiPaths::from_path(path).is_some()
+    super::super::paths::NiftiPaths::from_path(path).is_some() || is_text_name(path)
+}
+
+/// `.nia`.
+fn is_text_name(path: &Path) -> bool {
+    path.extension().is_some_and(|e| e == "nia" || e == "NIA") && path.file_stem().is_some()
+}
+
+/// Writes `data`, in the order of the file, after a text header ([`super::text`]).
+fn write_text<T: Element>(
+    path: &Path,
+    parts: &(NiftiHeader, M33, [f32; 3]),
+    data: &[T],
+) -> Result<(), Error> {
+    use std::io::Write;
+    let (h, m, offset) = parts;
+    let head = super::text::header(&path.to_string_lossy(), h, m, *offset);
+    let run = || -> std::io::Result<()> {
+        let mut f = std::io::BufWriter::new(std::fs::File::create(path)?);
+        f.write_all(&head)?;
+        // The "no extensions" bytes, which nifti_clib's own reader does not expect.
+        f.write_all(&[0; 4])?;
+        f.write_all(bytemuck::cast_slice(data))?;
+        f.flush()
+    };
+    run().map_err(|e| super::super::format_err(path, e.to_string()))
+}
+
+impl ItkGeometry {
+    /// The origin an image IO is given to write ([`written_origin`]).
+    pub(crate) fn written_origin(&self) -> Vec<f64> {
+        written_origin(self)
+    }
+}
+
+/// `is_nifti_file(path) >= 0` (`NiftiImageIO::CanReadFile`): a name nifti_clib knows, a header
+/// file of at least 348 bytes, and in it a NIfTI-1 magic or Analyze's `sizeof_hdr`.
+pub fn is_itk_nifti_file(path: &Path) -> bool {
+    let Some(paths) = super::super::paths::NiftiPaths::from_path(path) else {
+        return false;
+    };
+    let Ok(head) = crate::itk_image::gz_head(paths.header_path(), 348) else {
+        return false;
+    };
+    if head.len() < 348 {
+        return false;
+    }
+    let magic: [u8; 4] = head[344..348].try_into().expect("four bytes");
+    super::is_nifti(&magic) || matches!(head[..4], [92, 1, 0, 0] | [0, 0, 1, 92])
 }
 
 /// Writes `data` (Fortran order) as ITK 5.4.5 writes an image with `geometry` and `meta`.
@@ -510,8 +592,12 @@ pub fn write_itk_image<T: Element>(
             ItkWriteError::BadFileName(path.display().to_string()).to_string(),
         ));
     }
-    let header = itk_header(geometry, T::DATA_TYPE, meta)
+    let parts = header_and_matrix(geometry, T::DATA_TYPE, meta)
         .map_err(|e| super::super::format_err(path, e.to_string()))?;
+    if is_text_name(path) {
+        return write_text(path, &parts, data);
+    }
+    let header = parts.0;
     let view = ArrayViewD::from_shape(IxDyn(&geometry.size).f(), data)
         .map_err(|e| Error::InvalidArgument(format!("{}: {e}", path.display())))?;
     super::super::write_with_extender(path, &header, view, options)
@@ -549,8 +635,10 @@ const INTENT_SYMMATRIX: i32 = 1005;
 /// What the components of a multi-component image are, for ITK's NIfTI writer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ItkComponents {
-    /// A vector, or the channels of an `itk::VectorImage`: intent `NIFTI_INTENT_VECTOR`.
+    /// A vector (`itk::Vector`): intent `NIFTI_INTENT_VECTOR`.
     Vector,
+    /// The channels of an `itk::VectorImage`: as a vector in NIfTI, told apart by other formats.
+    Channels,
     /// A symmetric matrix held as its upper triangle row by row (`DiffusionTensor3D`,
     /// `SymmetricSecondRankTensor`): intent `NIFTI_INTENT_SYMMATRIX`, stored as the lower
     /// triangle row by row, as NIfTI defines it (ITK's `UpperToLowerOrder`).
@@ -609,6 +697,11 @@ pub fn write_itk_components<T: Element>(
         )));
     }
     let shape: Vec<usize> = (1..=5).map(|d| header.dim[d] as usize).collect();
+    let text = is_text_name(path)
+        .then(|| header_and_matrix(geometry, T::DATA_TYPE, meta))
+        .transpose()
+        .map_err(|e| super::super::format_err(path, e.to_string()))?
+        .map(|(_, m, offset)| (m, offset));
     let invalid = |e: larmorx_core::ndarray::ShapeError| {
         Error::InvalidArgument(format!("{}: {e}", path.display()))
     };
@@ -624,8 +717,14 @@ pub fn write_itk_components<T: Element>(
         for c in order {
             stored.extend_from_slice(&data[c * voxels..(c + 1) * voxels]);
         }
+        if let Some((m, offset)) = text {
+            return write_text(path, &(header, m, offset), &stored);
+        }
         let view = ArrayViewD::from_shape(IxDyn(&shape).f(), &stored).map_err(invalid)?;
         return super::super::write_with_extender(path, &header, view, options);
+    }
+    if let Some((m, offset)) = text {
+        return write_text(path, &(header, m, offset), data);
     }
     let view = ArrayViewD::from_shape(IxDyn(&shape).f(), data).map_err(invalid)?;
     super::super::write_with_extender(path, &header, view, options)

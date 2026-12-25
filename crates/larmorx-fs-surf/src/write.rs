@@ -8,9 +8,10 @@ use larmorx_fs_core::maths::matrix::{MATRIX_REAL, Matrix};
 use larmorx_fs_core::process::{Process, Stop, codes};
 use larmorx_fs_core::sse;
 
-use crate::names::{self, format, text};
+use crate::forms;
+use crate::names::{self, text};
 use crate::quadrangle::{FLOATS, combined};
-use crate::read::{TRIANGLES, not_yet};
+use crate::read::TRIANGLES;
 use crate::surface::{Surface, kind};
 use crate::triangle::verbose;
 
@@ -28,9 +29,8 @@ pub fn mris_write(p: &mut Process, s: &Surface, name: &[u8]) -> Result<i32, Stop
         kind = names::file_name_type(p, &name);
     }
     if names::own_format(kind) {
-        return Err(not_yet(p, "write", kind));
+        return forms::write(p, s, &name, kind);
     }
-    debug_assert!(kind != format::GIFTI);
     if s.kind == kind::TRIANGLE {
         triangles(p, s, &name)
     } else {
@@ -49,7 +49,7 @@ fn create(p: &mut Process, name: &[u8], who: &str) -> Result<CFile, i32> {
 }
 
 /// The bytes made so far written, whatever comes next.
-fn put(p: &mut Process, mut fp: CFile, bytes: &[u8]) {
+pub(crate) fn put(p: &mut Process, mut fp: CFile, bytes: &[u8]) {
     let (_, e) = fp.write_bytes(bytes);
     if let Some(e) = e.or(fp.close().err()) {
         p.errno = e;
@@ -167,9 +167,10 @@ fn triangles(p: &mut Process, s: &Surface, name: &[u8]) -> Result<i32, Stop> {
     Ok(0)
 }
 
-/// The space tags (`__MRISwriteTriangularSurfaceTags`): the space of the positions, the one a matrix takes them to, and the
-/// matrix.
-fn space_tags(p: &mut Process, b: &mut Vec<u8>, s: &Surface) -> Result<(), Stop> {
+/// The space of a surface's positions, the one a matrix takes them to, and the matrix (none when it cannot be had).
+pub(crate) type Space = (&'static [u8], &'static [u8], Matrix);
+
+pub(crate) fn space_of(p: &mut Process, s: &Surface) -> Result<Option<Space>, Stop> {
     let valid = s.geometry.valid != 0;
     let (from, to, m) = if s.real_ras != 0 {
         if valid {
@@ -189,7 +190,12 @@ fn space_tags(p: &mut Process, b: &mut Vec<u8>, s: &Surface) -> Result<(), Stop>
             _ => (UNKNOWN, UNKNOWN, Some(identity())),
         }
     };
-    let Some(m) = m else {
+    Ok(m.map(|m| (from, to, m)))
+}
+
+/// The space tags (`__MRISwriteTriangularSurfaceTags`).
+fn space_tags(p: &mut Process, b: &mut Vec<u8>, s: &Surface) -> Result<(), Stop> {
+    let Some((from, to, m)) = space_of(p, s)? else {
         p.put_out(b"[ERROR] __MRISwriteTriangularSurfaceTags(): couldn't obtain MatrixData\n");
         return Err(Stop::Exit(1));
     };

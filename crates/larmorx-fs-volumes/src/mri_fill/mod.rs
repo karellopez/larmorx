@@ -16,9 +16,10 @@ mod sides;
 
 use std::time::Instant;
 
-use larmorx_core::defects::{FS_53, FS_1291, FS_1294, FS_1299};
+use larmorx_core::defects::{FS_53, FS_60, FS_1291, FS_1294, FS_1299};
 use larmorx_fs_core::maths::matrix::Matrix;
 use larmorx_fs_core::mri::lta::lta_type;
+use larmorx_fs_core::mri::xform::TransformKind;
 use larmorx_fs_core::mri::{Lta, Mri, types};
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::romp::thread_count;
@@ -267,6 +268,34 @@ impl Job {
             None => {
                 let mut lta = p.lta_alloc(1, None)?;
                 lta.kind = lta_type::LINEAR_RAS_TO_RAS;
+                let own = m.transform.as_ref();
+                if let Some(t) = own.filter(|t| matches!(t.kind, TransformKind::Linear)) {
+                    // (the input's own, as a volume names one)
+                    let to = &mut lta.xforms[0];
+                    if let Some(l) = &mut to.m_l {
+                        let cells = t.effective().iter().zip(0..);
+                        cells.for_each(|(v, k)| l.set(k / 4 + 1, k % 4 + 1, *v as f32));
+                    }
+                    let mut own = m.geom.clone();
+                    own.valid = 1;
+                    (to.src, to.dst) = (own.clone(), own);
+                    tell_matrix(p, "talairach transform\n", to.m_l.as_ref());
+                    if p.env.is_set("NO_AVERAGE305") {
+                        p.put_err(b"INFO: tal dst c_(r,a,s) not modified\n");
+                    } else {
+                        p.put_err(
+                            b"INFO: Modifying talairach volume c_(r,a,s) based on average_305\n",
+                        );
+                        to.dst.c = [-0.095, -16.51, 9.75];
+                    }
+                    p.modify_talairach_cras(&mut volume, Some(&lta))?;
+                    self.space = Some(Space {
+                        volume,
+                        lta,
+                        moved: None,
+                    });
+                    return Ok(());
+                }
                 p.put_out(
                     b"INFO: volume does not have linear_transform set nor lta is given by option.-xform.\n\
                       INFO: use identity matrix as the talairach transform.\n\
@@ -511,6 +540,13 @@ impl Job {
 
     /// §3.2.3: the plane where the segmentation's two white matters meet.
     fn callosum_of(&mut self, p: &mut Process, m: &Mri, seg: &mut Mri) -> Result<Cut, Stop> {
+        if seg.transform.is_some() && m.transform.is_none() {
+            // (as a wm.mgz written by other software: recon-all's own call)
+            p.note(
+                &FS_60,
+                "the segmentation names a transform and the input none, where FreeSurfer's program crashes; the fill goes on",
+            );
+        }
         // (a midline voxel is white matter; the plane keeps the others between white matter too)
         let [between, middle] = self.between(p, seg)?;
         let e = between.size;
@@ -630,6 +666,13 @@ impl Job {
         Ok([any, middle])
     }
 
+    /// The column of a point in the Talairach volume.
+    fn column(&mut self, p: &mut Process, at: [f64; 3]) -> Result<i32, Stop> {
+        let g = &mut self.space().volume.geom;
+        let place = p.world_to_voxel(g, at[0], at[1], at[2])?;
+        Ok(p.nint(place[0]))
+    }
+
     /// §3.3: the pons' plane.
     fn pons(
         &mut self,
@@ -644,14 +687,19 @@ impl Job {
         let which = Which::Pons;
         let point = self.given_point(p, m, given, "pons")?;
         let mut masked = m.clone();
-        let mut world = point.unwrap_or_default();
+        // (where a search finds nothing the place before it stays: at first this one)
+        const PONS: [f64; 3] = [-2.0, -15.0, -17.0];
+        let mut world = point.unwrap_or(PONS);
+        let mut column = 0;
         if point.is_none() {
             if self.o.mask_pons {
                 p.put_err(b"masking possible pons locations using cc cutting plane\n");
                 fills::keep_below(p, callosum, &mut masked)?;
             }
             self.fill_space(p, &mut masked)?;
-            world = fills::brainstem(p, &mut self.space().volume, cc, false)?;
+            column = self.column(p, cc)?;
+            let volume = &mut self.space().volume;
+            world = fills::brainstem(p, volume, column, false)?.unwrap_or(world);
         }
         let seeded = point.is_some();
         let volume = &mut self.space().volume;
@@ -662,10 +710,12 @@ impl Job {
             );
             self.fill_space(p, &mut masked)?;
             p.note(&FS_1294, "searched in the input's space, as FreeSurfer");
-            world = fills::brainstem(p, &mut masked, cc, true)?;
+            world = fills::brainstem(p, &mut masked, column, true)?.unwrap_or(world);
             found = planes::find(p, &mut self.space().volume, world, which, false, stats)?;
             if found.is_none() {
-                world = [-2.0, -15.0, -17.0];
+                world = PONS;
+                // (the input as it was, without the mask)
+                masked = m.clone();
                 found = planes::find(p, &mut masked, world, which, false, stats)?;
             }
         }
@@ -721,6 +771,9 @@ impl Job {
                     );
                     p.put_out(&doubles(&line, &[world, at].concat()));
                     let at = nearest(p, at);
+                    if side == 1 && self.o.only[0] {
+                        continue;
+                    }
                     self.within(p, m, at, short)?;
                     fills::seed_near(p, m, at, reach, short)?
                 }

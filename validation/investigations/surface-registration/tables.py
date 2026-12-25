@@ -10,9 +10,23 @@ from __future__ import annotations
 import json
 import statistics
 import sys
+from pathlib import Path
 
 import numpy as np
-from common import FILM, HEADS, HERE, MSM_FILM, MSM_TABLE, NEW, TABLE, WORK, save_json
+from common import (
+    DRAWN,
+    FILM,
+    HEADS,
+    HERE,
+    MSM_DRAWN,
+    MSM_FILM,
+    MSM_TABLE,
+    NEW,
+    TABLE,
+    WORK,
+    save_json,
+)
+from prepare import DKT
 
 #: The methods of the main table, and their names in it.
 METHODS = {
@@ -40,7 +54,8 @@ ROWS = (
     ("curv", "folds: the same for the curvature", "{:.3f}", "higher"),
     ("thickness", "not seen: thickness, between two heads", "{:.3f}", "higher"),
     ("contrast", "not seen: grey-white contrast, between two heads", "{:.3f}", "higher"),
-    ("place", "not seen: distance of the same point in the head (mm)", "{:.2f}", "lower"),
+    ("apart", "not seen: distance of the same point in two heads (mm)", "{:.2f}", "lower"),
+    ("place", "not seen: the same, from the standard's average head (mm)", "{:.2f}", "lower"),
     ("amount", "not seen: amount of cortex at each point, from the average's", "{:.3f}", "lower"),
     ("aparc", "parcels of `aparc` that agree (drawn with FreeSurfer's)", "{:.3f}", "higher"),
     ("a2009s", "parcels of `aparc.a2009s` (the same)", "{:.3f}", "higher"),
@@ -52,6 +67,12 @@ ROWS = (
     ("shape_p99", "shape changed, 99 % below", "{:.3f}", "lower"),
     ("folded", "triangles newly turned over, in all", "{:d}", "lower"),
     ("folded_all", "triangles turned over in the result, in all", "{:d}", "lower"),
+)
+#: The rows of the people whose parcels were drawn by hand.
+DRAWN_ROWS = (
+    ("drawn", "**parcels drawn by hand: cortex with the same one in both**", "{:.3f}", "higher"),
+    ("drawn_dice", "**the same, every parcel counted alike (Dice)**", "{:.3f}", "higher"),
+    *(r for r in ROWS if r[0] not in ("contrast", "a2009s")),
 )
 #: Function: the key, the measurement it is in, what it says.
 JUDGES = (
@@ -244,6 +265,171 @@ def function_differences(files: dict[str, str], pairs, keep=None) -> str:
     return table(["", "", "mean difference", "standard error", "better for"], rows)
 
 
+def condensed(result: dict) -> dict:
+    """A measurement of many people as sums: for each number (and each parcel's Dice) the sum and the
+    count over all hemispheres or pairs, and over those of each person. That is all a mean, its
+    difference to another method's and its error over people need."""
+    out: dict = {}
+
+    def add(key: str, name: str, value: float) -> None:
+        sums = out.setdefault(key, {})
+        for who_ in ("", *sorted(people(name))):
+            s = sums.setdefault(who_, [0.0, 0])
+            s[0], s[1] = s[0] + value, s[1] + 1
+
+    for part in ("hemispheres", "pairs"):
+        for name, row in result[part].items():
+            for key, value in row.items():
+                if key == "dice":
+                    for parcel, v in zip(DKT, value, strict=True):
+                        add(f"dice {parcel}", name, v)
+                else:
+                    add(key, name, value)
+    return {k: {h: [round(v[0], 6), v[1]] for h, v in s.items()} for k, s in out.items()}
+
+
+def mean_of(sums: dict) -> float:
+    return sums[""][0] / sums[""][1]
+
+
+def less(one: dict, other: dict, better: str) -> tuple[float, float, int]:
+    """``other``'s mean less ``one``'s, the error over people (the jackknife, as :func:`without_one`),
+    and for how many people it is better."""
+    d = {h: other[h][0] - one[h][0] for h in one}
+    whole, count = d.pop(""), one[""][1]
+    n = len(d)
+    left = [(whole - v) / (count - one[h][1]) for h, v in d.items()]
+    middle = statistics.mean(left)
+    error = ((n - 1) / n * sum((v - middle) ** 2 for v in left)) ** 0.5
+    good = sum(v > 0 if better == "higher" else v < 0 for v in d.values())
+    return whole / count, error, good
+
+
+def drawn_table(results: dict) -> str:
+    rows = []
+    for key, text, form, better in DRAWN_ROWS:
+        whole = key.startswith("folded")
+        v = {m: r[key][""][0] if whole else mean_of(r[key]) for m, r in results.items()}
+        v = {m: int(x) if whole else x for m, x in v.items()}
+        rows.append([f"{text} ({better} is better)", *(form.format(x) for x in v.values())])
+    return table(["", *(METHODS[m] for m in results)], rows)
+
+
+def drawn_compared(one: dict, other: dict) -> str:
+    out = []
+    for key, text, _, better in DRAWN_ROWS:
+        if key.startswith("folded"):
+            continue
+        mean_, error, good = less(one[key], other[key], better)
+        sure = "" if abs(mean_) < 2 * error else "worse"
+        sure = "better" if sure and (mean_ > 0) == (better == "higher") else sure
+        out.append([text, f"{mean_:+.4f}", f"{error:.4f}", f"{good} of {len(one[key]) - 1}", sure])
+    head = ["", "mean difference", "standard error", "better for", "beyond two standard errors"]
+    return table(head, out)
+
+
+def by_parcel(results: dict, one: str, other: str) -> str:
+    """Each hand-drawn parcel's Dice between two people, the largest loss first."""
+    rows = []
+    for parcel in DKT:
+        key = f"dice {parcel}"
+        mean_, error, good = less(results[one][key], results[other][key], "higher")
+        cells = [f"{mean_of(r[key]):.3f}" for r in results.values()]
+        rows.append((mean_, [parcel, *cells, f"{mean_:+.3f}", f"{error:.3f}", str(good)]))
+    last = f"{METHODS[other]} less {METHODS[one]}"
+    head = ["parcel", *(METHODS[m] for m in results), last, "standard error", "better for"]
+    return table(head, [r for _, r in sorted(rows, key=lambda r: r[0])])
+
+
+def turned_table() -> str:
+    """Spheres that arrive in any position (``arriving.py turned``)."""
+    rows = []
+    for name, r in load("arriving-turned").items():
+        rows.append(
+            [
+                name,
+                f"{r['agreement']:.4f}",
+                f"{r['lowest']:.4f} to {r['highest']:.4f}",
+                f"{r['near']} of {r['turns']}",
+                f"{r['away_median']:.2f}",
+                f"{r['away_most']:.2f}",
+            ]
+        )
+    head = ["hemisphere", "folds' agreement as it arrives", "after a random turn"]
+    head += ["within 0.002 of it", "distance of the results (mm), middle", "largest"]
+    return table(head, rows)
+
+
+KINDS = {
+    "right": "laid rightly",
+    "elsewhere 1": "from the best place elsewhere",
+    "elsewhere 2": "from the second one",
+    "the other half": "the other half of the brain",
+    "the sign turned": "the map's sign turned",
+    "smooth noise": "smooth noise for a map",
+}
+
+
+def wrong_table() -> str:
+    """What a wrong end looks like (``arriving.py wrong``)."""
+    r = load("arriving-wrong")
+    rows = []
+    for name in ("larmorx", "larmorx, gentle"):
+        for kind, text in KINDS.items():
+            v = [h[name][kind] for h in r.values() if kind in h[name]]
+            cells = []
+            for what, form in (("agreement", "{:.2f}"), ("ambiguity", "{:.2f}")):
+                x = [i[what] for i in v]
+                cells.append(" / ".join(form.format(q) for q in (min(x), np.median(x), max(x))))
+            if kind.startswith("elsewhere"):
+                cells[1], said = "", ""
+            else:
+                said = f"{sum(i['said'] for i in v)} of {len(v)}"
+            rows.append([name, text, *cells, said])
+    head = ["", "", "folds' agreement: lowest / middle / highest", "ambiguity: the same"]
+    return table([*head, "warned of"], rows)
+
+
+#: The measurements of which the repository keeps a condensed form.
+SMALL = ("-drawn", "-drawn6", "arriving-turned", "arriving-wrong")
+
+
+def save_lines(path: Path, value: dict) -> None:
+    """A JSON file with one line for each of ``value``'s keys."""
+    lines = (f"{json.dumps(k)}: {json.dumps(v, separators=(',', ':'))}" for k, v in value.items())
+    path.write_text("{\n" + ",\n".join(lines) + "\n}\n", encoding="utf-8")
+
+
+def small(name: str, result: dict) -> dict:
+    """What the repository keeps of a measurement."""
+    if name.endswith(("-drawn", "-drawn6")):
+        return condensed(result)
+    if name == "arriving-turned":
+        out = {}
+        for k, r in result.items():
+            v = [t["agreement"] for t in r["turned"]]
+            far = [t["away"] for t in r["turned"]]
+            at = r["as it is"]["agreement"]
+            out[k] = {
+                "agreement": at,
+                "lowest": min(v),
+                "highest": max(v),
+                "near": sum(abs(x - at) <= 0.002 for x in v),
+                "turns": len(v),
+                "away_median": round(statistics.median(far), 4),
+                "away_most": round(max(far), 4),
+                "search_s": round(statistics.mean(t["search_s"] for t in r["turned"]), 3),
+            }
+        return out
+    if name == "arriving-wrong":
+        keep = ("agreement", "ambiguity", "said")
+        return {
+            k: {n: {i: {w: x[w] for w in keep} for i, x in v.items()} for n, v in r.items()}
+            for k, r in result.items()
+        }
+    return result
+
+
 def by_head(results: dict, keys=("fit", "place", "area_mean", "shape_mean")) -> str:
     rows = []
     names = [m for m in results if m != "rotation"]
@@ -377,6 +563,30 @@ def record() -> str:
             "### larmorx less MSM, by people",
             compared(ROWS, six["msm"], six["ours"]),
         ]
+    if have("ours-drawn"):
+        hand = {m: load(f"{m}-drawn") for m in METHODS if have(f"{m}-drawn")}
+        parts += [
+            f"### Parcels drawn by hand: {len(DRAWN)} people ({2 * len(DRAWN)} hemispheres)",
+            drawn_table(hand),
+            "### larmorx, gentle, less FreeSurfer, the same people",
+            drawn_compared(hand["freesurfer"], hand["gentle"]),
+            "### larmorx less FreeSurfer, the same people",
+            drawn_compared(hand["freesurfer"], hand["ours"]),
+            "### larmorx, gentle, less larmorx, the same people",
+            drawn_compared(hand["ours"], hand["gentle"]),
+            "### Parcel by parcel (Dice between two people)",
+            by_parcel(hand, "freesurfer", "gentle"),
+        ]
+    if have("msm-drawn6"):
+        hand = {m: load(f"{m}-drawn6") for m in METHODS}
+        parts += [
+            f"### Parcels drawn by hand, with MSM on six of them ({', '.join(f'`{h}`' for h in MSM_DRAWN)})",
+            drawn_table(hand),
+            "### larmorx, gentle, less MSM, the same six",
+            drawn_compared(hand["msm"], hand["gentle"]),
+            "### larmorx less MSM, the same six",
+            drawn_compared(hand["msm"], hand["ours"]),
+        ]
     parts += [
         f"### Function: {len(FILM)} people who saw the same film",
         function_table(
@@ -411,6 +621,10 @@ def record() -> str:
                 {"follow": "function-follow-six"}, (("msm", "gentle"), ("freesurfer", "ours"))
             ),
         ]
+    if have("arriving-turned"):
+        parts += ["### Spheres that arrive in any position", turned_table()]
+    if have("arriving-wrong"):
+        parts += ["### What a wrong end looks like: forty new people, both halves", wrong_table()]
     parts += ["### The people", who()]
     METHODS["freesurfer"] = "FreeSurfer 8.2.0"
     return "\n\n".join(parts)
@@ -466,6 +680,19 @@ def block() -> str:
             f"By function, {len(FILM)} people who saw the same film:",
             function_table(files, names),
         ]
+    if have("combined-drawn"):
+        names = ("freesurfer", "ours", "two", "combined")
+        hand = {m: load(f"{m}-drawn") for m in names}
+        METHODS.update(two="with the curvature as a second map", combined="with all three")
+        parts += [
+            "### More of the standard than its average sulcal depth (`own_standard.py`; an experiment)",
+            f"On the {len(DRAWN)} people with hand-drawn parcels. *All three*: the standard's folds weighted by how "
+            "alike they are between people, the amount of cortex and the curvature as further maps.",
+            drawn_table(hand),
+            "All three less the sulcal depth alone:",
+            drawn_compared(hand["ours"], hand["combined"]),
+        ]
+        del METHODS["two"], METHODS["combined"]
     parts += ["### How far apart two registrations put the same point", spread()]
     parts += ["### Speed", timing()]
     return "\n\n".join(parts)
@@ -486,10 +713,18 @@ def main() -> None:
             *(f"function-film-{n}" for n in ("all", "msm", "two")),
             *(f"function-follow-{n}" for n in ("film18", "six", "msm", "two")),
             "two-new",
+            *(f"{m}-{n}" for m in METHODS for n in ("drawn", "drawn6")),
+            "two-drawn",
+            "combined-drawn",
+            "arriving-turned",
+            "arriving-wrong",
         }
         for f in sorted((WORK / "results").glob("*.json")):
             if f.stem in known:
-                save_json(HERE / "results" / f.name, json.loads(f.read_text(encoding="utf-8")))
+                result = json.loads(f.read_text(encoding="utf-8"))
+                (save_lines if f.stem.endswith(SMALL) else save_json)(
+                    HERE / "results" / f.name, small(f.stem, result)
+                )
     wrong = []
     for page, make in ((HERE / "README.md", block), (RECORD, record)):
         text = page.read_text(encoding="utf-8")

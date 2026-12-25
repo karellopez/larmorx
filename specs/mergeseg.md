@@ -21,7 +21,16 @@ No argument: the usage, status 1. Then the help test (`specs/seg2cc.md` §2: `-h
 in any argument; the help: the usage, `mergeseg 8.2.0` and the text after it, §6). Then
 `$FREESURFER_HOME/sources.csh` is sourced: `FREESURFER_HOME` unset: `FREESURFER_HOME: Undefined
 variable.`; the file missing: `<FREESURFER_HOME>/sources.csh: No such file or directory.` (both
-standard error, status 1). `FS_MRIMASK_ALLOW_DIFF_GEOM` is set to `0` for the programs it runs.
+standard error, status 1).
+
+**By default larmorx asks for neither** (FS-2023; the same in every script and program that names this
+paragraph): the folder is as given, empty when it is not set, and only a call that reads one of
+FreeSurfer's files there ends, where it reads it, with a line that names the file and the variable. The logs
+hold the script's bare name instead of `<FREESURFER_HOME>/bin/<script>`, and, where the folder has no
+`build-stamp.txt`, the version larmorx follows (`freesurfer-linux-ubuntu22_x86_64-8.2.0-20260314-d932c45`);
+no notice is given. With `reproduce`: the two messages.
+
+`FS_MRIMASK_ALLOW_DIFF_GEOM` is set to `0` for the programs it runs.
 
 Options (a value missing: `ERROR: flag <flag> requires one argument`, status 1):
 

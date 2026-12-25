@@ -4,7 +4,7 @@ Status: complete (queue item 3.5-32, a tcsh script). Written by the replica's au
 
 `vertexvol --s <subject> --lh|--rh [options]` gives the cortex's volume at each vertex of a hemisphere; recon-all runs it with `--th3`.
 
-1. No argument: the usage, status 1. The help test (the usage, `vertexvol 8.2.0`; there is no help text; status 1), the version test (status 0). `sources.csh`.
+1. No argument: the usage, status 1. The help test (the usage, `vertexvol 8.2.0`; there is no help text; status 1), the version test (status 0). `sources.csh` (`specs/mergeseg.md` §2).
 2. Options: `--s <subject>`, `--lh`, `--rh`, `--o <file>` (`<h>.volume`), `--th3` (default), `--no-th3`; read without effect: `--log <file>`, `--nolog`, `--no-log`, `--tmp <folder>`, `--tmpdir <folder>`, `--cleanup`, `--nocleanup`; `--debug` (not reproduced).
    Printed, status 1: `ERROR: flag <flag> requires one argument`; `ERROR: Flag <flag> unrecognized.` and the arguments; `ERROR: must spec subject`; `ERROR: must spec hemi`; `ERROR: cannot find <subject>`. `FS_GII` (empty when not set) is added to the overlays' names.
 3. Goes into `<SUBJECTS_DIR>/<subject>/surf` (the shell's message, status 1, when it cannot) and prints its physical name.

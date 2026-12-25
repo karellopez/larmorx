@@ -6,7 +6,7 @@ Status: complete (queue item 3.5-28, a tcsh script). Written by the replica's au
 
 ## 1. The command line
 
-`FREESURFER_HOME` must be set. No argument: the usage, status 1. The help test (the usage, `$Id$`, the help's text, status 1), the version test (`$Id$`, status 0).
+`FREESURFER_HOME` must be set (by default not: FS-2023, `specs/mergeseg.md` §2). No argument: the usage, status 1. The help test (the usage, `$Id$`, the help's text, status 1), the version test (`$Id$`, status 0).
 
 Options: `--s <subject>`; `--lh`, `--rh` (both without); `--o <folder>`; `--fix-ga`, `--no-fix-ga`; `--hip-amyg`, `--no-hip-amyg`; `--thresh <x>` (0.01); `--sd <folder>`; `--gii` (`FS_GII` = `.gii`); `--force`, `--force-update`, `--no-force`; `--dontrun`, `-dontrun`,
 `--no-run`, `-no-run`; `--log <file>`, `--nolog`, `--no-log`; `--tmp`, `--tmpdir <folder>` (no cleanup); `--cleanup`, `--nocleanup`; `--debug` (not reproduced). Printed, status 1: `ERROR: flag <flag> requires one argument`; `ERROR: Flag <flag> unrecognized.` and the arguments;

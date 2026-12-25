@@ -1,0 +1,20 @@
+{
+"ds000108-01 L": {"agreement":0.8724,"lowest":0.8723,"highest":0.8725,"near":50,"turns":50,"away_median":0.0203,"away_most":0.0289,"search_s":0.132},
+"ds000108-01 R": {"agreement":0.8822,"lowest":0.8821,"highest":0.8822,"near":50,"turns":50,"away_median":0.0144,"away_most":0.0202,"search_s":0.142},
+"ds000228-pixar001 L": {"agreement":0.8363,"lowest":0.8362,"highest":0.8364,"near":50,"turns":50,"away_median":0.0643,"away_most":0.1702,"search_s":0.156},
+"ds000228-pixar001 R": {"agreement":0.8336,"lowest":0.8333,"highest":0.8337,"near":50,"turns":50,"away_median":0.0425,"away_most":0.1259,"search_s":0.141},
+"ds000228-pixar123 L": {"agreement":0.8722,"lowest":0.8722,"highest":0.8722,"near":50,"turns":50,"away_median":0.03,"away_most":0.0649,"search_s":0.141},
+"ds000228-pixar123 R": {"agreement":0.8683,"lowest":0.8683,"highest":0.8684,"near":50,"turns":50,"away_median":0.038,"away_most":0.0823,"search_s":0.143},
+"ds001226-PAT01 L": {"agreement":0.9074,"lowest":0.9074,"highest":0.9075,"near":50,"turns":50,"away_median":0.0142,"away_most":0.021,"search_s":0.147},
+"ds001226-PAT01 R": {"agreement":0.9152,"lowest":0.9151,"highest":0.9152,"near":50,"turns":50,"away_median":0.0159,"away_most":0.0329,"search_s":0.147},
+"ds001226-PAT02 L": {"agreement":0.8689,"lowest":0.8686,"highest":0.869,"near":50,"turns":50,"away_median":0.112,"away_most":0.2468,"search_s":0.142},
+"ds001226-PAT02 R": {"agreement":0.8379,"lowest":0.8378,"highest":0.8474,"near":13,"turns":50,"away_median":2.752,"away_most":3.0475,"search_s":0.151},
+"ds001226-PAT03 L": {"agreement":0.8811,"lowest":0.881,"highest":0.8812,"near":50,"turns":50,"away_median":0.026,"away_most":0.0608,"search_s":0.141},
+"ds001226-PAT03 R": {"agreement":0.8229,"lowest":0.8203,"highest":0.8232,"near":40,"turns":50,"away_median":0.2183,"away_most":0.4679,"search_s":0.14},
+"ds002366-ER006 L": {"agreement":0.8801,"lowest":0.8801,"highest":0.8801,"near":50,"turns":50,"away_median":0.0135,"away_most":0.0215,"search_s":0.142},
+"ds002366-ER006 R": {"agreement":0.8761,"lowest":0.8761,"highest":0.8762,"near":50,"turns":50,"away_median":0.0171,"away_most":0.0278,"search_s":0.147},
+"ds004056-01 L": {"agreement":0.83,"lowest":0.8298,"highest":0.83,"near":50,"turns":50,"away_median":0.0508,"away_most":0.0984,"search_s":0.149},
+"ds004056-01 R": {"agreement":0.8267,"lowest":0.8264,"highest":0.8267,"near":50,"turns":50,"away_median":0.0374,"away_most":0.1001,"search_s":0.14},
+"ds005454 L": {"agreement":0.8621,"lowest":0.8327,"highest":0.8622,"near":45,"turns":50,"away_median":0.1123,"away_most":13.0315,"search_s":0.136},
+"ds005454 R": {"agreement":0.7943,"lowest":0.7897,"highest":0.8062,"near":28,"turns":50,"away_median":0.4922,"away_most":6.5374,"search_s":0.138}
+}

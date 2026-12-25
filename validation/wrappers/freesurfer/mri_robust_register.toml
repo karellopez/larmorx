@@ -1,0 +1,78 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mri_robust_register and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mri_robust_register"
+title = "two volumes of a head registered, what differs left out"
+does = "Registers two volumes of a head, and gives no weight to the regions where they differ, such as a jaw that moved or a lesion that grew."
+about = """
+The differences of intensity are summed so that large ones count little (Tukey's biweight), and both volumes are moved to a place half way
+between them, so that neither is favoured. How large a difference must be to count little is found by the program (`satit`) or given
+(`sat`): one of the two is needed with the robust cost. The other costs, mutual information among them, are for volumes of different contrasts.
+
+recon-all's longitudinal stream registers the time points of a subject with it, fMRIPrep T1- and T2-weighted images."""
+spec = "specs/mri_robust_register.md"
+records = ["freesurfer-mri-robust-register"]
+returns = "The transform from the moving volume to the reference (`output`)."
+example = """
+r = lx.freesurfer.mri_robust_register("visit2_T1w.nii.gz", "visit1_T1w.nii.gz", satit=True, weights=True)
+r.output.matrix                                                        # 4 x 4, from visit 2 to visit 1
+r.weights.data                                                         # what differed
+"""
+
+[options]
+"--mov, -m" = { is = "volume: The volume that moves.", name = "moving", main = true }
+"--dst, -d" = { is = "volume: The volume it is registered to.", name = "reference", main = true }
+"--lta" = { is = "transform: The transform.", name = "output", out = true, main = true }
+"--satit" = "flag: Finds how large a difference may be before it counts little."
+"--sat" = "float: That size instead: smaller leaves more out (4.685 is Tukey's own)."
+"--wlimit" = "float: The part of the weights that `satit` lets be left out (0.16)."
+"--affine, -a" = "flag: Twelve parameters instead of a rigid transform's six."
+"--isoscale" = "flag: A rigid transform and one scale."
+"--transonly" = "flag: Translations alone."
+"--iscale, -i" = "flag: The intensities of the two may differ by a factor, which is found too."
+"--iscaleonly" = "flag: That factor alone, and no transform."
+"--cost" = { is = "str: What makes two volumes alike: `ROB` (it is), `ROBENT` (the same on images of the entropy around each voxel), or `MI`, `NMI`, `ECC`, `SCR` (from the joint histogram), `NCC`, `LNCC`, `LS`, `SAD`, `TB`, `SB`.", choices = ["ROB", "ROBENT", "MI", "NMI", "ECC", "NCC", "SCR", "TB", "LNCC", "SAD", "SB", "LS"] }
+"--ixform, --transform" = "file: The transform it starts from."
+"--initorient" = "flag: Starts with the two heads' orientations from their moments."
+"--initscaling" = "flag: Starts with a scale from the volumes' sizes."
+"--noinit" = "flag: Starts with the scanner coordinates of the two."
+"--nosym" = "flag: Moves the one volume to the other, not both half way."
+"--maxit" = "int: The rounds on each resolution at most (5)."
+"--highit" = "int: The rounds on the highest resolution at most."
+"--epsit" = "float: Ends when the transform changes by less than this (0.01)."
+"--nomulti" = "flag: The highest resolution alone."
+"--maxsize" = "int: Leaves out resolutions with more voxels a side than this."
+"--minsize" = "int: Leaves out those with fewer."
+"--subsample" = "int: Reads a part of the voxels where every side has more than this."
+"--powelltol" = "float: The end of the search with the other costs (1e-5)."
+"--maskmov" = "volume: Only voxels of the moving volume where this one is not 0."
+"--maskdst" = "volume: The same for the reference."
+"--whitebgmov" = "flag: The moving volume's background is white."
+"--whitebgdst" = "flag: The reference's is."
+"--uchar" = "flag: First makes both volumes of one byte a voxel."
+"--floattype" = "flag: Works in 32-bit numbers whatever the volumes' types."
+"--doubleprec" = "flag: Works in 64-bit numbers."
+"--sobel" = "flag: Registers the volumes' edges."
+"--entradius, --radius" = "int: The radius of the neighbourhood whose entropy is taken with `ROBENT`."
+"--entball" = "flag: A ball instead of a box for that."
+"--entcorrection" = "flag: Another way to count that entropy."
+"--iscalein" = "file: The factor of intensity it starts from."
+"--iscaleout" = "file: The factor that was found, written to this file."
+"--vox2vox" = "flag: The file's matrix is between voxels; the same transform."
+"--mapmov, --warp" = { is = "volume: The moving volume on the reference's grid.", out = true, name = "mapmov" }
+"--mapmovhdr" = { is = "volume: The moving volume with its voxels as they were and the transform in its header.", out = true }
+"--weights" = { is = "volume: How little each voxel counted, from 0 to 1, on the reference's grid.", out = true }
+"--oneminusw" = "flag: How much instead."
+"--halfmov" = { is = "volume: The moving volume half way.", out = true }
+"--halfdst" = { is = "volume: The reference half way.", out = true }
+"--halfweights" = { is = "volume: The weights half way.", out = true }
+"--halfmovlta" = { is = "transform: The moving volume's transform to that place.", out = true }
+"--halfdstlta" = { is = "transform: The reference's.", out = true }
+"--entmov" = { is = "volume: The moving volume's entropy.", out = true }
+"--entdst" = { is = "volume: The reference's entropy.", out = true }
+
+[left_out]
+"--leastsquares, --satest, --conform" = "read, and without an effect on the result"
+"--test" = "the library's own tests"
+"--debug, --verbose" = "what the program says and writes while it runs"
+"--help, -h" = "FreeSurfer's texts"

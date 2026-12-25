@@ -80,6 +80,11 @@ class SurfaceRegistration:
         search for it).
     agreement
         Each map's correlation with the standard's at the end.
+    ambiguity
+        How little the place found stands out: the misfit there over the lowest one elsewhere on the
+        sphere, on a coarse mesh. In every head measured 0.70 or less (nearly always below 0.45)
+        where the cortex was laid rightly, 0.81 or more where a wrong map or the other half of
+        the brain was given; a warning comes above 0.75 (``nan`` without a search for the rotation).
     area_mean, area_95
         How far the triangles' areas changed, each triangle counted by its area before: the absolute
         logarithm to base 2 of the area ratio (1: doubled or halved), its mean and the value 95 %
@@ -97,6 +102,7 @@ class SurfaceRegistration:
     rotation: np.ndarray
     agreement_rotated: float
     agreement: tuple[float, ...]
+    ambiguity: float
     area_mean: float
     area_95: float
     shape_mean: float
@@ -122,13 +128,14 @@ def _arrays(surface: Surface) -> tuple[np.ndarray, np.ndarray]:
 
 
 def read_surface(path: str | os.PathLike[str]) -> Surface:
-    """The surface of a GIFTI file (``.surf.gii``)."""
+    """The surface of a GIFTI file (``.surf.gii``) or of FreeSurfer's own (``lh.sphere``)."""
     (points, faces), structure = _core.surface_read(Path(path))
     return Surface(points, faces, structure)
 
 
 def read_map(path: str | os.PathLike[str]) -> np.ndarray:
-    """The values of a GIFTI map (its first array): one a vertex."""
+    """The values of a map, one a vertex: of a GIFTI file (its first array) or of FreeSurfer's own
+    (``lh.sulc``)."""
     return _core.surface_read_map(Path(path))
 
 
@@ -141,10 +148,16 @@ def _as_surface(value: Any) -> Surface:
     return Surface(np.asarray(points), np.asarray(faces))
 
 
-def _as_maps(value: Any, invert: bool) -> list[np.ndarray]:
-    """One map or several: paths or arrays."""
+def _as_maps(value: Any, invert: bool, named: bool = False) -> list[np.ndarray]:
+    """One map or several: paths or arrays. With a ``named`` standard FreeSurfer's own files are turned:
+    their sulcal depth grows into the sulci."""
     if isinstance(value, (str, os.PathLike)) or (isinstance(value, np.ndarray) and value.ndim == 1):
         value = [value]
+    if named and all(
+        isinstance(v, (str, os.PathLike)) and _core.surface_is_freesurfer_map(Path(v))
+        for v in value
+    ):
+        invert = True
     maps = [
         read_map(v) if isinstance(v, (str, os.PathLike)) else np.asarray(v, dtype=np.float64)
         for v in value
@@ -154,12 +167,25 @@ def _as_maps(value: Any, invert: bool) -> list[np.ndarray]:
     return [np.ascontiguousarray(-m if invert else m) for m in maps]
 
 
+def _standard(name: str, hemisphere: str | None, person: Surface):
+    """A named standard's sphere and sulcal map, fetched at the first use."""
+    from larmorx import _fetch
+
+    folder, files = _core.surface_standard_files(name)
+    if files:
+        _fetch.fetch(f"the {name} standard sphere and its sulcal depth", folder, files)
+    (points, faces), structure, values = _core.surface_standard(name, hemisphere, person.structure)
+    return Surface(points, faces, structure), [values]
+
+
 def register(
     sphere: Any,
     maps: Any,
-    reference_sphere: Any,
-    reference_maps: Any,
+    reference_sphere: Any = None,
+    reference_maps: Any = None,
     *,
+    reference: str | None = None,
+    hemisphere: str | None = None,
     distortion: Distortion = "moderate",
     prices: Sequence[float] | None = None,
     invert: bool = False,
@@ -167,6 +193,7 @@ def register(
     importance: Sequence[float] = (),
     rotation: bool = True,
     finest: int = 6,
+    strict: bool = False,
     n_threads: int = 1,
 ) -> SurfaceRegistration:
     """Lay a person's cortex, drawn on a sphere, over a standard one until the folds of both agree.
@@ -175,14 +202,20 @@ def register(
     ----------
     sphere
         The person's sphere before any registration (FreeSurfer's ``?h.sphere``): the path of a
-        GIFTI file, a :class:`Surface`, or ``(points, faces)``. Its radius does not matter.
+        GIFTI file or of FreeSurfer's own, a :class:`Surface`, or ``(points, faces)``. Its radius
+        does not matter.
     maps
         The person's map, or a list of maps with the most telling one first: the path of a GIFTI
-        file or one number a vertex. The sulcal depth is what the method was measured with.
+        file or of FreeSurfer's own (``lh.sulc``), or one number a vertex. The sulcal depth is what the method was measured with.
     reference_sphere, reference_maps
-        The standard's sphere and the same maps of it, in the same order. For fsLR:
-        ``fsaverage.L_LR.spherical_std.164k_fs_LR.surf.gii`` and
-        ``L.refsulc.164k_fs_LR.shape.gii`` (sMRIPrep's data).
+        The standard's sphere and the same maps of it, in the same order.
+    reference
+        In their place, a standard by its name: ``"fsLR"``, the one fMRIPrep's CIFTI files use, with
+        the sulcal depth as its map. Its files (9 MB, the HCP pipelines') are fetched into larmorx's
+        data cache at the first use and checked.
+    hemisphere
+        ``"L"`` or ``"R"``: which half ``reference`` is for, when neither the sphere's file nor its
+        name (``lh.sphere``) says it.
     distortion
         ``"moderate"`` (default): the folds agree better than after FreeSurfer's registration, at
         about half its distortion. ``"gentle"``: about the distortion of MSM with fMRIPrep's settings.
@@ -192,7 +225,8 @@ def register(
         ``(0.4, 0.8, 50)``).
     invert
         Turn the sign of the person's maps. FreeSurfer's sulcal depth and curvature grow into the
-        sulci, fsLR's average maps onto the gyri.
+        sulci, fsLR's average maps onto the gyri. With ``reference`` FreeSurfer's own file is
+        turned without being asked.
     weight
         How much each of the person's vertices counts, 0 to 1 (a path or one number a vertex): 0
         where the maps say nothing, as in a lesion.
@@ -202,7 +236,9 @@ def register(
         Search for the best rotation first (default). ``False`` when the spheres lie on each other
         already.
     finest
-        The finest mesh the movement is found on: 2 (162 points) to 7 (163,842); 6 has 40,962.
+        The finest mesh the movement is found on: 3 (642 points) to 7 (163,842); 6 has 40,962.
+    strict
+        Raise a ``ValueError`` where a warning would be given.
     n_threads
         Worker threads (0 = all logical CPUs). The result does not depend on it.
 
@@ -214,8 +250,9 @@ def register(
     Warns
     -----
     UserWarning
-        The person's first map fits the standard's better with its sign turned; triangles stay
-        turned over because the surface has handles.
+        The person's first map fits the standard's better with its sign turned; the maps find no
+        clear place on the standard's (``ambiguity``); triangles stay turned over because the
+        surface has handles.
     """
     if distortion not in DISTORTIONS:
         raise ValueError(f"distortion must be one of {', '.join(DISTORTIONS)}, not {distortion!r}")
@@ -223,8 +260,13 @@ def register(
         prices = tuple(float(p) for p in prices)
         if len(prices) != 3 or not all(0 <= p < np.inf for p in prices):
             raise ValueError("prices are three numbers of 0 or more: shape, area, steep")
-    person, reference = _as_surface(sphere), _as_surface(reference_sphere)
-    own, theirs = _as_maps(maps, invert), _as_maps(reference_maps, False)
+    if (reference is None) != (reference_sphere is not None and reference_maps is not None):
+        raise ValueError("give reference, or reference_sphere and reference_maps")
+    person, own = _as_surface(sphere), _as_maps(maps, invert, reference is not None)
+    if reference is None:
+        target, theirs = _as_surface(reference_sphere), _as_maps(reference_maps, False)
+    else:
+        target, theirs = _standard(reference, hemisphere, person)
     if weight is not None:
         (weight,) = _as_maps(weight, False)
     importance = [float(v) for v in importance]
@@ -233,7 +275,7 @@ def register(
     out = _core.surface_register(
         _arrays(person),
         own,
-        _arrays(reference),
+        _arrays(target),
         theirs,
         weight,
         importance,
@@ -243,9 +285,12 @@ def register(
         bool(rotation),
         int(n_threads),
     )
-    for line in out.pop("warnings").splitlines():
+    lines = out.pop("warnings").splitlines()
+    if strict and lines:
+        raise ValueError("\n".join(line.removeprefix("warning: ") for line in lines))
+    for line in lines:
         warnings.warn(line.removeprefix("warning: "), UserWarning, stacklevel=2)
-    structure = person.structure or reference.structure
+    structure = person.structure or target.structure
     moved = Surface(out.pop("points"), person.faces, structure)
     rotated = out.pop("rotated")
     return SurfaceRegistration(

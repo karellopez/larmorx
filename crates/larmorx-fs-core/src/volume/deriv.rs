@@ -224,7 +224,8 @@ impl Process {
                 &mut written,
                 WHAT,
             )?;
-            vm = sse::add64(vm, sse::mul64(k, val));
+            // (of two that are none the sample's comes out here, the sum's above: observed)
+            vm = sse::add64(sse::mul64(k, val), vm);
             if step < FLT_EPSILON {
                 break;
             }

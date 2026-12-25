@@ -107,7 +107,8 @@ an empty line; for the surface method `srchemi = `, `trghemi = `, `trgsurface = 
 
 `SUBJECTS_DIR` (from `--sd`, else the environment; none: `ERROR: SUBJECTS_DIR not defined in
 environment`, status 1) and `FREESURFER_HOME` (none: `ERROR: FREESURFER_HOME not defined in
-environment`, status 1) printed as `SUBJECTS_DIR    <dir>` and `FREESURFER_HOME <dir>`.
+environment`, status 1) printed as `SUBJECTS_DIR    <dir>` and `FREESURFER_HOME <dir>`. By default larmorx
+needs `FREESURFER_HOME` only for an icosahedron (FS-2023, `specs/mergeseg.md` §2).
 
 `Loading source label.`, the label read (unreadable: `ERROR reading <file>` on standard error, status
 1). With `--usepathfiles` instead: `INFO: Attempting to read a path file.`; the file must be a path

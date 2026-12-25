@@ -130,6 +130,11 @@ UNDEFINED_DEFECTS: dict[str, str] = {
     "FSL-269": "prelude's sort of slice differences over NaN phases runs outside them (memory)",
     # FreeSurfer's programs (difftest/probes.py): a line for each defect whose original output is memory's
     "FS-1676": "a matrix that cannot be inverted: the file's name in the message is what memory held",
+    # wb_command's commands (difftest/tools/workbench.py)
+    "WB-15": "the normal beyond an open surface's border edge is what memory held",
+    "WB-21": "-match-maps without -column takes a map before the first one (memory)",
+    "WB-22": "a map that the region of bad vertices does not have is read from memory",
+    "WB-24": "a thickness for fewer vertices is read past its end (memory)",
 }
 
 #: A refusal that names its defect (``... an error (ANTS-160)``): larmorx refuses a class (a)

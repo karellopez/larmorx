@@ -301,7 +301,8 @@ matrices printed as in §2, unused). After `nlabels = <n>`:
 1. FreeSurfer's environment (`FSENVgetenv`, `specs/freesurfer-core.md`): `FREESURFER_HOME`
    (missing: `FREESURFER_HOME not defined`) and its colour table
    `$FREESURFER_HOME/FreeSurferColorLUT.txt` (unreadable: the reader's error lines and `ERROR:
-   reading <file>`): FS-1272 when either fails; `SUBJECTS_DIR not defined` when the environment
+   reading <file>`): FS-1272 when either fails (by default larmorx
+   goes without the record where `FREESURFER_HOME` is not set: FS-2023); `SUBJECTS_DIR not defined` when the environment
    has none.
 2. The ribbon `<SUBJECTS_DIR>/<subject>/mri/ribbon.mgz` (`Loading <file>`): FreeSurfer takes the
    environment's `SUBJECTS_DIR` (`(null)` when unset), not `--sd`'s (FS-1273). Read whole; one that

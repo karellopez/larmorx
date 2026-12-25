@@ -14,20 +14,33 @@ use crate::read::{atof, held};
 use crate::text::{ROOM_LARGE, Text};
 
 /// A protocol's text.
-struct Protocol {
+pub(super) struct Protocol {
     bytes: Vec<u8>,
     /// The part keys are looked for in.
     from: usize,
     len: usize,
 }
 
+/// Where `part` first occurs (Horspool's search: a sidecar looks for up to 250 keys in 100 kB).
 fn find(bytes: &[u8], part: &[u8]) -> Option<usize> {
-    bytes.windows(part.len()).position(|w| w == part)
+    let (&last, before) = part.split_last()?;
+    let mut skip = [part.len(); 256];
+    for (i, &b) in before.iter().enumerate() {
+        skip[usize::from(b)] = before.len() - i;
+    }
+    let mut at = before.len();
+    while let Some(&b) = bytes.get(at) {
+        if b == last && bytes[at - before.len()..at] == *before {
+            return Some(at - before.len());
+        }
+        at += skip[usize::from(b)];
+    }
+    None
 }
 
 impl Protocol {
     /// What follows `key` on its line.
-    fn after(&self, key: &str) -> Option<&[u8]> {
+    pub fn after(&self, key: &str) -> Option<&[u8]> {
         let part = &self.bytes[self.from..self.from + self.len];
         let at = self.from + find(part, key.as_bytes())?;
         // The line may pass the part's end: the original counts from the key on.
@@ -38,21 +51,31 @@ impl Protocol {
     }
 
     /// All digits of the line as one number (`readKey`).
-    fn whole(&self, key: &str) -> Option<i32> {
+    pub fn whole(&self, key: &str) -> Option<i32> {
         let digits = self.after(key)?.iter().filter(|b| b.is_ascii_digit());
         let append = |n: i32, b: &u8| n.wrapping_mul(10).wrapping_add(i32::from(b - b'0'));
         Some(digits.fold(0, append))
     }
 
     /// All digits, points and signs of the line as one number (`readKeyFloat`).
-    fn number(&self, key: &str) -> Option<f32> {
+    pub fn number(&self, key: &str) -> Option<f32> {
         let kept = |b: &u8| b.is_ascii_digit() || matches!(b, b'.' | b'-');
         let number: Vec<u8> = self.after(key)?.iter().copied().filter(kept).collect();
         (!number.is_empty()).then(|| atof(&number) as f32)
     }
 
+    /// Whether `key` occurs.
+    pub fn has(&self, key: &str) -> bool {
+        self.after(key).is_some()
+    }
+
     /// The text between the line's quotes, single or double (`readKeyStr`).
-    fn text(&self, key: &str) -> Text {
+    pub fn text(&self, key: &str) -> Text {
+        self.text_of(key, ROOM_LARGE)
+    }
+
+    /// ... of at most `room` characters.
+    pub fn text_of(&self, key: &str, room: usize) -> Text {
         let mut out = Vec::new();
         let mut quoted = false;
         for &b in self.after(key).unwrap_or_default() {
@@ -61,7 +84,7 @@ impl Protocol {
                     break;
                 }
                 quoted = true;
-            } else if quoted && out.len() < ROOM_LARGE {
+            } else if quoted && out.len() < room {
                 out.push(b);
             }
         }
@@ -132,6 +155,20 @@ fn phoenix(b: &[u8], log: &mut Messages) -> usize {
     0
 }
 
+/// The text of a Siemens file's protocol, where it has one.
+pub(super) fn siemens_text(path: &Path, d: &DicomHeader, log: &mut Messages) -> Option<Protocol> {
+    let [at, len] = [d.csa.series_header_offset, d.csa.series_header_length];
+    if at < 0 || len < 8 {
+        return None;
+    }
+    let bytes = held(path, at as u64, len as usize)?;
+    let binary = phoenix(&bytes, log);
+    let binary = if binary < bytes.len() { binary } else { 0 };
+    let from = binary + find(&bytes[binary..], b"### ASCCONV BEGIN")?;
+    let len = find(&bytes[from..], b"### ASCCONV END").unwrap_or(bytes.len() - from);
+    Some(Protocol { bytes, from, len })
+}
+
 /// The protocol of a Siemens file; everything empty where it has none.
 pub(super) fn siemens(path: &Path, d: &DicomHeader, log: &mut Messages) -> Siemens {
     let mut out = Siemens {
@@ -139,21 +176,9 @@ pub(super) fn siemens(path: &Path, d: &DicomHeader, log: &mut Messages) -> Sieme
         delay_in_tr: -0.001,
         ..Siemens::default()
     };
-    let [at, len] = [d.csa.series_header_offset, d.csa.series_header_length];
-    if at < 0 || len < 8 {
-        return out;
-    }
-    let Some(bytes) = held(path, at as u64, len as usize) else {
+    let Some(p) = siemens_text(path, d, log) else {
         return out;
     };
-    let binary = phoenix(&bytes, log);
-    let binary = if binary < bytes.len() { binary } else { 0 };
-    let Some(from) = find(&bytes[binary..], b"### ASCCONV BEGIN") else {
-        return out;
-    };
-    let from = binary + from;
-    let len = find(&bytes[from..], b"### ASCCONV END").unwrap_or(bytes.len() - from);
-    let p = Protocol { bytes, from, len };
     out.slice_mode = p.whole("sSliceArray.ucMode").unwrap_or(-1);
     out.delay_in_tr = p.number("lDelayTimeInTR").unwrap_or(0.0);
     out.contrasts = p.whole("lContrasts").unwrap_or(0);

@@ -38,8 +38,12 @@ pub(crate) struct Options {
     pub millimetres: bool,
     pub rescale: bool,
     pub usage: Option<Vec<u8>>,
-    /// Snapshots and a log asked for.
-    pub snapshots: bool,
+    /// The base of the log's and the snapshots' names (`-name`).
+    pub base: Option<Vec<u8>>,
+    /// `-hvariable`, which only the log tells.
+    pub variable: bool,
+    /// A log, and a snapshot after so many steps.
+    pub every: Option<i32>,
 }
 
 impl Default for Options {
@@ -68,7 +72,9 @@ impl Default for Options {
             millimetres: false,
             rescale: true,
             usage: None,
-            snapshots: false,
+            base: None,
+            variable: false,
+            every: None,
         }
     }
 }
@@ -149,6 +155,7 @@ pub(crate) fn parse<'a>(
                     p.note(&FS_1310, "a base name of 1,024 bytes or more taken whole");
                 }
                 p.put_err(&[b"base name = ", v, b"\n"].concat());
+                o.base = Some(v.to_vec());
             }
             b"rusage" => {
                 if let Some((v, more)) = rest.split_first() {
@@ -223,7 +230,10 @@ pub(crate) fn parse<'a>(
                 o.tolerance = atof(value(p)?);
                 say(p, format!("tol = {}", text("%2.2e", o.tolerance)));
             }
-            b"hvariable" => say(p, "variable Hdesired to drive integration".into()),
+            b"hvariable" => {
+                o.variable = true;
+                say(p, "variable Hdesired to drive integration".into());
+            }
             b"lm" => {
                 o.line = true;
                 say(p, "integrating with line minimization".into());
@@ -298,9 +308,9 @@ pub(crate) fn parse<'a>(
                     say(p, format!("using epsilon={}", text("%2.4f", v)));
                 }
                 Some(b'W') => {
-                    let mut n = 0;
+                    let mut n = o.every.unwrap_or(0);
                     scan_int(value(p)?, &mut n);
-                    o.snapshots = true;
+                    o.every = Some(n);
                     p.gdiag |= larmorx_fs_core::maths::histo::DIAG_WRITE;
                     say(p, format!("write iterations = {n}"));
                 }

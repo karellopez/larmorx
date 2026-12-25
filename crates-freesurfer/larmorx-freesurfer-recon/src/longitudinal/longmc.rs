@@ -50,7 +50,7 @@ pub fn run(args: &[String], settings: &Settings, out: &mut dyn Write, err: &mut 
 }
 
 fn main(sh: &mut Sh, args: &[String]) -> Flow {
-    let _ = sh.var_or_stop("FREESURFER_HOME")?;
+    sh.home(false)?;
     if sh.var(FORCE).is_none() {
         sh.env.set(FORCE, "1");
     }

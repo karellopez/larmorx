@@ -373,6 +373,13 @@ fn push(f: &Files, out: &mut Vec<String>, env: &[&str], a: &str) {
     out.push(line(env, f, &[], &args));
 }
 
+/// One call, with variables of the environment given or (`NAME=!`) taken out.
+pub fn one(env: &[&str], a: &str) -> String {
+    let mut out = Vec::new();
+    push(&files(), &mut out, env, a);
+    out.remove(0)
+}
+
 /// The golden cases: the scripts' calls, one case per way a registration is given and per output,
 /// one per defect.
 pub fn golden_cases() -> Vec<String> {

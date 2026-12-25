@@ -76,6 +76,10 @@ def _value(v) -> object:
     return (str(a.dtype), a.shape, a.tobytes())
 
 
+#: What an HDF5 file starts with, whatever it is called (ITK writes eight endings).
+HDF5_SIGNATURE = b"\x89HDF\r\n\x1a\n"
+
+
 def _h5_content(path: Path) -> list:
     import h5py
 
@@ -143,7 +147,7 @@ def same_file(
             return True, "the same header and data (the extensions are not compared)"
     if name.endswith(".gz"):
         return False, f"{_bytes_detail(a, b)} (decompressed)"
-    if name.endswith((".h5", ".hdf5")):
+    if a.startswith(HDF5_SIGNATURE):
         try:
             same = _h5_content(stored) == _h5_content(fresh)
         except Exception as e:  # pragma: no cover - h5py missing or a broken file

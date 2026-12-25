@@ -11,7 +11,14 @@ from typing import Literal
 from larmorx._defects import UpstreamDefectsName
 from larmorx._replica import ImplementationName, RoundingName
 from larmorx.freesurfer import _engine
-from larmorx.freesurfer._engine import Argument, PathLike, Program, ProgramResult
+from larmorx.freesurfer._engine import (
+    AnnotationLike,
+    Argument,
+    LabelLike,
+    PathLike,
+    Program,
+    ProgramResult,
+)
 from larmorx.freesurfer.formats import StatsTable
 
 __all__ = ["MrisAnatomicalStatsResult", "mris_anatomical_stats"]
@@ -20,9 +27,9 @@ PROGRAM = Program(
     "mris_anatomical_stats",
     (
         Argument("table", "-f", "stats", out=True, main=True),
-        Argument("annotation", "-a", "file"),
-        Argument("label", "-l", "str"),
-        Argument("cortex", "-cortex", "file"),
+        Argument("annotation", "-a", "annotation"),
+        Argument("label", "-l", "label"),
+        Argument("cortex", "-cortex", "label"),
         Argument("color_table", "-c", "text", out=True),
         Argument("th3", "-th3", "flag", off="-no-th3"),
         Argument("noglobal", "-noglobal", "flag"),
@@ -69,9 +76,9 @@ def mris_anatomical_stats(
     hemisphere: Literal["lh", "rh"],
     table: PathLike | None = None,
     *,
-    annotation: PathLike | None = None,
-    label: str | None = None,
-    cortex: PathLike | None = None,
+    annotation: AnnotationLike | None = None,
+    label: LabelLike | None = None,
+    cortex: LabelLike | None = None,
     color_table: PathLike | bool = False,
     th3: bool | None = None,
     noglobal: bool = False,

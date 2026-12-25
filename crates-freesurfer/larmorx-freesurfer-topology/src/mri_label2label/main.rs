@@ -361,12 +361,11 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     let Some(sd) = o.subjects_dir.clone() else {
         return Err(fail(r, "ERROR: SUBJECTS_DIR not defined in environment"));
     };
-    let Some(fshome) = r
-        .env
-        .get("FREESURFER_HOME")
-        .map(|v| v.to_string_lossy().into_owned())
-    else {
-        return Err(fail(r, "ERROR: FREESURFER_HOME not defined in environment"));
+    let fshome = match r.env.get("FREESURFER_HOME") {
+        Some(v) => v.to_string_lossy().into_owned(),
+        // (printed below, and read only for an icosahedron: FS-2023)
+        None if !g.notices.reproduce() => String::new(),
+        None => return Err(fail(r, "ERROR: FREESURFER_HOME not defined in environment")),
     };
     let _ = writeln!(r.out, "SUBJECTS_DIR    {sd}");
     let _ = writeln!(r.out, "FREESURFER_HOME {fshome}");

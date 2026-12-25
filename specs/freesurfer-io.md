@@ -6750,7 +6750,9 @@ as a **gzip** file (RFC 1952, zlib's gzip file functions: a file starting with t
 5. **The priors** (current layout only), x outermost: an `int` label count kept in 16 bits signed (FS-751; negative:
    `GCAread(<name>): could not allocate <n> labels @ (<x>,<y>,<z>)`, status 254), an `int` total training count,
    then per label its label (a byte for exactly 4.0, else an `int` in 16 bits) and its `float` prior; each label raises
-   the atlas's largest label.
+   the atlas's largest label. An atlas below version 4 has no label at any prior point: it can be read as a volume, but a program that looks for
+   structures finds none in it (`mri_em_register`'s search then never ends: no sample, a criterion that is not a number, FS-1394). A clean room
+   refuses such an atlas in those programs with a clear message (rule B).
 6. **The class weights.** Each class's training count is `(int)(total × prior)`: the node's total as a `float` times
    the prior of the class's label at the node's prior point (`float` product, x86-64's conversion, FS-17); the node's
    prior point per axis `(int)((double)node × node spacing / prior spacing)` (FS-757 when it lies outside the prior

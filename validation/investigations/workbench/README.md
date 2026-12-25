@@ -1,19 +1,40 @@
 # workbench: running `wb_command`'s comparison by hand
 
-Three tools on the suites `workbench-*` (`larmorx_validation.parity.workbench`), both with the official program of
-`scripts/build_workbench_oracle.sh --fetch-official` and `larmorx-gpl` built in release mode:
+Tools on the suites `workbench-*` (`larmorx_validation.parity.workbench`), all with the official program of
+`scripts/build_workbench_oracle.sh --fetch-official` and, but for the versions, `larmorx-gpl` built in release mode:
 
 - `lines.py <suite> [groups ...]`: chosen lines, printing only what is wrong; `--random <n> <seed>` draws lines with
   files made for them (2026-12-23: 2,000 of `-metric-mask`, 1,500 of `-create-signed-distance-volume`, 1,000 of
   `-metric-resample`, 800 of `-surface-apply-affine`, 900 of `-surface-sphere-project-unproject` and 500 of each other
   command of that day; 2026-12-24: 2,300 of `-volume-to-surface-mapping`, 1,100 of `-metric-dilate`, 600 of
-  `-surface-apply-warpfield`; none wrong);
+  `-surface-apply-warpfield`; none wrong). `--by-value` judges larmorx's answers as a clean room's are judged
+  (`parity/workbench_values.py`, `specs/wb-command.md` §10);
 - `timing.py [calls ...]`: wall and processor time of both programs in turn, on a recorded head's left hemisphere, at the
   same thread counts. It prints the machine's load: a figure from a busy machine is a first estimate;
 - `chain.py <head> [--volumes n] [--threads n] [--mode reproduce|fix]`: fMRIPrep's calls one after the other, 16 for each
   hemisphere, from a recorded head's surfaces and its functional series to values on fsLR; each program reads what it
   wrote itself, so a difference anywhere would reach the end. 2026-12-24: the adult's (20 volumes), the child's (60, with
-  `fix`) and the multiband head's (20): 32 calls each, every file the same.
+  `fix`) and the multiband head's (20): 32 calls each, every file the same. `--by-value` judges it as a clean room's
+  chain: the files that nothing reads after them, but for proven ties;
+- `by_value.py <command> [--lines n] [--seed n] [--head h]`: the proof of ties (`parity/workbench_ties.py`) put to the
+  test. It works a vertex's answer out from the specification alone, in double precision, and asks whether Workbench's
+  own is among the answers it allows. 2026-12-24, five commands: at 27,020 vertices and columns of 600 drawn lines and
+  4,480 of real heads and series no other answer; 1,008 of them are ties (none on a real head), and where nothing is one
+  Workbench's answer is at most 0.27 of the threshold away on drawn lines, 0.046 on real heads. It found WB-26;
+- `from_spec.py <command>`: two commands written down whole from their specifications: `-metric-resample
+  ADAP_BARY_AREA` and `-create-signed-distance-volume`. 2026-12-24: 34 and 60 drawn lines, every number within 0.081 and
+  0.043 of the threshold but for proven ties, the regions the same. It found what the specification of the distance had
+  left out (which voxels offer their value, and to whom);
+- `shaken.py <share> <program> ...`: a stand-in for a clean room: another `wb_command` whose files' numbers are shaken
+  by at most `share` of the largest one. As `LARMORX_WORKBENCH_BIN` (a one-line script that names it) it shows that
+  the checker lets last bits pass and nothing more. 2026-12-24, the multiband head's chain: shaken by 1e-7, 0 of 32
+  calls wrong; by 1e-6, one (two voxels of the ribbon, moved by more than 1e-5 mm); by 1e-4, all six files that are
+  judged. The clean rooms' suites (`workbench.suite_of(name, clean_room=True)`, smoke tier), shaken by 1e-7: every
+  line whose numbers have a threshold passes; `-metric-mask` and `-enclosing`, which must be equal, fail wherever
+  there is a value to shake (and two lines whose files the stand-in cannot shake rightly: a region stored with a
+  scale, WB-04's bytes);
+- `versions.py <head>` and `versions_lines.py [suites]`: fMRIPrep's Workbench 2.0.1 against 2.2.1
+  ([workbench-versions.md](../../../docs/findings/workbench-versions.md)).
 
 ```bash
 scripts/orchestration/boxed.sh 12 python validation/investigations/workbench/lines.py workbench-metric-mask palettes

@@ -182,6 +182,48 @@ impl Mesh {
         })
     }
 
+    /// The mesh with some neighbours taken from the lists, each a vertex and the one it loses; the faces stay.
+    pub(crate) fn without_links(&self, gone: &[[u32; 2]]) -> Mesh {
+        let near = self.neighbours();
+        let mut lists: Vec<Vec<u32>> = (0..self.vertices).map(|v| near.of(v).to_vec()).collect();
+        for &[v, w] in gone {
+            let list = &mut lists[v as usize];
+            if let Some(k) = list.iter().position(|&x| x == w) {
+                list.remove(k);
+            }
+        }
+        Mesh::new(self.vertices, self.faces.clone()).with_lists(&lists)
+    }
+
+    /// The mesh with each vertex's neighbours in the order an icosahedron's reader lists them (§89): around its faces in
+    /// order, the other two corners in the face's order.
+    pub(crate) fn listed_by_faces(self) -> Mesh {
+        let mut lists: Vec<Vec<u32>> = vec![Vec::new(); self.vertices];
+        for f in &self.faces {
+            for k in 0..3 {
+                for (i, &n) in f.iter().enumerate() {
+                    let list = &mut lists[f[k] as usize];
+                    if i != k && !list.contains(&n) {
+                        list.push(n);
+                    }
+                }
+            }
+        }
+        self.with_lists(&lists)
+    }
+
+    fn with_lists(self, lists: &[Vec<u32>]) -> Mesh {
+        let mut start = vec![0u32];
+        for l in lists {
+            start.push(start[start.len() - 1] + l.len() as u32);
+        }
+        let items = lists.concat();
+        Mesh {
+            neighbours: OnceLock::from(Lists { start, items }),
+            ..self
+        }
+    }
+
     /// The number of edges: the pairs of vertices some face joins (a vertex joined to itself counts none).
     pub fn edges(&self) -> usize {
         if let Some(n) = self.neighbours.get() {

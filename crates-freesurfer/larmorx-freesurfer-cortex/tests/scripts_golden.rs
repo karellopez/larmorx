@@ -25,13 +25,13 @@ const SCRIPTS: [(&str, &Golden, &str, &str); 5] = [
         "mri_mergelabels",
         &MRI_MERGELABELS,
         "526676c7dca982764307eb83b122df6cc02084204e04ae8f9de3f76c98860ff6",
-        "ab0c5514785815412f544ab983571540a161add3f9f6af7449eb4cf4ba37387a",
+        "8d87d4feabb04eb1f8a2246d59558e819d58ccf0215892735fef347a6942b7a6",
     ),
     (
         "vertexvol",
         &VERTEXVOL,
         "d96f316dd2cca0e66967ea695846081402b76d821e58c1e68e1d939bd8fbd6b8",
-        "8fe69a8874f63ea490c48a1a7a11250a7363f3489e0423684ab363121276c811",
+        "1f29b7d50a66c87a02238e613ba58e2a64f3acdc668dcdd8fc902ffbbde3e179",
     ),
     (
         "label-cortex",
@@ -43,7 +43,7 @@ const SCRIPTS: [(&str, &Golden, &str, &str); 5] = [
         "pctsurfcon",
         &PCTSURFCON,
         "c8876a10c84c7619ea5ab14b66cc236e786aa99302adcf364c807bb2c96d32f2",
-        "264e95caa58f47dba3ca4411c0afca99196a0227b8d710d2d4d32586a1b159b1",
+        "ad0c4b7f068b6edf53918ab2dcfa5c63c707d63707862bff315ad1f2f97b10c1",
     ),
 ];
 
@@ -58,6 +58,17 @@ fn reproduce_gives_the_official_outputs() {
 fn fix_gives_the_recorded_outputs() {
     for (name, golden, _, fix) in SCRIPTS {
         assert_eq!(golden.fix_digest(), fix, "{name}");
+    }
+}
+
+/// How many of each script's successful cases give the same without `FREESURFER_HOME`, and how many need
+/// one of its files (FS-2023).
+#[test]
+fn without_an_installation_the_scripts_give_the_same() {
+    for (name, golden, _, _) in SCRIPTS {
+        let (same, needed) = golden.without_installation(name);
+        println!("{name}: {same} the same, {needed} need a file of FreeSurfer's");
+        assert!(same > 0 && needed == 0, "{name}: {same}, {needed}");
     }
 }
 

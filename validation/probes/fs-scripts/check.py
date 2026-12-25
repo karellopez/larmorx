@@ -209,6 +209,8 @@ def main(argv: list[str] | None = None) -> int:
         verdicts[verdict] += 1
         verdicts[fv] += 1
         row |= {"verdict": verdict, "fix": fv, "reproduce_ids": r_ids, "fix_ids": f_ids}
+        # (the official status, for the completeness table: validation/investigations/completeness)
+        row["status"] = next((ln for ln in o_text.splitlines() if "status" in ln), "")
         if unmodelled and r_text != o_text:
             # kept as evidence of what the port does not reproduce
             row["official"] = o_text

@@ -210,7 +210,8 @@ the clock (343 labels, 0.28 on ds000005).
   ANTS-105 when reproduced), larmorx prints ANTs' message and exits 1.
 - `-v` prints the filter's settings and models but not ITK's base-class lines (addresses,
   times, thread settings).
-- Images are NIfTI only.
+- Images: NIfTI and ITK's other formats ([which, and what each can hold](ants-image-formats.md)); not yet
+  MINC, JPEG 2000, DICOM, Bruker and GE Signa files.
 
 ## Rust
 

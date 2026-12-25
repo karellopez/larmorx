@@ -103,11 +103,12 @@ pub struct Options {
     pub xfmoutfname: Option<String>,
     /// `subjectsdir` (`None`: not set, which only `--sd` allows, by default: FS-1770).
     pub subjectsdir: Option<String>,
-    pub freesurferhome: String,
+    /// `FREESURFER_HOME` (`None`: not set, which only the default allows: FS-2023).
+    pub freesurferhome: Option<String>,
 }
 
 impl Options {
-    pub fn new(subjectsdir: Option<String>, freesurferhome: String) -> Options {
+    pub fn new(subjectsdir: Option<String>, freesurferhome: Option<String>) -> Options {
         Options {
             debug: false,
             fstarg: false,
@@ -170,6 +171,21 @@ impl Options {
         match &self.subjectsdir {
             Some(d) => Ok(d.clone()),
             None => Err(no_subjects_dir(r)),
+        }
+    }
+
+    /// A file of FreeSurfer's installation, needed here: its name, or by default an error that says so
+    /// where `FREESURFER_HOME` is not set (FS-2023).
+    pub fn installed(&self, r: &mut Run, file: &str) -> Result<String, Fatal> {
+        match &self.freesurferhome {
+            Some(home) => Ok(format!("{home}/{file}")),
+            None => {
+                let _ = writeln!(
+                    r.out,
+                    "ERROR: {file} of FreeSurfer's installation is needed, and FREESURFER_HOME is not set"
+                );
+                Err(Fatal::Exit(1))
+            }
         }
     }
 }
@@ -894,7 +910,7 @@ fn gca(g: &mut Globals, r: &mut Run, o: &mut Options, skull: bool, v: &str) -> R
     let mut mov = l.dst_fname;
     if skull {
         if fio_file_exists_readable(g, r.dir, &mov) == 0 {
-            let average = format!("{}/average", o.freesurferhome);
+            let average = o.installed(r, "average")?;
             mov = format!("{average}/{OLD_SKULL_GCA}");
             if fio_file_exists_readable(g, r.dir, &mov) == 0 {
                 g.notices.add(

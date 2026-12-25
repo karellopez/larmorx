@@ -4,7 +4,7 @@
 
 - **Validated:** larmorx-gpl workbench wb_command -metric-remove-islands (the replica, crates-gpl/larmorx-gpl-workbench)
 - **Reference:** Connectome Workbench 2.2.1, the official Linux build (GCC 9.4), one thread, in a folder made for the case
-- **Test data:** larmorx-testdata `52e371aab0ac`, tier `standard`
+- **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
 - **Generated:** 2026-12-24 on Linux x86_64, with `python -m larmorx_validation parity workbench-metric-remove-islands --tier standard`
 - **Original programs:** 350 runs: 20 from the oracle cache, 330 run (210 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
@@ -29,8 +29,8 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (217e53b9eb08) |
-| larmorx-testdata | 52e371aab0ac |
+| larmorx | 0.1.0rc1 (8d1a7783d86f) |
+| larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
 | CPU | AMD Ryzen 9 7945HX with Radeon Graphics, 32 logical CPUs |

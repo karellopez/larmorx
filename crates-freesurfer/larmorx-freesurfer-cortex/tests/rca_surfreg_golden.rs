@@ -15,7 +15,7 @@ use common::GOLDEN;
 /// Recorded by `rca_surfreg.py --golden` from the official program on Linux x64.
 const OFFICIAL_SHA256: &str = "0a69f4f664d3cbf4613d24da161812709c5dd88f9f89c27584b5ccb37b252cad";
 /// The port's default on Linux x64: the cases and `fix_cases`.
-const FIX_SHA256: &str = "d4aada9330ba040ce687b6d69d0b7194f07cbb36cc95fdcc5a9302c178805208";
+const FIX_SHA256: &str = "7dcb9e3dd2cc5ec6703b9097897f41df3180a6f87a49daa2e1a68b36a75fc7e9";
 
 #[test]
 fn reproduce_gives_the_official_outputs() {
@@ -25,6 +25,15 @@ fn reproduce_gives_the_official_outputs() {
 #[test]
 fn fix_gives_the_recorded_outputs() {
     assert_eq!(GOLDEN.fix_digest(), FIX_SHA256);
+}
+
+/// Without `FREESURFER_HOME` (FS-2023) the calls with an atlas of their own give the same; the others name
+/// the file they need.
+#[test]
+fn without_an_installation_the_script_asks_for_the_atlas_alone() {
+    let (same, needed) = GOLDEN.without_installation("rca-surfreg");
+    println!("{same} the same, {needed} need a file of FreeSurfer's");
+    assert!(same > 0 && needed > 0, "{same}, {needed}");
 }
 
 /// Prints both values (run on Linux x64 to record them: `-- --ignored --nocapture`).

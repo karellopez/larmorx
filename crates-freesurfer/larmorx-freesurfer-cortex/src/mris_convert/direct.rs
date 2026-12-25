@@ -9,7 +9,7 @@ use std::io::Write;
 
 use larmorx_core::cfmt;
 use larmorx_core::math;
-use larmorx_freesurfer_core::fsenv::fsenv_getenv;
+use larmorx_freesurfer_core::fsenv::{fsenv_getenv, goes_without, var};
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::Fatal;
 use larmorx_freesurfer_core::matrix_ops::matrix_inverse;
@@ -190,10 +190,15 @@ fn volume(
 ) -> Result<Fatal, Fatal> {
     let dir = r.dir;
     let err: &mut dyn Write = &mut *r.err;
-    let env = fsenv_getenv(g, r.env, dir, &mut *r.out, |g, o, file| {
-        ctab_read_ascii(g, o, err, dir, file)
-    });
-    let Some(env) = env else {
+    let subjects = if goes_without(g, r.env) {
+        Some(var(r.env, "SUBJECTS_DIR"))
+    } else {
+        fsenv_getenv(g, r.env, dir, &mut *r.out, |g, o, file| {
+            ctab_read_ascii(g, o, err, dir, file)
+        })
+        .map(|e| e.subjects_dir)
+    };
+    let Some(subjects) = subjects else {
         // (FS-416: FreeSurfer crashes after FSENVgetenv's message)
         g.notices.add(
             &larmorx_core::defects::FS_416,
@@ -208,10 +213,7 @@ fn volume(
             Fatal::Exit(1)
         });
     };
-    let base = format!(
-        "{}/{subject}",
-        env.subjects_dir.as_deref().unwrap_or("(null)")
-    );
+    let base = format!("{}/{subject}", subjects.as_deref().unwrap_or("(null)"));
     let white = format!("{base}/surf/{hemi}.white");
     let mut w = look(g, sg, r, &white)?;
     let p = look(g, sg, r, &format!("{base}/surf/{hemi}.pial"))?;

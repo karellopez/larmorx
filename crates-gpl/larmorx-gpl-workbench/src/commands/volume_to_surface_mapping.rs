@@ -4,14 +4,14 @@
 //! `-volume-to-surface-mapping` (`AlgorithmVolumeToSurfaceMapping`).
 
 use larmorx_core::cfmt::ostream;
-use larmorx_core::defects::{WB_11, WB_19, WB_23, WB_24};
+use larmorx_core::defects::{WB_19, WB_23, WB_24, WB_26};
 use larmorx_core::math::Libm;
 use larmorx_core::parallel::{resolve_threads, with_threads};
 use rayon::prelude::*;
 
 use super::create_signed_distance_volume::distances_from;
 use super::{Call, Command, Data};
-use crate::dilation::{Bad, Dilation, Method as DilationMethod, Request};
+use crate::dilation::{Bad, Method as DilationMethod, Request, dilated};
 use crate::fileinfo::check_writable;
 use crate::files::metric::MetricFile;
 use crate::files::output;
@@ -521,10 +521,14 @@ impl RibbonJob {
                 old_cutoff: false,
                 data: None,
             };
-            let dilation = Dilation::new(request, Libm::quiet(job.env.mode));
             let bad = as_metric(&mapped.bad);
             let given: Vec<&[f32]> = mapped.columns.iter().map(Vec::as_slice).collect();
-            mapped.columns = dilation.columns(&given, &Bad::Region(&bad));
+            let (new, changed) = dilated(request, job.env.mode, &given, &Bad::Region(&bad));
+            if changed > 0 {
+                let what = if changed == 1 { "vertex" } else { "vertices" };
+                events.defect(&WB_26, format!("{changed} {what}"));
+            }
+            mapped.columns = new;
             mapped.with_palettes = true;
         }
         Ok(mapped)
@@ -558,8 +562,8 @@ impl RibbonJob {
         }
         let mode = events.mode();
         let quick = Quick::new(job.surface.coordinates(), job.surface.triangle_list(), mode);
-        let collapsed = quick.closest().has_first_edge_without_length();
-        let near = if collapsed || quick.closest().is_endless() {
+        let defects = quick.defects();
+        let near = if !defects.is_empty() || quick.closest().is_endless() {
             None
         } else {
             near_distances(&quick, space, weights, limit)
@@ -577,8 +581,9 @@ impl RibbonJob {
                 if endless {
                     events.defect(&WB_19, "");
                 }
-                if collapsed && !same_bits(&distances, &from_volume(other_mode(mode))?.0) {
-                    events.defect(&WB_11, "");
+                if !defects.is_empty() && !same_bits(&distances, &from_volume(other_mode(mode))?.0)
+                {
+                    defects.iter().for_each(|d| events.defect(d, ""));
                 }
                 distances
             }
@@ -636,8 +641,14 @@ impl RibbonJob {
                 (out, met)
             })
             .collect();
-        if parts.iter().any(|p| p.1) {
-            events.defect(&WB_11, "");
+        if let Some((_, measure, _)) = &gaussian
+            && parts.iter().any(|p| p.1)
+        {
+            measure
+                .quick
+                .defects()
+                .iter()
+                .for_each(|d| events.defect(d, ""));
         }
         let totals: Vec<f64> = {
             let mut all = parts.iter().flat_map(|p| &p.0);
@@ -757,7 +768,13 @@ fn weighted_means(job: &Job<'_>, weights: &ByVertex<(u32, f32)>) -> Mapped {
 #[inline(always)]
 fn bell(distance: f32, sigma: f32, libm: &Libm) -> f32 {
     let v = distance / sigma;
-    libm.expf(-v * v / 2.0)
+    let share = libm.expf(-v * v / 2.0);
+    if share.is_nan() {
+        // (x86's: of (-v) v the first one, whatever order the compiler multiplies in)
+        let v = X86::<f32>::of(distance) / X86::<f32>::of(sigma);
+        return f32::from_bits(v.single().to_bits() ^ 1 << 31);
+    }
+    share
 }
 
 /// Whether numbers are the same, NaN included; a distance's sign does not count.
@@ -770,7 +787,7 @@ fn same_bits(a: &[f32], b: &[f32]) -> bool {
 /// The distances of points to a surface, with what is to be said about them.
 struct Distances<'a> {
     quick: Quick<'a>,
-    /// The other answer to WB-11, where a triangle can have it.
+    /// The other answer to WB-11 and WB-25, where a triangle can have it.
     other: Option<Quick<'a>>,
 }
 
@@ -781,14 +798,11 @@ impl<'a> Distances<'a> {
         if quick.closest().is_endless() {
             events.defect(&WB_19, "");
         }
-        let other = quick
-            .closest()
-            .has_first_edge_without_length()
-            .then(|| Quick::new(points, triangles, other_mode(events.mode())));
+        let other = quick.other(points, triangles);
         Distances { quick, other }
     }
 
-    /// The distance of a point; `met` is set where WB-11 changes it.
+    /// The distance of a point; `met` is set where WB-11 or WB-25 changes it.
     #[inline(always)]
     fn at(&self, p: Vec3, scratch: &mut [QuickScratch; 2], met: &mut bool) -> f32 {
         let of = |quick: &Quick<'_>, scratch: &mut QuickScratch| {
@@ -1001,4 +1015,24 @@ fn myelin(
         ending: " myelin style",
         ..Mapped::default()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::bell;
+    use larmorx_core::defects::UpstreamDefects;
+    use larmorx_core::math::Libm;
+
+    /// A vertex whose two places are one has no width: the share of a voxel at distance 0 is the NaN of x86-64 with its
+    /// sign turned; of one farther away nothing.
+    #[test]
+    fn a_bell_without_a_width() {
+        for mode in [UpstreamDefects::Reproduce, UpstreamDefects::Fix] {
+            let libm = Libm::quiet(mode);
+            assert_eq!(bell(0.0, 0.0, &libm).to_bits(), 0x7fc0_0000);
+            assert_eq!(bell(f32::NAN, 1.0, &libm).to_bits(), 0xffc0_0000);
+            assert_eq!(bell(1.0, 0.0, &libm), 0.0);
+            assert_eq!(bell(0.0, 1.0, &libm), 1.0);
+        }
+    }
 }

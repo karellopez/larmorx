@@ -38,6 +38,32 @@ fn fix_gives_the_recorded_outputs() {
     assert_eq!(digest(UpstreamDefects::Fix), FIX_SHA256);
 }
 
+/// By default only the options that read a file of FreeSurfer's installation need it (FS-2023).
+#[test]
+fn a_call_needs_freesurfers_folder_only_where_it_reads_it() {
+    let without = ["FREESURFER_HOME=!"];
+    let fix = |env: &[&str], a: &str| cases::run_line(&cases::one(env, a), UpstreamDefects::Fix).0;
+    for a in [
+        "--mov mov.mgh --regheader --reg o.dat --s s1",
+        "--mov mov.mgh --reg reg.dat --fslregout o.mat",
+        "--mov mov.mgh --fsl fsl.mat --reg o.dat --s s1",
+        "--mov mov.mgh --reg reg.dat --aseg --fslregout o.mat",
+        "--s s1 --fstarg --mov mov.mgh --regheader --reg o.dat",
+    ] {
+        let there = fix(&[], a);
+        assert!(there.starts_with("EXIT 0 "), "{a}: {there}");
+        assert_eq!(fix(&without, a), there, "{a}");
+    }
+    let atlas = fix(&without, "--fstal --s s1");
+    assert!(
+        atlas.contains("average/mni305.cor.mgz of FreeSurfer's installation is needed"),
+        "{atlas}"
+    );
+    let call = cases::one(&without, "--mov mov.mgh --regheader --reg o.dat --s s1");
+    let same = cases::run_line(&call, UpstreamDefects::Reproduce).0;
+    assert!(same.contains("ERROR: FREESURFER_HOME undefined."), "{same}");
+}
+
 /// Prints the values (on Linux x64, to record them: `cargo test --test golden -- --ignored
 /// --nocapture`).
 #[test]

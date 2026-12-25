@@ -72,6 +72,7 @@ def _dir() -> Path:
 #: The case modules that build inputs of their own.
 BUILDER_MODULES = (
     "known_results",
+    "ants_multiply_images",
     "ants_apply_transforms_kinds",
     "ants_image_math.tables",
     "ants_image_math.perfusion",
@@ -82,11 +83,16 @@ BUILDER_MODULES = (
 def path(name: str) -> Path:
     """The file of input ``name``, built on first use. A name starting ``dt:`` is an input of a
     random or permanent case of the differential tests, built from its recipe
-    (:mod:`larmorx_validation.difftest.inputs`)."""
+    (:mod:`larmorx_validation.difftest.inputs`); one starting ``fmt/`` a file of one of ITK's other
+    formats (:mod:`larmorx_validation.parity.ants_format_files`)."""
     if name.startswith("dt:"):
         from larmorx_validation.difftest import inputs
 
         return inputs.path(name)
+    if name.startswith("fmt/"):
+        from larmorx_validation.parity import ants_format_files
+
+        return ants_format_files.path(name[4:])
     target = _dir() / f"{name}.nii.gz"
     if not target.exists():
         if name not in BUILDERS:

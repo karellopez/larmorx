@@ -2,8 +2,8 @@
  "environment": {
   "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
   "larmorx": "0.1.0rc1",
-  "larmorx_commit": "8eb5062cfc97",
-  "larmorx_testdata_commit": "52e371aab0ac",
+  "larmorx_commit": "77b900105816",
+  "larmorx_testdata_commit": "c9e326c56e38",
   "logical_cpus": 32,
   "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
   "packages": {
@@ -15,11 +15,11 @@
  "oracle_cache": {
   "differences": 0,
   "fresh": {
-   "never cached: the key does not hold the folder's files": 2282
+   "never cached: the key does not hold the folder's files": 2319
   },
   "location": "<workspace>/oracles/cache",
   "mode": "use",
-  "ran": 2282,
+  "ran": 2319,
   "saved_seconds": 0.0,
   "served": 0
  },
@@ -38,7 +38,7 @@
    "reported": {
     "how they compare": 38
    },
-   "seconds": 0.77,
+   "seconds": 1.037,
    "status": "pass"
   },
   {
@@ -54,7 +54,7 @@
    "reported": {
     "how they compare": 99
    },
-   "seconds": 2.617,
+   "seconds": 2.769,
    "status": "pass"
   },
   {
@@ -70,7 +70,7 @@
    "reported": {
     "how they compare": 82
    },
-   "seconds": 1.955,
+   "seconds": 2.256,
    "status": "pass"
   },
   {
@@ -86,7 +86,7 @@
    "reported": {
     "how they compare": 62
    },
-   "seconds": 1.337,
+   "seconds": 1.288,
    "status": "pass"
   },
   {
@@ -102,7 +102,7 @@
    "reported": {
     "how they compare": 54
    },
-   "seconds": 1.328,
+   "seconds": 1.03,
    "status": "pass"
   },
   {
@@ -118,7 +118,7 @@
    "reported": {
     "how they compare": 84
    },
-   "seconds": 1.981,
+   "seconds": 1.727,
    "status": "pass"
   },
   {
@@ -134,7 +134,7 @@
    "reported": {
     "how they compare": 16
    },
-   "seconds": 0.391,
+   "seconds": 0.248,
    "status": "pass"
   },
   {
@@ -150,7 +150,7 @@
    "reported": {
     "how they compare": 24
    },
-   "seconds": 1.188,
+   "seconds": 1.019,
    "status": "pass"
   },
   {
@@ -166,7 +166,7 @@
    "reported": {
     "how they compare": 26
    },
-   "seconds": 1.027,
+   "seconds": 1.117,
    "status": "pass"
   },
   {
@@ -176,13 +176,13 @@
    "checks_total": 2,
    "failed_checks": [],
    "measured": {
-    "61 lines": 0
+    "98 lines": 0
    },
    "reason": "",
    "reported": {
-    "how they compare": 13
+    "how they compare": 79
    },
-   "seconds": 1.618,
+   "seconds": 9.531,
    "status": "pass"
   },
   {
@@ -196,9 +196,9 @@
    },
    "reason": "",
    "reported": {
-    "how they compare": 32
+    "how they compare": 34
    },
-   "seconds": 5.787,
+   "seconds": 6.867,
    "status": "pass"
   },
   {
@@ -214,7 +214,7 @@
    "reported": {
     "how they compare": 12
    },
-   "seconds": 0.353,
+   "seconds": 1.269,
    "status": "pass"
   },
   {
@@ -228,9 +228,9 @@
    },
    "reason": "",
    "reported": {
-    "how they compare": 37
+    "how they compare": 55
    },
-   "seconds": 1.448,
+   "seconds": 25.866,
    "status": "pass"
   },
   {
@@ -244,9 +244,9 @@
    },
    "reason": "",
    "reported": {
-    "how they compare": 983
+    "how they compare": 1292
    },
-   "seconds": 71.701,
+   "seconds": 212.178,
    "status": "pass"
   },
   {
@@ -256,7 +256,7 @@
    "checks_total": 8,
    "failed_checks": [],
    "reason": "",
-   "seconds": 59.09,
+   "seconds": 65.531,
    "status": "pass"
   },
   {
@@ -266,7 +266,7 @@
    "checks_total": 8,
    "failed_checks": [],
    "reason": "",
-   "seconds": 58.891,
+   "seconds": 60.993,
    "status": "pass"
   },
   {
@@ -276,7 +276,7 @@
    "checks_total": 8,
    "failed_checks": [],
    "reason": "",
-   "seconds": 65.408,
+   "seconds": 69.209,
    "status": "pass"
   },
   {
@@ -286,7 +286,7 @@
    "checks_total": 8,
    "failed_checks": [],
    "reason": "",
-   "seconds": 61.362,
+   "seconds": 73.881,
    "status": "pass"
   },
   {
@@ -296,7 +296,7 @@
    "checks_total": 8,
    "failed_checks": [],
    "reason": "",
-   "seconds": 59.858,
+   "seconds": 68.558,
    "status": "pass"
   },
   {
@@ -306,7 +306,7 @@
    "checks_total": 8,
    "failed_checks": [],
    "reason": "",
-   "seconds": 55.78,
+   "seconds": 95.069,
    "status": "pass"
   }
  ],

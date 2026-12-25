@@ -1,0 +1,312 @@
+# SPDX-License-Identifier: Apache-2.0
+"""``specs/mri_ca_label.md`` §5's options (§5.2, §5.3, §5.6, §5.7, §5.9, §5.14, §5.15, §5.17, §5.19, §5.20) as a model, against
+FreeSurfer 8.2.0's own ``mri_ca_label`` on small inputs. CLOSED to the clean room (``../README.md``).
+
+    python -P validation/investigations/freesurfer-mri-ca-label-spec-check/options/check.py [iter smooth histo filter grow wmsa images aqueduct]
+
+The inputs are the replica probes' (``<workspace>/oracles/inputs/fs-careg``, ``fs-calabel-program``) and what this file makes of
+them (noise from a fixed seed), in ``<workspace>/oracles/inputs/fs-ca-label-options/``. FreeSurfer runs through the oracle cache at
+one thread; no call sets a diagnostic level. Run it in a memory box of 4 GiB.
+"""
+
+from __future__ import annotations
+
+import shutil
+import sys
+from pathlib import Path
+
+import nibabel as nib
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE.parents[1] / "freesurfer-mri-ca-register-compare")]
+
+import aqueduct  # noqa: E402
+import compare as careg  # noqa: E402
+import edits  # noqa: E402
+import gsm  # noqa: E402
+import histnorm  # noqa: E402
+import lap  # noqa: E402
+import probs  # noqa: E402
+import renorm  # noqa: E402
+import wmsa  # noqa: E402
+from base import Place, matrix, names, pool, smooth_means, volume  # noqa: E402
+from gca import Atlas, F  # noqa: E402
+from hist import nint  # noqa: E402
+from larmorx_validation import oracle_cache  # noqa: E402
+
+ROOT = careg.ws() / "oracles" / "inputs"
+HOME = ROOT / "fs-ca-label-options"
+IN = HOME / "in"
+BAD = []
+#: the program's resource lines, beside the registration tool's
+VOLATILE = (
+    *careg.VOLATILE,
+    r"mri_ca_label (?:utimesec|stimesec|ru_\w+) +\S+",
+    r"mri_ca_label took \d+ minutes and \d+ seconds\.",
+)
+
+
+def say(what: str, compared: int, differ: int, more: str = "") -> None:
+    if differ:
+        BAD.append(what)
+    print(f"{what}: {compared} compared, {differ} differ{more}", flush=True)
+
+
+def labels(path: Path) -> np.ndarray:
+    return np.asarray(nib.load(path).dataobj).astype(int)
+
+
+def save(name: str, a: np.ndarray, affine) -> None:
+    nib.save(nib.MGHImage(a, affine), IN / name)
+
+
+def inputs() -> None:
+    """The probes' small volumes and atlases, and noisy images of them."""
+    if (IN / "DONE").is_file():
+        return
+    IN.mkdir(parents=True, exist_ok=True)
+    for folder in ("small", "renorm", "mapren", "renorm2"):
+        for f in (ROOT / "fs-careg" / folder).iterdir():
+            if f.is_file():
+                shutil.copyfile(f, IN / f.name)
+    for f in (ROOT / "fs-calabel-program").glob("*.[mg]*"):
+        shutil.copyfile(f, IN / f.name)
+    im = nib.load(IN / "mapren.mgh")
+    a = np.asarray(im.dataobj).astype(float)
+    s = labels(fs("plain", ["-nogibbs", "-nohippo", *head("mapren.mgh")]) / "out.mgz")
+    rng = np.random.default_rng(3)
+    # label 251 keeps one clear peak: without a label above 100 that has one FreeSurfer's loop never ends (FS-1352)
+    for k, (sigma, gain, shift) in enumerate(((1.5, 1, 0), (3, 0.85, 6), (6, 1.1, -8), (9, 1, 0))):
+        b = a * gain + shift + rng.normal(0, np.where(s == 251, 0.4, sigma))
+        save(
+            f"n{k}.mgh",
+            np.where(a == 0, 0, np.clip(np.rint(b), 1, 255)).astype(np.uint8),
+            im.affine,
+        )
+        b = a * gain + shift + rng.normal(0, min(sigma, 2), a.shape)
+        save(f"f{k}.mgh", np.where(a == 0, 0, b).astype(F), im.affine)
+    im = nib.load(IN / "renorm.mgh")
+    a = np.asarray(im.dataobj).astype(float)
+    for k, (sigma, shift) in enumerate(((7, 0), (4, -8), (10, -4))):
+        b = a + np.where(a > 0, shift + rng.normal(0, sigma, a.shape), 0)
+        save(f"r{k}.mgh", np.clip(np.rint(b), 0, 255).astype(np.uint8), im.affine)
+        save(f"g{k}.mgh", b.astype(F), im.affine)
+    for k in "ab":
+        im = nib.load(IN / f"renorm2{k}.mgh")
+        a = np.asarray(im.dataobj).astype(float)
+        b = np.rint(a + np.where(a > 0, rng.normal(0, 6, a.shape), 0))
+        save(f"t{k}.mgh", np.clip(b, 0, 255).astype(np.uint8), im.affine)
+    # an atlas of mixed priors: FreeSurfer's own smoothed one
+    d = fs("mixed", ["-gsmooth", "1.5", "-renormalize_iter", "9", "1", "-save_gca", "s.gca", *head("n1.mgh")])  # fmt: skip
+    shutil.copyfile(d / "s.gca", IN / "mixed.gca")
+    # the aqueduct's volumes turned, with unequal extents
+    m = np.array([[0, 0, -1.0, 12], [-1, 0, 0, 14], [0, 1, 0, -11], [0, 0, 0, 1]])
+    for n in ("aqras", "aqt1"):
+        a = np.asarray(nib.load(IN / f"{n}.mgz").dataobj)
+        c = np.zeros((32, 28, 32), a.dtype)
+        for v in np.ndindex(c.shape):
+            c[v] = a[31 - v[2], 31 - v[0], min(v[1] + 2, 31)]
+        save(f"{n}_turned.mgz", c, m)
+    (IN / "DONE").write_text("made by check.py\n")
+
+
+def head(image: str, atlas: str = "mapren_s.gca", lta: str = "mapren.lta") -> list[str]:
+    return [str(IN / image), str(IN / lta), str(IN / atlas), "out.mgz"]
+
+
+def fs(name: str, args: list[str]) -> Path:
+    """FreeSurfer's run in a folder of its own; its standard output is kept as out.txt."""
+    d = HOME / "runs" / name
+    if d.exists():
+        shutil.rmtree(d)
+    d.mkdir(parents=True)
+    p = oracle_cache.run(
+        ["mri_ca_label", *args],
+        env=careg.official_env(1, d),
+        cwd=d,
+        outputs=[d],
+        policy=oracle_cache.Policy(threads=1, family="freesurfer", formats="freesurfer", volatile=VOLATILE),
+        timeout=1200,
+        runner="fs-ca-label-options",
+    )  # fmt: skip
+    if p.returncode not in (0, 1):
+        raise SystemExit(f"{name}: status {p.returncode}")
+    (d / "out.txt").write_text(p.stdout)
+    return d
+
+
+def between(d: Path, first: str, last: str) -> list[str]:
+    t = (d / "out.txt").read_text().splitlines()
+    i = next(k for k, x in enumerate(t) if x.startswith(first))
+    return t[i : next(k for k, x in enumerate(t) if k > i and x.startswith(last))]
+
+
+def compare_atlas(what: str, a: Atlas, b: Atlas, lines: int, wrong: int) -> None:
+    n = off = 0
+    for q, nd in a.nodes.items():
+        for c, e in zip(nd.classes, b.nodes[q].classes, strict=True):
+            n += 1
+            same = c.label == e.label and (c.means == e.means).all() and (c.cov == e.cov).all()
+            off += not (same and c.sides == e.sides)
+        n += 1
+        off += nd.training != b.nodes[q].training
+    for q, pt in a.points.items():
+        n += 1
+        o = b.points[q]
+        off += not (pt.labels == o.labels and pt.priors == o.priors and pt.training == o.training)
+    say(what, n + lines, off + wrong, f" ({lines} lines)")
+
+
+def scaled(name: str, image: str, options: list[str], tissue: bool, averages: int, sigma: float = 0) -> None:  # fmt: skip
+    d = fs(name, [*options, "-save_gca", "s.gca", *head(image)])
+    a = Atlas(IN / "mapren_s.gca")
+    if sigma:
+        a = gsm.smooth_atlas(a, sigma)
+    smooth_means(a, averages)
+    if averages:
+        pool(a, 0.5)
+    im = volume(IN / image)
+    p = Place(a, matrix(IN / "mapren.lta"), im.shape)
+    mine = renorm.by_class(a, im, p) if tissue else renorm.by_label(a, im, p, 100)
+    theirs = between(d, "renormalizing input", "relabeling volume")
+    wrong = sum(x != y for x, y in zip(theirs, mine, strict=False)) + abs(len(theirs) - len(mine))
+    b = Atlas(d / "s.gca")
+    if averages:  # the variances written are the regularised ones: not compared
+        for q, nd in a.nodes.items():
+            for c, e in zip(nd.classes, b.nodes[q].classes, strict=True):
+                c.cov = e.cov
+    compare_atlas(name, a, b, len(mine), wrong)
+
+
+def group_iter() -> None:
+    for k in range(4):
+        scaled(f"iter-n{k}", f"n{k}.mgh", ["-renormalize_iter", "9", "1"], False, 0)
+        scaled(f"iter-f{k}", f"f{k}.mgh", ["-renormalize_iter", "9", "1"], False, 0)
+    for k in (1, 3):
+        scaled(f"cross-n{k}", f"n{k}.mgh", ["-cross-sequence"], False, 2)
+        scaled(f"cross-new-n{k}", f"n{k}.mgh", ["-cross-sequence-new"], True, 2)
+        scaled(f"cross-new-f{k}", f"f{k}.mgh", ["-cross-sequence-new"], True, 2)
+
+
+def group_smooth() -> None:
+    scaled("smooth-1.5", "n1.mgh", ["-gsmooth", "1.5", "-renormalize_iter", "9", "1"], False, 0, 1.5)  # fmt: skip
+    scaled("smooth-3", "n1.mgh", ["-gsmooth", "3", "-cross-sequence-new"], True, 2, 3)
+
+
+def group_histo() -> None:
+    for image in ("renorm_s.mgh", "r1.mgh", "g2.mgh"):
+        where = head(image, "renorm_s.gca", "renorm.lta")
+        d = fs(f"histo-{image[:-4]}", ["-histo-norm", "-cross-sequence-new", "-save_gca", "s.gca", *where])  # fmt: skip
+        a, im = Atlas(IN / "renorm_s.gca"), volume(IN / image)
+        smooth_means(a, 2)
+        pool(a, 0.5)
+        mine = histnorm.run(a, im, careg.fs_home() / "average" / "label_scales.dat")
+        mine += renorm.by_class(a, im, Place(a, matrix(IN / "renorm.lta"), im.shape))
+        theirs = [x for x in between(d, "reading label histos", "relabeling volume") if x != "labeling volume..."]  # fmt: skip
+        wrong = sum(x != y for x, y in zip(theirs, mine, strict=False)) + abs(len(theirs) - len(mine))  # fmt: skip
+        compare_atlas(f"histo-{image[:-4]}", a, Atlas(d / "s.gca"), len(mine), wrong)
+
+
+def group_filter() -> None:
+    for image in ("renorm_s.mgh", "segf.mgz", "n3.mgh"):
+        d = fs(f"filter-{image[:-4]}", ["-f", *head(image, "renorm_s.gca", "renorm.lta")])
+        a = np.asarray(nib.load(IN / image).dataobj)
+        t = np.vectorize(lambda x: F(F(127) * F(F(1) + F(lap.tanhf(F(F(x) / F(30)))))), otypes=[F])(lap.derivative2(a))  # fmt: skip
+        theirs = np.asarray(nib.load(d / "lap.mgz").dataobj)
+        if a.dtype == np.uint8:
+            t = np.vectorize(nint)(t)
+        say(f"filter-{image[:-4]} lap.mgz", t.size, int((t != theirs).sum()))
+        if a.dtype == np.uint8:
+            v = np.clip(a.astype(F) * (t.astype(F) / F(128)), 0, 255)
+            theirs = np.asarray(nib.load(d / "filtered.mgz").dataobj)
+            say(f"filter-{image[:-4]} filtered.mgz", v.size, int((np.floor(v.astype(float) + 0.5) != theirs).sum()))  # fmt: skip
+
+
+def group_grow() -> None:
+    for image in ("n1.mgh", "n2.mgh", "n3.mgh", "f3.mgh"):
+        for atlas in ("mapren_s.gca", "mixed.gca"):
+            # a heavy weight of the neighbours leaves labels that disagree with the values
+            name = f"{image[:-4]}-{atlas[:-4]}"
+            d = fs(f"grow-{name}", ["-w", "1", "step", "-prior", "60", "-e", "1", *head(image, atlas)])  # fmt: skip
+            a, im = Atlas(IN / atlas), volume(IN / image)
+            p = Place(a, matrix(IN / "mapren.lta"), im.shape)
+            last = max(d.glob("step_iter*.mgz"), key=lambda q: int(q.stem[9:]))
+            lab, theirs = labels(last), labels(d / "step_post.mgz")
+            start = lab.copy()
+            mine, passes = edits.expand_cortex(a, im, lab, p)
+            t = (d / "out.txt").read_text().splitlines()
+            wrong = int((lab != theirs).sum()) + (mine[1] not in t)
+            wrong += not any(x.replace("  ", " ").strip() == mine[0] for x in t)
+            say(f"-e {name}", lab.size + 2, wrong, f" ({int((start != lab).sum())} voxels changed, {mine[1]}, {passes} passes)")  # fmt: skip
+        before = fs(f"plain-{image[:-4]}", ["-nogibbs", "-w", "1", "step", *head(image)])
+        after = fs(f"ventricle-{image[:-4]}", ["-nogibbs", "-w", "1", "step", "-expand", *head(image)])  # fmt: skip
+        a = Atlas(IN / "mapren_s.gca")
+        p = Place(a, matrix(IN / "mapren.lta"), im.shape)
+        lab, theirs = labels(before / "step_post.mgz"), labels(after / "step_post.mgz")
+        start = lab.copy()
+        for label in (4, 43):
+            edits.expand_ventricle(a, im, lab, p, label)
+        say(f"-expand {image[:-4]}", lab.size, int((lab != theirs).sum()), f" ({int((start != lab).sum())} voxels changed)")  # fmt: skip
+
+
+def group_wmsa() -> None:
+    a = Atlas(IN / "renorm_h.gca")
+    for image in ("renorm_s.mgh", "r0.mgh", "r1.mgh", "r2.mgh", "g0.mgh", "g1.mgh", "g2.mgh"):
+        where = ["-prior", ".1", *head(image, "renorm_h.gca", "renorm.lta")]
+        src = labels(fs(f"wmsa-before-{image[:-4]}", where) / "out.mgz")
+        theirs = labels(fs(f"wmsa-{image[:-4]}", ["-wmsa", *where]) / "out.mgz")
+        im = volume(IN / image)
+        mine = wmsa.relabel(a, im, src, Place(a, matrix(IN / "renorm.lta"), im.shape))
+        say(f"-wmsa {image[:-4]}", mine.size, int((mine != theirs).sum()), f" ({int((mine != src).sum())} voxels changed)")  # fmt: skip
+
+
+def group_images() -> None:
+    a = Atlas(IN / "renorm_h.gca")
+    im = volume(IN / "renorm_s.mgh")
+    p = Place(a, matrix(IN / "renorm.lta"), im.shape)
+    d = fs("wmsa-probs", ["-wmsa_probs", "w", *head("renorm_s.mgh", "renorm_h.gca", "renorm.lta")])
+    mine = probs.hypo(a, p, im.shape[:3])
+    say("-wmsa_probs", mine.size, int((np.asarray(nib.load(d / "w.mgz").dataobj) != mine).sum()))
+    d = fs("likely", ["-mri", "m.mgz", *head("renorm_s.mgh", "renorm_h.gca", "renorm.lta")])
+    mine = probs.likely_image(a, im)[..., 0]
+    say("-mri", mine.size, int((np.asarray(nib.load(d / "m.mgz").dataobj) != mine).sum()))
+    a = Atlas(IN / "renorm2.gca")
+    for pair in (("renorm2a.mgh", "renorm2b.mgh"), ("ta.mgh", "tb.mgh")):
+        where = [str(IN / pair[0]), *head(pair[1], "renorm2.gca", "renorm2.lta")]
+        d = fs(f"second-{pair[0][:-4]}", ["-normpd", "-write_likelihood", "lik.mgz", *where])
+        im = np.concatenate([volume(IN / x) for x in pair], 3).copy()
+        p = Place(a, matrix(IN / "renorm2.lta"), im.shape)
+        line, k = probs.second_input(a, im, p)
+        im[..., 1] = np.clip(im[..., 1].astype(F) * F(k), 0, 255).astype(np.uint8)
+        mine = probs.likelihood(a, im, labels(d / "out.mgz"), p)
+        theirs = np.asarray(nib.load(d / "lik.mgz").dataobj)
+        wrong = int((np.abs(theirs[..., 0] - mine) > 1e-5).sum()) + int((theirs[..., 1] != 0).sum())
+        wrong += line not in (d / "out.txt").read_text()
+        say(f"-normpd, -write_likelihood {pair[0][:-4]}", mine.size, wrong, " (the density to 1e-5)")  # fmt: skip
+
+
+def group_aqueduct() -> None:
+    for lab, image in (("aq.mgz", "renorm.mgh"), ("aqras.mgz", "aqt1.mgz"), ("aqras_turned.mgz", "aqt1_turned.mgz")):  # fmt: skip
+        d = fs(f"aqueduct-{lab[:-4]}", ["-sa-aqueduct", str(IN / lab), str(IN / image), "out.mgz"])
+        im = nib.load(IN / lab)
+        byte = im.get_data_dtype() == np.uint8
+        a, mine = aqueduct.segment(np.asarray(im.dataobj), im.affine, np.asarray(nib.load(IN / image).dataobj), byte)  # fmt: skip
+        first = "Changing" if byte else "Orientation"
+        theirs = [x for x in between(d, first, "Writing to") if not x.startswith("SUBJECTS")]
+        wrong = sum(x != y for x, y in zip(theirs, mine, strict=False)) + abs(len(theirs) - len(mine))  # fmt: skip
+        say(f"-sa-aqueduct {lab[:-4]}", a.size + len(mine), wrong + int((a != labels(d / "out.mgz")).sum()))  # fmt: skip
+
+
+def main() -> int:
+    names(careg.fs_home() / "FreeSurferColorLUT.txt")
+    inputs()
+    groups = {k[6:]: f for k, f in globals().items() if k.startswith("group_")}
+    for k in sys.argv[1:] or groups:
+        groups[k]()
+    print(f"DONE: {len(BAD)} comparisons with a difference", *BAD)
+    return 1 if BAD else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

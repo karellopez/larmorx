@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.recon_all and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "recon-all"
+title = "a head's whole anatomical analysis"
+does = "Makes a subject's whole anatomical analysis from T1-weighted images: the brain, its structures, the surfaces of the cortex and their regions, measured."
+about = """
+It runs FreeSurfer's steps one after the other, each larmorx's own program: `all_steps` is the whole analysis, `autorecon1`, `autorecon2` and
+`autorecon3` its three parts, and every step has a flag of its own (`flags`). `v8=False` is the classic stream, whose programs larmorx has;
+FreeSurfer 8's own (`v8`, what the command does by default) starts with neural networks that larmorx does not have yet and looks for in your own
+FreeSurfer. FreeSurfer's atlases are read from its folder (`FREESURFER_HOME`).
+
+A whole head takes one to two hours with four threads. **Threads**: as FreeSurfer's, from `openmp` alone; `n_threads` changes nothing here."""
+spec = "specs/recon-all.md"
+records = ["freesurfer-recon-all"]
+returns = "The subject's folder (`folder`), and what the run printed (`log`, also in the folder's `scripts/recon-all.log`)."
+subjects = true
+example = """
+r = lx.freesurfer.recon_all("sub-01", images=["sub-01_T1w.nii.gz"], all_steps=True, v8=False, openmp=4,
+                            subjects_dir="derivatives/freesurfer")
+lx.freesurfer.read_stats(r.folder / "stats/aseg.stats").columns["Volume_mm3"]
+r = lx.freesurfer.recon_all("sub-01", flags=["-autorecon2-wm", "-autorecon3"], v8=False,
+                            subjects_dir="derivatives/freesurfer")     # after a change of wm.mgz by hand
+"""
+
+[arguments]
+flags = { is = "str*: Every other flag of the command, with its values, in order (`-autorecon-pial`, `-noaseg`, ...).", optional = true }
+
+[options]
+"-s, -subjid" = { is = "str: The subject: the name of its folder.", name = "subject", main = true }
+"-i" = { is = "volume: The T1-weighted images a new subject is made from; several are averaged.", name = "images", many = true }
+"-all" = { is = "flag: Every step.", name = "all_steps" }
+"-autorecon1" = "flag: The first steps, to the brain without its skull."
+"-autorecon2" = "flag: The structures and the surface between white and gray matter."
+"-autorecon3" = "flag: The spheres, the regions, the outer surface and the tables."
+"-v8" = { is = "flag: FreeSurfer 8's stream (it is); `False`: the classic one.", off = "-no-v8" }
+"-openmp" = "int: The threads (1)."
+"-parallel" = "flag: The two hemispheres side by side."
+"-hemi" = { is = "str: One hemisphere alone.", name = "hemisphere", choices = ["lh", "rh"] }
+"-T2" = { is = "file: A T2-weighted image, for `t2pial`.", name = "t2" }
+"-T2pial" = { is = "flag: The outer surface with its help.", name = "t2pial" }
+"-FLAIR" = { is = "file: A FLAIR image, for `flairpial`.", name = "flair" }
+"-FLAIRpial" = { is = "flag: The outer surface with its help.", name = "flairpial" }
+"-expert" = "file: A file of options for single programs, a program a line."
+"-dontrun" = "flag: Prints the steps and runs none."
+
+[also]
+folder = { is = "folder: The subject's folder.", path = "{subjects_dir}/{subject}" }
+
+[left_out]
+"-long, -base, -tp" = "the longitudinal stream, whose subjects get names of their own: use the command line"
+"-help" = "FreeSurfer's texts"

@@ -297,14 +297,13 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     }
     g.progname = NAME.to_owned();
     diag_init(g, &env, r.out);
-    let Some(fsh) = r
+    let fsh = r
         .env
         .get("FREESURFER_HOME")
-        .map(|v| v.to_string_lossy().into_owned())
-    else {
-        let _ = writeln!(r.out, "ERROR: FREESURFER_HOME undefined.");
-        return Err(Fatal::Exit(1));
-    };
+        .map(|v| v.to_string_lossy().into_owned());
+    if g.notices.reproduce() {
+        super::options::installed(r, fsh.as_deref())?;
+    }
     if left.len() <= 1 {
         return Err(usage_exit(r));
     }

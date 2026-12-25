@@ -2,8 +2,11 @@
 //! A folder's DICOM files, found, read and converted (`nii_loadDir`, `nii_loadDirCore`,
 //! `nii_loadDirOneDirAtATime`, `singleDICOM`, `searchDirForDICOM`, `nii_dicom_batch.cpp`).
 
+use std::any::Any;
+use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
 use std::fs;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 
 use larmorx_core::defects::{self, Notice, Notices};
@@ -14,7 +17,9 @@ use super::group::Grouping;
 use super::image::{DONE, FAILED, Work};
 use super::order::by_number;
 use super::output::Output;
-use super::{Options, Search};
+use super::progress::Progress;
+use super::rename::{Rename, Stopped};
+use super::{Options, Search, Sidecar};
 use crate::message::{Messages, text};
 use crate::{DicomHeader, HeaderRead, Kind, Volumes, is_dicom, read_header};
 
@@ -24,6 +29,7 @@ const NO_FOLDER: i32 = 5;
 const NO_OUTPUT: i32 = 6;
 const NO_WRITING: i32 = 7;
 const SOME_FAILED: i32 = 8;
+const NOT_RENAMED: i32 = 9;
 
 /// Headers read side by side at a time; their files' order decides what comes first.
 const AT_ONCE: usize = 512;
@@ -62,15 +68,20 @@ fn names(folder: &OsStr, order: FileOrder) -> Vec<(OsString, usize)> {
     names
 }
 
-fn below(folder: &OsStr, name: &OsStr) -> OsString {
+pub(super) fn below(folder: &OsStr, name: &OsStr) -> OsString {
     let mut path = OsString::from(folder);
     path.push(std::path::MAIN_SEPARATOR_STR);
     path.push(name);
     path
 }
 
-fn hidden(name: &OsStr) -> bool {
+pub(super) fn hidden(name: &OsStr) -> bool {
     name.as_encoded_bytes().first() == Some(&b'.')
+}
+
+/// The list of a disk's files, which holds no image.
+pub(super) fn is_dicomdir(name: &OsStr) -> bool {
+    name.eq_ignore_ascii_case("DICOMDIR")
 }
 
 /// A folder's files, each with its places in the disk's lists from the folder down.
@@ -89,10 +100,7 @@ fn search(folder: &OsStr, depth: u32, order: FileOrder, at: &[usize], found: &mu
         let at = [at, &[place]].concat();
         if kind.is_dir() && depth > 0 {
             search(&path, depth - 1, order, &at, found);
-        } else if kind.is_file()
-            && !name.eq_ignore_ascii_case("DICOMDIR")
-            && is_dicom(Path::new(&path)) != Kind::No
-        {
+        } else if kind.is_file() && !is_dicomdir(&name) && is_dicom(Path::new(&path)) != Kind::No {
             found.push((path.into(), at));
         }
     }
@@ -113,28 +121,25 @@ fn listed(path: &Path, log: &mut Messages) -> Result<Vec<PathBuf>, i32> {
         return Err(NO_FILES);
     }
     let text = text.strip_suffix(b"\n").unwrap_or(&text);
-    let mut out = Vec::new();
-    for line in text.split(|&b| b == b'\n') {
-        let line = line.strip_suffix(b"\r").unwrap_or(line);
-        let file = path_of(line);
-        if !file.is_file() {
-            log.error(text!["Problem with file '", line, "'\n"]);
-            return Err(FAILED);
-        }
-        out.push(file);
+    let lines = text.split(|&b| b == b'\n');
+    let files = lines.map(|line| path_of(line.strip_suffix(b"\r").unwrap_or(line)));
+    all_there(files.collect(), path.as_os_str(), log)
+}
+
+/// Files that were named, where each is one. `name`: the list's.
+fn all_there(files: Vec<PathBuf>, name: &OsStr, log: &mut Messages) -> Result<Vec<PathBuf>, i32> {
+    if let Some(file) = files.iter().find(|file| !file.is_file()) {
+        let file = file.as_os_str().as_encoded_bytes();
+        log.error(text!["Problem with file '", file, "'\n"]);
+        return Err(FAILED);
     }
-    log.out(text![
-        "Found ",
-        out.len(),
-        " files in '",
-        path.as_os_str().as_encoded_bytes(),
-        "'\n"
-    ]);
-    Ok(out)
+    let name = name.as_encoded_bytes();
+    log.out(text!["Found ", files.len(), " files in '", name, "'\n"]);
+    Ok(files)
 }
 
 /// The last part of a path.
-fn last_part(path: &OsStr) -> &[u8] {
+pub(super) fn last_part(path: &OsStr) -> &[u8] {
     let bytes = path.as_encoded_bytes();
     let cut = bytes.iter().rposition(|b| b"/\\".contains(b));
     &bytes[cut.map_or(0, |at| at + 1)..]
@@ -144,6 +149,25 @@ fn last_part(path: &OsStr) -> &[u8] {
 /// [`Options::single_file`]; the files a `.txt` lists) and hands each image to `output`. The files are
 /// taken by name, or, where the defects are reproduced, as the disk lists them.
 pub fn convert(input: &Path, options: &Options, output: &mut dyn Output) -> Converted {
+    run(options, output, |run| run.input(input))
+}
+
+/// [`convert`] for files given one by one, in their order. `name`: what the list is called where the
+/// program tells its file; the images go beside the first file unless `output` has a folder.
+pub fn convert_files(
+    files: &[PathBuf],
+    name: &OsStr,
+    options: &Options,
+    output: &mut dyn Output,
+) -> Converted {
+    run(options, output, |run| run.list(files, name))
+}
+
+fn run(
+    options: &Options,
+    output: &mut dyn Output,
+    what: impl FnOnce(&mut Run) -> i32 + Send,
+) -> Converted {
     let order = if options.prefs.defects.reproduce() {
         FileOrder::AsListed
     } else {
@@ -157,8 +181,10 @@ pub fn convert(input: &Path, options: &Options, output: &mut dyn Output) -> Conv
         notices: Notices::new(options.prefs.defects),
         found: Vec::new(),
         headers: Vec::new(),
+        placed: HashSet::new(),
+        alone: false,
     };
-    let status = with_threads(options.n_threads, || run.input(input));
+    let status = with_threads(options.n_threads, || what(&mut run));
     let status = status.unwrap_or_else(|e| {
         run.log.error(text![e.to_string(), "\n"]);
         FAILED
@@ -180,6 +206,9 @@ struct Run<'a> {
     notices: Notices,
     found: Vec<PathBuf>,
     headers: Vec<DicomHeader>,
+    placed: HashSet<PathBuf>,
+    /// Whether one file is converted, not its folder.
+    alone: bool,
 }
 
 impl Run<'_> {
@@ -212,31 +241,86 @@ impl Run<'_> {
             ]);
             return NO_FOLDER;
         }
-        let ready = self.output.ready(Path::new(&folder), &mut self.log);
-        if let Err(status) = ready {
-            return match status {
-                super::output::Refused::NoFolder => NO_OUTPUT,
-                super::output::Refused::ReadOnly => NO_WRITING,
-            };
+        if let Err(status) = self.ready(Path::new(&folder)) {
+            return status;
         }
         let parent = last_part(&folder).to_vec();
         if file && self.options.single_file {
             let list = input
                 .extension()
                 .is_some_and(|e| e.eq_ignore_ascii_case("txt"));
+            // (FreeSurfer gives a file as a file, whatever its name.)
+            let list = list && !(self.options.prefs.freesurfer && is_dicom(input) != Kind::No);
             if list {
+                let progress = Progress::begin(self.options.progress, &mut self.log);
                 return match listed(input, &mut self.log) {
                     // (The list's own name stands for the folder's.)
-                    Ok(files) => self.files(files, Vec::new(), &parent),
+                    Ok(files) => self.files(files, Vec::new(), &parent, progress),
                     Err(status) => status,
                 };
             }
-            return self.single(input, &parent);
+            if !self.options.rename {
+                return self.single(input, &parent);
+            }
+        }
+        if self.options.rename {
+            return self.rename(&folder, &parent);
         }
         if self.options.by_folder {
             self.one_by_one(&folder, self.options.depth, &parent)
         } else {
             self.folder(&folder, self.options.depth, &parent)
+        }
+    }
+
+    /// The files given, as one folder's.
+    fn list(&mut self, files: &[PathBuf], name: &OsStr) -> i32 {
+        let Some(first) = files.first() else {
+            return NO_FILES;
+        };
+        let folder = first.parent().unwrap_or(Path::new("."));
+        if let Err(status) = self.ready(folder) {
+            return status;
+        }
+        let progress = Progress::begin(self.options.progress, &mut self.log);
+        match all_there(files.to_vec(), name, &mut self.log) {
+            Ok(files) => {
+                let parent = last_part(folder.as_os_str()).to_vec();
+                self.files(files, Vec::new(), &parent, progress)
+            }
+            Err(status) => status,
+        }
+    }
+
+    /// Whether the output can take images.
+    fn ready(&mut self, folder: &Path) -> Result<(), i32> {
+        let (output, log) = (&mut *self.output, &mut self.log);
+        let ready = if self.options.sidecar == Sidecar::Nothing {
+            output.ready_to_read(folder, log)
+        } else {
+            output.ready(folder, log)
+        };
+        ready.map_err(|refused| match refused {
+            super::output::Refused::NoFolder => NO_OUTPUT,
+            super::output::Refused::ReadOnly => NO_WRITING,
+        })
+    }
+
+    /// The files copied under other names.
+    fn rename(&mut self, folder: &OsStr, parent: &[u8]) -> i32 {
+        let mut rename = Rename {
+            options: self.options,
+            parent,
+            output: self.output,
+            log: &mut self.log,
+            notices: &mut self.notices,
+        };
+        match rename.folder(folder, self.options.depth) {
+            Ok(n) => {
+                self.log.out(text!["Converted ", n, " DICOMs\n"]);
+                DONE
+            }
+            Err(Stopped) => NOT_RENAMED,
         }
     }
 
@@ -261,6 +345,7 @@ impl Run<'_> {
     }
 
     fn folder(&mut self, folder: &OsStr, depth: u32, parent: &[u8]) -> i32 {
+        let progress = Progress::begin(self.options.progress, &mut self.log);
         let mut found = Vec::new();
         search(folder, depth, self.order, &[], &mut found);
         if found.is_empty() {
@@ -276,7 +361,7 @@ impl Run<'_> {
             return NO_FILES;
         }
         let (files, places) = found.into_iter().unzip();
-        self.files(files, places, parent)
+        self.files(files, places, parent, progress)
     }
 
     fn single(&mut self, file: &Path, parent: &[u8]) -> i32 {
@@ -288,16 +373,20 @@ impl Run<'_> {
             ]);
             return DONE;
         }
-        let read = read_header(file, &self.options.prefs);
+        let (read, failed) = read_guarded(file, self.options);
         self.log.extend(read.messages);
         self.notices.extend(read.notices);
+        if failed {
+            return FAILED;
+        }
         let mut header = read.header;
         if self.options.by_series_number && self.options.prefs.freesurfer {
             header.series_uid_crc = header.series_num as u32;
         }
         let files = [file.to_path_buf()];
+        self.alone = true;
         let status = self.work(&files, vec![header], parent, |work| {
-            work.convert(vec![0], &read.volumes)
+            work.guarded(vec![0], &read.volumes)
         });
         self.found.extend(files);
         status
@@ -319,8 +408,11 @@ impl Run<'_> {
             output: self.output,
             log: std::mem::take(&mut self.log),
             notices: std::mem::replace(&mut self.notices, Notices::new(self.options.prefs.defects)),
+            placed: &mut self.placed,
+            alone: self.alone,
             before: self.headers.len(),
             told: super::image::Told::default(),
+            kept: Vec::new(),
         };
         let out = what(&mut work);
         self.log = work.log;
@@ -331,7 +423,13 @@ impl Run<'_> {
 
     /// Reads the headers of all files and converts them, series by series.
     /// `places`: where the disk lists them (empty: as they come).
-    fn files(&mut self, files: Vec<PathBuf>, places: Vec<Vec<usize>>, parent: &[u8]) -> i32 {
+    fn files(
+        &mut self,
+        files: Vec<PathBuf>,
+        places: Vec<Vec<usize>>,
+        parent: &[u8],
+        mut progress: Progress,
+    ) -> i32 {
         let options = self.options;
         self.log
             .out(text!["Found ", files.len(), " DICOM file(s)\n"]);
@@ -344,24 +442,31 @@ impl Run<'_> {
             self.log
                 .out(text!["End of list (", files.len(), " in total)\n"]);
         }
+        progress.found(&mut self.log);
+        let n = files.len();
         let ended = self.work(&files, Vec::with_capacity(files.len()), parent, |work| {
             let mut ended = Ended::default();
+            work.output.told(&mut work.log);
             let mut before = Volumes::default();
             for batch in files.chunks(AT_ONCE) {
-                let read: Vec<HeaderRead> = batch
+                let read: Vec<(HeaderRead, bool)> = batch
                     .par_iter()
-                    .map(|file| read_header(file, &options.prefs))
+                    .map(|file| read_guarded(file, options))
                     .collect();
-                for read in read {
+                for (read, failed) in read {
+                    ended.failed |= failed;
                     before = work.take(read, before, &mut ended);
+                    progress.read(work.headers.len() - 1, n, &mut work.log);
+                    work.output.told(&mut work.log);
                 }
             }
+            progress.all_read(&mut work.log);
             if options.search == Search::No {
-                work.all_series(&before, &places, &mut ended);
+                work.all_series(before, &places, &mut ended, &mut progress);
+                progress.end(&mut work.log);
             }
             ended
         });
-        let n = files.len();
         self.found.extend(files);
         if options.search != Search::No {
             return DONE;
@@ -379,6 +484,35 @@ impl Run<'_> {
             return NO_FILES;
         }
         DONE
+    }
+}
+
+/// A fault of larmorx itself, told as an error of the file it happened in.
+fn fault(file: &Path, cause: &(dyn Any + Send)) -> Vec<u8> {
+    let cause = match (cause.downcast_ref::<&str>(), cause.downcast_ref::<String>()) {
+        (Some(cause), _) => *cause,
+        (_, Some(cause)) => cause,
+        _ => "unknown",
+    };
+    text![
+        "larmorx could not convert ",
+        file.as_os_str().as_encoded_bytes(),
+        " and what belongs to it: ",
+        cause,
+        ". The fault is larmorx's, not your files': please report it at https://github.com/karellopez/larmorx/issues\n"
+    ]
+}
+
+/// Reads a file's header; where that fails by a fault of larmorx, the file is not converted.
+pub(super) fn read_guarded(file: &Path, options: &Options) -> (HeaderRead, bool) {
+    match catch_unwind(AssertUnwindSafe(|| read_header(file, &options.prefs))) {
+        Ok(read) => (read, false),
+        Err(cause) => {
+            let mut read = HeaderRead::default();
+            read.header.is_valid = false;
+            read.messages.error(fault(file, &*cause));
+            (read, true)
+        }
     }
 }
 
@@ -402,6 +536,16 @@ impl Ended {
 }
 
 impl Work<'_> {
+    /// Converts one series. A fault of larmorx ends that series alone.
+    fn guarded(&mut self, files: Vec<usize>, frames: &Volumes) -> i32 {
+        let i = files[0];
+        let done = catch_unwind(AssertUnwindSafe(|| self.convert(files, frames)));
+        done.unwrap_or_else(|cause| {
+            self.log.error(fault(&self.files[i], &*cause));
+            FAILED
+        })
+    }
+
     /// Takes a file's header; a file of several volumes is converted at once, as what differs
     /// between its frames is large. What the original's frames' memory holds after it.
     fn take(&mut self, read: HeaderRead, before: Volumes, ended: &mut Ended) -> Volumes {
@@ -419,7 +563,8 @@ impl Work<'_> {
             for (v, direction) in kept {
                 match frames.directions.get(v) {
                     Some(d) if d[0] != -1.0 => {}
-                    _ => frames.set_direction(v, direction),
+                    // (Only the b-value is cleared.)
+                    _ => frames.set_direction(v, [-1.0, direction[1], direction[2], direction[3]]),
                 }
             }
         }
@@ -436,7 +581,8 @@ impl Work<'_> {
             );
         }
         if whole && (options.search == Search::No || self.notices.reproduce()) {
-            let status = self.convert(vec![i], &frames);
+            let status = self.guarded(vec![i], &frames);
+            self.remember(&mut frames);
             ended.note(status, 1);
         }
         if compressed && !ended.compressed && options.prefs.jpeg2000 {
@@ -450,7 +596,13 @@ impl Work<'_> {
 
     /// Converts every series of the files that are left. `last`: what the frames' memory holds
     /// after the last file.
-    fn all_series(&mut self, last: &Volumes, places: &[Vec<usize>], ended: &mut Ended) {
+    fn all_series(
+        &mut self,
+        mut last: Volumes,
+        places: &[Vec<usize>],
+        ended: &mut Ended,
+        progress: &mut Progress,
+    ) {
         let options = self.options;
         let verbose = options.prefs.verbose != 0;
         let mut grouping = Grouping::new(&self.headers, options);
@@ -474,11 +626,7 @@ impl Work<'_> {
                         "a series beside a multi-frame file that comes last",
                     );
                 }
-                let frames = if self.notices.reproduce() {
-                    last
-                } else {
-                    &none
-                };
+                let reproduce = self.notices.reproduce();
                 let sorted = if group.apart {
                     files
                 } else {
@@ -494,8 +642,11 @@ impl Work<'_> {
                     kept
                 };
                 let n = sorted.len();
-                let status = self.convert(sorted, frames);
+                let status = self.guarded(sorted, if reproduce { &last } else { &none });
+                self.remember(&mut last);
                 ended.note(status, n);
+                progress.converted(ended.converted, self.files.len(), &mut self.log);
+                self.output.told(&mut self.log);
             }
         }
     }

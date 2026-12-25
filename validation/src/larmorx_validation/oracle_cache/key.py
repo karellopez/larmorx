@@ -181,6 +181,7 @@ SUFFIXES = (
     ".nii.gz",
     ".img.gz",
     ".hdr.gz",
+    ".gipl.gz",
     ".BRIK.gz",
     ".1D.dset",
     ".niml.dset",
@@ -225,7 +226,8 @@ def suffix(name: str) -> str:
 
 def companions(path: Path) -> list[Path]:
     """The files a program reads beside ``path`` without being told: an Analyze or NIfTI pair's
-    other half, an AFNI dataset's ``.BRIK`` (``.gz``)."""
+    other half, an AFNI dataset's ``.BRIK`` (``.gz``), a Stimulate header's ``.sdt``, and for a
+    MetaImage or NRRD header, which names its data files inside, every raw file of its folder."""
     name = path.name
     stems = []
     for main, others in (
@@ -234,9 +236,13 @@ def companions(path: Path) -> list[Path]:
         (".img", (".hdr",)),
         (".img.gz", (".hdr.gz", ".hdr")),
         (".HEAD", (".BRIK", ".BRIK.gz")),
+        (".spr", (".sdt",)),
     ):
         if name.endswith(main):
             stems += [path.with_name(name[: -len(main)] + o) for o in others]
+    if name.endswith((".mhd", ".nhdr")):
+        raw = (".raw", ".zraw", ".raw.gz")
+        stems += sorted(p for p in path.parent.iterdir() if p.name.endswith(raw))
     return [p for p in stems if p.is_file()]
 
 

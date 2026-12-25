@@ -40,7 +40,9 @@ dcm2niix v1.0.20241211, the version in FreeSurfer 8.2.0, read in its own release
 
 **DCM-09, measured.** Of the 36,989 files 328 have the step in their image history. In every one the image type already says that it is a phase image, so the correction changes one flag and no image; it never contradicts the image type. Corrected.
 
-**DCM-24, who meets it.** Siemens images accelerated in the plane and between slices, the usual multiband EPI: `p2s4`. 669 files of the sets have such a text; in 630 the program's header says no in-plane factor; in the other 39 another element tells it. What it does to the sidecar is measured with part 5: for the older systems the series header tells the factor again.
+**DCM-18, seen in the program's own answers.** Series 9 of `dcm_qa_parametermap` has frames without dimension indices. With `-z n` the program makes one image of it, with `-z i` three (`_e1`, `_e1a`, `_e2_imaginary`): which one hangs on what the memory held. larmorx makes one, always.
+
+**DCM-24, who meets it.** Siemens images accelerated in the plane and between slices, the usual multiband EPI: `p2s4`. 669 files of the sets have such a text; in 630 the program's header says no in-plane factor; in the other 39 another element tells it. To the sidecar it does nothing in the public sets (measured with part 5: none of 443 changes): Siemens' protocol text, in (0029,1020) or, for XA, (0021,1019), tells the factor again and is taken first. Files whose protocol an anonymiser took out lose it.
 
 **DCM-23, who meets it.** DICOM pads each number of a list with blanks on either side (PS3.5, 6.2, "DS"). A blank before the separator is legal and rare: none of the 36,989 files has one that matters. A file with `-10.5 \-20 \30` as its position would be placed at (-10.5, 0, 0).
 

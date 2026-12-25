@@ -4,11 +4,11 @@
 
 - **Validated:** larmorx freesurfer mri_binarize (the clean room, crates/larmorx-fs-volumes)
 - **Reference:** FreeSurfer 8.2.0's mri_binarize on one thread, run beside larmorx in a folder made for the case
-- **Test data:** larmorx-testdata `52e371aab0ac`, tier `standard`
+- **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
 - **Generated:** 2026-12-24 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-binarize --tier standard`
-- **Original programs:** 2282 runs: 0 from the oracle cache, 2282 run (2282 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
+- **Original programs:** 2319 runs: 0 from the oracle cache, 2319 run (2319 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
-**Compared:** 674 chosen lines (every option but the three above, kind of volume, and the failures), seeded volumes with seeded options, and the calls of recon-all's scripts on the six recorded heads: exit status, both streams and every file written.
+**Compared:** 711 chosen lines (every option, kind of volume, and the failures), seeded volumes with seeded options, and the calls of recon-all's scripts on the six recorded heads: exit status, both streams and every file written.
 
 **Time** of recon-all's calls on a recorded head, 256³ voxels, one thread, the program's start, reading and writing included (medians of 5 calls in turns; a first estimate: the machine's load was 58):
 
@@ -38,8 +38,8 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (8eb5062cfc97) |
-| larmorx-testdata | 52e371aab0ac |
+| larmorx | 0.1.0rc1 (77b900105816) |
+| larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
 | CPU | AMD Ryzen 9 7945HX with Radeon Graphics, 32 logical CPUs |
@@ -47,7 +47,7 @@
 
 ## Notes
 
-The clean room was written from `specs/mri_binarize.md` and runs of FreeSurfer's program. Not there yet: `--dilate-vertex` and `--dilate-vertex-sum`, `--surf-smooth`, and `--surf` of a mask that touches itself by an edge or a corner alone.
+The clean room was written from `specs/mri_binarize.md` and runs of FreeSurfer's program.
 
 ## All cases
 

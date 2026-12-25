@@ -10,7 +10,10 @@ import time
 from pathlib import Path
 
 import numpy as np
-from larmorx_validation.parity import workbench, workbench_real
+from larmorx_validation.parity import workbench, workbench_real, workbench_values
+from larmorx_validation.parity.workbench_content import Gifti, Volume
+from larmorx_validation.parity.workbench_files import array, gifti
+from larmorx_validation.parity.workbench_ties import EQUAL, Line, is_tie
 
 #: The calls for a hemisphere (``@``), in the order fMRIPrep's workflows make them, with the numbers as its
 #: interfaces write them. What another program makes between them (MSM's sphere) is left out.
@@ -48,12 +51,89 @@ def fill(where: Path, source: Path) -> None:
         (where / f"{side}.32k.surf.gii").symlink_to(workbench_real.fslr_sphere(side))
 
 
+class ByValue:
+    """A clean room's chain judged by value (``specs/wb-command.md`` §10): the files nothing reads after them agree
+    within 1e-3 of each column's range, with the same vertices without data and the same voxels of the ribbon between
+    the two surfaces, but for vertices that get data from a proven tie."""
+
+    SHARE = 1e-3
+
+    def __init__(self, official: Path, clean: Path) -> None:
+        self.folders = (clean, official)
+        self.ties: dict[str, set[int]] = {"L": set(), "R": set()}
+
+    def _columns(self, name: str) -> tuple[np.ndarray, np.ndarray]:
+        found = [Gifti.of((d / name).read_bytes()) for d in self.folders]
+        assert found[0] is not None and found[1] is not None
+        return found[0].columns(), found[1].columns()
+
+    def _far(self, name: str) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        a, b = self._columns(name)
+        limits = workbench_values.within(b, self.SHARE)
+        return a, b, limits, workbench_values.beyond(a, b, limits)
+
+    def look(self, words: list[str], side: str, name: str) -> str:
+        """What is said of a call's output ``name``."""
+        if words[0] in ("-metric-dilate", "-volume-to-surface-mapping"):
+            a, b, limits, far = self._far(name)
+            choices = workbench_values._provers()[words[0][1:]](Line.of(words, self.folders[1]))
+            for v in np.flatnonzero(far.any(1)):
+                for c in np.flatnonzero(far[v]):
+                    x, y = (z[v, c : c + 1].astype(float) for z in (a, b))
+                    if not is_tie(choices(int(v), int(c), y), x, y, float(limits[c])):
+                        return f"WRONG: vertex {v}, column {c}: {x[0]!r} / {y[0]!r} is no tie"
+                self.ties[side].add(int(v))
+            return f"{len(self.ties[side])} vertices are ties"
+        if name.endswith((".thickness.masked.shape.gii", ".final.func.gii")):
+            return self._last(name, side)
+        if name.endswith(".pial.dist.nii.gz"):
+            both = [[Volume.of((d / f"{side}.{k}.dist.nii.gz").read_bytes()).raw for k in ("white", "pial")] for d in self.folders]  # fmt: skip
+            ribbons = [(white > 0) & (pial < 0) for white, pial in both]
+            other = ribbons[0] != ribbons[1]
+            # (the middle of a voxel may lie on a surface)
+            on = np.minimum(*map(np.abs, both[1])) <= EQUAL
+            wrong, n = int((other & ~on).sum()), int(ribbons[1].sum())
+            if wrong or other.sum() > workbench_values.TIES * n:
+                return f"WRONG: {wrong} voxels of the ribbon"
+            return f"the same ribbon of {n} voxels, but for {int(other.sum())} on a surface"
+        return "read by later calls"
+
+    def _last(self, name: str, side: str) -> str:
+        a, b, limits, far = self._far(name)
+        empty = int(((a == 0).all(1) != (b == 0).all(1)).sum())
+        if empty:
+            return f"WRONG: {empty} vertices with data in one of the two"
+        vertices = np.flatnonzero(far.any(1))
+        if len(vertices):
+            data = "masked" if name.endswith("final.func.gii") else "thickness"
+            call = next(x for x in CHAIN if x.startswith(f"-metric-resample @.{data}"))
+            line = Line.of(call.replace("@", side).split(), self.folders[1])
+            choices = workbench_values._provers()["metric-resample"](line)
+            n = len(self._columns(f"{side}.cortex.shape.gii")[1])
+            asked = gifti(array(np.isin(np.arange(n), list(self.ties[side])).astype(float)))
+            line.params[0], line.params[4] = "asked.func.gii", "answer.func.gii"
+            answer = Gifti.of(line.ask(line.words(), {"asked.func.gii": asked.encode()})["answer.func.gii"])  # fmt: skip
+            assert answer is not None
+
+            def tied(v: int) -> bool:
+                pairs = [(int(c), a[v, c : c + 1].astype(float), b[v, c : c + 1].astype(float)) for c in np.flatnonzero(far[v])]  # fmt: skip
+                return all(is_tie(choices(v, c, y), x, y, float(limits[c])) for c, x, y in pairs)
+
+            wrong = [int(v) for v in vertices if not (answer.columns()[v, 0] > 0 or tied(int(v)))]  # fmt: skip
+            if wrong:
+                v = wrong[0]
+                return f"WRONG: {len(wrong)} vertices, the first {v}: {a[v][:3]} / {b[v][:3]}"
+        largest = float(np.nanmax(np.abs(a.astype(float) - b), initial=0))
+        return f"within the threshold, {len(vertices)} vertices by ties; largest difference {largest:.3g}"  # fmt: skip
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("head", choices=workbench_real.SERIES)
     parser.add_argument("--volumes", type=int, default=0, help="the series' first ones (0: all)")
     parser.add_argument("--threads", default="4")
     parser.add_argument("--mode", default="reproduce", choices=("reproduce", "fix"))
+    parser.add_argument("--by-value", action="store_true", help="judged as a clean room's chain is")
     parser.add_argument("--folder", type=Path, help="where the files go (default: a temporary one)")
     args = parser.parse_args()
     if why := workbench.available() or workbench_real.series_unavailable(args.head):
@@ -66,6 +146,7 @@ def main() -> None:
     folders = [root / "workbench", root / "larmorx"]
     for d in folders:
         fill(d, source)
+    judge = ByValue(*folders) if args.by_value else None
     print("| Call | Workbench (s) | larmorx (s) | The output |\n|---|---|---|---|")
     sums, wrong = np.zeros(2), 0
     for line in CHAIN:
@@ -83,13 +164,17 @@ def main() -> None:
                 took.append(time.perf_counter() - start)
                 name = str(program) if d == folders[0] else "wb_command"
                 new = {f.name: workbench.masked(f.read_bytes(), name, False) for f in d.iterdir() if f.name not in before}  # fmt: skip
-                said = [s for s in p.stderr.splitlines(True) if not s.startswith("larmorx: ")]
-                answers.append((p.stdout, "".join(said), new))
+                err = [s for s in p.stderr.splitlines(True) if not s.startswith("larmorx: ")]
+                answers.append((p.stdout, "".join(err), new))
             sums += took
             name, same = " ".join(answers[0][2]), answers[0] == answers[1]
+            said = "the same" if same else "DIFFERS"
+            if judge is not None:
+                said = judge.look(words, side, name)
+                same = not said.startswith("WRONG")
             wrong += not same
-            print(f"| `{words[0]}` {side} | {took[0]:.2f} | {took[1]:.2f} | {name}: {'the same' if same else 'DIFFERS'} |", flush=True)  # fmt: skip
-    print(f"\n{2 * len(CHAIN)} calls, {wrong} different; Workbench {sums[0]:.1f} s, larmorx {sums[1]:.1f} s, {args.threads} threads, load {os.getloadavg()[0]:.0f}")  # fmt: skip
+            print(f"| `{words[0]}` {side} | {took[0]:.2f} | {took[1]:.2f} | {name}: {said} |", flush=True)  # fmt: skip
+    print(f"\n{2 * len(CHAIN)} calls, {wrong} {'wrong' if judge else 'different'}; Workbench {sums[0]:.1f} s, larmorx {sums[1]:.1f} s, {args.threads} threads, load {os.getloadavg()[0]:.0f}")  # fmt: skip
     temporary.cleanup()
 
 

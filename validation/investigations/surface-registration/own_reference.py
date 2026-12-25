@@ -19,6 +19,7 @@ import argparse
 
 import numpy as np
 from common import (
+    DRAWN,
     FILM,
     HEADS,
     HEMIS,
@@ -70,7 +71,7 @@ def main() -> None:
                 WORK / "smriprep" / f"{x}.{a.name}-{what}.shape.gii", mean, x, f"{a.name}_{what}"
             )
             print(what, x, len(donors), "heads; spread of the average", round(float(mean.std()), 3))
-        for head in (*HEADS, *NEW):
+        for head in (*HEADS, *NEW, *DRAWN):
             for x in HEMIS:
                 path = folder(head, x) / f"{what}.shape.gii"
                 write_map(path, own_map(head, x, what), x, what)

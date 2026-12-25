@@ -92,6 +92,21 @@ fn missing_values_and_unwritten_outputs() {
     assert_eq!(of(UpstreamDefects::Fix), MISSING_FIX_SHA256);
 }
 
+/// FS-1759: a range of one value is looked at once, fewer than one step is an error, in both modes
+/// (FreeSurfer's program never ends on these calls, so they have no official value).
+#[test]
+fn a_search_without_a_step_ends() {
+    for (k, line) in cases::range_cases().iter().enumerate() {
+        for mode in [UpstreamDefects::Fix, UpstreamDefects::Reproduce] {
+            let (text, ids) = cases::run_line(line, mode);
+            let status = if k < 2 { "EXIT 0 " } else { "EXIT 1 " };
+            assert!(text.starts_with(status), "{k}: {}", &text[..200]);
+            assert!(ids.contains(&"FS-1759"), "{k}: {ids:?}");
+            assert_eq!(text.contains("needs at least one step"), k >= 2, "{k}");
+        }
+    }
+}
+
 /// Prints the values (run on Linux x64 to record them: `cargo test --test mri_em_register_golden
 /// -- --ignored --nocapture`).
 #[test]

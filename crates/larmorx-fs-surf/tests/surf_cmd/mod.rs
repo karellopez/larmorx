@@ -22,12 +22,13 @@ use larmorx_core::defects::UpstreamDefects;
 use larmorx_fs_core::files::path_of;
 use larmorx_fs_core::mri::VolGeom;
 use larmorx_fs_core::{Environment, Process, Stop};
-use larmorx_fs_surf::surface::Talairach;
-use larmorx_fs_surf::{Columns, Hemisphere, Mesh, Surface, names, positions, read, write};
+use larmorx_fs_surf::surface::{Talairach, Values};
+use larmorx_fs_surf::{Columns, Hemisphere, Mesh, Surface, names, positions, read, values, write};
 
 use args::{Line, bad, hexbytes};
 
 mod measures;
+mod plain;
 
 /// A stream that keeps what is written.
 #[derive(Clone, Default)]
@@ -130,7 +131,7 @@ impl Bytes {
             let b = std::fs::read(&n).unwrap_or_default();
             if !given.iter().any(|(g, had)| g == n.as_bytes() && *had == b) {
                 l.puts(Some(n.as_bytes()));
-                self.put(l, &b);
+                self.put(l, &plain::contents(&n, b));
             }
         }
     }
@@ -176,6 +177,49 @@ impl Bytes {
             .flat_map(|v| v.to_le_bytes())
             .collect();
         self.put(l, &f);
+    }
+}
+
+impl Bytes {
+    /// CURV and ANNOT: what the file held beside the surface.
+    fn beside(&self, l: &mut Line, s: &Surface) {
+        let v = s
+            .values
+            .as_deref()
+            .cloned()
+            .unwrap_or_else(|| Values::none(s.mesh.vertices()));
+        for x in v.range {
+            l.putf(x);
+        }
+        for c in [&v.curvature, &v.value] {
+            self.put(
+                l,
+                &c.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>(),
+            );
+        }
+        let a: Vec<u8> = v.annotation.iter().flat_map(|x| x.to_le_bytes()).collect();
+        self.put(l, &a);
+        let Some(t) = &v.table else {
+            l.out("null");
+            return;
+        };
+        l.puti(t.entries.len() as i64);
+        l.puts(Some(&t.fname));
+        l.puti(i64::from(t.version));
+        for e in &t.entries {
+            let Some(e) = e else {
+                l.out("0");
+                continue;
+            };
+            l.out("1");
+            l.puts(Some(&e.name));
+            for k in e.rgbai {
+                l.puti(i64::from(k));
+            }
+            for f in e.rgbaf {
+                l.putf(f);
+            }
+        }
     }
 }
 
@@ -275,6 +319,48 @@ fn call(p: &mut Process, l: &mut Line) -> Result<(), Stop> {
             l.puti(i64::from(p.gerror));
             bytes.files(l, &given);
         }
+        "srr" => {
+            let _folder = Folder::enter(l);
+            let n = l.getx();
+            let tkregister = l.geti() != 0;
+            let s = read::mris_read(p, &n, tkregister)?;
+            let m = l.getx();
+            match s {
+                None => l.out("null"),
+                Some(s) => {
+                    let r = write::mris_write(p, &s, &m)?;
+                    l.puti(i64::from(r));
+                    p.errno = 0;
+                    let t = read::mris_read(p, &m, tkregister)?;
+                    l.puti(i64::from(p.gerror));
+                    bytes.surface(l, t.as_ref());
+                    if let Some(t) = t {
+                        bytes.beside(l, &t);
+                    }
+                }
+            }
+        }
+        "cwr" => {
+            let (_folder, given) = Folder::enter(l);
+            let n = l.getx();
+            let Some(s) = read::mris_read(p, &n, true)? else {
+                bad("the surface cannot be read");
+            };
+            let v: Vec<f32> = l
+                .getx()
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|b| f32::from_le_bytes(*b))
+                .collect();
+            let n = l.getx();
+            let called = (!l.take("null")).then(|| l.getx());
+            (p.gerror, p.errno) = (0, 0);
+            let r = values::write_values_called(p, &s, &v, &n, called.as_deref())?;
+            l.puti(i64::from(r));
+            l.puti(i64::from(p.gerror));
+            bytes.files(l, &given);
+        }
         "smp" => measures::smp(p, l, &bytes)?,
         "srw" => {
             let (_folder, given) = Folder::enter(l);
@@ -344,5 +430,6 @@ pub fn run_line(toks: &[String], mode: UpstreamDefects, env: &Environment) -> St
         err.push(b'\n');
     }
     let out = o.0.lock().expect("buffer").clone();
+    let [out, err] = [out, err].map(|b| plain::without_folder(&b));
     format!("{res} | {} {}", hexbytes(&out), hexbytes(&err))
 }

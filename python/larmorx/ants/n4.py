@@ -13,7 +13,7 @@ import numpy as np
 
 from larmorx import _core
 from larmorx._defects import UpstreamDefectsName, check, warn
-from larmorx.ants._filters import memory_image
+from larmorx.ants._filters import file_header, memory_image
 from larmorx.image import Image, as_image
 
 __all__ = ["N4Iteration", "N4Result", "n4_bias_field_correction"]
@@ -44,10 +44,8 @@ def _source(image: Any) -> tuple[Any, Any, int]:
     """What the binding takes (a path or an in-memory tuple), the NIfTI header, and the
     number of dimensions ITK reads."""
     if isinstance(image, (str, os.PathLike)):
-        from larmorx.io import read_header
-
-        header = read_header(image)
-        return os.fspath(image), header, header.itk_geometry.ndim
+        header, size, _ = file_header(image)
+        return os.fspath(image), header, len(size)
     img = as_image(image)
     return memory_image(img), img.header, np.asarray(img.data).ndim
 

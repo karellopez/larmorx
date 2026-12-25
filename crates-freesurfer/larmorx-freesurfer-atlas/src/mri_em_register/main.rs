@@ -31,7 +31,7 @@ use std::path::Path;
 use larmorx_core::cfmt;
 use larmorx_core::defects::{
     FS_1374, FS_1375, FS_1380, FS_1381, FS_1382, FS_1383, FS_1384, FS_1386, FS_1387, FS_1441,
-    FS_1444, FS_1488,
+    FS_1444, FS_1488, FS_1759,
 };
 use larmorx_freesurfer_core::cstd::{atof, atoi};
 use larmorx_freesurfer_core::cstdout;
@@ -535,6 +535,25 @@ fn morph_refused(g: &mut Globals, r: &mut Run, name: &str) -> Fatal {
         "{NAME}: {name} is a nonlinear morph, not a linear transform"
     );
     Fatal::Exit(1)
+}
+
+/// FS-1759: the angles' steps below 1 (`-steps`, `-s`) walk away from the range's end, and FreeSurfer
+/// never ends: an error in both modes.
+fn enough_steps(g: &mut Globals, r: &mut Run, option: &str, n: i32) -> Result<(), Fatal> {
+    if n >= 1 {
+        return Ok(());
+    }
+    g.notices.add(
+        &FS_1759,
+        format!(
+            "mri_em_register: {option} {n}: fewer than one step (FreeSurfer's search never ends)"
+        ),
+    );
+    let _ = writeln!(
+        r.err,
+        "mri_em_register: {option} needs at least one step, not {n}"
+    );
+    Err(Fatal::Exit(1))
 }
 
 /// `get_option(argc, argv)` on `rest` (`argv[1]` and what follows): the arguments it takes after
@@ -1109,6 +1128,7 @@ pub fn get_option(
         need!(1);
         o.max_angles = atoi(val(1).as_bytes());
         let _ = writeln!(r.out, "taking {} angular steps...", o.max_angles);
+        enough_steps(g, r, "-steps", o.max_angles)?;
         return Ok(1);
     }
     match option.as_bytes().first().copied().unwrap_or(0) {
@@ -1240,6 +1260,7 @@ pub fn get_option(
                 "examining {} different trans/rot/scale values...",
                 cf("%2.0f", o.max_angles_d)
             );
+            enough_steps(g, r, &format!("-{option}"), o.max_angles)?;
             Ok(1)
         }
         b'?' | b'H' | b'U' => Err(usage_exit(g, r, 1)),

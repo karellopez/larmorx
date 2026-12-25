@@ -12,6 +12,7 @@
 //! - [`lta_dump`]: `transform.cpp`'s `LTAdump`, `LTAdumpLinearTransform` and
 //!   `LTAtransformTypeName` (3.2-07's lines).
 //! - [`otl`]: the outline reader `MRIreadOtl` (3.2-06).
+//! - `several`: a DICOM series that gives several images.
 //!
 //! `include/affine.h`, the rest of 3.2-04, is `larmorx-freesurfer-core`'s `affine` (wave 3.1).
 
@@ -20,4 +21,5 @@ pub mod lta_dump;
 pub mod main;
 pub mod options;
 pub mod otl;
+mod several;
 pub mod stat_table;

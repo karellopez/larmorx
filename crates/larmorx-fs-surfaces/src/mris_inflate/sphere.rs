@@ -15,13 +15,24 @@ impl Inflation {
     pub fn make_sphere(&mut self, p: &mut Process) -> Result<(), Stop> {
         let radius = f64::from(RADIUS);
         p.put_out(b"Entering MRISinflateToSphere()\n");
+        if self.quadrangles {
+            self.shape.remove_triangle_links(p);
+        }
+        self.open_log(p, true)?;
         self.shape.measure(p)?;
         self.shape.store();
         let mut off = self.off_sphere();
         let least = text("%2.2f", self.tolerance * radius / 100.0);
         p.put_out(format!("inflating to sphere (rms error < {least})\n").as_bytes());
+        self.snapshot(p, 0)?;
         self.energy(p)?;
         let mut averages = self.averages;
+        if let Some(r) = &mut self.records {
+            let off = text("%2.3f", off);
+            r.tell(&format!(
+                "000: dt: 0.0000, rms radial error={off}, avgs={averages}\n"
+            ));
+        }
         if self.done == 0 {
             let t = format!(
                 "000: dt: 0.0000, rms radial error={}, avgs={averages}\n",
@@ -36,27 +47,34 @@ impl Inflation {
             let last = self.done.saturating_add(self.steps);
             for t in self.done..last {
                 let mut d = still(&self.shape);
-                let (s, w) = (&mut self.shape, self.weights);
+                let (s, w, watch) = (&mut self.shape, self.weights, &mut self.watch);
                 s.pull_to_distances(&mut d, w.distance);
+                watch.distances(p, s, &d, w.distance)?;
                 s.pull_to_sphere(&mut d, w.sphere, RADIUS);
+                watch.sphere(p, s, &d, w.sphere);
                 s.tangential_springs(&mut d, w.tangential_spring);
-                s.average_steps(&mut d, averages);
+                watch.averaged(p, s, &mut d, averages);
                 s.springs(&mut d, w.spring);
+                watch.springs(p, s, w.spring, false);
                 s.normalized_springs(&mut d, w.normalized_spring);
+                watch.springs(p, s, w.normalized_spring, true);
                 let made = self.integrate(p, &d, dt)?;
                 self.shape.add_along_normals(&mut self.depth, &d);
                 self.shape.measure(p)?;
                 self.energy(p)?;
                 off = self.off_sphere();
                 if (t + 1) % 5 == 0 {
-                    let line = format!(
-                        "{:03}/{last}: dt: {}, rms radial error={}, avgs={averages}\n",
-                        t + 1,
+                    let rest = format!(
+                        ": dt: {}, rms radial error={}, avgs={averages}\n",
                         text("%2.4f", f64::from(made as f32)),
                         text("%2.3f", f64::from(off as f32))
                     );
-                    p.put_out(line.as_bytes());
+                    p.put_out(format!("{:03}/{last}{rest}", t + 1).as_bytes());
+                    if let Some(r) = &mut self.records {
+                        r.tell(&format!("{:03}{rest}", t + 1));
+                    }
                 }
+                self.snapshot(p, t + 1)?;
                 if near(off, self.tolerance) {
                     break;
                 }

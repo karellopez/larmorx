@@ -57,6 +57,10 @@ impl Reader<'_> {
                         self.d.csa.slice_timing[z] = v.f64_at(z as u64 * 8) as f32;
                     }
                     let (verbose, is_3d) = (self.prefs.verbose, self.d.is_3d_acq);
+                    if slices == 1 {
+                        self.notices
+                            .add(&defects::DCM_21, "one slice time (0019,1029)");
+                    }
                     self.d
                         .csa
                         .check_slice_times(slices, verbose, is_3d, &mut self.log);

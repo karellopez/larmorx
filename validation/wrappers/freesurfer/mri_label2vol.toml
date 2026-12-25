@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mri_label2vol and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mri_label2vol"
+title = "labels, an annotation or a segmentation on a volume's grid"
+does = "Puts labels, the regions of an annotation, or a segmentation onto the grid of a volume, such as a functional one."
+about = """
+A label's points go through the registration into the volume, and a voxel gets the label's number where enough of it is filled
+(`fillthresh`). With `proj` they are taken along the surface's normals, so that a region of the surface fills the cortex. One of `labels`,
+`annotation`, `seg` and `aparc_aseg` is needed, and one of `reg`, `regheader` and `identity`.
+
+recon-all runs it where a segmentation goes onto another grid."""
+spec = "specs/mri_label2vol.md"
+records = ["freesurfer-mri-label2vol"]
+returns = "The volume of labels (`output`): 1, 2, ... in the labels' order, or the regions' numbers."
+subjects = true
+example = """
+r = lx.freesurfer.mri_label2vol("boldref.nii.gz", labels=["lh.V1_exvivo.label"], reg="boldref2fsnative.lta",
+                                proj=("frac", 0, 1, 0.1), fillthresh=0.3, subject="sub-01", hemisphere="lh",
+                                subjects_dir="derivatives/freesurfer")
+r.output.data                                                          # 1 in V1's cortex
+"""
+
+[options]
+"--temp" = { is = "volume: The volume whose grid the output gets.", name = "template", place = true }
+"--o" = { is = "volume: The labels as a volume.", name = "output", out = true, main = true }
+"--label" = { is = "label: The labels, each a number from 1 on.", name = "labels", many = true }
+"--annot" = { is = "annotation: An annotation: its regions; needs `subject` and `hemisphere`.", name = "annotation" }
+"--seg" = "volume: A segmentation."
+"--aparc+aseg" = { is = "flag: The subject's segmentation of cortex and white matter by region.", name = "aparc_aseg" }
+"--reg" = "transform: The registration from the volume to the subject's anatomy."
+"--regheader" = "volume*: The scanner coordinates of the volume and of this one are the same; an empty list for `seg`."
+"--identity" = "flag: No registration: the labels' coordinates are the volume's."
+"--invertmtx" = "flag: The registration's inverse."
+"--native-vox2ras" = "flag: The labels' points are in the volume's scanner coordinates."
+"--tkr-template" = "volume: The labels' points are in this volume's surface coordinates."
+"--subject" = "str: The subject, for a surface."
+"--hemi" = { is = "str: The hemisphere.", name = "hemisphere", choices = ["lh", "rh"] }
+"--surf" = "str: The surface the points are taken along the normals of (`white`)."
+"--proj" = "str float float float: Points along the normals: `frac` (parts of the thickness) or `abs` (mm), the first, the last and the step."
+"--fillthresh" = "float: How much of a voxel must be filled, from 0 to 1 (0: a single point is enough)."
+"--labvoxvol" = "float: The volume of a label's point, in cubic mm (1)."
+"--offset" = "int: Adds this to every region's number (0)."
+"--stat-thresh" = "float: Only a label's points with a value above this."
+"--label-stat" = { is = "volume: The labels' values at the voxels they fill.", out = true }
+"--hits" = { is = "volume: How many points fell into each voxel, a frame for each label.", out = true }
+"--pvf" = { is = "volume: How much of each voxel each label fills.", out = true }
+"--upsample" = "int: Divides a segmentation's voxels into so many along each axis first."
+"--resmm" = "float: Divides them into voxels of so many mm."
+"--new-aseg2vol" = { is = "flag: The newer way to resample a segmentation.", off = "--no-new-aseg2vol" }
+"--lta" = "file: The registration of that way."
+"--ttype" = "flag: The parts a voxel is filled by are counted by kinds of tissue."
+"--ttype+head" = { is = "flag: The same with the head's tissues.", name = "ttype_head" }
+"--fill-ribbon" = "flag: Fills the cortex's ribbon with the regions of its nearest vertices, on the subject's own grid."
+
+[left_out]
+"--sd" = "`subjects_dir`"
+"--defects" = "a program of its own: use the command line"
+"--debug" = "what the program says while it runs"
+"--help, --version" = "FreeSurfer's texts"

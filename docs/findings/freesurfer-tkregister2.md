@@ -39,6 +39,8 @@ last digit.
 
 ## 3. The other defects
 
+- **FS-2023** (relay 84): the program ends where `FREESURFER_HOME` is not set, although only `--fstal`, `--gca-skull` (its fallback atlas) and the colour table
+  of `--aseg`, `--seg` ... (read, never used without the window) come from there. By default the first two name the file they need; every other call runs.
 - **FS-1770** (`Register`, `parse_commandline`): `subjectsdir = getenv("SUBJECTS_DIR")` (and `exit(1)` when it is not set) before the options
   are read; `--sd` calls `setenv` only, and every later `if (subjectsdir == NULL) subjectsdir = getenv(...)` finds it set. The file's
   own message says "Use setenv or -sd". Rule A. (The other programs of FreeSurfer read `--sd` this way too, but then read the variable

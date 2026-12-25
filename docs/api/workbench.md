@@ -26,16 +26,34 @@ It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 
 ## Ports
 
-It has **a replica** in the `larmorx-gpl` package (`crates-gpl/larmorx-gpl-workbench`,
-[PROVENANCE](../../crates-gpl/larmorx-gpl-workbench/PROVENANCE.md)). Workbench is under the GNU GPL (version 2 or later),
-and the replica under version 3: it is a program of its own, which `larmorx` runs, and
-`larmorx.ReplicaNotFoundError` says how to install it when it is missing. A clean room is planned: until then
-`implementation="clean-room"` raises `NotImplementedError` in Python and ends the command with an error.
+Workbench is under the GNU GPL (version 2 or later), so it has two ports:
 
-With `upstream_defects="reproduce"` it gives Workbench's exit status, messages and files, byte for byte, on every case
+- **a replica** in the `larmorx-gpl` package (`crates-gpl/larmorx-gpl-workbench`,
+  [PROVENANCE](../../crates-gpl/larmorx-gpl-workbench/PROVENANCE.md)), under version 3: a program of its own, which
+  `larmorx` runs, with all thirteen commands;
+- **a clean room** in the main package (`crates/larmorx-workbench`,
+  [PROVENANCE](../../crates/larmorx-workbench/PROVENANCE.md)), Apache-2.0, written anew from a description of what the
+  commands do and from the official program's answers, without its source. Since 2026-12-24 it has seven commands:
+  `-metric-mask`, `-metric-resample`, `-surface-affine-regression`, `-surface-apply-affine`, `-surface-modify-sphere`,
+  `-surface-resample` and `-surface-sphere-project-unproject`. The other six follow.
+
+`implementation="auto"` takes the replica where its program is found and the clean room everywhere else, so these seven
+work with `pip install larmorx` alone. For the other six `larmorx.ReplicaNotFoundError` says how to install the replica
+when it is missing; `implementation="clean-room"` raises `NotImplementedError` for them, and ends the command line with
+an error that says so.
+
+The clean room is judged by value: the same exit status, messages, files and metadata, the same numbers where nothing is
+computed, and coordinates within 0.001 mm and values within a hundred-thousandth of their range elsewhere
+([`specs/wb-command.md`](../../specs/wb-command.md), section 10). It passes on every chosen line of the seven commands
+(1,075), on several thousand drawn ones, and on three recorded heads, both hemispheres. On triangles its numbers are
+Workbench's to the last bit in nearly all cases. First estimates of its speed, on a busy computer: 2 to 12 times as fast as
+Workbench at the same number of threads.
+
+The replica: with `upstream_defects="reproduce"` it gives Workbench's exit status, messages and files, byte for byte, on every case
 compared ([create-signed-distance-volume](../validation/workbench-create-signed-distance-volume.md),
 [metric-dilate](../validation/workbench-metric-dilate.md),
-[metric-fill-holes](../validation/workbench-metric-fill-holes.md), [metric-mask](../validation/workbench-metric-mask.md),
+[metric-fill-holes](../validation/workbench-metric-fill-holes.md),
+[metric-mask](../validation/workbench-metric-mask.md),
 [metric-remove-islands](../validation/workbench-metric-remove-islands.md),
 [metric-resample](../validation/workbench-metric-resample.md),
 [surface-affine-regression](../validation/workbench-surface-affine-regression.md),
@@ -44,20 +62,21 @@ compared ([create-signed-distance-volume](../validation/workbench-create-signed-
 [surface-modify-sphere](../validation/workbench-surface-modify-sphere.md),
 [surface-resample](../validation/workbench-surface-resample.md),
 [surface-sphere-project-unproject](../validation/workbench-surface-sphere-project-unproject.md),
-[volume-to-surface-mapping](../validation/workbench-volume-to-surface-mapping.md)). A volume carries the
-time it was written, so two runs never give the same bytes of it; the rest is the same. By default it differs only where a
-defect below is corrected, and in the last bits of some values of `-metric-dilate`, `-volume-to-surface-mapping -gaussian` and
-`-myelin-style`: larmorx rounds `exp` and `pow` correctly, on every system, and with `reproduce` as Linux's C library does.
+[volume-to-surface-mapping](../validation/workbench-volume-to-surface-mapping.md)). A volume carries the time it was
+written, so two runs never give the same bytes of it; the rest is the same. By default it differs only where a defect
+below is corrected, and in the last bits of some values of `-metric-dilate`, `-volume-to-surface-mapping -gaussian`
+and `-myelin-style`: larmorx rounds `exp` and `pow` correctly, on every system, and with `reproduce` as Linux's C
+library does.
 
-fMRIPrep's whole chain of these commands, from its surfaces and a functional series to values on fsLR, each program reading
-what it wrote itself, gives the same files (32 calls on each of three recorded heads, an adult's, a child's and a multiband one;
-`validation/investigations/workbench/chain.py`).
+fMRIPrep's whole chain of these commands, from its surfaces and a functional series to values on fsLR, each program
+reading what it wrote itself, gives the same files (32 calls on each of three recorded heads, an adult's, a child's
+and a multiband one; `validation/investigations/workbench/chain.py`).
 
 **Speed.** First estimates, on a busy computer and surfaces of 123,004 vertices, against Workbench at the same number of
 threads:
 
-- a functional series of 240 volumes taken to a surface, fMRIPrep's way: 4 times as fast on one thread, 5 times on eight; one
-  volume 8 and 6 times;
+- a functional series of 240 volumes taken to a surface, fMRIPrep's way: 4 times as fast on one thread, 5 times on
+  eight; one volume 8 and 6 times;
 - the same series dilated, fMRIPrep's way: 24 times on one thread, 7 times on eight;
 - the distance of every voxel to a surface: 14 times as fast on one thread, 5 times on eight;
 - values, surfaces and spheres taken to another mesh: 2.5 to 4 times on one thread, 2 to 4 times on eight;
@@ -118,7 +137,7 @@ The options that every function has:
 | `out` | the output's name | also writes the result to this file |
 | `provenance=True` | without `-disable-provenance` | the file says how it was made |
 | `n_threads=0` | `--n-threads` before `workbench` (or `OMP_NUM_THREADS`) | threads; 0: every logical CPU |
-| `implementation="auto"` | `--implementation` | `auto` or `replica` |
+| `implementation="auto"` | `--implementation` | `auto`, `replica` or `clean-room` |
 | `upstream_defects="fix"` | `--upstream-defects` | `fix` or `reproduce` |
 
 ## The command line
@@ -336,8 +355,9 @@ Corrected by default, each named by a line on standard error and by a `larmorx.U
 - **WB-08**: `-metric-mask` crashes on a mask without columns: an error, exit status 255.
 - **WB-09**: base64 is decoded past the end of its memory, which can crash the program.
 - **WB-10**: a file with a negative number of rows gives an error in the C++ library's words: a readable one.
-- **WB-11**: where the nearest point of a surface is looked for, a triangle whose first two vertices are at one place counts
-  as a half-line: a sphere's vertices, distances and resampled values near that line are wrong or NaN. It counts as its edges.
+- **WB-11**: where the nearest point of a surface is looked for, a triangle whose first two vertices are at one place
+  counts as a half-line: a sphere's vertices, distances and resampled values near that line are wrong or NaN. It
+  counts as its edges.
 - **WB-12**: NaN in a volume of whole numbers of 32 or 64 bits becomes the type's smallest number (or 2^63): 0.
 - **WB-13**: a sheared volume's header can get a qform that contradicts its sform: none.
 - **WB-14**: with `-winding NORMALS`, voxels nearest to triangles without area get the distance 0: a positive one.
@@ -345,14 +365,18 @@ Corrected by default, each named by a line on standard error and by a `larmorx.U
   normal: the border triangle's own counts.
 - **WB-16**: an empty folder with the name of an affine's output is deleted: an error.
 - **WB-17**: `-surface-affine-regression` gives unrelated numbers for a surface that lies in a plane: an error.
-- **WB-18**: `-metric-resample` and `-surface-resample` with `ADAP_BARY_AREA` give NaN near vertices whose new area is 0: these
-  count 0.
+- **WB-18**: `-metric-resample` and `-surface-resample` with `ADAP_BARY_AREA` give NaN near vertices whose new area is
+  0: these count 0.
 - **WB-19**: a surface with 50 or more triangles at one place crashes the program: it gets its answer.
-- **WB-20**: `-metric-fill-holes` and `-metric-remove-islands` compare areas as whole square millimetres and can take a smaller
-  part for the largest: the areas as they are.
+- **WB-20**: `-metric-fill-holes` and `-metric-remove-islands` compare areas as whole square millimetres and can take
+  a smaller part for the largest: the areas as they are.
 - **WB-21**: `-metric-dilate -match-maps` crashes without `-column`: each column gets the region of its number.
 - **WB-22**: `-metric-dilate -match-maps` takes a region with too few or too many maps, and reads memory for one that is not
   there: an error.
 - **WB-23**: `-volume-to-surface-mapping` gives 0 to a vertex with a neighbour, or a thickness, billions of voxels away: the
   value from the voxels there are.
 - **WB-24**: `-myelin-style` takes a thickness metric of another surface and reads memory for missing vertices: an error.
+- **WB-25**: where the nearest point of a surface is looked for, a triangle whose corners lie on one line can count as a
+  half-plane (a few in a thousand of such triangles do), and points far from it are taken for near: its edges.
+- **WB-26**: `-metric-dilate` counts the way across an edge from a vertex that lies on the edge's own line only along the
+  edge, so the vertex behind it seems nearer than it is: the whole way.

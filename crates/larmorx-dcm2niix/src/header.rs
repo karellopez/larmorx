@@ -76,6 +76,11 @@ impl Show for f64 {
     }
 }
 
+/// Larmorx's own.
+impl Show for Vec<f64> {
+    fn show(&self, _: &str, _: &mut Vec<(String, String)>) {}
+}
+
 impl Show for Text {
     fn show(&self, name: &str, out: &mut Vec<(String, String)>) {
         let mut s = String::from("\"");
@@ -548,6 +553,8 @@ structure! {
     CsaHeader {
         /// Each slice's acquisition time in ms, the first negative where unknown (the last entry -2: negative times were shifted).
         slice_timing: [f32; MAX_EPI_3D] = [-1.0; MAX_EPI_3D], "CSA.sliceTiming";
+        /// United Imaging's times of day (HHMMSS) of the slices with all their digits, which `slice_timing` has not: larmorx's own.
+        times_of_day: Vec<f64> = Vec::new(), "";
         /// The b-value and the gradient direction (0019,100e), (0065,1037), (0043,1039).
         dti_v: [f32; 4] = [0.0; 4], "CSA.dtiV";
         /// The slices' normal (entries 1 to 3).

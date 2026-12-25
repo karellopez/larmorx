@@ -111,7 +111,7 @@ LINES: dict[str, tuple[str, list[str]]] = {
         *(f"{o} {v}.mgz out.mgz" for v in ("in", "f32", "s16", "i32", "big", "axial", "half", "odd", "zero", "const", "dark", "frames", "flat", "tags") for o in ("", "-wsizemm 13 -mprage", "-noauto"))]),
     "thresholds": ("the thresholds and the statistics", [
         *(f"{o} {V}" for o in ("-ghi 95", "-wlo 85", "-wlo 85 -ghi 95", "-glo 50", "-whi 115", "-whi 140 -mprage", "-washu_mprage", "-mprage -wlo 70", "-wlo 70 -mprage", "-mprage -ghi 120", "-wm_low_factor .3", "-wm_low_factor 1.5", "-wm_low_factor .3 -mprage", "-noauto -wm_low 80", "-noauto -washu_mprage",
-          "-ghi nan", "-whi 1e12", "-wlo -50", "-wlo 200", "-ghi 10", "-glo 100", "-glo 110", "-dat other.dat", "-dat no/other.dat", "-dat dir", "-w 5", "-w 7", "-w 21", "-w 0", "-w -3", "-w 80", "-wsizemm 6.4", "-wsizemm 0", "-wsizemm -2", "-wsizemm 1e12", "-min-wm-mask mask.mgz", "-min-wm-mask maskf.mgz",
+          "-ghi nan", "-wlo nan", "-wlo nan -ghi nan", "-glo nan", "-whi nan", "-whi 1e12", "-wlo -50", "-wlo 200", "-ghi 10", "-glo 100", "-glo 110", "-dat other.dat", "-dat no/other.dat", "-dat dir", "-w 5", "-w 7", "-w 21", "-w 0", "-w -3", "-w 80", "-wsizemm 6.4", "-wsizemm 0", "-wsizemm -2", "-wsizemm 1e12", "-min-wm-mask mask.mgz", "-min-wm-mask maskf.mgz",
           "-min-wm-mask maskf.mgz -noauto", "-min-wm-mask masksmall.mgz", "-min-wm-mask missing.mgz"))]),
     "steps": ("each step of the segmentation", [
         *(f"{o} {v}" for v in (V, "big.mgz out.mgz") for o in ("-n 0", "-n 2", "-n 5", "-n -1", "-polvwsize 1", "-polvwsize 3", "-polvwsize 9", "-polvlen 1", "-polvlen 7.3", "-thicken 0", "-thicken 0 -no1d_remove", "-no1d_remove", "-thicken 2", "-thickenonly -no1d_remove", "-t 2", "-t 7", "-nseg 1", "-nseg 100",

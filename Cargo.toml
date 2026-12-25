@@ -45,6 +45,7 @@ larmorx-fs-surf = { path = "crates/larmorx-fs-surf", version = "0.1.0-rc.1" }
 larmorx-fs-surfaces = { path = "crates/larmorx-fs-surfaces", version = "0.1.0-rc.1" }
 larmorx-fs-volumes = { path = "crates/larmorx-fs-volumes", version = "0.1.0-rc.1" }
 larmorx-tedana = { path = "crates/larmorx-tedana", version = "0.1.0-rc.1" }
+larmorx-workbench = { path = "crates/larmorx-workbench", version = "0.1.0-rc.1" }
 pyo3 = { version = "0.29.3", features = ["abi3-py312"] }
 numpy = "0.29.0"
 ndarray = "0.17.2"

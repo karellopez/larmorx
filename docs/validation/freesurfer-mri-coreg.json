@@ -3,8 +3,8 @@
  "upstream": "FreeSurfer 8.2.0",
  "status": "experimental",
  "queue": "3.2-17 (mri_coreg, the whole program)",
- "commit": "32e612e031b1",
- "date": "2026-11-25",
+ "commit": "6f9e4987c8a0",
+ "date": "2026-12-24",
  "platform": "Linux x86_64",
  "probe": [
   {
@@ -40,7 +40,7 @@
    "reproduce_equal": 171,
    "reproduce_differ": 0,
    "skipped": 14,
-   "skipped_but_identical": 9,
+   "skipped_but_identical": 10,
    "not_ported": 0,
    "fix_differ": 21,
    "fix_differ_without_notice": 0,
@@ -53,7 +53,7 @@
    "reproduce_equal": 170,
    "reproduce_differ": 0,
    "skipped": 15,
-   "skipped_but_identical": 11,
+   "skipped_but_identical": 10,
    "not_ported": 0,
    "fix_differ": 21,
    "fix_differ_without_notice": 0,
@@ -76,14 +76,14 @@
     "files": true
    },
    "seconds": {
-    "official": 39.0,
-    "reproduce": 52.6,
-    "fix": 53.8
+    "official": 76.0,
+    "reproduce": 44.9,
+    "fix": 49.9
    },
    "peak_mib": {
-    "official": 413.629,
-    "reproduce": 344.8,
-    "fix": 344.8
+    "official": 413.50390625,
+    "reproduce": 346.5,
+    "fix": 346.8
    }
   },
   {
@@ -101,14 +101,14 @@
     "files": true
    },
    "seconds": {
-    "official": 38.8,
-    "reproduce": 52.5,
-    "fix": 53.3
+    "official": 101.6,
+    "reproduce": 36.9,
+    "fix": 32.5
    },
    "peak_mib": {
-    "official": 412.949,
-    "reproduce": 345.1,
-    "fix": 344.9
+    "official": 413.25390625,
+    "reproduce": 346.7,
+    "fix": 346.0
    }
   },
   {
@@ -126,14 +126,14 @@
     "files": true
    },
    "seconds": {
-    "official": 36.7,
-    "reproduce": 51.3,
-    "fix": 51.0
+    "official": 69.4,
+    "reproduce": 40.1,
+    "fix": 45.5
    },
    "peak_mib": {
-    "official": 413.004,
-    "reproduce": 344.2,
-    "fix": 344.2
+    "official": 413.25390625,
+    "reproduce": 346.5,
+    "fix": 346.6
    }
   },
   {
@@ -151,14 +151,14 @@
     "files": true
    },
    "seconds": {
-    "official": 34.8,
-    "reproduce": 50.4,
-    "fix": 46.9
+    "official": 79.3,
+    "reproduce": 36.8,
+    "fix": 37.1
    },
    "peak_mib": {
-    "official": 412.75,
-    "reproduce": 344.6,
-    "fix": 344.9
+    "official": 413.25390625,
+    "reproduce": 346.2,
+    "fix": 346.5
    }
   },
   {
@@ -176,14 +176,14 @@
     "files": true
    },
    "seconds": {
-    "official": 36.5,
-    "reproduce": 55.9,
-    "fix": 54.4
+    "official": 100.2,
+    "reproduce": 48.6,
+    "fix": 40.9
    },
    "peak_mib": {
-    "official": 433.062,
-    "reproduce": 364.3,
-    "fix": 364.7
+    "official": 433.75390625,
+    "reproduce": 366.4,
+    "fix": 366.8
    }
   },
   {
@@ -201,14 +201,14 @@
     "files": true
    },
    "seconds": {
-    "official": 36.8,
-    "reproduce": 55.8,
-    "fix": 54.9
+    "official": 87.3,
+    "reproduce": 45.1,
+    "fix": 46.2
    },
    "peak_mib": {
-    "official": 433.207,
-    "reproduce": 365.0,
-    "fix": 364.6
+    "official": 433.4296875,
+    "reproduce": 366.4,
+    "fix": 366.5
    }
   },
   {
@@ -226,14 +226,14 @@
     "files": true
    },
    "seconds": {
-    "official": 30.9,
-    "reproduce": 45.7,
-    "fix": 45.7
+    "official": 89.0,
+    "reproduce": 33.3,
+    "fix": 29.2
    },
    "peak_mib": {
-    "official": 412.75,
-    "reproduce": 344.5,
-    "fix": 344.5
+    "official": 413.25,
+    "reproduce": 347.0,
+    "fix": 346.2
    }
   },
   {
@@ -251,14 +251,14 @@
     "files": true
    },
    "seconds": {
-    "official": 31.1,
-    "reproduce": 46.1,
-    "fix": 45.4
+    "official": 82.0,
+    "reproduce": 35.1,
+    "fix": 44.7
    },
    "peak_mib": {
-    "official": 413.594,
-    "reproduce": 344.0,
-    "fix": 344.2
+    "official": 413.50390625,
+    "reproduce": 346.6,
+    "fix": 347.0
    }
   }
  ],
@@ -270,14 +270,15 @@
   {
    "case": "fmriprep",
    "mode": "reproduce",
-   "larmorx_mib": 344.9,
+   "larmorx_mib": 346.3,
    "freesurfer_mib": 413.3
   },
   {
    "case": "fmriprep",
    "mode": "fix",
-   "larmorx_mib": 345.0,
+   "larmorx_mib": 346.0,
    "freesurfer_mib": 413.3
   }
- ]
+ ],
+ "beside": "the other agents' work, a load of 40 to 170 on 32 processors"
 }

@@ -29,8 +29,8 @@ const OFFICIAL_SHA256_QUICK: &str =
 const N_QUICK: usize = 48;
 const UNMODELLED_QUICK: usize = 0;
 /// The default's values on Linux x64 (`print_digests`).
-const FIX_SHA256: &str = "07ae085a842b09366219af93efe2f8e4ce8dd2911e5593aa0f70ab0022110e0e";
-const FIX_SHA256_QUICK: &str = "a84969c23a4cfdf613ca4a280dd51cb12e80c3c52076f74fe9e60acdbcd93d39";
+const FIX_SHA256: &str = "55b9889de07450b6963160a8e0df18fecb61385f8e847918c8525e2739df4aa2";
+const FIX_SHA256_QUICK: &str = "df2f316702f547b83320a9603098d0793fe8576575075335c6f8dc259908a677";
 
 fn hex(h: Sha256) -> String {
     h.finalize().iter().map(|b| format!("{b:02x}")).collect()
@@ -120,6 +120,20 @@ fn every_case_gives_the_official_outputs() {
         assert_eq!((n, u, h.as_str()), (N, UNMODELLED, OFFICIAL_SHA256));
         assert_eq!(f, FIX_SHA256);
     }
+}
+
+/// Without `FREESURFER_HOME` (FS-2023) each quick case that succeeds gives the same text by default.
+#[test]
+fn without_an_installation_the_scripts_give_the_same() {
+    let mut n = 0;
+    for k in set(true) {
+        if let Some((with, without)) = cases::without_installation(k) {
+            assert_eq!(with, without, "case {k}");
+            n += 1;
+        }
+    }
+    println!("{n} cases");
+    assert!(n > 0);
 }
 
 /// Prints both values (on Linux x64: `cargo test --release --test fs_nucorrect_official --

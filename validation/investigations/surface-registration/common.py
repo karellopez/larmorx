@@ -52,15 +52,20 @@ TABLE = tuple(h for h, v in NEW.items() if v["table"])
 FILM = tuple(h for h, v in NEW.items() if v["film"])
 MSM_TABLE = tuple(h for h, v in NEW.items() if v["msm"] == "table")
 MSM_FILM = tuple(h for h, v in NEW.items() if v["msm"] and v["film"])
+#: Fifty people whose parcels were drawn by hand (``drawn_heads.py``).
+DRAWN = json.loads((HERE / "drawn_heads.json").read_text(encoding="utf-8"))["heads"]
+MSM_DRAWN = tuple(h for h, v in DRAWN.items() if v["msm"])
 HEMIS = ("L", "R")
 FS_HEMI = {"L": "lh", "R": "rh"}
 RADIUS = 100.0
 
 
 def named(names: list[str] | None) -> list[str]:
-    """Heads by name, or by the name of a group: ``new``, ``table``, ``film``, ``msm-table``, ``msm-film``."""
+    """Heads by name, or by the name of a group: ``new``, ``table``, ``film``, ``msm-table``, ``msm-film``,
+    ``drawn``, ``msm-drawn``."""
     groups = {"new": tuple(NEW), "table": TABLE, "film": FILM}
     groups |= {"msm-table": MSM_TABLE, "msm-film": MSM_FILM}
+    groups |= {"drawn": tuple(DRAWN), "msm-drawn": MSM_DRAWN}
     return [h for n in names or HEADS for h in groups.get(n, (n,))]
 
 

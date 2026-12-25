@@ -1,0 +1,827 @@
+{
+ "tools": [
+  "mri_convert",
+  "mri_info"
+ ],
+ "upstream": "FreeSurfer 8.2.0",
+ "status": "experimental",
+ "queue": "3.7-16, 3.7-17",
+ "commit": "a3fb0725a",
+ "date": "2026-12-24",
+ "platform": "Linux x86_64",
+ "golden": {
+  "cases": 240,
+  "skipped": 45,
+  "OFFICIAL_SHA256": "1050c4115159938a5d9a24b8d700b6fa7a53e19c9c50253732aa1490ac2c28f3",
+  "FIX_SHA256": "d6da3d35803366f75891fbe6038cdec1e3cf5f97ecb2e03086a81268a79d6588"
+ },
+ "plain": {
+  "mode": "reproduce",
+  "files": 716,
+  "calls": {
+   "mri_convert @ o.mgz": {
+    "crash_known": 2,
+    "never_set": 2,
+    "same": 712
+   },
+   "mri_info @": {
+    "crash_known": 2,
+    "same": 714
+   }
+  },
+  "all": {
+   "crash_known": 4,
+   "never_set": 2,
+   "same": 1426
+  },
+  "defects_noted": {
+   "DCM-01": 16,
+   "DCM-05": 18,
+   "DCM-09": 20,
+   "DCM-10": 4,
+   "DCM-11": 16,
+   "DCM-12": 16,
+   "DCM-18": 13,
+   "DCM-19": 4,
+   "DCM-24": 52,
+   "DCM-26": 8,
+   "DCM-28": 8,
+   "DCM-34": 4,
+   "DCM-47": 56,
+   "DCM-49": 4,
+   "DCM-55": 56,
+   "DCM-56": 6,
+   "DCM-57": 12,
+   "DCM-59": 24,
+   "DCM-61": 10,
+   "DCM-75": 16,
+   "DCM-77": 10,
+   "DCM-78": 96,
+   "FS-01": 118,
+   "FS-2105": 6,
+   "FS-2110": 116,
+   "FS-2116": 2,
+   "FS-2118": 376,
+   "FS-2119": 8,
+   "FS-225": 8,
+   "FS-240": 2,
+   "FS-241": 2,
+   "FS-245": 2,
+   "FS-719": 2
+  }
+ },
+ "options": {
+  "mode": "reproduce",
+  "files": 434,
+  "calls": {
+   "mri_convert --dcm2niix-no-ForceStackSameSeries @ o.mgz": {
+    "crash_known": 1,
+    "never_set": 1,
+    "same": 432
+   },
+   "mri_convert --dcm2niix-opts v=1 @ o.nii.gz": {
+    "crash_known": 1,
+    "never_set": 26,
+    "same": 407
+   },
+   "mri_convert --dcm2niix-opts m=2,v=2,i=y,p=n @ o.mgz": {
+    "crash_known": 1,
+    "never_set": 49,
+    "same": 384
+   },
+   "mri_convert --dcm2niix-singlefile @ o.mgz": {
+    "crash_known": 1,
+    "never_set": 1,
+    "same": 432
+   },
+   "mri_convert --dcm2niix-info-dump i.txt -siemens-ascii-dump -siemens-ascii-alt-dump @ o.mgz": {
+    "crash": 48,
+    "crash_known": 1,
+    "never_set": 1,
+    "same": 384
+   },
+   "mri_convert -dcm2niix-createBIDS --dcm2niix-outdir . @ o.mgz": {
+    "crash_known": 1,
+    "never_set": 1,
+    "same": 432
+   },
+   "mri_convert --dcm2niix-opts b=y,ba=n,f=%f_%p_%t,t=y,o=. @ o.mgz": {
+    "crash_known": 1,
+    "never_set": 1,
+    "same": 432
+   },
+   "mri_convert --dcm2niix-opts x=y @ o.mgz": {
+    "crash_known": 1,
+    "never_set": 1,
+    "same": 432
+   },
+   "mri_convert -nth 0 @ o.mgz": {
+    "crash_known": 1,
+    "never_set": 1,
+    "same": 432
+   },
+   "mri_convert -it dicom @ o.mgz": {
+    "crash_known": 1,
+    "never_set": 2,
+    "same": 431
+   },
+   "mri_convert -it siemens_dicom @ o.mgz": {
+    "crash_known": 1,
+    "never_set": 2,
+    "same": 431
+   },
+   "NII_RESCALE_OFF=1 mri_convert @ o.mgz": {
+    "crash_known": 1,
+    "never_set": 1,
+    "same": 432
+   },
+   "mri_convert --no-rescale-dicom --bvec-scanner @ o.mgz": {
+    "crash_known": 1,
+    "never_set": 1,
+    "same": 432
+   },
+   "mri_convert -vs 4 4 4 @ o.mgz": {
+    "crash": 1,
+    "crash_known": 1,
+    "never_set": 2,
+    "same": 430
+   },
+   "mri_convert --out_orientation RAS -odt float @ o.nii": {
+    "crash_known": 1,
+    "never_set": 27,
+    "same": 406
+   },
+   "mri_convert --first-dicom f.txt @ o.mgz": {
+    "crash_known": 1,
+    "never_set": 1,
+    "same": 432
+   },
+   "mri_convert --split @ o.mgz": {
+    "crash_known": 1,
+    "never_set": 1,
+    "same": 432
+   },
+   "mri_convert -ro @ --in_info": {
+    "crash_known": 1,
+    "same": 433
+   }
+  },
+  "all": {
+   "crash": 49,
+   "crash_known": 18,
+   "never_set": 119,
+   "same": 7626
+  },
+  "defects_noted": {
+   "DCM-01": 69,
+   "DCM-05": 89,
+   "DCM-09": 90,
+   "DCM-10": 18,
+   "DCM-11": 72,
+   "DCM-12": 164,
+   "DCM-18": 127,
+   "DCM-19": 18,
+   "DCM-24": 250,
+   "DCM-26": 40,
+   "DCM-28": 68,
+   "DCM-34": 18,
+   "DCM-47": 293,
+   "DCM-49": 17,
+   "DCM-55": 304,
+   "DCM-56": 17,
+   "DCM-57": 46,
+   "DCM-59": 90,
+   "DCM-61": 18,
+   "DCM-67": 89,
+   "DCM-68": 12,
+   "DCM-70": 12,
+   "DCM-74": 28,
+   "DCM-75": 72,
+   "DCM-76": 22,
+   "DCM-77": 55,
+   "DCM-78": 409,
+   "FS-01": 230,
+   "FS-2103": 5,
+   "FS-2105": 12,
+   "FS-2110": 825,
+   "FS-2111": 48,
+   "FS-2112": 284,
+   "FS-2117": 229,
+   "FS-2118": 1866,
+   "FS-2119": 54,
+   "FS-2120": 28,
+   "FS-2121": 59,
+   "FS-2122": 345,
+   "FS-225": 48
+  }
+ },
+ "programs": {
+  "mode": "reproduce",
+  "files": 4,
+  "calls": {
+   "mri_binarize --i @ --min 10 --o o.mgz": {
+    "same": 4
+   },
+   "mri_concat @ --mean --o o.mgz": {
+    "crash": 4
+   },
+   "mri_convert --no-dcm2niix @ o.mgz": {
+    "same": 4
+   },
+   "mri_diff @ @": {
+    "crash": 4
+   },
+   "mri_vol2vol --mov @ --targ @ --regheader --o o.mgz": {
+    "same": 4
+   },
+   "mri_vol2vol --mov @ --targ $FREESURFER_HOME/average/mni305.cor.mgz --regheader --o o.mgz": {
+    "same": 4
+   },
+   "mri_mask @ @ o.mgz": {
+    "crash": 4
+   },
+   "mris_calc -o o.mgz @ mul 2": {
+    "same": 4
+   },
+   "mri_segstats --i @ --seg @ --sum s.txt": {
+    "crash": 4
+   },
+   "mri_normalize -n 1 @ o.mgz": {
+    "crash_known": 1,
+    "same": 3
+   },
+   "lta_convert --inlta identity.nofile --src @ --trg $FREESURFER_HOME/average/mni305.cor.mgz --outlta o.lta": {
+    "same": 4
+   },
+   "mri_info --vox2ras --tr --te --ti --flip_angle --dim --res --orientation @": {
+    "same": 4
+   },
+   "mri_robust_register --mov @ --dst $FREESURFER_HOME/average/mni305.cor.mgz --lta o.lta --satit --maxit 1": {
+    "same": 4
+   },
+   "mri_coreg --mov @ --ref $FREESURFER_HOME/average/mni305.cor.mgz --reg o.lta --dof 3 --ftol .1 --linmintol .1 --nitersmax 1 --sep 8": {
+    "never_set": 4
+   },
+   "AntsDenoiseImageFs -i @ -o o.mgz": {
+    "same": 4
+   },
+   "mri_add_xform_to_header none.xfm @ o.mgz": {
+    "same": 4
+   },
+   "mri_fill @ o.mgz": {
+    "crash_known": 2,
+    "same": 2
+   },
+   "mri_pretess @ 255 @ o.mgz": {
+    "crash": 4
+   },
+   "mri_edit_wm_with_aseg @ @ @ o.mgz": {
+    "same": 4
+   },
+   "mri_convert @/ o.mgz": {
+    "same": 4
+   },
+   "mri_info @/": {
+    "same": 4
+   },
+   "mri_convert @#0 o.mgz": {
+    "same": 4
+   },
+   "mri_convert @#0:1 o.mgz": {
+    "same": 4
+   },
+   "mri_convert @@dicom o.mgz": {
+    "same": 4
+   },
+   "mri_convert -it cor @ o.mgz": {
+    "same": 4
+   },
+   "mri_convert --in_info @ o.mgz": {
+    "same": 4
+   },
+   "mri_convert --in_stats @ o.mgz": {
+    "same": 4
+   },
+   "mri_convert --dcm2niix-dicom-flist @/ @ o.mgz": {
+    "same": 4
+   },
+   "mri_convert -zgez @ o.mgz": {
+    "same": 4
+   },
+   "mri_convert -oi -oc 1 2 3 @ o.mgz": {
+    "crash": 1,
+    "same": 3
+   },
+   "mri_convert --dcm2niix-opts f=a/%d,b=y,o=. @ o.mgz": {
+    "same": 4
+   },
+   "mri_convert -dicomread0 @ o.img": {
+    "same": 4
+   },
+   "mri_convert @ o.mnc": {
+    "same": 4
+   },
+   "mri_convert -f 0 @ o.mgz": {
+    "crash": 1,
+    "same": 3
+   },
+   "mri_convert --mid-frame @ o.mgz": {
+    "crash": 1,
+    "same": 3
+   },
+   "mri_convert -vs 2 2 2 @ o.mgz": {
+    "crash": 1,
+    "same": 3
+   }
+  },
+  "all": {
+   "crash": 24,
+   "crash_known": 3,
+   "never_set": 4,
+   "same": 113
+  },
+  "defects_noted": {
+   "DCM-01": 29,
+   "DCM-05": 29,
+   "DCM-10": 29,
+   "DCM-67": 1,
+   "DCM-74": 1,
+   "FS-01": 31,
+   "FS-04": 1,
+   "FS-1284": 4,
+   "FS-1294": 1,
+   "FS-2103": 4,
+   "FS-2105": 15,
+   "FS-2106": 20,
+   "FS-2113": 4,
+   "FS-2139": 2,
+   "FS-2142": 3,
+   "FS-461": 2,
+   "FS-53": 4,
+   "FS-590": 1,
+   "FS-600": 1
+  }
+ },
+ "made": {
+  "mode": "reproduce",
+  "files": 1300,
+  "calls": {
+   "mri_convert @ o.mgz": {
+    "crash_known": 1,
+    "never_set": 11,
+    "same": 1288
+   }
+  },
+  "all": {
+   "crash_known": 1,
+   "never_set": 11,
+   "same": 1288
+  },
+  "defects_noted": {
+   "DCM-01": 17,
+   "DCM-05": 2,
+   "DCM-08": 58,
+   "DCM-10": 11,
+   "DCM-11": 4,
+   "DCM-17": 1,
+   "DCM-18": 79,
+   "DCM-21": 3,
+   "DCM-23": 1,
+   "DCM-24": 12,
+   "DCM-47": 29,
+   "DCM-48": 16,
+   "DCM-49": 43,
+   "DCM-55": 92,
+   "DCM-56": 30,
+   "DCM-57": 118,
+   "DCM-58": 53,
+   "DCM-59": 105,
+   "DCM-60": 13,
+   "DCM-77": 15,
+   "DCM-78": 146,
+   "FS-01": 2,
+   "FS-2107": 14,
+   "FS-2110": 178,
+   "FS-2118": 6,
+   "FS-2119": 48,
+   "FS-2123": 11,
+   "FS-2124": 2,
+   "FS-841": 2
+  }
+ },
+ "fix": {
+  "mode": "fix",
+  "files": 716,
+  "calls": {
+   "mri_convert @ o.mgz": {
+    "noted": 305,
+    "same": 411
+   },
+   "mri_info @": {
+    "noted": 356,
+    "same": 360
+   }
+  },
+  "all": {
+   "noted": 661,
+   "same": 771
+  },
+  "defects_noted": {
+   "DCM-01": 16,
+   "DCM-05": 18,
+   "DCM-09": 20,
+   "DCM-10": 4,
+   "DCM-11": 16,
+   "DCM-12": 16,
+   "DCM-18": 13,
+   "DCM-19": 4,
+   "DCM-24": 52,
+   "DCM-26": 8,
+   "DCM-28": 8,
+   "DCM-47": 48,
+   "DCM-49": 4,
+   "DCM-55": 56,
+   "DCM-56": 6,
+   "DCM-57": 12,
+   "DCM-59": 24,
+   "DCM-61": 10,
+   "DCM-75": 16,
+   "DCM-77": 26,
+   "DCM-78": 96,
+   "FS-01": 112,
+   "FS-2104": 1,
+   "FS-2105": 6,
+   "FS-2110": 114,
+   "FS-2116": 2,
+   "FS-2118": 376,
+   "FS-2119": 8,
+   "FS-2124": 4,
+   "FS-225": 8,
+   "FS-232": 2,
+   "FS-237": 2,
+   "FS-240": 2
+  }
+ },
+ "places": {
+  "FreeSurfer": {
+   "yes": 2959,
+   "voxels set straight": 1180,
+   "voxels set straight, wrong": 4660,
+   "no volume": 188,
+   "elsewhere": 54,
+   "no": 75
+  },
+  "larmorx": {
+   "yes": 3135,
+   "voxels set straight": 12121,
+   "voxels set straight, wrong": 10,
+   "no volume": 87,
+   "elsewhere": 54,
+   "no": 3
+  }
+ },
+ "places-made": {
+  "FreeSurfer": {
+   "yes": 3254,
+   "voxels set straight": 2917,
+   "voxels set straight, wrong": 14172,
+   "no": 815,
+   "elsewhere": 87,
+   "no volume": 540,
+   "other values": 9
+  },
+  "larmorx": {
+   "yes": 4985,
+   "voxels set straight": 9163,
+   "voxels set straight, wrong": 0,
+   "no": 8
+  }
+ },
+ "gradients": {
+  "series": 14,
+  "off": 0,
+  "by": [
+   [
+    "dcm_qa_philips/In/Vanderbilt_2018/601_WIP_dti_ax",
+    "Philips Medical Systems",
+    "voxel",
+    15,
+    0.0
+   ],
+   [
+    "dcm_qa_toshiba/In/Galan/10006_DTI_ALL_20d",
+    "TOSHIBA",
+    "voxel",
+    12,
+    0.0
+   ],
+   [
+    "dcm_qa_toshiba/In/Galan/6006_DTI_SAG_30d",
+    "TOSHIBA",
+    "voxel",
+    12,
+    0.0
+   ],
+   [
+    "dcm_qa_toshiba/In/Galan/7006_DTI_ortho",
+    "TOSHIBA",
+    "voxel",
+    12,
+    0.0
+   ],
+   [
+    "dcm_qa_toshiba/In/Galan/8006_DTI_AX_30d",
+    "TOSHIBA",
+    "voxel",
+    12,
+    0.0
+   ],
+   [
+    "dcm_qa_toshiba/In/Galan/9006_DTI_COR_20d",
+    "TOSHIBA",
+    "voxel",
+    12,
+    0.0
+   ],
+   [
+    "dcm_qa_xa30/In/10_DWI_dir80_PA",
+    "Siemens Healthineers",
+    "voxel",
+    20,
+    0.0
+   ],
+   [
+    "dcm_qa_xa30/In/17_DWI_dir80_AP",
+    "Siemens Healthineers",
+    "voxel",
+    20,
+    0.0
+   ],
+   [
+    "dcm_qa_xa60/In/XA60/DICOM/24100413/39280000",
+    "Siemens Healthineers",
+    "voxel",
+    6,
+    0.0
+   ],
+   [
+    "dcm_qa_xa60/In/XA60/DICOM/24100413/39280000",
+    "Siemens Healthineers",
+    "voxel",
+    6,
+    0.0
+   ],
+   [
+    "dcm_qa_xa60/In/XA60/DICOM/24100413/39280000",
+    "Siemens Healthineers",
+    "voxel",
+    6,
+    0.0
+   ],
+   [
+    "dcm_qa_xa60/In/XA60/DICOM/24100413/39280000",
+    "Siemens Healthineers",
+    "voxel",
+    6,
+    0.0
+   ],
+   [
+    "dcm_qa_xa60/In/XA61/DICOM/24100310/14440000",
+    "Siemens Healthineers",
+    "voxel",
+    6,
+    0.0
+   ],
+   [
+    "dcm_qa_xa60/In/XA61/DICOM/24100310/14440000",
+    "Siemens Healthineers",
+    "voxel",
+    6,
+    0.0
+   ]
+  ]
+ },
+ "gradients-official": {
+  "series": 14,
+  "off": 1,
+  "by": [
+   [
+    "dcm_qa_philips/In/Vanderbilt_2018/601_WIP_dti_ax",
+    "Philips Medical Systems",
+    "scanner",
+    15,
+    24.09
+   ],
+   [
+    "dcm_qa_toshiba/In/Galan/10006_DTI_ALL_20d",
+    "TOSHIBA",
+    "voxel",
+    12,
+    0.0
+   ],
+   [
+    "dcm_qa_toshiba/In/Galan/6006_DTI_SAG_30d",
+    "TOSHIBA",
+    "voxel",
+    12,
+    0.0
+   ],
+   [
+    "dcm_qa_toshiba/In/Galan/7006_DTI_ortho",
+    "TOSHIBA",
+    "voxel",
+    12,
+    0.0
+   ],
+   [
+    "dcm_qa_toshiba/In/Galan/8006_DTI_AX_30d",
+    "TOSHIBA",
+    "voxel",
+    12,
+    0.0
+   ],
+   [
+    "dcm_qa_toshiba/In/Galan/9006_DTI_COR_20d",
+    "TOSHIBA",
+    "voxel",
+    12,
+    0.0
+   ],
+   [
+    "dcm_qa_xa30/In/10_DWI_dir80_PA",
+    "Siemens Healthineers",
+    "voxel",
+    20,
+    0.0
+   ],
+   [
+    "dcm_qa_xa30/In/17_DWI_dir80_AP",
+    "Siemens Healthineers",
+    "voxel",
+    20,
+    0.0
+   ],
+   [
+    "dcm_qa_xa60/In/XA60/DICOM/24100413/39280000",
+    "Siemens Healthineers",
+    "voxel",
+    6,
+    0.0
+   ],
+   [
+    "dcm_qa_xa60/In/XA60/DICOM/24100413/39280000",
+    "Siemens Healthineers",
+    "voxel",
+    6,
+    0.0
+   ],
+   [
+    "dcm_qa_xa60/In/XA60/DICOM/24100413/39280000",
+    "Siemens Healthineers",
+    "voxel",
+    6,
+    0.0
+   ],
+   [
+    "dcm_qa_xa60/In/XA60/DICOM/24100413/39280000",
+    "Siemens Healthineers",
+    "voxel",
+    6,
+    0.0
+   ],
+   [
+    "dcm_qa_xa60/In/XA61/DICOM/24100310/14440000",
+    "Siemens Healthineers",
+    "voxel",
+    6,
+    0.0
+   ],
+   [
+    "dcm_qa_xa60/In/XA61/DICOM/24100310/14440000",
+    "Siemens Healthineers",
+    "voxel",
+    6,
+    0.0
+   ]
+  ]
+ },
+ "heads": {
+  "load": 51.0888671875,
+  "rounds": 3,
+  "heads": {
+   "6_T1_mprage_ns_sag_p2": {
+    "what": "a T1-weighted head",
+    "files": 192,
+    "seconds": {
+     "FreeSurfer": {
+      "1": 2.56,
+      "4": 2.17
+     },
+     "larmorx": {
+      "1": 1.86,
+      "4": 1.7
+     }
+    },
+    "memory_mib": {
+     "FreeSurfer": {
+      "1": 56.2,
+      "4": 56.2
+     },
+     "larmorx": {
+      "1": 35.7,
+      "4": 36.1
+     }
+    },
+    "recon_all": {
+     "status": {
+      "official": 0,
+      "reproduce": 0,
+      "fix": 0
+     },
+     "volumes": [
+      "orig.mgz",
+      "orig/001.mgz",
+      "rawavg.mgz"
+     ],
+     "reproduce": "SAME",
+     "fix": "SAME"
+    }
+   },
+   "5_HCP_T1": {
+    "what": "the HCP's T1-weighted protocol",
+    "files": 208,
+    "seconds": {
+     "FreeSurfer": {
+      "1": 3.28,
+      "4": 3.41
+     },
+     "larmorx": {
+      "1": 2.65,
+      "4": 2.71
+     }
+    },
+    "memory_mib": {
+     "FreeSurfer": {
+      "1": 84.5,
+      "4": 84.5
+     },
+     "larmorx": {
+      "1": 50.1,
+      "4": 51.0
+     }
+    },
+    "recon_all": {
+     "status": {
+      "official": 0,
+      "reproduce": 0,
+      "fix": 0
+     },
+     "volumes": [
+      "orig.mgz",
+      "orig/001.mgz",
+      "rawavg.mgz"
+     ],
+     "reproduce": "SAME",
+     "fix": "SAME"
+    }
+   },
+   "7_T1_memprage_5": {
+    "what": "several echoes",
+    "files": 960,
+    "seconds": {
+     "FreeSurfer": {
+      "1": 15.32,
+      "4": 12.37
+     },
+     "larmorx": {
+      "1": 9.89,
+      "4": 9.77
+     }
+    },
+    "memory_mib": {
+     "FreeSurfer": {
+      "1": 255.6,
+      "4": 255.6
+     },
+     "larmorx": {
+      "1": 145.2,
+      "4": 145.1
+     }
+    },
+    "recon_all": {
+     "status": {
+      "official": 1,
+      "reproduce": 1,
+      "fix": 1
+     },
+     "volumes": [
+      "orig/001.mgz"
+     ],
+     "reproduce": "SAME",
+     "fix": "SAME"
+    }
+   }
+  },
+  "load_after": 46.39208984375
+ }
+}

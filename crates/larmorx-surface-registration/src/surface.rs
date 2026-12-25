@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A person's or a template's surface: positions, triangles, and GIFTI files of them.
+//! A person's or a template's surface: positions, triangles, and their files: GIFTI, and FreeSurfer's
+//! own (`?h.sphere`, `?h.sulc`), read by larmorx's clean room of them.
 
 use std::path::Path;
 
 use larmorx_core::cfmt::Silent;
-use larmorx_core::defects::Notices;
+use larmorx_core::defects::{Notices, UpstreamDefects};
+use larmorx_fs_core::{Environment, Process};
 use larmorx_io::gifti::{CoordSystem, DataArray, Gifti, GiftiImage, Gifticlib, NvPairs};
 
 use crate::Error;
+use crate::standard::Hemisphere;
 use crate::vec3::{V3, cross, dot, sub, unit};
 
 const POINTSET: i32 = 1008;
@@ -29,14 +32,50 @@ pub struct Surface {
     pub structure: String,
 }
 
-fn read(path: &Path) -> Result<GiftiImage, Error> {
+/// What a file is, by its first three bytes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    /// FreeSurfer's triangles or quadrangles.
+    Surface,
+    /// FreeSurfer's one value a vertex (`?h.sulc`, `?h.curv`, `?h.thickness`).
+    Values,
+    /// Anything else, taken for GIFTI.
+    Other,
+}
+
+fn kind(path: &Path) -> Result<Kind, Error> {
+    use std::io::Read;
     let bad = |m: &str| Error::File(path.display().to_string(), m.to_owned());
     if !path.is_file() {
         return Err(bad("no such file"));
     }
+    let mut start = Vec::new();
+    std::fs::File::open(path)
+        .and_then(|f| f.take(3).read_to_end(&mut start))
+        .map_err(|e| bad(&e.to_string()))?;
+    Ok(match start[..] {
+        [0xff, 0xff, 0xfe | 0xfd] => Kind::Surface,
+        [0xff, 0xff, 0xff] => Kind::Values,
+        _ => Kind::Other,
+    })
+}
+
+/// Whether the file is FreeSurfer's own value file: its sulcal depth and its curvature grow into the
+/// sulci.
+pub fn is_freesurfer_map(path: &Path) -> bool {
+    matches!(kind(path), Ok(Kind::Values))
+}
+
+/// A run of FreeSurfer's readers that says nothing.
+fn silent() -> Process {
+    Process::silent(Environment::new(), UpstreamDefects::Fix)
+}
+
+fn read(path: &Path) -> Result<GiftiImage, Error> {
+    let bad = |m: &str| Error::File(path.display().to_string(), m.to_owned());
     Gifti::new()
         .read_image(path, true, &Gifticlib, &mut Silent, &mut Notices::default())
-        .ok_or_else(|| bad("not a GIFTI file"))
+        .ok_or_else(|| bad("neither a GIFTI file nor one of FreeSurfer's"))
 }
 
 /// An array's values, whatever it stores them as (`per` numbers for each item).
@@ -76,8 +115,45 @@ fn values(path: &Path, a: &DataArray, per: usize) -> Result<Vec<f64>, Error> {
 }
 
 impl Surface {
-    /// The surface of a GIFTI file.
+    /// The surface of a GIFTI file or of one of FreeSurfer's. Where the file does not say which
+    /// part of the brain it is, its name may (`lh.sphere`).
     pub fn read(path: &Path) -> Result<Surface, Error> {
+        let mut surface = match kind(path)? {
+            Kind::Surface => Surface::read_freesurfer(path)?,
+            Kind::Values => {
+                return Err(Error::File(
+                    path.display().to_string(),
+                    "one value a vertex, not a surface".to_owned(),
+                ));
+            }
+            Kind::Other => Surface::read_gifti(path)?,
+        };
+        if surface.structure.is_empty()
+            && let Some(half) = Hemisphere::of_name(path)
+        {
+            surface.structure = half.structure().to_owned();
+        }
+        surface.check(&path.display().to_string())?;
+        Ok(surface)
+    }
+
+    fn read_freesurfer(path: &Path) -> Result<Surface, Error> {
+        let name = path.to_string_lossy();
+        let read = larmorx_fs_surf::read::read_contents(&mut silent(), name.as_bytes());
+        let Ok(Some(s)) = read else {
+            return Err(Error::File(
+                path.display().to_string(),
+                "FreeSurfer's surface in it cannot be read".to_owned(),
+            ));
+        };
+        Ok(Surface {
+            points: s.position.triples().map(|p| p.map(f64::from)).collect(),
+            faces: s.mesh.faces().to_vec(),
+            structure: String::new(),
+        })
+    }
+
+    fn read_gifti(path: &Path) -> Result<Surface, Error> {
         let image = read(path)?;
         let find = |intent: i32, what: &str| {
             image
@@ -90,7 +166,7 @@ impl Surface {
         let positions = find(POINTSET, "positions")?;
         let xyz = values(path, positions, 3)?;
         let tri = values(path, find(TRIANGLE, "triangles")?, 3)?;
-        let surface = Surface {
+        Ok(Surface {
             points: xyz.as_chunks::<3>().0.to_vec(),
             faces: tri
                 .as_chunks::<3>()
@@ -99,9 +175,7 @@ impl Surface {
                 .map(|f| f.map(|v| v as u32))
                 .collect(),
             structure: structure(&[&positions.meta, &image.meta]),
-        };
-        surface.check(&path.display().to_string())?;
-        Ok(surface)
+        })
     }
 
     /// That every triangle names vertices the surface has, and every position is a number.
@@ -314,8 +388,29 @@ pub fn change(before: &[V3], after: &[V3], faces: &[[u32; 3]]) -> Change {
     }
 }
 
-/// The values of a GIFTI map (its first array).
+/// The values of a map, one a vertex: of a GIFTI file (its first array) or of FreeSurfer's own.
 pub fn read_map(path: &Path) -> Result<Vec<f64>, Error> {
+    match kind(path)? {
+        Kind::Values => {
+            let name = path.to_string_lossy();
+            let image = silent().curv_read(name.as_bytes(), true).ok().flatten();
+            let Some(bytes) = image.and_then(|m| m.voxels) else {
+                return Err(Error::File(
+                    path.display().to_string(),
+                    "FreeSurfer's values in it cannot be read".to_owned(),
+                ));
+            };
+            let values = bytes.as_chunks::<4>().0.iter();
+            return Ok(values.map(|b| f64::from(f32::from_le_bytes(*b))).collect());
+        }
+        Kind::Surface => {
+            return Err(Error::File(
+                path.display().to_string(),
+                "a surface, not a map".to_owned(),
+            ));
+        }
+        Kind::Other => {}
+    }
     let image = read(path)?;
     match image.darray.first() {
         Some(Some(a)) => values(path, a, 1),
@@ -385,6 +480,54 @@ mod tests {
     }
 
     #[test]
+    fn freesurfers_own_files_are_read() {
+        let folder = tempfile::tempdir().unwrap();
+        // a tetrahedron, as `?h.sphere` holds one: big-endian, after two lines of text
+        let path = folder.path().join("rh.sphere");
+        let mut bytes = b"\xff\xff\xfecreated by nobody\n\n".to_vec();
+        for n in [4i32, 4] {
+            bytes.extend(n.to_be_bytes());
+        }
+        let points = [
+            [1.0f32, 1.0, 1.0],
+            [1.0, -1.0, -1.0],
+            [-1.0, 1.0, -1.0],
+            [-1.0, -1.0, 1.5],
+        ];
+        let faces = [[0i32, 1, 2], [0, 3, 1], [0, 2, 3], [1, 3, 2]];
+        bytes.extend(points.iter().flatten().flat_map(|v| v.to_be_bytes()));
+        bytes.extend(faces.iter().flatten().flat_map(|v| v.to_be_bytes()));
+        std::fs::write(&path, &bytes).unwrap();
+        let s = Surface::read(&path).unwrap();
+        assert_eq!(s.structure, "CortexRight");
+        assert_eq!(s.points, points.map(|p| p.map(f64::from)));
+        assert_eq!(s.faces, faces.map(|f| f.map(|v| v as u32)));
+        let map = folder.path().join("rh.sulc");
+        let mut bytes = b"\xff\xff\xff".to_vec();
+        for n in [4i32, 4, 1] {
+            bytes.extend(n.to_be_bytes());
+        }
+        let values = [0.5f32, -1.25, 3.0, -0.0];
+        bytes.extend(values.iter().flat_map(|v| v.to_be_bytes()));
+        std::fs::write(&map, &bytes).unwrap();
+        assert_eq!(read_map(&map).unwrap(), values.map(f64::from));
+        assert!(is_freesurfer_map(&map) && !is_freesurfer_map(&path));
+        // one for the other, and a file cut short
+        let error = read_map(&path).unwrap_err().to_string();
+        assert!(
+            error.ends_with("rh.sphere: a surface, not a map"),
+            "{error}"
+        );
+        let error = Surface::read(&map).unwrap_err().to_string();
+        assert!(
+            error.ends_with("one value a vertex, not a surface"),
+            "{error}"
+        );
+        std::fs::write(&path, &b"\xff\xff\xfecreated"[..]).unwrap();
+        assert!(Surface::read(&path).is_err());
+    }
+
+    #[test]
     fn a_wrong_file_is_named() {
         let folder = tempfile::tempdir().unwrap();
         let none = folder.path().join("none.surf.gii");
@@ -393,7 +536,10 @@ mod tests {
         let odd = folder.path().join("odd.surf.gii");
         std::fs::write(&odd, "not GIFTI").unwrap();
         let error = read_map(&odd).unwrap_err().to_string();
-        assert!(error.ends_with("odd.surf.gii: not a GIFTI file"), "{error}");
+        assert!(
+            error.ends_with("odd.surf.gii: neither a GIFTI file nor one of FreeSurfer's"),
+            "{error}"
+        );
         let bad = Surface {
             points: vec![[1.0, 0.0, 0.0]; 4],
             faces: vec![[0, 1, 9]],

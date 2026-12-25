@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mri_robust_template and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mri_robust_template"
+title = "the average of several volumes of a head"
+does = "Registers several volumes of a head to each other and averages them, and gives no weight to what differs between them."
+about = """
+Each volume is registered to the average of all, the average is made again, until neither moves: no volume is favoured. The registrations are
+`mri_robust_register`'s; `satit` or `sat` is needed.
+
+recon-all averages several T1-weighted images of a session with it, its longitudinal stream makes a subject's own template,
+fMRIPrep its anatomical reference."""
+spec = "specs/mri_robust_template.md"
+records = ["freesurfer-mri-robust-template"]
+returns = "The average (`output`)."
+example = """
+r = lx.freesurfer.mri_robust_template(["run-1_T1w.nii.gz", "run-2_T1w.nii.gz"], satit=True, average=1)
+r.output.data                                                          # the median of the two, registered
+"""
+
+[options]
+"--mov" = { is = "volume*: The volumes.", name = "volumes", main = true }
+"--template" = { is = "volume: The average.", name = "output", out = true, main = true }
+"--satit" = "flag: Finds how large a difference may be before it counts little."
+"--sat" = "float: That size instead: smaller leaves more out."
+"--average" = "int: How they are averaged: 0 the mean, 1 the median (it is), 2 and 3 Tukey's biweight."
+"--lta" = { is = "file*: The transforms, a file for each volume.", name = "transforms" }
+"--mapmov, --warp" = { is = "file*: The volumes on the average's grid, a file for each.", name = "mapmov" }
+"--mapmovhdr" = "file*: The volumes with their voxels as they were and the transform in the header, a file for each."
+"--weights" = "file*: How little each voxel counted, a file for each volume."
+"--oneminusw" = "flag: How much instead."
+"--masks" = "volume*: Only voxels where these are not 0, a mask for each volume."
+"--ixforms" = "file*: The transforms it starts from, a file for each volume."
+"--affine, -a" = "flag: Twelve parameters instead of a rigid transform's six."
+"--transonly" = "flag: Translations alone."
+"--iscale, -i" = "flag: The intensities may differ by a factor, which is found too."
+"--iscaleonly" = "flag: Those factors alone, and no transforms."
+"--iscalein" = "file*: The factors it starts from, a file for each volume."
+"--iscaleout" = "file*: The factors that were found, a file for each volume."
+"--inittp" = "int: The volume the first average is made on, from 1; 0: from all as they are; one is drawn without it."
+"--fixtp" = "flag: Registers the others to that volume, and does not average again."
+"--noit" = "flag: The first average alone."
+"--seed" = "int: The seed of that draw."
+"--cras" = "flag: The average's centre is the mean of the volumes'."
+"--maxit" = "int: The rounds over all volumes at most (5)."
+"--epsit" = "float: Ends when no transform changes by more than this (0.03)."
+"--pairmaxit" = "int: The rounds of each registration on each resolution at most (5)."
+"--pairepsit" = "float: The end of each registration (0.01)."
+"--highit" = "int: The rounds on the highest resolution at most."
+"--nomulti" = "flag: The highest resolution alone."
+"--subsample" = "int: Reads a part of the voxels where every side has more than this."
+"--leastsquares, -l" = "flag: Large differences count as they are."
+"--finalnearest" = "flag: The nearest voxels' values for the last average."
+"--conform" = "file: The average on recon-all's grid too, in this file."
+"--allow-diff-vox-size" = "flag: The volumes' voxels may be of different sizes."
+"--res-thresh" = "float: How far the voxels' sizes may differ and count as the same."
+"--frobnorm-thresh" = "float: How far the volumes' axes may."
+"--floattype" = "flag: Works in 32-bit numbers whatever the volumes' types."
+"--doubleprec" = "flag: Works in 64-bit numbers."
+"--vox2vox" = "flag: The files' matrices are between voxels; the same transforms."
+
+[left_out]
+"--threads" = "`n_threads`"
+"--test" = "the library's own tests"
+"--debug" = "what the program says and writes while it runs"
+"--help, --usage, -h, -u" = "FreeSurfer's texts"

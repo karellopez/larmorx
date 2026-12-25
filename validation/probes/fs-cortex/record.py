@@ -109,7 +109,7 @@ ABOUT = {
         "program": "mri_convert",
         "item": "3.7-14 and 3.7-15",
         "extent": "FreeSurfer's own DICOM loaders, `--no-dcm2niix`; FreeSurfer reads DICOM with dcm2niix "
-        "otherwise, which is not ported",
+        "otherwise: docs/validation/freesurfer-dicom-series.md",
         "replica": "crates-freesurfer/larmorx-freesurfer-io (src/dicomread/: the elements, the Siemens protocol, "
         "the Siemens loader, the general one, the oldest one) on larmorx_io::dicom, the larmorx-freesurfer "
         "program",

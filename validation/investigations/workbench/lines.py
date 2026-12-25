@@ -18,6 +18,7 @@ def main() -> None:
     parser.add_argument(
         "--random", nargs=2, type=int, metavar=("N", "SEED"), help="drawn lines instead"
     )
+    parser.add_argument("--by-value", action="store_true", help="judged as a clean room is")
     parser.add_argument("--keep", type=Path, help="copies the files of a wrong drawn line here")
     args = parser.parse_args()
     command = workbench.commands()[args.suite]
@@ -30,7 +31,7 @@ def main() -> None:
         for i in range(n):
             drawn: list[str] = []
             at = workbench.Folder(lambda where, drawn=drawn: drawn.append(command.draw(rng, where)))
-            found = workbench.compare_lines(command, drawn, at, how)
+            found = workbench.compare_lines(command, drawn, at, how, by_value=args.by_value)
             if found and args.keep:
                 shutil.copytree(at.given, args.keep / f"{seed}-{i}")
             wrong += [f"[{i}] {x}" for x in found]
@@ -40,7 +41,9 @@ def main() -> None:
         for name in args.groups or command.groups:
             wrong += [
                 f"{name}: {x}"
-                for x in workbench.compare_lines(command, command.groups[name][1], at, how)
+                for x in workbench.compare_lines(
+                    command, command.groups[name][1], at, how, by_value=args.by_value
+                )
             ]
         at.close()
     print("\n".join(x[:400] for x in wrong[:25]))

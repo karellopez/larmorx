@@ -33,6 +33,7 @@ pub mod maps;
 pub mod register;
 pub mod rotation;
 pub mod solve;
+pub mod standard;
 pub mod surface;
 pub mod untangle;
 mod vec3;

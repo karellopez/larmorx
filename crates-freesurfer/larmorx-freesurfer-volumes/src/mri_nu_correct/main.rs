@@ -40,7 +40,7 @@
 //! `sources.csh`'s macOS branch (`SetUpFreeSurfer.csh`), the texts of `date` in locales other
 //! than C.
 
-use larmorx_core::defects::{FS_1343, FS_1344};
+use larmorx_core::defects::{FS_1343, FS_1344, FS_2233};
 use larmorx_freesurfer_core::help_xml::output_help;
 use larmorx_freesurfer_core::run::Settings;
 
@@ -258,12 +258,7 @@ pub fn main(sh: &mut Sh, args: &[String]) -> Flow {
         return Err(1);
     }
     // source $FREESURFER_HOME/sources.csh (its macOS branch only)
-    let fsh = sh.var_or_stop("FREESURFER_HOME")?;
-    sh.check_name("FREESURFER_HOME", &fsh);
-    let sources = format!("{fsh}/sources.csh");
-    if !sh.exists(&sources) {
-        return sh.stop(&format!("{sources}: No such file or directory."));
-    }
+    let fsh = sh.home(true)?;
     parse_args(sh, args, &mut o)?;
     check_params(sh, &o)?;
     let invol = o.invol.clone().unwrap_or_default();
@@ -285,7 +280,8 @@ pub fn main(sh: &mut Sh, args: &[String]) -> Flow {
     let pwd = sh.pwd();
     tee_line(sh, &lf, &pwd);
     // `which mri_nu_correct.mni`: the script as FreeSurfer's installation holds it
-    tee_line(sh, &lf, &format!("{fsh}/bin/{NAME}"));
+    let script = crate::seg2cc::main::dollar0(sh, &fsh, NAME);
+    tee_line(sh, &lf, &script);
     sh.tee_echo(&lf, args);
     sh.tee_say(&lf, &format!("nIters {}", o.niters));
     sh.tee_echo(&lf, &[VERSION.to_owned()]);
@@ -361,7 +357,16 @@ pub fn main(sh: &mut Sh, args: &[String]) -> Flow {
                 numnc.clone(),
             ];
             if let Some(m) = &maskvol {
-                cmd.push(s("-x"));
+                // FS-2233: the program's option for a mask is `-m`; FreeSurfer's script gives `-x`, which it refuses
+                sh.notice(
+                    &FS_2233,
+                    if sh.reproduce() {
+                        "mri_nu_correct.mni --mask with N4: the mask is given as -x, which AntsN4BiasFieldCorrectionFs does not know: status 1, as in FreeSurfer"
+                    } else {
+                        "mri_nu_correct.mni --mask with N4: the mask is given to AntsN4BiasFieldCorrectionFs (FreeSurfer's script always ends here, with status 1)"
+                    },
+                );
+                cmd.push(s(if sh.reproduce() { "-x" } else { "-m" }));
                 cmd.push(m.clone());
             }
             if o.char_convert {

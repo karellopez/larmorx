@@ -1194,6 +1194,7 @@ pub fn error_text(err: i32) -> Option<&'static str> {
 }
 
 #[doc(hidden)]
+pub mod deflate;
 pub mod streams;
 
 #[cfg(test)]

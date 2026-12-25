@@ -156,8 +156,7 @@ pub fn main(sh: &mut Sh, args: &[String]) -> Flow {
         sh.check_name("the argument", a);
     }
     // if(-e $FREESURFER_HOME/sources.csh) source ...: nothing on Linux
-    let fsh = sh.var_or_stop("FREESURFER_HOME")?;
-    sh.check_name("FREESURFER_HOME", &fsh);
+    let fsh = sh.home(false)?;
     // if($?FS_GII == 0) setenv FS_GII ""
     let fs_gii = match sh.var("FS_GII") {
         Some(v) => v,
@@ -279,7 +278,7 @@ pub fn main(sh: &mut Sh, args: &[String]) -> Flow {
     words.extend(args.iter().cloned());
     sh.tee_echo(&lf, &words);
     sh.tee_say(&lf, "");
-    let (_, stamp) = sh.cat(&format!("{fsh}/build-stamp.txt"));
+    let stamp = sh.build_stamp(&fsh);
     sh.tee(&lf, &stamp);
     sh.tee_echo(&lf, &[VERSION.to_owned()]);
     let u = sh.uname_a();

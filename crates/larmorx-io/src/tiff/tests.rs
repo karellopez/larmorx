@@ -17,12 +17,30 @@ fn opts(mode: UpstreamDefects) -> Options {
 }
 
 /// A read transcript with the folder's path taken out of the messages.
+/// `text` with the file `path` named without its folder. One of libtiff's messages prints only
+/// the first 100 bytes of the name, which a long temporary folder fills.
+fn named_alone(text: &str, path: &std::path::Path) -> String {
+    let (full, name) = (
+        path.to_str().expect("path"),
+        path.file_name().and_then(|n| n.to_str()).expect("a name"),
+    );
+    let text = text.replace(full, name);
+    let mut end = full.len().min(100);
+    while !full.is_char_boundary(end) {
+        end -= 1;
+    }
+    if end < full.len() {
+        text.replace(&full[..end], name)
+    } else {
+        text
+    }
+}
+
 fn read_text(dir: &std::path::Path, name: &str, mode: UpstreamDefects) -> String {
     let p = dir.join(name);
     cases::reset_thread_state();
     let (out, err, ids, unp) = cases::port_read(p.to_str().expect("path"), opts(mode));
-    let prefix = format!("{}{}", dir.display(), std::path::MAIN_SEPARATOR);
-    format!("{out}--\n{}--\n{ids:?} {unp:?}\n", err.replace(&prefix, ""))
+    format!("{out}--\n{}--\n{ids:?} {unp:?}\n", named_alone(&err, &p))
 }
 
 #[test]
@@ -256,9 +274,8 @@ fn generated_files_digest() {
             &c,
             opts(UpstreamDefects::Reproduce),
         );
-        let prefix = format!("{}{}", dir.path().display(), std::path::MAIN_SEPARATOR);
         all.extend_from_slice(out.as_bytes());
-        all.extend_from_slice(err.replace(&prefix, "").as_bytes());
+        all.extend_from_slice(named_alone(&err, &p).as_bytes());
         all.extend_from_slice(format!("{ids:?}").as_bytes());
         all.extend_from_slice(&std::fs::read(&p).expect("written"));
     }
@@ -379,7 +396,6 @@ fn scanlines_read_into_no_buffer() {
 #[test]
 fn no_pixel_files_digest() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let prefix = format!("{}{}", dir.path().display(), std::path::MAIN_SEPARATOR);
     let mut all = Vec::new();
     for i in 0..200 {
         let name = format!("z{i}.tif");
@@ -391,7 +407,7 @@ fn no_pixel_files_digest() {
                 let (out, err, ids, _) =
                     cases::port_read_with(p.to_str().expect("path"), opts(mode), b);
                 all.extend_from_slice(out.as_bytes());
-                all.extend_from_slice(err.replace(&prefix, "").as_bytes());
+                all.extend_from_slice(named_alone(&err, &p).as_bytes());
                 all.extend_from_slice(format!("{ids:?}").as_bytes());
             }
         }

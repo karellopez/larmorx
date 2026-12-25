@@ -15,6 +15,9 @@ PYTHONPATH=validation/src scripts/orchestration/boxed.sh 8 python -P validation/
   --probe $P --candidate <the candidate> --scratch <scratch>/surf --mode reproduce --seed 7   # then --mode fix; seeds 13 and 101
 ```
 
+`forms.py` (the same options) compares the other formats as other programs may write them: text, VTK, `.geo`, `.tri`/`.ico` and STL files with comments, other layouts, vertices taken out, numbers missing or too many.
+2026-12-24: 500 files a seed: seeds 5, 7, 13, 101 and 909 in both modes and 6, 8 to 12 with `reproduce`: none unexplained; the probe's groups `sgwr`, `scwr` and `sgii` (its seeds 7, 13, 101): none either.
+
 ## Results (2026-12-23)
 
 Every line identical, but where FreeSurfer crashed or read memory it never wrote, and where the candidate noted a corrected defect (the plan's

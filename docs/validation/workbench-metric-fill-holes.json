@@ -2,8 +2,8 @@
  "environment": {
   "cpu": "AMD Ryzen 9 7945HX with Radeon Graphics",
   "larmorx": "0.1.0rc1",
-  "larmorx_commit": "217e53b9eb08",
-  "larmorx_testdata_commit": "52e371aab0ac",
+  "larmorx_commit": "8d1a7783d86f",
+  "larmorx_testdata_commit": "c9e326c56e38",
   "logical_cpus": 32,
   "os": "Linux-6.8.0-138-generic-x86_64-with-glibc2.35",
   "packages": {
@@ -16,15 +16,15 @@
   "differences": 0,
   "fresh": {
    "never cached: a line drawn with its own files": 210,
-   "not storable: its output fine.caps.func.gii holds a temporary path (lx-workbench_bsq8tz_v)": 1,
-   "not storable: its output out.func.gii holds a temporary path (lx-workbench_olsjzmbq)": 42,
-   "not storable: its output out.func.gii holds a temporary path (lx-workbench_xlpjcihp)": 4,
-   "not storable: its output out.func.gii holds a temporary path (lx-workbench_y_c4bb9g)": 26,
-   "not storable: its output out.func.gii holds a temporary path (lx-workbench_zaobvxnq)": 40,
-   "not storable: its output out.gii holds a temporary path (lx-workbench_bsq8tz_v)": 1,
-   "not storable: its output out.shape.gii holds a temporary path (lx-workbench_m12o3v13)": 2,
-   "not storable: its output out.shape.gii holds a temporary path (lx-workbench_nu3ud2hg)": 2,
-   "not storable: its output out.shape.gii holds a temporary path (lx-workbench_vroshquk)": 2
+   "not storable: its output fine.caps.func.gii holds a temporary path (lx-workbench_a3kosdfk)": 1,
+   "not storable: its output out.func.gii holds a temporary path (lx-workbench__aiyl7ok)": 42,
+   "not storable: its output out.func.gii holds a temporary path (lx-workbench_fwbg2mzx)": 26,
+   "not storable: its output out.func.gii holds a temporary path (lx-workbench_k3gihxbr)": 40,
+   "not storable: its output out.func.gii holds a temporary path (lx-workbench_q4kzqtn8)": 4,
+   "not storable: its output out.gii holds a temporary path (lx-workbench_a3kosdfk)": 1,
+   "not storable: its output out.shape.gii holds a temporary path (lx-workbench_06fc2zwd)": 2,
+   "not storable: its output out.shape.gii holds a temporary path (lx-workbench_r3c206s2)": 2,
+   "not storable: its output out.shape.gii holds a temporary path (lx-workbench_sfjl4038)": 2
   },
   "location": "<workspace>/oracles/cache",
   "mode": "use",
@@ -47,7 +47,7 @@
    "reported": {
     "how they compare": 5
    },
-   "seconds": 1.218,
+   "seconds": 1.159,
    "status": "pass"
   },
   {
@@ -63,7 +63,7 @@
    "reported": {
     "how they compare": 26
    },
-   "seconds": 4.671,
+   "seconds": 64.737,
    "status": "pass"
   },
   {
@@ -79,7 +79,7 @@
    "reported": {
     "how they compare": 36
    },
-   "seconds": 23.374,
+   "seconds": 70.63,
    "status": "pass"
   },
   {
@@ -95,7 +95,7 @@
    "reported": {
     "how they compare": 38
    },
-   "seconds": 28.977,
+   "seconds": 72.529,
    "status": "pass"
   },
   {
@@ -111,7 +111,7 @@
    "reported": {
     "how they compare": 21
    },
-   "seconds": 1.621,
+   "seconds": 2.324,
    "status": "pass"
   },
   {
@@ -127,7 +127,7 @@
    "reported": {
     "how they compare": 8
    },
-   "seconds": 0.979,
+   "seconds": 4.193,
    "status": "pass"
   },
   {
@@ -143,7 +143,7 @@
    "reported": {
     "how they compare": 183
    },
-   "seconds": 62.143,
+   "seconds": 105.098,
    "status": "pass"
   },
   {
@@ -159,7 +159,7 @@
    "reported": {
     "how they compare": 2
    },
-   "seconds": 15.661,
+   "seconds": 3.888,
    "status": "pass"
   },
   {
@@ -175,7 +175,7 @@
    "reported": {
     "how they compare": 2
    },
-   "seconds": 8.827,
+   "seconds": 2.812,
    "status": "pass"
   },
   {
@@ -191,7 +191,7 @@
    "reported": {
     "how they compare": 2
    },
-   "seconds": 10.909,
+   "seconds": 2.48,
    "status": "pass"
   }
  ],

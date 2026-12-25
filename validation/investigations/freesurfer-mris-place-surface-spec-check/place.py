@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The folder ``place.cpp`` reads, one of recon-all's three placements of a hemisphere, and the comparison with the recorded surface.
+"""The folder ``place.cpp`` reads, one of recon-all's placements of a hemisphere, and the comparison with the recorded surface.
 
 Closed to the clean room (README.md). ``--subject`` is a copy of a recorded subject (its ``mri``, ``surf`` and ``label``): nothing is written there.
 
-    place.py prep --subject <folder> --hemi lh --which white.preaparc|white|pial.T1 --out <folder>
+    place.py prep --subject <folder> --hemi lh --which white.preaparc|white|pial.T1|pial.T2|pial.FLAIR --out <folder>
     place.py compare --subject <folder> --hemi lh --which white --out <folder>
 """
 
@@ -54,39 +54,59 @@ def normals(p: np.ndarray, faces: np.ndarray) -> np.ndarray:
     return unit(total)
 
 
-def frozen(p: np.ndarray, faces: np.ndarray, seg: np.ndarray, to_voxel, names: list[bytes], annot: np.ndarray, still: np.ndarray, basal: bool) -> tuple[int, int]:  # type: ignore[no-untyped-def]  # fmt: skip
+def frozen(p: np.ndarray, faces: np.ndarray, seg: np.ndarray, to_voxel, names: list[bytes], annot: np.ndarray, still: np.ndarray, basal: bool, more: dict) -> tuple[int, int]:  # type: ignore[no-untyped-def]  # fmt: skip
     """The basal ganglia's vertices, then those at a voxel of 247 (options spec §4)."""
     n = normals(p, faces)
     near = np.stack([seg[tuple(to_voxel(p.astype(float) + d * n.astype(float)).T)] for d in np.arange(-2, 2.1, 0.5)])  # fmt: skip
     first = np.zeros(len(p), bool)
     if basal:
         regions = [names.index(r) for r in (b"medialorbitofrontal", b"rostralanteriorcingulate", b"insula")]  # fmt: skip
+        if more.get("lof"):
+            regions.append(names.index(b"lateralorbitofrontal"))
         first = np.isin(annot, regions) & np.isin(near, BASAL).any(0) & ~still
-    second = (near == 247).any(0) & ~still & ~first
+    second = np.isin(near, more.get("numbers", (247,))).any(0) & ~still & ~first
     still |= first | second
     return int(first.sum()), int(second.sum())
 
 
 def prep(args: argparse.Namespace) -> int:
+    """``args.more``, recon-all's optional calls: ``restore`` (``--restore-255``), ``lof`` (``--rip-bg-lof``), ``numbers`` (the segmentation
+    numbers held still), ``blend`` (weight, surface), ``stop`` (``--stopmask``'s file), ``low`` (``--alt-border-low``'s label and factor)."""
+    more = getattr(args, "more", {})
     s, h, out = Path(args.subject), args.hemi, Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    pial = args.which == "pial.T1"
-    given = {"white.preaparc": "orig", "white": "white.preaparc", "pial.T1": "white"}[args.which]
+    pial = args.which.startswith("pial.")
+    second = {"pial.T2": 1, "pial.FLAIR": 2}.get(args.which, 0)
+    given = {"white.preaparc": "orig", "white": "white.preaparc", "pial.T1": "white"}.get(
+        args.which, "pial.T1"
+    )
     stats = dict(x.split()[:2] for x in (s / "surf" / f"autodet.gw.stats.{h}.dat").read_text().splitlines())  # fmt: skip
     img = nib.load(str(s / "mri" / "brain.finalsurfs.mgz"))
     t1, wm = (np.asarray(nib.load(str(s / "mri" / f)).dataobj) for f in ("brain.finalsurfs.mgz", "wm.mgz"))  # fmt: skip
     seg = np.asarray(nib.load(str(s / "mri" / "aseg.presurf.mgz")).dataobj).astype(np.int32)
-    v = volumes.prepared(t1, wm, "pial" if pial else "white", float(stats["MID_GRAY"]))
+    v = volumes.prepared(
+        t1, wm, "pial" if pial else "white", float(stats["MID_GRAY"]), more.get("restore", False)
+    )
     for name in ("targets", "moves"):
         v[name].ravel(order="F").tofile(out / f"{name}.u8")
     seg.ravel(order="F").astype("<i4").tofile(out / "seg.i32")
     p, faces, grid = surface(s / "surf" / f"{h}.{given}")
-    (out / "surf").write_bytes((s / "surf" / f"{h}.{given}").read_bytes())
+    whole = (s / "surf" / f"{h}.{given}").read_bytes()
+    if "blend" in more:
+        w, other = F(more["blend"][0]), surface(Path(more["blend"][1]))[0]
+        p = w * other + F(1.0 - more["blend"][0]) * p
+        at = whole.index(b"\n\n") + 10
+        whole = whole[:at] + p.astype(">f4").tobytes() + whole[at + p.nbytes :]
+    (out / "surf").write_bytes(whole)
     head = img.header
     own = [*t1.shape, *head["delta"], *head["Mdc"].ravel(), *head["Pxyz_c"]]
     (out / "geometry.txt").write_text(" ".join(f"{float(x):.9g}" for x in [*own, *grid]) + "\n")
-    p.astype("<f4").tofile(out / "white.f32")
-    p.astype("<f4").tofile(out / "other.f32")
+    white = surface(s / "surf" / f"{h}.white")[0] if pial else p
+    white.astype("<f4").tofile(out / "white.f32")
+    white.astype("<f4").tofile(out / "other.f32")
+    if second:
+        v["out"].ravel(order="F").tofile(out / "first.u8")
+        (out / "second.mgz").write_bytes((s / "mri" / f"{args.which[5:]}.mgz").read_bytes())
     still = np.zeros(len(p), bool)
     said = []
 
@@ -103,9 +123,11 @@ def prep(args: argparse.Namespace) -> int:
         still[inside] = False
         said.append(f"MRISripNotLabel() ripped {int(still.sum())}/{len(p)} vertices")
         annot, _, names = nib.freesurfer.read_annot(str(s / "label" / f"{h}.aparc.annot"))
-        a, b = frozen(p, faces, seg, to_voxel, names, annot, still, basal=not pial)
+        a, b = frozen(p, faces, seg, to_voxel, names, annot, still, basal=not pial, more=more)
         said += [f"basal ganglia {a}", f"247 {b}"]
     still.astype(np.uint8).tofile(out / "still.u8")
+    if "stop" in more:
+        np.asarray(nib.load(str(more["stop"])).dataobj).astype(np.uint8).ravel(order="F").tofile(out / "stop.u8")  # fmt: skip
     pin = np.ones(len(p), np.uint8)
     if pial:
         pin[:] = 0
@@ -119,7 +141,28 @@ def prep(args: argparse.Namespace) -> int:
                "smooth": 5 if args.which == "white.preaparc" else 0, "midline": args.which == "white.preaparc",
                "close": F(max(0.01, 0.01 * float(F(F(F(grid[3]) + F(grid[4])) + F(grid[5]))) / 3)), "pin": pial,
                "width": t1.shape[0], "height": t1.shape[1], "depth": t1.shape[2], "xsize": F(head["delta"][0]), "vsize": float(min(head["delta"]))}  # fmt: skip
-    values |= {k: float(x) for k, x in (a.split("=") for a in args.set)}
+    if second:  # the weights and scales of a second contrast, and its limits (options spec §10.4)
+        values |= {"mm": second, "averages": 4, "last_averages": 2, "intensity": 0, "location": 0.5, "repulse": F(0.025), "nspring": 1, "curv": 0.5}  # fmt: skip
+        limits = (110, 300, 130, 300) if second == 1 else (50, 200, 10, 50)
+        values |= {f"mm_{k}": x for k, x in zip(("min_inside", "max_inside", "min_outside", "max_outside"), limits, strict=True)}  # fmt: skip
+    if "stop" in more:
+        values["stop"] = 1
+    if "low" in more:
+        special = np.zeros(len(p), np.uint8)
+        special[[int(x.split()[0]) for x in Path(more["low"][0]).read_text().splitlines()[2:]]] = 1
+        special.tofile(out / "special.u8")
+        f = more["low"][1]
+        values["alt_low"] = f * float(F(stats["gray_mean"])) + (1 - f) * float(F(stats["white_mean"]))  # fmt: skip
+    single = (
+        "location",
+        "tps",
+        "hinge",
+        "nzr",
+        "repulse",
+    )  # weights FreeSurfer keeps in single precision
+    values |= {
+        k: float(F(x)) if k in single else float(x) for k, x in (a.split("=") for a in args.set)
+    }
     (out / "param.txt").write_text("".join(f"{k} {float(x):.17g}\n" for k, x in values.items()))
     print("; ".join(said))
     return 0
@@ -138,7 +181,11 @@ def main() -> int:
     ap.add_argument("what", choices=("prep", "compare"))
     ap.add_argument("--subject", required=True)
     ap.add_argument("--hemi", default="lh")
-    ap.add_argument("--which", required=True, choices=("white.preaparc", "white", "pial.T1"))
+    ap.add_argument(
+        "--which",
+        required=True,
+        choices=("white.preaparc", "white", "pial.T1", "pial.T2", "pial.FLAIR"),
+    )
     ap.add_argument("--out", required=True)
     ap.add_argument("--set", nargs="*", default=[], help="a parameter changed: name=value")
     args = ap.parse_args()

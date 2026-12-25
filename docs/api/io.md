@@ -1,4 +1,4 @@
-# Images and NIfTI I/O
+# Images: NIfTI and FreeSurfer's volumes
 
 `lx.Image`, `lx.load` and `lx.save` (module `larmorx.io`; Rust crates `larmorx-core` and `larmorx-io`).
 
@@ -40,6 +40,8 @@ Reads `.nii`, `.nii.gz`, `.hdr`/`.img` pairs (either name), `.hdr.gz`/`.img.gz`;
 
 `mmap=True` memory-maps the voxel data instead of reading it (copy-on-write, like nibabel's default `mmap='c'`) when the file allows it: uncompressed, native byte order, and no scaling (or `scaled=False`). Other files are read normally. Useful for large uncompressed images of which only part is needed.
 
+FreeSurfer's volumes, `.mgz` and `.mgh`, are read too: the voxels in their stored type and the affine; `header` is `None` (the format's repetition time, echo time and tags are not read), and `scaled`, `mmap` and `n_threads` change nothing. A file that does not know its coordinates gets FreeSurfer's: coronal slices of 1 mm, centred.
+
 Header fields that nibabel fixes when it reads a file (zero or negative voxel sizes, a `qfac` other than ±1, unknown xform codes, a wrong `bitpix`) are fixed the same way and logged on the `larmorx.io` logger. `lx.io.read_header(path)` returns the header exactly as stored, without fixes.
 
 ## `lx.save(image, path, *, dtype=None, version=None, compression_level=2, n_threads=1)`
@@ -50,6 +52,8 @@ Header fields that nibabel fixes when it reads a file (zero or negative voxel si
 | `version` | 1 or 2; by default the header's version, or NIfTI-1 when the shape fits |
 | `compression_level` | gzip level for `.gz` names, 0–9. The default 2 gives the size nibabel's level 1 gives (see below) |
 | `n_threads` | compression threads (0 = all CPUs); the output bytes do not depend on it |
+
+A name in `.mgz` or `.mgh` writes FreeSurfer's format: the voxels and the affine. It holds 8, 16 and 32-bit whole numbers and float32: float64 data are stored as float32, whole numbers of more than 32 bits are refused.
 
 The header is the image's header, updated as nibabel updates it: the qform/sform and their codes are kept when the image affine is still `allclose` to the header's, and replaced by the affine (sform code 2 "aligned", qform code 0 "unknown") otherwise. Without a header, the result is the header nibabel writes for a new `Nifti1Image(data, affine)`.
 

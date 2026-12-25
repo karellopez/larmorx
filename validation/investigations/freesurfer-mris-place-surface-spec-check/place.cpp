@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // One placement of recon-all's (mris_place_surface), written from specs/mris_place_surface.md, specs/freesurfer-mris-place-surface.md
-// §8 and the library texts they name by those texts' own writer: CLOSED to the clean room (README.md). Plain loops, one thread, every
+// §8 to §13 and the library texts they name by those texts' own writer: CLOSED to the clean room (README.md). Plain loops, one thread, every
 // operation in the type the text names. Built with ../freesurfer-volume-probe/build.sh: the fits' inverse is ITK 4.13.2's vnl_qr<float>.
 //
 //   place <folder>
 //
 // The folder (place.py makes it): param.txt (name and value a line), geometry.txt (eighteen numbers for the volume, then for the surface: extent, sizes, cosines, centre), targets.u8, moves.u8,
 // seg.i32 (x fastest), surf (the input surface), white.f32, other.f32 (positions the vertices are pinned to, and repelled from), still.u8 (1:
-// frozen at the start), pin.u8 (1: inside the label). It writes out.f32, and prints what FreeSurfer prints, with a few words of its own after "##".
+// frozen at the start), pin.u8 (1: inside the label). For `mm` 1 (T2) or 2 (FLAIR), §9 of the text: second.mgz (the second volume), first.u8 (the
+// input volume as `--outvol` writes it), and the distance volumes and histograms are FreeSurfer's own functions, called by name (library.hpp; their texts are elsewhere). For `tps`: points.txt; `stop`: stop.u8, the mask; `alt_low`: special.u8 (1: the label's vertices). It writes out.f32, and prints what FreeSurfer prints, with a few words of its own after "##".
+#include "library.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -25,6 +28,7 @@
 #include <vnl/vnl_inverse.h>
 #include <vnl/vnl_matrix.h>
 #include <vnl/vnl_matrix_fixed.h>
+namespace model {
 typedef float f32;
 typedef double f64;
 struct V3 { f32 x, y, z; };
@@ -124,13 +128,35 @@ static bool across(int l) {
   for (int i = 0; i < 16; i++) if (l == (par["left"] ? R[i] : L[i])) return true;
   return false;
 }
+static Bytes stop; static std::vector<char> special;  // --stopmask; --alt-border-low's vertices
+// --first-peak-d1 (1), -d2 (2), both (3): the first steep fall of the samples in place of the steepest
+static void first_peaks(const std::vector<f32> &t, const std::vector<f32> &s, int kind, f64 inside_hi, f64 border_hi, f64 border_low, f64 outside_low, f64 outside_hi, f64 &best, f64 &most, f64 &where, bool &peak) {
+  const int m = s.size(), half = 7; std::vector<f32> a(m + 1, 0), b(m + 1, 0); f32 top = 0;
+  for (int i = 0; i < m; i++) { top = std::max(top, s[i]); if (i > 0 && i < m - 1) a[i] = s[i + 1] - s[i - 1]; }
+  for (int i = 1; i < m - 1; i++) b[i] = a[i + 1] - a[i - 1];
+  if (!(best > 0 && top / 1.15 > best)) return;
+  int i, k; f32 deep = 0, mean = 1;
+  auto around = [&](const std::vector<f32> &z) { mean = 0; int c = 0; const int hi = std::min(i + half + 1, m); for (k = std::max(0, i - half); k < hi; k++) { mean += z[k]; c++; if (z[k] < z[i]) break; } mean /= c; };
+  for (i = 0; i < m; i++) { if (a[i] > 0) continue; deep = a[i]; around(a); if (deep < 0 && k > i + half) break; }
+  if (i < m - half && deep / mean > 1.5) { best = s[i]; most = fabs(a[i]); where = t[i]; peak = true; return; }
+  if (!(kind & 2)) return;
+  for (i = 0; i < m; i++) {
+    if (b[i] >= 0) continue;
+    deep = b[i]; around(b); if (i == 0 || i + 1 >= m) { printf("## a second difference at an end (not modelled)\n"); exit(4); }
+    f64 now = s[i], next = s[i + 1], before = s[i - 1]; if (before > inside_hi || before < border_low || next > outside_hi || next < outside_low || now > border_hi || now < border_low) continue;
+    if (deep < 0 && k > i + half && (k >= m || s[k])) break;
+  }
+  if (i < m - half && deep / mean > 1.5) { most = a[i]; int j; for (j = i + 1; j < m; j++) if (most > a[j]) break; if (j < m) i = j - 1; best = s[i]; most = fabs(a[i]); where = t[i]; peak = true; }
+}
 static void find_targets(f64 sigma) {
-  const f64 inside_hi = par["inside_hi"], border_hi = par["border_hi"], border_low = par["border_low"], outside_low = par["outside_low"], outside_hi = par["outside_hi"];
-  const bool pial = par["pial"]; const f32 step = xsize / 2, far = 10;
+  const f64 inside_hi = par["inside_hi"], border_hi = par["border_hi"], everywhere = par["border_low"], outside_low = par["outside_low"], outside_hi = par["outside_hi"];
+  const bool pial = par["pial"]; const f32 step = xsize / 2, far = par.count("cbv") ? 2 * par["cbv"] : 10; const int first_peak = par["first_peak"];
+  auto stopped = [](const f64 *q) { return !stop.empty() && sample(stop, q) > 0.5; };
   int wider = 0, frozen = 0, missing = 0, always = 0, out = 0, in = 0, peaks = 0, slopes = 0, least = 0, changed = 0, count = 0; f64 mean = 0, mean_in = 0, mean_out = 0, border = 0;
   std::fill(mark.begin(), mark.end(), 0);
   for (int v = 0; v < nv; v++) {
     if (still[v]) { targ[v] = p[v]; frozen++; continue; }
+    const f64 border_low = !special.empty() && special[v] ? par["alt_low"] : everywhere;
     f64 q[3], r[3]; voxel(p[v].x, p[v].y, p[v].z, q); voxel(p[v].x + n[v].x, p[v].y + n[v].y, p[v].z + n[v].z, r);
     f32 nx = r[0] - q[0], ny = r[1] - q[1], nz = r[2] - q[2], l = sqrtf((nx * nx + ny * ny) + nz * nz);
     if (fabsf(l) < 1.1920928955078125e-07f) continue;
@@ -140,24 +166,27 @@ static void find_targets(f64 sigma) {
     for (s = sigma; s <= 10 * sigma; s *= 2) {
       f32 t;
       auto place = [&](f32 t) { voxel(p[v].x + n[v].x * t, p[v].y + n[v].y * t, p[v].z + n[v].z * t, q); };
-      for (t = 0; t > -far; t -= step) { if (fabsf(t) + gone > far) break; place(t); if (slope(targets0, q, nx, ny, nz, s) >= 0) break; if (sample(targets, q) > border_hi) break; }
+      for (t = 0; t > -far; t -= step) { if (fabsf(t) + gone > far) break; place(t); if (slope(targets0, q, nx, ny, nz, s) >= 0) break; if (sample(targets, q) > border_hi || stopped(q)) break; }
       inner = t + step / 2;
-      for (t = 0; t < far; t += step) { if (fabsf(t) + gone > far) break; place(t); if (slope(targets0, q, nx, ny, nz, s) >= 0) break; if (sample(targets, q) < border_low) break; }
+      for (t = 0; t < far; t += step) { if (fabsf(t) + gone > far) break; place(t); if (slope(targets0, q, nx, ny, nz, s) >= 0) break; if (sample(targets, q) < border_low || stopped(q)) break; }
       outer = t - step / 2;
       if (inner <= 0 || outer >= 0) break;
     }
     if (inner > 0 && outer < 0) s = sigma;
     val2[v] = s; if (s > sigma) wider++;
     f64 best = -10, most = 0, where = 0, low = 10000, low_at = 0, next = 0; bool peak = false;
+    std::vector<f32> at_, seen_;  // the search's places and intensities
     for (f32 t = inner; t <= outer; t += 0.1) {
       auto place = [&](f64 a) { voxel(p[v].x + n[v].x * a, p[v].y + n[v].y * a, p[v].z + n[v].z * a, q); };
       auto near = [&](f32 a) { voxel(p[v].x + n[v].x * a, p[v].y + n[v].y * a, p[v].z + n[v].z * a, q); };
+      if (first_peak) near(t), at_.push_back(t), seen_.push_back(sample(targets, q));
       place(t - 0.1); f64 before = sample(targets, q);
       if (!(before < inside_hi && before >= border_low)) continue;
       near(t); f64 now = sample(targets, q); if (now < low) low = now, low_at = t;
       place(t + 0.1); f64 after_slope = slope(targets0, q, nx, ny, nz, sigma);
       place(t - 0.1); f64 before_slope = slope(targets0, q, nx, ny, nz, sigma);
       near(t); f64 here = slope(targets0, q, nx, ny, nz, sigma);
+      if (!pial && first_peak && now > before && next > now) break;
       if (inside(q)) { auto k = [](f64 a) { return (int)(a < 0 ? a - 0.5 : a + 0.5); }; if (across(seg[((size_t)k(q[2]) * H + k(q[1])) * W + k(q[0])])) break; }
       if (pial) { place(t + 0.1); next = sample(targets, q); if (next < border_low) after_slope = 0; }
       if (fabs(here) > fabs(before_slope) && fabs(here) > fabs(after_slope) && now <= border_hi && now >= border_low) {
@@ -168,6 +197,7 @@ static void find_targets(f64 sigma) {
         if (next >= outside_low && next <= border_hi && next < outside_hi) where = t, most = fabs(here), best = now;
       }
     }
+    if (first_peak) first_peaks(at_, seen_, first_peak, inside_hi, border_hi, border_low, outside_low, outside_hi, best, most, where, peak);
     if (pial && !peak && where > 0) {
       bool gray = true;
       for (f32 t = where; t < where + 2; t += 0.1) { voxel(p[v].x + n[v].x * t, p[v].y + n[v].y * t, p[v].z + n[v].z * t, q); f64 a = sample(targets, q); if (a < outside_hi || a > border_hi) { gray = false; break; } }
@@ -194,6 +224,7 @@ static void find_targets(f64 sigma) {
   }
 }
 // ------------------------------------------------------------------ the tables (surfio §136)
+static void second_targets();
 struct Table {
   f64 res; int lo[3], e[3]; std::vector<std::vector<int>> b;
   Table(f64 r, const std::vector<V3> &q) : res(r) {
@@ -354,11 +385,16 @@ static void freeze() {
   }
   int marked = 0, all = 0, sicks = 0; for (int v = 0; v < nv; v++) { marked += m[v]; sicks += ill[v]; if (m[v]) still[v] = 1; all += still[v]; }
   printf("#FML# MRISripMidline(): nmarked=%d, nmarked2=%d, nripped=%d\n", marked, sicks, all);
-  int c = 0; for (int v = 0; v < nv; v++) { if (still[v]) continue; for (f64 a = -2; a <= 2; a += 0.5) { f64 q[3]; voxel(p[v].x + a * n[v].x, p[v].y + a * n[v].y, p[v].z + a * n[v].z, q); if (nearest(q) == 247) { still[v] = 1; c++; break; } } }
+  int c = 0;
+  if (par["bg"]) for (int v = 0; v < nv; v++) { if (still[v]) continue; for (f64 a = -2; a <= 2; a += 0.5) { f64 q[3]; voxel(p[v].x + a * n[v].x, p[v].y + a * n[v].y, p[v].z + a * n[v].z, q); if (one_of(nearest(q), {12, 51, 11, 50, 138, 139, 26, 58})) { still[v] = 1; c++; break; } } }
+  if (par["bg"]) printf("MRISripBasalGanglia(): 0 -2 2 0.5 ripped %d\n", c);
+  auto held = [&](int l) { return l == 247 || (par["wmsa"] && l >= 77 && l <= 79) || (par["lesion"] && (l == 25 || l == 57)); };
+  c = 0; for (int v = 0; v < nv; v++) { if (still[v]) continue; for (f64 a = -2; a <= 2; a += 0.5) { f64 q[3]; voxel(p[v].x + a * n[v].x, p[v].y + a * n[v].y, p[v].z + a * n[v].z, q); if (held(nearest(q))) { still[v] = 1; c++; break; } } }
   printf("MRISripSegs(): -2 2 0.5 ripped %d\n", c);
 }
 // ------------------------------------------------------------------ the gradient (options spec §9.2)
 static void intensity_term(f64 w, f64 sigma0) {
+  if (!w) return;
   for (int v = 0; v < nv; v++) {
     if (still[v] || val[v] < 0) continue;
     f64 q[3]; voxel(p[v].x, p[v].y, p[v].z, q); f64 here = sample(moves, q), s = val2[v]; if (fabs(s) < 1.1920928955078125e-07) s = sigma0;
@@ -371,6 +407,15 @@ static void intensity_term(f64 w, f64 sigma0) {
     f64 far = val[v] - here; far = far > 5 ? 5 : far < -5 ? -5 : far;
     f64 sign = (a - b) / 2.0; sign = fabs(sign) < 1.1920928955078125e-07 ? -1 : sign / fabs(sign);
     f64 k = w * far * sign; V3 g = {(f32)(n[v].x * k), (f32)(n[v].y * k), (f32)(n[v].z * k)}; d[v] = d[v] + g;
+  }
+}
+static void location_term(f64 w) {  // towards the target place, at most a quarter of a millimetre
+  if (!w) return;
+  for (int v = 0; v < nv; v++) {
+    if (still[v]) continue;
+    f64 x = targ[v].x - p[v].x, y = targ[v].y - p[v].y, z = targ[v].z - p[v].z, l = sqrt(x * x + y * y + z * z);
+    if (l > 0.25) { x /= l; y /= l; z /= l; x *= 0.25; y *= 0.25; z *= 0.25; }
+    d[v] = {(f32)(d[v].x + w * x), (f32)(d[v].y + w * y), (f32)(d[v].z + w * z)};
   }
 }
 static void other_term(f64 w, Table &t) {
@@ -421,9 +466,10 @@ static V3 middle(int v, f32 &c) {
   V3 s = {0, 0, 0}; int k = 0; for (int j = 0; j < n1[v]; j++) { int w = nb[v][j]; if (still[w]) continue; s = s + (p[w] - p[v]); k++; }
   if (k) s = {s.x / k, s.y / k, s.z / k}; c = dot(s, n[v]); return s;
 }
-static void normal_spring(f64 w) { for (int v = 0; v < nv; v++) if (!still[v]) { f32 c; middle(v, c); f64 k = w * c; d[v] = d[v] + V3{(f32)(k * n[v].x), (f32)(k * n[v].y), (f32)(k * n[v].z)}; } }
-static void tangential_spring(f64 w) { for (int v = 0; v < nv; v++) if (!still[v]) { f32 c; V3 s = middle(v, c); d[v] = d[v] + V3{(f32)(w * (s.x - c * n[v].x)), (f32)(w * (s.y - c * n[v].y)), (f32)(w * (s.z - c * n[v].z))}; } }
+static void normal_spring(f64 w) { if (w) for (int v = 0; v < nv; v++) if (!still[v]) { f32 c; middle(v, c); f64 k = w * c; d[v] = d[v] + V3{(f32)(k * n[v].x), (f32)(k * n[v].y), (f32)(k * n[v].z)}; } }
+static void tangential_spring(f64 w) { if (w) for (int v = 0; v < nv; v++) if (!still[v]) { f32 c; V3 s = middle(v, c); d[v] = d[v] + V3{(f32)(w * (s.x - c * n[v].x)), (f32)(w * (s.y - c * n[v].y)), (f32)(w * (s.z - c * n[v].z))}; } }
 static void curvature_term(f64 w) {
+  if (!w) return;
   for (int v = 0; v < nv; v++) {
     if (still[v]) continue;
     auto make = [&](V3 b) { V3 a = n[v]; return V3{(b.z * a.y) - (a.z * b.y), a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; };
@@ -440,8 +486,112 @@ static void curvature_term(f64 w) {
     e = (f32)(e * w); d[v] = d[v] + V3{e * n[v].x, e * n[v].y, e * n[v].z};
   }
 }
+// ------------------------------------------------------------------ the points to pass through (specs/freesurfer-mris-place-surface.md §11)
+struct Aim { int v, count; f64 t[3], d[3], far_; };
+static std::vector<f64> points_given; static std::vector<Aim> aims;
+static std::vector<std::vector<std::vector<int>>> rings_kept;  // the rings around each vertex a point ever went to, in the order they came
+static void aim() {
+  library::place(&p[0].x, still.data()); const std::vector<int> to = library::nearest(points_given); aims.clear(); const int hops = par["tps_hops"];
+  auto find = [&](int v, size_t end) { size_t i = 0; while (i < end && aims[i].v != v) i++; return i; };
+  for (size_t i = 0; i < to.size(); i++) {
+    size_t m = find(to[i], aims.size()); if (m < aims.size()) { for (int c = 0; c < 3; c++) aims[m].t[c] += points_given[3 * i + c]; aims[m].count++; continue; }
+    aims.push_back({to[i], 1, {points_given[3 * i], points_given[3 * i + 1], points_given[3 * i + 2]}, {0, 0, 0}, 0});
+    bool had = false; for (auto &k : rings_kept) had = had || k[0][0] == to[i];
+    if (!had) {
+      std::vector<std::vector<int>> k(std::max(hops, 1)); std::vector<char> hit(nv, 0); k[0] = {to[i]}; hit[to[i]] = 1;
+      for (int h = 1; h < hops; h++) for (int a : k[h - 1]) for (int j = 0; j < n1[a]; j++) { int b = nb[a][j]; if (!hit[b]) hit[b] = 1, k[h].push_back(b); }
+      rings_kept.push_back(k);
+    }
+  }
+  const size_t first = aims.size(); auto means = [&](size_t a, size_t b) { for (; a < b; a++) if (aims[a].count > 1) for (f64 &x : aims[a].t) x /= aims[a].count; };
+  means(0, first);
+  for (size_t k = 0; k < first; k++) for (int h = 0; h < hops; h++) for (int v : rings_kept[k][h]) {
+    if (find(v, first) < first) continue;
+    size_t m = find(v, aims.size()); if (m < aims.size()) { for (int c = 0; c < 3; c++) aims[m].t[c] += aims[k].t[c]; aims[m].count++; continue; }
+    Aim a = aims[k]; a.v = v; a.count = 1; aims.push_back(a);
+  }
+  means(first, aims.size());
+  if (par["tps_fill"]) {
+    std::vector<f32> val(nv, 1); for (auto &a : aims) val[a.v] = 0; int n_ = 0; auto g = library::groups(val, n_);
+    if (n_ > 1) for (int v = 0; v < nv; v++) if (g[v] > 1) {
+      f64 best = 10e10; size_t w = 0; const f32 x[3] = {p[v].x, p[v].y, p[v].z};
+      for (size_t i = 0; i < aims.size(); i++) { f64 s = 0; for (int c = 0; c < 3; c++) { f32 e = x[c] - aims[i].t[c]; f32 q = powf(e, 2); if (c == 0) s = q; else if (c == 1) s = (f32)s + q; else s = (f32)s + q; } if (s < best) best = s, w = i; }
+      Aim a = aims[w]; a.v = v; a.count = 1; aims.push_back(a);
+    }
+  }
+  std::vector<Aim> kept;
+  for (Aim a : aims) {
+    const f32 x[3] = {p[a.v].x, p[a.v].y, p[a.v].z}, m[3] = {n[a.v].x, n[a.v].y, n[a.v].z}; f64 s = 0, c = 0; for (int i = 0; i < 3; i++) { a.d[i] = a.t[i] - x[i]; s += a.d[i] * a.d[i]; c += a.d[i] * m[i]; }
+    a.far_ = sqrt(s); c /= a.far_; if (c > 1) c = 1; if (c < -1) c = -1; f64 g = acos(c) * 180 / M_PI;
+    if (par["tps_by_angle"] && ((g < 90 && g > par["tps_angle"]) || (g > 90 && 180 - g > par["tps_angle"]))) continue;
+    if (par["tps_by_distance"] && a.far_ < par["tps_distance"]) continue;
+    kept.push_back(a);
+  }
+  aims = kept;
+}
+static void aim_term(f64 w) { if (!w) return; aim(); for (auto &a : aims) d[a.v] = {(f32)(d[a.v].x + w * a.d[0] / a.far_), (f32)(d[a.v].y + w * a.d[1] / a.far_), (f32)(d[a.v].z + w * a.d[2] / a.far_)}; }
+static f64 aim_error() { aim(); f64 s = 0; for (auto &a : aims) s += a.far_ * a.far_; return s; }
+// ------------------------------------------------------------------ the edges' forces (specs/freesurfer-mris-place-surface.md §10)
+typedef long double f80;
+struct Edge { int v[4], f[2], c[4][2]; };  // its ends, the third corners of its two faces; the faces; where each of the four stands in each face (9: not in it)
+static std::vector<Edge> edges;
+static f64 rest = 0;  // the springs' resting length
+static void make_edges() {
+  for (int a = 0; a < nv; a++) for (int j = 0; j < n1[a]; j++) {
+    int b = nb[a][j]; if (b < a) continue;
+    Edge e; e.v[0] = a; e.v[1] = b; int k = 0;
+    for (int f : at[a]) for (int g : at[b]) if (f == g && k < 2) e.f[k++] = f;
+    if (k != 2) { printf("## an edge without two faces\n"); exit(4); }
+    for (k = 0; k < 2; k++) for (int c = 0; c < 3; c++) { int w = face[3 * e.f[k] + c]; if (w != a && w != b) { e.v[k + 2] = w; break; } }
+    for (int m = 0; m < 4; m++) for (k = 0; k < 2; k++) { e.c[m][k] = 9; for (int c = 0; c < 3; c++) if (face[3 * e.f[k] + c] == e.v[m]) { e.c[m][k] = c; break; } }
+    edges.push_back(e);
+  }
+}
+static f64 edge_length(const Edge &e) { f80 l = 0; f64 a[3] = {p[e.v[0]].x, p[e.v[0]].y, p[e.v[0]].z}, b[3] = {p[e.v[1]].x, p[e.v[1]].y, p[e.v[1]].z}; for (int i = 0; i < 3; i++) { f80 w = (f80)b[i] - a[i]; l += w * w; } return sqrtl(l); }
+static f64 mean_length() { f80 s = 0; int c = 0; for (const Edge &e : edges) if (!still[e.v[0]] && !still[e.v[1]] && !still[e.v[2]] && !still[e.v[3]]) s += edge_length(e), c++; return (f32)(f64)(s / c); }  // kept in single precision
+struct Face3 { f64 n[3], g[3][3][3]; };  // the unit normal; its derivative by the place of each corner: g[corner][component][axis]
+static Face3 derivative(int f) {
+  Face3 r; f80 a[3], b[3], c[3]; const V3 *q[3] = {&p[face[3 * f]], &p[face[3 * f + 1]], &p[face[3 * f + 2]]};
+  auto less = [](const V3 *x, const V3 *y, f80 *o) { o[0] = (f80)x->x - y->x; o[1] = (f80)x->y - y->y; o[2] = (f80)x->z - y->z; };
+  less(q[1], q[0], a); less(q[2], q[1], b);
+  c[0] = a[1] * b[2] - a[2] * b[1]; c[1] = a[2] * b[0] - a[0] * b[2]; c[2] = a[0] * b[1] - a[1] * b[0];
+  f80 L = sqrtl(c[0] * c[0] + c[1] * c[1] + c[2] * c[2]); f64 C[3], l = L; for (int i = 0; i < 3; i++) C[i] = c[i], r.n[i] = c[i] / L;
+  for (int w = 0; w < 3; w++) {
+    less(q[(w + 1) % 3], q[(w + 2) % 3], b); f64 G[3][3] = {{0, (f64)b[2], (f64)-b[1]}, {(f64)-b[2], 0, (f64)b[0]}, {(f64)b[1], (f64)-b[0], 0}}, t[3];
+    for (int k = 0; k < 3; k++) { f80 s = 0; for (int i = 0; i < 3; i++) s += C[i] * G[i][k]; t[k] = (f64)s * (1.0 / l); }
+    for (int m = 0; m < 3; m++) for (int k = 0; k < 3; k++) { f64 u = C[m] * t[k]; r.g[w][m][k] = G[m][k] * (1.0 / l) - u * (1.0 / (l * l)); }
+  }
+  return r;
+}
+static void edge_terms(f64 spring, f64 hinge, int number) {
+  std::vector<std::array<f64, 3>> t; auto pull = [&](f64 w, f64 hits) { f64 a = w / hits; for (int v = 0; v < nv; v++) if (!still[v]) d[v] = {(f32)(d[v].x + -a * t[v][0]), (f32)(d[v].y + -a * t[v][1]), (f32)(d[v].z + -a * t[v][2])}; };
+  if (spring > 0) {
+    t.assign(nv, {0, 0, 0}); f80 cost = 0; int hits = 0;
+    for (const Edge &e : edges) {
+      if (still[e.v[0]] && still[e.v[1]]) continue;
+      hits++; f64 len = edge_length(e); f80 l = len - rest, a = 2.0 * l / len; cost += l * l; const V3 x = p[e.v[0]] - p[e.v[1]], y = p[e.v[1]] - p[e.v[0]];
+      t[e.v[0]][0] += (f64)(a * x.x); t[e.v[0]][1] += (f64)(a * x.y); t[e.v[0]][2] += (f64)(a * x.z); t[e.v[1]][0] += (f64)(a * y.x); t[e.v[1]][1] += (f64)(a * y.y); t[e.v[1]][2] += (f64)(a * y.z);
+    }
+    cost /= hits; cost *= spring; pull(spring, hits); printf("#@%% %2d spring_nzr cost L0=%g, weight=%g, cost = %14.12lf\n", number, rest, spring, (f64)cost);
+  }
+  if (hinge > 0) {
+    t.assign(nv, {0, 0, 0}); f80 cost = 0; int hits = 0; std::vector<Face3> F3(nf); for (int f = 0; f < nf; f++) F3[f] = derivative(f);
+    for (const Edge &e : edges) {
+      if (still[e.v[0]] || still[e.v[1]] || still[e.v[2]] || still[e.v[3]]) continue;
+      hits++; const Face3 &A = F3[e.f[0]], &B = F3[e.f[1]]; f80 s = 0; for (int i = 0; i < 3; i++) s += (f80)A.n[i] * B.n[i]; f64 dot3 = s; if (dot3 > 1) dot3 = 1; if (dot3 < -1) dot3 = -1; cost += (1 - dot3) * (1 - dot3);
+      for (int m = 0; m < 4; m++) for (int k = 0; k < 3; k++) {
+        f64 g = 0; bool one = false; if (e.c[m][0] < 3) { f80 u = 0; for (int i = 0; i < 3; i++) u += A.g[e.c[m][0]][i][k] * B.n[i]; g = u; one = true; }
+        if (e.c[m][1] < 3) { f80 u = 0; for (int i = 0; i < 3; i++) u += A.n[i] * B.g[e.c[m][1]][i][k]; g = one ? g + (f64)u : (f64)u; }
+        t[e.v[m]][k] += g * (-2 * (1.0 - dot3));
+      }
+    }
+    cost /= hits; cost *= hinge; pull(hinge, hits); printf("#@%% %2d hinge cost weight=%g, cost = %14.12lf\n", number, hinge, (f64)cost);
+  }
+}
 // ------------------------------------------------------------------ the errors (options spec §9.4)
 static f64 rms_error() { f64 s = 0; int c = 0; for (int v = 0; v < nv; v++) if (!still[v] && !(val[v] < 0)) { f64 q[3]; voxel(p[v].x, p[v].y, p[v].z, q); f64 e = sample(moves, q) - val[v]; s += e * e; c++; } return sqrt(s / (f64)c); }
+static f64 distances() { f64 s = 0; for (int v = 0; v < nv; v++) if (!still[v]) { f64 x = p[v].x - targ[v].x, y = p[v].y - targ[v].y, z = p[v].z - targ[v].z; s += x * x + y * y + z * z; } return s; }
+static f64 location_error() { int c = 0; for (int v = 0; v < nv; v++) c += !still[v]; return sqrt(distances() / c); }
 static f64 sse(f32 area0) {
   f64 rep = 0, spring = 0, value = 0, w = par["repulse"], scale = area0 / total;
   if (w) {
@@ -451,8 +601,10 @@ static f64 sse(f32 area0) {
     rep = w * rep;
   }
   for (int v = 0; v < nv; v++) { if (still[v]) continue; f64 a = 0; for (int j = 0; j < n1[v]; j++) { V3 e = p[nb[v][j]] - p[v]; f32 c = dot(e, n[v]); e = {e.x - c * n[v].x, e.y - c * n[v].y, e.z - c * n[v].z}; f32 l = dot(e, e); a += l; } spring += scale * a; }
-  for (int v = 0; v < nv; v++) if (!still[v] && !(val[v] < 0)) { f64 q[3]; voxel(p[v].x, p[v].y, p[v].z, q); f64 e = val[v] - sample(moves, q); value += e * e; }
-  return (rep + par["tspring"] * spring) + par["intensity"] * value;
+  if (par["intensity"]) for (int v = 0; v < nv; v++) if (!still[v] && !(val[v] < 0)) { f64 q[3]; voxel(p[v].x, p[v].y, p[v].z, q); f64 e = val[v] - sample(moves, q); value += e * e; }
+  f64 s = (rep + par["tspring"] * spring) + par["intensity"] * value;
+  if (par["location"]) s = s + par["location"] * distances();
+  return par["tps"] ? s + par["tps"] * aim_error() : s;
 }
 // ------------------------------------------------------------------ the step (options spec §9.3)
 struct Grid { f32 lo[3], len[3], verge[3]; };
@@ -500,16 +652,18 @@ static void positioning(int averages, f64 sigma) {
   f64 dt = 0.5; int halvings = 0, limit = par.count("steps") ? (int)par["steps"] : 100;
   std::fill(o.begin(), o.end(), V3{0, 0, 0}); metric(); f32 area0 = total;
   Table fixed(1, other); { static std::vector<V3> both; both = other; both.insert(both.end(), p.begin(), p.end()); fixed = Table(1, both); vertices_into(fixed, other); }
-  f64 r0 = rms_error(), e0 = sse(area0); printf("000: dt: 0.0000, sse=%2.1f, rms=%2.3f\n", (f32)e0, (f32)r0);
+  const bool place = par["location"] != 0; f64 r0 = place ? location_error() : rms_error(), e0 = sse(area0); printf("000: dt: 0.0000, sse=%2.1f, rms=%2.3f\n", (f32)e0, (f32)r0);
   for (int k = 0; k < limit; k++) {
     Table t(1, p); vertices_into(t, p); Table faces(1, p); for (int f = 0; f < nf; f++) put(faces, f, true);
     std::fill(d.begin(), d.end(), V3{0, 0, 0});
-    intensity_term(par["intensity"], sigma); other_term(par["surf_repulse"], fixed); average(averages);
+    location_term(par["location"]); intensity_term(par["intensity"], sigma); other_term(par["surf_repulse"], fixed); aim_term(par["tps"]); average(averages);
+    if (par["nzr"] > 0 || par["hinge"] > 0) edge_terms(par["nzr"], par["hinge"], number);
     if (par["repulse"]) repulsion_term(par["repulse"], t);
     normal_spring(par["nspring"]); curvature_term(par["curv"]); tangential_spring(par["tspring"]);
     f64 r, e, used; bool done;
     do {
-      std::vector<V3> before = p; used = dt; step(dt, 0.3f, faces); metric(); r = rms_error(); e = sse(area0); done = true;
+      std::vector<V3> before = p; used = dt; step(dt, 0.3f, faces); metric(); r = place ? location_error() : rms_error(); if (place) printf("#@%% %2d loc cost weight=%g, cost = %14.12lf\n", number, par["location"], r); e = sse(area0); done = true;
+      if (place) { if (!par["fit"] && (r0 - r) / r0 < 1e-4) { halvings++; dt *= 0.5; printf("rms = %5.4f/%5.4f, sse=%2.1f/%2.1f, time step reduction %d of 3 to %2.3f  1 0 0\n", r, r0, e, e0, halvings, dt); } break; }
       bool x = 100 * (e0 - e) / e0 < 1e-4, y = r > r0 - 0.05;
       if (x || y) {
         halvings++; dt *= 0.5; printf("rms = %5.4f/%5.4f, sse=%2.1f/%2.1f, time step reduction %d of 3 to %2.3f  0 %d %d\n", r, r0, e, e0, halvings, dt, x, y);
@@ -522,7 +676,90 @@ static void positioning(int averages, f64 sigma) {
     e0 = e; r0 = r;
   }
 }
-int main(int argc, char **argv) {
+// ------------------------------------------------------------------ the targets on a second contrast (specs/freesurfer-mris-place-surface.md §9)
+static std::vector<f32> second, first;
+static void through(const f32 *m, f64 x, f64 y, f64 z, f64 *q) { f32 v[4] = {(f32)x, (f32)y, (f32)z, 1}; for (int i = 0; i < 3; i++) { f32 s = 0; for (int k = 0; k < 4; k++) { f32 t = m[4 * i + k] * v[k]; s = s + t; } q[i] = s; } }
+static f64 linear(const f32 *v, int w, int h, int e, const f64 *q) {  // specs/freesurfer-volume.md §15
+  f64 a[3] = {q[0], q[1], q[2]}; int n_[3] = {w, h, e}, lo[3], hi[3]; f64 u[3];
+  bool whole = true; for (int i = 0; i < 3; i++) if (!(fabs((int)a[i] - a[i]) < 1.1920928955078125e-07)) whole = false;
+  for (int i = 0; i < 3; i++) { int k = (int)(a[i] < 0 ? a[i] - 0.5 : a[i] + 0.5); if (k < 0 || k >= n_[i]) return 0; if (whole) lo[i] = k; }
+  if (whole) return v[((size_t)lo[2] * h + lo[1]) * w + lo[0]];
+  for (int i = 0; i < 3; i++) { if (a[i] >= n_[i]) a[i] = n_[i] - 1.0; if (a[i] < 0) a[i] = 0; lo[i] = (int)a[i]; hi[i] = std::min(n_[i] - 1, lo[i] + 1); u[i] = a[i] - lo[i]; }
+  f64 X = 1 - u[0], Y = 1 - u[1], Z = 1 - u[2]; auto g = [&](int x, int y, int z) { return (f64)v[((size_t)z * h + y) * w + x]; };
+  return X * Y * Z * g(lo[0], lo[1], lo[2]) + X * Y * u[2] * g(lo[0], lo[1], hi[2]) + X * u[1] * Z * g(lo[0], hi[1], lo[2]) + X * u[1] * u[2] * g(lo[0], hi[1], hi[2]) + u[0] * Y * Z * g(hi[0], lo[1], lo[2]) + u[0] * Y * u[2] * g(hi[0], lo[1], hi[2]) + u[0] * u[1] * Z * g(hi[0], hi[1], lo[2]) + u[0] * u[1] * u[2] * g(hi[0], hi[1], hi[2]);
+}
+static void second_targets() {
+  const bool t2 = par["mm"] == 1, left = par["left"]; static std::vector<char> found_once(nv, 0); static const std::vector<V3> begin = p; const std::vector<V3> now = p;
+  const f64 in_lo = par["mm_min_inside"], in_hi = par["mm_max_inside"], out_lo = par["mm_min_outside"], out_hi = par["mm_max_outside"], step = std::min(0.1, (f64)(xsize / 2)), most = 3;
+  std::vector<int> lab = seg; int zeroed = 0;
+  if (t2) { for (size_t i = 0; i < lab.size(); i++) if ((lab[i] == 3 || lab[i] == 42) && 1.1 * (f64)first[i] > (f64)second[i]) lab[i] = 0, zeroed++; printf("Changed %d aseg cortex voxels to 0\n", zeroed); }
+  MRI *seg_ = library::labels(lab); const library::Volume near_l = library::distances(seg_, 3), near_r = library::distances(seg_, 42), W_ = library::interior(&white[0].x);
+  for (int k = 0; k < 2; k++) { std::vector<V3> q = p; for (int v = 0; v < nv; v++) { if (still[v]) continue; V3 s = p[v]; f32 c = 0; for (int j = 0; j < n1[v]; j++) { int u = nb[v][j]; if (still[u]) continue; c++; s = s + p[u]; } c++; q[v] = {s.x / c, s.y / c, s.z / c}; } p = q; }
+  metric(); const library::Volume P_ = library::interior(&p[0].x); p = now;  // the normals stay those of the surface averaged twice
+  f64 lo_in = in_lo, hi_in = in_hi, lo_out = out_lo, hi_out = out_hi; int inwards = 0, outwards = 0; const int half = 7;  // voxels of 1 mm
+  targ = p;
+  for (int v = 0; v < nv; v++) {
+    if (still[v]) continue;
+    f64 q[3]; voxel(p[v].x, p[v].y, p[v].z, q); int c[3]; for (int i = 0; i < 3; i++) c[i] = (int)(q[i] < 0 ? q[i] - 0.5 : q[i] + 0.5);
+    const library::Cortex g = library::cortex(seg_, c, half); const int nb_ = g.count.size(); lo_out = out_lo;
+    int top = -1; { f32 m = 0; for (int b = 0; b < nb_; b++) if (g.count[b] > m) m = g.count[b], top = b; }
+    auto down = [&](f64 share) { f64 t = (top < 0 ? 0.0f : g.count[top]) * share; int b = top - 1; for (; b >= 0; b--) if (g.count[b] < t) break; return b; };
+    auto up = [&](f64 share) { f64 t = (top < 0 ? 0.0f : g.count[top]) * share; int b = top + 1; for (; b < nb_; b++) if (g.count[b] < t) break; return b; };
+    if (t2) {
+      int b = up(0.01); if (b < nb_) { hi_in = g.bin[b]; if (hi_in < g.mean + 2 * g.sigma) hi_in = g.mean + 2 * g.sigma; hi_in = std::min(hi_in, in_hi); }
+      b = down(0.1); lo_in = b >= 0 ? g.bin[b] : 0; if (lo_in > g.mean - g.sigma) lo_in = g.mean - g.sigma; lo_in = std::max(lo_in, in_lo);
+      b = up(0.5); if (b < nb_) hi_out = std::min((f64)g.bin[b], out_hi);
+      b = down(0.5); lo_out = std::min(b >= 0 ? (f64)g.bin[b] : 0.0, out_lo);
+    } else {
+      int cc[3] = {(int)q[0], (int)q[1], (int)q[2]}; bool cer = false; for (int z = -3; z <= 3; z++) for (int y = -3; y <= 3; y++) for (int x = -3; x <= 3; x++) { int a[3] = {cc[0] + x, cc[1] + y, cc[2] + z}, e[3] = {W, H, D}; for (int i = 0; i < 3; i++) a[i] = std::min(std::max(a[i], 0), e[i] - 1); int l = lab[((size_t)a[2] * H + a[1]) * W + a[0]]; if (l == 8 || l == 47) cer = true; }
+      int b = down(0.01); lo_in = in_lo + 20 * cer; if (b >= 0) lo_in = std::max((f64)g.bin[b], lo_in);
+      b = down(0.5); lo_out = out_lo + 20 * cer; if (b >= 0) lo_out = std::max((f64)g.bin[b], lo_out);
+    }
+    f64 nx = p[v].x - white[v].x, ny = p[v].y - white[v].y, nz = p[v].z - white[v].z, thick = sqrt((nx * nx + ny * ny) + nz * nz); nx /= thick; ny /= thick; nz /= thick;
+    if (fabs(thick) < 1.1920928955078125e-07) continue;
+    auto at_second = [&](f64 x, f64 y, f64 z) { f64 k[3]; voxel(x, y, z, k); return linear(second.data(), W, H, D, k); };
+    auto in_map = [&](const library::Volume &m, f64 x, f64 y, f64 z, f64 *k) { through(m.m, x, y, z, k); return linear(m.v.data(), m.w, m.h, m.d, k); };
+    auto label_at = [&](f64 x, f64 y, f64 z, f64 *k) { voxel(x, y, z, k); int a[3], e[3] = {W, H, D}; for (int i = 0; i < 3; i++) { a[i] = (int)(k[i] < 0 ? k[i] - 0.5 : k[i] + 0.5); a[i] = std::min(std::max(a[i], 0), e[i] - 1); } return lab[((size_t)a[2] * H + a[1]) * W + a[0]]; };
+    auto theirs = [&](int l) { return left ? one_of(l, {42, 41, 53, 54, 51, 52, 50, 43, 44, 47, 46, 49, 62, 63, 60, 58}) : one_of(l, {3, 2, 17, 18, 12, 13, 11, 4, 5, 8, 7, 10, 30, 31, 28, 26}); };
+    f64 t = std::min(0.5, thick / 2), x = white[v].x + t * nx, y = white[v].y + t * ny, z = white[v].z + t * nz, k[3], last = 0; bool out = false, bad = false;
+    for (; t <= thick; t += step) {
+      x = white[v].x + t * nx; y = white[v].y + t * ny; z = white[v].z + t * nz;
+      f64 i = at_second(x, y, z); if (i <= 0) continue;
+      f64 far_ = in_map(W_, x, y, z, k); if (far_ <= 0) break; if (far_ <= 1) continue;
+      if (i < lo_in && i > (int)(lo_out * .75 + 0.5) && !out) continue;
+      if (i >= lo_in && !out) last = i, out = true;
+      if (theirs(label_at(x, y, z, k))) { bad = true; break; }
+      if (t2 && far_ > xsize && i < last && i < g.mean - 2 * g.sigma) { bad = true; break; }
+      if (t2 && far_ > xsize && i > last && i > g.mean + 2 * g.sigma) { f64 u = t + 1; if (at_second(white[v].x + u * nx, white[v].y + u * ny, white[v].z + u * nz) < lo_in) { bad = true; break; } }
+      last = i; if (i < lo_in || i > hi_in) { bad = true; break; }
+    }
+    if (bad) { inwards++; targ[v] = {(f32)(x - nx * step / 2), (f32)(y - ny * step / 2), (f32)(z - nz * step / 2)}; found_once[v] = 1; continue; }
+    out = false; bool beyond = false, found = true; f64 grazed = 0, before = in_map(P_, p[v].x, p[v].y, p[v].z, k);
+    for (t = 0; t <= most; t += step) {
+      x = p[v].x + t * n[v].x; y = p[v].y + t * n[v].y; z = p[v].z + t * n[v].z;
+      f64 a = in_map(W_, x, y, z, k); bool gone = false; int e[3] = {W_.w, W_.h, W_.d}; for (int i = 0; i < 3; i++) { int m = (int)(k[i] < 0 ? k[i] - 0.5 : k[i] + 0.5); if (m < 0 || m >= e[i]) gone = true; }
+      if (gone || a > 0) out = true; else if (!out) { grazed = t; continue; }
+      f64 i = at_second(x, y, z), b = in_map(P_, x, y, z, k);
+      if (b - before < -step) { if (i > lo_out && i < hi_out) found = false, t = 0; break; }
+      if (b > P_.size) beyond = true; else if (beyond && (b < P_.size || b < before)) { t = 0; found = false; break; }
+      before = b;
+      if (out && a <= 0) { if (t - grazed > .5) { t = 0; found = false; break; } grazed = t; }
+      if (i < 0) continue;
+      int l = label_at(x, y, z, k); if (theirs(l)) break;
+      if (l == 0 || l == 255 || l == 190 || l == 191) { f64 dl = linear(near_l.v.data(), W, H, D, k), dr = linear(near_r.v.data(), W, H, D, k); if ((left ? dr : dl) <= (left ? dl : dr) + 0.1) break; }
+      if (l == 8 || l == 47) { found = false; break; }
+      if ((i < lo_in && a > 1.2) || i > hi_in) break;
+    }
+    if (!found || t > most) {
+      found = true; x = p[v].x + 0.5 * n[v].x; y = p[v].y + 0.5 * n[v].y; z = p[v].z + 0.5 * n[v].z; int l = label_at(x, y, z, k); if (l == 8 || l == 47 || theirs(l)) found = false;
+      f64 i = at_second(x, y, z); if (i < lo_out || i > hi_out) found = false; t = found ? 0.5 + step : 0;
+    }
+    if (found) { t -= step; outwards++; targ[v] = {(f32)(p[v].x + t * n[v].x), (f32)(p[v].y + t * n[v].y), (f32)(p[v].z + t * n[v].z)}; found_once[v] = 1; }
+    else targ[v] = found_once[v] ? p[v] : begin[v];
+  }
+  printf("%d surface locations found to contain inconsistent values (%d in, %d out)\n", inwards + outwards, inwards, outwards); fflush(stdout);
+}
+static int run(int argc, char **argv) {
   if (argc != 2) return 2;
   dir = argv[1];
   { auto t = slurp("param.txt"); t.push_back(0); char *s = t.data(), name[64]; f64 v; int k; while (sscanf(s, "%63s %lf%n", name, &v, &k) == 2) par[name] = v, s += k; }
@@ -530,6 +767,10 @@ int main(int argc, char **argv) {
   W = par["width"]; H = par["height"]; D = par["depth"]; xsize = par["xsize"]; vsize = par["vsize"];
   auto bytes = [](const char *f) { auto b = slurp(f); return Bytes(b.begin(), b.end()); };
   targets = bytes("targets.u8"); moves = bytes("moves.u8"); targets0 = targets; for (auto &v : targets0) if (v == 255) v = 0;
+  if (par["stop"]) stop = bytes("stop.u8");
+  if (par.count("alt_low")) special = slurp("special.u8");
+  if (par["mm"]) { library::read(dir + "/surf", dir + "/second.mgz"); second = library::values(library::second); auto b = slurp("first.u8"); for (char c : b) first.push_back((unsigned char)c); }
+  if (par["tps"]) { if (!par["mm"]) library::read(dir + "/surf", ""); auto t = slurp("points.txt"); t.push_back(0); char *s = t.data(), *e; for (;;) { f32 v = strtof(s, &e); if (e == s) break; points_given.push_back(v); s = e; } }
   { auto b = slurp("seg.i32"); seg.resize(b.size() / 4); memcpy(seg.data(), b.data(), b.size()); }
   {
     auto b = slurp("surf"); size_t k = 3; while (!(b[k] == '\n' && b[k + 1] == '\n')) k++; k += 2;
@@ -543,6 +784,11 @@ int main(int argc, char **argv) {
   for (int v = 0; v < nv; v++) { for (size_t j = 0; j < at[v].size(); j++) for (int s : {2, 1}) { int w = face[3 * at[v][j] + (corner[v][j] + s) % 3]; if (std::find(nb[v].begin(), nb[v].end(), w) == nb[v].end()) nb[v].push_back(w); } n1[v] = nb[v].size(); }
   std::vector<int> seen2(nv, -1);
   for (int v = 0; v < nv; v++) { seen2[v] = v; for (int w : nb[v]) seen2[w] = v; std::vector<int> more; for (int j = 0; j < n1[v]; j++) for (int i = 0; i < n1[nb[v][j]]; i++) { int w = nb[nb[v][j]][i]; if (seen2[w] != v) seen2[w] = v, more.push_back(w); } n2[v] = n1[v] + more.size(); nb[v].insert(nb[v].end(), more.begin(), more.end()); }
+  if (par["fit"]) {  // --fit: the text's §12
+    std::fill(val.begin(), val.end(), 0.0f); n2 = n1; for (int v = 0; v < nv; v++) nb[v].resize(n1[v]); par["steps"] = 10; metric(); targ = white = other = p; make_edges(); rest = mean_length(); printf("edge len %g\n", mean_length());
+    for (int k = 1; k <= (int)par["fit"]; k++) printf("#@# nthiter %d ====================================\n", k), positioning(0, 0), metric();
+    FILE *f = fopen((dir + "/out.f32").c_str(), "wb"); fwrite(p.data(), 12, nv, f); fclose(f); return 0;
+  }
   auto points = [&](const char *f) { auto b = slurp(f); std::vector<V3> q(nv); memcpy(q.data(), b.data(), b.size()); return q; };
   metric();
   for (int k = 0; k < (int)par["smooth"]; k++) { std::vector<V3> q = p; for (int v = 0; v < nv; v++) { V3 s = p[v]; for (int j = 0; j < n1[v]; j++) s = s + p[nb[v][j]]; f32 c = n1[v] + 1; q[v] = {s.x / c, s.y / c, s.z / c}; } p = q; }
@@ -550,14 +796,18 @@ int main(int argc, char **argv) {
   if (par["pin"]) white = points("white.f32"), other = points("other.f32"); else white = other = p;
   { auto b = slurp("still.u8"); still.assign(b.begin(), b.end()); }
   if (par["midline"]) freeze();
+  if (par["nzr"] > 0 || par["hinge"] > 0) { make_edges(); rest = mean_length(); }
   f64 sigma = 2; int averages = par["averages"], last = par["last_averages"], scale = 0;
   for (; averages >= last; averages /= 2, sigma /= 2, scale++) {
     if (par.count("scales") && scale >= par["scales"]) break;
     printf("Iteration %d =========================================\nn_averages=%d, current_sigma=%g\n", scale, averages, sigma);
     if (par["midline"]) freeze();
-    find_targets(sigma); positioning(averages, sigma); if (!averages) break;
+    if (par["mm"]) second_targets(); else find_targets(sigma);
+    positioning(averages, sigma); if (!averages) break;
   }
   if (par["pin"]) { auto b = slurp("pin.u8"); for (int v = 0; v < nv; v++) if (!b[v]) p[v] = white[v]; }
   remove_crossings(); printf("## %d pairs of faces in one plane\n", flat_pairs);
-  FILE *f = fopen((dir + "/out.f32").c_str(), "wb"); fwrite(p.data(), 12, nv, f); fclose(f); f = fopen((dir + "/still.out").c_str(), "wb"); fwrite(still.data(), 1, nv, f); fclose(f);
+  FILE *f = fopen((dir + "/out.f32").c_str(), "wb"); fwrite(p.data(), 12, nv, f); fclose(f); f = fopen((dir + "/still.out").c_str(), "wb"); fwrite(still.data(), 1, nv, f); fclose(f); return 0;
 }
+}  // namespace model
+int main(int argc, char **argv) { return model::run(argc, argv); }

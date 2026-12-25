@@ -122,12 +122,7 @@ pub fn main(sh: &mut Sh, args: &[String]) -> Flow {
         return Err(0);
     }
     // source $FREESURFER_HOME/sources.csh
-    let fsh = sh.var_or_stop("FREESURFER_HOME")?;
-    sh.check_name("FREESURFER_HOME", &fsh);
-    let sources = format!("{fsh}/sources.csh");
-    if !sh.exists(&sources) {
-        return sh.stop(&format!("{sources}: No such file or directory."));
-    }
+    let fsh = sh.home(true)?;
     let mut o = Opts::default();
     parse_args(sh, args, &mut o)?;
     let Some(srcseg) = o.srcseg.clone() else {
@@ -206,7 +201,7 @@ pub fn main(sh: &mut Sh, args: &[String]) -> Flow {
     words.extend(args.iter().cloned());
     sh.tee_echo(&lf, &words);
     sh.tee_say(&lf, "");
-    let (_, stamp) = sh.cat(&format!("{fsh}/build-stamp.txt"));
+    let stamp = sh.build_stamp(&fsh);
     sh.tee(&lf, &stamp);
     sh.tee_echo(&lf, &[VERSION.to_owned()]);
     let u = sh.uname_a();

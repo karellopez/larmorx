@@ -2,7 +2,7 @@
 
 Everything ANTs 2.6.5's programs do (on ITK 5.4.5), beside what larmorx does of it. Made by
 `validation/investigations/completeness/ants.py` from the originals' source, the parity
-suites' cases and runs of both programs; larmorx v0.1.0rc1-5168-g99d6718cf-dirty. Not edited by hand.
+suites' cases and runs of both programs; larmorx v0.1.0rc1-5183-g2fb597a52. Not edited by hand.
 
 The image formats are those the oracle's build registers: BMP, BioRad, Bruker2dseq, GDCM, GE4, GE5, Gipl, HDF5, JPEG, JPEG2000, LSM, MGH, MINC, MRC, Meta, Nifti, Nrrd, PNG, Stimulate, TIFF, VTK.
 
@@ -1960,27 +1960,27 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 
 | Item | In the original | larmorx | Detail |
 |---|---|---|---|
-| `-d --dimensionality 2` | antsApplyTransforms.cxx:1023 | cases | 243 cases |
+| `-d --dimensionality 2` | antsApplyTransforms.cxx:1023 | cases | 241 cases |
 | `-d --dimensionality 3` | antsApplyTransforms.cxx:1023 | cases | 644 cases |
 | `-d --dimensionality 4` | antsApplyTransforms.cxx:1023 | cases | 45 cases |
 | `-e --input-image-type 0` | antsApplyTransforms.cxx:1041 | cases | 1 cases |
 | `-e --input-image-type 1` | antsApplyTransforms.cxx:1041 | cases | 12 cases |
 | `-e --input-image-type 2` | antsApplyTransforms.cxx:1041 | cases | 8 cases |
 | `-e --input-image-type 3` | antsApplyTransforms.cxx:1041 | cases | 20 cases |
-| `-e --input-image-type 4` | antsApplyTransforms.cxx:1041 | cases | 224 cases |
+| `-e --input-image-type 4` | antsApplyTransforms.cxx:1041 | cases | 222 cases |
 | `-e --input-image-type 5` | antsApplyTransforms.cxx:1041 | cases | 3 cases |
 | `-e --input-image-type 6` | antsApplyTransforms.cxx:1041 | cases | 8 cases |
-| `-e --input-image-type scalar` | antsApplyTransforms.cxx:1041 | cases | 284 cases |
-| `-e --input-image-type vector` | antsApplyTransforms.cxx:1041 | cases | 284 cases |
-| `-e --input-image-type tensor` | antsApplyTransforms.cxx:1041 | cases | 284 cases |
-| `-e --input-image-type time-series` | antsApplyTransforms.cxx:1041 | cases | 284 cases |
-| `-e --input-image-type multichannel` | antsApplyTransforms.cxx:1041 | cases | 284 cases |
-| `-e --input-image-type five-dimensional` | antsApplyTransforms.cxx:1041 | cases | 284 cases |
-| `-e --input-image-type physical-vector` | antsApplyTransforms.cxx:1041 | cases | 284 cases |
+| `-e --input-image-type scalar` | antsApplyTransforms.cxx:1041 | cases | 282 cases |
+| `-e --input-image-type vector` | antsApplyTransforms.cxx:1041 | cases | 282 cases |
+| `-e --input-image-type tensor` | antsApplyTransforms.cxx:1041 | cases | 282 cases |
+| `-e --input-image-type time-series` | antsApplyTransforms.cxx:1041 | cases | 282 cases |
+| `-e --input-image-type multichannel` | antsApplyTransforms.cxx:1041 | cases | 282 cases |
+| `-e --input-image-type five-dimensional` | antsApplyTransforms.cxx:1041 | cases | 282 cases |
+| `-e --input-image-type physical-vector` | antsApplyTransforms.cxx:1041 | cases | 282 cases |
 | `--time-index <timeIndex>` | antsApplyTransforms.cxx:1056 | cases | 3 cases |
-| `-i --input inputFileName` | antsApplyTransforms.cxx:1068 | cases | 1075 cases |
-| `-r --reference-image imageFileName` | antsApplyTransforms.cxx:1081 | cases | 1093 cases |
-| `-o --output warpedOutputFileName` | antsApplyTransforms.cxx:1101 | cases | 1190 cases |
+| `-i --input inputFileName` | antsApplyTransforms.cxx:1068 | cases | 1073 cases |
+| `-r --reference-image imageFileName` | antsApplyTransforms.cxx:1081 | cases | 1091 cases |
+| `-o --output warpedOutputFileName` | antsApplyTransforms.cxx:1101 | cases | 1188 cases |
 | `-o --output DisplacementField[compositeDFFileName]` | antsApplyTransforms.cxx:1101 | cases | 15 cases |
 | `-o --output CompositeTransform[compositeTransformFileName]` | antsApplyTransforms.cxx:1101 | cases | 57 cases |
 | `-o --output Linear[collapsedAffine.mat, invert=0]` | antsApplyTransforms.cxx:1101 | cases | 47 cases |
@@ -1999,7 +1999,7 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | `-u --output-data-type uchar` | antsApplyTransforms.cxx:1148 | cases | 36 cases |
 | `-u --output-data-type short` | antsApplyTransforms.cxx:1148 | cases | 18 cases |
 | `-u --output-data-type int` | antsApplyTransforms.cxx:1148 | cases | 33 cases |
-| `-u --output-data-type float` | antsApplyTransforms.cxx:1148 | cases | 217 cases |
+| `-u --output-data-type float` | antsApplyTransforms.cxx:1148 | cases | 215 cases |
 | `-u --output-data-type double` | antsApplyTransforms.cxx:1148 | cases | 10 cases |
 | `-u --output-data-type default` | antsApplyTransforms.cxx:1148 | cases | 2 cases |
 | `-t --transform transformFileName` | antsApplyTransforms.cxx:1180 | cases | 735 cases |
@@ -2029,11 +2029,11 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | `vector` | antsApplyTransforms.cxx:1418 | cases | 2 uses |
 | `1` | antsApplyTransforms.cxx:1418 | cases | 1153 uses |
 | `tensor` | antsApplyTransforms.cxx:1422 | cases | 1 uses |
-| `2` | antsApplyTransforms.cxx:1422 | cases | 279 uses |
+| `2` | antsApplyTransforms.cxx:1422 | cases | 277 uses |
 | `time-series` | antsApplyTransforms.cxx:1426 | cases | 3 uses |
 | `3` | antsApplyTransforms.cxx:1426 | cases | 666 uses |
 | `multichannel` | antsApplyTransforms.cxx:1430 | cases | 1 uses |
-| `4` | antsApplyTransforms.cxx:1430 | cases | 374 uses |
+| `4` | antsApplyTransforms.cxx:1430 | cases | 372 uses |
 | `five-dimensional` | antsApplyTransforms.cxx:1434 | cases | 1 uses |
 | `5` | antsApplyTransforms.cxx:1434 | cases | 7 uses |
 | `physical-vector` | antsApplyTransforms.cxx:1438 | cases | 1 uses |
@@ -2042,7 +2042,7 @@ The image formats are those the oracle's build registers: BMP, BioRad, Bruker2ds
 | `uchar` | antsApplyTransforms.cxx:1479 | cases | 36 uses |
 | `short` | antsApplyTransforms.cxx:1481 | cases | 18 uses |
 | `int` | antsApplyTransforms.cxx:1483 | cases | 33 uses |
-| `float` | antsApplyTransforms.cxx:1485 | cases | 805 uses |
+| `float` | antsApplyTransforms.cxx:1485 | cases | 803 uses |
 | `double` | antsApplyTransforms.cxx:1487 | cases | 10 uses |
 | `nearestneighbor` | make_interpolator_snip.tmpl:24 | cases | 96 uses |
 | `bspline` | make_interpolator_snip.tmpl:30 | cases | 64 uses |

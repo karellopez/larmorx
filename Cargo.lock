@@ -337,10 +337,12 @@ dependencies = [
 name = "larmorx-fs-cortex"
 version = "0.1.0-rc.1"
 dependencies = [
+ "flate2",
  "larmorx-core",
  "larmorx-fs-core",
  "larmorx-fs-surf",
  "larmorx-fs-volumes",
+ "larmorx-io",
  "rayon",
  "sha2",
  "tempfile",

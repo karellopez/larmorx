@@ -18,6 +18,7 @@ mod apart;
 pub mod bbregister;
 mod blur;
 mod files;
+mod gifti;
 mod mapping;
 pub mod mri_segreg;
 pub mod mri_vol2surf;

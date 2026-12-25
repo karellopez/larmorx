@@ -14,7 +14,7 @@ mod sample;
 mod slow;
 
 use larmorx_core::defects::{
-    Defect, FS_1978, FS_1980, FS_1982, FS_1983, FS_1984, FS_1987, FS_1993,
+    Defect, FS_1978, FS_1980, FS_1982, FS_1983, FS_1984, FS_1987, FS_1993, FS_2362, FS_2363,
 };
 use larmorx_fs_core::clib::printf::sprintf_f64;
 use larmorx_fs_core::files::path_of;
@@ -40,7 +40,7 @@ use crate::mapping::{Mapping, counted};
 use crate::mri_segreg::product;
 use crate::nearest::{Cells, Search};
 use crate::streams::spoken;
-use crate::{blur, paint};
+use crate::{blur, gifti, paint};
 
 use options::{Interpolation, Name, Options, format_of, parse, points};
 use reading::{How, Source, differs, row_like, rows};
@@ -105,6 +105,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         subjects,
         threads,
         colours: None,
+        status: 0,
     };
     run.go()
 }
@@ -248,6 +249,8 @@ struct Run<'a> {
     threads: usize,
     /// The volume's colour table, which the output gets.
     colours: Option<ColorTable>,
+    /// How the program ends once the output is written.
+    status: i32,
 }
 
 /// A surface with what the sampling needs of it.
@@ -540,7 +543,7 @@ impl Run<'_> {
         let read = self.transform(&name)?;
         let mut lta = read.ok_or(Stop::Exit(1))?;
         let mut subject = larmorx_fs_core::strings::c_str(&lta.subject).to_vec();
-        if let Some(s) = &o.subject {
+        if let Some(s) = o.subject.as_ref().filter(|s| **s != subject) {
             let text: [&[u8]; 4] = [b"INFO: overriding regsubject ", &subject, b" with ", s];
             say(self.p, &text);
             subject.clone_from(s);
@@ -564,6 +567,22 @@ impl Run<'_> {
             }
             self.p.lta_change_type(&mut lta, lta_type::REGISTER_DAT)?;
         } else {
+            let kind = lta.xforms.first().map_or(lta.kind, |t| t.kind);
+            if kind != lta_type::REGISTER_DAT
+                && !told(
+                    self.p,
+                    &FS_2362,
+                    "its matrix taken for a register.dat's",
+                    "an error",
+                )
+            {
+                let text: [&[u8]; 3] = [
+                    b"ERROR: ",
+                    &name,
+                    b" does not hold the geometry of both its volumes: its matrix cannot be used",
+                ];
+                return Err(fail(self.p, &text));
+            }
             self.p.put_out(b"Input reg is register.dat\n");
             let g = &volume.geom;
             if let Some(t) = lta.xforms.first() {
@@ -808,6 +827,14 @@ impl Run<'_> {
         Ok(to)
     }
 
+    /// A file asked for beside the output that cannot be written.
+    fn unwritten(&mut self) {
+        let corrected = "the output is written, the program ends with status 1";
+        if !told(self.p, &FS_2363, "status 0", corrected) {
+            self.status = 1;
+        }
+    }
+
     /// The voxels that vertices fell in (step 7): their count, `--srchit`, `--nvox`.
     fn hits(&mut self, volume: &Mri, places: &[Place], n: usize, steps: usize) -> Result<(), Stop> {
         let o = self.o;
@@ -847,13 +874,16 @@ impl Run<'_> {
         if let Some(name) = &o.count {
             if std::fs::write(path_of(name), format!("{count}\n")).is_err() {
                 say(self.p, &[b"ERROR: could not open nvox file ", name]);
+                self.unwritten();
             }
         }
         if let Some(name) = &o.hits {
             self.p.put_out(b"Saving src hit volume.\n");
             let format = o.hits_format.clone().or_else(|| o.default_format.clone());
             let kind = format_of(self.p, &format, name);
-            self.p.write_volume(&mut of, name, kind)?;
+            if self.p.write_volume(&mut of, name, kind)? != 0 {
+                self.unwritten();
+            }
         }
         Ok(())
     }
@@ -875,6 +905,8 @@ impl Run<'_> {
             say(self.p, &[b"   Reading icosahedron ", &name]);
             let s = read::mris_read(self.p, &name, true)?;
             let Some(s) = s else {
+                self.p
+                    .put_err(b"ERROR: ReadIcoByOrder: failed reading icosahedron file\n");
                 return Err(refuse(self.p, &[b"ERROR reading icosahedron"]));
             };
             let far = s.position.triples().map(|t| t.map(|c| c * 100.0));
@@ -965,14 +997,18 @@ impl Run<'_> {
         say(self.p, &[line.as_bytes(), &number(mean)]);
         if let Some(name) = &o.source_hits {
             let v: Vec<f32> = map.source_hits.iter().map(|&h| h as f32).collect();
-            paint::write(self.p, &v, name)?;
+            if paint::write(self.p, &v, name)? != 0 {
+                self.unwritten();
+            }
         }
         if let Some(name) = &o.target_hits {
             if told(self.p, &FS_1983, "FreeSurfer's crash", "the counts written") {
                 return Err(CRASHED);
             }
             let v: Vec<f32> = map.target_hits.iter().map(|&h| h as f32).collect();
-            paint::write(self.p, &v, name)?;
+            if paint::write(self.p, &v, name)? != 0 {
+                self.unwritten();
+            }
         }
         Ok(to)
     }
@@ -1068,7 +1104,7 @@ impl Run<'_> {
             let frame: Vec<f32> = v[..n].iter().map(|&b| f32::from_le_bytes(b)).collect();
             paint::write(self.p, &frame, &out)?;
             self.p.put_out(b"mri_vol2surf done\n");
-            return Ok(0);
+            return Ok(self.status);
         }
         values = self.reshaped(values)?;
         say(self.p, &[b"Writing to ", &out]);
@@ -1080,11 +1116,11 @@ impl Run<'_> {
             values.ct = Some(ct);
         }
         let kind = self.formats.out;
-        if self.p.write_volume(&mut values, &out, kind)? != 0 {
+        if gifti::write(self.p, &mut values, &out, kind, self.threads)? != 0 {
             return Err(refuse(self.p, &[b"ERROR: saving ", &out]));
         }
         self.p.put_out(b"mri_vol2surf done\n");
-        Ok(0)
+        Ok(self.status)
     }
 
     /// `--reshape`, `--rf`, `--reshape3d` (step 12).

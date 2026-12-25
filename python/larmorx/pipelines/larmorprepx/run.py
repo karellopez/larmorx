@@ -274,8 +274,8 @@ def _said(todo: Sequence[Group], r: Request) -> str:
     """What the run will do, in one line."""
     count = sum(len(g.images["t1w"]) for g in todo)
     names = ", ".join(g.name for g in todo[:6]) + (", ..." if len(todo) > 6 else "")
-    spaces = ", ".join(f"{s.name} (res-{s.resolution})" for s in r.spaces) or "none"
-    return f"{names}; {count} T1w image{'s' * (count > 1)}; output spaces: T1w, {spaces}"
+    spaces = ", ".join(["T1w", *(f"{s.name} (res-{s.resolution})" for s in r.spaces)])
+    return f"{names}; {count} T1w image{'s' * (count > 1)}; output spaces: {spaces}"
 
 
 # -- one participant ----------------------------------------------------------------------------

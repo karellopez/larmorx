@@ -363,6 +363,35 @@ def test_whole_anatomy(tmp_path, templates):
     assert (tool["Name"], tool["Port"], tool["Package"]) == ("fast", "clean-room", "larmorx")
 
 
+def test_the_command_session_by_session(tmp_path, templates, capsys):
+    """Each session alone; one has a brain without its skull; no output space but the T1w's own."""
+    head, inside, _ = _head(shift=(0.6, -0.8, 0.4), seed=7)
+    raw = tmp_path / "raw"
+    for name, data in (("a", head), ("b", np.where(inside, head, 0))):
+        path = raw / "sub-01" / f"ses-{name}" / "anat" / f"sub-01_ses-{name}_T1w.nii.gz"
+        path.parent.mkdir(parents=True)
+        _save(path, data, HEAD_AFFINE)
+    (raw / "dataset_description.json").write_text('{"Name": "x", "BIDSVersion": "1.9.0"}')
+    out = tmp_path / "out"
+    line = [str(raw), str(out), "participant", "--anat-only", "--sloppy", "--n-threads", "4"]
+    line += ["-w", str(tmp_path / "work"), "--templates", str(templates.folder)]
+    line += ["--output-spaces", "T1w", "--subject-anatomical-reference", "sessionwise"]
+    assert cli.main([*line, "--skull-strip-t1w", "auto"]) == 0
+    said = capsys.readouterr().err
+    assert "sub-01_ses-a, sub-01_ses-b; 2 T1w images; output spaces: T1w\n" in said
+    for name, second in (("a", "brain"), ("b", "stripped")):
+        folder = out / "sub-01" / f"ses-{name}"
+        assert len([p for p in (folder / "anat").iterdir() if "space-" in p.name]) == 0
+        assert (
+            len(list((folder / "anat").glob("*_xfm.h5"))) == 2
+        )  # the registration is always there
+        (log,) = (folder / "log").iterdir()
+        record = json.loads((log / "larmorprepx.json").read_text())
+        assert [s["Name"] for s in record["Stages"]][1] == second
+        sidecar = folder / "anat" / f"sub-01_ses-{name}_desc-preproc_T1w.json"
+        assert json.loads(sidecar.read_text())["SkullStripped"] is (name == "b")
+
+
 def _tilted(path: Path, data: np.ndarray) -> Path:
     """A file whose axes are a little shorter than the voxel size its header names."""
     tilt = np.array([[0.9954, 0.0, 0.0958], [0.0, 1.0, 0.0], [-0.0958, 0.0, 0.9954]])

@@ -361,13 +361,17 @@ def run_command(case: Case, checks: CheckList) -> None:
             timeout=600, runner="fs-ca-register-cli",
         )  # fmt: skip
         official = (done.returncode, done.stdout, done.stderr)
-        same = larmorx(argv, folder, mode="reproduce") == official
+
+        def answer(mode: str) -> tuple[int, str, str]:
+            code, out, err = larmorx(argv, folder, mode=mode)
+            return code, out, freesurfer_words.untold(err)
+
+        same = answer("reproduce") == official
         checks("reproduce: exit status, standard output and error", same or name in NEVER,
                detail="" if same else f"expected ({NEVER.get(name)})")  # fmt: skip
         reason = NEVER.get(name) or KEPT.get(name)
-        code, out, err = larmorx(argv, folder)
         nul = "\0" in official[1] + official[2]
-        fixed = (code, out, err) == (official[0], *(t.replace("\0", "") for t in official[1:]))
+        fixed = answer("fix") == (official[0], *(t.replace("\0", "") for t in official[1:]))
         checks("fix: the same without the NUL byte" if nul else "fix: exit status, standard output and error",
                fixed or reason is not None, detail="" if fixed else f"expected ({reason})")  # fmt: skip
         if reason or nul:
@@ -423,7 +427,7 @@ def run_inverse(case: Case, checks: CheckList) -> None:
             (folder / inverse).unlink()
             code, out, err = larmorx(argv, folder, mode=mode)
             checks(f"{mode}: exit status, standard output and error",
-                   (code, out, err) == (done.returncode, done.stdout, done.stderr), detail=out[-200:])  # fmt: skip
+                   (code, out, freesurfer_words.untold(err)) == (done.returncode, done.stdout, done.stderr), detail=out[-200:])  # fmt: skip
             checks(f"{mode}: the inverse's file, every byte", file() == want)
     finally:
         shutil.rmtree(folder, ignore_errors=True)

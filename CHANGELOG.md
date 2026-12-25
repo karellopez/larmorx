@@ -153,6 +153,13 @@ The changes on `main` since 0.1.0rc1, for the next release.
 - **FreeSurfer's `mri_ca_normalize`** (`larmorx freesurfer mri_ca_normalize`): the step of recon-all between its two registrations
   to the atlas, which evens a head's brightness; every option. recon-all's result voxel for voxel on six heads, in 3 to 5
   seconds where FreeSurfer takes half a minute.
+- **FreeSurfer's `mris_ca_label`** (`larmorx freesurfer mris_ca_label`): every vertex of the cortex given its region, recon-all's
+  three parcellations; every option. recon-all's 36 annotations of six heads vertex for vertex, in about a second where FreeSurfer
+  takes twelve.
+- `mri_ca_label` does `-bigventricles -align` with a linear transform, `-wmsa -surf` and `-tl` too, and `-align` with a linear transform is
+  some twenty times faster than it was.
+- `mri_ca_label`, `mri_ca_register` and `mri_em_register` say at their end which of FreeSurfer's defects they met, where it changed
+  something.
 - **Wide vectors chosen at run time** (`larmorx_core::wide`): a loop can run in a copy compiled for AVX2 or AVX-512 when
   the processor has them, with the same bits as the ordinary one. `mri_ca_register` uses it; the exponentials of
   `larmorx_core::math::exp_in_place` (FAST's too) run eight at a time with AVX-512.

@@ -48,3 +48,14 @@ output = { is = "annotation: The regions.", out = true, main = true }
 "-ml-annot" = "the likeliest region at every place of the atlas, a program of its own: use the command line"
 "-v, -w" = "a vertex to report on, and snapshots while the program runs"
 "--help, --usage, --version, -h, -u" = "FreeSurfer's texts"
+
+[clean_room]
+crate = "larmorx-fs-atlas"
+record = "freesurfer-mris-ca-label-clean-room"
+about = """
+Its annotations are FreeSurfer's vertex for vertex: recon-all's six calls on the six recorded heads, other atlases and the options on
+heads changed by a seed; by default it differs only where a defect below is corrected (0 to 6 vertices of some 120,000 in recon-all's
+calls). The annotations are the same for any number of threads.
+
+**Speed.** One of recon-all's calls, whole program, first estimates on a busy machine: 1.3 s on one thread, 0.7 on four, 0.65 on
+eight. FreeSurfer's takes 12 s in recon-all's log. It holds about 240 MB (FreeSurfer: 1,120)."""

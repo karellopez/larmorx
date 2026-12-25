@@ -476,6 +476,18 @@ nothing. Where one touched the result, the notice says so and promises no other 
 | FS-1471, FS-1477 | FreeSurfer `mri_ca_normalize` | `larmorx freesurfer mri_ca_normalize` | `-renorm`: a line without a label and an intensity takes the numbers of the line before | a message, exit status 1 |
 | FS-1473 | FreeSurfer `mri_ca_normalize` | `larmorx freesurfer mri_ca_normalize` | one output fewer than inputs: a crash after the first outputs | a message at once, exit status 1 |
 | FS-1476 | FreeSurfer `mri_ca_normalize` | `larmorx freesurfer mri_ca_normalize` | `-seg`, `-aseg` with a head of 32-bit integers: a crash | a message, exit status 1 |
+| FS-339 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | a file that is no atlas in the atlas's place: a crash | a message, exit status 255 |
+| FS-1440 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | `-tl`, the temporal lobe's own atlas: always a crash | the step is done |
+| FS-1804 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | `-bigventricles -align` with a linear transform: distances multiplied by a number never set | they count |
+| FS-608 | FreeSurfer `mri_ca_label` | `larmorx freesurfer mri_ca_label` | `-wmsa -surf` with a surface outside the volume: an end for want of memory | the message says why |
+| FS-1681 | FreeSurfer `mris_ca_label` | `larmorx freesurfer mris_ca_label` | `-ml-annot`: always a failed assertion | the annotation is written |
+| FS-1682, FS-1683, FS-1686 | FreeSurfer `mris_ca_label` | `larmorx freesurfer mris_ca_label` | an atlas that ends early, whose sizes do not fit, or without a colour table where one is needed: a crash, or a surface labelled with nothing | a message that says what is wrong |
+| FS-1684 | FreeSurfer `mris_ca_label` | `larmorx freesurfer mris_ca_label` | whether a covariance can be inverted is tested on another class's | on its own |
+| FS-1685 | FreeSurfer `mris_ca_label` | `larmorx freesurfer mris_ca_label` | a small island takes the first of its neighbours' regions whose likelihoods agree to a whole number (0 to 6 vertices of a hemisphere in recon-all's calls) | the likeliest |
+| FS-1687 | FreeSurfer `mris_ca_label` | `larmorx freesurfer mris_ca_label` | an atlas that wants its second or third input averaged: labelled with that input at 0 | a message, exit status 1 |
+| FS-978 | FreeSurfer `mris_ca_label` | `larmorx freesurfer mris_ca_label` | `-r` with an annotation of other colours than the atlas's: the smoothing counts by the atlas's | by the annotation's own |
+| FS-340 | FreeSurfer `mris_ca_label` | `larmorx freesurfer mris_ca_label` | `-aseg`: a vertex outside the segmentation's volume reads memory (two runs of one call differ) | the voxel counts as 0 |
+| FS-1688, FS-1689, FS-1691 to FS-1697 | FreeSurfer `mris_ca_label` | `larmorx freesurfer mris_ca_label` | a missing or unfitting sphere, annotation, vertex, volume or value: a crash, or an annotation of nothing with status 0 | a message and an exit status that is not 0 |
 | FS-1737 | FreeSurfer `talairach_avi` | `lx.freesurfer.talairach_avi` | a volume of 32-bit or unsigned 16-bit integers is refused, exit status 1 | registered |
 | FS-1738 | FreeSurfer `talairach_avi` | `larmorx freesurfer talairach_avi` | a transform in the current folder loses its voxel map | the voxel map left beside it |
 | FS-1739 | FreeSurfer `talairach_avi` | `lx.freesurfer.talairach_avi` | a blank in a name ends the run with exit status 0 and nothing done | the names as given |

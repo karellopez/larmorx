@@ -120,6 +120,13 @@ const CLEAN_ROOMS: &[CleanRoom] = &[
     cortex("mri_segreg"),
     volumes("mri_segstats"),
     volumes("mri_vol2vol"),
+    CleanRoom {
+        tool: "mris_ca_label",
+        no_replica: None,
+        run: mris_ca_label,
+        // the atlas is an argument, a file the caller has
+        data: |_| None,
+    },
     volumes("mris_calc"),
     surfaces("mris_autodet_gwstats"),
     surfaces("mris_curvature"),
@@ -462,6 +469,17 @@ fn mri_ca_normalize(tool: &str, run: &Run, mode: UpstreamDefects, (out, err): St
     larmorx_fs_atlas::canorm::run(&argv, run.env.clone(), &options, out, err)
 }
 
+fn mris_ca_label(tool: &str, run: &Run, mode: UpstreamDefects, (out, err): Streams) -> i32 {
+    let mut argv = vec![os_bytes(tool.as_ref())];
+    argv.extend(bytes(run.args));
+    let options = larmorx_fs_atlas::cortex::Options {
+        mode,
+        threads: None,
+        place: larmorx_fs_atlas::mgh::Place(run.dir.clone()),
+    };
+    larmorx_fs_atlas::cortex::run(&argv, run.env.clone(), &options, out, err)
+}
+
 fn mri_em_register(tool: &str, run: &Run, mode: UpstreamDefects, (out, err): Streams) -> i32 {
     let mut argv = vec![os_bytes(tool.as_ref())];
     argv.extend(bytes(run.args));
@@ -619,6 +637,28 @@ mod tests {
             "{err}"
         );
         assert!(data(tool, &r).is_none());
+    }
+
+    #[test]
+    fn mris_ca_label_answers() {
+        let tool = "mris_ca_label";
+        let (code, out, _) = capture(tool, &["--version"], &[]);
+        assert_eq!(code, 0);
+        assert!(out.starts_with("mris_ca_label"), "{out}");
+        let here = [("SUBJECTS_DIR", ".")];
+        let (code, out, err) = capture(tool, &["subject", "lh"], &here);
+        assert_eq!((code, err.as_str()), (1, ""));
+        assert!(out.contains("NAME\n\tmris_ca_label\n"), "{out}");
+        let (code, _, err) = capture(tool, &["-aseg"], &here);
+        assert_eq!(code, 252);
+        assert!(err.contains("the option -aseg needs its value"), "{err}");
+        let call = ["subject", "lh", "lh.sphere.reg", "nothere.gcs", "o.annot"];
+        let (code, _, err) = capture(tool, &call, &here);
+        assert_eq!(code, 255);
+        assert!(
+            err.contains("mris_ca_label: could not read classifier from nothere.gcs"),
+            "{err}"
+        );
     }
 
     #[test]

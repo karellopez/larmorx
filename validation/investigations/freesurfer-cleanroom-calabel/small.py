@@ -282,6 +282,51 @@ def lta_ras() -> str:
     return text + space
 
 
+def surface_bytes(
+    seed: int,
+    centre: tuple[float, float, float],
+    radii: tuple[float, float, float],
+    away: tuple[int, int, int] | None = None,
+) -> bytes:
+    """A closed surface around a hemisphere, given in the head's voxels: an octahedron's faces cut in four four
+    times, put on an ellipsoid with bumps. ``away``: with the geometry of a volume whose centre lies elsewhere."""
+    points = [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)]
+    faces = [(0, 2, 4), (2, 1, 4), (1, 3, 4), (3, 0, 4), (2, 0, 5), (1, 2, 5), (3, 1, 5), (0, 3, 5)]
+    points = [tuple(16 * c for c in p) for p in points]
+    for _ in range(4):
+        middle: dict[tuple[int, int], int] = {}
+
+        def between(a: int, b: int, middle: dict = middle) -> int:
+            key = (min(a, b), max(a, b))
+            if key not in middle:
+                middle[key] = len(points)
+                points.append(
+                    tuple((p + q) // 2 for p, q in zip(points[a], points[b], strict=True))
+                )
+            return middle[key]
+
+        cut = []
+        for a, b, c in faces:
+            x, y, z = between(a, b), between(b, c), between(c, a)
+            cut += [(a, x, z), (b, y, x), (c, z, y), (x, y, z)]
+        faces = cut
+    p = np.array(points, dtype=float)
+    p /= np.sqrt((p**2).sum(1))[:, None]
+    rng = np.random.default_rng(seed)
+    p *= 1.0 + rng.integers(-4, 5, size=len(p))[:, None] / 100.0
+    v = p * np.array(radii) + np.array(centre)
+    # (voxels to the surface's coordinates; the axes' turn keeps the faces' sides)
+    v = np.stack([N / 2 - v[:, 0], v[:, 2] - N / 2, N / 2 - v[:, 1]], axis=1)
+    out = b"\xff\xff\xfemade by small.py\n\n" + struct.pack(">2i", len(v), len(faces))
+    out += v.astype(">f4").tobytes() + np.array(faces, dtype=">i4").tobytes()
+    if away:
+        out += struct.pack(">3i", 2, 0, 20)
+        out += (f"valid = 1  # volume info valid\nfilename = made.mgz\nvolume = {N} {N} {N}\n"
+                "voxelsize = 1.0000 1.0000 1.0000\nxras   = -1.0000 0.0000 0.0000\nyras   = 0.0000 0.0000 -1.0000\n"
+                f"zras   = 0.0000 1.0000 0.0000\ncras   = {away[0]}.0000 {away[1]}.0000 {away[2]}.0000\n").encode()  # fmt: skip
+    return out
+
+
 _MADE: dict[str, bytes] = {}
 #: Files only some cases name (the other cases' stored runs do not depend on them).
 _MORE: dict[str, bytes] = {}
@@ -341,6 +386,10 @@ def _make() -> None:
             "sides.gca": atlas_bytes(named={12: 11, 51: 50}, sided=True),
             "pd.gca": atlas_bytes(tissue=True), "t.mgh": volume_bytes(v, sequence=(20.0, 0.5, 3.0)),
             "n.mgh": volume_bytes(holed, 1), "kb.mgh": volume_bytes(k), "dark.mgh": volume_bytes(dark), "x.mgh": volume_bytes(np.clip(v * 2, 0, 255)),
+            # (surfaces for -wmsa -surf: around the halves, with another volume's geometry, beside the volume)
+            "lh.in": surface_bytes(3, (44.0, 30.0, 32.0), (12.0, 20.0, 22.0)), "rh.in": surface_bytes(4, (20.0, 30.0, 32.0), (12.0, 20.0, 22.0)),
+            "lh.moved": surface_bytes(5, (46.0, 32.0, 30.0), (10.0, 16.0, 20.0), (2, -3, 1)), "rh.moved": surface_bytes(6, (18.0, 30.0, 32.0), (11.5, 18.0, 21.0)),
+            "lh.off": surface_bytes(7, (144.0, 30.0, 32.0), (5.0, 5.0, 5.0)), "rh.off": surface_bytes(8, (20.0, 30.0, 32.0), (12.0, 20.0, 22.0)),
             "r.txt": b"# label, intensity\n2 112\n41 109.5\n3 60\n42 61\n17 0\n53 78\n4 28\n\n",
             "fp.txt": b"2 790 1050\n41 790 1050\n3 1250 980\n42 1250 980\n4 2900 1100\n43 2900 1100\n",
         })  # fmt: skip
@@ -348,7 +397,8 @@ def _make() -> None:
 
 def named(d: Path, argv: list[str]) -> list[Path]:
     """The made files a run may depend on: the common ones, and those its arguments name."""
-    return [d / n for n in (*_MADE, *(n for n in _MORE if n in argv))]
+    sides = [f"{side}.{name}" for side in ("lh", "rh") for name in argv]
+    return [d / n for n in (*_MADE, *(n for n in _MORE if n in argv or n in sides))]
 
 
 def inputs(d: Path) -> None:
@@ -475,6 +525,11 @@ CASES = {
     "wmsa": f"-wmsa {END}",
     "wmsa-sides": "-wmsa -w 1 step h.mgh h.m3z sides.gca o.mgh",
     "wmsa-dark": f"-wmsa -wmsa_probs wp -w 1 step {CALL} dark.mgh h.m3z sides.gca o.mgh",
+    "wmsa-surf": "-wmsa -surf . in dark.mgh h.m3z sides.gca o.mgh",
+    "wmsa-surf-moved": "-wmsa -surf . moved x.mgh h.m3z sides.gca o.mgh",
+    "wmsa-surf-missing": "-wmsa -surf . none dark.mgh h.m3z sides.gca o.mgh",
+    "wmsa-surf-off": "-wmsa -surf . off dark.mgh h.m3z sides.gca o.mgh",
+    "surf-alone": "-surf . in dark.mgh h.m3z sides.gca o.mgh",
     "wmsa-previous": "-wmsa -fcd -r k.mgh -nogibbs dark.mgh h.lta sides.gca o.mgh",
     "histo-norm": f"-histo-norm {END}",
     "histo-norm-align": f"-histo-norm -write_renorm r.gca {CALL} {END}",
@@ -531,7 +586,7 @@ MASKS = (
 
 def masked(text: str, d: Path) -> str:
     # (FreeSurfer writes a NUL byte after an error's text: FS-01)
-    text = text.replace(str(d), "<folder>").replace("\0", "")
+    text = freesurfer_words.untold(text).replace(str(d), "<folder>").replace("\0", "")
     for a, b in MASKS:
         text = re.sub(a, b, text)
     return text
@@ -650,6 +705,8 @@ def one(d: Path, name: str, args: argparse.Namespace) -> tuple[bool, str]:
     same_until_crash(a, b)
     off = [k for k in {**a, **b} if a.get(k) != b.get(k)]
     text = f"{name}: status {a['status']}, {'same' if not off else 'DIFFERENT: ' + ', '.join(off)}"
+    if ids := freesurfer_words.told(p.stderr):
+        text += f" (told: {', '.join(ids)})"
     for k in off if args.show else ():
         text += f"\n    {k}: {difference(a.get(k), b.get(k))}"
     return not off, text

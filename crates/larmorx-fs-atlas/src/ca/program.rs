@@ -3,9 +3,10 @@
 //! messages in their order.
 
 use std::io::Write;
+use std::sync::Mutex;
 use std::time::Instant;
 
-use larmorx_core::defects::{FS_332, FS_1426, FS_2191, UpstreamDefects};
+use larmorx_core::defects::{FS_332, FS_339, FS_500, FS_1426, FS_1440, FS_2191, UpstreamDefects};
 use larmorx_fs_core::mri::types;
 use larmorx_fs_core::mri::volume::Mri;
 use larmorx_fs_core::process::codes;
@@ -22,7 +23,11 @@ use super::order::Orders;
 use super::sequence::{self, By, Forth};
 use super::table::{Form, Table, forms};
 use super::unlikely::Unlikely;
-use super::{acquisition, aqueduct, edits, gaussian, insert, laplacian, map, model, pieces, wmsa};
+use super::ventricles::Shapes;
+use super::{
+    acquisition, aqueduct, edits, gaussian, insert, interior, laplacian, lobe, map, model, pieces,
+    wmsa,
+};
 use crate::cli::From;
 use crate::diag::Marks;
 use crate::em::cli::f;
@@ -66,30 +71,34 @@ pub fn run(
     out: Box<dyn Write + Send>,
     err: Box<dyn Write + Send>,
 ) -> i32 {
+    let mut p = Process::new(env, options.mode, out, err);
+    p.progname = b"mri_ca_label".to_vec();
+    let status = whole(&mut p, argv, options);
+    crate::told(&mut p);
+    status
+}
+
+/// The whole program: its exit status.
+fn whole(p: &mut Process, argv: &[Vec<u8>], options: &Options) -> i32 {
     let start = Instant::now();
-    let from_env = env
+    let from_env = p
+        .env
         .get("OMP_NUM_THREADS")
         .and_then(|v| std::str::from_utf8(v).ok())
         .and_then(|v| v.trim().parse::<usize>().ok())
         .filter(|&n| n > 0);
-    let mut p = Process::new(env, options.mode, out, err);
-    p.progname = b"mri_ca_label".to_vec();
     let (removed, left) = p.handle_version_option(argv, b"mri_ca_label");
     if removed > 0 && left.len() <= 1 {
         p.flush();
         return 0;
     }
     // the head of the output (§2)
-    named(&mut p, "sysname  ", &system::system_name());
-    named(
-        &mut p,
-        "hostname ",
-        &system::host_name().unwrap_or_default(),
-    );
-    named(&mut p, "machine  ", &system::machine_type());
+    named(p, "sysname  ", &system::system_name());
+    named(p, "hostname ", &system::host_name().unwrap_or_default());
+    named(p, "machine  ", &system::machine_type());
     let subjects = p.env.get("SUBJECTS_DIR").map(<[u8]>::to_vec);
     named(
-        &mut p,
+        p,
         "\nsetenv SUBJECTS_DIR ",
         subjects.as_deref().unwrap_or(b"(null)"),
     );
@@ -97,7 +106,7 @@ pub fn run(
         Some(d) => larmorx_fs_core::env::os_bytes(d.as_os_str()),
         None => system::working_directory().unwrap_or_default(),
     };
-    named(&mut p, "cd ", &folder);
+    named(p, "cd ", &folder);
     for a in &left {
         p.put_out(a);
         p.put_out(b" ");
@@ -105,14 +114,14 @@ pub fn run(
     p.put_out(b"\n\n");
     let given: Vec<&[u8]> = argv.iter().map(Vec::as_slice).collect();
     let command = p.all_info(&given, b"mri_ca_label");
-    let s = match cli::parse(&mut p, &left, &options.place) {
+    let s = match cli::parse(p, &left, &options.place) {
         Parsed::Exit(status) => {
             p.flush();
             return status;
         }
-        Parsed::Help(status) => return help(&mut p, status),
+        Parsed::Help(status) => return help(p, status),
         Parsed::Alone(alone) => {
-            let status = match by_itself(&mut p, &alone, &options.place, &command) {
+            let status = match by_itself(p, &alone, &options.place, &command) {
                 Ok(status) | Err(End::Status(status)) => status,
                 Err(End::Stop(stop)) => stop.status(),
             };
@@ -130,17 +139,17 @@ pub fn run(
         .or(from_env)
         .unwrap_or_else(|| larmorx_core::parallel::resolve_threads(0));
     line(
-        &mut p,
+        p,
         format!("\n== Number of threads available to for OpenMP = {threads} == "),
     );
     if let Some(o) = &s.later {
-        return unsupported(&mut p, &format!("-{o}"));
+        return unsupported(p, &format!("-{o}"));
     }
     if s.names.len() < 4 {
-        return help(&mut p, 1);
+        return help(p, 1);
     }
     let status = larmorx_core::parallel::with_threads(threads, || {
-        match label(&mut p, &s, &options.place, &command, start) {
+        match label(p, &s, &options.place, &command, start) {
             Ok(status) | Err(End::Status(status)) => status,
             Err(End::Stop(stop)) => stop.status(),
         }
@@ -486,6 +495,13 @@ fn read_atlas(p: &mut Process, name: &[u8], place: &Place, what: &str) -> Result
         line(p, t);
     }
     read.map_err(|e| {
+        if e.message.ends_with(crate::gca::NO_PRIORS) {
+            p.note(&FS_339, "a file that is no atlas");
+            if p.mode().reproduce() {
+                p.flush();
+                return End::Status(139);
+            }
+        }
         p.errno = e.errno;
         p.error_printf(codes::BAD_FILE, &e.message);
         fatal(p, codes::NO_FILE, what, name)
@@ -641,13 +657,6 @@ fn label(
         voxels,
         forth,
     } = place_in_atlas(p, transform, place, &atlas, dims, both)?;
-    if s.big_ventricles && s.align && !morph {
-        // (the ventricles' own start, §5.18)
-        return Ok(unsupported(
-            p,
-            "-bigventricles with -align and a linear transform",
-        ));
-    }
     if let Some(name) = crate::diag::text("LARMORX_CALABEL_MAP") {
         let b: Vec<u8> = point.iter().flat_map(|v| v.to_le_bytes()).collect();
         let _ = std::fs::write(name, b);
@@ -668,7 +677,10 @@ fn label(
             place,
             "could not read histogram equalization volume ",
         )?;
-        let v = p.mri_histo_equalize(&mut output.like, &mut other, Dst::Src, 30, 170)?;
+        // (its histograms' bins, FS-500, are read by nobody)
+        let v = crate::without(p, &FS_500, |p| {
+            p.mri_histo_equalize(&mut output.like, &mut other, Dst::Src, 30, 170)
+        })?;
         if let VolOut::New(m) = v {
             output.like = m;
         }
@@ -897,6 +909,7 @@ fn label_with(
             let base = beside(out_name);
             let mut before: Option<renorm::Scales> = None;
             let mut structures = None;
+            let laid = Mutex::default();
             for _ in 0..2 {
                 let files = (&base[..], place);
                 let sc = if of.morph {
@@ -914,6 +927,13 @@ fn label_with(
                     let like = &of.output.like;
                     let start = p.mri_get_voxel_to_voxel_xform(like, like)?;
                     let mut found = Moved::new(&of.atlas, &of.image, &of.point, of.stores, start);
+                    // (the ventricles' own start, §5.18)
+                    found.ventricles = s.big_ventricles.then_some(Shapes {
+                        like,
+                        place,
+                        command: of.output.command,
+                        laid: &laid,
+                    });
                     renorm::align(p, &mut of.atlas, &mut found, &of.weights, files)
                 }
                 .map_err(End::Status)?;
@@ -987,8 +1007,8 @@ fn label_with(
     if s.previous.is_none() {
         // labels unlikely at their place (§4.6; before §4.7 only after a renormalisation)
         if let Some(half) = half.filter(|_| s.align) {
-            let counts =
-                Unlikely::new(&field, &mut labels, &independent, least).call(half, &mut orders);
+            let counts = Unlikely::new(&field, &mut labels, &independent, (least, half))
+                .call(half, &mut orders);
             unlikely_lines(p, counts);
             marks.mark("unlikely labels");
         }
@@ -1010,10 +1030,27 @@ fn label_with(
         marks.mark("grey and white matter");
         of.output.snapshot(p, s, &labels, "_cortex.mgz")?;
         if let Some(name) = &s.temporal_lobe {
-            // (reached in `reproduce` alone: where FreeSurfer crashes, FS-1440)
-            read_atlas(p, name, place, "could not read temporal lobe GCA file ")?;
-            p.flush();
-            return Err(End::Status(139));
+            let mut own = read_atlas(p, name, place, "could not read temporal lobe GCA file ")?;
+            p.note(
+                &FS_1440,
+                "-tl: the temporal lobe's thin white matter labelled with its own atlas (FreeSurfer crashes)",
+            );
+            if p.mode().reproduce() {
+                p.flush();
+                return Err(End::Status(139));
+            }
+            if s.by_histograms.is_some() {
+                lobe::take_means(&mut own, &of.atlas);
+            }
+            // (the transform was read and told of before)
+            let mut quiet = Process::silent(p.env.clone(), p.mode());
+            let transform = &s.names[s.names.len() - 3];
+            let point =
+                place_in_atlas(&mut quiet, transform, place, &own, field.dims, false)?.point;
+            let (table, densities) = (Table::new(&own), forms(&own));
+            let field_of_lobe = field_of(&own, &table, &densities, &of.image, &point);
+            let n = lobe::relabel(&field, &field_of_lobe, &mut labels);
+            line(p, format!("{n} voxels of the temporal lobe changed."));
         }
         if s.hippocampus {
             let n = edits::hippocampus(&field, &mut labels);
@@ -1044,7 +1081,7 @@ fn label_with(
         )?;
         if let Some(half) = half.filter(|_| s.previous.is_none()) {
             orders.forget();
-            let mut u = Unlikely::new(&field, &mut labels, &independent, least);
+            let mut u = Unlikely::new(&field, &mut labels, &independent, (least, half));
             for half in (1..=half).rev() {
                 let counts = u.call(half, &mut orders);
                 unlikely_lines(p, counts);
@@ -1080,16 +1117,28 @@ fn label_with(
         marks.mark("small pieces");
     }
     if s.hypointensities {
+        if let Some([folder, name]) = &s.surfaces {
+            interior::cortex_inside(
+                p,
+                &field,
+                &mut labels,
+                &of.output.like,
+                [folder, name],
+                place,
+            )?;
+        }
         wmsa::relabel(p, &field, &mut labels, &of.weights)?;
         marks.mark("hypointensities");
     }
     if let Some(name) = &s.hypo_priors {
         line(p, "working on WMSA probs now...");
-        p.note(
-            &FS_2191,
-            "-wmsa_probs: the priors of all the hypointensities of a node, added",
-        );
-        let v = more::hypointensity_priors(&field, p.mode().reproduce());
+        let (v, apart) = more::hypointensity_priors(&field, p.mode().reproduce());
+        if apart {
+            p.note(
+                &FS_2191,
+                "-wmsa_probs: the priors of all the hypointensities of a node, added",
+            );
+        }
         let name = [name.as_slice(), b".mgz"].concat();
         p.put_out(b"writing WMSA probability volume to ");
         named(p, "", &[name.as_slice(), b"...."].concat());

@@ -33,7 +33,6 @@ from __future__ import annotations
 
 import gzip
 import importlib.util
-import re
 import shutil
 import subprocess
 import sys
@@ -88,18 +87,17 @@ _WHY = {
     "FS-1354, FS-1355: a label the list has not keeps its means, the first subject counts": ("histo-norm", "histo-norm-align"),
     "FS-1352: every label of the atlas is looked at; FreeSurfer crashes without a label above 100": ("iterate-crash", "iterate-float"),
     "FS-1438: the aqueduct is not continued to a ventricle that is not there; FreeSurfer crashes": ("alone-aqueduct",),
-    "FS-1440: FreeSurfer always crashes in the step; larmorx's own step is still to come (an error)": (
-        "temporal-lobe", "temporal-lobe-missing"),
+    "FS-608: a surface outside the volume named as the reason; FreeSurfer says that it could not allocate memory": (
+        "wmsa-surf-off",),
+    "FS-1440: the temporal lobe's step is done; FreeSurfer always crashes in it": ("temporal-lobe",),
+    "FS-1804: the distance inside the atlas's own ventricle counts; FreeSurfer multiplies it by a number it never sets": (
+        "affine-align-ventricles",),
     "FS-291: an input that is not of bytes is refused; FreeSurfer reads it as bytes": ("letter-f-float", "letter-f-short"),
 }  # fmt: skip
 BY_DEFAULT = {name: why for why, names in _WHY.items() for name in names}
 #: ... and both modes.
 ALWAYS = {
-    "not-an-atlas": "a file that is no atlas ends the program with a message; FreeSurfer crashes",
-}
-#: What larmorx does not do yet.
-NOT_YET = {
-    "affine-align-ventricles": "-bigventricles with -align and a linear transform is not supported yet",
+    "not-an-atlas": "FS-339: a file that is no atlas ends the program with a message; FreeSurfer crashes after lines that depend on its bytes",
 }
 
 
@@ -242,8 +240,6 @@ def run_morphs(case: Case, checks: CheckList) -> None:
 
 def run_options(case: Case, checks: CheckList) -> None:
     tool, small, name = _tool(), _small(), case.payload
-    if name in NOT_YET:
-        raise Outcome(SKIPPED, NOT_YET[name])
     # (one folder for all: the volumes keep the command line and the names in it)
     folder = work() / "options" / name
     argv = small.CASES[name].split()
@@ -264,7 +260,6 @@ def run_options(case: Case, checks: CheckList) -> None:
         for mode in ("reproduce", "fix"):
             fresh()
             code, out, err = larmorx(argv, folder, mode=mode)
-            err = re.sub(r"(?m)^larmorx: .*\n?", "", err) if mode == "fix" else err
             got = small.read(folder, subprocess.CompletedProcess([], code, out, err))
             if mode == "reproduce":
                 small.same_until_crash(official, got)
@@ -273,6 +268,9 @@ def run_options(case: Case, checks: CheckList) -> None:
             text = "; ".join(f"{k}: {small.difference(official.get(k), got.get(k))}" for k in off)
             checks(f"{mode}: exit status, both streams and {len(official) - 3} files", not off or excused,
                    detail=(f"expected ({reason}): " if excused and off else "") + text[:400])  # fmt: skip
+            if off and reason and mode == "fix":
+                checks("fix: what is corrected is told", freesurfer_words.explained(err, reason),
+                       detail=", ".join(freesurfer_words.told(err)))  # fmt: skip
             if mode == "reproduce" and "\0" in done.stderr:
                 checks("reproduce: the NUL bytes of FreeSurfer's errors", err.count("\0") == done.stderr.count("\0") or excused)  # fmt: skip
         if reason or "\0" in done.stderr:

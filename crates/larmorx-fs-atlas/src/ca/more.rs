@@ -3,6 +3,8 @@
 //! voxels (`-expand`), the white matter of another segmentation (`-wm`, `-fwm`) and the images of how
 //! likely the labels are (`-write_probs`, `-write_likelihood`, `-wmsa_probs`).
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use larmorx_core::defects::{FS_1427, FS_1428, FS_1431, FS_1432};
 use larmorx_fs_core::Process;
 use larmorx_fs_core::maths::matrix::Matrix;
@@ -111,9 +113,11 @@ pub fn shares(f: &Field<'_>, labels: &[u16]) -> Vec<Vec<f32>> {
 }
 
 /// §5.15: each voxel's prior of the hypointensities its node has a class of; `last`: of the last such
-/// class alone (FS-2191).
-pub fn hypointensity_priors(f: &Field<'_>, last: bool) -> Vec<f32> {
-    f.point
+/// class alone (FS-2191). And whether the two differ anywhere.
+pub fn hypointensity_priors(f: &Field<'_>, last: bool) -> (Vec<f32>, bool) {
+    let apart = AtomicBool::new(false);
+    let priors = f
+        .point
         .par_iter()
         .map(|&p| {
             if p == NONE {
@@ -121,13 +125,18 @@ pub fn hypointensity_priors(f: &Field<'_>, last: bool) -> Vec<f32> {
             }
             let n = f.table.node[p as usize] as usize;
             let range = f.atlas.class_start[n] as usize..f.atlas.class_start[n + 1] as usize;
-            f.atlas.class_label[range]
+            let (all, one) = f.atlas.class_label[range]
                 .iter()
                 .filter(|&&l| cma::is_hypo(f64::from(l)))
                 .map(|&l| f.atlas.prior_weight(p as usize, l))
-                .fold(0.0, |s, v| if last { v } else { s + v })
+                .fold((0.0, 0.0), |(s, _), v| (s + v, v));
+            if all != one {
+                apart.store(true, Ordering::Relaxed);
+            }
+            if last { one } else { all }
         })
-        .collect()
+        .collect();
+    (priors, apart.into_inner())
 }
 
 /// A label's mean and variance over the atlas, each class weighted by its label's prior at its node's own

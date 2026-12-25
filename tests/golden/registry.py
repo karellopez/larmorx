@@ -12041,13 +12041,17 @@ def _(ctx: Context) -> dict[str, Any]:
 
 
 def _cal_runs(
-    ctx: Context, runs: Sequence[tuple[str, list[str]]], tool: str = "mri_ca_label"
+    ctx: Context,
+    runs: Sequence[tuple[str, list[str]]],
+    tool: str = "mri_ca_label",
+    env: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Runs of the command line in the case's folder: their statuses and texts, and the files they wrote."""
     given = {f.name for f in ctx.dir.iterdir()}
     saved_dir, saved_env = os.getcwd(), dict(os.environ)
     for name in ("OMP_NUM_THREADS", "SUBJECTS_DIR", "FREESURFER_HOME"):
         os.environ.pop(name, None)
+    os.environ.update(env or {})
     os.chdir(ctx.dir)
     folders = {str(ctx.dir), os.getcwd()}
     out: dict[str, Any] = {}
@@ -12057,7 +12061,7 @@ def _cal_runs(
             texts = [_car_text(t, *folders) for t in streams]
             texts[0] = "\n".join(
                 s for s in texts[0].split("\n")
-                if not s.startswith(("hostname ", "sysname ", "machine ", "mri_ca_label ru_", "mri_ca_label utimesec", "mri_ca_label stimesec", "mri_ca_label took", "normalization took"))
+                if not s.startswith(("hostname ", "sysname ", "machine ", "mri_ca_label ru_", "mri_ca_label utimesec", "mri_ca_label stimesec", "mri_ca_label took", "normalization took", "classification took"))
             )  # fmt: skip
             out.update(_status_outputs(name, (code, *texts)))
     finally:
@@ -12114,7 +12118,8 @@ def _(ctx: Context) -> dict[str, Any]:
     """More of its options: the cortex's edges and the ventricles' with the atlas smoothed; the brightness by
     structures moved with an affine, by the head's own histograms and by a list of other subjects'; the
     hypointensities found once more, on an atlas that knows their side; the input weighted by its second
-    derivative; the aqueduct in labels of a brain stem."""
+    derivative; the aqueduct in labels of a brain stem; cortex well inside a surface; the temporal lobe's own
+    atlas."""
     head, _ = _cal_files(ctx.dir)
     # the affine: the head's voxels to the atlas's, moved by whole voxels
     lta = "type = 0\nnxforms = 1\nmean = 0 0 0\nsigma = 1\n1 4 4\n1 0 0 1\n0 1 0 -1\n0 0 1 0\n0 0 0 1\n"
@@ -12154,6 +12159,13 @@ def _(ctx: Context) -> dict[str, Any]:
     stem = np.where((x - 16) ** 2 * 3 + (y - 9) ** 2 + (z - 15) ** 2 < 9, 14, stem)
     _car_mgh(ctx.dir / "stem.mgh", stem.astype(np.uint8))
     _car_mgh(ctx.dir / "light.mgh", np.where((x + 2 * y + z) % 3 == 0, 1, 40).astype(np.uint8))
+    # a surface around each half of the head
+    for side, middle in (("lh", 23), ("rh", 9)):
+        at, faces = _fs_octahedron(6, middle)
+        # (in the volume's own millimetres: x against the columns, y along the slices, z against the rows)
+        place = np.stack([at[:, 0] * 1.3 + 16 - middle, at[:, 1] * 2, at[:, 2] * 2], axis=1)
+        body = np.array([len(at), len(faces)], ">i4").tobytes() + place.astype(">f4").tobytes()
+        (ctx.dir / f"{side}.in").write_bytes(b"\xff\xff\xfecreated by larmorx\n\n" + body + faces.astype(">i4").tobytes())  # fmt: skip
     call = ["-relabel_unlikely", "5", ".3", "-prior", "0.5", "-align"]
     edges = [
         "-e",
@@ -12177,6 +12189,8 @@ def _(ctx: Context) -> dict[str, Any]:
         ("dark", ["-wmsa", "dark.mgh", "head.m3z", "sides.gca", "e.mgh"]),
         ("weighted", ["-f", *tail, "none.mgh"]),
         ("aqueduct", ["-sa-aqueduct", "stem.mgh", "light.mgh", "f.mgh"]),
+        ("surfaces", ["-wmsa", "-surf", ".", "in", "dark.mgh", "head.m3z", "sides.gca", "g.mgh"]),
+        ("lobe", ["-tl", "atlas.gca", *tail, "h.mgh"]),
     ]  # fmt: skip
     return _cal_runs(ctx, runs)
 
@@ -12258,6 +12272,128 @@ def _(ctx: Context) -> dict[str, Any]:
     return _cal_runs(ctx, runs, "mri_ca_normalize")
 
 
+def _cor_icosahedron(times: int) -> tuple[np.ndarray, np.ndarray]:
+    """An icosahedron's vertices on the unit sphere, its faces cut in four ``times`` times."""
+    g = (1.0 + math.sqrt(5.0)) / 2.0
+    at = [(-1, g, 0), (1, g, 0), (-1, -g, 0), (1, -g, 0), (0, -1, g), (0, 1, g),
+          (0, -1, -g), (0, 1, -g), (g, 0, -1), (g, 0, 1), (-g, 0, -1), (-g, 0, 1)]  # fmt: skip
+    faces = [(0, 11, 5), (0, 5, 1), (0, 1, 7), (0, 7, 10), (0, 10, 11), (1, 5, 9), (5, 11, 4), (11, 10, 2), (10, 7, 6),
+             (7, 1, 8), (3, 9, 4), (3, 4, 2), (3, 2, 6), (3, 6, 8), (3, 8, 9), (4, 9, 5), (2, 4, 11), (6, 2, 10),
+             (8, 6, 7), (9, 8, 1)]  # fmt: skip
+
+    def unit(p: Sequence[float]) -> tuple[float, ...]:
+        far = math.sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2])
+        return tuple(v / far for v in p)
+
+    at = [unit(p) for p in at]
+    for _ in range(times):
+        middle: dict[tuple[int, int], int] = {}
+        cut = []
+        for f in faces:
+            m = []
+            for a, b in ((f[0], f[1]), (f[1], f[2]), (f[2], f[0])):
+                key = (min(a, b), max(a, b))
+                if key not in middle:
+                    middle[key] = len(at)
+                    at.append(unit([(x + y) / 2.0 for x, y in zip(at[a], at[b], strict=True)]))
+                m.append(middle[key])
+            cut += [(f[0], m[0], m[2]), (f[1], m[1], m[0]), (f[2], m[2], m[1]), tuple(m)]
+        faces = cut
+    return np.array(at), np.array(faces, np.int32)
+
+
+#: The regions of the small surface atlas: their names and colours.
+_COR_REGIONS = {"unknown": (25, 5, 25), "corpuscallosum": (120, 70, 50), "red": (200, 20, 20), "green": (20, 200, 20),
+                "blue": (20, 20, 200), "teal": (20, 120, 130)}  # fmt: skip
+
+
+def _cor_files(folder: Path) -> None:
+    """A subject's left hemisphere (an octahedron's sphere with bumps), its cortex, the structures around the
+    midline, a surface atlas of two inputs, and FreeSurfer's icosahedra."""
+    for f in ("home/lib/bem", "s/surf", "s/label", "s/mri"):
+        (folder / f).mkdir(parents=True)
+    for k in range(3):
+        at, faces = _cor_icosahedron(k)
+        rows = [f"{i + 1} {p[0]:.6f} {p[1]:.6f} {p[2]:.6f}" for i, p in enumerate(at)]
+        rows += [str(len(faces)), *(f"{i + 1} {a + 1} {b + 1} {c + 1}" for i, (a, b, c) in enumerate(faces))]  # fmt: skip
+        (folder / f"home/lib/bem/ic{k}.tri").write_bytes(("\n".join([str(len(at)), *rows]) + "\n").encode())  # fmt: skip
+    rng = np.random.default_rng(45)
+    at, faces = _fs_octahedron(11, 45)
+    p = at / np.sqrt((at**2).sum(1))[:, None]
+    bumps = (
+        40 + 6 * p[:, 0] * p[:, 1] + 5 * p[:, 2] ** 2 * p[:, 0] + rng.integers(0, 100, len(p)) / 80
+    )
+    counts = np.array([len(p), len(faces)], ">i4").tobytes()
+    for name, v in (("smoothwm", p * bumps[:, None]), ("sphere.reg", p * 100)):
+        head = b"\xff\xff\xfecreated by larmorx\n\n" + counts
+        (folder / f"s/surf/lh.{name}").write_bytes(head + v.astype(">f4").tobytes() + faces.astype(">i4").tobytes())  # fmt: skip
+    sulc = p[:, 0] * p[:, 2] + 0.3 * p[:, 1] + rng.integers(0, 30, len(p)) / 100
+    (folder / "s/surf/lh.sulc").write_bytes(b"\xff\xff\xff" + counts + b"\0\0\0\1" + sulc.astype(">f4").tobytes())  # fmt: skip
+    inside = np.flatnonzero(p[:, 2] > -0.7)
+    lines = ["#!ascii label  , from subject s vox2ras=TkReg", str(len(inside)), *(f"{v} 0 0 0 0" for v in inside)]  # fmt: skip
+    (folder / "s/label/lh.cortex.label").write_bytes(("\n".join(lines) + "\n").encode())
+    aseg = np.zeros((32, 32, 32), np.uint8)  # (z, y, x: four millimetres a voxel)
+    aseg[:, 16:, :7] = 4
+    aseg[:15, :, 23:] = 253
+    axes = [4, 4, 4, -1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0, 0]
+    head = struct.pack(">7ih15f", 1, 32, 32, 32, 1, 0, 0, 1, *axes)
+    (folder / "s/mri/aseg.mgh").write_bytes(head.ljust(284, b"\0") + aseg.tobytes())
+
+    colours = [r + (g << 8) + (b << 16) for r, g, b in _COR_REGIONS.values()]
+
+    def regions(q: np.ndarray) -> list[int]:
+        x, y, z = q
+        first = 0 if z < -0.8 else (2 if y > 0 else 3) if x > 0.3 else (4 if z > 0.1 else 5) if x < -0.4 else 1  # fmt: skip
+        return [first, (first + 1) % 6, (first + 3) % 6]
+
+    out = struct.pack(">4I", 0xABABCDCD, 2, 1, 2)
+    for k, (name, averages) in enumerate(((b"mean_curvature\0", 2), (b"sulc\0", 0))):
+        out += struct.pack(">2i", k, len(name)) + name + struct.pack(">2i", averages, k)
+    for k, q in enumerate(_cor_icosahedron(1)[0]):
+        out += struct.pack(">2i", 3, 60)
+        for rank, r in enumerate(regions(q)):
+            m = rng.integers(-20, 20, 2) / 100
+            s, t = 0.02 + rng.integers(0, 20) / 1000, 0.2 + rng.integers(0, 20) / 100
+            out += struct.pack(">2i", colours[r], 2 if k % 9 == 4 and rank == 1 else 30)
+            out += f"1 2 1\n{m[0] + 0.05 * r:+f}  \n{3 * m[1]:+f}  \n1 2 2\n{s:+f}  +0.010000  \n+0.010000  {t:+f}  \n".encode()  # fmt: skip
+    for q in _cor_icosahedron(2)[0]:
+        of = regions(q)
+        out += struct.pack(">2i", 3, 40)
+        for r, prior in zip(of, (0.625, 0.25, 0.125), strict=True):
+            out += struct.pack(">if", colours[r], prior)
+            for d in range(4):
+                near = of if d % 2 == 0 else []
+                out += struct.pack(">2i", 6 * len(near), len(near))
+                for k, o in enumerate(near):
+                    out += struct.pack(">if", colours[o], (0.5 if o == r else 0.125) + 0.0625 * ((k + d) % 3))  # fmt: skip
+    out += struct.pack(">4i", 1, -2, len(colours), 5) + b"made\0" + struct.pack(">i", len(colours))
+    for k, (name, c) in enumerate(_COR_REGIONS.items()):
+        out += struct.pack(">2i", k, len(name) + 1) + name.encode() + b"\0" + struct.pack(">4i", *c, 0)  # fmt: skip
+    (folder / "atlas.gcs").write_bytes(out)
+    (folder / "cut.gcs").write_bytes(out[: len(out) // 2])
+
+
+@case("cli.freesurfer.mris_ca_label", covers=("cli:freesurfer mris_ca_label",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``larmorx --n-threads 2 freesurfer mris_ca_label`` (``crates/larmorx-fs-atlas``, ``src/cortex``) in recon-all's
+    form with the probabilities written; without the aseg and the cortex, other islands and neighbours; an annotation read
+    and refined, written as GIFTI's labels are named; the likeliest regions of an icosahedron; an atlas cut short, a missing one, an option
+    without its value, the help."""
+    _cor_files(ctx.dir)
+    end = ["s", "lh", "lh.sphere.reg", "./atlas.gcs"]
+    runs = [
+        ("recon-all", ["-l", "s/label/lh.cortex.label", "-aseg", "s/mri/aseg.mgh", "-seed", "1234", "-p", "./p.mgh", *end, "./a.annot"]),
+        ("others", ["-seed", "7", "-minarea", "0.4", "-nbrs", "1", "-f", "2", "-novar", *end, "./b.annot"]),
+        ("refined", ["-seed", "3", "-r", "./b.annot", "-long", "-nbrs", "3", *end, "./c.annot"]),
+        ("cut", ["-seed", "1", *end[:3], "./cut.gcs", "./x.annot"]),
+        ("absent", [*end[:3], "./absent.gcs", "./x.annot"]),
+        ("no-value", ["-orig"]),
+        ("help", ["-u"]),
+    ]  # fmt: skip
+    env = {"FREESURFER_HOME": str(ctx.dir / "home"), "SUBJECTS_DIR": "./."}
+    return _cal_runs(ctx, runs, "mris_ca_label", env)
+
+
 @case("py.freesurfer.mri_ca_normalize", covers=("lx.freesurfer.mri_ca_normalize",))
 def _(ctx: Context) -> dict[str, Any]:
     """``lx.freesurfer.mri_ca_normalize`` with a mask and its control points in memory, and from a segmentation's
@@ -12272,6 +12408,30 @@ def _(ctx: Context) -> dict[str, Any]:
         *at, ctx.dir / "out.mgh", aseg=(ctx.dir / "seg.mgh", 0.5), passes=1, **room
     )
     return {"output": memory.output.data, "control_points": memory.control_points.data, "again": np.frombuffer((ctx.dir / "out.mgh").read_bytes()[284:284 + 32**3], np.uint8)}  # fmt: skip
+
+
+@case("py.freesurfer.mris_ca_label", covers=("lx.freesurfer.mris_ca_label",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mris_ca_label`` as recon-all calls it, its regions and how likely they are in memory; the regions
+    read again and refined, to a file."""
+    _cor_files(ctx.dir)
+    call = ("s", "lh", "lh.sphere.reg", ctx.dir / "atlas.gcs")
+    room: dict[str, Any] = {"implementation": "clean-room", "subjects_dir": ctx.dir}
+    with mock.patch.dict(os.environ, {"FREESURFER_HOME": str(ctx.dir / "home")}):
+        memory = lx.freesurfer.mris_ca_label(
+            *call, cortex=ctx.dir / "s/label/lh.cortex.label", aseg=ctx.dir / "s/mri/aseg.mgh",
+            seed=1234, probability=True, n_threads=2, **room,
+        )  # fmt: skip
+        again = lx.freesurfer.mris_ca_label(
+            *call, ctx.dir / "again.annot", start=memory.output, refine=True, seed=5, minarea=0.3, n_threads=3, **room
+        )  # fmt: skip
+    data = Path(again.output).read_bytes()
+    return {
+        "regions": memory.output.regions,
+        "names": "\n".join(memory.output.names.values()).encode(),
+        "probabilities": memory.probability.data,
+        "again": np.frombuffer(data[: 4 + 8 * 486], np.uint8),
+    }
 
 
 @case("py.freesurfer.mri_ca_label", covers=("lx.freesurfer.mri_ca_label",))

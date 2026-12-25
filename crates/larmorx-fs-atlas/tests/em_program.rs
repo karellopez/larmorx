@@ -232,7 +232,9 @@ fn once(dir: &Path, args: &str, threads: usize) -> (i32, String) {
             || l.starts_with("FSRUNTIME@")
             || l.contains("Number of threads"))
     });
-    assert_eq!(String::from_utf8_lossy(&err.0.lock().unwrap()), "");
+    // (nothing but which defects were met)
+    let said = String::from_utf8_lossy(&err.0.lock().unwrap()).into_owned();
+    assert!(said.lines().all(|l| l.starts_with("larmorx: ")), "{said}");
     let hash = [transform.as_str(), &file("o.log"), &text]
         .map(|t| sha(t.as_bytes()))
         .join(" ");

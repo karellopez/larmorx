@@ -4594,6 +4594,34 @@ signature = ["the answer"]
 status = "fixed"
 explanation = "Seven trials, some 5,400 made heads (the last one, 620 with every option drawn, without a difference), and the made heads with dense or touching vertices beside them. Each difference is corrected and a line of the suite (`parity/freesurfer_place.py`): the springs' weights are never above 1; where the segmentation is asked; crossings left by the removal (FS-2253); FS-910 in the errors; a surface drawn to one point; the verge of the moves' parts, which grows with the voxels; the numbers of the midline's groups, and the volume a pial surface's search looks at; the last step of a vertex that becomes still, which counts in the order of the moves; and a walk without an end along a plane between voxels. The third relay's trials (some 800 heads, every option of the program drawn): the points' pull adds up on vertices that stay; no labels beyond a segmentation's end; the parcellation of `--rip-surf`'s surface beside `--s` (FS-2258); nothing to shrink where every vertex stays (FS-2259). Four answers hang on what lies in FreeSurfer's memory (FS-1865, FS-1873, FS-1874, FS-2254)."
 link = "validation/difftest/cases/freesurfer-place/drawn-to-a-point.json"
+# ---------------------------------------------------------------- mri_ca_normalize, clean room (relay 44, 2026-12-24)
+
+[[difference]]
+tool = "freesurfer-mri-ca-normalize"
+implementation = "clean-room"
+signature = ["reproduce: FreeSurfer's"]
+status = "fixed"
+explanation = "First trials 2026-12-24 (seeds 20261224 and 20261225; 28 of about 6,700 calls), four mistakes of larmorx's, no defect of FreeSurfer's: with `-W` the control points of `-long` print a line for each structure's mask; with `-aseg` and `-seg` together FreeSurfer uses `-aseg`'s volume and never reads the other; an image whose white matter is too broad for a scale takes the bin nearest to the atlas's mode, not the mode itself (in mri_em_register and mri_ca_label too); and where that bin lies outside the histogram the program says a scale of infinity, then ends with its error. One call of each is kept."
+link = "validation/difftest/cases/freesurfer-mri-ca-normalize/"
+
+# ---------------------------------------------------------------- mris_ca_label, clean room (relay 45, 2026-12-25)
+
+[[difference]]
+tool = "freesurfer-mris-ca-label-clean-room"
+implementation = "clean-room"
+signature = ["reproduce: FreeSurfer's"]
+status = "fixed"
+explanation = "First trial 2026-12-25 (seed 20261225, some 700 calls): FreeSurfer's test for a covariance without an inverse looks at one class's covariance for all of them (FS-1684), and at its new one once that class has been made usable. And the vertices outside the segmentation's volume, where two runs of FreeSurfer's program differ: a new defect, FS-340 (memory). The third trial's 1,360 calls: none differs (45 undefined by it). One call is kept."
+link = "validation/difftest/cases/freesurfer-mris-ca-label-clean-room/covariances-as-they-change.json"
+
+[[difference]]
+tool = "freesurfer-mris-ca-label-clean-room"
+implementation = "clean-room"
+signature = ["fix, without a notice"]
+status = "fixed"
+explanation = "An atlas without a class of enough examples, which ends FreeSurfer's program with an error (FS-1684): larmorx went on without telling so. One call is kept."
+link = "validation/difftest/cases/freesurfer-mris-ca-label-clean-room/no-trained-class.json"
+
 # ------------------------------------------------- Connectome Workbench's wb_command (2026-12-24)
 
 [[difference]]

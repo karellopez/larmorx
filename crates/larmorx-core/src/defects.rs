@@ -1765,6 +1765,10 @@ defects! {
         "mri_em_register -d and -r with several inputs move the first and leave the others empty (0 everywhere), and the registration goes on with them; larmorx moves every input by default (reproduce: the first alone), noted";
     FS_338 = "FS-338", "FreeSurfer", true,
         "an opening in place (MRIopen, MRIopenN: the white matter mask of mri_ca_normalize -seg and -aseg, the T2 mask's dark voxels) dilates into the mask it began with, and a dilation writes only the box of its source: what the mask held outside the eroded voxels' box stays (a mask that the erosions empty is not opened at all, but dilated); corrected: the opening";
+    FS_339 = "FS-339", "FreeSurfer", true,
+        "mri_ca_label given a file that is no atlas in the atlas's place (another volume, a text) takes its first numbers for an atlas of an old layout without prior points, and crashes in its own first steps; larmorx says that the file holds no prior points and ends with FreeSurfer's message for an atlas it cannot read, noted; reproduce: the crash's status, 139 (what FreeSurfer prints before it depends on the file's bytes)";
+    FS_340 = "FS-340", "FreeSurfer", true,
+        "mris_ca_label -aseg with a surface that reaches outside the segmentation's volume: the vertices outside it take their structure from memory the volume does not own (two runs of one call label some of them differently); larmorx takes them as part of no structure, in both modes, noted";
     FS_167 = "FS-167", "FreeSurfer", true,
         "the binary readers of one number (fread1, fread2, freadLong, freadFloat, and znzread1, znzreadShort, znzreadInt, znzreadLong, znzreadFloat, znzreadDouble) at the end of a file return a number whose missing bytes are memory contents; freadLong, znzreadInt, znzreadFloat, znzreadLong and znzreadDouble keep there, within one reading function, bytes of the numbers read just before them, as freadInt does (FS-49): a tag's length cut by the end of a C stream or of a compressed or plain volume file, a binary colour table's numbers in such a file, and the numbers of the tags after a volume's data";
     FS_168 = "FS-168", "FreeSurfer", true,

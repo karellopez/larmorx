@@ -22,7 +22,8 @@ def test_the_files_are_written_from_the_descriptions() -> None:
 
 
 def _bare(option: str) -> str:
-    return option.lstrip("-").lower()
+    # (`-f...`: any option that begins with this letter)
+    return option.lstrip("-").rstrip(".").lower()
 
 
 def _table_options(spec: str) -> set[str]:

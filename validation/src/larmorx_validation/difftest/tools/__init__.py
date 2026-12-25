@@ -71,6 +71,7 @@ TOOLS: dict[str, tuple[str, str]] = {
     "freesurfer-curvature": ("freesurfer_curvature", "TOOL"),
     "freesurfer-smooth": ("freesurfer_smooth", "TOOL"),
     "freesurfer-place": ("freesurfer_place", "TOOL"),
+    "freesurfer-mris-ca-label-clean-room": ("freesurfer_cortex_clean_room", "TOOL"),
     # FreeSurfer's programs by their black-box probes (difftest/probes.py): a line here, a line there
     "freesurfer-mri-watershed": ("freesurfer_probes", "MRI_WATERSHED"),
     "freesurfer-mris-ca-label": ("freesurfer_probes", "MRIS_CA_LABEL"),

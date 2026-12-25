@@ -87,14 +87,22 @@ pub fn run(
     out: Box<dyn Write + Send>,
     err: Box<dyn Write + Send>,
 ) -> i32 {
+    let mut p = Process::new(env, options.mode, out, err);
+    p.progname = b"mri_em_register".to_vec();
+    let status = whole(&mut p, argv, options);
+    crate::told(&mut p);
+    status
+}
+
+/// The whole program: its exit status.
+fn whole(p: &mut Process, argv: &[Vec<u8>], options: &Options) -> i32 {
     let start = Instant::now();
-    let from_env = env
+    let from_env = p
+        .env
         .get("OMP_NUM_THREADS")
         .and_then(|v| std::str::from_utf8(v).ok())
         .and_then(|v| v.trim().parse::<usize>().ok())
         .filter(|&n| n > 0);
-    let mut p = Process::new(env, options.mode, out, err);
-    p.progname = b"mri_em_register".to_vec();
     p.set_random_seed(-1);
     let (removed, left) = p.handle_version_option(argv, b"mri_em_register");
     if removed > 0 && left.len() <= 1 {
@@ -106,16 +114,16 @@ pub fn run(
         p.flush();
         1
     };
-    let s = match cli::parse(&mut p, &left, &options.place) {
+    let s = match cli::parse(p, &left, &options.place) {
         Parsed::Exit(status) => {
             p.flush();
             return status;
         }
-        Parsed::Help => return help(&mut p),
+        Parsed::Help => return help(p),
         Parsed::Done(s) => s,
     };
     if s.names.len() < 3 {
-        return help(&mut p);
+        return help(p);
     }
     if s.contrast && !p.mode().reproduce() {
         p.note(
@@ -135,7 +143,7 @@ pub fn run(
         .or(from_env)
         .unwrap_or_else(|| larmorx_core::parallel::resolve_threads(0));
     let status = larmorx_core::parallel::with_threads(threads, || {
-        match register(&mut p, &s, &options.place, threads, start) {
+        match register(p, &s, &options.place, threads, start) {
             Ok(status) | Err(End::Status(status)) => status,
             Err(End::Stop(stop)) => stop.status(),
         }

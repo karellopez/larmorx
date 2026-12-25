@@ -365,14 +365,18 @@ where
     let family = first
         .as_deref()
         .and_then(|f| FAMILIES.iter().find(|(name, _)| *name == f));
-    if let (Some(r), Some((name, _))) = (globals.exact_replicas_rounding(), family)
-        && *name != "freesurfer"
+    // (A program without a family, dcm2niix, has neither choice.)
+    let without = |has: &str| {
+        family.map_or(first.as_deref() == Some("dcm2niix"), |(name, _)| {
+            *name != has
+        })
+    };
+    if let Some(r) = globals.exact_replicas_rounding()
+        && without("freesurfer")
     {
         return usage_error(&prog, &larmorx_core::cli::rounding_refused(r), err);
     }
-    if globals.personal_details == Some(PersonalDetails::Remove)
-        && family.is_some_and(|(name, _)| *name != "ants")
-    {
+    if globals.personal_details == Some(PersonalDetails::Remove) && without("ants") {
         return usage_error(&prog, &larmorx_core::cli::personal_details_refused(), err);
     }
     let (code, written) = match (first.as_deref(), family) {
@@ -668,10 +672,6 @@ fn usage(prog: &str) -> String {
         .iter()
         .map(|(family, tools)| format!("  {family:<6} {}\n", tools.join(", ")))
         .collect();
-    let programs_here: String = PROGRAMS
-        .iter()
-        .map(|(name, what)| format!("  {name:<8} {what}\n"))
-        .collect();
     // (FreeSurfer's programs are many: one line, by their package)
     let (many, few): (Vec<_>, Vec<_>) = replica::REPLICAS
         .iter()
@@ -792,6 +792,12 @@ mod tests {
         };
         assert!(xml("fix").contains("<?xml version=\"1.0\""));
         assert!(xml("reproduce").contains("<?xml version=1.0 "));
+        // Choices it has not are refused, never dropped in silence.
+        for (option, value) in [("--rounding", "exact"), ("--personal-details", "remove")] {
+            let (code, _, err) = run_capture(&["larmorx", option, value, "dcm2niix", "--version"]);
+            assert_eq!(code, EXIT_USAGE, "{err}");
+            assert!(err.contains(option), "{err}");
+        }
         let (_, help, _) = run_capture(&["larmorx", "--help"]);
         for (name, what) in PROGRAMS {
             assert!(help.contains(name) && help.contains(what));

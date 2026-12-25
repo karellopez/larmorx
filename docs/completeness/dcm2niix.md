@@ -30,8 +30,8 @@ file are the program's; *both fail*: likewise, and the program refuses the file.
 
 | Program | Items | Complete | Open | same | cases | both fail | dead | memory | empty | differs | refused | fails | missing | unproved | no case | on purpose |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| dcm2niix | 418 | 418 | 0 | 385 | 0 | 31 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 |
-| **all** | 418 | 418 | 0 | 385 | 0 | 31 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 |
+| dcm2niix | 418 | 418 | 0 | 390 | 0 | 26 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 |
+| **all** | 418 | 418 | 0 | 390 | 0 | 26 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 1 |
 
 **Not here, and why:** `dcm2niibatch`, a second program that takes its jobs from a YAML file; exit statuses
 7 to 10 (an output folder without permission, some series failed, `-r` stopped, missing volumes: the crate's
@@ -119,7 +119,7 @@ own tests and `docs/dcm2niix.md`'s comparisons meet them); FreeSurfer's switch, 
 | `--big-endian o` | the voxels' byte order (y/n/o, default o: the machine's) | same | 4 runs, status 0, 8 |
 | `--ignore_trigger_times` | (0018,1060) and (0020,9153) are not used | same | 4 runs, status 0, 8 |
 | `--terse` | names without the endings that keep them apart | same | 4 runs, status 0, 8 |
-| `--version` | the version, exit status 3 | both fail | 6 runs, status 3 |
+| `--version` | the version, exit status 3 | same | 6 runs, status 3 |
 | `--progress y` | progress lines for 3D Slicer (y/n/2, default n) | same | 4 runs, status 0, 8 |
 | `--progress n` | progress lines for 3D Slicer (y/n/2, default n) | same | 4 runs, status 0, 8 |
 | `--progress 2` | progress lines for 3D Slicer (y/n/2, default n) | same | 4 runs, status 0, 8 |
@@ -191,10 +191,10 @@ own tests and `docs/dcm2niix.md`'s comparisons meet them); FreeSurfer's switch, 
 |---|---|---|---|
 | `0` | done | same | 1 run |
 | `1` | an error | same | 1 run |
-| `2` | no DICOM images found | both fail | 1 run, status 2 |
-| `3` | the version was asked for | both fail | 1 run, status 3 |
-| `5` | no such folder | both fail | 1 run, status 5 |
-| `6` | no such output folder | both fail | 1 run, status 6 |
+| `2` | no DICOM images found | same | 1 run, status 2 |
+| `3` | the version was asked for | same | 1 run, status 3 |
+| `5` | no such folder | same | 1 run, status 5 |
+| `6` | no such output folder | same | 1 run, status 6 |
 
 ### dcm2niix: inputs (7 of 7 complete)
 

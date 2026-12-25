@@ -118,12 +118,65 @@ the 31 files of the finished subject is FreeSurfer's; by default `brainmask.mgz`
   `while [ $# -gt 0 ] && [ "$1 $2" != "freesurfer talairach_avi" ]; do shift; done; shift 2 && exec talairach_avi "$@"`.
 - `run` takes a recording of `-base` and `-long` too: the other subjects it read are copied beside its own.
 
-### The longitudinal stream's base, `-base` (2026-12-24, track A relay 86)
+### The longitudinal stream, `-base` and `-long` (2026-12-24 and 25, track A relays 86 and 87)
 
-`recon-all -base` of one person's two scans (ds000114 sub-01, test and retest; the classic stream, 4 threads), larmorx's own `recon-all` and every program larmorx's but `talairach_avi`, on copies of the two time points FreeSurfer had
-made, against FreeSurfer's own run recorded for it (`validation/investigations/freesurfer-oracle/run_longitudinal.sh`): with `reproduce` **every one of the 331 files of the finished base is FreeSurfer's**: 213 the same bytes, 111 but for provenance, 6 logs or command
-lines, `defect2seg`'s table of colours; status 0, 1.26 h. Of 195 programs 190 printed FreeSurfer's lines (five of them with a line of standard error at another place). The default, and `-long`, are still to be compared.
+One person's two scans (ds000114 sub-01, test and retest; the classic stream, 4 threads): larmorx's own `recon-all -base` and `recon-all -long`, every program larmorx's but `talairach_avi` (which `-long` does not
+run), each on copies of the subjects FreeSurfer had made, against FreeSurfer's own runs recorded for it (`validation/investigations/freesurfer-oracle/run_longitudinal.sh`).
 
+**With `reproduce` every file is FreeSurfer's:**
+
+| | Files | The same bytes | The same but for provenance | Logs and command lines | A table of colours that varies in FreeSurfer too | Programs whose lines are FreeSurfer's | Hours, larmorx and FreeSurfer (busy machine) |
+|---|---|---|---|---|---|---|---|
+| the base | 331 | 213 | 111 | 6 | 1 | 190 of 195 | 1.26, 5.82 |
+| `-long` of the first scan | 304 | 204 | 94 | 6 | 0 | 179 of 183 | 0.63, 1.75 |
+
+The programs whose lines differ print a number FreeSurfer reads from memory, the number its Talairach check loses to the machine's language (FS-1679), or the date and size of the tree's own scripts (`ls -l` of `label-cortex`, `rca-surfreg`, `fs-check-version`).
+
+**By default** (what a user gets), the distance from FreeSurfer's:
+
+| | the base by default against FreeSurfer's | `-long` by default against FreeSurfer's |
+|---|---|---|
+| Structures of 200 mm3 and more, volume: median, largest | 1.17, 14 % (Left-Inf-Lat-Vent) | 0.18, 2.51 % (Left-Inf-Lat-Vent) |
+| BrainSegVol | +0.0658 % | +0.00403 % |
+| CortexVol | +0.334 % | -0.0576 % |
+| CerebralWhiteMatterVol | -0.112 % | -0.00797 % |
+| SubCortGrayVol | +0.227 % | +0.0507 % |
+| lhSurfaceHoles | +33.3 % | - |
+| rhSurfaceHoles | +14.3 % | - |
+| SurfaceHoles | +23.1 % | - |
+| eTIV | -0.00126 % | +0 % |
+| lh mean thickness | +30.5 um | -1.85 um |
+| lh white surface's area | +0.341 % | +0.00672 % |
+| rh mean thickness | -19.5 um | -0.13 um |
+| rh white surface's area | -0.222 % | -0.09 % |
+| aparc: parcels' thickness: median, largest | 0.03, 0.302 mm (rh entorhinal) | 0.0065, 0.063 mm (lh entorhinal) |
+| aparc: parcels' area: median, largest | 1.17, 8.73 % (lh frontalpole) | 0.211, 5.59 % (lh entorhinal) |
+| aparc: parcels' volume: median, largest | 1.38, 12.6 % (rh entorhinal) | 0.207, 3.03 % (rh isthmuscingulate) |
+| aparc.a2009s: parcels' thickness: median, largest | 0.033, 0.303 mm (rh S_suborbital) | 0.008, 0.098 mm (lh G_cingul-Post-ventral) |
+| aparc.a2009s: parcels' area: median, largest | 2.45, 36.1 % (rh S_suborbital) | 0.279, 4.26 % (rh S_pericallosal) |
+| aparc.a2009s: parcels' volume: median, largest | 3, 46.2 % (rh Lat_Fis-ant-Vertical) | 0.333, 3.94 % (rh S_pericallosal) |
+| aparc.DKTatlas: parcels' thickness: median, largest | 0.024, 0.346 mm (rh entorhinal) | 0.0065, 0.049 mm (rh isthmuscingulate) |
+| aparc.DKTatlas: parcels' area: median, largest | 0.954, 5.39 % (rh entorhinal) | 0.182, 5.32 % (rh isthmuscingulate) |
+| aparc.DKTatlas: parcels' volume: median, largest | 1.37, 18.5 % (rh entorhinal) | 0.177, 3.13 % (rh isthmuscingulate) |
+| lh.orig: mean, 95 %, largest distance | 0.0758, 0.25, 2.47 mm | 0, 0, 0 mm |
+| rh.orig: mean, 95 %, largest distance | 0.0712, 0.23, 2.16 mm | 0, 0, 0 mm |
+| lh.white: mean, 95 %, largest distance | 0.0619, 0.193, 1.93 mm | 0.0369, 0.125, 2.55 mm |
+| rh.white: mean, 95 %, largest distance | 0.0652, 0.202, 4.06 mm | 0.0359, 0.121, 3.59 mm |
+| lh.pial: mean, 95 %, largest distance | 0.0887, 0.266, 4.58 mm | 0.0856, 0.272, 4.6 mm |
+| rh.pial: mean, 95 %, largest distance | 0.0867, 0.262, 4.72 mm | 0.0869, 0.275, 3.96 mm |
+| aseg.mgz: overlap (Dice) of all labels, median, lowest | 0.9788, 0.9704, 0.783 (label 62) | 0.9923, 0.9961, 0.951 (label 62) |
+| ribbon.mgz: overlap (Dice) of all labels, median, lowest | 0.9800, 0.9790, 0.968 (label 42) | 0.9916, 0.9916, 0.987 (label 42) |
+| wm.mgz: overlap (Dice) of all labels, median, lowest | 0.9936, 0.9936, 0.994 (label 1) | 0.9964, 0.9964, 0.996 (label 1) |
+| aparc+aseg.mgz: overlap (Dice) of all labels, median, lowest | 0.9693, 0.9473, 0.783 (label 62) | 0.9906, 0.9861, 0.951 (label 1006) |
+| aparc.a2009s+aseg.mgz: overlap (Dice) of all labels, median, lowest | 0.9554, 0.9136, 0.350 (label 11156) | 0.9896, 0.9832, 0.919 (label 12167) |
+| wmparc.mgz: overlap (Dice) of all labels, median, lowest | 0.9572, 0.9469, 0.753 (label 4006) | 0.9893, 0.9887, 0.939 (label 4032) |
+
+- The base is as far from FreeSurfer's as a single head is (below: `fix`), and for the same reasons: its first steps, the Talairach matrix of the clean room and N4's exactly rounded `exp`, `mri_ca_normalize`'s control points (FS-1461).
+- `-long` starts from the base's surfaces and labels, FreeSurfer's here, so what the default moves has no time to grow: the white surfaces are 0.037 mm away on average, the median structure 0.18 %, the parcels'
+  thickness 0.007 mm. FreeSurfer's own results for this person's two scans differ by 4.4 % and 0.081 mm (medians of the same measures).
+- In the call of `mri_fuse_segmentations` no voxel of 16,777,216 has a weight of 0 for every time point (`docs/findings/freesurfer-longitudinal.md`, "Kept").
+
+@STEPS@
 ### `fix`: what a user gets
 
 How far the finished subject is from FreeSurfer's, and beside it FreeSurfer's own spread: its programs (larmorx's with `reproduce`, which

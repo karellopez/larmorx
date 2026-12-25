@@ -188,8 +188,9 @@ At width 4 of the sulcal depth, before the first epoch, the whole surface is tur
 `c`, `T` and `σ` stay those of the unturned surface. FreeSurfer looks on a grid of half-degree steps between -32 and 32 degrees: nine values an angle, 7.5 degrees apart, around 0; around the best again while it changes; then with the stride halved (15, 7, 3, 1
 steps of the grid). It tries about 3,400 rotations **(observed)**.
 
-**The sum has more than one minimum.** On ds005454-sub-16's right hemisphere two lie 14 degrees apart with sums that differ by less than 3 %, and FreeSurfer ends in one or the other as its input's
-last digits fall (§6.4; `docs/findings/fs-mris-register-another-minimum.md`). A finer or a repeated search is a FREE improvement where it ends at the lower sum.
+**The sum has more than one minimum.** On ds005454-sub-16's right hemisphere two lie 14 degrees apart with sums that differ by less than 3 %, and FreeSurfer ends in one or the other as its input sphere is:
+in one with recon-all's sphere, whatever last bit is changed, in the other with four spheres of other random numbers (§6.4; `docs/findings/fs-mris-register-another-minimum.md`). **The lower sum is not always the better place**: with recon-all's sphere it is the one that ends with the lower correlation, and a search begun at the other goes back to it.
+A finer or a repeated search is a FREE improvement where it ends at the lower sum.
 
 ### 4.7 The last folds
 
@@ -397,7 +398,7 @@ Not defects but worth knowing: one ill-conditioned vertex sets a feature's scale
 
 1. (Decided: the rule of §6.3, relay 46.)
 2. **The official runs** (§6.4): all 84 are the replica's, every coordinate.
-3. **A better first search**: where FreeSurfer's ends in the worse of two places (one of twelve hemispheres) a finer or repeated search is an improvement a user would want (D11). Which of the two the clean room's default takes: item 5 of the rule allows both.
+3. **A better first search**: where FreeSurfer's ends in the worse of two places (one of twelve hemispheres) ending in the other is an improvement a user would want (D11). A finer search by the same sum does not do it there (§4.6): the descent begun at each of the two and the better correlation kept does (FreeSurfer's own descent from the other place: 0.695 for 0.626, §6.3). Which of the two the clean room's default takes: item 5 of the rule allows both.
 4. **The epochs that change nothing** (§4.5): leaving them out was tried on two surfaces only.
 5. **The library a clean room needs first**: surface files (`specs/freesurfer-surfio.md` §170), what is computed on them (§171), curvature files read (§172) and TIFF images read (`specs/freesurfer-io.md` §148, §170): all READY since relay 46.
 6. **Speed**: every time in this file was taken beside other jobs or read from FreeSurfer's own log: a first estimate.

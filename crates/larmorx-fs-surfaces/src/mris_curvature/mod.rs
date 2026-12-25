@@ -9,13 +9,13 @@ mod fit;
 mod lists;
 mod options;
 
-use larmorx_core::defects::{FS_976, FS_1605, FS_1607};
+use larmorx_core::defects::{FS_976, FS_1604, FS_1605, FS_1607};
 use larmorx_fs_core::clib::printf::sprintf_f64;
 use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
-use larmorx_fs_surf::shape::Shape;
+use larmorx_fs_surf::shape::{Four, Shape, fours};
 use larmorx_fs_surf::threads::{filled, team};
-use larmorx_fs_surf::{Surface, read, values};
+use larmorx_fs_surf::{Surface, positions, read, values};
 
 use fit::Curvatures;
 use lists::Lists;
@@ -27,6 +27,8 @@ fn text(format: &str, v: f64) -> String {
     String::from_utf8_lossy(&sprintf_f64(format.as_bytes(), v)).into_owned()
 }
 
+/// `-distance` lists this many neighbours at most.
+const MOST: usize = 5000;
 /// FreeSurfer's names have room for this many bytes.
 const ROOM: usize = 1024;
 
@@ -72,13 +74,11 @@ fn curvature(p: &mut Process, o: &Options, name: &[u8], threads: usize) -> Resul
     if o.patch {
         return Err(later(p, "-p (a patch)"));
     }
-    if o.within > 0.0 {
-        return Err(later(p, "-distance"));
+    if o.kinds.contains(&Kind::Stretch) && o.sampled.is_some() {
+        return Err(later(p, "-stretch beside -distances"));
     }
-    if o.kinds.contains(&Kind::Stretch) {
-        return Err(later(p, "-stretch"));
-    }
-    let _ = dot;
+    // (the hemisphere: the two letters before the first dot)
+    let side = &last[dot.saturating_sub(2)..dot];
     let Some(surface) = read::mris_read(p, name, true)? else {
         return Err(failed(
             p,
@@ -90,7 +90,11 @@ fn curvature(p: &mut Process, o: &Options, name: &[u8], threads: usize) -> Resul
     let mut s = Shape::measured(p, &surface, threads)?;
     // C:shape
     s.set_hops(p, o.hops)?;
-    let lists = neighbours(p, &s, o, threads)?;
+    let mut lists = neighbours(p, &s, o, threads)?;
+    if o.within > 0.0 {
+        let name = [folder, b"/", side, b".sphere"].concat();
+        lists = on_the_sphere(p, &mut s, &surface, &name, o.within, lists)?;
+    }
     // C:lists
     let bends = fit::curvatures(p, &s, &lists, o.share, threads)?;
     // C:fit
@@ -110,6 +114,7 @@ fn curvature(p: &mut Process, o: &Options, name: &[u8], threads: usize) -> Resul
         Kind::Negative,
         Kind::Most,
         Kind::Least,
+        Kind::Stretch,
     ] {
         if o.kinds.contains(&kind) {
             run.kind(p, kind, &bends)?;
@@ -160,6 +165,79 @@ fn neighbours(p: &mut Process, s: &Shape, o: &Options, threads: usize) -> Result
         ahead,
         threads,
     ))
+}
+
+/// `-distance`: each list grown, edge by edge, by every vertex closer than `within` on the sphere beside the surface, which is scaled to the
+/// surface's area.
+fn on_the_sphere(
+    p: &mut Process,
+    s: &mut Shape,
+    surface: &Surface,
+    name: &[u8],
+    within: f32,
+    lists: Lists,
+) -> Result<Lists, Stop> {
+    let mut sphere = surface.clone();
+    if positions::read_vertex_positions(p, &mut sphere, name)? != 0 {
+        return Err(failed(
+            p,
+            codes::NO_FILE,
+            &[b"could not read canonical coordinates from ?h.sphere"],
+        ));
+    }
+    let (own, area) = (s.at.clone(), s.totals.area);
+    s.place(fours(&sphere.position));
+    s.measure(p)?;
+    s.scale_around_centre([(area / s.totals.area).sqrt(); 3]);
+    let at = s.at.clone();
+    s.place(own);
+    s.measure(p)?;
+    let mut grown = Lists::default();
+    grown.start.push(0);
+    let mut met = vec![u32::MAX; s.vertices()];
+    let mut told = false;
+    let rings = &s.rings;
+    for v in 0..s.vertices() {
+        let first = grown.items.len();
+        if !s.is_ripped(v) {
+            let near = rings.within(v, rings.known(v));
+            // (after a sampling the list is that one's)
+            let list = if lists.of(v).len() > near.len() {
+                lists.of(v)
+            } else {
+                near
+            };
+            grown.items.extend_from_slice(list);
+            list.iter().for_each(|&w| met[w as usize] = v as u32);
+            let mut i = first;
+            'grow: while i < grown.items.len() {
+                for &w in rings.within(grown.items[i] as usize, 1) {
+                    if met[w as usize] == v as u32 {
+                        continue;
+                    }
+                    let (a, b) = (&at[v], &at[w as usize]);
+                    let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+                    if (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt() < within {
+                        met[w as usize] = v as u32;
+                        grown.items.push(w);
+                        if grown.items.len() - first >= MOST {
+                            if !told {
+                                p.put_out(
+                                    format!("max nbrs {MOST} exceeded at vertex {v}\n").as_bytes(),
+                                );
+                                told = true;
+                            }
+                            p.note(&FS_1604, "the list ends there");
+                            break 'grow;
+                        }
+                    }
+                }
+                i += 1;
+            }
+        }
+        grown.start.push(grown.items.len() as u32);
+    }
+    Ok(grown)
 }
 
 /// The integral, the indices and the variation.
@@ -287,6 +365,35 @@ impl Run<'_> {
         Ok(())
     }
 
+    /// How much farther each vertex's neighbours are than on the `smoothwm` surface beside this one, at most.
+    fn stretch(&self, p: &mut Process) -> Result<Vec<f32>, Stop> {
+        let mut other = self.surface.clone();
+        if positions::read_vertex_positions(p, &mut other, b"smoothwm")? != 0 {
+            let t = b"MRISreadOriginalProperties: could not read surface file smoothwm";
+            p.error_printf(codes::BAD_FILE, t);
+            // (FreeSurfer has no original distances then)
+            return Err(Stop::Exit(if p.mode().reproduce() { 139 } else { 1 }));
+        }
+        let far = |p: &mut Process, at: Option<Vec<Four>>| -> Result<Vec<f32>, Stop> {
+            let mut s = self.s.clone();
+            if let Some(at) = at {
+                s.place(at);
+            }
+            s.measure(p)?;
+            Ok(s.distance.values().unwrap_or_default().to_vec())
+        };
+        let was = far(p, Some(fours(&other.position)))?;
+        let now = far(p, None)?;
+        let rings = &self.s.rings;
+        let most = |v: usize| {
+            let own = rings.places(v, rings.used(v));
+            let more = own.map(|i| now[i] - was[i]);
+            more.fold(0f32, |m, d| if d > m { d } else { m })
+        };
+        let there = |v: usize| if self.s.is_ripped(v) { 0.0 } else { most(v) };
+        Ok((0..self.s.vertices()).map(there).collect())
+    }
+
     fn kind(&mut self, p: &mut Process, kind: Kind, c: &Curvatures) -> Result<(), Stop> {
         let (what, last, line): (_, &[u8], _) = match kind {
             Kind::Difference => ("curvature difference", b"diff", 230),
@@ -310,7 +417,19 @@ impl Run<'_> {
             Kind::Least => pick(&|a, b| if a.abs() > b.abs() { b } else { a }),
             Kind::Ratio => ratio(self.s, k1, k2),
             Kind::Contrast => contrast(self.s, k1, k2),
-            Kind::Negative | Kind::Stretch => return Err(later(p, "-neg")),
+            Kind::Negative => {
+                let mut of = vec![0f32; self.s.vertices()];
+                for (f, face) in self.s.mesh.faces().iter().enumerate() {
+                    if self.s.face[f][3] < 0.0 && !self.s.is_face_ripped(f) {
+                        face.iter().for_each(|&v| of[v as usize] = 1.0);
+                    }
+                }
+                (0..of.len())
+                    .filter(|&v| self.s.is_ripped(v))
+                    .for_each(|v| of[v] = 0.0);
+                of
+            }
+            Kind::Stretch => self.stretch(p)?,
         };
         if kind == Kind::Most {
             let there = || (0..v.len()).filter(|&i| !self.s.is_ripped(i));
@@ -322,10 +441,23 @@ impl Run<'_> {
         let file = self.file(p, last, line);
         self.average(&mut v);
         p.put_err(&[b"writing ", what.as_bytes(), b" to ", &file, b"...\n"].concat());
-        if kind != Kind::Difference {
+        if !matches!(kind, Kind::Difference | Kind::Negative) {
             self.normalize(p, &mut v);
         }
         self.write(p, &v, &file)?;
+        if kind == Kind::Negative {
+            let faces = self.s.face.iter().enumerate();
+            let inside_out = faces.filter(|(f, n)| n[3] < 0.0 && !self.s.is_face_ripped(*f));
+            let n = inside_out.count();
+            p.put_err(format!("{n} negative triangles\ndone.\n").as_bytes());
+            for v in (0..self.s.vertices()).filter(|&v| !self.s.is_ripped(v)) {
+                let mut faces = self.s.mesh.corners().of(v).iter();
+                if faces.any(|c| self.s.face[c.face()][3] < 0.0) {
+                    p.put_out(format!("{v}\n").as_bytes());
+                }
+            }
+            return Ok(());
+        }
         p.put_err(b"done.\n");
         Ok(())
     }

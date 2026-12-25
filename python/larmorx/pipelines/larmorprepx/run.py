@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Any
 
 from larmorx import __version__
+from larmorx._defects import UpstreamDefectWarning
 from larmorx.pipelines.larmorprepx import anatomy
 from larmorx.pipelines.larmorprepx.derivatives import Derivatives
 from larmorx.pipelines.larmorprepx.participants import (
@@ -105,7 +106,7 @@ def run(request: Request) -> list[Outcome]:
     :class:`.tools.MissingToolError` or :class:`.participants.ParticipantError` before any work
     when it cannot begin."""
     r = request
-    with _warnings_as_messages():
+    with _warnings_as_messages(defects=logging.INFO):  # which images are used, and which not
         _check_folders(r)
         found = _find(r)
         problems = {g.name: said for g in found if (said := _problem(g)) is not None}
@@ -265,7 +266,7 @@ def _participant(r: Request, group: Group, spaces: _Spaces, name: str) -> Outcom
     work = Work(r.work / f"sub-{group.participant}")
     start, error, files = time.perf_counter(), None, ()
     hide = _hidden(r)
-    with _log_file(folder / "larmorprepx.log", hide), _warnings_as_messages():
+    with _log_file(folder / "larmorprepx.log", hide), _warnings_as_messages() as defects:
         _LOGGER.info("%s", group.name)
         try:
             files = _anatomy(r, group, spaces, work)
@@ -275,6 +276,13 @@ def _participant(r: Request, group: Group, spaces: _Spaces, name: str) -> Outcom
             _LOGGER.debug("%s", traceback.format_exc())
             (folder / "crash.txt").write_text(hide(traceback.format_exc()), encoding="utf-8")
         seconds = time.perf_counter() - start
+        if defects:
+            _LOGGER.info(
+                "%s in the original programs %s: %s (what each does: larmorprepx.log)",
+                "known errors" if len(defects) > 1 else "a known error",
+                "reproduced" if r.settings.reproduce else "corrected",
+                ", ".join(sorted(defects)),
+            )
         if error is None:
             _LOGGER.info("%s: done, %d files, %s", group.name, len(files), _minutes(seconds))
     record = {
@@ -289,6 +297,10 @@ def _participant(r: Request, group: Group, spaces: _Spaces, name: str) -> Outcom
             kind: [p.relative_to(r.dataset).as_posix() for p in images]
             for kind, images in group.images.items()
             if images and kind in ("t1w", "roi")
+        },
+        "UpstreamDefects": {
+            "Mode": r.settings.upstream_defects,
+            "Entries": sorted(defects),
         },
         "Stages": [
             {
@@ -436,7 +448,7 @@ def _log_file(path: Path, hide: Callable[[str], str]) -> Iterator[None]:
     handler = logging.FileHandler(path, encoding="utf-8")
     handler.setFormatter(_Hiding(hide))
     level = _LOGGER.level
-    _LOGGER.setLevel(min(_LOGGER.getEffectiveLevel(), logging.INFO))
+    _LOGGER.setLevel(logging.DEBUG)
     _LOGGER.addHandler(handler)
     try:
         yield
@@ -447,19 +459,25 @@ def _log_file(path: Path, hide: Callable[[str], str]) -> Iterator[None]:
 
 
 @contextmanager
-def _warnings_as_messages() -> Iterator[None]:
-    """larmorx's warnings as messages of the run, each text once; the other libraries' only with
-    ``-v``."""
+def _warnings_as_messages(defects: int = logging.DEBUG) -> Iterator[list[str]]:
+    """larmorx's warnings as messages of the run, each text once, and the entries of the defects among
+    them (``ANTS-43``). ``defects``: the level of their explanations, by default for the log and, with
+    ``-v``, the screen, as for the other libraries' warnings."""
     said: set[str] = set()
+    entries: list[str] = []
 
     def show(message: Any, category: Any, *_: Any, **__: Any) -> None:
         text = " ".join(str(message).split())
-        if text not in said:
-            said.add(text)
-            level = logging.WARNING if issubclass(category, UserWarning) else logging.DEBUG
-            _LOGGER.log(level, "%s", text)
+        if text in said:
+            return
+        said.add(text)
+        defect = isinstance(message, UpstreamDefectWarning)
+        if defect and message.entry not in entries:
+            entries.append(message.entry)
+        other = logging.WARNING if issubclass(category, UserWarning) else logging.DEBUG
+        _LOGGER.log(defects if defect else other, "%s", text)
 
     with warnings.catch_warnings():
         warnings.simplefilter("always")
         warnings.showwarning = show
-        yield
+        yield entries

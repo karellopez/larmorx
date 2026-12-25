@@ -348,6 +348,9 @@ def test_the_command(tmp_path, templates, capsys):
     """BIDS in, derivatives out; one participant fails; started again, it goes on from its results."""
     raw = tmp_path / "raw"
     head, _, _ = _head(shift=(0.6, -0.8, 0.4), scale=1.04, seed=7)
+    # the first participant's T1w lies beside its sessions (PIPE-96)
+    (raw / "sub-01" / "ses-1" / "func").mkdir(parents=True)
+    (raw / "sub-01" / "ses-1" / "func" / "sub-01_ses-1_task-rest_bold.nii.gz").write_bytes(b"")
     for name, data in (("01", head), ("02", None), ("03", head[:, :, :1])):
         path = raw / f"sub-{name}" / "anat" / f"sub-{name}_T1w.nii.gz"
         path.parent.mkdir(parents=True)
@@ -365,14 +368,19 @@ def test_the_command(tmp_path, templates, capsys):
     said = capsys.readouterr().err
     assert "sub-02 is left out: no T1w image" in said and "sub-03 failed" in said
     assert "1 of 3 done" in said
+    # The corrected defects by name; what each does is in the log
+    assert "in the original programs corrected: " in said and "ITK-50" in said
+    assert "k-means" not in said and "PIPE-96" in said
     names = {p.name for p in (out / "sub-01" / "anat").iterdir()}
     assert len(names) == 28 and "sub-01_space-MNI152NLin2009cAsym_res-2_dseg.nii.gz" in names
     assert (out / "dataset_description.json").is_file() and (out / ".bidsignore").is_file()
-    (log,) = (out / "sub-01" / "log").iterdir()
+    (log,) = (out / "sub-01" / "ses-1" / "log").iterdir()
     record = json.loads((log / "larmorprepx.json").read_text())
     stages = ["reference", "brain", "tissues", "normalization", "standard"]
     assert [s["Name"] for s in record["Stages"]] == stages and record["Error"] is None
     assert record["Inputs"] == {"t1w": ["sub-01/anat/sub-01_T1w.nii.gz"]}
+    assert "ITK-50" in record["UpstreamDefects"]["Entries"]
+    assert "k-means" in (log / "larmorprepx.log").read_text(encoding="utf-8")
     assert record["Command"][:3] == ["larmorprepx", "<dataset>", "<output>"]
     (failed,) = (out / "sub-03" / "log").iterdir()
     assert json.loads((failed / "larmorprepx.json").read_text())["Error"] is not None

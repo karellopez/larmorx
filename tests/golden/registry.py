@@ -788,10 +788,16 @@ def expand(outputs: dict[str, Any]) -> dict[str, np.ndarray | bytes]:
     return out
 
 
-#: What only the system a case runs on can say: its name, its release.
-_SYSTEM = re.compile(
-    rb"(?<![\w./-])(?:Linux|Darwin|Windows_NT)(?![\w./-])|" + re.escape(platform.release().encode())
-)
+def _system_words(release: str) -> re.Pattern[bytes]:
+    """What only the system a case runs on can say: its name, and its release where that is a number no
+    result holds (Linux's ``6.8.0-138-generic``; Windows' is ``11``, which stands in many)."""
+    words = [rb"(?<![\w./-])(?:Linux|Darwin|Windows_NT)(?![\w./-])"]
+    if re.match(r"\d+\.\d+\.\d+-", release):
+        words.append(re.escape(release.encode()))
+    return re.compile(b"|".join(words))
+
+
+_SYSTEM = _system_words(platform.release())
 
 
 def names_the_system(outputs: dict[str, Any]) -> list[str]:

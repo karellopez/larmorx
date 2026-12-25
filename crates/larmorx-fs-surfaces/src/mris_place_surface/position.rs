@@ -16,7 +16,7 @@ use super::packs::Packs;
 use super::points::Points;
 use super::pull::{Errors, Field, Other, Sources, Stand, Terms, errors, pull};
 use super::targets::Target;
-use super::text;
+use super::{refuse, text};
 
 /// The first step's length, and how often it is halved before the scale is done.
 const FIRST: f64 = 0.5;
@@ -160,6 +160,10 @@ pub(crate) fn position<T: Voxel>(
     );
     if scale.first {
         p.put_out(settings(side, s.hops, scale.steps).as_bytes());
+    }
+    // (places that are no numbers would never be done with)
+    if s.at.iter().any(|q| q[..3].iter().any(|c| !c.is_finite())) {
+        return Err(refuse(p, "a vertex of the surface has no place"));
     }
     s.measure(p)?;
     let first_area = s.totals.area;

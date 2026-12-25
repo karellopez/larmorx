@@ -4,12 +4,12 @@
 use std::cmp::{Ordering, Reverse};
 use std::collections::BinaryHeap;
 
-use larmorx_core::defects::{FS_1860, FS_2257};
+use larmorx_core::defects::{FS_1860, FS_2257, FS_2259};
 use larmorx_fs_core::numbers::ListStats;
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::shape::{Four, Shape};
 
-use super::text;
+use super::{SEGMENTATION_FAULT, text};
 
 /// A face by its area, the largest first, of equals the one with the lowest number.
 #[derive(Clone, Copy, PartialEq)]
@@ -80,11 +80,23 @@ fn drawn(p: [&Four; 3], k: f64) -> [Four; 3] {
 pub(crate) fn shrink(p: &mut Process, s: &mut Shape, z: f64) -> Result<(), Stop> {
     p.put_out(format!("Shrinking big triangles {}\n", text("%g", z)).as_bytes());
     s.measure(p)?;
-    let [_, mean, spread, _, largest] = tell(p, s, "Pre:  ");
+    let [free, mean, spread, _, largest] = tell(p, s, "Pre:  ");
     let most = mean + z * spread;
     let numbers = [mean, spread, z, most, largest].map(|v| text("%g", v));
     p.put_out(format!("MRISshrinkFaces(): {}\n", numbers.join(" ")).as_bytes());
-    if largest < most {
+    if free == 0.0 {
+        // (FreeSurfer then draws every face to a point, since none may be larger than nothing, and crashes on what is left)
+        let how = if p.mode().reproduce() {
+            "status 139"
+        } else {
+            "nothing is shrunk"
+        };
+        p.note(&FS_2259, how);
+        if p.mode().reproduce() {
+            return Err(Stop::Exit(SEGMENTATION_FAULT));
+        }
+    }
+    if largest < most || free == 0.0 {
         return Ok(());
     }
     let mesh = s.mesh.clone();

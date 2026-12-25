@@ -223,7 +223,7 @@ COLUMNS = {
 }
 SUBS = {
     "original": "as built, with its decoders",
-    "reproduce": "larmorx, Apache-2.0, `--upstream-defects reproduce`",
+    "reproduce": "larmorx, Apache-2.0, the program's defects kept",
     "fix": "larmorx, Apache-2.0",
 }
 
@@ -328,8 +328,9 @@ def _example(ctx: core.Context, case: str, texts: dict) -> dict:
             del x["verdict"]
         elif not x["reason"]:
             raise AssertionError(f"{case}: {x['id']} has no reason")
-    at, k = common.centre_view(ex, texts["plane"])
-    if texts.get("at") is not None:
+    # (The crosshair: a place in the scanner, or the image's middle.)
+    at = [n // 2 for n in ex.grid.shape]
+    if "at" in texts:
         at = ex.grid.display_index(tuple(int(v) for v in _voxel(texts["at"], image)))
     default = {
         "output": outputs[-1]["id"],
@@ -339,11 +340,13 @@ def _example(ctx: core.Context, case: str, texts: dict) -> dict:
         "diffs": ["original-truth", "fix-truth"],
         "compare": {"a": "original", "b": "fix"},
     }
-    del k
     out = common.finish(
         ctx, ex, diffs, outputs, default=default, window_panel="truth",
         input_windows={"truth": "brain"}, caption=texts["caption"],
     )  # fmt: skip
+    for o in outputs:
+        for w in o["windows"]:  # (no brain here)
+            w["label"] = w["label"].replace("brain", "image")
     doc = {
         "id": case,
         "title": texts["title"],
@@ -425,6 +428,10 @@ def _header_table(e: fcache.Entry, case: str) -> dict:
     )
 
 
+#: Keys that name the place of a scan or the people who made it: compared, not shown.
+PLACE = ("Institution", "DeviceSerial", "StationName", "StudyDescription", "ProcedureStep")
+
+
 def _sidecar_table(e: fcache.Entry, case: str) -> dict:
     """Every key of the BIDS sidecar, by the three runs."""
     its = [
@@ -433,10 +440,14 @@ def _sidecar_table(e: fcache.Entry, case: str) -> dict:
     ]
     keys = list(dict.fromkeys(k for x in its for k in x))
     own = {"ConversionSoftware", "ConversionSoftwareVersion"}  # each program's own name
+    place = [k for k in keys if k.startswith(PLACE)]
+    if any(x.get(k) != its[0].get(k) for k in place for x in its):
+        raise AssertionError(f"{case}: a key of the scanner's place differs")
+    keys = [k for k in keys if k not in place]
     rows = []
     for key in keys:
         texts = [
-            common.clip(json.dumps(x[key], ensure_ascii=False), 90) if key in x else "" for x in its
+            common.clip(json.dumps(x[key], ensure_ascii=False), 44) if key in x else "" for x in its
         ]
         if key in own:
             cells = [
@@ -453,7 +464,13 @@ def _sidecar_table(e: fcache.Entry, case: str) -> dict:
         "The BIDS sidecar, the replica against the original",
         ["Key", PROGRAM, "replica, reproduce", "replica, fix", "Verdict"],
         rows,
-        note="Every key of the three files (—: not there).",
+        note="Every key of the three files (—: not there)"
+        + (
+            f"; {len(place)} more, that name the scanner's place, are the same in all three"
+            if place
+            else ""
+        )
+        + ".",
     )
 
 
@@ -579,8 +596,8 @@ TEXTS = {
             "fix-truth": "The replica's voxels are the file's.",
         },
         "shows": "Both programs put every tile where it belongs: the image, its header and its place are the same, "
-        "bit for bit, and its voxels are those another library reads. By default the replica writes the "
-        "sidecar's times as BIDS asks for them (DCM-67).",
+        "bit for bit, and its voxels are those another library reads. Every key of the sidecar is the same too, "
+        "by default as well, but the two that name the converter.",
         "verdicts": ["fix-original"],
     },
     "tilted-ct": {
@@ -616,7 +633,7 @@ TEXTS = {
     "par-coronal": {
         "title": "A Philips PAR/REC scan whose slices are called by the wrong name",
         "summary": "Philips scanners export a text file (PAR) and the voxels (REC). Release 11 calls the slices of a "
-        "coronal scan transverse, though the positions it writes advance from back to front. A made phantom, "
+        "coronal scan transverse, though the positions it writes advance from front to back. A made phantom, "
         "three volumes written as such a scanner writes them, has a known answer at every point.",
         "truth": "the lines' own positions and nibabel's formula",
         "data": "a made phantom (`made_phantom.py`): no person, no scanner; 2 files, 3 volumes of 32 slices of "
@@ -626,16 +643,16 @@ TEXTS = {
         "shown": "all images on one 2.5 mm grid of the scanner's coordinates, at each point the nearest voxel of the "
         "image, placed by its own header; the first of three volumes",
         "plane": "sagittal",
-        "at": (-34.0, 15.0, 20.0),
-        "caption": "front is where the small ellipsoid is, and the bar points up.",
+        "at": (-0.5, 0.0, 45.0),
+        "caption": "the small ellipsoid is the phantom's front, and the bar inside points to its top.",
         "reasons": {
             "original-truth": "DCM-109: turned by the word, not by the positions; every voxel but the middle "
             "lies wrong.",
             "fix-original": "DCM-109 corrected: the image is turned as its slices' positions say.",
             "fix-truth": "Every voxel at the place its line tells.",
         },
-        "shows": "In `reproduce` the replica gives dcm2niix's image, bit for bit: the phantom lies on its back, its "
-        "top in front. By default the replica believes the positions (DCM-109), and every voxel lies where the "
+        "shows": "In `reproduce` the replica gives dcm2niix's image, bit for bit: the phantom is tipped forward, its "
+        "top in front and its front below. By default the replica believes the positions (DCM-109), and every voxel lies where the "
         "file says. It also keeps the repetition time, 2 s, which dcm2niix loses for every PAR file of several "
         "volumes (DCM-104).",
         "verdicts": ["fix-original"],
@@ -669,5 +686,11 @@ def export(ctx: core.Context) -> dict:
         "tables": [_truth_table(ctx), _complete_table(ctx)],
         "examples": examples,
     }
-    present_.implementation(PAGE, impl, "standard comparison")
+    impl |= {  # (as present.implementation, for a software of one program)
+        "title": f"Agreement, replica against the original: `dcm2niix` {VERSION}",
+        "label": f"replica against the original: {PROGRAM} (standard comparison)",
+        "comparison": "standard comparison",
+        "short": "replica",
+        "port": "replica",
+    }
     return present_.finish(PAGE, doc, labels=CATEGORIES)

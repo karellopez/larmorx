@@ -420,6 +420,12 @@ def main() -> int:
             states = list(
                 pool.map(lambda w: w[3] if isinstance(w[3], tuple) else probe(w[3]), wanted)
             )
+    # (A status asked for is no failure.)
+    meant = [w[0] == "exit statuses" or w[1] == "`--version`" for w in wanted]
+    states = [
+        ("same", s[1]) if m and s[0] == "both fail" else s
+        for m, s in zip(meant, states, strict=True)
+    ]
     rows = [
         Row(P, section, item, where or "as DICOM has it", state, detail)
         for (section, item, where, _), (state, detail) in zip(wanted, states, strict=True)

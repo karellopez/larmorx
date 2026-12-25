@@ -326,7 +326,7 @@ class Judge:
         # a call FreeSurfer does and larmorx says it does not do: the row is open, whatever its other calls show
         lacks = r"[^:]*(?:not ported yet|is not supported)[^:]*"
         for text, _, line in worst:
-            if m := re.search(lacks, line):
+            if (m := re.search(lacks, line)) and not any(x in line for x in calls.ITS_OWN):
                 return row("refused", f"{m[0].strip(chr(0) + ' ')} ({shown(text)})", nobody)
         if best is not None and has_clean and not page.CLEAN[best.clean][0] and not last:
             return None  # (the clean room is asked a plain call with this option alone too)

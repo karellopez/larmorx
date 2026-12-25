@@ -1,0 +1,51 @@
+{
+ "defect": null,
+ "description": "-cubic in a volume of one slice warns about voxels that are no numbers",
+ "expect": "pass",
+ "found": {
+  "detail": "reproduce: err: reproduce: err: [] / [('WARNING', \"ignored non-numeric input value when calculating cubic splines in volume 'drawn.nii.gz', frame #1\"), ('WARNING', \"ignored non-numeric input value when calculating cubic splines in volume 'drawn.nii.gz', frame #1\"), ('WARNING', \"ignored non-numeric i",
+  "n": 933,
+  "seed": "20261225b",
+  "shrink_moves": [],
+  "signature": [
+   "reproduce: err"
+  ]
+ },
+ "id": "one-slice",
+ "implementations": [
+  "clean-room"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "seed": 1133624027
+  },
+  "features": {
+   "extreme": false
+  },
+  "groups": [
+   {
+    "args": [
+     "drawn.nii.gz",
+     "drawn-mid.surf.gii",
+     "out.func.gii",
+     "-cubic"
+    ],
+    "name": "words",
+    "optional": false
+   }
+  ],
+  "inputs": {},
+  "n": 933,
+  "options": [
+   "-cubic"
+  ],
+  "seed": "20261225b",
+  "tool": "workbench-volume-to-surface-mapping-clean-room"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "workbench-volume-to-surface-mapping-clean-room",
+ "tier": "smoke",
+ "tool": "workbench-volume-to-surface-mapping-clean-room"
+}

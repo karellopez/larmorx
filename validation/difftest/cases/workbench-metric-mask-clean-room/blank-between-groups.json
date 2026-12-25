@@ -1,0 +1,48 @@
+{
+ "defect": null,
+ "description": "a line break between two groups of four letters is named (WB-05)",
+ "expect": "pass",
+ "found": {
+  "detail": "default: status: default: status 0 / 255; '' / '.func.gii\\n\\nERROR: NAME OF FILE: drawn.func.gii\\n   File is not a valid GIFTI file: Decompression of Binary data failed.\\nUncompressed 0 bytes but should be 608 bytes.\\nline number: 7 column number: 107\\n\\n'",
+  "n": 2214,
+  "seed": "20261225",
+  "shrink_moves": [],
+  "signature": [
+   "default: status"
+  ]
+ },
+ "id": "blank-between-groups",
+ "implementations": [
+  "clean-room"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "seed": 1081976378
+  },
+  "features": {
+   "extreme": false
+  },
+  "groups": [
+   {
+    "args": [
+     "drawn.func.gii",
+     "roi.gii",
+     "out.func.gii"
+    ],
+    "name": "words",
+    "optional": false
+   }
+  ],
+  "inputs": {},
+  "n": 2214,
+  "options": [],
+  "seed": "20261225",
+  "tool": "workbench-metric-mask-clean-room"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "workbench-metric-mask-clean-room",
+ "tier": "smoke",
+ "tool": "workbench-metric-mask-clean-room"
+}

@@ -1,0 +1,48 @@
+{
+ "defect": null,
+ "description": "base64 with a wrong character behind the last byte is refused",
+ "expect": "pass",
+ "found": {
+  "detail": "reproduce: status: reproduce: status 0 / 255; '' / '.func.gii\\n\\nERROR: NAME OF FILE: drawn.func.gii\\n   File is not a valid GIFTI file: Decompression of Binary data failed.\\nUncompressed 0 bytes but should be 152 bytes.\\nline number: 6 column number: 452\\n\\n'",
+  "n": 1755,
+  "seed": "20261225",
+  "shrink_moves": [],
+  "signature": [
+   "reproduce: status"
+  ]
+ },
+ "id": "wrong-last-character",
+ "implementations": [
+  "clean-room"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "seed": 1313738687
+  },
+  "features": {
+   "extreme": false
+  },
+  "groups": [
+   {
+    "args": [
+     "drawn.func.gii",
+     "roi.gii",
+     "out.func.gii"
+    ],
+    "name": "words",
+    "optional": false
+   }
+  ],
+  "inputs": {},
+  "n": 1755,
+  "options": [],
+  "seed": "20261225",
+  "tool": "workbench-metric-mask-clean-room"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "workbench-metric-mask-clean-room",
+ "tier": "smoke",
+ "tool": "workbench-metric-mask-clean-room"
+}

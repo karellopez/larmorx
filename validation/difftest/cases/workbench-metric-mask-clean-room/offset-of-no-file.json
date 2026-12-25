@@ -1,0 +1,48 @@
+{
+ "defect": null,
+ "description": "an ExternalFileOffset that is no number does no harm where the numbers are in the file",
+ "expect": "pass",
+ "found": {
+  "detail": "reproduce: status: reproduce: status 255 / 0; '\\nWhile running:\\nwb_command -metric-mask drawn.func.gii roi.gii out.func.gii\\n\\nERROR: NAME OF FILE: drawn.func.gii\\n   File is not a valid GIFTI file: File Offset is not an integer (>/!)\\n\\n' / ''",
+  "n": 1896,
+  "seed": "20261225",
+  "shrink_moves": [],
+  "signature": [
+   "reproduce: status"
+  ]
+ },
+ "id": "offset-of-no-file",
+ "implementations": [
+  "clean-room"
+ ],
+ "reason": "",
+ "recipe": {
+  "extra": {
+   "seed": 1930971705
+  },
+  "features": {
+   "extreme": false
+  },
+  "groups": [
+   {
+    "args": [
+     "drawn.func.gii",
+     "roi.gii",
+     "out.func.gii"
+    ],
+    "name": "words",
+    "optional": false
+   }
+  ],
+  "inputs": {},
+  "n": 1896,
+  "options": [],
+  "seed": "20261225",
+  "tool": "workbench-metric-mask-clean-room"
+ },
+ "rule": null,
+ "status": "fixed",
+ "suite": "workbench-metric-mask-clean-room",
+ "tier": "smoke",
+ "tool": "workbench-metric-mask-clean-room"
+}

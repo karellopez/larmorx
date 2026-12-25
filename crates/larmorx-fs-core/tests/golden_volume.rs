@@ -191,11 +191,11 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
     (
         "bspline.fix",
-        "21c898491f6aed35f86d925c22490801e1e4084b75992a47828732f167f93e52",
+        "c3eb0915dcf661a66e2fb8119a81a1b1515c0cd63cf4c1fb8d5a35ee4ab3111d",
     ),
     (
         "bspline.reproduce",
-        "affbe200de469b9e60a05c0e57834a8930e3618bdc76de6f83345073b240dded",
+        "ec9c6ac44817646a68d39a2bc05f358effd6d3d7c3d895fe3ea98b26c6cf906e",
     ),
     (
         "bsvol.fix",

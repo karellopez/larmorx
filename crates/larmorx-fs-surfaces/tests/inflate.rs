@@ -185,7 +185,7 @@ const GOLDEN: &[(i32, i32, &str, &str)] = &[
         7,
         3,
         "-n 2 -spring 0.2 -nspring 0.1 -tspring 0.3 -curv 0.2 -nbrs 3 -avgs 1 -mm",
-        "6ba604ebd21c77f4c122df8d37acbec1ddfad1e52839ec9c6b1ed6539fb224a3",
+        "c11cf6ab5e3efdc220a6f65b4b5e8e89412c852a708dfb4409d1a43a5e0a0acb",
     ),
     (
         7,

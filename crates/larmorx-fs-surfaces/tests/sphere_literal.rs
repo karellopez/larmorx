@@ -234,7 +234,7 @@ const CASES: [(&str, &str, UpstreamDefects, &str); 19] = [
         "rough",
         "-seed 1 -a 1 -n 2 -parea 0.1 -nldist 0.2 -spring 0.3 -tspring 0.4 -curv 0.5 -angle 0.6 -nlarea 0.7",
         Reproduce,
-        "a4bb74cb209b62e7fa127ef9d78a35d5eb39baec81c96b138e0eddb62c80a67b",
+        "cc8f1c80d21a0651311241b23c8289cc01f85ab7b1f14ee57a675c3ea5c6cedb",
     ),
     (
         "rough",

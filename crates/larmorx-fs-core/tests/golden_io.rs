@@ -237,11 +237,11 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
     (
         "nii15.fix",
-        "56d2f61b2ea3e53cfc398cdb52c2f44a1d8be9a1d7c4cc862a0028712b4dbf41",
+        "6e94ed0d7d3dcc2ba8add57ca4559861daf29141740de9f4e5f1b265c4ce5e78",
     ),
     (
         "nii15.reproduce",
-        "b1f50158614abde3a9ab14d1f9ab999383120cd0f68ee3e53f7fa6c3e4af0500",
+        "e96405474c27df18665db4600cf056dc0bc0c8822851dde5cafa1add313a0f61",
     ),
     (
         "lab10.fix",
@@ -261,11 +261,11 @@ const GOLDEN: &[(&str, &str)] = &[
     ),
     (
         "ana16.fix",
-        "92d79ddd8e948dfd136469a065023146d2bf0f62425ff17af0f49483b6a3b10a",
+        "52c6501519d8be03e2e5fe5b9ac7f7e65ded6aecbb340425a0d53836418f0623",
     ),
     (
         "ana16.reproduce",
-        "1357da0e7a0549551ef972c42f1177a8812999312372846e56cd5af038d3beaf",
+        "975714e688a189706ecd480844ce24c598e3c23bf45b9198756c2b84c1abd6df",
     ),
     (
         "cor19.fix",

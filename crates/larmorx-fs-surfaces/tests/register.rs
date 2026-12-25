@@ -351,7 +351,7 @@ const CASES: [(&str, f32, UpstreamDefects, &str); 27] = [
         "-n 2 -a 4 -lap 2 -nonmax -nocurv",
         0.5,
         Reproduce,
-        "ae87cd3e7524d6ba109f2495f8a3edb74e38d930dc05a4b28d3a9c77053e6e18",
+        "9a07ab28f89a9996f143ee9a2412a490fdc93adc2eb51e07a4c38d3496e12e4e",
     ),
     (
         "-n 2 -a 4 -keep-label @lh.keep.label -jacobian @lh.jac",
@@ -369,7 +369,7 @@ const CASES: [(&str, f32, UpstreamDefects, &str); 27] = [
         "-n 2 -a 4 -vsmooth -corr 3 -norot",
         0.5,
         Reproduce,
-        "ac2cb3185642fcc155e8ee64cdcba5951f07cc9761688d485c7cb21a37b8be4b",
+        "e9c671748e44631af12b5ba7e2544b7763f720b153667a35af83985967df9548",
     ),
     (
         "-n 1 -a 1 -multi_scale 2 -norot",

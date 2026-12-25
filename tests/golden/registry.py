@@ -11957,6 +11957,19 @@ def _fs_inputs(folder: Path) -> None:
         (subject / f"surf/{hemi}.orig.nofix").write_bytes(content)
 
 
+def _unpadded(content: bytes) -> bytes:
+    """A NIfTI file whose extension keeps a command line, without what follows from that text's length (the
+    names of the user and the machine are in it): the place of the voxels, the extension's size and the zeros
+    that fill it up to 16 bytes. Any other content as it is."""
+    if len(content) < 352 or content[:4] != struct.pack("<i", 348) or not content[348]:
+        return content
+    start = int(struct.unpack("<f", content[108:112])[0])
+    if b"ProgramName: " not in content[352:start]:
+        return content
+    extension = content[356:start].rstrip(b"\0")
+    return content[:108] + bytes(4) + content[112:352] + extension + content[start:]
+
+
 def _fs_lines(ctx: Context, tool: str, lines: Sequence[str], hide: str = "") -> dict[str, Any]:
     """The answers of ``larmorx freesurfer <tool>`` to the lines in the folder of
     :func:`_fs_inputs`, with every file ``out*`` a line writes; ``!`` before a line: the defects
@@ -11994,6 +12007,7 @@ def _fs_lines(ctx: Context, tool: str, lines: Sequence[str], hide: str = "") -> 
                     content = gzip.decompress(content)
                 # a command line kept in a volume's tags names the user, the machine and the time
                 line = rb"\0\0\0\x03.{8}ProgramName: .*?CompilerVersion: [^\0]*"
+                content = _unpadded(content)
                 content = re.sub(line, b"<command line>", content, flags=re.DOTALL)
                 out[f"{k}:{path.name}"] = np.frombuffer(masked(content), np.uint8)
                 path.unlink()
@@ -12477,6 +12491,23 @@ def _(ctx: Context) -> dict[str, Any]:
         "frames.mgz out.mgh -f 1", "frames.mgz out.mgh --mid-frame", "frames.mgz out.mgh -zgez", "frames.mgz out.mgh --fsubsample 0 1 -1", "frames.mgz --split out.mgh", "float.mgh out.mgh --fwhm 3", "mask.mgz out.mgh --fwhm 2", "seg.mgh out.mgh --dil-seg 1", "seg.mgh out.mgh --erode-seg 1", "float.mgh out.mgh --reduce 1", "float.mgh out.mgh -sc 2 -osc 0.5", "float.mgh out.mgh -ut 40",
         "float.mgh out.txt --ascii", "float.mgh out.txt --ascii+crsf", "frames.mgz out.txt --ascii-fcol", "float.mgh -ro", "float.mgh -oi", "float.mgh -it mgh -is -oi out.mgh", "float.mgh -it mgh -ot nii out.nii", "", "--foo", "float.mgh", "none.mgh out.mgh", "float.mgh out.mgh -rt foo", "float.mgh out.mgh --like none.mgh", "float.mgh no/out.mgh", "float.mgh out.mgh -odt",
     ])  # fmt: skip
+
+
+@case("py.freesurfer.mri_convert", covers=("lx.freesurfer.mri_convert",))
+def _(ctx: Context) -> dict[str, Any]:
+    """``lx.freesurfer.mri_convert`` of files (through a transform, on another volume's grid) and of an image in
+    memory (larger voxels, another type)."""
+    _fs_inputs(ctx.dir)
+    _convert_inputs(ctx.dir)
+    grid = np.arange(8 * 9 * 10, dtype=np.float32).reshape(8, 9, 10) % 89
+    affine = np.array([[-2.0, 0, 0, 9], [0, 0, 1.5, -8], [0, -1, 0, 7], [0, 0, 0, 1]])
+    moved = lx.freesurfer.mri_convert(ctx.dir / "float.mgh", apply_transform=ctx.dir / "t.lta", n_threads=2)  # fmt: skip
+    labels = lx.freesurfer.mri_convert(ctx.dir / "seg.mgh", reslice_like=ctx.dir / "other.mgh", resample_type="nearest")  # fmt: skip
+    memory = lx.freesurfer.mri_convert((grid, affine), voxsize=(3, 2, 2.5), out_data_type="short", no_scale=1)  # fmt: skip
+    images = {"moved": moved.output, "labels": labels.output, "memory": memory.output}
+    return {
+        f"{k} {what}": getattr(v, what) for k, v in images.items() for what in ("data", "affine")
+    }
 
 
 @case("cli.freesurfer.mri_fill", covers=("cli:freesurfer mri_fill",))

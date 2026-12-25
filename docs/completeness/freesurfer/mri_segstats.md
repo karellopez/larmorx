@@ -47,13 +47,13 @@ edited by hand.
 | `--no-segborder` | mri_segstats.cpp:1628 | same | `mri_segstats --no-segborder --xfm2etiv talairach.xfm etiv.txt` | same |  |
 | `--acc` | mri_segstats.cpp:1629 | same | `mri_segstats --seg seg_32.mgz --sum out.stats --in t1_u8_32.mgz --acc` | same |  |
 | `--accumulate` | mri_segstats.cpp:1629 | same | `mri_segstats --seg seg_32.mgz --sum out.stats --in t1_u8_32.mgz --accumulate` | same |  |
-| `--mul` (float) | mri_segstats.cpp:1634 | same | `mri_segstats --seg seg_32.mgz --sum out.stats --in t1_u8_32.mgz --mul 2 --div 8` | same |  |
+| `--mul` (float) | mri_segstats.cpp:1634 | same | `mri_segstats --mul 0.5 --xfm2etiv talairach.xfm etiv.txt` | same |  |
 | `--div` (float) | mri_segstats.cpp:1643 | same | `mri_segstats --seg seg_32.mgz --sum out.stats --in t1_u8_32.mgz --mul 2 --div 8` | same |  |
 | `--robust` (float) | mri_segstats.cpp:1652 | same | `mri_segstats --seg seg_32.mgz --sum out.stats --in t1_u8_32.mgz --robust 10` | same |  |
 | `--talxfm` (word) | mri_segstats.cpp:1659 | same | `mri_segstats --etiv-only --talxfm talairach.xfm` | same |  |
 | `--sd` (word) | mri_segstats.cpp:1668 | same | `mri_segstats --sd subjects --seg seg_32.mgz --sum out.stats --subject subj --etiv` | same |  |
 | `--ctab-default` | mri_segstats.cpp:1677 | same | `mri_segstats --seg seg_32.mgz --sum out.stats --ctab-default` | same |  |
-| `--ctab-gca` (word) | mri_segstats.cpp:1684 | same | `mri_segstats --seg seg_32.mgz --sum out.stats --ctab-gca face.gca` | refused | larmorx does not read GCA atlases (mri_segstats --ctab-gca) yet |
+| `--ctab-gca` (word) | mri_segstats.cpp:1684 | same | `mri_segstats --seg seg_32.mgz --sum out.stats --ctab-gca face.gca` | same |  |
 | `--seg` (word) | mri_segstats.cpp:1693 | same | `mri_segstats --seg seg_u8_32.mgz --sum out.stats` | same |  |
 | `--seg-from-input` | mri_segstats.cpp:1702 | same | `mri_segstats --seg-from-input --in t1_u8_32.mgz --sum out.stats` | same |  |
 | `--seg-erode` (int) | mri_segstats.cpp:1708 | same | `mri_segstats --seg seg_32.mgz --sum out.stats --seg-erode 1 --in t1_u8_32.mgz` | same |  |

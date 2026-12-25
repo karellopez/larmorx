@@ -66,6 +66,10 @@ def program(monkeypatch):
     monkeypatch.setenv(
         "LARMORX_FREESURFER_BIN", os.environ.get("LARMORX_FREESURFER_BIN", str(BUILT))
     )
+    # bbregister and recon-all start CorTechs Labs' tkregister2_cmdl, a program of its own
+    helper = Path(__file__).parents[2] / "crates-nc/target/release/larmorx-nc-tkregister2"
+    if "LARMORX_NC_TKREGISTER2_BIN" not in os.environ and helper.is_file():
+        monkeypatch.setenv("LARMORX_NC_TKREGISTER2_BIN", str(helper))
     monkeypatch.delenv("LARMORX_IMPLEMENTATION", raising=False)
     # the atlases and the colour tables of the recorded release
     monkeypatch.setenv(

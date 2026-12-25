@@ -780,6 +780,24 @@ shown = "nothing of them: the output was too long to be shown, its first 2,000 b
 nature = "a search for four words of the bench over the bench and docs/, whose hits in other parts' documents (the word `combined`: tedana's combined series, FSL's rounding, the confounds) went into that file"
 judgement = "no content seen; none of the hits is about a surface registration, MSM or FreeSurfer's (read by the orchestrator in the file itself; no later call of the agent opens it again; batch 175, 2026-12-24)"
 
+[[access]]
+agent = "acec919a5ebfc5808"
+line = 33
+time = "2026-12-24T18:58:45Z"
+declared = "no"
+shown = "the section `What you never open` of the brief of another clean room (fs-cleanroom-2/BRIEF-careg.md, 40 lines): the list of the closed folders and files"
+nature = "the reading its own prompt orders at its beginning (`then \"What you never open\" ... in BRIEF-careg.md`): one list of what is closed serves several clean-room chains"
+judgement = "no slip: allowed by the prompt; the section names closed places and says nothing about any program's method (judged by the orchestrator from the call and its whole output, batch 175, 2026-12-24)"
+
+[[access]]
+agent = "aad84469d7fe7558f"
+line = 779
+time = "2026-12-24T19:18:31Z"
+declared = "no"
+shown = "the last 30 lines of validation/difftest/triage.toml: three entries a clean room wrote about its own talairach_avi, and one about the replica of mri_fwhm (what the program prints for a volume of one slice)"
+nature = "a look at the end of the list of random testing's findings, to see how an entry is written"
+judgement = "a slip without weight: behaviour of two other programs, seen from outside; nothing about mri_ca_normalize or the atlas programs this chain writes (judged by the orchestrator from the call and its whole output, batch 175, 2026-12-24)"
+
 # ------------------------------------------------- the verdicts, per clean-room original
 
 [verdict]

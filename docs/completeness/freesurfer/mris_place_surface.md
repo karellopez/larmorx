@@ -50,7 +50,7 @@ edited by hand.
 | `--restore-255` | mris_place_surface.cpp:994 | same | `mris_place_surface --adgws-in gw.dat --invol t1b.mgh --lh --i lh.bumpy --o lh.out --white --wm wm.mgh --seg aseg.mgh --restore-255 --outvol-only w1.mg...` |
 | `--rip-projection` (float, float, float) | mris_place_surface.cpp:995 | same | `mris_place_surface --adgws-in gw.dat --invol t1b.mgh --lh --i lh.bumpy --o lh.out --white --wm wm.mgh --seg aseg.mgh --rip-lesion --rip-projection -1 ...` |
 | `--fill-lat-vents` (float, int, int) | mris_place_surface.cpp:1002 | same | `mris_place_surface --adgws-in gw.dat --invol t1b.mgh --lh --i lh.bumpy --o lh.out --white --wm wm.mgh --seg aseg.mgh --fill-lat-vents 1 1 1 --outvol-o...` |
-| `--pin-medial-wall` (word) | mris_place_surface.cpp:1010 | same | `mris_place_surface --adgws-in gw.dat --invol t1b.mgh --lh --i lh.bumpy --o lh.out --white --wm wm.mgh --seg aseg.mgh --threads 1 --nsmooth 5 --rip-lab...` |
+| `--pin-medial-wall` (word) | mris_place_surface.cpp:1010 | same | `mris_place_surface --adgws-in stats.dat --lh --invol brain.mgh --wm wm.mgh --seg aseg.mgh --o lh.out --i lh.outer --pial --repulse-surf lh.outer --whi...` |
 | `--no-pin-medial-wall` | mris_place_surface.cpp:1016 | same | `mris_place_surface --adgws-in gw.dat --invol t1b.mgh --lh --i lh.bumpy --o lh.out --white --wm wm.mgh --seg aseg.mgh --threads 1 --nsmooth 5 --rip-lab...` |
 | `--seg` (word) | mris_place_surface.cpp:1017 | same | `mris_place_surface --adgws-in gw.dat --invol t1b.mgh --lh --i lh.bumpy --o lh.out --white --wm wm.mgh --seg aseg.mgh --outvol-only w0.mgh` |
 | `--no-seg` | mris_place_surface.cpp:1022 | same | `mris_place_surface --no-seg --THICKNESS rh.cube rh.bumpy 0 5 rh.o9` |
@@ -67,7 +67,7 @@ edited by hand.
 | `--outvol` (word) | mris_place_surface.cpp:1111 | same | `mris_place_surface --outvol outvol.mgz --THICKNESS rh.cube rh.bumpy 0 5 rh.o9` |
 | `--outvol-only` (word) | mris_place_surface.cpp:1116 | same | `mris_place_surface --white --s subj lh orig out --adgws-out g1.dat --outvol-only v1.mgh` |
 | `--blend-surf` (float, word) | mris_place_surface.cpp:1122 | same | `mris_place_surface --adgws-in gw.dat --invol t1b.mgh --lh --i lh.bumpy --o lh.out --white --no-rip --blend-surf .25 lh.cube` |
-| `--rip-surf` (word) | mris_place_surface.cpp:1128 | same | `mris_place_surface --adgws-in gw.dat --invol t1b.mgh --lh --i lh.bumpy --o lh.out --white --wm wm.mgh --seg aseg.mgh --nsmooth 0 --rip-label lh.cortex...` |
+| `--rip-surf` (word) | mris_place_surface.cpp:1128 | same | `mris_place_surface --adgws-in stats.dat --lh --invol brain.mgh --wm wm.mgh --seg aseg.mgh --o lh.out --i lh.orig --white --rip-label lh.cortex.label -...` |
 | `--rip-label` (word) | mris_place_surface.cpp:1133 | same | `mris_place_surface --adgws-in gw.dat --invol t1b.mgh --lh --i lh.bumpy --o lh.out --white --wm wm.mgh --seg aseg.mgh --rip-label lh.cortex.label --spr...` |
 | `--rip-overlay` (word) | mris_place_surface.cpp:1139 | same | `mris_place_surface --adgws-in gw.dat --invol t1b.mgh --lh --i lh.bumpy --o lh.out --white --wm wm.mgh --seg aseg.mgh --rip-overlay over.mgh --no-rip-m...` |
 | `--o` (word) | mris_place_surface.cpp:1144 | same | `mris_place_surface --adgws-in gw.dat --invol t1b.mgh --lh --i lh.bumpy --o lh.out --white --no-rip` |
@@ -89,7 +89,7 @@ edited by hand.
 | `--pial_outside_low` (float) | mris_place_surface.cpp:1231 | same | `mris_place_surface --adgws-in gw.dat --invol t1b.mgh --lh --i lh.bumpy --o lh.out --pial --repulse-surf lh.cube --white-surf lh.cube --no-rip --pial_b...` |
 | `--pial_inside_hi` (float) | mris_place_surface.cpp:1236 | same | `mris_place_surface --adgws-in gw.dat --invol t1b.mgh --lh --i lh.bumpy --o lh.out --pial --repulse-surf lh.cube --white-surf lh.cube --no-rip --pial_b...` |
 | `--pial_outside_hi` (float) | mris_place_surface.cpp:1241 | same | `mris_place_surface --adgws-in gw.dat --invol t1b.mgh --lh --i lh.bumpy --o lh.out --pial --repulse-surf lh.cube --white-surf lh.cube --no-rip --pial_b...` |
-| `--nsmooth` (int) | mris_place_surface.cpp:1248 | same | `mris_place_surface --adgws-in gw.dat --invol t1b.mgh --lh --i lh.bumpy --o lh.out --white --no-rip --nsmooth 3 --smooth-after-rip` |
+| `--nsmooth` (int) | mris_place_surface.cpp:1248 | same | `mris_place_surface --adgws-in stats.dat --lh --invol brain.mgh --wm wm.mgh --seg aseg.mgh --o lh.out --i lh.orig --white --nsmooth 5` |
 | `--mm_min_inside` (float) | mris_place_surface.cpp:1253 | same | `mris_place_surface --adgws-in gw.dat --invol t1b.mgh --lh --i lh.vgbumpy --o lh.out --pial --repulse-surf lh.vgcube --white-surf lh.vgcube --seg aseg....` |
 | `--mm_max_inside` (float) | mris_place_surface.cpp:1258 | same | `mris_place_surface --adgws-in gw.dat --invol t1b.mgh --lh --i lh.vgbumpy --o lh.out --pial --repulse-surf lh.vgcube --white-surf lh.vgcube --seg aseg....` |
 | `--mm_min_outside` (float) | mris_place_surface.cpp:1263 | same | `mris_place_surface --adgws-in gw.dat --invol t1b.mgh --lh --i lh.vgbumpy --o lh.out --pial --repulse-surf lh.vgcube --white-surf lh.vgcube --seg aseg....` |
@@ -125,7 +125,7 @@ edited by hand.
 | `--curv-map` (int, int, word) | mris_place_surface.cpp:1493 | same | `mris_place_surface --curv-map lh.cube x 3 lh.o4` |
 | `--area-map` (word, word) | mris_place_surface.cpp:1524 | same | `mris_place_surface --area-map lh.bumpy lh.o5` |
 | `--fit` | mris_place_surface.cpp:1545 | same | `mris_place_surface --fit lh.short t1b.mgh lh.cube 0 1 5 2 3 lh.out` |
-| `--threads` (int) | mris_place_surface.cpp:1595 | same | `mris_place_surface --adgws gw.dat --invol t1b.mgh --lh --i lh.bumpy --o lh.out --white --wm wm.mgh --seg aseg.mgh --threads 1 --nsmooth 5 --rip-label ...` |
+| `--threads` (int) | mris_place_surface.cpp:1595 | same | `mris_place_surface --adgws-in gw.dat --invol t1b.mgh --lh --i lh.bumpy --o lh.out --white --wm wm.mgh --seg aseg.mgh --threads 1 --nsmooth 5 --rip-lab...` |
 | `--nthreads` (int) | mris_place_surface.cpp:1595 | same | `mris_place_surface --adgws-in gw.dat --invol t1b.mgh --lh --i lh.bumpy --o lh.out --white --wm wm.mgh --seg aseg.mgh --nthreads 1 --nsmooth 5 --rip-la...` |
 | `--max-threads` | mris_place_surface.cpp:1603 | same | `mris_place_surface --max-threads --THICKNESS rh.cube rh.bumpy 0 5 rh.o9` |
 | `--max-threads-1` | mris_place_surface.cpp:1610 | same | `mris_place_surface --adgws-in gw.dat --invol t1b.mgh --lh --i lh.bumpy --o lh.out --white --wm wm.mgh --seg aseg.mgh --max-threads-1 --nsmooth 5 --rip...` |

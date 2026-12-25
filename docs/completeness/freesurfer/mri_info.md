@@ -27,7 +27,7 @@ edited by hand.
 | `--flip_angle` | mri_info.cpp:241 | same | `mri_info --flip_angle v.mgz` | same |  |
 | `--pedir` | mri_info.cpp:245 | same | `mri_info v1.mgz v0.img --o out.txt --pedir --orig_ras2vox` | same |  |
 | `--cres` | mri_info.cpp:249 | same | `mri_info --cres v0.mgz` | same |  |
-| `--xsize` | mri_info.cpp:253 | same | `mri_info --xsize v.mgz` | same |  |
+| `--xsize` | mri_info.cpp:253 | same | `mri_info m0.m3z --o out.txt --xsize` | same |  |
 | `--rres` | mri_info.cpp:257 | same | `mri_info --rres v0.mgz v2.nii.gz v1.nii` | same |  |
 | `--ysize` | mri_info.cpp:261 | same | `mri_info --ysize v.mgz` | same |  |
 | `--sres` | mri_info.cpp:265 | same | `mri_info v1.nii.gz --sres --o out.txt v2.mgh v0.mgz` | same |  |
@@ -37,7 +37,7 @@ edited by hand.
 | `--is-1mm-iso` | mri_info.cpp:281 | same | `mri_info --o out.txt v0.mgz --otags t.bin --is-1mm-iso` | same |  |
 | `--conformed` | mri_info.cpp:285 | same | `mri_info --conformed v0.img --o out.txt` | same |  |
 | `--conformed-to-min` | mri_info.cpp:289 | same | `mri_info --conformed-to-min --o out.txt w0.mgz w1.mgz` | same |  |
-| `--ncols` | mri_info.cpp:293 | same | `mri_info --ncols p.mgh` | same |  |
+| `--ncols` | mri_info.cpp:293 | same | `mri_info --in_type nii m0.m3z --o out.txt --ncols v1.mgz` | same |  |
 | `--width` | mri_info.cpp:297 | same | `mri_info --width v1.mgz v0.mgh` | same |  |
 | `--nrows` | mri_info.cpp:301 | same | `mri_info --o out.txt --nrows v.mgz` | same |  |
 | `--height` | mri_info.cpp:305 | same | `mri_info v1.img --type v0.nii v2.mgz --height --o out.txt` | same |  |
@@ -66,7 +66,7 @@ edited by hand.
 | `--nframes` | mri_info.cpp:400 | same | `mri_info v0.mgh --otags t.binz --nframes v1.mgz --o out.txt` | same |  |
 | `--mid-frame` | mri_info.cpp:404 | same | `mri_info --mid-frame v.mgz` | same |  |
 | `--format` | mri_info.cpp:408 | same | `mri_info --o out.txt v0.mgz --fad --format` | same |  |
-| `--orientation` | mri_info.cpp:412 | same | `mri_info --orientation --o out.txt --autoalign v0.mgh` | same |  |
+| `--orientation` | mri_info.cpp:412 | same | `mri_info v0.mgz --o out.txt --orientation m1.m3z` | same |  |
 | `--ori` | mri_info.cpp:412 | same | `mri_info v1.mgh --ras2vox-tkr --o out.txt v0.mgz --ori` | same |  |
 | `--slicedirection` | mri_info.cpp:417 | same | `mri_info --slicedirection v.mgz` | same |  |
 | `--autoalign` | mri_info.cpp:421 | same | `mri_info --o out.txt v1.mgz --autoalign v0.mgz` | same |  |

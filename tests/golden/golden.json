@@ -1777,7 +1777,7 @@
    "29:status": {"dtype": "<f8", "sample": "0000000000000000", "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc", "shape": [], "sum": "0.0"},
    "29:stderr": {"bytes": 0, "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
    "29:stdout": {"bytes": 754, "sha256": "239ba78a96f4e69f6a8c82ce04609cdec5775f88436af1e96a6f8842db6a60ab"},
-   "2:out.nii.gz": {"dtype": "|u1", "sample": "5c42424242424240", "sha256": "dfa4eccf3ceb004f08b5b1c15b7b4bad752f1c01b24e735f53dbceb7bd42497c", "shape": [7281], "sum": "411749.0"},
+   "2:out.nii.gz": {"dtype": "|u1", "sample": "5c42960042000040", "sha256": "317b350db637729deb2b45dedfa4abdfb99b355a85fb05d0676290aa1865e2f4", "shape": [7271], "sum": "411491.0"},
    "2:status": {"dtype": "<f8", "sample": "0000000000000000", "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc", "shape": [], "sum": "0.0"},
    "2:stderr": {"bytes": 0, "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
    "2:stdout": {"bytes": 516, "sha256": "6a57d18d38d8928276a95b2772cfad1aa2a580a977ae22481309f2c0104fe3c8"},
@@ -1858,7 +1858,7 @@
    "47:status": {"dtype": "<f8", "sample": "0000000000000000", "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc", "shape": [], "sum": "0.0"},
    "47:stderr": {"bytes": 0, "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
    "47:stdout": {"bytes": 1223, "sha256": "bf034b42cca0740e428e5f3f1f5c5ffdafa6505c715416378c212e7c707f1823"},
-   "48:out.nii": {"dtype": "|u1", "sample": "5c0000800081bd40", "sha256": "8bd1c5b7f87a8a5393d9a35c98b3f41fb648d9dd64133b4a18836d5253e029a7", "shape": [7284], "sum": "411769.0"},
+   "48:out.nii": {"dtype": "|u1", "sample": "5c42960042000040", "sha256": "317b350db637729deb2b45dedfa4abdfb99b355a85fb05d0676290aa1865e2f4", "shape": [7271], "sum": "411491.0"},
    "48:status": {"dtype": "<f8", "sample": "0000000000000000", "sha256": "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc", "shape": [], "sum": "0.0"},
    "48:stderr": {"bytes": 0, "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
    "48:stdout": {"bytes": 526, "sha256": "f0168f3230d51360ffbbda6c99b6af6bc04052bd758f1ff5faa7a126fe507db9"},
@@ -4785,6 +4785,14 @@
    "contrast": {"dtype": "<f4", "sample": "00004843000048437e351e43aef9f1424f0fb642dfd1dbc210b728431dc7b141", "sha256": "c67cb34d96b5502c51217b33673a9d9c9fd986ca03fa876caebad5ddda6fc119", "shape": [14, 12, 10], "sum": "146639.29574882984"},
    "product": {"dtype": "<f4", "sample": "942429c06edbadc2dcb695426ddb82c1894dfd4123e706419dfb64c100463bbc", "sha256": "8a78499b7ca48e79d1751510cbd05586fee6a43a9879a5b207e53fc887a94031", "shape": [31, 29, 9, 2], "sum": "5670.7940284609795"},
    "var": {"dtype": "<f4", "sample": "a7d05a45954a944549827745fd668c456b36a94508118345f4c7804518519f45", "sha256": "4f5dc280f56c2e8e30c55ed9940220341c997d60a2e2e380532b537004ed2951", "shape": [31, 29, 9], "sum": "44519590.59038162"}
+  },
+  "py.freesurfer.mri_convert": {
+   "labels affine": {"dtype": "<f8", "sample": "000000000000f2bf000000300000d83f000000000000d03f000000000000ecbf00000008000030be000000e8ffffc7bf0000000100c01b40000000000000f03f", "sha256": "78e1639b202fb981500815edfa4c02e1148ff13d052ad068ec1022bd3ef5c953", "shape": [4, 4], "sum": "9.578125897794962"},
+   "labels data": {"dtype": "|u1", "sample": "2929072e2a290307", "sha256": "d6ba4f8e37900274db8e0969008cabbbfc224ca36ed99d56d5087856d0390c09", "shape": [9, 11, 8], "sum": "34923.0"},
+   "memory affine": {"dtype": "<f8", "sample": "00000000000008c00000000000000000000000000000000000000000000000c0000000000000000000000000000000000000000000002440000000000000f03f", "sha256": "48b3b319f68022401635fccfe58e4c61604aeb1ce9799e6b3438e3a0429a36bf", "shape": [4, 4], "sum": "8.0"},
+   "memory data": {"dtype": "<i2", "sample": "00004c003d002c001400170006002e00", "sha256": "f95f74097ba42afd98278e9ea3e52f26fc495153e0ddd171b3264b8e69e5b1b3", "shape": [6, 5, 6], "sum": "6472.0"},
+   "moved affine": {"dtype": "<f8", "sample": "000000000000f0bf00000000000000000000000000000000000000000000f8bf000000000000000000000000000000000000000000002040000000000000f03f", "sha256": "a9c01c7c05cba2c4155478b4c2f569858d9b2b7f97b8a220bbe78f1b119a21ad", "shape": [4, 4], "sum": "8.5"},
+   "moved data": {"dtype": "<f4", "sample": "71c7aa4200000000000000000000000000000000000000000000000000000000", "sha256": "d02e661c73b956b7e40b4428d494c1443b248b6e4b36a42875787c0d16f39ac0", "shape": [14, 12, 10], "sum": "7999.860639572144"}
   },
   "py.freesurfer.mri_edit_wm_with_aseg": {
    "entorhinal": {"dtype": "|u1", "sample": "56ff7b2172fffe23", "sha256": "79301ead984eddabe2d17a43984d3294efd76397512f77d9cd6e69189032a41f", "shape": [30, 26, 24], "sum": "3063078.0"},

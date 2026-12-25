@@ -15,7 +15,7 @@ edited by hand.
 | Item | In the source | Replica | The call, or what is open | Clean room | How near, or what it says |
 |---|---|---|---|---|---|
 | `--help` | mri_binarize.cpp:763 | same | `mri_binarize --help` (prints and stops) | same |  |
-| `--version` | mri_binarize.cpp:764 | same | `mri_binarize --version` | same |  |
+| `--version` | mri_binarize.cpp:764 | same | `mri_binarize --version --crop-around-ras crop.mgz t1_u8_32_sra.mgz nolta 0 0 0 10 12 14` | same |  |
 | `--debug` | mri_binarize.cpp:765 | same | `mri_binarize --i seg_32.mgz --match 2 --debug --threads 1 --o out.mgz` | same |  |
 | `--noverbose` | mri_binarize.cpp:766 | same | `mri_binarize --i seg_32.mgz --match 2 41 --noverbose --o out.mgz` | same |  |
 | `--checkopts` | mri_binarize.cpp:767 | same | `mri_binarize --i seg_32.mgz --min 1 --checkopts --nocheckopts --o out.mgz` | same |  |
@@ -25,14 +25,14 @@ edited by hand.
 | `--bincol` | mri_binarize.cpp:771 | same | `mri_binarize --i seg_32.mgz --match 2 41 --bincol --o out.mgz` | same |  |
 | `--uchar` | mri_binarize.cpp:772 | same | `mri_binarize --i seg_u8_32.mgz --match 2 41 --uchar --o out.mgz` | same |  |
 | `--no-count` | mri_binarize.cpp:773 | same | `mri_binarize --i seg_32.mgz --match 2 --o out.mgz --count c.txt --no-count` | same |  |
-| `--reverse` | mri_binarize.cpp:774 | same | `mri_binarize --reverse --crop-around-ras crop.mgz t1_u8_32_sra.mgz nolta 0 0 0 10 12 14` | same |  |
+| `--reverse` | mri_binarize.cpp:774 | same | `mri_binarize --i seg_32.mgz --match 17 --surf lh.out --reverse --o out.mgz` | same |  |
 | `--zero-edges` | mri_binarize.cpp:775 | same | `mri_binarize --i seg_32.mgz --match 2 --zero-edges --binvalnot 3 --o out.mgz` | same |  |
 | `--zero-slice-edges` | mri_binarize.cpp:780 | same | `mri_binarize --i seg_32.mgz --match 2 --zero-slice-edges --merge merge_32.mgz --o out.mgz` | same |  |
 | `--fill-holes` | mri_binarize.cpp:781 | same | `mri_binarize --i seg_32.mgz --match 2 --fill-holes --o out.mgz` | same |  |
 | `--no-fill-holes` | mri_binarize.cpp:782 | same | `mri_binarize --i seg_32.mgz --match 2 --remove-islands --no-remove-islands --fill-holes --no-fill-holes --o out.mgz` | same |  |
 | `--remove-islands` | mri_binarize.cpp:783 | same | `mri_binarize --i seg_32.mgz --match 2 --remove-islands --o out.mgz` | same |  |
 | `--no-remove-islands` | mri_binarize.cpp:784 | same | `mri_binarize --i seg_32.mgz --match 2 --remove-islands --no-remove-islands --fill-holes --no-fill-holes --o out.mgz` | same |  |
-| `--fix-vol-topo` | mri_binarize.cpp:785 | same | `mri_binarize --i torus_20.mgz --match 7 --fix-vol-topo --no-fix-vol-topo --o out.mgz` | same |  |
+| `--fix-vol-topo` | mri_binarize.cpp:785 | same | `mri_binarize --i seg.mgz --match 7 --fix-vol-topo --o out.mgz` | same |  |
 | `--no-fix-vol-topo` | mri_binarize.cpp:786 | same | `mri_binarize --i torus_20.mgz --match 7 --fix-vol-topo --no-fix-vol-topo --o out.mgz` | same |  |
 | `--erode-edges` | mri_binarize.cpp:787 | same | `mri_binarize --i seg_32.mgz --match 2 41 --erode-edge 1 --erode-edges --o out.mgz` | same |  |
 | `--no-erode-edges` | mri_binarize.cpp:788 | same | `mri_binarize --no-erode-edges --crop-around-ras crop.mgz t1_u8_32_sra.mgz nolta 0 0 0 10 12 14` | same |  |
@@ -46,8 +46,8 @@ edited by hand.
 | `--scm-rh` | mri_binarize.cpp:894 | same | `mri_binarize --i seg_32.mgz --scm-rh --o out.mgz` | same |  |
 | `--i` (word) | mri_binarize.cpp:912 | same | `mri_binarize --i seg_32.mgz --ctx-wm --o out.mgz` | same |  |
 | `--o` (word) | mri_binarize.cpp:917 | same | `mri_binarize --i seg_32.mgz --ctx-wm --o out.mgz` | same |  |
-| `--surf` (word) | mri_binarize.cpp:922 | same | `mri_binarize --i seg_32.mgz --match 2 --surf lh.out` | refused | larmorx does not write FreeSurfer's surfaces (mri_binarize --surf) yet |
-| `--surf-smooth` (int) | mri_binarize.cpp:927 | same | `mri_binarize --i seg.mgz --match 17 53 --surf lh.out --surf-smooth 2` | refused | larmorx does not write FreeSurfer's surfaces (mri_binarize --surf) yet |
+| `--surf` (word) | mri_binarize.cpp:922 | same | `mri_binarize --i seg_32.mgz --match 2 --surf lh.out` | same |  |
+| `--surf-smooth` (int) | mri_binarize.cpp:927 | same | `mri_binarize --i seg.mgz --match 17 53 --surf lh.out --surf-smooth 2` | same |  |
 | `--merge` (word) | mri_binarize.cpp:932 | same | `mri_binarize --i seg_32.mgz --match 2 --merge merge_32.mgz --o out.mgz` | same |  |
 | `--copy` (word) | mri_binarize.cpp:936 | same | `mri_binarize --i seg_32.mgz --match 2 --copy merge_32.mgz --o out.mgz` | same |  |
 | `--mask` (word) | mri_binarize.cpp:940 | same | `mri_binarize --i seg_32.mgz --replace 2 5 --mask mask_f32_32.mgz --o out.mgz` | same |  |
@@ -90,5 +90,5 @@ edited by hand.
 | `--erode` (int) | mri_binarize.cpp:1199 | same | `mri_binarize --i seg_32.mgz --match 2 41 --erode 1 --o out.mgz` | same |  |
 | `--erode2d` (int) | mri_binarize.cpp:1211 | same | `mri_binarize --i seg_32.mgz --match 2 41 --erode2d 1 --o out.mgz` | same |  |
 | `--count` (word) | mri_binarize.cpp:1216 | same | `mri_binarize --i seg_32.mgz --wm --count c.txt` | same |  |
-| `--dilate-vertex-sum` | mri_binarize.cpp:1222 | same | `mri_binarize --dilate-vertex-sum 0 subj/surf/lh.white area 20 o.mgz` | refused | larmorx does not read FreeSurfer's surfaces (mri_binarize --dilate-vertex) yet |
-| `--dilate-vertex` | mri_binarize.cpp:1222 | same | `mri_binarize --dilate-vertex 0 subj/surf/lh.white 3 o.mgz` | refused | larmorx does not read FreeSurfer's surfaces (mri_binarize --dilate-vertex) yet |
+| `--dilate-vertex-sum` | mri_binarize.cpp:1222 | same | `mri_binarize --dilate-vertex-sum 0 subj/surf/lh.white area 20 o.mgz` | same |  |
+| `--dilate-vertex` | mri_binarize.cpp:1222 | same | `mri_binarize --dilate-vertex 0 subj/surf/lh.white 3 o.mgz` | same |  |

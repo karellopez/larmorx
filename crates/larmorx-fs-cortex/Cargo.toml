@@ -1,0 +1,18 @@
+[package]
+name = "larmorx-fs-cortex"
+description = "Clean-room implementations of FreeSurfer 8.2.0's programs between images and the cortex (mri_segreg, ...), each written from its behaviour spec in specs/ and black-box runs of the official program"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+larmorx-core.workspace = true
+# FreeSurfer's core services, mathematics, volumes and files, and its surfaces (other clean rooms of FreeSurfer)
+larmorx-fs-core.workspace = true
+larmorx-fs-surf.workspace = true
+rayon.workspace = true
+
+[dev-dependencies]
+sha2.workspace = true
+tempfile.workspace = true

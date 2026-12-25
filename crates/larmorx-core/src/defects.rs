@@ -473,6 +473,20 @@ defects! {
         "the brain mask of an image that comes without its skull is every voxel above 2, whatever the image's units: empty for an image scaled to 0-1";
     PIPE_94 = "PIPE-94", "sMRIPrep _bids_relative", true,
         "the RawSources of the brain mask's JSON file are the raw images' absolute paths on the computer that ran the pipeline: the function builds the relative ones and returns its input";
+    PIPE_95 = "PIPE-95", "sMRIPrep init_anat_template_wf", true,
+        "several T1w images are averaged as mri_robust_template registered them and nothing looks at the result: an image it turned away from the others (two versions of one MP2RAGE scan by 29 degrees) spoils the T1w reference and everything made from it, without a message";
+    PIPE_96 = "PIPE-96", "fMRIPrep _create_processing_groups", true,
+        "fMRIPrep 25.2 asks for the images of a participant's sessions (--track-sessions, its default), so an image that names no session, a T1w beside the sessions' folders for instance, is not found and the participant fails";
+    PIPE_98 = "PIPE-98", "fMRIPrep roi", true,
+        "any mask of the anat folder (*_roi) is taken for a lesion and left out of the registration to the template, whatever its label says it is; two masks stop the participant";
+    PIPE_99 = "PIPE-99", "sMRIPrep init_ds_template_wf", true,
+        "the JSON file of the preprocessed T1w says \"SkullStripped\": false also for an image that came without its skull and was taken as it is";
+    PIPE_100 = "PIPE-100", "niworkflows CopyXForm", true,
+        "the slice-timing corrected series is read and written again to fix its header, in the type of 3dTshift's file, so a series stored as integers with a scale is rounded a second time, to other steps";
+    PIPE_101 = "PIPE-101", "niworkflows init_enhance_and_skullstrip_bold_wf", true,
+        "the template's brain laid on the functional reference by an affine registration is N4's weight, and nothing looks whether it lies on the head: in images that cover a part of the head it often lies elsewhere, and the bias field is fitted there";
+    PIPE_102 = "PIPE-102", "sMRIPrep _is_skull_stripped", true,
+        "with --skull-strip-t1w auto an image whose borders are empty is taken for a brain: a whole head on a background of 0, a defaced one for instance, then keeps its skull and scalp in the brain mask";
     PD_01 = "PD-01", "pandas read_csv", true,
         "the default float parser (precise_xstrtod) keeps at most 17 digit characters, the leading zeros of 0.00... included, accumulates them in a double and divides by one power of ten, so most values to_csv writes (their shortest repr, up to 17 significant digits) are read back as another double, one or more units in the last place off";
     PD_02 = "PD-02", "pandas to_json", true,

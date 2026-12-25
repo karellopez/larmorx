@@ -32,8 +32,9 @@ part, the report and larmorprepx's own ways come after it.
 | `Anatomy` | the four above | `fit_anatomy` | the functional part |
 | `StandardVolumes` | T1w, mask, segmentation and probability maps in one standard space | `standard_volumes` | the report |
 | `Derivatives` | the output folder and how files are named and described in it | the command | the end of each part |
+| `Request`, `Group`, `Outcome` | what the command was asked for; the images processed together (a participant's, or one session's); what became of them | the command, `collect`, `run` | `run` |
 | `FieldmapEstimates`, `BoldFitFieldmapResult`, `ResamplingFieldmapResult` | the field maps and what a BOLD run makes of them | `fieldmaps.py`, `estimators.py` (done) | the functional part |
-| `BoldFit` (next) | motion reference, motion transforms, coregistration reference and mask, BOLD-to-T1w transform | the functional fit | resampling, confounds |
+| `MotionReference`, `HeadMotion`, `BoldBrain`, `Coregistration` | a functional run's reference and dummy scans; its motion; the reference without its bias field and its mask; its way to the T1w | the stages of `bold.py` | the field map's part, resampling, confounds |
 
 ## The volume part, step by step
 
@@ -47,7 +48,7 @@ one-thread result; fMRIPrep ran ANTs on 4 to 8 threads, where ANTs' own result c
 | Grid of the reference (`anat_ref_dimensions`) | smallest voxels, largest matrix; an image needing more than 3 x is dropped | `template_dimensions` | exact |
 | Denoise each T1w (`denoise`) | `DenoiseImage -n Rician` | `ants.denoise_image` | ANTs' threads (not reproducible run to run) |
 | Conform (`anat_conform`) | RAS, the reference's grid, cubic spline | `conform` | exact |
-| Average several T1w (`n4_correct`, `anat_merge`) | N4; `mri_robust_template --satit --iscale --fixtp --noit --inittp 1 --subsample 200` | `ants.n4_bias_field_correction`; FreeSurfer's replica | N4: ANTs' threads; the replica exact. No clean room yet |
+| Average several T1w (`n4_correct`, `anat_merge`) | N4; `mri_robust_template --satit --iscale --fixtp --noit --inittp 1 --subsample 200` | `ants.n4_bias_field_correction`; FreeSurfer's replica | N4: ANTs' threads; the replica exact. No clean room yet. An image it turns away from the first stays where the scanner put it (PIPE-95) |
 | Check the header (`anat_validate`) | niworkflows' `ValidateImage` | `niworkflows.validate_image` | exact |
 | Already without its skull? (`_is_skull_stripped`) | the image's six faces sum below 10 | `is_skull_stripped` | exact |
 | Brain extraction (`brain_extraction_wf`) | OASIS30ANTs: truncate, N4, antsAI, SyN on T1w and Laplacian, template mask, Atropos, morphology, N4 weighted by white matter | `extract_brain` | mask and labels exact from fMRIPrep's first N4 and registration; ANTs' threads in the two N4 and the SyN |
@@ -59,12 +60,12 @@ one-thread result; fMRIPrep ran ANTs on 4 to 8 threads, where ANTs' own result c
 | **Field maps** | | | |
 | Estimators and estimation (`fmap_preproc_wf`) | sdcflows' | `estimators.py` | done: see its record |
 | **Functional images** | | | |
-| Motion reference (`raw_boldref_wf`) | dummy scans, `3dvolreg`, median | `niworkflows.nonsteady_states_detector`, `robust_average` | tools exact; stage next |
-| Head motion (`bold_hmc_wf`) | `mcflirt -mats -plots -rmsabs -rmsrel` | `mri.hmc` or mcflirt's replica | replica exact; clean room measured |
-| Slice timing (`bold_stc_wf`) | `3dTshift -ignore <dummies> -tzero <middle>` | `afni.tshift` | tool exact; stage next |
-| Coregistration reference and mask (`enhance_and_skullstrip_bold_wf`) | antsAI, affine, N4, `bet -f 0.2`, `3dUnifize`, `3dAutomask` | the same tools of larmorx | tools exact; stage next |
+| Motion reference (`raw_boldref_wf`) | dummy scans, `3dvolreg`, median | `motion_reference` | see [comparison.md](comparison.md) |
+| Head motion (`bold_hmc_wf`) | `mcflirt -mats` | `head_motion`: `mri.hmc` or mcflirt's replica | see there |
+| Slice timing (`bold_stc_wf`) | `3dTshift -ignore <dummies> -tzero <middle>` | `correct_slice_timing` | see there |
+| Coregistration reference and mask (`enhance_and_skullstrip_bold_wf`) | antsAI, affine, N4, `bet -f 0.2`, `3dUnifize`, `3dAutomask` | `coregistration_reference` | see there |
 | Field map on the run (`fmapreg_wf`, `unwarp_boldref`) | sdcflows' | `fieldmaps.bold_fit_fieldmap` | done |
-| BOLD to T1w (`bold_reg_wf`) | `mri_coreg`, then `flirt -cost bbr`; the first kept when the second goes astray | `freesurfer.mri_coreg`, `fsl.flirt` | `mri_coreg` replica only: no clean room yet |
+| BOLD to T1w (`bold_reg_wf`) | `mri_coreg`, then `flirt` with `bbr.sch`; the first kept when the second goes astray | `register_to_t1w` | see there; `mri_coreg` replica only: no clean room yet |
 | Resampling (`bold_anat_wf`, `bold_std_wf`) | one interpolation, cubic spline | `transforms.resample_series` | exact |
 | Multi-echo (`bold_t2s_wf`) | `t2smap` | `tedana.t2smap` | replica exact; clean room measured |
 | Confounds (`bold_confounds_wf`) | fMRIPrep's | `confounds.py` | done: exact |
@@ -97,22 +98,36 @@ short, for Windows' limit on paths.
 
 `--n-threads` is the number of processors for everything together, `--mem` the memory. Within a participant the stages follow each other and each
 takes every thread; larmorx's tools scale inside one call. Runs and participants side by side come with the functional part: a small scheduler with
-those two numbers as its budget, each stage declaring its peak memory (measured, a multiple of its input's voxels).
+those two numbers as its budget, each stage declaring its peak memory (measured, a multiple of its input's voxels). For the anatomy
+`anatomy.memory` says it (2.4 GB for a head of 12.6 million voxels), and the command warns when `--mem` gives less.
 
 ## The command
 
 fMRIPrep's words where the meaning is the same:
 
 ```
-larmorprepx BIDS_DIR OUTPUT_DIR participant [--participant-label 01 02] [--session-label ...] [--bids-filter-file F]
-            [-w WORK] [--output-spaces MNI152NLin2009cAsym:res-2 T1w func] [--anat-only] [--derivatives NAME=PATH]
-            [--skull-strip-mode auto|skip|force] [--skull-strip-template OASIS30ANTs] [--longitudinal] [--random-seed N] [--sloppy]
-            [--n-threads N] [--mem GB] [--templates FOLDER]
+larmorprepx BIDS_DIR OUTPUT_DIR participant --anat-only [--participant-label 01 02] [--session-label ...] [--bids-filter-file F]
+            [-w WORK] [--output-spaces MNI152NLin2009cAsym:res-2 T1w func] [--level minimal|resampling|full]
+            [--subject-anatomical-reference first-lex|unbiased|sessionwise]
+            [--skull-strip-t1w force|skip|auto] [--skull-strip-template OASIS30ANTs] [--random-seed N] [--sloppy]
+            [--n-threads N] [--mem 16G] [--templates FOLDER] [--stop-on-first-crash] [-v]
             [--implementation clean-room|replica] [--upstream-defects fix|reproduce]
 ```
 
-`--nprocs`, `--nthreads` and `--omp-nthreads` are accepted: the first two mean `--n-threads`, the third the most one tool may take. Options of fMRIPrep's that make no sense
-here (`--notrack`, `--fs-license-file`, `--use-plugin`) are accepted and ignored with one line that says so, so an existing command line runs.
+This version needs `--anat-only`: without it the command says what is missing and does nothing. `--nprocs`, `--nthreads` and `--n-cpus` are
+`--n-threads`; `--omp-nthreads` is the most one tool may take. Options of fMRIPrep's that make no sense here (`--notrack`,
+`--fs-license-file`, `--use-plugin`) and, with `--anat-only`, the ones about functional images are accepted and named in one line, so an
+existing command line runs. What does not exist yet (`--derivatives`, `--reports-only`, `--config-file`) is refused.
+
+**Before any work** the command looks at everything that can stop it: the folders, the participants, their images, the programs, the templates (fetched now
+if they are not there). It refuses an output folder that holds another program's results, fMRIPrep's for instance: the files have the same names.
+**While it works** one participant follows the other, and one that fails is said and does not stop the others. A run that is started again reads
+the stages that are complete. The exit status is 0, 1 when a participant failed, 2 when the command cannot run as it is, 127 when a program is missing.
+
+**What it writes beside the derivatives**: `dataset_description.json`, `.bidsignore`, and for each participant `log/<run>/` with
+`larmorprepx.log` (the messages, every corrected defect among them), `larmorprepx.json` (the command, the settings, the images, each
+stage's folder and seconds) and, after a failure, `crash.txt`. These files are published with the derivatives, so the computer's folders are
+replaced by words (`<dataset>/sub-01/...`).
 
 Three things differ from fMRIPrep on purpose. The random seed is 0 unless given, so two runs of one command are equal (fMRIPrep draws one).
 Atropos always uses its fixed seed (fMRIPrep's `--skull-strip-fixed-seed`). `--templates FOLDER` reads a folder laid out as TemplateFlow's, for
@@ -125,10 +140,8 @@ fMRIPrep's, letter for letter, by the same rules (`niworkflows.derivatives_data_
 version and, for each tool that made the file, which port ran, its package and version. So files that have no JSON in fMRIPrep have one here. `dataset_description.json` names larmorprepx, so nobody takes the output for
 fMRIPrep's.
 
-## What only the user can decide
+## Decided by the user
 
-| Question | Recommendation |
-|---|---|
-| `mri_coreg` and `mri_robust_template` have no clean room, and every BOLD run needs the first: `larmorx[prep]` alone cannot finish the functional part | write these two clean rooms next (both specifications exist); until then `larmorx-freesurfer`'s replicas run |
-| The default seed: 0 (two runs of one command are equal) or fMRIPrep's (drawn at each run) | 0 |
-| The skull-strip template is OASIS30ANTs for every age, as in fMRIPrep; its heads are adults' | keep it by default; measure the children of the recorded runs before offering another |
+2026-12-24: the clean rooms run by default (above). The clean rooms of `mri_coreg` and `mri_robust_template` come next, and until they are there `larmorx-freesurfer`'s
+replicas run; the default seed is 0; OASIS30ANTs is the skull-strip template for every age, and the children of the recorded runs are
+measured before another is offered. Nothing is open now.

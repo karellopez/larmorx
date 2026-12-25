@@ -859,9 +859,10 @@ dof. The final padding is at least 1 voxel (§9.2).
 0.002, 0.001 for scales and skews); bound guess 1; `bbrstep 200`; the sform/qform matrix and the
 identity (relative to `-init`, §8.5) measured, and a grid of perturbations of both (±0.07 rad in
 three steps per rotation, ±4 mm per translation: 3⁶ = 729 matrices each); the best optimised (dof
-6, 8 iterations), then Powell from it (8), then the second best (Brent, 4); sorted; tolerance 0.0002
-rad; `bbrstep 2`; a fine grid (±0.0017 rad, ±0.1 mm) around the best; the best optimised (Brent, 8),
-then dof 12 Powell (8) and dof 12 Brent (4) (capped at `-dof`); sorted; printed (`print U:1`, which
+6, 8 iterations), then Powell from it (8), then Brent (4) from the second row of `U` (Powell's result: not the grid's second
+best; larmorprepx's track, 2026-12-25, by trying the readings on six made-up heads); sorted; tolerance 0.0002
+rad (the other tolerances as before); `bbrstep 2`; a fine grid (±0.0017 rad, ±0.1 mm) around the best; the best optimised (Brent, 8),
+then dof 12 Powell (8) from the first row of `U` and dof 12 Brent (4) from its second (capped at `-dof`); sorted; printed (`print U:1`, which
 fMRIPrep's log shows as one row of 17 numbers). FSL's other shipped schedules (`simple3D.sch`,
 `xyztrans.sch`, `ytransonly.sch`, `ztransonly.sch`, `sch3Dtrans_3dof`, `sch2D_3dof` to `6dof`,
 `measurecost1.sch`, `pairreg1-3.sch`) use only the commands above; the parity suite runs each.

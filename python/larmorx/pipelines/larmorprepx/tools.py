@@ -11,13 +11,13 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
-from larmorx import _replica
+from larmorx import _nipype, _replica
 from larmorx.pipelines.larmorprepx.settings import Settings
 
-__all__ = ["MissingToolError", "Tool", "check", "own", "port"]
+__all__ = ["MissingToolError", "Tool", "check", "own", "port", "whole_names"]
 
 _LOGGER = logging.getLogger("larmorx.larmorprepx")
 _said: set[tuple[str, str]] = set()
@@ -79,3 +79,14 @@ def check(needed: Iterable[tuple[str, str, str]], settings: Settings) -> None:
         raise MissingToolError(
             "this run needs programs that are not installed:\n" + "\n".join(missing)
         )
+
+
+def whole_names(command: _nipype.Command) -> _nipype.Command:
+    """``command`` with its file names quoted in both modes: nipype leaves some unquoted (PIPE-80), and with
+    ``"reproduce"`` a folder of larmorprepx's own whose name has a blank would stop the run. The names are
+    not fMRIPrep's in either mode."""
+    return replace(
+        command,
+        args=command.quoted_args or command.args,
+        run_args=command.quoted_run_args or command.run_args,
+    )

@@ -12,7 +12,8 @@ The changes on `main` since 0.1.0rc1, for the next release.
 
 ### Added
 
-- **larmorprepx's anatomy** (a preview, as Python functions; the command comes with the functional part): one T1w reference, the brain,
+- **`larmorprepx` runs the anatomy** (a preview: `larmorprepx BIDS_DIR OUTPUT_DIR participant --anat-only`, without surfaces; the functional images
+  come next): fMRIPrep's words where the meaning is the same, a run started again goes on from its results, and one participant that fails does not stop the others. One T1w reference, the brain,
   its tissues, the registration to the output spaces and the derivatives with fMRIPrep's names
   ([docs/larmorprepx/design.md](docs/larmorprepx/design.md)), compared with recorded fMRIPrep runs step by step
   ([docs/larmorprepx/comparison.md](docs/larmorprepx/comparison.md)).

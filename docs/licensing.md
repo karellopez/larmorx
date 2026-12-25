@@ -422,9 +422,9 @@ library's.
   (since 2026-10-29); `larmorx-nc` (non-commercial) comes only by name or with `pip install
   "larmorx[all]"`, which installs everything (the user's decision of 2026-10-16), so its licence
   is accepted knowingly either way.
-- **larmorprepx** (Apache-2.0) uses `implementation="auto"`, so it gives the most accurate
-  results whenever the replicas are installed. Its reports say which tools ran which
-  implementation.
+- **larmorprepx** (Apache-2.0) runs the clean rooms by default, whatever is installed, so one command gives one
+  result on every computer (the user, 2026-12-24); `--implementation replica` runs the replicas. A program without a
+  clean room yet runs its replica and says so. Its files say which port of each tool made them.
 
 ## Validation
 

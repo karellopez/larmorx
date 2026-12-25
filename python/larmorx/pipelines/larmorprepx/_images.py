@@ -13,7 +13,7 @@ import numpy as np
 from larmorx.image import Image
 from larmorx.io import load_nibabel, save_nibabel
 
-__all__ = ["data_path", "read", "write_like"]
+__all__ = ["data_path", "on_grid", "read", "write_like"]
 
 
 def data_path(name: str) -> Path:
@@ -40,3 +40,11 @@ def write_like(
     kind = values.dtype if dtype is None else np.dtype(dtype)
     save_nibabel(Image(values, like.affine, like.header), path, dtype=kind, n_threads=n_threads)
     return Path(path)
+
+
+def on_grid(data: Any, like: Image) -> Image:
+    """``data`` with ``like``'s affine and header, for ANTs' programs that take several images. ITK refuses
+    images whose voxel sizes differ by a millionth, and an image in memory has its axes' own lengths
+    (0.9999975 mm in a tilted head's file whose header says 1): ``like`` is an image one of them gave back."""
+    values = data.data if isinstance(data, Image) else data
+    return Image(np.asarray(values), like.affine, like.header)

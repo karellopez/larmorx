@@ -119,6 +119,12 @@ class Recorded:
         node = self.node("anat_fit_wf/register_template_wf/_template_*/registration")
         return self.input(node, "lesion_mask")
 
+    @cached_property
+    def bold_runs(self) -> list[str]:
+        """The names of the participant's functional runs (``task_rest``)."""
+        found = sorted(p.name for p in self.subject.glob("bold_*_wf"))
+        return [n.removeprefix("bold_").removesuffix("_wf") for n in found]
+
     def derivative(self, pattern: str) -> Path:
         """One of the run's anatomical derivatives (``*_desc-brain_mask.nii.gz``), the native ones
         when the pattern names no space."""

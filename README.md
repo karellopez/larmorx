@@ -16,8 +16,8 @@ incorporated.
 **Status: early development; the first release is 0.1.0rc1, a pre-release** (a release
 candidate, [CHANGELOG](CHANGELOG.md)). The tools listed under [Supported tools](#supported-tools)
 are implemented and compared case by case with the original programs; everything else is
-planned. The preprocessing pipeline `larmorprepx` is not ready yet: only its field-map stages
-exist. The package, module and commands are spelled `larmorx` (and `larmorprepx` for the
+planned. The preprocessing pipeline `larmorprepx` is a preview: it runs the anatomy without surfaces
+(`--anat-only`). The package, module and commands are spelled `larmorx` (and `larmorprepx` for the
 pipeline).
 
 ## Core features
@@ -86,7 +86,8 @@ pip install larmorx
 
 installs the library and the commands `larmorx` and `lx` (Apache-2.0). Two extras add more:
 
-- `pip install "larmorx[prep]"` adds what the `larmorprepx` pipeline will need (not ready yet);
+- `pip install "larmorx[prep]"` adds what the `larmorprepx` pipeline needs (a preview: the anatomy
+  without surfaces);
 - `pip install "larmorx[all]"` adds `[prep]` and the replica packages `larmorx-nc` and
   `larmorx-gpl`.
 

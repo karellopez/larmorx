@@ -25,7 +25,7 @@ Use
   docker run --rm -v "$PWD:/data" -w /data ghcr.io/karellopez/larmorx:<version> larmorx ...
   podman run --rm -v "$PWD:/data" -w /data ghcr.io/karellopez/larmorx:<version> larmorx ...
 
-The programs: larmorx (and its short name lx), larmorprepx (a preview: not ready yet), and in the
+The programs: larmorx (and its short name lx), larmorprepx (a preview: the anatomy), and in the
 -all image larmorx-nc, larmorx-gpl and larmorx-nc-tkregister2; Python 3.12 with `import larmorx`.
 
 Under Docker the image runs as root; under Apptainer as you, with your home directory. Caches:

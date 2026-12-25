@@ -22,12 +22,14 @@ from pathlib import Path
 from typing import Any
 
 __all__ = [
+    "BoldTemplate",
     "BrainTemplate",
     "Space",
     "TemplateError",
     "TemplateHead",
     "Templates",
     "parse_space",
+    "parse_spaces",
     "templates_of",
 ]
 
@@ -67,6 +69,38 @@ def parse_space(text: str) -> Space:
     return Space(template, values.get("cohort"), values.get("res", "native"))
 
 
+#: Words of ``--output-spaces`` that name the participant's own images, not a template.
+OWN_SPACES = frozenset(
+    (
+        "T1w",
+        "T2w",
+        "anat",
+        "func",
+        "run",
+        "bold",
+        "boldref",
+        "sbref",
+        "session",
+        "individual",
+        "dwi",
+    )
+)
+
+
+def parse_spaces(text: str) -> list[Space]:
+    """fMRIPrep's one word for several spaces: ``MNI152NLin2009cAsym:res-1:res-2`` is two."""
+    template, *modifiers = text.rstrip(":").split(":")
+    if template in OWN_SPACES and modifiers:
+        raise ValueError(f"output space {text!r}: {template} takes no cohort or resolution")
+    cohorts = [m for m in modifiers if m.startswith("cohort-")]
+    others = [m for m in modifiers if not m.startswith("cohort-")]
+    return [
+        parse_space(":".join(w for w in (template, cohort, other) if w))
+        for cohort in cohorts or [""]
+        for other in others or [""]
+    ]
+
+
 @dataclass(frozen=True)
 class BrainTemplate:
     """What the brain extraction needs of its template: the head, the brain's probability (or
@@ -78,6 +112,16 @@ class BrainTemplate:
     registration_mask: Path | None
     white_matter: Path | None
     brain_stem: Path | None
+
+
+@dataclass(frozen=True)
+class BoldTemplate:
+    """What the functional reference's mask needs: the template's mean functional image, its brain
+    mask, and its brain's probability."""
+
+    reference: Path
+    mask: Path
+    brain: Path
 
 
 @dataclass(frozen=True)
@@ -222,6 +266,26 @@ class Templates:
         )
         return fallback
 
+    def check(self, space: Space) -> None:
+        """Whether ``space`` exists: its template, its cohort, its resolution."""
+        entities = [_parse(p.name) for p in self._files(space.template)]
+        cohorts = sorted(
+            {e["cohort"] for e in entities if "cohort" in e}, key=lambda c: (len(c), c)
+        )
+        if space.cohort is None and cohorts:
+            raise TemplateError(
+                f"{space.template} is several templates: choose one of them, "
+                f"{space.template}:cohort-{cohorts[0]} to cohort-{cohorts[-1]}"
+            )
+        if space.cohort is not None and space.cohort not in cohorts:
+            there = f"its cohorts are {', '.join(cohorts)}" if cohorts else "it has no cohorts"
+            raise TemplateError(f"{space.template} has no cohort {space.cohort}: {there}")
+        if space.resolution != "native" and not space.resolution.isdigit():
+            raise TemplateError(
+                f"{space.template}:res-{space.resolution}: a resolution is TemplateFlow's number "
+                "(res-1, res-2) or res-native"
+            )
+
     # -- what the stages need ---------------------------------------------------------------
 
     def brain(self, template: str = "OASIS30ANTs", cohort: str | None = None) -> BrainTemplate:
@@ -243,6 +307,15 @@ class Templates:
             self.get(template, optional=True, label="WM", suffix="probseg", **common),
             self.get(template, optional=True, label="BS", suffix="probseg", **common),
         )
+
+    def bold(self) -> BoldTemplate:
+        """The files of the functional reference's mask."""
+        name = "MNI152NLin2009cAsym"
+        reference = self.get(name, resolution=2, desc="fMRIPrep", suffix="boldref")
+        mask = self.get(name, resolution=2, desc="brain", suffix="mask")
+        brain = self.get(name, resolution=1, label="brain", suffix="probseg")
+        assert reference is not None and mask is not None and brain is not None
+        return BoldTemplate(reference, mask, brain)
 
     def head(self, space: Space, resolution: int) -> TemplateHead:
         """A space's head and brain mask at ``resolution`` (or the template's first)."""

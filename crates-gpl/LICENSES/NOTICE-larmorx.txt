@@ -673,7 +673,10 @@ RobustACompCor and RobustTCompCor) in python/larmorx/niworkflows/ and crates/lar
 confounds' part; since 2026-12-24 its brain extraction (anat/ants.py), TemplateDimensions and Conform
 (interfaces/images.py), SpatialNormalization, mask and create_cfm (interfaces/norm.py) and
 get_template_specs (utils/misc.py) in python/larmorx/pipelines/larmorprepx/, and eight registration
-settings files of its data/ in python/larmorx/pipelines/larmorprepx/data/) - Apache License, Version 2.0
+settings files of its data/ in python/larmorx/pipelines/larmorprepx/data/; since 2026-12-25
+init_enhance_and_skullstrip_bold_wf (func/util.py), MCFLIRT2ITK (interfaces/itk.py), dseg_label
+(utils/images.py) and collect_data with its queries (utils/bids.py) in the same package, and its
+epi_atlasbased_brainmask.json) - Apache License, Version 2.0
   niworkflows
   Copyright 2021 The NiPreps Developers <nipreps@gmail.com>
 
@@ -698,7 +701,8 @@ NonSteadyStateDetector, FramewiseDisplacement, normalize_mc_params, combine_mask
 crates/larmorx-confounds, crates/larmorx-transform/src/numpy_linalg/gesvd.rs (fallback_svd,
 _full_rank) and python/larmorx/confounds/, and since 2026-11-13 nipypecli run (scripts/cli.py,
 instance.py, utils.py, utils/nipype_cmd.py and the interfaces' checks and messages) in
-python/larmorx/nipype/, for the confounds' part) - Apache
+python/larmorx/nipype/, for the confounds' part, and since 2026-12-25 _calc_norm_affine of
+algorithms/rapidart.py in python/larmorx/pipelines/larmorprepx/bold.py) - Apache
 License, Version 2.0
   Copyright (c) 2009-2016, Nipype developers
 
@@ -998,7 +1002,10 @@ fMRIPrep 25.2.7's and 25.2.6's fmriprep/interfaces/confounds.py (GatherConfounds
 RenameACompCor, aCompCorMasks with _binary_union, FSLMotionParams and FSLRMSDeviation in both
 releases' forms, FramewiseDisplacement) in python/larmorx/confounds/ and crates/larmorx-confounds,
 and init_bold_confs_wf of workflows/bold/confounds.py with ds_confounds of workflows/bold/base.py in
-python/larmorx/pipelines/larmorprepx/confounds.py) - Apache License, Version 2.0
+python/larmorx/pipelines/larmorprepx/confounds.py;
+since 2026-12-25, as plain functions in python/larmorx/pipelines/larmorprepx/: fMRIPrep 25.2.6's
+workflows/bold/reference.py, hmc.py, stc.py and registration.py (init_fsl_bbr_wf, compare_xforms), the
+processing groups of config.py, and the words of cli/parser.py and utils/bids.py) - Apache License, Version 2.0
   fMRIPrep
   Copyright The NiPreps Developers.
 

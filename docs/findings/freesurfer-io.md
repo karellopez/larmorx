@@ -3170,3 +3170,16 @@ Sources: `utils/mriio.cpp` 12086-12130 (`MRIremoveNaNs`), `include/romp_support.
   `VARY` (FreeSurfer ends at an allocation sized by voxel bytes, `FStagsIO::skip_tag(): ... failed to calloc`, status
   254, or crashes with the voxel buffer and a frame after the first, FS-256); `fix` gives FS-1485's notice exactly on
   the 16 cases with frames left and FreeSurfer's line on the others; PASS).
+
+## Part 47: FS-1199, a colour picture as floats, ints or longs (relay 87 of track A)
+
+- A JPEG is always, and a TIFF, SVS or SGI file often, a colour picture for FreeSurfer: a volume of type `MRI_RGB`, each voxel one int, red + 256 green + 65536 blue
+  (`ImageToMRI`). `MRIchangeType` (`utils/mri.cpp` 11806) keeps the values from int to long or float, but has no line for `MRI_RGB`, so a colour picture goes
+  through the histogram's scaling; for floats the range it is scaled to is 0 to 0 (`dest_min` and `dest_max` are set for the whole-number types only): **every voxel
+  is 0**, status 0, no message but the histogram's line. The MGH writer refuses the type itself (FS-439), so `-odt float` is the natural next try.
+- By default (rule A) the numbers are kept for ints, longs and floats, as from an int volume (24 bits: a float holds them exactly), noted; `reproduce` scales. To bytes and
+  shorts both modes scale as FreeSurfer does: there is no one right small number for a colour.
+- Checks: `resize::change_type_tests::a_colour_image_keeps_its_numbers` (fs.volume) and `validation/probes/fs-io/pictures.py`: 13 files of four kinds in 156 calls, `reproduce`
+  FreeSurfer's in every one; the default's 30 colour volumes are Pillow's reading of the same files, number by number.
+- The completeness table called `-it mat`, `svs`, `jpg` and `jpeg` "not ported" for FreeSurfer's own words: a MATLAB matrix of doubles prints `error: hips is not supported` in FreeSurfer (its stub for a
+  library that is gone) and goes on; larmorx prints the same.

@@ -56,7 +56,7 @@ use std::io::Write;
 
 use larmorx_core::cfmt;
 use larmorx_core::defects::{
-    FS_1178, FS_1179, FS_1181, FS_1182, FS_1186, FS_1187, FS_1191, FS_1193,
+    FS_1178, FS_1179, FS_1181, FS_1182, FS_1186, FS_1187, FS_1191, FS_1193, FS_1747, FS_2194,
 };
 use larmorx_freesurfer_core::affine::float_to_int;
 use larmorx_freesurfer_core::cstd::fmt_f;
@@ -320,6 +320,26 @@ pub fn main(g: &mut Globals, r: &mut Run, args: &[String]) -> Result<(), Fatal> 
     g.drand48.srand48(i64::from(o.synth_seed));
     dump_options(g, r, &o);
 
+    let unnamed = o.outvolfile.is_none() && (o.do_crop || o.mri_soap_ctrl.is_some());
+    if unnamed {
+        g.notices
+            .add(&FS_1747, "--crop or --soap with --disp and no --o");
+        if g.notices.fix() {
+            let _ = writeln!(r.out, "ERROR: No output volume supplied.");
+            return Err(Fatal::Exit(1));
+        }
+    }
+    if o.invert && o.mri_soap_ctrl.is_some() && !o.do_crop {
+        g.notices.add(&FS_2194, "--soap with --inv");
+        if g.notices.fix() {
+            let _ = writeln!(
+                r.out,
+                "ERROR: --soap smooths the moving volume and cannot go with --inv"
+            );
+            return Err(Fatal::Exit(1));
+        }
+    }
+
     if o.do_crop {
         return crop(g, r, &mut o);
     }
@@ -451,7 +471,9 @@ fn crop(g: &mut Globals, r: &mut Run, o: &mut Options) -> Result<(), Fatal> {
         return Err(Fatal::Exit(1));
     }
     let _ = writeln!(r.out, "Saving");
-    let outname = o.outvolfile.clone().unwrap_or_default();
+    let Some(outname) = o.outvolfile.clone() else {
+        return Err(Fatal::Exit(139)); // (FS-1747)
+    };
     let err = write_volume(g, r, &mut cropnew, &outname)?;
     vmpc(g, r);
     let _ = writeln!(r.out, "mri_vol2vol done");
@@ -550,6 +572,9 @@ fn resample(
         };
     }
     if let Some(mut ctrl) = o.mri_soap_ctrl.take() {
+        if o.invert {
+            return Err(Fatal::Exit(139)); // (FS-2194: the moving volume has no voxels)
+        }
         mri_binarize(
             g,
             r.out,
@@ -569,7 +594,9 @@ fn resample(
             0.0,
         )?;
         if let Ret::New(mut s) = soap {
-            let outname = o.outvolfile.clone().unwrap_or_default();
+            let Some(outname) = o.outvolfile.clone() else {
+                return Err(Fatal::Exit(139)); // (FS-1747)
+            };
             write_volume(g, r, &mut s, &outname)?;
         }
         vmpc(g, r);

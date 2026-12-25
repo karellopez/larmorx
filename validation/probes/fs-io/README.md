@@ -415,6 +415,8 @@ number on C streams and znz files, `fio_dirname`, `fio_basename`, `fio_extension
   now and then; the order every permutation of 1 to 4, now and then a value repeated (FS-938) or outside 1 to 4
   (FS-937: `SKIP`)). `fsio` REBUILT. Seeds 7 and 13 (`subset.py ... ro4,reo`): `reproduce` identical on every compared
   case (362 and 370 `ro4`), 0 different; `fix` differs only with notices.
+- `pictures.py` (relay 87): JPEG, SVS and MATLAB files given to `mri_convert` by name and with each `-it` of a picture, plainly and with
+  `-odt float`: 156 calls, `reproduce` FreeSurfer's in all; by default a colour picture's numbers are Pillow's (FS-1199).
 - `reorder_triples.py` (relay 37): dimension numbers that pass `MRIreorder`'s check only through 32-bit overflow
   (FS-843; `python3 -P reorder_triples.py [count]`); official `mri_convert -r <a> <b> <c>` with them ends with a
   segmentation fault (status 139).

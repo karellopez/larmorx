@@ -729,10 +729,8 @@ impl Work<'_> {
     /// A tilted gantry's slices follow the bed, not the normal of their plane: the matrix's third
     /// column becomes the step from one slice to the next (the original leaves the normal; DCM-55).
     fn along_the_bed(&mut self, order: &[usize], h: &mut NiftiHeader, uneven: bool) {
-        self.notices
-            .add(&defects::DCM_55, "an image of a tilted gantry");
         let n = usize::try_from(h.dim[3]).unwrap_or(0);
-        if self.notices.reproduce() || n < 2 {
+        if n < 2 {
             return;
         }
         let d = &self.headers[order[0]];
@@ -747,6 +745,11 @@ impl Work<'_> {
         let normal = unit(cross([o[1], o[2], o[3]], [o[4], o[5], o[6]]));
         let apart = dot(whole, normal).abs();
         if !apart.is_finite() || apart <= 0.0 {
+            return;
+        }
+        self.notices
+            .add(&defects::DCM_55, "an image of a tilted gantry");
+        if self.notices.reproduce() {
             return;
         }
         if !uneven {

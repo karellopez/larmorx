@@ -48,8 +48,8 @@ option, `-`, each value-taking option given last, missing files, the RAS-to-RAS 
 argument count, an output into a missing folder), every option on the masked head (recon-all's `-mask`) and alone
 (the `-n` values 0, 1, 2, `-c`, `-fsamples`, `-nsamples`, `-noedit`, `-dilate`, `-prior`, `-p`, `-sigma` with `-f`,
 `-fonly`, `-extra_norm`, `-novar`, `-lh`, `-rh` and both, `-nocerebellum`, `-renorm` and its odd files, `-t2mask`,
-`-amask`, `-aseg`, `-seg` (bytes and `float`), `-long` (and with `-seg`), `-r` (and with `-c`), `-W`,
-`-debug_voxel`, `-debug_node`, `-tr`/`-te`/`-alpha`, `-example`, a name in upper case), the unmasked head, the
+`-amask`, `-aseg`, `-seg` (bytes and `float`), `-long` (and with `-seg`), `-r` (and with `-c`),
+`-tr`/`-te`/`-alpha`, `-example`, a name in upper case), the unmasked head, the
 `float` head, the identity, the FLASH and parameter atlases, `-flash`, then `--n` seeded combinations of options.
 
 With `--heads` it adds 7 cases on two recorded heads (`ds000005-sub-01-classic`, `ds004173-sub-603309-v8`: their
@@ -59,7 +59,7 @@ call on both, and on the first `-n 2`, `-prior 0.5`, `-extra_norm 0.1`, `-noedit
 `-n 1`. Then 10 cases with a nonlinear morph in place of the linear transform (cases 1007 to 1016: each classic
 head's `transforms/talairach.m3z`, copied with the rest): recon-all's call on the six classic heads (`ds000005`,
 `ds000228`, `ds002422`, `ds004173`, `ds005003`, `ds005454`), and on `ds000005` `-n 2`, `-fsamples` with `-n 1`,
-`-nsamples` with `-n 1`, `-debug_voxel 120 110 130` with `-n 1`.
+`-nsamples` with `-n 1`.
 
 Each case runs in a folder of its own (a copy of its input folder) for the official program and for each mode of the
 candidate. Compared: the exit status (a signal `n` as `128 + n`), standard output and standard error (the time in

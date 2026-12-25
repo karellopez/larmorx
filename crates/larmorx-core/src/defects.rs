@@ -3189,6 +3189,8 @@ defects! {
         "mri_concat --f with a list file name of 2,009 bytes or more that opens (a name past its buffer of 2,000 bytes): the official build stops when the command line has been read (*** stack smashing detected ***: terminated, status 134); corrected: the whole name is used";
     FS_1198 = "FS-1198", "FreeSurfer", true,
         "mri_concat --f lists that bring the inputs past 400,000 are stored past the program's tables: it crashes (status 139); corrected: ERROR: ninputs > 400000, status 1, as for the command line's inputs";
+    FS_1199 = "FS-1199", "FreeSurfer", true,
+        "a colour image (a JPEG, TIFF or SGI picture) converted to float is 0 in every voxel, and to int or long its colours (red + 256 green + 65536 blue in one number) are scaled to the type's whole range; larmorx keeps the numbers by default, as FreeSurfer does with an int volume (reproduce: FreeSurfer's), noted";
     FS_1200 = "FS-1200", "FreeSurfer", true,
         "mri_concat --rms with an input whose header reads but whose voxels do not crashes (status 139) after the reader's messages; corrected: status 1";
     FS_1241 = "FS-1241", "FreeSurfer", true,
@@ -4525,6 +4527,10 @@ defects! {
         "FreeSurfer's own reading of a DICOM series (mri_convert --no-dcm2niix) sorts two files of one place and number by their acquisition time, but reads the series time (0008,0031) for it: the same for both, or, where the file has none, memory never set; corrected: the acquisition time (0008,0032)";
     FS_2126 = "FS-2126", "FreeSurfer", false,
         "FreeSurfer's oldest reading of a DICOM series (mri_convert --no-dcm2niix -dicomread0) of a first file without its place (0020,0032), or with fewer than three numbers in it: the volume's centre is computed from memory never set; larmorx takes 0 for each number the file does not tell in both modes, noted";
+    FS_2193 = "FS-2193", "FreeSurfer", true,
+        "mri_convert --left-right-swap-label-table: a second table that cannot be read crashes the swap of the labels (status 139), a first one gives the built-in swap in place of the tables; larmorx names the table and ends with an error";
+    FS_2194 = "FS-2194", "FreeSurfer", true,
+        "mri_vol2vol --soap with --inv smooths the moving volume, of which it has read the header alone, and crashes (status 139); larmorx ends with an error";
     FS_1578 = "FS-1578", "FreeSurfer", true,
         "mris_fix_topology -save builds each file name (the folder, a slash and the file's own name) in a 500-byte buffer: a folder name long enough to make a name of 500 bytes or more overflows it (undefined behaviour); larmorx writes the whole name in both modes, noted";
     FS_1579 = "FS-1579", "FreeSurfer", true,
@@ -4693,6 +4699,8 @@ defects! {
         "reading one frame, or the first frames, of a multi-frame MGH or MGZ volume takes its scan parameters (TR, flip angle, TE, TI, field of view) and its tags from the bytes of the frames not read: wrong values, or a tag length from voxel bytes that ends the program; corrected: the frames not read are passed over first";
     FS_1489 = "FS-1489", "FreeSurfer", true,
         "reading a frame below -1 of a volume (MRIreadEx, which programs call with a number of their own; no name gives one) takes voxels before the volume's own: a crash; an error as for a negative frame in a name, in both modes";
+    FS_1490 = "FS-1490", "FreeSurfer", true,
+        "lta_convert --initk of an ITK text file of several transforms: the numbers of a later one replace the others' without a message, status 0; larmorx says that the file holds more than one transform and ends with an error";
     FS_1730 = "FS-1730", "FreeSurfer", true,
         "talairach_avi registers the voxel array as if its axes were the conformed ones (left, inferior, anterior) whatever the header says: the same head stored in another voxel order (RAS, for one) gives a mirrored or turned, wrong transform with exit status 0; corrected: the volume is taken in the conformed order its header gives (recon-all always passes a conformed volume)";
     FS_1731 = "FS-1731", "FreeSurfer", true,
@@ -5551,7 +5559,8 @@ impl Notice {
     /// The line the command lines print on standard error:
     /// `upstream defect <ID> (<tool>) corrected: <detail> [<ENV>=reproduce gives <tool>'s
     /// result]`, or for a defect neither mode corrects `... kept: <detail> [as the original]`. The
-    /// Python wrappers recognise it in a replica's output (`larmorx._defects`).
+    /// Python wrappers recognise it in a replica's output (`larmorx._defects`). One line always: a
+    /// detail may hold a damaged file's text, whose control characters are written out.
     pub fn line(&self) -> String {
         if self.kept() {
             return format!("upstream defect {} [as the original]", self.message());
@@ -5560,7 +5569,15 @@ impl Notice {
             UpstreamDefects::Fix => format!("{ENV}=reproduce gives {}'s result", self.defect.tool),
             UpstreamDefects::Reproduce => format!("{ENV}=fix corrects it"),
         };
-        format!("upstream defect {} [{hint}]", self.message())
+        let mut told = String::new();
+        for c in self.message().chars() {
+            match c {
+                '\t' => told.push(c),
+                c if c.is_control() => told.extend(c.escape_default()),
+                c => told.push(c),
+            }
+        }
+        format!("upstream defect {told} [{hint}]")
     }
 }
 
@@ -5735,6 +5752,8 @@ mod tests {
             r.line()
                 .ends_with("[LARMORX_UPSTREAM_DEFECTS=fix corrects it]")
         );
+        let damaged = Notice::new(&FSL_01, UpstreamDefects::Fix, "a name of \n\u{1}\u{e9}");
+        assert!(damaged.line().contains("a name of \\n\\u{1}\u{e9} ["));
         let mut all = vec![n.clone()];
         push_once(&mut all, r);
         assert_eq!(all, vec![n]);

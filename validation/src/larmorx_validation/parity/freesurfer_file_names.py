@@ -257,6 +257,8 @@ def recorded_names() -> list[str]:
         if root
         else []
     )
+    # (a longitudinal run links the subjects it read beside its own)
+    runs = [mri for mri in runs if not mri.parent.is_symlink()]
     return [str(mri / f) for mri in runs for f in ("aseg.auto_noCCseg.mgz", "norm.mgz")]
 
 

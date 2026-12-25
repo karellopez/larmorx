@@ -41,6 +41,7 @@ from larmorx_validation import oracle_cache  # noqa: E402
 from larmorx_validation.freesurfer.files import same_result  # noqa: E402
 from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env  # noqa: E402
 from larmorx_validation.oracle_cache.store import workspace  # noqa: E402
+from larmorx_validation.parity.freesurfer_words import watching  # noqa: E402
 
 EXAMPLE = REPO / "crates-freesurfer" / "target" / "release" / "examples" / "calabel_probe"
 PORT = REPO / "crates-freesurfer" / "target" / "release" / "larmorx-freesurfer"
@@ -522,6 +523,11 @@ def pins(ws: Path, sets: dict[str, dict[str, Path]]) -> None:
     root = ws / "oracles" / "inputs" / "fs-calabel-program" / "pins"
     for name in PINNED:
         which, args, extra = CASES[name]
+        if watching(args, extra):
+            print(
+                f"{name}: its pinned values are relay 81's (no official run with an option of debugging)"
+            )
+            continue
         d = prepare(root, name, sets[which])
         r = run_official(ws, d, args, extra)
         text = r["stdout"]
@@ -564,6 +570,11 @@ def main(argv: list[str] | None = None) -> int:
     out = []
     for name, (which, args, extra) in CASES.items():
         if only and name not in only:
+            continue
+        if watching(args, extra):
+            # (`-debug_voxel`: compared by relays 81 and 82; no official program is started with an option of
+            # debugging since 2026-12-24, the licence file might be printed)
+            counts["not_run_again"] = counts.get("not_run_again", 0) + 1
             continue
         counts["cases"] += 1
         sub = SUBFOLDER.get(name)

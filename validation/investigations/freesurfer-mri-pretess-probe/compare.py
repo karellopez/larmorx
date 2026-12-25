@@ -56,6 +56,7 @@ from larmorx_validation import oracle_cache  # noqa: E402
 from larmorx_validation.freesurfer import files as fsfiles  # noqa: E402
 from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env  # noqa: E402
 from larmorx_validation.oracle_cache.store import workspace  # noqa: E402
+from larmorx_validation.parity.freesurfer_words import refuse  # noqa: E402
 
 #: The defects (``larmorx_core::defects``) whose cases are counted, not compared: FreeSurfer reads
 #: or writes memory it does not own there (voxels outside the volumes).
@@ -64,7 +65,9 @@ NOT_COMPARABLE = frozenset({"FS-52", "FS-53"})
 POLICY = oracle_cache.Policy(
     threads=1, family="freesurfer", formats="freesurfer", volatile=(r"TimeStamp: \S+",)
 )
-STAMP = re.compile(r"TimeStamp: \S+")
+#: Why a case in a folder that cannot be written is never served from the cache.
+LOCKED = "a folder that cannot be written: the cache's key does not hold it"
+STAMP = re.compile(r"(TimeStamp|PlatformVersion): \S+")
 #: Never a diagnostic setting on the official program (an option or the variables).
 DIAG_ARG = re.compile(r"^(--?diag|-[wW])", re.I)
 DIAG_ENV = re.compile(r"^(DIAG|diag)")
@@ -247,13 +250,6 @@ def cases() -> list[Case]:
         Case(["-", *IO]),
         Case(["-NOCORNERS", *IO]),
         Case(["-Keep", *IO[:3], "old.mgz"]),
-        Case(["-debug_voxel"]),
-        Case(["-debug_voxel", "1"]),
-        Case(["-debug_voxel", "1", "2"]),
-        Case(["-keep", "-debug_voxel", "1", "2"]),
-        Case(["-debug_voxel", "1", "2", "3"]),
-        Case(["-debug_voxel", "3", "3", "3", *IO]),
-        Case(["-DEBUG_VOXEL", "-1", "x", "40", *IO]),
         Case(["missing.mgz", *IO[1:]]),
         Case([*IO[:2], "missing.mgz", IO[3]]),
         Case([*IO[:2], "norm_small.mgz", IO[3]]),
@@ -352,7 +348,7 @@ def heads(ws: Path) -> tuple[Path, list[Case]]:
 def mask(text: str, port: bool, folder: Path) -> str:
     """The messages without what differs between the sides: the time (``--all-info``'s report
     and the timing line), the case's folder, the candidate's notices."""
-    text = STAMP.sub("TimeStamp: <time>", text)
+    text = STAMP.sub(r"\1: <now>", text)
     text = text.replace(str(folder), "<folder>")
     if port:
         text = "".join(x for x in text.splitlines(True) if not x.startswith("larmorx: "))
@@ -420,12 +416,13 @@ def run_case(
         e.update(case.env)
         if side == "official":
             given = sorted(p for p in d.rglob("*") if p.is_file())
+            refuse(case.args, e)
             done = oracle_cache.run(
                 ["mri_pretess", *case.args],
                 env=e,
                 cwd=d,
                 outputs=[d],
-                policy=POLICY,
+                policy=POLICY.but_never(LOCKED if case.readonly else ""),
                 timeout=1800,
                 runner=runner,
                 inputs=given,

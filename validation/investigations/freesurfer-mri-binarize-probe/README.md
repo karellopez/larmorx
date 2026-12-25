@@ -40,7 +40,7 @@ unreadable one); replacements (`--replace`, `--replaceonly`, transitive or not, 
 threshold, unreadable numbers; the nearest-neighbour ones); frames (`--frame` in range, past it,
 negative; `--abs`, `--neg`, `--frame-sum`, `--frame-and`); `--fdr` with each sign and a mask, and on
 an `int` input; `--noverbose`, `--no-count` before and after `--count`, an unopenable count file,
-`--debug`, `--threads`; surfaces (`--surf`, `--surf-smooth`, `--reverse`) and the topology fix
+`--threads`; surfaces (`--surf`, `--surf-smooth`, `--reverse`) and the topology fix
 (`--fix-vol-topo` of a shape with a handle, of a correct one, of an empty binarisation, and turned
 off again); the stand-alone options `--ohe`, `--crop-around-ras` (a centre, `cras`, a transform,
 values kept, too few arguments, an unreadable number) and `--dilate-vertex(-sum)` (a radius, the

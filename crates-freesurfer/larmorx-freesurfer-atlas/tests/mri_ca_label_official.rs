@@ -283,7 +283,24 @@ fn option_inputs(d: &Path) {
 
 #[test]
 fn images_and_enlarged_ventricles_are_the_official_ones() {
-    check(
+    images(
+        REPRODUCE,
+        "7c6fe0ec048ec3846fc65a0154fcfcc1315768a91bdfdddab17d95f08fe311cf",
+    );
+}
+
+/// The default's image of the hypointensities' priors is the sum over them (FS-2191), the rest FreeSurfer's.
+#[test]
+fn the_hypointensities_priors_are_added_up_by_default() {
+    images(
+        DEFAULT,
+        "b06cfca27e53888b15d129c3985f30528dc6b10247c5be681d8974b9b21fb3a7",
+    );
+}
+
+fn images(modes: &[(UpstreamDefects, usize)], wmsa: &str) {
+    check_in(
+        modes,
         option_inputs,
         &[
             "-write_probs",
@@ -299,7 +316,10 @@ fn images_and_enlarged_ventricles_are_the_official_ones() {
             "renorm_h.gca",
             "out.mgz",
         ],
-        "4a12a7c87a1ae0123d2a04d44e8d2573c51fce1ec20fd1dd7ccc6e73cbe27059",
+        [
+            "4a12a7c87a1ae0123d2a04d44e8d2573c51fce1ec20fd1dd7ccc6e73cbe27059",
+            EMPTY,
+        ],
         &[
             (
                 "lik.mgz",
@@ -317,10 +337,7 @@ fn images_and_enlarged_ventricles_are_the_official_ones() {
                 "probs000.mgz",
                 "d22d17308901659718e4a39c31f8c88de55bf62d3d10f4672accf18538bee7c0",
             ),
-            (
-                "wmsa.mgz",
-                "7c6fe0ec048ec3846fc65a0154fcfcc1315768a91bdfdddab17d95f08fe311cf",
-            ),
+            ("wmsa.mgz", wmsa),
         ],
     );
 }

@@ -59,7 +59,7 @@ use std::io::Write;
 use larmorx_core::cfmt;
 use larmorx_core::defects::{
     FS_1043, FS_1044, FS_1045, FS_1046, FS_1047, FS_1048, FS_1049, FS_1050, FS_1051, FS_1052,
-    FS_1053, FS_2103, FS_2112,
+    FS_1053, FS_1743, FS_1745, FS_2103, FS_2112,
 };
 use larmorx_freesurfer_core::affine::{
     AffineMatrix, float_to_int, get_affine_matrix, set_affine_matrix,
@@ -103,7 +103,7 @@ use larmorx_freesurfer_mri::lta::{
 };
 use larmorx_freesurfer_mri::mri::{
     MGZ_INTENT_UNKNOWN, Mri, SAMPLE_CUBIC, SAMPLE_NEAREST, SAMPLE_TRILINEAR, SAMPLE_VOTE,
-    SAMPLE_WEIGHTED, mri_alloc, mri_alloc_header, mri_alloc_sequence, mri_copy_header,
+    SAMPLE_WEIGHTED, mri_alloc_header, mri_alloc_sequence, mri_copy_header,
     mri_copy_pulse_parameters, use_vol_geom_to_mri,
 };
 use larmorx_freesurfer_mri::tkreg::hfs2sphinx;
@@ -680,10 +680,9 @@ pub(super) fn process(
     if o.left_right_swap_label != 0 {
         let _ = writeln!(r.out, "Performing left-right swap of labels");
         let m2 = match (&o.lhswap, &o.rhswap) {
-            (Some(lh), rh) => {
-                let rh = rh.clone().unwrap_or_else(|| lh.clone());
-                mri_lrswap_seg(g, r.out, r.err, &mri, lh, &rh)?
-            }
+            (Some(lh), Some(rh)) => mri_lrswap_seg(g, r.out, r.err, &mri, lh, rh)?,
+            // (FS-2193, `reproduce`: the second table is read through a null pointer)
+            (Some(_), None) => return Err(Fatal::Exit(139)),
             (None, _) => mri_lrswap_aseg(g, r.out, r.err, &mri)?,
         };
         mri = need(g, r.err, m2, "MRIlrswapAseg")?;
@@ -1395,9 +1394,7 @@ pub(super) fn process(
                     "INFO: transform dst into the like-volume (resample_type {resample_type_val})"
                 );
                 let tmp = read_like(g, r, &out_like_name)?;
-                let mut dst =
-                    mri_alloc(g, r.out, r.err, tmp.width, tmp.height, tmp.depth, mri.mtype)?;
-                let _ = mri_copy_header(g, r.out, r.err, &tmp, Some(&mut dst))?;
+                let mut dst = like_volume(g, r, &tmp, &mri)?;
                 drop(tmp);
                 let t = lta_transform_interp(
                     g,
@@ -1541,23 +1538,31 @@ pub(super) fn process(
             "INFO: transform src into the like-volume: {out_like_name}"
         );
         let tmp = read_like(g, r, &out_like_name)?;
-        let mut dst = mri_alloc(g, r.out, r.err, tmp.width, tmp.height, tmp.depth, mri.mtype)?;
-        let _ = mri_copy_header(g, r.out, r.err, &tmp, Some(&mut dst))?;
+        let mut dst = like_volume(g, r, &tmp, &mri)?;
         drop(tmp);
-        let tmp2 = match mri.vg.i_to_r {
+        let mut tmp2 = extract_i_to_r(g, r.out, r.err, &mri.vg)?;
+        match mri.vg.i_to_r {
             None => {
-                let m = extract_i_to_r(g, r.out, r.err, &mri.vg)?;
                 let mut a = AffineMatrix::default();
-                set_affine_matrix(r.err, &mut a, &m)?;
+                set_affine_matrix(r.err, &mut a, &tmp2)?;
                 mri.vg.i_to_r = Some(a);
-                m
             }
             Some(a) => {
-                let mut m = Matrix::real(4, 4);
-                get_affine_matrix(r.err, &mut m, &a)?;
-                m
+                // (the place the file gave the volume when it was read)
+                let mut read = Matrix::real(4, 4);
+                get_affine_matrix(r.err, &mut read, &a)?;
+                let bits = |m: &Matrix| m.data().iter().map(|v| v.to_bits()).collect::<Vec<_>>();
+                if bits(&read) != bits(&tmp2) {
+                    g.notices.add(
+                        &FS_1745,
+                        "the input's place as the command line changed it (--like)",
+                    );
+                    if g.notices.reproduce() {
+                        tmp2 = read;
+                    }
+                }
             }
-        };
+        }
         if dst.vg.r_to_i.is_none() {
             dst.vg.r_to_i = extract_r_to_i(g, r.out, r.err, &dst.vg)?;
         }
@@ -2022,6 +2027,22 @@ fn feq(a: f32, b: f64) -> bool {
 /// The transform types `main` reads with `LTAreadEx`.
 fn is_linear(t: i32) -> bool {
     t == MNI_TRANSFORM_TYPE || t == TRANSFORM_ARRAY_TYPE || t == REGISTER_DAT || t == FSLREG_TYPE
+}
+
+/// The volume `--like` asks for, of `mri`'s type and frames (FS-1743: FreeSurfer makes one frame and writes
+/// the others past its end, a crash).
+fn like_volume(g: &mut Globals, r: &mut Run, like: &Mri, mri: &Mri) -> Result<Mri, Fatal> {
+    let (w, h, d) = (like.width, like.height, like.depth);
+    if mri.nframes > 1 {
+        g.notices
+            .add(&FS_1743, format!("--like of {} frames", mri.nframes));
+        if g.notices.reproduce() {
+            return Err(Fatal::Exit(139));
+        }
+    }
+    let mut dst = mri_alloc_sequence(g, r.out, r.err, w, h, d, mri.mtype, mri.nframes)?;
+    let _ = mri_copy_header(g, r.out, r.err, like, Some(&mut dst))?;
+    Ok(dst)
 }
 
 /// `MRIallocHeader(<mri's extent, type, frames>)` with `MRIcopyHeader(mri, ...)`.

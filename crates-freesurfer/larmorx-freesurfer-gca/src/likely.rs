@@ -15,11 +15,12 @@
 use std::io::Write;
 use std::path::Path;
 
+use larmorx_core::defects::FS_2192;
 use larmorx_freesurfer_core::globals::Globals;
 use larmorx_freesurfer_core::log::{self, ERROR_BADPARM, Fatal, NO_ERROR};
 use larmorx_freesurfer_core::sse::mul;
 use larmorx_freesurfer_mri::mri::{MRI_FLOAT, MRI_SHORT, Mri, SAMPLE_NEAREST, mri_alloc_sequence};
-use larmorx_freesurfer_mri::voxel::mri_set_vox_val;
+use larmorx_freesurfer_mri::voxel::{mri_get_vox_val, mri_set_vox_val};
 use larmorx_freesurfer_volume::arith::{Pair, mri_copy_frames};
 use larmorx_freesurfer_volume::resample::mri_resample;
 use larmorx_freesurfer_volume::resize::mri_set_resolution;
@@ -75,6 +76,28 @@ fn lookup<'a>(
     Some(Some((gcap, n)))
 }
 
+/// A voxel for which the atlas has no class: FreeSurfer leaves the value the volume came with (FS-2192); 0 by default.
+fn unlabelled(
+    g: &mut Globals,
+    err: &mut dyn Write,
+    mri: &mut Mri,
+    [x, y, z]: [i32; 3],
+    frames: i32,
+) -> Result<(), Fatal> {
+    for r in 0..frames {
+        if mri_get_vox_val(g, err, mri, x, y, z, r, 0)? != 0.0 {
+            g.notices.add(
+                &FS_2192,
+                "a voxel for which the atlas has no class (GCAbuildMostLikelyVolume)",
+            );
+            if g.notices.fix() {
+                mri_set_vox_val(g, err, mri, x, y, z, r, 0.0, 0)?;
+            }
+        }
+    }
+    Ok(())
+}
+
 /// `GCAbuildMostLikelyVolume(gca, mri)` (`mri` given): the means of each voxel's most likely
 /// class, one frame per input; the program ends when the volume's frame count is not the
 /// atlas's input count (`GCAbuildMostLikelyVolume: mri->frames (<f>) does not match
@@ -105,7 +128,7 @@ pub fn gca_build_most_likely_volume(
                             mri_set_vox_val(g, err, mri, x, y, z, r, 0.0, 0)?;
                         }
                     }
-                    Some(None) => {}
+                    Some(None) => unlabelled(g, err, mri, [x, y, z], gca.ninputs)?,
                     Some(Some((gcap, n))) => {
                         let (max_label, _) = most_likely(gcap);
                         let gcan = gca.node(n[0], n[1], n[2]);
@@ -117,6 +140,7 @@ pub fn gca_build_most_likely_volume(
                             .find(|(l, _)| i32::from(**l) == max_label)
                             .map(|(_, gc)| gc);
                         let Some(gc) = gc_max else {
+                            unlabelled(g, err, mri, [x, y, z], gca.ninputs)?;
                             continue;
                         };
                         for r in 0..gca.ninputs {

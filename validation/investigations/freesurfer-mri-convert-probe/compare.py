@@ -204,7 +204,6 @@ def cases() -> list:
         Case(["--all-info"]),
         Case(["-version2", *io]),
         Case(["", "out.mgz"]),
-        Case(["--debug", *io]),
     ]
     # the numbers' and names' errors, one option of each rule
     for o in ("-r", "-f", "-tr", "-iid", "--like", "-odt", "--rescale", "-sc", "--nskip", "--statusfile", "--sdcmlist", "--in_nspmzeropad"):  # fmt: skip

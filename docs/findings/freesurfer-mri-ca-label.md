@@ -78,6 +78,17 @@ The options' (relay 80; none is on recon-all's call):
   port's standard output, labels and four volumes are FreeSurfer's; with 1 they differ from Powell's first line on).
   The default uses 1.
 
+Found by the spec writer, corrected in relay 87 (rule A, noted; `reproduce` as FreeSurfer in `validation/probes/fs-calabel/program.py`'s cases
+`gsmooth`, `mri`, `wmsa-probs`, `pin-images`):
+
+- **FS-2190**: `GCAsmooth` makes each prior point's labels and priors but does not copy the training count it has just computed
+  (`GCAalloc`'s 0 stays), so `getPrior` gives a label the point does not list 1e-10 in place of `0.1 / count`. `mri_ca_register -gsmooth` too.
+  On the probe's small atlas no label changes by it.
+- **FS-2191**: `GCAsampleToVolWMSAprob` walks the node's classes and keeps the last hypointensity's prior. The default is the sum over 77, 78 and 79
+  (in `double`, stored as `float`): 31,116 of 32,768 voxels of an atlas whose nodes have two of them, by up to 0.7.
+- **FS-2192**: `GCAbuildMostLikelyVolume` is given the input itself and passes over a voxel without labels, or whose likeliest label has no class
+  at its node: the input's value stays in the atlas's image. The default writes 0 (1,024 of 8,640 voxels of the small case).
+
 Kept as they are (rule C): `MRIaqueductSeg`'s mean of the brain stem is 0 (the line that adds it up is commented out: `t1bmn = 0`),
 so its last step takes voxels below a tenth of the aqueduct's mean only, and its `nnotbs=` prints the ventricle's count; `-expand`'s,
 `-bigventricles`' and `ventfix`'s messages (`adding <n> ventricular labels` is the last growth's count; `#@#` lines about

@@ -25,7 +25,7 @@ scripts/orchestration/boxed.sh 12 python -P $T runs --seeds 1,2,3,4,5,6 --thread
 python -P $T band [--write]                 # every run against the recorded transform; band.json
 python -P $T downstream --budget 4          # mri_watershed and mri_ca_normalize on every transform
 python -P $T labels --heads <heads> --variants recorded,p1   # ... mri_ca_register and mri_ca_label after them (hours)
-python -P $T snapshot                       # FreeSurfer's thinned samples (its -w snapshots, one short run per call)
+python -P $T snapshot                       # says why it is not run any more: -w is a diagnostic option (its counts are in the spec's 6.5)
 python -P $T cli [--candidate '<command line>'] [--show 4]   # 25 short command lines
 python -P $T forms --head ds000005-sub-01 --variants p1,cand-c
 python -P $T candidate --head ds000005-sub-01 --candidate '<command line>' --threads 1 [--realisation p1] [--tag c]

@@ -652,6 +652,18 @@ impl Map {
         cols: usize,
         rows: usize,
     ) -> Vec<f32> {
+        Map::of_surface_onto(p, s, own, cols, vec![0.0; cols * rows])
+    }
+
+    /// The same added to what a frame holds already, but where no vertex lies.
+    pub fn of_surface_onto(
+        p: &mut Process,
+        s: &mut Shape,
+        own: &[f32],
+        cols: usize,
+        mut frame: Vec<f32>,
+    ) -> Vec<f32> {
+        let rows = frame.len() / cols;
         let angles = Angles::of(p, s);
         let near = |x: f32| {
             let x = E::wide(x);
@@ -677,7 +689,6 @@ impl Map {
         for &q in &pixels {
             count[q as usize] += 1;
         }
-        let mut frame = vec![0f32; cols * rows];
         for v in s.in_file_order() {
             let q = pixels[v] as usize;
             frame[q] = E::add(frame[q], E::div(own[v], count[q] as f32));

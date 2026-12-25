@@ -71,7 +71,8 @@ pub(crate) struct Fitting {
 impl Fitting {
     /// The errors of the several maps, each with its weights.
     pub fn error_of_parts(&self, p: &mut Process, s: &Shape) -> f64 {
-        (self.parts.iter()).fold(0.0, |sum, f| {
+        let weighed = self.parts.iter().filter(|f| f.weight + f.polar != 0.0);
+        weighed.fold(0.0, |sum, f| {
             sum + f64::from(f.weight + f.polar) * f.target.error(p, s, &f.own)
         })
     }
@@ -261,7 +262,9 @@ impl Inflation {
         if let Some(f) = &mut self.fitting
             && let Some(u) = &mut f.uneven
         {
-            (e.distance, u.distance) = self.shape.uneven_distance_error(p, &u.share)?;
+            if self.weights.distance != 0.0 {
+                (e.distance, u.distance) = self.shape.uneven_distance_error(p, &u.share)?;
+            }
             let parts = f.target.errors(p, &self.shape, &f.own);
             u.fit = parts.into_iter().map(|e| e as f32).collect();
         }

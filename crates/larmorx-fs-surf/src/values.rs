@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A number per vertex in a file: curvature, sulcal depth, area, thickness (`specs/freesurfer-surfio.md` §57, §58, §80, §122).
 
-use larmorx_core::defects::{FS_126, FS_136, FS_137, FS_148, FS_356};
+use larmorx_core::defects::{FS_126, FS_136, FS_137, FS_148, FS_356, FS_621};
 use larmorx_fs_core::clib::printf::sprintf_f64;
 use larmorx_fs_core::io::{CFile, ftype};
 use larmorx_fs_core::mri::geom::DIAG_SHOW;
@@ -328,6 +328,140 @@ fn volume_read(
     }
     to.range = range(&to.curvature);
     Ok(codes::NONE)
+}
+
+/// `MRISreadValuesIntoArray(name, n)` (§124.5): the numbers of a volume, of a binary curvature file or of a w file, whichever the name is;
+/// the error's code after a message.
+pub fn read_array(
+    p: &mut Process,
+    s: &Surface,
+    name: &[u8],
+) -> Result<Result<Vec<f32>, i32>, Stop> {
+    let n = s.mesh.vertices();
+    let kind = p.mri_identify(name);
+    if kind != ftype::UNKNOWN {
+        let mut v = Values::none(n);
+        let r = volume_read(p, s, name, kind, &mut v)?;
+        return Ok(if r == codes::NONE {
+            Ok(v.curvature)
+        } else {
+            Err(codes::BAD_FILE)
+        });
+    }
+    match CFile::open_whole(name) {
+        Ok(f) => {
+            let bytes = f.rest();
+            if let Some(v) = binary(bytes, n) {
+                p.put_out(b"reading values from curvature-format file...\n");
+                return Ok(Ok(v));
+            }
+            let b = bytes.get(..15).unwrap_or_default();
+            if b.starts_with(&[0xff; 3]) && b.len() == 15 {
+                let count = u32::from_be_bytes([b[3], b[4], b[5], b[6]]) as i32;
+                let what = if count as usize == n {
+                    "vals_per_vertex was not 1".to_owned()
+                } else {
+                    format!("number of vertices ({count}) doesn't match what was expected ({n})")
+                };
+                let t = format!("): {what}");
+                p.error_printf(
+                    codes::BAD_FILE,
+                    &text(&[b"MRISreadNewCurvatureIntoArray(", name, t.as_bytes()]),
+                );
+            }
+        }
+        Err(e) => {
+            p.errno = e;
+            p.error_printf(
+                codes::BAD_FILE,
+                &text(&[
+                    b"MRISreadCurvatureVectorIntoArray(",
+                    name,
+                    b"): fopen failed",
+                ]),
+            );
+        }
+    }
+    let dot = name.iter().rposition(|&c| c == b'.');
+    let is_w = dot.is_some_and(|i| name.get(i + 1) == Some(&b'w'));
+    let file = if is_w {
+        name.to_vec()
+    } else {
+        text(&[name, b".w"])
+    };
+    let f = match CFile::open_whole(&file) {
+        Ok(f) => f,
+        Err(e) => {
+            p.errno = e;
+            let t = text(&[b"MRISreadValuesIntoArray: File ", &file, b" not found\n"]);
+            p.error_printf(codes::NO_FILE, &t);
+            return Ok(Err(codes::NO_FILE));
+        }
+    };
+    w_file(p, &file, f.rest(), n)
+}
+
+fn three_bytes(b: &[u8], at: usize) -> Option<usize> {
+    let b = b.get(at..at + 3)?;
+    Some(usize::from(b[0]) << 16 | usize::from(b[1]) << 8 | usize::from(b[2]))
+}
+
+/// A binary curvature file, new or old, of `n` vertices.
+fn binary(b: &[u8], n: usize) -> Option<Vec<f32>> {
+    let int = |at: usize| Some(u32::from_be_bytes(b.get(at..at + 4)?.try_into().ok()?) as usize);
+    if three_bytes(b, 0)? == 0xff_ffff {
+        if (int(3)?, int(11)?) != (n, 1) {
+            return None;
+        }
+        let v = b.get(15..15 + 4 * n)?.as_chunks::<4>().0;
+        return Some(v.iter().map(|b| f32::from_be_bytes(*b)).collect());
+    }
+    if three_bytes(b, 0)? != n {
+        return None;
+    }
+    let v = b.get(6..6 + 2 * n)?.as_chunks::<2>().0;
+    Some(
+        v.iter()
+            .map(|b| (f64::from(i16::from_be_bytes(*b)) / 100.0) as f32)
+            .collect(),
+    )
+}
+
+/// A w file: vertices by their numbers, each with its value; 0 for the others.
+fn w_file(p: &mut Process, file: &[u8], b: &[u8], n: usize) -> Result<Result<Vec<f32>, i32>, Stop> {
+    let mut refuse = |t: String| {
+        p.error_printf(
+            codes::BAD_FILE,
+            &text(&[b"MRISreadValues(", file, t.as_bytes()]),
+        );
+        Ok(Err(codes::BAD_FILE))
+    };
+    let Some(count) = three_bytes(b, 2) else {
+        return refuse("): could not read # of vertices".into());
+    };
+    let mut v = vec![0f32; n];
+    let mut odd = Vec::new();
+    for i in 0..count {
+        let at = 5 + 7 * i;
+        let Some(k) = three_bytes(b, at) else {
+            return refuse(format!("): could not read {i}th vno"));
+        };
+        let x = b.get(at + 3..at + 7).and_then(|b| b.try_into().ok());
+        let x = x.map_or(0.0, f32::from_be_bytes);
+        match v.get_mut(k) {
+            Some(to) => *to = x,
+            None => odd.push((k, x)),
+        }
+    }
+    for (k, x) in odd {
+        p.note(
+            &FS_621,
+            "a vertex the surface does not have passed over (FreeSurfer reads what follows out of step)",
+        );
+        let x = String::from_utf8_lossy(&sprintf_f64(b"%f", x.into())).into_owned();
+        p.put_out(format!("MRISreadValues: vertex index out of range: {k} f={x}\n").as_bytes());
+    }
+    Ok(Ok(v))
 }
 
 /// `mrisReadAsciiCurvatureFile` (§57): the fifth number of every line.

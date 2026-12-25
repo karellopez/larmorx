@@ -2,8 +2,10 @@
 //! The registration by several fields at once (`-addframe`, `-overlay`, `-distance`; `specs/mris_register.md` §3b): the sulcal depth, the
 //! intensities half way through the cortex, distances from structures, any numbers a vertex has.
 
-use larmorx_core::defects::{FS_1763, FS_1764, FS_1765, FS_1766, FS_1767, FS_1768, FS_2337};
-use larmorx_fs_core::process::codes;
+use larmorx_core::defects::{
+    FS_1763, FS_1764, FS_1765, FS_1766, FS_1767, FS_1768, FS_2337, FS_2338,
+};
+use larmorx_fs_core::process::{BUILD_ROOT, codes};
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::map::{Blur, Map, Target, sample, warn_off_centre};
 use larmorx_fs_surf::names::folder;
@@ -11,7 +13,7 @@ use larmorx_fs_surf::shape::{Shape, fours};
 use larmorx_fs_surf::surface::Values;
 use larmorx_fs_surf::{Surface, positions, values};
 
-use super::literal::{COLUMNS, Registration, norm};
+use super::literal::{Registration, norm};
 use super::options::Options;
 use super::turn;
 use crate::mris_inflate::inflation::{Fitting, Inflation, Part, Uneven, still};
@@ -111,13 +113,11 @@ pub(super) fn map_of(
             continue;
         };
         let file = beside(folder, o.overlays.as_deref(), side, name);
-        let mut v = Values::none(surface.mesh.vertices());
-        if values::read_values(p, surface, &file, &mut v)? != 0 {
+        let Ok(mut own) = values::read_array(p, surface, &file)? else {
             let t = [b"mris_register: could not read overlay from ", &file[..]].concat();
-            p.error_exit(codes::BAD_PARM, &t)?;
+            p.error_exit(codes::NO_FILE, &t)?;
             return Ok(Err(1));
-        }
-        let mut own = v.curvature;
+        };
         norm(p, s, o, &mut own);
         p.put_err(
             &[
@@ -236,7 +236,7 @@ impl Registration<'_> {
             let Some(parts) = self.parts(p, &mut u, &fields, &own, sigma)? else {
                 return Ok(false);
             };
-            self.numbers = parts.last().map(|f| f.own.clone()).unwrap_or_default();
+            self.numbers = parts.first().map(|f| f.own.clone()).unwrap_or_default();
             let n = parts[0].own.len();
             let first = &self.atlas.frames;
             u.run.fitting = Some(Fitting {
@@ -298,25 +298,20 @@ impl Registration<'_> {
                 name,
             );
             p.put_out(&[b"reading overlay file ", &file[..], b"...\n"].concat());
-            if values::read_values(p, self.surface, &file, &mut v)? != 0 {
-                let t = [
-                    b"mris_register: could not read overlay file ",
-                    &file[..],
-                    b"\n",
-                ]
-                .concat();
+            let Ok(mut v) = values::read_array(p, self.surface, &file)? else {
+                let t = [b"mris_register: could not read overlay file ", &file[..]].concat();
                 p.error_exit(codes::BAD_PARM, &t)?;
                 return Ok(None);
-            }
+            };
             if *averages > 0 {
                 if p.mode().reproduce() {
                     p.note(&FS_1765, "no averages, as in FreeSurfer");
                 } else {
                     p.note(&FS_1765, "the averages asked for (FreeSurfer makes none)");
-                    u.run.shape.average_numbers(&mut v.curvature, *averages);
+                    u.run.shape.average_numbers(&mut v, *averages);
                 }
             }
-            v.curvature
+            v
         } else if let Some(name) = NAMES[f.number] {
             let file = [side, name.as_bytes()].concat();
             if values::read_values(p, self.surface, &file, &mut v)? != 0 {
@@ -352,7 +347,8 @@ impl Registration<'_> {
     ) -> Result<Option<Vec<f32>>, Stop> {
         if p.mode().reproduce() {
             p.note(&FS_1766, "FreeSurfer's failed assertion");
-            return Err(Stop::Exit(139));
+            let file = format!("{BUILD_ROOT}/utils/mrisurf_metricProperties.cpp");
+            return Err(p.assert_failed(file.as_bytes(), 4276, b"1 <= nsize && nsize < 4"));
         }
         p.note(
             &FS_1766,
@@ -449,12 +445,27 @@ impl Registration<'_> {
                 "sampled on the sphere moved to the origin (FreeSurfer crashes)",
             );
         }
-        let mut parts = Vec::new();
+        let shared = |i: usize| (0..i).rev().find(|&k| fields[k].place == fields[i].place);
+        let mixed = p.mode().reproduce();
+        if (0..fields.len()).any(|i| shared(i).is_some()) {
+            p.note(
+                &FS_2338,
+                if mixed {
+                    "the numbers of fields at one place added up, as in FreeSurfer"
+                } else {
+                    "each field its own numbers (FreeSurfer adds up those of fields at one place)"
+                },
+            );
+        }
+        let mut parts: Vec<Part> = Vec::new();
         let mut held = Vec::new();
         for (i, (f, (mean, variance))) in fields.iter().zip(wanted).enumerate() {
             let mut v = sample(p, s, &map(mean, cols), 0);
             p.put_err(format!("normalized target {}", at(i, f)).as_bytes());
             normalized(p, s, &self.o, f, &mut v);
+            let before = shared(i).filter(|_| mixed);
+            let before = before.map(|k| parts[k].target.mean.clone());
+            let before = before.unwrap_or_else(|| vec![0.0; cols * rows]);
             parts.push(Part {
                 target: Target {
                     radius: s.radius as f32,
@@ -462,26 +473,37 @@ impl Registration<'_> {
                     least: if f.is_distance() { 0.01 } else { 0.0 },
                     cols,
                     rows,
-                    mean: Map::of_surface(p, s, &v, cols, rows),
+                    mean: Map::of_surface_onto(p, s, &v, cols, before),
                     variance,
                 },
                 own: Vec::new(),
                 weight: f.weight,
                 polar: f.polar,
             });
-            held = v;
+            held.push(v);
         }
-        // (a ripped vertex holds the last number it had: the last target's)
-        let mut mine = Vec::new();
-        for v in own {
+        // (a ripped vertex holds the last number it had: its field's target's)
+        let mut mine: Vec<Vec<f32>> = Vec::new();
+        for (i, (v, held)) in own.iter().zip(&held).enumerate() {
             let there = (0..v.len()).map(|i| if s.is_ripped(i) { held[i] } else { v[i] });
             let there: Vec<f32> = there.collect();
-            mine.push(Map::of_surface(p, s, &there, COLUMNS, 2 * COLUMNS));
+            let before = shared(i).filter(|_| mixed).map(|k| mine[k].clone());
+            let before = before.unwrap_or_else(|| vec![0.0; cols * rows]);
+            mine.push(Map::of_surface_onto(p, s, &there, cols, before));
+        }
+        if mixed {
+            // (one frame for all of a place's fields: the last of them has it whole)
+            for i in (0..fields.len()).rev() {
+                if let Some(k) = shared(i) {
+                    mine[k] = mine[i].clone();
+                    parts[k].target.mean = parts[i].target.mean.clone();
+                }
+            }
         }
         p.put_err(format!("blurring {} source field (means only)...\n", fields.len()).as_bytes());
-        let mine: Vec<Vec<f32>> = (mine.iter()).map(|f| blurred(p, f, COLUMNS)).collect();
+        let mine: Vec<Vec<f32>> = (mine.iter()).map(|f| blurred(p, f, cols)).collect();
         for (i, (f, m)) in fields.iter().zip(mine).enumerate() {
-            let mut v = sample(p, s, &map(m, COLUMNS), 0);
+            let mut v = sample(p, s, &map(m, cols), 0);
             p.put_err(format!("normalized source {}", at(i, f)).as_bytes());
             normalized(p, s, &self.o, f, &mut v);
             parts[i].own = v;

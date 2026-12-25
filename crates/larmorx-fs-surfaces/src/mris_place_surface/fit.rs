@@ -10,7 +10,7 @@ use larmorx_fs_surf::{read, write};
 
 use super::edges::Edges;
 use super::grid::{Grid, Way};
-use super::position::{Scale, position};
+use super::position::{Held, Scale, position};
 use super::pull::{Field, Terms};
 use super::targets::Target;
 use super::{crash, quality, refuse, text};
@@ -97,7 +97,7 @@ pub(crate) fn program(p: &mut Process, args: &[Vec<u8>], threads: usize) -> Resu
     let mut refused = vec![false; s.vertices()];
     let mut made = vec![[0.0; 4]; s.vertices()];
     let mut count = 0;
-    let mut skin = None;
+    let mut held = Held::default();
     for time in 1..=times {
         let Some(brain) = &brain else {
             return Err(crash(p, "--fit needs its volume"));
@@ -132,7 +132,7 @@ pub(crate) fn program(p: &mut Process, args: &[Vec<u8>], threads: usize) -> Resu
             &mut made,
             side,
             &mut count,
-            &mut skin,
+            &mut held,
             None,
         )?;
         // (the hinges measure the edges at every pull, and the corners' lines take the edges as they were measured last)

@@ -954,7 +954,10 @@ impl Placement<'_> {
             Some(m) => Some((Grid::new(p, m, |v| v)?, Way::new(p, &self.geometry, m)?)),
             None => None,
         };
-        let mut skin = Patches::new(&s.mesh, &s.at, s.threads);
+        let mut held = position::Held {
+            skin: Patches::new(&s.mesh, &s.at, s.threads),
+            ..position::Held::default()
+        };
         let mut sigma = FIRST_SIGMA;
         let mut steps = 0;
         // (the pial surface's targets are never without an average)
@@ -1075,7 +1078,7 @@ impl Placement<'_> {
                     &mut self.made,
                     self.side,
                     &mut steps,
-                    &mut skin,
+                    &mut held,
                     self.points.as_mut().filter(|q| q.is_on()),
                 )?;
                 p.put_out(b"  done positioning surface\n");

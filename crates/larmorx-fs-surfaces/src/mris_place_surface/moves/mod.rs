@@ -13,7 +13,11 @@
 #![allow(clippy::needless_range_loop)]
 
 use std::cell::Cell;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
+use std::sync::atomic::{
+    AtomicBool, AtomicU32,
+    Ordering::{Acquire, Relaxed, Release},
+};
+use std::sync::{Mutex, PoisonError};
 
 use larmorx_core::wide::{self, Kernel};
 use larmorx_fs_surf::Mesh;
@@ -25,7 +29,7 @@ use larmorx_fs_surf::crossing::{
 use larmorx_fs_surf::lanes::{LANES, Many, Number, Triple, cross, less};
 use larmorx_fs_surf::mesh::Corner;
 use larmorx_fs_surf::shape::{Four, Shape};
-use larmorx_fs_surf::threads::{each, pieces};
+use larmorx_fs_surf::threads::{each, filled, pieces};
 
 mod plain;
 
@@ -38,7 +42,7 @@ const PARTS: usize = 4;
 /// vertices have their turns, but they tell nothing of who is near whom (two faces with numbers next to each other lie 50 mm apart in one of
 /// recon-all's surfaces), and nearly all the time of a step goes into fetching what is near.
 #[derive(Default)]
-struct Layout {
+pub(crate) struct Layout {
     old_of: Vec<u32>,
     new_of: Vec<u32>,
     mesh: Option<Mesh>,
@@ -49,6 +53,21 @@ struct Layout {
 }
 
 impl Layout {
+    /// For the next steps of the same surface, of which other vertices may stay now.
+    fn renewed(self, s: &Shape) -> Layout {
+        if self.mesh.is_none() {
+            return Layout::new(s);
+        }
+        Layout {
+            still: self
+                .old_of
+                .iter()
+                .map(|&v| s.is_ripped(v as usize))
+                .collect(),
+            ..self
+        }
+    }
+
     fn new(s: &Shape) -> Layout {
         let n = s.vertices();
         let order = &s.mesh.arrangement(&s.at).order;
@@ -95,8 +114,8 @@ impl Layout {
     }
 
     /// A list by the file's numbers in this order, and back.
-    fn arranged<T: Copy>(&self, of: &[T]) -> Vec<T> {
-        self.old_of.iter().map(|&v| of[v as usize]).collect()
+    fn arranged<T: Copy + Default + Send + Sync>(&self, of: &[T], threads: usize) -> Vec<T> {
+        filled(threads, of.len(), |v| of[self.old_of[v] as usize])
     }
 
     fn restored<T: Copy>(&self, of: &[T]) -> Vec<T> {
@@ -135,26 +154,24 @@ const NEVER: u32 = u32::MAX;
 
 impl Tries {
     /// For a surface on a volume whose three voxel sizes make `across` mm together.
-    pub fn new(across: f64, lost: bool) -> Tries {
+    pub fn new(across: f64, lost: bool, layout: Layout, s: &Shape) -> Tries {
         Tries {
+            layout: layout.renewed(s),
             lost,
             touching: (0.01 * across / 3.0).max(0.01) as f32,
             ..Tries::default()
         }
     }
 
-    /// Where the vertices were when the last step began.
-    pub fn into_start(self) -> Vec<Four> {
-        self.from
+    /// Where the vertices were when the last step began, and the layout for the next steps.
+    pub fn into_start(self) -> (Vec<Four>, Layout) {
+        (self.from, self.layout)
     }
 
     /// A new step from where the surface is.
     pub fn begin(&mut self, s: &Shape) {
-        if self.layout.mesh.is_none() {
-            self.layout = Layout::new(s);
-        }
         self.from.clone_from(&s.at);
-        self.start = self.layout.arranged(&s.at);
+        self.start = self.layout.arranged(&s.at, s.threads);
         self.done.clear();
     }
 
@@ -162,7 +179,7 @@ impl Tries {
     pub fn take_back(&mut self, s: &mut Shape) {
         self.done.push(Try {
             turn: std::mem::take(&mut self.turn),
-            end: self.layout.arranged(&s.at),
+            end: self.layout.arranged(&s.at, s.threads),
         });
         s.place(self.from.clone());
     }
@@ -322,52 +339,66 @@ fn order(
     touching: f32,
     threads: usize,
 ) -> (plain::Parts, Vec<Vec<u32>>) {
-    let all = ways.iter().fold(Bounds::NONE, |a, b| a.and(b));
+    let mut some = vec![Bounds::NONE; ways.len().div_ceil(8192)];
+    each(threads, pieces(&mut some, 1), |(k, to)| {
+        let ways = ways.chunks(8192).nth(k).unwrap_or_default();
+        to[0] = ways.iter().fold(Bounds::NONE, |a, b| a.and(b));
+    });
+    let all = some.iter().fold(Bounds::NONE, |a, b| a.and(b));
     let long: [f32; 3] = std::array::from_fn(|k| (all.high[k] - all.low[k]) / PARTS as f32);
     let verge = long.map(|l| (f64::from(l) * 0.02) as f32 + touching);
     const NONE: u8 = 255;
     // the part a vertex stays in with its verge. A face's lowest and highest corners lie in one part when its vertices' do: the part of a
     // coordinate never falls as the coordinate grows
-    let mut of = vec![NONE; ways.len()];
-    each(threads, pieces(&mut of, 8192), |(first, of)| {
-        for (to, b) in of.iter_mut().zip(&ways[first..]) {
-            let mut at = 0;
-            let mut whole = true;
-            for k in 0..3 {
-                let side = |c: f32| {
-                    let c = (c - all.low[k]) / long[k];
-                    (c as i32).clamp(0, PARTS as i32 - 1) as u8
-                };
-                let (a, b) = (side(b.low[k] - verge[k]), side(b.high[k] + verge[k]));
-                whole &= a == b;
-                at = at * PARTS as u8 + a;
-            }
-            *to = if whole { at } else { NONE };
+    let of = filled(threads, ways.len(), |v| {
+        let b = &ways[v];
+        let mut at = 0;
+        let mut whole = true;
+        for k in 0..3 {
+            let side = |c: f32| {
+                let c = (c - all.low[k]) / long[k];
+                (c as i32).clamp(0, PARTS as i32 - 1) as u8
+            };
+            let (a, b) = (side(b.low[k] - verge[k]), side(b.high[k] + verge[k]));
+            whole &= a == b;
+            at = at * PARTS as u8 + a;
+        }
+        if whole { at } else { NONE }
+    });
+    // the list a vertex goes into: its part's when all of its faces lie in it, the last when not, none when it stays
+    let cells = PARTS * PARTS * PARTS;
+    let faces = near.faces();
+    let list_of = filled(threads, ways.len(), |v| {
+        let own = of[v];
+        let inside = |c: &Corner| faces[c.face()].iter().all(|&w| of[w as usize] == own);
+        if near.still[v] {
+            NONE
+        } else if own != NONE && near.star(v as u32).iter().all(inside) {
+            own
+        } else {
+            cells as u8
         }
     });
-    let mut free = vec![true; ways.len()];
-    for f in near.faces() {
-        let [a, b, c] = f.map(|v| of[v as usize]);
-        if a == NONE || a != b || a != c {
-            for &v in f {
-                free[v as usize] = false;
+    // (by the file's numbers)
+    let mut some: Vec<Vec<Vec<u32>>> = Vec::new();
+    some.resize_with(near.new_of.len().div_ceil(8192), Vec::new);
+    each(threads, pieces(&mut some, 1), |(k, to)| {
+        let mut lists: Vec<Vec<u32>> = vec![Vec::new(); cells + 1];
+        for &v in near.new_of.chunks(8192).nth(k).unwrap_or_default() {
+            let list = list_of[v as usize];
+            if list != NONE {
+                lists[usize::from(list)].push(v);
             }
         }
-    }
-    let cells = PARTS * PARTS * PARTS;
+        to[0] = lists;
+    });
     let mut lists: Vec<Vec<u32>> = vec![Vec::new(); cells + 1];
-    // (by the file's numbers)
-    for &v in &near.new_of {
-        let (c, free) = (of[v as usize], free[v as usize]);
-        if !near.still[v as usize] {
-            lists[if free {
-                usize::from(c).min(cells)
-            } else {
-                cells
-            }]
-            .push(v);
+    each(threads, pieces(&mut lists, 4), |(first, lists)| {
+        for (i, list) in lists.iter_mut().enumerate() {
+            list.reserve(some.iter().map(|s| s[first + i].len()).sum());
+            some.iter().for_each(|s| list.extend(&s[first + i]));
         }
-    }
+    });
     let parts = plain::Parts {
         low: all.low,
         long,
@@ -556,10 +587,24 @@ impl Kernel for NotApart<'_> {
     }
 }
 
-/// The vertices' places while they move, seen by every thread.
-struct Places(Vec<[AtomicU32; 3]>);
+/// The vertices' places while they move, seen by every thread. The fourth number says what a vertex of no part still waits for: its turn; its
+/// turn beside [`SURE`] where it is known beforehand that it makes its whole step then (its place here is then still the one it leaves); the
+/// last number of all for one that has had its turn, and for every other vertex.
+struct Places(Vec<[AtomicU32; 4]>);
 
 impl Places {
+    /// Whether no vertex of `face` still waits for a turn before `now`.
+    #[inline(always)]
+    fn is_ready(&self, face: &[u32; 3], now: u32) -> bool {
+        (face.iter()).all(|&v| self.0[v as usize][3].load(Acquire) >= now)
+    }
+
+    /// A vertex has had its turn.
+    #[inline(always)]
+    fn done(&self, v: u32) {
+        self.0[v as usize][3].store(NEVER, Release);
+    }
+
     #[inline(always)]
     fn get(&self, v: u32) -> [f32; 3] {
         let p = &self.0[v as usize];
@@ -571,12 +616,10 @@ impl Places {
             to.store(c.to_bits(), Relaxed);
         }
     }
-
-    #[inline(always)]
-    fn corners(&self, f: &[u32; 3]) -> Triangle {
-        f.map(|v| self.get(v).map(f64::from))
-    }
 }
+
+/// Marks the turn of a vertex that makes its step whatever the others do.
+const SURE: u32 = 1 << 31;
 
 /// Everything a turn looks at.
 struct Turn<'a> {
@@ -616,6 +659,134 @@ struct Shrunk {
 /// Blocks of 4 mm, 128 to an axis, the origin in the middle; what is further out counts to the last.
 fn block(c: f32) -> usize {
     (c * 0.25 + 64.0).clamp(0.0, 127.0) as usize
+}
+
+/// What a turn asks about the faces that lost their area earlier in this step.
+trait Lost {
+    /// Whether none of them may come near the faces of vertex `v`, at `p`.
+    fn is_alone(&self, turn: &Turn, v: u32, p: &[f32; 3]) -> bool;
+    /// Whether one of them that may meet face `f`, in the box `b` now, is what `test` looks for.
+    fn any(&self, f: usize, b: &Bounds, test: impl Fn(u32) -> bool) -> bool;
+    /// Face `f` has lost its area.
+    fn lose(&mut self, turn: &Turn, f: u32);
+}
+
+impl Lost for Shrunk {
+    #[inline(always)]
+    fn is_alone(&self, turn: &Turn, v: u32, p: &[f32; 3]) -> bool {
+        !self.may_reach(p) || {
+            let star = turn.near.star(v).iter();
+            let all = star.fold(Bounds::NONE, |b, c| b.and(&turn.boxes[c.face()]));
+            self.meet(&all).next().is_none()
+        }
+    }
+
+    fn any(&self, _: usize, b: &Bounds, test: impl Fn(u32) -> bool) -> bool {
+        self.meet(b).any(test)
+    }
+
+    fn lose(&mut self, turn: &Turn, f: u32) {
+        if !self.faces.iter().any(|(g, _)| *g == f) {
+            let face = &turn.near.faces()[f as usize];
+            let b = turn.tries.whole_voxels(face, turn.boxes[f as usize]);
+            self.add(f, b, turn.reach);
+        }
+    }
+}
+
+/// The faces with a corner of no part that may lose their area in this step, and which others are near enough to be asked about them then:
+/// so a vertex knows whom it has to do with.
+#[derive(Default)]
+struct Frail {
+    /// The faces, their voxels, and whether each has lost its area.
+    faces: Vec<(u32, Bounds)>,
+    lost: Vec<AtomicBool>,
+    /// The faces near each, itself among them.
+    near: Vec<Vec<u32>>,
+    /// For each face of the surface the numbers of those it is near.
+    first: Vec<u32>,
+    of: Vec<u32>,
+}
+
+impl Frail {
+    fn new(turn: &Turn, threads: usize, is_one: impl Fn(usize, &[u32; 3]) -> bool) -> Frail {
+        let faces = turn.near.faces();
+        let list: Vec<(u32, Bounds)> = (faces.iter().enumerate())
+            .filter(|(f, face)| is_one(*f, face))
+            .map(|(f, face)| (f as u32, turn.tries.whole_voxels(face, turn.boxes[f])))
+            .collect();
+        let mut near: Vec<Vec<u32>> = vec![Vec::new(); list.len()];
+        each(threads, pieces(&mut near, 32), |(first, near)| {
+            for (i, near) in near.iter_mut().enumerate() {
+                turn.close.around(&list[first + i].1, |g| near.push(g));
+            }
+        });
+        let mut first = vec![0u32; faces.len() + 2];
+        for &g in near.iter().flatten() {
+            first[g as usize + 2] += 1;
+        }
+        for i in 2..first.len() {
+            first[i] += first[i - 1];
+        }
+        let mut of = vec![0; first[first.len() - 1] as usize];
+        for (i, near) in near.iter().enumerate() {
+            for &g in near {
+                let to = &mut first[g as usize + 1];
+                of[*to as usize] = i as u32;
+                *to += 1;
+            }
+        }
+        first.pop();
+        Frail {
+            lost: list.iter().map(|_| AtomicBool::new(false)).collect(),
+            faces: list,
+            near,
+            first,
+            of,
+        }
+    }
+
+    /// The numbers of those face `f` is near.
+    #[inline(always)]
+    fn of(&self, f: usize) -> &[u32] {
+        &self.of[self.first[f] as usize..self.first[f + 1] as usize]
+    }
+
+    #[inline(always)]
+    fn is_lost(&self, i: u32) -> bool {
+        self.lost[i as usize].load(Relaxed)
+    }
+}
+
+/// The faces that lost their area, as a vertex of no part sees them: those of the parts, all known by then, and those of the vertices
+/// before it.
+struct Known<'a> {
+    parts: &'a Shrunk,
+    frail: &'a Frail,
+}
+
+impl Lost for Known<'_> {
+    #[inline(always)]
+    fn is_alone(&self, turn: &Turn, v: u32, p: &[f32; 3]) -> bool {
+        let frail = self.frail;
+        self.parts.is_alone(turn, v, p)
+            && !(turn.near.star(v).iter())
+                .any(|c| frail.of(c.face()).iter().any(|&i| frail.is_lost(i)))
+    }
+
+    fn any(&self, f: usize, b: &Bounds, test: impl Fn(u32) -> bool) -> bool {
+        self.parts.any(f, b, &test)
+            || self.frail.of(f).iter().any(|&i| {
+                let (g, c) = &self.frail.faces[i as usize];
+                self.frail.is_lost(i) && c.meets(b) && test(*g)
+            })
+    }
+
+    fn lose(&mut self, _: &Turn, f: u32) {
+        if let Ok(i) = self.frail.faces.binary_search_by_key(&f, |(f, _)| *f) {
+            self.frail.lost[i].store(true, Relaxed);
+        }
+    }
 }
 
 impl Shrunk {
@@ -744,21 +915,40 @@ impl Kernel for ApartNow<'_> {
 }
 
 impl Turn<'_> {
-    /// Moves vertex `v`; `shrunk`: the faces that lost their area in this step.
-    fn take(&self, v: u32, shrunk: &mut Shrunk) -> Made {
+    /// Where a vertex is when turn `now` comes.
+    #[inline(always)]
+    fn at(&self, v: u32, now: u32) -> [f32; 3] {
         let p = self.places.get(v);
+        let turn = self.places.0[v as usize][3].load(Relaxed);
+        if turn & SURE != 0 && turn != NEVER && turn & !SURE < now {
+            return self.end(v, p);
+        }
+        p
+    }
+
+    /// Where a whole step ends that begins at `p`.
+    #[inline(always)]
+    fn end(&self, v: u32, p: [f32; 3]) -> [f32; 3] {
+        let d = &self.step[v as usize];
+        [p[0] + d[0], p[1] + d[1], p[2] + d[2]]
+    }
+
+    /// Moves vertex `v`; `shrunk`: the faces that lost their area in this step.
+    fn take(&self, v: u32, shrunk: &mut impl Lost) -> Made {
+        let p = self.places.get(v);
+        let now = self.tries.turn[v as usize];
         let o = &self.step[v as usize];
         let mut d = [o[0], o[1], o[2]];
         let star = self.near.star(v);
-        let alone = self.is_alone(v, &p, shrunk);
+        let alone = shrunk.is_alone(self, v, &p);
         if self.open[v as usize] && alone {
-            self.places.set(v, [p[0] + d[0], p[1] + d[1], p[2] + d[2]]);
+            self.places.set(v, self.end(v, p));
             return (d, false);
         }
         let faces = self.near.faces();
         if self.tight[v as usize] {
             for &w in self.near.around(v as usize) {
-                let q = self.places.get(w);
+                let q = self.at(w, now);
                 let e = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
                 let far = ((e[0] * e[0] + e[1] * e[1]) + e[2] * e[2]).sqrt();
                 if far <= self.tries.touching {
@@ -779,10 +969,10 @@ impl Turn<'_> {
         }
         let q = [p[0] + d[0], p[1] + d[1], p[2] + d[2]];
         let moved = |f: usize, to: [f32; 3]| {
-            faces[f].map(|w| if w == v { to } else { self.places.get(w) }.map(f64::from))
+            faces[f].map(|w| if w == v { to } else { self.at(w, now) }.map(f64::from))
         };
         let unseen = Cell::new(false);
-        let blocked = self.meets_ahead(v, q, &|w| self.places.get(w), &unseen)
+        let blocked = self.meets_ahead(v, q, &|w| self.at(w, now), &unseen)
             || star.iter().any(|c| {
                 let f = c.face();
                 (!alone || (!self.tiny[f] && !self.kept[f]))
@@ -797,11 +987,8 @@ impl Turn<'_> {
         self.places.set(v, q);
         for c in star {
             let f = c.face();
-            let t = moved(f, q);
-            let known = |f: u32| shrunk.faces.iter().any(|(g, _)| *g == f);
-            if !self.kept[f] && !self.tiny[f] && is_tiny(&t) && !known(f as u32) {
-                let b = self.tries.whole_voxels(&faces[f], self.boxes[f]);
-                shrunk.add(f as u32, b, self.reach);
+            if !self.kept[f] && !self.tiny[f] && is_tiny(&moved(f, q)) {
+                shrunk.lose(self, f as u32);
             }
         }
         (d, false)
@@ -882,20 +1069,21 @@ impl Turn<'_> {
         f: usize,
         t: &Triangle,
         v: u32,
-        shrunk: Option<&Shrunk>,
+        shrunk: Option<&impl Lost>,
         unseen: &Cell<bool>,
     ) -> bool {
         let faces = self.near.faces();
+        let now = self.tries.turn[v as usize];
         let plane = Plane::of(t);
         let test = |g: u32| {
             let other = &faces[g as usize];
-            let u = self.places.corners(other);
+            let u = other.map(|w| self.at(w, now).map(f64::from));
             triangle_meets(t, &plane, &u) && self.tries.share_a_voxel(t, other, &u, v, unseen)
         };
         let ahead = self.ahead.of(f);
         let new = |g: u32| !ahead.contains(&g) && !share_a_corner(&faces[f], &faces[g as usize]);
         if let Some(shrunk) = shrunk
-            && shrunk.meet(&around(t)).any(|g| new(g) && test(g))
+            && shrunk.any(f, &around(t), |g| new(g) && test(g))
         {
             return true;
         }
@@ -909,15 +1097,170 @@ impl Turn<'_> {
         found
     }
 
-    /// Whether no face that lost its area in this step may come near those of vertex `v`, at `p`.
-    #[inline(always)]
-    fn is_alone(&self, v: u32, p: &[f32; 3], shrunk: &Shrunk) -> bool {
-        !shrunk.may_reach(p) || {
-            let star = self.near.star(v).iter();
-            let all = star.fold(Bounds::NONE, |b, c| b.and(&self.boxes[c.face()]));
-            shrunk.meet(&all).next().is_none()
-        }
+    /// Whether a vertex that moves lies in no part.
+    fn is_border(&self, v: u32) -> bool {
+        let t = self.tries.turn[v as usize];
+        t != NEVER && t >= self.border
     }
+
+    /// Whether a vertex of no part makes its whole step whatever the others do: nothing is ahead of its faces, and none that loses its area
+    /// can come near them.
+    fn is_sure(&self, v: u32, parts: &Shrunk, frail: &Frail) -> bool {
+        self.open[v as usize]
+            && (self.near.star(v).iter()).all(|c| frail.of(c.face()).is_empty())
+            && parts.is_alone(self, v, &self.places.get(v))
+    }
+
+    /// Whether every vertex whose turn comes before that of `v`, and that looks at `v` or is looked at by it, has had it. (Who looks at whom
+    /// is the same both ways: the corners of faces ahead of each other, of a face that may lose its area and of those near it.)
+    #[inline(always)]
+    fn is_next(&self, v: u32, frail: &Frail) -> bool {
+        let now = self.tries.turn[v as usize];
+        let faces = self.near.faces();
+        let ready = |g: u32| self.places.is_ready(&faces[g as usize], now);
+        self.near.star(v).iter().all(|c| {
+            let f = c.face();
+            ready(f as u32)
+                && self.ahead.of(f).iter().all(|&g| ready(g))
+                && frail.of(f).iter().all(|&i| {
+                    let own = frail.faces[i as usize].0;
+                    ready(own)
+                        && (own != f as u32 || frail.near[i as usize].iter().all(|&g| ready(g)))
+                })
+        })
+    }
+}
+
+/// The vertices of no part in one piece of the surface, by their turns, and what those that had one did.
+struct Region {
+    list: Vec<u32>,
+    made: Vec<Made>,
+}
+
+/// The two axes along which the turns of some vertices tell least of where they lie. (The numbers of recon-all's surfaces run from the back
+/// of the head to its front.)
+fn across(at: &[Four], list: &[u32]) -> [usize; 2] {
+    let n = list.len().max(1) as f64;
+    let mut told = [0, 1, 2].map(|k| {
+        let (mut sum, mut squares, mut with) = (0f64, 0f64, 0f64);
+        for (i, &v) in list.iter().enumerate() {
+            let c = f64::from(at[v as usize][k]);
+            sum += c;
+            squares += c * c;
+            with += c * i as f64;
+        }
+        let spread = (squares - sum * sum / n).max(1e-9).sqrt();
+        ((with - sum * (n - 1.0) / 2.0).abs() / spread, k)
+    });
+    told.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+    [told[0].1, told[1].1]
+}
+
+/// Cuts some vertices into `count` pieces of one size, by straight cuts across two axes; `piece`: each vertex's.
+fn cut(list: &mut [u32], at: &[Four], axes: [usize; 2], first: u8, count: usize, piece: &mut [u8]) {
+    if count <= 1 || list.len() <= 1 {
+        for &v in list.iter() {
+            piece[v as usize] = first;
+        }
+        return;
+    }
+    let long = axes.map(|k| {
+        let of = list.iter().map(|&v| at[v as usize][k]);
+        of.clone().fold(f32::NEG_INFINITY, f32::max) - of.fold(f32::INFINITY, f32::min)
+    });
+    let k = axes[usize::from(long[1] > long[0])];
+    let half = count / 2;
+    let middle = list.len() * half / count;
+    list.select_nth_unstable_by(middle, |&a, &b| {
+        at[a as usize][k].total_cmp(&at[b as usize][k])
+    });
+    let (low, high) = list.split_at_mut(middle);
+    cut(low, at, axes, first, half, piece);
+    cut(high, at, axes, first + half as u8, count - half, piece);
+}
+
+/// The vertices of no part on several threads, each in its turn as far as anybody can tell: pieces of the surface, each gone through in the
+/// order of the turns until a vertex has to do with one of another piece that comes before it. The pieces lie side by side as seen along
+/// the way the turns go, so that all of them move on together. The first vertex left never has to wait, so it goes on whichever threads
+/// are running.
+fn in_turns(
+    turn: &Turn,
+    parts: &Shrunk,
+    frail: &Frail,
+    (list, at): (&[u32], &[Four]),
+    threads: usize,
+) -> Vec<Region> {
+    const PIECES: usize = 2;
+    let count = (PIECES * threads).min(list.len()).clamp(1, 255);
+    let mut piece = vec![0u8; at.len()];
+    cut(
+        &mut list.to_vec(),
+        at,
+        across(at, list),
+        0,
+        count,
+        &mut piece,
+    );
+    let mut lists: Vec<Vec<u32>> = vec![Vec::with_capacity(list.len() / count + 1); count];
+    for &v in list {
+        lists[usize::from(piece[v as usize])].push(v);
+    }
+    let regions: Vec<Mutex<Region>> = (lists.into_iter())
+        .map(|list| {
+            Mutex::new(Region {
+                made: Vec::with_capacity(list.len()),
+                list,
+            })
+        })
+        .collect();
+    let some = |r: &&Mutex<Region>| r.lock().is_ok_and(|r| !r.list.is_empty());
+    let left = AtomicU32::new(regions.iter().filter(some).count() as u32);
+    let advance = |r: usize| -> bool {
+        let Ok(mut region) = regions[r].try_lock() else {
+            return false;
+        };
+        let Region { list, made } = &mut *region;
+        let began = made.len();
+        if began == list.len() {
+            return false;
+        }
+        let mut known = Known { parts, frail };
+        for &v in &list[began..] {
+            if !turn.is_next(v, frail) {
+                break;
+            }
+            made.push(turn.take(v, &mut known));
+            turn.places.done(v);
+        }
+        if made.len() == list.len() {
+            left.fetch_sub(1, Release);
+        }
+        made.len() > began
+    };
+    each(threads, (0..threads).collect(), |t| {
+        let own = count * t / threads..count * (t + 1) / threads;
+        let mut idle = 0u32;
+        while left.load(Acquire) > 0 {
+            let mut moved = own.clone().fold(false, |m, r| advance(r) | m);
+            if !moved && idle > 32 {
+                // (its own are done, or wait for a piece whose thread may not be running)
+                moved = (0..count).any(advance);
+            }
+            if moved {
+                idle = 0;
+                continue;
+            }
+            idle += 1;
+            if idle.is_multiple_of(64) {
+                std::thread::yield_now();
+            } else {
+                std::hint::spin_loop();
+            }
+        }
+    });
+    (regions.into_iter())
+        .map(|r| r.into_inner().unwrap_or_else(PoisonError::into_inner))
+        .collect()
 }
 
 /// Moves every vertex that may by `dt` times its pull, which becomes the step it made; `refused`: those a face held back.
@@ -930,48 +1273,58 @@ pub(crate) fn step(
 ) {
     let threads = s.threads;
     let near = &tries.layout;
-    let at = near.arranged(&s.at);
-    let step = steps(&near.arranged(pull), dt, threads);
-    let mut ways = vec![Bounds::NONE; step.len()];
-    each(threads, pieces(&mut ways, 8192), |(first, to)| {
-        for (i, to) in to.iter_mut().enumerate() {
-            *to = way(&at[first + i], &step[first + i]);
-        }
-    });
+    let at = near.arranged(&s.at, threads);
+    let step = steps(&near.arranged(pull, threads), dt, threads);
+    let ways = filled(threads, step.len(), |v| way(&at[v], &step[v]));
     let (parts, lists) = order(near, &ways, tries.touching, threads);
     let is_away = AtomicBool::new(false);
     let first_border = lists[..lists.len() - 1].iter().map(Vec::len).sum::<usize>() as u32;
     // (a still vertex's step counts for the order alone)
-    let mut step = step;
-    for v in (0..step.len()).filter(|&v| near.still[v]) {
-        step[v] = [0.0; 4];
-        ways[v] = way(&at[v], &step[v]);
-    }
+    let step = filled(threads, step.len(), |v| {
+        if near.still[v] { [0.0; 4] } else { step[v] }
+    });
     // T:mv-order
-    let mut turns = vec![NEVER; step.len()];
-    for (turn, &v) in lists.iter().flatten().enumerate() {
-        turns[v as usize] = turn as u32;
-    }
+    let turns: Vec<AtomicU32> = (0..step.len()).map(|_| AtomicU32::new(NEVER)).collect();
+    let mut first = 0;
+    let jobs = lists.iter().map(|list| {
+        first += list.len();
+        (first - list.len(), list)
+    });
+    each(
+        threads,
+        jobs.collect(),
+        |(first, list): (usize, &Vec<u32>)| {
+            for (i, &v) in list.iter().enumerate() {
+                turns[v as usize].store((first + i) as u32, Relaxed);
+            }
+        },
+    );
+    let turns = turns.into_iter().map(AtomicU32::into_inner).collect();
     tries.turn = turns;
     let near = &tries.layout;
     let faces = near.faces();
     // a step turned aside by a vertex too near ends elsewhere, no further away
     let tight = tight(near, &at, &step, tries.touching, threads);
-    for (v, _) in tight.iter().enumerate().filter(|(_, t)| **t) {
-        let p = [at[v][0], at[v][1], at[v][2]];
-        ways[v] = Bounds { low: p, high: p }.grown(step[v][3] + 1e-3);
-    }
+    let ways = filled(threads, step.len(), |v| {
+        if tight[v] {
+            let p = [at[v][0], at[v][1], at[v][2]];
+            Bounds { low: p, high: p }.grown(step[v][3] + 1e-3)
+        } else if near.still[v] {
+            way(&at[v], &step[v])
+        } else {
+            ways[v]
+        }
+    });
     // T:mv-tight
-    let paths: Vec<Way> = (at.iter().zip(&step).zip(&tight))
-        .map(|((p, o), tight)| {
-            let o = if *tight {
-                [0.0, 0.0, 0.0, o[3] + 1e-3]
-            } else {
-                [o[0], o[1], o[2], 0.0]
-            };
-            [*p, o]
-        })
-        .collect();
+    let paths: Vec<Way> = filled(threads, step.len(), |v| {
+        let o = &step[v];
+        let o = if tight[v] {
+            [0.0, 0.0, 0.0, o[3] + 1e-3]
+        } else {
+            [o[0], o[1], o[2], 0.0]
+        };
+        [at[v], o]
+    });
     let mut kept = vec![false; faces.len()];
     each(threads, pieces(&mut kept, 8192), |(first, to)| {
         wide::run(KeepArea {
@@ -1012,19 +1365,18 @@ pub(crate) fn step(
     });
     // T:mv-pairs
     let ahead = Ahead::new(faces.len(), &pairs);
-    let mut open: Vec<bool> = tight.iter().map(|t| !t).collect();
-    for (f, face) in faces.iter().enumerate() {
-        if !kept[f] || !ahead.of(f).is_empty() {
-            for &v in face {
-                open[v as usize] = false;
-            }
-        }
-    }
+    let open = filled(threads, tight.len(), |v| {
+        let free = |c: &Corner| kept[c.face()] && ahead.of(c.face()).is_empty();
+        !tight[v] && near.star(v as u32).iter().all(free)
+    });
     // T:mv-ahead
     drop(pairs);
     let places = Places(
-        at.iter()
-            .map(|p| [0, 1, 2].map(|k| AtomicU32::new(p[k].to_bits())))
+        (at.iter().zip(&tries.turn))
+            .map(|(p, &turn)| {
+                let waits = if turn >= first_border { turn } else { NEVER };
+                [p[0].to_bits(), p[1].to_bits(), p[2].to_bits(), waits].map(AtomicU32::new)
+            })
             .collect(),
     );
     let longest = boxes.iter().fold(0f32, |l, b| {
@@ -1050,27 +1402,56 @@ pub(crate) fn step(
         is_away: &is_away,
     };
     let mut made: Vec<(Vec<Made>, Shrunk)> = lists.iter().map(|_| Default::default()).collect();
-    let run = |list: &[u32], (made, shrunk): &mut (Vec<Made>, Shrunk)| {
-        made.reserve(list.len());
-        for &v in list {
-            made.push(turn.take(v, shrunk));
-        }
-    };
     let (cells, border) = lists.split_at(PARTS * PARTS * PARTS);
     let (made_parts, made_border) = made.split_at_mut(cells.len());
     each(
         threads,
         cells.iter().zip(made_parts.iter_mut()).collect(),
-        |(list, made)| run(list, made),
+        |(list, (made, shrunk))| {
+            made.reserve(list.len());
+            for &v in list {
+                made.push(turn.take(v, shrunk));
+            }
+        },
     );
+    // T:mv-parts
+    let (made_last, all) = &mut made_border[0];
     for (_, shrunk) in made_parts.iter() {
         for &(f, b) in &shrunk.faces {
-            made_border[0].1.add(f, b, reach);
+            all.add(f, b, reach);
         }
     }
-    // (these one after the other. Tried, and slower on four and on eight threads: what each would do looked up ahead of its turn, on threads,
-    // and done again where a vertex it looks at did something else: too many do)
-    run(&border[0], &mut made_border[0]);
+    let mut regions = Vec::new();
+    if threads <= 1 {
+        made_last.reserve(border[0].len());
+        for &v in &border[0] {
+            made_last.push(turn.take(v, all));
+        }
+    } else {
+        let frail = Frail::new(&turn, threads, |f, face| {
+            !kept[f] && !tiny[f] && face.iter().any(|&v| turn.is_border(v))
+        });
+        // T:mv-frail
+        // most of them make their whole step whatever the others do: who looks at one of those knows where it is at any turn
+        let is_sure = filled(threads, step.len(), |v| {
+            turn.is_border(v as u32) && turn.is_sure(v as u32, all, &frail)
+        });
+        let (sure, open): (Vec<u32>, Vec<u32>) =
+            border[0].iter().partition(|&&v| is_sure[v as usize]);
+        for &v in &sure {
+            places.0[v as usize][3].store(tries.turn[v as usize] | SURE, Relaxed);
+        }
+        regions = in_turns(&turn, all, &frail, (&open, &at), threads);
+        let whole = |&v: &u32| {
+            let d = &step[v as usize];
+            places.set(v, turn.end(v, places.get(v)));
+            ([d[0], d[1], d[2]], false)
+        };
+        regions.push(Region {
+            made: sure.iter().map(whole).collect(),
+            list: sure,
+        });
+    }
     // T:mv-turns
     if is_away.into_inner() {
         tries.away = true;
@@ -1083,23 +1464,26 @@ pub(crate) fn step(
         listing.after(s, &tries.from, &done);
         let how = (dt, tries.touching, tries.lost);
         let turn = plain::step(s, &mut listing, pull, refused, how);
-        tries.turn = tries.layout.arranged(&turn);
+        tries.turn = tries.layout.arranged(&turn, threads);
         let at = s.at.clone();
         s.place(at);
         return;
     }
-    for (list, (made, _)) in lists.iter().zip(&made) {
+    let parts = lists
+        .iter()
+        .zip(&made)
+        .map(|(list, (made, _))| (list, made));
+    for (list, made) in parts.chain(regions.iter().map(|r| (&r.list, &r.made))) {
         for (&v, (d, blocked)) in list.iter().zip(made) {
             let v = near.old_of[v as usize] as usize;
             pull[v] = [d[0], d[1], d[2], 0.0];
             refused[v] = *blocked;
         }
     }
-    let moved = near.new_of.iter().zip(&s.at).map(|(&v, p)| {
-        let q = places.get(v);
-        [q[0], q[1], q[2], p[3]]
+    let moved = filled(threads, s.at.len(), |v| {
+        let q = places.get(near.new_of[v]);
+        [q[0], q[1], q[2], s.at[v][3]]
     });
-    let moved = moved.collect();
     s.place(moved);
 }
 
@@ -1206,7 +1590,7 @@ mod tests {
                 let mut s = start.clone();
                 s.threads = threads;
                 let (mut pulled, mut refused) = (pull.clone(), vec![false; pull.len()]);
-                let mut tries = Tries::new(3.0, false);
+                let mut tries = Tries::new(3.0, false, Layout::default(), &s);
                 tries.begin(&s);
                 for (k, dt) in [0.5, 0.25, 0.125].into_iter().enumerate() {
                     step(&mut s, &mut tries, &mut pulled, &mut refused, dt);

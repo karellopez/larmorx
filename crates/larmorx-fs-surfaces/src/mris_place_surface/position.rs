@@ -8,10 +8,11 @@ use larmorx_core::defects::{FS_910, FS_1861, FS_1862};
 use larmorx_fs_core::{Process, Stop};
 use larmorx_fs_surf::patches::Patches;
 use larmorx_fs_surf::shape::{Four, Shape};
+use larmorx_fs_surf::threads::filled;
 
 use super::edges::Edges;
 use super::grid::Voxel;
-use super::moves::{self, Tries};
+use super::moves::{self, Layout, Tries};
 use super::packs::Packs;
 use super::points::Points;
 use super::pull::{Errors, Field, Other, Sources, Stand, Terms, errors, pull};
@@ -87,17 +88,29 @@ fn tell_halving(p: &mut Process, (now, last): (&Errors, &Errors), times: i32, dt
     );
 }
 
+/// What the scales of one surface share.
+#[derive(Default)]
+pub(crate) struct Held {
+    pub skin: Option<Patches>,
+    pub layout: Layout,
+}
+
 /// The free vertices' normals and the surface's area where it is now: all that a step needs of FreeSurfer's metric properties.
-fn measure(p: &mut Process, s: &mut Shape, skin: &mut Option<Patches>) -> Result<(), Stop> {
+fn measure(p: &mut Process, s: &mut Shape, skin: Option<&mut Patches>) -> Result<(), Stop> {
     if let Some(skin) = skin {
-        let at = skin.arrangement.order.arranged(&s.at);
-        let mut normal = vec![[0f32; 4]; at.len()];
+        let order = skin.arrangement.order.clone();
+        let (n, old_of) = (s.vertices(), order.old_of());
+        let at = filled(s.threads, n, |v| s.at[old_of[v] as usize]);
+        let mut normal = vec![[0f32; 4]; n];
         if let Some(area) = skin.measure(&at, &mut normal, s.threads) {
-            for (n, &v) in normal.iter().zip(skin.arrangement.order.old_of()) {
-                if !s.is_ripped(v as usize) {
-                    s.normal[v as usize] = *n;
+            let new_of = order.new_of();
+            s.normal = filled(s.threads, n, |v| {
+                if s.is_ripped(v) {
+                    s.normal[v]
+                } else {
+                    normal[new_of[v] as usize]
                 }
-            }
+            });
             s.totals.area = area;
             return Ok(());
         }
@@ -121,7 +134,7 @@ pub(crate) fn position<T: Voxel>(
     made: &mut [Four],
     side: i32,
     count: &mut i32,
-    skin: &mut Option<Patches>,
+    held: &mut Held,
     mut points: Option<&mut Points>,
 ) -> Result<Vec<Four>, Stop> {
     let started = Instant::now();
@@ -168,8 +181,7 @@ pub(crate) fn position<T: Voxel>(
     s.measure(p)?;
     let first_area = s.totals.area;
     let packs = Packs::new(s);
-    let rings = skin
-        .as_ref()
+    let rings = (held.skin.as_ref())
         .filter(|_| scale.averages > 0)
         .and_then(|skin| {
             let order = skin.arrangement.order.clone();
@@ -196,7 +208,12 @@ pub(crate) fn position<T: Voxel>(
     p.put_out(format!("000: dt: 0.0000, sse={sse}, rms={rms}\n").as_bytes());
     let mut dt = FIRST;
     let mut halvings = 0;
-    let mut tries = Tries::new(field.across, p.mode().reproduce());
+    let mut tries = Tries::new(
+        field.across,
+        p.mode().reproduce(),
+        std::mem::take(&mut held.layout),
+        s,
+    );
     for _ in 0..scale.steps {
         *count += 1;
         // T:other
@@ -238,7 +255,7 @@ pub(crate) fn position<T: Voxel>(
             // T:other
             moves::step(s, &mut tries, &mut pulls, refused, dt as f32);
             // T:moves
-            measure(p, s, skin)?;
+            measure(p, s, held.skin.as_mut())?;
             // T:measure
             let now = measured(p, s, &mut stand, &mut points)?;
             // T:errors
@@ -278,7 +295,7 @@ pub(crate) fn position<T: Voxel>(
             }
             p.put_out(b"   RMS increased, rejecting step\n");
             tries.take_back(s);
-            measure(p, s, skin)?;
+            measure(p, s, held.skin.as_mut())?;
             if halvings >= HALVINGS {
                 break (now, used);
             }
@@ -337,5 +354,7 @@ pub(crate) fn position<T: Voxel>(
             "a face passed through another that lay where a rejected try had not put it: kept in both modes",
         );
     }
-    Ok(tries.into_start())
+    let (start, layout) = tries.into_start();
+    held.layout = layout;
+    Ok(start)
 }

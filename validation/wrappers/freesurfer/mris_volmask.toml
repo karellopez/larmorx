@@ -46,7 +46,7 @@ right_ribbon = { is = "file: The right one's.", path = "{subjects_dir}/{subject}
 [left_out]
 "--sd" = "`subjects_dir`"
 "--verbose" = "what the program says of itself while it runs"
-"--help, --usage, --version" = "FreeSurfer's texts"
+"--help, --usage" = "FreeSurfer's texts"
 
 [clean_room]
 crate = "larmorx-fs-measures"

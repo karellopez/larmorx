@@ -81,7 +81,7 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `<subject>` | `subject` | The subject: the name of its folder. |
 | `--sd` | `subjects_dir` | |
 | `--verbose` | | What the program says of itself while it runs. |
-| `--help`, `--usage`, `--version` | | FreeSurfer's texts. |
+| `--help`, `--usage` | | FreeSurfer's texts. |
 | `SUBJECTS_DIR` | `subjects_dir` | The folder of the subjects. |
 | `--n-threads`, `OMP_NUM_THREADS` | `n_threads` | The threads, 0 every processor; the result does not depend on it. |
 | `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto`, `replica` or `clean-room`. |

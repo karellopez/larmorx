@@ -17,8 +17,8 @@ import nibabel as nib
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import compare as probe  # noqa: E402
-from larmorx_validation import oracle_cache  # noqa: E402
+import compare as probe
+from larmorx_validation import oracle_cache
 
 
 def atlas(ps: int, ns: int) -> bytes:

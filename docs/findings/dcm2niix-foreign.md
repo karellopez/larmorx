@@ -41,6 +41,8 @@ Lines are `nii_dicom.cpp`'s unless another file is named.
 | DCM-124 | more than 26 images of one name: the letters a to y are given, the other images lost with an error. A Philips series whose volumes have scales of their own makes one image of each | nii_dicom_batch.cpp 4,144 | A |
 | DCM-125 | a compressed image in several pieces, as DICOM allows, is refused (JPEG, JPEG 2000, JPEG-LS; told: `decompress with gdcmconv`) | 7,776 | A |
 | DCM-126 | JPEG-LS keeps the bits of a number below 0 and does not say so: -1 in ten bits is 1,023. (Twelve bits are set right elsewhere) | 3,786 | A |
+| DCM-127 | `-v 2` prints a GE scanner's protocol with `%s`, and the text has no end in the file: what memory holds may follow (about 1 of 300 such calls, found by random testing) | nii_dicom_batch.cpp 1,113 | memory |
+| DCM-128 | a PAR or REC file given by its name is looked for as `.PAR` and `.par`, `.REC` and `.rec`: `x.Par` ends without an image, a word or a reason (`stat`'s answer for the REC file stands for the PAR file's) | nii_dicom_batch.cpp 10,197 | A |
 
 Two older ones reach here too: DCM-26 (of several frames in JPEG 2000 or JPEG-LS only the first is decoded, the rest is memory) and DCM-29 (a JPEG-LS image that holds each colour by itself is taken for triplets unless the file calls it planar).
 

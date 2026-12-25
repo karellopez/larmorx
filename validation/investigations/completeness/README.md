@@ -10,6 +10,7 @@ originals, what larmorx does with it, and how that is known. The pages are never
 | `completeness_table.py` | the rows, their states, the counts and the page; the same for every family |
 | `completeness_probe.py` | runs of an original and of larmorx on the same small input, compared by the bytes they write |
 | `ants.py` | ANTs' 13 programs: `docs/completeness/ants.md` |
+| `dcm2niix.py` | dcm2niix: every option and value, file-name code, transfer syntax, form of voxels, PAR/REC and ECAT 7 kind, format written: `docs/completeness/dcm2niix.md` (each row proved by runs of both programs) |
 | `image_math_operands.py` | a working command line for each ImageMath operation larmorx does not have yet |
 | `place_surface.py` | FreeSurfer's `mris_place_surface`: `docs/completeness/freesurfer-mris-place-surface.md` (closed to FreeSurfer clean-room implementers: it reads FreeSurfer's source for the options' names) |
 

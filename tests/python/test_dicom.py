@@ -247,3 +247,42 @@ def test_find_and_rename(scan, tmp_path):
     assert len(lx.dicom.find_files(tmp_path)) == 25
     with pytest.raises(TypeError, match="takes a folder"):
         lx.dicom.rename_files([scan], tmp_path)
+
+
+def par_rec(folder: Path, name: str = "scan") -> np.ndarray:
+    """A small Philips scan: two volumes of three slices of 4 x 5 pixels, 3 mm apart. The voxels."""
+    top = {
+        "Protocol name": "EPI", "Acquisition nr": 4, "Max. number of echoes": 1, "Max. number of slices/locations": 3,
+        "Max. number of dynamics": 2, "Repetition time [ms]": 2000.0, "Angulation midslice(ap,fh,rl)[degr]": "0 0 0",
+        "Off Centre midslice(ap,fh,rl) [mm]": "0 0 0",
+    }  # fmt: skip
+    text = "# CLINICAL TRYOUT   Research image export tool   V4.2\n"
+    text += (
+        "".join(f".    {k:<35}:   {v}\n" for k, v in top.items()) + "# === IMAGE INFORMATION ===\n"
+    )
+    for n in range(6):
+        k, t = n % 3, n // 3
+        text += (
+            f"{k + 1} 1 {t + 1} 1 0 1 {n} 16 100 4 5 0.0 1.0 1.0 1 2 0 0 0 0.0 {3.0 * (k - 1)} 0.0 "
+            f"3.0 0.0 0 1 0 2 2.0 2.0 30.0 {2.0 * t} 0.0 0.0 1 90.0 0 0 0 1 0.0 1 1 8 0 0 0 0 1\n"
+        )
+    voxels = np.arange(6 * 5 * 4, dtype="<i2").reshape(6, 5, 4)
+    folder.mkdir()
+    (folder / f"{name}.PAR").write_text(text, encoding="utf-8")
+    (folder / f"{name}.REC").write_bytes(voxels.tobytes())
+    return voxels
+
+
+def test_philips_par_rec(tmp_path):
+    voxels = par_rec(tmp_path / "par")
+    for given in (tmp_path / "par", tmp_path / "par/scan.PAR", tmp_path / "par/scan.REC"):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            (one,) = lx.dcm2niix(given)
+        assert one.image.shape == (4, 5, 3, 2)
+        assert one.sidecar["RepetitionTime"] == 2.0
+        # Each volume's slices, the last row first.
+        found = np.asarray(one.image.data).transpose(3, 2, 1, 0)[:, :, ::-1]
+        assert np.array_equal(found.reshape(6, 5, 4), voxels)
+        # The middle of the image lies in the middle of the scanner.
+        assert np.allclose(one.image.affine @ [1.5, 2, 1, 1], [0, 0, 0, 1], atol=1e-4)

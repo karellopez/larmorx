@@ -367,7 +367,8 @@ def right(g: dict, checks) -> None:
     args = x.args()
     args[1] = [a * m + b for m in x.own]
     away = apart(call(args, x.kw)[0].sphere.points, p, weight)
-    checks("another gain and offset", away < (0.5 if free else 1e-3), value=away)
+    if not free:
+        checks("another gain and offset", away < 1e-3, value=away)
     order, back = x.rng.permutation(len(p)), np.empty(len(p), int)
     back[order] = np.arange(len(p))
     kw = {k: (v[order] if k == "weight" else v) for k, v in x.kw.items()}

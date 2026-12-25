@@ -45,6 +45,7 @@ TOOLS: dict[str, str] = {
     "sdcflows-estimation": "sdcflows_estimation",
     "nifti-io": "nifti_io",
     "confounds": "confounds",
+    "dcm2niix": "dcm2niix",
 }
 
 

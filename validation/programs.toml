@@ -520,8 +520,9 @@ group = "dcm2niix"
 name = "dcm2niix"
 command = "larmorx dcm2niix"
 python = "lx.dcm2niix"
-does = "Turns a folder of DICOM files into images with BIDS sidecars and gradient tables, as NIfTI, NRRD, MGH or JNIfTI files or in memory."
+does = "Turns a folder of DICOM files (or Philips PAR/REC, or ECAT 7) into images with BIDS sidecars and gradient tables, as NIfTI, NRRD, MGH or JNIfTI files or in memory."
 api = "docs/api/dcm2niix.md"
+evidence = "/evidence/dcm2niix/"
 records = { replica = ["dcm2niix"] }
 ports = ["replica"]
 next_release = ["replica"]

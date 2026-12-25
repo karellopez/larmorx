@@ -23,7 +23,7 @@ All nine parts are done: `larmorx dcm2niix` takes the program's own arguments, r
 | seven of those sets **keep their files compressed** (`.dcm.gz`, an archive), 17,620 files that dcm2niix does not read as they are: unpacked | the release, four sets of options | 28 | 1,597 | 0 |
 | 3,000 folders of made-up series, two thirds of them telling much more, in the other formats | the release, eight sets of options | 24,000 | 102,639 | 0 |
 | 3,000 folders of made-up series that **tell much more** (`--told`: every element the reader knows, Siemens' protocol with every key, texts with accents, quotes and control characters) | the release, five sets of options with sidecars | 15,000 | 53,228 | 0 |
-| 3,200 folders of made **PAR/REC and ECAT 7** files, a third of them damaged | the release, sixteen sets of options | 11,100 | 21,039 | 0 |
+| 2,700 folders of made **PAR/REC and ECAT 7** files, 1,000 of them damaged | the release, sixteen sets of options | 11,100 | 21,039 | 0 |
 | nibabel's 32 PAR files of Philips scanners | the release, three sets of options | 96 | 244 | 0 |
 | 900 made series in **JPEG 2000 and JPEG-LS** | the release | 900 | 1,482 | 0 |
 | the public sets, up to three files of each folder | FreeSurfer's side, the release, three sets of the wrapper's options | 147 | 2,884 images | 0 |
@@ -34,7 +34,7 @@ All nine parts are done: `larmorx dcm2niix` takes the program's own arguments, r
 
 The rows of before 2026-12-24, 10:00 were run again with the last code: 441 runs of the first, 294 of the third, FreeSurfer's side of the public sets (147): none differs.
 
-@PUBLIC@
+All 49 public sets were run once more on 2026-12-25, with the program that has both decoders (`scripts/build_dcm2niix_codecs_oracle.sh`): 686 runs in fourteen sets of options, 10,195 files, and 14 runs of the unpacked sets, 456 files: none differs.
 
 In 9 of the public runs the program crashes (one set in compressed multi-frame files, DCM-26); where something in its answer hangs on memory it never set (16 public runs, 140 made ones), told by a second run with other memory, only that is left out. The folders are read with the disk's own order, as the program does.
 

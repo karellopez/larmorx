@@ -4138,7 +4138,7 @@ defects! {
     FS_2257 = "FS-2257", "FreeSurfer", true,
         "mris_place_surface --shrink with a limit so near the faces' mean area that they cannot all lie below it (0 deviations) shrinks one face after another and never ends; larmorx stops after 1,000 times as many as the surface has faces, in both modes, noted";
     FS_2258 = "FS-2258", "FreeSurfer", true,
-        "mris_place_surface --s takes the subject's own intensity volume, white matter, segmentation and parcellation in place of those --invol, --wm, --seg and --aparc name, without a word; larmorx uses the files given by default (reproduce: the subject's), noted";
+        "mris_place_surface --s takes the subject's own intensity volume, white matter, segmentation and parcellation in place of those --invol, --wm, --seg and --aparc name, without a word, but for the surface of --rip-surf, which gets the parcellation --aparc names or none; larmorx uses the files given by default, the subject's own where none is, for both surfaces (reproduce: FreeSurfer's), noted";
     FS_2259 = "FS-2259", "FreeSurfer", true,
         "mris_place_surface --shrink with every face beside a frozen vertex (--mm-refine freezes them all where the surface lies on the white one) takes the mean area of no face, 0, for its limit, draws the whole surface to points and crashes (status 139); larmorx shrinks nothing by default (reproduce: status 139), noted";
     FS_1395 = "FS-1395", "FreeSurfer", true,

@@ -69,6 +69,8 @@ pub(crate) struct Options {
     pub white_matter: Option<Vec<u8>>,
     pub segmentation: Option<Vec<u8>>,
     pub parcellation: Option<Vec<u8>>,
+    /// The one of the surface the still vertices are looked for on.
+    pub still_parcellation: Option<Vec<u8>>,
     pub smooth: i32,
     /// The smoothing after the vertices that stay are found, not before.
     pub smooth_late: bool,
@@ -179,6 +181,7 @@ impl Default for Options {
             white_matter: None,
             segmentation: None,
             parcellation: None,
+            still_parcellation: None,
             smooth: 0,
             smooth_late: false,
             blend: None,

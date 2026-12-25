@@ -148,7 +148,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
         Some(_) if o.input.is_some() => return Err(refuse(p, "cannot use both --i and --s")),
         Some(_) if o.output.is_some() => return Err(refuse(p, "cannot use both --o and --s")),
         Some(_) => of_subject(p, &mut o)?,
-        None => {}
+        None => o.still_parcellation = o.parcellation.clone(),
     }
     if o.darkest {
         // (the volume as it is read)
@@ -634,6 +634,15 @@ fn of_subject(p: &mut Process, o: &mut Options) -> Result<(), Stop> {
     o.output = path(p, &[b"surf/", &side, b".", output])?;
     if &input[..] != b"orig" {
         o.smooth = 0;
+    }
+    // (FreeSurfer reads for that surface the name given with --aparc, and nothing where none was)
+    o.still_parcellation = match &o.parcellation {
+        Some(name) => Some(name.clone()),
+        None if p.mode().reproduce() => None,
+        None => made[3].clone(),
+    };
+    if o.still_surface.is_some() && o.still_parcellation.is_none() && regions {
+        p.note(&FS_2258, "the surface of --rip-surf without a parcellation");
     }
     let mut lost = false;
     let given = [

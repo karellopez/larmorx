@@ -361,7 +361,7 @@ def group_two() -> None:
         after = fs(f"two-fcd-{pair_[0]}", ["-fcd", *where])
         lab, theirs = labels(before / "out.mgz"), labels(after / "out.mgz")
         mine = lab.copy()
-        line, passes = late.dysplasia(a, im, mine, p)
+        line, _ = late.dysplasia(a, im, mine, p)
         wrong = int((mine != theirs).sum()) + (line not in (after / "out.txt").read_text())
         say(f"-fcd, two inputs {pair_[0]}", mine.size + 1, wrong, f" ({int((theirs != lab).sum())} changed, {line})")  # fmt: skip
 

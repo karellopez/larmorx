@@ -113,7 +113,8 @@ def anatomical_reference(
     average = conformed[0]
     tools = own("DenoiseImage")
     if len(conformed) > 1:
-        average, transforms, tool = _average(conformed, longitudinal, out, settings)
+        names = [p.name for p in grid.images]
+        average, transforms, tool = _average(conformed, longitudinal, out, settings, names)
         tools += (*own("N4BiasFieldCorrection"), tool)
     checked = validate_image(
         average,
@@ -153,11 +154,15 @@ def _denoised(image: Path, path: Path, settings: Settings) -> Path:
 
 
 def _average(
-    images: Sequence[Path], longitudinal: bool, out: Path, settings: Settings
+    images: Sequence[Path],
+    longitudinal: bool,
+    out: Path,
+    settings: Settings,
+    names: Sequence[str] = (),
 ) -> tuple[Path, tuple[Path, ...], Tool]:
     """Several images of one head, registered and averaged: a bias field of each removed first
     (the average of images with different fields has none that N4 could model), then
-    FreeSurfer's ``mri_robust_template``."""
+    FreeSurfer's ``mri_robust_template``. ``names``: the raw images', for the messages."""
     from larmorx.niworkflows.images import as_closest_canonical
     from larmorx.pipelines.larmorprepx.robust import average_in_place, robust_template
     from larmorx.transforms._linalg import inv
@@ -171,9 +176,9 @@ def _average(
         corrected, out, unbiased=longitudinal, settings=settings
     )
     if away := astray(corrected, matrices, settings):
-        names = ", ".join(Path(images[i]).name.replace("conformed", "image ") for i in away)
+        those = ", ".join((names or [p.name for p in images])[i] for i in away)
         detail = f"{len(away)} of {len(images)} T1w images agree less with the first one after "
-        detail += f"their registration to it than where the scanner put them ({names}): "
+        detail += f"their registration to it than where the scanner put them ({those}): "
         if settings.reproduce:
             detail += "averaged all the same"
         else:

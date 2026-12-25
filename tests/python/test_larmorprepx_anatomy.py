@@ -541,8 +541,10 @@ def test_an_astray_image_stays_where_it_was(tmp_path, monkeypatch, longitudinal,
     monkeypatch.setattr(robust, "_run", program)
     out = tmp_path / "out"
     out.mkdir()
-    with pytest.warns(lx.UpstreamDefectWarning, match=r"PIPE-95.*1 of 3.*image 2\.nii"):
-        average, transforms, _ = anatomy._average(images, longitudinal, out, mode)
+    with pytest.warns(lx.UpstreamDefectWarning, match=r"PIPE-95.*1 of 3.*second_T1w"):
+        average, transforms, _ = anatomy._average(
+            images, longitudinal, out, mode, ["first_T1w", "second_T1w", "third_T1w"]
+        )
     assert {p.name for p in out.iterdir()} == {average.name, *(t.name for t in transforms)}
     start = middle if longitudinal else np.eye(4)
     expected = [start, start, start @ right]

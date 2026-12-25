@@ -68,6 +68,8 @@ pub struct Gcs {
 struct Bytes<'a> {
     b: &'a [u8],
     at: usize,
+    /// Whether it ended before a matrix's size.
+    unsized_matrix: bool,
 }
 
 impl Bytes<'_> {
@@ -113,9 +115,11 @@ impl Bytes<'_> {
 
     /// A matrix of `rows` x `cols` numbers added to `to`: `Some(false)` for one of another size.
     fn matrix(&mut self, rows: i32, cols: i32, to: &mut Vec<f32>) -> Option<bool> {
+        self.unsized_matrix = true;
         self.word()?;
         let r: i32 = self.word()?.parse().ok()?;
         let c: i32 = self.word()?.parse().ok()?;
+        self.unsized_matrix = false;
         if (r, c) != (rows, cols) {
             return Some(false);
         }
@@ -176,6 +180,7 @@ impl Gcs {
         let mut b = Bytes {
             b: fp.rest(),
             at: 0,
+            unsized_matrix: false,
         };
         let magic = b.int();
         if magic.is_some_and(|m| m != MAGIC) {
@@ -188,10 +193,15 @@ impl Gcs {
         }
         let mut a = Gcs::default();
         let read = magic.ok_or(Stopped::Early).and_then(|_| a.body(&mut b));
-        let at = b.at;
+        let (at, unsized_matrix) = (b.at, b.unsized_matrix);
         match read {
             Ok(()) => {}
             Err(Stopped::Early) => {
+                if unsized_matrix && p.mode().reproduce() {
+                    let text = b"MatrixAsciiReadFrom: could not scanf parms";
+                    p.error_printf(codes::BAD_PARM, text);
+                    p.flush();
+                }
                 let text = format!("GCSAread({shown}): the file ends early (at byte {at})");
                 return Err(refused(p, &FS_1682, codes::BAD_FILE, &text));
             }

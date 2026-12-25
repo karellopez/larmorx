@@ -117,7 +117,7 @@ impl<'a> Laid<'a> {
         }
     }
 
-    fn inputs(&self, v: usize) -> &[f32] {
+    pub fn inputs(&self, v: usize) -> &[f32] {
         let n = self.atlas.ninputs();
         &self.input[v * n..(v + 1) * n]
     }
@@ -194,6 +194,25 @@ impl<'a> Laid<'a> {
                 c => {
                     let far = f64::from(self.far(x, c as usize));
                     (exp_glibc(-0.5 * far) == 0.0).then_some(None)
+                }
+            })
+            .collect()
+    }
+
+    /// What the classifier makes of each region of vertex `v`'s place, for `-v`: the region's class, the squared
+    /// distance, the density, the prior times it.
+    pub fn told(&self, v: usize) -> Vec<(usize, Option<[f64; 3]>, Option<usize>)> {
+        let x = self.inputs(v);
+        self.atlas
+            .regions(self.place[v] as usize)
+            .map(|e| match self.class[e] {
+                NONE => (e, None, None),
+                c => {
+                    let c = c as usize;
+                    let far = f64::from(self.far(x, c));
+                    let density = exp_glibc(-0.5 * far) / self.root[c];
+                    let p = f64::from(self.atlas.prior[e]) * density;
+                    (e, Some([far, density, p]), Some(c))
                 }
             })
             .collect()

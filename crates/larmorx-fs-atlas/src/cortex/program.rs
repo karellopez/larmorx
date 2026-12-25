@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use larmorx_core::defects::{
     Defect, FS_978, FS_1681, FS_1685, FS_1686, FS_1687, FS_1688, FS_1691, FS_1692, FS_1693,
-    FS_1694, FS_1696, UpstreamDefects,
+    FS_1694, FS_1696, FS_1697, UpstreamDefects,
 };
 use larmorx_fs_core::labels::ctabops::rgb_to_annotation;
 use larmorx_fs_core::mri::volume::Mri;
@@ -249,6 +249,74 @@ fn tell_lacking(p: &mut Process, laid: &Laid<'_>, v: usize, without: &[i32]) {
         };
         let text = format!("GCSANclassify: could not find GCS for node {k}!");
         p.error_printf(codes::BAD_PARM, text.as_bytes());
+    }
+}
+
+/// `-v` after §4: what the classifier made of each region at the watched vertex.
+fn tell_watched(p: &mut Process, laid: &Laid<'_>, labels: &[i32], v: usize) {
+    let a = laid.atlas;
+    let n = a.ninputs();
+    let x = laid.inputs(v).to_vec();
+    let all = laid.told(v);
+    let wide = |v: f64| f("%8.4f", v);
+    for (k, (e, found, class)) in all.iter().enumerate() {
+        let (Some([far, density, own]), Some(c)) = (found, class) else {
+            continue;
+        };
+        let mean = f64::from(a.mean[c * n]);
+        let text = format!(
+            "#@# vno={v} n={k} annot={} in={} mu={}; cvar={};  d={}; det={}; proj={}; pl={}; ppost={}; prior={}\n",
+            a.region[*e],
+            wide(f64::from(x[0])),
+            wide(mean),
+            wide(f64::from(a.covariance[c * n * n])),
+            wide(mean - f64::from(x[0])),
+            wide(f64::from(a.determinant[*c])),
+            wide(*far),
+            wide(*density),
+            wide(*own),
+            wide(f64::from(a.prior[*e])),
+        );
+        p.put_out(text.as_bytes());
+    }
+    if n == 2 {
+        let (name, index) = p.annotation_to_name(labels[v]);
+        let text = format!(
+            "v {v}: inputs ({}, {}), label={} ({index}, {})\n",
+            f("%2.2f", f64::from(x[0])),
+            f("%2.2f", f64::from(x[1])),
+            lossy(&name),
+            labels[v],
+        );
+        p.put_out(text.as_bytes());
+        for (k, (e, found, class)) in all.iter().enumerate() {
+            let (name, _) = p.annotation_to_name(a.region[*e]);
+            let share = found.map_or(0.0, |f| f[2]);
+            let means = match class {
+                Some(c) => (a.mean[c * n..(c + 1) * n].iter())
+                    .map(|&m| format!("{} ", f("%2.2f", f64::from(m))))
+                    .collect(),
+                None => {
+                    p.note(&FS_1697, "-v: a region without a class told as having none");
+                    "none".to_owned()
+                }
+            };
+            let text = format!(
+                "label {} ({k}) [{}], p={}, means:\n{means}\n",
+                lossy(&name),
+                a.region[*e],
+                f("%2.4f", share),
+            );
+            p.put_out(text.as_bytes());
+        }
+    }
+}
+
+/// `-v` after each step: the watched vertex's region.
+fn tell_region(p: &mut Process, s: &Settings, labels: &[i32]) {
+    if let Some(v) = s.watched {
+        let (name, _) = p.annotation_to_name(labels[v as usize]);
+        p.put_out(format!("vertex {v}: label {}\n", lossy(&name)).as_bytes());
     }
 }
 
@@ -717,11 +785,17 @@ fn label(
         }
         p.flush();
         labels = alone.iter().map(|a| a.region).collect();
+        if let Some(v) = s.watched {
+            tell_watched(p, &laid, &labels, v as usize);
+        }
+        tell_region(p, s, &labels);
         shares = Some(alone.iter().map(|a| a.share).collect::<Vec<_>>());
         marks.mark("each vertex alone");
         among_neighbours(p, s, &laid, &mut labels, &what)?;
+        tell_region(p, s, &labels);
         marks.mark("with the neighbours");
         small_islands(p, s, &laid, &mut labels, &shape.area);
+        tell_region(p, s, &labels);
         marks.mark("the small islands");
     }
     if let Some((_, prefix)) = s.snapshots.as_ref().filter(|(n, _)| *n != 0) {
@@ -729,8 +803,12 @@ fn label(
         snapshot(p, &atlas, &labels, &what, &name)?;
     }
     mode_filter(p, &out, &mut labels, &shape.rings, s.filter);
+    tell_region(p, s, &labels);
     marks.mark("the mode filter");
     by_cortex(p, s, &laid, out.table.as_ref(), &mut labels)?;
+    if s.cortex.is_some() {
+        tell_region(p, s, &labels);
+    }
     out.of = labels;
     p.put_out(&with("writing output to ", output, "...\n"));
     if out.write(p, &surface, &beside(output, place))? != 0 {

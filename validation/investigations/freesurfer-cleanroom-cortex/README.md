@@ -20,8 +20,7 @@ Every command inside a memory box (`scripts/orchestration/boxed.sh 8 ...`), with
 ## Results (the reference machine, relay 45, 2026-12-25)
 
 - **recon-all's 36 recorded calls** (six heads, two hemispheres, three atlases): every vertex, the colours and every line.
-- **`heads.py changed`**: 12 of 12 FreeSurfer's. **The probe**: every call and sixty atlases drawn at random, but one call on an atlas
-  cut short, where FreeSurfer prints a line more before it crashes.
+- **`heads.py changed`**: 12 of 12 FreeSurfer's. **The probe**: every call, and sixty atlases drawn at random.
 - By default a difference always names its defect. On recon-all's calls one can show: FS-1685 (the small islands' likelihoods cut to
   whole numbers) changed 0 to 6 vertices of some 120,000.
 - Peak memory 240 MB, FreeSurfer's 1,120 MB (recon-all's log).

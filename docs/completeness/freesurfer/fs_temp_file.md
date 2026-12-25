@@ -10,7 +10,7 @@ edited by hand.
 |---|---|---|---|---|---|
 | the call without the options below | fs_temp_file.cpp | same | `fs_temp_file --base .` | same |  |
 
-## Options (5 of 5)
+## Options (7 of 7)
 
 | Item | In the source | Replica | The call, or what is open | Clean room | How near, or what it says |
 |---|---|---|---|---|---|
@@ -19,3 +19,5 @@ edited by hand.
 | `-b` (word) | fs_temp_file.cpp:18 | same | `fs_temp_file -b .` | same |  |
 | `--base` (word) | fs_temp_file.cpp:18 | same | `fs_temp_file --base .` | same |  |
 | `--scratch` | fs_temp_file.cpp:19 | same | `fs_temp_file --scratch` | same |  |
+| `-h` | its help | same | `fs_temp_file -h` | same |  |
+| `--help` | its help | same | `fs_temp_file --help` | same |  |

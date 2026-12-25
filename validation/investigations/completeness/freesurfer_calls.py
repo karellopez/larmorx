@@ -233,6 +233,9 @@ CALLS: dict[str, tuple[Hand, ...]] = {
     "mri_convert": H("volumes", "-i in.mgz -o out.mgz", "--input_volume in.mgz --output_volume out.mgz"),
 }  # fmt: skip
 
+#: Defects where FreeSurfer reads past a volume's voxels or a surface's vertices.
+OUTSIDE = {"FS-53", "FS-1258"}
+
 #: What FreeSurfer itself says it does not do, which larmorx repeats: no sign that larmorx lacks something.
 ITS_OWN = ("hips is not supported",)
 

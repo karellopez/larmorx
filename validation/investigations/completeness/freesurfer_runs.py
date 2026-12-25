@@ -38,7 +38,7 @@ USAGE = r"\b(?:ru_\w+|[us]timesec|elapsedtime\w*)\s+\S+"
 #: What changes from run to run in a program's messages beyond ``files.LOG_MASKS``: a process number, the peak
 #: memory, the kernel, a clock seed, the processor time.
 MASKS = (
-    r"(?<=fs-check-version-test-)\d+", r"(?<=reg0\.)\d+",
+    r"(?<=fs-check-version-test-)\d+", r"(?<=reg0\.)\d+", r"(?<=mni152reg\.)\d+",
     r"(?<=PlatformVersion: )\S+", r"(?<=TimeStamp: )\S+", r"(?i)(?<=seed )\d{9,}", r"(?i)(?<=seed: )\d{9,}",
     r"(?<=ppid )\d+", r"(?<=SynthSeed  )\d+", r"(?<=mri_dtrans )\S+", r"(?<=distance volumes t=)\S+", r"(?m)(?<=\bt = )[\d.e+-]+$", r"(?<=vno = 0, t = )[\d.e+-]+", r"(?m)(?<=^valid   : )-?\d+", USAGE, r"(?i)(?<=heap usage = )\d+", r"(?i)\d+\.\d+ (?=sec|min|ms|msec|hours)", r"(?m)^(?:real|user|sys)\s.*$", r"(?<=\()\d+ (?=ms)",
 )  # fmt: skip

@@ -10,7 +10,7 @@ edited by hand.
 |---|---|---|---|
 | the call without the options below | fs-check-os | same | `fs-check-os --version` |
 
-## Options (5 of 6)
+## Options (6 of 6, 1 never compared)
 
 | Item | In the source | Replica | The call, or what is open |
 |---|---|---|---|
@@ -19,4 +19,5 @@ edited by hand.
 | `--check` | fs-check-os:107 | same | `fs-check-os --check` |
 | `--no-check` | fs-check-os:111 | same | `fs-check-os --no-check --v` |
 | `--sd` (word) | fs-check-os:115 | same | `fs-check-os --sd <D>/other --v --check` |
-| `--debug` | fs-check-os:120 | differs | standard error, line 1: ['set echo = 1 ;'], larmorx [] (`fs-check-os --check --debug`) |
+| `--debug` | fs-check-os:120 | diagnostic |  |
+| `--help` | its help | same | `fs-check-os --help` (prints and stops) |

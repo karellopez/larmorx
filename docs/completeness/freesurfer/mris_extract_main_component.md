@@ -6,6 +6,6 @@ edited by hand.
 
 ## The call itself (1 of 1)
 
-| Item | In the source | Replica | The call, or what is open |
-|---|---|---|---|
-| the call without the options below | mris_extract_main_component.cpp | same | `mris_extract_main_component tri.surf tri.main` |
+| Item | In the source | Replica | The call, or what is open | On a whole head |
+|---|---|---|---|---|
+| the call without the options below | mris_extract_main_component.cpp | same | `mris_extract_main_component tri.surf tri.main` | yes: `mris_extract_main_component lh.pieces.nofix lh.main` |

@@ -147,6 +147,8 @@ oracle-output cache.
 | the structures moved onto the image by an affine of their own (`ca/moved.rs`; the least squares' matrix summed and inverted once a structure: FREE) | `specs/freesurfer-mri-ca-register.md` §4.9a | 43 |
 | the atlas smoothed by a Gaussian (`ca/gaussian.rs`), scaled by other subjects' histograms (`ca/acquisition.rs`; `label_scales.dat` is read from FreeSurfer's installation, never shipped) and by the image's (`ca/sequence.rs`) | §5.20, §5.19, §5.17 | 43 |
 | the hypointensities found once more (`ca/wmsa.rs`), the aqueduct (`ca/aqueduct.rs`), the input weighted by its second derivative (`ca/laplacian.rs`) | §5.9, §5.14, §5.2 | 43 |
+| the expanded ventricles' own start: every voxel's part of a cost sixteen at a time, one alignment for the two renormalisations (`ca/ventricles.rs`; FREE) | §5.18 | 45 |
+| cortex well inside a surface (`ca/interior.rs`: the surface's interior and the distances from it), the temporal lobe's thin white matter (`ca/lobe.rs`; compared with nothing: FreeSurfer crashes) | §5.9, §5.5; `specs/freesurfer-filter.md` §33, `specs/freesurfer-surfio.md` §118, §154.7 | 45 |
 | the atlas's brightness by example, list and FLASH equation, the input scaled (`mri_em_register`'s `em/change.rs`, `em/flash.rs`, `em/intensity.rs`), its histogram matched, resampled (the library's `volume/`) | §4.2 | 42 |
 
 Observed in FreeSurfer's runs, where the spec does not say it (HANDOFF 282 to 300): the means' smoothing and their
@@ -182,3 +184,26 @@ official program (`validation/investigations/freesurfer-cleanroom-canorm/`), thr
 
 Observed in FreeSurfer's runs, where the spec does not say it: HANDOFF 385 to 398 (the relay's `HANDOFF-canorm.md`); the main ones in
 `validation/investigations/freesurfer-cleanroom-canorm/README.md`.
+
+## `mris_ca_label` (`src/cortex/`)
+
+**Clean-room implementation. No FreeSurfer code was used.**
+
+A fifth program-level clean room, on FreeSurfer's surface atlases: FreeSurfer 8.2.0's `mris_ca_label` (every vertex of a
+cortical surface given its region), written from [`specs/mris_ca_label.md`](../../specs/mris_ca_label.md) by the same
+clean-room chain (relay 45, 2026-12-25) under the same rules as above. Also used: `specs/freesurfer-surfio.md` (§16, §22, §58, §80,
+§81, §94, §103, §116, §122, §124, §142.3, §148.1, §152.2), the clean room of FreeSurfer's surfaces (`crates/larmorx-fs-surf`), the open probe
+`validation/investigations/freesurfer-mris-ca-label-probe/`, recon-all's recorded annotations and logs, and black-box runs of the
+official program (`validation/investigations/freesurfer-cleanroom-cortex/`), through the oracle-output cache.
+
+| Piece | Spec | Relay |
+|---|---|---|
+| the command line, the help (`cortex/cli.rs`, `cortex/help.txt`: the program's own text, printed by it), the run and its messages, `-ml-annot` (`cortex/program.rs`) | §1, §3, §7, §8 | 45 |
+| the atlas in flat lists, its covariances made usable and solved once (`cortex/gcs.rs`; FREE) | §2 | 45 |
+| the atlas's spheres and the nearest of their vertices, by cells in one flat list (`cortex/nodes.rs`; FREE) | §3.4 | 45 |
+| the mean curvature and the principal directions, one decomposition a vertex (`cortex/bend.rs`; FREE) | §3.2 | 45 |
+| the likelihoods: a region's class and the logarithms known from the start, a neighbour's share looked up once a vertex, every vertex judged beforehand on all threads and again only where a label it depends on has changed (`cortex/work.rs`; FREE) | §4, §5 | 45 |
+| the islands, the mode filter on the vertices that can change, the cortex label (`cortex/work.rs`, `cortex/program.rs`) | §6, §7 | 45 |
+| curvature and annotation files (`cortex/files.rs`; GIFTI's labels through `larmorx-fs-surf`) | `specs/freesurfer-surfio.md` §81, §122, §124 | 45 |
+
+Observed in FreeSurfer's runs, where the spec does not say it: HANDOFF 403 and later (the relay's `HANDOFF-cortex.md`).

@@ -123,6 +123,8 @@ A run that fails raises `RuntimeError` with the program's messages, and a missin
 | `-vent-fix <steps> <most> <n>` | `options` | the ventricles grown into the unlabelled holes beside them: at most `steps` steps (below 1: no limit) and about `most` voxels, through 6, 18 or 26 neighbours (`n` 1, 2 or 3) |
 | `-sa-vent-fix <steps> <most> <n> <in> <mask> <out>` | (command line only) | the same on a file of labels, and nothing else |
 | `-wmsa` | `options` | white matter hypointensities found once more: deep white matter as dark as they are, then three growths. The atlas needs classes of both sides' hypointensities (78, 79) and caudates; recon-all's has them of no side |
+| `-surf <folder> <name>` | `options` | with `-wmsa`: cortex more than 1.5 mm inside `<folder>/lh.<name>` or `rh.<name>` that is as dark as the hypointensities becomes one first |
+| `-tl <atlas>` | `options` | the thin white matter of the temporal lobe labelled with an atlas of its own. FreeSurfer's program always crashes in this step, so no result of its exists to compare with |
 | `-sa-aqueduct <labels> <image> <out>` | (command line only) | the aqueduct (label 540) found in a file of labels, from the fourth ventricle to the third, and nothing else |
 | `-f` | `options` | the head weighted by its second derivative along its gradient, written as `filtered.mgz` with the weights (`lap.mgz`), and nothing else; the exit status is 1, as FreeSurfer's |
 | `-e 1` | `options` | white matter beside a pallidum that is nearer to it in brightness becomes it; cortex and white matter made again at their edges |
@@ -145,9 +147,8 @@ Options without an effect in FreeSurfer 8.2.0 (`-pthresh`, `-niter`, `-no_old_re
 `-nobigventricles`, `-debug_voxel`, `-debug_node`, `-debug_prior`, `-debug_label`, `-v`) are accepted with
 FreeSurfer's messages. `-l` ends the command with FreeSurfer's message that it is not supported.
 
-**Not supported yet**, each ending the command with a message and exit status 1: several inputs (and
-`-normpd`), `-surf`, `-tl`, and `-bigventricles` together with `-align` and a linear transform.
-recon-all's classic stream uses none of them.
+**Not supported yet**, ending the command with a message and exit status 1: several inputs (and `-normpd`, which
+needs two). The only atlas of FreeSurfer's that asks for several is `wmsa_new_eesmith.gca`; recon-all does not use it.
 
 ### Examples of `mri_ca_label`
 
@@ -187,16 +188,23 @@ behaviour where it has one ([the register](upstream-defects.md)). recon-all's ca
   leaves the first subject out of an average. Here such labels keep their intensities, and every subject counts.
 - **FS-1438, FS-1439**: `-sa-aqueduct`. FreeSurfer crashes without a third or fourth ventricle, and writes past a short
   colour table. Here the aqueduct ends, and the table is made longer.
-- **FS-1440**: `-tl`. FreeSurfer's program always crashes. Here the option is not supported yet.
+- **FS-1440**: `-tl`. FreeSurfer's program always crashes. Here the step that its text describes is done.
+- **FS-1804**: `-bigventricles` with `-align` and a linear transform. FreeSurfer lays the atlas's ventricles on the
+  image's by their distances, but multiplies the atlas's own by a number it never sets (0 in its runs). Here they count.
+- **FS-608**: `-wmsa -surf` with a surface that lies outside the volume. FreeSurfer ends for want of memory. Here the
+  message says why.
 - **FS-291**: `-f`. FreeSurfer reads any head as one of bytes. Here a head of another type is refused.
 - **FS-01**: FreeSurfer writes a zero byte after the text of an error. Here there is none.
 
-A file that is no atlas ends the command with a message. FreeSurfer's program crashes on some of them.
+- **FS-339**: a file that is no atlas. FreeSurfer's program crashes on some of them. Here the command ends with a message.
+
+At its end the command names on standard error the defects that changed something in this run.
 
 ## Speed and memory
 
 First measurements on one head (ds005454), beside many other jobs on the machine (2026-12-23): 15, 10 and
 8 seconds at 1, 4 and 8 threads, where FreeSurfer's program takes about half an hour at any thread count.
-The two will be timed in turns on a machine doing nothing else.
+The two will be timed in turns on a machine doing nothing else. With a linear transform in the morph's place
+(`-align`, ds000005, 4 threads, 2026-12-25): 34 seconds, FreeSurfer's program two hours.
 
 The clean room's peak memory is about 1.0 GiB, FreeSurfer's 2.0 GiB.

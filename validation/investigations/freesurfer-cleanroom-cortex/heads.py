@@ -174,34 +174,33 @@ def one(name: str, args: argparse.Namespace) -> tuple[bool, str]:
     )
 
 
+def lines(src: Path, last: str, ours: subprocess.CompletedProcess) -> tuple[list[str], list[str]]:
+    """recon-all's recorded lines of the call that wrote ``last``, and ours: standard output without the names of the
+    folders and the time."""
+    err, _ = probe.split_notices(ours.stderr)
+    said = [s for s in said_in_log(src, "mris_ca_label", last) if s and s not in err.splitlines()]
+
+    def kept(all_: list[str]) -> list[str]:
+        return [probe.mask(s) for s in all_ if "surface from" not in s and "output to" not in s]
+
+    return kept(said), kept(ours.stdout.splitlines())
+
+
 def recorded(head: str, args: argparse.Namespace) -> tuple[bool, str]:
     """recon-all's six calls on a head."""
     off, src = [], subject(head)
     for hemi in ("lh", "rh"):
         for name, atlas in ATLASES.items():
             cwd = inputs(root() / f"recorded-{head}", head, hemi, None)
-            argv = words(CALL, hemi, atlas)
-            p = candidate(args.candidate, "reproduce", argv, cwd)
-            what = difference(
-                src / "label" / f"{hemi}.{name}.annot", cwd.parent / "label" / f"{hemi}.out.annot"
-            )
+            p = candidate(args.candidate, "reproduce", words(CALL, hemi, atlas), cwd)
+            made = cwd.parent / "label" / f"{hemi}.out.annot"
+            what = difference(src / "label" / f"{hemi}.{name}.annot", made)
             if p.returncode or what:
                 off.append(f"{hemi}.{name}: status {p.returncode}, {what}")
-            err, _ = probe.split_notices(p.stderr)
-            log = said_in_log(src, "mris_ca_label", f"{hemi}.{name}.annot")
-            log = [
-                s
-                for s in log
-                if s
-                and s not in err.splitlines()
-                and "surface from" not in s
-                and "output to" not in s
-            ]
-            mine = [
-                s for s in p.stdout.splitlines() if "surface from" not in s and "output to" not in s
-            ]
-            if [probe.mask(s) for s in log] != [probe.mask(s) for s in mine]:
-                first = next((f"{a!r} / {b!r}" for a, b in zip(log, mine, strict=False) if probe.mask(a) != probe.mask(b)), "one is longer")  # fmt: skip
+            theirs, ours = lines(src, f"{hemi}.{name}.annot", p)
+            if theirs != ours:
+                pairs = zip(theirs, ours, strict=False)
+                first = next((f"{a!r} / {b!r}" for a, b in pairs if a != b), "one is longer")
                 off.append(f"{hemi}.{name}: the lines ({first})")
             shutil.rmtree(cwd.parents[1])
     return (

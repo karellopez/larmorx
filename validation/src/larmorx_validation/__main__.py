@@ -79,6 +79,7 @@ PARITY_MODULES = {
     "freesurfer-mri-em-register-clean-room": "freesurfer_mri_em_register",
     "freesurfer-mri-ca-label-clean-room": "freesurfer_mri_ca_label",
     "freesurfer-mri-ca-normalize-clean-room": "freesurfer_mri_ca_normalize",
+    "freesurfer-mris-ca-label-clean-room": "freesurfer_mris_ca_label",
     "freesurfer-talairach": "freesurfer_talairach",
     "freesurfer-file-names": "freesurfer_file_names",
     "freesurfer-binarize": "freesurfer_binarize",

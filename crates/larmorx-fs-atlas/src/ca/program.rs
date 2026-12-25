@@ -6,7 +6,7 @@ use std::io::Write;
 use std::sync::Mutex;
 use std::time::Instant;
 
-use larmorx_core::defects::{FS_332, FS_500, FS_1426, FS_1440, FS_2191, UpstreamDefects};
+use larmorx_core::defects::{FS_332, FS_339, FS_500, FS_1426, FS_1440, FS_2191, UpstreamDefects};
 use larmorx_fs_core::mri::types;
 use larmorx_fs_core::mri::volume::Mri;
 use larmorx_fs_core::process::codes;
@@ -495,6 +495,13 @@ fn read_atlas(p: &mut Process, name: &[u8], place: &Place, what: &str) -> Result
         line(p, t);
     }
     read.map_err(|e| {
+        if e.message.ends_with(crate::gca::NO_PRIORS) {
+            p.note(&FS_339, "a file that is no atlas");
+            if p.mode().reproduce() {
+                p.flush();
+                return End::Status(139);
+            }
+        }
         p.errno = e.errno;
         p.error_printf(codes::BAD_FILE, &e.message);
         fatal(p, codes::NO_FILE, what, name)

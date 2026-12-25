@@ -95,7 +95,7 @@ _WHY = {
 BY_DEFAULT = {name: why for why, names in _WHY.items() for name in names}
 #: ... and both modes.
 ALWAYS = {
-    "not-an-atlas": "a file that is no atlas ends the program with a message; FreeSurfer crashes",
+    "not-an-atlas": "FS-339: a file that is no atlas ends the program with a message; FreeSurfer crashes after lines that depend on its bytes",
 }
 
 

@@ -2183,6 +2183,41 @@ def test_mri_ca_normalize_clean_room_needs_no_more_memory_than_freesurfer(tmp_pa
     )
 
 
+@pytest.mark.parametrize("atlas", ["aparc", "aparc.a2009s"])
+def test_mris_ca_label_clean_room_needs_no_more_memory_than_freesurfer(tmp_path, atlas):
+    """FreeSurfer's ``mris_ca_label`` on a recorded head as recon-all calls it, on one thread, against its clean room
+    through the Python entry point on eight (2026-12-25)."""
+    suite = pytest.importorskip("larmorx_validation.parity.freesurfer_mris_ca_label")
+    if why := suite.available():
+        pytest.skip(why)
+    if not Path("/usr/bin/time").is_file():
+        pytest.skip("/usr/bin/time was not found")
+    heads = suite.heads()
+    argv = heads.words(heads.CALL, "lh", heads.ATLASES[atlas])
+    official = heads.probe.workspace() / heads.probe.FS_HOME / "bin" / suite.TOOL
+    env = heads.environment()
+
+    def fresh(d: Path):
+        def reset() -> None:
+            heads.inputs(d, "ds000005", "lh", None)
+
+        reset()
+        return reset
+
+    o_dir, l_dir = tmp_path / "freesurfer", tmp_path / "larmorx"
+    code, fs_mib = _original_peak([str(official), *argv], env, "freesurfer", fresh(o_dir), o_dir / "sub/scripts",
+                                  heads.probe.POLICY.volatile, "freesurfer")  # fmt: skip
+    assert code == 0
+    cmd = [sys.executable, "-m", "larmorx", "--n-threads", "8", "freesurfer", suite.TOOL, *argv]
+    ours = dict(os.environ) | {k: env[k] for k in ("SUBJECTS_DIR", "FREESURFER_HOME")}
+    code, mib, entry, _ = larmorx_peak(cmd, ours, l_dir / "sub/scripts", fs_mib, fresh(l_dir))
+    assert code == 0
+    print(f"mris_ca_label {atlas}: larmorx {mib:.1f} MiB, FreeSurfer {fs_mib:.1f}")
+    assert mib <= allowance(fs_mib, entry), (
+        f"mris_ca_label {atlas}: larmorx {mib:.0f} MiB, FreeSurfer {fs_mib:.0f} MiB, the entry point {entry:.1f} MiB"
+    )
+
+
 # --- fMRIPrep's confound estimation ----------------------------------------------------------------
 
 #: The confounds' part (2026-11-12): fMRIPrep's ``acompcor``, ``tcompcor``, ``dvars`` and

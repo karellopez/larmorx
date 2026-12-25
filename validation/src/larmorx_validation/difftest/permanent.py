@@ -142,6 +142,7 @@ SUITES: dict[str, tuple[str, str]] = {
     "tedana-t2smap-replica": ("tedana-t2smap", "replica"),
     "freesurfer-talairach": ("freesurfer-talairach", "clean-room"),
     "freesurfer-mri-ca-normalize-clean-room": ("freesurfer-mri-ca-normalize", "clean-room"),
+    "freesurfer-mris-ca-label-clean-room": ("freesurfer-mris-ca-label-clean-room", "clean-room"),
     **{
         f"workbench-{name}": (f"workbench-{name}", "replica")
         for name in (

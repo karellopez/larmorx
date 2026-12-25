@@ -95,12 +95,16 @@ fn run_metric(ctx: &mut Context<'_>) -> Result<(), OpError> {
     if metric != Metric::Demons && moving.size().iter().any(|&n| n < 4) {
         let what = "an axis of the second image has fewer than 4 voxels";
         if !ctx.fix() {
-            ctx.notices.add(&defects::ANTS_235, format!("{what}: an error, as in ANTs"));
+            ctx.notices
+                .add(&defects::ANTS_235, format!("{what}: an error, as in ANTs"));
             return Err(OpError::crash(format!(
                 "larmorx: {op}: the number of pixels along a direction is less than 4 (ANTs aborts: ITK's metric computes a gradient, which nothing here uses)"
             )));
         }
-        ctx.notices.add(&defects::ANTS_235, format!("{what}: ANTs ends here, for a gradient the metric's value does not use"));
+        ctx.notices.add(
+            &defects::ANTS_235,
+            format!("{what}: ANTs ends here, for a gradient the metric's value does not use"),
+        );
     }
     let floor = IndexFloor::new(ctx.notices.mode());
     let (value, warnings) = image_metric(

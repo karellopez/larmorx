@@ -356,20 +356,43 @@ fn passes(
         let order = p.compute_permutation(n as i32)?;
         let (mut changed, mut examined) = (0, 0);
         let mut next = vec![false; n];
+        // each vertex judged on the labels as they are now; one is judged again only when a label it depends on has
+        // changed by the time its turn comes
+        let several = |v: usize| laid.atlas.regions(laid.place[v] as usize).len() > 1;
+        let guess: Vec<i32> = (0..n)
+            .into_par_iter()
+            .with_min_len(256)
+            .map(|v| {
+                if look[v] && several(v) {
+                    laid.best(labels, v)
+                } else {
+                    labels[v]
+                }
+            })
+            .collect();
+        let mut old = vec![false; n];
         for v in order {
             let v = v as usize;
             if !look[v] {
                 continue;
             }
             examined += 1;
-            if laid.atlas.regions(laid.place[v] as usize).len() <= 1 {
+            if !several(v) {
                 continue;
             }
-            let to = laid.best(labels, v);
+            let to = if old[v] {
+                laid.best(labels, v)
+            } else {
+                guess[v]
+            };
             if to != labels[v] {
                 labels[v] = to;
                 changed += 1;
                 next[v] = true;
+                old[v] = true;
+                for &w in laid.rings.within(v, 2) {
+                    old[w as usize] = true;
+                }
             }
         }
         p.put_out(format!("{pass:03}: {changed:6} changed, {examined} examined...\n").as_bytes());
@@ -448,8 +471,9 @@ fn mode_filter(p: &mut Process, a: &Annotation, labels: &mut [i32], rings: &Ring
     let index = |r: i32| table.get(&r).copied().unwrap_or(-1);
     let most = labels.iter().map(|&l| index(l)).max().unwrap_or(-1).max(0);
     let (mut done, mut changed) = (0, 0);
+    let mut look = vec![true; labels.len()];
     while done < passes {
-        changed = filter(labels, rings, index, most);
+        changed = filter(labels, rings, index, most, &mut look);
         if changed == 0 {
             break;
         }

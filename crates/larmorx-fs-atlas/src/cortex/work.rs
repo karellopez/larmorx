@@ -251,22 +251,130 @@ impl<'a> Laid<'a> {
         sum
     }
 
+    /// The logarithm of region `other`'s share beside entry `e` in direction `d`.
+    #[inline]
+    fn beside(&self, e: usize, d: u8, other: i32) -> f64 {
+        let a = self.atlas;
+        let k = DIRECTIONS * e + usize::from(d);
+        let seen = a.beside[k] as usize..a.beside[k + 1] as usize;
+        (a.other[seen.clone()].iter())
+            .position(|&o| o == other)
+            .map_or(NEVER, |i| self.log_share[seen.start + i])
+    }
+
     /// The likeliest of the regions of `v`'s place among its neighbours, its present one first.
+    ///
+    /// Of what a neighbour adds only the share of `v`'s own region changes with the region tried: the rest is looked
+    /// up once, and added in the order of [`Laid::likelihood`], to the same bits.
     pub fn best(&self, labels: &[i32], v: usize) -> i32 {
-        let mut region = labels[v];
-        let mut most = self.likelihood(labels, v, region);
-        for e in self.atlas.regions(self.place[v] as usize) {
-            let r = self.atlas.region[e];
-            if r == labels[v] {
+        let near = self.rings.within(v, 1);
+        let present = labels[v];
+        let mut parts = [Part::NOTHING; MOST];
+        if near.len() > MOST {
+            return self.best_of_many(labels, v);
+        }
+        let x = self.inputs(v);
+        for (part, &w) in parts.iter_mut().zip(near) {
+            let w = w as usize;
+            let around = self.rings.within(w, 1);
+            if around.len() > MOST {
+                return self.best_of_many(labels, v);
+            }
+            let regions = self.atlas.regions(self.place[w] as usize);
+            let Some(e) = regions
+                .into_iter()
+                .find(|&e| self.atlas.region[e] == labels[w])
+            else {
+                continue;
+            };
+            let c = self.class[e];
+            if c == NONE {
                 continue;
             }
-            let l = self.likelihood(labels, v, r);
+            let c = c as usize;
+            part.entry = e as u32;
+            part.own = -0.5 * f64::from(self.far(x, c)) - self.half[c];
+            part.n = around.len() as u8;
+            let directions = &self.direction[self.rings.places(w, 1)];
+            for (k, (&u, &d)) in around.iter().zip(directions).enumerate() {
+                if u as usize == v {
+                    (part.at, part.direction) = (k as u8, d);
+                } else {
+                    part.log[k] = self.beside(e, d, labels[u as usize]);
+                }
+            }
+        }
+        let likelihood = |region: i32| -> f64 {
+            let mut sum = 0f64;
+            sum += self.part(v, region, x, |w| labels[w as usize]);
+            for part in &parts[..near.len()] {
+                sum += if part.entry == NONE {
+                    NEVER
+                } else {
+                    let e = part.entry as usize;
+                    let mut log = part.log;
+                    log[usize::from(part.at)] = self.beside(e, part.direction, region);
+                    let mut around = 0f64;
+                    for l in &log[..usize::from(part.n)] {
+                        around += l;
+                    }
+                    part.own + (around + self.log_prior[e])
+                };
+            }
+            sum
+        };
+        self.largest(v, present, likelihood)
+    }
+
+    /// The region of `v`'s place with the largest likelihood, `present` first of equal ones.
+    fn largest(&self, v: usize, present: i32, likelihood: impl Fn(i32) -> f64) -> i32 {
+        let mut region = present;
+        let mut most = likelihood(present);
+        for e in self.atlas.regions(self.place[v] as usize) {
+            let r = self.atlas.region[e];
+            if r == present {
+                continue;
+            }
+            let l = likelihood(r);
             if l > most {
                 (most, region) = (l, r);
             }
         }
         region
     }
+
+    /// [`Laid::best`] of a vertex with more neighbours than it has room for.
+    fn best_of_many(&self, labels: &[i32], v: usize) -> i32 {
+        self.largest(v, labels[v], |r| self.likelihood(labels, v, r))
+    }
+}
+
+/// The most neighbours of a vertex that [`Laid::best`] has room for.
+const MOST: usize = 12;
+
+/// What a neighbour adds to a vertex's likelihoods.
+#[derive(Clone, Copy)]
+struct Part {
+    /// Its region's entry; [`NONE`] for one that cannot be there.
+    entry: u32,
+    /// How many neighbours it has, which of them the vertex is, and in which direction.
+    n: u8,
+    at: u8,
+    direction: u8,
+    /// Its own density.
+    own: f64,
+    log: [f64; MOST],
+}
+
+impl Part {
+    const NOTHING: Part = Part {
+        entry: NONE,
+        n: 0,
+        at: 0,
+        direction: 0,
+        own: 0.0,
+        log: [0.0; MOST],
+    };
 }
 
 /// The surface's pieces of one region each (region 0 left out): their vertices, breadth first, from the first vertex
@@ -380,12 +488,14 @@ pub fn islands(
 
 /// §7.2: one pass of the mode filter over the regions' table indices; how many vertices changed.
 ///
-/// `index`: a region's place in the table; `most`: the largest index in use.
+/// `index`: a region's place in the table; `most`: the largest index in use; `look`: the vertices to judge, on return
+/// those that a next pass can change (one near a vertex that changed).
 pub fn filter(
     labels: &mut [i32],
     rings: &Rings,
     index: impl Fn(i32) -> i32 + Sync,
     most: i32,
+    look: &mut Vec<bool>,
 ) -> usize {
     let own: Vec<i32> = labels
         .par_iter()
@@ -396,6 +506,13 @@ pub fn filter(
         .into_par_iter()
         .with_min_len(1024)
         .map_init(Vec::<(i32, u32, i32)>::new, |counts, v| {
+            if !look[v] {
+                return labels[v];
+            }
+            let around = rings.within(v, rings.used(v));
+            if own[v] >= 0 && around.iter().all(|&w| own[w as usize] == own[v]) {
+                return labels[v];
+            }
             counts.clear();
             let near = rings.within(v, rings.used(v)).iter().map(|&w| w as usize);
             for w in near.chain([v]) {
@@ -418,7 +535,16 @@ pub fn filter(
             best.1
         })
         .collect();
-    let changed = labels.iter().zip(&next).filter(|(a, b)| a != b).count();
+    let differs = |v: usize| labels[v] != next[v];
+    let changed = (0..labels.len()).filter(|&v| differs(v)).count();
+    *look = (0..labels.len())
+        .into_par_iter()
+        .with_min_len(4096)
+        .map(|v| {
+            let around = rings.within(v, rings.used(v));
+            differs(v) || around.iter().any(|&w| differs(w as usize))
+        })
+        .collect();
     labels.copy_from_slice(&next);
     changed
 }

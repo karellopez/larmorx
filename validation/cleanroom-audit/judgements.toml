@@ -800,6 +800,33 @@ judgement = "a slip without weight: behaviour of two other programs, seen from o
 
 # ------------------------------------------------- the verdicts, per clean-room original
 
+[[access]]
+agent = "ad76bd7fc8dd75924"
+line = 35
+time = "2026-12-24T21:21:40Z"
+declared = "no"
+shown = "the second clean-room chain's general brief (fs-cleanroom-2/BRIEF.md, 124 lines), the sizes of two others and the script that cleans the environment"
+nature = "a brief written by the orchestrator that serves several clean-room chains: the task, what is closed, how to check with black-box runs, how a part runs; its own chain's brief orders it at its beginning (fs-cleanroom-3/BRIEF-cont.md: `Your brief is the second chain's library briefs, read in this order`)"
+judgement = "no slip: ordered by its own brief; the text names closed places and no program's method, and no file of FreeSurfer's source (judged by the orchestrator from the call and its whole output, batch 176, 2026-12-25)"
+
+[[access]]
+agent = "ad76bd7fc8dd75924"
+line = 39
+time = "2026-12-24T21:21:42Z"
+declared = "no"
+shown = "the second clean-room chain's briefs for the volume and the file functions (fs-cleanroom-2/BRIEF-volume.md and BRIEF-io.md, 142 lines)"
+nature = "a brief written by the orchestrator that serves several clean-room chains: the task, what is closed, how to check with black-box runs, how a part runs; its own chain's brief orders it at its beginning (fs-cleanroom-3/BRIEF-cont.md: `Your brief is the second chain's library briefs, read in this order`)"
+judgement = "no slip: ordered by its own brief; the text names closed places and no program's method, and no file of FreeSurfer's source (judged by the orchestrator from the call and its whole output, batch 176, 2026-12-25)"
+
+[[access]]
+agent = "a67dc33f1caddf1a2"
+line = 37
+time = "2026-12-24T22:24:26Z"
+declared = "no"
+shown = "the second clean-room chain's general brief (fs-cleanroom-2/BRIEF.md, 124 lines)"
+nature = "a brief written by the orchestrator that serves several clean-room chains: the task, what is closed, how to check with black-box runs, how a part runs; its own chain's brief allows and orders it (fs-cleanroom-5/BRIEF.md: `What you may read of other chains`)"
+judgement = "no slip: ordered by its own brief; the text names closed places and no program's method, and no file of FreeSurfer's source (judged by the orchestrator from the call and its whole output, batch 176, 2026-12-25)"
+
 [verdict]
 "AFNI/tshift" = "clean: no agent with access to AFNI's source or the replica's code wrote its algorithms; one declared exposure (AFNI-26: 9 lines of the GPL replica and 2 of the register, all restating behaviour the spec gave) and the integration agent's 9 lines of plumbing"
 "AFNI/automask" = "clean (names of restricted files, build caches and black-box runs only)"
@@ -827,12 +854,13 @@ judgement = "a slip without weight: behaviour of two other programs, seen from o
 "FreeSurfer/mri_ca_register" = "clean: FreeSurfer's mri_ca_register written as one whole program (the program-level clean room the user decided on 2026-12-10, a trial) from specs/freesurfer-mri-ca-register.md, the open comparison tool and black-box runs of FreeSurfer 8.2.0's official programs; no content of FreeSurfer's source, of the replica (track A's fs.gca and its probe) or of a document written from the source seen; two slips declared by the implementer, neither of restricted content: a search printed one line of the defect register (FS-1401's row, which the spec states in behaviour terms) and a line naming track A's relay, and a process listing printed the command lines of track A's running probe (names only)"
 "FreeSurfer/mri_em_register" = "clean: FreeSurfer's mri_em_register written as one whole program by one implementer in one relay (2026-12-23) from specs/freesurfer-mri-em-register.md and specs/mri_em_register.md, the open comparison tool and black-box runs of FreeSurfer 8.2.0's official program; its implementer made no restricted access and declared no slip; no content of FreeSurfer's source, of the replica (track C's) or of a document written from the source seen"
 "FreeSurfer/mri_ca_label" = "clean: FreeSurfer's mri_ca_label written as one whole program by one implementer in one relay (2026-12-23) from specs/mri_ca_label.md, the open comparison tool and black-box runs of FreeSurfer 8.2.0's official program; no content of FreeSurfer's source, of the replica or of a document written from the source seen; one slip declared: a search printed the notice of a closed page, nothing of its content"
-"FreeSurfer/fs-surf" = "clean: FreeSurfer's surfaces and their files (larmorx-fs-surf), written by the library clean room's chain (its relays 8 and 9, 2026-12-23) from specs/freesurfer-surfio.md and black-box runs of FreeSurfer's compiled functions (the prebuilt probe) and official programs; no content of FreeSurfer's source or of the replicas seen; the spec writer's answers in the chain's notes were read whole by the orchestrator: behaviour and pointers into the specifications only"
+"FreeSurfer/mri_ca_normalize" = "clean: FreeSurfer's mri_ca_normalize written as one whole program by one implementer in one relay (the second chain's relay 44, 2026-12-24) from specs/mri_ca_normalize.md, the open comparison tool and black-box runs of FreeSurfer 8.2.0's official program; no content of FreeSurfer's source, of the replica or of a document written from the source seen"
+"FreeSurfer/fs-surf" = "clean: FreeSurfer's surfaces and their files (larmorx-fs-surf), written by the library clean room's chain (its relays 8 to 13, 2026-12-23 and 24) and the fifth chain (relays 1 to 3) from specs/freesurfer-surfio.md and black-box runs of FreeSurfer's compiled functions (the prebuilt probe) and official programs; no content of FreeSurfer's source or of the replicas seen; the spec writer's answers in the chain's notes were read whole by the orchestrator: behaviour and pointers into the specifications only"
 "FreeSurfer/fs-talairach" = "clean: the classic stream's Talairach registration (talairach_avi and the Washington University programs it runs), a clean room only by the user's decision of 2026-11-12: its behaviour spec specs/freesurfer-talairach.md was written by the same chain from black-box runs of the installed programs, their help and messages, and public documents, its judging rule decided by the orchestrator before any code, then the program from that spec (relays 1 to 3, 2026-12-22); no source, script or binary content of the programs was opened (two slips judged below: library names, one line of an unrelated note)"
-"FreeSurfer/fs-volumes" = "clean: FreeSurfer's volume programs (getfullpath, fs_temp_file, mri_info, lta_convert, mri_add_xform_to_header, mri_make_uchar, mri_mask, AntsN4BiasFieldCorrectionFs, AntsDenoiseImageFs, mri_pretess, mri_binarize, mri_edit_wm_with_aseg, mris_calc, mri_segstats, mri_concat, mri_normalize, mri_segment, mri_fill and mri_cc so far), written by the fourth clean-room chain from the behaviour specs of the same names (specs/), the library clean room's crates, larmorx's own port of ITK's filters (Apache-2.0) and black-box runs of FreeSurfer 8.2.0's official programs; no content of FreeSurfer's source or of the replicas seen"
-"FreeSurfer/fs-surfaces" = "clean: FreeSurfer's surface programs (mris_inflate; mris_sphere and mris_place_surface being completed), by the library clean room's chain (its relay 10, 2026-12-23) and the fifth chain from specs/freesurfer-mris-inflate.md, specs/mris_inflate.md and their like, the crate larmorx-fs-surf and black-box runs of FreeSurfer 8.2.0's official programs; no content of FreeSurfer's source or of the replicas seen; the spec writer's answers in the chain's notes were read whole by the orchestrator: behaviour and pointers into the specifications only"
-"Workbench/commands" = "clean: the commands of Connectome Workbench's wb_command (seven of thirteen so far), by one chain (relay 1, 2026-12-23 and 24) from specs/wb-*.md and black-box runs of the official program 2.2.1; no content of Workbench's, Qt's or the replica's source seen; the spec writer's answers and the judge that compares by value name behaviour only"
-"MSM/surface-registration" = "clean: a method of larmorx's own, used where fMRIPrep runs MSM and no port of it, written by one chain (relays 1 to 3, 2026-12-23 and 24) from published papers, its own experiments and docs/msm-patents.md's limits; no source of MSM_HOCR, newMSM, FastPD, ELC or QPBO, none of FreeSurfer's and no replica was opened; MSM and FreeSurfer were run as their authors' programs, for comparison only"
+"FreeSurfer/fs-volumes" = "clean: FreeSurfer's volume programs (getfullpath, fs_temp_file, mri_info, lta_convert, mri_add_xform_to_header, mri_make_uchar, mri_mask, AntsN4BiasFieldCorrectionFs, AntsDenoiseImageFs, mri_pretess, mri_binarize, mri_edit_wm_with_aseg, mris_calc, mri_segstats, mri_concat, mri_normalize, mri_segment, mri_fill, mri_cc, mri_convert and mri_vol2vol so far), written by the fourth clean-room chain from the behaviour specs of the same names (specs/), the library clean room's crates, larmorx's own port of ITK's filters (Apache-2.0) and black-box runs of FreeSurfer 8.2.0's official programs; no content of FreeSurfer's source or of the replicas seen"
+"FreeSurfer/fs-surfaces" = "clean: FreeSurfer's surface programs (mris_inflate, mris_sphere and mris_place_surface; mris_register being written), by the library clean room's chain (its relays 10 to 13, 2026-12-23 and 24) and the fifth chain from specs/freesurfer-mris-inflate.md, specs/mris_inflate.md and their like, the crate larmorx-fs-surf and black-box runs of FreeSurfer 8.2.0's official programs; no content of FreeSurfer's source or of the replicas seen; the spec writer's answers in the chain's notes were read whole by the orchestrator: behaviour and pointers into the specifications only"
+"Workbench/commands" = "clean: the commands of Connectome Workbench's wb_command (the thirteen that fMRIPrep has interfaces for), by one chain (relays 1 and 2, 2026-12-23 and 24) from specs/wb-*.md and black-box runs of the official program 2.2.1; no content of Workbench's, Qt's or the replica's source seen; the spec writer's answers and the judge that compares by value name behaviour only"
+"MSM/surface-registration" = "clean: a method of larmorx's own, used where fMRIPrep runs MSM and no port of it, written by one chain (relays 1 to 5, 2026-12-23 to 25) from published papers, its own experiments and docs/msm-patents.md's limits; no source of MSM_HOCR, newMSM, FastPD, ELC or QPBO, none of FreeSurfer's and no replica was opened; MSM and FreeSurfer were run as their authors' programs, for comparison only"
 "tedana/t2smap" = "clean: seven clean relays wrote it from specs/t2smap.md and black-box runs of tedana; no content of tedana's source or of the replica seen before or during the work (names, builds, black-box runs of the replica program and licence files only; one declared slip of another family: the header bytes of the PyPI larmorx-nc program); its shared runs with the replica (23.5 % of tokens, read at the merge of 2026-11-12) are tedana's observable texts (messages, log locations, the help, dataset_description.json) written through the same main-package APIs (argparse, the defect notices, PyError)"
 
 # ------------------------------------------------- what the evidence cannot see
@@ -1010,3 +1038,39 @@ agent = "a0d46d3d6075419d9"
 commit = "f09be5a01"
 what = "the crate's own author (relay 3 of the chain that writes larmorx's own surface registration): Surface registration: the test's check sum of the new search"
 judgement = "the implementer's own work: every access of this agent was read by its kind (none of a closed family: neither MSM_HOCR's, newMSM's, FastPD's, ELC's or QPBO's source nor FreeSurfer's or a replica's); its sources are papers, patents, public data and sMRIPrep's settings (Apache-2.0); MSM ran as its authors' program only"
+
+[[edit]]
+agent = "orchestrator"
+commit = "5c3415e6b"
+what = "the orchestrator's own merge of the library clean room's branch (relay 12: mris_sphere) into main: both sides had changed crates/larmorx-fs-surfaces/PROVENANCE.md (what is left out) and the orchestrator put mris_sphere's new sentence before mris_place_surface's; three files of larmorx-fs-surf Git joined by itself; a surface that a test had left in the crate's folder (`rot`) was taken out"
+judgement = "a merge resolution without a line of its own: of the 214 clean-room files the commit changes against a parent, every line of the result stands in one of its two parents (compared line by line, 2026-12-25); no algorithmic content. The orchestrator has seen restricted material and writes no clean-room code"
+
+[[edit]]
+agent = "orchestrator"
+commit = "7624604ab"
+what = "the orchestrator's own merge of the fifth clean-room chain's branch (relay 2: mris_place_surface) into main; the one clean-room file that both sides had changed is crates/larmorx-fs-surfaces/PROVENANCE.md, which Git joined by itself"
+judgement = "a merge without a line of its own: of the 250 clean-room files the commit changes against a parent, every line of the result stands in one of its two parents (compared line by line, 2026-12-25). The orchestrator has seen restricted material and writes no clean-room code"
+
+[[edit]]
+agent = "orchestrator"
+commit = "6918bd76b"
+what = "the library clean room's own merge of main into its branch (its relay 13, agent ad76bd7fc8dd75924, transcript line 694, 2026-12-24T23:35:55Z: `git commit` in its own folder, the second of the commit's date, its hash printed on the next line), not the orchestrator's: the audit names the first session in which the hash appears"
+judgement = "a clean-room implementer's merge of published work into its own branch; every line stands in one of its two parents (compared line by line, 2026-12-25); the orchestrator did not touch it"
+
+[[edit]]
+agent = "ab0d7e7d10710b32a"
+commit = "2764ba2e8"
+what = "the crate's own author (relay 5 of the chain that writes larmorx's own surface registration): Random testing of the surface registration: what must hold whatever is drawn (no original to agree with); a voxel that is not a number is no lesion"
+judgement = "the implementer's own work: none of the agent's 118 calls until this audit names a closed place (MSM_HOCR's, newMSM's, FastPD's, ELC's or QPBO's source, FreeSurfer's source, a replica's crate or a finding written from a source), searched in every call's text by the orchestrator, and the audit's own scan found none; MSM ran as its authors' program only"
+
+[[edit]]
+agent = "ab0d7e7d10710b32a"
+commit = "8d9e4bae8"
+what = "the crate's own author (relay 5 of the chain that writes larmorx's own surface registration): Surface registration: surfaces that are no sphere, maps that say nothing and prices beyond numbers are refused in words"
+judgement = "the implementer's own work: none of the agent's 118 calls until this audit names a closed place (MSM_HOCR's, newMSM's, FastPD's, ELC's or QPBO's source, FreeSurfer's source, a replica's crate or a finding written from a source), searched in every call's text by the orchestrator, and the audit's own scan found none; MSM ran as its authors' program only"
+
+[[edit]]
+agent = "ab0d7e7d10710b32a"
+commit = "df0741fe1"
+what = "the crate's own author (relay 5 of the chain that writes larmorx's own surface registration): Surface registration: every part of a call in its own threads (the change of the triangles and a lesion's weight ran beside them); its memory and threads tested on a surface twice a head's"
+judgement = "the implementer's own work: none of the agent's 118 calls until this audit names a closed place (MSM_HOCR's, newMSM's, FastPD's, ELC's or QPBO's source, FreeSurfer's source, a replica's crate or a finding written from a source), searched in every call's text by the orchestrator, and the audit's own scan found none; MSM ran as its authors' program only"

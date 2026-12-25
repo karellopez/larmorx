@@ -482,3 +482,43 @@ fn threads_and_widths() {
         }
     }
 }
+
+/// Where no target is found, and where no error is left, FreeSurfer prints numbers that are none, with the sign x86-64 gives them: `-nan`,
+/// on every processor (ARM's have no sign: GitHub, 2026-12-25; `larmorx_fs_core::sse`).
+#[test]
+fn numbers_that_are_none() {
+    let dir = tempfile::tempdir().expect("a folder");
+    make(dir.path());
+    let nothing_found = format!(
+        "{WHITE} --n_averages 1 --first-peak-d1 --first-peak-d2 --stopmask @brain.mgh --white_border_low 300 --white_border_hi 301"
+    );
+    let calls = [
+        (
+            nothing_found.as_str(),
+            vec![
+                "mean border=-nan, ",
+                "[0.0 (%-nan)->0.0 (%-nan))]",
+                "mean absolute distance = -nan +- -nan",
+                "rms=-nan",
+                "rms =  -nan/ -nan, ",
+            ],
+        ),
+        (
+            "--fit @lh.orig @brain.mgh @lh.outer 0.3 0 0 1 1 @lh.out",
+            vec!["001: dt: 0.5000, sse=0.0, rms=0.000 (-nan%)"],
+        ),
+    ];
+    for (words, said) in calls {
+        let (status, told, _) = run(dir.path(), words, Reproduce);
+        assert_eq!(status, 0, "{words}");
+        for said in said {
+            assert!(told.contains(said), "{words}: no line says {said:?}");
+        }
+        let bare = told.replace("-nan", "");
+        let other = bare.lines().find(|l| l.contains("nan"));
+        assert_eq!(
+            other, None,
+            "{words}: a number that is none without its sign"
+        );
+    }
+}

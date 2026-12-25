@@ -21,3 +21,10 @@ models), nor other agents' scratch folders. The inputs were:
 
 | Piece | Spec | Relay |
 |---|---|---|
+| `mris_fix_topology`: the command line, `options.rs`; the way in, `mod.rs`, `defects.rs`; the statistics, `learn.rs`, `statistics.rs` | `specs/mris_fix_topology.md` §1 to §3; `specs/freesurfer-surfio.md` | 1 |
+| The edge table, `table.rs`; the crossing of two arcs, `arcs.rs`; the bench and its patches, `bench.rs`, `patch.rs`; the first orders, `clusters.rs` | `specs/mris_fix_topology.md` §4 step 7, §4b; `specs/freesurfer-surfio.md` §36 | 1 |
+| A patch smoothed and fitted, `moves.rs`; its fitness, `fitness.rs`, `distance.rs`, `bend.rs`, `grid.rs` | `specs/mris_fix_topology.md` §4c; `specs/freesurfer-volume.md` §18; `specs/freesurfer-surfio.md` §113 | 1 |
+| The search, `search.rs`, `draws.rs`; the corrected surface, `corrected.rs`, `correct.rs`; `-save`'s files, `save.rs` | `specs/mris_fix_topology.md` §4 steps 1 and 5 to 7, §4d, §4e, §4g; `specs/freesurfer-core.md` §9 | 1 |
+
+Where the specs leave a rounding, an order or a tie open, the official program's runs decided it: one term of the fitness at a time, one
+defect at a time, and the surfaces `-save` leaves (`validation/investigations/freesurfer-cleanroom-topology/`).

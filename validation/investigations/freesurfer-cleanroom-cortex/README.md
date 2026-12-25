@@ -83,3 +83,8 @@ is compared too. Whole runs on real heads (`heads.py whole`), every file, the lo
 | sub-02, functional, begun with the scanner's coordinates, 9 parameters | 40.0 | 2.1 | 1.2 | 0.8 |
 | sub-16, functional, begun with an array | 33.1 | 1.9 | 1.0 | 0.8 |
 | sub-CTS203, T2-weighted, begun with `mri_coreg` | 152.6 | 7.8 | 3.2 | 2.1 |
+
+On the same threads (`--threads`, which FreeSurfer's script gives to `mri_coreg` alone; load 29 to 37): sub-01 begun with `mri_coreg` 59.8 s and 2.2 s on four threads, 55.1 and
+1.8 s on eight; sub-CTS203's T2-weighted image 87.1 and 4.1 s on four, 77.2 and 10.7 s on eight (this image waits for the memory when others use it: 2.1 s in a calmer
+moment). 1,929 cases drawn at random (`difftest --tools freesurfer-bbregister-clean-room,freesurfer-mri-segreg-clean-room,freesurfer-tkregister2-clean-room`, half
+an hour): no difference.

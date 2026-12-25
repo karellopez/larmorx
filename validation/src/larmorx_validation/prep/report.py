@@ -128,6 +128,10 @@ def _functional(rows: Sequence[Mapping[str, Any]]) -> list[str]:
             "replica reproduce",
         ): "### The functional runs without a field map, the chain from the raw run",
         (True, "clean-room fix"): "### The same chain, larmorprepx's defaults",
+        (
+            False,
+            "between",
+        ): "### The functional runs, fMRIPrep against itself (its second recordings)",
     }
     lines: list[str] = []
     for (chain, mode), title in titles.items():

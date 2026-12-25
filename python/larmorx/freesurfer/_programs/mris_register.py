@@ -13,7 +13,16 @@ import numpy as np
 from larmorx._defects import UpstreamDefectsName
 from larmorx._replica import ImplementationName, RoundingName
 from larmorx.freesurfer import _engine
-from larmorx.freesurfer._engine import Argument, PathLike, Program, ProgramResult, SurfaceLike
+from larmorx.freesurfer._engine import (
+    AnnotationLike,
+    Argument,
+    LabelLike,
+    PathLike,
+    Program,
+    ProgramResult,
+    SurfaceLike,
+    TransformLike,
+)
 from larmorx.freesurfer.formats import Surface
 
 __all__ = ["MrisRegisterResult", "mris_register"]
@@ -21,56 +30,71 @@ __all__ = ["MrisRegisterResult", "mris_register"]
 PROGRAM = Program(
     "mris_register",
     (
+        Argument("single_subject", "-1", "flag"),
         Argument("curv", "-curv", "flag", off="-nocurv"),
-        Argument("averages", "-a", "int"),
-        Argument("steps", "-n", "int"),
-        Argument("tol", "-tol", "float"),
-        Argument("no_rotation", "-norot", "flag"),
+        Argument("inflated", "-inflated", "flag", off="-noinflated"),
+        Argument("nosulc", "-nosulc", "flag"),
+        Argument("norot", "-norot", "flag"),
         Argument("min_degrees", "-min_degrees", "float"),
         Argument("max_degrees", "-max_degrees", "float"),
-        Argument("angles", "-nangles", "int"),
+        Argument("nangles", "-nangles", "int"),
+        Argument("sigmas", "-sigma", "float", many=True),
+        Argument("scales", "-multi_scale", "int"),
+        Argument("averages", "-A", "int"),
+        Argument("steps", "-N", "int"),
+        Argument("tol", "-tol", "float"),
+        Argument("corr", "-corr", "float"),
         Argument("dist", "-dist", "float"),
+        Argument("area", "-area", "float"),
         Argument("parea", "-parea", "float"),
         Argument("nlarea", "-nlarea", "float"),
-        Argument("area", "-area", "float"),
         Argument("spring", "-spring", "float"),
-        Argument("correlation", "-corr", "float"),
-        Argument("sigma", "-sigma", "float", many=True),
-        Argument("remove_negative", "-remove_negative", "int"),
-        Argument("jacobian", "-jacobian", "values", out=True),
-        Argument("no_sulc", "-nosulc", "flag"),
-        Argument("inflated", "-inflated", "flag", off="-noinflated"),
-        Argument("inflated_name", "-infname", "str"),
-        Argument("curv0", "-curv0", "str"),
-        Argument("curv1", "-curv1", "str"),
-        Argument("sulc", "-sulc", "str"),
-        Argument("curv2", "-curv2", "str"),
-        Argument("features", "-nsurfaces", "int"),
-        Argument("original", "-O", "str"),
-        Argument("canonical", "-canon", "str"),
-        Argument("start", "-sreg", "str"),
-        Argument("rotate", "-rotate", "float float float"),
-        Argument("reverse", "-reverse", "flag"),
-        Argument("trinarize", "-trinarize", "float"),
-        Argument("median", "-median", "flag"),
-        Argument("nonorm", "-nonorm", "flag"),
-        Argument("neighbors", "-vnum", "int int"),
-        Argument("nbrs", "-nbrs", "int"),
-        Argument("subject", "-1", "flag"),
-        Argument("subject_surface", "-surf2", "str"),
-        Argument("map_scale", "-s", "float"),
-        Argument("keep_label", "-keep-label", "file"),
-        Argument("scales", "-multi_scale", "int"),
-        Argument("keep_topology", "-topology", "flag"),
-        Argument("varying_smoothness", "-vsmooth", "flag"),
         Argument("laplacian", "-lap", "float"),
-        Argument("search", "-search", "flag"),
-        Argument("momentum", "-m", "float"),
-        Argument("adaptive", "-adaptive", "flag"),
+        Argument("distances", "-vnum", "float float"),
+        Argument("nbrs", "-nbrs", "int"),
+        Argument("map_scale", "-S", "float"),
         Argument("dt", "-dt", "float"),
         Argument("dt_inc", "-dt_inc", "float"),
         Argument("dt_dec", "-dt_dec", "float"),
         Argument("error_ratio", "-error_ratio", "float"),
+        Argument("momentum", "-M", "float"),
+        Argument("lm", "-lm", "flag"),
+        Argument("search", "-search", "flag"),
+        Argument("adaptive", "-adaptive", "flag"),
+        Argument("topology", "-topology", "flag"),
+        Argument("remove_negative", "-remove_negative", "int"),
+        Argument("jacobian", "-jacobian", "values", out=True),
+        Argument("annotation", "-annot", "annotation"),
+        Argument("keep_label", "-keep-label", "label"),
+        Argument("held_label", "-L", "label file str"),
+        Argument("held_label_weight", "-E", "float"),
+        Argument("rotate", "-rotate", "float float float"),
+        Argument("rotation", "-reg", "transform"),
+        Argument("reverse", "-reverse", "flag"),
+        Argument("start", "-sreg", "file"),
+        Argument("inflated_name", "-infname", "str"),
+        Argument("sulc_name", "-sulc", "str"),
+        Argument("sphere_name", "-canon", "str"),
+        Argument("original", "-O", "str"),
+        Argument("curv0", "-curv0", "str"),
+        Argument("curv1", "-curv1", "str"),
+        Argument("curv2", "-curv2", "str"),
+        Argument("surf0", "-surf0", "str"),
+        Argument("surf1", "-surf1", "str"),
+        Argument("surf2", "-surf2", "str"),
+        Argument("nsurfaces", "-nsurfaces", "int"),
+        Argument("median", "-median", "flag"),
+        Argument("nonorm", "-nonorm", "flag"),
+        Argument("trinarize", "-trinarize", "float"),
+        Argument("nonmax", "-nonmax", "flag"),
+        Argument("curvature", "-C", "file"),
+        Argument("overlays", "-overlay", "str int", many=True),
+        Argument("distance_overlays", "-distance", "str int", many=True),
+        Argument("overlay_folder", "-overlay-dir", "str"),
+        Argument("overlay_weight", "-ocorr", "float"),
+        Argument("frames", "-addframe", "int int float float", many=True),
+        Argument("initial", "-init", "flag"),
+        Argument("vsmooth", "-vsmooth", "flag"),
         Argument("surface", None, "surface"),
         Argument("template", None, "file"),
         Argument("output", None, "surface", out=True, main=True),
@@ -87,7 +111,7 @@ class MrisRegisterResult(ProgramResult):
     output
         The registered sphere.
     jacobian
-        How much larger every vertex's area became.
+        How much larger each vertex's area became.
     log, messages, implementation
         :class:`~larmorx.freesurfer.ProgramResult`'s: what the program printed, and which one ran.
     """
@@ -101,195 +125,234 @@ def mris_register(
     template: PathLike,
     output: PathLike | None = None,
     *,
+    single_subject: bool = False,
     curv: bool | None = None,
+    inflated: bool | None = None,
+    nosulc: bool = False,
+    norot: bool = False,
+    min_degrees: float | None = None,
+    max_degrees: float | None = None,
+    nangles: int | None = None,
+    sigmas: Sequence[float] = (),
+    scales: int | None = None,
     averages: int | None = None,
     steps: int | None = None,
     tol: float | None = None,
-    no_rotation: bool = False,
-    min_degrees: float | None = None,
-    max_degrees: float | None = None,
-    angles: int | None = None,
+    corr: float | None = None,
     dist: float | None = None,
+    area: float | None = None,
     parea: float | None = None,
     nlarea: float | None = None,
-    area: float | None = None,
     spring: float | None = None,
-    correlation: float | None = None,
-    sigma: Sequence[float] = (),
-    remove_negative: int | None = None,
-    jacobian: PathLike | bool = False,
-    no_sulc: bool = False,
-    inflated: bool | None = None,
-    inflated_name: str | None = None,
-    curv0: str | None = None,
-    curv1: str | None = None,
-    sulc: str | None = None,
-    curv2: str | None = None,
-    features: int | None = None,
-    original: str | None = None,
-    canonical: str | None = None,
-    start: str | None = None,
-    rotate: tuple[float, float, float] | None = None,
-    reverse: bool = False,
-    trinarize: float | None = None,
-    median: bool = False,
-    nonorm: bool = False,
-    neighbors: tuple[int, int] | None = None,
-    nbrs: int | None = None,
-    subject: bool = False,
-    subject_surface: str | None = None,
-    map_scale: float | None = None,
-    keep_label: PathLike | None = None,
-    scales: int | None = None,
-    keep_topology: bool = False,
-    varying_smoothness: bool = False,
     laplacian: float | None = None,
-    search: bool = False,
-    momentum: float | None = None,
-    adaptive: bool = False,
+    distances: tuple[float, float] | None = None,
+    nbrs: int | None = None,
+    map_scale: float | None = None,
     dt: float | None = None,
     dt_inc: float | None = None,
     dt_dec: float | None = None,
     error_ratio: float | None = None,
+    momentum: float | None = None,
+    lm: bool = False,
+    search: bool = False,
+    adaptive: bool = False,
+    topology: bool = False,
+    remove_negative: int | None = None,
+    jacobian: PathLike | bool = False,
+    annotation: AnnotationLike | None = None,
+    keep_label: LabelLike | None = None,
+    held_label: tuple[LabelLike, PathLike, str] | None = None,
+    held_label_weight: float | None = None,
+    rotate: tuple[float, float, float] | None = None,
+    rotation: TransformLike | None = None,
+    reverse: bool = False,
+    start: PathLike | None = None,
+    inflated_name: str | None = None,
+    sulc_name: str | None = None,
+    sphere_name: str | None = None,
+    original: str | None = None,
+    curv0: str | None = None,
+    curv1: str | None = None,
+    curv2: str | None = None,
+    surf0: str | None = None,
+    surf1: str | None = None,
+    surf2: str | None = None,
+    nsurfaces: int | None = None,
+    median: bool = False,
+    nonorm: bool = False,
+    trinarize: float | None = None,
+    nonmax: bool = False,
+    curvature: PathLike | None = None,
+    overlays: Sequence[tuple[str, int]] = (),
+    distance_overlays: Sequence[tuple[str, int]] = (),
+    overlay_folder: str | None = None,
+    overlay_weight: float | None = None,
+    frames: Sequence[tuple[int, int, float, float]] = (),
+    initial: bool = False,
+    vsmooth: bool = False,
     n_threads: int = 1,
     implementation: ImplementationName = "auto",
     rounding: RoundingName = "auto",
     upstream_defects: UpstreamDefectsName = "fix",
 ) -> MrisRegisterResult:
-    """FreeSurfer's ``mris_register``: moves a subject's spherical surface until its folds lie on those
-    of an average brain.
+    """FreeSurfer's ``mris_register``: moves the vertices of a subject's sphere so that its folding
+    lies on that of an atlas, the average of many subjects.
 
-    The sphere is turned as a whole to where the sulcal depth fits the average one best; then its
-    vertices move along it, coarsely first, so that the sulcal depth and after it the curvature of
-    the smoothed white surface fit the atlas's maps at four widths of blurring, while the distances
-    and areas of the cortex change as little as possible. recon-all runs it once a hemisphere on
-    ``?h.sphere`` and FreeSurfer's folding atlas, which gives ``?h.sphere.reg``: the parcellations
-    and every map between subjects go through it. Beside the sphere it reads the subject's
-    ``?h.sulc`` and ``?h.smoothwm``.
+    The sphere is first turned as a whole to where the subject's folds meet the atlas's best; then
+    the vertices move on it, from the large folds to the small ones: the inflated surface's
+    curvature, the sulcal depth and the curvature of the smoothed white surface, each blurred less
+    and less, held together by the distances and areas of the subject's own surface. All of these
+    are read from the sphere's folder.
+
+    recon-all runs it once a hemisphere with FreeSurfer's atlas of 40 subjects; ``?h.sphere.reg``,
+    the result, is what ``mri_surf2surf`` and the labels of the cortex use.
 
     Parameters
     ----------
     surface
-        The subject's sphere; its name says the hemisphere (``lh.sphere``), and its folder holds the
-        subject's other surfaces.
+        The subject's sphere, in its folder with the other surfaces; its name says the hemisphere.
     template
-        The atlas: a TIFF file with a page for every map (FreeSurfer's ``?h.folding.atlas...tif``),
-        or a volume with a slice for each.
+        The atlas (a ``.tif`` of FreeSurfer's), or another subject's sphere with ``single_subject``.
     output
         The registered sphere. Without a name it comes back in memory.
+    single_subject
+        ``-1``. The template is another subject's sphere, beside its other surfaces.
     curv
-        ``-curv``, ``-nocurv``. The curvature of the smoothed white surface as the second feature
-        (as without it).
-    averages
-        ``-a``. How many times the first steps at each width are averaged over neighbours (1024).
-    steps
-        ``-n``. The steps at each number of averages (25); 0: the first rotation alone.
-    tol
-        ``-tol``. How little the error must fall for a stage to end (0.5).
-    no_rotation
-        ``-norot``. Without the first rotation.
+        ``-curv``, ``-nocurv``. Ends with the curvature of the smoothed white surface (it does).
+    inflated
+        ``-inflated``, ``-noinflated``. Begins with the inflated surface's curvature, or not.
+    nosulc
+        ``-nosulc``. Neither turns the sphere as a whole nor uses the sulcal depth: the last surface
+        alone.
+    norot
+        ``-norot``. Does not turn the sphere as a whole first.
     min_degrees
-        ``-min_degrees``. The first rotation's smallest step in degrees (0.5).
+        ``-min_degrees``. The smallest angle of that search (0.5).
     max_degrees
-        ``-max_degrees``. The largest angle looked at, in degrees, with 0 in the middle (64).
-    angles
-        ``-nangles``. How many angles are looked at around the best at a time (8).
+        ``-max_degrees``. Its largest angle (64).
+    nangles
+        ``-nangles``. The angles tried on each side at every scale (8).
+    sigmas
+        ``-sigma``. The blurs of the maps, one after the other (4, 2, 1 and 0.5 mm). As many as
+        wanted.
+    scales
+        ``-multi_scale``. Registers so many times, the rounds between with distances over ten rings.
+    averages
+        ``-A``. Over how many neighbours the movement is averaged at first (1024).
+    steps
+        ``-N``. The steps of each round (25); 0: only the turn as a whole.
+    tol
+        ``-tol``. The tolerance: how small a gain ends a round (0.5).
+    corr
+        ``-corr``. The weight of the folding (1).
     dist
-        ``-dist``. The weight of the distances (5).
+        ``-dist``. The weight of the distances between neighbours (5).
+    area
+        ``-area``. The weight of the folded triangles' areas (0).
     parea
         ``-parea``. The weight of the triangles' areas (0.2; 0.1 once any weight is given).
     nlarea
         ``-nlarea``. The weight of a term that pushes folded triangles apart (1).
-    area
-        ``-area``. The weight of the folded triangles' areas (0).
     spring
-        ``-spring``. The weight of springs between neighbours (0; 0.5 for the last feature).
-    correlation
-        ``-corr``. The weight of the fit to the atlas (1; a twentieth of it for the last feature).
-    sigma
-        ``-sigma``. A width of blurring in pixels of the atlas's maps, in place of 4, 2, 1 and 0.5;
-        up to ten. As many as wanted.
+        ``-spring``. The weight of springs between neighbours (0).
+    laplacian
+        ``-lap``. The weight of a smooth movement (0).
+    distances
+        ``-vnum``. The distances that are compared: over so many rings of neighbours, and so many
+        vertices a ring.
+    nbrs
+        ``-nbrs``. How many rings of neighbours the vertices next to each other are.
+    map_scale
+        ``-S``. With ``single_subject``: the size of the other subject's maps over 256 columns (1).
+    dt
+        ``-dt``. The size of a step (0.9).
+    dt_inc
+        ``-dt_inc``. The growth of an adaptive step (1).
+    dt_dec
+        ``-dt_dec``. Its cut (1).
+    error_ratio
+        ``-error_ratio``. The rise of the error at which it is cut (1.1).
+    momentum
+        ``-M``. Steps with this momentum.
+    lm
+        ``-lm``. Each step's length is searched for (it is).
+    search
+        ``-search``. Each step's length is searched for by halving.
+    adaptive
+        ``-adaptive``. Steps that grow while the error falls.
+    topology
+        ``-topology``. No step that folds a triangle.
     remove_negative
-        ``-remove_negative``. 0 leaves the triangles that stay folded (1).
+        ``-remove_negative``. Smooths away the triangles that are still folded at the end (1), or
+        not (0).
     jacobian
-        ``-jacobian``. How much larger every vertex's area became. ``True``: in memory.
-    no_sulc
-        ``-nosulc``. Without the sulcal depth and the first rotation.
-    inflated
-        ``-inflated``, ``-noinflated``. The curvature of the inflated surface (``?h.inflated.H``) as
-        the first feature.
-    inflated_name
-        ``-infname``. The inflated surface's name; its curvature ``?h.<name>.H`` is the first
-        feature.
-    curv0
-        ``-curv0``. The file of the inflated surface's curvature, without the hemisphere
-        (``inflated.H``).
-    curv1
-        ``-curv1``. The file of the sulcal depth, without the hemisphere (``sulc``).
-    sulc
-        ``-sulc``. The same as ``-curv1``.
-    curv2
-        ``-curv2``. The file of the last feature, in place of the smoothed white surface's
-        curvature.
-    features
-        ``-nsurfaces``. The features end before this number (3).
-    original
-        ``-O``. The surface whose distances, areas and curvature are used, by its name without the
-        hemisphere (``smoothwm``).
-    canonical
-        ``-canon``. The canonical surface read, by its name without the hemisphere (``sphere``).
-    start
-        ``-sreg``. A surface of the same folder whose positions are the start.
+        ``-jacobian``. How much larger each vertex's area became. ``True``: in memory.
+    annotation
+        ``-annot``. An annotation: its medial wall takes no part.
+    keep_label
+        ``-keep-label``. Only the vertices of this label take part.
+    held_label
+        ``-L``. A label held at its place by a classifier (its file) under this name.
+    held_label_weight
+        ``-E``. The weight of that label (10,000).
     rotate
-        ``-rotate``. Turns the surface first by these angles in degrees.
+        ``-rotate``. Turns the sphere first, by three angles (degrees).
+    rotation
+        ``-reg``. Turns the sphere first, by the rotation of a transform.
     reverse
-        ``-reverse``. Mirrors the surface first, left to right.
-    trinarize
-        ``-trinarize``. Features that are files cut to -1, 0 and 1 at this size.
+        ``-reverse``. Mirrors the sphere first.
+    start
+        ``-sreg``. Starts from the positions of this sphere.
+    inflated_name
+        ``-infname``. The inflated surface's name in the folder (``inflated``); begins with it.
+    sulc_name
+        ``-sulc``. The sulcal depth's name in the folder (``sulc``).
+    sphere_name
+        ``-canon``. The canonical surface read, by its name without the hemisphere (``sphere``); its
+        radius is used.
+    original
+        ``-O``. The name of the surface whose distances and areas are kept (``smoothwm``).
+    curv0
+        ``-curv0``. Another file of values in the place of the inflated surface's curvature.
+    curv1
+        ``-curv1``. Another in the place of the sulcal depth.
+    curv2
+        ``-curv2``. Another in the place of the white surface's curvature.
+    surf0
+        ``-surf0``. With ``single_subject``: the surface whose curvature is the first map of the
+        other subject.
+    surf1
+        ``-surf1``. The same for the second map.
+    surf2
+        ``-surf2``. The same for the third map.
+    nsurfaces
+        ``-nsurfaces``. The features end before this number (3).
     median
         ``-median``. Features less their median, in place of their mean.
     nonorm
-        ``-nonorm``. Features as they are.
-    neighbors
-        ``-vnum``. How many rings of neighbours distances are drawn from, and how many vertices of
-        each.
-    nbrs
-        ``-nbrs``. How many rings around a vertex are in use before the registration (1).
-    subject
-        ``-1``. The template is another subject's sphere, whose folder holds its features, in place
-        of an atlas.
-    subject_surface
-        ``-surf2``. With ``subject``: the other subject's surface whose curvature is the last
-        feature (``smoothwm``).
-    map_scale
-        ``-s``. With ``subject``: the size of its maps over 256 columns (1).
-    keep_label
-        ``-keep-label``. A label: only its vertices are registered, the others stay where they are.
-    scales
-        ``-multi_scale``. So many registrations first, whose distances weigh five times less each
-        time, then as many less one with distances over ten rings.
-    keep_topology
-        ``-topology``. Each step moves one vertex after the other and turns no triangle over.
-    varying_smoothness
-        ``-vsmooth``. The distances weigh less, and the fit more, where a vertex's surroundings hold
-        their distances badly.
-    laplacian
-        ``-lap``. The weight of a term that lets neighbours move alike (0).
-    search
-        ``-search``. Each step's length is found by a binary search.
-    momentum
-        ``-m``. Steps with this momentum, each of one length.
-    adaptive
-        ``-adaptive``. Steps whose length grows and shrinks with the error.
-    dt
-        ``-dt``. The length of a step (0.9).
-    dt_inc
-        ``-dt_inc``. With adaptive steps: how a step grows after a good one (1).
-    dt_dec
-        ``-dt_dec``. With adaptive steps: how it shrinks after a bad one (1).
-    error_ratio
-        ``-error_ratio``. With adaptive steps: how much the error may grow before a step is taken
-        back (1.1).
+        ``-nonorm``. Leaves the values as they are.
+    trinarize
+        ``-trinarize``. Makes the values -1, 0 or 1, at this height.
+    nonmax
+        ``-nonmax``. Blurs the folding a little first (meant to keep its ridges alone: FS-1586).
+    curvature
+        ``-C``. Values read first; without an effect on the result.
+    overlays
+        ``-overlay``. Registers by this file of values, averaged so many times, instead of the
+        folding. As many as wanted.
+    distance_overlays
+        ``-distance``. The same with a map of distances. As many as wanted.
+    overlay_folder
+        ``-overlay-dir``. The folder of those files beside the surfaces' (``label``).
+    overlay_weight
+        ``-ocorr``. The weight of the overlays after it (1).
+    frames
+        ``-addframe``. Registers by one more map: its number, its place in the atlas, its weight and
+        the weight of its angles. As many as wanted.
+    initial
+        ``-init``. With several maps, registers twice.
+    vsmooth
+        ``-vsmooth``. Holds the vertices together where that matters most, not equally everywhere.
     n_threads
         The threads, 0 every processor. The result does not depend on it.
     implementation
@@ -305,7 +368,7 @@ def mris_register(
     Returns
     -------
     MrisRegisterResult
-        The registered sphere (``output``): the input's vertices and triangles, in the same order. A
+        The registered sphere (``output``), vertex for vertex the subject's, and ``jacobian``. A
         failure raises :class:`RuntimeError` with the program's messages.
     """
     return _engine.call(PROGRAM, MrisRegisterResult, locals())

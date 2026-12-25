@@ -44,6 +44,7 @@ sys.path.insert(0, str(REPO / "validation" / "src"))
 
 from larmorx_validation import oracle_cache  # noqa: E402
 from larmorx_validation.freesurfer_unit import FS_HOME, freesurfer_env  # noqa: E402
+from larmorx_validation.licence_words import REFUSED, refused  # noqa: E402
 from larmorx_validation.oracle_cache.store import workspace  # noqa: E402
 
 # FreeSurfer's result is undefined: FS-1083 (the clock's seed), FS-1084 (masks' names read past
@@ -141,7 +142,7 @@ def official_line(exe: Path, line: str, root: Path, k: int) -> str:
     if PRELOAD:
         env["LD_PRELOAD"] = PRELOAD
     # never a run whose licence check prints the licence file
-    if any(x.startswith("DIAG") or x.lower() == "diag" for x in env):
+    if refused([], env):
         raise SystemExit(f"case {k}: a diagnostic setting would print the licence file")
     d = (root / f"case-{k}").resolve()
     if d.exists():
@@ -165,8 +166,8 @@ def official_line(exe: Path, line: str, root: Path, k: int) -> str:
     i += 1 + ndirs
     nargs = int(t[i])
     args = [("" if h == "@" else bytes.fromhex(h).decode()) for h in t[i + 1 : i + 1 + nargs]]
-    if any("diag" in a.lower() for a in args):
-        raise SystemExit(f"case {k}: a diagnostic option would print the licence file")
+    if refused(args):
+        return REFUSED
     # FS-1083: a seed from the clock (the images' centres empty, no --seed, no --inittp): never
     # served from the cache
     never = ""
@@ -320,7 +321,9 @@ def main(argv: list[str] | None = None) -> int:
         h = hashlib.sha256()
         for c in official:
             h.update(c.encode() + b"\n")
-        print(f"golden OFFICIAL_SHA256 {h.hexdigest()} ({len(official)} cases)")
+        n = official.count(REFUSED)
+        said = f"{len(official)} cases" + (f", {n} NOT RUN: not the tests' value" if n else "")
+        print(f"golden OFFICIAL_SHA256 {h.hexdigest()} ({said})")
     if not len(official) == len(rep) == len(fix) == len(cases):
         raise SystemExit(
             f"line counts differ: official {len(official)}, reproduce {len(rep)}, fix {len(fix)}"
@@ -330,7 +333,7 @@ def main(argv: list[str] | None = None) -> int:
             for k, (c, (r, ids), (f, fids)) in enumerate(zip(official, rep, fix, strict=True)):
                 row = {"case": k, "official": c, "reproduce": r, "ids": ids, "fix": f, "fids": fids}
                 fh.write(json.dumps(row) + "\n")
-    equal = differ = skipped = skipped_same = not_ported = 0
+    equal = differ = skipped = skipped_same = not_ported = not_run = 0
     fix_differ, fix_unexplained, fix_ids, rep_ids = 0, 0, Counter(), Counter()
     hashed = hashlib.sha256()
     hashed_debug = hashlib.sha256()
@@ -341,6 +344,11 @@ def main(argv: list[str] | None = None) -> int:
         slow = k >= a.debug_cases
         if slow:
             hashed_debug.update(b"SLOW\n")
+        if c == REFUSED:
+            not_run += 1
+            hashed.update(b"NOT RUN\n")
+            hashed_debug.update(b"" if slow else b"NOT RUN\n")
+            continue
         if NOT_PORTED in r:
             not_ported += 1
             hashed.update(b"NOTPORTED\n")
@@ -383,6 +391,7 @@ def main(argv: list[str] | None = None) -> int:
         "skipped": skipped,
         "skipped_but_identical": skipped_same,
         "not_ported": not_ported,
+        "not_run": not_run,
         "reproduce_notices": dict(rep_ids),
         "fix_differ": fix_differ,
         "fix_differ_without_notice": fix_unexplained,

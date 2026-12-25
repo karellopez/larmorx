@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mri_surf2volseg and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mri_surf2volseg"
+title = "a segmentation completed by the surfaces and the regions of the cortex"
+does = "Gives the voxels of a segmentation the regions of the cortex, or of the white matter beneath it, from the surfaces."
+about = """
+Each voxel of the cortex takes the region of the surface's vertex that lies nearest (`label_cortex`), and each of the white matter that of the
+region above it, up to 5 mm away (`label_wm`). `fix_presurf_with_ribbon` makes the segmentation agree with the surfaces first.
+
+recon-all runs it five times a head: `aseg.mgz`, `aparc+aseg.mgz` and its two like, and `wmparc.mgz` are its results."""
+spec = "specs/mri_surf2volseg.md"
+records = ["freesurfer-mri-surf2volseg"]
+returns = "The segmentation (`output`)."
+subjects = true
+example = """
+r = lx.freesurfer.mri_surf2volseg(
+    "mri/aseg.mgz", label_cortex=True, n_threads=4, subjects_dir="derivatives/freesurfer",
+    lh_white="surf/lh.white", lh_pial="surf/lh.pial", lh_cortex_mask="label/lh.cortex.label", lh_annot=("label/lh.aparc.annot", 1000),
+    rh_white="surf/rh.white", rh_pial="surf/rh.pial", rh_cortex_mask="label/rh.cortex.label", rh_annot=("label/rh.aparc.annot", 2000))
+r.output.data                                                                                             # aparc+aseg.mgz's
+"""
+
+[options]
+"--i" = { is = "volume: The segmentation that is completed.", name = "segmentation", main = true }
+"--o" = { is = "volume: The completed segmentation.", name = "output", out = true, main = true }
+"--label-cortex" = "flag: Gives the cortex its regions."
+"--label-wm" = "flag: Gives the white matter the regions above it."
+"--fix-presurf-with-ribbon" = "volume: Makes the segmentation agree with the surfaces, as `mris_volmask` drew them (`ribbon.mgz`)."
+"--lh-white" = "surface: The left hemisphere's white surface."
+"--lh-pial" = "surface: Its outer surface."
+"--lh-cortex-mask" = "label: Its cortex; the rest of the surface gives no region."
+"--lh-annot" = "annotation int: Its regions, and the number added to theirs (1000 for the cortex, 3000 for the white matter)."
+"--rh-white" = "surface: The right hemisphere's white surface."
+"--rh-pial" = "surface: Its outer surface."
+"--rh-cortex-mask" = "label: Its cortex."
+"--rh-annot" = "annotation int: Its regions, and the number added to theirs (2000, 4000)."
+"--lh" = "flag: The left hemisphere alone."
+"--rh" = "flag: The right hemisphere alone."
+"--hypo-as-wm" = { is = "flag: Dark spots of the white matter count as white matter (they do with `label_wm`).", off = "--no-hypo-as-wm" }
+"--rip-unknown" = "flag: Leaves the vertices outside the cortex out of the search (they are, but with `fix_presurf_with_ribbon`)."
+"--label-wm-unknown" = "int int: The numbers of white matter too far from the cortex, left and right (5001 and 5002)."
+"--wmparc-dmax" = "float: How far the regions reach into the white matter (5 mm)."
+"--nhops" = "int: How many rings of neighbours vote for the region (5)."
+"--hashres" = "float: The size of the cells the vertices are searched in (16 mm)."
+"--src" = { is = "volume: Writes the changed voxels into a copy of this volume.", name = "onto" }
+"--ctab" = "file: The table of names and colours put into the output (FreeSurfer's)."
+
+[left_out]
+"--sd" = "`subjects_dir`"
+"--threads, --nthreads" = "`n_threads`"
+"--debug, --crs-test" = "lines for looking at its work, and a single voxel"
+"--help, --usage, --version, -h, -u" = "FreeSurfer's texts"

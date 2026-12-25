@@ -97,7 +97,8 @@ descriptions, the examples, the known bugs and the references (black box: `mri_l
 9. No registration: `ERROR: you must specify a registration method:` / `  Either: --reg,
    --regheader, or --identity`; two of them: `ERROR: cannot spec --regheader and --reg`, `... --identity
    and --reg`, `... --identity and --regheader`.
-10. No `--sd` and no `SUBJECTS_DIR`: `ERROR: SUBJECTS_DIR not defined in environment`.
+10. No `--sd` and no `SUBJECTS_DIR`: `ERROR: SUBJECTS_DIR not defined in environment`; by default only where
+    one of the subject's files is read (`--proj`, `--annot`, `--aparc+aseg`, `--fill-ribbon`; FS-2023).
 11. No template without `--fill-ribbon`: `ERROR: must specify template volume with --temp`.
 
 Each error ends with status 1. Then the settings: `Number of labels: <n>`, each label's name,

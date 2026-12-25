@@ -112,3 +112,8 @@ licence check would print the licence file); the official side runs with `FS_DIS
     validation/probes/fs-robust-register/decided_complex.sh <workspace>
     scripts/orchestration/boxed.sh 24 python -P validation/probes/fs-robust-register/real.py \
         --preload <workspace>/oracles/freesurfer-8.2.0-probes/fs-complex-decided/libdecidedcomplex.so
+
+Relay 85 of track C (2026-12-24): the record again, after the speed work of relays 54 to 56 (it still held the times before it): every family 0 different, fMRIPrep's
+call faster than FreeSurfer's on five heads and level on the sixth, under load. **`--family debug`, and every case with `--debug`, are not run against the official program
+any more**: with a debug option it would print the licence file (`larmorx_validation.licence_words` refuses the words; `check.py` counts such cases as `not_run`, and
+`--golden` then prints a value that is not the tests').

@@ -1,13 +1,14 @@
 <!-- Written by `python -m larmorx_validation wrappers` from validation/wrappers/freesurfer/mris_register.toml: edit that. -->
-# mris_register (a spherical surface laid on the average brain's folds)
+# mris_register (a subject's sphere registered to an atlas of folding)
 
-`lx.freesurfer.mris_register` (command line `larmorx freesurfer mris_register`) is FreeSurfer 8.2.0's `mris_register`. Moves a subject's spherical surface until its folds lie on those of an average brain.
+`lx.freesurfer.mris_register` (command line `larmorx freesurfer mris_register`) is FreeSurfer 8.2.0's `mris_register`. Moves the vertices of a subject's sphere so that its folding lies on that of an atlas, the average of many subjects.
 
-The sphere is turned as a whole to where the sulcal depth fits the average one best; then its vertices move along it, coarsely
-first, so that the sulcal depth and after it the curvature of the smoothed white surface fit the atlas's maps at four widths of
-blurring, while the distances and areas of the cortex change as little as possible. recon-all runs it once a hemisphere on
-`?h.sphere` and FreeSurfer's folding atlas, which gives `?h.sphere.reg`: the parcellations and every map between subjects go
-through it. Beside the sphere it reads the subject's `?h.sulc` and `?h.smoothwm`.
+The sphere is first turned as a whole to where the subject's folds meet the atlas's best; then the vertices move on it, from the large
+folds to the small ones: the inflated surface's curvature, the sulcal depth and the curvature of the smoothed white surface, each blurred less
+and less, held together by the distances and areas of the subject's own surface. All of these are read from the sphere's folder.
+
+recon-all runs it once a hemisphere with FreeSurfer's atlas of 40 subjects; `?h.sphere.reg`, the result, is what
+`mri_surf2surf` and the labels of the cortex use.
 
 It is in `main` and comes with the next release: 0.1.0rc1 does not have it.
 
@@ -39,22 +40,22 @@ on average ours have 0.620 there and FreeSurfer's 0.625. The sphere is the same 
 **With `upstream_defects="reproduce"`** recon-all's call gives FreeSurfer's own registered sphere, bit for bit.
 
 **Every other option** is worked out operation by operation as FreeSurfer does, and gives FreeSurfer's sphere bit for bit; by default
-it differs only where a defect below is corrected. Three exceptions: `scales` above 1 and `neighbors` above 3 rings draw their
-neighbours by the clock in FreeSurfer, and `keep_topology` agrees to a ten-millionth of the error it lowers.
+it differs only where a defect below is corrected. Three exceptions: `scales` above 1 and `distances` above 3 rings draw their
+neighbours by the clock in FreeSurfer, and `topology` agrees to a ten-millionth of the error it lowers.
 
 **Speed**, first estimates on a busy machine, whole program, one thread on both sides, the six heads' hemispheres: 7 to 46 s, half of
 them within 14 s (FreeSurfer 234 to 1,044 s). FreeSurfer's exact sphere: 147 to 207 s. Memory: 77 to 153 MiB.
 
 ## Python
 
-`lx.freesurfer.mris_register(surface, template, output=None, *, curv=None, averages=None, steps=None, tol=None, no_rotation=False, min_degrees=None, max_degrees=None, angles=None, dist=None, parea=None, nlarea=None, area=None, spring=None, correlation=None, sigma=(), remove_negative=None, jacobian=False, no_sulc=False, inflated=None, inflated_name=None, curv0=None, curv1=None, sulc=None, curv2=None, features=None, original=None, canonical=None, start=None, rotate=None, reverse=False, trinarize=None, median=False, nonorm=False, neighbors=None, nbrs=None, subject=False, subject_surface=None, map_scale=None, keep_label=None, scales=None, keep_topology=False, varying_smoothness=False, laplacian=None, search=False, momentum=None, adaptive=False, dt=None, dt_inc=None, dt_dec=None, error_ratio=None, n_threads=1, implementation="auto", rounding="auto", upstream_defects="fix")`
+`lx.freesurfer.mris_register(surface, template, output=None, *, single_subject=False, curv=None, inflated=None, nosulc=False, norot=False, min_degrees=None, max_degrees=None, nangles=None, sigmas=(), scales=None, averages=None, steps=None, tol=None, corr=None, dist=None, area=None, parea=None, nlarea=None, spring=None, laplacian=None, distances=None, nbrs=None, map_scale=None, dt=None, dt_inc=None, dt_dec=None, error_ratio=None, momentum=None, lm=False, search=False, adaptive=False, topology=False, remove_negative=None, jacobian=False, annotation=None, keep_label=None, held_label=None, held_label_weight=None, rotate=None, rotation=None, reverse=False, start=None, inflated_name=None, sulc_name=None, sphere_name=None, original=None, curv0=None, curv1=None, curv2=None, surf0=None, surf1=None, surf2=None, nsurfaces=None, median=False, nonorm=False, trinarize=None, nonmax=False, curvature=None, overlays=(), distance_overlays=(), overlay_folder=None, overlay_weight=None, frames=(), initial=False, vsmooth=False, n_threads=1, implementation="auto", rounding="auto", upstream_defects="fix")`
 
 ```python
 import larmorx as lx
 
-atlas = "average/lh.folding.atlas.acfb40.noaparc.i12.2016-08-02.tif"          # in FreeSurfer's folder
-r = lx.freesurfer.mris_register("surf/lh.sphere", atlas, "surf/lh.sphere.reg", n_threads=4)
-r.output.vertices.shape
+atlas = "average/lh.folding.atlas.acfb40.noaparc.i12.2016-08-02.tif"                          # in FreeSurfer's folder
+r = lx.freesurfer.mris_register("surf/lh.sphere", atlas, "surf/lh.sphere.reg", n_threads=4)   # recon-all's call
+r = lx.freesurfer.mris_register("sub-01/surf/lh.sphere", "sub-02/surf/lh.sphere", single_subject=True)   # one subject to another
 ```
 
 Volumes are files (`.mgz`, `.mgh` and NIfTI are read as they are) or images in memory, surfaces files or `lx.freesurfer.Surface`, values
@@ -67,7 +68,7 @@ It returns a `MrisRegisterResult`: an output that was given a name is its file's
 | Result | Type | What it is |
 |---|---|---|
 | `output` | `Surface` or `Path` | The registered sphere. |
-| `jacobian` | `np.ndarray` or `Path` or `None` | How much larger every vertex's area became. |
+| `jacobian` | `np.ndarray` or `Path` or `None` | How much larger each vertex's area became. |
 | `log`, `messages` | `str` | What the program printed on its two outputs. A corrected defect is a `larmorx.UpstreamDefectWarning`. |
 | `implementation` | `larmorx.Implementation` | What ran, with its version and licence. |
 
@@ -79,65 +80,78 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 
 | `mris_register` | Python | Meaning |
 |---|---|---|
-| `-curv`; `-nocurv` | `curv=True`; `False` | The curvature of the smoothed white surface as the second feature (as without it). |
-| `-a` | `averages` | How many times the first steps at each width are averaged over neighbours (1024). |
-| `-n` | `steps` | The steps at each number of averages (25); 0: the first rotation alone. |
-| `-tol` | `tol` | How little the error must fall for a stage to end (0.5). |
-| `-norot` | `no_rotation=True` | Without the first rotation. |
-| `-min_degrees` | `min_degrees` | The first rotation's smallest step in degrees (0.5). |
-| `-max_degrees` | `max_degrees` | The largest angle looked at, in degrees, with 0 in the middle (64). |
-| `-nangles` | `angles` | How many angles are looked at around the best at a time (8). |
-| `-dist` | `dist` | The weight of the distances (5). |
+| `-1` | `single_subject=True` | The template is another subject's sphere, beside its other surfaces. |
+| `-curv`; `-nocurv` | `curv=True`; `False` | Ends with the curvature of the smoothed white surface (it does). |
+| `-inflated`; `-noinflated` | `inflated=True`; `False` | Begins with the inflated surface's curvature, or not. |
+| `-nosulc` | `nosulc=True` | Neither turns the sphere as a whole nor uses the sulcal depth: the last surface alone. |
+| `-norot` | `norot=True` | Does not turn the sphere as a whole first. |
+| `-min_degrees` | `min_degrees` | The smallest angle of that search (0.5). |
+| `-max_degrees` | `max_degrees` | Its largest angle (64). |
+| `-nangles` | `nangles` | The angles tried on each side at every scale (8). |
+| `-sigma` | `sigmas` | The blurs of the maps, one after the other (4, 2, 1 and 0.5 mm). As many as wanted. |
+| `-multi_scale` | `scales` | Registers so many times, the rounds between with distances over ten rings. |
+| `-A` | `averages` | Over how many neighbours the movement is averaged at first (1024). |
+| `-N` | `steps` | The steps of each round (25); 0: only the turn as a whole. |
+| `-tol` | `tol` | The tolerance: how small a gain ends a round (0.5). |
+| `-corr` | `corr` | The weight of the folding (1). |
+| `-dist` | `dist` | The weight of the distances between neighbours (5). |
+| `-area` | `area` | The weight of the folded triangles' areas (0). |
 | `-parea` | `parea` | The weight of the triangles' areas (0.2; 0.1 once any weight is given). |
 | `-nlarea` | `nlarea` | The weight of a term that pushes folded triangles apart (1). |
-| `-area` | `area` | The weight of the folded triangles' areas (0). |
-| `-spring` | `spring` | The weight of springs between neighbours (0; 0.5 for the last feature). |
-| `-corr` | `correlation` | The weight of the fit to the atlas (1; a twentieth of it for the last feature). |
-| `-sigma` | `sigma` | A width of blurring in pixels of the atlas's maps, in place of 4, 2, 1 and 0.5; up to ten. As many as wanted. |
-| `-remove_negative` | `remove_negative` | 0 leaves the triangles that stay folded (1). |
-| `-jacobian` | `jacobian` | How much larger every vertex's area became. `True`: in memory. |
-| `-nosulc` | `no_sulc=True` | Without the sulcal depth and the first rotation. |
-| `-inflated`; `-noinflated` | `inflated=True`; `False` | The curvature of the inflated surface (`?h.inflated.H`) as the first feature. |
-| `-infname` | `inflated_name` | The inflated surface's name; its curvature `?h.<name>.H` is the first feature. |
-| `-curv0` | `curv0` | The file of the inflated surface's curvature, without the hemisphere (`inflated.H`). |
-| `-curv1` | `curv1` | The file of the sulcal depth, without the hemisphere (`sulc`). |
-| `-sulc` | `sulc` | The same as `-curv1`. |
-| `-curv2` | `curv2` | The file of the last feature, in place of the smoothed white surface's curvature. |
-| `-nsurfaces` | `features` | The features end before this number (3). |
-| `-O` | `original` | The surface whose distances, areas and curvature are used, by its name without the hemisphere (`smoothwm`). |
-| `-canon` | `canonical` | The canonical surface read, by its name without the hemisphere (`sphere`). |
-| `-sreg` | `start` | A surface of the same folder whose positions are the start. |
-| `-rotate` | `rotate` | Turns the surface first by these angles in degrees. |
-| `-reverse` | `reverse=True` | Mirrors the surface first, left to right. |
-| `-trinarize` | `trinarize` | Features that are files cut to -1, 0 and 1 at this size. |
+| `-spring` | `spring` | The weight of springs between neighbours (0). |
+| `-lap` | `laplacian` | The weight of a smooth movement (0). |
+| `-vnum`, `-distances` | `distances` | The distances that are compared: over so many rings of neighbours, and so many vertices a ring. |
+| `-nbrs` | `nbrs` | How many rings of neighbours the vertices next to each other are. |
+| `-S` | `map_scale` | With `single_subject`: the size of the other subject's maps over 256 columns (1). |
+| `-dt` | `dt` | The size of a step (0.9). |
+| `-dt_inc` | `dt_inc` | The growth of an adaptive step (1). |
+| `-dt_dec` | `dt_dec` | Its cut (1). |
+| `-error_ratio` | `error_ratio` | The rise of the error at which it is cut (1.1). |
+| `-M` | `momentum` | Steps with this momentum. |
+| `-lm` | `lm=True` | Each step's length is searched for (it is). |
+| `-search` | `search=True` | Each step's length is searched for by halving. |
+| `-adaptive` | `adaptive=True` | Steps that grow while the error falls. |
+| `-topology` | `topology=True` | No step that folds a triangle. |
+| `-remove_negative` | `remove_negative` | Smooths away the triangles that are still folded at the end (1), or not (0). |
+| `-jacobian` | `jacobian` | How much larger each vertex's area became. `True`: in memory. |
+| `-annot` | `annotation` | An annotation: its medial wall takes no part. |
+| `-keep-label` | `keep_label` | Only the vertices of this label take part. |
+| `-L` | `held_label` | A label held at its place by a classifier (its file) under this name. |
+| `-E` | `held_label_weight` | The weight of that label (10,000). |
+| `-rotate` | `rotate` | Turns the sphere first, by three angles (degrees). |
+| `-reg` | `rotation` | Turns the sphere first, by the rotation of a transform. |
+| `-reverse` | `reverse=True` | Mirrors the sphere first. |
+| `-sreg` | `start` | Starts from the positions of this sphere. |
+| `-infname` | `inflated_name` | The inflated surface's name in the folder (`inflated`); begins with it. |
+| `-sulc` | `sulc_name` | The sulcal depth's name in the folder (`sulc`). |
+| `-canon` | `sphere_name` | The canonical surface read, by its name without the hemisphere (`sphere`); its radius is used. |
+| `-O` | `original` | The name of the surface whose distances and areas are kept (`smoothwm`). |
+| `-curv0` | `curv0` | Another file of values in the place of the inflated surface's curvature. |
+| `-curv1` | `curv1` | Another in the place of the sulcal depth. |
+| `-curv2` | `curv2` | Another in the place of the white surface's curvature. |
+| `-surf0` | `surf0` | With `single_subject`: the surface whose curvature is the first map of the other subject. |
+| `-surf1` | `surf1` | The same for the second map. |
+| `-surf2` | `surf2` | The same for the third map. |
+| `-nsurfaces` | `nsurfaces` | The features end before this number (3). |
 | `-median` | `median=True` | Features less their median, in place of their mean. |
-| `-nonorm` | `nonorm=True` | Features as they are. |
-| `-vnum`, `-distances` | `neighbors` | How many rings of neighbours distances are drawn from, and how many vertices of each. |
-| `-nbrs` | `nbrs` | How many rings around a vertex are in use before the registration (1). |
-| `-1` | `subject=True` | The template is another subject's sphere, whose folder holds its features, in place of an atlas. |
-| `-surf2` | `subject_surface` | With `subject`: the other subject's surface whose curvature is the last feature (`smoothwm`). |
-| `-s` | `map_scale` | With `subject`: the size of its maps over 256 columns (1). |
-| `-keep-label` | `keep_label` | A label: only its vertices are registered, the others stay where they are. |
-| `-multi_scale` | `scales` | So many registrations first, whose distances weigh five times less each time, then as many less one with distances over ten rings. |
-| `-topology` | `keep_topology=True` | Each step moves one vertex after the other and turns no triangle over. |
-| `-vsmooth` | `varying_smoothness=True` | The distances weigh less, and the fit more, where a vertex's surroundings hold their distances badly. |
-| `-lap` | `laplacian` | The weight of a term that lets neighbours move alike (0). |
-| `-search` | `search=True` | Each step's length is found by a binary search. |
-| `-m` | `momentum` | Steps with this momentum, each of one length. |
-| `-adaptive` | `adaptive=True` | Steps whose length grows and shrinks with the error. |
-| `-dt` | `dt` | The length of a step (0.9). |
-| `-dt_inc` | `dt_inc` | With adaptive steps: how a step grows after a good one (1). |
-| `-dt_dec` | `dt_dec` | With adaptive steps: how it shrinks after a bad one (1). |
-| `-error_ratio` | `error_ratio` | With adaptive steps: how much the error may grow before a step is taken back (1.1). |
-| `<surface>` | `surface` | The subject's sphere; its name says the hemisphere (`lh.sphere`), and its folder holds the subject's other surfaces. |
-| `<template>` | `template` | The atlas: a TIFF file with a page for every map (FreeSurfer's `?h.folding.atlas...tif`), or a volume with a slice for each. |
+| `-nonorm` | `nonorm=True` | Leaves the values as they are. |
+| `-trinarize` | `trinarize` | Makes the values -1, 0 or 1, at this height. |
+| `-nonmax` | `nonmax=True` | Blurs the folding a little first (meant to keep its ridges alone: FS-1586). |
+| `-C` | `curvature` | Values read first; without an effect on the result. |
+| `-overlay` | `overlays` | Registers by this file of values, averaged so many times, instead of the folding. As many as wanted. |
+| `-distance` | `distance_overlays` | The same with a map of distances. As many as wanted. |
+| `-overlay-dir` | `overlay_folder` | The folder of those files beside the surfaces' (`label`). |
+| `-ocorr` | `overlay_weight` | The weight of the overlays after it (1). |
+| `-addframe` | `frames` | Registers by one more map: its number, its place in the atlas, its weight and the weight of its angles. As many as wanted. |
+| `-init` | `initial=True` | With several maps, registers twice. |
+| `-vsmooth` | `vsmooth=True` | Holds the vertices together where that matters most, not equally everywhere. |
+| `<surface>` | `surface` | The subject's sphere, in its folder with the other surfaces; its name says the hemisphere. |
+| `<template>` | `template` | The atlas (a `.tif` of FreeSurfer's), or another subject's sphere with `single_subject`. |
 | `<output>` | `output` | The registered sphere. Without a name it comes back in memory. |
 | `-threads` | `n_threads` | |
-| `-lm` | | Each step's length by a parabola: what the program does without an option. |
-| `-p`, `-e`, `-ocorr`, `-rusage`, `-surf0`, `-surf1`, `-c`, `-nonmax` | | Read, and without an effect on a registration to an atlas (`-nonmax`: rounding alone). |
-| `-L`, `-annot`, `-addframe`, `-overlay`, `-distance`, `-overlay-dir`, `-init`, `-reg` | | A label held in place, an annotation, several fields at once and what goes with them, a transform first: on the command line, by the replica. |
-| `-V`, `-W`, `-vector` | | A vertex to report on, snapshots while the program runs, and a list of the fields. |
-| `--help`, `--usage`, `-h...`, `-u...`, `-?`, `--version` | | FreeSurfer's texts. |
+| `-p`, `-rusage` | | Read, and without an effect on anything. |
+| `-v`, `-w` | | A vertex to report on, and snapshots while the program runs. |
+| `--help`, `--usage`, `-?`, `-h`, `-u`, `--version`, `-vector` | | FreeSurfer's texts. |
 | `--n-threads`, `OMP_NUM_THREADS` | `n_threads` | The threads, 0 every processor; the result does not depend on it. |
 | `--implementation`, `LARMORX_IMPLEMENTATION` | `implementation` | `auto`, `replica` or `clean-room`. |
 | `--rounding`, `LARMORX_ROUNDING` | `rounding` | `auto`, `exact` or `original`: whose last bits the exponentials, sines and the like have ([architecture](../architecture.md)). |

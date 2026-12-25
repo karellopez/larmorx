@@ -12072,7 +12072,7 @@ def _(ctx: Context) -> dict[str, Any]:
         *at, mask=ctx.dir / "brain.mgh", control_points=True, **room
     )
     lx.freesurfer.mri_ca_normalize(
-        *at, ctx.dir / "out.mgh", aseg=(ctx.dir / "seg.mgh", 0.5), passes=1, **room
+        *at, ctx.dir / "out.mgh", aseg=(ctx.dir / "seg.mgh", 0.5), regions=1, **room
     )
     return {"output": memory.output.data, "control_points": memory.control_points.data, "again": np.frombuffer((ctx.dir / "out.mgh").read_bytes()[284:284 + 32**3], np.uint8)}  # fmt: skip
 
@@ -13480,7 +13480,7 @@ def _(ctx: Context) -> dict[str, Any]:
     room: dict[str, Any] = {"implementation": "clean-room"}
     given = (ctx.dir / "lh.sphere", ctx.dir / "map.mgh")
     memory = lx.freesurfer.mris_register(*given, averages=4, steps=2, n_threads=2, **room)
-    again = lx.freesurfer.mris_register(*given, ctx.dir / "lh.reg", averages=1, steps=1, curv=False, sigma=[3, 1], jacobian=ctx.dir / "lh.jac", n_threads=3, **room)  # fmt: skip
+    again = lx.freesurfer.mris_register(*given, ctx.dir / "lh.reg", averages=1, steps=1, curv=False, sigmas=[3, 1], jacobian=ctx.dir / "lh.jac", n_threads=3, **room)  # fmt: skip
     return {"coordinates": memory.output.vertices, "faces": memory.output.faces, "again": lx.freesurfer.read_surface(again.output).vertices, "jacobian": lx.freesurfer.read_values(again.jacobian)}  # fmt: skip
 
 

@@ -7494,6 +7494,8 @@ def test_dcm2niix_needs_no_more_memory_than_the_program(tmp_path, data, options,
         reset()
         print(f"{data} {options} ({threads} threads, {mode}): larmorx {mib:.1f} MiB, dcm2niix {theirs:.1f}")  # fmt: skip
         assert mib <= allowance(theirs, entry), f"{mib:.1f} MiB, dcm2niix {theirs:.1f}, {options}"
+
+
 #: DICOM series of dcm2niix's authors' public validation sets, by one of their files (track A's relay 85;
 #: 2026-12-24, 1 thread: FreeSurfer 56 to 256 MiB on whole heads, larmorx 36 to 145)
 DICOM_CASES = [

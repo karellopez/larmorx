@@ -29,7 +29,7 @@ from freesurfer_head import NEVER, Head
 from larmorx_validation import oracle_cache
 from larmorx_validation.freesurfer.blackbox import split_notices, status
 from larmorx_validation.freesurfer.diagnostic import found
-from larmorx_validation.freesurfer.files import Context, compare, kind_of, mask_text
+from larmorx_validation.freesurfer.files import RUN_LINES, Context, compare, kind_of, mask_text
 from larmorx_validation.oracle_cache import core, rerun
 from larmorx_validation.oracle_cache.store import Store
 
@@ -220,7 +220,7 @@ def _masked(text: str, volatile: tuple = (), program: str = "") -> list[str]:
     text = re.sub(r"\{DIR\}/(?:case|cwd)\b", "{CWD}", text)
     for p in MASKS:
         text = re.sub(p, "…", text)
-    for v in volatile:
+    for v in (*RUN_LINES, *volatile):
         pattern, repl = v if isinstance(v, tuple | list) else (v, "…")
         with contextlib.suppress(re.error):
             text = re.sub(pattern, repl, text)

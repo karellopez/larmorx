@@ -186,6 +186,26 @@ impl Kernel for Rows<'_> {
     }
 }
 
+/// A face without a direction, its corners on one line: FreeSurfer takes every voxel it looks at for one on the face. It looks at those
+/// that such a face could be nearer to than what they have, so the faces' order counts here: the surface's.
+fn flatten(keys: &mut [u32], size: [usize; 3], places: &[Vec<f32>; 3], span: Span, q: [Point; 3]) {
+    let c: Point = std::array::from_fn(|k| (0.33 * f64::from((q[0][k] + q[1][k]) + q[2][k])) as f32);
+    let far = q.map(|q| dot(less(c, q), less(c, q))).into_iter().fold(0f32, f32::max);
+    let reach = (1.01 * f64::from(far.sqrt())) as f32;
+    for z in span.low[2]..=span.high[2] {
+        for y in span.low[1]..=span.high[1] {
+            for x in span.low[0]..=span.high[0] {
+                let v = less([places[0][x], places[1][y], places[2][z]], c);
+                let key = &mut keys[(z * size[1] + y) * size[0] + x];
+                let near = f32::from_bits(*key >> 1) + reach;
+                if 0.98 * f64::from(dot(v, v)) <= f64::from(near * near) {
+                    *key = (*key).min(1);
+                }
+            }
+        }
+    }
+}
+
 impl Volume {
     pub fn size(&self) -> [usize; 3] {
         self.size
@@ -439,6 +459,10 @@ impl Volume {
                     plus(n, other.unwrap_or(n))
                 }),
             };
+            if n == [0.0; 3] {
+                flatten(&mut field.keys, self.size, &self.places, span, facet.q);
+                return;
+            }
             wide::run(Rows {
                 keys: &mut field.keys,
                 size: self.size,

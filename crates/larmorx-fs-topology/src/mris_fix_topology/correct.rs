@@ -93,7 +93,8 @@ pub(crate) fn correct(
         if let (Some(s), Some(v)) = (&saver, &volume) {
             s.volumes(p, v)?;
         }
-        let best = Search::new(p, &mut run, o, &b, &judge, saver.as_ref(), s.threads).run(i)?;
+        let places = (0..d.kept.len() as u32).filter(|&k| d.kept[k as usize]).collect();
+        let best = Search::new(p, &mut run, o, &b, &judge, saver.as_ref(), places, s.threads).run(i)?;
         // the best made once more, for good
         let mut room = Room::new(p, &b, volume.as_ref());
         let last = judge.score(&mut room, &b, &best.order, &best.gone)?;

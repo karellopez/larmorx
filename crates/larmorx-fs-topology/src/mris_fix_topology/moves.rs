@@ -31,6 +31,8 @@ pub(crate) struct Lay {
     pub normal: Vec<Four>,
     next: Vec<Four>,
     given: usize,
+    /// The vertices whose faces' directions cancelled, and how many faces each has.
+    pub flat: Vec<(u32, u32)>,
 }
 
 /// A face's unit normal; a face of nearly no area is looked at again a hundred times as large from its second corner.
@@ -66,6 +68,7 @@ impl Lay {
             normal: vec![[0.0; 4]; b.patch],
             next: Vec::new(),
             given: b.faces.len(),
+            flat: Vec::new(),
         }
     }
 
@@ -84,6 +87,7 @@ impl Lay {
             let mut l = ((n[0] * n[0] + n[1] * n[1]) + n[2] * n[2]).sqrt();
             if l < f32::EPSILON {
                 l = 1.0;
+                self.flat.push((v as u32, p.corners[v].len() as u32));
             }
             self.normal[v] = [n[0] / l, n[1] / l, n[2] / l, 0.0];
         }

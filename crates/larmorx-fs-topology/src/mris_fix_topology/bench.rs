@@ -158,6 +158,7 @@ fn may_cross(e: &Flat, q: &Flat) -> bool {
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Line {
     ends: [u32; 2],
+    rises: bool,
     flat: Flat,
     arc: Arc,
 }
@@ -177,7 +178,12 @@ impl Line {
         {
             return false;
         }
-        if !(e.flat.out || self.flat.out) && !may_cross(&e.flat, &self.flat) {
+        static H: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+        let h = *H.get_or_init(|| std::env::var("LX_V").ok().and_then(|v| v.parse().ok()).unwrap_or(0));
+        let turn = |f: &Flat, on: bool| if on { Flat { w: [f.w[1], f.w[0]], h: [f.h[1], f.h[0]], ..*f } } else { *f };
+        let (x, y) = (turn(&e.flat, if h & 8 != 0 { e.rises } else if h & 16 != 0 { !e.rises } else { h & 1 != 0 }), turn(&self.flat, if h & 32 != 0 { self.rises } else if h & 64 != 0 { !self.rises } else { h & 2 != 0 }));
+        let (x, y) = if h & 4 != 0 { (y, x) } else { (x, y) };
+        if !(e.flat.out || self.flat.out) && !may_cross(&x, &y) {
             return false;
         }
         self.arc.crosses(&e.arc)
@@ -282,6 +288,7 @@ impl Bench {
             let [a, b] = e.map(|v| &sphere[v as usize]);
             Line {
                 ends: *e,
+                rises: global[e[0] as usize] < global[e[1] as usize],
                 flat: frame.flat([a, b]),
                 arc: Arc::new(a, b),
             }

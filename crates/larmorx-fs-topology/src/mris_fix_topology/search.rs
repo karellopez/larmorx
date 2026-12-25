@@ -66,6 +66,8 @@ struct Judged {
     moved: Vec<(u32, f32)>,
     /// Its vertices, edges and faces, and the kept vertices it does not reach.
     counts: [usize; 4],
+    /// The vertices whose faces' directions cancelled while it was moved, and how many faces each has.
+    flat: Vec<(u32, u32)>,
 }
 
 /// How far each of the defect's vertices moved in the patches that used it, on average.
@@ -109,6 +111,11 @@ impl Limits {
     }
 }
 
+/// The line about a vertex without a direction.
+fn tell_flat(p: &mut Process, v: u32, faces: u32) {
+    p.put_err(format!("normal vector of length zero at vertex {v} with {faces} faces\n").as_bytes());
+}
+
 /// The lines about the patch that is kept.
 pub(crate) fn tell_last(p: &mut Process, o: &Options, room: &Room, best: &Best, f: &Fitness, run: &Run) {
     if o.verbose < 2 {
@@ -117,6 +124,7 @@ pub(crate) fn tell_last(p: &mut Process, o: &Options, room: &Room, best: &Best, 
     let j = Judged {
         fitness: *f,
         moved: Vec::new(),
+        flat: Vec::new(),
         counts: [
             room.patch.inside.len(),
             room.patch.taken.len(),
@@ -152,6 +160,8 @@ pub(crate) struct Search<'a> {
     b: &'a Bench,
     judge: &'a Judge<'a>,
     saver: Option<&'a Saver<'a>>,
+    /// The places of the bench's own vertices in the defect's whole list.
+    places: Vec<u32>,
     rooms: Vec<Room>,
     gone: Vec<bool>,
     uses: Vec<Use>,
@@ -167,6 +177,7 @@ impl<'a> Search<'a> {
         b: &'a Bench,
         judge: &'a Judge<'a>,
         saver: Option<&'a Saver<'a>>,
+        places: Vec<u32>,
         threads: usize,
     ) -> Search<'a> {
         let rooms = (0..threads.max(1))
@@ -179,6 +190,7 @@ impl<'a> Search<'a> {
             b,
             judge,
             saver,
+            places,
             rooms,
             gone: vec![false; b.kept],
             uses: vec![Use::default(); b.kept],
@@ -217,6 +229,7 @@ impl<'a> Search<'a> {
                             room.patch.faces.len(),
                             left - inside.len(),
                         ],
+                        flat: std::mem::take(&mut room.lay.flat),
                     }
                 });
                 if let Ok(mut to) = slots[i].lock() {
@@ -252,6 +265,9 @@ impl<'a> Search<'a> {
 
     /// Whether a patch is the best so far, which it is then.
     fn take(&mut self, order: &[u32], j: &Judged, what: &str) -> bool {
+        for &(v, n) in &j.flat {
+            tell_flat(self.p, self.b.global[v as usize], n);
+        }
         self.count(j);
         if j.fitness.whole <= self.best_fitness || j.fitness.whole.is_nan() {
             return false;
@@ -612,7 +628,7 @@ impl<'a> Search<'a> {
             let Some(v) = worst else {
                 break;
             };
-            if 2 * n > most && (v as f64) < self.run.threshold {
+            if 2 * n > most && f64::from(self.places[v]) < self.run.threshold {
                 break;
             }
             self.gone[v] = true;

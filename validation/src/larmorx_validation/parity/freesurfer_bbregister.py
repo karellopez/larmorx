@@ -75,6 +75,8 @@ TIMES = re.compile(r"(?m)^(BBR-Run-Time-Sec|OptTimeSec|OptTimeMin|mri_coreg RunT
 def mask(text: str) -> str:
     """What the machine and the moment say hidden: the process's number in names, dates, times, the script's own place."""
     text = re.sub(r"(tmp\.bbregister\.|islta\.|init\.reg\.)\d+", r"\1*", segreg.mask(text))
+    # (`--init-rr`: mri_robust_register's own last line)
+    text = re.sub(r"(took) \d+ (minutes and) \d+ (seconds)", r"\1 * \2 * \3", text)
     return TIMES.sub(r"\1 *", DATE.sub("<date>", re.sub(r"\S*bin/bbregister", "bbregister", text)))
 
 

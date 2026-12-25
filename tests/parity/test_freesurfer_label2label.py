@@ -10,8 +10,14 @@ import pytest
 parity = pytest.importorskip("larmorx_validation.parity")
 from larmorx_validation.parity import freesurfer_label2label  # noqa: E402
 
+from larmorx import _replica  # noqa: E402
+
 if why := freesurfer_label2label.available():
     pytest.skip(why, allow_module_level=True)
+if not _replica.registry()[("freesurfer", "mri_label2label")].original:
+    pytest.skip(
+        "mri_label2label's clean room is not in the command line yet", allow_module_level=True
+    )
 
 TIER = os.environ.get("LARMORX_PARITY_TIER", "smoke")
 SUITE = freesurfer_label2label.suite()

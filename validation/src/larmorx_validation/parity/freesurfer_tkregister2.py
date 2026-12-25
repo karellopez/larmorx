@@ -129,10 +129,11 @@ def mask(text: str) -> str:
 
 
 class Named(Folder):
-    """A folder whose files are told without the random part of their names."""
+    """A folder whose files are told without the random part of their names and the date in a transform."""
 
     def written(self) -> Files:
-        return {mask(k): v for k, v in super().written().items()}
+        dated = rb"(?m)^% [A-Z][a-z]{2} [A-Z][a-z]{2} [ \d]\d [\d:]{8} \d{4}$"
+        return {mask(k): re.sub(dated, b"% <date>", v) for k, v in super().written().items()}
 
 
 @contextlib.contextmanager

@@ -34,6 +34,28 @@ pub(crate) struct Search<'a> {
 /// Where a search's lowest cost begins.
 const HIGHEST: f64 = 10e10;
 
+/// `--cur-reg`'s file. FreeSurfer writes it at every better evaluation, some dozens of times a second; a file written again and again
+/// waits for a busy disk each time. Here it is written at the first one, then once a second, and at the search's end: the same file
+/// in the end.
+#[derive(Default)]
+struct Current {
+    written: Option<Instant>,
+    /// Better than the file.
+    waiting: Option<Matrix>,
+}
+
+impl Current {
+    fn better(&mut self, m: &Matrix, write: impl FnOnce(&Matrix) -> i32) {
+        if self.written.is_some_and(|t| t.elapsed().as_secs() < 1) {
+            self.waiting = Some(m.clone());
+            return;
+        }
+        // (one that cannot be written is tried, and its error said, every time, as FreeSurfer does)
+        self.written = (write(m) == 0).then(Instant::now);
+        self.waiting = None;
+    }
+}
+
 /// `--preopt-file`, when it was asked for.
 fn searched(p: &mut Process, o: &Options) -> Result<Option<File>, Stop> {
     o.search_file.as_ref().map(|n| create(p, n)).transpose()
@@ -357,6 +379,7 @@ impl<'a> Search<'a> {
         let (ground, threads) = (self.ground, self.threads);
         let vertices = &self.vertices;
         let start = *at;
+        let mut current = Current::default();
         let status = team(threads, || {
             let mut lowest_cost = 0f32;
             let mut evaluate = |x: &[f32]| -> f32 {
@@ -389,7 +412,9 @@ impl<'a> Search<'a> {
                     }
                     lowest = c.cost;
                     if let Some(name) = o.current.as_ref().filter(|_| count > 0) {
-                        super::write_register(p, o, &ground.volume, &m, name);
+                        let write =
+                            |m: &Matrix| super::write_register(p, o, &ground.volume, m, name);
+                        current.better(&m, write);
                     }
                 }
                 if let Some(f) = &mut evaluations {
@@ -415,6 +440,9 @@ impl<'a> Search<'a> {
             )
         });
         let _ = status;
+        if let (Some(name), Some(m)) = (&o.current, current.waiting.take()) {
+            super::write_register(p, o, &ground.volume, &m, name);
+        }
         evaluations.iter_mut().for_each(File::flush);
         said.pass(p);
         let notices = minimiser.take_notices();

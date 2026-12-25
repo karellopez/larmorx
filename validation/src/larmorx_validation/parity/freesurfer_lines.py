@@ -183,7 +183,6 @@ ROOMY = {"--fix-vol-topo": "1500G"}
 CRASHES = (4, 6, 7, 8, 11)
 
 
-NUMBER = re.compile(r"[-+]?\d+\.\d+(?:e[-+]?\d+)?")
 #: The time limit, in seconds, of a run asked once more because it did not end in the usual one.
 PATIENCE = 900
 #: The defects by which a FreeSurfer program never ends, or may not: FS-1021 uses a volume that was freed, and of
@@ -228,25 +227,17 @@ def first_difference(mine: tuple[Answer, Files], theirs: tuple[Answer, Files]) -
     return ""
 
 
-def shorter(said: tuple[int | None, str, str]) -> tuple[int | None, str, str]:
-    """A status and two streams, their numbers at seven digits."""
-    code, *texts = said
-    out, err = (NUMBER.sub(lambda m: f"{float(m[0]):.7g}", t) for t in texts)
-    return code, out, err
-
-
 def compare(
     program: str, line: str, at: Folder, *, mask: Callable[[str], str] = str,
     memory: tuple[str, ...] = (), crashes: tuple[str, ...] = (), kept: tuple[str, ...] = (), aborts: bool = False,
-    near: Callable[[Files, Files], str] | None = None, digits: bool = False,
+    near: Callable[[Files, Files], str] | None = None,
 ) -> tuple[str, str]:  # fmt: skip
     """What is wrong with larmorx's answers to a line (empty: nothing), and how it was compared.
     ``memory`` names the defects by which FreeSurfer answers from memory that is not the file's, ``crashes``
     those by which it crashes and larmorx ends with an error in both modes,
     ``kept`` those that larmorx names and keeps by default. ``aborts``: what FreeSurfer says when it
     aborts is compared too. ``near``: how the default's files may differ from FreeSurfer's without a
-    defect named (the words for it, or an empty text when they differ by more). ``digits``: the default may
-    print a number's last digits otherwise (its functions are correctly rounded), every file the same."""
+    defect named (the words for it, or an empty text when they differ by more)."""
     words, env = words_of(line)
     if word := watching(program, words, env):
         # (FreeSurfer's program is not started: larmorx's answer has nothing to be compared with)
@@ -291,8 +282,6 @@ def compare(
         return "", corrected[0]
     if near and r.default[0] == (code, out, err) and (how := near(r.default[1], files)):
         return "", how
-    if digits and r.default[1] == files and shorter(r.default[0]) == shorter((code, out, err)):
-        return "", "the default's last printed digits"
     return "default: " + first_difference(r.default, r.theirs), ""
 
 

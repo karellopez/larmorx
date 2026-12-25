@@ -9,6 +9,7 @@ use larmorx_fs_core::volume::sample::sample_type;
 use larmorx_fs_core::{Process, Stop};
 use rayon::prelude::*;
 
+use super::functions;
 use super::images::kept_header;
 use super::matrices::{IDENTITY, end, say, short, to_matrix};
 use crate::regrid;
@@ -145,7 +146,7 @@ pub fn image(
     let from = own.as_ref().unwrap_or(m);
     let bytes = from.voxels.as_deref().unwrap_or_default();
     let n = [g.width, g.height, g.depth].map(|n| n as usize);
-    let libm = Libm::quiet(p.mode());
+    let libm = functions();
     let radius = r as usize;
     let around = Around {
         bytes,

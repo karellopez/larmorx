@@ -10,12 +10,12 @@ use larmorx_fs_core::process::codes;
 use larmorx_fs_core::{Process, Stop};
 
 use super::Input;
+use crate::robust::functions;
 use crate::robust::images::covering;
 use crate::robust::matrices::{
     IDENTITY, M4, applied, block, complain, of_matrix, polar, product, say, short,
 };
 use crate::robust::models::Quaternion;
-use larmorx_core::math::Libm;
 
 type M3 = [[f64; 3]; 3];
 
@@ -108,7 +108,7 @@ pub(super) fn mean_of(
             (0..3).for_each(|k| turn[k] += v[k]);
         }
         let turn = turn.map(|v| v / n);
-        Quaternion::of_vector(turn, &Libm::quiet(p.mode())).matrix()
+        Quaternion::of_vector(turn, &functions()).matrix()
     };
     Ok(whole(&linear, t))
 }

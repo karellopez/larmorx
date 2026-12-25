@@ -3,11 +3,11 @@
 //! made noisy by a known amount, and registered onto itself.
 
 use larmorx_core::defects::{FS_1076, FS_1077, FS_1078};
-use larmorx_core::math::Libm;
 use larmorx_fs_core::maths::Returned;
 use larmorx_fs_core::mri::{Mri, types};
 use larmorx_fs_core::{Process, Stop};
 
+use super::functions;
 use super::images::{blurred, mapped, scale, subsampled};
 use super::matrices::{IDENTITY, M4, end, of_matrix, say, to_matrix};
 use super::models::Shape;
@@ -77,7 +77,7 @@ pub fn run(p: &mut Process, number: i32, name: &[u8], threads: usize) -> Result<
     }
     let mut from = levels.swap_remove(1);
     drop(levels);
-    let by = moves(p, number);
+    let by = moves(number);
     let mut pair = match number {
         0 | 3 => [from.clone(), from],
         _ => {
@@ -165,8 +165,8 @@ fn levels(p: &mut Process, mut image: Mri, threads: usize) -> Result<Vec<Mri>, S
 }
 
 /// The test's transform.
-fn moves(p: &Process, number: i32) -> M4 {
-    let m = Libm::quiet(p.mode());
+fn moves(number: i32) -> M4 {
+    let m = functions();
     let turn = |angle: f32| {
         let [c, s] = [m.cosf(angle), m.sinf(angle)].map(f64::from);
         let mut to = IDENTITY;

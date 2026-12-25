@@ -35,7 +35,7 @@ from larmorx_validation.parity.harness import SKIPPED, Case, CheckList, Outcome,
 SUITE = "freesurfer-robust-register"
 PROGRAM = "mri_robust_register"
 #: The defects by which FreeSurfer answers from memory that is not the file's.
-MEMORY = ("FS-1063", "FS-1067", "FS-1069", "FS-1075")
+MEMORY = ("FS-1063", "FS-1067", "FS-1069", "FS-1075", "FS-1847")
 #: Those by which it crashes where larmorx ends with an error in both modes.
 CRASHES = ("FS-309", "FS-1068", "FS-1072", "FS-1077")
 
@@ -220,7 +220,7 @@ def draw(rng: np.random.Generator, where: Path) -> str:
 
 RANDOM = {"smoke": (8, 1), "standard": (150, 2)}
 LINES_OF = Lines(
-    PROGRAM, fill, LINES, RANDOM, draw, {"mask": mask, "memory": MEMORY, "crashes": CRASHES, "digits": True}
+    PROGRAM, fill, LINES, RANDOM, draw, {"mask": mask, "memory": MEMORY, "crashes": CRASHES}
 )
 #: The recorded heads: each one's T1 as recon-all made it onto its scan, as fMRIPrep registers them.
 HEADS = ("ds000005-sub-01-classic", "ds004173-sub-603309-classic", "ds005003-sub-RS001-classic", "ds000228-sub-pixar008-classic", "ds002422-sub-02-classic", "ds005454-sub-16-classic")  # fmt: skip

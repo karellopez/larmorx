@@ -23,3 +23,12 @@ pub mod solver;
 pub mod step;
 pub mod trial;
 pub mod words;
+
+use larmorx_core::math::Libm;
+
+/// The exponentials, logarithms, powers, sines and cosines of both modes: the C library's that FreeSurfer was
+/// built with. A registration is a search that ends elsewhere for one last bit, so with other functions the
+/// default would never be FreeSurfer's result.
+pub fn functions() -> Libm {
+    Libm::of(true, false)
+}

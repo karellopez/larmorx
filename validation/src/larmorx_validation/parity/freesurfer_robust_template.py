@@ -38,8 +38,8 @@ from larmorx_validation.parity.harness import SKIPPED, Case, CheckList, Outcome,
 SUITE = "freesurfer-robust-template"
 PROGRAM = "mri_robust_template"
 #: The defects by which FreeSurfer answers from memory that is not the file's, or the clock.
-#: (FS-1841: zeros everywhere, some of them -0.)
-MEMORY = ("FS-1063", "FS-1067", "FS-1083", "FS-1311", "FS-1841")
+#: (FS-1841: zeros everywhere, some of them -0; FS-1846: the voxels past the end of a smaller image.)
+MEMORY = ("FS-1063", "FS-1067", "FS-1083", "FS-1311", "FS-1841", "FS-1846")
 #: Those by which it crashes where larmorx ends with an error in both modes, or goes on.
 CRASHES = ("FS-309", "FS-1065", "FS-1068", "FS-1077", "FS-1084", "FS-1088", "FS-1092", "FS-1094", "FS-1095")
 #: Kept by default, and named.
@@ -186,7 +186,7 @@ def draw(rng: np.random.Generator, where: Path) -> str:
 
 RANDOM = {"smoke": (5, 1), "standard": (100, 2)}
 LINES_OF = Lines(
-    PROGRAM, fill, LINES, RANDOM, draw, {"mask": mask, "memory": MEMORY, "crashes": CRASHES, "kept": KEPT, "digits": True}  # fmt: skip
+    PROGRAM, fill, LINES, RANDOM, draw, {"mask": mask, "memory": MEMORY, "crashes": CRASHES, "kept": KEPT}  # fmt: skip
 )
 #: The scans of two people as sMRIPrep and recon-all take them: their files by a letter each.
 PEOPLE = {

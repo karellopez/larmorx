@@ -17,7 +17,6 @@ use larmorx_core::defects::{
     FS_1092, FS_1093, FS_1094, FS_1096, FS_1097, FS_1840, FS_1844, FS_1845, FS_1846,
 };
 use larmorx_core::glibc_random::GlibcRandom;
-use larmorx_core::math::Libm;
 use larmorx_core::vnl_fixed::det4;
 use larmorx_fs_core::bspline::BSpline;
 use larmorx_fs_core::io::cstream::CFile;
@@ -35,6 +34,7 @@ use crate::formats::AnyFormat;
 use crate::input::Reader;
 use crate::mri_robust_register::{decomposed, first_number, turned};
 use crate::regrid;
+use crate::robust::functions;
 use crate::robust::images::scale;
 use crate::robust::matrices::{
     IDENTITY, M4, complain, inverse, of_matrix, product, say, short, to_matrix,
@@ -610,7 +610,7 @@ impl Work<'_> {
     ) -> Result<(Images, Found, registration::Options), Stop> {
         let o = self.o;
         let mut s = self.settings();
-        let mut images = prepare(p, [source, target], !o.floats, known.0, &s)?;
+        let mut images = prepare(p, [source, target], !o.floats, None, &s)?;
         if o.search {
             s.saturation = saturation(p, &mut images, known, &s)?;
         }
@@ -712,7 +712,7 @@ impl Work<'_> {
         let target = order[0];
         if o.intensity {
             let all = self.ratios.iter().fold(1.0, |a, b| a * b);
-            let mean = Libm::quiet(p.mode()).pow(all, 1.0 / n as f64);
+            let mean = functions().pow(all, 1.0 / n as f64);
             self.ratios.iter_mut().for_each(|v| *v /= mean);
         }
         let mut ras = Vec::with_capacity(n);
@@ -1109,6 +1109,12 @@ impl Work<'_> {
         }
         say(p, "Writing final transforms (warps etc.)...");
         for (i, name) in o.transforms.iter().enumerate() {
+            if o.voxels
+                && let Some(map) = self.maps.get_mut(i)
+            {
+                // (the array itself is changed; for the coordinates' matrix a copy is)
+                p.lta_change_type(map, lta_type::LINEAR_VOX_TO_VOX)?;
+            }
             let Some(map) = self.maps.get(i) else {
                 break;
             };

@@ -6,7 +6,7 @@
 use std::cell::Cell;
 
 use larmorx_core::defects::{FS_1063, FS_1068, FS_1069, FS_1073, FS_1842, FS_1846};
-use larmorx_core::math::{Libm, acos};
+use larmorx_core::math::acos;
 use larmorx_core::vnl_fixed::det4;
 use larmorx_core::vnl_matrix::matlab_print_long;
 use larmorx_fs_core::maths::Returned;
@@ -16,6 +16,7 @@ use larmorx_fs_core::volume::VolOut;
 use larmorx_fs_core::volume::sample::sample_type;
 use larmorx_fs_core::{Process, Stop};
 
+use super::functions;
 use crate::formats::AnyFormat;
 
 use super::images::{background, covering, halved, kept_header as header, mapped, scale, scaled};
@@ -294,13 +295,15 @@ pub fn prepare(
         }
         changed = true;
         back[0] = product(&back[0], &between(p, &turned, source)?);
-        // (the images' own, whatever is known of the transform)
-        let now = between(p, &turned, target)?;
+        let now = match guess {
+            Some(m) => product(&product(&inverse(&back[1]), m), &back[0]),
+            None => between(p, &turned, target)?,
+        };
         let det = det4(&now);
         say(p, &format!(" Determinant after swap : {}", short(det)));
         if o.symmetric && det < 0.0 {
             say(p, &format!("ERROR: vox2vox det: {} < 0", short(det)));
-            p.put_out(matlab_print_long(&to_vnl(&now), "v2v").as_bytes());
+            p.put_out(long(&now, "v2v").as_bytes());
             say(p, "       Symmetry does not work with flipped volumes.");
             say(p, "       Make sure volumes are in same voxel orientation.");
             say(p, "       Or run with --nosym flag.");
@@ -639,7 +642,7 @@ impl Images {
             let deep = a.depth > 1 && b.depth > 1;
             let by = if deep {
                 let d = ratio(b.depth, a.depth);
-                Libm::quiet(p.mode()).pow(w * h * d, 1.0 / 3.0)
+                functions().pow(w * h * d, 1.0 / 3.0)
             } else {
                 (w * h).sqrt()
             };
@@ -895,7 +898,7 @@ pub fn iterate(
     wanted: Wanted,
 ) -> Result<Found, Stop> {
     let Way { o, rigid, flat } = way;
-    let libm = Libm::quiet(p.mode());
+    let libm = functions();
     let g = &source.geom;
     let extent = [g.width, g.height, g.depth];
     let settings = o.settings(flat);
@@ -1080,10 +1083,10 @@ pub fn iterate(
     if let (Some(rest), Some(s)) = (&last, &halves[0]) {
         match wanted {
             Wanted::Transform => {}
-            Wanted::Check => check = rest.checks(p)[0],
+            Wanted::Check => check = rest.checks()[0],
             Wanted::Weights => weights = Some((rest.image(p, s)?, back)),
             Wanted::Both => {
-                check = rest.checks(p)[0];
+                check = rest.checks()[0];
                 weights = Some((rest.image(p, s)?, back));
             }
         }

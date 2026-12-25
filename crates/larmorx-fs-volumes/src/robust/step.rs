@@ -8,12 +8,12 @@
 //! half-smoothed values, kept in a ring, and written into the system at once.
 
 use larmorx_core::defects::FS_1062;
-use larmorx_core::math::Libm;
 use larmorx_core::wide::{self, Kernel};
 use larmorx_fs_core::mri::{Mri, types};
 use larmorx_fs_core::{Process, Stop};
 use rayon::prelude::*;
 
+use super::functions;
 use super::matrices::{M4, end, say, short};
 use super::models::{Model, Shape};
 use super::select::Real;
@@ -765,7 +765,7 @@ fn in_precision<T: Kept, const L: usize>(
         extent: [w, h, d],
     });
     if let Some(rest) = rest.as_ref().filter(|_| told) {
-        let [check, plain] = rest.checks(p).map(short);
+        let [check, plain] = rest.checks().map(short);
         say(p, &format!("   - Weight Check: {check}  wsqrt: {plain}"));
     }
     let intensity = if s.intensity {
@@ -777,7 +777,7 @@ fn in_precision<T: Kept, const L: usize>(
     if s.double && s.intensity {
         super::registration::set_longer(p, &mut q, s.model.count());
     }
-    let libm = Libm::quiet(p.mode());
+    let libm = functions();
     Ok(Step {
         update: s.model.matrix(p, &q, &libm)?,
         intensity,
@@ -830,18 +830,18 @@ impl Kept for f64 {
 impl Rest {
     /// How much of the images is left out, by the weights and by their roots, a voxel near the middle
     /// counting more.
-    pub fn checks(&self, p: &Process) -> [f64; 2] {
+    pub fn checks(&self) -> [f64; 2] {
         match &self.roots {
-            Roots::Single(roots) => self.checks_of(p, roots),
-            Roots::Double(roots) => self.checks_of(p, roots),
+            Roots::Single(roots) => self.checks_of(roots),
+            Roots::Double(roots) => self.checks_of(roots),
         }
     }
 
-    fn checks_of<T: Real>(&self, p: &Process, roots: &[T]) -> [f64; 2] {
+    fn checks_of<T: Real>(&self, roots: &[T]) -> [f64; 2] {
         let n = self.extent;
         let [w, h, d] = n;
         let index = index(&self.grid, &self.kinds, n);
-        let libm = Libm::quiet(p.mode());
+        let libm = functions();
         let sigma = w.max(h).max(d) as f64 / 6.0;
         let square = 2.0 * sigma * sigma;
         let factor = 1.0 / (std::f64::consts::PI * square).sqrt();

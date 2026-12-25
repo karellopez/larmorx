@@ -15,6 +15,7 @@ use larmorx_fs_core::mri::{Mri, types};
 use larmorx_fs_core::{Process, Stop};
 use rayon::prelude::*;
 
+use super::functions;
 use super::images::scale;
 use super::matrices::{IDENTITY, M4, end, fixed, half, inverse, product, say};
 use super::models::Model;
@@ -82,7 +83,7 @@ pub fn register(
         say(p, "ERROR: both source and target need to be 2D or 3D");
         return Err(Stop::Exit(1));
     }
-    let libm = Libm::quiet(p.mode());
+    let libm = functions();
     let source = bytes(p, source, o.threads)?;
     let target = bytes(p, target, o.threads)?;
     let first = &match first {
@@ -446,7 +447,7 @@ impl Pair<'_> {
         let target = mean(&all[1]);
         let own = Pair {
             target: self.source,
-            libm: Libm::quiet(p.mode()),
+            libm: functions(),
             ..*self
         };
         let (n, of) = (self.counts(), own.counts());
@@ -498,7 +499,7 @@ impl Pair<'_> {
     fn local(&self, p: &mut Process, maps: &[M4; 2]) -> Result<f64, Stop> {
         let one = Pair {
             step: 1,
-            libm: Libm::quiet(p.mode()),
+            libm: functions(),
             ..*self
         };
         let ([s, t], _) = one.sampled(p, maps)?;

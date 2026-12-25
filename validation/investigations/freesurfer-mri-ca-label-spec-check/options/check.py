@@ -333,7 +333,9 @@ def group_several() -> None:
             line, passes = edits.expand_cortex(a, im, lab, p)
             wrong = int((lab != theirs).sum()) + (line[1] not in (d / "out.txt").read_text())
             say(f"{atlas} {pair[0]}: -e, the cortex", lab.size + 1, wrong, f" ({int((start != lab).sum())} voxels changed, {line[1]}, {passes} passes)")  # fmt: skip
-            head_ = [x for x in (d / "out.txt").read_text().splitlines() if x.startswith("cortex mean")]
+            head_ = [
+                x for x in (d / "out.txt").read_text().splitlines() if x.startswith("cortex mean")
+            ]
             print("   ", head_, line[0])
             before = labels(fs(f"several-plain-{pair[0]}", ["-nohippo", "-nogibbs", "-w", "1", "step", *where]) / "step_post.mgz")  # fmt: skip
             d = fs(f"several-ventricle-{pair[0]}", ["-nohippo", "-nogibbs", "-w", "1", "step", "-expand", *where])  # fmt: skip

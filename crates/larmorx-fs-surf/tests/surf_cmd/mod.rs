@@ -361,6 +361,28 @@ fn call(p: &mut Process, l: &mut Line) -> Result<(), Stop> {
             l.puti(i64::from(p.gerror));
             bytes.files(l, &given);
         }
+        "crd" => {
+            let _folder = Folder::enter(l);
+            let n = l.getx();
+            let Some(s) = read::mris_read(p, &n, true)? else {
+                bad("the surface cannot be read");
+            };
+            let n = l.getx();
+            p.set_values_frame(l.geti());
+            let mut v = Values::none(s.mesh.vertices());
+            for (i, c) in v.curvature.iter_mut().enumerate() {
+                *c = 0.25 * i as f32;
+            }
+            (p.gerror, p.errno) = (0, 0);
+            let r = values::read_values(p, &s, &n, &mut v)?;
+            l.puti(i64::from(r));
+            l.puti(i64::from(p.gerror));
+            v.range.into_iter().for_each(|x| l.putf(x));
+            for list in [&v.curvature, &v.value] {
+                let b: Vec<u8> = list.iter().flat_map(|x| x.to_le_bytes()).collect();
+                bytes.put(l, &b);
+            }
+        }
         "smp" => measures::smp(p, l, &bytes)?,
         "srw" => {
             let (_folder, given) = Folder::enter(l);

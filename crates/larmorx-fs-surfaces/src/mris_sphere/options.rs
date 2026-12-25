@@ -101,13 +101,13 @@ impl Default for Options {
             tolerance: 0.5,
             weights: Options::weights(false),
             way: Way::Line,
-            dt: f64::from(0.05f32),
-            base_dt: f64::from(0.05f32),
+            dt: 0.05,
+            base_dt: 0.05,
             scale: 1.0,
-            momentum: f64::from(0.9f32),
-            increase: f64::from(1.01f32),
-            decrease: f64::from(0.99f32),
-            error_ratio: f64::from(1.03f32),
+            momentum: 0.9,
+            increase: 1.01,
+            decrease: 0.99,
+            error_ratio: 1.03,
             inflate: false,
             inflating: Options::inflating(false),
             hops: 2,
@@ -275,7 +275,7 @@ impl<'a> Words<'a> {
 }
 
 /// `atof` made an `int` as the processor does.
-fn whole(p: &mut Process, v: f64) -> i32 {
+pub(crate) fn whole(p: &mut Process, v: f64) -> i32 {
     if v.trunc() >= -2_147_483_648.0 && v.trunc() <= 2_147_483_647.0 {
         return v as i32;
     }
@@ -352,7 +352,7 @@ pub(crate) fn parse<'a>(
             }
             "dt" => {
                 let v = w.float(p)?;
-                o.dt = f64::from(v as f32);
+                o.dt = v;
                 said = format!("momentum with dt = {}", text("%2.2f", v));
             }
             "curv" | "area" | "spring" | "tspring" | "angle" => {
@@ -459,7 +459,7 @@ pub(crate) fn parse<'a>(
                     "dt_inc" => (&mut o.increase, "dt_increase"),
                     _ => (&mut o.decrease, "dt_decrease"),
                 };
-                *k = f64::from(v as f32);
+                *k = v;
                 said = format!("{what}={}", three(v));
             }
             "nlarea" | "parea" | "nldist" => {
@@ -538,8 +538,8 @@ pub(crate) fn parse<'a>(
                 Some(b'R') => said = "using random placement for projection.".into(),
                 Some(b'M') => {
                     o.way = Way::Momentum;
-                    o.momentum = f64::from(w.float(p)? as f32);
-                    said = format!("momentum = {}", text("%2.2f", o.momentum));
+                    o.momentum = w.float(p)?;
+                    said = format!("momentum = {}", text("%2.2f", f64::from(o.momentum as f32)));
                 }
                 Some(b'V') => p.gdiag_no = w.int(p)?,
                 Some(b'L') => o.load = true,
@@ -571,6 +571,6 @@ pub(crate) fn parse<'a>(
             p.put_err(format!("{said}\n").as_bytes());
         }
     }
-    o.base_dt = f64::from((scale_b * o.dt) as f32);
+    o.base_dt = scale_b * o.dt;
     Ok((o, w.rest))
 }

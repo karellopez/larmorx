@@ -10,7 +10,9 @@
 //! **One pass, two answers.** The offset to a neighbour gives the distance (the energy) and, with one division, the direction of the
 //! pull: [`Globe::look`] makes both at the positions it is given, or the energy alone.
 
+mod chart;
 mod faces;
+pub mod flat;
 mod pairs;
 mod reach;
 
@@ -23,6 +25,7 @@ use crate::patches::{Pack, Places};
 use crate::shape::Four;
 use crate::threads::{each, pieces};
 
+pub use chart::{Chart, Turning};
 pub use reach::{Kept, Reach, Rings7};
 
 /// The vertices a patch can name: every 16-bit place is inside, so that no loop asks.
@@ -70,9 +73,14 @@ pub struct Weights {
     pub distance: f64,
     /// The folded faces' area.
     pub area: f64,
+    /// Every face's area.
+    pub parallel: f64,
     /// The penalty that grows sharper, and how sharp it is (`K`).
     pub sharp: f64,
     pub sharpness: f32,
+    /// The squares of the distances themselves, and a map's fit ([`Chart`]).
+    pub spring: f64,
+    pub correlation: f64,
 }
 
 /// The sums a look gives, each without its weight.
@@ -87,6 +95,10 @@ pub struct Energy {
     /// The folded faces' `(area - original area)²`, mm⁴; the sharp penalty.
     pub area: f64,
     pub sharp: f64,
+    /// The same squares of every face, mm⁴; the distances' squares, mm²; the differences from a map, over its deviations.
+    pub parallel: f64,
+    pub spring: f64,
+    pub correlation: f64,
     /// The folded faces and their area, mm² of the sphere.
     pub folded: usize,
     pub folded_area: f64,
@@ -95,7 +107,12 @@ pub struct Energy {
 impl Energy {
     pub fn total(&self, w: &Weights) -> f64 {
         let term = |w: f64, e: f64| if w == 0.0 { 0.0 } else { w * e };
-        term(w.distance, self.distance) + term(w.area, self.area) + term(w.sharp, self.sharp)
+        term(w.distance, self.distance)
+            + term(w.area, self.area)
+            + term(w.sharp, self.sharp)
+            + term(w.parallel, self.parallel)
+            + term(w.spring, self.spring)
+            + term(w.correlation, self.correlation)
     }
 }
 
@@ -136,8 +153,27 @@ pub struct Globe {
     /// The mean number of neighbours whose distances are kept (`q`).
     pub mean_neighbours: f64,
     pub threads: usize,
+    /// A map the vertices' numbers are to fit, and how far to either side its slope is taken, in radii.
+    pub chart: Option<Chart>,
+    pub chart_step: f64,
+    /// The energy compares with the whole sphere, folded or not.
+    pub whole: bool,
     /// The positions being looked at.
     moved: Vec<Four>,
+}
+
+/// The parts of a globe a look reads.
+macro_rules! about {
+    ($g:expr, $all:expr) => {
+        About {
+            scale: $g.scale,
+            mean_neighbours: $g.mean_neighbours,
+            threads: $g.threads,
+            all: $all,
+            whole: $g.whole,
+            chart: $g.chart.as_ref().map(|c| (c, $g.chart_step as f32)),
+        }
+    };
 }
 
 /// A vector made as long as 1.
@@ -196,6 +232,7 @@ struct Look<'a> {
     /// The pull of the patch's own vertices, when it is wanted.
     pull: Option<&'a mut [Four]>,
     all: bool,
+    chart: Option<(&'a Chart, f32)>,
 }
 
 impl Kernel for Look<'_> {
@@ -211,14 +248,22 @@ impl Kernel for Look<'_> {
             share,
             pull,
             all,
+            chart,
         } = self;
         for (p, &v) in patch.at.iter_mut().zip(&patch.all) {
             *p = at[v as usize];
         }
         let mut e = Energy::default();
-        let distances = weights.distance != 0.0;
+        let distances = weights.distance != 0.0 || weights.spring != 0.0;
         // (the folded area is part of the distances' scale)
-        let faces = all || distances || weights.area != 0.0 || weights.sharp != 0.0;
+        let faces = all
+            || distances
+            || weights.area != 0.0
+            || weights.sharp != 0.0
+            || weights.parallel != 0.0;
+        let chart = chart.filter(|_| weights.correlation != 0.0);
+        let first = patch.all.first().map_or(0, |&v| v as usize);
+        let own = BLOCK.min(at.len() - first);
         match pull {
             Some(to) => {
                 to.fill([0.0; 4]);
@@ -230,6 +275,10 @@ impl Kernel for Look<'_> {
                 if faces {
                     faces::look::<true>(&patch.faces, &patch.at, &weights, scale, to, &mut e);
                 }
+                if let Some((c, step)) = chart {
+                    let w = (weights.correlation / (scale.radius * scale.radius)) as f32;
+                    c.look::<true>(first, &patch.at[..own], w, step, to, &mut e);
+                }
             }
             None => {
                 if distances {
@@ -237,6 +286,9 @@ impl Kernel for Look<'_> {
                 }
                 if faces {
                     faces::look::<false>(&patch.faces, &patch.at, &weights, scale, &mut [], &mut e);
+                }
+                if let Some((c, step)) = chart {
+                    c.look::<false>(first, &patch.at[..own], 0.0, step, &mut [], &mut e);
                 }
             }
         }
@@ -285,6 +337,9 @@ impl Globe {
             patches: patches.into_iter().collect::<Option<_>>()?,
             mean_neighbours: 1.0,
             threads,
+            chart: None,
+            chart_step: 0.001,
+            whole: false,
             moved: vec![[0.0; 4]; n],
         })
     }
@@ -294,24 +349,14 @@ impl Globe {
     }
 
     /// The energy of the surface at the unit positions `at`, and, into `pull`, the way that lowers it (`specs/freesurfer-mris-sphere.md`
-    /// §4.4, in radii of the sphere).
+    /// §4.4, `specs/freesurfer-mris-register.md` §4.4, in radii of the sphere; the springs' is [`Globe::spring_back`]'s).
     pub fn look(&mut self, at: &[Four], w: &Weights, pull: Option<&mut [Four]>) -> Energy {
-        look(
-            &mut self.patches,
-            at,
-            w,
-            self.scale,
-            self.mean_neighbours,
-            pull,
-            self.threads,
-            false,
-        )
+        look(&mut self.patches, at, w, &about!(self, false), pull)
     }
 
     /// The energy at `at` with the folded faces counted, whatever the weights.
     pub fn look_at_all(&mut self, at: &[Four], w: &Weights) -> Energy {
-        let (scale, q) = (self.scale, self.mean_neighbours);
-        look(&mut self.patches, at, w, scale, q, None, self.threads, true)
+        look(&mut self.patches, at, w, &about!(self, true), None)
     }
 
     /// The energy at the positions `at` moved by `t` times `way`.
@@ -321,12 +366,46 @@ impl Globe {
             &mut self.patches,
             &self.moved,
             w,
-            self.scale,
-            self.mean_neighbours,
+            &about!(self, false),
             None,
-            self.threads,
-            false,
         )
+    }
+
+    /// The mean distance between neighbours, in radii.
+    pub fn spacing(&self, at: &[Four]) -> f64 {
+        let (start, near) = self.arrangement.lists();
+        let mut sums = vec![0f64; at.len().div_ceil(BLOCK)];
+        each(self.threads, pieces(&mut sums, 1), |(k, to)| {
+            for v in k * BLOCK..((k + 1) * BLOCK).min(at.len()) {
+                let p = at[v];
+                for &w in &near[start[v] as usize..start[v + 1] as usize] {
+                    let q = at[w as usize];
+                    let y = [q[0] - p[0], q[1] - p[1], q[2] - p[2]];
+                    to[0] += f64::from((y[0] * y[0] + y[1] * y[1] + y[2] * y[2]).sqrt());
+                }
+            }
+        });
+        sums.iter().sum::<f64>() / near.len().max(1) as f64
+    }
+
+    /// `weight` times the way from every vertex to the middle of its first ring, added to `way`.
+    pub fn spring_back(&self, at: &[Four], weight: f64, way: &mut [Four]) {
+        let (start, near) = self.arrangement.lists();
+        each(self.threads, pieces(way, BLOCK), |(first, way)| {
+            for (k, to) in way.iter_mut().enumerate() {
+                let v = first + k;
+                let near = &near[start[v] as usize..start[v + 1] as usize];
+                let mut sum = [0f32; 4];
+                for &w in near {
+                    let q = at[w as usize];
+                    sum = std::array::from_fn(|k| sum[k] + q[k]);
+                }
+                let (by, w) = (1.0 / near.len() as f32, weight as f32);
+                for k in 0..3 {
+                    to[k] += w * (sum[k] * by - at[v][k]);
+                }
+            }
+        });
     }
 
     /// The mean of a vector per vertex over the first ring, `passes` times ([`Arrangement::blur`]).
@@ -335,17 +414,24 @@ impl Globe {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+/// What a look needs to know beside the positions and the weights.
+struct About<'a> {
+    scale: Scale,
+    mean_neighbours: f64,
+    threads: usize,
+    all: bool,
+    whole: bool,
+    chart: Option<(&'a Chart, f32)>,
+}
+
 fn look(
     patches: &mut [Patch],
     at: &[Four],
     w: &Weights,
-    scale: Scale,
-    mean_neighbours: f64,
+    about: &About,
     pull: Option<&mut [Four]>,
-    threads: usize,
-    all: bool,
 ) -> Energy {
+    let (scale, threads) = (about.scale, about.threads);
     let mut energies = vec![Energy::default(); patches.len()];
     let mut pulls: Vec<Option<&mut [Four]>> = match pull {
         Some(p) => p.chunks_mut(BLOCK).map(Some).collect(),
@@ -366,9 +452,10 @@ fn look(
             at,
             weights: *w,
             scale,
-            share: (1.0 / mean_neighbours) as f32,
+            share: (1.0 / about.mean_neighbours) as f32,
             pull: pull.as_deref_mut(),
-            all,
+            all: about.all,
+            chart: about.chart,
         });
     });
     let mut sum = Energy::default();
@@ -379,17 +466,21 @@ fn look(
         sum.far += e.far;
         sum.area += e.area;
         sum.sharp += e.sharp;
+        sum.parallel += e.parallel;
+        sum.correlation += e.correlation;
         sum.folded += e.folded;
         sum.folded_area += e.folded_area;
     }
     // FreeSurfer's energy compares with a sphere less its folded area, though its pull does not: folding costs a little of every
     // distance (observed: `validation/investigations/freesurfer-cleanroom-surfaces/README.md`)
     let sphere = 4.0 * std::f64::consts::PI;
-    if sum.folded_area < sphere {
+    if sum.folded_area < sphere && !about.whole {
         let more = (sphere / (sphere - sum.folded_area)).sqrt() - 1.0;
         sum.distance += more * (2.0 * sum.by + more * sum.far);
     }
     sum.distance *= scale.area();
+    // (the squares along the sphere itself)
+    sum.spring = sum.far * scale.radius * scale.radius;
     sum.off *= scale.length();
     sum.folded_area *= scale.radius * scale.radius;
     sum

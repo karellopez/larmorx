@@ -39,6 +39,10 @@ pub struct Weights {
     pub tangential_spring: f64,
     pub normalized_spring: f64,
     pub curvature: f64,
+    /// How well the vertices' numbers fit a map (`mris_register`; [`crate::map::Target`]).
+    pub correlation: f32,
+    /// How evenly neighbours have moved (`-lap`; [`Shape::drift_error`]).
+    pub laplacian: f64,
     pub sphere: f64,
     /// Hollows pushed out (a movement alone: no energy counts it).
     pub convexity: f64,
@@ -54,6 +58,10 @@ pub struct Energy {
     pub distance: f64,
     pub spring: f64,
     pub tangential_spring: f64,
+    /// The program's own: no surface knows the map ([`crate::map::Target::error`]).
+    pub correlation: f64,
+    /// The program's own: no surface knows where it started ([`Shape::drift_error`]).
+    pub laplacian: f64,
     pub sphere: f64,
     /// An original distance of 0 was met, which the program may have to name each time.
     pub care: bool,
@@ -69,9 +77,9 @@ impl Energy {
         t
     }
 
-    /// Each weight and its part: area, negative area, folded faces' penalty, nonlinear distances, distances, springs, tangential
-    /// springs, curvature, sphere.
-    pub fn parts(&self, w: &Weights) -> [(f64, f64); 9] {
+    /// Each weight and its part: area, negative area, folded faces' penalty, nonlinear distances, distances, springs, uneven moves, tangential
+    /// springs, curvature, a map's fit, sphere.
+    pub fn parts(&self, w: &Weights) -> [(f64, f64); 11] {
         [
             (w.parea.into(), self.area),
             (w.area.into(), self.negative_area),
@@ -79,9 +87,11 @@ impl Energy {
             (w.nonlinear_distance.into(), self.nonlinear_distance),
             (w.distance.into(), self.distance),
             (w.spring, self.spring),
+            (w.laplacian, self.laplacian),
             (w.tangential_spring, self.tangential_spring),
             // FS-1306: the fits' errors are left out
             (w.curvature * 1000.0, 0.0),
+            (w.correlation.into(), self.correlation),
             (w.sphere, self.sphere),
         ]
     }
@@ -243,6 +253,27 @@ impl Shape {
 
     /// The distances against the original ones (`mrisComputeDistanceError`), and whether an original one is 0.
     fn distance_error(&self, p: &mut Process) -> Result<(f64, bool), Stop> {
+        let (sums, none) = self.distance_errors(p, None)?;
+        Ok((self.in_pieces(|v, part| E::add64(part, sums[v])), none))
+    }
+
+    /// The same where each vertex's own part weighs `1 - less` (`mris_register -vsmooth`), and the parts as they are then.
+    pub fn uneven_distance_error(
+        &self,
+        p: &mut Process,
+        less: &[f32],
+    ) -> Result<(f64, Vec<f32>), Stop> {
+        let (sums, _) = self.distance_errors(p, Some(less))?;
+        let total = self.in_pieces(|v, part| E::add64(part, sums[v]));
+        Ok((total, sums.into_iter().map(E::narrow).collect()))
+    }
+
+    /// Each vertex's part of it (a ripped one's 0), and whether an original distance is 0.
+    fn distance_errors(
+        &self,
+        p: &mut Process,
+        less: Option<&[f32]>,
+    ) -> Result<(Vec<f64>, bool), Stop> {
         let scale = self.energy_distance_scale();
         let of = |l: &Distances, v: usize, i: usize| match l.values() {
             Some(x) if l.has(v) => x[i],
@@ -254,6 +285,7 @@ impl Shape {
                 v: usize,
                 scale: f64,
                 of: &impl Fn(&Distances, usize, usize) -> f32,
+                part: Option<f64>,
             ) -> (f64, bool) {
                 let (mut sum, mut zero) = (0.0, false);
                 for i in s.rings.places(v, s.rings.used(v)) {
@@ -266,13 +298,15 @@ impl Shape {
                         R::mul64(scale, R::wide(of(&s.distance, v, i))),
                         R::wide(before),
                     );
-                    sum = R::add64(sum, square::<R>(d));
+                    let own = square::<R>(d);
+                    sum = R::add64(sum, part.map_or(own, |part| R::mul64(own, part)));
                 }
                 (sum, zero)
             }
-            let r = sum::<Plain>(self, v, scale, &of);
+            let part = less.map(|l| E::sub64(1.0, E::wide(l[v])));
+            let r = sum::<Plain>(self, v, scale, &of, part);
             if r.0.is_nan() {
-                sum::<Exact>(self, v, scale, &of)
+                sum::<Exact>(self, v, scale, &of, part)
             } else {
                 r
             }
@@ -289,9 +323,8 @@ impl Shape {
         if none {
             self.tell_no_distances(p, &of)?;
         }
-        // (a hundred and twenty-eight pieces, as FreeSurfer's reproducible sums)
-        let total = self.in_pieces(|v, part| E::add64(part, sums[v].0));
-        Ok((total, none))
+        // (summed in a hundred and twenty-eight pieces, as FreeSurfer's reproducible sums)
+        Ok((sums.into_iter().map(|s| s.0).collect(), none))
     }
 
     /// The original distances that are 0, told one by one once there are more than a surface may have; the end after a hundred.

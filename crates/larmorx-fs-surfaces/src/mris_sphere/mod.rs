@@ -5,8 +5,8 @@
 //! **Two ways.** recon-all's calls, and those that only change their numbers of steps, averages or neighbours, are a program-level clean
 //! room: what is lowered and in which order is FreeSurfer's, how it is computed is this module's own ([`larmorx_fs_surf::globe`]),
 //! judged by the whole program's spheres against FreeSurfer's own spread (the spec's §6.3). Every other option, a surface the globe cannot
-//! take, and any call that asks for the energies (`FREESURFER_logSSE`) go through [`literal`]: the specification operation by operation,
-//! FreeSurfer's sphere bit for bit, at FreeSurfer's pace.
+//! take, any call that asks for the energies (`FREESURFER_logSSE`), and every call with `reproduce` go through [`literal`]: the
+//! specification operation by operation, FreeSurfer's sphere bit for bit, at FreeSurfer's pace.
 
 use std::time::Instant;
 
@@ -18,16 +18,16 @@ use larmorx_fs_surf::shape::{Four, Shape, columns, fours, set};
 use larmorx_fs_surf::threads::team;
 use larmorx_fs_surf::{Hemisphere, Mesh, Rings, Surface, kind, positions, read, write};
 
-mod blow;
-mod descend;
-mod folds;
-mod literal;
-mod options;
+pub(crate) mod blow;
+pub(crate) mod descend;
+pub(crate) mod folds;
+pub(crate) mod literal;
+pub(crate) mod options;
 mod through;
 
 use crate::mris_inflate::inflation::Inflation;
 use crate::mris_inflate::text;
-use descend::{By, Descent, levels};
+use descend::{By, Descent, Search, levels};
 use literal::Unfolding;
 use options::{Options, Way, help, parse};
 
@@ -63,7 +63,7 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     }
     if let Some(what) = &o.missing {
         let t = format!("mris_sphere: larmorx does not do {what} yet");
-        p.error_exit(codes::UNSUPPORTED, t.as_bytes())?;
+        p.error_printf(codes::UNSUPPORTED, t.as_bytes());
         return Ok(1);
     }
     p.flush();
@@ -132,7 +132,8 @@ pub(crate) fn program(p: &mut Process, argv: &[Vec<u8>]) -> Result<i32, Stop> {
     Ok(1)
 }
 
-/// Whether the globe can do it: a surface of triangles, all of them there, and no option it does not know.
+/// Whether the globe is to do it: FreeSurfer's own numbers not asked for, a surface of triangles, all of them there, and no option it does
+/// not know.
 fn ordinary(p: &Process, o: &Options, surface: &Surface) -> bool {
     let told = [
         "FREESURFER_logSSE",
@@ -140,7 +141,8 @@ fn ordinary(p: &Process, o: &Options, surface: &Surface) -> bool {
         "VDIAG2",
         "MRIS_SPHERE_NEW_BEHAVIOR",
     ];
-    o.weights == Options::weights(o.quick)
+    p.mode().fix()
+        && o.weights == Options::weights(o.quick)
         && o.way == Way::Line
         && o.inflate == o.quick
         && o.inflating == Options::inflating(o.quick)
@@ -402,7 +404,7 @@ fn spread(
         let by = scale.by * scale.by;
         let areas: Vec<f64> = signed_areas(&surface.mesh, &at).map(|a| a * by).collect();
         tell_tessellation(p, &Rings::new(&surface.mesh, threads), &at, &areas);
-        quick(p, &mut d, o);
+        quick(p, &mut d, o)?;
     }
     let (end, steps) = (d.at, d.steps);
     let mut end = globe.arrangement.order.restored(&end);
@@ -534,7 +536,7 @@ pub(super) fn tell_tessellation(p: &mut Process, near: &Rings, at: &[Four], area
 }
 
 /// The quick call's descent (§4.8).
-fn quick(p: &mut Process, d: &mut Descent, o: &Options) {
+fn quick(p: &mut Process, d: &mut Descent, o: &Options) -> Result<(), Stop> {
     let tolerance = o.tolerance * 1024.0 / f64::from(o.averages.max(0) + 1).sqrt();
     d.stand_still();
     for (k, sharpness) in [10f32, 40.0, 160.0, 640.0].into_iter().enumerate() {
@@ -558,11 +560,11 @@ fn quick(p: &mut Process, d: &mut Descent, o: &Options) {
                 .as_bytes(),
             );
             for c in levels(o.averages) {
-                d.integrate(&w, c, o.steps, tolerance, By::Line);
+                d.integrate(p, &w, c, o.steps, tolerance, By::Line)?;
                 if c > 0 {
                     p.put_out(b"taking momentum steps...\n");
-                    d.integrate(&w, c, 10, tolerance, By::Momentum);
-                    d.integrate(&w, c, o.steps, tolerance, By::Line);
+                    d.integrate(p, &w, c, 10, tolerance, By::Momentum)?;
+                    d.integrate(p, &w, c, o.steps, tolerance, By::Line)?;
                 }
             }
             let after = d.energy(&w);
@@ -586,6 +588,7 @@ fn quick(p: &mut Process, d: &mut Descent, o: &Options) {
         }
     }
     p.put_out(b"final distance error %100000.00\n");
+    Ok(())
 }
 
 /// The mean difference of the distances, percent of the distances wanted.
@@ -602,7 +605,8 @@ fn unfold(
     side: Hemisphere,
 ) -> Result<(), Stop> {
     let t = format!("MRISunfold() max_passes = {} -------\n", o.passes);
-    let t = t + &literal::settings(p, o, 2, side) + "--------------------\n";
+    let t =
+        t + &literal::settings(p, o, 2, side, literal::Extra::default()) + "--------------------\n";
     p.put_out(t.as_bytes());
     p.flush();
     // (the first draw asks for a seed when none was given; the neighbours are drawn from streams of their own)
@@ -632,7 +636,7 @@ fn unfold(
     };
     p.put_out(b"  mrisRemoveNegativeArea()\n");
     // (FreeSurfer makes at most `-n` here, 25; this engine was judged with 30, and most hemispheres need fewer)
-    flatten(d, o.averages, 30, 0.5, None);
+    flatten(p, d, o.averages, 30, 0.5, None)?;
     for (epoch, weight) in [(1, 0.1), (2, 1.0)] {
         let e = error(d);
         p.put_out(format!("pass 1: epoch {epoch} of 3 starting distance error %{e}\n").as_bytes());
@@ -642,7 +646,7 @@ fn unfold(
             area: 1.0,
             ..Weights::default()
         };
-        d.sweep(&w, o.averages, o.steps, o.tolerance);
+        d.sweep(p, &w, o.averages, o.steps, o.tolerance)?;
     }
     let e = error(d);
     p.put_out(format!("unfolding complete - removing small folds...\nstarting distance error %{e}\nremoving remaining folds...\n").as_bytes());
@@ -650,7 +654,9 @@ fn unfold(
     let all = d.globe.keep(&near);
     d.globe.mean_neighbours = q;
     d.forget();
-    flatten(d, o.averages.min(32), o.steps, 0.01, Some(10.0));
+    d.search = Search::Tens;
+    flatten(p, d, o.averages.min(32), o.steps, 0.01, Some(10.0))?;
+    d.search = Search::Near;
     d.globe.keep_again(all);
     d.forget();
     let e = error(d);
@@ -666,11 +672,18 @@ fn unfold(
 }
 
 /// The folds taken out with hardly a weight on the distances, then more and more of it (§4.5, step 1).
-fn flatten(d: &mut Descent, averages: i32, steps: i32, tolerance: f64, sharpness: Option<f32>) {
+fn flatten(
+    p: &mut Process,
+    d: &mut Descent,
+    averages: i32,
+    steps: i32,
+    tolerance: f64,
+    sharpness: Option<f32>,
+) -> Result<(), Stop> {
     let sphere = 4.0 * std::f64::consts::PI * d.globe.scale.radius * d.globe.scale.radius;
     let folded = d.globe.look_at_all(&d.at, &Weights::default()).folded_area;
     if 100.0 * folded / (folded + sphere) <= 0.005 {
-        return;
+        return Ok(());
     }
     for distance in [1e-6, 1e-5, 1e-3, 1e-2, 1e-1] {
         let w = Weights {
@@ -678,7 +691,9 @@ fn flatten(d: &mut Descent, averages: i32, steps: i32, tolerance: f64, sharpness
             area: if sharpness.is_some() { 0.0 } else { 1.0 },
             sharp: if sharpness.is_some() { 1.0 } else { 0.0 },
             sharpness: sharpness.unwrap_or(0.0),
+            ..Weights::default()
         };
-        d.sweep(&w, averages, steps, tolerance);
+        d.sweep(p, &w, averages, steps, tolerance)?;
     }
+    Ok(())
 }

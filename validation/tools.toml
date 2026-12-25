@@ -1074,6 +1074,20 @@ status = "`experimental` ({freesurfer-inflate.pass} of {freesurfer-inflate.compa
 
 
 [[tool]]
+id = "freesurfer-register"
+title = "FreeSurfer's mris_register (a cortical surface's sphere laid on the average brain's folds)"
+eco = "freesurfer"
+use = ["larmorx freesurfer mris_register"]
+how = "clean room, `experimental` (2026-12-25: recon-all's call on a way of its own, as near to FreeSurfer's registered spheres as FreeSurfer's own runs are to each other when a last bit of the input changes (thirteen of the judged trial's fourteen conditions; the fourteenth on the one hemisphere where FreeSurfer itself ends in two places), 7 to 46 s on one thread; with `reproduce` and for every other option operation by operation, FreeSurfer's own numbers; not yet several fields at once, `-L`, `-annot` and `-reg`; the replica in `larmorx-freesurfer`, not released yet; FS-1581 to FS-1584, FS-1586, FS-1587, FS-1589, FS-1590, FS-1752, FS-1760 to FS-1762, FS-2335, FS-2336 corrected by default)"
+validation = "[{freesurfer-register.pass} of {freesurfer-register.compared}](record:freesurfer-register) cases: every option it has with the same exit status, output (every energy), messages and sphere with `reproduce`, by default the same or the defect named; recon-all's call on the recorded heads bit for bit with `reproduce`, and near by default"
+
+[[record]]
+id = "freesurfer-register"
+larmorx = "`larmorx freesurfer mris_register` (clean room, `crates/larmorx-fs-surfaces`)"
+reference = "FreeSurfer 8.2.0's `mris_register`, run beside larmorx in a folder made for the case; recon-all's own files"
+status = "`experimental` ({freesurfer-register.pass} of {freesurfer-register.compared} cases)"
+
+[[tool]]
 id = "freesurfer-sphere"
 title = "FreeSurfer's mris_sphere (a cortical surface spread over a sphere)"
 eco = "freesurfer"

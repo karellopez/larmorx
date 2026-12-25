@@ -46,6 +46,8 @@ const ELEMENT_LENGTH_TEXT: &[u8] = b"DCM Data Element (%04x %04x) longer (%ld) t
 /// fs.io's process-wide state.
 #[derive(Debug)]
 pub struct IoState {
+    /// The frame the readers of values were told to read (`MRISsetReadFrame`).
+    pub(crate) values_frame: Option<i32>,
     /// A header read stops before the data: neither scan parameters nor tags
     /// ([`Process::mri_read_header_alone`](crate::Process::mri_read_header_alone)).
     pub(super) header_alone: bool,
@@ -70,6 +72,7 @@ impl Default for IoState {
     fn default() -> Self {
         IoState {
             header_alone: false,
+            values_frame: None,
             threads: 1,
             nan_said: false,
             morph_said: false,

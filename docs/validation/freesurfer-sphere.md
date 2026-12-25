@@ -5,10 +5,10 @@
 - **Validated:** larmorx freesurfer mris_sphere (the clean room, crates/larmorx-fs-surfaces)
 - **Reference:** FreeSurfer 8.2.0's mris_sphere, run beside larmorx in a folder made for the case; recon-all's own files
 - **Test data:** larmorx-testdata `c9e326c56e38`, tier `standard`
-- **Generated:** 2026-12-24 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-sphere --tier standard`
-- **Original programs:** 481 runs: 0 from the oracle cache, 481 run (481 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
+- **Generated:** 2026-12-25 on Linux x86_64, with `python -m larmorx_validation parity freesurfer-sphere --tier standard`
+- **Original programs:** 485 runs: 0 from the oracle cache, 485 run (485 never cached: the original varies); cache `<workspace>/oracles/cache`, mode `use`
 
-**Compared:** 219 chosen lines (every option, kind of surface and failure), seeded surfaces with seeded options, every energy the program computes among them, and recon-all's calls on the recorded heads.
+**Compared:** 223 chosen lines (every option, kind of surface and failure), seeded surfaces with seeded options, every energy the program computes among them, and recon-all's calls on the recorded heads.
 
 ## Thresholds
 
@@ -16,8 +16,8 @@
 |---|---|
 | every option, on the exact way: exit status, standard output (every energy), standard error, the files written | identical with `reproduce` |
 | the default | identical but for FS-01's byte 0, or the spec's answer with the defect named |
-| recon-all's calls on the exact way | every coordinate and face of the spheres it kept |
-| recon-all's calls as larmorx makes them | the same faces; on average no farther from FreeSurfer's sphere than twice the farthest of its own seeds (3.45 mm quick, 7.09 mm full); at most 21 folded faces more. The judgement of the whole is the 72-run trial of `validation/investigations/freesurfer-mris-sphere-compare` |
+| recon-all's calls with `reproduce` | every coordinate and face of the spheres it kept |
+| recon-all's calls by default | the same faces; on average no farther from FreeSurfer's sphere than twice the farthest of its own seeds (3.45 mm quick, 7.09 mm full); at most 21 folded faces more. The judgement of the whole is the 72-run trial of `validation/investigations/freesurfer-mris-sphere-compare` |
 
 ## Results by category
 
@@ -31,7 +31,7 @@
 
 | Component | Version |
 |---|---|
-| larmorx | 0.1.0rc1 (d92085c28827) |
+| larmorx | 0.1.0rc1 (cb3904dcaac0) |
 | larmorx-testdata | c9e326c56e38 |
 | Python | 3.12.16 |
 | Platform | Linux x86_64 (Linux-6.8.0-138-generic-x86_64-with-glibc2.35) |
@@ -57,59 +57,59 @@ The clean room was written from `specs/freesurfer-mris-sphere.md`, `specs/mris_s
 | `random-standard` | pass | 2/2 | 250 lines drawn with volumes made for them |
 | `near-quick-ds005454-sub-16-classic` | pass | 3/3 | recon-all's quick call on a recorded head |
 | `near-full-ds005454-sub-16-classic` | pass | 4/4 | recon-all's full call on a recorded head |
-| `exact-quick-ds005454-sub-16-classic` | pass | 1/1 | recon-all's quick call on a recorded head, operation by operation |
+| `exact-quick-ds005454-sub-16-classic` | pass | 1/1 | recon-all's quick call on a recorded head, with reproduce |
 | `near-quick-ds005454-sub-16-classic-1thread` | pass | 3/3 | recon-all's quick call on a recorded head |
 | `near-full-ds005454-sub-16-classic-1thread` | pass | 4/4 | recon-all's full call on a recorded head |
-| `exact-quick-ds005454-sub-16-classic-1thread` | pass | 1/1 | recon-all's quick call on a recorded head, operation by operation |
+| `exact-quick-ds005454-sub-16-classic-1thread` | pass | 1/1 | recon-all's quick call on a recorded head, with reproduce |
 | `near-quick-ds000228-sub-pixar008-v8` | pass | 3/3 | recon-all's quick call on a recorded head |
 | `near-full-ds000228-sub-pixar008-v8` | pass | 4/4 | recon-all's full call on a recorded head |
-| `exact-quick-ds000228-sub-pixar008-v8` | pass | 1/1 | recon-all's quick call on a recorded head, operation by operation |
+| `exact-quick-ds000228-sub-pixar008-v8` | pass | 1/1 | recon-all's quick call on a recorded head, with reproduce |
 | `near-quick-ds000005-sub-01-classic` | pass | 3/3 | recon-all's quick call on a recorded head |
 | `near-full-ds000005-sub-01-classic` | pass | 4/4 | recon-all's full call on a recorded head |
-| `exact-quick-ds000005-sub-01-classic` | pass | 1/1 | recon-all's quick call on a recorded head, operation by operation |
+| `exact-quick-ds000005-sub-01-classic` | pass | 1/1 | recon-all's quick call on a recorded head, with reproduce |
 | `near-quick-ds000005-sub-01-classic-1thread` | pass | 3/3 | recon-all's quick call on a recorded head |
 | `near-full-ds000005-sub-01-classic-1thread` | pass | 4/4 | recon-all's full call on a recorded head |
-| `exact-quick-ds000005-sub-01-classic-1thread` | pass | 1/1 | recon-all's quick call on a recorded head, operation by operation |
+| `exact-quick-ds000005-sub-01-classic-1thread` | pass | 1/1 | recon-all's quick call on a recorded head, with reproduce |
 | `near-quick-ds000228-sub-pixar008-classic` | pass | 3/3 | recon-all's quick call on a recorded head |
 | `near-full-ds000228-sub-pixar008-classic` | pass | 4/4 | recon-all's full call on a recorded head |
-| `exact-quick-ds000228-sub-pixar008-classic` | pass | 1/1 | recon-all's quick call on a recorded head, operation by operation |
+| `exact-quick-ds000228-sub-pixar008-classic` | pass | 1/1 | recon-all's quick call on a recorded head, with reproduce |
 | `near-quick-ds000228-sub-pixar008-classic-1thread` | pass | 3/3 | recon-all's quick call on a recorded head |
 | `near-full-ds000228-sub-pixar008-classic-1thread` | pass | 4/4 | recon-all's full call on a recorded head |
-| `exact-quick-ds000228-sub-pixar008-classic-1thread` | pass | 1/1 | recon-all's quick call on a recorded head, operation by operation |
+| `exact-quick-ds000228-sub-pixar008-classic-1thread` | pass | 1/1 | recon-all's quick call on a recorded head, with reproduce |
 | `near-quick-ds005454-sub-16-v8` | pass | 3/3 | recon-all's quick call on a recorded head |
 | `near-full-ds005454-sub-16-v8` | pass | 4/4 | recon-all's full call on a recorded head |
-| `exact-quick-ds005454-sub-16-v8` | pass | 1/1 | recon-all's quick call on a recorded head, operation by operation |
+| `exact-quick-ds005454-sub-16-v8` | pass | 1/1 | recon-all's quick call on a recorded head, with reproduce |
 | `near-quick-ds000005-sub-01-v8` | pass | 3/3 | recon-all's quick call on a recorded head |
 | `near-full-ds000005-sub-01-v8` | pass | 4/4 | recon-all's full call on a recorded head |
-| `exact-quick-ds000005-sub-01-v8` | pass | 1/1 | recon-all's quick call on a recorded head, operation by operation |
+| `exact-quick-ds000005-sub-01-v8` | pass | 1/1 | recon-all's quick call on a recorded head, with reproduce |
 | `near-quick-ds004173-sub-603309-classic` | pass | 3/3 | recon-all's quick call on a recorded head |
 | `near-full-ds004173-sub-603309-classic` | pass | 4/4 | recon-all's full call on a recorded head |
-| `exact-quick-ds004173-sub-603309-classic` | pass | 1/1 | recon-all's quick call on a recorded head, operation by operation |
+| `exact-quick-ds004173-sub-603309-classic` | pass | 1/1 | recon-all's quick call on a recorded head, with reproduce |
 | `near-quick-ds004173-sub-603309-classic-1thread` | pass | 3/3 | recon-all's quick call on a recorded head |
 | `near-full-ds004173-sub-603309-classic-1thread` | pass | 4/4 | recon-all's full call on a recorded head |
-| `exact-quick-ds004173-sub-603309-classic-1thread` | pass | 1/1 | recon-all's quick call on a recorded head, operation by operation |
+| `exact-quick-ds004173-sub-603309-classic-1thread` | pass | 1/1 | recon-all's quick call on a recorded head, with reproduce |
 | `near-quick-ds000256-sub-CTS203-classic-t2pial` | pass | 3/3 | recon-all's quick call on a recorded head |
 | `near-full-ds000256-sub-CTS203-classic-t2pial` | pass | 4/4 | recon-all's full call on a recorded head |
-| `exact-quick-ds000256-sub-CTS203-classic-t2pial` | pass | 1/1 | recon-all's quick call on a recorded head, operation by operation |
+| `exact-quick-ds000256-sub-CTS203-classic-t2pial` | pass | 1/1 | recon-all's quick call on a recorded head, with reproduce |
 | `near-quick-ds004173-sub-603309-v8` | pass | 3/3 | recon-all's quick call on a recorded head |
 | `near-full-ds004173-sub-603309-v8` | pass | 4/4 | recon-all's full call on a recorded head |
-| `exact-quick-ds004173-sub-603309-v8` | pass | 1/1 | recon-all's quick call on a recorded head, operation by operation |
+| `exact-quick-ds004173-sub-603309-v8` | pass | 1/1 | recon-all's quick call on a recorded head, with reproduce |
 | `near-quick-ds002422-sub-02-v8` | pass | 3/3 | recon-all's quick call on a recorded head |
 | `near-full-ds002422-sub-02-v8` | pass | 4/4 | recon-all's full call on a recorded head |
-| `exact-quick-ds002422-sub-02-v8` | pass | 1/1 | recon-all's quick call on a recorded head, operation by operation |
+| `exact-quick-ds002422-sub-02-v8` | pass | 1/1 | recon-all's quick call on a recorded head, with reproduce |
 | `near-quick-ds002422-sub-02-classic` | pass | 3/3 | recon-all's quick call on a recorded head |
 | `near-full-ds002422-sub-02-classic` | pass | 4/4 | recon-all's full call on a recorded head |
-| `exact-quick-ds002422-sub-02-classic` | pass | 1/1 | recon-all's quick call on a recorded head, operation by operation |
+| `exact-quick-ds002422-sub-02-classic` | pass | 1/1 | recon-all's quick call on a recorded head, with reproduce |
 | `near-quick-ds002422-sub-02-classic-1thread` | pass | 3/3 | recon-all's quick call on a recorded head |
 | `near-full-ds002422-sub-02-classic-1thread` | pass | 4/4 | recon-all's full call on a recorded head |
-| `exact-quick-ds002422-sub-02-classic-1thread` | pass | 1/1 | recon-all's quick call on a recorded head, operation by operation |
+| `exact-quick-ds002422-sub-02-classic-1thread` | pass | 1/1 | recon-all's quick call on a recorded head, with reproduce |
 | `near-quick-ds005003-sub-RS001-classic` | pass | 3/3 | recon-all's quick call on a recorded head |
 | `near-full-ds005003-sub-RS001-classic` | pass | 4/4 | recon-all's full call on a recorded head |
-| `exact-quick-ds005003-sub-RS001-classic` | pass | 1/1 | recon-all's quick call on a recorded head, operation by operation |
+| `exact-quick-ds005003-sub-RS001-classic` | pass | 1/1 | recon-all's quick call on a recorded head, with reproduce |
 | `near-quick-ds005003-sub-RS001-classic-1thread` | pass | 3/3 | recon-all's quick call on a recorded head |
 | `near-full-ds005003-sub-RS001-classic-1thread` | pass | 4/4 | recon-all's full call on a recorded head |
-| `exact-quick-ds005003-sub-RS001-classic-1thread` | pass | 1/1 | recon-all's quick call on a recorded head, operation by operation |
+| `exact-quick-ds005003-sub-RS001-classic-1thread` | pass | 1/1 | recon-all's quick call on a recorded head, with reproduce |
 | `near-quick-ds005003-sub-RS001-v8` | pass | 3/3 | recon-all's quick call on a recorded head |
 | `near-full-ds005003-sub-RS001-v8` | pass | 4/4 | recon-all's full call on a recorded head |
-| `exact-quick-ds005003-sub-RS001-v8` | pass | 1/1 | recon-all's quick call on a recorded head, operation by operation |
-| `exact-full` | pass | 1/1 | recon-all's full call on the smallest recorded head, operation by operation |
+| `exact-quick-ds005003-sub-RS001-v8` | pass | 1/1 | recon-all's quick call on a recorded head, with reproduce |
+| `exact-full` | pass | 1/1 | recon-all's full call on the smallest recorded head, with reproduce |

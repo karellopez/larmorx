@@ -4,9 +4,10 @@
 use larmorx_fs_core::maths::matrix::{MATRIX_REAL, Matrix};
 use larmorx_fs_core::sse;
 use larmorx_fs_core::{Process, Stop};
-use larmorx_fs_surf::shape::Four;
+use larmorx_fs_surf::shape::{Four, Shape};
 
 use super::inflation::Inflation;
+use super::options::text;
 
 /// The longest move of a vertex, over which the longest step is measured, mm.
 const REACH: f64 = (122f32 / 10.0) as f64;
@@ -15,7 +16,7 @@ impl Inflation {
     /// The energy of the surface moved `t` along the gradient; the positions are put back.
     pub fn energy_at(&mut self, p: &mut Process, gradient: &[Four], t: f64) -> Result<f64, Stop> {
         let kept = self.shape.at.clone();
-        self.shape.place(moved(&kept, gradient, t));
+        self.shape.place(moved(&self.shape, gradient, t));
         if self.project {
             self.shape.project_back_to_measure();
         }
@@ -32,7 +33,7 @@ impl Inflation {
 
     /// The vertices moved `t` along the gradient.
     pub fn step_along(&mut self, gradient: &[Four], t: f64) {
-        let at = moved(&self.shape.at, gradient, t);
+        let at = moved(&self.shape, gradient, t);
         self.shape.place(at);
     }
 
@@ -105,14 +106,22 @@ impl Inflation {
             }
         }
         let t = chosen.0;
-        let at = moved(&self.shape.at, gradient, t);
+        if self.careful {
+            let said = self.shape.step_without_folding(gradient, t);
+            for ((n, area), when) in said.into_iter().zip(["before", "after"]) {
+                let area = text("%f", area);
+                p.put_err(format!("{when} : neg = {n} - area = {area} \n").as_bytes());
+            }
+            return Ok(t);
+        }
+        let at = moved(&self.shape, gradient, t);
         self.shape.place(at);
         Ok(t)
     }
 }
 
 /// The parabola through the energies of three steps: its two first numbers.
-fn lowest_of(p: &mut Process, tried: &[(f64, f64)]) -> Result<Option<(f32, f32)>, Stop> {
+pub(crate) fn lowest_of(p: &mut Process, tried: &[(f64, f64)]) -> Result<Option<(f32, f32)>, Stop> {
     let mut x = Matrix::zeros(3, 3, MATRIX_REAL);
     let mut y = Matrix::zeros(3, 1, MATRIX_REAL);
     for (i, &(t, e)) in tried.iter().enumerate() {
@@ -146,10 +155,13 @@ fn lowest_of(p: &mut Process, tried: &[(f64, f64)]) -> Result<Option<(f32, f32)>
         .map(|m| (m.at(1, 1), m.at(2, 1))))
 }
 
-fn moved(at: &[Four], gradient: &[Four], t: f64) -> Vec<Four> {
-    at.iter()
-        .zip(gradient)
-        .map(|(p, d)| {
+/// (a ripped vertex stays)
+fn moved(s: &Shape, gradient: &[Four], t: f64) -> Vec<Four> {
+    (s.at.iter().zip(gradient).enumerate())
+        .map(|(v, (p, d))| {
+            if s.is_ripped(v) {
+                return *p;
+            }
             let to = |k: usize| (f64::from(p[k]) + t * f64::from(d[k])) as f32;
             [to(0), to(1), to(2), 0.0]
         })

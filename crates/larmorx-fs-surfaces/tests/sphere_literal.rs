@@ -169,7 +169,7 @@ fn sphere(dir: &Path, words: &str, mode: UpstreamDefects, threads: usize) -> (i3
     (status.expect("the program"), text(&out), text(&err))
 }
 
-const CASES: [(&str, &str, UpstreamDefects, &str); 18] = [
+const CASES: [(&str, &str, UpstreamDefects, &str); 19] = [
     (
         "ball",
         "-seed 1 -a 4",
@@ -223,6 +223,12 @@ const CASES: [(&str, &str, UpstreamDefects, &str); 18] = [
         "-q -adaptive -seed 1 -a 1 -in 5 -tol 0.001",
         Reproduce,
         "15521656f6c61c1e9a0a479d77df975c68e55db6d64f90d7e70e14a9e02a3bb3",
+    ),
+    (
+        "rough",
+        "-q -adaptive -dt 0.7 -b 0.3 -dt_inc 1.3 -dt_dec 0.33 -error_ratio 1.01 -seed 1 -n 5 -a 4 -in 3",
+        Reproduce,
+        "cc97bc2a446ee1e940c73c6080a6a846d661d02892ebb7f2dc4385178a69fc08",
     ),
     (
         "rough",
@@ -280,9 +286,13 @@ const CASES: [(&str, &str, UpstreamDefects, &str); 18] = [
     ),
 ];
 
+/// (the only test of this program: it runs in a folder of its own, where `-rotate` leaves the surface `rot`)
 #[test]
 fn golden() {
     let mut wrong = Vec::new();
+    let home = std::env::current_dir().expect("the folder");
+    let work = tempfile::tempdir().expect("a folder");
+    std::env::set_current_dir(work.path()).expect("the folder");
     for (k, (name, words, mode, expected)) in CASES.into_iter().enumerate() {
         let dir = tempfile::tempdir().expect("a folder");
         let (inflated, original) = surfaces(name);
@@ -321,11 +331,16 @@ fn golden() {
                 std::fs::write(to.join("said"), said).expect("what was said");
             }
             let _ = std::fs::remove_file(dir.path().join("lh.o"));
+            assert_eq!(
+                std::fs::remove_file(work.path().join("rot")).is_ok(),
+                words.contains("-rotate")
+            );
         }
         assert_eq!(hashes[0], hashes[1], "{name} {words}: one thread and three");
         if hashes[0] != expected {
             wrong.push(format!("{k}: {}", hashes[0]));
         }
     }
+    std::env::set_current_dir(home).expect("the folder");
     assert!(wrong.is_empty(), "{wrong:#?}");
 }

@@ -153,7 +153,8 @@ pub(super) fn look<const PULL: bool>(
 ) {
     let big = scale.area() as f32;
     let cut = MOST / w.sharpness.max(1e-30);
-    let (sharp, folds) = (w.sharp != 0.0, w.area != 0.0);
+    let (sharp, folds, parallel) = (w.sharp != 0.0, w.area != 0.0, w.parallel != 0.0);
+    let mut every = [0f64; LANES];
     let mut fours = [[0f32; 4]; AHEAD * LANES];
     let mut from = [(); 3].map(|()| lists(AHEAD));
     let (mut squares, mut penalties, mut under) = ([0f64; LANES], [0f64; LANES], [0f64; LANES]);
@@ -208,6 +209,15 @@ pub(super) fn look<const PULL: bool>(
                     moves = true;
                 }
             }
+            if parallel {
+                let d = area.sub(Many(*original));
+                let square = d.mul(d);
+                for i in 0..LANES {
+                    every[i] += f64::from(square.0[i] * counted[i]);
+                }
+                by = by.add(d.times(w.parallel as f32));
+                moves = true;
+            }
             if sharp && least * w.sharpness < NOTHING {
                 let mut x = [0f32; LANES];
                 for i in 0..LANES {
@@ -248,6 +258,7 @@ pub(super) fn look<const PULL: bool>(
         }
     }
     e.area = squares.iter().sum();
+    e.parallel = every.iter().sum();
     e.sharp = penalties.iter().sum::<f64>() / f64::from(w.sharpness.max(1e-30));
     e.folded_area = under.iter().sum();
 }

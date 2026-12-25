@@ -80,5 +80,20 @@ The program-level clean room of `crates/larmorx-fs-surfaces`; the runs and the n
 - **`A` is the surface's area as read for the full call**, and the area after the scaling to 75 mm for the quick one (energies 8131.36 and 8131.38; with the area as read 3687.9).
 - **The distance between two vertices on the sphere is the chord** up to an angle whose cosine is 0.99, the arc beyond.
 - **The pull loses its part along the vertex's own normal**, not along the radius.
+- **FreeSurfer fits the parabola of its line search in single precision**, and that decides how the last folds are spread out. Three steps of 0.05 to 0.15 mm and three energies of a thousand or more are too much for a float: the lowest point it finds is off
+  by chance, and long steps follow short ones. That takes the squeezed areas of the last stage ("removing remaining folds") apart faster than exact steps do. From FreeSurfer's own positions before that stage, four seeds of ds005454-sub-16's right hemisphere, the areas' error at the end: FreeSurfer 0.2520, its search with an exact fit 0.2727,
+  its search with its own fit 0.2555. Since 2026-12-25 the clean room takes FreeSurfer's search with its rounding in that stage alone; in the stages before it changes nothing that chance does not change as well.
 - **Folds that cannot be undone:** two faces that share an edge twice enclose a pocket which has no place on a sphere. FreeSurfer keeps smoothing around it (the count stays the same for a thousand steps) and leaves it
   folded; ours lays the pocket flat.
+
+## `mris_register`: what black-box runs showed beyond the specifications' text (2026-12-25)
+
+The runs and the numbers: [`validation/investigations/freesurfer-cleanroom-surfaces/`](../../validation/investigations/freesurfer-cleanroom-surfaces/README.md). With `FREESURFER_logSSE` the program prints the energy of every surface it tries, 30,000 lines for a call on
+642 vertices; the way of the crate that goes operation by operation agrees with every one.
+
+- **The atlas's rows stand as they are in the file.** FreeSurfer's atlases are TIFF files whose pages say that their first row is the lowest; the first row is nevertheless row 0 of the map. A page that says the opposite is turned over.
+- **The first rotation has more than one place to end.** On ds005454-sub-16's right hemisphere two places 18 to 20 mm apart fit nearly alike, and FreeSurfer's coarse-to-fine search ends in the worse one. The clean room follows every low point of the coarse grid and takes the best; on the twelve recorded hemispheres it finds the angles FreeSurfer finds.
+- **A curvature that a float cannot give.** A few dozen vertices of a white surface have neighbours nearly on one line. FreeSurfer's fit in single precision gives them curvatures of thousands per mm (3,440 at one vertex of ds005454-sub-16's left hemisphere, where a fit in double precision says -192), and these numbers set the
+  deviation the whole feature is divided by (13.84 with FreeSurfer's fit, 8.22 with the better one). An implementation that computes them better registers that hemisphere less well: the feature's size is part of what the weights were chosen for. The clean room's quick way therefore gives those vertices to FreeSurfer's own fit.
+- **What a ripped vertex keeps** (`-keep-label`): its place, and the last number it was given, from one width of the blur to the next and into the file of `-jacobian`.
+- **`-topology`** rounds a projection in a way we did not find: the energies differ by 1e-7 of themselves after the first such step.

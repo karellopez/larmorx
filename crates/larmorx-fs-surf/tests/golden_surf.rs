@@ -81,6 +81,22 @@ const GOLDEN: &[(&str, &str)] = &[
         "forms.reproduce",
         "b4b4907f069fa497cf0f5e625cd60bc9d65ded9ae8f78af639f3bc63ead8dcba",
     ),
+    (
+        "values.fix",
+        "3fda388270087003997e8eeac7cee39d0ef220acaf7efa2684945e28ce9545bc",
+    ),
+    (
+        "values.reproduce",
+        "e920bf46b979d0d46fe45ef0a462fa64820afd1ea3ed89992f00fd90d40e5e17",
+    ),
+    (
+        "bent.fix",
+        "bd316a6bc7685444d61fcc149e40d322e8dcaf47b146d54c88aab0bb445a8ac1",
+    ),
+    (
+        "bent.reproduce",
+        "bd316a6bc7685444d61fcc149e40d322e8dcaf47b146d54c88aab0bb445a8ac1",
+    ),
 ];
 
 /// The licence check's own switch: nothing to larmorx, and the lines run on the probe too.
@@ -608,6 +624,115 @@ fn measures() -> Vec<String> {
     l
 }
 
+/// §57, §58, §80, §122: a number per vertex read into a surface, in every form but GIFTI's own.
+fn values() -> Vec<String> {
+    let mut l = Vec::new();
+    let s = octahedron(20.0);
+    let (n, m) = (s.0.len(), s.1.len());
+    let white = triangles(&s, &tags(0, 1, false));
+    let number = |k: usize| (k * 7 % 11) as f32 * 0.375 - 1.5;
+    let new = |n: usize, m: usize, each: i32| {
+        let mut b = vec![0xff; 3];
+        for v in [n as i32, m as i32, each] {
+            b.extend(int(v));
+        }
+        (0..n).for_each(|k| b.extend(number(k).to_be_bytes()));
+        b
+    };
+    let three = |v: usize| (v as u32).to_be_bytes()[1..].to_vec();
+    let mut old = [three(n), three(m)].concat();
+    (0..n).for_each(|k| old.extend((k as i16 * 37 - 100).to_be_bytes()));
+    let text: String = (0..n)
+        .map(|k| format!("{k:03} 1.0 2.0 3.0 {}\n", number(k)))
+        .collect();
+    let mut volume: Vec<u8> = [1, n as i32, 1, 1, 2, 3, 0]
+        .into_iter()
+        .flat_map(int)
+        .collect();
+    volume.resize(284, 0);
+    (0..2 * n).for_each(|k| volume.extend(number(k).to_be_bytes()));
+    let mut read = |name: &str, file: &str, b: &[u8], frame: i32| {
+        let given = files(&[("surf/lh.white", &white), (file, b)]);
+        l.push(format!(
+            "{SIDE}crd {given} {} {} {frame}",
+            x("surf/lh.white"),
+            x(name)
+        ));
+    };
+    let depth = new(n, m, 1);
+    read("sulc", "surf/lh.sulc", &depth, 0);
+    read("lh.sulc", "surf/lh.sulc", &depth, -1);
+    read("rh.sulc", "surf/rh.sulc", &depth, 0);
+    read("surf/x", "surf/x", &depth, 0);
+    read("sulc", "surf/lh.sulc", &depth, 1);
+    read("sulc", "surf/lh.sulc", &new(n + 1, m, 1), 0);
+    read("sulc", "surf/lh.sulc", &new(n, m, 2), 0);
+    read("sulc", "surf/lh.sulc", &depth[..26], 0);
+    read("none", "surf/lh.sulc", &depth, 0);
+    read("curv", "surf/lh.curv", &old, 0);
+    read("curv", "surf/lh.curv", &old[..15], 0);
+    read("curv.asc", "surf/lh.curv.asc", text.as_bytes(), 0);
+    read("curv.asc", "surf/lh.curv.asc", &text.as_bytes()[..60], 0);
+    read("curv.asc", "surf/lh.curv.asc", b"0 1 2 x\n", 0);
+    read("curv.asc", "surf/lh.other", b"", 0);
+    for frame in [0, 1, 2] {
+        read("curv.mgh", "surf/lh.curv.mgh", &volume, frame);
+    }
+    l
+}
+
+/// §103, §22: how a surface bends, one of its curvatures made the vertices' and normalized.
+fn bent() -> Vec<String> {
+    let mut l = Vec::new();
+    let mut seed = 11;
+    let mut smp = |shape: &Shape, ops: &[&str]| {
+        l.push(format!(
+            "{SIDE}smp {} {} 1 {} {}",
+            files(&[("lh.a", &triangles(shape, &tags(0, 1, false)))]),
+            x("lh.a"),
+            ops.len(),
+            ops.join(" ")
+        ));
+    };
+    for (times, by) in [(0, 0.0), (1, 2.0), (2, 1.0)] {
+        let mut s = ball(times, 20.0);
+        for p in &mut s.0 {
+            *p = p.map(|c| c + small(&mut seed, 16) / 16.0 * by);
+        }
+        smp(&s, &["planes", "curvs", "fund", "curvs"]);
+        smp(
+            &s,
+            &[
+                "nsize 3",
+                "store",
+                "fund",
+                "use mean",
+                "curvnorm 0",
+                "curvs",
+            ],
+        );
+        smp(
+            &s,
+            &[
+                "nsize 2",
+                "rip 2",
+                "fund",
+                "use mean",
+                "curvnorm 0",
+                "curvs",
+            ],
+        );
+        smp(&s, &["kind 2", "fund", "curvs"]);
+        // three vertices at one place
+        let mut odd = s.0.clone();
+        (odd[1], odd[2]) = (odd[0], odd[0]);
+        let odd = format!("pos {}", placed(&odd));
+        smp(&s, &[&odd, "metric", "fund", "curvs"]);
+    }
+    smp(&fan(9), &["fund", "curvs"]);
+    l
+}
+
 #[test]
 fn golden_cases() {
     let dir = std::env::temp_dir().join(format!("larmorx-golden-surf-{}", std::process::id()));
@@ -626,6 +751,8 @@ fn golden_cases() {
         ("positions", alone()),
         ("measures", measures()),
         ("forms", forms()),
+        ("values", values()),
+        ("bent", bent()),
     ] {
         for (mode, m) in [
             ("fix", UpstreamDefects::Fix),

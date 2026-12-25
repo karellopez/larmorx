@@ -3,9 +3,9 @@
 ``specs/freesurfer-mris-sphere.md`` and ``specs/mris_sphere.md``) with FreeSurfer 8.2.0's program,
 which is run, never opened.
 
-The program has two ways. Every option goes operation by operation and gives FreeSurfer's own sphere, bit
-for bit: those lines are compared whole, each run in a folder of small surfaces made for it
-(:mod:`~larmorx_validation.parity.freesurfer_lines`). recon-all's calls and those like them take a faster way whose spheres
+The program has two ways. Every option, and every call with ``reproduce``, goes operation by operation and gives FreeSurfer's own
+sphere, bit for bit: those lines are compared whole, each run in a folder of small surfaces made for it
+(:mod:`~larmorx_validation.parity.freesurfer_lines`). By default recon-all's calls and those like them take a faster way whose spheres
 lie as near to FreeSurfer's as its seeds do to each other: a line that sets ``FREESURFER_logSSE`` takes the exact way all the same.
 The fast way is judged on heads by ``validation/investigations/freesurfer-mris-sphere-compare`` (72 runs); here one head of
 it, against FreeSurfer's recorded spheres. No option that sets a diagnostic level (``-v``, ``-w``, ``-debug``): FreeSurfer's licence
@@ -125,7 +125,7 @@ LINES: dict[str, tuple[str, list[str]]] = {
         + [exact(f"-seed 1 -q -in 5 -n 2 -a 1 -{o} {v} {A}") for o, values in INFLATION.items() for v in values]),
     "flags": ("the options without a value, and several together", [exact(x) for x in (
         *(f"{SHORT} {o} {A}" for o in ("-lm", "-RA", "-left-right-reverse", "-rotate 10 20 30", "-talairach", "-notal", "-L", "-R", "-I -in 9", "-no-vol-geom", "-remove-vol-geom", "-adaptive", "-Anything 3")),
-        f"-q -L {A}", f"-q -adaptive -a 1 {A}", f"-q -m 0.5 -n 3 -a 1 {A}", f"-q -lm -n 3 -a 1 {A}", f"-q -dist 1 -n 1 -a 0 {A}", f"-q -nldist 1 -n 1 -a 0 {A}", f"-q -left-right-reverse -n 2 -a 0 {A}", f"-q -radius 50 -n 2 -a 0 {A}",
+        f"-q -L {A}", f"-q -adaptive -a 1 {A}", f"-q -adaptive -a 16 -n 9 -in 3 {F}", f"-q -adaptive -dt 0.7 -b 0.3 -dt_inc 1.3 -dt_dec 0.33 -a 16 -n 9 -in 3 {F}", f"-q -adaptive -dt 0.595 -error_ratio 1.0005 -a 4 -n 7 -in 3 {H}", f"-m 0.595 -dt 0.595 -n 2 -a 1 {A}", f"-q -m 0.5 -n 3 -a 1 {A}", f"-q -lm -n 3 -a 1 {A}", f"-q -dist 1 -n 1 -a 0 {A}", f"-seed 1 -q -nldist 1 -n 1 -a 0 {A}", f"-q -left-right-reverse -n 2 -a 0 {A}", f"-q -radius 50 -n 2 -a 0 {A}",
         f"-q -remove_negative 1 -n 1 -a 0 {F}", f"{SHORT} -parea 0.1 -nldist 0.2 -spring 0.3 -tspring 0.4 -curv 0.5 -angle 0.6 -nlarea 0.7 {F}", f"{SHORT} -I -in 20 -iavgs 4 -nbrs 3 -avgs 1 {A}", f"MRIS_SPHERE_NEW_BEHAVIOR=1 {SHORT} {F}",
         f"-seed 1 -I -iarea 0.5 -inlarea 0.5 -ispring 0.2 -itspring 0.1 -spring_norm 0.3 -sphere 0.1 -convex 0.4 -itol 50 -in 40 -n 1 -a 0 {A}")]),
     "unasked": ("options that take the exact way by themselves, no energy told: it then works out only what a step needs", [
@@ -163,8 +163,10 @@ def draw(rng: np.random.Generator, where: Path) -> str:
         for name in rng.choice(list(ways), size=rng.integers(1, 4), replace=False):
             words += [str(name), f"{rng.uniform(*ways[name]):.3f}"]
     words += [w for w, p in (("-lm", 0.15), ("-RA", 0.1), ("-left-right-reverse", 0.1)) if rng.random() < p]  # fmt: skip
-    line = " ".join([*words, "a/lh.i", "lh.o"])
-    if rng.random() < 0.5:
+    line, told = " ".join([*words, "a/lh.i", "lh.o"]), rng.random() < 0.5
+    if quick and "-lm" not in words and rng.random() < 0.3:
+        line = f"-adaptive -dt {rng.uniform(0.02, 2):.3f} -error_ratio {rng.choice([1, 1.001, 1.03])} {line}"  # fmt: skip
+    if told:
         return exact(line)
     # (without the variable, one option at least that recon-all does not give)
     return line if quick else f"-remove_negative 1 {line.replace(' a/lh.i', ' -radius 99 a/lh.i')}" if "-radius" not in line else line  # fmt: skip
@@ -182,7 +184,7 @@ CALLS = {
 FAR = {"quick": 3.45, "full": 7.09}
 
 
-def head_call(head: Path, call: str, side: str, threads: int, where: Path, env: dict[str, str]) -> tuple[Path, list[str]]:  # fmt: skip
+def head_call(head: Path, call: str, side: str, threads: int, where: Path, mode: str) -> tuple[Path, list[str]]:  # fmt: skip
     """larmorx's sphere of a recorded head, in a folder of its own, and what went wrong."""
     words, given, left = CALLS[call]
     of = lambda s: s.replace("{h}", side).replace("{n}", str(threads))  # noqa: E731
@@ -190,26 +192,26 @@ def head_call(head: Path, call: str, side: str, threads: int, where: Path, env: 
         (where / d).mkdir(exist_ok=True)
     for name in map(of, given):
         shutil.copyfile(head / "surf" / name, where / "surf" / name)
-    env = {"OMP_NUM_THREADS": str(threads), **env}
-    (code, _, err), _ = larmorx(PROGRAM, [of(w) for w in words], where / "scripts", env, "reproduce")  # fmt: skip
+    env = {"OMP_NUM_THREADS": str(threads)}
+    (code, _, err), _ = larmorx(PROGRAM, [of(w) for w in words], where / "scripts", env, mode)
     return where / "surf" / of(left), [] if code == 0 else [f"status {code}: {err[-300:]}"]
 
 
 def run_exact(head: Path, call: str, side: str, threads: int, checks: CheckList) -> None:
-    """recon-all's call on the exact way: the file it kept, every coordinate and face."""
+    """recon-all's call with ``reproduce``: the file it kept, every coordinate and face."""
     with folder(lambda where: None) as at:
-        mine, wrong = head_call(head, call, side, threads, at.where, {"FREESURFER_logSSE": "1"})
+        mine, wrong = head_call(head, call, side, threads, at.where, "reproduce")
         if not wrong and told(mine.read_bytes()) != told((head / "surf" / mine.name).read_bytes()):
             wrong = [f"{mine.name} differs"]
     checks(f"{side} {call}, bit for bit", not wrong, detail="; ".join(wrong)[:900])
 
 
 def run_near(head: Path, call: str, side: str, threads: int, checks: CheckList) -> None:
-    """recon-all's call as larmorx makes it: how far from the sphere it kept."""
+    """recon-all's call as larmorx makes it by default: how far from the sphere it kept."""
     import nibabel.freesurfer as nf
 
     with folder(lambda where: None) as at:
-        mine, wrong = head_call(head, call, side, threads, at.where, {})
+        mine, wrong = head_call(head, call, side, threads, at.where, "fix")
         checks(f"{side} {call} ends", not wrong, detail="; ".join(wrong)[:900])
         if wrong:
             return
@@ -252,10 +254,10 @@ def cases(tier: str) -> list[Case]:
             what = f"recon-all's {call} call on a recorded head"
             out.append(Case(f"near-{call}-{name}", "recorded", what, ("near", os.fspath(h), call, side, 4)))  # fmt: skip
         if tier != "smoke":
-            what = "recon-all's quick call on a recorded head, operation by operation"
+            what = "recon-all's quick call on a recorded head, with reproduce"
             out.append(Case(f"exact-quick-{name}", "recorded", what, ("exact", os.fspath(h), "quick", side, 4)))  # fmt: skip
     if tier != "smoke" and heads:
-        what = "recon-all's full call on the smallest recorded head, operation by operation"
+        what = "recon-all's full call on the smallest recorded head, with reproduce"
         out.append(Case("exact-full", "recorded", what, ("exact", os.fspath(heads[0]), "full", "rh", 4)))  # fmt: skip
     return out
 
@@ -276,11 +278,11 @@ def suite() -> Suite:
                 "identical but for FS-01's byte 0, or the spec's answer with the defect named",
             ),
             (
-                "recon-all's calls on the exact way",
+                "recon-all's calls with `reproduce`",
                 "every coordinate and face of the spheres it kept",
             ),
             (
-                "recon-all's calls as larmorx makes them",
+                "recon-all's calls by default",
                 "the same faces; on average no farther from FreeSurfer's sphere than twice the farthest of its own seeds (3.45 mm quick, 7.09 mm full); at most 21 "
                 "folded faces more. The judgement of the whole is the 72-run trial of `validation/investigations/freesurfer-mris-sphere-compare`",
             ),

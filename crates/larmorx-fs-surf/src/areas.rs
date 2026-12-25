@@ -126,7 +126,7 @@ impl Shape {
     }
 
     /// The energies' scale: every surface that is no patch.
-    fn energy_scale(&self) -> f64 {
+    pub(crate) fn energy_scale(&self) -> f64 {
         if self.patch {
             1.0
         } else {

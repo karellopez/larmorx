@@ -1,0 +1,113 @@
+# SPDX-License-Identifier: Apache-2.0
+# The Python function lx.freesurfer.mris_register and its page, written by
+# `python -m larmorx_validation wrappers` (validation/wrappers/README.md says what each field is).
+program = "mris_register"
+title = "a spherical surface laid on the average brain's folds"
+does = "Moves a subject's spherical surface until its folds lie on those of an average brain."
+about = """
+The sphere is turned as a whole to where the sulcal depth fits the average one best; then its vertices move along it, coarsely
+first, so that the sulcal depth and after it the curvature of the smoothed white surface fit the atlas's maps at four widths of
+blurring, while the distances and areas of the cortex change as little as possible. recon-all runs it once a hemisphere on
+`?h.sphere` and FreeSurfer's folding atlas, which gives `?h.sphere.reg`: the parcellations and every map between subjects go
+through it. Beside the sphere it reads the subject's `?h.sulc` and `?h.smoothwm`."""
+spec = "specs/mris_register.md"
+records = ["freesurfer-mris-register"]
+returns = "The registered sphere (`output`): the input's vertices and triangles, in the same order."
+example = """
+atlas = "average/lh.folding.atlas.acfb40.noaparc.i12.2016-08-02.tif"          # in FreeSurfer's folder
+r = lx.freesurfer.mris_register("surf/lh.sphere", atlas, "surf/lh.sphere.reg", n_threads=4)
+r.output.vertices.shape
+"""
+
+[arguments]
+surface = "surface: The subject's sphere; its name says the hemisphere (`lh.sphere`), and its folder holds the subject's other surfaces."
+template = "file: The atlas: a TIFF file with a page for every map (FreeSurfer's `?h.folding.atlas...tif`), or a volume with a slice for each."
+output = { is = "surface: The registered sphere.", out = true, main = true }
+
+[options]
+"-curv" = { is = "flag: The curvature of the smoothed white surface as the second feature (as without it).", name = "curv", off = "-nocurv" }
+"-a" = { is = "int: How many times the first steps at each width are averaged over neighbours (1024).", name = "averages" }
+"-n" = { is = "int: The steps at each number of averages (25); 0: the first rotation alone.", name = "steps" }
+"-tol" = "float: How little the error must fall for a stage to end (0.5)."
+"-norot" = { is = "flag: Without the first rotation.", name = "no_rotation" }
+"-min_degrees" = "float: The first rotation's smallest step in degrees (0.5)."
+"-max_degrees" = "float: The largest angle looked at, in degrees, with 0 in the middle (64)."
+"-nangles" = { is = "int: How many angles are looked at around the best at a time (8).", name = "angles" }
+"-dist" = "float: The weight of the distances (5)."
+"-parea" = "float: The weight of the triangles' areas (0.2; 0.1 once any weight is given)."
+"-nlarea" = "float: The weight of a term that pushes folded triangles apart (1)."
+"-area" = "float: The weight of the folded triangles' areas (0)."
+"-spring" = "float: The weight of springs between neighbours (0; 0.5 for the last feature)."
+"-corr" = { is = "float: The weight of the fit to the atlas (1; a twentieth of it for the last feature).", name = "correlation" }
+"-sigma" = { is = "float: A width of blurring in pixels of the atlas's maps, in place of 4, 2, 1 and 0.5; up to ten.", many = true }
+"-remove_negative" = "int: 0 leaves the triangles that stay folded (1)."
+"-jacobian" = { is = "values: How much larger every vertex's area became.", out = true }
+"-nosulc" = { is = "flag: Without the sulcal depth and the first rotation.", name = "no_sulc" }
+"-inflated" = { is = "flag: The curvature of the inflated surface (`?h.inflated.H`) as the first feature.", off = "-noinflated" }
+"-infname" = { is = "str: The inflated surface's name; its curvature `?h.<name>.H` is the first feature.", name = "inflated_name" }
+"-curv0" = "str: The file of the inflated surface's curvature, without the hemisphere (`inflated.H`)."
+"-curv1" = "str: The file of the sulcal depth, without the hemisphere (`sulc`)."
+"-sulc" = { is = "str: The same as `-curv1`.", name = "sulc" }
+"-curv2" = "str: The file of the last feature, in place of the smoothed white surface's curvature."
+"-nsurfaces" = { is = "int: The features end before this number (3).", name = "features" }
+"-O" = { is = "str: The surface whose distances, areas and curvature are used, by its name without the hemisphere (`smoothwm`).", name = "original" }
+"-canon" = { is = "str: The canonical surface read, by its name without the hemisphere (`sphere`).", name = "canonical" }
+"-sreg" = { is = "str: A surface of the same folder whose positions are the start.", name = "start" }
+"-rotate" = "float float float: Turns the surface first by these angles in degrees."
+"-reverse" = "flag: Mirrors the surface first, left to right."
+"-trinarize" = "float: Features that are files cut to -1, 0 and 1 at this size."
+"-median" = "flag: Features less their median, in place of their mean."
+"-nonorm" = "flag: Features as they are."
+"-vnum, -distances" = { is = "int int: How many rings of neighbours distances are drawn from, and how many vertices of each.", name = "neighbors" }
+"-nbrs" = "int: How many rings around a vertex are in use before the registration (1)."
+"-1" = { is = "flag: The template is another subject's sphere, whose folder holds its features, in place of an atlas.", name = "subject" }
+"-surf2" = { is = "str: With `subject`: the other subject's surface whose curvature is the last feature (`smoothwm`).", name = "subject_surface" }
+"-s" = { is = "float: With `subject`: the size of its maps over 256 columns (1).", name = "map_scale" }
+"-keep-label" = { is = "file: A label: only its vertices are registered, the others stay where they are.", name = "keep_label" }
+"-multi_scale" = { is = "int: So many registrations first, whose distances weigh five times less each time, then as many less one with distances over ten rings.", name = "scales" }
+"-topology" = { is = "flag: Each step moves one vertex after the other and turns no triangle over.", name = "keep_topology" }
+"-vsmooth" = { is = "flag: The distances weigh less, and the fit more, where a vertex's surroundings hold their distances badly.", name = "varying_smoothness" }
+"-lap" = { is = "float: The weight of a term that lets neighbours move alike (0).", name = "laplacian" }
+"-search" = "flag: Each step's length is found by a binary search."
+"-m" = { is = "float: Steps with this momentum, each of one length.", name = "momentum" }
+"-adaptive" = "flag: Steps whose length grows and shrinks with the error."
+"-dt" = "float: The length of a step (0.9)."
+"-dt_inc" = "float: With adaptive steps: how a step grows after a good one (1)."
+"-dt_dec" = "float: With adaptive steps: how it shrinks after a bad one (1)."
+"-error_ratio" = "float: With adaptive steps: how much the error may grow before a step is taken back (1.1)."
+
+[left_out]
+"-threads" = "`n_threads`"
+"-lm" = "each step's length by a parabola: what the program does without an option"
+"-p, -e, -ocorr, -rusage, -surf0, -surf1, -c, -nonmax" = "read, and without an effect on a registration to an atlas (`-nonmax`: rounding alone)"
+"-L, -annot, -addframe, -overlay, -distance, -overlay-dir, -init, -reg" = "a label held in place, an annotation, several fields at once and what goes with them, a transform first: on the command line, by the replica"
+"-V, -W, -vector" = "a vertex to report on, snapshots while the program runs, and a list of the fields"
+"--help, --usage, -h..., -u..., -?, --version" = "FreeSurfer's texts"
+
+[clean_room]
+crate = "larmorx-fs-surfaces"
+record = "freesurfer-register"
+about = """
+FreeSurfer's registered sphere changes when a last bit of its input does: the same vertex then lies 0.29 mm away, on average. For
+recon-all's call the clean room registers the sphere in its own, faster way, judged against that spread by a rule fixed before it was
+written: 84 spheres of six heads, each followed by FreeSurfer's own next programs.
+
+| | larmorx's to FreeSurfer's | FreeSurfer's to itself |
+|---|---|---|
+| the same vertex on the two spheres | 0.28 mm | 0.29 mm |
+| vertices with the same label of `aparc`; of `aparc.a2009s` | 98.9 %; 97.0 % | 98.9 %; 97.0 % |
+| the correlation with the atlas's sulcal depth, less FreeSurfer's | -0.0006 | 0.0001 |
+
+Every condition on these averages holds. One condition does not: on one hemisphere, where FreeSurfer's own runs end in either of two
+places, no sphere may fit the atlas less well than FreeSurfer's worst of eleven runs (0.614), and two of our seven do (0.612, 0.610);
+on average ours have 0.620 there and FreeSurfer's 0.625. The sphere is the same for any number of threads, and on every system.
+
+**With `upstream_defects="reproduce"`** recon-all's call gives FreeSurfer's own registered sphere, bit for bit.
+
+**Every other option** is worked out operation by operation as FreeSurfer does, and gives FreeSurfer's sphere bit for bit; by default
+it differs only where a defect below is corrected. Three exceptions: `scales` above 1 and `neighbors` above 3 rings draw their
+neighbours by the clock in FreeSurfer, and `keep_topology` agrees to a ten-millionth of the error it lowers.
+
+**Speed**, first estimates on a busy machine, whole program, one thread on both sides, the six heads' hemispheres: 7 to 46 s, half of
+them within 14 s (FreeSurfer 234 to 1,044 s). FreeSurfer's exact sphere: 147 to 207 s. Memory: 77 to 153 MiB.
+"""

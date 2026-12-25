@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A number per vertex in a file: curvature, sulcal depth, area, thickness (`specs/freesurfer-surfio.md` §80, §122.1).
+//! A number per vertex in a file: curvature, sulcal depth, area, thickness (`specs/freesurfer-surfio.md` §57, §58, §80, §122).
 
-use larmorx_core::defects::{FS_126, FS_356};
+use larmorx_core::defects::{FS_126, FS_136, FS_137, FS_148, FS_356};
 use larmorx_fs_core::clib::printf::sprintf_f64;
 use larmorx_fs_core::io::{CFile, ftype};
 use larmorx_fs_core::mri::geom::DIAG_SHOW;
 use larmorx_fs_core::mri::types;
-use larmorx_fs_core::process::{Process, Stop, codes};
+use larmorx_fs_core::process::{DIAG_VERBOSE, Process, Stop, codes};
 
-use crate::forms::{gifti, vtk};
+use crate::forms::{Text, gifti, vtk};
 use crate::names::{self, c_str, folder, format, last_part, text};
-use crate::surface::{Hemisphere, Surface};
+use crate::surface::{Hemisphere, Surface, Values};
 use crate::write::put;
 
 /// The first three bytes of the new binary format.
@@ -178,6 +178,266 @@ pub fn write_values_called(
     let (_, e) = fp.write_bytes(&b);
     if let Some(e) = e.or(fp.close().err()) {
         p.errno = e;
+    }
+    Ok(codes::NONE)
+}
+
+/// The file a name means for reading values (`MRISreadCurvatureFile_getfilename`, §80), and its type.
+fn name_to_read(p: &mut Process, s: &Surface, name: &[u8]) -> Result<(Vec<u8>, i32), Stop> {
+    let name = c_str(name);
+    let mut file = if larmorx_fs_core::files::has_folder(name) {
+        names::fits(p, name.len())?;
+        name.to_vec()
+    } else if p.env.is_set("FS_POSIX") {
+        let whole = text(&[b"./", name]);
+        names::cut(p, whole, "MRISreadCurvatureFile_getfilename", 6795)
+    } else {
+        let dot = name.iter().position(|&b| b == b'.');
+        let sided = match dot {
+            Some(i @ (0 | 1)) => {
+                p.note(
+                    &FS_148,
+                    format!("a name whose first dot is its byte {i} says no side (FreeSurfer looks at bytes before the name)"),
+                );
+                false
+            }
+            Some(i) => matches!(&name[i - 2..i], b"lh" | b"rh"),
+            None => false,
+        };
+        let side: &[u8] = match s.hemisphere {
+            _ if sided => b"",
+            Hemisphere::Left => b"lh.",
+            _ => b"rh.",
+        };
+        let whole = text(&[folder(&s.name), b"/", side, name]);
+        let line = if sided { 6804 } else { 6812 };
+        names::cut(p, whole, "MRISreadCurvatureFile_getfilename", line)
+    };
+    let mut kind = p.mri_identify(&file);
+    if names::file_name_type(p, &file) == format::ASCII {
+        kind = ftype::ASCII;
+    }
+    if !matches!(
+        kind,
+        ftype::MGH | ftype::NII | ftype::GIFTI | ftype::ASCII | ftype::VTK | ftype::CURV
+    ) {
+        kind = -1;
+    }
+    if matches!(kind, -1 | ftype::CURV) {
+        let (to, gifti) = names::name_to_read(p, &file)?;
+        file = to;
+        if gifti {
+            kind = ftype::GIFTI;
+        }
+    }
+    Ok((file, kind))
+}
+
+/// `MRISreadCurvatureFile(surface, name)` (§122.2): the numbers of a file into `to`, one per vertex, and their range where FreeSurfer keeps
+/// it; 0, or the error's code after a message.
+pub fn read_values(
+    p: &mut Process,
+    s: &Surface,
+    name: &[u8],
+    to: &mut Values,
+) -> Result<i32, Stop> {
+    assert_eq!(to.curvature.len(), s.mesh.vertices(), "a value per vertex");
+    let (file, kind) = name_to_read(p, s, name)?;
+    let whole = |done: bool| if done { codes::NONE } else { codes::BAD_FILE };
+    match kind {
+        ftype::VTK => vtk::read_values(p, &file, s, to).map(whole),
+        ftype::GIFTI => gifti::read_values(p, &file, to).map(whole),
+        ftype::ASCII => text_read(p, s, &file, to),
+        ftype::MGH | ftype::NII | ftype::CURV => volume_read(p, s, &file, kind, to),
+        _ => old_read(p, &file, to),
+    }
+}
+
+/// The least and the greatest of the numbers: the first starts both, one that is none replaces neither.
+fn range(v: &[f32]) -> [f32; 2] {
+    let Some(&first) = v.first() else {
+        return [10_000.0, -10_000.0];
+    };
+    v.iter().fold([first; 2], |[low, high], &x| {
+        [
+            if x < low { x } else { low },
+            if x > high { x } else { high },
+        ]
+    })
+}
+
+/// A volume of values (§122.3).
+fn volume_read(
+    p: &mut Process,
+    s: &Surface,
+    file: &[u8],
+    kind: i32,
+    to: &mut Values,
+) -> Result<i32, Stop> {
+    let frame = p.values_frame();
+    let volume = if kind == ftype::CURV {
+        p.curv_read(file, true)?
+    } else {
+        p.mri_read_whole(file)?
+    };
+    let Some(m) = volume else {
+        return Ok(codes::BAD_FILE);
+    };
+    if frame >= m.nframes {
+        let t = format!("  but this file only has {} frames.\n", m.nframes);
+        p.put_out(&text(&[
+            format!("ERROR: attempted to read frame {frame} from ").as_bytes(),
+            file,
+            b"\n",
+            t.as_bytes(),
+        ]));
+        return Ok(codes::BAD_FILE);
+    }
+    let (w, h, d) = (m.geom.width, m.geom.height, m.geom.depth);
+    let n = s.mesh.vertices();
+    if w.wrapping_mul(h).wrapping_mul(d) != n as i32 {
+        let t = format!(
+            " does not match surface ({},{n})\n",
+            w.wrapping_mul(h).wrapping_mul(d)
+        );
+        p.put_out(&text(&[
+            b"ERROR: number of vertices in ",
+            file,
+            t.as_bytes(),
+        ]));
+        return Ok(1);
+    }
+    let floats = (m.kind == types::FLOAT && frame == 0)
+        .then_some(m.voxels.as_deref())
+        .flatten()
+        .filter(|v| v.len() >= 4 * n);
+    if let Some(v) = floats {
+        for (to, b) in to.curvature.iter_mut().zip(v.as_chunks::<4>().0) {
+            *to = f32::from_le_bytes(*b);
+        }
+    } else {
+        let mut v = 0;
+        for z in 0..d {
+            for y in 0..h {
+                for x in 0..w {
+                    to.curvature[v] = p.mri_get_vox_val(&m, x, y, z, frame, 0)?;
+                    v += 1;
+                }
+            }
+        }
+    }
+    to.range = range(&to.curvature);
+    Ok(codes::NONE)
+}
+
+/// `mrisReadAsciiCurvatureFile` (§57): the fifth number of every line.
+fn text_read(p: &mut Process, s: &Surface, file: &[u8], to: &mut Values) -> Result<i32, Stop> {
+    /// What FreeSurfer prints where its own name was meant.
+    const CODE: [u8; 25] = [
+        0xf3, 0x0f, 0x1e, 0xfa, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x55, 0x53, 0x48,
+        0x89, 0xfb, 0x48, 0x89, 0xf7, 0x48, 0x81, 0xec, 0x38, 0x04,
+    ];
+    const NAME: &[u8] = b"mrisReadAsciiCurvatureFile";
+    let fp = match CFile::open_whole(file) {
+        Ok(f) => f,
+        Err(e) => {
+            p.errno = e;
+            let who = if p.mode().reproduce() {
+                p.note(&FS_136, "25 bytes of the program in place of a name");
+                &CODE[..]
+            } else {
+                p.note(
+                    &FS_136,
+                    "the function's name in a message (FreeSurfer prints 25 bytes of the program)",
+                );
+                NAME
+            };
+            p.error_printf(
+                codes::BAD_FILE,
+                &text(&[who, b" could not open file ", file, b".\n"]),
+            );
+            return Ok(codes::BAD_FILE);
+        }
+    };
+    let mut t = Text(fp.rest());
+    for v in 0..to.curvature.len() {
+        if s.ripped.as_ref().is_some_and(|r| r.vertices[v] != 0) {
+            continue;
+        }
+        let Some(line) = t.line(100) else {
+            if p.mode().reproduce() {
+                p.note(
+                    &FS_137,
+                    format!("the file ends before vertex {v}: the rest as they were"),
+                );
+                return Ok(codes::NONE);
+            }
+            p.note(
+                &FS_137,
+                format!(
+                    "a file that ends before vertex {v} refused (FreeSurfer goes on without a word)"
+                ),
+            );
+            let after = format!("): the file ends before vertex {v}");
+            p.error_printf(
+                codes::BAD_FILE,
+                &text(&[NAME, b"(", file, after.as_bytes()]),
+            );
+            return Ok(codes::BAD_FILE);
+        };
+        let mut l = Text(&line);
+        let fifth = (l.int().is_some() && (0..3).all(|_| l.float().is_some()))
+            .then(|| l.float())
+            .flatten();
+        let Some(x) = fifth else {
+            let msg = text(&[
+                NAME,
+                b"(",
+                file,
+                b"): could not scan curvature from line '",
+                &line,
+                b"'",
+            ]);
+            p.error_printf(codes::BAD_FILE, &msg);
+            return Ok(codes::BAD_FILE);
+        };
+        to.curvature[v] = x;
+    }
+    Ok(codes::NONE)
+}
+
+/// The old binary format (§58): hundredths in two bytes.
+fn old_read(p: &mut Process, file: &[u8], to: &mut Values) -> Result<i32, Stop> {
+    const NAME: &[u8] = b"__mrisreadoldcurvaturefile(): ";
+    let verbose = p.gdiag & DIAG_VERBOSE != 0 && p.gdiag & DIAG_SHOW != 0;
+    if verbose {
+        p.put_out(b"reading curvature file (old format) ...");
+    }
+    let mut fp = match CFile::open_whole(file) {
+        Ok(f) => f,
+        Err(e) => {
+            p.errno = e;
+            p.error_printf(codes::NO_FILE, &text(&[NAME, b"could not open ", file]));
+            return Ok(codes::NO_FILE);
+        }
+    };
+    let (mut n, mut faces) = (0, 0);
+    p.fread3(&mut n, &mut fp);
+    p.fread3(&mut faces, &mut fp);
+    if n as usize != to.curvature.len() {
+        let msg = text(&[NAME, b"incompatible vertex number in file ", file]);
+        p.error_printf(codes::NO_FILE, &msg);
+        return Ok(codes::NO_FILE);
+    }
+    for to in &mut to.curvature {
+        let mut i = 0;
+        p.fread2(&mut i, &mut fp);
+        *to = (f64::from(i) / 100.0) as f32;
+    }
+    to.range = range(&to.curvature);
+    if verbose {
+        let [low, high] = to.range.map(|v| sprintf_f64(b"%2.3f", f64::from(v)));
+        p.put_out(&text(&[b"done. min=", &low, b" max=", &high, b"\n"]));
     }
     Ok(codes::NONE)
 }

@@ -54,7 +54,8 @@ def test_a_description_names_its_specification_s_options(program: str) -> None:
     missing = sorted(_table_options(spec) - named)
     assert not missing, f"{d.path.name} says nothing of {missing} (an argument, or left_out)"
     codes = [c for p in re.split(r"\n(?=\n|\|)", spec) for c in re.findall(r"`([^`]+)`", p)]
-    words = {_bare(w.strip(",.;()")) for c in codes for w in c.lower().split()}
+    # (`-h...` is a spelling of its own: every option that begins so)
+    words = {_bare(v) for c in codes for w in c.lower().split() for v in (w, w.strip(",.;()"))}
     unknown = sorted(n for n in named if n not in words)
     # (a letter that stands before its values, `T <file>`, is a word of its own)
     assert not unknown, f"{d.path.name} names {unknown}, which {d.spec} does not"

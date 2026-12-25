@@ -35,6 +35,7 @@ from larmorx.freesurfer._programs.mris_place_surface import (
     MrisPlaceSurfaceResult,
     mris_place_surface,
 )
+from larmorx.freesurfer._programs.mris_register import MrisRegisterResult, mris_register
 from larmorx.freesurfer._programs.mris_sphere import MrisSphereResult, mris_sphere
 from larmorx.freesurfer._programs.recon_all import ReconAllResult, recon_all
 
@@ -57,6 +58,7 @@ __all__ = [
     "MrisConvertResult",
     "MrisInflateResult",
     "MrisPlaceSurfaceResult",
+    "MrisRegisterResult",
     "MrisSphereResult",
     "ReconAllResult",
     "bbregister",
@@ -77,6 +79,7 @@ __all__ = [
     "mris_convert",
     "mris_inflate",
     "mris_place_surface",
+    "mris_register",
     "mris_sphere",
     "recon_all",
 ]

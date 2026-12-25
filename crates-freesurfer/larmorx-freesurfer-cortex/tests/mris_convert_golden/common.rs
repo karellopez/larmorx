@@ -127,6 +127,10 @@ fn cases() -> Vec<Case> {
             "--splitgifti --giftioutdir split both.gii o.gii",
             "o.gii split/thick.gii",
         ),
+        c(
+            "--splitgifti --giftioutdir split stats.gii o.gii",
+            "o.gii split/thick.gii split/stats.gii.gii split/stats.ttest.gii split/stats.zscore.gii",
+        ),
         c("--splitgifti both.gii o", "o"),
         c(&format!("--splitgifti --giftioutdir split {W} o"), "o"),
         // annotations and labels
@@ -259,7 +263,8 @@ fn cases() -> Vec<Case> {
     v
 }
 
-/// The cases FreeSurfer cannot be compared on: memory contents (FS-1965, FS-1966, FS-1969).
+/// The cases FreeSurfer cannot be compared on: memory contents (FS-394's arrays behind the second of a run, FS-1965,
+/// FS-1966, FS-1969).
 fn fix_cases() -> Vec<Case> {
     let to = |options: &str, out: &str| c(&format!("{options} {W} {out}"), out);
     vec![
@@ -270,6 +275,10 @@ fn fix_cases() -> Vec<Case> {
         ),
         c("odd.txt o.w", "o.w"),
         c("one.txt o.w", "o.w"),
+        c(
+            "--splitgifti --giftioutdir split series.gii o",
+            "o split/series.none.gii split/series.estimate.gii split/series.none-2.gii",
+        ),
     ]
 }
 
@@ -295,6 +304,20 @@ fn geometry(real_ras: i32, centre: &str) -> Vec<u8> {
 
 /// A GIFTI file in text: the surface and two overlays.
 fn gifti(v: &[[f32; 3]], f: &[[i32; 3]], with_surface: bool) -> String {
+    let shapes = [
+        ("SHAPE", "thick", "Thickness"),
+        ("SHAPE", "lh.curv", "CurvatureRadial"),
+    ];
+    gifti_of(v, f, with_surface, &shapes)
+}
+
+/// ... with overlays of an intent, a name and a kind each.
+fn gifti_of(
+    v: &[[f32; 3]],
+    f: &[[i32; 3]],
+    with_surface: bool,
+    overlays: &[(&str, &str, &str)],
+) -> String {
     let array = |intent: &str, kind: &str, dims: &str, meta: &str, data: String| {
         format!(
             "<DataArray Intent=\"NIFTI_INTENT_{intent}\" DataType=\"NIFTI_TYPE_{kind}\" \
@@ -338,12 +361,9 @@ fn gifti(v: &[[f32; 3]], f: &[[i32; 3]], with_surface: bool) -> String {
                 .collect(),
         ));
     }
-    for (k, (name, kind)) in [("thick", "Thickness"), ("lh.curv", "CurvatureRadial")]
-        .into_iter()
-        .enumerate()
-    {
+    for (k, &(intent, name, kind)) in overlays.iter().enumerate() {
         arrays.push(array(
-            "SHAPE",
+            intent,
             "FLOAT32",
             &format!("Dimensionality=\"1\" Dim0=\"{n}\""),
             &(meta("Name", name) + &meta("ShapeDataType", kind)),
@@ -414,6 +434,16 @@ fn write_inputs(dir: &Path) {
     );
     w("map.gii", gifti(&round, &f, false).as_bytes());
     w("both.gii", gifti(&round, &f, true).as_bytes());
+    // Statistics: runs of one intent, a shape between them. (What follows the second array of a run
+    // FreeSurfer writes outside its volume: `series.gii` is for the default alone.)
+    let statistics = |intents: &[&'static str]| {
+        let each = intents.iter().map(|&i| (i, "thick", "Thickness"));
+        gifti_of(&round, &f, true, &each.collect::<Vec<_>>())
+    };
+    let runs = ["TTEST", "SHAPE", "ZSCORE", "ZSCORE"];
+    w("stats.gii", statistics(&runs).as_bytes());
+    let runs = ["NONE", "NONE", "NONE", "SHAPE", "ESTIMATE", "NONE"];
+    w("series.gii", statistics(&runs).as_bytes());
     let names = [
         ("unknown", 25, 5, 25),
         ("frontal", 25, 100, 40),

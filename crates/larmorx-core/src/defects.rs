@@ -1869,8 +1869,8 @@ defects! {
         "the GIFTI reader's shape overlays copy the array's Name metadata as 1,024 bytes: a name of 1,024 bytes or more is left without its end and read past";
     FS_393 = "FS-393", "FreeSurfer", true,
         "the colour table the GIFTI reader makes from a NIFTI_INTENT_RGB_VECTOR or RGBA_VECTOR array takes each colour's alpha from memory past the three components it stored (an undefined alpha)";
-    FS_394 = "FS-394", "FreeSurfer", false,
-        "the GIFTI reader's statistics overlays (data arrays of the other intents read as overlays) keep only the first array of each run of one intent, never add the last run to the overlay list, and write the third and later arrays of a run outside their one-frame volume: a file of statistics arrays gives no statistics overlay, or one with only its first array";
+    FS_394 = "FS-394", "FreeSurfer", true,
+        "the GIFTI reader's statistics overlays (data arrays of the other intents read as overlays) keep only the first array of each run of one intent, never add the last run to the overlay list, and write the third and later arrays of a run outside their one-frame volume: a file of statistics arrays gives no statistics overlay, or one with only its first array; corrected: an overlay for each run, with a frame for each array";
     FS_395 = "FS-395", "FreeSurfer", true,
         "the GIFTI readers (of surfaces, of volumes, and the count of a file's overlays) compare the file's Version with \"1\" without checking that the file gave one: a GIFTI file without a Version attribute crashes the program (gifticlib itself accepts it)";
     FS_396 = "FS-396", "FreeSurfer", true,
@@ -5189,6 +5189,8 @@ defects! {
         "mri_convert -dicomread0 on a folder of several studies: the file asked for is never found among them (its name is compared with one that has two slashes), so the first study is always read; corrected: the file's own";
     FS_2144 = "FS-2144", "FreeSurfer", true,
         "FreeSurfer's own reading of a DICOM file without its image orientation: the directions of the columns and rows are those of the file read before it (with -dicomread0 memory never written: 0 in both modes); corrected: 0";
+    FS_2145 = "FS-2145", "FreeSurfer", true,
+        "mris_convert --splitgifti writes each statistics overlay of a GIFTI file to <folder>/<the whole name of that file>.gii, one over the other, and without its values (the kind of statistics is not passed on); corrected: <folder>/<the file's name>.<kind>.gii (.<kind>-2.gii and on where a kind comes again), with every value and its kind";
     FS_1914 = "FS-1914", "FreeSurfer", true,
         "a surface registration with a vertex no vertex of the other surface is near (farther than 10000 from all, or not a number): FreeSurfer writes before its tables; larmorx ends with an error in both modes, noted";
     DCM_01 = "DCM-01", "dcm2niix", true,

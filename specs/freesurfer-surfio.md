@@ -3524,8 +3524,11 @@ negative` on standard error, failure. Finally the duplicate-name check (§107.5)
   the file's name, an empty data type, `GIFTI_FILE`, its volume), added to the list when an array of
   another intent starts the next run; the run's later arrays write their values at slice (dense) or
   frame (sparse) number `j - 1` for the run's `j`-th array of their own new volume, which is not kept,
-  and the last run is never added (FS-394, kept until measured: rule D). A write outside a volume is
-  fs.mri's (`specs/freesurfer-mri.md` §5: `MRIsetVoxVal`, FS-53).
+  and the last run is never added. The array that starts a run is written at the number the run before
+  has reached (0 where that run has one array). A write outside a volume is fs.mri's
+  (`specs/freesurfer-mri.md` §5: `MRIsetVoxVal`, FS-53). **FS-394**, corrected by default: each run (a
+  shape array ends one too) is one overlay in the order of the file, the last one included, its volume
+  with a frame for each array, in their order.
 
 **107.5 The colour table of a colour array; the duplicate names.** One entry per distinct annotation,
 in increasing annotation order, named `Unknown_Label_<k>` (k from 0), its colours the first vertex's

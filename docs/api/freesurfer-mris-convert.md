@@ -66,7 +66,7 @@ The command takes every option of FreeSurfer's program, spelled as its own. An a
 | `-v` | `neighbors=True` | The output is each vertex's neighbours, as text. |
 | `-a` | `positions=True` | The output is the positions alone, as text. |
 | `--combinesurfs` | `combine=True` | The output is the two surfaces as one. |
-| `--splitgifti` | `splitgifti=True` | Each overlay of a GIFTI file into a file of its own. |
+| `--splitgifti` | `splitgifti=True` | Each overlay of a GIFTI file into a file of its own; statistics of one kind that follow one another into one, `<file>.<kind>.gii`. |
 | `--giftioutdir` | `giftioutdir` | The folder for those files. |
 | `--to-scanner`, `--userealras` | `to_scanner=True` | The positions in scanner coordinates. |
 | `--to-tkr`, `--usesurfras` | `to_tkr=True` | The positions in FreeSurfer's surface coordinates. |
@@ -108,5 +108,6 @@ What larmorx does about each, and FreeSurfer's behaviour with `upstream_defects=
 - **FS-1970**: mris_convert --angle of a surface whose volume geometry cannot be inverted reads a matrix that was not made and crashes (signal 11); larmorx ends with a message and status 1 by default (reproduce: status 139).
 - **FS-1971**: mris_convert --upsample gives the finer surface the name of a temporary file, another in every run, and no hemisphere: a GIFTI or text output names it so; larmorx keeps the input's name and hemisphere by default (reproduce: the temporary name).
 - **FS-1976**: vertexvol with a relative SUBJECTS_DIR runs mris_convert inside the subject's surf folder, where the relative name does not lead to the subject: it fails (status 1); corrected: the subjects folder's absolute name.
+- **FS-2145**: mris_convert --splitgifti writes each statistics overlay of a GIFTI file to <folder>/<the whole name of that file>.gii, one over the other, and without its values (the kind of statistics is not passed on); corrected: <folder>/<the file's name>.<kind>.gii (.<kind>-2.gii and on where a kind comes again), with every value and its kind.
 
 Those of FreeSurfer's library that every program shares are in [the register](../findings/upstream-defects.md).

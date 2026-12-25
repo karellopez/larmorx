@@ -6811,6 +6811,15 @@ FS_WRITERS_CASES = [
         "mri_coreg",
         "--mov few.mgz --ref float.mgh --lta out.lta --sep 4 --no-bf --nitersmax 1 --linmintol 1",
     ),
+    (
+        "mri_robust_register",
+        "--mov float.mgh --dst bytes.mgz --lta out.lta --sat 6 --iscale --nomulti --maxit 1",
+    ),
+    ("mri_robust_register", "--mov few.mgz --dst bytes.mgz --lta out.lta --sat 6 --maxit 1"),
+    (
+        "mri_robust_template",
+        "--mov few.mgz bytes.mgz --template out.mgz --ixforms identity.nofile identity.nofile --noit",
+    ),
 ]
 
 
@@ -6840,7 +6849,8 @@ def test_freesurfer_writers_clean_rooms_need_no_more_memory_than_freesurfer(
     (tmp_path / "s" / "mri").mkdir(parents=True)
     (tmp_path / "t.xfm").write_text(suite.transforms()["tal.xfm"])
     call = [program, *line.split()]
-    more = {"SUBJECTS_DIR": str(tmp_path)} if program == "mri_vol2vol" else {}
+    needs = ("mri_vol2vol", "mri_robust_register", "mri_robust_template")
+    more = {"SUBJECTS_DIR": str(tmp_path)} if program in needs else {}
     code, theirs, _ = _original_peak_of(call, tmp_path, **more)
     cmd = [sys.executable, "-m", "larmorx", "freesurfer", *call]
     env = dict(os.environ) | more | ({"FREESURFER_HOME": str(tmp_path)} if more else {})

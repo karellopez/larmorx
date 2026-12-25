@@ -78,7 +78,15 @@ fn silent() -> Process {
 
 fn read(path: &Path) -> Result<GiftiImage, Error> {
     let bad = |m: &str| Error::File(path.display().to_string(), m.to_owned());
-    Gifti::new()
+    let mut library = Gifti::new();
+    // The whole file in one piece. gifticlib reads it in pieces, and where one of a text-encoded file ends
+    // right behind the minus sign at the beginning of a line, it writes that line's first number over the number
+    // before it: every later one then stands one place too early.
+    let size = std::fs::metadata(path).map_or(0, |m| m.len());
+    if let Ok(size) = i32::try_from(size + 16) {
+        library.set_xml_buf_size(size);
+    }
+    library
         .read_image(path, true, &Gifticlib, &mut Silent, &mut Notices::default())
         .ok_or_else(|| bad("neither a GIFTI file nor one of FreeSurfer's"))
 }
@@ -499,6 +507,43 @@ pub fn read_map(path: &Path) -> Result<Vec<f64>, Error> {
 mod tests {
     use super::*;
     use crate::icosphere::Icosphere;
+
+    /// A text-encoded file whose lines begin with a minus sign, its header longer byte by byte: gifticlib's pieces
+    /// end behind such a sign in some of them.
+    #[test]
+    fn no_number_of_a_text_file_is_lost() {
+        let mut points = String::new();
+        for i in 0..1200 {
+            points += &format!("-{i}.500000 {i}.250000 -{i}.125000\n");
+        }
+        let file = |blanks: usize| {
+            let array = |intent: &str, kind: &str, rows: usize, data: &str| {
+                format!(
+                    "<DataArray Intent=\"{intent}\" DataType=\"{kind}\" \
+                     ArrayIndexingOrder=\"RowMajorOrder\" Dimensionality=\"2\" Dim0=\"{rows}\" \
+                     Dim1=\"3\" Encoding=\"ASCII\" Endian=\"LittleEndian\" \
+                     ExternalFileName=\"\" ExternalFileOffset=\"\">\n<Data>{data}</Data>\n</DataArray>\n"
+                )
+            };
+            format!(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>{}\n<GIFTI Version=\"1.0\" \
+                 NumberOfDataArrays=\"2\">\n{}{}</GIFTI>\n",
+                " ".repeat(blanks),
+                array("NIFTI_INTENT_POINTSET", "NIFTI_TYPE_FLOAT32", 1200, &points),
+                array("NIFTI_INTENT_TRIANGLE", "NIFTI_TYPE_INT32", 1, "0 1 2\n"),
+            )
+        };
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("text.surf.gii");
+        for blanks in 0..40 {
+            std::fs::write(&path, file(blanks)).unwrap();
+            let read = Surface::read(&path).unwrap();
+            for (i, p) in read.points.iter().enumerate() {
+                let i = i as f64;
+                assert_eq!(*p, [-(i + 0.5), i + 0.25, -(i + 0.125)], "{blanks} blanks");
+            }
+        }
+    }
 
     #[test]
     fn a_sphere_is_written_and_read() {

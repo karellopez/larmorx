@@ -41,11 +41,11 @@ METHODS = {
     "rotation": ("Only turned", "input", "where every method starts"),
     "freesurfer": ("FreeSurfer", "freesurfer", "mris_register, carried to fsLR as sMRIPrep does"),
     "msm": ("MSM", "msm", "fMRIPrep's program and settings"),
-    "msm-weighted": ("MSM, lesion left out", "msm", "its own --inweight; fMRIPrep gives none"),
+    "msm-weighted": ("MSM, with the mask", "msm", "its own --inweight; fMRIPrep gives none"),
     "gentle": ("LARMORX, gentle", "gentle", "distortion='gentle'"),
-    "gentle-w": ("LARMORX, gentle, lesion left out", "gentle", "with lesion_weight"),
+    "gentle-w": ("LARMORX, gentle, with the mask", "gentle", "with lesion_weight"),
     "ours": ("LARMORX, moderate", "own", "the default"),
-    "ours-w": ("LARMORX, moderate, lesion left out", "own", "with lesion_weight"),
+    "ours-w": ("LARMORX, moderate, with the mask", "own", "with lesion_weight"),
 }
 #: Colour scales, in nine steps from low to high, the same on light and dark paper.
 SCALES = {
@@ -162,15 +162,15 @@ class Bench:
         }
         return json.loads(data)
 
-    def kept(self, name: str, make):
-        """``make()``'s arrays, kept in the figures cache (keyed by this module's text for the maps' definition)."""
+    def kept(self, name: str, make, *args):
+        """``make(*args)``'s arrays, kept in the figures cache (delete the folder when a map's definition changes)."""
         path = self.cache / f"{name}.npz"
         if not path.is_file():
             if not self.ctx.compute:
                 raise FileNotFoundError(path)
             self.ctx.log(f"{PAGE}: {name}")
             path.parent.mkdir(parents=True, exist_ok=True)
-            np.savez_compressed(path, **make())
+            np.savez_compressed(path, **make(*args))
         with np.load(path) as z:
             return {k: z[k] for k in z.files}
 
@@ -215,10 +215,7 @@ class Bench:
         return {**out, "known": known}
 
     def people(self, head: str, hemi: str, methods) -> dict[str, dict]:
-        return {
-            m: self.kept(f"{head}-{hemi}-{m}", lambda m=m: self.person(head, hemi, m))
-            for m in methods
-        }
+        return {m: self.kept(f"{head}-{hemi}-{m}", self.person, head, hemi, m) for m in methods}
 
     def standard(self, hemi: str) -> np.ndarray:
         """The standard's folds: spread 1 over fsLR's cortex, with the mask of the person's cortex left to the panels."""
@@ -290,7 +287,7 @@ class Bench:
         """How far each place's cortex lands from where the same method lays it without the lesion (mm)."""
         c = self.common
         plain = method.split("-")[0]
-        h, whole, faces, face, weight = self.laid(head, hemi, plain)
+        h, _, faces, face, weight = self.laid(head, hemi, plain)
         hurt, _ = c.read_surface(c.folder(f"{head}-lesion", hemi) / f"{method}.surf.gii")
         there = c.on_sphere(c.sample(c.on_sphere(hurt, 1.0), faces, face, weight), 1.0)
         half = np.linalg.norm(there - self.points, axis=1) / 2
@@ -338,16 +335,16 @@ def poster(
     colour[~np.isfinite(v)] = to_rgba("#a59d8f")
     colour[:, :3] *= (0.58 + 0.42 * np.clip(normal[:, 0] * side, 0, 1))[:, None]
     flat = np.stack([shape[:, 1] * side, shape[:, 2]], axis=1)
-    fig = plt.figure(figsize=(4.4, 3.3), dpi=100)
+    fig = plt.figure(figsize=(4.4, 2.94), dpi=100)
     ax = fig.add_axes((0, 0, 1, 1))
     ax.add_collection(
         PolyCollection(
             flat[faces[order]], facecolors=colour[order], edgecolors=colour[order], linewidths=0.25
         )
     )
-    # (the viewer's own scale: 170 mm across, 127.5 up and down)
+    # (the viewer's own scale)
     ax.set_xlim(-92, 92)
-    ax.set_ylim(-69, 69)
+    ax.set_ylim(-61.5, 61.5)
     ax.axis("off")
     raw = io.BytesIO()
     fig.savefig(raw, transparent=True)
@@ -441,10 +438,10 @@ def person_example(
            of("curv"), (-1.8, 1.8), "folds", ("bottom of a fold", "crown"), hemi)  # fmt: skip
     ex.add("area", "Area changed", "How much larger or smaller the registration drew each place than the sphere before it.",
            {m: v for m, v in of("area").items() if m != "rotation"}, (-1.5, 1.5), "change", ("a third", "three times"), hemi,
-           unit="log2", numbers=numbers("area_mean", "changed on average (1: doubled or halved)"))  # fmt: skip
+           read="ratio", numbers=numbers("area_mean", "changed on average (1: doubled or halved)"))  # fmt: skip
     ex.add("shape", "Shape changed", "How much longer each small piece became in one direction than across it.",
            {m: v for m, v in of("shape").items() if m != "rotation"}, (0, 2), "worse", ("as before", "four times"), hemi,
-           unit="log2", numbers=numbers("shape_mean", "changed on average (1: twice as long as wide)"))  # fmt: skip
+           read="ratio", numbers=numbers("shape_mean", "changed on average (1: twice as long as wide)"))  # fmt: skip
     return ex.doc
 
 
@@ -463,8 +460,7 @@ def group_example(b: Bench, shapes) -> dict:
     ):
         for hemi in ("L", "R"):
             maps = {
-                m: b.kept(f"parcels{name}-{hemi}-{m}", lambda m=m: b.parcels(heads, hemi, m))
-                for m in methods
+                m: b.kept(f"parcels{name}-{hemi}-{m}", b.parcels, heads, hemi, m) for m in methods
             }
             of = {m: b.result(f"{m}-drawn{'6' if name == '6' else ''}")["drawn"] for m in methods}
             whole = {m: b.tables.mean_of(v) for m, v in of.items()}
@@ -472,9 +468,12 @@ def group_example(b: Bench, shapes) -> dict:
                    "The share of pairs with the same parcel. Along the borders of the parcels people differ after any registration.",
                    {m: v["share"] for m, v in maps.items()}, (0.3, 1), "better", ("30 % of pairs or fewer", "all"), hemi,
                    numbers={"label": "of the cortex, both halves", "values": whole})  # fmt: skip
-            if name == "50" and hemi == "L":
-                ex.add("average", "Average small folds, left", "The mean of the fifty people's curvature: the better small folds lie on each other, the more is left of them.",
-                       {m: v["curv"] for m, v in maps.items()}, (-1.1, 1.1), "folds", ("fold", "crown"), hemi)  # fmt: skip
+        if name == "50":
+            left = {
+                m: b.kept(f"parcels50-L-{m}", b.parcels, heads, "L", m)["curv"] for m in methods
+            }
+            ex.add("average", "Average small folds, left", "The mean of the fifty people's curvature: the better small folds lie on each other, the more is left of them.",
+                   left, (-1.1, 1.1), "folds", ("fold", "crown"), "L")  # fmt: skip
     return ex.doc
 
 
@@ -487,14 +486,14 @@ def lesion_example(b: Bench, shapes) -> dict:
                  "then made the sulcal depth and the sphere from it, as in recon-all. The right answer is known: where the same method lays each place "
                  "without the lesion. The lesion itself is grey.", methods)  # fmt: skip
     rows = {m: b.result(f"lesion-{m}")["rows"] for m in methods}
-    for (head, hemi), (kind, reach) in lesions.LESIONS.items():
+    for number, ((head, hemi), (kind, reach)) in enumerate(lesions.LESIONS.items(), 1):
         key = f"{head} {hemi}"
         maps = {
-            m: b.kept(f"moved-{head}-{hemi}-{m}", lambda m=m: b.moved(head, hemi, m))
+            m: b.kept(f"moved-{head}-{hemi}-{m}", b.moved, head, hemi, m)
             for m in methods
             if key in rows[m]
         }
-        ex.add(f"{head}{hemi}", f"{kind.capitalize()}, {reach} mm", f"{head}, {'left' if hemi == 'L' else 'right'}: a {kind} that reaches {reach} mm along the cortex.",
+        ex.add(f"{head}{hemi}", f"{number}: {kind}, {reach} mm", f"{head}, {'left' if hemi == 'L' else 'right'}: a {kind} that reaches {reach} mm along the cortex.",
                {m: v["mm"] for m, v in maps.items()}, (0, 12), "worse", ("in its place", "12 mm away"), hemi, unit="mm",
                numbers={"label": "mm on average in the first 10 mm around it", "values": {m: rows[m][key]["0-10"] for m in maps}})  # fmt: skip
     return ex.doc
@@ -523,7 +522,7 @@ def tumour_example(b: Bench, shapes) -> dict:
            numbers={"label": "mm from the partners' cortex, up to 40 mm around the tumour", "values": near})  # fmt: skip
     ex.add("area", "Area changed", "How much larger or smaller the registration drew each place than the sphere before it.",
            {m: np.where(known[m], v["area"], np.nan) for m, v in maps.items()}, (-1.5, 1.5), "change", ("a third", "three times"), "L",
-           lesion=lesion, unit="log2")  # fmt: skip
+           lesion=lesion, read="ratio")  # fmt: skip
     return ex.doc
 
 
@@ -770,7 +769,7 @@ CREDITS = (
 
 def export(ctx: core.Context) -> dict:
     b = Bench(ctx)
-    shapes = {x: b.kept(f"surface-{x}", lambda x=x: b.average(x)) for x in ("L", "R")}
+    shapes = {x: b.kept(f"surface-{x}", b.average, x) for x in ("L", "R")}
     meshes = {}
     for x, s in shapes.items():
         rows = []
@@ -796,7 +795,7 @@ def export(ctx: core.Context) -> dict:
             "adult",
             "One healthy adult, five registrations",
             "ds000005, subject 01, left half: recorded with FreeSurfer 8.2.0. Turn one brain and all of them turn; point at a place and every panel says what lies there.",
-        ),  # fmt: skip
+        ),
         person_example(
             b,
             shapes,
@@ -805,7 +804,7 @@ def export(ctx: core.Context) -> dict:
             "child",
             "A child of 3.5 years",
             "ds000228, pixar008, left half: a smaller brain with other proportions than the standard's adults.",
-        ),  # fmt: skip
+        ),
         group_example(b, shapes),
         lesion_example(b, shapes),
         tumour_example(b, shapes),
@@ -822,7 +821,7 @@ def export(ctx: core.Context) -> dict:
             "six",
             "Six people chosen by number, all three programs",
             "Means over the pairs of people and both halves. In bold the best of a row. MSM needs half an hour a half, so it ran on six of the fifty.",
-        ),  # fmt: skip
+        ),
         differences(
             b,
             "msm",
@@ -831,7 +830,7 @@ def export(ctx: core.Context) -> dict:
             "six-less",
             "LARMORX against MSM on the same six people",
             "The mean difference with its standard error over people; ahead or behind: beyond two standard errors.",
-        ),  # fmt: skip
+        ),
         judged(
             b,
             fifty[1:],
@@ -848,7 +847,7 @@ def export(ctx: core.Context) -> dict:
             "fifty-less",
             "LARMORX against FreeSurfer on the same fifty people",
             "The mean difference with its standard error over people; ahead or behind: beyond two standard errors.",
-        ),  # fmt: skip
+        ),
         function_table(b),
         lesion_table(b),
         tumour_table(b),
@@ -863,7 +862,7 @@ def export(ctx: core.Context) -> dict:
             "The first two rows lean to FreeSurfer: the rater began from its parcels.",
             "-drawn6",
             six[1:],
-        ),  # fmt: skip
+        ),
     ]
     return {
         "tool": PAGE,

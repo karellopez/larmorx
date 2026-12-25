@@ -18,7 +18,7 @@ drawn = pytest.importorskip("larmorx_validation.difftest.tools.surface_register"
 if not sys.platform.startswith("linux"):
     pytest.skip("the peak is /usr/bin/time's", allow_module_level=True)
 
-#: The most a call may need (MiB). MSM: 531 to 584 on hemispheres of 149,000 vertices.
+#: The most a call may need (MiB). MSM: 696 and 698 on two hemispheres half as large.
 LIMIT = {6: 200, 7: 480}
 
 

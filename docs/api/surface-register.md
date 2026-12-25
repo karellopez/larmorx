@@ -171,7 +171,7 @@ Without a weight nothing fails: a lesion's wrong folds pull the cortex around th
 ## Memory and time
 
 A hemisphere of 150,000 vertices takes 1 to 2 seconds on four threads and 130 MB; with `finest=7` twice as long and 330 MB.
-MSM takes half an hour and 540 MB for the same call as fMRIPrep makes it.
+MSM takes half an hour and 700 MB for the same call as fMRIPrep makes it.
 
 ## What it is not
 
